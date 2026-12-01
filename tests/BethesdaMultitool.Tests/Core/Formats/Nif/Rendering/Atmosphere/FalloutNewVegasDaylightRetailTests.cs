@@ -37,7 +37,8 @@ public sealed class FalloutNewVegasDaylightRetailTests
     ///     The resolver's constants at five hours against the verifier's float32 engine model
     ///     (verify/three_hours_verify.json: NVWastelandClear under NVDefaultClimate, the ESM's GMSTs, HDR off). Near
     ///     misses on the same data: the former disc direction at 12:00 (more than 0.37 away), the former color x
-    ///     visibility at 19:30 and Fallout 3's unextended ambient at 19:30 (each more than 2/255 away).
+    ///     visibility at 19:30 and the authored windows' ambient at 19:30 (Unknown, the stand-in profile Fallout 3
+    ///     used before FO3-SUN; each more than 2/255 away).
     /// </summary>
     [Theory]
     [InlineData(9f, 0.352941f, 0.426471f, 0.556863f, 1f, 0.890196f, 0.666667f, 0.955330f, 0.208979f, 0.208979f)]
@@ -78,8 +79,8 @@ public sealed class FalloutNewVegasDaylightRetailTests
         {
             Assert.True(Vector3.Distance(resolved.SunColor, resolved.SunColor * resolved.SunIntensity) > 2f / 255f,
                 "the sun color still fades with the disc visibility");
-            var fallout3Rules = AtmosphereState.Resolve(hour, weather, climate, game: BethesdaGame.Fallout3);
-            var ambientShift = Vector3.Abs(fallout3Rules.AmbientColor - resolved.AmbientColor);
+            var authoredWindows = AtmosphereState.Resolve(hour, weather, climate, game: BethesdaGame.Unknown);
+            var ambientShift = Vector3.Abs(authoredWindows.AmbientColor - resolved.AmbientColor);
             Assert.True(MathF.Max(ambientShift.X, MathF.Max(ambientShift.Y, ambientShift.Z)) > 2f / 255f,
                 "the 0.5 h color-window extension does not move the dusk ambient");
         }
@@ -167,7 +168,7 @@ public sealed class FalloutNewVegasDaylightRetailTests
 
     /// <summary>
     ///     Fallout3.esm carries the same three GMSTs, 800 / -100 / -100, and no Fallout 3 DLC overrides them (designer
-    ///     census D2). This is the fixture for owner call 7.1, not a claim about Fallout3.exe, which is unread (C16).
+    ///     census D2). Fallout3_PC.exe reads them through the same Sun::Update (FO3-SUN; Fallout3DaylightRetailTests).
     /// </summary>
     [Fact]
     public async Task Fallout3Masters_CarryTheSameSunGmsts()

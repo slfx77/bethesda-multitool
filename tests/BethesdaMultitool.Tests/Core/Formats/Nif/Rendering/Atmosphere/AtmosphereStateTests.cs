@@ -356,8 +356,9 @@ public sealed class AtmosphereStateTests
     [Fact]
     public void Resolve_FnvNightStaysAmbientOnly_WithoutDalc()
     {
-        // FNV/FO3 weathers carry no DALC — their decompile-grounded ambient-only night is unchanged:
-        // the directional colour fades to zero with the daylight fraction.
+        // A weather without DALC under a profile that scales the sun by daylight (Unknown, the Legacy profile)
+        // keeps the ambient-only night: the directional color fades to zero with the daylight fraction. Fallout 3
+        // and New Vegas no longer take this path (their Sun::Update copies the night band unscaled).
         var gray = new WeatherRgba(64, 64, 64, 255);
         var filler = new WeatherColor(gray, gray, gray, gray);
         var fnvLike = new WeatherRecord { Colors = [filler, filler, filler, filler, filler] };
@@ -885,29 +886,9 @@ public sealed class AtmosphereStateTests
         Assert.Equal(0f, AtmosphereState.HorizonGlow(12f, 5f, 19f, 0.766f));
     }
 
-    // --- Fallout 3's disc-as-light sun path (both retail GMST sets: fSunXExtreme=800 / fSunYExtreme=-100) -------
-    // FnvSunPathDirection now serves Fallout 3 only; New Vegas lights from FalloutNewVegasSunLight
-    // (FalloutNewVegasSunLightTests). The vectors below are the sun DISC's direction.
-
-    [Fact]
-    public void FnvSunPath_NoonApex_MatchesEngineConstants()
-    {
-        // Climate windows 6/8/18/20 -> padded day leg 6..20, x=0 (solar noon) at hour 13.
-        // Disc apex = atan(800/100), about 83 degrees: sunDir.Z = 800/sqrt(800^2+100^2) = 0.9923, Y on the -south side.
-        var dir = AtmosphereState.FnvSunPathDirection(13f, 6f, 8f, 18f, 20f);
-        Assert.Equal(0.9923f, dir.Z, 3);
-        Assert.True(dir.Y < 0f, "engine fSunYExtreme is −100 — the sun sits slightly south of zenith");
-        Assert.Equal(0f, dir.X, 3);
-    }
-
-    [Fact]
-    public void FnvSunPath_NightKeepsBelowHorizonConvention()
-    {
-        // Outside the daylight span the analytic (0,0,−1) convention is preserved — the horizon-glow
-        // midnight gating depends on |sunDir.Z| being 1 at night.
-        Assert.Equal(new Vector3(0f, 0f, -1f),
-            AtmosphereState.FnvSunPathDirection(2f, 6f, 8f, 18f, 20f));
-    }
+    // --- The Fallout 3 / New Vegas light vector (both retail GMST sets: 800 / -100 / -100) ----------------------
+    // Both games light from FalloutNewVegasSunLight (FalloutNewVegasSunLightTests, Fallout3SunLightTests); the
+    // sun DISC keeps the triangle position (SunBillboardDirection).
 
     [Fact]
     public void Resolve_FalloutNewVegas_LightsFromSunUpdateVectorAtNoon()
@@ -922,8 +903,11 @@ public sealed class AtmosphereStateTests
         Assert.Equal(0.707107f, fnv.SunWorldDirection.Y, 5);
         Assert.Equal(0.707107f, fnv.SunWorldDirection.Z, 5);
         Assert.True(fnv.SunBillboardDirection.Z > 0.98f, "FNV disc apex about 83 degrees (engine GMSTs)");
-        // Near miss: Fallout 3 keeps the disc as its light (Fallout3.exe unread).
-        Assert.True(fo3.SunWorldDirection.Z > 0.98f, "Fallout 3 keeps the disc-as-light apex");
+        // Fallout 3 runs the same Sun::Update and Lighting30 code (FO3-SUN): the same light, bit for bit, through
+        // the same path. Near miss: its former light, the disc, which it keeps as its billboard only.
+        Assert.Equal(fnv.SunWorldDirection, fo3.SunWorldDirection);
+        Assert.True(fo3.SunBillboardDirection.Z > 0.98f, "Fallout 3 disc apex about 83 degrees (engine GMSTs)");
+        Assert.True(fo3.SunWorldDirection.Z < 0.71f, "Fallout 3 lights from its disc");
         Assert.True(generic.SunWorldDirection.Z < 0.85f, "games without a recovered path keep the analytic 50 degree arc");
     }
 

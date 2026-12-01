@@ -71,8 +71,11 @@ another reference file (the table in CLAUDE.md lists them).
   (unscaled color, extended NAM0 windows, clouds on the authored windows: CloudColorUsesExtendedWindows false,
   Clouds::Update unread), fSunZExtreme read; without an authored Sunlight row the placeholder keeps its fade (A-12); New
   Vegas exterior cells take the 64-light frame budget (PlacedLightFrameBudget.ExteriorCellCap); `render world(-terrain)
-  --hour` uploads the viewer's b3 (AtmosphereConstants12, moved out of Frame.cs). Fallout 3 keeps the disc rule
-  (Fallout3.exe unread). Open: the live fSunlightDimmer 1.21's source, X360 microcode saturation, which 19 lights
+  --hour` uploads the viewer's b3 (AtmosphereConstants12, moved out of Frame.cs). Fallout 3 runs the same code
+  (FO3-SUN 2026-12-01, Fallout3_PC.exe: Sun::Update 0x6C92D0, FillColorBlend 0x6C2DD0 over 0x6C3130 / 0x6C31A0, the
+  Lighting30 negation 0xBDAABC; fnv-daylight-20261028.md section 4) and takes the same rules
+  (AtmosphereProfile.Fallout3); ⚠ its four NAM0 bands have no high noon, and no retail Fallout 3 weather authors one.
+  Open: the live fSunlightDimmer 1.21's source, X360 microcode saturation, which 19 lights
   survive and the pass split beyond them, the water shader's sun vector, the IMAD weights' windows. Qualified by the
   foundation (2026-10-29) only in two `render world --hour` captures (the --hour entry under `render world-terrain`);
   not yet checked in the GUI.

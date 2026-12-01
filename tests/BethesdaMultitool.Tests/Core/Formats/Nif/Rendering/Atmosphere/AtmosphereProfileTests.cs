@@ -12,9 +12,9 @@ namespace BethesdaMultitool.Tests.Core.Formats.Nif.Rendering.Atmosphere;
 ///     daylight-fade stars) until their binaries are audited — do not "fix" them to match FO4
 ///     without decompile evidence. New Vegas's row is FNV-DAYLIGHT's read (its own light vector, the
 ///     unscaled sun color, the 0.5 h NAM0 windows); its clouds stay on the authored windows (no read
-///     covers them), and Fallout 3 keeps the rules New Vegas had before (Fallout3.exe unread). Oblivion's row is
-///     OB-SKYHDR's read (C20, C21): every NAM0 row, the cloud rows 2 and 9 included, widens by the load order's
-///     fDaytimeColorExtension, and the stars fade on those windows.
+///     covers them). Fallout 3's row is New Vegas's, field for field (FO3-SUN, read in Fallout3_PC.exe).
+///     Oblivion's row is OB-SKYHDR's read (C20, C21): every NAM0 row, the cloud rows 2 and 9 included, widens by
+///     the load order's fDaytimeColorExtension, and the stars fade on those windows.
 /// </summary>
 public sealed class AtmosphereProfileTests
 {
@@ -25,7 +25,7 @@ public sealed class AtmosphereProfileTests
         StarVisibilityModel.DaylightFade)]
     [InlineData(BethesdaGame.Oblivion, SunPathModel.Tes4TriangleWave, true, true, true, false,
         StarVisibilityModel.CreationColorWindows)]
-    [InlineData(BethesdaGame.Fallout3, SunPathModel.FnvTriangleWave, true, false, false, false,
+    [InlineData(BethesdaGame.Fallout3, SunPathModel.FalloutNewVegasLight, false, true, false, false,
         StarVisibilityModel.DaylightFade)]
     [InlineData(BethesdaGame.FalloutNewVegas, SunPathModel.FalloutNewVegasLight, false, true, false, false,
         StarVisibilityModel.DaylightFade)]
@@ -72,8 +72,10 @@ public sealed class AtmosphereProfileTests
 
     /// <summary>
     ///     Oblivion (Setting 0xB36668; OB-SKYHDR C20) and Fallout 4 (GameSetting, Fallout4.esm 2.0; FO4-NIGHT K1, owner
-    ///     call 7.1 (a)) read fDaytimeColorExtension from the load order. Skyrim and New Vegas keep the recovered 0.5 h
-    ///     constant, and Fallout 76 does not widen at all. Near miss: Skyrim reading an authored 1.0.
+    ///     call 7.1 (a)) read fDaytimeColorExtension from the load order. Skyrim and New Vegas keep the recovered
+    ///     0.5 h constant, and so does BMT for Fallout 3 (a stated approximation: its Setting is a GameSetting a plugin
+    ///     could override, though no Fallout 3 master does; fnv-daylight-20261028.md section 4), and Fallout 76 does
+    ///     not widen at all. Near miss: Skyrim reading an authored 1.0.
     /// </summary>
     [Fact]
     public void AuthoredDaytimeColorExtension_IsOblivionAndFallout4()
@@ -104,6 +106,21 @@ public sealed class AtmosphereProfileTests
         Assert.Equal([BethesdaGame.Fallout4], fallbacks);
         Assert.Equal(0x00000167u, AtmosphereProfile.ForGame(BethesdaGame.Fallout4).ImageSpaceBandFallbackFormId);
         Assert.Null(AtmosphereProfile.ForGame(BethesdaGame.Fallout76).ImageSpaceBandFallbackFormId);
+    }
+
+    /// <summary>
+    ///     FO3-SUN: Fallout3_PC.exe runs New Vegas's Sun::Update, FillColorBlend and Lighting30 code, so the two
+    ///     profiles are equal as values (the Fallout 3 field spells them out, since it is declared above New
+    ///     Vegas's). Near miss: the analytic-arc stand-in Fallout 3 was derived from (Unknown's profile), which
+    ///     differs.
+    /// </summary>
+    [Fact]
+    public void Fallout3_TakesNewVegasProfile()
+    {
+        var fallout3 = AtmosphereProfile.ForGame(BethesdaGame.Fallout3);
+
+        Assert.Equal(AtmosphereProfile.ForGame(BethesdaGame.FalloutNewVegas), fallout3);
+        Assert.NotEqual(AtmosphereProfile.ForGame(BethesdaGame.Unknown), fallout3);
     }
 
     [Fact]

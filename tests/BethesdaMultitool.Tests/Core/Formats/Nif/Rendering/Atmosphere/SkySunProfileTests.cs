@@ -223,8 +223,10 @@ public sealed class SkySunProfileTests
     [Fact]
     public void Resolve_FnvDirectionConsumesLoadedPathGmstOverrides()
     {
-        // Independently normalized raw noon disc vector (0,300,600). New Vegas's LIGHT is (x, -Y, -Z) with the
-        // default Z -100: normalize(0, -300, 100) (FNV-DAYLIGHT C18, C20). Fallout 3 keeps the disc as its light.
+        // Independently normalized raw noon disc vector (0,300,600). The LIGHT of New Vegas and Fallout 3 is
+        // (x, -Y, -Z) with the default Z -100: normalize(0, -300, 100) (FNV-DAYLIGHT C18, C20; FO3-SUN, whose
+        // float32 model of Fallout3_PC.exe gives (0, -0.948683, 0.316228) here). Near miss: Fallout 3's former
+        // light, the disc, which it keeps as its billboard.
         var expectedDisc = Vector3.Normalize(new Vector3(0f, 300f, 600f));
         var expectedLight = Vector3.Normalize(new Vector3(0f, -300f, 100f));
         var resolved = AtmosphereState.Resolve(
@@ -242,7 +244,9 @@ public sealed class SkySunProfileTests
 
         AssertVectorClose(expectedDisc, resolved.SunBillboardDirection);
         AssertVectorClose(expectedLight, resolved.SunWorldDirection);
-        AssertVectorClose(expectedDisc, fallout3.SunWorldDirection);
+        AssertVectorClose(expectedDisc, fallout3.SunBillboardDirection);
+        AssertVectorClose(expectedLight, fallout3.SunWorldDirection);
+        Assert.True(Vector3.Distance(expectedDisc, fallout3.SunWorldDirection) > 1f, "Fallout 3 lights from its disc");
     }
 
     [Fact]

@@ -89,17 +89,20 @@ public sealed class WorldAtmosphereCaptureContextTests
     }
 
     /// <summary>
-    ///     Fallout 3 and New Vegas give their own directions at 12:00: New Vegas's light vector normalize(x, 100, 100)
-    ///     against Fallout 3's disc-as-light (the R1 near miss). The GMSTs fall back to the masters' 800 / -100 / -100.
+    ///     Fallout 3 and New Vegas light from the same vector at 12:00, normalize(x, 100, 100) (FO3-SUN:
+    ///     Fallout3_PC.exe runs New Vegas's Sun::Update; its float32 model gives (0.628539, 0.549972, 0.549972) on
+    ///     this route). The GMSTs fall back to the masters' 800 / -100 / -100. Near miss: Fallout 3's former light,
+    ///     the disc's direction (0.162724, -0.142384, 0.976344), which it keeps as its billboard.
     /// </summary>
     [Fact]
-    public void Resolve_KeepsEachGamesOwnSunRule()
+    public void Resolve_GivesFallout3NewVegasSunRule()
     {
         var newVegas = WorldAtmosphereCaptureContext.Create(Route(), 12f, []).Resolve();
         var fallout3 = WorldAtmosphereCaptureContext.Create(Route() with { Game = BethesdaGame.Fallout3 }, 12f, []).Resolve();
 
         VectorAssert.Equal(new Vector3(0.628539f, 0.549972f, 0.549972f), newVegas.SunWorldDirection, 1e-5f);
-        VectorAssert.Equal(new Vector3(0.162724f, -0.142384f, 0.976344f), fallout3.SunWorldDirection, 1e-5f);
+        VectorAssert.Equal(new Vector3(0.628539f, 0.549972f, 0.549972f), fallout3.SunWorldDirection, 1e-5f);
+        VectorAssert.Equal(new Vector3(0.162724f, -0.142384f, 0.976344f), fallout3.SunBillboardDirection, 1e-5f);
     }
 
     /// <summary>

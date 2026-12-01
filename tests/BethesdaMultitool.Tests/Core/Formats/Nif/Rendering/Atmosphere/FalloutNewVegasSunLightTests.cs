@@ -72,17 +72,6 @@ public sealed class FalloutNewVegasSunLightTests
         Assert.True(actual.Z > 0f, "the night light still comes from above the horizon");
     }
 
-    /// <summary>Near miss: Fallout 3's disc-as-light path keeps the analytic below-horizon night vector.</summary>
-    [Fact]
-    public void Direction_NightLeg_DiffersFromFallout3()
-    {
-        var newVegas = FalloutNewVegasSunLight.Direction(2f, Climate, 800f, -100f, -100f, 2f);
-        var fallout3 = AtmosphereState.FnvSunPathDirection(2f, 6f, 8f, 18f, 20f);
-
-        Assert.Equal(new Vector3(0f, 0f, -1f), fallout3);
-        Assert.True(Vector3.Distance(newVegas, fallout3) > 1f);
-    }
-
     /// <summary>All three GMSTs reach the vector; near misses: ignoring fSunZExtreme, and the compiled defaults.</summary>
     [Fact]
     public void Direction_ReadsAllThreeGmsts()
@@ -120,8 +109,9 @@ public sealed class FalloutNewVegasSunLightTests
     /// <summary>
     ///     Sun::Update copies the Sunlight band into the light unscaled (C6): at 19:30 the color is the band alone,
     ///     0.8 x sunset + 0.2 x night over the widened window (20.5 h end, 19.25 h midpoint), while the disc
-    ///     visibility is 0.25. At 02:00 the night band lights the scene. Near misses: the former color x visibility,
-    ///     and Fallout 3, whose faded color is zero at 02:00.
+    ///     visibility is 0.25. At 02:00 the night band lights the scene, in Fallout 3 too (FO3-SUN: the same copy,
+    ///     Fallout3_PC.exe 0x6C9B03..0x6C9B60). Near misses: the former color x visibility, and the Legacy profile
+    ///     (Unknown, the stand-in Fallout 3 used before FO3-SUN), whose faded color is zero at 02:00.
     /// </summary>
     [Fact]
     public void Resolve_NewVegasSunColorIsNotFaded()
@@ -130,13 +120,15 @@ public sealed class FalloutNewVegasSunLightTests
         var dusk = AtmosphereState.Resolve(19.5f, weather, Climate, game: BethesdaGame.FalloutNewVegas);
         var night = AtmosphereState.Resolve(2f, weather, Climate, game: BethesdaGame.FalloutNewVegas);
         var fallout3Night = AtmosphereState.Resolve(2f, weather, Climate, game: BethesdaGame.Fallout3);
+        var legacyNight = AtmosphereState.Resolve(2f, weather, Climate, game: BethesdaGame.Unknown);
 
         VectorAssert.Equal(Mix(Sunset, 0.8f, Night), dusk.SunColor, Tolerance);
         Assert.Equal(0.25f, dusk.SunIntensity, 5);
         Assert.True(Vector3.Distance(dusk.SunColor, dusk.SunColor * dusk.SunIntensity) > 2f / 255f);
         VectorAssert.Equal(Mix(Night, 1f, Night), night.SunColor, Tolerance);
         Assert.Equal(0f, night.SunIntensity);
-        Assert.Equal(Vector3.Zero, fallout3Night.SunColor);
+        Assert.Equal(night.SunColor, fallout3Night.SunColor);
+        Assert.Equal(Vector3.Zero, legacyNight.SunColor);
     }
 
     /// <summary>
@@ -158,8 +150,9 @@ public sealed class FalloutNewVegasSunLightTests
     }
 
     /// <summary>
-    ///     The NAM0 colors sample over [srB - 0.5, ssE + 0.5] (fDaytimeColorExtension, C2 and C3). Near miss: the same
-    ///     hours under Fallout 3's authored windows, each different and pinned too.
+    ///     The NAM0 colors sample over [srB - 0.5, ssE + 0.5] (fDaytimeColorExtension, C2 and C3), and Fallout 3's
+    ///     equal them (FO3-SUN). Near miss: the same hours under the authored windows (Unknown, the Legacy profile
+    ///     Fallout 3 used before FO3-SUN), each different and pinned too.
     /// </summary>
     [Theory]
     [InlineData(5.75f, 'r', 0.2f, 'n', 'n', 1f, 'n')]
@@ -168,23 +161,26 @@ public sealed class FalloutNewVegasSunLightTests
     [InlineData(19.5f, 's', 0.8f, 'n', 's', 0.5f, 'n')]
     [InlineData(20.25f, 's', 0.2f, 'n', 'n', 1f, 'n')]
     public void Resolve_NewVegasColorWindowsExtendHalfHour(float hour, char newVegasFirst, float newVegasWeight,
-        char newVegasSecond, char fallout3First, float fallout3Weight, char fallout3Second)
+        char newVegasSecond, char authoredFirst, float authoredWeight, char authoredSecond)
     {
         var newVegas = AtmosphereState.Resolve(hour, Weather(), Climate, game: BethesdaGame.FalloutNewVegas);
         var fallout3 = AtmosphereState.Resolve(hour, Weather(), Climate, game: BethesdaGame.Fallout3);
+        var authored = AtmosphereState.Resolve(hour, Weather(), Climate, game: BethesdaGame.Unknown);
         var expectedNewVegas = Mix(Band(newVegasFirst), newVegasWeight, Band(newVegasSecond));
-        var expectedFallout3 = Mix(Band(fallout3First), fallout3Weight, Band(fallout3Second));
+        var expectedAuthored = Mix(Band(authoredFirst), authoredWeight, Band(authoredSecond));
 
         VectorAssert.Equal(expectedNewVegas, newVegas.AmbientColor, 2e-6f);
-        VectorAssert.Equal(expectedFallout3, fallout3.AmbientColor, 2e-6f);
-        Assert.True(Vector3.Distance(newVegas.AmbientColor, fallout3.AmbientColor) > 2f / 255f,
+        Assert.Equal(newVegas.AmbientColor, fallout3.AmbientColor);
+        VectorAssert.Equal(expectedAuthored, authored.AmbientColor, 2e-6f);
+        Assert.True(Vector3.Distance(newVegas.AmbientColor, authored.AmbientColor) > 2f / 255f,
             $"hour {hour}: the extension does not move the color");
     }
 
     /// <summary>
     ///     The cloud layers stay on the authored windows: no read covers New Vegas's cloud colors (design review
-    ///     DR-02). At 18:30 and 19:30 New Vegas's cloud color and opacity equal Fallout 3's; near miss: Fallout 4's
-    ///     extended cloud windows differ, as New Vegas's own NAM0 colors do.
+    ///     DR-02), and Fallout 3 shares that profile (FO3-SUN did not adopt its cloud loop). At 18:30 and 19:30 New
+    ///     Vegas's cloud color and opacity equal the authored-window reference (Unknown) and Fallout 3's; near miss:
+    ///     Fallout 4's extended cloud windows differ, as New Vegas's own NAM0 colors do.
     /// </summary>
     [Theory]
     [InlineData(18.5f)]
@@ -196,13 +192,17 @@ public sealed class FalloutNewVegasSunLightTests
 
         var newVegasColor = AtmosphereState.SampleCloudColor(color, hour, Climate, BethesdaGame.FalloutNewVegas);
         var fallout3Color = AtmosphereState.SampleCloudColor(color, hour, Climate, BethesdaGame.Fallout3);
+        var authoredColor = AtmosphereState.SampleCloudColor(color, hour, Climate, BethesdaGame.Unknown);
         var fallout4Color = AtmosphereState.SampleCloudColor(color, hour, Climate, BethesdaGame.Fallout4);
         var newVegasAlpha = AtmosphereState.SampleCloudAlpha(alpha, hour, Climate, BethesdaGame.FalloutNewVegas);
         var fallout3Alpha = AtmosphereState.SampleCloudAlpha(alpha, hour, Climate, BethesdaGame.Fallout3);
+        var authoredAlpha = AtmosphereState.SampleCloudAlpha(alpha, hour, Climate, BethesdaGame.Unknown);
         var fallout4Alpha = AtmosphereState.SampleCloudAlpha(alpha, hour, Climate, BethesdaGame.Fallout4);
 
-        Assert.Equal(fallout3Color, newVegasColor);
-        Assert.Equal(fallout3Alpha, newVegasAlpha);
+        Assert.Equal(authoredColor, newVegasColor);
+        Assert.Equal(authoredAlpha, newVegasAlpha);
+        Assert.Equal(newVegasColor, fallout3Color);
+        Assert.Equal(newVegasAlpha, fallout3Alpha);
         Assert.True(Vector4.Distance(newVegasColor, fallout4Color) > 2f / 255f);
         Assert.True(MathF.Abs(newVegasAlpha - fallout4Alpha) > 0.01f);
         // 0.5 x day + 0.5 x sunset at 18:30 and 0.5 x sunset + 0.5 x night at 19:30 (midpoint 19 h).
