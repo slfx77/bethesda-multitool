@@ -539,7 +539,7 @@ internal sealed partial class MainWindow : Window, IDisposable, IAsyncDisposable
     private async Task<bool> WaitForProfileSceneSettledAsync(TimeSpan timeout)
     {
         var timer = Stopwatch.StartNew();
-        var tracker = new ProfileSceneSettlementTracker();
+        var tracker = new SceneSettlementTracker();
         var nextProgressLog = TimeSpan.Zero;
         var lastObservedFrame = _worldView.Profiler_FrameIndex;
 
@@ -965,7 +965,7 @@ internal sealed partial class MainWindow : Window, IDisposable, IAsyncDisposable
             // which terms never settled.
             var quiesceTimerInterval = TimeSpan.FromMilliseconds(250);
             var census = _worldView.Profiler_CaptureSceneCensus;
-            var settlementTracker = new ProfileSceneSettlementTracker();
+            var settlementTracker = new SceneSettlementTracker();
             settlementTracker.ObserveForCapture(
                 census,
                 _worldView.Profiler_ReferenceStats?.ReferenceBatchBuildTrigger ?? 0);

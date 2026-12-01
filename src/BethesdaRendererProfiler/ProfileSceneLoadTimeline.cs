@@ -42,7 +42,7 @@ internal sealed class ProfileSceneLoadTimeline
 
     /// <summary>
     ///     The live profile's settle logic admitted the scene: four clean, unchanged streaming censuses in a row
-    ///     (<see cref="ProfileSceneSettlementTracker" />).
+    ///     (Core's <c>SceneSettlementTracker</c>).
     /// </summary>
     internal const string StreamingQuiescent = "streaming-quiescent";
 

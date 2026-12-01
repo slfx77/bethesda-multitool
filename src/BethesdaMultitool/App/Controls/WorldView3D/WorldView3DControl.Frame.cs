@@ -442,6 +442,7 @@ public sealed partial class WorldView3DControl
             PublishLiveFrameResult(ref frameResult);
             CompletePendingReferenceFrame();
             _consecutiveRenderFailures = 0;
+            ObserveSceneSettlement();
             // After the frame: the reference renderer's heatmap scan is now current, so the
             // settings-panel key labels can mirror it (CompositionTarget.Rendering runs on the UI
             // thread; the refresh no-ops unless the window actually changed).

@@ -1,17 +1,15 @@
-using BethesdaMultitool.Core.WorldData;
-
-namespace BethesdaRendererProfiler;
+namespace BethesdaMultitool.Core.WorldData;
 
 /// <summary>
 ///     Recognizes the capture-ready fixpoint: a clean scene census that remains exactly unchanged
 ///     across a caller-defined number of consecutive observations. The caller owns the observation
-///     cadence; the profile harness samples every 250 ms.
+///     cadence; the profile harness and <see cref="SceneSettlementMonitor" /> sample every 250 ms.
 /// </summary>
-internal sealed class ProfileSceneSettlementTracker
+internal sealed class SceneSettlementTracker
 {
     private CaptureSceneCensus? _previous;
 
-    internal ProfileSceneSettlementTracker(int requiredConsecutive = 4)
+    internal SceneSettlementTracker(int requiredConsecutive = 4)
     {
         ArgumentOutOfRangeException.ThrowIfNegativeOrZero(requiredConsecutive);
         RequiredConsecutive = requiredConsecutive;
