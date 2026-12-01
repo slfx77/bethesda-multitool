@@ -56,10 +56,6 @@ internal sealed class TravelsScreenWorld
     /// <summary>The rule a matched pose of the Faithful walk names (<see cref="ScenePose" />).</summary>
     public const string WalkRule = "the Original Art walk's cell and facing";
 
-    // The maps beyond the passages in the order they claim a scene cell (TravelsScreenPlaces.Locate): the x edges first.
-    private static readonly TravelsEdge[] SnapOrder =
-        [TravelsEdge.West, TravelsEdge.East, TravelsEdge.North, TravelsEdge.South];
-
     private readonly Dictionary<int, TravelsSceneArt> _art = new();
     private readonly TravelsWorldInteriors _interiors;
     private readonly Dictionary<int, IReadOnlyList<TravelsSceneNeighbor>> _neighbors = new();
@@ -471,7 +467,7 @@ internal sealed class TravelsScreenWorld
         {
             new(placed.Id, placed.OriginX, placed.OriginY, placed.Size)
         };
-        foreach (var edge in SnapOrder)
+        foreach (var edge in TravelsGameSnap.EdgeOrder)
         {
             foreach (var neighbor in neighbors)
             {

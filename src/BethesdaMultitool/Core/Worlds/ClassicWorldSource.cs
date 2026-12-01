@@ -228,6 +228,40 @@ internal sealed class ClassicWorldSource : IWorldDocumentSource, IClassicWorldTh
         return true;
     }
 
+    /// <summary>
+    ///     The snapshot of a Stormhold or Dawnstar map entry's scene (<see cref="Travels.TravelsSceneSnapshot" />,
+    ///     design d20 D28), once that scene has loaded; false for another game, another entry kind, a scene not loaded
+    ///     yet or a source already disposed. Never opens the adapter.
+    /// </summary>
+    /// <param name="entryId">The entry's identity, such as <c>travels/dungeon/2</c>.</param>
+    /// <param name="snapshot">The snapshot, or null.</param>
+    /// <returns>Whether there is one.</returns>
+    /// <exception cref="ArgumentNullException">The entry's identity is null.</exception>
+    internal bool TryGetTravelsSnapshot(string entryId,
+        [System.Diagnostics.CodeAnalysis.NotNullWhen(true)] out Travels.TravelsSceneSnapshot? snapshot)
+    {
+        snapshot = null;
+        if (!Travels.TravelsWorldIds.TryParseMap(entryId, out var mapId))
+        {
+            return false;
+        }
+
+        // Never opens the adapter: a scene that loaded opened it already.
+        IClassicWorldDocumentSource? inner;
+        lock (_sync)
+        {
+            if (_disposed)
+            {
+                return false;
+            }
+
+            inner = _inner;
+        }
+
+        return inner is Travels.TravelsWorldDocumentSource travels &&
+               travels.Source.TryGetSnapshot(mapId, out snapshot);
+    }
+
     /// <summary>The opened adapter, opening it on first use; a failed open is tried again by the next load.</summary>
     private IClassicWorldDocumentSource Inner()
     {

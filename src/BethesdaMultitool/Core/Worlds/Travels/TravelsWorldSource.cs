@@ -1,3 +1,5 @@
+using System.Collections.Concurrent;
+using System.Diagnostics.CodeAnalysis;
 using System.Globalization;
 using BethesdaMultitool.Core.Formats.Travels;
 using BethesdaMultitool.Core.Formats.Travels.Generation;
@@ -61,6 +63,9 @@ internal sealed class TravelsWorldSource : IWorldCatalogSource, IAsyncDisposable
     // from the disposed flag, not from the semaphore.
     private readonly SemaphoreSlim _gate = new(1, 1);
     private readonly Dictionary<int, TravelsSceneArt> _art = new();
+
+    // The scenes' snapshots (design d20 D28), keyed by map id; written while the gate is held, read on any thread.
+    private readonly ConcurrentDictionary<int, TravelsSceneSnapshot> _snapshots = new();
     private readonly Dictionary<int, ModelDocument> _models = new();
     private readonly Dictionary<string, ModelDocument> _openModels = new(StringComparer.Ordinal);
     private volatile TravelsWorldCatalogResult? _catalog;
@@ -93,6 +98,18 @@ internal sealed class TravelsWorldSource : IWorldCatalogSource, IAsyncDisposable
     ///     the first scene loads, since the fade's environment and every start eye are built once.
     /// </summary>
     public double GameLens { get; set; }
+
+    /// <summary>
+    ///     The snapshot of a map's scene (<see cref="TravelsSceneSnapshot" />, design d20 D28), published each time the
+    ///     scene has built; false before, and after disposal.
+    /// </summary>
+    /// <param name="mapId">The map whose scene it is.</param>
+    /// <param name="snapshot">The snapshot, or null.</param>
+    /// <returns>Whether the scene has loaded.</returns>
+    public bool TryGetSnapshot(int mapId, [NotNullWhen(true)] out TravelsSceneSnapshot? snapshot)
+    {
+        return _snapshots.TryGetValue(mapId, out snapshot);
+    }
 
     /// <summary>The install: the JAR's full path, or the full path of the directory it was unpacked into.</summary>
     public string Root { get; }
@@ -268,20 +285,28 @@ internal sealed class TravelsWorldSource : IWorldCatalogSource, IAsyncDisposable
                 foreach (var neighbor in TravelsSceneNeighbors.Find(placed, grid, layout,
                              (x, y) => sampler.Sample(mapId, x, y)))
                 {
+                    var neighborArt = ArtOf(pictures, neighbor.MapId);
                     parts.Add(new TravelsScenePart(neighbor, GridOf(interiors, neighbor.MapId),
-                        ArtOf(pictures, neighbor.MapId).WallHeight));
+                        neighborArt.WallHeight, neighborArt.EyeHeight, neighborArt.FloorPicture));
                 }
 
+                var snapshot = new TravelsSceneSnapshot(placed, grid, art.EyeHeight, art.FloorPicture,
+                    Array.AsReadOnly(parts.ToArray()));
                 var fade = FadeOf(pictures, catalog, layout, interiors, cancellationToken);
                 var sheet = fade?.Sheet(art);
-                return TravelsWorldSceneBuilder.Build(Game.Game, placed, grid, layout, art, Content, parts,
+                var result = TravelsWorldSceneBuilder.Build(Game.Game, placed, grid, layout, art, Content, parts,
                     GameLens > 0, GameLens > 0 ? TravelsGameBackground.For(pictures, mapId) : null) with
                 {
                     Shade = sheet?.Shade,
                     FadeRefusal = _fadeRefusal,
                     Unfaded = sheet?.Unfaded ?? Array.Empty<string>(),
-                    ReadsSideArt = sheet?.ReadsSideArt == true
+                    ReadsSideArt = sheet?.ReadsSideArt == true,
+                    Snapshot = snapshot
                 };
+
+                // D28: what the UI thread's rules read, published once the scene has built and before it returns.
+                _snapshots[mapId] = snapshot;
+                return result;
             }, cancellationToken).ConfigureAwait(false);
         }
         finally
@@ -397,6 +422,7 @@ internal sealed class TravelsWorldSource : IWorldCatalogSource, IAsyncDisposable
             _art.Clear();
             _models.Clear();
             _openModels.Clear();
+            _snapshots.Clear();
             _fade = null;
             _lensArt = null;
         }

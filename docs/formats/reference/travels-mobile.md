@@ -538,10 +538,15 @@ pictures. No file of either game holds 3D data: the mesh is not evidence that th
   Explore > Maps' side panel (Settings) shows "Game lens" under "Fog", off by default, shown exactly when Fog is. On,
   the install is opened again with the game's own depth scale at full strength (`TravelsGameLens`, rule
   bmt.travels.game-lens/2; Shared's palette light depth scale and art map): walls shrink by the game's fixed step a
-  cell, as the game draws them, and the map opens again in 3D at its start pose, level and facing a side, a spot the
-  game puts the player, so the view looks close to the game's screen there; off, the view is a true perspective for free
-  roaming. Under the lens the game's own background (`TravelsGameBackground`) is drawn in place of the floor and
-  ceiling, whose layer sets the world source then turns off itself (`TravelsGameBackground.ReplacedLayerSets`, in
+  cell, as the game draws them, and the map opens again in 3D at the lens spot nearest the 3D eye (since 2026-12-01,
+  `TravelsLensCarryRules`: a cell's middle less 47 units along the facing, level and facing a side, in a cell the game
+  lets the player stand on, in the shown map or a map beyond its passages drawn with the same art; the scene's start
+  pose when none lands), a spot the game puts the player, so the view looks close to the game's screen there; off, the
+  view is a true perspective for free roaming, opened again at the exact camera the lens had. The switch keeps the
+  camera's motion mode and the 2D + 3D split view (the carry, read before the switch changes Fog or frame, waits for the
+  reopened source's scene on the same entry and is dropped when another entry is chosen or its scene becomes ready
+  first). Under the lens the game's own background (`TravelsGameBackground`) is drawn in place of the floor and ceiling,
+  whose layer sets the world source then turns off itself (`TravelsGameBackground.ReplacedLayerSets`, in
   `ClassicWorldSource.HiddenLayerSets`), for Explore > Maps and `render classic-world` alike; turning the lens off shows
   them again. While the lens is on, Fog and Game's frame are on and cannot be changed (the scale draws through the fog's
   faded copy only, and the background is the game's 176 x 156 view); turning the lens off gives back the user's own Fog
@@ -675,24 +680,28 @@ pictures. No file of either game holds 3D data: the mesh is not evidence that th
   2026-11-30, `TravelsGameSnap`: among the cells that refuse no step under the Object cards' state, in the shown map and
   the maps beyond its passages, the one whose canonical eye for the eye's nearest facing is nearest the eye in the level
   plane; it says so when the eye's own cell refused), or where the scene starts when no cell of those maps lets a player
-  stand; the 3D camera follows it, so the 2D map's focus does too, and back in 3D the camera stands in the walk's cell
-  by the camera's start rule, in walk mode, in the walk's own map's entry. The game screen panel leaves the Settings in
-  Original Art mode; it shows the game position nearest the 3D eye by the same snap with the game's full refusal (rock,
-  a person or a monster, whatever the Object cards show), so with the cards shown it shows the place Original Art would
-  open at, and its export never refuses that place for what the cell holds. Shared's viewer shows the Original Art view
-  over the 3D view, which keeps drawing under it; native captures and exports contain the scene, not the Original Art
-  view (its picture is `classic screen export`). Its former name Faithful was none of the app's three other uses of
-  "Faithful": the Faithful preset of the Performance card (the game on its best settings), the viewer's faithful texture
-  filtering, and `render classic-world --faithful` (textures point sampled at full resolution). Nobody has looked at it:
-  no window or capture of it has been run. Built and tested in the Mobile session's own build copy (a separate clone at
-  `c2e917c98` with the Shared pin `0a7c7b7d`, the package and its thirty Resources.resw entries applied; build.ps1 -Full
-  -AnalyzerProfile Development, both targets, 0 errors). Its final text, one test corrected, was built only together
-  with a later package stacked on it (the game's frame of the 3D picture, not committed; 0 errors) and tested so: of the
-  classes it named 2,378 tests, 2,017 passed, 360 opt-in skipped and 1 failed, a source pin on another file that
-  `28c7da68e` corrected since; with `RUN_BUCKET_B=1` the Travels and classic capture classes 1,602, 1,601 passed, 0
-  failed, 1 skipped. The Full analyzer profile and the whole default suite were not run, and no other build of
-  `f3efe96ab` is recorded. The snap of 2026-11-30 (`TravelsGameSnap`: where the walk starts from the 3D eye, and the
-  Game screen panel's place) is newer than that build: it was built and tested in Mobile build 063.
+  stand; the 3D camera follows it, so the 2D map's focus does too, and back in 3D (since 2026-12-01,
+  `TravelsOriginalArtReturn`): where the walk began and facing as it began, in the scene it began in (or with a walk
+  that never began), the 3D camera exactly as it was; otherwise the camera stands in the walk's cell by the camera's
+  start rule, in the walk's own map's entry (in the 2D + 3D split view again when it was shown); either way in the
+  motion mode the 3D view had when Original Art was chosen (it used to switch to walk mode; with nothing recorded, the
+  mode stays as it is). The game screen panel leaves the Settings in Original Art mode; it shows the game position
+  nearest the 3D eye by the same snap with the game's full refusal (rock, a person or a monster, whatever the Object
+  cards show), so with the cards shown it shows the place Original Art would open at, and its export never refuses that
+  place for what the cell holds. Shared's viewer shows the Original Art view over the 3D view, which keeps drawing under
+  it; native captures and exports contain the scene, not the Original Art view (its picture is `classic screen export`).
+  Its former name Faithful was none of the app's three other uses of "Faithful": the Faithful preset of the Performance
+  card (the game on its best settings), the viewer's faithful texture filtering, and `render classic-world --faithful`
+  (textures point sampled at full resolution). Nobody has looked at it: no window or capture of it has been run. Built
+  and tested in the Mobile session's own build copy (a separate clone at `c2e917c98` with the Shared pin `0a7c7b7d`, the
+  package and its thirty Resources.resw entries applied; build.ps1 -Full -AnalyzerProfile Development, both targets, 0
+  errors). Its final text, one test corrected, was built only together with a later package stacked on it (the game's
+  frame of the 3D picture, not committed; 0 errors) and tested so: of the classes it named 2,378 tests, 2,017 passed,
+  360 opt-in skipped and 1 failed, a source pin on another file that `28c7da68e` corrected since; with `RUN_BUCKET_B=1`
+  the Travels and classic capture classes 1,602, 1,601 passed, 0 failed, 1 skipped. The Full analyzer profile and the
+  whole default suite were not run, and no other build of `f3efe96ab` is recorded. The snap of 2026-11-30
+  (`TravelsGameSnap`: where the walk starts from the 3D eye, and the Game screen panel's place) is newer than that
+  build: it was built and tested in Mobile build 063.
 - Looked at: two windowless captures of `render classic-world` by the integrator (2026-11-15, at `4a4c1df3a`),
   Stormhold's camp (travels/dungeon/1) and Dawnstar's map 2 (travels/dungeon/2), each from its start pose. The
   integrator's words: "generated approximate geometry with source wall textures and derived flat ceiling/floor

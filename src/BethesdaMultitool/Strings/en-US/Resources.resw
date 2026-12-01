@@ -2333,7 +2333,7 @@ Creature type: {3}</value></data>
   <data name="ClassicMapFog_Toggle" xml:space="preserve"><value>Fog</value></data>
   <data name="ClassicMapFog_Help" xml:space="preserve"><value>A fade to black with distance, fitted to how the game darkens its far walls; off shows the pictures unshaded.</value></data>
   <data name="ClassicMapLens_Toggle" xml:space="preserve"><value>Game lens</value></data>
-  <data name="ClassicMapLens_Help" xml:space="preserve"><value>Draws the 3D view through the game's own depth scale, so that at a spot the game puts you it looks like the game's screen; off shows a true perspective for roaming. Switching it reopens the install. While it is on, Fog and the Game's frame stay on.</value></data>
+  <data name="ClassicMapLens_Help" xml:space="preserve"><value>Draws the 3D view through the game's own depth scale, so that at a spot the game puts you it looks like the game's screen; off shows a true perspective for roaming. Switching it reopens the install and keeps your place: on, at the nearest spot the game puts you. While it is on, Fog and the Game's frame stay on.</value></data>
   <!-- ===== Explore > Maps, Stormhold and Dawnstar Export panel (ClassicTravelsExportPanel) ===== -->
   <data name="ClassicMapExport_Heading" xml:space="preserve"><value>Export</value></data>
   <data name="ClassicMapExport_Help" xml:space="preserve"><value>Writes the same files as the command line's scene convert, classic map export and classic screen export. The 3D model is derived from the generated cells and the game's own pictures; it is not data the game holds.</value></data>
