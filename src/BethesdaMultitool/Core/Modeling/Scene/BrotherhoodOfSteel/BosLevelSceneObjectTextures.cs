@@ -84,8 +84,19 @@ internal sealed record BosLevelSceneObjectAlpha
     /// <summary>The texture's uploaded texels by PS2 alpha band.</summary>
     public required BosObjectAlphaCounts Counts { get; init; }
 
+    /// <summary>
+    ///     Xbox: the uploaded texels the Xbox's ALPHA_REF 0x40 test discards (<see cref="BosObjectAlpha.XboxDiscarded" />),
+    ///     which decide a mesh without 0x88 or 0x10; null on the PS2.
+    /// </summary>
+    public int? XboxDiscarded { get; init; }
+
     /// <summary>The mode the document's material draws with.</summary>
     public required BosObjectAlphaMode Mode { get; init; }
+
+    /// <summary>The rule the mode follows: the PS2's object rule, or on the Xbox the Xbox's own draw.</summary>
+    public string RuleId => XboxDiscarded is null
+        ? BosLevelSceneFormat.ObjectAlphaRuleId
+        : BosLevelSceneFormat.ObjectXboxAlphaRuleId;
 }
 
 /// <summary>
@@ -103,12 +114,16 @@ internal sealed record BosLevelSceneObjectAlpha
 ///         bit 0x08, which no retail texture does); the palette row keeps the stored colors.
 ///     </para>
 ///     <para>
-///         Alpha (OBJ-ALPHA, <see cref="BosLevelSceneFormat.ObjectAlphaRule" />): the binding mesh's class and blending
-///         (<see cref="BosLevelSceneObjectAlphaContext" />) and the texture's uploaded texels counted by alpha band
-///         (<see cref="BosTexture.TryCountStoredAlpha" />, <see cref="BosXboxTexture.TryCountStoredAlpha" />; no image
-///         decoded, so an inspection read decides as a conversion read does) choose the mode; the PNG's tRNS is
-///         <see cref="BosObjectAlpha.Transparency" /> of the stored palette (none when Opaque; the Xbox boost never changes
-///         alpha, so the order of the two does not matter), RGB as drawn. The source and the
+///         Alpha (OBJ-ALPHA, <see cref="BosLevelSceneFormat.ObjectAlphaRule" />): on the PS2 the binding mesh's class and
+///         blending (<see cref="BosLevelSceneObjectAlphaContext" />) and the texture's uploaded texels counted by alpha band
+///         (<see cref="BosTexture.TryCountStoredAlpha" />; no image decoded, so an inspection read decides as a conversion
+///         read does) choose the mode, and the PNG's tRNS is <see cref="BosObjectAlpha.Transparency" /> of the stored
+///         palette; on the Xbox the Xbox's own draw does (<see cref="BosLevelSceneFormat.ObjectXboxAlphaRule" />): the
+///         mesh's render flags (&amp; 0x88 additive; &amp; 0x10 without 0x88 opaque, reflect.xpu's alpha not read) and the
+///         uploaded texels the 0x40 test discards
+///         (<see cref="BosXboxTexture.TryCountStoredAlpha" />, <see cref="BosObjectAlpha.XboxDecide" />), the tRNS
+///         <see cref="BosObjectAlpha.XboxTransparency" /> of the STORED alpha. None when Opaque; the Xbox boost never
+///         changes alpha, so the order of the two does not matter; RGB as drawn. The source and the
 ///         PNG declare the surface drawn: Opaque, Coverage (Mask) or Straight (Blend); an environment weight or an unused
 ///         alpha is not declared Auxiliary, which Shared's world lowering and glTF image preparation refuse (the slice-S10
 ///         precedent), and is stated in the derivation and the native rows instead. The palette row keeps the stored
@@ -127,9 +142,9 @@ internal sealed class BosLevelSceneObjectTextures
 
     /// <summary>
     ///     The recipe of an Xbox object texture's PNG (2: the tRNS of the object alpha rule; 3: the PLTE through the
-    ///     loader's saturation boost).
+    ///     loader's saturation boost; 4: the tRNS of the Xbox's own draw, <see cref="BosLevelSceneFormat.ObjectXboxAlphaRuleId" />).
     /// </summary>
-    public const string XboxRecipe = "bmt.bos.object-texture.xbox-tex/3";
+    public const string XboxRecipe = "bmt.bos.object-texture.xbox-tex/4";
 
     /// <summary>The 256 bins of a stored-alpha histogram.</summary>
     private const int AlphaBins = 256;
@@ -237,13 +252,16 @@ internal sealed class BosLevelSceneObjectTextures
             return Untextured(width, height, problem);
         }
 
-        var transparency = BosObjectAlpha.Transparency(decoded.Colors!, _platform, alpha.AdditiveTexture,
-            context.Class, alpha.Mode);
+        var transparency = ps2
+            ? BosObjectAlpha.Transparency(decoded.Colors!, _platform, alpha.AdditiveTexture, context.Class, alpha.Mode)
+            : BosObjectAlpha.XboxTransparency(decoded.Colors!, alpha.Mode);
         var png = _codec.EncodeIndexedPng(width, height, decoded.Indices!, Rgb(decoded.Drawn!), transparency);
-        var lowering = BosLevelSceneFormat.ObjectAlphaLowering(context.Class, alpha.Mode);
         var derivation = new SceneImageDerivation(ps2 ? Ps2Recipe : XboxRecipe, [],
             Details(tag, width, height, alpha, decoded.Boosted),
-            ps2 ? lowering : XboxLowering(decoded.Boosted) + "; " + lowering,
+            ps2
+                ? BosLevelSceneFormat.ObjectAlphaLowering(context.Class, alpha.Mode)
+                : XboxLowering(decoded.Boosted) + "; " +
+                  BosLevelSceneFormat.ObjectXboxAlphaLowering(alpha.Mode, context.MeshFlags),
             new SceneImagePayload(BosLevelSceneTextures.PngContainer, png), PngDescriptor(width, height, meaning));
         Texels += texels;
         DecodedCount++;
@@ -284,7 +302,10 @@ internal sealed class BosLevelSceneObjectTextures
         return new BosLevelSceneObjectTexture { Width = width, Height = height, UntexturedReason = reason };
     }
 
-    /// <summary>The decision: the uploaded texels counted by alpha band (both purposes alike), then the rule.</summary>
+    /// <summary>
+    ///     The decision: the uploaded texels counted (both purposes alike), then the PS2's rule by band and class, or on the
+    ///     Xbox the Xbox's own draw by the render flags and the texels its 0x40 test discards.
+    /// </summary>
     private BosLevelSceneObjectAlpha Alpha(uint tag, byte[] bytes, BosLevelSceneObjectAlphaContext context, bool ps2)
     {
         var additive = BosObjectAlphaTable.IsAdditiveTexture(tag);
@@ -293,13 +314,29 @@ internal sealed class BosLevelSceneObjectTextures
             ? BosTexture.TryCountStoredAlpha(bytes, stored)
             : BosXboxTexture.TryCountStoredAlpha(bytes, stored);
         var counts = counted ? BosObjectAlpha.Counts(_platform, stored, additive) : default;
+        if (ps2)
+        {
+            return new BosLevelSceneObjectAlpha
+            {
+                Context = context,
+                AdditiveTexture = additive,
+                Counted = counted,
+                Counts = counts,
+                Mode = counted
+                    ? BosObjectAlpha.Decide(context.Class, context.Unblended, counts)
+                    : BosObjectAlphaMode.Opaque
+            };
+        }
+
+        var discarded = counted ? BosObjectAlpha.XboxDiscarded(stored) : 0;
         return new BosLevelSceneObjectAlpha
         {
             Context = context,
             AdditiveTexture = additive,
             Counted = counted,
             Counts = counts,
-            Mode = counted ? BosObjectAlpha.Decide(context.Class, context.Unblended, counts) : BosObjectAlphaMode.Opaque
+            XboxDiscarded = discarded,
+            Mode = counted ? BosObjectAlpha.XboxDecide(context.MeshFlags, discarded) : BosObjectAlphaMode.Opaque
         };
     }
 
@@ -322,8 +359,10 @@ internal sealed class BosLevelSceneObjectTextures
             ["unblended"] = context.Unblended,
             ["additiveTexture"] = alpha.AdditiveTexture,
             ["alphaMode"] = alpha.Mode.ToString(),
-            ["alphaRule"] = BosLevelSceneFormat.ObjectAlphaRuleId,
-            ["alphaMeaning"] = BosLevelSceneFormat.ObjectAlphaMeaning(context.Class),
+            ["alphaRule"] = alpha.RuleId,
+            ["alphaMeaning"] = alpha.XboxDiscarded is null
+                ? BosLevelSceneFormat.ObjectAlphaMeaning(context.Class)
+                : BosLevelSceneFormat.ObjectXboxAlphaMeaning(context.MeshFlags),
             ["texels"] = alpha.Counts.Texels,
             ["low"] = alpha.Counts.Low,
             ["graded"] = alpha.Counts.Graded,
@@ -334,6 +373,8 @@ internal sealed class BosLevelSceneObjectTextures
         {
             details["saturationBoosted"] = boosted;
             details["saturationRuleId"] = BosLevelSceneFormat.XboxSaturationRuleId;
+            details["xboxAdditive"] = BosObjectAlpha.IsXboxAdditive(context.MeshFlags);
+            details["xboxDiscarded"] = alpha.XboxDiscarded;
         }
 
         return details.ToJsonString();
@@ -359,7 +400,8 @@ internal sealed class BosLevelSceneObjectTextures
             return null;
         }
 
-        return alpha.AdditiveTexture ? "a = a' / 2 (additive-only texture)" : "a = (256 - a') / 2";
+        return (alpha.AdditiveTexture ? "a = a' / 2 (additive-only texture)" : "a = (256 - a') / 2") +
+               " for the PS2 bands; the mode from the stored a' by the Xbox's own draw";
     }
 
     /// <summary>A PS2 <c>.tex</c>: its indices, its CLUT in logical order and its palette row, or the problem.</summary>

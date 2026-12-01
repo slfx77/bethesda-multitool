@@ -306,14 +306,13 @@ internal static class BosLevelSceneObjectDiagnostics
         var placements = documents.Sum(static document => document.Placements);
         var fromTable = textured.Count(static document =>
             document.Texture!.Alpha!.Context.ClassSource == BosLevelSceneObjectAlphaContext.XboxTableClassSource);
-        var xbox = inputs.Level.Platform == BosPlatform.Xbox;
-        var xboxNote = xbox
-            ? string.Create(culture,
-                $"; Xbox: each stored a' is read back as the PS2 alpha (a = (256 - a') / 2, a' / 2 on the " +
-                $"{BosObjectAlphaTable.AdditiveTextures.Count} additive-only textures) and each mesh's class taken from its " +
-                $"flags with {fromTable} " +
-                $"from the exception table; PS2 alpha calculations are applied")
-            : string.Empty;
+        if (inputs.Level.Platform == BosPlatform.Xbox)
+        {
+            diagnostics.Add(BosLevelSceneDiagnostics.Create(Alpha, XboxAlphaMessage(textured, byClass, fromTable,
+                uncounted, noDepth, placements)));
+            return;
+        }
+
         diagnostics.Add(BosLevelSceneDiagnostics.Create(Alpha, string.Create(culture,
             $"{textured.Count} textured object document(s) by the mesh's ALPHA_1 class, from uploaded texels: " +
             $"{string.Join("; ", byClass)}; every class discards At >= 0x7F " +
@@ -325,8 +324,33 @@ internal static class BosLevelSceneObjectDiagnostics
             $"depth-writing Glowing Radscorpion placements included); {unclassified} unclassified ALPHA_1 " +
             $"values use the hole test alone; {uncounted} whose texels could not be counted (drawn opaque); " +
             $"{noDepth} of {placements} placements draw without a depth write in the game (record +0x08 bit 4), which " +
-            $"glTF cannot express{xboxNote}. Object fade and vertex alpha are zero; the shell pass is not drawn. " +
+            $"glTF cannot express. Object fade and vertex alpha are zero; the shell pass is not drawn. " +
             $"Alpha is tested per texel.")));
+    }
+
+    /// <summary>The Xbox's alpha message: the Xbox's own draw (<see cref="BosLevelSceneFormat.ObjectXboxAlphaRuleId" />).</summary>
+    private static string XboxAlphaMessage(List<BosLevelSceneObjectDocument> textured, IEnumerable<string> byClass,
+        int fromTable, int uncounted, int noDepth, int placements)
+    {
+        var additive = textured.Count(static document => document.Texture!.Alpha!.Mode == BosObjectAlphaMode.Additive);
+        var environment = textured.Count(static document =>
+            BosObjectAlpha.IsXboxEnvironment(document.Texture!.Alpha!.Context.MeshFlags));
+        var mask = textured.Count(static document => document.Texture!.Alpha!.Mode == BosObjectAlphaMode.Mask);
+        var opaque = textured.Count(static document => document.Texture!.Alpha!.Mode == BosObjectAlphaMode.Opaque) -
+                     environment;
+        return string.Create(CultureInfo.InvariantCulture,
+            $"{textured.Count} textured object document(s) by the Xbox's own draw " +
+            $"({BosLevelSceneFormat.ObjectXboxAlphaRuleId}), from uploaded texels, by the PS2 twin's class: " +
+            $"{string.Join("; ", byClass)}; {additive} whose mesh flags carry 0x88 drawn ADDITIVE (SRC_ALPHA / ONE over " +
+            $"min(255, 2 a') of the stored alpha, no depth write, summed in linear light); {environment} whose flags " +
+            $"carry 0x10 without 0x88 (reflect.xpu, its alpha output not read) drawn OPAQUE with no alpha test " +
+            $"(Unverified); the others blending off under " +
+            $"ALPHA_REF 0x40 GREATER: {mask} MASK (a texel whose min(255, 2 a') is 0x40 or less discarded), {opaque} " +
+            $"OPAQUE; no Xbox object blends, so the PS2's translucency is not drawn; the class is the mesh flags & 0x18 " +
+            $"({fromTable} from the exception table) and each stored a' is read back to the PS2 alpha for the bands only; " +
+            $"{uncounted} whose texels could not be counted (drawn opaque); {noDepth} of {placements} placements carry " +
+            $"the record's +0x08 bit 4 (no depth write on the PS2; on the Xbox not read for a mesh without 0x88). Object " +
+            $"fade and vertex alpha are zero; the shell and environment passes are not drawn. Alpha is tested per texel.");
     }
 
     private static int CountClass(List<BosLevelSceneObjectDocument> documents, BosObjectAlphaClass alphaClass)

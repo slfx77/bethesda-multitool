@@ -265,7 +265,9 @@ public sealed class BosLevelSceneAlphaTests
     ///     at a record Af of 0x80, every plain entry's modulated m = min(255, (c x Cf) >> 7) becomes m + floor(-m x 127 / 128)
     ///     (255 becomes 1, not 0), c being the entry the loader's saturation boost made (<see cref="BosXboxTexture" />, its
     ///     arithmetic pinned to the executable's own output by BosXboxTextureTests; the ordering near misses are
-    ///     BosLevelSceneXboxBoostTests'); the Xbox lighting note states the PS2 calculations used in the preview.
+    ///     BosLevelSceneXboxBoostTests'); the record sets B to (168, 169, 190) and A to 0, so the Xbox chain's Cf (B) is the
+    ///     PS2 chain's (B + A) and the alpha rule alone is under test; the Xbox lighting note states that the world alpha
+    ///     follows the PS2 rules.
     ///     ⛔ Control: the raw a' (254) as the PS2 alpha darkens every entry to 0.
     /// </summary>
     [Fact]
@@ -274,7 +276,7 @@ public sealed class BosLevelSceneAlphaTests
         var codec = new PaletteSpy();
         var files = XboxFixture.Files();
         files[XboxFixture.DataFilePath] = BosLevelFixture.DataFile(BosLevelFixture.Record(
-            BosLevelSceneAlphaFixture.LevelRecord(XboxFixture.LongName, 0x80)));
+            BosLevelSceneAlphaFixture.LevelRecord(XboxFixture.LongName, 0x80, (168, 169, 190), (0, 0, 0))));
         var document = Read(files, XboxFixture.DataFilePath, codec: codec).Document;
 
         var expected = new byte[768];
@@ -292,7 +294,7 @@ public sealed class BosLevelSceneAlphaTests
 
         Assert.Equal(expected, codec.Calls[0].Rgb);
         Assert.Equal(1, codec.Calls[0].Rgb[3 * 255]);
-        Assert.Contains("Xbox preview uses PS2 lighting and alpha calculations on Xbox data.",
+        Assert.Contains(BosLevelSceneDiagnostics.XboxWorldAlphaNote,
             Diagnostic(document, BosLevelSceneDiagnostics.Lighting), StringComparison.Ordinal);
 
         // ⛔ Control: the raw a' (As 254) darkens every channel below 0, so a raw bake would hold no non-zero byte.

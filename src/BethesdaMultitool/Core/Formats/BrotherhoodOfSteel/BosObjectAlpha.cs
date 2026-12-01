@@ -104,10 +104,16 @@ internal readonly record struct BosObjectAlphaCounts(int Texels, int Low, int Gr
 ///     <para>
 ///         ⚑ Xbox (default.xbe 0x00077EA0): the port rewrote every object palette but the additive-only ones as
 ///         a' = (256 - 2a) &amp; 0xFF (82,640 of 82,640 used class-0x01 entries, 23,551 of 23,551 class-0x09, 3,342 of 3,342
-///         class-0x29), and stored a' = 2a on the 9 textures bound only to 0x48 meshes (1,771 of 1,771); this reader reads
-///         a = (256 - a') / 2, or a' / 2 on those 9 (<see cref="Ps2AlphaFromXbox" />), and applies the PS2 rule. Assumed:
-///         the Xbox's own draw differs (no blending, ALPHA_REF 0x40 GREATER keeps a PS2 At below 112, additive meshes
-///         SRC_ALPHA / ONE at twice the PS2 weight); the scene shows the PS2 look on both consoles.
+///         class-0x29), and stored a' = 2a on the 9 textures bound only to 0x48 meshes (1,771 of 1,771); the rows read
+///         a = (256 - a') / 2, or a' / 2 on those 9 (<see cref="Ps2AlphaFromXbox" />), for the PS2 bands they report. The
+///         Xbox's scene draws the Xbox's OWN draw (decided by rule on 2026-11-23; rule
+///         <c>bmt.bos.level.object-xbox-alpha/2</c>): a mesh whose <c>+0x10</c> carries <see cref="XboxAdditiveFlags" />
+///         draws SRC_ALPHA / ONE without a depth write over min(255, 2 a') (<see cref="XboxDrawnAlpha" />), every other
+///         mesh draws with blending off under ALPHA_REF 0x40 GREATER (<see cref="XboxKeeps" />, <see cref="XboxDecide" />,
+///         <see cref="XboxLoweredAlpha" />): the PS2's translucency is lost there, as on the console. ⚠ A mesh whose
+///         flags carry <see cref="XboxEnvironmentFlag" /> without 0x88 (the 110 environment-class tags) draws through
+///         reflect.xpu, whose alpha output is not read: it is drawn OPAQUE with no alpha test until it is, rather than
+///         tested on normal.xpu's alpha (Unverified).
 ///     </para>
 /// </remarks>
 internal static class BosObjectAlpha
@@ -149,8 +155,156 @@ internal static class BosObjectAlpha
     /// </summary>
     public const ulong NoDepthWriteRecordFlag = 0x10;
 
+    /// <summary>
+    ///     The Xbox render flags (mesh <c>+0x10</c>) that select the additive draw: SRC_ALPHA / ONE / ADD with DEPTH_MASK 0
+    ///     (default.xbe 0x0007814B..0x00078185). Retail: 85 of 648 mesh tags, all through 0x08 (BOS-XBOX-LIGHT m02).
+    /// </summary>
+    public const byte XboxAdditiveFlags = 0x88;
+
+    /// <summary>
+    ///     The Xbox render flag (mesh <c>+0x10</c>) that binds reflect.xpu, the environment-mapped draw (bound at
+    ///     0x00655950 + 4; bos-texture-alpha 2.4): R0 = T0 + (1 - T0.a) T1, then x V0 x 2, its ALPHA output not read.
+    ///     Retail: 110 mesh tags carry it without 0x88, exactly the PS2 environment class (BOS-XBOX-LIGHT m05).
+    /// </summary>
+    public const byte XboxEnvironmentFlag = 0x10;
+
+    /// <summary>
+    ///     The Xbox alpha test's reference for a mesh without <see cref="XboxAdditiveFlags" />: ALPHA_REF 0x40
+    ///     (0x00078103) under the default GREATER (ALPHA_FUNC 0x204, OpenGL numbering), restored to 1 after the draw.
+    /// </summary>
+    public const int XboxAlphaReference = 0x40;
+
     /// <summary>The largest byte value.</summary>
     private const int ByteMax = 255;
+
+    /// <summary>True when the Xbox draws a mesh additive: its render flags carry 0x08 or 0x80.</summary>
+    /// <param name="renderFlags">The Xbox mesh's <c>+0x10</c>.</param>
+    /// <returns>Whether the draw is SRC_ALPHA / ONE without a depth write.</returns>
+    public static bool IsXboxAdditive(int renderFlags)
+    {
+        return (renderFlags & XboxAdditiveFlags) != 0;
+    }
+
+    /// <summary>
+    ///     True when the Xbox draws a mesh through reflect.xpu without the additive draw: its render flags carry 0x10 and
+    ///     neither 0x08 nor 0x80. Drawn OPAQUE with no alpha test until reflect.xpu's alpha output is read (Unverified).
+    /// </summary>
+    /// <param name="renderFlags">The Xbox mesh's <c>+0x10</c>.</param>
+    /// <returns>Whether the mesh is an environment-mapped, non-additive draw.</returns>
+    public static bool IsXboxEnvironment(int renderFlags)
+    {
+        return (renderFlags & XboxEnvironmentFlag) != 0 && !IsXboxAdditive(renderFlags);
+    }
+
+    /// <summary>
+    ///     The alpha the Xbox's test and blend see for a stored palette byte: normal.xpu's R0.a = T0.a x V0.a with V0.a = 1.0
+    ///     (skin.xvu c[-88].w), output x 2, saturated: min(255, 2 a').
+    /// </summary>
+    /// <param name="stored">The stored Xbox alpha a', 0..255.</param>
+    /// <returns>The drawn alpha, 0..255.</returns>
+    public static int XboxDrawnAlpha(int stored)
+    {
+        ArgumentOutOfRangeException.ThrowIfNegative(stored);
+        ArgumentOutOfRangeException.ThrowIfGreaterThan(stored, ByteMax);
+        return Math.Min(ByteMax, 2 * stored);
+    }
+
+    /// <summary>True when the Xbox's ALPHA_REF 0x40 GREATER test keeps a texel: min(255, 2 a') &gt; 0x40, so a' &gt;= 33.</summary>
+    /// <param name="stored">The stored Xbox alpha a'.</param>
+    /// <returns>Whether the texel is drawn.</returns>
+    public static bool XboxKeeps(int stored)
+    {
+        return XboxDrawnAlpha(stored) > XboxAlphaReference;
+    }
+
+    /// <summary>The texels of a stored-alpha histogram (256 bins) the Xbox's 0x40 test discards.</summary>
+    /// <param name="stored">Texels per stored alpha byte.</param>
+    /// <returns>The discarded texels.</returns>
+    /// <exception cref="ArgumentException">The histogram does not have 256 bins.</exception>
+    public static int XboxDiscarded(ReadOnlySpan<int> stored)
+    {
+        if (stored.Length != ByteMax + 1)
+        {
+            throw new ArgumentException("A stored-alpha histogram has 256 bins.", nameof(stored));
+        }
+
+        var discarded = 0;
+        for (var value = 0; value <= ByteMax; value++)
+        {
+            discarded += XboxKeeps(value) ? 0 : stored[value];
+        }
+
+        return discarded;
+    }
+
+    /// <summary>
+    ///     The mode the Xbox's own draw gives a (mesh, texture) pair: Additive for flags &amp; 0x88; Opaque for an
+    ///     environment-mapped mesh (flags &amp; 0x10 without 0x88, <see cref="IsXboxEnvironment" />: reflect.xpu's alpha
+    ///     output is not read, so no alpha test is drawn; Unverified); otherwise Mask when the 0x40 test discards a texel,
+    ///     else Opaque. The PS2 class plays no part.
+    /// </summary>
+    /// <param name="renderFlags">The Xbox mesh's <c>+0x10</c>.</param>
+    /// <param name="discarded">The texture's texels the 0x40 test discards (<see cref="XboxDiscarded" />).</param>
+    /// <returns>The mode.</returns>
+    public static BosObjectAlphaMode XboxDecide(int renderFlags, int discarded)
+    {
+        ArgumentOutOfRangeException.ThrowIfNegative(discarded);
+        if (IsXboxAdditive(renderFlags))
+        {
+            return BosObjectAlphaMode.Additive;
+        }
+
+        if (IsXboxEnvironment(renderFlags))
+        {
+            return BosObjectAlphaMode.Opaque;
+        }
+
+        return discarded > 0 ? BosObjectAlphaMode.Mask : BosObjectAlphaMode.Opaque;
+    }
+
+    /// <summary>
+    ///     The 8-bit alpha a texel of stored alpha a' gets under the Xbox's own draw: Opaque 255; Mask 255 where the 0x40 test
+    ///     keeps it, else 0; Additive min(255, 2 a') (the default test GREATER 1 drops only a' = 0, whose weight is 0); Blend
+    ///     is not an Xbox mode.
+    /// </summary>
+    /// <param name="mode">The pair's mode (<see cref="XboxDecide" />).</param>
+    /// <param name="stored">The stored Xbox alpha a'.</param>
+    /// <returns>The alpha byte.</returns>
+    /// <exception cref="ArgumentOutOfRangeException">The mode is Blend or undefined.</exception>
+    public static byte XboxLoweredAlpha(BosObjectAlphaMode mode, int stored)
+    {
+        return mode switch
+        {
+            BosObjectAlphaMode.Opaque => (byte)ByteMax,
+            BosObjectAlphaMode.Mask => XboxKeeps(stored) ? (byte)ByteMax : (byte)0,
+            BosObjectAlphaMode.Additive => (byte)XboxDrawnAlpha(stored),
+            _ => throw new ArgumentOutOfRangeException(nameof(mode), mode, "The Xbox's own draw never blends an object.")
+        };
+    }
+
+    /// <summary>
+    ///     A palette's tRNS bytes for the Xbox's own draw (<see cref="XboxLoweredAlpha" /> per entry, from the STORED alpha),
+    ///     or none for Opaque. The palette is packed R | G &lt;&lt; 8 | B &lt;&lt; 16 | A &lt;&lt; 24 as stored.
+    /// </summary>
+    /// <param name="palette">The palette in logical order.</param>
+    /// <param name="mode">The pair's mode.</param>
+    /// <returns>One byte per entry, or empty.</returns>
+    public static byte[] XboxTransparency(uint[] palette, BosObjectAlphaMode mode)
+    {
+        ArgumentNullException.ThrowIfNull(palette);
+        if (mode == BosObjectAlphaMode.Opaque)
+        {
+            return [];
+        }
+
+        var alpha = new byte[palette.Length];
+        for (var i = 0; i < palette.Length; i++)
+        {
+            alpha[i] = XboxLoweredAlpha(mode, (int)(palette[i] >> 24));
+        }
+
+        return alpha;
+    }
 
     /// <summary>The class an ALPHA_1 register value selects (its low byte).</summary>
     /// <param name="alpha1">The mesh's u64 at <c>+0x18</c>.</param>

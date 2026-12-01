@@ -121,6 +121,29 @@ internal static class BosLevelSceneAlphaFixture
     }
 
     /// <summary>
+    ///     The level record with a chosen B (<c>+0xD0..+0xD2</c>) and world ambient slot A (<c>+0xC0..+0xC2</c>). With A = 0
+    ///     the PS2 chain's unlit color min(255, B + A) and the Xbox chain's B agree, so a test of the palette's order or
+    ///     alpha holds on both chains.
+    /// </summary>
+    /// <param name="longName">The long name.</param>
+    /// <param name="alpha">The record's A byte <c>+0xD3</c> (Af).</param>
+    /// <param name="color">B.</param>
+    /// <param name="ambientSlot">The world ambient slot A.</param>
+    /// <returns>The record payload.</returns>
+    public static byte[] LevelRecord(string longName, byte alpha, (byte R, byte G, byte B) color,
+        (byte R, byte G, byte B) ambientSlot)
+    {
+        var record = LevelRecord(longName, alpha);
+        record[BosLevelAmbient.ColorOffset] = color.R;
+        record[BosLevelAmbient.ColorOffset + 1] = color.G;
+        record[BosLevelAmbient.ColorOffset + 2] = color.B;
+        record[0xC0] = ambientSlot.R;
+        record[0xC1] = ambientSlot.G;
+        record[0xC2] = ambientSlot.B;
+        return record;
+    }
+
+    /// <summary>
     ///     The texture chunk: three 16 x 16 descriptors (0x40, 0x80, 0xC0) over one palette block (see the type remarks),
     ///     each texture's texel i logical index i.
     /// </summary>

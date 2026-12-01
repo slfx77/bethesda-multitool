@@ -190,11 +190,11 @@ public sealed class BosLevelSceneXboxReaderTests
 
     /// <summary>
     ///     The Xbox diagnostics: each code once; the saturation note (the boost applied to all three images, rule
-    ///     <see cref="BosLevelSceneFormat.XboxSaturationRuleId" />); the alpha note naming the Xbox range and its read-back,
-    ///     the lighting note naming the Assumed Xbox alpha
-    ///     rule (slice S10); the load note naming the Xbox order's GLOBAL_X.CLP, asked for
-    ///     once the world is an Xbox one; no refusal. Control: the PS2 fixture raises no saturation note and never asks
-    ///     for GLOBAL_X.CLP.
+    ///     <see cref="BosLevelSceneFormat.XboxSaturationRuleId" />, and where the display gamma ramp is drawn, rule
+    ///     <see cref="BosLevelSceneFormat.XboxDisplayGammaRuleId" />); the alpha note naming the Xbox range and its
+    ///     read-back, the lighting note naming the Xbox's own chain and the Assumed Xbox alpha rule (slice S10); the load
+    ///     note naming the Xbox order's GLOBAL_X.CLP, asked for once the world is an Xbox one; no refusal. Control: the PS2
+    ///     fixture raises no saturation note, names neither, and never asks for GLOBAL_X.CLP.
     /// </summary>
     [Fact]
     public void Read_RaisesTheXboxDiagnostics()
@@ -205,12 +205,14 @@ public sealed class BosLevelSceneXboxReaderTests
         Assert.Equal(codes.Distinct(StringComparer.Ordinal), codes);
         Assert.StartsWith("3 of 3 image(s): Xbox saturation boost 1.3",
             Diagnostic(document, BosLevelSceneDiagnostics.Saturation), StringComparison.Ordinal);
-        Assert.Contains("Display gamma is not applied.", Diagnostic(document, BosLevelSceneDiagnostics.Saturation),
-            StringComparison.Ordinal);
+        Assert.Contains(BosLevelSceneDiagnostics.DisplayGammaNote,
+            Diagnostic(document, BosLevelSceneDiagnostics.Saturation), StringComparison.Ordinal);
         Assert.Contains("(Xbox 0..255, a' = 2a - 1) is read back as (a' + 1) >> 1",
             Diagnostic(document, BosLevelSceneDiagnostics.Alpha), StringComparison.Ordinal);
-        Assert.Contains("Xbox preview uses PS2 lighting and alpha calculations on Xbox data.", Diagnostic(document, BosLevelSceneDiagnostics.Lighting),
+        Assert.Contains("the Xbox's own chain", Diagnostic(document, BosLevelSceneDiagnostics.Lighting),
             StringComparison.Ordinal);
+        Assert.Contains(BosLevelSceneDiagnostics.XboxWorldAlphaNote,
+            Diagnostic(document, BosLevelSceneDiagnostics.Lighting), StringComparison.Ordinal);
         Assert.Contains("GLOBAL_X.CLP: not found", Diagnostic(document, BosLevelSceneDiagnostics.Load),
             StringComparison.Ordinal);
         Assert.DoesNotContain(BosLevelSceneDiagnostics.RefusedElements, codes);
@@ -218,7 +220,9 @@ public sealed class BosLevelSceneXboxReaderTests
         // ⛔ Control: the PS2 level.
         var ps2 = Read(BosLevelSceneFixture.Files()).Document;
         Assert.DoesNotContain(ps2.Diagnostics, static d => d.Code == BosLevelSceneDiagnostics.Saturation);
-        Assert.DoesNotContain("Xbox preview uses PS2 lighting and alpha calculations on Xbox data.",
+        Assert.DoesNotContain("the Xbox's own chain", Diagnostic(ps2, BosLevelSceneDiagnostics.Lighting),
+            StringComparison.Ordinal);
+        Assert.DoesNotContain(BosLevelSceneDiagnostics.XboxWorldAlphaNote,
             Diagnostic(ps2, BosLevelSceneDiagnostics.Lighting), StringComparison.Ordinal);
         Assert.DoesNotContain("GLOBAL_X", Diagnostic(ps2, BosLevelSceneDiagnostics.Load), StringComparison.Ordinal);
     }

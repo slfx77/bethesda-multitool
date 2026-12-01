@@ -14,8 +14,10 @@ namespace BethesdaMultitool.Core.Modeling.Scene.BrotherhoodOfSteel;
 /// <remarks>
 ///     A light's <c>grid</c> index is its position among the kept lights, the index the element rows' candidates and slots
 ///     name (the query's list order, <see cref="BosWorldLightGrid" />). The exact per-vertex Cf is not stored: it is
-///     reproducible from these rows and the level (the rule is bit-exact), and Shared's GLB writer carries no source
-///     attribute stream (<see cref="BosLevelSceneFormat.LightBakeRuleId" />).
+///     reproducible from these rows and the level (the PS2 rule is bit-exact), and Shared's GLB writer carries no source
+///     attribute stream (<see cref="BosLevelSceneFormat.LightBakeRuleId" />). An Xbox level's rows state the Xbox's own
+///     chain (<see cref="BosLevelSceneFormat.XboxLightingRuleId" />): its rules, B as the unlit color, no A, four slots and
+///     the elements listing more than four lights; a PS2 level's rows are as they were.
 /// </remarks>
 internal static class BosLevelSceneLightingNativeState
 {
@@ -34,6 +36,19 @@ internal static class BosLevelSceneLightingNativeState
         "position", "color", "colorB", "radius", "radiusB", "dwellMaximum", "dwellMinimum", "lifetime", "normalClamp",
         "group", "cell", "flicker", "disposition"
     ];
+
+    private const string ElementsNote =
+        "drawable elements only (water and refused elements have no lighting); candidates are the " +
+        "query's list and slots the lights in slots 3, 2, 1 (grid indices of the lighting row's " +
+        "lights); pool, lit, alphaChanged and aboveUnit count pool vertices; color is a constant " +
+        "element's one Cf; conflicting counts a truecolor bake's texels on a conversion read";
+
+    private const string XboxElementsNote =
+        "drawable elements only (water and refused elements have no lighting); candidates are the query's list and " +
+        "slots the Xbox's slots 3, 2, 1, 0: the four nearest lights by the element box's center, the nearest first " +
+        "(grid indices of the lighting row's lights); pool, lit, alphaChanged and aboveUnit count the mesh record's " +
+        "vertices; color is a constant element's one Cf on the PS2 scale (256 V); conflicting counts a truecolor " +
+        "bake's texels on a conversion read";
 
     private static readonly string[] ElementColumns =
     [
@@ -58,16 +73,20 @@ internal static class BosLevelSceneLightingNativeState
     {
         var lighting = world.Lighting;
         var set = lighting.Set;
-        var xbox = inputs.Level.Platform == BosPlatform.Xbox;
-        var rules = new JsonArray(
-            Rule(BosLevelSceneFormat.VertexLightRuleId, BosLevelSceneFormat.VertexLightRule, false),
-            Rule(BosLevelSceneFormat.LightSetRuleId, BosLevelSceneFormat.LightSetRule, false),
-            Rule(BosLevelSceneFormat.LightBakeRuleId, BosLevelSceneFormat.LightBakeRule, false),
-            Rule(BosLevelSceneFormat.LightingRuleId, BosLevelSceneFormat.LightingRule, true));
-        if (xbox)
-        {
-            rules.Add((JsonNode)Rule(BosLevelSceneFormat.XboxLightingRuleId, BosLevelSceneFormat.XboxLightingRule, true));
-        }
+        var xbox = lighting.Chain == BosLevelSceneLightChain.Xbox;
+        var rules = xbox
+            ? new JsonArray(
+                Rule(BosLevelSceneFormat.XboxLightingRuleId, BosLevelSceneFormat.XboxLightingRule, false),
+                Rule(BosLevelSceneFormat.XboxLightingPrecisionRuleId, BosLevelSceneFormat.XboxLightingPrecisionRule,
+                    true),
+                Rule(BosLevelSceneFormat.LightSetRuleId, BosLevelSceneFormat.LightSetRule, false),
+                Rule(BosLevelSceneFormat.LightBakeRuleId, BosLevelSceneFormat.LightBakeRule, false),
+                Rule(BosLevelSceneFormat.LightingRuleId, BosLevelSceneFormat.LightingRule, true))
+            : new JsonArray(
+                Rule(BosLevelSceneFormat.VertexLightRuleId, BosLevelSceneFormat.VertexLightRule, false),
+                Rule(BosLevelSceneFormat.LightSetRuleId, BosLevelSceneFormat.LightSetRule, false),
+                Rule(BosLevelSceneFormat.LightBakeRuleId, BosLevelSceneFormat.LightBakeRule, false),
+                Rule(BosLevelSceneFormat.LightingRuleId, BosLevelSceneFormat.LightingRule, true));
 
         var grid = new Dictionary<int, int>();
         for (var i = 0; i < set.Kept.Count; i++)
@@ -87,7 +106,7 @@ internal static class BosLevelSceneLightingNativeState
             dispositions[disposition.ToString()] = set.Lights.Count(light => light.Disposition == disposition);
         }
 
-        return Row(LightingKind, new JsonObject
+        var payload = new JsonObject
         {
             ["platform"] = inputs.Level.Platform.ToString(),
             ["rules"] = rules,
@@ -95,12 +114,18 @@ internal static class BosLevelSceneLightingNativeState
             ["baseNote"] = "B: the first-visit start state's R, G, B and the level's Af (" +
                            BosLevelSceneFormat.AmbientRuleId + ")",
             ["ambient"] = new JsonArray(lighting.Ambient.Red, lighting.Ambient.Green, lighting.Ambient.Blue),
-            ["ambientNote"] = "A: the level record's +0xC0..+0xC2, the world ambient slot charDirectional_LightD writes " +
-                              "(0x001511B0..0x00151238), alpha 0",
+            ["ambientNote"] = xbox
+                ? "A: the level record's +0xC0..+0xC2; the Xbox chain has no ambient slot (builder 0x00074DE0), so A " +
+                  "reaches no Xbox vertex"
+                : "A: the level record's +0xC0..+0xC2, the world ambient slot charDirectional_LightD writes " +
+                  "(0x001511B0..0x00151238), alpha 0",
             ["unlit"] = Color(lighting.Unlit),
             ["arithmetic"] = lighting.Arithmetic.ToString(),
-            ["arithmeticNote"] = "the EE half (the query's p + r and p - r, the builder's L', R'^2 and k); VU1 always " +
-                                 "rounds toward zero",
+            ["arithmeticNote"] = xbox
+                ? "the Xbox's query, frame and world.xvu in float32 rounding to nearest (x86 and NV2A; Assumed, " +
+                  BosLevelSceneFormat.XboxLightingPrecisionRuleId + ")"
+                : "the EE half (the query's p + r and p - r, the builder's L', R'^2 and k); VU1 always " +
+                  "rounds toward zero",
             ["lightColumns"] = Columns(LightColumns),
             ["lights"] = lights,
             ["dispositions"] = dispositions,
@@ -128,9 +153,10 @@ internal static class BosLevelSceneLightingNativeState
                     ["evidence"] = hide.Evidence
                 }
                 : null,
-            ["census"] = Census(lighting),
+            ["census"] = Census(lighting, xbox),
             ["bake"] = Bake(world)
-        });
+        };
+        return Row(LightingKind, payload);
     }
 
     private static JsonArray LightRow(BosWorldLight light, int? grid)
@@ -183,6 +209,18 @@ internal static class BosLevelSceneLightingNativeState
         };
     }
 
+    /// <summary>The census, with the Xbox chain's count of elements listing more than its four slots.</summary>
+    private static JsonObject Census(BosLevelSceneLighting lighting, bool xbox)
+    {
+        var census = Census(lighting);
+        if (xbox)
+        {
+            census["moreThanFour"] = lighting.MoreThanFour;
+        }
+
+        return census;
+    }
+
     private static JsonObject Bake(BosLevelSceneWorldResult world)
     {
         var kinds = new JsonObject();
@@ -229,10 +267,7 @@ internal static class BosLevelSceneLightingNativeState
                 ["count"] = last - first,
                 ["total"] = elements.Count,
                 ["columns"] = Columns(ElementColumns),
-                ["note"] = "drawable elements only (water and refused elements have no lighting); candidates are the " +
-                           "query's list and slots the lights in slots 3, 2, 1 (grid indices of the lighting row's " +
-                           "lights); pool, lit, alphaChanged and aboveUnit count pool vertices; color is a constant " +
-                           "element's one Cf; conflicting counts a truecolor bake's texels on a conversion read",
+                ["note"] = world.Lighting.Chain == BosLevelSceneLightChain.Xbox ? XboxElementsNote : ElementsNote,
                 ["elements"] = rows
             });
         }
@@ -242,9 +277,9 @@ internal static class BosLevelSceneLightingNativeState
         BosLevelSceneElementLight light)
     {
         var slots = new JsonArray();
-        foreach (var slot in light.Packet.Points.Reverse())
+        foreach (var slot in light.Slots)
         {
-            slots.Add((JsonNode?)slot?.Light);
+            slots.Add((JsonNode?)slot);
         }
 
         return new JsonArray(

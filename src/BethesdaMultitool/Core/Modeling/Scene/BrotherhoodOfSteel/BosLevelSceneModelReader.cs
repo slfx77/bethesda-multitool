@@ -265,7 +265,7 @@ public sealed class BosLevelSceneModelReader : IModelSourceReader, IModelSourceF
         var nodeOffset = composed.Placements[0].NodeOffset;
         var native = new List<SceneNativeState>(scene.NativeStates);
         native.AddRange(BosLevelSceneNativeState.All(inputs, world, nodeOffset, context.NativeDetail));
-        native.AddRange(BosLevelSceneObjectNativeState.All(objects, composed));
+        native.AddRange(BosLevelSceneObjectNativeState.All(objects, composed, inputs.Level.Platform));
         native.AddRange(BosLevelSceneGroundNativeState.All(inputs, ground, composed, cancellationToken));
         var diagnostics = new List<SceneDiagnostic>(scene.Diagnostics);
         diagnostics.AddRange(BosLevelSceneDiagnostics.All(inputs, world));

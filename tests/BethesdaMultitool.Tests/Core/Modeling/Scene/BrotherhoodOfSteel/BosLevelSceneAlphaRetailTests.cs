@@ -147,7 +147,10 @@ public sealed class BosLevelSceneAlphaRetailTests
     ///     ⚑ The Xbox DCKS_3, whose palettes store a' = 2a - 1, read back to the PS2 alpha: the same Af 0x80 (its records
     ///     and its scripts are the PS2's), its cutouts keep 710,179 of 1,754,570 covered texels, the PS2's figures exactly;
     ///     its plain elements sum 1,737,191,085 over 38,217,418 covered texels; no element is split (the Xbox draws a flag-0x10
-    ///     element whole); the lighting note states which calculations the Xbox preview uses.
+    ///     element whole); the lighting note names the Xbox's own light chain and states that the world alpha follows the
+    ///     PS2 rules. The figures hold under the Xbox chain (BOS-XBOX-LIGHT): DCKS_3 keeps no light whose alpha is not 0,
+    ///     so its vertex alpha is B_a on every vertex under either chain (tools/m04_xbox_light_chain.py: 0 vertices whose
+    ///     alpha a light changes), and the cutout and darkening counts read the alpha alone.
     ///     ⛔ Control: read raw, a' 93 (a PS2 alpha of 47, discarded) halved without the + 1 is 46, kept, so the counts pin
     ///     the read-back.
     /// </summary>
@@ -166,8 +169,9 @@ public sealed class BosLevelSceneAlphaRetailTests
         Assert.Equal((38217418L, 1737191085L), (texels["plainCovered"]!.GetValue<long>(),
             texels["plainDarkening"]!.GetValue<long>()));
         Assert.Equal(0, row["darkening"]!["splitElements"]!.GetValue<int>());
-        Assert.Contains("Xbox preview uses PS2 lighting and alpha calculations on Xbox data.", Message(document, BosLevelSceneDiagnostics.Lighting),
-            StringComparison.Ordinal);
+        var lighting = Message(document, BosLevelSceneDiagnostics.Lighting);
+        Assert.Contains("the Xbox's own chain", lighting, StringComparison.Ordinal);
+        Assert.Contains(BosLevelSceneDiagnostics.XboxWorldAlphaNote, lighting, StringComparison.Ordinal);
 
         // ⛔ Control: the halved byte without the + 1.
         Assert.Equal(46, 93 >> 1);

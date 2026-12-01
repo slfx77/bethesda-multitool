@@ -262,7 +262,8 @@ internal static class BosLevelWorldMapBuilder
         // BEGIN bos-map-layers raster layers
         if (tiles is not null)
         {
-            layers.Add(new MapLayer(BosLevelWorldTopView.TopLayerId, BosLevelWorldTopView.TopLayerLabel, [], [])
+            layers.Add(new MapLayer(BosLevelWorldTopView.TopLayerId,
+                BosLevelWorldTopView.TopLayerLabelFor(level.World.Platform), [], [])
             {
                 TileSource = tiles.Top,
                 ExclusiveGroupId = BosLevelWorldTopView.RasterGroupId

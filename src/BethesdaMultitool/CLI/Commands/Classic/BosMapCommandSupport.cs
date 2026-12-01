@@ -298,7 +298,10 @@ internal static class BosMapCommandSupport
             var set = await source.LoadSurfacesAsync(summary, picture, ladder, cancellationToken)
                 .ConfigureAwait(false);
             written.Add(WriteTopView(paths[i], picture, set, level, scale, requestedScale is null,
-                picture == BosLevelWorldTopViewPaint.Height ? heightLook : null, cancellationToken));
+                picture == BosLevelWorldTopViewPaint.Height ? heightLook : null, cancellationToken,
+                picture == BosLevelWorldTopViewPaint.Textured
+                    ? BosLevelWorldTopView.DisplayRamp(export.Level.World.Platform)
+                    : null));
         }
 
         return written;
@@ -333,15 +336,24 @@ internal static class BosMapCommandSupport
     /// <param name="automatic">Whether scale was selected automatically.</param>
     /// <param name="heightLook">The height picture's look, or null for gray; only the height picture takes one.</param>
     /// <param name="cancellationToken">Cancels generation and the final publication boundary.</param>
+    /// <param name="display">
+    ///     The textured picture's display ramp (<see cref="BosLevelWorldTopView.DisplayRamp" />: the Xbox's gamma ramp), or
+    ///     null; applied to the straight rows after every render, as the map's tiles apply it.
+    /// </param>
     /// <returns>The completed picture's description.</returns>
-    /// <exception cref="ArgumentException">A look for a picture other than the height.</exception>
+    /// <exception cref="ArgumentException">A look for a picture other than the height, or a ramp for another than the textured.</exception>
     internal static ArenaMapRenderer.RenderedLayer WriteTopView(string path, BosLevelWorldTopViewPaint picture,
         TopDownSurfaceSet set, int level, int scale, bool automatic, TopDownHeightLook? heightLook,
-        CancellationToken cancellationToken)
+        CancellationToken cancellationToken, TopDownDisplayRamp? display = null)
     {
         if (heightLook is not null && picture != BosLevelWorldTopViewPaint.Height)
         {
             throw new ArgumentException("Only the height picture takes a look.", nameof(heightLook));
+        }
+
+        if (display is not null && picture != BosLevelWorldTopViewPaint.Textured)
+        {
+            throw new ArgumentException("Only the textured picture takes a display ramp.", nameof(display));
         }
 
         var width = set.Ladder.PixelWidth(level);
@@ -359,6 +371,7 @@ internal static class BosMapCommandSupport
                     ? TopDownRasterizer.RenderHeights(set, level, 0, first, width, rows, heights, token)
                     : TopDownRasterizer.Render(set, level, 0, first, width, rows, token);
                 TopDownRasterizer.Unpremultiply(pixels);
+                display?.ApplyStraight(pixels);
                 png.WriteRows(pixels);
             }
 
@@ -384,6 +397,11 @@ internal static class BosMapCommandSupport
             BosLevelWorldTopViewPaint.Lighting => "; " + BosLevelWorldTopView.LightingNote,
             _ => "; " + BosLevelWorldTopView.ActorsNote
         };
+        if (display is not null)
+        {
+            report += "; " + BosLevelWorldTopView.XboxDisplayNote;
+        }
+
         return new ArenaMapRenderer.RenderedLayer(path, label, width, height, set.Census.Materials.Count, report);
     }
 

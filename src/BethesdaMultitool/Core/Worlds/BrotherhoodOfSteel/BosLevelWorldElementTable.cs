@@ -49,8 +49,9 @@ internal sealed record BosLevelWorldPlacementOutcome(
 ///         the record's scale and jitter (the jitter is not applied), the mesh and texture tags with the clump each was
 ///         found in, the submesh count and the hidden and drawn masks, the alpha class with its source (the PS2 mesh's
 ///         ALPHA_1, or the Xbox flags or table) and the mode drawn, the depth write in two halves
-///         (<see cref="DepthWriteText" />: what the viewer draws, from the document's alpha mode, and what the game does,
-///         from the record's +0x08 bit 4), an actor's rest pose (the animation at frame 0, or why the bind pose) and every
+///         (<see cref="DepthWriteText(BosPlatform, int?, ulong, BosObjectAlphaMode)" />: what the viewer draws, from the
+///         document's alpha mode, and what the game does, on the PS2 from the record's +0x08 bit 4, on the Xbox from the
+///         mesh's render flags), an actor's rest pose (the animation at frame 0, or why the bind pose) and every
 ///         weapon it spawns (drawn, with its hardpoint and bone and its element identity, or why not: the 5 CRB_2 weapons on
 ///         empty hardpoints get no instance and no marker, owner call O-7, and are listed here with the reason), a weapon's
 ///         wearer and slot, and how the element is lit (<see cref="BosLevelWorldInspection.ObjectLighting" />).
@@ -91,6 +92,7 @@ internal sealed class BosLevelWorldElementTable
         var elements = new List<BosLevelWorldElement>();
         var outcomes = new List<BosLevelWorldPlacementOutcome>(parts.Objects.Outcomes.Count);
         var weaponsByActor = parts.Objects.Weapons.ToLookup(static weapon => weapon.Actor.Placement.Index);
+        var platform = parts.Inputs.Level.Platform;
         foreach (var outcome in parts.Objects.Outcomes)
         {
             cancellationToken.ThrowIfCancellationRequested();
@@ -104,13 +106,13 @@ internal sealed class BosLevelWorldElementTable
 
             var id = ElementOf(outcome);
             outcomes.Add(new BosLevelWorldPlacementOutcome(index, type, outcome.Kind, id, null));
-            elements.Add(Placed(outcome, id, weaponsByActor[index]));
+            elements.Add(Placed(outcome, id, weaponsByActor[index], platform));
         }
 
         foreach (var weapon in parts.Objects.DrawnWeapons)
         {
             cancellationToken.ThrowIfCancellationRequested();
-            elements.Add(Weapon(weapon));
+            elements.Add(Weapon(weapon, platform));
         }
 
         if (parts.Ground.Document is not null)
@@ -191,7 +193,7 @@ internal sealed class BosLevelWorldElementTable
     }
 
     private static BosLevelWorldElement Placed(BosLevelSceneObjectOutcome outcome, ulong id,
-        IEnumerable<BosLevelSceneActorWeapon> weapons)
+        IEnumerable<BosLevelSceneActorWeapon> weapons, BosPlatform platform)
     {
         var culture = CultureInfo.InvariantCulture;
         var record = outcome.Record!;
@@ -212,7 +214,7 @@ internal sealed class BosLevelWorldElementTable
             rows.Add(Row("Properties", string.Join("; ", placement.Properties)));
         }
 
-        AddDocument(rows, outcome.Document!, record);
+        AddDocument(rows, outcome.Document!, record, platform);
         if (actor)
         {
             rows.Add(Row("Pose", PoseText(outcome.Pose)));
@@ -231,7 +233,7 @@ internal sealed class BosLevelWorldElementTable
             placement.Index, Title(placement, record.Key), rows);
     }
 
-    private static BosLevelWorldElement Weapon(BosLevelSceneActorWeapon weapon)
+    private static BosLevelWorldElement Weapon(BosLevelSceneActorWeapon weapon, BosPlatform platform)
     {
         var culture = CultureInfo.InvariantCulture;
         var actor = weapon.Actor;
@@ -249,7 +251,7 @@ internal sealed class BosLevelWorldElementTable
                 $"{weapon.Choice.Slot}{(weapon.IsStanceWeapon ? ", the stance weapon (the first spawned)" : string.Empty)}")),
             Row("Hardpoint", HardpointText(weapon))
         };
-        AddDocument(rows, weapon.Document!, record);
+        AddDocument(rows, weapon.Document!, record, platform);
         rows.Add(Row("Lit", BosLevelWorldInspection.ObjectLighting));
         rows.Add(Row("Element ID", Hex(id)));
         var title = string.Create(culture, $"{Title(actor.Placement, actor.Record!.Key)}: weapon 0x{record.Key:X8}");
@@ -275,7 +277,7 @@ internal sealed class BosLevelWorldElementTable
     }
 
     private static void AddDocument(List<KeyValuePair<string, string>> rows, BosLevelSceneObjectDocument document,
-        BosLevelSceneObjectRecord record)
+        BosLevelSceneObjectRecord record, BosPlatform platform)
     {
         var culture = CultureInfo.InvariantCulture;
         rows.Add(Row("Mesh", string.Create(culture, $"0x{document.MeshTag:X8} in {Home(document.MeshHome)}")));
@@ -285,8 +287,63 @@ internal sealed class BosLevelWorldElementTable
         rows.Add(Row("Submeshes", string.Create(culture,
             $"{document.Submeshes}, hidden mask 0x{document.HiddenMask:X16} (+0x08), drawn mask 0x{document.DrawnMask:X16}")));
         rows.Add(Row("Alpha", AlphaText(document.Texture)));
+        var alpha = document.Texture?.Alpha;
         rows.Add(Row("Depth write",
-            DepthWriteText(record.Flags, document.Texture?.Alpha?.Mode ?? BosObjectAlphaMode.Opaque)));
+            DepthWriteText(platform, alpha?.Context.MeshFlags, record.Flags, alpha?.Mode ?? BosObjectAlphaMode.Opaque)));
+    }
+
+    /// <summary>
+    ///     The "Depth write" row on either console: the PS2's (<see cref="DepthWriteText(ulong, BosObjectAlphaMode)" />,
+    ///     from the record's <c>+0x08</c> bit 4), or the Xbox's (<see cref="XboxDepthWriteText" />, from the mesh's render
+    ///     flags: the Xbox object draw 0x00077EA0 sets DEPTH_MASK 0 for flags &amp; 0x88, whatever bit 4 says).
+    /// </summary>
+    /// <param name="platform">The level's console.</param>
+    /// <param name="renderFlags">
+    ///     The Xbox mesh's <c>+0x10</c> render flags (the alpha context's), or null when the document has no texture binding.
+    /// </param>
+    /// <param name="flags">The record's u64 <c>+0x08</c>.</param>
+    /// <param name="drawn">The alpha mode the document's material is drawn with.</param>
+    /// <returns>The row's text.</returns>
+    internal static string DepthWriteText(BosPlatform platform, int? renderFlags, ulong flags, BosObjectAlphaMode drawn)
+    {
+        return platform == BosPlatform.Xbox
+            ? XboxDepthWriteText(renderFlags, flags, drawn)
+            : DepthWriteText(flags, drawn);
+    }
+
+    /// <summary>
+    ///     The Xbox's "Depth write" row: the viewer's half as on the PS2; the game's from the mesh's render flags. Flags
+    ///     &amp; 0x88 draw with DEPTH_MASK 0 (default.xbe 0x0007814B..0x00078185), whatever the record's <c>+0x08</c> bit 4
+    ///     says; any other mesh is drawn with the depth write the draw leaves on (Assumed: whether bit 4 reaches the Xbox's
+    ///     draw is not read, <see cref="BosLevelSceneFormat.ObjectXboxAlphaRuleId" />). Without a texture binding the
+    ///     render flags are not carried here, and the row says so.
+    /// </summary>
+    /// <param name="renderFlags">The Xbox mesh's render flags, or null.</param>
+    /// <param name="flags">The record's u64 <c>+0x08</c>.</param>
+    /// <param name="drawn">The alpha mode the document's material is drawn with.</param>
+    /// <returns>The row's text.</returns>
+    internal static string XboxDepthWriteText(int? renderFlags, ulong flags, BosObjectAlphaMode drawn)
+    {
+        var viewerWrites = drawn is BosObjectAlphaMode.Opaque or BosObjectAlphaMode.Mask;
+        var viewer = viewerWrites
+            ? "written: the " + drawn + " material writes depth"
+            : "not written: the " + drawn + " material draws with no depth write";
+        var bit4 = (flags & BosObjectAlpha.NoDepthWriteRecordFlag) == 0 ? "clear" : "set";
+        if (renderFlags is not { } render)
+        {
+            return viewer + "; the game's follows the mesh's render flags (& 0x88: DEPTH_MASK 0), not carried for a " +
+                   "document without a texture binding; +0x08 bit 4 " + bit4 + ", not read on the Xbox";
+        }
+
+        var hex = render.ToString("X2", CultureInfo.InvariantCulture);
+        var gameWrites = !BosObjectAlpha.IsXboxAdditive(render);
+        var game = gameWrites
+            ? "the game writes it (Assumed: render flags 0x" + hex + " without 0x88 leave the depth write on; +0x08 " +
+              "bit 4 " + bit4 + ", not read on the Xbox)"
+            : "the game writes none (render flags 0x" + hex + " & 0x88: DEPTH_MASK 0, whatever +0x08 bit 4 says)";
+        return viewer + "; " + game + (viewerWrites == gameWrites
+            ? string.Empty
+            : "; they differ, and a material cannot carry the game's depth write");
     }
 
     /// <summary>

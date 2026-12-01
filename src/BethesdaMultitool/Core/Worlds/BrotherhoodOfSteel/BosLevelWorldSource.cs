@@ -220,10 +220,11 @@ internal sealed class BosLevelWorldSource : IWorldCatalogSource, IAsyncDisposabl
             var level = Level(summary, token);
             var (automap, placement) = BosLevelWorldMapBuilder.ReadAutomap(level);
             var ladder = BosLevelWorldTopView.Ladder(placement);
+            var platform = level.World.Platform;
             var tiles = new BosLevelWorldMapTiles(
-                NewTiles(summary, BosLevelWorldTopViewPaint.Textured, ladder, cancellationToken),
-                NewTiles(summary, BosLevelWorldTopViewPaint.Lighting, ladder, cancellationToken),
-                NewTiles(summary, BosLevelWorldTopViewPaint.Height, ladder, cancellationToken));
+                NewTiles(summary, BosLevelWorldTopViewPaint.Textured, ladder, platform, cancellationToken),
+                NewTiles(summary, BosLevelWorldTopViewPaint.Lighting, ladder, platform, cancellationToken),
+                NewTiles(summary, BosLevelWorldTopViewPaint.Height, ladder, platform, cancellationToken));
             try
             {
                 lock (_disposeLock)
@@ -602,15 +603,20 @@ internal sealed class BosLevelWorldSource : IWorldCatalogSource, IAsyncDisposabl
         return level;
     }
 
-    /// <summary>A map's tile source for one picture (see the type remarks), its build the source's cached surface set.</summary>
+    /// <summary>
+    ///     A map's tile source for one picture (see the type remarks), its build the source's cached surface set; the
+    ///     textured picture of an Xbox level shown through the Xbox's display gamma ramp
+    ///     (<see cref="BosLevelWorldTopView.DisplayRamp" />), the lighting and height pictures never.
+    /// </summary>
     private TopDownTileSource NewTiles(BosLevelWorldSummary summary, BosLevelWorldTopViewPaint paint,
-        TopDownLevelLadder ladder, CancellationToken entryLifetime)
+        TopDownLevelLadder ladder, BosPlatform platform, CancellationToken entryLifetime)
     {
         var heights = paint == BosLevelWorldTopViewPaint.Height;
         Func<TopDownSurfaceSet, TopDownHeightRamp>? ramp = heights ? BosLevelWorldTopView.HeightRamp : null;
+        var display = paint == BosLevelWorldTopViewPaint.Textured ? BosLevelWorldTopView.DisplayRamp(platform) : null;
         return new TopDownTileSource(ladder, buildToken => LoadSurfacesAsync(summary, paint, ladder, buildToken),
             CurrentGeneration, entryLifetime: entryLifetime, ownerLifetime: _lifetime.Token,
-            paint: heights ? TopDownPaint.Height : TopDownPaint.Surface, ramp: ramp);
+            paint: heights ? TopDownPaint.Height : TopDownPaint.Surface, ramp: ramp, display: display);
     }
 
     /// <summary>
