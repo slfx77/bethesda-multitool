@@ -1,6 +1,7 @@
 using BethesdaMultitool.Core.Assets;
 using BethesdaMultitool.Core.Diagnostics;
 using BethesdaMultitool.Core.Formats.Dds;
+using BethesdaMultitool.Core.Formats.Ddx;
 using BethesdaMultitool.Core.Formats.Nif.Rendering.Textures;
 using BethesdaMultitool.Core.Imaging;
 using BethesdaMultitool.Core.Resources;
@@ -41,6 +42,7 @@ internal sealed class NifGpuTextureResolver : IDisposable
     private readonly IReadOnlyDictionary<string, DecodedTexture>? _generatedTextures;
     private readonly Func<string, GpuTexturePayload?>? _loadTextureOverride;
     private readonly List<INifTextureSource> _sources;
+    private readonly OblivionXboxTextureSetLookup _textureSets = new();
     internal AssetSelectionSession? AssetSelection { get; }
     private readonly AssetDependencyCache _dependencies = new();
     private int _unstatedReads;
@@ -448,7 +450,90 @@ internal sealed class NifGpuTextureResolver : IDisposable
         }
 
         var ddxPath = string.Concat(path.AsSpan(0, path.Length - 4), ".ddx");
-        return TryLoadFromSources(ddxPath, leafAtlasMips);
+        // Oblivion on Xbox 360 keeps x_n.dds, x_g.dds and the variants of x.dds inside the set x.ddx (XDDC).
+        return TryLoadFromSources(ddxPath, leafAtlasMips) ?? TryLoadTextureSetMember(path, leafAtlasMips);
+    }
+
+    /// <summary>
+    ///     The texture an Oblivion Xbox 360 texture set (XDDC) holds for a PC name no source holds under that name or
+    ///     its <c>.ddx</c> spelling (<see cref="OblivionXboxTextureNames.SetCandidates" />, the CPU resolver's
+    ///     <see cref="NifTextureLoader.TryLoadTextureSetMember" /> rule). A candidate container is read only when the
+    ///     selection's probe (which records no receipt) finds it, or a source's index or stat holds it, so a game with
+    ///     no <c>.ddx</c> pays no read and no receipt here, and a Fallout console build stops after its first read
+    ///     (<see cref="OblivionXboxTextureSetLookup" />). A container that is read is read once, as raw bytes, through
+    ///     the same selection or sources as every other request, so its receipt joins the request's and a container
+    ///     that is no set, or a set without the member, is a stated read, never an unavailable one. The member it
+    ///     rebuilds is decoded as the DDS it is under the request's own path, so the Fallout Xbox 360 <c>_s</c> fold,
+    ///     which keys on a <c>.ddx</c> path, never applies. Null when no candidate's container holds the member.
+    /// </summary>
+    /// <param name="path">The requested <c>.dds</c> path.</param>
+    /// <param name="leafAtlasMips">Whether the request asked for the alpha-weighted chain.</param>
+    /// <returns>The payload, or null.</returns>
+    private GpuTexturePayload? TryLoadTextureSetMember(string path, bool leafAtlasMips)
+    {
+        if (_textureSets.IsClosed)
+        {
+            return null;
+        }
+
+        foreach (var candidate in OblivionXboxTextureNames.SetCandidates(path))
+        {
+            if (AssetSelection is not null)
+            {
+                if (AssetSelection.Probe(candidate.ContainerPath).Status == AssetSelectionStatus.Missing ||
+                    AssetSelection.Read(candidate.ContainerPath).Value is not { } selected)
+                {
+                    continue;
+                }
+
+                _textureSets.Observe(selected);
+                if (_textureSets.IsClosed)
+                {
+                    return null;
+                }
+
+                if (DecodeTextureSetMember(selected, candidate.Member, path, leafAtlasMips) is { } payload)
+                {
+                    return payload;
+                }
+
+                continue;
+            }
+
+            foreach (var source in _sources)
+            {
+                if (!source.Exists(candidate.ContainerPath) ||
+                    source.TryLoadRaw(candidate.ContainerPath) is not { } rawData)
+                {
+                    continue;
+                }
+
+                _textureSets.Observe(rawData);
+                if (_textureSets.IsClosed)
+                {
+                    return null;
+                }
+
+                if (DecodeTextureSetMember(rawData, candidate.Member, path, leafAtlasMips) is { } fromSource)
+                {
+                    return fromSource;
+                }
+            }
+        }
+
+        return null;
+    }
+
+    /// <summary>
+    ///     The member of a set rebuilt and decoded under the request's path; null when the bytes hold none.
+    /// </summary>
+    private GpuTexturePayload? DecodeTextureSetMember(byte[] container, OblivionXboxTextureMember member, string path,
+        bool leafAtlasMips)
+    {
+        return OblivionXboxTextureContainer.IsSet(container) &&
+               OblivionXboxTextureContainer.TryRebuild(container, member, out var dds, out _)
+            ? DecodeRawTexture(dds, path, leafAtlasMips)
+            : null;
     }
 
     private GpuTexturePayload? TryLoadFromSources(string path, bool leafAtlasMips = false, bool authoredImage = false)

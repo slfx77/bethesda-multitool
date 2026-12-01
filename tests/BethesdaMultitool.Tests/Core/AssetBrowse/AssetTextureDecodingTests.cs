@@ -2,6 +2,7 @@ using System.Globalization;
 using System.Text;
 using BethesdaMultitool.Core.AssetBrowse;
 using BethesdaMultitool.Core.Formats.Dds;
+using BethesdaMultitool.Core.Formats.Ddx;
 using BethesdaMultitool.Core.Localization;
 using BethesdaMultitool.Core.Modeling.Nif;
 using BethesdaMultitool.Core.Vfs;
@@ -20,9 +21,11 @@ namespace BethesdaMultitool.Tests.Core.AssetBrowse;
 ///     The Xbox 360 DDX route behind a texture's tile and its preview (<see cref="AssetTextureDecoding" />): a 3XDO or
 ///     3XDR relaid out by DDXConv, then decoded; judged by the one evaluation the model reader uses
 ///     (<see cref="NifDdxRelayoutVerdict" />), labeled approximate exactly when the gate's verdict on level 0, the level
-///     drawn, fails; a format byte DDXConv does not map, and Oblivion's XDDO and XDDC, declined with a reason on the tile
-///     and the pane alike; and the persistent tile, which stores only exact pictures under a recipe naming the DDXConv
-///     build and the gate rules and never reuses a v1 entry. The DDX fixtures are <see cref="SyntheticDdxFiles" /> and
+///     drawn, fails; a format byte DDXConv does not map, declined with a reason on the tile and the pane alike; an
+///     Oblivion XDDO or XDDC the rebuild refuses, a failure with its reason on both (the rebuild itself:
+///     <c>OblivionXboxTexturePathTests</c>); and the persistent tile, which stores only exact pictures under a recipe
+///     naming the DDXConv build and the gate rules and never reuses a v1 entry. The DDX fixtures are
+///     <see cref="SyntheticDdxFiles" /> and
 ///     <see cref="SyntheticXdrChain" />, the builders the DDX gate's own tests use.
 /// </summary>
 public sealed class AssetTextureDecodingTests
@@ -172,33 +175,37 @@ public sealed class AssetTextureDecodingTests
     }
 
     /// <summary>
-    ///     Oblivion's Xbox 360 textures are declined with a stated reason. Near miss: a crash, a failure marker or a
-    ///     picture decoded under 3XDO rules.
+    ///     An Oblivion Xbox 360 container its rebuild refuses (here a mark and zeros: an XDDO with no head where one
+    ///     must be, an XDDC that names no diffuse texture) is a failure with the rebuild's reason, not a decline. Near
+    ///     miss: a crash, a bare failure marker, or the decline every such texture was given before the rebuild
+    ///     existed.
     /// </summary>
     [Theory]
     [InlineData("XDDO")]
     [InlineData("XDDC")]
-    public void OblivionXboxTexture_IsDeclinedWithItsReason(string magic)
+    public void MalformedOblivionXboxTexture_IsRefusedWithItsReason(string magic)
     {
         var bytes = new byte[96];
         Encoding.ASCII.GetBytes(magic).CopyTo(bytes, 0);
+        Assert.False(OblivionXboxTextureContainer.TryRebuild(bytes, OblivionXboxTextureMember.First, out _,
+            out var reason));
 
         var decode = AssetTextureDecoding.Decode(bytes, TestContext.Current.CancellationToken);
 
-        Assert.True(decode.Declined);
+        Assert.False(decode.Declined);
         Assert.Null(decode.Texture);
         Assert.NotNull(decode.Diagnostic);
-        Assert.Equal(AssetTextureDecoding.NoReaderKey + "|" + magic, decode.Diagnostic.Resolve(new KeyEchoCatalog()));
+        Assert.Equal(AssetTextureDecoding.OblivionXboxRefusedKey + "|" + reason,
+            decode.Diagnostic.Resolve(new KeyEchoCatalog()));
     }
 
     /// <summary>
-    ///     The preview pane and the non-persistent tile route state the decline the persistent tile states: an XDDO's pane
-    ///     preview carries the reason with no frames, its tile is declined with the same reason, and the frame list stays
-    ///     null. Near miss: the null preview (the pane's generic "no preview") and the bare failure result this wave first
-    ///     returned on both routes.
+    ///     The preview pane and the non-persistent tile route state the refusal the persistent tile states: a malformed
+    ///     XDDO's pane preview carries the reason with no frames, its tile states the same reason, and the frame list
+    ///     stays null. Near miss: the null preview (the pane's generic "no preview").
     /// </summary>
     [Fact]
-    public void OblivionXboxTexture_ThePaneAndTheTileStateTheReason()
+    public void MalformedOblivionXboxTexture_ThePaneAndTheTileStateTheReason()
     {
         using var fixture = new Fixture();
         var bytes = new byte[96];
@@ -214,11 +221,12 @@ public sealed class AssetTextureDecodingTests
         Assert.Empty(preview.Frames);
         Assert.False(preview.IsDeclined);
         Assert.NotNull(preview.Reason);
-        Assert.Equal(AssetTextureDecoding.NoReaderKey + "|XDDO", preview.Reason.Resolve(new KeyEchoCatalog()));
-        Assert.True(tile.Declined);
+        Assert.StartsWith(AssetTextureDecoding.OblivionXboxRefusedKey + "|",
+            preview.Reason.Resolve(new KeyEchoCatalog()), StringComparison.Ordinal);
+        Assert.False(tile.Declined);
         Assert.Null(tile.Thumbnail);
         Assert.NotNull(tile.Diagnostic);
-        Assert.Equal(AssetTextureDecoding.NoReaderKey + "|XDDO", tile.Diagnostic.Resolve(new KeyEchoCatalog()));
+        Assert.Equal(preview.Reason.Resolve(new KeyEchoCatalog()), tile.Diagnostic.Resolve(new KeyEchoCatalog()));
         Assert.Null(AssetImageDecoding.TryDecodeFrames(session, node));
     }
 
@@ -309,9 +317,12 @@ public sealed class AssetTextureDecodingTests
         Assert.Single(fixture.StoredTiles());
     }
 
-    /// <summary>An Oblivion Xbox 360 tile is declined: its glyph stays and the reason is stated; nothing is stored.</summary>
+    /// <summary>
+    ///     A malformed Oblivion Xbox 360 tile states the rebuild's refusal and stores nothing; it is a failure, not a
+    ///     decline (a well-formed one is drawn and stored: <c>OblivionXboxTexturePathTests</c>).
+    /// </summary>
     [Fact]
-    public void XddoTile_IsDeclined()
+    public void MalformedXddoTile_StatesWhyAndIsNeverStored()
     {
         using var fixture = new Fixture();
         var bytes = new byte[96];
@@ -322,9 +333,11 @@ public sealed class AssetTextureDecodingTests
         var tile = fixture.Producer().Render(session, Node(session, "texture.ddx"), 16, 1,
             TestContext.Current.CancellationToken);
 
-        Assert.True(tile.Declined);
+        Assert.False(tile.Declined);
         Assert.Null(tile.Thumbnail);
         Assert.NotNull(tile.Diagnostic);
+        Assert.StartsWith(AssetTextureDecoding.OblivionXboxRefusedKey + "|",
+            tile.Diagnostic.Resolve(new KeyEchoCatalog()), StringComparison.Ordinal);
         Assert.Empty(fixture.StoredTiles());
     }
 
@@ -494,7 +507,8 @@ public sealed class AssetTextureDecodingTests
     [InlineData(AssetTextureDecoding.DdxFailedKey, 1)]
     [InlineData(AssetTextureDecoding.DdxUndecodedKey, 0)]
     [InlineData(AssetTextureDecoding.DdxFormatUnmappedKey, 1)]
-    [InlineData(AssetTextureDecoding.NoReaderKey, 1)]
+    [InlineData(AssetTextureDecoding.OblivionXboxRefusedKey, 1)]
+    [InlineData(AssetTextureDecoding.OblivionXboxUndecodedKey, 0)]
     [InlineData(AssetThumbnailSource.Bink2DeclinedKey, 0)]
     [InlineData(AssetThumbnailSource.Bink2PreviewKey, 1)]
     [InlineData("AssetPreview_ImageFormatApproximate", 3)]

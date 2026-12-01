@@ -218,8 +218,81 @@ another reference file (the table in CLAUDE.md lists them).
 #     28,570, Tamriel for every block 14,686, the grid alone 8,898 (19,672 undecided). ⚠ LAND 0x00006E8B (Tamriel 21,
 #     -9) differs from Steam's in BTXT, ATXT and the three VHGT padding bytes only: its heights are Steam's. Tests:
 #     OblivionConsoleWorldRegionsTests (default suite) and OblivionXbox360ExteriorWorldsRetailTests (opt-in). The land
-#     textures are XDDO and XDDC, which nothing reads, and most console models hold packed geometry, so the World viewer
-#     can show at most the heights and few objects; not yet looked at in the app window.
+#     textures are XDDO and XDDC, read since OB-X360-XDDO (the textures section below); most console models hold packed
+#     geometry, so the World viewer can show the heights, the land textures and few objects; not yet looked at in the
+#     app window.
+```
+
+## The Elder Scrolls IV: Oblivion on Xbox 360: textures (XDDO, XDDC)
+
+```text
+#   ⚑ TEXTURES (OB-X360-XDDO, <OBXDDO>; the format measured 2026-12-01 by two independent readers over every entry of
+#     data\Textures\Oblivion - Textures.bsa, TestOutput/matrix-plan-20261116/OB-X360-MEASURE MEASURE.md and
+#     verify/VERIFY.md; the later levels and the pinned pairs by OB-X360-XDDO measure/mips.py and pins.py): 12,341
+#     .ddx and 3 .dds entries: 7,734 XDDO (one texture), 4,607 XDDC (a texture SET) and 3 plain DDS; 17,997
+#     textures. OblivionXboxTextureContainer rebuilds one into a PC DDS where the Xbox 360 DDX check sits
+#     (NifTextureLoader.ConvertDdxIfNeeded, AssetTextureDecoding, DdsThumbnailProducer), so every consumer reads a DDS.
+#   Layout: XDDO = mark, big-endian path length, path (no extension), the fixed head 00 03 00 01 00 00 00 00 FF FF 00
+#     00 FF FF 00 00, the 24-byte fetch constant (six big-endian words, read as DDXConv reads a DDX's), the payload to
+#     the end. XDDC = mark, path length, path, n, k, n names (a length byte and a suffix: "" the base, else _Black.dds,
+#     _Snow.dds, ...), k kind bytes, then n + k textures, each the head, the fetch constant, a big-endian size and the
+#     payload. Kinds: 1 = k_DXN, the PC _n.dds's X and Y (3,373, plus 5 tiny k_8_8_8_8); 6 = k_DXT5A, the _n.dds's alpha
+#     (1,748); 5 = k_8, the _g.dds (399); 8 and 9 (4 each, DXT1 and DXT5): a PC _hh.dds and _n.dds sit beside their
+#     sets, not compared with them (Unknown).
+#   Payload: raw Xenos memory. Level 0 is tiled by the Xenos 2D address (Shared's XenosTextureLayout, the rule DDXConv's
+#     TiledOffset2DRow/Column state) over 32 x 32 elements (a 4 x 4 block, or a texel for k_8 and k_5_6_5), every
+#     surface rounded up to 4 KB; levels 1 to T - 1 take a surface each, then one tail surface holds the rest, T =
+#     max(0, ceil(log2(min edge)) - 4), level T + i at DDXConv's ComputeTailLevelOffset(i, w >> T, h >> T); with T = 0
+#     level 0 itself sits 16 texels in (along y when the width is the wider edge). Stored size = that footprint on
+#     17,997 of 17,997; mip address x 4,096 = the level-0 surface on 13,970 of 13,970 (0 on the 244 chains with T = 0).
+#     Endian 1 swaps each 16-bit word (then the blocks are standard BC1 to BC5, a DXN's first 8 bytes X); k_8 is not
+#     swapped; k_8_8_8_8 (50) is LINEAR: rows of 256 bytes, each 32-bit word reversed, then B, G, R, A.
+#   ⚠ The later levels were measured for OB-X360-XDDO, not by OB-X360-MEASURE (measure/mips.txt): 19 tiled textures,
+#     133 levels after the first, each against the Steam twin's level of its size. At most 2.70 on the 52 levels of 256
+#     texels or more that are not DXN (a DXN normal keeps its level-0 distance from the PC's DXT, up to 9.53), up to
+#     17.75 on the smallest (a 2 x 2); the same levels read where level 0 starts 2.78 to 152, a tail level of 256 texels
+#     or more read at its surface's origin 25.7 to 186. A linear texture keeps level 0 alone: the 12 linear ones with a
+#     chain are 4 x 4 or 2 x 2, and where their smaller levels sit was not measured.
+#   Output: DXT1, DXT3, DXT5, ATI2 (k_DXN), ATI1 (k_DXT5A), L8 (k_8), R5G6B5, A8R8G8B8: a relayout, no pixel changed,
+#     except one composite. A set's _n.dds: kind 1 alone is its DXN as stored (ATI2: X and Y, no alpha; the PC twin of
+#     such a set is an alpha-less DXT1 on 7 of 7 sampled pairs); with kind 6 it is DECODED to A8R8G8B8, X red, Y green,
+#     Z blue by DdsTextureDecoder's BC5 rule (Assumed), kind 6 in alpha (the PC twin is a DXT5 or DXT3 on 7 of 7).
+#     ⚠ Kind 6 is half kind 1's size on 53 of the 1,748 (every one a character head): level L takes kind 6's level
+#     L - 1 and level 0 its texel (x >> 1, y >> 1) (nearest; how the console filters the smaller map is not read;
+#     headorcm10's alpha 0.45 from the PC's).
+#     ⚠ Kind 1 without kind 6 (1,630 sets) stays BC5, which BMT's D3D12 classic-material shader reads as a zero
+#     specular mask (NifTextureLoader's note), where the PC twin's alpha-less DXT1 samples alpha 1, full specular: such
+#     a surface draws without the highlight the PC gives it. How the console engine treats the missing mask is not
+#     read (a follow-up). The composite's size is bounded from kind 1's fetch constant before anything is decoded.
+#   Names (OblivionXboxTextureNames; Inferred from the PC names the members stand for, the console's loader is not
+#     read): x.dds reads x.ddx's base (an XDDO, or a set's "" name). A name no source holds under itself or its .ddx
+#     spelling tries the set of its stem less _n (the normal map) or less _g (the glow map), then each underscore from
+#     the last back as a set and a variant suffix (secunda_half_wan.dds: secunda_half.ddx, then secunda.ddx's
+#     _Half_Wan.dds; refract_n_back.dds is refract.ddx's _n_Back.dds), at most 8; a candidate counts only when it is a
+#     set holding the member. ⚠ 14 sets hold only variants (brumawoodpost: _Dark.dds and _Grey.dds; the PC has no
+#     brumawoodpost.dds either), so their x.dds reads nothing. Wired after the .ddx spelling in NifTextureResolver,
+#     NifGpuTextureResolver (the candidate read as raw bytes, so a container that is no set is a stated read, never an
+#     unavailable one) and LandscapeTexturePalette. A candidate is read only when a probe (no receipt) or a source's
+#     index finds it, so a game with no .ddx (every PC game) pays no read and no receipt for a name it does not hold;
+#     the first candidate read that is another console's texture (3XDO, 3XDR, 3PZO) closes the lookup for that
+#     resolver (OblivionXboxTextureSetLookup), so a Fallout console build pays that one read per resolver: one
+#     resolver per GPU scene (BethesdaViewerRenderSession12.cs:969), so one read per Assets model tile with such a miss.
+#     ⚠ Oblivion's own build pays for a miss: x_n.dds or x_g.dds where x.ddx is an XDDO or a set without that member
+#     finds its candidate, so x.ddx is read whole on EVERY request under a selection (a null result is not cached:
+#     NifTextureResolver.GetTexture and NifGpuTextureResolver.GetTexture evict it), about 3 receipts a request (the
+#     name, its .ddx spelling, the container) where Oblivion PC records 2. BMT asks for _n names on Oblivion surfaces
+#     (OblivionOrdinarySpecularPolicy, the NPC resolvers), so this presses on a capture's 4,096-receipt history
+#     (render-and-capture.md); not measured: the Maps 3D look counts the receipts.
+#   Assets: one tile per entry, the archive's own listing: an XDDO's texture, an XDDC's first stored texture (its base,
+#     or a variant-only set's first variant); exact and unlabeled, stored under DdsThumbnailProducer.OblivionXboxRecipe
+#     ("oblivion-xbox-xddo-xddc(bmt-xddo-xddc-rebuild/v1)"). A refusal is a failure with its sentence, not a
+#     decline. The pane shows the same picture; the members show where a model or a world names them.
+#   Not done (each a follow-up): the model reader behind mesh info, mesh convert and export nif
+#     (BethesdaTextureCompanions finds x.ddx for x.dds, but NifModelTextureSource takes an XDDO by its name for a DDX
+#     and reports a DDX header failure; members cannot be named there); the DDX converter, archive extract --convert
+#     and the Assets export (DdxParser still refuses the mark); the pane listing a set's members; the specular of a set
+#     with kind 1 and no kind 6 (above). Tests: OblivionXboxTextureContainerTests and OblivionXboxTexturePathTests
+#     (default suite), OblivionXboxTextureRetailTests (opt-in). Not yet looked at in the app window.
 ```
 
 ## The Elder Scrolls III: Morrowind on Xbox: nameless model nodes and their animation

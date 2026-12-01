@@ -72,6 +72,12 @@ internal static class BuildDataFixtures
     public const string NewVegasPs3FinalData =
         "Builds/Fallout - New Vegas (2010-9-5, PS3 - Final)/PS3_GAME/USRDIR/DATA";
 
+    /// <summary>
+    ///     The Oblivion Steam build of 2022-06-18's data folder, Sample-relative (the PC twin of the Xbox 360 final's
+    ///     textures: every texture of OB-X360-MEASURE's pairs is in <c>Oblivion - Textures - Compressed.bsa</c>).
+    /// </summary>
+    public const string OblivionPcData = "Builds/The Elder Scrolls IV - Oblivion (2022-6-18, Steam - Final)/Data";
+
     /// <summary>The New Vegas PC Steam build.</summary>
     public static readonly BuildDataTree NewVegasPc = new(
         "FNV PC Final (Steam, 2022-05-24)",
@@ -103,9 +109,25 @@ internal static class BuildDataFixtures
         NewVegasPs3FinalData,
         ["FALLOUT - TEXTURES.BSA", "FALLOUT - TEXTURES2.BSA"]);
 
+    /// <summary>
+    ///     The Oblivion Steam build; nine of its archives hold files below <c>textures\</c> (read from their folder
+    ///     names on December 1, 2026): <c>Oblivion - Textures - Compressed.bsa</c> (18,040), the Shivering Isles
+    ///     archive (1,869), <c>Knights.bsa</c> (142) and six plugin archives (4 to 69 each). (The Xbox 360 final's
+    ///     archives sit one folder below its Data folder, which this resolver does not mount: its tests open that
+    ///     folder through <c>GameFileSystem.OpenDataFolder</c>, which reads its Oblivion.ini.)
+    /// </summary>
+    public static readonly BuildDataTree OblivionPc = new(
+        "Oblivion PC Final (Steam, 2022-06-18)",
+        OblivionPcData,
+        [
+            "DLCBattlehornCastle.bsa", "DLCFrostcrag.bsa", "DLCHorseArmor.bsa", "DLCOrrery.bsa",
+            "DLCShiveringIsles - Textures.bsa", "DLCThievesDen.bsa", "DLCVileLair.bsa", "Knights.bsa",
+            "Oblivion - Textures - Compressed.bsa"
+        ]);
+
     /// <summary>Every known build.</summary>
     public static IReadOnlyList<BuildDataTree> Trees { get; } =
-        [NewVegasPc, NewVegasX360July2010, NewVegasX360Final, NewVegasPs3Final];
+        [NewVegasPc, NewVegasX360July2010, NewVegasX360Final, NewVegasPs3Final, OblivionPc];
 
     /// <summary>
     ///     The facade's own archive-handle registry, kept warm for the life of the test process so each retail archive

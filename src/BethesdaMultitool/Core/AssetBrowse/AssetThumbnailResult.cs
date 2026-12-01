@@ -31,12 +31,12 @@ internal sealed record AssetThumbnailResult(
     internal static AssetThumbnailResult None { get; } = new(null, null, null, null, false);
 
     /// <summary>
-    ///     True when the producer chose not to draw the asset, with <see cref="Diagnostic" /> as its reason: a movie above
-    ///     the poster ceiling, one the player's strict decoder declines, or a Bink 2 movie (this build has no decoder for
-    ///     it); a texture this build has no exact reader for (Oblivion's Xbox 360 XDDO and XDDC, an Xbox 360 DDX format
-    ///     byte DDXConv does not map exactly). The gallery then keeps the tile's declined glyph (a movie its film, a picture
-    ///     its own declined glyph, <see cref="AssetKindGlyphs.DeclinedFor" />) and shows the reason, where an asset that
-    ///     would not decode shows the failure marker.
+    ///     True when the producer chose not to draw the asset, with <see cref="Diagnostic" /> as its reason: a movie
+    ///     above the poster ceiling, one the player's strict decoder declines, or a Bink 2 movie (this build has no
+    ///     decoder for it); a texture this build has no exact reader for (an Xbox 360 DDX format byte DDXConv does not
+    ///     map exactly). The gallery then keeps the tile's declined glyph (a movie its film, a picture its own declined
+    ///     glyph, <see cref="AssetKindGlyphs.DeclinedFor" />) and shows the reason, where an asset that would not
+    ///     decode shows the failure marker.
     /// </summary>
     internal bool Declined { get; init; }
 }

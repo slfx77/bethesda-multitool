@@ -3,6 +3,7 @@ using System.Threading;
 using System.Runtime.CompilerServices;
 using BethesdaMultitool.Core;
 using BethesdaMultitool.Core.Diagnostics;
+using BethesdaMultitool.Core.Formats.Ddx;
 using BethesdaMultitool.Core.Formats.Esm.Models.Records.World;
 using BethesdaMultitool.Core.Formats.Nif.Rendering.Npc;
 using BethesdaMultitool.Core.Formats.Nif.Rendering.Textures;
@@ -77,6 +78,7 @@ internal sealed class LandscapeTexturePalette : IMemoryPressureParticipant, IDis
 
     private readonly WorldViewData _data;
     private readonly List<INifTextureSource> _sources;
+    private readonly OblivionXboxTextureSetLookup _textureSets = new();
 
     /// <summary>
     ///     Guards only the engine-default tile's two-field publication (<see cref="_engineDefaultTile" />
@@ -447,6 +449,10 @@ internal sealed class LandscapeTexturePalette : IMemoryPressureParticipant, IDis
         {
             var ddxPath = string.Concat(path.AsSpan(0, path.Length - 4), ".ddx");
             texture = NifTextureLoader.TryLoadFromSources(ddxPath, _sources);
+
+            // Oblivion on Xbox 360 keeps a land texture's variants (terrainjmgrassdirt_snow02.dds) inside the set of
+            // its base (terrainjmgrassdirt.ddx, an XDDC). Mirrors NifTextureResolver.LoadTexture.
+            texture ??= NifTextureLoader.TryLoadTextureSetMember(path, _sources, _textureSets);
         }
 
         if (texture is null || texture.MipLevels.Count == 0) return null;
