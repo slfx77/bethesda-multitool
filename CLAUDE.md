@@ -86,9 +86,9 @@ file before touching its subject, and do not re-derive what it records.
   and fog by blend class; New Vegas daylight; Fallout 3 identity sweep; Fallout 3 / New Vegas screen effects: None,
   Bloom and HDR, and which games lack Bloom; Fallout 3 / New Vegas actor pose rotations are normalized. Do not
   get wrong: FO3/FNV skinned draws blend LINEARLY; raw-NIF scenes
-  (Model Tools, Assets, `render model`) still blend them as DQ wherever every joint matrix is rigid, a known gap. New
-  Vegas: the sun LIGHT is not the disc: normalize(-x, fSunYExtreme, fSunZExtreme), color unscaled (Fallout 3 keeps the
-  disc rule). The moon halo alpha is linear, no exponent. FO3's script command table is not New Vegas's.
+  (Model Tools, Assets, `render model`) still blend them as DQ wherever every joint matrix is rigid, a known gap. In
+  both games the sun LIGHT is not the disc: normalize(-x, fSunYExtreme, fSunZExtreme), color unscaled. The moon halo
+  alpha is linear, no exponent. FO3's script command table is not New Vegas's.
 - `docs/formats/reference/terrain-and-water.md`: Child-worldspace terrain, Fallout 3 / New Vegas / Skyrim; Oblivion
   remap cull; Flat default plane, Fallout 3 / New Vegas / Skyrim / Oblivion; Land triangulation, Fallout 3 / New Vegas /
   Skyrim / Oblivion; Exterior cell water, Fallout 3 / New Vegas / Skyrim / Oblivion; Skyrim land after a loading screen.
