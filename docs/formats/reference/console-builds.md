@@ -226,7 +226,7 @@ another reference file (the table in CLAUDE.md lists them).
 ## The Elder Scrolls IV: Oblivion on Xbox 360: textures (XDDO, XDDC)
 
 ```text
-#   ⚑ TEXTURES (OB-X360-XDDO, <OBXDDO>; the format measured 2026-12-01 by two independent readers over every entry of
+#   ⚑ TEXTURES (OB-X360-XDDO, `25f9f18d4`; the format measured 2026-12-01 by two independent readers over every entry of
 #     data\Textures\Oblivion - Textures.bsa, TestOutput/matrix-plan-20261116/OB-X360-MEASURE MEASURE.md and
 #     verify/VERIFY.md; the later levels and the pinned pairs by OB-X360-XDDO measure/mips.py and pins.py): 12,341
 #     .ddx and 3 .dds entries: 7,734 XDDO (one texture), 4,607 XDDC (a texture SET) and 3 plain DDS; 17,997
