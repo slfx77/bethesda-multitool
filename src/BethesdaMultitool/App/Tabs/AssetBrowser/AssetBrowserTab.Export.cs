@@ -183,7 +183,7 @@ public sealed partial class AssetBrowserTab
                 else
                 {
                     failed++;
-                    if (errors.Count < 50) { errors.Add(result.VirtualPath + ": " + result.Error); }
+                    if (errors.Count < 50) { errors.Add(ShownMessage(result.VirtualPath + ": " + result.Error)); }
                 }
                 var completedCount = succeeded;
                 var failedCount = failed;
@@ -224,7 +224,7 @@ public sealed partial class AssetBrowserTab
                 catch (Exception error)
                 {
                     captureFailure(error);
-                    if (!_disposed) { SetAssetExportStatus(error.Message); }
+                    if (!_disposed) { SetAssetExportStatus(ShownMessage(error.Message)); }
                 }
             });
         }
@@ -248,7 +248,7 @@ public sealed partial class AssetBrowserTab
     /// <param name="failure">The original action, cleanup or source-release error.</param>
     private void ReportAssetExportFailure(Exception failure)
     {
-        if (!_disposed) { SetAssetExportStatus(failure.Message); }
+        if (!_disposed) { SetAssetExportStatus(ShownMessage(failure.Message)); }
         else { BethesdaMultitool.Core.Diagnostics.Logger.Instance.Warn("[AssetBrowser] Export retirement failed: {0}", failure); }
     }
 }

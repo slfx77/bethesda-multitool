@@ -1,5 +1,6 @@
 using System.Collections.Concurrent;
 using System.Globalization;
+using BethesdaMultitool.Core.Diagnostics;
 using BethesdaMultitool.Core.Formats.Audio;
 using BethesdaMultitool.Core.Formats.Classic;
 using BethesdaMultitool.Core.Formats.Esm.Models.Records.Misc;
@@ -171,6 +172,8 @@ internal static class AssetMusicSource
             }
             catch (Exception exception) when (exception is IOException or NotSupportedException)
             {
+                // The refusal shows the folder by its last name (FmRefusal); the log keeps the whole message.
+                Logger.Instance.Info("[AssetMusic] {0}: no FM driver data: {1}", name, exception.Message);
                 song = song with { FmUnavailableReason = exception.Message };
             }
         }
@@ -249,7 +252,11 @@ internal static class AssetMusicSource
             status.Bank, status.MasterVolume, span, peak, status.ClippedSamples, previewVolume);
     }
 
-    /// <summary>Why an FM song does not preview, naming its General MIDI counterparts.</summary>
+    /// <summary>
+    ///     Why an FM song does not preview, naming its General MIDI counterparts. The reason names a local folder (the
+    ///     install's DAGGER directory the driver data was looked for in) by its last name, never by its drive path
+    ///     (<see cref="SourcePathDisplay" />); <see cref="Read" /> logged it whole.
+    /// </summary>
     /// <param name="song">An FM song.</param>
     /// <param name="strings">The display catalog.</param>
     /// <returns>The text.</returns>
@@ -258,7 +265,8 @@ internal static class AssetMusicSource
         ArgumentNullException.ThrowIfNull(song);
         ArgumentNullException.ThrowIfNull(strings);
         return strings.Format(Key("FmRefused"), Site(song.Device, strings),
-            string.Join(", ", song.Device.Counterparts), song.FmUnavailableReason ?? string.Empty);
+            string.Join(", ", song.Device.Counterparts),
+            SourcePathDisplay.Shorten(song.FmUnavailableReason ?? string.Empty, null));
     }
 
     /// <summary>Why a song's exports take no loop count: it has no loop point.</summary>

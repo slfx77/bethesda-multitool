@@ -363,8 +363,9 @@ internal sealed class DaggerfallQuestPageHost : IAsyncDisposable
     }
 
     /// <summary>
-    ///     The document of a run that produced no quest page: its status, its fault (logged once), or the stale message
-    ///     for a prepared preview stamped for another opening (unreachable: the service belongs to this one).
+    ///     The document of a run that produced no quest page: its status (a reason the page shows without its local
+    ///     paths logged whole), its fault (logged once), or the stale message for a prepared preview stamped for
+    ///     another opening (unreachable: the service belongs to this one).
     /// </summary>
     private StructuredDocument StatusPage(DaggerfallQuestPageRequest request, DaggerfallQuestPreparationResult result,
         DaggerfallQuestPublication publication)
@@ -373,6 +374,11 @@ internal sealed class DaggerfallQuestPageHost : IAsyncDisposable
         var generation = request.Snapshot.Generation;
         if (publication == DaggerfallQuestPublication.Status && result.Preview is { } other)
         {
+            foreach (var reason in DaggerfallQuestPageStatus.ShortenedReasons(other))
+            {
+                Logger.Instance.Info("[Quest] {0}: shown without its local paths: {1}", name, reason);
+            }
+
             return DaggerfallQuestPageStatus.StatusDocument(other, _identity);
         }
 

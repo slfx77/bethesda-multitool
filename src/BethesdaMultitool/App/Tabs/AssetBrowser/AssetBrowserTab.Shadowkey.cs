@@ -190,7 +190,7 @@ public sealed partial class AssetBrowserTab
         _shadowkeyUpdatingOptions = true;
         try { SetShadowkeyRanges(0, 0); }
         finally { _shadowkeyUpdatingOptions = false; }
-        RuntimeLocalization.SetText(NativeDocumentStatus, "Shadowkey_Failed", failure.Message);
+        RuntimeLocalization.SetText(NativeDocumentStatus, "Shadowkey_Failed", ShownMessage(failure.Message));
     }
 
     /// <summary>Also verifies the exact catalog, selection object and selected slot after asynchronous work.</summary>
@@ -220,7 +220,7 @@ public sealed partial class AssetBrowserTab
         preview.Report(failure);
         _ = preview.Queue(snapshot, (_, _) =>
         {
-            RuntimeLocalization.SetText(NativeDocumentStatus, "Shadowkey_Failed", failure.Message);
+            RuntimeLocalization.SetText(NativeDocumentStatus, "Shadowkey_Failed", ShownMessage(failure.Message));
             return Task.CompletedTask;
         }, ShowShadowkeyFailure);
     }

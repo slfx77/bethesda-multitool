@@ -203,7 +203,8 @@ public sealed partial class AssetBrowserTab
                     if (string.IsNullOrEmpty(decoded.Error))
                         RuntimeLocalization.SetText(ImagePaletteSourceText, "AssetPreview_PaletteUnavailable", sourceLabel);
                     else
-                        RuntimeLocalization.SetText(ImagePaletteSourceText, "AssetPreview_PaletteFailed", sourceLabel, decoded.Error);
+                        RuntimeLocalization.SetText(ImagePaletteSourceText, "AssetPreview_PaletteFailed", sourceLabel,
+                            ShownMessage(decoded.Error));
                     return;
                 }
 

@@ -403,7 +403,7 @@ public sealed partial class AssetBrowserTab : UserControl, IDisposable, IAsyncDi
             }
 
             AbandonNativeVideo();
-            SetPreviewStatus(exception.Message);
+            SetPreviewStatus(ShownMessage(exception.Message));
         }
     }
 
@@ -453,8 +453,27 @@ public sealed partial class AssetBrowserTab : UserControl, IDisposable, IAsyncDi
     {
         if (!_disposed)
         {
-            SetPreviewStatus(message);
+            SetPreviewStatus(ShownMessage(message));
         }
+    }
+
+    /// <summary>
+    ///     A reader's or player's message as the pane shows it: every local path in it named inside the opened source,
+    ///     never by its drive path (<see cref="SourcePathDisplay" />; look 111's D6 showed
+    ///     "...data1.hdr!Data Files\Morrowind.bsa" with the whole drive path). A message that named one goes to the log
+    ///     whole first. Called on the window's thread, where <see cref="_session" /> is the source on screen.
+    /// </summary>
+    /// <param name="message">The message as the reader wrote it.</param>
+    /// <returns>The message to show.</returns>
+    private string ShownMessage(string message)
+    {
+        var shown = SourcePathDisplay.Shorten(message, _session?.SourcePath);
+        if (!string.Equals(shown, message, StringComparison.Ordinal))
+        {
+            Logger.Instance.Info("[AssetBrowser] Shown without its local paths: {0}", message);
+        }
+
+        return shown;
     }
 
     /// <summary>
@@ -540,7 +559,7 @@ public sealed partial class AssetBrowserTab : UserControl, IDisposable, IAsyncDi
         {
             if (!_disposed && version == _audioSelectionVersion && ReferenceEquals(snapshot, _sourceSnapshot))
             {
-                RuntimeLocalization.SetRaw(NativeAudioStatus, TextBlock.TextProperty, exception.Message);
+                RuntimeLocalization.SetRaw(NativeAudioStatus, TextBlock.TextProperty, ShownMessage(exception.Message));
             }
         }
     }
@@ -629,7 +648,7 @@ public sealed partial class AssetBrowserTab : UserControl, IDisposable, IAsyncDi
         {
             if (IsCurrentAudio(snapshot, version))
             {
-                RuntimeLocalization.SetRaw(NativeAudioStatus, TextBlock.TextProperty, exception.Message);
+                RuntimeLocalization.SetRaw(NativeAudioStatus, TextBlock.TextProperty, ShownMessage(exception.Message));
             }
         }
     }
@@ -770,7 +789,7 @@ public sealed partial class AssetBrowserTab : UserControl, IDisposable, IAsyncDi
         {
             _audioFailureVersion = _audioSelectionVersion;
             _musicStatus = null;
-            RuntimeLocalization.SetRaw(NativeAudioStatus, TextBlock.TextProperty, message);
+            RuntimeLocalization.SetRaw(NativeAudioStatus, TextBlock.TextProperty, ShownMessage(message));
         }
     }
 
@@ -861,6 +880,9 @@ public sealed partial class AssetBrowserTab : UserControl, IDisposable, IAsyncDi
                     }
                     else
                     {
+                        // The reader's reason names a local file inside the opened source, never by its drive path
+                        // (look 111's D6); the log keeps it whole.
+                        reason = ShownMessage(reason);
                         RuntimeLocalization.SetText(AssetPreviewStatusText, "AssetPreview_ModelUnavailable", node.Name,
                             reason);
                     }

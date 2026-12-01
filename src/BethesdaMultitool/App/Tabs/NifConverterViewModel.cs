@@ -2,6 +2,7 @@ using BethesdaMultitool.CLI.Rendering.Nif;
 using BethesdaMultitool.CLI;
 using BethesdaMultitool.Core.Formats.Nif.Rendering;
 using BethesdaMultitool.Core.Formats.Nif.Rendering.Animation;
+using BethesdaMultitool.Core.Vfs;
 
 namespace BethesdaMultitool;
 
@@ -107,8 +108,13 @@ internal sealed class NifConverterViewModel
     }
 
     /// <summary>Projects the immutable resolver order into lightweight right-panel rows.</summary>
+    /// <param name="catalog">The model family's catalog, or null.</param>
+    /// <param name="sourceRoot">
+    ///     The opened folder or archive: each row shows its KF's source named inside it, never by its drive path
+    ///     (<see cref="SourcePathDisplay" />), and keeps the whole label for the load's identity check.
+    /// </param>
     public static IReadOnlyList<NifViewerAnimationCatalogItem> BuildAnimationCatalogItems(
-        NifModelFamilyAnimationCatalog? catalog)
+        NifModelFamilyAnimationCatalog? catalog, string? sourceRoot)
     {
         if (catalog is null ||
             catalog.Status != NifModelFamilyAnimationResolutionStatus.Resolved)
@@ -117,12 +123,15 @@ internal sealed class NifConverterViewModel
         }
 
         return catalog.Animations
-            .Select(static (asset, index) => new NifViewerAnimationCatalogItem(
+            .Select((asset, index) => new NifViewerAnimationCatalogItem(
                 index,
                 asset.RelativePath,
                 asset.VirtualPath,
                 asset.Source,
-                asset.Size))
+                asset.Size)
+            {
+                SourceDisplay = SourcePathDisplay.Shorten(asset.Source, sourceRoot)
+            })
             .ToArray();
     }
 
@@ -195,6 +204,13 @@ internal sealed record NifViewerAnimationCatalogItem(
 {
     public string SizeDisplay => $"{Size:N0} bytes";
 
+    /// <summary>
+    ///     The KF's source as the row shows it: named inside the opened folder or archive, never by its drive path (set
+    ///     by <see cref="NifConverterViewModel.BuildAnimationCatalogItems" />); <see cref="Source" /> keeps the whole
+    ///     label the load compares with the catalog.
+    /// </summary>
+    public string SourceDisplay { get; init; } = Source;
+
     /// <summary>The row's accessible name: the three lines the Animation list shows.</summary>
-    public override string ToString() => RowAccessibleName.Columns(RelativePath, SizeDisplay, Source);
+    public override string ToString() => RowAccessibleName.Columns(RelativePath, SizeDisplay, SourceDisplay);
 }

@@ -6,6 +6,7 @@ using BethesdaMultitool.Core.Diagnostics;
 using BethesdaMultitool.Core.Formats.Nif.Rendering;
 using BethesdaMultitool.Core.Formats.Nif.Rendering.Animation;
 using BethesdaMultitool.Core.Formats.Nif.Rendering.Viewer;
+using BethesdaMultitool.Core.Vfs;
 using BethesdaMultitool.Localization;
 using Microsoft.UI.Xaml;
 using Microsoft.UI.Xaml.Controls;
@@ -196,7 +197,7 @@ public sealed partial class NifConverterTab : NifFileConverterBase
                     if (!token.IsCancellationRequested && CanUpdateWindow)
                     {
                         Logger.Instance.Warn("NIF directory scan failed for {0}: {1}", directory, error);
-                        StatusTextBlock.Text = error.Message;
+                        StatusTextBlock.Text = SourcePathDisplay.Shorten(error.Message, directory);
                     }
 
                     return null;
@@ -619,7 +620,7 @@ public sealed partial class NifConverterTab : NifFileConverterBase
             {
                 NifViewerTextureSourcesText.Text = "Texture sources: unavailable";
                 SetNifViewerAnimationCatalog(null, "Animation discovery unavailable.");
-                NifViewerFileCount.Text = $"Error: {ex.Message}";
+                NifViewerFileCount.Text = $"Error: {ShownMessage(ex.Message, path)}";
             }
         }
         finally
@@ -921,7 +922,8 @@ public sealed partial class NifConverterTab : NifFileConverterBase
                 {
                     _nifViewerScene = null;
                     NifSceneViewer.ClearScene();
-                    await SetNifViewerFallbackStatusAsync($"Error: {ex.Message}");
+                    await SetNifViewerFallbackStatusAsync(
+                        $"Error: {ShownMessage(ex.Message, _nifViewer.CurrentPath)}");
                     NifViewerExportGlbButton.IsEnabled = false;
                     NifViewerRenderPngButton.IsEnabled = false;
                     NifViewerCaptureNativePngButton.IsEnabled = false;
@@ -949,6 +951,25 @@ public sealed partial class NifConverterTab : NifFileConverterBase
 
             loadCts.Dispose();
         }
+    }
+
+    /// <summary>
+    ///     A reader's message as Model Tools shows it: every local path in it named inside the opened folder or archive,
+    ///     never by its drive path (<see cref="SourcePathDisplay" />; look 111's D6). A message that named one goes to
+    ///     the log whole first.
+    /// </summary>
+    /// <param name="message">The message as the reader wrote it.</param>
+    /// <param name="sourceRoot">The opened folder or archive, or null.</param>
+    /// <returns>The message to show.</returns>
+    private static string ShownMessage(string message, string? sourceRoot)
+    {
+        var shown = SourcePathDisplay.Shorten(message, sourceRoot);
+        if (!string.Equals(shown, message, StringComparison.Ordinal))
+        {
+            Logger.Instance.Info("NIF Viewer: shown without its local paths: {0}", message);
+        }
+
+        return shown;
     }
 
     private async Task SetNifViewerFallbackStatusAsync(string message)
@@ -1029,12 +1050,12 @@ public sealed partial class NifConverterTab : NifFileConverterBase
         string? status = null)
     {
         _nifViewerAnimationItems =
-            NifConverterViewModel.BuildAnimationCatalogItems(catalog);
+            NifConverterViewModel.BuildAnimationCatalogItems(catalog, _nifViewer.CurrentPath);
         NifViewerAnimationList.SelectedItem = null;
         NifViewerAnimationSearch.Text = string.Empty;
         FilterNifViewerAnimations();
-        NifViewerAnimationSourcesText.Text = status ??
-                                             NifConverterViewModel.FormatAnimationSources(catalog);
+        NifViewerAnimationSourcesText.Text = status ?? SourcePathDisplay.Shorten(
+            NifConverterViewModel.FormatAnimationSources(catalog), _nifViewer.CurrentPath);
         NifViewerAnimationLoadStatusText.Text = status ?? (catalog switch
         {
             {
@@ -1084,7 +1105,7 @@ public sealed partial class NifConverterTab : NifFileConverterBase
         if (selected is not null && !_nifViewerAnimationLoadInProgress)
         {
             NifViewerAnimationLoadStatusText.Text =
-                $"{selected.RelativePath} — {selected.SizeDisplay}\n{selected.Source}";
+                $"{selected.RelativePath} — {selected.SizeDisplay}\n{selected.SourceDisplay}";
         }
     }
 
@@ -1170,7 +1191,8 @@ public sealed partial class NifConverterTab : NifFileConverterBase
                     animationGeneration,
                     cancellationToken))
             {
-                NifViewerAnimationLoadStatusText.Text = $"KF load failed: {ex.Message}";
+                NifViewerAnimationLoadStatusText.Text =
+                    $"KF load failed: {SourcePathDisplay.Shorten(ex.Message, _nifViewer.CurrentPath)}";
                 Logger.Instance.Warn("NIF Viewer catalog animation: {0}", ex.Message);
             }
         }
@@ -1340,7 +1362,7 @@ public sealed partial class NifConverterTab : NifFileConverterBase
         }
         catch (Exception ex)
         {
-            StatusTextBlock.Text = $"Export failed: {ex.Message}";
+            StatusTextBlock.Text = $"Export failed: {ShownMessage(ex.Message, _nifViewer.CurrentPath)}";
         }
         finally
         {
@@ -1379,7 +1401,7 @@ public sealed partial class NifConverterTab : NifFileConverterBase
         }
         catch (Exception ex)
         {
-            StatusTextBlock.Text = $"Render failed: {ex.Message}";
+            StatusTextBlock.Text = $"Render failed: {ShownMessage(ex.Message, _nifViewer.CurrentPath)}";
         }
         finally
         {
@@ -1429,7 +1451,7 @@ public sealed partial class NifConverterTab : NifFileConverterBase
         }
         catch (Exception ex)
         {
-            StatusTextBlock.Text = $"Native capture failed: {ex.Message}";
+            StatusTextBlock.Text = $"Native capture failed: {ShownMessage(ex.Message, _nifViewer.CurrentPath)}";
         }
         finally
         {
