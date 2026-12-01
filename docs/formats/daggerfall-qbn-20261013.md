@@ -81,7 +81,7 @@ Every named record (items, NPCs, places, clocks, foes, states) leads with its ow
   C0B10Y07); 0x200 female, 0x400 male, **0x200 tested first** (both set on 17 NPCs); 0x100 a mode bit; the high nibble of
   byte 3 is cleared at load (daggerfall-unity's "face"; at run time 0x2000 = op 82 mute, 0x4000 = op 81, 0x8000 = hidden from
   dialog). +4 i16 kind: >= 0 people group (21 = the questor), -1 FACTION.TXT faction at +6 (94/94), -2 faction type, -8
-  FACTION.TXT individual (52/52), -3..-7 not decoded. +8 hash, +0xC runtime, +0x10 and +0x12 message ids (0 = none).
+  FACTION.TXT individual (52/52), -3..-7 as section 5a. +8 hash, +0xC runtime, +0x10 and +0x12 message ids (0 = none).
 - **Place (24):** +2 = 0 in the file (0x40, 0x80 runtime); +3 scope 0 permanent, 1 local, 2 remote (rewritten at load);
   permanent: +4 MAPS.BSA location id (an exterior's header id at +33, or a dungeon's, which is its exterior's + 1), +6 sub id
   (1, 2 or 0xFA01..0xFA0C on exterior and dungeon places alike); otherwise +4 = 0 building / 1 dungeon, +6 type (-1
@@ -222,6 +222,62 @@ Other id spaces: permanent places resolve against MAPS.BSA (Steam 11 exterior + 
 NPC factions and individuals against FACTION.TXT (Steam 94/94 and 52/52; CD 96/96 and 49/49); foes are creatures 0..40 and
 classes 128..145.
 
+## 5a. Value names (read 2026-12-01)
+
+Read from FALL.EXE 1.07 alone and checked by an independent second read (package DF-QUEST-VALUES, `read/READ.md` and
+`verify/VERIFY.md`; nothing refuted, the corrections below folded in). Addresses are 1.07 link-time VAs. The tables are
+restated in `DaggerfallQuestValueTables`; the 1.0 CD and the 1996-10-21 demo hold identical creature, class, template
+and group tables (1.0 at 0x172FBA, 0x16CBCE, 0x16D0FE, 0x175E60), and the 1.0 CD's FALL.EXE also holds the talk
+building types and the knightly-order ids (found by content; not compared in the demo). Only the 1.0 tables and its qkey
+reads were compared, not its code: BMT names the 1.0 CD's values by 1.07's rules (98 and 99, 0x93, the group 7, 11 and
+13 forcing), which no retail 1.0 value is known to contradict.
+
+- **Foe +3, monster id.** `sub_3323C` passes it to `sub_78566`: 98 and 99 become 0; from 0x80 a class, index
+  `id & 0x7F`, stats from `CLASS%02d.CFG`; below, `ENEMY%03d.CFG` from MONSTER.BSA. The CFG branch tests the class's
+  sprite set (0x1878FC, 43..59 for the 19 classes), not the id, with the same outcome for every real class. Id 147
+  (0x93) is zeroed and loads ENEMY000.CFG (the Rat's stats); its name entry is a null pointer. qkey prints
+  `[0x17CAFA + 4*id]` from 0x80 (0x2D4FB; 18 classes, "Custom" for 146, null for 147) and the creature table 0x1830E6
+  below (0x2D517; 43 creatures; past 42 the pointer array runs on into ingredient names, "Nux Vomica" first). The game
+  prints the exe's spellings ("Sorceror", "Sabretooth tiger", "Earth Atronach"), never the CFG names. `=foe_` (mode 1)
+  prints a generated name instead (`sub_8B43B`, not read). Steam: 393 foes in 54 values, all named (creatures 207 in 36,
+  classes 186 in 18); 1.0 CD 397, 1997 CD 438, demo 56, all named; no retail foe stores 98, 99, 146, 147 or 43..127.
+- **Item +3 group, +5 subgroup** (not gold). `sub_32EC8`: a group below 0 is drawn by `rand() % 28` until the group has
+  a list (25 groups: 0..27 but 4, 5, 11); a subgroup below 0 goes to `sub_5E450` (not read); otherwise `sub_5E540`:
+  group 4 takes the subgroup-th MAGIC.DEF record whose +0x20 is 0 (`sub_60430`), group 5 the subgroup-th whose +0x20 is
+  not 0 (`sub_6077F`), group 11 template 0x11F "Map", else the group's list (0x185F88, u16 lists ended by 0xFFFF) into
+  `sub_5DE74`, which forces group 13 to 0x11C "Painting" and group 7 to 0x115 "Book" and copies the template's 32-byte
+  name (288 records of 0x30 at 0x17D22A). It also rewrites the stored subgroup of groups 9 (0, 1, 4 to 2) and 10 (11 to
+  10), and groups 6 and 12 swap the stored group by the player's sex, all after the template is chosen: no name changes.
+  MAGIC.DEF: u32 count, 62-byte records (retail 59: 36 for group 4, 23 artifacts). qkey prints the amount for group 28
+  subgroup 0 (gold), a book's title for group 7, else the item's name through '%it' (0x4847E; an enchanted item through
+  `sub_4A56A`, not read, so what an artifact or a group 4 item prints is medium confidence). Steam 481 items in 99
+  values: 202 fixed templates (127 letters, 10 books), 26 artifacts, 28 group 4 (all random), 87 random, 138 gold, none
+  unexplained (one group 13 subgroup 3, past its one-entry list, is a Painting).
+- **NPC kind 0..20, people group.** `sub_339B2` (and `sub_337AD` for a local or remote building place's +6) accepts a
+  candidate whose MAPS.BSA building type (+0x18 of the 26-byte building record) equals the kind, except that 17..20
+  accept each other; kind -6 accepts any type below 17. Kind 11 accepts every guild hall (the early faction 40 test at
+  0x33A54 changes nothing). The game never prints a people group; its talk menu names types 0, 2, 3, 5, 6, 8..15 (13
+  bytes at 0x179D0C, names at 0x179D19: Alchemists .. Taverns); 16 (no talk name) holds the rulers' factions in
+  MAPS.BSA, 17..20 (no talk name) mostly no faction (18 also the Thieves Guild and the Dark Brotherhood): palaces and
+  homes, an inference (medium confidence) that BMT's text marks as inferred. Steam 67 records in 11 values + 172
+  questors; building places 101.
+- **NPC kind -2, faction type.** `sub_1961A` picks a random faction whose record byte +0 (FACTION.TXT `type:`) is the
+  value; 10 picks one of ten knightly orders at 0x17A270 (368, 408..411, 413..417, each FACTION.TXT type 2). FALL.EXE
+  names no type; FACTION.TXT's header comment does (`; facDAEDRA 0` .. `; facPEOPLE 15`, alike in the four retail
+  copies; the 1.0 file differs elsewhere). Steam 53 records in 6 values (0, 6, 7, 8, 9, 10).
+- **NPC kinds -7, -5, -4, -3.** The value is another NPC of the program (`sub_30A23`); the NPC waits a pass while that
+  one has no object. -5 takes its faction; -4 and -3 one of its faction's three `enemy:` / `ally:` factions at random,
+  or 510 (The Merchants) when it lists none, and become kind -5 when its faction has no record (0x321E0, 0x32257); -4
+  with the value 10000 a faction whose record's reputation (+0x1D, FACTION.TXT's `rep:`) is below 0, else kind -6; -7
+  the opposite sex (the male flag 0x400 when the other's flat is female, FLATS.CFG's byte 6 bit 0, else the female flag
+  0x200), then kind -6. Steam: -7 11, -6 8, -5 9, -4 8 (one 10000), -3 39.
+
+BMT (DF-QUEST-VALUE-NAMES): `DaggerfallQuestReferenceIndex` names each of these values; `DaggerfallQbnNames` takes a
+foe's creature or class name and an item's template name as the record's display name (`F0="Daedroth"`, `I2="Ruby"`),
+but not a letter's, a book's, a random pick's or an enchanted item's: an artifact or a group 4 item prints through
+`sub_4A56A`, not read, so its value is named as the MAGIC.DEF record it selects and its record keeps its `I#` label.
+People groups, faction types and kinds -7..-3 name the value only.
+
 ## 6. BMT reader
 
 `Core/Formats/Daggerfall/`: `DaggerfallQbnFile` (Parse / TryParse; typed `Items`, `Npcs`, `Places`, `Clocks`, `Foes`,
@@ -249,7 +305,10 @@ slots 1 and 2 a quest range). DQST records gain `References`, and `classic text 
 beside it. Retail (`DaggerfallQuestReferenceRetailTests`): the Steam install names 10 of 10 op 50 movies and 30 of 30
 op 8 quests (the 1.0 CD 9 and 30), and of its 2,478 quest states 76 take a symbol-table name, 185 a QRC macro and
 2,217 a synthetic label (89%); Npc 98 (50 individuals and 48 faction people; the 1.0 CD 97, 48 and 49) and Place 29
-records take a game-data name.
+records take a game-data name. Since DF-QUEST-VALUE-NAMES (section 5a) every foe value and every non-gold item value is
+named too, with MAGIC.DEF read from the data root (and by the Assets quest preview, beside the quest), and Foe 313 and
+Item 45 records take a game-data name (the 1.0 CD 317 and 53; `DaggerfallQuestValueNamesRetailTests` pins the value
+census).
 
 Diagnostics on retail (Steam and CD alike): 8 `OperandCountDiffers`, 1 `OperandIndexAliases` (the C0B3XY09#7 residue),
 3 `ClockWithoutState`, 5 `TextMissing`, and `MacroUnresolved` 1 (Steam) / 2 (CD). Nothing else fires.
@@ -260,10 +319,11 @@ Diagnostics on retail (Steam and CD alike): 8 `OperandCountDiffers`, 1 `OperandI
 - What writes the Monster data +0x40 sex bit op 63 reads for quest class foes (if nothing does, op 63's portraits
   always come from the male sets); the nested quest tick reachable from op 4's message routine, not traced to a
   condition.
-- The names of creature and class foes, item templates, people groups and faction types, which the reference index
-  leaves unnamed until FALL.EXE is read for them.
+- Value names still open (section 5a): what an enchanted item prints (`sub_4A56A`), which book a book item is
+  (the BOK id choice in `sub_5DE74`), how a random subgroup is picked (`sub_5E450`), a dungeon place's type 0..15
+  (`sub_87F76`), the `=foe_` and NPC generated names (`sub_8B43B`), a permanent place's sub id, spells, diseases.
 - No consumer of op 38 (rumor mill) exists; op 78's event path sets slot 1, which retail fills with an immediate (looks
   like a defect; not emulated).
-- NPC kinds -3..-7, the people-group table beyond 21, item flag bit 0, header +4 and +0xE, global variable names, item
-  template ids.
+- Kinds below -8, building types above 20 (MAPS.BSA holds types 23 and 24; no quest names them), item flag bit 0,
+  header +4 and +0xE, global variable names.
 - The QRC scanner's '%' codes are not emulated, so macro counts assume no '%' code swallows a macro character.

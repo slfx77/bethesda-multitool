@@ -183,8 +183,9 @@ internal sealed class DaggerfallQuestDocument
         Key("PlacePermanentNamed"), Key("PlacePermanentNote"), Key("PlaceRandom"), Key("PlaceScopeByte"),
         Key("ScopeLocal"), Key("ScopeRemote"), Key("ScopeRemoteByte"), Key("ScopeRandom"), Key("PlaceBuilding"),
         Key("PlaceDungeon"), Key("Random"), Key("FilterAny"), Key("FilterFlag"), Key("RecordMessages"),
-        Key("SectionPeople"), Key("Npc"), Key("NpcQuestor"), Key("NpcGroup"), Key("NpcFaction"), Key("NpcFactionNamed"),
-        Key("NpcFactionType"), Key("NpcIndividual"), Key("NpcIndividualNamed"), Key("NpcOther"), Key("NpcPart"),
+        Key("SectionPeople"), Key("Npc"), Key("NpcQuestor"), Key("NpcGroup"), Key("NpcGroupNamed"), Key("NpcFaction"),
+        Key("NpcFactionNamed"), Key("NpcFactionType"), Key("NpcIndividual"), Key("NpcIndividualNamed"), Key("NpcOther"),
+        Key("NpcOtherNamed"), Key("NpcPart"),
         Key("NpcModeBit"), Key("NpcFace"), Key("NpcOtherFlags"), Key("SexFemale"),
         Key("SexFemaleBoth"), Key("SexMale"), Key("SexRandom"), Key("NpcMessages"), Key("SectionItems"),
         Key("ItemGoldLevel"), Key("ItemGoldRange"), Key("ItemLetter"), Key("ItemTemplate"), Key("SectionFoes"),
@@ -809,15 +810,20 @@ internal sealed class DaggerfallQuestDocument
         var label = view.Label(DaggerfallQbnSection.Npc, npc.Index);
         var reference = view.ReferenceAt(DaggerfallQbnSection.Npc, npc.Index);
         var named = reference is { Status: DaggerfallQuestReferenceStatus.Named } ? reference.Text : null;
+        // Kinds -7 to -3 are read (DaggerfallQuestReferenceIndex): what the index says of one, named or not, replaces
+        // "not decoded"; a kind below -8 has no reference and keeps it.
+        var decoded = reference is { Status: not DaggerfallQuestReferenceStatus.Unavailable } ? reference.Text : null;
         var kind = npc.KindClass switch
         {
-            DaggerfallQbnNpcKind.Group when npc.Kind == 21 => Text("NpcQuestor"),
+            DaggerfallQbnNpcKind.Group when npc.Kind == DaggerfallQuestReferenceIndex.QuestorKind => Text("NpcQuestor"),
+            DaggerfallQbnNpcKind.Group when named is not null => Text("NpcGroupNamed", npc.Kind, named),
             DaggerfallQbnNpcKind.Group => Text("NpcGroup", npc.Kind),
             DaggerfallQbnNpcKind.Faction when named is not null => Text("NpcFactionNamed", npc.Value, named),
             DaggerfallQbnNpcKind.Faction => Text("NpcFaction", npc.Value),
             DaggerfallQbnNpcKind.FactionType => Text("NpcFactionType", npc.Value),
             DaggerfallQbnNpcKind.Individual when named is not null => Text("NpcIndividualNamed", npc.Value, named),
             DaggerfallQbnNpcKind.Individual => Text("NpcIndividual", npc.Value),
+            DaggerfallQbnNpcKind.Other when decoded is not null => Text("NpcOtherNamed", npc.Kind, npc.Value, decoded),
             _ => Text("NpcOther", npc.Kind, npc.Value)
         };
         var scope = npc.Scope switch

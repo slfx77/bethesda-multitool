@@ -73,7 +73,10 @@ internal sealed class DaggerfallQbnItem : DaggerfallQbnRecord
     /// <summary>Bit 0x80, a runtime bit the symbol lookup clears.</summary>
     public bool RuntimeBit80 => (Flags & 0x80) != 0;
 
-    /// <summary>The i16 at +3: for gold the upper bound, otherwise the template group (-1 = random of 28).</summary>
+    /// <summary>
+    ///     The i16 at +3: for gold the upper bound, otherwise the template group (-1 = random: one of the 25 groups 0
+    ///     to 27 but 4, 5 and 11, drawn by <c>rand() % 28</c> until the group has a template list, 0x330D8..0x33105).
+    /// </summary>
     public short Word3 => I16(3);
 
     /// <summary>The i16 at +5: for gold the lower bound, otherwise the template subgroup (-1 = random).</summary>
@@ -121,22 +124,36 @@ internal enum DaggerfallQbnSex
     Male
 }
 
-/// <summary>What an NPC's kind word selects.</summary>
+/// <summary>
+///     What an NPC's kind word selects (<c>sub_31B8A</c>; the names its values take:
+///     <see cref="DaggerfallQuestReferenceIndex" />).
+/// </summary>
 internal enum DaggerfallQbnNpcKind
 {
-    /// <summary>Kind &gt;= 0: a people group (21 = the questor, special-cased at 0x31BB0).</summary>
+    /// <summary>
+    ///     Kind &gt;= 0: a people group, a person in a MAPS.BSA building of that type (17 to 20 match each other); 21
+    ///     is the questor, special-cased at 0x31BB0.
+    /// </summary>
     Group,
 
     /// <summary>Kind -1: a FACTION.TXT faction id in the value word (94/94 retail match).</summary>
     Faction,
 
-    /// <summary>Kind -2: a faction type in the value word.</summary>
+    /// <summary>
+    ///     Kind -2: a faction type in the value word (FACTION.TXT's <c>type:</c>; 10 is FALL.EXE's list of knightly
+    ///     orders); the game takes a random faction of that type.
+    /// </summary>
     FactionType,
 
     /// <summary>Kind -8: one FACTION.TXT individual in the value word (52/52 retail match).</summary>
     Individual,
 
-    /// <summary>Kinds -3..-7 and below -8: other classes with an index in the value word (not decoded).</summary>
+    /// <summary>
+    ///     Kinds -3..-7 and below -8. -6 is a person in any building but a home (type below 17); -7, -5, -4 and -3 name
+    ///     another NPC of the program in the value word and take its opposite sex, its faction, or an enemy or an ally
+    ///     of its faction (-4 with the value 10000 a faction whose reputation is below 0). Kinds below -8 are not in
+    ///     retail and not decoded.
+    /// </summary>
     Other
 }
 
@@ -205,7 +222,7 @@ internal sealed class DaggerfallQbnNpc : DaggerfallQbnRecord
         _ => DaggerfallQbnNpcKind.Other
     };
 
-    /// <summary>The value word: faction id, faction type, individual or class index, by kind.</summary>
+    /// <summary>The value word: faction id, faction type, individual or another NPC's index, by kind.</summary>
     public short Value => I16(6);
 
     /// <summary>The runtime object pointer at +0xC.</summary>

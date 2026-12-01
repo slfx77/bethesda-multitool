@@ -366,9 +366,9 @@ internal static class DaggerfallRecordViews
     ///     Whether <paramref name="text" /> starts as a reference summary does
     ///     (<see cref="DaggerfallQuestReference.Summary" />): where the value sits (<c>#61</c> for an action, else a
     ///     section's capital letters and a record number, <c>L0</c>, <c>U10</c>), a space, its kind's name in lower
-    ///     case (<see cref="DaggerfallQuestReferenceKind" />: place, faction, individual, sound, movie, quest) and a
-    ///     space.
-    ///     "the id is also entry 18" and "Daggerfall (exterior, Daggerfall region)" do not.
+    ///     case (<see cref="DaggerfallQuestReferenceKind" />: place, faction, individual, sound, movie, quest, foe,
+    ///     item, building, person; a faction type's "faction type" leads with faction's) and a space. "the id is also
+    ///     entry 18" and "Daggerfall (exterior, Daggerfall region)" do not.
     /// </summary>
     private static bool StartsReference(string text)
     {

@@ -17,12 +17,17 @@ internal enum DaggerfallQbnNameSource
     QrcMacro,
 
     /// <summary>
-    ///     What the install's data names the record AS (<see cref="DaggerfallQuestReferenceIndex" />): a permanent
-    ///     place's MAPS.BSA location, an individual NPC's (kind -8) FACTION.TXT name, and a faction NPC's (kind -1)
-    ///     faction. It is not the record's source name, so the display quotes it after '=' where a source name follows
-    ///     ':'. A faction NPC is a person of the faction, not the faction; it takes the faction's name all the same, by
-    ///     the owner's ruling of 2026-11-23 ("show the faction as the person's name"), and its row still says which
-    ///     ("faction 40 = The Mages Guild" beside "individual 393 = Lord Kilbar").
+    ///     What the install's data or FALL.EXE's tables name the record AS
+    ///     (<see cref="DaggerfallQuestReferenceIndex" />): a permanent place's MAPS.BSA location, an individual NPC's
+    ///     (kind -8) FACTION.TXT name, a faction NPC's (kind -1) faction, a foe's creature or class name, and an item's
+    ///     template name when that is the one name the game prints for it
+    ///     (<see cref="DaggerfallQuestReference.IsPrintedName" />; never an artifact's or a group 4 magic item's, whose
+    ///     printed name, through <c>sub_4A56A</c>, is not read). It is not the record's source name, so the display
+    ///     quotes it after '=' where a source name follows ':'. A faction NPC is a person of the faction, not the
+    ///     faction; it takes the faction's name all the same, by the owner's ruling of 2026-11-23 ("show the faction as
+    ///     the person's name"), and its row still says which ("faction 40 = The Mages Guild" beside "individual 393 =
+    ///     Lord Kilbar"). A people group, a faction type and NPC kinds -7 to -3 name their value only, never the
+    ///     record: the game makes up the person.
     /// </summary>
     GameData,
 
@@ -56,8 +61,9 @@ internal readonly record struct DaggerfallQbnRecordName(
 /// <summary>
 ///     The display names of a quest program's named records (items, NPCs, places, clocks, foes, states), each from the
 ///     first source that has one: the QBN's symbol table, then a QRC macro of the quest's own text whose name hashes to
-///     the record, then what the install's data names it (<see cref="DaggerfallQbnNameSource.GameData" />, only when
-///     the references of a <see cref="DaggerfallQuestReferenceIndex" /> are given), else the synthetic label.
+///     the record, then what the install's data or FALL.EXE's tables name it
+///     (<see cref="DaggerfallQbnNameSource.GameData" />, only when the references of a
+///     <see cref="DaggerfallQuestReferenceIndex" /> are given), else the synthetic label.
 /// </summary>
 /// <remarks>
 ///     The compiler kept only a 32-bit hash of each source name (<see cref="DaggerfallQbnSymbolHash" />), and
@@ -82,9 +88,10 @@ internal sealed class DaggerfallQbnNames
     /// <summary>
     ///     The names of a quest's program (none when it has no decoded program). <paramref name="references" /> are the
     ///     program's references from <see cref="DaggerfallQuestReferenceIndex.Resolve" />; only a
-    ///     <see cref="DaggerfallQuestReferenceStatus.Named" /> place, individual or faction with one target names its
-    ///     record. A faction type (kind -2) and every other NPC kind keep their value unnamed and never name the
-    ///     record.
+    ///     <see cref="DaggerfallQuestReferenceStatus.Named" /> place, individual, faction, foe or item with one target
+    ///     names its record, a foe or an item only when the game prints that name for it (a creature or class; a
+    ///     template, but not a letter, a book, an artifact, a group 4 magic item or a random pick). A people group, a
+    ///     faction type (kind -2) and NPC kinds -7 to -3 name their value, never the record.
     /// </summary>
     public static DaggerfallQbnNames Resolve(DaggerfallQuestFile quest,
         IReadOnlyList<DaggerfallQuestReference>? references = null)
@@ -160,11 +167,26 @@ internal sealed class DaggerfallQbnNames
         return Records.Count(record => record.Source == source);
     }
 
+    /// <summary>
+    ///     Whether a reference's one target names its record: a place, an individual and a faction person always; a foe
+    ///     and an item when the game prints that name for the record (qkey's foe branch, 0x2D4D5..0x2D517, and the
+    ///     '%it' handler at 0x4847E, which returns the item's name only when its first enchantment word, +0x43, is -1),
+    ///     so <c>F0="Daedroth"</c> and <c>I2="Ruby"</c> read as the text's macros print. An enchanted item, every
+    ///     artifact included, prints through <c>sub_4A56A</c>, which is not read: it keeps its label.
+    /// </summary>
     private static bool NamesItsRecord(DaggerfallQuestReference reference)
     {
-        return reference.Status == DaggerfallQuestReferenceStatus.Named &&
-               (reference.Kind is DaggerfallQuestReferenceKind.Place or DaggerfallQuestReferenceKind.Individual
-                   or DaggerfallQuestReferenceKind.Faction) &&
-               reference.Targets.Count == 1;
+        if (reference.Status != DaggerfallQuestReferenceStatus.Named || reference.Targets.Count != 1)
+        {
+            return false;
+        }
+
+        return reference.Kind switch
+        {
+            DaggerfallQuestReferenceKind.Place or DaggerfallQuestReferenceKind.Individual
+                or DaggerfallQuestReferenceKind.Faction => true,
+            DaggerfallQuestReferenceKind.Foe or DaggerfallQuestReferenceKind.Item => reference.IsPrintedName,
+            _ => false
+        };
     }
 }

@@ -289,11 +289,30 @@ another reference file (the table in CLAUDE.md lists them).
 #   read 2026-10-14; op 84's chance is slot 3's +7 (op 9 alone keeps the +5 word). Steam names 10 of 10 op 50 movies
 #   and 30 of 30 op 8 quests (the 1.0 CD 9 and 30); of its 2,478 states 76 take a symbol-table name, 185 a QRC macro
 #   and 2,217 a synthetic label (89%); Npc 98 (50 individuals, 48 faction people) and Place 29 records take a
-#   game-data name (the 1.0 CD: Npc 97, 48 + 49; DaggerfallQuestReferenceRetailTests). Not named: classes, creatures,
-#   items, people groups, faction types (FALL.EXE reads). Since `4571c74d0` the 1.0 CD's sounds are named from the
-#   DAGGER.SND served out of PACKED.DAT (DaggerfallQuestReferenceRetailTests). ⚠⚠ The operand count is COUNT.DAT's (the
-#   loader overwrites the file's), and the QRC pairs by the
+#   game-data name (the 1.0 CD: Npc 97, 48 + 49; DaggerfallQuestReferenceRetailTests). Since `4571c74d0` the 1.0 CD's
+#   sounds are named from the DAGGER.SND served out of PACKED.DAT (DaggerfallQuestReferenceRetailTests). ⚠⚠ The operand
+#   count is COUNT.DAT's (the loader overwrites the file's), and the QRC pairs by the
 #   quest's OWN name only (P0B1XL08 has no text in game).
+#   Value names (DF-QUEST-VALUE-NAMES; docs/formats/daggerfall-qbn-20261013.md section 5a): foes, non-gold items,
+#   people groups, kind -6, building places, faction types and NPC kinds -7, -5, -4, -3 are named too, from FALL.EXE's
+#   own tables (DaggerfallQuestValueTables; the 1.0 CD's and the 1996-10-21 demo's FALL.EXE hold identical creature,
+#   class, template and group tables, and the 1.0 CD's also the talk building types and knightly orders, not compared
+#   in the demo), MAGIC.DEF (items of groups 4 and 5) and FACTION.TXT's type: lines and header comment (faction types).
+#   ⚠⚠ The exe's spellings, never the CFG names: class 131 is "Sorceror" (CLASS03.CFG "Sorcerer"), creature 5
+#   "Sabretooth tiger", 36 "Earth Atronach" (ENEMY036.CFG "Iron Atronach"). ⚠ Foe ids 98 and 99 read as 0, the Rat;
+#   147 has a null name pointer (Missing) and loads ENEMY000.CFG, never CLASS16.CFG; 43..127 are no creature (the name
+#   table runs on into ingredients). ⚠ An item of group 13 is always "Painting" whatever its subgroup, group 7 always
+#   "Book" (the game shows the book's title), group 5 subgroup n the n-th MAGIC.DEF record whose +0x20 is not 0 (the
+#   n-th artifact, not the n-th record). Building type 16 reads "a palace" and 17..20 "a home", both inferred from
+#   MAPS.BSA (medium confidence), and the text says so. The 1.0 CD is named by 1.07's code rules: only its tables and
+#   its qkey reads were compared. A foe and an item whose name the game prints for the record take it as the display
+#   name (F0="Daedroth", I2="Ruby"); a letter, a book, a random pick and an enchanted item do not: what an artifact or
+#   a group 4 item prints goes through sub_4A56A, not read (medium confidence), so its value is named as the MAGIC.DEF
+#   record it selects and its record keeps its I# label. No people group, faction type or kind -7..-3 names its record
+#   either (they name the value: "group 15 = Taverns"). Steam: 393 foes in 54 values and 343 non-gold items all named;
+#   Foe 313 and Item 45 records gain a game-data name (the 1.0 CD 317 and 53; DaggerfallQuestValueNamesRetailTests,
+#   DaggerfallQuestReferenceRetailTests). The Assets quest preview reads MAGIC.DEF beside the quest as well (a bounded
+#   read, 64 KiB), so Explore > Assets and Explore > Data name group 4 and 5 items alike.
 ```
 
 ## Notes that followed `audio info` in the command list
