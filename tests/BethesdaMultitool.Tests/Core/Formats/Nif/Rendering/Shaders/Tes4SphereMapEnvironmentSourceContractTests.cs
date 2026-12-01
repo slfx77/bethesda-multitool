@@ -8,9 +8,7 @@ namespace BethesdaMultitool.Tests.Core.Formats.Nif.Rendering.Shaders;
 ///     texture-state bit 14 (16384) marks the classic env texture as a 2D SPHERE map, the
 ///     reference fragment shader samples it through the <c>textures[]</c> alias (never the cube
 ///     alias) with the view-space sphere projection, the cube arm stays byte-identical, the
-///     "Window reflections" toggle suppresses window-flagged env draws at constants fill, and the
-///     decoded-mesh disk cache persists the marker after the rigid-anim track under DecoderVersion
-///     79+.
+///     "Window reflections" toggle suppresses window-flagged env draws at constants fill.
 /// </summary>
 public sealed class Tes4SphereMapEnvironmentSourceContractTests
 {
@@ -99,34 +97,5 @@ public sealed class Tes4SphereMapEnvironmentSourceContractTests
         Assert.Equal(3, SourceContract.CountOccurrences(source, "ResolveEnvMapState("));
         Assert.Contains("EnvMap: ResolveEnvMapState(sub),", source);
         Assert.Contains("EnvMap = ResolveEnvMapState(draw.Submesh),", source);
-    }
-
-    [Fact]
-    public void DiskCache_PersistsSphereMarkerAfterRigidAnimUnderBumpedVersion()
-    {
-        var source = SourceContract.ReadSource(
-            "src", "BethesdaMultitool", "Core", "Formats", "Nif", "Rendering", "Gpu", "D3D12",
-            "ReferenceDecodedMeshDiskCache12.cs");
-
-        // v79+: the marker is appended AFTER the rigid-anim track in both directions.
-        SourceContract.AssertOrder(
-            source,
-            "internal const int DecoderVersion =",
-            "WriteRigidNodeAnimation(writer, submesh.RigidNodeAnimation);",
-            "writer.Write(submesh.ClassicEnvironmentMapIsSphereMap);");
-        SourceContract.AssertOrder(
-            source,
-            "ReadRigidNodeAnimation(reader),",
-            "reader.ReadBoolean(),",
-            // Trailing comma, not `));` — the cache entry grew alpha and material fields after
-            // colour, so colour is no longer the last argument of the constructor.
-            "ReadStarfieldMaterialColor(reader),");
-
-        // Extract returns the start marker inclusively; strip it before parsing the number.
-        const string versionMarker = "internal const int DecoderVersion = ";
-        var versionText = SourceContract.Extract(source, versionMarker, ";")[versionMarker.Length..];
-        Assert.True(
-            int.Parse(versionText) >= 79,
-            $"DecoderVersion must be >= 79 for the sphere-map payload field (found {versionText}).");
     }
 }

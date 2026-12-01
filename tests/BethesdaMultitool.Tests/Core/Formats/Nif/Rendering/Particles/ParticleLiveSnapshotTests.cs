@@ -61,19 +61,6 @@ public sealed class ParticleLiveSnapshotTests
         Assert.Equal(0f, ParticleLiveSettings.QuantizeFrameTime(double.PositiveInfinity));
     }
 
-    [Fact]
-    public void PersistentDecodedCache_IsKeptForStaticModeAndBypassedForLiveMode()
-    {
-        Assert.True(ParticleLiveSettings.UsePersistentDecodedMeshCache(
-            false, true, true));
-        Assert.True(ParticleLiveSettings.UsePersistentDecodedMeshCache(
-            true, false, false));
-        Assert.False(ParticleLiveSettings.UsePersistentDecodedMeshCache(
-            true, false, true));
-        Assert.False(ParticleLiveSettings.UsePersistentDecodedMeshCache(
-            true, true, false));
-    }
-
     private static ParticleRuntimeDefinition PulsedRuntime(int capacity)
     {
         var emitter = new ParticleEmitterDefinition

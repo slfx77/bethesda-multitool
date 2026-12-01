@@ -5,7 +5,7 @@ using Xunit;
 
 namespace BethesdaMultitool.Tests.Core.Formats.Nif.Rendering.Gpu;
 
-/// <summary>Owned DDS storage must remove mip copies without changing native upload or persistent bytes.</summary>
+/// <summary>Owned DDS storage must remove mip copies without changing native upload bytes.</summary>
 public sealed class DdsGpuTexturePayloadOwnershipTests
 {
     [Theory]
@@ -134,36 +134,21 @@ public sealed class DdsGpuTexturePayloadOwnershipTests
     }
 
     [Fact]
-    public void SharedSlicesSerializeExactlyLikeCopiedMipsAndSurviveCacheRead()
+    public void SharedSlicesMatchCopiedMipsExactly()
     {
-        var root = Directory.CreateTempSubdirectory("bmt-owned-dds-");
-        try
+        var data = Dds(7, 5, 3, faces: 6);
+        var copied = Assert.IsType<GpuTexturePayload>(DdsGpuTexturePayloadParser.Parse(data));
+        var owned = Assert.IsType<GpuTexturePayload>(DdsGpuTexturePayloadParser.ParseOwned(data));
+        Assert.Equal(copied.Format, owned.Format);
+        Assert.Equal((copied.Width, copied.Height), (owned.Width, owned.Height));
+        Assert.Equal(copied.ArraySize, owned.ArraySize);
+        Assert.Equal(copied.MipCount, owned.MipCount);
+        Assert.Equal(copied.MipLevels.Count, owned.MipLevels.Count);
+        for (var i = 0; i < owned.MipLevels.Count; i++)
         {
-            var data = Dds(7, 5, 3, faces: 6);
-            var copied = Assert.IsType<GpuTexturePayload>(DdsGpuTexturePayloadParser.Parse(data));
-            var owned = Assert.IsType<GpuTexturePayload>(DdsGpuTexturePayloadParser.ParseOwned(data));
-            var cache = new ReferenceDecodedTextureDiskCache12(root.FullName);
-            const string key = "owned-dds|same-texture";
-            cache.Store(key, copied with { StoredSrgb = true });
-            var file = Assert.Single(Directory.GetFiles(root.FullName, "*.fdtc", SearchOption.AllDirectories));
-            var copiedSerialization = File.ReadAllBytes(file);
-            cache.Store(key, owned with { StoredSrgb = true });
-            Assert.Equal(copiedSerialization, File.ReadAllBytes(file));
-            Assert.True(cache.TryLoad(key, out var restored, out var negative));
-            Assert.False(negative);
-            Assert.NotNull(restored);
-            Assert.True(restored.StoredSrgb);
-            Assert.Equal(owned.MipCount, restored.MipCount);
-            Assert.Equal(owned.ArraySize, restored.ArraySize);
-            for (var i = 0; i < owned.MipLevels.Count; i++)
-            {
-                Assert.Equal(owned.MipLevels[i].Bytes.ToArray(), restored.MipLevels[i].Bytes.ToArray());
-            }
-            Assert.Equal(restored.ByteSize, restored.RetainedByteSize);
-        }
-        finally
-        {
-            root.Delete(recursive: true);
+            Assert.Equal((copied.MipLevels[i].Width, copied.MipLevels[i].Height),
+                (owned.MipLevels[i].Width, owned.MipLevels[i].Height));
+            Assert.Equal(copied.MipLevels[i].Bytes.ToArray(), owned.MipLevels[i].Bytes.ToArray());
         }
     }
 

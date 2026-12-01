@@ -786,8 +786,7 @@ internal sealed class MeshArchiveSet : IDisposable
         var archivePath = ArchivePathOf(source);
         if (source is LooseFileAssetSource loose)
         {
-            // Loose meshes have no archive; key the disk cache on the file's own size + mtime so an
-            // edited loose mesh re-decodes instead of serving a stale warm-cache entry.
+            // Loose meshes have no archive; their metadata carries the file's own size + mtime.
             var fileInfo = new FileInfo(loose.AbsolutePath);
             return fileInfo.Exists
                 ? (archivePath, fileInfo.Length, fileInfo.LastWriteTimeUtc.Ticks)

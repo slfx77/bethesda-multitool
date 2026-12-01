@@ -209,31 +209,6 @@ public sealed class NifGpuTextureResolverAuthoredImageTests
         }
     }
 
-    /// <summary>
-    ///     The persistent-cache revision is appended only to a .tga or .bmp request (any letter case) whose stored
-    ///     spelling exists exactly; a .dds or .png request, or a .tga request with no stored file, keeps its key. Near
-    ///     miss: a revision on every .tga request would throw away retail Morrowind's warm entries, whose archives hold
-    ///     only .dds. Since TGA-IDFIELD a stored .tga request (any letter case) also takes |tga-id-v1, so an entry
-    ///     decoded with an image ID field read as pixels is never served again, while a .bmp request keeps the key it
-    ///     had. Near misses: the base code, which gives the .tga requests no second revision; a second revision on
-    ///     the .bmp request too, which would throw away its warm entry though a BMP decodes as before.
-    /// </summary>
-    [Fact]
-    public void ScopeAuthoredImageRevision_AppendsOnlyWhenTheStoredTgaOrBmpExists()
-    {
-        Func<string, bool> exists = _ => true;
-        Func<string, bool> missing = _ => false;
-
-        Assert.Equal("k|tga-bmp-v1|tga-id-v1",
-            NifGpuTextureResolver.ScopeAuthoredImageRevision("k", @"textures\a.tga", exists));
-        Assert.Equal("k|tga-bmp-v1|tga-id-v1",
-            NifGpuTextureResolver.ScopeAuthoredImageRevision("k", @"TEXTURES\A.TGA", exists));
-        Assert.Equal("k|tga-bmp-v1", NifGpuTextureResolver.ScopeAuthoredImageRevision("k", @"TEXTURES\A.BMP", exists));
-        Assert.Equal("k", NifGpuTextureResolver.ScopeAuthoredImageRevision("k", @"textures\a.tga", missing));
-        Assert.Equal("k", NifGpuTextureResolver.ScopeAuthoredImageRevision("k", @"textures\a.dds", exists));
-        Assert.Equal("k", NifGpuTextureResolver.ScopeAuthoredImageRevision("k", @"textures\a.png", exists));
-    }
-
     /// <summary>An uncompressed true-color 32-bit TGA, origin bottom left, with the given B G R A pixels.</summary>
     private static byte[] Tga32BottomLeft(int width, int height, byte[] bottomRowFirstBgra)
     {

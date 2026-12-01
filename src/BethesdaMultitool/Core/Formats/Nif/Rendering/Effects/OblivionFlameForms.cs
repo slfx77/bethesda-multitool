@@ -94,9 +94,8 @@ internal sealed class OblivionFlameForms
     }
 
     /// <summary>
-    ///     A content identity of the table for the persistent decoded-mesh key: SHA-256 (first 16 hex characters) over
-    ///     the (FormID, path, source identity) triples in FormID order, so a changed flame record or a changed flame
-    ///     NIF re-decodes every host.
+    ///     A content identity of the table: SHA-256 (first 16 hex characters) over the (FormID, path, source identity)
+    ///     triples in FormID order, so it changes with any flame record or flame NIF.
     /// </summary>
     /// <param name="sourceIdentity">The mesh source's identity of one path (the archive or loose file that wins it).</param>
     /// <returns>Sixteen lowercase hex characters.</returns>

@@ -187,11 +187,6 @@ internal static class NifHeadlessRenderer
 
         size = Math.Clamp(size, 32, 2048);
 
-        // This is a verification tool — always decode the mesh fresh. The persistent on-disk mesh cache
-        // bakes the decoded geometry AND its alpha classification (render mode, depth-writing-blend, …),
-        // so a warm entry would serve a STALE decode that hides classifier/extractor changes under test.
-        EnvironmentVariables.Set(EnvironmentVariables.Viewer.PersistentMeshCache, "0");
-
         Console.WriteLine(
             $"[nif-render] {nifPath}  via {Path.GetFileName(meshArchive)}  -> {outPng} ({size}px) " +
             $"Game={game} " +

@@ -481,28 +481,6 @@ internal static class EnvironmentVariables
         public const string RetainTexturePayloads = "FALLOUT_VIEWER_RETAIN_TEXTURE_PAYLOADS";
 
         /// <summary>
-        ///     Persistent decoded texture cache toggle. Default cache root is under <see cref="System.IO.Path.GetTempPath()" />;
-        ///     set to "0" to disable disk caching.
-        /// </summary>
-        public const string PersistentTextureCache = "FALLOUT_VIEWER_PERSISTENT_TEXTURE_CACHE";
-
-        /// <summary>Optional override for decoded texture cache directory. When unset, the OS temp directory is used.</summary>
-        public const string TextureCacheDirectory = "FALLOUT_VIEWER_TEXTURE_CACHE_DIR";
-
-        public const string TextureCacheMaxMegabytes = "FALLOUT_VIEWER_TEXTURE_CACHE_MAX_MB";
-
-        /// <summary>
-        ///     Persistent decoded mesh cache toggle. Default cache root is under <see cref="System.IO.Path.GetTempPath()" />;
-        ///     set to "0" to disable disk caching.
-        /// </summary>
-        public const string PersistentMeshCache = "FALLOUT_VIEWER_PERSISTENT_MESH_CACHE";
-
-        /// <summary>Optional override for decoded mesh cache directory. When unset, the OS temp directory is used.</summary>
-        public const string MeshCacheDirectory = "FALLOUT_VIEWER_MESH_CACHE_DIR";
-
-        public const string MeshCacheMaxMegabytes = "FALLOUT_VIEWER_MESH_CACHE_MAX_MB";
-
-        /// <summary>
         ///     NIF animation kill-switch: set to "0" to decode animated/skinned placed NIFs as
         ///     inert static geometry (pre-v32 behavior — bind-pose banners, no UV scroll velocities).
         ///     The disk-cache version stays 32 either way, so flipping it doesn't corrupt warm entries.

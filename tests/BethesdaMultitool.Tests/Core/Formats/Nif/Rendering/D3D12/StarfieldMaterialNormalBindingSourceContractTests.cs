@@ -146,11 +146,9 @@ public sealed class StarfieldMaterialNormalBindingSourceContractTests
             StringComparison.Ordinal);
         SourceContract.AssertContainsIgnoringWhitespace(
             "MaterialTexturePathResolver.ResolveStarfieldSlot(path, _sources, starfieldNormalMap)", resolver);
-        // The key is now built in BuildPersistentCacheKey with two arms — a paired Xbox normal
-        // gets a revision suffix, everything else keeps the bare identity|path form. Both arms
-        // still start from _sourceSetIdentity, which is the property under test: the cache key is
-        // scoped to the source set so a normal never aliases a diffuse from a different set.
-        Assert.Contains("string.Concat(_sourceSetIdentity, \"|\", cachePath)", resolver,
-            StringComparison.Ordinal);
+        // The resolver's in-memory key keeps the normal-slot marker, so a normal never aliases the
+        // diffuse decoded from the same material path.
+        Assert.Contains("normalized = string.Concat(normalized, MaterialTexturePathResolver.StarfieldNormalMapSuffix);",
+            resolver, StringComparison.Ordinal);
     }
 }

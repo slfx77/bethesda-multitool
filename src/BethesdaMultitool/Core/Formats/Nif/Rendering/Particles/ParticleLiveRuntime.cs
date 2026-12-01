@@ -11,7 +11,7 @@ internal static class ParticleLiveSettings
 
     /// <summary>
     ///     Live rebaking is deliberately opt-in until the cross-game capture/performance matrix passes.
-    ///     Unset keeps the existing static particle-cloud geometry and persistent decoded-mesh cache.
+    ///     Unset keeps the existing static particle-cloud geometry.
     /// </summary>
     internal static bool Enabled { get; } =
         Environment.GetEnvironmentVariable(EnvironmentVariable) == "1";
@@ -30,18 +30,6 @@ internal static class ParticleLiveSettings
         var ticks = Math.Floor(elapsedSeconds * UpdatesPerSecond);
         var result = (float)(ticks / UpdatesPerSecond);
         return float.IsFinite(result) ? result : 0f;
-    }
-
-    /// <summary>
-    ///     The persistent mesh payload intentionally contains only the static fallback geometry, not the
-    ///     mutable parser/modifier graph. An opted-in particle-bearing decode must therefore use source bytes.
-    /// </summary>
-    internal static bool UsePersistentDecodedMeshCache(
-        bool liveParticlesEnabled,
-        bool isNegative,
-        bool containsParticleSource)
-    {
-        return !liveParticlesEnabled || (!isNegative && !containsParticleSource);
     }
 }
 

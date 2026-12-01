@@ -9,36 +9,20 @@ using Xunit;
 
 namespace BethesdaMultitool.Tests.Core.Formats.Nif.Rendering.Gpu;
 
-/// <summary>Exercises authored opacity paths and persistent-cache compatibility through both real resolvers.</summary>
+/// <summary>Exercises authored opacity paths through both real resolvers.</summary>
 [Collection(ProcessEnvironmentGroup.Name)]
 public sealed class StarfieldOpacityTextureResolverTests : IDisposable
 {
     private const string MaterialPath = @"materials\test\cutout.mat";
-    private const string CacheEnabledVariable = "FALLOUT_VIEWER_PERSISTENT_TEXTURE_CACHE";
-    private const string CacheDirectoryVariable = "FALLOUT_VIEWER_TEXTURE_CACHE_DIR";
     private static readonly byte[] _opacityPixels = [19, 61, 103, 255, 231, 47, 89, 255];
     private readonly string _root = Directory.CreateTempSubdirectory("bmt-sf-opacity-resolver-").FullName;
-    private readonly string? _previousCacheEnabled = Environment.GetEnvironmentVariable(CacheEnabledVariable);
-    private readonly string? _previousCacheDirectory = Environment.GetEnvironmentVariable(CacheDirectoryVariable);
 
-    /// <summary>Isolates persistent entries from the user's cache while retaining the original environment.</summary>
-    public StarfieldOpacityTextureResolverTests()
-    {
-        Environment.SetEnvironmentVariable(CacheEnabledVariable, "1");
-        Environment.SetEnvironmentVariable(CacheDirectoryVariable, CacheDirectory);
-    }
-
-    /// <summary>Gets the loose source root, separate from every persistent-cache write.</summary>
+    /// <summary>Gets the loose source root.</summary>
     private string SourceDirectory => Path.Combine(_root, "source");
 
-    /// <summary>Gets the private persistent-cache root.</summary>
-    private string CacheDirectory => Path.Combine(_root, "cache");
-
-    /// <summary>Restores process settings and removes only this case's private fixture directory.</summary>
+    /// <summary>Removes only this case's private fixture directory.</summary>
     public void Dispose()
     {
-        Environment.SetEnvironmentVariable(CacheEnabledVariable, _previousCacheEnabled);
-        Environment.SetEnvironmentVariable(CacheDirectoryVariable, _previousCacheDirectory);
         Directory.Delete(_root, recursive: true);
     }
 
@@ -99,48 +83,6 @@ public sealed class StarfieldOpacityTextureResolverTests : IDisposable
         Assert.Null(gpu.GetTexture(request));
     }
 
-    /// <summary>Bypasses an old opacity miss while consuming unchanged positive diffuse and normal entries.</summary>
-    [Fact]
-    public void FreshResolverBypassesOldOpacityNegativeWithoutInvalidatingOtherRoles()
-    {
-        WriteSource();
-        var opacityRequest = MaterialTexturePathResolver.BuildStarfieldOpacityMapRequest(MaterialPath);
-        var normalRequest = MaterialTexturePathResolver.BuildStarfieldNormalMapRequest(MaterialPath);
-        string identity;
-        using (var first = new NifGpuTextureResolver(SourceDirectory))
-        {
-            identity = first.SourceSetIdentity;
-        }
-
-        var cache = new ReferenceDecodedTextureDiskCache12(CacheDirectory);
-        var oldOpacityKey = identity + "|" + opacityRequest;
-        var diffuse = SinglePixel(37, 73, 109);
-        var normal = SinglePixel(149, 181, 211);
-        cache.Store(oldOpacityKey, null);
-        cache.Store(identity + "|" + MaterialPath, diffuse);
-        cache.Store(identity + "|" + normalRequest, normal);
-        Assert.True(cache.TryLoad(oldOpacityKey, out var previous, out var wasNegative));
-        Assert.True(wasNegative);
-        Assert.Null(previous);
-
-        using var fresh = new NifGpuTextureResolver(SourceDirectory);
-        Assert.Equal(identity, fresh.SourceSetIdentity);
-        AssertOpacityPixels(fresh.GetTexture(opacityRequest));
-        var retainedDiffuse = fresh.GetTexture(MaterialPath);
-        var retainedNormal = fresh.GetTexture(normalRequest);
-        Assert.NotNull(retainedDiffuse);
-        Assert.NotNull(retainedNormal);
-        Assert.Equal(Assert.Single(diffuse.MipLevels).Bytes.ToArray(), Assert.Single(retainedDiffuse.MipLevels).Bytes.ToArray());
-        Assert.Equal(Assert.Single(normal.MipLevels).Bytes.ToArray(), Assert.Single(retainedNormal.MipLevels).Bytes.ToArray());
-
-        Assert.True(cache.TryLoad(oldOpacityKey + "|sf-opacity-path-v1", out var corrected, out var isNegative));
-        Assert.False(isNegative);
-        AssertOpacityPixels(corrected);
-        Assert.True(cache.TryLoad(oldOpacityKey, out var stillMissing, out var stillNegative));
-        Assert.True(stillNegative);
-        Assert.Null(stillMissing);
-    }
-
     /// <summary>Creates the requested actual CPU source route; the caller owns its disposal.</summary>
     /// <param name="selectedSources">Whether to retain explicit source-selection provenance.</param>
     /// <returns>A new CPU texture resolver over this case's loose fixture.</returns>
@@ -173,7 +115,7 @@ public sealed class StarfieldOpacityTextureResolverTests : IDisposable
     }
 
     /// <summary>Checks literal uploaded bytes, including coverage in red rather than opaque alpha.</summary>
-    /// <param name="payload">The actual resolver or persistent-cache output.</param>
+    /// <param name="payload">The actual resolver output.</param>
     private static void AssertOpacityPixels(GpuTexturePayload? payload)
     {
         Assert.NotNull(payload);
@@ -182,14 +124,6 @@ public sealed class StarfieldOpacityTextureResolverTests : IDisposable
         Assert.Equal(1, payload.Height);
         Assert.Equal(_opacityPixels, payload.MipLevels[0].Bytes.ToArray());
     }
-
-    /// <summary>Builds a distinctive preexisting cache entry whose source material has no matching role image.</summary>
-    /// <param name="red">Stored red byte.</param>
-    /// <param name="green">Stored green byte.</param>
-    /// <param name="blue">Stored blue byte.</param>
-    /// <returns>One opaque RGBA texel.</returns>
-    private static GpuTexturePayload SinglePixel(byte red, byte green, byte blue) =>
-        new(GpuTexturePayloadFormat.Rgba8, 1, 1, [new GpuTextureMipPayload(1, 1, [red, green, blue, 255])]);
 
     /// <summary>Builds a two-by-one uncompressed DDS with explicit byte masks and literal sample values.</summary>
     /// <returns>A complete DDS containing the two opacity samples.</returns>

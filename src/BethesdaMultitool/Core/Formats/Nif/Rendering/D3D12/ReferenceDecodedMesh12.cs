@@ -22,10 +22,10 @@ internal sealed record DecodedNifMesh12(
     int[]? CollisionTriangles = null,
     HavokCollisionProvenance CollisionProvenance = HavokCollisionProvenance.AbsentOrUnsupported,
     NifMeshAnimation? Animation = null,
-    // Persistent source provenance, deliberately distinct from IsParticleCloud: a controller-delayed
+    // Source provenance, deliberately distinct from IsParticleCloud: a controller-delayed
     // system can produce no baked cloud while its containing NIF still needs a source decode in live mode.
     bool ContainsParticleSource = false,
-    // Actor-generated pixels share this payload's byte-bounded lifetime; never persisted as an archive NIF.
+    // Actor-generated pixels share this payload's byte-bounded lifetime; never cached as an archive NIF.
     IReadOnlyDictionary<string, DecodedTexture>? GeneratedTextures = null,
     WorldActorMeshProvenance? ActorProvenance = null);
 
@@ -49,44 +49,44 @@ internal sealed record DecodedSubmesh12(
     float LocalBoundsRadius,
     bool IsBillboard,
     // NiMaterialProperty specular: highlight tint + Phong exponent, gated to where the shader enables
-    // it (1A). Carried through the decode + persistent cache so it can drive a GPU specular term.
+    // it (1A). Carried through the decode so it can drive a GPU specular term.
     Vector3 SpecularColor = default,
     float Glossiness = 0f,
     bool SpecularEnabled = false,
     // SpeedTree leaf cards: GPU re-faces each quad to the camera (tangent = card center, bitangent =
-    // signed 2D offset). Persisted in ReferenceDecodedMeshDiskCache12 v7+.
+    // signed 2D offset).
     bool IsLeafBillboard = false,
     // Effects-folder foliage (e.g. NVSeaPlant02): an alpha-blend shape the engine writes depth for. The
     // reference renderer draws it inline before the water pass with a depth-writing blend PSO so water
-    // occludes it from above. Persisted in ReferenceDecodedMeshDiskCache12 v10+.
+    // occludes it from above.
     bool DepthWritingBlend = false,
     // FO4/FO76 material specular map (_s.dds: R = per-texel specular mask). Without it the shader has
     // no mask for BC5 normal maps (no alpha channel) and specular is suppressed rather than uniform —
-    // a mask of 1.0 everywhere blows out whole scenes. Persisted in v21+.
+    // a mask of 1.0 everywhere blows out whole scenes.
     string? SpecularMapTexturePath = null,
     // FO4/FO76 grayscale-to-palette texture + row: the shader replaces diffuse RGB with
-    // palette(u: diffuse.G, v: GradientMapV × vertexColor.R). Persisted in v22+.
+    // palette(u: diffuse.G, v: GradientMapV × vertexColor.R).
     string? GradientMapTexturePath = null,
     float GradientMapV = 0f,
     // Decal (BGSM decal byte / shader-flags bits 26-27): coplanar overlay geometry drawn with a
-    // depth-biased PSO so it wins the depth tie against its backing surface. Persisted in v24+.
+    // depth-biased PSO so it wins the depth tie against its backing surface.
     bool IsDecal = false,
     // BGEM effect terms (fo76utils getDiffuseColor_Effect): rgb tint = baseColor × scale;
     // FalloffParams = (startAngle, stopAngle, startOpacity, stopOpacity) — an |N·V| opacity ramp,
-    // enabled when HasFalloff. Persisted in v28+ (without them, mist blobs render blinding white).
+    // enabled when HasFalloff (without them, mist blobs render blinding white).
     Vector3 EffectTint = default,
     Vector4 EffectFalloffParams = default,
     bool HasEffectFalloff = false,
     // FO4 cubemap environment mapping (BGSM slot 4): the shader adds cube(reflect(V,N)) ×
-    // EnvironmentMapScale × _s.R × g(N·V), mip-selected by smoothness × _s.G. Persisted in v29+
+    // EnvironmentMapScale × _s.R × g(N·V), mip-selected by smoothness × _s.G
     // (without them, FO4 metal/gloss reads matte).
     string? EnvironmentMapTexturePath = null,
     float EnvironmentMapScale = 0f,
     float EnvironmentMapSmoothness = 0f,
     // TES3 NiUVController constant scroll (waterfalls, lava): UV units/second the renderer applies
-    // as a per-draw offset off the animation clock. Zero = static. Persisted in v32+.
+    // as a per-draw offset off the animation clock. Zero = static.
     Vector2 UvScrollVelocity = default,
-    // CPU skinning inputs for keyframe playback (v32+): raw skin-space base geometry + influences
+    // CPU skinning inputs for keyframe playback: raw skin-space base geometry + influences
     // + inverse binds, null for unskinned/unanimated submeshes. The baked Vertices are rest-pose.
     NifSubmeshSkin? Skin = null,
     // SpeedTree bark/frond route + per-tree TREE.CNAM time multipliers.
@@ -101,7 +101,7 @@ internal sealed record DecodedSubmesh12(
     // Authored BSEffect soft-intersection depth in game units. Legacy FNV effects generally leave
     // this zero and are admitted only by NifSoftParticlePolicy's scoped particle/effects fallback.
     float SoftParticleFalloffDepth = 0f,
-    // NiControllerSequence → NiAlphaController material-opacity curve. Persisted so warm-cache
+    // NiControllerSequence → NiAlphaController material-opacity curve, so
     // effects retain their authored fade instead of reverting to full opacity.
     NifMaterialAlphaController? MaterialAlphaController = null,
     // Strict FNV BS34 Havok-lite route. Pivot/axis are already converted from constraint body-local
@@ -111,10 +111,9 @@ internal sealed record DecodedSubmesh12(
     // samples for geometry parented to controller-driven nodes without a skin. Applied at draw
     // time exactly like the sway transform (pre-multiplied into instance worlds, global clock).
     NifRigidNodeAnimation? RigidNodeAnimation = null,
-    // Non-persisted source graph for the opt-in live path. Persistent payloads intentionally leave
-    // this null; live mode bypasses disk-cache reads so a source decode always supplies it.
+    // Source graph for the opt-in live path; a source decode always supplies it.
     ParticleRuntimeDefinition? ParticleRuntime = null,
-    // Non-persisted opt-in .spt runtime-LOD identity. .spt decodes bypass the persistent cache.
+    // Opt-in .spt runtime-LOD identity.
     SpeedTreeLodMetadata? SpeedTreeLod = null,
     // Classic FO3/FNV Lighting30 material emission (v52+). Kept distinct from IsEmissive:
     // Lighting30 stays scene-lit and optionally masks its emission with the classified glow map.
@@ -174,18 +173,17 @@ internal sealed record DecodedSubmesh12(
     // (EmissiveColor × EmissiveScale). Zero/null means inactive; it never changes IsEmissive.
     string? BgsmGlowMapTexturePath = null,
     Vector3 BgsmEmissionColor = default,
-    // Non-persisted provenance for freshly decoded/native-viewer payloads. Historical persistent
-    // versions used default(Vector3) to mean "effect tint field absent"; current scenes need to
-    // distinguish that from an authored/generated exact black tint.
+    // Provenance for decoded/native-viewer payloads: default(Vector3) alone cannot tell "effect tint
+    // field absent" from an authored/generated exact black tint.
     bool EffectTintSpecified = false,
-    // External-emittance is placement state. Persist only the shader eligibility/weight so the
+    // External-emittance is placement state. Decode only the shader eligibility/weight so the
     // world renderer can sample REFR XEMI at draw time without color-keyed mesh variants.
     bool UsesExternalEmittance = false,
     float ExternalEmittanceInfluence = 1f,
     // SLSF2_Tree_Anim or BSLeafAnimNode/BSTreeNode ancestry. VertexColor.w remains raw wind data;
     // TextureState bit 17 makes diffuse alpha times material alpha the sole coverage input.
     bool IsTreeAnimation = false,
-    // Non-persisted generated BNDS identity. VertexColor.w is the quantized displacement weight;
+    // Generated BNDS identity. VertexColor.w is the quantized displacement weight;
     // flexibility is the exact DNAM value supplied to the recovered shader equation.
     bool IsBendableSplineWind = false,
     float BendableSplineWindFlexibility = 0f,
@@ -193,7 +191,7 @@ internal sealed record DecodedSubmesh12(
     bool UsesOblivionOrdinarySpecularPolicy = false,
     // Strict TES4 actor Hair only; positive resident LayerMap is sampled independently of BaseMap.
     string? OblivionHairLayerTexturePath = null,
-    // Actor-composed original TESV only; deliberately not persisted as an ordinary archive mesh.
+    // Actor-composed original TESV only; never cached as an ordinary archive mesh.
     OriginalSkyrimSkinMaterial? OriginalSkyrimSkin = null,
     // Authored type-6 tint for standalone/actor scenes; VC.g remains the shader's blend weight.
     Vector3? OriginalSkyrimHairTint = null,
@@ -220,5 +218,5 @@ internal sealed record DecodedSubmesh12(
     StarfieldLayerStackDraw? StarfieldLayers = null,
     string? StarfieldLayerRefusal = null,
     // Scene-only model-space RBG sampling, independent of original Skyrim skin/tint/lighting.
-    // World decode does not opt in; this field is deliberately absent from the persistent payload.
+    // World decode does not opt in.
     bool UsesModelSpaceNormals = false);

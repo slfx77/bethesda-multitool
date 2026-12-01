@@ -72,7 +72,7 @@ internal sealed class ResourceRegistry
     ///         Not cosmetic: diagnostics surfaces key their rows by display name, so duplicates used
     ///         to COLLAPSE into a single row showing whichever instance happened to be enumerated
     ///         last. Several types register untagged from many construction sites (the NIF texture
-    ///         resolvers at ~16 and ~2 sites, both decoded-blob disk caches), and each was silently
+    ///         resolvers at ~16 and ~2 sites, and the former decoded-blob disk caches), and each was silently
     ///         hiding every instance but one. Tagging those call sites is the real fix; this makes a
     ///         future missed tag degrade to an ugly name rather than a lost row.
     ///     </para>

@@ -379,8 +379,8 @@ internal static class MaterialTexturePathResolver
     }
 
     /// <summary>
-    ///     Builds the canonical role-qualified request used by the GPU, resolver, and persistent
-    ///     texture caches for a Starfield material's normal slot.
+    ///     Builds the canonical role-qualified request used by the GPU and resolver texture caches
+    ///     for a Starfield material's normal slot.
     /// </summary>
     internal static string BuildStarfieldNormalMapRequest(string materialPath)
     {

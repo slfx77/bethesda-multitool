@@ -1469,8 +1469,7 @@ public sealed class StarfieldBlenderParameterMapTests
     /// <summary>
     ///     part-b2 test 9: the owner-answer string the tile identity carries (RESOLUTIONS U3), the six answers as read in
     ///     Starfield.exe November 12, with the plants drawn standing still (8.6=core+veg2, owner November 13). Near
-    ///     misses (asserted): the provisional answers 8.4=refuse and 8.9=keep, and the held-back 8.6=core. The
-    ///     decoded-mesh cache moves with it (SF-PLANTS-STILL: version 109).
+    ///     misses (asserted): the provisional answers 8.4=refuse and 8.9=keep, and the held-back 8.6=core.
     /// </summary>
     [Fact]
     public void OwnerAnswerRevision_NamesTheSixReadAnswers()
@@ -1484,10 +1483,6 @@ public sealed class StarfieldBlenderParameterMapTests
         // The held-back answer would serve the tiles drawn with plants on the base layer.
         Assert.DoesNotContain("8.6=core;", StarfieldBlenderParameterMap.OwnerAnswerRevision, StringComparison.Ordinal);
         Assert.DoesNotContain("8.2=", StarfieldBlenderParameterMap.OwnerAnswerRevision, StringComparison.Ordinal);
-        // The answer and the decoded-mesh cache move together (the class comment): a v108 entry holds the plants'
-        // held-back refusal.
-        Assert.True(
-            global::BethesdaMultitool.Core.Formats.Nif.Rendering.Gpu.D3D12.ReferenceDecodedMeshDiskCache12.DecoderVersion >= 109);
     }
 
     /// <summary>Every drawn stack states that the merge runs in linear light on an Inferred view of the loaded texture.</summary>

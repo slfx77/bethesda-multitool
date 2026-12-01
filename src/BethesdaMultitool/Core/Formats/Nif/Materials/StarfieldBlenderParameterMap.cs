@@ -115,8 +115,8 @@ internal static class StarfieldBlenderParameterMap
     ///     The answer in force for each owner call that changes what a stack draws, in the card's order: 8.1 a, 8.4,
     ///     8.6, 8.8, 8.9, 8.10 (8.2 is a stated rule). Each value follows the game as read in Starfield.exe November 12
     ///     (SF-PARTB-SIX, SF-MESH-STREAMS); 8.6 is the core list plus VegetationStandard2Layer drawn standing still
-    ///     (owner, November 13; SF-PLANTS-STILL). Changing an answer changes this string and bumps the decoded-mesh
-    ///     cache's DecoderVersion in the same commit; the model tile identity of a Starfield scene carries it.
+    ///     (owner, November 13; SF-PLANTS-STILL). Changing an answer changes this string; the model tile identity of a
+    ///     Starfield scene carries it.
     /// </summary>
     internal const string OwnerAnswerRevision = "8.1a=root;8.4=default01;8.6=core+veg2;8.8=inherit;8.9=white;8.10=draw";
 

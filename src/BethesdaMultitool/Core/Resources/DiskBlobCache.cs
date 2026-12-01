@@ -7,7 +7,7 @@ namespace BethesdaMultitool.Core.Resources;
 
 /// <summary>
 ///     Base for persistent on-disk blob caches keyed by free-form key text — the shared skeleton of
-///     the decoded mesh/texture caches. Handles everything except payload serialization:
+///     the video-poster and actor-tile manifest stores. Handles everything except payload serialization:
 ///     <list type="bullet">
 ///         <item>file layout <c>{dir}/{sha256[..2]}/{sha256}{ext}</c>,</item>
 ///         <item>header (magic + format/decoder versions + key echo with ordinal verification),</item>

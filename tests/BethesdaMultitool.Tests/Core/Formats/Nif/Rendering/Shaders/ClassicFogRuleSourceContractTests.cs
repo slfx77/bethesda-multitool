@@ -8,8 +8,8 @@ namespace BethesdaMultitool.Tests.Core.Formats.Nif.Rendering.Shaders;
 /// <summary>
 ///     HLSL and the Windows-only world renderer cannot run headless, so these pins hold the fog code's decode and
 ///     plumbing to the constants <see cref="ClassicFogRule" /> declares (FNV-SKYFX): the shader decodes with the same
-///     masks, the soft-particle neutral reads the blend equation alone, and the world renderer, the mesh cache and both
-///     persistent-payload conversions carry the NoLighting identity. RenderingShaderCompilationTests covers compilation.
+///     masks, the soft-particle neutral reads the blend equation alone, and the world renderer and the mesh cache carry
+///     the NoLighting identity. RenderingShaderCompilationTests covers compilation.
 /// </summary>
 public sealed class ClassicFogRuleSourceContractTests
 {
@@ -75,18 +75,6 @@ public sealed class ClassicFogRuleSourceContractTests
         var cache = SourceContract.ReadSource(
             "src", "BethesdaMultitool", "Core", "Formats", "Nif", "Rendering", "D3D12", "ReferenceMeshCache12.cs");
         Assert.Contains("IsNoLightingShader = sub.IsNoLightingShader,", cache, StringComparison.Ordinal);
-
-        var decoder = SourceContract.ReadSource(
-            "src", "BethesdaMultitool", "Core", "Formats", "Nif", "Rendering", "D3D12", "ReferenceMeshDecoder12.cs");
-        // Both persistent-payload conversions carry the identity, regardless of later optional fields.
-        var toPayload = SourceContract.Extract(decoder,
-            "public static ReferenceDecodedMeshPayload12 ToPersistentPayload(",
-            "public static DecodedNifMesh12 FromPersistentPayload(");
-        var fromPayload = SourceContract.Extract(decoder,
-            "public static DecodedNifMesh12 FromPersistentPayload(",
-            "public static long EstimateDecodedMeshBytes(");
-        Assert.Equal(1, SourceContract.CountOccurrences(toPayload, "IsNoLightingShader: sub.IsNoLightingShader,"));
-        Assert.Equal(1, SourceContract.CountOccurrences(fromPayload, "IsNoLightingShader: sub.IsNoLightingShader,"));
 
         // Near miss: the model viewer keeps the generic code (open item O-F4), so only the world renderer encodes.
         var cached = SourceContract.ReadSource(

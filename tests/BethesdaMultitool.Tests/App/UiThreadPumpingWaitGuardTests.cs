@@ -226,21 +226,14 @@ public sealed class UiThreadPumpingWaitGuardTests
         Assert.Contains(files, f => f.EndsWith("WorldView3DControl.Frame.cs", StringComparison.Ordinal));
     }
 
-    /// <summary>The dispose drain and the persist-writer flush must BOTH be non-pumping.</summary>
+    /// <summary>The dispose drain must be non-pumping.</summary>
     [Fact]
-    public void MeshCacheDispose_DrainsAndFlushesWithoutPumping()
+    public void MeshCacheDispose_DrainsWithoutPumping()
     {
         var source = SourceContract.ReadSource(
             "src", "BethesdaMultitool", "Core", "Formats", "Nif", "Rendering", "D3D12",
             "ReferenceMeshCache12.cs");
 
         Assert.Contains("_decodeTasks.WaitForDrainLogged();", source, StringComparison.Ordinal);
-        Assert.Contains(
-            "Core.Orchestration.NonPumpingWait.Wait(persistWriterTask, TimeSpan.FromSeconds(30))",
-            source, StringComparison.Ordinal);
-        // NonPumpingWait returns false on timeout and never throws on a faulted task, so the fault
-        // must be observed explicitly or a persist failure would vanish.
-        Assert.Contains("persistWriterTask.Exception is { } persistWriterFault", source,
-            StringComparison.Ordinal);
     }
 }
