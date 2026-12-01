@@ -397,3 +397,65 @@ in Morrowind.bsa's models are in both, where Bloodmoon.bsa's copy is served (all
 file name, as the Steam Data Files mount reads them) is BMT's, kept by owner call 7.3; Morrowind.exe searches
 Morrowind.bsa, then the [Archives] list, from the last hit (morrowind-engine.md). The 2002 CD's guar.nif is
 byte-identical to the Steam one (451,155 bytes). Not yet looked at in the app (November 30).
+
+## Failure text names files inside the opened source (ASSET-FAILURE-PATH)
+
+A reader's failure shown in Explore > Assets or in Model Tools names a local file inside the source the person opened,
+never by its drive path. Look 111 (build 69, D6) saw guar.nif's tile and preview read "Could not find file
+'C:\...\data1.hdr!Data Files\Morrowind.bsa'." with the whole drive path, because the message was shown as the reader
+wrote it. The rule is SourcePathDisplay.Shorten (Core/Vfs, pure, nothing read from disk): the opened source's own path
+(AssetBrowseSession.SourcePath; in Model Tools the opened folder or archive), where it begins a path in the text (after
+a `\\?\` prefix too), becomes the source's last name, the name its tree's root shows (`Data Files\meshes\r\guar.nif`,
+`data1.hdr!Data Files\Morrowind.bsa`), as the Daggerfall quest pages name `ARENA2\COUNT.DAT` (DaggerfallQuestGamePath);
+any other absolute path (a drive, UNC or `\\?\` path) becomes its last name, and a nested label (NestedArchiveLabel)
+the container's last name with its member. Paths compare without case on Windows, ordinally elsewhere, either
+separator matching either. The source matches only as a whole name: a sibling whose name goes on past it (`Data
+Files2`, `Data Files (copy)`, `Data Files.old`) is another path, named by its last name. A `!` is a nested label's only
+after a container file's name (one with an extension) and before a member, so a folder whose name holds one
+(`C:\Games!\Data`) is a folder. A path in quotes ends at its closing quote; one without quotes ends at a line break, a
+quote, a character no Windows name holds, or a space after which no separator follows (or after a name with an
+extension, or at a sentence's end); the words after a path are kept. An apostrophe followed by a letter, a digit or a
+separator is part of a name (`O'Brien`, `Baldur's Gate`), never a closing quote. Known limits: a path without quotes
+whose last folder has no extension, followed in the same sentence by a relative path (`C:\x\Data has no
+textures\y.dds`), loses the words between from the shown text; an apostrophe that ends a word inside a quoted name and
+is followed by a space (`Hitchhikers' Guide`) closes the quote there, leaving the folders after it; a `\\?\UNC\` path
+inside a UNC source is named by its last name only. None of them shows a folder above the source or the drive.
+
+Routed through the rule: the Assets preview's failed model line (AssetPreview_ModelUnavailable; under the map card the
+line stays "No 3D preview." and the reason goes to the log as before), the movie, sound and song failures, the player
+failures, the palette failure, the export status and its per-file errors, the Shadowkey preview failure and the quest
+link relay's failure; an FM song's refusal (AssetMusicSource.FmRefusal: the install's DAGGER folder by its last name,
+in the Assets pane and in a DMUS record's music control); a model tile's failure marker, NIF and classic mesh
+(AssetModelTileDiagnostic.RenderFailed, ClassicMeshThumbnailSource.Unprepared with the source); a Daggerfall quest
+page's reasons and fault (last names, as the page names its sources); the Details view's Source tooltip (the layer's
+path inside the source, `Data Files\Morrowind.bsa` or `data1.hdr!Data Files\Morrowind.bsa`; the cell keeps the layer's
+last name); a family animation that fails to load in the Assets pane (passed to the viewer as an IOException carrying
+the shortened message); in Model Tools the folder scan, source, model, KF, GLB export, PNG render and native capture
+failures, the model family's provenance text, each Animation row's source and the selected KF's line (the row keeps
+the whole label for the load's identity check), and the batch converter's row status.
+
+The log keeps every message the window shows shortened: the panes' ShownMessage helpers log one they shortened (Info,
+"[AssetBrowser] Shown without its local paths: ..." and "NIF Viewer: shown without its local paths: ..."), a tile's
+failure is logged whole by the tile producer (Warn, NIF and classic mesh), the quest page's host logs each reason its
+page shortened (Info, "[Quest] ...: shown without its local paths: ...") and a fault whole (Warn, as before), an FM
+song's missing driver data is logged when the song is read (Info, "[AssetMusic] ...: no FM driver data: ..."), and Model
+Tools' scan and KF failures and the batch converter's errors have their Warn lines. A layer's label shown as a name (the
+Source tooltip, the Animation rows, the provenance text) is not a failure and is not logged.
+
+Left as they are, pending or by lane: Explore's Source box and install line (pending: the not-done list of 9359e785b,
+whose rule is that only paths the game data itself specifies belong), Model Tools' path boxes and its Texture sources
+line (input boxes and a list of the person's and the auto-discovered texture archives, not failures; pending under the
+same rule), the music export's written path (the person's chosen output), the WebView2 start failure (a runtime fault,
+pinned by NativeBethesdaViewerHostSourceContractTests), the native renderer's fault text, the scene viewer control's
+own text for a KF the person picks with Load KF (BethesdaSceneViewerControl.Animation.cs, "KF load failed: ...", which
+can name that file's drive path: the Foundation session's motion lane), Explore > Maps, and the declines of decoders
+that read bytes (no file is named).
+
+Measured on look 111's app logs: on build 69 the six installer parts logged 1,286 tile failures, every one naming the
+drive path; through a line-for-line Python port of the rule with each part's opened source, none does, in three texts:
+1,099 x `Could not find file 'data1.hdr!Data Files\Morrowind.bsa'.`, 126 x `...Tribunal.bsa'.` and 61 x
+`...Bloodmoon.bsa'.` (TestOutput/matrix-plan-20261116/ASSET-FAILURE-PATH/tools/look111_messages.py). Look 111's rerun
+on build 71 (November 30, 2026) logged no model failure, so no shortened failure has been pictured in the app yet. The
+window code of 8889a3c31 passed an exception's message to 18 shown-text statements as it was;
+AssetFailurePathSourceContractTests finds none after. Tests (default suite): SourcePathDisplayTests,
+AssetFailureTextTests, AssetFailurePathSourceContractTests and the Animation row's pin in RowAccessibleNameRatchetTests.

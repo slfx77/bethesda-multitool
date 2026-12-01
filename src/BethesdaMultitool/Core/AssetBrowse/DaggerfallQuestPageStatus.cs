@@ -1,6 +1,7 @@
 using BethesdaMultitool.Core.Formats.Classic;
 using BethesdaMultitool.Core.Formats.Daggerfall;
 using BethesdaMultitool.Core.Utils;
+using BethesdaMultitool.Core.Vfs;
 using Slfx77.Multitool.Core.Documents;
 using Slfx77.Multitool.Core.Inspection;
 
@@ -87,7 +88,30 @@ internal static class DaggerfallQuestPageStatus
         AddComponent(facts, "FactText", preview.Text);
         return new StructuredDocument(Domain(identity, preview.SourceGeneration, preview.SelectedPath),
             DocumentText.Raw(EnginePath.FileName(preview.SelectedPath)), caption: Caption(preview), facts: facts,
-            note: DocumentText.Raw(preview.Reason));
+            note: DocumentText.Raw(Shown(preview.Reason)));
+    }
+
+    /// <summary>
+    ///     The reasons <see cref="StatusDocument" /> shows with a local path named by its last name, as the reader
+    ///     wrote them, for the host to log whole (the page never shows the drive path; the log keeps it): the
+    ///     preview's reason, then each half's where the page shows it (unavailable, or outside the page's limits).
+    /// </summary>
+    /// <param name="preview">The preview.</param>
+    /// <returns>The reasons in the page's order; none when the page shows every reason as written.</returns>
+    /// <exception cref="ArgumentNullException">The preview is null.</exception>
+    internal static List<string> ShortenedReasons(DaggerfallQuestPreview preview)
+    {
+        ArgumentNullException.ThrowIfNull(preview);
+        var reasons = new List<string>();
+        foreach (var reason in new[] { preview.Reason, ShownReason(preview.Program), ShownReason(preview.Text) })
+        {
+            if (reason is not null && !string.Equals(Shown(reason), reason, StringComparison.Ordinal))
+            {
+                reasons.Add(reason);
+            }
+        }
+
+        return reasons;
     }
 
     /// <summary>The page for a preparation that faulted; the message is raw.</summary>
@@ -103,7 +127,7 @@ internal static class DaggerfallQuestPageStatus
         ArgumentNullException.ThrowIfNull(fileName);
         ArgumentNullException.ThrowIfNull(failure);
         return new StructuredDocument(Domain(identity, generation, fileName), DocumentText.Raw(fileName),
-            caption: Text("CaptionFailed", failure.Message));
+            caption: Text("CaptionFailed", Shown(failure.Message)));
     }
 
     /// <summary>A page that only says something (no source, no quest files, an ambiguous quest).</summary>
@@ -202,11 +226,11 @@ internal static class DaggerfallQuestPageStatus
 
     private static DocumentText Caption(DaggerfallQuestPreview preview) => preview.Status switch
     {
-        DaggerfallQuestPreparationStatus.InvalidInput => Text("CaptionInvalid", preview.Reason),
+        DaggerfallQuestPreparationStatus.InvalidInput => Text("CaptionInvalid", Shown(preview.Reason)),
         DaggerfallQuestPreparationStatus.Busy => Text("CaptionBusy"),
         DaggerfallQuestPreparationStatus.CleanupRequired => Text("CaptionCleanup"),
         DaggerfallQuestPreparationStatus.Retired => Text("CaptionRetired"),
-        _ => Text("CaptionUnavailable", preview.Reason)
+        _ => Text("CaptionUnavailable", Shown(preview.Reason))
     };
 
     private static DocumentText? Evidence(DaggerfallQuestComponent? component)
@@ -237,8 +261,8 @@ internal static class DaggerfallQuestPageStatus
         DaggerfallQuestAvailability.Readable => Text("ComponentReadable", DaggerfallQuestGamePath.FolderOf(component),
             component.ByteLength ?? 0),
         DaggerfallQuestAvailability.AbsentObserved => Text("ComponentAbsent"),
-        DaggerfallQuestAvailability.Unavailable => Text("ComponentUnavailable", component.Reason),
-        DaggerfallQuestAvailability.InvalidInput => Text("ComponentInvalid", component.Reason),
+        DaggerfallQuestAvailability.Unavailable => Text("ComponentUnavailable", Shown(component.Reason)),
+        DaggerfallQuestAvailability.InvalidInput => Text("ComponentInvalid", Shown(component.Reason)),
         _ => Text("ComponentNotPrepared")
     };
 
@@ -251,6 +275,20 @@ internal static class DaggerfallQuestPageStatus
     }
 
     private static string Key(string name) => Prefix + name;
+
+    /// <summary>
+    ///     A reader's reason as the page shows it: a local path in it is named by its last name, as the page names a
+    ///     source (<see cref="DaggerfallQuestGamePath" />), never by its location on this computer
+    ///     (<see cref="SourcePathDisplay" />).
+    /// </summary>
+    private static string Shown(string reason) => SourcePathDisplay.Shorten(reason, null);
+
+    /// <summary>A half's reason where the page shows it (<see cref="Availability" />), else null.</summary>
+    private static string? ShownReason(DaggerfallQuestComponent? component) =>
+        component is { Availability: DaggerfallQuestAvailability.Unavailable }
+            or { Availability: DaggerfallQuestAvailability.InvalidInput }
+            ? component.Reason
+            : null;
 
     private static DocumentText Text(string name, params object?[] arguments) =>
         DocumentText.Resource(Prefix + name, arguments);

@@ -70,7 +70,13 @@ internal sealed class AssetModelThumbnailProducer : IAsyncDisposable
             {
                 var classic = ClassicMeshThumbnailSource.Prepare(source, node, token);
                 if (classic.Scene is not { MeshParts.Count: > 0 } classicScene)
-                    return ClassicMeshThumbnailSource.Unprepared(classic);
+                {
+                    // The log keeps a reader's failure whole; the tile names any local file inside the opened source.
+                    if (classic is { Outcome: ClassicMeshTileOutcome.Failed, Detail: { } detail })
+                        Logger.Instance.Warn("[AssetBrowser] Classic model tile failed for {0}: {1}", node.VirtualPath,
+                            detail);
+                    return ClassicMeshThumbnailSource.Unprepared(classic, source.SourcePath);
+                }
                 var key = NativeActorTilePersistencePolicy.HasDefaultEnvironment()
                     ? ClassicMeshThumbnailSource.Identity(classic, source.SourcePath, node.VirtualPath, pixels, scale,
                         ActorTilePersistentKeys.CodeIdentity, ClassicMeshThumbnailSource.PreviewLight)
@@ -146,8 +152,10 @@ internal sealed class AssetModelThumbnailProducer : IAsyncDisposable
         }
         catch (Exception failure) when (failure is not OperationCanceledException and not OutOfMemoryException)
         {
+            // The log keeps the failure whole; the tile names any local file inside the opened source (look 111's D6).
             Logger.Instance.Warn("[AssetBrowser] Native model tile failed for {0}: {1}", node.VirtualPath, failure);
-            return new(null, null, null, DocumentText.Resource("AssetGallery_ModelRenderFailed", failure.Message), false);
+            return new(null, null, null, AssetModelTileDiagnostic.RenderFailed(failure.Message, source.SourcePath),
+                false);
         }
     }
 

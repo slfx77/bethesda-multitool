@@ -3,6 +3,7 @@ using System.Diagnostics.CodeAnalysis;
 using BethesdaMultitool.Core.AssetBrowse;
 using BethesdaMultitool.Core.Formats.Nif.Rendering.Npc;
 using BethesdaMultitool.Core.Formats.Nif.Rendering.Npc.Thumbnails;
+using BethesdaMultitool.Core.Vfs;
 using Microsoft.UI.Xaml.Media.Imaging;
 using Slfx77.Multitool.Core.Localization;
 using Slfx77.Multitool.WinUI.Images;
@@ -151,8 +152,14 @@ internal sealed class AssetGalleryItem : ThumbnailItem<AssetNode>, IDisposable
     public string DurationText => AssetGalleryCells.Duration(MediaMetadata?.Duration, _catalog.Culture);
     /// <summary>The Details source cell: the name of the archive or loose folder that supplies the file.</summary>
     public string SourceText => AssetGalleryCells.Source(Node.Source);
-    /// <summary>The full source label behind <see cref="SourceText" />, for its tooltip.</summary>
-    public string SourcePath => Node.Source;
+    /// <summary>
+    ///     The layer behind <see cref="SourceText" />, for its tooltip: its path inside the opened source
+    ///     (<see cref="SourceRoot" />), never its drive path (<see cref="SourcePathDisplay" />; look 111's D6), for example
+    ///     <c>Data Files\Morrowind.bsa</c> or an installer set's <c>data1.hdr!Data Files\Morrowind.bsa</c>.
+    /// </summary>
+    public string SourcePath => SourcePathDisplay.Shorten(Node.Source, SourceRoot);
+    /// <summary>The opened source's full path the Source tooltip is named inside; null names each layer by its last name.</summary>
+    internal string? SourceRoot { get; init; }
     /// <summary>The Details folder cell: the source-relative path of the file's folder; empty at the root.</summary>
     public string FolderText => AssetGalleryCells.Folder(Node);
     /// <summary>

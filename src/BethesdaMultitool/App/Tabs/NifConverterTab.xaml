@@ -647,7 +647,7 @@
                         <TextBlock Text="{Binding SizeDisplay}"
                                    FontSize="10"
                                    Foreground="{ThemeResource TextFillColorSecondaryBrush}" />
-                        <TextBlock Text="{Binding Source}"
+                        <TextBlock Text="{Binding SourceDisplay}"
                                    FontSize="10"
                                    Foreground="{ThemeResource TextFillColorSecondaryBrush}"
                                    TextTrimming="CharacterEllipsis" />

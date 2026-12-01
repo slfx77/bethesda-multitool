@@ -148,8 +148,12 @@ internal static class ClassicMeshThumbnailSource
 
     /// <summary>The tile a preparation that is not <see cref="ClassicMeshTileOutcome.Prepared" /> shows.</summary>
     /// <param name="prepared">A preparation without a scene.</param>
+    /// <param name="sourceRoot">
+    ///     The opened source's full path, or null: a reader's failure names a local file inside it, never by its drive
+    ///     path (<see cref="AssetModelTileDiagnostic.RenderFailed" />).
+    /// </param>
     /// <returns>A decline with its reason, the failure marker, or the ordinary "no preview".</returns>
-    internal static AssetThumbnailResult Unprepared(ClassicMeshTilePreparation prepared)
+    internal static AssetThumbnailResult Unprepared(ClassicMeshTilePreparation prepared, string? sourceRoot = null)
     {
         ArgumentNullException.ThrowIfNull(prepared);
         return prepared.Outcome switch
@@ -160,7 +164,7 @@ internal static class ClassicMeshThumbnailSource
             ClassicMeshTileOutcome.Fxart => Declined(DocumentText.Resource(FxartDeclinedKey, prepared.Detail)),
             ClassicMeshTileOutcome.NotAMesh => Declined(DocumentText.Resource(NotAMeshKey)),
             ClassicMeshTileOutcome.Failed => new(null, null, null, prepared.Detail is { } message
-                ? DocumentText.Resource("AssetGallery_ModelRenderFailed", message)
+                ? AssetModelTileDiagnostic.RenderFailed(message, sourceRoot)
                 : DocumentText.Resource("AssetPreview_NoModelGeometry"), false),
             _ => throw new InvalidOperationException("A prepared scene has a tile to capture.")
         };

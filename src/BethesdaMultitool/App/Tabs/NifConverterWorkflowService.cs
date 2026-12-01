@@ -7,6 +7,7 @@ using BethesdaMultitool.Core.Formats.Nif.Rendering.Animation;
 using BethesdaMultitool.Core.Formats.Nif.Rendering.Viewer;
 using BethesdaMultitool.Core.Diagnostics;
 using BethesdaMultitool.Core.Orchestration;
+using BethesdaMultitool.Core.Vfs;
 using BethesdaMultitool.CLI;
 
 namespace BethesdaMultitool;
@@ -117,7 +118,10 @@ internal static class NifConverterWorkflowService
             }
             catch (Exception ex)
             {
-                file.Status = $"Error: {ex.Message}";
+                // The row names a local file inside the input folder, never by its drive path (look 111's D6); the log
+                // keeps the message whole.
+                Logger.Instance.Warn("NIF conversion failed for {0}: {1}", file.RelativePath, ex.Message);
+                file.Status = $"Error: {SourcePathDisplay.Shorten(ex.Message, options.InputDirectory)}";
                 failed++;
             }
         }

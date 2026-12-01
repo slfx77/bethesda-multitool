@@ -345,7 +345,10 @@ public sealed partial class AssetBrowserTab
             return new AssetGalleryItem(node, _galleryLanguage!.Catalog, null, branch, drawsActor);
         }
 
-        return new AssetGalleryItem(node, _galleryLanguage!.Catalog, SetGalleryChecked);
+        return new AssetGalleryItem(node, _galleryLanguage!.Catalog, SetGalleryChecked)
+        {
+            SourceRoot = _session?.SourcePath
+        };
     }
 
     /// <summary>

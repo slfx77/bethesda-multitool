@@ -113,7 +113,7 @@ public sealed class RowAccessibleNameRatchetTests
             "", "{x:Bind DisplayName}", RowTemplate.Xaml),
         new("Tabs/NifConverterTab.xaml", "NifViewerAnimationList", "NifViewerAnimationCatalogItem",
             RowNameMeans.ToStringHelper, "NifConverterViewModel.cs",
-            "RowAccessibleName.Columns(RelativePath, SizeDisplay, Source)", RowTemplate.Xaml),
+            "RowAccessibleName.Columns(RelativePath, SizeDisplay, SourceDisplay)", RowTemplate.Xaml),
         new("Tabs/RepackerTab.xaml", "CategoriesListView", "RepackCategory", RowNameMeans.ToStringHelper,
             "RepackCategory.cs", "RowAccessibleName.Columns(Name, FileCountDisplay, Description, StatusDisplay)",
             RowTemplate.Xaml),

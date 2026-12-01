@@ -453,7 +453,7 @@ public sealed partial class AssetBrowserTab
         {
             return !IsCurrentQuestRelay(request) ? DaggerfallQuestRelayOutcome.Stale
                 : DaggerfallQuestRelayOutcome.Unavailable(
-                    Slfx77.Multitool.Core.Documents.DocumentText.Raw(preparationFailure.Message));
+                    Slfx77.Multitool.Core.Documents.DocumentText.Raw(ShownMessage(preparationFailure.Message)));
         }
 
         if (!IsCurrentQuestRelay(request) || CurrentAssetSelection is not { } selection)
@@ -470,7 +470,7 @@ public sealed partial class AssetBrowserTab
         if (RevealNode(node)) return DaggerfallQuestRelayOutcome.Opened;
         return !IsCurrentQuestRelay(request) ? DaggerfallQuestRelayOutcome.Stale
             : DaggerfallQuestRelayOutcome.Unavailable(_assetsPresentationFailure is { } failure
-                ? Slfx77.Multitool.Core.Documents.DocumentText.Raw(failure.Message)
+                ? Slfx77.Multitool.Core.Documents.DocumentText.Raw(ShownMessage(failure.Message))
                 : DaggerfallQuestPageStatus.LinkAssetMissing(request.Target.FileName ?? string.Empty));
     }
 
