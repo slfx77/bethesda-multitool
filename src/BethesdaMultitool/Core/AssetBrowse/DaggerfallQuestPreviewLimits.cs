@@ -19,6 +19,9 @@ internal static class DaggerfallQuestPreviewLimits
     internal const int CountBytes = 4096;
     internal const int FactionBytes = 1 << 20;
     internal const int FactionLines = 32768;
+    // MAGIC.DEF: retail is 3,662 bytes (59 records of 62); the count cannot exceed what the bytes hold, so this also
+    // bounds DaggerfallMagicDef.Parse's records (1,056 at most).
+    internal const int MagicBytes = 1 << 16;
     internal const int CatalogEntries = 32768;
     internal const int NamespaceCount = 8;
     internal const int ConcreteLayers = 32;

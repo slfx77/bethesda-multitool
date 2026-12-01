@@ -31,7 +31,7 @@ public class DaggerfallQuestDocumentTests
     // The kitchen sink's task rows as the English resources word them: S0's steps #1, #2 and #3, then S1's #4, #5 and
     // #6, then S2's #7. A sound has one row (it opens its DSND record itself); a movie has its row and its record's; a
     // face has one row per sheet it may come from: P0 (a questor of either sex, its faction not stated) five, F0 (a
-    // foe) the four FACE sheets.
+    // foe, creature 5, named by FALL.EXE's creature table) the four FACE sheets.
     private static readonly string[] TaskLinks =
     [
         "Task S0 · Sound 19 (action #1): DAGGER.SND entry 0, 1.00 s",
@@ -46,10 +46,10 @@ public class DaggerfallQuestDocumentTests
         "Task S1 · Face of P0:qgiver (action #6): FACE11I0.CIF (female, race byte 1)",
         "Task S1 · Face of P0:qgiver (action #6): KIDS00I0.CIF record 0 or 1 or 2 or 3, if the person belongs to " +
         "faction 514",
-        "Task S2 · Face of F0 (action #7): FACE00I0.CIF (male, race byte 0)",
-        "Task S2 · Face of F0 (action #7): FACE01I0.CIF (male, race byte 1)",
-        "Task S2 · Face of F0 (action #7): FACE10I0.CIF (female, race byte 0)",
-        "Task S2 · Face of F0 (action #7): FACE11I0.CIF (female, race byte 1)"
+        "Task S2 · Face of F0=\"Sabretooth tiger\" (action #7): FACE00I0.CIF (male, race byte 0)",
+        "Task S2 · Face of F0=\"Sabretooth tiger\" (action #7): FACE01I0.CIF (male, race byte 1)",
+        "Task S2 · Face of F0=\"Sabretooth tiger\" (action #7): FACE10I0.CIF (female, race byte 0)",
+        "Task S2 · Face of F0=\"Sabretooth tiger\" (action #7): FACE11I0.CIF (female, race byte 1)"
     ];
 
     private static readonly string[] FaceSheets =
@@ -577,9 +577,11 @@ public class DaggerfallQuestDocumentTests
         var people = Assert.Single(document.Sections, section => section.Title.Resolve(catalog) == "People");
         var values = people.Properties.Select(property => property.Value.Resolve(catalog)).ToList();
         Assert.All(values, value => Assert.DoesNotContain("flags 0x", value, StringComparison.Ordinal));
-        Assert.Contains("kind -5, value 2 (not decoded); remote (scope byte 0x8C); either sex, chosen at random; " +
-                        "mode bit set (what it does is not read yet); face value 3 stored in the file, which the game " +
-                        "clears at load; other flag bits 0x0800, not named", values);
+        Assert.Contains("kind -5, value 2: a member of P2's faction; remote (scope byte 0x8C); either sex, chosen at " +
+                        "random; mode bit set (what it does is not read yet); face value 3 stored in the file, which " +
+                        "the game clears at load; other flag bits 0x0800, not named", values);
+        // A people group names its building type (P1, kind 3); the near miss is the bare "people group 3".
+        Assert.Contains(values, value => value.StartsWith("people group 3 = Banks; ", StringComparison.Ordinal));
         Assert.Contains(values, value => value.EndsWith(
             "female (both the female and the male flag are set; the game reads the female flag first)",
             StringComparison.Ordinal));
@@ -724,7 +726,8 @@ public class DaggerfallQuestDocumentTests
             StringComparison.Ordinal);
 
         var foes = SectionRows("Foes");
-        Assert.Equal<string>(["F0", "Face (action #7)", "F1"], foes.Select(row => row.Name));
+        Assert.Equal<string>(["F0=\"Sabretooth tiger\"", "Face (action #7)", "F1=\"Battlemage\""],
+            foes.Select(row => row.Name));
         Assert.StartsWith("FACE00I0.CIF (male, race byte 0) or FACE01I0.CIF (male, race byte 1) or FACE10I0.CIF " +
                           "(female, race byte 0) or FACE11I0.CIF (female, race byte 1), one of images 0 to 9 at " +
                           "random; op 63 adds the face", foes[1].Value, StringComparison.Ordinal);

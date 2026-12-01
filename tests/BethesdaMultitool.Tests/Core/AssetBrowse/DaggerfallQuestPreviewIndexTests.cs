@@ -7,6 +7,7 @@ using BethesdaMultitool.Core.Formats.Daggerfall;
 using BethesdaMultitool.Core.Vfs;
 using Xunit;
 using static BethesdaMultitool.Tests.Core.Formats.Daggerfall.DaggerfallQbnFixture;
+using ValueNames = BethesdaMultitool.Tests.Core.Formats.Daggerfall.DaggerfallQuestValueNamesTests;
 
 namespace BethesdaMultitool.Tests.Core.AssetBrowse;
 
@@ -408,6 +409,51 @@ public sealed class DaggerfallQuestPreviewIndexTests
         Assert.Contains("also entry 2", sound.Text, StringComparison.Ordinal);
         var soundEvidence = Assert.Single(result.OptionalComponents, component => component.VirtualPath == "DAGGER.SND");
         Assert.Contains("no sample decoded", soundEvidence.Reason, StringComparison.Ordinal);
+    }
+
+    /// <summary>
+    ///     The preview reads MAGIC.DEF beside the quest, once and bounded, as the data root's index reads it, so a
+    ///     group 5 item is named as Explore &gt; Data names it: the subgroup-th artifact ("The Mehrunes Razor", not the
+    ///     file's record 1). Control: without the file the same item is unavailable, "no MAGIC.DEF", and so is the
+    ///     component.
+    /// </summary>
+    [Theory]
+    [InlineData(true)]
+    [InlineData(false)]
+    public async Task MagicDef_IsReadBesideTheQuest_AndNamesAnArtifactAsTheDataRootDoes(bool present)
+    {
+        using var filesystem = new PreviewFilesystem();
+        filesystem.Payloads["A.QBN"] = Build(new Dictionary<DaggerfallQbnSection, IReadOnlyList<byte[]>>
+        {
+            [DaggerfallQbnSection.Item] = [Item(0, 0, 5, 1, Hash("relic"))],
+            [DaggerfallQbnSection.State] = [State(0, false, 0, Hash("s0"))],
+            [DaggerfallQbnSection.Action] = [ActionRecord(51, 1, -1, Reference(9, 0))]
+        });
+        if (present)
+        {
+            filesystem.Payloads["MAGIC.DEF"] =
+                ValueNames.MagicDef(("Silent %it", 0), ("The Masque of Clavicus", 1), ("The Mehrunes Razor", 1));
+        }
+
+        await using var fixture = await PreviewFixture.CreateAsync(filesystem);
+        var result = await fixture.Previews.PrepareAsync(fixture.Node("A.QRC"), Token);
+
+        Assert.Equal(DaggerfallQuestPreparationStatus.Prepared, result.Status);
+        Assert.Equal(1, filesystem.Reads["MAGIC.DEF"]);
+        var evidence = Assert.Single(result.OptionalComponents, component => component.VirtualPath == "MAGIC.DEF");
+        var item = Assert.Single(result.View!.References,
+            reference => reference.Kind == DaggerfallQuestReferenceKind.Item);
+        if (present)
+        {
+            Assert.Equal(DaggerfallQuestAvailability.Readable, evidence.Availability);
+            Assert.Equal(4 + 3 * DaggerfallMagicDef.RecordLength, evidence.ByteLength);
+            Assert.Equal("I0 item group 5, subgroup 1 = The Mehrunes Razor", item.Summary);
+        }
+        else
+        {
+            Assert.Equal(DaggerfallQuestAvailability.Unavailable, evidence.Availability);
+            Assert.Equal("I0 item group 5, subgroup 1 (no MAGIC.DEF)", item.Summary);
+        }
     }
 
     /// <summary>

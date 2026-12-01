@@ -31,14 +31,45 @@ internal enum DaggerfallQuestReferenceKind
     /// <summary>
     ///     Slots 1 and 2 of op 8 (start quest): the quest <c>s%07d.qbn</c> for a number in [slot 1, slot 2].
     /// </summary>
-    Quest
+    Quest,
+
+    /// <summary>
+    ///     A foe's monster id (+3): a creature below 0x80, a class from 0x80 (FALL.EXE's name tables,
+    ///     <see cref="DaggerfallQuestValueTables" />).
+    /// </summary>
+    Foe,
+
+    /// <summary>
+    ///     A non-gold item's template group (+3, the value) and subgroup (+5,
+    ///     <see cref="DaggerfallQuestReference.Subgroup" />): FALL.EXE's template lists, or MAGIC.DEF for groups 4
+    ///     and 5.
+    /// </summary>
+    Item,
+
+    /// <summary>
+    ///     A MAPS.BSA building type: an NPC's kind 0..20 (a people group; 21 is the questor and has none), kind -6 (any
+    ///     building but a home), or a local or remote building place's type (+6).
+    /// </summary>
+    Building,
+
+    /// <summary>
+    ///     An NPC of kind -2: its value word is a faction type (FACTION.TXT's <c>type:</c>; 10 is FALL.EXE's own list).
+    /// </summary>
+    FactionType,
+
+    /// <summary>
+    ///     An NPC of kind -7, -5, -4 or -3: its value word is another NPC record of the same program, whose sex or
+    ///     faction the game takes from.
+    /// </summary>
+    Person
 }
 
 /// <summary>How far the install's data names a reference.</summary>
 internal enum DaggerfallQuestReferenceStatus
 {
     /// <summary>
-    ///     The data names it: one MAPS.BSA location, a FACTION.TXT id, a DAGGER.SND id, a file the install holds.
+    ///     The data names it: one MAPS.BSA location, a FACTION.TXT id, a DAGGER.SND id, a file the install holds, an
+    ///     entry of a FALL.EXE table, or what the game's rule for the value selects.
     /// </summary>
     Named,
 
@@ -49,7 +80,8 @@ internal enum DaggerfallQuestReferenceStatus
     Ambiguous,
 
     /// <summary>
-    ///     The data file is there and holds nothing for the value (or the value cannot form a file name).
+    ///     The data file is there and holds nothing for the value (or the value cannot form a file name, or the
+    ///     FALL.EXE table has no entry for it).
     /// </summary>
     Missing,
 
@@ -60,14 +92,23 @@ internal enum DaggerfallQuestReferenceStatus
 /// <summary>Where a reference's name comes from.</summary>
 internal enum DaggerfallQuestNameProvenance
 {
-    /// <summary>The install's own data files: MAPS.BSA, FACTION.TXT, the DAGGER.SND directory.</summary>
+    /// <summary>The install's own data files: MAPS.BSA, FACTION.TXT, the DAGGER.SND directory, MAGIC.DEF.</summary>
     GameData,
 
     /// <summary>
     ///     The file name FALL.EXE builds from the value with the format string its handler passes (<c>anim%04d.vid</c>,
     ///     <c>s%07d.qbn</c>; read from the executable). Whether the install holds that file is game data.
     /// </summary>
-    ExecutableFormat
+    ExecutableFormat,
+
+    /// <summary>
+    ///     A FALL.EXE table restated in BMT (<see cref="DaggerfallQuestValueTables" />: creature and class names, item
+    ///     templates and group lists, the talk menu's building names, the knightly orders), or the rule FALL.EXE's code
+    ///     applies to the value (what NPC kinds -7 to -3 select). The 1.0 CD's and the 1996-10-21 demo's FALL.EXE hold
+    ///     identical creature, class, template and group tables (compared entry by entry); the 1.0 CD's also holds the
+    ///     talk building types and the knightly-order ids (found by content), which were not compared in the demo.
+    /// </summary>
+    ExecutableTable
 }
 
 /// <summary>
@@ -111,12 +152,13 @@ internal sealed record DaggerfallQuestReference
     public required DaggerfallQuestReferenceKind Kind { get; init; }
 
     /// <summary>
-    ///     Where it sits: <see cref="DaggerfallQbnSection.Place" />, <see cref="DaggerfallQbnSection.Npc" /> or
+    ///     Where it sits: <see cref="DaggerfallQbnSection.Place" />, <see cref="DaggerfallQbnSection.Npc" />,
+    ///     <see cref="DaggerfallQbnSection.Item" />, <see cref="DaggerfallQbnSection.Foe" /> or
     ///     <see cref="DaggerfallQbnSection.Action" />.
     /// </summary>
     public required DaggerfallQbnSection Section { get; init; }
 
-    /// <summary>The place, NPC or action index.</summary>
+    /// <summary>The place, NPC, item, foe or action index.</summary>
     public required int RecordIndex { get; init; }
 
     /// <summary>The action's operand slot, or -1 for a record field.</summary>
@@ -128,6 +170,11 @@ internal sealed record DaggerfallQuestReference
     /// <summary>Op 8's last number (its slot 2); null for every other kind.</summary>
     public int? LastValue { get; init; }
 
+    /// <summary>
+    ///     An item's subgroup word (+5) beside its group in <see cref="Value" />; null for every other kind.
+    /// </summary>
+    public int? Subgroup { get; init; }
+
     /// <summary>How far the data names it.</summary>
     public required DaggerfallQuestReferenceStatus Status { get; init; }
 
@@ -138,9 +185,23 @@ internal sealed record DaggerfallQuestReference
     public required string Text { get; init; }
 
     /// <summary>
-    ///     What it names: one target when named (several for a quest range), every candidate when ambiguous.
+    ///     What it names: one target when named (several for a quest range, or for a value the game picks among
+    ///     candidates: an item's random template, a faction type's factions; none for a rule that names no one thing,
+    ///     as an NPC of kind -5 or a random item group), every candidate when ambiguous.
     /// </summary>
     public IReadOnlyList<DaggerfallQuestReferenceTarget> Targets { get; init; } = [];
+
+    /// <summary>
+    ///     Whether the one target's name is the text the game prints for the record itself where a quest's text writes
+    ///     its macro, so <see cref="DaggerfallQbnNames" /> may show it as the record's name: a foe's creature or class
+    ///     name (qkey, 0x2D4D5..0x2D517), a non-gold item's template name (the '%it' handler at 0x4847E returns the
+    ///     item's name only when its first enchantment word, +0x43, is -1). Not for an enchanted item, an artifact
+    ///     (group 5) or a magic item of group 4: it prints through <c>sub_4A56A</c>, which is not read, so its value is
+    ///     named as the MAGIC.DEF record it selects and its record keeps its label. Not for a letter (the player reads
+    ///     its message), a book (the game shows the title of the book it picks), group 28 (the amount is printed) or a
+    ///     random pick.
+    /// </summary>
+    public bool IsPrintedName { get; init; }
 
     /// <summary>Where the value sits, as the listing labels it: <c>L0</c>, <c>P3</c> or <c>#12</c>.</summary>
     public string Location => Section == DaggerfallQbnSection.Action
@@ -166,13 +227,26 @@ internal sealed record DaggerfallQuestReference
         ArgumentNullException.ThrowIfNull(where);
 
         var culture = CultureInfo.InvariantCulture;
-        var value = LastValue is { } last && last != Value
-            ? string.Create(culture, $"{Value}..{last}")
-            : Value.ToString(culture);
+        string value;
+        if (Kind == DaggerfallQuestReferenceKind.Item)
+        {
+            value = string.Create(culture, $"group {Value}, subgroup {Subgroup ?? -1}");
+        }
+        else
+        {
+            value = LastValue is { } last && last != Value
+                ? string.Create(culture, $"{Value}..{last}")
+                : Value.ToString(culture);
+        }
+
         var name = Status == DaggerfallQuestReferenceStatus.Named ? " = " + Text : " (" + Text + ")";
         return where + " " + KindWord(Kind) + " " + value + name;
     }
 
+    /// <summary>
+    ///     The kind in words. Each starts with its kind's name in lower case ("faction type" with Faction's), which the
+    ///     record panel's split of a stored References field looks for (<c>DaggerfallRecordViews.StartsReference</c>).
+    /// </summary>
     private static string KindWord(DaggerfallQuestReferenceKind kind)
     {
         return kind switch
@@ -182,6 +256,11 @@ internal sealed record DaggerfallQuestReference
             DaggerfallQuestReferenceKind.Individual => "individual",
             DaggerfallQuestReferenceKind.Sound => "sound",
             DaggerfallQuestReferenceKind.Movie => "movie",
+            DaggerfallQuestReferenceKind.Foe => "foe",
+            DaggerfallQuestReferenceKind.Item => "item",
+            DaggerfallQuestReferenceKind.Building => "building",
+            DaggerfallQuestReferenceKind.FactionType => "faction type",
+            DaggerfallQuestReferenceKind.Person => "person",
             _ => "quest"
         };
     }

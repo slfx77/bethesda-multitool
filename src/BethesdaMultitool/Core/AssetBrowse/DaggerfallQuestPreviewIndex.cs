@@ -266,6 +266,7 @@ internal static class DaggerfallQuestPreviewIndex
         }
 
         IReadOnlyDictionary<int, IReadOnlyList<string>>? factions = null;
+        DaggerfallFactionTypes? factionTypes = null;
         var faction = ReadComponent(filesystem, Join(parent, DaggerfallQuestReferenceIndex.FactionFileName),
             DaggerfallQuestPreviewLimits.FactionBytes, stop);
         if (faction.Bytes is { } factionBytes)
@@ -274,6 +275,7 @@ internal static class DaggerfallQuestPreviewIndex
             {
                 DaggerfallQuestPreviewLimits.CheckFactions(factionBytes, stop.Token);
                 factions = DaggerfallSaveVars.ParseFactionText(factionBytes);
+                factionTypes = DaggerfallFactionTypes.Parse(factionBytes);
                 stop.ThrowIfStopping();
             }
             catch (InvalidDataException error)
@@ -285,6 +287,34 @@ internal static class DaggerfallQuestPreviewIndex
         components.Add(faction.Evidence);
         if (factions is null)
             notes.Add("FACTION.TXT unavailable: " + faction.Evidence.Reason);
+
+        // MAGIC.DEF beside the quest, as the data root's index reads it, so a group 4 or 5 item is named alike in
+        // Explore > Assets and Explore > Data.
+        DaggerfallMagicDef? magic = null;
+        var magicRead = ReadComponent(filesystem, Join(parent, DaggerfallMagicDef.FileName),
+            DaggerfallQuestPreviewLimits.MagicBytes, stop);
+        if (magicRead.Bytes is { } magicBytes)
+        {
+            try
+            {
+                magic = DaggerfallMagicDef.Parse(magicBytes);
+                stop.ThrowIfStopping();
+            }
+            catch (InvalidDataException error)
+            {
+                magicRead = magicRead with
+                {
+                    Evidence = magicRead.Evidence with
+                    {
+                        Availability = DaggerfallQuestAvailability.Unavailable,
+                        Reason = error.Message
+                    }
+                };
+            }
+        }
+        components.Add(magicRead.Evidence);
+        if (magic is null)
+            notes.Add("MAGIC.DEF unavailable: " + magicRead.Evidence.Reason);
 
         var catalog = catalogOwner.Value;
         stop.ThrowIfStopping();
@@ -307,7 +337,8 @@ internal static class DaggerfallQuestPreviewIndex
         var maps = ReadMaps(filesystem, parent, components, notes, stop);
         var sounds = ReadSounds(filesystem, parent, components, notes, stop);
         stop.ThrowIfStopping();
-        var references = DaggerfallQuestReferenceIndex.Create(maps, factions, sounds, movies, quests, notes);
+        var references = DaggerfallQuestReferenceIndex.Create(maps, factions, sounds, movies, quests, notes,
+            factionTypes, magic);
         stop.ThrowIfStopping();
         // Only copied reference metadata escapes; MAPS objects, their arrays and admitted inputs do not become cache fields.
         return new IndexResult(references, opcodes, components.ToArray());

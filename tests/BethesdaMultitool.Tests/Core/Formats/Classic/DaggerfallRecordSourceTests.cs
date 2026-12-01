@@ -518,7 +518,8 @@ public class DaggerfallRecordSourceTests
             var listing = Assert.IsType<string>(quest.Fields["Program"]);
             Assert.Contains("L0=\"Daggerfall\"", listing, StringComparison.Ordinal);
             Assert.Contains(
-                "game data: MAPS.BSA (1 locations), FACTION.TXT (1 ids), 0 VID file(s), 2 quest name(s), no DAGGER.SND",
+                "game data: MAPS.BSA (1 locations), FACTION.TXT (1 ids), 0 VID file(s), 2 quest name(s), FALL.EXE " +
+                "tables (creatures, classes, items, buildings, knightly orders), no DAGGER.SND, no MAGIC.DEF",
                 listing, StringComparison.Ordinal);
 
             // Each target is a record of the same install: the location's DLOC and the started quest's DQST.

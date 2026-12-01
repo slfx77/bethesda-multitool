@@ -24,7 +24,12 @@ namespace BethesdaMultitool.Tests.Core.Formats.Daggerfall;
 ///     2026-11-23): Steam 48 and the CD 49 records go from synthetic to game data, measured by a read-only Python
 ///     census of the same rule (TestOutput/matrix-plan-20261116/DF-QUEST-LABEL-REFS/tools/measure_name_census.py),
 ///     whose old-rule rows reproduce every figure pinned here before (the place row's game-data split excepted: it
-///     does not read MAPS.BSA).
+///     does not read MAPS.BSA). The Item and Foe rows moved on 2026-12-01 (DF-QUEST-VALUE-NAMES), when a foe began to
+///     take its creature or class name and an item the template name the game prints for it (never an artifact's or a
+///     group 4 item's: an enchanted item prints through sub_4A56A, not read): Steam 313 foes and 45 items, the CD 317
+///     and 53, go from synthetic to game data, measured by the package's read-only census
+///     (TestOutput/matrix-plan-20261116/DF-QUEST-VALUE-NAMES/tools/measure_value_names.py, a Python mirror of the C#
+///     rule, not an independent read), whose symbol-table and macro counts reproduce the rows' before.
 /// </remarks>
 [Collection(SequentialIntegrationGroup.Name)]
 [Trait("Category", TestCategories.BucketB)]
@@ -158,13 +163,17 @@ public sealed class DaggerfallQuestReferenceRetailTests
             Assert.Equal(totals[section], counts[section].Sum());
         }
 
-        // Game data names only permanent places and the FACTION.TXT people (individuals and faction people), at most
-        // every one of them.
-        var others = DaggerfallQbnSections.Named
-            .Where(s => s is not (DaggerfallQbnSection.Place or DaggerfallQbnSection.Npc));
-        Assert.All(others, s => Assert.Equal(0, counts[s][(int)DaggerfallQbnNameSource.GameData]));
+        // Game data names only permanent places, the FACTION.TXT people (individuals and faction people), foes and
+        // non-gold items (gold is no reference), at most every one of them; never a clock or a state.
+        var programs = quests.Where(q => q.Program is not null).Select(q => q.Program!).ToList();
+        var nonGold = programs.Sum(program => program.Items.Count(item => !item.IsGold));
+        var foes = programs.Sum(program => program.Foes.Count);
+        Assert.Equal(0, counts[DaggerfallQbnSection.Clock][(int)DaggerfallQbnNameSource.GameData]);
+        Assert.Equal(0, counts[DaggerfallQbnSection.State][(int)DaggerfallQbnNameSource.GameData]);
         Assert.InRange(counts[DaggerfallQbnSection.Place][(int)DaggerfallQbnNameSource.GameData], 0, permanentPlaces);
         Assert.InRange(counts[DaggerfallQbnSection.Npc][(int)DaggerfallQbnNameSource.GameData], 0, people);
+        Assert.InRange(counts[DaggerfallQbnSection.Item][(int)DaggerfallQbnNameSource.GameData], 0, nonGold);
+        Assert.InRange(counts[DaggerfallQbnSection.Foe][(int)DaggerfallQbnNameSource.GameData], 0, foes);
 
         // The 142 symbol-table entries name 142 records at most (a record two entries name counts once).
         Assert.InRange(counts.Values.Sum(c => c[(int)DaggerfallQbnNameSource.SymbolTable]), 1, 142);
@@ -239,11 +248,11 @@ public sealed class DaggerfallQuestReferenceRetailTests
             totals, 30, 52 + 94);
 
         Assert.Equal(
-            "Item 481: 16 symbol table, 265 QRC macro, 0 game data, 200 synthetic; " +
+            "Item 481: 16 symbol table, 265 QRC macro, 45 game data, 155 synthetic; " +
             "Npc 513: 18 symbol table, 364 QRC macro, 98 game data, 33 synthetic; " +
             "Place 288: 9 symbol table, 237 QRC macro, 29 game data, 13 synthetic; " +
             "Clock 368: 10 symbol table, 186 QRC macro, 0 game data, 172 synthetic; " +
-            "Foe 393: 13 symbol table, 67 QRC macro, 0 game data, 313 synthetic; " +
+            "Foe 393: 13 symbol table, 67 QRC macro, 313 game data, 0 synthetic; " +
             "State 2478: 76 symbol table, 185 QRC macro, 0 game data, 2217 synthetic",
             census);
     }
@@ -268,11 +277,11 @@ public sealed class DaggerfallQuestReferenceRetailTests
             totals, 29, 49 + 96);
 
         Assert.Equal(
-            "Item 498: 16 symbol table, 259 QRC macro, 0 game data, 223 synthetic; " +
+            "Item 498: 16 symbol table, 259 QRC macro, 53 game data, 170 synthetic; " +
             "Npc 515: 18 symbol table, 367 QRC macro, 97 game data, 33 synthetic; " +
             "Place 294: 9 symbol table, 244 QRC macro, 28 game data, 13 synthetic; " +
             "Clock 367: 10 symbol table, 182 QRC macro, 0 game data, 175 synthetic; " +
-            "Foe 397: 13 symbol table, 67 QRC macro, 0 game data, 317 synthetic; " +
+            "Foe 397: 13 symbol table, 67 QRC macro, 317 game data, 0 synthetic; " +
             "State 2505: 76 symbol table, 182 QRC macro, 0 game data, 2247 synthetic",
             census);
     }

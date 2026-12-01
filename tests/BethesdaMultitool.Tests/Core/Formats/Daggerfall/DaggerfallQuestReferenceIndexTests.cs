@@ -136,7 +136,7 @@ public class DaggerfallQuestReferenceIndexTests
     }
 
     [Fact]
-    public void Npcs_TakeEveryFactionTxtNameOfTheirId_AndOnlyKindsMinus1AndMinus8AreLookedUp()
+    public void Npcs_TakeEveryFactionTxtNameOfTheirId_AndOnlyKindsMinus1AndMinus8AreLookedUpAsIds()
     {
         var program = Decode(
             [],
@@ -151,10 +151,10 @@ public class DaggerfallQuestReferenceIndexTests
 
         var references = DaggerfallQuestReferenceIndex.Create(factions: Factions()).Resolve(program);
 
-        Assert.Equal([0, 1, 2], references.Select(r => r.RecordIndex));
+        Assert.Equal([0, 1, 2, 3], references.Select(r => r.RecordIndex));
         Assert.Equal(
             [DaggerfallQuestReferenceKind.Faction, DaggerfallQuestReferenceKind.Individual,
-                DaggerfallQuestReferenceKind.Individual],
+                DaggerfallQuestReferenceKind.Individual, DaggerfallQuestReferenceKind.FactionType],
             references.Select(r => r.Kind));
 
         // Id 77 is declared twice; both names are kept, in file order (a first-name-wins map would drop the second).
@@ -164,9 +164,12 @@ public class DaggerfallQuestReferenceIndexTests
         Assert.Equal(DaggerfallQuestReferenceStatus.Missing, references[2].Status);
         Assert.Equal("not in FACTION.TXT", references[2].Text);
 
-        // The near miss: kind -2's value is a faction TYPE and kind 21 a people group; reading either as a faction id
-        // would name both "The Guildmaster / The Master of Initiates". Neither is looked up.
-        Assert.DoesNotContain(references, r => r.RecordIndex is 3 or 4);
+        // The near miss: kind -2's value is a faction TYPE and kind 21 the questor; reading either as a faction id
+        // would name both "The Guildmaster / The Master of Initiates". Kind -2 is looked up as a type (FACTION.TXT's
+        // names are given here but not its types, so unavailable, and not "no FACTION.TXT"), the questor not at all.
+        Assert.Equal("P3 faction type 77 (FACTION.TXT's types not read)", references[3].Summary);
+        Assert.Empty(references[3].Targets);
+        Assert.DoesNotContain(references, r => r.RecordIndex == 4);
     }
 
     [Fact]
@@ -277,12 +280,16 @@ public class DaggerfallQuestReferenceIndexTests
             File.WriteAllBytes(Path.Combine(root, "ANIM0007.VID"), movie);
             File.WriteAllBytes(Path.Combine(root, "S0000977.QRC"),
                 DaggerfallTextFixture.TextRsc((1000, DaggerfallTextFixture.Bytes("text"))));
+            File.WriteAllBytes(Path.Combine(root, "MAGIC.DEF"),
+                DaggerfallQuestValueNamesTests.MagicDef(("Silent %it", 0), ("The Masque of Clavicus", 1)));
             File.WriteAllBytes(Path.Combine(packedOnly, "PACKED.DAT"), movie);
 
             var index = DaggerfallQuestReferenceIndex.ForDataRoot(ArchiveReader.Opener, root);
             Assert.Empty(index.Notes);
             Assert.Equal(
-                "MAPS.BSA (1 locations), FACTION.TXT (3 ids), DAGGER.SND (2 entries), 1 VID file(s), 1 quest name(s)",
+                "MAPS.BSA (1 locations), FACTION.TXT (3 ids), DAGGER.SND (2 entries), 1 VID file(s), 1 quest " +
+                "name(s), MAGIC.DEF (2 records), FALL.EXE tables (creatures, classes, items, buildings, knightly " +
+                "orders)",
                 index.Describe());
 
             var program = Decode(
@@ -302,7 +309,10 @@ public class DaggerfallQuestReferenceIndexTests
             // and "it holds no DAGGER.SND", which claims to know what a container nobody opened holds.
             var cd = DaggerfallQuestReferenceIndex.ForDataRoot(ArchiveReader.Opener, packedOnly);
             Assert.Equal(
-                ["no MAPS.BSA", "no FACTION.TXT", "PACKED.DAT does not read: no archive reader opens it"],
+                [
+                    "no MAPS.BSA", "no FACTION.TXT", "PACKED.DAT does not read: no archive reader opens it",
+                    "no MAGIC.DEF"
+                ],
                 cd.Notes);
             Assert.All(cd.Resolve(program).Take(3),
                 r => Assert.Equal(DaggerfallQuestReferenceStatus.Unavailable, r.Status));
@@ -334,7 +344,8 @@ public class DaggerfallQuestReferenceIndexTests
 
             var index = DaggerfallQuestReferenceIndex.ForDataRoot(ArchiveReader.Opener, root);
 
-            Assert.Equal(["no MAPS.BSA", "no FACTION.TXT", "PACKED.DAT does not read: it holds no DAGGER.SND"],
+            Assert.Equal(
+                ["no MAPS.BSA", "no FACTION.TXT", "PACKED.DAT does not read: it holds no DAGGER.SND", "no MAGIC.DEF"],
                 index.Notes);
         }
         finally
@@ -354,7 +365,7 @@ public class DaggerfallQuestReferenceIndexTests
                 [("DAGGER.SND", DaggerfallSoundFileTests.Archive((19, new byte[11025]), (386, new byte[22050])))]));
 
             var index = DaggerfallQuestReferenceIndex.ForDataRoot(ArchiveReader.Opener, root);
-            Assert.Equal(["no MAPS.BSA", "no FACTION.TXT"], index.Notes);
+            Assert.Equal(["no MAPS.BSA", "no FACTION.TXT", "no MAGIC.DEF"], index.Notes);
             Assert.Contains("DAGGER.SND (2 entries)", index.Describe(), StringComparison.Ordinal);
 
             var program = Decode(

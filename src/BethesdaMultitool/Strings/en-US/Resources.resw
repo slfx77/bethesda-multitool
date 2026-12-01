@@ -2474,12 +2474,14 @@ Creature type: {3}</value></data>
   <data name="DaggerfallQuest_NpcOtherFlags" xml:space="preserve"><value>other flag bits 0x{0:X4}, not named</value></data>
   <data name="DaggerfallQuest_NpcQuestor" xml:space="preserve"><value>the questor (people group 21)</value></data>
   <data name="DaggerfallQuest_NpcGroup" xml:space="preserve"><value>people group {0}</value></data>
+  <data name="DaggerfallQuest_NpcGroupNamed" xml:space="preserve"><value>people group {0} = {1}</value></data>
   <data name="DaggerfallQuest_NpcFaction" xml:space="preserve"><value>a member of FACTION.TXT faction {0}</value></data>
   <data name="DaggerfallQuest_NpcFactionNamed" xml:space="preserve"><value>a member of FACTION.TXT faction {0} = {1}</value></data>
   <data name="DaggerfallQuest_NpcFactionType" xml:space="preserve"><value>faction type {0}</value></data>
   <data name="DaggerfallQuest_NpcIndividual" xml:space="preserve"><value>FACTION.TXT individual {0}</value></data>
   <data name="DaggerfallQuest_NpcIndividualNamed" xml:space="preserve"><value>FACTION.TXT individual {0} = {1}</value></data>
   <data name="DaggerfallQuest_NpcOther" xml:space="preserve"><value>kind {0}, value {1} (not decoded)</value></data>
+  <data name="DaggerfallQuest_NpcOtherNamed" xml:space="preserve"><value>kind {0}, value {1}: {2}</value></data>
   <data name="DaggerfallQuest_SexFemale" xml:space="preserve"><value>female</value></data>
   <data name="DaggerfallQuest_SexFemaleBoth" xml:space="preserve"><value>female (both the female and the male flag are set; the game reads the female flag first)</value></data>
   <data name="DaggerfallQuest_SexMale" xml:space="preserve"><value>male</value></data>

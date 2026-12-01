@@ -6,9 +6,10 @@ namespace BethesdaMultitool.Core.Formats.Daggerfall;
 /// <summary>
 ///     A readable listing of a quest program: header, sections, records, actions and tasks. Each record is named by
 ///     <see cref="DaggerfallQbnNames" />: the QBN's symbol table, else a QRC macro whose name hashes to it, else what
-///     the install's data names it (quoted after '='), else a synthetic label (I items, P NPCs, L places, C clocks, F
-///     foes, S states, then the index). With a <see cref="DaggerfallQuestReferenceIndex" />, the values records and
-///     operands point at are named from the install's data too (<see cref="DaggerfallQuestReference" />). Operand slots
+///     the install's data or FALL.EXE's tables name it (quoted after '='), else a synthetic label (I items, P NPCs, L
+///     places, C clocks, F foes, S states, then the index). With a <see cref="DaggerfallQuestReferenceIndex" />, the
+///     values records and operands point at are named from the install's data and FALL.EXE's tables too, after " = "
+///     on the record's row (<see cref="DaggerfallQuestReference" />). Operand slots
 ///     whose unit the handler fixes (<see cref="DaggerfallQbnOperandUnit" />) are shown with it. The actions are listed
 ///     twice: in file order, then grouped by the state in slot 0 (<see cref="DaggerfallQuestView" />; the grouping is
 ///     BMT's, the game walks every action in file order). Lines end in '\n'.
@@ -206,6 +207,11 @@ internal static class DaggerfallQbnDumpWriter
                     $"template group {RandomOr(item.Word3)}, subgroup {RandomOr(item.Word5)}");
             }
 
+            if (!item.IsGold)
+            {
+                what += ValueNote(view, DaggerfallQbnSection.Item, item.Index);
+            }
+
             var flags = (item.Flags & ~0x02) != 0 ? string.Create(culture, $", flags 0x{item.Flags:X2}") : string.Empty;
             Row(output, view.Label(DaggerfallQbnSection.Item, item.Index),
                 string.Create(culture,
@@ -222,11 +228,11 @@ internal static class DaggerfallQbnDumpWriter
             var value = ValueNote(view, DaggerfallQbnSection.Npc, npc.Index);
             var kind = npc.KindClass switch
             {
-                DaggerfallQbnNpcKind.Group => string.Create(culture, $"group {npc.Kind}"),
+                DaggerfallQbnNpcKind.Group => string.Create(culture, $"group {npc.Kind}") + value,
                 DaggerfallQbnNpcKind.Faction => string.Create(culture, $"faction {npc.Value}") + value,
-                DaggerfallQbnNpcKind.FactionType => string.Create(culture, $"faction type {npc.Value}"),
+                DaggerfallQbnNpcKind.FactionType => string.Create(culture, $"faction type {npc.Value}") + value,
                 DaggerfallQbnNpcKind.Individual => string.Create(culture, $"individual {npc.Value}") + value,
-                _ => string.Create(culture, $"kind {npc.Kind} index {npc.Value}")
+                _ => string.Create(culture, $"kind {npc.Kind} index {npc.Value}") + value
             };
             var scope = npc.Scope switch
             {
@@ -258,7 +264,10 @@ internal static class DaggerfallQbnDumpWriter
                                                      ValueNote(view, DaggerfallQbnSection.Place, place.Index) +
                                                      string.Create(culture, $", sub 0x{place.SubId:X4}"),
                 DaggerfallQbnPlaceScope.Local or DaggerfallQbnPlaceScope.Remote => string.Create(culture,
-                    $"{(place.Scope == DaggerfallQbnPlaceScope.Local ? "local" : "remote")} {(place.IsDungeon ? "dungeon" : "building")}, type {RandomOr(place.Word6)}, filter {place.Word8}"),
+                    $"{(place.Scope == DaggerfallQbnPlaceScope.Local ? "local" : "remote")} " +
+                    $"{(place.IsDungeon ? "dungeon" : "building")}, type {RandomOr(place.Word6)}") +
+                    ValueNote(view, DaggerfallQbnSection.Place, place.Index) +
+                    string.Create(culture, $", filter {place.Word8}"),
                 _ => string.Create(culture, $"scope byte {place.ScopeByte}")
             };
             Row(output, view.Label(DaggerfallQbnSection.Place, place.Index),
@@ -307,6 +316,7 @@ internal static class DaggerfallQbnDumpWriter
             var what = foe.IsClass
                 ? string.Create(culture, $"class {foe.ClassIndex}")
                 : string.Create(culture, $"creature {foe.MonsterId}");
+            what += ValueNote(view, DaggerfallQbnSection.Foe, foe.Index);
             Row(output, view.Label(DaggerfallQbnSection.Foe, foe.Index),
                 string.Create(culture, $"{what} x{foe.GroupSize}, hash 0x{foe.Hash:X}"));
         }
