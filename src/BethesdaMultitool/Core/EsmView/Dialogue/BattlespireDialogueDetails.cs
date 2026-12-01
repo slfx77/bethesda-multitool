@@ -19,6 +19,9 @@ internal static class BattlespireDialogueDetails
     /// <summary>The placed talkers a start list names; the rest are counted.</summary>
     internal const int ShownTalkers = 12;
 
+    /// <summary>The stored chunk tag of a level object that is a flat (the other is OBJD).</summary>
+    private const string FlatOwner = "FLAD";
+
     /// <summary>The rows of one row ("This response").</summary>
     /// <param name="line">The row.</param>
     /// <returns>The rows.</returns>
@@ -225,13 +228,24 @@ internal static class BattlespireDialogueDetails
         return rows;
     }
 
-    /// <summary>A placed talker: "L1.BS6 FLAD 579 (scamp)".</summary>
+    /// <summary>A placed talker: "L1.BS6 flat 579 (scamp)".</summary>
     private static string PlacedWords(BattlespireTalker talker, IStringCatalog strings)
     {
-        var id = talker.Id.ToString(strings.Culture);
+        var owner = OwnerWords(talker.Owner, talker.Id, strings);
         return talker.Sprite is { Length: > 0 } sprite
-            ? strings.Format("Dialogue_Battlespire_Talker_PlacedSprite", talker.Level, talker.Owner, id, sprite)
-            : strings.Format("Dialogue_Battlespire_Talker_Placed", talker.Level, talker.Owner, id);
+            ? strings.Format("Dialogue_Battlespire_Talker_LevelSprite", talker.Level, owner, sprite)
+            : strings.Format("Dialogue_Battlespire_Talker_Level", talker.Level, owner);
+    }
+
+    /// <summary>
+    ///     A level object by its IDNB, as the Records view names it (BS-RECORDS-POLISH, look 114 ticket B5): a FLAD
+    ///     "flat 579", an OBJD "object 450". The IDNB is the id the game finds an object by (talk doc 9.2,
+    ///     DIALOGLINK); FLAD and OBJD are the level file's chunk tags, no word the game shows.
+    /// </summary>
+    private static string OwnerWords(string owner, int id, IStringCatalog strings)
+    {
+        var key = owner == FlatOwner ? "Dialogue_Battlespire_Owner_Flat" : "Dialogue_Battlespire_Owner_Object";
+        return strings.Format(key, id.ToString(strings.Culture));
     }
 
     /// <summary>A start's rows: its file, its line, its whole condition with its flags, what it opens.</summary>
@@ -389,7 +403,7 @@ internal static class BattlespireDialogueDetails
             BattlespireTalkFlagSourceKind.UnofferedReply => strings.Format("Dialogue_Battlespire_Writer_Unoffered",
                 source.Name, source.File),
             BattlespireTalkFlagSourceKind.LevelObject => strings.Format("Dialogue_Battlespire_Writer_Object",
-                source.Name, source.File),
+                OwnerWords(source.Name, source.Id, strings), source.File),
             BattlespireTalkFlagSourceKind.BuiltIn => strings.GetString("Dialogue_Battlespire_Writer_BuiltIn"),
             _ => strings.GetString("Dialogue_Battlespire_Writer_ForcedOff")
         }));

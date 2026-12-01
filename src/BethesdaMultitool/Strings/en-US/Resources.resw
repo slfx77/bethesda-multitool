@@ -3330,6 +3330,8 @@ Creature type: {3}</value></data>
   <data name="Dialogue_Battlespire_Order_Random" xml:space="preserve"><value>The game picks a number from 1 to 100 and takes the first entry whose range holds it.</value></data>
   <data name="Dialogue_Battlespire_Order_Starts" xml:space="preserve"><value>In the game's order. The first talkcheck line whose condition is true chooses; else the talktable row of the talker kind's counter (First, Second, Third, Fourth +; always First for a talker that is no monster), counted per monster kind and reset when the level is left; a row reading GotoRandom takes the range row that holds a random number from 1 to 100. A start whose line opens with [ shows a status message and opens no conversation.</value></data>
   <data name="Dialogue_Battlespire_Order_Step" xml:space="preserve"><value>As GAME.EXE draws a step: its NPC line, then as replies the lines around it whose Replycode has the code's fourth and fifth characters (A1 for SK1A11), in table order. A reply is offered when its three checks are true; its Details say what a click on it does.</value></data>
+  <data name="Dialogue_Battlespire_Owner_Flat" xml:space="preserve"><value>flat {0}</value></data>
+  <data name="Dialogue_Battlespire_Owner_Object" xml:space="preserve"><value>object {0}</value></data>
   <data name="Dialogue_Battlespire_ReadFailed" xml:space="preserve"><value>The conversations could not be read from TXT.BSA and BS6.BSA: {0}</value></data>
   <data name="Dialogue_Battlespire_Reading" xml:space="preserve"><value>Left to right with no precedence; an operand is &amp;name or TRUE, an operator AND, OR or NOT (each matched by its first letters); NOT negates the next operand; any other word is skipped; an empty cell is true.</value></data>
   <data name="Dialogue_Battlespire_Reason_False" xml:space="preserve"><value>its condition is always false</value></data>
@@ -3350,10 +3352,10 @@ Creature type: {3}</value></data>
   <data name="Dialogue_Battlespire_Starts" xml:space="preserve"><value>Conversation starts</value></data>
   <data name="Dialogue_Battlespire_Talker" xml:space="preserve"><value>{0} ({1})</value></data>
   <data name="Dialogue_Battlespire_Talker_Female" xml:space="preserve"><value>{0}, female player</value></data>
+  <data name="Dialogue_Battlespire_Talker_Level" xml:space="preserve"><value>{0} {1}</value></data>
+  <data name="Dialogue_Battlespire_Talker_LevelSprite" xml:space="preserve"><value>{0} {1} ({2})</value></data>
   <data name="Dialogue_Battlespire_Talker_Male" xml:space="preserve"><value>{0}, male player</value></data>
   <data name="Dialogue_Battlespire_Talker_More" xml:space="preserve"><value>and {0} more</value></data>
-  <data name="Dialogue_Battlespire_Talker_Placed" xml:space="preserve"><value>{0} {1} {2}</value></data>
-  <data name="Dialogue_Battlespire_Talker_PlacedSprite" xml:space="preserve"><value>{0} {1} {2} ({3})</value></data>
   <data name="Dialogue_Battlespire_Unread_Value" xml:space="preserve"><value>{0} (the game never reads SET2 or SET3)</value></data>
   <data name="Dialogue_Battlespire_Verb_Later" xml:space="preserve"><value>{0} (run from line {1}, text after the action cell)</value></data>
   <data name="Dialogue_Battlespire_Verb_Nothing" xml:space="preserve"><value>does nothing</value></data>
