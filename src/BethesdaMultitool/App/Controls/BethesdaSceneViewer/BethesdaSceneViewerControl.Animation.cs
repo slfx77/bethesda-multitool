@@ -256,8 +256,10 @@ public sealed partial class BethesdaSceneViewerControl
             if (!_disposed && generation == _animationKfLoadGeneration &&
                 ReferenceEquals(targetScene, _scene))
             {
-                _animationLoadStatus = $"KF load failed: {ex.Message}";
-                Log.Warn("BethesdaSceneViewer: {0}", _animationLoadStatus);
+                // The status line never shows a drive path (look 111's D6 rule); the log keeps the full message.
+                _animationLoadStatus =
+                    $"KF load failed: {BethesdaMultitool.Core.Vfs.SourcePathDisplay.Shorten(ex.Message, null)}";
+                Log.Warn("BethesdaSceneViewer: KF load failed: {0}", ex.Message);
             }
         }
         finally
