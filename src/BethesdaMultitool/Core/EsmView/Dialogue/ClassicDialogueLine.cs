@@ -63,6 +63,14 @@ public abstract class ClassicDialogueLine
     internal abstract string? OrderNote(IStringCatalog strings);
 
     /// <summary>
+    ///     Whether the short form's rule (Dialogue_Short_Note) is true of this view's rows, so the count line's Info
+    ///     note says it after the order note when a shown row has a condition (ResponseRowPlan.Build). True unless the
+    ///     view overrides it: a Fallout row may hold several condition lines, of which the short form names the
+    ///     rarest, or lines in script terms only.
+    /// </summary>
+    internal virtual bool ShortFormRuleApplies => true;
+
+    /// <summary>
     ///     The count line of the shown records: the first view row's <see cref="CountLine" /> over every view row among
     ///     them, in their order; empty when none is a view row.
     /// </summary>

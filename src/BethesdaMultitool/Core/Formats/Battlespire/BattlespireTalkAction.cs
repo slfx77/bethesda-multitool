@@ -325,7 +325,8 @@ internal sealed class BattlespireTalkAction
     /// <summary>
     ///     The rest of the action cell the game never runs: the text from where the chain stopped (no "and" there) to
     ///     the cell's end, when the chain stopped inside the cell; empty otherwise. A verb a one-word argument swallowed
-    ///     stands here ("Summon VM_2" of <c>Teleport_0 AND Summon VM_2</c>; BS-TALK-VIEW-2).
+    ///     stands here, the verb before it having read the AND as its second number ("Summon VM_2" of
+    ///     <c>Teleport_0 AND Summon VM_2</c>; BS-TALK-VIEW-2).
     /// </summary>
     public string NotRun { get; }
 

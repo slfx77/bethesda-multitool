@@ -33,6 +33,16 @@ public sealed class BattlespireDialogueViewTests
         "fourth and fifth characters (A1 for SK1A11), in table order. A reply is offered when its three checks are " +
         "true; its Details say what a click on it does.";
 
+    private const string StartOrder =
+        "In the game's order. The first talkcheck line whose condition is true chooses; else the talktable row of " +
+        "the talker kind's counter (First, Second, Third, Fourth +; always First for a talker that is no monster), " +
+        "counted per monster kind and reset when the level is left; a row reading GotoRandom takes the range row " +
+        "that holds a random number from 1 to 100. A start whose line opens with [ shows a status message and opens " +
+        "no conversation.";
+
+    private const string RandomOrder =
+        "The game picks a number from 1 to 100 and takes the first entry whose range holds it.";
+
     private const string WalkHang =
         "The line above this step is empty: the walk for its replies steps back onto this line forever, so the game " +
         "hangs on its first draw and offers nothing.";
@@ -156,8 +166,10 @@ public sealed class BattlespireDialogueViewTests
     ///     words: the bare-word talkcheck line never chosen, the second's Mad (Calm has no writer, so NOT &amp;Calm is
     ///     always true and drops out), the counter's First to Third, the
     ///     two random rows; the status start says its message with a note, the missing code a note in place of text, the
-    ///     hang a note beside its line; "7 ways to start", the game's order note. Near misses: the bare word read as a
-    ///     flag, the status start shown as a conversation, the second "What?" not marked as the same words as row 2.
+    ///     hang a note beside its line; "7 ways to start", the game's order note alone (each start holds one line, in
+    ///     words: the short form's rule does not fit it). Near misses: the bare word read as a flag, the status start
+    ///     shown as a conversation, the second "What?" not marked as the same words as row 2, the order note followed
+    ///     by the short form's rule (Dialogue_Short_Note, look 119's T1).
     /// </summary>
     [Fact]
     public void TheStartListIsTheGamesOrderWithItsConditions()
@@ -177,7 +189,7 @@ public sealed class BattlespireDialogueViewTests
         Assert.Null(plan.Rows[1].TextNote);
         Assert.Equal("2", plan.Rows[6].SameWordsAsText);
         Assert.Equal("7 ways to start", plan.CountText);
-        Assert.StartsWith("In the game's order.", plan.InfoNote, StringComparison.Ordinal);
+        Assert.Equal(StartOrder, plan.InfoNote);
         Assert.Equal(SharedReplies, starts.InfoChain[2].ChoiceTopics.Select(static topic => topic.Topic!.EditorId));
         Assert.Empty(starts.InfoChain[3].ChoiceTopics);
     }
@@ -220,8 +232,9 @@ public sealed class BattlespireDialogueViewTests
     ///     What a reply leads to: SK1A1B's GoTo names SK1A21, so its topic holds SK1A21's own row list (one object);
     ///     SK1A1A's END a row of its own, the game's "Conversation is done" in its note, no count line; SK1A1C's random
     ///     GoTo one row per entry in try order, each the line its code names with its range, "2 lines, one chosen at
-    ///     random". The reply is the player's line; a step and the start list are not. Near misses: a copy of SK1A21's
-    ///     rows, the random entries as one row.
+    ///     random" with the random order note alone. The reply is the player's line; a step and the start list are not.
+    ///     Near misses: a copy of SK1A21's rows, the random entries as one row, the short form's rule after the order
+    ///     note (each entry holds one line, its range).
     /// </summary>
     [Fact]
     public void AReplyLeadsWhereItsGoToSays()
@@ -244,6 +257,7 @@ public sealed class BattlespireDialogueViewTests
         Assert.Equal(("When: random 01-50 (50 in 100)", "When: random 51-00 (50 in 100)"),
             (random.Rows[0].ShortText, random.Rows[1].ShortText));
         Assert.Equal("2 lines, one chosen at random", random.CountText);
+        Assert.Equal(RandomOrder, random.InfoNote);
         Assert.Same(B.Step(view, "SK1A21").InfoChain[0].ChoiceTopics, maybe.InfoChain[0].ChoiceTopics);
         Assert.True(DialogueStepRules.PlayerSpeaks(no, BethesdaGame.Battlespire));
         Assert.False(DialogueStepRules.PlayerSpeaks(B.Step(view, "SK1A21"), BethesdaGame.Battlespire));
@@ -259,7 +273,8 @@ public sealed class BattlespireDialogueViewTests
     ///     SET2 never read; the table row links its BTXT. SK1A2A's action is read from line 8 (the SET1 cell's line) and
     ///     is no verb; SK1A1C's TELEPORT runs alone (its one-word argument swallows the AND, so "Summon VM_2" is never
     ///     run, and a row says so) and its GoTo lists the two entries. Near misses: SET1's second name set, the action
-    ///     read from the reply's own cell (KILL), SUMMON run, the unrun rest left unsaid.
+    ///     read from the reply's own cell (KILL), SUMMON run, the unrun rest left unsaid or said to follow no AND (look
+    ///     119's T2: the cell shows one).
     /// </summary>
     [Fact]
     public void AReplysDetailsAreWhatAClickRuns()
@@ -286,8 +301,10 @@ public sealed class BattlespireDialogueViewTests
         Assert.Equal("TRUE: no verb the game knows, so nothing happens", Value(verse, "Verb"));
         Assert.Equal("END: the conversation ends", Value(verse, "GoTo"));
         Assert.Equal("TELEPORT: the talker is hidden", Value(maybe, "Verb"));
-        Assert.Equal("\"Summon VM_2\": the game's chain stops before it (no AND follows the last verb it ran), so it " +
-                     "never runs", Value(maybe, "Never run"));
+        Assert.Equal("\"Summon VM_2\": the game's chain stops before it, so it never runs: no AND is left in front " +
+                     "of it (the verb before it reads the word after its argument as its second number, even when " +
+                     "that word is AND)",
+            Value(maybe, "Never run"));
         Assert.Equal("PCFemale: never (the game reads no flag in \"PCFemale\")", Value(maybe, "CHECK1"));
         Assert.Equal("01-50: SK1A21 (50 in 100); 51-00: SK1A31 (50 in 100)", Value(maybe, "GoTo"));
     }

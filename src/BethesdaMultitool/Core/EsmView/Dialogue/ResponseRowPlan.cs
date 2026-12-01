@@ -157,7 +157,8 @@ internal sealed record ResponseListPlan(
 
     /// <summary>
     ///     The count line's Info tooltip, every note of ours once: the order's note, the shared mark's detail and the
-    ///     short form's rule (Dialogue_Short_Note, when a short line is shown); null when there is none.
+    ///     short form's rule (Dialogue_Short_Note, when a shown row has a condition line, unless the rows are a classic
+    ///     view's that the rule does not fit: ClassicDialogueLine.ShortFormRuleApplies); null when there is none.
     /// </summary>
     internal string? InfoNote { get; init; }
 
@@ -269,10 +270,13 @@ internal static class ResponseRowPlan
         }
 
         var sharedShort = ConditionShortForm.ForShared(shared, sharedMark, strings);
-        var orderNote = OrderNoteFor(shown.Count, order, story, strings, ClassicDialogueLine.FirstOf(shown));
+        var classic = ClassicDialogueLine.FirstOf(shown);
+        var orderNote = OrderNoteFor(shown.Count, order, story, strings, classic);
         // The short form's rule is said once when any shown row has a condition (R1: a row whose conditions are all in
-        // script terms has no short line, and this note says so once).
-        var shortNote = shared.Count > 0 || rows.Exists(row => row.When.Lines.Count > 0)
+        // script terms has no short line, and this note says so once), unless the rows are a classic view's that the
+        // rule does not fit (ClassicDialogueLine.ShortFormRuleApplies: a Battlespire row holds one line, in words).
+        var ruleApplies = classic?.ShortFormRuleApplies ?? true;
+        var shortNote = ruleApplies && (shared.Count > 0 || rows.Exists(row => row.When.Lines.Count > 0))
             ? strings.GetString("Dialogue_Short_Note")
             : null;
         var infoNote = string.Join(" ", new[] { orderNote, sharedMark?.Detail, shortNote }.OfType<string>());
