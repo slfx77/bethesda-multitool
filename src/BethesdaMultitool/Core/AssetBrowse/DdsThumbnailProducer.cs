@@ -10,8 +10,9 @@ namespace BethesdaMultitool.Core.AssetBrowse;
 /// <remarks>The caller retains its source lease and runs this synchronous producer on a worker. A hit still
 /// reads and hashes original bytes; only decoding and scaling are avoided. No source payload is persisted.
 /// The identity is <see cref="PersistentThumbnailKey" />'s, under this producer's own recipe: <see cref="Recipe" /> for
-/// a DDS, <see cref="DdxRecipe" /> for an Xbox 360 DDX and <see cref="Ps3Recipe" /> for a PlayStation 3 3PZO
-/// container. The decode is <see cref="AssetTextureDecoding" />'s, the
+/// a DDS, <see cref="DdxRecipe" /> for an Xbox 360 DDX, <see cref="Ps3Recipe" /> for a PlayStation 3 3PZO container and
+/// <see cref="OblivionXboxRecipe" /> for an Oblivion Xbox 360 XDDO or XDDC. The decode is
+/// <see cref="AssetTextureDecoding" />'s, the
 /// preview pane's too, so a tile and the pane draw the same pixels; a DDX picture whose base level is approximate is
 /// drawn with its label and never stored, so a later hit cannot lose the label.</remarks>
 internal sealed class DdsThumbnailProducer
@@ -53,6 +54,15 @@ internal sealed class DdsThumbnailProducer
     ///     keys are unchanged, so no stored DDS or DDX tile is decoded again.
     /// </summary>
     internal static string Ps3Recipe { get; } = Recipe + ";ps3-3pzo(" + Ps3TextureContainer.RebuildVersion + ")";
+
+    /// <summary>
+    ///     The recipe of a tile decoded from an Oblivion Xbox 360 XDDO or XDDC: <see cref="Recipe" /> and the rebuild
+    ///     rule's version (<see cref="OblivionXboxTextureContainer.RebuildVersion" />). Before this recipe such a tile
+    ///     was declined and nothing was stored for it; under its own identity no entry a later rebuild rule leaves
+    ///     behind is ever served. DDS, DDX and 3PZO keys are unchanged.
+    /// </summary>
+    internal static string OblivionXboxRecipe { get; } =
+        Recipe + ";oblivion-xbox-xddo-xddc(" + OblivionXboxTextureContainer.RebuildVersion + ")";
 
     /// <summary>Retains optional shared storage without opening, creating or reading a directory.</summary>
     /// <param name="cache">The application's shared 512 MiB default owner, or an explicitly configured test owner.</param>
@@ -174,7 +184,10 @@ internal sealed class DdsThumbnailProducer
         return new AssetThumbnailResult(thumbnail, imageInfo, null, decoded.Diagnostic, false);
     }
 
-    /// <summary>The recipe a texture's bytes are keyed under: a DDX's, a PS3 3PZO's, else the DDS recipe.</summary>
+    /// <summary>
+    ///     The recipe a texture's bytes are keyed under: a DDX's, a PS3 3PZO's, an Oblivion Xbox 360 container's, else
+    ///     the DDS recipe.
+    /// </summary>
     private static string RecipeFor(ReadOnlySpan<byte> bytes)
     {
         if (AssetTextureDecoding.IsDdx(bytes))
@@ -182,7 +195,12 @@ internal sealed class DdsThumbnailProducer
             return DdxRecipe;
         }
 
-        return AssetTextureDecoding.IsPs3Container(bytes) ? Ps3Recipe : Recipe;
+        if (AssetTextureDecoding.IsPs3Container(bytes))
+        {
+            return Ps3Recipe;
+        }
+
+        return AssetTextureDecoding.IsOblivionXboxContainer(bytes) ? OblivionXboxRecipe : Recipe;
     }
 
     /// <summary>Preserves first-readable VFS resolution without substituting stat metadata or a second payload read.</summary>
@@ -203,7 +221,10 @@ internal sealed class DdsThumbnailProducer
         }
     }
 
-    /// <summary>Uses the shared texture decode, the preview pane's; a DDS, a DDX or a declined container.</summary>
+    /// <summary>
+    ///     Uses the shared texture decode, the preview pane's; a DDS, a DDX (or one it declines), a rebuilt PlayStation
+    ///     3 or Oblivion Xbox 360 container.
+    /// </summary>
     /// <param name="bytes">The same exact bytes represented by the optional storage key.</param>
     /// <param name="cellPixels">Maximum thumbnail edge for the first surface.</param>
     /// <param name="cancellationToken">The tile's token, which the DDX conversion's judgement observes.</param>
@@ -223,8 +244,9 @@ internal sealed class DdsThumbnailProducer
 
     /// <summary>
     ///     The full size a texture's header states without decoding: a plain DDS header (height at +12, width at +16,
-    ///     little-endian), else a PlayStation 3 3PZO header (the same fields big-endian, at +20 and +24), else an Xbox
-    ///     360 DDX header's fetch constant (<see cref="NifDdxHeader" />); null for anything else.
+    ///     little-endian), else a PlayStation 3 3PZO header (the same fields big-endian, at +20 and +24), else an
+    ///     Oblivion Xbox 360 container's first texture's fetch constant (<see cref="OblivionXboxTextureContainer" />),
+    ///     else an Xbox 360 DDX header's fetch constant (<see cref="NifDdxHeader" />); null for anything else.
     /// </summary>
     private static AssetImageInfo? Describe(byte[] data)
     {
@@ -234,6 +256,11 @@ internal sealed class DdsThumbnailProducer
         }
 
         if (Ps3TextureContainer.TryReadSize(data, out var width, out var height))
+        {
+            return AssetImageInfo.Single(width, height);
+        }
+
+        if (OblivionXboxTextureContainer.TryReadSize(data, out width, out height))
         {
             return AssetImageInfo.Single(width, height);
         }

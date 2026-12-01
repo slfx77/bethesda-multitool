@@ -18,9 +18,12 @@ another reference file (the table in CLAUDE.md lists them).
 #   2026-10-22 (Morrowind Xbox block above), so it no longer reads their 206 and 290 MB. An Xbox 360
 #   3XDO/3XDR tile relays out through DDXConv, judged by the model reader's DDX gate verdict (NifDdxRelayoutVerdict)
 #   on level 0: labeled approximate and never stored when level 0 is not exact; DDX tiles key on the DDXConv build and
-#   NifDdxGate.RulesVersion. Format bytes DDXConv does not map (0x43, 0x86) and Oblivion's XDDO/XDDC are declined, on
-#   the tile and in the pane. TGA/BMP/TIFF/JPEG/GIF decode through Magick.NET when name and content agree (sRGB, at
-#   most 4096 on an edge).
+#   NifDdxGate.RulesVersion. Format bytes DDXConv does not map (0x43, 0x86) are declined, on the tile and in the pane.
+#   Oblivion's Xbox 360 XDDO/XDDC are rebuilt into a DDS (OB-X360-XDDO, <OBXDDO>; console-builds.md, Oblivion Xbox 360
+#   textures): one tile per entry, an XDDO's texture or an XDDC set's first stored texture, exact and stored under
+#   DdsThumbnailProducer.OblivionXboxRecipe; a set's other names, normal and glow maps show only where a model or a
+#   world names them; a refused one is a failure with its reason, not a decline. TGA/BMP/TIFF/JPEG/GIF decode through
+#   Magick.NET when name and content agree (sRGB, at most 4096 on an edge).
 #   ⚠ A TGA reaches Magick.NET WITHOUT its image ID field (TGA-IDFIELD, StandardImageDecoder.WithoutTgaImageId: byte 0
 #   cleared, the field after the 18-byte header left out, a TGA 2.0 footer's two offsets moved back by its length).
 #   ImageMagick 7.1.2-32 to 7.1.2-35 clear the header record after reading byte 0 (coders/tga.c, ReadTGAImage; 7.1.2-36

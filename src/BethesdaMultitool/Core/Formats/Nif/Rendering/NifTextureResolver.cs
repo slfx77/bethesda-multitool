@@ -2,6 +2,7 @@ using System.Collections.Concurrent;
 using BethesdaMultitool.Core.Assets;
 using BethesdaMultitool.Core.Diagnostics;
 using BethesdaMultitool.Core.Formats.Dds;
+using BethesdaMultitool.Core.Formats.Ddx;
 using BethesdaMultitool.Core.Formats.Nif.Materials;
 using BethesdaMultitool.Core.Formats.Nif.Parser;
 using BethesdaMultitool.Core.Formats.Nif.Rendering.Textures;
@@ -30,6 +31,7 @@ internal sealed class NifTextureResolver : IDisposable
     private bool _selectedMaterialsDisposed;
 
     private readonly List<INifTextureSource> _sources;
+    private readonly OblivionXboxTextureSetLookup _textureSets = new();
     internal AssetSelectionSession? AssetSelection { get; }
     private readonly AssetDependencyCache _dependencies = new();
     private readonly ConcurrentDictionary<string, GeneratedAssetDependency> _generatedInputs = new(StringComparer.OrdinalIgnoreCase);
@@ -294,7 +296,9 @@ internal sealed class NifTextureResolver : IDisposable
         }
 
         var ddxPath = string.Concat(path.AsSpan(0, path.Length - 4), ".ddx");
-        return NifTextureLoader.TryLoadFromSources(ddxPath, _sources);
+        // Oblivion on Xbox 360 keeps x_n.dds, x_g.dds and the variants of x.dds inside the set x.ddx (XDDC).
+        return NifTextureLoader.TryLoadFromSources(ddxPath, _sources) ??
+               NifTextureLoader.TryLoadTextureSetMember(path, _sources, _textureSets);
     }
 
     /// <summary>

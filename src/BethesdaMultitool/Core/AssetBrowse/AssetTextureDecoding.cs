@@ -16,9 +16,8 @@ namespace BethesdaMultitool.Core.AssetBrowse;
 ///     decline's reason; null otherwise.
 /// </param>
 /// <param name="Declined">
-///     True when the bytes are a texture this build has no exact reader for (Oblivion's Xbox 360 XDDO and XDDC, an Xbox
-///     360 DDX format byte DDXConv does not map exactly): the tile keeps its declined glyph and states
-///     <paramref name="Diagnostic" />.
+///     True when the bytes are a texture this build has no exact reader for (an Xbox 360 DDX format byte DDXConv does
+///     not map exactly): the tile keeps its declined glyph and states <paramref name="Diagnostic" />.
 /// </param>
 internal sealed record AssetTextureDecode(
     DecodedTexture? Texture,
@@ -55,13 +54,19 @@ internal sealed record AssetTextureDecode(
 ///         whole gate (<c>NifDdxThreeXdrChainRetailTests</c>).
 ///     </para>
 ///     <para>
-///         Declined with a stated reason, never drawn: Oblivion's Xbox 360 textures (magic XDDO or XDDC, 12,341
-///         distinct), which DDXConv does not read (<c>DdxParser.cs</c>); and a DDX whose format byte DDXConv does not map
-///         exactly, which it would convert as DXT1 (<c>TextureUtilities.GetDxgiFormat</c>: 0x86 "DXT1 variant", any
-///         unknown byte the DXT1 default). Those bytes are not block formats: read as the Xenos fetch constant stores
-///         them (format in bits 0 to 5, endian in bits 6 and 7, the rule that makes 0x52 k_DXT1), 0x86 is k_8_8_8_8 and
-///         0x43 k_1_5_5_5, and the PC builds ship the 0x86 strips as A8R8G8B8 at the same size (10 strips in New Vegas,
-///         6 in Fallout 3).
+///         Declined with a stated reason, never drawn: a DDX whose format byte DDXConv does not map exactly, which it
+///         would convert as DXT1 (<c>TextureUtilities.GetDxgiFormat</c>: 0x86 "DXT1 variant", any unknown byte the DXT1
+///         default). Those bytes are not block formats: read as the Xenos fetch constant stores them (format in bits 0
+///         to 5, endian in bits 6 and 7, the rule that makes 0x52 k_DXT1), 0x86 is k_8_8_8_8 and 0x43 k_1_5_5_5, and
+///         the PC builds ship the 0x86 strips as A8R8G8B8 at the same size (10 strips in New Vegas, 6 in Fallout 3).
+///     </para>
+///     <para>
+///         Oblivion's Xbox 360 textures (magic XDDO or XDDC, 12,341 entries named <c>.ddx</c>) are rebuilt into a PC
+///         DDS (<see cref="OblivionXboxTextureContainer" />) and decoded as a DDS: the rebuild is a relayout (untile
+///         and byte order, no pixel changed), so the picture is exact and unlabeled. A tile and the pane draw the
+///         container's first stored texture: an XDDO's one texture, an XDDC set's first diffuse name (its base, or for
+///         the 14 sets with no base their first variant); the set's other names, normal and glow maps are read where a
+///         model or a world asks for their PC names. A refusal states its reason.
 ///     </para>
 ///     <para>
 ///         A PlayStation 3 3PZO container (New Vegas's <c>.ddx</c> on that console) is rebuilt into its PC DDS
@@ -86,8 +91,17 @@ internal static class AssetTextureDecoding
     /// </summary>
     internal const string DdxFormatUnmappedKey = "AssetGallery_DdxFormatUnmapped";
 
-    /// <summary>The localization key of a texture container with no reader; its argument is the container's magic.</summary>
-    internal const string NoReaderKey = "AssetGallery_TextureNoReader";
+    /// <summary>
+    ///     The localization key of an Oblivion Xbox 360 texture (XDDO or XDDC) the rebuild refused; its argument is the
+    ///     reason.
+    /// </summary>
+    internal const string OblivionXboxRefusedKey = "AssetGallery_OblivionXboxTextureRefused";
+
+    /// <summary>
+    ///     The localization key of a rebuilt Oblivion Xbox 360 texture whose DDS the decoder does not read; no
+    ///     argument.
+    /// </summary>
+    internal const string OblivionXboxUndecodedKey = "AssetGallery_OblivionXboxTextureUndecoded";
 
     /// <summary>
     ///     The localization key of a PlayStation 3 container the rebuild refused; its argument is the reason.
@@ -108,18 +122,22 @@ internal static class AssetTextureDecoding
     /// <summary>Whether the bytes open with the PlayStation 3 texture container's mark (3PZO).</summary>
     internal static bool IsPs3Container(ReadOnlySpan<byte> bytes) => Ps3TextureContainer.IsContainer(bytes);
 
-    /// <summary>
-    ///     Whether the bytes are a texture container this decode owns: a DDS, a DDX, a PlayStation 3 3PZO, or one of
-    ///     Oblivion's Xbox 360 containers it declines. Anything else (a PNG, a TGA, a classic image) belongs to the
-    ///     sprite pipeline.
-    /// </summary>
-    internal static bool IsTextureContainer(ReadOnlySpan<byte> bytes) =>
-        IsDds(bytes) || IsDdx(bytes) || IsPs3Container(bytes) || DeclinedMagic(bytes) is not null;
+    /// <summary>Whether the bytes open with an Oblivion Xbox 360 texture container's mark (XDDO or XDDC).</summary>
+    internal static bool IsOblivionXboxContainer(ReadOnlySpan<byte> bytes) =>
+        OblivionXboxTextureContainer.IsContainer(bytes);
 
     /// <summary>
-    ///     Decodes one texture file. Never throws for a file it cannot decode: an unreadable conversion is a failure with
-    ///     DDXConv's reason, an Oblivion Xbox 360 texture or an unmapped DDX format a decline, and anything else that is
-    ///     not a DDS nothing.
+    ///     Whether the bytes are a texture container this decode owns: a DDS, a DDX, a PlayStation 3 3PZO, or one of
+    ///     Oblivion's Xbox 360 containers. Anything else (a PNG, a TGA, a classic image) belongs to the sprite
+    ///     pipeline.
+    /// </summary>
+    internal static bool IsTextureContainer(ReadOnlySpan<byte> bytes) =>
+        IsDds(bytes) || IsDdx(bytes) || IsPs3Container(bytes) || IsOblivionXboxContainer(bytes);
+
+    /// <summary>
+    ///     Decodes one texture file. Never throws for a file it cannot decode: an unreadable conversion is a failure
+    ///     with DDXConv's reason, a refused PlayStation 3 or Oblivion Xbox 360 container a failure with the rebuild's
+    ///     reason, an unmapped DDX format a decline, and anything else that is not a DDS nothing.
     /// </summary>
     /// <param name="bytes">The whole file.</param>
     /// <param name="cancellationToken">Observed between the conversion and its judgement.</param>
@@ -140,23 +158,32 @@ internal static class AssetTextureDecoding
             return DecodeDdx(bytes, cancellationToken, largeSurface);
         }
 
-        if (DeclinedMagic(bytes) is { } magic)
+        if (IsOblivionXboxContainer(bytes))
         {
-            return new AssetTextureDecode(null, null, DocumentText.Resource(NoReaderKey, magic), true);
+            return DecodeOblivionXbox(bytes, largeSurface);
         }
 
         return new AssetTextureDecode(DdsTextureDecoder.Decode(bytes, largeSurface), null, null, false);
     }
 
-    /// <summary>The magic of a texture container this build declines, or null.</summary>
-    private static string? DeclinedMagic(ReadOnlySpan<byte> bytes)
+    /// <summary>
+    ///     Rebuilds an Oblivion Xbox 360 container's first stored texture into a PC DDS and decodes it as a DDS,
+    ///     unlabeled (the rebuild is a relayout); a refusal is a failure stating the refusal's sentence, and a rebuilt
+    ///     DDS the decoder does not read says so.
+    /// </summary>
+    private static AssetTextureDecode DecodeOblivionXbox(byte[] container,
+        DdsTextureDecoder.LargeSurfaceReader? largeSurface)
     {
-        if (bytes.StartsWith("XDDO"u8))
+        if (!OblivionXboxTextureContainer.TryRebuild(container, OblivionXboxTextureMember.First, out var dds,
+                out var refusal))
         {
-            return "XDDO";
+            return new AssetTextureDecode(null, null, DocumentText.Resource(OblivionXboxRefusedKey, refusal), false);
         }
 
-        return bytes.StartsWith("XDDC"u8) ? "XDDC" : null;
+        var texture = DdsTextureDecoder.Decode(dds, largeSurface);
+        return texture is null
+            ? new AssetTextureDecode(null, null, DocumentText.Resource(OblivionXboxUndecodedKey), false)
+            : new AssetTextureDecode(texture, null, null, false);
     }
 
     /// <summary>

@@ -1,4 +1,5 @@
 using System.Runtime.CompilerServices;
+using BethesdaMultitool.Core.Assets;
 using BethesdaMultitool.Core.Formats.Dds;
 using BethesdaMultitool.Core.Formats.Ddx;
 using DDXConv;
@@ -26,6 +27,69 @@ internal static class NifTextureLoader
         return null;
     }
 
+    /// <summary>
+    ///     The texture an Oblivion Xbox 360 texture set (XDDC) holds for a PC name the sources hold under neither that
+    ///     name nor its <c>.ddx</c> spelling: <c>x_n.dds</c> (kind 1, with kind 6 as its alpha), <c>x_g.dds</c> (kind
+    ///     5) and a variant such as <c>x_black.dds</c> live inside <c>x.ddx</c>
+    ///     (<see cref="OblivionXboxTextureNames.SetCandidates" />). Candidates are tried in order and, for each, the
+    ///     sources in order; a source is read only when it holds the container (<see cref="SourceHolds" />, which reads
+    ///     nothing and states no read), and the first container that rebuilds the member and decodes wins. Null when
+    ///     none does, which is every request of a game that has no XDDC: one with no <c>.ddx</c> pays no read for it,
+    ///     and a Fallout console build stops after one read (<see cref="OblivionXboxTextureSetLookup" />).
+    /// </summary>
+    /// <param name="path">The requested path, as the sources index it.</param>
+    /// <param name="sources">The sources, in resolution order.</param>
+    /// <param name="lookup">The calling resolver's lookup, closed once its sources prove they hold no set.</param>
+    /// <returns>The decoded member, or null.</returns>
+    internal static DecodedTexture? TryLoadTextureSetMember(string path, IEnumerable<INifTextureSource> sources,
+        OblivionXboxTextureSetLookup lookup)
+    {
+        ArgumentNullException.ThrowIfNull(path);
+        ArgumentNullException.ThrowIfNull(sources);
+        ArgumentNullException.ThrowIfNull(lookup);
+        if (lookup.IsClosed)
+        {
+            return null;
+        }
+
+        foreach (var candidate in OblivionXboxTextureNames.SetCandidates(path))
+        {
+            foreach (var source in sources)
+            {
+                if (!SourceHolds(source, candidate.ContainerPath) ||
+                    source.TryLoadRaw(candidate.ContainerPath) is not { } raw)
+                {
+                    continue;
+                }
+
+                lookup.Observe(raw);
+                if (lookup.IsClosed)
+                {
+                    return null;
+                }
+
+                if (OblivionXboxTextureContainer.IsSet(raw) &&
+                    OblivionXboxTextureContainer.TryRebuild(raw, candidate.Member, out var dds, out _) &&
+                    DdsTextureDecoder.Decode(dds) is { } texture)
+                {
+                    return texture;
+                }
+            }
+        }
+
+        return null;
+    }
+
+    /// <summary>
+    ///     Whether <paramref name="source" /> holds <paramref name="path" />, read from its index or a stat, never its
+    ///     bytes. A selection answers with a probe, which records no receipt: anything but missing counts, so an
+    ///     ambiguous or unavailable entry is read and its receipt states it, as the GPU resolver does.
+    /// </summary>
+    private static bool SourceHolds(INifTextureSource source, string path) =>
+        source is SelectedAssetTextureSource selected
+            ? selected.Selection.Probe(path).Status != AssetSelectionStatus.Missing
+            : source.Exists(path);
+
     internal static DecodedTexture? DecodeTextureData(byte[] data)
     {
         var ddsData = ConvertDdxIfNeeded(data);
@@ -34,8 +98,10 @@ internal static class NifTextureLoader
 
     /// <summary>
     ///     If the data is a DDX texture (Xbox 360 format), convert it to DDS in memory. A PlayStation 3 3PZO container
-    ///     is rebuilt into its PC DDS instead (<see cref="Ps3TextureContainer" />), never handed to DDXConv; a refused
-    ///     one keeps its bytes, which the DDS decoder then declines like any bytes that are not a DDS.
+    ///     is rebuilt into its PC DDS instead (<see cref="Ps3TextureContainer" />), never handed to DDXConv, and so is
+    ///     an Oblivion Xbox 360 XDDO or XDDC (<see cref="OblivionXboxTextureContainer" />): its base texture, what a
+    ///     request for <c>x.dds</c> means when it reads <c>x.ddx</c>. A refused one, or a set with no base (14 sets
+    ///     hold only variants), keeps its bytes, which the DDS decoder then declines like any bytes that are not a DDS.
     /// </summary>
     internal static byte[] ConvertDdxIfNeeded(byte[] data)
     {
@@ -47,6 +113,13 @@ internal static class NifTextureLoader
         if (Ps3TextureContainer.IsContainer(data))
         {
             return Ps3TextureContainer.TryRebuild(data, out var dds, out _) ? dds : data;
+        }
+
+        if (OblivionXboxTextureContainer.IsContainer(data))
+        {
+            return OblivionXboxTextureContainer.TryRebuild(data, OblivionXboxTextureMember.Base, out var rebuilt, out _)
+                ? rebuilt
+                : data;
         }
 
         var is3Xdo = data[0] == '3' &&
@@ -95,8 +168,9 @@ internal static class NifTextureLoader
         ArgumentNullException.ThrowIfNull(path);
         ArgumentNullException.ThrowIfNull(loadCompanion);
 
-        // A PlayStation 3 container rebuilds to the PC file itself: the Xbox 360 `_s` fold never applies to it.
-        if (Ps3TextureContainer.IsContainer(data))
+        // A PlayStation 3 container rebuilds to the PC file itself, and an Oblivion Xbox 360 container holds its own
+        // normal map's alpha (kind 6): the Fallout Xbox 360 `_s` fold never applies to either.
+        if (Ps3TextureContainer.IsContainer(data) || OblivionXboxTextureContainer.IsContainer(data))
         {
             observePair?.Invoke("single-source");
             return ConvertDdxIfNeeded(data);

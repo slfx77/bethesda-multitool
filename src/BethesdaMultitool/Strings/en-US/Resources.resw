@@ -2185,11 +2185,12 @@ Type: {2}
   <data name="AssetGallery_VideoPosterTooLarge" xml:space="preserve"><value>No poster frame: thumbnails decode movies of up to {0:N0} MiB, and this one is larger.</value></data>
   <data name="AssetGallery_DdxApproximate" xml:space="preserve"><value>Approximate picture: the first level of this Xbox 360 DDX did not convert exactly ({0}).</value></data>
   <data name="AssetGallery_DdxConversionFailed" xml:space="preserve"><value>No preview: the Xbox 360 DDX conversion failed ({0}).</value></data>
-  <data name="AssetGallery_TextureNoReader" xml:space="preserve"><value>No preview: this build has no reader for {0} textures, Oblivion's Xbox 360 format.</value></data>
   <data name="AssetGallery_DdxFormatUnmapped" xml:space="preserve"><value>No preview: DDXConv has no exact mapping for the Xbox 360 texture format {0}.</value></data>
   <data name="AssetGallery_DdxOutputUndecoded" xml:space="preserve"><value>No preview: DDXConv converted this Xbox 360 texture, but its DDS does not decode here.</value></data>
   <data name="AssetGallery_Ps3TextureRefused" xml:space="preserve"><value>No preview: this PlayStation 3 texture was not read. {0}</value></data>
   <data name="AssetGallery_Ps3TextureUndecoded" xml:space="preserve"><value>No preview: this PlayStation 3 texture was rebuilt as a DDS, but the DDS does not decode here.</value></data>
+  <data name="AssetGallery_OblivionXboxTextureRefused" xml:space="preserve"><value>No preview: this Oblivion Xbox 360 texture was not read. {0}</value></data>
+  <data name="AssetGallery_OblivionXboxTextureUndecoded" xml:space="preserve"><value>No preview: this Oblivion Xbox 360 texture was rebuilt as a DDS, but the DDS does not decode here.</value></data>
   <data name="Cli_DdxBatch_ArchiveTwinKept" xml:space="preserve"><value>Kept {0} and {1} as the archive holds them: the PS3 .ddx is not converted, because the archive has its own .dds of that name.</value></data>
   <data name="BsaExtractor_ArchiveTwinKept" xml:space="preserve"><value>Kept {0} and {1} as the archive holds them: the PS3 .ddx is not converted, because the archive has its own .dds of that name.</value></data>
   <data name="AssetGallery_AtlasSheetMissing" xml:space="preserve"><value>No preview: this atlas names the sheet {0}, which is not in this source.</value></data>
