@@ -77,7 +77,9 @@ namespace BethesdaMultitool;
 ///     <para>
 ///         <b>Game screen.</b> For a Stormhold or Dawnstar map in 3D
 ///         (<see cref="TravelsScreenFollower.IsOfferedFor" />) the side panel's Settings also shows the game's screen
-///         as classic screen export rebuilds it from the game's rules, for the cell the 3D eye stands in
+///         as classic screen export rebuilds it from the game's rules, at the game position nearest the 3D eye where
+///         the game lets a player stand with the objects in place (<see cref="TravelsGameSnap" />; with the Object cards
+///         shown, the place Original Art would open at)
 ///         (<see cref="ClassicGameScreenPanel" />): one panel reused for every entry, cleared when the source closes.
 ///     </para>
 ///     <para>

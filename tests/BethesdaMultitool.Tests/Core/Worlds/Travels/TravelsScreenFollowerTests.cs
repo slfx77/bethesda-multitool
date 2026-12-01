@@ -16,25 +16,32 @@ namespace BethesdaMultitool.Tests.Core.Worlds.Travels;
 /// </summary>
 public sealed class TravelsScreenFollowerTests
 {
-    private const string CampRock =
-        "The player cannot stand on cell (0, 0) of map 1: it holds rock, and the game refuses a step onto rock, a " +
-        "monster or a person.";
-
     // Pixel (72, 0) of the camp's center facing north (TravelsScreenCommandTests C1): palette entry 1, opaque.
     private static readonly byte[] FloorEntryOne = [16, 239, 7, 255];
 
     private static readonly Vector3 North = new(0, 0, -1);
 
+    // The export's refusal of a cell the player cannot stand on ("The player cannot stand on cell (x, y) of map m: ...").
+    private const string CannotStand = "cannot stand on cell";
+
     private static CancellationToken Token => TestContext.Current.CancellationToken;
 
     /// <summary>
-    ///     The eye at (2520, 100, 2520) facing north stands in the camp's (9, 9): a picture of 109,824 bytes whose pixel
-    ///     (72, 0) is the floor's entry 1; the same pose again, and a turn that stays nearer north ((0.6, 0, -0.8)),
-    ///     change nothing; a turn past the diagonal ((0.8, 0, -0.6)) gives the east picture; (2520, 100, 1080) is map
-    ///     2's (17, 34), its return passage end, a picture; (-5000, 100, -5000) no map's cell; (1224, 100, 1224) the
-    ///     camp's (0, 0), rock, refused with the export's text and the place kept. Controls that must fail: a facing
-    ///     rule with east and west swapped gives facing 4 at the fourth step; map 2 at its layout place (0, -35) gives
-    ///     no cell at (2520, 100, 1080).
+    ///     The panel follows the snap of the eye with the game's full refusal (design d20 D16, D27; worked by hand over
+    ///     the camp's pattern, origin (8, 8), canonical eyes facing north at (1224 + 144 x, 1271 + 144 y)): the eye at
+    ///     (2520, 100, 2520) facing north takes the camp's (9, 9) (47 units, against 97 for (9, 8)): a picture of
+    ///     109,824 bytes whose pixel (72, 0) is the floor's entry 1; the same pose again, and a turn that stays nearer
+    ///     north ((0.6, 0, -0.8)), change nothing; a turn past the diagonal ((0.8, 0, -0.6)) gives the east picture;
+    ///     (2520, 100, 1080) is map 2's (17, 34), its return passage end, a picture; a non-finite eye has no place; an eye
+    ///     outside every map, (2520, 100, 4100) (scene cell (17, 28), south of the camp, which no map covers), takes the
+    ///     camp's (9, 18) (237 units; map 20's cells stand at least 1,440 units east); the
+    ///     middle of the camp's (5, 8), rock, takes (4, 8) (151.5 units, against 173.6 for (4, 7) and 191 for (5, 9));
+    ///     the canonical eye of (12, 13), a person, takes (12, 14) (144 units); neither is refused for what its cell
+    ///     holds (this fixture has no object pictures, so a picture with a person in view may still be refused in the
+    ///     export's words about the pictures).
+    ///     Controls that must fail: a facing rule with east and west swapped gives facing 4 at the fourth step; map 2 at
+    ///     its layout place (0, -35) gives no cell at (2520, 100, 1080); the old rule (the cell holding the eye) refuses
+    ///     (5, 8) as rock and (12, 13) as a person.
     /// </summary>
     [Fact]
     public void Next_FollowsTheEye()
@@ -63,15 +70,21 @@ public sealed class TravelsScreenFollowerTests
         Assert.Equal(TravelsScreenUpdateKind.Picture, passage.Kind);
         Assert.Equal<TravelsScreenPlace?>(new TravelsScreenPlace(2, 17, 34, 1), passage.Place);
 
-        var nowhere = follower.Next(1, new Vector3(-5000, 100, -5000), North, Token);
+        var nowhere = follower.Next(1, new Vector3(float.NaN, 100, float.NaN), North, Token);
         Assert.Equal(TravelsScreenUpdateKind.NoCell, nowhere.Kind);
         Assert.Null(nowhere.Place);
 
-        var rock = follower.Next(1, new Vector3(1224, 100, 1224), North, Token);
-        Assert.Equal(TravelsScreenUpdateKind.Refused, rock.Kind);
-        Assert.Equal<TravelsScreenPlace?>(new TravelsScreenPlace(1, 0, 0, 1), rock.Place);
-        Assert.Null(rock.Rgba);
-        Assert.Equal(CampRock, rock.Refusal);
+        var outside = follower.Next(1, new Vector3(2520, 100, 4100), North, Token);
+        Assert.Equal<TravelsScreenPlace?>(new TravelsScreenPlace(1, 9, 18, 1), outside.Place);
+        Assert.DoesNotContain(CannotStand, outside.Refusal ?? string.Empty, StringComparison.Ordinal);
+
+        var rock = follower.Next(1, new Vector3(1944, 100, 2376), North, Token);
+        Assert.Equal<TravelsScreenPlace?>(new TravelsScreenPlace(1, 4, 8, 1), rock.Place);
+        Assert.DoesNotContain(CannotStand, rock.Refusal ?? string.Empty, StringComparison.Ordinal);
+
+        var person = follower.Next(1, new Vector3(2952, 100, 3143), North, Token);
+        Assert.Equal<TravelsScreenPlace?>(new TravelsScreenPlace(1, 12, 14, 1), person.Place);
+        Assert.DoesNotContain(CannotStand, person.Refusal ?? string.Empty, StringComparison.Ordinal);
     }
 
     /// <summary>

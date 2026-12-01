@@ -639,12 +639,16 @@ pictures. No file of either game holds 3D data: the mesh is not evidence that th
   items; the neighbor maps stand beside it in the 3D view only (above). An install whose view pictures do not read
   offers 2D only, and each map's detail says why (`no 3D: ...`).
 - Game screen (`15f240509`, `TravelsScreenFollower`, `ClassicGameScreenPanel`): in a map's 3D view, Explore > Maps'
-  side panel (Settings) shows the picture `classic screen export` writes, objects drawn, for the cell the 3D eye
-  stands in (the shown map or a map beyond its passages; where two of those cover the same cells at a corner of the
-  hub, the east or west one, as the game's cell read past a corner takes the x edge first) and the nearest of the
-  four facings, enlarged by the largest whole factor that fits (at most 16), point-sampled, with one line naming the
-  map, the cell and the facing. It reads the eye four times a second, draws again only when the cell or the facing
-  changes, and shows the export's own refusal where the game lets no player stand (rock, a person, a monster).
+  side panel (Settings) shows the picture `classic screen export` writes, objects drawn, at the game position
+  nearest the 3D eye where the game lets a player stand (since 2026-11-30, `TravelsGameSnap` with the game's full
+  refusal of rock, a person or a monster, whatever the Object cards show: among the cells of the shown map and the maps
+  beyond its passages, where two of those cover the same cells at a corner of the hub the east or west one, as the
+  game's cell read past a corner takes the x edge first, the cell whose canonical eye for the nearest of the four
+  facings is nearest the eye in the level plane) and that facing, enlarged by the largest whole factor that fits (at
+  most 16), point-sampled, with one line naming the map, the cell and the facing. It reads the eye four times a
+  second and draws again only when the snapped place changes, so it never shows a refusal for what the cell holds; it
+  shows no place only for an eye that is not finite or when no cell of those maps lets a player stand. Before
+  2026-11-30 it took the cell the eye stood in and showed the export's refusal there.
   `classic screen export` computes through the same Core type (`TravelsScreenWorld`), its output unchanged. Nobody
   has looked at the panel: no window or capture of it has been run.
 - Original Art / 3D (named Faithful until 2026-11-30; `f3efe96ab`, `TravelsWalker`, `TravelsFaithfulWalk`,
@@ -667,21 +671,28 @@ pictures. No file of either game holds 3D data: the mesh is not evidence that th
   while the Object cards are shown (the game always tests them; since 2026-11-30 the 3D view's walk blocks neither). Not
   simulated: stamina, fights, chests and bags, the crystal, talk and the way back, messages and map names, the roaming
   monster, Stormhold's boss healing, the game's 250 ms pass and its busy flag (the app keeps one pending press, the
-  last), and Dawnstar's stale sidestep flag after a way back. The walk starts in the 3D eye's cell and nearest facing,
-  or where the scene starts; the 3D camera follows it, so the 2D map's focus does too, and back in 3D the camera stands
-  in the walk's cell by the camera's start rule, in walk mode, in the walk's own map's entry. The game screen panel
-  leaves the Settings in Original Art mode. Shared's viewer shows the Original Art view over the 3D view, which keeps
-  drawing under it; native captures and exports contain the scene, not the Original Art view (its picture is `classic
-  screen export`). Its former name Faithful was none of the app's three other uses of "Faithful": the Faithful preset of
-  the Performance card (the game on its best settings), the viewer's faithful texture filtering, and `render
-  classic-world --faithful` (textures point sampled at full resolution). Nobody has looked at it: no window or capture
-  of it has been run. Built and tested in the Mobile session's own build copy (a separate clone at `c2e917c98` with the
-  Shared pin `0a7c7b7d`, the package and its thirty Resources.resw entries applied; build.ps1 -Full -AnalyzerProfile
-  Development, both targets, 0 errors). Its final text, one test corrected, was built only together with a later package
-  stacked on it (the game's frame of the 3D picture, not committed; 0 errors) and tested so: of the classes it named
-  2,378 tests, 2,017 passed, 360 opt-in skipped and 1 failed, a source pin on another file that `28c7da68e` corrected
-  since; with `RUN_BUCKET_B=1` the Travels and classic capture classes 1,602, 1,601 passed, 0 failed, 1 skipped. The
-  Full analyzer profile and the whole default suite were not run, and no other build of `f3efe96ab` is recorded.
+  last), and Dawnstar's stale sidestep flag after a way back. The walk starts at the snap of the 3D eye (since
+  2026-11-30, `TravelsGameSnap`: among the cells that refuse no step under the Object cards' state, in the shown map and
+  the maps beyond its passages, the one whose canonical eye for the eye's nearest facing is nearest the eye in the level
+  plane; it says so when the eye's own cell refused), or where the scene starts when no cell of those maps lets a player
+  stand; the 3D camera follows it, so the 2D map's focus does too, and back in 3D the camera stands in the walk's cell
+  by the camera's start rule, in walk mode, in the walk's own map's entry. The game screen panel leaves the Settings in
+  Original Art mode; it shows the game position nearest the 3D eye by the same snap with the game's full refusal (rock,
+  a person or a monster, whatever the Object cards show), so with the cards shown it shows the place Original Art would
+  open at, and its export never refuses that place for what the cell holds. Shared's viewer shows the Original Art view
+  over the 3D view, which keeps drawing under it; native captures and exports contain the scene, not the Original Art
+  view (its picture is `classic screen export`). Its former name Faithful was none of the app's three other uses of
+  "Faithful": the Faithful preset of the Performance card (the game on its best settings), the viewer's faithful texture
+  filtering, and `render classic-world --faithful` (textures point sampled at full resolution). Nobody has looked at it:
+  no window or capture of it has been run. Built and tested in the Mobile session's own build copy (a separate clone at
+  `c2e917c98` with the Shared pin `0a7c7b7d`, the package and its thirty Resources.resw entries applied; build.ps1 -Full
+  -AnalyzerProfile Development, both targets, 0 errors). Its final text, one test corrected, was built only together
+  with a later package stacked on it (the game's frame of the 3D picture, not committed; 0 errors) and tested so: of the
+  classes it named 2,378 tests, 2,017 passed, 360 opt-in skipped and 1 failed, a source pin on another file that
+  `28c7da68e` corrected since; with `RUN_BUCKET_B=1` the Travels and classic capture classes 1,602, 1,601 passed, 0
+  failed, 1 skipped. The Full analyzer profile and the whole default suite were not run, and no other build of
+  `f3efe96ab` is recorded. The snap of 2026-11-30 (`TravelsGameSnap`: where the walk starts from the 3D eye, and the
+  Game screen panel's place) is newer than that build: it was built and tested in Mobile build 063.
 - Looked at: two windowless captures of `render classic-world` by the integrator (2026-11-15, at `4a4c1df3a`),
   Stormhold's camp (travels/dungeon/1) and Dawnstar's map 2 (travels/dungeon/2), each from its start pose. The
   integrator's words: "generated approximate geometry with source wall textures and derived flat ceiling/floor

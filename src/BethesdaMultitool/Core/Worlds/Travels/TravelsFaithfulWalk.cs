@@ -10,7 +10,10 @@ namespace BethesdaMultitool.Core.Worlds.Travels;
 /// <param name="Rgba">The 176 x 156 RGBA picture, or null when it is refused.</param>
 /// <param name="Refusal">Why there is no picture or no walk (the export's or the reader's own text), or null.</param>
 /// <param name="Step">The last move's outcome, or null for an update that moved nothing.</param>
-/// <param name="StartedAtSceneStart">Whether a carried 3D eye stood in no cell a player can stand in.</param>
+/// <param name="StartedAtSceneStart">
+///     Whether a carried 3D eye gave no place a player can stand (no usable cell in any map the scene shows, or an eye
+///     that is not finite), so the walk began where the scene starts.
+/// </param>
 /// <param name="ObjectsShown">Whether monsters, chests and people were drawn, and monsters and people blocked.</param>
 /// <param name="Pose">
 ///     The walk's matched 3D pose in the scene asked about, or null when that scene does not show the walk's map.
@@ -22,7 +25,14 @@ internal sealed record TravelsFaithfulUpdate(
     TravelsWalkStep? Step,
     bool StartedAtSceneStart,
     bool ObjectsShown,
-    CameraPose? Pose);
+    CameraPose? Pose)
+{
+    /// <summary>
+    ///     Whether a carried 3D eye stood where a player cannot stand (rock, outside every map, or a person or monster
+    ///     while they block), so the walk began at the nearest place a player can stand (<see cref="TravelsGameSnap" />).
+    /// </summary>
+    public bool StartedAtNearest { get; init; }
+}
 
 /// <summary>
 ///     The Faithful walk of one Stormhold or Dawnstar install: the walk's state, moved by <see cref="TravelsWalker" />,
@@ -102,9 +112,11 @@ internal sealed class TravelsFaithfulWalk
     }
 
     /// <summary>
-    ///     Begins the walk in a map's scene: at the 3D eye's cell and nearest facing when the eye stands in a cell that
-    ///     refuses no step (<see cref="TravelsScreenWorld.Locate" />), else where the scene starts
-    ///     (<see cref="TravelsScreenWorld.Start" />, or the nearest cell to it that refuses no step); then the picture.
+    ///     Begins the walk in a map's scene: at the snap of the 3D eye (<see cref="TravelsScreenWorld.Snap" />: the cell,
+    ///     among those that refuse no step under the objects state, whose canonical eye for the eye's nearest facing is
+    ///     nearest the eye; design d20 D16), which says so when the eye's own cell refused; with no such cell in any map
+    ///     the scene shows, or no eye, where the scene starts (<see cref="TravelsScreenWorld.Start" />, or the nearest
+    ///     cell to it that refuses no step); then the picture.
     /// </summary>
     /// <param name="sceneMapId">The map whose scene is shown.</param>
     /// <param name="eye">The 3D eye's position, or null when no camera was read.</param>
@@ -145,14 +157,18 @@ internal sealed class TravelsFaithfulWalk
         }
 
         _walker = walker;
+        TravelsWalker standing = walker;
+        Func<int, int, int, bool> usable = (mapId, x, y) =>
+            standing.Blocking(mapId, x, y, objectsShown) == TravelsWalkRefusal.None;
         var fellBack = false;
+        var nearest = false;
         TravelsWalkState? carried = null;
         if (eye is { } at)
         {
-            if (world.Locate(sceneMapId, at, forward) is { } place &&
-                walker.Blocking(place.MapId, place.X, place.Y, objectsShown) == TravelsWalkRefusal.None)
+            if (world.Snap(sceneMapId, at, forward, usable) is { } place)
             {
                 carried = TravelsWalkState.At(Game, place);
+                nearest = !(world.Locate(sceneMapId, at, forward) is { } own && usable(own.MapId, own.X, own.Y));
             }
             else
             {
@@ -176,7 +192,7 @@ internal sealed class TravelsFaithfulWalk
             }
         }
 
-        return Draw(world, sceneMapId, null, fellBack, cancellationToken);
+        return Draw(world, sceneMapId, null, fellBack, cancellationToken) with { StartedAtNearest = nearest };
     }
 
     /// <summary>One move (<see cref="TravelsWalker.Step" />), then the picture of the new state.</summary>
@@ -365,7 +381,9 @@ internal sealed class TravelsFaithfulWalk
     /// <param name="world">The world.</param>
     /// <param name="sceneMapId">The map whose scene is shown.</param>
     /// <param name="step">The move that led here, or null.</param>
-    /// <param name="fellBack">Whether a carried eye stood in no cell a player can stand in.</param>
+    /// <param name="fellBack">
+    ///     Whether a carried eye gave no place a player can stand, so the walk began at the scene start.
+    /// </param>
     /// <param name="cancellationToken">Handed to the picture.</param>
     /// <returns>The update.</returns>
     private TravelsFaithfulUpdate Draw(TravelsScreenWorld world, int sceneMapId, TravelsWalkStep? step, bool fellBack,

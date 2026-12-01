@@ -2288,9 +2288,9 @@ Creature type: {3}</value></data>
   <data name="ClassicMapHeightColors_Colorful" xml:space="preserve"><value>Colorful</value></data>
   <!-- ===== Explore > Maps, Stormhold and Dawnstar game screen (ClassicGameScreenPanel; TravelsScreenFollower) ===== -->
   <data name="ClassicMapGameScreen_Header" xml:space="preserve"><value>Game screen</value></data>
-  <data name="ClassicMapGameScreen_HelpText" xml:space="preserve"><value>The game's screen as this app rebuilds it from the game's rules, for the cell the 3D eye stands in, facing the nearest of north, east, south and west</value></data>
+  <data name="ClassicMapGameScreen_HelpText" xml:space="preserve"><value>The game's screen as this app rebuilds it from the game's rules, at the game position nearest the 3D eye where the game lets a player stand (not rock, a person or a monster), facing the nearest of north, east, south and west: with the Object cards shown, the place Original Art would open at</value></data>
   <data name="ClassicMapGameScreen_Reading" xml:space="preserve"><value>Reading the game's maps and pictures</value></data>
-  <data name="ClassicMapGameScreen_NoCell" xml:space="preserve"><value>The eye stands in no map's cell.</value></data>
+  <data name="ClassicMapGameScreen_NoCell" xml:space="preserve"><value>No map here has a cell a player could stand in.</value></data>
   <data name="ClassicMapGameScreen_Line" xml:space="preserve"><value>Map {0}, cell ({1}, {2}), facing {3}</value></data>
   <data name="ClassicMapGameScreen_North" xml:space="preserve"><value>north</value></data>
   <data name="ClassicMapGameScreen_East" xml:space="preserve"><value>east</value></data>
@@ -2321,7 +2321,8 @@ Creature type: {3}</value></data>
   <data name="ClassicMapFaithful_NoMap" xml:space="preserve"><value>this edge of the map leads to no map</value></data>
   <data name="ClassicMapFaithful_NoCell" xml:space="preserve"><value>the map beyond has no cell there</value></data>
   <data name="ClassicMapFaithful_Warped" xml:space="preserve"><value>The special cell sent the walk to map 1, as the game's step does.</value></data>
-  <data name="ClassicMapFaithful_SceneStart" xml:space="preserve"><value>The 3D eye stood in no cell a player can stand in, so the walk starts where the scene starts.</value></data>
+  <data name="ClassicMapFaithful_SceneStart" xml:space="preserve"><value>No place near the 3D eye in the maps shown lets a player stand, so the walk starts where the scene starts.</value></data>
+  <data name="ClassicMapFaithful_Nearest" xml:space="preserve"><value>The 3D eye stood where a player cannot stand, so the walk starts at the nearest place a player can stand.</value></data>
   <data name="ClassicMapFaithful_ObjectsBlock" xml:space="preserve"><value>Monsters and people block steps: the object cards are shown.</value></data>
   <data name="ClassicMapFaithful_ObjectsPass" xml:space="preserve"><value>Monsters and people do not block steps: the object cards are hidden.</value></data>
   <data name="ClassicMapFaithful_About" xml:space="preserve"><value>The view area of the game's screen as its written rules draw it, without the game's status panel, maps, overlays or messages. Steps, turns, the crossings between maps and the special cell's warp follow the game's written step rules; at an edge the game cannot cross, this app refuses the step. Not simulated: stamina, fights, chests and bags, the crystal, talk, the way back, map names, the roaming monster and Stormhold's boss healing.</value></data>
