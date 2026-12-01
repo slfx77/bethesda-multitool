@@ -1,5 +1,6 @@
 using System.Numerics;
 using BethesdaMultitool.Core.Games;
+using BethesdaMultitool.Core.Localization;
 using BethesdaMultitool.Core.Modeling.Scene.Travels;
 using BethesdaMultitool.Core.Worlds.Travels;
 using Slfx77.Multitool.Core.Presentation;
@@ -94,26 +95,63 @@ public sealed class TravelsFaithfulWalkTests
     }
 
     /// <summary>
-    ///     An eye in the camp's (0, 0), rock (1224, 100, 1224: u = v = 8), and an eye in no map's cell (-5000, 100,
-    ///     -5000) begin where the scene starts, (9, 10) north, and say so; without an eye the walk begins there too and
-    ///     says nothing. Control: a carry that kept the rock cell gives (1, 0, 0, 1).
+    ///     The texts that say where the walk began and what the game screen panel shows follow the snap (design d20 D27):
+    ///     the scene start only when no place near the eye lets a player stand, the nearest place when the eye stood where
+    ///     a player cannot, the panel at the nearest position where a player can stand. Control: the two note texts
+    ///     swapped between their keys fail both first assertions.
     /// </summary>
     [Fact]
-    public void Begin_OutOfAStandingCell_StartsWhereTheSceneStarts()
+    public void Texts_SayTheSnap()
+    {
+        Assert.Equal(
+            "No place near the 3D eye in the maps shown lets a player stand, so the walk starts where the scene starts.",
+            EnglishResources.All["ClassicMapFaithful_SceneStart"]);
+        Assert.Equal(
+            "The 3D eye stood where a player cannot stand, so the walk starts at the nearest place a player can stand.",
+            EnglishResources.All["ClassicMapFaithful_Nearest"]);
+        Assert.Equal("No map here has a cell a player could stand in.",
+            EnglishResources.All["ClassicMapGameScreen_NoCell"]);
+        Assert.StartsWith(
+            "The game's screen as this app rebuilds it from the game's rules, at the game position nearest the 3D eye " +
+            "where the game lets a player stand", EnglishResources.All["ClassicMapGameScreen_HelpText"],
+            StringComparison.Ordinal);
+    }
+
+    /// <summary>
+    ///     The walk begins at the snap of the 3D eye (design d20 D16; worked by hand over the camp's pattern, origin (8, 8),
+    ///     canonical eyes facing north at (1224 + 144 x, 1271 + 144 y)): the middle of the camp's (5, 8), rock, takes
+    ///     (4, 8) (151.5 units, against 173.6 for (4, 7) and 191 for (5, 9)) and says it moved; an eye in the front of
+    ///     (9, 10) at Z 2600 takes (9, 9) (33 units, against 111 for its own cell) and says nothing, its own cell being a
+    ///     place to stand; the canonical eye of (12, 13), a person, takes (12, 14) (144 units) with the Object cards
+    ///     shown and says it moved, and (12, 13) itself with them hidden; without an eye the walk begins where the scene
+    ///     starts, (9, 10) north, and says nothing. Controls that must fail: the old rule (the eye's own cell, else the
+    ///     scene's start) begins at (9, 10) for the rock and the person, and at (9, 10) for the front eye.
+    /// </summary>
+    [Fact]
+    public void Begin_TakesTheSnapOfTheEye()
     {
         using var install = TravelsSceneTestInstalls.StormholdJar();
         var walk = new TravelsFaithfulWalk(BethesdaGame.Stormhold, install.Root, 0);
 
-        var rock = walk.Begin(1, new Vector3(1224, 100, 1224), -Vector3.UnitZ, true, Token);
-        Assert.Equal<TravelsWalkState?>(S(1, 9, 10, 1), rock.State);
-        Assert.True(rock.StartedAtSceneStart);
+        var rock = walk.Begin(1, new Vector3(1944, 100, 2376), -Vector3.UnitZ, true, Token);
+        Assert.Equal<TravelsWalkState?>(S(1, 4, 8, 1), rock.State);
+        Assert.True(rock.StartedAtNearest);
+        Assert.False(rock.StartedAtSceneStart);
 
-        var nowhere = walk.Begin(1, new Vector3(-5000, 100, -5000), -Vector3.UnitZ, true, Token);
-        Assert.Equal<TravelsWalkState?>(S(1, 9, 10, 1), nowhere.State);
-        Assert.True(nowhere.StartedAtSceneStart);
+        var front = walk.Begin(1, new Vector3(2520, 112, 2600), -Vector3.UnitZ, true, Token);
+        Assert.Equal<TravelsWalkState?>(S(1, 9, 9, 1), front.State);
+        Assert.False(front.StartedAtNearest);
+
+        var person = walk.Begin(1, new Vector3(2952, 100, 3143), -Vector3.UnitZ, true, Token);
+        Assert.Equal<TravelsWalkState?>(S(1, 12, 14, 1), person.State);
+        Assert.True(person.StartedAtNearest);
+        var hidden = walk.Begin(1, new Vector3(2952, 100, 3143), -Vector3.UnitZ, false, Token);
+        Assert.Equal<TravelsWalkState?>(S(1, 12, 13, 1), hidden.State);
+        Assert.False(hidden.StartedAtNearest);
 
         var none = walk.Begin(1, null, -Vector3.UnitZ, true, Token);
         Assert.Equal<TravelsWalkState?>(S(1, 9, 10, 1), none.State);
+        Assert.False(none.StartedAtNearest);
         Assert.False(none.StartedAtSceneStart);
     }
 

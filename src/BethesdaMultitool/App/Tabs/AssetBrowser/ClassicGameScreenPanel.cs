@@ -18,14 +18,16 @@ namespace BethesdaMultitool;
 /// <summary>
 ///     The "Game screen" panel Explore &gt; Maps shows in the side panel's Settings for a Stormhold or Dawnstar map in
 ///     3D (<see cref="ClassicWorldMapPane" />): the view area of the game's screen as classic screen export rebuilds it
-///     from the game's rules, for the cell the 3D eye stands in and the nearest of the four facings
+///     from the game's rules, at the game position nearest the 3D eye where the game lets a player stand with the
+///     objects in place, facing the nearest of the four facings
 ///     (<see cref="TravelsScreenFollower" />), enlarged by a whole factor and point-sampled, with one line naming the
 ///     map, the cell and the facing, or the export's own refusal.
 /// </summary>
 /// <remarks>
 ///     Built in code with no XAML, as <see cref="ClassicHeightColorsPanel" /> is. It holds no interactive control: the
 ///     3D eye is its input, read about four times a second while the panel is loaded, and a new picture is drawn off
-///     the UI thread only when the eye enters another cell or turns past a diagonal. The heading has its level, the
+///     the UI thread only when the snapped place changes (<see cref="TravelsScreenFollower" />: the eye passes the
+///     midpoint between two cells' canonical eyes, or turns past a diagonal). The heading has its level, the
 ///     picture its accessible name (the line, or the heading before any place) and help text, set in code because
 ///     there is no markup for the XAML accessibility scan to read; the line is a polite live region raised when it
 ///     changes. The texts are read again when the display language changes. The picture's pixels are sized to map one

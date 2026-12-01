@@ -1,6 +1,7 @@
 using System.Collections.Immutable;
 using System.Globalization;
 using System.Numerics;
+using System.Runtime.InteropServices;
 using BethesdaMultitool.Core.Formats.Travels;
 using BethesdaMultitool.Core.Formats.Travels.Generation;
 using BethesdaMultitool.Core.Formats.Travels.View;
@@ -54,6 +55,10 @@ internal sealed class TravelsScreenWorld
 {
     /// <summary>The rule a matched pose of the Faithful walk names (<see cref="ScenePose" />).</summary>
     public const string WalkRule = "the Original Art walk's cell and facing";
+
+    // The maps beyond the passages in the order they claim a scene cell (TravelsScreenPlaces.Locate): the x edges first.
+    private static readonly TravelsEdge[] SnapOrder =
+        [TravelsEdge.West, TravelsEdge.East, TravelsEdge.North, TravelsEdge.South];
 
     private readonly Dictionary<int, TravelsSceneArt> _art = new();
     private readonly TravelsWorldInteriors _interiors;
@@ -439,6 +444,45 @@ internal sealed class TravelsScreenWorld
         }
 
         return TravelsScreenPlaces.Locate(placed, Neighbors(sceneMapId), eye, forward);
+    }
+
+    /// <summary>
+    ///     The place nearest a 3D eye in a map's scene that a test accepts (<see cref="TravelsGameSnap.Nearest" />), over
+    ///     the scene's map and the maps beyond its passages in <see cref="TravelsScreenPlaces.Locate" />'s claiming order
+    ///     (west, east, north, south), or null when the scene's map is not placed, the eye is not finite or no cell is
+    ///     accepted.
+    /// </summary>
+    /// <param name="sceneMapId">The map whose scene the eye is in.</param>
+    /// <param name="eye">The eye's world position.</param>
+    /// <param name="forward">The eye's forward direction.</param>
+    /// <param name="usable">Whether a map's cell (map id, x, y) is a place the caller accepts.</param>
+    /// <returns>The place, or null.</returns>
+    /// <exception cref="ArgumentNullException">The test is null.</exception>
+    public TravelsScreenPlace? Snap(int sceneMapId, Vector3 eye, Vector3 forward, Func<int, int, int, bool> usable)
+    {
+        ArgumentNullException.ThrowIfNull(usable);
+        if (!Layout.IsPlaced || Layout.Map(sceneMapId) is not { } placed)
+        {
+            return null;
+        }
+
+        var neighbors = Neighbors(sceneMapId);
+        var parts = new List<TravelsSnapPart>(neighbors.Count + 1)
+        {
+            new(placed.Id, placed.OriginX, placed.OriginY, placed.Size)
+        };
+        foreach (var edge in SnapOrder)
+        {
+            foreach (var neighbor in neighbors)
+            {
+                if (neighbor.Edge == edge)
+                {
+                    parts.Add(new TravelsSnapPart(neighbor.MapId, neighbor.OriginX, neighbor.OriginY, neighbor.Size));
+                }
+            }
+        }
+
+        return TravelsGameSnap.Nearest(CollectionsMarshal.AsSpan(parts), eye, forward, usable);
     }
 
     /// <summary>

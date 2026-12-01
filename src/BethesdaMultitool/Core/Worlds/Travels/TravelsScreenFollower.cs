@@ -10,7 +10,7 @@ internal enum TravelsScreenUpdateKind
     /// <summary>The same place as the last update: nothing to draw again.</summary>
     Unchanged,
 
-    /// <summary>The eye stands in no map's cell.</summary>
+    /// <summary>No map the scene shows has a cell a player could stand in (or the eye is not finite).</summary>
     NoCell,
 
     /// <summary>A picture.</summary>
@@ -29,15 +29,19 @@ internal sealed record TravelsScreenUpdate(TravelsScreenUpdateKind Kind, Travels
     string? Refusal);
 
 /// <summary>
-///     Follows the 3D eye of a Stormhold or Dawnstar scene with the game's screen: the place under the eye, then the
-///     picture classic screen export draws there (objects drawn), or its refusal. Opens the install's
-///     <see cref="TravelsScreenWorld" /> on the first update. Not thread-safe: one update at a time, off the UI thread.
+///     Follows the 3D eye of a Stormhold or Dawnstar scene with the game's screen: the game position nearest the eye
+///     where the game lets a player stand with the objects in place (<see cref="TravelsScreenWorld.Snap" /> with the
+///     game's full refusal of rock, a person or a monster, whatever the Object cards show; design d20 D16, D27), then
+///     the picture classic screen export draws there (objects drawn), which therefore never refuses the place for what
+///     the cell holds, or its refusal. With the Object cards shown, the place is the one Original Art would open at.
+///     Opens the install's <see cref="TravelsScreenWorld" /> on the first update. Not thread-safe: one update at a time, off the UI thread.
 /// </summary>
 /// <remarks>
 ///     A refusal is the exception's own message, of the kinds classic screen export prints as an error
 ///     (<see cref="InvalidOperationException" />, <see cref="InvalidDataException" />, <see cref="IOException" />,
 ///     <see cref="NotSupportedException" />), and also <see cref="UnauthorizedAccessException" />, which the command
-///     does not catch. An install that does not open is reported once and not opened again by this follower. A picture
+///     does not catch. An install that does not open, or whose maps the walker cannot take, is reported once and not
+///     tried again by this follower. A picture
 ///     that fails in any other way than cancellation or running out of memory is shown as a refusal too, with the
 ///     place, so the panel keeps the last cell's picture for a new place only when memory runs out. Opening reads the
 ///     install, generates every map and places every map's objects: the first update waits for it.
@@ -138,7 +142,22 @@ internal sealed class TravelsScreenFollower
             _world = world;
         }
 
-        var place = world.Locate(sceneMapId, eye, forward);
+        TravelsScreenPlace? place;
+        try
+        {
+            place = world.Walker is { } walker
+                ? world.Snap(sceneMapId, eye, forward,
+                    (mapId, x, y) => walker.Blocking(mapId, x, y, true) == TravelsWalkRefusal.None)
+                : null;
+        }
+        catch (ArgumentException failure)
+        {
+            // A grid of the wrong size: the walker's own text, reported once like an install that does not open.
+            _openRefusal = failure.Message;
+            _openReported = true;
+            return new TravelsScreenUpdate(TravelsScreenUpdateKind.Refused, null, null, failure.Message);
+        }
+
         if (_hasLast && place == _last)
         {
             return UnchangedUpdate;

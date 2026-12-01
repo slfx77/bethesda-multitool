@@ -757,7 +757,8 @@ internal sealed partial class ClassicFaithfulWalkView : UserControl, IDisposable
 
     /// <summary>
     ///     The note under the lines: the picture's or the walk's refusal, else the last move's refusal, else the warp,
-    ///     else the start at the scene's start; empty otherwise.
+    ///     else the start at the scene's start (no place near the 3D eye), else the start at the nearest place a player
+    ///     can stand (the eye stood where a player cannot); empty otherwise.
     /// </summary>
     /// <returns>The text.</returns>
     private string NoteText()
@@ -785,6 +786,11 @@ internal sealed partial class ClassicFaithfulWalkView : UserControl, IDisposable
         if (update.StartedAtSceneStart)
         {
             return Strings.Get("ClassicMapFaithful_SceneStart");
+        }
+
+        if (update.StartedAtNearest)
+        {
+            return Strings.Get("ClassicMapFaithful_Nearest");
         }
 
         return string.Empty;
