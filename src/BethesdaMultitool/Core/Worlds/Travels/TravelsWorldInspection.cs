@@ -219,9 +219,11 @@ internal static class TravelsWorldInspection
                 $"crosses none");
         }
 
+        // Design d20 D17: a one-way neighbor is drawn open on its facing edge too, reading the shown map's cells past it.
         var back = string.Create(culture,
-            $"its {facing} edge does not lead back to map {scene.MapId}, so the faces its own rule gives " +
-            $"stand there");
+            $"its {facing} edge does not lead back to map {scene.MapId}: neither a closing face nor a gate stands " +
+            $"there, and past it the model reads map {scene.MapId}'s cells, so a wall stands only where map " +
+            $"{scene.MapId}'s cell is rock");
         if (neighbor.Reciprocal)
         {
             back = string.Create(culture,

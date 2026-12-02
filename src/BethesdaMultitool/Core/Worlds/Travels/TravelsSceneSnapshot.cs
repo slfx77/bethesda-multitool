@@ -18,10 +18,11 @@ internal readonly record struct TravelsSnapshotPart(
 
 /// <summary>
 ///     What a Stormhold or Dawnstar map's scene holds that the UI thread's rules read (design d20 D28): the shown map,
-///     its walls' grid, its art's eye height and background picture, and the maps the scene shows beyond its passages
-///     with theirs. Immutable once published (the source hands it its own copy of the parts), and built each time the
-///     scene loads from the grids the source already keeps, so the UI thread reads it without a lock and opens no
-///     <see cref="TravelsScreenWorld" /> (which is not thread-safe and would generate every map again).
+///     its walls' grid, its art's eye height and background picture, the maps the scene shows beyond its passages
+///     with theirs, and the scene's doorway hand-off table (<see cref="HandOffs" />, D25). Immutable once published
+///     (the source hands it its own copy of the parts), and built each time the scene loads from the grids the source
+///     already keeps, so the UI thread reads it without a lock and opens no <see cref="TravelsScreenWorld" /> (which
+///     is not thread-safe and would generate every map again).
 /// </summary>
 /// <param name="Map">The shown map, placed in the layout.</param>
 /// <param name="Grid">The shown map's walls' grid.</param>
@@ -35,6 +36,12 @@ internal sealed record TravelsSceneSnapshot(
     string FloorPicture,
     IReadOnlyList<TravelsScenePart> Parts)
 {
+    /// <summary>
+    ///     The doorway hand-off table of the scene (<see cref="TravelsHandOffTable" />, design d20 D25), built with the
+    ///     snapshot; <see cref="TravelsHandOffTable.Empty" /> for a snapshot built without one.
+    /// </summary>
+    public TravelsHandOffTable HandOffs { get; init; } = TravelsHandOffTable.Empty;
+
     /// <summary>
     ///     The scene's maps in the order they claim a scene cell (<see cref="TravelsScreenPlaces.Locate" />): the shown
     ///     map, then the maps beyond its passages west, east, north and south.

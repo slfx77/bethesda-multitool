@@ -32,8 +32,10 @@ internal enum TravelsSceneEdges
 ///     <para>
 ///         <b>Who sets them.</b> Only the world view's scene of a map with its neighbors
 ///         (<c>TravelsSceneNeighbors</c>): the map shown leaves out the closing faces of every edge with a shown
-///         neighbor and keeps its gates; a shown neighbor whose facing edge leads back leaves out both on that edge. A
-///         model export never sets them, so an exported model is the map alone.
+///         neighbor and keeps its gates; a shown neighbor leaves out both on its edge facing the map shown; one whose
+///         facing edge does not lead back reads the shown map's cells past it
+///         (<c>TravelsSceneNeighbors.OneWayOutside</c>, design d20 D17). A model export never sets them, so an
+///         exported model is the map alone.
 ///     </para>
 ///     <para>
 ///         <b>Not the game's.</b> The game draws no neighbor map in 3D: across an edge its view reads the neighbor's

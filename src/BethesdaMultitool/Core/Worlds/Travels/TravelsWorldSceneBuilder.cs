@@ -103,10 +103,11 @@ internal sealed record TravelsWorldSceneResult(
 ///         <b>Neighbors</b> (<see cref="TravelsSceneNeighbors" />): each map beyond a passage stands flush
 ///         against the map's edge, its cross coordinate shifted by 8 between the hub and a dungeon (the game's step,
 ///         S5 2.1), so a hub neighbor stands 8 cells nearer than on the layout map; the map's own key then names
-///         its open edges (<see cref="TravelsWorldIds.OpenMap" />) and each neighbor's key its edge facing the map.
-///         A dungeon's walk crosses into a neighbor whose facing edge leads back
-///         (<see cref="TravelsJoinedCollision" />); the hub's walk stops at its edge, as the step puts its neighbors
-///         on two neighboring edges into one 8 x 8 square.
+///         its open edges (<see cref="TravelsWorldIds.OpenMap" />) and each neighbor's key its edge facing the map,
+///         with the shown map's id when that edge does not lead back (<see cref="TravelsWorldIds.OpenMapFrom" />).
+///         Every scene's walk crosses into every map it shows beyond a passage
+///         (<see cref="TravelsJoinedCollision" />; design d20 D17: walls block, doorways never); where the step puts
+///         two maps beyond neighboring edges of the hub into one 8 x 8 square, the walk enters neither.
 ///     </para>
 ///     <para>
 ///         <b>Background.</b> The game's background picture holds a horizon drawn for its own fixed view, which a free
@@ -177,7 +178,8 @@ internal static class TravelsWorldSceneBuilder
     /// <param name="content">The provider that resolves the instances' model keys.</param>
     /// <param name="neighbors">
     ///     The maps beyond its passages (<see cref="TravelsSceneNeighbors.Find" />), with their grids and wall
-    ///     heights (their eye heights and pictures are for the lens's snapshot; the scene does not read them).
+    ///     heights (their eye heights and pictures are for the lens's snapshot; the scene does not read them); the
+    ///     walk joins every one of them.
     /// </param>
     /// <param name="gameLens">Whether the source draws the game's depth scale (a level, unturned start eye).</param>
     /// <param name="background">
@@ -185,7 +187,10 @@ internal static class TravelsWorldSceneBuilder
     /// </param>
     /// <returns>The scene.</returns>
     /// <exception cref="ArgumentNullException">An argument, a part, or its neighbor or grid is null.</exception>
-    /// <exception cref="ArgumentException">A grid is not its map's size.</exception>
+    /// <exception cref="ArgumentException">
+    ///     A grid is not its map's size, or a neighbor whose facing edge does not lead back is the map itself
+    ///     (<see cref="TravelsWorldIds.OpenMapFrom" />).
+    /// </exception>
     /// <exception cref="ArgumentOutOfRangeException">
     ///     Another game, or a part's wall height is not positive and finite.
     /// </exception>
@@ -244,15 +249,14 @@ internal static class TravelsWorldSceneBuilder
             var at = new Vector3(TravelsSceneUnits.CellUnits * neighbor.OriginX, 0f,
                 TravelsSceneUnits.CellUnits * neighbor.OriginY);
             var span = (float)TravelsSceneUnits.CellUnits * neighbor.Size;
-            instances.Add(new WorldSceneInstance(TravelsWorldLegend.MapElement(neighbor.MapId), neighbor.ModelKey,
-                Matrix4x4.CreateTranslation(at),
+            instances.Add(new WorldSceneInstance(TravelsWorldLegend.MapElement(neighbor.MapId),
+                neighbor.ModelKey(map.Id), Matrix4x4.CreateTranslation(at),
                 new Bounds3(Vector3.Zero, new Vector3(span, part.WallHeight, span))));
             var collision = new TravelsGridCollision(part.Grid, at, part.WallHeight);
             bounds = TravelsJoinedCollision.Union(bounds, collision.Bounds);
-            if (!map.IsHub && neighbor.Reciprocal)
-            {
-                walked.Add(collision);
-            }
+
+            // Design d20 D17: every shown neighbor is walked, the hub's and a one-way neighbor included.
+            walked.Add(collision);
         }
 
         ICameraCollisionProvider walk = own;

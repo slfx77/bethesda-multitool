@@ -6,8 +6,9 @@ using Xunit;
 namespace BethesdaMultitool.Tests.Core.Worlds.Travels;
 
 /// <summary>
-///     The walk collision of a dungeon's scene with the maps beyond its passages
-///     (<see cref="TravelsJoinedCollision" />, TRAVELS-3D D6), over two hand grids that touch flush.
+///     The walk collision of a map's scene with the maps beyond its passages
+///     (<see cref="TravelsJoinedCollision" />, TRAVELS-3D D6; design d20 D17), over two hand grids that touch flush
+///     and two that overlap at a corner.
 /// </summary>
 /// <remarks>
 ///     <para>
@@ -22,6 +23,12 @@ public sealed class TravelsJoinedCollisionTests
     private static readonly byte[] ACells = [1, 1, 1, 1, 1, 1, 1, 0, 1];
 
     private static readonly byte[] BCells = [1, 0, 1, 1, 0, 1, 1, 1, 1];
+
+    // Nine open cells (value 0 is open floor).
+    private static readonly byte[] AllOpen = [0, 0, 0, 0, 0, 0, 0, 0, 0];
+
+    // All open but (0, 0) (byte 3 x 0 + 0 = 0), rock.
+    private static readonly byte[] RockAtOrigin = [1, 0, 0, 0, 0, 0, 0, 0, 0];
 
     /// <summary>
     ///     The joined bounds are (0, 0, 0) to (864, 120, 432); X 432 belongs to B, 431.5 to A, 864 to none
@@ -69,6 +76,49 @@ public sealed class TravelsJoinedCollisionTests
         List<TravelsGridCollision> shifted = [a, south];
         Assert.Equal(Vector3.Zero, new TravelsJoinedCollision(shifted)
             .ResolveHorizontal(inA, new Vector3(144, 0, 0), Vector3.UnitY, token));
+    }
+
+    /// <summary>
+    ///     Design d20 D17: a point two joined parts hold is no place to stand. <b>A</b>: 3 x 3 all open at
+    ///     (0, 0, 0), walls 100 high (X and Z 0 to 432); <b>B</b>: 3 x 3 all open at (288, 0, 288), walls 120 high (X
+    ///     and Z 288 to 720), so A's (2, 2) and B's (0, 0) are one square, X and Z 288 to 432. A body at (216, 216)
+    ///     stands clear (A only); at (360, 216) too (its corners at Z 192 and 240 lie north of B, in A's (2, 1)); at
+    ///     (360, 360) not (every corner lies in both parts); at (504, 504) it does (B only, its (1, 1)). From
+    ///     (216, 50, 216) a move of (144, 0, 144) is refused whole and its X slide taken: (144, 0, 0). The ground and
+    ///     the ceiling still read the first part: <see cref="TravelsJoinedCollision.PartAt" /> at (360, 360) is A, and
+    ///     the ceiling at (360, 50, 360) is A's 100. The two holders are counted by their bounds, rock included: with
+    ///     <b>B'</b>, B with its (0, 0) rock, A and B' still refuse the body at (360, 360), though only A's cell there is
+    ///     walkable. Controls that must fail, production code only: each part alone admits the same body at (360, 360)
+    ///     (A's (2, 2) and B's (0, 0) are open), so only the overlap refuses it; the committed rule, which read the first
+    ///     part that holds a corner, admitted it as A alone does, with B and with B'; and a rule that counted only the
+    ///     holders whose cell is walkable would find one, A, under each corner with B' and admit the body there.
+    /// </summary>
+    [Fact]
+    public void Joined_RefusesAPointTwoPartsHold()
+    {
+        var token = TestContext.Current.CancellationToken;
+        var a = new TravelsGridCollision(new TravelsInteriorGrid(3, AllOpen), Vector3.Zero, 100);
+        var b = new TravelsGridCollision(new TravelsInteriorGrid(3, AllOpen), new Vector3(288, 0, 288), 120);
+        List<TravelsGridCollision> parts = [a, b];
+        var joined = new TravelsJoinedCollision(parts);
+
+        Assert.True(joined.IsClear(216, 216));
+        Assert.True(joined.IsClear(360, 216));
+        Assert.False(joined.IsClear(360, 360));
+        Assert.True(joined.IsClear(504, 504));
+        Assert.Equal(new Vector3(144, 0, 0),
+            joined.ResolveHorizontal(new Vector3(216, 50, 216), new Vector3(144, 0, 144), Vector3.UnitY, token));
+        Assert.Same(a, joined.PartAt(360, 360));
+        Assert.Equal(100f, joined.SampleCeiling(new Vector3(360, 50, 360), Vector3.UnitY, token));
+
+        var rockB = new TravelsGridCollision(new TravelsInteriorGrid(3, RockAtOrigin), new Vector3(288, 0, 288), 120);
+        List<TravelsGridCollision> withRock = [a, rockB];
+        Assert.False(new TravelsJoinedCollision(withRock).IsClear(360, 360));
+
+        List<TravelsGridCollision> onlyA = [a];
+        List<TravelsGridCollision> onlyB = [b];
+        Assert.True(new TravelsJoinedCollision(onlyA).IsClear(360, 360));
+        Assert.True(new TravelsJoinedCollision(onlyB).IsClear(360, 360));
     }
 
     /// <summary>
