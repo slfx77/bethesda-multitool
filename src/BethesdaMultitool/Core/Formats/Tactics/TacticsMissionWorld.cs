@@ -429,7 +429,10 @@ internal sealed class TacticsMissionWorld
     public IReadOnlyList<string> VariableValues { get; private set; } = [];
 
     /// <summary>Speech nodes in the speech list.</summary>
-    public int SpeechNodeCount { get; private set; }
+    public int SpeechNodeCount => SpeechNodes.Count;
+
+    /// <summary>The speech list's nodes in stored order, with their rows (<see cref="TacticsSpeechNode" />).</summary>
+    public IReadOnlyList<TacticsSpeechNode> SpeechNodes { get; private set; } = [];
 
     /// <summary>Minimap objective (<c>&lt;mnob&gt;</c>) names.</summary>
     public IReadOnlyList<string> Objectives { get; private set; } = [];
@@ -898,7 +901,12 @@ internal sealed class TacticsMissionWorld
         VariableValues = Strings(r, "variable value");
     }
 
-    /// <summary><c>FUN_004fb880</c> + <c>FUN_004ff080</c> — the row's third string on v2 and the trailing one on v&gt;2 are the dropped blocks.</summary>
+    /// <summary>
+    ///     <c>FUN_004fb880</c> + <c>FUN_004ff080</c> — the row's third string on v2 and the trailing one on v&gt;2 are
+    ///     the dropped blocks. Each node is kept (TAC-SPEECH): the mode byte (+0), the name (+1), six rows of key (+5 +
+    ///     4i) and event (+0x1d + 4i), and the default event (+0x35): the trailing string on v&gt;2; on v2 each row's
+    ///     third string is read INTO that same field (<c>0x4ff1a4</c>), so the last row's survives; none on v1.
+    /// </summary>
     private void ReadSpeechList(TacticsCursor r)
     {
         var at = r.Position;
@@ -910,28 +918,35 @@ internal sealed class TacticsMissionWorld
 
         r.Position += list.BodyOffset;
         var count = r.Count(MaximumCount, "speech node");
-        SpeechNodeCount = count;
+        var nodes = new List<TacticsSpeechNode>(count);
         for (var i = 0; i < count; i++)
         {
             var chunk = r.Tag("speech_node");
             var version = ParseVersion(r, chunk);
-            r.U8();
-            r.String();
-            for (var row = 0; row < 6; row++)
+            var mode = r.U8();
+            var name = r.String();
+            var rows = new TacticsSpeechRow[TacticsSpeechNode.RowCount];
+            var defaultEvent = string.Empty;
+            for (var row = 0; row < TacticsSpeechNode.RowCount; row++)
             {
-                r.String();
-                r.String();
+                var key = r.String();
+                var rowEvent = r.String();
+                rows[row] = new TacticsSpeechRow(key, rowEvent);
                 if (version == 2)
                 {
-                    r.String();
+                    defaultEvent = r.String();
                 }
             }
 
             if (version > 2)
             {
-                r.String();
+                defaultEvent = r.String();
             }
+
+            nodes.Add(new TacticsSpeechNode(version, mode, name, rows, defaultEvent));
         }
+
+        SpeechNodes = nodes;
     }
 
     /// <summary><c>FUN_004fe280</c>: 8 raw, name, two u32, and the version-gated u32 Ghidra dropped.</summary>

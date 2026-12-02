@@ -6,9 +6,9 @@ namespace BethesdaMultitool.Core.EsmView.Dialogue;
 /// <summary>
 ///     A classic install's conversations as the Dialogue tab shows them (BS-TALK-VIEW-2): a projection onto the tab's own
 ///     tree, its rows and topics holding <see cref="ClassicDialogueLine" /> and <see cref="ClassicDialogueTopic" />,
-///     every id a view id (0xFF000000 up), no record made. FalloutDialogueView (Fallout, Fallout 2) and
-///     BattlespireDialogueView implement it; the tab keeps one (AnalysisSessionState.DialogueClassic) and asks it
-///     nothing else.
+///     every id a view id (0xFF000000 up), no record made. FalloutDialogueView (Fallout, Fallout 2),
+///     BattlespireDialogueView and TacticsDialogueView (Fallout Tactics, TAC-SPEECH) implement it; the tab keeps one
+///     (AnalysisSessionState.DialogueClassic) and asks it nothing else.
 /// </summary>
 internal interface IClassicDialogueView
 {

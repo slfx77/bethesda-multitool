@@ -392,6 +392,7 @@
     <value>Reading the conversations of this install's scripts, prototypes and maps...</value>
   </data>
   <data name="Status_ReadingBattlespireConversations" xml:space="preserve"><value>Reading the conversations of this install's talk tables and levels...</value></data>
+  <data name="Status_ReadingTacticsSpeech" xml:space="preserve"><value>Reading the speech of this install's missions...</value></data>
   <data name="Empty_RunAnalysisForDialogues" xml:space="preserve">
     <value>Run analysis on an ESM or DMP file to view dialogues</value>
   </data>
@@ -3144,11 +3145,11 @@ Creature type: {3}</value></data>
   <data name="Cli_DialogueSpeakCommand_Create_Description_Help_12" xml:space="preserve"><value>Directory for speech-frames.json and one PNG per sample; omitted writes the JSON to standard output</value></data>
   <data name="Cli_DialogueSpeakCommand_Create_Description_Help_13" xml:space="preserve"><value>The square PNG edge in pixels, 32 to 4096 (default 512)</value></data>
   <data name="Cli_DialogueStatsCommand_CreateStatsCommand_command_Help" xml:space="preserve"><value>Show dialogue parse statistics and what the GUI's Quest picker reaches (quests, shared topics and lines under a quest node)</value></data>
-  <data name="Cli_DialogueStatsCommand_CreateStatsCommand_inputArg_Help" xml:space="preserve"><value>Path to ESM or DMP file, or a Fallout or Fallout 2 install or its data folder (the counts of its scripts' conversations), or a Battlespire install or its GAMEDATA folder (the counts of its talk tables' conversations)</value></data>
+  <data name="Cli_DialogueStatsCommand_CreateStatsCommand_inputArg_Help" xml:space="preserve"><value>Path to ESM or DMP file, or a Fallout or Fallout 2 install or its data folder (the counts of its scripts' conversations), or a Battlespire install or its GAMEDATA folder (the counts of its talk tables' conversations), or a Fallout Tactics install or its core folder (the counts of its missions' speech)</value></data>
   <data name="Cli_DialogueTreeCommand_CreateTreeCommand_command_Help" xml:space="preserve"><value>Show dialogue tree hierarchy</value></data>
-  <data name="Cli_DialogueTreeCommand_CreateTreeCommand_inputArg_Help" xml:space="preserve"><value>Path to ESM or DMP file, Morrowind's Data Files folder, or a Fallout or Fallout 2 install or its data folder (its scripts' conversations), or a Battlespire install or its GAMEDATA folder (its talk tables' conversations)</value></data>
+  <data name="Cli_DialogueTreeCommand_CreateTreeCommand_inputArg_Help" xml:space="preserve"><value>Path to ESM or DMP file, Morrowind's Data Files folder, or a Fallout or Fallout 2 install or its data folder (its scripts' conversations), or a Battlespire install or its GAMEDATA folder (its talk tables' conversations), or a Fallout Tactics install or its core folder (its missions' speech)</value></data>
   <data name="Cli_DialogueTreeCommand_CreateTreeCommand_limitOpt_Help" xml:space="preserve"><value>Limit number of quests shown</value></data>
-  <data name="Cli_DialogueTreeCommand_CreateTreeCommand_questOpt_Help" xml:space="preserve"><value>Filter by quest FormID (hex, e.g. 0x12345): the quest as the Quest picker lists it, in the picker's order, each topic (shared ones included) with that quest's lines only, also under Links to; a linked topic the quest does not list prints in full, as before. For a Fallout or Fallout 2 install: one script by its file name (KILLIAN), with each row's whole condition. For a Battlespire install: one talker by its prefix (SK1).</value></data>
+  <data name="Cli_DialogueTreeCommand_CreateTreeCommand_questOpt_Help" xml:space="preserve"><value>Filter by quest FormID (hex, e.g. 0x12345): the quest as the Quest picker lists it, in the picker's order, each topic (shared ones included) with that quest's lines only, also under Links to; a linked topic the quest does not list prints in full, as before. For a Fallout or Fallout 2 install: one script by its file name (KILLIAN), with each row's whole condition. For a Battlespire install: one talker by its prefix (SK1). For a Fallout Tactics install: one mission by its file stem (bunker01).</value></data>
   <data name="Cli_DialogueTreeCommand_CreateTreeCommand_outputOpt_Help" xml:space="preserve"><value>Output file path</value></data>
   <data name="Cli_DialogueTreeCommand_CreateNpcCommand_command_Help" xml:space="preserve"><value>Browse dialogue by NPC</value></data>
   <data name="Cli_DialogueTreeCommand_CreateNpcCommand_inputArg_Help" xml:space="preserve"><value>Path to ESM or DMP file, or Morrowind's Data Files folder</value></data>
@@ -3398,6 +3399,96 @@ Creature type: {3}</value></data>
   <data name="Dialogue_Battlespire_Writer_Object" xml:space="preserve"><value>set by using {0} on {1}</value></data>
   <data name="Dialogue_Battlespire_Writer_Reply" xml:space="preserve"><value>set by {0} ({1})</value></data>
   <data name="Dialogue_Battlespire_Writer_Unoffered" xml:space="preserve"><value>set by {0} ({1}), a line no step offers</value></data>
+  <data name="Dialogue_Tactics_Action_ClearClick" xml:space="preserve"><value>Set Click Speech of {0} to none</value></data>
+  <data name="Dialogue_Tactics_Action_ClearRandom" xml:space="preserve"><value>Set Random Speech of {0} to none</value></data>
+  <data name="Dialogue_Tactics_Action_Force" xml:space="preserve"><value>Force Speech of {0}: {1}</value></data>
+  <data name="Dialogue_Tactics_Action_Other" xml:space="preserve"><value>1 other action</value></data>
+  <data name="Dialogue_Tactics_Action_Others" xml:space="preserve"><value>{0} other actions</value></data>
+  <data name="Dialogue_Tactics_Action_SetClick" xml:space="preserve"><value>Set Click Speech of {0} to {1}</value></data>
+  <data name="Dialogue_Tactics_Action_SetRandom" xml:space="preserve"><value>Set Random Speech of {0} to {1}</value></data>
+  <data name="Dialogue_Tactics_AlsoTests" xml:space="preserve"><value>{0}; the trigger also tests: {1}</value></data>
+  <data name="Dialogue_Tactics_Browse_Mission" xml:space="preserve"><value>Mission</value></data>
+  <data name="Dialogue_Tactics_Count_Briefing" xml:space="preserve"><value>Read after the mission loads</value></data>
+  <data name="Dialogue_Tactics_Count_DebriefOne" xml:space="preserve"><value>1 debrief text</value></data>
+  <data name="Dialogue_Tactics_Count_Debriefs" xml:space="preserve"><value>{0} debrief texts, shown together in the debriefing window</value></data>
+  <data name="Dialogue_Tactics_Count_None" xml:space="preserve"><value>No row has a line: the game plays nothing</value></data>
+  <data name="Dialogue_Tactics_Count_One" xml:space="preserve"><value>1 line</value></data>
+  <data name="Dialogue_Tactics_Count_Random" xml:space="preserve"><value>{0} lines, one chosen at random</value></data>
+  <data name="Dialogue_Tactics_Count_WorldTextOne" xml:space="preserve"><value>1 world text, shown by its trigger</value></data>
+  <data name="Dialogue_Tactics_Count_WorldTexts" xml:space="preserve"><value>{0} world texts, each shown by its trigger</value></data>
+  <data name="Dialogue_Tactics_Detail_AnsweredBy" xml:space="preserve"><value>Answered by</value></data>
+  <data name="Dialogue_Tactics_Detail_Blocking" xml:space="preserve"><value>Blocking</value></data>
+  <data name="Dialogue_Tactics_Detail_CleanVoice" xml:space="preserve"><value>With the language filter</value></data>
+  <data name="Dialogue_Tactics_Detail_Count" xml:space="preserve"><value>Texts</value></data>
+  <data name="Dialogue_Tactics_Detail_DefaultEvent" xml:space="preserve"><value>Default event</value></data>
+  <data name="Dialogue_Tactics_Detail_Event" xml:space="preserve"><value>Event posted</value></data>
+  <data name="Dialogue_Tactics_Detail_Key" xml:space="preserve"><value>Key</value></data>
+  <data name="Dialogue_Tactics_Detail_Mission" xml:space="preserve"><value>Mission</value></data>
+  <data name="Dialogue_Tactics_Detail_Mode" xml:space="preserve"><value>Mode</value></data>
+  <data name="Dialogue_Tactics_Detail_Node" xml:space="preserve"><value>Speech node</value></data>
+  <data name="Dialogue_Tactics_Detail_Position" xml:space="preserve"><value>Position</value></data>
+  <data name="Dialogue_Tactics_Detail_Reached" xml:space="preserve"><value>Reached by</value></data>
+  <data name="Dialogue_Tactics_Detail_Rows" xml:space="preserve"><value>Rows</value></data>
+  <data name="Dialogue_Tactics_Detail_Slot" xml:space="preserve"><value>Row</value></data>
+  <data name="Dialogue_Tactics_Detail_Source" xml:space="preserve"><value>Line from</value></data>
+  <data name="Dialogue_Tactics_Detail_SpeechFile" xml:space="preserve"><value>Speech file</value></data>
+  <data name="Dialogue_Tactics_Detail_Title" xml:space="preserve"><value>Title</value></data>
+  <data name="Dialogue_Tactics_Detail_Trigger" xml:space="preserve"><value>Trigger</value></data>
+  <data name="Dialogue_Tactics_Detail_Voice" xml:space="preserve"><value>Voice</value></data>
+  <data name="Dialogue_Tactics_End_Event" xml:space="preserve"><value>When chosen, it posts the event {0}; no trigger of this mission answers it.</value></data>
+  <data name="Dialogue_Tactics_End_EventMany" xml:space="preserve"><value>When chosen, it posts the event {0}, which {1} triggers answer.</value></data>
+  <data name="Dialogue_Tactics_End_EventOne" xml:space="preserve"><value>When chosen, it posts the event {0}, which {1} answers.</value></data>
+  <data name="Dialogue_Tactics_End_NoEvent" xml:space="preserve"><value>When chosen, it posts no event.</value></data>
+  <data name="Dialogue_Tactics_Event_Shifted" xml:space="preserve"><value>{0}: the game reads the event of row {1} (this row's place among the rows with a line), not of row {2}, which holds {3}</value></data>
+  <data name="Dialogue_Tactics_Mode_Floating" xml:space="preserve"><value>Floating</value></data>
+  <data name="Dialogue_Tactics_Mode_Other" xml:space="preserve"><value>mode {0}</value></data>
+  <data name="Dialogue_Tactics_Mode_Windowed" xml:space="preserve"><value>Windowed</value></data>
+  <data name="Dialogue_Tactics_None" xml:space="preserve"><value>none</value></data>
+  <data name="Dialogue_Tactics_Note_Empty" xml:space="preserve"><value>No row of this node names a key: the game plays nothing.</value></data>
+  <data name="Dialogue_Tactics_Note_EmptyLine" xml:space="preserve"><value>The speech files give {0} an empty line: the game never chooses this row.</value></data>
+  <data name="Dialogue_Tactics_Note_EmptyText" xml:space="preserve"><value>The speech files give {0} an empty line.</value></data>
+  <data name="Dialogue_Tactics_Note_NoLine" xml:space="preserve"><value>The speech files give {0} no line: the game never chooses this row.</value></data>
+  <data name="Dialogue_Tactics_Note_NoText" xml:space="preserve"><value>The speech files give {0} no line.</value></data>
+  <data name="Dialogue_Tactics_Order_Briefing" xml:space="preserve"><value>The briefing is the first key, in the speech files' key order, that holds both MISSION_ and _BRIEF. The game reads it after the mission loads and logs it in the Pip-Boy under mission_Brief; its voice file is the speech file's stem followed by _BRIEF.mp3, in the same folder (MIS_01_Speech_BRIEF.mp3 for MIS_01_Speech.txt).</value></data>
+  <data name="Dialogue_Tactics_Order_Debrief" xml:space="preserve"><value>Each Add text to Debrief text list action of the mission's triggers, listed in stored trigger and action order. In the game the list fills as those triggers fire; whether the debriefing window orders its lines by that firing order or by each action's stored Position is not read. Display Debrief window and text shows the list's lines joined by blank lines under title_debrief, with no voice.</value></data>
+  <data name="Dialogue_Tactics_Order_Floating" xml:space="preserve"><value>Floating, as BOS.exe plays it: one row chosen at random among the rows whose key has a line (a row without one is never chosen); its line floats over the unit, with no voice and no window; then the event is posted. The player never chooses a line.</value></data>
+  <data name="Dialogue_Tactics_Order_Mode" xml:space="preserve"><value>This node's mode byte is neither 0 (Floating) nor 1 (Windowed): which way the game plays it is not read.</value></data>
+  <data name="Dialogue_Tactics_Order_Windowed" xml:space="preserve"><value>Windowed, as BOS.exe plays it: one row chosen at random among the rows whose key has a line (a row without one is never chosen); its line in the speech window with its key's voice file (the key and .mp3, in the speech file's folder), logged in the Pip-Boy, the game paused until DONE is clicked; then the event is posted. The player never chooses a line.</value></data>
+  <data name="Dialogue_Tactics_Order_WorldTexts" xml:space="preserve"><value>Each Display World Text action of the mission's triggers, listed in stored trigger and action order (the game shows each when its trigger fires, an order not read here): its line in a window titled by the line of title_ and its key, with its key's voice file; the game pauses until the window closes.</value></data>
+  <data name="Dialogue_Tactics_Reach_Blocking" xml:space="preserve"><value>{0}; its stored blocking changes nothing, as Force Speech never waits</value></data>
+  <data name="Dialogue_Tactics_Reach_Click" xml:space="preserve"><value>Click Speech of {0} (entity slot {1}): played when the player talks to it</value></data>
+  <data name="Dialogue_Tactics_Reach_Force" xml:space="preserve"><value>Force Speech by {0}, unit {1}</value></data>
+  <data name="Dialogue_Tactics_Reach_ForceFloating" xml:space="preserve"><value>Force Speech by {0}, unit {1}: played for every one of its units</value></data>
+  <data name="Dialogue_Tactics_Reach_ForceWindowed" xml:space="preserve"><value>Force Speech by {0}, unit {1}: played for the first of its units that speaks</value></data>
+  <data name="Dialogue_Tactics_Reach_NeverBarked" xml:space="preserve"><value>{0} (never played: an idle unit barks Floating nodes only)</value></data>
+  <data name="Dialogue_Tactics_Reach_None" xml:space="preserve"><value>nothing in this mission names this node (a unit's template may; templates are not read here)</value></data>
+  <data name="Dialogue_Tactics_Reach_Random" xml:space="preserve"><value>Random Speech of {0} (entity slot {1}): barked while it idles</value></data>
+  <data name="Dialogue_Tactics_Reach_RandomWindowed" xml:space="preserve"><value>Random Speech of {0} (entity slot {1}): never played, as an idle unit barks Floating nodes only</value></data>
+  <data name="Dialogue_Tactics_Reach_SetClick" xml:space="preserve"><value>Set as the Click Speech of {1} by {0}</value></data>
+  <data name="Dialogue_Tactics_Reach_SetClickWhen" xml:space="preserve"><value>Set as the Click Speech of {1} by {0}, when Speech Occured: {2}</value></data>
+  <data name="Dialogue_Tactics_Reach_SetRandom" xml:space="preserve"><value>Set as the Random Speech of {1} by {0}</value></data>
+  <data name="Dialogue_Tactics_Reach_SetRandomWhen" xml:space="preserve"><value>Set as the Random Speech of {1} by {0}, when Speech Occured: {2}</value></data>
+  <data name="Dialogue_Tactics_ReadFailed" xml:space="preserve"><value>Reading the missions' speech failed: {0}</value></data>
+  <data name="Dialogue_Tactics_RowsValue" xml:space="preserve"><value>{0} rows: {1} with a line, {2} without</value></data>
+  <data name="Dialogue_Tactics_SlotValue" xml:space="preserve"><value>Random {0}</value></data>
+  <data name="Dialogue_Tactics_Source_None" xml:space="preserve"><value>no speech file defines it</value></data>
+  <data name="Dialogue_Tactics_Speaker_Missions" xml:space="preserve"><value>{0} missions</value></data>
+  <data name="Dialogue_Tactics_Speaker_NoUnit" xml:space="preserve"><value>{0}; the mission names no unit that plays this node</value></data>
+  <data name="Dialogue_Tactics_SpeechFile_Missing" xml:space="preserve"><value>{0} (the mount holds no such file)</value></data>
+  <data name="Dialogue_Tactics_Title_None" xml:space="preserve"><value>the speech files give {0} no line: the game then takes title_success or title_failure when the key holds success or fail (how it compares case is not read)</value></data>
+  <data name="Dialogue_Tactics_Topic_Briefing" xml:space="preserve"><value>Briefing</value></data>
+  <data name="Dialogue_Tactics_Topic_Debrief" xml:space="preserve"><value>Debriefing</value></data>
+  <data name="Dialogue_Tactics_Topic_WorldTexts" xml:space="preserve"><value>World texts</value></data>
+  <data name="Dialogue_Tactics_Trigger" xml:space="preserve"><value>trigger {0} "{1}"</value></data>
+  <data name="Dialogue_Tactics_TriggerValue" xml:space="preserve"><value>{0}: {1}</value></data>
+  <data name="Dialogue_Tactics_Voice_Debrief" xml:space="preserve"><value>none: the debriefing window plays no voice</value></data>
+  <data name="Dialogue_Tactics_Voice_Floating" xml:space="preserve"><value>none: a Floating line is never voiced</value></data>
+  <data name="Dialogue_Tactics_Voice_Missing" xml:space="preserve"><value>none: the mount holds no {0}, so the game plays nothing</value></data>
+  <data name="Dialogue_Tactics_Voice_Unplayed" xml:space="preserve"><value>none: a Floating line is never voiced ({0} lies beside it, never played)</value></data>
+  <data name="Dialogue_Tactics_Window_Briefing" xml:space="preserve"><value>Mission briefing</value></data>
+  <data name="Dialogue_Tactics_Window_Debrief" xml:space="preserve"><value>Debriefing window</value></data>
+  <data name="Dialogue_Tactics_Window_WorldText" xml:space="preserve"><value>World text window</value></data>
+  <data name="Dialogue_Tactics_Yes" xml:space="preserve"><value>yes</value></data>
   <data name="Cli_FalloutDialogue_Game1" xml:space="preserve"><value>Fallout</value></data>
   <data name="Cli_FalloutDialogue_Game2" xml:space="preserve"><value>Fallout 2</value></data>
   <data name="Cli_FalloutDialogue_ScriptListed" xml:space="preserve"><value>Script {0}  list {1}  {2}  ({3})</value></data>
@@ -3447,6 +3538,16 @@ Creature type: {3}</value></data>
   <data name="Cli_BattlespireDialogue_Step" xml:space="preserve"><value>{0}: {1}</value></data>
   <data name="Cli_BattlespireDialogue_Talker" xml:space="preserve"><value>{0}: {1} and {2}</value></data>
   <data name="Cli_BattlespireDialogue_Written" xml:space="preserve"><value>Dialogue tree written to: {0}</value></data>
+  <data name="Cli_TacticsDialogue_Mission" xml:space="preserve"><value>{0}: {1}, speech file {2}</value></data>
+  <data name="Cli_TacticsDialogue_NoMission" xml:space="preserve"><value>No mission named {0} in this install (a mission file's stem such as bunker01, ignoring case); nothing was written.</value></data>
+  <data name="Cli_TacticsDialogue_Node" xml:space="preserve"><value>{0} ({1}; {2})</value></data>
+  <data name="Cli_TacticsDialogue_OutputExists" xml:space="preserve"><value>Output already exists: {0}; nothing was written.</value></data>
+  <data name="Cli_TacticsDialogue_Reading" xml:space="preserve"><value>Reading the missions of Fallout Tactics at {0}...</value></data>
+  <data name="Cli_TacticsDialogue_Row" xml:space="preserve"><value>{0}. {1}: {2}</value></data>
+  <data name="Cli_TacticsDialogue_StatsHeader" xml:space="preserve"><value>Fallout Tactics at {0}: missions mounted: {1:N0}; with speech: {2:N0}; speech nodes: {3:N0} (Floating {4:N0}, Windowed {5:N0})</value></data>
+  <data name="Cli_TacticsDialogue_StatsRows" xml:space="preserve"><value>Rows: {0:N0}; with a line: {1:N0}; with no line, never chosen: {2:N0}; Windowed rows: {3:N0}, with a voice file: {4:N0}</value></data>
+  <data name="Cli_TacticsDialogue_StatsTexts" xml:space="preserve"><value>Briefings: {0:N0}; world texts: {1:N0}; debrief texts: {2:N0}; nodes nothing in their mission names: {3:N0}</value></data>
+  <data name="Cli_TacticsDialogue_Written" xml:space="preserve"><value>Dialogue tree written to: {0}</value></data>
   <data name="Cli_DialogueUnattributedCommand_CreateUnattributedCommand_command_Help" xml:space="preserve"><value>Analyze dialogue lines with no speaker attribution</value></data>
   <data name="Cli_DialogueUnattributedCommand_CreateUnattributedCommand_inputArg_Help" xml:space="preserve"><value>Path to ESM or DMP file</value></data>
   <data name="Cli_DialogueUnattributedCommand_CreateUnattributedCommand_limitOpt_Help" xml:space="preserve"><value>Max sample lines to show</value></data>

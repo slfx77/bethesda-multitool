@@ -214,10 +214,11 @@ internal static class DialogueStepRules
     ///     Whether the player says the topic's prompt, by the kind field each game's reader fills; null where it is
     ///     not read. Morrowind: a Choice step, else the DIAL type (a Regular Topic only). Oblivion, Fallout 3, New
     ///     Vegas: DATA byte 0 (0 Topic: yes; 2, 4, 5, 6, 7: no; 1 Conversation and 3 Persuasion not read; a GREETING
-    ///     topic never). Skyrim: not by kind (Draw keeps its authored-wording rule). Fallout, Fallout 2 and
-    ///     Battlespire: the view topic says it (ClassicDialogueTopic.PlayerSpeaks): a Fallout option and a Battlespire
-    ///     reply are the player's chosen line; a step, a start list and a run-time candidate never draw a player line
-    ///     (F12-DIALOGUE-GUI section 3, BS-TALK-VIEW-2). Fallout 4, Fallout 76, Starfield and the others: not read.
+    ///     topic never). Skyrim: not by kind (Draw keeps its authored-wording rule). Fallout, Fallout 2, Battlespire
+    ///     and Fallout Tactics: the view topic says it (ClassicDialogueTopic.PlayerSpeaks): a Fallout option and a
+    ///     Battlespire reply are the player's chosen line; a step, a start list, a run-time candidate and every Tactics
+    ///     topic never draw a player line (F12-DIALOGUE-GUI section 3, BS-TALK-VIEW-2, TAC-SPEECH). Fallout 4, Fallout
+    ///     76, Starfield and the others: not read.
     /// </summary>
     internal static bool? PlayerSpeaks(TopicDialogueNode topic, BethesdaGame game)
     {
@@ -227,8 +228,8 @@ internal static class DialogueStepRules
             BethesdaGame.Morrowind => Tes3PlayerSpeaks(topic),
             BethesdaGame.Oblivion or BethesdaGame.Fallout3 or BethesdaGame.FalloutNewVegas =>
                 Tes4PlayerSpeaks(topic.Topic),
-            BethesdaGame.Fallout1 or BethesdaGame.Fallout2 or BethesdaGame.Battlespire =>
-                topic.Topic?.Classic?.PlayerSpeaks == true,
+            BethesdaGame.Fallout1 or BethesdaGame.Fallout2 or BethesdaGame.Battlespire
+                or BethesdaGame.FalloutTactics => topic.Topic?.Classic?.PlayerSpeaks == true,
             _ => null
         };
     }
