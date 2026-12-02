@@ -114,12 +114,10 @@ internal static class FalloutScriptPreviewSource
         if (located.InstallRoot is { } root)
         {
             using var install = FalloutScriptInstall.Open(located.Game, root);
-            return new FalloutScriptPreview(FalloutScriptPreviewOutcome.Listing,
-                Write(read.Data, name, located.Game, install.ListingContext, strings));
+            return Write(read.Data, name, located.Game, install.ListingContext, strings);
         }
 
-        return new FalloutScriptPreview(FalloutScriptPreviewOutcome.Listing,
-            Write(read.Data, name, located.Game, ContextOf(files), strings));
+        return Write(read.Data, name, located.Game, ContextOf(files), strings);
     }
 
     /// <summary>
@@ -156,13 +154,23 @@ internal static class FalloutScriptPreviewSource
     }
 
     /// <summary>The listing of a script's bytes with a game and a context, cut as the pane shows it.</summary>
-    private static string Write(byte[] bytes, string name, BethesdaGame game, FalloutScriptListingContext context,
+    private static FalloutScriptPreview Write(byte[] bytes, string name, BethesdaGame game,
+        FalloutScriptListingContext context,
         IStringCatalog strings)
     {
+        var highlights = new List<FalloutListingHighlight>();
         var listing = FalloutScriptFile.TryParse(bytes, name, game, out var file, out var error)
-            ? FalloutScriptListing.Write(file, context)
+            ? FalloutScriptListing.Write(file, context, highlights)
             : FalloutScriptListing.WriteUnread(name, game, bytes.Length, error);
-        return FalloutRecordDetailBuilder.Cut(listing, FalloutRecordDetailBuilder.ListingLines, strings);
+        var shown = FalloutRecordDetailBuilder.Cut(listing, FalloutRecordDetailBuilder.ListingLines, strings);
+        if (!ReferenceEquals(shown, listing))
+        {
+            // Cut replaces everything after the last retained LF with a localized one-line footer and LF.
+            var end = shown.LastIndexOf('\n', shown.Length - 2) + 1;
+            highlights.RemoveAll(span => span.Start + span.Length > end);
+        }
+
+        return new FalloutScriptPreview(FalloutScriptPreviewOutcome.Listing, shown) { Highlights = highlights };
     }
 
     /// <summary>
@@ -196,4 +204,8 @@ internal enum FalloutScriptPreviewOutcome
 /// <summary>The pane's view of a script: an outcome and, for <see cref="FalloutScriptPreviewOutcome.Listing" />, the text.</summary>
 /// <param name="Outcome">What was found.</param>
 /// <param name="Listing">The listing as shown, or null for any other outcome.</param>
-internal sealed record FalloutScriptPreview(FalloutScriptPreviewOutcome Outcome, string? Listing);
+internal sealed record FalloutScriptPreview(FalloutScriptPreviewOutcome Outcome, string? Listing)
+{
+    /// <summary>Only spans inside the displayed part of the original listing, excluding its cut notice.</summary>
+    public IReadOnlyList<FalloutListingHighlight> Highlights { get; init; } = [];
+}

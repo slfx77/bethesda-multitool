@@ -462,7 +462,8 @@
                               <ColumnDefinition Width="*" />
                             </Grid.ColumnDefinitions>
                             <TextBlock Grid.Column="0" Text="{Binding Number}" TextWrapping="Wrap" />
-                            <TextBlock Grid.Column="1" Text="{Binding Speech}" TextWrapping="Wrap"
+                            <TextBlock Grid.Column="1" DataContextChanged="FalloutSpeech_DataContextChanged"
+                                       TextWrapping="Wrap"
                                        Foreground="{ThemeResource TextFillColorSecondaryBrush}" />
                             <TextBlock Grid.Column="2" Text="{Binding Text}" TextWrapping="Wrap"
                                        IsTextSelectionEnabled="True" />
@@ -475,14 +476,17 @@
                   <!--  A Fallout .INT script (FalloutScriptPreviewSource): its statement listing as export scripts writes
                         it, written with the game of the install the source is or lies in, and cut at 2,000 lines. A
                         Fallout script with no install around it is not listed; the placeholder says that the file does
-                        not say its game. In the app's code face (AppCodeFontFamily).  -->
-                  <TextBox x:Name="FalloutScriptListingText" Grid.Row="0" Visibility="Collapsed"
-                           IsReadOnly="True" AcceptsReturn="True" TextWrapping="NoWrap" IsSpellCheckEnabled="False"
-                           FontFamily="{StaticResource AppCodeFontFamily}" FontSize="12"
-                           ScrollViewer.HorizontalScrollBarVisibility="Auto"
-                           ScrollViewer.VerticalScrollBarVisibility="Auto"
-                           live:RuntimeLocalization.Uid="AssetPreview_ScriptListing"
-                           AutomationProperties.AutomationId="Assets.ScriptListing" />
+                        not say its game. In the app's code face (AppCodeFontFamily). Its branch and diagnostic
+                        highlights are built in code, in the listing's own theme (AssetBrowserTab.FalloutText.cs).  -->
+                  <ScrollViewer x:Name="FalloutScriptListingScroll" Grid.Row="0" Visibility="Collapsed"
+                                HorizontalScrollMode="Enabled" HorizontalScrollBarVisibility="Auto"
+                                VerticalScrollMode="Enabled" VerticalScrollBarVisibility="Auto">
+                    <TextBlock x:Name="FalloutScriptListingText" FontFamily="{StaticResource AppCodeFontFamily}"
+                               FontSize="12" TextWrapping="NoWrap" IsTextSelectionEnabled="True" IsTabStop="True"
+                               ActualThemeChanged="FalloutScriptListingText_ActualThemeChanged"
+                               live:RuntimeLocalization.Uid="AssetPreview_ScriptListing"
+                               AutomationProperties.AutomationId="Assets.ScriptListing" />
+                  </ScrollViewer>
 
                   <!--  Full-size picture surface. Pixel-perfect integer fit by default; the control's
                         own zoom row is the toggle.  -->

@@ -54,16 +54,28 @@ internal static class FalloutScriptListing
     /// <param name="context">
     ///     The install's list and message files, or <see cref="FalloutScriptListingContext.None" />.
     /// </param>
+    /// <param name="highlights">Spans of branch expressions and diagnostics, when requested.</param>
     /// <returns>The listing text.</returns>
-    public static string Write(FalloutScriptFile file, FalloutScriptListingContext context)
+    public static string Write(FalloutScriptFile file, FalloutScriptListingContext context,
+        List<FalloutListingHighlight>? highlights = null)
     {
         ArgumentNullException.ThrowIfNull(file);
         ArgumentNullException.ThrowIfNull(context);
-        var writer = new Writer(file, context);
+        List<FalloutListingHighlight>? bodySpans = highlights is null ? null : [];
+        var writer = new Writer(file, context, bodySpans);
         var body = writer.WriteBody();
         var builder = new StringBuilder();
-        writer.WriteHeader(builder);
-        builder.Append('\n').Append(body);
+        writer.WriteHeader(builder, highlights);
+        builder.Append('\n');
+        if (bodySpans is not null)
+        {
+            foreach (var span in bodySpans)
+            {
+                highlights!.Add(span with { Start = span.Start + builder.Length });
+            }
+        }
+
+        builder.Append(body);
         return builder.ToString();
     }
 
@@ -101,6 +113,12 @@ internal static class FalloutScriptListing
         return builder.ToString();
     }
 
+    private readonly record struct ListingComment(string Text, int DiagnosticStart = -1)
+    {
+        public static implicit operator ListingComment(string text) => new(text);
+        public override string ToString() => Text;
+    }
+
     private static string Quote(string text)
     {
         var flat = text.Replace("\r\n", " ", StringComparison.Ordinal).Replace('\n', ' ').Replace('\r', ' ')
@@ -121,7 +139,8 @@ internal static class FalloutScriptListing
     }
 
     /// <summary>One listing being written: its context conditions and its statement count.</summary>
-    private sealed class Writer(FalloutScriptFile file, FalloutScriptListingContext context)
+    private sealed class Writer(FalloutScriptFile file, FalloutScriptListingContext context,
+        List<FalloutListingHighlight>? bodySpans = null)
     {
         private readonly HashSet<(FalloutScriptConditionKind, int?)> _added = [];
         private readonly string _stem = Path.GetFileNameWithoutExtension(file.Name);
@@ -132,7 +151,7 @@ internal static class FalloutScriptListing
 
         private bool Listed => context.List?.IsListed(_stem) == true;
 
-        public void WriteHeader(StringBuilder builder)
+        public void WriteHeader(StringBuilder builder, List<FalloutListingHighlight>? highlights)
         {
             Line(builder, $"; {file.Name}  {FalloutScriptOpcodeTable.GameName(file.Game)}  opcode table: "
                           + file.OpcodeTable.Label);
@@ -154,7 +173,10 @@ internal static class FalloutScriptListing
             {
                 var where = condition.Offset is { } offset ? $" at 0x{offset:X4}" : string.Empty;
                 var procedure = condition.Procedure is { } index ? $" in {file.ProcedureName(index)}" : string.Empty;
-                Line(builder, $"; condition: {condition.Kind}{where}{procedure}: {condition.Words}");
+                const string prefix = "; condition: ";
+                var kind = condition.Kind.ToString();
+                highlights?.Add(new FalloutListingHighlight(builder.Length + prefix.Length, kind.Length, true));
+                Line(builder, $"{prefix}{kind}{where}{procedure}: {condition.Words}");
             }
         }
 
@@ -310,19 +332,40 @@ internal static class FalloutScriptListing
                     Statements++;
                 }
 
-                var comments = new List<string>();
+                var comments = new List<ListingComment>();
                 var text = Text(statement, comments);
 
                 // The conditions of the instructions this line completes (a string operand, a call, the opcode).
                 while (shown < pending.Count && pending[shown].Key <= statement.Offset)
                 {
-                    comments.AddRange(pending[shown].Select(c => "! " + c.Words));
+                    comments.AddRange(pending[shown].Select(c => new ListingComment("! " + c.Words, 0)));
                     shown++;
                 }
 
                 var depth = flow.GuardsOf(statement.Offset).Count + flow.LoopsOf(statement.Offset).Count;
                 var line = string.Create(CultureInfo.InvariantCulture,
                     $"{Indent}{statement.Offset:X4}  {new string(' ', 2 * depth)}{text}");
+                if (bodySpans is not null)
+                {
+                    if (statement.Kind is FalloutScriptStatementKind.If or FalloutScriptStatementKind.While)
+                    {
+                        bodySpans.Add(new FalloutListingHighlight(builder.Length + line.Length - text.Length,
+                            text.Length, false));
+                    }
+
+                    var column = builder.Length + Math.Max(line.Length, CommentColumn) + " ; ".Length;
+                    foreach (var comment in comments)
+                    {
+                        if (comment.DiagnosticStart >= 0)
+                        {
+                            bodySpans.Add(new FalloutListingHighlight(column + comment.DiagnosticStart,
+                                comment.Text.Length - comment.DiagnosticStart, true));
+                        }
+
+                        column += comment.Text.Length + "; ".Length;
+                    }
+                }
+
                 Line(builder, comments.Count == 0
                     ? line
                     : $"{line.PadRight(CommentColumn)} ; {string.Join("; ", comments)}");
@@ -333,12 +376,16 @@ internal static class FalloutScriptListing
             {
                 foreach (var condition in pending[shown])
                 {
-                    Line(builder, $"{Indent}{pending[shown].Key:X4}  ! {condition.Words}");
+                    var prefix = $"{Indent}{pending[shown].Key:X4}  ";
+                    var diagnostic = "! " + condition.Words;
+                    bodySpans?.Add(new FalloutListingHighlight(builder.Length + prefix.Length,
+                        diagnostic.Length, true));
+                    Line(builder, prefix + diagnostic);
                 }
             }
         }
 
-        private string Text(FalloutScriptStatement statement, List<string> comments)
+        private string Text(FalloutScriptStatement statement, List<ListingComment> comments)
         {
             if (statement.Kind == FalloutScriptStatementKind.Opcode
                 && MessageCalls.TryGetValue(statement.Value, out var listAt)
@@ -378,7 +425,8 @@ internal static class FalloutScriptListing
                     return CallText(statement);
                 case FalloutScriptStatementKind.Raw:
                     {
-                        comments.Insert(0, "! effect not settled: the stack is not followed past it");
+                        comments.Insert(0,
+                            new ListingComment("! effect not settled: the stack is not followed past it", 0));
                         var word = file.Instructions[statement.Index].Word;
                         return string.Create(CultureInfo.InvariantCulture,
                             $"{file.OpcodeTable.DisplayName(statement.Value)} (raw word {word:X4})");
@@ -434,7 +482,7 @@ internal static class FalloutScriptListing
         }
 
         /// <summary>Adds a comment for each message call inside an expression (bounded depth).</summary>
-        private void Messages(FalloutScriptExpression expression, List<string> comments, int depth)
+        private void Messages(FalloutScriptExpression expression, List<ListingComment> comments, int depth)
         {
             if (depth > 16)
             {
@@ -456,7 +504,8 @@ internal static class FalloutScriptListing
         }
 
         /// <summary>The comment of one (list, message) pair, by the rule of the class remarks.</summary>
-        private string MessageComment(FalloutScriptExpression listValue, FalloutScriptExpression messageValue, int at)
+        private ListingComment MessageComment(FalloutScriptExpression listValue, FalloutScriptExpression messageValue,
+            int at)
         {
             if (!listValue.TryGetInteger(out var list))
             {
@@ -485,7 +534,7 @@ internal static class FalloutScriptListing
             {
                 Add(FalloutScriptConditionKind.ListWithoutFile, at, file.ProcedureAt(at),
                     string.Create(CultureInfo.InvariantCulture, $"message list {list} has no SCRIPTS.LST line"));
-                return head + " ! no SCRIPTS.LST line stands for this list";
+                return new ListingComment(head + " ! no SCRIPTS.LST line stands for this list", head.Length + 1);
             }
 
             if (context.Messages(list) is not { } messages)
@@ -493,14 +542,14 @@ internal static class FalloutScriptListing
                 Add(FalloutScriptConditionKind.ListWithoutFile, at, file.ProcedureAt(at),
                     string.Create(CultureInfo.InvariantCulture,
                         $"message list {list} ({entry.Stem}.MSG) is not shipped"));
-                return $"{head} ! {entry.Stem}.MSG is not shipped";
+                return new ListingComment($"{head} ! {entry.Stem}.MSG is not shipped", head.Length + 1);
             }
 
             if (messages.Find(message) is not { } text)
             {
                 Add(FalloutScriptConditionKind.MessageMissing, at, file.ProcedureAt(at),
                     string.Create(CultureInfo.InvariantCulture, $"message #{message} is not in {entry.Stem}.MSG"));
-                return $"{head} ! not in {entry.Stem}.MSG";
+                return new ListingComment($"{head} ! not in {entry.Stem}.MSG", head.Length + 1);
             }
 
             var own = scripts.LinesOf(_stem).Any(l => l.ListNumber == list);
@@ -516,3 +565,6 @@ internal static class FalloutScriptListing
         }
     }
 }
+
+/// <summary>A UTF-16 range of the listing occupied by a diagnostic or a branch expression.</summary>
+internal readonly record struct FalloutListingHighlight(int Start, int Length, bool Diagnostic);
