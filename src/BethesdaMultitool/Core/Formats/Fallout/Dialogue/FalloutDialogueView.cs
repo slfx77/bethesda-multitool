@@ -14,8 +14,8 @@ namespace BethesdaMultitool.Core.Formats.Fallout.Dialogue;
 /// <summary>
 ///     The conversations of a Fallout (1997) or Fallout 2 (1998) install as the Dialogue tab shows them
 ///     (F12-DIALOGUE-GUI sections 3 and 4): a projection of <see cref="FalloutConversationReader" />'s model onto the
-///     tab's own tree, with no parallel UI. Each script with a reached conversation is a quest node, named by its
-///     SCRIPTS.LST comment (its stem as the editor ID; "(not in SCRIPTS.LST)" for an unlisted one). Its picker topics
+///     tab's own tree. A listed script is a quest node named by its speaker's prototype text, falling back to the
+///     script's name. Its stem remains the editor ID; an unlisted script keeps its unlisted label. Its picker topics
 ///     are its STEPS, each Start then the nodes in procedure order, each titled by its first row. A step's rows are the
 ///     topic's responses, numbered by moment ("1b"); a row of a listed script carries the script's speaker, every row,
 ///     so the speaker filter keeps the floats over the player and the "No reply follows." rows. Outside every list: the
@@ -69,7 +69,7 @@ internal sealed class FalloutDialogueView : IClassicDialogueView
     /// <summary>The topics outside every list: the Choice steps, then the option and the candidate topics.</summary>
     public IReadOnlyList<TopicDialogueNode> ExtraTopics { get; }
 
-    /// <summary>The names of the view ids: each script's (its comment; its stem as editor ID) and speaker's.</summary>
+    /// <summary>The display names of scripts and speakers, with script stems as editor IDs.</summary>
     public FormIdResolver Names { get; }
 
     /// <summary>The scripts with a reached conversation, in the install's script order.</summary>
@@ -86,11 +86,11 @@ internal sealed class FalloutDialogueView : IClassicDialogueView
     public int Skipped { get; }
 
     /// <summary>
-    ///     The second text of a speaker's picker row: its script's SCRIPTS.LST comment, which tells apart the scripts
-    ///     whose speakers share a label (126 of 273 and 218 of 381 listed scripts on the CDs); null for none.
+    ///     The script identifier distinguishes speakers with the same displayed name. Omitted when it would
+    ///     repeat the displayed name.
     /// </summary>
     /// <param name="speakerFormId">A speaker's view id.</param>
-    /// <returns>The comment, or null.</returns>
+    /// <returns>The script identifier, or null.</returns>
     public string? SpeakerDetail(uint speakerFormId)
     {
         return _speakerDetails.GetValueOrDefault(speakerFormId);
@@ -618,12 +618,8 @@ internal sealed class FalloutDialogueView : IClassicDialogueView
             IReadOnlyList<FalloutCarrier> carriers = conversation.Listed && carriersOf is not null
                 ? carriersOf(lines)
                 : [];
-            var label = carriers.FirstOrDefault(carrier => carrier.Name is not null)?.Name ?? conversation.Name;
-            var name = conversation.Comment.Length > 0 ? conversation.Comment : conversation.Name;
-            if (!conversation.Listed)
-            {
-                name = FalloutDialoguePane.UnlistedName(conversation.Stem, strings);
-            }
+            var label = FalloutCarrierIndex.SpeakerName(carriers) ?? conversation.Name;
+            var name = conversation.Listed ? label : FalloutDialoguePane.UnlistedName(conversation.Stem, strings);
 
             _editorIds[questFormId] = conversation.Listed ? conversation.Name : conversation.Stem;
             _displayNames[questFormId] = name;
@@ -632,9 +628,9 @@ internal sealed class FalloutDialogueView : IClassicDialogueView
                 _listed++;
                 _editorIds[speaker] = conversation.Name;
                 _displayNames[speaker] = label;
-                if (conversation.Comment.Length > 0)
+                if (!string.Equals(label, conversation.Name, StringComparison.OrdinalIgnoreCase))
                 {
-                    _speakerDetails[speaker] = conversation.Comment;
+                    _speakerDetails[speaker] = conversation.Name;
                 }
             }
 

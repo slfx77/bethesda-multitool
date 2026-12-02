@@ -25,10 +25,10 @@ internal sealed class FalloutDialogueScript
     /// <summary>The view id of the script's speaker; null for a script SCRIPTS.LST does not name.</summary>
     public uint? SpeakerFormId { get; init; }
 
-    /// <summary>The speaker's label: the first carrier with a name, else the script's name.</summary>
+    /// <summary>The speaker's prototype name, falling back to the script's name.</summary>
     public required string Label { get; init; }
 
-    /// <summary>The script's picker name: its SCRIPTS.LST comment, else its name, or the unlisted name.</summary>
+    /// <summary>The script picker's speaker name or its unlisted-script label.</summary>
     public required string DisplayName { get; init; }
 
     /// <summary>The script's carriers, prototypes first; empty when not known or unlisted.</summary>

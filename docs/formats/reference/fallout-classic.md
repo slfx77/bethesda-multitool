@@ -402,8 +402,8 @@ another reference file (the table in CLAUDE.md lists them).
 #   four threads, the carrier index on its own thread meanwhile, at most 128 scripts decoded before it is built held
 #   until it is; projected in script order, so every id is the serial reading's; never when the install loads), drawn
 #   by the tab's own tree with no parallel UI. The browse mode's first word reads "Script" for the two games.
-#   A SCRIPT with a reached conversation is a quest node named by its SCRIPTS.LST comment (its stem as listed is the
-#     editor ID); a script SCRIPTS.LST does not name is "STEM (not in SCRIPTS.LST)" and its rows show list and number
+#   A SCRIPT with a reached conversation is shown under its speaker's prototype name (see SPEAKERS); its listed
+#     stem is the editor ID. A script absent from SCRIPTS.LST is "STEM (not in SCRIPTS.LST)" and shows list and number
 #     only, never a text.
 #   Its picker topics are its STEPS: each Start, then the nodes in procedure order (DialogueQuestTopicIndex orders by
 #     the step's place before the name), each titled by its first row, its detail "Start" or its procedure's name.
@@ -419,8 +419,9 @@ another reference file (the table in CLAUDE.md lists them).
 #     button shows its Intelligence gate and its own short condition; every choice can be taken whatever they say. A
 #     run-time call's candidates are buttons marked "candidate". Choice steps, options and candidates are in no list,
 #     only in the tab's index (Back and Forward restore them), as Morrowind's Choice steps are.
-#   SPEAKERS. One per LISTED script (NPC mode), labeled by its first carrier with a name, else its script's name, with
-#     its SCRIPTS.LST comment beside it (126 / 218 listed scripts share a label); it expands to its steps directly.
+#   SPEAKERS. One per listed script in NPC mode. A named critter uses its PRO text ID in PRO_CRIT.MSG. If no
+#     critter has a name, use another named carrier, then the script name. The script ID distinguishes speakers
+#     sharing a name, such as ACNagor and ACJordan ("Villager"). The original SCRIPTS.LST comment is in Details.
 #     EVERY row of a listed script carries the speaker, so the speaker filter keeps the floats over the player and the
 #     "No reply follows." rows. A script SCRIPTS.LST does not name has no carrier and no speaker row.
 #   PROCEDURES WITH A LINE THAT NOTHING REACHES (637 / 584 on the CDs; the model counts 596 on Fallout 2 Steam) are

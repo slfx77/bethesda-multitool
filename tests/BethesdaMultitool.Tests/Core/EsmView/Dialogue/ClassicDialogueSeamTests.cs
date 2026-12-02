@@ -80,14 +80,15 @@ public sealed class ClassicDialogueSeamTests
     }
 
     /// <summary>
-    ///     The Fallout view is the tab's classic view: its tree, its names and its speaker's second text (TEST's
-    ///     SCRIPTS.LST comment); its AddTo registers the option topics. Near miss: no speaker text through the view.
+    ///     The Fallout view is the tab's classic view: its tree, its names (TEST under its named critter's prototype
+    ///     name, "Villager") and its speaker's second text (TEST's script name, which tells apart the speakers that
+    ///     share a name); its AddTo registers the option topics. Near miss: no speaker text through the view.
     /// </summary>
     [Fact]
     [SuppressMessage("Performance", "CA1859", Justification = "The test calls the classic seam through its interface.")]
     public void TheFalloutViewIsTheTabsClassicView()
     {
-        var view = F.View();
+        var view = F.View(_ => [new FalloutCarrier(FalloutCarrierKind.Prototype, "Villager", 0x01000001, null, 1)]);
         var test = F.Script(view, "TEST");
         IClassicDialogueView classic = view;
         var index = new Dictionary<uint, TopicDialogueNode>();
@@ -95,8 +96,8 @@ public sealed class ClassicDialogueSeamTests
         classic.AddTo(index);
 
         Assert.Same(view.Tree, classic.Tree);
-        Assert.Equal("a tester", classic.SpeakerDetail(test.SpeakerFormId!.Value));
-        Assert.Equal("a tester", classic.Names.GetDisplayName(test.QuestFormId));
+        Assert.Equal("Test", classic.SpeakerDetail(test.SpeakerFormId!.Value));
+        Assert.Equal("Villager", classic.Names.GetDisplayName(test.QuestFormId));
         var goodbye = F.Option(view, "TEST", "Goodbye.");
         Assert.Same(goodbye, index[goodbye.TopicFormId]);
     }
