@@ -162,7 +162,8 @@ another reference file (the table in CLAUDE.md lists them).
   south-west corner + (1, 1) (in the neighbouring land on the north row and west column; for the north-west corner
   square the diagonal land only when the north and west lands both exist, since the exterior pass 0x48e150 hands the
   blend that land only then, and otherwise the point falls outside the land it is looked up in); 0 is the default
-  texture, an unavailable sample or a deleted LTEX (record flag 0x20; none in the masters). Case A (N, W, NW all 0): no property
+  texture, an unavailable sample or a deleted LTEX (record flag 0x20; none in the masters).
+  Case A (N, W, NW all 0): no property
   when S is 0, else the partner is the default with v20-v24, v15, v16, v0, v5, v10 = 255 and v17-v19, v1, v6, v11 = 127.
   Otherwise: N != S makes N the partner (v20-v24 = 255, v15-v19 = 127); then W != S makes W the partner when none was
   found (v0, v5, v10, v15, v20 = 255; v1, v6, v11, v16, v21 = 127), adds the west edge when N == W, and leaves the west
@@ -185,16 +186,64 @@ another reference file (the table in CLAUDE.md lists them).
   heights, colours or the texture flag), the TES3 parser's `VtexTextureFormIds` (256 entries under the flag, all 0
   without a VTEX; null without the flag), `MorrowindLandSquareMesh` (6,400 vertices for the 65 grid,
   index ranges per quadrant), `TerrainTriangleTopology.MorrowindTextureSquares` (`ForGame(Morrowind)`; the vertex
-  shader rebuilds positions from a fifth grid root constant, `uSquareQuads`), `CellTerrainTextureSet.FromMorrowindSquares`
+  shader rebuilds positions from a fifth grid root constant, `uSquareQuads`),
+  `CellTerrainTextureSet.FromMorrowindSquares`
   (base `1 - alpha`, partner `alpha`, which the shader's weighted sum makes `lerp(base, partner, alpha)`), a diffuse
   scale of 16 repeats a cell, and the 2D map's `WorldMapMorrowindSquareBlitter` (the same alphas across the drawn
-  triangle; the single-cell detail view takes the cell's neighbours too, as the engine never draws a cell alone). Before, BMT gave each shared grid vertex one texture: squares sat 64 units west and south of nominal,
+  triangle; the single-cell detail view takes the cell's neighbours too, as the engine never draws a cell alone).
+  Before, BMT gave each shared grid vertex one texture: squares sat 64 units west and south of nominal,
   with 128-unit transitions, and textures repeated every 1,024 units. Pinned by MorrowindLandTexturingTests,
-  MorrowindLandSquareMeshTests, Tes3LandVtexTests and TerrainSurfaceTopologyTests. Inferred: that the alpha is the decal's weight (the
-  NetImmerse texture-stage setup for map slot 6 was not traced; nothing else in the land path reads it) and that a
-  square without a property draws the default texture through an ancestor's property. Not modelled: the game's
+  MorrowindLandSquareMeshTests, Tes3LandVtexTests and TerrainSurfaceTopologyTests. The draw (read 2026-12-01 in the
+  NiDX8 renderer and re-derived by an adversarial second reader; `morrowind-land-re/decal/`): a square with a partner
+  draws twice, because the pass builder 0x6b41b0 (no Ghidra function) opens a new pass for every decal map with no caps
+  fallback; a base-only square takes the one-pass shortcut 0x6b57b0. Pass 0 is the base with COLOROP and ALPHAOP
+  MODULATE(TEXTURE, DIFFUSE) and no blending; pass 1 is the decal with the same ops (0x6b56b0, tables 0x6b90e0, written
+  by 0x6c1b00), blended SRCALPHA / INVSRCALPHA by the pass's alpha property (0x6b8480 from 0x6b5640). Lighting is on
+  with ambient and diffuse taken from the vertex colour (NiVertexColorProperty source 2 on the world root, 0x418779;
+  0x6bb200), so `pixel = Dv.rgb * lerp(base.rgb, decal.rgb, decal.a * vertexAlpha / 255)`, Dv the lit vertex colour,
+  fogged alike in both passes (0x6b8a00), no specular. Inferred: that the lit diffuse alpha is the vertex alpha (D3D8's
+  COLORVERTEX default; the renderer never writes it for land). The decal's own alpha is 1 throughout the masters: the
+  132 land textures they name that exist, and the default `_land_default.dds`, are DXT1 with no transparent texel at any
+  mip (the other two named, tx_ma_sandstone02 and tx_lavacrust00, do not exist), so BMT's blend by the vertex alpha
+  alone is exact there; a plugin land texture with alpha would differ. BMT's terrain blends stored (gamma-encoded)
+  values, as the framebuffer does. Projected-light and projected-shadow texture effects add multiply passes (ZERO /
+  SRCCOLOR) that BMT does not draw. Inferred: that a square without a property draws the default texture through an
+  ancestor's property. Not modelled: the game's
   streaming state: 0x48e150 passes only neighbours inside the loaded 3 x 3 exterior grid, so a cell on its west column
   or north row keeps its first-pass (or an older) border blend, fading to the default where the neighbour is not loaded,
   until the grid moves; BMT draws every cell with its neighbours loaded. Nor a deleted LTEX: BMT still resolves a VTEX
-  index to it, where the engine draws the default (no master deletes one). Whether VHGT and VCLR follow DATA bits 0x01
-  and 0x02 the same way was not read.
+  index to it, where the engine draws the default (no master deletes one). VHGT and VNML are read only under LAND DATA
+  bit 0x01 and VCLR only under 0x02 (0x4caf40); no master stores one without its bit, and BMT reads them whatever the
+  bits (Tes3LandParser). A LAND without heights keeps the template every block is reset to first (0x4cbdf0 from
+  0x4ca3c0): flat at Z -2048, far under the sea. 104 master LANDs have no heights: 98 in Morrowind.esm (17 in the ocean
+  column at grid x 23, most of the rest in rows y -19 to -8) and 6 in Bloodmoon.esm. BMT builds no heightmap for them
+  (Tes3RecordParser), so it draws no ground there.
+- **Morrowind exterior sea** (2026-12-01; Morrowind.exe Steam, SHA-256
+  `eac72e1b3524ee0012d080d3c2e2e00e401464e41ee54f9afd6aaaadf2c221f5`, read with REA and Ghidra 12.1.4 and re-derived by
+  an adversarial second reader; `Multitool.Shared/TestOutput/foundation-tools/morrowind-land-re/water/`). The sea is one
+  Water Node of flat tiles at local Z 0 (0x51e240; the pixel-shader lake 0x51deb0 shares the node), placed by 0x51ba20
+  at the player's cell centre with Z the constant -1.0 (0xbf800000 at 0x51ba5d). Only a loaded interior replaces it
+  (0x51ba6f): an interior cell's water level at +0x90, or 0.0 for one that behaves like an exterior (0x4e28b0); a
+  cell without the has-water flag 0x02 culls the sea. So in an exterior the sea is at Z -1 and an exterior cell's own
+  water height is never read; SetWaterLevel and ModWaterLevel write -1 again there (0x505770 opcodes 0x191 and 0x192).
+  Land and sea share one ancestor, worldRoot (zero translation, unit scale, 0x417880): the Water Node is its child, and
+  every node between it and a land square (WorldLandscapeRoot, the cell root from 0x4133a0, the block nodes from
+  0x412bf0) has Z translation 0. The frame clears before the world (0x6cc780 with 7, in 0x41c400) and not again before
+  the sea, which draws in its own camera Click after the world on the same depth buffer (0x51c550). On the plain path
+  its states are depth test LESSEQUAL, no depth write, SRCALPHA / INVSRCALPHA and no bias (0x51d790, 0x6b82a0); its
+  alpha is ini [Water] World Alpha (0x421100). Land at exactly Z 0 therefore draws over the sea (given enough depth
+  precision; the near plane and depth format were not read): 179 land triangles of the masters lie exactly at 0, 21 of
+  them by the Seyda Neen lighthouse in cell (-2, -10), where a sea at 0 tied the land and showed through it. BMT: the
+  TES3 exterior worldspace's default water height (`Tes3RecordParser.MorrowindExteriorSeaHeight`), which the 3D water,
+  the 2D map and the captures read; the 3D water still wins an exact tie (GreaterEqual), as the game's later LESSEQUAL
+  pass does. The 2D map's high-resolution water mask keeps its 8-unit shoreline band (`WorldRenderCache`, a BMT
+  stylisation), so it still tints land below Z 7, the Seyda Neen patch included. Pinned by
+  Tes3ParsingTests.BuildWorldspaces_SeedsTheEnginesExteriorSeaHeight. Not modelled: an exterior cell's WHGT still
+  overrides the sea in BMT (none in the masters); the pixel-shader lake (0x65d6b0) writes depth, swaps the blend factors
+  (INVSRCALPHA / SRCALPHA) and draws once with depth bias 3 (0x65dc00); and the interior water level. The engine's rule
+  (`water/` section 4): a cell's level starts at 0.0 (0x4db500); the loader 0x4bd670 ORs the has-water flag 0x02 into an
+  exterior's or a behave-like-exterior cell's flags; Load 0x4dcbb0 reads INTV (an int32, made a float) and WHGT (a
+  float) in file order, the later winning, only for an interior without 0x80; a later record without either keeps the
+  earlier level, and a later record that makes an interior 0x80 zeroes it. BMT reads WHGT only and draws no water
+  without it, so Morrowind.esm's interiors, which store INTV (193 with the has-water flag), draw no water, and the five
+  Tribunal Mournhold cells that behave like exteriors (flags 0x87, no water field) do not get the sea at 0.0.
