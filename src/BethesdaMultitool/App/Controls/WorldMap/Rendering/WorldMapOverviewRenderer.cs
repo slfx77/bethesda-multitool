@@ -465,18 +465,15 @@ internal static class WorldMapOverviewRenderer
 
             // The raw TNAM value means different things per game, so resolve type/name/glyph/color
             // through the per-game catalog rather than the FO3/FNV enum.
-            var raw = marker.MarkerType.HasValue ? (int)marker.MarkerType.Value : 0;
+            var entry = MapMarkerCatalog.Resolve(markers.Game, (int?)marker.MarkerType);
 
             // Right-edge half-width of whatever we draw, so the label clears the marker art regardless
             // of per-game icon dimensions (Skyrim's tall holds vs FNV's square icons vs a fallback dot).
             float markerHalfWidth;
-            if (markers.Icons is not null && markers.Icons.TryGetValue(raw, out var icon))
+            if (markers.Icons is not null && markers.Icons.TryGetValue(entry.RawValue, out var icon))
             {
-                // Embedded icons are pre-tinted to the color scheme; atlas crops are pre-styled. Either
-                // way this is a plain blit — NOT a per-marker ColorMatrixEffect (which dominated frame time
-                // at zoomed-out overview where every worldspace marker is in view). Height-normalized to
-                // markerSize × per-game scale and aspect-preserved, so non-square icons (Skyrim's tall
-                // city/hold markers) aren't squashed into the square cell and don't render cramped.
+                // Monochrome icons arrive tinted to the color scheme. Blit the bitmap at the profile's
+                // icon height, preserving its aspect ratio and registered center.
                 float sw = icon.SizeInPixels.Width;
                 float sh = icon.SizeInPixels.Height;
                 var drawH = metrics.IconHeightPixels / zoom;
@@ -487,13 +484,12 @@ internal static class WorldMapOverviewRenderer
             }
             else
             {
-                var fb = MapMarkerCatalog.Resolve(markers.Game, raw).Fallback;
+                var fb = entry.Fallback;
                 var color = Color.FromArgb(255, fb.R, fb.G, fb.B);
                 var radius = markerSize / 2;
                 ds.FillCircle(pos, radius, WorldMapColors.WithAlpha(color, 200));
                 ds.DrawCircle(pos, radius, Colors.White, 1f / zoom);
-                // No glyph for atlas games pre-RE (the distinct dot color carries the type); games with a
-                // named table supply a glyph.
+                // Some entries use color alone. Draw the catalog glyph when the type supplies one.
                 if (!string.IsNullOrEmpty(fb.Glyph))
                 {
                     ds.DrawText(fb.Glyph, destRect, Colors.White, glyphFormat);
@@ -792,10 +788,10 @@ internal static class WorldMapOverviewRenderer
         if (obj.IsMapMarker)
         {
             var metrics = MapMarkerMetrics.Resolve(GameProfiles.For(markers.Game), zoom);
-            var raw = obj.MarkerType.HasValue ? (int)obj.MarkerType.Value : 0;
+            var entry = MapMarkerCatalog.Resolve(markers.Game, (int?)obj.MarkerType);
             var visualHeight = metrics.VisualDiameterPixels;
             var visualWidth = visualHeight;
-            if (markers.Icons?.TryGetValue(raw, out var icon) == true && icon.SizeInPixels.Height > 0)
+            if (markers.Icons?.TryGetValue(entry.RawValue, out var icon) == true && icon.SizeInPixels.Height > 0)
             {
                 visualHeight = metrics.IconHeightPixels;
                 visualWidth = visualHeight * (float)icon.SizeInPixels.Width / (float)icon.SizeInPixels.Height;

@@ -56,11 +56,12 @@ public sealed class DialogueFalloutSpeakerChoicesTests
         var audio = SourceContract.ReadSource("src", "BethesdaMultitool", "App", "Controls", "DialogueAudioControl.cs");
         var speech = SourceContract.ReadSource("src", "BethesdaMultitool", "App", "Controls", "DialogueAudioControl.Speech.cs");
         var row = SourceContract.ReadAppSource("SingleFileTab.DialogueAudio.cs");
-        var lookup = SourceContract.Extract(row, "private async void DialogueAudioResponse_Click(", "\n    }");
+        var lookup = SourceContract.Extract(row, "private async Task ShowDialoguePartAsync(", "\n    }");
         Assert.Contains("records?.Game == BethesdaGame.Skyrim", lookup, StringComparison.Ordinal);
         Assert.Contains("LoadOrderAudioOrigin.Resolve(info,", lookup, StringComparison.Ordinal);
         Assert.Contains("info.SpeakerFormId, info,", lookup, StringComparison.Ordinal);
-        Assert.Contains("DialogueOblivionSpeechSource.FromSession(_session));", lookup, StringComparison.Ordinal);
+        SourceContract.AssertOrder(lookup, "DialogueOblivionSpeechSource.FromSession(_session)",
+            "info.Responses[index].SpeakerAnimationFormId);");
         var prepare = SourceContract.Extract(audio, "private async Task PrepareAudioAsync(", "private async Task ClearAudioAsync()");
         SourceContract.AssertOrder(prepare, "await _nativeSession.ReplaceAsync(",
             "await TrackSourceWorkAsync(() => PrepareFalloutSpeakersAsync(snapshot, candidate, generation))",

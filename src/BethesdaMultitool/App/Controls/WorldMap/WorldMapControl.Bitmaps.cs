@@ -307,9 +307,8 @@ public sealed partial class WorldMapControl
     }
 
     /// <summary>
-    ///     Builds the marker icon set for the loaded game (installed archive first, bundled fallback,
-    ///     glyph-only when no authentic art is wired), rebuilding only when the scene changes. The marker
-    ///     TYPE is always resolved per game via <c>MapMarkerCatalog</c>; this only governs the icon art.
+    ///     Builds the game's icon set from installed archives. Unavailable entries use the catalog's
+    ///     type-specific colors and optional glyphs.
     /// </summary>
     private void EnsureMarkerIconSet(ICanvasResourceCreator resourceCreator)
     {
@@ -323,12 +322,9 @@ public sealed partial class WorldMapControl
     }
 
     /// <summary>
-    ///     Returns the per-raw-value icon bitmaps to blit for the current marker set: pre-tinted to the
-    ///     color scheme for the embedded (monochrome) set, the raw set otherwise, or null/empty for the
-    ///     glyph-only set (the caller then draws catalog glyph/color dots). Tinting once here (a handful of
-    ///     one-shot <see cref="ColorMatrixEffect" /> passes into per-icon render targets) replaces the old
-    ///     per-marker-per-frame effect in <c>DrawMapMarkers</c>, which dominated frame time at zoomed-out
-    ///     overview (every worldspace marker in view). Cached until the color scheme changes.
+    ///     Returns bitmaps keyed by the raw marker value. Monochrome icons are tinted once for the
+    ///     active color scheme and cached. Other icons retain their authored colors. The caller
+    ///     draws the catalog fallback for missing entries.
     /// </summary>
     private IReadOnlyDictionary<int, CanvasBitmap>? GetMarkerDrawIcons(
         ICanvasResourceCreator resourceCreator, HeightmapColorScheme scheme)
@@ -336,7 +332,7 @@ public sealed partial class WorldMapControl
         var set = _markerIconSet;
         if (set is null) return null;
         var baseIcons = set.Icons;
-        if (baseIcons.Count == 0 || !set.RequiresTinting) return baseIcons; // glyph-only or pre-styled atlas
+        if (baseIcons.Count == 0 || !set.RequiresTinting) return baseIcons; // empty or already in the authored colors
 
         var argb = (uint)((255 << 24) | (scheme.R << 16) | (scheme.G << 8) | scheme.B);
         if (_tintedMarkerIconBitmaps is not null && _tintedMarkerColorArgb == argb)

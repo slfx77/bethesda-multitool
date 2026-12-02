@@ -280,8 +280,7 @@ public sealed partial class WorldMapControl : UserControl, IDisposable
     private bool _legendExpanded = true;
 
     // --- Marker icons (per game) ---
-    // The active game's marker icon set (installed archive first, bundled fallback, glyph-only when no
-    // art is wired). Keyed by raw TNAM value via MapMarkerCatalog; rebuilt for each loaded scene.
+    // Installed artwork for the active game, keyed by raw TNAM. Missing entries use the catalog fallback.
     private IMapMarkerIconSet? _markerIconSet;
     private Core.Games.BethesdaGame _markerIconSetGame = Core.Games.BethesdaGame.Unknown;
 
@@ -339,11 +338,7 @@ public sealed partial class WorldMapControl : UserControl, IDisposable
     private TerrainTextureViewportKey? _terrainTextureViewportKey;
     private uint _tintedMarkerColorArgb;
 
-    // Pre-tinted marker icons (embedded set only), rebuilt only when the color scheme changes. The
-    // overview used to build a ColorMatrixEffect PER MARKER PER FRAME (DrawTintedIcon) — hundreds of
-    // Direct2D effect graphs every frame at zoomed-out overview where every worldspace marker is in view —
-    // which tanked frame time (hiding markers was a huge speedup). Tinting each icon once and blitting the
-    // cached bitmap collapses that to a handful of one-time tint passes. Keyed by the scheme's packed ARGB.
+    // Monochrome marker bitmaps tinted once per color scheme and keyed by the scheme's packed ARGB.
     private Dictionary<int, CanvasBitmap>? _tintedMarkerIconBitmaps;
     private (int TlX, int TlY, int BrX, int BrY, int ZoomBucket)? _topDownBoundsKey;
     private (ViewMode Mode, uint Cell, uint Ws, bool HideDisabled, bool Eligible)? _topDownContext;

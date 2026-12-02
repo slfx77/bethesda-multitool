@@ -29,6 +29,7 @@ public sealed partial class SingleFileTab
     private void ResetDialogueViewer()
     {
         DialogueViewsSidecar.Reset();
+        _preparedDialogueRow = null;
         DialogueAudioPanel.ResetResponse();
         DialogueViewerPlaceholder.Visibility = Visibility.Visible;
         DialogueViewerContent.Visibility = Visibility.Collapsed;
@@ -1153,6 +1154,7 @@ public sealed partial class SingleFileTab
         }
 
         _selectedResponseNode = selectedIndex is { } kept ? _dialogueChain[kept] : null;
+        PreviewDialogueSelection(_selectedResponseNode?.Info);
         if (_currentDialogueStep is { } step)
         {
             _currentDialogueStep = DialogueStepRules.WithSelection(step, _selectedResponseNode?.Info.FormId);
@@ -1319,6 +1321,7 @@ public sealed partial class SingleFileTab
         var started = System.Diagnostics.Stopwatch.GetTimestamp();
         var index = DialogueConversationList.SelectedIndex;
         _selectedResponseNode = index >= 0 && index < _dialogueChain.Count ? _dialogueChain[index] : null;
+        PreviewDialogueSelection(_selectedResponseNode?.Info);
         _currentDialogueStep =
             DialogueStepRules.WithSelection(_currentDialogueStep, _selectedResponseNode?.Info.FormId);
         int? closed = e.RemovedItems.Count > 0 && e.RemovedItems[0] is ResponseRow removed ? removed.Number - 1 : null;
@@ -2393,6 +2396,7 @@ public sealed partial class SingleFileTab
         _currentDialogueSourceTopic = null;
         _currentDialoguePlayerLine = null;
         _selectedResponseNode = null;
+        PreviewDialogueSelection(null);
         _dialogueChain = [];
         _dialogueStoredChain = DialogueStoredChain.Empty;
         _dialogueAnswer = null;

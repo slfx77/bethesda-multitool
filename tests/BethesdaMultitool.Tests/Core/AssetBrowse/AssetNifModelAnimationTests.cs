@@ -54,6 +54,43 @@ public sealed class AssetNifModelAnimationTests : IDisposable
     }
 
     [Fact]
+    public void OriginalSkyrimCatalogRetainsEachWinningMemberAndSelectionIsRepeatable()
+    {
+        var token = TestContext.Current.CancellationToken;
+        const string family = @"meshes\actors\bear";
+        const string skeleton = family + @"\character assets\skeleton.nif";
+        const string rig = family + @"\character assets\skeleton.hkx";
+        const string clip = family + @"\animations\run.hkx";
+        var looseSkeleton = Path.Combine(_root, "meshes", "actors", "bear", "character assets", "skeleton.nif");
+        Directory.CreateDirectory(Path.GetDirectoryName(looseSkeleton)!);
+        File.WriteAllBytes(looseSkeleton, [1]);
+        var archive = Path.Combine(_root, "Skyrim - Animations.bsa");
+        using (var writer = new BsaWriter())
+        {
+            writer.AddFile(rig, [2, 3]);
+            writer.AddFile(clip, [4, 5, 6]);
+            writer.Write(archive, token);
+        }
+        var scene = Scene(new NifModelFamilyAnimationAsset("rest.kf", "rest.kf", 8, _root));
+        var original = scene.ModelFamilyAnimations! with
+        {
+            Skeleton = new NifModelFamilySkeletonAsset(skeleton, 1, _root),
+            HasOriginalSkyrimRig = true
+        };
+        scene.SetModelFamilyAnimations(original);
+        var installed = scene.ModelFamilyAnimations;
+        var discovered = Assert.IsType<NifModelFamilyAnimationCatalog>(AssetNifModelAnimation.Discover(scene, _root, token));
+        Assert.Same(installed, scene.ModelFamilyAnimations);
+        scene.SetModelFamilyAnimations(discovered);
+        var selected = AssetNifModelAnimation.Select(scene, "animations/run.hkx");
+        Assert.Equal(archive, selected.Source, ignoreCase: true);
+        Assert.Equal(archive, selected.HavokRig!.Source, ignoreCase: true);
+        Assert.Same(scene.ModelFamilyAnimations, AssetNifModelAnimation.Discover(scene, _root, token));
+        scene.SetModelFamilyAnimations(original with { Skeleton = original.Skeleton! with { Source = archive } });
+        Assert.Single(AssetNifModelAnimation.Discover(scene, _root, token)!.Animations);
+    }
+
+    [Fact]
     public void SameSizeReplacementIsReadFreshAndSizeChangeIsRefused()
     {
         var path = Path.Combine(_root, "idle.kf");

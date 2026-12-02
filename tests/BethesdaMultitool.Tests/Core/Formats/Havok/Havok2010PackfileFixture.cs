@@ -10,18 +10,36 @@ namespace BethesdaMultitool.Tests.Core.Formats.Havok;
 internal sealed record Havok2010PackfileFixture(byte[] Bytes, int DataStart, int LocalStart, int GlobalStart,
     int VirtualStart, int BindingSignature)
 {
-    /// <summary>Writes one synthetic little-endian field.</summary>
-    private static void Put(byte[] bytes, int offset, uint value) =>
-        BinaryPrimitives.WriteUInt32LittleEndian(bytes.AsSpan(offset, 4), value);
-
     /// <summary>Builds one complete structural fixture and optional zero-length section-table entries.</summary>
     /// <param name="emptySections">Number of empty ranges sharing the class/data boundary.</param>
     /// <param name="aliasedAnnotationTracks">Optional track count sharing one annotation array; zero keeps the ordinary fixture.</param>
     /// <param name="annotationsPerTrack">Number of entries in that shared annotation array.</param>
     /// <returns>Owned bytes and offsets used to corrupt one independent invariant per test.</returns>
     public static Havok2010PackfileFixture Create(int emptySections = 0,
-        int aliasedAnnotationTracks = 0, int annotationsPerTrack = 0)
+        int aliasedAnnotationTracks = 0, int annotationsPerTrack = 0, bool bigEndian = false)
     {
+        void Put(byte[] bytes, int offset, uint value)
+        {
+            if (bigEndian)
+            {
+                BinaryPrimitives.WriteUInt32BigEndian(bytes.AsSpan(offset, 4), value);
+            }
+            else
+            {
+                BinaryPrimitives.WriteUInt32LittleEndian(bytes.AsSpan(offset, 4), value);
+            }
+        }
+        void PutShort(Span<byte> bytes, short value)
+        {
+            if (bigEndian)
+            {
+                BinaryPrimitives.WriteInt16BigEndian(bytes, value);
+            }
+            else
+            {
+                BinaryPrimitives.WriteInt16LittleEndian(bytes, value);
+            }
+        }
         var classStart = 64 + (3 + emptySections) * 48;
         const int classLength = 512;
         var dataStart = classStart + classLength;
@@ -112,12 +130,12 @@ internal sealed record Havok2010PackfileFixture(byte[] Bytes, int DataStart, int
 
         Text(264, 0);
         Array(284, 624, 2);
-        BinaryPrimitives.WriteInt16LittleEndian(data.AsSpan(624, 2), -1);
-        BinaryPrimitives.WriteInt16LittleEndian(data.AsSpan(626, 2), 7);
+        PutShort(data.AsSpan(624, 2), -1);
+        PutShort(data.AsSpan(626, 2), 7);
         data[296] = 0xff;
         Text(328, 0);
         Array(332, 628, 2);
-        BinaryPrimitives.WriteInt16LittleEndian(data.AsSpan(628, 2), -1);
+        PutShort(data.AsSpan(628, 2), -1);
         Array(344, 632, 2);
         Text(632, 0);
         data[636] = 1;
@@ -148,7 +166,7 @@ internal sealed record Havok2010PackfileFixture(byte[] Bytes, int DataStart, int
         Put(bytes, 0, 0x57e0e057);
         Put(bytes, 4, 0x10c0c010);
         Put(bytes, 12, 8);
-        new byte[] { 4, 1, 0, 1 }.CopyTo(bytes, 16);
+        new byte[] { 4, bigEndian ? (byte)0 : (byte)1, 0, 1 }.CopyTo(bytes, 16);
         Put(bytes, 20, (uint)(3 + emptySections));
         Put(bytes, 24, 1);
         Put(bytes, 36, (uint)classOffsets["hkRootLevelContainer"]);

@@ -648,5 +648,11 @@ public sealed class DdxFormat : FileFormatBase, IFileConverter, IGapAssessor
     /// </summary>
     private readonly record struct LzxStreamWalk(int Consumed, long DeclaredUncompressed, bool Terminated);
 
+    internal static bool IsCompleteXMemStream(ReadOnlySpan<byte> bytes, int expectedOutput)
+    {
+        var walk = WalkLzxStream(bytes, 0, expectedOutput);
+        return walk.Terminated && walk.Consumed == bytes.Length && walk.DeclaredUncompressed == expectedOutput;
+    }
+
     #endregion
 }

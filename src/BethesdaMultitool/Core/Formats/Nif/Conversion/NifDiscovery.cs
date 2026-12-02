@@ -124,14 +124,27 @@ internal sealed class NifDiscovery(NifConversionState state)
     /// <param name="platform">The console the file was shipped for.</param>
     internal void FindAndExtractPackedGeometry(byte[] data, NifInfo info, NifPackedPlatform platform)
     {
+        Dictionary<int, int>? skyrimPartitions = null;
+        if (platform == NifPackedPlatform.X360 && NifSkyrimXboxPackedSkin.IsOriginalConsole(info) &&
+            info.Blocks.Any(block => block.TypeName == "BSPackedAdditionalGeometryData"))
+            skyrimPartitions = FindSkyrimPackedOwners(data, info);
         foreach (var block in info.Blocks)
         {
             if (block.TypeName == "BSPackedAdditionalGeometryData")
             {
                 _state.BlocksToStrip.Add(block.Index);
 
-                var packedData = NifPackedDataExtractor.Extract(
-                    data, block.DataOffset, block.Size, info.IsBigEndian, platform);
+                PackedGeometryData? packedData;
+                if (skyrimPartitions is not null && skyrimPartitions.TryGetValue(block.Index, out var partition))
+                {
+                    packedData = NifSkyrimXboxPackedSkin.Read(data.AsSpan(block.DataOffset, block.Size));
+                    if (!_state.SkinPartitionToPackedData.TryAdd(partition, packedData))
+                        throw new InvalidDataException("Skyrim Xbox skin partition has multiple packed owners.");
+                }
+                else
+                {
+                    packedData = NifPackedDataExtractor.Extract(data, block.DataOffset, block.Size, info.IsBigEndian, platform);
+                }
 
                 if (packedData != null)
                 {
@@ -147,6 +160,41 @@ internal sealed class NifDiscovery(NifConversionState state)
         }
     }
 
+    private Dictionary<int, int> FindSkyrimPackedOwners(byte[] data, NifInfo info)
+    {
+        var packedToPartition = new Dictionary<int, int>();
+        foreach (var shape in info.Blocks.Where(block => block.TypeName == "NiTriShape"))
+        {
+            var geometry = NifSceneGraphBlockReader.ParseShapeDataRef(data, shape, info.BsVersion, info.BinaryVersion, true);
+            var instance = NifSceneGraphBlockReader.ParseShapeSkinInstanceRef(data, shape, info.BsVersion, info.BinaryVersion, true);
+            if (info.GetBlockTypeName(geometry) != "NiTriShapeData" ||
+                info.GetBlockTypeName(instance) != "NiSkinInstance")
+                continue;
+
+            var packed = NifSceneGraphBlockReader.ParseGeometryAdditionalDataRef(
+                data, info.Blocks[geometry], info.BsVersion, info.BinaryVersion, true);
+            if (info.GetBlockTypeName(packed) != "BSPackedAdditionalGeometryData")
+                continue;
+            var payload = info.Blocks[packed];
+            if (!NifSkyrimXboxPackedSkin.MatchesChannels(data.AsSpan(payload.DataOffset, payload.Size)))
+                continue;
+
+            var skin = info.Blocks[instance];
+            if (skin.Size < 16)
+                throw new InvalidDataException("Truncated Skyrim Xbox packed skin instance.");
+            var skinData = BinaryUtils.ReadInt32BE(data, skin.DataOffset);
+            var partition = BinaryUtils.ReadInt32BE(data, skin.DataOffset + 4);
+            if (info.GetBlockTypeName(skinData) != "NiSkinData" || info.GetBlockTypeName(partition) != "NiSkinPartition")
+                throw new InvalidDataException("Incomplete Skyrim Xbox packed skin linkage.");
+            if (!packedToPartition.TryAdd(packed, partition) || !_state.SkyrimXboxGeometryToPacked.TryAdd(geometry, packed))
+                throw new InvalidDataException("Skyrim Xbox packed skin has ambiguous geometry owners.");
+            _state.SkyrimXboxShapeBlocks.Add(shape.Index);
+            _state.GeometryToSkinPartition.Add(geometry, partition);
+            _state.GeometryToSkinData.Add(geometry, skinData);
+        }
+        return packedToPartition;
+    }
+
     /// <summary>
     ///     Find geometry blocks (NiTriStripsData, NiTriShapeData) that reference packed data.
     /// </summary>
@@ -155,16 +203,22 @@ internal sealed class NifDiscovery(NifConversionState state)
         foreach (var block in info.Blocks.Where(b => b.TypeName is "NiTriStripsData" or "NiTriShapeData"))
         {
             // Parse the geometry block to find its Additional Data reference
-            var additionalDataRef = ParseAdditionalDataRef(data, block);
+            var skyrimPacked = _state.SkyrimXboxGeometryToPacked.TryGetValue(block.Index, out var additionalDataRef);
+            if (!skyrimPacked)
+                additionalDataRef = ParseAdditionalDataRef(data, block);
 
             if (additionalDataRef >= 0 &&
-                _state.PackedGeometryByBlock.TryGetValue(additionalDataRef, out var packedData))
+                _state.PackedGeometryByBlock.TryGetValue(additionalDataRef, out var packedData) &&
+                packedData.IsSkyrimXboxPackedSkin == skyrimPacked)
             {
                 // Check if this is a skinned mesh - affects vertex color handling
                 var isSkinned = _state.GeometryToSkinPartition.ContainsKey(block.Index);
 
                 // Calculate size increase needed for expanded geometry
-                var expansion = NifGeometryCalculator.CalculateGeometryExpansion(data, block, packedData, isSkinned);
+                if (skyrimPacked)
+                    ValidateSkyrimGeometry(data, block, packedData);
+                var expansion = NifGeometryCalculator.CalculateGeometryExpansion(data, block, packedData, isSkinned,
+                    hasMaterialCrc: skyrimPacked);
                 if (expansion != null)
                 {
                     expansion.BlockIndex = block.Index;
@@ -176,6 +230,30 @@ internal sealed class NifDiscovery(NifConversionState state)
                 }
             }
         }
+
+    }
+
+    private void ValidateSkyrimGeometry(byte[] data, BlockInfo block, PackedGeometryData packed)
+    {
+        var pos = block.DataOffset;
+        // Only the empty, CRC-bearing NiTriShapeData with topology supplied by a skin partition is verified.
+        if (block.TypeName != "NiTriShapeData" || block.Size != 48 || data[pos + 8] != 0 ||
+            BinaryUtils.ReadUInt16BE(data, pos + 9) != 0 || data[pos + 15] != 0 || data[pos + 32] != 0 ||
+            data[pos + 45] != 0 || BinaryUtils.ReadUInt16BE(data, pos + 46) != 0 ||
+            !_state.GeometryToSkinPartition.TryGetValue(block.Index, out var partition) ||
+            !_state.VertexMaps.TryGetValue(partition, out var map) || map.Length != packed.NumVertices ||
+            !_state.SkinPartitionTriangles.TryGetValue(partition, out var faces) || faces.Length / 3 > ushort.MaxValue)
+            throw new InvalidDataException("Unsupported Skyrim Xbox packed shape or partition linkage.");
+        var count = BinaryUtils.ReadUInt16BE(data, pos + 4);
+        var covered = new bool[count];
+        foreach (var index in map)
+        {
+            if (index >= count)
+                throw new InvalidDataException("Skyrim Xbox partition vertex exceeds the shape vertex count.");
+            covered[index] = true;
+        }
+        if (covered.Contains(false) || faces.Any(index => index >= count))
+            throw new InvalidDataException("Incomplete Skyrim Xbox partition vertex map or topology.");
     }
 
     /// <summary>
@@ -222,6 +300,9 @@ internal sealed class NifDiscovery(NifConversionState state)
 
             if (packedData is { BoneIndices: not null, BoneWeights: not null })
             {
+                if (_state.SkinPartitionToPackedData.TryGetValue(skinPartitionIndex, out var previous) &&
+                    !ReferenceEquals(previous, packedData) && (previous.IsSkyrimXboxPackedSkin || packedData.IsSkyrimXboxPackedSkin))
+                    throw new InvalidDataException("Skyrim Xbox skin partition has conflicting packed streams.");
                 _state.SkinPartitionToPackedData[skinPartitionIndex] = packedData;
             }
         }
@@ -229,7 +310,7 @@ internal sealed class NifDiscovery(NifConversionState state)
         // Find all NiSkinPartition blocks that need expansion
         foreach (var block in info.Blocks.Where(b => b.TypeName == "NiSkinPartition"))
         {
-            if (!_state.SkinPartitionToPackedData.ContainsKey(block.Index))
+            if (!_state.SkinPartitionToPackedData.TryGetValue(block.Index, out var partitionPackedData))
             {
                 continue;
             }
@@ -240,6 +321,19 @@ internal sealed class NifDiscovery(NifConversionState state)
                 block.Size,
                 info.IsBigEndian,
                 info.BsVersion);
+            if (partitionPackedData.IsSkyrimXboxPackedSkin)
+            {
+                if (skinData is null)
+                    throw new InvalidDataException("Invalid Skyrim Xbox packed skin partition.");
+                foreach (var partition in skinData.Partitions)
+                {
+                    if (partition.Triangles is not { } faces) continue;
+                    foreach (var vertex in faces)
+                        if (vertex >= partition.NumVertices)
+                            throw new InvalidDataException("Skyrim Xbox face exceeds its partition vertex map.");
+                }
+                ValidateSkyrimPalette(skinData, partitionPackedData);
+            }
             if (skinData == null)
             {
                 continue;
@@ -260,6 +354,65 @@ internal sealed class NifDiscovery(NifConversionState state)
 
                 Log.Debug(
                     $"  Block {block.Index}: NiSkinPartition -> expand from {block.Size} to {newSize} bytes (+{sizeIncrease} for bone weights/indices)");
+            }
+        }
+    }
+
+    /// <summary>Checks the original Xbox packed rows against each partition's local bone palette.</summary>
+    internal static void ValidateSkyrimPalette(NifSkinPartitionExpander.SkinPartitionData skin, PackedGeometryData packed)
+    {
+        var firstRowByVertex = new Dictionary<ushort, (int Row, ushort[] Palette)>();
+        var first = 0;
+        foreach (var part in skin.Partitions)
+        {
+            if (part.NumWeightsPerVertex != 4 || part.HasVertexWeights || part.HasBoneIndices || !part.HasFaces ||
+                !part.HasVertexMap || part.NumStrips != 0 || first + part.NumVertices > packed.NumVertices)
+                throw new InvalidDataException("Unsupported Skyrim Xbox partition storage.");
+            for (var row = first; row < first + part.NumVertices; row++)
+            {
+                var total = 0f;
+                for (var channel = row * 4; channel < row * 4 + 4; channel++)
+                {
+                    var weight = packed.BoneWeights![channel];
+                    if (weight > 0 && packed.BoneIndices![channel] >= part.NumBones)
+                        throw new InvalidDataException("Skyrim Xbox packed skin palette index is out of range.");
+                    total += weight;
+                }
+                if (MathF.Abs(total - 1f) > 0.002f)
+                    throw new InvalidDataException("Invalid Skyrim Xbox packed skin weight sum.");
+
+                // The viewer stores one influence list per shape vertex, even when two partitions use it.
+                var vertex = part.VertexMap[row - first];
+                if (!firstRowByVertex.TryAdd(vertex, (row, part.Bones)))
+                {
+                    var previous = firstRowByVertex[vertex];
+                    if (!SameGlobalWeights(previous.Row, previous.Palette, row, part.Bones))
+                        throw new InvalidDataException($"Conflicting Skyrim Xbox skin weights for shared vertex {vertex}.");
+                }
+            }
+            first += part.NumVertices;
+        }
+        if (first != packed.NumVertices)
+            throw new InvalidDataException("Incomplete Skyrim Xbox packed skin partitions.");
+
+        bool SameGlobalWeights(int leftRow, ushort[] leftPalette, int rightRow, ushort[] rightPalette)
+        {
+            // Each input is an exact binary16 value. Accumulate by global bone in double so slot order,
+            // multiple slots for the same bone and unused indices do not affect the comparison.
+            var differences = new Dictionary<ushort, double>(8);
+            AddWeights(leftRow, leftPalette, 1);
+            AddWeights(rightRow, rightPalette, -1);
+            return differences.Values.All(difference => difference == 0);
+
+            void AddWeights(int row, ushort[] palette, int sign)
+            {
+                for (var slot = row * 4; slot < row * 4 + 4; slot++)
+                {
+                    var weight = packed.BoneWeights![slot];
+                    if (weight == 0) continue;
+                    var bone = palette[packed.BoneIndices![slot]];
+                    differences[bone] = differences.GetValueOrDefault(bone) + sign * (double)weight;
+                }
             }
         }
     }

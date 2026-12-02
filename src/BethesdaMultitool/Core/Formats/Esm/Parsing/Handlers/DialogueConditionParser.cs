@@ -424,6 +424,8 @@ internal sealed class DialogueConditionParser(RecordParserContext context) : Rec
         var currentEmotionValue = 0;
         byte currentResponseNumber = 0;
         uint? currentSoundFormId = null;
+        uint? currentSpeakerIdle = null;
+        uint? currentListenerIdle = null;
         var currentHasTrdt = false;
 
         void FlushCurrentResponse()
@@ -439,13 +441,17 @@ internal sealed class DialogueConditionParser(RecordParserContext context) : Rec
                 EmotionType = currentEmotionType,
                 EmotionValue = currentEmotionValue,
                 ResponseNumber = currentResponseNumber,
-                SoundFormId = currentSoundFormId
+                SoundFormId = currentSoundFormId,
+                SpeakerAnimationFormId = currentSpeakerIdle,
+                ListenerAnimationFormId = currentListenerIdle
             });
             currentResponseText = null;
             currentEmotionType = 0;
             currentEmotionValue = 0;
             currentResponseNumber = 0;
             currentSoundFormId = null;
+            currentSpeakerIdle = null;
+            currentListenerIdle = null;
             currentHasTrdt = false;
         }
 
@@ -497,26 +503,29 @@ internal sealed class DialogueConditionParser(RecordParserContext context) : Rec
                     promptText = Context.ReadPromptText(subData);
                     break;
                 case "TRDT" when sub.DataLength >= 24:
-                {
-                    // Canonical FNV order is TRDT then NAM1, but some recovered blocks can
-                    // present NAM1 before TRDT. If a prior response already has TRDT data,
-                    // a new TRDT starts the next response; otherwise it completes the
-                    // current text-only response.
-                    if (currentResponseText != null && currentHasTrdt)
                     {
-                        FlushCurrentResponse();
-                    }
+                        // Canonical FNV order is TRDT then NAM1, but some recovered blocks can
+                        // present NAM1 before TRDT. If a prior response already has TRDT data,
+                        // a new TRDT starts the next response; otherwise it completes the
+                        // current text-only response.
+                        if (currentHasTrdt)
+                        {
+                            FlushCurrentResponse();
+                            // An incomplete preceding group may have no NAM1 to flush.
+                            currentSpeakerIdle = null;
+                            currentListenerIdle = null;
+                        }
 
-                    if (SubrecordSchemaView.TryRead("TRDT", null, subData, record.IsBigEndian) is { } v)
-                    {
-                        currentEmotionType = v.UInt32("EmotionType");
-                        currentEmotionValue = v.Int32("EmotionValue");
-                        currentResponseNumber = v.Byte("ResponseNumber");
-                        var soundFormId = v.UInt32("Sound");
-                        currentSoundFormId = soundFormId != 0 ? soundFormId : null;
-                        currentHasTrdt = true;
+                        if (SubrecordSchemaView.TryRead("TRDT", null, subData, record.IsBigEndian) is { } v)
+                        {
+                            currentEmotionType = v.UInt32("EmotionType");
+                            currentEmotionValue = v.Int32("EmotionValue");
+                            currentResponseNumber = v.Byte("ResponseNumber");
+                            var soundFormId = v.UInt32("Sound");
+                            currentSoundFormId = soundFormId != 0 ? soundFormId : null;
+                            currentHasTrdt = true;
+                        }
                     }
-                }
 
                     break;
                 case "PNAM" when sub.DataLength == 4:
@@ -527,6 +536,11 @@ internal sealed class DialogueConditionParser(RecordParserContext context) : Rec
                     break;
                 case "SNAM" when sub.DataLength == 4:
                     speakerAnimationFormId = RecordParserContext.ReadFormId(subData, record.IsBigEndian);
+                    if (currentHasTrdt) currentSpeakerIdle = speakerAnimationFormId is > 0 ? speakerAnimationFormId : null;
+                    break;
+                case "LNAM" when sub.DataLength == 4 && currentHasTrdt:
+                    var listener = RecordParserContext.ReadFormId(subData, record.IsBigEndian);
+                    currentListenerIdle = listener != 0 ? listener : null;
                     break;
                 case "TPIC" when sub.DataLength == 4:
                     topicFormId = RecordParserContext.ReadFormId(subData, record.IsBigEndian);

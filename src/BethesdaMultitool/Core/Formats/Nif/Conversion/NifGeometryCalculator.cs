@@ -19,9 +19,10 @@ internal static class NifGeometryCalculator
     ///     Calculate how much a geometry block needs to expand.
     /// </summary>
     internal static GeometryBlockExpansion? CalculateGeometryExpansion(
-        byte[] data, BlockInfo block, PackedGeometryData packedData, bool isSkinned = false)
+        byte[] data, BlockInfo block, PackedGeometryData packedData, bool isSkinned = false,
+        bool hasMaterialCrc = false)
     {
-        var fields = ParseGeometryBlockFields(data, block);
+        var fields = ParseGeometryBlockFields(data, block, hasMaterialCrc);
         if (fields == null)
         {
             return null;
@@ -42,7 +43,7 @@ internal static class NifGeometryCalculator
         };
     }
 
-    private static GeometryBlockFields? ParseGeometryBlockFields(byte[] data, BlockInfo block)
+    private static GeometryBlockFields? ParseGeometryBlockFields(byte[] data, BlockInfo block, bool hasMaterialCrc)
     {
         var pos = block.DataOffset;
         var end = block.DataOffset + block.Size;
@@ -78,7 +79,7 @@ internal static class NifGeometryCalculator
         }
 
         var bsDataFlags = BinaryUtils.ReadUInt16BE(data, pos);
-        pos += 2;
+        pos += hasMaterialCrc ? 6 : 2;
 
         if (pos + 1 > end)
         {

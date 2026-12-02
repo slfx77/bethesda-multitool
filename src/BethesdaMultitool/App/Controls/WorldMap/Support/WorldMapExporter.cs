@@ -485,9 +485,9 @@ internal static class WorldMapExporter
 
         // The raw TNAM value is game-specific; resolve it through the per-game catalog (mirrors the live
         // map). Mirrors the live map's height-normalized, aspect-preserved, per-game-scaled blit.
-        var raw = marker.MarkerType.HasValue ? (int)marker.MarkerType.Value : 0;
+        var entry = MapMarkerCatalog.Resolve(game, (int?)marker.MarkerType);
 
-        if (markerIconBitmaps?.TryGetValue(raw, out var icon) == true)
+        if (markerIconBitmaps?.TryGetValue(entry.RawValue, out var icon) == true)
         {
             float sw = icon.SizeInPixels.Width;
             float sh = icon.SizeInPixels.Height;
@@ -506,7 +506,7 @@ internal static class WorldMapExporter
         }
         else
         {
-            var fb = MapMarkerCatalog.Resolve(game, raw).Fallback;
+            var fb = entry.Fallback;
             var color = Color.FromArgb(255, fb.R, fb.G, fb.B);
             ds.FillCircle(pos, worldRadius, WorldMapColors.WithAlpha(color, 200));
             ds.DrawCircle(pos, worldRadius, Colors.White, 1f / pixelsPerWorldUnit);

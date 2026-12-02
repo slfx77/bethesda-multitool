@@ -45,6 +45,8 @@ internal static class BethesdaActorPortraitPolicy
         {
             return null;
         }
+        if (scene.Game is BethesdaGame.Oblivion or BethesdaGame.FalloutNewVegas)
+            scene.DialogueBaseHeadParts = PartsForPath(scene, appearance.BaseHeadNifPath).ToArray();
         if (scene.Game is BethesdaGame.Fallout4 or BethesdaGame.Fallout76)
         {
             return BethesdaFalloutActorPortraitPolicy.Bind(scene, appearance);

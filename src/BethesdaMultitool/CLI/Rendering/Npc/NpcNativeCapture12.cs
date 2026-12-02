@@ -620,6 +620,8 @@ internal sealed class NpcNativeCapture12 : IDisposable
         var camera = new BethesdaSceneViewerCamera();
         if (_portrait && captureBounds is { IsFinite: true } sceneBounds && session.TryGetActorPortraitBounds(out var portraitBounds))
         {
+            if (scene.SupinePortrait)
+                return BethesdaSceneViewerCamera.CreateSupinePortraitFrame(sceneBounds, portraitBounds, scene.Game);
             camera.FrameActorPortrait(sceneBounds, portraitBounds, scene.Game);
         }
         else

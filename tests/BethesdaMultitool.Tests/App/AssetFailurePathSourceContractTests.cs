@@ -123,9 +123,12 @@ public sealed class AssetFailurePathSourceContractTests
     [Fact]
     public void AFailedAssetsAnimationLoadIsShortened()
     {
-        var load = SourceContract.Extract(SourceContract.ReadAppSource("AssetBrowserTab.ModelAnimation.cs"),
-            "private async Task<BethesdaViewerKfBindingResult> LoadModelFamilyAnimationAsync(", "\n    }\n");
-        SourceContract.AssertOrder(load, "AssetNifModelAnimation.Load(", "var shown = ShownMessage(failure.Message);",
+        var source = SourceContract.ReadAppSource("AssetBrowserTab.ModelAnimation.cs");
+        SourceContract.AssertOrder(source, "LoadModelFamilyAnimationAsync(", "WithModelAnimationSourceAsync(scene,",
+            "AssetNifModelAnimation.Load(", "DiscoverModelFamilyAnimationsAsync(", "WithModelAnimationSourceAsync(scene,",
+            "AssetNifModelAnimation.Discover(");
+        var read = SourceContract.Extract(source, "private async Task<T> WithModelAnimationSourceAsync<T>(", "\n    }\n");
+        SourceContract.AssertOrder(read, "read(source, cancellation.Token)", "var shown = ShownMessage(failure.Message);",
             "throw new IOException(shown, failure);");
     }
 

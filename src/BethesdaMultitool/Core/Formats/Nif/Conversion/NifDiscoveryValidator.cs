@@ -39,15 +39,18 @@ internal static class NifDiscoveryValidator
             Log.Debug(
                 $"    Checking block {block.Index}: NiSkinPartition at offset 0x{block.DataOffset:X}, size {block.Size}");
 
-            ExtractVertexMapFromBlock(state, data, block, info.IsBigEndian);
-            ExtractTrianglesFromBlock(state, data, block, info.IsBigEndian);
+            ExtractVertexMapFromBlock(state, data, block, info);
+            ExtractTrianglesFromBlock(state, data, block, info);
         }
     }
 
     private static void ExtractVertexMapFromBlock(NifConversionState state, byte[] data, BlockInfo block,
-        bool isBigEndian)
+        NifInfo info)
     {
-        var vertexMap = NifSkinPartitionParser.ExtractVertexMap(data, block.DataOffset, block.Size, isBigEndian);
+        var vertexMap = state.SkinPartitionToPackedData.ContainsKey(block.Index)
+            ? NifSkinPartitionParser.ExtractVertexMapPartitions(data, block.DataOffset, block.Size, true, info.BsVersion)
+                ?.SelectMany(map => map).ToArray()
+            : NifSkinPartitionParser.ExtractVertexMap(data, block.DataOffset, block.Size, info.IsBigEndian);
         if (vertexMap is { Length: > 0 })
         {
             state.VertexMaps[block.Index] = vertexMap;
@@ -60,9 +63,10 @@ internal static class NifDiscoveryValidator
     }
 
     private static void ExtractTrianglesFromBlock(NifConversionState state, byte[] data, BlockInfo block,
-        bool isBigEndian)
+        NifInfo info)
     {
-        var triangles = NifSkinPartitionParser.ExtractTriangles(data, block.DataOffset, block.Size, isBigEndian);
+        var triangles = NifSkinPartitionParser.ExtractTriangles(data, block.DataOffset, block.Size, info.IsBigEndian,
+            bsVersion: state.SkinPartitionToPackedData.ContainsKey(block.Index) ? info.BsVersion : 0);
         if (triangles is { Length: > 0 })
         {
             state.SkinPartitionTriangles[block.Index] = triangles;
@@ -75,6 +79,8 @@ internal static class NifDiscoveryValidator
     {
         foreach (var block in info.Blocks.Where(b => b.TypeName is "NiTriShape" or "NiTriStrips"))
         {
+            if (state.SkyrimXboxShapeBlocks.Contains(block.Index))
+                continue;
             var skinInstanceRef = NifRefFinders.FindSkinInstanceRef(data, block, info);
             if (skinInstanceRef < 0)
             {

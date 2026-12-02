@@ -210,12 +210,18 @@ internal sealed class BethesdaViewerScene
     /// <summary>Optional exact source binding for camera-only humanoid portraits after full assembly.</summary>
     internal BethesdaActorPortraitBinding? ActorPortrait { get; set; }
 
+    /// <summary>Exact base-head part indices in the source actor, for the standalone dialogue camera.</summary>
+    internal int[] DialogueBaseHeadParts { get; set; } = [];
+
     /// <summary>
     ///     Optional camera-only portrait region of a still actor with no skeleton (a Redguard rest mesh,
     ///     <c>RedguardActorPortraitPolicy</c>), in the frame of <see cref="Bounds" />; read only when
     ///     <see cref="ActorPortrait" /> is null and the scene has no animation clip.
     /// </summary>
     internal BethesdaViewerBounds? ActorPortraitRegion { get; set; }
+
+    /// <summary>The still portrait's crown points towards -Y and its face towards +Z.</summary>
+    internal bool SupinePortrait { get; set; }
 
     internal List<BethesdaViewerNode> Nodes { get; } = [];
 

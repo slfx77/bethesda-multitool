@@ -8,10 +8,7 @@ using Windows.Graphics.DirectX;
 namespace BethesdaMultitool;
 
 /// <summary>
-///     Per-game marker icons loaded from the installed game's directly decodable DDS assets first, with
-///     the bundled PNGs as a per-icon fallback. FO3/FNV and Oblivion ship individual DDS icons; Skyrim,
-///     FO4, and FO76 ship vector sprites inside SWFs, which the current runtime cannot rasterize, so those
-///     games take the embedded fallback without opening an archive. Decoded once on construction.
+///     Renders installed DDS and Scaleform marker art. The map uses its type glyph for any missing icon.
 /// </summary>
 internal sealed class ArchiveFirstMarkerIconSet : IMapMarkerIconSet
 {
@@ -25,39 +22,16 @@ internal sealed class ArchiveFirstMarkerIconSet : IMapMarkerIconSet
         Game = game;
         RequiresTinting = GameProfiles.For(game).MarkersAreTinted;
 
-        var archiveCount = 0;
-        var fallbackCount = 0;
         using var provider = new ArchiveFirstMapMarkerIconProvider(game, dataSourcePaths);
-        foreach (var entry in MapMarkerCatalog.For(game))
+        var catalog = MapMarkerCatalog.For(game);
+        foreach (var entry in catalog)
         {
-            var loaded = provider.Resolve(entry, payload =>
-            {
-                var bitmap = TryCreateBitmap(game, resourceCreator, payload);
-                return bitmap is null ? null : new LoadedIcon(bitmap, payload.Source);
-            });
-            if (loaded is null)
-            {
-                continue;
-            }
-
-            _icons[entry.RawValue] = loaded.Bitmap;
-            if (loaded.Source == MapMarkerIconPayloadSource.GameArchive)
-            {
-                archiveCount++;
-            }
-            else
-            {
-                fallbackCount++;
-            }
+            if (provider.Resolve(entry, payload => TryCreateBitmap(game, resourceCreator, payload)) is { } bitmap)
+                _icons[entry.RawValue] = bitmap;
         }
 
-        Logger.Instance.Info(
-            "Map marker icons {0}: {1} archive, {2} embedded fallback, {3} glyph fallback (archive: {4}).",
-            game,
-            archiveCount,
-            fallbackCount,
-            MapMarkerCatalog.For(game).Count - _icons.Count,
-            provider.ArchivePath ?? "none");
+        Logger.Instance.Info("Map marker icons {0}: {1} from {2}, {3} using type glyphs.",
+            game, _icons.Count, provider.ArchivePath ?? "no installed archive", catalog.Count - _icons.Count);
     }
 
     public BethesdaGame Game { get; }
@@ -78,13 +52,8 @@ internal sealed class ArchiveFirstMarkerIconSet : IMapMarkerIconSet
     ///     True for games whose retail marker DDS carries transparent padding the draw path would
     ///     otherwise normalize over, shrinking the visible glyph.
     ///     <para>
-    ///         Scoped to FO3/FNV deliberately, per the project's per-game-explicit-switch rule.
-    ///         Oblivion takes the SAME archive-DDS branch (11/11 catalog paths resolve against a real
-    ///         install), but its padding is unmeasured, its parchment tiles are not guaranteed square —
-    ///         so a trim could change <c>iconAspect</c>, which is inert for FNV's square icons but not
-    ///         for Oblivion's — and its <c>MarkerIconScale = 1.5</c> / <c>MarkerMinScreenScale = 0.55</c>
-    ///         were hand-tuned against the embedded 32×32 PNG thirteen days BEFORE it moved to archive
-    ///         DDS. Widen this only after measuring the Oblivion art.
+    ///         Fallout 3 and New Vegas have padded square silhouettes. Oblivion's separate
+    ///         parchment tiles retain their original aspect ratio and per-game display scale.
     ///     </para>
     /// </summary>
     private static bool TrimsArchiveIconPadding(BethesdaGame game) =>
@@ -105,16 +74,12 @@ internal sealed class ArchiveFirstMarkerIconSet : IMapMarkerIconSet
                     return null;
                 }
 
-                // Trim the retail icon's transparent border so the bitmap's own SizeInPixels becomes the
-                // corrected source of truth. Every consumer — live draw, PNG export, hover/selection
-                // outline, hit radius, accessibility bounds — already sizes off that, so nothing
-                // downstream needs to change. Embedded fallback art is already tight, so restrict this
-                // to archive payloads.
+                // Cropping padded Fallout DDS icons here gives drawing, export, hit testing and
+                // accessibility the same bitmap dimensions.
                 var pixels = decoded.Pixels;
                 var width = decoded.Width;
                 var height = decoded.Height;
-                if (payload.Source == MapMarkerIconPayloadSource.GameArchive &&
-                    TrimsArchiveIconPadding(game))
+                if (TrimsArchiveIconPadding(game))
                 {
                     (pixels, width, height) = MapMarkerIconPixels.CropToOpaqueBounds(pixels, width, height);
                 }
@@ -139,5 +104,4 @@ internal sealed class ArchiveFirstMarkerIconSet : IMapMarkerIconSet
         }
     }
 
-    private sealed record LoadedIcon(CanvasBitmap Bitmap, MapMarkerIconPayloadSource Source);
 }

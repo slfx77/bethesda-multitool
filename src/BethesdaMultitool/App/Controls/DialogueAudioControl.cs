@@ -24,6 +24,8 @@ public sealed partial class DialogueAudioControl : UserControl, IDisposable, IAs
     private readonly Button _resolve = new();
     private readonly NativeMediaPreview _preview = new() { IsAudioOnly = true, ShowAudioWaveform = true, Volume = 0.8 };
     private readonly NativeMediaSession _nativeSession;
+    private readonly DialogueSpeakerPicturePresenter _picturePresenter = new();
+    private Action? _cancelPictureRequest;
     private readonly CancellationTokenSource _lifetime = new();
     private readonly HashSet<Task> _sourceWork = [];
     private readonly Button _inspectLip = new() { IsEnabled = false };
@@ -99,16 +101,76 @@ public sealed partial class DialogueAudioControl : UserControl, IDisposable, IAs
         Visibility = Visibility.Collapsed;
     }
 
+    /// <summary>Prepare one classic line and its speaker. A newer selection retires this source and its audio together.</summary>
+    internal async Task ShowPictureLineAsync(Func<CancellationToken, Task<Core.Actors.Dialogue.DialoguePictureLine>> load)
+    {
+        if (_disposed) return;
+        ResetResponse();
+        var generation = _generation;
+        Visibility = Visibility.Visible;
+        _expander.IsExpanded = true;
+        _plugin.Text = _voice.Text = string.Empty;
+        _resolve.IsEnabled = false;
+        _identityText.Text = _speechStatus.Text = string.Empty;
+        RuntimeLocalization.Set(_status, TextBlock.TextProperty, "DialogueAudio_Loading");
+        using var request = CancellationTokenSource.CreateLinkedTokenSource(_lifetime.Token);
+        Action cancel = request.Cancel;
+        _cancelPictureRequest = cancel;
+        try
+        {
+            var line = await TrackMetadataAsync(() => load(request.Token));
+            if (_disposed || generation != _generation || request.IsCancellationRequested) return;
+            RuntimeLocalization.SetRaw(_identityText, TextBlock.TextProperty, line.VoiceName);
+            RuntimeLocalization.SetRaw(_status, TextBlock.TextProperty, line.VoiceName);
+            var transport = new Core.Actors.Dialogue.ActorSpeechTransportState();
+            _speechTransport = transport;
+            var lastPosition = TimeSpan.Zero;
+            _picturePresenter.Set(line.Picture, () =>
+            {
+                if (_disposed || _generation != generation || transport.IsRetired) return null;
+                if (_nativeSession.Player is { } player)
+                {
+                    var state = player.PlaybackSession.PlaybackState;
+                    transport.ObservePlayback(state == Windows.Media.Playback.MediaPlaybackState.Playing,
+                        state == Windows.Media.Playback.MediaPlaybackState.Paused, transport.Revision);
+                    if (transport.SamplesResponseIdle) lastPosition = player.PlaybackSession.Position;
+                }
+                return transport.SamplesResponseIdle ? lastPosition : null;
+            });
+            UpdateSpeechPresentation();
+            if (line.Voice.IsEmpty) return;
+            await _nativeSession.ReplaceAsync(token => AudioPreviewInput.CreateAsync(line.Voice, line.VoiceName,
+                false, new Slfx77.Multitool.Core.Media.MediaInputOwner(), token), autoPlay: false,
+                cancellationToken: request.Token);
+        }
+        catch (OperationCanceledException) when (request.IsCancellationRequested) { }
+        catch (Exception error)
+        {
+            if (!_disposed && generation == _generation)
+            {
+                _picturePresenter.Set(null);
+                RuntimeLocalization.SetRaw(_status, TextBlock.TextProperty, error.Message);
+                ShowSourceDetails();
+            }
+        }
+        finally
+        {
+            if (ReferenceEquals(_cancelPictureRequest, cancel)) _cancelPictureRequest = null;
+        }
+    }
+
     /// <summary>Shows a selected original response and uses a complete plugin header to resolve its owner when possible.</summary>
     /// <param name="oblivionSpeech">Oblivion's speaker source (the opened plugin's records and actors); null otherwise.</param>
     internal async Task ShowResponseAsync(uint originalInfo, byte response, string? recordPath,
         bool usePluginHeader, string? voiceType,
         Core.Semantic.LoadOrder.LoadOrderSelectionView? selectedSources = null,
         string? primaryPath = null, string? configuredDataDirectory = null, uint? speakerFormId = null,
-        DialogueRecord? selectedInfo = null, DialogueOblivionSpeechSource? oblivionSpeech = null)
+        DialogueRecord? selectedInfo = null, DialogueOblivionSpeechSource? oblivionSpeech = null,
+        uint? responseSpeakerIdle = null)
     {
         if (_disposed) return;
         ResetResponse();
+        _responseSpeakerIdle = responseSpeakerIdle;
         SetSpeechContext(selectedSources, primaryPath, configuredDataDirectory, speakerFormId, selectedInfo,
             oblivionSpeech);
         var generation = _generation;
@@ -560,7 +622,6 @@ public sealed partial class DialogueAudioControl : UserControl, IDisposable, IAs
     private async Task DisposeCoreAsync()
     {
         _disposed = true;
-        DetachPlaybackLayout();
         _generation++;
         ClearEmbeddedSpeech();
         ClearSpeechHeadSettings();

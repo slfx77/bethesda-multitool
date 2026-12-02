@@ -127,7 +127,7 @@ public sealed class BethesdaViewerRenderSession12SourceContractTests
 
         var speech = SourceContract.ReadSource("src", "BethesdaMultitool", "App", "Controls",
             "DialogueAudioControl.Speech.cs");
-        SourceContract.AssertOrder(speech, "_speechViewer = new BethesdaSceneViewerControl();",
+        SourceContract.AssertOrder(speech, "_speechViewer = new BethesdaSceneViewerControl { UsesDialogueTransport = true };",
             "_speechViewer.SetScene(prepared.Scene);", "_speechViewer.AttachSpeechPlayback(");
         Assert.DoesNotContain("TryStartAuthoredActorPlayback", speech, StringComparison.Ordinal);
         var session = SessionSource();

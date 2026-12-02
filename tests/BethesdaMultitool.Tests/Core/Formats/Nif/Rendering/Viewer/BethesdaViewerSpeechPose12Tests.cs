@@ -22,6 +22,39 @@ namespace BethesdaMultitool.Tests.Core.Formats.Nif.Rendering.Viewer;
 
 public sealed class BethesdaViewerSpeechPose12Tests
 {
+    [Fact]
+    public void BodyOnlyResponseSamplesNativeTimeAndPreservesRestUntilTransportRequestsMotion()
+    {
+        var input = CreateHead(BethesdaGame.FalloutNewVegas);
+        var clip = new BethesdaViewerAnimationClip("wave", 0, 1, false,
+            [TranslationTrack(1, new(10, 20, 30), new(30, 20, 30))], [], []);
+        var state = new ActorSpeechTransportState();
+        var position = TimeSpan.FromSeconds(0.5);
+        var body = new BethesdaViewerSpeechPose12(input.Decoded, clip, () => position, state);
+        var evaluator = new BethesdaViewerAnimationPoseEvaluator(
+            input.Decoded.Nodes.Select(node => node.LocalTransform).ToArray(),
+            input.Decoded.Nodes.Select(node => node.ParentIndex).ToArray(), clip);
+        var worlds = new Matrix4x4[input.Decoded.Nodes.Count];
+        var visibility = new bool[worlds.Length];
+        Assert.Empty(body.Bindings);
+        Sample(new(10, 20, 30));
+        state.ObservePlayback(true, false, state.Revision);
+        Sample(new(20, 20, 30));
+        state.Stop(true);
+        Sample(new(10, 20, 30));
+        state.Retire();
+        Assert.False(body.TrySample(out _));
+
+        void Sample(Vector3 expected)
+        {
+            Assert.True(body.TrySample(out var frame));
+            Assert.Null(frame);
+            BethesdaViewerSpeechPose12.PrepareNodeWorlds(input.Decoded, evaluator, body, body.BodyClock(0),
+                worlds, visibility, frame);
+            Close(expected, worlds[1].Translation);
+        }
+    }
+
     [Theory]
     [InlineData(false)]
     [InlineData(true)]

@@ -19,6 +19,9 @@ public sealed partial class BethesdaSceneViewerControl
     private long _lastAnimationUiTimestamp;
     private bool _synchronizingAnimationControls;
 
+    /// <summary>The dialogue host owns playback, seeking and clip selection for this viewer.</summary>
+    internal bool UsesDialogueTransport { get; init; }
+
     /// <summary>Asks the actor source owner to select and bind an explicit original HKX pair.</summary>
     internal event EventHandler? HavokAnimationRequested;
 
@@ -121,7 +124,7 @@ public sealed partial class BethesdaSceneViewerControl
         _synchronizingAnimationControls = true;
         try
         {
-            AnimationPanel.Visibility = canLoadAnimation ? Visibility.Visible : Visibility.Collapsed;
+            AnimationPanel.Visibility = canLoadAnimation && !UsesDialogueTransport ? Visibility.Visible : Visibility.Collapsed;
             AnimationLoadKfButton.IsEnabled = canLoadAnimation && !_animationKfLoadInProgress;
             AnimationLoadModelFamilyItem.Visibility = CanBrowseModelFamily ? Visibility.Visible : Visibility.Collapsed;
             AnimationLoadHavokItem.Visibility = HavokAnimationRequested is not null &&

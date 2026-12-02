@@ -27,7 +27,10 @@ public sealed partial class BethesdaSceneViewerControl
 
     private bool CanBrowseModelFamily => ModelFamilyAnimationLoader is not null &&
         (_scene?.ModelFamilyAnimations is { Animations.Count: > 0 } ||
-         (_scene?.ModelFamilySkeletonPath is not null && ModelFamilyCatalogLoader is not null));
+         (_scene is { } scene && NeedsFamilyDiscovery(scene) && ModelFamilyCatalogLoader is not null));
+
+    private static bool NeedsFamilyDiscovery(BethesdaViewerScene scene) => scene.ModelFamilySkeletonPath is not null ||
+        (scene.Purpose == BethesdaViewerScenePurpose.RawNif && scene.ModelFamilyAnimations is { CanDiscoverOriginalSkyrimClips: true });
 
     /// <summary>Cancels a pending selection/read when its scene is replaced or the viewer retires.</summary>
     private void CancelModelFamilyAnimationLoad()
@@ -52,7 +55,7 @@ public sealed partial class BethesdaSceneViewerControl
         try
         {
             SynchronizeAnimationControls();
-            if (scene.ModelFamilySkeletonPath is not null && ModelFamilyCatalogLoader is { } discover)
+            if (NeedsFamilyDiscovery(scene) && ModelFamilyCatalogLoader is { } discover)
             {
                 var discovered = await discover(scene, cancellation.Token);
                 cancellation.Token.ThrowIfCancellationRequested();

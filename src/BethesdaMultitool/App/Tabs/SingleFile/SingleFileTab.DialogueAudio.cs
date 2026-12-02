@@ -18,6 +18,7 @@ public sealed partial class SingleFileTab
     /// </summary>
     internal void AttachDialogueAudioSource(BrowserSnapshot snapshot)
     {
+        _preparedDialogueRow = null;
         DialogueAudioPanel.SetSource(snapshot);
         _dialogueHasVoiceSource = true;
         _dialogueRowCallbacks = null;
@@ -26,8 +27,8 @@ public sealed partial class SingleFileTab
 
     /// <summary>
     ///     The opened row's one Play button (QUEST-DIALOGUE-UI P3-MINIMAL, the main session's R2): an icon button at
-    ///     the right end of the row's first line that plays the response's first part in the speech column, as the
-    ///     first of the former row of audio buttons did; null where the tab has no speech panel
+    ///     the right end of the row's first line. For a multipart INFO it offers each part's own audio and animation.
+    ///     The button is omitted where the tab has no speech panel
     ///     (DialoguePaneLayout.HasSpeech: Morrowind, Fallout 3, New Vegas or Skyrim with a voice source), no part, or
     ///     a Morrowind INFO that names no voice file (MorrowindVoiceLine.OffersPlay, MW-XBOX-VOICE).
     /// </summary>
@@ -35,8 +36,7 @@ public sealed partial class SingleFileTab
     {
         if (!DialogueHasSpeech || info.Responses.Count == 0) return null;
         if (!Core.Media.Audio.Dialogue.MorrowindVoiceLine.OffersPlay(info)) return null;
-        var number = info.AudioSourceResponseNumbers.Count > 0
-            ? info.AudioSourceResponseNumbers[0] : info.Responses[0].ResponseNumber;
+        var number = DialoguePartNumber(info, 0);
         var button = new Button
         {
             Tag = (info, 0),
@@ -44,18 +44,68 @@ public sealed partial class SingleFileTab
             Style = DialogueTreeRenderer.TextStyle("SubtleButtonStyle"),
             VerticalAlignment = VerticalAlignment.Top
         };
-        var name = DialogueStrings.GetString("Dialogue_Play");
+        var multiple = info.Responses.Count > 1 && Core.Media.Audio.Dialogue.MorrowindVoiceLine.StoredPath(info) is null;
+        var name = DialogueStrings.GetString(multiple ? "Dialogue_ChooseResponsePart" : "Dialogue_Play");
         AutomationProperties.SetName(button, name);
         AutomationProperties.SetAutomationId(button, $"DialogueAudio.Response.{info.FormId:X8}.{number}");
         ToolTipService.SetToolTip(button, name);
-        button.Click += DialogueAudioResponse_Click;
+        if (multiple)
+        {
+            var menu = new MenuFlyout();
+            for (var index = 0; index < info.Responses.Count; index++)
+            {
+                var partNumber = DialoguePartNumber(info, index);
+                var text = info.Responses[index].Text?.Trim();
+                var item = new MenuFlyoutItem
+                {
+                    Text = string.IsNullOrEmpty(text) ? partNumber.ToString(System.Globalization.CultureInfo.CurrentCulture)
+                        : $"{partNumber}. {text}",
+                    Tag = (info, index)
+                };
+                AutomationProperties.SetAutomationId(item, $"DialogueAudio.Response.{info.FormId:X8}.{partNumber}.{index}");
+                item.Click += DialogueAudioResponse_Click;
+                menu.Items.Add(item);
+            }
+            button.Flyout = menu;
+        }
+        else
+        {
+            button.Click += DialogueAudioResponse_Click;
+        }
         return button;
+    }
+
+    private static byte DialoguePartNumber(DialogueRecord info, int index) =>
+        index < info.AudioSourceResponseNumbers.Count ? info.AudioSourceResponseNumbers[index] : info.Responses[index].ResponseNumber;
+
+    private DialogueRecord? _preparedDialogueRow;
+
+    /// <summary>Prepare the selected row without starting its native player. Repainting the list retains playback.</summary>
+    private void PreviewDialogueSelection(DialogueRecord? info)
+    {
+        if (ReferenceEquals(info, _preparedDialogueRow)) return;
+        _preparedDialogueRow = info;
+        if (info?.Classic is not null) return;
+        if (!DialogueHasSpeech || info is null || info.Responses.Count == 0 ||
+            !Core.Media.Audio.Dialogue.MorrowindVoiceLine.OffersPlay(info))
+        {
+            DialogueAudioPanel.ResetResponse();
+            return;
+        }
+
+        _ = ShowDialoguePartAsync(info, 0);
     }
 
     /// <summary>Retains original response numbering and uses parsed voice identity without inventing a default voice.</summary>
     private async void DialogueAudioResponse_Click(object sender, RoutedEventArgs args)
     {
-        var (info, index) = ((DialogueRecord, int))((Button)sender).Tag;
+        var (info, index) = ((DialogueRecord, int))((FrameworkElement)sender).Tag;
+        _preparedDialogueRow = info;
+        await ShowDialoguePartAsync(info, index);
+    }
+
+    private async Task ShowDialoguePartAsync(DialogueRecord info, int index)
+    {
         // MW-XBOX-VOICE: a Morrowind INFO names its own file (SNAM); there is no plugin or voice type to resolve.
         if (Core.Media.Audio.Dialogue.MorrowindVoiceLine.StoredPath(info) is { } voiceLine)
         {
@@ -63,8 +113,7 @@ public sealed partial class SingleFileTab
             return;
         }
 
-        var number = index < info.AudioSourceResponseNumbers.Count
-            ? info.AudioSourceResponseNumbers[index] : info.Responses[index].ResponseNumber;
+        var number = DialoguePartNumber(info, index);
         var records = _session.EffectiveRecords;
         // Fallout INFO speaker hints can describe an optional condition. Resolve the actual voice
         // candidate first; its compatible actors are selected afterward from the effective INFO.
@@ -79,6 +128,6 @@ public sealed partial class SingleFileTab
         await DialogueAudioPanel.ShowResponseAsync(origin.InfoFormId, number,
             origin.RecordPath, origin.UsePluginHeader, voice, _session.LoadOrder.SelectedView,
             _session.FilePath, _session.NpcBsaDirectory, info.SpeakerFormId, info,
-            DialogueOblivionSpeechSource.FromSession(_session));
+            DialogueOblivionSpeechSource.FromSession(_session), info.Responses[index].SpeakerAnimationFormId);
     }
 }

@@ -434,8 +434,8 @@ internal static class WorldMapHitTester
             var markerName = marker.MarkerName ?? "Unknown";
             // Resolve the type label per game (the raw TNAM value means different things per game), not
             // via the FO3/FNV MapMarkerType enum name.
-            var raw = marker.MarkerType.HasValue ? (int)marker.MarkerType.Value : 0;
-            var markerType = MapMarkerCatalog.Resolve(data.Game, raw).DisplayName;
+            var entry = MapMarkerCatalog.Resolve(data.Game, (int?)marker.MarkerType);
+            var markerType = entry.DisplayName;
             return new HoverResult($"Marker: {markerName} ({markerType})", marker, true);
         }
 

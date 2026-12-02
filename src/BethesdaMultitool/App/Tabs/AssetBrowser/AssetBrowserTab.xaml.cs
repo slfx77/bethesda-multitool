@@ -964,6 +964,7 @@ public sealed partial class AssetBrowserTab : UserControl, IDisposable, IAsyncDi
         if (FindName(nameof(MeshSceneViewer)) is not BethesdaSceneViewerControl viewer) return null;
         viewer.AttachRenderSession(new BethesdaViewerRenderSession12());
         viewer.ModelFamilyAnimationLoader = LoadModelFamilyAnimationAsync;
+        viewer.ModelFamilyCatalogLoader = DiscoverModelFamilyAnimationsAsync;
         _meshViewer = viewer;
         return viewer;
     }

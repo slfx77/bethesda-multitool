@@ -12,8 +12,28 @@ public sealed partial class AssetBrowserTab
     ///     The viewer shows a failure's message (Viewer_ModelFamilyFailed); one that names a local file is passed on with
     ///     that file named inside the opened source (<see cref="ShownMessage" />, look 111's D6), the log keeping it whole.
     /// </remarks>
-    private async Task<BethesdaViewerKfBindingResult> LoadModelFamilyAnimationAsync(BethesdaViewerScene scene,
-        NifModelFamilyAnimationAsset animation, CancellationToken token)
+    private Task<BethesdaViewerKfBindingResult> LoadModelFamilyAnimationAsync(BethesdaViewerScene scene,
+        NifModelFamilyAnimationAsset animation, CancellationToken token) => WithModelAnimationSourceAsync(scene,
+            (source, ct) => AssetNifModelAnimation.Load(scene, source, animation, ct), token);
+
+    private async Task<NifModelFamilyAnimationCatalog?> DiscoverModelFamilyAnimationsAsync(BethesdaViewerScene scene,
+        CancellationToken token)
+    {
+        try
+        {
+            return await WithModelAnimationSourceAsync(scene,
+                (source, ct) => AssetNifModelAnimation.Discover(scene, source, ct), token);
+        }
+        catch (Exception error) when (error is IOException or InvalidDataException or UnauthorizedAccessException)
+        {
+            token.ThrowIfCancellationRequested();
+            BethesdaMultitool.Core.Diagnostics.Logger.Instance.Warn("Asset HKX catalog unavailable: {0}", error.Message);
+            return scene.ModelFamilyAnimations;
+        }
+    }
+
+    private async Task<T> WithModelAnimationSourceAsync<T>(BethesdaViewerScene scene,
+        Func<string, CancellationToken, T> read, CancellationToken token)
     {
         token.ThrowIfCancellationRequested();
         var snapshot = _sourceSnapshot;
@@ -25,7 +45,7 @@ public sealed partial class AssetBrowserTab
         using var cancellation = CancellationTokenSource.CreateLinkedTokenSource(token, snapshot.CancellationToken);
         try
         {
-            return await Task.Run(() => AssetNifModelAnimation.Load(scene, source, animation, cancellation.Token),
+            return await Task.Run(() => read(source, cancellation.Token),
                 cancellation.Token);
         }
         catch (Exception failure) when (failure is not OperationCanceledException and not OutOfMemoryException)
