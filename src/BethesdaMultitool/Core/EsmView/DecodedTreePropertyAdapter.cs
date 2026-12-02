@@ -32,7 +32,7 @@ internal static class DecodedTreePropertyAdapter
     /// <summary>
     ///     The row of an INFO's SCTX that the decoder kept as raw bytes (Oblivion's: the generated schema has no arm
     ///     for xEdit's wbStringScript): xEdit's TES4 name for the member, "Result script source"
-    ///     (wbDefinitionsTES4.pas, wbResultScript). Its value is the stored text (<see cref="ScriptSourceText" />).
+    ///     (wbDefinitionsTES4.pas, wbResultScript). Its value is the stored text.
     /// </summary>
     internal const string ResultScriptSourceLabel = "Result script source";
 
@@ -111,18 +111,19 @@ internal static class DecodedTreePropertyAdapter
             };
         }
 
-        // An INFO's result script source kept as raw bytes reads as its text, as the Dialogue tab shows it.
-        if (node.IsRaw && node.RawValue is byte[] stored &&
-            IsRawResultScriptSource(recordType, signature, tes3Ids != null))
+        // Oblivion schemas leave SCTX unmatched in standalone scripts, responses and quest stages.
+        // The record tree retains its bytes for inspection. Fields displays the source in game text encoding.
+        if (tes3Ids == null && node is { IsRaw: true, Signature: "SCTX", RawValue: byte[] stored } &&
+            recordType is "SCPT" or "INFO" or "QUST")
         {
-            var source = ScriptSourceText(stored);
+            var source = EsmStringUtils.ReadNullTermString(stored);
             return new EsmPropertyEntry
             {
-                Name = ResultScriptSourceLabel,
+                Name = recordType == "INFO" ? ResultScriptSourceLabel : node.Label,
                 Value = source,
                 Category = "Fields",
                 IsCode = source.Length > 0,
-                CodeKind = CodeBlockKind.Inline
+                CodeKind = recordType == "SCPT" ? CodeBlockKind.RecordSource : CodeBlockKind.Inline
             };
         }
 
@@ -140,7 +141,6 @@ internal static class DecodedTreePropertyAdapter
 
         // An enum or flags value the decoder marked (DecodedNode.CodeMeaning): the record panel shows the meaning and
         // puts the code in its Advanced area (PanelRowRules, top-level rows only). The value text stays as decoded.
-        // A script's text decoded as text is code; any other raw node ("<1255 bytes>": an Oblivion SCPT's SCTX) is not.
         var code = node.IsRaw ? null : CodeKindOf(recordType, signature, tes3Ids != null);
         return new EsmPropertyEntry
         {
@@ -168,9 +168,7 @@ internal static class DecodedTreePropertyAdapter
 
     /// <summary>
     ///     The code kind of a decoded leaf, or null when it is no script text: a SCPT's SCTX is the record's own source
-    ///     (shown whole); a Morrowind INFO's BNAM is its result script (inline, capped). Every other leaf: null (no
-    ///     generated schema decodes an INFO's SCTX outside Morrowind as text: it arrives raw,
-    ///     <see cref="IsRawResultScriptSource" />).
+    ///     (shown whole); a Morrowind INFO's BNAM is its result script (inline, capped). Every other leaf: null.
     /// </summary>
     internal static CodeBlockKind? CodeKindOf(string recordType, string? signature, bool isTes3) =>
         (recordType, signature, isTes3) switch
@@ -179,19 +177,4 @@ internal static class DecodedTreePropertyAdapter
             ("INFO", "BNAM", true) => CodeBlockKind.Inline,
             _ => null
         };
-
-    /// <summary>
-    ///     Whether a raw leaf is an INFO's result script source (SCTX) outside Morrowind, shown as its stored text
-    ///     under <see cref="ResultScriptSourceLabel" />: Oblivion's INFO tree keeps it raw (the Records panel's route
-    ///     for an Oblivion INFO). A SCPT's raw SCTX stays raw: an Oblivion script's own panel (OblivionScriptFields)
-    ///     reads its source.
-    /// </summary>
-    internal static bool IsRawResultScriptSource(string recordType, string? signature, bool isTes3) =>
-        !isTes3 && recordType == "INFO" && signature == "SCTX";
-
-    /// <summary>
-    ///     A stored SCTX payload as text, as the INFO extractors read it: Windows-1252 to the first NUL, every other
-    ///     byte kept (line ends, tabs, comments, trailing spaces).
-    /// </summary>
-    private static string ScriptSourceText(byte[] stored) => EsmStringUtils.ReadNullTermString(stored);
 }

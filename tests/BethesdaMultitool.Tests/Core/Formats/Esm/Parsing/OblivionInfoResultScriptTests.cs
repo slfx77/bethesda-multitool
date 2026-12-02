@@ -171,8 +171,7 @@ public sealed class OblivionInfoResultScriptTests
     /// <summary>
     ///     The Records panel reads an Oblivion INFO through its schema tree, where the decoder keeps SCTX as raw bytes
     ///     (the generated schema has no arm for xEdit's wbStringScript): that row shows the stored text, verbatim, as
-    ///     inline code under xEdit's name "Result script source". Near misses: the "&lt;58 bytes&gt;" it showed before;
-    ///     a rule that also reads a SCPT's raw SCTX (an Oblivion script's own panel reads that); Morrowind's INFO.
+    ///     inline code under xEdit's name "Result script source". The former panel showed "&lt;58 bytes&gt;".
     /// </summary>
     [Fact]
     public void The_records_panel_shows_an_infos_raw_source_as_its_text()
@@ -203,26 +202,55 @@ public sealed class OblivionInfoResultScriptTests
         Assert.Equal(CodeBlockKind.Inline, source.CodeKind);
         Assert.DoesNotContain(rows, row => row.Value == $"<{stored.Length} bytes>");
 
+        Assert.Null(DecodedTreePropertyAdapter.CodeKindOf("INFO", "SCTX", true));
+    }
+
+    [Fact]
+    public void The_records_panel_shows_a_standalone_scripts_complete_source()
+    {
+        // Windows-1252 smart quote, indentation and trailing spaces, followed by a NUL and unrelated bytes.
+        byte[] stored = [.. "; say "u8, 0x93, .. "hi\r\n\tend  \r\n"u8, 0, 0x41];
+        var definition = Assert.Single(EsmSchemas.ForGame(BethesdaGame.Oblivion)!, def => def.Signature == "SCPT");
+        var tree = SchemaRecordDecoder.Decode(definition,
+        [
+            Sub("EDID", Z("TrimTest")),
+            Sub("SCHR", Schr(0, (uint)stored.Length)),
+            Sub("SCDA", stored),
+            Sub("SCTX", stored)
+        ], false, game: BethesdaGame.Oblivion);
         var scpt = new GenericEsmRecord
         {
             FormId = 0x00012345,
             RecordType = "SCPT"
         };
-        var rawSource = new DecodedNode
+        var rows = AllRows(DecodedTreePropertyAdapter.Convert(scpt, tree, null));
+        var script = Assert.Single(rows, row => row.IsCode);
+
+        Assert.Equal("; say \u201Chi\r\n\tend  \r\n", script.Value);
+        Assert.Equal(CodeBlockKind.RecordSource, script.CodeKind);
+        Assert.Contains(rows, row => row.Name == "Compiled Script" && !row.IsCode);
+    }
+
+    [Fact]
+    public void An_empty_source_has_no_byte_placeholder_or_code_block()
+    {
+        var quest = new GenericEsmRecord
+        {
+            FormId = Quest,
+            RecordType = "QUST"
+        };
+        var source = new DecodedNode
         {
             Label = "SCTX",
-            Value = $"<{stored.Length} bytes>",
-            RawValue = stored,
+            Value = "<1 bytes>",
+            RawValue = new byte[1],
             Signature = "SCTX",
             IsRaw = true
         };
-        var script = Assert.Single(DecodedTreePropertyAdapter.Convert(scpt, [rawSource], null),
-            row => row.Name == "SCTX");
-        Assert.Equal($"<{stored.Length} bytes>", script.Value);
-        Assert.False(script.IsCode);
-        Assert.False(DecodedTreePropertyAdapter.IsRawResultScriptSource("INFO", "SCTX", true));
-        Assert.Null(DecodedTreePropertyAdapter.CodeKindOf("INFO", "SCTX", true));
-        Assert.False(DecodedTreePropertyAdapter.IsRawResultScriptSource("INFO", "SCDA", false));
+        var row = Assert.Single(DecodedTreePropertyAdapter.Convert(quest, [source], null),
+            item => item.Name == "SCTX");
+        Assert.Equal("", row.Value);
+        Assert.False(row.IsCode);
     }
 
     private static DialogueRecord Read(params RawSubrecord[] subrecords)

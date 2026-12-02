@@ -4,6 +4,7 @@ using BethesdaMultitool.Core.EsmView;
 using BethesdaMultitool.Core.EsmView.Dialogue;
 using BethesdaMultitool.Core.Formats.Esm.Models.Records.Quest;
 using BethesdaMultitool.Core.Games;
+using BethesdaMultitool.Core.Ui;
 using BethesdaMultitool.Tests.Helpers;
 using Xunit;
 
@@ -101,6 +102,17 @@ public sealed class OblivionInfoResultScriptRetailTests
         Assert.Equal(86, reward.CompiledData?.Length);
 
         AssertRecordsPanelSource(loaded, CamillaCombat, CamillaCombatSource);
+
+        // Same master, Other Records > SCPT. The record at 0x42802 stores its source without a final NUL.
+        const string triggerSource = "scn MQ16LeginoAttackTriggerZoneSCRIPT\r\n\r\nbegin onTrigger player\r\n\r\n" +
+                                     "\tif getstage MQ16 < 29\r\n\t\tsetstage MQ16 29\r\n" +
+                                     "\tendif\r\n\r\nend\r\n\r\n\r\n";
+        var generic = Assert.Single(loaded.Records.GenericRecords,
+            record => record.FormId == 0x0000CF26 && record.RecordType == "SCPT");
+        var fields = DecodedTreePropertyAdapter.Convert(generic, generic.DecodedTree!, null);
+        var script = Assert.Single(Flatten(fields), row => row.IsCode);
+        Assert.Equal(triggerSource, script.Value);
+        Assert.Equal(CodeBlockKind.RecordSource, script.CodeKind);
     }
 
     private static void AssertScript(DialogueRecord info, string source, byte[] bytecode, uint[] references)
