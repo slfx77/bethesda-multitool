@@ -242,10 +242,11 @@ public sealed class BattlespireRecordViewsRetailTests
 
         var dagon = texts.Single(record => record.EditorId == "DN1T_TXT");
         var row = Row(Rows(records, dagon.FormId), "Rows").SubItems!.Single(item => item.Name == "DN1A91");
+        var click = Row(Rows(records, row.LinkedFormId!.Value), "Actions").Value;
         Assert.Contains("a click sets a flag named DN1A9B, read from line 22 past this row's empty SET1 cell",
-            row.Value, StringComparison.Ordinal);
+            click, StringComparison.Ordinal);
         Assert.Contains("a click runs \"MONSTERWANDER_120\" from line 22 instead of this row's DO THIS ACTION cell",
-            row.Value, StringComparison.Ordinal);
+            click, StringComparison.Ordinal);
         Assert.Equal("Dremora Rathine", dagon.FullName);
         Assert.Equal(72, texts.Count(record =>
             record.Fields.GetValueOrDefault("TalkTitle") is string title && title == record.FullName));
@@ -259,10 +260,14 @@ public sealed class BattlespireRecordViewsRetailTests
         // "TRUE", which no verb takes. 5 of the 10 moved actions run no verb (measure/m6_fixpass.py).
         var wraith = texts.Single(record => record.EditorId == "WR1T_TXT");
         var verse = Row(Rows(records, wraith.FormId), "Rows").SubItems!
-            .Single(item => item.Value.StartsWith("Replycode: WR1A2D;", StringComparison.Ordinal));
-        Assert.EndsWith("its cells span lines 11 to 16 of the file; a click reads \"TRUE\" from line 17 instead of " +
-                        "this row's DO THIS ACTION cell: no verb the game knows, so nothing happens", verse.Value,
-            StringComparison.Ordinal);
+            .Single(item => item.Name == "WR1A2D");
+        var verseAction = Row(Rows(records, verse.LinkedFormId!.Value), "Actions").Value;
+        Assert.Equal("its cells span lines 11 to 16 of the file\na click reads \"TRUE\" from line 17 instead of " +
+                     "this row's DO THIS ACTION cell: no verb the game knows, so nothing happens", verseAction);
+        var reply = Row(Rows(records, wraith.FormId), "Rows").SubItems!.Single(item => item.Name == "WR1A11");
+        var next = Assert.Single(Row(Rows(records, reply.LinkedFormId!.Value), "Destinations").SubItems!);
+        var target = records.GenericRecords.Single(record => record.FormId == next.LinkedFormId);
+        Assert.Equal(("WR1A61", "BROW"), (target.EditorId, target.RecordType));
         Assert.Equal(5, texts.Sum(record => record.Fields.Keys.Count(key =>
             key.StartsWith("TalkRow", StringComparison.Ordinal) &&
             key.EndsWith("ActionNoVerb", StringComparison.Ordinal))));
@@ -277,11 +282,16 @@ public sealed class BattlespireRecordViewsRetailTests
             key.EndsWith("Shared", StringComparison.Ordinal))));
         var scamp = Row(Rows(records, texts.Single(record => record.EditorId == "SK1M_TXT").FormId), "Talk starts")
             .SubItems!;
-        Assert.Equal("talkcheck SKNoTalk", scamp[0].Name);
-        Assert.Equal("never fires: the game skips SKNoTalk, written without the ampersand a flag needs; it names " +
-                     "SK1A42: a status message, no conversation: It hisses and spits at you.", scamp[0].Value);
-        Assert.Equal("SK1A42: a status message, no conversation: It hisses and spits at you.; 63 goes to 51-63, the " +
-                     "first row that holds it", scamp.Single(item => item.Name == "random 63-76").Value);
+        Assert.Equal(("SK1A42", "talkcheck SKNoTalk\nNever passes (ignored: SKNoTalk)\n" +
+                                "Status message: It hisses and spits at you."), (scamp[0].Name, scamp[0].Value));
+        var shared = scamp.Single(item => item.Value.StartsWith("random 63-76", StringComparison.Ordinal));
+        Assert.Equal(("SK1A42", "random 63-76\nStatus message: It hisses and spits at you.\n63 uses 51-63"),
+            (shared.Name, shared.Value));
+        Assert.NotNull(shared.LinkedFormId);
+        Assert.Equal(shared.LinkedFormId, scamp[0].LinkedFormId);
+        Assert.Equal("SK1A42", records.GenericRecords.Single(record => record.FormId == shared.LinkedFormId).EditorId);
+        Assert.Contains(Row(Rows(records, LevelOne), "Talkers").SubItems!,
+            item => item.Name == "Scamp Oathkin (sk1)" && item.LinkedFormId is not null);
 
         var levels = records.GenericRecords.Where(record => record.RecordType == BattlespireRecordSource.LevelRecordType)
             .ToList();
@@ -309,6 +319,7 @@ public sealed class BattlespireRecordViewsRetailTests
     {
         Assert.Equal(meshes, Count(records, BattlespireRecordSource.MeshRecordType));
         Assert.Equal(254, Count(records, BattlespireRecordSource.TextRecordType));
+        Assert.Equal(1500, Count(records, BattlespireTalkRowRecords.RecordType));
         Assert.Equal(45, Count(records, BattlespireRecordSource.LevelRecordType));
         Assert.Equal(2591, Count(records, BattlespireRecordSource.ImageRecordType));
         Assert.Equal(records.GenericRecords.Count, records.GenericRecords.Select(r => r.FormId).Distinct().Count());

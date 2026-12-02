@@ -59,6 +59,9 @@ internal sealed record BattlespireTalkStart
     /// <summary>What the game does with it.</summary>
     public required BattlespireTalkStartOutcome Outcome { get; init; }
 
+    /// <summary>The line the column-1 lookup found in the talk table, or zero when no line matched.</summary>
+    public int TableLine { get; init; }
+
     /// <summary>The status message a StatusLine start shows (the brackets removed as the game removes them).</summary>
     public string? Status { get; init; }
 
@@ -400,6 +403,7 @@ internal sealed class BattlespireTalkConversation
             return start;
         }
 
+        start = start with { TableLine = table.LineOf(found) };
         if (StatusText(table, found) is { } status)
         {
             return start with { Outcome = BattlespireTalkStartOutcome.StatusLine, Status = status };

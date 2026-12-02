@@ -92,7 +92,7 @@ internal static class BattlespireRecordSource
     ///     The types whose FormID is the record's position, not an identity the game keeps: <c>BLVL</c> (the entry's
     ///     place in BS6.BSA, <see cref="BuildLevelRecord" />), <c>BMSH</c> (its place in 3D.BSA, then the loose
     ///     <c>.3D</c> files by name, <see cref="BuildMeshRecord" />), <c>BTXT</c> (its place in TXT.BSA,
-    ///     <see cref="BuildTextRecord" />) and <c>BIMG</c> (its place in BSI.BSA, <see cref="BuildImageRecord" />). One
+    ///     <c>BuildTextRecord</c>) and <c>BIMG</c> (its place in BSI.BSA, <see cref="BuildImageRecord" />). One
     ///     entry added to an archive moves every later id, so two builds pair these by position
     ///     (<see cref="ClassicPositionalIds" />).
     /// </summary>
@@ -101,7 +101,8 @@ internal static class BattlespireRecordSource
         LevelRecordType,
         MeshRecordType,
         TextRecordType,
-        ImageRecordType
+        ImageRecordType,
+        BattlespireTalkRowRecords.RecordType
     };
 
     private const string TextArchiveName = "TXT.BSA";
@@ -680,10 +681,28 @@ internal static class BattlespireRecordSource
     private static void PopulateText(List<(string Name, byte[] Bytes)> texts, RecordCollection records,
         CancellationToken cancellationToken)
     {
+        var tables = new Dictionary<int, BattlespireTalkRowRecords>();
+        uint nextRow = 0;
         for (var index = 0; index < texts.Count; index++)
         {
             cancellationToken.ThrowIfCancellationRequested();
-            records.GenericRecords.Add(BuildTextRecord(index, texts[index].Name, texts[index].Bytes, texts));
+            var (name, bytes) = texts[index];
+            if (BattlespireTalkTable.TryRead(name, bytes) is { } table)
+            {
+                tables.Add(index, new BattlespireTalkRowRecords(table, nextRow));
+                nextRow = checked(nextRow + (uint)table.Rows.Count);
+            }
+        }
+
+        for (var index = 0; index < texts.Count; index++)
+        {
+            cancellationToken.ThrowIfCancellationRequested();
+            var (name, bytes) = texts[index];
+            records.GenericRecords.Add(BuildTextRecord(index, name, bytes, texts, tables));
+            if (tables.TryGetValue(index, out var table))
+            {
+                records.GenericRecords.AddRange(table.Records(index, name));
+            }
         }
     }
 
@@ -778,6 +797,12 @@ internal static class BattlespireRecordSource
     public static GenericEsmRecord BuildTextRecord(int index, string name, byte[]? bytes,
         IReadOnlyList<(string Name, byte[] Bytes)>? archive = null)
     {
+        return BuildTextRecord(index, name, bytes, archive, null);
+    }
+
+    private static GenericEsmRecord BuildTextRecord(int index, string name, byte[]? bytes,
+        IReadOnlyList<(string Name, byte[] Bytes)>? archive, Dictionary<int, BattlespireTalkRowRecords>? tables)
+    {
         ArgumentNullException.ThrowIfNull(name);
 
         // Windows-1252, as the designers' spreadsheets exported it: the only bytes from 0x80 in the retail .TXT entries
@@ -806,14 +831,21 @@ internal static class BattlespireRecordSource
         }
 
         string? drawnTitle = null;
-        if (bytes is not null && BattlespireTalkTable.TryRead(name, bytes) is { } talk)
+        var rows = tables?.GetValueOrDefault(index);
+        var talk = rows?.Table;
+        if (tables is null && bytes is not null)
         {
-            AddTalk(fields, talk);
+            talk = BattlespireTalkTable.TryRead(name, bytes);
+        }
+
+        if (talk is not null)
+        {
+            AddTalk(fields, talk, rows);
             drawnTitle = talk.Title;
         }
         else if (bytes is not null && archive is not null && BattlespireTalkTable.IsCheckName(name))
         {
-            AddStarts(fields, name, bytes, archive);
+            AddStarts(fields, name, bytes, archive, tables);
         }
 
         for (var i = 0; i < lines.Count; i++)
@@ -910,7 +942,8 @@ internal static class BattlespireRecordSource
     ///     <c>TalkRowNNNNSet</c> and <c>TalkRowNNNNSetLine</c> (the flag set is SET1's first word, read past a short
     ///     line's end); a row whose SET1 lies past the end of the file stores only <c>TalkRowNNNNPastFile</c>.
     /// </summary>
-    private static void AddTalk(Dictionary<string, object?> fields, BattlespireTalkTable talk)
+    private static void AddTalk(Dictionary<string, object?> fields, BattlespireTalkTable talk,
+        BattlespireTalkRowRecords? rows)
     {
         if (talk.Title.Length > 0)
         {
@@ -925,6 +958,11 @@ internal static class BattlespireRecordSource
             var key = string.Create(CultureInfo.InvariantCulture, $"TalkRow{r:D4}");
             fields[key] = string.Join('\t', row.Cells);
             fields[key + "Line"] = row.Line;
+            if (rows is not null)
+            {
+                fields[key + RecordSuffix] = rows.IdAt(r);
+            }
+
             if (row.LastLine != row.Line)
             {
                 fields[key + "LastLine"] = row.LastLine;
@@ -1001,7 +1039,7 @@ internal static class BattlespireRecordSource
     ///     <c>TalkNeverRead</c>, the file read instead.
     /// </summary>
     private static void AddStarts(Dictionary<string, object?> fields, string name, byte[] bytes,
-        IReadOnlyList<(string Name, byte[] Bytes)> archive)
+        IReadOnlyList<(string Name, byte[] Bytes)> archive, Dictionary<int, BattlespireTalkRowRecords>? tables)
     {
         var names = archive.Select(static entry => entry.Name).ToList();
         var sex = char.ToUpperInvariant(name[3]) == 'F' ? 'F' : 'M';
@@ -1009,6 +1047,11 @@ internal static class BattlespireRecordSource
         if (!string.Equals(files.Check, name, StringComparison.Ordinal))
         {
             fields["TalkNeverRead"] = files.Check ?? string.Empty;
+            if (files.Check is { } selected)
+            {
+                fields["TalkInsteadRecord"] = ClassicFormIdScheme.Compose(TextDomain, (uint)names.IndexOf(selected));
+            }
+
             return;
         }
 
@@ -1020,8 +1063,9 @@ internal static class BattlespireRecordSource
         var tableIndex = names.IndexOf(table);
         fields["TalkTable"] = table;
         fields["TalkTableRecord"] = ClassicFormIdScheme.Compose(TextDomain, (uint)tableIndex);
-        var conversation = BattlespireTalkConversation.Read(new BattlespireTalkText(name, bytes),
-            new BattlespireTalkText(table, archive[tableIndex].Bytes));
+        var rows = tables?.GetValueOrDefault(tableIndex);
+        var tableText = rows?.Table.Text ?? new BattlespireTalkText(table, archive[tableIndex].Bytes);
+        var conversation = BattlespireTalkConversation.Read(new BattlespireTalkText(name, bytes), tableText);
         if (conversation.Declared.Count > 0)
         {
             fields["TalkLocals"] = string.Join(", ", conversation.Declared);
@@ -1041,6 +1085,11 @@ internal static class BattlespireRecordSource
                 _ => "random"
             };
             fields[key + "Code"] = start.Code;
+            if (rows?.AtLine(start.TableLine) is { } target)
+            {
+                fields[key + RecordSuffix] = target;
+            }
+
             fields[key + "Line"] = start.Line;
             fields[key + "Outcome"] = start.Outcome switch
             {

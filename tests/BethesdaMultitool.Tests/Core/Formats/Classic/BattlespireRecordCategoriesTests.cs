@@ -21,6 +21,7 @@ public sealed class BattlespireRecordCategoriesTests
     private static readonly (string Type, string Tree, string Name, string Stats)[] ExpectedRows =
     [
         ("BTXT", "Quests & Dialogue", "Texts", "Quests & Dialogue"),
+        ("BROW", "Quests & Dialogue", "Talk rows", "Quests & Dialogue"),
         ("BLVL", "World Objects", "Levels", "World"),
         ("BMSH", "World Objects", "Meshes", "World"),
         ("BIMG", "Graphics", "Images", "Graphics & Audio")
@@ -31,11 +32,12 @@ public sealed class BattlespireRecordCategoriesTests
         ("BMSH", 3),
         ("BIMG", 5),
         ("BTXT", 4),
+        ("BROW", 6),
         ("BLVL", 2),
         ("BXYZ", 1)
     ];
 
-    private static readonly (string Name, int Count)[] ExpectedTexts = [("Texts", 4)];
+    private static readonly (string Name, int Count)[] ExpectedTexts = [("Texts", 4), ("Talk rows", 6)];
 
     private static readonly (string Name, int Count)[] ExpectedWorld = [("Levels", 2), ("Meshes", 3)];
 
@@ -46,6 +48,7 @@ public sealed class BattlespireRecordCategoriesTests
     private static readonly (string Category, string Type, int Count)[] ExpectedStats =
     [
         ("Quests & Dialogue", "BTXT", 4),
+        ("Quests & Dialogue", "BROW", 6),
         ("World", "BLVL", 2),
         ("World", "BMSH", 3),
         ("Graphics & Audio", "BIMG", 5),
@@ -59,7 +62,7 @@ public sealed class BattlespireRecordCategoriesTests
     ///     label), the images under "Audio".
     /// </summary>
     [Fact]
-    public void ABattlespireLoad_PlacesItsFourTypes()
+    public void ABattlespireLoad_PlacesItsTypes()
     {
         var rows = ClassicRecordCategories.RowsFor(new RecordCollection { Game = BethesdaGame.Battlespire });
 
@@ -120,7 +123,7 @@ public sealed class BattlespireRecordCategoriesTests
     public void NoOtherGameTakesTheTable(BethesdaGame game)
     {
         Assert.DoesNotContain(ClassicRecordCategories.RowsFor(new RecordCollection { Game = game }),
-            row => row.RecordType is "BTXT" or "BLVL" or "BMSH" or "BIMG");
+            row => row.RecordType is "BTXT" or "BROW" or "BLVL" or "BMSH" or "BIMG");
     }
 
     private static Dictionary<string, IList> ByType()
