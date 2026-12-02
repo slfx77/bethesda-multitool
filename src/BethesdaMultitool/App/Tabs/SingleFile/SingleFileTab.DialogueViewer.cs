@@ -378,9 +378,46 @@ public sealed partial class SingleFileTab
                 }
             }
 
+            // A Fallout Tactics install: its missions' speech as BOS.exe plays it (TAC-SPEECH), read from the missions
+            // and speech files of the layered mount on this first open, off the UI thread.
+            Core.Formats.Tactics.TacticsDialogueView? tactics = null;
+            if (_session.FileType == AnalysisFileType.ClassicGameData &&
+                result is { Game: BethesdaGame.FalloutTactics } &&
+                _session.FilePath is { Length: > 0 } tacticsPath)
+            {
+                RuntimeLocalization.SetText(DialogueViewerStatusText, "Status_ReadingTacticsSpeech");
+                var tacticsStrings = DialogueStrings;
+                try
+                {
+                    tactics = await Task.Run(
+                        () => Core.Formats.Tactics.TacticsDialogueView.Read(tacticsPath, tacticsStrings,
+                            cancellationToken),
+                        cancellationToken);
+                }
+                catch (Exception exception) when (exception is not OperationCanceledException)
+                {
+                    // As Battlespire's: the failure is stated, the status leaves "Reading...", the next open tries
+                    // again.
+                    Core.Diagnostics.Logger.Instance.Warn(
+                        "[Dialogue] Reading the Fallout Tactics speech failed: {0}", exception);
+                    ShowDialogueError(DialogueStrings.Format("Dialogue_Tactics_ReadFailed", exception.Message));
+                    RuntimeLocalization.SetText(DialogueViewerStatusText, "Status_NoDialogueData");
+                    return;
+                }
+
+                cancellationToken.ThrowIfCancellationRequested();
+                if (tactics.Counts.Missions == 0)
+                {
+                    // No mission holds speech: as a plugin with no dialogue, not an empty picker.
+                    RuntimeLocalization.SetText(DialogueViewerStatusText, "Status_NoDialogueData");
+                    return;
+                }
+            }
+
             // The classic install's view the tab shows (one at a time): its rows and topics answer every pane
             // through the classic seam (ClassicDialogueLine, ClassicDialogueTopic).
-            IClassicDialogueView? classic = (IClassicDialogueView?)fallout ?? battlespire;
+            IClassicDialogueView? classic =
+                (IClassicDialogueView?)fallout ?? (IClassicDialogueView?)battlespire ?? tactics;
             var shownTree = classic?.Tree ?? result?.DialogueTree;
             if (result is null || shownTree is null)
             {
@@ -422,8 +459,8 @@ public sealed partial class SingleFileTab
                 }
             }
 
-            // The browse mode's first word for this game ("Script" for Fallout, "Talker" for Battlespire), set while
-            // no tree is shown.
+            // The browse mode's first word for this game ("Script" for Fallout, "Talker" for Battlespire, "Mission" for
+            // Fallout Tactics), set while no tree is shown.
             SetDialogueBrowseWord(result.Game);
             _session.DialogueTes3 = tes3;
             _session.DialogueClassic = classic;
@@ -978,8 +1015,8 @@ public sealed partial class SingleFileTab
     /// <summary>
     ///     Where the step's order comes from (M5), read by the rows' plan and by the end line of a step without rows
     ///     (DialogueEmptyStepLine: a dump's says the dump holds none): Morrowind's merged dialogue or one Morrowind
-    ///     plugin, else a classic install's conversations (Fallout, Fallout 2, Battlespire), else a dump, else a
-    ///     plugin.
+    ///     plugin, else a classic install's conversations (Fallout, Fallout 2, Battlespire, Fallout Tactics), else a
+    ///     dump, else a plugin.
     /// </summary>
     private ResponseOrderSource DialogueOrderSource()
     {
@@ -2507,7 +2544,8 @@ public sealed partial class SingleFileTab
 
     /// <summary>
     ///     The browse mode's first word for the shown game (ClassicDialogueTopic.BrowseWord: "Script" for Fallout and
-    ///     Fallout 2, "Talker" for Battlespire, "Quest" for every other), set while no tree is shown (the box's
+    ///     Fallout 2, "Talker" for Battlespire, "Mission" for Fallout Tactics, "Quest" for every other), set while no
+    ///     tree is shown (the box's
     ///     SelectionChanged then builds
     ///     nothing); the box selects its item again so its closed face shows the new word.
     /// </summary>

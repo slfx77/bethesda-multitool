@@ -69,7 +69,8 @@ internal sealed class AnalysisSessionState : ITrackableResource, IDisposable
 
     /// <summary>
     ///     The classic install's conversations the Dialogue tab shows (Fallout and Fallout 2: FalloutDialogueView;
-    ///     Battlespire: BattlespireDialogueView), read on its first populate; null for every other source.
+    ///     Battlespire: BattlespireDialogueView; Fallout Tactics: TacticsDialogueView), read on its first populate;
+    ///     null for every other source.
     /// </summary>
     internal IClassicDialogueView? DialogueClassic { get; set; }
 

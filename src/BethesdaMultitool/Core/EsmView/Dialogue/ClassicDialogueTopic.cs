@@ -9,7 +9,8 @@ namespace BethesdaMultitool.Core.EsmView.Dialogue;
 ///     The topic of a classic install's Dialogue view that a Dialogue view topic stands for
 ///     (<c>DialogTopicRecord.Classic</c>, BS-TALK-VIEW-2): a step, a start list, a choice. The seam's topic half (see
 ///     <see cref="ClassicDialogueLine" />): Fallout and Fallout 2 answer it with FalloutTopicDetail, Battlespire with
-///     BattlespireTopicDetail. Public so the public record can hold it; its members are internal.
+///     BattlespireTopicDetail, Fallout Tactics with TacticsTopicDetail (TAC-SPEECH). Public so the public record can
+///     hold it; its members are internal.
 /// </summary>
 public abstract class ClassicDialogueTopic
 {
@@ -21,8 +22,9 @@ public abstract class ClassicDialogueTopic
     /// <summary>
     ///     A listed topic's place among its quest node's topics, the picker's order after Priority
     ///     (DialogueQuestTopicIndex.InPickerOrder): a Fallout script's Start steps, then its nodes in procedure order,
-    ///     then its Choice steps; a Battlespire talker's starts, then its steps in walk order. 0 for a topic outside
-    ///     every list.
+    ///     then its Choice steps; a Battlespire talker's starts, then its steps in walk order; a Fallout Tactics
+    ///     mission's briefing, then its speech nodes in stored order, then its world texts and its debrief texts. 0 for
+    ///     a topic outside every list.
     /// </summary>
     internal int Order { get; init; }
 
@@ -69,8 +71,8 @@ public abstract class ClassicDialogueTopic
 
     /// <summary>
     ///     The browse mode's first word for the shown game: "Talker" for Battlespire (a quest node is one talker's
-    ///     conversation), else FalloutDialoguePane.BrowseWord's ("Script" for Fallout and Fallout 2, "Quest" for every
-    ///     other game).
+    ///     conversation), "Mission" for Fallout Tactics (a quest node is one mission's speech), else
+    ///     FalloutDialoguePane.BrowseWord's ("Script" for Fallout and Fallout 2, "Quest" for every other game).
     /// </summary>
     /// <param name="game">The shown records' game.</param>
     /// <param name="strings">The display catalog.</param>
@@ -78,8 +80,11 @@ public abstract class ClassicDialogueTopic
     internal static string BrowseWord(BethesdaGame game, IStringCatalog strings)
     {
         ArgumentNullException.ThrowIfNull(strings);
-        return game == BethesdaGame.Battlespire
-            ? strings.GetString("Dialogue_Battlespire_Browse_Talker")
-            : FalloutDialoguePane.BrowseWord(game, strings);
+        return game switch
+        {
+            BethesdaGame.Battlespire => strings.GetString("Dialogue_Battlespire_Browse_Talker"),
+            BethesdaGame.FalloutTactics => strings.GetString("Dialogue_Tactics_Browse_Mission"),
+            _ => FalloutDialoguePane.BrowseWord(game, strings)
+        };
     }
 }

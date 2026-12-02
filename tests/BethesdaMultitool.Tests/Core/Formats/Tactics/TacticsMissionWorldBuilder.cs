@@ -54,7 +54,32 @@ internal static class TacticsMissionWorldBuilder
 
         /// <summary>The six bounds dwords; the region grid derives from them.</summary>
         public uint[] Bounds { get; init; } = [0, 0, 0, 512, 256, 256];
+
+        /// <summary>The speech file the <c>&lt;mph&gt;</c> head names.</summary>
+        public string SpeechFile { get; init; } = "locale/game/mission01.txt";
+
+        /// <summary>The speech list's nodes, in stored order; none by default.</summary>
+        public IReadOnlyList<SpeechNodeEntry> SpeechNodes { get; init; } = [];
+
+        /// <summary>
+        ///     Text properties (type 4) each of <see cref="Entities" /> carries after its own, in the same order; a
+        ///     missing entry adds none (<c>Tag Name</c>, <c>Click Speech</c>, <c>Random Speech</c>).
+        /// </summary>
+        public IReadOnlyList<IReadOnlyList<(string Name, string Value)>> EntityProperties { get; init; } = [];
     }
+
+    /// <summary>
+    ///     One <c>&lt;speech_node&gt;</c> as <c>FUN_004ff080</c> reads it: the version, the mode byte, the name, six
+    ///     rows of (key, event), then on version 2 a third string per row (<see cref="Thirds" />) and on a later
+    ///     version one trailing default event.
+    /// </summary>
+    public sealed record SpeechNodeEntry(
+        string Version,
+        byte Mode,
+        string Name,
+        IReadOnlyList<(string Key, string Event)> Rows,
+        string DefaultEvent,
+        IReadOnlyList<string>? Thirds = null);
 
     /// <summary>
     ///     One <c>&lt;Trigger&gt;</c> v4 as the writer <c>FUN_00679a60</c> lays it out: the name, the dwords at +4 and +8,
@@ -104,7 +129,7 @@ internal static class TacticsMissionWorldBuilder
         parts.Add(TacticsSyntheticBytes.U32(0));
         parts.Add(TacticsSyntheticBytes.U32(1));
         parts.Add(TacticsSyntheticBytes.U32(0));
-        parts.Add(TacticsSyntheticBytes.Ascii("locale/game/mission01.txt"));
+        parts.Add(TacticsSyntheticBytes.Ascii(options.SpeechFile));
         parts.Add(Strings("a", "b", "c")[4..]);
         parts.Add([0]);
         parts.Add([0, 0]);
@@ -189,7 +214,8 @@ internal static class TacticsMissionWorldBuilder
             var (className, x, y, z, name) = options.Entities[i];
             parts.Add(TacticsSyntheticBytes.Concat(U16(0), U16(7), U16((ushort)Array.IndexOf(classes, className))));
             parts.Add(EntityBag(x, y, z, name,
-                i < options.EntityTemplatePaths.Count ? options.EntityTemplatePaths[i] : null));
+                i < options.EntityTemplatePaths.Count ? options.EntityTemplatePaths[i] : null,
+                i < options.EntityProperties.Count ? options.EntityProperties[i] : null));
         }
 
         // Zones (FUN_004fff80), players (FUN_004dee80), nine teams (FUN_004ddcb0)
@@ -227,7 +253,12 @@ internal static class TacticsMissionWorldBuilder
 
         // <speechList>, second alignment block, <mnob>, <TriggerManager>, byte + u32, <ambientSound>
         parts.Add(TacticsSyntheticBytes.Tag("speechList", "1"));
-        parts.Add(TacticsSyntheticBytes.U32(0));
+        parts.Add(TacticsSyntheticBytes.U32((uint)options.SpeechNodes.Count));
+        foreach (var node in options.SpeechNodes)
+        {
+            parts.Add(SpeechNode(node));
+        }
+
         parts.Add(new byte[0x51]);
         parts.Add(TacticsSyntheticBytes.U32(0));
         parts.Add(TacticsSyntheticBytes.Tag("TriggerManager", "1"));
@@ -280,10 +311,13 @@ internal static class TacticsMissionWorldBuilder
 
     /// <summary>
     ///     An <c>&lt;esh&gt;</c> bag with a 48-byte <c>frame</c> (identity rotation + translation) and a display name,
-    ///     and a third, text property <c>EntPath</c> when <paramref name="templatePath" /> is given.
+    ///     and a third, text property <c>EntPath</c> when <paramref name="templatePath" /> is given, then each of
+    ///     <paramref name="extra" /> as a text property (type 4).
     /// </summary>
-    public static byte[] EntityBag(float x, float y, float z, string name, string? templatePath = null)
+    public static byte[] EntityBag(float x, float y, float z, string name, string? templatePath = null,
+        IReadOnlyList<(string Name, string Value)>? extra = null)
     {
+        extra ??= [];
         var frame = new byte[48];
         var values = new[] { 1f, 0, 0, 0, 1f, 0, 0, 0, 1f, x, y, z };
         for (var i = 0; i < values.Length; i++)
@@ -294,7 +328,7 @@ internal static class TacticsMissionWorldBuilder
         var parts = new List<byte[]>
         {
             TacticsSyntheticBytes.Tag("esh", "1"),
-            TacticsSyntheticBytes.U32(templatePath is null ? 2u : 3u),
+            TacticsSyntheticBytes.U32((templatePath is null ? 2u : 3u) + (uint)extra.Count),
             TacticsSyntheticBytes.Ascii("frame"),
             TacticsSyntheticBytes.U32(13),
             TacticsSyntheticBytes.U32(48),
@@ -310,6 +344,42 @@ internal static class TacticsMissionWorldBuilder
             parts.Add(TacticsSyntheticBytes.U32(4));
             parts.Add(TacticsSyntheticBytes.U32((uint)(4 + templatePath.Length)));
             parts.Add(TacticsSyntheticBytes.Ascii(templatePath));
+        }
+
+        foreach (var (propertyName, value) in extra)
+        {
+            parts.Add(TacticsSyntheticBytes.Ascii(propertyName));
+            parts.Add(TacticsSyntheticBytes.U32(4));
+            parts.Add(TacticsSyntheticBytes.U32((uint)(4 + value.Length)));
+            parts.Add(TacticsSyntheticBytes.Ascii(value));
+        }
+
+        return TacticsSyntheticBytes.Concat([.. parts]);
+    }
+
+    /// <summary>One <c>&lt;speech_node&gt;</c> chunk (<see cref="SpeechNodeEntry" />).</summary>
+    public static byte[] SpeechNode(SpeechNodeEntry node)
+    {
+        ArgumentNullException.ThrowIfNull(node);
+        var parts = new List<byte[]>
+        {
+            TacticsSyntheticBytes.Tag("speech_node", node.Version),
+            new[] { node.Mode },
+            TacticsSyntheticBytes.Ascii(node.Name)
+        };
+        for (var i = 0; i < node.Rows.Count; i++)
+        {
+            parts.Add(TacticsSyntheticBytes.Ascii(node.Rows[i].Key));
+            parts.Add(TacticsSyntheticBytes.Ascii(node.Rows[i].Event));
+            if (node.Version == "2")
+            {
+                parts.Add(TacticsSyntheticBytes.Ascii(node.Thirds?[i] ?? string.Empty));
+            }
+        }
+
+        if (node.Version != "1" && node.Version != "2")
+        {
+            parts.Add(TacticsSyntheticBytes.Ascii(node.DefaultEvent));
         }
 
         return TacticsSyntheticBytes.Concat([.. parts]);

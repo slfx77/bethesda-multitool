@@ -63,13 +63,15 @@ public sealed class ClassicDialogueSeamTests
     }
 
     /// <summary>
-    ///     The browse mode's first word: "Script" for Fallout and Fallout 2, "Talker" for Battlespire, "Quest" for every
-    ///     other game (none shown included). Near miss: "Quest" for Battlespire.
+    ///     The browse mode's first word: "Script" for Fallout and Fallout 2, "Talker" for Battlespire, "Mission" for
+    ///     Fallout Tactics, "Quest" for every other game (none shown included). Near misses: "Quest" for Battlespire
+    ///     and for Fallout Tactics.
     /// </summary>
     [Theory]
     [InlineData(BethesdaGame.Fallout1, "Script")]
     [InlineData(BethesdaGame.Fallout2, "Script")]
     [InlineData(BethesdaGame.Battlespire, "Talker")]
+    [InlineData(BethesdaGame.FalloutTactics, "Mission")]
     [InlineData(BethesdaGame.Oblivion, "Quest")]
     [InlineData(BethesdaGame.Unknown, "Quest")]
     internal void TheBrowseWordIsTheGames(BethesdaGame game, string word)

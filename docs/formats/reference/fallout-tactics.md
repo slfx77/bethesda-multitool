@@ -263,3 +263,41 @@ scripts of `TestOutput/matrix-plan-20261116/TAC-RECORDS-2/tools` (m01 to m12). R
   at", the floats; the fields keep the words (`Word1`, `Word2`).
 - `Display Name` holds the key of the game's text tables, not the name shown: `name_doctorsBag` in
   `locale\game\items.txt` is "Doctor's Bag" (the game prefixes `name_` and `desc_`). The records do not look it up yet.
+
+## Mission speech (TAC-SPEECH, 2026-12-01)
+
+Read in BOS.exe and verified independently (`TestOutput/matrix-plan-20261116/TAC-SPEECH`, read/READ.md and
+verify/VERIFY.md); the view: `TacticsSpeechInstall`, `TacticsMissionSpeech`, `TacticsDialogueView` (Explore > Data >
+Dialogue), `dialogue tree` and `dialogue stats` on an install folder.
+
+- A `<speech_node>` (`FUN_004ff080`) is a mode byte (0 Floating, 1 Windowed), a name, six rows of (key, event) and a
+  default event: no speaker, sound, chance or condition. Version 2 reads a third string per row INTO the default field,
+  so the last row's survives. All 1,248 retail nodes are version 3. `TacticsMissionWorld.SpeechNodes` keeps them.
+- ⛔ NO PLAYER CHOICE EXISTS: the game picks ONE row at random among the rows whose key is non-empty and has a
+  non-empty line; the speech window's buttons are DONE and three services. A Dialogue view of Tactics never offers a
+  reply; the sequencing is trigger-built (a line posts an event, a `Speech Occured` trigger answers with `Set Click
+  Speech`, `Force Speech` and so on), shown as data, with the classes of the trigger's other conditions (the event
+  alone may not fire it; how the game combines them is not read).
+- ⚠⚠ THE POSTED EVENT IS SLOT j's, j the chosen row's place among the rows with a line (`0x4fb236`, `0x4fb7c8`),
+  else the default event; not the chosen row's own slot. Retail: 28 nodes shift, 0 rows post another event, so only a
+  synthetic node can see it (`TacticsSpeechNode.PostedEvent`).
+- Windowed: the speech window, voice `<speech file's folder>/<KEY>.mp3` (`<KEY>clean.mp3` under the language filter
+  when held), logged in the Pip-Boy, the game paused until DONE. Floating: the line floats over the unit, never voiced
+  (10 Floating rows have an mp3 beside them that never plays). An idle unit's `Random Speech` plays Floating nodes
+  only, so the view names a Random Speech or Set Random Speech unit as a node's speaker only on a Floating node.
+  `Force Speech` never waits, whatever its stored `blocking`.
+- The dictionary (`FUN_007029d0`): `generic_mission.txt` first, then the mission's speech file; FIRST definition
+  wins, silently; keys case-sensitive; `\n` escapes; ⚠ a RAW line break inside a value is DROPPED, not a space; a
+  loose `core\locale` file wins over the archived copy. ⚠ Voice files match the key only ignoring case on 194 of 251
+  (the archive's compare is inferred, the mount compares ignoring case).
+- Units are named by their `Tag Name`, the name the triggers' unit selectors use (862 of 1,175 selectors equal a speech
+  unit's Tag Name, none its Display Name, which is a text-table key: `CORE_QMOctavius` is `name_CORE_QMOctavius =
+  {Quarter Master}` in `locale/game/characters.txt`; which text the window shows is not read, so the view keeps the
+  Tag Name). The briefing is the first key in ordinal order holding `MISSION_` and `_BRIEF`.
+- Census (Steam): 116 missions mounted, 55 with speech; 1,248 nodes (941 Floating, 307 Windowed); 4,333 keyed rows
+  (the editor's 3,155 `None` slots aside), 3,959 with a line, 374 never chosen; 408 Windowed rows, 251 with a voice
+  file; 25 briefings. Pinned by `TacticsDialogueViewRetailTests`.
+- Not done: voice playback in the Dialogue tab (no classic game has one), speech properties an entity template
+  carries, the speaker's on-screen name, the world text title fallback's case, the unit state tests before a play,
+  the order the game shows world texts and debrief texts in (the view lists them in stored trigger and action order;
+  the debriefing window's order, firing order or each action's `Position`, is not read).
