@@ -32,6 +32,7 @@ internal static class TacticsRecordWords
     internal const string Nothing = "TacticsRecord_Nothing";
     internal const string Note = "TacticsRecord_Note";
     internal const string Order = "TacticsRecord_Order";
+    internal const string OpenTrigger = "TacticsRecord_OpenTrigger";
     internal const string Overrides = "TacticsRecord_Overrides";
     internal const string Path = "TacticsRecord_Path";
     internal const string Properties = "TacticsRecord_Properties";

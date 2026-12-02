@@ -1362,6 +1362,7 @@
   <data name="TacticsRecord_Note" xml:space="preserve"><value>Note</value></data>
   <data name="TacticsRecord_Nothing" xml:space="preserve"><value>nothing</value></data>
   <data name="TacticsRecord_Order" xml:space="preserve"><value>Position in the mission</value></data>
+  <data name="TacticsRecord_OpenTrigger" xml:space="preserve"><value>Open trigger record</value></data>
   <data name="TacticsRecord_Overrides" xml:space="preserve"><value>Overrides</value></data>
   <data name="TacticsRecord_Path" xml:space="preserve"><value>Path</value></data>
   <data name="TacticsRecord_Properties" xml:space="preserve"><value>Properties</value></data>

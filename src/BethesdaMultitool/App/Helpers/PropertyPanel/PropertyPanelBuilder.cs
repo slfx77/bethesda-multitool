@@ -270,7 +270,7 @@ internal static class PropertyPanelBuilder
             Margin = new Thickness(0, 0, 0, 4),
             Visibility = list.IsExpandedByDefault ? Visibility.Visible : Visibility.Collapsed,
             Child = list.IsExpandedByDefault
-                ? BuildSubItemsGrid(list, callbacks, HeadingIndent, bandEntry.InnerBands)
+                ? BuildSubItemsGrid(list, callbacks, HeadingIndent, bandEntry.InnerBands, bands)
                 : null
         };
         Grid.SetRow(itemsContainer, currentRow);
@@ -285,7 +285,8 @@ internal static class PropertyPanelBuilder
             {
                 if (buildContent)
                 {
-                    itemsContainer.Child = BuildSubItemsGrid(list, callbacks, HeadingIndent, bandEntry.InnerBands);
+                    itemsContainer.Child =
+                        BuildSubItemsGrid(list, callbacks, HeadingIndent, bandEntry.InnerBands, bands);
                 }
 
                 itemsContainer.Visibility = expanded ? Visibility.Visible : Visibility.Collapsed;
@@ -326,16 +327,22 @@ internal static class PropertyPanelBuilder
     }
 
     private static void AddExpandableRow(
-        Grid mainGrid, EsmPropertyEntry prop, ref int currentRow, SectionBands bands, Callbacks callbacks)
+        Grid mainGrid, EsmPropertyEntry prop, ref int currentRow, SectionBands bands, Callbacks callbacks,
+        List<Border>? parentBands = null)
     {
         mainGrid.RowDefinitions.Add(new RowDefinition { Height = GridLength.Auto });
-        var bandEntry = bands.Add(AddRowBand(mainGrid, currentRow, 5), prop.IsExpandedByDefault);
+        var bandEntry = bands.Add(AddRowBand(mainGrid, currentRow, 5), prop.IsExpandedByDefault, parentBands);
         var headerRow = currentRow;
         var expansion = new PropertyRowExpansion(prop.IsExpandedByDefault);
 
         // The three texts take no pointer: the PropertyRowExpander behind them (added below) receives every
         // click on the row, the keyboard focus and the UI Automation expand and collapse.
         var expandIcon = ExpandGlyph(expansion, new Thickness(4, 3, 0, 2));
+        if (parentBands is not null)
+        {
+            expandIcon.HorizontalAlignment = HorizontalAlignment.Right;
+        }
+
         expandIcon.IsHitTestVisible = false;
         Grid.SetRow(expandIcon, currentRow);
         Grid.SetColumn(expandIcon, 0);
@@ -387,6 +394,7 @@ internal static class PropertyPanelBuilder
         // at the row's right end while the list is open (R2-1), before the block in the tree's order (Tab reaches the
         // label row, Copy, then the block); a later code item's label is the item before it.
         var headerCopy = AddHeaderCopy(mainGrid, prop, headerRow);
+        var contentIndent = parentBands is null ? InnerIndent : InnerIndent + HeadingIndent;
         var subItemsContainer = new Border
         {
             // Bottom margin keeps the last list item from butting against the next category header's
@@ -395,7 +403,7 @@ internal static class PropertyPanelBuilder
             Margin = new Thickness(0, 0, 0, 4),
             Visibility = prop.IsExpandedByDefault ? Visibility.Visible : Visibility.Collapsed,
             Child = prop.IsExpandedByDefault
-                ? BuildSubItemsGrid(prop, callbacks, InnerIndent, bandEntry.InnerBands)
+                ? BuildSubItemsGrid(prop, callbacks, contentIndent, bandEntry.InnerBands, bands)
                 : null
         };
         Grid.SetRow(subItemsContainer, currentRow);
@@ -415,7 +423,8 @@ internal static class PropertyPanelBuilder
             {
                 if (buildContent)
                 {
-                    subItemsContainer.Child = BuildSubItemsGrid(prop, callbacks, InnerIndent, bandEntry.InnerBands);
+                    subItemsContainer.Child =
+                        BuildSubItemsGrid(prop, callbacks, contentIndent, bandEntry.InnerBands, bands);
                 }
 
                 subItemsContainer.Visibility = expanded ? Visibility.Visible : Visibility.Collapsed;
@@ -568,7 +577,7 @@ internal static class PropertyPanelBuilder
     }
 
     private static Grid BuildSubItemsGrid(
-        EsmPropertyEntry prop, Callbacks callbacks, double indent, List<Border> innerBands)
+        EsmPropertyEntry prop, Callbacks callbacks, double indent, List<Border> innerBands, SectionBands bands)
     {
         // Visibility is owned by the wrapping Border (set in AddExpandableRow) — the grid itself is
         // always visible once built. Column 0 is the indent; every row's band spans all five columns.
@@ -586,6 +595,13 @@ internal static class PropertyPanelBuilder
         for (var subIndex = 0; subIndex < renderCount; subIndex++)
         {
             var sub = items[subIndex];
+            // Linked detail items expose their navigation link inside the expanded content.
+            if (sub.LinkedFormId is > 0 && sub.IsExpandable && sub.SubItems is { Count: > 0 })
+            {
+                AddExpandableRow(subItemsGrid, sub, ref subRow, bands, callbacks, innerBands);
+                continue;
+            }
+
             subItemsGrid.RowDefinitions.Add(new RowDefinition { Height = GridLength.Auto });
             if (IsValueOnlyCode(sub))
             {
@@ -1297,18 +1313,30 @@ internal static class PropertyPanelBuilder
     {
         private readonly List<BandEntry> _entries = [];
 
-        internal BandEntry Add(Border? rowBand, bool expanded)
+        private readonly Dictionary<Border, BandEntry> _nested = [];
+
+        internal BandEntry Add(Border? rowBand, bool expanded, List<Border>? parentBands = null)
         {
             var entry = new BandEntry(rowBand) { IsExpanded = expanded };
-            _entries.Add(entry);
+            if (parentBands is not null && rowBand is not null)
+            {
+                parentBands.Add(rowBand);
+                _nested.Add(rowBand, entry);
+            }
+            else
+            {
+                _entries.Add(entry);
+            }
+
             return entry;
         }
 
-        /// <summary>Fills every band of the section from PropertyRowBanding's plan of what shows now.</summary>
+        /// <summary>Applies the section's stripe sequence to the visible rows, including expanded items.</summary>
         internal void Apply()
         {
+            var visible = _entries.Select(VisibleRows).ToList();
             var plan = PropertyRowBanding.Plan(_entries
-                .Select(entry => new BandItem(entry.RowBand != null, entry.VisibleInnerRows)).ToList());
+                .Select((entry, i) => new BandItem(entry.RowBand != null, visible[i].Count)).ToList());
             for (var i = 0; i < _entries.Count; i++)
             {
                 if (_entries[i].RowBand is { } rowBand)
@@ -1316,12 +1344,37 @@ internal static class PropertyPanelBuilder
                     rowBand.Background = plan[i].OwnRowShaded ? brush : null;
                 }
 
-                var inner = _entries[i].InnerBands;
+                var inner = visible[i];
                 for (var k = 0; k < inner.Count; k++)
                 {
                     inner[k].Background = PropertyRowBanding.IsShaded(plan[i].FirstInnerOrdinal + k) ? brush : null;
                 }
             }
+        }
+
+        private List<Border> VisibleRows(BandEntry entry)
+        {
+            if (!entry.IsExpanded)
+            {
+                return [];
+            }
+
+            if (_nested.Count == 0)
+            {
+                return entry.InnerBands;
+            }
+
+            var visible = new List<Border>();
+            foreach (var row in entry.InnerBands)
+            {
+                visible.Add(row);
+                if (_nested.TryGetValue(row, out var nested) && nested.IsExpanded)
+                {
+                    visible.AddRange(VisibleRows(nested));
+                }
+            }
+
+            return visible;
         }
     }
 
@@ -1331,7 +1384,6 @@ internal static class PropertyPanelBuilder
         internal Border? RowBand { get; } = rowBand;
         internal List<Border> InnerBands { get; } = [];
         internal bool IsExpanded { get; set; }
-        internal int VisibleInnerRows => IsExpanded ? InnerBands.Count : 0;
     }
 
     private static Microsoft.UI.Xaml.Media.SolidColorBrush CreateAlternatingRowBrush()

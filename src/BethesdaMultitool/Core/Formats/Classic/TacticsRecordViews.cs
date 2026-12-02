@@ -225,8 +225,7 @@ internal static class TacticsRecordViews
         // heading (PanelRowRules), as a trigger's Conditions and Actions show theirs (look 114, T6); `show` prints it.
         var triggerCount = sheet.Read("Triggers");
         var triggers = links.TriggersOf(record.FormId)
-            .Select(trigger => ClassicRecordViewBuilder.Item(
-                trigger.FullName ?? trigger.EditorId ?? string.Empty, TriggerSummary(trigger), trigger.FormId))
+            .Select(MissionTrigger)
             .ToList();
         if (triggers.Count > 0)
         {
@@ -330,6 +329,28 @@ internal static class TacticsRecordViews
         return path is { Length: > 0 }
             ? (ClassicRecordWords.Format(TacticsRecordWords.TemplateValue, entity.Class, path), links.Template(path))
             : (entity.Class, null);
+    }
+
+    private static RecordDetailListItem MissionTrigger(GenericEsmRecord trigger)
+    {
+        var sheet = new Sheet(trigger);
+        var details = new List<RecordDetailListItem>();
+        AddGroup(TacticsRecordWords.Conditions, TacticsTriggerRecords.ConditionPrefix);
+        AddGroup(TacticsRecordWords.Actions, TacticsTriggerRecords.ActionPrefix);
+        details.Add(ClassicRecordViewBuilder.Item(ClassicRecordWords.Get(TacticsRecordWords.OpenTrigger),
+            string.Empty, trigger.FormId));
+
+        var item = ClassicRecordViewBuilder.Item(trigger.FullName ?? trigger.EditorId ?? string.Empty,
+            TriggerSummary(trigger), trigger.FormId);
+        return item with { ExpansionItems = details };
+
+        void AddGroup(string labelKey, string prefix)
+        {
+            var items = ScriptItems(sheet, trigger, prefix);
+            details.Add(ClassicRecordViewBuilder.Item(ClassicRecordWords.Get(labelKey),
+                items.Count.ToString("N0", CultureInfo.InvariantCulture)));
+            details.AddRange(items);
+        }
     }
 
     /// <summary>A trigger's conditions' classes and actions' classes, for a mission's list.</summary>

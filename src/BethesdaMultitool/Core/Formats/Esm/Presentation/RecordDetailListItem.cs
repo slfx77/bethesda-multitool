@@ -8,6 +8,9 @@ internal sealed record RecordDetailListItem
     public string Value { get; init; } = "";
     public uint? LinkedFormId { get; init; }
 
+    /// <summary>Detail rows for this item in Records. The command line uses its summary.</summary>
+    public IReadOnlyList<RecordDetailListItem>? ExpansionItems { get; init; }
+
     /// <summary>The Papyrus script (and fragment function) a script or fragment row names; else null.</summary>
     public PapyrusScriptLink? ScriptLink { get; init; }
 

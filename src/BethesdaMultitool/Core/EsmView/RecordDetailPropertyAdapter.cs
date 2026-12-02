@@ -32,14 +32,7 @@ internal static class RecordDetailPropertyAdapter
                             Category = section.Title,
                             IsExpandable = true,
                             IsExpandedByDefault = entry.ExpandByDefault,
-                            SubItems = entry.Items?.Select(item => new EsmPropertyEntry
-                            {
-                                Name = item.Label,
-                                Value = item.Value,
-                                LinkedFormId = item.LinkedFormId,
-                                ScriptLink = item.ScriptLink,
-                                IsCode = item.IsCode
-                            }).ToList()
+                            SubItems = entry.Items?.Select(ConvertItem).ToList()
                         });
                         break;
 
@@ -65,5 +58,20 @@ internal static class RecordDetailPropertyAdapter
         }
 
         return PanelRowRules.Apply(properties);
+    }
+
+    private static EsmPropertyEntry ConvertItem(RecordDetailListItem item)
+    {
+        var expandable = item.ExpansionItems is { Count: > 0 };
+        return new EsmPropertyEntry
+        {
+            Name = item.Label,
+            Value = expandable ? string.Empty : item.Value,
+            LinkedFormId = item.LinkedFormId,
+            ScriptLink = item.ScriptLink,
+            IsCode = item.IsCode,
+            IsExpandable = expandable,
+            SubItems = item.ExpansionItems?.Select(ConvertItem).ToList()
+        };
     }
 }
