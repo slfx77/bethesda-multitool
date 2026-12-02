@@ -123,6 +123,7 @@ internal static class ClassicRecordViews
             {
                 BattlespireRecordSource.MeshRecordType => ClassicRecordWords.Mesh,
                 BattlespireRecordSource.TextRecordType => ClassicRecordWords.Text,
+                BattlespireTalkRowRecords.RecordType => ClassicRecordWords.TalkRow,
                 BattlespireRecordSource.LevelRecordType => ClassicRecordWords.Level,
                 BattlespireRecordSource.ImageRecordType => ClassicRecordWords.Image,
                 _ => null

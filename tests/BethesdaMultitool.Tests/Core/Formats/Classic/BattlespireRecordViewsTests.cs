@@ -117,30 +117,24 @@ public sealed class BattlespireRecordViewsTests : IDisposable
 
     private static readonly uint?[] DrawnFlatLinks = [Clarena, Clarena];
 
-    private static readonly string[] TalkLabels = ["SR3A11", "", "SR3A21"];
+    private static readonly string[] TalkLabels = ["SR3A11", "SR3A1B", "SR3A21"];
 
-    private static readonly string[] TalkValues =
-    [
-        "NPC SAY: I SPIT on you.; Replycode: SR3A1A; CHECK1: TRUE; PC REPLY: Wait.; GoTo: SR3A21",
-        "Replycode: SR3A1B; CHECK1: &JacielName; PC REPLY: Look.; GoTo: END; DO THIS ACTION: PCTeam; SET1: &Buddy",
-        "column 0: Frozen in slavepast (never read); NPC SAY: Lying DOGS!; Replycode: SR3A2A; CHECK1: TRUE; " +
-        "PC REPLY: Wait.; GoTo: END; DO THIS ACTION: MonsterAttack; SET1: &Dog"
-    ];
+    private static readonly string[] TalkValues = ["I SPIT on you.", "Look.", "Lying DOGS!"];
 
-    private static readonly string[] FlagTalkLabels = ["Check this flag.", ""];
+    private static readonly string[] FlagTalkLabels = ["Check this flag.", "TF1T.TXT:4"];
 
-    private static readonly string[] FlagTalkValues =
-    [
-        "column 0: TF1A11 (never read); NPC SAY: TF1A1A; CHECK3: &PCFemale : PC is female; PC REPLY: TF1A11; " +
-        "DO THIS ACTION: &PCFemale",
-        "NPC SAY: TF1A1B; CHECK3: &PCMale : PC is male; PC REPLY: TF1A11; DO THIS ACTION: &PCMale"
-    ];
+    private static readonly string[] FlagTalkValues = ["TF1A1A", "TF1A1B"];
 
-    private static readonly string[] StartNames =
-        ["talkcheck &Dog", "talktable First", "talktable Second", "talktable Third", "talktable Fourth +"];
+    private static readonly string[] StartNames = ["SR3A21", "SR3A11", "SR3A99", "SR3A11", "SR3A11"];
 
     private static readonly string[] StartValues =
-        ["SR3A21", "SR3A11", "SR3A99: no line of the table holds it", "SR3A11", "SR3A11"];
+    [
+        "talkcheck &Dog",
+        "talktable First",
+        "talktable Second\nNo matching line",
+        "talktable Third",
+        "talktable Fourth +"
+    ];
 
     private static readonly string[] TalkUserNames = ["SR3B_TXT", "L5"];
 
@@ -191,16 +185,18 @@ public sealed class BattlespireRecordViewsTests : IDisposable
     ];
 
     private static readonly string[] WraithStartNames =
-    [
-        "talkcheck WraithNoTalk", "talkcheck &RestBook", "talktable First", "talktable Second", "talktable Third",
-        "random 01-50", "random 51-63", "random 63-00"
-    ];
+        ["WR9A31", "WR9A21", "WR9A21", "WR9A31", "WR9A21", "WR9A21", "WR9A31", "WR9A21"];
 
     private static readonly string[] WraithStartValues =
     [
-        "never fires: the game skips WraithNoTalk, written without the ampersand a flag needs; it names WR9A31",
-        "WR9A21", "WR9A21", "WR9A31", "WR9A21", "WR9A21", "WR9A31",
-        "WR9A21; 63 goes to 51-63, the first row that holds it"
+        "talkcheck WraithNoTalk\nNever passes (ignored: WraithNoTalk)",
+        "talkcheck &RestBook",
+        "talktable First",
+        "talktable Second",
+        "talktable Third",
+        "random 01-50",
+        "random 51-63",
+        "random 63-00\n63 uses 51-63"
     ];
 
     private const string SeducerTalk =
@@ -398,7 +394,7 @@ public sealed class BattlespireRecordViewsTests : IDisposable
         Assert.Equal(MarkerKinds, kinds.Select(item => item.Name));
         Assert.Equal(MarkerKindCounts, kinds.Select(item => item.Value));
         Assert.Equal(MarkerValues, Row(rows, "Markers").SubItems!.Select(item => item.Value));
-        var note = Row(rows, "Note");
+        var note = Row(rows, "Note", true);
         Assert.Equal("Flats", note.Category);
         Assert.StartsWith("A marker is a flat GAME.EXE never draws: its loader makes a marker of every flat whose " +
                           "name begins with start, rstart, bstart, restar (a restart marker),", note.Value,
@@ -482,11 +478,18 @@ public sealed class BattlespireRecordViewsTests : IDisposable
         var talk = Rows(records, 0x21000000);
 
         Assert.Equal("Seducer Oathkin", Row(talk, "Title").Value);
-        Assert.StartsWith("Columns by the number GAME.EXE reads", Row(talk, "Note").Value, StringComparison.Ordinal);
+        Assert.DoesNotContain(talk, row => row.Name == "Note");
         var rows = Row(talk, "Rows");
         Assert.Equal(3, rows.TotalCount);
         Assert.Equal(TalkLabels, rows.SubItems!.Select(item => item.Name));
         Assert.Equal(TalkValues, rows.SubItems!.Select(item => item.Value));
+        var firstRow = Rows(records, rows.SubItems![0].LinkedFormId!.Value);
+        var destination = Assert.Single(Row(firstRow, "Destinations").SubItems!);
+        Assert.Equal(("SR3A21", (uint?)0x24000002), (destination.Name, destination.LinkedFormId));
+        var lastRow = Rows(records, destination.LinkedFormId!.Value);
+        Assert.Equal((uint?)0x21000000, Row(lastRow, "Talk table").LinkedFormId);
+        Assert.Contains(Row(lastRow, "Fields").SubItems!, item => Pair(item) == ("NPC SAY", "Lying DOGS!"));
+        Assert.DoesNotContain(lastRow, entry => entry.Name == "Destinations");
         Assert.StartsWith("Saycode | NPC SAY | Replycode", Row(talk, "Columns", true).Value, StringComparison.Ordinal);
         Assert.DoesNotContain(talk, row => row.Category == "Fields");
 
@@ -526,8 +529,29 @@ public sealed class BattlespireRecordViewsTests : IDisposable
         Assert.DoesNotContain(check, row => row.Category == "Fields");
 
         var talker = Assert.Single(Row(Rows(records, Level5), "Talkers").SubItems!);
-        Assert.Equal(("sr3", "flat 32 (seducer)", (uint?)0x21000000),
+        Assert.Equal((uint?)0x24000002, starts[0].LinkedFormId);
+        Assert.Equal((uint?)0x24000000, starts[1].LinkedFormId);
+        Assert.Null(starts[2].LinkedFormId);
+        Assert.Equal(("Seducer Oathkin (sr3)", "flat 32 (seducer)", (uint?)0x21000000),
             (talker.Name, talker.Value, talker.LinkedFormId));
+    }
+
+    /// <summary>A random GoTo resolves its prefix in this table. END and missing codes remain plain text.</summary>
+    [Fact]
+    public void RandomReply_ResolvesEachRangeAndLeavesAbsentTitlesUnnamed()
+    {
+        var source = SeducerTalk.Replace("\t\tSeducer Oathkin\t", "\t\t\t", StringComparison.Ordinal)
+            .Replace("Wait.\tSR3A21", "Wait.\t01-40: sr3a2 41-80: END 81-00: MISSING", StringComparison.Ordinal);
+        var records = Load(source);
+        var first = Row(Rows(records, 0x21000000), "Rows").SubItems![0].LinkedFormId!.Value;
+        var destinations = Row(Rows(records, first), "Destinations").SubItems!;
+
+        Assert.Collection(destinations,
+            item => Assert.Equal(("sr3a2", "01-40", (uint?)0x24000002), (item.Name, item.Value, item.LinkedFormId)),
+            item => Assert.Equal(("END", "41-80", (uint?)null), (item.Name, item.Value, item.LinkedFormId)),
+            item => Assert.Equal(("MISSING", "81-00", (uint?)null), (item.Name, item.Value, item.LinkedFormId)));
+        var talker = Assert.Single(Row(Rows(records, Level5), "Talkers").SubItems!);
+        Assert.Equal(("sr3", (uint?)0x21000000), (talker.Name, talker.LinkedFormId));
     }
 
     /// <summary>
@@ -661,7 +685,7 @@ public sealed class BattlespireRecordViewsTests : IDisposable
         var starts = Row(Convert(record, new RecordCollection { Game = BethesdaGame.Battlespire }), "Talk starts")
             .SubItems!;
 
-        Assert.Equal(("talkcheck &SkelServe Foo", "never fires: its condition never reads true; it names WR9A31"),
+        Assert.Equal(("WR9A31", "talkcheck &SkelServe Foo\nCondition never passes"),
             Pair(starts[0]));
     }
 
@@ -705,13 +729,14 @@ public sealed class BattlespireRecordViewsTests : IDisposable
     [InlineData(BethesdaGame.Battlespire, "BTXT", "Text")]
     [InlineData(BethesdaGame.Battlespire, "BLVL", "Level")]
     [InlineData(BethesdaGame.Battlespire, "BIMG", "Image")]
+    [InlineData(BethesdaGame.Battlespire, "BROW", "Talk row")]
     [InlineData(BethesdaGame.Daggerfall, "BIMG", "BIMG")]
     public void TheKindLine_NamesBattlespireTypes(BethesdaGame game, string signature, string kind)
     {
         Assert.Equal(kind, RecordKindNames.For(signature, game));
     }
 
-    private RecordCollection Load()
+    private RecordCollection Load(string seducerTable = SeducerTalk)
     {
         var data = Directory.CreateDirectory(Path.Combine(_root, "GAMEDATA")).FullName;
         File.WriteAllBytes(Path.Combine(data, "BSI.BSA"), Bsa(
@@ -737,7 +762,7 @@ public sealed class BattlespireRecordViewsTests : IDisposable
             ("L5.BS6", LevelFive())));
         File.WriteAllText(Path.Combine(data, "LEVELS.TXT"), LevelsTxt, Encoding.Latin1);
         File.WriteAllBytes(Path.Combine(data, "TXT.BSA"), Bsa(
-            ("SR3T.TXT", Encoding.Latin1.GetBytes(SeducerTalk)),
+            ("SR3T.TXT", Encoding.Latin1.GetBytes(seducerTable)),
             ("MG2_SPC.TXT", Encoding.Latin1.GetBytes(TwoItems)),
             ("PROSE.TXT", Encoding.Latin1.GetBytes("Where the waters rise.\r\n")),
             ("TF1T.TXT", Encoding.Latin1.GetBytes(FlagTalk)),

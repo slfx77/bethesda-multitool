@@ -76,6 +76,10 @@ internal sealed class ClassicRecordLinks
         return _byFormId.ContainsKey(formId);
     }
 
+    /// <summary>A record of this collection, looked up by the form ID the source stored.</summary>
+    internal GenericEsmRecord? Record(uint? formId) =>
+        formId is { } id ? _byFormId.GetValueOrDefault(id) : null;
+
     /// <summary>The places that belong to the record of <paramref name="formId" />, in form ID (table) order.</summary>
     internal IReadOnlyList<GenericEsmRecord> ChildrenOf(uint formId)
     {

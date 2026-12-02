@@ -1287,22 +1287,23 @@
   <data name="ClassicRecord_TalkClickNoSetValue" xml:space="preserve"><value>a click sets no flag, not the one this row's SET1 cell names</value></data>
   <data name="ClassicRecord_TalkClickNoVerbValue" xml:space="preserve"><value>a click reads "{1}" from line {0} instead of this row's DO THIS ACTION cell: no verb the game knows, so nothing happens</value></data>
   <data name="ClassicRecord_TalkClickSetValue" xml:space="preserve"><value>a click sets a flag named {0}, read from line {1} past this row's empty SET1 cell</value></data>
+  <data name="ClassicRecord_TalkDestinations" xml:space="preserve"><value>Destinations</value></data>
   <data name="ClassicRecord_TalkFlagSetterValue" xml:space="preserve"><value>{0} sets it when used</value></data>
   <data name="ClassicRecord_TalkFlags" xml:space="preserve"><value>Talk flags</value></data>
   <data name="ClassicRecord_TalkIgnoredValue" xml:space="preserve"><value>never set: {0}</value></data>
   <data name="ClassicRecord_TalkLocals" xml:space="preserve"><value>Local flags</value></data>
-  <data name="ClassicRecord_TalkMissingValue" xml:space="preserve"><value>{0}: no line of the table holds it</value></data>
-  <data name="ClassicRecord_TalkNeverFiresValue" xml:space="preserve"><value>never fires: the game skips {0}, written without the ampersand a flag needs; it names {1}</value></data>
-  <data name="ClassicRecord_TalkNeverReadValue" xml:space="preserve"><value>The game never reads this file: {0}, later in TXT.BSA, is read instead.</value></data>
-  <data name="ClassicRecord_TalkNeverTrueValue" xml:space="preserve"><value>never fires: its condition never reads true; it names {0}</value></data>
+  <data name="ClassicRecord_TalkMissing" xml:space="preserve"><value>No matching line</value></data>
+  <data name="ClassicRecord_TalkNever" xml:space="preserve"><value>Condition never passes</value></data>
   <data name="ClassicRecord_TalkPastFileValue" xml:space="preserve"><value>the game reads this reply's SET1 and action from past the end of the loaded file, so what a click on it does is not known</value></data>
-  <data name="ClassicRecord_TalkReadNote" xml:space="preserve"><value>Columns by the number GAME.EXE reads them: 1 Saycode, 2 NPC SAY, 3 Replycode, 4 to 6 CHECK1 to CHECK3, 7 PC REPLY, 8 GoTo, 9 DO THIS ACTION, 10 SET1. The game never reads the header, column 0, SET2 or SET3. A row whose cell holds a line break is one row here; the game's line steps stop at its first line. Where a click reads another action or flag than the row's own cells, the row says so.</value></data>
-  <data name="ClassicRecord_TalkSharedValue" xml:space="preserve"><value>{0} goes to {1}, the first row that holds it</value></data>
+  <data name="ClassicRecord_TalkRow" xml:space="preserve"><value>Talk row</value></data>
+  <data name="ClassicRecord_TalkRows" xml:space="preserve"><value>Talk rows</value></data>
+  <data name="ClassicRecord_TalkShared" xml:space="preserve"><value>{0} uses {1}</value></data>
+  <data name="ClassicRecord_TalkSkipped" xml:space="preserve"><value>Never passes (ignored: {0})</value></data>
   <data name="ClassicRecord_TalkSpanValue" xml:space="preserve"><value>its cells span lines {0} to {1} of the file</value></data>
   <data name="ClassicRecord_TalkStarts" xml:space="preserve"><value>Talk starts</value></data>
-  <data name="ClassicRecord_TalkStartsNote" xml:space="preserve"><value>In the game's order. The first talkcheck line whose condition reads true chooses; else the talktable row of the talker kind's counter (First, Second, Third, Fourth +; always First for a talker that is no monster); a row reading GotoRandom takes the range row that holds a random number from 1 to 100.</value></data>
-  <data name="ClassicRecord_TalkStatusValue" xml:space="preserve"><value>{0}: a status message, no conversation: {1}</value></data>
+  <data name="ClassicRecord_TalkStatus" xml:space="preserve"><value>Status message: {0}</value></data>
   <data name="ClassicRecord_TalkTable" xml:space="preserve"><value>Talk table</value></data>
+  <data name="ClassicRecord_TalkUsedFile" xml:space="preserve"><value>File used</value></data>
   <data name="ClassicRecord_TalkerNamedValue" xml:space="preserve"><value>{0} ({1})</value></data>
   <data name="ClassicRecord_Talkers" xml:space="preserve"><value>Talkers</value></data>
   <data name="ClassicRecord_Tasks" xml:space="preserve"><value>Tasks</value></data>

@@ -85,6 +85,8 @@ internal static class BattlespireRecordViews
                 => Level(record, links),
             BattlespireRecordSource.TextRecordType when domain == BattlespireRecordSource.TextDomain
                 => Text(record, links),
+            BattlespireTalkRowRecords.RecordType when domain == BattlespireTalkRowRecords.Domain
+                => TalkRow(record, links),
             BattlespireRecordSource.ImageRecordType when domain == BattlespireRecordSource.ImageDomain
                 => Image(record, links),
             _ => null
@@ -282,7 +284,7 @@ internal static class BattlespireRecordViews
         var kinds = ClassicRecordViewBuilder.Pairs(view.Read("MarkerKinds"));
         if (kinds.Count > 0)
         {
-            view.Row(ClassicRecordWords.Note, ClassicRecordWords.Get(ClassicRecordWords.MarkersNote));
+            view.Row(ClassicRecordWords.Note, ClassicRecordWords.Get(ClassicRecordWords.MarkersNote), true);
         }
 
         view.List(ClassicRecordWords.ByKind, kinds
@@ -444,7 +446,7 @@ internal static class BattlespireRecordViews
             .ToList());
 
         view.Section(ClassicRecordWords.TalkTable);
-        AddTalk(view, record);
+        AddTalk(view, record, links);
         AddTalkUsers(view, record, links);
 
         view.Section(ClassicRecordWords.TalkStarts);
@@ -514,14 +516,10 @@ internal static class BattlespireRecordViews
     }
 
     /// <summary>
-    ///     A talk table's title (as the game draws it), the note on how the game reads it, and its rows by the game's
-    ///     column numbers (<see cref="BattlespireTalkTable.ColumnNames" />): each labeled by its Saycode (empty on a row
-    ///     that only adds a reply), its value every other non-empty cell under its column's word (a line break inside a
-    ///     cell as " / "), column 0 and SET2 and SET3 marked as never read, then the file lines a row spans, what a
-    ///     click on it reads where that differs from its cells (the action and the flag set from another line) and the
-    ///     SET1 names after the first (never set). The header's cells as stored go to the Advanced area.
+    ///     A table's drawn title and the text of each linked row. Older or standalone records without a row target
+    ///     show the stored columns and click details inline.
     /// </summary>
-    private static void AddTalk(ClassicRecordViewBuilder view, GenericEsmRecord record)
+    private static void AddTalk(ClassicRecordViewBuilder view, GenericEsmRecord record, ClassicRecordLinks links)
     {
         if (view.Read("TalkColumns") is not string header)
         {
@@ -529,7 +527,6 @@ internal static class BattlespireRecordViews
         }
 
         view.Text(ClassicRecordWords.Title, "TalkTitle");
-        view.Row(ClassicRecordWords.Note, ClassicRecordWords.Get(ClassicRecordWords.TalkReadNote));
         view.ListCount(ClassicRecordWords.Rows, "TalkRows");
         view.Row(ClassicRecordWords.Columns,
             string.Join(FieldSeparator, header.Split('\t').Where(static column => column.Length > 0)), true);
@@ -543,39 +540,97 @@ internal static class BattlespireRecordViews
             }
 
             var cells = stored.Split('\t');
-            var parts = new List<string>();
-            for (var c = 0; c < cells.Length; c++)
+            var target = Linked(links, view.Read(prefix + BattlespireRecordSource.RecordSuffix) as uint?);
+            var saycode = cells.Length > 1 ? cells[1] : string.Empty;
+            var spoken = cells.Length > 2 ? cells[2] : string.Empty;
+            var reply = cells.Length > 7 ? cells[7] : string.Empty;
+            var code = cells.Length > 3 && saycode.Length == 0 ? cells[3] : saycode;
+            if (code.Length == 0 && links.Record(target)?.EditorId is { } location)
             {
-                if (c == 1 || cells[c].Length == 0)
-                {
-                    continue;
-                }
-
-                var shown = cells[c].Replace("\r\n", LineBreak, StringComparison.Ordinal);
-                var word = c < BattlespireTalkTable.ColumnNames.Count && c > 0
-                    ? BattlespireTalkTable.ColumnNames[c]
-                    : ClassicRecordWords.Format(ClassicRecordWords.ColumnValue,
-                        c.ToString(CultureInfo.InvariantCulture));
-                var value = c is 0 or > BattlespireTalkTable.LastColumnRead
-                    ? ClassicRecordWords.Format(ClassicRecordWords.NeverReadValue, shown)
-                    : shown;
-                parts.Add(ClassicRecordWords.Format(ClassicRecordWords.PairValue, word, value));
+                code = location;
+            }
+            var details = ClickDetails(view, prefix, cells);
+            if (target is null)
+            {
+                // A standalone or older table can still be inspected without separate row records.
+                var values = Columns(cells).Select(static item => ClassicRecordWords.Format(
+                    ClassicRecordWords.PairValue, item.Label, item.Value)).Concat(details);
+                rows.Add(ClassicRecordViewBuilder.Item(saycode, string.Join(PartSeparator, values)));
+                continue;
             }
 
-            // The file lines a row spans come before what a click reads, which they explain: WR1A2D's cells span
-            // lines 11 to 16, and a click reads its action from line 17 (look 118, ticket N1).
-            var line = ClassicRecordViewBuilder.NumberText(view.Read(prefix + "Line"));
-            if (ClassicRecordViewBuilder.NumberText(view.Read(prefix + "LastLine")) is { } last && line is not null)
-            {
-                parts.Add(ClassicRecordWords.Format(ClassicRecordWords.TalkSpanValue, line, last));
-            }
-
-            AddClickParts(view, prefix, cells, parts);
-            rows.Add(ClassicRecordViewBuilder.Item(cells.Length > 1 ? cells[1] : string.Empty,
-                string.Join(PartSeparator, parts)));
+            var preview = spoken.Length > 0 ? spoken : reply;
+            rows.Add(ClassicRecordViewBuilder.Item(code, preview.Replace("\r\n", LineBreak, StringComparison.Ordinal),
+                target));
         }
 
         view.List(ClassicRecordWords.Rows, rows);
+    }
+
+    private static List<RecordDetailListItem> Columns(string[] cells)
+    {
+        var parts = new List<RecordDetailListItem>();
+        for (var c = 0; c < cells.Length; c++)
+        {
+            if (c == 1 || cells[c].Length == 0)
+            {
+                continue;
+            }
+
+            var shown = cells[c].Replace("\r\n", LineBreak, StringComparison.Ordinal);
+            var word = c < BattlespireTalkTable.ColumnNames.Count && c > 0
+                ? BattlespireTalkTable.ColumnNames[c]
+                : ClassicRecordWords.Format(ClassicRecordWords.ColumnValue,
+                    c.ToString(CultureInfo.InvariantCulture));
+            var value = c is 0 or > BattlespireTalkTable.LastColumnRead
+                ? ClassicRecordWords.Format(ClassicRecordWords.NeverReadValue, shown)
+                : shown;
+            parts.Add(ClassicRecordViewBuilder.Item(word, value));
+        }
+
+        return parts;
+    }
+
+    private static List<string> ClickDetails(ClassicRecordViewBuilder view, string prefix, string[] cells)
+    {
+        var parts = new List<string>();
+        var line = ClassicRecordViewBuilder.NumberText(view.Read(prefix + "Line"));
+        if (ClassicRecordViewBuilder.NumberText(view.Read(prefix + "LastLine")) is { } last && line is not null)
+        {
+            parts.Add(ClassicRecordWords.Format(ClassicRecordWords.TalkSpanValue, line, last));
+        }
+
+        AddClickParts(view, prefix, cells, parts);
+        return parts;
+    }
+
+    private static RecordDetailModel TalkRow(GenericEsmRecord record, ClassicRecordLinks links)
+    {
+        var view = new ClassicRecordViewBuilder(record);
+        view.Section(ClassicRecordWords.TalkRow);
+        var parent = links.Record(view.Read("TalkTableRecord") as uint?);
+        view.Link(ClassicRecordWords.TalkTable, "TalkTable", parent?.FormId);
+        view.Number(ClassicRecordWords.LineNumber, "Line");
+        var cells = ((string?)view.Read("Cells") ?? string.Empty).Split('\t');
+        view.List(ClassicRecordWords.Fields, Columns(cells));
+        if (view.Read("RowIndex") is int index && parent is not null)
+        {
+            var details = ClickDetails(new ClassicRecordViewBuilder(parent), Prefix("TalkRow", index, 4), cells);
+            view.Row(ClassicRecordWords.Actions, string.Join("\n", details));
+        }
+
+        var destinations = new List<RecordDetailListItem>();
+        foreach (var number in Numbers(record, "GoTo"))
+        {
+            var key = Prefix("GoTo", number, 3);
+            var code = view.Read(key) as string ?? string.Empty;
+            var range = view.Read(key + "Range") as string ?? string.Empty;
+            destinations.Add(ClassicRecordViewBuilder.Item(code, range,
+                Linked(links, view.Read(key + BattlespireRecordSource.RecordSuffix) as uint?)));
+        }
+
+        view.List(ClassicRecordWords.TalkDestinations, destinations);
+        return view.Build();
     }
 
     /// <summary>
@@ -639,8 +694,18 @@ internal static class BattlespireRecordViews
         {
             if (user.RecordType == BattlespireRecordSource.TextRecordType)
             {
+                if (!record.Fields.ContainsKey("TalkColumns"))
+                {
+                    continue;
+                }
+
                 items.Add(ClassicRecordViewBuilder.Item(user.EditorId ?? string.Empty,
                     ClassicRecordWords.Get(ClassicRecordWords.TalkStarts), user.FormId));
+                continue;
+            }
+
+            if (user.RecordType != BattlespireRecordSource.LevelRecordType)
+            {
                 continue;
             }
 
@@ -658,16 +723,15 @@ internal static class BattlespireRecordViews
     }
 
     /// <summary>
-    ///     A talkcheck file's starts in the game's order (each labeled by its section word and its stored label: the
-    ///     condition, the row's word or the range; its value the code, or what the game does instead), the note on how
-    ///     the game chooses, the names it declares local, and its table, linked. A file the game never reads says so.
+    ///     Starts in game order, labeled by their destination code. Status lines and random ranges use the same
+    ///     table-row lookup as conversational starts.
     /// </summary>
     private static void AddStarts(ClassicRecordViewBuilder view, GenericEsmRecord record, ClassicRecordLinks links)
     {
-        if (view.Read("TalkNeverRead") is string other)
+        if (record.Fields.ContainsKey("TalkNeverRead"))
         {
-            view.Row(ClassicRecordWords.Note,
-                ClassicRecordWords.Format(ClassicRecordWords.TalkNeverReadValue, other));
+            view.Link(ClassicRecordWords.TalkUsedFile, "TalkNeverRead",
+                Linked(links, view.Read("TalkInsteadRecord") as uint?));
             return;
         }
 
@@ -677,7 +741,6 @@ internal static class BattlespireRecordViews
         }
 
         view.Link(ClassicRecordWords.TalkTable, "TalkTable", Linked(links, view.Read("TalkTableRecord") as uint?));
-        view.Row(ClassicRecordWords.Note, ClassicRecordWords.Get(ClassicRecordWords.TalkStartsNote));
         view.Text(ClassicRecordWords.TalkLocals, "TalkLocals");
         var items = new List<RecordDetailListItem>();
         foreach (var number in Numbers(record, "TalkStart"))
@@ -688,41 +751,36 @@ internal static class BattlespireRecordViews
             var code = ClassicRecordViewBuilder.ValueText(view.Read(prefix + "Code")) ?? string.Empty;
             _ = view.Read(prefix + "Line");
             var status = ClassicRecordViewBuilder.ValueText(view.Read(prefix + "Status")) ?? string.Empty;
-            var value = (view.Read(prefix + "Outcome") as string) switch
+            var parts = new List<string> { kind + " " + label };
+            if (view.Read(prefix + "Never") is string skipped)
             {
-                "status" => ClassicRecordWords.Format(ClassicRecordWords.TalkStatusValue, code, status),
-                "missing" => ClassicRecordWords.Format(ClassicRecordWords.TalkMissingValue, code),
-                _ => code
-            };
-            items.Add(ClassicRecordViewBuilder.Item(kind + " " + label, StartValue(view, prefix, value)));
+                parts.Add(skipped.Length > 0
+                    ? ClassicRecordWords.Format(ClassicRecordWords.TalkSkipped, skipped)
+                    : ClassicRecordWords.Get(ClassicRecordWords.TalkNever));
+            }
+
+            switch (view.Read(prefix + "Outcome"))
+            {
+                case "status":
+                    parts.Add(ClassicRecordWords.Format(ClassicRecordWords.TalkStatus, status));
+                    break;
+                case "missing":
+                    parts.Add(ClassicRecordWords.Get(ClassicRecordWords.TalkMissing));
+                    break;
+                default:
+                    break;
+            }
+
+            if (view.Read(prefix + "Shared") is string shared && view.Read(prefix + "SharedWith") is string holders)
+            {
+                parts.Add(ClassicRecordWords.Format(ClassicRecordWords.TalkShared, shared, holders));
+            }
+
+            var target = Linked(links, view.Read(prefix + BattlespireRecordSource.RecordSuffix) as uint?);
+            items.Add(ClassicRecordViewBuilder.Item(code, string.Join("\n", parts), target));
         }
 
         view.List(ClassicRecordWords.TalkStarts, items);
-    }
-
-    /// <summary>
-    ///     A start's value with what the game's reading adds (look 118, tickets N3 and N7): a talkcheck line no flag
-    ///     can make true says first that it never fires, and why when the game skips its words (SK1M's "SKNoTalk", a
-    ///     bare name: talk doc 7.1, 7.2); a range row says which of its numbers go to the earlier row that holds them,
-    ///     as the game takes the first row holding the number (SK1M's 63-76 gives 63 to 51-63).
-    /// </summary>
-    private static string StartValue(ClassicRecordViewBuilder view, string prefix, string outcome)
-    {
-        var shown = view.Read(prefix + "Never") switch
-        {
-            string { Length: > 0 } skipped =>
-                ClassicRecordWords.Format(ClassicRecordWords.TalkNeverFiresValue, skipped, outcome),
-            string => ClassicRecordWords.Format(ClassicRecordWords.TalkNeverTrueValue, outcome),
-            _ => outcome
-        };
-        if (view.Read(prefix + "Shared") is not string shared ||
-            view.Read(prefix + "SharedWith") is not string holders)
-        {
-            return shown;
-        }
-
-        return string.Join(PartSeparator, shown,
-            ClassicRecordWords.Format(ClassicRecordWords.TalkSharedValue, shared, holders));
     }
 
     /// <summary>A level's talkers, each prefix linked to its table's BTXT, then the objects that set talk flags.</summary>
@@ -738,7 +796,11 @@ internal static class BattlespireRecordViews
             _ = view.Read(prefix + "Id");
             _ = view.Read(prefix + "Sprite");
             var target = view.Read(prefix + BattlespireRecordSource.RecordSuffix) as uint?;
-            talkers.Add(ClassicRecordViewBuilder.Item(name, TalkerText(record.Fields, prefix), Linked(links, target)));
+            var table = links.Record(target);
+            var label = table?.Fields.GetValueOrDefault("TalkTitle") is string { Length: > 0 } title
+                ? ClassicRecordWords.Format(ClassicRecordWords.TalkerNamedValue, title, name)
+                : name;
+            talkers.Add(ClassicRecordViewBuilder.Item(label, TalkerText(record.Fields, prefix), table?.FormId));
         }
 
         view.List(ClassicRecordWords.Talkers, talkers);

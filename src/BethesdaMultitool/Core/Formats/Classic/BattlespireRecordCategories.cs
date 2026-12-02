@@ -14,6 +14,8 @@ internal static class BattlespireRecordCategories
     public static IReadOnlyList<ClassicRecordCategoryRow> Rows { get; } =
     [
         new(BattlespireRecordSource.TextRecordType, "Quests & Dialogue", "Texts", "Quests & Dialogue"),
+        new(BattlespireTalkRowRecords.RecordType, "Quests & Dialogue",
+            ClassicRecordWords.Get(ClassicRecordWords.TalkRows), "Quests & Dialogue"),
         new(BattlespireRecordSource.LevelRecordType, "World Objects", "Levels", "World"),
         new(BattlespireRecordSource.MeshRecordType, "World Objects", "Meshes", "World"),
         new(BattlespireRecordSource.ImageRecordType, "Graphics", "Images", "Graphics & Audio")
