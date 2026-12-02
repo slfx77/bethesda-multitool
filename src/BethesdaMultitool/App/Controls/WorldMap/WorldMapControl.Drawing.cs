@@ -186,6 +186,9 @@ public sealed partial class WorldMapControl
                 _state.SelectedWorldspace?.FormId,
                 spatialIndex,
                 _zoom, _panOffset, canvasW, canvasH);
+
+            // An export's Live preview: the frame and tile seams Export… would write, or a cell terrain GLB's cell.
+            DrawExportPreview(ds);
         }
         else if (_state.SelectedCell != null)
         {
@@ -215,5 +218,19 @@ public sealed partial class WorldMapControl
 
         ZoomLevelText.Text = $"{_zoom:P0}";
         UpdateZoomButtons();
+    }
+
+    /// <summary>Draws a running export Live preview over the world overview (WorldMapControl.ExportPanel.cs sets it).</summary>
+    private void DrawExportPreview(CanvasDrawingSession ds)
+    {
+        if (_exportPreviewRestore is not null && _exportPlan is { } plan)
+        {
+            WorldMapExportPreviewRenderer.DrawPlan(ds, plan, _zoom, _panOffset);
+        }
+
+        if (_exportCellPreview is { GridX: int gridX, GridY: int gridY })
+        {
+            WorldMapExportPreviewRenderer.DrawCell(ds, gridX, gridY, _cellSize, _zoom, _panOffset);
+        }
     }
 }

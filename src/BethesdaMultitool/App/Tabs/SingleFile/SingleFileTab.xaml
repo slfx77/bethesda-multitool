@@ -929,6 +929,7 @@
                   <ColumnDefinition Width="*" MinWidth="400" />
                   <ColumnDefinition Width="8" />
                   <ColumnDefinition x:Name="WorldRightPanelColumn" Width="520" MinWidth="380" />
+                  <ColumnDefinition Width="Auto" />
                 </Grid.ColumnDefinitions>
 
                 <toolkit:GridSplitter x:Name="WorldRightSplitter" Grid.Column="1"
@@ -946,11 +947,16 @@
                                           ReferenceEnabledOverridesReset="WorldView3D_ReferenceEnabledOverridesReset"
                                           MasterTerrainPreviewToggled="WorldView3D_MasterTerrainPreviewToggled" />
 
-                <!--  Right: tabbed Settings / Inspection / Export panel. Settings (default) hosts the
-                      ACTIVE viewer's settings expanders (content swapped on the 2D/3D view-mode change);
-                      Inspection holds the object/cell detail and is auto-selected on click/pick; Export
-                      hosts the ACTIVE viewer's export options + Export button (also content-swapped).  -->
-                <Border x:Name="WorldRightPanelContent" Grid.Column="2"
+                <!--  Outer edge: the always-visible icon rail (Settings / Inspection / Export), before the pane in
+                      tab order as the section strip was. WorldPanelRailController opens, switches and collapses
+                      the pane from it; the open section's icon again, or the collapse arrow, leaves the rail alone.  -->
+                <local:WorldPanelRail x:Name="WorldPanelRail" Grid.Column="3" />
+
+                <!--  Right: the section the rail opens. Settings (default) hosts the ACTIVE viewer's settings
+                      expanders (content swapped on the 2D/3D view-mode change); Inspection holds the object/cell
+                      detail and is auto-selected on click/pick; Export lists the ACTIVE view's export types and
+                      drills into the chosen type's options, Live preview and Export button.  -->
+                <Border x:Name="WorldRightPanelContent" Grid.Column="2" Margin="0,0,4,0"
                         Style="{StaticResource MultitoolCardBorderStyle}" Padding="8"
                         AutomationProperties.AutomationId="Maps.DetailsPanel">
                   <Grid>
@@ -965,13 +971,10 @@
                         <ColumnDefinition Width="Auto" />
                       </Grid.ColumnDefinitions>
 
-                      <SelectorBar x:Name="WorldPanelSelector" Grid.Column="0"
-                                   AutomationProperties.Name="World panel sections"
-                                   SelectionChanged="WorldPanelSelector_SelectionChanged">
-                        <SelectorBarItem x:Name="WorldPanelSettingsItem" Text="Settings" />
-                        <SelectorBarItem x:Name="WorldPanelInspectionItem" Text="Inspection" />
-                        <SelectorBarItem x:Name="WorldPanelExportItem" Text="Export" />
-                      </SelectorBar>
+                      <!--  Names the open section; WorldPanelRailController sets the text from Resources.resw.  -->
+                      <TextBlock x:Name="WorldPanelTitle" Grid.Column="0" VerticalAlignment="Center"
+                                 Style="{StaticResource BodyStrongTextBlockStyle}"
+                                 AutomationProperties.HeadingLevel="Level1" />
 
                       <Button x:Name="CollapseWorldPanelButton" Grid.Column="1"
                               Margin="4,2,0,0"
@@ -1052,25 +1055,11 @@
                       </Border>
                     </Grid>
 
-                    <!--  Export: the ACTIVE viewer's export panel is swapped into this presenter on the
-                        2D/3D view-mode change — WorldMapExportPanel in 2D, WorldView3DExportPanel in 3D.  -->
-                    <ScrollViewer x:Name="WorldExportHost" Grid.Row="1" Visibility="Collapsed"
-                                  VerticalScrollBarVisibility="Auto">
-                      <ContentPresenter x:Name="WorldExportPresenter" />
-                    </ScrollViewer>
+                    <!--  Export: one "Export as …" button per export the ACTIVE view supports; the chosen type's
+                        panel (WorldMapExportPanel in 2D, WorldView3DExportPanel in 3D, or the cell terrain GLB's)
+                        slides in over the list. WorldExportPaneController drives it and its Live preview.  -->
+                    <local:WorldExportNavigator x:Name="WorldExportHost" Grid.Row="1" Visibility="Collapsed" />
                   </Grid>
-                </Border>
-
-                <!--  Collapsed strip: shares the column with the panel content, only one is visible.  -->
-                <Border x:Name="WorldRightCollapsedStrip" Grid.Column="2"
-                        Style="{StaticResource CollapsedPanelStripStyle}"
-                        Visibility="Collapsed">
-                  <Button x:Name="ExpandWorldPanelButton"
-                          Style="{StaticResource PanelExpandButtonStyle}"
-                          ToolTipService.ToolTip="Expand the world settings panel"
-                          AutomationProperties.Name="Expand world settings panel">
-                    <FontIcon Glyph="&#xE76B;" FontSize="12" />
-                  </Button>
                 </Border>
               </Grid>
             </Grid>

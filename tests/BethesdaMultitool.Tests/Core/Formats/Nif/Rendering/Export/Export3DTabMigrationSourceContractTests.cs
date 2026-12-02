@@ -13,23 +13,32 @@ namespace BethesdaMultitool.Tests.Core.Formats.Nif.Rendering.Export;
 public sealed class Export3DTabMigrationSourceContractTests
 {
     [Fact]
-    public void HostAddsAThirdExportTabAndHostBesideSettingsAndInspection()
+    public void HostAddsAThirdExportSectionAndHostBesideSettingsAndInspection()
     {
         var xaml = ReadTab("SingleFileTab.xaml");
-        Assert.Contains("x:Name=\"WorldPanelExportItem\"", xaml, StringComparison.Ordinal);
-        Assert.Contains("x:Name=\"WorldExportHost\"", xaml, StringComparison.Ordinal);
-        Assert.Contains("x:Name=\"WorldExportPresenter\"", xaml, StringComparison.Ordinal);
+        Assert.Contains("<local:WorldExportNavigator x:Name=\"WorldExportHost\"", xaml, StringComparison.Ordinal);
+        Assert.DoesNotContain("WorldExportPresenter", xaml, StringComparison.Ordinal);
+        Assert.Contains("x:Name=\"ExportToggle\"", ReadTab("WorldPanelRail.xaml"), StringComparison.Ordinal);
 
+        // The 3-way visibility switch moved from the SelectorBar handler into the icon rail's controller
+        // (WorldPanelRailSourceContractTests pins the rail itself).
+        var controller = ReadTab("WorldPanelRailController.cs");
+        Assert.Contains(
+            "_exportHost.Visibility = section == WorldPanelSection.Export ? Visibility.Visible : Visibility.Collapsed;",
+            controller, StringComparison.Ordinal);
+
+        // The preview gate. Export counts only while it is on screen (open, not collapsed to the rail); the export
+        // pane turns the 3D view's Live preview (framing included) on only for the PNG render in the 3D view
+        // (WorldExportPaneSourceContractTests pins the pane).
         var switching = SourceContract.ReadAppSource("SingleFileTab.WorldMap.cs");
-        // The 3-way visibility switch + the framing gate. The tab itself is shared with the 2D map's
-        // export panel now (see Export2DTileTraversalSourceContractTests), so the framing overlay — a
-        // 3D-scene wireframe — is gated on the 3D viewer being active as well as the tab being up.
-        Assert.Contains("var export = sender.SelectedItem == WorldPanelExportItem;", switching,
+        SourceContract.AssertOrder(
+            SourceContract.Extract(switching, "private void WorldPanelRail_Changed(", "\n    }"),
+            "var export = _worldPanelRail?.IsShowing(WorldPanelSection.Export) == true;",
+            "_worldExportPane?.SetSectionShowing(export);");
+        var pane = ReadTab("WorldExportPaneController.cs");
+        Assert.Contains("_view3D.SetExportPreview(open == WorldExportKind.RenderPng && _show3D);", pane,
             StringComparison.Ordinal);
-        Assert.Contains("WorldExportHost.Visibility = export ?", switching, StringComparison.Ordinal);
-        Assert.Contains("WorldView3DControl.SetExportFramingActive(export && show3D);", switching,
-            StringComparison.Ordinal);
-        Assert.Contains("(UIElement)WorldView3DControl.ExportPanel", switching, StringComparison.Ordinal);
+        Assert.Contains("WorldExportKind.RenderPng => _view3D.ExportPanel,", pane, StringComparison.Ordinal);
     }
 
     [Fact]
@@ -148,12 +157,17 @@ public sealed class Export3DTabMigrationSourceContractTests
     }
 
     [Fact]
-    public void FramingOverlayDrawsOnlyWhileTheExportTabIsUpAndTheToggleIsOn()
+    public void FramingOverlayDrawsOnlyWhileALivePreviewRuns()
     {
+        // "Show framing in view" became the Export section's Live preview: the overlay draws while the PNG render's
+        // preview runs (its restore point is held) over valid bounds, or while a cell terrain GLB's preview frames a cell.
         var panel = SourceContract.ReadAppSource("WorldView3DControl.ExportPanel.cs");
         Assert.Contains(
-            "_exportTabSelected && _exportBoundsValid && ExportPanel.ShowFramingToggle.IsOn",
+            "(_exportPreviewRestore is not null && _exportBoundsValid) || _exportCellFraming is not null;",
             panel, StringComparison.Ordinal);
+        Assert.DoesNotContain("ShowFramingToggle", panel, StringComparison.Ordinal);
+        Assert.DoesNotContain("ShowFramingToggle", SourceContract.ReadAppSource("WorldView3DExportPanel.xaml"),
+            StringComparison.Ordinal);
 
         // R1 C1: OnRendering reads the toggle and rebuilds the edge list (which reads the Export panel)
         // under the same draw condition before the body runs; the body draws from LiveFrameInputs.

@@ -18,14 +18,16 @@ public sealed class Export2DTileTraversalSourceContractTests
             "private async void ExportRun_Click",
             "private MapExportRequest BuildExportRequest()");
 
+        // The run takes its plan from the planner the readout and the Live preview use (WorldMapExportPlannerTests).
         SourceContract.AssertOrder(
             click,
             "WorldMapExportPlan.TryCreateGridBounds(",
             "var req = BuildExportRequest();",
-            "WorldMapExportPlan.TryCreate(",
+            "WorldMapExportPlanner.TryPlan(",
             "Path.Combine(folder, name + \".png\")",
             "RunExportAsync(",
             "plan,");
+        Assert.DoesNotContain("req.LongEdgePx / maxGridDim", click, StringComparison.Ordinal);
         Assert.DoesNotContain("maxGx - minGx + 1", click, StringComparison.Ordinal);
         Assert.DoesNotContain("maxGy - minGy + 1", click, StringComparison.Ordinal);
         Assert.Contains("Map export rejected invalid grid bounds", click, StringComparison.Ordinal);
@@ -187,11 +189,15 @@ public sealed class Export2DTileTraversalSourceContractTests
         Assert.DoesNotContain("maxGridY + 1", gridHelper, StringComparison.Ordinal);
         Assert.Contains("cellOffsetX <= cellsWide", gridHelper, StringComparison.Ordinal);
         Assert.Contains("cellOffsetY <= cellsTall", gridHelper, StringComparison.Ordinal);
-        // The panel's output-size arithmetic moved to Core as MapExportSizeEstimate, where the
-        // 64-bit products are exercised at the boundary by MapExportSizeEstimateTests rather than
-        // matched as source text. All that stays pinned here is that the panel routes through it
-        // instead of recomputing the sizes inline.
-        Assert.Contains("MapExportSizeEstimate.Plan(", panel, StringComparison.Ordinal);
+        // The panel's output-size arithmetic lives in Core as WorldMapExportPlanner over the checked
+        // WorldMapExportPlan, where the 64-bit products are exercised by WorldMapExportPlannerTests and
+        // WorldMapExportPlanTests rather than matched as source text. All that stays pinned here is that
+        // the readout (and with it the Live preview's frame) and the run both route through it instead of
+        // recomputing the sizes inline.
+        Assert.Equal(2, SourceContract.CountOccurrences(panel, "WorldMapExportPlanner.TryPlan("));
+        Assert.Contains("_exportPlan = plan;",
+            SourceContract.Extract(panel, "private void UpdateExportOutputSize()", "internal void SetExportPreview("),
+            StringComparison.Ordinal);
         Assert.DoesNotContain("effectivePpc", panel, StringComparison.Ordinal);
     }
 
@@ -220,15 +226,19 @@ public sealed class Export2DTileTraversalSourceContractTests
             "WireSettingsPanel();",
             "WireExportPanel();");
 
-        // The host swaps the ACTIVE viewer's panel into the one Export tab; the tab is no longer 3D-only.
+        // The host's Export section opens the ACTIVE viewer's panel as that view's PNG type; it is no longer 3D-only.
         var switching = SourceContract.ReadAppSource("SingleFileTab.WorldMap.cs");
-        SourceContract.AssertOrder(
-            switching,
-            "WorldExportPresenter.Content = show3D",
-            "(UIElement)WorldView3DControl.ExportPanel",
-            "WorldMapControl.ExportPanel;");
+        Assert.Contains("_worldExportPane?.SetView(show3D);",
+            SourceContract.Extract(switching, "private void WorldViewMode_SelectionChanged(",
+                "private void WorldPanelRail_Changed("),
+            StringComparison.Ordinal);
         Assert.DoesNotContain(
             "WorldPanelExportItem.Visibility = show3D", switching, StringComparison.Ordinal);
+        var pane = SourceContract.ReadAppSource("WorldExportPaneController.cs");
+        SourceContract.AssertOrder(
+            SourceContract.Extract(pane, "private UIElement PanelFor(", "private ContentPresenter SlotFor("),
+            "WorldExportKind.MapImagePng => _map.ExportPanel,",
+            "WorldExportKind.RenderPng => _view3D.ExportPanel,");
 
         // A persistent tab can't capture the worldspace's cell rectangle once, the way the modal did.
         var panel = SourceContract.ReadAppSource("WorldMapControl.ExportPanel.cs");

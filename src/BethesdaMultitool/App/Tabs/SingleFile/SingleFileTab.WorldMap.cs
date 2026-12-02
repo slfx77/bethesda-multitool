@@ -371,9 +371,11 @@ public sealed partial class SingleFileTab
 
     private void WorldMap_InspectCell(object? sender, CellRecord cell)
     {
-        WorldPanelSelector.SelectedItem = WorldPanelInspectionItem; // inspecting → show the Inspection tab
+        // Inspecting shows the Inspection section, unless an export's Live preview runs: the pane then stays on Export.
+        _worldPanelRail?.RevealInspection(_worldExportPane?.PreviewActive == true);
         _selectedWorldCell = cell;
         _selectedWorldObject = null;
+        _worldExportPane?.SelectionChanged();
         ViewBaseInBrowserButton.Visibility = Visibility.Collapsed;
         ViewCellInDetailButton.Visibility = Visibility.Visible;
         ReferenceStatePanel.Visibility = Visibility.Collapsed;
@@ -413,11 +415,13 @@ public sealed partial class SingleFileTab
 
     private void WorldMap_InspectObject(object? sender, PlacedReference obj)
     {
-        WorldPanelSelector.SelectedItem = WorldPanelInspectionItem; // inspecting → show the Inspection tab
+        // Inspecting shows the Inspection section, unless an export's Live preview runs: the pane then stays on Export.
+        _worldPanelRail?.RevealInspection(_worldExportPane?.PreviewActive == true);
         _selectedWorldObject = obj;
         _selectedWorldCell = _session.WorldViewData?.PlacedRefs.TryGetCell(obj.FormId, out var ownerCell) == true
             ? ownerCell
             : null;
+        _worldExportPane?.SelectionChanged();
 
         // Show "View in Records" for the base record, hide cell button
         ViewBaseInBrowserButton.Visibility = Visibility.Visible;
@@ -1020,7 +1024,7 @@ public sealed partial class SingleFileTab
         Interlocked.Increment(ref _worldMapLoadGeneration);
         _selectedWorldCell = null;
         _selectedWorldObject = null;
-        WorldPanelSelector.SelectedItem = WorldPanelSettingsItem; // back to the default tab
+        _worldPanelRail?.Reveal(WorldPanelSection.Settings); // back to the default section
         ViewBaseInBrowserButton.Visibility = Visibility.Collapsed;
         ViewCellInDetailButton.Visibility = Visibility.Collapsed;
         WorldMapPlaceholder.Visibility = Visibility.Visible;
@@ -1064,34 +1068,22 @@ public sealed partial class SingleFileTab
             ? (UIElement)WorldView3DControl.SettingsPanel
             : WorldMapControl.SettingsPanel;
 
-        // The Export tab always shows the ACTIVE viewer's export panel — the 2D map's PNG export moved
-        // out of its modal dialog into WorldMapExportPanel, so the tab is no longer 3D-only. Content
-        // swap (not visibility) so each panel keeps its Expander state and its typed folder/name.
-        WorldExportPresenter.Content = show3D
-            ? (UIElement)WorldView3DControl.ExportPanel
-            : WorldMapControl.ExportPanel;
-
-        // Both panels compute their captured bounds + output-size readout from the active worldspace, so
-        // refresh whichever one just became visible.
-        if (show3D) WorldView3DControl.RefreshExportBounds();
-        else WorldMapControl.RefreshExportBounds();
+        // The Export section lists the ACTIVE view's export types (WorldExportPaneController): a type the incoming
+        // view does not offer closes back to the list, a running Live preview follows the view or ends, and the
+        // incoming viewer recomputes its captured bounds + output-size readout from the active worldspace. Each
+        // viewer keeps owning its export panel, so its Expander state and typed folder/name survive the switch.
+        _worldExportPane?.SetView(show3D);
     }
 
-    /// <summary>Settings / Inspection / Export tab switch for the world-map right panel (SelectorBar).</summary>
-    private void WorldPanelSelector_SelectionChanged(SelectorBar sender, SelectorBarSelectionChangedEventArgs args)
+    /// <summary>
+    ///     The icon rail opened, switched or collapsed the world-map right panel (WorldPanelRailController shows the
+    ///     section's host). Export counts only while it is on screen: open, not collapsed. Leaving it turns the
+    ///     export's Live preview off; opening it re-reads the selected cell and refreshes the active viewer's export
+    ///     bounds/output size, which covers a worldspace/interior change since it was last open.
+    /// </summary>
+    private void WorldPanelRail_Changed(object? sender, EventArgs args)
     {
-        var settings = sender.SelectedItem == WorldPanelSettingsItem;
-        var export = sender.SelectedItem == WorldPanelExportItem;
-        WorldSettingsHost.Visibility = settings ? Visibility.Visible : Visibility.Collapsed;
-        WorldExportHost.Visibility = export ? Visibility.Visible : Visibility.Collapsed;
-        WorldInspectionHost.Visibility = !settings && !export ? Visibility.Visible : Visibility.Collapsed;
-        // Only draw the export framing overlay while its tab is up AND the 3D viewer is the active one
-        // (the overlay is a 3D-scene wireframe); refresh bounds/output-size on open so they reflect the
-        // current worldspace (covers a worldspace/interior change since last open).
-        var show3D = WorldViewModeComboBox.SelectedIndex == 1;
-        WorldView3DControl.SetExportFramingActive(export && show3D);
-        if (!export) return;
-        if (show3D) WorldView3DControl.RefreshExportBounds();
-        else WorldMapControl.RefreshExportBounds();
+        var export = _worldPanelRail?.IsShowing(WorldPanelSection.Export) == true;
+        _worldExportPane?.SetSectionShowing(export);
     }
 }

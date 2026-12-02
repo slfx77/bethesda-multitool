@@ -12,12 +12,13 @@ using WinRT.Interop;
 namespace BethesdaMultitool;
 
 /// <summary>
-///     The right-panel "Export" tab (Projection / Include / Output), replacing the old modal
+///     "Export as PNG (render)" in the host's Export section (Projection / Include / Output), replacing the old modal
 ///     <c>MapExport3DDialog</c>. The viewer owns <see cref="ExportPanel" /> and wires it here; the
 ///     include toggles are an INDEPENDENT copy (seeded once from the live view, then separate), the
 ///     "Export…" button drives the same offscreen pipeline (<see cref="RunProjectionExportAsync" />)
 ///     writing to the folder/name fields (no save picker), and the projection/scale choices feed both
-///     the live output-size readout and the framing overlay (<c>WorldView3DControl.Frame.cs</c>).
+///     the live output-size readout and the Live preview: the framing overlay (<c>WorldView3DControl.Frame.cs</c>),
+///     the export's projection on the live camera and its includes on the live view.
 /// </summary>
 public sealed partial class WorldView3DControl
 {
@@ -43,9 +44,16 @@ public sealed partial class WorldView3DControl
 
     private bool _exportSeeded;
 
-    // True while the Export tab is the selected right-panel tab (set by the host). Combined with the
-    // panel's "Show framing" toggle to decide whether Frame.cs draws the framing overlay.
-    private bool _exportTabSelected;
+    // While the PNG render's Live preview runs (set by the host's export pane): the live view's own includes and
+    // camera, put back when it ends. Null otherwise; Frame.cs draws the framing overlay only while it is set.
+    private (Export3DIncludes Includes, ProjectionView Projection)? _exportPreviewRestore;
+
+    // The camera as the running preview last framed it. Ending the preview puts the user's camera back only while the
+    // camera is still there, so a pan, zoom or navigation (View in World, a link) made during the preview is kept.
+    private ProjectionView? _exportPreviewPose;
+
+    // While a cell terrain GLB's Live preview runs in this view: the cell's box, which the overlay frames instead.
+    private (Vector3 Min, Vector3 Max)? _exportCellFraming;
 
     /// <summary>
     ///     The viewer's export panel, constructed in the ctor and displayed by the host's right-panel
@@ -61,14 +69,14 @@ public sealed partial class WorldView3DControl
 
     private int SelectedExportDirectionQuadrant => Math.Max(0, ExportPanel.DirectionComboBox.SelectedIndex);
 
-    /// <summary>Whether the framing overlay should draw this frame (tab selected AND toggle on).</summary>
+    /// <summary>Whether the framing overlay draws this frame: a PNG render's or a cell terrain GLB's Live preview runs.</summary>
     private bool ExportFramingVisible =>
-        _exportTabSelected && _exportBoundsValid && ExportPanel.ShowFramingToggle.IsOn;
+        (_exportPreviewRestore is not null && _exportBoundsValid) || _exportCellFraming is not null;
 
     /// <summary>
     ///     Subscribes the export panel's controls, mirroring <c>WireSettingsPanel</c>. The 13
-    ///     include checkboxes are intentionally NOT wired — they are an independent export-only copy read
-    ///     at export time, not live-view drivers.
+    ///     include checkboxes stay an independent export-only copy read at export time; they reach the live
+    ///     view only while the Live preview runs (<see cref="RefreshExportPreview" />).
     /// </summary>
     private void WireExportPanel()
     {
@@ -91,9 +99,13 @@ public sealed partial class WorldView3DControl
 
         p.BrowseFolderButton.Click += ExportBrowseFolder_Click;
         p.ExportRunButton.Click += ExportRun_Click;
-        p.ShowFramingToggle.Toggled += ExportShowFraming_Toggled;
         p.FolderTextBox.TextChanged += ExportPath_TextChanged;
         p.FileNameTextBox.TextChanged += ExportPath_TextChanged;
+        foreach (var include in WorldView3DExportPreview.IncludeBoxes(p))
+        {
+            include.Checked += ExportInclude_Changed;
+            include.Unchecked += ExportInclude_Changed;
+        }
 
         // Fires SelectionChanged → PopulateExportDirections + UpdateExportOutputSize (bounds guard).
         p.ProjectionComboBox.SelectedIndex = 0;
@@ -104,15 +116,19 @@ public sealed partial class WorldView3DControl
         PopulateExportDirections();
         UpdateExportOutputSize();
         _exportFramingDirty = true;
+        RefreshExportPreview();
     }
 
     private void ExportDirection_SelectionChanged(object sender, SelectionChangedEventArgs e)
     {
         UpdateExportOutputSize();
         _exportFramingDirty = true;
+        RefreshExportPreview();
     }
 
     private void ExportTiled_Changed(object sender, RoutedEventArgs e) => UpdateExportOutputSize();
+
+    private void ExportInclude_Changed(object sender, RoutedEventArgs e) => RefreshExportPreview();
 
     private void ExportScalePreset_Click(object sender, RoutedEventArgs e)
     {
@@ -122,10 +138,9 @@ public sealed partial class WorldView3DControl
         {
             _exportScale = (float)scale;
             UpdateExportOutputSize();
+            RefreshExportPreview();
         }
     }
-
-    private void ExportShowFraming_Toggled(object sender, RoutedEventArgs e) => _exportFramingDirty = true;
 
     private void ExportPath_TextChanged(object sender, TextChangedEventArgs e) => UpdateExportRunEnabled();
 
@@ -199,22 +214,92 @@ public sealed partial class WorldView3DControl
             && !string.IsNullOrWhiteSpace(ExportPanel.FileNameTextBox.Text);
     }
 
-    /// <summary>Host hook: the Export tab became (in)active. Gates the framing overlay.</summary>
-    internal void SetExportFramingActive(bool active)
+    /// <summary>
+    ///     Host hook (<c>WorldExportPaneController</c>): the PNG render's Live preview turned on or off. On, the live view
+    ///     shows what Export… writes with the panel's settings: its includes, its projection framing its whole region,
+    ///     and the framing overlay; it follows the panel while it runs. Off puts the view's own includes and camera back.
+    /// </summary>
+    internal void SetExportPreview(bool on)
     {
-        _exportTabSelected = active;
+        if (on == _exportPreviewRestore is not null)
+        {
+            return;
+        }
+
+        if (on)
+        {
+            _exportPreviewRestore = (WorldView3DExportPreview.ReadLive(SettingsPanel), CaptureProjectionView());
+            RefreshExportPreview();
+        }
+        else
+        {
+            var (includes, projection) = _exportPreviewRestore!.Value;
+            _exportPreviewRestore = null;
+            WorldView3DExportPreview.ApplyLive(SettingsPanel, includes);
+            if (_exportPreviewPose is { } pose && CaptureProjectionView() == pose)
+            {
+                RestoreProjectionView(projection);
+            }
+
+            _exportPreviewPose = null;
+        }
+
         _exportFramingDirty = true;
     }
 
+    /// <summary>Host hook: a cell terrain GLB's Live preview frames <paramref name="cell" />'s grid square, or ends (null).</summary>
+    internal void SetExportCellPreview(CellRecord? cell)
+    {
+        (Vector3 Min, Vector3 Max)? framing = null;
+        if (cell is { GridX: int gridX, GridY: int gridY })
+        {
+            var (minZ, maxZ) = ComputeGridZExtent([cell]) ?? (Export3DFallbackMinZ, Export3DFallbackMaxZ);
+            framing = (new Vector3(gridX * _cellSize, gridY * _cellSize, minZ),
+                new Vector3((gridX + 1f) * _cellSize, (gridY + 1f) * _cellSize, maxZ));
+        }
+
+        if (framing != _exportCellFraming)
+        {
+            _exportCellFraming = framing;
+            _exportFramingDirty = true;
+        }
+    }
+
+    /// <summary>While the preview runs: the panel's includes on the live view and its projection on the live camera.</summary>
+    private void RefreshExportPreview()
+    {
+        if (_exportPreviewRestore is null)
+        {
+            return;
+        }
+
+        WorldView3DExportPreview.ApplyLive(SettingsPanel, WorldView3DExportPreview.ReadExport(ExportPanel));
+        if (_exportBoundsValid)
+        {
+            ShowProjectionFraming(SelectedExportMode, PlanExportFraming());
+            _exportPreviewPose = CaptureProjectionView();
+        }
+
+        _exportFramingDirty = true;
+    }
+
+    /// <summary>The plan of the export the panel would run now over the captured bounds.</summary>
+    private Export3DPlan PlanExportFraming() => MapExport3DPlanner.Plan(
+        SelectedExportMode, SelectedExportDirectionQuadrant,
+        _exportMinX, _exportMaxX, _exportMinY, _exportMaxY, _exportMinZ, _exportMaxZ, _exportScale,
+        ExportPanel.TiledCheckBox.IsChecked == true, Export3DMaxTileDimension, Export3DMaxImageDimension);
+
     /// <summary>
     ///     Rebuilds the framing edge list when the projection/bounds changed. Called from the
-    ///     live frame only while the overlay is visible, so an off-screen tab costs nothing.
+    ///     live frame only while the overlay is visible, so an inactive preview costs nothing.
     /// </summary>
     private void EnsureExportFramingLines()
     {
         if (!_exportFramingDirty) return;
         _exportFramingDirty = false;
-        _exportFramingLines = _exportBoundsValid ? BuildExportFramingLines() : null;
+        _exportFramingLines = _exportCellFraming is { } cell
+            ? ExportFramingGeometry.Build(cell.Min, cell.Max, eye: null)
+            : _exportBoundsValid ? BuildExportFramingLines() : null;
     }
 
     /// <summary>
@@ -223,51 +308,11 @@ public sealed partial class WorldView3DControl
     /// </summary>
     private Vector3[] BuildExportFramingLines()
     {
-        float x0 = _exportMinX, x1 = _exportMaxX;
-        float y0 = _exportMinY, y1 = _exportMaxY;
-        float z0 = _exportMinZ, z1 = _exportMaxZ;
-        var corners = new[]
-        {
-            new Vector3(x0, y0, z0), new Vector3(x1, y0, z0), new Vector3(x1, y1, z0), new Vector3(x0, y1, z0),
-            new Vector3(x0, y0, z1), new Vector3(x1, y0, z1), new Vector3(x1, y1, z1), new Vector3(x0, y1, z1)
-        };
-        var lines = new List<Vector3>(26);
-
-        void Edge(int a, int b)
-        {
-            lines.Add(corners[a]);
-            lines.Add(corners[b]);
-        }
-
-        Edge(0, 1);
-        Edge(1, 2);
-        Edge(2, 3);
-        Edge(3, 0); // floor
-        Edge(4, 5);
-        Edge(5, 6);
-        Edge(6, 7);
-        Edge(7, 4); // ceiling
-        Edge(0, 4);
-        Edge(1, 5);
-        Edge(2, 6);
-        Edge(3, 7); // verticals
-
-        // View-direction gizmo: box center → toward the ortho eye (shows the projection angle live).
-        var plan = MapExport3DPlanner.Plan(
-            SelectedExportMode, SelectedExportDirectionQuadrant,
-            x0, x1, y0, y1, z0, z1, _exportScale,
-            ExportPanel.TiledCheckBox.IsChecked == true, Export3DMaxTileDimension, Export3DMaxImageDimension);
-        var center = new Vector3((x0 + x1) * 0.5f, (y0 + y1) * 0.5f, (z0 + z1) * 0.5f);
-        var eye = OrthoViewProjBuilder.EyePosition(plan.Focus, plan.Azimuth, plan.Elevation);
-        var toEye = eye - center;
-        if (toEye.LengthSquared() > 1e-3f)
-        {
-            var extent = new Vector3(x1 - x0, y1 - y0, z1 - z0).Length();
-            lines.Add(center);
-            lines.Add(center + Vector3.Normalize(toEye) * (0.25f * extent));
-        }
-
-        return lines.ToArray();
+        var plan = PlanExportFraming();
+        return ExportFramingGeometry.Build(
+            new Vector3(_exportMinX, _exportMinY, _exportMinZ),
+            new Vector3(_exportMaxX, _exportMaxY, _exportMaxZ),
+            OrthoViewProjBuilder.EyePosition(plan.Focus, plan.Azimuth, plan.Elevation));
     }
 
     /// <summary>
@@ -337,6 +382,7 @@ public sealed partial class WorldView3DControl
         UpdateExportOutputSize();
         UpdateExportRunEnabled();
         _exportFramingDirty = true;
+        RefreshExportPreview();
     }
 
     private string ExportWorldspaceName()
@@ -475,87 +521,5 @@ public sealed partial class WorldView3DControl
             .ToList();
 
         return new ProjectionExportInputs(plan, opts, worldMaxZ - worldMinZ, tiledOutput, contentCellCenters);
-    }
-
-    // Profiler export-tile route (BethesdaRendererProfiler --capture-export-tile) ---------------------------------
-
-    /// <summary>
-    ///     Profiler hook: runs the Export tab's own export, <see cref="RunProjectionExportAsync" /> with its settle loop,
-    ///     content broadphase, transparent-tile skip, tile saves and manifest, over the active worldspace's cells inside
-    ///     <paramref name="window" />. The inputs come from <see cref="PrepareProjectionExport" /> with the panel's
-    ///     include options and the tab's default tiled output, and the live loop is detached and the GPU drained first,
-    ///     exactly as <see cref="ExportRun_Click" /> does. UI thread only. Throws <see cref="InvalidOperationException" />
-    ///     where the tab could not export either, or when the plan exceeds <paramref name="maxTiles" />.
-    /// </summary>
-    internal async Task<ProjectionExportInputs> Profiler_RunProjectionExportAsync(
-        ProjectionMode mode,
-        int directionQuadrant,
-        float scale,
-        ExportCellWindow window,
-        int maxTiles,
-        string basePath,
-        CancellationToken ct)
-    {
-        if (_data is null)
-        {
-            throw new InvalidOperationException("No data is loaded.");
-        }
-
-        if (!CanRenderProjectionExport)
-        {
-            throw new InvalidOperationException("The D3D12 export renderer is not ready.");
-        }
-
-        if (_selectedInterior is not null)
-        {
-            throw new InvalidOperationException("3D export covers exterior worldspaces; an interior is selected.");
-        }
-
-        if (mode == ProjectionMode.None)
-        {
-            throw new ArgumentOutOfRangeException(nameof(mode), mode, "The perspective view has no export route.");
-        }
-
-        var cells = GetSelectedWorldspaceCells(_data).Cells
-            .Where(c => c.GridX is int gridX && c.GridY is int gridY && window.Contains(gridX, gridY))
-            .ToList();
-        if (cells.Count == 0)
-        {
-            throw new InvalidOperationException(
-                "No exterior cell of the active worldspace lies inside the export window.");
-        }
-
-        // The Export tab's default output: its "Tiled" box starts checked (WorldView3DExportPanel.xaml).
-        var inputs = PrepareProjectionExport(cells, mode, directionQuadrant, scale, tiledRequested: true);
-        var plannedTiles = (long)inputs.Plan.Cols * inputs.Plan.Rows;
-        if (plannedTiles > maxTiles)
-        {
-            throw new InvalidOperationException(string.Format(
-                System.Globalization.CultureInfo.InvariantCulture,
-                "The export plan has {0} tiles ({1} x {2}); the route renders at most {3}. Narrow the window or " +
-                "lower the scale.",
-                plannedTiles,
-                inputs.Plan.Cols,
-                inputs.Plan.Rows,
-                maxTiles));
-        }
-
-        // As ExportRun_Click: the export records on the shared command recorder, so detach the live loop and drain
-        // the GPU before the first tile. The progress controller is the tab's own; it is never shown.
-        var progress = new ExportProgressController(XamlRoot);
-        DetachRenderLoop();
-        try
-        {
-            _commandRecorder12?.WaitForGpuIdle();
-            await RunProjectionExportAsync(
-                inputs.Plan, inputs.Options, basePath, inputs.ZSpan, inputs.TiledOutput,
-                inputs.ContentCellCenters, progress, ct);
-        }
-        finally
-        {
-            AttachRenderLoop();
-        }
-
-        return inputs;
     }
 }

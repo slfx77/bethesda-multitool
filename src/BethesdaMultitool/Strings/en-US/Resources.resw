@@ -4621,4 +4621,40 @@ SHA-256 {4}</value></data>
   <data name="WorldView_GroundMemoryLimit" xml:space="preserve">
     <value>Memory limit: ground full to {0} cells</value>
   </data>
+  <data name="WorldPanel_Rail.[using:Microsoft.UI.Xaml.Automation]AutomationProperties.Name" xml:space="preserve"><value>World panel sections</value></data>
+  <data name="WorldPanel_SettingsToggle.[using:Microsoft.UI.Xaml.Automation]AutomationProperties.Name" xml:space="preserve"><value>Settings</value></data>
+  <data name="WorldPanel_SettingsToggle.[using:Microsoft.UI.Xaml.Controls]ToolTipService.ToolTip" xml:space="preserve"><value>Settings</value></data>
+  <data name="WorldPanel_SettingsToggle.AutomationProperties.HelpText" xml:space="preserve"><value>Opens the panel on the view's display settings. Selecting it again collapses the panel.</value></data>
+  <data name="WorldPanel_InspectionToggle.[using:Microsoft.UI.Xaml.Automation]AutomationProperties.Name" xml:space="preserve"><value>Inspection</value></data>
+  <data name="WorldPanel_InspectionToggle.[using:Microsoft.UI.Xaml.Controls]ToolTipService.ToolTip" xml:space="preserve"><value>Inspection</value></data>
+  <data name="WorldPanel_InspectionToggle.AutomationProperties.HelpText" xml:space="preserve"><value>Opens the panel on the clicked cell or object. Selecting it again collapses the panel.</value></data>
+  <data name="WorldPanel_ExportToggle.[using:Microsoft.UI.Xaml.Automation]AutomationProperties.Name" xml:space="preserve"><value>Export</value></data>
+  <data name="WorldPanel_ExportToggle.[using:Microsoft.UI.Xaml.Controls]ToolTipService.ToolTip" xml:space="preserve"><value>Export</value></data>
+  <data name="WorldPanel_ExportToggle.AutomationProperties.HelpText" xml:space="preserve"><value>Opens the panel on the view's exports. Selecting it again collapses the panel.</value></data>
+  <data name="WorldPanel_TitleSettings" xml:space="preserve"><value>Settings</value></data>
+  <data name="WorldPanel_TitleInspection" xml:space="preserve"><value>Inspection</value></data>
+  <data name="WorldPanel_TitleExport" xml:space="preserve"><value>Export</value></data>
+  <data name="WorldExport_TypeList.[using:Microsoft.UI.Xaml.Automation]AutomationProperties.Name" xml:space="preserve"><value>Export types</value></data>
+  <data name="WorldExport_MapImagePng.Content" xml:space="preserve"><value>Export as PNG (map image)</value></data>
+  <data name="WorldExport_MapImagePng.[using:Microsoft.UI.Xaml.Controls]ToolTipService.ToolTip" xml:space="preserve"><value>The 2D map as one PNG image, or as tiles with a manifest</value></data>
+  <data name="WorldExport_RenderPng.Content" xml:space="preserve"><value>Export as PNG (render)</value></data>
+  <data name="WorldExport_RenderPng.[using:Microsoft.UI.Xaml.Controls]ToolTipService.ToolTip" xml:space="preserve"><value>The 3D view rendered top-down, isometric or trimetric, as one PNG image or as tiles with a manifest</value></data>
+  <data name="WorldExport_CellTerrainGlb.Content" xml:space="preserve"><value>Export as GLB (cell terrain)</value></data>
+  <data name="WorldExport_CellTerrainGlb.[using:Microsoft.UI.Xaml.Controls]ToolTipService.ToolTip" xml:space="preserve"><value>The selected cell's loaded terrain mesh as one glTF binary file</value></data>
+  <data name="WorldExport_TitleMapImagePng" xml:space="preserve"><value>Export as PNG (map image)</value></data>
+  <data name="WorldExport_TitleRenderPng" xml:space="preserve"><value>Export as PNG (render)</value></data>
+  <data name="WorldExport_TitleCellTerrainGlb" xml:space="preserve"><value>Export as GLB (cell terrain)</value></data>
+  <data name="WorldExport_Back.[using:Microsoft.UI.Xaml.Automation]AutomationProperties.Name" xml:space="preserve"><value>Back to export types</value></data>
+  <data name="WorldExport_Back.[using:Microsoft.UI.Xaml.Controls]ToolTipService.ToolTip" xml:space="preserve"><value>Back to export types</value></data>
+  <data name="WorldExport_LivePreview.Content" xml:space="preserve"><value>Live preview</value></data>
+  <data name="WorldExport_LivePreview.[using:Microsoft.UI.Xaml.Controls]ToolTipService.ToolTip" xml:space="preserve"><value>Show in the view what the export will write with these settings</value></data>
+  <data name="WorldExport_LivePreview.AutomationProperties.HelpText" xml:space="preserve"><value>Shows in the view what the export will write with these settings. Leaving Export or collapsing the panel turns it off.</value></data>
+  <data name="CellTerrainGlb_Cell" xml:space="preserve"><value>Cell [{0}, {1}]: {2}</value></data>
+  <data name="CellTerrainGlb_Contents.Text" xml:space="preserve"><value>Writes the cell's terrain mesh as the memory dump loaded it: 33 × 33 vertices, 2,048 triangles, in the cell's own coordinates. The same file as the command line's world cell --export-glb.</value></data>
+  <data name="CellTerrainGlb_Export.Content" xml:space="preserve"><value>Export…</value></data>
+  <data name="CellTerrainGlb_Export.[using:Microsoft.UI.Xaml.Controls]ToolTipService.ToolTip" xml:space="preserve"><value>Choose where to save the GLB file, then write it</value></data>
+  <data name="CellTerrainGlb_FileType" xml:space="preserve"><value>glTF binary</value></data>
+  <data name="CellTerrainGlb_Working" xml:space="preserve"><value>Exporting…</value></data>
+  <data name="CellTerrainGlb_Wrote" xml:space="preserve"><value>Wrote {0}</value></data>
+  <data name="CellTerrainGlb_Failed" xml:space="preserve"><value>Not exported: {0}</value></data>
 </root>
