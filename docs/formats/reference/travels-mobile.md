@@ -72,6 +72,7 @@ another reference file (the table in CLAUDE.md lists them).
 classic map export <Shadowkey-application-folder> --world-entry shadowkey/zone/NAME -o <directory>
 classic map export <Shadowkey-application-folder> --world-entry shadowkey/zone/NAME --colors diagnostic -o <directory>
 classic map export <Stormhold-or-Dawnstar-JAR-or-folder> --world-entry travels/dungeons -o <directory>
+classic map export <Stormhold-or-Dawnstar-JAR-or-folder> --world-entry travels/dungeons --colors automap -o <directory>
 classic map export <Stormhold-or-Dawnstar-JAR-or-folder> --world-entry travels/dungeon/N --scale 8 -o <directory>
 ```
 
@@ -86,11 +87,15 @@ start; monsters can move and chests can be emptied in play).
 Shadowkey's default `--colors textures` selects its floor plan, or the same named diagnostic fallback
 used when floor-plan art is unavailable. `--colors diagnostic` writes three pictures: floor height,
 solid cells and ceiling height, each with the default overlays. Travels accepts `textures` for its
-existing colored layout. Other color modes, `--storey` and Arena-only options are refused.
+existing colored layout and `automap` for the in-game map alone in the games' own colors
+(`<stem>_automap.png`: the layer `travels.game-map` with no overlay and no grid, 5 px a cell, the large
+in-game map's, unless `--scale`; section "Stormhold and Dawnstar: the in-game map"). Other color modes
+(`diagnostic` included), `--storey` and Arena-only options are refused.
 
 `--scale` is an integer from 1 through 32: pixels per Shadowkey tile or Travels cell. Omitted scales
-start at 8 and 4 respectively and shrink when needed to keep either side within 4,096 pixels, including
-32 pixels of framing margin. An explicit scale that exceeds this limit is refused. Each PNG is staged
+start at 8 and 4 respectively (5 for Travels' `automap`) and shrink when needed to keep either side
+within 4,096 pixels, including 32 pixels of framing margin. An explicit scale that exceeds this limit
+is refused. Each PNG is staged
 before publication; cancellation or failure preserves that file's existing destination. A later failure
 in a diagnostic batch may leave earlier complete PNGs in place. Printed results identify the map and
 terrain selection, including a missing-art fallback.
@@ -150,7 +155,8 @@ errors, and "the 79 selected cases all pass", 0 skipped.
   from the listed writers; neither compared with a running game). The hub's people cells are the ones a new
   session starts with.
 - Explore > Maps and `classic map export` draw the floor plans as the layout's `travels.interior` layer (`9e0f9b439`),
-  one pixel a cell: rock dark, open floor light, value 8 teal, value 32 amber.
+  one pixel a cell: rock dark, open floor light, value 8 teal, value 32 amber; the hidden layer `travels.game-map`
+  draws the same cells in the games' own in-game map colors (section "Stormhold and Dawnstar: the in-game map").
 
 ## Stormhold and Dawnstar: the game's screen
 
@@ -221,9 +227,9 @@ render keeps the old one).
   shown by default: monsters, chests, people (the hub's people and Dawnstar's champions). A map's inspection lists its
   objects (rows Objects, Monsters, Chests, People); an object's inspection gives its record (type and table byte, lock
   byte and contents, the serial, or for Stormhold's later groups why it depends on play). The floor plan pixels stay
-  the walls' grid (no object bit is colored). When an object table is missing or does not read, only the people are
-  shown, each dungeon's inspection says why, and the layout's catalog detail says that no monster or chest was
-  placed.
+  the walls' grid (no object bit is colored); the in-game map layer colors the chests and people as the game's map
+  does. When an object table is missing or does not read, only the people are shown, each dungeon's inspection says
+  why, and the layout's catalog detail says that no monster or chest was placed.
 - `classic screen export` draws the objects in view by the games' slot rules (`384650045`): 13 slots, hiding by rock,
   Dawnstar's first offer wins, Stormhold's guards and last write; far to near, from the games' own pictures (Dawnstar's
   PNGs from `imgfiles.lmp`'s members, Stormhold's loose `.cus` files with their 4-bit channels widened by 17).
@@ -265,6 +271,43 @@ render keeps the old one).
   the same pose with `scene.markers` hidden, in its words: "56814 changed pixels only within the figure's bounds. Both
   were viewed; the card faces the camera with transparent edges and disappears when scene.markers is hidden" and
   "derived scale/placement remain approximate".
+
+## Stormhold and Dawnstar: the in-game map
+
+- No asset holds it: the games draw a heading-up window of 7 x 7 (3 px) or 17 x 17 (5 px) cells around the player,
+  live, no fog (Read). Explore > Maps' hidden layer `travels.game-map`, "In-game map (game colors)", draws every
+  map's cells whole, north up, one pixel a cell; while checked it supersedes `travels.interior`. It draws no window,
+  frame, facing letter or green player cell. In 2D + 3D the compass marks the camera, with Original Art on too
+  (Inferred); solo 2D shows no player mark. `classic map export --colors automap` writes the
+  layer alone, 5 px a cell.
+- The colors (both games, Read): exactly 1 black, exactly 0 white, else bit 2 red (255, 0, 0), bit 4 blue
+  (0, 0, 255), bit 8 (204, 0, 255); the center green (0, 255, 0) is the player.
+- ⚠ The value rules differ.
+  - Dawnstar takes the grid with the object bits: rock first, then any of 4, 16, 32 as 4 with bit 8 dropped (Read;
+    a chest on the special cell is blue: Measured at map 2's (17, 24)), else bit 8.
+  - Stormhold takes the grid's bit 1, else bit 8, then 4 from its RECORDS: every chest in a dungeon, the present
+    people in the camp (rows 0 to 5; the Warden only while he visits). Grid bits 16 and 32 are never read.
+  - In Stormhold a camp chest or a dungeon person is not colored blue: the cell shows its base color (black, white
+    or 0xCC00FF).
+  - A chest record on rock is blue in Stormhold; rock with a chest bit is black in Dawnstar.
+- Monsters are never red here. The games flag a monster when it first stands unoccluded in a forward object slot of
+  the view (kept through moves and saves, never cleared). The layer shows the objects as the objects layer does (a
+  new game, and Stormhold's groups 1 to 8 as the game places them when they open), before any view pass (Read;
+  Measured: a Dawnstar monster turned red after it entered the cone).
+- Compared with the running games: 2026-11-15 captures, decoded 17 x 17. They were compared with the written rules'
+  expectation through the mirrors, not with this layer, and the decoder's counts include the player's cell. Results
+  (Measured):
+  - Stormhold map 2 at (17, 28) facing north: 255 cells, 0 differ;
+  - Dawnstar map 2 at (17, 30) N, (17, 29) W and (16, 29) W: 221, 238 and 238 cells, 0 differ;
+  - Dawnstar map 2 at (15, 29) W: 238 cells, 1 differs: (14, 29) is red in the game (a monster seen) and white in
+    the rules.
+
+  `TravelsGameMapRetailTests` (opt-in, `RUN_BUCKET_B=1`) replays these windows over the layer's map-2 raster
+  without the center (254, 220, 237, 237 and 237 cells: derived). A mirrored or transposed reading, Dawnstar's merge
+  with 8 before 4, or unflagged monsters drawn red each fail it. Passed on 2026-12-02 (2 of 2), every
+  control failing as stated.
+- Not drawn: bags (no port generates one; the game draws every bag blue, all created flagged), the neighbors' cells
+  the game's window shows past an edge, the hub's 8-cell layout margin.
 
 ## Stormhold and Dawnstar: the actors' pictures
 

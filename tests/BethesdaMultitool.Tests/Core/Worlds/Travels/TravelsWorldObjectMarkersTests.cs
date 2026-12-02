@@ -11,10 +11,10 @@ namespace BethesdaMultitool.Tests.Core.Worlds.Travels;
 /// <summary>
 ///     The objects of the Stormhold and Dawnstar layout map: the <c>travels.objects</c> layer, its three legend
 ///     categories, the markers of the hub's people, the monsters and the chests, the inspection rows of a map and of an
-///     object, and the PNG export that draws them. The installs are the synthetic two-arm installs of
-///     <see cref="TravelsWorldTestData" /> WITH the three object tables of <see cref="TravelsObjectTestData" />
-///     (<c>itemsin.dat</c>, <c>droppeditemsin.dat</c> and the 41-type <c>monstersin.dat</c> of a whole world): loose in
-///     Stormhold's JAR, members of <c>datfiles.lmp</c> in Dawnstar's.
+///     object, the PNG export that draws them, and the in-game map's colors for them. The installs are the synthetic
+///     two-arm installs of <see cref="TravelsWorldTestData" /> WITH the three object tables of
+///     <see cref="TravelsObjectTestData" /> (<c>itemsin.dat</c>, <c>droppeditemsin.dat</c> and the 41-type
+///     <c>monstersin.dat</c> of a whole world): loose in Stormhold's JAR, members of <c>datfiles.lmp</c> in Dawnstar's.
 /// </summary>
 /// <remarks>
 ///     <para>
@@ -37,6 +37,7 @@ public sealed class TravelsWorldObjectMarkersTests
 {
     private const string Layout = "travels/dungeons";
     private const string ObjectsLayer = "travels.objects";
+    private const string GameMapLayer = "travels.game-map";
     private const string AtStart = "in play monsters move and chests can be emptied";
     private const string NewGame = "as a new game places them";
 
@@ -59,11 +60,11 @@ public sealed class TravelsWorldObjectMarkersTests
     private const int ChestCategory = 5;
     private const int PersonCategory = 6;
 
-    /// <summary>The seven layer identities in drawing order, as literals.</summary>
+    /// <summary>The eight layer identities in drawing order, as literals.</summary>
     private static readonly string[] LayerIds =
     [
-        "travels.footprints", "travels.interior", "travels.unopened-links", "travels.passages", "travels.doorways",
-        "travels.objects", "travels.maps"
+        "travels.footprints", "travels.interior", "travels.game-map", "travels.unopened-links", "travels.passages",
+        "travels.doorways", "travels.objects", "travels.maps"
     ];
 
     /// <summary>The seven legend categories in ordinal order, as literals.</summary>
@@ -81,6 +82,18 @@ public sealed class TravelsWorldObjectMarkersTests
 
     /// <summary>The floor plan's person cell color (<c>TravelsWorldMapBuilder.InteriorPerson</c>), as a literal.</summary>
     private static readonly byte[] AmberPixel = [240, 176, 64, 255];
+
+    /// <summary>
+    ///     The in-game map's object color, a chest's or a person's (TRAVELS-3D javap/stormhold/e.txt 2764-2781,
+    ///     javap/dawnstar/e.txt 3053), as a literal.
+    /// </summary>
+    private static readonly byte[] BluePixel = [0, 0, 255, 255];
+
+    /// <summary>
+    ///     The in-game map's color for a monster the game has seen (javap/stormhold/e.txt 2746-2763,
+    ///     javap/dawnstar/e.txt 3039), as a literal.
+    /// </summary>
+    private static readonly byte[] RedPixel = [255, 0, 0, 255];
 
     /// <summary>Bytes no reader of the adapter parses.</summary>
     private static readonly byte[] Placeholder = [0x50, 0x48];
@@ -407,6 +420,57 @@ public sealed class TravelsWorldObjectMarkersTests
         Assert.Equal(AmberPixel, CenterPixel(control, ArantamoPoint));
     }
 
+    /// <summary>
+    ///     The in-game map (<c>travels.game-map</c>) colors every chest record's cell of every map blue,
+    ///     (0, 0, 255, 255), in both games, and no pixel of any map red: the objects are a new game's (and Stormhold's
+    ///     groups 1 to 8 as the game places them when they open), which no view pass of the game has seen, so no
+    ///     monster record's cell is red either. Every dungeon places five chests, 36 x 5 in all (the counts of
+    ///     <see cref="Monsters_AreOnePerRoomPoint" />; Dawnstar's, TravelsWorldObjectsTests'). A consistency check plus
+    ///     D20: the colors' independent pins are <c>TravelsGameMapTests</c>'. Controls, per arm: the Dawnstar arm fails a
+    ///     builder that hands the value rule the walls' grid instead of the object grid (Dawnstar reads a chest from grid
+    ///     bit 16, never from a record, so its chests turn white); the Stormhold arm fails a rule that ignores the chest
+    ///     records (Stormhold drops grid bit 16 and colors a chest from its record, so its chests stay blue even over the
+    ///     walls' grid, and turn white without the records).
+    /// </summary>
+    /// <param name="dawnstar">Dawnstar, else Stormhold.</param>
+    [Theory]
+    [InlineData(false)]
+    [InlineData(true)]
+    public async Task GameMap_ColorsEveryChestAndNoMonster(bool dawnstar)
+    {
+        using var install = dawnstar ? DawnstarWithTables() : StormholdWithTables();
+        var result = await LoadAsync(dawnstar ? TravelsWorldGame.Dawnstar : TravelsWorldGame.Stormhold, install);
+        var rasters = Layer(result.Document, GameMapLayer).Rasters;
+
+        Assert.Equal(37, rasters.Count);
+        var chests = 0;
+        foreach (var placed in result.Layout.Maps)
+        {
+            var footprint = TravelsWorldFrame.Footprint(placed);
+            var raster = Assert.Single(rasters, candidate => candidate.Bounds == footprint);
+            var objects = result.Objects.Map(placed.Id);
+            foreach (var chest in objects.Chests)
+            {
+                Assert.Equal(BluePixel, CellPixel(raster, chest.X, chest.Y));
+                chests++;
+            }
+
+            foreach (var monster in objects.Monsters)
+            {
+                Assert.NotEqual(RedPixel, CellPixel(raster, monster.X, monster.Y));
+            }
+
+            var pixels = raster.Image.Pixels.ToArray();
+            for (var at = 0; at < pixels.Length; at += 4)
+            {
+                Assert.False(pixels[at] == 255 && pixels[at + 1] == 0 && pixels[at + 2] == 0,
+                    string.Create(CultureInfo.InvariantCulture, $"map {placed.Id} pixel {at / 4} is red"));
+            }
+        }
+
+        Assert.Equal(36 * 5, chests);
+    }
+
     /// <summary>A Stormhold install with the three object tables loose beside the map tables, as a JAR.</summary>
     private static TravelsWorldTestData.Install StormholdWithTables()
     {
@@ -469,6 +533,12 @@ public sealed class TravelsWorldObjectMarkersTests
         var image = MobileMapPngExport.Render(document, new MapViewportState(center, 4, 64, 64), null,
             TestContext.Current.CancellationToken);
         return image.Pixels.Slice((32 * image.Width + 32) * 4, 4).ToArray();
+    }
+
+    /// <summary>The RGBA of a map picture's pixel for cell (x, y): byte <c>(y * width + x) * 4</c>.</summary>
+    private static byte[] CellPixel(MapRaster raster, int x, int y)
+    {
+        return raster.Image.Pixels.Slice((y * raster.Image.Width + x) * 4, 4).ToArray();
     }
 
     /// <summary>An object's identity, written here: family 3, map id, kind, index.</summary>

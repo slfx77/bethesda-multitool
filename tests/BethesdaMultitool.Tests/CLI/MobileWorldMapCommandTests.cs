@@ -20,6 +20,29 @@ public sealed class MobileWorldMapCommandTests : IDisposable
         ["shadowkey_zone_alpha_ceiling.png", "shadowkey_zone_alpha_floor.png", "shadowkey_zone_alpha_solid.png"];
     private static readonly string[] _expectedFallbackPngNames = ["shadowkey_zone_alpha_floor.png"];
     private static readonly string[] _expectedTravelsPngNames = ["travels_dungeon_2_layout.png"];
+    private static readonly string[] _expectedHubAutomapPngNames = ["travels_dungeon_1_automap.png"];
+    private static readonly string[] _expectedLayoutAutomapPngNames = ["travels_dungeons_automap.png"];
+
+    // The in-game map's colors (TRAVELS-3D javap/stormhold/e.txt 2713-2781, javap/dawnstar/e.txt 3018-3053).
+    private static readonly byte[] _gameRock = [0, 0, 0, 255];
+    private static readonly byte[] _gameOpen = [255, 255, 255, 255];
+    private static readonly byte[] _gameObject = [0, 0, 255, 255];
+
+    /// <summary>
+    ///     Stormhold's camp at 5 px a cell, hub cell (x, y) read at its middle pixel (5x + 38, 5y + 38): (6, 3) rock,
+    ///     (10, 14) open, (12, 3) Arantamo (people-table row 0), (9, 9) open with no Warden (TravelsHubPattern's camp,
+    ///     TRAVELS-3D spec/S4-town.md 2.3 and 2.4).
+    /// </summary>
+    private static readonly (int X, int Y, byte[] Rgba)[] _stormholdHubPins =
+        [(68, 53, _gameRock), (88, 108, _gameOpen), (98, 53, _gameObject), (83, 83, _gameOpen)];
+
+    /// <summary>
+    ///     Dawnstar's town at 5 px a cell: (11, 5) rock, (7, 5) open, (12, 6) Eustacia (row 4), (9, 9) open
+    ///     (S4-town.md 1.3).
+    /// </summary>
+    private static readonly (int X, int Y, byte[] Rgba)[] _dawnstarHubPins =
+        [(93, 63, _gameRock), (73, 63, _gameOpen), (98, 68, _gameObject), (83, 83, _gameOpen)];
+
     private readonly string _work = Directory.CreateTempSubdirectory("bmt-mobile-map-cli-").FullName;
     private static CancellationToken Token => TestContext.Current.CancellationToken;
 
@@ -120,6 +143,79 @@ public sealed class MobileWorldMapCommandTests : IDisposable
         var (exitCode, _) = await Export(install.Root, "travels/dungeons");
         Assert.Equal(0, exitCode);
         Assert.Equal((312, 2692), Dimensions(Path.Combine(_work, "travels_dungeons_layout.png")));
+        AssertReleased(install.Root);
+    }
+
+    /// <summary>
+    ///     <c>--colors automap</c> on the hub writes the in-game map layer alone, <c>travels_dungeon_1_automap.png</c>,
+    ///     at the large in-game map's 5 px a cell: the hub's frame (4, 4, 27, 27) at 5 px plus 32 px of margin is
+    ///     167 x 167, and the report names the layer and the automatic scale. Hub cell (x, y) is layout cell 8 + x;
+    ///     the frame's center 17.5 lies at pixel 83.5, so the cell covers pixels 5x + 36 to 5x + 40 on each axis and
+    ///     each pin reads its middle pixel. An explicit <c>--scale 4</c> overrides the scale, as Arena's automap does:
+    ///     the same name at 140 x 140. Controls: (98, 53) and (98, 68) are the centers of the 3-DIP object dots at
+    ///     layout (20.5, 11.5) and (20.5, 14.5), and (83, 83) the center of the hub's 8-DIP map-name dot, so an export
+    ///     that keeps the default overlays fails there; one that leaves the floor plans visible instead of the in-game
+    ///     map gives (22, 26, 33, 255) and (150, 158, 170, 255) at the rock and open pins; a default of 4 px gives
+    ///     140 x 140.
+    /// </summary>
+    /// <param name="dawnstar">Dawnstar, else Stormhold.</param>
+    [Theory]
+    [InlineData(false)]
+    [InlineData(true)]
+    public async Task Travels_AutomapWritesTheInGameMapAlone(bool dawnstar)
+    {
+        using var install = dawnstar ? TravelsWorldTestData.DawnstarJar() : TravelsWorldTestData.StormholdJar();
+        var (exitCode, text) = await Export(install.Root, "travels/dungeon/1", "--colors", "automap");
+        Assert.Equal(0, exitCode);
+        Assert.Contains("In-game map (game colors)", text, StringComparison.Ordinal);
+        Assert.Contains("5 px per cell (automatic)", text, StringComparison.Ordinal);
+        Assert.Equal(_expectedHubAutomapPngNames, PngNames());
+        var png = PngImageDecoder.Decode(
+            await File.ReadAllBytesAsync(Path.Combine(_work, "travels_dungeon_1_automap.png"), Token));
+        Assert.Equal((167, 167), (png.Width, png.Height));
+        foreach (var (x, y, rgba) in dawnstar ? _dawnstarHubPins : _stormholdHubPins)
+        {
+            Assert.Equal(rgba, Rgba(png.Pixels, png.Width, x, y));
+        }
+
+        var scaled = Path.Combine(_work, "scale-4");
+        Directory.CreateDirectory(scaled);
+        var (scaledExitCode, scaledText) =
+            await ExportInto(scaled, install.Root, "travels/dungeon/1", "--colors", "automap", "--scale", "4");
+        Assert.Equal(0, scaledExitCode);
+        Assert.Contains("4 px per cell;", scaledText, StringComparison.Ordinal);
+        Assert.Equal(_expectedHubAutomapPngNames, PngNames(scaled));
+        Assert.Equal((140, 140), Dimensions(Path.Combine(scaled, "travels_dungeon_1_automap.png")));
+        AssertReleased(install.Root);
+    }
+
+    /// <summary>
+    ///     <c>--colors automap</c> on the whole layout writes <c>travels_dungeons_automap.png</c>: the bounds
+    ///     (0, -630, 70, 665) at 5 px plus 32 are 382 x 3357 (the textures export draws the same bounds at 4 px,
+    ///     312 x 2692). The 25 pixels x 16 to 20, y 2991 to 2995 are map 2's cell (0, 0) (its footprint (0, -35, 35, 35)),
+    ///     rock (rooms start at cell 3 and passages at cell 17 of an edge, TravelsWallGenerator), all (0, 0, 0, 255).
+    ///     The slot grid's lines x = 0 and y = -35 fall on the pixel edges 16 and 2991. Control: a drawn grid (white at
+    ///     40/255) tints column 16 and row 2991.
+    /// </summary>
+    [Fact]
+    public async Task Travels_AutomapLayoutNamesItsFileAndDrawsNoGrid()
+    {
+        using var install = TravelsWorldTestData.StormholdJar();
+        var (exitCode, text) = await Export(install.Root, "travels/dungeons", "--colors", "automap");
+        Assert.Equal(0, exitCode);
+        Assert.Contains("the in-game map alone (no overlays, no grid)", text, StringComparison.Ordinal);
+        Assert.Equal(_expectedLayoutAutomapPngNames, PngNames());
+        var png = PngImageDecoder.Decode(
+            await File.ReadAllBytesAsync(Path.Combine(_work, "travels_dungeons_automap.png"), Token));
+        Assert.Equal((382, 3357), (png.Width, png.Height));
+        for (var y = 2991; y <= 2995; y++)
+        {
+            for (var x = 16; x <= 20; x++)
+            {
+                Assert.Equal(_gameRock, Rgba(png.Pixels, png.Width, x, y));
+            }
+        }
+
         AssertReleased(install.Root);
     }
 
@@ -245,11 +341,20 @@ public sealed class MobileWorldMapCommandTests : IDisposable
 
     /// <summary>Invokes the actual classic command action with the selected exact entry.</summary>
     private Task<(int ExitCode, string Output)> Export(string input, string entry, params string[] options) =>
+        ExportInto(_work, input, entry, options);
+
+    /// <summary>Invokes the actual classic command action, writing into a given directory.</summary>
+    private static Task<(int ExitCode, string Output)> ExportInto(string output, string input, string entry,
+        params string[] options) =>
         SemanticTes3CommandInvoker.InvokeAsync(ClassicCommand.Create(),
-            ["map", "export", input, "-o", _work, "--world-entry", entry, .. options], Token);
+            ["map", "export", input, "-o", output, "--world-entry", entry, .. options], Token);
 
     /// <summary>Lists published PNG basenames deterministically.</summary>
-    private string[] PngNames() => Directory.GetFiles(_work, "*.png").Select(Path.GetFileName).Order(StringComparer.Ordinal).ToArray()!;
+    private string[] PngNames() => PngNames(_work);
+
+    /// <summary>Lists a directory's PNG basenames deterministically.</summary>
+    private static string[] PngNames(string directory) =>
+        Directory.GetFiles(directory, "*.png").Select(Path.GetFileName).Order(StringComparer.Ordinal).ToArray()!;
 
     /// <summary>Reads the actual PNG dimensions.</summary>
     private static (int Width, int Height) Dimensions(string path)
@@ -257,6 +362,10 @@ public sealed class MobileWorldMapCommandTests : IDisposable
         var image = PngImageDecoder.Decode(File.ReadAllBytes(path));
         return (image.Width, image.Height);
     }
+
+    /// <summary>The RGBA of pixel (x, y) of decoded straight RGBA pixels.</summary>
+    private static byte[] Rgba(byte[] pixels, int width, int x, int y) =>
+        pixels.AsSpan((y * width + x) * 4, 4).ToArray();
 
     /// <summary>Proves that export and install detection retired any input file handle.</summary>
     private static void AssertReleased(string path)
