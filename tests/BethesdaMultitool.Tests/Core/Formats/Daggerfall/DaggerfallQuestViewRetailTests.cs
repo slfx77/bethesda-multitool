@@ -105,6 +105,24 @@ public sealed class DaggerfallQuestViewRetailTests
         return [.. LoadAll(arena2, build).Select(quest => DaggerfallQuestView.Build(quest, index))];
     }
 
+    [Theory]
+    [InlineData(true)]
+    [InlineData(false)]
+    public void A0C00Y10FirstPromptQuotesMessage1025(bool steam)
+    {
+        var dataRoot = steam ? RequireSteam() : RequireCd();
+        var build = steam ? DaggerfallQbnBuild.Release107 : DaggerfallQbnBuild.Release10;
+        var opcodes = DaggerfallQbnOpcodes.ForDataRoot(dataRoot, build);
+        var view = DaggerfallQuestView.Build(DaggerfallQuestFile.Load(dataRoot, "A0C00Y10", opcodes));
+        var step = view.Steps[0];
+        Assert.Equal(29, step.Opcode);
+        Assert.Equal(-1, step.Action.MessageWord);
+        Assert.StartsWith("  message 1025 \"This could get ugly, not as ugly as you", step.MessageText,
+            StringComparison.Ordinal);
+        var question = Assert.Single(view.Messages, m => m.Id == 1025);
+        Assert.Contains(question.Uses, use => use.RecordIndex == 0 && use.Source == DaggerfallQbnMessageSource.Prompt);
+    }
+
     [Fact]
     public void Steam_TheViewsCensus_ReproducesTheRecordedFigures()
     {

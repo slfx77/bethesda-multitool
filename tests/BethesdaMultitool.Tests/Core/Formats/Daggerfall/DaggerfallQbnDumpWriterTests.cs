@@ -79,7 +79,7 @@ public class DaggerfallQbnDumpWriterTests
         var prompt = Assert.Single(lines, l => l.StartsWith("  #0 ", StringComparison.Ordinal));
         Assert.Contains("op 29 prompt", prompt, StringComparison.Ordinal);
         Assert.Contains("owner - ", prompt, StringComparison.Ordinal);
-        Assert.EndsWith(" S0 S1 1000", prompt, StringComparison.Ordinal);
+        Assert.EndsWith(" S0 S1 1000  message 1000 \"Hello there.\"", prompt, StringComparison.Ordinal);
 
         var say = Assert.Single(lines, l => l.StartsWith("  #1 ", StringComparison.Ordinal));
         Assert.EndsWith("  message 1000 \"Hello there.\"", say, StringComparison.Ordinal);

@@ -31,6 +31,19 @@ internal enum DaggerfallQbnMessageKind
     EngineText
 }
 
+/// <summary>The signed low word consumed by the message dispatcher, regardless of its source.</summary>
+internal readonly record struct DaggerfallQbnMessageValue(short Word)
+{
+    public DaggerfallQbnMessageKind Kind => Word switch
+    {
+        -1 => DaggerfallQbnMessageKind.None,
+        < 0 => DaggerfallQbnMessageKind.EngineText,
+        _ => DaggerfallQbnMessageKind.Quest
+    };
+
+    public int Id => Word == -1 ? -1 : Word & 0x7FFF;
+}
+
 /// <summary>
 ///     One 15-byte operand slot: +0 flags (bit 0 negates a state), +1 u32 packed reference, +5 i16 stored section, +7 i32
 ///     stored index or immediate value, +0xB runtime pointer.
@@ -161,21 +174,19 @@ internal sealed class DaggerfallQbnAction
     /// <summary>The message word as stored.</summary>
     public short MessageWord => BinaryPrimitives.ReadInt16LittleEndian(Raw.Span[MessageOffset..]);
 
-    /// <summary>How the message word reads.</summary>
-    public DaggerfallQbnMessageKind MessageKind => MessageWord switch
-    {
-        -1 => DaggerfallQbnMessageKind.None,
-        < 0 => DaggerfallQbnMessageKind.EngineText,
-        _ => DaggerfallQbnMessageKind.Quest
-    };
+    /// <summary>The ordinary message at +0x51.</summary>
+    public DaggerfallQbnMessageValue Message => new(MessageWord);
 
-    /// <summary>The message id: the QRC id, or the engine text id (low 15 bits); -1 when none.</summary>
-    public int MessageId => MessageKind switch
-    {
-        DaggerfallQbnMessageKind.Quest => MessageWord,
-        DaggerfallQbnMessageKind.EngineText => MessageWord & 0x7FFF,
-        _ => -1
-    };
+    /// <summary>Op 29 sends the signed low word at +0x3A regardless of the slot marker or COUNT.DAT.</summary>
+    public DaggerfallQbnMessageValue PromptMessage => Opcode == 29
+        ? new(BinaryPrimitives.ReadInt16LittleEndian(Raw.Span[0x3A..]))
+        : new(-1);
+
+    /// <summary>How the ordinary message word reads.</summary>
+    public DaggerfallQbnMessageKind MessageKind => Message.Kind;
+
+    /// <summary>The ordinary message id, or -1 when none.</summary>
+    public int MessageId => Message.Id;
 
     /// <summary>The runtime timestamp at +0x53.</summary>
     public uint RuntimeTimestamp => BinaryPrimitives.ReadUInt32LittleEndian(Raw.Span[0x53..]);

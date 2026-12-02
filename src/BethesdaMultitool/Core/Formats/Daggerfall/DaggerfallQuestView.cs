@@ -195,6 +195,38 @@ internal sealed class DaggerfallQuestView
         return _byPlace.GetValueOrDefault((section, index, slot));
     }
 
+    /// <summary>The ordinary message, followed by the op 29 question, with text sized for its surface.</summary>
+    internal static string StepMessages(DaggerfallQbnAction action, DaggerfallTextFile? text,
+        Func<string, string> format)
+    {
+        ArgumentNullException.ThrowIfNull(action);
+        ArgumentNullException.ThrowIfNull(format);
+        return Describe(action.Message) + Describe(action.PromptMessage);
+
+        string Describe(DaggerfallQbnMessageValue value)
+        {
+            var culture = CultureInfo.InvariantCulture;
+            if (value.Kind == DaggerfallQbnMessageKind.None)
+            {
+                return string.Empty;
+            }
+
+            if (value.Kind == DaggerfallQbnMessageKind.EngineText)
+            {
+                return string.Create(culture, $"  engine text {value.Id}");
+            }
+
+            if (text is null)
+            {
+                return string.Create(culture, $"  message {value.Id}");
+            }
+
+            return text.FindById(value.Id) is { } record
+                ? string.Create(culture, $"  message {value.Id} \"{format(record.Text)}\"")
+                : string.Create(culture, $"  message {value.Id} (not in the QRC)");
+        }
+    }
+
     /// <summary>Builds the view's parts once, in the order they depend on each other.</summary>
     private sealed class Builder
     {
@@ -281,7 +313,7 @@ internal sealed class DaggerfallQuestView
                 : null;
             var terms = action.Operands.Skip(1).Select(operand => UnitTerm(action, operand)).ToArray();
             return new DaggerfallQuestStep(action, _program!.Opcodes.DispatchOf(action.Opcode), owner, terms,
-                _roles.RoleOf(action.Opcode), MessageText(action));
+                _roles.RoleOf(action.Opcode), StepMessages(action, _text, Excerpt));
         }
 
         private DaggerfallQuestTerm Term(DaggerfallQbnOperand operand, string text, DaggerfallQbnOperandUnit unit,
@@ -383,29 +415,6 @@ internal sealed class DaggerfallQuestView
 
             return OperandNote(ByPlace.GetValueOrDefault((DaggerfallQbnSection.Action, action.Index, first.Slot)),
                 DaggerfallQuestReferenceIndex.QuestRange(first.StoredValue, last));
-        }
-
-        private string MessageText(DaggerfallQbnAction action)
-        {
-            var culture = CultureInfo.InvariantCulture;
-            if (action.MessageKind == DaggerfallQbnMessageKind.EngineText)
-            {
-                return string.Create(culture, $"  engine text {action.MessageId}");
-            }
-
-            if (action.MessageKind != DaggerfallQbnMessageKind.Quest)
-            {
-                return string.Empty;
-            }
-
-            if (_text is null)
-            {
-                return string.Create(culture, $"  message {action.MessageId}");
-            }
-
-            return _text.FindById(action.MessageId) is { } message
-                ? string.Create(culture, $"  message {action.MessageId} \"{Excerpt(message.Text)}\"")
-                : string.Create(culture, $"  message {action.MessageId} (not in the QRC)");
         }
 
         private static string Excerpt(string value)

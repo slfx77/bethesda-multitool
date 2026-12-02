@@ -560,6 +560,28 @@ public class DaggerfallQuestDocumentTests
         Assert.Contains("S1 S2 ~ ~", listing, StringComparison.Ordinal);
     }
 
+    [Fact]
+    public void Build_ThePromptStepQuotesTheFullQuestion()
+    {
+        const string question = "What happens to this long question when the plain program listing cuts it?";
+        var sections = new Dictionary<DaggerfallQbnSection, IReadOnlyList<byte[]>>
+        {
+            [DaggerfallQbnSection.State] = [State(0, false, 0, Hash("s0"))],
+            [DaggerfallQbnSection.Action] =
+                [ActionRecord(29, 4, -1, Reference(9, 0), Absent(9), Absent(9), Immediate(1025))]
+        };
+        var qrc = DaggerfallTextFixture.TextRsc((1025, DaggerfallTextFixture.Bytes(question)));
+        var view = DaggerfallQuestView.Build(DaggerfallQuestFile.Create("TEST", qrc, Build(sections)));
+        var document = DaggerfallQuestDocument.Build(view, new object(), 0).Document;
+        var catalog = new EnglishCatalog();
+
+        var task = Assert.Single(document.Sections, section => section.Title.Resolve(catalog) == "Task S0");
+        Assert.Contains("message 1025 \"" + question + "\"", Assert.Single(task.Lines).Resolve(catalog),
+            StringComparison.Ordinal);
+        Assert.Contains("message 1025 \"" + question[..57] + "...\"", document.Text!.Resolve(catalog),
+            StringComparison.Ordinal);
+    }
+
     /// <summary>
     ///     An NPC row words the flags by the names the format notes give them and shows no flags word: the scope and the
     ///     sex are already in words, then the mode bit, the face value the game clears at load and, as stored, a bit no
