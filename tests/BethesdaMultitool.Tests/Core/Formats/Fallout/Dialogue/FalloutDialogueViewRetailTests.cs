@@ -76,6 +76,8 @@ public sealed class FalloutDialogueViewRetailTests
         Assert.Equal(KillianLabels, step.InfoChain.Select(row => row.Info.Fallout!.Row.Label));
         Assert.Equal("Welcome to Junktown, stranger. What can I help you with?", step.TopicName);
         Assert.Equal("Killian Darkwater", killian.Label);
+        Assert.Equal("Killian Darkwater", view.Tree.QuestTrees[killian.QuestFormId].QuestName);
+        Assert.Equal(killian.Conversation.Name, view.SpeakerDetail(killian.SpeakerFormId!.Value));
         foreach (var row in step.InfoChain)
         {
             var buttons = DialogueViewerHelper.CollectLinkedTopics([row], step.TopicFormId);
@@ -93,7 +95,7 @@ public sealed class FalloutDialogueViewRetailTests
     public void Fallout2sSpeakersCandidatesAndUnlistedScriptsReadAsMeasured(string build)
     {
         // ACNAGOR and ACJORDAN are both labeled "Villager" (labels_fo2: ten scripts share it): two speakers, each with
-        // its comment. NCJIMMYJ's Node984 is a run-time call with 41 candidates, each a button marked "candidate".
+        // its script identifier. NCJIMMYJ's Node984 is a run-time call with 41 candidates, each marked "candidate".
         // BARRACUS is not in SCRIPTS.LST: its Barracus03 says list 397, message 117 and never a text.
         var view = Read(build);
         var nagor = Script(view, "ACNAGOR");
@@ -104,7 +106,10 @@ public sealed class FalloutDialogueViewRetailTests
 
         Assert.Equal(("Villager", "Villager"), (nagor.Label, jordan.Label));
         Assert.NotEqual(nagor.SpeakerFormId, jordan.SpeakerFormId);
-        Assert.Equal(nagor.Conversation.Comment, view.SpeakerDetail(nagor.SpeakerFormId!.Value));
+        Assert.Equal("Villager", view.Tree.QuestTrees[nagor.QuestFormId].QuestName);
+        Assert.Equal("Villager", view.Tree.QuestTrees[jordan.QuestFormId].QuestName);
+        Assert.Equal(nagor.Conversation.Name, view.SpeakerDetail(nagor.SpeakerFormId!.Value));
+        Assert.Equal(jordan.Conversation.Name, view.SpeakerDetail(jordan.SpeakerFormId!.Value));
         Assert.NotEqual(view.SpeakerDetail(nagor.SpeakerFormId.Value), view.SpeakerDetail(jordan.SpeakerFormId!.Value));
         Assert.NotEmpty(nagor.Conversation.Comment);
 

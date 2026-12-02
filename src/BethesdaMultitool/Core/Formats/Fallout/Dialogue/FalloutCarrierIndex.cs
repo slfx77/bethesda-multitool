@@ -10,8 +10,7 @@ namespace BethesdaMultitool.Core.Formats.Fallout.Dialogue;
 ///     names; without one, the object's +68 word; where the two differ the record wins and is counted in
 ///     <see cref="Mismatches" />). The index is NOT built when an install loads: it is built on first use by one walk
 ///     of the prototypes and the maps (R6: 72 and 155 maps, 16.9 and 36.6 MB). A script's speaker is the script itself;
-///     its LABEL is the first carrier's name (prototypes first, then placed objects by map and file order), else the
-///     script's name.
+///     its label comes from a named critter if available. Ties follow carrier order, prototypes before placements.
 /// </summary>
 internal sealed class FalloutCarrierIndex
 {
@@ -138,12 +137,35 @@ internal sealed class FalloutCarrierIndex
         ];
     }
 
-    /// <summary>The speaker's label: the first carrier with a name, or null (then the script's name is used).</summary>
+    /// <summary>The speaker's name from its prototype family messages, or null without a named carrier.</summary>
     /// <param name="lines">The script's lines.</param>
     /// <returns>The label, or null.</returns>
     public string? LabelOf(IReadOnlyList<int> lines)
     {
-        return CarriersOf(lines).FirstOrDefault(carrier => carrier.Name is not null)?.Name;
+        return SpeakerName(CarriersOf(lines));
+    }
+
+    /// <summary>Prefer a named critter, retaining the order of carriers within each family.</summary>
+    internal static string? SpeakerName(IReadOnlyList<FalloutCarrier> carriers)
+    {
+        ArgumentNullException.ThrowIfNull(carriers);
+        string? fallback = null;
+        foreach (var carrier in carriers)
+        {
+            if (string.IsNullOrWhiteSpace(carrier.Name))
+            {
+                continue;
+            }
+
+            if ((carrier.ProtoId >> 24) == (uint)FalloutProType.Critter)
+            {
+                return carrier.Name;
+            }
+
+            fallback ??= carrier.Name;
+        }
+
+        return fallback;
     }
 
     private static void ReadPrototypes(

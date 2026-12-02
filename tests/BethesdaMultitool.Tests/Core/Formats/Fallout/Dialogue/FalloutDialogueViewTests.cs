@@ -27,9 +27,9 @@ public sealed class FalloutDialogueViewTests
     private static readonly FalloutTopicKind[] StartThenNode = [FalloutTopicKind.Start, FalloutTopicKind.Node];
 
     [Fact]
-    public void EachScriptWithAConversationIsAQuestNamedByItsComment()
+    public void ScriptsWithoutNamedCarriersUseTheirListedNames()
     {
-        // TEST and TWIN are named by their SCRIPTS.LST comments, their stems as listed the editor IDs; STRAY is
+        // TEST and TWIN have list comments but no named carriers. Their list names keep the source casing. STRAY is
         // "(not in SCRIPTS.LST)" with list and number only; QUIET reaches nothing and is absent. Near miss: STRAY's
         // pair resolves (TWIN, the same bytes listed, says "Hello."), so a reader giving it a text would pass the pair.
         var view = F.View();
@@ -39,9 +39,9 @@ public sealed class FalloutDialogueViewTests
 
         Assert.Equal(3, view.Tree.QuestTrees.Count);
         Assert.DoesNotContain(view.Scripts, script => script.Conversation.Stem == "QUIET");
-        Assert.Equal("a tester", view.Names.GetDisplayName(test.QuestFormId));
+        Assert.Equal("Test", view.Names.GetDisplayName(test.QuestFormId));
         Assert.Equal("Test", view.Names.GetEditorId(test.QuestFormId));
-        Assert.Equal("another tester", view.Names.GetDisplayName(twin.QuestFormId));
+        Assert.Equal("Twin", view.Names.GetDisplayName(twin.QuestFormId));
         Assert.Equal("STRAY (not in SCRIPTS.LST)", view.Names.GetDisplayName(stray.QuestFormId));
         Assert.Equal("STRAY", view.Names.GetEditorId(stray.QuestFormId));
 
@@ -186,11 +186,17 @@ public sealed class FalloutDialogueViewTests
     }
 
     [Fact]
-    public void TwoScriptsWithOneLabelKeepTwoSpeakersAndTheirComments()
+    public void NamedCrittersTakePrecedenceAndSharedNamesKeepDistinctScriptIds()
     {
-        // A carrier named "Villager" carries both TEST and TWIN: two speakers with one label, told apart by their
-        // comments. Near miss: speakers keyed by their label merge into one.
-        var view = F.View(_ => [new FalloutCarrier(FalloutCarrierKind.Prototype, "Villager", 0x01000001, null, 1)]);
+        // The source lists prototype carriers before map placements. A named scenery prototype and an unnamed
+        // critter before the named placed critter must not become the speaker.
+        var view = F.View(_ =>
+        [
+            new FalloutCarrier(FalloutCarrierKind.Prototype, "Door", 0x02000001, null, 1),
+            new FalloutCarrier(FalloutCarrierKind.Prototype, " ", 0x01000007, null, 1),
+            new FalloutCarrier(FalloutCarrierKind.Placed, "Villager", 0x01000001, "Village", 1),
+            new FalloutCarrier(FalloutCarrierKind.Placed, "Other villager", 0x01000002, "Village", 1)
+        ]);
         var test = F.Script(view, "TEST").SpeakerFormId!.Value;
         var twin = F.Script(view, "TWIN").SpeakerFormId!.Value;
 
@@ -200,13 +206,20 @@ public sealed class FalloutDialogueViewTests
         Assert.Equal(2, speakers.Count);
         Assert.Equal("Villager", view.Names.GetDisplayName(test));
         Assert.Equal("Villager", view.Names.GetDisplayName(twin));
-        Assert.Equal("a tester", view.SpeakerDetail(test));
-        Assert.Equal("another tester", view.SpeakerDetail(twin));
+        Assert.Equal("Test", view.SpeakerDetail(test));
+        Assert.Equal("Twin", view.SpeakerDetail(twin));
+        Assert.Equal("Villager", view.Tree.QuestTrees[F.Script(view, "TEST").QuestFormId].QuestName);
+        Assert.Equal("Villager", view.Names.GetDisplayName(F.Script(view, "TWIN").QuestFormId));
         Assert.Single(speakers.Keys.GroupBy(id => view.Names.GetDisplayName(id)));
 
         // Control: without a carrier the label is the script's name.
         var plain = F.View();
-        Assert.Equal("Test", plain.Names.GetDisplayName(F.Script(plain, "TEST").SpeakerFormId!.Value));
+        var unnamed = F.Script(plain, "TEST").SpeakerFormId!.Value;
+        Assert.Equal("Test", plain.Names.GetDisplayName(unnamed));
+        Assert.Null(plain.SpeakerDetail(unnamed));
+
+        var scenery = F.View(_ => [new FalloutCarrier(FalloutCarrierKind.Prototype, "Console", 0x02000002, null, 1)]);
+        Assert.Equal("Console", F.Script(scenery, "TEST").DisplayName);
     }
 
     [Fact]
