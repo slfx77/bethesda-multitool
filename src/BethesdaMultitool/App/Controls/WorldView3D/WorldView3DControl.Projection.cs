@@ -1,6 +1,7 @@
 using System.Numerics;
 using BethesdaMultitool.Core.Formats.Nif.Rendering;
 using BethesdaMultitool.Core.Formats.Nif.Rendering.Camera;
+using BethesdaMultitool.Core.Formats.Nif.Rendering.Export;
 using BethesdaMultitool.Core.Formats.Nif.Rendering.Terrain;
 using BethesdaMultitool.Core.WorldData;
 using Microsoft.UI.Xaml;
@@ -40,6 +41,9 @@ public sealed partial class WorldView3DControl
     private const float MaxOrthoHalfHeightCells = 64f;
 
     private const float OrthoZoomPerTick = 0.85f; // wheel up shrinks the extent (zoom in)
+
+    // An export Live preview frames the export's whole region with this much room around it.
+    private const float ExportPreviewFramingMargin = 1.05f;
 
     // Live camera azimuth in DEGREES (continuous). The aligned positions are OrthoViewProjBuilder's
     // quadrants — base + k·90 (base 0 for orthographic / 45 for iso-tri). The ◄ ► buttons snap to those
@@ -263,6 +267,60 @@ public sealed partial class WorldView3DControl
             _projectionFocus.X, _projectionFocus.Y - _orthoHalfHeight, _projectionFocus.Z + _orthoHalfHeight);
         _camera.Yaw = 0f;
         _camera.Pitch = -MathF.PI / 4f;
+    }
+
+    // ---- Export Live preview ---------------------------------------------------------------------
+
+    /// <summary>The live camera's projection and pose, kept while an export's Live preview takes the camera over.</summary>
+    private readonly record struct ProjectionView(
+        ProjectionMode Mode,
+        float AzimuthDeg,
+        Vector3 Focus,
+        float OrthoHalfHeight,
+        Vector3 CameraPosition,
+        float CameraYaw,
+        float CameraPitch);
+
+    private ProjectionView CaptureProjectionView() => new(
+        _projectionMode, _azimuthDeg, _projectionFocus, _orthoHalfHeight, _camera.Position, _camera.Yaw, _camera.Pitch);
+
+    /// <summary>
+    ///     Puts the live camera in an export's projection: the plan's direction and focus (not re-seated, as the export
+    ///     renders it), zoomed so the whole export fits the view whatever the view's aspect. The settings' projection
+    ///     radios follow; their handler then finds the mode already set.
+    /// </summary>
+    private void ShowProjectionFraming(ProjectionMode mode, Export3DPlan plan)
+    {
+        SetProjectionMode(mode);
+        if (ProjectionModeRadios.SelectedIndex != (int)mode)
+        {
+            ProjectionModeRadios.SelectedIndex = (int)mode;
+        }
+
+        _azimuthDeg = plan.Azimuth;
+        _projectionFocus = plan.Focus;
+        var width = (float)RenderPanel.ActualWidth;
+        var height = (float)RenderPanel.ActualHeight;
+        var viewAspect = width > 0f && height > 0f ? width / height : plan.Aspect;
+        var fitted = plan.OrthoHalfHeight * MathF.Max(1f, plan.Aspect / viewAspect) * ExportPreviewFramingMargin;
+        _orthoHalfHeight = Math.Clamp(fitted, MinOrthoHalfHeight, MaxOrthoHalfHeight);
+    }
+
+    /// <summary>Puts back the projection and pose the live camera had before an export's Live preview.</summary>
+    private void RestoreProjectionView(ProjectionView view)
+    {
+        SetProjectionMode(view.Mode);
+        if (ProjectionModeRadios.SelectedIndex != (int)view.Mode)
+        {
+            ProjectionModeRadios.SelectedIndex = (int)view.Mode;
+        }
+
+        _azimuthDeg = view.AzimuthDeg;
+        _projectionFocus = view.Focus;
+        _orthoHalfHeight = view.OrthoHalfHeight;
+        _camera.Position = view.CameraPosition;
+        _camera.Yaw = view.CameraYaw;
+        _camera.Pitch = view.CameraPitch;
     }
 
     /// <summary>

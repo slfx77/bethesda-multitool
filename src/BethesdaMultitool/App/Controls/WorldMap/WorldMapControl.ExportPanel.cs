@@ -1,6 +1,6 @@
 using BethesdaMultitool.Core.Diagnostics;
 using BethesdaMultitool.Core.Formats.Esm.Models;
-using BethesdaMultitool.Core.Formats.Nif.Rendering.Export;
+using BethesdaMultitool.Core.Formats.Esm.Models.Records.World;
 using Microsoft.UI.Xaml;
 using Microsoft.UI.Xaml.Controls;
 using Windows.Storage.Pickers;
@@ -25,12 +25,13 @@ internal sealed record MapExportRequest(
     bool IncludeRenderedMeshes);
 
 /// <summary>
-///     The right-panel "Export" tab for the 2D map (Layer / Include / Output), replacing the old modal
+///     "Export as PNG (map image)" in the host's Export section (Layer / Include / Output), replacing the old modal
 ///     <c>MapExportDialog</c> + toolbar button and mirroring <c>WorldView3DControl.ExportPanel.cs</c>.
 ///     The viewer owns <see cref="ExportPanel" /> and wires it here; the include toggles are an
 ///     INDEPENDENT copy (seeded once from the live map, then separate), and the "Export…" button drives
 ///     the same tile pipeline (<see cref="RunExportAsync" />) writing to the folder/name fields instead
-///     of a save picker.
+///     of a save picker. Its Live preview shows the export's layer and includes on the live map with the
+///     frame and tile seams of the plan Export… would run (<see cref="WorldMapExportPlanner" />).
 ///     <para>
 ///         Resolution is expressed both as a px long-edge value and as a "px per cell" scale relative
 ///         to the selected layer's NATIVE source resolution — 33 px/cell for the heightmap family, 132
@@ -60,6 +61,17 @@ public sealed partial class WorldMapControl
     // Guards the long-edge NumberBox against the readout refresh that the scale presets trigger.
     private bool _suspendExportLongEdge;
 
+    // The plan Export… would run with the panel as it stands (WorldMapExportPlanner), or null; the readout and the
+    // Live preview's frame show it.
+    private WorldMapExportPlan? _exportPlan;
+
+    // While the PNG map image's Live preview runs (set by the host's export pane): the live map's own layer and
+    // toggles, put back when it ends. Null otherwise.
+    private WorldMapExportLayers? _exportPreviewRestore;
+
+    // While a cell terrain GLB's Live preview runs in this view: the cell the map frames.
+    private CellRecord? _exportCellPreview;
+
     /// <summary>
     ///     The viewer's export panel, constructed in the ctor and displayed by the host's right-panel
     ///     Export tab. Owned here so the run action reaches the live canvas + layer caches.
@@ -86,8 +98,8 @@ public sealed partial class WorldMapControl
 
     /// <summary>
     ///     Subscribes the export panel's controls, mirroring <see cref="WireSettingsPanel" />. The five
-    ///     include checkboxes are intentionally NOT wired to live-view handlers — they are an
-    ///     export-only copy read at export time.
+    ///     include checkboxes stay an export-only copy read at export time; they reach the live map only
+    ///     while the Live preview runs (<see cref="RefreshExportPreview" />).
     /// </summary>
     private void WireExportPanel()
     {
@@ -114,6 +126,11 @@ public sealed partial class WorldMapControl
         p.ExportRunButton.Click += ExportRun_Click;
         p.FolderTextBox.TextChanged += ExportPath_TextChanged;
         p.FileNameTextBox.TextChanged += ExportPath_TextChanged;
+        foreach (var include in WorldMapExportPreview.IncludeBoxes(p))
+        {
+            include.Checked += ExportInclude_Changed;
+            include.Unchecked += ExportInclude_Changed;
+        }
 
         _suspendExportLongEdge = true;
         p.LongEdgeNumberBox.Value = ExportLongEdge;
@@ -122,8 +139,13 @@ public sealed partial class WorldMapControl
         p.LayerComboBox.SelectedIndex = 0;
     }
 
-    private void ExportLayer_SelectionChanged(object sender, SelectionChangedEventArgs e) =>
+    private void ExportLayer_SelectionChanged(object sender, SelectionChangedEventArgs e)
+    {
         UpdateExportOutputSize();
+        RefreshExportPreview();
+    }
+
+    private void ExportInclude_Changed(object sender, RoutedEventArgs e) => RefreshExportPreview();
 
     private void ExportTiled_Changed(object sender, RoutedEventArgs e) => UpdateExportOutputSize();
 
@@ -252,6 +274,12 @@ public sealed partial class WorldMapControl
         // SelectionChanged fires while the panel's document is still being parsed; bail until ready.
         if (ExportPanel?.OutputSizeText is null || ExportPanel.LongEdgeNumberBox is null) return;
 
+        _exportPlan = null;
+        if (_exportPreviewRestore is not null)
+        {
+            MapCanvas?.Invalidate();
+        }
+
         if (!_exportBoundsValid)
         {
             ExportPanel.WorldSizeText.Text = "";
@@ -272,24 +300,28 @@ public sealed partial class WorldMapControl
 
         var layer = SelectedExportLayer;
         var native = NativeExportPxPerCell(layer);
-        var maxCells = _exportGrid.MaxGridDimension;
         var tiled = ExportPanel.TiledCheckBox.IsChecked == true;
 
-        // All the sizing arithmetic (including the long-typed products that keep a large
-        // worldspace from overflowing) lives in Core so it is unit-testable.
-        var size = MapExportSizeEstimate.Plan(
-            cellsWide, cellsTall, maxCells, longEdge,
-            WorldMapExporter.ExportMaxTileDimension, tiled);
+        // The run's own plan (Core, unit-tested, long-typed products): the readout and the preview's frame and seams
+        // show exactly what Export… writes, the layer's source-detail cap included.
+        if (!WorldMapExportPlanner.TryPlan(
+                _exportGrid, longEdge, MaxExportPxPerCell(layer), tiled, WorldMapExporter.ExportMaxTileDimension,
+                _cellSize, out var plan, out var tiling, out _) || plan is null)
+        {
+            ExportPanel.OutputSizeText.Text = "";
+            return;
+        }
 
-        var scaleX = (double)size.EffectivePxPerCell / native;
+        _exportPlan = plan;
+        var scaleX = (double)plan.PixelsPerCell / native;
         string note;
-        if (size.Capped)
+        if (tiling.SingleImageCapped)
         {
             note = $"  — capped to {WorldMapExporter.ExportMaxTileDimension} px (enable Tiled for full detail)";
         }
-        else if (size.Columns > 1 || size.Rows > 1)
+        else if (plan.TotalTiles > 1)
         {
-            note = $"  — tiled into {size.Columns}×{size.Rows} PNGs";
+            note = $"  — tiled into {plan.Columns}×{plan.Rows} PNGs";
         }
         else
         {
@@ -297,8 +329,66 @@ public sealed partial class WorldMapControl
         }
 
         ExportPanel.OutputSizeText.Text =
-            $"Output: {size.ImageWidth} × {size.ImageHeight} px "
-            + $"({size.EffectivePxPerCell} px/cell, {scaleX:0.##}× of {native} native){note}";
+            $"Output: {plan.ImageWidth} × {plan.ImageHeight} px "
+            + $"({plan.PixelsPerCell} px/cell, {scaleX:0.##}× of {native} native){note}";
+    }
+
+    /// <summary>
+    ///     Host hook (<c>WorldExportPaneController</c>): the PNG map image's Live preview turned on or off. On, the live
+    ///     map shows what Export… writes: the export's layer and includes (<see cref="WorldMapExportPreview" />) with the
+    ///     plan's frame and tile seams drawn over it, following the panel. Off puts the map's own layer and toggles back.
+    /// </summary>
+    internal void SetExportPreview(bool on)
+    {
+        if (on == _exportPreviewRestore is not null)
+        {
+            return;
+        }
+
+        if (on)
+        {
+            _exportPreviewRestore = WorldMapExportPreview.ReadLive(SettingsPanel, _currentLayer);
+            RefreshExportPreview();
+        }
+        else
+        {
+            var restore = _exportPreviewRestore!.Value;
+            _exportPreviewRestore = null;
+            ApplyLiveLayers(restore);
+        }
+
+        MapCanvas?.Invalidate();
+    }
+
+    /// <summary>Host hook: a cell terrain GLB's Live preview frames <paramref name="cell" />, or ends (null).</summary>
+    internal void SetExportCellPreview(CellRecord? cell)
+    {
+        if (ReferenceEquals(cell, _exportCellPreview))
+        {
+            return;
+        }
+
+        _exportCellPreview = cell;
+        MapCanvas?.Invalidate();
+    }
+
+    /// <summary>While the preview runs: the panel's layer and includes on the live map.</summary>
+    private void RefreshExportPreview()
+    {
+        if (_exportPreviewRestore is null)
+        {
+            return;
+        }
+
+        ApplyLiveLayers(WorldMapExportPreview.ReadExport(ExportPanel, SelectedExportLayer));
+        MapCanvas?.Invalidate();
+    }
+
+    /// <summary>Sets the live map's toolbar layer and its toggles through their own controls (their handlers do the rest).</summary>
+    private void ApplyLiveLayers(WorldMapExportLayers layers)
+    {
+        LayerComboBox.SelectedIndex = (int)layers.Layer;
+        WorldMapExportPreview.ApplyLiveToggles(SettingsPanel, layers);
     }
 
     /// <summary>
@@ -329,32 +419,18 @@ public sealed partial class WorldMapControl
 
         var req = BuildExportRequest();
 
-        // Resolve output px/cell. Don't upscale beyond the layer's real source detail (132/528 for
-        // texture, 132 for the 33-native heightmap-family layers).
-        var maxGridDim = gridBounds.MaxGridDimension;
-        var maxSourcePpc = MaxExportPxPerCell(req.Layer);
-        var ppc = Math.Clamp(req.LongEdgePx / maxGridDim, 1, maxSourcePpc);
-
-        int cellsPerTile;
-        if (req.Tiled)
-        {
-            // Split into tiles each within the GPU max-texture bound.
-            cellsPerTile = Math.Max(1, WorldMapExporter.ExportMaxTileDimension / ppc);
-        }
-        else
-        {
-            // Single image: clamp px/cell so the whole worldspace fits one texture.
-            ppc = Math.Min(ppc, Math.Max(1, WorldMapExporter.ExportMaxTileDimension / maxGridDim));
-            cellsPerTile = maxGridDim;
-        }
-
-        if (!WorldMapExportPlan.TryCreate(
+        // The readout's and the Live preview's planner (Core, unit-tested): px/cell from the long edge, never above the
+        // layer's real source detail (132/528 for texture, 132 for the 33-native heightmap-family layers); tiled runs
+        // split within the GPU max-texture bound, a single image is scaled down until the whole worldspace fits one.
+        if (!WorldMapExportPlanner.TryPlan(
                 gridBounds,
-                ppc,
-                cellsPerTile,
+                req.LongEdgePx,
+                MaxExportPxPerCell(req.Layer),
+                req.Tiled,
                 WorldMapExporter.ExportMaxTileDimension,
                 _cellSize,
                 out var plan,
+                out _,
                 out var planError) || plan is null)
         {
             Logger.Instance.Warn("Map export rejected an unrepresentable plan: {0}", planError);

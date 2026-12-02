@@ -1,4 +1,6 @@
 using BethesdaMultitool.Core.Formats.Esm.Models.Records.World;
+using BethesdaMultitool.Core.Formats.Nif.Rendering.Camera;
+using BethesdaMultitool.Core.Formats.Nif.Rendering.Export;
 using BethesdaMultitool.Core.Games;
 using BethesdaMultitool.Core.WorldData;
 
@@ -143,5 +145,87 @@ public sealed partial class WorldView3DControl
             terrainMinimum,
             terrainMaximum,
             terrainSamplesBelowPlane);
+    }
+
+    // Profiler export-tile route (BethesdaRendererProfiler --capture-export-tile) ---------------------------------
+
+    /// <summary>
+    ///     Profiler hook: runs the Export tab's own export, <see cref="RunProjectionExportAsync" /> with its settle loop,
+    ///     content broadphase, transparent-tile skip, tile saves and manifest, over the active worldspace's cells inside
+    ///     <paramref name="window" />. The inputs come from <see cref="PrepareProjectionExport" /> with the panel's
+    ///     include options and the tab's default tiled output, and the live loop is detached and the GPU drained first,
+    ///     exactly as <see cref="ExportRun_Click" /> does. UI thread only. Throws <see cref="InvalidOperationException" />
+    ///     where the tab could not export either, or when the plan exceeds <paramref name="maxTiles" />.
+    /// </summary>
+    internal async Task<ProjectionExportInputs> Profiler_RunProjectionExportAsync(
+        ProjectionMode mode,
+        int directionQuadrant,
+        float scale,
+        ExportCellWindow window,
+        int maxTiles,
+        string basePath,
+        CancellationToken ct)
+    {
+        if (_data is null)
+        {
+            throw new InvalidOperationException("No data is loaded.");
+        }
+
+        if (!CanRenderProjectionExport)
+        {
+            throw new InvalidOperationException("The D3D12 export renderer is not ready.");
+        }
+
+        if (_selectedInterior is not null)
+        {
+            throw new InvalidOperationException("3D export covers exterior worldspaces; an interior is selected.");
+        }
+
+        if (mode == ProjectionMode.None)
+        {
+            throw new ArgumentOutOfRangeException(nameof(mode), mode, "The perspective view has no export route.");
+        }
+
+        var cells = GetSelectedWorldspaceCells(_data).Cells
+            .Where(c => c.GridX is int gridX && c.GridY is int gridY && window.Contains(gridX, gridY))
+            .ToList();
+        if (cells.Count == 0)
+        {
+            throw new InvalidOperationException(
+                "No exterior cell of the active worldspace lies inside the export window.");
+        }
+
+        // The Export tab's default output: its "Tiled" box starts checked (WorldView3DExportPanel.xaml).
+        var inputs = PrepareProjectionExport(cells, mode, directionQuadrant, scale, tiledRequested: true);
+        var plannedTiles = (long)inputs.Plan.Cols * inputs.Plan.Rows;
+        if (plannedTiles > maxTiles)
+        {
+            throw new InvalidOperationException(string.Format(
+                System.Globalization.CultureInfo.InvariantCulture,
+                "The export plan has {0} tiles ({1} x {2}); the route renders at most {3}. Narrow the window or " +
+                "lower the scale.",
+                plannedTiles,
+                inputs.Plan.Cols,
+                inputs.Plan.Rows,
+                maxTiles));
+        }
+
+        // As ExportRun_Click: the export records on the shared command recorder, so detach the live loop and drain
+        // the GPU before the first tile. The progress controller is the tab's own; it is never shown.
+        var progress = new ExportProgressController(XamlRoot);
+        DetachRenderLoop();
+        try
+        {
+            _commandRecorder12?.WaitForGpuIdle();
+            await RunProjectionExportAsync(
+                inputs.Plan, inputs.Options, basePath, inputs.ZSpan, inputs.TiledOutput,
+                inputs.ContentCellCenters, progress, ct);
+        }
+        finally
+        {
+            AttachRenderLoop();
+        }
+
+        return inputs;
     }
 }

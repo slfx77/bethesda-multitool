@@ -432,8 +432,11 @@ try {
         }
         $null = Wait-OwnedState 'world inspector collapsed' {
             $panel = Find-OwnedControl ([System.Windows.Automation.AutomationElement]::AutomationIdProperty) 'Maps.DetailsPanel'
-            $expand = Find-OwnedControl ([System.Windows.Automation.AutomationElement]::NameProperty) 'Expand world settings panel'
-            ($null -eq $panel -or $panel.Current.IsOffscreen) -and $null -ne $expand -and -not $expand.Current.IsOffscreen
+            # The icon rail stays on screen with no section toggled on while the pane is collapsed.
+            $rail = Find-OwnedControl ([System.Windows.Automation.AutomationElement]::AutomationIdProperty) 'Maps.SettingsToggle'
+            ($null -eq $panel -or $panel.Current.IsOffscreen) -and $null -ne $rail -and -not $rail.Current.IsOffscreen -and
+                (Get-OwnedPattern $rail ([System.Windows.Automation.TogglePattern]::Pattern)).Current.ToggleState -eq
+                    [System.Windows.Automation.ToggleState]::Off
         }
     }
     $navigation = Wait-OwnedId 'TogglePaneButton'

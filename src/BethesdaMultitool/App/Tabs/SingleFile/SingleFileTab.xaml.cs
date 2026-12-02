@@ -39,7 +39,8 @@ public sealed partial class SingleFileTab : UserControl, IDisposable, IAsyncDisp
     private SingleFileRetirement? _retirement;
     private readonly UserDrain _paneOperations = new();
     private PaneStatusOwner? _statusOwner;
-    private SharedPanelCollapseController? _worldPanelCollapse;
+    private WorldPanelRailController? _worldPanelRail;
+    private WorldExportPaneController? _worldExportPane;
     private SharedPanelCollapseController? _npcListCollapse;
     private SharedPanelCollapseController? _npcSidePanelCollapse;
 
@@ -70,7 +71,8 @@ public sealed partial class SingleFileTab : UserControl, IDisposable, IAsyncDisp
     /// <summary>Builds one retained dependency graph; no callback executes before its attempt is published.</summary>
     private SingleFileRetirement CreateRetirement() => new(DrainClosingProducersAsync,
     [
-        SingleFileRetirement.RetainAttempt(() => RetireSynchronous(() => _worldPanelCollapse?.Dispose())),
+        SingleFileRetirement.RetainAttempt(() => RetireSynchronous(() => _worldPanelRail?.Dispose())),
+        SingleFileRetirement.RetainAttempt(() => RetireSynchronous(() => _worldExportPane?.Dispose())),
         SingleFileRetirement.RetainAttempt(() => RetireSynchronous(() => _npcListCollapse?.Dispose())),
         SingleFileRetirement.RetainAttempt(() => RetireSynchronous(() => _npcSidePanelCollapse?.Dispose())),
         SingleFileRetirement.RetainAttempt(() => RetireSynchronous(ClassicActorPanel.Dispose)),
@@ -287,26 +289,28 @@ public sealed partial class SingleFileTab : UserControl, IDisposable, IAsyncDisp
         NpcSceneViewer.AttachRenderSession(new BethesdaViewerRenderSession12());
         UpdatePresentationActivity();
         WorldMapControl.BeforeNavigate += WorldMap_BeforeNavigate;
-        // World-map right panel: seed the Settings and Export tabs with the default (2D) viewer's
-        // panels and select Settings (SelectorBar has no XAML default-selection attribute).
+        // World-map right panel: seed the Settings section with the default (2D) viewer's panel; the Export
+        // section lists that view's export types (an inspected object's cell is not a selected cell); its icon
+        // rail (SetupCollapsiblePanels) opens the pane on Settings.
         WorldSettingsPresenter.Content = WorldMapControl.SettingsPanel;
-        WorldExportPresenter.Content = WorldMapControl.ExportPanel;
-        WorldPanelSelector.SelectedItem = WorldPanelSettingsItem;
+        _worldExportPane = new WorldExportPaneController(WorldExportHost, WorldMapControl, WorldView3DControl,
+            () => _selectedWorldObject is null ? _selectedWorldCell : null);
         SetupCollapsiblePanels();
         KeyDown += SingleFileTab_KeyDown;
         Loaded += SingleFileTab_Loaded;
     }
 
     /// <summary>
-    ///     Connects the retained world and actor panels to the shared width and focus controller.
-    ///     Every panel starts open; toggles and resized widths survive navigation in this document
-    ///     only, without reading or writing persisted application preferences.
+    ///     Connects the world pane to its icon rail and the actor panels to the shared width and focus
+    ///     controller. Every panel starts open; toggles and resized widths survive navigation in this
+    ///     document only, without reading or writing persisted application preferences.
     /// </summary>
     private void SetupCollapsiblePanels()
     {
-        _worldPanelCollapse = new SharedPanelCollapseController(
-            WorldRightPanelColumn, WorldRightSplitter, WorldRightPanelContent,
-            WorldRightCollapsedStrip, CollapseWorldPanelButton, ExpandWorldPanelButton);
+        _worldPanelRail = new WorldPanelRailController(WorldPanelRail, WorldRightPanelColumn, WorldRightSplitter,
+            WorldRightPanelContent, CollapseWorldPanelButton, WorldPanelTitle,
+            WorldSettingsHost, WorldInspectionHost, WorldExportHost);
+        _worldPanelRail.Changed += WorldPanelRail_Changed;
         _npcListCollapse = new SharedPanelCollapseController(
             NpcListColumn, NpcLeftSplitter, NpcListPanelContent,
             NpcListCollapsedStrip, CollapseNpcListPanelButton, ExpandNpcListPanelButton);

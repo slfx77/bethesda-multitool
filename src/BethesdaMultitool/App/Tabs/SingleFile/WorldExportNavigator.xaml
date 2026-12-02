@@ -1,0 +1,79 @@
+<?xml version="1.0" encoding="utf-8"?>
+
+<UserControl
+  x:Class="BethesdaMultitool.WorldExportNavigator"
+  xmlns="http://schemas.microsoft.com/winfx/2006/xaml/presentation"
+  xmlns:x="http://schemas.microsoft.com/winfx/2006/xaml"
+  xmlns:live="using:BethesdaMultitool.Localization">
+
+  <!--  The Explore > Maps pane's Export section (owner design of December 2, 2026, targets 2 and 3). Level 1 lists one
+        "Export as …" button per export the active view supports; WorldExportPaneController shows only those. Choosing
+        one slides its panel in from the left over the list (the page's ContentThemeTransition, a Metro-style
+        drill-in), headed by a back arrow and "Export as <type>". Each type's panel ends with the Live preview check
+        box, seated in the panel's LivePreviewSlot while it is open, and its Export button. The box lives here, in the
+        host, because the viewer-owned panels are also built by the profiler hosts, which have no runtime
+        localization. The buttons are plain Buttons in a StackPanel, so there is no list row to name.  -->
+  <Grid>
+    <!--  Level 1: the export types.  -->
+    <ScrollViewer x:Name="TypeListHost" x:FieldModifier="internal" VerticalScrollBarVisibility="Auto">
+      <StackPanel Spacing="8" live:RuntimeLocalization.Uid="WorldExport_TypeList">
+        <Button x:Name="MapImagePngButton" x:FieldModifier="internal"
+                HorizontalAlignment="Stretch" HorizontalContentAlignment="Left"
+                live:RuntimeLocalization.Uid="WorldExport_MapImagePng"
+                AutomationProperties.AutomationId="Maps.ExportAsMapImagePng" />
+        <Button x:Name="RenderPngButton" x:FieldModifier="internal" Visibility="Collapsed"
+                HorizontalAlignment="Stretch" HorizontalContentAlignment="Left"
+                live:RuntimeLocalization.Uid="WorldExport_RenderPng"
+                AutomationProperties.AutomationId="Maps.ExportAsRenderPng" />
+        <Button x:Name="CellTerrainGlbButton" x:FieldModifier="internal" Visibility="Collapsed"
+                HorizontalAlignment="Stretch" HorizontalContentAlignment="Left"
+                live:RuntimeLocalization.Uid="WorldExport_CellTerrainGlb"
+                AutomationProperties.AutomationId="Maps.ExportAsCellTerrainGlb" />
+      </StackPanel>
+    </ScrollViewer>
+
+    <!--  Level 2: the chosen type's page. Re-seating TypePage as the host's content replays the slide.  -->
+    <ContentControl x:Name="TypePageHost" x:FieldModifier="internal" Visibility="Collapsed"
+                    HorizontalContentAlignment="Stretch" VerticalContentAlignment="Stretch">
+      <ContentControl.ContentTransitions>
+        <TransitionCollection>
+          <ContentThemeTransition HorizontalOffset="-80" VerticalOffset="0" />
+        </TransitionCollection>
+      </ContentControl.ContentTransitions>
+      <Grid x:Name="TypePage" x:FieldModifier="internal" RowSpacing="8">
+        <Grid.RowDefinitions>
+          <RowDefinition Height="Auto" />
+          <RowDefinition Height="*" />
+        </Grid.RowDefinitions>
+
+        <Grid ColumnSpacing="4">
+          <Grid.ColumnDefinitions>
+            <ColumnDefinition Width="Auto" />
+            <ColumnDefinition Width="*" />
+          </Grid.ColumnDefinitions>
+          <Button x:Name="BackButton" x:FieldModifier="internal"
+                  Style="{StaticResource PanelCollapseButtonStyle}" VerticalAlignment="Center"
+                  live:RuntimeLocalization.Uid="WorldExport_Back"
+                  AutomationProperties.AutomationId="Maps.ExportBack">
+            <FontIcon Glyph="&#xE72B;" FontSize="12" />
+          </Button>
+          <!--  "Export as <type>"; the controller sets the text from Resources.resw.  -->
+          <TextBlock x:Name="TypeTitle" x:FieldModifier="internal" Grid.Column="1"
+                     VerticalAlignment="Center" TextWrapping="Wrap"
+                     Style="{StaticResource BodyStrongTextBlockStyle}"
+                     AutomationProperties.HeadingLevel="Level2" />
+        </Grid>
+
+        <ContentPresenter x:Name="TypePanelPresenter" x:FieldModifier="internal" Grid.Row="1"
+                          HorizontalContentAlignment="Stretch" VerticalContentAlignment="Stretch" />
+      </Grid>
+    </ContentControl>
+
+    <!--  The one Live preview check box, parked here until a type's page opens (SeatLivePreview).  -->
+    <Border x:Name="LivePreviewParking" Visibility="Collapsed">
+      <CheckBox x:Name="LivePreviewCheckBox" x:FieldModifier="internal" IsChecked="False"
+                live:RuntimeLocalization.Uid="WorldExport_LivePreview"
+                AutomationProperties.AutomationId="Maps.ExportLivePreview" />
+    </Border>
+  </Grid>
+</UserControl>

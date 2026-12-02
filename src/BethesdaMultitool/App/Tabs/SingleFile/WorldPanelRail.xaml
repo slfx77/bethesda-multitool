@@ -1,0 +1,41 @@
+<?xml version="1.0" encoding="utf-8"?>
+
+<UserControl
+  x:Class="BethesdaMultitool.WorldPanelRail"
+  xmlns="http://schemas.microsoft.com/winfx/2006/xaml/presentation"
+  xmlns:x="http://schemas.microsoft.com/winfx/2006/xaml"
+  xmlns:live="using:BethesdaMultitool.Localization">
+
+  <!--  The Explore > Maps right pane's icon rail (owner design of December 2, 2026, target 1): always visible on the
+        pane's outer edge, one toggle per section, top to bottom Settings (palette), Inspection (pointer), Export
+        (export arrow); glyphs of their own, not the settings expanders'. Pure declarative XAML:
+        WorldPanelRailController sets every IsChecked and answers every flip. Each toggle is a tab stop that Space or
+        Enter operates (Up and Down also move between them), reports its state through the UI Automation Toggle
+        pattern, and takes its name, tooltip and help text from Resources.resw through its Uid.  -->
+  <Border Style="{StaticResource CollapsedPanelStripStyle}">
+    <StackPanel Spacing="4" XYFocusKeyboardNavigation="Enabled"
+                live:RuntimeLocalization.Uid="WorldPanel_Rail">
+      <ToggleButton x:Name="SettingsToggle" x:FieldModifier="internal"
+                    Width="36" Height="36" MinWidth="0" Padding="0"
+                    Background="Transparent" BorderThickness="0"
+                    live:RuntimeLocalization.Uid="WorldPanel_SettingsToggle"
+                    AutomationProperties.AutomationId="Maps.SettingsToggle">
+        <FontIcon Glyph="&#xE790;" FontSize="16" />
+      </ToggleButton>
+      <ToggleButton x:Name="InspectionToggle" x:FieldModifier="internal"
+                    Width="36" Height="36" MinWidth="0" Padding="0"
+                    Background="Transparent" BorderThickness="0"
+                    live:RuntimeLocalization.Uid="WorldPanel_InspectionToggle"
+                    AutomationProperties.AutomationId="Maps.InspectionToggle">
+        <FontIcon Glyph="&#xE8B0;" FontSize="16" />
+      </ToggleButton>
+      <ToggleButton x:Name="ExportToggle" x:FieldModifier="internal"
+                    Width="36" Height="36" MinWidth="0" Padding="0"
+                    Background="Transparent" BorderThickness="0"
+                    live:RuntimeLocalization.Uid="WorldPanel_ExportToggle"
+                    AutomationProperties.AutomationId="Maps.ExportToggle">
+        <FontIcon Glyph="&#xEDE1;" FontSize="16" />
+      </ToggleButton>
+    </StackPanel>
+  </Border>
+</UserControl>

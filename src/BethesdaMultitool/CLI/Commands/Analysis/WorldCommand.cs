@@ -218,7 +218,7 @@ public static class WorldCommand
 
         RenderCellDetails(cell, worldspaceName);
         await SelectedViewCli.WriteProvenanceAsync(selected, exportGlbPath, cancellationToken);
-        HandleTerrainMeshExport(cell, exportGlbPath);
+        await HandleTerrainMeshExportAsync(cell, exportGlbPath, cancellationToken);
         RenderPlacedObjects(cell, resolver);
     }
 
@@ -405,7 +405,12 @@ public static class WorldCommand
         AnsiConsole.WriteLine();
     }
 
-    private static void HandleTerrainMeshExport(CellRecord cell, string? exportGlbPath)
+    /// <summary>
+    ///     Writes the cell's runtime terrain mesh through the export the Maps pane's "Export as GLB (cell terrain)" also
+    ///     uses (<see cref="CellTerrainGlbExport" />), which replaces an existing file only with a complete one.
+    /// </summary>
+    private static async Task HandleTerrainMeshExportAsync(
+        CellRecord cell, string? exportGlbPath, CancellationToken cancellationToken)
     {
         if (exportGlbPath == null)
         {
@@ -414,10 +419,10 @@ public static class WorldCommand
 
         if (cell.RuntimeTerrainMesh != null)
         {
-            TerrainGlbExporter.Export(
-                cell.RuntimeTerrainMesh,
-                cell.GridX ?? 0, cell.GridY ?? 0,
-                exportGlbPath);
+            await CellTerrainGlbExport.WriteAsync(
+                new CellTerrain(cell.RuntimeTerrainMesh, cell.GridX ?? 0, cell.GridY ?? 0),
+                exportGlbPath,
+                cancellationToken);
             AnsiConsole.MarkupLine(
                 "[green]Terrain mesh exported to:[/] {0} ({1} vertices)",
                 Markup.Escape(exportGlbPath), RuntimeTerrainMesh.VertexCount);
