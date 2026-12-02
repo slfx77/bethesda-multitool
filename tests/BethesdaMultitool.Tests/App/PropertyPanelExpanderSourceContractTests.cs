@@ -33,6 +33,13 @@ public sealed class PropertyPanelExpanderSourceContractTests
         SourceContract.AssertContainsIgnoringWhitespace("Grid.SetColumnSpan(expander, 5);", row);
         Assert.Equal(3, SourceContract.CountOccurrences(row, "IsHitTestVisible = false"));
 
+        var subItems = SourceContract.Extract(panel, "private static Grid BuildSubItemsGrid(",
+            "private static void AddMultiColumnSubItem(");
+        SourceContract.AssertOrderIgnoringWhitespace(subItems,
+            "if (sub.LinkedFormId is > 0 && sub.IsExpandable && sub.SubItems is { Count: > 0 })",
+            "AddExpandableRow(subItemsGrid, sub, ref subRow, bands, callbacks, innerBands);", "continue;",
+            "if (IsValueOnlyCode(sub))");
+
         var expander = SourceContract.ReadAppSource("PropertyRowExpander.cs");
         SourceContract.AssertContainsIgnoringWhitespace("IExpandCollapseProvider", expander);
         SourceContract.AssertContainsIgnoringWhitespace(

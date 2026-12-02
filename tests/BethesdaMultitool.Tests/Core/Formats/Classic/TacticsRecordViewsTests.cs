@@ -180,9 +180,26 @@ public sealed class TacticsRecordViewsTests
         Assert.Equal(3, triggers.TotalCount);
         Assert.True(PropertySectionLayout.ShowsCount(triggers));
         Assert.Equal(MissionTriggerNames, triggers.SubItems!.Select(item => item.Name));
-        Assert.Equal("If Always, then Set Variable", triggers.SubItems![0].Value);
-        Assert.Equal("If nothing, then nothing", triggers.SubItems![2].Value);
-        Assert.All(triggers.SubItems!, item => Assert.NotNull(item.LinkedFormId));
+        var expected = records.GenericRecords.Where(record => record.RecordType == TacticsTriggerRecords.RecordType)
+            .OrderBy(record => (int)record.Fields[TacticsTriggerRecords.OrderField]!).ToList();
+        for (var i = 0; i < expected.Count; i++)
+        {
+            var item = triggers.SubItems![i];
+            Assert.True(item.IsExpandable);
+            Assert.False(item.IsExpandedByDefault);
+            Assert.Empty(item.Value);
+            var link = Named(item.SubItems!, "Open trigger record");
+            Assert.Equal(expected[i].FormId, link.LinkedFormId);
+        }
+
+        var first = triggers.SubItems![0].SubItems!;
+        Assert.Equal("1", Named(first, "Conditions").Value);
+        Assert.Equal("1", Named(first, "Actions").Value);
+        Assert.Equal(string.Empty, Named(first, "Always").Value);
+        Assert.Equal("Variable: CVAR_M01_DONE; Value: TRUE", Named(first, "Set Variable").Value);
+        var last = triggers.SubItems![2].SubItems!;
+        Assert.Equal("0", Named(last, "Conditions").Value);
+        Assert.Equal("0", Named(last, "Actions").Value);
 
         var templates = Named(rows, "Templates");
         Assert.Equal(2, templates.TotalCount);
