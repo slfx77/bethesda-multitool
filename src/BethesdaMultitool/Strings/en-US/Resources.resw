@@ -393,6 +393,19 @@
   </data>
   <data name="Status_ReadingBattlespireConversations" xml:space="preserve"><value>Reading the conversations of this install's talk tables and levels...</value></data>
   <data name="Status_ReadingTacticsSpeech" xml:space="preserve"><value>Reading the speech of this install's missions...</value></data>
+  <data name="Dialogue_Daggerfall_Reading" xml:space="preserve"><value>Reading this install's quest conversations...</value></data>
+  <data name="Dialogue_Daggerfall_ReadFailed" xml:space="preserve"><value>Could not read quest conversations. {0}</value></data>
+  <data name="Dialogue_Daggerfall_UnknownRelease" xml:space="preserve"><value>Quest conversations have not been verified for this executable.</value></data>
+  <data name="Dialogue_Daggerfall_NoQuestFiles" xml:space="preserve"><value>This install has no loose quest files.</value></data>
+  <data name="Dialogue_Daggerfall_NoOffers" xml:space="preserve"><value>No readable load-time quest offers were found in this install.</value></data>
+  <data name="Dialogue_Daggerfall_Offer" xml:space="preserve"><value>Quest offer</value></data>
+  <data name="Dialogue_Daggerfall_Accept" xml:space="preserve"><value>Accept</value></data>
+  <data name="Dialogue_Daggerfall_Decline" xml:space="preserve"><value>Decline</value></data>
+  <data name="Dialogue_Daggerfall_OnLoad" xml:space="preserve"><value>When the quest loads</value></data>
+  <data name="Dialogue_Daggerfall_QuestRecord" xml:space="preserve"><value>Quest record</value></data>
+  <data name="Dialogue_Daggerfall_MessageId" xml:space="preserve"><value>Message number</value></data>
+  <data name="Dialogue_Daggerfall_Condition" xml:space="preserve"><value>When</value></data>
+  <data name="Dialogue_Daggerfall_Alternatives" xml:space="preserve"><value>{0} written alternatives</value></data>
   <data name="Empty_RunAnalysisForDialogues" xml:space="preserve">
     <value>Run analysis on an ESM or DMP file to view dialogues</value>
   </data>
