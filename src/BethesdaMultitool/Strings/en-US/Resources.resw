@@ -1355,6 +1355,9 @@
   <data name="ClassicRecord_WorldPixelId" xml:space="preserve"><value>World pixel ID</value></data>
   <data name="ClassicRecord_WorldSize" xml:space="preserve"><value>World size</value></data>
   <data name="ClassicRecord_Yes" xml:space="preserve"><value>Yes</value></data>
+  <data name="Dialogue_Daggerfall_DemoNoSteps" xml:space="preserve"><value>No quest questions or topics were found in this demo.</value></data>
+  <data name="Dialogue_Daggerfall_DemoQuestion" xml:space="preserve"><value>Question</value></data>
+  <data name="Dialogue_Daggerfall_DemoWhenState" xml:space="preserve"><value>When state {0} is on</value></data>
   <data name="TacticsRecord_Actions" xml:space="preserve"><value>Actions</value></data>
   <data name="TacticsRecord_ActorTemplate" xml:space="preserve"><value>Actor template</value></data>
   <data name="TacticsRecord_Byte1" xml:space="preserve"><value>Stored byte 1</value></data>

@@ -57,7 +57,13 @@ internal sealed class DaggerfallDialogueView(DialogueTreeResult tree, FormIdReso
                 "0C89487DC2E08F5A811C548D509D873FC7C868C6AB5B191CDCA087CCFF4C1BEA" => DaggerfallQbnBuild.Release107,
                 _ => (DaggerfallQbnBuild?)null
             };
-            if (build is { } known)
+            if (digest == "46A09D11930E79455839F5BAC3B9EA043D24FF9FE32750BBB0221891767AF975" ||
+                digest == "A80723517F6116E7F9ED9C9E123754874026E480B67EED47151016D5C8F825EA")
+            {
+                conversations.AddRange(DaggerfallDemoConversations.Read(dataRoot, cancellationToken));
+                emptyKey = "Dialogue_Daggerfall_DemoNoSteps";
+            }
+            else if (build is { } known)
             {
                 var quests = DaggerfallQuestFile.EnumerateNames(dataRoot);
                 emptyKey = quests.Count == 0 ? "Dialogue_Daggerfall_NoQuestFiles" : "Dialogue_Daggerfall_NoOffers";
