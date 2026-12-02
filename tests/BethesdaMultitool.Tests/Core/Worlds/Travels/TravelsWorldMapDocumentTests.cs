@@ -76,12 +76,18 @@ public sealed class TravelsWorldMapDocumentTests
     /// <summary>The floor-plan layer's label when every map has a picture, as a literal.</summary>
     private const string FloorPlansLabel = "Floor plans";
 
-    /// <summary>The seven layer identities in drawing order, as literals.</summary>
+    /// <summary>The in-game map layer's label when every map has a picture, as a literal.</summary>
+    private const string InGameMapLabel = "In-game map (game colors)";
+
+    /// <summary>The eight layer identities in drawing order, as literals.</summary>
     private static readonly string[] LayerIds =
     [
-        "travels.footprints", "travels.interior", "travels.unopened-links", "travels.passages", "travels.doorways",
-        "travels.objects", "travels.maps"
+        "travels.footprints", "travels.interior", "travels.game-map", "travels.unopened-links", "travels.passages",
+        "travels.doorways", "travels.objects", "travels.maps"
     ];
+
+    /// <summary>The layers the in-game map supersedes while it is shown, as literals: the floor plans.</summary>
+    private static readonly string[] InGameMapSupersedes = ["travels.interior"];
 
     /// <summary>The seven legend categories in ordinal order, as literals.</summary>
     private static readonly string[] CategoryIds =
@@ -102,14 +108,23 @@ public sealed class TravelsWorldMapDocumentTests
     private static readonly (byte R, byte G, byte B, byte A) SpecialPixel = (64, 200, 208, 255);
     private static readonly (byte R, byte G, byte B, byte A) PersonPixel = (240, 176, 64, 255);
 
+    // The games' own in-game map colors, as literals (TRAVELS-3D javap/stormhold/e.txt 2713-2798, javap/dawnstar/e.txt
+    // 3018-3074): rock black, open white, a chest or person blue, the special cell 0xCC00FF.
+    private static readonly (byte R, byte G, byte B, byte A) GameRockPixel = (0, 0, 0, 255);
+    private static readonly (byte R, byte G, byte B, byte A) GameOpenPixel = (255, 255, 255, 255);
+    private static readonly (byte R, byte G, byte B, byte A) GameObjectPixel = (0, 0, 255, 255);
+    private static readonly (byte R, byte G, byte B, byte A) GameSpecialPixel = (204, 0, 255, 255);
+
     /// <summary>
     ///     The document: the layout's frame (cells, 144 world units a cell, shared with the scenes), the bounds of
     ///     every footprint, the 35-cell slot
-    ///     grid with no labels, the seven-category legend, the seven layers in drawing order, the floor plans second
-    ///     (37 opaque pictures, no shape, no marker, no group, shown by default), the doorways, the objects and the maps
-    ///     carrying markers (74, 6 and 37, the domain counting all 117: a picture adds no target; the objects are the
-    ///     hub's 6 people, since the synthetic install holds no object table). Control: a layer with a group or a
-    ///     streamed source would make the PNG export move its grid or refuse the document.
+    ///     grid with no labels, the seven-category legend, the eight layers in drawing order, the floor plans second
+    ///     (37 opaque pictures, no shape, no marker, no group, shown by default), the in-game map third (37 opaque
+    ///     pictures, no shape, no marker, no group, hidden by default, superseding the floor plans while shown), the
+    ///     doorways, the objects and the maps carrying markers (74, 6 and 37, the domain counting all 117: a picture
+    ///     adds no target; the objects are the hub's 6 people, since the synthetic install holds no object table).
+    ///     Control: a layer with a group or a streamed source would make the PNG export move its grid or refuse the
+    ///     document; the in-game map, marker-less and in no group, keeps the grid after the passages.
     /// </summary>
     [Fact]
     public async Task Document_HasTheLayoutsFrameLayersAndGrid()
@@ -144,6 +159,19 @@ public sealed class TravelsWorldMapDocumentTests
         Assert.Null(plans.ShapeSource);
         Assert.Null(plans.MarkerSource);
         Assert.Empty(plans.SupersedesLayerIds);
+        var gameMap = Layer(document, TravelsWorldMapBuilder.GameMapLayerId);
+        Assert.Equal(InGameMapLabel, gameMap.Label);
+        Assert.False(gameMap.Visible);
+        Assert.Null(gameMap.ExclusiveGroupId);
+        Assert.Equal(InGameMapSupersedes, gameMap.SupersedesLayerIds);
+        Assert.Equal(37, gameMap.Rasters.Count);
+        Assert.All(gameMap.Rasters, static raster => Assert.Equal(MapRasterAlpha.Opaque, raster.Alpha));
+        Assert.Empty(gameMap.Shapes);
+        Assert.Empty(gameMap.Markers);
+        Assert.Null(gameMap.TileSource);
+        Assert.Null(gameMap.ViewRasterSource);
+        Assert.Null(gameMap.ShapeSource);
+        Assert.Null(gameMap.MarkerSource);
         Assert.Equal(74, Layer(document, TravelsWorldMapBuilder.DoorwaysLayerId).Markers.Count);
         Assert.Equal(6, Layer(document, TravelsWorldMapBuilder.ObjectsLayerId).Markers.Count);
         Assert.Equal(37, Layer(document, TravelsWorldMapBuilder.MapsLayerId).Markers.Count);
@@ -457,11 +485,62 @@ public sealed class TravelsWorldMapDocumentTests
     }
 
     /// <summary>
+    ///     The in-game map lies on the floor plans' footprints, one picture per map in the same order, in the games' own
+    ///     colors. Stormhold's camp: Arantamo's cell (12, 3), people-table row 0, blue; (6, 3) rock, black; (12, 14)
+    ///     open, white; the Warden's cell (9, 9) white, since a new game does not start with him visiting (the cells:
+    ///     the hub pattern, TRAVELS-3D spec/S4-town.md 2.3 and 2.4). Map 2's special cell (12, 7), value 8, 0xCC00FF.
+    ///     Dawnstar's town: Eustacia's cell (12, 6), row 4, blue; (7, 5) white; (11, 5) black (S4-town.md 1.3); map 2's
+    ///     special cell (17, 24) 0xCC00FF, no chest standing there since the install holds no object table. Controls:
+    ///     the floor plans' own pixels at the same cells are amber (240, 176, 64) and teal (64, 200, 208), so a builder
+    ///     reusing the floor plan's colors fails; (9, 9) white fails a Stormhold that marks a people table of its own
+    ///     (the game's seven rows) instead of the people the objects list. Every pin here has the same color under both
+    ///     games' rules, so this test cannot see the wrong game: <see cref="FloorPlans_OfRetailRows_AreTheGamesGrids" />
+    ///     sees Stormhold's rule handed to Dawnstar, and
+    ///     <see cref="GameMap_OfStormhold_ColorsTheCampsPeopleFromTheirRecords" /> Dawnstar's handed to Stormhold.
+    /// </summary>
+    [Fact]
+    public async Task GameMap_LiesOnTheFootprints_InTheGamesColors()
+    {
+        using var stormholdInstall = TravelsWorldTestData.StormholdJar();
+        var stormhold = await LoadResultAsync(TravelsWorldGame.Stormhold, stormholdInstall);
+        var plans = Layer(stormhold.Document, TravelsWorldMapBuilder.InteriorLayerId).Rasters;
+        var game = Layer(stormhold.Document, TravelsWorldMapBuilder.GameMapLayerId).Rasters;
+
+        Assert.Equal(37, game.Count);
+        for (var index = 0; index < game.Count; index++)
+        {
+            Assert.Equal(plans[index].Bounds, game[index].Bounds);
+            Assert.Equal((plans[index].Image.Width, plans[index].Image.Height),
+                (game[index].Image.Width, game[index].Image.Height));
+        }
+
+        Assert.Equal(GameObjectPixel, Pixel(game[0], 12, 3));
+        Assert.Equal(GameRockPixel, Pixel(game[0], 6, 3));
+        Assert.Equal(GameOpenPixel, Pixel(game[0], 12, 14));
+        Assert.Equal(GameOpenPixel, Pixel(game[0], 9, 9));
+        Assert.Equal(GameSpecialPixel, Pixel(game[1], 12, 7));
+        Assert.Equal(PersonPixel, Pixel(plans[0], 12, 3));
+        Assert.Equal(SpecialPixel, Pixel(plans[1], 12, 7));
+
+        using var dawnstarInstall = TravelsWorldTestData.DawnstarJar();
+        var dawnstar = await LoadResultAsync(TravelsWorldGame.Dawnstar, dawnstarInstall);
+        var town = Layer(dawnstar.Document, TravelsWorldMapBuilder.GameMapLayerId).Rasters;
+        Assert.Equal(37, town.Count);
+        Assert.Equal(new MapRectangle(8, 8, 19, 19), town[0].Bounds);
+        Assert.Equal(GameObjectPixel, Pixel(town[0], 12, 6));
+        Assert.Equal(GameOpenPixel, Pixel(town[0], 7, 5));
+        Assert.Equal(GameRockPixel, Pixel(town[0], 11, 5));
+        Assert.Equal(GameSpecialPixel, Pixel(town[1], 17, 24));
+    }
+
+    /// <summary>
     ///     Two rows patched to retail rows (map 2 codes (2, 3), map 3 codes (1, 4)) give the games' own grids in the
     ///     floor plans and in the inspection: Stormhold's map 2 with its special cell at (4, 21), Dawnstar's map 2 and
-    ///     its person map 3, whose special cell holds 32. Control: the wrong game's profile; the return code taken
-    ///     first (Dawnstar's map 3 catches it for certain, Stormhold's map 2 may not); a picture built from another
-    ///     map's grid.
+    ///     its person map 3, whose special cell holds 32. Dawnstar's in-game map draws that champion cell (24, 19) blue:
+    ///     Dawnstar reads bit 32 from the grid as an object, where Stormhold's rule, which reads only a dungeon's chest
+    ///     records (none here: no object table), would draw it white and the floor plan draws it amber. Control: the
+    ///     wrong game's profile; the return code taken first (Dawnstar's map 3 catches it for certain, Stormhold's map 2
+    ///     may not); a picture built from another map's grid; the in-game map drawn by the other game's rule.
     /// </summary>
     /// <param name="dawnstar">Dawnstar, else Stormhold.</param>
     [Theory]
@@ -488,6 +567,8 @@ public sealed class TravelsWorldMapDocumentTests
             Assert.Equal(PersonPixel, Pixel(plans[2], 24, 19));
             Assert.Equal(OpenPixel, Pixel(plans[2], 10, 19));
             Assert.Equal(RockPixel, Pixel(plans[2], 19, 24));
+            Assert.Equal(GameObjectPixel,
+                Pixel(Layer(result.Document, TravelsWorldMapBuilder.GameMapLayerId).Rasters[2], 24, 19));
             var map2 = DescribeMap(result, 2);
             Assert.Contains(Property("Interior generation", DawnstarMap2Generation), map2.Properties);
             Assert.Contains(Property("Interior grid", DungeonGrid(DawnstarMap2Digest)), map2.Properties);
@@ -511,8 +592,9 @@ public sealed class TravelsWorldMapDocumentTests
     /// <summary>
     ///     A map the generator refuses (map 5, replaced by the refusal of a room drawn outside the grid) gets no
     ///     picture: 36 pictures over 37 footprints, none on map 5's; the layer's label and the export's line count it;
-    ///     its inspection gives the generator's reason and no generation or grid line; the target count is unchanged.
-    ///     Control: a builder that draws an all-rock picture for a refused map, or drops the map's footprint.
+    ///     the in-game map likewise has 36 pictures, none on map 5's footprint, and its label counts it; its inspection
+    ///     gives the generator's reason and no generation or grid line; the target count is unchanged. Control: a
+    ///     builder that draws an all-rock picture for a refused map, or drops the map's footprint.
     /// </summary>
     [Fact]
     public async Task FloorPlans_ARefusedMap_KeepsItsPlainFootprintAndSaysWhy()
@@ -536,12 +618,16 @@ public sealed class TravelsWorldMapDocumentTests
         var result = TravelsWorldMapBuilder.Build(catalog.Data, catalog.Layout, catalog.Labels, interiors, objects,
             source, 0);
         var plans = Layer(result.Document, TravelsWorldMapBuilder.InteriorLayerId);
+        var gameMap = Layer(result.Document, TravelsWorldMapBuilder.GameMapLayerId);
 
         Assert.Equal(36, interiors.GeneratedCount);
         Assert.Equal(36, plans.Rasters.Count);
         Assert.DoesNotContain(plans.Rasters, static raster => raster.Bounds == new MapRectangle(0, -140, 35, 35));
+        Assert.Equal(36, gameMap.Rasters.Count);
+        Assert.DoesNotContain(gameMap.Rasters, static raster => raster.Bounds == new MapRectangle(0, -140, 35, 35));
         Assert.Equal(37, Layer(result.Document, TravelsWorldMapBuilder.FootprintsLayerId).Shapes.Count);
         Assert.Equal("Floor plans (36/37)", plans.Label);
+        Assert.Equal("In-game map (game colors, 36/37)", gameMap.Label);
         Assert.Equal("Dungeon layout with generated floor plans (36/37)",
             TravelsWorldMapBuilder.ExportLabel(result.Document));
         var details = DescribeMap(result, 5);
@@ -553,6 +639,52 @@ public sealed class TravelsWorldMapDocumentTests
         Assert.DoesNotContain(details.Properties,
             static property => property.Key is "Interior generation" or "Interior grid" or "Objects");
         Assert.Equal(117, result.Document.Domain.TargetCount);
+    }
+
+    /// <summary>
+    ///     Stormhold's in-game map colors the camp's people from their records, never from the grid: the camp's grid,
+    ///     substituted with Arantamo's cell (12, 3) cleared from 32 to 0 (byte 19 x 12 + 3 = 231) while his record
+    ///     (people-table row 0) still stands there, draws (12, 3) blue, (0, 0, 255, 255), in the in-game map; the floor
+    ///     plan draws the substituted cell open, which shows the substitution took. Built through the public
+    ///     constructors as the refused-map test is: the hub never passes the objects' wall digest check, and its people
+    ///     come from the hub rule, not from the grid (the cells: TravelsHubPattern's camp, TRAVELS-3D spec/S4-town.md 2.3
+    ///     and 2.4). Control: a builder that hands the value rule Dawnstar (hard-coded in place of the objects' game),
+    ///     or any rule that reads a person from grid bit 32, draws (12, 3) white (255, 255, 255, 255); the rock cell
+    ///     (6, 3) stays black under every rule.
+    /// </summary>
+    [Fact]
+    public async Task GameMap_OfStormhold_ColorsTheCampsPeopleFromTheirRecords()
+    {
+        var token = TestContext.Current.CancellationToken;
+        using var install = TravelsWorldTestData.StormholdJar();
+        await using var source = TravelsWorldSource.Open(TravelsWorldGame.Stormhold, install.Root);
+        var catalog = await source.LoadCatalogResultAsync(token);
+        Assert.NotNull(catalog.Layout);
+        var built = TravelsWorldInteriors.Build(TravelsWorldGame.Stormhold, catalog.Layout.Graph, token);
+        var camp = built.Maps[0];
+        var campGrid = camp.Grid;
+        Assert.NotNull(campGrid);
+        var cells = campGrid.Cells.ToArray();
+        var arantamo = TravelsInteriorGrid.Offset(19, 12, 3);
+        Assert.Equal(231, arantamo);
+        Assert.Equal((byte)32, cells[arantamo]);
+        cells[arantamo] = 0;
+        var maps = built.Maps.ToList();
+        maps[0] = camp with { Grid = new TravelsInteriorGrid(19, cells) };
+        var interiors = new TravelsWorldInteriors(TravelsWorldGame.Stormhold, maps);
+
+        var objects = TravelsWorldObjects.Build(TravelsWorldGame.Stormhold, catalog.Layout.Graph, interiors,
+            catalog.Data.ObjectTables, token);
+        var result = TravelsWorldMapBuilder.Build(catalog.Data, catalog.Layout, catalog.Labels, interiors, objects,
+            source, 0);
+        var plan = Layer(result.Document, TravelsWorldMapBuilder.InteriorLayerId).Rasters[0];
+        var game = Layer(result.Document, TravelsWorldMapBuilder.GameMapLayerId).Rasters[0];
+
+        Assert.Contains(objects.Map(1).People, static person => (person.Row, person.X, person.Y) == (0, 12, 3));
+        Assert.Equal(new MapRectangle(8, 8, 19, 19), game.Bounds);
+        Assert.Equal(OpenPixel, Pixel(plan, 12, 3));
+        Assert.Equal(GameObjectPixel, Pixel(game, 12, 3));
+        Assert.Equal(GameRockPixel, Pixel(game, 6, 3));
     }
 
     /// <summary>

@@ -2,6 +2,7 @@ using System.Globalization;
 using System.Numerics;
 using BethesdaMultitool.Core.Formats.Travels;
 using BethesdaMultitool.Core.Formats.Travels.Generation;
+using BethesdaMultitool.Core.Games;
 using Slfx77.Multitool.Core.Inspection;
 using Slfx77.Multitool.Core.Maps;
 using Slfx77.Multitool.Core.Media;
@@ -34,13 +35,16 @@ internal sealed record TravelsWorldMapResult(
 ///         <b>Layers</b>, drawn in this order: the map footprints (a filled square per map, 35 cells a dungeon and 19
 ///         the hub, which stands centered in its slot); the floor plans (one opaque picture per map over its
 ///         footprint, one pixel a cell, the picture's row y the map's row y and its column x the map's column x: north
-///         up and east right, as <see cref="TravelsWorldFrame" /> states); the links whose shared edge no doorway pair
-///         opens (the maps touch, and the graph links them, but the engine carves a doorway on neither side or on one
-///         only); the passages (links both maps open, drawn center to center, which runs exactly along both doorway
-///         passages); the doorways as markers, each with its passage as its footprint; the monsters and chests the
-///         game's object step places and the people the hub's code and Dawnstar's champion rule place, as markers on
-///         the middles of their cells (<see cref="TravelsWorldObjects" />); the maps as markers, labeled with their
-///         names.
+///         up and east right, as <see cref="TravelsWorldFrame" /> states); the in-game map (hidden by default; one
+///         opaque picture per map over the same footprint, in the game's own map colors, <see cref="TravelsGameMap" />;
+///         while shown it supersedes the floor plans, which are then neither drawn nor hit-tested; both are plain
+///         checkboxes in no exclusive group, so the floor plans can still be hidden and the cell grid stays after the
+///         passages); the links whose shared edge no doorway pair opens (the maps touch, and the graph links them, but
+///         the engine carves a doorway on neither side or on one only); the passages (links both maps open, drawn
+///         center to center, which runs exactly along both doorway passages); the doorways as markers, each with its
+///         passage as its footprint; the monsters and chests the game's object step places and the people the hub's
+///         code and Dawnstar's champion rule place, as markers on the middles of their cells
+///         (<see cref="TravelsWorldObjects" />); the maps as markers, labeled with their names.
 ///     </para>
 ///     <para>
 ///         <b>Floor plans.</b> No data file holds a cell: a dungeon's rooms and corridors are generated at run time
@@ -48,12 +52,16 @@ internal sealed record TravelsWorldMapResult(
 ///         pictures draw the cells <see cref="TravelsWorldInteriors" /> rebuilds by the engine's own rules (clean
 ///         room: the rules are stated in a written specification and nothing is transliterated), colored by cell value
 ///         (<see cref="InteriorColor" />). A map the generator refuses gets no picture: its footprint stays plain, the
-///         layer's label counts it and its inspection says why.
+///         layer's label counts it and its inspection says why. The in-game map has no picture for such a map either,
+///         and its label counts it the same way.
 ///     </para>
 ///     <para>
 ///         <b>Not drawn</b>: dropped items and gates, which the engine makes at run time or in its view. The floor
 ///         plan pictures stay the grid right after the walls (<see cref="InteriorColor" /> draws no object bit); the
-///         objects are where the game puts them at the start, not where they are in play.
+///         objects are where the game puts them at the start, not where they are in play. The in-game map colors the
+///         chests and people as the game's map shows them for the objects this document shows (a new game, and
+///         Stormhold's groups 1 to 8 as the game places them when they open), never a monster red, and still draws no
+///         bag, item or gate.
 ///     </para>
 ///     <para>
 ///         <b>Inspection domain.</b> Source: the world source; generation: the source's; catalog identity: the layout's
@@ -68,6 +76,9 @@ internal static class TravelsWorldMapBuilder
 
     /// <summary>The floor plans.</summary>
     public const string InteriorLayerId = "travels.interior";
+
+    /// <summary>The in-game map: every map's cells in the game's own map colors (<see cref="TravelsGameMap" />).</summary>
+    public const string GameMapLayerId = "travels.game-map";
 
     /// <summary>The links no doorway pair opens.</summary>
     public const string UnopenedLinksLayerId = "travels.unopened-links";
@@ -110,6 +121,18 @@ internal static class TravelsWorldMapBuilder
 
     /// <summary>The floor-plan layer's label when every map has a picture.</summary>
     public const string InteriorLabel = "Floor plans";
+
+    /// <summary>The in-game map layer's name, from which both label forms are built.</summary>
+    private const string GameMapName = "In-game map";
+
+    /// <summary>What the in-game map layer's label says it is drawn in.</summary>
+    private const string GameMapColors = "game colors";
+
+    /// <summary>The in-game map layer's label when every map has a picture: "In-game map (game colors)".</summary>
+    public const string GameMapLabel = GameMapName + " (" + GameMapColors + ")";
+
+    /// <summary>The layers the in-game map supersedes while it is visible: the floor plans.</summary>
+    private static readonly string[] GameMapSupersedes = [InteriorLayerId];
 
     /// <summary>Rock (cell value 1).</summary>
     public static (byte R, byte G, byte B) InteriorRock { get; } = (22, 26, 33);
@@ -219,6 +242,17 @@ internal static class TravelsWorldMapBuilder
             }
         }
 
+        // The in-game map of every map that has a grid: a null grid is exactly a map whose walls were refused.
+        var gameMaps = new List<MapRaster>(layout.Maps.Count);
+        foreach (var map in layout.Maps)
+        {
+            var mapObjects = objects.Map(map.Id);
+            if (mapObjects.Grid is not null)
+            {
+                gameMaps.Add(GameMapRaster(map, objects.Game.Game, mapObjects));
+            }
+        }
+
         var unopened = new List<MapShape>();
         var passages = new List<MapShape>();
         foreach (var link in layout.Links)
@@ -249,10 +283,14 @@ internal static class TravelsWorldMapBuilder
             AddObjectMarkers(objectMarkers, map, objects.Map(map.Id));
         }
 
-        var layers = new List<MapLayer>(7)
+        var layers = new List<MapLayer>(8)
         {
             new(FootprintsLayerId, FootprintsLabel, [], footprints),
             new(InteriorLayerId, InteriorLayerLabel(plans.Count, layout.Maps.Count), plans, []),
+            new(GameMapLayerId, GameMapLayerLabel(gameMaps.Count, layout.Maps.Count), gameMaps, [], visible: false)
+            {
+                SupersedesLayerIds = GameMapSupersedes
+            },
             new(UnopenedLinksLayerId, UnopenedLinksLabel, [], unopened),
             new(PassagesLayerId, PassagesLabel, [], passages),
             new(DoorwaysLayerId, DoorwaysLabel, [], []) { Markers = doorways, MarkerStyle = DoorwayStyle },
@@ -294,6 +332,17 @@ internal static class TravelsWorldMapBuilder
         return generated == maps
             ? InteriorLabel
             : string.Create(CultureInfo.InvariantCulture, $"{InteriorLabel} ({generated}/{maps})");
+    }
+
+    /// <summary>The in-game map layer's label, with a drawn/total count when incomplete.</summary>
+    /// <param name="drawn">The maps that have a picture.</param>
+    /// <param name="maps">The maps of the layout.</param>
+    /// <returns><see cref="GameMapLabel" />, or for example "In-game map (game colors, 36/37)".</returns>
+    public static string GameMapLayerLabel(int drawn, int maps)
+    {
+        return drawn == maps
+            ? GameMapLabel
+            : string.Create(CultureInfo.InvariantCulture, $"{GameMapName} ({GameMapColors}, {drawn}/{maps})");
     }
 
     /// <summary>What a printed export says the layout picture holds.</summary>
@@ -348,6 +397,18 @@ internal static class TravelsWorldMapBuilder
         }
 
         return new MapRaster(new DecodedImage(size, size, pixels), TravelsWorldFrame.Footprint(map))
+        {
+            Alpha = MapRasterAlpha.Opaque
+        };
+    }
+
+    /// <summary>
+    ///     A map's in-game map: one opaque pixel a cell in the game's own map colors, the picture's row y and column x
+    ///     the map's own, over its footprint (<see cref="TravelsGameMap.Picture" />).
+    /// </summary>
+    private static MapRaster GameMapRaster(TravelsPlacedMap map, BethesdaGame game, TravelsMapObjects objects)
+    {
+        return new MapRaster(TravelsGameMap.Picture(game, objects), TravelsWorldFrame.Footprint(map))
         {
             Alpha = MapRasterAlpha.Opaque
         };
