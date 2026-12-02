@@ -170,16 +170,8 @@ public sealed partial class WorldMapControl
         if (result != null)
         {
             _currentDefaultWaterHeight = result.DefaultWaterHeight;
-            // Per-worldspace water tint (Shallow + Deep) sourced from the WATR record's DNAM
-            // colors. The 2D map's water overlay lerps Shallow→Deep by mask intensity so
-            // different worldspaces' waters (Potomac muddy brown vs Lake Mead clean blue,
-            // etc.) actually look different. Null when no WATR FormID, no DNAM, or DNAM has
-            // no colors — downstream falls back to the legacy solid blue.
-            var waterFormId = WaterAppearanceSelectionResolver.Resolve(null, _state.SelectedWorldspace,
-                _data.WatersByFormId, _data.Game, worldWaterCatalog: _data.WaterCatalog).WaterFormId;
-            _currentWaterPalette = waterFormId is uint wid && _data is not null
-                ? WaterColorPalette.GetOrCreate(_data, wid)
-                : null;
+            // The water look follows the selected worldspace (CurrentWaterLook keys on it): each cell's own WATR
+            // through the render cache, lit at the map's hour.
             ApplyWorldspaceSwitch();
         }
     }
@@ -300,14 +292,15 @@ public sealed partial class WorldMapControl
     }
 
     /// <summary>
-    ///     Current terrain-texture shading selection (independent VCLR + hillshade) plus the
-    ///     hillshade light direction (from the lighting control; null = the renderer's NW default).
+    ///     Current terrain-texture shading: the VCLR switch, the hill-shade diagnostic (its fixed north-west light, null
+    ///     the renderer's default) and the map's light at the chosen hour (<see cref="CurrentGroundLight" />).
     /// </summary>
     private TerrainShadingOptions CurrentTerrainShading() => new(
         _shadeVertexColors,
         _shadeHillshade,
-        _shadeHillshade ? CurrentHillshadeLightDir() : null,
-        CurrentHillshadeZScale());
+        null,
+        CurrentHillshadeZScale(),
+        CurrentGroundLight());
 
     /// <summary>
     ///     Overlay request counters, convergence flags, coverage, and deterministic metrics from the

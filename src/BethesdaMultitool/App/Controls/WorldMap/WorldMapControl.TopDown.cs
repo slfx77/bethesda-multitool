@@ -12,6 +12,9 @@ namespace BethesdaMultitool;
 /// </summary>
 public sealed partial class WorldMapControl
 {
+    // The last reason the overlay gave for drawing no water, so each new one is logged once.
+    private string? _lastTopDownWaterNote;
+
     private void RenderedObjectsCheckBox_Changed(object sender, RoutedEventArgs e)
     {
         if (_initializing) return;
@@ -246,7 +249,7 @@ public sealed partial class WorldMapControl
                     string.Create(CultureInfo.InvariantCulture,
                         $"pixels={pxW}x{pxH} showDisabled={!_hideDisabledActors} water={_showWater} "),
                     string.Create(CultureInfo.InvariantCulture,
-                        $"lighting={_hillshadeLightingEnabled} hour={_gameHour:F2}"));
+                        $"lighting={_gameLightingEnabled} hour={_gameHour:F2}"));
                 Map2DProfilerTrace.Event("topdown-request-start", requestDetail);
             }
 
@@ -259,8 +262,8 @@ public sealed partial class WorldMapControl
                 // toggles drive the 3D meshes too (snapshot — the render awaits off the UI thread).
                 hiddenCategories: new HashSet<PlacedObjectCategory>(_hiddenCategories),
                 // Drive the overlay's directional lighting from the 2D map's lighting control so it
-                // matches the hillshade (off ⇒ flat shade).
-                enableLighting: _hillshadeLightingEnabled, gameHour: _gameHour,
+                // matches the ground: the game's light at the hour by default, off ⇒ the diagnostic flat shade.
+                enableLighting: _gameLightingEnabled, gameHour: _gameHour,
                 interiorCellFormId: interiorCellFormId,
                 // The map composites this over its own terrain layer, so the overlay must leave the
                 // ground transparent and contribute terrain as depth only.
@@ -301,6 +304,18 @@ public sealed partial class WorldMapControl
             _topDownWorldMinY = render.WorldMinY;
             _topDownWorldMaxY = render.WorldMaxY;
             _topDownIncomplete = !render.IsComplete;
+            // The overlay replaces the map's water layer, so a pass that drew none states why (a game whose water
+            // is not read, or a zoom with no ground depth under the water).
+            if (!string.Equals(render.WaterNotDrawnReason, _lastTopDownWaterNote, StringComparison.Ordinal))
+            {
+                if (render.WaterNotDrawnReason is { } waterNote)
+                {
+                    Core.Diagnostics.Logger.Instance.Info("World map overlay: {0}", waterNote);
+                }
+
+                _lastTopDownWaterNote = render.WaterNotDrawnReason;
+            }
+
             if (pixelMetrics is { } appliedMetrics)
             {
                 _topDownOverlayRequestId = requestId;

@@ -22,7 +22,11 @@ public sealed class WaterGridHeightLookupTests
             heights, cellSize, inclusive, -2.01f * cellSize, 3.25f * cellSize, out _));
     }
 
-    /// <summary>Preserves the highest overlapping surface at Morrowind cell edges and corners.</summary>
+    /// <summary>
+    ///     Preserves the highest overlapping surface at the edges and corners of a grid other than the default 4096
+    ///     (8192 here; Starfield's 100-unit cells take this path). Morrowind's exterior no longer does: it has one sea and
+    ///     no per-cell water (MorrowindExteriorSeaTests).
+    /// </summary>
     /// <param name="x">Query X coordinate.</param>
     /// <param name="y">Query Y coordinate.</param>
     [Theory]
@@ -30,7 +34,7 @@ public sealed class WaterGridHeightLookupTests
     [InlineData(100f, 0f)]
     [InlineData(0f, 0f)]
     [InlineData(-8192f, -8192f)]
-    public void MorrowindEdgesRetainHighestInclusiveFootprint(float x, float y)
+    public void NonDefaultGridEdgesRetainHighestInclusiveFootprint(float x, float y)
     {
         var heights = new Dictionary<(int gx, int gy), float>
         {
@@ -42,9 +46,9 @@ public sealed class WaterGridHeightLookupTests
         Assert.Equal(expected, height);
     }
 
-    /// <summary>Retains the inclusive outer edge without extending the water footprint.</summary>
+    /// <summary>Retains a non-default grid's inclusive outer edge without extending the water footprint.</summary>
     [Fact]
-    public void MorrowindWaterEndsAtTheOriginalUpperEdge()
+    public void NonDefaultGridWaterEndsAtTheOriginalUpperEdge()
     {
         var heights = new Dictionary<(int gx, int gy), float> { [(-1, -1)] = -20f };
         Assert.True(WaterGridHeightLookup.TryGetHeightAt(heights, 8192f, true, 0f, 0f, out var height));
@@ -63,9 +67,9 @@ public sealed class WaterGridHeightLookupTests
         Assert.False(WaterGridHeightLookup.TryGetHeightAt(heights, 4096f, false, 0f, 0f, out _));
     }
 
-    /// <summary>Compares a populated grid with the previous direct inclusive-footprint search.</summary>
+    /// <summary>Compares a populated non-default grid with the previous direct inclusive-footprint search.</summary>
     [Fact]
-    public void IndexedMorrowindQueriesMatchThePreviousLinearFootprints()
+    public void IndexedNonDefaultGridQueriesMatchThePreviousLinearFootprints()
     {
         const float cellSize = 8192f;
         var heights = new Dictionary<(int gx, int gy), float>();

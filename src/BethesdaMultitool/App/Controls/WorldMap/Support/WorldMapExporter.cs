@@ -77,7 +77,10 @@ internal static class WorldMapExporter
         float overlayWorldMinY = 0f, float overlayWorldMaxY = 0f,
         string? companionPathToInvalidate = null,
         Action<WorldMapPngWriterPhaseTiming>? phaseObserver = null,
-        CancellationToken cancellationToken = default)
+        CancellationToken cancellationToken = default,
+        CanvasBitmap? worldWaterBitmap = null,
+        int worldWaterMinX = 0, int worldWaterMaxY = 0,
+        int worldWaterPixelWidth = 0, int worldWaterPixelHeight = 0)
     {
         using var renderTarget = CreateRenderTarget(
             mapCanvas,
@@ -148,6 +151,16 @@ internal static class WorldMapExporter
                     var bitmapY = -(worldHmMaxY + 1) * cellWorldSize;
                     ds.DrawImage(worldHeightmapBitmap,
                         new Rect(bitmapX, bitmapY, bitmapWorldW, bitmapWorldH));
+                }
+
+                // 1a. The game-look world water layer over an analysis layer, as the live map draws it
+                //     (WorldMapOverviewRenderer step 2b; the layer itself is built water-free).
+                if (worldWaterBitmap is not null && worldWaterPixelWidth > 0 && worldWaterPixelHeight > 0)
+                {
+                    var waterScale = cellWorldSize / HmGridSize;
+                    ds.DrawImage(worldWaterBitmap,
+                        new Rect(worldWaterMinX * cellWorldSize, -(worldWaterMaxY + 1) * cellWorldSize,
+                            worldWaterPixelWidth * waterScale, worldWaterPixelHeight * waterScale));
                 }
 
                 // 1b. Rendered-meshes overlay (top-down 3D render) over the terrain, below grid + markers.

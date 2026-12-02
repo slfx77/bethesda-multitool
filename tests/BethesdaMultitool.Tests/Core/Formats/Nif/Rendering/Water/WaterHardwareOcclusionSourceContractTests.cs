@@ -110,6 +110,21 @@ public sealed class WaterHardwareOcclusionSourceContractTests
             "_water!.Render(viewProj, cylinder, captureRenderOrigin)");
         Assert.Contains("target.BindColorReadOnlyDepth(cmd);", captureBranch,
             StringComparison.Ordinal);
+
+        // The 2D map's top-down overlay (sweep item R2): its collaborator binds the read-only DSV, then moves the
+        // depth to the sampled state, and the pass hands the depth over before the water draw.
+        var topDownDepth = SourceContract.ReadAppSource("TopDownWaterDepth.cs");
+        var waterPass = SourceContract.Extract(topDownDepth,
+            "public bool TryBeginWaterPass(", "public void EndWaterPass(");
+        SourceContract.AssertOrder(waterPass,
+            "target.BindColorReadOnlyDepth(cmd);",
+            "cmd.ResourceBarrierTransition(target.DepthResource, ResourceStates.DepthWrite, SampledDepthState);");
+        var topDown = SourceContract.ReadAppSource("WorldView3DControl.TopDown.cs");
+        SourceContract.AssertOrder(topDown,
+            "_topDownWaterDepth.TryBeginWaterPass(cmd, target)",
+            "_water.SetOrthographicSceneDepth(waterDepthIndex,",
+            "_water.RenderAtTime(viewProj, cylinder, default, 0f, isPerspectiveProjection: false);",
+            "_topDownWaterDepth.EndWaterPass(cmd, target);");
     }
 
     /// <summary>Reads the portable production factory that constructs every water pipeline variant.</summary>

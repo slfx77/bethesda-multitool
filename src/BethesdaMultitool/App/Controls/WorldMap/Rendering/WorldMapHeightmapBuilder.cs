@@ -2,6 +2,7 @@ using System.Numerics;
 using BethesdaMultitool.Core.Formats.Esm.Models;
 using BethesdaMultitool.Core.Formats.Esm.Models.Records.World;
 using BethesdaMultitool.Core.WorldData;
+using BethesdaMultitool.Core.WorldData.Water;
 using Microsoft.Graphics.Canvas;
 using Microsoft.Graphics.Canvas.UI.Xaml;
 
@@ -34,12 +35,9 @@ internal static class WorldMapHeightmapBuilder
                 WorldMapLayerRenderer.RenderVertexColors(activeCells, currentDefaultWaterHeight, showWater, cache)),
             WorldMapLayer.TerrainRegions => Wrap(canvas,
                 WorldMapLayerRenderer.RenderTerrainRegions(activeCells, currentDefaultWaterHeight, showWater, cache)),
-            // The TerrainTextures layer is rendered per-cell at the call site (see
-            // WorldMapControl.EnsureHeightmapBitmap); this branch is only reached when no
-            // Textures BSA is available and we fall back to the regions view.
-            WorldMapLayer.TerrainTextures => Wrap(canvas,
-                WorldMapLayerRenderer.RenderTerrainTexturesRegionsFallback(
-                    activeCells, currentDefaultWaterHeight, showWater, cache)),
+            // The TerrainTextures layer is rendered per-cell at the call site; it reaches here only when no landscape
+            // texture loads, and is then refused (WorldMapTextureBlitter.NoPaletteReason), not drawn as regions.
+            WorldMapLayer.TerrainTextures => null,
             // Hillshade parameters MUST come from the caller, not from RenderSlope's defaults. The
             // defaults are DefaultLightDir and DefaultZScale (0.02), which is calibrated for a
             // 4096-unit cell; the live map passes ZScaleForCellSize(_cellSize) instead. Letting the
@@ -102,11 +100,11 @@ internal static class WorldMapHeightmapBuilder
         bool showWater,
         WorldRenderCache? cache = null,
         int pixelsPerCell = WorldMapLayerRenderer.TexturePixelsPerCell,
-        WaterColorPalette? waterPalette = null)
+        MapWaterLook? water = null)
     {
         pixelsPerCell = WorldMapLayerRenderer.NormalizeTexturePixelsPerCell(pixelsPerCell);
         var perCell = WorldMapLayerRenderer.RenderTerrainTexturesPerCell(
-            activeCells, palette, currentDefaultWaterHeight, showWater, cache, pixelsPerCell, waterPalette);
+            activeCells, palette, currentDefaultWaterHeight, showWater, cache, pixelsPerCell, water);
         if (perCell is null) return null;
 
         var result = new Dictionary<(int gx, int gy, int pixelsPerCell), CanvasBitmap>(perCell.Count);

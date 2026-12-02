@@ -151,7 +151,10 @@ public sealed record WaterSurfaceParams(
     float ModernUnknown2 = 0f,
     float ModernUnknown3 = 0f,
     float ModernUnknown4 = 0f,
-    float ModernUnknown5 = 0f) : IReflectedEsmModel
+    float ModernUnknown5 = 0f,
+    // FO3/FNV DNAM@160 ReflectionHDRMult. WATER000 scales its reflection by max(0.1 * this, 1)
+    // (water_fnv.frag.hlsl:253-261); 0 when the DNAM does not carry it, which gives the same factor 1.
+    float ReflectionHdrMult = 0f) : IReflectedEsmModel
 {
     /// <summary>
     ///     Fallback when a record has no full 196-byte DNAM (proto/test water, or a worldspace whose
@@ -187,8 +190,8 @@ public sealed record WaterSurfaceParams(
 /// <summary>
 ///     Shared decode of a WATR record's visual appearance — the three DNAM colors, the NNAM
 ///     noise/normal-map path, and the <see cref="WaterSurfaceParams" /> shading parameters —
-///     consumed by both the 2D map water overlay (<c>WaterColorPalette</c> delegates here) and the
-///     3D <c>WaterRenderer12</c>.
+///     consumed by both the 2D map's water (<c>WorldRenderCache.GetWaterAppearance</c>, shaded by
+///     <c>ZenithWater</c>) and the 3D <c>WaterRenderer12</c>.
 ///     <para>
 ///         The DNAM colors are packed uint32s where, per the decompile of
 ///         <c>TESWaterSystem::UpdateWaterShaderProperties</c>, the bytes map to RGB as
@@ -457,7 +460,8 @@ public sealed record WaterAppearance(
             ModernUnknown2: ExtractFloat(props, "ModernUnknown2", def.ModernUnknown2),
             ModernUnknown3: ExtractFloat(props, "ModernUnknown3", def.ModernUnknown3),
             ModernUnknown4: ExtractFloat(props, "ModernUnknown4", def.ModernUnknown4),
-            ModernUnknown5: ExtractFloat(props, "ModernUnknown5", def.ModernUnknown5));
+            ModernUnknown5: ExtractFloat(props, "ModernUnknown5", def.ModernUnknown5),
+            ReflectionHdrMult: ExtractFloat(props, "ReflectionHDRMult", def.ReflectionHdrMult));
     }
 
     private static WaterNoiseLayer ExtractLayer(

@@ -70,11 +70,16 @@ internal static class HeightmapRenderer
         return ComputeHeightmapData(cells, defaultWaterHeight, cache, includeHiddenLandWater: showWater);
     }
 
-    /// <summary>The 2D map's untinted water color: the heightmap overlay and the CLI preview.</summary>
+    /// <summary>
+    ///     The analysis water tint's colour (the Heightmap, Vertex colors, Regions and Slope layers and the CLI world
+    ///     preview): an analysis tint, not the game's water. No game draws this colour; the map's game-look water is
+    ///     <c>MapWaterLook</c>.
+    /// </summary>
     internal const byte WaterR = 30, WaterG = 55, WaterB = 120;
 
     /// <summary>
-    ///     Computes grayscale heightmap and water mask from a list of cells.
+    ///     Computes grayscale heightmap and water mask from a list of cells. The mask is the analysis water tint's
+    ///     (180 below the water, box-blurred), not the game's water.
     ///     Stage 1 of the two-stage pipeline. Can be called from a background thread. A kept cell's hidden quadrants
     ///     show its water at full coverage. With <paramref name="includeHiddenLandWater" /> (a caller that draws the
     ///     water from this mask) a cell the engine hides whole whose water it keeps
@@ -357,8 +362,8 @@ internal static class HeightmapRenderer
     }
 
     /// <summary>
-    ///     Applies color tint and water overlay to grayscale heightmap data.
-    ///     Stage 2 of the two-stage pipeline. Fast enough for UI thread (no height recalculation).
+    ///     Applies color tint and the analysis water tint (<see cref="WaterR" />, not the game's water) to grayscale
+    ///     heightmap data. Stage 2 of the two-stage pipeline. Fast enough for UI thread (no height recalculation).
     /// </summary>
     internal static byte[] ApplyTintAndWater(
         byte[] grayscale, byte[] waterMask, int width, int height,
@@ -403,7 +408,8 @@ internal static class HeightmapRenderer
     }
 
     /// <summary>
-    ///     Applies a 3x3 box blur to the water mask to smooth hard binary edges.
+    ///     Applies a 3x3 box blur to the analysis tint's water mask. No game blurs its water edge: this belongs to the
+    ///     analysis tint only, never to the game-look water.
     /// </summary>
     internal static void BlurWaterMask(byte[] mask, int width, int height)
     {

@@ -5,7 +5,7 @@ using Microsoft.UI.Dispatching;
 namespace BethesdaMap2DProfiler;
 
 /// <summary>
-///     Same-geometry A/B gate for the 2D lighting control: flat lighting, enabled noon, and enabled
+///     Same-geometry A/B gate for the 2D lighting control: the default lit noon, the diagnostic flat shade, and lit
 ///     midnight must retain geometry coverage while producing materially different pixels and luma.
 /// </summary>
 internal sealed class TopDownLightingScenario : TopDownScenarioBase
@@ -18,28 +18,28 @@ internal sealed class TopDownLightingScenario : TopDownScenarioBase
     {
         await PrepareExteriorAsync(control, queue);
 
-        // Lighting is off by default. This initial converged capture is the flat-shaded A frame.
-        var flat = await WaitForQuiescentAsync(
+        // The map is lit at noon by default (owner decision of December 2). This initial converged capture is frame A.
+        var noon = await WaitForQuiescentAsync(
             control, queue,
             IsConverged,
             ConvergenceTimeout,
-            "flat-lighting overlay convergence");
-        AssertNonempty(flat, "flat-lighting overlay");
-        AssertReferenceGeometry(flat, "flat-lighting overlay");
-        LogSnapshot("lighting-off", flat);
-
-        await UiAsync(queue, () => control.Profiler_SetLighting(true, 12f));
-        var noon = await WaitForNewConvergedRenderAsync(
-            control, queue, flat, "enabled-noon overlay");
-        AssertNonempty(noon, "enabled-noon overlay");
-        AssertReferenceGeometry(noon, "enabled-noon overlay");
-        AssertStableGeometryCoverage(flat, noon, "lighting off -> enabled noon");
-        AssertMaterialColorChange(flat, noon, "lighting off -> enabled noon");
+            "default noon overlay convergence");
+        AssertNonempty(noon, "default noon overlay");
+        AssertReferenceGeometry(noon, "default noon overlay");
         LogSnapshot("lighting-on-hour-12", noon);
+
+        await UiAsync(queue, () => control.Profiler_SetLighting(false, 12f));
+        var flat = await WaitForNewConvergedRenderAsync(
+            control, queue, noon, "diagnostic flat-shade overlay");
+        AssertNonempty(flat, "diagnostic flat-shade overlay");
+        AssertReferenceGeometry(flat, "diagnostic flat-shade overlay");
+        AssertStableGeometryCoverage(noon, flat, "enabled noon -> lighting off");
+        AssertMaterialColorChange(noon, flat, "enabled noon -> lighting off");
+        LogSnapshot("lighting-off", flat);
 
         await UiAsync(queue, () => control.Profiler_SetLighting(true, 0f));
         var midnight = await WaitForNewConvergedRenderAsync(
-            control, queue, noon, "enabled-midnight overlay");
+            control, queue, flat, "enabled-midnight overlay");
         AssertNonempty(midnight, "enabled-midnight overlay");
         AssertReferenceGeometry(midnight, "enabled-midnight overlay");
         AssertStableGeometryCoverage(flat, midnight, "lighting off -> enabled midnight");
@@ -50,6 +50,6 @@ internal sealed class TopDownLightingScenario : TopDownScenarioBase
 
         Logger.Instance.Info(
             "Scenario(topdown-lighting): PASS — same geometry retained stable coverage while " +
-            "off/noon/midnight hashes and mean luma changed materially.");
+            "noon/off/midnight hashes and mean luma changed materially.");
     }
 }

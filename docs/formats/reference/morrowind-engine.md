@@ -213,37 +213,51 @@ another reference file (the table in CLAUDE.md lists them).
   or north row keeps its first-pass (or an older) border blend, fading to the default where the neighbour is not loaded,
   until the grid moves; BMT draws every cell with its neighbours loaded. Nor a deleted LTEX: BMT still resolves a VTEX
   index to it, where the engine draws the default (no master deletes one). VHGT and VNML are read only under LAND DATA
-  bit 0x01 and VCLR only under 0x02 (0x4caf40); no master stores one without its bit, and BMT reads them whatever the
-  bits (Tes3LandParser). A LAND without heights keeps the template every block is reset to first (0x4cbdf0 from
-  0x4ca3c0): flat at Z -2048, far under the sea. 104 master LANDs have no heights: 98 in Morrowind.esm (17 in the ocean
-  column at grid x 23, most of the rest in rows y -19 to -8) and 6 in Bloodmoon.esm. BMT builds no heightmap for them
-  (Tes3RecordParser), so it draws no ground there.
+  bit 0x01 and VCLR only under 0x02 (0x4caf40); no master stores one without its bit. A LAND without heights keeps the
+  template every block is reset to first (0x4cbdf0 from 0x4ca3c0): flat at Z -2048, far under the sea. 104 master LANDs
+  have no heights: 98 in Morrowind.esm (17 in the ocean column at grid x 23, most of the rest in rows y -19 to -8) and 6
+  in Bloodmoon.esm. BMT follows both bits and draws such a land flat at -2048 (`Tes3LandDraft.Reads`, `DrawnHeights`;
+  pinned by Tes3CellWaterTests).
 - **Morrowind exterior sea** (2026-12-01; Morrowind.exe Steam, SHA-256
   `eac72e1b3524ee0012d080d3c2e2e00e401464e41ee54f9afd6aaaadf2c221f5`, read with REA and Ghidra 12.1.4 and re-derived by
   an adversarial second reader; `Multitool.Shared/TestOutput/foundation-tools/morrowind-land-re/water/`). The sea is one
   Water Node of flat tiles at local Z 0 (0x51e240; the pixel-shader lake 0x51deb0 shares the node), placed by 0x51ba20
   at the player's cell centre with Z the constant -1.0 (0xbf800000 at 0x51ba5d). Only a loaded interior replaces it
-  (0x51ba6f): an interior cell's water level at +0x90, or 0.0 for one that behaves like an exterior (0x4e28b0); a
-  cell without the has-water flag 0x02 culls the sea. So in an exterior the sea is at Z -1 and an exterior cell's own
-  water height is never read; SetWaterLevel and ModWaterLevel write -1 again there (0x505770 opcodes 0x191 and 0x192).
-  Land and sea share one ancestor, worldRoot (zero translation, unit scale, 0x417880): the Water Node is its child, and
-  every node between it and a land square (WorldLandscapeRoot, the cell root from 0x4133a0, the block nodes from
-  0x412bf0) has Z translation 0. The frame clears before the world (0x6cc780 with 7, in 0x41c400) and not again before
-  the sea, which draws in its own camera Click after the world on the same depth buffer (0x51c550). On the plain path
-  its states are depth test LESSEQUAL, no depth write, SRCALPHA / INVSRCALPHA and no bias (0x51d790, 0x6b82a0); its
-  alpha is ini [Water] World Alpha (0x421100). Land at exactly Z 0 therefore draws over the sea (given enough depth
-  precision; the near plane and depth format were not read): 179 land triangles of the masters lie exactly at 0, 21 of
-  them by the Seyda Neen lighthouse in cell (-2, -10), where a sea at 0 tied the land and showed through it. BMT: the
-  TES3 exterior worldspace's default water height (`Tes3RecordParser.MorrowindExteriorSeaHeight`), which the 3D water,
-  the 2D map and the captures read; the 3D water still wins an exact tie (GreaterEqual), as the game's later LESSEQUAL
-  pass does. The 2D map's high-resolution water mask keeps its 8-unit shoreline band (`WorldRenderCache`, a BMT
-  stylisation), so it still tints land below Z 7, the Seyda Neen patch included. Pinned by
-  Tes3ParsingTests.BuildWorldspaces_SeedsTheEnginesExteriorSeaHeight. Not modelled: an exterior cell's WHGT still
-  overrides the sea in BMT (none in the masters); the pixel-shader lake (0x65d6b0) writes depth, swaps the blend factors
-  (INVSRCALPHA / SRCALPHA) and draws once with depth bias 3 (0x65dc00); and the interior water level. The engine's rule
-  (`water/` section 4): a cell's level starts at 0.0 (0x4db500); the loader 0x4bd670 ORs the has-water flag 0x02 into an
-  exterior's or a behave-like-exterior cell's flags; Load 0x4dcbb0 reads INTV (an int32, made a float) and WHGT (a
-  float) in file order, the later winning, only for an interior without 0x80; a later record without either keeps the
-  earlier level, and a later record that makes an interior 0x80 zeroes it. BMT reads WHGT only and draws no water
-  without it, so Morrowind.esm's interiors, which store INTV (193 with the has-water flag), draw no water, and the five
-  Tribunal Mournhold cells that behave like exteriors (flags 0x87, no water field) do not get the sea at 0.0.
+  (0x51ba6f): an interior cell's water level at +0x90, or 0.0 for one that behaves like an exterior (0x4e28b0); a cell
+  without the has-water flag 0x02 culls the sea. So in an exterior the sea is at Z -1 and an exterior cell's own water
+  height is never read; SetWaterLevel and ModWaterLevel write -1 again there (0x505770 opcodes 0x191 and 0x192). Land
+  and sea share one ancestor, worldRoot (zero translation, unit scale, 0x417880): the Water Node is its child, and every
+  node between it and a land square (WorldLandscapeRoot, the cell root from 0x4133a0, the block nodes from 0x412bf0) has
+  Z translation 0. The frame clears before the world (0x6cc780 with 7, in 0x41c400) and not again before the sea, which
+  draws in its own camera Click after the world on the same depth buffer (0x51c550). On the plain path its states are
+  depth test LESSEQUAL, no depth write, SRCALPHA / INVSRCALPHA and no bias (0x51d790, 0x6b82a0); its alpha is ini
+  [Water] World Alpha (0x421100). Land at exactly Z 0 therefore draws over the sea (given enough depth precision; the
+  near plane and depth format were not read): 179 land triangles of the masters lie exactly at 0, 21 of them by the
+  Seyda Neen lighthouse in cell (-2, -10), where a sea at 0 tied the land and showed through it. BMT: the TES3 exterior
+  worldspace's default water height (`Tes3RecordParser.MorrowindExteriorSeaHeight`); the water catalog gives the
+  exterior world that sea (`WorldWaterSelection.SeaHeight`) and every exterior cell reports it, while the 3D view draws
+  it once, not per cell (`WorldSpatialIndex` adds no per-cell quad under a sea): as the game's tile lattice
+  (`MorrowindSeaLattice`, `MorrowindExteriorSea`, from Morrowind.ini [Water] read as the engine reads it,
+  `MorrowindWaterIni`: half tile = 12288 / SurfaceTileCount by integer division, repeats = max(1, half tile /
+  (TileTextureDivisor x frame width)), TileTextureDivisor taken as its leading integer, so the shipped ini's 10 and
+  "4.75" give 2456-unit tiles and a 1228-unit texture period, anchored at the camera's cell as the game anchors at the
+  player's), covering BMT's draw distance (the game covers its loaded 3 x 3 grid: the allowed draw-distance increase),
+  with no depth bias; the 3D water still wins an exact tie (GreaterEqual), as the game's later LESSEQUAL pass does. The
+  2D map draws the same sea from above (`MapWaterLook`, `MorrowindSeaSurface`): frame 00 at the lattice UV with a fixed
+  anchor (cell 0, 0) so the static map does not shift while panning, at World Alpha, lit by the map's hour, wherever the
+  drawn ground (`DrawnTerrainSurface`, the native 65 grid on the game's triangles) lies at or below the sea and over
+  every grid with no CELL or LAND; no shoreline band, blur or fixed coverage. Pinned by
+  Tes3ParsingTests.BuildWorldspaces_SeedsTheEnginesExteriorSeaHeight, MorrowindWaterIniTests, MorrowindSeaLatticeTests,
+  MorrowindSeaCatalogTests, MorrowindExteriorSeaTests and WorldSpatialIndex3DTests. Interiors (`water/` section 4): a
+  cell's level starts at 0.0 (0x4db500); the loader 0x4bd670 ORs the has-water flag 0x02 into an exterior's or a
+  behave-like-exterior cell's flags; Load 0x4dcbb0 reads INTV (an int32, made a float) and WHGT (a float) in file order,
+  the later winning, only for an interior without 0x80; a later record without either keeps the earlier level, and a
+  later record that makes an interior 0x80 zeroes it. Morrowind.esm stores INTV (193 interiors with the has-water flag),
+  Tribunal and Bloodmoon WHGT. BMT follows this (`Tes3CellWater`: the parser reads both in order, keeps a level only on
+  an interior, gives a behave-like-exterior interior the has-water flag and 0.0, and the 3D view and water catalog place
+  a flooded interior that never stored a level at 0.0; pinned by Tes3CellWaterTests). An exterior keeps its stored flags
+  in BMT, where the bit decides nothing. Not modelled: the pixel-shader lake (0x65d6b0) writes depth, swaps the blend
+  factors (INVSRCALPHA / SRCALPHA) and draws once with depth bias 3 (0x65dc00); a CELL whose flags do not fit a byte,
+  which the loader reports corrupt and makes an interior; the sea's light (BMT's shader keeps its labelled stand-in, the
+  lights affecting the Water Node not read); SurfaceTexture and SurfaceFrameCount (BMT loads water00 to water31);
+  Vivec's canal water, a NIF shape with its own material that BMT still draws with the sea's look.

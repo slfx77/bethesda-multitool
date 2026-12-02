@@ -288,4 +288,22 @@ internal sealed class TerrainTextureResolver12 : IDisposable
     {
         return !string.IsNullOrWhiteSpace(texturePath) && _textureResolver.Exists(texturePath);
     }
+
+    /// <summary>
+    ///     The stored top-level width of <paramref name="texturePath" />, decoded through the resolver the cache streams
+    ///     from (its decode cache keeps the payload for the upload); null when the texture does not resolve or cannot
+    ///     be read. Morrowind's sea lattice needs frame 00's width (MorrowindSeaLattice).
+    /// </summary>
+    internal int? TryGetStoredWidth(string texturePath)
+    {
+        try
+        {
+            return _textureResolver.GetTexture(texturePath) is { Width: > 0 } payload ? payload.Width : null;
+        }
+        catch (Exception ex) when (ex is IOException or InvalidDataException or UnauthorizedAccessException or
+                                       NotSupportedException)
+        {
+            return null;
+        }
+    }
 }

@@ -10,6 +10,7 @@ using BethesdaMultitool.Core.Formats.Esm.Terrain;
 using BethesdaMultitool.Core.Formats.Nif.Rendering.Textures;
 using BethesdaMultitool.Core.Orchestration;
 using BethesdaMultitool.Core.WorldData;
+using BethesdaMultitool.Core.WorldData.Water;
 
 namespace BethesdaMultitool;
 
@@ -133,7 +134,7 @@ internal static class WorldMapLayerRenderer
             }
         }
 
-        if (showWater) WorldMapWaterRenderer.OverlayWater(rgba, waterMask, width, height);
+        if (showWater) WorldMapWaterRenderer.OverlayAnalysisWaterTint(rgba, waterMask, width, height);
         return new LayerBitmap(rgba, width, height, minX, maxY);
     }
 
@@ -166,7 +167,7 @@ internal static class WorldMapLayerRenderer
             }
         }
 
-        if (showWater) WorldMapWaterRenderer.OverlayWater(rgba, waterMask, width, height);
+        if (showWater) WorldMapWaterRenderer.OverlayAnalysisWaterTint(rgba, waterMask, width, height);
         return new LayerBitmap(rgba, width, height, minX, maxY);
     }
 
@@ -183,7 +184,7 @@ internal static class WorldMapLayerRenderer
         List<CellRecord> cellSource, LandscapeTexturePalette palette,
         float? defaultWaterHeight, bool showWater,
         out int pixelsPerCell,
-        WorldRenderCache? cache = null, WaterColorPalette? waterPalette = null,
+        WorldRenderCache? cache = null, MapWaterLook? water = null,
         int targetLongEdge = 2048, int maxDimension = 8192,
         TerrainShadingOptions shading = default)
     {
@@ -243,7 +244,7 @@ internal static class WorldMapLayerRenderer
                     // without terrain gets no default-texture tile. The full cellByGrid index keeps the neighbor blend.
                     if (!WorldMapViewportMath.HasTerrainData(cell)) return;
                     var bytes = WorldMapTextureBlitter.RenderTerrainTextureCellOverview(
-                        cell, palette, defaultWaterHeight, showWater, cache, ppc, cellByGrid, waterPalette, shading);
+                        cell, palette, defaultWaterHeight, showWater, cache, ppc, cellByGrid, water, shading);
                     if (bytes is null) return;
                     LandQuadrants.FillHiddenPixels(bytes, ppc, 0, 0, ppc, cell.HiddenLandQuadrants, HiddenAsMissing);
                     WorldMapCellBlitter.BlitCellRgbaBlock(rgba, width, bytes, ppc, imgCellX * ppc, imgCellY * ppc);
@@ -271,15 +272,17 @@ internal static class WorldMapLayerRenderer
     ///     time by the caller. This per-cell architecture avoids the giant-bitmap path's
     ///     GPU max-texture-size cliff on large worldspaces (WastelandNV is 128 cells wide;
     ///     a single bitmap at TexturePixelsPerCell=132 exceeds the typical 16384 px GPU limit).
-    ///     Returns null when no cells produced any pixels.
+    ///     Returns null when no cells produced any pixels. With the water drawn, Morrowind's sea also fills the grids of
+    ///     <paramref name="seaRange" /> that hold no CELL (an export tile's rectangle).
     /// </summary>
     internal static Dictionary<(int gx, int gy), byte[]>? RenderTerrainTexturesPerCell(
         List<CellRecord> cellSource, LandscapeTexturePalette palette,
         float? defaultWaterHeight, bool showWater,
         WorldRenderCache? cache = null,
         int pixelsPerCell = TexturePixelsPerCell,
-        WaterColorPalette? waterPalette = null,
-        TerrainShadingOptions shading = default)
+        MapWaterLook? water = null,
+        TerrainShadingOptions shading = default,
+        (int MinGx, int MaxGx, int MinGy, int MaxGy)? seaRange = null)
     {
         pixelsPerCell = NormalizeTexturePixelsPerCell(pixelsPerCell);
         palette.Preload(cellSource);
@@ -287,32 +290,29 @@ internal static class WorldMapLayerRenderer
         var result = new Dictionary<(int gx, int gy), byte[]>();
         foreach (var cell in EnumerateCellsWithGrid(cellSource))
         {
-            // A cell the engine hides whole shows only the water it keeps over it (EngineCellWater), as the live tiles
-            // do; a cell that drops it shows nothing.
-            if (showWater && LandQuadrants.AllHidden(cell.HiddenLandQuadrants))
+            // Drawn terrain only, as in the aggregate above. A cell the engine hides whole shows only the water it keeps
+            // over it (EngineCellWater), and Morrowind's sea lies under a CELL without LAND, as the live tiles draw
+            // them; any other such cell shows nothing.
+            if (!WorldMapViewportMath.HasTerrainData(cell))
             {
-                var hiddenCellWater = BuildCellWaterTile(cell, defaultWaterHeight, pixelsPerCell, cache, cellByGrid,
-                    waterPalette);
-                if (hiddenCellWater is not null)
+                if (showWater &&
+                    BuildCellWaterTile(cell, defaultWaterHeight, pixelsPerCell, cache, water) is { } waterOnly)
                 {
-                    result[(cell.GridX.GetValueOrDefault(), cell.GridY.GetValueOrDefault())] = hiddenCellWater;
+                    result[(cell.GridX.GetValueOrDefault(), cell.GridY.GetValueOrDefault())] = waterOnly;
                 }
 
                 continue;
             }
 
-            // Drawn terrain only, as in the aggregate above.
-            if (!WorldMapViewportMath.HasTerrainData(cell)) continue;
             var bytes = WorldMapTextureBlitter.RenderTerrainTextureCellOverview(
-                cell, palette, defaultWaterHeight, showWater, cache, pixelsPerCell, cellByGrid, waterPalette, shading);
+                cell, palette, defaultWaterHeight, showWater, cache, pixelsPerCell, cellByGrid, water, shading);
             if (bytes is null) continue;
             LandQuadrants.FillHiddenPixels(bytes, pixelsPerCell, 0, 0, pixelsPerCell, cell.HiddenLandQuadrants,
                 HiddenAsTransparent);
             // A kept cell's water covers its hidden quadrants: the live view's premultiplied water tile over them.
             if (showWater && (cell.HiddenLandQuadrants & LandQuadrants.All) != 0)
             {
-                var hiddenWater = BuildCellWaterTile(cell, defaultWaterHeight, pixelsPerCell, cache, cellByGrid,
-                    waterPalette);
+                var hiddenWater = BuildCellWaterTile(cell, defaultWaterHeight, pixelsPerCell, cache, water);
                 if (hiddenWater is not null)
                 {
                     LandQuadrants.CopyHiddenPixels(hiddenWater, bytes, pixelsPerCell, cell.HiddenLandQuadrants);
@@ -320,6 +320,18 @@ internal static class WorldMapLayerRenderer
             }
 
             result[(cell.GridX!.Value, cell.GridY!.Value)] = bytes;
+        }
+
+        if (showWater && water is not null && seaRange is { } range)
+        {
+            foreach (var (gx, gy) in WorldMapWaterRenderer.OpenSeaGrids(water, range.MinGx, range.MaxGx, range.MinGy,
+                         range.MaxGy, cellSource, int.MaxValue))
+            {
+                if (water.BuildOpenSeaTile(gx, gy, pixelsPerCell) is { } sea)
+                {
+                    result[(gx, gy)] = sea;
+                }
+            }
         }
 
         return result.Count == 0 ? null : result;
@@ -345,15 +357,16 @@ internal static class WorldMapLayerRenderer
         float? defaultWaterHeight,
         WorldRenderCache? cache,
         int pixelsPerCell,
-        WaterColorPalette? waterPalette = null,
+        MapWaterLook? water = null,
         TerrainShadingOptions shading = default,
+        IReadOnlyList<(int Gx, int Gy)>? openSeaGrids = null,
         [EnumeratorCancellation] CancellationToken ct = default)
     {
         pixelsPerCell = NormalizeTexturePixelsPerCell(pixelsPerCell);
 
         // Warm the landscape-texture tile cache off-thread so the per-pixel Sample() paths in
-        // the parallel workers take the no-lock fast paths. The water palette holds two RGB
-        // tuples (no I/O), so there's nothing to preload there.
+        // the parallel workers take the no-lock fast paths. The water look holds its own sea frame (loaded once with
+        // the look), so there's nothing to preload there.
         await palette.PreloadAsync(cellSource).ConfigureAwait(false);
 
         // Build the (gx, gy) → CellRecord index and the materialized cell list in one pass.
@@ -404,28 +417,23 @@ internal static class WorldMapLayerRenderer
                                 ? null
                                 : WorldMapTextureBlitter.RenderTerrainTextureCellOverview(
                                     cell, palette, defaultWaterHeight, showWater: false, cache, pixelsPerCell,
-                                    cellByGrid, waterPalette, shading);
+                                    cellByGrid, water, shading);
+                            var waterTile = BuildCellWaterTile(cell, defaultWaterHeight, pixelsPerCell, cache, water);
                             if (bytes is not null)
                             {
                                 LandQuadrants.FillHiddenPixels(bytes, pixelsPerCell, 0, 0, pixelsPerCell,
                                     cell.HiddenLandQuadrants, HiddenAsTransparent);
-                                var water = BuildCellWaterTile(
-                                    cell, defaultWaterHeight, pixelsPerCell, cache, cellByGrid, waterPalette);
                                 channel.Writer.TryWrite(new TerrainTextureCellResult(
-                                    cell.GridX!.Value, cell.GridY!.Value, pixelsPerCell, bytes, water));
+                                    cell.GridX!.Value, cell.GridY!.Value, pixelsPerCell, bytes, waterTile));
                             }
-                            else if (LandQuadrants.AllHidden(cell.HiddenLandQuadrants))
+                            else if (waterTile is not null)
                             {
-                                // A cell the engine hides whole still shows the water it keeps (EngineCellWater): a
-                                // transparent terrain tile under its water tile. A cell that drops it yields no tile.
-                                var hiddenCellWater = BuildCellWaterTile(
-                                    cell, defaultWaterHeight, pixelsPerCell, cache, cellByGrid, waterPalette);
-                                if (hiddenCellWater is not null)
-                                {
-                                    channel.Writer.TryWrite(new TerrainTextureCellResult(
-                                        cell.GridX.GetValueOrDefault(), cell.GridY.GetValueOrDefault(), pixelsPerCell,
-                                        new byte[pixelsPerCell * pixelsPerCell * 4], hiddenCellWater));
-                                }
+                                // A cell the engine hides whole still shows the water it keeps (EngineCellWater), and
+                                // Morrowind's sea lies under a CELL without LAND: a transparent terrain tile under its
+                                // water tile. Any other cell without drawn terrain yields no tile.
+                                channel.Writer.TryWrite(new TerrainTextureCellResult(
+                                    cell.GridX.GetValueOrDefault(), cell.GridY.GetValueOrDefault(), pixelsPerCell,
+                                    new byte[pixelsPerCell * pixelsPerCell * 4], waterTile));
                             }
                         }
                         catch (OperationCanceledException)
@@ -441,6 +449,25 @@ internal static class WorldMapLayerRenderer
 
                         return ValueTask.CompletedTask;
                     }).ConfigureAwait(false);
+
+                // Morrowind's sea under the grids that hold no CELL (it reads none, map-3.md section 5): a transparent
+                // terrain tile under an open-sea tile, so the sea fills the whole view.
+                if (water is not null && openSeaGrids is { Count: > 0 })
+                {
+                    await Parallel.ForEachAsync(openSeaGrids,
+                        new ParallelOptions { MaxDegreeOfParallelism = workers, CancellationToken = ct },
+                        (grid, innerCt) =>
+                        {
+                            innerCt.ThrowIfCancellationRequested();
+                            if (water.BuildOpenSeaTile(grid.Gx, grid.Gy, pixelsPerCell) is { } sea)
+                            {
+                                channel.Writer.TryWrite(new TerrainTextureCellResult(grid.Gx, grid.Gy, pixelsPerCell,
+                                    new byte[pixelsPerCell * pixelsPerCell * 4], sea));
+                            }
+
+                            return ValueTask.CompletedTask;
+                        }).ConfigureAwait(false);
+                }
             }
             finally
             {
@@ -590,9 +617,6 @@ internal static class WorldMapLayerRenderer
                 RenderVertexColorsForCell(cell, defaultWaterHeight, showWater, cache),
             WorldMapLayer.TerrainRegions =>
                 RenderTerrainRegionsForCell(cell, defaultWaterHeight, showWater, cache),
-            // No-palette fallback (no Textures BSA next to the ESM): regions stand in for textures.
-            WorldMapLayer.TerrainTextures =>
-                RenderTerrainRegionsForCell(cell, defaultWaterHeight, showWater, cache),
             // Slope is the one terrain-derived layer whose shading reaches across the cell boundary, so it
             // needs the neighbour index (else the hillshade replicates this cell's own edge and the
             // one-sided edge normals draw a grid seam at every cell border — Bug 4), plus the light
@@ -652,7 +676,7 @@ internal static class WorldMapLayerRenderer
             }
         }
 
-        WorldMapWaterRenderer.ApplyCellWaterOverlay(rgba, cell, defaultWaterHeight, showWater, cache: cache);
+        WorldMapWaterRenderer.ApplyAnalysisWaterTint(rgba, cell, defaultWaterHeight, showWater, cache);
         return rgba;
     }
 
@@ -702,16 +726,6 @@ internal static class WorldMapLayerRenderer
 
         return index;
     }
-
-    /// <summary>
-    ///     Regions-only fallback used when no Textures BSA is available next to the ESM. Goes
-    ///     through the single-bitmap path so the caller doesn't need to special-case the
-    ///     no-palette scenario.
-    /// </summary>
-    internal static LayerBitmap? RenderTerrainTexturesRegionsFallback(
-        List<CellRecord> cellSource, float? defaultWaterHeight, bool showWater,
-        WorldRenderCache? cache = null)
-        => RenderTerrainRegions(cellSource, defaultWaterHeight, showWater, cache);
 
     internal static LayerBitmap? RenderSlope(
         List<CellRecord> cellSource, float? defaultWaterHeight, bool showWater,
@@ -793,14 +807,14 @@ internal static class WorldMapLayerRenderer
                     }
 
                     if (terrain.HeightAt(px, HmGridSize - 1 - py) >= waterH.Value) continue;
-                    waterMask[imgY * width + imgX] = 180;
+                    waterMask[imgY * width + imgX] = DecodedTerrainCell.FullWaterCoverage;
                 }
             }
         }
 
         HeightmapRenderer.FillWaterOnlyCells(waterMask, width, minX, maxY, waterOnly);
         HeightmapRenderer.BlurWaterMask(waterMask, width, height);
-        if (showWater) WorldMapWaterRenderer.OverlayWater(rgba, waterMask, width, height);
+        if (showWater) WorldMapWaterRenderer.OverlayAnalysisWaterTint(rgba, waterMask, width, height);
         return new LayerBitmap(rgba, width, height, minX, maxY);
     }
 
@@ -925,7 +939,7 @@ internal static class WorldMapLayerRenderer
             WorldMapCellBlitter.FillCellWhite(rgba, HmGridSize, imgCellX: 0, imgCellY: 0);
         }
 
-        WorldMapWaterRenderer.ApplyCellWaterOverlay(rgba, cell, defaultWaterHeight, showWater, cache: cache);
+        WorldMapWaterRenderer.ApplyAnalysisWaterTint(rgba, cell, defaultWaterHeight, showWater, cache);
         return rgba;
     }
 
@@ -951,7 +965,7 @@ internal static class WorldMapLayerRenderer
 
         var rgba = new byte[HmGridSize * HmGridSize * 4];
         WorldMapCellBlitter.BlitTerrainRegionsToCell(rgba, HmGridSize, winners, imgCellX: 0, imgCellY: 0);
-        WorldMapWaterRenderer.ApplyCellWaterOverlay(rgba, cell, defaultWaterHeight, showWater, cache: cache);
+        WorldMapWaterRenderer.ApplyAnalysisWaterTint(rgba, cell, defaultWaterHeight, showWater, cache);
         return rgba;
     }
 
@@ -963,9 +977,10 @@ internal static class WorldMapLayerRenderer
         TerrainShadingOptions shading = default,
         IReadOnlyDictionary<(int gx, int gy), CellRecord>? textureNeighbours = null)
     {
+        // No landscape texture loads: refused (WorldMapTextureBlitter.NoPaletteReason), not drawn as regions.
         if (palette is null)
         {
-            return RenderTerrainRegionsForCell(cell, defaultWaterHeight, showWater, cache);
+            return null;
         }
 
         if (!cell.GridX.HasValue || !cell.GridY.HasValue) return null;
@@ -978,7 +993,7 @@ internal static class WorldMapLayerRenderer
         palette.Preload([cell]);
         return WorldMapTextureBlitter.RenderTerrainTextureCellOverview(
             cell, palette, defaultWaterHeight, showWater, cache,
-            NormalizeTexturePixelsPerCell(pixelsPerCell), cellByGrid: null, waterPalette: null, shading,
+            NormalizeTexturePixelsPerCell(pixelsPerCell), cellByGrid: null, water: null, shading,
             squareNeighbours: textureNeighbours);
     }
 
@@ -1018,7 +1033,7 @@ internal static class WorldMapLayerRenderer
                 heightField, hasHeight, HmGridSize, HmGridSize, lightDir, zScale);
         }
 
-        WorldMapWaterRenderer.ApplyCellWaterOverlay(rgba, cell, defaultWaterHeight, showWater, cache: cache);
+        WorldMapWaterRenderer.ApplyAnalysisWaterTint(rgba, cell, defaultWaterHeight, showWater, cache);
         return rgba;
     }
 
@@ -1048,7 +1063,7 @@ internal static class WorldMapLayerRenderer
         WorldRenderCache? cache)
     {
         var rgba = InitMissingBackground(HmGridSize, HmGridSize);
-        WorldMapWaterRenderer.ApplyCellWaterOverlay(rgba, cell, defaultWaterHeight, showWater, cache: cache);
+        WorldMapWaterRenderer.ApplyAnalysisWaterTint(rgba, cell, defaultWaterHeight, showWater, cache);
         return rgba;
     }
 
@@ -1065,78 +1080,117 @@ internal static class WorldMapLayerRenderer
     }
 
     /// <summary>
-    ///     Renders a cell's water as a STANDALONE premultiplied-alpha RGBA tile (RGB = water color ×
-    ///     coverage, A = coverage). Drawn source-over onto the water-free terrain tile it reproduces the
-    ///     old baked overlay byte-for-byte (<c>dst + (color − dst)·coverage</c>), but as its own layer
-    ///     it can be drawn AFTER the placed-object overlay (so models are occluded by water — 2D-5) and
-    ///     toggled without rebuilding the terrain cache (2D-6). Returns <c>null</c> for a dry cell.
-    ///     Premultiplied so it matches how the terrain tiles are uploaded (<c>CanvasBitmap.CreateFromBytes</c>
-    ///     default alpha mode) and blends correctly under Win2D source-over.
+    ///     A cell's game-look water as a STANDALONE premultiplied-alpha RGBA tile
+    ///     (<see cref="MapWaterLook.BuildCellTile" />: each game's water over the drawn ground at its real depth),
+    ///     drawn source-over onto the water-free terrain tile. As its own layer it can be drawn AFTER the placed-object
+    ///     overlay (so models are occluded by water, 2D-5) and toggled without rebuilding the terrain cache (2D-6).
+    ///     Returns <c>null</c> for a dry cell or one whose water the map does not draw. Premultiplied so it matches how
+    ///     the terrain tiles are uploaded (<c>CanvasBitmap.CreateFromBytes</c> default alpha mode).
     /// </summary>
     internal static byte[]? BuildCellWaterTile(CellRecord cell, float? defaultWaterHeight,
-        int pixelsPerCell, WorldRenderCache? cache,
-        IReadOnlyDictionary<(int gx, int gy), CellRecord>? cellByGrid,
-        WaterColorPalette? waterPalette)
+        int pixelsPerCell, WorldRenderCache? cache, MapWaterLook? water)
     {
-        var mask = WorldMapWaterRenderer.ComputeCellWaterMask(cell, defaultWaterHeight, pixelsPerCell, cache,
-            cellByGrid);
-        if (mask is null) return null;
-
-        var pixelCount = pixelsPerCell * pixelsPerCell;
-        var tile = new byte[pixelCount * 4];
-        if (cache is not null) waterPalette = cache.GetWaterPalette(cell, waterPalette);
-        return WorldMapWaterRenderer.WriteWaterTilePixels(tile, mask, pixelCount, waterPalette) ? tile : null;
+        return WorldMapWaterRenderer.BuildCellTile(cell, defaultWaterHeight, pixelsPerCell, cache, water);
     }
 
     /// <summary>
-    ///     Whole-worldspace standalone water layer: one premultiplied-alpha bitmap (transparent where
-    ///     dry) built from the SAME 33 px/cell coverage mask the heightmap/vertex/region/slope aggregates
-    ///     use (<see cref="HeightmapRenderer.ComputeHeightmapData" />), so it aligns with them exactly and
-    ///     also registers over the adaptive-resolution TerrainTextures aggregate (drawn scaled in world
-    ///     space). Lets every world-overview layer render water-free and draw water as one toggle-able
-    ///     pass after the rendered-models overlay — mirroring the per-cell <see cref="BuildCellWaterTile" />
-    ///     path at the zoomed-out LODs. Returns null when the worldspace has no water.
+    ///     The whole world's game-look water as one premultiplied bitmap at <see cref="HmGridSize" /> px a cell
+    ///     (transparent where dry), drawn over the textured aggregate and every other live layer after the
+    ///     rendered-models overlay: each cell's own tile (<see cref="MapWaterLook.BuildCellTile" />, the field the
+    ///     per-cell tiles draw, so the tiers agree), with nothing spilled into grids the water does not reach. The cells
+    ///     are the drawn terrain and the hidden cells whose water the engine keeps; Morrowind's sea covers every grid
+    ///     of the cells' rectangle, those without a CELL or a LAND included
+    ///     (<see cref="MapWaterLook.BuildOpenSeaTile" />).
+    ///     Null when no water is drawn.
     /// </summary>
     internal static LayerBitmap? RenderWorldWaterAggregate(
         List<CellRecord> cellSource, float? defaultWaterHeight,
-        WorldRenderCache? cache = null, WaterColorPalette? waterPalette = null)
+        WorldRenderCache? cache = null, MapWaterLook? water = null)
     {
-        // The water layer draws the water kept over a cell hidden whole, so its extent admits those cells.
-        var hm = HeightmapRenderer.ComputeHeightmapData(cellSource, defaultWaterHeight, cache,
-            includeHiddenLandWater: true);
-        if (hm == null) return null;
-        var (_, waterMask, width, height, minX, maxY) = hm.Value;
+        if (cache is null || water is null || water.NotDrawnReason is not null)
+        {
+            return null;
+        }
+
+        var byGrid = new Dictionary<(int gx, int gy), CellRecord>();
+        foreach (var (cell, _) in HeightmapRenderer.GetTerrainCells(cellSource, cache))
+        {
+            byGrid.TryAdd((cell.GridX!.Value, cell.GridY!.Value), cell);
+        }
+
+        foreach (var (cell, _) in HeightmapRenderer.GetHiddenLandWaterCells(cellSource, defaultWaterHeight, cache,
+                     cache.WaterCatalog))
+        {
+            byGrid.TryAdd((cell.GridX!.Value, cell.GridY!.Value), cell);
+        }
+
+        var sea = water.MorrowindSea is not null;
+        List<(int Gx, int Gy)> extent = sea
+            ? EnumerateCellsWithGrid(cellSource).Where(static c => !c.IsInterior && !c.IsPersistentCell)
+                .Select(static c => (c.GridX!.Value, c.GridY!.Value)).ToList()
+            : byGrid.Keys.Select(static k => (k.gx, k.gy)).ToList();
+        if (extent.Count == 0)
+        {
+            return null;
+        }
+
+        int minX = extent.Min(static g => g.Gx), maxX = extent.Max(static g => g.Gx);
+        int minY = extent.Min(static g => g.Gy), maxY = extent.Max(static g => g.Gy);
+        // The analysis heightmap's 200 M pixel raster cap (the layers this is drawn over), in long arithmetic.
+        var spanX = ((long)maxX - minX + 1) * HmGridSize;
+        var spanY = ((long)maxY - minY + 1) * HmGridSize;
+        if (spanX > 200_000_000L / spanY)
+        {
+            return null;
+        }
+
+        var width = (int)spanX;
+        var height = (int)spanY;
+
+        // The work: each admitted cell, and with the sea every grid of the rectangle (no drawn cell: the open sea, as
+        // over a CELL without LAND).
+        var jobs = new List<(int Gx, int Gy, CellRecord? Cell)>();
+        if (sea)
+        {
+            for (var gy = minY; gy <= maxY; gy++)
+            {
+                for (var gx = minX; gx <= maxX; gx++)
+                {
+                    jobs.Add((gx, gy, byGrid.GetValueOrDefault((gx, gy))));
+                }
+            }
+        }
+        else
+        {
+            foreach (var ((gx, gy), cell) in byGrid)
+            {
+                jobs.Add((gx, gy, cell));
+            }
+        }
 
         var rgba = new byte[width * height * 4];
-        if (cache?.WaterCatalog is not null && cache.WaterRecords is not null)
-        {
-            var mask = new byte[HmGridSize * HmGridSize];
-            var tile = new byte[mask.Length * 4];
-            // Preserve the aggregate's blurred edge pixels even in gaps without a CELL.
-            var anyWater = WorldMapWaterRenderer.WriteWaterTilePixels(rgba, waterMask, width * height, waterPalette);
-            // The cells the aggregate's mask covers: drawn terrain, and the hidden cells whose water the engine keeps.
-            var paletteCells = HeightmapRenderer.GetTerrainCells(cellSource, cache).Select(static item => item.Cell)
-                .Concat(HeightmapRenderer.GetHiddenLandWaterCells(cellSource, defaultWaterHeight, cache,
-                    cache.WaterCatalog).Select(static item => item.Cell));
-            foreach (var cell in paletteCells)
+        var anyWater = 0;
+        var options = new ParallelOptions { MaxDegreeOfParallelism = Math.Max(1, Environment.ProcessorCount - 2) };
+        Parallel.ForEach(jobs, options,
+            job =>
             {
-                var x = (cell.GridX!.Value - minX) * HmGridSize;
-                var y = (maxY - cell.GridY!.Value) * HmGridSize;
-                if (x < 0 || y < 0 || x + HmGridSize > width || y + HmGridSize > height) continue;
+                var tile = job.Cell is { } cell
+                    ? water.BuildCellTile(cell, cache, defaultWaterHeight, HmGridSize)
+                    : water.BuildOpenSeaTile(job.Gx, job.Gy, HmGridSize);
+                if (tile is null)
+                {
+                    return;
+                }
+
+                Volatile.Write(ref anyWater, 1);
+                var x = (job.Gx - minX) * HmGridSize;
+                var y = (maxY - job.Gy) * HmGridSize;
                 for (var row = 0; row < HmGridSize; row++)
-                    Array.Copy(waterMask, (y + row) * width + x, mask, row * HmGridSize, HmGridSize);
-                Array.Clear(tile);
-                if (!WorldMapWaterRenderer.WriteWaterTilePixels(tile, mask, mask.Length,
-                        cache.GetWaterPalette(cell, waterPalette))) continue;
-                anyWater = true;
-                for (var row = 0; row < HmGridSize; row++)
+                {
                     Array.Copy(tile, row * HmGridSize * 4, rgba, ((y + row) * width + x) * 4, HmGridSize * 4);
-            }
-            return anyWater ? new LayerBitmap(rgba, width, height, minX, maxY) : null;
-        }
-        return WorldMapWaterRenderer.WriteWaterTilePixels(rgba, waterMask, width * height, waterPalette)
-            ? new LayerBitmap(rgba, width, height, minX, maxY)
-            : null;
+                }
+            });
+        return Volatile.Read(ref anyWater) != 0 ? new LayerBitmap(rgba, width, height, minX, maxY) : null;
     }
 
     internal static int NormalizeTexturePixelsPerCell(int pixelsPerCell)

@@ -71,7 +71,7 @@ public sealed class FnvWater001SourceContractTests
 
         var renderStart = source.IndexOf("private int RenderCore(", StringComparison.Ordinal);
         var emptyReturn = source.IndexOf(
-            "if (_waterCells.Count == 0 && _nifWaterPlanes.Count == 0) return 0;",
+            "if (_waterCells.Count == 0 && _nifWaterPlanes.Count == 0 && _exteriorSea is null) return 0;",
             renderStart,
             StringComparison.Ordinal);
         Assert.True(renderStart >= 0 && emptyReturn > renderStart);

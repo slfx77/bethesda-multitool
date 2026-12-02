@@ -2,6 +2,8 @@ using System.Numerics;
 using BethesdaMultitool.Core.EsmView;
 using BethesdaMultitool.Core.Formats.Esm.Models.Records.World;
 using BethesdaMultitool.Core.Formats.Esm.Models.World;
+using BethesdaMultitool.Core.Formats.Tes3;
+using BethesdaMultitool.Core.Games;
 
 namespace BethesdaMultitool.Core.WorldData;
 
@@ -273,6 +275,13 @@ internal sealed class WorldSpatialIndex
                 }
             }
 
+            // A world whose sea lies under every cell (Morrowind, WorldWaterSelection.SeaHeight) draws that sea once, as
+            // the game's tile lattice (MorrowindExteriorSea in WaterRenderer12), not as a quad per cell.
+            if (waterSelection.SeaHeight is not null)
+            {
+                waterHeight = null;
+            }
+
             if (waterHeight is > -1e6f and < 1e6f)
             {
                 // Exterior water: one cell-sized quad at the grid origin. The OriginXY/FootprintSize
@@ -339,8 +348,11 @@ internal sealed class WorldSpatialIndex
         var chunk = index.GetOrCreateChunk(key.gx, key.gy);
         chunk.Cells.Add(new WorldSpatialCell(key, interior, index.CellCenterCanvas(key.gx, key.gy)));
 
-        // Interior water height comes from XCLW directly (no worldspace DNAM fallback).
-        var waterHeight = WorldRenderCache.ResolveEffectiveWaterHeight(interior, null);
+        // Interior water height comes from XCLW directly (no worldspace DNAM fallback); Morrowind's from INTV or WHGT,
+        // 0.0 without either or in a behave-like-exterior cell, as Morrowind.exe places it.
+        var waterHeight = data.Game == BethesdaGame.Morrowind
+            ? Tes3CellWater.InteriorLevel(interior)
+            : WorldRenderCache.ResolveEffectiveWaterHeight(interior, null);
         if (waterHeight is > -1e6f and < 1e6f && HasCredibleInteriorWater(interior, data.IsMemoryDump))
         {
             var (originXY, footprint) = ComputeInteriorWaterFootprint(interior);

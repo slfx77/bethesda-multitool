@@ -108,4 +108,68 @@ public sealed class TopDownViewProjBuilderTests
         Assert.True(cyl.Radius >= halfDiag, "radius must reach the rect corners");
         Assert.Equal(halfDiag + 100f, cyl.Radius, 2);
     }
+
+    /// <summary>
+    ///     The overlay's water reads this view's own depth back as distance (the orthographic arm of
+    ///     water_common.hlsli's LinearizeDepth, mirrored by ViewDistanceFromDepth): straight down, the distance
+    ///     from the eye is EyeHeight − z, so the column between the water and the ground under it is the
+    ///     vertical water depth. A perspective linearization of the same values is off by orders of magnitude.
+    /// </summary>
+    [Theory]
+    [InlineData(null, 0f)]
+    [InlineData(null, -2048f)]
+    [InlineData(null, 1234.5f)]
+    [InlineData(null, 30000f)]
+    [InlineData(200f, 100f)]
+    [InlineData(200f, -500f)]
+    public void ViewDistanceFromDepth_ReadsTheOrthographicDepthBackAsDistance(float? clipZ, float worldZ)
+    {
+        var vp = TopDownViewProjBuilder.BuildViewProj(0f, 1000f, 0f, 1000f, clipZ);
+        var (zNear, zFar) = TopDownViewProjBuilder.DepthRange(clipZ);
+
+        var clip = Vector4.Transform(new Vector4(500f, 500f, worldZ, 1f), vp);
+        var distance = TopDownViewProjBuilder.ViewDistanceFromDepth(clip.Z / clip.W, zNear, zFar);
+
+        Assert.Equal((double)(TopDownViewProjBuilder.EyeHeight - worldZ), distance, 0.5);
+    }
+
+    [Fact]
+    public void ViewDistanceFromDepth_GivesTheVerticalWaterColumn()
+    {
+        var vp = TopDownViewProjBuilder.BuildViewProj(-4096f, 4096f, -4096f, 4096f);
+        var (zNear, zFar) = TopDownViewProjBuilder.DepthRange();
+        var water = Vector4.Transform(new Vector4(-3000f, 2500f, 0f, 1f), vp);
+        var ground = Vector4.Transform(new Vector4(-3000f, 2500f, -60f, 1f), vp);
+
+        var column = TopDownViewProjBuilder.ViewDistanceFromDepth(ground.Z / ground.W, zNear, zFar)
+                     - TopDownViewProjBuilder.ViewDistanceFromDepth(water.Z / water.W, zNear, zFar);
+
+        Assert.Equal(60.0, column, 0.5);
+    }
+
+    [Fact]
+    public void DepthRange_IsTheRangeBuildViewProjProjectsWith()
+    {
+        Assert.Equal((1f, 2f * TopDownViewProjBuilder.EyeHeight), TopDownViewProjBuilder.DepthRange());
+        Assert.Equal((TopDownViewProjBuilder.EyeHeight - 200f, 2f * TopDownViewProjBuilder.EyeHeight),
+            TopDownViewProjBuilder.DepthRange(200f));
+        // A ceiling above the eye never pushes the near plane behind it.
+        Assert.Equal(1f, TopDownViewProjBuilder.DepthRange(2f * TopDownViewProjBuilder.EyeHeight).ZNear);
+    }
+
+    /// <summary>The trimetric view's depth reads back as distance along its forward with its own range.</summary>
+    [Fact]
+    public void TrimetricDepthReadsBackAsDistanceAlongForward()
+    {
+        var tri = TrimetricViewProjBuilder.Build(-2000f, 2000f, -2000f, 2000f, 0f, 500f);
+        Assert.Equal(1.0, tri.Forward.Length(), 1e-4);
+        var points = new[] { Vector3.Zero, new Vector3(1500f, -700f, 300f), new Vector3(-1800f, 1900f, -40f) };
+        foreach (var point in points)
+        {
+            var clip = Vector4.Transform(new Vector4(point, 1f), tri.ViewProj);
+            var distance = TopDownViewProjBuilder.ViewDistanceFromDepth(clip.Z / clip.W, tri.ZNear, tri.ZFar);
+
+            Assert.Equal(Vector3.Dot(point - tri.EyePosition, tri.Forward), distance, 1.0);
+        }
+    }
 }

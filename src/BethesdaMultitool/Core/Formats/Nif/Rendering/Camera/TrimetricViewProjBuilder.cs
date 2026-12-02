@@ -176,7 +176,7 @@ internal static class TrimetricViewProjBuilder
             right.Z, up.Z, zaxis.Z, 0f,
             -Vector3.Dot(right, eye), -Vector3.Dot(up, eye), -Vector3.Dot(zaxis, eye), 1f);
         var proj = Matrix4x4.CreateOrthographicOffCenter(minR, maxR, minU, maxU, zNear, zFar);
-        return new TrimetricView(view * proj * CameraState.ReverseZ, right, up, forward, eye);
+        return new TrimetricView(view * proj * CameraState.ReverseZ, right, up, forward, eye, zNear, zFar);
     }
 
     /// <summary>
@@ -300,12 +300,16 @@ internal static class TrimetricViewProjBuilder
     /// <param name="Up">World-space camera up — the billboard Y axis.</param>
     /// <param name="Forward">World-space direction the camera looks along.</param>
     /// <param name="EyePosition">World-space camera position, for view-dependent shading.</param>
+    /// <param name="ZNear">Orthographic near distance along <paramref name="Forward" /> (depth read back as distance).</param>
+    /// <param name="ZFar">Orthographic far distance along <paramref name="Forward" />.</param>
     internal readonly record struct TrimetricView(
         Matrix4x4 ViewProj,
         Vector3 Right,
         Vector3 Up,
         Vector3 Forward,
-        Vector3 EyePosition);
+        Vector3 EyePosition,
+        float ZNear,
+        float ZFar);
 
     /// <summary>An axis-aligned world box, with its centre.</summary>
     private readonly record struct ContentBox(

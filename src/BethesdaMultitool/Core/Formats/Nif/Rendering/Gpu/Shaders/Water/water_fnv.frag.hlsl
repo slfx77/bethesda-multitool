@@ -66,7 +66,8 @@ float4 main(PSInput input) : SV_Target
     float reflectivity = saturate(uSurface0.z);
     float specExp = max(uSurface0.w, 1.0);       // FNV VarAmounts.x (sun-specular exponent)
 
-    float3 eye = uCamPosTime.xyz - input.vWorldPos; // surface -> camera (FNV EyePos - worldPos)
+    // Surface -> camera (FNV EyePos - worldPos); an orthographic view looks along its forward at every pixel.
+    float3 eye = WaterEyeVector(input.vWorldPos);
     float distXY = length(eye.xy);
     float3 V = normalize(eye);
 
@@ -137,8 +138,7 @@ float4 main(PSInput input) : SV_Target
 #endif
         // Reconstruct the depth-writer channels: scene point along the view ray, then the slant
         // and vertical water columns between it and the surface point, in FogFar units.
-        float rayScale = sceneDist / max(waterDist, 1e-4);
-        float3 scenePoint = uCamPosTime.xyz + (input.vWorldPos - uCamPosTime.xyz) * rayScale;
+        float3 scenePoint = WaterScenePoint(input.vWorldPos, sceneDist, waterDist);
         float slantColumn = max(length(scenePoint - input.vWorldPos), 0.0);
         float verticalColumn = max(input.vWorldPos.z - scenePoint.z, 0.0);
 #if SKYRIM_OPAQUE_REFRACTION

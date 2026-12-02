@@ -97,6 +97,16 @@ internal static class MorrowindWeatherIni
     /// </summary>
     public static (List<WeatherRecord> Weathers, ClimateRecord Climate) SynthesizeFromInstall(string? pluginPath)
     {
+        return SynthesizeFromIniText(TryReadInstallIni(pluginPath) ?? VanillaClearFallback);
+    }
+
+    /// <summary>
+    ///     The text of the <c>Morrowind.ini</c> beside the install's <c>Data Files</c> directory that
+    ///     <paramref name="pluginPath" /> sits in; null when it is missing or unreadable. Shared with
+    ///     <see cref="MorrowindWaterIni" />.
+    /// </summary>
+    internal static string? TryReadInstallIni(string? pluginPath)
+    {
         try
         {
             var dataDir = Path.GetDirectoryName(pluginPath);
@@ -105,16 +115,16 @@ internal static class MorrowindWeatherIni
                 var iniPath = Path.GetFullPath(Path.Combine(dataDir, "..", "Morrowind.ini"));
                 if (File.Exists(iniPath))
                 {
-                    return SynthesizeFromIniText(File.ReadAllText(iniPath));
+                    return File.ReadAllText(iniPath);
                 }
             }
         }
         catch (Exception ex) when (ex is IOException or UnauthorizedAccessException or ArgumentException)
         {
-            // Unreadable INI — fall through to the vanilla constants.
+            // Unreadable INI: the caller falls back to its vanilla constants.
         }
 
-        return SynthesizeFromIniText(VanillaClearFallback);
+        return null;
     }
 
     /// <summary>Synthesizes from raw INI text (separated from the file probe for testability).</summary>
@@ -281,7 +291,7 @@ internal static class MorrowindWeatherIni
     }
 
     /// <summary>Case-insensitive section → (key → value) parse; `;` comments stripped.</summary>
-    private static Dictionary<string, Dictionary<string, string>> ParseSections(string iniText)
+    internal static Dictionary<string, Dictionary<string, string>> ParseSections(string iniText)
     {
         var sections = new Dictionary<string, Dictionary<string, string>>(StringComparer.OrdinalIgnoreCase);
         Dictionary<string, string>? current = null;

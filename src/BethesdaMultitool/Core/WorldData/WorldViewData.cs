@@ -9,6 +9,7 @@ using BethesdaMultitool.Core.Formats.Nif.Rendering.Effects;
 using BethesdaMultitool.Core.Formats.Nif.Rendering.Lighting;
 using BethesdaMultitool.Core.Formats.Nif.Rendering.Textures;
 using BethesdaMultitool.Core.Formats.SpeedTree;
+using BethesdaMultitool.Core.Formats.Tes3;
 using BethesdaMultitool.Core.Games;
 using BethesdaMultitool.Core.WorldData.DayNight;
 
@@ -35,6 +36,17 @@ internal sealed partial class WorldViewData
         init => _waterCatalog = value;
     }
 
+    private MorrowindWaterSettings? _morrowindWater;
+
+    /// <summary>
+    ///     Morrowind's <c>Morrowind.ini [Water]</c> as the install of <see cref="SourceFilePath" /> holds it, read once
+    ///     through the probe the weather synthesis uses (<see cref="MorrowindWaterIni.ReadFromInstall" />: the shipped
+    ///     values when no ini is found); null in every other game. The 3D water and the 2D map read it.
+    /// </summary>
+    internal MorrowindWaterSettings? MorrowindWater => Game == BethesdaGame.Morrowind
+        ? LazyInitializer.EnsureInitialized(ref _morrowindWater, () => MorrowindWaterIni.ReadFromInstall(SourceFilePath))
+        : null;
+
     public WorldRenderCache RenderCache
     {
         get
@@ -42,6 +54,13 @@ internal sealed partial class WorldViewData
             _renderCache.WaterCatalog ??= WaterCatalog;
             _renderCache.WaterRecords ??= WatersByFormId;
             _renderCache.WaterGame ??= Game;
+            // The 2D map draws each game's own surface (TerrainSurfaceTopology.ForGame, DrawnTerrainSurface) and may
+            // draw before the 3D view sets the same value; a game set on the cache first is kept.
+            if (_renderCache.Game == BethesdaGame.Unknown)
+            {
+                _renderCache.Game = Game;
+            }
+
             return _renderCache;
         }
     }

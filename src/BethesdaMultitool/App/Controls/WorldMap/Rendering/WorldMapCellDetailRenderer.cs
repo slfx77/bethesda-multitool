@@ -8,6 +8,7 @@ using BethesdaMultitool.Core.Formats.Esm.Models.Records.World;
 using BethesdaMultitool.Core.Formats.Esm.Models.World;
 using BethesdaMultitool.Core.Formats.Esm.Terrain;
 using BethesdaMultitool.Core.WorldData;
+using BethesdaMultitool.Core.WorldData.Water;
 
 namespace BethesdaMultitool;
 
@@ -68,8 +69,8 @@ internal static class WorldMapCellDetailRenderer
         }
 
         // 2a. Water layer (flat) — over the water-free cell bitmap; suppressed when the overlay is active
-        //     (it supplies height-correct water). Opacity matches the cell bitmap's 200 alpha so water and
-        //     land read equally translucent, reproducing the old baked look. Same gate as overview step 2c.
+        //     (it supplies height-correct water). Drawn as its tile holds it: the game's own opacity and colour at
+        //     each pixel's depth (MapWaterLook), with no extra factor. Same gate as overview step 2c.
         if (showWater && !overlayActive && cellWaterBitmap != null
             && selectedCell.GridX.HasValue && selectedCell.GridY.HasValue)
         {
@@ -78,8 +79,7 @@ internal static class WorldMapCellDetailRenderer
             var src = cellWaterBitmap.SizeInPixels;
             ds.DrawImage(cellWaterBitmap,
                 new Rect(wOriginX, wOriginY, cellWorldSize, cellWorldSize),
-                new Rect(0, 0, src.Width, src.Height),
-                200f / 255f);
+                new Rect(0, 0, src.Width, src.Height));
         }
 
         // 2b. Rendered-models overlay (exterior cells only — the caller passes null for interiors).
@@ -168,8 +168,16 @@ internal static class WorldMapCellDetailRenderer
                 _ => null
             };
             if (layerPixels == null) return null;
-            // Match the heightmap path's alpha so the cell grid border remains visible.
-            for (var i = 3; i < layerPixels.Length; i += 4) layerPixels[i] = 200;
+            // The analysis layers keep the heightmap path's 200 alpha. The Terrain textures ground is drawn opaque, as
+            // every game draws its ground: the cell border is drawn after the bitmap, so it stays visible on top.
+            if (layer != WorldMapLayer.TerrainTextures)
+            {
+                for (var i = 3; i < layerPixels.Length; i += 4)
+                {
+                    layerPixels[i] = 200;
+                }
+            }
+
             var dim = (int)Math.Sqrt(layerPixels.Length / 4d);
             LandQuadrants.FillHiddenPixels(layerPixels, dim, 0, 0, dim, cell.HiddenLandQuadrants,
                 HiddenAsTransparent);
@@ -239,19 +247,18 @@ internal static class WorldMapCellDetailRenderer
     /// <summary>
     ///     Builds the single-cell standalone water bitmap (premult RGBA, transparent where dry) that
     ///     <see cref="BuildCellHeightmapBitmap" /> (rendered water-free) is paired with. Reuses the same
-    ///     <see cref="WorldMapLayerRenderer.BuildCellWaterTile" /> as the overview per-cell path, at the
-    ///     cell's render resolution so it aligns with the cell bitmap. Solid-blue (no palette), matching
-    ///     the cell-detail's prior baked water. Returns null for a dry cell.
+    ///     <see cref="WorldMapLayerRenderer.BuildCellWaterTile" /> as the overview per-cell path (the game's water at
+    ///     the map's light, <paramref name="water" />), at the cell's render resolution so it aligns with the cell
+    ///     bitmap. Returns null for a dry cell or water the map does not draw.
     /// </summary>
     internal static CanvasBitmap? BuildCellWaterBitmap(
         CanvasControl canvas, CellRecord cell, float? currentDefaultWaterHeight,
-        WorldMapLayer layer = WorldMapLayer.Heightmap, WorldRenderCache? cache = null)
+        WorldMapLayer layer = WorldMapLayer.Heightmap, WorldRenderCache? cache = null, MapWaterLook? water = null)
     {
         var ppc = layer == WorldMapLayer.TerrainTextures
             ? WorldMapLayerRenderer.MaxTexturePixelsPerCell
             : HmGridSize;
-        var tile = WorldMapLayerRenderer.BuildCellWaterTile(
-            cell, currentDefaultWaterHeight, ppc, cache, cellByGrid: null, waterPalette: null);
+        var tile = WorldMapLayerRenderer.BuildCellWaterTile(cell, currentDefaultWaterHeight, ppc, cache, water);
         if (tile is null) return null;
         return CanvasBitmap.CreateFromBytes(
             canvas, tile, ppc, ppc,

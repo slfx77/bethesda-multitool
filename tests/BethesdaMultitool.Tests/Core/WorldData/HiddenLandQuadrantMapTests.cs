@@ -1,7 +1,10 @@
 using BethesdaMultitool.Core.Formats.Esm.Models.Records.World;
 using BethesdaMultitool.Core.Formats.Esm.Models.World;
 using BethesdaMultitool.Core.Formats.Esm.Terrain;
+using BethesdaMultitool.Core.Games;
 using BethesdaMultitool.Core.WorldData;
+using BethesdaMultitool.Core.WorldData.Water;
+using BethesdaMultitool.Tests.Core.WorldData.Water;
 using Xunit;
 
 namespace BethesdaMultitool.Tests.Core.WorldData;
@@ -77,41 +80,43 @@ public sealed class HiddenLandQuadrantMapTests
     }
 
     [Fact]
-    public void WaterMasks_CoverTheHiddenQuadrantsOfAKeptCell()
+    public void Water_CoversTheHiddenQuadrantsOfAKeptCell()
     {
         // Every vertex lies below the water at 0; the north-east quadrant is hidden: the cell's water covers it.
         var cell = TerrainCell(0, 0, static (_, _) => -100f);
         cell.HiddenLandQuadrants = 0x8;
         var terrain = DecodedTerrainCell.Decode(cell);
 
+        // The analysis tint's mask (the Heightmap layer and the CLI preview).
         var lowRes = Assert.IsType<byte[]>(terrain.GetLowResWaterMask(0f));
         Assert.Equal(180, lowRes[32]); // top-right: north-east
         Assert.NotEqual(0, lowRes[32 * Grid]); // bottom-left: south-west
 
-        var hiRes = Assert.IsType<byte[]>(terrain.GetHiResWaterMask(0f, 132));
-        Assert.Equal(180, hiRes[131]);
-        Assert.NotEqual(0, hiRes[131 * 132]);
+        // The game-look water (MapWaterLook): no ground is drawn under the hidden quadrant, so it is open water (the far
+        // plane); the shown quadrants have the water at depth 100 over their ground.
+        var (cache, appearance) = MapWaterLookTests.FalloutWorld();
+        var look = MapWaterLook.Create(BethesdaGame.FalloutNewVegas, MapWaterLook.UnlitSky);
+        var kept = MapWaterLookTests.TerrainCell(0, 0, static (_, _) => -100f);
+        kept.HiddenLandQuadrants = 0x8;
+        var tile = Assert.IsType<byte[]>(look.BuildCellTile(kept, cache, null, 132));
+        MapWaterLookTests.AssertPixel(
+            ZenithWater.FalloutClassic(float.PositiveInfinity, appearance, MapWaterLook.UnlitSky), tile, 131 * 4);
+        MapWaterLookTests.AssertPixel(
+            ZenithWater.FalloutClassic(100f, appearance, MapWaterLook.UnlitSky), tile, 131 * 132 * 4);
 
-        var withNeighbors = Assert.IsType<byte[]>(
-            DecodedTerrainCell.BuildLowResWaterMaskWithNeighbors(terrain, null, null, null, null, 0f));
-        Assert.Equal(180, withNeighbors[32]);
-        Assert.NotEqual(0, withNeighbors[32 * Grid]);
-
-        // Controls: wholly above the water, every mask is null (the cell drops its water).
+        // Controls: wholly above the water the cell drops its water: no analysis mask, no tile.
         var above = TerrainCell(0, 0, static (_, _) => 100f);
         above.HiddenLandQuadrants = 0x8;
-        var aboveTerrain = DecodedTerrainCell.Decode(above);
-        Assert.Null(aboveTerrain.GetLowResWaterMask(0f));
-        Assert.Null(aboveTerrain.GetHiResWaterMask(0f, 132));
-        Assert.Null(DecodedTerrainCell.BuildLowResWaterMaskWithNeighbors(aboveTerrain, null, null, null, null, 0f));
+        Assert.Null(DecodedTerrainCell.Decode(above).GetLowResWaterMask(0f));
+        var aboveKept = MapWaterLookTests.TerrainCell(0, 0, static (_, _) => 100f);
+        aboveKept.HiddenLandQuadrants = 0x8;
+        Assert.Null(look.BuildCellTile(aboveKept, cache, null, 132));
 
-        // At +4, inside the high-resolution shoreline band, the mask is built but the cell drops its water: its hidden
-        // quadrant stays dry (near miss: filling the hidden quadrants whenever a mask is built, 180).
-        var shore = TerrainCell(0, 0, static (_, _) => 4f);
+        // At +4 the cell drops its water too, so its hidden quadrant stays dry and no tile is drawn (near miss: the old
+        // 8-unit band built a mask there with a rim of water over land above the waterline).
+        var shore = MapWaterLookTests.TerrainCell(0, 0, static (_, _) => 4f);
         shore.HiddenLandQuadrants = 0x8;
-        var shoreMask = Assert.IsType<byte[]>(DecodedTerrainCell.Decode(shore).GetHiResWaterMask(0f, 132));
-        Assert.Equal(0, shoreMask[131]);
-        Assert.NotEqual(0, shoreMask[131 * 132]);
+        Assert.Null(look.BuildCellTile(shore, cache, null, 132));
     }
 
     [Fact]

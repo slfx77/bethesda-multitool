@@ -445,6 +445,14 @@ internal static class WorldTerrainNativeCaptureCommand
         {
             throw new NotSupportedException("Fallout 76 native capture supports near terrain, placed geometry and supported authored actors; --water is not supported.");
         }
+
+        // Morrowind's exterior sea is one lattice under the whole world (MorrowindExteriorSea), which the 3D view binds
+        // and this capture does not yet; its cells carry no per-cell water to draw instead, so a capture would succeed
+        // with no sea. Refused, stated, until the capture binds the sea.
+        if (game == BethesdaGame.Morrowind && includeWater)
+        {
+            throw new NotSupportedException("Morrowind native capture does not draw the exterior sea yet; --water is not supported.");
+        }
     }
 
     /// <summary>Builds physical actor winners for a standalone PC Oblivion master without recomposing its terrain.</summary>

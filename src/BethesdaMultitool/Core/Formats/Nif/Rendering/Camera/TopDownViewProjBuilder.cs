@@ -42,7 +42,18 @@ internal static class TopDownViewProjBuilder
         // GreaterEqual + depth-clear-0): higher world Z (taller geometry) lands at a LARGER clip Z,
         // so it wins the depth test. Only the Z row is touched — X/Y readback orientation is intact.
         var view = Matrix4x4.CreateTranslation(0f, 0f, -EyeHeight);
+        var (zNear, zFar) = DepthRange(clipWorldZMax);
+        var proj = Matrix4x4.CreateOrthographicOffCenter(
+            worldMinX, worldMaxX, worldMinY, worldMaxY, zNear, zFar);
+        return view * proj * CameraState.ReverseZ;
+    }
 
+    /// <summary>
+    ///     The orthographic near and far distances <see cref="BuildViewProj" /> projects with, for the water shaders
+    ///     that read this view's depth back as distance (the interior ceiling clip moves the near plane every pass).
+    /// </summary>
+    public static (float ZNear, float ZFar) DepthRange(float? clipWorldZMax = null)
+    {
         // The near plane sits at the TOP of the looking-down frustum, at world Z = EyeHeight − zNear.
         // Default zNear = 1 puts it ~EyeHeight up (nothing clipped). To clip everything above
         // clipWorldZMax, push the near plane down to that world Z: zNear = EyeHeight − clipWorldZMax.
@@ -52,9 +63,17 @@ internal static class TopDownViewProjBuilder
             zNear = MathF.Max(1f, EyeHeight - zmax);
         }
 
-        var proj = Matrix4x4.CreateOrthographicOffCenter(
-            worldMinX, worldMaxX, worldMinY, worldMaxY, zNear, 2f * EyeHeight);
-        return view * proj * CameraState.ReverseZ;
+        return (zNear, 2f * EyeHeight);
+    }
+
+    /// <summary>
+    ///     Distance from the eye along the view for a reversed-Z orthographic depth value: the projection is linear,
+    ///     ndc = 1 − (d − zNear) / (zFar − zNear), so d = zNear + (1 − ndc)(zFar − zNear). The CPU twin of the
+    ///     orthographic arm of <c>LinearizeDepth</c> in water_common.hlsli.
+    /// </summary>
+    public static float ViewDistanceFromDepth(float reversedDepth, float zNear, float zFar)
+    {
+        return zNear + (1f - reversedDepth) * (zFar - zNear);
     }
 
     /// <summary>

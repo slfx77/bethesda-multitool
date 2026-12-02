@@ -432,7 +432,11 @@ internal static class TerrainMeshBuilder
         return TerrainVertex.PackColor(colors[offset], colors[offset + 1], colors[offset + 2]);
     }
 
-    private static Vector3 ReadVertexNormal(byte[] normals, int vertexIndex)
+    /// <summary>
+    ///     A <c>VNML</c> vertex normal, signed bytes over 127, normalised (+Z when degenerate). Internal so the 2D map's
+    ///     drawn surface (<c>DrawnTerrainSurface</c>) reads the record's normals as the 3D mesh does.
+    /// </summary>
+    internal static Vector3 ReadVertexNormal(byte[] normals, int vertexIndex)
     {
         var offset = vertexIndex * 3;
         var normal = new Vector3(

@@ -146,6 +146,7 @@ public sealed partial class WorldMapControl
                 }
             }
 
+            var openSea = _showWater ? OpenSeaBrushSource() : null;
             WorldMapOverviewRenderer.DrawWorldOverview(
                 ds, _data, GetActiveCells(), _state.FilteredMarkers, spatialIndex?.CellsByGrid, spatialIndex,
                 overviewBitmap,
@@ -162,7 +163,11 @@ public sealed partial class WorldMapControl
                 worldWaterBmp, _worldWaterMinX, _worldWaterMaxY,
                 _worldWaterPixelWidth, _worldWaterPixelHeight,
                 WorldMapLayerRenderer.HeightmapPixelsPerCell,
-                coarseForLayer, coarseSpanForLayer, coarsePpcForLayer);
+                coarseForLayer, coarseSpanForLayer, coarsePpcForLayer,
+                overlayDrawsWater: _lastTopDownWaterNote is null,
+                openSeaPeriodBitmap: openSea?.Bitmap,
+                openSeaPeriod: openSea?.Period ?? 0f,
+                openSeaOrigin: openSea?.Origin ?? default);
 
             if (_showNavMesh)
             {
@@ -204,6 +209,12 @@ public sealed partial class WorldMapControl
 
         // HUD (screen-space)
         ds.Transform = System.Numerics.Matrix3x2.Identity;
+        // Where the game's water would be but is not drawn, the map says why (owner decision 3).
+        if (WaterNotDrawnNote() is { } waterNote)
+        {
+            WorldMapWaterRenderer.DrawNotDrawnNote(ds, waterNote, canvasW, canvasH);
+        }
+
         ZoomLevelText.Text = $"{_zoom:P0}";
         UpdateZoomButtons();
     }

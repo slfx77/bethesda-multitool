@@ -1,17 +1,28 @@
 using System.Numerics;
 using BethesdaMultitool.Core.Formats.Esm.Models;
+using BethesdaMultitool.Core.Formats.Esm.Models.Records.World;
 using BethesdaMultitool.Core.Formats.Nif.Rendering.Rasterization;
 using BethesdaMultitool.Core.Formats.Nif.Rendering;
 using BethesdaMultitool.Core.Formats.Nif.Rendering.Camera;
 using BethesdaMultitool.Core.Formats.Nif.Rendering.Gpu.D3D12;
 using BethesdaMultitool.Core.Formats.Nif.Rendering.Profiling;
 using BethesdaMultitool.Core.WorldData;
+using BethesdaMultitool.Core.WorldData.Water;
 
 namespace BethesdaMultitool;
 
 public sealed partial class WorldView3DControl
 {
     private float? _topDownInteriorCeilingZ;
+
+    // The overlay's own scene depth for its water pass (sweep item R2): slot, view and read-only-DSV hand-over.
+    private readonly TopDownWaterDepth _topDownWaterDepth = new();
+
+    private const string TopDownWaterNeedsGroundDepthReason =
+        "Water not drawn at this zoom: the overlay draws ground depth from 24 render pixels per cell, and the " +
+        "water is shaded by the depth of the ground beneath it.";
+
+    private const string TopDownLavaNotDrawnReason = "Lava not drawn: its look is not read from the game.";
 
     // Interior top-down overlay state: the interior currently loaded for the overlay + its converged
     // ceiling-clip world Z (the height below which the floor plan shows; null until the scene's mesh
@@ -102,6 +113,8 @@ public sealed partial class WorldView3DControl
         Matrix4x4 viewProj;
         VisibilityCylinder cylinder;
         System.Numerics.Vector3 billboardRight, billboardUp, sceneCameraForward;
+        // The orthographic near/far the water reads its depth back with (the ceiling clip moves near).
+        (float ZNear, float ZFar) depthRange;
         if (projection == TopDownProjection.Trimetric)
         {
             var (contentMinZ, contentMaxZ) = contentWorldZ ?? (0f, 0f);
@@ -123,6 +136,7 @@ public sealed partial class WorldView3DControl
             billboardRight = tri.Right;
             billboardUp = tri.Up;
             sceneCameraForward = tri.Forward;
+            depthRange = (tri.ZNear, tri.ZFar);
         }
         else
         {
@@ -133,6 +147,7 @@ public sealed partial class WorldView3DControl
             billboardRight = System.Numerics.Vector3.UnitX;
             billboardUp = System.Numerics.Vector3.UnitY;
             sceneCameraForward = -System.Numerics.Vector3.UnitZ;
+            depthRange = TopDownViewProjBuilder.DepthRange(ceilingClipZ);
         }
 
         // Reuse the offscreen target across requests; recreate only when the supersampled size
@@ -188,6 +203,28 @@ public sealed partial class WorldView3DControl
                                   || interiorCellFormId is not null
                                   || pixelsPerCell >= TopDownTerrainDepthMinPixelsPerCell;
 
+        // Water is drawn only where the game's water is read (owner decision of December 2: Fallout 4,
+        // Fallout 76 and Starfield draw none in the 2D map until it is) and only over ground depth this pass
+        // draws: each game's shader shades by the water column it reads from that depth, and with no ground
+        // depth (the overview gate above) the plane would cover dry land as bottomless water.
+        var waterGame = _data?.Game ?? Core.Games.BethesdaGame.Unknown;
+        // A lava WATR is not drawn either: its look (the shaders' lava branch) is BMT's, not read, as the 2D water
+        // refuses it (MapWaterLook).
+        var waterNotDrawnReason = !showWater || _water is null ? null
+            : ZenithWater.NotReadReason(waterGame)
+              ?? (WaterAppearance.FromWaterRecord(_waterAppearanceSelection.Water)?.IsLava == true
+                  ? TopDownLavaNotDrawnReason
+                  : null)
+              ?? (terrainDepthEnabled ? null : TopDownWaterNeedsGroundDepthReason);
+        var drawWater = showWater && _water is not null && waterNotDrawnReason is null;
+        var waterDepthIndex = NoDepthSrv;
+        if (drawWater)
+        {
+            _topDownWaterDepth.Reserve(_cbvSrvUavHeap12!); // early with the 3D surface (Lifecycle.cs); else here
+        }
+
+        var waterDepthReady = drawWater && _topDownWaterDepth.TryPrepare(_gpu12!, target, out waterDepthIndex);
+
         ulong fenceValue;
         bool isComplete;
         bool isFullySettled;
@@ -227,19 +264,22 @@ public sealed partial class WorldView3DControl
                 cmd.SetDescriptorHeaps(1, new[] { _cbvSrvUavHeap12.Heap });
                 cmd.SetGraphicsRootSignature(_rootSignature12!.RootSignature);
 
-                // Bind the atmosphere CB here too so the references the overlay draws read b3
-                // (reference.frag). Fog stays OFF (the 2D map has no fog control), but lighting follows
-                // the 2D map's lighting toggle + its time-of-day (gameHourOverride) so the overlay's
-                // directional sun/ambient match the map's hillshade. Lighting off ⇒ flat legacy shade.
-                // enableShadows off: the top-down overlay records no shadow pass (and drives its own
-                // hour), so the live view's cached map would be stale/mismatched here.
+                // b3 for the overlay's references and water. Fog OFF (the 2D map has no fog control).
+                // Lighting is the map's (owner decision of December 2): on by default, each game's sun and
+                // ambient from its weather at the map's hour; off is the map's labelled flat-shade
+                // diagnostic. This view's Lighting and Sky toggles do not apply (followViewToggles: false).
+                // No shadows: the overlay records no shadow pass, so the live view's map would be stale.
+                // The readback takes the engine tonemap b3 is scaled for, as the 3D export does.
+                var tonemap = ResolveTonemapSettings(topDownInputs.World) with { AdaptFactor = 1f };
+                target.TonemapSettings = tonemap;
                 BindAtmosphereConstants(cmd, recorder.FrameIndex, topDownInputs.World, enableFog: false,
                     enableLighting: enableLighting, gameHourOverride: gameHour, enableShadows: false,
                     shadingCameraPosOverride: cylinder.Position,
-                    lightVisibility: cylinder,
+                    lightVisibility: cylinder, tonemapOverride: tonemap,
                     lightViewProjection: viewProj,
                     lightViewportWidth: target.Width,
-                    lightViewportHeight: target.Height);
+                    lightViewportHeight: target.Height,
+                    followViewToggles: false);
 
                 target.Bind(cmd);
                 if (terrainDepthEnabled)
@@ -271,39 +311,53 @@ public sealed partial class WorldView3DControl
                 // 2026-08-11 "SPT trees sway too strongly again" report. The capture rig is per-render
                 // state the live frame's SetWind clears, so a one-shot render cannot perturb live sway.
                 _references.SetWindForCapture(WindDirection, 0f, 0f);
+                // The legacy split, as the 3D export renders it: blended submeshes wait until after the
+                // water (below-water ones before it), so water never paints over them. The routing flag is
+                // per-frame state on the SHARED renderer, reset here rather than inherited from the last
+                // live frame; blends keep the hardware depth test, never a live frame's depth SRV.
+                _references.SetTransparencyStreamActive(false);
+                _references.SetSceneDepth(NoDepthSrv, topDownInputs.CameraNearPlane, _camera.FarPlane);
                 _references.Render(
                     viewProj,
                     cylinder,
-                    deferBlended: false,
+                    deferBlended: true,
                     cameraPosition: cylinder.Position,
                     cameraForward: sceneCameraForward); // textured objects, depth-tested
-                if (showWater && _water is not null)
+                var waterPartitioned = false;
+                if (drawWater && _water is not null)
                 {
-                    // Height-correct water for the overlay: the offscreen DSV already holds the terrain +
-                    // reference depth, so a depth-tested water pass lets the ortho-topmost surface win —
-                    // submerged geometry is covered by water, geometry ABOVE the water plane (docks,
-                    // bridges) shows through. A flat 2D water layer can't do this; that's why the map
-                    // suppresses its own water wherever this overlay draws. No depth SRV → the hardware
-                    // depth-test water PSO (same path the live frame uses when no SRV is bound); near/far
-                    // are unused without the SRV soft-fade.
+                    // Height-correct water for the overlay: the offscreen DSV holds the terrain + reference
+                    // depth, so the depth-tested water lets the ortho-topmost surface win (docks and bridges
+                    // above the plane show, submerged geometry is covered), and the same depth, read through
+                    // the overlay's own slot, gives each game's shader the real water column under every
+                    // pixel (its depth branch, not the no-depth proxy). The map suppresses its own water
+                    // layer wherever this overlay draws.
                     _water.SetNifWaterPlanes(_references.NifWaterPlanes);
-                    _water.SetSceneDepth(NoDepthSrv, topDownInputs.CameraNearPlane, _camera.FarPlane);
-                    // Clear the LIVE window's planar sky-reflection binding, for the same reason
-                    // SceneCapture does (see WorldView3DControl.SceneCapture.cs): the reflection is a
-                    // SCREEN-SPACE lookup (water_common.hlsli's SampleSkyReflection divides
-                    // SV_Position by the scene dimensions the live frame uploaded), and both the
-                    // bindless index and those dimensions PERSIST across frames on the water renderer.
-                    // Left bound, this overlay would sample the live perspective window's mirrored sky
-                    // at the live window's scale — stretched affinely across whatever world rectangle
-                    // the map is showing, so the reflection's world-space feature size tracked 1/zoom.
-                    // Unlike the capture path we do NOT render our own: this view is ORTHOGRAPHIC and
-                    // top-down, where a planar mirror reflects the zenith for every pixel, so a
-                    // mirrored-camera target carries no information a parallel projection can use.
-                    // Unbinding falls back to the direction-based sky gradient (lerp(skyHorizon,
-                    // skyTop, saturate(R.z)) with R = reflect(-V, N)), which depends only on the
-                    // world-space normal and view vector and is therefore zoom- and
-                    // resolution-invariant. No restore is needed: the live frame re-supplies the
-                    // binding unconditionally every frame.
+                    if (_water.HasVisibleWaterToPartition(cylinder))
+                    {
+                        _references.RenderBlendedDeferredBelowWater(_water, cylinder.Position.Z);
+                        waterPartitioned = true;
+                    }
+
+                    if (waterDepthReady && _topDownWaterDepth.TryBeginWaterPass(cmd, target))
+                    {
+                        _water.SetOrthographicSceneDepth(waterDepthIndex, depthRange.ZNear, depthRange.ZFar,
+                            _topDownWaterDepth.SampleCount, sceneCameraForward);
+                    }
+                    else
+                    {
+                        _water.SetSceneDepth(NoDepthSrv, topDownInputs.CameraNearPlane, _camera.FarPlane);
+                    }
+
+                    // Clear the LIVE window's planar sky-reflection binding, as SceneCapture does: it is a
+                    // SCREEN-SPACE lookup (SampleSkyReflection divides SV_Position by the live frame's
+                    // dimensions, which persist on the renderer), so left bound the overlay sampled the
+                    // live window's mirrored sky stretched across the map. No mirrored target of our own:
+                    // a planar mirror under a parallel top-down view reflects the zenith at every pixel.
+                    // The gradient fallback lerp(skyHorizon, skyTop, saturate(R.z)), with the view straight
+                    // down at every pixel (the orthographic lane), is the sky's zenith at the map's hour
+                    // perturbed by the ripple normal (owner decision of December 2). No restore is needed:
+                    // the live frame re-supplies the binding every frame.
                     _water.SetWaterReflection(null, 0, 0);
                     // Pin the water clock: the 2D map is a STATIC view of the world (user ruling
                     // 2026-08-10), and the overlay re-renders while streaming converges — a live
@@ -312,6 +366,18 @@ public sealed partial class WorldView3DControl
                     // makes settled overlay renders pixel-stable. No restore needed: the live frame
                     // renders through the null-time overloads, which fall back to the live clock.
                     _water.RenderAtTime(viewProj, cylinder, default, 0f, isPerspectiveProjection: false);
+                    _topDownWaterDepth.EndWaterPass(cmd, target);
+                    // Back to the perspective lane and no depth, as the live frame expects to find it.
+                    _water.SetSceneDepth(NoDepthSrv, topDownInputs.CameraNearPlane, _camera.FarPlane);
+                }
+
+                if (waterPartitioned && _water is not null)
+                {
+                    _references.RenderBlendedDeferredAtOrAboveWater(_water, cylinder.Position.Z);
+                }
+                else
+                {
+                    _references.RenderBlendedDeferred();
                 }
 
                 if (InheritedStateTrace.IsEnabled)
@@ -319,11 +385,21 @@ public sealed partial class WorldView3DControl
                     TraceInheritedState(InheritedStateTracePass.TopDown, InheritedStateTracePhase.Exit);
                 }
 
+                _topDownWaterDepth.Restore(cmd, target);
                 target.RecordReadback(recorder);
             }
             finally
             {
-                recorder.EndFrame();
+                try
+                {
+                    // A pass that failed after the depth hand-over still submits a self-consistent list,
+                    // as the scene capture's failure path does; after a completed pass this records nothing.
+                    _topDownWaterDepth.Restore(recorder.CommandList, target);
+                }
+                finally
+                {
+                    recorder.EndFrame();
+                }
             }
 
             fenceValue = recorder.LastSubmittedFenceValue;
@@ -488,7 +564,8 @@ public sealed partial class WorldView3DControl
             return new TopDownRender(pixels, finalW, finalH,
                 worldMinX, worldMaxX, worldMinY, worldMaxY, isComplete, isFullySettled,
                 referenceInstances, referenceDrawn,
-                speedTreeBranchInstances, speedTreeLeafInstances, speedTreeBillboardInstances);
+                speedTreeBranchInstances, speedTreeLeafInstances, speedTreeBillboardInstances,
+                waterNotDrawnReason);
         });
         _topDownReadbackTask = readbackTask;
         try

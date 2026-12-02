@@ -2,6 +2,7 @@ using System.Numerics;
 using BethesdaMultitool.Core.Formats.Esm.Models.Records.World;
 using BethesdaMultitool.Core.Formats.Esm.Models.World;
 using BethesdaMultitool.Core.WorldData;
+using BethesdaMultitool.Core.WorldData.Water;
 
 namespace BethesdaMultitool;
 
@@ -28,7 +29,7 @@ internal static class WorldLayerBuildService
                         request.ShowWater,
                         out var aggregatePpc,
                         request.Cache,
-                        request.WaterPalette,
+                        request.Water,
                         shading: request.TerrainShading);
                     // Empty result (no bitmap, no cells) signals "too large for aggregate" so the
                     // caller falls back to per-cell streaming instead of paying a full synchronous
@@ -55,6 +56,13 @@ internal static class WorldLayerBuildService
                     cells,
                     pixelsPerCell,
                     cells is null ? "Terrain textures produced no renderable cells." : null);
+            }
+
+            // No landscape texture loads at all: the layer is refused with its reason, not drawn as regions under its
+            // name (the Regions layer is its own analysis view).
+            if (request.Layer == WorldMapLayer.TerrainTextures)
+            {
+                return new LayerBuildResult(request.Version, null, null, 0, WorldMapTextureBlitter.NoPaletteReason);
             }
 
             if (ShouldUseCoarseTileOverview(request))
@@ -84,8 +92,6 @@ internal static class WorldLayerBuildService
                     request.ActiveCells, request.DefaultWaterHeight, request.ShowWater, request.Cache),
                 WorldMapLayer.TerrainRegions => WorldMapLayerRenderer.RenderTerrainRegions(
                     request.ActiveCells, request.DefaultWaterHeight, request.ShowWater, request.Cache),
-                WorldMapLayer.TerrainTextures => WorldMapLayerRenderer.RenderTerrainTexturesRegionsFallback(
-                    request.ActiveCells, request.DefaultWaterHeight, request.ShowWater, request.Cache),
                 WorldMapLayer.Slope => WorldMapLayerRenderer.RenderSlope(
                     request.ActiveCells, request.DefaultWaterHeight, request.ShowWater, request.Cache,
                     request.HillshadeLightDir, request.HillshadeZScale),
@@ -106,10 +112,9 @@ internal static class WorldLayerBuildService
         // Above the single-bitmap size ceiling a huge worldspace (FO76 APPALACHIA) would otherwise build
         // one multi-GB bitmap and freeze. These terrain-derived layers instead render as COARSE
         // multi-cell tiles — a bounded set of mid-resolution bitmaps covering blocks of cells. (The
-        // TerrainTextures *textured* path has its own aggregate + per-cell streaming above; this branch
-        // only covers its no-palette regions fallback.)
+        // TerrainTextures path has its own aggregate + per-cell streaming above.)
         if (request.Layer is not (WorldMapLayer.Heightmap or WorldMapLayer.VertexColors
-            or WorldMapLayer.TerrainRegions or WorldMapLayer.TerrainTextures or WorldMapLayer.Slope))
+            or WorldMapLayer.TerrainRegions or WorldMapLayer.Slope))
         {
             return false;
         }
@@ -152,7 +157,7 @@ internal sealed record LayerBuildRequest(
     LandscapeTexturePalette? Palette,
     int TexturePixelsPerCell = WorldMapLayerRenderer.TexturePixelsPerCell,
     bool PreferAggregate = false,
-    WaterColorPalette? WaterPalette = null,
+    MapWaterLook? Water = null,
     TerrainShadingOptions TerrainShading = default,
     Vector3? HillshadeLightDir = null,
     float HillshadeZScale = WorldMapHillshadeRenderer.DefaultZScale);

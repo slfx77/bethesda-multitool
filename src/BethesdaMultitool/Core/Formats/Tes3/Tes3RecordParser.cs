@@ -353,14 +353,13 @@ internal sealed class Tes3RecordParser(RecordParserContext context)
             LandVisualData? visual = null;
             if (!interior && landByGrid.TryGetValue((draft.GridX, draft.GridY), out var land))
             {
-                if (land.Heights is { } heights)
+                // A LAND whose heights the engine does not read (no VHGT, or DATA bit 0x01 clear) still draws: flat at
+                // Z -2048, the template its blocks are reset to (Tes3LandDraft.DrawnHeights).
+                heightmap = new LandHeightmap
                 {
-                    heightmap = new LandHeightmap
-                    {
-                        HeightDeltas = [], // unused: ExactHeights drives CalculateHeights()
-                        ExactHeights = heights
-                    };
-                }
+                    HeightDeltas = [], // unused: ExactHeights drives CalculateHeights()
+                    ExactHeights = land.DrawnHeights()
+                };
 
                 visual = BuildLandVisualData(land, ltexIndexToFormId);
             }
@@ -372,11 +371,13 @@ internal sealed class Tes3RecordParser(RecordParserContext context)
                 FullName = interior ? draft.Name : draft.Region,
                 GridX = interior ? null : draft.GridX,
                 GridY = interior ? null : draft.GridY,
-                Flags = unchecked((uint)draft.Flags),
+                // As the engine's loader leaves them (Tes3CellWater): has-water added to a behave-like-exterior
+                // interior, and a water level only on an interior (an exterior's sea is the worldspace's).
+                Flags = unchecked((uint)Tes3CellWater.LoadedFlags(draft.Flags)),
                 DataFlagSemantics = CellDataFlagSemantics.ClassicBit7,
                 WorldspaceFormId = interior ? null : worldspaceFormId,
                 CellWorldSize = interior ? 0f : MorrowindCellWorldSize,
-                WaterHeight = draft.WaterHeight,
+                WaterHeight = Tes3CellWater.StoredLevel(draft.Flags, draft.WaterHeight),
                 Heightmap = heightmap,
                 LandVisualData = visual,
                 PlacedObjects = placed,
@@ -431,7 +432,8 @@ internal sealed class Tes3RecordParser(RecordParserContext context)
     {
         // Native 65×65×3 vertex colors (no downsample) so they line up 1:1 with the native heightmap
         // grid the 3D viewer builds; the per-vertex VertexColor read indexes j*65+i.
-        var colors = land.VertexColors is { Length: Tes3LandDraft.Size * Tes3LandDraft.Size * 3 }
+        var colors = land.VertexColors is { Length: Tes3LandDraft.Size * Tes3LandDraft.Size * 3 } &&
+                     land.Reads(Tes3LandDraft.ColorsFlag, stored: true)
             ? land.VertexColors
             : null;
         var layers = new List<LandTextureLayer>(4);
@@ -490,9 +492,10 @@ internal sealed class Tes3RecordParser(RecordParserContext context)
             }
         }
 
-        // A stored VTEX keeps the record's visual data even without the texture flag, so a plugin's LAND still
-        // replaces the master's in a merge (its grid then null: no texture pass) instead of inheriting its textures.
-        if (colors == null && layers.Count == 0 && vtexFormIds == null && land.TextureIndices == null)
+        // A stored VTEX or VCLR keeps the record's visual data even without its flag, so a plugin's LAND still
+        // replaces the master's in a merge (its grid then null: no texture pass, no colours) instead of inheriting them.
+        if (colors == null && layers.Count == 0 && vtexFormIds == null && land.TextureIndices == null &&
+            land.VertexColors == null)
         {
             return null;
         }
