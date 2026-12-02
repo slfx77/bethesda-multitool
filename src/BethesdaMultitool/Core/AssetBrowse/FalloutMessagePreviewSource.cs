@@ -89,8 +89,50 @@ internal static class FalloutMessagePreviewSource
         ArgumentNullException.ThrowIfNull(node);
         cancellationToken.ThrowIfCancellationRequested();
         var read = session.FileSystem.TryReadAllBytesBounded(node.VirtualPath, MaximumBytes);
-        return read is null ? null : FalloutMessageLine.Of(FalloutMessageFile.ReadEntries(read.Data));
+        if (read is null)
+        {
+            return null;
+        }
+
+        var lines = FalloutMessageLine.Of(FalloutMessageFile.ReadEntries(read.Data));
+        if (!lines.Any(static line => line.Speech.Length > 0))
+        {
+            return lines;
+        }
+
+        var sound = Folder(session.Root, "sound");
+        if (sound is null || Folder(sound, "speech") is not { } speech)
+        {
+            return lines;
+        }
+
+        // The field names a stem. Two different head folders may carry it in a custom install.
+        var audio = new Dictionary<string, string?>(StringComparer.OrdinalIgnoreCase);
+        foreach (var head in speech.Children.Where(static child => child.Kind == AssetNodeKind.Folder))
+        {
+            foreach (var leaf in head.Children)
+            {
+                cancellationToken.ThrowIfCancellationRequested();
+                if (leaf.Kind != AssetNodeKind.Audio || leaf.Name.Length <= 4 ||
+                    !leaf.Name.EndsWith(".acm", StringComparison.OrdinalIgnoreCase))
+                {
+                    continue;
+                }
+
+                var stem = Path.GetFileNameWithoutExtension(leaf.Name);
+                if (!audio.TryAdd(stem, leaf.VirtualPath))
+                {
+                    audio[stem] = null;
+                }
+            }
+        }
+
+        return lines.Select(line => line with { AudioVirtualPath = audio.GetValueOrDefault(line.Speech) }).ToArray();
     }
+
+    private static AssetNode? Folder(AssetNode parent, string name) =>
+        parent.Children.FirstOrDefault(child => child.Kind == AssetNodeKind.Folder &&
+            string.Equals(child.Name, name, StringComparison.OrdinalIgnoreCase));
 
     /// <summary>
     ///     Whether the lines read are shown as the table: always in a source opened with a profile (a Fallout install,

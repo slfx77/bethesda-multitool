@@ -92,6 +92,36 @@ public sealed class ClassicTextFalloutRetailTests
             line.Number == "272" && line.Text == "What do you know about this Gizmo character?");
     }
 
+    /// <summary>Real speech fields with one mounted target and real nonempty fields with no target.</summary>
+    [Theory]
+    [InlineData("fallout1-cd", "KILLIAN", "243", "Kill65", @"SOUND\SPEECH\KILLN\KILL65.ACM", "CABBOT", "167")]
+    [InlineData("fallout1-steam", "KILLIAN", "243", "Kill65", @"SOUND\SPEECH\KILLN\KILL65.ACM", "CABBOT", "167")]
+    [InlineData("fallout2-cd", "AHELDER", "103", "aeld1", @"SOUND\SPEECH\ELDER\AELD1.ACM", "AHELDER", "155")]
+    [InlineData("fallout2-steam", "AHELDER", "103", "aeld1", @"SOUND\SPEECH\ELDER\AELD1.ACM", "AHELDER", "155")]
+    public void MessageSpeechLinksOnlyToAMountedRecording(string build, string stem, string number, string field,
+        string target, string missingStem, string missingNumber)
+    {
+        ArgumentNullException.ThrowIfNull(target);
+        var (_, root) = Locate(build);
+        var token = TestContext.Current.CancellationToken;
+        using var session = AssetBrowseSession.TryOpenGameRoot(root, cancellationToken: token);
+        Assert.NotNull(session);
+        var path = $@"TEXT\ENGLISH\DIALOG\{stem}.MSG";
+        var lines = FalloutMessagePreviewSource.TryLoad(session, Leaf(session, path), token);
+        Assert.NotNull(lines);
+        var linked = Assert.Single(lines, row => row.Number == number);
+        Assert.Equal(field, linked.Speech);
+        Assert.Equal(target, linked.AudioVirtualPath, ignoreCase: true);
+        Assert.True(AssetAudioSource.CanPlay(Leaf(session, target)));
+
+        var missingPath = $@"TEXT\ENGLISH\DIALOG\{missingStem}.MSG";
+        var absent = FalloutMessagePreviewSource.TryLoad(session, Leaf(session, missingPath), token);
+        Assert.NotNull(absent);
+        var missing = Assert.Single(absent, row => row.Number == missingNumber);
+        Assert.NotEmpty(missing.Speech);
+        Assert.Null(missing.AudioVirtualPath);
+    }
+
     /// <summary>
     ///     Every script's Assets listing, read through the opened install's own mount with the context built from that
     ///     mount, is the listing <c>export scripts</c> writes from the install's context, cut as the pane cuts it. A

@@ -22,6 +22,9 @@ namespace BethesdaMultitool.Core.Formats.Classic;
 /// </param>
 internal sealed record FalloutMessageLine(string Number, string Speech, string Text)
 {
+    /// <summary>The unique matching speech file in the open Assets tree, if one exists.</summary>
+    public string? AudioVirtualPath { get; init; }
+
     /// <summary>The lines of a message file's entries, in file order (<see cref="FalloutMessageFile.ReadEntries" />).</summary>
     /// <param name="entries">The entries, every copy of a repeated number included.</param>
     /// <returns>One line per entry; a repeated number's later copies are labeled by their ordinal.</returns>

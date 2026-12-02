@@ -67,6 +67,52 @@ public sealed class FalloutTextPreviewSourceTests : IDisposable
     }
 
     [Fact]
+    public void OnlyOneMountedHeadRecordingSuppliesALink()
+    {
+        const string message = "{1}{Voice}{one}{2}{Twin}{two}{3}{Missing}{three}{4}{}{four}{1}{voice}{five}";
+        using var files = new MemoryGameFileSystem("mounted",
+            ("TEST.MSG", Encoding.Latin1.GetBytes(message)),
+            (@"sound\Speech\HeadA\VOICE.acm", []),
+            (@"sound\Speech\HeadA\Twin.acm", []),
+            (@"sound\Speech\HeadB\TWIN.ACM", []),
+            (@"sound\Speech\HeadA\Nested\Missing.acm", []),
+            (@"sound\Sfx\HeadA\Missing.acm", []),
+            (@"sound\Speech\HeadA\Missing.wav", []));
+        using var session = Session(files, null);
+        var lines = FalloutMessagePreviewSource.TryLoad(session, Leaf(session, "TEST.MSG"),
+            TestContext.Current.CancellationToken);
+
+        Assert.NotNull(lines);
+        Assert.Equal(["1", "2", "3", "4", "1 (2nd)"], lines.Select(line => line.Number));
+        var matches = FalloutMessageLine.Filter(lines, "voice");
+        Assert.Equal(2, matches.Count);
+        Assert.All(matches, line => Assert.Equal(@"sound\Speech\HeadA\VOICE.acm", line.AudioVirtualPath,
+            ignoreCase: true));
+        Assert.All(lines.Skip(1).Take(3), line => Assert.Null(line.AudioVirtualPath));
+    }
+
+    [Fact]
+    public void OnlyTheEmittedConditionsAreHighlighted()
+    {
+        const string message = "{101}{}{if and while ; ! quoted}";
+        using var files = new MemoryGameFileSystem("mounted",
+            (@"SCRIPTS\TEST.INT", FalloutDialogueViewFixtures.TestScript()),
+            (@"SCRIPTS\SCRIPTS.LST", "Test.int\n"u8.ToArray()),
+            (@"TEXT\ENGLISH\DIALOG\Test.MSG", Encoding.Latin1.GetBytes(message)));
+        using var session = Session(files, BethesdaGame.Fallout2);
+        var preview = Prepare(session, @"SCRIPTS\TEST.INT");
+
+        Assert.NotNull(preview.Listing);
+        var marks = preview.Highlights.Select(mark =>
+            (mark.Diagnostic, Text: preview.Listing.Substring(mark.Start, mark.Length))).ToList();
+        Assert.Contains((false, "if (local_var(4) == 0)"), marks);
+        Assert.Contains((true, "MessageMissing"), marks);
+        Assert.Contains((true, "! not in Test.MSG"), marks);
+        Assert.DoesNotContain(marks, mark => mark.Text.Contains("quoted", StringComparison.Ordinal));
+        Assert.Contains("if and while ; ! quoted", preview.Listing, StringComparison.Ordinal);
+    }
+
+    [Fact]
     public void AMessageFileIsReadUpTo1MiB()
     {
         // A file of exactly 1 MiB reads (spaces only: no entry); one byte more does not. The size is the docs' and the
@@ -267,15 +313,18 @@ public sealed class FalloutTextPreviewSourceTests : IDisposable
                     body.Int(i).Word(0x801A);
                 }
 
-                body.Return();
+                body.Target("end").Int(4).Word(0x80C1).Int(0).Word(0x8033).Word(0x802F);
+                body.Label("end").Return();
             })
             .Build();
         using var files = new MemoryGameFileSystem("memory", (@"SCRIPTS\LONG.INT", bytes));
         using var session = Session(files, BethesdaGame.Fallout2);
 
-        var listing = Prepare(session, @"SCRIPTS\LONG.INT").Listing;
+        var preview = Prepare(session, @"SCRIPTS\LONG.INT");
+        var listing = preview.Listing;
 
         Assert.NotNull(listing);
+        Assert.DoesNotContain(preview.Highlights, span => !span.Diagnostic);
         var lines = listing.TrimEnd('\n').Split('\n');
         Assert.Equal(2_001, lines.Length);
         Assert.StartsWith("; ", lines[^1], StringComparison.Ordinal);
