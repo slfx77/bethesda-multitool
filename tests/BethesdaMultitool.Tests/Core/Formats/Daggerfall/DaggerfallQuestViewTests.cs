@@ -190,6 +190,44 @@ public class DaggerfallQuestViewTests
     }
 
     [Fact]
+    public void PromptUsesTheStoredLowWordAfterItsOrdinaryMessage()
+    {
+        var qrc = DaggerfallTextFixture.TextRsc((0, DaggerfallTextFixture.Bytes("Zero.")),
+            (5, DaggerfallTextFixture.Bytes("A local decoy.")),
+            (1009, DaggerfallTextFixture.Bytes("First.")), (1025, DaggerfallTextFixture.Bytes("What next?")));
+        byte[] Prompt(short ordinary, byte[] message) =>
+            ActionRecord(29, 4, ordinary, Absent(9), Absent(9), Absent(9), message);
+        var sections = new Dictionary<DaggerfallQbnSection, IReadOnlyList<byte[]>>
+        {
+            [DaggerfallQbnSection.State] = [State(0, false, 0, Hash("s0"))],
+            [DaggerfallQbnSection.Action] =
+            [
+                Prompt(1009, Immediate(0x10000 + 1025)),
+                Prompt(-1, Immediate(0x8005)),
+                Prompt(-1, Immediate(0xFFFF)),
+                Prompt(-1, Reference(9, 0)),
+                Prompt(-1, Immediate(1026)),
+                ActionRecord(52, 5, -1, Absent(9), Absent(9), Absent(9), Immediate(1025), Absent(9))
+            ]
+        };
+        var view = DaggerfallQuestView.Build(DaggerfallQuestFile.Create("test", qrc, Build(sections)));
+
+        Assert.Equal("  message 1009 \"First.\"  message 1025 \"What next?\"", view.Steps[0].MessageText);
+        Assert.Equal("  engine text 5", view.Steps[1].MessageText);
+        Assert.Empty(view.Steps[2].MessageText);
+        Assert.Equal("  message 0 \"Zero.\"", view.Steps[3].MessageText);
+        Assert.Equal("  message 1026 (not in the QRC)", view.Steps[4].MessageText);
+        Assert.Empty(view.Steps[5].MessageText);
+        var refs = view.Program!.MessageReferences.Where(r => r.Source == DaggerfallQbnMessageSource.Prompt);
+        Assert.Equal([(0, 1025), (3, 0), (4, 1026)], refs.Select(r => (r.RecordIndex, r.MessageId)));
+        Assert.Empty(Assert.Single(view.Messages, m => m.Id == 5).Uses);
+
+        var shortCount = new DaggerfallQbnAction(0, Prompt(-1, Immediate(1025)), 1);
+        Assert.Single(shortCount.Operands);
+        Assert.Equal(1025, shortCount.PromptMessage.Id);
+    }
+
+    [Fact]
     public void Build_MessagesCarryTheEngineRoleOfTheirId_AndWhereTheProgramUsesThem()
     {
         var qrc = DaggerfallTextFixture.TextRsc(

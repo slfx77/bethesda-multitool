@@ -1052,25 +1052,9 @@ internal sealed class DaggerfallQuestDocument
         var operands = string.Join(" ", step.Terms
             .Where(term => term.IsResidue || term.Kind != DaggerfallQbnOperandKind.AbsentListEntry)
             .Select(term => term.Text));
-        var parts = new[] { (operands + step.ChanceText).Trim(), StepMessage(view, step), step.CountsText.Trim() };
+        var messages = DaggerfallQuestView.StepMessages(step.Action, view.Quest.Text, ClassicRecordNaming.OneLine);
+        var parts = new[] { (operands + step.ChanceText).Trim(), messages.Trim(), step.CountsText.Trim() };
         return string.Join("; ", parts.Where(part => part.Length > 0));
-    }
-
-    /// <summary>
-    ///     A step's message: a quest message the QRC holds quoted whole on one line, else the step's own message words
-    ///     (an engine text, a message without a QRC, a message the QRC lacks), else nothing.
-    /// </summary>
-    private static string StepMessage(DaggerfallQuestView view, DaggerfallQuestStep step)
-    {
-        var action = step.Action;
-        if (action.MessageKind == DaggerfallQbnMessageKind.Quest &&
-            view.Quest.Text?.FindById(action.MessageId) is { } message)
-        {
-            return string.Create(CultureInfo.InvariantCulture,
-                $"message {action.MessageId} \"{ClassicRecordNaming.OneLine(message.Text)}\"");
-        }
-
-        return step.MessageText.Trim();
     }
 
     private static DocumentSection MessageSection(DaggerfallQuestView view, DaggerfallQuestMessage message,

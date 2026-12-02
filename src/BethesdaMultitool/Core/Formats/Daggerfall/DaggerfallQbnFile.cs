@@ -13,7 +13,7 @@ internal enum DaggerfallQbnMessageSource
     /// <summary>Op 23 (log step), slot 1's immediate.</summary>
     LogEntry,
 
-    /// <summary>Op 29 (prompt), slot 3's immediate.</summary>
+    /// <summary>Op 29 (prompt), the low word of slot 3's value at +0x3A.</summary>
     Prompt,
 
     /// <summary>Op 38 (rumor mill), slot 1's immediate.</summary>
@@ -674,10 +674,15 @@ internal sealed class DaggerfallQbnFile
                     action.MessageId));
             }
 
+            if (action.PromptMessage is { Kind: DaggerfallQbnMessageKind.Quest } prompt)
+            {
+                references.Add(new DaggerfallQbnMessageReference(DaggerfallQbnMessageSource.Prompt, action.Index,
+                    prompt.Id));
+            }
+
             var (source, slot) = action.Opcode switch
             {
                 23 => (DaggerfallQbnMessageSource.LogEntry, 1),
-                29 => (DaggerfallQbnMessageSource.Prompt, 3),
                 38 => (DaggerfallQbnMessageSource.RumorMill, 1),
                 _ => (DaggerfallQbnMessageSource.Action, -1)
             };
