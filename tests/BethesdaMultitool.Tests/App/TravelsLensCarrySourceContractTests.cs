@@ -21,8 +21,10 @@ public sealed class TravelsLensCarrySourceContractTests
     /// <summary>
     ///     The switch reads the carry before it changes Fog or frame (a fog change cancels the camera's binding at
     ///     once) and the reopen hands it over after the attach, with the switch's state then and the split view asked
-    ///     again; the close of any source forgets a carry; the carry holds the closed source's generation, the switch's
-    ///     state, the camera and mode of a presenter ready on the entry, the split view and the walk; each presenter
+    ///     again (a doorway hand-off's carry still waiting becomes the switch's: its <c>LeftEntryId</c> is cleared, or
+    ///     the hand-off rule would wait on it for good); the close of any source forgets a carry; the carry holds the
+    ///     closed source's generation, the switch's state, the camera and mode of a presenter ready on the entry, the
+    ///     split view and the walk; each presenter
     ///     state, followed from the presenter's creation, decides it by the rules, with both generations and the
     ///     snapshot read through the classic source, applies the camera and the mode, and forgets it once applied or
     ///     dropped; another entry chosen gives the carry and the split view up, and 2D chosen the split view. Controls
@@ -36,7 +38,8 @@ public sealed class TravelsLensCarrySourceContractTests
         SourceContract.AssertOrderIgnoringWhitespace(
             SourceContract.Extract(pane, "private void LensChosen(bool lens)", "\n    }\n"),
             "_gameLens = lens;", "var carry = _lensCarry is { } waiting && _source is { } open",
-            "? waiting with { FromGeneration = open.CurrentGeneration }", ": CarryFor(_host?.CurrentEntry?.Id);",
+            "? waiting with { FromGeneration = open.CurrentGeneration, LeftEntryId = null }",
+            ": CarryFor(_host?.CurrentEntry?.Id);",
             "if (lens)", "FogChosen(true);",
             "FrameChosen(true);", "_ = ReopenForLensAsync(carry);");
         SourceContract.AssertOrderIgnoringWhitespace(
@@ -89,10 +92,11 @@ public sealed class TravelsLensCarrySourceContractTests
     ///     Original Art records the 3D camera, its mode and the scene before the walk begins, and the walk's first
     ///     place; the return plans by <c>TravelsOriginalArtReturn.Plan</c>, puts the recorded camera back exactly (on
     ///     the walk's scene, ready, no walk pose left pending) with its mode, else carries the planned mode to the
-    ///     walk's pose, and names Walk nowhere in the pane's code but the one rule that asks it only of a scene that
-    ///     can walk. Controls that must fail: the old forced <c>SetMode(CameraMotionMode.Walk)</c> (a second
-    ///     occurrence); the entry recorded after the walk began (its camera would be the walk's); the plan's mode
-    ///     dropped on the walk-pose path.
+    ///     walk's pose, and names Walk in the pane's code only where it asks it of a scene that can walk and where the
+    ///     doorway trigger (design d20 D25) compares the camera's mode with it, never in a mode it sets. Controls that
+    ///     must fail: the old forced <c>SetMode(CameraMotionMode.Walk)</c> (a third occurrence, and a set Walk); the
+    ///     entry recorded after the walk began (its camera would be the walk's); the plan's mode dropped on the
+    ///     walk-pose path.
     /// </summary>
     [Fact]
     public void OriginalArt_ReturnKeepsTheModeAndTheExactCamera()
@@ -112,7 +116,10 @@ public sealed class TravelsLensCarrySourceContractTests
             "_returnMode = plan.Mode;", "_returnOnNextPose = true;",
             "_ = SelectAsync(host, TravelsWorldIds.Map(state.MapId), WorldViewerMode.Scene3D);",
             "ApplyWalkCamera(pose, true);");
-        Assert.Equal(1, SourceContract.CountOccurrences(pane, "CameraMotionMode.Walk"));
+        Assert.Equal(2, SourceContract.CountOccurrences(pane, "CameraMotionMode.Walk"));
+        Assert.Equal(0, SourceContract.CountOccurrences(pane, "SetMode(CameraMotionMode.Walk)"));
+        SourceContract.AssertContainsIgnoringWhitespace("input.Mode == CameraMotionMode.Walk",
+            SourceContract.Extract(pane, "private void CameraInputChanged(", "\n    }\n"));
         SourceContract.AssertOrderIgnoringWhitespace(
             SourceContract.Extract(pane, "private void WalkPresented(", "\n    }\n"),
             "_lastState = state;", "if (_faithful && _originalArtEntry is { Start: null } entry)",

@@ -121,6 +121,21 @@ namespace BethesdaMultitool;
 ///         every pan or zoom of the map (owner's card of November 23). It is created with the host, follows each
 ///         presenter the pane creates (<see cref="WithFog" />) and is disposed before the host.
 ///     </para>
+///     <para>
+///         <b>Doorways</b> (design d20 D25; the owner's "wall (but not door) collision in walk mode", 2026-11-30). A
+///         Stormhold or Dawnstar scene walks into each map it shows beyond a passage, and no further. In 3D, in Walk
+///         mode, outside Original Art and one at a time, near a passage of a walked map that leads where the scene
+///         does not walk, the pane opens that map's entry with its own request (<see cref="HandOffAsync" />) and
+///         carries the camera moved through the map's place, the motion mode and the split view
+///         (<see cref="TravelsWalkHandOff" />, from the scene snapshot's table; <see cref="TravelsLensCarryRules" />
+///         applies the carry). The trigger follows the presenter's camera input (<see cref="FollowCameraInput" />,
+///         <see cref="CameraInputChanged" />). The 3D view is blank while the entry loads; once the carry is applied
+///         the entered scene's viewport takes the keyboard focus, so the walk goes on with the keys. A scene that does
+///         not show (the host says so, or it faults before its first frame) sends the view back to the map left, then
+///         to its 2D map, and the map that failed is not opened again until the eye has left its doorway. Original Art
+///         cannot be chosen until the hand-off, or its fall back to the map left, is over (<see cref="ViewChosen" />):
+///         its carry takes the 3D camera and the keys once its scene is ready.
+///     </para>
 ///     Use on the UI thread.
 /// </remarks>
 internal sealed class ClassicWorldMapPane : IAsyncDisposable, IWorldViewerPanelProvider
@@ -173,7 +188,8 @@ internal sealed class ClassicWorldMapPane : IAsyncDisposable, IWorldViewerPanelP
 
     /// <summary>
     ///     The native presenter whose camera the walk moves and whose state changes are followed: they apply the Game
-    ///     lens switch's carry, the split view asked again and a pending pose of the walk.
+    ///     lens switch's carry (and a doorway hand-off's), the split view asked again and a pending pose of the walk,
+    ///     and follow the camera input the doorway trigger listens to (<see cref="FollowCameraInput" />).
     /// </summary>
     private NativeWorldScenePresenter? _coveredPresenter;
 
@@ -220,10 +236,43 @@ internal sealed class ClassicWorldMapPane : IAsyncDisposable, IWorldViewerPanelP
 
     /// <summary>
     ///     What the Game lens switch carries across the install's reopen (<see cref="TravelsLensCarryRules" />, design
-    ///     d20 D9): applied once the reopened scene is ready on the carried entry, dropped when another entry is ready
-    ///     first, another entry opens while no request is pending or the source closes in another way; null otherwise.
+    ///     d20 D9), or a doorway hand-off into the map it opens (D25, its <see cref="TravelsLensCarry.LeftEntryId" />
+    ///     set): applied once the scene is ready on the carried entry, dropped when another entry is ready first,
+    ///     another entry opens while no request is pending or the source closes in another way; null otherwise.
     /// </summary>
     private TravelsLensCarry? _lensCarry;
+
+    /// <summary>
+    ///     The doorway hand-off's planner (design d20 D25), which keeps a map whose scene failed silent until the eye
+    ///     leaves its doorway; replaced on each source close.
+    /// </summary>
+    private TravelsWalkHandOff _handOff = new();
+
+    /// <summary>The followed presenter's camera input, whose moves the doorway trigger reads, or null.</summary>
+    private NativeSceneCameraInput? _handOffInput;
+
+    /// <summary>The presentation whose hand-off table <see cref="_handOffTable" /> holds, or null.</summary>
+    private WorldScenePresentation? _handOffPresentation;
+
+    /// <summary>
+    ///     The hand-off table of the presentation shown (the scene snapshot's, design d20 D28), read once per
+    ///     presentation; null for a scene without one.
+    /// </summary>
+    private TravelsHandOffTable? _handOffTable;
+
+    /// <summary>
+    ///     The last doorway hand-off's forward carry, until it is applied or falls back to the map left: the one carry
+    ///     whose application writes the hand-off's time (T2) to the log and gives the entered scene's viewport the
+    ///     keyboard focus, and whose entered scene's fault before its first frame falls back
+    ///     (<see cref="ApplyLensCarry" />); null otherwise.
+    /// </summary>
+    private TravelsLensCarry? _handOffCarry;
+
+    /// <summary>Whether a doorway hand-off's entry request, or its fall back to the map left, runs.</summary>
+    private bool _handOffInFlight;
+
+    /// <summary>The <see cref="Stopwatch" /> timestamp of the last doorway hand-off (T2).</summary>
+    private long _handOffStarted;
 
     /// <summary>
     ///     What was recorded when Original Art was chosen from the 3D view (<see cref="TravelsOriginalArtReturn" />,
@@ -495,6 +544,10 @@ internal sealed class ClassicWorldMapPane : IAsyncDisposable, IWorldViewerPanelP
         _returnOnNextPose = false;
         _returnMode = null;
         _lensCarry = null;
+        _handOffPresentation = null;
+        _handOffTable = null;
+        _handOffCarry = null;
+        _handOff = new TravelsWalkHandOff();
         _originalArtEntry = null;
         _resplitEntry = null;
         CancelCatalogLoad();
@@ -652,9 +705,10 @@ internal sealed class ClassicWorldMapPane : IAsyncDisposable, IWorldViewerPanelP
     }
 
     /// <summary>
-    ///     Follows a native presenter's state changes (<see cref="SceneStateChanged" />), once, leaving the presenter
-    ///     followed before: from its creation (<see cref="WithFog" />), so that a carry handed over before any
-    ///     Stormhold or Dawnstar entry was shown still sees the scene become ready, and again from the walk's view.
+    ///     Follows a native presenter's state changes (<see cref="SceneStateChanged" />) and the camera input it binds
+    ///     (<see cref="FollowCameraInput" />), once, leaving the presenter followed before: from its creation
+    ///     (<see cref="WithFog" />), so that a carry handed over before any Stormhold or Dawnstar entry was shown still
+    ///     sees the scene become ready, and again from the walk's view.
     /// </summary>
     /// <param name="native">The presenter.</param>
     private void FollowState(NativeWorldScenePresenter native)
@@ -671,6 +725,271 @@ internal sealed class ClassicWorldMapPane : IAsyncDisposable, IWorldViewerPanelP
 
         native.StateChanged += SceneStateChanged;
         _coveredPresenter = native;
+        FollowCameraInput();
+    }
+
+    /// <summary>
+    ///     Follows the camera input the followed presenter binds now, as the map's compass does
+    ///     (<see cref="ClassicMapCompass" />): looked up again on every presenter state, since the presenter makes a
+    ///     new input for another world up and binds none while a scene loads, so the first input is never kept; the
+    ///     input no longer bound is left.
+    /// </summary>
+    private void FollowCameraInput()
+    {
+        var input = _disposed ? null : _coveredPresenter?.CameraInput;
+        if (ReferenceEquals(input, _handOffInput))
+        {
+            return;
+        }
+
+        if (_handOffInput is { } previous)
+        {
+            previous.StateChanged -= CameraInputChanged;
+        }
+
+        _handOffInput = input;
+        if (input is not null)
+        {
+            input.StateChanged += CameraInputChanged;
+        }
+    }
+
+    /// <summary>
+    ///     The doorway trigger (design d20 D25), on every camera move: in 3D (alone or beside the 2D map), in Walk
+    ///     mode, outside Original Art and while no carry or hand-off is pending, asks the planner
+    ///     (<see cref="TravelsWalkHandOff.Next" />) with the hand-off table of the presentation shown, read once per
+    ///     presentation from its scene snapshot (<see cref="ClassicWorldSource.TryGetTravelsSnapshot" />), and starts
+    ///     the hand-off it names (<see cref="HandOffAsync" />). It allocates nothing and opens nothing unless the
+    ///     planner names a map; one hand-off or carry at a time (D25). The camera's state is read before its mode,
+    ///     since an unbound input reports Orbit. A pose of the walk still pending is not a reason to wait: it targets
+    ///     another entry, and the hand-off replaces it.
+    /// </summary>
+    /// <param name="sender">The camera input.</param>
+    /// <param name="args">Unused.</param>
+    private void CameraInputChanged(object? sender, EventArgs args)
+    {
+        if (_disposed || _closingSource || _source is not { } source || _host is not { } host ||
+            _coveredPresenter is not { IsReady: true } native || native.Presentation is not { } presentation ||
+            presentation.Entry.SourceGeneration != source.CurrentGeneration || _handOffInput is not { } input)
+        {
+            return;
+        }
+
+        if (!ReferenceEquals(presentation, _handOffPresentation))
+        {
+            _handOffPresentation = presentation;
+            _handOffTable = source.TryGetTravelsSnapshot(presentation.Entry.Id, out var snapshot)
+                ? snapshot.HandOffs
+                : null;
+        }
+
+        if (_handOffTable is not { } table || input.State is not { } camera)
+        {
+            return;
+        }
+
+        var walking = (host.Mode == WorldViewerMode.Scene3D || host.IsSplitView) &&
+                      input.Mode == CameraMotionMode.Walk;
+        var busy = _lensCarry is not null || _handOffInFlight;
+        if (_handOff.Next(table, camera.Pose.Position, walking, _faithful, busy) is { } next)
+        {
+            _ = HandOffAsync(host, source, presentation.Entry.Id, camera, input.Mode, next);
+        }
+    }
+
+    /// <summary>
+    ///     Opens the map a doorway hand-off names (design d20 D25) with the pane's own request, not
+    ///     <see cref="SelectAsync" />, which would fall to that map's 2D view: the carry (the camera left, moved
+    ///     through the map's place by <see cref="TravelsHandOff.Translation" />, its motion mode, the split view and
+    ///     the lens state) is recorded before the request and applied by <see cref="ApplyLensCarry" /> once the
+    ///     presenter is ready on the entered map, which also gives the entered scene's viewport the keyboard focus (the
+    ///     viewport the walk had focused retires with the map left, and the host moves no focus). It first leaves the
+    ///     camera input's own notification (the host retires the scene that input is bound to), then replaces a walk
+    ///     pose still pending, which targets another entry. The failure rule of D25: when the host opens nothing (an
+    ///     entry it does not list or without a view) the map left stays and the carry goes; when the entered scene does
+    ///     not show (the host says so, or the scene it counts shown, prepared and bound, has already faulted before its
+    ///     first frame: <see cref="EnteredSceneFailed" />) the pane falls back to the map left
+    ///     (<see cref="FallBackAsync" />); a fault that comes after this request ended falls back the same way from
+    ///     <see cref="ApplyLensCarry" />. Every step after an await first checks that the pane, the host and the carry
+    ///     are still the hand-off's.
+    /// </summary>
+    /// <param name="host">The host.</param>
+    /// <param name="source">The attached source.</param>
+    /// <param name="leftEntryId">The entry of the map left.</param>
+    /// <param name="left">The camera in the map left.</param>
+    /// <param name="mode">The camera's motion mode.</param>
+    /// <param name="handOff">The planner's hand-off.</param>
+    private async Task HandOffAsync(WorldViewerHost host, ClassicWorldSource source, string leftEntryId,
+        CameraNavigationState left, CameraMotionMode mode, TravelsHandOff handOff)
+    {
+        var entryId = handOff.EntryId();
+        var split = host.IsSplitView;
+        var carry = new TravelsLensCarry(entryId, source.CurrentGeneration, _gameLens, left, mode, split, false, null)
+        {
+            LeftEntryId = leftEntryId,
+            Translation = handOff.Translation
+        };
+        _lensCarry = carry;
+        _handOffCarry = carry;
+        _resplitEntry = split ? entryId : null;
+        _handOffInFlight = true;
+        _handOffStarted = Stopwatch.GetTimestamp();
+        try
+        {
+            // Out of the camera input's own notification before the host retires the scene that input is bound to.
+            await Task.Yield();
+            if (_disposed || _closingSource || !ReferenceEquals(host, _host) || !ReferenceEquals(_lensCarry, carry))
+            {
+                return;
+            }
+
+            // A walk pose still pending was tried on this scene and targets another entry: the hand-off replaces it.
+            _pendingPose = null;
+            _pendingReturn = false;
+            _returnOnNextPose = false;
+            _returnMode = null;
+            var shown = await host.SelectEntryAsync(entryId, WorldViewerMode.Scene3D, CancellationToken.None);
+            if (_disposed || _closingSource || !ReferenceEquals(host, _host) || !ReferenceEquals(_lensCarry, carry))
+            {
+                return;
+            }
+
+            // Shown is prepared and bound: the carry waits for the first frame (ApplyLensCarry), unless the entered
+            // scene already faulted while the host still counts it shown, which falls back below.
+            if (shown && !EnteredSceneFailed(carry))
+            {
+                return;
+            }
+
+            if (!string.Equals(host.CurrentEntry?.Id, entryId, StringComparison.Ordinal))
+            {
+                if (string.Equals(host.CurrentEntry?.Id, leftEntryId, StringComparison.Ordinal))
+                {
+                    // The host opened nothing (an entry it does not list, or one without a view): the map left stays.
+                    _lensCarry = null;
+                    _resplitEntry = null;
+                    _handOff.Failed(handOff.MapId);
+                    Logger.Instance.Warn("[Maps] {0}: the viewer did not open the map the walk entered.", entryId);
+                }
+
+                return;
+            }
+
+            await FallBackAsync(host, source, carry, leftEntryId, handOff.MapId);
+        }
+        catch (Exception failure) when (failure is not OutOfMemoryException)
+        {
+            if (!_disposed)
+            {
+                Logger.Instance.Warn("[Maps] The world viewer could not open {0}: {1}", entryId, failure.Message);
+            }
+
+            if (ReferenceEquals(_lensCarry, carry))
+            {
+                _lensCarry = null;
+            }
+        }
+        finally
+        {
+            _handOffInFlight = false;
+        }
+    }
+
+    /// <summary>
+    ///     D25's fall back when the scene a doorway hand-off entered does not show: the planner keeps the failed map
+    ///     silent until the eye has left its doorway (<see cref="TravelsWalkHandOff.Failed" />), and the map left opens
+    ///     again in 3D with the untranslated camera, its motion mode and the split view (its own carry, marked by the
+    ///     map that failed), else falls to its 2D map (<see cref="SelectAsync" />). The forward carry is forgotten, so
+    ///     this runs once per hand-off. Its caller holds <see cref="_handOffInFlight" /> (<see cref="HandOffAsync" />,
+    ///     <see cref="FallBackAfterFaultAsync" />).
+    /// </summary>
+    /// <param name="host">The host.</param>
+    /// <param name="source">The attached source.</param>
+    /// <param name="carry">The hand-off's forward carry.</param>
+    /// <param name="leftEntryId">The entry of the map left.</param>
+    /// <param name="mapId">The map entered.</param>
+    private async Task FallBackAsync(WorldViewerHost host, ClassicWorldSource source, TravelsLensCarry carry,
+        string leftEntryId, int mapId)
+    {
+        var entryId = carry.EntryId;
+        var split = carry.Split;
+        _handOffCarry = null;
+        _handOff.Failed(mapId);
+        Logger.Instance.Warn("[Maps] {0}: the 3D scene the walk entered could not be shown; opening {1} again: {2}",
+            entryId, leftEntryId, host.Scene?.Failure?.Message ?? "the scene did not load");
+        var back = new TravelsLensCarry(leftEntryId, source.CurrentGeneration, _gameLens, carry.Camera, carry.Mode,
+            split, false, null)
+        {
+            LeftEntryId = entryId
+        };
+        _lensCarry = back;
+        _resplitEntry = split ? leftEntryId : null;
+        await SelectAsync(host, leftEntryId, WorldViewerMode.Scene3D);
+        if (ReferenceEquals(_lensCarry, back) && host.Mode == WorldViewerMode.Map2D && !host.IsSplitView)
+        {
+            // The map left fell to its 2D map too: nothing is carried there.
+            _lensCarry = null;
+            _resplitEntry = null;
+        }
+    }
+
+    /// <summary>
+    ///     D25's fall back for an entered scene the host counted shown (prepared and bound) that faulted before its
+    ///     first frame after the hand-off's request ended: <see cref="ApplyLensCarry" /> found it and set
+    ///     <see cref="_handOffInFlight" />. It first leaves the presenter's own notification (the host retires the entry
+    ///     that presenter shows), then, while the pane, the host, the source and the forward carry are still the
+    ///     hand-off's and the entered scene still failed, falls back (<see cref="FallBackAsync" />). The flag clears in
+    ///     every case.
+    /// </summary>
+    /// <param name="host">The host.</param>
+    /// <param name="source">The attached source.</param>
+    /// <param name="carry">The hand-off's forward carry.</param>
+    /// <param name="leftEntryId">The entry of the map left.</param>
+    private async Task FallBackAfterFaultAsync(WorldViewerHost host, ClassicWorldSource source,
+        TravelsLensCarry carry, string leftEntryId)
+    {
+        try
+        {
+            // Out of the presenter's own notification before the host retires the entry it shows.
+            await Task.Yield();
+            if (_disposed || _closingSource || !ReferenceEquals(host, _host) || !ReferenceEquals(source, _source) ||
+                !ReferenceEquals(_lensCarry, carry) || !EnteredSceneFailed(carry) ||
+                !TravelsWorldIds.TryParseMap(carry.EntryId, out var mapId))
+            {
+                return;
+            }
+
+            await FallBackAsync(host, source, carry, leftEntryId, mapId);
+        }
+        catch (Exception failure) when (failure is not OutOfMemoryException)
+        {
+            if (!_disposed)
+            {
+                Logger.Instance.Warn("[Maps] The world viewer could not open {0}: {1}", leftEntryId, failure.Message);
+            }
+        }
+        finally
+        {
+            _handOffInFlight = false;
+        }
+    }
+
+    /// <summary>
+    ///     Whether the scene a doorway hand-off's carry entered failed while the host counts it shown (design d20 D25's
+    ///     "not shown"): the host on the carry's entry, and its presenter on that entry of the attached source, not
+    ///     ready, with a failure (a native fault before the first frame of a scene already prepared and bound, which
+    ///     <see cref="WorldViewerHost.SelectEntryAsync" /> reports as shown).
+    /// </summary>
+    /// <param name="carry">The hand-off's forward carry.</param>
+    /// <returns>True when the entered scene failed.</returns>
+    private bool EnteredSceneFailed(TravelsLensCarry carry)
+    {
+        return _host is { } host && _source is { } source &&
+               string.Equals(host.CurrentEntry?.Id, carry.EntryId, StringComparison.Ordinal) &&
+               host.Scene is NativeWorldScenePresenter { IsReady: false, Failure: not null } native &&
+               native.Presentation?.Entry is { } entry &&
+               string.Equals(entry.Id, carry.EntryId, StringComparison.Ordinal) &&
+               entry.SourceGeneration == source.CurrentGeneration;
     }
 
     /// <summary>
@@ -965,17 +1284,24 @@ internal sealed class ClassicWorldMapPane : IAsyncDisposable, IWorldViewerPanelP
     ///     place a player can stand to the 3D eye, covers the 3D view and takes keyboard focus; 3D takes the cover back
     ///     from the host and plans the return (<see cref="TravelsOriginalArtReturn" />, design d20 D26): back where the
     ///     walk began, in the scene it began in, the recorded camera exactly; else the 3D camera at the walk's pose,
-    ///     first opening the walk's own map's entry when the scene shown is another map's (the hub's scene does not
-    ///     walk into its neighbors). Either way the recorded mode comes back (Fly stays Fly), never a forced Walk.
+    ///     first opening the walk's own map's entry when the scene shown is another map's. Either way the recorded mode
+    ///     comes back (Fly stays Fly), never a forced Walk. Original Art is refused, and the choice stays 3D,
+    ///     without a native 3D scene and while a doorway hand-off's carry, or its fall back's, is pending (D25:
+    ///     outside Original Art, one at a time): that carry puts the 3D camera at the doorway and gives the 3D
+    ///     viewport the keys once its scene is ready, where a walk begun now would start at the entered scene's
+    ///     start, under the cover.
     /// </summary>
     /// <param name="faithful">True for Faithful, false for 3D.</param>
     private void ViewChosen(bool faithful)
     {
         if (faithful)
         {
-            if (!FaithfulOffered(out var sceneMapId) || _walkView is not { } view || _source is not { } source)
+            if (!FaithfulOffered(out var sceneMapId) || _walkView is not { } view || _source is not { } source ||
+                _lensCarry is { LeftEntryId: not null })
             {
-                // No native 3D scene: the choice stays 3D.
+                // No native 3D scene, or a doorway hand-off (or its fall back to the map left) still pending, whose
+                // carry takes the 3D camera and its keys once its scene is ready (D25: outside Original Art, one at a
+                // time): the choice stays 3D.
                 _viewChoice?.SetFaithful(false);
                 return;
             }
@@ -1093,9 +1419,11 @@ internal sealed class ClassicWorldMapPane : IAsyncDisposable, IWorldViewerPanelP
 
         // D9: what the reopened scene takes back, read before the Fog and frame switches below rebind the camera (a
         // fog change cancels the camera's binding at once, so a later read would find no camera); a carry still
-        // waiting for the last reopen's scene is carried on, since that scene never gave its own camera.
+        // waiting for the last reopen's scene is carried on, since that scene never gave its own camera. A doorway
+        // hand-off's carry still waiting becomes the switch's (its camera and translation kept): the reopen asks for
+        // the entry shown, already the map the walk entered.
         var carry = _lensCarry is { } waiting && _source is { } open
-            ? waiting with { FromGeneration = open.CurrentGeneration }
+            ? waiting with { FromGeneration = open.CurrentGeneration, LeftEntryId = null }
             : CarryFor(_host?.CurrentEntry?.Id);
         if (lens)
         {
@@ -1196,16 +1524,32 @@ internal sealed class ClassicWorldMapPane : IAsyncDisposable, IWorldViewerPanelP
     }
 
     /// <summary>
-    ///     Applies the Game lens switch's carry (<see cref="TravelsLensCarryRules.Decide" />) to the presenter's
-    ///     current state: nothing while it waits; once applied or dropped it is forgotten. Applied: the camera it
-    ///     decides and the carried motion mode (the switch is hidden in Original Art, whose walk moves the camera, so
-    ///     a carry from it would keep the walk's camera).
+    ///     Applies the Game lens switch's or a doorway hand-off's carry (<see cref="TravelsLensCarryRules.Decide" />)
+    ///     to the presenter's current state: nothing while it waits; once applied or dropped it is forgotten. Applied:
+    ///     the camera it decides and the carried motion mode (the switch is hidden in Original Art, whose walk moves
+    ///     the camera, so a carry from it would keep the walk's camera). The hand-off's forward carry also gives the
+    ///     entered scene's viewport the keyboard focus (the one the walk had focused retired with the map left) and
+    ///     writes the time from the hand-off to the walk going on (T2, design d20 6.2); the carry back into the map
+    ///     left after a failed hand-off focuses that map's viewport and says so instead. A forward carry whose entered
+    ///     scene the host counted shown but which faulted before its first frame (<see cref="EnteredSceneFailed" />)
+    ///     would wait for good, holding the trigger busy: once no hand-off request runs, it falls back to the map left
+    ///     (<see cref="FallBackAfterFaultAsync" />, D25's failure rule).
     /// </summary>
     private void ApplyLensCarry()
     {
         if (_lensCarry is not { } carry || _disposed || _closingSource || _source is not { } source ||
             _host?.Scene is not NativeWorldScenePresenter native)
         {
+            return;
+        }
+
+        if (!_handOffInFlight && ReferenceEquals(carry, _handOffCarry) && carry.LeftEntryId is { } left &&
+            _host is { } host && EnteredSceneFailed(carry))
+        {
+            // D25: the entered scene faulted before its first frame, after the host reported it shown; out of this
+            // notification, the walk goes back to the map left.
+            _handOffInFlight = true;
+            _ = FallBackAfterFaultAsync(host, source, carry, left);
             return;
         }
 
@@ -1232,10 +1576,28 @@ internal sealed class ClassicWorldMapPane : IAsyncDisposable, IWorldViewerPanelP
 
         if (!carry.OriginalArt && decision.Camera is { } camera && !native.TryApplyCamera(camera))
         {
-            Logger.Instance.Warn("[Maps] The 3D camera could not be carried across the Game lens switch.");
+            Logger.Instance.Warn(carry.LeftEntryId is null
+                ? "[Maps] The 3D camera could not be carried across the Game lens switch."
+                : "[Maps] The 3D camera could not be carried through the doorway.");
         }
 
         ApplyMode(native, carry.Mode);
+        if (ReferenceEquals(carry, _handOffCarry))
+        {
+            // T2 of P0's GUI look: from the hand-off to the walk going on in the entered map, whose mounted viewport
+            // takes the camera's keys (the host moves no focus).
+            _handOffCarry = null;
+            _ = (native.SceneView.Content as Control)?.Focus(FocusState.Programmatic);
+            Logger.Instance.Info("[Maps] Doorway hand-off into {0}: the walk goes on after {1:N0} ms", carry.EntryId,
+                Stopwatch.GetElapsedTime(_handOffStarted).TotalMilliseconds);
+        }
+        else if (carry.LeftEntryId is { } failed)
+        {
+            // The walk goes on in the map left, from its own mounted viewport.
+            _ = (native.SceneView.Content as Control)?.Focus(FocusState.Programmatic);
+            Logger.Instance.Info("[Maps] Back in {0} after the doorway hand-off into {1} failed", carry.EntryId,
+                failed);
+        }
     }
 
     /// <summary>
@@ -1388,7 +1750,8 @@ internal sealed class ClassicWorldMapPane : IAsyncDisposable, IWorldViewerPanelP
     }
 
     /// <summary>
-    ///     When the presenter reports a new state (it may be ready now): applies the Game lens switch's carry, shows
+    ///     When the presenter reports a new state (it may be ready now, or bind another camera input): follows its
+    ///     camera input for the doorway trigger, applies the Game lens switch's or a doorway hand-off's carry, shows
     ///     the split view again where asked, and applies a pending pose of the walk.
     /// </summary>
     /// <param name="sender">The presenter.</param>
@@ -1400,6 +1763,7 @@ internal sealed class ClassicWorldMapPane : IAsyncDisposable, IWorldViewerPanelP
             return;
         }
 
+        FollowCameraInput();
         ApplyLensCarry();
         Resplit();
         if (_pendingPose is { } pose)
@@ -1695,6 +2059,12 @@ internal sealed class ClassicWorldMapPane : IAsyncDisposable, IWorldViewerPanelP
 
         _walkView?.Dispose();
         _walkView = null;
+        if (_handOffInput is { } handOffInput)
+        {
+            handOffInput.StateChanged -= CameraInputChanged;
+            _handOffInput = null;
+        }
+
         if (_coveredPresenter is { } covered)
         {
             covered.StateChanged -= SceneStateChanged;

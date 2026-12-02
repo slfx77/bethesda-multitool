@@ -433,8 +433,11 @@ pictures. No file of either game holds 3D data: the mesh is not evidence that th
   edge, which classic screen export draws (Dawnstar continues into the neighbor's cells, Stormhold repeats the
   neighbor's border cell). Dawnstar's gate stands ON the map edge, one cell nearer than the game draws it; its
   transparent pixels, if any, show the next map. The world view loads such models under keys like
-  `travels/dungeon/2/open/5/0`; a model export is one map alone, its closing faces kept. No neighbor in 3D was compared
-  with a game: the placement is this app's presentation of the step.
+  `travels/dungeon/2/open/5/0`; a map beyond whose edge facing the shown map does not lead back (none in retail: all
+  80 links are reciprocal) is drawn open there too, reading the shown map's cells past that edge (keys like
+  `travels/dungeon/3/open/4/4/from/2`, design d20 D17), so a wall stands only where the shown map's cell is rock; a
+  model export is one map alone, its closing faces kept. No neighbor in 3D was compared with a game: the placement is
+  this app's presentation of the step.
 - Floor and ceiling (`15f240509`): DERIVED tiles, one a cell (recipe bmt.travels.background-unprojected/1), not the
   game's floor. The games have no floor or ceiling picture: they draw one background picture (`floor3.png`;
   Dawnstar's dungeons `floorIce.png`) that never moves. With a lens of 288 pixels a cell from the back edge of the
@@ -636,9 +639,13 @@ pictures. No file of either game holds 3D data: the mesh is not evidence that th
 - Start: the hub's new-game cell (Dawnstar (9, 9) facing north, Stormhold (9, 10) facing north, where both running games
   started a new game on 2026-11-15); a dungeon's return doorway cell on the edge facing in, else the onward one. The
   camera walks freely (the game steps a cell and turns a quarter); only rock blocks it (the owner's rule of 2026-11-30:
-  people never do), while the scene's start stands only where the game lets the player stand. In a dungeon's scene the
-  walk crosses into a map beyond a passage whose edge leads back, where the step would, and stops at that map's other
-  edges; in the town's or camp's scene the map edge blocks (its neighbors overlap at their corners).
+  people never do), while the scene's start stands only where the game lets the player stand. Every scene walks into
+  each map it shows beyond a passage, whether or not that map's edge leads back, where the step would; where the step
+  puts two maps beyond neighboring edges of the town or camp into one 8 x 8 square, the walk enters neither. Near a
+  passage of a walked map that leads where the scene does not walk (in Walk mode, outside Original Art), the viewer
+  opens that map's entry with the camera moved through the map's place, its motion mode and the split view kept
+  (`TravelsWalkHandOff`, design d20 D25); the 3D view is blank while that entry loads (its time is logged as 'Doorway
+  hand-off into ...'), and a map whose scene does not show sends the view back to the map left.
 - Objects (`384650045`): the monsters, chests and people stand as upright cards on their cells, in `scene.markers`
   relabeled "Object cards" since `056ee2b80` (section "Stormhold and Dawnstar: objects"). Not in the model: bags and
   items; the neighbor maps stand beside it in the 3D view only (above). An install whose view pictures do not read

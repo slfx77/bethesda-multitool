@@ -35,8 +35,10 @@ namespace BethesdaMultitool.Core.Worlds.Travels;
 ///         <b>Neighbors.</b> A map's scene also places the maps beyond its passages
 ///         (<see cref="TravelsSceneNeighbors" />), each where the game's step across that edge enters it, and loads
 ///         them and the map under keys with an open-edge suffix (<see cref="TravelsWorldIds.OpenMap" />),
-///         whose models leave out the faces where the maps meet; each such model is built once per key and kept
-///         apart from the map's own model, which the model export reads.
+///         whose models leave out the faces where the maps meet; a neighbor whose facing edge does not lead back is
+///         loaded under that key with the shown map's id (<see cref="TravelsWorldIds.OpenMapFrom" />) and reads the
+///         shown map's cells past it (design d20 D17). Each such model is built once per key and kept apart from the
+///         map's own model, which the model export reads.
 ///     </para>
 ///     <para>
 ///         <b>One decode path.</b> The tables are read by <see cref="TravelsWorldInstall" /> through the method the
@@ -291,7 +293,11 @@ internal sealed class TravelsWorldSource : IWorldCatalogSource, IAsyncDisposable
                 }
 
                 var snapshot = new TravelsSceneSnapshot(placed, grid, art.EyeHeight, art.FloorPicture,
-                    Array.AsReadOnly(parts.ToArray()));
+                    Array.AsReadOnly(parts.ToArray()))
+                {
+                    HandOffs = TravelsHandOffTable.ForScene(placed, grid, parts, layout, id => GridOf(interiors, id),
+                        sampler)
+                };
                 var fade = FadeOf(pictures, catalog, layout, interiors, cancellationToken);
                 var sheet = fade?.Sheet(art);
                 var result = TravelsWorldSceneBuilder.Build(Game.Game, placed, grid, layout, art, Content, parts,
@@ -316,15 +322,19 @@ internal sealed class TravelsWorldSource : IWorldCatalogSource, IAsyncDisposable
     }
 
     /// <summary>
-    ///     Builds, once, the model a scene's model key names: a map entry's identity, or that identity with open
-    ///     edges (<see cref="TravelsWorldIds.OpenMap" />), whose model leaves out the faces where the 3D view shows a
-    ///     neighbor.
+    ///     Builds, once, the model a scene's model key names: a map entry's identity; that identity with open edges
+    ///     (<see cref="TravelsWorldIds.OpenMap" />), whose model leaves out the faces where the 3D view shows a
+    ///     neighbor; or such a key with the id of the map whose scene shows it
+    ///     (<see cref="TravelsWorldIds.OpenMapFrom" />): a neighbor whose facing edge does not lead back reads the shown
+    ///     map's cells past it (<see cref="TravelsSceneNeighbors.OneWayOutside" />, design d20 D17).
     /// </summary>
     /// <param name="modelKey">The key.</param>
     /// <param name="cancellationToken">Cancels the build.</param>
     /// <returns>
-    ///     The model, or null for a key the loaded catalog does not hold as a 3D map, and for an open-edge key not
-    ///     written exactly as <see cref="TravelsWorldIds.OpenMap" /> writes it.
+    ///     The model, or null for a key the loaded catalog does not hold as a 3D map, for an open-edge key not written
+    ///     exactly as <see cref="TravelsWorldIds.OpenMap" /> or <see cref="TravelsWorldIds.OpenMapFrom" /> writes it,
+    ///     and for a key with the shown map's id that no scene writes (<see cref="TravelsSceneNeighbors.OneWay" />
+    ///     gives no neighbor for it), as for any key the writer did not write.
     /// </returns>
     /// <exception cref="ObjectDisposedException">The source was disposed.</exception>
     /// <exception cref="InvalidDataException">A map has no interior, or the pictures do not cut.</exception>
@@ -333,13 +343,21 @@ internal sealed class TravelsWorldSource : IWorldCatalogSource, IAsyncDisposable
         ArgumentException.ThrowIfNullOrWhiteSpace(modelKey);
 
         // D6: a key with an open-edge suffix names the map with the faces left out where the 3D view shows a
-        // neighbor.
+        // neighbor; D17: a key that also names the shown map is a neighbor whose facing edge does not lead back.
         TravelsSceneOpenings? openings = null;
         var entryKey = modelKey;
+        var shownMapId = 0;
         if (TravelsWorldIds.TryParseOpenMap(modelKey, out var openMapId, out var parsed))
         {
             entryKey = TravelsWorldIds.Map(openMapId);
             openings = parsed;
+        }
+        else if (TravelsWorldIds.TryParseOpenMapFrom(modelKey, out var oneWayMapId, out var oneWayOpenings,
+                     out var oneWayShownMapId))
+        {
+            entryKey = TravelsWorldIds.Map(oneWayMapId);
+            openings = oneWayOpenings;
+            shownMapId = oneWayShownMapId;
         }
 
         if (_catalog is not { Layout: { IsPlaced: true } layout } catalog ||
@@ -347,6 +365,17 @@ internal sealed class TravelsWorldSource : IWorldCatalogSource, IAsyncDisposable
             !TryParseMap(entryKey, out var mapId) || layout.Map(mapId) is null)
         {
             return null;
+        }
+
+        // D17: checked before the cache, so a key with the shown map's id that no scene writes is never built or kept.
+        TravelsSceneNeighbor? oneWay = null;
+        if (shownMapId != 0 && openings is not null)
+        {
+            oneWay = TravelsSceneNeighbors.OneWay(layout, mapId, openings, shownMapId);
+            if (oneWay is null)
+            {
+                return null;
+            }
         }
 
         await _gate.WaitAsync(cancellationToken).ConfigureAwait(false);
@@ -377,9 +406,16 @@ internal sealed class TravelsWorldSource : IWorldCatalogSource, IAsyncDisposable
                 var objects = ObjectsOf(catalog, layout, interiors, cancellationToken);
                 var cards = CardsOf(pictures.Game, objects.Map(mapId), catalog.Data.ObjectTables is { IsRead: true });
                 var art = ArtOf(pictures, mapId);
+                Func<int, int, TravelsCellBits> outside = (x, y) => sampler.Sample(mapId, x, y);
+                if (oneWay is not null)
+                {
+                    // D17: past its facing edge the neighbor reads the shown map's cells, where the scene places them.
+                    outside = TravelsSceneNeighbors.OneWayOutside(oneWay, layout.Map(shownMapId)!,
+                        GridOf(interiors, shownMapId), outside);
+                }
+
                 var inputs = new TravelsSceneInputs(pictures.Game, mapId, label, grid,
-                    interiors.Map(mapId).Provenance, layout.Graph.Dungeons[mapId - 1],
-                    (x, y) => sampler.Sample(mapId, x, y), art)
+                    interiors.Map(mapId).Provenance, layout.Graph.Dungeons[mapId - 1], outside, art)
                 {
                     Cards = cards,
                     Openings = openings,

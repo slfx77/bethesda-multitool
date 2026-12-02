@@ -32,34 +32,38 @@ internal sealed record TravelsSceneNeighbor(
     int Shift,
     bool Reciprocal)
 {
-    /// <summary>Its model's openings: its facing edge's closing faces and gates when reciprocal, else none.</summary>
+    /// <summary>
+    ///     Its model's openings: its facing edge's closing faces and gates, for every neighbor (design d20 D17: one
+    ///     whose facing edge does not lead back is drawn open there too, and reads the shown map's cells past it).
+    /// </summary>
     public TravelsSceneOpenings Openings
     {
         get
         {
-            if (!Reciprocal)
-            {
-                return TravelsSceneOpenings.None;
-            }
-
             var facing = TravelsSceneOpenings.Of(TravelsDungeonLayout.Opposite(Edge));
             return new TravelsSceneOpenings(facing, facing);
         }
     }
 
-    /// <summary>The model key its instance loads: the plain map key, or the key with its openings.</summary>
-    public string ModelKey
+    /// <summary>
+    ///     The model key its instance loads in a shown map's scene: the key with its openings
+    ///     (<see cref="TravelsWorldIds.OpenMap" />) when its facing edge leads back, else that key with the shown map's
+    ///     id (<see cref="TravelsWorldIds.OpenMapFrom" />), whose model reads the shown map's cells past its facing edge
+    ///     (design d20 D17). A method, not a property: the record does not hold the shown map, and every member it holds
+    ///     takes part in its equality.
+    /// </summary>
+    /// <param name="shownMapId">The 1-based id of the map whose scene shows it.</param>
+    /// <returns>The key.</returns>
+    /// <exception cref="ArgumentOutOfRangeException">The shown map's id is below 1.</exception>
+    /// <exception cref="ArgumentException">
+    ///     The facing edge does not lead back and the shown map is this map itself (a map is never its own neighbor).
+    /// </exception>
+    public string ModelKey(int shownMapId)
     {
-        get
-        {
-            var openings = Openings;
-            if (openings.IsNone)
-            {
-                return TravelsWorldIds.Map(MapId);
-            }
-
-            return TravelsWorldIds.OpenMap(MapId, openings);
-        }
+        ArgumentOutOfRangeException.ThrowIfLessThan(shownMapId, 1);
+        return Reciprocal
+            ? TravelsWorldIds.OpenMap(MapId, Openings)
+            : TravelsWorldIds.OpenMapFrom(MapId, Openings, shownMapId);
     }
 }
 
@@ -101,11 +105,31 @@ internal sealed record TravelsScenePart(
 ///         steps (TRAVELS-3D S5), itself read from the games' classes with <c>javap</c> as a behavior oracle;
 ///         nothing is transliterated.
 ///     </para>
+///     <para>
+///         <b>One way.</b> A neighbor is shown whatever its own row names beyond its edge facing the map shown, since
+///         the game's step from the map shown enters it there. Where that edge does not lead back, its own read past
+///         it gives the map its row names there, or rock: its model would stand walls where the game passes. So such a
+///         neighbor is drawn open on that edge too and reads past it the shown map's cells, as the scene shows them
+///         (<see cref="OneWayOutside" />), under a key that names the shown map
+///         (<see cref="TravelsWorldIds.OpenMapFrom" />, rebuilt by <see cref="OneWay" />; design d20 D17).
+///     </para>
 /// </remarks>
 internal static class TravelsSceneNeighbors
 {
     /// <summary>The Inspection text of a map with no map beyond its passages.</summary>
     public const string NoneText = "none: no passage of this map leads into another map";
+
+    // The sentence every scene with a neighbor says of its walk (design d20 D17, D25).
+    private const string WalkGoesOn =
+        " The walk crosses into each map beyond; near a passage of that map that leads where this view does " +
+        "not walk, the viewer opens that map, and the walk goes on.";
+
+    // The hub's shared corners, around their measured phrases (design d20 D17).
+    private const string CornersOpening = " Where the game's step puts them, ";
+
+    private const string CornersClosing =
+        " (the game's own view from this map reads the east or west map there): the walk does not enter those " +
+        "cells; nearing them opens the map walked in.";
 
     // The edges in the engine's code order.
     private static readonly TravelsEdge[] Edges =
@@ -159,6 +183,113 @@ internal static class TravelsSceneNeighbors
         }
 
         return found.AsReadOnly();
+    }
+
+    /// <summary>
+    ///     The neighbor a one-way model key names (<see cref="TravelsWorldIds.OpenMapFrom" />): the record
+    ///     <see cref="Find" /> gives in the shown map's scene for the map beyond the edge across from the one the
+    ///     openings name, rebuilt from the layout alone (Find also asks for a passage; this does not). Null, never a
+    ///     throw, for openings that are not one edge's closing faces and gates together, for a map that is the shown
+    ///     map, for a map either id does not place, when the shown map's row does not name the map beyond that
+    ///     edge, and when the map's facing edge leads back to the shown map (such a neighbor's key is the plain open
+    ///     key; a key naming the shown map for it is one the scene never writes, and would build a second model of
+    ///     it).
+    /// </summary>
+    /// <param name="layout">The placed layout.</param>
+    /// <param name="mapId">The id of the neighbor the key builds.</param>
+    /// <param name="openings">The key's openings.</param>
+    /// <param name="shownMapId">The id of the map whose scene shows the neighbor.</param>
+    /// <returns>The neighbor, not reciprocal, or null.</returns>
+    /// <exception cref="ArgumentNullException">The layout or the openings are null.</exception>
+    public static TravelsSceneNeighbor? OneWay(TravelsDungeonLayout layout, int mapId, TravelsSceneOpenings openings,
+        int shownMapId)
+    {
+        ArgumentNullException.ThrowIfNull(layout);
+        ArgumentNullException.ThrowIfNull(openings);
+        TravelsEdge? facing = openings.Closings switch
+        {
+            TravelsSceneEdges.North => TravelsEdge.North,
+            TravelsSceneEdges.East => TravelsEdge.East,
+            TravelsSceneEdges.South => TravelsEdge.South,
+            TravelsSceneEdges.West => TravelsEdge.West,
+            _ => null
+        };
+        if (facing is not { } towardShown || openings.Gates != openings.Closings || shownMapId == mapId ||
+            layout.Map(mapId) is not { } beyond || layout.Map(shownMapId) is not { } shown)
+        {
+            return null;
+        }
+
+        // The shown map's edge the neighbor lies beyond is the one across from the neighbor's facing edge.
+        var edge = TravelsDungeonLayout.Opposite(towardShown);
+        if (TravelsDungeonLayout.Neighbor(shown.Row, edge) != mapId ||
+            TravelsDungeonLayout.Neighbor(beyond.Row, towardShown) == shownMapId)
+        {
+            return null;
+        }
+
+        var shift = ShiftOf(shown, beyond);
+        var (x, y) = Place(shown, edge, beyond.Size, shift);
+        return new TravelsSceneNeighbor(edge, mapId, beyond.Size, x, y, beyond.OriginX, beyond.OriginY, shift, false);
+    }
+
+    /// <summary>
+    ///     The cell read of a neighbor's model whose facing edge does not lead back (see the type remarks): a point
+    ///     past its facing edge (north: y below 0; south: y at its size or more; west: x below 0; east: x at its size or
+    ///     more) reads the shown map's stored cell where the scene places that point, (x + the neighbor's origin - the
+    ///     shown map's origin) per axis, and rock where the shown map's grid does not reach; every other point reads
+    ///     the neighbor's own read. A gate is never stored, so no gate is read from the shown map.
+    /// </summary>
+    /// <param name="neighbor">The neighbor, as the shown map's scene places it.</param>
+    /// <param name="shown">The placed map shown.</param>
+    /// <param name="shownGrid">The shown map's cells.</param>
+    /// <param name="own">The neighbor's own read past its edges, in its own coordinates.</param>
+    /// <returns>The read, in the neighbor's own coordinates.</returns>
+    /// <exception cref="ArgumentNullException">An argument is null.</exception>
+    /// <exception cref="ArgumentException">The shown map's grid is not its size.</exception>
+    /// <exception cref="ArgumentOutOfRangeException">The neighbor's edge is not one of the four.</exception>
+    public static Func<int, int, TravelsCellBits> OneWayOutside(TravelsSceneNeighbor neighbor, TravelsPlacedMap shown,
+        TravelsInteriorGrid shownGrid, Func<int, int, TravelsCellBits> own)
+    {
+        ArgumentNullException.ThrowIfNull(neighbor);
+        ArgumentNullException.ThrowIfNull(shown);
+        ArgumentNullException.ThrowIfNull(shownGrid);
+        ArgumentNullException.ThrowIfNull(own);
+        if (shownGrid.Size != shown.Size)
+        {
+            throw new ArgumentException(string.Create(CultureInfo.InvariantCulture,
+                $"Map {shown.Id} is {shown.Size} x {shown.Size} cells; the grid given is {shownGrid.Size} x " +
+                $"{shownGrid.Size}."), nameof(shownGrid));
+        }
+
+        var facing = TravelsDungeonLayout.Opposite(neighbor.Edge);
+        var size = neighbor.Size;
+        var dx = (long)neighbor.OriginX - shown.OriginX;
+        var dy = (long)neighbor.OriginY - shown.OriginY;
+        var span = shownGrid.Size;
+        return (x, y) =>
+        {
+            var past = facing switch
+            {
+                TravelsEdge.North => y < 0,
+                TravelsEdge.East => x >= size,
+                TravelsEdge.South => y >= size,
+                _ => x < 0
+            };
+            if (!past)
+            {
+                return own(x, y);
+            }
+
+            var shownX = x + dx;
+            var shownY = y + dy;
+            if (shownX < 0 || shownX >= span || shownY < 0 || shownY >= span)
+            {
+                return TravelsCellBits.Rock;
+            }
+
+            return shownGrid[(int)shownX, (int)shownY];
+        };
     }
 
     /// <summary>
@@ -298,10 +429,12 @@ internal static class TravelsSceneNeighbors
 
     /// <summary>
     ///     The Inspection row "Beyond its passages" of the map shown: each neighbor with its edge and, when it stands
-    ///     off its layout place, how far; then whether the walk crosses into them. In the hub's scene the walk stops
-    ///     at the hub's edge, and when two neighbors on neighboring edges are shown the text says that they cover the
-    ///     same cells at that corner. At most four neighbors and four corners, so the text is bounded (under 1,200
-    ///     characters).
+    ///     off its layout place, how far; then that the walk crosses into each of them and that the viewer opens a map
+    ///     near its passage the view does not walk (design d20 D17, D25). In the hub's scene, when two neighbors on
+    ///     neighboring edges are shown, the text says that they cover the same cells at that corner and that the walk
+    ///     does not enter them; then, for each neighbor whose facing edge does not lead back, that the walk enters it
+    ///     and its own edge leads where the game's step from it does once the viewer opens it. At most four neighbors,
+    ///     four corners and four one-way sentences, so the text is bounded (under 1,750 characters).
     /// </summary>
     /// <param name="neighbors">The shown neighbors, in edge order.</param>
     /// <param name="hub">Whether the map shown is the hub.</param>
@@ -331,28 +464,27 @@ internal static class TravelsSceneNeighbors
             parts.Add(part);
         }
 
-        var text = string.Join("; ", parts) + ".";
+        var sentences = new List<string>(neighbors.Count + 3) { string.Join("; ", parts) + ".", WalkGoesOn };
         if (hub)
         {
             var corners = SharedCorners(neighbors);
-            if (corners.Count == 0)
+            if (corners.Count > 0)
             {
-                return text + " The walk stops at this map's edge.";
+                sentences.Add(CornersOpening + TravelsSceneOpenings.JoinWithAnd(corners) + CornersClosing);
             }
-
-            return text + " The walk stops at this map's edge: where the game's step puts them, " +
-                   TravelsSceneOpenings.JoinWithAnd(corners) +
-                   " (the game's own view from this map reads the east or west map there), so no walk could " +
-                   "agree with both.";
         }
 
-        if (neighbors.Any(static candidate => candidate.Reciprocal))
+        foreach (var neighbor in neighbors)
         {
-            text += " The walk crosses into a map beyond whose edge leads back to this one, and stops at that " +
-                    "map's other edges.";
+            if (!neighbor.Reciprocal)
+            {
+                sentences.Add(string.Create(culture,
+                    $" Map {neighbor.MapId} does not lead back here: the walk enters it, and its own edge leads " +
+                    $"where the game's step from it does once the viewer opens map {neighbor.MapId}."));
+            }
         }
 
-        return text;
+        return string.Concat(sentences);
     }
 
     /// <summary>

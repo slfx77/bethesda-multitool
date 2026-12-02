@@ -38,8 +38,8 @@ public sealed class TravelsWorldSceneNeighborsTests
 
     private const string MapTwoText =
         "map 3 beyond the north edge; map 1 beyond the south edge, 8 cells north of its place on the layout map, " +
-        "where the game's step enters it. The walk crosses into a map beyond whose edge leads back to this one, and " +
-        "stops at that map's other edges.";
+        "where the game's step enters it. The walk crosses into each map beyond; near a passage of that map that " +
+        "leads where this view does not walk, the viewer opens that map, and the walk goes on.";
 
     private const string HubPlaced =
         "its cell (0, 0) at layout cell (8, 0), 8 cells north of its place on the layout map (8, 8): on the layout " +
@@ -51,7 +51,18 @@ public sealed class TravelsWorldSceneNeighborsTests
 
     private static readonly (int X, int Y)[] SouthEdgeCell = [(17, 34)];
 
-    private static readonly (int X, int Y)[] WestEdgeCell = [(0, 17)];
+    // Map 2 beside the hub: its south edge cell (17, 34) and, at the hub's north-east corner, its (26, 34) and (27, 34)
+    // (layout (26, 7) and (27, 7)).
+    private static readonly (int X, int Y)[] MapTwoCornerCells = [(17, 34), (26, 34), (27, 34)];
+
+    // Map 20 beside the hub: its west edge cell (0, 17) and its (0, 7), layout (27, 7), which map 2 also holds.
+    private static readonly (int X, int Y)[] MapTwentyCornerCells = [(0, 17), (0, 7)];
+
+    // Map 2's onward passage at its north edge: (17, 0) and (17, 1).
+    private static readonly (int X, int Y)[] NorthEdgeCells = [(17, 0), (17, 1)];
+
+    // Map 3's south edge cell (17, 34) and its west neighbor (16, 34).
+    private static readonly (int X, int Y)[] SouthEdgePair = [(17, 34), (16, 34)];
 
     private static readonly TravelsSceneNeighbor MapThreeNeighbor =
         new(TravelsEdge.North, 3, 35, 0, -70, 0, -70, 0, true);
@@ -85,7 +96,8 @@ public sealed class TravelsWorldSceneNeighborsTests
     private static readonly string[] RefusedKeys =
         ["travels/dungeon/2/open/0/0", "travels/dungeon/2/open/16/0", "travels/dungeon/38/open/1/0"];
 
-    private static readonly string[] OneWayKeys = ["travels/dungeon/2/open/1/0", "travels/dungeon/3"];
+    private static readonly string[] OneWayKeys =
+        ["travels/dungeon/2/open/1/0", "travels/dungeon/3/open/4/4/from/2"];
 
     // The two bandit mid pictures of TravelsSceneCardsTests.WorldSource_TheTownsPeopleStandAsCards.
     private static readonly (string Name, int Width, int Height)[] TownPictures =
@@ -109,9 +121,10 @@ public sealed class TravelsWorldSceneNeighborsTests
     ///     from the start a move of (0, 0, 144) is taken whole (the corners at Z 95 and 143 lie in the hub's row 0,
     ///     X 2496 and 2544 in its column floor((2496 - 1152) / 144) = 9: the camp's (9, 0), open); the ceiling at
     ///     (2520, 50, 72), the hub's (9, 0), is 120 and at the start 139.
-    ///     Controls that must fail: the hub at its layout place (1152, 0, 1152) refuses that move; with the hub part
-    ///     not reciprocal it is shown under the plain key <c>travels/dungeon/1</c>, the walk joins 2 parts and the
-    ///     move resolves to zero (the X-only slide of 0); the six-argument build places one instance.
+    ///     With the hub part not reciprocal (its north edge leads elsewhere; design d20 D17) it is shown under the key
+    ///     <c>travels/dungeon/1/open/1/1/from/2</c> and walked all the same: the walk joins 3 parts and the move is
+    ///     taken whole. Controls that must fail: the hub at its layout place (1152, 0, 1152) refuses that move; the
+    ///     six-argument build places one instance.
     /// </summary>
     [Fact]
     public void Build_MapTwo_PlacesItsNeighborsAndWalksIntoThem()
@@ -161,13 +174,13 @@ public sealed class TravelsWorldSceneNeighborsTests
             Part(MapThreeNeighbor, Grid(DungeonSize, SouthEdgeCell), 139f),
             Part(HubBelowMapTwo with { Reciprocal = false }, hubGrid, 120f)
         ];
-        var notWalked = TravelsWorldSceneBuilder.Build(BethesdaGame.Stormhold, map,
+        var oneWay = TravelsWorldSceneBuilder.Build(BethesdaGame.Stormhold, map,
             Grid(DungeonSize, ReturnPassage), layout, StormholdArt(2), new RecordingContent(), oneWayHub).Document;
-        Assert.Equal("travels/dungeon/1", notWalked.Instances[2].ModelKey);
-        var twoParts = Assert.IsType<TravelsJoinedCollision>(notWalked.Collision);
-        Assert.Equal(2, twoParts.Parts.Count);
-        Assert.Equal(Vector3.Zero,
-            twoParts.ResolveHorizontal(pose.Position, new Vector3(0, 0, 144), Vector3.UnitY, token));
+        Assert.Equal("travels/dungeon/1/open/1/1/from/2", oneWay.Instances[2].ModelKey);
+        var threeParts = Assert.IsType<TravelsJoinedCollision>(oneWay.Collision);
+        Assert.Equal(3, threeParts.Parts.Count);
+        Assert.Equal(new Vector3(0, 0, 144),
+            threeParts.ResolveHorizontal(pose.Position, new Vector3(0, 0, 144), Vector3.UnitY, token));
 
         List<TravelsGridCollision> atLayoutPlace =
         [
@@ -185,20 +198,30 @@ public sealed class TravelsWorldSceneNeighborsTests
     ///     The hub with map 2 beyond its north edge and map 20 beyond its east edge: keys
     ///     <c>travels/dungeon/1/open/3/0</c> at (1152, 0, 1152), <c>travels/dungeon/2/open/4/4</c> at
     ///     (0, 0, -3888) and <c>travels/dungeon/20/open/8/8</c> at (3888, 0, 0); the bounds (0, 0, -3888) to
-    ///     (3888 + 5040 = 8928, 139, 5040); the hub's own grid collision, so the walk stops at its edge; the start
-    ///     (9, 10) facing north at (2520, 111.972, 2711). Control that must fail: a builder that joined the hub's
-    ///     parts gives a joined collision.
+    ///     (3888 + 5040 = 8928, 139, 5040); the start (9, 10) facing north at (2520, 111.972, 2711). The walk joins
+    ///     the hub and both neighbors (design d20 D17: walls block, doorways never), 3 parts. Map 2 (layout columns 0
+    ///     to 34, rows -27 to 7) is open at (17, 34), (26, 34) and (27, 34), map 20 (columns 27 to 61, rows 0 to 34) at
+    ///     (0, 17) and (0, 7), so layout (27, 7) is map 2's (27, 34) and map 20's (0, 7), both open, in the 8 x 8
+    ///     square both cover. From the camp's (9, 0) at (2520, 50, 1224) a move of (0, 0, -144) is taken whole: the
+    ///     corners at X 2496 and 2544, Z 1056 and 1104 lie in layout (17, 7), map 2's (17, 34) alone. From map 2's
+    ///     (26, 34) at (3816, 50, 1080) a move of (144, 0, 0) gives zero: a body at (3960, 1080) has every corner in
+    ///     layout (27, 7), which two parts hold (the X slide is the same move; the Z slide of 0 stays). Controls that
+    ///     must fail, production code only: the hub's own grid collision, the committed walk of the hub's scene,
+    ///     resolves the first move to zero (its row -1 lies outside its grid); the hub and map 2 joined without map 20
+    ///     admit the body at (3960, 1080) and take the corner move whole (layout (27, 7) is then map 2's (27, 34)
+    ///     alone, open; map 20's (0, 7) is open too, so only the overlap refuses it in the three-part walk).
     /// </summary>
     [Fact]
-    public void Build_TheHub_ShowsItsNeighborsAndStopsAtItsEdge()
+    public void Build_TheHub_ShowsItsNeighborsAndWalksIntoThem()
     {
+        var token = TestContext.Current.CancellationToken;
         var (layout, hub) = Map(1);
         var hubGrid = TravelsHubPattern.For(BethesdaGame.Stormhold).Grid;
         Assert.NotNull(hubGrid);
         TravelsScenePart[] parts =
         [
-            Part(MapTwoAboveHub, Grid(DungeonSize, SouthEdgeCell), 139f),
-            Part(MapTwentyBesideHub, Grid(DungeonSize, WestEdgeCell), 139f)
+            Part(MapTwoAboveHub, Grid(DungeonSize, MapTwoCornerCells), 139f),
+            Part(MapTwentyBesideHub, Grid(DungeonSize, MapTwentyCornerCells), 139f)
         ];
 
         var result = TravelsWorldSceneBuilder.Build(BethesdaGame.Stormhold, hub, hubGrid, layout, StormholdArt(1),
@@ -210,18 +233,33 @@ public sealed class TravelsWorldSceneNeighborsTests
         Assert.Equal(HubPlaces, document.Instances.Select(static instance => instance.Transform.Translation));
         Assert.Equal(new Vector3(0, 0, -3888), document.Bounds.Minimum);
         Assert.Equal(new Vector3(8928, 139, 5040), document.Bounds.Maximum);
-        Assert.IsType<TravelsGridCollision>(document.Collision);
         var pose = document.StartPose;
         Assert.NotNull(pose);
         Assert.Equal(2520f, pose.Position.X);
         Assert.Equal(2711f, pose.Position.Z);
         Assert.Equal(2, result.Neighbors.Count);
+        var walk = Assert.IsType<TravelsJoinedCollision>(document.Collision);
+        Assert.Equal(3, walk.Parts.Count);
+        var camp = new Vector3(2520, 50, 1224);
+        var north = new Vector3(0, 0, -144);
+        Assert.Equal(north, walk.ResolveHorizontal(camp, north, Vector3.UnitY, token));
+        var besideCorner = new Vector3(3816, 50, 1080);
+        var east = new Vector3(144, 0, 0);
+        Assert.False(walk.IsClear(3960, 1080));
+        Assert.Equal(Vector3.Zero, walk.ResolveHorizontal(besideCorner, east, Vector3.UnitY, token));
+
+        var hubAlone = new TravelsGridCollision(hubGrid, new Vector3(1152, 0, 1152), 139f);
+        Assert.Equal(Vector3.Zero, hubAlone.ResolveHorizontal(camp, north, Vector3.UnitY, token));
+        List<TravelsGridCollision> hubAndMapTwo = [walk.Parts[0], walk.Parts[1]];
+        var withoutMapTwenty = new TravelsJoinedCollision(hubAndMapTwo);
+        Assert.True(withoutMapTwenty.IsClear(3960, 1080));
+        Assert.Equal(east, withoutMapTwenty.ResolveHorizontal(besideCorner, east, Vector3.UnitY, token));
     }
 
     /// <summary>
     ///     The world source over the pictured Stormhold JAR: map 2's scene places ids 2, 3 and 1 in that order
     ///     with the keys and places of <see cref="Build_MapTwo_PlacesItsNeighborsAndWalksIntoThem" />, the camp's
-    ///     ids 1, 2 and 20 with those of <see cref="Build_TheHub_ShowsItsNeighborsAndStopsAtItsEdge" /> (only
+    ///     ids 1, 2 and 20 with those of <see cref="Build_TheHub_ShowsItsNeighborsAndWalksIntoThem" /> (only
     ///     those passages: the generator's rooms lie within cells 3 to 31, so map 2's east edge holds no open cell,
     ///     Inferred as in <c>TravelsWorldSceneSourceTests</c>). Its models: <c>travels/dungeon/2/open/5/0</c> holds
     ///     only the walls primitive (its two closing faces left out), is the same object on a second load and
@@ -341,6 +379,40 @@ public sealed class TravelsWorldSceneNeighborsTests
     }
 
     /// <summary>
+    ///     The world source over the pictured Dawnstar JAR: the town's scene joins the town, map 2 and map 20 into its
+    ///     walk (design d20 D17: walls block, doorways never), 3 parts. From the town's (18, 9), layout (26, 17), at
+    ///     (3816, 50, 2520), a move of (144, 0, 0) through the gate on its east side
+    ///     (<see cref="Source_Dawnstar_KeepsTheGateAndOpensTheTown" />) is taken whole: the corners at X 3936 and 3984,
+    ///     Z 2496 and 2544 lie in layout (27, 17), map 20's (0, 17) alone, open on its return passage. Control that
+    ///     must fail, production code only: the town's own grid collision at its layout place, the committed walk of
+    ///     the hub's scene, gives zero (its column 19 lies outside its grid).
+    /// </summary>
+    /// <returns>A task that completes when the test has run.</returns>
+    [Fact]
+    public async Task Source_Dawnstar_TheTownWalksThroughItsGate()
+    {
+        var token = TestContext.Current.CancellationToken;
+        using var install = TravelsSceneTestInstalls.DawnstarJar();
+        await using var source = TravelsWorldSource.Open(TravelsWorldGame.Dawnstar, install.Root);
+        var catalog = await source.LoadCatalogAsync(token);
+
+        var scene = await source.LoadSceneResultAsync(Entry(catalog, "travels/dungeon/1"), token);
+
+        Assert.NotNull(scene);
+        var walk = Assert.IsType<TravelsJoinedCollision>(scene.Document.Collision);
+        Assert.Equal(3, walk.Parts.Count);
+        var gateCell = new Vector3(3816, 50, 2520);
+        var east = new Vector3(144, 0, 0);
+        Assert.Equal(east, walk.ResolveHorizontal(gateCell, east, Vector3.UnitY, token));
+
+        var snapshot = scene.Snapshot;
+        Assert.NotNull(snapshot);
+        var townAlone = new TravelsGridCollision(snapshot.Grid, TravelsWorldSceneBuilder.Origin(snapshot.Map),
+            scene.Art.WallHeight);
+        Assert.Equal(Vector3.Zero, townAlone.ResolveHorizontal(gateCell, east, Vector3.UnitY, token));
+    }
+
+    /// <summary>
     ///     A part list holding a null part is refused with <see cref="ArgumentNullException" /> before any part is
     ///     read. Control that must fail: a build that read each part's neighbor for the shown map's openings before
     ///     checking would end in a <see cref="NullReferenceException" />.
@@ -356,26 +428,43 @@ public sealed class TravelsWorldSceneNeighborsTests
     }
 
     /// <summary>
-    ///     Map 2 with map 3 beyond its north edge as a one-way neighbor (its south edge does not lead back): map 3 is
-    ///     shown under its plain key, map 2's key opens its north closing faces only (1, no gate), so the keys are
-    ///     <c>travels/dungeon/2/open/1/0</c> and <c>travels/dungeon/3</c>; the walk is map 2's own grid collision.
-    ///     Control that must fail: a builder that joined every neighbor into the walk, not only one whose facing edge
-    ///     leads back, gives a joined collision.
+    ///     Map 2 with map 3 beyond its north edge as a one-way neighbor (its south edge does not lead back; design d20
+    ///     D17: walked and drawn open): map 2's key opens its north closing faces only (1, no gate) and map 3's key
+    ///     opens its south edge and names map 2 (<c>/from/2</c>), so the keys are <c>travels/dungeon/2/open/1/0</c> and
+    ///     <c>travels/dungeon/3/open/4/4/from/2</c>; the walk joins 2 parts. Map 2 (world Z -5040 to 0) is open at
+    ///     (17, 0) and (17, 1), map 3 (Z -10080 to -5040) at (17, 34) and (16, 34). From map 2's (17, 0) at
+    ///     (2520, 50, -4968) a move of (0, 0, -144) is taken whole (the corners at Z -5136 and -5088 lie in map 3's
+    ///     row 34, X 2496 and 2544 in its column 17: open). From map 3's (16, 34) at (2376, 50, -5112) a move of
+    ///     (0, 0, 144) gives zero: a body at (2376, -4968) stands in map 2's (16, 0), rock (the Z slide is the same
+    ///     move; the X slide of 0 stays). Control that must fail, production code only: map 2's own grid collision,
+    ///     the committed walk of a scene whose only neighbor does not lead back, resolves the first move to zero.
     /// </summary>
     [Fact]
-    public void Build_AOneWayNeighbor_IsShownAndNotWalked()
+    public void Build_AOneWayNeighbor_IsWalkedAndDrawnOpen()
     {
+        var token = TestContext.Current.CancellationToken;
         var (layout, map) = Map(2);
+        var mapTwoGrid = Grid(DungeonSize, NorthEdgeCells);
         TravelsScenePart[] parts =
         [
-            Part(MapThreeNeighbor with { Reciprocal = false }, Grid(DungeonSize, SouthEdgeCell), 139f)
+            Part(MapThreeNeighbor with { Reciprocal = false }, Grid(DungeonSize, SouthEdgePair), 139f)
         ];
 
-        var document = TravelsWorldSceneBuilder.Build(BethesdaGame.Stormhold, map, Grid(DungeonSize, ReturnPassage),
-            layout, StormholdArt(2), new RecordingContent(), parts).Document;
+        var document = TravelsWorldSceneBuilder.Build(BethesdaGame.Stormhold, map, mapTwoGrid, layout,
+            StormholdArt(2), new RecordingContent(), parts).Document;
 
         Assert.Equal(OneWayKeys, document.Instances.Select(static instance => instance.ModelKey));
-        Assert.IsType<TravelsGridCollision>(document.Collision);
+        var walk = Assert.IsType<TravelsJoinedCollision>(document.Collision);
+        Assert.Equal(2, walk.Parts.Count);
+        var inMapTwo = new Vector3(2520, 50, -4968);
+        var north = new Vector3(0, 0, -144);
+        Assert.Equal(north, walk.ResolveHorizontal(inMapTwo, north, Vector3.UnitY, token));
+        Assert.False(walk.IsClear(2376, -4968));
+        Assert.Equal(Vector3.Zero,
+            walk.ResolveHorizontal(new Vector3(2376, 50, -5112), new Vector3(0, 0, 144), Vector3.UnitY, token));
+
+        var mapTwoAlone = new TravelsGridCollision(mapTwoGrid, new Vector3(0, 0, -5040), 139f);
+        Assert.Equal(Vector3.Zero, mapTwoAlone.ResolveHorizontal(inMapTwo, north, Vector3.UnitY, token));
     }
 
     /// <summary>
