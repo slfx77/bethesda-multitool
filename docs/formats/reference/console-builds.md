@@ -218,9 +218,10 @@ another reference file (the table in CLAUDE.md lists them).
 #     28,570, Tamriel for every block 14,686, the grid alone 8,898 (19,672 undecided). ⚠ LAND 0x00006E8B (Tamriel 21,
 #     -9) differs from Steam's in BTXT, ATXT and the three VHGT padding bytes only: its heights are Steam's. Tests:
 #     OblivionConsoleWorldRegionsTests (default suite) and OblivionXbox360ExteriorWorldsRetailTests (opt-in). The land
-#     textures are XDDO and XDDC, read since OB-X360-XDDO (the textures section below); most console models hold packed
-#     geometry, so the World viewer can show the heights, the land textures and few objects; not yet looked at in the
-#     app window.
+#     textures are XDDO and XDDC, read since OB-X360-XDDO (the textures section below); the static models' packed
+#     geometry is read since OB-X360-PACKED-NIF (the static models section below), skinned models are refused, so the
+#     World viewer should show the heights, the land textures and most static objects; not yet looked at in the app
+#     window.
 ```
 
 ## The Elder Scrolls IV: Oblivion on Xbox 360: textures (XDDO, XDDC)
@@ -293,6 +294,71 @@ another reference file (the table in CLAUDE.md lists them).
 #     and the Assets export (DdxParser still refuses the mark); the pane listing a set's members; the specular of a set
 #     with kind 1 and no kind 6 (above). Tests: OblivionXboxTextureContainerTests and OblivionXboxTexturePathTests
 #     (default suite), OblivionXboxTextureRetailTests (opt-in). Not yet looked at in the app window.
+```
+
+## The Elder Scrolls IV: Oblivion on Xbox 360: static models (packed geometry)
+
+```text
+#   ⚑ STATIC MODELS (OB-X360-PACKED-NIF, `<OBXNIF>`; measured 2026-12-01 by OB-X360-MEASURE, its verifier, the
+#     design's read-only walk of BMT's own nif.xml and the package review over data\Meshes\Oblivion - Meshes.bsa
+#     against the 2022-6-18 Steam twins, TestOutput/matrix-plan-20261116/OB-X360-MEASURE and OB-X360-PACKED-NIF): the
+#     archive holds 8,032 NIFs, 8,025 of them 20.0.0.5, user 11, BS 11, LITTLE-endian (the Steam twins are 20.0.0.4);
+#     the seven others are minotaurold 10.0.1.2, the will-o'-the-wisp skeleton 20.0.0.4 and five markers at 4.0.0.2
+#     or 3.3.0.13. 34,711 BSPackedAdditionalGeometryData blocks in 7,671 files, each one of New Vegas's layouts (L1
+#     29,182, L2 3,946, L3 1,440, L4 143); the 7,294 static files (no shape names a skin instance) hold L1 and L2 only.
+#     Read little-endian, their positions, normals and UVs match the twins within half precision; the fourth half of
+#     every half4 is 1.0 (0x3C00) on all 32,769 static blocks; colors are A, R, G, B in memory, the X360 order of the
+#     big-endian files; the lower frame stream (+24 on L1, +20 on L2) is the twin's +U tangent-space array (201 of 201
+#     compared blocks, mean at most 0.007 degrees, max 0.02; the other assignment is 80 to 104 degrees off), so New
+#     Vegas's layout table carries over.
+#   ⚠ The measure walk (NifParser; 20.0.0.x has no Block Size array) reads NiAGDDataBlock.Data as Block Size bytes, the
+#     erratum the strict decoder already read (NifDecodeQuirks quirk 3): nif.xml's Num Data x Block Size tiles 0 of the
+#     7,778 files holding a packed or an NiAdditionalGeometryData block, so before this no such file had a block list
+#     on any route. The Block Size reading tiles 7,936 of the 8,025; the 89 others hold NiTriShapeDynamicData or
+#     NiTriStripsDynamicData (grass, plants), which nif.xml lacks and which are not read.
+#   ⚠ NEVER CLAMP A COLOR TO MATCH THE PC: where a Steam Color4 component is above 1, the console stores the
+#     exporter's wrapped byte, round(c x 255) mod 256 (21 of 21 components of anvildoormcanim01 block 79, for example
+#     1.0927 stored 23; truncation mod 256 matches none). Both routes draw the stored byte, as the console does.
+#   BMT: the 20.0.0.5 bound (NifModelLegacyGraphScope.Types2005User11) admits BSPackedAdditionalGeometryData and
+#     NiAdditionalGeometryData (7,069 of the 7,294 static files inside, every one tiling; 225 out: the dynamic-data
+#     types and 18 types not yet admitted). The model reader (mesh info, mesh convert, Model Tools' normalized export)
+#     reads every half and float in the byte order the header declares (NifPackedGeometryDecoder; the Fallout console
+#     files, big-endian, read as before) and records it ("byteOrder"); a little-endian file's colors read in the
+#     measured X360 order whatever --platform says, with no assumed-platform diagnostic
+#     (NifPackedGeometryReader.LittleEndianPlatform). The render route (Explore > Assets previews and tiles, Model
+#     Tools, the World viewer, render model, render, export nif) fills an L1 or L2 shape from its packed block
+#     (NifLittleEndianPackedGeometry: the identity, the exact layout and the measured data block gate it), every
+#     channel read at the layout's own offset, never named by a vector length (73 static blocks, anvilupperclass01
+#     blocks 43 and 109 among them, have first frame vectors too short for a length sample); Tangents from the lower
+#     stream as NifOblivionTangentExtraReader names a PC file's pair (the names cross); colors A, R, G, B. A packed
+#     file's NiTriShapeData steps over Data Flags & 63 inline UV sets to the Additional Data ref (nif.xml below
+#     20.2.0.7, the strip reader's rule); every other file keeps its reading.
+#   ⚠ Inline floats: a static block keeps exact float vertices beside its packed block exactly when Num Vertices is
+#     below 64 (33,038 of 33,039; the exception, anvildoormcanim01 data block 51 with 128 vertices, also keeps normals
+#     and one UV set; no stored flag says so). Both routes draw the packed halves, one rule for every block (the model
+#     reader's facts say inlineVerticesBesidePacked); which of the two the game draws is NOT KNOWN (default.xex was
+#     not read). The kept floats equal the Steam floats bit for bit (28 of 28 in the review); the halves differ from
+#     them within half rounding (10,724 of 10,754 blocks; the other 30 by at most 1.06e-4 on components below
+#     2.5e-14).
+#   Skinned (731 files, L3 and L4): not read. The model reader keeps them native ("packed skinned streams of a
+#     little-endian file (Oblivion Xbox 360): vertex order and bone bytes not measured"), named as soon as the layout
+#     matches; a 20.0.0.5 little-endian file whose header lists NiSkinInstance and BSPackedAdditionalGeometryData (730)
+#     is refused with "This Oblivion Xbox 360 model is skinned; its packed skin streams are not read yet." by the
+#     Assets preview and tiles (and render model, which loads through the Assets preview), Model Tools (the viewer
+#     states it with Export GLB and Render PNG disabled; Render PNG draws nothing), export nif and render (an Error
+#     line for one file, a Skipped line per file in a batch), and counted as "skinned-packed-refused" by the World
+#     viewer (over-refuses at most 3 files whose skinned shapes are inline).
+#   Not done (each a follow-up): the skinned layouts (partition order, bone bytes, 51 blocks with more packed than
+#     data vertices); the dynamic-data types; 18 more types (15 already read at 20.0.0.4); the two float3 streams of
+#     the NiAdditionalGeometryData shapes (257 files), which neither route reads (if they are the tangent frame, those
+#     shapes draw without the PC's); the TES4 material proof for the packed form (NifOblivionOrdinarySourceReader
+#     proves the TES4 program from 20.0.0.4 PC data only, so these models draw through the generic program, as PC
+#     20.0.0.5 files do); the X360 collision layout; the actor routes (the Actors tab, actor tiles, render npc and
+#     export npc), which do not check the skinned refusal and would draw a skinned model's static shapes only. No
+#     stored result needs a key change: the on-disk decoded-mesh
+#     store is gone (f08c57162) and a model tile's key carries the code identity. Tests: NifAgdPayloadMeasureTests,
+#     NifModelLittleEndianPackedGeometryTests, NifSubmeshExtractorLittleEndianPackedTests and NifPackedColorOrderTests
+#     (default suite), OblivionXbox360PackedGeometryRetailTests (opt-in). Not yet looked at in the app window.
 ```
 
 ## The Elder Scrolls III: Morrowind on Xbox: nameless model nodes and their animation

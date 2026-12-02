@@ -14,6 +14,7 @@ using BethesdaMultitool.Core.Formats.Nif.Rendering.Materials;
 using BethesdaMultitool.Core.Formats.Nif.Rendering;
 using BethesdaMultitool.Core.Formats.Nif.Rendering.Animation;
 using BethesdaMultitool.Core.Formats.Nif.Rendering.Effects;
+using BethesdaMultitool.Core.Formats.Nif.Rendering.Geometry;
 using BethesdaMultitool.Core.Formats.Nif.Rendering.Inspection;
 using BethesdaMultitool.Core.Formats.Nif.Rendering.Particles;
 using BethesdaMultitool.Core.Formats.Nif.Rendering.Profiling;
@@ -335,6 +336,14 @@ internal sealed class ReferenceMeshDecoder12
                     {
                         result = "parse-failed";
                         Interlocked.Increment(ref _totalParseFailedModelPaths);
+                        return null;
+                    }
+
+                    // A skinned Oblivion Xbox 360 model: its packed skin streams are not read (OB-X360-PACKED-NIF
+                    // measured the static layouts only), so it is not drawn in part.
+                    if (NifLittleEndianPackedGeometry.SkinnedFileRefusal(nif) is not null)
+                    {
+                        result = "skinned-packed-refused";
                         return null;
                     }
                 }

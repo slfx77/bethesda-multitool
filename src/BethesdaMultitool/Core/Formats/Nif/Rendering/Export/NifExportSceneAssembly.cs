@@ -1,6 +1,7 @@
 using System.Diagnostics.CodeAnalysis;
 using BethesdaMultitool.Core.Formats.Nif.Conversion;
 using BethesdaMultitool.Core.Formats.Nif.Parser;
+using BethesdaMultitool.Core.Formats.Nif.Rendering.Geometry;
 using BethesdaMultitool.Core.Formats.Nif.Rendering.Inspection;
 using BethesdaMultitool.Core.Formats.Nif.Rendering.Skinning;
 
@@ -40,7 +41,10 @@ internal static class NifExportSceneAssembly
     ///     True when the source was a big-endian stream converted to the PC layout. The converted header reports
     ///     little-endian, so this is the only record of that fact after parsing.
     /// </param>
-    /// <param name="error">The console message for the failed step when this returns false.</param>
+    /// <param name="error">
+    ///     The console message for the failed step when this returns false, or the refusal of a skinned Oblivion Xbox
+    ///     360 model (<see cref="NifLittleEndianPackedGeometry.SkinnedFileRefusal" />).
+    /// </param>
     /// <returns>True when a parsed, little-endian NIF is available.</returns>
     internal static bool TryParseForExport(
         byte[] raw,
@@ -59,6 +63,15 @@ internal static class NifExportSceneAssembly
         if (nif == null)
         {
             error = "Failed to parse NIF file";
+            return false;
+        }
+
+        // A skinned Oblivion Xbox 360 model: its packed skin streams are not read (OB-X360-PACKED-NIF measured the
+        // static layouts only), so it is refused by name rather than exported without its skinned parts.
+        if (NifLittleEndianPackedGeometry.SkinnedFileRefusal(nif) is { } skinnedRefusal)
+        {
+            nif = null;
+            error = skinnedRefusal;
             return false;
         }
 

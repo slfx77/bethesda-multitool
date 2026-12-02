@@ -31,7 +31,10 @@ internal static class AssetNifPreviewSource
     /// <param name="cancellationToken">Selection and source retirement cancellation.</param>
     /// <returns>A detached native scene, or a null scene when the NIF contains no drawable geometry.</returns>
     /// <exception cref="ArgumentException">The node is not a NIF from this session.</exception>
-    /// <exception cref="InvalidDataException">The primary input is unavailable, oversized or not a NIF.</exception>
+    /// <exception cref="InvalidDataException">
+    ///     The primary input is unavailable, oversized or not a NIF, or the model is refused by name
+    ///     (<see cref="NifBrowserViewerSceneBuildResult.Refusal" />).
+    /// </exception>
     internal static NifBrowserViewerSceneBuildResult Load(AssetBrowseSession session, AssetNode node,
         CancellationToken cancellationToken)
         => Load(session, node, cancellationToken, out _, out _);
@@ -66,6 +69,11 @@ internal static class AssetNifPreviewSource
         cancellationToken.ThrowIfCancellationRequested();
         var result = browser.BuildViewerSceneWithDiagnostics(read.Data, node.Name, read.Entry.Path);
         cancellationToken.ThrowIfCancellationRequested();
+
+        // A model refused by name (a skinned Oblivion Xbox 360 model) says why on the tile and in the pane, as the
+        // other refusals here do, rather than reading as a model without geometry.
+        if (result.Refusal is { } refusal)
+            throw new InvalidDataException(refusal);
         return result;
     }
 }

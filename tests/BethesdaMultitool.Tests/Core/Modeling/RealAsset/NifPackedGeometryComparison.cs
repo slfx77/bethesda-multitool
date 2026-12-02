@@ -85,8 +85,19 @@ internal static class NifPackedGeometryComparison
     ///     must have typed (the X360 engine lanes, the PS3 stored lanes), so a reader that regressed to the other reading
     ///     fails instead of switching comparisons.
     /// </param>
+    /// <param name="pcCarriesNoFrame">
+    ///     True only for a twin the caller knows carries no tangent frame (the Oblivion Steam anvildoormcanim01: no
+    ///     NiBinaryExtraData, no tangent bit): every packed console shape must carry its frame, every PC shape must
+    ///     lack one, and the console frame vertices are counted uncompared (<see cref="CountUncomparedFrame" />).
+    ///     False everywhere else, so a twin that lost its frame still fails <see cref="CompareTangents" />.
+    /// </param>
+    /// <param name="wrapsColorsAboveOne">
+    ///     True for the Oblivion Xbox 360 final: a PC color component whose round(c x 255) exceeds 255 must be the
+    ///     exporter's wrapped byte, round(c x 255) mod 256, which the console stores (<see cref="ColorMatches" />);
+    ///     never clamped.
+    /// </param>
     public static NifPackedGeometryComparisonResult Compare(ModelDocument console, ModelDocument pc, byte[] pcBytes,
-        string relativePath, string platform)
+        string relativePath, string platform, bool pcCarriesNoFrame = false, bool wrapsColorsAboveOne = false)
     {
         Assert.True(platform is NifPackedPlatformOption.X360Value or NifPackedPlatformOption.Ps3Value,
             $"{relativePath}: unknown platform '{platform}'.");
@@ -140,7 +151,15 @@ internal static class NifPackedGeometryComparison
                 control ??= ControlCandidate(vertex.Position, pcVertex.Position);
             }
 
-            CompareTangents(stats, primitive, reference, points, halfFrame, where);
+            if (pcCarriesNoFrame)
+            {
+                CountUncomparedFrame(stats, primitive, reference, where);
+            }
+            else
+            {
+                CompareTangents(stats, primitive, reference, points, halfFrame, where);
+            }
+
             CompareTriangles(stats, primitive, reference, points, points is null ? null : pcPartitions.GetValueOrDefault(pcBlock),
                 where);
             if (primitive.PrimaryColorAttributeIndex is not null)
@@ -150,7 +169,8 @@ internal static class NifPackedGeometryComparison
                 {
                     var color = primitive.Vertices[i].Color;
                     var expected = reference.Vertices[points is null ? i : points[i]].Color;
-                    Assert.True(ColorsAgree(color, expected), $"{where}: color {i} console {color} pc {expected}");
+                    Assert.True(ColorMatches(color, expected, wrapsColorsAboveOne, stats),
+                        $"{where}: color {i} console {color} pc {expected}");
                     stats.Colors++;
                     if (IsOrderSensitive(color))
                     {
@@ -187,7 +207,17 @@ internal static class NifPackedGeometryComparison
         AssertCensusNotVacuous(stats.Positions, "positions", relativePath);
         AssertCensusNotVacuous(stats.Normals, "normals", relativePath);
         AssertCensusNotVacuous(stats.Uvs, "uvs", relativePath);
-        AssertCensusNotVacuous(stats.Tangents, "tangents", relativePath);
+        if (pcCarriesNoFrame)
+        {
+            Assert.True(stats.Tangents.Compared == 0 && stats.FrameVerticesUncompared > 0,
+                $"{relativePath}: declared without a PC frame, yet {stats.Tangents.Compared} tangent components " +
+                $"were compared and {stats.FrameVerticesUncompared} console frame vertices counted.");
+        }
+        else
+        {
+            AssertCensusNotVacuous(stats.Tangents, "tangents", relativePath);
+        }
+
         Assert.Equal(layouts.Contains("L6"),
             console.Diagnostics.Any(d => d.Code == NifPackedGeometryReader.ColorOrderInferredDiagnostic));
         Assert.Equal(orderSensitiveDecoded, orderSensitiveReported);
@@ -407,6 +437,18 @@ internal static class NifPackedGeometryComparison
         }
 
         return reported;
+    }
+
+    /// <summary>
+    ///     A shape of a twin the caller declared frameless (<c>pcCarriesNoFrame</c>): the console frame must be present
+    ///     and the PC one absent; its vertices are counted, not compared.
+    /// </summary>
+    private static void CountUncomparedFrame(NifPackedGeometryTally stats, ScenePrimitive primitive,
+        ScenePrimitive reference, string where)
+    {
+        Assert.True(primitive.Tangents is not null, $"{where}: the console shape carries no tangent frame.");
+        Assert.True(reference.Tangents is null, $"{where}: the PC twin carries a tangent frame here; compare it.");
+        stats.FrameVerticesUncompared += primitive.Vertices.Count;
     }
 
     private static void CompareTangents(NifPackedGeometryTally stats, ScenePrimitive primitive, ScenePrimitive reference,
@@ -803,6 +845,42 @@ internal static class NifPackedGeometryComparison
 
         var exponent = Math.Max(Math.Floor(Math.Log2(magnitude)), -14);
         return Math.Max(Math.Pow(2, exponent - 10), Math.Pow(2, -12));
+    }
+
+    /// <summary>
+    ///     The color rule of <see cref="Compare(ModelDocument, ModelDocument, byte[], string, string, bool, bool)" />:
+    ///     <see cref="ColorsAgree" />, or, under
+    ///     <paramref name="wrapsAboveOne" />, per component: within one byte where round(c x 255) (half to even) is at
+    ///     most 255, else exactly the wrapped byte round(c x 255) mod 256, counted in
+    ///     <see cref="NifPackedGeometryTally.WrappedColorComponents" />. The Oblivion Xbox 360 final stores that byte
+    ///     (OB-X360-PACKED-NIF review: 21 of 21 components of anvildoormcanim01, truncation mod 256 none).
+    /// </summary>
+    private static bool ColorMatches(Vector4 console, Vector4 pc, bool wrapsAboveOne, NifPackedGeometryTally stats)
+    {
+        if (!wrapsAboveOne)
+        {
+            return ColorsAgree(console, pc);
+        }
+
+        var r = ComponentMatches(console.X, pc.X, stats);
+        var g = ComponentMatches(console.Y, pc.Y, stats);
+        var b = ComponentMatches(console.Z, pc.Z, stats);
+        var a = ComponentMatches(console.W, pc.W, stats);
+        return r && g && b && a;
+    }
+
+    private static bool ComponentMatches(float console, float pc, NifPackedGeometryTally stats)
+    {
+        const float tolerance = 1f / 255f + 1e-6f;
+        var rounded = Math.Round(pc * 255.0);
+        if (rounded <= 255)
+        {
+            return Math.Abs(console - pc) <= tolerance;
+        }
+
+        stats.WrappedColorComponents++;
+        var wrapped = (byte)((long)rounded % 256);
+        return console == wrapped / 255f;
     }
 
     private static bool ColorsAgree(Vector4 console, Vector4 pc)

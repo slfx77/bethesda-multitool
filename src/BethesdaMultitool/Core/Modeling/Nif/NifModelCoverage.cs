@@ -68,6 +68,14 @@ internal static class NifModelCoverage
     public const string PackedSkinnedStaticLayoutReason =
         "packed vertex order not established: skinned shape with a layout carrying no weights";
 
+    /// <summary>
+    ///     Reason for a skinned packed layout (L3, L4) in a little-endian file (the Oblivion Xbox 360 final), with its
+    ///     geometry and skin blocks: the partition vertex order and the bone index and weight bytes of a little-endian
+    ///     file were not measured (OB-X360-PACKED-NIF: static layouts only), so nothing is typed.
+    /// </summary>
+    public const string PackedLittleEndianSkinnedReason =
+        "packed skinned streams of a little-endian file (Oblivion Xbox 360): vertex order and bone bytes not measured";
+
     /// <summary>Reason for a geometry type outside the cut-1a geometry table (its node is still placed).</summary>
     public const string OtherGeometryReason = "geometry type outside the cut-1a geometry table; the node is placed";
 

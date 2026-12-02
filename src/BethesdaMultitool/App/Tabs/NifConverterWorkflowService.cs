@@ -291,6 +291,14 @@ internal static class NifConverterWorkflowService
                 item.DisplayName,
                 item.FullPath);
             cancellationToken.ThrowIfCancellationRequested();
+
+            // A model refused by name (a skinned Oblivion Xbox 360 model) shows why, as the Assets pane does,
+            // rather than reading as a model without geometry.
+            if (build.Refusal is { } refusal)
+            {
+                return NifViewerModelLoadResult.Failed(refusal);
+            }
+
             var glbBytes = !includeCompatibilityGlb || build.Scene is null
                 ? null
                 : service.ExportViewerSceneToGlb(build.Scene);

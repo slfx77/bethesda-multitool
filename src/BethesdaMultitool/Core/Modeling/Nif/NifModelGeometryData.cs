@@ -941,6 +941,13 @@ internal sealed class NifModelGeometryData
     private void AddPackedFacts(JsonObject facts, NifPackedGeometryStreams packed)
     {
         facts["packed"] = packed.CreateFacts();
+
+        // The Oblivion Xbox 360 final keeps exact float vertices beside the packed block exactly when Num Vertices is
+        // below 64 (OB-X360-PACKED-NIF: 33,038 of 33,039 static blocks; no stored flag says so). The primitive types
+        // the packed halves, the stream that also carries the normals, UVs, colors and frame; which of the two the game
+        // draws is not known (its executable was not read). The floats differ from the halves within half rounding.
+        facts["inlineVerticesBesidePacked"] =
+            _block.Root.TryGet("Has Vertices", out var hasVertices) && hasVertices is NifIntegerValue { Value: not 0 };
         facts["normals"] = "authored (packed channel)";
         facts["uvSets"] = 1;
         facts["texCoordNonFiniteComponents"] = _texCoordNonFinite;

@@ -28,6 +28,16 @@ namespace BethesdaMultitool.Core.Modeling.Nif;
 ///         non-finite tangent or bitangent is counted so the caller drops the typed tangent basis with a diagnostic; a
 ///         non-finite weight is counted so the skin stays native state (Shared rejects it).
 ///     </para>
+///     <para>
+///         Byte order: every half and float is read in the byte order the NIF header declares (its endian byte), never
+///         from a path, a game or an option. The Fallout console files declare big-endian; the Oblivion Xbox 360
+///         final's 20.0.0.5 files declare little-endian, and their static L1 and L2 blocks reproduce the Steam twins'
+///         positions, normals and UVs read that way, the fourth half of every half4 channel reading 1.0 (0x3C00) on all
+///         32,769 static blocks (OB-X360-MEASURE, OB-X360-PACKED-NIF). A color is four bytes in memory order,
+///         endian-free; the Oblivion Xbox 360 files store A, R, G, B, the X360 order of the big-endian files. The
+///         bone-index rule is the big-endian one; a little-endian file's skinned layouts are not decoded at all
+///         (<see cref="NifModelCoverage.PackedLittleEndianSkinnedReason" />, returned as soon as the layout matches).
+///     </para>
 /// </remarks>
 internal static class NifPackedGeometryDecoder
 {
@@ -47,6 +57,7 @@ internal static class NifPackedGeometryDecoder
     /// <summary>Decodes the block when its layout is known and its structure is the measured one.</summary>
     /// <param name="block">The BSPackedAdditionalGeometryData block, decoded by the schema decoder.</param>
     /// <param name="platform">The platform whose color byte order applies.</param>
+    /// <param name="bigEndian">Whether the header declares big-endian (the halves and floats are read so).</param>
     /// <param name="streams">The decoded channels, or null when the block is not decoded.</param>
     /// <param name="reason">The NativeOnly coverage reason when the block is not decoded, else null.</param>
     /// <param name="detail">A short explanation when the block is not decoded, else null.</param>
@@ -55,7 +66,7 @@ internal static class NifPackedGeometryDecoder
     ///     A field of a typed block did not decode with its declared shape, or a position, normal or texture
     ///     coordinate is not finite.
     /// </exception>
-    public static bool TryDecode(NifDecodedBlock block, NifPackedPlatformSelection platform,
+    public static bool TryDecode(NifDecodedBlock block, NifPackedPlatformSelection platform, bool bigEndian,
         out NifPackedGeometryStreams? streams, out string? reason, out string? detail)
     {
         ArgumentNullException.ThrowIfNull(block);
@@ -108,6 +119,18 @@ internal static class NifPackedGeometryDecoder
             detail = string.Create(CultureInfo.InvariantCulture,
                 $"its stream table {NifPackedGeometryLayout.KeyOf(table, declaredStride)} matches none of the six " +
                 $"measured layouts.");
+            return false;
+        }
+
+        if (layout.IsSkinned && !bigEndian)
+        {
+            // The Oblivion Xbox 360 final's skinned layouts: named before any channel is decoded, so a value that
+            // would not decode cannot hide the reason (OB-X360-PACKED-NIF measured the static layouts only).
+            reason = NifModelCoverage.PackedLittleEndianSkinnedReason;
+            detail = string.Create(CultureInfo.InvariantCulture,
+                $"layout {layout.Id} is skinned in a little-endian file; the partition vertex order and the bone " +
+                $"index and weight bytes of such a file were not measured (OB-X360-PACKED-NIF measured the static " +
+                $"layouts only).");
             return false;
         }
 
@@ -210,13 +233,13 @@ internal static class NifPackedGeometryDecoder
         }
 
         var payloadOffset = PayloadOffset(block, innerBlocks, numData);
-        streams = Decode(block, layout, platform, vertexCount, payloadOffset, payload.Span, structure);
+        streams = Decode(block, layout, platform, bigEndian, vertexCount, payloadOffset, payload.Span, structure);
         return true;
     }
 
     private static NifPackedGeometryStreams Decode(NifDecodedBlock block, NifPackedGeometryLayout layout,
-        NifPackedPlatformSelection platform, int vertexCount, int payloadOffset, ReadOnlySpan<byte> payload,
-        JsonObject structure)
+        NifPackedPlatformSelection platform, bool bigEndian, int vertexCount, int payloadOffset,
+        ReadOnlySpan<byte> payload, JsonObject structure)
     {
         var stride = layout.Stride;
         var positions = new float[vertexCount * 3];
@@ -239,24 +262,25 @@ internal static class NifPackedGeometryDecoder
                 case NifPackedStreamEncoding.HalfVector3:
                     censuses.Add(DecodeHalfVector3(block, stream, payload, vertexCount, stride, payloadOffset,
                         Target3(stream.Kind, positions, normals, bitangents, tangents),
-                        stream.Kind is NifPackedStreamKind.Position or NifPackedStreamKind.Normal,
+                        stream.Kind is NifPackedStreamKind.Position or NifPackedStreamKind.Normal, bigEndian,
                         ref tangentFrameNonFinite));
                     break;
                 case NifPackedStreamEncoding.FloatVector3:
                     DecodeFloatVector3(block, stream, payload, vertexCount, stride, payloadOffset,
                         Target3(stream.Kind, positions, normals, bitangents, tangents),
-                        stream.Kind == NifPackedStreamKind.Normal, ref tangentFrameNonFinite);
+                        stream.Kind == NifPackedStreamKind.Normal, bigEndian, ref tangentFrameNonFinite);
                     break;
                 case NifPackedStreamEncoding.HalfVector2:
-                    DecodeHalfVector2(stream, payload, vertexCount, stride, texCoords, ref texCoordNonFinite);
+                    DecodeHalfVector2(stream, payload, vertexCount, stride, texCoords, bigEndian,
+                        ref texCoordNonFinite);
                     break;
                 case NifPackedStreamEncoding.D3DColor:
                     DecodeColors(stream, payload, vertexCount, stride, platform.Platform, colors!,
                         ref colorOrderSensitive);
                     break;
                 case NifPackedStreamEncoding.HalfWeights4:
-                    DecodeWeights(stream, payload, vertexCount, stride, weights!, storedSlot3!, ref weightNonFinite,
-                        ref sentinels, ref slot3NonZero, ref slot3Residual);
+                    DecodeWeights(stream, payload, vertexCount, stride, weights!, storedSlot3!, bigEndian,
+                        ref weightNonFinite, ref sentinels, ref slot3NonZero, ref slot3Residual);
                     break;
                 case NifPackedStreamEncoding.UByte4Reversed:
                     DecodeBoneIndices(stream, payload, vertexCount, stride, boneIndices!);
@@ -271,7 +295,8 @@ internal static class NifPackedGeometryDecoder
             texCoordNonFinite, weightNonFinite, sentinels, slot3NonZero, slot3Residual, colorOrderSensitive,
             censuses.AsReadOnly(), structure)
         {
-            StoredSlot3Weights = storedSlot3
+            StoredSlot3Weights = storedSlot3,
+            IsBigEndian = bigEndian
         };
     }
 
@@ -290,7 +315,7 @@ internal static class NifPackedGeometryDecoder
 
     private static NifPackedHalfCensus DecodeHalfVector3(NifDecodedBlock block, NifPackedStream stream,
         ReadOnlySpan<byte> payload, int vertexCount, int stride, int payloadOffset, float[] target, bool required,
-        ref int nonFinite)
+        bool bigEndian, ref int nonFinite)
     {
         int ones = 0, others = 0;
         ushort? firstOther = null;
@@ -299,13 +324,13 @@ internal static class NifPackedGeometryDecoder
             var at = v * stride + stream.Offset;
             for (var c = 0; c < 3; c++)
             {
-                var value = NifPackedHalf.ToSingle(BinaryPrimitives.ReadUInt16BigEndian(payload.Slice(at + c * 2, 2)));
+                var bits = Unit16(payload.Slice(at + c * 2, 2), bigEndian);
+                var value = NifPackedHalf.ToSingle(bits);
                 if (!float.IsFinite(value))
                 {
                     if (required)
                     {
-                        throw NonFinite(block, stream, v, c, payloadOffset + at + c * 2,
-                            BinaryPrimitives.ReadUInt16BigEndian(payload.Slice(at + c * 2, 2)));
+                        throw NonFinite(block, stream, v, c, payloadOffset + at + c * 2, bits);
                     }
 
                     nonFinite++;
@@ -314,7 +339,7 @@ internal static class NifPackedGeometryDecoder
                 target[v * 3 + c] = value;
             }
 
-            var fourth = BinaryPrimitives.ReadUInt16BigEndian(payload.Slice(at + 6, 2));
+            var fourth = Unit16(payload.Slice(at + 6, 2), bigEndian);
             if (fourth == NifPackedHalf.OneBits)
             {
                 ones++;
@@ -330,14 +355,17 @@ internal static class NifPackedGeometryDecoder
     }
 
     private static void DecodeFloatVector3(NifDecodedBlock block, NifPackedStream stream, ReadOnlySpan<byte> payload,
-        int vertexCount, int stride, int payloadOffset, float[] target, bool required, ref int nonFinite)
+        int vertexCount, int stride, int payloadOffset, float[] target, bool required, bool bigEndian,
+        ref int nonFinite)
     {
         for (var v = 0; v < vertexCount; v++)
         {
             var at = v * stride + stream.Offset;
             for (var c = 0; c < 3; c++)
             {
-                var bits = BinaryPrimitives.ReadUInt32BigEndian(payload.Slice(at + c * 4, 4));
+                var bits = bigEndian
+                    ? BinaryPrimitives.ReadUInt32BigEndian(payload.Slice(at + c * 4, 4))
+                    : BinaryPrimitives.ReadUInt32LittleEndian(payload.Slice(at + c * 4, 4));
                 var value = BitConverter.UInt32BitsToSingle(bits);
                 if (!float.IsFinite(value))
                 {
@@ -356,14 +384,14 @@ internal static class NifPackedGeometryDecoder
 
     /// <summary>Two halves widened exactly; a NaN or infinite component is kept and counted (the caller neutralizes it).</summary>
     private static void DecodeHalfVector2(NifPackedStream stream, ReadOnlySpan<byte> payload, int vertexCount,
-        int stride, float[] target, ref int nonFinite)
+        int stride, float[] target, bool bigEndian, ref int nonFinite)
     {
         for (var v = 0; v < vertexCount; v++)
         {
             var at = v * stride + stream.Offset;
             for (var c = 0; c < 2; c++)
             {
-                var value = NifPackedHalf.ToSingle(BinaryPrimitives.ReadUInt16BigEndian(payload.Slice(at + c * 2, 2)));
+                var value = NifPackedHalf.ToSingle(Unit16(payload.Slice(at + c * 2, 2), bigEndian));
                 if (!float.IsFinite(value))
                 {
                     nonFinite++;
@@ -410,8 +438,8 @@ internal static class NifPackedGeometryDecoder
     ///     differs from the engine's weight).
     /// </summary>
     private static void DecodeWeights(NifPackedStream stream, ReadOnlySpan<byte> payload, int vertexCount,
-        int stride, float[] target, float[] storedSlot3, ref int nonFinite, ref int sentinels, ref int slot3NonZero,
-        ref int slot3Residual)
+        int stride, float[] target, float[] storedSlot3, bool bigEndian, ref int nonFinite, ref int sentinels,
+        ref int slot3NonZero, ref int slot3Residual)
     {
         var residualCeiling = NifPackedHalf.ToSingle(ResidualSlot3Bits);
         for (var v = 0; v < vertexCount; v++)
@@ -419,7 +447,7 @@ internal static class NifPackedGeometryDecoder
             var at = v * stride + stream.Offset;
             for (var k = 0; k < 4; k++)
             {
-                var value = NifPackedHalf.ToSingle(BinaryPrimitives.ReadUInt16BigEndian(payload.Slice(at + k * 2, 2)));
+                var value = NifPackedHalf.ToSingle(Unit16(payload.Slice(at + k * 2, 2), bigEndian));
                 if (!float.IsFinite(value))
                 {
                     nonFinite++;
@@ -452,7 +480,10 @@ internal static class NifPackedGeometryDecoder
         }
     }
 
-    /// <summary>Slot k = byte [3 - k] of the big-endian uint32 (its low byte is slot 0).</summary>
+    /// <summary>
+    ///     Slot k = byte [3 - k] of the big-endian uint32 (its low byte is slot 0). Measured on the big-endian files
+    ///     only; a little-endian file's skinned layouts never reach typed state.
+    /// </summary>
     private static void DecodeBoneIndices(NifPackedStream stream, ReadOnlySpan<byte> payload, int vertexCount,
         int stride, byte[] target)
     {
@@ -464,6 +495,14 @@ internal static class NifPackedGeometryDecoder
                 target[v * 4 + k] = payload[at + 3 - k];
             }
         }
+    }
+
+    /// <summary>A 16-bit unit (a half) in the byte order the file declares.</summary>
+    private static ushort Unit16(ReadOnlySpan<byte> bytes, bool bigEndian)
+    {
+        return bigEndian
+            ? BinaryPrimitives.ReadUInt16BigEndian(bytes)
+            : BinaryPrimitives.ReadUInt16LittleEndian(bytes);
     }
 
     /// <summary>

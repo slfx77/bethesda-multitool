@@ -237,7 +237,15 @@ internal static class NifModelLegacyGraphScope
         "NiZBufferProperty",
     ];
 
-    /// <summary>The 99 types recorded for 20.0.0.5/uv11/bs11/LE; header census only.</summary>
+    /// <summary>
+    ///     The 99 types recorded for 20.0.0.5/uv11/bs11/LE (header census only), plus the two additional-geometry types
+    ///     of the Oblivion Xbox 360 final (OB-X360-PACKED-NIF, measured December 1, 2026 over its 8,025 20.0.0.5 NIFs,
+    ///     8,032 in all, each 20.0.0.5 one user 11, BS 11, little-endian): BSPackedAdditionalGeometryData (6,941 of
+    ///     the 7,294 static files) and NiAdditionalGeometryData (257). With both, 7,069 static files fall inside this
+    ///     bound and every one of them tiles exactly under nif.xml with the NiAGDDataBlock erratum (NifDecodeQuirks
+    ///     quirk 3); 225 stay outside (NiTriShapeDynamicData and NiTriStripsDynamicData, which nif.xml lacks, and 18
+    ///     types not yet admitted here).
+    /// </summary>
     public static IReadOnlyList<string> Types2005User11 { get; } =
     [
         "bhkBlendCollisionObject",
@@ -262,9 +270,11 @@ internal static class NifModelLegacyGraphScope
         "bhkSphereShape",
         "BSBound",
         "BSFurnitureMarker",
+        "BSPackedAdditionalGeometryData",
         "BSWindModifier",
         "BSXFlags",
         "hkPackedNiTriStripsData",
+        "NiAdditionalGeometryData",
         "NiAlphaController",
         "NiAlphaProperty",
         "NiBillboardNode",

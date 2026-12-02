@@ -596,11 +596,13 @@ internal static class NifModelFormatMetadata
                     $"Typed when the block's ordered (Type, Unit Size, Block Offset) list and stride match one of the " +
                     $"six measured layouts (L1 static with colors, L2 static, L3 skinned, L4 skinned with colors, L5 " +
                     $"and L6 interface with float normals): positions, normals, UV set 0 and the tangent frame as " +
-                    $"exactly widened big-endian halves or copied floats (the fourth half of each half4 channel is a " +
-                    $"constant 1.0, recorded, never the bitangent sign; the lower-offset Bitangent channel is the tangent " +
-                    $"xyz and the Tangent channel enters only w, exactly as the PC arrays), colors as bytes / 255 in " +
-                    $"the platform's " +
-                    $"byte order, triangles from the data block (static: packed vertex i is shape vertex i) or from the " +
+                    $"exactly widened halves or copied floats, read in the byte order the header declares (big-" +
+                    $"endian on the Fallout consoles, little-endian on the Oblivion Xbox 360 final; the fourth " +
+                    $"half of each half4 channel is a constant 1.0, recorded, never the bitangent sign; the " +
+                    $"lower-offset Bitangent channel is the tangent xyz and the Tangent channel enters only w, " +
+                    $"exactly as the PC arrays), colors as bytes / 255 in the platform's " +
+                    $"byte order (a little-endian file's in the measured X360 order, whatever --platform says), " +
+                    $"triangles from the data block (static: packed vertex i is shape vertex i) or from the " +
                     $"NiSkinPartition offset per partition (skinned: the vertex domain is the concatenated vertex maps, " +
                     $"stated by point indices, never welded). L6's color byte order is inferred from L1 and L4 (every " +
                     $"retail L6 vertex is white), so its colors carry Assumed provenance and a " +
@@ -609,7 +611,8 @@ internal static class NifModelFormatMetadata
                     $"guessed from a vector length), an empty, absent or count-inconsistent payload, or a shape " +
                     $"vertex repeated across partitions with differing positions " +
                     $"(\"{NifModelCoverage.PackedPayloadReason}\"), a skinned shape on a weightless layout " +
-                    $"(\"{NifModelCoverage.PackedSkinnedStaticLayoutReason}\"), or zero declared vertices " +
+                    $"(\"{NifModelCoverage.PackedSkinnedStaticLayoutReason}\"), a skinned layout of a little-endian " +
+                    $"file (\"{NifModelCoverage.PackedLittleEndianSkinnedReason}\"), or zero declared vertices " +
                     $"(\"{NifModelCoverage.EmptyGeometryReason}\", as inline). The layout id, stride, platform, " +
                     $"fourth-half census, sentinel and slot-3 counts and the color-order-sensitive vertex count are " +
                     $"native state.")),

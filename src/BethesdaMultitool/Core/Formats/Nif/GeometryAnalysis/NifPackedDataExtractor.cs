@@ -11,7 +11,10 @@ namespace BethesdaMultitool.Core.Formats.Nif.GeometryAnalysis;
 ///     Extracts geometry data from BSPackedAdditionalGeometryData blocks.
 ///     Console (big-endian Xbox 360 and PlayStation 3) NIFs store vertex data in packed format (half-floats) that must
 ///     be expanded for PC compatibility. The two consoles share every packed layout and differ only in the memory order
-///     of a packed vertex color (<see cref="NifPackedPlatform" />).
+///     of a packed vertex color (<see cref="NifPackedPlatform" />). The Oblivion Xbox 360 final stores the same static
+///     layouts in little-endian files (OB-X360-PACKED-NIF); the render route reads them by the matched layout's own
+///     offsets (<c>NifLittleEndianPackedGeometry</c>), not here, and a little-endian block handed here reads its
+///     colors in the same memory order.
 /// </summary>
 internal static class NifPackedDataExtractor
 {
@@ -20,8 +23,8 @@ internal static class NifPackedDataExtractor
     private static readonly Logger Log = Logger.Instance;
 
     /// <summary>
-    ///     Parse a BSPackedAdditionalGeometryData block and extract geometry, reading a big-endian block's packed
-    ///     vertex colors in the Xbox 360 order.
+    ///     Parse a BSPackedAdditionalGeometryData block and extract geometry, reading its packed vertex colors in the
+    ///     Xbox 360 memory order (A, R, G, B) whatever the file's byte order.
     /// </summary>
     public static PackedGeometryData? Extract(byte[] data, int blockOffset, int blockSize, bool isBigEndian)
     {
@@ -29,9 +32,9 @@ internal static class NifPackedDataExtractor
     }
 
     /// <summary>
-    ///     Parse a BSPackedAdditionalGeometryData block and extract geometry, reading a big-endian block's packed
-    ///     vertex colors in the memory order of <paramref name="platform" />. Bone indices, weights and every other
-    ///     stream read the same on both consoles; a little-endian block never reads the platform.
+    ///     Parse a BSPackedAdditionalGeometryData block and extract geometry, reading its packed vertex colors in the
+    ///     memory order of <paramref name="platform" /> whatever the file's byte order (a color is four bytes, never a
+    ///     word). Bone indices, weights and every other stream read the same on both consoles.
     /// </summary>
     /// <param name="data">The NIF bytes.</param>
     /// <param name="blockOffset">The block's offset in <paramref name="data" />.</param>
@@ -270,7 +273,6 @@ internal static class NifPackedDataExtractor
                     ctx.NumVertices,
                     ctx.Stride,
                     vertexColorStream,
-                    ctx.IsBigEndian,
                     ctx.Platform);
                 Log.Debug($"      Skinned mesh: extracted vertex colors from offset {vertexColorStream.BlockOffset}");
             }
@@ -287,7 +289,6 @@ internal static class NifPackedDataExtractor
                 ctx.NumVertices,
                 ctx.Stride,
                 streams.Ubyte4Streams[0],
-                ctx.IsBigEndian,
                 ctx.Platform);
             Log.Debug("      Non-skinned mesh: extracted vertex colors");
         }
@@ -714,11 +715,14 @@ internal static class NifPackedDataExtractor
     ///     Extract a D3DCOLOR stream. On Xbox 360 the vertex color is a big-endian uint32
     ///     <c>0xAARRGGBB</c>, which lands in memory as bytes <c>[A, R, G, B]</c>; on PlayStation 3 the same
     ///     vertex color lands as <c>[A, G, B, R]</c> (measured 2026-09-24 on L1 and L4). We output
-    ///     <c>[R, G, B, A]</c> so downstream consumers can treat it as RGBA without swizzling. A
-    ///     little-endian stream is already in component order and never reads <paramref name="platform" />.
+    ///     <c>[R, G, B, A]</c> so downstream consumers can treat it as RGBA without swizzling. The bytes are read in
+    ///     memory order, so the file's byte order does not enter: the Oblivion Xbox 360 final's little-endian files
+    ///     store <c>[A, R, G, B]</c> as well (OB-X360-MEASURE section 2.3, verified; the old reading of a
+    ///     little-endian stream as stored R, G, B, A was never measured, no little-endian packed file having been
+    ///     read).
     /// </summary>
     private static byte[] ExtractColorStream(byte[] data, int rawDataOffset, int numVertices, int stride,
-        DataStreamInfo stream, bool isBigEndian, NifPackedPlatform platform)
+        DataStreamInfo stream, NifPackedPlatform platform)
     {
         var result = new byte[numVertices * 4];
         var offset = (int)stream.BlockOffset;
@@ -731,7 +735,7 @@ internal static class NifPackedDataExtractor
                 break;
             }
 
-            if (isBigEndian && platform == NifPackedPlatform.Ps3)
+            if (platform == NifPackedPlatform.Ps3)
             {
                 // PS3 D3DCOLOR in memory: [A, G, B, R] -> output as [R, G, B, A]
                 result[v * 4 + 0] = data[vertexOffset + 3];
@@ -739,21 +743,13 @@ internal static class NifPackedDataExtractor
                 result[v * 4 + 2] = data[vertexOffset + 2];
                 result[v * 4 + 3] = data[vertexOffset + 0];
             }
-            else if (isBigEndian)
+            else
             {
                 // Xbox D3DCOLOR in memory: [A, R, G, B] → output as [R, G, B, A]
                 result[v * 4 + 0] = data[vertexOffset + 1];
                 result[v * 4 + 1] = data[vertexOffset + 2];
                 result[v * 4 + 2] = data[vertexOffset + 3];
                 result[v * 4 + 3] = data[vertexOffset + 0];
-            }
-            else
-            {
-                // PC packed stream: bytes already in component order [R, G, B, A]
-                result[v * 4 + 0] = data[vertexOffset + 0];
-                result[v * 4 + 1] = data[vertexOffset + 1];
-                result[v * 4 + 2] = data[vertexOffset + 2];
-                result[v * 4 + 3] = data[vertexOffset + 3];
             }
         }
 
