@@ -427,6 +427,21 @@ internal sealed class LandscapeTexturePalette : IMemoryPressureParticipant, IDis
         finally { _sourceAdmission.ExitReadLock(); }
     }
 
+    /// <summary>
+    ///     A texture other than a land tile from the same sources, decoded whole with its stored mip chain: Morrowind's
+    ///     sea frame for the 2D map's water (<c>MorrowindSeaSurface</c>). Null when no source holds it or the palette
+    ///     is retired.
+    /// </summary>
+    internal Core.Formats.Dds.DecodedTexture? LoadTexture(string path)
+    {
+        _sourceAdmission.EnterReadLock();
+        try
+        {
+            return _disposed ? null : NifTextureLoader.TryLoadFromSources(NifTexturePathUtility.Normalize(path), _sources);
+        }
+        finally { _sourceAdmission.ExitReadLock(); }
+    }
+
     private byte[][]? LoadTileFromPathCore(string ddsPath)
     {
         var path = NifTexturePathUtility.Normalize(ddsPath);

@@ -57,6 +57,8 @@ cbuffer Uniforms : register(b0)
     // Appended (matching the C# struct tail): the mirror pass's view-projection (origin-relative)
     // and the scene-content flag (uReflectionParams.x = 1 ⇒ the RT holds mirrored SCENE content —
     // Oblivion's projective WATER007 arm applies; 0 ⇒ sky-only screen-UV semantics).
+    // yzw = asuint(unit view forward) for an orthographic view (the 2D map's top-down overlay with its
+    // own depth bound), all zero for a perspective view: see WaterViewIsOrthographic below.
     float4x4 uReflectionViewProj;
     uint4 uReflectionParams;
     // Dedicated append-only Starfield WATR tail. These are exact decoded source values, but the
@@ -211,12 +213,67 @@ float3 SampleNoiseLayer(uint idx, float2 worldXy, float freq, float4 layer, floa
     return (gWaterTextures[NonUniformResourceIndex(idx)].Sample(gWaterSampler, uv).xyz * 2.0 - 1.0) * layer.w;
 }
 
+// The view the host drew with. uReflectionParams.yzw is zero for every perspective view; the 2D map's
+// top-down overlay (WorldView3DControl.TopDown.cs) sets it to its orthographic view forward when it
+// binds its own scene depth, through WaterRenderer12.SetOrthographicSceneDepth.
+bool WaterViewIsOrthographic()
+{
+    return any(uReflectionParams.yzw != 0u);
+}
+
+float3 WaterOrthographicForward()
+{
+    return asfloat(uReflectionParams.yzw);
+}
+
+// Surface -> camera. A perspective view looks from uCamPosTime.xyz. An orthographic view has no point
+// camera: every pixel is seen along -forward, and the horizontal distance to the camera that the ripple
+// and detail fades read is zero, so every pixel keeps the nearest (full) level of detail.
+float3 WaterEyeVector(float3 worldPos)
+{
+    if (WaterViewIsOrthographic())
+    {
+        return -WaterOrthographicForward();
+    }
+    return uCamPosTime.xyz - worldPos;
+}
+
 // Reversed-Z [1,0] depth -> positive view-space distance (world units). The scene uses reversed-Z
 // (CameraState.ReverseZ): z=1 -> near, z=0 -> far. Both the sampled scene depth and this water
 // fragment's own SV_Position.z are reversed, so linearizing both with this gives correct distances.
+// An orthographic projection is linear: ndc = 1 - (d - near) / (far - near) (TopDownViewProjBuilder;
+// its CPU twin is TopDownViewProjBuilder.ViewDistanceFromDepth).
 float LinearizeDepth(float ndcZ, float near, float far)
 {
+    if (WaterViewIsOrthographic())
+    {
+        return near + (1.0 - ndcZ) * (far - near);
+    }
     return (near * far) / max(near + ndcZ * (far - near), 1e-4);
+}
+
+// The scene point a water fragment is layered over, from the two linearized distances: along the
+// ray from the camera (perspective), or straight on along the view (orthographic).
+float3 WaterScenePoint(float3 worldPos, float sceneDist, float waterDist)
+{
+    if (WaterViewIsOrthographic())
+    {
+        return worldPos + WaterOrthographicForward() * (sceneDist - waterDist);
+    }
+    float rayScale = sceneDist / max(waterDist, 1e-4);
+    return uCamPosTime.xyz + (worldPos - uCamPosTime.xyz) * rayScale;
+}
+
+// A view-depth water column as a vertical one: world Z changes along the pixel's ray by
+// |worldPos.z - camera.z| / waterDist per unit of view depth (perspective), by |forward.z|
+// (orthographic).
+float WaterVerticalColumn(float column, float3 worldPos, float waterDist)
+{
+    if (WaterViewIsOrthographic())
+    {
+        return column * abs(WaterOrthographicForward().z);
+    }
+    return column * abs(worldPos.z - uCamPosTime.z) / max(waterDist, 1e-3);
 }
 
 // Resolves the scene depth under a water fragment, returning the SHADING depth — the surface the

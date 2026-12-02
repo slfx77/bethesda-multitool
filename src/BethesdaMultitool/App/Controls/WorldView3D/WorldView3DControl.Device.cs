@@ -265,6 +265,7 @@ public sealed partial class WorldView3DControl
         _cbvSrvUavHeap12 = null;
         _depthSrv = null; // its slot lived in the heap just disposed; reallocate on the next surface
         _captureDepthSrv = null; // same heap — the capture-depth slot dies with it too
+        _topDownWaterDepth.Forget(); // same heap — the top-down overlay's depth slot too
         _waterOpaqueSnapshotSrv = null;
         _waterOpaqueSnapshotSrvResource = null;
         _captureWaterOpaqueSnapshotSrv = null;

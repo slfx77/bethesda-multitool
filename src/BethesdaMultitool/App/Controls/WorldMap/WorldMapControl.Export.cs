@@ -7,6 +7,7 @@ using BethesdaMultitool.Core.Formats.Nif.Rendering.Camera;
 using BethesdaMultitool.Core.Formats.Nif.Rendering.Export;
 using BethesdaMultitool.Core.Utils;
 using BethesdaMultitool.Core.WorldData;
+using BethesdaMultitool.Core.WorldData.Water;
 using Microsoft.Graphics.Canvas;
 
 namespace BethesdaMultitool;
@@ -92,28 +93,39 @@ public sealed partial class WorldMapControl
             // once and reuse it for every tile (Win2D clips it to each tile's bounds).
             var sharedDataPrepStarted = exportTrace?.StartTiming() ?? 0;
             LandscapeTexturePalette? palette = null;
-            WaterColorPalette? waterPalette = null;
+            MapWaterLook? waterLook = null;
             if (req.Layer == WorldMapLayer.TerrainTextures && _data is not null)
             {
                 palette = LandscapeTexturePalette.GetOrCreate(_data);
-                var selectedWater = WaterAppearanceSelectionResolver.Resolve(null, _state.SelectedWorldspace,
-                    _data.WatersByFormId, _data.Game, worldWaterCatalog: _data.WaterCatalog);
-                waterPalette = terrainShowWater && selectedWater.WaterFormId is uint wid
-                    ? WaterColorPalette.GetOrCreate(_data, wid)
-                    : null;
+                // The live map's water at its light: each cell's own WATR, Morrowind's sea, none where not read.
+                waterLook = terrainShowWater ? CurrentWaterLook() : null;
             }
 
             WorldMapHeightmapBuilder.HeightmapInfo? single = null;
+            CanvasBitmap? singleWater = null;
+            WorldMapLayerRenderer.LayerBitmap? singleWaterInfo = null;
             if (palette is null)
             {
                 // Pass the SAME hillshade parameters the live map renders with — an export that
                 // silently used RenderSlope's 4096-calibrated defaults would not match what the user
-                // saw on screen (standing rule: capture must equal the live renderer).
+                // saw on screen (standing rule: capture must equal the live renderer). As live, the layer is
+                // built water-free and the game-look world water layer (each game's water from above, Morrowind's
+                // sea, none where not read: owner decision 3) is drawn over it.
                 single = WorldMapHeightmapBuilder.Build(
                     MapCanvas, activeCells, _state.SelectedWorldspace, _data,
-                    _currentDefaultWaterHeight, _currentColorScheme, terrainShowWater,
+                    _currentDefaultWaterHeight, _currentColorScheme,
+                    false,
                     req.Layer, _data?.RenderCache,
-                    CurrentHillshadeLightDir(), CurrentHillshadeZScale());
+                    null, CurrentHillshadeZScale());
+                singleWaterInfo = terrainShowWater
+                    ? WorldMapLayerRenderer.RenderWorldWaterAggregate(
+                        activeCells, _currentDefaultWaterHeight, _data?.RenderCache, CurrentWaterLook())
+                    : null;
+                if (singleWaterInfo is { } w)
+                {
+                    singleWater = CanvasBitmap.CreateFromBytes(MapCanvas, w.Pixels, w.Width, w.Height,
+                        Windows.Graphics.DirectX.DirectXPixelFormat.R8G8B8A8UIntNormalized);
+                }
             }
 
             exportTrace?.RecordSharedDataPrep(
@@ -177,7 +189,7 @@ public sealed partial class WorldMapControl
                             var includeWater = terrainShowWater;
                             var waterHeight = _currentDefaultWaterHeight;
                             var pal = palette;
-                            var wpal = waterPalette;
+                            var wpal = waterLook;
                             var shading = CurrentTerrainShading();
                             var tilePrepWallMs = tileTrace?.ElapsedMilliseconds(tilePrepStarted);
                             double? terrainWorkerWallMs = null;
@@ -194,7 +206,8 @@ public sealed partial class WorldMapControl
                                         try
                                         {
                                             return WorldMapLayerRenderer.RenderTerrainTexturesPerCell(
-                                                marginCells, pal, waterHeight, includeWater, cache, ppc, wpal, shading);
+                                                marginCells, pal, waterHeight, includeWater, cache, ppc, wpal, shading,
+                                                (tgx0, tgx1, tgy0, tgy1));
                                         }
                                         finally
                                         {
@@ -308,7 +321,12 @@ public sealed partial class WorldMapControl
                                 overlay?.WorldMinY ?? 0f, overlay?.WorldMaxY ?? 0f,
                                 companionPathToInvalidate: manifestInvalidated ? null : manifestPath,
                                 cancellationToken: ct,
-                                phaseObserver: writerPhaseObserver);
+                                phaseObserver: writerPhaseObserver,
+                                worldWaterBitmap: singleWater,
+                                worldWaterMinX: singleWaterInfo?.MinCellX ?? 0,
+                                worldWaterMaxY: singleWaterInfo?.MaxCellY ?? 0,
+                                worldWaterPixelWidth: singleWaterInfo?.Width ?? 0,
+                                worldWaterPixelHeight: singleWaterInfo?.Height ?? 0);
                             manifestInvalidated = true;
                             var physicalIndex = checked((tj * cols) + ti);
                             manifestTiles.Add((physicalIndex, new
@@ -377,6 +395,8 @@ public sealed partial class WorldMapControl
                     // no later export operation can fail and leave a manifest from a failed run.
                     single?.Bitmap.Dispose();
                     single = null;
+                    singleWater?.Dispose();
+                    singleWater = null;
                     Action<AtomicFileWritePhaseTiming>? manifestPhaseObserver = exportTrace is null
                         ? null
                         : exportTrace.ObserveManifestAtomicPhase;
@@ -414,6 +434,7 @@ public sealed partial class WorldMapControl
             finally
             {
                 single?.Bitmap.Dispose();
+                singleWater?.Dispose();
             }
 
             exportOutcome = "completed";
@@ -478,7 +499,7 @@ public sealed partial class WorldMapControl
                         showDisabled: !_hideDisabledActors, showWater: showWater,
                         worldspaceFormId: _state.SelectedWorldspace?.FormId,
                         hiddenCategories: hiddenCategories,
-                        enableLighting: _hillshadeLightingEnabled, gameHour: _gameHour,
+                        enableLighting: _gameLightingEnabled, gameHour: _gameHour,
                         // Export is exterior worldspace tiles only, and each tile is composited over
                         // the map's terrain layer exactly as the live overlay is.
                         interiorCellFormId: null, includeTerrainColor: false,

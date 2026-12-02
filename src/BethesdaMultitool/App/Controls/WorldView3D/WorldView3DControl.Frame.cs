@@ -635,10 +635,9 @@ public sealed partial class WorldView3DControl
     // enableFog is forced off for the orthographic top-down overlay capture: distance-from-camera fog
     // is meaningless there (it would tint the 2D map by the overhead camera's height). The live
     // perspective path leaves it true so the weather fog shows.
-    // enableLighting is likewise forced off for the top-down overlay: the 2D map has no lighting/
-    // time-of-day controls, so directional sun shading would bake an uncontrollable look into the
-    // composite. Off ⇒ the shader's flat legacy shade. The live perspective path leaves it true so
-    // the lighting toggle (the 8 key) still drives the 3D view.
+    // The top-down overlay passes the 2D map's own lighting (on by default at the map's hour, owner decision of
+    // December 2; off is the map's labelled flat-shade diagnostic) with followViewToggles false, so neither
+    // this 3D view's Lighting toggle (the 8 key) nor its Sky toggle changes the map.
     private void BindAtmosphereConstants(
         Vortice.Direct3D12.ID3D12GraphicsCommandList cmd, int frameIndex, FrameWorldContext world,
         bool enableFog = true,
@@ -646,14 +645,13 @@ public sealed partial class WorldView3DControl
         float? gameHourOverride = null, Vector3? cameraOriginOverride = null, bool enableShadows = true,
         VisibilityCylinder? lightVisibility = null, GpuTonemapSettings? tonemapOverride = null,
         Vector4? clipPlane = null, Matrix4x4? lightViewProjection = null,
-        int lightViewportWidth = 0, int lightViewportHeight = 0)
+        int lightViewportWidth = 0, int lightViewportHeight = 0, bool followViewToggles = true)
     {
         // The top-down overlay drives lighting from the 2D map's own time-of-day, passed via
         // gameHourOverride; the live perspective path uses the 3D control's _gameHour. enableLighting is
-        // the per-call gate (still AND-ed with the scene's _showLighting toggle for the live path; the
-        // overlay passes its own lighting-enabled flag as enableLighting with _showLighting left true).
+        // the per-call gate, AND-ed with the scene's _showLighting toggle unless followViewToggles is false.
         var gameHour = gameHourOverride ?? _gameHour;
-        var lightingOn = enableLighting && _showLighting;
+        var lightingOn = enableLighting && (_showLighting || !followViewToggles);
         // Advance the scripted day/night reference states to this frame's hour BEFORE the placed
         // -light gather below and the reference cull consume them (cheap no-op within a 3-minute
         // schedule slot). Overridden hours (top-down overlay) legitimately re-evaluate the shared
@@ -742,8 +740,10 @@ public sealed partial class WorldView3DControl
         // water was mirroring a flat grey "sky" instead of its authored DNAM ReflectionColor, which
         // is what retail's RT-free path uses when VarAmounts.y == 0. This lane is read only by the
         // water shaders (water_fnv/fnv001/oblivion/fo4) — the skybox itself is CPU-gated on _showSky
-        // and is unaffected.
-        var waterSkyReflectionEnabled = _showSky && _selectedInterior is null;
+        // and is unaffected. The top-down overlay follows the map's Lighting switch instead (followViewToggles
+        // false): lit, its water reflects the sky's zenith at the map's hour (owner decision of December 2); with
+        // Lighting off (the labelled diagnostic) it reflects only the WATR's own colour, as the 2D water does.
+        var waterSkyReflectionEnabled = (followViewToggles ? _showSky : enableLighting) && _selectedInterior is null;
         var constants = AtmosphereConstants.From(
             resolved, game, gameHour, shadingCameraPos, lightingEnabled: lightingOn ? 1f : 0f,
             skyEnabled: waterSkyReflectionEnabled ? 1f : 0f, fogEnabled: enableFog && _showFog ? 1f : 0f,

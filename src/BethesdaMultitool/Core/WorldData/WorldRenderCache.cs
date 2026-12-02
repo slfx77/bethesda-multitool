@@ -198,12 +198,19 @@ internal sealed class WorldRenderCache : ITrackableResource
     internal IReadOnlyDictionary<uint, WaterRecord>? WaterRecords { get; set; }
     internal BethesdaGame? WaterGame { get; set; }
 
-    internal WaterColorPalette? GetWaterPalette(CellRecord cell, WaterColorPalette? fallback)
+    /// <summary>
+    ///     The WATR appearance the cell's water draws with, as the 3D view binds it
+    ///     (<see cref="WaterAppearance.FromWaterRecord" />: the DNAM colours, ANAM opacity and the FNAM reflective and
+    ///     lava flags): the cell's XCWT, else the world's NAM2 route, else the Fallout 3 and New Vegas engine defaults
+    ///     (<see cref="WaterAppearanceSelectionResolver.ResolveSelected" />). Null without a catalog, a resolved WATR
+    ///     or usable colours: the map then draws no water there rather than a stand-in colour.
+    /// </summary>
+    internal WaterAppearance? GetWaterAppearance(CellRecord cell)
     {
-        if (WaterCatalog is null || WaterRecords is null) return fallback;
+        if (WaterCatalog is null || WaterRecords is null) return null;
         var selection = WaterAppearanceSelectionResolver.ResolveSelected(cell,
             WaterCatalog.Get(cell.IsInterior ? null : cell.WorldspaceFormId), WaterRecords, WaterGame ?? Game, cell.IsInterior);
-        return WaterColorPalette.FromVisualProperties(selection.Water?.VisualProperties);
+        return WaterAppearance.FromWaterRecord(selection.Water);
     }
 
     internal float? GetWaterHeight(CellRecord cell, float? fallback = null, bool fallbackRequiresWater = false) =>
@@ -1345,12 +1352,23 @@ internal sealed class ReferencePlacementQueryCounters
     }
 }
 
+/// <summary>
+///     The 33-vertex analysis grid of one cell: the record's own heights for the 33-vertex VHGT games, and every
+///     second (Morrowind's 65) or fourth (the Fallout 76 and Starfield BTD 129) native vertex otherwise, point-sampled.
+///     The decimated grids are for the analysis layers (heightmap, slope, hill shade, the analysis water tint); a
+///     layer showing the game's ground samples <see cref="DrawnTerrainSurface" />, which reads this grid only where
+///     it is native. The 3D walk (<c>TerrainHeightSampler</c>) still samples the decimated grid.
+/// </summary>
 internal sealed class DecodedTerrainCell
 {
     internal const int GridSize = 33;
     internal const int HeightCount = GridSize * GridSize;
 
-    /// <summary>The coverage every water mask plants below the water, before the blur and the shoreline fade.</summary>
+    /// <summary>
+    ///     The coverage the analysis water tint plants below the water, before its blur
+    ///     (<see cref="GetLowResWaterMask" />): an analysis value, not any game's water opacity. The game-look water
+    ///     (<c>MapWaterLook</c>) takes its coverage and opacity from each game's own formula.
+    /// </summary>
     internal const byte FullWaterCoverage = 180;
 
     private readonly Dictionary<int, byte[]> _waterMaskByHeightBits = new();
@@ -1436,10 +1454,10 @@ internal sealed class DecodedTerrainCell
 
         var calculated = source.CalculateHeights();
 
-        // This cache is fixed at 33×33 (it also feeds the 2D map + water mask). Most games are 33×33
-        // already; Morrowind's native 65×65 LAND is downsampled here by an integer step so the 2D map
-        // keeps its existing look. The 3D viewer renders Morrowind from the native float[,] directly
-        // (TerrainMeshBuilder bypasses this cache for grids larger than 33×33).
+        // This analysis grid is fixed at 33×33. Most games are 33×33 already; Morrowind's native 65×65 LAND and the
+        // BTD's 129×129 are point-sampled here by an integer step, a decimation meant for the analysis layers. The
+        // drawn surface keeps the native grid (DrawnTerrainSurface), as the 3D viewer does (TerrainMeshBuilder
+        // bypasses this cache for grids larger than 33×33).
         var nativeEdge = calculated.GetLength(0);
         var step = nativeEdge > GridSize ? (nativeEdge - 1) / (GridSize - 1) : 1;
         var flat = new float[HeightCount];
@@ -1459,6 +1477,12 @@ internal sealed class DecodedTerrainCell
         return Heights[y * GridSize + x];
     }
 
+    /// <summary>
+    ///     The analysis water tint's mask at the 33-vertex grid (the Heightmap layer and the CLI world preview): 180
+    ///     where a vertex lies below the water, box-blurred, hidden quadrants covered when the cell keeps its water. An
+    ///     analysis tint, not the game's water: the fade its blur draws, the fixed 180 and the decimated Morrowind and
+    ///     BTD grids are no game's look. The map's game-look water is <c>MapWaterLook</c>.
+    /// </summary>
     internal byte[]? GetLowResWaterMask(float? effectiveWaterHeight)
     {
         if (effectiveWaterHeight is not (> -1e6f and < 1e6f))
@@ -1471,7 +1495,7 @@ internal sealed class DecodedTerrainCell
             return HiddenLandWaterMask(GridSize);
         }
 
-        // Dry-cell early-out, same argument as GetHiResWaterMask but against this path's STRICT `<`
+        // Dry-cell early-out against this path's STRICT `<`
         // test: no vertex can satisfy HeightAt < waterH, so the mask is all-zero and the box blur of an
         // all-zero mask is all-zero — equivalent to null for every consumer. Skips the allocation and
         // the cache entry; the only observable difference is that LowResWaterMask (and therefore
@@ -1507,245 +1531,6 @@ internal sealed class DecodedTerrainCell
             LowResWaterMask = mask;
             return mask;
         }
-    }
-
-    /// <summary>
-    ///     Build a 33×33 water mask whose blur spans this cell AND its four cardinal
-    ///     neighbors' edge vertices, so the soft fade matches what the heightmap layer
-    ///     produces from its single bitmap-wide mask. Without neighbor extension, the
-    ///     per-cell 3×3 box blur runs against clamped borders and the water boundary
-    ///     ends in a hard rectangular cutoff at cell edges (visible regression in the
-    ///     texture-mode 2D map). Not cached because the neighbor configuration varies
-    ///     by viewport.
-    /// </summary>
-    /// <summary>
-    ///     Build a water mask at <paramref name="pixelsPerCell" /> resolution by
-    ///     bilinear-interpolating the 33×33 heightmap at every output pixel and producing a
-    ///     linear shoreline fade based on the height-vs-waterH delta. This is the texture-
-    ///     path replacement for "build at 33×33 then nearest-neighbor upscale" — the latter
-    ///     produced visible blocky shorelines at high zoom (TexturePixelsPerCell ≥ 132).
-    ///     <para>
-    ///         Cross-cell continuity is automatic because adjacent cells share their edge
-    ///         vertices: this cell's east column = east neighbor's west column. No neighbor
-    ///         parameters needed (unlike the 33×33 path, which had to extend the grid because
-    ///         the post-blur kernel clamped at cell borders).
-    ///     </para>
-    ///     <para>
-    ///         Shoreline softness: <paramref name="shorelineSoftnessUnits" /> defines the
-    ///         half-width (in game vertical units) of the fade band around the waterline.
-    ///         <c>h ≤ waterH - softness</c> ⇒ fully water (180); <c>h ≥ waterH + softness</c>
-    ///         ⇒ fully land (0); linear in between. Visual band width on screen = softness /
-    ///         local terrain slope — steep banks render crisp, gentle shores fade soft.
-    ///     </para>
-    ///     <para>
-    ///         Not cached: size varies with zoom and the texture stream rebuilds per pass
-    ///         anyway. Allocates one <c>byte[pxs*pxs]</c> per cell per call — same shape as
-    ///         the legacy <see cref="DecodedTerrainCell.GetLowResWaterMask" /> + upscale chain.
-    ///     </para>
-    /// </summary>
-    internal byte[]? GetHiResWaterMask(float? effectiveWaterHeight, int pixelsPerCell,
-        float shorelineSoftnessUnits = 8f)
-    {
-        if (effectiveWaterHeight is not (> -1e6f and < 1e6f)) return null;
-        if (pixelsPerCell < 2) return null;
-        if (!HasTerrain)
-        {
-            return HiddenLandWaterMask(pixelsPerCell);
-        }
-
-        var waterH = effectiveWaterHeight.Value;
-        // Dry-cell early-out. Every output pixel's height is a bilinear blend of four grid vertices, so
-        // h >= MinHeight everywhere; if even the lowest vertex sits at or above the top of the fade band
-        // then t <= 0 for every pixel and the mask is all-zero. An all-zero mask is ALREADY equivalent to
-        // null downstream (WriteWaterTilePixels returns false -> BuildCellWaterTile returns null;
-        // ApplyCellWaterOverlay no-ops on null), so this is output-identical — it just skips
-        // pixelsPerCell² bilinear samples and a pixelsPerCell² allocation per cell per call. At the
-        // texture layer's 1,056 px/cell that is ~1.1M iterations and ~1 MB of LOH churn saved for every
-        // dry cell, which is all of them across a desert worldspace.
-        if (MinHeight >= waterH + shorelineSoftnessUnits) return null;
-        var twoSoft = 2f * shorelineSoftnessUnits;
-        var span = (float)(GridSize - 1); // 32 quad-spaces across the cell
-        var vertsPerPixel = span / (pixelsPerCell - 1);
-
-        var mask = new byte[pixelsPerCell * pixelsPerCell];
-        for (var py = 0; py < pixelsPerCell; py++)
-        {
-            // py=0 → north edge of the cell = vertex y=GridSize-1 (matches the flip used by
-            // GetLowResWaterMask and the downstream image space).
-            var vy = span - py * vertsPerPixel;
-            var vy0 = (int)vy;
-            if (vy0 >= GridSize - 1) vy0 = GridSize - 2;
-            if (vy0 < 0) vy0 = 0;
-            var fy = vy - vy0;
-
-            for (var px = 0; px < pixelsPerCell; px++)
-            {
-                var vx = px * vertsPerPixel;
-                var vx0 = (int)vx;
-                if (vx0 >= GridSize - 1) vx0 = GridSize - 2;
-                if (vx0 < 0) vx0 = 0;
-                var fx = vx - vx0;
-
-                var h00 = HeightAt(vx0, vy0);
-                var h10 = HeightAt(vx0 + 1, vy0);
-                var h01 = HeightAt(vx0, vy0 + 1);
-                var h11 = HeightAt(vx0 + 1, vy0 + 1);
-                var top = h00 * (1f - fx) + h10 * fx;
-                var bot = h01 * (1f - fx) + h11 * fx;
-                var h = top * (1f - fy) + bot * fy;
-
-                var t = (waterH - h + shorelineSoftnessUnits) / twoSoft;
-                byte v;
-                if (t <= 0f) v = 0;
-                else if (t >= 1f) v = FullWaterCoverage;
-                else v = (byte)(t * FullWaterCoverage);
-                mask[py * pixelsPerCell + px] = v;
-            }
-        }
-
-        // The shoreline band lets a cell whose lowest vertex lies within it of the water reach this line: that cell
-        // drops its water, so its hidden quadrants stay dry.
-        LandQuadrants.SetHiddenPixels(mask, pixelsPerCell, HiddenQuadrants,
-            MinHeight < waterH ? FullWaterCoverage : (byte)0);
-        return mask;
-    }
-
-    internal static byte[]? BuildLowResWaterMaskWithNeighbors(
-        DecodedTerrainCell self,
-        DecodedTerrainCell? north,
-        DecodedTerrainCell? south,
-        DecodedTerrainCell? east,
-        DecodedTerrainCell? west,
-        float? effectiveWaterHeight)
-    {
-        if (effectiveWaterHeight is not (> -1e6f and < 1e6f))
-        {
-            return null;
-        }
-
-        if (!self.HasTerrain)
-        {
-            return self.HiddenLandWaterMask(GridSize);
-        }
-
-        var waterH = effectiveWaterHeight.Value;
-
-        // Dry-cell early-out. Unlike the single-cell paths this must also clear the NEIGHBORS, because
-        // the 3×3 blur pulls their border rows in: a dry cell beside a submerged one still needs its
-        // shoreline fade. Only terrain-BEARING neighbors can contribute (the else branches copy this
-        // cell's own edge row when a neighbor is null or terrain-less), and MinHeight is
-        // NegativeInfinity for those, so `HasTerrain &&` keeps a terrain-less neighbor from forcing the
-        // slow path — while a genuinely lower neighbor still does.
-        static bool NeighborCanWet(DecodedTerrainCell? n, float waterHeight)
-        {
-            return n is { HasTerrain: true } && n.MinHeight < waterHeight;
-        }
-
-        if (self.MinHeight >= waterH &&
-            !NeighborCanWet(north, waterH) && !NeighborCanWet(south, waterH) &&
-            !NeighborCanWet(east, waterH) && !NeighborCanWet(west, waterH))
-        {
-            return null;
-        }
-
-        const int N = GridSize; // 33
-        const int E = N + 2; // 35 — 1 vertex of context per side
-
-        var extMask = new byte[E * E];
-
-        // Inner 33×33: this cell's own vertices.
-        for (var py = 0; py < N; py++)
-        {
-            var srcY = N - 1 - py;
-            for (var px = 0; px < N; px++)
-            {
-                if (self.HeightAt(px, srcY) < waterH)
-                {
-                    extMask[(py + 1) * E + px + 1] = 180;
-                }
-            }
-        }
-
-        // North border (extMask row 0): one vertex NORTH of our north edge — the north
-        // neighbor's second-from-south row (its srcY=1; its srcY=0 IS our north edge).
-        if (north != null && north.HasTerrain)
-        {
-            for (var px = 0; px < N; px++)
-            {
-                if (north.HeightAt(px, 1) < waterH) extMask[px + 1] = 180;
-            }
-        }
-        else
-        {
-            for (var px = 0; px < N; px++) extMask[px + 1] = extMask[E + px + 1];
-        }
-
-        // South border (extMask row N+1): south neighbor's second-from-north row (srcY=N-2).
-        if (south != null && south.HasTerrain)
-        {
-            for (var px = 0; px < N; px++)
-            {
-                if (south.HeightAt(px, N - 2) < waterH) extMask[(N + 1) * E + px + 1] = 180;
-            }
-        }
-        else
-        {
-            for (var px = 0; px < N; px++) extMask[(N + 1) * E + px + 1] = extMask[N * E + px + 1];
-        }
-
-        // West border (extMask col 0): west neighbor's second-from-east column (x=N-2).
-        if (west != null && west.HasTerrain)
-        {
-            for (var py = 0; py < N; py++)
-            {
-                var srcY = N - 1 - py;
-                if (west.HeightAt(N - 2, srcY) < waterH) extMask[(py + 1) * E] = 180;
-            }
-        }
-        else
-        {
-            for (var py = 0; py < N; py++) extMask[(py + 1) * E] = extMask[(py + 1) * E + 1];
-        }
-
-        // East border (extMask col N+1): east neighbor's second-from-west column (x=1).
-        if (east != null && east.HasTerrain)
-        {
-            for (var py = 0; py < N; py++)
-            {
-                var srcY = N - 1 - py;
-                if (east.HeightAt(1, srcY) < waterH) extMask[(py + 1) * E + N + 1] = 180;
-            }
-        }
-        else
-        {
-            for (var py = 0; py < N; py++) extMask[(py + 1) * E + N + 1] = extMask[(py + 1) * E + N];
-        }
-
-        // Corners: cheap approximation — duplicate the adjacent cardinal edge. Diagonal
-        // neighbors would be ideal but the cardinal extension already kills the visible
-        // cutoff; a corner approximation error is one pixel out of ~135 and dominated
-        // by the blur kernel.
-        extMask[0] = extMask[1]; // NW
-        extMask[E - 1] = extMask[E - 2]; // NE
-        extMask[(E - 1) * E] = extMask[(E - 1) * E + 1]; // SW
-        extMask[(E - 1) * E + (E - 1)] = extMask[(E - 1) * E + (E - 2)]; // SE
-
-        // Blur the extended 35×35; crop the center 33×33.
-        BlurWaterMask(extMask, E, E);
-        var mask = new byte[N * N];
-        for (var py = 0; py < N; py++)
-        {
-            for (var px = 0; px < N; px++)
-            {
-                mask[py * N + px] = extMask[(py + 1) * E + px + 1];
-            }
-        }
-
-        // A kept cell's water covers its hidden quadrants; a cell that drops its water keeps them dry, even where a
-        // neighbor's blur reaches them. A drawn neighbor's border reads this cell's heights, not that cover (SA-10).
-        LandQuadrants.SetHiddenPixels(mask, N, self.HiddenQuadrants,
-            self.MinHeight < waterH ? FullWaterCoverage : (byte)0);
-        return mask;
     }
 
     /// <summary>

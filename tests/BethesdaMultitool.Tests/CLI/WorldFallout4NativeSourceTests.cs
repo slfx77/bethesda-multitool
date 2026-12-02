@@ -324,6 +324,18 @@ public sealed class WorldFallout4NativeSourceTests
             WorldTerrainNativeCaptureCommand.ValidateWaterSupport(BethesdaGame.Fallout76, true));
     }
 
+    /// <summary>
+    ///     Morrowind's sea is one lattice the capture does not bind yet, and its cells carry no per-cell water, so
+    ///     --water is refused rather than succeeding with no sea. Near miss: admitted, drawing nothing.
+    /// </summary>
+    [Fact]
+    public void MorrowindWaterIsRefusedUntilTheCaptureBindsTheSea()
+    {
+        WorldTerrainNativeCaptureCommand.ValidateWaterSupport(BethesdaGame.Morrowind, false);
+        Assert.Throws<NotSupportedException>(() =>
+            WorldTerrainNativeCaptureCommand.ValidateWaterSupport(BethesdaGame.Morrowind, true));
+    }
+
     /// <summary>New FO76 captures use neutral lighting; authored grading and --hour remain explicitly unsupported.</summary>
     [Fact]
     public void Fallout76NeutralCaptureDoesNotAdmitAtmosphereOrGrading()

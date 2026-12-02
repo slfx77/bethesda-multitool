@@ -21,14 +21,52 @@ internal sealed class Tes3LandDraft
     public byte[]? VertexColors { get; set; } // 65×65×3 RGB
 
     /// <summary>
-    ///     The LAND DATA flags, null without a DATA subrecord. Bit 0x04 says the land's textures count:
-    ///     Morrowind.exe reads VTEX only when it is set (0x4cac10, at 0x4cad3b) and draws no texture pass on the land
-    ///     without it (morrowind-engine.md, "Morrowind land texture blending").
+    ///     The LAND DATA flags, null without a DATA subrecord. Morrowind.exe reads VHGT and VNML only under bit 0x01
+    ///     and VCLR only under 0x02 (0x4caf40), and VTEX only under 0x04 (0x4cac10, at 0x4cad3b), drawing no texture
+    ///     pass on a land without that bit (morrowind-engine.md, "Morrowind land texture blending").
     /// </summary>
     public uint? DataFlags { get; set; }
 
+    /// <summary>LAND DATA's height flag (VHGT and VNML).</summary>
+    public const uint HeightsFlag = 0x01;
+
+    /// <summary>LAND DATA's vertex colour flag (VCLR).</summary>
+    public const uint ColorsFlag = 0x02;
+
     /// <summary>LAND DATA's texture flag.</summary>
     public const uint TexturesFlag = 0x04;
+
+    /// <summary>
+    ///     The Z of every vertex of a land whose heights the engine does not read: each block is reset to a template
+    ///     at -2048 (0x4cbdf0 from 0x4ca3c0) before VHGT is read, so such a land draws as flat ground there.
+    /// </summary>
+    public const float NoHeightsZ = -2048f;
+
+    /// <summary>
+    ///     Whether the engine reads the grid stored under <paramref name="flag" />: the DATA bit, or without DATA
+    ///     whether the grid is stored (no master LAND lacks DATA).
+    /// </summary>
+    public bool Reads(uint flag, bool stored) => DataFlags is { } flags ? (flags & flag) != 0 : stored;
+
+    /// <summary>The heights the engine draws: VHGT under the height flag, else the flat template at -2048.</summary>
+    public float[,] DrawnHeights()
+    {
+        if (Reads(HeightsFlag, Heights is not null) && Heights is { } stored)
+        {
+            return stored;
+        }
+
+        var flat = new float[Size, Size];
+        for (var y = 0; y < Size; y++)
+        {
+            for (var x = 0; x < Size; x++)
+            {
+                flat[y, x] = NoHeightsZ;
+            }
+        }
+
+        return flat;
+    }
 }
 
 /// <summary>

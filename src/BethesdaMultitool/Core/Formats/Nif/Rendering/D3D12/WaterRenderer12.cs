@@ -172,6 +172,10 @@ internal sealed class WaterRenderer12 : Abstractions.IWaterRenderer,
     // as its global animated normal. WATR TNAM is a separate per-water detail input.
     private uint[]? _legacyAnimatedFrames;
     private LegacySurfaceFrameSource _legacyAnimatedFrameSource;
+    // Morrowind only (SetMorrowindWater): the lattice every water surface is textured on, and the exterior sea,
+    // which covers every exterior point at one height (MorrowindExteriorSea); null for interiors and other games.
+    private MorrowindSeaLattice? _morrowindLattice;
+    private MorrowindExteriorSea? _exteriorSea;
 
     private readonly List<global::BethesdaMultitool.Core.WorldData.WorldWaterCell> _waterCells = new();
     private readonly List<global::BethesdaMultitool.Core.WorldData.WorldWaterCell> _visibleWaterScratch = new();
@@ -231,6 +235,9 @@ internal sealed class WaterRenderer12 : Abstractions.IWaterRenderer,
     private float _depthNear = 16f;
     private float _depthFar = 1f;
     private int _depthSampleCount = 1;
+    // Unit view forward of an orthographic view whose own depth is bound (SetOrthographicSceneDepth);
+    // zero for every perspective view. Uploaded in uReflectionParams.yzw.
+    private Vector3 _depthOrthographicForward;
     private uint? _fnvWater001SelectedWaterFormId;
     private uint? _fnvWater001WorldspaceDefaultWaterFormId;
     private bool _fnvWater001HasWaterTypeContext;
@@ -523,6 +530,8 @@ internal sealed class WaterRenderer12 : Abstractions.IWaterRenderer,
         _waterGridCellSize = spatialIndex?.CellSize ?? WorldGridConstants.CellSize;
         SetAppearance(appearance, normalMapBindlessIndices);
         _waterCells.Clear();
+        // Every load starts without Morrowind's sea; SetMorrowindWater gives it back to the exterior world only.
+        _exteriorSea = null;
 
         if (spatialIndex is not null)
         {
@@ -546,6 +555,30 @@ internal sealed class WaterRenderer12 : Abstractions.IWaterRenderer,
 
         RebuildWaterHeightLookup();
         EnsureInstanceCapacity(_waterCells.Count);
+    }
+
+    /// <summary>
+    ///     Morrowind only, after <c>LoadData</c>: the install's <c>[Water]</c> settings (SurfaceFPS and World Alpha,
+    ///     <see cref="WaterProfile.ForMorrowind" />), the lattice every water surface is textured on (null: no
+    ///     Morrowind water draws, the reason logged) and, for the exterior world only, its sea height, which then
+    ///     answers every height probe (map-3.md section 4).
+    /// </summary>
+    internal void SetMorrowindWater(BethesdaMultitool.Core.Formats.Tes3.MorrowindWaterSettings settings,
+        MorrowindSeaLattice? lattice, float? exteriorSeaHeight)
+    {
+        ArgumentNullException.ThrowIfNull(settings);
+        _waterHeightRevision = checked(_waterHeightRevision + 1);
+        _waterProfile = WaterProfile.ForMorrowind(settings);
+        _morrowindLattice = lattice;
+        _exteriorSea = lattice is not null && exteriorSeaHeight is { } sea
+            ? new MorrowindExteriorSea(lattice, sea)
+            : null;
+        if (_legacyAnimatedFrames is not { Length: > 0 } || lattice is null)
+        {
+            Log.Warn("[Water] Morrowind: {0}.", lattice is null
+                ? MorrowindExteriorSea.NoLatticeReason
+                : MorrowindExteriorSea.NoFramesReason);
+        }
     }
 
     /// <summary>
@@ -633,6 +666,13 @@ internal sealed class WaterRenderer12 : Abstractions.IWaterRenderer,
             }
         }
 
+        // Morrowind's exterior sea lies under every exterior point (0x51ba20), not only under drawn rectangles.
+        if (_exteriorSea is { } sea)
+        {
+            height = MathF.Max(height, sea.Height);
+            found = true;
+        }
+
         if (!found) height = 0f;
         return found;
     }
@@ -650,6 +690,13 @@ internal sealed class WaterRenderer12 : Abstractions.IWaterRenderer,
         in VisibilityCylinder cylinder, float cameraZ, out float height)
     {
         height = 0f;
+        // Morrowind's exterior sea covers the whole view and no CELL water shares the exterior with it.
+        if (_exteriorSea is { } sea)
+        {
+            height = sea.Height < cameraZ ? sea.Height : 0f;
+            return sea.Height < cameraZ;
+        }
+
         var radiusCells = cylinder.Radius / _waterGridCellSize;
         var camGx = cylinder.Position.X / _waterGridCellSize;
         var camGy = cylinder.Position.Y / _waterGridCellSize;
@@ -785,6 +832,9 @@ internal sealed class WaterRenderer12 : Abstractions.IWaterRenderer,
 
     public void SetSceneDepth(uint depthBindlessIndex, float near, float far, int sampleCount = 1)
     {
+        // Every perspective host (live frame, capture, export, CLI) binds through here each pass, so the
+        // orthographic lane the 2D map's top-down overlay sets never outlives that overlay's draw.
+        _depthOrthographicForward = Vector3.Zero;
         if (depthBindlessIndex == NoNormalMap)
         {
             _depthBindlessIndex = NoNormalMap;
@@ -809,6 +859,34 @@ internal sealed class WaterRenderer12 : Abstractions.IWaterRenderer,
         _depthNear = near;
         _depthFar = far;
         _depthSampleCount = sampleCount;
+    }
+
+    /// <summary>
+    ///     Binds an ORTHOGRAPHIC view's own scene depth (the 2D map's top-down overlay): as
+    ///     <see cref="SetSceneDepth" />, with <paramref name="near" /> and <paramref name="far" /> the orthographic
+    ///     distances along <paramref name="viewForward" />, the unit view direction. The water shaders then read the
+    ///     depth linearly and see every pixel along that direction instead of from a point camera
+    ///     (water_common.hlsli, WaterViewIsOrthographic). The next <see cref="SetSceneDepth" /> returns to
+    ///     perspective.
+    /// </summary>
+    public void SetOrthographicSceneDepth(
+        uint depthBindlessIndex, float near, float far, int sampleCount, Vector3 viewForward)
+    {
+        if (depthBindlessIndex == NoNormalMap)
+        {
+            throw new ArgumentOutOfRangeException(nameof(depthBindlessIndex), depthBindlessIndex,
+                "An orthographic scene depth needs a depth SRV; SetSceneDepth clears the binding.");
+        }
+
+        var length = viewForward.Length();
+        if (!float.IsFinite(length) || MathF.Abs(length - 1f) > 1e-3f)
+        {
+            throw new ArgumentOutOfRangeException(nameof(viewForward), viewForward,
+                "The orthographic view forward must be a finite unit vector.");
+        }
+
+        SetSceneDepth(depthBindlessIndex, near, far, sampleCount);
+        _depthOrthographicForward = viewForward;
     }
 
     /// <summary>
@@ -996,6 +1074,8 @@ internal sealed class WaterRenderer12 : Abstractions.IWaterRenderer,
     {
         _game = game;
         _waterProfile = WaterProfile.ForGame(game);
+        _morrowindLattice = null;
+        _exteriorSea = null;
         _starfieldApproximation = null;
         _oblivionDisplacementBindlessIndex = NoNormalMap;
         _oblivionDisplacementRadius = OblivionWaterDisplacementComposition.ProbeBlendRadius;
@@ -1654,7 +1734,16 @@ internal sealed class WaterRenderer12 : Abstractions.IWaterRenderer,
                 explicitlyEnabled: false,
                 resourcesReady: false,
                 prepassesRecorded: false));
-        if (_waterCells.Count == 0 && _nifWaterPlanes.Count == 0) return 0;
+        if (_waterCells.Count == 0 && _nifWaterPlanes.Count == 0 && _exteriorSea is null) return 0;
+        if (_waterProfile.ShaderVariant == WaterShaderVariant.MorrowindWater &&
+            (_legacyAnimatedFrames is not { Length: > 0 } || _morrowindLattice is null))
+        {
+            // Morrowind's water is its frame texture on the lattice: without either nothing is drawn, never a stand-in.
+            LastStats.WaterTelemetryUnavailableReason = _morrowindLattice is null
+                ? MorrowindExteriorSea.NoLatticeReason
+                : MorrowindExteriorSea.NoFramesReason;
+            return 0;
+        }
 
         var started = StartTiming();
         var cmd = _recorder.CommandList;
@@ -2029,11 +2118,13 @@ internal sealed class WaterRenderer12 : Abstractions.IWaterRenderer,
         }
         var surface =
  _appearance?.Surface ?? BethesdaMultitool.Core.Formats.Esm.Models.Records.World.WaterSurfaceParams.Default;
-        // Morrowind and Oblivion both cycle the global water00-31 animation at the shipped 12 FPS.
+        // Morrowind and Oblivion both cycle the global water00-31 animation. Morrowind runs at the ini SurfaceFPS that
+        // 0x51bb30 reads (how the rate reaches the flip controller is not read, map-0.md) and shows frame 0 at a rate
+        // that is not positive (BMT's stated choice: the controller's behaviour then is not read).
         // Morrowind repurposes the NNAM slot as diffuse; Oblivion WATER000 consumes it as NormalMap.
         var noiseIndex = _noiseBindlessIndex;
         if (_legacyAnimatedFrames is { Length: > 0 } animatedFrames &&
-            _waterProfile.SurfaceFrameFps > 0f &&
+            (_waterProfile.SurfaceFrameFps > 0f || _waterProfile.ShaderVariant == WaterShaderVariant.MorrowindWater) &&
             _waterProfile.ShaderVariant is WaterShaderVariant.MorrowindWater or WaterShaderVariant.OblivionWater000)
         {
             var animationFrame = LegacyWaterAnimation.SelectFrame(
@@ -2155,6 +2246,12 @@ internal sealed class WaterRenderer12 : Abstractions.IWaterRenderer,
             normalIndex2 = ApplyRippleToggle(normalIndex2);
             normalIndex3 = ApplyRippleToggle(normalIndex3);
         }
+        // Morrowind reads no WATR layer: its register carries the lattice origin and texture period instead, anchored
+        // at the camera's cell only in a perspective view of the exterior sea (MorrowindExteriorSea.ShaderLattice).
+        var layer1 = _waterProfile.ShaderVariant == WaterShaderVariant.MorrowindWater && _morrowindLattice is { } lattice
+            ? MorrowindExteriorSea.ShaderLattice(lattice, cylinder.Position,
+                isPerspectiveProjection && _exteriorSea is not null)
+            : LayerToVector4(surface.Layer1);
         unsafe
         {
             *(WaterFrameUniforms*)perFrameAlloc.CpuPtr = new WaterFrameUniforms
@@ -2175,7 +2272,7 @@ internal sealed class WaterRenderer12 : Abstractions.IWaterRenderer,
                 // Deadlands lava planes) instead of reflective water. Was an unused spare.
                 Surface1 = new Vector4(surface.SunPower, surface.DepthFalloffStart, surface.DepthFalloffEnd,
                     _appearance?.IsLava == true ? 1f : 0f),
-                Layer1 = LayerToVector4(surface.Layer1),
+                Layer1 = layer1,
                 Layer2 = LayerToVector4(surface.Layer2),
                 Layer3 = LayerToVector4(surface.Layer3),
                 // Scene-depth source: x = depth SRV bindless index (NoNormalMap => view-angle proxy),
@@ -2275,6 +2372,9 @@ internal sealed class WaterRenderer12 : Abstractions.IWaterRenderer,
                 WaterReflectionDistortion = ReflectionDistortionScale,
                 ReflectionViewProj = _reflectionViewProj,
                 ReflectionSceneFlag = _reflectionIsScene && AllowsProjectiveSceneReflection ? 1u : 0u,
+                OrthographicForwardX = _depthOrthographicForward.X,
+                OrthographicForwardY = _depthOrthographicForward.Y,
+                OrthographicForwardZ = _depthOrthographicForward.Z,
                 Starfield = useStarfieldApproximation
                     ? _starfieldApproximation!.ProjectFrameUniforms()
                     : default,
@@ -2847,6 +2947,9 @@ internal sealed class WaterRenderer12 : Abstractions.IWaterRenderer,
             WaterReflectionDistortion = ReflectionDistortionScale,
             ReflectionViewProj = _reflectionViewProj,
             ReflectionSceneFlag = _reflectionIsScene && AllowsProjectiveSceneReflection ? 1u : 0u,
+            OrthographicForwardX = _depthOrthographicForward.X,
+            OrthographicForwardY = _depthOrthographicForward.Y,
+            OrthographicForwardZ = _depthOrthographicForward.Z,
             // FNV batch path: WATER007 displacement is Oblivion-only, so the route is off. The
             // sentinel is written explicitly rather than left at a default 0, which would name
             // bindless slot 0 as the source if the route flag were ever set here.
@@ -3461,18 +3564,23 @@ internal sealed class WaterRenderer12 : Abstractions.IWaterRenderer,
                 -cylinder.Position.Y,
                 gatherRadius,
                 _visibleWaterScratch);
-            return _visibleWaterScratch.Count;
         }
-
-        var marginCylinder = new VisibilityCylinder(cylinder.Position, gatherRadius);
-        foreach (var water in _waterCells)
+        else
         {
-            var key = water.Key;
-            if (marginCylinder.ContainsCell(key.gx, key.gy))
+            var marginCylinder = new VisibilityCylinder(cylinder.Position, gatherRadius);
+            foreach (var water in _waterCells)
             {
-                _visibleWaterScratch.Add(water);
+                var key = water.Key;
+                if (marginCylinder.ContainsCell(key.gx, key.gy))
+                {
+                    _visibleWaterScratch.Add(water);
+                }
             }
         }
+
+        // Morrowind's exterior sea: lattice rectangles out to the draw distance plus one tile around the camera's
+        // cell. The game covers its 3 x 3 cells only; drawing on to BMT's draw distance is the allowed increase.
+        _exteriorSea?.AppendVisible(cylinder.Position, cylinder.Radius, _visibleWaterScratch);
         return _visibleWaterScratch.Count;
     }
 
@@ -3824,9 +3932,11 @@ internal sealed class WaterRenderer12 : Abstractions.IWaterRenderer,
         // applies; 0 ⇒ sky-only screen-UV semantics). See uReflectionViewProj / uReflectionParams.
         public Matrix4x4 ReflectionViewProj;
         public uint ReflectionSceneFlag;
-        public uint ReflectionPad0;
-        public uint ReflectionPad1;
-        public uint ReflectionPad2;
+        // uReflectionParams.yzw (formerly padding): the orthographic view forward, zero for a perspective
+        // view. Float bits in the shader's uint lanes (it asfloat()s them); same size and offsets.
+        public float OrthographicForwardX;
+        public float OrthographicForwardY;
+        public float OrthographicForwardZ;
         // Dedicated 13-register Starfield WATR tail. No pre-existing shader offset moves.
         public StarfieldWaterFrameUniforms Starfield;
         // Final append-only register, mirroring water_common.hlsli's uint4 uOblivionDisplacement:

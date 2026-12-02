@@ -127,7 +127,12 @@ internal static class Tes3CellParser
             case "RGNN":
                 draft.Region = c.ReadRemainingString();
                 break;
-            case "WHGT":
+            // The interior water level, in file order (the later wins): Morrowind.esm stores INTV, an int32 the engine
+            // makes a float; Tribunal and later files WHGT (Tes3CellWater).
+            case "INTV" when span.Length >= 4:
+                draft.WaterHeight = c.ReadInt32();
+                break;
+            case "WHGT" when span.Length >= 4:
                 draft.WaterHeight = c.ReadFloat();
                 break;
         }

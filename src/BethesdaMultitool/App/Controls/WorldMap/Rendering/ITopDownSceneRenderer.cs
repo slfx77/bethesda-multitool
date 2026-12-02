@@ -36,8 +36,11 @@ internal interface ITopDownSceneRenderer
     /// <param name="showWater">
     ///     When true, water is rendered into the top-down pass so it occludes submerged geometry but
     ///     not docks/bridges above the water plane — height-correct via the scene depth buffer (a flat
-    ///     2D water overlay can't do this). The 2D map suppresses its own water layer wherever this
-    ///     overlay is drawn, so this must follow the map's water toggle.
+    ///     2D water overlay can't do this), which each game's water shader also reads for the water
+    ///     column under every pixel. The 2D map suppresses its own water layer wherever this overlay is
+    ///     drawn, so this must follow the map's water toggle. The provider still draws none where the
+    ///     game's water is not read (Fallout 4, Fallout 76, Starfield) or the pass draws no ground depth
+    ///     (overview zoom); <see cref="TopDownRender.WaterNotDrawnReason" /> then says why.
     /// </param>
     /// <param name="hiddenCategories">
     ///     Placed-object categories to hide in the overlay — the 2D map's legend filter, so the
@@ -45,11 +48,12 @@ internal interface ITopDownSceneRenderer
     ///     the rendered 3D meshes too, not just the 2D markers). Empty = show all.
     /// </param>
     /// <param name="enableLighting">
-    ///     When true, the overlay bakes directional sun + ambient lighting from <paramref name="gameHour" />
-    ///     (the 2D map's lighting control); when false, flat legacy shade. Fog is always off (the 2D map
-    ///     has no fog control).
+    ///     The 2D map's lighting (on by default, owner decision of December 2): each game's own sun and
+    ///     ambient from its weather at <paramref name="gameHour" />, as the 3D view lights it. False is the
+    ///     labelled flat-shade diagnostic. The 3D view's own Lighting and Sky toggles do not apply. Fog is
+    ///     always off (the 2D map has no fog control).
     /// </param>
-    /// <param name="gameHour">Time of day (0–24h) driving the sun direction/intensity when lighting is on.</param>
+    /// <param name="gameHour">The map's hour (0–24h; noon by default) for the sun, ambient and sky.</param>
     /// <param name="interiorCellFormId">
     ///     When non-null, render this INTERIOR cell top-down instead of an exterior worldspace
     ///     (<paramref name="worldspaceFormId" /> is then ignored). Interiors have no grid coords; their
@@ -107,6 +111,10 @@ internal interface ITopDownSceneRenderer
 ///         withheld on pending textures, <see cref="StreamingQuiescence" />) — callers keying on it
 ///         MUST time-box their loop.
 ///     </para>
+///     <para>
+///         <see cref="WaterNotDrawnReason" /> is null when the pass drew the water it was asked for (or was not
+///         asked), else the stated reason it drew none.
+///     </para>
 /// </summary>
 internal sealed record TopDownRender(
     byte[] Bgra,
@@ -122,4 +130,5 @@ internal sealed record TopDownRender(
     int ReferenceDrawn = 0,
     int SpeedTreeBranchInstances = 0,
     int SpeedTreeLeafInstances = 0,
-    int SpeedTreeBillboardInstances = 0);
+    int SpeedTreeBillboardInstances = 0,
+    string? WaterNotDrawnReason = null);

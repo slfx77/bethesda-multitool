@@ -299,6 +299,9 @@ public sealed partial class WorldView3DControl
         // rewrites into late/recycled slots intermittently read the slot's stale prior content on
         // the GPU — the live-window-sized depth "rectangle" / opaque-water capture corruption.
         _captureDepthSrv ??= _cbvSrvUavHeap12.AllocatePersistent();
+        // The 2D map's top-down overlay depth slot, early for the same reason (its own slot: an overlay list
+        // can still be in flight while a capture rewrites the capture slot).
+        _topDownWaterDepth.Reserve(_cbvSrvUavHeap12);
         var srvDesc = new Vortice.Direct3D12.ShaderResourceViewDescription
         {
             Format = Vortice.DXGI.Format.R32_Float,

@@ -4,6 +4,7 @@ using BethesdaMultitool.Core.Formats.Esm.Export.Map;
 using BethesdaMultitool.Core.Formats.Esm.Export;
 using BethesdaMultitool.Core.Formats.Esm.Models.Records.World;
 using BethesdaMultitool.Core.WorldData;
+using BethesdaMultitool.Core.WorldData.Water;
 using Microsoft.Graphics.Canvas;
 using Microsoft.Graphics.Canvas.Effects;
 using Microsoft.UI;
@@ -35,10 +36,10 @@ public sealed partial class WorldMapControl
 
     /// <summary>
     ///     Lazily builds the standalone world water bitmap (<see cref="_worldWaterBitmap" />) once per
-    ///     worldspace. Cheap CPU-only pass (33 px/cell water mask → premult RGBA), so it runs on a
-    ///     background task rather than the heavier <see cref="WorldLayerBuildService" /> path. Built
-    ///     regardless of the water toggle so toggling water ON is an instant redraw. No-op when already
-    ///     built/building for this worldspace.
+    ///     worldspace and light (the game's water at 33 px/cell, <see cref="CurrentWaterLook" />; a light change
+    ///     drops it, <see cref="RebuildForLightingChange" />). CPU-only, so it runs on a background task rather than
+    ///     the heavier <see cref="WorldLayerBuildService" /> path. Built regardless of the water toggle so toggling
+    ///     water ON is an instant redraw. No-op when already built/building for this worldspace.
     /// </summary>
     private void EnsureWorldWaterBitmap(uint? worldspaceFormId)
     {
@@ -61,21 +62,20 @@ public sealed partial class WorldMapControl
         _worldWaterWorldspaceFormId = worldspaceFormId;
         var version = ++_worldWaterVersion;
         var defaultWaterHeight = _currentDefaultWaterHeight;
-        var palette =
-            _currentWaterPalette; // toggle-independent: the bitmap is built colored, drawn only when _showWater
+        var water = CurrentWaterLook(); // toggle-independent: the bitmap is built whole, drawn only when _showWater
         var cache = _data.RenderCache;
         // Snapshot the cell list for the background pass (mirrors the terrain-aggregate build).
-        _ = BuildWorldWaterBitmapAsync(cells.ToList(), defaultWaterHeight, palette, cache, version, worldspaceFormId);
+        _ = BuildWorldWaterBitmapAsync(cells.ToList(), defaultWaterHeight, water, cache, version, worldspaceFormId);
     }
 
     private async Task BuildWorldWaterBitmapAsync(
-        List<CellRecord> cells, float? defaultWaterHeight, WaterColorPalette? palette,
+        List<CellRecord> cells, float? defaultWaterHeight, MapWaterLook? water,
         WorldRenderCache? cache, int version, uint? worldspaceFormId)
     {
         try
         {
             var bmp = await Task.Run(() =>
-                    WorldMapLayerRenderer.RenderWorldWaterAggregate(cells, defaultWaterHeight, cache, palette))
+                    WorldMapLayerRenderer.RenderWorldWaterAggregate(cells, defaultWaterHeight, cache, water))
                 .ConfigureAwait(false);
             // The applier runs CanvasBitmap.CreateFromBytes on the UI thread; a Win2D device-lost
             // throw inside a TryEnqueue callback is otherwise an unhandled UI-thread exception

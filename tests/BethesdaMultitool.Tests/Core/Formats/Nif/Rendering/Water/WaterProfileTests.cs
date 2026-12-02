@@ -1,5 +1,6 @@
 using System.Numerics;
 using BethesdaMultitool.Core.Formats.Nif.Rendering.Water;
+using BethesdaMultitool.Core.Formats.Tes3;
 using BethesdaMultitool.Core.Games;
 using Xunit;
 
@@ -149,16 +150,39 @@ public class WaterProfileTests
     [Fact]
     public void Morrowind_UsesTheFixedFunctionAnimatedSurfaceVariant()
     {
-        // Morrowind is fixed-function — there is no water pixel shader to decompile; the engine's
-        // surface IS Morrowind.ini [Water] data: water00-31.dds cycling at SurfaceFPS=12, World
-        // Alpha=0.75 (docs/research/morrowind_atmosphere_water_model.md). The tile size reads
-        // SurfaceTileCount=10 per 8192-unit cell (TO-CONFIRM vs an OpenMW render oracle).
+        // Morrowind's plain sea has no water pixel shader: its surface is a water00-31 frame on the tile lattice of
+        // 0x51e240, whose period comes from the ini and frame 00 (MorrowindSeaLattice), so the profile carries no
+        // tile size (near miss: the old 819 = 8192 / SurfaceTileCount reading). The plain path draws with no depth
+        // bias (0x51d790, 0x6b82a0; near miss: the inherited FNV 1-unit lift that drew the sea at Z 0 on the no-SRV
+        // paths). Until the install's ini applies, the rate is the engine's SurfaceFPS default 15 (0x51bb30; near
+        // miss: the shipped ini's 12) and the alpha the shipped World Alpha.
         var profile = WaterProfile.ForGame(BethesdaGame.Morrowind);
         Assert.Same(WaterProfile.Morrowind, profile);
         Assert.Equal(WaterShaderVariant.MorrowindWater, profile.ShaderVariant);
+        Assert.Equal(15f, profile.SurfaceFrameFps);
+        Assert.Equal(0.75f, profile.SurfaceAlpha);
+        Assert.Equal(0u, profile.NoiseTilingWorldUnits);
+        Assert.Equal(0f, profile.DepthTieBiasWorldUnits);
+        Assert.Equal(LegacySurfaceFrameRole.Diffuse, profile.LegacyFrames);
+    }
+
+    [Fact]
+    public void Morrowind_TakesSurfaceFpsAndWorldAlphaFromTheInstallsIni()
+    {
+        // The shipped Morrowind.ini: SurfaceFPS=12, World Alpha=0.75, Map Alpha=0.4. Near miss: Map Alpha, which the
+        // game writes only while it renders its own local map (0x420db0).
+        var shipped = MorrowindWaterIni.ReadFromIniText(
+            "[Water]\nMap Alpha=0.4\nWorld Alpha=0.75\nSurfaceFPS=12\nSurfaceTileCount=10\n");
+        var profile = WaterProfile.ForMorrowind(shipped);
         Assert.Equal(12f, profile.SurfaceFrameFps);
         Assert.Equal(0.75f, profile.SurfaceAlpha);
-        Assert.Equal(819u, profile.NoiseTilingWorldUnits);
+
+        var edited = WaterProfile.ForMorrowind(
+            MorrowindWaterIni.ReadFromIniText("[Water]\nWorld Alpha=0.5\nSurfaceFPS=20\n"));
+        Assert.Equal(20f, edited.SurfaceFrameFps);
+        Assert.Equal(0.5f, edited.SurfaceAlpha);
+        Assert.Equal(WaterShaderVariant.MorrowindWater, edited.ShaderVariant);
+        Assert.Equal(0f, edited.DepthTieBiasWorldUnits);
     }
 
     [Fact]

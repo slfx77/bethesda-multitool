@@ -1,223 +1,181 @@
+using System.Numerics;
 using BethesdaMultitool.Core.Formats.Esm.Models.Records.World;
 using BethesdaMultitool.Core.WorldData;
+using BethesdaMultitool.Core.WorldData.Water;
+using Microsoft.Graphics.Canvas;
+using Microsoft.Graphics.Canvas.Text;
+using Windows.UI;
 
 namespace BethesdaMultitool;
 
 /// <summary>
-///     Water shoreline + overlay rendering for the world-map layers, extracted from
-///     <see cref="WorldMapLayerRenderer" />. Owns the per-cell water-coverage mask computation,
-///     the baked terrain overlay (<see cref="ApplyCellWaterOverlay" />), and the standalone
-///     premultiplied water-tile writer (<see cref="WriteWaterTilePixels" />) shared by the
-///     per-cell and whole-worldspace water paths.
+///     The 2D map's water, in two kinds kept apart.
+///     <list type="bullet">
+///         <item>
+///             The game-look water (the Terrain textures tiles and aggregate, the world water layer drawn over every
+///             layer, the cell detail and exports): <see cref="MapWaterLook" />, each game's own water seen straight
+///             down over the drawn ground at its real depth, lit by the map's light, written as premultiplied tiles
+///             the map draws source-over. No shoreline band, no fixed coverage, no blur, no stand-in colour; Fallout
+///             4, Fallout 76 and Starfield draw none and the map says why (<see cref="DrawNotDrawnNote" />).
+///         </item>
+///         <item>
+///             The analysis tint of the Heightmap, Vertex colors, Regions and Slope layers when they bake water (the
+///             CLI world preview draws the same): the 33-vertex mask of
+///             <see cref="DecodedTerrainCell.GetLowResWaterMask" /> in <see cref="HeightmapRenderer.WaterR" />'s
+///             colour. An analysis tint, not the game's water.
+///         </item>
+///     </list>
 /// </summary>
 internal static class WorldMapWaterRenderer
 {
-    private const int HmGridSize = 33;
-
-    /// <summary>Water tint for the underwater overlay, matches HeightmapRenderer.</summary>
-    private const byte WaterR = 30, WaterG = 55, WaterB = 120;
+    private const int AnalysisGridSize = HeightmapRenderer.HmGridSize;
 
     internal static float? ResolveWaterHeight(CellRecord cell, float? defaultWaterHeight)
         => WorldRenderCache.ResolveEffectiveWaterHeight(cell, defaultWaterHeight);
 
-    internal static void ApplyCellWaterOverlay(byte[] rgba, CellRecord cell, float? defaultWaterHeight, bool showWater,
-        int pixelsPerCell = HmGridSize,
-        WorldRenderCache? cache = null,
-        IReadOnlyDictionary<(int gx, int gy), CellRecord>? cellByGrid = null,
-        WaterColorPalette? waterPalette = null)
+    /// <summary>
+    ///     One cell's game-look water tile (<paramref name="pixelsPerCell" /> square, premultiplied RGBA, transparent
+    ///     where dry), or null where it draws none: no cache or look, a dry cell, or water the map does not draw.
+    /// </summary>
+    internal static byte[]? BuildCellTile(CellRecord cell, float? defaultWaterHeight, int pixelsPerCell,
+        WorldRenderCache? cache, MapWaterLook? water)
     {
-        if (!showWater) return;
+        return cache is null || water is null
+            ? null
+            : water.BuildCellTile(cell, cache, defaultWaterHeight, pixelsPerCell);
+    }
 
-        var hiResMask = ComputeCellWaterMask(cell, defaultWaterHeight, pixelsPerCell, cache, cellByGrid);
-        if (hiResMask is null) return;
-        if (cache is not null) waterPalette = cache.GetWaterPalette(cell, waterPalette);
-
-        // DNAM color path: when the WATR record exposed Shallow/Deep colors, lerp Shallow→Deep
-        // by mask intensity so different worldspaces' waters (Potomac muddy brown vs Lake Mead
-        // clean blue, Vault water, etc.) actually look different. Fall back to the legacy
-        // solid blue when the WATR record is missing or has no DNAM colors — preserves the
-        // pre-DNAM look exactly.
-        if (waterPalette is not null)
+    /// <summary>
+    ///     Bakes the game-look water into a cell's ground (exports): the water tile composited source-over the
+    ///     premultiplied ground, as the live map draws it.
+    /// </summary>
+    internal static void ApplyCellWater(byte[] rgba, CellRecord cell, float? defaultWaterHeight, bool showWater,
+        int pixelsPerCell, WorldRenderCache? cache, MapWaterLook? water)
+    {
+        if (!showWater || BuildCellTile(cell, defaultWaterHeight, pixelsPerCell, cache, water) is not { } tile)
         {
-            OverlayWaterColored(rgba, hiResMask, pixelsPerCell, pixelsPerCell, waterPalette);
+            return;
         }
-        else
+
+        MapWaterLook.CompositeOver(tile, rgba);
+    }
+
+    /// <summary>
+    ///     The grids of the rectangle <paramref name="minGx" />..<paramref name="maxGx" /> by
+    ///     <paramref name="minGy" />..<paramref name="maxGy" /> that hold none of <paramref name="cells" />, where
+    ///     Morrowind's sea continues (it reads no CELL record, map-3.md section 5): each gets an open-sea tile. Empty
+    ///     unless <paramref name="water" /> draws Morrowind's sea; at most <paramref name="maxGrids" />, nearest the
+    ///     rectangle's centre first.
+    /// </summary>
+    internal static List<(int Gx, int Gy)> OpenSeaGrids(MapWaterLook? water, int minGx, int maxGx, int minGy,
+        int maxGy, IEnumerable<CellRecord> cells, int maxGrids)
+    {
+        var grids = new List<(int Gx, int Gy)>();
+        if (water?.MorrowindSea is null || water.NotDrawnReason is not null || maxGx < minGx || maxGy < minGy ||
+            maxGrids <= 0)
         {
-            OverlayWater(rgba, hiResMask, pixelsPerCell, pixelsPerCell);
+            return grids;
+        }
+
+        var held = new HashSet<(int, int)>();
+        foreach (var cell in cells)
+        {
+            if (!cell.IsInterior && cell.GridX is { } gx && cell.GridY is { } gy)
+            {
+                held.Add((gx, gy));
+            }
+        }
+
+        for (var gy = minGy; gy <= maxGy; gy++)
+        {
+            for (var gx = minGx; gx <= maxGx; gx++)
+            {
+                if (!held.Contains((gx, gy)))
+                {
+                    grids.Add((gx, gy));
+                }
+            }
+        }
+
+        var centerX = (minGx + maxGx) * 0.5f;
+        var centerY = (minGy + maxGy) * 0.5f;
+        grids.Sort((a, b) => Distance(a).CompareTo(Distance(b)));
+        if (grids.Count > maxGrids)
+        {
+            grids.RemoveRange(maxGrids, grids.Count - maxGrids);
+        }
+
+        return grids;
+
+        float Distance((int Gx, int Gy) grid)
+        {
+            var dx = grid.Gx - centerX;
+            var dy = grid.Gy - centerY;
+            return dx * dx + dy * dy;
         }
     }
 
     /// <summary>
-    ///     Computes the per-pixel water coverage mask for one cell (0 = dry, up to ~180 interior
-    ///     pre-blur, with a soft shoreline fade), or <c>null</c> when the cell has no water. Shared by
-    ///     the bake path (<see cref="ApplyCellWaterOverlay" />, still used for export + secondary
-    ///     layers) and the standalone water-tile path (<see cref="WorldMapLayerRenderer.BuildCellWaterTile" />)
-    ///     so both read the SAME shoreline geometry.
-    ///     <para>
-    ///         When the texture path requests <c>pixelsPerCell &gt; HmGridSize</c> the mask is built
-    ///         directly at the target resolution (per-pixel bilinear height vs waterH → linear shoreline
-    ///         fade), which replaces the legacy "33×33, blur, nearest-neighbor upscale" chain that
-    ///         produced blocky high-zoom shorelines. Cross-cell continuity is automatic there because
-    ///         adjacent cells share edge vertices. The 33×33 path keeps the neighbor-aware blur because
-    ///         its 3×3 box blur clamps at borders.
-    ///     </para>
+    ///     States, in screen space at the canvas's lower left, why no water is drawn where the water would be (owner
+    ///     decision 3: Fallout 4, Fallout 76 and Starfield until their water is read; or the Morrowind sea's missing
+    ///     input). Resets the session's transform.
     /// </summary>
-    internal static byte[]? ComputeCellWaterMask(CellRecord cell, float? defaultWaterHeight,
-        int pixelsPerCell, WorldRenderCache? cache,
-        IReadOnlyDictionary<(int gx, int gy), CellRecord>? cellByGrid)
+    internal static void DrawNotDrawnNote(CanvasDrawingSession ds, string reason, float canvasWidth,
+        float canvasHeight)
     {
+        ds.Transform = Matrix3x2.Identity;
+        using var format = new CanvasTextFormat { FontSize = 12f, FontFamily = "Segoe UI" };
+        using var layout = new Microsoft.Graphics.Canvas.Text.CanvasTextLayout(ds, reason, format,
+            Math.Max(1f, canvasWidth - 24f), 40f);
+        var bounds = layout.LayoutBounds;
+        var top = Math.Max(0f, canvasHeight - (float)bounds.Height - 16f);
+        ds.FillRectangle(8f, top - 4f, (float)bounds.Width + 8f, (float)bounds.Height + 8f,
+            Color.FromArgb(200, 0, 0, 0));
+        ds.DrawTextLayout(layout, 12f, top, Color.FromArgb(255, 230, 230, 230));
+    }
+
+    /// <summary>
+    ///     Bakes the analysis water tint into a 33 px analysis cell
+    ///     (<see cref="DecodedTerrainCell.GetLowResWaterMask" /> in <see cref="HeightmapRenderer.WaterR" />'s colour at
+    ///     mask / 255): an analysis tint, not the game's water.
+    /// </summary>
+    internal static void ApplyAnalysisWaterTint(byte[] rgba, CellRecord cell, float? defaultWaterHeight,
+        bool showWater, WorldRenderCache? cache)
+    {
+        if (!showWater)
+        {
+            return;
+        }
+
         var terrain = cache?.GetTerrain(cell) ?? DecodedTerrainCell.Decode(cell);
-        var waterH = cache is not null ? cache.GetWaterHeight(cell, defaultWaterHeight)
+        var waterHeight = cache is not null
+            ? cache.GetWaterHeight(cell, defaultWaterHeight)
             : ResolveWaterHeight(cell, defaultWaterHeight);
-
-        if (pixelsPerCell == HmGridSize)
+        if (terrain.GetLowResWaterMask(waterHeight) is { } mask)
         {
-            if (cellByGrid is not null && cell.GridX is int gx && cell.GridY is int gy)
-            {
-                return DecodedTerrainCell.BuildLowResWaterMaskWithNeighbors(
-                    terrain,
-                    GetNeighborTerrain(cellByGrid, gx, gy + 1, cache),
-                    GetNeighborTerrain(cellByGrid, gx, gy - 1, cache),
-                    GetNeighborTerrain(cellByGrid, gx + 1, gy, cache),
-                    GetNeighborTerrain(cellByGrid, gx - 1, gy, cache),
-                    waterH);
-            }
-
-            return terrain.GetLowResWaterMask(waterH);
+            OverlayAnalysisWaterTint(rgba, mask, AnalysisGridSize, AnalysisGridSize);
         }
-
-        return terrain.GetHiResWaterMask(waterH, pixelsPerCell);
     }
 
     /// <summary>
-    ///     Writes a premultiplied-alpha water layer (RGB = water color × coverage, A = mask) from a
-    ///     coverage <paramref name="mask" /> into a transparent <paramref name="tile" /> buffer. Source
-    ///     of truth for the standalone-water look, shared by the per-cell
-    ///     <see cref="WorldMapLayerRenderer.BuildCellWaterTile" /> and the whole-worldspace
-    ///     <see cref="WorldMapLayerRenderer.RenderWorldWaterAggregate" />. Color matches the old bake:
-    ///     DNAM Shallow→Deep lerp by depth (mask/180) when a palette is given, else solid blue; coverage
-    ///     is always mask/255 (same shoreline AA as <see cref="OverlayWater" />). Returns whether any
-    ///     non-dry pixel was written.
+    ///     The analysis water tint over an analysis layer's pixels: <see cref="HeightmapRenderer.WaterR" />'s colour
+    ///     blended by the analysis mask / 255. Not the game's water.
     /// </summary>
-    internal static bool WriteWaterTilePixels(byte[] tile, byte[] mask, int pixelCount, WaterColorPalette? waterPalette)
-    {
-        var any = false;
-        if (waterPalette is not null)
-        {
-            const float MaskInteriorMax = 180f; // Mirror OverlayWaterColored: lerp Shallow→Deep by mask/180.
-            float shallowR = waterPalette.Shallow.R,
-                shallowG = waterPalette.Shallow.G,
-                shallowB = waterPalette.Shallow.B;
-            float deepR = waterPalette.Deep.R, deepG = waterPalette.Deep.G, deepB = waterPalette.Deep.B;
-            for (var i = 0; i < pixelCount; i++)
-            {
-                var maskValue = mask[i];
-                if (maskValue == 0) continue;
-                any = true;
-
-                var depthT = maskValue / MaskInteriorMax;
-                if (depthT > 1f) depthT = 1f;
-                var coverage = maskValue / 255f;
-
-                var dst = i * 4;
-                tile[dst] = (byte)((shallowR + (deepR - shallowR) * depthT) * coverage);
-                tile[dst + 1] = (byte)((shallowG + (deepG - shallowG) * depthT) * coverage);
-                tile[dst + 2] = (byte)((shallowB + (deepB - shallowB) * depthT) * coverage);
-                tile[dst + 3] = maskValue;
-            }
-        }
-        else
-        {
-            for (var i = 0; i < pixelCount; i++) // Mirror OverlayWater: solid blue, coverage = mask/255.
-            {
-                var maskValue = mask[i];
-                if (maskValue == 0) continue;
-                any = true;
-
-                var coverage = maskValue / 255f;
-                var dst = i * 4;
-                tile[dst] = (byte)(WaterR * coverage);
-                tile[dst + 1] = (byte)(WaterG * coverage);
-                tile[dst + 2] = (byte)(WaterB * coverage);
-                tile[dst + 3] = maskValue;
-            }
-        }
-
-        return any;
-    }
-
-    private static DecodedTerrainCell? GetNeighborTerrain(
-        IReadOnlyDictionary<(int gx, int gy), CellRecord> cellByGrid,
-        int gx, int gy,
-        WorldRenderCache? cache)
-    {
-        if (!cellByGrid.TryGetValue((gx, gy), out var neighborCell)) return null;
-        return cache?.GetTerrain(neighborCell) ?? DecodedTerrainCell.Decode(neighborCell);
-    }
-
-    internal static void OverlayWater(byte[] rgba, byte[] waterMask, int width, int height)
+    internal static void OverlayAnalysisWaterTint(byte[] rgba, byte[] waterMask, int width, int height)
     {
         var pixelCount = width * height;
         for (var i = 0; i < pixelCount; i++)
         {
-            if (waterMask[i] == 0) continue;
+            if (waterMask[i] == 0)
+            {
+                continue;
+            }
+
             var factor = waterMask[i] / 255f;
             var dst = i * 4;
-            rgba[dst] = (byte)(rgba[dst] + (WaterR - rgba[dst]) * factor);
-            rgba[dst + 1] = (byte)(rgba[dst + 1] + (WaterG - rgba[dst + 1]) * factor);
-            rgba[dst + 2] = (byte)(rgba[dst + 2] + (WaterB - rgba[dst + 2]) * factor);
-        }
-    }
-
-    /// <summary>
-    ///     Two-color water overlay: lerp Shallow→Deep by the (blurred) water-mask intensity,
-    ///     then lerp terrain→that color by the same intensity. Mask interiors saturate around
-    ///     ~180 (the planted "below water" value before blur), so dividing by that gives a
-    ///     full Shallow→Deep range at interior vs shoreline. Coverage uses /255 to preserve
-    ///     the existing shoreline softness from <see cref="OverlayWater" />.
-    ///     <para>
-    ///         From the runtime decompile of <c>TESWaterSystem::UpdateWaterShaderProperties</c>:
-    ///         the pixel shader picks between Shallow and Deep based on the view depth (Fog
-    ///         depth params), then mixes Reflection over via Fresnel. We can't reproduce the
-    ///         Fresnel/Reflection pass at overview scale, but Shallow→Deep-by-coverage gives
-    ///         a perceptually-close result and uses values straight off the WATR record.
-    ///     </para>
-    /// </summary>
-    internal static void OverlayWaterColored(
-        byte[] rgba, byte[] waterMask, int width, int height, WaterColorPalette colors)
-    {
-        const float MaskInteriorMax = 180f; // BuildLowResWaterMaskWithNeighbors plants 180 pre-blur
-
-        var pixelCount = width * height;
-        var shallowR = colors.Shallow.R;
-        var shallowG = colors.Shallow.G;
-        var shallowB = colors.Shallow.B;
-        var deepR = colors.Deep.R;
-        var deepG = colors.Deep.G;
-        var deepB = colors.Deep.B;
-
-        for (var i = 0; i < pixelCount; i++)
-        {
-            var maskValue = waterMask[i];
-            if (maskValue == 0) continue;
-
-            // Depth proxy: full mask = interior = Deep; partial = shoreline = mostly Shallow.
-            // Clamp >1 so blur values that happen to exceed the planted 180 (none today, but
-            // future kernel changes might) don't push the lerp past the Deep endpoint.
-            var depthT = maskValue / MaskInteriorMax;
-            if (depthT > 1f) depthT = 1f;
-
-            var waterR = shallowR + (deepR - shallowR) * depthT;
-            var waterG = shallowG + (deepG - shallowG) * depthT;
-            var waterB = shallowB + (deepB - shallowB) * depthT;
-
-            // Coverage: same /255 mask-to-alpha as the solid-tint fallback, so shoreline AA
-            // looks identical to the pre-DNAM path — only the in-water tint color changed.
-            var coverage = maskValue / 255f;
-            var dst = i * 4;
-            rgba[dst] = (byte)(rgba[dst] + (waterR - rgba[dst]) * coverage);
-            rgba[dst + 1] = (byte)(rgba[dst + 1] + (waterG - rgba[dst + 1]) * coverage);
-            rgba[dst + 2] = (byte)(rgba[dst + 2] + (waterB - rgba[dst + 2]) * coverage);
+            rgba[dst] = (byte)(rgba[dst] + (HeightmapRenderer.WaterR - rgba[dst]) * factor);
+            rgba[dst + 1] = (byte)(rgba[dst + 1] + (HeightmapRenderer.WaterG - rgba[dst + 1]) * factor);
+            rgba[dst + 2] = (byte)(rgba[dst + 2] + (HeightmapRenderer.WaterB - rgba[dst + 2]) * factor);
         }
     }
 }

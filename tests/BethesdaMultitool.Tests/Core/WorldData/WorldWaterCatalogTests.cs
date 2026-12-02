@@ -168,7 +168,7 @@ public sealed class WorldWaterCatalogTests
     [Theory]
     [InlineData(false)]
     [InlineData(true)]
-    public void Two_dimensional_palette_uses_the_same_retained_cell_override_as_three_dimensional_appearance(bool retainCellWater)
+    public void Two_dimensional_water_uses_the_same_retained_cell_override_as_three_dimensional_appearance(bool retainCellWater)
     {
         var parent = new WorldspaceRecord { FormId = 0x100, WaterFormId = 0x300 };
         var child = new WorldspaceRecord { FormId = 0x101, ParentWorldspaceFormId = parent.FormId,
@@ -185,9 +185,10 @@ public sealed class WorldWaterCatalogTests
         var cache = new WorldRenderCache { WaterCatalog = catalog, WaterRecords = waters, Game = BethesdaGame.FalloutNewVegas };
         var appearance = WaterAppearanceSelectionResolver.Resolve(cell, child, waters,
             BethesdaGame.FalloutNewVegas, worldWaterCatalog: catalog);
-        var palette = cache.GetWaterPalette(cell, new((0, 0, 255), (0, 0, 255)));
-        Assert.NotNull(palette);
-        Assert.Equal(retainCellWater ? ((byte)255, (byte)0, (byte)0) : ((byte)0, (byte)255, (byte)0), palette.Shallow);
+        // The 2D map's water takes the whole WATR appearance the 3D view binds (no stand-in palette to fall back to).
+        var drawn = cache.GetWaterAppearance(cell);
+        Assert.NotNull(drawn);
+        Assert.Equal(retainCellWater ? ((byte)255, (byte)0, (byte)0) : ((byte)0, (byte)255, (byte)0), drawn.Shallow);
         Assert.Equal(retainCellWater ? 0x200u : 0x300u, appearance.WaterFormId);
         Assert.Equal("inherited", appearance.WorldWater!.Status);
     }

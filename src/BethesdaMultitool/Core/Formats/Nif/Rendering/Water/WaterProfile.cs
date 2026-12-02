@@ -1,6 +1,7 @@
 using System.Numerics;
 using BethesdaMultitool.Core.Formats.Nif.Rendering.Atmosphere;
 using BethesdaMultitool.Core.Formats.Nif.Rendering.Vegetation;
+using BethesdaMultitool.Core.Formats.Tes3;
 using BethesdaMultitool.Core.Games;
 
 namespace BethesdaMultitool.Core.Formats.Nif.Rendering.Water;
@@ -184,20 +185,34 @@ public sealed record WaterProfile
     public static readonly WaterProfile Fallout76 = Fallout4 with { };
 
     /// <summary>
-    ///     Morrowind's profile — fixed-function animated diffuse plane per <c>Morrowind.ini [Water]</c>
-    ///     (see <see cref="WaterShaderVariant.MorrowindWater" />). The tile size reads
-    ///     <c>SurfaceTileCount=10</c> as tiles per 8192-unit cell (819 world units/tile) — a plausible
-    ///     reading of the INI, flagged TO-CONFIRM against an OpenMW render oracle in the derivation
-    ///     doc. The default tint doubles as the no-texture fallback (Vvardenfell ocean green-blue).
+    ///     Morrowind's profile — the plain (non-pixel-shader) sea: an animated frame texture on the tile lattice of
+    ///     0x51e240 (<see cref="MorrowindSeaLattice" />, whose period the renderer takes from the install's ini, so no
+    ///     tile size lives here), drawn with no depth bias (0x51d790, 0x6b82a0; morrowind-engine.md, "Morrowind
+    ///     exterior sea"). The frame rate and alpha are the engine's SurfaceFPS default (0x51bb30) and the shipped World
+    ///     Alpha until <see cref="ForMorrowind" /> applies the install's <c>[Water]</c>. The shared default tints are
+    ///     not drawn: without a frame no Morrowind water draws.
     /// </summary>
     public static readonly WaterProfile Morrowind = Fnv with
     {
         ShaderVariant = WaterShaderVariant.MorrowindWater,
-        NoiseTilingWorldUnits = 819, // [Water] SurfaceTileCount=10 per 8192 cell — TO-CONFIRM vs oracle
-        SurfaceFrameFps = 12f, // [Water] SurfaceFPS=12
-        SurfaceAlpha = 0.75f, // [Water] World Alpha=0.75
+        NoiseTilingWorldUnits = 0,
+        DepthTieBiasWorldUnits = 0f,
+        SurfaceFrameFps = MorrowindWaterIni.DefaultSurfaceFps,
+        SurfaceAlpha = MorrowindWaterIni.ShippedWorldAlpha,
         LegacyFrames = LegacySurfaceFrameRole.Diffuse
     };
+
+    /// <summary>
+    ///     <see cref="Morrowind" /> with the install's <c>Morrowind.ini [Water]</c> applied, as
+    ///     <see cref="MorrowindWaterIni" /> reads it: SurfaceFPS (read by 0x51bb30 and taken as the frame rate; how it
+    ///     reaches the flip controller is not read, map-0.md) and World Alpha (read by 0x41da30, written to the sea's
+    ///     material by 0x421100).
+    /// </summary>
+    internal static WaterProfile ForMorrowind(MorrowindWaterSettings settings)
+    {
+        ArgumentNullException.ThrowIfNull(settings);
+        return Morrowind with { SurfaceFrameFps = settings.SurfaceFps, SurfaceAlpha = settings.WorldAlpha };
+    }
 
     /// <summary>
     ///     Skyrim shares FNV's recovered body/Fresnel/specular constants, but not its framebuffer

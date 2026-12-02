@@ -2,6 +2,7 @@ using System.Numerics;
 using BethesdaMultitool.Core.Diagnostics;
 using BethesdaMultitool.Core.Formats.Esm.Models.Records.World;
 using BethesdaMultitool.Core.WorldData;
+using BethesdaMultitool.Core.WorldData.Water;
 using Microsoft.Graphics.Canvas;
 using Microsoft.UI.Xaml;
 
@@ -89,7 +90,6 @@ public sealed partial class WorldMapControl
             _data.RenderCache,
             null,
             WorldMapLayerRenderer.TexturePixelsPerCell,
-            HillshadeLightDir: CurrentHillshadeLightDir(),
             HillshadeZScale: CurrentHillshadeZScale());
 
         _ = BuildAndApplyWorldBitmapAsync(request);
@@ -119,7 +119,11 @@ public sealed partial class WorldMapControl
         var requestCells = viewportRequest.Cells;
         var texturePixelsPerCell = viewportRequest.PixelsPerCell;
         var terrainTextureKey = viewportRequest.Key;
-        var viewportCellCount = viewportRequest.Cells.Count;
+        // Morrowind's sea under the grids that hold no CELL (it reads none, map-3.md section 5): an open-sea tile each.
+        var water = CurrentWaterLook();
+        var openSea = WorldMapWaterRenderer.OpenSeaGrids(water, terrainTextureKey.MinGx, terrainTextureKey.MaxGx,
+            terrainTextureKey.MinGy, terrainTextureKey.MaxGy, viewportRequest.Cells, int.MaxValue);
+        var viewportCellCount = viewportRequest.Cells.Count + openSea.Count;
 
         // An empty request means the viewport is entirely off the populated cell region (mid
         // pan-stress sweep, or scrolled past the worldspace edge). That's "no viewport signal",
@@ -209,12 +213,15 @@ public sealed partial class WorldMapControl
             }
 
             requestCells = toBuild;
+            var cachedCells = _layerCellBitmaps;
+            openSea.RemoveAll(g => cachedCells.ContainsKey((g.Gx, g.Gy, texturePixelsPerCell)) ||
+                                   _inFlightCellKeys.ContainsKey((g.Gx, g.Gy, texturePixelsPerCell)));
             _terrainTextureViewportKey = terrainTextureKey;
 
             Map2DProfilerTrace.Event("viewport-rebuild",
                 $"layer={_currentLayer} ppc={texturePixelsPerCell} viewport={viewportCellCount} cap={_layerCellBitmapCap} cacheSize={_layerCellBitmaps.Count} toBuild={requestCells.Count}");
 
-            if (requestCells.Count == 0)
+            if (requestCells.Count == 0 && openSea.Count == 0)
             {
                 // Viewport changed but no new cells need building — common when panning
                 // by less than a cell or when reversing direction back over cached cells.
@@ -231,7 +238,14 @@ public sealed partial class WorldMapControl
                 $"layer={_currentLayer} ppc={texturePixelsPerCell} viewport={viewportCellCount} cap={_layerCellBitmapCap} cacheSize=0 toBuild={requestCells.Count} kind=full");
         }
 
-        if (LandscapeTexturePalette.GetOrCreate(_data) is not { } palette || requestCells.Count == 0)
+        if (LandscapeTexturePalette.GetOrCreate(_data) is not { } palette)
+        {
+            // Refused with its reason, not drawn as regions (WorldMapTextureBlitter.NoPaletteReason).
+            ShowLayerBuildStatus(WorldMapTextureBlitter.NoPaletteReason, busy: false);
+            return;
+        }
+
+        if (requestCells.Count == 0 && openSea.Count == 0)
         {
             return;
         }
@@ -270,7 +284,8 @@ public sealed partial class WorldMapControl
             $"v={version} cacheGen={cacheGen} ppc={texturePixelsPerCell} requested={requestCells.Count}");
         Interlocked.Increment(ref _activeTerrainStreams);
         _ = StreamAndApplyTerrainTexturesAsync(
-            version, cacheGen, requestCells, palette, texturePixelsPerCell, CurrentTerrainShading(), streamCts);
+            version, cacheGen, requestCells, palette, texturePixelsPerCell, CurrentTerrainShading(), water, openSea,
+            streamCts);
     }
 
     /// <summary>Lazily creates and starts the viewport-rebuild throttle timer (UI thread only).</summary>
@@ -444,6 +459,8 @@ public sealed partial class WorldMapControl
         LandscapeTexturePalette palette,
         int pixelsPerCell,
         TerrainShadingOptions shading,
+        MapWaterLook? water,
+        IReadOnlyList<(int Gx, int Gy)> openSea,
         CancellationTokenSource streamCts)
     {
         var ct = streamCts.Token;
@@ -457,8 +474,9 @@ public sealed partial class WorldMapControl
                                _currentDefaultWaterHeight,
                                _data?.RenderCache,
                                pixelsPerCell,
-                               _currentWaterPalette,
+                               water,
                                shading,
+                               openSea,
                                ct).WithCancellation(ct).ConfigureAwait(false))
             {
                 producedCount++;
@@ -767,7 +785,11 @@ public sealed partial class WorldMapControl
         if (_terrainAggregateBuilding || _data is null) return;
         var activeCells = GetActiveCells();
         if (activeCells.Count == 0) return;
-        if (LandscapeTexturePalette.GetOrCreate(_data) is not { } palette) return;
+        if (LandscapeTexturePalette.GetOrCreate(_data) is not { } palette)
+        {
+            ShowLayerBuildStatus(WorldMapTextureBlitter.NoPaletteReason, busy: false);
+            return;
+        }
 
         _terrainAggregateBuilding = true;
         var version = ++_terrainAggregateVersion;
@@ -788,7 +810,7 @@ public sealed partial class WorldMapControl
             palette,
             WorldMapLayerRenderer.TexturePixelsPerCell,
             PreferAggregate: true,
-            WaterPalette: _showWater ? _currentWaterPalette : null,
+            Water: _showWater ? CurrentWaterLook() : null,
             TerrainShading: CurrentTerrainShading());
 
         _ = BuildTerrainAggregateAsync(request, worldspaceFormId);

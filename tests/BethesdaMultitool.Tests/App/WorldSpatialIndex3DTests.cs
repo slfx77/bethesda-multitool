@@ -119,11 +119,32 @@ public sealed class WorldSpatialIndex3DTests
         Assert.Empty(refs);
     }
 
-    private static WorldViewData CreateData(List<CellRecord> cells)
+    [Fact]
+    public void AMorrowindExteriorCellReportsTheSeaButAddsNoWaterQuad()
+    {
+        // Morrowind's sea lies under the whole world and is drawn once, as the game's tile lattice (0x51ba20,
+        // MorrowindExteriorSea); each exterior cell still reports the sea's -1 for the analysis layers and reports.
+        // Near miss: a quad per CELL at -1, which stops the sea at the last CELL.
+        var world = WorldspaceRecord.Tes3SyntheticExteriorFormId;
+        var cell = new CellRecord { FormId = 0x101, GridX = 0, GridY = 0, Flags = 0, WorldspaceFormId = world };
+        var cells = new List<CellRecord> { cell };
+        var data = CreateData(cells, BethesdaMultitool.Core.Games.BethesdaGame.Morrowind,
+            BethesdaMultitool.Core.Formats.Tes3.Tes3RecordParser.BuildWorldspaces(cells, world));
+
+        var index = WorldSpatialIndex.BuildFor3D(data, cells, null);
+
+        Assert.Equal(-1f, data.WaterCatalog.ResolveHeight(cell));
+        Assert.Empty(index.WaterCells);
+    }
+
+    private static WorldViewData CreateData(List<CellRecord> cells,
+        BethesdaMultitool.Core.Games.BethesdaGame game = BethesdaMultitool.Core.Games.BethesdaGame.Unknown,
+        List<WorldspaceRecord>? worldspaces = null)
     {
         return new WorldViewData
         {
-            Worldspaces = [],
+            Game = game,
+            Worldspaces = worldspaces ?? [],
             InteriorCells = [],
             BoundsIndex = [],
             CategoryIndex = [],

@@ -15,8 +15,10 @@
   <StackPanel x:Name="FiltersSection" x:FieldModifier="internal" Spacing="8">
 
     <!-- ============================== Lighting ============================== -->
-    <!-- Drives the hillshade light direction (Slope layer + textured hill-shade). Fog and Weather
-         rows are hidden — the 2D map only uses the on/off toggle + time-of-day slider. -->
+    <!-- The map's light: on (the default) lights the Terrain textures ground and the Rendered models overlay with
+         the game's sun and ambient from the worldspace's weather at the chosen hour (noon by default); off draws the
+         3D shaders' fixed-sun flat shade, a labelled diagnostic. Fog and Weather rows are hidden: the 2D map uses
+         the on/off toggle and the time-of-day slider. The Slope layer keeps its own fixed north-west light. -->
     <Expander x:Name="LightingExpander" IsExpanded="True"
               HorizontalAlignment="Stretch" HorizontalContentAlignment="Stretch">
       <Expander.Header>
@@ -27,6 +29,7 @@
         </StackPanel>
       </Expander.Header>
       <local:LightingControlsPanel x:Name="Lighting" x:FieldModifier="internal"
+                                   ToolTipService.ToolTip="On: the game's sun and ambient from the worldspace's weather at the chosen hour. Off: a fixed-sun flat shade, a diagnostic that is not the game's look."
                                    ShowFog="False" ShowWeather="False"
                                    ShowDay="False" ShowShadows="False" ShowSkybox="False" />
     </Expander>
@@ -102,8 +105,9 @@
     </Expander>
 
     <!-- ============================== Shading ============================== -->
-    <!-- Terrain-texture shading: independent vertex-color + hillshade modulation (shown only for
-         the TerrainTextures layer — owner toggles this expander's Visibility). -->
+    <!-- Terrain-texture shading (shown only for the TerrainTextures layer — owner toggles this expander's
+         Visibility): the vertex colours the game draws (on; off is a diagnostic) and the hill-shade diagnostic,
+         a fixed north-west relief that replaces the game's light while it is on. -->
     <Expander x:Name="ShadingExpander" x:FieldModifier="internal" Visibility="Collapsed"
               HorizontalAlignment="Stretch" HorizontalContentAlignment="Stretch">
       <Expander.Header>
@@ -113,10 +117,10 @@
       <StackPanel Spacing="8">
         <CheckBox x:Name="ShadeVertexColorsCheckBox" x:FieldModifier="internal" Content="Vertex colors"
                   AutomationProperties.Name="Shade by vertex colors"
-                  ToolTipService.ToolTip="Multiply terrain textures by the per-vertex VCLR colors" />
-        <CheckBox x:Name="ShadeHillshadeCheckBox" x:FieldModifier="internal" Content="Hill-shade"
-                  AutomationProperties.Name="Shade by hillshade"
-                  ToolTipService.ToolTip="Multiply terrain textures by a hillshade derived from the heightmap" />
+                  ToolTipService.ToolTip="Multiply terrain textures by the per-vertex VCLR colors the game draws (off is a diagnostic)" />
+        <CheckBox x:Name="ShadeHillshadeCheckBox" x:FieldModifier="internal" Content="Hill-shade (diagnostic)"
+                  AutomationProperties.Name="Shade by hillshade (diagnostic)"
+                  ToolTipService.ToolTip="Diagnostic: replace the game's light with a fixed north-west hillshade derived from the heightmap (not the game's look)" />
       </StackPanel>
     </Expander>
 

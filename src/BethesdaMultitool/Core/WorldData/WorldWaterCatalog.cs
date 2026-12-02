@@ -1,6 +1,7 @@
 using System.Collections.Frozen;
 using System.Collections.Immutable;
 using BethesdaMultitool.Core.Formats.Esm.Models.Records.World;
+using BethesdaMultitool.Core.Formats.Tes3;
 using BethesdaMultitool.Core.Games;
 
 namespace BethesdaMultitool.Core.WorldData;
@@ -32,6 +33,15 @@ internal sealed record WorldWaterSelection(uint? ContextFormId, uint? SourceForm
     ///     Vegas the world's own finite DNAM land height, Skyrim the PNAM bit 0 chain's, else -2048; Oblivion -2048.
     /// </summary>
     internal float DefaultLandHeight { get; init; } = EngineCellWater.DefaultLandHeightWithoutDnam;
+
+    /// <summary>
+    ///     The height of a sea that lies under the whole world whatever its cells hold: Morrowind's exterior sea, which
+    ///     0x51ba20 places at Z -1 around the player's cell and which reads no CELL or LAND record (morrowind-engine.md,
+    ///     "Morrowind exterior sea"). Each exterior cell reports this height (<see cref="WorldWaterCatalog.ResolveHeight" />)
+    ///     but draws no water of its own: <see cref="WorldSpatialIndex" /> adds no per-cell quad under a sea. Null in every
+    ///     other game.
+    /// </summary>
+    internal float? SeaHeight { get; init; }
 
     internal static WorldWaterSelection Unavailable(uint? context = null) =>
         new(context, null, null, null, false, "unavailable", context is { } id ? [id] : []);
@@ -79,6 +89,11 @@ internal sealed class WorldWaterCatalog
                 route.Source?.DefaultWaterHeight, route.Source?.WaterFormId,
                 game == BethesdaGame.Oblivion && world.WaterFromParentWorldspace,
                 route.Status, [.. route.Path]);
+            if (game == BethesdaGame.Morrowind)
+            {
+                selection = selection with { SeaHeight = Tes3RecordParser.MorrowindExteriorSeaHeight };
+            }
+
             selections[world.FormId] = usesRule ? WithHasWaterRule(selection, world, unique, game) : selection;
         }
         return new(selections, game);
@@ -91,11 +106,27 @@ internal sealed class WorldWaterCatalog
     ///     The water height a cell draws, or null for none. An exterior cell of Fallout 3, New Vegas, Skyrim or
     ///     Oblivion linked to a world takes the engines' has-water rule (<see cref="EngineCellWater" />): its water
     ///     exactly when the lowest height it holds (none: <see cref="WorldWaterSelection.DefaultLandHeight" />) lies
-    ///     strictly below GetWaterHeight. Interiors, unlinked cells and other games resolve as before.
+    ///     strictly below GetWaterHeight. A Morrowind exterior cell reports its world's sea
+    ///     (<see cref="WorldWaterSelection.SeaHeight" />), the only exterior water, which the views draw once rather than
+    ///     per cell. Interiors, unlinked cells and other games resolve as before.
     /// </summary>
     internal float? ResolveHeight(CellRecord cell, float? unlinkedDefault = null, bool unlinkedRequiresWater = false)
     {
-        if (cell.IsInterior) return WorldRenderCache.ResolveEffectiveWaterHeight(cell, null);
+        if (cell.IsInterior)
+        {
+            return _game == BethesdaGame.Morrowind
+                ? Tes3CellWater.InteriorLevel(cell)
+                : WorldRenderCache.ResolveEffectiveWaterHeight(cell, null);
+        }
+
+        // Morrowind.exe never reads an exterior cell's level (0x51ba20 replaces the sea's -1 only for a loaded
+        // interior, 0x51ba6f): every exterior cell lies over the world's sea, so its water height is the sea's. The
+        // views draw that sea once, not per cell (WorldSpatialIndex skips per-cell quads under a SeaHeight).
+        if (_game == BethesdaGame.Morrowind)
+        {
+            return Get(cell.WorldspaceFormId).SeaHeight;
+        }
+
         if (cell.WorldspaceFormId is { } id)
         {
             var selected = Get(id);

@@ -131,7 +131,8 @@ internal static class TerrainSurfaceTopology
     ///     <see cref="TerrainGridLineOwner.PreviousSquare" /> a point on the line or less than one unit past it takes
     ///     the square before, whose fraction there runs from 1 to just under 1 + 1 / <paramref name="spacing" />: the
     ///     line gets the shared edge's height and that square's face normal, the band its extrapolated plane. The
-    ///     cell's own edges keep their squares.
+    ///     cell's own edges keep their squares. The triangle and its weights are <c>TryLocateTriangle</c>'s, with the
+    ///     same grid-line owner.
     /// </summary>
     internal static bool TrySampleTriangle(
         ReadOnlySpan<float> heights,
@@ -146,8 +147,106 @@ internal static class TerrainSurfaceTopology
     {
         height = 0f;
         normal = Vector3.UnitZ;
-        if (gridSize < 2 || heights.Length < gridSize * gridSize ||
-            !float.IsFinite(localX) || !float.IsFinite(localY) ||
+        if (heights.Length < gridSize * gridSize ||
+            !TryLocateTriangle(gridSize, localX, localY, spacing, topology, gridLineOwner,
+                out var i0, out var i1, out var i2, out var b0, out var b1, out var b2))
+        {
+            return false;
+        }
+
+        // The square's four corners, all of which must be finite (a non-finite corner off the triangle still refuses).
+        var column0 = i0 % gridSize;
+        var column1 = i1 % gridSize;
+        var column2 = i2 % gridSize;
+        var row0 = i0 / gridSize;
+        var row1 = i1 / gridSize;
+        var row2 = i2 / gridSize;
+        var quadX = Math.Min(column0, Math.Min(column1, column2));
+        var quadY = Math.Min(row0, Math.Min(row1, row2));
+        var corner = quadY * gridSize + quadX;
+        if (!float.IsFinite(heights[corner]) || !float.IsFinite(heights[corner + 1]) ||
+            !float.IsFinite(heights[corner + gridSize]) || !float.IsFinite(heights[corner + gridSize + 1]))
+        {
+            return false;
+        }
+
+        height = heights[i0] * b0 + heights[i1] * b1 + heights[i2] * b2;
+
+        // Quad-local positions; the normal faces +Z, so the cross product takes the vertices counter-clockwise.
+        var v0 = new Vector3(column0 == quadX ? 0f : spacing, row0 == quadY ? 0f : spacing, heights[i0]);
+        var v1 = new Vector3(column1 == quadX ? 0f : spacing, row1 == quadY ? 0f : spacing, heights[i1]);
+        var v2 = new Vector3(column2 == quadX ? 0f : spacing, row2 == quadY ? 0f : spacing, heights[i2]);
+        var counterClockwise = (column1 - column0) * (row2 - row0) - (row1 - row0) * (column2 - column0) > 0;
+        var faceNormal = counterClockwise ? Vector3.Cross(v1 - v0, v2 - v0) : Vector3.Cross(v2 - v0, v1 - v0);
+        var lengthSquared = faceNormal.LengthSquared();
+        if (!float.IsFinite(height) || !float.IsFinite(lengthSquared) || lengthSquared <= 1e-20f)
+        {
+            height = 0f;
+            normal = Vector3.UnitZ;
+            return false;
+        }
+
+        normal = faceNormal / MathF.Sqrt(lengthSquared);
+        return true;
+    }
+
+    /// <summary>
+    ///     The triangle <paramref name="topology" /> draws (<see cref="ForGame" />: read for Morrowind, Oblivion, Fallout 3,
+    ///     New Vegas and Skyrim, the legacy diagonal for the games not read) under a cell-local XY point (world units
+    ///     from the cell's south-west corner) of a <paramref name="gridSize" />-vertex grid with
+    ///     <paramref name="spacing" /> between vertices, and the point's barycentric weights on it. The indices are
+    ///     row-major from the south-west corner (row * gridSize + column, row 0 the south edge); the weights sum to 1
+    ///     and give <c>h[i0] * b0 + h[i1] * b1 + h[i2] * b2</c>, the drawn plane's height, and any other per-vertex
+    ///     value on the same triangle. A square splits south-west to
+    ///     north-east when <see cref="UsesSouthwestNortheastDiagonal" /> says so (the west triangle takes
+    ///     fractionX &lt;= fractionY), else south-east to north-west (the south-west triangle takes
+    ///     fractionX + fractionY &lt;= 1). A point on an interior grid line takes the square after it; the cell's far
+    ///     edges stay in the last square. False outside the grid or for a non-finite input.
+    /// </summary>
+    internal static bool TryLocateTriangle(
+        int gridSize,
+        float localX,
+        float localY,
+        float spacing,
+        TerrainTriangleTopology topology,
+        out int i0,
+        out int i1,
+        out int i2,
+        out float b0,
+        out float b1,
+        out float b2)
+    {
+        return TryLocateTriangle(gridSize, localX, localY, spacing, topology, TerrainGridLineOwner.NextSquare,
+            out i0, out i1, out i2, out b0, out b1, out b2);
+    }
+
+    /// <summary>
+    ///     The triangle and weights as the overload above gives them, with <paramref name="gridLineOwner" /> naming the
+    ///     square an interior grid line belongs to. With <see cref="TerrainGridLineOwner.PreviousSquare" /> the
+    ///     one-unit band after a line takes the square before, so a weight there can fall below 0 (that triangle's
+    ///     plane extrapolated, as GetCoordData gives it).
+    /// </summary>
+    internal static bool TryLocateTriangle(
+        int gridSize,
+        float localX,
+        float localY,
+        float spacing,
+        TerrainTriangleTopology topology,
+        TerrainGridLineOwner gridLineOwner,
+        out int i0,
+        out int i1,
+        out int i2,
+        out float b0,
+        out float b1,
+        out float b2)
+    {
+        i0 = 0;
+        i1 = 0;
+        i2 = 0;
+        b0 = 0f;
+        b1 = 0f;
+        b2 = 0f;
+        if (gridSize < 2 || !float.IsFinite(localX) || !float.IsFinite(localY) ||
             !float.IsFinite(spacing) || spacing <= 0f)
         {
             return false;
@@ -166,75 +265,38 @@ internal static class TerrainSurfaceTopology
         var fractionX = vertexX - quadX;
         var fractionY = vertexY - quadY;
 
-        var row0 = quadY * gridSize;
-        var row1 = (quadY + 1) * gridSize;
-        var h00 = heights[row0 + quadX];
-        var h10 = heights[row0 + quadX + 1];
-        var h01 = heights[row1 + quadX];
-        var h11 = heights[row1 + quadX + 1];
-        if (!float.IsFinite(h00) || !float.IsFinite(h10) ||
-            !float.IsFinite(h01) || !float.IsFinite(h11))
-        {
-            return false;
-        }
-
-        Vector3 v0;
-        Vector3 v1;
-        Vector3 v2;
+        var v00 = quadY * gridSize + quadX;
+        var v10 = v00 + 1;
+        var v01 = v00 + gridSize;
+        var v11 = v01 + 1;
         if (UsesSouthwestNortheastDiagonal(topology, quadX, quadY))
         {
             // Even checkerboard quad: v00-v11 diagonal. GetCoordData selects the west triangle for
             // fractionX <= fractionY and the south triangle otherwise.
             if (fractionX <= fractionY)
             {
-                height = h00 * (1f - fractionY) +
-                         h01 * (fractionY - fractionX) +
-                         h11 * fractionX;
-                v0 = new Vector3(0f, 0f, h00);
-                v1 = new Vector3(spacing, spacing, h11);
-                v2 = new Vector3(0f, spacing, h01);
+                (i0, i1, i2) = (v00, v01, v11);
+                (b0, b1, b2) = (1f - fractionY, fractionY - fractionX, fractionX);
             }
             else
             {
-                height = h00 * (1f - fractionX) +
-                         h10 * (fractionX - fractionY) +
-                         h11 * fractionY;
-                v0 = new Vector3(0f, 0f, h00);
-                v1 = new Vector3(spacing, 0f, h10);
-                v2 = new Vector3(spacing, spacing, h11);
+                (i0, i1, i2) = (v00, v10, v11);
+                (b0, b1, b2) = (1f - fractionX, fractionX - fractionY, fractionY);
             }
         }
         else if (fractionX + fractionY <= 1f)
         {
             // Fixed/default diagonal, or an odd checkerboard quad: south-west triangle.
-            height = h00 * (1f - fractionX - fractionY) +
-                     h10 * fractionX +
-                     h01 * fractionY;
-            v0 = new Vector3(0f, 0f, h00);
-            v1 = new Vector3(spacing, 0f, h10);
-            v2 = new Vector3(0f, spacing, h01);
+            (i0, i1, i2) = (v00, v10, v01);
+            (b0, b1, b2) = (1f - fractionX - fractionY, fractionX, fractionY);
         }
         else
         {
             // Fixed/default diagonal, or an odd checkerboard quad: north-east triangle.
-            height = h01 * (1f - fractionX) +
-                     h10 * (1f - fractionY) +
-                     h11 * (fractionX + fractionY - 1f);
-            v0 = new Vector3(0f, spacing, h01);
-            v1 = new Vector3(spacing, 0f, h10);
-            v2 = new Vector3(spacing, spacing, h11);
+            (i0, i1, i2) = (v01, v10, v11);
+            (b0, b1, b2) = (1f - fractionX, 1f - fractionY, fractionX + fractionY - 1f);
         }
 
-        var faceNormal = Vector3.Cross(v1 - v0, v2 - v0);
-        var lengthSquared = faceNormal.LengthSquared();
-        if (!float.IsFinite(height) || !float.IsFinite(lengthSquared) || lengthSquared <= 1e-20f)
-        {
-            height = 0f;
-            normal = Vector3.UnitZ;
-            return false;
-        }
-
-        normal = faceNormal / MathF.Sqrt(lengthSquared);
         return true;
     }
 

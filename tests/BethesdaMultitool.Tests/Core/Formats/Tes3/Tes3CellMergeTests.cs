@@ -106,38 +106,39 @@ public sealed class Tes3CellMergeTests
 
     /// <summary>
     ///     The later file is the higher load stamp, on either side of the merge: Explore &gt; Maps merges the Load
-    ///     Order over the opened file, the Records and Dialogue tabs under it. Both give Tribunal's region, water and
-    ///     land under Morrowind's FormID. Bloodmoon then stores neither region nor water: Tribunal's stay. Near miss:
-    ///     the merge's position deciding (the overlay winning), which gives the Records order Morrowind's region,
-    ///     water 10 and land 1.
+    ///     Order over the opened file, the Records and Dialogue tabs under it. Both give Tribunal's region and land
+    ///     under Morrowind's FormID, and Tribunal's interior water level (an exterior stores none: the parser keeps a
+    ///     level only on an interior, Tes3CellWater). Bloodmoon then stores neither region nor a level: Tribunal's
+    ///     stay, as the engine's Load leaves an earlier level when a later record has no INTV or WHGT (0x4dcbb0).
+    ///     Near miss: the merge's position deciding (the overlay winning), which gives the Records order Morrowind's
+    ///     region, water 10 and land 1.
     /// </summary>
     [Fact]
     public void TheLaterStampWinsTheHeaderOnEitherSideOfTheMerge()
     {
-        var morrowind = Plugin(0, Exterior(1, -2, 6, "Ald-ruhn") with
-        {
-            FullName = "West Gash Region",
-            WaterHeight = 10f,
-            Heightmap = Land(1f)
-        });
-        var tribunal = Plugin(1, Exterior(1, -2, 6, "Ald-ruhn") with
-        {
-            FullName = "Ashlands Region",
-            WaterHeight = 20f,
-            Heightmap = Land(2f)
-        });
-        var bloodmoon = Plugin(2, Exterior(1, -2, 6, "Ald-ruhn"));
+        const string canalworks = "Vivec, Arena Canalworks";
+        var morrowind = Plugin(0,
+            Exterior(1, -2, 6, "Ald-ruhn") with { FullName = "West Gash Region", Heightmap = Land(1f) },
+            Interior(5, canalworks) with { Flags = 0x03, WaterHeight = 10f });
+        var tribunal = Plugin(1,
+            Exterior(1, -2, 6, "Ald-ruhn") with { FullName = "Ashlands Region", Heightmap = Land(2f) },
+            Interior(5, canalworks) with { Flags = 0x03, WaterHeight = 20f });
+        var bloodmoon = Plugin(2, Exterior(1, -2, 6, "Ald-ruhn"), Interior(5, canalworks) with { Flags = 0x03 });
 
-        var maps = Assert.Single(morrowind.MergeWith(tribunal).Cells);
-        var records = Assert.Single(tribunal.MergeWith(morrowind).Cells);
-        var three = Assert.Single(morrowind.MergeWith(tribunal).MergeWith(bloodmoon).Cells);
+        var maps = morrowind.MergeWith(tribunal).Cells;
+        var records = tribunal.MergeWith(morrowind).Cells;
+        var three = morrowind.MergeWith(tribunal).MergeWith(bloodmoon).Cells;
 
-        foreach (var cell in new[] { maps, records, three })
+        foreach (var cells in new[] { maps, records, three })
         {
+            var cell = Assert.Single(cells, c => !c.IsInterior);
             Assert.Equal(0x00000001u, cell.FormId);
             Assert.Equal("Ashlands Region", cell.FullName);
-            Assert.Equal(20f, cell.WaterHeight);
+            Assert.Null(cell.WaterHeight);
             Assert.Equal(2f, cell.Heightmap!.HeightOffset);
+
+            var interior = Assert.Single(cells, c => c.IsInterior);
+            Assert.Equal(20f, interior.WaterHeight);
         }
     }
 

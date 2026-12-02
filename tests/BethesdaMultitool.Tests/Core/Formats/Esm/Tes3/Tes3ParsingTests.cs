@@ -150,11 +150,11 @@ public class Tes3ParsingTests
     [Fact]
     public void BuildWorldspaces_SeedsTheEnginesExteriorSeaHeight()
     {
-        // TES3 has no DNAM and its exterior cells carry no XCLW, so without a worldspace default every
-        // coastal cell falls through to "no water" and Vvardenfell's ocean renders dry. The synthetic
-        // exterior worldspace seeds the sea at Z -1, where Morrowind.exe draws it (0x51ba20 writes -1.0f):
-        // near miss, 0, which ties land authored at exactly 0 and shows the sea through it. Interior
-        // cells are excluded from the exterior worldspace.
+        // TES3 has no DNAM and its exterior cells carry no XCLW. The synthetic exterior worldspace reports the
+        // sea at Z -1, where Morrowind.exe draws it (0x51ba20 writes -1.0f), and the water catalog's drawn sea
+        // (WorldWaterSelection.SeaHeight, MorrowindSeaCatalogTests) is the same height. Near miss: 0, which ties
+        // land authored at exactly 0 and shows the sea through it. Interior cells are excluded from the exterior
+        // worldspace.
         var cells = new List<CellRecord>
         {
             new() { FormId = 0x1000, GridX = 0, GridY = 0, Flags = 0x00 }, // exterior
@@ -165,6 +165,8 @@ public class Tes3ParsingTests
         var ws = Assert.Single(Tes3RecordParser.BuildWorldspaces(cells, 0x0000BCA9));
 
         Assert.Equal(-1f, ws.DefaultWaterHeight);
+        Assert.Equal(ws.DefaultWaterHeight,
+            BethesdaMultitool.Core.WorldData.WorldWaterCatalog.Create([ws], BethesdaGame.Morrowind).Get(ws.FormId).SeaHeight);
         Assert.Equal(2, ws.Cells.Count);
     }
 

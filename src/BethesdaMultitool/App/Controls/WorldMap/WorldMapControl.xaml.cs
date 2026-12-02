@@ -188,7 +188,6 @@ public sealed partial class WorldMapControl : UserControl, IDisposable
 
     // --- Layer selection ---
     private WorldMapLayer _currentLayer = WorldMapLayer.Heightmap;
-    private WaterColorPalette? _currentWaterPalette;
 
     // --- Dangling REFR overlay ---
     private DanglingRefThreshold _danglingThreshold = DanglingRefThreshold.None;
@@ -302,7 +301,7 @@ public sealed partial class WorldMapControl : UserControl, IDisposable
     // --- Click detection ---
     private Vector2 _pointerDownScreen;
     private bool _pointerWasDragged;
-    private bool _shadeHillshade; // default OFF
+    private bool _shadeHillshade; // the hill-shade diagnostic, default OFF
 
     // --- Terrain-textures shading (independent VCLR + hillshade modulation of the textured layer) ---
     private bool _shadeVertexColors = true; // default ON (engine-accurate tint, preserves prior look)
@@ -447,9 +446,10 @@ public sealed partial class WorldMapControl : UserControl, IDisposable
         InitializeComponent();
         WireSettingsPanel(); // subscribe while _initializing still gates the handlers
         WireExportPanel();
-        // Hillshade lighting defaults OFF (fixed NW look). Set the shared panel's toggle to match while
-        // _initializing is still true, so its Toggled handler early-returns (no spurious rebuild).
-        LightingPanel.LightingEnabled = false;
+        // The map is lit like the game at the chosen hour by default (owner decision of December 2). Set the shared
+        // panel's toggle and hour to match while _initializing is still true, so its handlers early-return.
+        LightingPanel.LightingEnabled = _gameLightingEnabled;
+        LightingPanel.GameHour = _gameHour;
         // Terrain-textures shading checkboxes: VCLR on, hillshade off (handlers early-return while
         // _initializing, so this just syncs the visual state to the backing fields).
         ShadeVertexColorsCheckBox.IsChecked = _shadeVertexColors;
@@ -750,12 +750,12 @@ public sealed partial class WorldMapControl : UserControl, IDisposable
         _cellHeightmapBitmap = WorldMapCellDetailRenderer.BuildCellHeightmapBitmap(
             MapCanvas, cell, _currentDefaultWaterHeight, _currentColorScheme,
             showWater: false, _currentLayer, _data, _data?.RenderCache,
-            CurrentTerrainShading(), CurrentHillshadeLightDir(), CurrentHillshadeZScale(),
+            CurrentTerrainShading(), null, CurrentHillshadeZScale(),
             textureNeighbours: _currentLayer == WorldMapLayer.TerrainTextures
                 ? WorldMapMorrowindSquareBlitter.NeighbourIndex(_data?.RenderCache, GetActiveCells())
                 : null);
         _cellWaterBitmap = WorldMapCellDetailRenderer.BuildCellWaterBitmap(
-            MapCanvas, cell, _currentDefaultWaterHeight, _currentLayer, _data?.RenderCache);
+            MapCanvas, cell, _currentDefaultWaterHeight, _currentLayer, _data?.RenderCache, CurrentWaterLook());
     }
 
     private void DisposeCellDetailBitmaps()
@@ -923,6 +923,9 @@ public sealed partial class WorldMapControl : UserControl, IDisposable
             _worldWaterBitmap = null;
             _worldWaterWorldspaceFormId = null;
             _worldWaterVersion++;
+            // The water look holds the world's data and Morrowind's sea frame: rebuilt on next use.
+            _waterLook = null;
+            DropOpenSeaBitmap();
         }
 
         _worldHeightmapBitmap?.Dispose();

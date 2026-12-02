@@ -7,6 +7,7 @@ using BethesdaMultitool.Core.Formats.Esm.Models;
 using BethesdaMultitool.Core.Formats.Nif.Rendering.Scene;
 using BethesdaMultitool.Core.Games;
 using Microsoft.Graphics.Canvas;
+using Microsoft.Graphics.Canvas.Brushes;
 using Microsoft.Graphics.Canvas.Geometry;
 using Microsoft.Graphics.Canvas.Text;
 using Microsoft.UI;
@@ -66,7 +67,11 @@ internal static class WorldMapOverviewRenderer
         int worldWaterPixelsPerCell = 33,
         IReadOnlyDictionary<(int tileGx, int tileGy), CanvasBitmap>? coarseTileBitmaps = null,
         int coarseTileCellSpan = 0,
-        int coarseTilePixelsPerCell = 0)
+        int coarseTilePixelsPerCell = 0,
+        bool overlayDrawsWater = true,
+        CanvasBitmap? openSeaPeriodBitmap = null,
+        float openSeaPeriod = 0f,
+        Vector2 openSeaOrigin = default)
     {
         var transform = WorldMapViewportHelper.GetViewTransform(zoom, panOffset);
         ds.Transform = transform;
@@ -134,23 +139,27 @@ internal static class WorldMapOverviewRenderer
                 zoom, panOffset, canvasWidth, canvasHeight, cellWorldSize);
         }
 
-        // 2b. Rendered-models overlay — a top-down 3D render of the placed objects (terrain-occluded
-        //     via the real depth buffer). Drawn over the terrain layer + grid; replaces the static
-        //     dots/boxes below. Actor dots (4b) still draw on top.
-        if (overlayActive)
+        // 2b. Water layer — a standalone translucent layer over the terrain, drawn before the rendered-models
+        //     overlay so a model over the water (a dock, a bridge, a ship) stays above it. SKIPPED when the
+        //     rendered-models overlay is active and draws the water itself: that overlay renders water THROUGH
+        //     the 3D depth buffer (height-correct — docks above water show, submerged geometry is covered), which a
+        //     flat 2D layer can't reproduce. Kept when the overlay draws none (overlayDrawsWater false: Fallout 4,
+        //     Fallout 76 and Starfield, whose water is not read, and below its pixel-per-cell floor), so the map
+        //     shows the 2D water or its stated reason instead of nothing. Without the overlay there are no model
+        //     heights to respect, so flat-water-over-terrain is correct. Exactly one source: per-cell tiles for the
+        //     zoomed-in TerrainTextures path, else the shared world water bitmap for the aggregate + secondary
+        //     layers. Morrowind's sea continues past the last cells, as the game's does (openSeaPeriodBitmap).
+        if (showWater && (!overlayActive || !overlayDrawsWater))
         {
-            DrawRenderedObjectsOverlay(ds, renderedObjectsOverlay!,
-                overlayWorldMinX, overlayWorldMaxX, overlayWorldMinY, overlayWorldMaxY);
-        }
+            if (waterCellBitmaps is null && openSeaPeriodBitmap is not null && openSeaPeriod > 0f &&
+                worldWaterPixelWidth > 0)
+            {
+                var ppcSea = worldWaterPixelsPerCell > 0 ? worldWaterPixelsPerCell : 33f;
+                var cellsRect = new Rect(worldWaterMinX * cellWorldSize, -(worldWaterMaxY + 1) * cellWorldSize,
+                    worldWaterPixelWidth * (cellWorldSize / ppcSea), worldWaterPixelHeight * (cellWorldSize / ppcSea));
+                FillOpenSea(ds, openSeaPeriodBitmap, openSeaPeriod, openSeaOrigin, tlWorld, brWorld, cellsRect);
+            }
 
-        // 2c. Water layer — a standalone translucent layer over the terrain. SKIPPED when the
-        //     rendered-models overlay is active: that overlay already renders water THROUGH the 3D depth
-        //     buffer (height-correct — docks above water show, submerged geometry is covered), which a
-        //     flat 2D layer can't reproduce. Without the overlay there are no model heights to respect,
-        //     so flat-water-over-terrain is correct. Exactly one source: per-cell tiles for the zoomed-in
-        //     TerrainTextures path, else the shared world water bitmap for the aggregate + secondary layers.
-        if (showWater && !overlayActive)
-        {
             if (waterCellBitmaps is not null)
             {
                 var counts = WorldMapTerrainTileRenderer.DrawWaterCellBitmaps(
@@ -177,6 +186,15 @@ internal static class WorldMapOverviewRenderer
                     1f,
                     waterInterp);
             }
+        }
+
+        // 2c. Rendered-models overlay — a top-down 3D render of the placed objects (terrain-occluded
+        //     via the real depth buffer). Drawn over the terrain layer + grid; replaces the static
+        //     dots/boxes below. Actor dots (4b) still draw on top.
+        if (overlayActive)
+        {
+            DrawRenderedObjectsOverlay(ds, renderedObjectsOverlay!,
+                overlayWorldMinX, overlayWorldMaxX, overlayWorldMinY, overlayWorldMaxY);
         }
 
         // 3. Placed objects (LOD-based) — skipped when the rendered-models overlay replaces them.
@@ -234,6 +252,32 @@ internal static class WorldMapOverviewRenderer
         {
             DrawPlacedObjectHighlight(ds, hoveredObject, data, markers, zoom);
         }
+    }
+
+    /// <summary>
+    ///     Fills the visible world outside <paramref name="cellsRect" /> (the world's cells, whose own water tiles hold
+    ///     the sea over and between them) with Morrowind's open sea: one texture period repeated by a wrap-addressed brush
+    ///     from its lattice origin, row 0 north (MapWaterLook.BuildOpenSeaPeriodTile). The game's sea reads no CELL or
+    ///     LAND, so it continues past the last cells (0x51ba20; morrowind-engine.md, "Morrowind exterior sea").
+    /// </summary>
+    private static void FillOpenSea(CanvasDrawingSession ds, CanvasBitmap periodBitmap, float period, Vector2 origin,
+        Vector2 tlWorld, Vector2 brWorld, Rect cellsRect)
+    {
+        var visible = new Rect(Math.Min(tlWorld.X, brWorld.X), Math.Min(tlWorld.Y, brWorld.Y),
+            Math.Abs(brWorld.X - tlWorld.X), Math.Abs(brWorld.Y - tlWorld.Y));
+        using var visibleGeometry = CanvasGeometry.CreateRectangle(ds, visible);
+        using var cellsGeometry = CanvasGeometry.CreateRectangle(ds, cellsRect);
+        using var outside = visibleGeometry.CombineWith(cellsGeometry, Matrix3x2.Identity, CanvasGeometryCombine.Exclude);
+        using var brush = new CanvasImageBrush(ds, periodBitmap)
+        {
+            ExtendX = CanvasEdgeBehavior.Wrap,
+            ExtendY = CanvasEdgeBehavior.Wrap,
+            // Minified many times over at the overview zoom: filter it as the world water layer's mip sampling does.
+            Interpolation = CanvasImageInterpolation.HighQualityCubic,
+            Transform = Matrix3x2.CreateScale(period / periodBitmap.SizeInPixels.Width) *
+                        Matrix3x2.CreateTranslation(origin.X, -(origin.Y + period))
+        };
+        ds.FillGeometry(outside, brush);
     }
 
     /// <summary>

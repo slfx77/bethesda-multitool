@@ -91,19 +91,21 @@ float4 main(PSInput input) : SV_Target
         return float4(ApplyFog(lava * pulse * 1.3, input.vWorldPos), 1.0);
     }
 
-    // ==== Morrowind fixed-function water — NetImmerse 4.0.0.2 has no water pixel shader to port:
-    // the engine draws an animated tiled diffuse plane (Morrowind.ini [Water]: water00-31.dds
-    // cycling at SurfaceFPS; see docs/research/morrowind_atmosphere_water_model.md). The CPU side
-    // selects the CURRENT frame and passes its bindless index in uNoiseParams.x; uNoiseParams.y is
-    // the world-units-per-tile ([Water] SurfaceTileCount, TO-CONFIRM vs an OpenMW oracle); alpha is
-    // [Water] World Alpha in uNoiseParams.w. No fresnel/reflection/specular — the optional
-    // [PixelWater] terrain-reflection path is a follow-up. The shared depth block above still
-    // discards occluded fragments, and ApplyFog recedes distant water into the weather haze.
-    float mwTile = max((float)uNoiseParams.y, 1.0);
-    float2 mwUv = input.vWorldPos.xy / mwTile;
-    float3 mwTex = (noiseIndex == 0xFFFFFFFFu)
-        ? uShallow.rgb
-        : gWaterTextures[NonUniformResourceIndex(noiseIndex)].Sample(gWaterSampler, mwUv).rgb;
+    // ==== Morrowind's plain sea: the game draws this path with no pixel shader. 0x51e240 builds N x N tiles 2h wide,
+    // each repeating the frame r times from its south-west corner (u east, v north: the quad of 0x51d470), on a
+    // lattice whose origin is the south-west corner of the cell south-west of the anchor cell (MorrowindSeaLattice;
+    // map-3.md section 1). The CPU passes that origin in uLayer1.xy and the texture period 2h / r in uLayer1.z (1228
+    // world units with the shipped ini), the frame current at [Water] SurfaceFPS in uNoiseParams.x and World Alpha in
+    // uNoiseParams.w. No fresnel, reflection or specular. The renderer draws no Morrowind water without a frame, so no
+    // stand-in colour exists here. The shared depth block above still discards occluded fragments, and ApplyFog
+    // recedes distant water into the weather haze.
+    if (noiseIndex == 0xFFFFFFFFu)
+    {
+        discard;
+    }
+    float mwPeriod = max(uLayer1.z, 1.0);
+    float2 mwUv = (input.vWorldPos.xy - uLayer1.xy) / mwPeriod;
+    float3 mwTex = gWaterTextures[NonUniformResourceIndex(noiseIndex)].Sample(gWaterSampler, mwUv).rgb;
     if (lit)
     {
         // The FF pipeline vertex-lights the plane (N = +Z) with scene sun + ambient. The exact

@@ -36,7 +36,8 @@ float4 main(PSInput input) : SV_Target
     float F0 = saturate(uSurface0.y);            // WATR FresnelAmount (TES4 FresnelRI.x)
     float reflectivity = saturate(uSurface0.z);  // WATR ReflectivityAmount (TES4 VarAmounts.y)
 
-    float3 eye = uCamPosTime.xyz - input.vWorldPos; // surface -> camera (FNV EyePos - worldPos)
+    // Surface -> camera (FNV EyePos - worldPos); an orthographic view looks along its forward at every pixel.
+    float3 eye = WaterEyeVector(input.vWorldPos);
     float distXY = length(eye.xy);
     float3 V = normalize(eye);
 
@@ -284,7 +285,7 @@ float4 main(PSInput input) : SV_Target
     // 25..69 world units of water at every view angle. Without a scene-depth SRV there is no column
     // (the N·V proxy is unrelated and zero at grazing angles, which would erase the surface) —
     // fall back to deep-water behavior (aDepth = 1).
-    float verticalColumn = column * abs(input.vWorldPos.z - uCamPosTime.z) / max(waterDist, 1e-3);
+    float verticalColumn = WaterVerticalColumn(column, input.vWorldPos, waterDist);
     float aDepth = (depthIndex == 0xFFFFFFFFu) ? 1.0 : saturate(verticalColumn / 125.0);
     float alphaBase = lerp(0.25, alphaFresnel, aDepth);
     float shoreS = saturate(1.0 - (aDepth - 0.2) * 2.857143);

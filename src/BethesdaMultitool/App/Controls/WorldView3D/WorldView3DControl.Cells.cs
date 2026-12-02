@@ -194,6 +194,7 @@ public sealed partial class WorldView3DControl
         }
 
         _water?.LoadData(_cellGridLookup, defaultWaterHeight, _spatialIndex, appearance, normalIndices);
+        BindMorrowindWater(activeWorldspace);
         _water?.SetStarfieldApproximation(starfieldApproximation);
         _water?.SetFnvWater001WaterTypeContext(
             initialWaterSelection.WaterFormId,
@@ -384,6 +385,31 @@ public sealed partial class WorldView3DControl
 
         var (frames, source) = ResolveLegacyAnimatedWaterFrames(appearance);
         _water.SetLegacyAnimatedFrames(frames, source);
+    }
+
+    /// <summary>
+    ///     Morrowind only, after the water's LoadData: the install's <c>[Water]</c> settings, the tile lattice built from
+    ///     them and frame 00's stored width, and for the exterior world its sea (<see cref="MorrowindExteriorSea" />).
+    ///     Never a sea for an interior or the unlinked tail: 0x51ba20 places a loaded interior's own level instead.
+    ///     Without a lattice no Morrowind water draws and the reason is logged.
+    /// </summary>
+    private void BindMorrowindWater(WorldspaceRecord? exteriorWorld)
+    {
+        var data = _data;
+        if (_water is null || data is not { Game: BethesdaGame.Morrowind } || data.MorrowindWater is not { } settings)
+        {
+            return;
+        }
+
+        var lattice = MorrowindExteriorSea.TryCreateLattice(settings,
+            _textureResolver12?.TryGetStoredWidth(LegacyWaterAnimation.FramePath(0)), out var reason);
+        if (lattice is null)
+        {
+            Log.Warn("[Water] Morrowind has no water lattice: {0}.", reason);
+        }
+
+        _water.SetMorrowindWater(settings, lattice,
+            exteriorWorld is null ? null : data.WaterCatalog.Get(exteriorWorld.FormId).SeaHeight);
     }
 
     private uint?[]? ResolveWaterNormalIndices(
@@ -655,6 +681,7 @@ public sealed partial class WorldView3DControl
             _spatialIndex,
             appearance,
             ResolveWaterNormalIndices(appearance, starfieldApproximation));
+        BindMorrowindWater(exteriorWorld: null);
         _water?.SetStarfieldApproximation(starfieldApproximation);
         _water?.SetFnvWater001WaterTypeContext(waterSelection.WaterFormId, null);
         _waterAppearanceSelection = waterSelection;

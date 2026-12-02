@@ -20,6 +20,9 @@ public sealed class VtexCellWeightTableBuilderTests
             "else if (!morrowindSquares && (hasOwnLayers || hasRealNeighbor))");
 
         Assert.Contains("VtexCellWeightTableBuilder.Build(", vtexBranch, StringComparison.Ordinal);
+        // Built at the drawn grid's edge (129 for Fallout 76's BTD grid), as TerrainCellCpuBuilder builds the 3D table;
+        // near miss: the old fixed 33, a one-quad (128-unit) transition against the 3D view's 32.
+        Assert.Contains("surface.Edge,", vtexBranch, StringComparison.Ordinal);
         // Morrowind draws its own squares instead (MorrowindLandTexturing), with the same neighbour index.
         Assert.Contains(
             "WorldMapMorrowindSquareBlitter.Blit(rgba, pixelsPerCell, MorrowindLandTexturing.Build(key, cell, neighbours),",

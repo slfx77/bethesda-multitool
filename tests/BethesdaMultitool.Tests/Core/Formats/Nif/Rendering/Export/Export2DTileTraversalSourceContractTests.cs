@@ -132,7 +132,9 @@ public sealed class Export2DTileTraversalSourceContractTests
             "await WorldMapExporter.ExportWorldspacePngAsync(",
             "finally");
         Assert.Contains("cancellationToken: ct,", exportCall, StringComparison.Ordinal);
-        Assert.Contains("phaseObserver: writerPhaseObserver);", exportCall, StringComparison.Ordinal);
+        Assert.Contains("phaseObserver: writerPhaseObserver,", exportCall, StringComparison.Ordinal);
+        // An analysis layer's export draws the live map's game-look world water over its water-free bitmap.
+        Assert.Contains("worldWaterBitmap: singleWater,", exportCall, StringComparison.Ordinal);
 
         SourceContract.AssertOrder(
             exporter,
