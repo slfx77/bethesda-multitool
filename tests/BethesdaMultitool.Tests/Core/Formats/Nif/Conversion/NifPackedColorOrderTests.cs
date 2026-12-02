@@ -9,8 +9,9 @@ namespace BethesdaMultitool.Tests.Core.Formats.Nif.Conversion;
 ///     The legacy converter's packed vertex-color order on hand-laid blocks: a big-endian D3DCOLOR is stored A, R, G, B
 ///     on the Xbox 360 and A, G, B, R on the PlayStation 3 (measured 2026-09-24 on L1 and L4,
 ///     docs/design/cut1a-nif-reader-plan-20260924.md), and the extractor writes R, G, B, A for either console. The
-///     platform touches the colors only: the L4 bone indices read byte[3 - k] on both consoles, and a little-endian
-///     block keeps its stored order.
+///     platform touches the colors only: the L4 bone indices read byte[3 - k] on both consoles. A color is four bytes
+///     in memory order, so a little-endian block (the Oblivion Xbox 360 final's, OB-X360-PACKED-NIF; measured A, R, G,
+///     B by OB-X360-MEASURE and its verifier) reads the same way.
 /// </summary>
 /// <remarks>
 ///     The blocks are laid out here from the measured layouts (L1: stride 40, the color at +16; L4: stride 52, the bone
@@ -50,8 +51,11 @@ public sealed class NifPackedColorOrderTests
         0x20, 0xFF, 0x00, 0x40
     ];
 
-    /// <summary>The little-endian reading: the stored bytes, already in component order.</summary>
-    private static readonly byte[] LittleEndianRgba =
+    /// <summary>
+    ///     The stored bytes taken as R, G, B, A: what a little-endian block read before OB-X360-PACKED-NIF, never
+    ///     measured (no little-endian packed file had been read).
+    /// </summary>
+    private static readonly byte[] StoredOrderRgba =
     [
         0x80, 0x10, 0x50, 0xC0,
         0xFF, 0x7F, 0x7F, 0x7F,
@@ -120,19 +124,26 @@ public sealed class NifPackedColorOrderTests
         Assert.All(StoredIndices, stored => Assert.Equal(4, stored.Distinct().Count()));
     }
 
+    /// <summary>
+    ///     A little-endian block reads its colors in the platform's memory order, as a big-endian one does: A, R, G, B
+    ///     under the X360 (the Oblivion Xbox 360 final's measured order), A, G, B, R under the PS3. Control: the stored
+    ///     order taken as R, G, B, A (the reading before) differs from the X360 reading on every vertex, the grey one
+    ///     included (its alpha leads), so it fails the first assertion.
+    /// </summary>
     [Theory]
     [InlineData("L1")]
     [InlineData("L4")]
-    public void Extract_LittleEndian_KeepsTheStoredColorOrder_UnderPs3(string layout)
+    public void Extract_LittleEndian_ReadsTheStoredColorInThePlatformOrder(string layout)
     {
         var block = PackedBlock(Layout(layout), false);
 
-        Assert.Equal(LittleEndianRgba, Extract(block, false, NifPackedPlatform.Ps3).VertexColors);
+        Assert.Equal(X360Rgba, Extract(block, false, NifPackedPlatform.X360).VertexColors);
+        Assert.Equal(Ps3Rgba, Extract(block, false, NifPackedPlatform.Ps3).VertexColors);
 
-        // Control: the stored order differs from the PS3 reading on vertices 0 and 2, so a PS3 swizzle applied to a
-        // little-endian block would fail the assertion above.
-        Assert.NotEqual(Ps3Rgba[..4], LittleEndianRgba[..4]);
-        Assert.NotEqual(Ps3Rgba[8..], LittleEndianRgba[8..]);
+        for (var v = 0; v < StoredColors.Length; v++)
+        {
+            Assert.NotEqual(StoredOrderRgba[(v * 4)..(v * 4 + 4)], X360Rgba[(v * 4)..(v * 4 + 4)]);
+        }
     }
 
     private static PackedLayout Layout(string id)

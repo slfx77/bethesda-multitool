@@ -20,6 +20,18 @@ internal sealed class NifPackedGeometryTally
     /// <summary>Packed colors compared (within one byte under the platform's order).</summary>
     public int Colors { get; set; }
 
+    /// <summary>
+    ///     Packed color components whose PC value times 255 rounds above 255 and which matched the exporter's wrapped
+    ///     byte (counted only when the caller asks for that rule: the Oblivion Xbox 360 final).
+    /// </summary>
+    public int WrappedColorComponents { get; set; }
+
+    /// <summary>
+    ///     Packed vertices whose console tangent frame was present but not compared, the twin carrying none (counted
+    ///     only for a twin the caller declares frameless).
+    /// </summary>
+    public int FrameVerticesUncompared { get; set; }
+
     /// <summary>Packed influence slots compared against the PC partition.</summary>
     public int Influences { get; set; }
 
@@ -54,7 +66,8 @@ internal sealed class NifPackedGeometryTally
     public override string ToString()
     {
         return string.Create(CultureInfo.InvariantCulture,
-            $"positions {Positions}, normals {Normals}, uvs {Uvs}, tangents {Tangents}, colors {Colors}, influence " +
+            $"positions {Positions}, normals {Normals}, uvs {Uvs}, tangents {Tangents}, colors {Colors} (wrapped " +
+            $"components {WrappedColorComponents}), frame vertices uncompared {FrameVerticesUncompared}, influence " +
             $"slots {Influences} (X360 engine-lane vertices {EngineLanes}, joint-0 controls failed as required " +
             $"{EngineLaneJointControls}, unobservable {EngineLaneJointUnobservable}), inline components " +
             $"{InlineComponents}, PC data-block triangles outside the PC " +

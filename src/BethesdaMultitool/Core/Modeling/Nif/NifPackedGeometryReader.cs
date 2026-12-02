@@ -8,8 +8,9 @@ namespace BethesdaMultitool.Core.Modeling.Nif;
 /// <summary>
 ///     Builds the <see cref="NifModelGeometryData" /> of a data block whose streams live in a BSPackedAdditionalGeometryData
 ///     (plan section 3, "Packed-stream layout table" and "Skinned Xbox geometry"; section 6, slice 10), for the X360 and
-///     PS3 FNV files. The packed block is decoded by <see cref="NifPackedGeometryDecoder" />; this reader settles the
-///     vertex order and the triangles, which depend on whether the layout is skinned.
+///     PS3 FNV files and the static models of the Oblivion Xbox 360 final (little-endian 20.0.0.5, OB-X360-PACKED-NIF).
+///     The packed block is decoded by <see cref="NifPackedGeometryDecoder" /> in the byte order the header declares;
+///     this reader settles the vertex order and the triangles, which depend on whether the layout is skinned.
 /// </summary>
 /// <remarks>
 ///     <para>
@@ -49,7 +50,9 @@ namespace BethesdaMultitool.Core.Modeling.Nif;
 ///         When the platform was assumed and a typed primitive carries the layout's color channel,
 ///         <see cref="PlatformAssumedDiagnostic" /> says so once per packed block, because the color byte order is the
 ///         one thing the two consoles disagree on; a block kept as native state raises no platform diagnostic, because
-///         no color was decoded into typed state. A typed primitive on a layout whose color byte order is carried over
+///         no color was decoded into typed state. A little-endian file is read under
+///         <see cref="LittleEndianPlatform" /> (its header names the Oblivion Xbox 360 final, whose order was
+///         measured), so it raises none either. A typed primitive on a layout whose color byte order is carried over
 ///         rather than measured (L6, <see cref="NifPackedGeometryLayout.ColorByteOrderInferred" />) raises
 ///         <see cref="ColorOrderInferredDiagnostic" /> once per packed block whether or not the platform was declared,
 ///         with the count of vertices on which the two orders would differ.
@@ -72,6 +75,19 @@ internal static class NifPackedGeometryReader
     /// <summary>The message stem of <see cref="PlatformAssumedDiagnostic" />.</summary>
     public const string PlatformAssumedMessage =
         "color byte order assumed X360 ARGB; pass --platform ps3 for a PS3 file";
+
+    /// <summary>The evidence of <see cref="LittleEndianPlatform" />.</summary>
+    public const string LittleEndianPlatformEvidence =
+        "little-endian header: the Oblivion Xbox 360 final, the only little-endian packed files, whose packed colors " +
+        "are A,R,G,B in memory (OB-X360-MEASURE 2.3 and its verifier, measured); --platform does not apply";
+
+    /// <summary>
+    ///     The platform a little-endian file's packed block is read under, whatever <c>--platform</c> says: the header
+    ///     names the file (no little-endian Fallout console file exists), so the color order is the measured X360 one
+    ///     and no assumption is reported. The route-L reader (NifLittleEndianPackedGeometry) reads the same order.
+    /// </summary>
+    public static readonly NifPackedPlatformSelection LittleEndianPlatform =
+        new(NifPackedPlatform.X360, false, LittleEndianPlatformEvidence);
 
     /// <summary>Reads the packed form of one data block for one geometry block.</summary>
     /// <param name="state">The read state.</param>
@@ -96,7 +112,9 @@ internal static class NifPackedGeometryReader
         ArgumentNullException.ThrowIfNull(platform);
         ArgumentNullException.ThrowIfNull(diagnostics);
         RequireComplete(packedBlock);
-        if (!NifPackedGeometryDecoder.TryDecode(packedBlock, platform, out var packed, out var reason, out var detail))
+        var bigEndian = state.Info.IsBigEndian;
+        if (!NifPackedGeometryDecoder.TryDecode(packedBlock, bigEndian ? platform : LittleEndianPlatform, bigEndian,
+                out var packed, out var reason, out var detail))
         {
             return NotTyped(dataBlock, packedBlock, shape, reason!, detail!, diagnostics);
         }

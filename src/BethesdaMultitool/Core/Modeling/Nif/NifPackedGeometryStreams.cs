@@ -114,6 +114,12 @@ internal sealed class NifPackedGeometryStreams
     /// </summary>
     public float[]? StoredSlot3Weights { get; init; }
 
+    /// <summary>
+    ///     Whether the halves and floats were read big-endian (the file's header declares it): true for the Fallout
+    ///     console files, false for the Oblivion Xbox 360 final's 20.0.0.5 files.
+    /// </summary>
+    public bool IsBigEndian { get; init; } = true;
+
     /// <summary>Tangent or bitangent components that are NaN or infinite (the tangent basis is then not typed).</summary>
     public int TangentFrameNonFinite { get; }
 
@@ -195,9 +201,11 @@ internal sealed class NifPackedGeometryStreams
             ["layoutKey"] = Layout.Key,
             ["stride"] = Layout.Stride,
             ["packedVertices"] = VertexCount,
-            ["byteOrder"] = "big-endian",
-            ["layoutProvenance"] = "measured 2026-09-24 against the PC arrays of the same files " +
-                                   "(TestOutput/packed-semantics-20260924)",
+            ["byteOrder"] = IsBigEndian ? "big-endian" : "little-endian",
+            ["layoutProvenance"] = IsBigEndian
+                ? "measured 2026-09-24 against the PC arrays of the same files (TestOutput/packed-semantics-20260924)"
+                : "measured 2026-12-01 on the Oblivion Xbox 360 final against the Steam twins of the same paths " +
+                  "(OB-X360-MEASURE, its verifier and OB-X360-PACKED-NIF)",
             ["platform"] = platform,
             ["streams"] = new JsonArray(Layout.Streams.Select(stream => (JsonNode?)new JsonObject
             {

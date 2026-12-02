@@ -52,6 +52,15 @@ internal static class NifScalarConverter
     ///     map that the converter populated when processing earlier fields. If anything
     ///     looks off (missing values, non-4-aligned size, out-of-bounds), bail and let the
     ///     normal path run — better to fall back to legacy behavior than corrupt bytes.
+    ///     <para>
+    ///         Measure mode (NifParser's walk of a file without a Block Size array, 20.0.0.x and older) takes the
+    ///         payload as Block Size bytes whatever their alignment: the nif.xml erratum the strict decoder already
+    ///         reads (<c>NifDecodeQuirks.IsAgdPayload</c>, quirk 3). Num Data x Block Size runs past the end of a
+    ///         retail Oblivion Xbox 360 BSPackedAdditionalGeometryData or NiAdditionalGeometryData (Num Data 18 to 30),
+    ///         so no such file got a block list (OB-X360-PACKED-NIF: the Block Size reading tiles 7,936 of the 8,025
+    ///         20.0.0.5 X360 NIFs, the 89 others hold the dynamic-data types nif.xml lacks; Num Data x Block Size tiles
+    ///         0 of the 7,778 that hold either block). Convert mode is unchanged.
+    ///     </para>
     /// </summary>
     public static bool TryConvertNiAgdDataBlockData(bool measure, NifConversionContext ctx, NifFieldDef field)
     {
@@ -65,6 +74,17 @@ internal static class NifScalarConverter
         if (numDataObj is not int numData || blockSizeObj is not int blockSize)
         {
             return false;
+        }
+
+        if (measure)
+        {
+            if (blockSize < 0 || blockSize > ctx.End - ctx.Position)
+            {
+                return false;
+            }
+
+            ctx.Position += blockSize;
+            return true;
         }
 
         var totalBytes = (long)numData * blockSize;
@@ -87,12 +107,9 @@ internal static class NifScalarConverter
             return false;
         }
 
-        if (!measure)
+        for (var offset = 0; offset < totalInt; offset += 4)
         {
-            for (var offset = 0; offset < totalInt; offset += 4)
-            {
-                SwapUInt32InPlace(ctx.Buffer, ctx.Position + offset);
-            }
+            SwapUInt32InPlace(ctx.Buffer, ctx.Position + offset);
         }
 
         ctx.Position += totalInt;

@@ -790,6 +790,10 @@ public sealed partial class NifConverterTab : NifFileConverterBase
             {
                 _nifViewerScene = null;
                 NifSceneViewer.ClearScene();
+                // A failed or refused load (a skinned Oblivion Xbox 360 model) leaves nothing to export or render, as
+                // the no-geometry branch below; an earlier model's buttons must not stay enabled for this one.
+                NifViewerExportGlbButton.IsEnabled = false;
+                NifViewerRenderPngButton.IsEnabled = false;
                 NifViewerCaptureNativePngButton.IsEnabled = false;
                 await SetNifViewerFallbackStatusAsync(result.ErrorMessage);
                 return;

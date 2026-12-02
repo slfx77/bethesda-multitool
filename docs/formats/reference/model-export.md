@@ -62,6 +62,11 @@ mesh info <model> | mesh convert <model> <out>  # The shared model workflow (Mod
                                             #   -e <member>/<NNNN>.clump|rws). It declares no pixel-free inspection, so
                                             #   info and validate resolve fidelity and dump reads as Conversion for it;
                                             #   `mesh census` skips it (oblivion-psp.md, the zone scene paragraph).
+                                            #   Oblivion Xbox 360 (`<OBXNIF>`): the 20.0.0.5 key admits
+                                            #   BSPackedAdditionalGeometryData and NiAdditionalGeometryData; packed
+                                            #   halves read in the header's byte order (little-endian there), L1/L2
+                                            #   typed, L3/L4 native (console-builds.md, Oblivion Xbox 360 static
+                                            #   models).
 ```
 
 ## Lit classic exports (`1ff9b2dd2`)

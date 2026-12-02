@@ -5,6 +5,7 @@ using BethesdaMultitool.Core.Formats.Esm.Analysis.Geometry;
 using BethesdaMultitool.Core.Formats.Nif.Conversion;
 using BethesdaMultitool.Core.Formats.Nif.Parser;
 using BethesdaMultitool.Core.Formats.Nif.Rendering;
+using BethesdaMultitool.Core.Formats.Nif.Rendering.Geometry;
 using BethesdaMultitool.Core.Formats.Nif.Rendering.Gpu.D3D12;
 using BethesdaMultitool.Core.Formats.Nif.Rendering.Rasterization;
 using BethesdaMultitool.Core.Modeling.Nif;
@@ -120,11 +121,16 @@ internal static class RenderNifProcessor
             var baseName = Path.GetFileNameWithoutExtension(s.Path);
             var results = ProcessNifData(nifData, baseName, s.OutputDir, s.Render,
                 textureResolver, crossRef, s.Path, s, NifPackedPlatformSources.ForSource(Path.GetFullPath(s.Path)),
-                gpuRenderer);
+                out var refusal, gpuRenderer);
             if (results != null)
             {
                 AnsiConsole.MarkupLine("Rendered [green]{0}[/] PNG(s) for [cyan]{1}[/]", results.Count,
                     Path.GetFileName(s.Path));
+            }
+            else if (refusal != null)
+            {
+                AnsiConsole.MarkupLine("[red]Error:[/] {0}: {1}", Markup.Escape(Path.GetFileName(s.Path)),
+                    Markup.Escape(refusal));
             }
             else
             {
@@ -172,7 +178,15 @@ internal static class RenderNifProcessor
             var (path, baseName) = describe(item);
             var packedPlatform = archivePlatform ?? NifPackedPlatformSources.ForSource(Path.GetFullPath(path));
             var results = ProcessNifData(data, baseName, s.OutputDir, s.Render,
-                textureResolver, crossRef, path, s, packedPlatform, renderer);
+                textureResolver, crossRef, path, s, packedPlatform, out var refusal, renderer);
+            if (refusal is not null)
+            {
+                // A model refused by name is stated with its reason, as the Assets tile states it.
+                Interlocked.Increment(ref stats.Skipped);
+                AnsiConsole.MarkupLine("[yellow]Skipped:[/] {0}: {1}", Markup.Escape(path), Markup.Escape(refusal));
+                return;
+            }
+
             if (results is null)
             {
                 Interlocked.Increment(ref stats.Skipped);
@@ -259,11 +273,15 @@ internal static class RenderNifProcessor
             new TaskDescriptionColumn(), new ProgressBarColumn(), new PercentageColumn(), new SpinnerColumn());
     }
 
+    /// <summary>Renders one NIF's views to PNG files beside their index entries.</summary>
+    /// <param name="refusal">The sentence a file refused by name is refused with, else null.</param>
+    /// <returns>The written views' entries, or null when nothing was drawn or the file was refused.</returns>
     private static List<SpriteIndexEntry>? ProcessNifData(byte[] nifData, string baseName,
         string outputDir, RenderParams renderParams, NifTextureResolver? textureResolver,
         EsmModelCrossReference? crossRef, string modelPath, NifRenderSettings s,
-        NifPackedPlatform packedPlatform, GpuSpriteRenderer12? gpuRenderer = null)
+        NifPackedPlatform packedPlatform, out string? refusal, GpuSpriteRenderer12? gpuRenderer = null)
     {
+        refusal = null;
         if (nifData.Length == 0)
         {
             return null;
@@ -290,6 +308,14 @@ internal static class RenderNifProcessor
             {
                 return null;
             }
+        }
+
+        // A skinned Oblivion Xbox 360 model is refused by name (OB-X360-PACKED-NIF reads its static packed layouts
+        // only), never drawn without its skinned shapes.
+        refusal = NifLittleEndianPackedGeometry.SkinnedFileRefusal(nif);
+        if (refusal != null)
+        {
+            return null;
         }
 
         var model = NifGeometryExtractor.Extract(nifData, nif, textureResolver);

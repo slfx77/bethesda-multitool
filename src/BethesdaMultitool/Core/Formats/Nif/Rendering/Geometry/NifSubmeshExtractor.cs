@@ -408,7 +408,18 @@ internal static class NifSubmeshExtractor
         float[]? uvs = null;
         if (modernGeom)
         {
-            var numUvSets = (bsVectorFlags & 0x0001) != 0 ? 1 : 0;
+            // nif.xml counts the UV sets with Data Flags & 63 below 20.2.0.7. The Oblivion Xbox 360 final's packed
+            // files take that count (the Additional Data ref and the triangles follow the sets; OB-X360-PACKED-NIF),
+            // the rule the strip reader below already uses; every other file keeps its reading.
+            int numUvSets;
+            if (sourceNif is not null && NifLittleEndianPackedGeometry.HoldsPackedGeometry(sourceNif))
+            {
+                numUvSets = bsVectorFlags & 0x3F;
+            }
+            else
+            {
+                numUvSets = (bsVectorFlags & 0x0001) != 0 ? 1 : 0;
+            }
             if (numUvSets > 0 && pos + numVerts * 8 <= end)
             {
                 uvs = NifGeometryDataReader.ReadUvs(data, pos, numVerts, be);
@@ -434,9 +445,23 @@ internal static class NifSubmeshExtractor
         }
 
         pos += 2; // Consistency Flags
+        NifLittleEndianPackedChannels? packed = null;
         if (hasAdditionalData)
         {
+            // The Oblivion Xbox 360 final (little-endian 20.0.0.5) keeps a static shape's streams in the packed block
+            // this ref names; its channels replace the inline ones, a float copy included (OB-X360-PACKED-NIF).
+            packed = NifLittleEndianPackedGeometry.Read(data, sourceNif, pos, end, numVerts);
             pos += 4; // Additional Data ref (since 20.0.0.4)
+        }
+
+        if (packed is not null)
+        {
+            positions = packed.Positions;
+            normals = packed.Normals;
+            tangents = packed.Tangents;
+            bitangents = packed.Bitangents;
+            vertexColors = packed.VertexColors;
+            uvs = packed.UVs;
         }
 
         if (pos + 2 > end)
@@ -501,7 +526,7 @@ internal static class NifSubmeshExtractor
 
         // Preserve inline data (even malformed inline data is not silently replaced by an extra).
         // Recover the owner's authored local basis before the shared transform/skinning operation.
-        if ((bsVectorFlags & 0x1000) == 0 &&
+        if ((bsVectorFlags & 0x1000) == 0 && packed is null &&
             NifOblivionTangentExtraReader.Read(data, sourceNif, sourceShapeIndex, numVerts, normals) is { } basis)
         {
             tangents = basis.Tangents;
@@ -874,13 +899,21 @@ internal static class NifSubmeshExtractor
             pos += 2;
         }
 
-        if (pos + 1 > end || data[pos++] == 0)
+        if (pos + 1 > end)
         {
             return null;
         }
 
-        var positions = NifGeometryDataReader.ReadVertexPositions(data, pos, numVerts, be);
-        pos += numVerts * 12;
+        float[]? positions = null;
+        if (data[pos++] != 0)
+        {
+            positions = NifGeometryDataReader.ReadVertexPositions(data, pos, numVerts, be);
+            pos += numVerts * 12;
+        }
+        else if (sourceNif is null || !NifLittleEndianPackedGeometry.HoldsPackedGeometry(sourceNif))
+        {
+            return null; // No vertices; only the Oblivion Xbox 360 final keeps them in a packed block, read below.
+        }
 
         ushort bsVectorFlags = 0;
         if (modernGeom)
@@ -989,7 +1022,27 @@ internal static class NifSubmeshExtractor
             }
         }
 
-        if ((bsVectorFlags & 0x1000) == 0 &&
+        // The Oblivion Xbox 360 final (little-endian 20.0.0.5): the Additional Data ref follows the UV sets (Data Flags
+        // & 0x3F of them below 20.2.0.7, the rule the strip walk above takes) and the Consistency Flags; the packed
+        // channels it names replace the inline ones, a float copy included (OB-X360-PACKED-NIF).
+        var linkOffset = pos + numVerts * 8 * (bsVectorFlags & 0x3F) + 2;
+        var packed = modernGeom ? NifLittleEndianPackedGeometry.Read(data, sourceNif, linkOffset, end, numVerts) : null;
+        if (packed is not null)
+        {
+            positions = packed.Positions;
+            normals = packed.Normals;
+            tangents = packed.Tangents;
+            bitangents = packed.Bitangents;
+            vertexColors = packed.VertexColors;
+            uvs = packed.UVs;
+        }
+
+        if (positions is null)
+        {
+            return null;
+        }
+
+        if ((bsVectorFlags & 0x1000) == 0 && packed is null &&
             NifOblivionTangentExtraReader.Read(data, sourceNif, sourceShapeIndex, numVerts, normals) is { } basis)
         {
             tangents = basis.Tangents;
