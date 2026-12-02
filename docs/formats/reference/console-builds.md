@@ -299,7 +299,7 @@ another reference file (the table in CLAUDE.md lists them).
 ## The Elder Scrolls IV: Oblivion on Xbox 360: static models (packed geometry)
 
 ```text
-#   ⚑ STATIC MODELS (OB-X360-PACKED-NIF, `<OBXNIF>`; measured 2026-12-01 by OB-X360-MEASURE, its verifier, the
+#   ⚑ STATIC MODELS (OB-X360-PACKED-NIF, `160292c46`; measured 2026-12-01 by OB-X360-MEASURE, its verifier, the
 #     design's read-only walk of BMT's own nif.xml and the package review over data\Meshes\Oblivion - Meshes.bsa
 #     against the 2022-6-18 Steam twins, TestOutput/matrix-plan-20261116/OB-X360-MEASURE and OB-X360-PACKED-NIF): the
 #     archive holds 8,032 NIFs, 8,025 of them 20.0.0.5, user 11, BS 11, LITTLE-endian (the Steam twins are 20.0.0.4);
