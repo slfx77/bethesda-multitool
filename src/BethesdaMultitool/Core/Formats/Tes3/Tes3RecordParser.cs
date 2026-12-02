@@ -23,6 +23,9 @@ internal sealed class Tes3RecordParser(RecordParserContext context)
 {
     private const float MorrowindCellWorldSize = 8192f;
 
+    /// <summary>The exterior sea's world Z: Morrowind.exe 0x51ba20 writes -1.0f (0xbf800000) at 0x51ba5d.</summary>
+    internal const float MorrowindExteriorSeaHeight = -1f;
+
     /// <summary>The script record type: its id comes from SCHD and resolves no placed reference.</summary>
     private const string ScriptRecordType = "SCPT";
 
@@ -524,15 +527,14 @@ internal sealed class Tes3RecordParser(RecordParserContext context)
                 FormId = worldspaceFormId,
                 EditorId = "Wilderness",
                 FullName = "Morrowind (Exterior)",
-                // Morrowind (TES3) has no DNAM land/water-height block — that field is a Fallout 3
-                // addition (the HasWorldspaceDefaultWaterHeight capability, which TES3 lacks), and TES3
-                // exterior cells carry no XCLW: the engine renders the sea at Z 0 by convention and a
-                // cell only overrides that for an inland body of water (a WHGT, parsed into WaterHeight).
-                // Without a worldspace default every coastal cell falls through to "no water" in
-                // WorldRenderCache.ResolveEffectiveWaterHeight and Vvardenfell's ocean renders dry, so seed
-                // the sea-level-0 default here — mirroring the synthesized Oblivion default in
-                // WorldspaceRecordHandler. A cell's own WaterHeight still takes precedence over this.
-                DefaultWaterHeight = 0f,
+                // Morrowind (TES3) has no DNAM land/water-height block (a Fallout 3 addition, the
+                // HasWorldspaceDefaultWaterHeight capability TES3 lacks), so without a worldspace default every
+                // coastal cell falls through to "no water" in WorldRenderCache.ResolveEffectiveWaterHeight and
+                // Vvardenfell's ocean renders dry. Morrowind.exe draws the exterior sea at Z -1, not 0: 0x51ba20
+                // sets the Water Node's Z to the constant -1.0 and replaces it only while an interior is loaded,
+                // so land authored at exactly 0 (the patch by the Seyda Neen lighthouse) stays above the sea
+                // (docs/formats/reference/morrowind-engine.md, "Morrowind exterior sea").
+                DefaultWaterHeight = MorrowindExteriorSeaHeight,
                 Cells = exterior
             }.WithMorrowindExteriorBounds(exterior)
         ];
