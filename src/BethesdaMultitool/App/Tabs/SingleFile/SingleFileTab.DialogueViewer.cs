@@ -2,6 +2,7 @@ using System.Globalization;
 using BethesdaMultitool.Core.Analysis;
 using BethesdaMultitool.Core.EsmView.Dialogue;
 using BethesdaMultitool.Core.EsmView.Dialogue.Rules;
+using BethesdaMultitool.Core.Formats.Daggerfall;
 using BethesdaMultitool.Core.Formats.Esm.Models;
 using BethesdaMultitool.Core.Formats.Esm.Models.Dialogue;
 using BethesdaMultitool.Core.Formats.Esm.Models.Records.Quest;
@@ -415,10 +416,55 @@ public sealed partial class SingleFileTab
                 }
             }
 
+            DaggerfallDialogueView? daggerfall = null;
+            if (_session.FileType == AnalysisFileType.ClassicGameData && result is { Game: BethesdaGame.Daggerfall } &&
+                _session.FilePath is { Length: > 0 } daggerfallPath)
+            {
+                var daggerfallStrings = DialogueStrings;
+                var daggerfallRecords = result;
+                bool SourceChanged() => !ReferenceEquals(daggerfallRecords, _session.SemanticResult) ||
+                                        !string.Equals(daggerfallPath, _session.FilePath, StringComparison.Ordinal);
+
+                RuntimeLocalization.SetText(DialogueViewerStatusText, "Dialogue_Daggerfall_Reading");
+                try
+                {
+                    daggerfall = await Task.Run(
+                        () => DaggerfallDialogueView.Read(daggerfallPath, daggerfallRecords, daggerfallStrings,
+                            cancellationToken), cancellationToken);
+                }
+                catch (Exception exception) when (exception is not OperationCanceledException)
+                {
+                    cancellationToken.ThrowIfCancellationRequested();
+                    if (SourceChanged())
+                    {
+                        return;
+                    }
+
+                    Core.Diagnostics.Logger.Instance.Warn(
+                        "[Dialogue] Reading Daggerfall quests failed: {0}", exception);
+                    ShowDialogueError(daggerfallStrings.Format("Dialogue_Daggerfall_ReadFailed", exception.Message));
+                    RuntimeLocalization.SetText(DialogueViewerStatusText, "Status_NoDialogueData");
+                    return;
+                }
+
+                cancellationToken.ThrowIfCancellationRequested();
+                if (SourceChanged())
+                {
+                    return;
+                }
+
+                if (daggerfall.Tree.QuestTrees.Count == 0)
+                {
+                    RuntimeLocalization.SetText(DialogueViewerStatusText, daggerfall.EmptyStatusKey);
+                    return;
+                }
+            }
+
             // The classic install's view the tab shows (one at a time): its rows and topics answer every pane
             // through the classic seam (ClassicDialogueLine, ClassicDialogueTopic).
             IClassicDialogueView? classic =
-                (IClassicDialogueView?)fallout ?? (IClassicDialogueView?)battlespire ?? tactics;
+                (IClassicDialogueView?)fallout ?? (IClassicDialogueView?)battlespire ??
+                (IClassicDialogueView?)tactics ?? daggerfall;
             var shownTree = classic?.Tree ?? result?.DialogueTree;
             if (result is null || shownTree is null)
             {
