@@ -139,7 +139,7 @@ internal sealed class NifOutputWriter(NifConversionState state)
         }
 
         return NifGeometryWriter.WriteExpandedGeometryBlock(input, output, outPos, block, packedData, vertexMap,
-            triangles);
+            triangles, packedData.IsSkyrimXboxPackedSkin);
     }
 
     private static void LogVertexMapAndTriangles(int blockIndex, int skinPartitionIndex, ushort[]? vertexMap,

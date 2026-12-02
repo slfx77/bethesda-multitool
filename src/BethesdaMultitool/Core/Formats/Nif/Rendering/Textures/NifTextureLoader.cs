@@ -225,8 +225,7 @@ internal static class NifTextureLoader
     [MethodImpl(MethodImplOptions.NoInlining)]
     private static byte[] ConvertDdxToDds(byte[] data)
     {
-        var parser = new DdxParser();
-        return parser.ConvertDdxToDds(data);
+        return DdxConverter.ConvertXbox(data);
     }
 
     /// <summary>Merges an admitted DDX normal/specular pair through the conversion dependency.</summary>

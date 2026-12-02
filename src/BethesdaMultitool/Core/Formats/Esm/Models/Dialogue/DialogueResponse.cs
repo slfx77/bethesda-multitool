@@ -20,6 +20,12 @@ public record DialogueResponse : IReflectedEsmModel
     /// <summary>Dialogue response sound FormID from TRDT bytes 16..19, when present.</summary>
     public uint? SoundFormId { get; init; }
 
+    /// <summary>The speaker idle assigned to this response by its SNAM.</summary>
+    public uint? SpeakerAnimationFormId { get; init; }
+
+    /// <summary>The listener idle assigned to this response by its LNAM.</summary>
+    public uint? ListenerAnimationFormId { get; init; }
+
     /// <summary>Human-readable emotion name.</summary>
     public string EmotionName => EmotionType switch
     {

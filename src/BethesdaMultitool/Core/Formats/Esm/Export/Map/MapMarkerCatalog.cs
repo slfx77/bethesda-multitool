@@ -9,7 +9,10 @@ namespace BethesdaMultitool.Core.Formats.Esm.Export.Map;
 ///     may resolve to authentic art, and a glyph/color <see cref="Fallback" /> drawn when no art is
 ///     available for the type.
 /// </summary>
-public sealed record MapMarkerEntry(int RawValue, string DisplayName, string IconKey, MapMarkerFallback Fallback);
+public sealed record MapMarkerEntry(int RawValue, string DisplayName, string IconKey, MapMarkerFallback Fallback)
+{
+    internal string? MovieSymbol { get; init; }
+}
 
 /// <summary>Segoe MDL2 glyph + RGB used to draw the marker dot when an icon set has no art.</summary>
 public readonly record struct MapMarkerFallback(string Glyph, byte R, byte G, byte B);
@@ -49,6 +52,12 @@ public static class MapMarkerCatalog
             _ => Empty
         };
     }
+
+    private static readonly MapMarkerEntry MissingType = new(-1, "Unknown", "", new MapMarkerFallback("\uE81D", 200, 200, 200));
+
+    /// <summary>A missing TNAM has no per-game icon. An explicit zero can name a real marker such as Cave.</summary>
+    public static MapMarkerEntry Resolve(BethesdaGame game, int? rawValue) =>
+        rawValue is { } value ? Resolve(game, value) : MissingType;
 
     /// <summary>True when a named per-type table exists for <paramref name="game" />.</summary>
     public static bool HasMarkers(BethesdaGame game)
@@ -102,9 +111,9 @@ public static class MapMarkerCatalog
         return entries;
     }
 
-    // Oblivion (0..12) — values from xEdit wbDefinitionsTES4.pas. Authentic icons are the individual
-    // parchment-tile DDS in textures\menus\map\world\ (embedded as oblivion_marker_NN.png, drawn untinted
-    // = EmbeddedColored). Bethesda's filenames are misleading, so the mapping is by VISUAL content:
+    // Oblivion (0..12) uses xEdit's wbDefinitionsTES4.pas names. The archive provider reads the
+    // parchment DDS tiles in textures\menus\map\world and the map preserves their colors.
+    // The shrine, gate and door filenames need special handling because of their artwork.
     //   10 Daedric Shrine = world_map_daedric_shrine_icon.dds (the Daedric symbol)
     //   11 Oblivion Gate  = world_map_icon_daedric_shrine.dds (the Oblivion "eye"/portal — NOT a shrine)
     //   12 Door           = world_map_icon_door.dds is a goblet dup of Tavern (wrong) → no icon, dot fallback
@@ -140,10 +149,9 @@ public static class MapMarkerCatalog
         return entries;
     }
 
-    // Skyrim (0..59) — names from xEdit wbMapMarkerEnum (TES5). Icons (1..52) were extracted offline from
-    // the discovered *Marker sprites in interface\map.swf and embedded as skyrim_marker_NN.png; the DLC02
-    // Solstheim markers (53..59) ship in the Dragonborn archive, so they carry names but no base-game icon
-    // (they degrade to a labeled distinct dot). Icons are pre-styled (gray), so this game is NOT tinted.
+    // Skyrim (0..59) uses the xEdit TES5 marker names. Types 1..52 name discovered sprites in
+    // interface\map.swf. The map preserves their authored colors. None and the seven Solstheim
+    // types have catalog labels and fallback dots.
     private static MapMarkerEntry[] BuildSkyrimTable()
     {
         string[] names =
@@ -160,23 +168,38 @@ public static class MapMarkerCatalog
             "Castle Karstaag"
         ];
 
+        string[] symbols =
+        [
+            "CityMarker", "TownMarker", "SettlementMarker", "CaveMarker", "CampMarker",
+            "FortMarker", "NordicRuinMarker", "DwemerMarker", "ShipwreckMarker", "GroveMarker",
+            "LandmarkMarker", "DragonlairMarker", "FarmMarker", "WoodMillMarker", "MineMarker",
+            "ImperialCampMarker", "StormcloakCampMarker", "DoomstoneMarker", "WheatMillMarker", "SmelterMarker",
+            "StableMarker", "ImperialTowerMarker", "ClearingMarker", "PassMarker", "AltarMarker",
+            "RockMarker", "LighthouseMarker", "OrcStrongholdMarker", "GiantCampMarker", "ShackMarker",
+            "NordicTowerMarker", "NordicDwellingMarker", "DocksMarker", "ShrineMarker", "RiftenCastleMarker",
+            "RiftenCapitolMarker", "WindhelmCastleMarker", "WindhelmCapitolMarker", "WhiterunCastleMarker", "WhiterunCapitolMarker",
+            "SolitudeCastleMarker", "SolitudeCapitolMarker", "MarkarthCastleMarker", "MarkarthCapitolMarker", "WinterholdCastleMarker",
+            "WinterholdCapitolMarker", "MorthalCastleMarker", "MorthalCapitolMarker", "FalkreathCastleMarker", "FalkreathCapitolMarker",
+            "DawnstarCastleMarker", "DawnstarCapitolMarker"
+        ];
         var entries = new MapMarkerEntry[names.Length];
         for (var raw = 0; raw < names.Length; raw++)
         {
             var iconKey = raw is >= 1 and <= 52 ? $"skyrim_marker_{raw:D2}" : "";
             var (r, g, b) = HsvToRgb(raw * 137.508 % 360.0, 0.45, 0.85);
-            entries[raw] = new MapMarkerEntry(raw, names[raw], iconKey, new MapMarkerFallback("", r, g, b));
+            entries[raw] = new MapMarkerEntry(raw, names[raw], iconKey, new MapMarkerFallback("", r, g, b))
+            {
+                MovieSymbol = raw is >= 1 and <= 52 ? symbols[raw - 1] : null
+            };
         }
 
         return entries;
     }
 
-    // FO4 (0..80) — names from xEdit wbDefinitionsFO4.pas. ALL 81 icons extracted offline from the named
-    // AS3 SymbolClass sprites (Discovered/frame-1, solid variant) and embedded as fo4_marker_NN.png: base
-    // location types 0..49 from Interface\MapMarkers.swf, and the faction/DLC types 50..80 (Brotherhood,
-    // Prydwen, the Castle, Minutemen, Railroad, USS Constitution, Mechanist, Nuka-World, ...) from
-    // Interface\Pipboy_MapPage.swf (which carries the complete set). White silhouettes → tinted
-    // (EmbeddedTinted). NOTE: FO4 index 0 is Cave, NOT None.
+    // Fallout 4 (0..80) uses xEdit's wbDefinitionsFO4.pas names. Each two-digit catalog key
+    // has a separate movie symbol. The provider tries Interface\Pipboy_MapPage.swf for all 81
+    // discovered symbols, then Interface\MapMarkers.swf for any it can supply. The map tints the
+    // white artwork to its color scheme. Type 0 is Cave.
     private static MapMarkerEntry[] BuildFallout4Table()
     {
         string[] names =
@@ -197,23 +220,44 @@ public static class MapMarkerCatalog
             "Disciples", "Operators", "Pack"
         ];
 
+        string[] symbols =
+        [
+            "CaveMarker", "CityMarker", "DiamondCityMarker", "EncampmentMarker", "FactoryMarker",
+            "MonumentMarker", "MetroMarker", "MilitaryBaseMarker", "LandmarkMarker", "OfficeMarker",
+            "TownRuinsMarker", "UrbanRuinsMarker", "SancHillsMarker", "SettlementMarker", "SewerMarker",
+            "VaultMarker", "AirfieldMarker", "BunkerHillMarker", "CamperMarker", "CarMarker",
+            "ChurchMarker", "CountryClubMarker", "CustomHouseMarker", "DriveInMarker", "ElevatedHighwayMarker",
+            "FaneuilHallMarker", "FarmMarker", "FillingStationMarker", "ForestedMarker", "GoodneighborMarker",
+            "GraveyardMarker", "HospitalMarker", "IndustrialDomeMarker", "IndustrialStacksMarker", "InstituteMarker",
+            "IrishPrideMarker", "JunkyardMarker", "ObservatoryMarker", "PierMarker", "PondLakeMarker",
+            "QuarryMarker", "RadioactiveAreaMarker", "RadioTowerMarker", "SalemMarker", "SchoolMarker",
+            "ShipwreckMarker", "SubmarineMarker", "SwanPondMarker", "SynthHeadMarker", "TownMarker",
+            "BoSMarker", "BrownstoneMarker", "BunkerMarker", "CastleMarker", "SkyscraperMarker",
+            "LibertaliaMarker", "LowRiseMarker", "MinutemenMarker", "PoliceStationMarker", "PrydwenMarker",
+            "RailroadFactionMarker", "RailroadMarker", "SatelliteMarker", "SentinelMarker", "USSConstitutionMarker",
+            "MechanistMarker", "RaiderSettlementMarker", "VassalSettlementMarker", "PotentialVassalSettlementMarker", "BottlingPlantMarker",
+            "GalacticMarker", "HubMarker", "KiddieKingdomMarker", "MonorailMarker", "RidesMarker",
+            "SafariMarker", "WildWestMarker", "POIMarker", "DisciplesMarker", "OperatorsMarker",
+            "PackMarker"
+        ];
         var entries = new MapMarkerEntry[names.Length];
         for (var raw = 0; raw < names.Length; raw++)
         {
             var (r, g, b) = HsvToRgb(raw * 137.508 % 360.0, 0.45, 0.85);
             entries[raw] = new MapMarkerEntry(
-                raw, names[raw], $"fo4_marker_{raw:D2}", new MapMarkerFallback("", r, g, b));
+                raw, names[raw], $"fo4_marker_{raw:D2}", new MapMarkerFallback("", r, g, b))
+            {
+                MovieSymbol = symbols[raw]
+            };
         }
 
         return entries;
     }
 
-    // FO76 (0..113) — names from xEdit wbDefinitionsFO76.pas, whose enum labels ARE the AS class names.
-    // Icons extracted offline from the named sprites in interface\mapmarkerslibrary.swf and embedded as
-    // fo76_marker_NNN.png. World-location types 0..99 carry icons (96 of them — Salem/Minutemen/USS
-    // Constitution/Vassal are FO4-enum leftovers with no FO76 sprite); runtime types 100..113 (door/quest/
-    // player/teammate/camp/event) are names-only (they aren't ESM XMRK markers). The sprites retain their
-    // authored blue/black/yellow palettes and are drawn untinted.
+    // Fallout 76 (0..113) uses the class names in xEdit's wbDefinitionsFO76.pas. Of the first
+    // 100 types, 96 have a three-digit catalog key and a named sprite in interface\mapmarkerslibrary.swf.
+    // The map preserves each sprite's authored colors. Types 40, 53, 59 and 62 have no mapped sprite.
+    // Types 100..113 describe runtime markers and carry display names only.
     private static MapMarkerEntry[] BuildFallout76Table()
     {
         string[] classes =
@@ -254,7 +298,10 @@ public static class MapMarkerCatalog
         {
             var iconKey = raw < 100 && !noIcon.Contains(raw) ? $"fo76_marker_{raw:D3}" : "";
             var (r, g, b) = HsvToRgb(raw * 137.508 % 360.0, 0.45, 0.85);
-            entries[raw] = new MapMarkerEntry(raw, Humanize(classes[raw]), iconKey, new MapMarkerFallback("", r, g, b));
+            entries[raw] = new MapMarkerEntry(raw, Humanize(classes[raw]), iconKey, new MapMarkerFallback("", r, g, b))
+            {
+                MovieSymbol = iconKey.Length > 0 ? classes[raw] : null
+            };
         }
 
         return entries;
@@ -310,9 +357,7 @@ public static class MapMarkerCatalog
         };
     }
 
-    // Deterministic, type-distinct dot for raw values with no named entry: golden-angle hue so adjacent
-    // types get visibly different colors (used by atlas games until their table/art lands, and for any
-    // out-of-range/modded value).
+    // A golden-angle hue gives adjacent out-of-range values distinct fallback colors.
     private static MapMarkerEntry UnknownEntry(int rawValue)
     {
         var hue = rawValue * 137.508 % 360.0;

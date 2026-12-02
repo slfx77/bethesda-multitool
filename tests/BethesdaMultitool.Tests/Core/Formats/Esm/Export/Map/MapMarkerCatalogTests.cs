@@ -11,6 +11,18 @@ namespace BethesdaMultitool.Tests.Core.Formats.Esm.Export.Map;
 /// </summary>
 public class MapMarkerCatalogTests
 {
+    [Theory]
+    [InlineData(BethesdaGame.Fallout4)]
+    [InlineData(BethesdaGame.Fallout76)]
+    public void AbsentTypeIsDistinctFromCaveAndUnknownRawType(BethesdaGame game)
+    {
+        var missing = MapMarkerCatalog.Resolve(game, null);
+        Assert.Equal("Unknown", missing.DisplayName);
+        Assert.Empty(missing.IconKey);
+        Assert.Equal("Cave", MapMarkerCatalog.Resolve(game, 0).DisplayName);
+        Assert.Equal("Type 1234", MapMarkerCatalog.Resolve(game, 1234).DisplayName);
+    }
+
     [Fact]
     public void Resolve_SameRawValue_DiffersByGame()
     {
@@ -110,8 +122,7 @@ public class MapMarkerCatalogTests
         Assert.Equal("Vault", MapMarkerCatalog.Resolve(BethesdaGame.Fallout4, 15).DisplayName);
         Assert.Equal("Town", MapMarkerCatalog.Resolve(BethesdaGame.Fallout4, 49).DisplayName);
 
-        // All 81 types (0..80) carry an embedded icon — base 0..49 from MapMarkers.swf, faction/DLC
-        // 50..80 from Pipboy_MapPage.swf.
+        // Each of the 81 Fallout 4 types has a two-digit catalog key, including faction and DLC types.
         Assert.Equal("fo4_marker_00", MapMarkerCatalog.Resolve(BethesdaGame.Fallout4, 0).IconKey);
         Assert.Equal("fo4_marker_49", MapMarkerCatalog.Resolve(BethesdaGame.Fallout4, 49).IconKey);
         Assert.Equal("Brotherhood of Steel", MapMarkerCatalog.Resolve(BethesdaGame.Fallout4, 50).DisplayName);
@@ -129,7 +140,7 @@ public class MapMarkerCatalogTests
         // Skyrim diverges from FO3/FNV at the same raw value (4 = Cave here, Natural Landmark there).
         Assert.Equal("Natural Landmark", MapMarkerCatalog.Resolve(BethesdaGame.FalloutNewVegas, 4).DisplayName);
 
-        // Base-game types 1..52 carry an embedded icon key; None (0) and DLC02 (53..59) don't.
+        // Types 1..52 have catalog keys for the installed base-game movie. None and DLC02 use fallback dots.
         Assert.Equal("skyrim_marker_04", MapMarkerCatalog.Resolve(BethesdaGame.Skyrim, 4).IconKey);
         Assert.Equal("skyrim_marker_52", MapMarkerCatalog.Resolve(BethesdaGame.Skyrim, 52).IconKey);
         Assert.Empty(MapMarkerCatalog.Resolve(BethesdaGame.Skyrim, 0).IconKey);

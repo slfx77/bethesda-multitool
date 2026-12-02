@@ -35,7 +35,7 @@ public class DdxConverter(bool verbose = false, bool saveAtlas = false)
         Processed++;
         try
         {
-            if (!TryRebuildPs3File(inputPath, outputPath))
+            if (!TryRebuildNativeFile(inputPath, outputPath))
             {
                 var parser = new DdxParser(_verbose);
                 parser.ConvertDdxToDds(inputPath, outputPath, new ConversionOptions { SaveAtlas = _saveAtlas });
@@ -67,7 +67,7 @@ public class DdxConverter(bool verbose = false, bool saveAtlas = false)
         {
             var ddsData = Ps3TextureContainer.IsContainer(ddxData)
                 ? Ps3TextureContainer.Rebuild(ddxData)
-                : new DdxParser(_verbose).ConvertDdxToDds(ddxData, new ConversionOptions { SaveAtlas = _saveAtlas });
+                : ConvertXbox(ddxData, new ConversionOptions { SaveAtlas = _saveAtlas }, _verbose);
 
             Succeeded++;
             return new ConversionResult
@@ -127,7 +127,7 @@ public class DdxConverter(bool verbose = false, bool saveAtlas = false)
 
                 try
                 {
-                    if (TryRebuildPs3File(ddxFile, outputPath))
+                    if (TryRebuildNativeFile(ddxFile, outputPath))
                     {
                         rebuilt.TryAdd(Path.GetFullPath(outputPath), 0);
                     }
@@ -282,7 +282,7 @@ public class DdxConverter(bool verbose = false, bool saveAtlas = false)
         var temporaryPath = Path.Combine(directory, $".{Path.GetFileName(outputPath)}.{Guid.NewGuid():N}.tmp");
         try
         {
-            if (!TryRebuildPs3File(inputPath, temporaryPath))
+            if (!TryRebuildNativeFile(inputPath, temporaryPath))
             {
                 var parser = new DdxParser(_verbose);
                 parser.ConvertDdxToDds(inputPath, temporaryPath, new ConversionOptions { SaveAtlas = _saveAtlas });
@@ -315,27 +315,38 @@ public class DdxConverter(bool verbose = false, bool saveAtlas = false)
         return Task.Run(() => ConvertFromMemoryWithResult(ddxData));
     }
 
+    internal static byte[] ConvertXbox(byte[] bytes, ConversionOptions? options = null, bool verbose = false) =>
+        SkyrimXboxDdx.IsVersionFive(bytes) ? SkyrimXboxDdx.Rebuild(bytes, options?.Diagnostics)
+            : new DdxParser(verbose).ConvertDdxToDds(bytes, options);
+
     /// <summary>The comparer of output paths on this file system: ignoring case on Windows.</summary>
     private static StringComparer OutputPathComparer =>
         OperatingSystem.IsWindows() ? StringComparer.OrdinalIgnoreCase : StringComparer.Ordinal;
 
     /// <summary>
-    ///     The one PlayStation 3 check of every file conversion here: a file that opens with the 3PZO mark is rebuilt
-    ///     into its PC DDS (<see cref="Ps3TextureContainer" />) at <paramref name="outputPath" />; any other file is
-    ///     left to DDXConv, exactly as before.
+    ///     Rebuilds the BMT-supported console containers from their stored surfaces at <paramref name="outputPath" />.
     /// </summary>
     /// <param name="inputPath">The source file.</param>
     /// <param name="outputPath">Where the DDS is written.</param>
-    /// <returns>True when the file was a 3PZO container and its DDS was written.</returns>
+    /// <returns>True when the source container was recognized and its DDS was written.</returns>
     /// <exception cref="InvalidDataException">The container was refused; the message is the reason.</exception>
-    private static bool TryRebuildPs3File(string inputPath, string outputPath)
+    private static bool TryRebuildNativeFile(string inputPath, string outputPath)
     {
-        if (!Ps3TextureContainer.IsContainerFile(inputPath))
+        byte[] dds;
+        using (var stream = File.OpenRead(inputPath))
         {
-            return false;
+            Span<byte> head = stackalloc byte[8];
+            var count = stream.ReadAtLeast(head, head.Length, throwOnEndOfStream: false);
+            var ps3 = Ps3TextureContainer.IsContainer(head[..count]);
+            if (!ps3 && !SkyrimXboxDdx.IsVersionFive(head[..count])) return false;
+            if (!ps3 && stream.Length > 2L * OblivionXboxTextureContainer.MaximumOutputBytes)
+                throw new InvalidDataException("Version-five Xbox 3XDO exceeds the compressed input limit.");
+            var bytes = new byte[checked((int)stream.Length)];
+            stream.Position = 0;
+            stream.ReadExactly(bytes);
+            dds = ps3 ? Ps3TextureContainer.Rebuild(bytes) : SkyrimXboxDdx.Rebuild(bytes, null);
         }
-
-        File.WriteAllBytes(outputPath, Ps3TextureContainer.Rebuild(File.ReadAllBytes(inputPath)));
+        File.WriteAllBytes(outputPath, dds);
         return true;
     }
 }

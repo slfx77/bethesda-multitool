@@ -2,6 +2,7 @@ using System.CommandLine;
 using BethesdaMultitool.Core.Analysis;
 using BethesdaMultitool.Core.Formats.Esm.Enums;
 using BethesdaMultitool.Core.Formats.Esm.Export.Map;
+using BethesdaMultitool.Core.Games;
 using BethesdaMultitool.Core.Semantic;
 using ImageMagick;
 using ImageMagick.Drawing;
@@ -52,6 +53,12 @@ public static class DmpMapRenderCommands
         var fo3EsmOption = new Option<string?>("--fo3-esm")
             { Description = "Path to Fallout3.esm — markers from this ESM are excluded from output" };
         command.Options.Add(fo3EsmOption);
+        var assetData = new Option<string[]>("--asset-data-dir")
+        {
+            Description = "Game data directories to search for marker artwork, in listed order",
+            AllowMultipleArgumentsPerToken = true
+        };
+        command.Options.Add(assetData);
 
         command.SetAction(async (parseResult, cancellationToken) =>
         {
@@ -61,19 +68,19 @@ public static class DmpMapRenderCommands
             var scheme = parseResult.GetValue(schemeOption)!;
             var gifDelay = parseResult.GetValue(gifDelayOption);
             var fo3Esm = parseResult.GetValue(fo3EsmOption);
-            await RunAsync(dir, output, size, scheme, gifDelay, fo3Esm, cancellationToken);
+            await RunAsync(dir, output, size, scheme, gifDelay, fo3Esm, parseResult.GetValue(assetData) ?? [], cancellationToken);
         });
 
         return command;
     }
 
     private static async Task RunAsync(string dirPath, string? outputDir, int longEdge, string schemeName,
-        int gifDelay, string? fo3EsmPath, CancellationToken cancellationToken)
+        int gifDelay, string? fo3EsmPath, string[] assetDirectories, CancellationToken cancellationToken)
     {
         // If the argument is an ESM file, render its map markers directly
         if (File.Exists(dirPath) && dirPath.EndsWith(".esm", StringComparison.OrdinalIgnoreCase))
         {
-            await RunEsmAsync(dirPath, outputDir, longEdge, schemeName, cancellationToken);
+            await RunEsmAsync(dirPath, outputDir, longEdge, schemeName, assetDirectories, cancellationToken);
             return;
         }
 
@@ -115,6 +122,7 @@ public static class DmpMapRenderCommands
 
         // Phase 1: Process all DMPs and collect markers
         var frameData = new List<FrameData>();
+        var iconSets = new Dictionary<BethesdaGame, DmpMapMarkerArt>();
         var skipped = 0;
 
         foreach (var dmpFile in dmpFiles)
@@ -148,7 +156,9 @@ public static class DmpMapRenderCommands
                 }
 
                 var stem = Path.GetFileNameWithoutExtension(fileName);
-                frameData.Add(new FrameData(fileName, stem, markers, moduleTimestamp));
+                if (!iconSets.TryGetValue(loaded.Records.Game, out var icons))
+                    iconSets.Add(loaded.Records.Game, icons = new DmpMapMarkerArt(loaded.Records.Game, dmpFile, assetDirectories));
+                frameData.Add(new FrameData(fileName, stem, markers, moduleTimestamp, icons));
             }
             catch (Exception ex)
             {
@@ -183,7 +193,7 @@ public static class DmpMapRenderCommands
         {
             var outputPath = Path.Combine(outputDir, $"{frame.Stem}.markers.png");
             var title = FormatFrameTitle(frame);
-            RenderMarkerMap(frame.Markers, outputPath, longEdge, scheme, bounds, title);
+            RenderMarkerMap(frame.Markers, outputPath, longEdge, scheme, bounds, title, frame.Icons);
             rendered++;
 
             var tsLabel = frame.ModuleTimestamp?.ToString("yyyy-MM-dd") ?? "no timestamp";
@@ -211,7 +221,7 @@ public static class DmpMapRenderCommands
         await Task.CompletedTask;
     }
 
-    private static async Task RunEsmAsync(string esmPath, string? outputDir, int longEdge, string schemeName,
+    private static async Task RunEsmAsync(string esmPath, string? outputDir, int longEdge, string schemeName, string[] assetDirectories,
         CancellationToken cancellationToken)
     {
         var scheme = ParseScheme(schemeName);
@@ -245,7 +255,8 @@ public static class DmpMapRenderCommands
             var bounds = ComputeWorldBounds(markers);
             var outputPath = Path.Combine(outputDir, $"{stem}.markers.png");
             var title = $"{stem}\n{markers.Count} markers from ESM";
-            RenderMarkerMap(markers, outputPath, longEdge, scheme, bounds, title);
+            RenderMarkerMap(markers, outputPath, longEdge, scheme, bounds, title,
+                new DmpMapMarkerArt(loaded.Records.Game, esmPath, assetDirectories));
 
             AnsiConsole.MarkupLine($"  [green]Rendered:[/] [cyan]{Markup.Escape(Path.GetFileName(outputPath))}[/]");
         }
@@ -328,20 +339,20 @@ public static class DmpMapRenderCommands
     // ========================================================================
 
     private static void RenderMarkerMap(List<PlacedReference> markers, string outputPath, int longEdge,
-        SchemeColor scheme, WorldBounds bounds, string frameTitle)
+        SchemeColor scheme, WorldBounds bounds, string frameTitle, DmpMapMarkerArt art)
     {
         var (imageW, imageH, pixelsPerUnit) = MapExportLayoutEngine.ComputeImageSize(
             bounds.WorldW, bounds.WorldH, longEdge);
         var sizing = MapExportLayoutEngine.ComputeSizing(longEdge);
 
         using var image = CreateBackgroundImage(imageW, imageH, scheme);
-        DrawMarkersAndLabels(image, markers, bounds, pixelsPerUnit, imageW, imageH, sizing, scheme, frameTitle);
+        DrawMarkersAndLabels(image, markers, bounds, pixelsPerUnit, imageW, imageH, sizing, scheme, frameTitle, art);
         image.Write(outputPath, MagickFormat.Png);
     }
 
     private static void DrawMarkersAndLabels(MagickImage image, List<PlacedReference> markers,
         WorldBounds bounds, float pixelsPerUnit, int imageW, int imageH,
-        MapExportSizing sizing, SchemeColor scheme, string frameTitle)
+        MapExportSizing sizing, SchemeColor scheme, string frameTitle, DmpMapMarkerArt art)
     {
         // Project markers to engine input (append world coordinates as second label line)
         var inputs = markers
@@ -435,28 +446,32 @@ public static class DmpMapRenderCommands
 
         foreach (var m in layout.Markers)
         {
-            var iconPng = m.Type.HasValue ? MapMarkerIconProvider.GetIconPng(m.Type.Value) : null;
+            var entry = MapMarkerCatalog.Resolve(art.Game, (int?)m.Type);
+            var iconPng = art.Get(entry.RawValue);
 
             if (iconPng != null)
             {
                 using var icon = new MagickImage(iconPng);
                 icon.Resize(iconSize, iconSize);
 
-                // Tint white icon to scheme color (multiply RGB channels)
-                icon.Evaluate(Channels.Red, EvaluateOperator.Multiply, scheme.R / 255.0);
-                icon.Evaluate(Channels.Green, EvaluateOperator.Multiply, scheme.G / 255.0);
-                icon.Evaluate(Channels.Blue, EvaluateOperator.Multiply, scheme.B / 255.0);
+                if (GameProfiles.For(art.Game).MarkersAreTinted)
+                {
+                    icon.Evaluate(Channels.Red, EvaluateOperator.Multiply, scheme.R / 255.0);
+                    icon.Evaluate(Channels.Green, EvaluateOperator.Multiply, scheme.G / 255.0);
+                    icon.Evaluate(Channels.Blue, EvaluateOperator.Multiply, scheme.B / 255.0);
+                }
 
-                var x = (int)(m.PixelX - iconSize / 2.0);
-                var y = (int)(m.PixelY - iconSize / 2.0);
+                var x = (int)(m.PixelX - icon.Width / 2.0);
+                var y = (int)(m.PixelY - icon.Height / 2.0);
                 image.Composite(icon, x, y, CompositeOperator.Over);
             }
             else
             {
-                // Fallback: colored circle + glyph for unmapped marker types
+                var fallback = entry.Fallback;
+                // Render the same game-specific fallback as the interactive map.
                 new Drawables()
                     .StrokeColor(MagickColors.Transparent)
-                    .FillColor(MagickColor.FromRgba(m.ColorR, m.ColorG, m.ColorB, 200))
+                    .FillColor(MagickColor.FromRgba(fallback.R, fallback.G, fallback.B, 200))
                     .Circle(m.PixelX, m.PixelY, m.PixelX + sizing.MarkerRadius, m.PixelY)
                     .Draw(image);
 
@@ -467,6 +482,7 @@ public static class DmpMapRenderCommands
                     .Circle(m.PixelX, m.PixelY, m.PixelX + sizing.MarkerRadius, m.PixelY)
                     .Draw(image);
 
+                if (string.IsNullOrEmpty(fallback.Glyph)) continue;
                 new Drawables()
                     .Font("Segoe MDL2 Assets")
                     .FontPointSize(glyphFontSize)
@@ -474,7 +490,7 @@ public static class DmpMapRenderCommands
                     .StrokeColor(MagickColors.Transparent)
                     .TextAlignment(TextAlignment.Center)
                     .Gravity(Gravity.Undefined)
-                    .Text(m.PixelX, m.PixelY + glyphFontSize * 0.35, m.Glyph)
+                    .Text(m.PixelX, m.PixelY + glyphFontSize * 0.35, fallback.Glyph)
                     .Draw(image);
             }
         }
@@ -590,7 +606,7 @@ public static class DmpMapRenderCommands
         {
             var title = FormatFrameTitle(fd);
             var frame = CreateBackgroundImage(imageW, imageH, scheme);
-            DrawMarkersAndLabels(frame, fd.Markers, bounds, pixelsPerUnit, imageW, imageH, sizing, scheme, title);
+            DrawMarkersAndLabels(frame, fd.Markers, bounds, pixelsPerUnit, imageW, imageH, sizing, scheme, title, fd.Icons);
 
             frame.AnimationDelay = (uint)gifDelay;
             frame.GifDisposeMethod = GifDisposeMethod.Background;
@@ -637,7 +653,8 @@ public static class DmpMapRenderCommands
         string FileName,
         string Stem,
         List<PlacedReference> Markers,
-        DateTime? ModuleTimestamp);
+        DateTime? ModuleTimestamp,
+        DmpMapMarkerArt Icons);
 
     // ========================================================================
     // World Bounds

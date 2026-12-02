@@ -152,10 +152,10 @@ internal sealed class ClassicActorThumbnailSource : IActorTileProducer, IDisposa
         try { scene = RedguardActorPreviewSource.Load(_root, model, token); }
         catch (FileNotFoundException missing) { return ActorTileResult.Declined(missing.Message); }
         if (scene.MeshParts.Count == 0) return ActorTileResult.Declined("The rest mesh has no drawable geometry.");
-        if (_redguardGroups is { } groups && RedguardActorPortraitPolicy.IsPerson(model.GroupIds, groups) &&
-            RedguardActorPortraitPolicy.TryResolvePortraitRegion(scene, out var head))
+        if (RedguardActorPortraitPolicy.TryResolveActor(model, _redguardGroups, scene, out var head, out var lyingOnBack))
         {
             scene.ActorPortraitRegion = head;
+            scene.SupinePortrait = lyingOnBack;
         }
 
         return native.CaptureRedguardRestMesh(scene, Recipe.CellPixels, () => CanContinue = false, token);

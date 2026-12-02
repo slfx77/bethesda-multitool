@@ -6,6 +6,25 @@ namespace BethesdaMultitool.Tests.Core.Actors.Dialogue;
 public sealed class ActorSpeechTransportStateTests
 {
     [Fact]
+    public void AssignedIdleUsesPlayPauseSeekAndStopFromThisOpening()
+    {
+        var transport = new ActorSpeechTransportState();
+        transport.ObservePlayback(false, true, transport.Revision);
+        Assert.False(transport.SamplesResponseIdle);
+        transport.ObservePlayback(true, false, transport.Revision);
+        transport.ObservePlayback(false, true, transport.Revision);
+        Assert.True(transport.SamplesResponseIdle);
+        var playing = transport.Revision;
+        transport.Stop(isPaused: true);
+        transport.ObservePlayback(true, false, playing);
+        Assert.False(transport.SamplesResponseIdle);
+        transport.Seek();
+        Assert.True(transport.SamplesResponseIdle);
+        transport.Retire();
+        Assert.False(transport.SamplesResponseIdle);
+    }
+
+    [Fact]
     public void StopRejectsOldPlayingUntilThisStopHasObservedPause()
     {
         var transport = new ActorSpeechTransportState();

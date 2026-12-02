@@ -5,6 +5,8 @@ namespace BethesdaMultitool.Core.Formats.Nif.GeometryAnalysis;
 /// </summary>
 internal sealed class PackedGeometryData
 {
+    internal bool IsSkyrimXboxPackedSkin { get; init; }
+
     public ushort NumVertices { get; set; }
     public float[]? Positions { get; set; }
     public float[]? Normals { get; set; }

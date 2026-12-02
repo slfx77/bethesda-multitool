@@ -201,6 +201,9 @@ public sealed partial class SingleFileTab
                     // (Order matters.)
                     if (!isEsmFile && !isSaveFile)
                     {
+                        // The capture identifies the game. A supplemental master supplies records for that capture.
+                        if (semantic.Game != BethesdaGame.Unknown && records.Game != semantic.Game)
+                            records = records with { Game = semantic.Game };
                         records = records
                             .WithWorldspacesFilteredTo(primaryWorldspaceIds)
                             .WithCellsFilteredTo(primaryCellIds);

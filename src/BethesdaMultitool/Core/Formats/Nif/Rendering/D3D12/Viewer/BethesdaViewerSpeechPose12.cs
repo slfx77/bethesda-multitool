@@ -13,7 +13,7 @@ namespace BethesdaMultitool.Core.Formats.Nif.Rendering.D3D12.Viewer;
 /// <remarks>The caller retains all source owners. A missing audio position permanently detaches this opening.</remarks>
 internal sealed class BethesdaViewerSpeechPose12
 {
-    private readonly ActorSpeechPlayback _playback;
+    private readonly ActorSpeechPlayback? _playback;
     private readonly DecodedBethesdaViewerScene12 _scene;
     private readonly int? _headNode;
     private readonly bool[] _headNodes;
@@ -22,11 +22,22 @@ internal sealed class BethesdaViewerSpeechPose12
     private TimeSpan? _lastPosition;
     private readonly ActorSpeechTransportState? _transport;
     private bool _lastStopped;
+    private readonly BethesdaViewerAnimationClockPolicy.Window idleWindow;
+    internal BethesdaViewerAnimationClip? ResponseIdle { get; }
+    internal bool UsesRestForIdle => ResponseIdle is not null && _transport?.SamplesResponseIdle != true;
+    internal float BodyClock(float ordinaryClock)
+    {
+        if (ResponseIdle is not { } idle) return ordinaryClock;
+        var seconds = (float)AudioPosition.TotalSeconds;
+        return idle.Loops
+            ? idleWindow.RawOriginSeconds + seconds
+            : BethesdaViewerAnimationClockPolicy.GetSeekClock(idleWindow, seconds);
+    }
 
     internal BethesdaViewerSpeechPose12(BethesdaViewerScene sourceScene, DecodedBethesdaViewerScene12 scene,
         ActorSpeechPlayback playback, IReadOnlyDictionary<int, ActorSpeechGeometryBinding> bindings,
         Func<TimeSpan?> audioPosition, ActorSpeechHeadTarget? headTarget = null,
-        ActorSpeechTransportState? transport = null)
+        ActorSpeechTransportState? transport = null, BethesdaViewerAnimationClip? responseIdle = null)
     {
         ArgumentNullException.ThrowIfNull(sourceScene);
         ArgumentNullException.ThrowIfNull(scene);
@@ -83,6 +94,21 @@ internal sealed class BethesdaViewerSpeechPose12
         Bindings = new ReadOnlyDictionary<int, ActorSpeechGeometryBinding>(copy);
         _audioPosition = audioPosition;
         _transport = transport;
+        ResponseIdle = responseIdle;
+        if (responseIdle is not null) idleWindow = BethesdaViewerAnimationClockPolicy.Resolve(responseIdle);
+    }
+
+    /// <summary>A separately qualified body gesture shares the audio clock without creating facial destinations.</summary>
+    internal BethesdaViewerSpeechPose12(DecodedBethesdaViewerScene12 scene, BethesdaViewerAnimationClip responseIdle,
+        Func<TimeSpan?> audioPosition, ActorSpeechTransportState transport)
+    {
+        _scene = scene;
+        _headNodes = new bool[scene.Nodes.Count];
+        Bindings = new Dictionary<int, ActorSpeechGeometryBinding>();
+        ResponseIdle = responseIdle;
+        idleWindow = BethesdaViewerAnimationClockPolicy.Resolve(responseIdle);
+        _audioPosition = audioPosition;
+        _transport = transport;
     }
 
     internal IReadOnlyDictionary<int, ActorSpeechGeometryBinding> Bindings { get; }
@@ -126,8 +152,11 @@ internal sealed class BethesdaViewerSpeechPose12
             nodeWorlds[index] = scene.Nodes[index].WorldTransform;
         }
         visibility.Fill(true);
-        evaluator?.EvaluateNodeWorlds(clockSeconds, nodeWorlds);
-        evaluator?.EvaluateNodeVisibility(clockSeconds, visibility);
+        if (speech?.UsesRestForIdle != true)
+        {
+            evaluator?.EvaluateNodeWorlds(clockSeconds, nodeWorlds);
+            evaluator?.EvaluateNodeVisibility(clockSeconds, visibility);
+        }
         if (speech is { IsAttached: true } && frame is not null)
         {
             speech.ApplyHeadPose(nodeWorlds, frame);
@@ -136,7 +165,7 @@ internal sealed class BethesdaViewerSpeechPose12
 
     private void ApplyHeadPose(Span<Matrix4x4> nodeWorlds, ActorSpeechFrame frame)
     {
-        if (_headNode is not int head)
+        if (_headNode is not int head || _playback is null)
         {
             return;
         }
@@ -200,6 +229,7 @@ internal sealed class BethesdaViewerSpeechPose12
             return false;
         }
         AudioPosition = position.Value;
+        if (_playback is null) return true;
         var stopped = _transport?.IsStopped == true;
         if (_lastFrame is null || _lastStopped != stopped || (!stopped && _lastPosition != AudioPosition))
         {
@@ -219,7 +249,7 @@ internal sealed class BethesdaViewerSpeechPose12
         _audioPosition = null;
         _lastPosition = null;
         _lastFrame = null;
-        _ = _playback.Reset(_playback.SourceGeneration);
+        if (_playback is not null) _ = _playback.Reset(_playback.SourceGeneration);
     }
 }
 

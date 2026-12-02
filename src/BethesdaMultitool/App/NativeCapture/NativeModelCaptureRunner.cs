@@ -58,6 +58,9 @@ internal static class NativeModelCaptureRunner
 
         if (animation is not null)
         {
+            if (animation.EndsWith(".hkx", StringComparison.OrdinalIgnoreCase) &&
+                AssetNifModelAnimation.Discover(scene, winningSource, token) is { } discovered)
+                scene.SetModelFamilyAnimations(discovered);
             var asset = AssetNifModelAnimation.Select(scene, animation);
             var binding = AssetNifModelAnimation.Load(scene, winningSource, asset, token);
             if (!binding.HasAcceptedClips) throw new NotSupportedException(binding.Summary);

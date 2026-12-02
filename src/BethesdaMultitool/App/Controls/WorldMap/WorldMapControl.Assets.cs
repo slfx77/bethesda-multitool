@@ -27,6 +27,7 @@ public sealed partial class WorldMapControl
         CancelTopDownOverlay();
         InvalidateWorldBitmap(keepCurrentBitmap: false);
         DisposeCellDetailBitmaps();
+        DisposeMarkerIcons();
         LandscapeTexturePalette.Release(data);
         ShowAssetWatchStatus(data);
         MapCanvas.Invalidate();

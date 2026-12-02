@@ -375,6 +375,20 @@ public sealed class InfoRecordDetailTests
         Assert.Equal("SyntheticQuest (0x0010AAAA)", GeckScriptWriter.FormatScriptReference(QuestFormId, Resolver));
     }
 
+    [Fact]
+    public void OnlyTheResponseThatNamesTheIdleReceivesIt()
+    {
+        var bytes = BuildRecordBytes(InfoFormId, "INFO", false,
+            ("TRDT", Trdt(0, 0, 1)), ("NAM1", NullTermString("Hello.")),
+            ("SNAM", FormId(0x8944D)), ("LNAM", FormId(0x1234)),
+            ("TRDT", Trdt(0, 0, 7)), ("NAM1", NullTermString("HELIOS One.")));
+        var info = Assert.Single(ParseInfo(bytes));
+        Assert.Equal(0x8944Du, info.Responses[0].SpeakerAnimationFormId);
+        Assert.Equal(0x1234u, info.Responses[0].ListenerAnimationFormId);
+        Assert.Null(info.Responses[1].SpeakerAnimationFormId);
+        Assert.Null(info.Responses[1].ListenerAnimationFormId);
+    }
+
     private static byte[] FullInfoRecord()
     {
         var endHeader = new byte[20];

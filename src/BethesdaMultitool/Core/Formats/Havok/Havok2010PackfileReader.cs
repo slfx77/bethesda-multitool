@@ -9,7 +9,7 @@ using System.Text;
 
 namespace BethesdaMultitool.Core.Formats.Havok;
 
-/// <summary>Reads packfile v8, hk_2010.2.0-r1, little-endian 32-bit and pinned 64-bit animation, skeleton and behavior layouts.</summary>
+/// <summary>Reads Havok 2010.2 v8 little-endian packfiles and the original Skyrim Xbox animation and skeleton layout.</summary>
 internal static class Havok2010PackfileReader
 {
     /// <summary>Copies and structurally decodes the supported packfile without sampling or binding inference.</summary>
@@ -22,13 +22,25 @@ internal static class Havok2010PackfileReader
     public static Havok2010Packfile Read(ReadOnlySpan<byte> bytes, CancellationToken cancellationToken = default)
     {
         cancellationToken.ThrowIfCancellationRequested();
-        return new Reader(bytes.ToArray(), cancellationToken).Read();
+        return new Reader(bytes.ToArray(), false, cancellationToken).Read();
+    }
+
+    /// <summary>Explicit Assets playback only. The X360 envelope is big-endian while its stored spline bytes are unchanged.</summary>
+    internal static Havok2010Packfile ReadAssetAnimation(ReadOnlySpan<byte> bytes, bool xbox, CancellationToken cancellationToken)
+    {
+        cancellationToken.ThrowIfCancellationRequested();
+        if (bytes.Length < 20)
+            throw new InvalidDataException("Truncated original Skyrim Havok header.");
+        if (bytes[16] != 4)
+            throw new NotSupportedException("Original Skyrim Assets use the 32-bit Havok layout.");
+        return new Reader(bytes.ToArray(), xbox, cancellationToken).Read();
     }
 
     /// <summary>One-call state over a private input copy; no pointers are written into the payload.</summary>
     /// <param name="bytes">Exclusively owned source copy.</param>
+    /// <param name="bigEndian">Whether the selected asset uses the Xbox 360 packfile envelope.</param>
     /// <param name="cancellationToken">Cancellation propagated through bounded traversals.</param>
-    private sealed class Reader(byte[] bytes, CancellationToken cancellationToken)
+    private sealed class Reader(byte[] bytes, bool bigEndian, CancellationToken cancellationToken)
     {
         private static readonly UTF8Encoding StrictUtf8 = new(false, true);
         private readonly List<Havok2010Section> sections = new();
@@ -49,11 +61,15 @@ internal static class Havok2010PackfileReader
                 throw Invalid("Missing Havok packfile magic.");
             }
 
-            if (U32(12) != 8 || bytes[16] is not (4 or 8) ||
-                !bytes.AsSpan(17, 3).SequenceEqual(new byte[] { 1, 0, 1 }) ||
+            var layoutMatches = bigEndian
+                ? bytes.AsSpan(16, 4).SequenceEqual(new byte[] { 4, 0, 0, 1 })
+                : bytes[16] is 4 or 8 && bytes.AsSpan(17, 3).SequenceEqual(new byte[] { 1, 0, 1 });
+            if (U32(12) != 8 || !layoutMatches ||
                 ReadString(40, 56) != "hk_2010.2.0-r1")
             {
-                throw new NotSupportedException("Only Havok 2010.2 packfile v8, little-endian layouts 04 01 00 01 and 08 01 00 01 are supported.");
+                throw new NotSupportedException(bigEndian
+                    ? "Xbox 360 animation requires a Havok 2010.2 packfile v8 with the big-endian layout 04 00 00 01."
+                    : "Only Havok 2010.2 packfile v8, little-endian layouts 04 01 00 01 and 08 01 00 01 are supported.");
             }
             pointerSize = bytes[16];
 
@@ -141,6 +157,9 @@ internal static class Havok2010PackfileReader
             foreach (var item in objects.Values)
             {
                 cancellationToken.ThrowIfCancellationRequested();
+                // Only the animation and rig structure is qualified for original Skyrim Xbox Assets.
+                if (bigEndian && item.ClassName.StartsWith("hkb", StringComparison.Ordinal))
+                    throw new NotSupportedException("Xbox behavior graphs require independent layout qualification.");
                 switch (item.ClassName)
                 {
                     // x64 offsets/extents: serde-hkx 3f53c0596dd916c964d7efe71fb514cc74430a51 generated declarations.
@@ -682,16 +701,21 @@ internal static class Havok2010PackfileReader
         /// <returns>The value for the already validated packfile pointer width.</returns>
         private int Layout(int x86, int x64) => pointerSize == 4 ? x86 : x64;
 
-        /// <summary>Reads one little-endian unsigned field after its containing range was checked.</summary>
-        private uint U32(int offset) => BinaryPrimitives.ReadUInt32LittleEndian(bytes.AsSpan(offset, 4));
-        /// <summary>Reads one little-endian signed field after its containing range was checked.</summary>
-        private int I32(int offset) => BinaryPrimitives.ReadInt32LittleEndian(bytes.AsSpan(offset, 4));
+        /// <summary>Reads one envelope-order unsigned field after its containing range was checked.</summary>
+        private uint U32(int offset) => bigEndian ? BinaryPrimitives.ReadUInt32BigEndian(bytes.AsSpan(offset, 4))
+            : BinaryPrimitives.ReadUInt32LittleEndian(bytes.AsSpan(offset, 4));
+        /// <summary>Reads one envelope-order signed field after its containing range was checked.</summary>
+        private int I32(int offset) => unchecked((int)U32(offset));
         /// <summary>Reads a range-checked unsigned field from a serialized address.</summary>
         private uint U32At(Havok2010Address address) => U32(Absolute(address, 4));
         /// <summary>Reads a range-checked signed field from a serialized address.</summary>
         private int I32At(Havok2010Address address) => I32(Absolute(address, 4));
         /// <summary>Reads a range-checked signed index without changing its sentinel value.</summary>
-        private short I16At(Havok2010Address address) => BinaryPrimitives.ReadInt16LittleEndian(bytes.AsSpan(Absolute(address, 2), 2));
+        private short I16At(Havok2010Address address)
+        {
+            var word = bytes.AsSpan(Absolute(address, 2), 2);
+            return bigEndian ? BinaryPrimitives.ReadInt16BigEndian(word) : BinaryPrimitives.ReadInt16LittleEndian(word);
+        }
         /// <summary>Preserves one stored Float32 bit pattern without arithmetic or normalization.</summary>
         private float FloatAt(Havok2010Address address) => BitConverter.Int32BitsToSingle(I32At(address));
         /// <summary>Reads three independent Float32 lanes.</summary>

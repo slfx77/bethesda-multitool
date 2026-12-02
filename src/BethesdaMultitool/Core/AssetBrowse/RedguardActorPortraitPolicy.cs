@@ -1,4 +1,5 @@
 using System.Numerics;
+using BethesdaMultitool.Core.Formats.Classic;
 using BethesdaMultitool.Core.Formats.Nif.Rendering.Viewer;
 using BethesdaMultitool.Core.Formats.Redguard;
 
@@ -8,25 +9,10 @@ namespace BethesdaMultitool.Core.AssetBrowse;
 ///     Which Redguard actors are framed as portraits, and where a rest mesh's head is. A Redguard actor is one
 ///     vertex-animated <c>.3DC</c> frame with no skeleton (docs/formats/redguard-rg-exe-3dc-20261028.md), so the
 ///     bone-bound <see cref="BethesdaActorPortraitPolicy" /> cannot bind it and its tile kept the whole-model frame.
-///     <para>
-///         <b>A person</b> is an actor that owns a speech group (<c>anim_talk1</c> to <c>anim_talk3</c>) or the
-///         sword-drawing group (<c>anim_draw_sword</c>), named by the install's <see cref="RedguardAnimationGroupNames" />.
-///         On the Steam build that is 100 of the 147 animated-object labels: most guards, thugs, pirates and named
-///         characters, Cyrus, the skeletons and the Dwarven robots, and, because they speak, DRAGON, GREMLIN and VILEDOG
-///         (2026-11-30, <c>TestOutput/foundation-actors-20261130/portrait-defects/scripts/rg_humanoid_census.py</c>).
-///         Named characters that own neither group (ISZARA, JAGANVIR, ERASMO) are not persons by this rule. The bull,
-///         the seagulls, the rats, the goblins, the zombies, the traps and the doors keep the model frame.
-///     </para>
-///     <para>
-///         <b>The portrait region</b> of an upright person (posed height at least <see cref="MinimumUprightRatio" />
-///         times its larger horizontal extent) is the top <see cref="PortraitShareOfHeight" /> of the posed figure: the
-///         vertices at or above that height, over their own horizontal extent, the head and upper shoulders the other
-///         games' portraits show. A person that is not upright (the Dwarven robots' balls, the dragon, the dog) keeps the
-///         whole-model frame. It is camera framing only (no vertex moves), so it reads the rest pose as authored: a head
-///         bowed in the rest frame (AVIK, SABAN, PRNELL) still shows its face above the shoulders, where the earlier
-///         top-seventh band showed mostly the hat (Bethesda's look of 2026-11-30). An actor holding something above its
-///         head would widen the region (the after picture of every person is the check).
-///     </para>
+///     Placed labels distinguish speaking creatures from people and identify the prisoner's lying pose.
+///     Other speakers and sword users retain their upright head-and-shoulders fit.
+///     The band follows the long axis from shoulders to crown in the authored rest mesh.
+///
 ///     <para>
 ///         The portrait camera looks <see cref="BethesdaActorPortraitPolicy.AzimuthDegrees" /> off the actor's +Y front
 ///         at eye level. That a Redguard rest mesh faces +Y is Inferred from the whole-model tiles, where BRENNAN and AVIK
@@ -70,6 +56,36 @@ internal static class RedguardActorPortraitPolicy
         return false;
     }
 
+    /// <summary>Resolve the actor tile from its placed label and authored rest pose.</summary>
+    internal static bool TryResolveActor(RedguardActorModel actor, RedguardAnimationGroupNames? groups,
+        BethesdaViewerScene scene, out BethesdaViewerBounds region, out bool lyingOnBack)
+    {
+        region = default;
+        lyingOnBack = false;
+        switch (actor.Label.ToUpperInvariant())
+        {
+            case "VILEDOG":
+            case "DRAGON":
+            case "DRBOT01":
+            case "DRBOT02":
+            case "DRBOT03":
+                return false;
+            case "PRISONER" when string.Equals(actor.Mesh, "PRISA001", StringComparison.OrdinalIgnoreCase) &&
+                                 actor.Frame == 1:
+                // CATACOMB group zero. The head (TEXTURE.432 records 7, 8 and 11) is at minimum viewer Y.
+                lyingOnBack = true;
+                break;
+            case "ISZARA":
+            case "OGRE":
+                break;
+            default:
+                return groups is not null && IsPerson(actor.GroupIds, groups) &&
+                       TryResolvePortraitRegion(scene, out region);
+        }
+
+        return TryResolveBand(scene, lyingOnBack, requireUpright: false, out region);
+    }
+
     /// <summary>
     ///     The portrait region of a still scene: the vertices of its rest parts (all parts when it states no rest count)
     ///     at or above <c>top - height * PortraitShareOfHeight</c>, in the frame <see cref="BethesdaViewerScene.Bounds" />
@@ -82,17 +98,23 @@ internal static class RedguardActorPortraitPolicy
     ///     vertices, or no width.
     /// </returns>
     internal static bool TryResolvePortraitRegion(BethesdaViewerScene scene, out BethesdaViewerBounds region)
+        => TryResolveBand(scene, lyingOnBack: false, requireUpright: true, out region);
+
+    private static bool TryResolveBand(BethesdaViewerScene scene, bool lyingOnBack, bool requireUpright,
+        out BethesdaViewerBounds region)
     {
         ArgumentNullException.ThrowIfNull(scene);
         region = default;
         if (scene.AnimationClips.Count != 0 || scene.Bounds is not { IsFinite: true } complete ||
             !(complete.Size.Z > 0f) ||
-            complete.Size.Z < MinimumUprightRatio * MathF.Max(complete.Size.X, complete.Size.Y))
+            requireUpright && complete.Size.Z < MinimumUprightRatio * MathF.Max(complete.Size.X, complete.Size.Y))
         {
             return false;
         }
 
-        var floor = complete.Maximum.Z - complete.Size.Z * PortraitShareOfHeight;
+        var floor = lyingOnBack
+            ? -complete.Minimum.Y - complete.Size.Y * PortraitShareOfHeight
+            : complete.Maximum.Z - complete.Size.Z * PortraitShareOfHeight;
         var minimum = new Vector3(float.PositiveInfinity);
         var maximum = new Vector3(float.NegativeInfinity);
         var count = 0;
@@ -112,7 +134,7 @@ internal static class RedguardActorPortraitPolicy
             {
                 var point = Vector3.Transform(new Vector3(positions[at], positions[at + 1], positions[at + 2]), world);
                 if (!float.IsFinite(point.X) || !float.IsFinite(point.Y) || !float.IsFinite(point.Z) ||
-                    point.Z < floor)
+                    (lyingOnBack ? -point.Y : point.Z) < floor)
                 {
                     continue;
                 }
@@ -128,7 +150,9 @@ internal static class RedguardActorPortraitPolicy
             return false;
         }
 
-        region = new BethesdaViewerBounds(minimum with { Z = floor }, maximum);
+        region = lyingOnBack
+            ? new BethesdaViewerBounds(minimum, maximum with { Y = -floor })
+            : new BethesdaViewerBounds(minimum with { Z = floor }, maximum);
         return region.IsFinite && (region.Size.X > 0f || region.Size.Y > 0f) && region.Size.Z > 0f &&
                Inside(region, complete);
     }

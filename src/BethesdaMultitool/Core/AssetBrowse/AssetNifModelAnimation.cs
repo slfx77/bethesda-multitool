@@ -7,6 +7,17 @@ namespace BethesdaMultitool.Core.AssetBrowse;
 /// <summary>Loads an explicitly selected family animation for the detached Assets model scene.</summary>
 internal static class AssetNifModelAnimation
 {
+    /// <summary>Opens the original winning model source when the caller requests a clip catalog.</summary>
+    internal static NifModelFamilyAnimationCatalog? Discover(BethesdaViewerScene scene, string modelSource,
+        CancellationToken token)
+    {
+        token.ThrowIfCancellationRequested();
+        var catalog = scene.ModelFamilyAnimations;
+        if (catalog is not { CanDiscoverOriginalSkyrimClips: true }) return catalog;
+        using var browser = AssetNifModelSource.Open(modelSource);
+        return browser.DiscoverAssetHavokAnimations(catalog, token);
+    }
+
     /// <summary>Selects an exact catalog path, relative to either the source or the model family.</summary>
     /// <remarks>A matching filename elsewhere is never a fallback. Duplicate identities are refused.</remarks>
     internal static NifModelFamilyAnimationAsset Select(BethesdaViewerScene scene, string selector)
@@ -21,15 +32,17 @@ internal static class AssetNifModelAnimation
             $"The animation path is absent or ambiguous in this model's family: {selector}");
     }
 
-    /// <summary>Rejects traversal, rooted paths and non-KF requests before opening a source.</summary>
+    /// <summary>Rejects traversal, rooted paths and unsupported animation requests before opening a source.</summary>
     internal static void ValidateSelector(string selector)
     {
         ArgumentException.ThrowIfNullOrWhiteSpace(selector);
         var parts = selector.Replace('/', '\\').Split('\\');
+        var extension = Path.GetExtension(parts[^1]);
         if (selector.Length > 4096 || selector.Contains(':') ||
             parts.Any(part => part.Length == 0 || part is "." or "..") ||
-            !Path.GetExtension(parts[^1]).Equals(".kf", StringComparison.OrdinalIgnoreCase))
-            throw new ArgumentException("Select an exact relative KF path without dot or empty components.", nameof(selector));
+            !(extension.Equals(".kf", StringComparison.OrdinalIgnoreCase) ||
+              extension.Equals(".hkx", StringComparison.OrdinalIgnoreCase)))
+            throw new ArgumentException("Select an exact relative KF or HKX path without dot or empty components.", nameof(selector));
     }
 
     /// <summary>
@@ -57,7 +70,9 @@ internal static class AssetNifModelAnimation
         // The existing reader revalidates the exact source and size and bounds allocation to 64 MiB.
         var bytes = browser.ReadModelFamilyAnimationData(asset, token);
         token.ThrowIfCancellationRequested();
-        var result = BethesdaViewerKfAnimationBinder.ParseAndBind(bytes, scene, asset.RelativePath);
+        var result = asset.HavokRig is { } rig
+            ? AssetSkyrimHavokAnimations.Bind(scene, asset, bytes, browser, rig, token)
+            : BethesdaViewerKfAnimationBinder.ParseAndBind(bytes, scene, asset.RelativePath);
         token.ThrowIfCancellationRequested();
         return result;
     }

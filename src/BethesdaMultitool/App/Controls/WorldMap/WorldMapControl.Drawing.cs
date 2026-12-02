@@ -85,9 +85,7 @@ public sealed partial class WorldMapControl
         {
             var spatialIndex = _state.GetOverviewIndex();
             EnsureMarkerIconSet(MapCanvas);
-            // Per-game icons (pre-tinted once per color scheme for the embedded set; raw atlas crops or
-            // null/glyph-only otherwise) + the game, so the renderer resolves each marker's type via
-            // MapMarkerCatalog and falls back to a type-distinct glyph dot when no art exists.
+            // Pass the active game with its bitmaps so every missing icon uses the matching catalog entry.
             var markerContext = new MarkerRenderContext(
                 _data.Game, GetMarkerDrawIcons(MapCanvas, _currentColorScheme));
             // Build the standalone world water layer once per worldspace (cheap guard); used as the water

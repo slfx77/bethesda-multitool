@@ -70,6 +70,7 @@ public sealed partial class DialogueAudioControl
         UpdateSpeechHeadSettingsControls();
         RuntimeLocalization.Set(_speechHeadSettingsStatus, TextBlock.TextProperty, "DialogueSpeech_HeadSettingsLoading");
         RuntimeLocalization.Set(_speechStatus, TextBlock.TextProperty, "DialogueSpeech_HeadSettingsLoading");
+        RestartSpeechWithHeadSettings();
         await TrackSourceWorkAsync(() => ReadSpeechHeadSettingsAsync(snapshot, path, request));
     }
 
@@ -103,6 +104,8 @@ public sealed partial class DialogueAudioControl
                     "DialogueSpeech_HeadSettingsFailed", exception.Message);
                 if (_speechSelection?.Records.Game == BethesdaGame.FalloutNewVegas)
                 {
+                    _speechHeadSettingsRequest = null;
+                    RestartSpeechWithHeadSettings();
                     RuntimeLocalization.Set(_speechStatus, TextBlock.TextProperty, "DialogueSpeech_HeadSettingsRequired");
                     ShowSourceDetails();
                 }

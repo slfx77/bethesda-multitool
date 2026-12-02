@@ -35,9 +35,9 @@ public sealed partial class WorldMapControl
 
         foreach (var marker in _state.FilteredMarkers)
         {
-            var rawType = marker.MarkerType.HasValue ? (int)marker.MarkerType.Value : 0;
+            var entry = MapMarkerCatalog.Resolve(_data.Game, (int?)marker.MarkerType);
             var iconAspect = 1f;
-            if (icons?.TryGetValue(rawType, out var icon) == true && icon.SizeInPixels.Height > 0)
+            if (icons?.TryGetValue(entry.RawValue, out var icon) == true && icon.SizeInPixels.Height > 0)
             {
                 iconAspect = (float)icon.SizeInPixels.Width / (float)icon.SizeInPixels.Height;
             }
@@ -45,21 +45,20 @@ public sealed partial class WorldMapControl
             var bounds = MapMarkerAutomationLayout.ResolveCanvasBounds(
                 marker.X, marker.Y, _zoom, _panOffset,
                 (float)MapCanvas.ActualWidth, (float)MapCanvas.ActualHeight,
-                metrics, iconAspect, hasIcon: icons?.ContainsKey(rawType) == true);
+                metrics, iconAspect, hasIcon: icons?.ContainsKey(entry.RawValue) == true);
             if (bounds is not { } visibleBounds)
             {
                 continue;
             }
 
-            var catalog = MapMarkerCatalog.Resolve(_data.Game, rawType);
             var name = string.IsNullOrWhiteSpace(marker.MarkerName)
-                ? catalog.DisplayName
+                ? entry.DisplayName
                 : marker.MarkerName!;
             entries.Add(new MapMarkerAutomationEntry(
                 marker,
                 new Rect(visibleBounds.X, visibleBounds.Y, visibleBounds.Width, visibleBounds.Height),
                 name,
-                catalog.DisplayName));
+                entry.DisplayName));
         }
 
         return entries;
@@ -160,13 +159,13 @@ internal readonly record struct MapMarkerAutomationKey(
     uint FormId,
     int XBits,
     int YBits,
-    int MarkerType)
+    int? MarkerType)
 {
     internal static MapMarkerAutomationKey From(PlacedReference marker) => new(
         marker.FormId,
         BitConverter.SingleToInt32Bits(marker.X),
         BitConverter.SingleToInt32Bits(marker.Y),
-        marker.MarkerType.HasValue ? (int)marker.MarkerType.Value : 0);
+        (int?)marker.MarkerType);
 }
 
 internal sealed class MapMarkerAutomationPeer(

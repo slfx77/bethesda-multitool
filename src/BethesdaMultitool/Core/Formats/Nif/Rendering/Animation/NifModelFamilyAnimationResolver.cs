@@ -23,7 +23,11 @@ internal sealed record NifModelFamilyAnimationAsset(
     string VirtualPath,
     string RelativePath,
     long Size,
-    string Source);
+    string Source)
+{
+    /// <summary>The exact companion packfile for a Skyrim clip.</summary>
+    internal NifModelFamilySkeletonAsset? HavokRig { get; init; }
+}
 
 /// <summary>
 ///     Deterministic external-animation catalog for a selected model. The catalog contains paths and
@@ -37,7 +41,15 @@ internal sealed record NifModelFamilyAnimationCatalog(
     NifModelFamilySkeletonAsset? Skeleton,
     IReadOnlyList<NifModelFamilyAnimationAsset> Animations,
     bool IsEnumerationTruncated,
-    string? Diagnostic);
+    string? Diagnostic)
+{
+    /// <summary>The preview successfully installed an original Skyrim BS83 skin rig.</summary>
+    internal bool HasOriginalSkyrimRig { get; init; }
+    internal bool SearchedOriginalSkyrimClips { get; init; }
+    internal bool CanDiscoverOriginalSkyrimClips => HasOriginalSkyrimRig && Skeleton is not null &&
+        !IsEnumerationTruncated && !SearchedOriginalSkyrimClips;
+    internal bool OriginalSkyrimBigEndian { get; init; }
+}
 
 /// <summary>The skin-node names read from the selected model.</summary>
 internal sealed record NifModelFamilyModelRig(IReadOnlyList<string> SkinBoneNames);

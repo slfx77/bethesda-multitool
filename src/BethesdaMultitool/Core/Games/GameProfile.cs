@@ -28,15 +28,14 @@ public enum MarkerArtStrategy
     GlyphOnly,
 
     /// <summary>
-    ///     FO3/FNV/FO4: white-silhouette art, tinted to the map color scheme at draw time. Direct DDS
-    ///     assets are loaded from the game archive when available; bundled PNGs are the fallback.
+    ///     The map tints monochrome art from the installed Fallout 3 and New Vegas DDS files and
+    ///     Fallout 4 interface movies to its color scheme. Missing art uses the catalog fallback.
     /// </summary>
     EmbeddedTinted,
 
     /// <summary>
-    ///     Oblivion/Skyrim/FO76: pre-styled per-type icons (drawn untinted). Oblivion's individual DDS
-    ///     assets can load directly from its game archive; SWF-only Skyrim/FO76 use the offline-rasterized
-    ///     bundled PNGs, which also keep asset-less memory dumps functional.
+    ///     The map preserves the colors of installed Oblivion DDS tiles and sprites from the Skyrim
+    ///     and Fallout 76 interface movies. Missing art uses the catalog fallback.
     /// </summary>
     EmbeddedColored
 }

@@ -172,6 +172,7 @@ public sealed partial class BethesdaSceneViewerControl : UserControl, IDisposabl
         _streamingGpuIdleDrainMilliseconds = 0;
         _streamingGpuIdleDrainSummaryLogged = false;
         _scene = scene;
+        dialogueFaceFramed = false;
         if (_inputTrace is not null) _traceSceneEpoch++;
         // A session may validate/materialize synchronously, but host promotion must wait until this
         // exact scene has survived command recording, submission, and Present at least once.
@@ -194,6 +195,7 @@ public sealed partial class BethesdaSceneViewerControl : UserControl, IDisposabl
             try
             {
                 _renderSession.SetScene(scene);
+                FrameDialogueIfAvailable();
             }
             catch (Exception ex)
             {
@@ -223,6 +225,7 @@ public sealed partial class BethesdaSceneViewerControl : UserControl, IDisposabl
             _scene?.Game ?? Core.Games.BethesdaGame.Unknown,
             _scene?.Purpose ?? BethesdaViewerScenePurpose.Unspecified,
             BethesdaViewerNativeSkyPolicy.ShouldUseDedicatedRawNifFraming(_scene));
+        FrameDialogueIfAvailable();
         _inputTrace?.Write("frame-scene-reset", new
         {
             reason = traceReason,

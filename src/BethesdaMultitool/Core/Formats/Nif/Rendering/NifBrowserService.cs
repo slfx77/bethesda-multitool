@@ -465,6 +465,7 @@ internal sealed class NifBrowserService : IDisposable
         bool collectBillboards = false)
     {
         var preparationInputs = new NifBrowserPreparationInputs();
+        var originalBigEndian = false;
         preparationInputs.AddPayload("primary", sourcePath ?? sourceLabel, null, nifData);
         if (modelFamilyRigInspector is not null) preparationInputs.Refuse();
         var externalGeometryResolutions = new List<NifExternalGeometryResolution>();
@@ -549,6 +550,11 @@ internal sealed class NifBrowserService : IDisposable
                         else
                         {
                             exportScene = reboundScene;
+                            modelFamilyAnimations = modelFamilyAnimations with
+                            {
+                                HasOriginalSkyrimRig = parsedNif is { BinaryVersion: NifVersions.Gamebryo202007, BsVersion: 83, UserVersion: 12 },
+                                OriginalSkyrimBigEndian = originalBigEndian
+                            };
                             Log.Info(
                                 "NifBrowserService: canonical rig for '{0}' applied: {1}",
                                 sourcePath ?? sourceLabel,
@@ -761,6 +767,7 @@ internal sealed class NifBrowserService : IDisposable
         }
 
         var (data, nif) = ParseAndConvert(nifData, _packedPlatform, out sourceIdentity);
+        originalBigEndian = sourceIdentity.ConvertedFromBigEndian;
         if (nif == null) return Finish(null);
         if (NifLittleEndianPackedGeometry.SkinnedFileRefusal(nif) is { } skinnedRefusal)
         {
@@ -1054,7 +1061,7 @@ internal sealed class NifBrowserService : IDisposable
     {
         ArgumentNullException.ThrowIfNull(asset);
         cancellationToken.ThrowIfCancellationRequested();
-        if (!IsSafeKfVirtualPath(asset.VirtualPath) ||
+        if (!IsSafeAnimationVirtualPath(asset.VirtualPath) ||
             string.IsNullOrWhiteSpace(asset.Source) ||
             asset.Size < 0 ||
             asset.Size > BethesdaViewerKfAnimationBinder.MaximumPayloadBytes)
@@ -1448,6 +1455,12 @@ internal sealed class NifBrowserService : IDisposable
             return _files.Use(files => files.EnumerateFilesBounded(prefix, maximumEntries));
         }
 
+        public GameFileEnumerationPage EnumerateFilesBounded(string? prefix, int maximumEntries, CancellationToken token)
+        {
+            token.ThrowIfCancellationRequested();
+            return _files.Use(files => files.EnumerateFilesBounded(prefix, maximumEntries, token));
+        }
+
         public void Dispose()
         {
             _files.Dispose();
@@ -1481,7 +1494,7 @@ internal sealed class NifBrowserService : IDisposable
     {
         var normalized = VfsPath.Normalize(virtualPath);
         if (_modelFamilyLooseRoot is null ||
-            !IsSafeKfVirtualPath(normalized))
+            !IsSafeAnimationVirtualPath(normalized))
         {
             throw new InvalidDataException("The selected KF path is not a safe loose-file path.");
         }
@@ -1521,9 +1534,12 @@ internal sealed class NifBrowserService : IDisposable
         return data;
     }
 
-    private static bool IsSafeKfVirtualPath(string path)
+    internal NifModelFamilyAnimationCatalog DiscoverAssetHavokAnimations(NifModelFamilyAnimationCatalog catalog,
+        CancellationToken token) => BethesdaMultitool.Core.AssetBrowse.AssetSkyrimHavokAnimations.Discover(_modelFamilyFiles, catalog, token);
+
+    private static bool IsSafeAnimationVirtualPath(string path)
     {
-        return IsSafeModelFamilyVirtualPath(path, ".kf");
+        return IsSafeModelFamilyVirtualPath(path, ".kf") || IsSafeModelFamilyVirtualPath(path, ".hkx");
     }
 
     private static bool IsSafeModelFamilyVirtualPath(string path, string extension)

@@ -30,6 +30,7 @@ internal sealed class BethesdaSceneViewerCamera
     private const float MinimumElevationDegrees = -89f;
     private const float MaximumElevationDegrees = 89f;
     private bool _automaticProjectedFraming;
+    private float? previousDialogueFov;
 
     private float _humanScale = 1f;
     private float _lastProjectedFramingAspect = float.NaN;
@@ -116,6 +117,11 @@ internal sealed class BethesdaSceneViewerCamera
         BethesdaViewerScenePurpose purpose = BethesdaViewerScenePurpose.Unspecified,
         bool dedicatedRawSky = false)
     {
+        if (previousDialogueFov is { } previous)
+        {
+            FieldOfViewRadians = previous;
+            previousDialogueFov = null;
+        }
         _scenePurpose = purpose;
         _humanScale = GameProfiles.HumanScaleFactor(game);
         if (!(_humanScale > 0f) || !float.IsFinite(_humanScale))
@@ -160,6 +166,20 @@ internal sealed class BethesdaSceneViewerCamera
             MinimumDistance);
     }
 
+    /// <summary>Stand at the actor viewer's established full-scene distance and aim at the selected base head.</summary>
+    internal bool FrameDialogue(BethesdaViewerBounds scene, DialogueFaceFraming face, BethesdaGame game)
+    {
+        Frame(scene, game, BethesdaViewerScenePurpose.NpcAppearance);
+        if (!face.TryLens(game, Distance, out var target, out var fov)) return false;
+        previousDialogueFov = FieldOfViewRadians;
+        FieldOfViewRadians = fov;
+        Target = target;
+        _framingRadius = face.Radius;
+        _sceneRadius += Vector3.Distance(scene.Center, target);
+        _automaticProjectedFraming = false;
+        return true;
+    }
+
     /// <summary>Fits a selected actor region while retaining the complete scene's depth range and geometry.</summary>
     /// <param name="sceneBounds">Complete posed bounds retained for the far depth range.</param>
     /// <param name="portraitBounds">The qualified regional camera fit.</param>
@@ -181,6 +201,34 @@ internal sealed class BethesdaSceneViewerCamera
         _lastProjectedFramingAspect = float.NaN;
         AzimuthDegrees = BethesdaActorPortraitPolicy.AzimuthDegrees;
         ElevationDegrees = 0f;
+    }
+
+    /// <summary>Frame a face-up rest pose using the standing portrait camera in the actor's own basis.</summary>
+    internal static BethesdaSceneViewerCameraFrame CreateSupinePortraitFrame(BethesdaViewerBounds scene,
+        BethesdaViewerBounds portrait, BethesdaGame game)
+    {
+        static BethesdaViewerBounds Upright(BethesdaViewerBounds bounds) => new(
+            new Vector3(bounds.Minimum.X, bounds.Minimum.Z, -bounds.Maximum.Y),
+            new Vector3(bounds.Maximum.X, bounds.Maximum.Z, -bounds.Minimum.Y));
+        static Vector3 ToWorld(Vector3 v) => new(v.X, -v.Z, v.Y);
+
+        var camera = new BethesdaSceneViewerCamera();
+        camera.FrameActorPortrait(Upright(scene), Upright(portrait), game);
+        var frame = camera.GetFrame(1f);
+        var eye = ToWorld(frame.Position);
+        var target = ToWorld(frame.Target);
+        var up = ToWorld(frame.Up);
+        var view = Matrix4x4.CreateLookAt(eye, target, up);
+        return frame with
+        {
+            View = view,
+            ViewProjection = view * frame.Projection,
+            Position = eye,
+            Target = target,
+            Up = up,
+            Forward = ToWorld(frame.Forward),
+            Right = ToWorld(frame.Right)
+        };
     }
 
     internal void Orbit(Vector2 pixelDelta)

@@ -46,6 +46,21 @@ public sealed class Havok2010PackfileReaderTests
         Assert.Equal(5, file.Objects.Length);
     }
 
+    [Fact]
+    public void XboxAnimationUsesBigEndianEnvelopeAndLeavesPackedSplineBytesInSourceOrder()
+    {
+        var fixture = Fixture.Create(bigEndian: true);
+        var token = TestContext.Current.CancellationToken;
+        var file = Havok2010PackfileReader.ReadAssetAnimation(fixture.Bytes, true, token);
+        var animation = Assert.Single(file.SplineAnimations);
+        Assert.Equal(1.5f, animation.Duration);
+        Assert.Equal(new uint[] { 0, 12 }, animation.BlockOffsets.ToArray());
+        Assert.Equal(Enumerable.Range(0, 24).Select(x => (byte)x), animation.Data);
+        var rig = Assert.Single(file.Skeletons);
+        Assert.Equal(new short[] { -1, 0 }, rig.ParentIndices.ToArray());
+        Assert.Throws<NotSupportedException>(() => Havok2010PackfileReader.ReadAssetAnimation(fixture.Bytes, false, token));
+    }
+
     /// <summary>Checks that rejects unsupported profile before object reads.</summary>
     [Theory]
     [InlineData(12, 9)]

@@ -2,7 +2,6 @@ using BethesdaMultitool.Core.Actors.Dialogue;
 using BethesdaMultitool.Core.AssetBrowse;
 using BethesdaMultitool.Core.Assets;
 using BethesdaMultitool.Core.Diagnostics;
-using BethesdaMultitool.Core.Formats.FaceGen.Tri;
 using BethesdaMultitool.Core.Formats.Esm.Models.Records.Quest;
 using BethesdaMultitool.Core.Formats.Nif.Rendering.Npc;
 using BethesdaMultitool.Core.Formats.Nif.Rendering.NpcAssembly;
@@ -37,6 +36,7 @@ public sealed partial class DialogueAudioControl
         HorizontalContentAlignment = HorizontalAlignment.Stretch,
         VerticalContentAlignment = VerticalAlignment.Stretch
     };
+    private uint? _responseSpeakerIdle;
     private LoadOrderSelectionView? _speechSelection;
     private string? _speechPrimaryPath;
     private string? _speechDataDirectory;
@@ -122,7 +122,7 @@ public sealed partial class DialogueAudioControl
     }
 
     /// <summary>Adds a virtualized speaker selector and a lazily created native actor surface.</summary>
-    private void InitializeSpeechControls(StackPanel body)
+    private void InitializeSpeechControls()
     {
         RuntimeLocalization.Set(_speakers, ComboBox.HeaderProperty, "DialogueSpeech_Speaker");
         RuntimeLocalization.Set(_speakers, AutomationProperties.NameProperty, "DialogueSpeech_Speaker");
@@ -131,9 +131,6 @@ public sealed partial class DialogueAudioControl
         AutomationProperties.SetAutomationId(_speechStatus, "DialogueSpeech.Status");
         AutomationProperties.SetAutomationId(_speechHost, "DialogueSpeech.Actor");
         _speakers.SelectionChanged += Speaker_Changed;
-        body.Children.Add(_speakers);
-        body.Children.Add(_speechHost);
-        body.Children.Add(_speechStatus);
     }
 
     /// <summary>Captures the same explicit original sources as the selected INFO and actor records.</summary>
@@ -333,13 +330,11 @@ public sealed partial class DialogueAudioControl
         }
         if (_speechSelection?.Records.Game is BethesdaGame.Fallout3 or BethesdaGame.FalloutNewVegas &&
             _falloutSpeakersGeneration != generation) { return; }
+        var fallout = _speechSelection?.Records.Game is BethesdaGame.Fallout3 or BethesdaGame.FalloutNewVegas;
+        string? facialIssue = null;
         if (_speechSelection?.Records.Game == BethesdaGame.FalloutNewVegas && _speechHeadSettingsInvalid)
-        {
-            RuntimeLocalization.Set(_speechStatus, TextBlock.TextProperty, _speechHeadSettingsRequest is null
+            facialIssue = Strings.Get(_speechHeadSettingsRequest is null
                 ? "DialogueSpeech_HeadSettingsRequired" : "DialogueSpeech_HeadSettingsLoading");
-            ShowSourceDetails();
-            return;
-        }
         var isFuz = DialogueAudioPayload.IsFuz(candidate.Audio.Path);
         var embeddedTimeline = _preparedEmbeddedLipGeneration == generation ? _preparedEmbeddedLip : null;
         if (isFuz && _preparedEmbeddedLipGeneration == generation && _preparedEmbeddedLipError is { } error)
@@ -358,11 +353,15 @@ public sealed partial class DialogueAudioControl
             _speakers.SelectedItem is not DialogueSpeakerOption speaker) return;
         if (!isFuz && candidate.LipCompanions.Count != 1)
         {
-            RuntimeLocalization.Set(_speechStatus, TextBlock.TextProperty,
-                candidate.LipCompanions.Count == 0 ? "DialogueLip_Missing" : "DialogueLip_Ambiguous",
-                candidate.LipCompanions.Count);
-            ShowSourceDetails();
-            return;
+            var message = candidate.LipCompanions.Count == 0 ? Strings.Get("DialogueLip_Missing")
+                : Strings.GetFormat("DialogueLip_Ambiguous", candidate.LipCompanions.Count);
+            if (!fallout)
+            {
+                _speechStatus.Text = message;
+                ShowSourceDetails();
+                return;
+            }
+            facialIssue ??= message;
         }
 
         var request = CancellationTokenSource.CreateLinkedTokenSource(_lifetime.Token, snapshot.CancellationToken);
@@ -371,7 +370,7 @@ public sealed partial class DialogueAudioControl
         RuntimeLocalization.Set(_speechStatus, TextBlock.TextProperty, "DialogueSpeech_Preparing");
         _ = TrackSourceWorkAsync(() => PrepareSpeechAsync(snapshot, candidate, generation, epoch,
             selection, primaryPath, _speechDataDirectory, speaker.FormId, _speechDeclaredSpeaker,
-            _speechInfoIdentity, _speechResolver, embeddedTimeline,
+            _speechInfoIdentity, _speechResolver, embeddedTimeline, _responseSpeakerIdle, facialIssue,
             selection.Records.Game == BethesdaGame.FalloutNewVegas ? _speechHeadSettings : null, request));
     }
 
@@ -379,7 +378,7 @@ public sealed partial class DialogueAudioControl
     private async Task PrepareSpeechAsync(BrowserSnapshot snapshot, DialogueAudioCandidate candidate,
         int generation, long epoch, LoadOrderSelectionView selection, string primaryPath,
         string? dataDirectory, uint speakerFormId, uint? declaredSpeaker, DialogueAudioIdentity? responseIdentity,
-        Task<NpcAppearanceResolver>? resolverTask, LipTimeline? embeddedTimeline,
+        Task<NpcAppearanceResolver>? resolverTask, LipTimeline? embeddedTimeline, uint? responseSpeakerIdle, string? facialIssue,
         FnvSpeechHeadSettings? headSettings, CancellationTokenSource request)
     {
         var token = request.Token;
@@ -401,10 +400,19 @@ public sealed partial class DialogueAudioControl
                 ActorSpeechScenePreparation.ValidateOriginalSkyrimVoice(candidate, responseIdentity, speakerFormId,
                     declaredSpeaker, resolver.GetOriginalSkyrimSpeechVoice(speakerFormId, selection));
             }
-            var timeline = DialogueAudioPayload.IsFuz(candidate.Audio.Path)
-                ? embeddedTimeline ?? throw new InvalidOperationException(Strings.Get("DialogueLip_FuzEmpty"))
-                : await Task.Run(() => DialogueLipInspector.ReadTimeline(source,
-                    candidate.LipCompanions[0], token), token);
+            LipTimeline? timeline = embeddedTimeline;
+            if (!originalSkyrim && facialIssue is null)
+            {
+                try
+                {
+                    timeline = await Task.Run(() => DialogueLipInspector.ReadTimeline(source, candidate.LipCompanions[0], token), token);
+                }
+                catch (Exception failure) when (selection.Records.Game is (BethesdaGame.Fallout3 or BethesdaGame.FalloutNewVegas) &&
+                    DialogueActorPreview.IsFacialDataFailure(failure))
+                {
+                    facialIssue = Strings.GetFormat("DialogueLip_ReadFailed", failure.Message);
+                }
+            }
             var assets = await Task.Run(() => AssetSourceDiscovery.Discover(
                 dataDirectory is null ? primaryPath : Path.Combine(dataDirectory, Path.GetFileName(primaryPath)),
                 selection.Order.Entries.Select(entry => entry.Path), includeLooseFiles: true,
@@ -415,51 +423,59 @@ public sealed partial class DialogueAudioControl
                 : await NpcBrowserWorkflowService.CreateFromSelectedViewAsync(
                     selection, primaryPath, assets, cancellationToken: token);
             if (service is null) throw new InvalidOperationException(Strings.Get("DialogueSpeech_NoActorSource"));
-            var prepared = await Task.Run(() => service.BuildSpeechViewerScene(speakerFormId, epoch,
-                FaceGenMorphNamePolicy.Fallout3NewVegasEeCompatibility, cancellationToken: token,
-                selectedSources: selection), token)
-                ?? throw new InvalidOperationException(Strings.Get("DialogueSpeech_NoActorSource"));
-            var playback = await Task.Run(() =>
-            {
-                if (originalSkyrim) prepared.ValidateOriginalSkyrimTimeline(timeline, token);
-                return ActorSpeechPlayback.Prepare(epoch, selection, timeline, prepared,
-                    SpeechPreviewUpdatesPerSecond, token, headSettings: headSettings);
-            }, token);
+            var prepared = await Task.Run(() => DialogueActorPreview.Prepare(service, selection, assets.MeshPlan,
+                speakerFormId, epoch, timeline, responseSpeakerIdle, headSettings, SpeechPreviewUpdatesPerSecond, facialIssue, token), token);
             token.ThrowIfCancellationRequested();
             if (!IsSpeechCurrent(snapshot, generation, epoch)) return;
 
             if (_speechViewer is null)
             {
-                _speechViewer = new BethesdaSceneViewerControl();
+                _speechViewer = new BethesdaSceneViewerControl { UsesDialogueTransport = true };
                 _speechViewer.AttachRenderSession(new BethesdaViewerRenderSession12());
                 _speechHost.Content = _speechViewer;
             }
             _speechHost.Visibility = Visibility.Visible;
             _speechViewer.SetScene(prepared.Scene);
             var lastAudioPosition = TimeSpan.Zero;
-            _speechViewer.AttachSpeechPlayback(prepared.Scene, playback, prepared.Bindings,
-                () =>
+            TimeSpan? AudioPosition()
+            {
+                if (!IsSpeechCurrent(snapshot, generation, epoch)) return null;
+                if (_nativeSession.Player is { } player)
                 {
-                    if (!IsSpeechCurrent(snapshot, generation, epoch)) return null;
-                    // Shared may replace its native player during same-source recovery. Hold the last observed
-                    // audio position until the replacement exists; never extrapolate a second clock.
-                    if (_nativeSession.Player is { } player)
-                    {
-                        var revision = transport.Revision;
-                        var state = player.PlaybackSession.PlaybackState;
-                        transport.ObservePlayback(state == MediaPlaybackState.Playing,
-                            state == MediaPlaybackState.Paused, revision);
-                        lastAudioPosition = player.PlaybackSession.Position;
-                    }
-                    return lastAudioPosition;
-                }, prepared.HeadTarget, transport);
+                    var revision = transport.Revision;
+                    var state = player.PlaybackSession.PlaybackState;
+                    transport.ObservePlayback(state == MediaPlaybackState.Playing, state == MediaPlaybackState.Paused, revision);
+                    lastAudioPosition = player.PlaybackSession.Position;
+                }
+                return lastAudioPosition;
+            }
+            void ReportIssue(string detail)
+            {
+                if (!IsSpeechCurrent(snapshot, generation, epoch)) return;
+                _speechStatus.Text = detail;
+                ShowSourceDetails();
+            }
             UpdateSpeechPresentation();
-            RuntimeLocalization.Set(_speechStatus, TextBlock.TextProperty,
-                originalSkyrim ? "DialogueSpeech_SkyrimReady" :
-                    prepared.HeadTarget is null ? "DialogueSpeech_Ready" :
-                    headSettings is null ? "DialogueSpeech_HeadReady" : "DialogueSpeech_HeadSettingsReady",
-                SpeechPreviewUpdatesPerSecond, playback.SpeechDelay.Value,
-                string.Join(Environment.NewLine, prepared.Issues));
+            if (prepared.Face is { } face && prepared.Playback is { } playback)
+            {
+                var statusKey = (originalSkyrim, face.HeadTarget is not null, headSettings is not null) switch
+                {
+                    (true, _, _) => "DialogueSpeech_SkyrimReady",
+                    (_, false, _) => "DialogueSpeech_Ready",
+                    (_, _, false) => "DialogueSpeech_HeadReady",
+                    _ => "DialogueSpeech_HeadSettingsReady"
+                };
+                RuntimeLocalization.Set(_speechStatus, TextBlock.TextProperty, statusKey,
+                    SpeechPreviewUpdatesPerSecond, playback.SpeechDelay.Value, string.Join(Environment.NewLine, face.Issues));
+                _speechViewer.AttachSpeechPlayback(prepared.Scene, playback, face.Bindings, AudioPosition,
+                    face.HeadTarget, transport, prepared.Idle, originalSkyrim ? null : ReportIssue);
+            }
+            else
+            {
+                if (prepared.FacialIssue is { } detail) ReportIssue(detail);
+                if (prepared.Idle is { } idle)
+                    _speechViewer.AttachResponseIdle(prepared.Scene, idle, AudioPosition, transport, ReportIssue);
+            }
         }
         catch (OperationCanceledException)
         {
@@ -518,7 +534,7 @@ public sealed partial class DialogueAudioControl
             var scene = composed.Scene ?? throw new InvalidOperationException(Strings.Get("DialogueSpeech_NoActorSource"));
             if (_speechViewer is null)
             {
-                _speechViewer = new BethesdaSceneViewerControl();
+                _speechViewer = new BethesdaSceneViewerControl { UsesDialogueTransport = true };
                 _speechViewer.AttachRenderSession(new BethesdaViewerRenderSession12());
                 _speechHost.Content = _speechViewer;
             }
@@ -597,6 +613,9 @@ public sealed partial class DialogueAudioControl
     private void ClearSpeechContext()
     {
         RetireSpeech();
+        _cancelPictureRequest?.Invoke();
+        _cancelPictureRequest = null;
+        _picturePresenter.Set(null);
         _speechContextEpoch++;
         var contextRequest = _speechContextRequest;
         _speechContextRequest = null;
@@ -605,6 +624,7 @@ public sealed partial class DialogueAudioControl
         _speechInfoIdentity = null;
         _speechDeclaredSpeaker = null;
         _speechSelectedInfo = null;
+        _responseSpeakerIdle = null;
         _speechChosenSpeaker = null;
         _falloutSpeakersGeneration = -1;
         _speechSelection = null;
@@ -624,8 +644,12 @@ public sealed partial class DialogueAudioControl
     }
 
     /// <summary>A collapsed response or hidden destination must not keep rendering.</summary>
-    private void UpdateSpeechPresentation() => _speechViewer?.SetPresentationActive(
-        _speechPresentationActive && _expander.IsExpanded && _speechHost.Visibility == Visibility.Visible);
+    private void UpdateSpeechPresentation()
+    {
+        var active = _speechPresentationActive && _expander.IsExpanded;
+        _speechViewer?.SetPresentationActive(active && _speechHost.Visibility == Visibility.Visible);
+        _picturePresenter.SetPresentationActive(active);
+    }
 
     /// <summary>Disposes the native surface after outstanding preparations have drained.</summary>
     private void DisposeSpeechControls()

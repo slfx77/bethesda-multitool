@@ -166,7 +166,7 @@ internal static class DdxBatchHelper
                 var input = await File.ReadAllBytesAsync(source, token);
                 return Ps3TextureContainer.IsContainer(input)
                     ? (Ps3TextureContainer.Rebuild(input), true)
-                    : (new DdxParser(false).ConvertDdxToDds(input), false);
+                    : (DdxConverter.ConvertXbox(input), SkyrimXboxDdx.IsVersionFive(input));
             }
             catch (NotSupportedException ex) { Report(source, "UNSUPPORTED", ex.Message); }
             catch (Exception ex) when (ex is not OperationCanceledException) { Report(source, "FAIL", ex.Message); }

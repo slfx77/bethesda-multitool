@@ -235,7 +235,7 @@ public static class GameProfiles
                 MasterFileHints = ["Oblivion"],
                 HasMapMarkers = true,
                 MarkerArt = MarkerArtStrategy
-                    .EmbeddedColored, // parchment-tile icons from menus\map\world (oblivion_marker_NN.png)
+                    .EmbeddedColored, // parchment DDS tiles from textures\menus\map\world
                 MarkerIconScale = 1.5f, // 32×32 parchment tiles render small at 1.0; match Skyrim's detailed-icon scale
                 // At zoom-to-fit the parchment tiles otherwise cover a disproportionate share of
                 // Cyrodiil. Grow them back to the existing 1.5× size by the ordinary detail zoom.
@@ -301,7 +301,7 @@ public static class GameProfiles
                 HasRecordVersionTrailer = true,
                 MasterFileHints = ["Skyrim"],
                 HasMapMarkers = true,
-                MarkerArt = MarkerArtStrategy.EmbeddedColored, // icons extracted from map.swf (skyrim_marker_NN.png)
+                MarkerArt = MarkerArtStrategy.EmbeddedColored, // authored sprites from map.swf
                 MarkerIconScale = 1.5f, // map.swf icons are taller/finer than FNV's bold silhouettes
                 HasWorldspaceDefaultWaterHeight = true,
                 HasModernWeatherLayout = true,
@@ -321,7 +321,7 @@ public static class GameProfiles
                 MasterFileHints = ["Fallout4"],
                 HasMapMarkers = true,
                 MarkerArt = MarkerArtStrategy
-                    .EmbeddedTinted, // white silhouettes from MapMarkers.swf (fo4_marker_NN.png)
+                    .EmbeddedTinted, // white sprites from Pipboy_MapPage.swf, then MapMarkers.swf
                 HasWorldspaceDefaultWaterHeight = true,
                 HasModernWeatherLayout = true,
                 ImageSpaceFamily = ImageSpaceModernFamily.Fallout4,

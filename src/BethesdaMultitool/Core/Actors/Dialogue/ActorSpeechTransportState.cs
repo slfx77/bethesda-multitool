@@ -7,6 +7,9 @@ internal sealed class ActorSpeechTransportState
     private long _revision;
     private bool _resumeArmed;
 
+    /// <summary>An assigned body idle stays at actor rest until native playback or a deliberate seek.</summary>
+    internal bool SamplesResponseIdle { get; private set; }
+
     /// <summary>Whether this opening must show authored rest rather than the sample at audio zero.</summary>
     internal bool IsStopped { get; private set; }
 
@@ -23,6 +26,7 @@ internal sealed class ActorSpeechTransportState
         if (IsRetired) return;
         Interlocked.Increment(ref _revision);
         IsStopped = true;
+        SamplesResponseIdle = false;
         _resumeArmed = isPaused;
     }
 
@@ -32,6 +36,7 @@ internal sealed class ActorSpeechTransportState
         if (IsRetired) return;
         Interlocked.Increment(ref _revision);
         IsStopped = false;
+        SamplesResponseIdle = true;
         _resumeArmed = false;
     }
 
@@ -41,7 +46,12 @@ internal sealed class ActorSpeechTransportState
     /// <param name="revision">The intent revision captured before reading that native state.</param>
     internal void ObservePlayback(bool isPlaying, bool isPaused, long revision)
     {
-        if (IsRetired || !IsStopped || revision != Revision) return;
+        if (IsRetired || revision != Revision) return;
+        if (!IsStopped)
+        {
+            if (isPlaying) SamplesResponseIdle = true;
+            return;
+        }
         if (isPaused)
         {
             _resumeArmed = true;
@@ -50,6 +60,7 @@ internal sealed class ActorSpeechTransportState
         {
             Interlocked.Increment(ref _revision);
             IsStopped = false;
+            SamplesResponseIdle = true;
             _resumeArmed = false;
         }
     }
@@ -59,6 +70,7 @@ internal sealed class ActorSpeechTransportState
     {
         Interlocked.Increment(ref _revision);
         IsRetired = true;
+        SamplesResponseIdle = false;
         IsStopped = true;
         _resumeArmed = false;
     }

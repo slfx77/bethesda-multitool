@@ -1,3 +1,4 @@
+using BethesdaMultitool.Core.Formats.Ddx;
 using DDXConv;
 using Slfx77.Multitool.Media.Images;
 
@@ -28,7 +29,7 @@ internal sealed class NifTextureCodec : INifTextureCodec
     {
         ArgumentNullException.ThrowIfNull(ddx);
         ArgumentNullException.ThrowIfNull(diagnostics);
-        return new DdxParser().ConvertDdxToDds(ddx, new ConversionOptions { Diagnostics = diagnostics });
+        return DdxConverter.ConvertXbox(ddx, new ConversionOptions { Diagnostics = diagnostics });
     }
 
     /// <inheritdoc />

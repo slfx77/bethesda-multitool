@@ -83,82 +83,48 @@ public sealed class ArchiveFirstMapMarkerIconProviderTests
     public void Resolve_UsesArchiveFirst_AndCachesExtraction()
     {
         var archiveCalls = 0;
-        var embeddedCalls = 0;
         var archiveBytes = new byte[] { 1, 2, 3 };
-        using var provider = new ArchiveFirstMapMarkerIconProvider(
-            BethesdaGame.FalloutNewVegas,
-            path =>
-            {
-                archiveCalls++;
-                Assert.Equal(@"textures\interface\icons\world map\icon_map_city.dds", path);
-                return archiveBytes;
-            },
-            _ =>
-            {
-                embeddedCalls++;
-                return new byte[] { 9 };
-            });
-        var entry = MapMarkerCatalog.Resolve(BethesdaGame.FalloutNewVegas, 1);
-
-        var first = provider.Resolve(entry, payload => payload.Source.ToString());
-        var second = provider.Resolve(entry, payload => payload.Source.ToString());
-
-        Assert.Equal(nameof(MapMarkerIconPayloadSource.GameArchive), first);
-        Assert.Equal(first, second);
-        Assert.Equal(1, archiveCalls);
-        Assert.Equal(0, embeddedCalls);
-    }
-
-    [Fact]
-    public void Resolve_FallsBackToEmbedded_WhenArchiveDdsCannotMaterialize()
-    {
-        var order = new List<MapMarkerIconPayloadSource>();
-        var embeddedCalls = 0;
-        using var provider = new ArchiveFirstMapMarkerIconProvider(
-            BethesdaGame.Fallout3,
-            _ => new byte[] { 1 },
-            _ =>
-            {
-                embeddedCalls++;
-                return new byte[] { 2 };
-            });
-        var entry = MapMarkerCatalog.Resolve(BethesdaGame.Fallout3, 1);
-
-        var result = provider.Resolve(entry, payload =>
+        using var provider = new ArchiveFirstMapMarkerIconProvider(BethesdaGame.FalloutNewVegas, path =>
         {
-            order.Add(payload.Source);
-            return payload.Source == MapMarkerIconPayloadSource.GameArchive ? null : "loaded";
+            archiveCalls++;
+            Assert.Equal(@"textures\interface\icons\world map\icon_map_city.dds", path);
+            return archiveBytes;
         });
-
-        Assert.Equal("loaded", result);
-        Assert.Equal(
-            [MapMarkerIconPayloadSource.GameArchive, MapMarkerIconPayloadSource.EmbeddedFallback],
-            order);
-        Assert.Equal(1, embeddedCalls);
+        var entry = MapMarkerCatalog.Resolve(BethesdaGame.FalloutNewVegas, 1);
+        Assert.Same(archiveBytes, provider.Resolve(entry, value => value.Bytes));
+        Assert.Same(archiveBytes, provider.Resolve(entry, value => value.Bytes));
+        Assert.Equal(1, archiveCalls);
     }
 
-    [Fact]
-    public void Resolve_Fo76UsesColoredEmbeddedPayload_WithoutArchiveRead()
+    [Theory]
+    [InlineData(BethesdaGame.Fallout3)]
+    [InlineData(BethesdaGame.FalloutNewVegas)]
+    [InlineData(BethesdaGame.Oblivion)]
+    public void Resolve_LeavesMissingOrUndecodableDirectDdsToGlyph(BethesdaGame game)
     {
-        var archiveCalls = 0;
-        using var provider = new ArchiveFirstMapMarkerIconProvider(
-            BethesdaGame.Fallout76,
-            _ =>
-            {
-                archiveCalls++;
-                return new byte[] { 1 };
-            },
-            _ => new byte[] { 2 });
+        var entry = MapMarkerCatalog.Resolve(game, 1);
+        foreach (var bytes in new byte[]?[] { null, [1] })
+        {
+            using var provider = new ArchiveFirstMapMarkerIconProvider(game, _ => bytes);
+            Assert.Null(provider.Resolve<string>(entry, _ => null));
+        }
+    }
 
-        var payload = provider.Resolve(
-            MapMarkerCatalog.Resolve(BethesdaGame.Fallout76, 0),
-            candidate => candidate);
-
-        Assert.NotNull(payload);
-        Assert.Equal(MapMarkerIconPayloadSource.EmbeddedFallback, payload.Source);
-        Assert.Equal(MapMarkerIconPayloadFormat.Png, payload.Format);
-        Assert.Equal(0, archiveCalls);
-        Assert.False(GameProfiles.For(BethesdaGame.Fallout76).MarkersAreTinted);
+    [Theory]
+    [InlineData(false)]
+    [InlineData(true)]
+    public void LaterSourceSuppliesMissingOrUnreadableDds(bool firstContainsBadData)
+    {
+        var reads = 0;
+        using var provider = new ArchiveFirstMapMarkerIconProvider(BethesdaGame.FalloutNewVegas,
+            _ => firstContainsBadData ? [1] : null,
+            _ => { reads++; return [2]; });
+        var entry = MapMarkerCatalog.Resolve(BethesdaGame.FalloutNewVegas, 1);
+        for (var i = 0; i < 2; i++)
+        {
+            Assert.Equal("good", provider.Resolve(entry, payload => payload.Bytes[0] == 2 ? "good" : null));
+        }
+        Assert.Equal(1, reads);
     }
 
     [Fact]

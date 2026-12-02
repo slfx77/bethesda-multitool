@@ -106,6 +106,7 @@ internal sealed class SkyrimDialogueExtractor : IDialogueExtractor
         var emotionValue = 0;
         byte responseNumber = 0;
         uint? soundFormId = null;
+        var currentResponseIndex = -1;
         var pendingConditionIndex = -1;
 
         foreach (var sub in subs)
@@ -147,6 +148,7 @@ internal sealed class SkyrimDialogueExtractor : IDialogueExtractor
 
                     break;
                 case "TRDT" when sub.Data.Length >= 16:
+                    currentResponseIndex = -1;
                     emotionType = BinaryUtils.ReadUInt32(sub.Data, 0, isBigEndian);
                     emotionValue = BinaryUtils.ReadInt32(sub.Data, 4, isBigEndian);
                     responseNumber = sub.Data[12];
@@ -164,8 +166,17 @@ internal sealed class SkyrimDialogueExtractor : IDialogueExtractor
                         ResponseNumber = haveTrdt ? responseNumber : (byte)0,
                         SoundFormId = haveTrdt && soundFormId is > 0 ? soundFormId : null
                     });
+                    currentResponseIndex = haveTrdt ? responses.Count - 1 : -1;
                     haveTrdt = false;
                     soundFormId = null;
+                    break;
+                case "SNAM" or "LNAM" when sub.Data.Length == 4 && currentResponseIndex >= 0:
+                    var idle = BinaryUtils.ReadUInt32(sub.Data, 0, isBigEndian);
+                    uint? idleFormId = idle == 0 ? null : idle;
+                    var response = responses[currentResponseIndex];
+                    responses[currentResponseIndex] = sub.Signature == "SNAM"
+                        ? response with { SpeakerAnimationFormId = idleFormId }
+                        : response with { ListenerAnimationFormId = idleFormId };
                     break;
                 case "CTDA" when sub.Data.Length == 32:
                     ParseCondition(sub.Data, isBigEndian, conditions, conditionFunctions,

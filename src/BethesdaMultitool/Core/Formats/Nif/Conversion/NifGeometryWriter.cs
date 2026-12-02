@@ -17,7 +17,7 @@ internal static class NifGeometryWriter
     ///     If triangles is provided, triangles are written for NiTriShapeData (converted from NiSkinPartition strips).
     /// </summary>
     internal static int WriteExpandedGeometryBlock(byte[] input, byte[] output, int outPos, BlockInfo block,
-        PackedGeometryData packedData, ushort[]? vertexMap, ushort[]? triangles)
+        PackedGeometryData packedData, ushort[]? vertexMap, ushort[]? triangles, bool hasMaterialCrc = false)
     {
         var srcPos = block.DataOffset;
 
@@ -64,6 +64,14 @@ internal static class NifGeometryWriter
         BinaryPrimitives.WriteUInt16LittleEndian(output.AsSpan(outPos), newBsDataFlags);
         srcPos += 2;
         outPos += 2;
+
+        if (hasMaterialCrc)
+        {
+            BinaryPrimitives.WriteUInt32LittleEndian(output.AsSpan(outPos),
+                BinaryPrimitives.ReadUInt32BigEndian(input.AsSpan(srcPos)));
+            srcPos += 4;
+            outPos += 4;
+        }
 
         // hasNormals - set to 1 if we have normals from packed data
         var origHasNormals = input[srcPos++];

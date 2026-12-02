@@ -62,6 +62,9 @@ internal sealed class NifConversionState
     /// <summary>Original string count (before adding new strings).</summary>
     public int OriginalStringCount;
 
+    internal Dictionary<int, int> SkyrimXboxGeometryToPacked { get; } = [];
+    internal HashSet<int> SkyrimXboxShapeBlocks { get; } = [];
+
     public NifConversionState()
     {
         Schema = NifSchema.LoadEmbedded();
@@ -102,6 +105,8 @@ internal sealed class NifConversionState
         NewStrings.Clear();
         NodeNameStringIndices.Clear();
         OriginalStringCount = 0;
+        SkyrimXboxGeometryToPacked.Clear();
+        SkyrimXboxShapeBlocks.Clear();
     }
 
     /// <summary>

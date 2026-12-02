@@ -80,8 +80,8 @@ internal static class NifSkinPartitionExpander
                     return null;
                 }
 
-                _ = reader.ReadByte(); // LOD Level
-                _ = reader.ReadByte(); // Global VB
+                partition.LodLevel = reader.ReadByte();
+                partition.GlobalVertexBuffer = reader.ReadByte();
             }
         }
 
@@ -407,6 +407,7 @@ internal static class NifSkinPartitionExpander
         size += 1; // HasBoneIndices
         // Bone indices are always included in expansion
         size += p.NumVertices * p.NumWeightsPerVertex; // BoneIndices (bytes)
+        if (p.LodLevel.HasValue) size += 2;
 
         return size;
     }
@@ -485,6 +486,12 @@ internal static class NifSkinPartitionExpander
         outPos = WriteStripLengthsArray(partition.StripLengths, output, outPos);
         outPos = WriteFacesSection(partition, output, outPos);
         outPos = WriteBoneIndicesSection(partition, packedData, output, outPos, packedVertexOffset);
+
+        if (partition.LodLevel is byte level)
+        {
+            output[outPos++] = level;
+            output[outPos++] = partition.GlobalVertexBuffer;
+        }
 
         // Always advance packed vertex offset — packed data stores ALL partitions' vertices contiguously
         packedVertexOffset += partition.NumVertices;
@@ -827,6 +834,8 @@ internal static class NifSkinPartitionExpander
         public ushort[][] Strips { get; set; } = []; // For strip data
         public ushort[,]? Triangles { get; set; } // For triangle data [numTris, 3]
         public bool HasBoneIndices { get; set; }
+        internal byte? LodLevel { get; set; }
+        internal byte GlobalVertexBuffer { get; set; }
         public byte[,]? BoneIndices { get; set; } // [numVerts, numWeightsPerVertex]
     }
 

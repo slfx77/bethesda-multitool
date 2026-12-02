@@ -1549,6 +1549,7 @@
   <data name="Dialogue_Provenance_Status_CompressedRecord" xml:space="preserve"><value>The INFO record at that place is compressed</value></data>
   <data name="Dialogue_Provenance_Status_NoScriptSubrecords" xml:space="preserve"><value>The INFO record at that place has no result script</value></data>
   <data name="Dialogue_Provenance_Status_Recovered" xml:space="preserve"><value>Recovered from the plugin's bytes in the dump</value></data>
+  <data name="Dialogue_ChooseResponsePart" xml:space="preserve"><value>Choose a response part</value></data>
   <data name="Dialogue_Play" xml:space="preserve"><value>Play this response</value></data>
   <data name="Dialogue_OrderInfo.[using:Microsoft.UI.Xaml.Automation]AutomationProperties.Name" xml:space="preserve"><value>About this list</value></data>
   <data name="PapyrusScripts_ScriptsSection" xml:space="preserve"><value>Papyrus Scripts</value></data>
@@ -4492,7 +4493,7 @@ Creature type: {3}</value></data>
   <data name="RedguardActor_NoPlayableGroups" xml:space="preserve"><value>No playable animation groups.</value></data>
   <data name="Viewer_ModelFamilyLoading" xml:space="preserve"><value>Loading {0}…</value></data>
   <data name="Viewer_ModelFamilyFailed" xml:space="preserve"><value>Animation could not be loaded: {0}</value></data>
-  <data name="Cli_ModelNative_Animation" xml:space="preserve"><value>Exact KF path from the NIF model's catalog, relative to the source or model family</value></data>
+  <data name="Cli_ModelNative_Animation" xml:space="preserve"><value>Exact KF or HKX path from the NIF model's catalog, relative to the source or model family</value></data>
   <data name="Cli_ModelNative_StaticGeometry" xml:space="preserve"><value>Standalone Starfield geometry supports static capture only. Omit the animation, clip and time options.</value></data>
   <data name="Cli_ModelNative_Time" xml:space="preserve"><value>Native material-controller time in seconds (default 0); with --animation, also samples the selected clip within its duration</value></data>
   <data name="Cli_ModelNative_Clip" xml:space="preserve"><value>Zero-based accepted sequence within the KF (default 0; requires --animation)</value></data>
@@ -4532,7 +4533,7 @@ Creature type: {3}</value></data>
 Pitch {1:G9}; roll {2:G9}; yaw {3:G9}
 SHA-256 {4}</value></data>
   <data name="DialogueSpeech_HeadSettingsFailed" xml:space="preserve"><value>Head-motion settings could not be loaded: {0}</value></data>
-  <data name="DialogueSpeech_HeadSettingsRequired" xml:space="preserve"><value>Apply a valid INI file or use the original defaults to resume the actor preview. Audio remains available.</value></data>
+  <data name="DialogueSpeech_HeadSettingsRequired" xml:space="preserve"><value>Apply a valid INI file or use the original defaults to resume facial playback.</value></data>
   <data name="DialogueSpeech_HeadSettingsReady" xml:space="preserve"><value>Facial and head motion follow the audio controls ({0} updates/s; original speech delay {1:F3} s). Head motion uses the selected INI settings shown in Source details.
 {2}</value></data>
   <data name="ActorInventory_ColumnItem.Text" xml:space="preserve"><value>Item</value></data>

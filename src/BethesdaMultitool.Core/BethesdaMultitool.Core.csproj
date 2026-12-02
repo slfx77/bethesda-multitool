@@ -46,9 +46,7 @@
     <Compile Remove="@(BmtWindowsGuiSource)" />
   </ItemGroup>
 
-  <!-- Moved from BethesdaMultitool.csproj with the same logical names: every lookup is typeof(<a type of this
-       library>).Assembly, so each resource sits in the assembly that holds the code reading it. The map markers keep
-       the name the executable's default gave them (MapMarkerIconProvider matches it by suffix). -->
+  <!-- Each resource sits in the assembly that reads it and retains its original logical name. -->
   <ItemGroup>
     <EmbeddedResource Include="..\BethesdaMultitool\Strings\en-US\Resources.resw"
                       LogicalName="BethesdaMultitool.Localization.en-US.resw" WithCulture="false" />
@@ -63,8 +61,6 @@
       <LogicalName>BethesdaMultitool.Shaders.%(Filename)%(Extension)</LogicalName>
       <WithCulture>false</WithCulture>
     </EmbeddedResource>
-    <EmbeddedResource Include="..\BethesdaMultitool\Assets\MapMarkers\*.png"
-                      LogicalName="BethesdaMultitool.Assets.MapMarkers.%(Filename)%(Extension)" />
   </ItemGroup>
 
   <!-- The platform-neutral references of BethesdaMultitool.csproj, copied line for line (the four Shared lines are

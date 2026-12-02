@@ -379,9 +379,17 @@ internal static class OblivionXboxTextureContainer
             return false;
         }
 
-        var fetch = part.Fetch;
-        if (!TryFormat(fetch, part.Index, out var format, out refusal) ||
-            !TryPlaceLevels(fetch, format, part.PayloadBytes, part.Index, out var places, out refusal))
+        return TryRebuildSurface(container.AsSpan(part.PayloadOffset, part.PayloadBytes), part.Fetch, part.Index,
+            out dds, out refusal);
+    }
+
+    /// <summary>Rebuilds a complete original Xenon GPU allocation using its six-word fetch constant.</summary>
+    internal static bool TryRebuildSurface(ReadOnlySpan<byte> payload, OblivionXboxFetch fetch, int index,
+        [NotNullWhen(true)] out byte[]? dds, [NotNullWhen(false)] out string? refusal)
+    {
+        dds = null;
+        if (!TryFormat(fetch, index, out var format, out refusal) ||
+            !TryPlaceLevels(fetch, format, payload.Length, index, out var places, out refusal))
         {
             return false;
         }
@@ -396,7 +404,7 @@ internal static class OblivionXboxTextureContainer
         if (DdsFileHeaderBytes + body > MaximumOutputBytes)
         {
             refusal = string.Create(CultureInfo.InvariantCulture,
-                $"Texture {part.Index} would rebuild to a {DdsFileHeaderBytes + body}-byte DDS, over the " +
+                $"Texture {index} would rebuild to a {DdsFileHeaderBytes + body}-byte DDS, over the " +
                 $"{MaximumOutputBytes}-byte bound.");
             return false;
         }
@@ -406,7 +414,6 @@ internal static class OblivionXboxTextureContainer
             format.Dds.Compressed
                 ? (uint)LevelBytes(fetch.Width, fetch.Height, format)
                 : (uint)(Elements(fetch.Width, format.UnitEdge) * format.ElementBytes));
-        var payload = container.AsSpan(part.PayloadOffset, part.PayloadBytes);
         var cursor = DdsFileHeaderBytes;
         for (var level = 0; level < written; level++)
         {
@@ -415,8 +422,8 @@ internal static class OblivionXboxTextureContainer
             var destination = output.AsSpan(cursor, levelBytes);
             var surface = payload.Slice((int)place.SurfaceOffset, (int)place.SurfaceBytes);
             refusal = format.Tiled
-                ? Untile(surface, destination, place, format, part.Index, level)
-                : ReadLinear(surface, destination, place, format, part.Index);
+                ? Untile(surface, destination, place, format, index, level)
+                : ReadLinear(surface, destination, place, format, index);
             if (refusal is not null)
             {
                 return false;

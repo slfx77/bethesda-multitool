@@ -10,24 +10,12 @@ internal enum MapMarkerIconPayloadFormat
     Png
 }
 
-/// <summary>Where an icon payload came from.</summary>
-internal enum MapMarkerIconPayloadSource
-{
-    GameArchive,
-    EmbeddedFallback
-}
-
-/// <summary>Encoded icon bytes plus the source/format needed by the UI decoder.</summary>
-internal sealed record MapMarkerIconPayload(
-    byte[] Bytes,
-    MapMarkerIconPayloadFormat Format,
-    MapMarkerIconPayloadSource Source);
+/// <summary>Encoded marker bytes from an installed game archive.</summary>
+internal sealed record MapMarkerIconPayload(byte[] Bytes, MapMarkerIconPayloadFormat Format);
 
 /// <summary>
 ///     The shipped container and source artwork for one game's map markers. A source path containing
-///     <c>{iconKey}</c> denotes directly loadable per-icon DDS data. SWF-only games are documented here
-///     too, but deliberately have <see cref="HasDirectPerIconAssets" /> false: the runtime has no SWF
-///     vector rasterizer, so their already-rasterized embedded PNGs remain the supported fallback.
+///     <c>{iconKey}</c> denotes directly loadable DDS data. The other plans name the installed marker movies.
 /// </summary>
 internal sealed record MapMarkerArchiveAssetPlan(
     string ArchiveFileName,
@@ -57,7 +45,7 @@ internal static class MapMarkerArchiveAssetCatalog
                 "Skyrim - Interface.bsa", [@"interface\map.swf"], false),
             [BethesdaGame.Fallout4] = new(
                 "Fallout4 - Interface.ba2",
-                [@"Interface\MapMarkers.swf", @"Interface\Pipboy_MapPage.swf"],
+                [@"Interface\Pipboy_MapPage.swf", @"Interface\MapMarkers.swf"],
                 false),
             [BethesdaGame.Fallout76] = new(
                 "SeventySix - Interface.ba2",
@@ -109,7 +97,7 @@ internal static class MapMarkerArchiveAssetCatalog
         IEnumerable<string?> dataSourcePaths)
     {
         var plan = For(game);
-        if (plan is null || !plan.HasDirectPerIconAssets)
+        if (plan is null)
         {
             return [];
         }
@@ -158,144 +146,104 @@ internal static class MapMarkerArchiveAssetCatalog
 }
 
 /// <summary>
-///     Cache-once archive-first byte provider. It opens at most one exact game archive, indexes it once,
-///     and extracts each requested icon at most once. The caller supplies a materializer (Win2D in the
-///     app): if an archive DDS is absent or cannot be materialized, the provider then tries the embedded
-///     PNG. This keeps fallback policy pure and unit-testable without a GPU or installed games.
+///     Reads each type's installed DDS or named interface sprite once. An unavailable type uses its map glyph.
 /// </summary>
 internal sealed class ArchiveFirstMapMarkerIconProvider : IDisposable
 {
-    private readonly Dictionary<int, MapMarkerIconPayload?> _archiveCache = new();
-    private readonly ArchiveLease? _archiveLease;
-    private readonly Dictionary<int, MapMarkerIconPayload?> _embeddedCache = new();
-    private readonly BethesdaGame _game;
-    private readonly Func<string, byte[]?>? _readArchiveFile;
-    private readonly Func<string, byte[]?> _readEmbeddedPng;
-
-    internal ArchiveFirstMapMarkerIconProvider(
-        BethesdaGame game,
-        IEnumerable<string?> dataSourcePaths)
+    private sealed class Source(Func<string, byte[]?> read, MapMarkerMovieArt? movie)
     {
-        _game = game;
-        _readEmbeddedPng = MapMarkerIconProvider.GetIconPng;
-        ArchivePath = MapMarkerArchiveAssetCatalog.FindExistingArchive(game, dataSourcePaths, File.Exists);
-        if (ArchivePath is null)
-        {
-            return;
-        }
-
-        try
-        {
-            // Shared handle: icon sets rebuild repeatedly against the same Interface/Textures
-            // archive, which the viewer often holds open too — the registry dedups the parse.
-            _archiveLease = ArchiveHandleRegistry.Shared.Acquire(ArchivePath);
-            _readArchiveFile = _archiveLease.Reader.ReadFile;
-        }
-        catch
-        {
-            // A missing/locked/corrupt game archive is non-fatal: every supported type has an embedded
-            // or glyph fallback. Leave the archive reader null and resolve those below.
-        }
+        internal readonly Dictionary<int, MapMarkerIconPayload?> Cache = [];
+        internal readonly Func<string, byte[]?> Read = read;
+        internal readonly MapMarkerMovieArt? Movie = movie;
     }
 
-    /// <summary>Test seam for pure precedence/cache/fallback tests.</summary>
-    internal ArchiveFirstMapMarkerIconProvider(
-        BethesdaGame game,
-        Func<string, byte[]?>? readArchiveFile,
-        Func<string, byte[]?> readEmbeddedPng)
+    private readonly BethesdaGame game;
+    private readonly List<ArchiveFileSystem> archives = [];
+    private readonly List<Source> sources = [];
+    private float? sharedHalfSpan;
+
+    private float MeasureSharedHalfSpan()
     {
-        _game = game;
-        _readArchiveFile = readArchiveFile;
-        _readEmbeddedPng = readEmbeddedPng;
+        // Retail first-frame bounds in twips. Skyrim's quadratic controls extend past its rounded ShapeBounds.
+        var span = game switch
+        {
+            BethesdaGame.Skyrim => 521f,
+            BethesdaGame.Fallout4 => 321f,
+            BethesdaGame.Fallout76 => 327f,
+            _ => 1f
+        };
+        foreach (var entry in MapMarkerCatalog.For(game))
+        {
+            if (entry.MovieSymbol is not { } symbol) continue;
+            foreach (var source in sources)
+            {
+                if (source.Movie is not { } movie) continue;
+                var extent = movie.RegisteredHalfSpan(symbol);
+                if (extent <= 0) continue;
+                span = MathF.Max(span, extent);
+                break;
+            }
+        }
+        return span;
+    }
+
+    internal ArchiveFirstMapMarkerIconProvider(BethesdaGame game, IEnumerable<string?> dataSourcePaths)
+    {
+        this.game = game;
+        var candidates = MapMarkerArchiveAssetCatalog.BuildArchiveCandidates(game, dataSourcePaths);
+        foreach (var path in candidates.Where(File.Exists))
+        {
+            var archive = ArchiveFileSystem.CreateLazy(path, ArchiveHandleRegistry.Shared);
+            archives.Add(archive);
+            AddSource(name => archive.TryReadAllBytesBounded(name, MarkerFlashMovie.MaximumBytes)?.Data);
+        }
+        ArchivePath = archives.Count == 0 ? null : string.Join(", ", archives.Select(a => a.Label));
+    }
+
+    internal ArchiveFirstMapMarkerIconProvider(BethesdaGame game, params Func<string, byte[]?>[] readSources)
+    {
+        this.game = game;
+        foreach (var read in readSources) AddSource(read);
+    }
+
+    private void AddSource(Func<string, byte[]?> read)
+    {
+        var movies = MapMarkerArchiveAssetCatalog.For(game) is { HasDirectPerIconAssets: false } plan
+            ? new MapMarkerMovieArt(plan.SourceAssetPaths, read)
+            : null;
+        sources.Add(new Source(read, movies));
     }
 
     internal string? ArchivePath { get; }
 
     public void Dispose()
     {
-        _archiveLease?.Dispose();
-        _archiveCache.Clear();
-        _embeddedCache.Clear();
+        foreach (var archive in archives) archive.Dispose();
+        archives.Clear();
+        sources.Clear();
     }
 
-    /// <summary>
-    ///     Materializes the archive candidate first. Returning null from <paramref name="materialize" />
-    ///     (for example, an unsupported/corrupt DDS) activates the embedded PNG fallback.
-    /// </summary>
-    internal TResult? Resolve<TResult>(
-        MapMarkerEntry entry,
-        Func<MapMarkerIconPayload, TResult?> materialize)
+    /// <summary>Tries this marker in declared order, including the next source if its predecessor cannot decode.</summary>
+    internal TResult? Resolve<TResult>(MapMarkerEntry entry, Func<MapMarkerIconPayload, TResult?> materialize)
         where TResult : class
     {
-        var archive = GetArchiveIcon(entry);
-        if (archive is not null)
+        foreach (var source in sources)
         {
-            var result = materialize(archive);
-            if (result is not null)
+            if (!source.Cache.TryGetValue(entry.RawValue, out var candidate))
             {
-                return result;
+                candidate = null;
+                if (MapMarkerArchiveAssetCatalog.DirectIconPath(game, entry) is { } path &&
+                    source.Read(path) is { Length: > 0 } dds)
+                    candidate = new MapMarkerIconPayload(dds, MapMarkerIconPayloadFormat.Dds);
+                else if (entry.MovieSymbol is { } symbol && source.Movie?.Render(symbol, sharedHalfSpan ??= MeasureSharedHalfSpan()) is { } png)
+                    candidate = new MapMarkerIconPayload(png, MapMarkerIconPayloadFormat.Png);
+                source.Cache.Add(entry.RawValue, candidate);
             }
+            if (candidate is not null && materialize(candidate) is { } ready) return ready;
         }
-
-        var embedded = GetEmbeddedFallback(entry);
-        return embedded is null ? null : materialize(embedded);
+        return null;
     }
 
-    private MapMarkerIconPayload? GetArchiveIcon(MapMarkerEntry entry)
-    {
-        if (_archiveCache.TryGetValue(entry.RawValue, out var cached))
-        {
-            return cached;
-        }
-
-        MapMarkerIconPayload? payload = null;
-        var assetPath = MapMarkerArchiveAssetCatalog.DirectIconPath(_game, entry);
-        if (assetPath is not null && _readArchiveFile is not null)
-        {
-            try
-            {
-                var bytes = _readArchiveFile(assetPath);
-                if (bytes is { Length: > 0 })
-                {
-                    payload = new MapMarkerIconPayload(
-                        bytes,
-                        MapMarkerIconPayloadFormat.Dds,
-                        MapMarkerIconPayloadSource.GameArchive);
-                }
-            }
-            catch
-            {
-                // Per-entry extraction/decompression failure falls through to the embedded PNG.
-            }
-        }
-
-        _archiveCache[entry.RawValue] = payload;
-        return payload;
-    }
-
-    private MapMarkerIconPayload? GetEmbeddedFallback(MapMarkerEntry entry)
-    {
-        if (_embeddedCache.TryGetValue(entry.RawValue, out var cached))
-        {
-            return cached;
-        }
-
-        MapMarkerIconPayload? payload = null;
-        if (!string.IsNullOrEmpty(entry.IconKey))
-        {
-            var bytes = _readEmbeddedPng(entry.IconKey);
-            if (bytes is { Length: > 0 })
-            {
-                payload = new MapMarkerIconPayload(
-                    bytes,
-                    MapMarkerIconPayloadFormat.Png,
-                    MapMarkerIconPayloadSource.EmbeddedFallback);
-            }
-        }
-
-        _embeddedCache[entry.RawValue] = payload;
-        return payload;
-    }
 }
 
 /// <summary>Pixel helpers shared by the archive materializer and pure tests.</summary>
@@ -305,10 +253,8 @@ internal static class MapMarkerIconPixels
     ///     Crops straight (non-premultiplied) RGBA to the bounding box of its non-transparent texels.
     ///     <para>
     ///         Retail FO3/FNV ship each map marker as a 64×64 DDS whose ink occupies only a centred
-    ///         35×35 box (measured across all 15 FNV and all 15 FO3 icons: fill 0.547). The bundled PNGs
-    ///         they replaced were 35×35 with ink filling the whole image, and every downstream consumer
-    ///         normalizes the drawn height over the FULL source extent — so moving to archive art shrank
-    ///         the visible glyph to 0.547× linear (16.0 → 8.75 DIP) at every zoom.
+    ///         35×35 box. Normalizing the drawn height over all 64 texels would reduce the visible
+    ///         glyph to about 55% of its intended height.
     ///     </para>
     ///     <para>
     ///         The engine crops rather than scales: FNV's <c>MapMarkerTemplate</c> in

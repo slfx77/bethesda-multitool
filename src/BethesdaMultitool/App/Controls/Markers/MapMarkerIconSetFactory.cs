@@ -1,3 +1,4 @@
+using BethesdaMultitool.Core.Formats.Esm.Export.Map;
 using BethesdaMultitool.Core.Games;
 using BethesdaMultitool.Core.WorldData;
 using Microsoft.Graphics.Canvas;
@@ -5,9 +6,8 @@ using Microsoft.Graphics.Canvas;
 namespace BethesdaMultitool;
 
 /// <summary>
-///     Builds the right <see cref="IMapMarkerIconSet" /> for a loaded world from its
-///     <see cref="GameProfile.MarkerArt" /> strategy. Authentic-art games use an archive-first set with
-///     the bundled icons as fallback; the rest are glyph-only until their taxonomy/art is wired.
+///     Resolves marker art from the primary source directory, then load-order paths, then configured
+///     asset directories in their listed order. Each marker with missing art uses its catalog fallback.
 /// </summary>
 internal static class MapMarkerIconSetFactory
 {
@@ -36,6 +36,12 @@ internal static class MapMarkerIconSetFactory
                     yield return path;
                 }
             }
+            if (MapMarkerArchiveAssetCatalog.For(worldData.Game) is { } plan)
+            {
+                foreach (var directory in worldData.AssetDataDirectories)
+                    yield return Path.Combine(directory, plan.ArchiveFileName);
+            }
+
         }
     }
 }

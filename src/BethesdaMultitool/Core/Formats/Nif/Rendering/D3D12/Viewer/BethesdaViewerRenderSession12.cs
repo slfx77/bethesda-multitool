@@ -321,6 +321,24 @@ internal sealed class BethesdaViewerRenderSession12 : IBethesdaSceneViewerRender
         }
     }
 
+    /// <summary>Measure the actual initial render vertices of the selected base head; hair and equipment are separate.</summary>
+    internal DialogueFaceFraming? DialogueFace(BethesdaViewerScene expected)
+    {
+        if (!ReferenceEquals(expected, _scene) || _posedScene is not { } posed || expected.DialogueBaseHeadParts.Length == 0)
+            return null;
+        return DialogueFaceFraming.Measure(Positions);
+
+        IEnumerable<Vector3> Positions()
+        {
+            foreach (var i in expected.DialogueBaseHeadParts)
+            {
+                if ((uint)i >= (uint)posed.Mesh.Submeshes.Count || !posed.IsPartVisible(i)) continue;
+                var part = posed.Mesh.Submeshes[i];
+                foreach (var index in part.Indices) yield return part.Vertices[index].Position;
+            }
+        }
+    }
+
     /// <summary>Returns an initial-pose portrait only when its vertices and joints are the actual uploaded pose.</summary>
     /// <param name="bounds">The qualified region in the current materialized world space.</param>
     /// <returns>False when anatomy or dynamic deformation cannot be represented by the retained pose.</returns>
@@ -598,7 +616,8 @@ internal sealed class BethesdaViewerRenderSession12 : IBethesdaSceneViewerRender
 
     public void AttachSpeechPlayback(BethesdaViewerScene expectedScene, ActorSpeechPlayback playback,
         IReadOnlyDictionary<int, ActorSpeechGeometryBinding> bindings, Func<TimeSpan?> audioPosition,
-        ActorSpeechHeadTarget? headTarget = null, ActorSpeechTransportState? transport = null)
+        ActorSpeechHeadTarget? headTarget = null, ActorSpeechTransportState? transport = null,
+        BethesdaViewerAnimationClip? responseIdle = null)
     {
         ObjectDisposedException.ThrowIf(_disposed, this);
         if (!ReferenceEquals(expectedScene, _scene) || _decodedScene is null)
@@ -607,8 +626,26 @@ internal sealed class BethesdaViewerRenderSession12 : IBethesdaSceneViewerRender
         }
         if (_selectedNeutralClip is not null)
             throw new NotSupportedException("Speech overrides have not been qualified with composed neutral playback.");
-        var speech = new BethesdaViewerSpeechPose12(expectedScene, _decodedScene, playback, bindings, audioPosition, headTarget, transport);
-        var animator = _mesh is null ? null : new BethesdaViewerAnimatedPose12(_decodedScene, _mesh, SelectedClip, speech);
+        var speech = new BethesdaViewerSpeechPose12(expectedScene, _decodedScene, playback, bindings, audioPosition, headTarget, transport, responseIdle);
+        SetSpeechPose(speech, playback);
+    }
+
+    public void AttachResponseIdle(BethesdaViewerScene expectedScene, BethesdaViewerAnimationClip responseIdle,
+        Func<TimeSpan?> audioPosition, ActorSpeechTransportState transport)
+    {
+        ObjectDisposedException.ThrowIf(_disposed, this);
+        if (!ReferenceEquals(expectedScene, _scene) || _decodedScene is null)
+            throw new InvalidOperationException("The response animation belongs to a different native scene.");
+        if (_selectedNeutralClip is not null)
+            throw new NotSupportedException("A response animation cannot replace composed neutral playback.");
+        SetSpeechPose(new BethesdaViewerSpeechPose12(_decodedScene, responseIdle, audioPosition, transport), null);
+    }
+
+    private void SetSpeechPose(BethesdaViewerSpeechPose12 speech, ActorSpeechPlayback? playback)
+    {
+        var animator = _mesh is null ? null : new BethesdaViewerAnimatedPose12(_decodedScene!, _mesh, speech.ResponseIdle ?? SelectedClip, speech);
+        if (playback is null && animator is { HasAnimatedGeometry: false })
+            throw new NotSupportedException("The response animation has no renderable body destinations.");
         _speech?.Detach();
         ClearAnimatedVertexBufferViews();
         _speech = speech;
@@ -716,7 +753,7 @@ internal sealed class BethesdaViewerRenderSession12 : IBethesdaSceneViewerRender
                 var animationUploaded = animatedPose.Update(
                     frame.FrameIndex,
                     frame.Graphics.RingBuffer,
-                    _animationClockSeconds,
+                    _speech?.BodyClock(_animationClockSeconds) ?? _animationClockSeconds,
                     enabled: true,
                     speechFrame: speechFrame);
                 if (animationUploaded && speechFrame is not null && _speech is { IsAttached: true } uploadedSpeech)
@@ -1220,7 +1257,7 @@ internal sealed class BethesdaViewerRenderSession12 : IBethesdaSceneViewerRender
         _animatedPose = null;
         _animationUploadFallbackCount = 0;
         _animationPoseFailed = false;
-        var clip = SelectedClip;
+        var clip = _speech?.ResponseIdle ?? SelectedClip;
         _visibleMeshFrame = clip?.MeshFrames?.FrameAt(_animationClockSeconds);
         if (_visibleMeshFrame.HasValue) return; // Each frame already owns static geometry and material bindings.
         var strictHavok = EffectiveHavokPose is not null;

@@ -26,12 +26,13 @@ public sealed class DialogueAudioHeightSourceContractTests
             "private readonly ScrollViewer _playbackScroller = new() { MaxHeight = StackedMaxHeight,", layout);
 
         var create = SourceContract.Extract(layout, "private ScrollViewer CreatePlaybackLayout()",
-            "private void PlaybackLayout_SizeChanged(");
-        SourceContract.AssertOrderIgnoringWhitespace(create, "body.Children.Add(_sourceDetails);",
+            "private void ShowSourceDetails(");
+        SourceContract.AssertOrderIgnoringWhitespace(create, "body.Children.Add(_speechHost);",
+            "body.Children.Add(_preview);", "body.Children.Add(_sourceDetails);",
             "_playbackScroller.Content = body;", "return _playbackScroller;");
 
         var bound = SourceContract.Extract(layout, "internal void SetHostBoundsHeight(bool hostBoundsHeight)",
-            "private void PlaybackLayout_SizeChanged(");
+            "private void ShowSourceDetails(");
         SourceContract.AssertContainsIgnoringWhitespace(
             "_playbackScroller.MaxHeight = hostBoundsHeight ? double.PositiveInfinity : StackedMaxHeight;", bound);
     }

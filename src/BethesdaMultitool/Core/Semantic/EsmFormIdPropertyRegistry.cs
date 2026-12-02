@@ -105,6 +105,7 @@ internal static class EsmFormIdPropertyRegistry
         "LinkFromTopics",
         "LinkToTopicFormIds",
         "LinkToTopics",
+        "ListenerAnimationFormId",
         "LockKeyFormId",
         "LoopSoundFormId",
         "MaleVoiceFormId",
