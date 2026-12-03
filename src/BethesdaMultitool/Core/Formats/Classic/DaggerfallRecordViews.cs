@@ -11,8 +11,9 @@ namespace BethesdaMultitool.Core.Formats.Classic;
 ///     field the source stores under a label, in a value format, and a place linked to the record it names:
 ///     <list type="bullet">
 ///         <item>
-///             <c>DREG</c>: its dungeon count and locations by type; its locations, each a link to its <c>DLOC</c> with
-///             its type; its index (Advanced).
+///             <c>DREG</c>: its dungeon count and locations by type (in the travel map's group order,
+///             <see cref="DaggerfallRecordWords.LocationTypesInListOrder" />); its locations, each a link to its
+///             <c>DLOC</c> with its type; its index (Advanced).
 ///         </item>
 ///         <item>
 ///             <c>DLOC</c>: its region as a link to the <c>DREG</c>, its type and whether it is known at the start; its
@@ -22,7 +23,7 @@ namespace BethesdaMultitool.Core.Formats.Classic;
 ///         </item>
 ///         <item>
 ///             <c>DTXT</c>, <c>DBOK</c>: the text's id, size and variants; the book's author, stored price, flag and
-///             pages.
+///             pages, and its minimum random-book tier (Advanced).
 ///         </item>
 ///         <item>
 ///             <c>DMSH</c>, <c>DBLK</c>: a mesh's object id, version, geometry counts, radius, size and textures (the
@@ -44,8 +45,11 @@ namespace BethesdaMultitool.Core.Formats.Classic;
 ///     dungeon's blocks by their stored cells, each linked to its <c>DBLK</c>. Their words beyond the shared ones are
 ///     <see cref="DaggerfallRecordWords" />.
 ///     A creature (<c>DCRT</c>) and any other type take the fields list (<see cref="ClassicRecordViews.Generic" />).
-///     Type names are the record's stored names in words (<see cref="ClassicRecordViewBuilder.SpacedWords" />,
-///     "Town City"), ours, as FALL.EXE's own words for them were not read.
+///     A location type reads as its travel map group and its own word, "Town (City)", "Home (Farm)", "Temple"
+///     (<see cref="DaggerfallRecordWords.LocationType" />); a building of type 23 as FALL.EXE's "City Wall"
+///     (<see cref="DaggerfallRecordWords.BuildingType" />); other type names are the record's stored names in words
+///     (<see cref="ClassicRecordViewBuilder.SpacedWords" />, "Human Stronghold", "House For Sale"), ours, as FALL.EXE's
+///     own words for them were not read.
 /// </summary>
 internal static class DaggerfallRecordViews
 {
@@ -86,11 +90,11 @@ internal static class DaggerfallRecordViews
         view.Count(ClassicRecordWords.Dungeons, "Dungeons");
         view.Number(ClassicRecordWords.Index, "RegionIndex", true);
         var types = new List<RecordDetailListItem>();
-        foreach (var type in Enum.GetNames<DaggerfallLocationType>())
+        foreach (var type in DaggerfallRecordWords.LocationTypesInListOrder)
         {
-            if (ClassicRecordViewBuilder.CountText(view.Read(type)) is { } count)
+            if (ClassicRecordViewBuilder.CountText(view.Read(type.ToString())) is { } count)
             {
-                types.Add(ClassicRecordViewBuilder.Item(ClassicRecordViewBuilder.SpacedWords(type), count));
+                types.Add(ClassicRecordViewBuilder.Item(DaggerfallRecordWords.LocationType(type), count));
             }
         }
 
@@ -99,9 +103,7 @@ internal static class DaggerfallRecordViews
         view.ListCount(ClassicRecordWords.Locations, "Locations");
         view.List(ClassicRecordWords.Locations, links.ChildrenOf(record.FormId)
             .Select(location => ClassicRecordViewBuilder.Item(location.FullName ?? location.EditorId ?? string.Empty,
-                location.Fields.GetValueOrDefault("Type") is string type
-                    ? ClassicRecordViewBuilder.SpacedWords(type)
-                    : string.Empty,
+                DaggerfallRecordWords.LocationTypeText(location.Fields.GetValueOrDefault("Type")) ?? string.Empty,
                 location.FormId))
             .ToList());
         return view.Build();
@@ -114,7 +116,7 @@ internal static class DaggerfallRecordViews
         var region = ClassicRecordLinks.ParentOf(BethesdaGame.Daggerfall, record);
         view.Link(ClassicRecordWords.Region, "Region",
             region is { } regionId && links.Contains(regionId) ? regionId : null);
-        view.Words(ClassicRecordWords.Type, "Type");
+        view.Row(ClassicRecordWords.Type, DaggerfallRecordWords.LocationTypeText(view.Read("Type")));
         view.YesNo(ClassicRecordWords.Discovered, "Discovered");
         view.Number(ClassicRecordWords.LocationId, "LocationId", true);
         view.Number(ClassicRecordWords.WorldPixelId, "WorldPixelId", true);
@@ -131,7 +133,7 @@ internal static class DaggerfallRecordViews
         view.Pair(ClassicRecordWords.SizeInBlocks, ClassicRecordWords.SizeValue, "BlocksWide", "BlocksHigh");
         view.Count(ClassicRecordWords.Doors, "Doors");
         view.Count(ClassicRecordWords.Buildings, "Buildings");
-        view.List(ClassicRecordWords.Buildings, CountItems(view.Read("BuildingTypes")));
+        view.List(ClassicRecordWords.Buildings, BuildingItems(view.Read("BuildingTypes")));
 
         view.Section(ClassicRecordWords.Dungeon);
         view.Words(ClassicRecordWords.DungeonType, "DungeonType");
@@ -369,7 +371,7 @@ internal static class DaggerfallRecordViews
         view.Text(ClassicRecordWords.Author, "Author");
         view.Count(ClassicRecordWords.StoredPrice, "Price");
         view.YesNo(ClassicRecordWords.Naughty, "Naughty");
-        view.Number(ClassicRecordWords.UnknownWord, "Unknown1", true);
+        view.Number(DaggerfallRecordWords.BookTier, "Unknown1", true);
         view.Section(ClassicRecordWords.Pages);
         view.ListCount(ClassicRecordWords.Pages, "Pages");
         view.List(ClassicRecordWords.Pages, Positional(view.ReadNumbered("Page")));
@@ -439,7 +441,7 @@ internal static class DaggerfallRecordViews
         view.Count(ClassicRecordWords.GroundTextures, "GroundTextures");
         view.Count(ClassicRecordWords.Scenery, "Scenery");
         view.Count(ClassicRecordWords.Section3, "Section3", true);
-        view.List(ClassicRecordWords.Buildings, CountItems(view.Read("BuildingTypes")));
+        view.List(ClassicRecordWords.Buildings, BuildingItems(view.Read("BuildingTypes")));
         return view.Build();
     }
 
@@ -635,6 +637,23 @@ internal static class DaggerfallRecordViews
     {
         return ClassicRecordViewBuilder.Pairs(value)
             .Select(pair => ClassicRecordViewBuilder.Item(ClassicRecordViewBuilder.SpacedWords(pair.Name), pair.Value))
+            .ToList();
+    }
+
+    /// <summary>
+    ///     A stored building type summary, "Town23=2, Tavern=1": each type in words
+    ///     (<see cref="DaggerfallRecordWords.BuildingType" />, "City Wall", "Tavern") with its count, in the stored
+    ///     order of the counts (largest first) and, within a count, in the order of the shown words. The source orders
+    ///     equal counts by stored name, which would leave "City Wall" where "Town23" sorts (after "Tavern").
+    /// </summary>
+    private static List<RecordDetailListItem> BuildingItems(object? value)
+    {
+        return ClassicRecordViewBuilder.Pairs(value)
+            .GroupBy(pair => pair.Value, StringComparer.Ordinal)
+            .SelectMany(sameCount => sameCount
+                .Select(pair => DaggerfallRecordWords.BuildingType(pair.Name))
+                .Order(StringComparer.Ordinal)
+                .Select(word => ClassicRecordViewBuilder.Item(word, sameCount.Key)))
             .ToList();
     }
 

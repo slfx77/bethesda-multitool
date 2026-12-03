@@ -52,6 +52,15 @@ public class DaggerfallQuestDocumentTests
         "Task S2 · Face of F0=\"Sabretooth tiger\" (action #7): FACE11I0.CIF (female, race byte 1)"
     ];
 
+    // MarkerQuest's place rows: L0 to L3, their +8 words 0, 1, -1 and 7.
+    private static readonly string[] MarkerRows =
+    [
+        "local building, type random, Quest marker",
+        "remote dungeon, type 3, Quest item marker",
+        "local dungeon, type random, Any quest marker",
+        "remote building, type 2, marker selector 7, not -1, 0 or 1"
+    ];
+
     private static readonly string[] FaceSheets =
         ["FACE00I0.CIF", "FACE01I0.CIF", "FACE10I0.CIF", "FACE11I0.CIF", "KIDS00I0.CIF"];
 
@@ -69,6 +78,25 @@ public class DaggerfallQuestDocumentTests
                 [17] = [DaggerfallQuestReferenceIndexTests.DaggerfallCity()]
             }),
             DaggerfallQuestReferenceIndexTests.Factions(), Sounds, Movies, InstalledQuests);
+    }
+
+    /// <summary>
+    ///     Four local and remote places, one per marker selector the page words (the word at +8: 0, 1, -1) and one
+    ///     value no retail place holds (7), with the state and action a decoded program needs.
+    /// </summary>
+    internal static DaggerfallQuestFile MarkerQuest()
+    {
+        return DaggerfallQuestFile.Create("S0000098", null, Build(
+            new Dictionary<DaggerfallQbnSection, IReadOnlyList<byte[]>>
+            {
+                [DaggerfallQbnSection.Place] =
+                [
+                    Place(0, 1, 0, -1, 0, Hash("inn")), Place(1, 2, 1, 3, 1, Hash("cave")),
+                    Place(2, 1, 1, -1, -1, Hash("crypt")), Place(3, 2, 0, 2, 7, Hash("odd"))
+                ],
+                [DaggerfallQbnSection.State] = [State(0, false, 0, Hash("s0"))],
+                [DaggerfallQbnSection.Action] = [ActionRecord(51, 1, -1, Reference(9, 0))]
+            }));
     }
 
     /// <summary>
@@ -468,6 +496,8 @@ public class DaggerfallQuestDocumentTests
             DaggerfallQuestDocument.Build(DaggerfallQuestView.Build(textOnly), new object(), 0),
             DaggerfallQuestDocument.Build(DaggerfallQuestView.Build(refused), new object(), 0,
                 new DaggerfallQuestPairingNote("N0C00Y01", "P0B10L08", 2, 2)),
+            // Four marker selectors, one of them a value no retail place holds (MarkerOther).
+            DaggerfallQuestDocument.Build(DaggerfallQuestView.Build(MarkerQuest()), new object(), 0),
             // A child of faction 514, whose face comes from KIDS00I0 alone.
             DaggerfallQuestDocument.Build(DaggerfallQuestFacesTests.FacesQuest(), new object(), 0),
             // A macro naming a person no face action names, which the kitchen sink no longer has (MacroTarget).
@@ -585,8 +615,9 @@ public class DaggerfallQuestDocumentTests
     /// <summary>
     ///     An NPC row words the flags by the names the format notes give them and shows no flags word: the scope and the
     ///     sex are already in words, then the mode bit, the face value the game clears at load and, as stored, a bit no
-    ///     source names. A place's filter names its location flag and says the flag has no known name. ⛔ Rival: the
-    ///     whole flags word in hex ("flags 0x0101" in the looks of November 24).
+    ///     source names. A place's word at +8 names the quest marker it selects (L3, 0: a quest marker). ⛔ Rivals: the
+    ///     whole flags word in hex ("flags 0x0101" in the looks of November 24); the place's old "filter only locations
+    ///     with flag 0x4000 set (the flag has no known name)".
     /// </summary>
     [Fact]
     public void Build_NpcFlagsAreWorded_AndNoRowShowsTheFlagsWord()
@@ -608,8 +639,30 @@ public class DaggerfallQuestDocumentTests
             "female (both the female and the male flag are set; the game reads the female flag first)",
             StringComparison.Ordinal));
         var places = Assert.Single(document.Sections, section => section.Title.Resolve(catalog) == "Places");
-        Assert.Contains(places.Properties, property => property.Value.Resolve(catalog).EndsWith(
-            "filter only locations with flag 0x4000 set (the flag has no known name)", StringComparison.Ordinal));
+        Assert.Contains(places.Properties,
+            property => property.Value.Resolve(catalog) == "remote dungeon, type 3, Quest marker");
+        Assert.DoesNotContain(places.Properties,
+            property => property.Value.Resolve(catalog).Contains("filter", StringComparison.Ordinal));
+        Assert.Empty(catalog.Missing);
+    }
+
+    /// <summary>
+    ///     A local or remote place's word at +8 reads as the quest marker it selects (Foundation-aux's reading of
+    ///     1.07's dungeon loop at 0x32C00 and building gate at 0x33921): 0 a quest marker, 1 a quest item marker, -1
+    ///     any quest marker; 7, which no retail place holds, as stored with the three the game reads. Near misses: the
+    ///     old "filter any location" and "filter only locations with flag 0x1000 set"; a bare "7"; "marker: Quest
+    ///     marker" (the marker word twice).
+    /// </summary>
+    [Fact]
+    public void Build_APlacesMarkerSelector_IsNamed()
+    {
+        var catalog = new EnglishCatalog();
+
+        var document = DaggerfallQuestDocument.Build(DaggerfallQuestView.Build(MarkerQuest()), new object(), 0)
+            .Document;
+
+        var places = Assert.Single(document.Sections, section => section.Title.Resolve(catalog) == "Places");
+        Assert.Equal(MarkerRows, places.Properties.Select(property => property.Value.Resolve(catalog)));
         Assert.Empty(catalog.Missing);
     }
 

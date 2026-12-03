@@ -267,7 +267,7 @@ internal static class DaggerfallQbnDumpWriter
                     $"{(place.Scope == DaggerfallQbnPlaceScope.Local ? "local" : "remote")} " +
                     $"{(place.IsDungeon ? "dungeon" : "building")}, type {RandomOr(place.Word6)}") +
                     ValueNote(view, DaggerfallQbnSection.Place, place.Index) +
-                    string.Create(culture, $", filter {place.Word8}"),
+                    string.Create(culture, $", marker selector {place.Word8} ({MarkerWords(place.Marker)})"),
                 _ => string.Create(culture, $"scope byte {place.ScopeByte}")
             };
             Row(output, view.Label(DaggerfallQbnSection.Place, place.Index),
@@ -433,6 +433,18 @@ internal static class DaggerfallQbnDumpWriter
     private static string RandomOr(short value)
     {
         return value == -1 ? "random" : value.ToString(CultureInfo.InvariantCulture);
+    }
+
+    /// <summary>What a non-permanent place's marker selector names (<see cref="DaggerfallQbnPlaceMarker" />).</summary>
+    private static string MarkerWords(DaggerfallQbnPlaceMarker marker)
+    {
+        return marker switch
+        {
+            DaggerfallQbnPlaceMarker.Quest => "Quest marker",
+            DaggerfallQbnPlaceMarker.QuestItem => "Quest item marker",
+            DaggerfallQbnPlaceMarker.Any => "Any quest marker",
+            _ => "not -1, 0 or 1"
+        };
     }
 
     private static string Messages(ushort first, ushort second)

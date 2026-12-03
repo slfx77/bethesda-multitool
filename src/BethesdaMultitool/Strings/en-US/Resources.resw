@@ -1378,12 +1378,34 @@
   <data name="DaggerfallRecord_AuthoredPixelValue" xml:space="preserve"><value>{0}, {1} of a {2} x {3} world</value></data>
   <data name="DaggerfallRecord_AuthoredWorld" xml:space="preserve"><value>Authored world</value></data>
   <data name="DaggerfallRecord_AuthoredWorldValue" xml:space="preserve"><value>{0} x {1} map pixels, the size the MAPINDEX keys solve to</value></data>
+  <data name="DaggerfallRecord_BookTier" xml:space="preserve"><value>Minimum random-book tier</value></data>
+  <data name="DaggerfallRecord_CityWall" xml:space="preserve"><value>City Wall</value></data>
   <data name="DaggerfallRecord_Config" xml:space="preserve"><value>Z.CFG</value></data>
   <data name="DaggerfallRecord_ConfigValue" xml:space="preserve"><value>region {0}, startMap {1}, mapfile {2}</value></data>
   <data name="DaggerfallRecord_DungeonModeValue" xml:space="preserve"><value>Dungeon mode: FALL.EXE reads MAPDITEM only</value></data>
   <data name="DaggerfallRecord_ExteriorModeValue" xml:space="preserve"><value>Exterior mode: FALL.EXE reads MAPINDEX, MAPTABLE and MAPPITEM</value></data>
   <data name="DaggerfallRecord_Footprint" xml:space="preserve"><value>Entered within</value></data>
   <data name="DaggerfallRecord_FootprintValue" xml:space="preserve"><value>X {0} to {1}, Z {2} to {3}</value></data>
+  <data name="DaggerfallRecord_LocationGroupDungeon" xml:space="preserve"><value>Dungeon</value></data>
+  <data name="DaggerfallRecord_LocationGroupHome" xml:space="preserve"><value>Home</value></data>
+  <data name="DaggerfallRecord_LocationGroupTemple" xml:space="preserve"><value>Temple</value></data>
+  <data name="DaggerfallRecord_LocationGroupTown" xml:space="preserve"><value>Town</value></data>
+  <data name="DaggerfallRecord_LocationTypeCity" xml:space="preserve"><value>City</value></data>
+  <data name="DaggerfallRecord_LocationTypeCoven" xml:space="preserve"><value>Coven</value></data>
+  <data name="DaggerfallRecord_LocationTypeCult" xml:space="preserve"><value>Cult</value></data>
+  <data name="DaggerfallRecord_LocationTypeFarm" xml:space="preserve"><value>Farm</value></data>
+  <data name="DaggerfallRecord_LocationTypeGraveyard" xml:space="preserve"><value>Graveyard</value></data>
+  <data name="DaggerfallRecord_LocationTypeHamlet" xml:space="preserve"><value>Hamlet</value></data>
+  <data name="DaggerfallRecord_LocationTypeKeep" xml:space="preserve"><value>Keep</value></data>
+  <data name="DaggerfallRecord_LocationTypeLabyrinth" xml:space="preserve"><value>Labyrinth</value></data>
+  <data name="DaggerfallRecord_LocationTypePoor" xml:space="preserve"><value>Poor</value></data>
+  <data name="DaggerfallRecord_LocationTypeRuin" xml:space="preserve"><value>Ruin</value></data>
+  <data name="DaggerfallRecord_LocationTypeTavern" xml:space="preserve"><value>Tavern</value></data>
+  <data name="DaggerfallRecord_LocationTypeTemple" xml:space="preserve"><value>Temple</value></data>
+  <data name="DaggerfallRecord_LocationTypeValue" xml:space="preserve"><value>{0} ({1})</value></data>
+  <data name="DaggerfallRecord_LocationTypeVillage" xml:space="preserve"><value>Village</value></data>
+  <data name="DaggerfallRecord_LocationTypeWealthy" xml:space="preserve"><value>Wealthy</value></data>
+  <data name="DaggerfallRecord_LocationTypeYourShip" xml:space="preserve"><value>Your ship</value></data>
   <data name="DaggerfallRecord_MapIndexKey" xml:space="preserve"><value>Map index key</value></data>
   <data name="DaggerfallRecord_MapMode" xml:space="preserve"><value>Map mode</value></data>
   <data name="DaggerfallRecord_MapTablePosition" xml:space="preserve"><value>MAPTABLE position (X, Z)</value></data>
@@ -2523,6 +2545,7 @@ Creature type: {3}</value></data>
   <data name="DaggerfallQuest_PlacePermanentNamed" xml:space="preserve"><value>permanent: location {0} = {1}; sub id 0x{2:X4}</value></data>
   <data name="DaggerfallQuest_PlacePermanentNote" xml:space="preserve"><value>permanent: location {0} ({1}); sub id 0x{2:X4}</value></data>
   <data name="DaggerfallQuest_PlaceRandom" xml:space="preserve"><value>{0} {1}, type {2}, filter {3}</value></data>
+  <data name="DaggerfallQuest_PlaceRandomMarker" xml:space="preserve"><value>{0} {1}, type {2}, {3}</value></data>
   <data name="DaggerfallQuest_PlaceScopeByte" xml:space="preserve"><value>scope byte {0}, not 0, 1 or 2</value></data>
   <data name="DaggerfallQuest_ScopeLocal" xml:space="preserve"><value>local</value></data>
   <data name="DaggerfallQuest_ScopeRemote" xml:space="preserve"><value>remote</value></data>
@@ -2533,6 +2556,10 @@ Creature type: {3}</value></data>
   <data name="DaggerfallQuest_Random" xml:space="preserve"><value>random</value></data>
   <data name="DaggerfallQuest_FilterAny" xml:space="preserve"><value>any location</value></data>
   <data name="DaggerfallQuest_FilterFlag" xml:space="preserve"><value>only locations with flag 0x{0:X4} set (the flag has no known name)</value></data>
+  <data name="DaggerfallQuest_MarkerAny" xml:space="preserve"><value>Any quest marker</value></data>
+  <data name="DaggerfallQuest_MarkerOther" xml:space="preserve"><value>marker selector {0}, not -1, 0 or 1</value></data>
+  <data name="DaggerfallQuest_MarkerQuest" xml:space="preserve"><value>Quest marker</value></data>
+  <data name="DaggerfallQuest_MarkerQuestItem" xml:space="preserve"><value>Quest item marker</value></data>
   <data name="DaggerfallQuest_RecordMessages" xml:space="preserve"><value>{0} messages</value></data>
   <data name="DaggerfallQuest_SectionPeople" xml:space="preserve"><value>People</value></data>
   <data name="DaggerfallQuest_Npc" xml:space="preserve"><value>{0}; {1}; {2}</value></data>
