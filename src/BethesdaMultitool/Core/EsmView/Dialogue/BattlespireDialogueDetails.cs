@@ -31,6 +31,11 @@ internal static class BattlespireDialogueDetails
         var talker = line.Talker;
         var s = talker.Strings;
         var rows = new List<DetailRow> { TalkerRow(talker) };
+        if (talker.Animation.Words(s) is { } animation)
+        {
+            rows.Add(new DetailRow(s.GetString("Dialogue_Battlespire_Detail_Animation"), animation));
+        }
+
         switch (line.Kind)
         {
             case BattlespireLineKind.Start when line.Start is { } start:
@@ -344,9 +349,14 @@ internal static class BattlespireDialogueDetails
         }
     }
 
-    /// <summary>The voice the game plays for a step, or why it plays none.</summary>
-    private static string VoiceWords(BattlespireTalkStep step, IStringCatalog strings)
+    /// <summary>The voice the game plays for a step, or why it plays none (the speaker box names it so too).</summary>
+    /// <param name="step">The step.</param>
+    /// <param name="strings">The catalog.</param>
+    /// <returns>The file name, or the words.</returns>
+    internal static string VoiceWords(BattlespireTalkStep step, IStringCatalog strings)
     {
+        ArgumentNullException.ThrowIfNull(step);
+        ArgumentNullException.ThrowIfNull(strings);
         if (step.Voice is { } voice)
         {
             return voice;

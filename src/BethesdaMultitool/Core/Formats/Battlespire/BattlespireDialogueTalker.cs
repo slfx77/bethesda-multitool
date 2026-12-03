@@ -60,6 +60,12 @@ internal sealed class BattlespireDialogueTalker
     public required IReadOnlySet<BattlespireTalkVerb> RunVerbs { get; init; }
 
     /// <summary>
+    ///     The talk screen's codes its talkers animate with (BattlespireTalkAnimation.Census, BS-DIALOGUE-SPRITE), the
+    ///     one the speaker box plays first; <see cref="BattlespireTalkAnimation.None" /> when no talker gives one.
+    /// </summary>
+    public BattlespireTalkAnimation Animation { get; init; } = BattlespireTalkAnimation.None;
+
+    /// <summary>
     ///     The replies the table's stored rows hold under <paramref name="step" /> that the game's walk never offers
     ///     (ours: the spreadsheet's reading against the game's): the rows around the step's own row whose Replycode
     ///     has the code's fourth and fifth characters (bytes +3 and +4: A1 for SK1A11), as contiguous stored rows, less
