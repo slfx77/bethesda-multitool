@@ -1,3 +1,4 @@
+using System.Diagnostics.CodeAnalysis;
 using System.Globalization;
 using BethesdaMultitool.Core.Analysis;
 using BethesdaMultitool.Core.EsmView.Dialogue;
@@ -65,6 +66,7 @@ public sealed partial class SingleFileTab
         _dialogueAnnouncedAnswer = null;
         _dialogueStageScales = QuestStageScales.None;
         _dialogueOrderRead = false;
+        _ = RetireBattlespireSpeakerAsync();
     }
 
     #endregion
@@ -240,6 +242,23 @@ public sealed partial class SingleFileTab
     /// <summary>Whether the Explore source was attached to the speech control (AttachDialogueAudioSource).</summary>
     private bool _dialogueHasVoiceSource;
 
+    /// <summary>
+    ///     A Battlespire install's talk clips and voices for the speaker box (BS-DIALOGUE-SPRITE), made when its
+    ///     conversations are read; null for every other source.
+    /// </summary>
+    [SuppressMessage("Usage", "CA2213", Justification =
+        "RetireBattlespireSpeakerAsync disposes it on a pool thread; the tab's CreateRetirement awaits it.")]
+    private BattlespireDialogueSpeaker? _battlespireSpeaker;
+
+    /// <summary>The view id of the Battlespire row last given to the speaker box, or null.</summary>
+    private uint? _battlespireSpeakerLine;
+
+    /// <summary>
+    ///     The opened row's record when that row was given (null when a one-row list's row was shown unopened),
+    ///     compared by reference, the identity the common selection hook compares.
+    /// </summary>
+    private DialogueRecord? _battlespireSpeakerSelection;
+
     private bool _dialogueSpeechWatched;
 
     /// <summary>The display strings (the window's language, else the current UI culture's catalog).</summary>
@@ -378,6 +397,10 @@ public sealed partial class SingleFileTab
                     RuntimeLocalization.SetText(DialogueViewerStatusText, "Status_NoDialogueData");
                     return;
                 }
+
+                // The speaker box's talk clips and voices (BS-DIALOGUE-SPRITE): its archives open on the first line.
+                _ = RetireBattlespireSpeakerAsync();
+                _battlespireSpeaker = new BattlespireDialogueSpeaker(battlespirePath);
             }
 
             // A Fallout Tactics install: its missions' speech as BOS.exe plays it (TAC-SPEECH), read from the missions
@@ -1207,6 +1230,7 @@ public sealed partial class SingleFileTab
         }
 
         RebuildDialogueFooter();
+        ShowBattlespireSpeaker();
 
         if (target is null && !focusList)
         {
@@ -1382,7 +1406,78 @@ public sealed partial class SingleFileTab
         }
 
         RebuildDialogueFooter();
+        ShowBattlespireSpeaker();
         LogDialogueSelection(closed, index, started);
+    }
+
+    /// <summary>
+    ///     The Battlespire row's talker in the speaker box (BS-DIALOGUE-SPRITE): the opened row, else the one row of a
+    ///     step (BattlespireDialogueSpeaker.LineToShow), its clips and voice prepared off the UI thread. The box is
+    ///     prepared again whenever the row shown or the opened row changes, since the common selection hook can reset
+    ///     the box on such a change (closing an opened row, for every game); a repaint of the same selection keeps it.
+    ///     With no row to show the box is emptied (ClearBattlespireSpeaker). Nothing for another source or with no
+    ///     speech column.
+    /// </summary>
+    private void ShowBattlespireSpeaker()
+    {
+        if (!DialogueHasSpeech || _battlespireSpeaker is not { } speaker)
+        {
+            return;
+        }
+
+        if (BattlespireDialogueSpeaker.LineToShow(_selectedResponseNode, _dialogueChain) is not { } shown)
+        {
+            ClearBattlespireSpeaker();
+            return;
+        }
+
+        var opened = _selectedResponseNode?.Info;
+        if (shown.Row == _battlespireSpeakerLine && ReferenceEquals(opened, _battlespireSpeakerSelection))
+        {
+            return;
+        }
+
+        _battlespireSpeakerLine = shown.Row;
+        _battlespireSpeakerSelection = opened;
+        _ = DialogueAudioPanel.ShowPictureLineAsync(token => speaker.LoadAsync(shown.Line, token));
+    }
+
+    /// <summary>
+    ///     The shown Battlespire row went away (no row to show, or the pane cleared): a box that was given a row is
+    ///     emptied and its voice stopped (DialogueAudioControl.ResetResponse), since the common selection hook resets
+    ///     the box only when the opened row changes, and an unopened step's row opens nothing; then it is forgotten.
+    /// </summary>
+    private void ClearBattlespireSpeaker()
+    {
+        if (_battlespireSpeakerLine is not null)
+        {
+            DialogueAudioPanel.ResetResponse();
+        }
+
+        ForgetBattlespireSpeakerLine();
+    }
+
+    /// <summary>Nothing given to the speaker box: the next Battlespire row shown is prepared.</summary>
+    private void ForgetBattlespireSpeakerLine()
+    {
+        _battlespireSpeakerLine = null;
+        _battlespireSpeakerSelection = null;
+    }
+
+    /// <summary>
+    ///     Drops the Battlespire speaker; its archives close on a pool thread, after a running load. The tab's final
+    ///     retirement (CreateRetirement) awaits the close; a reset or a new read does not.
+    /// </summary>
+    private Task RetireBattlespireSpeakerAsync()
+    {
+        ForgetBattlespireSpeakerLine();
+        if (_battlespireSpeaker is not { } retired)
+        {
+            return Task.CompletedTask;
+        }
+
+        _battlespireSpeaker = null;
+        return Task.Run(retired.Dispose);
     }
 
     /// <summary>
@@ -1564,7 +1659,9 @@ public sealed partial class SingleFileTab
         NavigateToFormId,
         id => _dialogueInfoById.GetValueOrDefault(id),
         (text, formId, fontSize, monospace) => CreateFormIdLink(text, formId, fontSize, monospace),
-        BuildDialoguePlayButton,
+        // A classic install's row has no Play button: a Battlespire row plays from the speaker box's own transport,
+        // its talker and voice loaded on selection (ShowBattlespireSpeaker).
+        info => info.Classic is null ? BuildDialoguePlayButton(info) : null,
         BuildSelectedRowBlocks,
         row => _dialogueChain.Count == 1 || _selectedResponseNode?.Info.FormId == row.InfoFormId,
         ResponseRowPlan.ColumnWidths(_dialoguePlanRows, TextScaleFactor()),
@@ -2450,6 +2547,7 @@ public sealed partial class SingleFileTab
         ApplyAnswer(null);
         DialogueConversationList.ItemsSource = null;
         _dialoguePlanRows = [];
+        ClearBattlespireSpeaker();
         ResetDialogueFooter();
         RuntimeLocalization.SetText(DialogueHeaderText, "Empty_SelectDialogueTopic");
         SetDialoguePaneState(PaneContent.Empty);

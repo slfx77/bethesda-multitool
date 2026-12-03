@@ -3277,6 +3277,7 @@ Creature type: {3}</value></data>
   <data name="Dialogue_Battlespire_Action_NeverRun" xml:space="preserve"><value>"{0}": the game's chain stops before it, so it never runs: no AND is left in front of it (the verb before it reads the word after its argument as its second number, even when that word is AND)</value></data>
   <data name="Dialogue_Battlespire_Action_None" xml:space="preserve"><value>nothing</value></data>
   <data name="Dialogue_Battlespire_Action_PastFile" xml:space="preserve"><value>not known: the game reads it from past the end of the table</value></data>
+  <data name="Dialogue_Battlespire_Animation_Also" xml:space="preserve"><value>{0}; also {1}</value></data>
   <data name="Dialogue_Battlespire_Arg_Leftover" xml:space="preserve"><value>whatever an earlier call left</value></data>
   <data name="Dialogue_Battlespire_Arg_PastFile" xml:space="preserve"><value>a value read from past the end of the table</value></data>
   <data name="Dialogue_Battlespire_Browse_Talker" xml:space="preserve"><value>Talker</value></data>
@@ -3286,6 +3287,7 @@ Creature type: {3}</value></data>
   <data name="Dialogue_Battlespire_Count_StartOne" xml:space="preserve"><value>1 way to start</value></data>
   <data name="Dialogue_Battlespire_Count_Starts" xml:space="preserve"><value>{0} ways to start</value></data>
   <data name="Dialogue_Battlespire_Detail_Action" xml:space="preserve"><value>DO THIS ACTION</value></data>
+  <data name="Dialogue_Battlespire_Detail_Animation" xml:space="preserve"><value>Talk animation</value></data>
   <data name="Dialogue_Battlespire_Detail_Check" xml:space="preserve"><value>Talkcheck file</value></data>
   <data name="Dialogue_Battlespire_Detail_CheckN" xml:space="preserve"><value>CHECK{0}</value></data>
   <data name="Dialogue_Battlespire_Detail_Condition" xml:space="preserve"><value>Condition</value></data>
@@ -3386,7 +3388,9 @@ Creature type: {3}</value></data>
   <data name="Dialogue_Battlespire_Verb_Unknown" xml:space="preserve"><value>{0}: no verb the game knows, so nothing happens</value></data>
   <data name="Dialogue_Battlespire_Verb_Value" xml:space="preserve"><value>{0}: {1}</value></data>
   <data name="Dialogue_Battlespire_Voice_Narration" xml:space="preserve"><value>none: narration</value></data>
+  <data name="Dialogue_Battlespire_Voice_NoArchive" xml:space="preserve"><value>{0}: WAVES.BSA not found</value></data>
   <data name="Dialogue_Battlespire_Voice_None" xml:space="preserve"><value>none</value></data>
+  <data name="Dialogue_Battlespire_Voice_NotFound" xml:space="preserve"><value>{0}: not in WAVES.BSA</value></data>
   <data name="Dialogue_Battlespire_Voice_Silent" xml:space="preserve"><value>none: the game never voices this code</value></data>
   <data name="Dialogue_Battlespire_Walk_Hang" xml:space="preserve"><value>The line above this step is empty: the walk for its replies steps back onto this line forever, so the game hangs on its first draw and offers nothing.</value></data>
   <data name="Dialogue_Battlespire_Walk_Missing" xml:space="preserve"><value>No line's first column starts with this code; the game's search has no end test and runs past the table.</value></data>

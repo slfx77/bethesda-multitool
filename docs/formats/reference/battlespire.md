@@ -400,9 +400,27 @@ stored.
   (ClassicDialogueLine, ClassicDialogueTopic, IClassicDialogueView), no Battlespire arm of their own. `dialogue tree`
   and `dialogue stats` read a Battlespire install or its GAMEDATA folder in the same words (`-q SK1` one talker); a
   cell's stored line end is kept, as classic text keeps one, its text after it on the next line two spaces further in.
-- Not done: a BTXT record's "Open in the Dialogue tab" link and the levels' BLVL links from a talker's node, the voice
-  played from WAVES.BSA, links from a record to Explore > Assets or Maps, 3D.BS6's 2,115 meshes as records (no retail
-  level resolves a name there), the loose levels DMKA, DMOG and DMZR as records. Tests: BattlespireRecordViewsTests,
+- The talker in the speaker box (BS-DIALOGUE-SPRITE, BattlespireDialogueSpeaker): GAME.EXE's talk screen draws no
+  BSI, face or model, but one whole 640 x 480 frame of an FLC.BSA clip every pass (sub_117d1), `XXTALK0n.FLC` and
+  `XXWAIT0n.FLC` by a two-letter code: a monster's kind (a `monster1` or `monster2` FLAD's first STRU 0x6A dword minus
+  1, 0 SK to 15 DL), any other talker's prefix letters (`ch1` finds CHTALK00.FLC). A selected row loads its step's
+  voice, `<code>.WAV` of WAVES.BSA (the CD's `batspire\WAVES.BSA`, else `BATSPIRE\WAVES.BSA` inside Steam's
+  `Battlespire.bin`, whose raw sectors make it extracted whole: about 104 MB held while the view is open), and the
+  conversation's clips cut to the talker (x 0..319, y 96..383, the owner's crop) in the game's colors (each channel
+  shifted right 3, then widened, ours) and frame delays. The schedule is the game's no-sound rule (the owner's choice;
+  with a sound card the game picks wait clips while the voice plays): talk 00 first, its frame 1 one delay late (BMT
+  shows it in that delay too), each clip N + 1 images (the loop-back image is frame 1), then at each clip's end a talk
+  clip while under 4,000 ms from the voice's start, else a wait clip, by a draw seeded with the step code (ours: the
+  game's rand() is one stream the whole game shares). A conversation plays the code most of its placed talkers use
+  (ours); its rows' Details list every code ("Talk animation"). A row with no voice (narration, jm1a11, VM3A22's
+  missing line, an end) shows frame 1 and names its voice "none" (with the reason for narration and jm1a11, bare for
+  VM3A22 and an end); a talker with no complete clip set shows no picture, its voice still given. Tests:
+  BattlespireTalkAnimationTests, BattlespireTalkClipTests, BattlespireTalkScheduleTests, BattlespireVoiceArchiveTests,
+  BattlespireDialogueSpeakerTests (default suite), BattlespireTalkScreenRetailTests (opt-in, both builds). Not yet
+  looked at in the app window.
+- Not done: a BTXT record's "Open in the Dialogue tab" link and the levels' BLVL links from a talker's node, links from
+  a record to Explore > Assets or Maps, 3D.BS6's 2,115 meshes as records (no retail level resolves a name there), the
+  loose levels DMKA, DMOG and DMZR as records. Tests: BattlespireRecordViewsTests,
   BattlespireTalkTableTests, BattlespireTalkReaderTests, BattlespireTalkConversationTests, BattlespireDialogueViewTests
   and BattlespireDialogueRouteTests (default suite), BattlespireRecordViewsRetailTests, BattlespireTalkRetailTests and
   BattlespireDialogueViewRetailTests (opt-in). Not yet looked at in the app window.

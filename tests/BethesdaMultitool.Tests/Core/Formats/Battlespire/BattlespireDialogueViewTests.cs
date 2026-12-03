@@ -98,7 +98,8 @@ public sealed class BattlespireDialogueViewTests
 
     private static readonly string[] SharedReplies = ["SK1A1A", "SK1A1B", "SK1A1C"];
 
-    private static readonly string[] StepLabels = ["Talker", "Talk table", "Saycode", "Voice", "Replies offered"];
+    private static readonly string[] StepLabels =
+        ["Talker", "Talk animation", "Talk table", "Saycode", "Voice", "Replies offered"];
 
     private static readonly string[] ReplyLabels =
     [
@@ -106,7 +107,8 @@ public sealed class BattlespireDialogueViewTests
         "Verb", "GoTo", "Never read"
     ];
 
-    private static readonly string[] MissingStartLabels = ["Talker", "Talkcheck file", "Start", "Opens"];
+    private static readonly string[] MissingStartLabels =
+        ["Talker", "Talk animation", "Talkcheck file", "Start", "Opens"];
 
     /// <summary>
     ///     One conversation, one quest node "Scamp Oathkin (SK1)" (the table's title; the prefix alone, as SK1B serves both
@@ -310,7 +312,8 @@ public sealed class BattlespireDialogueViewTests
     }
 
     /// <summary>
-    ///     A step's Details: its table, Saycode and line, voice and replies (SK1A11); SK1A21's line break losing
+    ///     A step's Details: its talker's talk animation (SK, by the flat's prefix: BS-DIALOGUE-SPRITE), its table,
+    ///     Saycode and line, voice and replies (SK1A11); SK1A21's line break losing
     ///     SK1A2B, which the table's rows hold under it; SK1A31's walk that never ends; the start list's files, local
     ///     flags and placed talker, the flat by its IDNB as Records names it ("flat 579", BS-TALK-WORDS); a missing
     ///     start's line in the talkcheck file and what it opens. Near misses: SK1A2B offered, a lost reply for SK1A11,
@@ -332,6 +335,7 @@ public sealed class BattlespireDialogueViewTests
             _ => "");
 
         Assert.Equal(StepLabels, dropIt.Select(static detail => detail.Label));
+        Assert.Equal("SK", Value(dropIt, "Talk animation"));
         Assert.Equal(("SK1A11, line 3", "SK1A11.WAV", "3"),
             (Value(dropIt, "Saycode"), Value(dropIt, "Voice"), Value(dropIt, "Replies offered")));
         Assert.Equal("SK1A2B: the table's rows hold them here, but a cell above them holds a line break and the " +

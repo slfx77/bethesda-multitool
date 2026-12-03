@@ -130,7 +130,7 @@ internal sealed class BattlespireDialogueView : IClassicDialogueView
         ArgumentNullException.ThrowIfNull(levels);
         ArgumentNullException.ThrowIfNull(strings);
         var install = BattlespireTalkInstall.Build(texts, levels, cancellationToken);
-        var builder = new Builder(install, texts, strings);
+        var builder = new Builder(install, texts, strings, BattlespireTalkAnimation.Census(install, levels));
         foreach (var conversation in install.Conversations)
         {
             cancellationToken.ThrowIfCancellationRequested();
@@ -179,6 +179,7 @@ internal sealed class BattlespireDialogueView : IClassicDialogueView
     private sealed class Builder
     {
         private readonly ClassicDialogueIds _ids = new();
+        private readonly Dictionary<BattlespireTalkConversation, BattlespireTalkAnimation> _animations;
         private readonly BattlespireTalkInstall _install;
         private readonly IReadOnlyDictionary<uint, bool> _fixedFlags;
         private readonly IReadOnlySet<BattlespireTalkVerb> _runVerbs;
@@ -198,9 +199,10 @@ internal sealed class BattlespireDialogueView : IClassicDialogueView
         private int _rows;
 
         public Builder(BattlespireTalkInstall install, IReadOnlyList<(string Name, byte[] Bytes)> texts,
-            IStringCatalog strings)
+            IStringCatalog strings, Dictionary<BattlespireTalkConversation, BattlespireTalkAnimation> animations)
         {
             _install = install;
+            _animations = animations;
             _strings = strings;
             _fixedFlags = BattlespireDialoguePane.FixedFlagsOf(install);
             _runVerbs = BattlespireDialoguePane.RunVerbsOf(install);
@@ -409,7 +411,8 @@ internal sealed class BattlespireDialogueView : IClassicDialogueView
                 CheckRecordFormId = RecordOf(conversation.CheckName),
                 Strings = _strings,
                 FixedFlags = _fixedFlags,
-                RunVerbs = _runVerbs
+                RunVerbs = _runVerbs,
+                Animation = _animations.GetValueOrDefault(conversation) ?? BattlespireTalkAnimation.None
             };
         }
 

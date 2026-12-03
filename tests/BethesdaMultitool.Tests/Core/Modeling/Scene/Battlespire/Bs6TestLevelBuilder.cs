@@ -86,6 +86,26 @@ internal sealed class Bs6TestLevelBuilder
         return this;
     }
 
+    /// <summary>
+    ///     Adds a FLAD flat followed by one STRU record per entry, in the order given, each a STRU group of one IDNB
+    ///     kind and one RAWD payload (a spawn marker's STRU 0x6C talk prefix beside its STRU 0x6A monster kind).
+    /// </summary>
+    public Bs6TestLevelBuilder AddFlatWithStructs(int id, string sprite, (int X, int Y, int Z) position,
+        params (int Kind, byte[] Payload)[] records)
+    {
+        ArgumentNullException.ThrowIfNull(records);
+        byte[][] children =
+        [
+            Leaf("IDNB", Int(id)), Leaf("FILN", [.. Encoding.ASCII.GetBytes(sprite), 0]),
+            Leaf("POSI", Vector(position)), Leaf("SCAL", Int(0)),
+            .. records.Select(static record =>
+                Group("STRU", Leaf("IDNB", Int(record.Kind)), Leaf("RAWD", record.Payload)))
+        ];
+        _flats.Add(Group("FLAD", children));
+        _structs += records.Length;
+        return this;
+    }
+
     /// <summary>A RAWD payload of one little-endian i32.</summary>
     public static byte[] Value(int value)
     {
