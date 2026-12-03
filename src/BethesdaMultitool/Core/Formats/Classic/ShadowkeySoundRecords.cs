@@ -117,7 +117,9 @@ internal sealed class ShadowkeySoundCatalog
 ///             application directory holds a file of its file name); <c>ListsNaming</c> (int) and <c>Lists</c> (their
 ///             stems in visit order); <c>PlaySoundCalls</c> (int: the script calls whose first argument is this slot as an
 ///             integer literal) and <c>PlaySoundScripts</c> (one line per call, <c>path line L</c>, at most
-///             <see cref="MaximumCallLines" />, then <c>... and N more</c>; only when there is one).
+///             <see cref="MaximumCallLines" />, then <c>... and N more</c>; only when there is one); then, when
+///             <c>entities.txt</c> was read, <c>AttackPlacements</c>, <c>DeathPlacements</c>, <c>HitPlacements</c> and
+///             <c>CreatureNoises</c> (<see cref="ShadowkeyCreatureNoises.WithSoundNoises" />).
 ///         </item>
 ///         <item>
 ///             On each zone record (<c>SZON</c>) with a list, <see cref="AddZoneFields" />: <c>SoundSlotsNamed</c>,
@@ -125,7 +127,9 @@ internal sealed class ShadowkeySoundCatalog
 ///         </item>
 ///         <item>
 ///             On each script record (<c>SSIM</c>) that calls <c>PlaySound</c>, a field <c>Sounds</c> before
-///             <c>Source</c> (<see cref="WithScriptSounds" />): one line per call, <c>line L: Call: slot</c>.
+///             <c>Source</c> (<see cref="WithScriptSounds" />): one line per call, <c>line L: Call: slot</c>; a script
+///             that calls a creature noise setter gets <c>Noises</c> after it
+///             (<see cref="ShadowkeyCreatureNoises.WithScriptNoises" />).
 ///         </item>
 ///     </list>
 ///     <para>
@@ -134,7 +138,8 @@ internal sealed class ShadowkeySoundCatalog
 ///         reader skipped is not seen). The slot is the first argument when it is an integer literal. The records
 ///         state what the lists hold for the slot; the game plays it from the table its zone's (or the menu's) list
 ///         filled, and a vacant slot starts nothing (6r51.app, read 2026-12-03; docs/formats/reference/shadowkey.md).
-///         A creature's attack, hit and death slots come from other script commands and are not counted here.
+///         A creature's attack, death and hit slots come from SetAttackNoise, SetDeathNoise and SetIsHitNoise, not from
+///         PlaySound (<see cref="ShadowkeyCreatureNoises" />).
 ///     </para>
 /// </summary>
 internal static class ShadowkeySoundRecords

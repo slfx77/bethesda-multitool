@@ -10,7 +10,8 @@ namespace BethesdaMultitool.Tests.Core.Formats.Classic;
 /// <summary>
 ///     Opt-in checks (<c>RUN_BUCKET_B=1</c>) of the catalog families on the retail Shadowkey application directory:
 ///     <c>SDEF</c> (entities.txt), <c>SPRD</c> (products.dat) and <c>SSND</c> (the sound lists), the zone records' sound
-///     fields and the script records' <c>Sounds</c> field. The binary files are LITTLE-endian (the N-Gage's ARM).
+///     fields, the script records' <c>Sounds</c> field, and the creature noise fields of the placement, zone, sound
+///     and script records. The binary files are LITTLE-endian (the N-Gage's ARM).
 ///     <para>
 ///         Where each pinned number comes from (none is computed by the code under test):
 ///         entities.txt rows, kinds and placeholders counted by reading the file (2026-12-02); the 22 sound lists read
@@ -22,7 +23,10 @@ namespace BethesdaMultitool.Tests.Core.Formats.Classic;
 ///         placements by kind from the 2026-10-08 census recorded in ShadowkeyWorldRetailTests (lines 18-21). The
 ///         definitions no <c>.ent</c> row names (428, by kind), the <c>.ent</c> rows of ids 10 and 85, product 700's
 ///         values and place, and the (type, kind) cross-table were measured 2026-12-02 by an independent Python walk of
-///         products.dat, StringTable.eng, entities.txt and the 21 <c>.ent</c> files that shares no code with BMT.
+///         products.dat, StringTable.eng, entities.txt and the 21 <c>.ent</c> files that shares no code with BMT. The
+///         creature noise numbers come from an independent census of the retail files (2026-12-03: its README,
+///         placement notes and per-row tables); its 25 aggregate counts were re-derived by a second walk sharing no
+///         code with BMT (25 of 25 agree).
 ///     </para>
 /// </summary>
 [Collection(SequentialIntegrationGroup.Name)]
@@ -141,6 +145,85 @@ public sealed class ShadowkeyCatalogRecordsRetailTests
         [84] = 1,
         [67] = 1
     };
+
+    /// <summary>
+    ///     Per creature slot field, the placements whose slot is the constructor's, set in Init, vacant (NULL.wav), a file
+    ///     the install lacks, and a file it holds, from the census (1,541 placements each).
+    /// </summary>
+    private static readonly (string Field, int Initial, int Set, int Vacant, int Absent, int Found)[]
+        CreatureSlotCounts =
+        [
+            ("AttackNoise", 116, 1425, 33, 0, 1508),
+            ("DeathNoise", 115, 1426, 181, 0, 1360),
+            ("HitNoise", 136, 1405, 221, 29, 1291)
+        ];
+
+    /// <summary>The outcomes no retail creature slot has: not read, past the list, outside the table, not requested, no list.</summary>
+    private static readonly string[] AbsentSlotOutcomes =
+        ["not read", "past the zone's list", "outside the game's", "requests only", "skips -1", "no sound list"];
+
+    /// <summary>Six creature placements word for word (letter case ignored), located by zone and .ent row.</summary>
+    private static readonly (string Zone, int Index, string NoiseScript, string Attack, string Death, string Hit)[]
+        CreatureExamples =
+        [
+            ("broken1", 58, @"broken1\mob_spire_archer.s",
+                "slot 1 (SetAttackNoise at line 18 in Init): barch_firebow.wav",
+                "slot 0 (SetDeathNoise at line 19 in Init): barch_dies.wav",
+                "slot 38 (SetIsHitNoise at line 20 in Init): sarch_ishit.wav"),
+            ("lothcav", 350, @"lothna\fortifyingcrystal.s",
+                "slot 3 (initial): bbraw_attack.wav",
+                "slot 75 (SetDeathNoise at line 19 in Init): NULL.wav, so the zone's list fills nothing into the slot",
+                "slot 11 (SetIsHitNoise at line 18 in Init): NULL.wav, so the zone's list fills nothing into the slot"),
+            ("crypt1", 435,
+                "none: 'null' fails the script rule (its character two before the end is not '.'), so the initial slots stay",
+                "slot 3 (initial): NULL.wav, so the zone's list fills nothing into the slot",
+                "slot 4 (initial): NULL.wav, so the zone's list fills nothing into the slot",
+                "slot 5 (initial): NULL.wav, so the zone's list fills nothing into the slot"),
+            ("crypt3", 0, @"monsters\umbra_keth.s",
+                "slot 12 (SetAttackNoise at line 25 in Init): fg_attack.wav",
+                "slot 31 (SetDeathNoise at line 26 in Init): mg_die.wav",
+                "slot 14 (SetIsHitNoise at line 27 in Init): fg_ishit.wav"),
+            ("glaciercrawl", 123, @"monsters\cavern_stinger.s",
+                "slot 39 (SetAttackNoise at line 20 in Init): sr_attack.wav",
+                "slot 40 (SetDeathNoise at line 21 in Init): sr_die.wav",
+                @"slot 41 (SetIsHitNoise at line 22 in Init): Sounds\CreatureSound\sr_ishit.wav (no such file in the install)"),
+            ("stouttp", 61, @"stouttp\egrienstout.s",
+                "slot 3 (initial): bbraw_attack.wav",
+                "slot 4 (initial): NULL.wav, so the zone's list fills nothing into the slot",
+                "slot 5 (initial): NULL.wav, so the zone's list fills nothing into the slot")
+        ];
+
+    /// <summary>Slot 41's CreatureNoises: glaciercrawl's three hit groups, whose list names a file the install lacks.</summary>
+    private static readonly string[] Slot41CreatureNoises =
+    [
+        @"hit in glaciercrawl: 13 placements, monsters\cavern_stinger.s line 22, file absent",
+        @"hit in glaciercrawl: 12 placements, monsters\shadowray.s line 22, file absent",
+        @"hit in glaciercrawl: 4 placements, monsters\snowray.s line 22, file absent"
+    ];
+
+    /// <summary>
+    ///     The texts no retail Noises line holds: every call is a receiver-less, unconditional Init call with a 16-bit
+    ///     integer slot its event's path requests.
+    /// </summary>
+    private static readonly string[] AbsentNoiseTexts =
+        ["not evaluated", "not applied", "does not request", "death path skips"];
+
+    /// <summary>Three scripts' Noises word for word (letter case ignored).</summary>
+    private static readonly (string File, string Noises)[] ScriptNoiseExamples =
+    [
+        (@"broken1\mob_spire_archer.s",
+            "line 18: SetAttackNoise(1): slot 1, barch_firebow.wav\n" +
+            "line 19: SetDeathNoise(0): slot 0, barch_dies.wav\n" +
+            "line 20: SetIsHitNoise(38): slot 38, sarch_ishit.wav"),
+        (@"lothna\fortifyingcrystal.s",
+            "line 16: SetIsHitNoise(75): slot 75, NULL.wav in every list; replaced at line 18\n" +
+            "line 18: SetIsHitNoise(11): slot 11, NULL.wav in every list\n" +
+            "line 19: SetDeathNoise(75): slot 75, NULL.wav in every list"),
+        (@"monsters\rogurin.s",
+            "line 19: SetAttackNoise(18000): slot 18000, outside the game's 256 slots (what the game does with it is not read)\n" +
+            "line 20: SetDeathNoise(3): slot 3, bbraw_attack.wav\n" +
+            "line 21: SetIsHitNoise(4): slot 4, NULL.wav in every list")
+    ];
 
     [Fact]
     public void EveryEntitiesRowIsADefinitionWithItsKindAndItsPlacements()
@@ -326,6 +409,142 @@ public sealed class ShadowkeyCatalogRecordsRetailTests
         var steam = Of(records, "SSIM").Single(static s => (string?)s.Fields["File"] == @"twilite\steamsound.s");
         Assert.EndsWith(": PlaySound(65, 75, 1, 255): slot 65, NULL.wav in every list",
             (string)steam.Fields["Sounds"]!, StringComparison.Ordinal);
+    }
+
+    /// <summary>
+    ///     Every creature placement (a created row of entities.txt kind 2, 7 or 13; retail has no kind 13) carries its
+    ///     script and its three final slots: 1,541 placements, two naming <c>null</c>, 250 scripts among the rest, the
+    ///     census split of each event by source and outcome, none of the other outcomes, and six placements word for
+    ///     word.
+    /// </summary>
+    [Fact]
+    public void EveryCreaturePlacementHasItsSlots()
+    {
+        var records = Populate();
+        var creatures = Of(records, "SENT").Where(static p => p.Fields.ContainsKey("NoiseScript")).ToList();
+
+        Assert.Equal(1541, creatures.Count);
+        Assert.Equal(1532, creatures.Count(static p => (int)p.Fields["EntityKind"]! == 2));
+        Assert.Equal(9, creatures.Count(static p => (int)p.Fields["EntityKind"]! == 7));
+
+        var scripts = creatures.Select(static p => (string)p.Fields["NoiseScript"]!).ToList();
+        Assert.Equal(2, scripts.Count(static s => s.StartsWith("none:", StringComparison.Ordinal)));
+        Assert.DoesNotContain(scripts, static s => s.Contains("not read by BMT's reader", StringComparison.Ordinal));
+        var loaded = scripts.Where(static s => !s.StartsWith("none:", StringComparison.Ordinal)).ToList();
+        Assert.Equal(250, loaded.Distinct(StringComparer.OrdinalIgnoreCase).Count());
+
+        foreach (var (field, initial, set, vacant, absent, found) in CreatureSlotCounts)
+        {
+            var texts = creatures.Select(p => (string)p.Fields[field]!).ToList();
+            Assert.Equal(initial, texts.Count(static t => t.Contains(" (initial): ", StringComparison.Ordinal)));
+            Assert.Equal(set, texts.Count(static t => t.Contains(" in Init): ", StringComparison.Ordinal)));
+            Assert.Equal(vacant, texts.Count(static t => t.Contains("): NULL.wav, so", StringComparison.Ordinal)));
+            Assert.Equal(absent,
+                texts.Count(static t => t.Contains(" (no such file in the install)", StringComparison.Ordinal)));
+            foreach (var outcome in AbsentSlotOutcomes)
+            {
+                Assert.DoesNotContain(texts, t => t.Contains(outcome, StringComparison.Ordinal));
+            }
+
+            // A found slot's text ends with its list's file name, and the retail lists name only .wav and .ogg files;
+            // a vacant text ends with "slot" and an absent one with "install)".
+            Assert.Equal(found, texts.Count(static t =>
+                t.EndsWith(".wav", StringComparison.OrdinalIgnoreCase) ||
+                t.EndsWith(".ogg", StringComparison.OrdinalIgnoreCase)));
+        }
+
+        foreach (var (zone, index, noiseScript, attack, death, hit) in CreatureExamples)
+        {
+            var placement = creatures.Single(p =>
+                string.Equals((string?)p.Fields["Zone"], zone, StringComparison.OrdinalIgnoreCase) &&
+                (int)p.Fields["Index"]! == index);
+            Assert.Equal(noiseScript, (string?)placement.Fields["NoiseScript"], ignoreCase: true);
+            Assert.Equal(attack, (string?)placement.Fields["AttackNoise"], ignoreCase: true);
+            Assert.Equal(death, (string?)placement.Fields["DeathNoise"], ignoreCase: true);
+            Assert.Equal(hit, (string?)placement.Fields["HitNoise"], ignoreCase: true);
+        }
+    }
+
+    /// <summary>
+    ///     Each of the 21 zone records counts its creatures, every zone holding at least one (1,541 in all); broken1's
+    ///     counts and summaries are exact, and glaciercrawl's hit summary names its 29 placements whose file the
+    ///     install lacks.
+    /// </summary>
+    [Fact]
+    public void ZoneRecordsSummarizeTheirCreatures()
+    {
+        var records = Populate();
+        var zones = Of(records, "SZON").Where(static z => z.Fields.ContainsKey("Creatures")).ToList();
+
+        Assert.Equal(21, zones.Count);
+        Assert.Equal(21, zones.Count(static z => (int)z.Fields["Creatures"]! > 0));
+        Assert.Equal(1541, zones.Sum(static z => (int)z.Fields["Creatures"]!));
+
+        var broken1 = zones.Single(static z =>
+            string.Equals((string?)z.Fields["Stem"], "broken1", StringComparison.OrdinalIgnoreCase));
+        Assert.Equal(74, broken1.Fields["Creatures"]);
+        Assert.Equal("72 file found, 2 vacant (NULL.wav); 71 set in Init, 3 initial", broken1.Fields["AttackNoises"]);
+        Assert.Equal("69 file found, 5 vacant (NULL.wav); 71 set in Init, 3 initial", broken1.Fields["DeathNoises"]);
+        Assert.Equal("69 file found, 5 vacant (NULL.wav); 71 set in Init, 3 initial", broken1.Fields["HitNoises"]);
+
+        var glaciercrawl = zones.Single(static z =>
+            string.Equals((string?)z.Fields["Stem"], "glaciercrawl", StringComparison.OrdinalIgnoreCase));
+        Assert.Contains("29 file absent", (string)glaciercrawl.Fields["HitNoises"]!, StringComparison.Ordinal);
+    }
+
+    /// <summary>
+    ///     The sound records count each creature once per event whose slot its own zone list names a file for: 1,508
+    ///     attack, 1,360 death and 1,320 hit placements (1,291 found and 29 absent); slot 41 is glaciercrawl's three
+    ///     hit groups.
+    /// </summary>
+    [Fact]
+    public void SoundRecordsCountTheirCreatures()
+    {
+        var records = Populate();
+        var sounds = Of(records, "SSND");
+
+        Assert.Equal(1508, sounds.Sum(static s => (int)s.Fields["AttackPlacements"]!));
+        Assert.Equal(1360, sounds.Sum(static s => (int)s.Fields["DeathPlacements"]!));
+        Assert.Equal(1320, sounds.Sum(static s => (int)s.Fields["HitPlacements"]!));
+
+        var slot41 = sounds.Single(static s => (int)s.Fields["Slot"]! == 41);
+        Assert.Equal(0, slot41.Fields["AttackPlacements"]);
+        Assert.Equal(0, slot41.Fields["DeathPlacements"]);
+        Assert.Equal(29, slot41.Fields["HitPlacements"]);
+        Assert.Equal(Slot41CreatureNoises, ((string)slot41.Fields["CreatureNoises"]!).Split('\n'),
+            StringComparer.OrdinalIgnoreCase);
+    }
+
+    /// <summary>
+    ///     The 211 scripts that call a creature noise setter list their 592 calls (210 attack, 211 death, 171 hit): one
+    ///     later call replaces an earlier one, one slot lies outside the 256, and no call is unevaluated, outside Init or
+    ///     filtered by its event; three scripts word for word.
+    /// </summary>
+    [Fact]
+    public void ScriptRecordsListEverySetter()
+    {
+        var records = Populate();
+        var scripts = Of(records, "SSIM").Where(static s => s.Fields.ContainsKey("Noises")).ToList();
+        var lines = scripts.SelectMany(static s => ((string)s.Fields["Noises"]!).Split('\n')).ToList();
+
+        Assert.Equal(211, scripts.Count);
+        Assert.Equal(592, lines.Count);
+        Assert.Equal(210, lines.Count(static line => line.Contains("SetAttackNoise(", StringComparison.Ordinal)));
+        Assert.Equal(211, lines.Count(static line => line.Contains("SetDeathNoise(", StringComparison.Ordinal)));
+        Assert.Equal(171, lines.Count(static line => line.Contains("SetIsHitNoise(", StringComparison.Ordinal)));
+        Assert.Single(lines, static line => line.Contains("; replaced at line ", StringComparison.Ordinal));
+        Assert.Single(lines, static line => line.Contains("outside the game's 256 slots", StringComparison.Ordinal));
+        foreach (var text in AbsentNoiseTexts)
+        {
+            Assert.DoesNotContain(lines, line => line.Contains(text, StringComparison.Ordinal));
+        }
+
+        foreach (var (file, noises) in ScriptNoiseExamples)
+        {
+            var script = scripts.Single(s =>
+                string.Equals((string?)s.Fields["File"], file, StringComparison.OrdinalIgnoreCase));
+            Assert.Equal(noises, (string?)script.Fields["Noises"], ignoreCase: true);
+        }
     }
 
     private static string RequireRoot()
