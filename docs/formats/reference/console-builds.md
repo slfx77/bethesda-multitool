@@ -32,6 +32,17 @@ another reference file (the table in CLAUDE.md lists them).
 #     archive (every PC Data folder, an unlisted archive holding textures; no list is read), no ini, a list naming
 #     no archive on disk (a PC ini's relative paths), and an archive directly in Data2 (its grandparent, the disc
 #     root, holds the ini itself).
+#   Map marker art on the Xbox 360 masters (December 2026, X360-MARKER-ART; ArchiveFirstMapMarkerIconProvider): the
+#     consoles keep it in their texture archives as .ddx, never in the PC names. Oblivion (2006-2-13):
+#     data\Textures\Oblivion - Textures.bsa (the PC's is Oblivion - Textures - Compressed.bsa), all 11 mapped types
+#     as XDDO .ddx under textures\menus75\map\world (32 x 32) and textures\menus50\map\world (16 x 16); Data2 holds
+#     the same 11. A menus75 tile fills only the TOP-LEFT 24 x 24 of its 32 x 32 texture (all 11 measured; the PC
+#     menus tiles fill 32 x 32), so it is cropped before drawing (MapMarkerIconPixels.TrimsPadding), else it draws at
+#     three quarters size, off center. Fallout 3 (2008-8-22): Data\Fallout - Textures.bsa (the PC's name too), the 14
+#     mapped types as textures\interface\icons\world map\icon_map_*.ddx, 64 x 64. New Vegas (2010-8-22): the same 14
+#     members in Data\Fallout - Textures.bsa; the PC keeps them in Fallout - Textures2.bsa, which the console lacks.
+#     The console archive is a second candidate per source folder, the .ddx names follow each PC .dds name, and a
+#     type with no readable art keeps its glyph.
 #   Morrowind Xbox BSA (2002 and GOTY): NAMELESS. When hashOffset == 8 x fileCount (87,632 = 8 x 10,954; GOTY 108,424 =
 #     8 x 13,553; a PC TES3 BSA has 12n + names there), the 8n hash table follows the records and data starts at 12 +
 #     16n, a non-ascending table or a record past EOF refused. Record i owns hash i (10,925 / 10,937 hashes are in the
