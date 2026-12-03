@@ -41,7 +41,10 @@ namespace BethesdaMultitool.Core.Formats.Classic;
 ///         2026-12-02 by reading the rows of <c>entities.txt</c> and of the 22 sound lists; 279 is the product parser's
 ///         retail count, ShadowkeyPackRetailTests). A zone's own sound
 ///         list adds its sound fields to its <c>SZON</c>, and a script that calls <c>PlaySound</c> gets a <c>Sounds</c>
-///         field on its <c>SSIM</c>.
+///         field on its <c>SSIM</c>. A script that calls a creature noise setter gets a <c>Noises</c> field on its
+///         <c>SSIM</c>, and when <c>entities.txt</c> was read, every <c>SZON</c> (its creature count, and the
+///         summaries when it has a creature), each creature placement's <c>SENT</c> and each <c>SSND</c> get the
+///         creature noise fields (<see cref="ShadowkeyCreatureNoises" />); no record is added or moved.
 ///     </para>
 ///     <para>
 ///         <b>Domain budget — the deliberate choice.</b> Four domains are reserved and six families
@@ -377,9 +380,20 @@ internal static class ShadowkeyRecordSource
             ShadowkeyScriptRecords.MaximumSourceBytes, parsed, cancellationToken);
         var sounds = new ShadowkeySoundCatalog(tables.SoundLists, tables.Files);
         var soundCalls = ShadowkeySoundRecords.PlaySoundCalls(parsed, cancellationToken);
-        foreach (var record in ShadowkeySoundRecords.WithScriptSounds(scriptRecords, soundCalls, sounds))
+        var setters = ShadowkeyCreatureNoises.SetterCalls(parsed, cancellationToken);
+        foreach (var record in ShadowkeyCreatureNoises.WithScriptNoises(
+                     ShadowkeySoundRecords.WithScriptSounds(scriptRecords, soundCalls, sounds), setters, sounds))
         {
             Add(records, seen, record);
+        }
+
+        // Creature noises: fields on records already in place; none is added or moved.
+        List<ShadowkeyPlacedCreature>? creatures = null;
+        if (tables.Entities is { } entityTable)
+        {
+            creatures = ShadowkeyCreatureNoises.Assign(
+                tables.NoiseZones, entityTable, scripts, parsed, setters, sounds, cancellationToken);
+            ShadowkeyCreatureNoises.AddZoneAndPlacementFields(records.GenericRecords, tables.NoiseZones, creatures);
         }
 
         var keys = scripts.Select(static script => script.Key).ToHashSet(StringComparer.Ordinal);
@@ -412,7 +426,13 @@ internal static class ShadowkeyRecordSource
             }
         }
 
-        foreach (var record in ShadowkeySoundRecords.Build(sounds, soundCalls, cancellationToken))
+        var soundRecords = ShadowkeySoundRecords.Build(sounds, soundCalls, cancellationToken);
+        if (creatures is not null)
+        {
+            soundRecords = ShadowkeyCreatureNoises.WithSoundNoises(soundRecords, creatures);
+        }
+
+        foreach (var record in soundRecords)
         {
             Add(records, seen, record);
         }
@@ -521,6 +541,7 @@ internal static class ShadowkeyRecordSource
         tables.CountScriptRows(stem, placements);
         tables.CountPlacements(stem, placements);
 
+        var zoneRecord = records.GenericRecords.Count;
         Add(records, seen, BuildZoneRecord(
             stem, triggers, locks, paths, surfaces, placements.Count, map, textures, paletteBytes,
             zoneModels, spriteSlots, soundList, tables.Files, stateRecords, missing));
@@ -534,6 +555,11 @@ internal static class ShadowkeyRecordSource
         {
             Add(records, seen, BuildSurfaceRecord(stem, i, surfaces[i], textures?.Count));
         }
+
+        // When entities.txt was read, the zone's SZON above and its creature SENTs below get their creature noise
+        // fields later, in place (ShadowkeyCreatureNoises).
+        tables.NoiseZones.Add(new ShadowkeyNoiseZone(
+            stem, zoneRecord, records.GenericRecords.Count, placements, soundList));
 
         if (placements.Count == 0)
         {
@@ -1201,6 +1227,9 @@ internal static class ShadowkeyRecordSource
 
         /// <summary>The sound lists read, in visit order: the zones by stem, then <c>menu</c>.</summary>
         public List<ShadowkeySoundListFile> SoundLists { get; } = [];
+
+        /// <summary>The zones visited, in visit order, with the indexes of their zone and first placement records.</summary>
+        public List<ShadowkeyNoiseZone> NoiseZones { get; } = [];
 
         /// <summary>Per <c>entities.txt</c> id, the zones whose <c>.ent</c> rows name it and how many rows each, in visit order.</summary>
         public Dictionary<uint, List<ShadowkeyPlacementZoneRows>> Placements { get; } = new();

@@ -538,12 +538,13 @@ part, 2 refuted, 1 not reached); the retail numbers are measured through the tre
     with a folder that is not found: whether a file of its file name sits in the application directory); ListsNaming
     and Lists (the stems, in visit order); PlaySoundCalls and PlaySoundScripts (`<path> line <L>` per call, at most 256,
     then `... and N more`).
-  - On a script's `SSIM`, when it calls PlaySound: Sounds, right before Source (or SourceOmitted), one line per call
-    named exactly `PlaySound`, any receiver, among the calls BMT's Simkin reader keeps (comments dropped; a call in
-    tokens the reader skipped is not seen): `line <L>: <call as written>: ` then `slot N, <name>` (with ` (no such file
-    in the install)` when absent), `slot N, NULL.wav in every list`, `slot N, past every list`, `slot N, no sound list
-    read`, `no integer slot` (the first argument is not an integer literal), or each name with its lists in
-    parentheses, joined by ` or `, when lists differ. Lines count CR LF, LF and a lone CR each as one line end.
+  - On a script's `SSIM`, when it calls PlaySound: Sounds, before Source (or SourceOmitted; Noises, when there is
+    one, stands between them), one line per call named exactly `PlaySound`, any receiver, among the calls BMT's Simkin
+    reader keeps (comments dropped; a call in tokens the reader skipped is not seen): `line <L>: <call as written>: `
+    then `slot N, <name>` (with ` (no such file in the install)` when absent), `slot N, NULL.wav in every list`,
+    `slot N, past every list`, `slot N, no sound list read`, `no integer slot` (the first argument is not an integer
+    literal), or each name with its lists in parentheses, joined by ` or `, when lists differ. Lines count CR LF, LF
+    and a lone CR each as one line end.
   - What the game does with a slot (Read by a static reading of 6r51.app on 2026-12-03; file offsets; the records do
     not model it): the sound manager keeps 256 slots and fills them from `<name>_sounds.txt` in the application
     directory, the zone's name at level start (0x25134-0x2513c, read at 0x8eec-0x8f50) or `menu` on the menu paths
@@ -553,10 +554,8 @@ part, 2 refuted, 1 not reached); the retail numbers are measured through the tre
     list's Ogg; crypt3 asks for 74 and drgnfld for 78, both empty in their lists, while their Oggs sit at 70 and 72).
     twilite\steamsound.s's `PlaySound(65, 75, 1, 255)` is slot 65, volume 75, directional attenuation on and
     continuous repeat; every other call passes only the slot.
-  - Not read into records yet: a creature's attack, hit and death slots. Creature scripts set them with
-    SetAttackNoise, SetDeathNoise and SetIsHitNoise (command registry 0x129ac-0x129e4; defaults 3, 4 and 5 at
-    0x8173c-0x817a4; Measured: 592 integer setters in 211 scripts), not with PlaySound, so the PlaySound fields above
-    do not show them.
+  - A creature's attack, death and hit slots are set by SetAttackNoise, SetDeathNoise and SetIsHitNoise, not by
+    PlaySound: see "Creature noises in the records" below.
 - **Retail** (Measured 2026-12-02 by reading `entities.txt` and the 22 lists row by row and by a text search of the
   `.s` files; pinned by ShadowkeyCatalogRecordsRetailTests): 735 `SDEF`: kinds 1 130, 2 176, 3 52, 4 83, 5 31, 6 89,
   7 9, 8 22, 9 58, 10 3, 11 60, 12 4, 14 7, 15 10, 16 1, 210 of them placeholders; their PlacementCount sums to 8,258,
@@ -592,3 +591,84 @@ part, 2 refuted, 1 not reached); the retail numbers are measured through the tre
   id 10 15 and id 85 4.
 - Open: whether the 116 calls all sit in methods BMT's reader keeps (the text search counted them, the retail test pins
   them through the reader).
+
+## Creature noises in the records (2026-12-03)
+
+- **What the game does** (Read by a static reading of 6r51.app on 2026-12-03; file offsets, where an ARM address
+  converts as address - 0x10000000 + 0x7c; the records do not model play): a `.ent` row becomes an entity when its
+  id, read signed, is above 1 (id 1 is a player start; docs/formats/shadowkey-6r51-script-state-20261028.md section
+  1). The `entities.txt` kind picks the class (factory 0x2aa90-0x2aae8): kind 2 builds a creature (constructor
+  0x8165c), kind 7, the nine merchants, extends the same creature base (0x2ab58, 0x867d0), and kind 13 chains to it
+  too (0x2ab34, 0x866dc), though no shipped row uses kind 13. The constructor gives each creature attack slot 3,
+  death slot 4 and hit slot 5 (0x8173c-0x817a4). The script is the row's own 32-byte field at +40, loaded when its
+  character two before the end is `.` (0x260c4-0x260e8); the `entities.txt` name is never loaded and there is no
+  default script. Init runs once at zone load. SetAttackNoise, SetDeathNoise and SetIsHitNoise (command registry
+  0x129ac-0x129e4; handlers 0x85c80-0x85cf8) store the low 16 bits of the interpreter's 32-bit integer;
+  the event paths read that halfword signed (Read, stores 0x85c9c/0x85ccc/0x85cf8 and simkin.dll 0x125a4).
+  The attack routine passes its signed slot unchanged, but the two sound requests skip -1; another attack branch
+  requests literal slot 6 (Read, 0x83900, 0x83c70, 0x9650/0x95ac and 0x836f8). Death skips -1 and permits 0;
+  hit requests only a positive slot (Read, 0x83e30-0x83e84, 0x81df8-0x81e48). A kind-13 creature skips its
+  death sound regardless of the slot; one hit route also exits early, while others retain the ordinary gate
+  (Read, 0x83db0-0x83dc8 and 0x81a98-0x81ac4). Which hit route an event takes remains unknown.
+- **Names and arguments** (Read, native trie 0xdedc-0xe03c; simkin.dll exact member lookup and the three setter stores):
+  native setter names fold ASCII A-Z only. The first method named exactly `Init` supplies the calls. A receiver
+  written `self` addresses the creature in its own Init (Read, simkin.dll 0x1d37c-0x1d3b0, 0x5514-0x5594).
+  BMT accepts this spelling and an omitted receiver. Treating `Self` as a different receiver is inferred from
+  case-sensitive script names. Outside a control block, BMT folds an integer literal or a sum/difference of literals.
+  For a signed 32-bit result it stores the low halfword: 32768 becomes -32768, -32769 becomes 32767, and 65535
+  becomes -1 (Read, stores above). Conversion of a written value outside the interpreter's 32-bit range is unknown.
+- **BMT's zone-load projection** (Read, ShadowkeyCreatureNoises): a created row of kind 2, 7 or 13 takes its own
+  script field when the field passes the dot rule. A missing file supplies no script-defined Init (Read, loader
+  0x61594-0x615b4, 0x89f84-0x89fc4; simkin.dll 0x1a204 and 0x1b190). A fresh creature retaining its constructor
+  slots in this case is inferred. Five retail rows name a missing file, all kind 1, all teleporter.s (Measured).
+  The last applicable Init call of each event decides its slot. An unevaluated last call leaves the slot unread.
+  The placement's own list distinguishes an unread list, a slot past the list, a vacant row, and a file found
+  or absent. Lines count CR LF, LF and a lone CR each as one line end.
+- **On a creature's `SENT`** (last, after LockConditions when there is one): NoiseScript (the script loaded, or why
+  none: `none: '<field>' fails the script rule ...`, `none: no file is named '<field>' ...`,
+  `<path> (BMT's reader kept no Init, so the initial slots stay)`, `<path>: not read by BMT's reader (<reason>)`);
+  AttackNoise, DeathNoise and HitNoise, each `slot <S> (<setter> at line <L> in Init` or `initial): ` and the outcome,
+  else `not read: ...`.
+- **On a zone's `SZON`** (when `entities.txt` was read; before Locks, Paths, PathPoints, StatePlacementRecords and
+  MissingFiles): Creatures; when there is one, AttackNoises, DeathNoises and HitNoises (`<n> file found, <n> file
+  absent, <n> vacant (NULL.wav), <n> past the list, <n> outside the 256 slots, <n> not requested, <n> no sound list,
+  <n> not read; <n> set in Init, <n> initial`, the nonzero parts only) and NoiseScope, which names what is not
+  covered.
+- **On a `SSND`** (when `entities.txt` was read): AttackPlacements, DeathPlacements and HitPlacements (the creatures
+  whose slot this is and whose zone list names a file there, found or absent) and CreatureNoises (`<event> in <zone>:
+  <n> placements, <path> line <L>` or `initial`, `, file absent` when absent; at most 256, then `... and N more`).
+- **On a script's `SSIM`**, when it calls a setter: Noises, after Sounds and before Source (or SourceOmitted):
+  `line <L>: <call>: ` then the slot as for Sounds (over every list read, the menu's included), or
+  `which the hit path does not request`, `which the attack sound request skips`, `which the death path skips`,
+  `outside the game's 256 slots`,
+  `not evaluated (<reason>)` or `not applied (in <member>, not Init)`; `; replaced at line <L2>` or
+  `; line <L2> follows, not evaluated` when a later Init call writes the same event; at most 256, then
+  `... and N more`.
+- **Not covered, and the records say so** (NoiseScope and the outcome texts): creatures created after zone load;
+  later writes by the game (0x3970c-0x39748 can set the hit slot to 5 or 91); a sound a slot keeps from an earlier
+  list (the list loader keeps a slot that already holds a sound); whether an event happens and whether anything is
+  heard; the result of requesting a slot outside 0-255 other than -1 is unknown. BMT can list setters in a method
+  the game rejects, while it cannot list calls in tokens its own reader skips (Read, ShadowkeySimkinScript).
+  The shipped grammar rejects an unbraced `if (x) SetAttackNoise(3);`; BMT sees it as unconditional (Measured,
+  replay of the shipped parser tables and BMT's block walk). A malformed prefix yields no complete method;
+  a trailing error can leave a completed method available (Read, simkin.dll parser). No retail setter-bearing
+  Init had that method-grammar error (Measured, 211 bodies). The outer reader rejects raiders/blu_spider.s:
+  its three listed setters never run and it has no placement (Measured, outer-parser replay and placement join).
+- **Retail** (Measured 2026-12-03 by an independent census of the retail files, its 25 aggregate counts checked by a
+  second walk sharing no code with BMT; pinned by ShadowkeyCatalogRecordsRetailTests, except the 329 overrides, the
+  crypt2:272 row, the 14 archers and the literal form of the arguments; the 16,562 total by
+  ShadowkeyRecordSourceRetailTests): 1,541 creature placements in 21 zones (1,532 kind 2, 9 kind 7); 1,539 load a
+  script (250 distinct) and 2 (crypt1:435, crypt2:272) name `null` and keep 3, 4 and 5; 329 of them load another
+  script than their `entities.txt` row names. 592 setter calls in 211 scripts (210 attack, 211 death, 171 hit), all
+  receiver-less in Init, every argument an integer literal, none in a branch.
+
+  | Event | Set in Init | Initial | File found | Vacant | Absent |
+  | --- | ---: | ---: | ---: | ---: | ---: |
+  | Attack | 1,425 | 116 | 1,508 | 33 | 0 |
+  | Death | 1,426 | 115 | 1,360 | 181 | 0 |
+  | Hit | 1,405 | 136 | 1,291 | 221 | 29 |
+
+  The 29 are glaciercrawl's cavern_stinger, shadowray and snowray (hit slot 41, `Sounds\CreatureSound\sr_ishit.wav`).
+  lothna\fortifyingcrystal.s writes hit twice (75 at line 16, then 11 at line 18); monsters\rogurin.s sets attack
+  18000 at line 19 on no placed creature. Example: broken1's 14 Spire archers set attack 1, death 0 and hit 38 at
+  lines 18-20 (barch_firebow.wav, barch_dies.wav, sarch_ishit.wav). No record is added: 16,562 Shadowkey records.

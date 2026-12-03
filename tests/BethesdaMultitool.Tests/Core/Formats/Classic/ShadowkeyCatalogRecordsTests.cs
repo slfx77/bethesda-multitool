@@ -240,7 +240,7 @@ public sealed class ShadowkeyCatalogRecordsTests : IDisposable
     }
 
     /// <summary>
-    ///     A script that calls PlaySound gets a Sounds field right before Source, one line per call at the line by the
+    ///     A script that calls PlaySound gets a Sounds field before Source, one line per call at the line by the
     ///     record rule, naming what the lists hold for the slot; a commented call is no call. Catches: the reader's
     ///     LF-only line (mixed.s's first line ends in a lone CR, so the reader puts the first call on line 3), a field
     ///     appended after Source, a non-literal slot read as 0, a slot past every list called empty.
