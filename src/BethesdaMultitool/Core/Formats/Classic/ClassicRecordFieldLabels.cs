@@ -34,7 +34,8 @@ internal static class ClassicRecordFieldLabels
             return null;
         }
 
-        // The index's type and the producing EEN2 archive agree on all 285 original templates.
+        // The index's type and the producing EEN2 archive agree on all 285 original templates; the scripts' type
+        // is the one F3.exe loads them by (300 NAME.dlg, 1200 NAME.amx), 119 of 119.
         var family = (signature, type) switch
         {
             ("VAMO", 3500) => "Records_VanBuren_AmmunitionTemplate",
@@ -45,6 +46,8 @@ internal static class ClassicRecordFieldLabels
             ("VITM", 1800) => "Records_VanBuren_ItemTemplate",
             ("VUSE", 2700) => "Records_VanBuren_UseTemplate",
             ("VWEA", 2400) => "Records_VanBuren_WeaponTemplate",
+            ("VSCR", 300) => "Records_VanBuren_DialogueScript",
+            ("VSCR", 1200) => "Records_VanBuren_EntityScript",
             _ => null
         };
         return family is null ? null : RecordDetailHelpers.CodedScalar(ClassicRecordViewBuilder.SpacedWords(field),

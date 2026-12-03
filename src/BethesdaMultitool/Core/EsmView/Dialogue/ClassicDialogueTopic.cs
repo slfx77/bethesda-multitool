@@ -78,8 +78,9 @@ public abstract class ClassicDialogueTopic
 
     /// <summary>
     ///     The browse mode's first word for the shown game: "Talker" for Battlespire (a quest node is one talker's
-    ///     conversation), "Mission" for Fallout Tactics (a quest node is one mission's speech), else
-    ///     FalloutDialoguePane.BrowseWord's ("Script" for Fallout and Fallout 2, "Quest" for every other game).
+    ///     conversation), "Mission" for Fallout Tactics (a quest node is one mission's speech), "Conversation" for Van
+    ///     Buren (a quest node is one conversation script, VB-SCRIPTS), else FalloutDialoguePane.BrowseWord's ("Script"
+    ///     for Fallout and Fallout 2, "Quest" for every other game).
     /// </summary>
     /// <param name="game">The shown records' game.</param>
     /// <param name="strings">The display catalog.</param>
@@ -91,6 +92,7 @@ public abstract class ClassicDialogueTopic
         {
             BethesdaGame.Battlespire => strings.GetString("Dialogue_Battlespire_Browse_Talker"),
             BethesdaGame.FalloutTactics => strings.GetString("Dialogue_Tactics_Browse_Mission"),
+            BethesdaGame.VanBuren => strings.GetString("Dialogue_VanBuren_Browse_Conversation"),
             _ => FalloutDialoguePane.BrowseWord(game, strings)
         };
     }

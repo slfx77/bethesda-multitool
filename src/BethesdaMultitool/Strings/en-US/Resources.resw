@@ -393,6 +393,7 @@
   </data>
   <data name="Status_ReadingBattlespireConversations" xml:space="preserve"><value>Reading the conversations of this install's talk tables and levels...</value></data>
   <data name="Status_ReadingTacticsSpeech" xml:space="preserve"><value>Reading the speech of this install's missions...</value></data>
+  <data name="Status_ReadingVanBurenConversations" xml:space="preserve"><value>Reading the conversations of this install's scripts...</value></data>
   <data name="Dialogue_Daggerfall_Reading" xml:space="preserve"><value>Reading this install's quest conversations...</value></data>
   <data name="Dialogue_Daggerfall_ReadFailed" xml:space="preserve"><value>Could not read quest conversations. {0}</value></data>
   <data name="Dialogue_Daggerfall_UnknownRelease" xml:space="preserve"><value>Quest conversations have not been verified for this executable.</value></data>
@@ -1114,6 +1115,8 @@
   <data name="Records_VanBuren_ItemTemplate" xml:space="preserve"><value>Item template</value></data>
   <data name="Records_VanBuren_UseTemplate" xml:space="preserve"><value>_USE template</value></data>
   <data name="Records_VanBuren_WeaponTemplate" xml:space="preserve"><value>Weapon template</value></data>
+  <data name="Records_VanBuren_DialogueScript" xml:space="preserve"><value>Dialogue script</value></data>
+  <data name="Records_VanBuren_EntityScript" xml:space="preserve"><value>Entity script</value></data>
   <data name="Records_NavigationFailed" xml:space="preserve"><value>Record {0} is not available in Records.</value></data>
   <data name="Records_ChooseOccurrence" xml:space="preserve"><value>Choose an occurrence of {0}</value></data>
   <data name="Records_Error.[using:Microsoft.UI.Xaml.Automation]AutomationProperties.Name" xml:space="preserve"><value>Record link message</value></data>
@@ -3602,6 +3605,63 @@ Creature type: {3}</value></data>
   <data name="Dialogue_Tactics_Window_Debrief" xml:space="preserve"><value>Debriefing window</value></data>
   <data name="Dialogue_Tactics_Window_WorldText" xml:space="preserve"><value>World text window</value></data>
   <data name="Dialogue_Tactics_Yes" xml:space="preserve"><value>yes</value></data>
+  <data name="Dialogue_VanBuren_Browse_Conversation" xml:space="preserve"><value>Conversation</value></data>
+  <data name="Dialogue_VanBuren_Calls" xml:space="preserve"><value>{0}: {1}</value></data>
+  <data name="Dialogue_VanBuren_Choice_Ends" xml:space="preserve"><value>ends the conversation</value></data>
+  <data name="Dialogue_VanBuren_Choice_Join" xml:space="preserve"><value>{0}; {1}</value></data>
+  <data name="Dialogue_VanBuren_Choice_Node" xml:space="preserve"><value>opens {0}</value></data>
+  <data name="Dialogue_VanBuren_Choice_Ways" xml:space="preserve"><value>leads one of {0} ways</value></data>
+  <data name="Dialogue_VanBuren_Choice_When" xml:space="preserve"><value>When: {0}</value></data>
+  <data name="Dialogue_VanBuren_Count_LineOne" xml:space="preserve"><value>1 line</value></data>
+  <data name="Dialogue_VanBuren_Count_Lines" xml:space="preserve"><value>{0} lines, each registered when its conditions hold</value></data>
+  <data name="Dialogue_VanBuren_Count_LinkOne" xml:space="preserve"><value>1 way on</value></data>
+  <data name="Dialogue_VanBuren_Count_Links" xml:space="preserve"><value>{0} ways on, in code order</value></data>
+  <data name="Dialogue_VanBuren_Detail_Action" xml:space="preserve"><value>Action</value></data>
+  <data name="Dialogue_VanBuren_Detail_Condition" xml:space="preserve"><value>Condition</value></data>
+  <data name="Dialogue_VanBuren_Detail_Conversation" xml:space="preserve"><value>Conversation</value></data>
+  <data name="Dialogue_VanBuren_Detail_EnteredBy" xml:space="preserve"><value>Entered by</value></data>
+  <data name="Dialogue_VanBuren_Detail_EnteredByValue" xml:space="preserve"><value>OnStartDialogue calls {0}</value></data>
+  <data name="Dialogue_VanBuren_Detail_LeadsTo" xml:space="preserve"><value>Leads to</value></data>
+  <data name="Dialogue_VanBuren_Detail_Lines" xml:space="preserve"><value>Lines</value></data>
+  <data name="Dialogue_VanBuren_Detail_Link" xml:space="preserve"><value>Link function</value></data>
+  <data name="Dialogue_VanBuren_Detail_Node" xml:space="preserve"><value>Node</value></data>
+  <data name="Dialogue_VanBuren_Detail_NodeAction" xml:space="preserve"><value>Node action</value></data>
+  <data name="Dialogue_VanBuren_Detail_OfferedBy" xml:space="preserve"><value>Offered by</value></data>
+  <data name="Dialogue_VanBuren_Detail_Refused" xml:space="preserve"><value>Refused by the game</value></data>
+  <data name="Dialogue_VanBuren_Detail_RefusedValue" xml:space="preserve"><value>{0}: F3.exe checks for {1} arguments, this call passes {2}</value></data>
+  <data name="Dialogue_VanBuren_Detail_Replies" xml:space="preserve"><value>Replies</value></data>
+  <data name="Dialogue_VanBuren_Detail_Reply" xml:space="preserve"><value>Reply</value></data>
+  <data name="Dialogue_VanBuren_Detail_ReplyFunction" xml:space="preserve"><value>Reply function</value></data>
+  <data name="Dialogue_VanBuren_Detail_StartNode" xml:space="preserve"><value>Start node</value></data>
+  <data name="Dialogue_VanBuren_Detail_StartNodeValue" xml:space="preserve"><value>N1 is never called: OnStartDialogue calls its link directly</value></data>
+  <data name="Dialogue_VanBuren_Detail_Stored" xml:space="preserve"><value>Stored text</value></data>
+  <data name="Dialogue_VanBuren_Detail_String" xml:space="preserve"><value>String</value></data>
+  <data name="Dialogue_VanBuren_Detail_Template" xml:space="preserve"><value>Template</value></data>
+  <data name="Dialogue_VanBuren_Detail_Way" xml:space="preserve"><value>Way on</value></data>
+  <data name="Dialogue_VanBuren_End_NoReply" xml:space="preserve"><value>This node registers no reply.</value></data>
+  <data name="Dialogue_VanBuren_Ends" xml:space="preserve"><value>the conversation ends</value></data>
+  <data name="Dialogue_VanBuren_Note_EmptyLink" xml:space="preserve"><value>{0} calls no node and does not end the conversation.</value></data>
+  <data name="Dialogue_VanBuren_Note_EmptyString" xml:space="preserve"><value>String {0} is empty.</value></data>
+  <data name="Dialogue_VanBuren_Note_Ends" xml:space="preserve"><value>Ends the conversation.</value></data>
+  <data name="Dialogue_VanBuren_Note_LeadsTo" xml:space="preserve"><value>Leads to {0}: {1}</value></data>
+  <data name="Dialogue_VanBuren_Note_LeadsToMissing" xml:space="preserve"><value>Calls {0}, which this script does not hold.</value></data>
+  <data name="Dialogue_VanBuren_Note_NoId" xml:space="preserve"><value>The line's string id is worked out at run time.</value></data>
+  <data name="Dialogue_VanBuren_Note_NoLine" xml:space="preserve"><value>This node registers no line.</value></data>
+  <data name="Dialogue_VanBuren_Note_NoLinkFunction" xml:space="preserve"><value>The reply names the link function {0}, which this script does not hold.</value></data>
+  <data name="Dialogue_VanBuren_Note_NoStart" xml:space="preserve"><value>This script holds no OnStartDialogue, so the game cannot start it.</value></data>
+  <data name="Dialogue_VanBuren_Note_PastTable" xml:space="preserve"><value>String {0} is not in English.stf.</value></data>
+  <data name="Dialogue_VanBuren_Note_StartCallsNothing" xml:space="preserve"><value>OnStartDialogue calls no link.</value></data>
+  <data name="Dialogue_VanBuren_Note_WithRefused" xml:space="preserve"><value>{0} F3.exe refuses a call its actions make: see Details.</value></data>
+  <data name="Dialogue_VanBuren_Order_Lines" xml:space="preserve"><value>In code order. Entering the node, the game registers each line whose conditions hold (RegisterNodeText); how it shows more than one is not read. A condition is one of the script's own functions and holds when it returns nonzero: it is named with the calls it makes, never evaluated, and what it compares is not shown. One that only returns 1 is left out.</value></data>
+  <data name="Dialogue_VanBuren_Order_Links" xml:space="preserve"><value>In code order: each row is one CALL of a node, or one EndDialogue, in the link function. A row marked Otherwise runs only when the rows before it did not. A condition is one of the script's own functions and holds when it returns nonzero: it is named with the calls it makes, never evaluated, and what it compares is not shown. One that only returns 1 is left out.</value></data>
+  <data name="Dialogue_VanBuren_ReadFailed" xml:space="preserve"><value>Reading the Van Buren conversations failed: {0}</value></data>
+  <data name="Dialogue_VanBuren_Reply_NoText" xml:space="preserve"><value>Reply {0} (no text)</value></data>
+  <data name="Dialogue_VanBuren_Speaker_NoTemplate" xml:space="preserve"><value>No template names this conversation</value></data>
+  <data name="Dialogue_VanBuren_Speaker_Templates" xml:space="preserve"><value>Named by template {0}</value></data>
+  <data name="Dialogue_VanBuren_Topic_Start" xml:space="preserve"><value>Start</value></data>
+  <data name="Dialogue_VanBuren_Value_Node" xml:space="preserve"><value>{0} ({1})</value></data>
+  <data name="Dialogue_VanBuren_When_Never" xml:space="preserve"><value>{0} never holds: it only returns 0</value></data>
+  <data name="Dialogue_VanBuren_When_Otherwise" xml:space="preserve"><value>Otherwise: only when the rows before it did not run</value></data>
   <data name="Cli_FalloutDialogue_Game1" xml:space="preserve"><value>Fallout</value></data>
   <data name="Cli_FalloutDialogue_Game2" xml:space="preserve"><value>Fallout 2</value></data>
   <data name="Cli_FalloutDialogue_ScriptListed" xml:space="preserve"><value>Script {0}  list {1}  {2}  ({3})</value></data>
