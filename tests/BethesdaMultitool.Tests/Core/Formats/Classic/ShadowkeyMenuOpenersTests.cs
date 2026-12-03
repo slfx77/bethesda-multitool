@@ -28,7 +28,7 @@ public sealed class ShadowkeyMenuOpenersTests : IDisposable
 
     private const string Unnamed = " (an entity keeps string 14 \"Unnamed\" when Init sets no name)";
 
-    /// <summary>The two sentences on script names and on SetUseText and SetName that end every menu record's Reading.</summary>
+    /// <summary>The two sentences on script names and on SetUseText and SetName in every menu record's Reading.</summary>
     private const string ReadingAdded =
         " Script names resolve by BMT's rule (runs of \\ and / collapsed to one \\, ASCII case folded, .s appended); the game's rule is not read. A SetUseText text in quotes is the stringtable.eng entry of its integer, read as a 0-based id in the same way; a SetName integer is a 0-based stringtable.eng id by the program reading.";
 
@@ -361,8 +361,8 @@ public sealed class ShadowkeyMenuOpenersTests : IDisposable
 
     /// <summary>
     ///     A menu script no call names: NamedByNothing states it, in words that claim nothing of the program, and Openers
-    ///     says no opening call; the Reading ends with the two sentences on names and on SetUseText and SetName.
-    ///     Catches: "never opened"; NamedByNothing left out; the Reading not extended.
+    ///     says no opening call; the Reading holds the two sentences on names and on SetUseText and SetName (later
+    ///     sentences may follow them). Catches: "never opened"; NamedByNothing left out; the Reading not extended.
     /// </summary>
     [Fact]
     public void NamedByNothingIsAFact()
@@ -377,7 +377,7 @@ public sealed class ShadowkeyMenuOpenersTests : IDisposable
         Assert.Empty(ShadowkeyMenuRecordsTests.ForbiddenWordsIn(NamedByNothing));
         Assert.Equal(NoOpening, talk.Fields["Openers"]);
         Assert.False(talk.Fields.ContainsKey("OpenedBy"));
-        Assert.EndsWith(ReadingAdded, (string)talk.Fields["Reading"]!, StringComparison.Ordinal);
+        Assert.Contains(ReadingAdded, (string)talk.Fields["Reading"]!, StringComparison.Ordinal);
     }
 
     private List<GenericEsmRecord> Populate()

@@ -79,7 +79,14 @@ internal sealed record ShadowkeyMenuTarget(
 /// <param name="IfHead">For an else, the head of the if it follows; else null.</param>
 /// <param name="SwitchHead">For a case, the head of its switch; else null.</param>
 internal sealed record ShadowkeyMenuHead(
-    int BlockId, ShadowkeySimkinBlockKind Kind, string? Head, int Line, string? IfHead, string? SwitchHead);
+    int BlockId, ShadowkeySimkinBlockKind Kind, string? Head, int Line, string? IfHead, string? SwitchHead)
+{
+    /// <summary>
+    ///     BMT's short reading of the head (<see cref="ShadowkeyMenuConditions" />): set by the menu reader on every head
+    ///     it builds (<see cref="ShadowkeyMenuReading.None" /> where no rule reads it); null on a head built without one.
+    /// </summary>
+    public ShadowkeyMenuReading? Reading { get; init; }
+}
 
 /// <summary>What one entry of a menu member is.</summary>
 internal enum ShadowkeyMenuEntryKind
@@ -194,6 +201,11 @@ internal sealed record ShadowkeyMenuScript(
 ///         are not read (no entry past its bound is built) and a note says how many. A bare-name text looks its name up
 ///         in a per-member index of assignments; an after-the-return check walks the member's earlier returns, each with
 ///         its block chain (at most 64 deep), only for an entry its bound admits.
+///     </para>
+///     <para>
+///         Readings: every head the reader builds carries BMT's short reading of it by
+///         <see cref="ShadowkeyMenuConditions" /> (one <see cref="ShadowkeyMenuConditionReader" /> per member), or none;
+///         the stored head beside it never changes.
 ///     </para>
 /// </remarks>
 internal static class ShadowkeyMenuReader
@@ -523,6 +535,7 @@ internal static class ShadowkeyMenuReader
         private readonly int[] _elseFor;
         private readonly bool[] _clearedIn;
         private readonly List<ShadowkeySimkinStatement> _returns = [];
+        private readonly ShadowkeyMenuConditionReader _conditions;
         private Dictionary<string, List<int>>? _assignments;
         private int[]? _firstTokens;
 
@@ -542,6 +555,7 @@ internal static class ShadowkeyMenuReader
             _elseFor = new int[_blocks.Count];
             Array.Fill(_elseFor, -1);
             _clearedIn = new bool[_blocks.Count];
+            _conditions = new ShadowkeyMenuConditionReader(method, body);
             foreach (var block in _blocks)
             {
                 if (block.ElseOf is { } ifId && ifId >= 0 && ifId < _elseFor.Length)
@@ -1319,8 +1333,8 @@ internal static class ShadowkeyMenuReader
                     null, block.CaseOf is { } switchId ? HeadSource(_blocks[switchId]) : null),
                 _ => null
             };
-            _heads[id] = head;
-            return head;
+            _heads[id] = head is null ? null : head with { Reading = _conditions.Read(block) };
+            return _heads[id];
         }
 
         private string HeadSource(ShadowkeySimkinBlock block)
