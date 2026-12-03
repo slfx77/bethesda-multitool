@@ -215,12 +215,12 @@ internal static class DialogueStepRules
     ///     not read. Morrowind: a Choice step, else the DIAL type (a Regular Topic only). Oblivion, Fallout 3, New
     ///     Vegas: DATA byte 0 (0 Topic: yes; 2, 4, 5, 6, 7: no; 1 Conversation and 3 Persuasion not read; a GREETING
     ///     topic never). Skyrim: not by kind (Draw keeps its authored-wording rule). Fallout, Fallout 2, Battlespire,
-    ///     Fallout Tactics, Daggerfall, Van Buren and Arena: the view topic says it
+    ///     Fallout Tactics, Daggerfall, Van Buren, Arena and Redguard: the view topic says it
     ///     (ClassicDialogueTopic.PlayerSpeaks): a Fallout option, a Battlespire reply and a Van Buren reply are the
     ///     player's chosen line; a step, a start list, a run-time candidate, a Van Buren node, every Tactics topic,
-    ///     every Daggerfall quest step and every Arena shop or informant situation never draw a player line
-    ///     (F12-DIALOGUE-GUI section 3, BS-TALK-VIEW-2, TAC-SPEECH, DF-QUEST-DIALOGUE-VIEW, VB-SCRIPTS,
-    ///     AR-HAGGLE-TALK). Fallout 4, Fallout 76, Starfield and the others: not read.
+    ///     every Daggerfall quest step, every Arena shop or informant situation and every Redguard menu caption never
+    ///     draw a player line (F12-DIALOGUE-GUI section 3, BS-TALK-VIEW-2, TAC-SPEECH, DF-QUEST-DIALOGUE-VIEW,
+    ///     VB-SCRIPTS, AR-HAGGLE-TALK, RG-CONVERSATIONS). Fallout 4, Fallout 76, Starfield and the others: not read.
     /// </summary>
     internal static bool? PlayerSpeaks(TopicDialogueNode topic, BethesdaGame game)
     {
@@ -232,7 +232,8 @@ internal static class DialogueStepRules
                 Tes4PlayerSpeaks(topic.Topic),
             BethesdaGame.Fallout1 or BethesdaGame.Fallout2 or BethesdaGame.Battlespire
                 or BethesdaGame.FalloutTactics or BethesdaGame.Daggerfall
-                or BethesdaGame.VanBuren or BethesdaGame.Arena => topic.Topic?.Classic?.PlayerSpeaks == true,
+                or BethesdaGame.VanBuren or BethesdaGame.Arena
+                or BethesdaGame.Redguard => topic.Topic?.Classic?.PlayerSpeaks == true,
             _ => null
         };
     }

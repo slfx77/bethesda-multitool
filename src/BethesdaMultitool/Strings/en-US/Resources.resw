@@ -394,6 +394,7 @@
   <data name="Status_ReadingBattlespireConversations" xml:space="preserve"><value>Reading the conversations of this install's talk tables and levels...</value></data>
   <data name="Status_ReadingTacticsSpeech" xml:space="preserve"><value>Reading the speech of this install's missions...</value></data>
   <data name="Status_ReadingVanBurenConversations" xml:space="preserve"><value>Reading the conversations of this install's scripts...</value></data>
+  <data name="Status_ReadingRedguardConversations" xml:space="preserve"><value>Reading conversation menus from this Redguard install…</value></data>
   <data name="Dialogue_Daggerfall_Reading" xml:space="preserve"><value>Reading this install's quest conversations...</value></data>
   <data name="Dialogue_Daggerfall_ReadFailed" xml:space="preserve"><value>Could not read quest conversations. {0}</value></data>
   <data name="Dialogue_Daggerfall_UnknownRelease" xml:space="preserve"><value>Quest conversations have not been verified for this executable.</value></data>
@@ -3693,6 +3694,38 @@ Creature type: {3}</value></data>
   <data name="Dialogue_Arena_NameCode" xml:space="preserve"><value>Name code</value></data>
   <data name="Dialogue_Arena_ClassCode" xml:space="preserve"><value>Class code</value></data>
   <data name="Dialogue_Arena_ShopCode" xml:space="preserve"><value>Shop code</value></data>
+  <data name="Dialogue_Redguard_Browse_Talker" xml:space="preserve"><value>Talker</value></data>
+  <data name="Dialogue_Redguard_ActorMap" xml:space="preserve"><value>{0} ({1})</value></data>
+  <data name="Dialogue_Redguard_Menu" xml:space="preserve"><value>Menu {0}</value></data>
+  <data name="Dialogue_Redguard_Map" xml:space="preserve"><value>Map</value></data>
+  <data name="Dialogue_Redguard_Actor" xml:space="preserve"><value>Script actor</value></data>
+  <data name="Dialogue_Redguard_MenuOffset" xml:space="preserve"><value>Menu offset</value></data>
+  <data name="Dialogue_Redguard_LineOffset" xml:space="preserve"><value>Line instruction offset</value></data>
+  <data name="Dialogue_Redguard_OptionTag" xml:space="preserve"><value>Option text record</value></data>
+  <data name="Dialogue_Redguard_LineTag" xml:space="preserve"><value>Line text record</value></data>
+  <data name="Dialogue_Redguard_Selection" xml:space="preserve"><value>Selection value</value></data>
+  <data name="Dialogue_Redguard_Condition" xml:space="preserve"><value>Menu condition</value></data>
+  <data name="Dialogue_Redguard_OptionWhen" xml:space="preserve"><value>when {0}</value></data>
+  <data name="Dialogue_Redguard_Choose" xml:space="preserve"><value>Choose a topic.</value></data>
+  <data name="Dialogue_Redguard_MenuReturn" xml:space="preserve"><value>The script returns to a dialogue menu.</value></data>
+  <data name="Dialogue_Redguard_EndsWithoutLine" xml:space="preserve"><value>This answer ends the conversation without a spoken line.</value></data>
+  <data name="Dialogue_Redguard_NoConfirmedLine" xml:space="preserve"><value>No line has been identified on this answer path.</value></data>
+  <data name="Dialogue_Redguard_Ended" xml:space="preserve"><value>The script ends the conversation here.</value></data>
+  <data name="Dialogue_Redguard_Unresolved" xml:space="preserve"><value>Further script steps are unresolved.</value></data>
+  <data name="Dialogue_Redguard_Lines" xml:space="preserve"><value>{0} dialogue lines</value></data>
+  <data name="Dialogue_Redguard_Order" xml:space="preserve"><value>Lines follow their instructions in the selected answer.</value></data>
+  <data name="Dialogue_Redguard_Cyrus" xml:space="preserve"><value>Cyrus</value></data>
+  <data name="Dialogue_Redguard_TextOnlyVoice" xml:space="preserve"><value>{0} · text only</value></data>
+  <data name="Dialogue_Redguard_TagInDatabase" xml:space="preserve"><value>{0} · {1}</value></data>
+  <data name="Dialogue_Redguard_UnreadVoice" xml:space="preserve"><value>The voice for {0} could not be read from the text database.</value></data>
+  <data name="Dialogue_Redguard_ReadFailed" xml:space="preserve"><value>Could not read the Redguard conversations. {0}</value></data>
+  <data name="Dialogue_Redguard_NoInstall" xml:space="preserve"><value>Open a Redguard installation to read its conversations.</value></data>
+  <data name="Dialogue_Redguard_NoRtx" xml:space="preserve"><value>The text database selected by this installation is missing.</value></data>
+  <data name="Dialogue_Redguard_NoDef" xml:space="preserve"><value>The script definitions in SOUP386.DEF are missing.</value></data>
+  <data name="Dialogue_Redguard_NoMaps" xml:space="preserve"><value>The Redguard maps directory is missing.</value></data>
+  <data name="Dialogue_Redguard_UnsupportedDef" xml:space="preserve"><value>This version of SOUP386.DEF defines different conversation commands.</value></data>
+  <data name="Dialogue_Redguard_NoWorldRegistry" xml:space="preserve"><value>The world registry in WORLD.INI is missing.</value></data>
+  <data name="Dialogue_Redguard_NoMenus" xml:space="preserve"><value>The registered maps contain no recognized conversation menus.</value></data>
   <data name="Cli_FalloutDialogue_Game1" xml:space="preserve"><value>Fallout</value></data>
   <data name="Cli_FalloutDialogue_Game2" xml:space="preserve"><value>Fallout 2</value></data>
   <data name="Cli_FalloutDialogue_ScriptListed" xml:space="preserve"><value>Script {0}  list {1}  {2}  ({3})</value></data>

@@ -54,13 +54,14 @@ internal static class DialoguePaneLayout
     ///     and on both Xbox discs; Oblivion's since the speech lane's voice panel), or Battlespire (its talker's talk
     ///     screen clips and the step's voice in the speaker box since BS-DIALOGUE-SPRITE, BattlespireDialogueSpeaker),
     ///     or Fallout Tactics (a Windowed row's speaker portrait and voice as the speech window shows them since
-    ///     TAC-SPEAKER-PICTURE, TacticsDialogueSpeaker), and a voice source attached to the tab (the Explore source the
+    ///     TAC-SPEAKER-PICTURE, TacticsDialogueSpeaker), or Redguard (its selected RTXT voice and map actor),
+    ///     and a voice source attached to the tab (the Explore source the
     ///     player reads); else none, so a memory dump or a plugin opened without its data has no empty speech column.
     /// </summary>
     internal static bool HasSpeech(BethesdaGame? game, bool hasVoiceSource) =>
         hasVoiceSource && game is BethesdaGame.Morrowind or BethesdaGame.Oblivion or BethesdaGame.Fallout3
             or BethesdaGame.FalloutNewVegas or BethesdaGame.Skyrim or BethesdaGame.Battlespire
-            or BethesdaGame.FalloutTactics;
+            or BethesdaGame.FalloutTactics or BethesdaGame.Redguard;
 
     /// <summary>The speech mode at <paramref name="contentWidth" />.</summary>
     internal static DialogueSpeechMode Mode(double contentWidth, bool hasSpeech)

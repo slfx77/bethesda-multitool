@@ -30,6 +30,8 @@ public sealed class DialoguePaneLayoutTests
         Assert.False(DialoguePaneLayout.HasSpeech(BethesdaGame.Oblivion, hasVoiceSource: false));
         Assert.True(DialoguePaneLayout.HasSpeech(BethesdaGame.Morrowind, hasVoiceSource: true));
         Assert.False(DialoguePaneLayout.HasSpeech(BethesdaGame.Morrowind, hasVoiceSource: false));
+        Assert.True(DialoguePaneLayout.HasSpeech(BethesdaGame.Redguard, hasVoiceSource: true));
+        Assert.False(DialoguePaneLayout.HasSpeech(BethesdaGame.Redguard, hasVoiceSource: false));
         Assert.True(DialoguePaneLayout.HasSpeech(BethesdaGame.Battlespire, hasVoiceSource: true));
         Assert.False(DialoguePaneLayout.HasSpeech(BethesdaGame.Battlespire, hasVoiceSource: false));
         Assert.True(DialoguePaneLayout.HasSpeech(BethesdaGame.FalloutTactics, hasVoiceSource: true));

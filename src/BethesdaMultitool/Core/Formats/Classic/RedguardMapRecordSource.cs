@@ -190,6 +190,18 @@ internal static class RedguardMapRecordSource
         };
     }
 
+    /// <summary>The placed object's ROBJ record for a map stem and its native object index.</summary>
+    internal static uint ObjectFormId(string stem, int objectIndex)
+    {
+        if ((uint)objectIndex >= 1 << ObjectIndexBits)
+        {
+            throw new InvalidDataException(
+                $"{stem}: object index {objectIndex} exceeds the {1 << ObjectIndexBits}-slot FormID budget.");
+        }
+        var index = (ClassicNameHash.Of(stem, ObjectMapHashBits) << ObjectIndexBits) | (uint)objectIndex;
+        return ClassicFormIdScheme.Compose(ObjectDomain, index);
+    }
+
     private static GenericEsmRecord BuildObjectRecord(
         string stem, RedguardRgmFile map, RedguardRgmObject obj, List<RedguardRgmPlacement> placements,
         IReadOnlySet<string>? robSegments, RedguardRgmAnimatedObject? placedActor)
@@ -276,16 +288,9 @@ internal static class RedguardMapRecordSource
             }
         }
 
-        var index = (ClassicNameHash.Of(stem, ObjectMapHashBits) << ObjectIndexBits) | (uint)obj.Index;
-        if (obj.Index >= 1 << ObjectIndexBits)
-        {
-            throw new InvalidDataException(
-                $"{stem}: object index {obj.Index} exceeds the {1 << ObjectIndexBits}-slot FormID budget.");
-        }
-
         return new GenericEsmRecord
         {
-            FormId = ClassicFormIdScheme.Compose(ObjectDomain, index),
+            FormId = ObjectFormId(stem, obj.Index),
             RecordType = ObjectRecordType,
             EditorId = ClassicRecordNaming.ToEditorId(stem + "_" + obj.Label),
             FullName = obj.ScriptName.Length > 0 ? obj.ScriptName : null,
