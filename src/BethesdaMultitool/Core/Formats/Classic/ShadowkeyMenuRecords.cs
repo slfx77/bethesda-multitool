@@ -43,8 +43,11 @@ internal sealed record ShadowkeyMenuContext(
 ///         <c>AlsoNamedBy</c> (the CreateMenu and SetPrevMenu calls), <c>NamedInSkippedTokens</c> and
 ///         <c>NamedByNothing</c> (<see cref="NamedByNothingSentence" />), the namings found by
 ///         <see cref="ShadowkeyMenuOpenings.Find" />; then <c>Conditions</c> (per variant with a head, each stored head
-///         with its keyword's line), <c>Items</c> (one line per item), <c>CallsByName</c>, <c>Notes</c> (when any) and
-///         <c>Reading</c> (<see cref="ReadingSentence" />). A multi-line field is its lines joined with a line feed.
+///         with its keyword's line, then after <c>=&gt;</c> the parts as Lines prints them), <c>Items</c> (one line per
+///         item), <c>CallsByName</c>, <c>Notes</c> (when any) and <c>Reading</c> (<see cref="ReadingSentence" />). In
+///         Lines a head with a reading by <see cref="ShadowkeyMenuConditions" /> prints it ("when" for an if, an else or
+///         a case, adjacent ones merged with "and"; "repeated while" for a while) and every other head its stored form.
+///         A multi-line field is its lines joined with a line feed.
 ///         Every line number counts CR LF, LF and a lone CR each as one line end. The FULL name is the first item text in
 ///         print order, else the relative path.
 ///     </para>
@@ -85,7 +88,7 @@ internal static class ShadowkeyMenuRecords
 
     /// <summary>The Reading field of every menu record.</summary>
     public const string ReadingSentence =
-        "BMT's reading of the script's text, not of the game's program. A script has a menu record when its text adds an item, a script names it in OpenMenu, CreateMenu or SetPrevMenu, or it calls MenuBackground, CreatePopupMenu, CreateMenu or SetPrevMenu or has a member named OnDisplay (BMT's rule; Basis names which hold). A page is a member that adds an item; a variant is the outermost block that directly holds one; Init is printed first (else OnDisplay). A text in quotes is the item's string, or the stringtable.eng entry of the item's integer, read as a 0-based id; the lines marked ! (effects) are the statements BMT shows (calls of the player, the level, the opener, the menu calls and the script's own members, and returns); what the game does with either is not read. Lines are counted with CR LF, LF and a lone CR as line ends; where a target names no member of the script, what the game runs is not read. Script names resolve by BMT's rule (runs of \\ and / collapsed to one \\, ASCII case folded, .s appended); the game's rule is not read. A SetUseText text in quotes is the stringtable.eng entry of its integer, read as a 0-based id in the same way; a SetName integer is a 0-based stringtable.eng id by the program reading.";
+        "BMT's reading of the script's text, not of the game's program. A script has a menu record when its text adds an item, a script names it in OpenMenu, CreateMenu or SetPrevMenu, or it calls MenuBackground, CreatePopupMenu, CreateMenu or SetPrevMenu or has a member named OnDisplay (BMT's rule; Basis names which hold). A page is a member that adds an item; a variant is the outermost block that directly holds one; Init is printed first (else OnDisplay). A text in quotes is the item's string, or the stringtable.eng entry of the item's integer, read as a 0-based id; the lines marked ! (effects) are the statements BMT shows (calls of the player, the level, the opener, the menu calls and the script's own members, and returns); what the game does with either is not read. Lines are counted with CR LF, LF and a lone CR as line ends; where a target names no member of the script, what the game runs is not read. Script names resolve by BMT's rule (runs of \\ and / collapsed to one \\, ASCII case folded, .s appended); the game's rule is not read. A SetUseText text in quotes is the stringtable.eng entry of its integer, read as a 0-based id in the same way; a SetName integer is a 0-based stringtable.eng id by the program reading. A 'when' is BMT's short reading of the stored condition, not an evaluation; Conditions holds each as stored.";
 
     /// <summary>The NamedByNothing field of a menu record that no naming call of the install targets.</summary>
     public const string NamedByNothingSentence =
@@ -370,7 +373,10 @@ internal static class ShadowkeyMenuRecords
         return lines;
     }
 
-    /// <summary>The lines of the Conditions field: per variant with a head, its heads with their keyword lines.</summary>
+    /// <summary>
+    ///     The lines of the Conditions field: per variant with a head, its stored heads with their keyword lines, then
+    ///     <c> =&gt; </c> and the parts as the variant's Lines header prints them (without <c>no ClearMenu before</c>).
+    /// </summary>
     /// <param name="menu">The menu reading.</param>
     /// <returns>The lines; none when no variant has a head.</returns>
     internal static List<string> ConditionsOf(ShadowkeyMenuScript menu)
@@ -390,7 +396,8 @@ internal static class ShadowkeyMenuRecords
 
                 var parts = variant.Heads.Select(h => HeaderPart(h) + string.Create(culture, $" [line {h.Line}]"));
                 lines.Add(string.Create(culture, $"{member.Name}.{k + 1}, line {variant.Line}: ") +
-                          string.Join("; ", parts));
+                          string.Join("; ", parts) + " => " +
+                          string.Join("; ", ReadingParts(variant.Heads, false)));
             }
         }
 
@@ -502,9 +509,60 @@ internal static class ShadowkeyMenuRecords
             : null;
     }
 
+    /// <summary>
+    ///     The parts of a run of heads as Lines prints them: a head with a reading prints it (an if, an else or a case
+    ///     <c>when R</c>, a while <c>repeated while R</c>), adjacent <c>when</c> parts merged into one with " and " (an
+    ///     or-join among several put in parentheses); every other head, and a head past
+    ///     <see cref="MaximumHeadCharacters" />, keeps the stored part (<see cref="HeaderPart" />, or
+    ///     <see cref="SuffixPart" /> in a suffix).
+    /// </summary>
+    private static List<string> ReadingParts(IReadOnlyList<ShadowkeyMenuHead> heads, bool suffix)
+    {
+        var parts = new List<string>(heads.Count);
+        var whenParts = new List<ShadowkeyMenuReading>();
+        foreach (var head in heads)
+        {
+            var reading = LongHead(head) is null ? head.Reading : null;
+            var isWhen = head.Kind is ShadowkeySimkinBlockKind.If or ShadowkeySimkinBlockKind.Else
+                or ShadowkeySimkinBlockKind.Case;
+            if (reading is { Text: not null } && isWhen)
+            {
+                whenParts.Add(reading);
+                continue;
+            }
+
+            AddWhen(parts, whenParts);
+            if (reading is { Text: { } text } && head.Kind == ShadowkeySimkinBlockKind.While)
+            {
+                parts.Add("repeated while " + text);
+            }
+            else
+            {
+                parts.Add(suffix ? SuffixPart(head) : HeaderPart(head));
+            }
+        }
+
+        AddWhen(parts, whenParts);
+        return parts;
+    }
+
+    /// <summary>Adds the pending <c>when</c> readings as one part, joined with " and ", and clears them.</summary>
+    private static void AddWhen(List<string> parts, List<ShadowkeyMenuReading> whenParts)
+    {
+        if (whenParts.Count == 0)
+        {
+            return;
+        }
+
+        var several = whenParts.Count > 1;
+        parts.Add("when " + string.Join(" and ",
+            whenParts.Select(r => several && r.IsOrJoin ? "(" + r.Text + ")" : r.Text)));
+        whenParts.Clear();
+    }
+
     private static string VariantHeader(int k, ShadowkeyMenuVariant variant)
     {
-        var parts = variant.Heads.Select(HeaderPart).ToList();
+        var parts = ReadingParts(variant.Heads, false);
         var firstItem = variant.Entries.FirstOrDefault(static entry => entry.Kind != ShadowkeyMenuEntryKind.Effect);
         if (firstItem is { Cleared: false })
         {
@@ -539,7 +597,7 @@ internal static class ShadowkeyMenuRecords
 
     private static string Suffix(ShadowkeyMenuEntry entry)
     {
-        var parts = entry.Within.Select(SuffixPart).ToList();
+        var parts = ReadingParts(entry.Within, true);
         if (entry.AfterReturnLine is { } line)
         {
             parts.Add(string.Create(CultureInfo.InvariantCulture, $"after the return at line {line}"));

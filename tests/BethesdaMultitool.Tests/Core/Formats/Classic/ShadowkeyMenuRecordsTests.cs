@@ -79,13 +79,13 @@ public sealed class ShadowkeyMenuRecordsTests : IDisposable
     private static readonly string[] TalkRecordLines =
     [
         "Talk (line 2), 3 variants:",
-        "  1, line 5: if (Level.saved_Gate = 2); no ClearMenu before",
+        "  1, line 5: when level saved_Gate = 2; no ClearMenu before",
         "    \"Gate shut.\"",
         "    > \"Leave.\" -> Leave",
-        "  2, line 12: else of if (Level.saved_Gate = 2); if (GetPlayer().QuestSolved(9))",
+        "  2, line 12: when level saved_Gate != 2 and quest 9 solved",
         "    \"Done.\"",
         "    > \"Bye.\" -> \"Quit\" (no member of this name)",
-        "  3, line 18: else of if (Level.saved_Gate = 2); else of if (GetPlayer().QuestSolved(9))",
+        "  3, line 18: when level saved_Gate != 2 and quest 9 not solved",
         "    \"Help us.\"",
         "    > \"Later.\" -> Leave",
         "    ! GetPlayer().SetQuestSolved(9);",
@@ -96,9 +96,9 @@ public sealed class ShadowkeyMenuRecordsTests : IDisposable
 
     private static readonly string[] TalkConditions =
     [
-        "Talk.1, line 5: if (Level.saved_Gate = 2) [line 4]",
-        "Talk.2, line 12: else of if (Level.saved_Gate = 2) [line 9]; if (GetPlayer().QuestSolved(9)) [line 11]",
-        "Talk.3, line 18: else of if (Level.saved_Gate = 2) [line 9]; else of if (GetPlayer().QuestSolved(9)) [line 17]"
+        "Talk.1, line 5: if (Level.saved_Gate = 2) [line 4] => when level saved_Gate = 2",
+        "Talk.2, line 12: else of if (Level.saved_Gate = 2) [line 9]; if (GetPlayer().QuestSolved(9)) [line 11] => when level saved_Gate != 2 and quest 9 solved",
+        "Talk.3, line 18: else of if (Level.saved_Gate = 2) [line 9]; else of if (GetPlayer().QuestSolved(9)) [line 17] => when level saved_Gate != 2 and quest 9 not solved"
     ];
 
     private static readonly string[] TalkItems =
@@ -138,7 +138,7 @@ public sealed class ShadowkeyMenuRecordsTests : IDisposable
     private static readonly string[] CaseLines =
     [
         "S (line 1), 1 variant:",
-        "  1, line 1: case 1 of switch (x); no ClearMenu before",
+        "  1, line 1: when 1 = 1; no ClearMenu before",
         "    \"Gate shut.\"",
         "  outside its variants:",
         "    ! Quit();",
@@ -262,9 +262,11 @@ public sealed class ShadowkeyMenuRecordsTests : IDisposable
     }
 
     /// <summary>
-    ///     The Talk script's whole menu record: FULL, Script, Summary, Basis, Lines, Conditions, Items and CallsByName
-    ///     exactly, no Notes, Reading starting with the sentence, the fields in order. Catches: any wording drift; ids read
-    ///     1-based; an else paired with the wrong if; head calls left out of CallsByName.
+    ///     The Talk script's whole menu record: FULL, Script, Summary, Basis, Lines (the variant headers as readings,
+    ///     the else and the if beside it merged into one "when"), Conditions (each stored head, then the reading),
+    ///     Items and CallsByName exactly, no Notes, Reading starting with the sentence, the fields in order. Catches: any
+    ///     wording drift; ids read 1-based; an else paired with the wrong if; head calls left out of CallsByName; the
+    ///     stored heads replaced in Conditions; adjacent readings not merged.
     /// </summary>
     [Fact]
     public void TheTalkRecord()
@@ -391,11 +393,12 @@ public sealed class ShadowkeyMenuRecordsTests : IDisposable
 
     /// <summary>
     ///     Every target form in Lines and Items (a member written in another case; a member with no body, a field and an
-    ///     unfinished member, each with its reason; a target that is not a string), a case variant with its switch in
-    ///     the header and in Conditions, the effects and other statements outside the variants, and an else that follows
-    ///     no if. Catches: a form that drifts from the stated text; a skipped member printed as "no member"; a case
-    ///     printed without its switch; Outside entries printed as if they were the last variant's; an unpaired else
-    ///     printed as the else of some if.
+    ///     unfinished member, each with its reason; a target that is not a string), a case variant read in its header as
+    ///     its switch's atom (x = 1 with x replaced by the literal its one assignment gives, C3 and C4) and stored with
+    ///     its switch in Conditions, the effects and other statements outside the variants, and an else that follows no
+    ///     if (no reading: it stays "else"). Catches: a form that drifts from the stated text; a skipped member printed
+    ///     as "no member"; a case stored without its switch; Outside entries printed as if they were the last variant's;
+    ///     an unpaired else printed as the else of some if, or read as a negation.
     /// </summary>
     [Fact]
     public void TheTargetCaseAndElseFormsArePrinted()
@@ -416,11 +419,11 @@ public sealed class ShadowkeyMenuRecordsTests : IDisposable
         Assert.Equal(UnfinishedLines, LinesOf(ByScript(records, "u.s"), "Lines"));
         var s = ByScript(records, "s.s");
         Assert.Equal(CaseLines, LinesOf(s, "Lines"));
-        Assert.Equal("S.1, line 1: case 1 of switch (x) [line 1]", s.Fields["Conditions"]);
+        Assert.Equal("S.1, line 1: case 1 of switch (x) [line 1] => when 1 = 1", s.Fields["Conditions"]);
         Assert.Equal("S.1.1, line 1: static, string 40; no ClearMenu before", s.Fields["Items"]);
         var e = ByScript(records, "e.s");
         Assert.Equal(StrayElseLines, LinesOf(e, "Lines"));
-        Assert.Equal("E.1, line 1: else [line 1]", e.Fields["Conditions"]);
+        Assert.Equal("E.1, line 1: else [line 1] => else", e.Fields["Conditions"]);
         Assert.Equal("else at line 1 follows no if block", e.Fields["Notes"]);
     }
 

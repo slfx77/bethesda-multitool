@@ -125,37 +125,40 @@ public sealed class ShadowkeyMenuRecordsRetailTests
     ///     almatheaconvo.s's Lines (DESIGN-R4.md section 1.3.1, worked example 1). Member lines: review-r10.txt lines 25
     ///     to 30; keyword lines and heads: lines 32 to 54; the lines of the opening braces: lines 33 to 55; the item and
     ///     ClearMenu lines: lines 56 to 105; every statement of each method: review-r11.txt lines 18 to 74; the texts:
-    ///     strings-eng.tsv lines 179 to 200, 835, 3986 and 3987.
+    ///     strings-eng.tsv lines 179 to 200, 835, 3986 and 3987. The headers are the readings of those heads (C2 and C5,
+    ///     merged): the six ifs and five elses of Init, each else paired with the if whose close it follows, are those of
+    ///     review-r10.txt lines 32 to 55, and the whole file is SK-MENU-CONDITIONS/measure/almatheaconvo.s.txt (its
+    ///     lines 7 to 72): every head is GetPlayer().saved_EndGame = 1 or one GetPlayer() quest call alone.
     /// </summary>
     private static readonly string[] AlmatheaLines =
     [
         "Init (line 3), 7 variants:",
-        "  1, line 6: if (GetPlayer().saved_EndGame = 1); no ClearMenu before",
+        "  1, line 6: when player saved_EndGame = 1; no ClearMenu before",
         "    \"It feels as if a great burden has been lifted from our shoulders. Dragonstar is prospering, and in return so are we. I have a feeling you've had something to do with it...\"",
         "    \"-----\"",
         "    > \"More\" -> End1",
-        "  2, line 14: else of if (GetPlayer().saved_EndGame = 1); if (GetPlayer().QuestCompleted(2))",
+        "  2, line 14: when player saved_EndGame != 1 and quest 2 completed",
         "    \"Northblade blood runs swiftly within you. All blessings to you.\"",
         "    \"-----\"",
         "    > \"And blessings to you.\" -> MenuQuit",
-        "  3, line 23: else of if (GetPlayer().saved_EndGame = 1); else of if (GetPlayer().QuestCompleted(2)); if (GetPlayer().QuestSolved(2)); no ClearMenu before",
+        "  3, line 23: when player saved_EndGame != 1 and quest 2 not completed and quest 2 solved; no ClearMenu before",
         "    \"The whole village owes you a debt of gratitude, but this is all our temple can afford.\"",
         "    \"-----\"",
         "    > \"More\" -> MoreResponse",
-        "  4, line 31: else of if (GetPlayer().saved_EndGame = 1); else of if (GetPlayer().QuestCompleted(2)); else of if (GetPlayer().QuestSolved(2)); if (GetPlayer().QuestAssigned(2))",
+        "  4, line 31: when player saved_EndGame != 1 and quest 2 not completed and quest 2 not solved and quest 2 assigned",
         "    \"Rest if you must, but the villagers' lives hang by a thread.\"",
         "    \"-----\"",
         "    > \"I will save them.\" -> MenuQuit",
-        "  5, line 41: else of if (GetPlayer().saved_EndGame = 1); else of if (GetPlayer().QuestCompleted(2)); else of if (GetPlayer().QuestSolved(2)); else of if (GetPlayer().QuestAssigned(2)); if (GetPlayer().QuestSolved(1))",
+        "  5, line 41: when player saved_EndGame != 1 and quest 2 not completed and quest 2 not solved and quest 2 not assigned and quest 1 solved",
         "    \"Bandits have taken many of our villagers. Can you rescue them?\"",
         "    \"-----\"",
         "    > \"I can try.\" -> YesResponse",
         "    > \"Not now, sorry.\" -> MenuQuit",
-        "  6, line 51: else of if (GetPlayer().saved_EndGame = 1); else of if (GetPlayer().QuestCompleted(2)); else of if (GetPlayer().QuestSolved(2)); else of if (GetPlayer().QuestAssigned(2)); else of if (GetPlayer().QuestSolved(1)); if (GetPlayer().QuestAssigned(1))",
+        "  6, line 51: when player saved_EndGame != 1 and quest 2 not completed and quest 2 not solved and quest 2 not assigned and quest 1 not solved and quest 1 assigned",
         "    \"Acolyte Menlin has put her faith in you. Blessings on your hunt for our herbs.\"",
         "    \"-----\"",
         "    > \"Thanks, Priestess.\" -> MenuQuit",
-        "  7, line 60: else of if (GetPlayer().saved_EndGame = 1); else of if (GetPlayer().QuestCompleted(2)); else of if (GetPlayer().QuestSolved(2)); else of if (GetPlayer().QuestAssigned(2)); else of if (GetPlayer().QuestSolved(1)); else of if (GetPlayer().QuestAssigned(1))",
+        "  7, line 60: when player saved_EndGame != 1 and quest 2 not completed and quest 2 not solved and quest 2 not assigned and quest 1 not solved and quest 1 not assigned",
         "    \"We could use your help returning herbs to the temple. Please talk to Menlin.\"",
         "    \"-----\"",
         "    > \"Talk it is then.\" -> MenuQuit",
@@ -186,16 +189,19 @@ public sealed class ShadowkeyMenuRecordsRetailTests
         "    ! Quit();"
     ];
 
-    /// <summary>almatheaconvo.s's Conditions (the keyword lines: review-r10.txt lines 32 to 54).</summary>
+    /// <summary>
+    ///     almatheaconvo.s's Conditions (the keyword lines: review-r10.txt lines 32 to 54), each stored head and, after
+    ///     =&gt;, the reading its Lines header prints (without "no ClearMenu before").
+    /// </summary>
     private static readonly string[] AlmatheaConditions =
     [
-        "Init.1, line 6: if (GetPlayer().saved_EndGame = 1) [line 5]",
-        "Init.2, line 14: else of if (GetPlayer().saved_EndGame = 1) [line 11]; if (GetPlayer().QuestCompleted(2)) [line 13]",
-        "Init.3, line 23: else of if (GetPlayer().saved_EndGame = 1) [line 11]; else of if (GetPlayer().QuestCompleted(2)) [line 20]; if (GetPlayer().QuestSolved(2)) [line 22]",
-        "Init.4, line 31: else of if (GetPlayer().saved_EndGame = 1) [line 11]; else of if (GetPlayer().QuestCompleted(2)) [line 20]; else of if (GetPlayer().QuestSolved(2)) [line 28]; if (GetPlayer().QuestAssigned(2)) [line 30]",
-        "Init.5, line 41: else of if (GetPlayer().saved_EndGame = 1) [line 11]; else of if (GetPlayer().QuestCompleted(2)) [line 20]; else of if (GetPlayer().QuestSolved(2)) [line 28]; else of if (GetPlayer().QuestAssigned(2)) [line 37]; if (GetPlayer().QuestSolved(1)) [line 40]",
-        "Init.6, line 51: else of if (GetPlayer().saved_EndGame = 1) [line 11]; else of if (GetPlayer().QuestCompleted(2)) [line 20]; else of if (GetPlayer().QuestSolved(2)) [line 28]; else of if (GetPlayer().QuestAssigned(2)) [line 37]; else of if (GetPlayer().QuestSolved(1)) [line 48]; if (GetPlayer().QuestAssigned(1)) [line 50]",
-        "Init.7, line 60: else of if (GetPlayer().saved_EndGame = 1) [line 11]; else of if (GetPlayer().QuestCompleted(2)) [line 20]; else of if (GetPlayer().QuestSolved(2)) [line 28]; else of if (GetPlayer().QuestAssigned(2)) [line 37]; else of if (GetPlayer().QuestSolved(1)) [line 48]; else of if (GetPlayer().QuestAssigned(1)) [line 59]"
+        "Init.1, line 6: if (GetPlayer().saved_EndGame = 1) [line 5] => when player saved_EndGame = 1",
+        "Init.2, line 14: else of if (GetPlayer().saved_EndGame = 1) [line 11]; if (GetPlayer().QuestCompleted(2)) [line 13] => when player saved_EndGame != 1 and quest 2 completed",
+        "Init.3, line 23: else of if (GetPlayer().saved_EndGame = 1) [line 11]; else of if (GetPlayer().QuestCompleted(2)) [line 20]; if (GetPlayer().QuestSolved(2)) [line 22] => when player saved_EndGame != 1 and quest 2 not completed and quest 2 solved",
+        "Init.4, line 31: else of if (GetPlayer().saved_EndGame = 1) [line 11]; else of if (GetPlayer().QuestCompleted(2)) [line 20]; else of if (GetPlayer().QuestSolved(2)) [line 28]; if (GetPlayer().QuestAssigned(2)) [line 30] => when player saved_EndGame != 1 and quest 2 not completed and quest 2 not solved and quest 2 assigned",
+        "Init.5, line 41: else of if (GetPlayer().saved_EndGame = 1) [line 11]; else of if (GetPlayer().QuestCompleted(2)) [line 20]; else of if (GetPlayer().QuestSolved(2)) [line 28]; else of if (GetPlayer().QuestAssigned(2)) [line 37]; if (GetPlayer().QuestSolved(1)) [line 40] => when player saved_EndGame != 1 and quest 2 not completed and quest 2 not solved and quest 2 not assigned and quest 1 solved",
+        "Init.6, line 51: else of if (GetPlayer().saved_EndGame = 1) [line 11]; else of if (GetPlayer().QuestCompleted(2)) [line 20]; else of if (GetPlayer().QuestSolved(2)) [line 28]; else of if (GetPlayer().QuestAssigned(2)) [line 37]; else of if (GetPlayer().QuestSolved(1)) [line 48]; if (GetPlayer().QuestAssigned(1)) [line 50] => when player saved_EndGame != 1 and quest 2 not completed and quest 2 not solved and quest 2 not assigned and quest 1 not solved and quest 1 assigned",
+        "Init.7, line 60: else of if (GetPlayer().saved_EndGame = 1) [line 11]; else of if (GetPlayer().QuestCompleted(2)) [line 20]; else of if (GetPlayer().QuestSolved(2)) [line 28]; else of if (GetPlayer().QuestAssigned(2)) [line 37]; else of if (GetPlayer().QuestSolved(1)) [line 48]; else of if (GetPlayer().QuestAssigned(1)) [line 59] => when player saved_EndGame != 1 and quest 2 not completed and quest 2 not solved and quest 2 not assigned and quest 1 not solved and quest 1 not assigned"
     ];
 
     /// <summary>almatheaconvo.s's Items (the call lines and arguments: review-r10.txt lines 56 to 105).</summary>
@@ -245,7 +251,12 @@ public sealed class ShadowkeyMenuRecordsRetailTests
     ///     else and item argument with its line and its source on one line, review-r12.txt lines 3 to 50; the blocks
     ///     (which brace closes which, the statement each block holds: the body holds the AddMenuItem of line 74 after the
     ///     while, line 71 stands inside the while), review-r13.txt lines 2 to 55, and every else follows the close of an
-    ///     if of the same parent, lines 13, 43 and 50; the texts: strings-eng.tsv lines 529, 715 and 4080.
+    ///     if of the same parent, lines 13, 43 and 50; the texts: strings-eng.tsv lines 529, 715 and 4080. The readings:
+    ///     no rule reads the heads of review-r12.txt lines 10, 20, 28 and 37 (calls, and a name followed by a dot), so
+    ///     those ifs keep their stored form and their elses (lines 12, 32 and 39) read "not (head)" by C5; the while
+    ///     (source line 61, review-r12.txt line 36) reads Item as a bare name, since its last assignment before the while
+    ///     is an assigned call (source line 60, review-r12.txt line 35) and the statement of source line 71
+    ///     (review-r12.txt line 41; review-r13.txt line 52), inside the while, assigns it again.
     /// </summary>
     private static readonly string[] LootmenuLines =
     [
@@ -254,7 +265,7 @@ public sealed class ShadowkeyMenuRecordsRetailTests
         "    (2 other statements)",
         "LootExit (line 10), no item:",
         "    ! QuitAndDestroyOpener();  (in if ((GetOpener().GetFirst() = null) and (GetOpener().GetDestroy())))",
-        "    ! QueryDestroy();  (in else of if ((GetOpener().GetFirst() = null) and (GetOpener().GetDestroy())))",
+        "    ! QueryDestroy();  (when not ((GetOpener().GetFirst() = null) and (GetOpener().GetDestroy())))",
         "SelectItem (line 24), no item:",
         "    ! GetPlayer().PickupItem( Object );",
         "    ! GetOpener().RemoveObject( Object );",
@@ -265,10 +276,10 @@ public sealed class ShadowkeyMenuRecordsRetailTests
         "UpdateMenu (line 42):",
         "    ! LootExit();  (in if (Opener.GetFirst() = null))",
         "    ! return;  (in if (Opener.GetFirst() = null))",
-        "    \"Select item to Pickup\"  (in else of if (Opener.GetFirst() = null))",
-        "    \" \"  (in else of if (Opener.GetFirst() = null))",
-        "    > <Item.GetQuantity() # \" \" # Item.GetName()> -> SelectItem  (repeated while (Item != null); in if (Item.GetQuantity() != 1); after the return at line 52)",
-        "    > <Item.GetName()> -> SelectItem  (repeated while (Item != null); in else of if (Item.GetQuantity() != 1); after the return at line 52)",
+        "    \"Select item to Pickup\"  (when not (Opener.GetFirst() = null))",
+        "    \" \"  (when not (Opener.GetFirst() = null))",
+        "    > <Item.GetQuantity() # \" \" # Item.GetName()> -> SelectItem  (repeated while Item (a bare name) != null; in if (Item.GetQuantity() != 1); after the return at line 52)",
+        "    > <Item.GetName()> -> SelectItem  (repeated while Item (a bare name) != null; when not (Item.GetQuantity() != 1); after the return at line 52)",
         "    > \"Okay\" -> LootExit  (after the return at line 52)",
         "    (4 other statements)",
         "LootMenuBack (line 77), no item:",
@@ -342,9 +353,11 @@ public sealed class ShadowkeyMenuRecordsRetailTests
 
     /// <summary>
     ///     No Lines, Conditions or Items field of a retail menu record is cut, nor stands in for the total budget
-    ///     (Inferred, not measured: of the order of 1 to 3 million characters in all against the 8,388,608 bound,
-    ///     DESIGN-R4.md section 1.3.8; whether one field passes 65,536 is not known); the largest field length is
-    ///     written to the test output. The page, target and text pins above rest on it. Catches: a field cut on retail
+    ///     (Inferred, not measured: of the order of 1 to 3 million characters in all before the readings, DESIGN-R4.md
+    ///     section 1.3.8; each Conditions line now adds its reading, which about doubles that field, and a Lines header's
+    ///     reading is of the order of the stored head it replaces, so the total stays below twice that (under about 2 to
+    ///     6 million) against the 8,388,608 bound; whether one field passes 65,536 is not known); the largest field length
+    ///     is written to the test output. The page, target and text pins above rest on it. Catches: a field cut on retail
     ///     that would hide lines from those pins.
     /// </summary>
     [Fact]

@@ -460,6 +460,36 @@ part, 2 refuted, 1 not reached); the retail numbers are measured through the tre
   zones, then `... and N more` (Where: `... and N more zones`). Retail (Measured 2026-11-17 by a census whose member walk copies the reader's,
   sharing no code with it; pinned by ShadowkeyMenuOpenersRetailTests): 940 opening calls; lootmenu.s is opened by 176
   scripts; lothcav.s line 88 names no file; 99 menu records are named by no script (Inferred: 517 less the 418 named).
+- **Conditions** (since `<commit>`, ShadowkeyMenuConditions). Lines headers and suffixes print a head as BMT's short
+  reading of its text where a rule reads it: an if, an else or a case as `when R` (adjacent ones joined into one with
+  " and ", an "or" reading among several put in parentheses), a while as `repeated while R`; a for or a foreach, and any
+  head no rule reads, keeps its stored form. Each Conditions line keeps the stored heads and ends with ` => ` and the
+  parts its Lines header prints (without `no ClearMenu before`). The rules: C0 drops parentheses that wrap the whole
+  head; C1 reads operands joined by and, or by or, at the top level (both words there, or an operand no rule reads,
+  leave the head unread); C2 reads `GetPlayer().QuestSolved(N)` alone or against true or false (`quest N solved`,
+  `quest N not solved`; likewise QuestAssigned and QuestCompleted), `GetPlayer().NAME`, `Level.NAME` and
+  `GetOpener().NAME` compared with one number, name or string (`player NAME = 1`, NAME as written), the player's
+  GetLevel and GetGold, `FindInventory("X")` and `GetOpener()` against null (`player has item "X"`, `has no opener`),
+  not before an atom, and a parameter; C3 replaces a bare name only by its last assignment before the head, when that
+  stands in a block around the head, assigns one literal or `Random(A, B)` (`random A to B`), and no loop around the
+  head assigns the name again, else it prints `NAME (a bare name)`; C4 reads a case label L of `switch (E)` as E = L; C5
+  reads an else as the negation of its if's reading (`not (head)` when its if has none), and never negates a loop.
+  Operators: `=` (`==` printed `=`), `!=`, `<`, `>`, `<=` and `>=`, two adjacent punctuation characters being one
+  operator; a head holding `!` alone, `&&` or `||` is not read. Bounds: a head of more than 512 tokens is not read, and
+  a reading longer than 2,048 characters is none. A reading is not an evaluation: whether `=` compares in a head, how
+  Simkin compares names and strings, and what Random's bounds are, are not read (the program is not read). Retail
+  (Measured 2026-11-17 by the census whose member walk copies the reader's; pinned by
+  ShadowkeyMenuConditionsRetailTests): the heads of kept methods hold `=` 1,506 times, `!=` 377, `<` 273, `>` 71, `<=`
+  37, `>=` 11, and 92, or 41, not 79 (always lower case), and `==`, `!`, `&&` and `||` never; in the 499 scripts that
+  add items `=` 581, `!=` 176, `<` 58, `>` 8, and 45, or 30, not 6; the heads of blocks hold `=` 1,502 times (Inferred:
+  1,506 less the four `=` that, with no other operator, stand in the heads of the one method BMT's reader cuts into no
+  blocks, crypt1\brazier.s OnUse, Measured 2026-12-03; a head continued across lines inside a statement was not
+  searched). Inferred until the first real-data run by applying the rules to the files as read (2026-11-17, 2026-12-03);
+  pinned by ShadowkeyMenuRecordsRetailTests and ShadowkeyMenuConditionsRetailTests: almatheaconvo.s's seven variants
+  read `when player saved_EndGame = 1` and its quest calls, each else the negation of its if; lootmenu.s keeps four
+  heads stored (they hold calls), reads their elses as `not (...)` and its loop's Item as a bare name (its last
+  assignment before the loop is a call, and the loop assigns it again); delfhide\rescueconvo.s's rolls read `when random
+  1 to 3 = 1` and on. How many heads no rule reads is printed by the retail test, not measured.
 - `list <application folder> -t SMNU` lists the menus with their first item text; `show <application folder>
   almatheaconvo_s_Menu --full` prints one whole (`show` cuts a value at 2,000 characters without `--full`). `diff`
   between two installs pairs menus by the hash of their script's path. The Records tab lists them under its generic
