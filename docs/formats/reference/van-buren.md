@@ -4,7 +4,7 @@ Written 2026-11-29 (VB-OPEN). New notes for this area go here, not into CLAUDE.m
 `Sample/Builds/Van Buren (2003-12-9, PC - Prototype)/` and resolves in tests through
 `RealAssetPaths.Classics.VanBuren()`.
 ⛔ CLEAN ROOM: `kran27/VanBurenTools` is GPL; never open or consult it or any other Van Buren tool's source. Every
-format here was derived from the data by exact tiling; F3.exe's own code is the behaviour oracle where a reader cites
+format here was derived from the data by exact tiling; F3.exe's own code is the behavior oracle where a reader cites
 it (`VanBurenMapFile`).
 
 ## Detection
@@ -62,17 +62,23 @@ every one by `(group, index)`, 7,044 of 7,044; the listing name `NNNNN.<TAG>` is
   `NAME.EXT` (EXT = the group stem without `_`): of the 226 length-prefixed `NAME.EXT` strings in the 37 `Maps.grp`
   EMAPs, 215 name a template of that group (the 11 others name templates the build does not ship). A scan, not the
   `EME2` walk.
-- Record types `VAMO VARM VCON VCRT VDOR VITM VUSE VWEA` (one per group) and `VSTF` (strings). EditorID = the
-  resource.rht name (`Weapons9mm_Autoloader`), never the model string. FormID = `Compose(0x63,
-  ClassicNameHash.Of("NAME.EXT", 24))` for templates, `Compose(0x64, id)` for strings (BoS holds 0x60 to 0x62, Oblivion
-  PSP starts at 0x6D). 0 collisions over the 285.
+- Record types `VAMO VARM VCON VCRT VDOR VITM VUSE VWEA` (one per group), `VSCR` (scripts) and `VSTF` (strings).
+  EditorID = the resource.rht name (`Weapons9mm_Autoloader`), never the model string. FormID = `Compose(0x63,
+  ClassicNameHash.Of("NAME.EXT", 24))` for templates, `Compose(0x65, ClassicNameHash.Of("NAME.dlg" or "NAME.amx",
+  24))` for scripts, `Compose(0x64, id)` for strings (BoS holds 0x60 to 0x62, Oblivion PSP starts at 0x6D). 0
+  collisions over the 285 templates, 0 over the 119 scripts.
 - A FormID collision THROWS, never renumbers: "resource.rht names two templates NAME.EXT." when the two keys are equal
   ignoring case (the hash folds case), else the widening message. An entry the index does not name keys on
   `_GRP\NNNNN.EEN2` (EditorID `_GRP_NNNNN_EEN2`); none on retail.
 - Fields: Template, Group, Entry, EntryName, ResourceType, Chunks, Model, Texture, SecondTexture, and each non-zero
   id with its text (`NameId`/`Name` ... `SecondDescriptionId`/`SecondDescription`); an id the table holds empty shows
-  an empty text. FullName = the name, else null (178 templates). `ModelPath` stays unset: the model is a mesh name
-  inside a `.grp`, not a path.
+  an empty text; DialogueScript and EntityScript when EEOV names them (below). FullName = the name, else null (178
+  templates). `ModelPath` stays unset: the model is a mesh name inside a `.grp`, not a path.
+- EEOV's body holds, at +13, two u16-length strings: a conversation (a type-300 name) on 4 of 285 (`Critters00_TMBobby`
+  and `CrittersTestocles` name `00_Testocles`, `Critters00_TMCpl_Armstrong` names `00 Corporal Armstrong`,
+  `Critters00_TMFrank` names `00 Frank`) and an entity script (`NAME.amx`) on 58, all resolving. No other offset from
+  +8 to +18 gives a non-empty name that resolves (empty strings read at several, so they are no control); the 13 bytes
+  before them are not interpreted.
 
 ## English.stf (`VanBurenStringTable`)
 
@@ -80,28 +86,86 @@ every one by `(group, index)`, 7,044 of 7,044; the listing name `NNNNN.<TAG>` is
   empty. ⚠ WINDOWS-1252 (`EsmStringUtils.DecodeGameText`), not ASCII: 50 strings hold bytes above 0x7F, 0x96 (the en
   dash, U+2013) 52 times, 0x94 and 0xE0 once each (ids 653 and 296 among them); an ASCII read turns each into '?'.
   The template strings and EEN2 names hold no byte above 0x7F.
-- Markup kept in the text: 1,606 strings open with a colour code (`{c16711680}` 1,025, `{c255}` 556, `{c13209}` 25;
-  player-style replies and NPC-style lines by their prose, not used), `{i` 116, `{u` 31, `{b` 25, `<TOKEN>` 62.
+- Markup kept in the text: 1,606 strings open with a color code (`{c16711680}` 1,025, `{c255}` 556, `{c13209}` 25;
+  `{c16711680}` marks the player's replies and `{c255}` the NPC's lines, measured on the conversations below),
+  `{i` 116, `{u` 31, `{b` 25, `<TOKEN>` 62.
 - The 3,246 non-empty strings are `VSTF` records: EditorID `STF_<id:D4>`, fields Id, Length, Text (one line).
 
-## No speakers
+## Compiled scripts (`VanBurenSmallScript`, `VSCR` records)
 
-No file the records read ties a string to a speaker or a conversation, so the strings are a flat list (as BoS's
-`BOST`) and the Dialogue tab has no tree. The links most likely sit in the compiled scripts of `Scripts.grp` (83 type
-1200 scripts named per entity, with event handlers): a byte scan of the `Bobby` script finds 151 distinct 4-byte
-aligned values naming a colour-coded string, with runs 287-294 and 296-302 where its conversation sits. A scan is
-not a reader (7.47 colour-string hits per KB in meshes against 24.2 in scripts), so no line is attributed.
+Read 2026-12-02 and independently verified (TestOutput/format-census-20261202/reads/vb-compiled-scripts: READ.md,
+verify/VERIFY.md, VERIFIED WITH CORRECTIONS); the oracle is F3.exe's own loader, `Script_Small::Load()` 0x5a8880.
+
+- `Scripts.grp`'s type-1200 (83, entity and map scripts, loaded as `NAME.amx`) and type-300 (36, one conversation
+  each, loaded as `NAME.dlg` by `DialogueManager::BeginDialogue` 0x55edb0) entries are compiled Small scripts, AMX
+  file version 6, little-endian, debug opcodes kept. Entries 0 and 1 (`globals`, `locals`) are type-800 INI text.
+- ⚠ DETECT BY THE MAGIC `0xF1E0` at +4, never by the tag: the first dword is the image SIZE, so the listing's
+  `NNNNN.<TAG>` spells 28 tags over one format (`00003.U` is size 0x5580). `Maps.grp::00029.H` is a walk grid.
+- Header (52 bytes): size (= the entry, 119/119), magic, file version (F3.exe loads up to 6), AMX version (at least 6),
+  flags (2 on all: debug info; bit 0, 16-bit characters, is refused; bit 2, compact, is not expanded), record size 40
+  (F3.exe refuses another), cod, dat, hea (= size), stp (hea + 16,384), cip (-1), then the publics, natives, libraries,
+  public variables and tags offsets. The five tables tile [52, cod) in that order, 40-byte records (u32, 36-byte name).
+- The code walk uses F3.exe's operand table (relocation walk 0x5cc540; `VanBurenSmallOpcode.OperandKind` pins it):
+  119/119 land on dat and 54,626/54,626 jump, call, switch and case targets land on an instruction start, read as code
+  offsets relative to cod. ⚠ The walk landing on dat does not pin the table: a BOUNDS read with no operand stays in step
+  on all 49 scripts that hold one. Function names come from SYMBOL (low byte 9; 16,133 = PROC 16,133). Strings in the
+  data block are UNPACKED: one character per cell.
+- Calls: arguments pushed last first, `PUSH.C` of the BYTE count, `SYSREQ.C`, `STACK count + 4` (25,369/25,369). ⚠ After
+  a `CALL` no STACK follows: the callee's RETN removes the arguments. A constant can read both as an id and as a data
+  offset: the native's parameter says which (`StringArguments`, `StringIdArguments` in `VanBurenDialogueWords`).
+- ⚠ F3.exe checks the argument count of some natives (0x59af40): the 14 three-argument `FloatingSpeechText` calls (13 in
+  `04 Marie`, her barks) and one two-argument `GetGlobal` call are REFUSED at run time ("Invalid number of
+  paramters"), so those barks never show. `VanBurenSmallNatives` lists only the checks read in code.
+- `VSCR` fields: Script (`NAME.dlg` or `NAME.amx`), Group, Entry, EntryName, ResourceType (labeled Dialogue script or
+  Entity script), Source (the `.sma` path, FILE 0), Include1..n, FileVersion, AmxVersion, Flags, CodeBytes, DataBytes,
+  StackHeapBytes, Functions, Public1..n, Native1..n, PublicVariables, Refused1..n (`function: native passed/checked`),
+  and for a conversation Nodes, NodeLines, Replies and StartLink. ⚠ Four names exist as both types (`10 Caravaner`,
+  `10 Mormon`, `10 Worker`, `13 Salvager`, two compiles of one source differing in the path's case): the suffix keeps
+  their keys apart.
+
+## Conversations (`VanBurenDialogueScript`, `VanBurenDialogueView`)
+
+- Rebuilt from the code as F3.exe runs it, never emulated: `OnStartDialogue` CALLs the start link `RL1_N1` (36/36). ⚠
+  A conversation enters at RL1_N1, NEVER at N1: no script calls N1, the editor's "Starting Conditions" node, so the view
+  does not list it. A link function (`RL<n>_N<k>`) tests its conditions and CALLs a node function `N<m>` or calls
+  `SetNodeTextFunction("EndDialogue")`. A node function names itself (`SetCurrentNodeName`), names its reply function
+  (`NU<k>_N<k>`) and registers its lines (`RegisterNodeText(id)`); the reply function registers each reply
+  (`RegisterReply(n, id, "RA<n>_N<k>", "RL<n>_N<k>")`).
+- Retail: 36 conversations, 504 nodes, 642 lines, 1,676 replies, every reply linked (608 name EndDialogue, 602 only
+  it). Ids are ONE-BASED: `RegisterNodeText`'s id is a `{c255}` line on 583 of 642 (zero-based 223) and
+  `RegisterReply`'s a `{c16711680}` line on 1,474 of 1,676 (zero-based 853): `{c255}` is the NPC, `{c16711680}` the
+  player.
+- Conditions and actions are the script's own functions, named with the calls their bodies make
+  (`RC1_N2: IsDumbPC(), GetGlobal("04_Marie_Talk")`), never evaluated. ⚠ The name does not give the polarity: a
+  condition holds when its function returns non-zero, and what the function compares is not shown
+  (`00 Corporal Armstrong`'s `LC1_R1_N1` calls `GetGlobal("00_Vault_Door_Seen")` and holds when that global is 0). A
+  function whose body only returns a constant is read as such: a condition returning 1 always holds and is not shown,
+  an action returning one does nothing. A call is a condition when a JZER or JNZ tests its result right after; a
+  forward JUMP right after an event marks the events before its target as Otherwise (the generated if, else if chains).
+- The Dialogue tab: one quest node per conversation (editor id `NAME.dlg`), its Start (one row per way RL1_N1 goes
+  on, a node's row opening it), then its nodes in number order, each titled by its first line, each line a row
+  behind its conditions offering every reply the node registers. A reply is the player's line; a click steps straight
+  into the node its link always opens (the link's own actions then show in the reply's Details), else into the link's
+  ways on. Markup (`{c255}`, `{i}`, `{}`) is left out of
+  the shown text and kept in Details. The speaker is the templates whose EEOV names the conversation (4 of 36), else
+  the conversation's name. Van Buren has no voice for these lines: no speaker box. Browse word "Conversation".
+- Not read: how the game shows a node whose conditions let two lines register; which loader field fills the entity's
+  DLG name (object +0x1fc; EEOV's name is the measured candidate); the 32 conversations no template or map names.
 
 ## Damaged inputs
 
 A missing or malformed file degrades SILENTLY, as Battlespire's source does: a group archive that does not tile, or
-an EEN2 record that does not walk, contributes no record; without English.stf the templates keep their ids and lose
-their texts and there are no `VSTF` records; without resource.rht the templates keep their archive names. Only a
-FormID collision throws.
+an EEN2 record that does not walk, contributes no record; a script that F3.exe would not load (`VanBurenSmallScript`
+says why) contributes no `VSCR` record and no conversation; without English.stf the templates keep their ids and lose
+their texts, the conversations show notes in place of lines, and there are no `VSTF` records; without resource.rht the
+templates and scripts keep their archive names and the Dialogue tab finds no conversation. Only a FormID collision
+throws.
 
 ## In the app
 
 The records list under "Other Records" (stats: "Other"), one group per signature; the Actors tab says the game has no
 actor table; the folder's Maps pane has no world adapter (Van Buren is the one classic profile without one: its
-levels open from `data\Maps.grp` as an archive). Retail counts are pinned by `VanBurenRecordSourceRetailTests`
-(opt-in), measured 2026-11-29 by read-only census scripts that share no code with BMT. Not yet looked at in the app.
+levels open from `data\Maps.grp` as an archive). The Dialogue tab shows the 36 conversations (VB-SCRIPTS). Retail
+counts are pinned by `VanBurenRecordSourceRetailTests` and `VanBurenScriptsRetailTests` (opt-in), measured
+2026-11-29 and 2026-12-02 by read-only census scripts that share no code with BMT. The conversations are not yet looked
+at in the app.

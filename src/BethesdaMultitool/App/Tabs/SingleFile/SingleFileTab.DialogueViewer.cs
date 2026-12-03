@@ -488,11 +488,47 @@ public sealed partial class SingleFileTab
                 }
             }
 
+            // A Van Buren install: its conversation scripts as F3.exe runs them (VB-SCRIPTS), read from Scripts.grp
+            // on this first open, off the UI thread; the speakers come from the templates the records hold.
+            Core.Formats.VanBuren.VanBurenDialogueView? vanBuren = null;
+            if (_session.FileType == AnalysisFileType.ClassicGameData && result is { Game: BethesdaGame.VanBuren } &&
+                _session.FilePath is { Length: > 0 } vanBurenPath)
+            {
+                RuntimeLocalization.SetText(DialogueViewerStatusText, "Status_ReadingVanBurenConversations");
+                var vanBurenStrings = DialogueStrings;
+                var vanBurenRecords = result;
+                try
+                {
+                    vanBuren = await Task.Run(
+                        () => Core.Formats.VanBuren.VanBurenDialogueView.Read(vanBurenPath, vanBurenRecords,
+                            vanBurenStrings, cancellationToken),
+                        cancellationToken);
+                }
+                catch (Exception exception) when (exception is not OperationCanceledException)
+                {
+                    // As Battlespire's: the failure is stated, the status leaves "Reading...", the next open tries
+                    // again.
+                    Core.Diagnostics.Logger.Instance.Warn(
+                        "[Dialogue] Reading the Van Buren conversations failed: {0}", exception);
+                    ShowDialogueError(DialogueStrings.Format("Dialogue_VanBuren_ReadFailed", exception.Message));
+                    RuntimeLocalization.SetText(DialogueViewerStatusText, "Status_NoDialogueData");
+                    return;
+                }
+
+                cancellationToken.ThrowIfCancellationRequested();
+                if (vanBuren.Counts.Conversations == 0)
+                {
+                    // No conversation script reads: as a plugin with no dialogue, not an empty picker.
+                    RuntimeLocalization.SetText(DialogueViewerStatusText, "Status_NoDialogueData");
+                    return;
+                }
+            }
+
             // The classic install's view the tab shows (one at a time): its rows and topics answer every pane
             // through the classic seam (ClassicDialogueLine, ClassicDialogueTopic).
             IClassicDialogueView? classic =
                 (IClassicDialogueView?)fallout ?? (IClassicDialogueView?)battlespire ??
-                (IClassicDialogueView?)tactics ?? daggerfall;
+                (IClassicDialogueView?)tactics ?? (IClassicDialogueView?)daggerfall ?? vanBuren;
             var shownTree = classic?.Tree ?? result?.DialogueTree;
             if (result is null || shownTree is null)
             {

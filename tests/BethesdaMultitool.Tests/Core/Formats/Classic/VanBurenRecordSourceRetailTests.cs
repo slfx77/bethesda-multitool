@@ -55,9 +55,10 @@ public sealed class VanBurenRecordSourceRetailTests
     }
 
     /// <summary>
-    ///     All 285 templates walk (the eight groups' counts are the archives' entry counts) and the 3,246 non-empty
-    ///     strings of 3,281 become VSTF records; every FormID is distinct (0 hash collisions were measured, and the
-    ///     source throws on one).
+    ///     All 285 templates walk (the eight groups' counts are the archives' entry counts), the 119 compiled scripts
+    ///     of Scripts.grp become VSCR records (VB-SCRIPTS) and the 3,246 non-empty strings of 3,281 become VSTF
+    ///     records; every FormID is distinct (0 hash collisions were measured, and the source throws on one), and so is
+    ///     every EditorID (the four names that are both a conversation and an entity script keep their suffix).
     /// </summary>
     [Fact]
     public async Task EveryTemplateAndEveryNonEmptyString_BecomesARecord()
@@ -78,6 +79,7 @@ public sealed class VanBurenRecordSourceRetailTests
                 ["VITM"] = 5,
                 ["VUSE"] = 18,
                 ["VWEA"] = 51,
+                ["VSCR"] = 119,
                 ["VSTF"] = 3_246
             },
             byType);
@@ -86,7 +88,7 @@ public sealed class VanBurenRecordSourceRetailTests
 
         // Counts above pin the members of each family. These codes are resource.rht +8, matched
         // independently to every EEN2 member in the prototype's eight group archives.
-        foreach (var record in records.Where(record => record.RecordType != "VSTF"))
+        foreach (var record in records.Where(record => record.RecordType is not ("VSTF" or "VSCR")))
         {
             var (meaning, code) = record.RecordType switch
             {
@@ -102,6 +104,15 @@ public sealed class VanBurenRecordSourceRetailTests
             };
             ClassicRecordFieldLabelsTests.CheckField(BethesdaGame.VanBuren, record, "Resource Type", meaning, code);
         }
+
+        // The scripts' type is the one F3.exe loads them by: 300 a conversation (NAME.dlg), 1200 an entity (NAME.amx).
+        foreach (var record in records.Where(record => record.RecordType == VanBurenRecordSource.ScriptRecordType))
+        {
+            var (meaning, code) = (uint)record.Fields["ResourceType"]! == 300u
+                ? ("Dialogue script", "0x0000012C")
+                : ("Entity script", "0x000004B0");
+            ClassicRecordFieldLabelsTests.CheckField(BethesdaGame.VanBuren, record, "Resource Type", meaning, code);
+        }
     }
 
     /// <summary>
@@ -113,7 +124,8 @@ public sealed class VanBurenRecordSourceRetailTests
     public async Task TemplatesAreNamedThroughTheStringTable_OneBased()
     {
         var records = await LoadAsync();
-        var templates = records.Where(record => record.RecordType != VanBurenRecordSource.StringRecordType).ToList();
+        var templates = records.Where(record => record.RecordType is not (VanBurenRecordSource.StringRecordType or
+            VanBurenRecordSource.ScriptRecordType)).ToList();
 
         Assert.Equal(107, templates.Count(record => record.FullName is not null));
 
