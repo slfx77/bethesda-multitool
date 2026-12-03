@@ -45,8 +45,14 @@ public sealed class ArchiveFirstMapMarkerIconProviderTests
             path => path.Equals(expected, StringComparison.OrdinalIgnoreCase));
 
         Assert.Equal(expected, found);
-        Assert.Equal(2, MapMarkerArchiveAssetCatalog.BuildArchiveCandidates(
-            BethesdaGame.FalloutNewVegas, [dump, master, plugin]).Count);
+        var dumpDirectory = Path.GetDirectoryName(dump)!;
+        Assert.Equal(new[]
+        {
+            Path.Combine(dumpDirectory, "Fallout - Textures2.bsa"),
+            Path.Combine(dumpDirectory, "Fallout - Textures.bsa"),
+            expected,
+            Path.Combine(Path.GetDirectoryName(master)!, "Fallout - Textures.bsa")
+        }, MapMarkerArchiveAssetCatalog.BuildArchiveCandidates(BethesdaGame.FalloutNewVegas, [dump, master, plugin]));
     }
 
     [Theory]

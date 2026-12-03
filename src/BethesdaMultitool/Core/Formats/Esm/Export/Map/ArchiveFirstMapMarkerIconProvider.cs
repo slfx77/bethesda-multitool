@@ -1,3 +1,4 @@
+using BethesdaMultitool.Core.Formats.Nif.Rendering.Textures;
 using BethesdaMultitool.Core.Games;
 using BethesdaMultitool.Core.Vfs;
 
@@ -14,13 +15,13 @@ internal enum MapMarkerIconPayloadFormat
 internal sealed record MapMarkerIconPayload(byte[] Bytes, MapMarkerIconPayloadFormat Format);
 
 /// <summary>
-///     The shipped container and source artwork for one game's map markers. A source path containing
-///     <c>{iconKey}</c> denotes directly loadable DDS data. The other plans name the installed marker movies.
+///     The primary archive, artwork paths and optional alternate Xbox 360 archive relative to the game data directory.
 /// </summary>
 internal sealed record MapMarkerArchiveAssetPlan(
     string ArchiveFileName,
     IReadOnlyList<string> SourceAssetPaths,
-    bool HasDirectPerIconAssets);
+    bool HasDirectPerIconAssets,
+    string? XboxArchivePath = null);
 
 /// <summary>
 ///     Exact, installed-game archive locations for authentic map marker art. The mapping is intentionally
@@ -36,11 +37,11 @@ internal static class MapMarkerArchiveAssetCatalog
             [BethesdaGame.Fallout3] = new(
                 "Fallout - Textures.bsa", [FalloutIconPattern], true),
             [BethesdaGame.FalloutNewVegas] = new(
-                "Fallout - Textures2.bsa", [FalloutIconPattern], true),
+                "Fallout - Textures2.bsa", [FalloutIconPattern], true, "Fallout - Textures.bsa"),
             [BethesdaGame.Oblivion] = new(
                 "Oblivion - Textures - Compressed.bsa",
                 [@"textures\menus\map\world\world_map_*.dds"],
-                true),
+                true, Path.Combine("Textures", "Oblivion - Textures.bsa")),
             [BethesdaGame.Skyrim] = new(
                 "Skyrim - Interface.bsa", [@"interface\map.swf"], false),
             [BethesdaGame.Fallout4] = new(
@@ -75,7 +76,7 @@ internal static class MapMarkerArchiveAssetCatalog
         return Plans.GetValueOrDefault(game);
     }
 
-    /// <summary>Returns a directly decodable DDS path for this catalog entry, or null for SWF-only art.</summary>
+    /// <summary>Returns the PC DDS path for this catalog entry, or null when it has no direct marker texture.</summary>
     internal static string? DirectIconPath(BethesdaGame game, MapMarkerEntry entry)
     {
         return game switch
@@ -88,10 +89,24 @@ internal static class MapMarkerArchiveAssetCatalog
         };
     }
 
-    /// <summary>
-    ///     Builds one exact archive candidate beside each primary/load-order data file. No directory glob
-    ///     is involved, so icon initialization probes at most one path per distinct data directory.
-    /// </summary>
+    /// <summary>Direct artwork in the PC and Xbox 360 layouts, in preference order within one archive.</summary>
+    internal static IEnumerable<string> DirectIconPaths(BethesdaGame game, MapMarkerEntry entry)
+    {
+        if (DirectIconPath(game, entry) is not { } dds) yield break;
+        yield return dds;
+        var ddx = Path.ChangeExtension(dds, ".ddx");
+        if (game == BethesdaGame.Oblivion)
+        {
+            yield return ddx.Replace(@"\menus\", @"\menus75\", StringComparison.Ordinal);
+            yield return ddx.Replace(@"\menus\", @"\menus50\", StringComparison.Ordinal);
+        }
+        else if (game is BethesdaGame.Fallout3 or BethesdaGame.FalloutNewVegas)
+        {
+            yield return ddx;
+        }
+    }
+
+    /// <summary>Checks the known archive layouts at each source before moving on to the next source.</summary>
     internal static IReadOnlyList<string> BuildArchiveCandidates(
         BethesdaGame game,
         IEnumerable<string?> dataSourcePaths)
@@ -121,19 +136,31 @@ internal static class MapMarkerArchiveAssetCatalog
                 continue;
             }
 
-            var candidate = string.Equals(
-                Path.GetFileName(fullPath),
-                plan.ArchiveFileName,
-                StringComparison.OrdinalIgnoreCase)
-                ? fullPath
-                : Path.Combine(Path.GetDirectoryName(fullPath) ?? string.Empty, plan.ArchiveFileName);
-            if (seen.Add(candidate))
+            var directory = Path.GetDirectoryName(fullPath) ?? string.Empty;
+            var fileName = Path.GetFileName(fullPath);
+            if (fileName.Equals(plan.ArchiveFileName, StringComparison.OrdinalIgnoreCase))
+                Add(fullPath);
+            if (plan.XboxArchivePath is { } xboxPath &&
+                fileName.Equals(Path.GetFileName(xboxPath), StringComparison.OrdinalIgnoreCase))
+                Add(fullPath);
+            Add(Path.Combine(directory, plan.ArchiveFileName));
+            if (plan.XboxArchivePath is { } xbox)
             {
-                result.Add(candidate);
+                // A configured archive directory may already be Oblivion's nested Textures folder.
+                var xboxDirectory = Path.GetDirectoryName(xbox);
+                Add(!string.IsNullOrEmpty(xboxDirectory) &&
+                    string.Equals(Path.GetFileName(directory), xboxDirectory, StringComparison.OrdinalIgnoreCase)
+                    ? Path.Combine(directory, Path.GetFileName(xbox))
+                    : Path.Combine(directory, xbox));
             }
         }
 
         return result;
+
+        void Add(string path)
+        {
+            if (seen.Add(path)) result.Add(path);
+        }
     }
 
     internal static string? FindExistingArchive(
@@ -152,9 +179,23 @@ internal sealed class ArchiveFirstMapMarkerIconProvider : IDisposable
 {
     private sealed class Source(Func<string, byte[]?> read, MapMarkerMovieArt? movie)
     {
-        internal readonly Dictionary<int, MapMarkerIconPayload?> Cache = [];
-        internal readonly Func<string, byte[]?> Read = read;
+        private readonly Dictionary<string, MapMarkerIconPayload?> direct = new(StringComparer.OrdinalIgnoreCase);
+        internal readonly Dictionary<int, MapMarkerIconPayload?> MovieCache = [];
         internal readonly MapMarkerMovieArt? Movie = movie;
+
+        internal MapMarkerIconPayload? ReadDirect(string path)
+        {
+            if (direct.TryGetValue(path, out var payload)) return payload;
+            if (read(path) is { Length: > 0 } bytes)
+            {
+                var ddx = path.EndsWith(".ddx", StringComparison.OrdinalIgnoreCase);
+                var dds = ddx ? NifTextureLoader.ConvertDdxIfNeeded(bytes) : bytes;
+                if (!ddx || dds.AsSpan().StartsWith("DDS "u8))
+                    payload = new MapMarkerIconPayload(dds, MapMarkerIconPayloadFormat.Dds);
+            }
+            direct.Add(path, payload);
+            return payload;
+        }
     }
 
     private readonly BethesdaGame game;
@@ -229,15 +270,17 @@ internal sealed class ArchiveFirstMapMarkerIconProvider : IDisposable
     {
         foreach (var source in sources)
         {
-            if (!source.Cache.TryGetValue(entry.RawValue, out var candidate))
+            foreach (var path in MapMarkerArchiveAssetCatalog.DirectIconPaths(game, entry))
             {
-                candidate = null;
-                if (MapMarkerArchiveAssetCatalog.DirectIconPath(game, entry) is { } path &&
-                    source.Read(path) is { Length: > 0 } dds)
-                    candidate = new MapMarkerIconPayload(dds, MapMarkerIconPayloadFormat.Dds);
-                else if (entry.MovieSymbol is { } symbol && source.Movie?.Render(symbol, sharedHalfSpan ??= MeasureSharedHalfSpan()) is { } png)
-                    candidate = new MapMarkerIconPayload(png, MapMarkerIconPayloadFormat.Png);
-                source.Cache.Add(entry.RawValue, candidate);
+                if (source.ReadDirect(path) is { } payload && materialize(payload) is { } icon) return icon;
+            }
+            if (entry.MovieSymbol is not { } symbol || source.Movie is not { } movie) continue;
+            if (!source.MovieCache.TryGetValue(entry.RawValue, out var candidate))
+            {
+                candidate = movie.Render(symbol, sharedHalfSpan ??= MeasureSharedHalfSpan()) is { } png
+                    ? new MapMarkerIconPayload(png, MapMarkerIconPayloadFormat.Png)
+                    : null;
+                source.MovieCache.Add(entry.RawValue, candidate);
             }
             if (candidate is not null && materialize(candidate) is { } ready) return ready;
         }
@@ -249,6 +292,16 @@ internal sealed class ArchiveFirstMapMarkerIconProvider : IDisposable
 /// <summary>Pixel helpers shared by the archive materializer and pure tests.</summary>
 internal static class MapMarkerIconPixels
 {
+    /// <summary>
+    ///     True for the games whose direct marker art the materializers crop with <see cref="CropToOpaqueBounds" />
+    ///     before drawing it at the map's icon height. Fallout 3 and New Vegas center a 35 x 35 icon in 64 x 64.
+    ///     Oblivion's Xbox 360 menus75 tiles fill only the top-left 24 x 24 of a 32 x 32 texture, so an uncropped
+    ///     tile would draw at three quarters of its height and off its marker; the PC and menus50 tiles fill their
+    ///     texture, which the crop returns unchanged.
+    /// </summary>
+    internal static bool TrimsPadding(BethesdaGame game) =>
+        game is BethesdaGame.Fallout3 or BethesdaGame.FalloutNewVegas or BethesdaGame.Oblivion;
+
     /// <summary>
     ///     Crops straight (non-premultiplied) RGBA to the bounding box of its non-transparent texels.
     ///     <para>

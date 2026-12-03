@@ -49,15 +49,12 @@ internal sealed class ArchiveFirstMarkerIconSet : IMapMarkerIconSet
     }
 
     /// <summary>
-    ///     True for games whose retail marker DDS carries transparent padding the draw path would
-    ///     otherwise normalize over, shrinking the visible glyph.
-    ///     <para>
-    ///         Fallout 3 and New Vegas have padded square silhouettes. Oblivion's separate
-    ///         parchment tiles retain their original aspect ratio and per-game display scale.
-    ///     </para>
+    ///     True for games whose marker art can carry transparent padding the draw path would
+    ///     otherwise normalize over, shrinking the visible glyph and moving it off its marker
+    ///     (<see cref="MapMarkerIconPixels.TrimsPadding" />). A tile that fills its texture, as
+    ///     Oblivion's PC parchment tiles do, keeps its size and aspect ratio.
     /// </summary>
-    private static bool TrimsArchiveIconPadding(BethesdaGame game) =>
-        game is BethesdaGame.Fallout3 or BethesdaGame.FalloutNewVegas;
+    private static bool TrimsArchiveIconPadding(BethesdaGame game) => MapMarkerIconPixels.TrimsPadding(game);
 
     private static CanvasBitmap? TryCreateBitmap(
         BethesdaGame game,

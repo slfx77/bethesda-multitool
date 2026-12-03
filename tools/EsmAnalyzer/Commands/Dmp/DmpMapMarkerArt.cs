@@ -31,7 +31,7 @@ internal sealed class DmpMapMarkerArt
         try
         {
             if (NifTextureLoader.DecodeTextureData(payload.Bytes) is not { } texture) return null;
-            var (pixels, width, height) = Game is BethesdaGame.Fallout3 or BethesdaGame.FalloutNewVegas
+            var (pixels, width, height) = MapMarkerIconPixels.TrimsPadding(Game)
                 ? MapMarkerIconPixels.CropToOpaqueBounds(texture.Pixels, texture.Width, texture.Height)
                 : (texture.Pixels, texture.Width, texture.Height);
             using var image = new MagickImage();
