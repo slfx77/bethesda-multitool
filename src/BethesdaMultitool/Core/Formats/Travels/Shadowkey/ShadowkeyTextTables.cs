@@ -33,15 +33,19 @@ namespace BethesdaMultitool.Core.Formats.Travels.Shadowkey;
 ///         placements across 21 zones resolve to a row, and every one of those rows lands on a slot
 ///         that zone actually loads. <see cref="Resolve" /> walks it without I/O and reports a miss
 ///         as an absent field rather than an exception, because a miss would be content drift to
-///         surface (the install already has some: <c>entities.txt</c> points id 4012 at a script
-///         that does not exist), not a malformed file.
+///         surface (the install already has some: <c>entities.txt</c> names <c>teleporter.s</c>
+///         for id 41, which ships nowhere; ids 4012 and 4017 name <c>spells\DoomHammer.s</c>,
+///         which ships as <c>spells\doomhammer.s</c>, only the letter case differing, so the
+///         case-folded lookup <see cref="ShadowkeyScriptFiles.Normalize" /> finds it), not a
+///         malformed file.
 ///     </para>
 ///     <para>
 ///         The sibling <c>&lt;zone&gt;_sprites.txt</c> and <c>&lt;zone&gt;_sounds.txt</c> manifests
-///         are deliberately absent from this reader: no field of any of the six binary kinds
-///         indexes them. Every small-integer lane was ranged against both lists and the only
-///         candidate — <c>.sur</c> byte +7 — is bounded by the zone's <c>.ztx</c> texture count
-///         instead, exactly. Sprites and sounds are reached from the scripts.
+///         are read elsewhere, because no field of any of the six binary kinds indexes them: every
+///         small-integer lane was ranged against both lists and the only candidate — <c>.sur</c>
+///         byte +7 — is bounded by the zone's <c>.ztx</c> texture count instead, exactly. Sprites and
+///         sounds are reached from the scripts. The sprite list is read by
+///         <c>ShadowkeyRecordSource.ParseSpriteList</c>, the sound list by <see cref="ShadowkeySoundList" />.
 ///     </para>
 /// </summary>
 internal static class ShadowkeyTextTables

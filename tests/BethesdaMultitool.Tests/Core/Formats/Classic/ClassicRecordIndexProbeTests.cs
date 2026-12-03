@@ -39,8 +39,10 @@ public sealed class ClassicRecordIndexProbeTests
 
         // 9,365 zone and pack records, 4,082 string records (TestOutput/mobile-20261111/SK-DIALOGUE/measure/
         // strings-picked.txt line 1), 1,535 script records (script-files.txt line 2 there) and 517 menu records
-        // (menu-totals.txt line 19 there).
-        Assert.Equal(15499, records.GenericRecords.Count);
+        // (menu-totals.txt line 19 there); then 735 definition records (the rows of entities.txt), 279 product records
+        // (ShadowkeyPackRetailTests) and 49 sound records (the slots the 22 sound lists name a file for), counted
+        // 2026-12-02.
+        Assert.Equal(16562, records.GenericRecords.Count);
     }
 
     /// <summary>

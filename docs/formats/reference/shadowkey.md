@@ -452,3 +452,101 @@ part, 2 refuted, 1 not reached); the retail numbers are measured through the tre
   almatheaconvo_s_Menu --full` prints one whole (`show` cuts a value at 2,000 characters without `--full`). `diff`
   between two installs pairs menus by the hash of their script's path. The Records tab lists them under its generic
   group with the four letters as their kind (Inferred, not looked at). Not yet looked at in the app.
+
+## Entity definitions, shop products and sound lists as records (2026-12-02)
+
+- **Entity definitions.** One `SDEF` per row of `entities.txt` (ShadowkeyDefinitionRecords, through
+  ShadowkeyRecordSource.Populate; in the record order after the menu records, so every earlier family keeps its
+  place): FormID domain 0x79, index the row's id (`0x790002BC` is id 700); EditorID `Entity` and the id in at least four
+  digits (`Entity0700`); an id past 16,777,215 stops the load, refused rather than renumbered. Fields in this order: Id;
+  ModelIndex; ModelFile, the global `models.txt` row's file; Kind; KindName, BMT's name of the kind, measured from the
+  scripts each kind points at (ShadowkeyWorldLegend.KindName: 1 static prop, 2 monster or NPC, 3 loose item, 4 weapon,
+  5 spell, 6 armor, 7 merchant, 8 loot container, 9 consumable, 10 trap, 11 door, 12 trapped door or chest, 14 spell
+  upgrade scroll, 15 shield, 16 special weapon); Name, column 4 verbatim with its `!`; IsPlaceholder; ScriptFound, for
+  a row that is not a placeholder only, whether the script index holds a file of that path (InitLevel never loads an
+  `entities.txt` name, so this says only that the file exists); PlacementCount, the `.ent` rows of every zone naming
+  the id (the id-1 start rows included); ZonesPlacing, `<stem> <rows>` per zone in visit order, when placed;
+  ProductListed, when `products.dat` was read. FULL: the English name of the product of the same id, one line cut at
+  60 characters, else Name.
+- **Shop products.** One `SPRD` per record of `products.dat` (LITTLE-endian; read only by ShadowkeyProductTable.Parse,
+  given the English table's entry count, so a misaligned record stops the load): FormID domain 0x7A, index the
+  product's id, which is the `entities.txt` id of what it sells; EditorID `Product` and the id in at least four digits
+  (`Product0700`). Fields in this order: Id; Type and TypeName (key item, weapon, spell, armor, consumable); Cost;
+  Rating (type-dependent: armor value, weapon damage min + max, a spell's SetRating, 0 for a consumable); ArmorSlot;
+  NameStringId and Name, DescriptionStringId and Description (the `stringtable.eng` texts, when it holds the id);
+  UsableBy (`all classes`, else the flagged classes in stored order); then, when `entities.txt` was read, EntityFound,
+  and for a found row EntityName, EntityKind, EntityKindName and KindMatchesType. FULL: the English name, one line cut
+  at 60 characters. The type-to-kind join is measured, not read from the program: key item lands on kind 3, weapon on
+  4, spell on 5 and 14, armor on 6 and 15, consumable on 9 (ShadowkeyDefinitionRecords.KindsOf). The enum comment
+  that read "1 -> weapon" was wrong: kind 1 is the 130 static props, never a product. Merchants pass their own price
+  and quantity to AddProduct, which these records do not read.
+- **Sound lists.** `<zone>_sounds.txt` and `menu_sounds.txt` (ShadowkeySoundList; plain text, no byte order): rows
+  `slot name`, fields split at runs of white space, blank lines skipped, the slots contiguous from 0 (a gap or a repeat
+  is refused rather than renumbered), at most 4,096 rows (more is refused rather than cut). `NULL.wav`, in any case, is
+  an empty slot (BMT's reading: no such file ships); a name ending in `.ogg` is music (Inferred: 6r51.app holds `ogg`
+  at 0xa6028 beside the row format `%d %s` at 0xa6018 and the pattern `%s\%s_sounds.txt` at 0xa6000; the music path and
+  its fade are not read). A zone's list is read by its `.zon` stem, the menu's by the stem `menu` after the zones; a
+  zone without a list is not counted as missing; a present list with a malformed row stops the load, as
+  `entities.txt` does.
+  - On the zone's `SZON`: SoundSlotsNamed (the rows naming a file); SoundList (`<slot> <name>` per such row);
+    Music (the `.ogg` names); SoundsAbsent (the named rows whose file the install lacks at that path, case ignored).
+  - One `SSND` per slot that some list names a file for: FormID domain 0x7B, index the slot; EditorID `Sound` and the
+    slot in at least three digits (`Sound087`); FULL the name. Fields in this order: Slot; File; OtherNames (only when
+    lists name the slot differently: each other name with its lists); Music; FileFound; LeafAtRoot (only for a name
+    with a folder that is not found: whether a file of its file name sits in the application directory); ListsNaming
+    and Lists (the stems, in visit order); PlaySoundCalls and PlaySoundScripts (`<path> line <L>` per call, at most 256,
+    then `... and N more`).
+  - On a script's `SSIM`, when it calls PlaySound: Sounds, right before Source (or SourceOmitted), one line per call
+    named exactly `PlaySound`, any receiver, among the calls BMT's Simkin reader keeps (comments dropped; a call in
+    tokens the reader skipped is not seen): `line <L>: <call as written>: ` then `slot N, <name>` (with ` (no such file
+    in the install)` when absent), `slot N, NULL.wav in every list`, `slot N, past every list`, `slot N, no sound list
+    read`, `no integer slot` (the first argument is not an integer literal), or each name with its lists in
+    parentheses, joined by ` or `, when lists differ. Lines count CR LF, LF and a lone CR each as one line end.
+  - What the game does with a slot (Read by a static reading of 6r51.app on 2026-12-03; file offsets; the records do
+    not model it): the sound manager keeps 256 slots and fills them from `<name>_sounds.txt` in the application
+    directory, the zone's name at level start (0x25134-0x2513c, read at 0x8eec-0x8f50) or `menu` on the menu paths
+    (0x2718c-0x271a8); PlaySound plays a slot by number from that table and opens no list itself. `NULL.wav` fails to
+    open, so its slot stays vacant, and a vacant slot starts nothing, with no fallback (0x88e0-0x8970). The file
+    suffix selects the Ogg decoder; the zone scripts' PlayAmbient chooses the music slot (19 of the 21 select their
+    list's Ogg; crypt3 asks for 74 and drgnfld for 78, both empty in their lists, while their Oggs sit at 70 and 72).
+    twilite\steamsound.s's `PlaySound(65, 75, 1, 255)` is slot 65, volume 75, directional attenuation on and
+    continuous repeat; every other call passes only the slot.
+  - Not read into records yet: a creature's attack, hit and death slots. Creature scripts set them with
+    SetAttackNoise, SetDeathNoise and SetIsHitNoise (command registry 0x129ac-0x129e4; defaults 3, 4 and 5 at
+    0x8173c-0x817a4; Measured: 592 integer setters in 211 scripts), not with PlaySound, so the PlaySound fields above
+    do not show them.
+- **Retail** (Measured 2026-12-02 by reading `entities.txt` and the 22 lists row by row and by a text search of the
+  `.s` files; pinned by ShadowkeyCatalogRecordsRetailTests): 735 `SDEF`: kinds 1 130, 2 176, 3 52, 4 83, 5 31, 6 89,
+  7 9, 8 22, 9 58, 10 3, 11 60, 12 4, 14 7, 15 10, 16 1, 210 of them placeholders; their PlacementCount sums to 8,258,
+  by kind as the 2026-10-08 placement census (no `.ent` row names a kind 4, 6, 9, 14, 15 or 16 row); 279 `SPRD`, every
+  one landing on a row of its type's kinds (weapon 83 on kind 4; spell 31 on 5 and 7 on 14; armor 89 on 6 and 10 on
+  15; consumable 58 on 9; key item 1 on 3), so every kind 4, 5, 6, 9, 14 and 15 row is a product. 22 lists of 102 rows
+  (slots 0 to 101), 2,244 rows: 683 named, 1,561 `NULL.wav`; 49 slots hold 49 distinct names and no slot is named
+  differently by two lists, so the slot space is install-wide and each list a residency mask over it (49 `SSND`).
+  Exactly one `.ogg` a list: battle2 in 4 zone lists, battle3 in 3 and the menu's, explore2 3, explore3 5, explore4 6;
+  battle4.ogg ships and no list names it. Six named WAVs are absent: coins_clinking (slot 60), pl_female_die (90),
+  pl_male_die (93), pl_run (94), pl_walk (95) and pl_walk_wading (96); slot 41 names `Sounds\CreatureSound\sr_ishit.wav`
+  (glaciercrawl and lothcav), absent at that path while sr_ishit.wav sits in the application directory; the other 37
+  WAVs and 5 Oggs named are found, so each of the 38 WAVs is named by some list. Per zone 23 (dstar_w, erthcave,
+  ffarena) to 41 (lothcav) named rows, 680 in all; the menu's names 3 (battle3.ogg, menuNEWxbx.wav, menu1.wav). 116
+  PlaySound calls in 105 scripts (121 text matches less the 5 behind `//`), every first argument an integer literal:
+  104 name a listed slot (87 pl_cast_powerup 65, 63 door_open 22, 57 cell_door_open 5, 62 door_close 5, 101 bag_rustle
+  2, 66 lock_click_bad 2, 58 chest_close 1, 84 pl_cast_fire 1, 67 lock_click_good 1) and 12 a slot every list leaves
+  empty (83 ten times: crypt2\controller.s 8, monsters\umbra_keth.s, spells\fear.s; 65 twilite\steamsound.s; 85
+  fearfrst\obelisk_menu.s); none names an absent file (the only coins_clinking calls, four in buysell.s, are commented
+  out). 16,562 Shadowkey records in all (Inferred: 15,499 + 735 + 279 + 49).
+- `list <application folder> -t SDEF` (or `SPRD`, `SSND`) lists them; `show <application folder> Entity0700`,
+  `Product0700` or `Sound087` prints one. The Records tab lists them under its generic group with the four letters as
+  their kind (Inferred, not looked at). Not yet looked at in the app.
+- **Product values and unplaced definitions** (Measured 2026-12-02 by an independent Python walk
+  (TestOutput\mobile-20261111\SK-RECORDS-SHOP-SOUNDS\script-results\) of `products.dat`, `StringTable.eng`,
+  `entities.txt` and the 21 `.ent` files, sharing no code with BMT; pinned by ShadowkeyCatalogRecordsRetailTests):
+  product 700 is the record at index 165 in file order: type 4 (consumable), cost 4, rating 0, armor slot 0, name
+  string 1613 `Bread`, description string 1615, all nine class flags, sold on the kind-9 row `items\bread.s`.
+  Products per (type, kind of the row sold): (0, 3) 1, (1, 4) 83, (2, 5) 31, (2, 14) 7, (3, 6) 89, (3, 15) 10,
+  (4, 9) 58; every product has a non-empty English name. The 21 `.ent` files hold 8,258 rows naming 307 distinct ids,
+  every one an `entities.txt` id; 428 of the 735 rows are named by no `.ent` row (PlacementCount 0, no ZonesPlacing),
+  by kind 1 35, 2 57, 3 43, 4 83, 5 30, 6 89, 7 0, 8 1, 9 58, 10 0, 11 13, 12 1, 14 7, 15 10, 16 1; id 1 has 42 rows,
+  id 10 15 and id 85 4.
+- Open: whether the 116 calls all sit in methods BMT's reader keeps (the text search counted them, the retail test pins
+  them through the reader).

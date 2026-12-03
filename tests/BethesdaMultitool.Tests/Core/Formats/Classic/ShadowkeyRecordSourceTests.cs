@@ -34,7 +34,10 @@ public sealed class ShadowkeyRecordSourceTests : IDisposable
         ["SSPR"] = 0x4B,
         ["STXT"] = 0x78,
         ["SSIM"] = 0x76,
-        ["SMNU"] = 0x77
+        ["SMNU"] = 0x77,
+        ["SDEF"] = 0x79,
+        ["SPRD"] = 0x7A,
+        ["SSND"] = 0x7B
     };
 
     private readonly string _root = Path.Combine(
@@ -68,6 +71,9 @@ public sealed class ShadowkeyRecordSourceTests : IDisposable
         Assert.Equal(2, Count(records, ShadowkeyRecordSource.TriggerRecordType));
         Assert.Equal(3, Count(records, ShadowkeyRecordSource.SurfaceRecordType));
         Assert.Equal(4, Count(records, ShadowkeyRecordSource.EntityRecordType));
+
+        // The fixture's entities.txt has four rows, one definition record each (ShadowkeyCatalogRecordsTests has the rest).
+        Assert.Equal(4, Count(records, ShadowkeyRecordSource.DefinitionRecordType));
         Assert.Equal(records.Count, records.Select(r => r.FormId).Distinct().Count());
 
         // Each family lands in its one domain, written out as a literal byte; the two per-zone sub-tables share 0x4A.

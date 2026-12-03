@@ -119,9 +119,10 @@ internal sealed record ShadowkeyStringTable(string Language, IReadOnlyList<strin
 }
 
 /// <summary>
-///     What a <c>products.dat</c> record sells. The values map one-to-one onto
-///     <c>entities.txt</c> kinds (1 -&gt; weapon, {5, 14} -&gt; spell, {6, 15} -&gt; armour,
-///     9 -&gt; consumable, 3 -&gt; key item) across all 279 retail records.
+///     What a <c>products.dat</c> record sells. Joined by the record's id to its <c>entities.txt</c> row, each type
+///     lands on fixed kinds across all 279 retail records (measured 2026-12-02): key item -&gt; kind 3, weapon -&gt;
+///     kind 4, spell -&gt; kinds 5 and 14, armor -&gt; kinds 6 and 15, consumable -&gt; kind 9
+///     (<c>ShadowkeyDefinitionRecords.KindsOf</c>). Kind 1 is the static props (130 rows), never a product.
 /// </summary>
 internal enum ShadowkeyProductType : ushort
 {

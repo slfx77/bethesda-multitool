@@ -14,7 +14,7 @@ namespace BethesdaMultitool.Core.Worlds.Shadowkey;
 ///         <c>.pth</c> path points, then the <c>.ent</c> placements by the kind column of the <c>entities.txt</c> row their
 ///         id names (<see cref="ShadowkeyEntityDef.Kind" />, whose names were measured from the scripts each kind points at):
 ///         monsters and NPCs (2), merchants (7), doors (11), trapped doors and chests (12), loot containers (8), traps (10),
-///         items (3 loose item, 4 weapon, 5 spell, 6 armour, 9 consumable, 14 spell upgrade scroll, 15 shield, 16 special
+///         items (3 loose item, 4 weapon, 5 spell, 6 armor, 9 consumable, 14 spell upgrade scroll, 15 shield, 16 special
 ///         weapon), static props (1, off by default: 5,465 of the 8,258 retail placements), any other kind, and placements
 ///         whose id <c>entities.txt</c> does not hold; then (2026-10-28) the player start (the <c>.ent</c> id-1 rows, 42
 ///         retail, whatever kind their id names) and the arrivals the scripts store (<c>SetCameraStart</c>, 49 retail),
@@ -160,7 +160,7 @@ internal static class ShadowkeyWorldLegend
             3 => "loose item",
             4 => "weapon",
             5 => "spell",
-            6 => "armour",
+            6 => "armor",
             7 => "merchant",
             8 => "loot container",
             9 => "consumable",
