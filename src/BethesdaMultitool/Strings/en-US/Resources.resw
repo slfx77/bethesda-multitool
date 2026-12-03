@@ -3662,6 +3662,38 @@ Creature type: {3}</value></data>
   <data name="Dialogue_VanBuren_Value_Node" xml:space="preserve"><value>{0} ({1})</value></data>
   <data name="Dialogue_VanBuren_When_Never" xml:space="preserve"><value>{0} never holds: it only returns 0</value></data>
   <data name="Dialogue_VanBuren_When_Otherwise" xml:space="preserve"><value>Otherwise: only when the rows before it did not run</value></data>
+  <data name="Dialogue_Arena_Reading" xml:space="preserve"><value>Reading Arena shop and informant dialogue…</value></data>
+  <data name="Dialogue_Arena_ReadFailed" xml:space="preserve"><value>Could not read Arena shop and informant dialogue. {0}</value></data>
+  <data name="Dialogue_Arena_NoTables" xml:space="preserve"><value>No readable shop or informant dialogue tables were found in this Arena install.</value></data>
+  <data name="Dialogue_Arena_Browse_Table" xml:space="preserve"><value>Table</value></data>
+  <data name="Dialogue_Arena_EquipmentStore" xml:space="preserve"><value>Equipment store</value></data>
+  <data name="Dialogue_Arena_MagesGuild" xml:space="preserve"><value>Mages Guild</value></data>
+  <data name="Dialogue_Arena_Tavern" xml:space="preserve"><value>Tavern</value></data>
+  <data name="Dialogue_Arena_Selling" xml:space="preserve"><value>Selling to a merchant</value></data>
+  <data name="Dialogue_Arena_Informant" xml:space="preserve"><value>Artifact informant</value></data>
+  <data name="Dialogue_Arena_InformantReturn" xml:space="preserve"><value>Artifact informant on return</value></data>
+  <data name="Dialogue_Arena_Opening" xml:space="preserve"><value>Opening offer</value></data>
+  <data name="Dialogue_Arena_Deal" xml:space="preserve"><value>Deal</value></data>
+  <data name="Dialogue_Arena_Refusal" xml:space="preserve"><value>Refusal</value></data>
+  <data name="Dialogue_Arena_WalkAway" xml:space="preserve"><value>Walk away</value></data>
+  <data name="Dialogue_Arena_CounterOffer" xml:space="preserve"><value>Counter-offer</value></data>
+  <data name="Dialogue_Arena_ArtifactSituation" xml:space="preserve"><value>Artifact {0} · {1}</value></data>
+  <data name="Dialogue_Arena_Situation" xml:space="preserve"><value>Situation index</value></data>
+  <data name="Dialogue_Arena_ArtifactIndex" xml:space="preserve"><value>Artifact index</value></data>
+  <data name="Dialogue_Arena_StringIndex" xml:space="preserve"><value>Stored string index</value></data>
+  <data name="Dialogue_Arena_MerchantBand" xml:space="preserve"><value>Merchant band</value></data>
+  <data name="Dialogue_Arena_StoredText" xml:space="preserve"><value>Stored text</value></data>
+  <data name="Dialogue_Arena_UnusedDealVariant" xml:space="preserve"><value>Unused. Arena selects only variant 0 when an informant agrees to a deal.</value></data>
+  <data name="Dialogue_Arena_OneLine" xml:space="preserve"><value>1 stored line</value></data>
+  <data name="Dialogue_Arena_LineCount" xml:space="preserve"><value>{0} stored lines</value></data>
+  <data name="Dialogue_Arena_ShopOrder" xml:space="preserve"><value>Row numbers are zero-based string indices in the file. Each situation has five merchant bands with three variants each.</value></data>
+  <data name="Dialogue_Arena_InformantOrder" xml:space="preserve"><value>Row numbers are zero-based string indices in the file. Each artifact has five situations with three stored variants each.</value></data>
+  <data name="Dialogue_Arena_TemplateCode" xml:space="preserve"><value>Template code</value></data>
+  <data name="Dialogue_Arena_ItemCode" xml:space="preserve"><value>Item code</value></data>
+  <data name="Dialogue_Arena_PriceCode" xml:space="preserve"><value>Price code</value></data>
+  <data name="Dialogue_Arena_NameCode" xml:space="preserve"><value>Name code</value></data>
+  <data name="Dialogue_Arena_ClassCode" xml:space="preserve"><value>Class code</value></data>
+  <data name="Dialogue_Arena_ShopCode" xml:space="preserve"><value>Shop code</value></data>
   <data name="Cli_FalloutDialogue_Game1" xml:space="preserve"><value>Fallout</value></data>
   <data name="Cli_FalloutDialogue_Game2" xml:space="preserve"><value>Fallout 2</value></data>
   <data name="Cli_FalloutDialogue_ScriptListed" xml:space="preserve"><value>Script {0}  list {1}  {2}  ({3})</value></data>

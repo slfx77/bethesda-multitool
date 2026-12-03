@@ -6,6 +6,10 @@ block sat. New notes for this area go here, not into CLAUDE.md.
 "Above" and "below" in the moved text mean the old single file: the passage meant may now be in
 another reference file (the table in CLAUDE.md lists them).
 
+## Merchant and artifact-informant dialogue
+
+ACD.EXE v1.07 selects EQUIP, MUGUILD, TAVERN, SELLING, ARTFACT1 and ARTFACT2 in that order. Each DAT holds NUL-terminated DOS text. For the four shop tables the row is `situation * 15 + band * 3 + variant` (1194:8432–8465). For the two informant tables it is `artifact * 15 + situation * 3 + variant` (1194:840B–8430). At situation 1 the informant always selects variant 0. The other two slots contain a literal `!` on both releases. The 30 literal `?` entries in MUGUILD occupy selectable slots. The v1.04 floppy installer and v1.07 CD contain identical copies of these six tables. Town directions, rumors and work use separate dialogue.
+
 ## Notes that opened the group "Archive commands"
 
 ```text

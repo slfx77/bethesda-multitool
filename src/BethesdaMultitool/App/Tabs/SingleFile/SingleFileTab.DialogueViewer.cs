@@ -524,11 +524,61 @@ public sealed partial class SingleFileTab
                 }
             }
 
+            // An Arena install: its four shop tables and two artifact informant tables as ACD.EXE indexes them
+            // (AR-HAGGLE-TALK), read on this first open, off the UI thread, from the path as opened (a loose install, a
+            // file inside it, the Steam wrapper, the CD image or the v1.04 Disk 1 installer). As Daggerfall's, a read
+            // whose source the session no longer shows is dropped, failed or not.
+            Core.Formats.Arena.ArenaDialogueView? arena = null;
+            if (_session.FileType == AnalysisFileType.ClassicGameData && result is { Game: BethesdaGame.Arena } &&
+                _session.FilePath is { Length: > 0 } arenaPath)
+            {
+                var arenaStrings = DialogueStrings;
+                var arenaRecords = result;
+                bool ArenaSourceChanged() => !ReferenceEquals(arenaRecords, _session.SemanticResult) ||
+                                             !string.Equals(arenaPath, _session.FilePath, StringComparison.Ordinal);
+
+                RuntimeLocalization.SetText(DialogueViewerStatusText, "Dialogue_Arena_Reading");
+                try
+                {
+                    arena = await Task.Run(
+                        () => Core.Formats.Arena.ArenaDialogueView.Read(arenaPath, arenaStrings, cancellationToken),
+                        cancellationToken);
+                }
+                catch (Exception exception) when (exception is not OperationCanceledException)
+                {
+                    cancellationToken.ThrowIfCancellationRequested();
+                    if (ArenaSourceChanged())
+                    {
+                        return;
+                    }
+
+                    Core.Diagnostics.Logger.Instance.Warn(
+                        "[Dialogue] Reading Arena shop and informant dialogue failed: {0}", exception);
+                    ShowDialogueError(arenaStrings.Format("Dialogue_Arena_ReadFailed", exception.Message));
+                    RuntimeLocalization.SetText(DialogueViewerStatusText, "Status_NoDialogueData");
+                    return;
+                }
+
+                cancellationToken.ThrowIfCancellationRequested();
+                if (ArenaSourceChanged())
+                {
+                    return;
+                }
+
+                if (arena.Tree.QuestTrees.Count == 0)
+                {
+                    // No shop or informant table reads: its own status, not an empty picker.
+                    RuntimeLocalization.SetText(DialogueViewerStatusText, "Dialogue_Arena_NoTables");
+                    return;
+                }
+            }
+
             // The classic install's view the tab shows (one at a time): its rows and topics answer every pane
             // through the classic seam (ClassicDialogueLine, ClassicDialogueTopic).
             IClassicDialogueView? classic =
                 (IClassicDialogueView?)fallout ?? (IClassicDialogueView?)battlespire ??
-                (IClassicDialogueView?)tactics ?? (IClassicDialogueView?)daggerfall ?? vanBuren;
+                (IClassicDialogueView?)tactics ?? (IClassicDialogueView?)daggerfall ??
+                (IClassicDialogueView?)vanBuren ?? arena;
             var shownTree = classic?.Tree ?? result?.DialogueTree;
             if (result is null || shownTree is null)
             {
@@ -1126,8 +1176,8 @@ public sealed partial class SingleFileTab
     /// <summary>
     ///     Where the step's order comes from (M5), read by the rows' plan and by the end line of a step without rows
     ///     (DialogueEmptyStepLine: a dump's says the dump holds none): Morrowind's merged dialogue or one Morrowind
-    ///     plugin, else a classic install's conversations (Fallout, Fallout 2, Battlespire, Fallout Tactics), else a
-    ///     dump, else a plugin.
+    ///     plugin, else a classic install's conversations (Fallout, Fallout 2, Battlespire, Fallout Tactics,
+    ///     Daggerfall, Van Buren, Arena), else a dump, else a plugin.
     /// </summary>
     private ResponseOrderSource DialogueOrderSource()
     {
