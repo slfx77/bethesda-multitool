@@ -215,7 +215,6 @@ internal static class ClassicRecordWords
     internal const string TalkIgnoredValue = "ClassicRecord_TalkIgnoredValue";
     internal const string TalkLocals = "ClassicRecord_TalkLocals";
     internal const string TalkMissing = "ClassicRecord_TalkMissing";
-    internal const string TalkSkipped = "ClassicRecord_TalkSkipped";
     internal const string TalkUsedFile = "ClassicRecord_TalkUsedFile";
     internal const string TalkNever = "ClassicRecord_TalkNever";
     internal const string TalkPastFileValue = "ClassicRecord_TalkPastFileValue";
