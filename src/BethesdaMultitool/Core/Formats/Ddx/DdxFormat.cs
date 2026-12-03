@@ -14,8 +14,9 @@ public sealed class DdxFormat : FileFormatBase, IFileConverter, IGapAssessor
     private const string SignatureId3Xdo = "ddx_3xdo";
     private const string SignatureId3Xdr = "ddx_3xdr";
 
-    /// <summary>Fixed DDX header size; the XMemCompress payload starts here.</summary>
+    /// <summary>Header size for the older DDX stream layout.</summary>
     private const int DdxHeaderSize = 0x44;
+    private const int VersionFiveHeaderSize = 0x4C;
 
     /// <summary>
     ///     BE32 total uncompressed payload size. The format doc used to call 0x3C-0x43
@@ -88,17 +89,26 @@ public sealed class DdxFormat : FileFormatBase, IFileConverter, IGapAssessor
     ];
 
     /// <summary>
-    ///     A DDX is a 0x44-byte header followed by one or two LZX streams whose chunks are read
+    ///     The older layout has a 0x44-byte header followed by one or two LZX streams whose chunks are read
     ///     strictly front-to-back. A hole in the header destroys the format/dimension/size fields
     ///     that everything else is derived from; a hole anywhere in the first stream desynchronises
     ///     the chunk walk from that point on, so mip 0 and everything after it is lost. Only a hole
-    ///     that starts inside the second stream costs nothing but tail mips.
+    ///     that starts inside the second stream costs nothing but tail mips. Version five needs the complete declared surfaces.
     /// </summary>
     public string? AssessGaps(
         ReadOnlySpan<byte> data,
         IReadOnlyList<CarveHole> holes,
         IReadOnlyDictionary<string, object>? metadata)
     {
+        if (DdxConverter.IsXboxVersionFive(data))
+        {
+            if (GapAssessment.Overlaps(holes, 0, VersionFiveHeaderSize))
+                return "the version-five DDX header or stream directory";
+            if (data.Length > VersionFiveHeaderSize &&
+                GapAssessment.Overlaps(holes, VersionFiveHeaderSize, data.Length - VersionFiveHeaderSize))
+                return "a stored version-five texture surface or its stream framing";
+            return null;
+        }
         if (GapAssessment.Overlaps(holes, 0, DdxHeaderSize))
         {
             return "the DDX header (format, dimensions and stream lengths are unreadable)";
@@ -120,7 +130,7 @@ public sealed class DdxFormat : FileFormatBase, IFileConverter, IGapAssessor
     public override ParseResult? Parse(ReadOnlySpan<byte> data, int offset = 0)
     {
         const int minHeaderSize = 68;
-        if (data.Length < offset + minHeaderSize)
+        if (offset < 0 || offset > data.Length - minHeaderSize)
         {
             return null;
         }
@@ -210,7 +220,7 @@ public sealed class DdxFormat : FileFormatBase, IFileConverter, IGapAssessor
         // file in the July corpus reports version 4, so an unbounded field let an all-0xFF region
         // (version 65535) through to the later checks.
         const int maxKnownVersion = 16;
-        var version = BinaryUtils.ReadUInt16LE(data, offset + 7);
+        var version = BinaryPrimitives.ReadUInt16BigEndian(data[(offset + 6)..]);
         if (version < 3 || version > maxKnownVersion || !ValidateDdxHeader(data, offset))
         {
             return null;
@@ -237,9 +247,26 @@ public sealed class DdxFormat : FileFormatBase, IFileConverter, IGapAssessor
             return null;
         }
 
-        var uncompressedSize = ReadUncompressedSize(data, offset, width, height, (uint)formatByte);
-        var mipCount = CountMipLevelsFromDataSize(width, height, (uint)formatByte, uncompressedSize);
-        var extent = DetermineDdxExtent(data, offset, uncompressedSize);
+        int uncompressedSize;
+        int mipCount;
+        DdxExtent extent;
+        if (version == 5)
+        {
+            if (!DdxConverter.TryReadVersionFiveLayout(data[offset..], out var layout))
+                return null;
+            width = layout.Width;
+            height = layout.Height;
+            mipCount = layout.Levels;
+            uncompressedSize = layout.TotalBytes;
+            isTiled = (flagsDword >> 31) != 0;
+            extent = new DdxExtent(layout.StoredLength, null, layout.StreamCount, true);
+        }
+        else
+        {
+            uncompressedSize = ReadUncompressedSize(data, offset, width, height, (uint)formatByte);
+            mipCount = CountMipLevelsFromDataSize(width, height, (uint)formatByte, uncompressedSize);
+            extent = DetermineDdxExtent(data, offset, uncompressedSize);
+        }
         var texturePath = TexturePathExtractor.FindPrecedingPath(data, offset, ".ddx");
 
         var metadata = new Dictionary<string, object>
@@ -247,7 +274,7 @@ public sealed class DdxFormat : FileFormatBase, IFileConverter, IGapAssessor
             ["version"] = (int)version,
             ["gpuFormat"] = formatByte,
             ["isTiled"] = isTiled,
-            ["dataOffset"] = DdxHeaderSize,
+            ["dataOffset"] = version == 5 ? VersionFiveHeaderSize : DdxHeaderSize,
             ["uncompressedSize"] = uncompressedSize,
             ["width"] = width,
             ["height"] = height,
@@ -426,7 +453,8 @@ public sealed class DdxFormat : FileFormatBase, IFileConverter, IGapAssessor
     ///         what stops a walk over unrelated heap bytes from running away.
     ///     </para>
     /// </remarks>
-    private static LzxStreamWalk WalkLzxStream(ReadOnlySpan<byte> data, int start, long uncompressedBudget)
+    private static LzxStreamWalk WalkLzxStream(ReadOnlySpan<byte> data, int start, long uncompressedBudget,
+        bool strictTerminal = false)
     {
         if (start < 0 || start >= data.Length)
         {
@@ -445,7 +473,7 @@ public sealed class DdxFormat : FileFormatBase, IFileConverter, IGapAssessor
 
             if (terminal)
             {
-                if (pos + 5 > data.Length)
+                if (data.Length - pos < 5)
                 {
                     break;
                 }
@@ -453,10 +481,12 @@ public sealed class DdxFormat : FileFormatBase, IFileConverter, IGapAssessor
                 chunkUncompressedSize = (data[pos + 1] << 8) | data[pos + 2];
                 compressedSize = (data[pos + 3] << 8) | data[pos + 4];
                 totalChunkSize = compressedSize + 10;
+                if (strictTerminal && chunkUncompressedSize is (0 or > LzxDefaultUncompressedChunkSize))
+                    break;
             }
             else
             {
-                if (pos + 2 > data.Length)
+                if (data.Length - pos < 2)
                 {
                     break;
                 }
@@ -467,7 +497,7 @@ public sealed class DdxFormat : FileFormatBase, IFileConverter, IGapAssessor
             }
 
             if (compressedSize == 0 || totalChunkSize > LzxMaxTotalChunkSize ||
-                pos + totalChunkSize > data.Length ||
+                totalChunkSize > data.Length - pos ||
                 declaredUncompressed + chunkUncompressedSize > uncompressedBudget)
             {
                 break;
@@ -628,7 +658,7 @@ public sealed class DdxFormat : FileFormatBase, IFileConverter, IGapAssessor
             return false;
         }
 
-        var version = BinaryUtils.ReadUInt16LE(data, position + 7);
+        var version = BinaryPrimitives.ReadUInt16BigEndian(data[(position + 6)..]);
         return version >= 3 && data[position + 0x04] != 0xFF && data[position + 0x24] >= 0x80;
     }
 
@@ -650,7 +680,7 @@ public sealed class DdxFormat : FileFormatBase, IFileConverter, IGapAssessor
 
     internal static bool IsCompleteXMemStream(ReadOnlySpan<byte> bytes, int expectedOutput)
     {
-        var walk = WalkLzxStream(bytes, 0, expectedOutput);
+        var walk = WalkLzxStream(bytes, 0, expectedOutput, strictTerminal: true);
         return walk.Terminated && walk.Consumed == bytes.Length && walk.DeclaredUncompressed == expectedOutput;
     }
 

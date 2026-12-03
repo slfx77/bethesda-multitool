@@ -116,7 +116,7 @@ public class DdxConverter(bool verbose = false, bool saveAtlas = false)
             var converted = 0;
             var failed = 0;
             var unsupported = 0;
-            // DDS files rebuilt from PS3 containers are the PC files already: the PC-friendly merge never touches them.
+            // Preserve the native BC payload of rebuilt PS3 and version-five Xbox textures during PC-friendly export.
             var rebuilt = new ConcurrentDictionary<string, byte>(OutputPathComparer);
 
             ParallelWork.ForEach("ddx-convert", ddxFiles, ConcurrencyPolicy.FullCores, ddxFile =>
@@ -315,9 +315,22 @@ public class DdxConverter(bool verbose = false, bool saveAtlas = false)
         return Task.Run(() => ConvertFromMemoryWithResult(ddxData));
     }
 
-    internal static byte[] ConvertXbox(byte[] bytes, ConversionOptions? options = null, bool verbose = false) =>
-        SkyrimXboxDdx.IsVersionFive(bytes) ? SkyrimXboxDdx.Rebuild(bytes, options?.Diagnostics)
-            : new DdxParser(verbose).ConvertDdxToDds(bytes, options);
+    internal static bool IsXboxVersionFive(ReadOnlySpan<byte> bytes) =>
+        SkyrimXboxDdx.IsVersionFive(bytes) || SkyrimXboxCompactDdx.IsVersionFive(bytes);
+
+    internal static bool TryReadVersionFiveLayout(ReadOnlySpan<byte> bytes, out SkyrimXboxDdxLayout layout) =>
+        SkyrimXboxDdx.IsVersionFive(bytes)
+            ? SkyrimXboxDdx.TryReadLayout(bytes, out layout)
+            : SkyrimXboxCompactDdx.TryReadLayout(bytes, out layout);
+
+    internal static byte[] ConvertXbox(byte[] bytes, ConversionOptions? options = null, bool verbose = false)
+    {
+        if (SkyrimXboxDdx.IsVersionFive(bytes))
+            return SkyrimXboxDdx.Rebuild(bytes, options?.Diagnostics);
+        if (SkyrimXboxCompactDdx.IsVersionFive(bytes))
+            return SkyrimXboxCompactDdx.Rebuild(bytes, options?.Diagnostics);
+        return new DdxParser(verbose).ConvertDdxToDds(bytes, options);
+    }
 
     /// <summary>The comparer of output paths on this file system: ignoring case on Windows.</summary>
     private static StringComparer OutputPathComparer =>
@@ -338,13 +351,13 @@ public class DdxConverter(bool verbose = false, bool saveAtlas = false)
             Span<byte> head = stackalloc byte[8];
             var count = stream.ReadAtLeast(head, head.Length, throwOnEndOfStream: false);
             var ps3 = Ps3TextureContainer.IsContainer(head[..count]);
-            if (!ps3 && !SkyrimXboxDdx.IsVersionFive(head[..count])) return false;
+            if (!ps3 && !IsXboxVersionFive(head[..count])) return false;
             if (!ps3 && stream.Length > 2L * OblivionXboxTextureContainer.MaximumOutputBytes)
-                throw new InvalidDataException("Version-five Xbox 3XDO exceeds the compressed input limit.");
+                throw new InvalidDataException("Version-five Xbox DDX exceeds the compressed input limit.");
             var bytes = new byte[checked((int)stream.Length)];
             stream.Position = 0;
             stream.ReadExactly(bytes);
-            dds = ps3 ? Ps3TextureContainer.Rebuild(bytes) : SkyrimXboxDdx.Rebuild(bytes, null);
+            dds = ps3 ? Ps3TextureContainer.Rebuild(bytes) : ConvertXbox(bytes);
         }
         File.WriteAllBytes(outputPath, dds);
         return true;

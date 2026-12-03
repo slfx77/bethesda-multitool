@@ -1074,7 +1074,8 @@ internal sealed class NifModelTextureSource
                 $"{NifDdxHeader.Hex(header.FormatByte)} admitted; {outputFacts.Width}x{outputFacts.Height} equals the " +
                 $"header; {outputFacts.MipCount} mip level(s) equal the declared {header.DeclaredMipCount}; " +
                 $"{trim.TrimmedLevels} fabricated all-zero level(s) trimmed ({trim.TrimmedBytes} bytes)");
-            var standard = new SceneStandardImagePayload(outputPayload, outputDescriptor, RelayoutNote, evidence);
+            var note = header.Version == 5 ? "Skyrim Xbox 360 version-five texture relayout" : RelayoutNote;
+            var standard = new SceneStandardImagePayload(outputPayload, outputDescriptor, note, evidence);
             relayoutFacts["representation"] = "standard payload";
             return (new SceneImageSource("ddx", ddxDescriptor, original, location, standard, transforms,
                 origin: origin), header.FormatByte);
