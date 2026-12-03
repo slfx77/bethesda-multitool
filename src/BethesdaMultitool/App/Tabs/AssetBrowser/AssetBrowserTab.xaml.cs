@@ -136,6 +136,8 @@ public sealed partial class AssetBrowserTab : UserControl, IDisposable, IAsyncDi
             return;
         }
 
+        // A row picked in the tree ends a reveal still waiting for its gallery order (RevealGalleryTile).
+        _galleryReveal = null;
         // A file's own folder is the useful scope when a leaf is picked, so the gallery keeps
         // showing its siblings rather than emptying; a plugin whose actors are listed, and each
         // of those actors, shows the actors (AssetGalleryProjection.TryShowScope).
@@ -499,7 +501,11 @@ public sealed partial class AssetBrowserTab : UserControl, IDisposable, IAsyncDi
             : PrepareAudioAsync(snapshot, node, version);
     }
 
-    /// <summary>Retains the selected source through decoding and transfers its lease with the prepared native input.</summary>
+    /// <summary>
+    ///     Retains the selected source through decoding and transfers its lease with the prepared native input. Once
+    ///     it is ready, the status under the player names the file, then its sample rate and depth, so a sound reached
+    ///     by a link says which file plays.
+    /// </summary>
     /// <param name="snapshot">The exact source opening which owns the selected asset.</param>
     /// <param name="node">The single-sound asset whose existing decoder and container policy are preserved.</param>
     /// <param name="version">The selection generation allowed to update the status after preparation.</param>
@@ -544,7 +550,8 @@ public sealed partial class AssetBrowserTab : UserControl, IDisposable, IAsyncDi
             }
             if (sampleRate > 0)
             {
-                RuntimeLocalization.SetText(NativeAudioStatus, "AssetAudio_Format", sampleRate, bitsPerSample);
+                RuntimeLocalization.SetText(NativeAudioStatus, "AssetAudio_FileFormat", node.Name, sampleRate,
+                    bitsPerSample);
             }
             else
             {

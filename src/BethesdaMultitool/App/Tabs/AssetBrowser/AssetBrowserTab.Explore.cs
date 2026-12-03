@@ -23,6 +23,15 @@ namespace BethesdaMultitool;
 /// </summary>
 public sealed partial class AssetBrowserTab
 {
+    /// <summary>
+    ///     How many times a reveal looks for its tree row's container: as often as the record tree's reveal looks
+    ///     (RecordTreeReveal.BringIntoViewAttempts).
+    /// </summary>
+    private const int RevealRowAttempts = 3;
+
+    /// <summary>The wait between two looks for the revealed row's container, for the tree's layout pass.</summary>
+    private const int RevealRowRetryMs = 100;
+
     private readonly AssetMapCommand _mapCommand;
     private BrowserSnapshot? _sourceSnapshot;
     private BrowserLease? _sourceLease;
@@ -524,9 +533,12 @@ public sealed partial class AssetBrowserTab
         !_disposed && !_sourceClosing && request.Return.IsValidFor(_sourceSnapshot);
 
     /// <summary>
-    ///     Selects and previews a current node as a click would: its folder in the gallery, the node in the tree (its
-    ///     ancestors expanded) when the type filter shows it, and its preview unless it is already previewed (then only
-    ///     its quest page is shown again, <see cref="ShowQuestAgain" />).
+    ///     Selects and previews a current node as a click would: its folder in the gallery with a file's tile selected
+    ///     and brought into view (<see cref="RevealGalleryTile" />), the node in the tree (its ancestors expanded) when
+    ///     the type filter shows it, its row brought into view once the tree has laid it out
+    ///     (<see cref="BringTreeRowIntoViewAsync" />), and its preview unless it is already previewed (then only its
+    ///     quest page is shown again, <see cref="ShowQuestAgain" />). A followed speech link, a quest page's asset
+    ///     link, Back to quest, Up one level and Back out of a container all come here.
     /// </summary>
     /// <param name="node">A node of the current opening's tree.</param>
     /// <returns>Whether the current file was revealed after its presentation became ready.</returns>
@@ -545,6 +557,7 @@ public sealed partial class AssetBrowserTab
             return false;
         }
         ShowGallery(node);
+        RevealGalleryTile(node);
         if (_treeVisibility?.IsVisible(node) != false && _treeNodes.TryGetValue(node, out var treeNode))
         {
             for (var parent = node.Parent; parent is not null; parent = parent.Parent)
@@ -566,6 +579,8 @@ public sealed partial class AssetBrowserTab
             }
 
             UpdateArchiveOpenCommand();
+            // Its folders were just expanded, so its row has no container yet: it is brought into view after layout.
+            _ = BringTreeRowIntoViewAsync(treeNode);
         }
 
         if (ReferenceEquals(node, _previewNode))
@@ -577,6 +592,93 @@ public sealed partial class AssetBrowserTab
         ShowLevel2D(node);
         ShowPreview(node);
         return true;
+    }
+
+    /// <summary>
+    ///     Brings a revealed tree row into view. Each of at most <see cref="RevealRowAttempts" /> looks takes the row's
+    ///     container (<see cref="RealizedTreeRow" />) and starts its bring-into-view; a look that finds none waits
+    ///     <see cref="RevealRowRetryMs" /> ms for the tree's layout, as the record tree's reveal does
+    ///     (RecordTreeReveal). The first look runs after the reveal's own handler, so the expansions it made are laid
+    ///     out first. Another selection in the tree, another opening or the tab's closing ends it.
+    /// </summary>
+    /// <param name="treeNode">The revealed row's node, selected in the tree.</param>
+    /// <returns>Completion; it never faults.</returns>
+    private async Task BringTreeRowIntoViewAsync(TreeViewNode treeNode)
+    {
+        var generation = _sourceGeneration;
+        try
+        {
+            await Task.Yield();
+            for (var attempt = 0; attempt < RevealRowAttempts; attempt++)
+            {
+                if (_disposed || _sourceClosing || generation != _sourceGeneration ||
+                    !ReferenceEquals(AssetTreeView.SelectedNode, treeNode))
+                {
+                    return;
+                }
+
+                if (RealizedTreeRow(treeNode) is { } row)
+                {
+                    row.StartBringIntoView(new BringIntoViewOptions { AnimationDesired = true });
+                    return;
+                }
+
+                await Task.Delay(RevealRowRetryMs);
+            }
+
+            Logger.Instance.Debug("[AssetBrowser] The revealed row was not laid out after {0} looks.",
+                RevealRowAttempts);
+        }
+        catch (Exception failure) when (failure is not OutOfMemoryException)
+        {
+            Logger.Instance.Warn("[AssetBrowser] The revealed row was not brought into view: {0}", failure.Message);
+        }
+    }
+
+    /// <summary>
+    ///     The row's container, realized first when the tree has none for it: the tree's own row list scrolls to the
+    ///     row's place and a forced layout pass realizes it, as SingleFileTab.ShowTreeRow does for the record tree.
+    /// </summary>
+    /// <param name="treeNode">A node of the tree.</param>
+    /// <returns>The container, or null while the tree has not laid the row out.</returns>
+    private UIElement? RealizedTreeRow(TreeViewNode treeNode)
+    {
+        if (AssetTreeView.ContainerFromNode(treeNode) is UIElement realized)
+        {
+            return realized;
+        }
+
+        if (AssetTreeRowList() is not { } list)
+        {
+            return null;
+        }
+
+        list.ScrollIntoView(treeNode);
+        AssetTreeView.UpdateLayout();
+        return AssetTreeView.ContainerFromNode(treeNode) as UIElement;
+    }
+
+    /// <summary>The tree's row list (the TreeViewList in its template), or null before it is applied.</summary>
+    /// <returns>The list.</returns>
+    private ListView? AssetTreeRowList()
+    {
+        var pending = new Stack<DependencyObject>();
+        pending.Push(AssetTreeView);
+        while (pending.TryPop(out var current))
+        {
+            if (current is ListView list)
+            {
+                return list;
+            }
+
+            var count = Microsoft.UI.Xaml.Media.VisualTreeHelper.GetChildrenCount(current);
+            for (var child = count - 1; child >= 0; child--)
+            {
+                pending.Push(Microsoft.UI.Xaml.Media.VisualTreeHelper.GetChild(current, child));
+            }
+        }
+
+        return null;
     }
 
     /// <summary>Hides the way back and drains the quest page before the source goes.</summary>
