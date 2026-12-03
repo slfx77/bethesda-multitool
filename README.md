@@ -81,17 +81,19 @@ A standalone companion app for transcribing Fallout: New Vegas voice files using
 
 <!-- compat-matrix:begin (generated from the matrix data; edit the data and re-render, not this table) -->
 
-Verified as of 2026-11-25 (the main branch, including the original-release Skyrim actor, voice and Havok work and two Special Edition actor stills).
+Verified as of 2026-12-03 (the main branch, including the original-release Skyrim actor, voice and Havok work and two Special Edition actor stills).
 
-Every game below can be browsed in the app, but no build has every feature yet. Fallout: New Vegas on PC and Xbox 360 comes closest: it draws the full world with placed actors, plays model animations in Model Tools, assembles actors with FaceGen heads and worn gear, steps through dialogue with Back and Forward on PC, with voice (on Xbox 360 the Dialogue tab showed no line from November 23 to build 70; a fix is committed, not yet seen in the app), and shows curated record views with script source. Fallout 3 and Oblivion on PC follow, with the gaps named in their cells. The classic games are strongest on maps: Arena, Battlespire, Redguard, every Oblivion PSP prototype and (2D by design) the Steam releases of Fallout, Fallout 2 and Fallout Tactics and the original Fallout and Fallout 2 CDs are Yes.
+The releases below that are not marked Unsupported can be browsed in the app, but no build has every feature yet. Fallout: New Vegas on PC and Xbox 360 comes closest: it draws the full world with placed actors, plays model animations in Model Tools, assembles actors with FaceGen heads and worn gear, steps through dialogue with Back and Forward, with voice on PC (the Xbox 360 voices are XMA, which the Dialogue tab does not play), and shows curated record views with script source. Fallout 3 and Oblivion on PC follow, with the gaps listed under their tables. The classic games are strongest on maps: Arena, Battlespire, Redguard, every Oblivion PSP prototype and (2D by design) the Steam releases of Fallout, Fallout 2 and Fallout Tactics and the original Fallout and Fallout 2 CDs are Yes.
 
-The biggest gaps are ranked below the table. In brief: Explore > Assets previews NIF models, draws their thumbnails and plays their animations since October 27; eleven 3D assets cells are Yes: seven accepted on November 23 (Morrowind, Oblivion, Fallout 3 and New Vegas on PC, Fallout 3 and New Vegas on Xbox 360, and the Daggerfall 1.0 CD), three on November 24 (the original data of Oblivion Remastered, the 1996 Daggerfall demos and Battlespire) and one on November 29 (the 1995 Daggerfall demos), each from a look at a few models, and the other builds are not accepted yet; among the plugin games, actors assemble only for Morrowind, Oblivion, Fallout 3, New Vegas and Skyrim (Special Edition checked on two actors only) and, since November 23, for Fallout 4 and Fallout 76 in their stored bind pose, while Fallout 3 and New Vegas draw placed NPCs on the map, as does, since November 23, the Maps 3D view of a Fallout 4 or Fallout 76 master opened alone (neither yet looked at in the app for Fallout 4 or Fallout 76); and ten Records cells are Yes: seven since November 23 (Morrowind, Oblivion and the original data of Oblivion Remastered, Fallout 3 on PC, and New Vegas on PC, Xbox 360 and PS3) and three since November 24 (Morrowind on Xbox, Fallout 3 on Xbox 360 and the New Vegas memory dumps): their records can be browsed, with the quest stage result scripts shown since November 16 (not in the memory dumps), and their presentation still needs polish.
+The biggest gaps are ranked below the tables. In brief: Explore > Assets previews NIF models, draws their thumbnails and plays their animations since October 27; fourteen Mesh cells are Yes: seven accepted on November 23 (Morrowind, Oblivion, Fallout 3 and New Vegas on PC, Fallout 3 and New Vegas on Xbox 360, and the Daggerfall 1.0 CD), three on November 24 (the original data of Oblivion Remastered, the 1996 Daggerfall demos and Battlespire), one on November 29 (the 1995 Daggerfall demos) and three on December 1 (Daggerfall on Steam, the Morrowind install CDs and the Morrowind Construction Set discs), each from a few models checked in the app, and the other builds are not accepted yet; among the plugin games, actors assemble only for Morrowind, Oblivion, Fallout 3, New Vegas and Skyrim (Special Edition checked on two actors only) and, since November 23, for Fallout 4 and Fallout 76 in their stored bind pose, while Fallout 3 and New Vegas draw placed NPCs on the map, as does, since November 23, the Maps 3D view of a Fallout 4 or Fallout 76 master opened alone (neither yet looked at in the app for Fallout 4 or Fallout 76); and fourteen Records cells are Yes: seven since November 23 (Morrowind, Oblivion and the original data of Oblivion Remastered, Fallout 3 on PC, and New Vegas on PC, Xbox 360 and PS3), three since November 24 (Morrowind on Xbox, Fallout 3 on Xbox 360 and the New Vegas memory dumps), one since December 1 (Fallout Tactics on Steam) and three since December 2 (Daggerfall on Steam and the original release of Skyrim on PC and Xbox 360): their records can be browsed, with the quest stage result scripts of Oblivion, Fallout 3 and New Vegas shown since November 16 (not in the memory dumps), and their presentation still needs polish.
 
-Most console releases of the plugin games are only partly tested in the app: beside New Vegas on Xbox 360, Fallout 3 on Xbox 360 has its 3D assets and records accepted, New Vegas on PS3 its records, and the two Morrowind Xbox releases their records and dialogue. Ten PC installer discs keep their data in installer cabinets; since November 16 the app reads the cabinets of nine of them (the Knights of the Nine disc's self-extracting installers are not read). Extracting them with `archive extract`, or installing the game, and opening the folder is expected to work like the Steam release, but is untested.
+Most console releases of the plugin games that the app covers are only partly tested in the app: beside New Vegas on Xbox 360, Fallout 3 on Xbox 360 has its Records, Dialogue and Mesh cells accepted, New Vegas on PS3 its Records and Dialogue, the two Morrowind Xbox releases their Records and Dialogue, Skyrim on Xbox 360 its Records and Oblivion on Xbox 360 its World cell. Ten PC installer discs keep their data in installer cabinets; since November 16 the app reads the cabinets of nine of them (the Knights of the Nine disc's self-extracting installers are not read). Extracting them with `archive extract`, or installing the game, and opening the folder is expected to work like the Steam release, but is untested.
 
-Of 215 cells over 43 rows: 52 Yes, 99 Partial, 7 CLI only, 31 No, 17 N/A, 9 Unknown. Yes means the feature works in the GUI; Partial means it works with the gaps the cell names; No means it is not available; N/A means the build has no such data; Unknown means there is not yet enough evidence to rate the cell, usually because that feature has not been tried on that build. A cell that starts with "Untested" gives the expected result for a feature not yet tried on that build in the app, not a tested result. Such a cell carries a rating when the build's data or a tested sibling release is enough evidence for one, and Unknown otherwise.
+Of 352 cells over 44 rows: 52 Yes, 177 Partial, 11 CLI only, 63 No, 35 N/A, 14 Unknown. A further 23 releases are marked Unsupported. Where a cell's text in the list under its table starts with "Untested", it gives the expected result for a feature not yet tried on that build in the app, not a tested result; the cell's symbol is a rating when the build's data or a tested sibling release is enough evidence for one, and **?** (Unknown) otherwise.
 
-Status words: **Yes**, **Partial**, **CLI only**, **No**, **N/A**, **Unknown**. "CLI only" means the command line has it and the GUI does not yet.
+Each game or edition has a table with a row per platform. Symbols: **✓** (Yes) works in the app; **◐** (Partial) works, with the gaps listed under the table; **✗** (No) not available; **CLI** the command line has it and the GUI does not yet; **?** (Unknown) not enough evidence yet to rate it, usually because it has not been tried on that build; **n/a** (N/A) the build has no such content; **⊘** (Unsupported) a release that is out of scope: no support is planned.
+
+Columns: **Records**: record views, formatting and scripts; **Dialogue**: conversation trees, stepping and speakers; **Audio**: sound effects, voices and music; **Video**: movies; **Mesh**: model previews, thumbnails and animation; **World**: 2D and 3D maps; **NPC construction**: everything that decides how an NPC or creature looks: race, FaceGen, head parts, hair, body, equipment and tints; sprites in the classic games; **Saves**: saved games.
 
 **Opening a game**
 
@@ -100,78 +102,655 @@ Status words: **Yes**, **Partial**, **CLI only**, **No**, **N/A**, **Unknown**. 
 - Maps are in Explore > Maps (the World tab for plugin games and memory dumps, the world viewer for classic games). NIF models open in Explore > Assets (select a .nif; Browse beside the animation selector lists its model folder's KF animations) and in Model Tools > Viewer.
 - Explore > Data holds Actors (with a thumbnail toggle), Dialogue (pick by Quest or NPC; Alt+Left and Alt+Right step back and forward), Dialogue Views (Creation Kit diagram sidecars), Records, and Reports (quest log text, terminal scripts).
 
-| Game                                                 | Build                                                                                                                  | Maps (2D/3D)                                                       | 3D assets (thumbnails, animation)                                   | Actors (equipment, face)                                                 | Dialogue (tree stepping)                                                        | Records (formatting, scripts)                                                                     |
-| ---------------------------------------------------- | ---------------------------------------------------------------------------------------------------------------------- | ------------------------------------------------------------------ | ------------------------------------------------------------------- | ------------------------------------------------------------------------ | ------------------------------------------------------------------------------- | ------------------------------------------------------------------------------------------------- |
-| The Elder Scrolls: Arena                             | CD v1.07, 1994-10-18 (also the Steam release)                                                                          | **Yes**: Textured 2D and 3D, cities, sky, light                    | **N/A**: No 3D models; sprites get thumbnails                       | **Partial**: Creature sprites in Assets; no actor list                   | **Partial**: Template strings as flat records; no tree                          | **Partial**: About 1,186 records, labeled with links; no scripts                                  |
-| The Elder Scrolls: Arena                             | Floppy v1.04, 1994-3-9                                                                                                 | **Partial**: Loose levels untextured; no world viewer              | **N/A**: No 3D models                                               | **No**: Sprites sealed in GLOBAL.BSA; extract first                      | **CLI only**: Extract installer, then the classic text command                  | **No**: Installer opens as an install; records not yet seen                                       |
-| The Elder Scrolls II: Daggerfall                     | Steam (2026-8-31 update, open `DF\DAGGER`); CD re-press 1997-6-26                                                      | **Partial**: Towns, wilderness and dungeons with sky; textured 2D  | **Yes**: Textured mesh preview; thumbnails seen in app              | **Partial**: Billboards in Assets; no actor list                         | **Partial**: Quest pages with faces and sounds; talk menu is procedural         | **Yes**: 29,241 records; quest page, labeled views                                                |
-| The Elder Scrolls II: Daggerfall                     | CD 1.0, 1996-9-6 (Build #165)                                                                                          | **Partial**: As Steam; Maps view not yet opened                    | **Yes**: Models from PACKED.DAT; animated textures play             | **Partial**: Loose billboards in Assets; no actor list                   | **Partial**: Quest pages with faces and sounds; faces not yet seen              | **Partial**: 29,230 records; quest page, labeled views                                            |
-| The Elder Scrolls II: Daggerfall                     | Demos 1996-10-21 (Betony) and 1996-11-27 (DAGLITE)                                                                     | **Partial**: Untested; 28 x 25 world, places; wilderness refused   | **Yes**: Both demos: textured models, thumbnails, animated texture  | **Partial**: Untested; billboards expected in Assets                     | **Partial**: Betony quest pages, faces unseen; DAGLITE text only                | **Partial**: 12,713 and 2,285 records; quest page, labeled views                                  |
-| The Elder Scrolls II: Daggerfall                     | Demos 1995-10 and 1995-11-9                                                                                            | **Partial**: Untested; overlays; region 58; Jagadha in 2D and 3D   | **Yes**: Both demos: models textured through PAL.RAW                | **Unknown**: Untested; no palette ships, sprite colors uncertain         | **Partial**: Dialogue tab: October question, guild topics; QBN programs decoded | **Partial**: Untested; 2,121 and 2,204 records; labeled views                                     |
-| An Elder Scrolls Legend: Battlespire                 | Steam (2026-8-31 update); CD 1997-11-13 (open `batspire`)                                                              | **Yes**: 48 lit, hazed levels, sky and water                       | **Yes**: Textured previews; thumbnails in view all drawn            | **Partial**: BSI art in Assets; no actor list                            | **Yes**: Talk tables in the Dialogue tab as GAME.EXE reads them                 | **Partial**: Labeled views with links; talk rows as the game reads them                           |
-| The Elder Scrolls Adventures: Redguard               | Steam (2026-8-31 update, open `Redguard`); CD 1998-7-24 (extract DATA1.CAB from Disc 1 first)                          | **Yes**: 27 maps: shaded terrain, sky, textured actors             | **Partial**: Textured meshes and .3DC stacks                        | **Partial**: Placed actors textured at their rest frame                  | **Partial**: 4,866 lines as records; no tree                                    | **Partial**: Summary fields; scripts not decoded                                                  |
-| The Elder Scrolls Adventures: Redguard               | Demo 1998-11-25                                                                                                        | **No**: Detected; ISLAND in 2D, 3dfx art not read                  | **No**: 3dfx meshes refused                                         | **No**: 3dfx meshes refused                                              | **CLI only**: 172 voiced lines as RTXT records; no tree                         | **No**: Detected; RWLD 2, RMAP 1, ROBJ 268, RTXT 4,866                                            |
-| The Elder Scrolls III: Morrowind                     | Steam (2026-6-15 update) with Tribunal and Bloodmoon (open `Data Files`)                                               | **Partial**: Terrain, objects, weather; no NPCs drawn              | **Yes**: Previews, thumbnails, built-in idles                       | **Partial**: Built from body parts; seen in scripted looks               | **Yes**: Topic tree, choices walked, expansions merged                          | **Yes**: Labeled fields, links, scripts; expansions load                                          |
-| The Elder Scrolls III: Morrowind                     | Xbox 2002-5-18; Game of the Year Edition Xbox 2003-10-21 (open `Data Files`)                                           | **Partial**: Seen by scripted looks; no NPCs drawn                 | **Partial**: Tiles, previews, dynamo clip seen                      | **No**: No Morrowind actor assembly                                      | **Yes**: Topic tree, choices walked, voice lines load                           | **Yes**: Labeled values, links, scripts as on Steam                                               |
-| The Elder Scrolls III: Morrowind                     | PC CDs 2002-4-26, 2003-9-10, 2004-8-11                                                                                 | **No**: Cabinets read; extract, then as Steam (untried)            | **Yes**: Installer models previewed and tiled (seen)                | **No**: Cabinets read; extract, then as Steam (untried)                  | **No**: Cabinets read; extract, then as Steam (untried)                         | **No**: Cabinets read; extract, then as Steam (untried)                                           |
-| The Elder Scrolls III: Tribunal and Bloodmoon        | Tribunal CDs 2002-10-30, 2003-9-12; Bloodmoon CD 2003-5-1                                                              | **No**: Cabinets read; extract, then as Steam (untried)            | **Partial**: Installer models textured (seen); idles faint          | **No**: Cabinets read; extract, then as Steam (untried)                  | **No**: Cabinets read; extract, then as Steam (untried)                         | **No**: Cabinets read; extract, then as Steam (untried)                                           |
-| The Elder Scrolls Construction Set                   | Discs 2002-4-18 and 2002-9-9                                                                                           | **N/A**: Editor disc; no master                                    | **Yes**: Textured, clips play; Guar tan (seen)                      | **N/A**: No master, so no actors                                         | **N/A**: No master                                                              | **N/A**: No master                                                                                |
-| The Elder Scrolls IV: Oblivion                       | Steam Game of the Year Edition with Knights of the Nine and Shivering Isles (2022-6-18 update)                         | **Yes**: Full world; no NPCs, fire particles, LOD trees            | **Yes**: Previews, thumbnails, moving flame, KF animation           | **Partial**: FaceGen, gear, thumbnails; wrist seam, colors unverified    | **Partial**: Choices step; INFO result scripts read (code)                      | **Yes**: 13 Oblivion views; other kinds as field lists                                            |
-| The Elder Scrolls IV: Oblivion Remastered            | Steam install (open `Content\Dev\ObvData\Data`, pick Oblivion.esm)                                                     | **Yes**: Original world data; Unreal Engine content unread         | **Yes**: Original models; Unreal Engine assets unread               | **Yes**: Original data: actors drawn; Unreal Engine characters unread    | **Yes**: Original dialogue; remaster plugins not applied                        | **Yes**: Original Oblivion.esm; remaster plugins not applied                                      |
-| The Elder Scrolls IV: Oblivion                       | PC DVD 2006-5-4; Game of the Year Edition 2007-8-21; Shivering Isles 2007-3-5; Knights of the Nine 2006-9-26           | **No**: Cabinets read; extract, then as Steam (untried)            | **No**: Cabinets read; extract, then as Steam (untried)             | **No**: Cabinets read; extract, then as Steam (untried)                  | **No**: Cabinets read; extract, then as Steam (untried)                         | **No**: Cabinets read; extract, then as Steam (untried)                                           |
-| The Elder Scrolls IV: Oblivion                       | Xbox 360 2006-2-13                                                                                                     | **Yes**: Worlds, terrain, land textures and static models (code)   | **Unknown**: Untested; textures and static models read (code)       | **Unknown**: Untested; at best untextured                                | **Partial**: Split responses and scripts merged (code); not yet seen            | **Partial**: As Steam; exterior cells in their worlds (code)                                      |
-| The Elder Scrolls V: Skyrim                          | Original release on Steam (2026-6-16 update); Special Edition on Steam (2026-8-31 update); Steam retail disc 2011-10-6 | **Partial**: Full world; no NPCs drawn                             | **Partial**: Model Tools; Assets previews untested; Havok on actors | **Partial**: Original release actors posed; Special Edition: two stills  | **Partial**: Both pickers, voice, lip sync; Papyrus fragments listed            | **Yes**: Skyrim's own views and quest log text (code); Papyrus shown                              |
-| The Elder Scrolls V: Skyrim                          | Xbox 360 2011-9-27 (open the extracted `Data` folder)                                                                  | **Unknown**: Untested; at best Partial expected                    | **Unknown**: Untested; expected mostly No, DDX v5 fails             | **No**: PC gaps plus console formats                                     | **Partial**: Split responses merged (code); speaker lines not yet seen          | **Yes**: Loads; split INFO merged; Skyrim's own views and quest log text in its byte order (code) |
-| The Elder Scrolls Travels: Oblivion (PSP prototypes) | 2007-1-31, 2007-2-1, 2007-1-11, 2006-11-21, 2006-6-9, 2007-4-27 (folder or UMD image)                                  | **Yes**: Every zone, 2D and 3D, objects pickable                   | **CLI only**: Zones export to GLB and Blender (scene convert)       | **No**: No actor table; NPCs not spawned                                 | **No**: Conversation resources not decoded; their lines readable as strings     | **Partial**: Pack file table and the game's text strings                                          |
-| The Elder Scrolls Travels: Oblivion (J2ME)           | 2006-7-14 (the JAR or its unpacked folder)                                                                             | **Yes**: 16 of 17 levels drawn (2D game)                           | **N/A**: 2D game; no 3D models                                      | **Partial**: Templates drawn through their atlases; start actors on maps | **Partial**: One record per conversation; speakers named                        | **Partial**: 1,261 records; scripts listed, every definition block named                          |
-| The Elder Scrolls Travels: Oblivion (J2ME, China)    | 2007-9-10; 2007-9-20 (the JAR or its unpacked folder)                                                                  | **Yes**: 16 of 17 and all 18 levels drawn                          | **N/A**: 2D game; no 3D models                                      | **Partial**: Templates drawn through their atlases; start actors on maps | **Partial**: One record per conversation; speakers named                        | **Partial**: 1,261 and 1,307 records; every definition block named                                |
-| The Elder Scrolls Travels: Stormhold                 | Final J2ME release (the JAR or its unpacked folder)                                                                    | **Partial**: Floor plans, 3D maps, Game lens, fog, objects         | **Partial**: GLB and Blender export from Explore > Maps             | **Partial**: 41 monsters, 6 camp people; the game's figures              | **Partial**: NPC strings as flat groups                                         | **Partial**: 440 records; columns named from the game's code                                      |
-| The Elder Scrolls Travels: Dawnstar                  | Final J2ME release (the JAR or its unpacked folder)                                                                    | **Partial**: Floor plans, 3D maps, Game lens, fog, objects         | **Partial**: GLB and Blender export from Explore > Maps             | **Partial**: 42 monsters, 5 people, 4 champions; game's figures          | **Partial**: NPC strings as flat groups                                         | **Partial**: 482 records; columns named from the game's code                                      |
-| The Elder Scrolls Travels: Shadowkey                 | N-Gage 2004-10-27 (open `system\apps\6r51`)                                                                            | **Partial**: 21 zones lit, fogged; scripted looks, start, arrivals | **Partial**: Models preview; animation frames stepped by hand       | **Partial**: Actor meshes previewable; no list or thumbnails             | **No**: Menu scripts as records; no flow view                                   | **Partial**: 16,562 records: scripts, strings, menus, entities, products, sounds                  |
-| Fallout and Fallout 2                                | Steam (2023-6-13 and 2022-7-1 updates)                                                                                 | **Yes**: 2D by design: game art, objects                           | **N/A**: 2D games; FRM sprites get thumbnails                       | **Partial**: Critter list and sprite portraits                           | **Partial**: Script conversations in the Dialogue view; not yet seen            | **Partial**: Prototypes, scripts and message files as records (code); stats missing               |
-| Fallout and Fallout 2                                | Original CDs 1997-9-30 and 1998-10-22                                                                                  | **Yes**: 2D maps from each CD's own art                            | **N/A**: 2D games                                                   | **Partial**: Critter list; one portrait verified per CD                  | **Partial**: Script conversations in the Dialogue view; seen by scripted looks  | **Partial**: Prototypes, scripts and message files as records (code); stats missing               |
-| Fallout Tactics: Brotherhood of Steel                | Steam (2023-6-13 update)                                                                                               | **Yes**: 128 missions in 2D, by design                             | **N/A**: 2D game; sprites decode                                    | **Partial**: Character sprites in Assets; no list                        | **Partial**: Mission speech in the Dialogue tab as BOS.exe plays it             | **Yes**: 116 missions, 1,331 triggers, 1,537 templates                                            |
-| Fallout Tactics: Brotherhood of Steel                | CD 2001-3-7 (three installer discs)                                                                                    | **No**: Installer discs; not detected                              | **N/A**: 2D game                                                    | **Partial**: Sprites via the loose .bos archives                         | **No**: Not detected; no viewer                                                 | **No**: Installer discs; not detected                                                             |
-| Fallout: Brotherhood of Steel                        | PS2 2003-10-1 (game folder or disc image)                                                                              | **Partial**: 52 of 54 in 3D; textured 2D layers                    | **CLI only**: Meshes and textures via CLI                           | **Partial**: Posed in levels; no list or thumbnails                      | **Partial**: 3,933 strings; no speakers or flow                                 | **Partial**: Raw definition records; no scripts                                                   |
-| Fallout: Brotherhood of Steel                        | Xbox 2003-10-4 (extracted folder or disc image)                                                                        | **Partial**: 52 of 54 levels in 3D; gamma in 2D only               | **CLI only**: Meshes and textures via CLI                           | **Partial**: Posed in levels; no list or thumbnails                      | **Partial**: 3,857 strings; no speakers or flow                                 | **Partial**: Raw definition records; no scripts                                                   |
-| Van Buren                                            | PC prototype 2003-12-9                                                                                                 | **Partial**: Level layouts in 2D, placeholder colors; no 3D        | **CLI only**: B3D and Granny export to GLB                          | **CLI only**: Creature mesh, skeleton, clips to GLB                      | **Partial**: 36 conversations stepped from their compiled scripts               | **Partial**: 285 templates and 119 scripts; chunk fields raw                                      |
-| Fallout 3                                            | Steam (2026-2-15 update; the Game of the Year Edition too); PC DVD 2008-9-26 (open `Game\Data`)                        | **Partial**: Full world with actors; sky open                      | **Yes**: Previews, thumbnails, KF animation                         | **Partial**: FaceGen, gear, alternate textures, thumbnails               | **Yes**: Full tree, voice                                                       | **Yes**: Browsable: quests, scripts, links; presentation needs polish                             |
-| Fallout 3                                            | Xbox 360 2008-8-22                                                                                                     | **Partial**: Wasteland seen, drawn and lit as PC; sky open         | **Yes**: Previews, thumbnails, animation; two models seen           | **Unknown**: Untested; expected as New Vegas Xbox 360                    | **Yes**: Every INFO one record, lines seen                                      | **Yes**: Browsable like PC: quests, scripts, links                                                |
-| Fallout: New Vegas                                   | Steam (2022-5-24 update); Steam retail DVD 2010-9-16                                                                   | **Yes**: Full world with actors, water, sky, walk                  | **Yes**: Previews, thumbnails, KF animation                         | **Partial**: FaceGen, gear, alternate textures, thumbnails               | **Partial**: Full tree, voice                                                   | **Yes**: Browsable: quests, scripts, links; presentation needs polish                             |
-| Fallout: New Vegas                                   | Xbox 360 final 2010-8-22; prototypes 2010-7-21, 2010-8-22, 2011-2-15                                                   | **Yes**: As PC; small DDX texture losses                           | **Yes**: Preview, thumbnail, animation; one model seen              | **Partial**: As PC; final build not tested in GUI                        | **Yes**: Split lines merged, seen; XMA silent                                   | **Yes**: Browsable like PC; three prototypes opened                                               |
-| Fallout: New Vegas                                   | PS3 2010-9-5 (open `PS3_GAME\USRDIR\DATA`)                                                                             | **Unknown**: Untested; Partial expected, PS3 textures not decoded  | **Partial**: Models and KF seen; PS3 textures unseen                | **Unknown**: Untested; PS3 color order unresolved                        | **Yes**: Xbox 360 layout; lines seen                                            | **Yes**: Browsable like PC: quests, conditions, links                                             |
-| Fallout: New Vegas                                   | Xbox 360 prototype 2010-4-17; undated textures-only prototype                                                          | **N/A**: No master or meshes                                       | **N/A**: No meshes; DDX texture thumbnails only                     | **N/A**: No master or meshes                                             | **N/A**: No plugin                                                              | **N/A**: No plugin                                                                                |
-| Fallout: New Vegas                                   | Xbox 360 memory dumps (not a game build)                                                                               | **Partial**: Captured cells over master terrain; no actors         | **No**: Carved files list and extract only                          | **Partial**: Runtime NPCs; worn gear CLI only                            | **Yes**: Only forms resident in the dump; provenance in the GUI (not yet seen)  | **Yes**: Labeled records, links, rebuilt scripts; one dump seen                                   |
-| Fallout 4                                            | Steam install                                                                                                          | **Partial**: World draws; gaps in materials, collision, speed      | **Partial**: Model Tools (BA2); Assets previews untested; no Havok  | **No**: Lists NPCs; no 3D actor assembly                                 | **Partial**: Topics and responses by quest; no choice tree                      | **Partial**: Papyrus script data and quest log text shown; not looked at                          |
-| Fallout 76                                           | Steam install                                                                                                          | **Partial**: World draws; fidelity gaps; master needs 9 GB         | **Partial**: Model Tools; Assets previews untested; no Havok        | **No**: Lists NPCs; no 3D actor assembly                                 | **Partial**: As Fallout 4; latest check out of memory                           | **Partial**: As Fallout 4, quest log text included; loading needs about 9 GB                      |
-| Starfield                                            | Steam install                                                                                                          | **Partial**: Terrain and meshes; atmosphere, materials unfinished  | **Partial**: Standalone .mesh previews and thumbnails, no .af       | **No**: Lists NPCs; no 3D actor assembly                                 | **Unknown**: Untested; reader built for New Vegas layouts                       | **Partial**: Starfield layouts decode 115 types; others names only                                |
+### The Elder Scrolls: Arena
 
-**Notes**
+| Platform                  | Records | Dialogue | Audio | Video | Mesh | World | NPC construction | Saves |
+| ------------------------- | ------- | -------- | ----- | ----- | ---- | ----- | ---------------- | ----- |
+| PC (CD v1.07; also Steam) | ◐       | ◐        | ◐     | ◐     | n/a  | ✓     | ◐                | ✗     |
+| PC (floppy v1.04)         | ✗       | CLI      | CLI   | ◐     | n/a  | ◐     | ✗                | ✗     |
 
-- **The Elder Scrolls: Arena:** The CD generates cities, wilderness and random dungeons. The v1.04 floppy release is an installer; since November 23 it also opens as an install without extracting, from ARENA.H1 or from Disk 1's image with the other seven images beside it, its records and maps read through the installer (in code and tests; not yet opened in the app). `archive extract ARENA.H1 -o <folder>` still writes the installed files.
-- **The Elder Scrolls II: Daggerfall:** The 1997 CD re-press is untested; its core data files are identical to the Steam release. Since November 16 the 1.0 CD opens as an install directly (its packed ARCH3D.BSA and DAGGER.SND are read in memory); a look in the app on November 16 opened it and previewed one of its records, and its 3D assets cell is Yes since November 23 (models read out of PACKED.DAT, their thumbnails, and an animated texture playing). The 1996 demos' 3D assets cell is Yes since November 24 (each demo opened as an install in Explore > Assets: textured model previews and thumbnails, and an animated texture playing), and their record lists, with Betony's quest pages, were opened in the app too. The 1995 demos' 3D assets cell is Yes since November 29 (both demos' models previewed and tiled in the app on November 25, textured through the PAL.RAW their FALL.EXE loads); they open as installs (detected by TEXT.RSC beside FALL.EXE, as they ship no MAPS.BSA; not yet opened as installs in the app). Their region 58 tables are read as FALL.EXE reads them (its own layout, not MAPS.BSA's): their six places are records and catalog entries, and the dungeon Jagadha opens in 2D and 3D from the five loose RDB blocks (in code and tests; not yet opened in the app); the places stay off the world map, whose PAKs do not match the 10 x 10 world the tables were authored on. The other demo cells are expectations.
-- **An Elder Scrolls Legend: Battlespire:** The CD release is untested (the 3D assets cell is Yes since November 24, from looks on the Steam release); it ships the same model and texture archives as the Steam release, an unpatched level archive and no loose deathmatch levels.
-- **The Elder Scrolls Adventures: Redguard:** Placed actors are drawn textured as a still of the frame the game first shows them in; they do not animate. The CD release is untested (904 of its 909 shared files match the Steam release). The demo is detected as an install: its records, voiced lines and ISLAND's 2D map read as on Steam (in code and tests; not yet opened in the app), but its 3dfx-only art is not read, so the map's surface shows diagnostic hues.
-- **The Elder Scrolls III: Morrowind:** Placed NPCs and creatures are not drawn on the map (among the plugin games, Fallout 3 and New Vegas draw them, and since November 23 the Maps 3D view of a Fallout 4 or Fallout 76 master opened alone draws its placed NPCs, not yet looked at in the app). On the Xbox releases, the dialogue and records cells are Yes since November 24, from looks on both Xbox masters; the maps cell is an untested expectation.
-- **The Elder Scrolls IV: Oblivion:** Dialogue steps through choices; since November 16 the Quest picker lists a shared topic under each of its quests (not yet looked at in the app). Oblivion Remastered's row covers the original Oblivion data inside it (`ObvData\Data`), which is identical to the Steam release: its Maps and Records cells are Yes for that data since November 23, and its 3D assets, Actors and Dialogue cells since November 24. The remaster's own Unreal Engine 5 models, textures and characters are not compatible with the app and are not read, and the remaster's added plugins are not applied when Oblivion.esm is opened alone. The Xbox 360 cells are untested expectations. The PC discs' cabinets are read since November 16 (the Knights of the Nine disc's self-extracting installers are not); extracting them is expected to give the Steam tree, not yet tried.
-- **The Elder Scrolls V: Skyrim, Fallout 4, Fallout 76:** Since November 16 Fallout 4 and Fallout 76 responses take their topic's quest, so their Quest picker is expected to show each topic's lines (not yet looked at in the app); since October 27 Skyrim's Quest picker shows each topic's responses under its quest. Papyrus scripts can be read in the Archive Browser (View Papyrus on a .pex file) and, since November 29, from the Records panel, whose script and fragment rows open the decompiled script (seen in the app on Skyrim on November 30). Fallout 76's master needs about 9 GB of memory to load. Skyrim Special Edition's records use the same reader as the original release; one Special Edition quest, DA15Return, was seen in the app on November 20, read as on the original.
-- **The Elder Scrolls Travels: Oblivion (PSP prototypes):** Records are Partial: beside the pack's file table the app lists the game's text strings as records with their id names in all six builds, and since November 29 also the game's actors (template members and placed spawners), items, rules, icons, conversations and quests, and the 2007-4-27 build's journal (nobody has looked at them in the app yet).
-- **The Elder Scrolls Travels: Oblivion (J2ME, China):** The 2007-9-10 build recolors some sheets through palette pairs in its atlases; the app applies them to the level art (wall tiles on five levels) and to the frames each atlas cuts, so the ten recolored actor sets show the game's colors as sprite sets in Assets and in sprite render; a sheet PNG on its own still shows its stored colors. Neither build has been looked at in the GUI yet.
-- **Fallout and Fallout 2:** Since November 16 the original CDs are detected as installs by the executables they store uninstalled; a look in the app on November 16 opened each, listed its records and drew its first map. Their maps are Yes since November 23: maps of both CDs were opened and draw in 2D from the game's own art.
-- **Fallout: Brotherhood of Steel:** LAB_1 (both consoles) and LAB_2B on PS2 do not open in 3D yet: they exceed the 3D viewer's memory budgets. The Xbox release ships no LAB_2b world.
-- **Van Buren:** Models and creatures export from the command line (`classic mesh export <grp> -e <entry>`); the GUI lists .grp entries as raw files.
-- **Fallout 3, Fallout: New Vegas:** Records are Yes on Fallout 3 on PC and on New Vegas on PC, Xbox 360 and PS3 since November 23, and on Fallout 3 on Xbox 360 since November 24: quests with their stage result scripts, conditions and objective targets, script records and links can be browsed, and the presentation still needs polish (terminal menu items show raw program text, and some record kinds fall back to a plain field list); terminal result scripts are in Explore > Data > Reports. The New Vegas memory dumps' records are Yes since November 24: what a dump shows depends on what it captured, its scripts are the app's rebuild from compiled code, and its quest stages show no text or result script. Actors are Partial while their acceptance is owed; since November 16 the actor preview plays the idle its standing pose comes from, the root held, and armor alternate textures apply (neither yet looked at in the app). The New Vegas Steam retail DVD and the Fallout 3 PC DVD each had one record opened in the app and are otherwise untested; they use the same formats as the Steam releases. Fallout 3 on Xbox 360 was opened in Explore > Assets and, on December 1, in Explore > Maps, whose Wasteland drew and was lit as on PC (its maps cell is Partial, with the PC's gaps); New Vegas on PS3 was opened in Records; their actors cells and New Vegas on PS3's maps cell are not rated yet.
+- **PC (CD v1.07; also Steam):** CD v1.07, 1994-10-18 (also the Steam release).
+  - Records (◐): About 1,186 records, labeled with links; no scripts
+  - Dialogue (◐): Template strings as flat records; no tree
+  - Audio (◐): VOC effects, speech play; MIDI music CLI only
+  - Video (◐): 20 FLC/CEL movies play; not yet accepted
+  - Mesh (n/a): No 3D models; sprites get thumbnails
+  - World (✓): Textured 2D and 3D, cities, sky, light
+  - NPC construction (◐): Creature sprites in Assets; no actor list
+  - Saves (✗): Save reader in code only; no view
+- **PC (floppy v1.04):** Floppy v1.04, 1994-3-9.
+  - Records (✗): Installer opens as an install; records not yet seen
+  - Dialogue (CLI): Extract installer, then the classic text command
+  - Audio (CLI): Extract installer, then audio decode; WINGAME.XFM direct
+  - Video (◐): 14 movies reach player, not Arena's fill; untested
+  - Mesh (n/a): No 3D models
+  - World (◐): Loose levels untextured; no world viewer
+  - NPC construction (✗): Sprites sealed in GLOBAL.BSA; extract first
+  - Saves (✗): No save command or view for Arena
+- Note: The CD generates cities, wilderness and random dungeons. The v1.04 floppy release is an installer; since November 23 it also opens as an install without extracting, from ARENA.H1 or from Disk 1's image with the other seven images beside it, its records and maps read through the installer (in code and tests; not yet opened in the app). `archive extract ARENA.H1 -o <folder>` still writes the installed files.
 
-**Biggest gaps** (ranked by how much of the list they block)
+### The Elder Scrolls II: Daggerfall
 
-1. **NIF model previews and thumbnails in Explore > Assets are accepted on seven plugin-game builds only, each from a few models.** Blocks: Since November 23 the 3D assets cells of Morrowind, Oblivion, Fallout 3 and New Vegas on PC and of Fallout 3 and New Vegas on Xbox 360 are Yes, and since November 24 that of the original data of Oblivion Remastered, each accepted from a look at a few models; on eight more rows from Morrowind through Starfield the column tops out at Partial. Since October 27 Explore > Assets previews a selected NIF in the native viewer, draws its gallery thumbnail and plays the KF animations of its model folder. Since November 16 a model whose parts blend other than by ordinary alpha (additive or multiplying, as some Fallout 3 refuse piles are) gets a thumbnail over a stated gray backdrop, the thumbnails of models with built-in animation are saved, and raw models take a brighter preview light; the gray backdrop thumbnails were seen in the app on November 23, the saved thumbnails of models with built-in animation on Morrowind and Oblivion only, and the preview light has not been judged. Takes: Acceptance on the other games and their console releases, more models on the accepted builds, and a look in the app at the new preview light.
-2. **Among the plugin games, actors assemble only for Morrowind, Oblivion, Fallout 3, New Vegas and Skyrim (Special Edition checked on two actors only) and, since November 23, for Fallout 4 and Fallout 76 in their stored bind pose, while Fallout 3 and New Vegas draw placed NPCs on the map, as does, since November 23, the Maps 3D view of a Fallout 4 or Fallout 76 master opened alone (neither yet looked at in the app for Fallout 4 or Fallout 76).** Blocks: Skyrim Xbox 360's and Starfield's actor cells are No for lack of actor assembly. Fallout 4's and Fallout 76's are No too, but since November 23 their actors are composed from the race skeleton, the NPC's baked FaceGen head, its skin and its default outfit, in their stored bind pose (in code and an opt-in test, not yet looked at in the app). Morrowind's actors are drawn from their body parts since November 17 (Partial on PC, seen in scripted looks; on Xbox drawn as on PC but not yet looked at in the app, and still No). Skyrim Special Edition's actors are checked on two actors only, each as a still thumbnail from the command line. The maps of Morrowind, Oblivion, Skyrim, Starfield and the memory dumps show no NPCs; since November 23 the Maps 3D view of a Fallout 4 or Fallout 76 master opened alone draws placed NPCs (in code and an opt-in test, not yet looked at in the app). Takes: Skyrim Special Edition parity for the original-release actor path; Morrowind's weapons at rest, carried lights and animation; and Fallout 4's face customization. Oblivion's placed actors already assemble, so its map could draw them first.
-3. **Quest scripts and quest browsing.** Blocks: Ten Records cells are Yes: seven since November 23 (Morrowind, Oblivion and the original data of Oblivion Remastered, Fallout 3 on PC, and New Vegas on PC, Xbox 360 and PS3) and three since November 24 (Morrowind on Xbox, Fallout 3 on Xbox 360 and the New Vegas memory dumps). Quest stage result scripts were shown in the GUI for no game until November 16, when the Records view began to show them beside the log text for Oblivion, Fallout 3 and New Vegas (723 of New Vegas's 1,028 quest stages have one, 789 of Fallout 3's 832); that view was looked at in the app and accepted on November 23. Skyrim, Fallout 4 and Fallout 76 keep theirs in Papyrus fragments named in VMAD, which the Records view decodes and shows since November 17 (seen in the app on Skyrim only); since November 29 a fragment row there opens its decompiled script (seen on Skyrim on November 30). Until the same day the Quest picker listed a topic under one quest only, hiding 19% (New Vegas), 29% (Fallout 3) and 41% (Oblivion) of lines, and showed no lines for Fallout 4 and Fallout 76; it now lists a shared topic under each of its quests and gives those games' responses their topic's quest, as Skyrim's take theirs since October 27 (not yet looked at in the app). Takes: A look in the app at the Quest picker; the nested quest log text of Skyrim, Fallout 4 and Fallout 76.
-4. **Record views for Skyrim, Fallout 4 and Fallout 76.** Blocks: Skyrim's weapons, armor, AI packages and topics read Skyrim's own fields instead of New Vegas's views (in code, not yet looked at in the app), its NPC\_ view its level rows and hair color, and its quests their own priority, flags, type, stages and objective text since November 21 (Skyrim has no CREA record). Oblivion's NPC\_, CREA, WEAP, ARMO, QUST, PACK and DIAL views read Oblivion's own fields since November 20, and Morrowind's characters, creatures, weapons, armor and topics their own since November 16, both accepted in the app on November 23; Fallout 4 and Fallout 76 read their own QUST, WEAP, ARMO and NPC\_ fields since November 11 and their own PACK and DIAL fields since November 20 (neither game has a CREA record). The quest log entries (QUST CNAM) of Skyrim, Fallout 4 and Fallout 76 stay raw. VMAD script data shows since November 17, and since November 29 its script and fragment rows open the decompiled script. Starfield decodes 115 record types; its views are not written. Takes: A look in the app at Skyrim's own views, and the decoder walking nested arrays (quest log entries).
-5. **Console builds beyond New Vegas on Xbox 360.** Blocks: Oblivion, Skyrim and Fallout 3 on Xbox 360 and New Vegas on PS3 hold 7 of the 9 Unknown cells, all of them maps, 3D assets or actors cells that have not been tried in the app on those builds yet. The Xbox-only models and baked maps of the Morrowind Xbox releases are not read yet. Takes: For Xbox 360: a decoder for Skyrim's DDX v5 textures and readers for the packed NIF geometry of Skyrim and of Oblivion's skinned models (since November 29 Skyrim's and Oblivion's split dialogue records merge and Oblivion's exterior cells sit in their worlds, since 25f9f18d4 Oblivion's XDDO/XDDC textures are rebuilt into PC DDS, and since 160292c46 Oblivion's static packed models are read, in code and tests, not yet looked at in the app); for Morrowind on Xbox, its Xbox-only models and baked maps; for New Vegas on PS3, a look in the app at its models (its 3PZO textures are rebuilt since November 20, and since November 29 its vertex colors are read in the PS3 order).
-6. **World fidelity.** Blocks: Keeps the Oblivion, Skyrim, Fallout 3, Fallout 4, Daggerfall and Fallout: Brotherhood of Steel maps at Partial. Takes: The flat plane beyond the display bound and on CELL-less grids, Daggerfall's wilderness away from locations, memory budgets for two Brotherhood of Steel levels, Oblivion's fire particles, and Fallout 4 materials and collision.
-7. **Classic conversations cannot be stepped through outside Fallout, Fallout 2 and Battlespire.** Blocks: Shadowkey and the PSP prototypes are No (Fallout Tactics, whose speech offers the player no choice, shows each mission's speech as the game plays it since December 1: Partial, nothing to step); Redguard and Brotherhood of Steel show flat lines although their conversations branch. Since November 29 the Dialogue view steps through the conversations of Fallout's and Fallout 2's scripts (Partial: the reading is static, by rules of ours), and since December 1 through Battlespire's talk tables as GAME.EXE runs them (Partial: seen in the app, stepping included). Takes: Deciding how Fallout's MSG dialogue text may be shown, then connecting the existing reader to records; a decoder for Redguard's RGM scripts; a flow view of Shadowkey's menu scripts, which are records since November 29 with their pages, items and targets; and bringing into the Dialogue view the PSP prototypes' conversations, records since the same day with their lines, choices and targets.
-8. **Animation formats and playback.** Blocks: Original-release Skyrim .hkx plays only on actors in the actor viewer; Special Edition .hkx plays only from two qualified actor starts, with the actor's inputs frozen (one ten-second sequence captured from the command line, not compared with the game); Fallout 4 and Fallout 76 .hkx and Starfield .af are not read; Oblivion, Fallout 3 and New Vegas actors play their base idle in Data > Actors with the root held, since November 16 (seen in the app on the original data of Oblivion Remastered, whose Actors cell is Yes since November 24), since November 23 Redguard's Actors tab plays a chosen authored animation group (in code; no look at its playback is recorded), and other games' actor previews hold one static pose; classic sprite animations play since November 16, Fallout FRMs and Battlespire BSI images at the rate their files store, since November 17 Daggerfall's animated textures and riding pictures at the rates FALL.EXE gives them, and the others at our rate, because those games' timers are not read (seen in the app for Battlespire's BSI images on November 17 and Daggerfall's TEXTURE.176 on November 23 and 24, each accepted with its 3D assets cell; the others not yet looked at in the app). Takes: Full playback for Special Edition .hkx, readers for Fallout 4 and Fallout 76 .hkx and for Starfield .af, Havok playback in Model Tools, animated actor previews for the other games, and a look in the app at classic sprite playback.
+| Platform        | Records | Dialogue | Audio | Video | Mesh | World | NPC construction | Saves |
+| --------------- | ------- | -------- | ----- | ----- | ---- | ----- | ---------------- | ----- |
+| PC              | ✓       | ◐        | ◐     | ◐     | ✓    | ◐     | ◐                | ✗     |
+| PC (CD 1.0)     | ◐       | ◐        | ◐     | ◐     | ✓    | ◐     | ◐                | ✗     |
+| PC demos (1996) | ◐       | ◐        | ◐     | ◐     | ✓    | ◐     | ◐                | ✗     |
+| PC demos (1995) | ◐       | ◐        | CLI   | ◐     | ✓    | ◐     | ◐                | n/a   |
+
+- **PC:** Steam (2026-8-31 update, open `DF\DAGGER`); CD re-press 1997-6-26.
+  - Records (✓): 29,241 records; quest page, labeled views
+  - Dialogue (◐): Quest pages with faces and sounds; talk menu is procedural
+  - Audio (◐): Sounds and songs play; not yet listened to
+  - Video (◐): 17 VIDs, 19 FLC/CEL play; not yet accepted
+  - Mesh (✓): Textured mesh preview; thumbnails seen in app
+  - World (◐): Towns, wilderness and dungeons with sky; textured 2D
+  - NPC construction (◐): Billboards in Assets; no actor list
+  - Saves (✗): Reader tested; no command or view
+- **PC (CD 1.0):** CD 1.0, 1996-9-6 (Build #165).
+  - Records (◐): 29,230 records; quest page, labeled views
+  - Dialogue (◐): Quest pages with faces and sounds; faces not yet seen
+  - Audio (◐): SOUND19 played from PACKED.DAT; songs not opened
+  - Video (◐): Same 36 movies as Steam; untried on CD
+  - Mesh (✓): Models from PACKED.DAT; animated textures play
+  - World (◐): As Steam; Maps view not yet opened
+  - NPC construction (◐): Loose billboards in Assets; no actor list
+  - Saves (✗): No save view; reader built on 1.07 saves
+- **PC demos (1996):** Demos 1996-10-21 (Betony) and 1996-11-27 (DAGLITE).
+  - Records (◐): 12,713 and 2,285 records; quest page, labeled views
+  - Dialogue (◐): Betony quest pages; faces untried; DAGLITE text only
+  - Audio (◐): Tested via Steam files; none played in app
+  - Video (◐): Steam's movies, byte identical; untried in demos
+  - Mesh (✓): Both demos: textured models, thumbnails, animated texture
+  - World (◐): Untested; 28 x 25 world, places; wilderness refused
+  - NPC construction (◐): Untested; billboards expected in Assets
+  - Saves (✗): Betony's saves refused by reader; no view
+- **PC demos (1995):** Demos 1995-10 and 1995-11-9.
+  - Records (◐): Untested; 2,121 and 2,204 records; labeled views
+  - Dialogue (◐): Dialogue tab: October question, guild topics; QBN programs decoded
+  - Audio (CLI): CLI decodes sounds and XMI; GUI refuses them
+  - Video (◐): Nine BEASTY FLCs untested; CELs as Steam
+  - Mesh (✓): Both demos: models textured through PAL.RAW
+  - World (◐): Untested; overlays; region 58; Jagadha in 2D and 3D
+  - NPC construction (◐): Creatures drawn through PAL.RAW; spectral table measured
+  - Saves (n/a): Demos cannot save; no slots ship
+- Note: The 1997 CD re-press is untested; its core data files are identical to the Steam release. Since November 16 the 1.0 CD opens as an install directly (its packed ARCH3D.BSA and DAGGER.SND are read in memory); it was opened in the app on November 16 and one of its records previewed, and its Mesh cell is Yes since November 23 (models read out of PACKED.DAT, their thumbnails, and an animated texture playing). The 1996 demos' Mesh cell is Yes since November 24 (each demo opened as an install in Explore > Assets: textured model previews and thumbnails, and an animated texture playing), and their record lists, with Betony's quest pages, were opened in the app too. The 1995 demos' Mesh cell is Yes since November 29 (both demos' models previewed and tiled in the app on November 25, textured through the PAL.RAW their FALL.EXE loads); they open as installs (detected by TEXT.RSC beside FALL.EXE, as they ship no MAPS.BSA; not yet opened as installs in the app). Their region 58 tables are read as FALL.EXE reads them (its own layout, not MAPS.BSA's): their six places are records and catalog entries, and the dungeon Jagadha opens in 2D and 3D from the five loose RDB blocks (in code and tests; not yet opened in the app); the places stay off the world map, whose PAKs do not match the 10 x 10 world the tables were authored on. The other demo cells are expectations.
+
+### An Elder Scrolls Legend: Battlespire
+
+| Platform | Records | Dialogue | Audio | Video | Mesh | World | NPC construction | Saves |
+| -------- | ------- | -------- | ----- | ----- | ---- | ----- | ---------------- | ----- |
+| PC       | ◐       | ✓        | ◐     | ◐     | ✓    | ✓     | ◐                | ✗     |
+
+- **PC:** Steam (2026-8-31 update); CD 1997-11-13 (open `batspire`).
+  - Records (◐): Labeled views with links; talk rows as the game reads them
+  - Dialogue (✓): Dialogue tab steps talk tables as GAME.EXE does
+  - Audio (◐): Talk voices play; SPIRE.SND effects CLI only
+  - Video (◐): Smacker movies, talk clips play; not yet accepted
+  - Mesh (✓): Textured previews; thumbnails in view all drawn
+  - World (✓): 48 lit, hazed levels, sky and water
+  - NPC construction (◐): BSI art in Assets; no actor list
+  - Saves (✗): Reader tested; no command or view
+- Note: The CD release is untested (the Mesh cell is Yes since November 24, from checks in the app on the Steam release); it ships the same model and texture archives as the Steam release, an unpatched level archive and no loose deathmatch levels.
+
+### The Elder Scrolls Adventures: Redguard
+
+| Platform | Records | Dialogue | Audio | Video | Mesh | World | NPC construction | Saves |
+| -------- | ------- | -------- | ----- | ----- | ---- | ----- | ---------------- | ----- |
+| PC       | ◐       | ◐        | ◐     | ◐     | ◐    | ✓     | ◐                | ✗     |
+| PC demo  | ✗       | ◐        | ◐     | n/a   | ✗    | ✗     | ✗                | ✗     |
+
+- **PC:** Steam (2026-8-31 update, open `Redguard`); CD 1998-7-24 (extract DATA1.CAB from Disc 1 first).
+  - Records (◐): Summary fields; scripts not decoded
+  - Dialogue (◐): 4,866 text records; 142 conversation menus
+  - Audio (◐): Voice lines play; effects CLI; Steam music unreachable
+  - Video (◐): Eleven Smacker cutscenes play; fixes not yet accepted
+  - Mesh (◐): Textured meshes and .3DC stacks
+  - World (✓): 27 maps: shaded terrain, sky, textured actors
+  - NPC construction (◐): Placed actors textured at their rest frame
+  - Saves (✗): No Redguard save reader
+- **PC demo:** Demo 1998-11-25.
+  - Records (✗): Detected; RWLD 2, RMAP 1, ROBJ 268, RTXT 4,866
+  - Dialogue (◐): 172 voiced records; 43 conversation menus
+  - Audio (◐): 172 voice lines play; effects CLI only
+  - Video (n/a): Demo ships no movies
+  - Mesh (✗): 3dfx meshes refused
+  - World (✗): Detected; ISLAND in 2D, 3dfx art not read
+  - NPC construction (✗): 3dfx meshes refused
+  - Saves (✗): Demo saves; no Redguard save reader
+- Note: Placed actors are drawn textured as a still of the frame the game first shows them in; they do not animate. The CD release is untested (904 of its 909 shared files match the Steam release). The demo is detected as an install: its records, voiced lines and ISLAND's 2D map read as on Steam (in code and tests; not yet opened in the app), but its 3dfx-only art is not read, so the map's surface shows diagnostic hues.
+
+### The Elder Scrolls III: Morrowind
+
+| Platform                        | Records | Dialogue | Audio | Video | Mesh | World | NPC construction | Saves |
+| ------------------------------- | ------- | -------- | ----- | ----- | ---- | ----- | ---------------- | ----- |
+| PC                              | ✓       | ✓        | ◐     | ◐     | ✓    | ◐     | ◐                | ◐     |
+| PC (install CDs)                | ◐       | ◐        | ◐     | ◐     | ✓    | ✗     | ✗                | ◐     |
+| PC (Tribunal and Bloodmoon CDs) | ✗       | ✗        | ◐     | ◐     | ◐    | ✗     | ✗                | ◐     |
+| Xbox                            | ✓       | ✓        | ◐     | ◐     | ◐    | ◐     | ✗                | ?     |
+| Construction Set (PC)           | n/a     | n/a      | n/a   | n/a   | ✓    | n/a   | n/a              | n/a   |
+
+- **PC:** Steam (2026-6-15 update) with Tribunal and Bloodmoon (open `Data Files`).
+  - Records (✓): Labeled fields, links, scripts; expansions load
+  - Dialogue (✓): Topic tree, choices walked, expansions merged
+  - Audio (◐): Voices, effects, music reach player; not yet played
+  - Video (◐): 17 Bink movies; video only, not yet opened
+  - Mesh (✓): Previews, thumbnails, built-in idles
+  - World (◐): Terrain, objects, weather; no NPCs drawn
+  - NPC construction (◐): Built from body parts; seen, not yet accepted
+  - Saves (◐): Records listed as a plugin; no save view
+- **PC (install CDs):** PC CDs 2002-4-26, 2003-9-10, 2004-8-11.
+  - Records (◐): Disc master read in place; records tested
+  - Dialogue (◐): Disc master read in place; dialogue tested
+  - Audio (◐): Sound and Music listed from cabinets; unplayed
+  - Video (◐): Loose Bink movies on disc; video only, unopened
+  - Mesh (✓): Installer models previewed and tiled (seen)
+  - World (✗): Cabinets read; extract, then as Steam (untried)
+  - NPC construction (✗): Cabinets read; extract, then as Steam (untried)
+  - Saves (◐): As Steam: records listed, no save view
+- **PC (Tribunal and Bloodmoon CDs):** Tribunal CDs 2002-10-30, 2003-9-12; Bloodmoon CD 2003-5-1.
+  - Records (✗): Cabinets read; extract, then as Steam (untried)
+  - Dialogue (✗): Cabinets read; extract, then as Steam (untried)
+  - Audio (◐): Sound folder listed from cabinets; unplayed
+  - Video (◐): Bloodmoon's 10 cabinet movies, video only; Tribunal none
+  - Mesh (◐): Installer models textured (seen); idles faint
+  - World (✗): Cabinets read; extract, then as Steam (untried)
+  - NPC construction (✗): Cabinets read; extract, then as Steam (untried)
+  - Saves (◐): As Morrowind: records listed, no save view
+- **Xbox:** Xbox 2002-5-18; Game of the Year Edition Xbox 2003-10-21 (open `Data Files`).
+  - Records (✓): Labeled values, links, scripts as on Steam
+  - Dialogue (✓): Topic tree, choices walked, voice lines load
+  - Audio (◐): Voices decode and load; not yet played
+  - Video (◐): 8 and 18 Bink movies; video only, unopened
+  - Mesh (◐): Tiles, previews, dynamo clip seen
+  - World (◐): Seen in the app; no NPCs drawn
+  - NPC construction (✗): No Morrowind actor assembly
+  - Saves (?): No Xbox save available to test
+- **Construction Set (PC):** Discs 2002-4-18 and 2002-9-9.
+  - Records (n/a): No master
+  - Dialogue (n/a): No master
+  - Audio (n/a): Editor discs hold no sound files
+  - Video (n/a): Editor discs ship no movies
+  - Mesh (✓): Textured, clips play; Guar tan (seen)
+  - World (n/a): Editor disc; no master
+  - NPC construction (n/a): No master, so no actors
+  - Saves (n/a): Editor discs; no game, no saves
+- Note: Placed NPCs and creatures are not drawn on the map (among the plugin games, Fallout 3 and New Vegas draw them, and since November 23 the Maps 3D view of a Fallout 4 or Fallout 76 master opened alone draws its placed NPCs, not yet looked at in the app). On the Xbox releases, the Dialogue and Records cells are Yes since November 24, checked in the app on both Xbox masters; the World cell is Partial since November 30, when both Xbox masters were opened in Explore > Maps (no NPCs drawn).
+
+### The Elder Scrolls IV: Oblivion
+
+| Platform                 | Records | Dialogue | Audio | Video | Mesh | World | NPC construction | Saves |
+| ------------------------ | ------- | -------- | ----- | ----- | ---- | ----- | ---------------- | ----- |
+| PC                       | ✓       | ◐        | ◐     | ◐     | ✓    | ✓     | ◐                | ✗     |
+| PC (install discs)       | ◐       | ◐        | ◐     | ◐     | ✗    | ✗     | ✗                | ✗     |
+| Xbox 360                 | ◐       | ◐        | ◐     | ◐     | ?    | ✓     | ?                | ✗     |
+| PS3                      | ⊘       | ⊘        | ⊘     | ⊘     | ⊘    | ⊘     | ⊘                | ⊘     |
+| J2ME (Travels)           | ◐       | ◐        | n/a   | n/a   | n/a  | ✓     | ◐                | ✗     |
+| J2ME (Travels, China)    | ◐       | ◐        | ◐     | n/a   | n/a  | ✓     | ◐                | ✗     |
+| PSP (Travels prototypes) | ◐       | ✗        | ◐     | ◐     | CLI  | ✓     | ✗                | ✗     |
+
+- **PC:** Steam Game of the Year Edition with Knights of the Nine and Shivering Isles (2022-6-18 update).
+  - Records (✓): 13 Oblivion views; other kinds as field lists
+  - Dialogue (◐): Choices step; INFO result scripts read (code)
+  - Audio (◐): Voice lines played; effects and music untried
+  - Video (◐): 9 Bink movies; video only, not yet opened
+  - Mesh (✓): Previews, thumbnails, moving flame, KF animation
+  - World (✓): Full world; no NPCs, fire particles, LOD trees
+  - NPC construction (◐): FaceGen, gear, thumbnails; wrist seam, colors unverified
+  - Saves (✗): No Oblivion save reader
+- **PC (install discs):** PC DVD 2006-5-4; Game of the Year Edition 2007-8-21; Shivering Isles 2007-3-5; Knights of the Nine 2006-9-26.
+  - Records (◐): 2006 DVD master read in place; records tested
+  - Dialogue (◐): 2006 DVD master read in place; dialogue tested
+  - Audio (◐): Music should play (code); voices, effects cannot
+  - Video (◐): Cabinet Bink movies; video only, not yet opened
+  - Mesh (✗): Cabinets read; extract, then as Steam (untried)
+  - World (✗): Cabinets read; extract, then as Steam (untried)
+  - NPC construction (✗): Cabinets read; extract, then as Steam (untried)
+  - Saves (✗): No Oblivion save reader
+- **Xbox 360:** Xbox 360 2006-2-13.
+  - Records (◐): As Steam; exterior cells in their worlds (code)
+  - Dialogue (◐): Split responses and scripts merged (code); not yet seen
+  - Audio (◐): Extraction converts archived XMA; nothing plays; untried
+  - Video (◐): 10 Bink movies; video only, not yet opened
+  - Mesh (?): Untested; textures and static models read (code)
+  - World (✓): Worlds, terrain, land textures and static models drawn
+  - NPC construction (?): Untested; at best untextured
+  - Saves (✗): No Oblivion save reader (Fallout saves only)
+- **PS3:** No build available to test. Unsupported.
+- **J2ME (Travels):** 2006-7-14 (the JAR or its unpacked folder).
+  - Records (◐): 1,261 records; scripts listed, every definition block named
+  - Dialogue (◐): One record per conversation; speakers named
+  - Audio (n/a): Ships no sounds and no audio code
+  - Video (n/a): Ships no movie files
+  - Mesh (n/a): 2D game; no 3D models
+  - World (✓): 16 of 17 levels drawn (2D game)
+  - NPC construction (◐): Templates drawn through their atlases; start actors on maps
+  - Saves (✗): Phone record store saves; no reader
+- **J2ME (Travels, China):** 2007-9-10; 2007-9-20 (the JAR or its unpacked folder).
+  - Records (◐): 1,261 and 1,307 records; every definition block named
+  - Dialogue (◐): One record per conversation; speakers named
+  - Audio (◐): WAV effects play; MIDI music does not
+  - Video (n/a): Ships no movie files
+  - Mesh (n/a): 2D game; no 3D models
+  - World (✓): 16 of 17 and all 18 levels drawn
+  - NPC construction (◐): Templates drawn through their atlases; start actors on maps
+  - Saves (✗): Phone record store saves; no reader
+- **PSP (Travels prototypes):** 2007-1-31, 2007-2-1, 2007-1-11, 2006-11-21, 2006-6-9, 2007-4-27 (folder or UMD image).
+  - Records (◐): Pack file table and the game's text strings
+  - Dialogue (✗): Conversation resources not decoded; their lines readable as strings
+  - Audio (◐): Music plays via FFmpeg; effects, movie sound missing
+  - Video (◐): Four April 2007 Bink movies; video only
+  - Mesh (CLI): Zones export to GLB and Blender (scene convert)
+  - World (✓): Every zone, 2D and 3D, objects pickable
+  - NPC construction (✗): No actor table; NPCs not spawned
+  - Saves (✗): Memory Stick saves; no sample, no reader
+- Note: The J2ME and PSP rows are The Elder Scrolls Travels: Oblivion, handheld games of their own that share the name (the PSP game was canceled; its prototypes are what exists), not ports of The Elder Scrolls IV.
+- Note: Dialogue steps through choices; since November 16 the Quest picker lists a shared topic under each of its quests (not yet looked at in the app). On Xbox 360 the World cell is Yes since December 2, when its 3D view drew a city's static models in the app; the other Xbox 360 cells are not yet checked in the app. The PC discs' cabinets are read since November 16 (the Knights of the Nine disc's self-extracting installers are not); extracting them is expected to give the Steam tree, not yet tried.
+- Note on The Elder Scrolls Travels: Oblivion (PSP prototypes): Records are Partial: beside the pack's file table the app lists the game's text strings as records with their id names in all six builds, and since November 29 also the game's actors (template members and placed spawners), items, rules, icons, conversations and quests, and the 2007-4-27 build's journal (nobody has looked at them in the app yet).
+- Note on The Elder Scrolls Travels: Oblivion (J2ME, China): The 2007-9-10 build recolors some sheets through palette pairs in its atlases; the app applies them to the level art (wall tiles on five levels) and to the frames each atlas cuts, so the ten recolored actor sets show the game's colors as sprite sets in Assets and in sprite render; a sheet PNG on its own still shows its stored colors. Neither build has been looked at in the GUI yet.
+
+### The Elder Scrolls IV: Oblivion Remastered
+
+| Platform          | Records | Dialogue | Audio | Video | Mesh | World | NPC construction | Saves |
+| ----------------- | ------- | -------- | ----- | ----- | ---- | ----- | ---------------- | ----- |
+| PC                | ✓       | ✓        | ◐     | ✗     | ✓    | ✓     | ✓                | ✗     |
+| Xbox Series X\|S  | ⊘       | ⊘        | ⊘     | ⊘     | ⊘    | ⊘     | ⊘                | ⊘     |
+| PS5               | ⊘       | ⊘        | ⊘     | ⊘     | ⊘    | ⊘     | ⊘                | ⊘     |
+| Nintendo Switch 2 | ⊘       | ⊘        | ⊘     | ⊘     | ⊘    | ⊘     | ⊘                | ⊘     |
+
+- **PC:** Steam install (open `Content\Dev\ObvData\Data`, pick Oblivion.esm).
+  - Records (✓): Original Oblivion.esm; remaster plugins not applied
+  - Dialogue (✓): Original dialogue; remaster plugins not applied
+  - Audio (◐): Untested; voice archives differ from Steam; Unreal unread
+  - Video (✗): Bink 2 movies declined; no decoder
+  - Mesh (✓): Original models; Unreal Engine assets unread
+  - World (✓): Original world data; Unreal Engine content unread
+  - NPC construction (✓): Original data: actors drawn; Unreal Engine characters unread
+  - Saves (✗): No reader for remaster saves
+- **Xbox Series X|S:** Released 2025-4-22. Unsupported.
+- **PS5:** Released 2025-4-22. Unsupported.
+- **Nintendo Switch 2:** Released 2026-8-11. Unsupported.
+- Note: Oblivion Remastered was never released on Xbox One, PS4 or the original Nintendo Switch (as of December 3, 2026).
+- Note: The PC row covers only the original Oblivion data inside the remaster (`ObvData\Data`), which matches the Steam release apart from its larger, re-encoded voice archives: its Records and World cells are Yes for that data since November 23, and its Mesh, NPC construction and Dialogue cells since November 24. The remaster's own Unreal Engine 5 models, textures and characters are not read, and its added plugins are not applied when Oblivion.esm is opened alone.
+
+### The Elder Scrolls V: Skyrim (Legendary Edition)
+
+| Platform | Records | Dialogue | Audio | Video | Mesh | World | NPC construction | Saves |
+| -------- | ------- | -------- | ----- | ----- | ---- | ----- | ---------------- | ----- |
+| PC       | ✓       | ◐        | ◐     | ◐     | ◐    | ◐     | ◐                | ✗     |
+| Xbox 360 | ✓       | ◐        | ?     | ◐     | ?    | ?     | ✗                | ✗     |
+| PS3      | ⊘       | ⊘        | ⊘     | ⊘     | ⊘    | ⊘     | ⊘                | ⊘     |
+
+- **PC:** Original release on Steam (2026-6-16 update) with Dawnguard, Hearthfire and Dragonborn; Steam retail disc 2011-10-6.
+  - Records (✓): Skyrim's own views, log text and Papyrus
+  - Dialogue (◐): Story order seen; voice playback not yet seen
+  - Audio (◐): Voices and effects route to player; music unlisted
+  - Video (◐): Logo Bink movie; video only, not yet opened
+  - Mesh (◐): NIFs in Model Tools; Assets not yet tried
+  - World (◐): Full world; no NPCs drawn
+  - NPC construction (◐): Actors posed and dressed; checked in the app
+  - Saves (✗): No Skyrim save reader
+- **Xbox 360:** Xbox 360 2011-9-27 (open the extracted `Data` folder).
+  - Records (✓): Split INFO merged; Skyrim's views, log text seen
+  - Dialogue (◐): Split responses merged (code); speaker lines not yet seen
+  - Audio (?): Voices untried (XWMA FUZ); effects, music unplayable
+  - Video (◐): Logo Bink as PC; video only, unopened
+  - Mesh (?): Untested; expected mostly No, DDX v5 fails
+  - World (?): Untested; at best Partial expected
+  - NPC construction (✗): PC gaps plus console formats
+  - Saves (✗): No Skyrim save reader
+- **PS3:** No build available to test. Unsupported.
+- Note: This table covers the original release: the PC row's Steam build holds its three add-ons, Dawnguard, Hearthfire and Dragonborn, while the Steam retail disc and the Xbox 360 release hold Skyrim.esm alone.
+- Note: Since October 27 the Quest picker shows each topic's responses under its quest. Papyrus scripts can be read in the Archive Browser (View Papyrus on a .pex file) and, since November 29, from the Records panel, whose script and fragment rows open the decompiled script (seen in the app on Skyrim on November 30).
+
+### The Elder Scrolls V: Skyrim Special Edition
+
+| Platform                                | Records | Dialogue | Audio | Video | Mesh | World | NPC construction | Saves |
+| --------------------------------------- | ------- | -------- | ----- | ----- | ---- | ----- | ---------------- | ----- |
+| PC                                      | ◐       | ◐        | ◐     | ◐     | ◐    | ◐     | ◐                | ✗     |
+| Xbox One                                | ⊘       | ⊘        | ⊘     | ⊘     | ⊘    | ⊘     | ⊘                | ⊘     |
+| PS4                                     | ⊘       | ⊘        | ⊘     | ⊘     | ⊘    | ⊘     | ⊘                | ⊘     |
+| Nintendo Switch                         | ⊘       | ⊘        | ⊘     | ⊘     | ⊘    | ⊘     | ⊘                | ⊘     |
+| Xbox Series X\|S (Anniversary Edition)  | ⊘       | ⊘        | ⊘     | ⊘     | ⊘    | ⊘     | ⊘                | ⊘     |
+| PS5 (Anniversary Edition)               | ⊘       | ⊘        | ⊘     | ⊘     | ⊘    | ⊘     | ⊘                | ⊘     |
+| Nintendo Switch 2 (Anniversary Edition) | ⊘       | ⊘        | ⊘     | ⊘     | ⊘    | ⊘     | ⊘                | ⊘     |
+
+- **PC:** Steam (2026-8-31 update).
+  - Records (◐): Original release's views; tested, not yet accepted
+  - Dialogue (◐): Stored line order seen; lip sync in tests
+  - Audio (◐): FUZ voices, WAV effects routed; XWM music unplayable
+  - Video (◐): 1080p logo Bink; video only, not yet opened
+  - Mesh (◐): Model Tools; no hkx in Assets
+  - World (◐): Renderer draws the world; not yet opened
+  - NPC construction (◐): Two still portraits from the command line
+  - Saves (✗): No Skyrim save reader
+- **Xbox One:** Released 2016-10-28; Anniversary Edition 2021-11-11. Unsupported.
+- **PS4:** Released 2016-10-28; Skyrim VR (PS VR) 2017-11-17; Anniversary Edition 2021-11-11. Unsupported.
+- **Nintendo Switch:** Released 2017-11-17; Anniversary Edition 2022-9-29. Unsupported.
+- **Xbox Series X|S (Anniversary Edition):** Anniversary Edition and the free next-generation update, released 2021-11-11. Unsupported.
+- **PS5 (Anniversary Edition):** Anniversary Edition and the free next-generation update, released 2021-11-11. Unsupported.
+- **Nintendo Switch 2 (Anniversary Edition):** Anniversary Edition, released 2025-12-9. Unsupported.
+- Note: The Anniversary Edition releases are listed here, under the Special Edition they extend. On PC the Anniversary Edition is a paid upgrade (released 2021-11-11) that no build here holds: the PC row is the Special Edition with only the four Creation Club files that the 2021 update gave all Special Edition players, so the upgrade's added content is untested. The PS4 row also covers Skyrim VR, its PS VR release.
+- Note: Records use the same reader as the original release; one Special Edition quest, DA15Return, was seen in the app on November 20, read as on the original. Papyrus scripts can be read in the Archive Browser (View Papyrus on a .pex file) and, since November 29, from the Records panel, whose script and fragment rows open the decompiled script (seen in the app on Skyrim on November 30).
+
+### The Elder Scrolls Travels: Stormhold
+
+| Platform | Records | Dialogue | Audio | Video | Mesh | World | NPC construction | Saves |
+| -------- | ------- | -------- | ----- | ----- | ---- | ----- | ---------------- | ----- |
+| J2ME     | ◐       | ◐        | n/a   | n/a   | ◐    | ◐     | ◐                | ✗     |
+
+- **J2ME:** Final J2ME release (the JAR or its unpacked folder).
+  - Records (◐): 440 records; columns named from the game's code
+  - Dialogue (◐): NPC strings as flat groups
+  - Audio (n/a): Ships no sounds and no audio code
+  - Video (n/a): Ships no movie files
+  - Mesh (◐): GLB and Blender export from Explore > Maps
+  - World (◐): Floor plans, 3D maps, Game lens, fog, objects
+  - NPC construction (◐): 41 monsters, 6 camp people; the game's figures
+  - Saves (✗): Phone record store saves; no reader
+
+### The Elder Scrolls Travels: Dawnstar
+
+| Platform | Records | Dialogue | Audio | Video | Mesh | World | NPC construction | Saves |
+| -------- | ------- | -------- | ----- | ----- | ---- | ----- | ---------------- | ----- |
+| J2ME     | ◐       | ◐        | n/a   | n/a   | ◐    | ◐     | ◐                | ✗     |
+
+- **J2ME:** Final J2ME release (the JAR or its unpacked folder).
+  - Records (◐): 482 records; columns named from the game's code
+  - Dialogue (◐): NPC strings as flat groups
+  - Audio (n/a): Ships no sounds and no audio code
+  - Video (n/a): Ships no movie files
+  - Mesh (◐): GLB and Blender export from Explore > Maps
+  - World (◐): Floor plans, 3D maps, Game lens, fog, objects
+  - NPC construction (◐): 42 monsters, 5 people, 4 champions; game's figures
+  - Saves (✗): Phone record store saves; no reader
+
+### The Elder Scrolls Travels: Shadowkey
+
+| Platform | Records | Dialogue | Audio | Video | Mesh | World | NPC construction | Saves |
+| -------- | ------- | -------- | ----- | ----- | ---- | ----- | ---------------- | ----- |
+| N-Gage   | ◐       | ✗        | ◐     | n/a   | ◐    | ◐     | ◐                | ✗     |
+
+- **N-Gage:** N-Gage 2004-10-27 (open `system\apps\6r51`).
+  - Records (◐): 16,562 records: scripts, strings, menus, entities, products, sounds
+  - Dialogue (✗): Menu scripts as records; no flow view
+  - Audio (◐): WAV effects and Ogg music pass through Assets
+  - Video (n/a): Ships no movie files
+  - Mesh (◐): Models preview; animation frames stepped by hand
+  - World (◐): 21 zones lit, fogged; scripted placements, starts, arrivals
+  - NPC construction (◐): Actor meshes previewable; no list or thumbnails
+  - Saves (✗): Saves stay on the phone; no reader
+
+### Fallout and Fallout 2
+
+| Platform          | Records | Dialogue | Audio | Video | Mesh | World | NPC construction | Saves |
+| ----------------- | ------- | -------- | ----- | ----- | ---- | ----- | ---------------- | ----- |
+| PC                | ◐       | ◐        | ◐     | ◐     | n/a  | ✓     | ◐                | ✗     |
+| PC (original CDs) | ◐       | ◐        | ◐     | ◐     | n/a  | ✓     | ◐                | ✗     |
+
+- **PC:** Steam (2023-6-13 and 2022-7-1 updates).
+  - Records (◐): Prototypes, scripts and message files as records (code); stats missing
+  - Dialogue (◐): Script conversations in the Dialogue view; not yet seen
+  - Audio (◐): Assets plays ACM sounds; not yet listened to
+  - Video (◐): MVE movies with sound, tested; not yet seen
+  - Mesh (n/a): 2D games; FRM sprites get thumbnails
+  - World (✓): 2D by design: game art, objects
+  - NPC construction (◐): Critter list and sprite portraits
+  - Saves (✗): SAVE.DAT reader tested; no command or view
+- **PC (original CDs):** Original CDs 1997-9-30 and 1998-10-22.
+  - Records (◐): Prototypes, scripts and message files as records (code); stats missing
+  - Dialogue (◐): Dialogue view steps script conversations; seen in app
+  - Audio (◐): Assets played ACM speech; not yet listened to
+  - Video (◐): MVE movies identical to Steam's; tested
+  - Mesh (n/a): 2D games
+  - World (✓): 2D maps from each CD's own art
+  - NPC construction (◐): Critter list; one portrait verified per CD
+  - Saves (✗): As Steam: reader tested; no command or view
+- Note: Since November 16 the original CDs are detected as installs by the executables they store uninstalled; on November 16 each was opened in the app, its records listed and its first map drawn. Their World cells are Yes since November 23: maps of both CDs were opened and draw in 2D from the game's own art.
+
+### Fallout Tactics: Brotherhood of Steel
+
+| Platform         | Records | Dialogue | Audio | Video | Mesh | World | NPC construction | Saves |
+| ---------------- | ------- | -------- | ----- | ----- | ---- | ----- | ---------------- | ----- |
+| PC               | ✓       | ◐        | ◐     | ◐     | n/a  | ✓     | ◐                | ✗     |
+| PC (install CDs) | ✗       | ✗        | ◐     | ◐     | n/a  | ✗     | ◐                | ✗     |
+
+- **PC:** Steam (2023-6-13 update).
+  - Records (✓): 116 missions, 1,331 triggers, 1,537 templates
+  - Dialogue (◐): Mission speech in the Dialogue tab as BOS.exe plays it
+  - Audio (◐): Speaker box plays voices; not yet listened to
+  - Video (◐): Bink movies play silent; all 20 tested
+  - Mesh (n/a): 2D game; sprites decode
+  - World (✓): 128 missions in 2D, by design
+  - NPC construction (◐): Character sprites in Assets; no list
+  - Saves (✗): Save reader tested; no command or view
+- **PC (install CDs):** CD 2001-3-7 (three installer discs).
+  - Records (✗): Installer discs; not detected
+  - Dialogue (✗): Not detected; no viewer
+  - Audio (◐): Music, ambience, voices in Assets (code); untried
+  - Video (◐): Byte-identical to Steam's tested movies; silent
+  - Mesh (n/a): 2D game
+  - World (✗): Installer discs; not detected
+  - NPC construction (◐): Sprites via the loose .bos archives
+  - Saves (✗): As Steam: reader tested; no command or view
+
+### Fallout: Brotherhood of Steel
+
+| Platform | Records | Dialogue | Audio | Video | Mesh | World | NPC construction | Saves |
+| -------- | ------- | -------- | ----- | ----- | ---- | ----- | ---------------- | ----- |
+| PS2      | ◐       | ◐        | CLI   | ✗     | CLI  | ◐     | ◐                | ✗     |
+| Xbox     | ◐       | ◐        | CLI   | ◐     | CLI  | ◐     | ◐                | ✗     |
+
+- **PS2:** PS2 2003-10-1 (game folder or disc image).
+  - Records (◐): Raw definition records; no scripts
+  - Dialogue (◐): 3,933 strings; no speakers or flow
+  - Audio (CLI): Effect banks decode via CLI; voices, music unread
+  - Video (✗): 59 MPEG-2 movies in MOVIES.CLP; no decoder
+  - Mesh (CLI): Meshes and textures via CLI
+  - World (◐): 52 of 54 in 3D; textured 2D layers
+  - NPC construction (◐): Posed in levels; no list or thumbnails
+  - Saves (✗): Memory card saves; no reader
+- **Xbox:** Xbox 2003-10-4 (extracted folder or disc image).
+  - Records (◐): Raw definition records; no scripts
+  - Dialogue (◐): 3,857 strings; no speakers or flow
+  - Audio (CLI): CLI decodes loose clump WAVs; GUI cannot play
+  - Video (◐): 39 Bink movies play silent; tested
+  - Mesh (CLI): Meshes and textures via CLI
+  - World (◐): 52 of 54 levels in 3D; gamma in 2D only
+  - NPC construction (◐): Posed in levels; no list or thumbnails
+  - Saves (✗): Xbox hard disk saves; no reader
+- Note: LAB_1 (both consoles) and LAB_2B on PS2 do not open in 3D yet: they exceed the 3D viewer's memory budgets. The Xbox release ships no LAB_2b world.
+
+### Van Buren
+
+| Platform       | Records | Dialogue | Audio | Video | Mesh | World | NPC construction | Saves |
+| -------------- | ------- | -------- | ----- | ----- | ---- | ----- | ---------------- | ----- |
+| PC (prototype) | ◐       | ◐        | CLI   | ◐     | CLI  | ◐     | CLI              | ?     |
+
+- **PC (prototype):** PC prototype 2003-12-9.
+  - Records (◐): 285 templates and 119 scripts; chunk fields raw
+  - Dialogue (◐): 36 conversations stepped from their compiled scripts
+  - Audio (CLI): CLI decodes Sounds.grp WAVs; GUI lists them raw
+  - Video (◐): Two Bink logos play silent; tested
+  - Mesh (CLI): B3D and Granny export to GLB
+  - World (◐): Level layouts in 2D, placeholder colors; no 3D
+  - NPC construction (CLI): Creature mesh, skeleton, clips to GLB
+  - Saves (?): Unknown if the demo saves; no reader
+- Note: Models and creatures export from the command line (`classic mesh export <grp> -e <entry>`); the GUI lists .grp entries as raw files.
+
+### Fallout 3
+
+| Platform | Records | Dialogue | Audio | Video | Mesh | World | NPC construction | Saves |
+| -------- | ------- | -------- | ----- | ----- | ---- | ----- | ---------------- | ----- |
+| PC       | ✓       | ✓        | ◐     | ◐     | ✓    | ◐     | ◐                | ?     |
+| Xbox 360 | ✓       | ✓        | ✗     | ◐     | ✓    | ◐     | ?                | ?     |
+| PS3      | ⊘       | ⊘        | ⊘     | ⊘     | ⊘    | ⊘     | ⊘                | ⊘     |
+
+- **PC:** Steam (2026-2-15 update; the Game of the Year Edition too); PC DVD 2008-9-26 (open `Game\Data`).
+  - Records (✓): Browsable: quests, scripts, links; presentation needs polish
+  - Dialogue (✓): Full tree, voice
+  - Audio (◐): Voices, effects, music should play (code); untried
+  - Video (◐): Untested; Bink movies should play silent
+  - Mesh (✓): Previews, thumbnails, KF animation
+  - World (◐): Full world with actors; sky open
+  - NPC construction (◐): FaceGen, gear, alternate textures, thumbnails
+  - Saves (?): Untested; reader built on New Vegas saves
+- **Xbox 360:** Xbox 360 2008-8-22.
+  - Records (✓): Browsable like PC: quests, scripts, links
+  - Dialogue (✓): Every INFO one record, lines seen
+  - Audio (✗): XMA neither plays nor decodes; format chunk last
+  - Video (◐): Untested; Bink movies should play silent
+  - Mesh (✓): Previews, thumbnails, animation; two models seen
+  - World (◐): Wasteland seen, drawn and lit as PC; sky open
+  - NPC construction (?): Untested; expected as New Vegas Xbox 360
+  - Saves (?): STFS saves read; Fallout 3 never tried
+- **PS3:** No build available to test. Unsupported.
+- Note: Records are Yes on PC since November 23 and on Xbox 360 since November 24: quests with their stage result scripts, conditions and objective targets, script records and links can be browsed, and the presentation still needs polish (terminal menu items show raw program text, and some record kinds fall back to a plain field list); terminal result scripts are in Explore > Data > Reports. On PC the NPC construction cell is Partial until it is accepted in the app; since November 16 the actor preview plays the idle its standing pose comes from, the root held, and armor alternate textures apply (neither yet looked at in the app). The PC DVD had one record opened in the app and is otherwise untested; it uses the same formats as the Steam release. The Xbox 360 release was opened in Explore > Assets and, on December 1, in Explore > Maps, whose Wasteland drew and was lit as on PC (its World cell is Partial, with the PC's gaps); its NPC construction and Saves cells are not rated yet.
+
+### Fallout: New Vegas
+
+| Platform                     | Records | Dialogue | Audio | Video | Mesh | World | NPC construction | Saves |
+| ---------------------------- | ------- | -------- | ----- | ----- | ---- | ----- | ---------------- | ----- |
+| PC                           | ✓       | ◐        | ◐     | ◐     | ✓    | ✓     | ◐                | ◐     |
+| Xbox 360                     | ✓       | ✓        | ◐     | ◐     | ✓    | ✓     | ◐                | ◐     |
+| PS3                          | ✓       | ✓        | ◐     | ◐     | ◐    | ?     | ?                | ?     |
+| Xbox 360 (leaked prototypes) | n/a     | n/a      | ◐     | n/a   | n/a  | n/a   | n/a              | n/a   |
+| Xbox 360 (memory dumps)      | ✓       | ✓        | ◐     | n/a   | ✗    | ◐     | ◐                | n/a   |
+
+- **PC:** Steam (2022-5-24 update); Steam retail DVD 2010-9-16.
+  - Records (✓): Browsable: quests, scripts, links; presentation needs polish
+  - Dialogue (◐): Full tree, voice
+  - Audio (◐): App played Boone's line; not yet listened to
+  - Video (◐): One Bink intro plays silent; untested
+  - Mesh (✓): Previews, thumbnails, KF animation
+  - World (✓): Full world with actors, water, sky, walk
+  - NPC construction (◐): FaceGen, gear, alternate textures, thumbnails
+  - Saves (◐): Opens .fos saves; no real PC save tried
+- **Xbox 360:** Xbox 360 final 2010-8-22; prototypes 2010-7-21, 2010-8-22, 2011-2-15.
+  - Records (✓): Browsable like PC; three prototypes opened
+  - Dialogue (✓): Split lines merged, seen; XMA silent
+  - Audio (◐): Converts XMA; only the Audio Transcriber plays voices
+  - Video (◐): Bink intro and logos play silent; untested
+  - Mesh (✓): Preview, thumbnail, animation; one model seen
+  - World (✓): As PC; small DDX texture losses
+  - NPC construction (◐): As PC; final build not tested in GUI
+  - Saves (◐): Prototype save opened in app; not yet accepted
+- **PS3:** PS3 2010-9-5 (open `PS3_GAME\USRDIR\DATA`).
+  - Records (✓): Browsable like PC: quests, conditions, links
+  - Dialogue (✓): Xbox 360 layout; lines seen
+  - Audio (◐): MP3 music should play (code); ADPCM voices cannot
+  - Video (◐): Bink intro plays silent; untested
+  - Mesh (◐): Models, KF seen; PS3 textures not yet judged
+  - World (?): Untested; Partial expected, PS3 textures not decoded
+  - NPC construction (?): Untested; PS3 color order unresolved
+  - Saves (?): PS3 save folders not read; none to test
+- **Xbox 360 (leaked prototypes):** Xbox 360 prototype 2010-4-17; undated textures-only prototype.
+  - Records (n/a): No plugin
+  - Dialogue (n/a): No plugin
+  - Audio (◐): Audio Transcriber plays voices; others decode on extraction
+  - Video (n/a): Data-only leaks; no movie files
+  - Mesh (n/a): No meshes; DDX texture thumbnails only
+  - World (n/a): No master or meshes
+  - NPC construction (n/a): No master or meshes
+  - Saves (n/a): No executable, so no saves
+- **Xbox 360 (memory dumps):** Xbox 360 memory dumps (not a game build).
+  - Records (✓): Labeled records, links, rebuilt scripts; one dump seen
+  - Dialogue (✓): Resident forms only; provenance view not yet seen
+  - Audio (◐): Carved XMA saved as XMA; nothing plays
+  - Video (n/a): Memory images; movies stream, not resident
+  - Mesh (✗): Carved files list and extract only
+  - World (◐): Captured cells over master terrain; no actors
+  - NPC construction (◐): Runtime NPCs; worn gear CLI only
+  - Saves (n/a): Dumps hold the exe's save tag only
+- Note: Records are Yes on PC, Xbox 360 and PS3 since November 23: quests with their stage result scripts, conditions and objective targets, script records and links can be browsed, and the presentation still needs polish (terminal menu items show raw program text, and some record kinds fall back to a plain field list); terminal result scripts are in Explore > Data > Reports. The memory dumps' records are Yes since November 24: what a dump shows depends on what it captured, its scripts are the app's rebuild from compiled code, and its quest stages show no text or result script. The NPC construction cells of PC, Xbox 360 and the memory dumps are Partial until they are accepted in the app; since November 16 the actor preview plays the idle its standing pose comes from, the root held, and armor alternate textures apply (neither yet looked at in the app). The Steam retail DVD had one record opened in the app and is otherwise untested; it uses the same formats as the Steam release. The PS3 release was opened in Records; its World, NPC construction and Saves cells are not rated yet.
+
+### Fallout 4
+
+| Platform                                | Records | Dialogue | Audio | Video | Mesh | World | NPC construction | Saves |
+| --------------------------------------- | ------- | -------- | ----- | ----- | ---- | ----- | ---------------- | ----- |
+| PC                                      | ◐       | ◐        | ◐     | ✗     | ◐    | ◐     | ✗                | ✗     |
+| Xbox One                                | ⊘       | ⊘        | ⊘     | ⊘     | ⊘    | ⊘     | ⊘                | ⊘     |
+| PS4                                     | ⊘       | ⊘        | ⊘     | ⊘     | ⊘    | ⊘     | ⊘                | ⊘     |
+| Xbox Series X\|S                        | ⊘       | ⊘        | ⊘     | ⊘     | ⊘    | ⊘     | ⊘                | ⊘     |
+| PS5                                     | ⊘       | ⊘        | ⊘     | ⊘     | ⊘    | ⊘     | ⊘                | ⊘     |
+| Nintendo Switch 2 (Anniversary Edition) | ⊘       | ⊘        | ⊘     | ⊘     | ⊘    | ⊘     | ⊘                | ⊘     |
+
+- **PC:** Steam install.
+  - Records (◐): Views, log text, Papyrus seen; name fix untried
+  - Dialogue (◐): Topics and responses by quest; no choice tree
+  - Audio (◐): PCM WAV effects only; XWM, FUZ not played
+  - Video (✗): 14 Bink 2 movies declined; no decoder
+  - Mesh (◐): Model Tools (BA2); Assets previews untested; no Havok
+  - World (◐): World draws; gaps in materials, collision, speed
+  - NPC construction (✗): Bind-pose actors in code; not looked at
+  - Saves (✗): FO4 saves unread; reader takes FO3SAVEGAME only
+- **Xbox One:** Released 2015-11-10; Anniversary Edition 2025-11-10. Unsupported.
+- **PS4:** Released 2015-11-10; Anniversary Edition 2025-11-10. Unsupported.
+- **Xbox Series X|S:** Next-generation update, released 2024-4-25; Anniversary Edition 2025-11-10. Unsupported.
+- **PS5:** Next-generation update, released 2024-4-25; Anniversary Edition 2025-11-10. Unsupported.
+- **Nintendo Switch 2 (Anniversary Edition):** Anniversary Edition, released 2026-2-24. Unsupported.
+- Note: Fallout 4 was never released on the original Nintendo Switch (as of December 3, 2026).
+- Note: Since November 16 responses take their topic's quest, so the Quest picker is expected to show each topic's lines (not yet looked at in the app). Papyrus scripts can be read in the Archive Browser (View Papyrus on a .pex file) and, since November 29, from the Records panel, whose script and fragment rows open the decompiled script (seen in the app on Skyrim on November 30 and on Fallout 4 on December 2).
+
+### Fallout 76
+
+| Platform         | Records | Dialogue | Audio | Video | Mesh | World | NPC construction | Saves |
+| ---------------- | ------- | -------- | ----- | ----- | ---- | ----- | ---------------- | ----- |
+| PC               | ◐       | ◐        | ◐     | ✗     | ◐    | ◐     | ✗                | n/a   |
+| Xbox One         | ⊘       | ⊘        | ⊘     | ⊘     | ⊘    | ⊘     | ⊘                | ⊘     |
+| PS4              | ⊘       | ⊘        | ⊘     | ⊘     | ⊘    | ⊘     | ⊘                | ⊘     |
+| Xbox Series X\|S | ⊘       | ⊘        | ⊘     | ⊘     | ⊘    | ⊘     | ⊘                | ⊘     |
+| PS5              | ⊘       | ⊘        | ⊘     | ⊘     | ⊘    | ⊘     | ⊘                | ⊘     |
+
+- **PC:** Steam install.
+  - Records (◐): As Fallout 4, quest log text included; loading needs about 9 GB
+  - Dialogue (◐): As Fallout 4; latest check out of memory
+  - Audio (◐): PCM WAV sounds only; xWMA and voices unplayed
+  - Video (✗): Four Bink 2 movies declined; no decoder
+  - Mesh (◐): Model Tools; Assets previews untested; no Havok
+  - World (◐): World draws; fidelity gaps; master needs 9 GB
+  - NPC construction (✗): Bind-pose actors in code; not looked at
+  - Saves (n/a): Online game; characters live on servers
+- **Xbox One:** Released 2018-11-14. Unsupported.
+- **PS4:** Released 2018-11-14. Unsupported.
+- **Xbox Series X|S:** Native version, released 2026-9-15. Unsupported.
+- **PS5:** Native version, released 2026-9-15. Unsupported.
+- Note: Fallout 76 was never released on Nintendo Switch or Nintendo Switch 2 (as of December 3, 2026).
+- Note: Since November 16 responses take their topic's quest, so the Quest picker is expected to show each topic's lines (not yet looked at in the app). Papyrus scripts can be read in the Archive Browser (View Papyrus on a .pex file) and, since November 29, from the Records panel, whose script and fragment rows open the decompiled script (seen in the app on Skyrim on November 30). The master needs about 9 GB of memory to load.
+
+### Starfield
+
+| Platform         | Records | Dialogue | Audio | Video | Mesh | World | NPC construction | Saves |
+| ---------------- | ------- | -------- | ----- | ----- | ---- | ----- | ---------------- | ----- |
+| PC               | ◐       | ?        | ✗     | ✗     | ◐    | ◐     | ✗                | ✗     |
+| Xbox Series X\|S | ⊘       | ⊘        | ⊘     | ⊘     | ⊘    | ⊘     | ⊘                | ⊘     |
+| PS5              | ⊘       | ⊘        | ⊘     | ⊘     | ⊘    | ⊘     | ⊘                | ⊘     |
+
+- **PC:** Steam install.
+  - Records (◐): Starfield layouts decode 115 types; others names only
+  - Dialogue (?): Untested; reader built for New Vegas layouts
+  - Audio (✗): Wwise .wem audio unread
+  - Video (✗): 36 Bink 2 movies declined; no decoder
+  - Mesh (◐): Standalone .mesh previews and thumbnails, no .af
+  - World (◐): Terrain and meshes; atmosphere, materials unfinished
+  - NPC construction (✗): Lists NPCs; no 3D actor assembly
+  - Saves (✗): Starfield .sfs saves unread; no reader
+- **Xbox Series X|S:** Released 2023-9-6. Unsupported.
+- **PS5:** Released 2026-4-7. Unsupported.
+- Note: Starfield was never released on Xbox One, PS4, Nintendo Switch or Nintendo Switch 2 (as of December 3, 2026).
+
+### Biggest gaps
+
+Ranked by how much of the list they block.
+
+1. **NIF model previews and thumbnails in Explore > Assets are accepted on nine plugin-game rows only, each from a few models.** Blocks: Since November 23 the Mesh cells of Morrowind, Oblivion, Fallout 3 and New Vegas on PC and of Fallout 3 and New Vegas on Xbox 360 are Yes, since November 24 that of the original data of Oblivion Remastered, and since December 1 those of the Morrowind install CDs and Construction Set discs, each accepted from a few models checked in the app; on eight more rows from Morrowind through Starfield the column tops out at Partial. Since October 27 Explore > Assets previews a selected NIF in the native viewer, draws its gallery thumbnail and plays the KF animations of its model folder. Since November 16 a model whose parts blend other than by ordinary alpha (additive or multiplying, as some Fallout 3 refuse piles are) gets a thumbnail over a stated gray backdrop, the thumbnails of models with built-in animation are saved, and raw models take a brighter preview light; the gray backdrop thumbnails were seen in the app on November 23, the saved thumbnails of models with built-in animation on Morrowind and Oblivion only, and the preview light has not been judged. Takes: Acceptance on the other games and their console releases, more models on the accepted builds, and checking the new preview light in the app.
+2. **Among the plugin games, actors assemble only for Morrowind, Oblivion, Fallout 3, New Vegas and Skyrim (Special Edition checked on two actors only) and, since November 23, for Fallout 4 and Fallout 76 in their stored bind pose, while Fallout 3 and New Vegas draw placed NPCs on the map, as does, since November 23, the Maps 3D view of a Fallout 4 or Fallout 76 master opened alone (neither yet looked at in the app for Fallout 4 or Fallout 76).** Blocks: Skyrim Xbox 360's and Starfield's NPC construction cells are No for lack of actor assembly. Fallout 4's and Fallout 76's are No too, but since November 23 their actors are composed from the race skeleton, the NPC's baked FaceGen head, its skin and its default outfit, in their stored bind pose (in code and an opt-in test, not yet looked at in the app). Morrowind's actors are drawn from their body parts since November 17 (Partial on PC, seen in scripted runs of the app; on Xbox drawn as on PC but not yet looked at in the app, and still No). Skyrim Special Edition's actors are checked on two actors only, each as a still thumbnail from the command line. The maps of Morrowind, Oblivion, Skyrim, Starfield and the memory dumps show no NPCs; since November 23 the Maps 3D view of a Fallout 4 or Fallout 76 master opened alone draws placed NPCs (in code and an opt-in test, not yet looked at in the app). Takes: Skyrim Special Edition parity for the original-release actor path; Morrowind's weapons at rest, carried lights and animation; and Fallout 4's face customization. Oblivion's placed actors already assemble, so its map could draw them first.
+3. **Quest scripts and quest browsing.** Blocks: Fourteen Records cells are Yes: seven since November 23 (Morrowind, Oblivion and the original data of Oblivion Remastered, Fallout 3 on PC, and New Vegas on PC, Xbox 360 and PS3), three since November 24 (Morrowind on Xbox, Fallout 3 on Xbox 360 and the New Vegas memory dumps), one since December 1 (Fallout Tactics on Steam) and three since December 2 (Daggerfall on Steam and the original release of Skyrim on PC and Xbox 360). Quest stage result scripts were shown in the GUI for no game until November 16, when the Records view began to show them beside the log text for Oblivion, Fallout 3 and New Vegas (723 of New Vegas's 1,028 quest stages have one, 789 of Fallout 3's 832); that view was looked at in the app and accepted on November 23. Skyrim, Fallout 4 and Fallout 76 keep theirs in Papyrus fragments named in VMAD, which the Records view decodes and shows since November 17 (seen in the app on Skyrim and, on December 2, Fallout 4); since November 29 a fragment row there opens its decompiled script (seen on Skyrim on November 30). Until the same day the Quest picker listed a topic under one quest only, hiding 19% (New Vegas), 29% (Fallout 3) and 41% (Oblivion) of lines, and showed no lines for Fallout 4 and Fallout 76; it now lists a shared topic under each of its quests and gives those games' responses their topic's quest, as Skyrim's take theirs since October 27 (not yet looked at in the app). Takes: Checking the Quest picker in the app, and the quest log text of Skyrim Special Edition and Fallout 76.
+4. **Record views for Skyrim, Fallout 4 and Fallout 76.** Blocks: Since November 30 Skyrim's weapons, armor, AI packages and topics read Skyrim's own fields instead of New Vegas's views and its NPC\_ view its level rows and hair color, and since November 21 its quests their own priority, flags, type, stages and objective text (Skyrim has no CREA record); these views were accepted in the app on December 2 for the original release on PC and Xbox 360, and Special Edition has them in tests only. Oblivion's NPC\_, CREA, WEAP, ARMO, QUST, PACK and DIAL views read Oblivion's own fields since November 20, and Morrowind's characters, creatures, weapons, armor and topics their own since November 16, both accepted in the app on November 23; Fallout 4 and Fallout 76 read their own QUST, WEAP, ARMO and NPC\_ fields since November 11 and their own PACK and DIAL fields since November 20 (neither game has a CREA record). Since November 30 the decoder walks the arrays nested in a record, so the quest log entries (QUST CNAM) of Skyrim, Fallout 4 and Fallout 76 show their text: seen in the app on December 2 on the original Skyrim (PC and Xbox 360) and on Fallout 4, not yet on Skyrim Special Edition or Fallout 76. VMAD script data shows since November 17, and since November 29 its script and fragment rows open the decompiled script. Starfield decodes 115 record types; its views are not written. Takes: Checking in the app Skyrim Special Edition's and Fallout 76's views and quest log text, and Fallout 4's weapon and armor names since the December 3 fix.
+5. **Console builds beyond New Vegas on Xbox 360.** Blocks: Oblivion, Skyrim and Fallout 3 on Xbox 360 and New Vegas on PS3 hold 10 of the 14 Unknown cells: seven World, Mesh or NPC construction cells and Skyrim's Audio cell that have not been tried in the app on those builds yet, and the Saves cells of Fallout 3 on Xbox 360 and New Vegas on PS3, which have no save of those builds to test. The Xbox-only models and baked maps of the Morrowind Xbox releases are not read yet. Takes: For Xbox 360: a decoder for Skyrim's DDX v5 textures and readers for the packed NIF geometry of Skyrim and of Oblivion's skinned models (since November 29 Skyrim's and Oblivion's split dialogue records merge and Oblivion's exterior cells sit in their worlds, since December 1 Oblivion's XDDO/XDDC textures are rebuilt into PC DDS, and since December 2 Oblivion's static packed models are read; on December 2 Oblivion's World view drew a city's static models in the app, and the rest is in code and tests, not yet looked at in the app); for Morrowind on Xbox, its Xbox-only models and baked maps; for New Vegas on PS3, checking its models in the app (its 3PZO textures are rebuilt since November 20, and since November 29 its vertex colors are read in the PS3 order).
+6. **World fidelity.** Blocks: Keeps the Skyrim, Fallout 3, Fallout 4, Daggerfall and Fallout: Brotherhood of Steel World cells at Partial (Oblivion's are Yes where its data is read, though its fire particles are not drawn yet). Takes: The flat plane beyond the display bound and on CELL-less grids, Daggerfall's wilderness away from locations, memory budgets for two Brotherhood of Steel levels, Oblivion's fire particles, and Fallout 4 materials and collision.
+7. **Classic conversations cannot be stepped through outside Fallout, Fallout 2 and Battlespire.** Blocks: Shadowkey and the PSP prototypes are No (Fallout Tactics, whose speech offers the player no choice, shows each mission's speech as the game plays it since December 1: Partial, nothing to step); Redguard and Brotherhood of Steel show flat lines although their conversations branch. Since November 29 the Dialogue view steps through the conversations of Fallout's and Fallout 2's scripts (Partial: the reading is static, by rules of ours), and since December 1 through Battlespire's talk tables as GAME.EXE runs them (Yes: seen in the app, stepping included). Takes: Deciding how Fallout's MSG dialogue text may be shown, then connecting the existing reader to records; a decoder for Redguard's RGM scripts; a flow view of Shadowkey's menu scripts, which are records since November 29 with their pages, items and targets; and bringing into the Dialogue view the PSP prototypes' conversations, records since the same day with their lines, choices and targets.
+8. **Animation formats and playback.** Blocks: Original-release Skyrim .hkx plays only on actors in the actor viewer; Special Edition .hkx plays only from two qualified actor starts, with the actor's inputs frozen (one ten-second sequence captured from the command line, not compared with the game); Fallout 4 and Fallout 76 .hkx and Starfield .af are not read; Oblivion, Fallout 3 and New Vegas actors play their base idle in Data > Actors with the root held, since November 16 (seen in the app on the original data of Oblivion Remastered, whose NPC construction cell is Yes since November 24), since November 23 Redguard's Actors tab plays a chosen authored animation group (in code; its playback has not been checked in the app), and other games' actor previews hold one static pose; classic sprite animations play since November 16, Fallout FRMs and Battlespire BSI images at the rate their files store, since November 17 Daggerfall's animated textures and riding pictures at the rates FALL.EXE gives them, and the others at our rate, because those games' timers are not read (seen in the app for Battlespire's BSI images on November 17 and Daggerfall's TEXTURE.176 on November 23 and 24, each accepted with its Mesh cell; the others not yet looked at in the app). Takes: Full playback for Special Edition .hkx, readers for Fallout 4 and Fallout 76 .hkx and for Starfield .af, Havok playback in Model Tools, animated actor previews for the other games, and checking classic sprite playback in the app.
 9. **Builds that open nothing or are not detected.** Blocks: Ten PC installer discs (InstallShield 6 and 9), plus the Fallout Tactics CD. Since November 16 the app's archive reader opens the cabinets of nine of the ten, and extracting them is expected to give an installed tree (not yet tried); the Knights of the Nine disc holds self-extracting installers, which are not read. Little is lost: each has a working sibling release. The Redguard demo is detected as an install, and since November 23 the Arena floppy release opens as one through its installer (in code and tests); neither has been opened in the app yet. Takes: Extracting the cabinets (or installing the game) and opening the result in the app; a reader for the Knights of the Nine installers.
 
 <!-- compat-matrix:end -->
