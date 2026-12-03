@@ -13,7 +13,15 @@ namespace BethesdaMultitool.Core.Formats.Classic;
 /// <param name="Rows">Per script key, the zones whose created rows load it and how many rows each.</param>
 internal sealed record ShadowkeyMenuContext(
     IReadOnlyList<ShadowkeyParsedScript> Scripts, IReadOnlySet<string> Keys, IReadOnlyList<string>? English,
-    IReadOnlyList<string> ZoneStems, Dictionary<string, List<ShadowkeyScriptZoneRows>> Rows);
+    IReadOnlyList<string> ZoneStems, Dictionary<string, List<ShadowkeyScriptZoneRows>> Rows)
+{
+    /// <summary>
+    ///     Per script key, per zone in visit order, the created rows that load it counted by the entities.txt kind of each
+    ///     row's entity (-1: the kind is unknown).
+    /// </summary>
+    public Dictionary<string, List<(string Zone, int Kind, int Rows)>> RowKinds { get; init; } =
+        new(StringComparer.Ordinal);
+}
 
 /// <summary>
 ///     The menu records (<c>SMNU</c>) of a Shadowkey (2004, N-Gage) application directory: one per script that adds an
@@ -27,12 +35,18 @@ internal sealed record ShadowkeyMenuContext(
 ///     docs/formats/reference/shadowkey.md.
 ///     <para>
 ///         Fields, in this order: <c>Script</c> (the relative path as the install spells it), <c>Summary</c>,
-///         <c>Basis</c> (which facts of the rule hold), <c>Lines</c> (the members in print order with their variants,
-///         items and effects), <c>Conditions</c> (per variant with a head, each stored head with its keyword's line),
-///         <c>Items</c> (one line per item), <c>CallsByName</c>, <c>Notes</c> (when any) and <c>Reading</c>
-///         (<see cref="ReadingSentence" />). A multi-line field is its lines joined with a line feed. Every line number
-///         counts CR LF, LF and a lone CR each as one line end. The FULL name is the first item text in print order,
-///         else the relative path.
+///         <c>Basis</c> (which facts of the rule hold), <c>Openers</c> (how many OpenMenu calls name the script, from how
+///         many scripts), <c>Lines</c> (the members in print order with their variants, items and effects), then, each
+///         when it has a line, <c>OpenedBy</c> (each OpenMenu call: caller, member, line, receiver, the caller's facts
+///         and the stored heads around the call), <c>OpenerNames</c> (each opener's receiver-less SetUseText and SetName
+///         call statements of Init), <c>Where</c> (the rows that load an opener, by zone and entities.txt kind),
+///         <c>AlsoNamedBy</c> (the CreateMenu and SetPrevMenu calls), <c>NamedInSkippedTokens</c> and
+///         <c>NamedByNothing</c> (<see cref="NamedByNothingSentence" />), the namings found by
+///         <see cref="ShadowkeyMenuOpenings.Find" />; then <c>Conditions</c> (per variant with a head, each stored head
+///         with its keyword's line), <c>Items</c> (one line per item), <c>CallsByName</c>, <c>Notes</c> (when any) and
+///         <c>Reading</c> (<see cref="ReadingSentence" />). A multi-line field is its lines joined with a line feed.
+///         Every line number counts CR LF, LF and a lone CR each as one line end. The FULL name is the first item text in
+///         print order, else the relative path.
 ///     </para>
 ///     <para>
 ///         Bounds: <c>Lines</c>, <c>Conditions</c> and <c>Items</c> hold at most <see cref="MaximumFieldCharacters" />
@@ -40,7 +54,10 @@ internal sealed record ShadowkeyMenuContext(
 ///         <see cref="MaximumHeadCharacters" /> is named by its length; the records together keep at most
 ///         <see cref="MaximumTotalCharacters" /> of those three fields, in key order, and from the first record that would
 ///         pass it each of its three fields says so; <c>CallsByName</c> lists at most <see cref="MaximumCallNames" />
-///         names and <c>Notes</c> at most <see cref="MaximumNoteLines" /> lines, then how many more.
+///         names and <c>Notes</c> at most <see cref="MaximumNoteLines" /> lines, then how many more; <c>OpenedBy</c>,
+///         <c>OpenerNames</c>, <c>AlsoNamedBy</c> and <c>NamedInSkippedTokens</c> at most
+///         <see cref="MaximumListLines" /> lines and <c>Where</c> at most <see cref="MaximumWhereZones" /> zones, then how
+///         many more.
 ///     </para>
 /// </summary>
 internal static class ShadowkeyMenuRecords
@@ -60,9 +77,19 @@ internal static class ShadowkeyMenuRecords
     /// <summary>The most lines Notes holds.</summary>
     public const int MaximumNoteLines = 64;
 
+    /// <summary>The most lines each of OpenedBy, OpenerNames, AlsoNamedBy and NamedInSkippedTokens (and a script record's Opens) holds.</summary>
+    public const int MaximumListLines = 256;
+
+    /// <summary>The most zone lines Where holds.</summary>
+    public const int MaximumWhereZones = 64;
+
     /// <summary>The Reading field of every menu record.</summary>
     public const string ReadingSentence =
-        "BMT's reading of the script's text, not of the game's program. A script has a menu record when its text adds an item, a script names it in OpenMenu, CreateMenu or SetPrevMenu, or it calls MenuBackground, CreatePopupMenu, CreateMenu or SetPrevMenu or has a member named OnDisplay (BMT's rule; Basis names which hold). A page is a member that adds an item; a variant is the outermost block that directly holds one; Init is printed first (else OnDisplay). A text in quotes is the item's string, or the stringtable.eng entry of the item's integer, read as a 0-based id; the lines marked ! (effects) are the statements BMT shows (calls of the player, the level, the opener, the menu calls and the script's own members, and returns); what the game does with either is not read. Lines are counted with CR LF, LF and a lone CR as line ends; where a target names no member of the script, what the game runs is not read.";
+        "BMT's reading of the script's text, not of the game's program. A script has a menu record when its text adds an item, a script names it in OpenMenu, CreateMenu or SetPrevMenu, or it calls MenuBackground, CreatePopupMenu, CreateMenu or SetPrevMenu or has a member named OnDisplay (BMT's rule; Basis names which hold). A page is a member that adds an item; a variant is the outermost block that directly holds one; Init is printed first (else OnDisplay). A text in quotes is the item's string, or the stringtable.eng entry of the item's integer, read as a 0-based id; the lines marked ! (effects) are the statements BMT shows (calls of the player, the level, the opener, the menu calls and the script's own members, and returns); what the game does with either is not read. Lines are counted with CR LF, LF and a lone CR as line ends; where a target names no member of the script, what the game runs is not read. Script names resolve by BMT's rule (runs of \\ and / collapsed to one \\, ASCII case folded, .s appended); the game's rule is not read. A SetUseText text in quotes is the stringtable.eng entry of its integer, read as a 0-based id in the same way; a SetName integer is a 0-based stringtable.eng id by the program reading.";
+
+    /// <summary>The NamedByNothing field of a menu record that no naming call of the install targets.</summary>
+    public const string NamedByNothingSentence =
+        "no script of this install names it in OpenMenu, CreateMenu or SetPrevMenu; whether the program opens it by name is not read";
 
     private const string ScriptField = "Script";
     private const string SummaryField = "Summary";
@@ -73,9 +100,26 @@ internal static class ShadowkeyMenuRecords
     private const string CallsByNameField = "CallsByName";
     private const string NotesField = "Notes";
     private const string ReadingField = "Reading";
+    private const string OpenersField = "Openers";
+    private const string OpenedByField = "OpenedBy";
+    private const string OpenerNamesField = "OpenerNames";
+    private const string WhereField = "Where";
+    private const string AlsoNamedByField = "AlsoNamedBy";
+    private const string NamedInSkippedTokensField = "NamedInSkippedTokens";
+    private const string NamedByNothingField = "NamedByNothing";
     private const string MenuSuffix = "_Menu";
     private const string OnDisplayName = "OnDisplay";
     private const string ReturnName = "return";
+    private const string InitName = "Init";
+    private const string SetNameName = "SetName";
+    private const string SetUseTextName = "SetUseText";
+
+    /// <summary>The entities.txt kind of a row whose id the table lacks, or of every row when the install ships no table.</summary>
+    internal const int UnknownKind = -1;
+
+    // SetName takes a 0-based stringtable.eng id, and an entity that is never named keeps string 14 "Unnamed": the
+    // program's reading in docs/formats/reference/shadowkey.md line 120.
+    private const string UnnamedSuffix = " (an entity keeps string 14 \"Unnamed\" when Init sets no name)";
 
     private const string NotKeptSentence =
         "(not kept: the menu records' 8388608-character budget is spent; the script record holds the source)";
@@ -100,11 +144,12 @@ internal static class ShadowkeyMenuRecords
     }
 
     /// <summary>
-    ///     Per target key, the naming methods (OpenMenu, CreateMenu, SetPrevMenu) whose calls name it: every call of every
-    ///     kept method, any receiver, in a head or not, closed or not, unstructured methods included, whose first argument
-    ///     is one string that <see cref="ShadowkeyMenuNames.Resolve" /> finds among the keys. This method holds the naming
-    ///     rule: the record set, Basis and <see cref="NamedKeys" /> all read it, so a later change of the rule replaces
-    ///     this body.
+    ///     Per target key, the naming methods (OpenMenu, CreateMenu, SetPrevMenu) whose calls name it: the namings of
+    ///     <see cref="ShadowkeyMenuOpenings.Find" /> that lie in a kept method (every call of every kept method, any
+    ///     receiver, in a head or not, closed or not, unstructured methods included, whose first argument is one string)
+    ///     and whose name <see cref="ShadowkeyMenuNames.Resolve" /> finds among the keys. This method holds the naming
+    ///     rule: the record set and Basis (through <see cref="MethodsByTarget" />, the same body) and
+    ///     <see cref="NamedKeys" /> all read it, so a later change of the rule replaces this body.
     /// </summary>
     /// <param name="scripts">The parsed scripts.</param>
     /// <param name="keys">The keys of the install's script index.</param>
@@ -115,33 +160,33 @@ internal static class ShadowkeyMenuRecords
     {
         ArgumentNullException.ThrowIfNull(scripts);
         ArgumentNullException.ThrowIfNull(keys);
-        var namings = new Dictionary<string, HashSet<string>>(StringComparer.Ordinal);
-        foreach (var script in scripts)
+        return MethodsByTarget(ShadowkeyMenuOpenings.Find(scripts, keys, cancellationToken));
+    }
+
+    /// <summary>
+    ///     The lines joined by line feeds, null when there is none; past <paramref name="maximum" /> lines, the first
+    ///     <paramref name="maximum" /> and a last line <c>... and N more</c> followed by <paramref name="unit" />.
+    /// </summary>
+    /// <param name="lines">The lines.</param>
+    /// <param name="maximum">The most lines shown.</param>
+    /// <param name="unit">What the count line appends after <c>more</c> (empty, or <c> zones</c>).</param>
+    /// <returns>The field, or null.</returns>
+    internal static string? Bounded(List<string> lines, int maximum, string unit)
+    {
+        ArgumentNullException.ThrowIfNull(lines);
+        ArgumentNullException.ThrowIfNull(unit);
+        if (lines.Count == 0)
         {
-            cancellationToken.ThrowIfCancellationRequested();
-            foreach (var method in script.Script.Methods)
-            {
-                foreach (var call in method.Calls)
-                {
-                    if (!IsNamingMethod(call.Method) || call.Arguments.Count == 0 ||
-                        call.Arguments[0].Kind != ShadowkeySimkinArgumentKind.String ||
-                        ShadowkeyMenuNames.Resolve(call.Arguments[0].Text, keys) is not { } target)
-                    {
-                        continue;
-                    }
-
-                    if (!namings.TryGetValue(target, out var methods))
-                    {
-                        methods = new HashSet<string>(StringComparer.Ordinal);
-                        namings.Add(target, methods);
-                    }
-
-                    methods.Add(call.Method);
-                }
-            }
+            return null;
         }
 
-        return namings;
+        if (lines.Count <= maximum)
+        {
+            return string.Join("\n", lines);
+        }
+
+        return string.Join("\n", lines.Take(maximum)) + string.Create(CultureInfo.InvariantCulture,
+            $"\n... and {lines.Count - maximum} more{unit}");
     }
 
     /// <summary>The keys some naming call names: the key set of <see cref="NamingsByTarget" />, never a rule of its own.</summary>
@@ -176,10 +221,11 @@ internal static class ShadowkeyMenuRecords
         ArgumentOutOfRangeException.ThrowIfNegative(maximumTotalCharacters);
         cancellationToken.ThrowIfCancellationRequested();
 
-        var namings = NamingsByTarget(context.Scripts, context.Keys, cancellationToken);
-        var records = new List<GenericEsmRecord>();
-        var kept = 0L;
-        var spent = false;
+        // One find: the record set and Basis read its methods per target, the naming fields its namings.
+        var found = ShadowkeyMenuOpenings.Find(context.Scripts, context.Keys, cancellationToken);
+        var namings = MethodsByTarget(found);
+        var candidates = new List<MenuCandidate>();
+        var menuKeys = new HashSet<string>(StringComparer.Ordinal);
         foreach (var script in context.Scripts)
         {
             cancellationToken.ThrowIfCancellationRequested();
@@ -193,6 +239,20 @@ internal static class ShadowkeyMenuRecords
                 continue;
             }
 
+            candidates.Add(new MenuCandidate(script, addsItems, namedBy, markers, onDisplay));
+            menuKeys.Add(script.Key);
+        }
+
+        // The second pass: a caller's facts need the whole record set ("has a menu record").
+        var facts = new NamingFacts(context, found, menuKeys);
+        var records = new List<GenericEsmRecord>(candidates.Count);
+        var kept = 0L;
+        var spent = false;
+        foreach (var candidate in candidates)
+        {
+            cancellationToken.ThrowIfCancellationRequested();
+            var script = candidate.Script;
+            var named = facts.Of(script.Key);
             var menu = ShadowkeyMenuReader.Read(script, context.English, cancellationToken);
             var lines = Field(LinesOf(menu, context.English)) ?? string.Empty;
             var conditions = Field(ConditionsOf(menu));
@@ -214,9 +274,11 @@ internal static class ShadowkeyMenuRecords
             {
                 [ScriptField] = script.RelativePath,
                 [SummaryField] = SummaryOf(menu, script.Script.Methods.Count),
-                [BasisField] = BasisOf(addsItems, namedBy, markers, onDisplay),
+                [BasisField] = BasisOf(candidate.AddsItems, candidate.NamedBy, candidate.Markers, candidate.OnDisplay),
+                [OpenersField] = OpenersOf(named.Openings),
                 [LinesField] = lines
             };
+            facts.AddFields(fields, named);
             if (conditions is not null)
             {
                 fields[ConditionsField] = conditions;
@@ -731,17 +793,51 @@ internal static class ShadowkeyMenuRecords
         return ShadowkeyMenuNames.MarkerCalls.Where(found.Contains).ToList();
     }
 
-    private static bool IsNamingMethod(string method)
+    /// <summary>
+    ///     Per target key, the names of the methods of the namings that lie in a kept method and resolve (the naming rule
+    ///     of <see cref="NamingsByTarget" />).
+    /// </summary>
+    private static Dictionary<string, HashSet<string>> MethodsByTarget(List<ShadowkeyMenuNaming> namings)
     {
-        foreach (var name in ShadowkeyMenuNames.NamingMethods)
+        var methods = new Dictionary<string, HashSet<string>>(StringComparer.Ordinal);
+        foreach (var naming in namings)
         {
-            if (string.Equals(name, method, StringComparison.Ordinal))
+            if (naming.InSkippedTokens || naming.Target is not { } target)
             {
-                return true;
+                continue;
             }
+
+            if (!methods.TryGetValue(target, out var names))
+            {
+                names = new HashSet<string>(StringComparer.Ordinal);
+                methods.Add(target, names);
+            }
+
+            names.Add(ShadowkeyMenuOpenings.NameOf(naming.Method));
         }
 
-        return false;
+        return methods;
+    }
+
+    /// <summary>
+    ///     The Openers field: <c>1 opening call: {caller} {member}</c>, <c>{n} opening calls in {m} scripts (see
+    ///     OpenedBy)</c>, or <c>no opening call in this install's scripts</c>.
+    /// </summary>
+    private static string OpenersOf(List<ShadowkeyMenuNaming> openings)
+    {
+        if (openings.Count == 0)
+        {
+            return "no opening call in this install's scripts";
+        }
+
+        if (openings.Count == 1)
+        {
+            return "1 opening call: " + openings[0].Caller + " " + openings[0].Member;
+        }
+
+        var callers = openings.Select(static naming => naming.Caller).Distinct(StringComparer.Ordinal).Count();
+        return string.Create(CultureInfo.InvariantCulture,
+            $"{openings.Count} opening calls in {callers} {ShadowkeyMenuReader.Plural(callers, "script", "scripts")} (see OpenedBy)");
     }
 
     /// <summary>
@@ -883,5 +979,384 @@ internal static class ShadowkeyMenuRecords
     {
         return string.Create(CultureInfo.InvariantCulture,
             $"... {rest} more {ShadowkeyMenuReader.Plural(rest, "line", "lines")} not shown (the field's 65536-character budget; the script record holds the source)");
+    }
+
+    /// <summary>A script the menu rule keeps, with the facts its Basis states.</summary>
+    private sealed record MenuCandidate(
+        ShadowkeyParsedScript Script, bool AddsItems, HashSet<string>? NamedBy, List<string> Markers, bool OnDisplay);
+
+    /// <summary>
+    ///     The namings of one target, each list by caller key (ordinal) then line: its OpenMenu calls in kept methods, its
+    ///     CreateMenu and SetPrevMenu calls in kept methods, its calls in skipped tokens; and whether no naming targets it.
+    /// </summary>
+    private sealed record TargetNamings(
+        List<ShadowkeyMenuNaming> Openings, List<ShadowkeyMenuNaming> Others, List<ShadowkeyMenuNaming> Skipped,
+        bool None);
+
+    /// <summary>
+    ///     The naming fields of one install's menu records: the namings indexed by target, the menu record set, the zones'
+    ///     root scripts and visit order, the parsed scripts by key, and the context's rows.
+    /// </summary>
+    private sealed class NamingFacts
+    {
+        private readonly ShadowkeyMenuContext _context;
+        private readonly HashSet<string> _menuKeys;
+        private readonly Dictionary<string, List<ShadowkeyMenuNaming>> _byTarget = new(StringComparer.Ordinal);
+        private readonly Dictionary<string, string> _zoneRoots = new(StringComparer.Ordinal);
+        private readonly Dictionary<string, int> _zoneOrder = new(StringComparer.Ordinal);
+        private readonly Dictionary<string, ShadowkeyParsedScript> _scripts = new(StringComparer.Ordinal);
+
+        public NamingFacts(ShadowkeyMenuContext context, List<ShadowkeyMenuNaming> namings, HashSet<string> menuKeys)
+        {
+            _context = context;
+            _menuKeys = menuKeys;
+            foreach (var naming in namings)
+            {
+                if (naming.Target is not { } target)
+                {
+                    continue;
+                }
+
+                if (!_byTarget.TryGetValue(target, out var own))
+                {
+                    own = [];
+                    _byTarget.Add(target, own);
+                }
+
+                own.Add(naming);
+            }
+
+            for (var z = 0; z < context.ZoneStems.Count; z++)
+            {
+                var stem = context.ZoneStems[z];
+                _zoneOrder.TryAdd(stem, z);
+                _zoneRoots.TryAdd(ShadowkeyScriptFiles.Normalize(stem + ".s"), stem);
+            }
+
+            foreach (var script in context.Scripts)
+            {
+                _scripts.TryAdd(script.Key, script);
+            }
+        }
+
+        /// <summary>The namings that target <paramref name="key" />.</summary>
+        public TargetNamings Of(string key)
+        {
+            var openings = new List<ShadowkeyMenuNaming>();
+            var others = new List<ShadowkeyMenuNaming>();
+            var skipped = new List<ShadowkeyMenuNaming>();
+            if (!_byTarget.TryGetValue(key, out var all))
+            {
+                return new TargetNamings(openings, others, skipped, true);
+            }
+
+            foreach (var naming in all.OrderBy(static naming => naming.Caller, StringComparer.Ordinal)
+                         .ThenBy(static naming => naming.Line))
+            {
+                if (naming.InSkippedTokens)
+                {
+                    skipped.Add(naming);
+                }
+                else if (naming.Method == ShadowkeyMenuNamingMethod.OpenMenu)
+                {
+                    openings.Add(naming);
+                }
+                else
+                {
+                    others.Add(naming);
+                }
+            }
+
+            return new TargetNamings(openings, others, skipped, false);
+        }
+
+        /// <summary>
+        ///     Adds OpenedBy, OpenerNames and Where (when an OpenMenu call names the script), AlsoNamedBy,
+        ///     NamedInSkippedTokens and NamedByNothing, each when it has a line.
+        /// </summary>
+        public void AddFields(Dictionary<string, object?> fields, TargetNamings named)
+        {
+            if (Bounded(named.Openings.Select(OpenedByLine).ToList(), MaximumListLines, string.Empty) is { } openedBy)
+            {
+                fields[OpenedByField] = openedBy;
+                if (Bounded(OpenerNamesOf(named.Openings), MaximumListLines, string.Empty) is { } names)
+                {
+                    fields[OpenerNamesField] = names;
+                }
+
+                if (Bounded(WhereOf(named.Openings), MaximumWhereZones, " zones") is { } where)
+                {
+                    fields[WhereField] = where;
+                }
+            }
+
+            if (Bounded(named.Others.Select(AlsoNamedByLine).ToList(), MaximumListLines, string.Empty) is { } also)
+            {
+                fields[AlsoNamedByField] = also;
+            }
+
+            if (Bounded(named.Skipped.Select(SkippedLine).ToList(), MaximumListLines, string.Empty) is { } skipped)
+            {
+                fields[NamedInSkippedTokensField] = skipped;
+            }
+
+            if (named.None)
+            {
+                fields[NamedByNothingField] = NamedByNothingSentence;
+            }
+        }
+
+        private static string AlsoNamedByLine(ShadowkeyMenuNaming naming)
+        {
+            return naming.Caller + ", " + naming.Member +
+                   string.Create(CultureInfo.InvariantCulture, $" line {naming.Line}: ") +
+                   ShadowkeyMenuOpenings.NameOf(naming.Method) + "(" + Quote(naming.NameAsRead) + ")";
+        }
+
+        private static string SkippedLine(ShadowkeyMenuNaming naming)
+        {
+            return naming.Caller + string.Create(CultureInfo.InvariantCulture,
+                $" line {naming.Line}: OpenMenu in tokens BMT's reader skipped (see that script's Skipped)");
+        }
+
+        /// <summary>
+        ///     One OpenedBy line: <c>{caller}, {member} line {L}</c>, <c> ({receiver}.OpenMenu)</c> when there is a
+        ///     receiver, <c>: </c> and the caller's facts, then the heads around the call or that its member is unstructured.
+        /// </summary>
+        private string OpenedByLine(ShadowkeyMenuNaming naming)
+        {
+            var builder = new StringBuilder();
+            builder.Append(naming.Caller).Append(", ").Append(naming.Member)
+                .Append(CultureInfo.InvariantCulture, $" line {naming.Line}");
+            if (naming.Receiver.Length > 0)
+            {
+                builder.Append(" (").Append(ShadowkeySimkinLines.Escape(naming.Receiver)).Append(".OpenMenu)");
+            }
+
+            builder.Append(": ").Append(CallerFacts(naming.Caller));
+            if (naming.InUnstructuredMember)
+            {
+                builder.Append("; within an unstructured member (see its script record)");
+            }
+            else if (naming.Heads.Count > 0)
+            {
+                builder.Append("; within ").Append(string.Join("; ", naming.Heads.Select(HeaderPart)));
+            }
+
+            return builder.ToString();
+        }
+
+        /// <summary>
+        ///     The facts of a caller, joined by "; ": <c>zone {stem}'s root script</c>, <c>has a menu record</c>, then
+        ///     <c>loaded by {n} rows</c> or <c>loaded by no row</c>.
+        /// </summary>
+        private string CallerFacts(string caller)
+        {
+            var parts = new List<string>(3);
+            if (_zoneRoots.TryGetValue(caller, out var stem))
+            {
+                parts.Add("zone " + stem + "'s root script");
+            }
+
+            if (_menuKeys.Contains(caller))
+            {
+                parts.Add("has a menu record");
+            }
+
+            var rows = RowsOf(caller);
+            parts.Add(rows == 0
+                ? "loaded by no row"
+                : string.Create(CultureInfo.InvariantCulture,
+                    $"loaded by {rows} {ShadowkeyMenuReader.Plural(rows, "row", "rows")}"));
+            return string.Join("; ", parts);
+        }
+
+        private int RowsOf(string caller)
+        {
+            return _context.Rows.TryGetValue(caller, out var zones) ? zones.Sum(static zone => zone.Rows) : 0;
+        }
+
+        /// <summary>One OpenerNames line per distinct caller, in the openings' order.</summary>
+        private List<string> OpenerNamesOf(List<ShadowkeyMenuNaming> openings)
+        {
+            var lines = new List<string>();
+            var seen = new HashSet<string>(StringComparer.Ordinal);
+            foreach (var naming in openings)
+            {
+                if (seen.Add(naming.Caller))
+                {
+                    lines.Add(OpenerNamesLine(naming.Caller));
+                }
+            }
+
+            return lines;
+        }
+
+        /// <summary>
+        ///     <c>{caller}: </c> and the receiver-less SetUseText and SetName call statements of the caller's Init (the first
+        ///     kept method of that name without case, as <see cref="ShadowkeySimkinScript.Method" /> finds it), in source
+        ///     order; of an unstructured Init, its receiver-less SetUseText and SetName calls as the reader lists them;
+        ///     else <c>no SetName or SetUseText in Init</c> or <c>no Init</c>; then the row default when it applies.
+        /// </summary>
+        private string OpenerNamesLine(string caller)
+        {
+            var builder = new StringBuilder(caller).Append(": ");
+            var setsName = false;
+            if (!_scripts.TryGetValue(caller, out var script) || IndexOfInit(script) is not { } index)
+            {
+                builder.Append("no Init");
+            }
+            else
+            {
+                var method = script.Script.Methods[index];
+                var body = index < script.Bodies.Count ? script.Bodies[index] : null;
+                var parts = new List<string>();
+                if (body is { Unstructured: null } cut)
+                {
+                    foreach (var statement in cut.Statements)
+                    {
+                        if (statement.Kind == ShadowkeySimkinStatementKind.Call && statement.CallOrdinal is { } call &&
+                            call >= 0 && call < method.Calls.Count)
+                        {
+                            setsName |= AddNamePart(parts, script, method, call);
+                        }
+                    }
+                }
+                else
+                {
+                    for (var call = 0; call < method.Calls.Count; call++)
+                    {
+                        setsName |= AddNamePart(parts, script, method, call);
+                    }
+                }
+
+                builder.Append(parts.Count == 0 ? "no SetName or SetUseText in Init" : string.Join("; ", parts));
+                if (body is { Unstructured: not null })
+                {
+                    builder.Append(" (Init is unstructured)");
+                }
+            }
+
+            if (!setsName && RowsOf(caller) > 0)
+            {
+                builder.Append(UnnamedSuffix);
+            }
+
+            return builder.ToString();
+        }
+
+        /// <summary>
+        ///     Adds <c>{Method}({arguments})</c>, the text of an integer first argument within the table in quotes, the
+        ///     call's line and <c>, conditional</c> when the reader marks it so, for a receiver-less SetUseText or SetName
+        ///     call; returns whether the call is a SetName.
+        /// </summary>
+        private bool AddNamePart(List<string> parts, ShadowkeyParsedScript script, ShadowkeySimkinMethod method, int c)
+        {
+            var call = method.Calls[c];
+            var isSetName = string.Equals(call.Method, SetNameName, StringComparison.Ordinal);
+            if (call.Receiver.Length > 0 ||
+                (!isSetName && !string.Equals(call.Method, SetUseTextName, StringComparison.Ordinal)))
+            {
+                return false;
+            }
+
+            var arguments = string.Join(", ", call.Arguments);
+            var builder = new StringBuilder(call.Method).Append('(')
+                .Append(ShadowkeySimkinLines.OneLine(arguments, 0, arguments.Length)).Append(')');
+            if (call.Arguments.Count > 0 && call.Arguments[0] is { Kind: ShadowkeySimkinArgumentKind.Integer } first &&
+                first.Value is >= 0 and <= int.MaxValue && TextOf(_context.English, (int)first.Value) is { } text)
+            {
+                builder.Append(' ').Append(Quote(text));
+            }
+
+            builder.Append(CultureInfo.InvariantCulture, $", line {ShadowkeyMenuOpenings.LineOfCall(script, method, c)}");
+            if (call.IsConditional)
+            {
+                builder.Append(", conditional");
+            }
+
+            parts.Add(builder.ToString());
+            return isSetName;
+        }
+
+        /// <summary>
+        ///     The Where lines: the rows that load any caller of the openings (each caller once), per zone in visit order,
+        ///     the kinds ascending; <c>no row loads an opener</c> when there is none.
+        /// </summary>
+        private List<string> WhereOf(List<ShadowkeyMenuNaming> openings)
+        {
+            var zones = new Dictionary<string, SortedDictionary<int, int>>(StringComparer.Ordinal);
+            var callers = new HashSet<string>(StringComparer.Ordinal);
+            foreach (var naming in openings)
+            {
+                if (!callers.Add(naming.Caller) || !_context.RowKinds.TryGetValue(naming.Caller, out var rows))
+                {
+                    continue;
+                }
+
+                foreach (var (zone, kind, count) in rows)
+                {
+                    if (!zones.TryGetValue(zone, out var kinds))
+                    {
+                        kinds = new SortedDictionary<int, int>();
+                        zones.Add(zone, kinds);
+                    }
+
+                    kinds[kind] = kinds.GetValueOrDefault(kind) + count;
+                }
+            }
+
+            if (zones.Count == 0)
+            {
+                return ["no row loads an opener"];
+            }
+
+            return zones.OrderBy(pair => _zoneOrder.GetValueOrDefault(pair.Key, int.MaxValue))
+                .ThenBy(static pair => pair.Key, StringComparer.Ordinal)
+                .Select(static pair => WhereLine(pair.Key, pair.Value))
+                .ToList();
+        }
+
+        /// <summary><c>{zone}: {n} rows (entity kind {k} x{c}, kind {k2} x{c2})</c>, or <c>(entity kind {k})</c> when one kind holds them all.</summary>
+        private static string WhereLine(string zone, SortedDictionary<int, int> kinds)
+        {
+            var culture = CultureInfo.InvariantCulture;
+            var rows = kinds.Values.Sum();
+            var builder = new StringBuilder(zone);
+            builder.Append(culture, $": {rows} {ShadowkeyMenuReader.Plural(rows, "row", "rows")} (");
+            var first = true;
+            foreach (var (kind, count) in kinds)
+            {
+                builder.Append(first ? "entity kind " : ", kind ").Append(KindText(kind));
+                if (kinds.Count > 1)
+                {
+                    builder.Append(culture, $" x{count}");
+                }
+
+                first = false;
+            }
+
+            return builder.Append(')').ToString();
+        }
+
+        private static string KindText(int kind)
+        {
+            return kind == UnknownKind ? "?" : kind.ToString(CultureInfo.InvariantCulture);
+        }
+
+        /// <summary>The index of the first kept method named Init, compared without case; null when there is none.</summary>
+        private static int? IndexOfInit(ShadowkeyParsedScript script)
+        {
+            var methods = script.Script.Methods;
+            for (var m = 0; m < methods.Count; m++)
+            {
+                if (string.Equals(methods[m].Name, InitName, StringComparison.OrdinalIgnoreCase))
+                {
+                    return m;
+                }
+            }
+
+            return null;
+        }
     }
 }

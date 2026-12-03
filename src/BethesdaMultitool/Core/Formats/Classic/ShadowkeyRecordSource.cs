@@ -383,7 +383,10 @@ internal static class ShadowkeyRecordSource
         }
 
         var keys = scripts.Select(static script => script.Key).ToHashSet(StringComparer.Ordinal);
-        var context = new ShadowkeyMenuContext(parsed, keys, english, zones, tables.ScriptRows);
+        var context = new ShadowkeyMenuContext(parsed, keys, english, zones, tables.ScriptRows)
+        {
+            RowKinds = tables.ScriptRowKinds
+        };
         foreach (var record in ShadowkeyMenuRecords.Build(context, cancellationToken))
         {
             Add(records, seen, record);
@@ -1216,16 +1219,29 @@ internal static class ShadowkeyRecordSource
         /// </summary>
         public Dictionary<string, List<ShadowkeyScriptZoneRows>> ScriptRows { get; } = new(StringComparer.Ordinal);
 
-        /// <summary>Folds one zone's created rows that load a script into <see cref="ScriptRows" />.</summary>
+        /// <summary>
+        ///     Per script key, per zone in visit order, the created rows that load it counted by the entities.txt kind of
+        ///     each row's entity (-1 when the table lacks the id or the install ships no table).
+        /// </summary>
+        public Dictionary<string, List<(string Zone, int Kind, int Rows)>> ScriptRowKinds { get; } =
+            new(StringComparer.Ordinal);
+
+        /// <summary>
+        ///     Folds one zone's created rows that load a script into <see cref="ScriptRows" /> and, by the kind of each
+        ///     row's entity, into <see cref="ScriptRowKinds" />.
+        /// </summary>
         public void CountScriptRows(string stem, IReadOnlyList<ShadowkeyEntity> placements)
         {
             var counts = new Dictionary<string, int>(StringComparer.Ordinal);
+            var kinds = new Dictionary<(string Key, int Kind), int>();
             foreach (var placement in placements)
             {
                 if (unchecked((int)placement.EntityId) > 1 && ShadowkeyScriptFiles.LoadsScript(placement.Script))
                 {
                     var key = ShadowkeyScriptFiles.Normalize(placement.Script);
                     counts[key] = counts.GetValueOrDefault(key) + 1;
+                    var kind = Entities?.Find(placement.EntityId)?.Kind ?? ShadowkeyMenuRecords.UnknownKind;
+                    kinds[(key, kind)] = kinds.GetValueOrDefault((key, kind)) + 1;
                 }
             }
 
@@ -1238,6 +1254,18 @@ internal static class ShadowkeyRecordSource
                 }
 
                 zones.Add(new ShadowkeyScriptZoneRows(stem, rows));
+            }
+
+            foreach (var ((key, kind), rows) in kinds.OrderBy(static pair => pair.Key.Key, StringComparer.Ordinal)
+                         .ThenBy(static pair => pair.Key.Kind))
+            {
+                if (!ScriptRowKinds.TryGetValue(key, out var zones))
+                {
+                    zones = [];
+                    ScriptRowKinds.Add(key, zones);
+                }
+
+                zones.Add((stem, kind, rows));
             }
         }
 

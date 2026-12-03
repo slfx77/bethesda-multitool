@@ -45,6 +45,7 @@ public sealed class ShadowkeyScriptRecordsTests : IDisposable
         "Members",
         "Skipped",
         "ReaderNotes",
+        "Opens",
         "PlacementsLoading",
         "ZonesLoading",
         "OtherSpellings",

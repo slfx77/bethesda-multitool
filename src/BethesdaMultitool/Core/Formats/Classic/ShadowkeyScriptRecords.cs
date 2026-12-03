@@ -26,7 +26,7 @@ internal sealed record ShadowkeyScriptZoneRows(string Zone, int Rows);
 ///         before its last backslash, or <c>(root)</c>), <c>Bytes</c> (long: the bytes read, else the listed size),
 ///         <c>LineEndings</c> (<see cref="DescribeLineEndings" />, when the bytes were read), then <c>Reader</c>,
 ///         <c>Members</c>, <c>Skipped</c> and <c>ReaderNotes</c> (<see cref="ShadowkeyScriptReaderFields" />, when the
-///         bytes were read), <c>PlacementsLoading</c>
+///         bytes were read), <c>Opens</c> (its naming calls, <see cref="ShadowkeyMenuOpenings" />), <c>PlacementsLoading</c>
 ///         (int: the created rows of every zone that load the file), <c>ZonesLoading</c> (per zone, its stem and its
 ///         rows, in the order the zones are visited, when there is a row), <c>OtherSpellings</c> (the later spellings of
 ///         the key, which get no record, when there is one), then <c>Source</c> (the bytes as Latin-1, unchanged: no line
@@ -53,6 +53,7 @@ internal static class ShadowkeyScriptRecords
     private const string FolderField = "Folder";
     private const string BytesField = "Bytes";
     private const string LineEndingsField = "LineEndings";
+    private const string OpensField = "Opens";
     private const string PlacementsLoadingField = "PlacementsLoading";
     private const string ZonesLoadingField = "ZonesLoading";
     private const string OtherSpellingsField = "OtherSpellings";
@@ -199,6 +200,7 @@ internal static class ShadowkeyScriptRecords
         cancellationToken.ThrowIfCancellationRequested();
 
         var records = new List<GenericEsmRecord>(scripts.Count);
+        var keys = scripts.Select(static s => s.Key).ToHashSet(StringComparer.Ordinal);
         var keptBytes = 0L;
         var totalPassed = false;
         foreach (var script in scripts)
@@ -219,7 +221,7 @@ internal static class ShadowkeyScriptRecords
                 }
             }
 
-            records.Add(BuildRecord(script, rows, bytes, omitted, out var parsedScript, cancellationToken));
+            records.Add(BuildRecord(script, rows, keys, bytes, omitted, out var parsedScript, cancellationToken));
             if (parsed is not null && parsedScript is not null)
             {
                 parsed.Add(parsedScript);
@@ -257,6 +259,7 @@ internal static class ShadowkeyScriptRecords
     private static GenericEsmRecord BuildRecord(
         ShadowkeyScriptFile script,
         Dictionary<string, List<ShadowkeyScriptZoneRows>> rows,
+        HashSet<string> keys,
         byte[]? bytes,
         string? omitted,
         out ShadowkeyParsedScript? parsedScript,
@@ -288,6 +291,10 @@ internal static class ShadowkeyScriptRecords
                 Bodies = bodies
             };
             ShadowkeyScriptReaderFields.Add(fields, parsedScript, cancellationToken);
+            if (OpensOf(parsedScript, keys, cancellationToken) is { } opens)
+            {
+                fields[OpensField] = opens;
+            }
         }
 
         var placements = 0;
@@ -327,6 +334,34 @@ internal static class ShadowkeyScriptRecords
             FullName = script.RelativePath,
             Fields = fields
         };
+    }
+
+    /// <summary>
+    ///     The Opens field: the script's naming calls (<see cref="ShadowkeyMenuOpenings.Find" />) in line order,
+    ///     <c>{member} line {L}: {Method}("{name}") -> {key}</c>, or for a call in tokens the reader skipped
+    ///     <c>line {L}, in tokens BMT's reader skipped: OpenMenu("{name}") -> {key}</c>, the key being
+    ///     <c>no script of this name (BMT's name rule)</c> when no file has it; at most
+    ///     <see cref="ShadowkeyMenuRecords.MaximumListLines" /> lines, then how many more; null when there is none.
+    /// </summary>
+    private static string? OpensOf(ShadowkeyParsedScript script, HashSet<string> keys,
+        CancellationToken cancellationToken)
+    {
+        var lines = ShadowkeyMenuOpenings.Find([script], keys, cancellationToken)
+            .OrderBy(static naming => naming.Line)
+            .Select(OpensLine)
+            .ToList();
+        return ShadowkeyMenuRecords.Bounded(lines, ShadowkeyMenuRecords.MaximumListLines, string.Empty);
+    }
+
+    private static string OpensLine(ShadowkeyMenuNaming naming)
+    {
+        var named = "(\"" + ShadowkeySimkinLines.Escape(naming.NameAsRead) + "\") -> " +
+                    (naming.Target ?? "no script of this name (BMT's name rule)");
+        return naming.InSkippedTokens
+            ? string.Create(CultureInfo.InvariantCulture, $"line {naming.Line}, in tokens BMT's reader skipped: OpenMenu") +
+              named
+            : naming.Member + string.Create(CultureInfo.InvariantCulture, $" line {naming.Line}: ") +
+              ShadowkeyMenuOpenings.NameOf(naming.Method) + named;
     }
 
     /// <summary>The part of a relative path before its last backslash, or <c>(root)</c>.</summary>

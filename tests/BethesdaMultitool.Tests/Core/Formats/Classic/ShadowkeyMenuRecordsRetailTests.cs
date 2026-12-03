@@ -72,7 +72,7 @@ public sealed class ShadowkeyMenuRecordsRetailTests
     ];
 
     /// <summary>The fields whose whole text is the record's own wording.</summary>
-    private static readonly string[] OwnFields = ["Summary", "Basis", "Reading", "Notes"];
+    private static readonly string[] OwnFields = ["Summary", "Basis", "Reading", "Notes", "NamedByNothing"];
 
     /// <summary>The fields the budgets cut.</summary>
     private static readonly string[] CutFields = ["Lines", "Conditions", "Items"];
@@ -537,9 +537,9 @@ public sealed class ShadowkeyMenuRecordsRetailTests
     }
 
     /// <summary>
-    ///     Over every menu record, the fields Summary, Basis, Reading and Notes whole, and the glue of every Lines line
-    ///     (<see cref="ShadowkeyMenuRecordsTests.Glue" />), hold none of the forbidden words or phrases (the design's
-    ///     section 4). Catches: a record's own wording that names a kind the scripts do not hold.
+    ///     Over every menu record, the fields Summary, Basis, Reading, Notes and NamedByNothing whole, and the glue of
+    ///     every Lines line (<see cref="ShadowkeyMenuRecordsTests.Glue" />), hold none of the forbidden words or phrases
+    ///     (the design's section 4). Catches: a record's own wording that names a kind the scripts do not hold.
     /// </summary>
     [Fact]
     public void NoRecordWordingUsesAForbiddenWord()
