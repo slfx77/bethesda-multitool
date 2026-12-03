@@ -1,4 +1,5 @@
 using System.Globalization;
+using BethesdaMultitool.Core.EsmView.Dialogue;
 using BethesdaMultitool.Core.Formats.Daggerfall;
 using BethesdaMultitool.Core.Formats.Esm.Models;
 using BethesdaMultitool.Core.Games;
@@ -12,12 +13,16 @@ namespace BethesdaMultitool.Tests.Core.Formats.Daggerfall;
 [Trait("Category", TestCategories.BucketB)]
 public sealed class DaggerfallDemoConversationRetailTests
 {
+    // A guild topic's end line: October's handler is not read (the shared line); November's answers with no reply.
+    private const string InTheFile = "This topic has no responses in the file.";
+    private const string NoReply = "The demo's program presents no reply for this topic.";
+
     private static readonly string[] GuildStems = ["N0000002", "N0000003"];
 
     [Theory]
-    [InlineData(@"Builds\The Elder Scrolls II - Daggerfall (1995-10, PC - Demo)\ARENA2", true)]
-    [InlineData(@"Builds\The Elder Scrolls II - Daggerfall (1995-11-9, PC - Demo)\Game\ARENA2", false)]
-    public void EachDemoUsesItsOwnQuestionsAndRegisteredTopics(string arena2, bool hasStartup)
+    [InlineData(@"Builds\The Elder Scrolls II - Daggerfall (1995-10, PC - Demo)\ARENA2", true, InTheFile)]
+    [InlineData(@"Builds\The Elder Scrolls II - Daggerfall (1995-11-9, PC - Demo)\Game\ARENA2", false, NoReply)]
+    public void EachDemoUsesItsOwnQuestionsAndRegisteredTopics(string arena2, bool hasStartup, string endLine)
     {
         ArgumentNullException.ThrowIfNull(arena2);
         BucketBTestGuard.SkipUnlessEnabled();
@@ -35,7 +40,9 @@ public sealed class DaggerfallDemoConversationRetailTests
             Assert.Equal([202, 203, 204, 201], guild.Steps.Select(step => step.MessageId));
             Assert.Equal("Requirements", guild.Steps[0].Label.Resolve(strings));
             var node = Assert.Single(view.Tree.QuestTrees.Values, quest => quest.QuestName == guild.Title);
-            Assert.Contains(node.Topics, topic => topic.TopicName == "Requirements" && topic.InfoChain.Count == 0);
+            var requirements = Assert.Single(node.Topics, topic => topic.TopicName == "Requirements");
+            Assert.Empty(requirements.InfoChain);
+            Assert.Equal(endLine, DialogueEmptyStepLine.Text(requirements, ResponseOrderSource.ScriptWalk, strings));
             Assert.All(guild.Steps, step => Assert.Empty(step.NextMessages));
             Assert.All(guild.Steps, step => Assert.Empty(step.Variants));
         }

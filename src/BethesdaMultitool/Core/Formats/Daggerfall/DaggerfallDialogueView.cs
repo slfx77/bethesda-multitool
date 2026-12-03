@@ -44,6 +44,7 @@ internal sealed class DaggerfallDialogueView(DialogueTreeResult tree, FormIdReso
         var dataRoot = root is null ? null : HostPath.TryResolveExisting(root, "ARENA2");
         var executable = root is null ? null : HostPath.TryResolveExisting(root, "FALL.EXE");
         var emptyKey = "Dialogue_Daggerfall_UnknownRelease";
+        string? noReplyKey = null;
         List<DaggerfallQuestConversation> conversations = [];
         if (dataRoot is not null && Directory.Exists(dataRoot) && executable is not null && File.Exists(executable))
         {
@@ -57,11 +58,15 @@ internal sealed class DaggerfallDialogueView(DialogueTreeResult tree, FormIdReso
                 "0C89487DC2E08F5A811C548D509D873FC7C868C6AB5B191CDCA087CCFF4C1BEA" => DaggerfallQbnBuild.Release107,
                 _ => (DaggerfallQbnBuild?)null
             };
-            if (digest == "46A09D11930E79455839F5BAC3B9EA043D24FF9FE32750BBB0221891767AF975" ||
-                digest == "A80723517F6116E7F9ED9C9E123754874026E480B67EED47151016D5C8F825EA")
+            var november1995 = digest == "A80723517F6116E7F9ED9C9E123754874026E480B67EED47151016D5C8F825EA";
+            if (digest == "46A09D11930E79455839F5BAC3B9EA043D24FF9FE32750BBB0221891767AF975" || november1995)
             {
                 conversations.AddRange(DaggerfallDemoConversations.Read(dataRoot, cancellationToken));
                 emptyKey = "Dialogue_Daggerfall_DemoNoSteps";
+
+                // November's talk window answers a picked registered topic with no reply (its handler 0x24303
+                // returns at 0x24568: DF-QUEST-CONVERSATIONS read/demo1995/GUILD-TOPICS.md); October's is not read.
+                noReplyKey = november1995 ? "Dialogue_Daggerfall_DemoNoReply" : null;
             }
             else if (build is { } known)
             {
@@ -72,14 +77,18 @@ internal sealed class DaggerfallDialogueView(DialogueTreeResult tree, FormIdReso
             }
         }
 
-        var view = Build(conversations, recordIds, strings, cancellationToken);
+        var view = Build(conversations, recordIds, strings, noReplyKey, cancellationToken);
         view.EmptyStatusKey = emptyKey;
         return view;
     }
 
-    /// <summary>Only the projection assigns view IDs. Every destination belongs to the same quest.</summary>
+    /// <summary>
+    ///     Only the projection assigns view IDs. Every destination belongs to the same quest. A named topic with no
+    ///     written line takes <paramref name="noReplyKey" />, when given, as its end line (EmptyStepKey).
+    /// </summary>
     internal static DaggerfallDialogueView Build(List<DaggerfallQuestConversation> conversations,
-        HashSet<uint> questRecordIds, IStringCatalog strings, CancellationToken cancellationToken = default)
+        HashSet<uint> questRecordIds, IStringCatalog strings, string? noReplyKey = null,
+        CancellationToken cancellationToken = default)
     {
         ArgumentNullException.ThrowIfNull(conversations);
         ArgumentNullException.ThrowIfNull(questRecordIds);
@@ -111,7 +120,8 @@ internal sealed class DaggerfallDialogueView(DialogueTreeResult tree, FormIdReso
                     Step = step,
                     RecordId = questRecordIds.Contains(recordId) ? recordId : null,
                     Strings = strings,
-                    Order = listed.Count + 1
+                    Order = listed.Count + 1,
+                    EmptyStepKey = step.Variants.Count == 0 ? noReplyKey : null
                 };
                 var node = new TopicDialogueNode
                 {

@@ -59,7 +59,7 @@ public sealed class DaggerfallDialogueViewTests
         var catalog = ApplicationStrings.Create(CultureInfo.GetCultureInfo("en-US"));
         var recordId = DaggerfallRecordSource.QuestFormId(quest.Stem);
         var view = DaggerfallDialogueView.Build([quest], new HashSet<uint> { recordId }, catalog,
-            TestContext.Current.CancellationToken);
+            cancellationToken: TestContext.Current.CancellationToken);
         var picker = Assert.Single(DialogueQuestTopicIndex.Build(view.Tree, BethesdaGame.Daggerfall).Groups);
         Assert.Equal("A0C00Y00", picker.QuestName);
         var offer = picker.Topics[0].Topic;
@@ -86,6 +86,12 @@ public sealed class DaggerfallDialogueViewTests
         var details = source.Info.Classic!.Details();
         Assert.Contains(details, d => d.LinkFormId == recordId && d.Value == quest.Stem);
         Assert.Contains(details, d => d.Value == "1000");
+        Assert.Contains(details, d => d is { Label: "When", Value: "The quest loads" });
+
+        // A reply's Details name its message only (look 130: the quest link stood under each reply too).
+        var replies = source.ChoiceTopics.Select(t => Assert.Single(
+            DialogueRecordDetailBuilder.BuildTopicDetailRows(t, source, _ => "")));
+        Assert.Equal(["Message number 1002", "Message number 1001"], replies.Select(r => $"{r.Label} {r.Value}"));
         Assert.Equal("2 written alternatives", ClassicDialogueLine.CountLineOf([.. offer.InfoChain.Select(n => n.Info)],
             catalog));
 
@@ -114,7 +120,7 @@ public sealed class DaggerfallDialogueViewTests
         var catalog = ApplicationStrings.Create(CultureInfo.GetCultureInfo("en-US"), pseudoLocalize: true);
         var step = new DaggerfallConversationStep(261, DocumentText.Raw("Authored topic"), [], []);
         var view = DaggerfallDialogueView.Build([new DaggerfallQuestConversation("N0000002", "Guild", [step])],
-            new HashSet<uint>(), catalog, TestContext.Current.CancellationToken);
+            new HashSet<uint>(), catalog, cancellationToken: TestContext.Current.CancellationToken);
         var group = Assert.Single(DialogueQuestTopicIndex.Build(view.Tree, BethesdaGame.Daggerfall).Groups);
         var topic = Assert.Single(group.Topics);
         Assert.Equal("Authored topic", topic.Topic.TopicName);
@@ -122,6 +128,52 @@ public sealed class DaggerfallDialogueViewTests
         Assert.Empty(topic.Topic.InfoChain);
         Assert.False(DialogueStepRules.PlayerSpeaks(topic.Topic, BethesdaGame.Daggerfall));
         Assert.All(topic.Topic.Topic!.Classic!.StepDetails(), d => Assert.Null(d.LinkFormId));
+    }
+
+    /// <summary>
+    ///     Look 130: a 1995 question's Details read "When | State 3 is on", not "When | When state 3 is on". Fails on a
+    ///     value that repeats its label.
+    /// </summary>
+    [Fact]
+    public void ADemoQuestionsWhenRowNamesItsStateOnce()
+    {
+        var catalog = ApplicationStrings.Create(CultureInfo.GetCultureInfo("en-US"));
+        var question = new DaggerfallConversationStep(2004, DocumentText.Resource("Dialogue_Daggerfall_DemoQuestion"),
+            ["Please answer the question?"], [], DocumentText.Resource("Dialogue_Daggerfall_DemoWhenState", 3));
+        var view = DaggerfallDialogueView.Build([new DaggerfallQuestConversation("STARTUP", "STARTUP", [question])],
+            new HashSet<uint>(), catalog, cancellationToken: TestContext.Current.CancellationToken);
+        var topic = Assert.Single(Assert.Single(view.Tree.QuestTrees.Values).Topics);
+
+        var when = Assert.Single(topic.Topic!.Classic!.StepDetails(), d => d.Label == "When");
+        Assert.Equal("State 3 is on", when.Value);
+    }
+
+    /// <summary>
+    ///     Look 130 (nov95): a named topic with no written line ends with the November demo's own sentence when the
+    ///     view is built with its key; built without it (October 1995, whose handler is not read) it keeps the shared
+    ///     "in the file" sentence. A step with a written line never takes the key. Fails on a rule keyed on the
+    ///     missing line alone (October) or on every step.
+    /// </summary>
+    [Fact]
+    public void ANovemberDemoTopicSaysItsProgramPresentsNoReply()
+    {
+        var catalog = ApplicationStrings.Create(CultureInfo.GetCultureInfo("en-US"));
+        DaggerfallConversationStep[] steps =
+        [
+            new(202, DocumentText.Raw("Requirements"), [], []),
+            new(2004, DocumentText.Raw("Question"), ["Please answer the question?"], [])
+        ];
+        var quest = new DaggerfallQuestConversation("N0000002", "N0000002", steps);
+        var november = Assert.Single(DaggerfallDialogueView.Build([quest], new HashSet<uint>(), catalog,
+            "Dialogue_Daggerfall_DemoNoReply", TestContext.Current.CancellationToken).Tree.QuestTrees.Values).Topics;
+        var october = Assert.Single(DaggerfallDialogueView.Build([quest], new HashSet<uint>(), catalog,
+            cancellationToken: TestContext.Current.CancellationToken).Tree.QuestTrees.Values).Topics;
+
+        Assert.Equal("The demo's program presents no reply for this topic.",
+            DialogueEmptyStepLine.Text(november[0], ResponseOrderSource.ScriptWalk, catalog));
+        Assert.Equal("This topic has no responses in the file.",
+            DialogueEmptyStepLine.Text(october[0], ResponseOrderSource.ScriptWalk, catalog));
+        Assert.Null(november[1].Topic!.Classic!.EmptyStepKey);
     }
 
     [Fact]

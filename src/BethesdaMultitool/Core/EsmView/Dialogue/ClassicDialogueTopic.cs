@@ -28,6 +28,13 @@ public abstract class ClassicDialogueTopic
     /// </summary>
     internal int Order { get; init; }
 
+    /// <summary>
+    ///     The resource key of the end line of a step of this topic that holds no row (DialogueEmptyStepLine), or null
+    ///     for the shared sentence: the November 1995 Daggerfall demo's guild topics, which its program answers with no
+    ///     reply (DaggerfallDialogueView.Read).
+    /// </summary>
+    internal string? EmptyStepKey { get; init; }
+
     /// <summary>Whether the player says the topic's prompt when it is entered (DialogueStepRules.PlayerSpeaks).</summary>
     internal abstract bool PlayerSpeaks { get; }
 
