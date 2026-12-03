@@ -678,6 +678,9 @@ internal static class NifModelCoverage
                 }
 
                 break;
+            case NifArrayValue { Items: NifPackedStructArray }:
+                // A packed run holds no Ref or Ptr leaf (NifPackedStructAdmission refuses them).
+                break;
             case NifArrayValue array:
                 foreach (var item in array.Items)
                 {

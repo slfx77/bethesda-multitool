@@ -47,6 +47,11 @@ namespace BethesdaMultitool.Core.Modeling.Nif;
 ///         NiSkinData or the partitions as at the earlier keys.
 ///     </para>
 ///     <para>
+///         The vertex array is decoded by <see cref="NifVertexDataPackedDecoder" /> when the walker kept it packed (every
+///         array of two or more vertices in a little-endian file) and by <see cref="NifVertexDataTreeDecoder" />
+///         otherwise; both fill the same <see cref="NifVertexDataStreams" />, bit for bit.
+///     </para>
+///     <para>
 ///         Corrupt input throws <see cref="InvalidDataException" /> naming the block, field and element: a non-finite
 ///         position (the existing corrupt-input rule), a triangle index at or beyond the vertex count, a field the
 ///         descriptor names that did not decode, a dynamic vertex count that differs from the vertex data's, or a
@@ -88,30 +93,6 @@ internal static class NifSkyrimSeShapeData
     /// <summary>The Fallout 4 shape with three LOD triangle counts (cut-2 package K6; nif.xml defines it for FO4 only).</summary>
     public const string MeshLodTriShapeType = "BSMeshLODTriShape";
 
-    /// <summary>nif.xml VertexAttribute bit 0, Vertex.</summary>
-    public const int VertexBit = 0x001;
-
-    /// <summary>nif.xml VertexAttribute bit 1, UVs.</summary>
-    public const int UvBit = 0x002;
-
-    /// <summary>nif.xml VertexAttribute bit 3, Normals.</summary>
-    public const int NormalBit = 0x008;
-
-    /// <summary>nif.xml VertexAttribute bit 4, Tangents.</summary>
-    public const int TangentBit = 0x010;
-
-    /// <summary>nif.xml VertexAttribute bit 5, Vertex_Colors.</summary>
-    public const int ColorBit = 0x020;
-
-    /// <summary>nif.xml VertexAttribute bit 6, Skinned.</summary>
-    public const int SkinnedBit = 0x040;
-
-    /// <summary>nif.xml VertexAttribute bit 8, Eye_Data.</summary>
-    public const int EyeBit = 0x100;
-
-    /// <summary>nif.xml VertexAttribute bit 10, Full_Precision (positions are float32 in SE whatever it says).</summary>
-    public const int FullPrecisionBit = 0x400;
-
     /// <summary>The byte to unit mapping recorded in native state.</summary>
     public const string ByteMappingRule =
         "normals, tangents and bitangent Y and Z: b / 127.5 - 1 (nif.xml normbyte; Assumed, SkyrimSE.exe not read; " +
@@ -123,6 +104,9 @@ internal static class NifSkyrimSeShapeData
         "TestOutput/cut2-k5-skyrim-se-reader-20261012/receipts/k5-census.json): the stored Bitangent (X after the " +
         "position, Y and Z in the normal's and tangent's fourth bytes) runs along +dP/du and the stored Tangent along " +
         "+dP/dv, as the earlier keys' Bitangents and Tangents arrays do";
+
+    /// <summary>The attribute bits that choose a Fallout 4 position's precision: Vertex and Full_Precision.</summary>
+    private const int PositionPrecisionBits = BsVertexAttributes.Vertex | BsVertexAttributes.FullPrecision;
 
     /// <summary>
     ///     True for the shape types whose vertices are BSVertexDataSSE (cut-2 package K5) or BSVertexData (cut-2 package
@@ -231,17 +215,17 @@ internal static class NifSkyrimSeShapeData
                 "it stores no vertex data: its Data Size is 0 and it names no NiSkinPartition");
         }
 
-        var attributes = (int)((descriptor >> 44) & 0xFFF);
+        var attributes = BsVertexAttributes.Of(descriptor);
         facts["vertexDesc"] = Hex(descriptor);
         facts["vertexAttributes"] = AttributeNames(attributes);
         facts["vertexStride"] = (int)(descriptor & 0xF) * 4;
         facts["vertexStruct"] = fallout4 ? "BSVertexData" : "BSVertexDataSSE";
         if (fallout4)
         {
-            facts["positionPrecision"] = (attributes & (VertexBit | FullPrecisionBit)) switch
+            facts["positionPrecision"] = (attributes & PositionPrecisionBits) switch
             {
-                VertexBit | FullPrecisionBit => "float32 (Full_Precision set)",
-                VertexBit => "half float (Full_Precision clear), widened exactly",
+                PositionPrecisionBits => "float32 (Full_Precision set)",
+                BsVertexAttributes.Vertex => "half float (Full_Precision clear), widened exactly",
                 _ => "none (Vertex bit clear)"
             };
         }
@@ -263,10 +247,10 @@ internal static class NifSkyrimSeShapeData
             }
         }
 
-        var streams = Decode(vertexBlock, vertexData, attributes, fallout4, cancellationToken);
+        var streams = DecodeStreams(vertexBlock, vertexData, attributes, fallout4, cancellationToken);
         if (string.Equals(shape.Type, DynamicTriShapeType, StringComparison.Ordinal))
         {
-            ApplyDynamic(shape, streams, vertexCount, facts);
+            NifVertexDataStreams.ApplyDynamic(shape, streams, vertexCount, facts);
         }
         else if (streams.Positions is null)
         {
@@ -308,17 +292,29 @@ internal static class NifSkyrimSeShapeData
                 $"all {triangulation.StoredTriangles} stored triangle(s) repeat a vertex index"));
         }
 
-        RequireFinitePositions(shape, vertexBlock, streams);
+        NifVertexDataStreams.RequireFinitePositions(shape, vertexBlock, streams);
         facts["byteMapping"] = ByteMappingRule;
         facts["skinLanes"] = streams.SkinLanes;
         if (streams.EyeData is { } eye)
         {
-            facts["eyeData"] = EyeFacts(eye);
+            facts["eyeData"] = NifVertexDataStreams.EyeFacts(eye);
         }
 
         return NifModelGeometryData.FromVertexData(shape, vertexCount, streams.Positions!, streams.Normals,
             streams.TexCoords, streams.Colors, streams.BitangentVectors, streams.Tangents, triangulation, diagnostics,
             facts, ReferenceEquals(vertexBlock, shape) ? null : vertexBlock.Index, streams.Lanes);
+    }
+
+    /// <summary>
+    ///     The vertex streams of one array: a packed array (<see cref="NifPackedStructArray" />) in columns
+    ///     (<see cref="NifVertexDataPackedDecoder" />), any other vertex by vertex (<see cref="NifVertexDataTreeDecoder" />).
+    /// </summary>
+    internal static NifVertexDataStreams DecodeStreams(NifDecodedBlock vertexBlock, NifArrayValue vertexData,
+        int attributes, bool fallout4, CancellationToken cancellationToken)
+    {
+        return vertexData.Items is NifPackedStructArray packed
+            ? NifVertexDataPackedDecoder.Decode(vertexBlock, packed, attributes, fallout4, cancellationToken)
+            : NifVertexDataTreeDecoder.Decode(vertexBlock, vertexData, attributes, fallout4, cancellationToken);
     }
 
     /// <summary>The NiSkinPartition the shape's skin instance names, or null when it names none.</summary>
@@ -359,7 +355,7 @@ internal static class NifSkyrimSeShapeData
     {
         if (!partition.Root.TryGet("Partitions", out var value) || value is not NifArrayValue { IsRows: false } list)
         {
-            throw Shape(partition, "Partitions", "a list of partitions");
+            throw NifVertexDataStreams.Shape(partition, "Partitions", "a list of partitions");
         }
 
         var result = new List<int>();
@@ -370,7 +366,7 @@ internal static class NifSkyrimSeShapeData
         {
             if (list.Items[p] is not NifStructValue item)
             {
-                throw Shape(partition, "Partitions", "a SkinPartition struct");
+                throw NifVertexDataStreams.Shape(partition, "Partitions", "a SkinPartition struct");
             }
 
             var copy = Triangles(partition, item, "Triangles Copy");
@@ -398,350 +394,11 @@ internal static class NifSkyrimSeShapeData
         return result.ToArray();
     }
 
-    /// <summary>
-    ///     Decodes every vertex of a BSVertexDataSSE or (Fallout 4) BSVertexData array (see the type remarks for the
-    ///     rules); at the Fallout 4 key a skinned shape's lanes are kept for its BSSkin skin.
-    /// </summary>
-    private static Streams Decode(NifDecodedBlock block, NifArrayValue vertexData, int attributes, bool fallout4,
-        CancellationToken cancellationToken)
-    {
-        var count = vertexData.Count;
-        var hasPosition = (attributes & VertexBit) != 0;
-        var hasBitangentX = hasPosition && (attributes & (VertexBit | TangentBit)) == (VertexBit | TangentBit);
-        var hasNormal = (attributes & NormalBit) != 0;
-        var hasTangent = (attributes & (NormalBit | TangentBit)) == (NormalBit | TangentBit);
-        var positions = hasPosition ? new float[count * 3] : null;
-        var bitangentX = hasBitangentX ? new float[count] : null;
-        var normals = hasNormal ? new float[count * 3] : null;
-        var bitangentYz = hasNormal ? new float[count * 2] : null;
-        var tangents = hasTangent ? new float[count * 3] : null;
-        var texCoords = (attributes & UvBit) != 0 ? new float[count * 2] : null;
-        var colors = (attributes & ColorBit) != 0 ? new byte[count * 4] : null;
-        var eye = (attributes & EyeBit) != 0 ? new float[count] : null;
-        var skinned = (attributes & SkinnedBit) != 0;
-        var laneWeights = fallout4 && skinned ? new float[count * 4] : null;
-        var laneBones = fallout4 && skinned ? new byte[count * 4] : null;
-        int weightSumNotOne = 0, nonZeroSlot3 = 0, nonFiniteWeights = 0;
-        for (var v = 0; v < count; v++)
-        {
-            if ((v & 4095) == 0)
-            {
-                cancellationToken.ThrowIfCancellationRequested();
-            }
-
-            if (vertexData.Items[v] is not NifStructValue vertex)
-            {
-                throw Shape(block, "Vertex Data", "BSVertexDataSSE structs", v);
-            }
-
-            if (positions is not null)
-            {
-                Vector3Bits(block, vertex, "Vertex", v, positions);
-            }
-
-            if (bitangentX is not null)
-            {
-                bitangentX[v] = Scalar(block, vertex, "Bitangent X", v);
-            }
-
-            if (texCoords is not null)
-            {
-                var uv = StructField(block, vertex, "UV", v);
-                texCoords[v * 2] = Half(block, uv, "u", v);
-                texCoords[v * 2 + 1] = Half(block, uv, "v", v);
-            }
-
-            if (normals is not null)
-            {
-                ByteTriple(block, vertex, "Normal", v, normals);
-                bitangentYz![v * 2] = Unit(ByteField(block, vertex, "Bitangent Y", v));
-            }
-
-            if (tangents is not null)
-            {
-                ByteTriple(block, vertex, "Tangent", v, tangents);
-                bitangentYz![v * 2 + 1] = Unit(ByteField(block, vertex, "Bitangent Z", v));
-            }
-
-            if (colors is not null)
-            {
-                var color = StructField(block, vertex, "Vertex Colors", v);
-                colors[v * 4] = ByteField(block, color, "r", v);
-                colors[v * 4 + 1] = ByteField(block, color, "g", v);
-                colors[v * 4 + 2] = ByteField(block, color, "b", v);
-                colors[v * 4 + 3] = ByteField(block, color, "a", v);
-            }
-
-            if (skinned)
-            {
-                var (sum, slot3, finite) = Weights(block, vertex, v, laneWeights, laneBones);
-                weightSumNotOne += Math.Abs(sum - 1f) > 1e-3f ? 1 : 0;
-                nonZeroSlot3 += slot3 ? 1 : 0;
-                nonFiniteWeights += finite ? 0 : 1;
-            }
-
-            if (eye is not null)
-            {
-                eye[v] = FloatField(block, vertex, "Eye Data", v);
-            }
-        }
-
-        var skinRule = fallout4
-            ? "four half-float Bone Weights and four Bone Indices into the BSSkin::Instance's Bones per " +
-              "vertex: the skin's influences when the shape links one (cut-2 package K6)"
-            : "four half-float Bone Weights and four Bone Indices into the owning partition's bones " +
-              "per vertex: kept as the NiSkinPartition block's native state; the skin is typed from " +
-              "NiSkinData or the partitions";
-
-        var streams = new Streams
-        {
-            Positions = positions,
-            BitangentX = bitangentX,
-            Normals = normals,
-            Tangents = tangents,
-            TexCoords = texCoords,
-            Colors = colors,
-            EyeData = eye,
-            Lanes = laneWeights is null ? null : new NifVertexSkinLanes(laneWeights, laneBones!),
-            SkinLanes = skinned
-                ? new JsonObject
-                {
-                    ["present"] = true,
-                    ["verticesWithWeightSumNotOne"] = weightSumNotOne,
-                    ["verticesWithFourthWeight"] = nonZeroSlot3,
-                    ["verticesWithNonFiniteWeights"] = nonFiniteWeights,
-                    ["rule"] = skinRule
-                }
-                : new JsonObject { ["present"] = false }
-        };
-        if (tangents is not null && bitangentX is not null)
-        {
-            streams.BitangentVectors = Bitangents(bitangentX, bitangentYz!, count);
-        }
-        else if (tangents is not null)
-        {
-            // The Y and Z are kept until a dynamic shape supplies the X (ApplyDynamic).
-            streams.BitangentVectors = Bitangents(new float[count], bitangentYz!, count);
-        }
-
-        return streams;
-    }
-
-    /// <summary>
-    ///     A BSDynamicTriShape's positions from its Vertices array (Vector4 per vertex; w is the bitangent X when the
-    ///     descriptor stores tangents), which must hold one entry per stored vertex.
-    /// </summary>
-    private static void ApplyDynamic(NifDecodedBlock shape, Streams streams, int vertexCount, JsonObject facts)
-    {
-        if (!shape.Root.TryGet("Vertices", out var value) ||
-            value is not NifFloatArrayValue { ComponentsPerElement: 4 } dynamic)
-        {
-            throw Shape(shape, "Vertices", "a Vector4 array");
-        }
-
-        if (dynamic.Count != vertexCount)
-        {
-            throw new InvalidDataException(string.Create(CultureInfo.InvariantCulture,
-                $"NIF block {shape.Index} ({shape.Type}) stores {dynamic.Count} dynamic Vertices for {vertexCount} " +
-                $"stored vertices."));
-        }
-
-        var positions = new float[vertexCount * 3];
-        for (var v = 0; v < vertexCount; v++)
-        {
-            positions[v * 3] = dynamic.Get(v, 0);
-            positions[v * 3 + 1] = dynamic.Get(v, 1);
-            positions[v * 3 + 2] = dynamic.Get(v, 2);
-            if (streams.BitangentVectors is { } bitangents && streams.BitangentX is null)
-            {
-                bitangents[v * 3] = dynamic.Get(v, 3);
-            }
-        }
-
-        facts["dynamic"] = new JsonObject
-        {
-            ["vertices"] = dynamic.Count,
-            ["vertexDataStoresPositions"] = streams.Positions is not null,
-            ["rule"] = "positions are the Vertices array's x, y and z (the rest shape the engine updates at run time); " +
-                       "w is the bitangent X when the descriptor stores tangents (Assumed: nif.xml leaves w unnamed)"
-        };
-        streams.Positions = positions;
-        streams.PositionField = "Vertices";
-    }
-
-    /// <summary>Throws for the first non-finite position (the existing corrupt-input rule).</summary>
-    private static void RequireFinitePositions(NifDecodedBlock shape, NifDecodedBlock vertexBlock, Streams streams)
-    {
-        var positions = streams.Positions!;
-        for (var i = 0; i < positions.Length; i++)
-        {
-            if (!float.IsFinite(positions[i]))
-            {
-                var owner = string.Equals(streams.PositionField, "Vertices", StringComparison.Ordinal)
-                    ? shape
-                    : vertexBlock;
-                throw new InvalidDataException(string.Create(CultureInfo.InvariantCulture,
-                    $"NIF block {owner.Index} ({owner.Type}), field '{streams.PositionField}' element {i / 3} " +
-                    $"component {i % 3}: the value 0x{BitConverter.SingleToUInt32Bits(positions[i]):X8} is not " +
-                    $"finite."));
-            }
-        }
-    }
-
-    private static float[] Bitangents(float[] x, float[] yz, int count)
-    {
-        var result = new float[count * 3];
-        for (var v = 0; v < count; v++)
-        {
-            result[v * 3] = x[v];
-            result[v * 3 + 1] = yz[v * 2];
-            result[v * 3 + 2] = yz[v * 2 + 1];
-        }
-
-        return result;
-    }
-
-    private static (float Sum, bool Slot3, bool Finite) Weights(NifDecodedBlock block, NifStructValue vertex, int v,
-        float[]? laneWeights, byte[]? laneBones)
-    {
-        if (!vertex.TryGet("Bone Weights", out var value) || value is not NifArrayValue { Count: 4 } weights)
-        {
-            throw Shape(block, "Vertex Data", "four Bone Weights", v);
-        }
-
-        if (!vertex.TryGet("Bone Indices", out var indices) || indices is not NifByteArrayValue { Count: 4 } bones)
-        {
-            throw Shape(block, "Vertex Data", "four Bone Indices", v);
-        }
-
-        if (laneBones is not null)
-        {
-            bones.Bytes.Span.CopyTo(laneBones.AsSpan(v * 4, 4));
-        }
-
-        var sum = 0f;
-        var finite = true;
-        var slot3 = false;
-        for (var k = 0; k < 4; k++)
-        {
-            if (weights.Items[k] is not NifHalfFloatValue half)
-            {
-                throw Shape(block, "Vertex Data", "half-float Bone Weights", v);
-            }
-
-            var weight = half.ToSingle();
-            if (laneWeights is not null)
-            {
-                laneWeights[v * 4 + k] = weight;
-            }
-
-            finite &= float.IsFinite(weight);
-            sum += weight;
-            slot3 |= k == 3 && weight != 0f;
-        }
-
-        return (sum, slot3, finite);
-    }
-
-    private static JsonObject EyeFacts(float[] eye)
-    {
-        var distinct = new SortedSet<float>();
-        var nonFinite = 0;
-        foreach (var value in eye)
-        {
-            if (!float.IsFinite(value))
-            {
-                nonFinite++;
-            }
-            else if (distinct.Count < NifModelNativeValues.MaximumInlineElements)
-            {
-                distinct.Add(value);
-            }
-        }
-
-        return new JsonObject
-        {
-            ["vertices"] = eye.Length,
-            ["distinctValues"] = new JsonArray(distinct.Select(value => (JsonNode?)NifModelNativeValues.Float(value))
-                .ToArray()),
-            ["nonFinite"] = nonFinite,
-            ["rule"] = "the per-vertex Eye Data float (nif.xml VertexAttribute bit 8) has no Shared carrier and stays " +
-                       "native state"
-        };
-    }
-
-    /// <summary>The byte to unit mapping of nif.xml's normbyte, as BMT's renderer evaluates it.</summary>
-    private static float Unit(byte value)
-    {
-        return value / 127.5f - 1f;
-    }
-
-    /// <summary>
-    ///     A position: a Vector3 of floats, or (Fallout 4, Full_Precision clear) a HalfVector3 widened exactly; the decoder
-    ///     chose the struct by the descriptor's bits.
-    /// </summary>
-    private static void Vector3Bits(NifDecodedBlock block, NifStructValue vertex, string field, int v, float[] target)
-    {
-        var vector = StructField(block, vertex, field, v);
-        target[v * 3] = Scalar(block, vector, "x", v);
-        target[v * 3 + 1] = Scalar(block, vector, "y", v);
-        target[v * 3 + 2] = Scalar(block, vector, "z", v);
-    }
-
-    /// <summary>A float, or a half float widened exactly (BSVertexData's half-precision position and bitangent X).</summary>
-    private static float Scalar(NifDecodedBlock block, NifStructValue owner, string field, int v)
-    {
-        return owner.TryGet(field, out var value)
-            ? value switch
-            {
-                NifFloatValue single => single.Value,
-                NifHalfFloatValue half => half.ToSingle(),
-                _ => throw Shape(block, field, "a float or half float", v)
-            }
-            : throw Shape(block, field, "a float or half float", v);
-    }
-
-    private static void ByteTriple(NifDecodedBlock block, NifStructValue vertex, string field, int v, float[] target)
-    {
-        var vector = StructField(block, vertex, field, v);
-        target[v * 3] = Unit(ByteField(block, vector, "x", v));
-        target[v * 3 + 1] = Unit(ByteField(block, vector, "y", v));
-        target[v * 3 + 2] = Unit(ByteField(block, vector, "z", v));
-    }
-
-    private static NifStructValue StructField(NifDecodedBlock block, NifStructValue owner, string field, int v)
-    {
-        return owner.TryGet(field, out var value) && value is NifStructValue result
-            ? result
-            : throw Shape(block, field, "a struct", v);
-    }
-
-    private static float FloatField(NifDecodedBlock block, NifStructValue owner, string field, int v)
-    {
-        return owner.TryGet(field, out var value) && value is NifFloatValue single
-            ? single.Value
-            : throw Shape(block, field, "a float", v);
-    }
-
-    private static float Half(NifDecodedBlock block, NifStructValue owner, string field, int v)
-    {
-        return owner.TryGet(field, out var value) && value is NifHalfFloatValue half
-            ? half.ToSingle()
-            : throw Shape(block, field, "a half float", v);
-    }
-
-    private static byte ByteField(NifDecodedBlock block, NifStructValue owner, string field, int v)
-    {
-        return owner.TryGet(field, out var value) && value is NifIntegerValue { ByteWidth: 1 } integer
-            ? (byte)integer.RawBits
-            : throw Shape(block, field, "a byte", v);
-    }
-
     private static NifArrayValue VertexArray(NifDecodedBlock block, NifStructValue owner, string field)
     {
         return owner.TryGet(field, out var value) && value is NifArrayValue { IsRows: false } array
             ? array
-            : throw Shape(block, field, "a list of BSVertexDataSSE structs");
+            : throw NifVertexDataStreams.Shape(block, field, "a list of BSVertexDataSSE structs");
     }
 
     private static int[] Triangles(NifDecodedBlock block, NifStructValue owner, string field)
@@ -753,7 +410,7 @@ internal static class NifSkyrimSeShapeData
 
         if (value is not NifUInt16ArrayValue { ComponentsPerElement: 3 } triangles)
         {
-            throw Shape(block, field, "a Triangle array");
+            throw NifVertexDataStreams.Shape(block, field, "a Triangle array");
         }
 
         var result = new int[triangles.Values.Length];
@@ -769,14 +426,14 @@ internal static class NifSkyrimSeShapeData
     {
         return owner.TryGet("Vertex Desc", out var value) && value is NifIntegerValue { ByteWidth: 8 } descriptor
             ? descriptor.RawBits
-            : throw Shape(block, "Vertex Desc", "a 64-bit BSVertexDesc");
+            : throw NifVertexDataStreams.Shape(block, "Vertex Desc", "a 64-bit BSVertexDesc");
     }
 
     private static long Integer(NifDecodedBlock block, NifStructValue owner, string field)
     {
         return owner.TryGet(field, out var value) && value is NifIntegerValue integer
             ? integer.Value
-            : throw Shape(block, field, "an integer");
+            : throw NifVertexDataStreams.Shape(block, field, "an integer");
     }
 
     private static JsonNode? Field(NifStructValue owner, string field)
@@ -817,15 +474,6 @@ internal static class NifSkyrimSeShapeData
                        $"consumed {block.ConsumedBytes} of {block.Size} bytes"));
     }
 
-    private static InvalidDataException Shape(NifDecodedBlock block, string field, string expected, int vertex = -1)
-    {
-        var where = vertex < 0
-            ? $"'{field}'"
-            : string.Create(CultureInfo.InvariantCulture, $"vertex {vertex} '{field}'");
-        return new InvalidDataException(string.Create(CultureInfo.InvariantCulture,
-            $"NIF block {block.Index} ({block.Type}) did not decode {where} as {expected}."));
-    }
-
     private static bool SameIndices(ReadOnlySpan<ushort> stored, int[] copy)
     {
         if (stored.Length != copy.Length)
@@ -842,31 +490,5 @@ internal static class NifSkyrimSeShapeData
         }
 
         return true;
-    }
-
-    /// <summary>The decoded vertex streams, element-major, in stored vertex order.</summary>
-    private sealed class Streams
-    {
-        public float[]? Positions { get; set; }
-
-        public float[]? BitangentX { get; init; }
-
-        public float[]? Normals { get; init; }
-
-        public float[]? Tangents { get; init; }
-
-        public float[]? BitangentVectors { get; set; }
-
-        public float[]? TexCoords { get; init; }
-
-        public byte[]? Colors { get; init; }
-
-        public float[]? EyeData { get; init; }
-
-        public JsonObject SkinLanes { get; init; } = new();
-
-        public NifVertexSkinLanes? Lanes { get; init; }
-
-        public string PositionField { get; set; } = "Vertex Data";
     }
 }

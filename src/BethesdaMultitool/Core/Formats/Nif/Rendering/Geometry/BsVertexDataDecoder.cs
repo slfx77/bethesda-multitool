@@ -1,3 +1,4 @@
+using BethesdaMultitool.Core.Formats.Nif.Decoding;
 using BethesdaMultitool.Core.Utils;
 
 namespace BethesdaMultitool.Core.Formats.Nif.Rendering.Geometry;
@@ -27,7 +28,9 @@ internal sealed record BsVertexBuffers(
 ///     The one BSVertexData reader of the Rendering path (FO4-PRECOMBINE 3.10, PR-11): the vertex loop that
 ///     <see cref="NifSubmeshExtractor.ExtractBsTriShape" /> ran inline at f68ef0d42 (NifSubmeshExtractor.cs:1082-1138),
 ///     moved unchanged. The inline BSTriShape path and the precombined shape builder both call it, so a vertex decodes
-///     the same way whichever path reads it.
+///     the same way whichever path reads it. Its attribute bits are <see cref="BsVertexAttributes" /> and its value
+///     rules (the half widening and the normbyte mapping) <see cref="BsVertexColumns" />, which the model reader's
+///     vertex decoders use too; the reads, their order and their offsets are the loop's own.
 /// </summary>
 /// <remarks>
 ///     <para>
@@ -69,15 +72,15 @@ internal static class BsVertexDataDecoder
         var vertexSize = (int)(vertexDesc & 0xF) * 4;
 
         // Vertex Attributes occupy the high 12 bits of the descriptor (see nif.xml BSVertexDesc).
-        var attributes = (vertexDesc >> 44) & 0xFFF;
-        var hasNormal = (attributes & 0x8) != 0;
-        var hasTangent = (attributes & 0x10) != 0;
-        var hasUv = (attributes & 0x2) != 0;
-        var hasColor = (attributes & 0x20) != 0;
+        var attributes = BsVertexAttributes.Of(vertexDesc);
+        var hasNormal = (attributes & BsVertexAttributes.Normals) != 0;
+        var hasTangent = (attributes & BsVertexAttributes.Tangents) != 0;
+        var hasUv = (attributes & BsVertexAttributes.Uvs) != 0;
+        var hasColor = (attributes & BsVertexAttributes.VertexColors) != 0;
 
         // Skyrim SE stores full-precision float3 positions; Fallout 4 uses half3 unless the
         // Full_Precision attribute (0x400) is set.
-        var fullPrecisionPos = fullPrecisionByVersion || (attributes & 0x400) != 0;
+        var fullPrecisionPos = fullPrecisionByVersion || (attributes & BsVertexAttributes.FullPrecision) != 0;
 
         // Per-attribute byte offsets within the vertex (descriptor nibbles, in 4-byte units).
         var uvOffset = (int)((vertexDesc >> 8) & 0xF) * 4;
@@ -108,9 +111,9 @@ internal static class BsVertexDataDecoder
                 }
                 else
                 {
-                    positions[v * 3] = BinaryUtils.HalfToFloat(BinaryUtils.ReadUInt16(data, vbase, bigEndian));
-                    positions[v * 3 + 1] = BinaryUtils.HalfToFloat(BinaryUtils.ReadUInt16(data, vbase + 2, bigEndian));
-                    positions[v * 3 + 2] = BinaryUtils.HalfToFloat(BinaryUtils.ReadUInt16(data, vbase + 4, bigEndian));
+                    positions[v * 3] = BsVertexColumns.Half(BinaryUtils.ReadUInt16(data, vbase, bigEndian));
+                    positions[v * 3 + 1] = BsVertexColumns.Half(BinaryUtils.ReadUInt16(data, vbase + 2, bigEndian));
+                    positions[v * 3 + 2] = BsVertexColumns.Half(BinaryUtils.ReadUInt16(data, vbase + 4, bigEndian));
                 }
             }
 
@@ -118,35 +121,35 @@ internal static class BsVertexDataDecoder
             {
                 // ByteVector3, [0,255] mapped to [-1,1].
                 var n = vbase + normalOffset;
-                normals[v * 3] = data[n] / 127.5f - 1f;
-                normals[v * 3 + 1] = data[n + 1] / 127.5f - 1f;
-                normals[v * 3 + 2] = data[n + 2] / 127.5f - 1f;
+                normals[v * 3] = BsVertexColumns.Unit(data[n]);
+                normals[v * 3 + 1] = BsVertexColumns.Unit(data[n + 1]);
+                normals[v * 3 + 2] = BsVertexColumns.Unit(data[n + 2]);
             }
 
             if (tangents != null)
             {
                 var t = vbase + tangentOffset;
-                tangents[v * 3] = data[t] / 127.5f - 1f;
-                tangents[v * 3 + 1] = data[t + 1] / 127.5f - 1f;
-                tangents[v * 3 + 2] = data[t + 2] / 127.5f - 1f;
+                tangents[v * 3] = BsVertexColumns.Unit(data[t]);
+                tangents[v * 3 + 1] = BsVertexColumns.Unit(data[t + 1]);
+                tangents[v * 3 + 2] = BsVertexColumns.Unit(data[t + 2]);
                 if (bitangents != null)
                 {
                     if (hasStoredPositions)
                     {
                         bitangents[v * 3] = fullPrecisionPos
                             ? BinaryUtils.ReadFloat(data, vbase + 12, bigEndian)
-                            : BinaryUtils.HalfToFloat(BinaryUtils.ReadUInt16(data, vbase + 6, bigEndian));
+                            : BsVertexColumns.Half(BinaryUtils.ReadUInt16(data, vbase + 6, bigEndian));
                     }
-                    bitangents[v * 3 + 1] = data[vbase + normalOffset + 3] / 127.5f - 1f;
-                    bitangents[v * 3 + 2] = data[t + 3] / 127.5f - 1f;
+                    bitangents[v * 3 + 1] = BsVertexColumns.Unit(data[vbase + normalOffset + 3]);
+                    bitangents[v * 3 + 2] = BsVertexColumns.Unit(data[t + 3]);
                 }
             }
 
             if (uvs != null)
             {
                 var u = vbase + uvOffset;
-                uvs[v * 2] = BinaryUtils.HalfToFloat(BinaryUtils.ReadUInt16(data, u, bigEndian));
-                uvs[v * 2 + 1] = BinaryUtils.HalfToFloat(BinaryUtils.ReadUInt16(data, u + 2, bigEndian));
+                uvs[v * 2] = BsVertexColumns.Half(BinaryUtils.ReadUInt16(data, u, bigEndian));
+                uvs[v * 2 + 1] = BsVertexColumns.Half(BinaryUtils.ReadUInt16(data, u + 2, bigEndian));
             }
 
             if (colors != null)

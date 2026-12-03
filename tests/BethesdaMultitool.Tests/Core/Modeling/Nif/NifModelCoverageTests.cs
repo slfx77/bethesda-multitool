@@ -1,5 +1,7 @@
+using BethesdaMultitool.Core.Formats.Nif.Decoding;
 using BethesdaMultitool.Core.Formats.Nif.Schema;
 using BethesdaMultitool.Core.Modeling.Nif;
+using BethesdaMultitool.Tests.Core.Formats.Nif.Decoding;
 using BethesdaMultitool.Tests.Helpers;
 using Slfx77.Multitool.Core.Models;
 using Slfx77.Multitool.Core.Models.Sources;
@@ -29,6 +31,9 @@ public class NifModelCoverageTests
         ("block:4", "NiNode"),
         ("block:5", "NiAlphaProperty")
     ];
+
+    /// <summary>The footer root of every fixture here.</summary>
+    private static readonly int[] RootBlock = [0];
 
     private static byte[] Fixture(bool bigEndian, uint bs)
     {
@@ -106,6 +111,28 @@ public class NifModelCoverageTests
 
         Assert.NotEqual(NifModelCoverage.UnreachableReason, coverage.GetClassification("block:2").Reason);
         Assert.Equal(NifModelCoverage.UnreachableReason, coverage.GetClassification("block:5").Reason);
+    }
+
+    /// <summary>
+    ///     A packed vertex run holds no link, so reachability over a skinned Fallout 76 scene is the same whether the
+    ///     shape's vertices are packed or decoded one by one. Control: the BSSkin::Instance, linked only by the shape's
+    ///     Skin field, is reachable on both, so the traversal still reads the shape's other fields.
+    /// </summary>
+    [Fact]
+    public void PackedShape_SameReachability()
+    {
+        var token = TestContext.Current.CancellationToken;
+        var bytes = NifK7Fallout76Fixtures.SkinnedScene();
+        var packed = DecodeAll(NifPackedStructTestSupport.OpenPacked(bytes));
+        var generic = DecodeAll(NifPackedStructTestSupport.OpenGeneric(bytes));
+        Assert.IsType<NifPackedStructArray>(packed[NifK7Fallout76Fixtures.SkinnedShapeBlock].Root
+            .Get<NifArrayValue>("Vertex Data").Items);
+
+        var expected = NifModelCoverage.ReferenceReachability(generic, RootBlock, token);
+        var actual = NifModelCoverage.ReferenceReachability(packed, RootBlock, token);
+
+        Assert.Equal(expected, actual);
+        Assert.True(actual[NifK7Fallout76Fixtures.SkinInstanceBlock]);
     }
 
     /// <summary>
@@ -204,6 +231,17 @@ public class NifModelCoverageTests
         Assert.Equal(NifModelCoverage.ParticleReason, particle.Reason);
         Assert.Equal(NifModelAnimationCoverage.PropertyUnreachedReason, property.Reason);
         Assert.DoesNotContain("later-cut(1b)", curve.Reason!, StringComparison.Ordinal);
+    }
+
+    private static NifDecodedBlock[] DecodeAll(NifBlockDecoder decoder)
+    {
+        var blocks = new NifDecodedBlock[decoder.BlockCount];
+        for (var i = 0; i < blocks.Length; i++)
+        {
+            blocks[i] = decoder.Decode(i, NifDecodeMode.Tolerant);
+        }
+
+        return blocks;
     }
 
     private static void AssertRow(ModelSourceCoverage coverage, string identity, ModelSourceCoverageKind kind,
