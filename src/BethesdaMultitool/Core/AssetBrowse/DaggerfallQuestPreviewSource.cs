@@ -357,14 +357,16 @@ internal sealed class DaggerfallQuestPreviewSource : IAsyncDisposable
             return Result(DaggerfallQuestPreparationStatus.InvalidInput, error.Message, node.VirtualPath,
                 program.Evidence, text.Evidence);
         }
-        var index = GetIndex(ParentOf(node.VirtualPath), node.VirtualPath, filesystem, selectionToken, token);
+        // The 1995 program stores its operand counts and resolves decimal keys within its own QBN.
+        var index = admission.Program.Demo1995 ? null :
+            GetIndex(ParentOf(node.VirtualPath), node.VirtualPath, filesystem, selectionToken, token);
         ThrowIfStopping(selectionToken, token);
         try
         {
             var quest = DaggerfallQuestFile.Create(EnginePath.FileNameWithoutExtension(node.VirtualPath), text.Bytes,
-                program.Bytes, index.Opcodes);
+                program.Bytes, index?.Opcodes);
             ThrowIfStopping(selectionToken, token);
-            var view = DaggerfallQuestView.Build(quest, index.References);
+            var view = DaggerfallQuestView.Build(quest, index?.References);
             ThrowIfStopping(selectionToken, token);
             var document = DaggerfallQuestDocument.Build(view, _documentIdentity, _snapshot.Generation,
                 navigable: target => Navigable(policy, node, target));
@@ -373,13 +375,13 @@ internal sealed class DaggerfallQuestPreviewSource : IAsyncDisposable
             ThrowIfStopping(selectionToken, token);
             var prepared = Result(DaggerfallQuestPreparationStatus.Prepared,
                 "Selected quest prepared within preview admission.", node.VirtualPath, program.Evidence, text.Evidence,
-                admission, quest, view, document, index.Components);
+                admission, quest, view, document, index?.Components);
             return prepared with { Faces = faces };
         }
         catch (InvalidDataException error)
         {
             return Result(DaggerfallQuestPreparationStatus.InvalidInput, error.Message, node.VirtualPath,
-                program.Evidence, text.Evidence, admission, components: index.Components);
+                program.Evidence, text.Evidence, admission, components: index?.Components);
         }
     }
 

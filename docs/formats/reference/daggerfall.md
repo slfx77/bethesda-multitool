@@ -155,7 +155,7 @@ another reference file (the table in CLAUDE.md lists them).
 #     parsed): 1995-10 DTXT 1,756, DBOK 18, DQST 5, DSND 103, DBLK 5, DMSH 192, DCRT 35 (2,114); 1995-11-9 1,798, 23, 2,
 #     103, 5, 252, 14 (2,197); since DF95-REGION-TABLES both also DREG 1 and DLOC 6 (2,121 and 2,204); DAGDEMO DREG 62,
 #     DLOC 27, DTXT 1,404, DBOK 91, DQST 29, DSND 459, DBLK 213, DMSH 10,251, DCRT 42, DMUS 131, DVID 4 (12,713);
-#     DAGLITE 62, 1, 1,411, 91, 0, 459, 21, 231, 6, 2, 1 (2,285). Not done: decoding the 1995 QBNs, the demo wilderness,
+#     DAGLITE 62, 1, 1,411, 91, 0, 459, 21, 231, 6, 2, 1 (2,285). The 1995 QBN reader is described below. Remaining work includes the demo wilderness,
 #     XMI songs as DMUS, FLC movies as DVID, the 1995 exteriors' views (no RMB ships), their world-map places (an open
 #     question for the review page), the CLI top view of Jagadha (DaggerfallWorldInstall.Locate still refuses the
 #     demos). A region table opens its region only as a MAPS.BSA entry (its layer the archive, or a MAPS.BSA segment in
@@ -327,7 +327,16 @@ another reference file (the table in CLAUDE.md lists them).
 #   <location> (exterior or dungeon, <region> region)"; an action's value by the action: B0B71Y03's "#61 sound 19 =
 #   DAGGER.SND entry 17, 6.89 s"); a quest none of whose messages is printed (no text, or --filter keeps none) prints
 #   no references. The DQST record's References field keeps the bare location ("L0 place ...").
-#   A single .QBN prints its decoded program (docs/formats/daggerfall-qbn-20261013.md): records named from the
+#   The October and November 1995 demos use a 56-byte QBN header and ten section strides supplied by FALL.EXE.
+#   Both guild programs occur in both demos. With SAMPLE, GIVEQ and STARTUP, the seven files contain four distinct
+#   programs. STARTUP counts 16 actions and leaves 532 trailing bytes. The reader keeps the tail out of the listing.
+#   The five 48-byte slots in each 266-byte action retain their stored values. A slot's handler determines whether
+#   it supplies a state, a record, an immediate or a text block. Op 11 removes a topic. Ops 16, 26, 27, 30 and 31
+#   write their destination state directly. The answer-shaped op 16 records therefore supply no spoken answer.
+#   GIVEQ's op 53 falls outside the 52-case switch. The quest listing resolves the nine distinct GIVEQ %z field
+#   references to their item, place and NPC records by decimal key. Six QRC directories include a real message
+#   in the final entry, including SAMPLE's only message. STARTUP uses a final 0xFFFF entry instead.
+#   A single retail-layout .QBN prints its decoded program (docs/formats/daggerfall-qbn-20261013.md): records named from the
 #   symbol table, else QRC macros by hash, else what the install's data names them (L1="Daggerfall" for a permanent
 #   place, P0="Lord Kilbar" for a FACTION.TXT individual: '=' and quotes, never ':'; since the same answer a faction
 #   person (kind -1, a member of a FACTION.TXT faction) takes its faction's name, A0C0XY04's P2="The Mages Guild", its
@@ -876,6 +885,6 @@ classic map export <DF root> --world-entry <id> -o <dir>  # Daggerfall: an exter
 #   (absent from the 1995 demos); rendered from Steam's sheets and looked at, the first digit is the sex (FACE0x men,
 #   FACE1x women) and KIDS00I0's records are boy, girl, boy, girl, so a 2f + r reading shows a girl for a boy. Steam:
 #   23 face actions (21 op 55, 2 op 63) in 21 quests, 714 candidates; the 1.0 CD 22 in 20, 674; the 1997 CD 30 in 27,
-#   982; Betony 5 in 5, 194; DAGLITE ships no quest and the 1995 demos decode none. Not read: which portrait the talk
+#   982; Betony 5 in 5, 194; DAGLITE ships no quest. The read of the 1995 demos' 52 tick cases identified no quest-face action. Not read: which portrait the talk
 #   window shows, so the page shows the HUD faces only.
 ```

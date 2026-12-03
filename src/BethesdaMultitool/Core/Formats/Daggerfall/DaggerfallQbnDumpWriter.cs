@@ -63,6 +63,11 @@ internal static class DaggerfallQbnDumpWriter
 
         var culture = CultureInfo.InvariantCulture;
         var quest = view.Quest;
+        if (quest.Program1995 is { } demo)
+        {
+            return DaggerfallQbn1995Listing.Write(quest, demo);
+        }
+
         var output = new StringBuilder();
         if (quest.Program is not { } program)
         {

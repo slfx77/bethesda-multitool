@@ -40,8 +40,10 @@ internal static class DaggerfallQuestPreviewLimits
     {
         token.ThrowIfCancellationRequested();
         var program = qbn is null ? default : MeasureProgram(qbn, token);
-        var text = qrc is null ? default : MeasureText(qrc, token);
-        var work = checked(2L * text.Macros * program.LookupRecords);
+        var text = qrc is null ? default : MeasureText(qrc, token, program.Demo1995,
+            qbn is null && DaggerfallTextFile.HasFinalMessage(qrc));
+        // Demo key resolution uses a dictionary for diagnostics, listing and structured reference rows.
+        var work = program.Demo1995 ? 3L * text.Macros : checked(2L * text.Macros * program.LookupRecords);
         Demand(work <= MacroLookupWork, "QRC macro lookup work exceeds the preview budget.");
         return new QuestAdmission(qbn?.Length ?? 0, qrc?.Length ?? 0, program, text, work);
     }
@@ -51,7 +53,8 @@ internal static class DaggerfallQuestPreviewLimits
         Demand(bytes.Length <= HalfBytes, "QBN bytes exceed the preview budget.");
         token.ThrowIfCancellationRequested();
         // A short header is safe for the existing TryParse refusal and remains ProgramError, not absence.
-        if (bytes.Length < DaggerfallQbnFile.HeaderLength)
+        var demo1995 = DaggerfallQbn1995Program.Is1995Layout(bytes);
+        if (bytes.Length < (demo1995 ? DaggerfallQbn1995Program.HeaderLength : DaggerfallQbnFile.HeaderLength))
             return default;
         var records = 0;
         var lookups = 0;
@@ -62,9 +65,12 @@ internal static class DaggerfallQuestPreviewLimits
             Demand(count >= 0, "QBN has a negative declared record count.");
             records = checked(records + count);
             Demand(records <= QbnRecords, "QBN declared records exceed the preview budget.");
-            if (section is 0 or 3 or 4 or 6 or 7)
+            if (section is 0 or 3 or 4 || !demo1995 && section is (6 or 7))
                 lookups += count;
         }
+        // On the 56-byte layout the first record occupies the retail symbol-pointer field.
+        if (demo1995)
+            return new ProgramAdmission(records, lookups, 0, Demo1995: true);
         var symbolStart = BinaryPrimitives.ReadUInt32LittleEndian(bytes[DaggerfallQbnFile.SymbolTableField..]);
         var symbols = 0;
         // Invalid offsets are safely refused by TryTile before symbol allocation. Do not invent parser diagnostics.
@@ -82,12 +88,13 @@ internal static class DaggerfallQuestPreviewLimits
         return new ProgramAdmission(records, lookups, symbols);
     }
 
-    internal static TextAdmission MeasureText(ReadOnlySpan<byte> bytes, CancellationToken token)
+    internal static TextAdmission MeasureText(ReadOnlySpan<byte> bytes, CancellationToken token, bool demo1995 = false,
+        bool standaloneFinalMessage = false)
     {
         Demand(bytes.Length <= HalfBytes && bytes.Length >= 2, "QRC byte length is outside preview framing.");
         var header = BinaryPrimitives.ReadUInt16LittleEndian(bytes);
         Demand(header >= 6 && header % 6 == 0 && 2L + header <= bytes.Length, "QRC has an invalid entry table.");
-        var rows = header / 6 - 1;
+        var rows = DaggerfallTextFile.RecordCount(bytes.Slice(2, header), demo1995 || standaloneFinalMessage);
         Demand(rows <= QrcRows, "QRC table rows exceed the preview budget.");
         long rawBytes = 0;
         var subrecords = 0;
@@ -125,8 +132,12 @@ internal static class DaggerfallQuestPreviewLimits
                 else if (value is DaggerfallTextTokens.NewLine or DaggerfallTextTokens.JustifyLeft
                          or DaggerfallTextTokens.JustifyCenter or DaggerfallTextTokens.EndOfPage)
                     Demand(++lines <= LineOpportunities, "QRC rendering-line budget exceeded.");
+                else if (demo1995 && value == (byte)'%' &&
+                         DaggerfallQbn1995Macro.TryRead(raw[cursor..], out _, out _, out _))
+                    Demand(++macros <= MaximumMacros, "QRC macros exceed the preview budget.");
                 cursor += DaggerfallTextTokens.TakesArgument(value) ? 2 : 1;
             }
+            // The existing view scans retail delimiters as well. Each pass counts its own grammar independently.
             macros = checked(macros + CountMacros(raw, token));
             Demand(macros <= MaximumMacros, "QRC macros exceed the preview budget.");
         }
@@ -260,7 +271,7 @@ internal static class DaggerfallQuestPreviewLimits
             throw new InvalidDataException(reason);
     }
 
-    internal readonly record struct ProgramAdmission(int Records, int LookupRecords, int Symbols);
+    internal readonly record struct ProgramAdmission(int Records, int LookupRecords, int Symbols, bool Demo1995 = false);
     internal readonly record struct TextAdmission(int Rows, long ReferencedBytes, int Subrecords, int Lines, int Macros);
     internal sealed record QuestAdmission(int QbnBytes, int QrcBytes, ProgramAdmission Program, TextAdmission Text,
         long MacroWork);

@@ -291,6 +291,13 @@ internal sealed class DaggerfallQuestDocument
         var listing = view.Quest.Compiled.Length > 0
             ? DocumentText.Raw(DaggerfallQbnDumpWriter.Write(view, pairing))
             : null;
+        if (view.Quest.Program1995 is { } demo)
+        {
+            var page = DaggerfallQuest1995Document.Build(view.Quest, demo, domain, linkRows, incomingRows,
+                listing, Note(view.Quest));
+            return new DaggerfallQuestDocument(page, targets, [.. refused]);
+        }
+
         var document = new StructuredDocument(domain, DocumentText.Raw(view.Quest.Name),
             caption: Caption(view), facts: Facts(view, pairing), links: linkRows, incoming: incomingRows,
             text: listing, note: Note(view.Quest), sections: Sections(view, faces));

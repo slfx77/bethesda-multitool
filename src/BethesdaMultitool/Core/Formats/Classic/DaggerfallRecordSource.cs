@@ -383,6 +383,25 @@ internal static class DaggerfallRecordSource
                 .ThenBy(g => g.Key)
                 .Select(g => string.Create(culture, $"{g.Key} {DaggerfallQbnOpcodes.NameOf(g.Key)}={g.Count()}")));
         }
+        else if (quest.Program1995 is { } demo)
+        {
+            fields["Items"] = demo.Items.Count;
+            fields["Npcs"] = demo.Npcs.Count;
+            fields["Places"] = demo.Places.Count;
+            fields["Topics"] = demo.Topics.Count;
+            fields["Clocks"] = demo.Clocks.Count;
+            fields["Foes"] = demo.Foes.Count;
+            fields["States"] = demo.States.Count;
+            fields["Actions"] = demo.Actions.Count;
+            fields["Opcodes"] = string.Join(", ", demo.Actions.GroupBy(action => (action.Opcode, action.Name))
+                .OrderByDescending(group => group.Count()).ThenBy(group => group.Key.Opcode)
+                .Select(group => string.Create(culture, $"{group.Key.Opcode} {group.Key.Name}={group.Count()}")));
+            var lines = DaggerfallQbn1995Listing.ReferenceLines(quest, demo);
+            if (lines.Count > 0)
+            {
+                fields["References"] = string.Join("; ", lines);
+            }
+        }
         else if (quest.ProgramError is not null)
         {
             fields["ProgramError"] = quest.ProgramError;
@@ -421,7 +440,7 @@ internal static class DaggerfallRecordSource
             fields[$"Message{record.Id:D4}"] = ClassicRecordNaming.OneLine(text);
         }
 
-        if (quest.Program is not null)
+        if (quest.Program is not null || quest.Program1995 is not null)
         {
             fields["Program"] = DaggerfallQbnDumpWriter.Write(view, pairing);
         }
