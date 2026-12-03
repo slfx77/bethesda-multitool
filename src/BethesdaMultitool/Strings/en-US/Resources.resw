@@ -3508,6 +3508,7 @@ Creature type: {3}</value></data>
   <data name="Dialogue_Tactics_Voice_Floating" xml:space="preserve"><value>none: a Floating line is never voiced</value></data>
   <data name="Dialogue_Tactics_Voice_Missing" xml:space="preserve"><value>none: the mount holds no {0}, so the game plays nothing</value></data>
   <data name="Dialogue_Tactics_Voice_Unplayed" xml:space="preserve"><value>none: a Floating line is never voiced ({0} lies beside it, never played)</value></data>
+  <data name="Dialogue_Tactics_Voice_Unread" xml:space="preserve"><value>{0}: could not be read</value></data>
   <data name="Dialogue_Tactics_Window_Briefing" xml:space="preserve"><value>Mission briefing</value></data>
   <data name="Dialogue_Tactics_Window_Debrief" xml:space="preserve"><value>Debriefing window</value></data>
   <data name="Dialogue_Tactics_Window_WorldText" xml:space="preserve"><value>World text window</value></data>

@@ -25,7 +25,7 @@ internal readonly record struct BattlespireSpeakerRow(uint Row, BattlespireLineD
 ///     with no archive, says that. The archives open on the first load, off the UI thread; one load runs at a time,
 ///     and <see cref="Dispose" /> waits for it.
 /// </summary>
-internal sealed class BattlespireDialogueSpeaker : IDisposable
+internal sealed class BattlespireDialogueSpeaker : IClassicDialogueSpeaker
 {
     private readonly Lock _gate = new();
     private readonly string _path;
@@ -62,6 +62,17 @@ internal sealed class BattlespireDialogueSpeaker : IDisposable
         }
 
         return new BattlespireSpeakerRow(node.Info.FormId, line);
+    }
+
+    /// <inheritdoc />
+    public ClassicSpeakerRow? RowToShow(InfoDialogueNode? selected, IReadOnlyList<InfoDialogueNode> chain)
+    {
+        if (LineToShow(selected, chain) is not { } shown)
+        {
+            return null;
+        }
+
+        return new ClassicSpeakerRow(shown.Row, token => LoadAsync(shown.Line, token));
     }
 
     /// <summary>Prepares a row's line off the calling thread (<see cref="Load" />).</summary>
