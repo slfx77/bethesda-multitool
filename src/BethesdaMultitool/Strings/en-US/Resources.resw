@@ -2689,6 +2689,12 @@ Creature type: {3}</value></data>
   <data name="DaggerfallQuestFaces_StripName" xml:space="preserve"><value>Quest faces</value></data>
   <data name="DaggerfallQuestFaces_Previous" xml:space="preserve"><value>Previous face</value></data>
   <data name="DaggerfallQuestFaces_Next" xml:space="preserve"><value>Next face</value></data>
+  <data name="DaggerfallBook_PagePreview" xml:space="preserve"><value>In-game book page</value></data>
+  <data name="DaggerfallBook_Previous" xml:space="preserve"><value>Previous page</value></data>
+  <data name="DaggerfallBook_Next" xml:space="preserve"><value>Next page</value></data>
+  <data name="DaggerfallBook_PageNumber" xml:space="preserve"><value>Page {0} of {1}</value></data>
+  <data name="DaggerfallBook_NoPages" xml:space="preserve"><value>This book has no pages.</value></data>
+  <data name="DaggerfallBook_Unavailable" xml:space="preserve"><value>The in-game page could not be drawn from this source. The book text is available in the record fields.</value></data>
   <data name="Records_QuestMode.[using:Microsoft.UI.Xaml.Automation]AutomationProperties.Name" xml:space="preserve"><value>Quest page or record fields</value></data>
   <data name="Records_QuestModeQuest.Text" xml:space="preserve"><value>Quest</value></data>
   <data name="Records_QuestModeFields.Text" xml:space="preserve"><value>Fields</value></data>
