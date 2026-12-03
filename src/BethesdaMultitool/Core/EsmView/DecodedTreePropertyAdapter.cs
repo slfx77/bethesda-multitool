@@ -3,8 +3,10 @@ using BethesdaMultitool.Core.Formats.Esm.Export.Support;
 using BethesdaMultitool.Core.Formats.Esm.Models.Records.Misc;
 using BethesdaMultitool.Core.Formats.Esm.RecordModel.Decoding;
 using BethesdaMultitool.Core.Formats.Tes3;
+using BethesdaMultitool.Core.Localization;
 using BethesdaMultitool.Core.Ui;
 using BethesdaMultitool.Core.Utils;
+using Slfx77.Multitool.Core.Localization;
 
 namespace BethesdaMultitool.Core.EsmView;
 
@@ -30,11 +32,21 @@ internal static class DecodedTreePropertyAdapter
     internal const string StoredAsLabel = "Stored As";
 
     /// <summary>
-    ///     The row of an INFO's SCTX that the decoder kept as raw bytes (Oblivion's: the generated schema has no arm
-    ///     for xEdit's wbStringScript): xEdit's TES4 name for the member, "Result script source"
-    ///     (wbDefinitionsTES4.pas, wbResultScript). Its value is the stored text.
+    ///     The name of a SCPT's SCTX row that the decoder kept as raw bytes (Oblivion's: the generated schema has no
+    ///     arm for xEdit's wbStringScript): xEdit's TES4 name for the member, "Script Source"
+    ///     (wbDefinitionsTES4.pas:3542). Its value is the stored text.
     /// </summary>
-    internal const string ResultScriptSourceLabel = "Result script source";
+    internal const string ScriptSourceKey = "Records_ScriptSource";
+
+    /// <summary>
+    ///     The name of the same row in an INFO or a QUST log entry: "Result script source" (wbResultScript, :1671;
+    ///     INFO :2609, QUST :3251).
+    /// </summary>
+    internal const string ResultScriptSourceKey = "Records_ResultScriptSource";
+
+    // The Records model's words are English throughout (QuestStageFlagNames's rule).
+    private static readonly Lazy<IStringCatalog> RecordModelWords =
+        new(() => ApplicationStrings.Create(CultureInfo.GetCultureInfo("en-US")));
 
     public static List<EsmPropertyEntry> Convert(
         GenericEsmRecord record, IReadOnlyList<DecodedNode> tree, FormIdResolver? resolver,
@@ -119,7 +131,7 @@ internal static class DecodedTreePropertyAdapter
             var source = EsmStringUtils.ReadNullTermString(stored);
             return new EsmPropertyEntry
             {
-                Name = recordType == "INFO" ? ResultScriptSourceLabel : node.Label,
+                Name = RecordModelWords.Value.GetString(recordType == "SCPT" ? ScriptSourceKey : ResultScriptSourceKey),
                 Value = source,
                 Category = "Fields",
                 IsCode = source.Length > 0,

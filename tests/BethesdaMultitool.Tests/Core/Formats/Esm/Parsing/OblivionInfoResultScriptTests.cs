@@ -196,7 +196,7 @@ public sealed class OblivionInfoResultScriptTests
         };
         var rows = AllRows(DecodedTreePropertyAdapter.Convert(info, tree, null));
 
-        var source = Assert.Single(rows, row => row.Name == DecodedTreePropertyAdapter.ResultScriptSourceLabel);
+        var source = Assert.Single(rows, row => row.Name == "Result script source");
         Assert.Equal(Source, source.Value);
         Assert.True(source.IsCode);
         Assert.Equal(CodeBlockKind.Inline, source.CodeKind);
@@ -228,7 +228,43 @@ public sealed class OblivionInfoResultScriptTests
 
         Assert.Equal("; say \u201Chi\r\n\tend  \r\n", script.Value);
         Assert.Equal(CodeBlockKind.RecordSource, script.CodeKind);
+        Assert.Equal("Script Source", script.Name);
         Assert.Contains(rows, row => row.Name == "Compiled Script" && !row.IsCode);
+    }
+
+    /// <summary>
+    ///     A quest stage's result script through the QUST schema tree, as Other Records reads it: the raw SCTX row is
+    ///     xEdit's "Result script source" (wbResultScript in a stage's log entry) and shows the stored text as inline
+    ///     code. Near misses: the signature as its name (the former "SCTX") and a SCPT's "Script Source".
+    /// </summary>
+    [Fact]
+    public void The_records_panel_names_a_quest_stages_raw_source()
+    {
+        var definition = Assert.Single(EsmSchemas.ForGame(BethesdaGame.Oblivion)!, def => def.Signature == "QUST");
+        var tree = SchemaRecordDecoder.Decode(definition,
+        [
+            Sub("EDID", Z("TestQuest")),
+            Sub("INDX", [10, 0]),
+            Sub("QSDT", [0]),
+            Sub("CNAM", Z("Log text.")),
+            Sub("SCHR", Schr(1, 28)),
+            Sub("SCDA", Bytecode),
+            Sub("SCTX", Z(Source)),
+            Sub("SCRO", U32(Quest))
+        ], false, game: BethesdaGame.Oblivion);
+        Assert.Contains(Flatten(tree), node => node is { Signature: "SCTX", IsRaw: true });
+
+        var quest = new GenericEsmRecord
+        {
+            FormId = Quest,
+            RecordType = "QUST"
+        };
+        var rows = AllRows(DecodedTreePropertyAdapter.Convert(quest, tree, null));
+
+        var source = Assert.Single(rows, row => row.IsCode);
+        Assert.Equal("Result script source", source.Name);
+        Assert.Equal(Source, source.Value);
+        Assert.Equal(CodeBlockKind.Inline, source.CodeKind);
     }
 
     [Fact]
@@ -248,7 +284,7 @@ public sealed class OblivionInfoResultScriptTests
             IsRaw = true
         };
         var row = Assert.Single(DecodedTreePropertyAdapter.Convert(quest, [source], null),
-            item => item.Name == "SCTX");
+            item => item.Name == "Result script source");
         Assert.Equal("", row.Value);
         Assert.False(row.IsCode);
     }

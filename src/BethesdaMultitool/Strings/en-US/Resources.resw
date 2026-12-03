@@ -1029,6 +1029,8 @@
   <data name="Records_KindLine" xml:space="preserve"><value>{0} · {1}</value></data>
   <data name="Records_Advanced" xml:space="preserve"><value>Advanced</value></data>
   <data name="Records_OpenInDialogue" xml:space="preserve"><value>Open all {0} in the Dialogue tab</value></data>
+  <data name="Records_ResultScriptSource" xml:space="preserve"><value>Result script source</value></data>
+  <data name="Records_ScriptSource" xml:space="preserve"><value>Script Source</value></data>
   <data name="Records_Fallout_Section_Identity" xml:space="preserve"><value>Identity</value></data>
   <data name="Records_Fallout_Section_Conversation" xml:space="preserve"><value>Conversation</value></data>
   <data name="Records_Fallout_Section_CarriedBy" xml:space="preserve"><value>Carried by</value></data>
