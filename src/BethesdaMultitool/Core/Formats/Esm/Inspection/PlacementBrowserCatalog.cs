@@ -59,6 +59,12 @@ internal static class PlacementBrowserCatalog
         AnalysisResult analysis, RecordCollection records, FormIdResolver resolver)
     {
         var fullPath = Path.GetFullPath(path);
+        if (analysis.MountedPluginBytes is not null)
+        {
+            var source = new PlacementQuerySource(fullPath, fileType, records, resolver, analysis, null);
+            return new(fullPath, fileType, analysis.EsmRecords!, (id, offset) =>
+                PlacementQuery.Read(source, id, offset: offset));
+        }
         var lastWrite = File.GetLastWriteTimeUtc(fullPath);
         return new(fullPath, fileType, analysis.EsmRecords!, (id, offset) =>
         {

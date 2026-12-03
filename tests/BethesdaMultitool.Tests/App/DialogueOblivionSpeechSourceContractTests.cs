@@ -51,7 +51,10 @@ public sealed class DialogueOblivionSpeechSourceContractTests
         SourceContract.AssertOrder(control, "PrepareFalloutSpeakersAsync(snapshot, candidate, generation)",
             "PrepareOblivionSpeakersAsync(snapshot, candidate, generation)", "StartSpeechPreparation(snapshot, candidate, generation);");
         var tab = SourceContract.ReadAppSource("SingleFileTab.DialogueAudio.cs");
-        Assert.Contains("DialogueOblivionSpeechSource.FromSession(_session)", tab, StringComparison.Ordinal);
+        Assert.Contains("DialogueOblivionSpeechSource.FromSession(_session, _mountedPlugin)", tab, StringComparison.Ordinal);
+        var source = SourceContract.ReadAppSource("DialogueOblivionSpeechSource.cs");
+        SourceContract.AssertOrder(source, "if (mounted is not null)", "new ByteArrayMemoryAccessor(bytes)",
+            "useExternalStrings: false", "new MmfMemoryAccessor(accessor)");
     }
 
     [Fact]

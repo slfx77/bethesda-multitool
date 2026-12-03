@@ -8,21 +8,25 @@ namespace BethesdaMultitool.Core.Formats.InstallShield;
 internal sealed class InstallShieldRandomAccessFile
 {
     private readonly InstallShieldSet.StoredReader _stored;
-    private readonly long[]? _starts;
+    private readonly Lazy<long[]>? _starts;
 
     internal InstallShieldRandomAccessFile(InstallShieldSet.StoredReader stored)
     {
         ArgumentNullException.ThrowIfNull(stored);
         _stored = stored;
-        // This entry point is for bounded TES3 BSAs, not arbitrary giant installer payloads.
+        // Named TES3 and v103 BSAs use 32-bit member offsets.
         if (stored.File.ExpandedSize > uint.MaxValue)
         {
-            throw new InvalidDataException("A nested Morrowind archive exceeds its 32-bit offset domain.");
+            throw new InvalidDataException("A nested installer archive exceeds its 32-bit offset domain.");
         }
-        if (!stored.File.IsCompressed)
+        if (stored.File.IsCompressed)
         {
-            return;
+            _starts = new Lazy<long[]>(() => IndexChunks(stored));
         }
+    }
+
+    internal static long[] IndexChunks(InstallShieldSet.StoredReader stored)
+    {
         var count = checked((int)((stored.File.ExpandedSize + InstallShieldSet.ChunkSize - 1) /
                                   InstallShieldSet.ChunkSize));
         var starts = new long[count + 1];
@@ -35,8 +39,12 @@ internal sealed class InstallShieldRandomAccessFile
         {
             throw new InvalidDataException("A nested archive's compressed chunks do not cover its stored entry.");
         }
-        _starts = starts;
+        return starts;
     }
 
-    internal Stream OpenRead() => new InstallShieldSetStream(_stored, _starts);
+    // A v103 directory is sequential. Browsing a textures BSA reads only its first few chunks,
+    // leaving the full immutable random-access index for a subsequent payload read.
+    internal Stream OpenDirectoryRead() => new InstallShieldSetStream(_stored);
+
+    internal Stream OpenRead() => new InstallShieldSetStream(_stored, _starts?.Value);
 }

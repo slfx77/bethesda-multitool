@@ -3,6 +3,7 @@ namespace BethesdaMultitool;
 /// <summary>Configuration for the load-order picker dialog (title, allowed file types, optional subtitle CSV).</summary>
 internal sealed record LoadOrderDialogOptions
 {
+    internal Func<string, Core.Vfs.InstallerPluginSource?>? FindMountedCandidate { get; init; }
     public required string Title { get; init; }
     public required string IntroText { get; init; }
     public string[] AllowedExtensions { get; init; } = [".esm", ".esp", ".dmp"];

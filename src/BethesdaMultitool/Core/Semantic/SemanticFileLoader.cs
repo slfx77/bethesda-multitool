@@ -56,7 +56,9 @@ internal static class SemanticFileLoader
     {
         options ??= new SemanticFileLoadOptions();
 
-        var fileType = ResolveSemanticFileType(filePath, options.FileType);
+        var fileType = options.MountedPluginOpenRead != null
+            ? AnalysisFileType.EsmFile
+            : ResolveSemanticFileType(filePath, options.FileType);
         if (fileType == AnalysisFileType.ClassicGameData)
         {
             // A classic source is an install, not a record stream — no scan result, no memory map
@@ -64,7 +66,7 @@ internal static class SemanticFileLoader
             return await ClassicGameAnalyzer.LoadAsync(filePath, cancellationToken);
         }
 
-        var analysisResult = await AnalyzeOnlyAsync(filePath, options, cancellationToken);
+        var analysisResult = await AnalyzeAsync(filePath, fileType, options, cancellationToken).ConfigureAwait(false);
         return LoadFromAnalysisResult(filePath, analysisResult, fileType, options, cancellationToken);
     }
 
@@ -79,7 +81,9 @@ internal static class SemanticFileLoader
     {
         options ??= new SemanticFileLoadOptions();
 
-        var fileType = ResolveSemanticFileType(filePath, options.FileType);
+        var fileType = options.MountedPluginOpenRead != null
+            ? AnalysisFileType.EsmFile
+            : ResolveSemanticFileType(filePath, options.FileType);
         return await AnalyzeAsync(filePath, fileType, options, cancellationToken);
     }
 
@@ -120,6 +124,12 @@ internal static class SemanticFileLoader
         {
             throw new InvalidOperationException(
                 $"No records found in {Path.GetFileName(filePath)}. The file may be empty or corrupted.");
+        }
+
+        if (analysisResult.MountedPluginBytes is { } bytes)
+        {
+            return LoadFromAnalysisResult(filePath, analysisResult, fileType, options,
+                new ByteArrayMemoryAccessor(bytes), bytes.LongLength, cancellationToken);
         }
 
         var fileInfo = new FileInfo(filePath);
@@ -184,7 +194,7 @@ internal static class SemanticFileLoader
         // Localized plugins (Skyrim/FO4/Starfield) store FULL/DESC/dialogue text as string-table
         // IDs, not inline text. Load the tables (loose Data\Strings or inside a BSA) so the handlers
         // resolve real names instead of the first byte of the ID. Null for non-localized plugins.
-        var localizedStrings = fileType == AnalysisFileType.EsmFile
+        var localizedStrings = fileType == AnalysisFileType.EsmFile && analysisResult.MountedPluginBytes is null
             ? LocalizedStringTables.TryLoad(filePath)
             : null;
         var context = new RecordParserContext(
@@ -208,7 +218,10 @@ internal static class SemanticFileLoader
         if (fileType == AnalysisFileType.EsmFile)
         {
             ReleaseEsmScanIntermediates(analysisResult.EsmRecords);
-            terrain = BtdTerrainInjector.Inject(records, filePath);
+            if (analysisResult.MountedPluginBytes is null)
+            {
+                terrain = BtdTerrainInjector.Inject(records, filePath);
+            }
         }
 
         try
@@ -303,6 +316,9 @@ internal static class SemanticFileLoader
     {
         var result = fileType switch
         {
+            AnalysisFileType.EsmFile when options.MountedPluginOpenRead is { } openRead =>
+                (await EsmFileAnalyzer.AnalyzeMountedWithArtifactsAsync(filePath, openRead, options.AnalysisProgress,
+                    options.VerboseEsmAnalysis, cancellationToken)).Result,
             AnalysisFileType.EsmFile => await EsmFileAnalyzer.AnalyzeAsync(
                 filePath,
                 options.AnalysisProgress,

@@ -19,6 +19,7 @@ internal static class SemanticSourceSetBuilder
             new SemanticFileLoadOptions
             {
                 FileType = request.FileType,
+                MountedPluginOpenRead = request.MountedPluginOpenRead,
                 AnalysisProgress = analysisProgress,
                 ParseProgress = parseProgress,
                 IncludeMetadata = request.IncludeMetadata,

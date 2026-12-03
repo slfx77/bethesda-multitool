@@ -498,12 +498,13 @@ public sealed partial class ExploreTab : UserControl, IAsyncDisposable
             DataBrowser.AttachMusicRecordSource(_browser.Current!);
             WorkspaceSourceToolbar.SourcePath = plan.SourcePath;
             UpdateRecordSourceSummary();
-            if (plan.AnalysisPath is null)
+            var primaryPath = plan.MountedPrimary?.Identity ?? plan.AnalysisPath;
+            if (primaryPath is null)
             {
-                RuntimeLocalization.SetText(RecordPlaceholder, plan.RecordCandidates.Count > 1
+                RuntimeLocalization.SetText(RecordPlaceholder, plan.RecordCandidates.Count + plan.MountedCandidates.Count > 1
                     ? "Explore_ChoosePlugin" : "Explore_NoRecords");
                 WorkspaceShell.SelectedView = "assets";
-                if (plan.RecordCandidates.Count <= 1)
+                if (plan.RecordCandidates.Count + plan.MountedCandidates.Count <= 1)
                 {
                     // The Actors tab says why it lists nothing in place of its ESM prompt: the Redguard demo's folder
                     // is named (look 88 of November 24), any other source gets the plain sentence.
@@ -516,7 +517,7 @@ public sealed partial class ExploreTab : UserControl, IAsyncDisposable
             else
             {
                 if (transition.IsInitialSource && WorkspaceShell.SelectedView != "maps") WorkspaceShell.SelectedView = "data";
-                await LoadRecordsAsync(plan.AnalysisPath, autoOpen, cancellation.Token);
+                await LoadRecordsAsync(primaryPath, autoOpen, plan.MountedPrimary, cancellation.Token);
             }
             cancellation.Token.ThrowIfCancellationRequested();
             ShowResolutionStatus(plan.Resolution);
@@ -580,7 +581,7 @@ public sealed partial class ExploreTab : UserControl, IAsyncDisposable
     /// </summary>
     private void UpdateRecordSourceSummary()
     {
-        if (_plan?.Resolution is { } resolution && GameSourceText.FoundLine(resolution, Strings.Display) is not null)
+        if (_plan?.MountedPrimary is null && _plan?.Resolution is { } resolution && GameSourceText.FoundLine(resolution, Strings.Display) is not null)
         {
             RuntimeLocalization.Bind(RecordSourceSummary, TextBlock.TextProperty,
                 catalog => GameSourceText.FoundLine(resolution, catalog) ?? string.Empty);
@@ -588,7 +589,7 @@ public sealed partial class ExploreTab : UserControl, IAsyncDisposable
             return;
         }
 
-        var name = _plan?.AnalysisPath is { } primary ? Path.GetFileName(primary) : string.Empty;
+        var name = _plan?.MountedPrimary?.Name ?? Path.GetFileName(_plan?.AnalysisPath) ?? string.Empty;
         RuntimeLocalization.SetRaw(RecordSourceSummary, TextBlock.TextProperty, name);
         RecordSourceSummary.Visibility = string.IsNullOrEmpty(name) ? Visibility.Collapsed : Visibility.Visible;
     }
@@ -597,13 +598,15 @@ public sealed partial class ExploreTab : UserControl, IAsyncDisposable
     private async void LoadOrder_Click(object sender, RoutedEventArgs e)
     {
         if (_disposed || _openCancellation is not null || DataBrowser.IsBusy || _plan is not { } sourcePlan) return;
+        var currentPrimary = sourcePlan.MountedPrimary?.Identity ?? sourcePlan.AnalysisPath;
         var result = await LoadOrderDialogService.ShowAsync(XamlRoot, DataBrowser.CreateExploreLoadOrderEntries(),
             new LoadOrderDialogOptions
             {
                 Title = Strings.Get("LoadOrder_Title"),
                 IntroText = Strings.Get("LoadOrder_ExploreIntro"),
-                RecordCandidates = sourcePlan.RecordCandidates,
-                PrimaryFilePath = sourcePlan.AnalysisPath,
+                RecordCandidates = [.. sourcePlan.RecordCandidates, .. sourcePlan.MountedCandidates.Select(entry => entry.Identity)],
+                FindMountedCandidate = sourcePlan.FindMountedCandidate,
+                PrimaryFilePath = currentPrimary,
                 AllowedExtensions = [".esm", ".esp", ".esl", ".dmp"],
                 AllowSubtitleCsv = true,
                 SubtitleCsvPath = DataBrowser.ExploreSubtitleCsvPath
@@ -611,8 +614,8 @@ public sealed partial class ExploreTab : UserControl, IAsyncDisposable
         if (result.Action == LoadOrderDialogAction.Cancel || _disposed ||
             !ReferenceEquals(_plan, sourcePlan) || _openCancellation is not null) return;
         var path = result.Action == LoadOrderDialogAction.ClearAll
-            ? sourcePlan.AnalysisPath
-            : result.PrimaryFilePath ?? sourcePlan.AnalysisPath;
+            ? currentPrimary
+            : result.PrimaryFilePath ?? currentPrimary;
         if (path is null) return;
         using var cancellation = new CancellationTokenSource();
         _openCancellation = cancellation;
@@ -622,15 +625,19 @@ public sealed partial class ExploreTab : UserControl, IAsyncDisposable
             await _sourceGate.WaitAsync(cancellation.Token);
             entered = true;
             SetBusy(true);
-            if (_hasRecords && string.Equals(path, sourcePlan.AnalysisPath, StringComparison.OrdinalIgnoreCase))
+            if (_hasRecords && string.Equals(path, currentPrimary, StringComparison.OrdinalIgnoreCase))
                 await DataBrowser.ApplyExploreLoadOrderAsync(result, cancellation.Token);
             else
             {
                 DataBrowser.StageExploreLoadOrder(result);
                 await DataBrowser.ClearExploreSourceAsync(preserveLoadOrder: true);
                 _hasRecords = false;
-                await LoadRecordsAsync(path, autoOpen: false, cancellationToken: cancellation.Token);
-                _plan = sourcePlan with { AnalysisPath = path, AnalysisType = DataBrowser.SourceType };
+                DataBrowser.AttachDialogueAudioSource(_browser.Current!);
+                DataBrowser.AttachMusicRecordSource(_browser.Current!);
+                var mounted = sourcePlan.FindMountedCandidate(path);
+                await LoadRecordsAsync(path, autoOpen: false, mounted: mounted, cancellationToken: cancellation.Token);
+                _plan = mounted is not null ? sourcePlan.SelectMountedCandidate(mounted)
+                    : sourcePlan with { AnalysisPath = path, AnalysisType = DataBrowser.SourceType };
                 UpdateRecordSourceSummary();
             }
             cancellation.Token.ThrowIfCancellationRequested();
@@ -653,13 +660,15 @@ public sealed partial class ExploreTab : UserControl, IAsyncDisposable
     /// <summary>Loads records while retaining the selected workspace pane and honoring explicit startup navigation.</summary>
     /// <param name="path">The primary plugin, save, dump, or supported classic data path.</param>
     /// <param name="autoOpen">Applies startup view arguments during the initial command-line opening.</param>
+    /// <param name="mounted">The selected cabinet entry, when the plugin lives on installer media.</param>
     /// <param name="cancellationToken">Cancels record analysis for a superseded opening.</param>
-    private async Task LoadRecordsAsync(string path, bool autoOpen, CancellationToken cancellationToken)
+    private async Task LoadRecordsAsync(string path, bool autoOpen, Core.Vfs.InstallerPluginSource? mounted,
+        CancellationToken cancellationToken)
     {
         ShowLocalizedStatus("Explore_LoadingRecords", InfoBarSeverity.Informational);
         RecordPlaceholder.Visibility = Visibility.Collapsed;
         _allowLoadNavigation = autoOpen;
-        try { await DataBrowser.LoadExploreSourceAsync(path, cancellationToken, autoOpen); }
+        try { await DataBrowser.LoadExploreSourceAsync(path, cancellationToken, autoOpen, mounted); }
         finally { _allowLoadNavigation = false; }
         _hasRecords = DataBrowser.SourceType != AnalysisFileType.Unknown;
         UpdateAvailability();
@@ -816,7 +825,7 @@ public sealed partial class ExploreTab : UserControl, IAsyncDisposable
         _openWorkspaceButton.IsEnabled = !busy;
         _reloadWorkspaceButton.IsEnabled = !busy && _plan is not null;
         _loadOrderWorkspaceButton.IsEnabled = !busy &&
-            (_plan?.AnalysisPath is not null || _plan?.RecordCandidates.Count > 0);
+            (_plan?.AnalysisPath is not null || _plan?.RecordCandidates.Count > 0 || _plan?.MountedCandidates.Count > 0);
         _cancelWorkspaceButton.Visibility = busy && _openCancellation is not null ? Visibility.Visible : Visibility.Collapsed;
     }
 

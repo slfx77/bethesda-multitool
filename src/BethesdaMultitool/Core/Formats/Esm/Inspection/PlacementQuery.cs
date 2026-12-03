@@ -7,6 +7,7 @@ using BethesdaMultitool.Core.Formats.Esm.Models.Records.World;
 using BethesdaMultitool.Core.Formats.Esm.Models.World;
 using BethesdaMultitool.Core.Formats.Esm.Parsing;
 using BethesdaMultitool.Core.Formats.Esm.Records;
+using BethesdaMultitool.Core.Formats.Esm.Runtime;
 using BethesdaMultitool.Core.Formats.Esm.Utilities;
 
 namespace BethesdaMultitool.Core.Formats.Esm.Inspection;
@@ -134,7 +135,16 @@ internal static class PlacementQuery
         // Use the central reader (compression and VA-contiguous dump bounds); do not resurrect
         // the enormous global REFR cache that SemanticFileLoader deliberately releases.
         var selectedScan = new EsmRecordScanResult { Game = scan.Game, MainRecords = headers };
-        var context = new RecordParserContext(selectedScan, source.RawResult.FormIdMap, source.Accessor,
+        IMemoryAccessor? accessor = null;
+        if (source.RawResult.MountedPluginBytes is { } bytes)
+        {
+            accessor = new ByteArrayMemoryAccessor(bytes);
+        }
+        else if (source.Accessor is { } view)
+        {
+            accessor = new MmfMemoryAccessor(view);
+        }
+        var context = new RecordParserContext(selectedScan, source.RawResult.FormIdMap, accessor,
             source.RawResult.FileSize, source.RawResult.MinidumpInfo);
         var cells = ReadCells(source.Records, scan);
         var childGroups = new SortedIntervalMap(scan.PlacementGroups.Where(g => g.GroupType is 8 or 9 or 10).ToList());

@@ -14,6 +14,27 @@ public class AnalysisResult
 {
     // File identification
     public string FilePath { get; set; } = "";
+    /// <summary>The selected cabinet member's snapshot, shared by analysis and deferred record reads.</summary>
+    internal byte[]? MountedPluginBytes { get; set; }
+
+    /// <summary>Declared masters in file order. Empty for a mounted base plugin.</summary>
+    internal IReadOnlyList<string>? MountedPluginMasters { get; set; }
+
+    /// <summary>Resolves a TES4 voice's original file-local ID against the mounted header.</summary>
+    internal string? ResolveMountedPluginOwner(uint formId)
+    {
+        if (MountedPluginMasters is not { } masters || EsmRecords?.IsTes3 != false)
+        {
+            return null;
+        }
+        var slot = (int)(formId >> 24);
+        if (slot < masters.Count)
+        {
+            return masters[slot];
+        }
+        return slot == masters.Count ? Path.GetFileName(FilePath) : null;
+    }
+
     public long FileSize { get; set; }
     public TimeSpan AnalysisTime { get; set; }
 

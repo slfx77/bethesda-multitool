@@ -256,14 +256,24 @@ public sealed partial class SingleFileTab
         {
             var esmPath = _session.FilePath!;
 
-            var bsaPaths = !isDmp
-                ? await Task.Run(() => BethesdaMultitool.Core.Assets.AssetSourceDiscovery.Discover(
+            BsaDiscoveryResult bsaPaths;
+            if (_mountedPlugin is { } mounted)
+            {
+                bsaPaths = Core.Assets.AssetSourceDiscovery.FromInstaller(mounted);
+            }
+            else if (!isDmp)
+            {
+                bsaPaths = await Task.Run(() => BethesdaMultitool.Core.Assets.AssetSourceDiscovery.Discover(
                     _session.NpcBsaDirectory is { } configured
                         ? Path.Combine(configured, Path.GetFileName(esmPath)) : esmPath,
                     selectedView?.Order.Entries.Select(entry => entry.Path),
-                    includeLooseFiles: true, cancellationToken: cancellationToken), cancellationToken)
-                : await NpcBrowserWorkflowService.DiscoverBsaPathsAsync(
+                    includeLooseFiles: true, cancellationToken: cancellationToken), cancellationToken);
+            }
+            else
+            {
+                bsaPaths = await NpcBrowserWorkflowService.DiscoverBsaPathsAsync(
                     esmPath, _session.NpcBsaDirectory, loadProgress, cancellationToken);
+            }
             cancellationToken.ThrowIfCancellationRequested();
 
             if (!bsaPaths.HasMeshes)
@@ -296,6 +306,17 @@ public sealed partial class SingleFileTab
             {
                 service = await NpcBrowserWorkflowService.CreateFromSelectedViewAsync(
                     selectedView, esmPath, bsaPaths, loadProgress, cancellationToken);
+            }
+            else if (_mountedPlugin is not null)
+            {
+                var bytes = _session.AnalysisResult?.MountedPluginBytes;
+                var scan = _session.AnalysisResult?.EsmRecords;
+                service = bytes is not null && scan is not null
+                    ? await Task.Run(() => NpcBrowserService.TryCreateFromAnalyzedEsm(
+                        new Core.Formats.Esm.Runtime.ByteArrayMemoryAccessor(bytes), bytes.LongLength,
+                        scan, scan.BigEndianRecords > 0, esmPath, bsaPaths, loadProgress, cancellationToken,
+                        useExternalStrings: false), cancellationToken)
+                    : null;
             }
             else
             {

@@ -13,6 +13,9 @@ internal sealed record SemanticFileLoadOptions
     /// </summary>
     public AnalysisFileType? FileType { get; init; }
 
+    /// <summary>Opens the selected cabinet member, whose bytes back both scan and parse.</summary>
+    public Func<Stream>? MountedPluginOpenRead { get; init; }
+
     /// <summary>
     ///     Progress sink for the format-specific analysis phase.
     /// </summary>

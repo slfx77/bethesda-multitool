@@ -5,6 +5,12 @@ namespace BethesdaMultitool.Core.Assets;
 /// <summary>One BMT discovery policy for selected world and actor views. Never infers engine activation.</summary>
 internal static class AssetSourceDiscovery
 {
+    internal static BsaDiscoveryResult FromInstaller(Vfs.InstallerPluginSource source)
+    {
+        var plan = AssetSourcePlan.ForInstaller(source);
+        return new BsaDiscoveryResult([], [], false) { MeshPlan = plan, TexturePlan = plan };
+    }
+
     internal static BsaDiscoveryResult Discover(string primaryPath, IEnumerable<string>? additionalPaths = null,
         IEnumerable<string>? donorDirectories = null, bool includeLooseFiles = false,
         CancellationToken cancellationToken = default)

@@ -110,14 +110,25 @@ internal sealed class LoadOrder : IDisposable
     ///     and world-map populates.
     /// </summary>
     public static RecordCollection? BuildMergedRecordsFrom(
-        IReadOnlyList<LoadOrderEntry> entries, string? primaryFilePath = null)
+        IReadOnlyList<LoadOrderEntry> entries, string? primaryFilePath = null,
+        IReadOnlyList<string>? mountedPrimaryMasters = null)
     {
         // TES4-family plugins carry file-local mod indices in their FormID high bytes (every DLC's own
         // records are raw 0x01xxxxxx); rebase them into shared load-order slots so unrelated records
         // from different plugins stop colliding on merge (see Tes4LoadOrderFormIdMapper).
+        IReadOnlyList<string> ReadMasters(string path)
+        {
+            if (mountedPrimaryMasters is not null && string.Equals(primaryFilePath, path, StringComparison.OrdinalIgnoreCase))
+                return mountedPrimaryMasters;
+            var mounted = entries.FirstOrDefault(entry => entry.MountedSource is not null &&
+                string.Equals(entry.FilePath, path, StringComparison.OrdinalIgnoreCase));
+            return mounted is null ? Tes4LoadOrderFormIdMapper.ReadMasters(path)
+                : mounted.MountedAnalysis?.MountedPluginMasters ?? [];
+        }
+
         var tes4Mapper = Tes4LoadOrderFormIdMapper.TryCreate(
             entries.Select(entry => entry.FilePath).ToList(),
-            primaryFilePath);
+            primaryFilePath, ReadMasters);
 
         RecordCollection? merged = null;
         for (var i = 0; i < entries.Count; i++)

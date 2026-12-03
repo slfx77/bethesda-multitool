@@ -209,7 +209,7 @@ internal sealed class Tes4LoadOrderFormIdMapper
                extension.Equals(".esl", StringComparison.OrdinalIgnoreCase);
     }
 
-    private static IReadOnlyList<string> ReadMasters(string filePath)
+    internal static IReadOnlyList<string> ReadMasters(string filePath)
     {
         try
         {

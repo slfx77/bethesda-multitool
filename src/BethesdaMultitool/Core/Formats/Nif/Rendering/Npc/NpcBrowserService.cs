@@ -199,7 +199,8 @@ internal sealed partial class NpcBrowserService : IDisposable
         BsaDiscoveryResult bsaPaths,
         IProgress<NpcBrowserLoadProgress>? progress = null,
         CancellationToken cancellationToken = default,
-        LoadOrderSelectionView? selectedSources = null)
+        LoadOrderSelectionView? selectedSources = null,
+        bool useExternalStrings = true)
     {
         ArgumentNullException.ThrowIfNull(esmAccessor);
         ArgumentNullException.ThrowIfNull(analyzedRecords);
@@ -217,7 +218,7 @@ internal sealed partial class NpcBrowserService : IDisposable
                 analyzedRecords.Game,
                 timing => LogAppearanceIndexTiming(timing, "analyzed-session-index"),
                 cancellationToken,
-                LocalizedStringTables.TryLoad(esmPath)),
+                useExternalStrings ? LocalizedStringTables.TryLoad(esmPath) : null),
             esmPath,
             bsaPaths,
             progress,

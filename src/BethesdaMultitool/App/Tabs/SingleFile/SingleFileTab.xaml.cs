@@ -944,14 +944,14 @@ public sealed partial class SingleFileTab : UserControl, IDisposable, IAsyncDisp
 
             // A classic pre-plugin-era install has no single file to point at, so the source may
             // be a DIRECTORY; FileTypeDetector recognizes both shapes.
-            if (!File.Exists(filePath) && !Directory.Exists(filePath))
+            if (_mountedPlugin is null && !File.Exists(filePath) && !Directory.Exists(filePath))
             {
                 if (_exploreHost) throw new FileNotFoundException($"Not found: {filePath}", filePath);
                 await ShowDialogAsync("Analysis Failed", $"Not found: {filePath}");
                 return;
             }
 
-            var fileType = FileTypeDetector.Detect(filePath);
+            var fileType = _mountedPlugin is null ? FileTypeDetector.Detect(filePath) : AnalysisFileType.EsmFile;
             if (fileType == AnalysisFileType.Unknown)
             {
                 if (_exploreHost) throw new NotSupportedException($"Unknown file type: {filePath}");
@@ -1002,7 +1002,7 @@ public sealed partial class SingleFileTab : UserControl, IDisposable, IAsyncDisp
                 filePath,
                 _analysisResult,
                 fileType,
-                openAccessor: fileType is AnalysisFileType.SaveFile or AnalysisFileType.EsmFile);
+                openAccessor: _mountedPlugin is null && fileType is (AnalysisFileType.SaveFile or AnalysisFileType.EsmFile));
 
             // The type is settled now, so drop the sub-tabs that cannot apply to it.
             ConfigureSubTabsForFileType(fileType);

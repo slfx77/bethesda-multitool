@@ -161,12 +161,13 @@ public sealed partial class DialogueAudioControl : UserControl, IDisposable, IAs
 
     /// <summary>Shows a selected original response and uses a complete plugin header to resolve its owner when possible.</summary>
     /// <param name="oblivionSpeech">Oblivion's speaker source (the opened plugin's records and actors); null otherwise.</param>
+    /// <param name="mountedAnalysis">The mounted INFO owner’s parsed header, when the source is an installer.</param>
     internal async Task ShowResponseAsync(uint originalInfo, byte response, string? recordPath,
         bool usePluginHeader, string? voiceType,
         Core.Semantic.LoadOrder.LoadOrderSelectionView? selectedSources = null,
         string? primaryPath = null, string? configuredDataDirectory = null, uint? speakerFormId = null,
         DialogueRecord? selectedInfo = null, DialogueOblivionSpeechSource? oblivionSpeech = null,
-        uint? responseSpeakerIdle = null)
+        uint? responseSpeakerIdle = null, Core.Analysis.AnalysisResult? mountedAnalysis = null)
     {
         if (_disposed) return;
         ResetResponse();
@@ -183,9 +184,16 @@ public sealed partial class DialogueAudioControl : UserControl, IDisposable, IAs
         RuntimeLocalization.Set(_status, TextBlock.TextProperty, "DialogueAudio_Loading");
         try
         {
-            var plugin = usePluginHeader && recordPath is not null
-                ? await TrackMetadataAsync(() => Task.Run(() => DialoguePluginIdentity.ResolveOwner(recordPath, originalInfo),
-                    _lifetime.Token)) : null;
+            string? plugin = null;
+            if (usePluginHeader && mountedAnalysis is not null)
+            {
+                plugin = mountedAnalysis.ResolveMountedPluginOwner(originalInfo);
+            }
+            else if (usePluginHeader && recordPath is not null)
+            {
+                plugin = await TrackMetadataAsync(() => Task.Run(() => DialoguePluginIdentity.ResolveOwner(recordPath, originalInfo),
+                    _lifetime.Token));
+            }
             if (generation != _generation || _disposed) return;
             _plugin.Text = plugin ?? string.Empty;
             _speechInfoIdentity = string.IsNullOrEmpty(plugin) ? null

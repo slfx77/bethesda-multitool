@@ -9,9 +9,11 @@ internal sealed class MorrowindInstallerFixture : IDisposable
 {
     private readonly string _directory = Path.Combine(Path.GetTempPath(), "morrowind-installer-" + Guid.NewGuid().ToString("N"));
 
-    internal string Write(params (string Path, byte[] Bytes)[] entries)
+    internal string Write(params (string Path, byte[] Bytes)[] entries) => Write(0x0100600C, entries);
+
+    internal string Write(uint version, params (string Path, byte[] Bytes)[] entries)
     {
-        var fixture = new InstallShieldSetFixture();
+        var fixture = new InstallShieldSetFixture { Version = version };
         fixture.Groups.Add(("Game", "<TARGETDIR>", 0, entries.Length - 1));
         using var payload = new MemoryStream();
         foreach (var (path, bytes) in entries)

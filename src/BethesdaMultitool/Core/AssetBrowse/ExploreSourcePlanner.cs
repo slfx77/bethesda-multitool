@@ -5,6 +5,7 @@ using BethesdaMultitool.Core.Formats.DiscImage;
 using BethesdaMultitool.Core.Games;
 using BethesdaMultitool.Core.Games.Sources;
 using BethesdaMultitool.Core.Modeling.Scene;
+using BethesdaMultitool.Core.Vfs;
 
 namespace BethesdaMultitool.Core.AssetBrowse;
 
@@ -22,11 +23,23 @@ internal static class ExploreSourcePlanner
     internal static ExploreSourceTransition PlanReplacement(ExploreSourcePlan? previous, ExploreSourcePlan candidate)
     {
         ArgumentNullException.ThrowIfNull(candidate);
-        var comparer = OperatingSystem.IsWindows() ? StringComparer.OrdinalIgnoreCase : StringComparer.Ordinal;
+        var comparer = ExploreSourcePlan.PathComparer;
         var sameSource = previous is not null && comparer.Equals(
             Path.TrimEndingDirectorySeparator(Path.GetFullPath(previous.SourcePath)),
             Path.TrimEndingDirectorySeparator(Path.GetFullPath(candidate.SourcePath)));
-        if (sameSource && previous?.AnalysisPath is { } primary && candidate.RecordCandidates.Contains(primary, comparer))
+        if (previous is not null && (previous.MountedCandidates.Count > 0 || candidate.MountedCandidates.Count > 0))
+        {
+            // A drive letter can outlive its disc. Compare every entry identity, which also treats the selected
+            // folder, header and volumes of one cabinet as the same physical source.
+            sameSource = previous.MountedCandidates.Select(entry => entry.Identity)
+                .SequenceEqual(candidate.MountedCandidates.Select(entry => entry.Identity), comparer);
+            if (sameSource && previous.MountedPrimary is { } chosen &&
+                candidate.FindMountedCandidate(chosen.Identity) is { } current)
+            {
+                candidate = candidate.SelectMountedCandidate(current);
+            }
+        }
+        else if (sameSource && previous?.AnalysisPath is { } primary && candidate.RecordCandidates.Contains(primary, comparer))
         {
             candidate = candidate with { AnalysisPath = primary, AnalysisType = AnalysisFileType.EsmFile };
         }
@@ -93,8 +106,48 @@ internal static class ExploreSourcePlanner
         if (resolution is { Kind: GameSourceKind.Install, InstallRoot: { } root })
             return new ExploreSourcePlan(fullPath, root, ExploreAssetSourceKind.Folder, root,
                 AnalysisFileType.ClassicGameData, [], resolution);
+        if (resolution.Kind == GameSourceKind.Unknown &&
+            PlanInstaller(fullPath, GameSourceInput.Folder, cancellationToken) is { } installer)
+            return installer;
         return new ExploreSourcePlan(fullPath, fullPath, ExploreAssetSourceKind.Folder, null,
             AnalysisFileType.Unknown, [], resolution);
+    }
+
+    /// <summary>
+    ///     An identified game header supplies its immediate plugin choices. Other headers and orphan volumes
+    ///     return to the ordinary folder or archive plan. Cabinet errors for an identified game propagate.
+    /// </summary>
+    private static ExploreSourcePlan? PlanInstaller(string fullPath, GameSourceInput input, CancellationToken cancellationToken)
+    {
+        cancellationToken.ThrowIfCancellationRequested();
+        var candidates = InstallerPluginSource.Discover(fullPath)
+            .OrderBy(member => member.Name, StringComparer.OrdinalIgnoreCase)
+            .ToArray();
+        cancellationToken.ThrowIfCancellationRequested();
+        if (candidates.Length == 0)
+            return null;
+
+        var names = candidates.ToDictionary(member => member.Name, StringComparer.OrdinalIgnoreCase);
+        var game = candidates[0].Game;
+        InstallerPluginSource? primary;
+        if (game == BethesdaGame.Morrowind)
+        {
+            names.TryGetValue("Tribunal.esm", out var tribunal);
+            names.TryGetValue("Bloodmoon.esm", out var bloodmoon);
+            primary = tribunal is not null && bloodmoon is not null ? null : tribunal ?? bloodmoon ?? names["Morrowind.esm"];
+        }
+        else
+        {
+            // Shivering Isles' substantive world is in the disc's revised master. Knights and the marker ESP
+            // remain explicit choices beside it.
+            primary = names["Oblivion.esm"];
+        }
+
+        var disc = new GameSourceResolution(input, GameSourceKind.DiscInstall, fullPath, game,
+            GameSourcePlatform.Pc, null, null, null, [], [], []);
+        var plan = new ExploreSourcePlan(fullPath, candidates[0].HeaderPath, ExploreAssetSourceKind.Archive, null,
+            AnalysisFileType.Unknown, [], disc) { MountedCandidates = candidates };
+        return primary is null ? plan : plan.SelectMountedCandidate(primary);
     }
 
     /// <summary>
@@ -108,6 +161,12 @@ internal static class ExploreSourcePlanner
     /// </summary>
     private static ExploreSourcePlan PlanUnknownFile(string fullPath, CancellationToken cancellationToken)
     {
+        var extension = Path.GetExtension(fullPath);
+        if ((extension.Equals(".hdr", StringComparison.OrdinalIgnoreCase) ||
+             extension.Equals(".cab", StringComparison.OrdinalIgnoreCase)) &&
+            PlanInstaller(fullPath, GameSourceInput.File, cancellationToken) is { } installer)
+            return installer;
+
         var format = ExecutableFormats.Detect(fullPath);
         if (format != ExecutableFormat.None)
         {

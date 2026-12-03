@@ -6,6 +6,12 @@ block sat. New notes for this area go here, not into CLAUDE.md.
 "Above" and "below" in the moved text mean the old single file: the passage meant may now be in
 another reference file (the table in CLAUDE.md lists them).
 
+## Morrowind and Oblivion PC installer plugins
+
+The disc's main InstallShield set holds the plugins and their companion BSAs. On the 2002 Morrowind CD, both Morrowind.esm and Morrowind.bsa start in data2.cab. On the 2006 Oblivion DVD, Oblivion.esm starts in data7.cab, while the mesh BSA spans data2.cab and data3.cab. The retail cathedral cloister mesh crosses that volume boundary. The Morrowind Construction Set's CSInstall directory is a separate cabinet family.
+
+In Explore, open the mounted disc folder, its data1.hdr, or a numbered data cabinet. An expansion with Tribunal.esm or Bloodmoon.esm leads with that plugin. Load Order lists the other plugins in the same set by name. On Oblivion GOTY, select Disc 1 or Disc 2 to choose the source of Oblivion.esm. Disc 2 also supplies Knights.esp and the 85-byte Shivering Isles marker. The standalone Knights of the Nine executables use another installer layout.
+
 ## Notes that opened the group "Archive commands"
 
 ```text

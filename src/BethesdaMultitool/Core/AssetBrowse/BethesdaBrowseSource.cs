@@ -42,13 +42,17 @@ internal sealed class BethesdaBrowseSource : IAssetSource, IClassicContainerFact
     /// </param>
     /// <param name="cancellationToken">Observed before every head the sniff reads, so a superseded opening stops.</param>
     /// <param name="ba2Registry">BA2 handle owner; defaults to the application registry. Ownership is not transferred.</param>
-    /// <param name="deferDataTree">Mount Data directories without enumerating their assets until a tree is requested.</param>
+    /// <param name="deferDataTree">Mount loose or installer Data without enumerating assets until a tree is requested.</param>
     internal static BethesdaBrowseSource Open(ExploreSourcePlan plan, bool sniffContent = false,
         CancellationToken cancellationToken = default, ArchiveHandleRegistry? ba2Registry = null,
         bool deferDataTree = false)
     {
+        cancellationToken.ThrowIfCancellationRequested();
         var session = plan.AssetKind switch
         {
+            ExploreAssetSourceKind.Archive when plan.MountedCandidates.Count > 0 =>
+                OpenDataSession((plan.MountedPrimary ?? plan.MountedCandidates[0]).OpenAssets(),
+                    plan.AssetPath, sniffContent, deferDataTree, plan.Resolution?.Game, cancellationToken),
             ExploreAssetSourceKind.Archive =>
                 AssetBrowseSession.TryOpenGameArchive(plan.AssetPath, sniffContent, cancellationToken)
                 ?? AssetBrowseSession.OpenArchive(plan.AssetPath, sniffContent, cancellationToken),
@@ -71,20 +75,26 @@ internal sealed class BethesdaBrowseSource : IAssetSource, IClassicContainerFact
     {
         // The browser and viewer share raw BA2 readers. Keep BSA readers private: nameless Xbox
         // Morrowind listings depend on sibling files beyond the registry's archive identity.
-        var filesystem = GameFileSystem.OpenDataFolder(directory, ba2Registry: ba2Registry);
+        return OpenDataSession(GameFileSystem.OpenDataFolder(directory, ba2Registry: ba2Registry),
+            directory, sniffContent, deferTree, game, cancellationToken);
+    }
+
+    private static AssetBrowseSession OpenDataSession(IGameFileSystem filesystem, string sourcePath, bool sniffContent,
+        bool deferTree, BethesdaGame? game, CancellationToken cancellationToken)
+    {
         try
         {
             cancellationToken.ThrowIfCancellationRequested();
-            var label = Path.GetFileName(Path.TrimEndingDirectorySeparator(directory));
+            var label = Path.GetFileName(Path.TrimEndingDirectorySeparator(sourcePath));
             var starfieldGeometry = game is null
-                ? StarfieldMeshPreviewSource.RecognizesSource(directory)
+                ? StarfieldMeshPreviewSource.RecognizesSource(sourcePath)
                 : game == BethesdaGame.Starfield;
             if (deferTree)
             {
-                return new AssetBrowseSession(filesystem, label, directory, sniffContent, starfieldGeometry);
+                return new AssetBrowseSession(filesystem, label, sourcePath, sniffContent, starfieldGeometry);
             }
             var headReader = sniffContent ? AssetTreeBuilder.HeadReader(filesystem) : null;
-            return new AssetBrowseSession(filesystem, label, directory,
+            return new AssetBrowseSession(filesystem, label, sourcePath,
                 AssetTreeBuilder.Build(filesystem, label, headReader, cancellationToken, starfieldGeometry));
         }
         catch
@@ -95,9 +105,8 @@ internal sealed class BethesdaBrowseSource : IAssetSource, IClassicContainerFact
     }
 
     /// <summary>
-    ///     Enumerates virtual entries without decoding their payloads. An entry of an XnGine BSA layer that is stored
-    ///     LZSS-compressed gets a null length (its decoded length is unknown until extraction); every other entry keeps
-    ///     the size the filesystem reports.
+    ///     Enumerates virtual entries without decoding their payloads. A compressed XnGine entry or a compressed
+    ///     member of an installer's nested Oblivion BSA gets a null length when its directory holds only the stored size.
     /// </summary>
     public async IAsyncEnumerable<AssetEntry> EnumerateAsync(string? prefix = null,
         [EnumeratorCancellation] CancellationToken cancellationToken = default)
@@ -152,12 +161,14 @@ internal sealed class BethesdaBrowseSource : IAssetSource, IClassicContainerFact
     }
 
     /// <summary>
-    ///     The entry's declared decoded length: null for an LZSS entry of an XnGine BSA layer, whose decoded length the
-    ///     archive does not store; the filesystem's size otherwise. Path lookup inside the archive is last-wins, the same
-    ///     record <see cref="OpenReadAsync" /> reads, so the flag and the bytes always describe the same copy.
+    ///     The decoder size advertised by the shared asset interface. The nested installer and XnGine directory flags
+    ///     identify compressed entries whose decoded length is unavailable without a payload read.
     /// </summary>
     private long? DecodedLength(GameFileEntry entry, Dictionary<string, ArchiveHandle?> readers)
     {
+        if (Session.FileSystem is MorrowindInstallerFileSystem installer && installer.HasUnknownDecodedLength(entry))
+            return null;
+
         if (!readers.TryGetValue(entry.Source, out var reader))
         {
             reader = ClassicContainerFacts.FindXnGineBsaReader(Session.FileSystem, entry.Source);

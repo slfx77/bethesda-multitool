@@ -207,7 +207,7 @@ internal sealed class AnalysisSessionState : ITrackableResource, IDisposable
         Dispose();
         FilePath = filePath;
         // A classic install root is a DIRECTORY: no length to read and nothing to map.
-        FileSize = AnalysisSourcePath.SizeOf(filePath);
+        FileSize = result.MountedPluginBytes is null ? AnalysisSourcePath.SizeOf(filePath) : result.FileSize;
         AnalysisResult = result;
         FileType = fileType;
         if (openAccessor && AnalysisSourcePath.IsMappable(filePath))
@@ -224,7 +224,8 @@ internal sealed class AnalysisSessionState : ITrackableResource, IDisposable
     public void AdoptSemanticSession(UnifiedAnalysisResult session)
     {
         FilePath = session.FilePath;
-        FileSize = AnalysisSourcePath.SizeOf(session.FilePath);
+        FileSize = session.RawResult is { MountedPluginBytes: not null } mounted
+            ? mounted.FileSize : AnalysisSourcePath.SizeOf(session.FilePath);
         AnalysisResult = session.RawResult;
         FileType = session.FileType;
 
@@ -244,7 +245,7 @@ internal sealed class AnalysisSessionState : ITrackableResource, IDisposable
             _mmf = mappedFile;
             Accessor = accessor;
         }
-        else if (AnalysisSourcePath.IsMappable(session.FilePath))
+        else if (session.RawResult?.MountedPluginBytes is null && AnalysisSourcePath.IsMappable(session.FilePath))
         {
             _mmf = MemoryMappedFile.CreateFromFile(session.FilePath, FileMode.Open, null, 0,
                 MemoryMappedFileAccess.Read);

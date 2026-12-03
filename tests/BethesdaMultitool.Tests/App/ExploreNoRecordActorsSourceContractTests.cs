@@ -23,11 +23,13 @@ public sealed class ExploreNoRecordActorsSourceContractTests
     public void ExploresNoRecordBranchTellsTheActorsTabWhy()
     {
         var explore = SourceContract.ReadAppSource("ExploreTab.xaml.cs");
-        var branch = SourceContract.Extract(explore, "if (plan.AnalysisPath is null)", "else");
+        SourceContract.AssertOrder(explore, "var primaryPath = plan.MountedPrimary?.Identity ?? plan.AnalysisPath;",
+            "if (primaryPath is null)");
+        var branch = SourceContract.Extract(explore, "if (primaryPath is null)", "else");
         SourceContract.AssertOrderIgnoringWhitespace(branch,
             "\"Explore_ChoosePlugin\" : \"Explore_NoRecords\");",
             "WorkspaceShell.SelectedView = \"assets\";",
-            "if (plan.RecordCandidates.Count <= 1)",
+            "if (plan.RecordCandidates.Count + plan.MountedCandidates.Count <= 1)",
             "await Task.Run(() => RedguardDemoFolder.Matches(plan.SourcePath), cancellation.Token);",
             "DataBrowser.ShowActorsWithoutRecords(redguardDemo);");
         Assert.Equal(1, SourceContract.CountOccurrences(explore, "RedguardDemoFolder.Matches("));

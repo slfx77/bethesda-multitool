@@ -145,6 +145,10 @@ internal sealed class InstallShieldSet : IDisposable
     /// <summary>The header file's length in bytes.</summary>
     public long HeaderLength { get; }
 
+    // A source plan reopens the selected set on every read. Bind it to this exact descriptor table.
+    internal string HeaderDigest { get; private init; } = string.Empty;
+    private bool ReportVolumeErrors { get; init; }
+
     /// <summary>The raw version dword (Morrowind: <c>0x0100600C</c>; Oblivion: <c>0x01009500</c>).</summary>
     public uint Version { get; }
 
@@ -235,12 +239,24 @@ internal sealed class InstallShieldSet : IDisposable
     ///     Every structural failure is an <see cref="InvalidDataException" /> naming its value. An absent volume is
     ///     not a failure: the files it would serve still list, and reading one is a stated decline.
     /// </summary>
-    public static InstallShieldSet Open(string headerPath)
+    public static InstallShieldSet Open(string headerPath, bool reportVolumeErrors = false) =>
+        ReadDirectory(headerPath, reportVolumeErrors).OpenVolumes(reportVolumeErrors);
+
+    /// <summary>Reads the install paths from the header without consulting neighboring cabinets.</summary>
+    internal static HeaderDirectory ReadDirectory(string headerPath, bool reportHeaderErrors = false)
     {
         ArgumentNullException.ThrowIfNull(headerPath);
         var fullPath = Path.GetFullPath(headerPath);
         var fileName = Path.GetFileName(fullPath);
-        var header = ReadHeader(fullPath, fileName);
+        byte[] header;
+        try
+        {
+            header = ReadHeader(fullPath, fileName);
+        }
+        catch (Exception exception) when (reportHeaderErrors && exception is IOException or UnauthorizedAccessException)
+        {
+            throw InstallerVolumeException.OpenFailure(fullPath, 0, exception);
+        }
 
         // 2. The common header.
         if (BinaryPrimitives.ReadUInt32LittleEndian(header) != InstallShieldCabinet.Signature)
@@ -338,25 +354,40 @@ internal sealed class InstallShieldSet : IDisposable
             files[i] = file;
         }
 
-        // 8. Volumes, 9. the static bound, 10. the container size (in the constructor).
-        var stem = HeaderStem(fileName);
-        var directory = Path.GetDirectoryName(fullPath) ?? string.Empty;
-        var handles = new List<SafeFileHandle?>();
-        try
-        {
-            var volumes = OpenVolumes(directory, stem, version, fileName, handles);
-            CheckStaticBounds(files, volumes, fileName);
-            return new InstallShieldSet(fullPath, header.Length, version, major, stem, directories, groups, files,
-                volumes, [.. handles]);
-        }
-        catch
-        {
-            foreach (var handle in handles)
-            {
-                handle?.Dispose();
-            }
+        return new HeaderDirectory(fullPath, header, version, major, directories, groups, files);
+    }
 
-            throw;
+    internal sealed class HeaderDirectory(string path, byte[] header, uint version, int major,
+        string[] directories, List<InstallShieldSetGroup> groups, InstallShieldSetFile[] files)
+    {
+        internal IReadOnlyList<InstallShieldSetFile> Files { get; } = files;
+
+        internal InstallShieldSet OpenVolumes(bool reportVolumeErrors)
+        {
+            var fileName = Path.GetFileName(path);
+            var stem = HeaderStem(fileName);
+            var directory = Path.GetDirectoryName(path) ?? string.Empty;
+            var handles = new List<SafeFileHandle?>();
+            try
+            {
+                var volumes = InstallShieldSet.OpenVolumes(directory, stem, version, fileName, handles, reportVolumeErrors);
+                CheckStaticBounds(Files, volumes, fileName, reportVolumeErrors);
+                return new InstallShieldSet(path, header.Length, version, major, stem, directories, groups, Files,
+                    volumes, [.. handles])
+                {
+                    ReportVolumeErrors = reportVolumeErrors,
+                    HeaderDigest = reportVolumeErrors ? Convert.ToHexStringLower(SHA256.HashData(header)) : string.Empty
+                };
+            }
+            catch
+            {
+                foreach (var handle in handles)
+                {
+                    handle?.Dispose();
+                }
+
+                throw;
+            }
         }
     }
 
@@ -650,10 +681,13 @@ internal sealed class InstallShieldSet : IDisposable
         var start = 0L;
         while (remaining > 0)
         {
-            var volume = VolumeAt(number) ??
-                         throw Declined(file,
-                             $"it continues in volume {number} ('{VolumeName(_stem, number)}'), which is not " +
-                             $"beside '{_headerName}'");
+            if (VolumeAt(number) is not { } volume)
+            {
+                var name = VolumeName(_stem, number);
+                var path = Path.Combine(Path.GetDirectoryName(HeaderPath)!, name);
+                throw VolumeFailure(ReportVolumeErrors, path, number, InstallerVolumeFailure.Missing,
+                    Declined(file, $"it continues in volume {number} ('{name}'), which is not beside '{_headerName}'"));
+            }
 
             long offset;
             long length;
@@ -691,9 +725,9 @@ internal sealed class InstallShieldSet : IDisposable
 
             if (offset < 0 || offset > volume.Length - length)
             {
-                throw Corrupt(file,
-                    $"its slice of {length} bytes at 0x{offset:X} runs past the end of " +
-                    $"'{Path.GetFileName(volume.Path)}'");
+                throw VolumeFailure(ReportVolumeErrors, volume.Path, number, InstallerVolumeFailure.Truncated,
+                    Corrupt(file, $"its slice of {length} bytes at 0x{offset:X} runs past the end of " +
+                    $"'{Path.GetFileName(volume.Path)}'"));
             }
 
             slices.Add(new Slice(number, offset, start, length));
@@ -741,8 +775,9 @@ internal sealed class InstallShieldSet : IDisposable
             var read = RandomAccess.Read(handle, destination[filled..], offset + filled);
             if (read <= 0)
             {
-                throw Corrupt(file,
-                    $"'{Path.GetFileName(Volumes[number - 1]!.Path)}' ended at 0x{offset + filled:X}");
+                var path = Volumes[number - 1]!.Path;
+                throw VolumeFailure(ReportVolumeErrors, path, number, InstallerVolumeFailure.Truncated,
+                    Corrupt(file, $"'{Path.GetFileName(path)}' ended at 0x{offset + filled:X}"));
             }
 
             filled += read;
@@ -867,7 +902,7 @@ internal sealed class InstallShieldSet : IDisposable
     ///     volume, as for any absent one.
     /// </summary>
     private static List<InstallShieldSetVolume?> OpenVolumes(string directory, string stem, uint version,
-        string fileName, List<SafeFileHandle?> handles)
+        string fileName, List<SafeFileHandle?> handles, bool reportVolumeErrors)
     {
         var present = VolumePathsIn(directory, stem);
         var highest = present.Count == 0 ? 0 : present.Keys.Max();
@@ -881,9 +916,17 @@ internal sealed class InstallShieldSet : IDisposable
                 continue;
             }
 
-            var handle = File.OpenHandle(path, FileMode.Open, FileAccess.Read, FileShare.Read);
-            handles.Add(handle);
-            volumes.Add(ReadVolume(handle, number, path, version, fileName));
+            try
+            {
+                var handle = File.OpenHandle(path, FileMode.Open, FileAccess.Read, FileShare.Read);
+                handles.Add(handle);
+                volumes.Add(ReadVolume(handle, number, path, version, fileName, reportVolumeErrors));
+            }
+            catch (Exception exception) when (reportVolumeErrors && exception is not InstallerVolumeException
+                && exception is IOException or UnauthorizedAccessException)
+            {
+                throw InstallerVolumeException.OpenFailure(path, number, exception);
+            }
         }
 
         return volumes;
@@ -903,10 +946,8 @@ internal sealed class InstallShieldSet : IDisposable
         foreach (var path in Directory.EnumerateFiles(directory))
         {
             var name = Path.GetFileName(path);
-            if (!TrySplitVolumeName(name, out var volumeStem, out var number) ||
-                number < 1 || number > MaxVolumeNumber ||
-                !string.Equals(volumeStem, stem, StringComparison.OrdinalIgnoreCase) ||
-                !string.Equals(name, VolumeName(volumeStem, number), StringComparison.OrdinalIgnoreCase))
+            if (!IsNumberedVolume(name, out var volumeStem, out var number) ||
+                !string.Equals(volumeStem, stem, StringComparison.OrdinalIgnoreCase))
             {
                 continue;
             }
@@ -920,8 +961,20 @@ internal sealed class InstallShieldSet : IDisposable
         return present;
     }
 
+    internal static string? FindAdjacentHeader(string volumePath)
+    {
+        var name = Path.GetFileName(volumePath);
+        return IsNumberedVolume(name, out var stem, out _)
+            ? HostPath.TryResolveExisting(Path.GetDirectoryName(Path.GetFullPath(volumePath))!, stem + "1.hdr")
+            : null;
+    }
+
+    private static bool IsNumberedVolume(string name, out string stem, out int number) =>
+        TrySplitVolumeName(name, out stem, out number) && number is >= 1 and <= MaxVolumeNumber &&
+        string.Equals(name, VolumeName(stem, number), StringComparison.OrdinalIgnoreCase);
+
     private static InstallShieldSetVolume ReadVolume(SafeFileHandle handle, int number, string path, uint version,
-        string fileName)
+        string fileName, bool reportVolumeErrors)
     {
         var volumeName = Path.GetFileName(path);
         var length = RandomAccess.GetLength(handle);
@@ -940,20 +993,21 @@ internal sealed class InstallShieldSet : IDisposable
 
         if (filled < prefix.Length)
         {
-            throw Invalid(fileName,
-                $"volume '{volumeName}' is {length} bytes, shorter than its 0x{prefix.Length:X}-byte headers");
+            throw VolumeFailure(reportVolumeErrors, path, number, InstallerVolumeFailure.Truncated, Invalid(fileName,
+                $"volume '{volumeName}' is {length} bytes, shorter than its 0x{prefix.Length:X}-byte headers"));
         }
 
         if (BinaryPrimitives.ReadUInt32LittleEndian(prefix) != InstallShieldCabinet.Signature)
         {
-            throw Invalid(fileName, $"volume '{volumeName}' does not open with the \"ISc(\" signature");
+            throw VolumeFailure(reportVolumeErrors, path, number, InstallerVolumeFailure.Replaced,
+                Invalid(fileName, $"volume '{volumeName}' does not open with the \"ISc(\" signature"));
         }
 
         var volumeVersion = BinaryPrimitives.ReadUInt32LittleEndian(prefix[4..]);
         if (volumeVersion != version)
         {
-            throw Invalid(fileName,
-                $"volume '{volumeName}' carries version 0x{volumeVersion:X8}, not the header's 0x{version:X8}");
+            throw VolumeFailure(reportVolumeErrors, path, number, InstallerVolumeFailure.Replaced, Invalid(fileName,
+                $"volume '{volumeName}' carries version 0x{volumeVersion:X8}, not the header's 0x{version:X8}"));
         }
 
         var raw = prefix[VolumeHeaderPosition..];
@@ -985,7 +1039,7 @@ internal sealed class InstallShieldSet : IDisposable
     ///     inside its volume, when that volume is present. The offset is printed whole, past 32 bits too.
     /// </summary>
     private static void CheckStaticBounds(IReadOnlyList<InstallShieldSetFile> files,
-        List<InstallShieldSetVolume?> volumes, string fileName)
+        List<InstallShieldSetVolume?> volumes, string fileName, bool reportVolumeErrors)
     {
         foreach (var file in files)
         {
@@ -997,9 +1051,9 @@ internal sealed class InstallShieldSet : IDisposable
             var volume = volumes[file.Volume - 1];
             if (volume is not null && file.DataOffset > volume.Length - file.StoredSize)
             {
-                throw Invalid(fileName,
-                    $"file {file.Index} ('{file.Name}') stores {file.StoredSize} bytes at 0x{file.DataOffset:X}, " +
-                    $"past the end of '{Path.GetFileName(volume.Path)}'");
+                throw VolumeFailure(reportVolumeErrors, volume.Path, volume.Number, InstallerVolumeFailure.Truncated,
+                    Invalid(fileName, $"file {file.Index} ('{file.Name}') stores {file.StoredSize} bytes at " +
+                    $"0x{file.DataOffset:X}, past the end of '{Path.GetFileName(volume.Path)}'"));
             }
         }
     }
@@ -1092,6 +1146,9 @@ internal sealed class InstallShieldSet : IDisposable
         return Encoding.Latin1.GetString(span[..terminator]);
     }
 
+    private static Exception VolumeFailure(bool report, string path, int number, InstallerVolumeFailure failure,
+        InvalidDataException reason) => report ? new InstallerVolumeException(path, number, failure, reason) : reason;
+
     private static InvalidDataException Invalid(string fileName, string reason)
     {
         return new InvalidDataException($"'{fileName}' is not a readable InstallShield 6 or 9 set: {reason}.");
@@ -1129,6 +1186,8 @@ internal sealed class InstallShieldSet : IDisposable
 
         /// <summary>The stored size of <see cref="File" />.</summary>
         public long Length { get; }
+
+        internal IEnumerable<int> VolumeNumbers => _slices.Select(slice => slice.Volume);
 
         /// <summary>The file these bytes belong to.</summary>
         public InstallShieldSetFile File { get; }
