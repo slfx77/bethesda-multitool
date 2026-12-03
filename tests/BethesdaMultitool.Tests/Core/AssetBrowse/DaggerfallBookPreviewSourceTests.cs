@@ -24,8 +24,8 @@ public sealed class DaggerfallBookPreviewSourceTests
         Assert.Equal("BOK00103.TXT", DaggerfallBookPreviewSource.NameOf(record));
         Assert.Null(DaggerfallBookPreviewSource.NameOf(record with { RecordType = "DTXT" }));
         Assert.Null(DaggerfallBookPreviewSource.NameOf(record with { FormId = 103 }));
-        Assert.Null(DaggerfallBookPreviewSource.NameOf(record with
-            { FormId = ClassicFormIdScheme.Compose(DaggerfallRecordSource.BookDomain, 100000) }));
+        Assert.Null(DaggerfallBookPreviewSource.NameOf(
+            record with { FormId = ClassicFormIdScheme.Compose(DaggerfallRecordSource.BookDomain, 100000) }));
     }
 
     /// <summary>Original indexed pixel at (56,62) is 145. PAL.RAW stores DAC RGB (60,59,11) for this entry.</summary>
