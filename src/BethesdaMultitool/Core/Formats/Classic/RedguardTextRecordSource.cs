@@ -55,6 +55,10 @@ internal static class RedguardTextRecordSource
         }
     }
 
+    /// <summary>The RTXT record id used by the Records and Dialogue tabs for a tag.</summary>
+    internal static uint TextFormId(string tag) =>
+        ClassicFormIdScheme.Compose(TextDomain, ClassicNameHash.Of(tag, 24));
+
     /// <summary>The record form of one text-database entry.</summary>
     public static GenericEsmRecord Build(RedguardRtxEntry entry)
     {
@@ -78,7 +82,7 @@ internal static class RedguardTextRecordSource
 
         return new GenericEsmRecord
         {
-            FormId = ClassicFormIdScheme.Compose(TextDomain, ClassicNameHash.Of(entry.Tag, 24)),
+            FormId = TextFormId(entry.Tag),
             RecordType = TextRecordType,
             EditorId = ClassicRecordNaming.ToEditorId("RTX_" + entry.Tag),
             FullName = ClassicRecordNaming.Summarize(entry.Text),

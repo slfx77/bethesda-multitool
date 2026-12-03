@@ -180,6 +180,28 @@ another reference file (the table in CLAUDE.md lists them).
 #   Format spec: docs/research/redguard_rgm_format.md (every chunk tiles 27/27).
 ```
 
+## Conversation menus in RGM scripts
+
+Redguard's scripts decide when Cyrus may talk, which topics the player can ask about, and who speaks. The reader takes object-relative bytecode from RAHD and RASC in each installed map registered by WORLD.INI. It checks the native-call slots against the install's SOUP386.DEF. For a recognized menu it follows the item captions, the selected answer value, the script branch and its literal RTX calls. Each caption and spoken line links to its existing RTXT record. A voiced line uses the audio from the installed RTX named by SYSTEM.INI. The speaker box can show the actor's rest portrait when the matching map and mesh are available.
+
+Menu conditions retain their authored local variables, named global flags and inventory checks. The Dialogue tab can show alternatives from different game states. It follows unconditional branches, links a verified return to the same or another decoded menu, and identifies the game's talk-release sequence. When a further response depends on an unresolved instruction or another live condition, the view ends the known sequence there.
+
+Disc 1 contains 142 decoded menus and 799 choices in 45 map/actor groups. The answers yield 1,697 spoken-line
+occurrences, all with PCM. Of the 799 choices, 422 return to a menu, 46 reach a verified release and 331 stop at a
+condition or an unresolved instruction. Coyle's ISZARA answer speaks `oisc` and `oisa`, then returns to menu 0x77E.
+The 1998 demo's ISLAND map supplies 43 menus, 301 choices, 525 line occurrences, 146 menu returns, six releases and
+149 unresolved endings. Three occurrences have PCM. Kotaro's ISZARA option at menu 0x8A0 uses Cyrus's `5isc` and
+Kotaro's `5isa` and `5isb`. Coyle's LEAGUE question and answer have PCM on Disc 1 and text only in the demo.
+
+A menu guard must use supported equality comparisons, joined by AND when there is more than one. Nine of 151 retail
+menu signatures and four of 47 demo signatures fall outside the recognized patterns. For a literal call to
+SetAttribute on the current actor, the interpreter stores the value and continues at the next statement. A qualified
+call can take a different path. Kotaro's BYE release includes showPlayer after the player attribute write. The reader
+recognizes that complete sequence in three ISLAND answers per edition. A later live condition still stops Coyle's BYE.
+WORLD.INI does not register HIDEOUT.RGM, so it contributes no menu. The parser reads the selected RTX directly; the
+demo's single [rtx_patch] tag is unused by ISLAND. When ITEM.INI and its selected RTX entry identify an inventory
+condition, the view shows the item name together with its numeric ID. The Script actor detail links its ROBJ record.
+
 ## The 1998 demo
 
 Detected as a Redguard install since RG-DEMO-DETECT (2026-11-30); before, its game folder was nobody's install and

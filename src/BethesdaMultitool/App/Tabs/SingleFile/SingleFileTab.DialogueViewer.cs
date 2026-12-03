@@ -573,12 +573,70 @@ public sealed partial class SingleFileTab
                 }
             }
 
+            // A Redguard install: the conversation menus of its registered maps' scripts as the game runs them
+            // (RG-CONVERSATIONS), read on this first open, off the UI thread, from the data root that holds WORLD.INI
+            // and the text database SYSTEM.INI names (the Steam folder, Disc 1's tree or the demo's
+            // Game\Common_Files). As Daggerfall's and Arena's, a read whose source the session no longer shows is
+            // dropped, failed or not; an empty view states the reader's own reason.
+            Core.Formats.Redguard.RedguardDialogueView? redguard = null;
+            if (_session.FileType == AnalysisFileType.ClassicGameData && result is { Game: BethesdaGame.Redguard } &&
+                _session.FilePath is { Length: > 0 } redguardPath)
+            {
+                var redguardStrings = DialogueStrings;
+                var redguardRecords = result;
+                bool RedguardSourceChanged() =>
+                    !ReferenceEquals(redguardRecords, _session.SemanticResult) ||
+                    !string.Equals(redguardPath, _session.FilePath, StringComparison.Ordinal);
+
+                RuntimeLocalization.SetText(DialogueViewerStatusText, "Status_ReadingRedguardConversations");
+                try
+                {
+                    redguard = await Task.Run(
+                        () => Core.Formats.Redguard.RedguardDialogueView.Read(redguardPath, redguardStrings,
+                            cancellationToken),
+                        cancellationToken);
+                }
+                catch (Exception exception) when (exception is not OperationCanceledException)
+                {
+                    cancellationToken.ThrowIfCancellationRequested();
+                    if (RedguardSourceChanged())
+                    {
+                        return;
+                    }
+
+                    Core.Diagnostics.Logger.Instance.Warn(
+                        "[Dialogue] Reading the Redguard conversations failed: {0}", exception);
+                    ShowDialogueError(redguardStrings.Format("Dialogue_Redguard_ReadFailed", exception.Message));
+                    RuntimeLocalization.SetText(DialogueViewerStatusText, "Status_NoDialogueData");
+                    return;
+                }
+
+                cancellationToken.ThrowIfCancellationRequested();
+                if (RedguardSourceChanged())
+                {
+                    return;
+                }
+
+                if (redguard.Tree.QuestTrees.Count == 0)
+                {
+                    // No recognized menu reads: the reader's reason (no install, text database, definitions, maps,
+                    // world registry or menus), not an empty picker.
+                    RuntimeLocalization.SetText(DialogueViewerStatusText, redguard.EmptyStatusKey);
+                    return;
+                }
+
+                // The speaker panel's voices and rest portraits (RG-CONVERSATIONS): the opened edition's PCM, read on
+                // the first line.
+                _ = RetireClassicSpeakerAsync();
+                _classicSpeaker = new RedguardDialogueSpeaker(redguardPath, redguardStrings);
+            }
+
             // The classic install's view the tab shows (one at a time): its rows and topics answer every pane
             // through the classic seam (ClassicDialogueLine, ClassicDialogueTopic).
             IClassicDialogueView? classic =
                 (IClassicDialogueView?)fallout ?? (IClassicDialogueView?)battlespire ??
                 (IClassicDialogueView?)tactics ?? (IClassicDialogueView?)daggerfall ??
-                (IClassicDialogueView?)vanBuren ?? arena;
+                (IClassicDialogueView?)vanBuren ?? (IClassicDialogueView?)arena ?? redguard;
             var shownTree = classic?.Tree ?? result?.DialogueTree;
             if (result is null || shownTree is null)
             {
@@ -621,8 +679,9 @@ public sealed partial class SingleFileTab
                 }
             }
 
-            // The browse mode's first word for this game ("Script" for Fallout, "Talker" for Battlespire, "Mission" for
-            // Fallout Tactics), set while no tree is shown.
+            // The browse mode's first word for this game ("Script" for Fallout, "Talker" for Battlespire and Redguard,
+            // "Mission" for Fallout Tactics, "Conversation" for Van Buren, "Table" for Arena), set while no tree is
+            // shown.
             SetDialogueBrowseWord(result.Game);
             _session.DialogueTes3 = tes3;
             _session.DialogueClassic = classic;
@@ -1179,7 +1238,7 @@ public sealed partial class SingleFileTab
     ///     Where the step's order comes from (M5), read by the rows' plan and by the end line of a step without rows
     ///     (DialogueEmptyStepLine: a dump's says the dump holds none): Morrowind's merged dialogue or one Morrowind
     ///     plugin, else a classic install's conversations (Fallout, Fallout 2, Battlespire, Fallout Tactics,
-    ///     Daggerfall, Van Buren, Arena), else a dump, else a plugin.
+    ///     Daggerfall, Van Buren, Arena, Redguard), else a dump, else a plugin.
     /// </summary>
     private ResponseOrderSource DialogueOrderSource()
     {
@@ -2786,10 +2845,9 @@ public sealed partial class SingleFileTab
 
     /// <summary>
     ///     The browse mode's first word for the shown game (ClassicDialogueTopic.BrowseWord: "Script" for Fallout and
-    ///     Fallout 2, "Talker" for Battlespire, "Mission" for Fallout Tactics, "Quest" for every other), set while no
-    ///     tree is shown (the box's
-    ///     SelectionChanged then builds
-    ///     nothing); the box selects its item again so its closed face shows the new word.
+    ///     Fallout 2, "Talker" for Battlespire and Redguard, "Mission" for Fallout Tactics, "Conversation" for Van
+    ///     Buren, "Table" for Arena, "Quest" for every other), set while no tree is shown (the box's SelectionChanged
+    ///     then builds nothing); the box selects its item again so its closed face shows the new word.
     /// </summary>
     private void SetDialogueBrowseWord(BethesdaGame game)
     {
