@@ -22,6 +22,16 @@ another reference file (the table in CLAUDE.md lists them).
 #     with Data2\x (lines 5-6), and [General] names two movies only Data2\Video holds (CreditsMenu.bik line 59,
 #     OblivionIntro.bik line 62). Data first is Assumed; the 29 loose paths both hold are byte-identical, and Data2
 #     alone adds four movies. No ini, or a top-level archive: as before.
+#     An archive opened by itself (NifBrowserService's archive route: the Assets preview and tiles, render model,
+#     Model Tools) whose own folder yields no texture archive, one folder below a Data folder whose Oblivion.ini
+#     sits in the folder above and lists an archive present on disk, takes that Data folder's discovery in place
+#     of its own, since December 2026 (OB-X360-ARCHIVE-TEXTURES; BsaDiscovery.DiscoverInDirectoryWithKnownArchive):
+#     data\Meshes\Oblivion - Meshes.bsa gets data\Textures\Oblivion - Textures.bsa, and so does the Data2 twin the
+#     list does not name. Before, the archive's own folder was all it searched, so it found no texture archive (read
+#     from the code; look 122, build 80, saw the will-o'-the-wisp white). Unchanged: a folder that yields a texture
+#     archive (every PC Data folder, an unlisted archive holding textures; no list is read), no ini, a list naming
+#     no archive on disk (a PC ini's relative paths), and an archive directly in Data2 (its grandparent, the disc
+#     root, holds the ini itself).
 #   Morrowind Xbox BSA (2002 and GOTY): NAMELESS. When hashOffset == 8 x fileCount (87,632 = 8 x 10,954; GOTY 108,424 =
 #     8 x 13,553; a PC TES3 BSA has 12n + names there), the 8n hash table follows the records and data starts at 12 +
 #     16n, a non-ascending table or a record past EOF refused. Record i owns hash i (10,925 / 10,937 hashes are in the
