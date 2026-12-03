@@ -26,6 +26,7 @@ public sealed partial class SingleFileTab
     private Grid? _exploreTabStrip;
     private AnalysisSubTab _lastExploreDataTab = AnalysisSubTab.Summary;
     private QuestRecordDetails? _questDetails;
+    private BrowserSnapshot? _bookRecordSource;
     private (RecordCollection Records, DialogueQuestTopicIndex Index)? _questViewTopics;
     private (uint QuestFormId, RecordNavigationTicket Ticket)? _pendingQuestOpen;
 
@@ -304,12 +305,18 @@ public sealed partial class SingleFileTab
     ///     Shares Explore's source with the DMUS record's Play (MusicRecordControl), which reads the song from it and
     ///     never owns it.
     /// </summary>
-    internal void AttachMusicRecordSource(BrowserSnapshot snapshot) => MusicRecordPanel.SetSource(snapshot);
+    internal void AttachMusicRecordSource(BrowserSnapshot snapshot)
+    {
+        MusicRecordPanel.SetSource(snapshot);
+        _bookRecordSource = snapshot;
+    }
 
     /// <summary>Quiesces derived work before clearing the previous Explore document.</summary>
     internal async Task ClearExploreSourceAsync(bool preserveLoadOrder = false)
     {
         if (IsBusy) throw new InvalidOperationException("Wait for the current analysis to finish.");
+        DaggerfallBookRecordControl.Leave(PropertyPanel);
+        _bookRecordSource = null;
         _statusOwner?.RenewSource();
         _navAuthority.RenewSource();
         await DialogueAudioPanel.ClearAsync();

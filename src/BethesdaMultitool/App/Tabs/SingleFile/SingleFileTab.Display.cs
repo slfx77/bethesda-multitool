@@ -746,6 +746,7 @@ public sealed partial class SingleFileTab
 
             // A Daggerfall song record (DMUS) plays below its fields (MusicRecordControl).
             MusicRecordPanel.Select(browserNode.DataObject);
+            DaggerfallBookRecordControl.Attach(PropertyPanel, _bookRecordSource, browserNode.DataObject);
         }
         else
         {
