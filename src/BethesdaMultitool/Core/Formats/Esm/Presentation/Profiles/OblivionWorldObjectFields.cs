@@ -43,9 +43,8 @@ namespace BethesdaMultitool.Core.Formats.Esm.Presentation.Profiles;
 ///             each). FURN (lines 2464 to 2473): MNAM "Marker Flags", a 4-byte byte array xEdit names no bit of, read
 ///             as a little-endian u32 and shown by its set bits (RECORDS-POLISH-1; it printed the stored bytes, "02 00
 ///             00 80"): bits 0 to 23 as the furniture marker each selects, "Marker 1", by the layout xEdit gives the
-///             same field for Skyrim ('Sit 0' to 'Sit 23', wbDefinitionsTES5.pas lines 5476 to 5499), and any higher
-///             bit by its number, "bit 31": no source names those for Oblivion (measured: bit 30 is set on the 114
-///             chairs, benches and thrones of the Steam master, bit 31 on its 72 beds and bedrolls, never both).
+///             same field for Skyrim. Oblivion.exe classifies furniture with bits 30 (sitting) and 31 (sleeping).
+///             Bits 24 to 29 retain their numbers.
 ///             STAT (lines 3663 to 3675): the model only (no DMTL is stored in either master).
 ///         </item>
 ///         <item>
@@ -324,7 +323,7 @@ internal static class OblivionWorldObjectFields
         return RecordDetailHelpers.Model("FURN", formId, editorId, displayName,
         [
             Identity(formId, editorId, displayName, true),
-            // xEdit reads MNAM as 4 bytes with no named bit: the set markers and bits by number (MarkerFlagsEntry).
+            // xEdit reads MNAM as 4 bytes with no named bit: MarkerFlagsEntry reads the marker and activity bits.
             RecordDetailHelpers.Section("Furniture", [MarkerFlagsEntry(First(subrecords, "MNAM"))]),
             RecordDetailHelpers.Section("References",
                 [Reference("Script", First(subrecords, "SCRI"), resolver, map)]),
@@ -492,9 +491,9 @@ internal static class OblivionWorldObjectFields
             : RecordDetailHelpers.Scalar(label, StoredBytes(data));
     }
 
-    // FURN MNAM as a little-endian u32: "0x80000002 (Marker 1, bit 31)" for `show`; the panel shows "Marker 1, bit 31"
+    // FURN MNAM as a little-endian u32: "0x80000002 (Marker 1, Sleeping)" for `show`; the panel shows "Marker 1, Sleeping"
     // and keeps the hex under Advanced. Bits 0 to 23 name the furniture marker they select (the layout xEdit gives the
-    // field for Skyrim), a higher bit its number (no source names it for Oblivion). Zero reads FlagRegistry.NoneName
+    // field for Skyrim). Oblivion.exe tests sitting at RVA 0xAE590 and sleeping at 0xAE5A0. Zero reads FlagRegistry.NoneName
     // beside its hex, the package's rule for a flags value with no bit set (as the Fallout 3 and New Vegas flag rows;
     // this view's older FlagsEntry keeps the hex alone, NOTES-draft.md); another size, its stored bytes.
     private static RecordDetailEntry MarkerFlagsEntry(byte[]? data)
@@ -511,7 +510,13 @@ internal static class OblivionWorldObjectFields
         {
             if ((value & (1u << bit)) != 0)
             {
-                set.Add((bit <= LastMarkerBit ? "Marker " : "bit ") + bit.ToString(CultureInfo.InvariantCulture));
+                set.Add(bit switch
+                {
+                    30 => "Sitting",
+                    31 => "Sleeping",
+                    <= LastMarkerBit => "Marker " + bit.ToString(CultureInfo.InvariantCulture),
+                    _ => "bit " + bit.ToString(CultureInfo.InvariantCulture)
+                });
             }
         }
 

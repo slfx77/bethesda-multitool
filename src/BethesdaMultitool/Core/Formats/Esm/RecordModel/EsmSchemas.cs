@@ -16,18 +16,22 @@ public static class EsmSchemas
     private static readonly Dictionary<string, RecordDef> OblivionByType = Index(OblivionSchema.Records);
 
     private static readonly IReadOnlyList<RecordDef> SkyrimRecords =
-        SkyrimNpcSchema.CompleteKnownSkillCounts(SkyrimWaterSchema.CompleteKnownFloatWidths(SkyrimSchema.Records));
+        VerifiedRecordEnums.Apply(BethesdaGame.Skyrim,
+            SkyrimNpcSchema.CompleteKnownSkillCounts(SkyrimWaterSchema.CompleteKnownFloatWidths(SkyrimSchema.Records)));
 
     private static readonly Dictionary<string, RecordDef> SkyrimByType = Index(SkyrimRecords);
     private static readonly Dictionary<string, RecordDef> Fallout3ByType = Index(Fallout3Schema.Records);
     private static readonly Dictionary<string, RecordDef> FalloutNvByType = Index(FalloutNvSchema.Records);
-    private static readonly Dictionary<string, RecordDef> Fallout4ByType = Index(Fallout4Schema.Records);
+    private static readonly IReadOnlyList<RecordDef> Fallout4Records =
+        VerifiedRecordEnums.Apply(BethesdaGame.Fallout4, Fallout4Schema.Records);
+    private static readonly Dictionary<string, RecordDef> Fallout4ByType = Index(Fallout4Records);
     private static readonly Dictionary<string, RecordDef> Fallout76ByType = Index(Fallout76Schema.Records);
 
     // Starfield serves only the gated types (StarfieldSchemaGate, SF-SCHEMA R-G1): every other Starfield type has no
     // RecordDef here, so it lists by EditorID and name with no field tree.
     private static readonly IReadOnlyList<RecordDef> StarfieldRecords =
-        StarfieldSchema.Records.Where(record => StarfieldSchemaGate.Types.Contains(record.Signature)).ToList();
+        VerifiedRecordEnums.Apply(BethesdaGame.Starfield,
+            StarfieldSchema.Records.Where(record => StarfieldSchemaGate.Types.Contains(record.Signature)).ToList());
 
     private static readonly Dictionary<string, RecordDef> StarfieldByType = Index(StarfieldRecords);
 
@@ -41,7 +45,7 @@ public static class EsmSchemas
             BethesdaGame.Skyrim => SkyrimRecords,
             BethesdaGame.Fallout3 => Fallout3Schema.Records,
             BethesdaGame.FalloutNewVegas => FalloutNvSchema.Records,
-            BethesdaGame.Fallout4 => Fallout4Schema.Records,
+            BethesdaGame.Fallout4 => Fallout4Records,
             BethesdaGame.Fallout76 => Fallout76Schema.Records,
             BethesdaGame.Starfield => StarfieldRecords,
             _ => null

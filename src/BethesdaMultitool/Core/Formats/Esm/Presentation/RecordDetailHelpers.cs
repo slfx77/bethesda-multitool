@@ -79,6 +79,12 @@ internal static class RecordDetailHelpers
         };
     }
 
+    /// <summary>The CLI displays both values. The Records panel moves the stored code into Advanced.</summary>
+    internal static RecordDetailEntry CodedScalar(string label, string code, string meaning)
+    {
+        return Scalar(label, $"{meaning} ({code})") with { CodeMeaning = meaning, CodeText = code };
+    }
+
     // This row is scoped to the verified FO3/FNV schemas. Unknown-game captures retain only
     // their stored bits; other games keep their existing curated detail output.
     internal static string? ActorFlags(uint? flags, BethesdaGame game, string recordType)

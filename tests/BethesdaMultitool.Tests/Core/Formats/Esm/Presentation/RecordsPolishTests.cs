@@ -90,6 +90,21 @@ public sealed class RecordsPolishTests
         Assert.Equal(("None", "0x00000000"), Tes3RecordLabels.FlagsParts(0, Tes3RecordLabels.ServiceFlags));
     }
 
+    [Theory]
+    [InlineData("NPC_", 0x00000200u, "Repair Items")]
+    [InlineData("NPC_", 0x00020000u, "Repair")]
+    [InlineData("CREA", 0x00000200u, "Repair Items")]
+    [InlineData("CREA", 0x00020000u, "Repair")]
+    public async Task Morrowind_distinguishes_repair_merchandise_from_the_repair_service(
+        string signature, uint services, string expected)
+    {
+        var (records, resolver) = await Tes3PluginBytes.LoadAsync(Tes3PluginBytes.Record(signature,
+            ("NAME", Z("merchant")), ("FLAG", U32(0)), ("AIDT", Join(new byte[8], U32(services)))));
+        var rows = PanelRows(Tes3PluginBytes.Nth(records, signature, 0), records, resolver);
+        Assert.Equal(expected, Value(rows, "AI", "Services", false));
+        Assert.Equal($"0x{services:X8}", Value(rows, "AI", "Services", true));
+    }
+
     /// <summary>
     ///     Item 2, Morrowind: a BODY is titled by its id, never by its FNAM (the skin race, xEdit's 'Skin Race'): no
     ///     FullName, no display name, no "Name" row; the race stays a labeled row ("Skin Race") and a field
@@ -275,7 +290,7 @@ public sealed class RecordsPolishTests
     }
 
     /// <summary>
-    ///     Item 6, Oblivion: a furniture's marker flags read as the markers and bits they set, "Marker 1, bit 31" for
+    ///     Item 6, Oblivion: a furniture's marker flags read as the markers and bits they set, "Marker 1, Sleeping" for
     ///     MCDoubleBed02R, the hex under Advanced. Near miss (HEAD): the stored bytes "02 00 00 80", no meaning.
     /// </summary>
     [Fact]
@@ -284,9 +299,9 @@ public sealed class RecordsPolishTests
         var model = OblivionWorldObjectFields.Build("FURN", 0x00086E66, "MCDoubleBed02R", "Bed",
             [Sub("EDID", Z("MCDoubleBed02R")), Sub("MNAM", BedMarkers)], FormIdResolver.Empty);
 
-        Assert.Equal("0x80000002 (Marker 1, bit 31)", Entry(model!, "Furniture", "Marker Flags")?.Value);
+        Assert.Equal("0x80000002 (Marker 1, Sleeping)", Entry(model!, "Furniture", "Marker Flags")?.Value);
         var panel = RecordDetailPropertyAdapter.Convert(model!);
-        Assert.Equal("Marker 1, bit 31", Value(panel, "Furniture", "Marker Flags", false));
+        Assert.Equal("Marker 1, Sleeping", Value(panel, "Furniture", "Marker Flags", false));
         Assert.Equal("0x80000002", Value(panel, "Furniture", "Marker Flags", true));
     }
 

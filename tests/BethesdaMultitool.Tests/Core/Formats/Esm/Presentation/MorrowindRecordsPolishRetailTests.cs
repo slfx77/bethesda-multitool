@@ -40,6 +40,13 @@ public sealed class MorrowindRecordsPolishRetailTests
         Assert.Equal("None", Value(yatur, "AI", "Services", false));
         Assert.Equal("0x00000000", Value(yatur, "AI", "Services", true));
 
+        var merchant = Rows(Find(records, "NPC_", "mebestian ence"), records, resolver);
+        Assert.Equal("0x0000369F", Value(merchant, "AI", "Services", true));
+        var services = Value(merchant, "AI", "Services", false)?.Split(", ");
+        Assert.NotNull(services);
+        Assert.Contains("Repair Items", services);
+        Assert.DoesNotContain("Repair", services);
+
         var boot = Find(records, "BODY", "a_netch_m_boot_f");
         Assert.Null(boot.FullName);
         Assert.False(records.FormIdToDisplayName.ContainsKey(boot.FormId));

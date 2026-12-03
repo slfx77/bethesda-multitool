@@ -1094,6 +1094,24 @@
   <data name="Records_Fallout_ScriptLineUnnamed" xml:space="preserve"><value>SCRIPTS.LST line {0} names no script</value></data>
   <data name="Records_Fallout_ScriptWord" xml:space="preserve"><value>Script word</value></data>
   <data name="Records_Fallout_ScriptWordValue" xml:space="preserve"><value>{0}: type {1}, SCRIPTS.LST line {2}</value></data>
+  <data name="Records_Fallout_ExtendedFlags" xml:space="preserve"><value>Extended flags</value></data>
+  <data name="Records_Fallout_UseOnTarget" xml:space="preserve"><value>Use on target</value></data>
+  <data name="Records_Fallout_UseOnTargetOtherBits" xml:space="preserve"><value>Use on target, other bits {0}</value></data>
+  <data name="Records_Redguard_FirstPlacementType" xml:space="preserve"><value>First placement type</value></data>
+  <data name="Records_Redguard_Object" xml:space="preserve"><value>Object</value></data>
+  <data name="Records_Redguard_PointMarker" xml:space="preserve"><value>Point marker</value></data>
+  <data name="Records_Redguard_ParticleEmitter" xml:space="preserve"><value>Particle emitter</value></data>
+  <data name="Records_Redguard_Light" xml:space="preserve"><value>Light</value></data>
+  <data name="Records_Redguard_WorldEntryMarker" xml:space="preserve"><value>World-entry marker</value></data>
+  <data name="Records_Redguard_ObjectUnresolvedFlag" xml:space="preserve"><value>Object (0x0100 unresolved)</value></data>
+  <data name="Records_VanBuren_AmmunitionTemplate" xml:space="preserve"><value>Ammunition template</value></data>
+  <data name="Records_VanBuren_ArmorTemplate" xml:space="preserve"><value>Armor template</value></data>
+  <data name="Records_VanBuren_ContainerTemplate" xml:space="preserve"><value>Container template</value></data>
+  <data name="Records_VanBuren_CritterTemplate" xml:space="preserve"><value>Critter template</value></data>
+  <data name="Records_VanBuren_DoorTemplate" xml:space="preserve"><value>Door template</value></data>
+  <data name="Records_VanBuren_ItemTemplate" xml:space="preserve"><value>Item template</value></data>
+  <data name="Records_VanBuren_UseTemplate" xml:space="preserve"><value>_USE template</value></data>
+  <data name="Records_VanBuren_WeaponTemplate" xml:space="preserve"><value>Weapon template</value></data>
   <data name="Records_NavigationFailed" xml:space="preserve"><value>Record {0} is not available in Records.</value></data>
   <data name="Records_ChooseOccurrence" xml:space="preserve"><value>Choose an occurrence of {0}</value></data>
   <data name="Records_Error.[using:Microsoft.UI.Xaml.Automation]AutomationProperties.Name" xml:space="preserve"><value>Record link message</value></data>

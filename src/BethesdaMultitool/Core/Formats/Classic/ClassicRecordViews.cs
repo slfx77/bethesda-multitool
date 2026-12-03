@@ -62,8 +62,8 @@ internal static class ClassicRecordViews
             BethesdaGame.FalloutTactics => TacticsRecordViews.Build(record, records) ?? Generic(record),
             BethesdaGame.Battlespire => BattlespireRecordViews.Build(record, ClassicRecordLinks.For(records)) ??
                                         Generic(record),
-            BethesdaGame.Redguard or BethesdaGame.Fallout1 or BethesdaGame.Fallout2
-                or BethesdaGame.FalloutBrotherhoodOfSteel or BethesdaGame.VanBuren => Generic(record),
+            BethesdaGame.Redguard or BethesdaGame.VanBuren => new ClassicRecordViewBuilder(record).Build(records.Game),
+            BethesdaGame.Fallout1 or BethesdaGame.Fallout2 or BethesdaGame.FalloutBrotherhoodOfSteel => Generic(record),
             _ => null
         };
         return model is not null;

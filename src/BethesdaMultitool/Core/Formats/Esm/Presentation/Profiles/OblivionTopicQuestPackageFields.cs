@@ -313,7 +313,7 @@ internal static class OblivionTopicQuestPackageFields
     }
 
     // PLDT: its Type, the union by that type (0 Reference, 1 Cell, 4 Object ID: a FormID; 5 Object Type: a number;
-    // 2 and 3 are xEdit's "Unused", shown only when not zero) and Radius. The decoder reads the union by the same Type
+    // 2 and 3 discard their stored operand on load) and Radius. The decoder reads the union by the same Type
     // (wbPxDTLocationDecider), boxing a FormID as uint and a number as long: Int reads either.
     private static RecordDetailEntry[] Location(DecodedNode? pldt, FormIdResolver resolver)
     {
@@ -328,7 +328,7 @@ internal static class OblivionTopicQuestPackageFields
         {
             0 => Reference("Reference", union, resolver),
             1 => Reference("Cell", union, resolver),
-            2 or 3 => RecordDetailHelpers.Scalar("Unused", union is { } unused and not 0 ? Hex(unused, 8) : null),
+            2 or 3 => RecordDetailHelpers.Scalar("Operand (ignored on load)", union is { } stored ? Hex(stored, 8) : null),
             4 => Reference("Object ID", union, resolver),
             5 => RecordDetailHelpers.Scalar("Object Type", union?.ToString(CultureInfo.InvariantCulture)),
             _ => RecordDetailHelpers.Scalar("Location", union is { } raw ? Hex(raw, 8) : null)

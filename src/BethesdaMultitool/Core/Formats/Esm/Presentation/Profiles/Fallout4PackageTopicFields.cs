@@ -4,6 +4,7 @@ using System.Text;
 using BethesdaMultitool.Core.Formats.Esm.Export.Support;
 using BethesdaMultitool.Core.Formats.Esm.Models;
 using BethesdaMultitool.Core.Formats.Esm.RecordModel.Decoding;
+using BethesdaMultitool.Core.Games;
 using static BethesdaMultitool.Core.Formats.Esm.Presentation.Profiles.DecodedTreeReader;
 
 namespace BethesdaMultitool.Core.Formats.Esm.Presentation.Profiles;
@@ -17,9 +18,9 @@ namespace BethesdaMultitool.Core.Formats.Esm.Presentation.Profiles;
 ///     game stores; its PLDT is a data input's value, which the view showed as the primary location. A topic showed
 ///     the type "Topic" (from a DATA "Type" child these games do not have), no quest (Fallout 4 and Fallout 76 name it
 ///     in QNAM, not QSTI), Flags 0x00 (the byte is "Topic Flags"), and Journal Index and Dummy Prompt rows of fields
-///     their DIAL does not store. Every row here is a field of the game's own layout under the name its generated
-///     schema (xEdit's Sample/Reference_Code/TES5Edit/Core/wbDefinitionsFO4.pas and wbDefinitionsFO76.pas) gives it;
-///     nothing here was read from either executable. Measured over Fallout4.esm and SeventySix.esm (VIEWS-FO4-REST
+///     their DIAL does not store. These rows use the games' generated schemas (wbDefinitionsFO4.pas and
+///     wbDefinitionsFO76.pas), with Fallout 4's Guard page fields identified by its Creation Kit.
+///     Measured over Fallout4.esm and SeventySix.esm (VIEWS-FO4-REST
 ///     measure/): 3,828 and 2,708 packages, 35,443 and 40,182 topics, no CREA record in either.
 ///     <list type="bullet">
 ///         <item>
@@ -122,7 +123,7 @@ internal static class Fallout4PackageTopicFields
     ///     the owner quest, combat style and template. No Repeatable, Linked Start, Location, Target or Use Weapon row.
     /// </summary>
     internal static RecordDetailModel Package(
-        uint formId, string? editorId, IReadOnlyList<DecodedNode> tree, FormIdResolver resolver)
+        uint formId, string? editorId, IReadOnlyList<DecodedNode> tree, FormIdResolver resolver, BethesdaGame game)
     {
         var pkdt = TopBySignature(tree, "PKDT");
         var schedule = TopBySignature(tree, "PSDT");
@@ -141,11 +142,14 @@ internal static class Fallout4PackageTopicFields
                 RecordDetailHelpers.Scalar("Form ID", $"0x{formId:X8}"),
                 RecordDetailHelpers.Scalar("Editor ID", editorId ?? "(none)"),
                 CodedEntry("Type", type, typeName),
-                FlagsEntry("General Flags", Int(ChildByLabel(pkdt, "General Flags")), 8, GeneralFlagNames),
+                FlagsEntry("General Flags", Int(ChildByLabel(pkdt, "General Flags")), 8,
+                    game == BethesdaGame.Fallout4 ? Fallout4GuardPage.GeneralFlags : GeneralFlagNames),
                 SchemaCodedEntry("Interrupt Override", ChildByLabel(pkdt, "Interrupt Override")),
                 SchemaCodedEntry("Preferred Speed", ChildByLabel(pkdt, "Preferred Speed")),
                 FlagsEntry("Interrupt Flags", Int(ChildByLabel(pkdt, "Interrupt Flags")), 4, InterruptFlagNames),
-                FlagsEntry("Package Specific Flags", Int(ChildByLabel(pkdt, "Package Specific Flags")), 4, null)
+                game == BethesdaGame.Fallout4
+                    ? Fallout4GuardPage.Flags(pkdt)
+                    : FlagsEntry("Package Specific Flags", Int(ChildByLabel(pkdt, "Package Specific Flags")), 4, null)
             ]),
             RecordDetailHelpers.Section("Schedule",
             [

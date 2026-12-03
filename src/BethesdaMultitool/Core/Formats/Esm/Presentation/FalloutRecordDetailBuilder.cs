@@ -635,7 +635,11 @@ internal static class FalloutRecordDetailBuilder
         var identity = new List<RecordDetailEntry>();
         foreach (var (key, value) in record.Fields)
         {
-            if (key != PrototypeScriptField)
+            if (key == "ExtendedFlags")
+            {
+                identity.Add(PrototypeExtendedFlags(record, value, s));
+            }
+            else if (key != PrototypeScriptField)
             {
                 identity.Add(RecordDetailHelpers.Scalar(key, Convert.ToString(value, CultureInfo.InvariantCulture)));
             }
@@ -678,6 +682,27 @@ internal static class FalloutRecordDetailBuilder
                     (word >> 24).ToString(s.Culture), line.ToString(s.Culture)))
         ]));
         return sections;
+    }
+
+    private static RecordDetailEntry PrototypeExtendedFlags(GenericEsmRecord record, object? value, IStringCatalog s)
+    {
+        var label = s.GetString("Records_Fallout_ExtendedFlags");
+        var code = Convert.ToString(value, CultureInfo.InvariantCulture);
+        // FalloutRecordSource preserves the prototype's big-endian word as an eight-digit hex string.
+        // The separate subtype-2 action is implicit and supplies no stored flag to label.
+        const uint useOnTarget = 0x00001000;
+        if (record.Fields.GetValueOrDefault("Family") is not "Item" || code is not { Length: 10 } ||
+            !code.StartsWith("0x", StringComparison.Ordinal) ||
+            !uint.TryParse(code.AsSpan(2), NumberStyles.AllowHexSpecifier, CultureInfo.InvariantCulture, out var flags) ||
+            (flags & useOnTarget) == 0)
+        {
+            return RecordDetailHelpers.Scalar(label, code);
+        }
+
+        var remaining = flags & ~useOnTarget;
+        var meaning = remaining == 0 ? s.GetString("Records_Fallout_UseOnTarget")
+            : s.Format("Records_Fallout_UseOnTargetOtherBits", ClassicRecordViewBuilder.Hex(remaining));
+        return RecordDetailHelpers.CodedScalar(label, code, meaning);
     }
 
     private static RecordDetailListItem MessageFileItem(

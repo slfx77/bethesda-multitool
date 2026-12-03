@@ -775,6 +775,20 @@ public static class SchemaRecordDecoder
                     // four bytes and TryDecodeConditionUnion below preserves those bits for alignment.
                     // Emit no placeholder node here, so a later active sibling starts at this offset.
                     break;
+                case UnionDef { DeciderName: "wbPKDTSpecificFlagsDecider" } union
+                    when ctx.Game == BethesdaGame.FalloutNewVegas && FindSiblingRawValue(output, "Type") == 14
+                         && limit - offset == 4:
+                {
+                    // GECK dialog 3301 binds Remain Near Reference to mask 4. The generated Guard arm
+                    // assigns it to mask 8. Keep this word separate from the following two unused bytes.
+                    var stored = ctx.ReadU16(data, offset);
+                    output.Add(new DecodedNode
+                    {
+                        Label = union.Name ?? "Type Specific Flags", RawValue = (long)stored, Value = $"0x{stored:X4}"
+                    });
+                    offset += 2;
+                    break;
+                }
                 case UnionDef union when TryDecodeConditionUnion(union, data, offset, limit, ctx, leMap, output,
                     out var conditionNode):
                 {
@@ -2037,6 +2051,12 @@ public static class SchemaRecordDecoder
                 {
                     var children = new List<DecodedNode>();
                     var reached = DecodeStarfieldStructInto(structDef, data, 0, data.Length, ctx, children);
+                    if (sig == "OPDS" && structDef.Name == "Object Palette Defaults" &&
+                        children is [{ Label: "Flags", RawValue: long flags } first, ..])
+                    {
+                        children[0] = StarfieldPlacementFlags.Describe(first, (byte)flags);
+                    }
+
                     if (reached < data.Length)
                     {
                         ctx.Report(null, SchemaDecodeIssue.Leftover, data.Length - reached);

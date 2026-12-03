@@ -5,6 +5,7 @@ using BethesdaMultitool.Core.Formats.Classic;
 using BethesdaMultitool.Core.Formats.Daggerfall;
 using BethesdaMultitool.Core.Formats.Redguard;
 using BethesdaMultitool.Core.Formats.Xngine.Mesh;
+using BethesdaMultitool.Core.Games;
 using BethesdaMultitool.Core.Imaging;
 using BethesdaMultitool.Tests.Helpers;
 using Xunit;
@@ -700,6 +701,21 @@ public sealed class RedguardRetailTests
         var favis = objects.First(r => r.EditorId == "BELLTOWR_FAVIS");
         Assert.Equal("favis", favis.FullName);
         Assert.True((bool)favis.Fields["IsActor"]!);
+
+        // Matched independently by joining each retail RAHD label to its first MPOB row.
+        // HIDEINT/TORCH has both types 4 and 2; sorting those types would show the wrong first placement.
+        CheckPlacement("BELLTOWR_BELL", "Object", "1");
+        CheckPlacement("BELLTOWR_EXTBELL2", "Point marker", "2");
+        CheckPlacement("CATACOMB_CT_FIRE", "Particle emitter", "3");
+        CheckPlacement("HIDEINT_TORCH", "Light", "4");
+        CheckPlacement("BELLTOWR_X", "World-entry marker", "6");
+        CheckPlacement("CATACOMB_SCENE9", "Object (0x0100 unresolved)", "257");
+
+        void CheckPlacement(string id, string meaning, string code)
+        {
+            var record = Assert.Single(objects, item => item.EditorId == id);
+            ClassicRecordFieldLabelsTests.CheckField(BethesdaGame.Redguard, record, "First placement type", meaning, code);
+        }
     }
 
     private static double Smoothness8(ReadOnlySpan<byte> pcm)

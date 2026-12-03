@@ -247,7 +247,8 @@ internal sealed class AiRecordHandler(RecordParserContext context) : RecordHandl
             Type = type,
             GeneralFlags = generalFlags,
             FalloutBehaviorFlags = ReadOptionalUInt16(data, 6, isBigEndian),
-            TypeSpecificFlags = ReadOptionalUInt16(data, 8, isBigEndian)
+            TypeSpecificFlags = ReadOptionalUInt16(data, 8, isBigEndian),
+            HasFullFlagLayout = data.Length == 12
         };
     }
 

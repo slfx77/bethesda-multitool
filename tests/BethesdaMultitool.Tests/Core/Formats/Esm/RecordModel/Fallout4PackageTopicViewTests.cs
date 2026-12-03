@@ -110,6 +110,26 @@ public sealed class Fallout4PackageTopicViewTests
     }
 
     [Fact]
+    public void Fallout4GuardPageReadsItsOwnMasksAndKeepsUnknownBitsRaw()
+    {
+        var tree = Decode(BethesdaGame.Fallout4, "PACK", ("PKDT", Convert.FromHexString("0000001012000200C0F90E80")));
+        var model = Package(tree, BethesdaGame.Fallout4);
+        Assert.Equal("Warn/Attack Behaviour off (Guard page)", Entry(model, "Identity", "General Flags")?.CodeMeaning);
+        Assert.Equal("0x10000000", Entry(model, "Identity", "General Flags")?.CodeText);
+        Assert.Equal("Aggro Radius Behavior, Allow Idle Chatter, 0x0100, 0x0800, 0x1000, 0x2000, 0x4000, 0x8000",
+            Entry(model, "Identity", "Interrupt Flags")?.CodeMeaning);
+        Assert.Equal("Linked Ref, Remain Near Reference to Guard, 0x0008, 0x8000",
+            Entry(model, "Identity", "Guard page flags")?.CodeMeaning);
+        Assert.Equal("0x800E", Entry(model, "Identity", "Guard page flags")?.CodeText);
+
+        var shortTree = Decode(BethesdaGame.Fallout4, "PACK", ("PKDT", Convert.FromHexString("0000000012000204FFFF04")));
+        Assert.Null(Entry(Package(shortTree, BethesdaGame.Fallout4), "Identity", "Guard page flags"));
+        var other = Package(tree, BethesdaGame.Fallout76);
+        Assert.Null(Entry(other, "Identity", "Guard page flags"));
+        Assert.Equal("0x10000000", Entry(other, "Identity", "General Flags")?.CodeMeaning);
+    }
+
+    [Fact]
     public void Package_Fallout4_CombatStyleIsTheCnamBeforePkcu_AndFlagsTakeFallout4Names()
     {
         // Flags 0x20802001 (bits 0, 13, 23, 29), type 19, override 7, speed 3, interrupt flags 0x060F; month -1, hour

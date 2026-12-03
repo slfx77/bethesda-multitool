@@ -92,7 +92,7 @@ internal static class RecordDetailPresenter
 
         if (TryFind(records.Armor, formId, editorId, r => r.FormId, r => r.EditorId, out var armor))
         {
-            model = RecordDetailBuilders.BuildArmor(armor!, resolver);
+            model = RecordDetailBuilders.BuildArmor(armor!, resolver, records.Game);
             return true;
         }
 
@@ -185,7 +185,7 @@ internal static class RecordDetailPresenter
                 model = RecordDetailBuilders.BuildWeapon(weapon, resolver);
                 return true;
             case ArmorRecord armor:
-                model = RecordDetailBuilders.BuildArmor(armor, resolver);
+                model = RecordDetailBuilders.BuildArmor(armor, resolver, records?.Game ?? BethesdaGame.Unknown);
                 return true;
             case QuestRecord quest:
                 model = QuestStageEntrySection.ForQuest(quest, records, resolver);
