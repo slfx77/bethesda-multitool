@@ -304,9 +304,10 @@ public sealed class OblivionWorldObjectFieldsTests
     }
 
     [Theory]
-    [InlineData("02 00 00 80", "0x80000002", "Marker 1, bit 31")]
-    [InlineData("A0 00 00 40", "0x400000A0", "Marker 5, Marker 7, bit 30")]
-    [InlineData("01 00 00 40", "0x40000001", "Marker 0, bit 30")]
+    [InlineData("02 00 00 80", "0x80000002", "Marker 1, Sleeping")]
+    [InlineData("A0 00 00 40", "0x400000A0", "Marker 5, Marker 7, Sitting")]
+    [InlineData("00 00 00 61", "0x61000000", "bit 24, bit 29, Sitting")]
+    [InlineData("01 00 00 40", "0x40000001", "Marker 0, Sitting")]
     [InlineData("00 00 00 00", "0x00000000", "None")]
     public void Furniture_MarkerFlags_AreTheSetMarkersAndBits(string stored, string hex, string meaning)
     {

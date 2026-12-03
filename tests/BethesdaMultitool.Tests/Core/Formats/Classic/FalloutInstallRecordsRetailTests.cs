@@ -32,6 +32,23 @@ public sealed class FalloutInstallRecordsRetailTests(ITestOutputHelper output)
     private const string Fallout2Cd = @"Builds\Fallout 2 (1998-10-22, PC - Final)";
     private const string Fallout2Steam = @"Builds\Fallout 2 (2022-7-1, Steam - Final)";
 
+    private static void CheckTargetUseItems(RecordCollection records)
+    {
+        // Independent DAT1 and DAT2 reads found byte-identical PRO members on all four builds.
+        // In Fallout 1's 1997 CD MASTER.DAT these start at 0xC94A466, 0xC94A2D4 and 0xC94A88F.
+        CheckItem("ITEMS_00082", "Key", "Use on target", "0x00001000");
+        CheckItem("ITEMS_00075", "Tool", "Use on target, other bits 0x0000A000", "0x0000B000");
+        CheckItem("ITEMS_00101", "Lighter", null, "0x00000000");
+
+        void CheckItem(string id, string name, string? meaning, string code)
+        {
+            var record = Assert.Single(records.GenericRecords, item => item.RecordType == "FPRO" && item.EditorId == id);
+            Assert.Equal(name, record.FullName);
+            Assert.Equal("0xA0000008", record.Fields["Flags"]);
+            ClassicRecordFieldLabelsTests.CheckField(records.Game, record, "Extended flags", meaning, code);
+        }
+    }
+
     [Theory]
     [InlineData("fallout1-cd", 952, 68, 62, 3_492_074L, 648, 36_190, 31)]
     [InlineData("fallout1-steam", 952, 68, 62, 3_493_766L, 649, 36_407, 31)]
@@ -70,6 +87,7 @@ public sealed class FalloutInstallRecordsRetailTests(ITestOutputHelper output)
             .ToList();
         Assert.Equal(scriptedPrototypes, words.Count);
         Assert.All(words, line => Assert.NotNull(context.ScriptRecordForLine(line)));
+        CheckTargetUseItems(records);
     }
 
     [Theory]

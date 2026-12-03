@@ -207,7 +207,8 @@ internal static class RecordDetailBuilders
 
     [SuppressMessage("Major Code Smell", "S1172",
         Justification = "Resolver kept for signature symmetry with sibling Build* methods")]
-    internal static RecordDetailModel BuildArmor(ArmorRecord armor, FormIdResolver resolver)
+    internal static RecordDetailModel BuildArmor(ArmorRecord armor, FormIdResolver resolver,
+        BethesdaGame game = BethesdaGame.Unknown)
     {
         var sections = new List<RecordDetailSection>
         {
@@ -226,7 +227,7 @@ internal static class RecordDetailBuilders
                 RecordDetailHelpers.Scalar("Value", armor.Value.ToString()),
                 RecordDetailHelpers.Scalar("Health", armor.Health.ToString()),
                 RecordDetailHelpers.Scalar("Biped Flags", $"0x{armor.BipedFlags:X8}"),
-                RecordDetailHelpers.Scalar("General Flags", $"0x{armor.GeneralFlags:X2}")
+                ArmorProfile.GeneralFlags(armor.GeneralFlags, game)
             ]),
             RecordDetailHelpers.Section("Presentation",
             [
@@ -338,7 +339,12 @@ internal static class RecordDetailBuilders
                 RecordDetailHelpers.Scalar("Editor ID", package.EditorId ?? "(none)"),
                 RecordDetailHelpers.Scalar("Type", package.TypeName),
                 RecordDetailHelpers.Scalar("Repeatable", package.IsRepeatable ? "Yes" : "No"),
-                RecordDetailHelpers.Scalar("Linked Start", package.IsStartingLocationLinkedRef ? "Yes" : "No")
+                RecordDetailHelpers.Scalar("Linked Start", package.IsStartingLocationLinkedRef ? "Yes" : "No"),
+                .. NewVegasPackageFlags.Entries(conditions is { GameAssumed: false } ? conditions.Game : BethesdaGame.Unknown,
+                    package.Data?.Type,
+                    package.Data?.FalloutBehaviorFlags,
+                    package.Data is { HasFullFlagLayout: true } data
+                        ? data.TypeSpecificFlags : null)
             ]),
             RecordDetailHelpers.Section("Schedule",
             [

@@ -85,8 +85,8 @@ public sealed class OblivionRecordsPolishRetailTests
         Assert.Contains("Type: Object", output, StringComparison.Ordinal);
         Assert.DoesNotContain("Compiled flag", output, StringComparison.Ordinal);
 
-        Assert.Equal("0x80000002 (Marker 1, bit 31)", MarkerFlags(records, resolver, DoubleBed));
-        Assert.Equal("0x4000000C (Marker 2, Marker 3, bit 30)", MarkerFlags(records, resolver, Chair));
+        Assert.Equal("0x80000002 (Marker 1, Sleeping)", MarkerFlags(records, resolver, DoubleBed));
+        Assert.Equal("0x4000000C (Marker 2, Marker 3, Sitting)", MarkerFlags(records, resolver, Chair));
     }
 
     private static RecordDetailModel Build(RecordCollection records, FormIdResolver resolver, uint formId)

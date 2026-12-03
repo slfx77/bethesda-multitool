@@ -7,6 +7,7 @@ using BethesdaMultitool.Core.Formats.Esm.Models.Records.Item;
 using BethesdaMultitool.Core.Formats.Esm.Presentation;
 using BethesdaMultitool.Core.Formats.Esm.Presentation.Profiles;
 using BethesdaMultitool.Core.Formats.Esm.RecordModel.Decoding;
+using BethesdaMultitool.Core.Formats.Esm.Script.Conditions;
 using BethesdaMultitool.Core.Games;
 using BethesdaMultitool.Tests.Helpers;
 using Xunit;
@@ -146,14 +147,14 @@ public class ProfileParityTests
             package => package.FormId,
             package => package.EditorId,
             _ => null,
-            (package, _, resolver) => RecordDetailBuilders.BuildPackage(
+            (package, records, resolver) => RecordDetailBuilders.BuildPackage(
                 package with
                 {
                     IsStartingLocationLinkedRef = false,
                     UseWeaponData = package.UseWeaponData is { } u ? u with { WeaponFormId = null } : null,
                     Conditions = []
                 },
-                resolver))
+                resolver, ConditionDisplayContext.From(records, resolver)))
     ];
 
     [Theory]

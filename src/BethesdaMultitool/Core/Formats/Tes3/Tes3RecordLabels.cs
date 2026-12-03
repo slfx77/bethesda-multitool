@@ -67,7 +67,8 @@ internal static class Tes3RecordLabels
     ];
 
     /// <summary>
-    ///     AIDT service flags, the TES3 arms of xEdit's wbServiceFlags (wbDefinitionsCommon.pas:6916-6941).
+    ///     AIDT service flags, the TES3 arms of xEdit's wbServiceFlags, with the two repair captions from
+    ///     Construction Set dialog 154 controls 1536 (merchandise) and 1545 (service).
     /// </summary>
     internal static readonly (int Bit, string Label)[] ServiceFlags =
     [
@@ -80,7 +81,7 @@ internal static class Tes3RecordLabels
         (6, "Probes"),
         (7, "Lights"),
         (8, "Apparatus"),
-        (9, "Repair"),
+        (9, "Repair Items"),
         (10, "Miscellaneous"),
         (11, "Spells"),
         (12, "Magic Items"),
@@ -88,7 +89,7 @@ internal static class Tes3RecordLabels
         (14, "Training"),
         (15, "Spellmaking"),
         (16, "Enchanting"),
-        (17, "Repair Items")
+        (17, "Repair")
     ];
 
     private static readonly string[] WeaponTypes =

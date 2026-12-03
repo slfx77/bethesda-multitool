@@ -50,6 +50,13 @@ internal sealed class ArmorProfile : IRecordProfile
 {
     public string RecordType => "ARMO";
 
+    internal static RecordDetailEntry GeneralFlags(byte flags, BethesdaGame game)
+    {
+        var stored = $"0x{flags:X2}";
+        return RecordDetailHelpers.Scalar("General Flags",
+            game == BethesdaGame.Fallout3 && (flags & 0x10) != 0 ? $"{stored} (0x10 cleared on load)" : stored);
+    }
+
     public RecordDetailModel Build(
         uint formId, string? editorId, string? displayName,
         IReadOnlyList<DecodedNode> tree, BethesdaGame game, FormIdResolver resolver, RecordCollection? records)
@@ -92,8 +99,7 @@ internal sealed class ArmorProfile : IRecordProfile
                 RecordDetailHelpers.Scalar("Health", ((int)(Int(ChildByLabel(data, "Health")) ?? 0)).ToString()),
                 RecordDetailHelpers.Scalar("Biped Flags",
                     $"0x{(uint)(Int(ChildByLabel(bmdt, "Biped Flags")) ?? 0):X8}"),
-                RecordDetailHelpers.Scalar("General Flags",
-                    $"0x{(byte)(Int(ChildByLabel(bmdt, "General Flags")) ?? 0):X2}")
+                GeneralFlags((byte)(Int(ChildByLabel(bmdt, "General Flags")) ?? 0), game)
             ]),
             RecordDetailHelpers.Section("Presentation",
             [

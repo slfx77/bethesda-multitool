@@ -83,6 +83,25 @@ public sealed class VanBurenRecordSourceRetailTests
             byType);
         Assert.Equal(records.Count, records.Select(record => record.FormId).Distinct().Count());
         Assert.Equal(records.Count, records.Select(record => record.EditorId).Distinct(StringComparer.Ordinal).Count());
+
+        // Counts above pin the members of each family. These codes are resource.rht +8, matched
+        // independently to every EEN2 member in the prototype's eight group archives.
+        foreach (var record in records.Where(record => record.RecordType != "VSTF"))
+        {
+            var (meaning, code) = record.RecordType switch
+            {
+                "VAMO" => ("Ammunition template", "0x00000DAC"),
+                "VARM" => ("Armor template", "0x000009C4"),
+                "VCON" => ("Container template", "0x00000E10"),
+                "VCRT" => ("Critter template", "0x00000578"),
+                "VDOR" => ("Door template", "0x00000A28"),
+                "VITM" => ("Item template", "0x00000708"),
+                "VUSE" => ("_USE template", "0x00000A8C"),
+                "VWEA" => ("Weapon template", "0x00000960"),
+                _ => throw new InvalidDataException(record.RecordType)
+            };
+            ClassicRecordFieldLabelsTests.CheckField(BethesdaGame.VanBuren, record, "Resource Type", meaning, code);
+        }
     }
 
     /// <summary>

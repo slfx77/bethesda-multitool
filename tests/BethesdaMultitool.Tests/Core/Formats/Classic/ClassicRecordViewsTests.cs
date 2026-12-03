@@ -43,13 +43,13 @@ public sealed class ClassicRecordViewsTests
         "Uses\t10\n" +
         "Level\t0\n";
 
-    private static readonly string[] IdentityNames = ["Form ID", "Editor ID", "Record Type"];
+    private static readonly string[] AdvancedNames = ["Form ID", "Editor ID", "Record Type", "Resource Type"];
 
     private static readonly string[] GenericNames =
         ["Template", "Entry", "Resource Type", "Second Description Id", "Chunks", "Usable", "Raw"];
 
     private static readonly string[] GenericValues =
-        ["Weapons9mm_Autoloader.WEA", "0", "0x00000960", "0x0000014F", "EEOV GENT", "Yes", "3 bytes"];
+        ["Weapons9mm_Autoloader.WEA", "0", "Weapon template", "0x0000014F", "EEOV GENT", "Yes", "3 bytes"];
 
     private static readonly string[] TextRows =
     [
@@ -103,7 +103,8 @@ public sealed class ClassicRecordViewsTests
         Assert.True(ClassicRecordViews.TryBuild(record, records, out var model));
         var rows = RecordDetailPropertyAdapter.Convert(model!);
 
-        Assert.Equal(IdentityNames, rows.Where(row => row.IsAdvanced).Select(row => row.Name));
+        Assert.Equal(AdvancedNames, rows.Where(row => row.IsAdvanced).Select(row => row.Name));
+        Assert.Equal("0x00000960", Assert.Single(rows, row => row.IsAdvanced && row.Name == "Resource Type").Value);
         Assert.Equal("0x63284841", rows[0].Value);
         Assert.Equal(GenericNames, rows.Where(row => !row.IsAdvanced).Select(row => row.Name));
         Assert.Equal(GenericValues, rows.Where(row => !row.IsAdvanced).Select(row => row.Value));

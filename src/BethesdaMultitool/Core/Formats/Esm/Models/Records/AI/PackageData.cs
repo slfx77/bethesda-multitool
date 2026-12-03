@@ -22,6 +22,10 @@ public record PackageData : IReflectedEsmModel
     /// <summary>Type-specific flags (iPackageSpecificFlags uint16).</summary>
     public ushort TypeSpecificFlags { get; init; }
 
+    /// <summary>True when the source used the 12-byte PKDT layout, including a stored zero at offset 8.</summary>
+    [System.Text.Json.Serialization.JsonIgnore]
+    public bool HasFullFlagLayout { get; init; }
+
     /// <summary>Human-readable package type name.</summary>
     public string TypeName => Type switch
     {

@@ -306,7 +306,7 @@ public sealed class OblivionTopicQuestPackageProfileTests
         // Near miss: the 8-byte arm's offsets would read type 0 at +4 (past the end) and flags 0x0006FC82.
         Assert.Equal("Travel", Row(model, "Identity", "Type"));
         Assert.Equal("Near Editor Location", Row(model, "Location", "Type"));
-        Assert.Null(Entry(model, "Location", "Unused"));
+        Assert.Equal("0x00000000", Row(model, "Location", "Operand (ignored on load)"));
         Assert.Equal("8", Row(model, "Schedule", "Time"));
         Assert.Equal("0", Row(model, "Schedule", "Duration"));
     }
@@ -353,7 +353,8 @@ public sealed class OblivionTopicQuestPackageProfileTests
     [InlineData(1, 0x00035FC3u, 0, "Cell", "In Cell", null)]
     [InlineData(4, 0x00059B6Fu, 32, "Object ID", "Object ID", null)]
     [InlineData(5, 15u, 500, "Object Type", "Object Type", "15")]
-    [InlineData(2, 7u, 0, "Unused", "Near Current Location", "0x00000007")]
+    [InlineData(2, 7u, 0, "Operand (ignored on load)", "Near Current Location", "0x00000007")]
+    [InlineData(3, 0u, 256, "Operand (ignored on load)", "Near Editor Location", "0x00000000")]
     public void Package_Location_ReadsTheUnionByItsType(
         int type, uint union, int radius, string label, string typeName, string? text)
     {

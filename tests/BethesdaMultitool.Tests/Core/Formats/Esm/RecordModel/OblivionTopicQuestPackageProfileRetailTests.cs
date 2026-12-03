@@ -34,7 +34,7 @@ namespace BethesdaMultitool.Tests.Core.Formats.Esm.RecordModel;
 ///         The digests are expected values from tqp_digest.py, written with the package's own formatting rules
 ///         (xEdit's names, the flags as "0x{hex} ({names})"); what they pin independently is the bytes: every type,
 ///         flag, priority, quest, stage, target, schedule, location and target field at its offset in every record.
-///         They were not computed by a run of this class: its first run confirms them.
+///         The PACK lines include the stored operand for every location of kind 2 or 3.
 ///     </para>
 /// </summary>
 [Collection(SequentialIntegrationGroup.Name)]
@@ -140,7 +140,7 @@ public sealed class OblivionTopicQuestPackageProfileRetailTests
 
         var packages = Build(records, resolver, new PackageProfile());
         Assert.Equal(7209, packages.Count);
-        AssertDigest("b2da8649e839ea59a0499ee6b197ed5eb3cc22c4fc3a372883826b9f962b71b8", packages, "PACK");
+        AssertDigest("5187c5e0d62ece4d27913d372eacd4912a6e60471fc526d52840a63052f7b862", packages, "PACK");
         Assert.Equal(SteamPackageTypes, TypeCounts(packages, OblivionTopicQuestPackageFields.PackageTypeNames));
         AssertModel(packages, WorshipPackage, model =>
         {
@@ -198,7 +198,7 @@ public sealed class OblivionTopicQuestPackageProfileRetailTests
 
         var packages = Build(records, resolver, new PackageProfile());
         Assert.Equal(5877, packages.Count);
-        AssertDigest("19a7ee893097bf5435a762241998f0864872a7b64eea79427d46d80d74d8126d", packages, "PACK");
+        AssertDigest("4d4250a6e80c9af6ef35bfdba0560d8f6b89cc08235f699edaadf50ae00d35c1", packages, "PACK");
         Assert.Equal(Xbox360PackageTypes, TypeCounts(packages, OblivionTopicQuestPackageFields.PackageTypeNames));
         AssertModel(packages, ReadPackage, model =>
         {
@@ -214,6 +214,8 @@ public sealed class OblivionTopicQuestPackageProfileRetailTests
             Assert.Equal("0xFC82 (Must Reach Location, Unlock Doors At Package End, Once Per Day, 0x0800, "
                          + "Skip Fallout Behavior, Always Run, 0x4000, 0x8000)", Row(model, "Identity", "Flags"));
             Assert.Equal("Near Editor Location", Row(model, "Location", "Type"));
+            Assert.Equal("0x00000000", Row(model, "Location", "Operand (ignored on load)"));
+            Assert.Equal("0", Row(model, "Location", "Radius"));
         });
         AssertFollowPackage(packages);
 

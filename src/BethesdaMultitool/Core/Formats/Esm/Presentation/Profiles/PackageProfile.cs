@@ -56,7 +56,7 @@ internal sealed class PackageProfile : IRecordProfile
 
         if (Fallout4ProfileFields.Applies(game))
         {
-            return Fallout4PackageTopicFields.Package(formId, editorId, tree, resolver);
+            return Fallout4PackageTopicFields.Package(formId, editorId, tree, resolver, game);
         }
 
         if (game == BethesdaGame.Skyrim)
@@ -87,7 +87,10 @@ internal sealed class PackageProfile : IRecordProfile
                 RecordDetailHelpers.Scalar("Type", typeName),
                 RecordDetailHelpers.Scalar("Repeatable", isRepeatable ? "Yes" : "No"),
                 // Linked Start (PKPT byte 1) is in a schema-Unused region — not tree-derivable, defaults No.
-                RecordDetailHelpers.Scalar("Linked Start", "No")
+                RecordDetailHelpers.Scalar("Linked Start", "No"),
+                .. NewVegasPackageFlags.Entries(game, data?.Type,
+                    (ushort?)Int(ChildByLabel(pkdt, "Fallout Behavior Flags")),
+                    (ushort?)Int(ChildByLabel(pkdt, "Type Specific Flags")))
             ]),
             RecordDetailHelpers.Section("Schedule",
             [

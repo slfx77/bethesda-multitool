@@ -94,6 +94,16 @@ public class Fallout4PackageTopicRetailTests
             section.Title is "Location" or "Target" or "Use Weapon"));
 
         var jacob = packages.Single(p => p.FormId == 0x00248D84).Model; // MS17JacobDaytimePackage
+        Assert.Equal("0x0000", Row(jacob, "Guard page flags"));
+        Assert.Equal(4, packages.Count(p => Entry(p.Model, "Guard page flags")?.CodeText == "0x0004"));
+        Assert.Equal(3824, packages.Count(p => Row(p.Model, "Guard page flags") == "0x0000"));
+        foreach (var id in new[] { 0x000604C5u, 0x00180117u })
+        {
+            var guard = Entry(packages.Single(p => p.FormId == id).Model, "Guard page flags");
+            Assert.Equal("Remain Near Reference to Guard", guard?.CodeMeaning);
+            Assert.Equal("0x0004", guard?.CodeText);
+        }
+
         Assert.Equal("Package", Row(jacob, "Type"));
         Assert.Equal("Run", Row(jacob, "Preferred Speed"));
         Assert.Equal("0", Row(jacob, "Month"));

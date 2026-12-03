@@ -3,6 +3,7 @@ using System.Globalization;
 using System.Text;
 using BethesdaMultitool.Core.Formats.Esm.Models.Records.Misc;
 using BethesdaMultitool.Core.Formats.Esm.Presentation;
+using BethesdaMultitool.Core.Games;
 
 namespace BethesdaMultitool.Core.Formats.Classic;
 
@@ -214,14 +215,15 @@ internal sealed class ClassicRecordViewBuilder
     ///     the name without its number in spaced words ("Line", "Item Id"), its items the numbers in ascending order
     ///     with their values. A number alone (<c>Unknown1</c>) stays a row.
     /// </summary>
+    /// <param name="game">The originating game when its fields list knows named codes.</param>
     /// <returns>The record's view.</returns>
-    internal RecordDetailModel Build()
+    internal RecordDetailModel Build(BethesdaGame game = BethesdaGame.Unknown)
     {
         var unread = _record.Fields.Where(pair => !_read.Contains(pair.Key)).ToList();
         if (unread.Count > 0)
         {
             Section(ClassicRecordWords.Fields);
-            AddUnread(unread);
+            AddUnread(unread, game);
         }
 
         Close();
@@ -455,7 +457,7 @@ internal sealed class ClassicRecordViewBuilder
     }
 
     /// <summary>The unread fields in stored order, a numbered run as one list (<see cref="Build" />).</summary>
-    private void AddUnread(List<KeyValuePair<string, object?>> unread)
+    private void AddUnread(List<KeyValuePair<string, object?>> unread, BethesdaGame game)
     {
         var runs = new Dictionary<(string Prefix, string Suffix), List<(int Number, string Text)>>();
         foreach (var (key, value) in unread)
@@ -490,7 +492,14 @@ internal sealed class ClassicRecordViewBuilder
                 continue;
             }
 
-            Add(RecordDetailEntryKind.Scalar, SpacedWords(key), ValueText(value), null, false);
+            if (ClassicRecordFieldLabels.Describe(game, _record.RecordType, key, value) is { } entry)
+            {
+                _entries.Add(entry);
+            }
+            else
+            {
+                Add(RecordDetailEntryKind.Scalar, SpacedWords(key), ValueText(value), null, false);
+            }
         }
     }
 
