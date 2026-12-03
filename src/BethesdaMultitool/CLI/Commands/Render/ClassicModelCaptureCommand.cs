@@ -126,8 +126,6 @@ internal static class ClassicModelCaptureCommand
         {
             ClassicMeshTileOutcome.TooLarge => CliText.Format(ClassicMeshThumbnailSource.TooLargeKey,
                 prepared.Bytes, prepared.Budget),
-            ClassicMeshTileOutcome.Fxart => CliText.Format(ClassicMeshThumbnailSource.FxartDeclinedKey,
-                prepared.Detail),
             ClassicMeshTileOutcome.NotAMesh => CliText.Get(ClassicMeshThumbnailSource.NotAMeshKey),
             ClassicMeshTileOutcome.Failed => prepared.Detail ?? CliText.Get("AssetPreview_NoModelGeometry"),
             _ => CliText.Format("Cli_ClassicModel_Unreadable", selector)

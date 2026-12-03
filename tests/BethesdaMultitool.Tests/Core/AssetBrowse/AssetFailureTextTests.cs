@@ -84,23 +84,15 @@ public sealed class AssetFailureTextTests
         Assert.False(inside.Declined);
     }
 
-    /// <summary>
-    ///     A Redguard 3dfx decline keeps its detail as given: the source's path touches only a reader's failure. The
-    ///     detail is a path inside the source here (a real decline carries the mesh's tag) so that the near miss, the
-    ///     decline routed through the rule too, shows "Redguard\FXART\v4.0" and fails.
-    /// </summary>
     [Fact]
-    public void ADeclineIsNotAFailure()
+    public void AnOverBudgetMeshIsReportedAsADecline()
     {
-        var fxart = ClassicMeshThumbnailSource.Unprepared(
-            new ClassicMeshTilePreparation(ClassicMeshTileOutcome.Fxart, null, null, @"C:\Games\Redguard\FXART\v4.0",
-                10, 20),
-            @"C:\Games\Redguard");
-
-        Assert.True(fxart.Declined);
-        Assert.NotNull(fxart.Diagnostic);
-        Assert.Equal(@"No reader for Redguard's 3dfx meshes yet (tag C:\Games\Redguard\FXART\v4.0).",
-            fxart.Diagnostic.Resolve(Catalog));
+        var tile = ClassicMeshThumbnailSource.Unprepared(
+            new ClassicMeshTilePreparation(ClassicMeshTileOutcome.TooLarge, null, null,
+                "Could not read " + Set + @"!Data Files\Morrowind.bsa", 21, 20), Set);
+        Assert.True(tile.Declined);
+        Assert.NotNull(tile.Diagnostic);
+        Assert.Equal("21 bytes: larger than the 20 bytes a classic mesh preview reads.", tile.Diagnostic.Resolve(Catalog));
     }
 
     /// <summary>

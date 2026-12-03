@@ -8,7 +8,7 @@ namespace BethesdaMultitool.Core.AssetBrowse;
 /// <param name="Outcome">What preparation found.</param>
 /// <param name="Scene">The preview's scene when <see cref="ClassicMeshTileOutcome.Prepared" />, else null.</param>
 /// <param name="Read">The one bounded read the scene came from, or null when nothing was read.</param>
-/// <param name="Detail">The 3dfx tag, or the reader's failure message; null otherwise.</param>
+/// <param name="Detail">The reader's failure message; null otherwise.</param>
 /// <param name="Bytes">The entry's listed size.</param>
 /// <param name="Budget">The read budget that applied.</param>
 internal sealed record ClassicMeshTilePreparation(ClassicMeshTileOutcome Outcome, BethesdaViewerScene? Scene,

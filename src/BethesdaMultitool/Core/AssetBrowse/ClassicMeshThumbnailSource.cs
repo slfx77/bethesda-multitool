@@ -6,8 +6,6 @@ using System.Security.Cryptography;
 using System.Text;
 using BethesdaMultitool.Core.Formats.Archives;
 using BethesdaMultitool.Core.Formats.Nif.Rendering.Viewer;
-using BethesdaMultitool.Core.Formats.Redguard;
-using BethesdaMultitool.Core.Modeling.Xngine;
 using BethesdaMultitool.Core.Vfs;
 using Slfx77.Multitool.Core.Caching;
 using Slfx77.Multitool.Core.Documents;
@@ -32,12 +30,9 @@ namespace BethesdaMultitool.Core.AssetBrowse;
 internal static class ClassicMeshThumbnailSource
 {
     /// <summary>The versioned tile rule; bump it when the route, the eye rule or the capture profile changes.</summary>
-    internal const string Rule = "bmt-classic-mesh-tile/v2;ClassicMeshPreviewSource.LoadFromBytes;" +
+    internal const string Rule = "bmt-classic-mesh-tile/v3;ClassicMeshPreviewSource.LoadFromBytes;" +
                                  "CreateModelThumbnailFrame;ClassicMeshThumbnailEye.best-octant-2x;" +
                                  "straight-alpha-or-stated-backdrop-unstored;msaa4;hdr-gamma-aces;rgba8";
-
-    /// <summary>The decline of a Redguard 3dfx mesh, with its tag.</summary>
-    internal const string FxartDeclinedKey = "AssetGallery_ClassicMesh3dfxDeclined";
 
     /// <summary>The decline of an entry that is not a mesh this build reads.</summary>
     internal const string NotAMeshKey = "AssetGallery_ClassicMeshNotRead";
@@ -83,10 +78,7 @@ internal static class ClassicMeshThumbnailSource
         }
 
         token.ThrowIfCancellationRequested();
-        var animated = ClassicMeshPreviewSource.IsAnimatedMeshName(node.Name);
-        long budget = animated
-            ? ClassicMeshPreviewSource.AnimatedMeshProbeBudget
-            : ClassicMeshPreviewSource.MeshProbeBudget;
+        long budget = ClassicMeshPreviewSource.ReadBudget(node.Name);
         GameFileReadResult? read;
         try
         {
@@ -115,16 +107,7 @@ internal static class ClassicMeshThumbnailSource
         }
 
         var bytes = read.Data;
-        if (bytes.Length >= 4 &&
-            XnGineModelProbe.FxartTags.Contains(XnGineModelProbe.Tag(bytes), StringComparer.Ordinal))
-        {
-            return new(ClassicMeshTileOutcome.Fxart, null, read, XnGineModelProbe.Tag(bytes), node.Size, budget);
-        }
-
-        var admitted = animated
-            ? RedguardMeshLibrary.TryParseLoose(bytes, node.Name, out _, out _)
-            : ClassicMeshPreviewSource.LooksLikeMesh(bytes);
-        if (!admitted)
+        if (!ClassicMeshPreviewSource.CanReadMesh(bytes, node.Name))
         {
             return new(ClassicMeshTileOutcome.NotAMesh, null, read, null, node.Size, budget);
         }
@@ -161,7 +144,6 @@ internal static class ClassicMeshThumbnailSource
             ClassicMeshTileOutcome.Unreadable => AssetThumbnailResult.None,
             ClassicMeshTileOutcome.TooLarge => Declined(DocumentText.Resource(TooLargeKey, prepared.Bytes,
                 prepared.Budget)),
-            ClassicMeshTileOutcome.Fxart => Declined(DocumentText.Resource(FxartDeclinedKey, prepared.Detail)),
             ClassicMeshTileOutcome.NotAMesh => Declined(DocumentText.Resource(NotAMeshKey)),
             ClassicMeshTileOutcome.Failed => new(null, null, null, prepared.Detail is { } message
                 ? AssetModelTileDiagnostic.RenderFailed(message, sourceRoot)

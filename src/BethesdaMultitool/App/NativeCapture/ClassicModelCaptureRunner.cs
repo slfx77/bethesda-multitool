@@ -28,7 +28,7 @@ internal static class ClassicModelCaptureRunner
         var node = SelectAsset(session.Root, selector, token);
         var prepared = ClassicMeshThumbnailSource.Prepare(session, node, token);
         // A reader failure or no drawable geometry exits 1, as render model's InvalidDataException does; a decline
-        // (3dfx, not a mesh, over the budget, unreadable) exits 2.
+        // (not a mesh, over the budget, unreadable) exits 2.
         if (prepared.Outcome == ClassicMeshTileOutcome.Failed)
             throw new InvalidDataException(Unprepared(prepared, selector));
         if (prepared.Scene is not { MeshParts.Count: > 0 } scene)

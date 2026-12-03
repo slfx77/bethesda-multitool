@@ -203,7 +203,7 @@ TestOutput/matrix-plan-20261116/RG-DEMO-DETECT/tools/measure_demo.py (raw bytes,
   else, for a data root named `Common_Files`, the sibling `3DFX_Art\fxart`; a root of any other name never looks
   beside itself. The level loader's material resolver takes it by default (it took only `fxart` under the data root).
   ⚠ The demo's level path still stops at its map's ROB: `classic level info|export` and the Assets level pane look
-  for `3dart\ISLAND.ROB`, and the demo's ISLAND.ROB is 3dfx art in `fxart`, which no reader reads yet.
+  for `3dart\ISLAND.ROB`, and the demo's ISLAND.ROB is 3dfx art in `fxart`, which the level reader does not load.
 - **Records** (Explore > Data, `stats`): RWLD 2 (worlds 1 and 99; world 99 names `maps\brennans.rgm`, which the
   demo lacks, and every `3DART\` path is stated not shipped), RMAP 1 (ISLAND: 268 objects, 972 placements, as
   Steam's: the demo's ISLAND.RGM and ISLAND.WLD are byte for byte the Steam build's), ROBJ 268, RTXT 4,866 (172
@@ -218,3 +218,13 @@ TestOutput/matrix-plan-20261116/RG-DEMO-DETECT/tools/measure_demo.py (raw bytes,
 - Tests: RedguardDemoInstallDetectionTests, RedguardFxArtDirectoryTests, RedguardDemoInstallTests,
   ClassicTextCommandRouteTests (default suite); RedguardDemoInstallRetailTests and two rows of
   GameSourceResolverRetailTests (opt-in). Not yet looked at in the app window.
+
+## Redguard 3dfx meshes in Explore > Assets
+
+Open the extracted demo or CD installation and select a `.3D` or `.3DC` under `fxart`. The gallery tile and the preview pane read the same first pose. An individual `.ROB` can also be opened to select a mesh inside it. For the split demo, opening `Game/Common_Files` exposes its sibling `Game/3DFX_Art/fxart`. A standalone capture uses `render classic-model <fxart-folder-or-ROB> --asset <mesh-name> -o <new.png>`.
+
+The v4.0 and v5.0 headers store the frame-table offset at +20, reference points and normals at +48 and +52, the total corner count at +56 and the face-list offset at +60. A face has a 10-byte header followed by an 8-byte record per corner. Each record gives a 32-bit point index and two signed 16-bit UV increments. The increments accumulate from the first corner of each face in sixteenths of a texel. Signed XYZ values use 256 units per preview unit. Raw meshes store wide absolute points. Compiled meshes can store subsequent poses as deltas from pose zero. The preview triangulates each face as a fan and uses its authored face normal.
+
+A textured face stores a six-character base-40 name at face +2. For example, `C64013` selects the image named `C64013` in `TEXBSI.264`. It is the thirteenth physical entry, at ordinal 12. The preview reads the first image frame. A registered ROB uses its world's palette from WORLD.INI. RGFX uploads its six-bit channels in the high bits of each byte and clears entry zero. Loose meshes have no world identity in the gallery and use the startup `fxart/REDGUARD.COL` as a fallback. Indexed flat faces use bits 8 to 15 of the face key in the same palette. All 12 faces of the shipped `BEAMA001.3DC` select entry 85 this way. Direct-color keys supply their own RGB. The gallery draws the base image opaquely. RGFX can change palette and chromakey state while playing. Non-power-of-two images use their logical dimensions, so edge sampling can differ from the game's padded texture. The scene notes identify missing companions.
+
+Checks against the extracted media covered all 659 nonempty demo meshes and 4,114 CD meshes, including ROB members. The opt-in `Redguard3dfxPreviewRetailTests` select loose and archived assets through the browser and check triangle counts, X bounds, texture names, image dimensions and RGB samples. Level assembly and terrain use separate readers.

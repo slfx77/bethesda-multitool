@@ -254,7 +254,7 @@ Read 2026-11-16 from `CLI/Commands/Render/ClassicModelCaptureCommand.cs` and
 - After the renderer's own [INF] and [WRN] lines, prints "Wrote <path> (W x H).", the stated backdrop line when it
   applies (Cli_ModelNative_StatedBackdrop), one "Note: ..." line per scene note and
   "Mesh <path>: <n> parts, <m> generated textures; mesh bytes SHA-256 <hex>.".
-- Exit code: 0 written; 2 a mesh that is declined (3dfx, not a mesh, over the budget, unreadable) and the portable
+- Exit code: 0 written; 2 a mesh that is declined (unsupported format, over the budget, unreadable) and the portable
   build; 1 a mesh whose reader fails or that yields no drawable geometry (an InvalidDataException, as `render model`), a
   bad selector, size or output, an absent or ambiguous asset, or an existing output (never overwritten); 130 canceled.
 - Tests: `ClassicModelCaptureCommandTests` (default suite: required options, selectors, the registration, the portable
@@ -269,6 +269,9 @@ Read 2026-11-16 from `CLI/Commands/Render/ClassicModelCaptureCommand.cs` and
   "render classic-model failed: No reader for Redguard's 3dfx meshes yet (tag v4.0)."; the 21818 command again on its
   own output exits 1 with "render classic-model failed: Output already exists: <path>". Each process took 0.3 to 2.4 s
   from start to exit. No comparison of the pictures with the game or with the gallery's tiles is recorded.
+
+The reader and tests cover the CD example above and the demo's v4.0/v5.0 loose and archived meshes. A new native capture is pending.
+Use the fxart folder or its ROB as the source. Keep the original WORLD.INI, sibling palettes and TEXBSI sets in place to reproduce the world's base colors.
 
 ## Notes that followed `render classic-world` in the command list
 

@@ -2396,8 +2396,7 @@ Creature type: {3}</value></data>
   <data name="AssetGallery_ModelRenderFailed" xml:space="preserve"><value>Model thumbnail unavailable: {0}</value></data>
   <data name="AssetGallery_ModelStatedBackdrop" xml:space="preserve"><value>Shown over neutral gray: parts of this model blend with what is behind them (adding to it, darkening it or mixing with it), as in the game.</value></data>
   <data name="AssetGallery_ModelStatedBackdropWithWarning" xml:space="preserve"><value>{0} Shown over neutral gray: parts of this model blend with what is behind them (adding to it, darkening it or mixing with it), as in the game.</value></data>
-  <data name="AssetGallery_ClassicMesh3dfxDeclined" xml:space="preserve"><value>No reader for Redguard's 3dfx meshes yet (tag {0}).</value></data>
-  <data name="AssetGallery_ClassicMeshNotRead" xml:space="preserve"><value>Not a mesh this build reads: no XnGine v2.5, v2.6 or v2.7 tag, or a .3DC whose frames do not tile.</value></data>
+  <data name="AssetGallery_ClassicMeshNotRead" xml:space="preserve"><value>Not a mesh this build reads: no supported XnGine v2.5 to v2.7 or Redguard v4.0/v5.0 tag, or a .3DC whose frames do not tile.</value></data>
   <data name="AssetGallery_ClassicMeshTooLarge" xml:space="preserve"><value>{0:N0} bytes: larger than the {1:N0} bytes a classic mesh preview reads.</value></data>
   <data name="AssetPreview_ModelIncomplete" xml:space="preserve"><value>{0} — partial preview. {1}</value></data>
   <!-- ===== Open in Map Viewer (assets preview rework D2/D3): a map file shows this card instead of a render ===== -->
