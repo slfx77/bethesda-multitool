@@ -182,6 +182,13 @@ internal sealed class DaggerfallQbnFile
         return file;
     }
 
+    /// <summary>Reads the 1995 demos' 56-byte layout with its own record sizes and stored operand counts.</summary>
+    public static bool TryParse1995(ReadOnlyMemory<byte> bytes, [NotNullWhen(true)] out DaggerfallQbn1995Program? program,
+        [NotNullWhen(false)] out string? error)
+    {
+        return DaggerfallQbn1995Program.TryParse(bytes, out program, out error);
+    }
+
     /// <summary>Parses a QBN with the baked 1.07 operand counts, reporting why rather than throwing.</summary>
     public static bool TryParse(ReadOnlyMemory<byte> bytes, string name, [NotNullWhen(true)] out DaggerfallQbnFile? file,
         [NotNullWhen(false)] out string? error)

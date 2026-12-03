@@ -47,7 +47,10 @@ internal sealed class DaggerfallTextFile
     }
 
     /// <summary>Parses a complete TEXT.RSC image.</summary>
-    public static DaggerfallTextFile Parse(byte[] bytes)
+    public static DaggerfallTextFile Parse(byte[] bytes) => Parse(bytes, demo1995: false);
+
+    /// <summary>In the 1995 demos a final directory entry can name a message, including the only message.</summary>
+    internal static DaggerfallTextFile Parse(byte[] bytes, bool demo1995)
     {
         ArgumentNullException.ThrowIfNull(bytes);
 
@@ -69,7 +72,7 @@ internal sealed class DaggerfallTextFile
                 $"TEXT.RSC declares a {headerLength}-byte table but is only {bytes.Length} bytes.");
         }
 
-        var count = headerLength / EntryLength - 1;
+        var count = RecordCount(bytes.AsSpan(2, headerLength), demo1995);
         var records = new DaggerfallTextRecord[count];
         var memory = new ReadOnlyMemory<byte>(bytes);
         for (var i = 0; i < count; i++)
@@ -97,6 +100,36 @@ internal sealed class DaggerfallTextFile
         }
 
         return new DaggerfallTextFile(records);
+    }
+
+    /// <summary>Recognizes a text-only QRC whose last directory row points into its message payload.</summary>
+    internal static bool HasFinalMessage(ReadOnlySpan<byte> bytes)
+    {
+        if (bytes.Length < sizeof(ushort))
+        {
+            return false;
+        }
+
+        var tableLength = BinaryPrimitives.ReadUInt16LittleEndian(bytes);
+        var payload = sizeof(ushort) + tableLength;
+        if (tableLength < EntryLength || tableLength % EntryLength != 0 || payload > bytes.Length)
+        {
+            return false;
+        }
+
+        var final = bytes[(payload - EntryLength)..payload];
+        var offset = BinaryPrimitives.ReadUInt32LittleEndian(final[2..]);
+        return BinaryPrimitives.ReadUInt16LittleEndian(final) != ushort.MaxValue &&
+               offset >= (uint)payload && offset < (uint)bytes.Length;
+    }
+
+    // The caller has already checked that the table contains one or more complete entries.
+    internal static int RecordCount(ReadOnlySpan<byte> table, bool demo1995)
+    {
+        var count = table.Length / EntryLength;
+        return demo1995 && BinaryPrimitives.ReadUInt16LittleEndian(table[^EntryLength..]) != ushort.MaxValue
+            ? count
+            : count - 1;
     }
 }
 

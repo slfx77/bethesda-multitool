@@ -3798,6 +3798,10 @@ public static class ClassicCommand
         {
             program = " (" + DaggerfallQbnDumpWriter.Summarize(decoded) + ")";
         }
+        else if (quest.Program1995 is { } demo)
+        {
+            program = string.Create(CultureInfo.InvariantCulture, $" (1995 demo, {demo.Actions.Count} actions)");
+        }
 
         AnsiConsole.MarkupLine("[bold]{0}[/] [grey]{1} message(s), {2:N0}-byte QBN{3}[/]",
             Markup.Escape(quest.Name), quest.Text?.Records.Count ?? 0, quest.Compiled.Length, Markup.Escape(program));
@@ -3810,9 +3814,11 @@ public static class ClassicCommand
             }
         }
 
-        if (references is not null && quest.Program is not null)
+        if (references is not null && (quest.Program is not null || quest.Program1995 is not null))
         {
-            var lines = DaggerfallQuestView.Build(quest, references).ReferenceLines();
+            var lines = quest.Program1995 is { } demoProgram
+                ? DaggerfallQbn1995Listing.ReferenceLines(quest, demoProgram)
+                : DaggerfallQuestView.Build(quest, references).ReferenceLines();
             if (lines.Count > 0)
             {
                 AnsiConsole.MarkupLine("  [yellow]references ({0})[/]", lines.Count);

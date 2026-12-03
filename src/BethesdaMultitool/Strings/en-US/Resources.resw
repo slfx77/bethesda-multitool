@@ -2644,6 +2644,14 @@ Creature type: {3}</value></data>
   <data name="DaggerfallQuest_MacroUnresolved" xml:space="preserve"><value>names no item, place, NPC, foe or clock (mode 0x{0:X2})</value></data>
   <data name="DaggerfallQuest_Variant" xml:space="preserve"><value>Variant {0}: {1}</value></data>
   <data name="DaggerfallQuest_LinkInTask" xml:space="preserve"><value>{0} · {1}</value></data>
+  <data name="DaggerfallQuest_Demo1995Caption" xml:space="preserve"><value>1995 demo quest program · {0}</value></data>
+  <data name="DaggerfallQuest_Demo1995RecordCounts" xml:space="preserve"><value>{0:N0} item(s), {1:N0} NPC(s), {2:N0} place(s), {3:N0} topic(s), {4:N0} clock(s), {5:N0} foe(s), {6:N0} state(s), {7:N0} action(s)</value></data>
+  <data name="DaggerfallQuest_Demo1995StoredCounts" xml:space="preserve"><value>Each action stores its operand count.</value></data>
+  <data name="DaggerfallQuest_Demo1995MacroInMessage" xml:space="preserve"><value>{0} in message {1}</value></data>
+  <data name="DaggerfallQuest_Demo1995ItemKey" xml:space="preserve"><value>Item {0}, key {1}</value></data>
+  <data name="DaggerfallQuest_Demo1995NpcKey" xml:space="preserve"><value>NPC {0}, key {1}</value></data>
+  <data name="DaggerfallQuest_Demo1995PlaceKey" xml:space="preserve"><value>Place {0}, key {1}</value></data>
+  <data name="DaggerfallQuest_Demo1995UnresolvedKey" xml:space="preserve"><value>No record in section {0} has key {1}.</value></data>
   <!-- ===== Daggerfall quest page hosts (DaggerfallQuestPageHost, QuestRecordDetails; quest view slice Q4b) ===== -->
   <data name="DaggerfallQuestPage_Preparing" xml:space="preserve"><value>Reading {0}...</value></data>
   <data name="DaggerfallQuestPage_ReadFrom" xml:space="preserve"><value>{0} read from {1}</value></data>

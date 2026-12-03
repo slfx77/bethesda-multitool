@@ -79,7 +79,10 @@ internal enum DaggerfallQbnDiagnosticKind
     MessageMissing,
 
     /// <summary>A QRC macro whose name hash matches no item, place, NPC, foe or clock (the game's lookup order).</summary>
-    MacroUnresolved
+    MacroUnresolved,
+
+    /// <summary>Bytes follow the counted sections of a demo program.</summary>
+    TrailingBytes
 }
 
 /// <summary>One finding about a quest program, its opcode table or its pairing.</summary>
