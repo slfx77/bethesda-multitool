@@ -1,5 +1,6 @@
 using System.Buffers.Binary;
 using BethesdaMultitool.Core.Formats.Classic;
+using BethesdaMultitool.Core.Games;
 using BethesdaMultitool.Core.Imaging;
 using BethesdaMultitool.Core.Media.Sprite;
 using Xunit;
@@ -47,6 +48,62 @@ public sealed class DaggerfallCreatureSpriteSourceTests : IDisposable
         Assert.Equal("TEXTURE.255 record 5", single.Runs[0]!.Source);
         Assert.All(single.Runs.Skip(1), static view => Assert.Null(view));
         Assert.Equal(SpriteAnimation.OursUnread, single.Runs[0]!.Rate);
+    }
+
+    [Theory]
+    [InlineData(false)]
+    [InlineData(true)]
+    public void StillAndClipPreferTheInstalledColThenUseTheDemosSixBitRaw(bool includeCol)
+    {
+        var data = DaggerfallCreatureFixture.WriteDemoRat(_root.FullName);
+        byte[] expected = [0, 0, 0, 0, 20, 69, 255, 255];
+        if (includeCol)
+        {
+            File.WriteAllBytes(Path.Combine(data, "ART_PAL.COL"), Palette7());
+            expected = [0, 0, 0, 0, 10, 20, 30, 255];
+        }
+
+        var picture = new ClassicActorPicture(nameof(BethesdaGame.Daggerfall), "TEXTURE.255");
+        var token = TestContext.Current.CancellationToken;
+        foreach (var root in new[] { _root.FullName, data })
+        {
+            var still = Assert.Single(ClassicActorPictureSource.Draw(root, picture, token).Frames);
+            var clip = ClassicActorSpriteSources.Open(root, picture, null, token).LoadClip(0, token);
+            Assert.Equal(expected, still.Rgba);
+            Assert.Equal(expected, Assert.Single(clip.Runs[0]!.Frames).Rgba);
+        }
+    }
+
+    [Theory]
+    [InlineData("ART_PAL.COL", 768, 0, "COL file must be")]
+    [InlineData("ART_PAL.COL", 777, 0, "source limit")]
+    [InlineData("pAl.RaW", 767, 0, "6-bit VGA palette")]
+    [InlineData("pAl.RaW", 769, 0, "source limit")]
+    [InlineData("pAl.RaW", 768, 64, "component 0")]
+    public void StillRefusesAMalformedChosenPalette(string name, int size, int value, string reason)
+    {
+        var data = DaggerfallCreatureFixture.WriteDemoRat(_root.FullName);
+        var bytes = new byte[size];
+        bytes[0] = (byte)value;
+        File.WriteAllBytes(Path.Combine(data, name), bytes);
+        var picture = new ClassicActorPicture(nameof(BethesdaGame.Daggerfall), "TEXTURE.255");
+        var result = ClassicActorPictureSource.Draw(data, picture, TestContext.Current.CancellationToken);
+        Assert.Null(Assert.Single(result.Frames).Rgba);
+        Assert.Contains(reason, result.Status, StringComparison.Ordinal);
+    }
+
+    [Fact]
+    public void PaletteAndCreatureArchiveAloneDoNotIdentifyADemoInstall()
+    {
+        var data = DaggerfallCreatureFixture.WriteDemoRat(_root.FullName);
+        File.Delete(Path.Combine(_root.FullName, "FALL.EXE"));
+        var picture = new ClassicActorPicture(nameof(BethesdaGame.Daggerfall), "TEXTURE.255");
+        var token = TestContext.Current.CancellationToken;
+        foreach (var root in new[] { _root.FullName, data })
+        {
+            Assert.Null(Assert.Single(ClassicActorPictureSource.Draw(root, picture, token).Frames).Rgba);
+            Assert.Throws<FileNotFoundException>(() => ClassicActorSpriteSources.Open(root, picture, null, token));
+        }
     }
 
     [Fact]

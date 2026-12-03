@@ -7,6 +7,21 @@ namespace BethesdaMultitool.Tests.Core.Formats.Classic;
 
 internal static class DaggerfallCreatureFixture
 {
+    internal static string WriteDemoRat(string installRoot)
+    {
+        var data = WriteRat(installRoot);
+        File.Delete(Path.Combine(data, "MAPS.BSA"));
+        File.Delete(Path.Combine(data, "ART_PAL.COL"));
+        File.WriteAllBytes(Path.Combine(installRoot, "FALL.EXE"), "MZ"u8.ToArray());
+        File.WriteAllBytes(Path.Combine(data, "TEXT.RSC"), []);
+        var palette = new byte[Palette.RgbByteCount];
+        palette[3] = 5;
+        palette[4] = 17;
+        palette[5] = 63;
+        File.WriteAllBytes(Path.Combine(data, "pAl.RaW"), palette);
+        return data;
+    }
+
     internal static string WriteRat(string installRoot)
     {
         var data = Directory.CreateDirectory(Path.Combine(installRoot, "ARENA2")).FullName;

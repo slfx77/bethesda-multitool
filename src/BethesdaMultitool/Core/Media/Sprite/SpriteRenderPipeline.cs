@@ -14,6 +14,7 @@ using BethesdaMultitool.Core.Formats.Travels.OblivionMobile;
 using BethesdaMultitool.Core.Formats.Travels.Shadowkey;
 using BethesdaMultitool.Core.Formats.Travels.Stormhold;
 using BethesdaMultitool.Core.Imaging;
+using BethesdaMultitool.Core.Worlds.Daggerfall;
 using Slfx77.Multitool.Core.Operations;
 
 namespace BethesdaMultitool.Core.Media.Sprite;
@@ -120,7 +121,9 @@ internal static class SpriteRenderPipeline
         string? animation = null)
     {
         var (bytes, logicalName, sourceDir, archivePath) = LoadSource(input, entryName);
-        var resolvedGame = ResolveGame(game, sourceDir, logicalName);
+        var demoSpectral = archivePath is null && Is1995DemoSpectralSource(logicalName, game,
+            () => DaggerfallWorldInstall.Is1995DemoActorSource(sourceDir));
+        var resolvedGame = demoSpectral ? ClassicSpriteGame.Daggerfall : ResolveGame(game, sourceDir, logicalName);
         return DecodeCore(
             bytes, logicalName, resolvedGame,
             candidates => ResolvePalette(palettePath, candidates, sourceDir, archivePath,
@@ -128,7 +131,8 @@ internal static class SpriteRenderPipeline
             name => ReadCompanion(name, sourceDir, archivePath),
             animation, hasExplicitPalette: palettePath is not null,
             daggerfallEvidence: DaggerfallTextureFile.IsTextureFileName(logicalName) &&
-                                (game == ClassicSpriteGame.Daggerfall || IsDaggerfallDataRoot(sourceDir)));
+                                (demoSpectral || game == ClassicSpriteGame.Daggerfall || IsDaggerfallDataRoot(sourceDir)),
+            demoSpectral: demoSpectral);
     }
 
     /// <summary>
@@ -149,6 +153,8 @@ internal static class SpriteRenderPipeline
     ///         that decides its game by itself. <paramref name="game" />, like the CLI's
     ///         <c>--game</c>, still overrides everything.
     ///     </para>
+    ///     <paramref name="isDaggerfall1995Demo" /> supplies positive edition evidence for the two spectral archives,
+    ///     including a demo ARENA2 opened directly. Other sprite names do not query it.
     /// </summary>
     public static DecodedFrames DecodeBytes(
         byte[] bytes,
@@ -157,13 +163,17 @@ internal static class SpriteRenderPipeline
         ClassicSpriteGame game = ClassicSpriteGame.Auto,
         ClassicSpriteGame sourceGame = ClassicSpriteGame.Auto,
         string? arenaPaletteSource = null,
-        bool includePaletteChoices = false)
+        bool includePaletteChoices = false,
+        Func<bool>? isDaggerfall1995Demo = null)
     {
         ArgumentNullException.ThrowIfNull(bytes);
         ArgumentNullException.ThrowIfNull(logicalName);
         ArgumentNullException.ThrowIfNull(lookup);
 
-        var resolvedGame = ResolveGame(game, logicalName, () => sourceGame == ClassicSpriteGame.Daggerfall);
+        var demoSpectral = Is1995DemoSpectralSource(logicalName, game, isDaggerfall1995Demo);
+        var resolvedGame = demoSpectral
+            ? ClassicSpriteGame.Daggerfall
+            : ResolveGame(game, logicalName, () => sourceGame == ClassicSpriteGame.Daggerfall);
         if (arenaPaletteSource is not null && (resolvedGame != ClassicSpriteGame.Arena ||
             !ArenaPaletteRouting.ScreenPaletteSources.Contains(arenaPaletteSource, StringComparer.OrdinalIgnoreCase)))
         {
@@ -188,7 +198,9 @@ internal static class SpriteRenderPipeline
             Read,
             hasExplicitPalette: arenaPaletteSource is not null,
             paletteChoices: includePaletteChoices ? () => AvailableArenaPalettes(Read) : null,
-            daggerfallEvidence: game == ClassicSpriteGame.Daggerfall || sourceGame == ClassicSpriteGame.Daggerfall);
+            daggerfallEvidence: demoSpectral || game == ClassicSpriteGame.Daggerfall ||
+                               sourceGame == ClassicSpriteGame.Daggerfall,
+            demoSpectral: demoSpectral);
     }
 
     /// <summary>
@@ -208,7 +220,8 @@ internal static class SpriteRenderPipeline
         string? animation = null,
         bool hasExplicitPalette = false,
         Func<IReadOnlyList<string>>? paletteChoices = null,
-        bool daggerfallEvidence = false)
+        bool daggerfallEvidence = false,
+        bool demoSpectral = false)
     {
         // A PNG is already true colour and carries its own palette inside the file, so it skips
         // the whole companion-palette resolution below. The three J2ME TES Travels titles ship
@@ -332,10 +345,9 @@ internal static class SpriteRenderPipeline
             paletteSource += adjustment.Note;
         }
 
-        // Daggerfall's Ghost and Wraith (TEXTURE.273 and .278) store only entries 1 to 31, which are not colors in the
-        // game (DaggerfallSpectralTexels): drawn as a translucent shade from SHADE.000 beside the source, for the
-        // preview, playback, `sprite render` and the Actors view alike, as their tile already is. Without a readable
-        // table the set is refused, never drawn through ART_PAL.COL's yellow ramp.
+        // Only the positively identified 1995 demos with their installed PAL.RAW use the measured compositor.
+        // A loose spectral archive and a user-selected palette alone cannot identify an edition.
+        string? spectralNote = null;
         if (palette is not null && daggerfallEvidence && resolvedGame == ClassicSpriteGame.Daggerfall &&
             DaggerfallTextureDraws.TryParseArchive(logicalName, out var spectralArchive) &&
             DaggerfallSpectralTexels.IsSpectralArchive(spectralArchive))
@@ -348,8 +360,9 @@ internal static class SpriteRenderPipeline
                     $"{DaggerfallSpectralTexels.ShadeFileName} ({DaggerfallSpectralTexels.ShadeFileLength} bytes) beside it.");
             }
 
-            palette = DaggerfallSpectralTexels.Shade(palette, shade);
-            paletteSource += " (" + DaggerfallSpectralTexels.Caveat + ")";
+            var demo = demoSpectral && !hasExplicitPalette && IsDaggerfallPalRaw(paletteSource);
+            palette = DaggerfallSpectralTexels.Preview(palette, shade, demo, out spectralNote);
+            paletteSource += " (" + spectralNote + ")";
         }
 
         // A Daggerfall TEXTURE frame the game draws as a flat or a 2D picture skips index 0 (DaggerfallTextureDraws):
@@ -409,9 +422,15 @@ internal static class SpriteRenderPipeline
         {
             Animation = SpriteAnimation.TryCreate(decoded.Sequences, decoded.Rate, decoded.Placement,
                 result.Select(static frame => (frame.XOffset, frame.YOffset)).ToArray()),
-            TextureDraws = textureDraws
+            TextureDraws = textureDraws,
+            SpectralNote = spectralNote
         };
     }
+
+    private static bool Is1995DemoSpectralSource(string name, ClassicSpriteGame game, Func<bool>? is1995Demo) =>
+        (game is ClassicSpriteGame.Auto or ClassicSpriteGame.Daggerfall) &&
+        DaggerfallTextureDraws.TryParseArchive(name, out var archive) &&
+        DaggerfallSpectralTexels.IsSpectralArchive(archive) && is1995Demo?.Invoke() == true;
 
     /// <summary>
     ///     Whether <paramref name="directory" /> is a Daggerfall data root by <see cref="ClassicGameLocator" />'s rule:
@@ -2078,6 +2097,9 @@ internal static class SpriteRenderPipeline
     {
         /// <summary>What Explore &gt; Assets plays, or null.</summary>
         internal SpriteAnimation? Animation { get; init; }
+
+        /// <summary>The edition's spectral compositor and preview assumptions for a Ghost or Wraith.</summary>
+        internal string? SpectralNote { get; init; }
 
         /// <summary>
         ///     How FALL.EXE draws each frame's record, one per frame, for a Daggerfall TEXTURE.nnn; null for every

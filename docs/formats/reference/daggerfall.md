@@ -96,22 +96,36 @@ another reference file (the table in CLAUDE.md lists them).
 #     Daggerfall evidence (a Daggerfall profile, `-g daggerfall` or an ARENA2 that ClassicGameLocator's markers
 #     recognize): until DF-DEMO-DETECT no demo gave it and their TEXTURE previews kept index 0 opaque; since the 1995
 #     demos are detected their ARENA2 gives it, so those previews draw index 0 see-through as retail's do, as the scene
-#     flats always did (owner decision D4: retail's index-0 rule accepted for the 1995 demos; ⚠ Assumed, their draw
-#     is unread). The mesh pane takes an Arena-form ARCH3D.BSA record (ClassicContainerFacts, ArenaFormArch3D) to
-#     Daggerfall's load at the facts' object id when no install is recognized, and inside a detected install (the 1995
-#     demos since DF-DEMO-DETECT) through the Daggerfall route with the same id, so FALL.EXE's plane rule applies (it
-#     drew such a record by the no-install route, the reference rule at id 0, untextured); a loose `.3D` and an Arena-form
-#     archive under any other name keep the no-install route. Every other Daggerfall build in the corpus ships ART_PAL.COL
-#     beside its mesh archive, so retail draws as before. ⚠ Assumed: the demos draw model and flat texels through the DAC
-#     state the load leaves (their draws are unread). The demos' run-time changes to entries 1 to 31 and 255 were not read
-#     (only 1.07's are known) and none is applied; their model texels use entry 255 in 47 (October) and 42 (November)
-#     texels and never entries 1 to 31. Not done: the preview's "No palette"
-#     reason for a picture with neither file (it still shows no preview with no reason); IMG, CIF and RCI pictures keep
-#     ART_PAL.COL; PAL.RAW resolves only at a companion data root itself (the "any other basename" rule), not R/ARENA2.
-#     Measured by TestOutput/matrix-plan-20261116/DF1995-TEXTURES (FINDINGS.md, tools, measure). Tests:
+#     flats always did. Both demo flat loops skip index 0 (October VA 0x9A445, November 0x104F45). The mesh pane takes
+#     an Arena-form ARCH3D.BSA record (ClassicContainerFacts, ArenaFormArch3D) to Daggerfall's load at the facts' object
+#     id when no install is recognized. Inside a detected install (the 1995 demos since DF-DEMO-DETECT) it uses the
+#     Daggerfall route with the same id, so FALL.EXE's plane rule applies. Previously the no-install route drew this
+#     record untextured using the reference rule at id 0. A loose `.3D` and an Arena-form archive under any other name
+#     keep the no-install route. Every other Daggerfall build in the corpus ships ART_PAL.COL beside its mesh archive.
+#     The direct flat loops write nonzero source indices into the indexed framebuffer. Shaded flats remap them first.
+#     The model draw still assumes the loaded DAC state. The base-palette preview omits time-of-day sky writes and
+#     fades.
+#     Model faces use index 255 in 47 October texels and 42 November texels and never use indices 1 to 31. Whether the
+#     demos replace entry 255 during play is unresolved, so previews use the stored entry. A picture with neither
+#     palette
+#     still has no preview or reason. IMG, CIF and RCI pictures keep ART_PAL.COL. PAL.RAW resolves at a companion data
+#     root itself (the "any other basename" rule).
+#     The 1995 creature stills use PAL.RAW when ART_PAL.COL is absent. Both demos' unshaded Rat (TEXTURE.255, record 0,
+#     frame 0) is 65 by 67. Its source index 189 at (26,0) gives RGB (56,36,16) after six-bit replication.
+#     FALL.EXE sets the spectral flag for creature IDs 18 and 23 (archives 273 and 278). October archive 283 also has
+#     the Wraith label, but its ID selects the ordinary flat path. Spectral texels 1 to 13 map the destination through
+#     shade row 52 - 2s. Texels 14 and 15 write palette index 245, and 0 preserves the destination. Source 17 has no
+#     initialized table row. The demo portraits use background index 189 for the shade lookup, retain zero as
+#     transparent, and leave undefined source texels transparent. The in-game renderer uses the actual pixel behind
+#     each creature. Actor lookup accepts the install or its ARENA2 by demo markers when MAPS.BSA is absent.
+#     Measured by DF1995-TEXTURES (FINDINGS.md, tools, measure) and DF95-DEMO-PALETTES (NATIVE.md, check_native.py,
+#     measure_demo_actors.py). The palette selection settles owner decision D4. Default tests include
 #     ClassicMeshPreviewSourceArenaFormArch3DTests, DaggerfallTexturePaletteTests, XnGineDaggerfallPalRawTests,
-#     DaggerfallTexturePalRawSpriteTests (default suite), DaggerfallDemoTexturesRetailTests (opt-in: every record of both
-#     demos through PAL.RAW, 99700XXX.3D alone partly untextured, TEXTURE.176's 49 frames, and the corpus census).
+#     DaggerfallTexturePalRawSpriteTests, DaggerfallCreatureActorsTests, DaggerfallCreatureSpriteSourceTests and
+#     DaggerfallActorThumbnailsCommandTests. DaggerfallDemoTexturesRetailTests checks both demos' texture archives,
+#     TEXTURE.176's 49 frames, partial texturing of 99700XXX.3D and the corpus census. The opt-in
+#     DaggerfallCreatureActorsTests case Original1995RatOpensAsAStillAndAClipThroughItsInstalledPalette checks still
+#     and clip pixels.
 #   ⚑ THE DEMOS DETECTED (DF-DEMO-DETECT, 2026-11-29; TestOutput/matrix-plan-20261116/DF-DEMO-DETECT: DESIGN.md, tools,
 #     measure). Markers [ARENA2\ARCH3D.BSA|ARENA2\PACKED.DAT, ARENA2\MAPS.BSA|ARENA2\TEXT.RSC,
 #     ARENA2\MAPS.BSA|FALL.EXE]: the CNF of "ARCH3D.BSA or PACKED.DAT, and MAPS.BSA or TEXT.RSC beside FALL.EXE". Every

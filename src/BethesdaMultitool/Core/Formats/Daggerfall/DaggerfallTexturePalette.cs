@@ -22,12 +22,10 @@ namespace BethesdaMultitool.Core.Formats.Daggerfall;
 ///         DEMOS' TEXTURES).
 ///     </para>
 ///     <para>
-///         Each PAL.RAW entry is widened from 6 to 8 bits by bit replication, as every BMT 6-bit palette is. Not read: the
-///         demos' model and flat draws (that they show their texels through the DAC state this load leaves is Assumed, as
-///         BMT draws every other build through ART_PAL.COL, that state's 8-bit copy on retail), and the demos' run-time
-///         changes to entries 1 to 31 and 255 (only 1.07's are known: it rewrites both, see
-///         <see cref="DaggerfallPalRaw" />); none is applied. The demos' model texels never use entries 1 to 31 and use
-///         entry 255 in 47 (October) and 42 (November) texels, which take PAL.RAW's stored entry 255, widened.
+///         Each PAL.RAW channel is widened from six to eight bits by replication. Both demos' direct flat loops skip
+///         index zero and copy other indices to the framebuffer. The model preview assumes the loaded DAC and uses its
+///         base palette before sky writes and fades. Demo model faces use entry 255 in 47 texels in October and 42 in
+///         November. Whether the runtime replaces it is unresolved, so the preview uses the stored entry.
 ///     </para>
 /// </remarks>
 internal static class DaggerfallTexturePalette
@@ -43,11 +41,10 @@ internal static class DaggerfallTexturePalette
     ///     words a palette rule carries.
     /// </summary>
     public const string RawChoiceEvidence =
-        "no ART_PAL.COL is in the source, so the textures are drawn through PAL.RAW, the palette FALL.EXE loads into the " +
-        "VGA DAC (the 1995 demos at 0x35FFF and 0x35DF2, 1.07 at 0x4FEC7; neither demo names ART_PAL.COL or PAL.PAL), " +
-        "each entry widened from 6 to 8 bits: that the game draws model and flat textures through that DAC state is " +
-        "Assumed, and the demos' run-time changes to entries 1 to 31 and 255 were not read (only 1.07's are known) and " +
-        "none is applied";
+        "no ART_PAL.COL is in the source, so model faces use the PAL.RAW palette that FALL.EXE loads into the VGA " +
+        "DAC (the 1995 demos at 0x35FFF and 0x35DF2, 1.07 at 0x4FEC7), widened from six to eight bits. " +
+        "The model draw assumes that base DAC state before fades and sky writes. Whether the demos replace entry 255 " +
+        "during play is unresolved, so the model uses its stored value";
 
     /// <summary>The files a TEXTURE record's palette is looked for under, in order: ART_PAL.COL, then PAL.RAW.</summary>
     public static IReadOnlyList<string> FileNames { get; } = [ColFileName, RawFileName];
