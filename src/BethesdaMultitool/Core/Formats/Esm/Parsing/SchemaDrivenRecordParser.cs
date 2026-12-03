@@ -169,6 +169,11 @@ internal sealed class SchemaDrivenRecordParser(RecordParserContext context, IRea
         string? fullName = null;
         string? modelPath = null;
         ObjectBounds? bounds = null;
+        // True from an OBTE to the STOP that closes it (Fallout 4, Fallout 76, Starfield): those subrecords are the
+        // record's object templates, and a FULL there names one template, never the record. The record's own FULL
+        // lies outside: before OBTE on weapons and armor, after the STOP on actors. Only OBTE opens a run: Starfield
+        // closes other groups with STOP too.
+        var inObjectTemplates = false;
         var eagerDefinition = _treeSource is null ? _byType.GetValueOrDefault(record.RecordType) : null;
         var needsDialogueFields = _context.Game switch
         {
@@ -193,7 +198,13 @@ internal sealed class SchemaDrivenRecordParser(RecordParserContext context, IRea
                     }
 
                     break;
-                case "FULL":
+                case "OBTE":
+                    inObjectTemplates = true;
+                    break;
+                case "STOP":
+                    inObjectTemplates = false;
+                    break;
+                case "FULL" when !inObjectTemplates:
                     fullName = _context.ReadFullName(subData);
                     break;
                 case "MODL" when modelPath == null:
