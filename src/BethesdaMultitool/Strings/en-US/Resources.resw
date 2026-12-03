@@ -1374,6 +1374,33 @@
   <data name="ClassicRecord_WorldPixelId" xml:space="preserve"><value>World pixel ID</value></data>
   <data name="ClassicRecord_WorldSize" xml:space="preserve"><value>World size</value></data>
   <data name="ClassicRecord_Yes" xml:space="preserve"><value>Yes</value></data>
+  <data name="DaggerfallRecord_AuthoredPixel" xml:space="preserve"><value>Authored map pixel</value></data>
+  <data name="DaggerfallRecord_AuthoredPixelValue" xml:space="preserve"><value>{0}, {1} of a {2} x {3} world</value></data>
+  <data name="DaggerfallRecord_AuthoredWorld" xml:space="preserve"><value>Authored world</value></data>
+  <data name="DaggerfallRecord_AuthoredWorldValue" xml:space="preserve"><value>{0} x {1} map pixels, the size the MAPINDEX keys solve to</value></data>
+  <data name="DaggerfallRecord_Config" xml:space="preserve"><value>Z.CFG</value></data>
+  <data name="DaggerfallRecord_ConfigValue" xml:space="preserve"><value>region {0}, startMap {1}, mapfile {2}</value></data>
+  <data name="DaggerfallRecord_DungeonModeValue" xml:space="preserve"><value>Dungeon mode: FALL.EXE reads MAPDITEM only</value></data>
+  <data name="DaggerfallRecord_ExteriorModeValue" xml:space="preserve"><value>Exterior mode: FALL.EXE reads MAPINDEX, MAPTABLE and MAPPITEM</value></data>
+  <data name="DaggerfallRecord_Footprint" xml:space="preserve"><value>Entered within</value></data>
+  <data name="DaggerfallRecord_FootprintValue" xml:space="preserve"><value>X {0} to {1}, Z {2} to {3}</value></data>
+  <data name="DaggerfallRecord_MapIndexKey" xml:space="preserve"><value>Map index key</value></data>
+  <data name="DaggerfallRecord_MapMode" xml:space="preserve"><value>Map mode</value></data>
+  <data name="DaggerfallRecord_MapTablePosition" xml:space="preserve"><value>MAPTABLE position (X, Z)</value></data>
+  <data name="DaggerfallRecord_NameLetter" xml:space="preserve"><value>Name letter</value></data>
+  <data name="DaggerfallRecord_NamedByProgramValue" xml:space="preserve"><value>{0} (FALL.EXE's own name; the table stores none)</value></data>
+  <data name="DaggerfallRecord_NoRegionNameValue" xml:space="preserve"><value>Not in the region tables</value></data>
+  <data name="DaggerfallRecord_NotShippedValue" xml:space="preserve"><value>{0}, not in this install</value></data>
+  <data name="DaggerfallRecord_Position" xml:space="preserve"><value>Position (X, Z)</value></data>
+  <data name="DaggerfallRecord_RegionTables" xml:space="preserve"><value>Region tables</value></data>
+  <data name="DaggerfallRecord_RmbBlocks" xml:space="preserve"><value>RMB blocks</value></data>
+  <data name="DaggerfallRecord_Serial" xml:space="preserve"><value>Serial</value></data>
+  <data name="DaggerfallRecord_StartBlockValue" xml:space="preserve"><value>{0}, start block</value></data>
+  <data name="DaggerfallRecord_TableBit25" xml:space="preserve"><value>MAPTABLE bit 25</value></data>
+  <data name="DaggerfallRecord_TableIndex" xml:space="preserve"><value>Table index</value></data>
+  <data name="DaggerfallRecord_TypeValue" xml:space="preserve"><value>Type {0}</value></data>
+  <data name="DaggerfallRecord_UnknownModeValue" xml:space="preserve"><value>mapfile {0}: its mode was not read</value></data>
+  <data name="DaggerfallRecord_UnnamedValue" xml:space="preserve"><value>Location {0}</value></data>
   <data name="Dialogue_Daggerfall_DemoNoReply" xml:space="preserve"><value>The demo's program presents no reply for this topic.</value></data>
   <data name="Dialogue_Daggerfall_DemoNoSteps" xml:space="preserve"><value>No quest questions or topics were found in this demo.</value></data>
   <data name="Dialogue_Daggerfall_DemoQuestion" xml:space="preserve"><value>Question</value></data>

@@ -63,6 +63,14 @@ internal static class DaggerfallSceneNativeState
     /// <summary>The dungeon record: doors, headers, block table and slot outcomes.</summary>
     public const string DungeonKind = "bmt.daggerfall.dungeon.record";
 
+    /// <summary>
+    ///     The grid rule a 1995 demo's dungeon row states (<see cref="DaggerfallDungeonRecord.TryFromDemo1995" />, read
+    ///     by DF95-REGION-TABLES): the stored cell, its native offset and the retail cell it is placed as.
+    /// </summary>
+    public const string Demo1995GridRule =
+        "a 1995 block at stored (X, Z) is offset by +2048 X and -2048 Z natively, FALL.EXE 1995 0x64F8F; placed as " +
+        "cell (X, -Z), (2048 X, 0, 2048 Z) in the scene frame";
+
     /// <summary>The payload version of every row.</summary>
     public const int PayloadVersion = 1;
 
@@ -522,7 +530,11 @@ internal static class DaggerfallSceneNativeState
         return payload;
     }
 
-    /// <summary>The dungeon record row.</summary>
+    /// <summary>
+    ///     The dungeon record row. A 1995 demo's record (<see cref="DaggerfallDungeonRecordLayout.Demo1995" />)
+    ///     slices its own 10-byte dungeon header, locates the record at its MAPDITEM offset, states its layout and its
+    ///     grid rule (<see cref="Demo1995GridRule" />) and gives each slot its stored z; a retail row is unchanged.
+    /// </summary>
     /// <param name="record">The parsed record.</param>
     /// <param name="item">The dungeon occurrence.</param>
     /// <param name="blocks">The block table as the scene resolved it.</param>
@@ -534,10 +546,11 @@ internal static class DaggerfallSceneNativeState
         ArgumentNullException.ThrowIfNull(record);
         ArgumentNullException.ThrowIfNull(item);
         ArgumentNullException.ThrowIfNull(blocks);
+        var demo = record.Layout == DaggerfallDungeonRecordLayout.Demo1995;
         var slots = new JsonArray();
         foreach (var slot in blocks.Slots)
         {
-            slots.Add((JsonNode)new JsonObject
+            var row = new JsonObject
             {
                 ["slot"] = slot.Slot,
                 ["x"] = slot.Cell.X,
@@ -551,7 +564,13 @@ internal static class DaggerfallSceneNativeState
                 ["reason"] = slot.Name is null
                     ? "the family index names no letter of " + DaggerfallDungeonBlockName.Letters
                     : slot.Resolution is { IsResolved: true } ? null : slot.Resolution?.Reason
-            });
+            };
+            if (demo)
+            {
+                row["storedZ"] = -slot.Cell.Z;
+            }
+
+            slots.Add((JsonNode)row);
         }
 
         var payload = new JsonObject
@@ -566,16 +585,22 @@ internal static class DaggerfallSceneNativeState
             ["doorBytes"] = Convert.ToHexStringLower(record.Bytes.AsSpan(4, record.DoorCount * DaggerfallDungeonRecord.DoorBytes)),
             ["header"] = Convert.ToHexStringLower(record.Bytes.AsSpan(record.HeaderOffset, DaggerfallDungeonRecord.HeaderBytes)),
             ["dungeonHeader"] = Convert.ToHexStringLower(record.Bytes.AsSpan(record.DungeonHeaderOffset,
-                DaggerfallDungeonRecord.DungeonHeaderBytes)),
+                record.DungeonHeaderLength)),
             ["blockCount"] = record.BlockCount,
             ["slots"] = slots,
             ["nonZeroUnusedSlots"] = record.NonZeroUnusedSlots,
-            ["gridRule"] =
-                "a block at grid (X, Z) is offset by +2048 X and +2048 Z natively, (2048 X, 0, -2048 Z) in the scene frame " +
-                "(Z negated, X not)"
+            ["gridRule"] = demo
+                ? Demo1995GridRule
+                : "a block at grid (X, Z) is offset by +2048 X and +2048 Z natively, (2048 X, 0, -2048 Z) in the " +
+                  "scene frame (Z negated, X not)"
         };
-        var location = new SceneSourceLocation(item.Reference.ToString(), "dungeon", 0, record.Bytes.Length,
-            item.Reference);
+        if (demo)
+        {
+            payload["layout"] = "1995 demo MAPDITEM: a 10-byte dungeon header and exactly its block count of blocks";
+        }
+
+        var location = new SceneSourceLocation(item.Reference.ToString(), "dungeon", record.SourceOffset,
+            record.Bytes.Length, item.Reference);
         if (detail != ModelNativeDetail.Full)
         {
             return new SceneNativeState(Document, DungeonKind, PayloadVersion, payload.ToJsonString(), location);

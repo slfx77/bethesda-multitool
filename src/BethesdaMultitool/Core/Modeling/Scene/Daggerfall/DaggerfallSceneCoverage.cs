@@ -25,8 +25,10 @@ namespace BethesdaMultitool.Core.Modeling.Scene.Daggerfall;
 ///     </para>
 ///     <para>
 ///         A dungeon adds its record's <c>doors</c> (NativeOnly, undecoded), <c>header</c> and <c>dungeonHeader</c>
-///         (NativeOnly, kept in the record row) and all 32 <c>slot:&lt;k&gt;</c> (Typed when the slot's block is placed,
-///         NativeOnly otherwise, an unused slot NativeOnly), and each distinct resolved block's elements once, prefixed
+///         (NativeOnly, kept in the record row) and every <c>slot:&lt;k&gt;</c> of its table, all 32 of a retail record
+///         and the block count of a 1995 demo's (<see cref="DaggerfallDungeonRecord.SlotCapacity" />; Typed when the
+///         slot's block is placed, NativeOnly otherwise, an unused slot NativeOnly), and each distinct resolved block's
+///         elements once, prefixed
 ///         <c>block:&lt;name&gt;/</c>. A block placed in several slots is walked once per slot and an element is Typed when
 ///         any slot places it, so a model FALL.EXE deletes in one slot (off the grid origin) and keeps in another (at the
 ///         origin) is Typed. Nothing is Dropped.
@@ -45,6 +47,12 @@ internal static class DaggerfallSceneCoverage
         "every structure of the MAPS.BSA dungeon record (doors, location header, dungeon header, the 32 block slots) and, " +
         "once per distinct resolved block, every structure of its RDB record walked by its own offsets, prefixed " +
         "block:<name>/";
+
+    /// <summary>The census evidence of a 1995 demo's dungeon (DF95-REGION-TABLES).</summary>
+    public const string Demo1995DungeonCensusEvidence =
+        "every structure of the 1995 demo MAPDITEM dungeon record (doors, location header, 10-byte dungeon header, " +
+        "its block table of exactly its block count) and, once per distinct resolved block, every structure of its " +
+        "RDB record walked by its own offsets, prefixed block:<name>/";
 
     private const string BlockRow = "kept in " + DaggerfallSceneNativeState.BlockKind;
     private const string LightsRow = "a light: kept in " + DaggerfallSceneNativeState.LightsKind + " until Shared's SceneLight (SA-L1)";
@@ -90,7 +98,7 @@ internal static class DaggerfallSceneCoverage
         census.Add("header", "dungeon:header", "the location header (its name and location id are read): " + recordRow);
         census.Add("dungeonHeader", "dungeon:dungeon-header", "the dungeon header (its block count is read): " + recordRow);
         var placedSlots = new HashSet<int>(resolved.Select(static block => block.Placed.Slot ?? -1));
-        for (var slot = 0; slot < DaggerfallDungeonRecord.Slots; slot++)
+        for (var slot = 0; slot < record.SlotCapacity; slot++)
         {
             var identity = "slot:" + slot.ToString(CultureInfo.InvariantCulture);
             if (slot >= blocks.Slots.Count)
@@ -119,7 +127,9 @@ internal static class DaggerfallSceneCoverage
             AddBlock(census, "block:" + block.Placed.Block.Name + "/", block, cancellationToken);
         }
 
-        return census.Build(reference, DungeonCensusEvidence, cancellationToken);
+        return census.Build(reference, record.Layout == DaggerfallDungeonRecordLayout.Demo1995
+            ? Demo1995DungeonCensusEvidence
+            : DungeonCensusEvidence, cancellationToken);
     }
 
     /// <summary>Adds one block's elements (see the type remarks).</summary>

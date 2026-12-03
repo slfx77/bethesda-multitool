@@ -6,11 +6,13 @@ namespace BethesdaMultitool.Tests.Core.Worlds.Daggerfall;
 /// <summary>
 ///     A Daggerfall region table opens its region only as a MAPS.BSA entry (DF-MAPTABLE-LOOSE), decided from the
 ///     leaf's path and layer without a read: a retail install lists MAPS.BSA's members by bare name with the archive's
-///     path as their source, while the 1995 demos ship loose MAPDITEM, MAPINDEX, MAPPITEM and MAPTABLE .058 files, a
-///     pre-release layout their catalog lists no region for, served by the install folder. Near misses: the path-only
-///     mapping (<see cref="DaggerfallWorldDocumentSource.EntryForAsset" />) maps the loose tables to
-///     daggerfall/region/58, the entry ClassicWorldAssetEntryRetailTests found missing from the demos' catalogs; a rule
-///     that looked for any archive layer would also map a table served by ARCH3D.BSA.
+///     path as their source, while the 1995 demos ship loose MAPDITEM, MAPINDEX, MAPPITEM and MAPTABLE .058 files,
+///     served by the install folder. Since DF95-REGION-TABLES those tables are read and the 1995 catalog lists region
+///     58 with no view, and a loose table still opens nothing (whether it should name the region is an open question
+///     for the review page). Near misses: the path-only mapping
+///     (<see cref="DaggerfallWorldDocumentSource.EntryForAsset" />) maps the loose tables to daggerfall/region/58,
+///     which the demos' catalogs did not list before DF95-REGION-TABLES; a rule that looked for any archive layer would
+///     also map a table served by ARCH3D.BSA.
 /// </summary>
 public sealed class DaggerfallRegionTableAssetTests
 {

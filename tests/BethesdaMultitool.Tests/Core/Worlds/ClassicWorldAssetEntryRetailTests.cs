@@ -4,6 +4,7 @@ using System.Text.Json.Nodes;
 using BethesdaMultitool.Core.AssetBrowse;
 using BethesdaMultitool.Core.Games;
 using BethesdaMultitool.Core.Worlds;
+using BethesdaMultitool.Core.Worlds.Daggerfall;
 using BethesdaMultitool.Tests.Helpers;
 using Slfx77.Multitool.Core.Worlds;
 using Xunit;
@@ -185,13 +186,15 @@ public sealed class ClassicWorldAssetEntryRetailTests(ITestOutputHelper output)
         }
 
         // A miss is expected only on an image or JAR install that shows its game's pack as one leaf, and then entry by
-        // entry: only for an entry whose own file is no leaf of the tree.
+        // entry: only for an entry whose own file is no leaf of the tree; and for a 1995 Daggerfall demo's region,
+        // which opens no view and whose loose tables open nothing (IsLooseTablesRegion).
         var nestedPack = NestedPackNames.TryGetValue(install.Game, out var packName) &&
                          install.Kind is CorpusInstallEnumerator.InstallKind.DiscImage
                              or CorpusInstallEnumerator.InstallKind.Jar &&
                          leaves.Any(leaf => leaf.Name.Equals(packName, StringComparison.OrdinalIgnoreCase));
         var insidePack = ClassicWorldAssetRecall.MissesHiddenFrom(leaves.Select(static leaf => leaf.Name));
-        var recall = ClassicWorldAssetRecall.Check(first, produced.Keys, entry => nestedPack && insidePack(entry));
+        var recall = ClassicWorldAssetRecall.Check(first, produced.Keys,
+            entry => (nestedPack && insidePack(entry)) || IsLooseTablesRegion(install.Game, entry));
         failures.AddRange(recall.Failures.Select(id => install.Path + ": no leaf names the entry " + id));
 
         row["leaves"] = leaves.Length;
@@ -214,6 +217,18 @@ public sealed class ClassicWorldAssetEntryRetailTests(ITestOutputHelper output)
 
         row["excludedChildForms"] = excluded;
         return row;
+    }
+
+    /// <summary>
+    ///     Whether a missed entry is a 1995 Daggerfall demo's region (DF95-REGION-TABLES): a Daggerfall region that
+    ///     offers no view, which only the demos' loose region tables make (every MAPS.BSA region opens the world map).
+    ///     Their loose MAP*.058 files open nothing (DF-MAPTABLE-LOOSE), so no leaf names it; whether they should is an
+    ///     open question for the review page.
+    /// </summary>
+    private static bool IsLooseTablesRegion(BethesdaGame game, WorldEntry entry)
+    {
+        return game == BethesdaGame.Daggerfall && entry.Capabilities == WorldCapabilities.None &&
+               entry.Id.StartsWith(DaggerfallWorldIds.RegionPrefix, StringComparison.Ordinal);
     }
 
     /// <summary>Writes the report under the repository's TestOutput, dated.</summary>

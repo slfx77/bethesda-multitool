@@ -67,10 +67,11 @@ internal sealed class DaggerfallWorldDocumentSource : IClassicWorldDocumentSourc
     ///     MAPTABLE, MAPPITEM or MAPDITEM and three digits) opens its region only as a MAPS.BSA entry, that is when its
     ///     layer is the MAPS.BSA archive (a retail install lists the archive's members by bare name, the archive's path
     ///     their source) or its path has a MAPS.BSA segment before the name; served by any other layer (the loose MAP*.058
-    ///     tables of the 1995 demos, a pre-release layout BMT does not read and their catalog lists no region for) it
-    ///     opens nothing (DF-DEMO-DETECT, 2026-11-29: mapping them named an entry the catalog lacks, which
-    ///     ClassicWorldAssetEntryRetailTests refuses). An unknown layer, and every other file, map as
-    ///     <see cref="EntryForAsset" /> maps them.
+    ///     tables of the 1995 demos) it opens nothing (DF-MAPTABLE-LOOSE, 2026-11-29: mapping them named an entry the
+    ///     catalog then lacked, which ClassicWorldAssetEntryRetailTests refuses). Since DF95-REGION-TABLES those
+    ///     tables are read (<see cref="Daggerfall1995RegionTables" />) and the 1995 catalog lists their region with no
+    ///     view, so a loose table still opens nothing: whether it should name that region is an open question for the
+    ///     review page. An unknown layer, and every other file, map as <see cref="EntryForAsset" /> maps them.
     /// </summary>
     /// <param name="assetPath">The asset's virtual path, with either separator.</param>
     /// <param name="layerSource">The layer that supplies the asset (an Assets tree leaf's Source), or null.</param>

@@ -103,6 +103,19 @@ namespace BethesdaMultitool.Core.Worlds.Daggerfall;
 ///         build waits on the gate, so the gate is never held while a build is awaited.
 ///     </para>
 ///     <para>
+///         <b>The 1995 demos</b> (DF95-REGION-TABLES). An install with no MAPS.BSA whose loose region tables read
+///         (<see cref="Daggerfall1995RegionTables" />, opened once with the catalog) lists its region, its exteriors
+///         and its dungeon (<see cref="DaggerfallWorldCatalogBuilder.BuildDemoRegionTables" />). The dungeon is the
+///         region's MAPDITEM record carried into the retail record
+///         (<see cref="DaggerfallDungeonRecord.TryFromDemo1995" />), its item MAPDITEM itself as the classic
+///         companions serve it (resolved once and released with them), its blocks the loose RDB files those
+///         companions resolve, and its 3D geometry the dungeon scene reader's over that record
+///         (<see cref="DaggerfallDungeonSceneModelReader.ReadRecord" />) in the texture context each loose RDB draws
+///         with alone (<see cref="DaggerfallTextureVariants.DungeonBlockAlone" />; Assumed: the 1995 dungeon texture
+///         choice was not read, and the dungeon's X and Z belong to the map-pixel world the tables were authored
+///         on).
+///     </para>
+///     <para>
 ///         <b>Shared host.</b> <see cref="DaggerfallWorldDocumentSource" /> presents this source to Shared's
 ///         <c>WorldViewerHost</c>.
 ///     </para>
@@ -110,6 +123,12 @@ namespace BethesdaMultitool.Core.Worlds.Daggerfall;
 internal sealed class DaggerfallWorldSource : IWorldCatalogSource, IAsyncDisposable
 {
     private const int CachedLevels = 4;
+
+    /// <summary>What a retail dungeon's blocks resolve in, as the inspection names it.</summary>
+    private const string RetailBlockSource = "BLOCKS.BSA";
+
+    /// <summary>What a 1995 demo dungeon's blocks resolve in, as the inspection names it.</summary>
+    private const string LooseBlockSource = "loose RDB files";
 
     // Never disposed: no wait handle is ever requested, and a waiter racing disposal must see ObjectDisposedException
     // from the disposed flag, not from the semaphore.
@@ -129,12 +148,14 @@ internal sealed class DaggerfallWorldSource : IWorldCatalogSource, IAsyncDisposa
     private volatile bool _disposed;
     private Task? _disposeTask;
     private DaggerfallDungeonSource? _dungeons;
+    private ModelSourceItem? _demoDungeonItem;
     private ModelSourceItem? _exteriorOwner;
     private Palette? _gamePalette;
     private bool _gamePaletteRead;
     private DaggerfallWorldInstall? _install;
     private Dictionary<int, (DaggerfallRegion Region, DaggerfallLocation Location)>? _locationsByPixel;
     private DaggerfallRegFlatFile? _regFlat;
+    private Daggerfall1995RegionTables? _regionTables;
     private bool _regFlatRead;
     private string? _regFlatReason;
     private ModelSourceItem? _wildernessOwner;
@@ -201,8 +222,9 @@ internal sealed class DaggerfallWorldSource : IWorldCatalogSource, IAsyncDisposa
     ///     BLOCKS.BSA does not fail the catalog: every exterior is listed with no view and the reason. MAPS.BSA is read
     ///     in the install's own world (<see cref="DaggerfallWorldDimensions.ForDataRoot" />: WOODS.WLD's header and
     ///     length, the size every raster of the world map then shares). A detected install that ships no MAPS.BSA
-    ///     (the 1995 demos, <see cref="DaggerfallWorldInstall.TryLocateData" />) gets the world map entry alone
-    ///     (<see cref="DaggerfallWorldCatalogBuilder.BuildWithoutMaps" />).
+    ///     (the 1995 demos, <see cref="DaggerfallWorldInstall.TryLocateData" />) gets its loose region tables'
+    ///     catalog when they read (<see cref="DaggerfallWorldCatalogBuilder.BuildDemoRegionTables" />), else the world
+    ///     map entry alone (<see cref="DaggerfallWorldCatalogBuilder.BuildWithoutMaps" />).
     /// </summary>
     /// <param name="cancellationToken">Cancels the build; a canceled build can be repeated.</param>
     /// <returns>The catalog result.</returns>
@@ -225,8 +247,16 @@ internal sealed class DaggerfallWorldSource : IWorldCatalogSource, IAsyncDisposa
                                            DaggerfallWorldInstall.Locate(InstallRoot);
                 if (!install.HasMaps)
                 {
-                    _mapsReason = MissingMapsReason(install);
-                    return DaggerfallWorldCatalogBuilder.BuildWithoutMaps(CurrentGeneration, _mapsReason);
+                    var tables = Daggerfall1995RegionTables.TryOpen(install.DataRoot, out var tablesReason);
+                    _mapsReason = MissingMapsReason(install, tables, tablesReason);
+                    if (tables is null)
+                    {
+                        return DaggerfallWorldCatalogBuilder.BuildWithoutMaps(CurrentGeneration, _mapsReason);
+                    }
+
+                    _regionTables = tables;
+                    return DaggerfallWorldCatalogBuilder.BuildDemoRegionTables(CurrentGeneration, tables, _mapsReason,
+                        BlockShips(install));
                 }
 
                 _dimensions = DaggerfallWorldDimensions.ForDataRoot(install.DataRoot);
@@ -696,6 +726,7 @@ internal sealed class DaggerfallWorldSource : IWorldCatalogSource, IAsyncDisposa
 
             if (_companions is not null)
             {
+                _demoDungeonItem = null;
                 await _companions.DisposeAsync().ConfigureAwait(false);
                 _companions = null;
             }
@@ -734,27 +765,63 @@ internal sealed class DaggerfallWorldSource : IWorldCatalogSource, IAsyncDisposa
     }
 
     /// <summary>
-    ///     Why a detected install's world map holds no place: it ships no MAPS.BSA, and the loose MAPTABLE, MAPINDEX,
-    ///     MAPPITEM and MAPDITEM files the 1995 demos hold instead (MAPTABLE.058 and siblings) are a pre-release layout
-    ///     BMT does not read.
+    ///     Why a detected install's world map holds no place: it ships no MAPS.BSA, and either the loose region
+    ///     tables the 1995 demos hold instead (MAPTABLE.058 and siblings, <see cref="Daggerfall1995RegionTables" />)
+    ///     place their locations on the map-pixel world they were authored on, not on this map, or the loose tables
+    ///     present (sorted) do not read, with the reason.
     /// </summary>
-    private static string MissingMapsReason(DaggerfallWorldInstall install)
+    private static string MissingMapsReason(DaggerfallWorldInstall install, Daggerfall1995RegionTables? tables,
+        string? tablesReason)
     {
+        var culture = CultureInfo.InvariantCulture;
         var reason = "the install holds no " + DaggerfallWorldInstall.MapsArchiveName;
-        if (!Directory.Exists(install.DataRoot))
+        if (tables is not null)
+        {
+            var count = tables.Exteriors.Count;
+            var places = string.Create(culture,
+                $"the region {tables.Config.Region} tables place their {count} location{(count == 1 ? "" : "s")}");
+            return tables.AuthoredWorld is { } world
+                ? string.Create(culture,
+                    $"{reason}; {places} on a {world.Width} x {world.Height} map-pixel world, not on this map")
+                : reason + "; " + places + " on a world their MAPINDEX keys do not size, not on this map";
+        }
+
+        if (tablesReason is null || !Directory.Exists(install.DataRoot))
         {
             return reason;
         }
 
-        string[] prefixes = ["MAPTABLE.", "MAPINDEX.", "MAPPITEM.", "MAPDITEM."];
+        string[] prefixes =
+        [
+            Daggerfall1995RegionTables.MapTablePrefix, Daggerfall1995RegionTables.MapIndexPrefix,
+            Daggerfall1995RegionTables.MapPItemPrefix, Daggerfall1995RegionTables.MapDItemPrefix
+        ];
         var loose = Directory.EnumerateFiles(install.DataRoot)
             .Select(static path => Path.GetFileName(path))
             .Where(name => prefixes.Any(prefix => name.StartsWith(prefix, StringComparison.OrdinalIgnoreCase)))
             .Order(StringComparer.OrdinalIgnoreCase)
             .ToList();
         return loose.Count == 0
-            ? reason
-            : reason + "; " + string.Join(", ", loose) + " are a pre-release layout BMT does not read";
+            ? reason + "; " + tablesReason
+            : reason + "; " + string.Join(", ", loose) + " do not read: " + tablesReason;
+    }
+
+    /// <summary>
+    ///     Whether a detected install without MAPS.BSA holds a block of a given name, as the classic companions would
+    ///     serve it: a loose *.RDB or *.RMB of the data directory, or an entry of a readable BLOCKS.BSA there (names
+    ///     compared without regard to case; nothing is read but the directory listing and BLOCKS.BSA's directory).
+    /// </summary>
+    private static Func<string, bool> BlockShips(DaggerfallWorldInstall install)
+    {
+        var loose = Directory.Exists(install.DataRoot)
+            ? Directory.EnumerateFiles(install.DataRoot)
+                .Select(static path => Path.GetFileName(path))
+                .Where(static name =>
+                    DaggerfallBlocksFile.TypeOf(name) is DaggerfallBlockType.Rdb or DaggerfallBlockType.Rmb)
+                .ToHashSet(StringComparer.OrdinalIgnoreCase)
+            : new HashSet<string>(StringComparer.OrdinalIgnoreCase);
+        var (directory, _) = ReadBlockDirectory(install);
+        return name => loose.Contains(name) || directory?.Contains(name) == true;
     }
 
     private static string Require(DaggerfallWorldInstall install, string fileName)
@@ -1054,6 +1121,11 @@ internal sealed class DaggerfallWorldSource : IWorldCatalogSource, IAsyncDisposa
         }
 
         cancellationToken.ThrowIfCancellationRequested();
+        if (_regionTables is { } tables)
+        {
+            return CacheLevel(await DemoLevelAsync(tables, document, cancellationToken).ConfigureAwait(false));
+        }
+
         var catalog = Catalog;
         var region = catalog.Region(document.Region);
         var location = catalog.Location(document.Region, document.LocationIndex) ??
@@ -1074,7 +1146,13 @@ internal sealed class DaggerfallWorldSource : IWorldCatalogSource, IAsyncDisposa
         }
 
         var blocks = DaggerfallSceneBlocks.Place(item, record, Companions().ResolveAsync, cancellationToken);
-        var level = new DaggerfallDungeonLevel(document, region, location, item.Reference.Path, record, blocks);
+        return CacheLevel(new DaggerfallDungeonLevel(document, location.Name,
+            DaggerfallWorldInstall.MapsArchiveName + " " + item.Reference.Path, RetailBlockSource, record, blocks));
+    }
+
+    /// <summary>Keeps a loaded dungeon first in the cache of the last few, dropping the oldest beyond them.</summary>
+    private DaggerfallDungeonLevel CacheLevel(DaggerfallDungeonLevel level)
+    {
         _levels.AddFirst(level);
         while (_levels.Count > CachedLevels)
         {
@@ -1082,6 +1160,63 @@ internal sealed class DaggerfallWorldSource : IWorldCatalogSource, IAsyncDisposa
         }
 
         return level;
+    }
+
+    /// <summary>
+    ///     A 1995 demo's dungeon (see the type remarks): the MAPDITEM record under the document's exterior, carried
+    ///     into the retail record, its blocks placed through the classic companions over the data directory, which
+    ///     resolve each 1995 name to the loose RDB file.
+    /// </summary>
+    private async Task<DaggerfallDungeonLevel> DemoLevelAsync(Daggerfall1995RegionTables tables,
+        DaggerfallWorldDocument document, CancellationToken cancellationToken)
+    {
+        var (dungeon, record) = DemoDungeon(tables, document);
+        var item = await DemoDungeonItemAsync(tables, cancellationToken).ConfigureAwait(false);
+        var blocks = DaggerfallSceneBlocks.Place(item, record, Companions().ResolveAsync, cancellationToken);
+        return new DaggerfallDungeonLevel(document, Daggerfall1995RegionTables.DungeonName,
+            string.Create(CultureInfo.InvariantCulture, $"{tables.MapDItemName} dungeon {dungeon.TableIndex}"),
+            LooseBlockSource, record, blocks);
+    }
+
+    /// <summary>The 1995 dungeon under a document's exterior and its retail record.</summary>
+    private static (Daggerfall1995Dungeon Dungeon, DaggerfallDungeonRecord Record) DemoDungeon(
+        Daggerfall1995RegionTables tables, DaggerfallWorldDocument document)
+    {
+        var dungeon = tables.DungeonUnder(document.LocationIndex) ??
+                      throw new InvalidOperationException(tables.MapDItemName + " holds no dungeon for " + document.Id +
+                                                          ".");
+        if (!DaggerfallDungeonRecord.TryFromDemo1995(dungeon, out var record, out var reason))
+        {
+            throw new InvalidDataException("The " + tables.MapDItemName + " dungeon of " + document.Id +
+                                           " cannot be placed: " + reason + ".");
+        }
+
+        return (dungeon, record);
+    }
+
+    /// <summary>
+    ///     MAPDITEM itself as the classic companions serve it (any other basename resolves in the data directory), the
+    ///     item a 1995 dungeon is read for; resolved once and released with the companions.
+    /// </summary>
+    private async ValueTask<ModelSourceItem> DemoDungeonItemAsync(Daggerfall1995RegionTables tables,
+        CancellationToken cancellationToken)
+    {
+        if (_demoDungeonItem is { } cached)
+        {
+            return cached;
+        }
+
+        // The companions answer a name whichever item asks for it (ClassicModelCompanions.ResolveAsync).
+        var found = await Companions().ResolveAsync(ExteriorOwner(), tables.MapDItemName, cancellationToken)
+            .ConfigureAwait(false);
+        if (found.Count != 1)
+        {
+            throw new InvalidDataException(string.Create(CultureInfo.InvariantCulture,
+                $"{tables.MapDItemName} resolves to {found.Count} files in the data directory, not one."));
+        }
+
+        _demoDungeonItem = found[0];
+        return found[0];
     }
 
     /// <summary>
@@ -1511,6 +1646,11 @@ internal sealed class DaggerfallWorldSource : IWorldCatalogSource, IAsyncDisposa
     private async Task<ModelDocument> ReadModelAsync(DaggerfallWorldDocument document,
         CancellationToken cancellationToken)
     {
+        if (_regionTables is { } tables)
+        {
+            return await ReadDemoModelAsync(tables, document, cancellationToken).ConfigureAwait(false);
+        }
+
         var catalog = Catalog;
         var region = catalog.Region(document.Region);
         var location = catalog.Location(document.Region, document.LocationIndex) ??
@@ -1526,6 +1666,35 @@ internal sealed class DaggerfallWorldSource : IWorldCatalogSource, IAsyncDisposa
                 var context = new ModelReadContext(item, input, cache, ModelNativeDetail.Metadata, null,
                     companions.ResolveAsync, ModelReadPurpose.Preview);
                 return new DaggerfallDungeonSceneModelReader().Read(item, context, cancellationToken).Document;
+            }
+            finally
+            {
+                await cache.DisposeAsync().ConfigureAwait(false);
+            }
+        }
+    }
+
+    /// <summary>
+    ///     Reads a 1995 demo's dungeon through the dungeon scene reader (see the type remarks): MAPDITEM as the item,
+    ///     the carried record, the classic companions over the data directory, a fresh cache scope, and the texture
+    ///     context a loose RDB draws with alone.
+    /// </summary>
+    private async Task<ModelDocument> ReadDemoModelAsync(Daggerfall1995RegionTables tables,
+        DaggerfallWorldDocument document, CancellationToken cancellationToken)
+    {
+        var (_, record) = DemoDungeon(tables, document);
+        var item = await DemoDungeonItemAsync(tables, cancellationToken).ConfigureAwait(false);
+        var companions = Companions();
+        var input = await item.OpenReadAsync(cancellationToken).ConfigureAwait(false);
+        await using (input.ConfigureAwait(false))
+        {
+            var cache = BethesdaSceneRegistration.CreateCache();
+            try
+            {
+                var context = new ModelReadContext(item, input, cache, ModelNativeDetail.Metadata, null,
+                    companions.ResolveAsync, ModelReadPurpose.Preview);
+                return new DaggerfallDungeonSceneModelReader().ReadRecord(item, context, record,
+                    DaggerfallTextureVariants.DungeonBlockAlone, cancellationToken).Document;
             }
             finally
             {

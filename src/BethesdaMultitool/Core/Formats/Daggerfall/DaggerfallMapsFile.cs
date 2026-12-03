@@ -89,8 +89,9 @@ internal sealed class DaggerfallMapsFile
     }
 
     /// <summary>
-    ///     The index of an install that ships no MAPS.BSA (the 1995 demos, whose loose MAPTABLE.058 and siblings are a
-    ///     pre-release layout BMT does not read): no region and no location.
+    ///     The index of an install that ships no MAPS.BSA (the 1995 demos, whose loose region tables
+    ///     <see cref="Daggerfall1995RegionTables" /> reads as a separate, FALL.EXE-derived layout): no region and no
+    ///     location.
     /// </summary>
     public static DaggerfallMapsFile None { get; } = new([]);
 

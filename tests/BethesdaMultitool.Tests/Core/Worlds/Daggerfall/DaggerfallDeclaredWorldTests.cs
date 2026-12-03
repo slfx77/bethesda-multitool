@@ -139,9 +139,9 @@ public sealed class DaggerfallDeclaredWorldTests
     ///     S8 (owner decision D2): an install the 1995 demos' way (FALL.EXE beside an ARENA2 holding ARCH3D.BSA,
     ///     TEXT.RSC, retail-sized CLIMATE.PAK and POLITIC.PAK and the loose MAPTABLE.058 and MAPINDEX.058, no MAPS.BSA)
     ///     lists the world map alone, which draws the two overlays over (-1, 0, 1,001, 500) (the climate shown: there
-    ///     is no WOODS.WLD, whose layer says so) and holds no place, its locations layer naming MAPS.BSA's absence and
-    ///     the loose tables. Near miss: the same ARENA2 without FALL.EXE is no detected install and its catalog load
-    ///     still fails for want of MAPS.BSA.
+    ///     is no WOODS.WLD, whose layer says so) and holds no place, its locations layer naming MAPS.BSA's absence, the
+    ///     loose tables and why they do not read (no Z.CFG names their region, DF95-REGION-TABLES). Near miss: the same
+    ///     ARENA2 without FALL.EXE is no detected install and its catalog load still fails for want of MAPS.BSA.
     /// </summary>
     [Fact]
     public async Task An1995ShapedInstall_ShowsTheOverlaysItShipsAndNoPlace()
@@ -171,8 +171,8 @@ public sealed class DaggerfallDeclaredWorldTests
         Assert.True(layers[1].Visible);
         Assert.Equal(DaggerfallWorldFrame.OverlayBounds, Assert.Single(layers[2].Rasters).Bounds);
         Assert.Empty(layers[3].Markers);
-        Assert.Equal("Locations: none, the install holds no MAPS.BSA; MAPINDEX.058, MAPTABLE.058 are a pre-release " +
-                     "layout BMT does not read", layers[3].Label);
+        Assert.Equal("Locations: none, the install holds no MAPS.BSA; MAPINDEX.058, MAPTABLE.058 do not read: no " +
+                     "Z.CFG beside ARENA2 names their region", layers[3].Label);
 
         using var bare = new DaggerfallWorldTestData.Install();
         bare.Write("ARENA2/ARCH3D.BSA", [0, 0]);

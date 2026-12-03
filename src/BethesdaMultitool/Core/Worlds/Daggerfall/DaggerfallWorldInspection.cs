@@ -21,7 +21,8 @@ namespace BethesdaMultitool.Core.Worlds.Daggerfall;
 ///     </para>
 ///     <para>
 ///         <b>Dungeon map markers.</b> Read back from the loaded level through the marker's slot and object ordinal: the
-///         block (name, slot, grid cell, start flag, resolution), the object's stored position and map position, its object
+///         block (name, slot, grid cell, a 1995 demo's stored grid cell, start flag, resolution), the object's stored
+///         position and map position, its object
 ///         list (and whether FALL.EXE loads it, or deletes it off the grid origin), and what the object names (model id,
 ///         reference, rotation, action; flat texture; light radius).
 ///     </para>
@@ -230,7 +231,7 @@ internal static class DaggerfallWorldInspection
             var slot = level.Blocks.Slots[slotIndex];
             if (kind is DaggerfallDungeonLegend.StartBlock or DaggerfallDungeonLegend.Block)
             {
-                AddBlock(properties, slot);
+                AddBlock(properties, level, slot);
             }
             else if (DaggerfallDungeonLevel.BlockOf(slot) is { } block && ordinal < block.Objects.Count)
             {
@@ -263,23 +264,34 @@ internal static class DaggerfallWorldInspection
         var properties = new List<KeyValuePair<string, string>>(7)
         {
             Property("Category", GeometryCategory),
-            Property("Dungeon record", DaggerfallWorldInstall.MapsArchiveName + " " + level.RecordPath),
+            Property("Dungeon record", level.RecordSource),
             Property("Blocks", string.Create(CultureInfo.InvariantCulture,
-                $"{resolved} of {level.Blocks.Slots.Count} slots resolve in BLOCKS.BSA")),
+                $"{resolved} of {level.Blocks.Slots.Count} slots resolve in {level.BlockSource}")),
             Property("Scene reader", DaggerfallDungeonSceneFormat.FormatId),
             Property("Background", ClassicSolidScreenBackground.InspectionText(scene.Document.ScreenBackground)),
             Property("Opens at", scene.Start.Describe()),
             Property("Element ID", ElementId(elementId))
         };
-        return new MapInspectionDetails(entry.Label + ": " + level.Location.Name, properties);
+        return new MapInspectionDetails(entry.Label + ": " + level.PlaceName, properties);
     }
 
-    private static void AddBlock(List<KeyValuePair<string, string>> properties, DaggerfallSceneDungeonSlot slot)
+    /// <summary>
+    ///     A dungeon block's lines; a 1995 demo's also states the grid cell its MAPDITEM stores, whose z the scene
+    ///     negates (<see cref="DaggerfallDungeonRecord.TryFromDemo1995" />).
+    /// </summary>
+    private static void AddBlock(List<KeyValuePair<string, string>> properties, DaggerfallDungeonLevel level,
+        DaggerfallSceneDungeonSlot slot)
     {
         var cell = slot.Cell;
         properties.Add(Property("Block", slot.Name ?? "(no block family)"));
         properties.Add(Property("Slot", string.Create(CultureInfo.InvariantCulture,
             $"{slot.Slot}, grid ({cell.X}, {cell.Z}), family {cell.BlockIndex}, number {cell.BlockNumber}")));
+        if (level.Record.Layout == DaggerfallDungeonRecordLayout.Demo1995)
+        {
+            properties.Add(Property("Stored grid (x, z)", string.Create(CultureInfo.InvariantCulture,
+                $"{cell.X}, {-cell.Z} (as MAPDITEM stores it; FALL.EXE 1995 offsets a block by -2048 z)")));
+        }
+
         properties.Add(Property("Start flag", cell.IsStartingBlock ? "set (the dungeon's start block)" : "clear"));
         if (DaggerfallDungeonLevel.BlockOf(slot) is { } block)
         {
