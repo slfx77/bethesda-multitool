@@ -41,6 +41,12 @@ public sealed class PrefixedFileSystem : IGameFileSystem
         return Strip(path) is { } innerPath ? _inner.TryReadAllBytes(innerPath) : null;
     }
 
+    public GameFileReadResult? TryReadPrefix(string path, int count)
+    {
+        var result = Strip(path) is { } innerPath ? _inner.TryReadPrefix(innerPath, count) : null;
+        return result is null ? null : result with { Entry = Wrap(result.Entry)! };
+    }
+
     public GameFileReadResult? TryReadAllBytesBounded(string path, long maximumBytes)
     {
         if (Strip(path) is not { } innerPath)

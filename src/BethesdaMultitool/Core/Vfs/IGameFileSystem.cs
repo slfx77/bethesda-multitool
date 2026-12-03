@@ -21,11 +21,20 @@ public sealed record GameFileEntry(string Path, long Size, string Source)
 }
 
 /// <summary>
-///     One successfully bounded payload read together with the exact layer that supplied it.
+///     One successfully bounded payload or prefix read together with the exact layer that supplied it.
 ///     Keeping provenance beside the bytes prevents a layered read that falls through an
 ///     unextractable override from being mislabeled with the earlier layer's metadata.
 /// </summary>
-public sealed record GameFileReadResult(GameFileEntry Entry, byte[] Data);
+public sealed record GameFileReadResult(GameFileEntry Entry, byte[] Data)
+{
+    internal static GameFileReadResult ReadPrefix(GameFileEntry entry, Stream stream, int count)
+    {
+        ArgumentOutOfRangeException.ThrowIfNegative(count);
+        var head = new byte[(int)Math.Min(stream.Length, count)];
+        stream.ReadExactly(head);
+        return new GameFileReadResult(entry, head);
+    }
+}
 
 /// <summary>
 ///     A deterministic prefix page. <see cref="IsTruncated" /> means at least one matching entry
@@ -90,6 +99,10 @@ public interface IGameFileSystem : IDisposable
     ///     actual readable layer rather than a possibly-unreadable stat-first override.
     /// </summary>
     GameFileReadResult? TryReadAllBytesBounded(string path, long maximumBytes);
+
+    /// <summary>Returns up to <paramref name="count"/> leading bytes without extracting the entire entry,
+    /// or null if this filesystem has no ranged reader for the listed file.</summary>
+    GameFileReadResult? TryReadPrefix(string path, int count) => null;
 
     /// <summary>
     ///     Enumerates entries, optionally filtered to virtual paths starting with

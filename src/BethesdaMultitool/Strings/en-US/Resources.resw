@@ -2135,6 +2135,7 @@
   <data name="Status_SaveLoaded" xml:space="preserve"><value>Save file loaded — {0:N0} changed forms</value></data>
   <data name="Status_ParsingSave" xml:space="preserve"><value>Parsing save file...</value></data>
   <data name="Data_ResizePanes.[using:Microsoft.UI.Xaml.Automation]AutomationProperties.Name" xml:space="preserve"><value>Resize the record tree and fields panels</value></data>
+  <data name="AssetAudio_FfmpegRequired" xml:space="preserve"><value>FFmpeg was not found. Install FFmpeg and add it to PATH to play this music.</value></data>
   <data name="AssetAudio_NotPlayable" xml:space="preserve"><value>Not a playable sound</value></data>
   <data name="AssetAudio_FileFormat" xml:space="preserve"><value>{0} &#183; {1:N0} Hz &#183; {2}-bit</value></data>
   <data name="DialogueAudio_UnsupportedContainer" xml:space="preserve"><value>This voice container cannot be played by the native preview.</value></data>

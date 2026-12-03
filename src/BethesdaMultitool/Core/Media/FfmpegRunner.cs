@@ -23,6 +23,9 @@ namespace BethesdaMultitool.Core.Media;
 /// </summary>
 internal static class FfmpegRunner
 {
+    internal const string MissingFfmpegMessage =
+        "ffmpeg was not found. Install it and put it on PATH (or in C:\\ffmpeg\\bin).";
+
     /// <summary>The placeholder callers put in their argument string for the output file.</summary>
     public const string OutputToken = "{OUTPUT}";
 
@@ -70,8 +73,7 @@ internal static class FfmpegRunner
         var ffmpeg = FfmpegLocator.FfmpegPath;
         if (ffmpeg is null)
         {
-            return FfmpegRunResult.Failed(
-                "ffmpeg was not found. Install it and put it on PATH (or in C:\\ffmpeg\\bin).");
+            return FfmpegRunResult.Failed(MissingFfmpegMessage);
         }
 
         if (!arguments.Contains(OutputToken, StringComparison.Ordinal))

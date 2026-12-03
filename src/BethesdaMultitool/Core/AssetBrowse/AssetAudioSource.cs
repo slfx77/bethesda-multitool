@@ -1,3 +1,4 @@
+using System.Buffers.Binary;
 using System.Runtime.InteropServices;
 using BethesdaMultitool.Core.Formats.Audio;
 using BethesdaMultitool.Core.Formats.Interplay;
@@ -48,6 +49,11 @@ internal readonly record struct PlayableAudio(byte[] Riff, int SampleRate, int B
 /// </summary>
 internal static class AssetAudioSource
 {
+    // The largest measured PSP song is 4,656,912 bytes (2007-04-27 ATMOSPHERE_04.RWS).
+    internal const int RwsPreviewBudget = 8 * 1024 * 1024;
+
+    internal static bool IsRws(string path) => Path.GetExtension(path).Equals(".rws", StringComparison.OrdinalIgnoreCase);
+
     /// <summary>Containers the platform player opens directly, so no conversion is needed.</summary>
     private static readonly string[] PassThroughExtensions = [".wav", ".mp3", ".ogg", ".flac", ".m4a", ".wma"];
 
@@ -66,8 +72,38 @@ internal static class AssetAudioSource
         var extension = Path.GetExtension(node.Name);
         return extension.Equals(".voc", StringComparison.OrdinalIgnoreCase)
                || extension.Equals(".acm", StringComparison.OrdinalIgnoreCase)
+               || IsRws(node.Name)
                || PassThroughExtensions.Contains(extension, StringComparer.OrdinalIgnoreCase)
                || AssetMusicSource.IsSong(node);
+    }
+
+    /// <summary>Prepares a native-playable sound off the UI thread, including PSP ATRAC3 music via FFmpeg.</summary>
+    internal static async Task<PlayableAudio?> LoadAsync(AssetBrowseSession session, AssetNode node,
+        CancellationToken cancellationToken)
+    {
+        ArgumentNullException.ThrowIfNull(session);
+        ArgumentNullException.ThrowIfNull(node);
+        cancellationToken.ThrowIfCancellationRequested();
+        if (!IsRws(node.Name))
+            return await Task.Run(() => TryLoad(session, node, cancellationToken), cancellationToken).ConfigureAwait(false);
+
+        if (!CanPlay(node))
+            return null;
+        if (node.Size > RwsPreviewBudget)
+            throw new NotSupportedException($"The selected music file exceeds the {RwsPreviewBudget / (1024 * 1024)} MiB preview limit.");
+
+        var read = await Task.Run(() => session.FileSystem.TryReadAllBytesBounded(node.VirtualPath, RwsPreviewBudget),
+            cancellationToken).ConfigureAwait(false);
+        cancellationToken.ThrowIfCancellationRequested();
+        if (read is null || !string.Equals(read.Entry.Source, node.Source, StringComparison.Ordinal) ||
+            !Atrac3Wave.IsAtrac3(read.Data))
+            return null;
+
+        // DecodeAsync returns WavWriter's canonical PCM16 output. Read its format without copying the audio.
+        var wave = await Atrac3Wave.DecodeAsync(read.Data, cancellationToken).ConfigureAwait(false);
+        var channels = BinaryPrimitives.ReadUInt16LittleEndian(wave.AsSpan(22));
+        var rate = BinaryPrimitives.ReadInt32LittleEndian(wave.AsSpan(24));
+        return new PlayableAudio(wave, rate, 16, channels);
     }
 
     /// <summary>
@@ -80,7 +116,7 @@ internal static class AssetAudioSource
         ArgumentNullException.ThrowIfNull(session);
         ArgumentNullException.ThrowIfNull(node);
 
-        if (!CanPlay(node) || AssetMusicSource.IsSong(node))
+        if (!CanPlay(node) || IsRws(node.Name) || AssetMusicSource.IsSong(node))
         {
             return null;
         }

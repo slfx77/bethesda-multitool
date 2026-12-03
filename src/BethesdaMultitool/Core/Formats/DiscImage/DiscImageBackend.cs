@@ -119,13 +119,19 @@ internal sealed class DiscImageBackend : IArchiveBackend
     public Stream OpenRead(ArchiveEntry entry)
     {
         ArgumentNullException.ThrowIfNull(entry);
+        return TryOpenFileWindow(entry) ?? new MemoryStream(Extract(entry), false);
+    }
+
+    /// <summary>Opens only entries backed directly by sectors, so a header probe cannot extract the whole entry.</summary>
+    internal Stream? TryOpenFileWindow(ArchiveEntry entry)
+    {
         if (entry.Record is DiscFileEntry file && !_source.HasRawSectors)
         {
             RefuseIfPastImage(file);
             return new DiscImageFileStream(this, file);
         }
 
-        return new MemoryStream(Extract(entry), false);
+        return null;
     }
 
     /// <summary>

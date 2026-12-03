@@ -70,6 +70,14 @@ public sealed class LayeredGameFileSystem : IGameFileSystem
         return null;
     }
 
+    public GameFileReadResult? TryReadPrefix(string path, int count)
+    {
+        ObjectDisposedException.ThrowIf(_retired, this);
+        ArgumentOutOfRangeException.ThrowIfNegative(count);
+        // Only the listed copy can provide a header for that listing.
+        return Layers.FirstOrDefault(layer => layer.Exists(path))?.TryReadPrefix(path, count);
+    }
+
     public GameFileReadResult? TryReadAllBytesBounded(string path, long maximumBytes)
     {
         ObjectDisposedException.ThrowIf(_retired, this);
