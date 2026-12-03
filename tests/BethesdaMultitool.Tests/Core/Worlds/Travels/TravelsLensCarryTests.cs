@@ -1,8 +1,11 @@
 using System.Numerics;
 using BethesdaMultitool.Core.Formats.Travels;
 using BethesdaMultitool.Core.Formats.Travels.Generation;
+using BethesdaMultitool.Core.Games;
 using BethesdaMultitool.Core.Worlds.Travels;
+using Slfx77.Multitool.Core.Maps;
 using Slfx77.Multitool.Core.Presentation;
+using Slfx77.Multitool.Core.Worlds;
 using Xunit;
 
 namespace BethesdaMultitool.Tests.Core.Worlds.Travels;
@@ -21,6 +24,75 @@ public sealed class TravelsLensCarryTests
 
     private static readonly CameraLens Lens = CameraLens.Perspective(1, 1, 100_000);
     private static readonly CameraNavigationLimits Limits = new(0.01, 100_000, 0.01f, 100_000);
+
+    /// <summary>Repeated toggles rebase a pending lens target or a mounted doorway and retain the state of each.</summary>
+    [Theory]
+    [InlineData(true, false)]
+    [InlineData(false, true)]
+    public void RepeatedLensToggle_DistinguishesTheReopenTargetFromAnUnfinishedDoorway(bool lensOn, bool originalArt)
+    {
+        var lens = new TravelsLensCarry(MapTwo, 4, lensOn, Camera(new Vector3(720, 100, -360), -Vector3.UnitZ),
+            CameraMotionMode.Walk, true, originalArt, new TravelsWalkState(BethesdaGame.Stormhold, 2, 5, 13, 1))
+        {
+            MapView = new MapViewportState(new MapPoint(9, -3), 11.25, 500, 700),
+            Translation = new Vector3(144, 0, -288)
+        };
+
+        var waiting = AssertRebased(lens, lens.ForLensReopen(MapThree, MapTwo, 5), 5);
+        AssertRebased(lens, waiting.ForLensReopen(null, MapTwo, 6), 6);
+        Assert.Null(lens.ForLensReopen(MapThree, null, 5));
+        Assert.Null(lens.ForLensReopen(null, MapThree, 5));
+
+        var singlePane = lens with { Split = false, MapView = null };
+        AssertRebased(singlePane, singlePane.ForLensReopen(MapTwo, null, 5), 5);
+
+        var doorway = new TravelsLensCarry(MapThree, 7, !lensOn, Camera(new Vector3(-480, 92, 144), Vector3.UnitX),
+            CameraMotionMode.Fly, true, !originalArt, new TravelsWalkState(BethesdaGame.Dawnstar, 3, 20, 4, 2))
+        {
+            LeftEntryId = MapTwo,
+            MapView = new MapViewportState(new MapPoint(-13, 8), 5.75, 740, 510),
+            Translation = new Vector3(-288, 0, 5040)
+        };
+        Assert.Null(doorway.ForLensReopen(MapTwo, MapThree, 7));
+        var arrived = doorway.ForLensReopen(MapThree, null, 12);
+        AssertRebased(doorway, arrived, 12);
+
+        static TravelsLensCarry AssertRebased(TravelsLensCarry before, TravelsLensCarry? after, long generation)
+        {
+            Assert.NotNull(after);
+            Assert.Equal(before.EntryId, after.EntryId);
+            Assert.Equal(generation, after.FromGeneration);
+            Assert.Equal(before.LensOn, after.LensOn);
+            Assert.Same(before.Camera, after.Camera);
+            Assert.Equal(before.Mode, after.Mode);
+            Assert.Equal(before.Split, after.Split);
+            Assert.Equal(before.OriginalArt, after.OriginalArt);
+            Assert.Equal(before.WalkPlace, after.WalkPlace);
+            Assert.Null(after.LeftEntryId);
+            Assert.Equal(before.Translation, after.Translation);
+            Assert.Same(before.MapView, after.MapView);
+            return after;
+        }
+    }
+
+    /// <summary>The split preserves a deliberately panned and zoomed map through a new generation of the same entry.</summary>
+    [Fact]
+    public void SplitMap_ReopenCarriesCenterAndScaleOnlyAcrossMatchingPresentations()
+    {
+        var original = new MapViewportState(new MapPoint(-12.25, 31.75), 28.1, 498, 842);
+        var oldEntry = new WorldEntry(MapTwo, "", WorldEntryKind.Level, "maps", WorldCapabilities.Map2D, 4);
+        var reopened = new WorldEntry(MapTwo, "", WorldEntryKind.Level, "maps", WorldCapabilities.Map2D, 5);
+        var other = new WorldEntry(MapThree, "", WorldEntryKind.Level, "maps", WorldCapabilities.Map2D, 5);
+        var split = new TravelsSplitView(MapTwo, TravelsSplitView.ViewFor(MapTwo, 4, oldEntry, original));
+
+        var restored = TravelsSplitView.ViewFor(split.EntryId, 5, reopened, split.MapView);
+        Assert.NotNull(restored);
+        Assert.Equal(original.Center, restored.Center);
+        Assert.Equal(original.Scale, restored.Scale);
+        Assert.Null(TravelsSplitView.ViewFor(split.EntryId, 5, oldEntry, split.MapView));
+        Assert.Null(TravelsSplitView.ViewFor(split.EntryId, 5, other, split.MapView));
+        Assert.Null(TravelsSplitView.ViewFor(split.EntryId, 5, null, split.MapView));
+    }
 
     /// <summary>
     ///     The lens pose of map 2's (17, 34) facing north, eye height 100: (2520, 100, -25), looking (0, 0, -1); facing
