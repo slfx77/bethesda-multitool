@@ -182,6 +182,13 @@ here, and CLAUDE.md gets only their name.
   (Sf1GeneratorFormsTests, Sf1SchemaEmitterSharingTests, Sf1DefinitionsRealFileTests: 202 records, 0 failures), the
   decoder cases (StarfieldSchemaDecoderTests), the 20 original GPOF and SECH records and both the 14-master gate and the
   small-master case; not yet checked in the GUI.
+  Names (2026-12-02, package FO4-OBJECT-TEMPLATE-NAMES; the rule in fallout4-fallout76.md, record profiles): a
+  record's name is its own FULL, never one between OBTE and the STOP that closes it (an object template's name).
+  Starfield.esm stores the own FULL before OBTE on weapons and armor: 102 weapons (Razorback was "Simple") and 46
+  armor pieces were titled by a template, and 85 more armor pieces showed their editor ID because their last template
+  FULL is an id no table holds (Spacesuit_Trait_KidStuff_Backpack_NoBoostPack, "High School Backpack"); all 233 now
+  show their own name. STOP also closes other groups (1,121 actors, Player among them, hold one before their own
+  FULL), so only OBTE opens a run. Measured outside BMT; no test loads Starfield.esm.
   - **The eight undeclared keys** (SF-KEYS8: read in Starfield.exe, SHA-256 7e9adb14...; verified; the format document's
     section 9, its C18 to C25). 9,470 instances over the 14 masters (8,529 is Starfield.esm alone). BMT does not decode
     them yet: the five types stay held out until a package declares the keys and passes R-G2.

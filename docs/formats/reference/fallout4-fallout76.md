@@ -78,6 +78,26 @@ another reference file (the table in CLAUDE.md lists them).
   (default suite; New Vegas's reading, Oblivion's flag names and a data input's CNAM read as a combat style as near
   misses), Fallout4PackageTopicRetailTests (opt-in, Fallout4.esm: the string settings, the package and topic censuses
   and the `show` lookup; 1 of 1 passed when `e880cbfc8` was built). Not yet looked at in the app window.
+  Names (2026-12-02, package FO4-OBJECT-TEMPLATE-NAMES; the layout Read from xEdit's wbObjectTemplate and the
+  Fallout4.pdb symbol names, the counts Measured): a record's name is its own FULL. The subrecords from OBTE to the
+  STOP that closes it are its object templates (OBTE the count; per entry OBTF "editor only", FULL, OBTS; Fallout4.pdb
+  names BGSMod::Template::Items::Load and Item::SetName, CopyNameTo and QFullNameEditorOnly, bodies not read), so a
+  FULL there names one template ("Default", "Random Epic", "3 Arm: Standard"). Weapons and armor store their own FULL
+  before OBTE, actors after the STOP (Fallout4.esm 195 of the 202 actors with templates, SeventySix.esm 1,082 of
+  1,176); only OBTE opens a run. Near misses: the last FULL (the reading before; it titled Fallout4.esm's 10mm "Random
+  Epic", 92 weapons, 71 armor pieces and 1 actor in all, SeventySix.esm 868, 602 and 64, NW.esm 8 and 43), the first
+  FULL (EncProtectron03Legendary "Default"), "the FULL before OBTE" (every actor with templates loses its name) and a
+  template FULL recognized only by an OBTF before it (4 Fallout4.esm template FULLs have none: Machete's "Kremvh's
+  Tooth"). A record whose only FULLs are its templates' has no name and shows its editor ID: Fallout4.esm 4 weapons,
+  11 armor pieces and DN049_LvlMrHandy_Outlet, SeventySix.esm 13 weapons, 25 armor pieces and 64 actors (50 of those
+  actors hold a template name not marked editor only, such as LvlDeathclawScorched_Workshop's "Scorched Deathclaw").
+  Starfield stores the same block (starfield.md). BMT: SchemaDrivenRecordParser.ParseRecord (the tree, the title, the
+  Name row and the display names that links and lists read; the stored subrecords keep every template FULL). A
+  non-localized plugin's display names still come first from the scanner's first FULL (PrePopulateFullNames in
+  RecordParserContext), so there an actor with templates, or a record whose only FULLs are its templates', links by
+  its first template's name: not fixed here (Fallout 4's 16 shipped plugins are all localized). Tests:
+  ObjectTemplateNameTests (default suite), ObjectTemplateNameRetailTests (opt-in, Fallout4.esm and NW.esm). Not yet
+  looked at in the app window.
 - **Fallout 76 object LOD** (2026-10-29, `88f7cefb9`; docs/formats/fallout76-object-lod-20261029.md holds the layouts,
   counts and open items; data Measured and independently verified; selection Read and Emulated in Fallout 4 1.10.155,
   Inferred for Fallout 76). Blocks are named by their SW cell aligned to the .lod ORIGIN, not cell 0. ⚠ Read a
