@@ -23,7 +23,9 @@ namespace BethesdaMultitool.Core.Formats.Nif.Rendering.Npc;
 ///         <see cref="BsaDiscoveryResult.DataDirectory" /> names the folder discovery settled on, which a
 ///         caller mounting loose files uses as the loose root, and
 ///         <see cref="BsaDiscoveryResult.AlternateDataDirectories" /> the folders that ini pairs with it
-///         (<c>Data2</c>, Inferred), whose loose files come next.
+///         (<c>Data2</c>, Inferred), whose loose files come next. An archive opened by itself one folder below
+///         such a folder, in a folder that holds no texture archive, takes that folder's discovery
+///         (<see cref="DiscoverInDirectoryWithKnownArchive" />).
 ///     </para>
 /// </summary>
 internal static class BsaDiscovery
@@ -59,6 +61,17 @@ internal static class BsaDiscovery
     ///     archive. The selected container is not parsed or streamed a second time, but the returned
     ///     result is the same full-directory shape and populates the ordinary directory cache so a
     ///     later selection of another sibling can reuse it.
+    ///     <para>
+    ///         When <paramref name="dir" />, the archive's own folder, yields no texture archive and an archive list
+    ///         is declared for the folder above it (<see cref="ListingDataDirectory" />), that folder is discovered
+    ///         instead, as a Data folder is, and its result replaces the own folder's: the archive and its siblings
+    ///         count only as the list names them. The Xbox 360 Oblivion disc keeps
+    ///         <c>data\Meshes\Oblivion - Meshes.bsa</c> alone in its folder and its textures in
+    ///         <c>data\Textures</c>, so a model opened from it had no texture source (read from the code; look 122,
+    ///         build 80, saw the will-o'-the-wisp white). A folder that yields a texture archive keeps its own
+    ///         discovery and reads no list, as before: every PC Data folder, and an archive the list does not name
+    ///         that holds textures itself.
+    ///     </para>
     /// </summary>
     internal static BsaDiscoveryResult DiscoverInDirectoryWithKnownArchive(
         string dir,
@@ -67,12 +80,35 @@ internal static class BsaDiscovery
         bool selectedHasTextures)
     {
         ArgumentException.ThrowIfNullOrWhiteSpace(selectedArchivePath);
-        return DiscoverInDirectoryCore(
-            dir,
-            new KnownArchiveClassification(
-                Path.GetFullPath(selectedArchivePath),
-                selectedHasMeshes,
-                selectedHasTextures));
+        var selected = new KnownArchiveClassification(
+            Path.GetFullPath(selectedArchivePath),
+            selectedHasMeshes,
+            selectedHasTextures);
+        var ownFolder = DiscoverInDirectoryCore(dir, selected);
+        return ownFolder.TexturesBsaPaths.Length == 0 && ListingDataDirectory(selected.Path) is { } dataDirectory
+            ? DiscoverInDirectoryCore(dataDirectory, selected)
+            : ownFolder;
+    }
+
+    /// <summary>
+    ///     The folder that holds <paramref name="archivePath" />'s folder when an <c>Oblivion.ini</c> beside it (in
+    ///     the folder above, as the Xbox 360 disc root holds one beside <c>data</c>) declares its archive list: an
+    ///     <c>sArchiveList</c> naming at least one archive present on disk by a <c>D:\</c> path
+    ///     (<see cref="ConsoleArchiveList.TryRead" />, the list a folder with no archive of its own falls back to).
+    ///     Null otherwise: no ini, a list naming no archive on disk (a PC ini's relative paths resolve to none), or
+    ///     an ini inside that folder itself, which an archive directly in a folder beside the ini meets
+    ///     (<c>Data2\x.bsa</c>, whose grandparent is the disc root). Each call lists the two folders again.
+    /// </summary>
+    private static string? ListingDataDirectory(string archivePath)
+    {
+        var dataDirectory = Path.GetDirectoryName(Path.GetDirectoryName(archivePath));
+        if (dataDirectory is null || ConsoleArchiveList.TryRead(dataDirectory) is not { Archives.Count: > 0 } listed)
+        {
+            return null;
+        }
+
+        // TryRead also takes an ini inside the folder itself; only one in the folder above is the console's shape.
+        return DirectoryComparer.Equals(listed.DiscRoot, Path.GetDirectoryName(dataDirectory)) ? dataDirectory : null;
     }
 
     private static BsaDiscoveryResult DiscoverInDirectoryCore(
