@@ -448,7 +448,7 @@ part, 2 refuted, 1 not reached); the retail numbers are measured through the tre
   that none of the 26 reads as "after the return"; no retail record's text depends on the case of an outer if around
   the return; the EditorIDs and FormIDs are distinct from every other record's; no script is named only by a call in
   tokens BMT's reader skipped; the five files the reader refuses have no menu record.
-- **Openers** (since `<commit>`, ShadowkeyMenuOpenings). Each menu record names who names it: every OpenMenu call
+- **Openers** (since `460aabd9a`, ShadowkeyMenuOpenings). Each menu record names who names it: every OpenMenu call
   (caller, member, line, the stored conditions around it, and the caller by fact: a zone's root script, a script with a
   menu record, the rows that load it), the SetUseText and SetName calls of each opener's Init with their texts (the
   arguments as BMT's reader holds them; an id read as a 0-based stringtable.eng id is BMT's reading; the program is not
@@ -460,7 +460,7 @@ part, 2 refuted, 1 not reached); the retail numbers are measured through the tre
   zones, then `... and N more` (Where: `... and N more zones`). Retail (Measured 2026-11-17 by a census whose member walk copies the reader's,
   sharing no code with it; pinned by ShadowkeyMenuOpenersRetailTests): 940 opening calls; lootmenu.s is opened by 176
   scripts; lothcav.s line 88 names no file; 99 menu records are named by no script (Inferred: 517 less the 418 named).
-- **Conditions** (since `<commit>`, ShadowkeyMenuConditions). Lines headers and suffixes print a head as BMT's short
+- **Conditions** (since `17be919a2`, ShadowkeyMenuConditions). Lines headers and suffixes print a head as BMT's short
   reading of its text where a rule reads it: an if, an else or a case as `when R` (adjacent ones joined into one with
   " and ", an "or" reading among several put in parentheses), a while as `repeated while R`; a for or a foreach, and any
   head no rule reads, keeps its stored form. Each Conditions line keeps the stored heads and ends with ` => ` and the
