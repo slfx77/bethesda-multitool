@@ -115,14 +115,15 @@ public sealed class TravelsDoorwayHandOffSourceContractTests
             "var entryId = handOff.EntryId();",
             "new TravelsLensCarry(entryId, source.CurrentGeneration, _gameLens, left, mode, split, false, null)",
             "LeftEntryId = leftEntryId,", "Translation = handOff.Translation", "_lensCarry = carry;",
-            "_handOffCarry = carry;", "_resplitEntry = split ? entryId : null;", "_handOffInFlight = true;",
+            "_handOffCarry = carry;", "_pendingSplit = split ? new TravelsSplitView(entryId) : null;",
+            "_handOffInFlight = true;",
             "_handOffStarted = Stopwatch.GetTimestamp();", "await Task.Yield();",
             "!ReferenceEquals(_lensCarry, carry)", "_pendingPose = null;", "_pendingReturn = false;",
             "_returnOnNextPose = false;", "_returnMode = null;",
             "var shown = await host.SelectEntryAsync(entryId, WorldViewerMode.Scene3D, CancellationToken.None);",
             "!ReferenceEquals(_lensCarry, carry)", "if (shown && !EnteredSceneFailed(carry))", "return;",
             "if (string.Equals(host.CurrentEntry?.Id, leftEntryId, StringComparison.Ordinal))", "_lensCarry = null;",
-            "_resplitEntry = null;", "_handOff.Failed(handOff.MapId);", "return;",
+            "_pendingSplit = null;", "_handOff.Failed(handOff.MapId);", "return;",
             "await FallBackAsync(host, source, carry, leftEntryId, handOff.MapId);", "finally",
             "_handOffInFlight = false;");
         Assert.DoesNotContain("SelectAsync(host, entryId", handOff, StringComparison.Ordinal);
@@ -136,10 +137,11 @@ public sealed class TravelsDoorwayHandOffSourceContractTests
             "_handOff.Failed(mapId);",
             "new TravelsLensCarry(leftEntryId, source.CurrentGeneration, _gameLens, carry.Camera, carry.Mode, split, " +
             "false, null)",
-            "LeftEntryId = entryId", "_lensCarry = back;", "_resplitEntry = split ? leftEntryId : null;",
+            "LeftEntryId = entryId", "_lensCarry = back;",
+            "_pendingSplit = split ? new TravelsSplitView(leftEntryId) : null;",
             "await SelectAsync(host, leftEntryId, WorldViewerMode.Scene3D);",
             "if (ReferenceEquals(_lensCarry, back) && host.Mode == WorldViewerMode.Map2D && !host.IsSplitView)",
-            "_lensCarry = null;", "_resplitEntry = null;");
+            "_lensCarry = null;", "_pendingSplit = null;");
         Assert.DoesNotContain("_handOffCarry = back", fallBack, StringComparison.Ordinal);
         Assert.DoesNotContain("Translation", fallBack, StringComparison.Ordinal);
 

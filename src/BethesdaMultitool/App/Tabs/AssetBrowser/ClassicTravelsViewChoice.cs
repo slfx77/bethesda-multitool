@@ -1,9 +1,14 @@
+using BethesdaMultitool.Core.Diagnostics;
+using BethesdaMultitool.Core.Ui;
 using BethesdaMultitool.Localization;
+using Microsoft.UI.Dispatching;
 using Microsoft.UI.Text;
 using Microsoft.UI.Xaml;
 using Microsoft.UI.Xaml.Automation;
 using Microsoft.UI.Xaml.Automation.Peers;
 using Microsoft.UI.Xaml.Controls;
+using Microsoft.UI.Xaml.Input;
+using Microsoft.UI.Xaml.Media;
 
 namespace BethesdaMultitool;
 
@@ -184,6 +189,114 @@ internal sealed partial class ClassicTravelsViewChoice : UserControl, IDisposabl
         finally
         {
             _updating = false;
+        }
+    }
+
+    /// <summary>Captures focus within either Settings slot before the source clear detaches its content.</summary>
+    /// <param name="consumerSettings">The pane's Travels settings.</param>
+    /// <param name="sceneSettings">The presenter's settings, including its camera mode box.</param>
+    /// <returns>The request, when focus belongs to the content being detached.</returns>
+    internal LensFocusRequest? ObserveLensFocus(FrameworkElement? consumerSettings, FrameworkElement? sceneSettings)
+    {
+        if (_disposed || !_lens.IsLoaded || _lens.XamlRoot?.Content is not UIElement root)
+        {
+            return null;
+        }
+
+        var focused = FocusManager.GetFocusedElement(root.XamlRoot) as UIElement;
+        var rule = FocusReturnRule.TryBegin<UIElement>(focused, _lens, consumerSettings, sceneSettings,
+            static element => VisualTreeHelper.GetParent(element) as UIElement);
+        if (Logger.Instance.Level >= LogLevel.Debug)
+        {
+            Logger.Instance.Debug("[Maps] Lens focus before close: type={0}, name={1}, automationId={2}, returnRequested={3}.",
+                focused?.GetType().Name ?? "<none>", (focused as FrameworkElement)?.Name ?? "",
+                focused is null ? "" : AutomationProperties.GetAutomationId(focused), rule is not null);
+        }
+
+        return rule is null ? null : new LensFocusRequest(_lens, root, rule);
+    }
+
+    /// <summary>Returns keyboard focus to the switch unless the user acted elsewhere during the reopen.</summary>
+    internal sealed class LensFocusRequest : IDisposable
+    {
+        private readonly ToggleSwitch _target;
+        private readonly UIElement _root;
+        private readonly KeyEventHandler _keyDown;
+        private readonly PointerEventHandler _pointerPressed;
+        private readonly FocusReturnRule _rule;
+        private bool _interrupted;
+        private bool _disposed;
+
+        internal LensFocusRequest(ToggleSwitch target, UIElement root, FocusReturnRule rule)
+        {
+            _target = target;
+            _root = root;
+            _rule = rule;
+            _keyDown = (_, _) => _interrupted = true;
+            _pointerPressed = (_, _) => _interrupted = true;
+            _root.AddHandler(UIElement.PreviewKeyDownEvent, _keyDown, true);
+            _root.AddHandler(UIElement.PointerPressedEvent, _pointerPressed, true);
+        }
+
+        // The requested selection can outlive its catalog load; the reopen observes both before releasing the handlers.
+        internal Task? Opening { get; set; }
+        internal Task? Selection { get; set; }
+
+        internal void CaptureFallback()
+        {
+            _rule.CaptureFallback(FocusManager.GetFocusedElement(_root.XamlRoot),
+                () => FocusManager.FindFirstFocusableElement(_root));
+        }
+
+        internal async Task RestoreAsync(Func<bool> isCurrent)
+        {
+            if (!MayRestore(isCurrent) || TryFocus())
+            {
+                return;
+            }
+
+            // Entry selection can finish before the reattached Settings switch receives its first layout.
+            var layout = new TaskCompletionSource(TaskCreationOptions.RunContinuationsAsynchronously);
+            if (_root.DispatcherQueue.TryEnqueue(DispatcherQueuePriority.Low, () => layout.SetResult()))
+            {
+                await layout.Task;
+                if (MayRestore(isCurrent))
+                {
+                    _ = TryFocus();
+                }
+            }
+        }
+
+        private bool MayRestore(Func<bool> isCurrent)
+        {
+            return _root.XamlRoot is { } xamlRoot &&
+                   _rule.MayRestore(FocusManager.GetFocusedElement(xamlRoot), _disposed, _interrupted, isCurrent());
+        }
+
+        private bool TryFocus()
+        {
+            return _target.IsLoaded && _target.IsEnabled && IsVisibleInRoot() && _target.Focus(FocusState.Programmatic);
+        }
+
+        private bool IsVisibleInRoot()
+        {
+            for (DependencyObject? node = _target; node is UIElement { Visibility: Visibility.Visible } element;
+                 node = VisualTreeHelper.GetParent(element))
+            {
+                if (ReferenceEquals(element, _root))
+                {
+                    return true;
+                }
+            }
+
+            return false;
+        }
+
+        public void Dispose()
+        {
+            _disposed = true;
+            _root.RemoveHandler(UIElement.PreviewKeyDownEvent, _keyDown);
+            _root.RemoveHandler(UIElement.PointerPressedEvent, _pointerPressed);
         }
     }
 

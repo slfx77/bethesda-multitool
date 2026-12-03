@@ -281,11 +281,11 @@ internal sealed class ClassicWorldMapPane : IAsyncDisposable, IWorldViewerPanelP
     private TravelsOriginalArtEntry? _originalArtEntry;
 
     /// <summary>
-    ///     The entry that shows the 2D + 3D split view again once its scene is ready: one the walk opened, or the Game
-    ///     lens switch reopened, while the split view was shown (the host opens an entry in one view); given up when
-    ///     another entry opens or 2D is chosen; null otherwise.
+    ///     Restores the split when the requested entry's scene is ready. A lens reopen can also restore the map's
+    ///     saved centre and scale. A doorway opens its destination at its own framing. Choosing a different entry
+    ///     or solo 2D cancels the pending split.
     /// </summary>
-    private string? _resplitEntry;
+    private TravelsSplitView? _pendingSplit;
 
     /// <summary>The attached session, kept so that the Game lens switch can open its install again.</summary>
     private AssetBrowseSession? _session;
@@ -549,7 +549,7 @@ internal sealed class ClassicWorldMapPane : IAsyncDisposable, IWorldViewerPanelP
         _handOffCarry = null;
         _handOff = new TravelsWalkHandOff();
         _originalArtEntry = null;
-        _resplitEntry = null;
+        _pendingSplit = null;
         CancelCatalogLoad();
         if (_sourceClose is null || _sourceClose.IsFaulted || _sourceClose.IsCanceled)
             _sourceClose = CloseSourceCoreAsync();
@@ -603,7 +603,14 @@ internal sealed class ClassicWorldMapPane : IAsyncDisposable, IWorldViewerPanelP
             }
         }
 
-        _ = OpenSourceAsync(host, source);
+        if (_pending?.LensFocus is { } focus)
+        {
+            focus.Opening = OpenSourceAsync(host, source);
+        }
+        else
+        {
+            _ = OpenSourceAsync(host, source);
+        }
     }
 
     /// <summary>
@@ -831,7 +838,7 @@ internal sealed class ClassicWorldMapPane : IAsyncDisposable, IWorldViewerPanelP
         };
         _lensCarry = carry;
         _handOffCarry = carry;
-        _resplitEntry = split ? entryId : null;
+        _pendingSplit = split ? new TravelsSplitView(entryId) : null;
         _handOffInFlight = true;
         _handOffStarted = Stopwatch.GetTimestamp();
         try
@@ -867,7 +874,7 @@ internal sealed class ClassicWorldMapPane : IAsyncDisposable, IWorldViewerPanelP
                 {
                     // The host opened nothing (an entry it does not list, or one without a view): the map left stays.
                     _lensCarry = null;
-                    _resplitEntry = null;
+                    _pendingSplit = null;
                     _handOff.Failed(handOff.MapId);
                     Logger.Instance.Warn("[Maps] {0}: the viewer did not open the map the walk entered.", entryId);
                 }
@@ -923,13 +930,13 @@ internal sealed class ClassicWorldMapPane : IAsyncDisposable, IWorldViewerPanelP
             LeftEntryId = entryId
         };
         _lensCarry = back;
-        _resplitEntry = split ? leftEntryId : null;
+        _pendingSplit = split ? new TravelsSplitView(leftEntryId) : null;
         await SelectAsync(host, leftEntryId, WorldViewerMode.Scene3D);
         if (ReferenceEquals(_lensCarry, back) && host.Mode == WorldViewerMode.Map2D && !host.IsSplitView)
         {
             // The map left fell to its 2D map too: nothing is carried there.
             _lensCarry = null;
-            _resplitEntry = null;
+            _pendingSplit = null;
         }
     }
 
@@ -1350,7 +1357,7 @@ internal sealed class ClassicWorldMapPane : IAsyncDisposable, IWorldViewerPanelP
             // The walk's pose needs the walk's own map: open its entry; the pose follows once that scene is ready.
             _returnOnNextPose = true;
             _walkOpenedMap = state.MapId;
-            _resplitEntry = host.IsSplitView ? TravelsWorldIds.Map(state.MapId) : null;
+            _pendingSplit = host.IsSplitView ? new TravelsSplitView(TravelsWorldIds.Map(state.MapId)) : null;
             _ = SelectAsync(host, TravelsWorldIds.Map(state.MapId), WorldViewerMode.Scene3D);
             return;
         }
@@ -1420,11 +1427,20 @@ internal sealed class ClassicWorldMapPane : IAsyncDisposable, IWorldViewerPanelP
         // D9: what the reopened scene takes back, read before the Fog and frame switches below rebind the camera (a
         // fog change cancels the camera's binding at once, so a later read would find no camera); a carry still
         // waiting for the last reopen's scene is carried on, since that scene never gave its own camera. A doorway
-        // hand-off's carry still waiting becomes the switch's (its camera and translation kept): the reopen asks for
-        // the entry shown, already the map the walk entered.
-        var carry = _lensCarry is { } waiting && _source is { } open
-            ? waiting with { FromGeneration = open.CurrentGeneration, LeftEntryId = null }
-            : CarryFor(_host?.CurrentEntry?.Id);
+        // hand-off's carry is usable only after the walk enters its target. A lens reopen can still be on the
+        // provisional catalog entry while its own target waits. Capture the split map before any rebind.
+        var shownEntryId = _host?.CurrentEntry?.Id;
+        var carry = _source is { } open
+            ? _lensCarry?.ForLensReopen(shownEntryId, _pending?.EntryId, open.CurrentGeneration)
+            : null;
+        carry ??= CarryFor(shownEntryId);
+        if (carry is { Split: true } && _host is { IsSplitView: true } host &&
+            TravelsSplitView.ViewFor(carry.EntryId, carry.FromGeneration, host.MapPresentation?.Entry,
+                host.Map.ViewState) is { } mapView)
+        {
+            carry = carry with { MapView = mapView };
+        }
+
         if (lens)
         {
             _fogBeforeLens = _fogged;
@@ -1462,11 +1478,9 @@ internal sealed class ClassicWorldMapPane : IAsyncDisposable, IWorldViewerPanelP
     }
 
     /// <summary>
-    ///     Closes the attached source and opens its install again (<see cref="Attach" /> applies the Game lens switch), with
-    ///     the entry shown requested again in 3D; nothing happens without an attached, open source. What the reopened
-    ///     scene takes back (<see cref="CarryFor" />, read by <see cref="LensChosen" /> before the Fog and frame
-    ///     switches change) is handed over after the attach, with the switch's state at that time
-    ///     (<see cref="ApplyLensCarry" />).
+    ///     Reopens the install with the current Game lens setting and requests the carried entry in 3D, or the
+    ///     visible entry when there is no carry. A repeat toggle can retain the pending target while the catalog
+    ///     shows a provisional entry. The new source receives the saved scene and split state after attachment.
     /// </summary>
     /// <param name="carry">What the reopened scene takes back, or null.</param>
     private async Task ReopenForLensAsync(TravelsLensCarry? carry)
@@ -1476,9 +1490,11 @@ internal sealed class ClassicWorldMapPane : IAsyncDisposable, IWorldViewerPanelP
             return;
         }
 
-        var entryId = _host?.CurrentEntry?.Id;
-        var shown = _shown;
-        await CloseSourceAsync();
+        var entryId = carry?.EntryId ?? _host?.CurrentEntry?.Id;
+        using var focus = _viewChoice?.ObserveLensFocus(_travelsSettings, _host?.Scene?.SettingsPanel);
+        var closing = CloseSourceAsync();
+        focus?.CaptureFallback();
+        await closing;
         if (_disposed || _source is not null || !ReferenceEquals(_session, session))
         {
             return;
@@ -1487,12 +1503,23 @@ internal sealed class ClassicWorldMapPane : IAsyncDisposable, IWorldViewerPanelP
         Attach(session);
         if (entryId is not null)
         {
-            _pending = new PendingEntry(entryId, WorldViewerMode.Scene3D, Explicit: true);
+            _pending = new PendingEntry(entryId, WorldViewerMode.Scene3D, Explicit: true)
+            {
+                LensFocus = _shown ? focus : null
+            };
         }
 
         _lensCarry = carry is null ? null : carry with { LensOn = _gameLens };
-        _resplitEntry = carry is { Split: true } ? carry.EntryId : null;
-        SetShown(shown);
+        _pendingSplit = carry is { Split: true } ? new TravelsSplitView(carry.EntryId, carry.MapView) : null;
+        SetShown(_shown);
+        if (focus?.Opening is { } opening)
+        {
+            await opening;
+            if (focus.Selection is { } selection)
+            {
+                await selection;
+            }
+        }
     }
 
     /// <summary>
@@ -1601,24 +1628,30 @@ internal sealed class ClassicWorldMapPane : IAsyncDisposable, IWorldViewerPanelP
     }
 
     /// <summary>
-    ///     Shows the split view again on <see cref="_resplitEntry" /> once the presenter is ready on that entry of the
+    ///     Shows the split view again on <see cref="_pendingSplit" /> once the presenter is ready on that entry of the
     ///     attached source.
     /// </summary>
     private void Resplit()
     {
-        if (_resplitEntry is not { } entryId || _host is not { } host || _source is not { } source ||
+        if (_pendingSplit is not { } split || _host is not { } host || _source is not { } source ||
             host.Scene is not NativeWorldScenePresenter { IsReady: true } native ||
             native.Presentation?.Entry is not { } entry ||
-            !string.Equals(entry.Id, entryId, StringComparison.Ordinal) ||
+            !string.Equals(entry.Id, split.EntryId, StringComparison.Ordinal) ||
             entry.SourceGeneration != source.CurrentGeneration)
         {
             return;
         }
 
-        _resplitEntry = null;
-        if (!host.IsSplitView)
+        _pendingSplit = null;
+        if (!host.IsSplitView && !host.TrySetSplitView())
         {
-            _ = host.TrySetSplitView();
+            return;
+        }
+
+        if (TravelsSplitView.ViewFor(split.EntryId, source.CurrentGeneration, host.MapPresentation?.Entry,
+                split.MapView) is { } view)
+        {
+            _ = host.Map.TrySetView(view.Center, view.Scale);
         }
     }
 
@@ -1700,7 +1733,7 @@ internal sealed class ClassicWorldMapPane : IAsyncDisposable, IWorldViewerPanelP
             // The scene shown does not show the walk's map: open that map's entry, where the walk is rescened (in
             // the split view again when it was shown).
             _walkOpenedMap = state.MapId;
-            _resplitEntry = host.IsSplitView ? TravelsWorldIds.Map(state.MapId) : null;
+            _pendingSplit = host.IsSplitView ? new TravelsSplitView(TravelsWorldIds.Map(state.MapId)) : null;
             _ = SelectAsync(host, TravelsWorldIds.Map(state.MapId), WorldViewerMode.Scene3D);
         }
     }
@@ -1790,9 +1823,9 @@ internal sealed class ClassicWorldMapPane : IAsyncDisposable, IWorldViewerPanelP
                 _lensCarry = null;
             }
 
-            if (_resplitEntry is { } split && !string.Equals(split, shown, StringComparison.Ordinal))
+            if (_pendingSplit is { } split && !string.Equals(split.EntryId, shown, StringComparison.Ordinal))
             {
-                _resplitEntry = null;
+                _pendingSplit = null;
             }
         }
 
@@ -1810,7 +1843,7 @@ internal sealed class ClassicWorldMapPane : IAsyncDisposable, IWorldViewerPanelP
         if (_host is { Mode: WorldViewerMode.Map2D, IsSplitView: false })
         {
             // The user chose 2D: the split view asked again for an entry gives way.
-            _resplitEntry = null;
+            _pendingSplit = null;
         }
 
         SyncFaithful();
@@ -1939,7 +1972,18 @@ internal sealed class ClassicWorldMapPane : IAsyncDisposable, IWorldViewerPanelP
             return;
         }
 
-        _ = SelectAsync(host, pending.EntryId, pending.Mode);
+        if (pending.LensFocus is { } focus)
+        {
+            var source = _source;
+            focus.Selection = SelectAsync(host, pending.EntryId, pending.Mode, () => focus.RestoreAsync(() =>
+                !_disposed && !_closingSource && _active && _shown && ReferenceEquals(source, _source) &&
+                ReferenceEquals(host, _host) && host.Mode == WorldViewerMode.Scene3D &&
+                string.Equals(host.CurrentEntry?.Id, pending.EntryId, StringComparison.Ordinal)));
+        }
+        else
+        {
+            _ = SelectAsync(host, pending.EntryId, pending.Mode);
+        }
     }
 
     /// <summary>
@@ -1950,12 +1994,18 @@ internal sealed class ClassicWorldMapPane : IAsyncDisposable, IWorldViewerPanelP
     /// <param name="host">The host.</param>
     /// <param name="entryId">The entry identity.</param>
     /// <param name="mode">The requested view, or null for the host's choice.</param>
-    private async Task SelectAsync(WorldViewerHost host, string entryId, WorldViewerMode? mode)
+    /// <param name="onShown">An optional action for a successful request.</param>
+    private async Task SelectAsync(WorldViewerHost host, string entryId, WorldViewerMode? mode, Func<Task>? onShown = null)
     {
         try
         {
             // The host cancels the load when another entry opens or its source goes, so the pane passes no token.
             var shown = await host.SelectEntryAsync(entryId, mode, CancellationToken.None);
+            if (shown && onShown is not null)
+            {
+                await onShown();
+            }
+
             if (!shown && mode == WorldViewerMode.Scene3D && !_disposed && !_closingSource &&
                 ReferenceEquals(host, _host) && host.Mode == WorldViewerMode.Scene3D &&
                 host.CurrentEntry is { HasMap2D: true } entry &&
@@ -2037,7 +2087,10 @@ internal sealed class ClassicWorldMapPane : IAsyncDisposable, IWorldViewerPanelP
     /// <param name="EntryId">The catalog entry.</param>
     /// <param name="Mode">The view an explicit request asks for, or null.</param>
     /// <param name="Explicit">True for Open in Map Viewer; false for a selection Maps follows.</param>
-    private sealed record PendingEntry(string EntryId, WorldViewerMode? Mode, bool Explicit);
+    private sealed record PendingEntry(string EntryId, WorldViewerMode? Mode, bool Explicit)
+    {
+        internal ClassicTravelsViewChoice.LensFocusRequest? LensFocus { get; init; }
+    }
 
     /// <summary>Drains the host first, retaining any unsuccessful host or source for a later explicit retry.</summary>
     private async Task DisposeCoreAsync()

@@ -19,17 +19,10 @@ namespace BethesdaMultitool.Tests.App;
 public sealed class TravelsLensCarrySourceContractTests
 {
     /// <summary>
-    ///     The switch reads the carry before it changes Fog or frame (a fog change cancels the camera's binding at
-    ///     once) and the reopen hands it over after the attach, with the switch's state then and the split view asked
-    ///     again (a doorway hand-off's carry still waiting becomes the switch's: its <c>LeftEntryId</c> is cleared, or
-    ///     the hand-off rule would wait on it for good); the close of any source forgets a carry; the carry holds the
-    ///     closed source's generation, the switch's state, the camera and mode of a presenter ready on the entry, the
-    ///     split view and the walk; each presenter
-    ///     state, followed from the presenter's creation, decides it by the rules, with both generations and the
-    ///     snapshot read through the classic source, applies the camera and the mode, and forgets it once applied or
-    ///     dropped; another entry chosen gives the carry and the split view up, and 2D chosen the split view. Controls
-    ///     that must fail: the carry read after the Fog change or the close; a carry never forgotten; the generations
-    ///     left out of the decision; the mode never carried; a split view forced back after the user chose 2D.
+    ///     The switch reads the camera and split map before Fog or frame changes can rebind the scene. A repeat
+    ///     toggle keeps a pending lens target. A doorway supplies its camera only after the destination is shown.
+    ///     The pane checks the entry and source generation before applying the carry and discards the pending split
+    ///     when the user chooses another entry or solo 2D.
     /// </summary>
     [Fact]
     public void LensSwitch_CarriesTheCameraModeAndSplitAcrossTheReopen()
@@ -37,20 +30,23 @@ public sealed class TravelsLensCarrySourceContractTests
         var pane = CodeLines(SourceContract.ReadAppSource("ClassicWorldMapPane.cs"));
         SourceContract.AssertOrderIgnoringWhitespace(
             SourceContract.Extract(pane, "private void LensChosen(bool lens)", "\n    }\n"),
-            "_gameLens = lens;", "var carry = _lensCarry is { } waiting && _source is { } open",
-            "? waiting with { FromGeneration = open.CurrentGeneration, LeftEntryId = null }",
-            ": CarryFor(_host?.CurrentEntry?.Id);",
+            "_gameLens = lens;", "var shownEntryId = _host?.CurrentEntry?.Id;",
+            "_lensCarry?.ForLensReopen(shownEntryId, _pending?.EntryId, open.CurrentGeneration)",
+            "carry ??= CarryFor(shownEntryId);", "carry is { Split: true } && _host is { IsSplitView: true } host",
+            "TravelsSplitView.ViewFor(carry.EntryId, carry.FromGeneration, host.MapPresentation?.Entry,",
+            "host.Map.ViewState) is { } mapView", "carry = carry with { MapView = mapView };",
             "if (lens)", "FogChosen(true);",
             "FrameChosen(true);", "_ = ReopenForLensAsync(carry);");
         SourceContract.AssertOrderIgnoringWhitespace(
             SourceContract.Extract(pane, "private async Task ReopenForLensAsync(TravelsLensCarry? carry)", "\n    }\n"),
-            "var entryId = _host?.CurrentEntry?.Id;", "await CloseSourceAsync();", "Attach(session);",
+            "var entryId = carry?.EntryId ?? _host?.CurrentEntry?.Id;", "var closing = CloseSourceAsync();", "await closing;", "Attach(session);",
             "_lensCarry = carry is null ? null : carry with { LensOn = _gameLens };",
-            "_resplitEntry = carry is { Split: true } ? carry.EntryId : null;", "SetShown(shown);");
+            "_pendingSplit = carry is { Split: true } ? new TravelsSplitView(carry.EntryId, carry.MapView) : null;",
+            "SetShown(_shown);");
         var close = SourceContract.Extract(pane, "internal Task CloseSourceAsync()", "\n    }\n");
         SourceContract.AssertContainsIgnoringWhitespace("_lensCarry = null;", close);
         SourceContract.AssertContainsIgnoringWhitespace("_originalArtEntry = null;", close);
-        SourceContract.AssertContainsIgnoringWhitespace("_resplitEntry = null;", close);
+        SourceContract.AssertContainsIgnoringWhitespace("_pendingSplit = null;", close);
         SourceContract.AssertOrderIgnoringWhitespace(
             SourceContract.Extract(pane, "private TravelsLensCarry? CarryFor(string? entryId)", "\n    }\n"),
             "_host?.Scene is NativeWorldScenePresenter { IsReady: true } native",
@@ -81,10 +77,10 @@ public sealed class TravelsLensCarrySourceContractTests
             SourceContract.Extract(pane, "private void HostEntryChanged(", "\n    }\n"),
             "if (_pending is null && _host?.CurrentEntry?.Id is { } shown)",
             "!string.Equals(carry.EntryId, shown, StringComparison.Ordinal)", "_lensCarry = null;",
-            "!string.Equals(split, shown, StringComparison.Ordinal)", "_resplitEntry = null;", "SyncFaithful();");
+            "!string.Equals(split.EntryId, shown, StringComparison.Ordinal)", "_pendingSplit = null;", "SyncFaithful();");
         SourceContract.AssertOrderIgnoringWhitespace(
             SourceContract.Extract(pane, "private void HostModeChanged(", "\n    }\n"),
-            "if (_host is { Mode: WorldViewerMode.Map2D, IsSplitView: false })", "_resplitEntry = null;",
+            "if (_host is { Mode: WorldViewerMode.Map2D, IsSplitView: false })", "_pendingSplit = null;",
             "SyncFaithful();");
     }
 
@@ -146,18 +142,20 @@ public sealed class TravelsLensCarrySourceContractTests
         SourceContract.AssertOrderIgnoringWhitespace(
             SourceContract.Extract(pane, "private void WalkPresented(", "\n    }\n"),
             "_walkOpenedMap = state.MapId;",
-            "_resplitEntry = host.IsSplitView ? TravelsWorldIds.Map(state.MapId) : null;",
+            "_pendingSplit = host.IsSplitView ? new TravelsSplitView(TravelsWorldIds.Map(state.MapId)) : null;",
             "_ = SelectAsync(host, TravelsWorldIds.Map(state.MapId), WorldViewerMode.Scene3D);");
         SourceContract.AssertOrderIgnoringWhitespace(
             SourceContract.Extract(pane, "private void ViewChosen(bool faithful)", "\n    }\n"),
-            "_resplitEntry = host.IsSplitView ? TravelsWorldIds.Map(state.MapId) : null;",
+            "_pendingSplit = host.IsSplitView ? new TravelsSplitView(TravelsWorldIds.Map(state.MapId)) : null;",
             "_ = SelectAsync(host, TravelsWorldIds.Map(state.MapId), WorldViewerMode.Scene3D);");
         SourceContract.AssertOrderIgnoringWhitespace(
             SourceContract.Extract(pane, "private void Resplit()", "\n    }\n"),
             "host.Scene is not NativeWorldScenePresenter { IsReady: true } native",
-            "!string.Equals(entry.Id, entryId, StringComparison.Ordinal)",
-            "entry.SourceGeneration != source.CurrentGeneration", "return;", "_resplitEntry = null;",
-            "if (!host.IsSplitView)", "_ = host.TrySetSplitView();");
+            "!string.Equals(entry.Id, split.EntryId, StringComparison.Ordinal)",
+            "entry.SourceGeneration != source.CurrentGeneration", "return;", "_pendingSplit = null;",
+            "if (!host.IsSplitView && !host.TrySetSplitView())", "return;",
+            "TravelsSplitView.ViewFor(split.EntryId, source.CurrentGeneration, host.MapPresentation?.Entry,",
+            "split.MapView) is { } view", "host.Map.TrySetView(view.Center, view.Scale)");
     }
 
     /// <summary>

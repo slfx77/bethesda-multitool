@@ -79,8 +79,72 @@ public sealed class TravelsLensSwitchSourceContractTests
             "_gameLens = lens;", "_ = ReopenForLensAsync(carry);");
         SourceContract.AssertOrderIgnoringWhitespace(
             SourceContract.Extract(pane, "private async Task ReopenForLensAsync(TravelsLensCarry? carry)", "\n    }\n"),
-            "var entryId = _host?.CurrentEntry?.Id;", "await CloseSourceAsync();", "Attach(session);",
-            "_pending = new PendingEntry(entryId, WorldViewerMode.Scene3D, Explicit: true);", "SetShown(shown);");
+            "var entryId = carry?.EntryId ?? _host?.CurrentEntry?.Id;", "var closing = CloseSourceAsync();", "await closing;", "Attach(session);",
+            "_pending = new PendingEntry(entryId, WorldViewerMode.Scene3D, Explicit: true)", "SetShown(_shown);");
+    }
+
+    /// <summary>The focus observer lives until the reopened source and its requested scene have finished.</summary>
+    [Fact]
+    public void LensFocus_ObservesTheAttachedSettingsAndTheRequestedScene()
+    {
+        var pane = CodeLines(SourceContract.ReadAppSource("ClassicWorldMapPane.cs"));
+        SourceContract.AssertOrderIgnoringWhitespace(
+            SourceContract.Extract(pane, "private async Task ReopenForLensAsync(", "\n    }\n"),
+            "using var focus = _viewChoice?.ObserveLensFocus(_travelsSettings, _host?.Scene?.SettingsPanel);",
+            "var closing = CloseSourceAsync();", "focus?.CaptureFallback();", "await closing;", "Attach(session);",
+            "_pending = new PendingEntry(entryId, WorldViewerMode.Scene3D, Explicit: true)",
+            "{ LensFocus = _shown ? focus : null };", "SetShown(_shown);",
+            "if (focus?.Opening is { } opening) { await opening;",
+            "if (focus.Selection is { } selection) { await selection; } }");
+        SourceContract.AssertOrderIgnoringWhitespace(
+            SourceContract.Extract(pane, "private void Open(ClassicWorldSource source)", "\n    }\n"),
+            "if (_pending?.LensFocus is { } focus) { focus.Opening = OpenSourceAsync(host, source); }",
+            "else { _ = OpenSourceAsync(host, source); }");
+        SourceContract.AssertOrderIgnoringWhitespace(
+            SourceContract.Extract(pane, "private void ApplyPendingEntry()", "\n    }\n"),
+            "if (pending.LensFocus is { } focus) { var source = _source;",
+            "focus.Selection = SelectAsync(host, pending.EntryId, pending.Mode, () => focus.RestoreAsync(() =>",
+            "ReferenceEquals(source, _source)", "string.Equals(host.CurrentEntry?.Id, pending.EntryId,",
+            "else { _ = SelectAsync(host, pending.EntryId, pending.Mode); }");
+        SourceContract.AssertContainsIgnoringWhitespace("if (shown && onShown is not null) { await onShown(); }",
+            SourceContract.Extract(pane, "private async Task SelectAsync(", "\n    }\n"));
+    }
+
+    /// <summary>WinUI passes focus and input to the portable rule and retries once after layout.</summary>
+    [Fact]
+    public void LensFocus_ConnectsWinUiFocusToThePortableRule()
+    {
+        var choice = CodeLines(SourceContract.ReadAppSource("ClassicTravelsViewChoice.cs"));
+        SourceContract.AssertOrderIgnoringWhitespace(
+            SourceContract.Extract(choice, "internal LensFocusRequest? ObserveLensFocus(", "\n    }\n"),
+            "FocusManager.GetFocusedElement(root.XamlRoot) as UIElement",
+            "FocusReturnRule.TryBegin<UIElement>(focused, _lens, consumerSettings, sceneSettings,",
+            "VisualTreeHelper.GetParent(element) as UIElement", "new LensFocusRequest(_lens, root, rule)");
+
+        var request = SourceContract.Extract(choice,
+            "internal sealed class LensFocusRequest : IDisposable", "\n    }\n");
+        SourceContract.AssertOrderIgnoringWhitespace(
+            SourceContract.Extract(request, "internal LensFocusRequest(", "\n        }"),
+            "_keyDown = (_, _) => _interrupted = true;",
+            "_pointerPressed = (_, _) => _interrupted = true;",
+            "_root.AddHandler(UIElement.PreviewKeyDownEvent, _keyDown, true);",
+            "_root.AddHandler(UIElement.PointerPressedEvent, _pointerPressed, true);");
+        SourceContract.AssertOrderIgnoringWhitespace(
+            SourceContract.Extract(request, "internal void CaptureFallback()", "\n        }"),
+            "_rule.CaptureFallback(FocusManager.GetFocusedElement(_root.XamlRoot),",
+            "() => FocusManager.FindFirstFocusableElement(_root)");
+        SourceContract.AssertOrderIgnoringWhitespace(
+            SourceContract.Extract(request, "internal async Task RestoreAsync(", "\n        }"),
+            "DispatcherQueuePriority.Low", "await layout.Task;", "if (MayRestore(isCurrent))", "_ = TryFocus();");
+        SourceContract.AssertContainsIgnoringWhitespace(
+            "_rule.MayRestore(FocusManager.GetFocusedElement(xamlRoot), _disposed, _interrupted, isCurrent())",
+            SourceContract.Extract(request, "private bool MayRestore(", "\n        }"));
+        SourceContract.AssertContainsIgnoringWhitespace("_target.Focus(FocusState.Programmatic)",
+            SourceContract.Extract(request, "private bool TryFocus()", "\n        }"));
+        SourceContract.AssertOrderIgnoringWhitespace(
+            SourceContract.Extract(request, "public void Dispose()", "\n        }"),
+            "_root.RemoveHandler(UIElement.PreviewKeyDownEvent, _keyDown);",
+            "_root.RemoveHandler(UIElement.PointerPressedEvent, _pointerPressed);");
     }
 
     /// <summary>

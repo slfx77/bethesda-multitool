@@ -1,6 +1,8 @@
 using System.Numerics;
 using BethesdaMultitool.Core.Modeling.Scene.Travels;
+using Slfx77.Multitool.Core.Maps;
 using Slfx77.Multitool.Core.Presentation;
+using Slfx77.Multitool.Core.Worlds;
 
 namespace BethesdaMultitool.Core.Worlds.Travels;
 
@@ -37,12 +39,41 @@ internal sealed record TravelsLensCarry(
     /// </summary>
     public string? LeftEntryId { get; init; }
 
+    /// <summary>The split map's view before a lens reopen, if its document was on screen.</summary>
+    public MapViewportState? MapView { get; init; }
+
+    /// <summary>Reuses the camera for its mounted entry, or for the pending target of a previous lens reopen.</summary>
+    internal TravelsLensCarry? ForLensReopen(string? shownEntryId, string? pendingEntryId, long generation)
+    {
+        if (!string.Equals(EntryId, shownEntryId, StringComparison.Ordinal) &&
+            (LeftEntryId is not null || !string.Equals(EntryId, pendingEntryId, StringComparison.Ordinal)))
+        {
+            return null;
+        }
+
+        return this with { FromGeneration = generation, LeftEntryId = null };
+    }
+
     /// <summary>
     ///     How far the carried camera's eye and pivot move into the entered scene's frame (D25: 144 units a cell times
     ///     the entered map's layout place less its place in the scene left, <see cref="TravelsHandOff.Translation" />);
     ///     zero for the lens switch.
     /// </summary>
     public Vector3 Translation { get; init; }
+}
+
+/// <summary>A request to reopen the split for an entry. Doorway requests keep the new map's own framing.</summary>
+internal sealed record TravelsSplitView(string EntryId, MapViewportState? MapView = null)
+{
+    /// <summary>Reads a view only when its installed map belongs to the expected entry of the current source.</summary>
+    internal static MapViewportState? ViewFor(string entryId, long generation, WorldEntry? mapEntry,
+        MapViewportState? view)
+    {
+        return mapEntry is not null && mapEntry.SourceGeneration == generation &&
+               string.Equals(mapEntry.Id, entryId, StringComparison.Ordinal)
+            ? view
+            : null;
+    }
 }
 
 /// <summary>What to do with a carry now.</summary>
