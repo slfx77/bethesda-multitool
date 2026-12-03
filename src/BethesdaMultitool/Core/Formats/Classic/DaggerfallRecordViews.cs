@@ -37,6 +37,12 @@ namespace BethesdaMultitool.Core.Formats.Classic;
 ///             diagnostics, references, messages and listing (as code); its header words (Advanced).
 ///         </item>
 ///     </list>
+///     A 1995 demo's <c>DREG</c> and <c>DLOC</c> (they hold <c>RegionTables</c>,
+///     <see cref="DaggerfallRecordSource.BuildDemoRegionRecord" />) take their own views: the region's Z.CFG keys, map
+///     mode, authored world, location types as numbers and its locations as links; a location's table fields,
+///     position, authored map pixel, footprint, buildings, RMB block names and, for the one over the dungeon, the
+///     dungeon's blocks by their stored cells, each linked to its <c>DBLK</c>. Their words beyond the shared ones are
+///     <see cref="DaggerfallRecordWords" />.
 ///     A creature (<c>DCRT</c>) and any other type take the fields list (<see cref="ClassicRecordViews.Generic" />).
 ///     Type names are the record's stored names in words (<see cref="ClassicRecordViewBuilder.SpacedWords" />,
 ///     "Town City"), ours, as FALL.EXE's own words for them were not read.
@@ -58,9 +64,9 @@ internal static class DaggerfallRecordViews
         return record.RecordType switch
         {
             DaggerfallRecordSource.RegionRecordType when domain == DaggerfallRecordSource.RegionDomain
-                => Region(record, links),
+                => IsDemo(record) ? DemoRegion(record, links) : Region(record, links),
             DaggerfallRecordSource.LocationRecordType when domain == DaggerfallRecordSource.LocationDomain
-                => Location(record, links),
+                => IsDemo(record) ? DemoLocation(record, links) : Location(record, links),
             DaggerfallRecordSource.TextRecordType when domain == DaggerfallRecordSource.TextDomain => Text(record),
             DaggerfallRecordSource.BookRecordType when domain == DaggerfallRecordSource.BookDomain => Book(record),
             DaggerfallRecordSource.MeshRecordType when domain == DaggerfallRecordSource.MeshDomain => Mesh(record),
@@ -132,6 +138,215 @@ internal static class DaggerfallRecordViews
         view.Count(ClassicRecordWords.Blocks, "DungeonBlocks");
         view.Count(ClassicRecordWords.Doors, "DungeonDoors");
         return view.Build();
+    }
+
+    /// <summary>Whether a region or location record came from a 1995 demo's region tables.</summary>
+    private static bool IsDemo(GenericEsmRecord record)
+    {
+        return record.Fields.ContainsKey("RegionTables");
+    }
+
+    /// <summary>
+    ///     A 1995 demo's region: its index, a name row saying the tables hold none, the four tables, Z.CFG's keys, the
+    ///     map mode the mapfile key sets, the authored world, its dungeons and its locations by raw type number; then
+    ///     its locations, each linked to its <c>DLOC</c> under its name (or "Location" and its id) with its type.
+    /// </summary>
+    private static RecordDetailModel DemoRegion(GenericEsmRecord record, ClassicRecordLinks links)
+    {
+        var view = new ClassicRecordViewBuilder(record);
+        view.Section(ClassicRecordWords.Region);
+        view.Number(ClassicRecordWords.Index, "RegionIndex");
+        view.Row(ClassicRecordWords.Name, ClassicRecordWords.Get(DaggerfallRecordWords.NoRegionNameValue));
+        view.Text(DaggerfallRecordWords.RegionTables, "RegionTables");
+        var region = ClassicRecordViewBuilder.NumberText(view.Read("ConfigRegion"));
+        var startMap = ClassicRecordViewBuilder.NumberText(view.Read("ConfigStartMap"));
+        var mapFile = view.Read("ConfigMapFile") as string;
+        view.Row(DaggerfallRecordWords.Config, region is null || startMap is null
+            ? null
+            : ClassicRecordWords.Format(DaggerfallRecordWords.ConfigValue, region, startMap,
+                mapFile ?? ClassicRecordWords.Get(ClassicRecordWords.None)));
+        view.Row(DaggerfallRecordWords.MapMode, mapFile switch
+        {
+            null => ClassicRecordWords.Get(DaggerfallRecordWords.ExteriorModeValue),
+            "d" => ClassicRecordWords.Get(DaggerfallRecordWords.DungeonModeValue),
+            _ => ClassicRecordWords.Format(DaggerfallRecordWords.UnknownModeValue, mapFile)
+        });
+        var width = ClassicRecordViewBuilder.NumberText(view.Read("AuthoredWidth"));
+        var height = ClassicRecordViewBuilder.NumberText(view.Read("AuthoredHeight"));
+        view.Row(DaggerfallRecordWords.AuthoredWorld, width is null || height is null
+            ? null
+            : ClassicRecordWords.Format(DaggerfallRecordWords.AuthoredWorldValue, width, height));
+        view.Count(ClassicRecordWords.Dungeons, "Dungeons");
+        view.List(ClassicRecordWords.ByType, TypeItems(view.Read("Types")));
+        view.Section(ClassicRecordWords.Locations);
+        view.ListCount(ClassicRecordWords.Locations, "Locations");
+        view.List(ClassicRecordWords.Locations, links.ChildrenOf(record.FormId)
+            .Select(location => ClassicRecordViewBuilder.Item(DemoLocationLabel(location),
+                location.Fields.GetValueOrDefault("TypeNumber") is { } type
+                    ? ClassicRecordWords.Format(DaggerfallRecordWords.TypeValue,
+                        ClassicRecordViewBuilder.NumberText(type))
+                    : string.Empty,
+                location.FormId))
+            .ToList());
+        return view.Build();
+    }
+
+    /// <summary>
+    ///     A 1995 demo's location: its region (linked), type number, location id and tables, with its table index,
+    ///     serial, MAPTABLE bit 25 and name letter for Advanced; its position (and MAPTABLE's, stored only when it
+    ///     differs from the header's), authored map pixel and MAPINDEX key; its exterior (size, the footprint FALL.EXE
+    ///     enters it within, doors, buildings, building types and the RMB block each slot names, labeled "column,
+    ///     row"); and, over the dungeon, the dungeon (FALL.EXE's name, location id, position, blocks and doors) and its
+    ///     blocks, labeled by their stored cells and linked to their <c>DBLK</c>.
+    /// </summary>
+    private static RecordDetailModel DemoLocation(GenericEsmRecord record, ClassicRecordLinks links)
+    {
+        var view = new ClassicRecordViewBuilder(record);
+        view.Section(ClassicRecordWords.Location);
+        var region = ClassicRecordLinks.ParentOf(BethesdaGame.Daggerfall, record);
+        view.Link(ClassicRecordWords.Region, "Region",
+            region is { } regionId && links.Contains(regionId) ? regionId : null);
+        var type = ClassicRecordViewBuilder.NumberText(view.Read("TypeNumber"));
+        view.Row(ClassicRecordWords.Type, type is null
+            ? null
+            : ClassicRecordWords.Format(DaggerfallRecordWords.TypeValue, type));
+        view.Number(ClassicRecordWords.LocationId, "LocationId");
+        view.Text(DaggerfallRecordWords.RegionTables, "RegionTables");
+        view.Number(DaggerfallRecordWords.TableIndex, "TableIndex", true);
+        view.Number(DaggerfallRecordWords.Serial, "Serial", true);
+        view.Number(DaggerfallRecordWords.TableBit25, "TableBit25", true);
+        view.Text(DaggerfallRecordWords.NameLetter, "NameLetter", true);
+
+        view.Section(ClassicRecordWords.Map);
+        view.Pair(DaggerfallRecordWords.Position, ClassicRecordWords.PointValue, "X", "Z");
+        view.Pair(DaggerfallRecordWords.MapTablePosition, ClassicRecordWords.PointValue, "MapTableX", "MapTableZ");
+        var column = ClassicRecordViewBuilder.NumberText(view.Read("PixelColumn"));
+        var row = ClassicRecordViewBuilder.NumberText(view.Read("PixelRow"));
+        var width = ClassicRecordViewBuilder.NumberText(view.Read("AuthoredWidth"));
+        var height = ClassicRecordViewBuilder.NumberText(view.Read("AuthoredHeight"));
+        view.Row(DaggerfallRecordWords.AuthoredPixel, column is null || row is null || width is null || height is null
+            ? null
+            : ClassicRecordWords.Format(DaggerfallRecordWords.AuthoredPixelValue, column, row, width, height));
+        view.Number(DaggerfallRecordWords.MapIndexKey, "MapIndexKey");
+
+        view.Section(ClassicRecordWords.Exterior);
+        view.Pair(ClassicRecordWords.SizeInBlocks, ClassicRecordWords.SizeValue, "BlocksWide", "BlocksHigh");
+        var x0 = ClassicRecordViewBuilder.NumberText(view.Read("FootprintX0"));
+        var x1 = ClassicRecordViewBuilder.NumberText(view.Read("FootprintX1"));
+        var z0 = ClassicRecordViewBuilder.NumberText(view.Read("FootprintZ0"));
+        var z1 = ClassicRecordViewBuilder.NumberText(view.Read("FootprintZ1"));
+        view.Row(DaggerfallRecordWords.Footprint, x0 is null || x1 is null || z0 is null || z1 is null
+            ? null
+            : ClassicRecordWords.Format(DaggerfallRecordWords.FootprintValue, x0, x1, z0, z1));
+        view.Count(ClassicRecordWords.Doors, "Doors");
+        view.Count(ClassicRecordWords.Buildings, "Buildings");
+        view.List(ClassicRecordWords.ByType, TypeItems(view.Read("BuildingTypes")));
+        _ = view.Read("RmbBlocksShipped");
+        view.List(DaggerfallRecordWords.RmbBlocks, RmbItems(view, record));
+
+        view.Section(ClassicRecordWords.Dungeon);
+        var dungeonName = view.Read("DungeonName") as string;
+        _ = view.Read("DungeonNameStored");
+        view.Row(ClassicRecordWords.Name, dungeonName is null
+            ? null
+            : ClassicRecordWords.Format(DaggerfallRecordWords.NamedByProgramValue, dungeonName));
+        view.Number(ClassicRecordWords.LocationId, "DungeonLocationId");
+        view.Pair(DaggerfallRecordWords.Position, ClassicRecordWords.PointValue, "DungeonX", "DungeonZ");
+        view.Count(ClassicRecordWords.Blocks, "DungeonBlocks");
+        view.Count(ClassicRecordWords.Doors, "DungeonDoors");
+        view.List(ClassicRecordWords.Blocks, DungeonBlockItems(view, links));
+        return view.Build();
+    }
+
+    /// <summary>A 1995 location's label in its region's list: its name, else "Location" and its location id.</summary>
+    private static string DemoLocationLabel(GenericEsmRecord location)
+    {
+        if (!string.IsNullOrEmpty(location.FullName))
+        {
+            return location.FullName;
+        }
+
+        return location.Fields.GetValueOrDefault("LocationId") is { } id
+            ? ClassicRecordWords.Format(DaggerfallRecordWords.UnnamedValue, ClassicRecordViewBuilder.NumberText(id))
+            : location.EditorId ?? string.Empty;
+    }
+
+    /// <summary>A stored raw type summary, "0=19, 6=3": each "Type 0" with its count.</summary>
+    private static List<RecordDetailListItem> TypeItems(object? value)
+    {
+        return ClassicRecordViewBuilder.Pairs(value)
+            .Select(pair => ClassicRecordViewBuilder.Item(
+                ClassicRecordWords.Format(DaggerfallRecordWords.TypeValue, pair.Name), pair.Value))
+            .ToList();
+    }
+
+    /// <summary>
+    ///     A 1995 location's RMB slots (<c>RmbBlock{k}</c>, <c>RmbBlockReason{k}</c>, <c>RmbBlockShipped{k}</c>), each
+    ///     labeled "column, row" (k = row x width + column) and valued with its name, the name "not in this install"
+    ///     when the install does not hold it, or why no name forms.
+    /// </summary>
+    private static List<RecordDetailListItem> RmbItems(ClassicRecordViewBuilder view, GenericEsmRecord record)
+    {
+        var names = view.ReadNumbered("RmbBlock").ToDictionary(static slot => slot.Number, static slot => slot.Text);
+        var reasons = view.ReadNumbered("RmbBlockReason")
+            .ToDictionary(static slot => slot.Number, static slot => slot.Text);
+        var shipped = view.ReadNumbered("RmbBlockShipped").Select(static slot => slot.Number).ToHashSet();
+        var stored = record.Fields.GetValueOrDefault("BlocksWide");
+        var width = ClassicRecordViewBuilder.TryInteger(stored, out var wide) && wide > 0 ? wide : 1;
+        var items = new List<RecordDetailListItem>();
+        foreach (var slot in names.Keys.Concat(reasons.Keys).Distinct().Order())
+        {
+            var label = ClassicRecordWords.Format(ClassicRecordWords.PointValue,
+                (slot % width).ToString(CultureInfo.InvariantCulture),
+                (slot / width).ToString(CultureInfo.InvariantCulture));
+            string value;
+            if (!names.TryGetValue(slot, out var name))
+            {
+                value = reasons[slot];
+            }
+            else
+            {
+                value = shipped.Contains(slot)
+                    ? name
+                    : ClassicRecordWords.Format(DaggerfallRecordWords.NotShippedValue, name);
+            }
+
+            items.Add(ClassicRecordViewBuilder.Item(label, value));
+        }
+
+        return items;
+    }
+
+    /// <summary>
+    ///     A 1995 dungeon's blocks (<c>DungeonBlock{k}</c> and its cell, start and record fields), each labeled by its
+    ///     stored cell "x, z", valued with its name (or "name, start block"), and linked to its <c>DBLK</c> when the
+    ///     load holds it.
+    /// </summary>
+    private static List<RecordDetailListItem> DungeonBlockItems(ClassicRecordViewBuilder view, ClassicRecordLinks links)
+    {
+        var cells = view.ReadNumbered("DungeonBlockCell").ToDictionary(static block => block.Number,
+            static block => block.Text);
+        var starts = view.ReadNumbered("DungeonBlockStart").Select(static block => block.Number).ToHashSet();
+        var targets = new Dictionary<int, uint>();
+        foreach (var (number, _) in view.ReadNumbered("DungeonBlockRecord"))
+        {
+            if (view.Read(string.Create(CultureInfo.InvariantCulture, $"DungeonBlockRecord{number:D2}")) is uint formId)
+            {
+                targets[number] = formId;
+            }
+        }
+
+        var items = new List<RecordDetailListItem>();
+        foreach (var (number, name) in view.ReadNumbered("DungeonBlock"))
+        {
+            var value = starts.Contains(number)
+                ? ClassicRecordWords.Format(DaggerfallRecordWords.StartBlockValue, name)
+                : name;
+            uint? target = targets.TryGetValue(number, out var formId) && links.Contains(formId) ? formId : null;
+            items.Add(ClassicRecordViewBuilder.Item(cells.GetValueOrDefault(number, string.Empty), value, target));
+        }
+
+        return items;
     }
 
     private static RecordDetailModel Text(GenericEsmRecord record)

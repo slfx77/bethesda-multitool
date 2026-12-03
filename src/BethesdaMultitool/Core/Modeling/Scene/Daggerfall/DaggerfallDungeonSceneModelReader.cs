@@ -110,6 +110,45 @@ public sealed class DaggerfallDungeonSceneModelReader : IModelSourceReader, IMod
             throw new InvalidDataException("The input is not a MAPS.BSA dungeon record: " + reason + ".");
         }
 
+        return Compose(item, context, record, null, cancellationToken);
+    }
+
+    /// <summary>
+    ///     Reads a dungeon record the caller already holds, as <see cref="Read" /> reads a parsed one: the record of a
+    ///     1995 demo's MAPDITEM (<see cref="DaggerfallDungeonRecord.TryFromDemo1995" />), whose bytes are not a
+    ///     MAPS.BSA entry. The item names the occurrence the record came from and its companions resolve the blocks;
+    ///     its bytes are not read again.
+    /// </summary>
+    /// <param name="item">The occurrence the record came from.</param>
+    /// <param name="context">The read's context, borrowing the same occurrence.</param>
+    /// <param name="record">The record.</param>
+    /// <param name="textureVariants">
+    ///     The meshes' texture context, or null for retail's lookup from CLIMATE.PAK at the record's origin (the
+    ///     other <c>TextureVariants</c> overload).
+    /// </param>
+    /// <param name="cancellationToken">Cancels the read.</param>
+    /// <returns>The composed document and its census.</returns>
+    internal ModelReadResult ReadRecord(ModelSourceItem item, ModelReadContext context, DaggerfallDungeonRecord record,
+        DaggerfallTextureVariants? textureVariants, CancellationToken cancellationToken)
+    {
+        ArgumentNullException.ThrowIfNull(item);
+        ArgumentNullException.ThrowIfNull(context);
+        ArgumentNullException.ThrowIfNull(record);
+        if (item.Reference != context.Item.Reference || !ReferenceEquals(item.Source, context.Item.Source))
+        {
+            throw new ArgumentException("The reader and context must borrow the same source occurrence.", nameof(item));
+        }
+
+        cancellationToken.ThrowIfCancellationRequested();
+        DaggerfallSceneReading.RequireDaggerfall(context.AppOptions);
+        return Compose(item, DaggerfallSceneReading.WithCancellationAwareResolver(context), record, textureVariants,
+            cancellationToken);
+    }
+
+    /// <summary>Places, composes and censuses a parsed record (the read's body after the record is in hand).</summary>
+    private ModelReadResult Compose(ModelSourceItem item, ModelReadContext context, DaggerfallDungeonRecord record,
+        DaggerfallTextureVariants? textureVariants, CancellationToken cancellationToken)
+    {
         var blocks = DaggerfallSceneBlocks.Place(item, record, context.CompanionResolver, cancellationToken);
         var occurrences = new Dictionary<DaggerfallSceneBlock, ModelSourceItem>();
         foreach (var resolution in blocks.Resolutions)
@@ -131,7 +170,7 @@ public sealed class DaggerfallDungeonSceneModelReader : IModelSourceReader, IMod
         var inputs = new DaggerfallSceneInputs(FormatId, record.Name, record.Sha256, blocks.Placed, false, occurrences)
         {
             Serials = DaggerfallDungeonSerials.Assign(record.RootSerial, blocks),
-            TextureVariants = TextureVariants(item, context, record, cancellationToken)
+            TextureVariants = textureVariants ?? TextureVariants(item, context, record, cancellationToken)
         };
         var (document, resolved) = DaggerfallSceneReading.Read(item, context, _codec, inputs, sceneRows,
             Diagnostics(record, blocks), cancellationToken);

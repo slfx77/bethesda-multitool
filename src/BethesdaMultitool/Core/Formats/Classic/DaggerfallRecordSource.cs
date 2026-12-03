@@ -20,7 +20,10 @@ namespace BethesdaMultitool.Core.Formats.Classic;
 ///     its decoded QBN program, whose places, people, sounds, movies and started quests are named
 ///     from the install's data: <see cref="DaggerfallQuestReferenceIndex" />), one <c>DSND</c> per
 ///     DAGGER.SND sound and one <c>DMUS</c> per MIDI.BSA song. ARCH3D.BSA and DAGGER.SND are read loose, else out of
-///     the 1.0 CD's PACKED.DAT (<c>ClassicPackedArchive</c>).
+///     the 1.0 CD's PACKED.DAT (<c>ClassicPackedArchive</c>). An install with no MAPS.BSA whose loose region tables
+///     read (the 1995 demos, <see cref="Daggerfall1995RegionTables" />) gets one <c>DREG</c> for Z.CFG's region and
+///     one <c>DLOC</c> per MAPTABLE entry instead, each holding the tables' own fields
+///     (<see cref="BuildDemoRegionRecord" />, <see cref="BuildDemoLocationRecord" />).
 /// </summary>
 internal static class DaggerfallRecordSource
 {
@@ -120,6 +123,11 @@ internal static class DaggerfallRecordSource
         // console shows, once per distinct text: both files' "no archive reader opens it" is one line.
         var packedFailures = new SortedSet<string>(StringComparer.Ordinal);
         var maps = PopulateMaps(dataRoot, records, cancellationToken);
+        if (maps is null)
+        {
+            PopulateDemoRegionTables(dataRoot, records, cancellationToken);
+        }
+
         PopulateText(dataRoot, records, cancellationToken);
         PopulateBooks(dataRoot, records, cancellationToken);
         PopulateMeshes(dataRoot, records, packedFailures, cancellationToken);
@@ -484,22 +492,63 @@ internal static class DaggerfallRecordSource
     private static void PopulateLooseBlocks(string dataRoot, RecordCollection records,
         CancellationToken cancellationToken)
     {
-        if (!Directory.Exists(dataRoot))
-        {
-            return;
-        }
-
-        var paths = Directory.EnumerateFiles(dataRoot)
-            .Where(static path => DaggerfallBlocksFile.TypeOf(Path.GetFileName(path)) is DaggerfallBlockType.Rdb
-                or DaggerfallBlockType.Rmb)
-            .OrderBy(static path => Path.GetFileName(path), StringComparer.OrdinalIgnoreCase)
-            .ToList();
+        var paths = LooseBlockPaths(dataRoot);
         for (var i = 0; i < paths.Count; i++)
         {
             cancellationToken.ThrowIfCancellationRequested();
             records.GenericRecords.Add(BuildLooseBlockRecord(i, Path.GetFileName(paths[i]),
                 File.ReadAllBytes(paths[i])));
         }
+    }
+
+    /// <summary>
+    ///     The loose <c>*.RDB</c> and <c>*.RMB</c> files of a data directory in name order, the order whose position
+    ///     is a loose block's identity (<see cref="PopulateLooseBlocks" />); empty when the directory does not exist.
+    /// </summary>
+    private static List<string> LooseBlockPaths(string dataRoot)
+    {
+        if (!Directory.Exists(dataRoot))
+        {
+            return [];
+        }
+
+        return Directory.EnumerateFiles(dataRoot)
+            .Where(static path => DaggerfallBlocksFile.TypeOf(Path.GetFileName(path)) is DaggerfallBlockType.Rdb
+                or DaggerfallBlockType.Rmb)
+            .OrderBy(static path => Path.GetFileName(path), StringComparer.OrdinalIgnoreCase)
+            .ToList();
+    }
+
+    /// <summary>
+    ///     The <c>DBLK</c> FormID of every block an install holds, by name (without regard to case), as
+    ///     <see cref="PopulateBlocks" /> numbers them: BLOCKS.BSA's index when it exists, else the loose file's
+    ///     position in name order (<see cref="LooseBlockPaths" />).
+    /// </summary>
+    /// <param name="dataRoot">The data directory.</param>
+    /// <returns>The FormIDs by block name.</returns>
+    internal static Dictionary<string, uint> BlockFormIds(string dataRoot)
+    {
+        ArgumentNullException.ThrowIfNull(dataRoot);
+        var ids = new Dictionary<string, uint>(StringComparer.OrdinalIgnoreCase);
+        var blocksPath = Path.Combine(dataRoot, DaggerfallBlocksFile.FileName);
+        if (File.Exists(blocksPath))
+        {
+            var blocks = DaggerfallBlocksFile.Open(blocksPath);
+            for (var i = 0; i < blocks.Count; i++)
+            {
+                ids.TryAdd(blocks.Name(i), ClassicFormIdScheme.Compose(BlockDomain, (uint)i));
+            }
+
+            return ids;
+        }
+
+        var paths = LooseBlockPaths(dataRoot);
+        for (var i = 0; i < paths.Count; i++)
+        {
+            ids.TryAdd(Path.GetFileName(paths[i]), ClassicFormIdScheme.Compose(BlockDomain, (uint)i));
+        }
+
+        return ids;
     }
 
     /// <summary>
@@ -662,6 +711,257 @@ internal static class DaggerfallRecordSource
         }
 
         return maps;
+    }
+
+    /// <summary>
+    ///     The 1995 demos' region and location records (an install with no MAPS.BSA): one <c>DREG</c> and one
+    ///     <c>DLOC</c> per MAPTABLE entry from the loose region tables
+    ///     (<see cref="Daggerfall1995RegionTables.TryOpen" />). Tables that are present but do not read log one warning
+    ///     and add nothing; no tables add nothing; a Z.CFG region outside the 62-region table (whose FormIDs
+    ///     <see cref="LocationIndex" /> cannot compose) logs one warning and adds nothing.
+    /// </summary>
+    private static void PopulateDemoRegionTables(string dataRoot, RecordCollection records,
+        CancellationToken cancellationToken)
+    {
+        var tables = Daggerfall1995RegionTables.TryOpen(dataRoot, out var reason);
+        if (tables is null)
+        {
+            if (reason is not null)
+            {
+                Logger.Instance.Warn("Daggerfall records: the region tables do not read: " + reason + ".");
+            }
+
+            return;
+        }
+
+        if (tables.Config.Region >= DaggerfallMapsFile.RegionCount)
+        {
+            Logger.Instance.Warn(string.Create(CultureInfo.InvariantCulture,
+                $"Daggerfall records: Z.CFG's region {tables.Config.Region} is outside the " +
+                $"{DaggerfallMapsFile.RegionCount}-region table, so its tables make no DREG or DLOC record."));
+            return;
+        }
+
+        var blocks = BlockFormIds(dataRoot);
+        records.GenericRecords.Add(BuildDemoRegionRecord(tables));
+        foreach (var exterior in tables.Exteriors)
+        {
+            cancellationToken.ThrowIfCancellationRequested();
+            records.GenericRecords.Add(BuildDemoLocationRecord(tables, exterior, blocks));
+        }
+    }
+
+    /// <summary>
+    ///     Builds the <c>DREG</c> of a 1995 demo's region tables: FormID the region + 1 in <see cref="RegionDomain" />,
+    ///     EditorId <c>REGION058</c>, no name (the tables hold none; FALL.EXE's 74-byte region records are runtime
+    ///     data).
+    ///     <c>RegionTables</c> names the four files (the mark the views tell a 1995 record by), then the region index,
+    ///     Z.CFG's three keys, the location and dungeon counts, the location types as raw numbers with their counts
+    ///     (<c>Types</c>, "0=1, 5=1"), the authored world when it solves (<c>AuthoredWidth</c>, <c>AuthoredHeight</c>)
+    ///     and the dungeons that name no location (<c>OrphanDungeons</c>, only when there are some).
+    /// </summary>
+    /// <param name="tables">The region tables, whose region is below 62.</param>
+    /// <returns>The record.</returns>
+    public static GenericEsmRecord BuildDemoRegionRecord(Daggerfall1995RegionTables tables)
+    {
+        ArgumentNullException.ThrowIfNull(tables);
+        var culture = CultureInfo.InvariantCulture;
+        var region = tables.Config.Region;
+        var fields = new Dictionary<string, object?>(StringComparer.Ordinal)
+        {
+            ["RegionTables"] = string.Join(", ", tables.FileNames),
+            ["RegionIndex"] = region,
+            ["ConfigRegion"] = region,
+            ["ConfigStartMap"] = tables.Config.StartMap
+        };
+        if (tables.Config.MapFile is { } mapFile)
+        {
+            fields["ConfigMapFile"] = new string(mapFile, 1);
+        }
+
+        fields["Locations"] = tables.Exteriors.Count;
+        fields["Dungeons"] = tables.Dungeons.Count;
+        fields["Types"] = string.Join(", ", tables.Exteriors
+            .GroupBy(static exterior => exterior.Table.LocationType)
+            .OrderBy(static group => group.Key)
+            .Select(group => string.Create(culture, $"{group.Key}={group.Count()}")));
+        if (tables.AuthoredWorld is { } world)
+        {
+            fields["AuthoredWidth"] = world.Width;
+            fields["AuthoredHeight"] = world.Height;
+        }
+
+        var orphans = tables.OrphanDungeons().Count;
+        if (orphans > 0)
+        {
+            fields["OrphanDungeons"] = orphans;
+        }
+
+        return new GenericEsmRecord
+        {
+            FormId = ClassicFormIdScheme.Compose(RegionDomain, (uint)region + 1),
+            RecordType = RegionRecordType,
+            EditorId = string.Create(culture, $"REGION{region:D3}"),
+            FullName = null,
+            Fields = fields
+        };
+    }
+
+    /// <summary>
+    ///     Builds the <c>DLOC</c> of one 1995 exterior: FormID <see cref="LocationIndex" />(region, table index) in
+    ///     <see cref="LocationDomain" />, so its region links as a retail location's does; EditorId
+    ///     <c>058_Westtale</c>, or <c>058_LOCATION1005</c> for a nameless one; its name or none. Fields in the tables'
+    ///     own terms: where it is stored (<c>RegionTables</c>), its region, table index, location id and serial, its
+    ///     raw type number, MAPTABLE bit 25 and name letter; its header X and Z (and MAPTABLE's when they differ), the
+    ///     footprint FALL.EXE enters it within (exclusive bounds), its authored map pixel and world, its MAPINDEX key;
+    ///     its block grid, doors and buildings, the building types as raw numbers with their counts; per RMB slot k
+    ///     (row x W + column) the name FALL.EXE forms (<c>RmbBlock{k}</c>) or why none forms
+    ///     (<c>RmbBlockReason{k}</c>), whether the install holds it (<c>RmbBlockShipped{k}</c>, only when it does) and
+    ///     the count held (<c>RmbBlocksShipped</c>); and, for the exterior holding a dungeon
+    ///     (<see cref="Daggerfall1995RegionTables.DungeonUnder" />), the dungeon: FALL.EXE's name, the stored one, its
+    ///     location id, position, blocks and doors, and per block k its name, its stored cell, its start flag (only
+    ///     when set) and the <c>DBLK</c> FormID of the block the install holds.
+    /// </summary>
+    /// <param name="tables">The region tables, whose region is below 62.</param>
+    /// <param name="exterior">One of their exteriors.</param>
+    /// <param name="blockFormIds">The install's block FormIDs by name (<see cref="BlockFormIds" />).</param>
+    /// <returns>The record.</returns>
+    public static GenericEsmRecord BuildDemoLocationRecord(Daggerfall1995RegionTables tables,
+        Daggerfall1995Exterior exterior, IReadOnlyDictionary<string, uint> blockFormIds)
+    {
+        ArgumentNullException.ThrowIfNull(tables);
+        ArgumentNullException.ThrowIfNull(exterior);
+        ArgumentNullException.ThrowIfNull(blockFormIds);
+        var culture = CultureInfo.InvariantCulture;
+        var region = tables.Config.Region;
+        var header = exterior.Header;
+        var table = exterior.Table;
+        var storedOffset = exterior.RecordOffset - 4L * tables.Exteriors.Count;
+        var fields = new Dictionary<string, object?>(StringComparer.Ordinal)
+        {
+            ["RegionTables"] = string.Create(culture,
+                $"{tables.MapTableName} entry {exterior.TableIndex}, {tables.MapPItemName} record " +
+                $"{exterior.TableIndex} at byte {exterior.RecordOffset} (stored offset {storedOffset})"),
+            ["Region"] = region,
+            ["TableIndex"] = exterior.TableIndex,
+            ["LocationId"] = (int)header.LocationId,
+            ["Serial"] = (int)(header.Serial & 0xFFFF),
+            ["TypeNumber"] = table.LocationType,
+            ["TableBit25"] = table.Bit25 ? 1 : 0,
+            ["NameLetter"] = LetterText((byte)exterior.NameLetter),
+            ["X"] = header.X,
+            ["Z"] = header.Z
+        };
+        if (table.X != header.X || table.Z != header.Z)
+        {
+            fields["MapTableX"] = table.X;
+            fields["MapTableZ"] = table.Z;
+        }
+
+        const int blockUnits = Daggerfall1995RegionTables.ExteriorBlockUnits;
+        fields["FootprintX0"] = table.X - blockUnits;
+        fields["FootprintX1"] = table.X + (table.BlocksWide + 1) * blockUnits;
+        fields["FootprintZ0"] = table.Z - blockUnits;
+        fields["FootprintZ1"] = table.Z + (table.BlocksHigh + 1) * blockUnits;
+        if (tables.AuthoredPixel(exterior) is { } pixel && tables.AuthoredWorld is { } world)
+        {
+            fields["PixelColumn"] = pixel.Column;
+            fields["PixelRow"] = pixel.Row;
+            fields["AuthoredWidth"] = world.Width;
+            fields["AuthoredHeight"] = world.Height;
+        }
+
+        if (exterior.MapIndexKey is { } key)
+        {
+            fields["MapIndexKey"] = key;
+        }
+
+        fields["BlocksWide"] = (int)header.Width;
+        fields["BlocksHigh"] = (int)header.Height;
+        fields["Doors"] = exterior.DoorCount;
+        fields["Buildings"] = exterior.Buildings.Count;
+        if (exterior.Buildings.Count > 0)
+        {
+            fields["BuildingTypes"] = string.Join(", ", exterior.Buildings
+                .GroupBy(static building => building.Type)
+                .OrderByDescending(static group => group.Count())
+                .ThenBy(static group => group.Key)
+                .Select(group => string.Create(culture, $"{group.Key}={group.Count()}")));
+        }
+
+        var shipped = 0;
+        for (var k = 0; k < exterior.RmbBlocks.Count; k++)
+        {
+            var slot = exterior.RmbBlocks[k];
+            if (slot.Name is { } blockName)
+            {
+                fields[string.Create(culture, $"RmbBlock{k:D2}")] = blockName;
+                if (blockFormIds.ContainsKey(blockName))
+                {
+                    fields[string.Create(culture, $"RmbBlockShipped{k:D2}")] = true;
+                    shipped++;
+                }
+            }
+            else
+            {
+                fields[string.Create(culture, $"RmbBlockReason{k:D2}")] = slot.Reason;
+            }
+        }
+
+        fields["RmbBlocksShipped"] = shipped;
+        if (tables.DungeonUnder(exterior.TableIndex) is { } dungeon)
+        {
+            AddDemoDungeon(fields, dungeon, blockFormIds);
+        }
+
+        var name = header.Name;
+        return new GenericEsmRecord
+        {
+            FormId = ClassicFormIdScheme.Compose(LocationDomain, LocationIndex(region, exterior.TableIndex)),
+            RecordType = LocationRecordType,
+            EditorId = ClassicRecordNaming.ToEditorId(name.Length > 0
+                ? string.Create(culture, $"{region:D3}_{name}")
+                : string.Create(culture, $"{region:D3}_LOCATION{header.LocationId}")),
+            FullName = name.Length > 0 ? name : null,
+            Fields = fields
+        };
+    }
+
+    /// <summary>A 1995 dungeon's fields, on the location record that holds it.</summary>
+    private static void AddDemoDungeon(Dictionary<string, object?> fields, Daggerfall1995Dungeon dungeon,
+        IReadOnlyDictionary<string, uint> blockFormIds)
+    {
+        var culture = CultureInfo.InvariantCulture;
+        fields["DungeonName"] = Daggerfall1995RegionTables.DungeonName;
+        fields["DungeonNameStored"] = dungeon.Header.Name;
+        fields["DungeonLocationId"] = (int)dungeon.Header.LocationId;
+        fields["DungeonX"] = dungeon.Header.X;
+        fields["DungeonZ"] = dungeon.Header.Z;
+        fields["DungeonBlocks"] = dungeon.Blocks.Count;
+        fields["DungeonDoors"] = dungeon.DoorCount;
+        for (var k = 0; k < dungeon.Blocks.Count; k++)
+        {
+            var block = dungeon.Blocks[k];
+            fields[string.Create(culture, $"DungeonBlock{k:D2}")] = block.Name.Name ?? block.Name.Reason;
+            fields[string.Create(culture, $"DungeonBlockCell{k:D2}")] = string.Create(culture, $"{block.X}, {block.Z}");
+            if (block.StartFlag)
+            {
+                fields[string.Create(culture, $"DungeonBlockStart{k:D2}")] = true;
+            }
+
+            if (block.Name.Name is { } blockName && blockFormIds.TryGetValue(blockName, out var formId))
+            {
+                fields[string.Create(culture, $"DungeonBlockRecord{k:D2}")] = formId;
+            }
+        }
+    }
+
+    /// <summary>A name letter's low byte as its character, or as hex when it is no printable character.</summary>
+    private static string LetterText(byte letter)
+    {
+        return letter is > 0x20 and < 0x7F
+            ? new string((char)letter, 1)
+            : "0x" + letter.ToString("X2", CultureInfo.InvariantCulture);
     }
 
     private static void PopulateText(string dataRoot, RecordCollection records, CancellationToken cancellationToken)

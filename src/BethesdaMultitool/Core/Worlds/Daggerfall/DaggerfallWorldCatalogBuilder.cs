@@ -57,6 +57,13 @@ namespace BethesdaMultitool.Core.Worlds.Daggerfall;
 ///         catalog). No entry exists for a block that holds no location (opening any world-map pixel needs a Shared
 ///         change, owner call S3). Retail: 15,251 wildernesses, the catalog 50,048 entries.
 ///     </para>
+///     <para>
+///         <b>The 1995 demos</b> (DF95-REGION-TABLES). An install with no MAPS.BSA whose loose region tables read
+///         (<see cref="Daggerfall1995RegionTables" />) gets <see cref="BuildDemoRegionTables" />: the world map with no
+///         place, its region with no view (its places sit on the map-pixel world the tables were authored on), each
+///         exterior as the region's child with no view (no 1995 exterior is drawn), and under the exterior holding it
+///         the dungeon with both views, built by the retail dungeon pipeline from the loose RDB files.
+///     </para>
 /// </remarks>
 internal static class DaggerfallWorldCatalogBuilder
 {
@@ -126,10 +133,10 @@ internal static class DaggerfallWorldCatalogBuilder
     }
 
     /// <summary>
-    ///     The catalog of an install that ships no MAPS.BSA (the 1995 demos, owner decision D2 of DF-DEMO-DETECT): the
-    ///     world map entry alone, its detail saying why it holds no region and no place; no region, location, exterior,
-    ///     dungeon or wilderness entry (the demo FALL.EXE's region table and the pre-release MAPTABLE.058 layout are
-    ///     unread).
+    ///     The catalog of an install that ships no MAPS.BSA and whose loose region tables are absent or do not read
+    ///     (decision D2 of DF-DEMO-DETECT; a 1995 demo whose tables read takes <see cref="BuildDemoRegionTables" />):
+    ///     the world map entry alone, its detail saying why it holds no region and no place; no region, location,
+    ///     exterior, dungeon or wilderness entry.
     /// </summary>
     /// <param name="generation">The source generation the entry carries.</param>
     /// <param name="mapsReason">Why there is no place (no MAPS.BSA, and what the install holds instead).</param>
@@ -153,6 +160,258 @@ internal static class DaggerfallWorldCatalogBuilder
         var documents = new Dictionary<string, DaggerfallWorldDocument>(StringComparer.Ordinal) { [world.Id] = world };
         return new DaggerfallWorldCatalogResult(new WorldCatalog(generation, groups, [entry]), targets, documents,
             DaggerfallMapsFile.None, null, NoBlocksReason);
+    }
+
+    /// <summary>
+    ///     The catalog of a 1995 demo whose loose region tables read (DF95-REGION-TABLES; see the type remarks).
+    ///     Groups: World map and Regions. Entries in order: the world map (no place on it;
+    ///     <paramref name="mapsReason" /> says why); the region, <c>daggerfall/region/R</c>, with no view; each
+    ///     exterior in MAPTABLE order,
+    ///     <c>daggerfall/location/R/I</c>, labeled by its name or "Location" and its id, kind exterior, the region's
+    ///     child, with no view (its RMB blocks do not ship, or BMT does not draw a 1995 exterior), no world-map pixel;
+    ///     and under the exterior holding it (<see cref="Daggerfall1995RegionTables.DungeonUnder" />) the dungeon,
+    ///     <c>daggerfall/location/R/I/dungeon</c>, with both views unless it uses no block or
+    ///     <see cref="DaggerfallDungeonRecord.TryFromDemo1995" /> refuses it. A dungeon naming no exterior is counted
+    ///     in the region's detail and not listed. No wilderness: no WOODS.WLD ships.
+    /// </summary>
+    /// <param name="generation">The source generation every entry carries.</param>
+    /// <param name="tables">The region tables.</param>
+    /// <param name="mapsReason">Why the world map holds no place (no MAPS.BSA, and the authored world).</param>
+    /// <param name="blockShips">Whether the install holds a block of a given name.</param>
+    /// <returns>The catalog and its targets, over <see cref="DaggerfallMapsFile.None" />.</returns>
+    public static DaggerfallWorldCatalogResult BuildDemoRegionTables(long generation, Daggerfall1995RegionTables tables,
+        string mapsReason, Func<string, bool> blockShips)
+    {
+        ArgumentNullException.ThrowIfNull(tables);
+        ArgumentException.ThrowIfNullOrWhiteSpace(mapsReason);
+        ArgumentNullException.ThrowIfNull(blockShips);
+        var culture = CultureInfo.InvariantCulture;
+        var region = tables.Config.Region;
+        var groups = new List<WorldCatalogGroup>
+        {
+            new(DaggerfallWorldIds.WorldGroup, WorldGroupLabel),
+            new(DaggerfallWorldIds.RegionsGroup, RegionsGroupLabel)
+        };
+        var entries = new List<WorldEntry>();
+        var targets = new Dictionary<string, DaggerfallWorldTarget>(StringComparer.Ordinal);
+        var documents = new Dictionary<string, DaggerfallWorldDocument>(StringComparer.Ordinal);
+        var world = DaggerfallWorldDocument.World;
+        documents.Add(world.Id, world);
+        Add(new WorldEntry(DaggerfallWorldIds.World, WorldLabel, WorldEntryKind.Wilderness,
+            DaggerfallWorldIds.WorldGroup, WorldCapabilities.Map2D, generation)
+        {
+            Detail = "CLIMATE.PAK, POLITIC.PAK: no place on this map, " + mapsReason,
+            ContentCount = 0,
+            Coordinates = DaggerfallWorldFrame.WorldCoordinates
+        }, world, null);
+
+        var regionId = DaggerfallWorldIds.Region(region);
+        var regionReason = DemoRegionReason(tables);
+        Add(new WorldEntry(regionId, string.Create(culture, $"Region {region}"), WorldEntryKind.Zone,
+            DaggerfallWorldIds.RegionsGroup, WorldCapabilities.None, generation)
+        {
+            Detail = DemoRegionDetail(tables),
+            ContentCount = tables.Exteriors.Count,
+            UnavailableReason = regionReason
+        }, null, regionReason);
+
+        foreach (var exterior in tables.Exteriors)
+        {
+            var locationId = DaggerfallWorldIds.Location(region, exterior.TableIndex);
+            var label = DemoLocationLabel(exterior);
+            var reason = DemoExteriorReason(exterior, blockShips);
+            Add(new WorldEntry(locationId, label, WorldEntryKind.Exterior, DaggerfallWorldIds.RegionsGroup,
+                WorldCapabilities.None, generation)
+            {
+                ParentId = regionId,
+                Detail = DemoLocationDetail(region, exterior, label),
+                ContentCount = exterior.Header.Width * exterior.Header.Height,
+                UnavailableReason = reason
+            }, null, reason);
+            if (tables.DungeonUnder(exterior.TableIndex) is { } dungeon)
+            {
+                AddDemoDungeon(region, exterior.TableIndex, locationId, tables, dungeon);
+            }
+        }
+
+        return new DaggerfallWorldCatalogResult(new WorldCatalog(generation, groups, entries), targets, documents,
+            DaggerfallMapsFile.None, null, NoBlocksReason);
+
+        void Add(WorldEntry entry, DaggerfallWorldDocument? document, string? reason)
+        {
+            entries.Add(entry);
+            targets.Add(entry.Id, new DaggerfallWorldTarget(entry.Id, document, reason));
+        }
+
+        void AddDemoDungeon(int regionIndex, int tableIndex, string parentId, Daggerfall1995RegionTables source,
+            Daggerfall1995Dungeon dungeon)
+        {
+            var id = DaggerfallWorldIds.Dungeon(regionIndex, tableIndex);
+            var detail = DemoDungeonDetail(source, dungeon);
+            string? reason = dungeon.Blocks.Count == 0 ? DaggerfallDungeonSceneModelProbe.EmptyReason : null;
+            DaggerfallDungeonRecord? record = null;
+            if (reason is null && !DaggerfallDungeonRecord.TryFromDemo1995(dungeon, out record, out var refusal))
+            {
+                reason = refusal + ", so the dungeon scene reader cannot place it";
+            }
+
+            if (reason is not null || record is null)
+            {
+                Add(new WorldEntry(id, DungeonLabel, WorldEntryKind.Interior, DaggerfallWorldIds.RegionsGroup,
+                    WorldCapabilities.None, generation)
+                {
+                    ParentId = parentId,
+                    Detail = detail,
+                    UnavailableReason = reason
+                }, null, reason);
+                return;
+            }
+
+            var document = new DaggerfallWorldDocument(id, DaggerfallWorldDocumentKind.Dungeon, regionIndex, tableIndex,
+                Daggerfall1995RegionTables.DungeonName + " (dungeon)");
+            documents.Add(document.Id, document);
+            var cells = DaggerfallWorldFrame.BlocksBounds(record.Blocks.Select(static block => ((int)block.X,
+                (int)block.Z)));
+            MapRectangle? frame = cells is { } box
+                ? new MapRectangle(box.X - DungeonFramePadding, box.Y - DungeonFramePadding,
+                    box.Width + 2 * DungeonFramePadding, box.Height + 2 * DungeonFramePadding)
+                : null;
+            Add(new WorldEntry(id, DungeonLabel, WorldEntryKind.Interior, DaggerfallWorldIds.RegionsGroup,
+                WorldCapabilities.Map2D | WorldCapabilities.Scene3D, generation)
+            {
+                ParentId = parentId,
+                Detail = detail,
+                ContentCount = record.Blocks.Count,
+                Coordinates = DaggerfallWorldFrame.DungeonCoordinates(document.Id),
+                DefaultFrame = frame
+            }, document, null);
+        }
+    }
+
+    /// <summary>
+    ///     A 1995 region's no-view reason: its places sit on the map-pixel world the tables were authored on
+    ///     (<see cref="Daggerfall1995RegionTables.AuthoredWorld" />), not on the install's world map.
+    /// </summary>
+    /// <param name="tables">The region tables.</param>
+    /// <returns>The reason.</returns>
+    public static string DemoRegionReason(Daggerfall1995RegionTables tables)
+    {
+        ArgumentNullException.ThrowIfNull(tables);
+        var count = tables.Exteriors.Count;
+        var places = count == 1 ? "its 1 location sits" : string.Create(CultureInfo.InvariantCulture,
+            $"its {count} locations sit");
+        return tables.AuthoredWorld is { } world
+            ? string.Create(CultureInfo.InvariantCulture,
+                $"{places} on the {world.Width} x {world.Height} map-pixel world the tables were authored on, not on " +
+                $"this install's world map")
+            : places + " on a world their MAPINDEX keys do not size, not on this install's world map";
+    }
+
+    /// <summary>
+    ///     A 1995 exterior's no-view reason: none of its RMB blocks ships (one named, or the count, the distinct names
+    ///     sorted and four of them shown), or, when one does, that BMT does not draw a 1995 exterior (its layout, block
+    ///     (r, c) at X + 4,096 c and Z + 4,096 r, is not built).
+    /// </summary>
+    /// <param name="exterior">The exterior.</param>
+    /// <param name="blockShips">Whether the install holds a block of a given name.</param>
+    /// <returns>The reason.</returns>
+    public static string DemoExteriorReason(Daggerfall1995Exterior exterior, Func<string, bool> blockShips)
+    {
+        ArgumentNullException.ThrowIfNull(exterior);
+        ArgumentNullException.ThrowIfNull(blockShips);
+        var culture = CultureInfo.InvariantCulture;
+        var names = exterior.RmbBlocks.Where(static block => block.Name is not null).Select(static block => block.Name!)
+            .Distinct(StringComparer.OrdinalIgnoreCase).Order(StringComparer.Ordinal).ToList();
+        if (names.Any(blockShips))
+        {
+            return "BMT does not draw a 1995 exterior";
+        }
+
+        if (names.Count == 0)
+        {
+            var first = exterior.RmbBlocks.Select(static block => block.Reason)
+                .FirstOrDefault(static why => why is not null);
+            return string.Create(culture,
+                $"none of its {exterior.RmbBlocks.Count} RMB block slots names a block ({first ?? "an empty grid"})");
+        }
+
+        if (exterior.RmbBlocks.Count == 1)
+        {
+            return "its RMB block " + names[0] + " is not in this install";
+        }
+
+        var shown = string.Join(", ", names.Take(4)) + (names.Count > 4 ? ", ..." : string.Empty);
+        return string.Create(culture,
+            $"none of its {exterior.RmbBlocks.Count} RMB blocks is in this install ({names.Count} distinct: {shown})");
+    }
+
+    /// <summary>A 1995 location's label: its stored name, or "Location" and its location id.</summary>
+    /// <param name="exterior">The exterior.</param>
+    /// <returns>The label.</returns>
+    public static string DemoLocationLabel(Daggerfall1995Exterior exterior)
+    {
+        ArgumentNullException.ThrowIfNull(exterior);
+        var name = exterior.Header.Name;
+        return name.Length > 0
+            ? name
+            : string.Create(CultureInfo.InvariantCulture, $"Location {exterior.Header.LocationId}");
+    }
+
+    /// <summary>
+    ///     A 1995 region's detail: its locations and dungeons, its DREG FormID (a region below 62, as the records hold
+    ///     it), and the map mode its Z.CFG sets.
+    /// </summary>
+    private static string DemoRegionDetail(Daggerfall1995RegionTables tables)
+    {
+        var culture = CultureInfo.InvariantCulture;
+        var region = tables.Config.Region;
+        var record = region < DaggerfallMapsFile.RegionCount
+            ? ", DREG " + DaggerfallWorldLegend.Hex(DaggerfallWorldLegend.RegionFormId(region))
+            : string.Empty;
+        var withDungeon = tables.Exteriors.Count(exterior => tables.DungeonUnder(exterior.TableIndex) is not null);
+        var mode = tables.Config.MapFile switch
+        {
+            'd' => string.Create(culture, $"Z.CFG mapfile d: FALL.EXE reads {tables.MapDItemName} only"),
+            null => string.Create(culture,
+                $"Z.CFG names no mapfile: FALL.EXE reads {tables.MapIndexName}, {tables.MapTableName} and " +
+                $"{tables.MapPItemName}"),
+            { } other => string.Create(culture, $"Z.CFG mapfile {other}: its mode was not read")
+        };
+        var orphans = tables.OrphanDungeons().Count;
+        var orphanText = orphans == 0
+            ? string.Empty
+            : string.Create(culture, $"; {orphans} {tables.MapDItemName} dungeon(s) name no location of it");
+        return string.Create(culture,
+            $"{tables.MapTableName}: {tables.Exteriors.Count} locations, {withDungeon} with a dungeon{record}; " +
+            $"{mode}{orphanText}");
+    }
+
+    /// <summary>A 1995 location's detail: its label, type, block grid, location id and DLOC FormID.</summary>
+    private static string DemoLocationDetail(int region, Daggerfall1995Exterior exterior, string label)
+    {
+        var culture = CultureInfo.InvariantCulture;
+        var record = region < DaggerfallMapsFile.RegionCount
+            ? ", DLOC " + DaggerfallWorldLegend.Hex(DaggerfallWorldLegend.FormId(region, exterior.TableIndex))
+            : string.Empty;
+        return string.Create(culture,
+            $"{label}: type {exterior.Table.LocationType}, {exterior.Header.Width} x {exterior.Header.Height} RMB " +
+            $"blocks, location id {exterior.Header.LocationId}{record}");
+    }
+
+    /// <summary>A 1995 dungeon's detail: FALL.EXE's name, its blocks, its start block and the stored name.</summary>
+    private static string DemoDungeonDetail(Daggerfall1995RegionTables tables, Daggerfall1995Dungeon dungeon)
+    {
+        var culture = CultureInfo.InvariantCulture;
+        var start = dungeon.Blocks.Where(static block => block.StartFlag).Select(static block => block.Name.Name)
+            .FirstOrDefault(static name => name is not null);
+        var startText = start is null ? string.Empty : ", start " + start;
+        var stored = dungeon.Header.Name;
+        var storedText = stored.Length == 0
+            ? tables.MapDItemName + " stores no name"
+            : tables.MapDItemName + " stores the name " + stored;
+        return string.Create(culture,
+            $"{Daggerfall1995RegionTables.DungeonName}: {dungeon.Blocks.Count} RDB blocks{startText}; FALL.EXE names " +
+            $"it, {storedText}");
     }
 
     /// <summary>Why a location's exterior opens nothing, or null when it offers both views (see the type remarks).</summary>

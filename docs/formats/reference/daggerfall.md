@@ -142,23 +142,28 @@ another reference file (the table in CLAUDE.md lists them).
 #     exteriors read 231 there, 27 of 27). The wilderness is refused (owner decision D5): each is listed with no view
 #     and "the wilderness is FALL.EXE 1.07's terrain build over the 1,000 x 500 WOODS.WLD; this install's WOODS.WLD
 #     declares 28 x 25, which is not modeled" (the header read only), and DaggerfallWildernessLevel.Load refuses a
-#     WOODS.WLD of another size. The 1995 demos (owner decision D2): the world map alone, their retail-shaped 1,001 x
-#     500 CLIMATE.PAK and POLITIC.PAK over (-1, 0, 1,001, 500), no WOODS.WLD, no place: the locations layer reads
-#     "Locations: none, the install holds no MAPS.BSA; MAPDITEM.058, MAPINDEX.058, MAPPITEM.058, MAPTABLE.058 are a
-#     pre-release layout BMT does not read" (DaggerfallWorldInstall.TryLocateData takes a detected root's ARENA2 without
-#     MAPS.BSA; Locate keeps refusing it for the CLI top views and the actor pictures, so a 1995 creature tile still
-#     gives the misleading reason "holds no ARENA2\MAPS.BSA", left for the actors cell). Loose blocks (owner decision
-#     D3): without BLOCKS.BSA every loose *.RDB and *.RMB of ARENA2 is a DBLK, in name order, Source "loose", one that
-#     does not parse keeping its size and DecodeError. Records (measure/demo_records.json and readers.json, read-only
-#     Python; DMSH is the archive's record count, every 1995 record of which DF1995-TEXTURES parsed): 1995-10 DTXT
-#     1,756, DBOK 18, DQST 5, DSND 103, DBLK 5, DMSH 192, DCRT 35 (2,114); 1995-11-9 1,798, 23, 2, 103, 5, 252, 14
-#     (2,197); DAGDEMO DREG 62, DLOC 27, DTXT 1,404, DBOK 91, DQST 29, DSND 459, DBLK 213, DMSH 10,251, DCRT 42, DMUS
-#     131, DVID 4 (12,713); DAGLITE 62, 1, 1,411, 91, 0, 459, 21, 231, 6, 2, 1 (2,285). Not done: the pre-release
-#     MAPTABLE.058 layout (so no 1995 DREG or DLOC), decoding the 1995 QBNs, the demo wilderness, XMI songs as DMUS, FLC
-#     movies as DVID. A region table opens its region only as a MAPS.BSA entry (its layer the archive, or a MAPS.BSA
-#     segment in its path; decided without a read): a loose MAPTABLE.058, MAPPITEM.058 or MAPDITEM.058 opens nothing
+#     WOODS.WLD of another size. The 1995 demos (owner decision D2): the world map, their retail-shaped 1,001 x 500
+#     CLIMATE.PAK and POLITIC.PAK over (-1, 0, 1,001, 500), no WOODS.WLD, no place: the locations layer reads
+#     "Locations: none, the install holds no MAPS.BSA; the region 58 tables place their 6 locations on a 10 x 10
+#     map-pixel world, not on this map" (since DF95-REGION-TABLES, THE 1995 REGION TABLES below; before it the loose
+#     tables were named "a pre-release layout BMT does not read") (DaggerfallWorldInstall.TryLocateData takes a detected
+#     root's ARENA2 without MAPS.BSA; Locate keeps refusing it for the CLI top views and the actor pictures, so a 1995
+#     creature tile still gives the misleading reason "holds no ARENA2\MAPS.BSA", left for the actors cell). Loose
+#     blocks (owner decision D3): without BLOCKS.BSA every loose *.RDB and *.RMB of ARENA2 is a DBLK, in name order,
+#     Source "loose", one that does not parse keeping its size and DecodeError. Records (measure/demo_records.json and
+#     readers.json, read-only Python; DMSH is the archive's record count, every 1995 record of which DF1995-TEXTURES
+#     parsed): 1995-10 DTXT 1,756, DBOK 18, DQST 5, DSND 103, DBLK 5, DMSH 192, DCRT 35 (2,114); 1995-11-9 1,798, 23, 2,
+#     103, 5, 252, 14 (2,197); since DF95-REGION-TABLES both also DREG 1 and DLOC 6 (2,121 and 2,204); DAGDEMO DREG 62,
+#     DLOC 27, DTXT 1,404, DBOK 91, DQST 29, DSND 459, DBLK 213, DMSH 10,251, DCRT 42, DMUS 131, DVID 4 (12,713);
+#     DAGLITE 62, 1, 1,411, 91, 0, 459, 21, 231, 6, 2, 1 (2,285). Not done: decoding the 1995 QBNs, the demo wilderness,
+#     XMI songs as DMUS, FLC movies as DVID, the 1995 exteriors' views (no RMB ships), their world-map places (an open
+#     question for the review page), the CLI top view of Jagadha (DaggerfallWorldInstall.Locate still refuses the
+#     demos). A region table opens its region only as a MAPS.BSA entry (its layer the archive, or a MAPS.BSA segment in
+#     its path; decided without a read): a loose MAPTABLE.058, MAPPITEM.058 or MAPDITEM.058 opens nothing
 #     (DaggerfallWorldDocumentSource.EntryForLayeredAsset, DF-MAPTABLE-LOOSE; before it Assets offered
-#     daggerfall/region/58, which the 1995 catalog does not list). Capture
+#     daggerfall/region/58, which the 1995 catalog then did not list; since DF95-REGION-TABLES the catalog lists it with
+#     no view and the loose tables still open nothing, whether they should name it being an open question for the review
+#     page; ClassicWorldAssetEntryRetailTests expects that miss). Capture
 #     receipts hash each marker file once: on retail MAPS.BSA|TEXT.RSC and MAPS.BSA|FALL.EXE both resolve to MAPS.BSA,
 #     still two records (ClassicCaptureMarkers). Tests: DaggerfallRegionTableAssetTests, ClassicGameLocatorTests,
 #     ClassicSourceProbeTests, GameSourceResolverTests,
@@ -166,6 +171,51 @@ another reference file (the table in CLAUDE.md lists them).
 #     DaggerfallMapsFileTests, DaggerfallRmbClimatePakCellTests, DaggerfallDeclaredWorldTests,
 #     DaggerfallDemoRecordSourceTests, ClassicMeshPreviewSourceArenaFormArch3DTests (default suite) and
 #     DaggerfallDemoInstallRetailTests (opt-in). Not opened in the app.
+#   ⚑ THE 1995 REGION TABLES (DF95-REGION-TABLES, 2026-12-02; TestOutput/format-census-20261202/reads/
+#     df-1995-map-tables: READ.md and verify/VERIFY.md, VERIFIED WITH CORRECTIONS 26b, 59b, 67b, 98a; the package's
+#     design TestOutput/matrix-plan-20261116/DF95-REGION-TABLES/design/DESIGN.md). Both demos ship MAPTABLE, MAPINDEX,
+#     MAPPITEM and MAPDITEM .058 (md5-identical between them) and an empty MAPITEMS.058 no program opens.
+#     Daggerfall1995RegionTables reads them as FALL.EXE 1995-10 and 1995-11-9 read them, separate from
+#     DaggerfallMapsFile (the retail layout), opened from the loose ARENA2 only when there is no MAPS.BSA. Z.CFG beside
+#     ARENA2 (DAGGER.BAT runs "fall.exe z.cfg"; parsed at 0x14D43) names the region (58: the %03d suffix) and startMap
+#     (0); its mapfile d sets dungeon mode, in which FALL.EXE reads MAPDITEM only (MAPTABLE, MAPINDEX and MAPPITEM are
+#     dead data under the shipped Z.CFG). All little-endian, no magic: MAPTABLE a u32 count and two u32 words an entry
+#     (X bits 0..24, bit 25 set and unread, type bits 26..31 with no live reader; Z bits 0..23, W bits 24..27, H bits
+#     28..31; a location is entered within X - 4,096 < x < X + (W + 1) x 4,096, the same on Z); MAPINDEX a u32 count and
+#     VARIABLE records, an i32 key and u16 indices ended by 0xFFFF (6 + 2n bytes: the demos hold n = 1 everywhere, so a
+#     fixed 8-byte stride also tiles them and only the code shows it); MAPPITEM count x u32 offsets from count x 4, a
+#     record a u32 door count, 6 bytes a door, the 112-byte header (X +7, Z +15, table index +27, serial u32 +31 =
+#     location id << 16 | serial, name +71 to its NUL, W +95, H +96, type +97, buildings i16 +102), 26 bytes a building,
+#     a u16 name letter and three W x H arrays; MAPDITEM a u32 count, 8 bytes an entry (u32 offset from the table's end,
+#     u16, u16 exterior location id), a record a door count, doors, the header (dungeon: u16 +39 = 1, u16 +41 = 1002), a
+#     10-byte dungeon header (+3 the block count, 12) and 4-byte blocks (i8 x, i8 z, u16 word). Each file must tile in
+#     order to its end, else it is refused naming the file and the failed equation; so is a MAPTABLE of more than 65,535
+#     entries, more than u16 MAPINDEX indices below their 0xFFFF end can name. The MAPINDEX key is ((Ztop - Z) >> 15) x
+#     Wpx + (X >> 15): the six keys solve uniquely to a 10 x 10 map-pixel world, not the shipped 1,001 x 500 PAKs, so no
+#     place goes on the world map (an open question for the review page). Names: an RMB slot's template from a 40-row
+#     table (row 37 THEF where retail's 45 rows say THIE; the TEMP variant branch is DEAD, so a TEMP block takes the
+#     plain digits: Westtale's slot 13 is TEMPAA00.RMB where retail's rule writes TEMPAAP0); an RDB block's letter
+#     "NWLAB"[(word >> 11) & 7]. ⚠ TRAP: an N block takes the counter byte startMap set and increments it
+#     (0x64B52..0x64B57), every other letter takes 0, and the word's bits 0..9 are never read: retail's NWLSBM namer
+#     over the same words asks N0000000.RDB four times. FALL.EXE names the dungeon Jagadha (0x580E9 copies it from
+#     0xB8E31); the record stores no name. ⚠ The 1995 dungeon rows run -Z: FALL.EXE 1995 offsets a block by +2,048 x and
+#     -2,048 z (its quarters at 0x64C92..0x64CF3, its object parser 0x64F8F; 1995-11-9 0x650C9 and 0x6555A the same;
+#     read by this package's design as R1 to R5 and confirmed at the instruction level by the package review: 1995-10
+#     0x64B52/0x64B57, 0x64CDB, 0x65331; 1995-11-9 0x650F4/0x650F9, 0x65287, 0x65934; the look's corridor check is the
+#     visual confirmation) where retail adds +2,048 z, so a stored (x, z) is the retail cell (x, -z); adding it as
+#     retail does lays Jagadha backwards (N0000000 and N0000001 swap places, and so do N0000002 and N0000003). Records:
+#     one DREG (REGION058, no name: FALL.EXE's 74-byte region records are runtime data) and six DLOC (0x113A0000 to
+#     0x113A0005; Westtale and Warborne named, four "Location" and their id; type numbers raw, the 1995 values unnamed),
+#     location 1002 carrying Jagadha's twelve blocks, each linked to the loose DBLK record; labeled views through
+#     DaggerfallRecordWords (a location whose header X or Z differs from its MAPTABLE entry's also shows MAPTABLE's
+#     position; no demo location does). Maps: the catalog lists region 58 (no view), its six locations (no view: no RMB
+#     block ships) and, under location 1002, Jagadha in 2D and 3D, built by the retail dungeon pipeline from
+#     DaggerfallDungeonRecord.TryFromDemo1995 (a 10-byte dungeon header, the block count as the slot capacity, the
+#     MAPDITEM offset 12, an A block refused) through the classic companions, which resolve each 1995 name to the loose
+#     RDB file; its texture context is the one each loose RDB draws with alone (Assumed: the 1995 dungeon texture choice
+#     was not read). Tests: Daggerfall1995RegionTablesTests, Daggerfall1995RegionRecordsTests,
+#     DaggerfallDungeon1995RecordTests, Daggerfall1995WorldCatalogTests (default suite) and
+#     Daggerfall1995RegionTablesRetailTests (opt-in). Not opened in the app.
 ```
 
 ## Notes that followed `sprite info` in the command list

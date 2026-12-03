@@ -22,7 +22,9 @@ namespace BethesdaMultitool.Tests.Core.Formats.Classic;
 ///     the 28 x 25 world by the five agreements of <c>measure/demo_world.json</c> (27 of 27 and 1 of 1; none at 1,000 x
 ///     500); that its catalog lists the measured entries (<c>measure/demo_catalog.json</c>: 27 and 1 exteriors with a
 ///     non-empty grid, 7 and 1 dungeons with used slots; <c>measure/demo_blocks.json</c>: 96 of 96 and 1 of 1 exterior
-///     slots resolved); and that the 1995 demos' world map shows their two overlays and no place. Near miss, the base:
+///     slots resolved); and that the 1995 demos' world map shows their two overlays and no place. Since
+///     DF95-REGION-TABLES the 1995 demos also hold one DREG and six DLOC from their region 58 tables (2,121 and 2,204
+///     records) and their catalog lists region 58, its six locations and the dungeon Jagadha. Near miss, the base:
 ///     the 1995 demos were nobody's install and the 1996 demos' places sat on rows 478 to 497 of a 1,000 x 500 frame.
 /// </summary>
 [Collection(SequentialIntegrationGroup.Name)]
@@ -74,8 +76,8 @@ public sealed class DaggerfallDemoInstallRetailTests
     /// <param name="songs">DMUS.</param>
     /// <param name="movies">DVID.</param>
     [Theory]
-    [InlineData("1995-10, PC - Demo)", "", 1756, 18, 5, 103, 5, 192, 35, 0, 0, 0, 0)]
-    [InlineData("1995-11-9, PC - Demo)", "Game", 1798, 23, 2, 103, 5, 252, 14, 0, 0, 0, 0)]
+    [InlineData("1995-10, PC - Demo)", "", 1756, 18, 5, 103, 5, 192, 35, 1, 6, 0, 0)]
+    [InlineData("1995-11-9, PC - Demo)", "Game", 1798, 23, 2, 103, 5, 252, 14, 1, 6, 0, 0)]
     [InlineData("1996-10-21, PC - Demo)", @"Dag\DAGDEMO", 1404, 91, 29, 459, 213, 10251, 42, 62, 27, 131, 4)]
     [InlineData("1996-11-27, PC - Demo)", "DAGLITE", 1411, 91, 0, 459, 21, 231, 6, 62, 1, 2, 1)]
     public async Task EachDemo_SynthesizesTheMeasuredRecords(string build, string root, int text, int books,
@@ -199,9 +201,10 @@ public sealed class DaggerfallDemoInstallRetailTests
     }
 
     /// <summary>
-    ///     The 1995 demos (owner decision D2): the world map alone, the two retail-sized overlays drawn over
-    ///     (-1, 0, 1,001, 500), no WOODS.WLD, no place, and the locations layer naming MAPS.BSA's absence and the loose
-    ///     pre-release tables.
+    ///     The 1995 demos (owner decision D2): the world map, the two retail-sized overlays drawn over
+    ///     (-1, 0, 1,001, 500), no WOODS.WLD, no place, and the locations layer naming MAPS.BSA's absence and the
+    ///     10 x 10 world the region 58 tables were authored on (DF95-REGION-TABLES); the catalog's other eight entries
+    ///     are region 58, its six locations and the dungeon Jagadha.
     /// </summary>
     /// <param name="root">The demo's install root under Sample.</param>
     [Theory]
@@ -218,14 +221,15 @@ public sealed class DaggerfallDemoInstallRetailTests
         var catalog = await source.LoadCatalogAsync(token);
         var map = await source.LoadWorldMapAsync(token);
 
-        Assert.Equal(DaggerfallWorldIds.World, Assert.Single(catalog.Entries).Id);
+        Assert.Equal(9, catalog.Entries.Count);
+        Assert.Equal(DaggerfallWorldIds.World, catalog.Entries[0].Id);
         var layers = map.Document.Layers;
         Assert.Empty(layers[0].Rasters);
         Assert.Equal(DaggerfallWorldFrame.OverlayBounds, Assert.Single(layers[1].Rasters).Bounds);
         Assert.Equal(DaggerfallWorldFrame.OverlayBounds, Assert.Single(layers[2].Rasters).Bounds);
         Assert.Empty(layers[3].Markers);
-        Assert.Equal("Locations: none, the install holds no MAPS.BSA; MAPDITEM.058, MAPINDEX.058, MAPPITEM.058, " +
-                     "MAPTABLE.058 are a pre-release layout BMT does not read", layers[3].Label);
+        Assert.Equal("Locations: none, the install holds no MAPS.BSA; the region 58 tables place their 6 locations " +
+                     "on a 10 x 10 map-pixel world, not on this map", layers[3].Label);
     }
 
     /// <summary>
