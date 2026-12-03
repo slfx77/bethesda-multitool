@@ -32,6 +32,18 @@ namespace BethesdaMultitool.Core.Formats.Classic;
 ///         <see cref="FirstDomain" /> and <see cref="LastDomain" /> keep naming the zone and pack domains only.
 ///     </para>
 ///     <para>
+///         <b>The catalog families</b> (after every family above, so their order is unchanged): one <c>SDEF</c> per
+///         <c>entities.txt</c> row in <see cref="DefinitionDomain" /> (<c>0x79</c>), the index the row's id, and one
+///         <c>SPRD</c> per <c>products.dat</c> record in <see cref="ProductDomain" /> (<c>0x7A</c>), the index the
+///         product's id (<see cref="ShadowkeyDefinitionRecords" />); one <c>SSND</c> per sound slot that a
+///         <c>&lt;zone&gt;_sounds.txt</c> or <c>menu_sounds.txt</c> names a file for, in <see cref="SoundDomain" />
+///         (<c>0x7B</c>), the index the slot (<see cref="ShadowkeySoundRecords" />). Retail: 735, 279 and 49 (measured
+///         2026-12-02 by reading the rows of <c>entities.txt</c> and of the 22 sound lists; 279 is the product parser's
+///         retail count, ShadowkeyPackRetailTests). A zone's own sound
+///         list adds its sound fields to its <c>SZON</c>, and a script that calls <c>PlaySound</c> gets a <c>Sounds</c>
+///         field on its <c>SSIM</c>.
+///     </para>
+///     <para>
 ///         <b>Domain budget — the deliberate choice.</b> Four domains are reserved and six families
 ///         want one. The zone-scoped families take <c>0x48–0x4A</c> and the two global packs share
 ///         <c>0x4B</c>:
@@ -123,6 +135,24 @@ internal static class ShadowkeyRecordSource
     /// </summary>
     public const byte StringDomain = 0x78;
 
+    /// <summary>
+    ///     Domain byte for <c>SDEF</c> (one row of <c>entities.txt</c>); the index is the row's id. It lies outside
+    ///     <see cref="FirstDomain" /> to <see cref="LastDomain" />.
+    /// </summary>
+    public const byte DefinitionDomain = 0x79;
+
+    /// <summary>
+    ///     Domain byte for <c>SPRD</c> (one record of <c>products.dat</c>); the index is the product's id, which is the
+    ///     <c>entities.txt</c> id of what it sells. It lies outside <see cref="FirstDomain" /> to <see cref="LastDomain" />.
+    /// </summary>
+    public const byte ProductDomain = 0x7A;
+
+    /// <summary>
+    ///     Domain byte for <c>SSND</c> (one sound slot that a sound list names a file for); the index is the slot. It lies
+    ///     outside <see cref="FirstDomain" /> to <see cref="LastDomain" />.
+    /// </summary>
+    public const byte SoundDomain = 0x7B;
+
     /// <summary>One zone: its counts, palette facts and its lock/path tables inline.</summary>
     public const string ZoneRecordType = "SZON";
 
@@ -150,6 +180,15 @@ internal static class ShadowkeyRecordSource
     /// <summary>One menu script: its members as its text builds them, with their items and effects.</summary>
     public const string MenuRecordType = "SMNU";
 
+    /// <summary>One row of <c>entities.txt</c>: an entity definition, placed or not.</summary>
+    public const string DefinitionRecordType = "SDEF";
+
+    /// <summary>One record of <c>products.dat</c>: a shop product, joined to its <c>entities.txt</c> row.</summary>
+    public const string ProductRecordType = "SPRD";
+
+    /// <summary>One sound slot the sound lists name a file for, with the lists and the script calls that name it.</summary>
+    public const string SoundRecordType = "SSND";
+
     /// <summary>Bits of the 24-bit index a zone-scoped record spends on its zone's stem hash.</summary>
     public const int StemHashBits = 12;
 
@@ -158,6 +197,9 @@ internal static class ShadowkeyRecordSource
 
     /// <summary>Bits left for a row index under <see cref="ZoneTableDomain" /> once the family bit is taken.</summary>
     public const int ZoneTableIndexBits = 11;
+
+    /// <summary>The stem of the front end's sound list, <c>menu_sounds.txt</c>.</summary>
+    public const string MenuSoundStem = "menu";
 
     /// <summary>Bits of the 24-bit index an <c>SZON</c> spends on its stem hash.</summary>
     private const int ZoneHashBits = 24;
@@ -173,6 +215,8 @@ internal static class ShadowkeyRecordSource
     private const string ModelIndexName = "models.idx";
     private const string ModelPackName = "models.huge";
     private const string SpritePackName = "global.spr";
+    private const string ProductsTableName = "products.dat";
+    private const string SoundListSuffix = "_sounds.txt";
     private const string ZoneExtension = ".zon";
 
     /// <summary>
@@ -215,6 +259,41 @@ internal static class ShadowkeyRecordSource
         ArgumentNullException.ThrowIfNull(stem);
         ArgumentOutOfRangeException.ThrowIfNegative(index);
         return ClassicFormIdScheme.Compose(ZoneTableDomain, ZoneTableIndex(stem, index, false, "trigger rectangle"));
+    }
+
+    /// <summary>The FormID of an <c>entities.txt</c> row's <c>SDEF</c> record: the row's id in <see cref="DefinitionDomain" />.</summary>
+    /// <param name="id">The row's id.</param>
+    /// <returns>The FormID.</returns>
+    /// <exception cref="InvalidDataException">The id is past the 24-bit FormID index.</exception>
+    public static uint DefinitionFormId(uint id)
+    {
+        if (id > ClassicFormIdScheme.MaxIndex)
+        {
+            throw new InvalidDataException(string.Create(CultureInfo.InvariantCulture,
+                $"'{EntitiesTableName}': id {id} is past the 24-bit FormID index; refused rather than renumbered."));
+        }
+
+        return ClassicFormIdScheme.Compose(DefinitionDomain, id);
+    }
+
+    /// <summary>The FormID of a <c>products.dat</c> record's <c>SPRD</c> record: the product's id in <see cref="ProductDomain" />.</summary>
+    /// <param name="id">The product's id (a u16, so it always fits the index).</param>
+    /// <returns>The FormID.</returns>
+    public static uint ProductFormId(int id)
+    {
+        ArgumentOutOfRangeException.ThrowIfNegative(id);
+        ArgumentOutOfRangeException.ThrowIfGreaterThan(id, ushort.MaxValue);
+        return ClassicFormIdScheme.Compose(ProductDomain, (uint)id);
+    }
+
+    /// <summary>The FormID of a sound slot's <c>SSND</c> record: the slot in <see cref="SoundDomain" />.</summary>
+    /// <param name="slot">The slot (below <see cref="ShadowkeySoundList.MaximumSlots" /> for any list that parses).</param>
+    /// <returns>The FormID.</returns>
+    public static uint SoundFormId(int slot)
+    {
+        ArgumentOutOfRangeException.ThrowIfNegative(slot);
+        ArgumentOutOfRangeException.ThrowIfGreaterThan((uint)slot, ClassicFormIdScheme.MaxIndex);
+        return ClassicFormIdScheme.Compose(SoundDomain, (uint)slot);
     }
 
     /// <summary>
@@ -262,7 +341,8 @@ internal static class ShadowkeyRecordSource
         var tables = new InstallTables
         {
             Entities = ReadEntityTable(install, root),
-            Models = ReadModelTable(install, root, ModelsTableName)
+            Models = ReadModelTable(install, root, ModelsTableName),
+            Files = RelativeFiles(entries, root)
         };
 
         var seen = new Dictionary<uint, string>();
@@ -270,6 +350,13 @@ internal static class ShadowkeyRecordSource
         {
             cancellationToken.ThrowIfCancellationRequested();
             PopulateZone(install, root, stem, tables, records, seen, cancellationToken);
+        }
+
+        // The front end's list, after the zones' (6r51.app holds the stem "menu" beside the list's pattern).
+        if (!zones.Contains(MenuSoundStem, StringComparer.OrdinalIgnoreCase) &&
+            ReadSoundList(install, root, MenuSoundStem) is { } menuSounds)
+        {
+            tables.SoundLists.Add(new ShadowkeySoundListFile(MenuSoundStem, menuSounds));
         }
 
         PopulatePacks(install, root, tables, records, seen, cancellationToken);
@@ -280,20 +367,49 @@ internal static class ShadowkeyRecordSource
             Add(records, seen, record);
         }
 
+        var english = strings.Count == 0 ? null : ShadowkeyStringRecords.TextsOf(strings);
+
         var scripts = ShadowkeyScriptInventory.FromEntries(
             entries, root, ShadowkeyScriptInventory.MaximumScriptFiles, cancellationToken);
         var parsed = new List<ShadowkeyParsedScript>(scripts.Count);
-        foreach (var record in ShadowkeyScriptRecords.Build(
-                     install, scripts, tables.ScriptRows, ShadowkeyScriptInventory.MaximumScriptBytes,
-                     ShadowkeyScriptRecords.MaximumSourceBytes, parsed, cancellationToken))
+        var scriptRecords = ShadowkeyScriptRecords.Build(
+            install, scripts, tables.ScriptRows, ShadowkeyScriptInventory.MaximumScriptBytes,
+            ShadowkeyScriptRecords.MaximumSourceBytes, parsed, cancellationToken);
+        var sounds = new ShadowkeySoundCatalog(tables.SoundLists, tables.Files);
+        var soundCalls = ShadowkeySoundRecords.PlaySoundCalls(parsed, cancellationToken);
+        foreach (var record in ShadowkeySoundRecords.WithScriptSounds(scriptRecords, soundCalls, sounds))
         {
             Add(records, seen, record);
         }
 
         var keys = scripts.Select(static script => script.Key).ToHashSet(StringComparer.Ordinal);
-        var context = new ShadowkeyMenuContext(
-            parsed, keys, strings.Count == 0 ? null : ShadowkeyStringRecords.TextsOf(strings), zones, tables.ScriptRows);
+        var context = new ShadowkeyMenuContext(parsed, keys, english, zones, tables.ScriptRows);
         foreach (var record in ShadowkeyMenuRecords.Build(context, cancellationToken))
+        {
+            Add(records, seen, record);
+        }
+
+        // The catalog families come last, so every family above keeps its place in the record order.
+        var products = ReadProductTable(install, root, english?.Length ?? 0);
+        if (tables.Entities is { } entities)
+        {
+            foreach (var record in ShadowkeyDefinitionRecords.BuildDefinitions(
+                         entities, tables.Models, products, english, keys, tables.Placements, cancellationToken))
+            {
+                Add(records, seen, record);
+            }
+        }
+
+        if (products is not null)
+        {
+            foreach (var record in ShadowkeyDefinitionRecords.BuildProducts(
+                         products, tables.Entities, english, cancellationToken))
+            {
+                Add(records, seen, record);
+            }
+        }
+
+        foreach (var record in ShadowkeySoundRecords.Build(sounds, soundCalls, cancellationToken))
         {
             Add(records, seen, record);
         }
@@ -386,6 +502,13 @@ internal static class ShadowkeyRecordSource
         var zoneModels = ReadModelTable(install, root, stem + "_models.txt");
         var spriteSlots = ReadSpriteList(install, root, stem + "_sprites.txt");
 
+        // Like the model and sprite lists, a zone without a sound list is not counted as missing.
+        var soundList = ReadSoundList(install, root, stem);
+        if (soundList is not null)
+        {
+            tables.SoundLists.Add(new ShadowkeySoundListFile(stem, soundList));
+        }
+
         // .sta exists for azra alone and is deliberately NOT counted as missing anywhere else.
         var stateRecords = install.TryReadAllBytes(Combine(root, stem + ".sta")) is { } sta
             ? ShadowkeyZoneFiles.ParseSta(sta, stem + ".sta").Entities.Count
@@ -393,10 +516,11 @@ internal static class ShadowkeyRecordSource
 
         tables.CountResidency(zoneModels, spriteSlots);
         tables.CountScriptRows(stem, placements);
+        tables.CountPlacements(stem, placements);
 
         Add(records, seen, BuildZoneRecord(
             stem, triggers, locks, paths, surfaces, placements.Count, map, textures, paletteBytes,
-            zoneModels, spriteSlots, stateRecords, missing));
+            zoneModels, spriteSlots, soundList, tables.Files, stateRecords, missing));
 
         for (var i = 0; i < triggers.Count; i++)
         {
@@ -425,8 +549,9 @@ internal static class ShadowkeyRecordSource
 
     /// <summary>
     ///     The zone record: every count the per-zone set yields, the map header and palette facts,
-    ///     and the two tables too small to deserve a family of their own — 59 lock rows and 7 paths
-    ///     across the whole retail install — carried inline.
+    ///     the two tables too small to deserve a family of their own — 59 lock rows and 7 paths
+    ///     across the whole retail install — carried inline, and the zone's sound list
+    ///     (<see cref="ShadowkeySoundRecords.AddZoneFields" />).
     /// </summary>
     private static GenericEsmRecord BuildZoneRecord(
         string stem,
@@ -440,6 +565,8 @@ internal static class ShadowkeyRecordSource
         byte[]? paletteBytes,
         ShadowkeyModelTable? zoneModels,
         List<int>? spriteSlots,
+        ShadowkeySoundList? soundList,
+        IReadOnlySet<string> files,
         int? stateRecords,
         List<string> missing)
     {
@@ -489,6 +616,11 @@ internal static class ShadowkeyRecordSource
         if (spriteSlots is not null)
         {
             fields["SpriteSlotsListed"] = spriteSlots.Count;
+        }
+
+        if (soundList is not null)
+        {
+            ShadowkeySoundRecords.AddZoneFields(fields, soundList, files);
         }
 
         if (locks.Count > 0)
@@ -930,6 +1062,44 @@ internal static class ShadowkeyRecordSource
     }
 
     /// <summary>
+    ///     Reads <c>products.dat</c>, or null when the install ships none. With a positive
+    ///     <paramref name="stringCount" /> every record's name and description ids are checked against the English table
+    ///     (<see cref="ShadowkeyProductTable.Parse" />); a present file that does not parse stops the load.
+    /// </summary>
+    private static ShadowkeyProductTable? ReadProductTable(IGameFileSystem install, string root, int stringCount)
+    {
+        var bytes = install.TryReadAllBytes(Combine(root, ProductsTableName));
+        return bytes is null ? null : ShadowkeyProductTable.Parse(bytes, ProductsTableName, stringCount);
+    }
+
+    /// <summary>
+    ///     Reads <c>&lt;stem&gt;_sounds.txt</c> (<see cref="ShadowkeySoundList" />), or null when the install ships none; a
+    ///     present list with a malformed row stops the load, as <c>entities.txt</c> does.
+    /// </summary>
+    private static ShadowkeySoundList? ReadSoundList(IGameFileSystem install, string root, string stem)
+    {
+        var fileName = stem + SoundListSuffix;
+        var bytes = install.TryReadAllBytes(Combine(root, fileName));
+        return bytes is null ? null : ShadowkeySoundList.Parse(bytes, fileName);
+    }
+
+    /// <summary>The listed files below <paramref name="root" />, as relative <c>\</c>-separated paths compared without case.</summary>
+    private static HashSet<string> RelativeFiles(IReadOnlyList<GameFileEntry> entries, string root)
+    {
+        var prefix = root.Length == 0 ? string.Empty : root + "\\";
+        var files = new HashSet<string>(StringComparer.OrdinalIgnoreCase);
+        foreach (var entry in entries)
+        {
+            if (entry.Path.StartsWith(prefix, StringComparison.OrdinalIgnoreCase))
+            {
+                files.Add(entry.Path[prefix.Length..]);
+            }
+        }
+
+        return files;
+    }
+
+    /// <summary>
     ///     Reads a <c>&lt;zone&gt;_sprites.txt</c>: one <c>global.spr</c> slot per line and nothing
     ///     else. No binary field of the zone set indexes this manifest — it is reached from the
     ///     scripts — so there is no grammar to enforce and a line that is not a number is skipped
@@ -1023,6 +1193,15 @@ internal static class ShadowkeyRecordSource
         /// <summary>The global <c>models.txt</c>, used when a zone ships no residency list of its own.</summary>
         public ShadowkeyModelTable? Models { get; init; }
 
+        /// <summary>The listed files below the application directory: relative <c>\</c> paths, compared without case.</summary>
+        public IReadOnlySet<string> Files { get; init; } = new HashSet<string>(StringComparer.OrdinalIgnoreCase);
+
+        /// <summary>The sound lists read, in visit order: the zones by stem, then <c>menu</c>.</summary>
+        public List<ShadowkeySoundListFile> SoundLists { get; } = [];
+
+        /// <summary>Per <c>entities.txt</c> id, the zones whose <c>.ent</c> rows name it and how many rows each, in visit order.</summary>
+        public Dictionary<uint, List<ShadowkeyPlacementZoneRows>> Placements { get; } = new();
+
         /// <summary>Mesh slot to the number of zones whose model list marks it resident.</summary>
         public Dictionary<int, int> MeshZoneCounts { get; } = new();
 
@@ -1059,6 +1238,27 @@ internal static class ShadowkeyRecordSource
                 }
 
                 zones.Add(new ShadowkeyScriptZoneRows(stem, rows));
+            }
+        }
+
+        /// <summary>Folds one zone's <c>.ent</c> rows, every one, into <see cref="Placements" /> by the id each names.</summary>
+        public void CountPlacements(string stem, IReadOnlyList<ShadowkeyEntity> placements)
+        {
+            var counts = new Dictionary<uint, int>();
+            foreach (var placement in placements)
+            {
+                counts[placement.EntityId] = counts.GetValueOrDefault(placement.EntityId) + 1;
+            }
+
+            foreach (var (id, rows) in counts)
+            {
+                if (!Placements.TryGetValue(id, out var zones))
+                {
+                    zones = [];
+                    Placements.Add(id, zones);
+                }
+
+                zones.Add(new ShadowkeyPlacementZoneRows(stem, rows));
             }
         }
 

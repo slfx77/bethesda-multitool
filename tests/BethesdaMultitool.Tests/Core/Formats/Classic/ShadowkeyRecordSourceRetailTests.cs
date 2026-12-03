@@ -40,7 +40,10 @@ public sealed class ShadowkeyRecordSourceRetailTests
         ["SSPR"] = 0x4B,
         ["STXT"] = 0x78,
         ["SSIM"] = 0x76,
-        ["SMNU"] = 0x77
+        ["SMNU"] = 0x77,
+        ["SDEF"] = 0x79,
+        ["SPRD"] = 0x7A,
+        ["SSND"] = 0x7B
     };
 
     [Fact]
@@ -66,10 +69,16 @@ public sealed class ShadowkeyRecordSourceRetailTests
         Assert.Equal(1535, Count(records, ShadowkeyRecordSource.ScriptRecordType));
 
         // One menu record per script that adds an item, is named by a script or calls the menu widgets (measured
-        // 2026-11-17: 517; TestOutput/mobile-20261111/SK-DIALOGUE/measure/menu-totals.txt line 19); 15,499 in all is
-        // 14,982 and 517 (Inferred).
+        // 2026-11-17: 517; TestOutput/mobile-20261111/SK-DIALOGUE/measure/menu-totals.txt line 19).
         Assert.Equal(517, Count(records, ShadowkeyRecordSource.MenuRecordType));
-        Assert.Equal(15499, records.Count);
+
+        // The catalog families (2026-12-02): one definition per entities.txt row (735, counted by reading the file),
+        // one product per products.dat record (279, ShadowkeyPackRetailTests) and one sound per slot the 22 sound lists
+        // name a file for (49, read row by row). 15,499 before them, 16,562 in all (Inferred: the sum).
+        Assert.Equal(735, Count(records, ShadowkeyRecordSource.DefinitionRecordType));
+        Assert.Equal(279, Count(records, ShadowkeyRecordSource.ProductRecordType));
+        Assert.Equal(49, Count(records, ShadowkeyRecordSource.SoundRecordType));
+        Assert.Equal(16562, records.Count);
 
         // The whole point of the "fail loudly rather than renumber" contract: no two records of any
         // family, in any domain, share an id.
@@ -77,6 +86,13 @@ public sealed class ShadowkeyRecordSourceRetailTests
 
         // Each type in its one domain: a range widened to admit 0x78 would also admit the other games' domains between.
         Assert.All(records, r => Assert.Equal(ExpectedDomains[r.RecordType], ClassicFormIdScheme.DomainOf(r.FormId)));
+
+        // The new families' EditorIDs (Entity, Product, Sound and digits) equal no other record's, ignoring case.
+        var catalog = records.Where(static r => r.RecordType is "SDEF" or "SPRD" or "SSND")
+            .Select(static r => r.EditorId!).ToHashSet(StringComparer.OrdinalIgnoreCase);
+        Assert.Equal(735 + 279 + 49, catalog.Count);
+        Assert.DoesNotContain(records, r => r.RecordType is not ("SDEF" or "SPRD" or "SSND") &&
+                                            r.EditorId is { } editorId && catalog.Contains(editorId));
     }
 
     [Fact]
