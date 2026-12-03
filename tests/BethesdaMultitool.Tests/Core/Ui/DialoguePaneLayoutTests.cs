@@ -15,8 +15,9 @@ public sealed class DialoguePaneLayoutTests
     ///     The voice panel only for Morrowind, Oblivion, Fallout 3, New Vegas or Skyrim WITH a voice source (the
     ///     review's note: a memory dump or a plugin without its data has no empty column). Near miss: the game alone
     ///     deciding. Morrowind since MW-XBOX-VOICE (its voiced INFOs play; HEAD had no panel for it), Oblivion since
-    ///     the speech lane's voice panel, Battlespire since BS-DIALOGUE-SPRITE (its talker's clips and voice). Control:
-    ///     Fallout Tactics, whose mission speech the tab does not play, has none.
+    ///     the speech lane's voice panel, Battlespire since BS-DIALOGUE-SPRITE (its talker's clips and voice), Fallout
+    ///     Tactics since TAC-SPEAKER-PICTURE (a Windowed row's speaker portrait and voice). Control: Fallout 2, whose
+    ///     conversations the tab does not voice, has none.
     /// </summary>
     [Fact]
     public void Speech_needs_the_game_and_a_voice_source()
@@ -31,7 +32,9 @@ public sealed class DialoguePaneLayoutTests
         Assert.False(DialoguePaneLayout.HasSpeech(BethesdaGame.Morrowind, hasVoiceSource: false));
         Assert.True(DialoguePaneLayout.HasSpeech(BethesdaGame.Battlespire, hasVoiceSource: true));
         Assert.False(DialoguePaneLayout.HasSpeech(BethesdaGame.Battlespire, hasVoiceSource: false));
-        Assert.False(DialoguePaneLayout.HasSpeech(BethesdaGame.FalloutTactics, hasVoiceSource: true));
+        Assert.True(DialoguePaneLayout.HasSpeech(BethesdaGame.FalloutTactics, hasVoiceSource: true));
+        Assert.False(DialoguePaneLayout.HasSpeech(BethesdaGame.FalloutTactics, hasVoiceSource: false));
+        Assert.False(DialoguePaneLayout.HasSpeech(BethesdaGame.Fallout2, hasVoiceSource: true));
         Assert.False(DialoguePaneLayout.HasSpeech(null, hasVoiceSource: true));
     }
 

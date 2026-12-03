@@ -14,7 +14,8 @@ namespace BethesdaMultitool.Tests.Core.EsmView.Dialogue;
 ///     fixture's SK set and WAVES.BSA beside GAMEDATA holding SK1A11.WAV (1 s). A voiced step gives its file, its bytes
 ///     and a 320 x 288 picture; a row with no voice says "none" (with the reason for narration) and shows the first
 ///     clip's frame 1; a voice the archive lacks, or an install with none, says so; a talker with no complete clip set
-///     has no picture and keeps its voice. The row shown is the opened row, else a one-row list's row.
+///     has no picture and keeps its voice. The row shown is the opened row, else a one-row list's row, also through the
+///     classic seam the tab calls (RowToShow, TAC-SPEAKER-PICTURE).
 /// </summary>
 public sealed class BattlespireDialogueSpeakerTests : IDisposable
 {
@@ -152,6 +153,28 @@ public sealed class BattlespireDialogueSpeakerTests : IDisposable
         Assert.Equal(step[0].Info.FormId, BattlespireDialogueSpeaker.LineToShow(null, step)?.Row);
         Assert.Equal(starts[2].Info.FormId, BattlespireDialogueSpeaker.LineToShow(starts[2], starts)?.Row);
         Assert.Null(BattlespireDialogueSpeaker.LineToShow(null, starts));
+    }
+
+    /// <summary>
+    ///     The speaker box's row through the classic seam (IClassicDialogueSpeaker.RowToShow, TAC-SPEAKER-PICTURE): a
+    ///     step's one row unopened, its view id, and its line loaded with the box's token (SK1A11.WAV); nothing for an
+    ///     unselected start list of several rows.
+    /// </summary>
+    [Fact]
+    public async Task TheBoxRowIsTheShownRowWithItsLine()
+    {
+        var view = B.View();
+        var step = B.Step(view, "SK1A11").InfoChain;
+        var starts = B.Node(view).Topics[0].InfoChain;
+        using var speaker = new BattlespireDialogueSpeaker(GameData);
+
+        var shown = speaker.RowToShow(null, step) ??
+                    throw new InvalidOperationException("SK1A11's row is not shown.");
+        var line = await shown.Load(TestContext.Current.CancellationToken);
+
+        Assert.Equal(step[0].Info.FormId, shown.Row);
+        Assert.Equal("SK1A11.WAV", line.VoiceName);
+        Assert.Null(speaker.RowToShow(null, starts));
     }
 
     private static BattlespireLineDetail Line(InfoDialogueNode row)

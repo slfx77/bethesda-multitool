@@ -289,15 +289,28 @@ Dialogue), `dialogue tree` and `dialogue stats` on an install folder.
 - The dictionary (`FUN_007029d0`): `generic_mission.txt` first, then the mission's speech file; FIRST definition
   wins, silently; keys case-sensitive; `\n` escapes; ⚠ a RAW line break inside a value is DROPPED, not a space; a
   loose `core\locale` file wins over the archived copy. ⚠ Voice files match the key only ignoring case on 194 of 251
-  (the archive's compare is inferred, the mount compares ignoring case).
+  (the archive device lowercases A to Z before its lookup, `FUN_0073d2a0`; the mount compares ignoring case).
 - Units are named by their `Tag Name`, the name the triggers' unit selectors use (862 of 1,175 selectors equal a speech
   unit's Tag Name, none its Display Name, which is a text-table key: `CORE_QMOctavius` is `name_CORE_QMOctavius =
   {Quarter Master}` in `locale/game/characters.txt`; which text the window shows is not read, so the view keeps the
-  Tag Name). The briefing is the first key in ordinal order holding `MISSION_` and `_BRIEF`.
+  Tag Name). The briefing is the first key in ordinal order holding `MISSION_` and `_BRIEF`. Templates carry no speech
+  property: 0 Click Speech and 0 Random Speech in the 1,537 mounted templates (TAC-SPEAKER-PICTURE read, p25), so only
+  placed units and trigger actions name nodes.
+- Speaker portrait (TAC-SPEAKER-PICTURE, 2026-12-02; `TestOutput/matrix-plan-20261116/TAC-SPEAKER-PICTURE`): only
+  the speech window (`WSpeech`, `FUN_004cf4b0`) of a Windowed node holds a portrait (`WPortrait`, 75 x 100 at
+  (145, 12) of the 1,024 x 128 window); Floating lines, the briefing, world texts and debriefs show none. The picture
+  is `gui/char/` + the speaking unit's `Display Name` KEY (entity +0x152, `FUN_004bc020`), never its Tag Name or
+  customName, opened as stored, then `.zar`, then `.png` (`0x6d35d0`); no file leaves the box empty. One still
+  image per line, 1:1, every palette color multiplied by T = 0.75 x `color_consoleGreen` (60, 248, 0)/255 + 0.25 x
+  white = (0.4265, 0.9794, 0.25) and truncated (`FUN_00708e70`): the files are gray, the game shows them GREEN.
+  Steam: 315 of the 356 Windowed rows with a line have a speaker with a picture (108 pictures, 33 missions; 102 rows
+  only ignoring case). The view: `TacticsUnitDisplayNames`, `TacticsSpeakerPortrait`, `TacticsDialogueSpeaker` (the
+  speaker box, with the row's voice; enlarged by 3 whole pixels, ours).
 - Census (Steam): 116 missions mounted, 55 with speech; 1,248 nodes (941 Floating, 307 Windowed); 4,333 keyed rows
   (the editor's 3,155 `None` slots aside), 3,959 with a line, 374 never chosen; 408 Windowed rows, 251 with a voice
   file; 25 briefings. Pinned by `TacticsDialogueViewRetailTests`.
-- Not done: voice playback in the Dialogue tab (no classic game has one), speech properties an entity template
-  carries, the speaker's on-screen name, the world text title fallback's case, the unit state tests before a play,
-  the order the game shows world texts and debrief texts in (the view lists them in stored trigger and action order;
-  the debriefing window's order, firing order or each action's `Position`, is not read).
+- Not done: the language filter's voice in the speaker box (it plays the plain file), a `.png` portrait (none
+  retail; how the game tints one is not read), the speaker's on-screen name, the world text title fallback's case,
+  the unit state tests before a play, the order the game shows world texts and debrief texts in (the view lists them
+  in stored trigger and action order; the debriefing window's order, firing order or each action's `Position`, is
+  not read).

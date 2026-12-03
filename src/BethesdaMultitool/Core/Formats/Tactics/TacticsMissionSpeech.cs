@@ -104,12 +104,19 @@ internal sealed record TacticsSpeechLine(
 ///     The distinct unit names of <paramref name="Reaches" />, in their order, but a Random Speech's or a Set Random
 ///     Speech's when the node is not Floating (an idle unit barks Floating nodes only, so that unit never says it).
 /// </param>
+/// <param name="SpeakerDisplayNames">
+///     The <c>Display Name</c> keys of the units that say it (the units of <paramref name="Speakers" />: a unit
+///     property's unit, and every entity whose <c>Tag Name</c> equals an action's selector; TacticsUnitDisplayNames),
+///     distinct, in order; an empty key for a unit with no Display Name. The speech window's portrait is
+///     <c>gui/char/</c> and this key (TacticsSpeakerPortrait, TAC-SPEAKER-PICTURE).
+/// </param>
 internal sealed record TacticsSpeechPlay(
     TacticsSpeechNode Node,
     IReadOnlyList<TacticsSpeechLine> Lines,
     int Candidates,
     IReadOnlyList<TacticsSpeechReach> Reaches,
-    IReadOnlyList<string> Speakers)
+    IReadOnlyList<string> Speakers,
+    IReadOnlyList<string> SpeakerDisplayNames)
 {
     /// <summary>The event the game posts when it chooses <paramref name="line" />; empty when it posts none.</summary>
     /// <param name="line">One of <see cref="Lines" />.</param>
@@ -316,7 +323,9 @@ internal sealed class TacticsMissionSpeech
         var folder = FolderOf(speechFile);
         var triggers = TriggersOf(path, world.Triggers);
         var units = UnitsOf(world.Entities);
-        var nodes = world.SpeechNodes.Select(node => Play(node, dictionary, folder, files, units, triggers)).ToList();
+        var displayNames = TacticsUnitDisplayNames.Of(world.Entities);
+        var nodes = world.SpeechNodes
+            .Select(node => Play(node, dictionary, folder, files, units, triggers, displayNames)).ToList();
         var worldTexts = new List<TacticsSpeechText>();
         var debriefs = new List<TacticsSpeechText>();
         for (var i = 0; i < world.Triggers.Count; i++)
@@ -408,7 +417,7 @@ internal sealed class TacticsMissionSpeech
     /// <summary>A node as the mission plays it: its rows, the candidate places, the voice files, the reaches.</summary>
     private static TacticsSpeechPlay Play(TacticsSpeechNode node, TacticsSpeechDictionary dictionary, string folder,
         IGameFileSystem files, List<(TacticsSpeechReachKind Kind, string Unit, int Slot, string Node)> units,
-        List<TacticsSpeechTrigger> triggers)
+        List<TacticsSpeechTrigger> triggers, TacticsUnitDisplayNames displayNames)
     {
         var candidates = node.CandidateSlots(dictionary.LineOf);
         var windowed = node.Mode == TacticsSpeechMode.Windowed;
@@ -452,12 +461,12 @@ internal sealed class TacticsMissionSpeech
         // An idle unit barks Floating nodes only (0x4faf3a): a Random Speech, or a Set Random Speech, naming any other
         // node never plays it, so it stays a reach (the Details say "never played") but credits no speaker.
         var floating = node.Mode == TacticsSpeechMode.Floating;
-        var speakers = reaches
+        var speaking = reaches
             .Where(reach => floating || reach.Kind is not (TacticsSpeechReachKind.RandomSpeech
                 or TacticsSpeechReachKind.SetRandomSpeech))
-            .Select(static reach => reach.Unit).Where(static unit => unit.Length > 0)
-            .Distinct(StringComparer.Ordinal).ToList();
-        return new TacticsSpeechPlay(node, lines, candidates.Count, reaches, speakers);
+            .Where(static reach => reach.Unit.Length > 0).ToList();
+        var speakers = speaking.Select(static reach => reach.Unit).Distinct(StringComparer.Ordinal).ToList();
+        return new TacticsSpeechPlay(node, lines, candidates.Count, reaches, speakers, displayNames.NamesOf(speaking));
     }
 
     /// <summary>Every trigger, as far as its speech goes, with its TTRG key.</summary>
