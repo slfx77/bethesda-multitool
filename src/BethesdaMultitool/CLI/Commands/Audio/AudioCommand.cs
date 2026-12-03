@@ -21,7 +21,8 @@ namespace BethesdaMultitool.CLI.Commands.Audio;
 ///     <c>MAIN.SFX</c> to WAV, XMIDI (<c>.XMI</c>/<c>.XFM</c>) and Daggerfall's HMI songs (<c>.HMI</c>,
 ///     MIDI.BSA) to standard MIDI; a RIFF/WAVE sound (Battlespire's SPIRE.SND) passes through as it is, and one in
 ///     Xbox IMA ADPCM (the Morrowind Xbox discs' effects and voices) decodes to 16-bit PCM through Shared's decoder
-///     (<see cref="XboxAdpcmWave" />); an AIFF sound (<see cref="AiffFile" />) converts to WAV. A Windows Media Audio
+///     (<see cref="XboxAdpcmWave" />); Oblivion PSP ATRAC3 music decodes to PCM WAV with FFmpeg. An AIFF sound
+///     (<see cref="AiffFile" />) converts to WAV. A Windows Media Audio
 ///     file (ASF, the Morrowind Xbox music) is reported by <c>info</c> and refused by <c>decode</c>: the cross-platform
 ///     CLI has no WMA decoder. <c>info</c>
 ///     reports each format through the same reader <c>decode</c> converts it with. An HMI song also renders on the
@@ -41,17 +42,19 @@ public static class AudioCommand
     ///     once per command, when the first song renders.
     /// </summary>
     internal static Command Create(Func<GeneralMidiBank> loadBank,
-        Func<string, CancellationToken, HmiOpl2DriverInstall>? loadFm = null)
+        Func<string, CancellationToken, HmiOpl2DriverInstall>? loadFm = null,
+        Func<byte[], CancellationToken, Task<byte[]>>? decodeAtrac3 = null)
     {
         ArgumentNullException.ThrowIfNull(loadBank);
         var command = new Command("audio", CliText.Get("Cli_AudioCommand_Create_command_Help"));
-        command.Subcommands.Add(CreateDecodeCommand(loadBank, loadFm ?? HmiOpl2DriverInstall.LoadForSource));
+        command.Subcommands.Add(CreateDecodeCommand(loadBank, loadFm ?? HmiOpl2DriverInstall.LoadForSource,
+            decodeAtrac3 ?? Atrac3Wave.DecodeAsync));
         command.Subcommands.Add(CreateInfoCommand());
         return command;
     }
 
     private static Command CreateDecodeCommand(Func<GeneralMidiBank> loadBank,
-        Func<string, CancellationToken, HmiOpl2DriverInstall> loadFm)
+        Func<string, CancellationToken, HmiOpl2DriverInstall> loadFm, Func<byte[], CancellationToken, Task<byte[]>> decodeAtrac3)
     {
         var command = new Command("decode", CliText.Get("Cli_AudioCommand_CreateDecodeCommand_command_Help"));
         var inputArg = new Argument<string>("input")
@@ -116,20 +119,20 @@ public static class AudioCommand
                 parseResult.GetValue(floatOption), parseResult.GetValue(masterVolumeOption), parseResult.GetValue(rateOption)), loadBank,
                 loadFm, parseResult.GetValue(deviceOption) is not null, parseResult.GetValue(inputArg)!, cancellationToken);
             var source = new DecodeSourceOwner();
-            await AssetExportWorkflow.RunAsync(() => source, captureFailure =>
+            await AssetExportWorkflow.RunAsync(() => source, async captureFailure =>
             {
                 try
                 {
-                    RunDecode(
+                    await RunDecodeAsync(
                         parseResult.GetValue(inputArg)!,
                         parseResult.GetValue(entryOption),
                         parseResult.GetValue(allOption),
                         parseResult.GetValue(outputOption)!,
                         ParseDevice(parseResult.GetValue(deviceOption)),
                         XmidiLoopExport.Parse(parseResult.GetValue(loopOption)),
-                        exports, source);
+                        exports, source, decodeAtrac3, cancellationToken);
                     exports.ReportUnused(parseResult.GetValue(inputArg)!);
-                    return Task.FromResult(0);
+                    return 0;
                 }
                 catch (Exception failure)
                 {
@@ -290,8 +293,9 @@ public static class AudioCommand
         return index;
     }
 
-    private static void RunDecode(string input, string? entryName, bool all, string outputDir, ushort device,
-        XmidiLoopExport loop, HmiExports exports, DecodeSourceOwner source)
+    private static async Task RunDecodeAsync(string input, string? entryName, bool all, string outputDir, ushort device,
+        XmidiLoopExport loop, HmiExports exports, DecodeSourceOwner source,
+        Func<byte[], CancellationToken, Task<byte[]>> decodeAtrac3, CancellationToken cancellationToken)
     {
         if (!File.Exists(input))
         {
@@ -340,7 +344,7 @@ public static class AudioCommand
 
             if (RiffWaveFile.IsRiffWave(bytes))
             {
-                WriteWave(bytes, Path.GetFileName(input), outputDir);
+                await WriteWaveAsync(bytes, Path.GetFileName(input), outputDir, decodeAtrac3, cancellationToken);
                 return;
             }
 
@@ -378,7 +382,7 @@ public static class AudioCommand
 
             if (RiffWaveFile.IsRiffWave(bytes))
             {
-                WriteWave(bytes, logicalName, outputDir);
+                await WriteWaveAsync(bytes, logicalName, outputDir, decodeAtrac3, cancellationToken);
                 return;
             }
 
@@ -488,7 +492,7 @@ public static class AudioCommand
                 }
                 else if (isRiff)
                 {
-                    WriteWave(bytes, entry.Name, outputDir, true);
+                    await WriteWaveAsync(bytes, entry.Name, outputDir, decodeAtrac3, cancellationToken, quiet: true);
                 }
                 else if (isAiff)
                 {
@@ -717,11 +721,24 @@ public static class AudioCommand
 
     /// <summary>
     ///     Writes a RIFF/WAVE sound: Xbox IMA ADPCM decoded to 16-bit PCM through Shared's decoder
-    ///     (<see cref="XboxAdpcmWave" />), anything else through <see cref="RiffWaveFile" />, which passes PCM through and
+    ///     (<see cref="XboxAdpcmWave" />), ATRAC3 through FFmpeg, and remaining formats through <see cref="RiffWaveFile" />, which passes PCM through and
     ///     refuses other compressed formats.
     /// </summary>
-    private static void WriteWave(byte[] bytes, string name, string outputDir, bool quiet = false)
+    private static async Task WriteWaveAsync(byte[] bytes, string name, string outputDir,
+        Func<byte[], CancellationToken, Task<byte[]>> decodeAtrac3, CancellationToken cancellationToken, bool quiet = false)
     {
+        if (Atrac3Wave.IsAtrac3(bytes))
+        {
+            var wave = await decodeAtrac3(bytes, cancellationToken);
+            var path = Path.Combine(outputDir, OutputStem(name) + ".wav");
+            await StagedStreamExport.WriteGeneratedAsync(path, (stream, token) => stream.WriteAsync(wave, token).AsTask(),
+                overwrite: true, cancellationToken: cancellationToken);
+            if (!quiet)
+            {
+                AnsiConsole.MarkupLine("[green]Wrote[/] {0} [grey](ATRAC3 to 16-bit PCM)[/]", Markup.Escape(path));
+            }
+            return;
+        }
         if (RiffWaveFile.IsXboxAdpcm(bytes))
         {
             WriteXboxAdpcm(XboxAdpcmWave.Read(bytes, name), outputDir, quiet);

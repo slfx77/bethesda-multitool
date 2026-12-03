@@ -244,9 +244,13 @@ public sealed class AssetBrowseSession : IDisposable
     /// <summary>Opens a loose directory (files only — archives inside it stay unexpanded leaves).</summary>
     public static AssetBrowseSession OpenFolder(string directory)
     {
+        return OpenFolder(directory, false, CancellationToken.None);
+    }
+
+    internal static AssetBrowseSession OpenFolder(string directory, bool sniffContent, CancellationToken cancellationToken)
+    {
         var fullPath = Path.GetFullPath(directory);
-        // A loose folder lists no archive entry, so the content sniff would read nothing here.
-        return Create(new LooseFileSystem(fullPath), fullPath, null, false, CancellationToken.None);
+        return Create(new LooseFileSystem(fullPath), fullPath, null, sniffContent, cancellationToken);
     }
 
     /// <summary>Opens one archive (BSA or BA2, dispatched by magic via <see cref="GameFileSystem.OpenArchive" />).</summary>
@@ -274,7 +278,7 @@ public sealed class AssetBrowseSession : IDisposable
     ///         <c>ClassicGameAnalyzer</c> follows — for a Steam re-release that is the inner
     ///         directory (<c>…\The Elder Scrolls Arena\ARENA</c>), not the wrapper. Returning null
     ///         rather than descending keeps one detection rule across the app; a caller that wants
-    ///         to browse the wrapper anyway can still fall back to <see cref="OpenFolder" />.
+    ///         to browse the wrapper anyway can still fall back to <see cref="OpenFolder(string)" />.
     ///     </para>
     /// </summary>
     /// <param name="directory">The install root.</param>

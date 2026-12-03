@@ -1,4 +1,5 @@
 using BethesdaMultitool.Core.Diagnostics;
+using BethesdaMultitool.Core.Formats.DiscImage;
 using BethesdaMultitool.Core.Formats.Bsa.Index;
 using ArchiveEntry = BethesdaMultitool.Core.Formats.Archives.ArchiveEntry;
 
@@ -122,6 +123,22 @@ public sealed class ArchiveFileSystem : IGameFileSystem
             // which is how an entire unsupported-codec archive can read as merely absent.
             Logger.Instance.Info("Vfs: archive entry failed to extract, treating as absent: {0}!{1} ({2})",
                 Label, path, ex.Message);
+            return null;
+        }
+    }
+
+    public GameFileReadResult? TryReadPrefix(string path, int count)
+    {
+        ArgumentOutOfRangeException.ThrowIfNegative(count);
+        if (TryGetReader() is not { Backend: DiscImageBackend image } reader || reader.FindEntry(path) is not { } entry)
+            return null;
+        try
+        {
+            using var stream = image.TryOpenFileWindow(entry);
+            return stream is null ? null : GameFileReadResult.ReadPrefix(ToEntry(entry), stream, count);
+        }
+        catch (Exception error) when (IsExtractionFailure(error))
+        {
             return null;
         }
     }

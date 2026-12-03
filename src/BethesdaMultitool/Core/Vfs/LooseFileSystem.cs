@@ -57,6 +57,26 @@ public sealed class LooseFileSystem : IGameFileSystem
         }
     }
 
+    public GameFileReadResult? TryReadPrefix(string path, int count)
+    {
+        ArgumentNullException.ThrowIfNull(path);
+        ArgumentOutOfRangeException.ThrowIfNegative(count);
+        if (Resolve(path) is not { } full)
+        {
+            return null;
+        }
+        try
+        {
+            using var stream = File.OpenRead(full);
+            var entry = new GameFileEntry(VfsPath.Normalize(path), stream.Length, Label);
+            return GameFileReadResult.ReadPrefix(entry, stream, count);
+        }
+        catch (Exception ex) when (ex is IOException or UnauthorizedAccessException)
+        {
+            return null;
+        }
+    }
+
     public GameFileReadResult? TryReadAllBytesBounded(string path, long maximumBytes)
     {
         ArgumentOutOfRangeException.ThrowIfNegative(maximumBytes);

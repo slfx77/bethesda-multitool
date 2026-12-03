@@ -12,10 +12,11 @@ internal static class FfmpegPipeRunner
     internal sealed record Result(bool Success, byte[] Output, string Error);
 
     internal static async Task<Result> RunAsync(ProcessStartInfo startInfo, ReadOnlyMemory<byte> input,
-        CancellationToken cancellationToken = default, TimeSpan? timeout = null)
+        CancellationToken cancellationToken = default, TimeSpan? timeout = null, int? maximumOutputBytes = null)
     {
         var budget = timeout ?? DefaultTimeout;
         if (budget <= TimeSpan.Zero) throw new ArgumentOutOfRangeException(nameof(timeout));
+        if (maximumOutputBytes is < 0) throw new ArgumentOutOfRangeException(nameof(maximumOutputBytes));
         cancellationToken.ThrowIfCancellationRequested();
         startInfo.UseShellExecute = false;
         startInfo.CreateNoWindow = true;
@@ -34,10 +35,16 @@ internal static class FfmpegPipeRunner
 
             // Install both drains before submitting input. Each pipe can apply backpressure independently.
             var stderr = process.StandardError.ReadToEndAsync(ioCancellation.Token);
-            var output = ReadOutputAsync(process.StandardOutput.BaseStream, ioCancellation.Token);
+            var output = ReadOutputAsync(process.StandardOutput.BaseStream, maximumOutputBytes, ioCancellation.Token);
             var write = WriteInputAsync(process, input, ioCancellation.Token);
             var exit = process.WaitForExitAsync(ioCancellation.Token);
             pending = Task.WhenAll(stderr, output, write, exit);
+            if (maximumOutputBytes.HasValue)
+            {
+                // A full stdout pipe can prevent process exit. Observe a size refusal immediately so cleanup kills it.
+                await Task.WhenAny(output, pending).WaitAsync(budget, cancellationToken).ConfigureAwait(false);
+                await output.ConfigureAwait(false);
+            }
             await pending.WaitAsync(budget, cancellationToken).ConfigureAwait(false);
             cancellationToken.ThrowIfCancellationRequested();
             var writeError = await write.ConfigureAwait(false);
@@ -125,10 +132,26 @@ internal static class FfmpegPipeRunner
         }
     }
 
-    private static async Task<byte[]> ReadOutputAsync(Stream output, CancellationToken cancellationToken)
+    private static async Task<byte[]> ReadOutputAsync(Stream output, int? maximumBytes, CancellationToken cancellationToken)
     {
         using var buffer = new MemoryStream();
-        await output.CopyToAsync(buffer, cancellationToken).ConfigureAwait(false);
+        if (maximumBytes is { } limit)
+        {
+            var chunk = new byte[16 * 1024];
+            int read;
+            while ((read = await output.ReadAsync(chunk, cancellationToken).ConfigureAwait(false)) != 0)
+            {
+                if (read > limit - buffer.Length)
+                {
+                    throw new IOException($"FFmpeg output exceeds the {limit}-byte decoded audio limit.");
+                }
+                await buffer.WriteAsync(chunk.AsMemory(0, read), cancellationToken).ConfigureAwait(false);
+            }
+        }
+        else
+        {
+            await output.CopyToAsync(buffer, cancellationToken).ConfigureAwait(false);
+        }
         return buffer.ToArray();
     }
 }

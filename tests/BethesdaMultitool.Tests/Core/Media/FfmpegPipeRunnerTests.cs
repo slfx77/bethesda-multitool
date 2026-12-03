@@ -22,6 +22,25 @@ public sealed class FfmpegPipeRunnerTests
         Assert.Equal(input, result.Output.AsSpan(1048576).ToArray());
     }
 
+    [Theory]
+    [InlineData(1048575, false)]
+    [InlineData(1048576, true)]
+    public async Task Output_budget_accepts_the_boundary_and_refuses_the_first_extra_byte(int limit, bool fits)
+    {
+        var result = await FfmpegPipeRunner.RunAsync(PipeProcessFixture.StartInfo("backpressure"), ReadOnlyMemory<byte>.Empty,
+            TestContext.Current.CancellationToken, TimeSpan.FromSeconds(15), maximumOutputBytes: limit);
+        Assert.Equal(fits, result.Success);
+        if (fits)
+        {
+            Assert.Equal(limit, result.Output.Length);
+        }
+        else
+        {
+            Assert.Contains("decoded audio limit", result.Error, StringComparison.Ordinal);
+            Assert.Empty(result.Output);
+        }
+    }
+
     [Fact]
     public async Task Early_child_failure_closes_input_and_preserves_decoder_error()
     {

@@ -3,6 +3,7 @@ using Windows.Storage.Pickers;
 using BethesdaMultitool.Core.AssetBrowse;
 using BethesdaMultitool.Core.Concurrency;
 using BethesdaMultitool.Core.Diagnostics;
+using BethesdaMultitool.Core.Formats.Audio;
 using BethesdaMultitool.Core.Formats.Nif.Rendering.Viewer;
 using BethesdaMultitool.Core.Imaging;
 using BethesdaMultitool.Core.Media.Music;
@@ -521,8 +522,7 @@ public sealed partial class AssetBrowserTab : UserControl, IDisposable, IAsyncDi
                 try
                 {
                     var source = (BethesdaBrowseSource)snapshot.Source;
-                    var sound = await Task.Run(() => AssetAudioSource.TryLoad(source.Session, node, cancellationToken),
-                        cancellationToken);
+                    var sound = await AssetAudioSource.LoadAsync(source.Session, node, cancellationToken);
                     cancellationToken.ThrowIfCancellationRequested();
                     if (sound is not { } playable)
                     {
@@ -566,7 +566,14 @@ public sealed partial class AssetBrowserTab : UserControl, IDisposable, IAsyncDi
         {
             if (!_disposed && version == _audioSelectionVersion && ReferenceEquals(snapshot, _sourceSnapshot))
             {
-                RuntimeLocalization.SetRaw(NativeAudioStatus, TextBlock.TextProperty, ShownMessage(exception.Message));
+                if (AssetAudioSource.IsRws(node.Name) && exception.Message == Atrac3Wave.MissingFfmpegMessage)
+                {
+                    RuntimeLocalization.SetText(NativeAudioStatus, "AssetAudio_FfmpegRequired");
+                }
+                else
+                {
+                    RuntimeLocalization.SetRaw(NativeAudioStatus, TextBlock.TextProperty, ShownMessage(exception.Message));
+                }
             }
         }
     }

@@ -1,4 +1,5 @@
 using System.Buffers.Binary;
+using BethesdaMultitool.Core.Formats.Audio;
 using BethesdaMultitool.Core.Formats.Fallout;
 using BethesdaMultitool.Core.Rendering.Level2D;
 using BethesdaMultitool.Core.Vfs;
@@ -8,7 +9,7 @@ namespace BethesdaMultitool.Core.AssetBrowse;
 /// <summary>
 ///     Builds the asset-browser tree over an <see cref="IGameFileSystem" />: one full enumeration,
 ///     virtual paths split into a synthesized folder hierarchy, leaves classified by extension, and a
-///     nameless archive entry by its first bytes when the caller gives a head reader. Each
+///     nameless archive entry or an ambiguous .RWS by its first bytes when the caller gives a head reader. Each
 ///     leaf keeps its entry's size, source label and stated last write time.
 ///     Iterative throughout (dictionary-keyed folder creation, one explicit sort pass per folder),
 ///     so 100k+ entry mounts stay O(n log n) with no recursion-depth exposure.
@@ -20,6 +21,9 @@ public static class AssetTreeBuilder
     ///     (a u32 length at +48 and the name at +52; <c>NiSequenceStreamHelper</c> is 22 bytes), ends at byte 74.
     /// </summary>
     internal const int SniffHeadBytes = 80;
+
+    // A RIFF file may carry metadata chunks before fmt. Keep unrecognized RIFF probes bounded.
+    private const int RwsExtendedHeaderBytes = 64 * 1024;
 
     /// <summary>
     ///     The largest entry the content sniff reads. The file system has no ranged read, so a head costs its whole
@@ -59,7 +63,8 @@ public static class AssetTreeBuilder
     ///     extension is named by its source and content (<see cref="ClassifyNameless" />): XnGine's numbered BSAs list
     ///     their entries by number, so no name says what they hold. Morrowind's Xbox BSA, which stores only hashes,
     ///     lists its entries under names with an extension (derived from the build, else the hash and the extension
-    ///     the payload implies), so the sniff reads none of them.
+    ///     the payload implies), so the sniff reads none of them. A .RWS file also needs a header to distinguish
+    ///     Oblivion PSP ATRAC3 music from a RenderWare resource.
     /// </param>
     /// <param name="cancellationToken">Observed while enumerating, sorting, sniffing and before returning the tree.</param>
     /// <param name="starfieldGeometry">The opened source qualifies Starfield geometry entries for model browsing.</param>
@@ -91,7 +96,15 @@ public static class AssetTreeBuilder
             var kind = ClassifyExtension(name);
             if (starfieldGeometry && StarfieldMeshPreviewSource.IsGeometryPath(path))
                 kind = AssetNodeKind.Model;
-            if (kind == AssetNodeKind.Raw && headReader is not null && Path.GetExtension(name).Length == 0)
+            if (headReader is not null && AssetAudioSource.IsRws(name))
+            {
+                cancellationToken.ThrowIfCancellationRequested();
+                if (Atrac3Wave.IsAtrac3(headReader(entry).Span))
+                {
+                    kind = AssetNodeKind.Audio;
+                }
+            }
+            else if (kind == AssetNodeKind.Raw && headReader is not null && Path.GetExtension(name).Length == 0)
             {
                 kind = ClassifyNameless(entry, headReader, cancellationToken);
             }
@@ -118,7 +131,8 @@ public static class AssetTreeBuilder
 
     /// <summary>
     ///     The head reader the browser's tree uses over <paramref name="fs" />: the first <see cref="SniffHeadBytes" />
-    ///     bytes of a listed entry, read through the merged file system; empty for an entry larger than
+    ///     bytes of a listed entry, read through the merged file system. A .RWS uses a loose or disc window,
+    ///     with the ordinary sniff limit for full reads on other sources. Nameless entries return empty above
     ///     <see cref="MaximumSniffEntryBytes" />, one that cannot be read, and one whose bytes came from another layer than
     ///     the one that lists it (the merged system falls through to a lower copy when the listed one is over the ceiling
     ///     or unreadable, and that copy's head would name another file).
@@ -132,10 +146,12 @@ public static class AssetTreeBuilder
         {
             try
             {
-                var read = fs.TryReadAllBytesBounded(entry.Path, MaximumSniffEntryBytes);
-                return read is null || !string.Equals(read.Entry.Source, entry.Source, StringComparison.Ordinal)
-                    ? ReadOnlyMemory<byte>.Empty
-                    : read.Data.AsSpan(0, Math.Min(read.Data.Length, SniffHeadBytes)).ToArray();
+                var rws = AssetAudioSource.IsRws(entry.Path);
+                var read = rws ? ReadRwsHead(fs, entry) : fs.TryReadAllBytesBounded(entry.Path, MaximumSniffEntryBytes);
+                if (read is null || !string.Equals(read.Entry.Source, entry.Source, StringComparison.Ordinal))
+                    return ReadOnlyMemory<byte>.Empty;
+                int maximum = rws ? RwsExtendedHeaderBytes : SniffHeadBytes;
+                return read.Data.Length <= maximum ? read.Data : read.Data.AsSpan(0, maximum).ToArray();
             }
             catch (Exception error) when (error is not OperationCanceledException and not OutOfMemoryException)
             {
@@ -144,6 +160,19 @@ public static class AssetTreeBuilder
                 return ReadOnlyMemory<byte>.Empty;
             }
         };
+    }
+
+    private static GameFileReadResult? ReadRwsHead(IGameFileSystem fs, GameFileEntry entry)
+    {
+        var first = fs.TryReadPrefix(entry.Path, SniffHeadBytes);
+        if (first is null)
+            return fs.TryReadAllBytesBounded(entry.Path, MaximumSniffEntryBytes);
+
+        if (first.Entry.Source == entry.Source && first.Entry.Size > first.Data.Length &&
+            RiffWaveFile.IsRiffWave(first.Data) && !Atrac3Wave.IsAtrac3(first.Data))
+            return fs.TryReadPrefix(entry.Path, RwsExtendedHeaderBytes) ?? first;
+
+        return first;
     }
 
     /// <summary>
