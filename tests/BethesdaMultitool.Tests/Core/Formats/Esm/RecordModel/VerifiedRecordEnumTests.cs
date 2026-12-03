@@ -70,7 +70,9 @@ public sealed class VerifiedRecordEnumTests
         {
             yield return node;
             foreach (var child in Walk(node.Children))
+            {
                 yield return child;
+            }
         }
     }
 }

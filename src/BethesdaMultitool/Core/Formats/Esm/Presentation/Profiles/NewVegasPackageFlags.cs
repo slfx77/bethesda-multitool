@@ -55,7 +55,8 @@ internal static class NewVegasPackageFlags
         var meaning = string.Join(", ", names);
         yield return RecordDetailHelpers.Scalar("Guard flags", $"{hex} ({meaning})") with
         {
-            CodeText = hex, CodeMeaning = meaning
+            CodeText = hex,
+            CodeMeaning = meaning
         };
     }
 }
