@@ -49,6 +49,12 @@ public sealed partial class AssetBrowserTab
     private Task _thumbnailScaleRefresh = Task.CompletedTask;
     private Task _galleryLoaderRetirement = Task.CompletedTask;
 
+    /// <summary>
+    ///     The file a reveal focused in the gallery until its tile is selected and brought into view; it waits while a
+    ///     request still makes its folder's order off the UI thread (<see cref="BringGalleryRevealIntoView" />).
+    /// </summary>
+    private AssetNode? _galleryReveal;
+
     /// <summary>Preserves source and window prerequisites until both scene and thumbnail owners have drained.</summary>
     /// <remarks>A failed loader retains its source, gallery and observation. Native scene proof alone cannot release them.
     /// The native movie preview's flag is false until its own DisposeAsync succeeds (unlike the Shadowkey flag, which
@@ -233,6 +239,66 @@ public sealed partial class AssetBrowserTab
     }
 
     /// <summary>
+    ///     A reveal's gallery half, after <see cref="ShowGallery" /> listed the node's folder: a file the listing shows
+    ///     becomes the gallery's focus, and its tile is selected and brought into view (now when the published order
+    ///     lists it, else when <see cref="PublishGallery" /> publishes the order a request makes off the UI thread). A
+    ///     folder, or a file the search or the type filter hides, leaves the gallery as it is.
+    /// </summary>
+    /// <param name="node">The revealed node of the current opening.</param>
+    private void RevealGalleryTile(AssetNode node)
+    {
+        _galleryReveal = _galleryProjection?.TryFocus(node) == true ? node : null;
+        BringGalleryRevealIntoView();
+    }
+
+    /// <summary>
+    ///     Selects the revealed file's tile, without previewing it again, and scrolls the gallery to it, deferred past
+    ///     layout as the Actors gallery's scroll is (a scroll right after a new order measures every row before the
+    ///     tile). Nothing happens while the published order does not list the tile yet, and the reveal is dropped once
+    ///     the gallery's focus moved on (a tile clicked, another folder, a search that hides the file).
+    /// </summary>
+    private void BringGalleryRevealIntoView()
+    {
+        if (_galleryReveal is not { } node)
+        {
+            return;
+        }
+
+        if (_disposed || _galleryRetired || _galleryProjection is not { } projection ||
+            !ReferenceEquals(projection.VisibleFocus, node))
+        {
+            _galleryReveal = null;
+            return;
+        }
+
+        var tile = GalleryTile(node);
+        if (_gallery.IndexOf(tile) < 0)
+        {
+            return;
+        }
+
+        _galleryReveal = null;
+        _updatingGallery = true;
+        try
+        {
+            AssetGalleryView.ItemsView.SelectedItem = tile;
+        }
+        finally
+        {
+            _updatingGallery = false;
+        }
+
+        DispatcherQueue.TryEnqueue(DispatcherQueuePriority.Low, () =>
+        {
+            if (!_disposed && !_galleryRetired && IsCurrentGalleryTile(tile) &&
+                ReferenceEquals(AssetGalleryView.ItemsView.SelectedItem, tile))
+            {
+                AssetGalleryView.ItemsView.ScrollIntoView(tile);
+            }
+        });
+    }
+
+    /// <summary>
     ///     Brings the gallery to the search text in the box and the Details sort, and publishes the visible nodes in
     ///     the sort's order without discarding hidden tiles, checks or retained gallery focus; the item view makes the
     ///     tiles it shows. A listing of at most <see cref="AssetGalleryRequest.SynchronousRows" /> rows, or a request
@@ -295,8 +361,9 @@ public sealed partial class AssetBrowserTab
     }
 
     /// <summary>
-    ///     Publishes an order and the retained focus as the selected tile, remembers the state the order answers, then
-    ///     logs the made tiles: at once, and after the item view has laid the order out.
+    ///     Publishes an order and the retained focus as the selected tile, remembers the state the order answers,
+    ///     brings a revealed tile that waited for this order into view, then logs the made tiles: at once, and after
+    ///     the item view has laid the order out.
     /// </summary>
     /// <param name="projection">The gallery's projection; the order holds exactly its visible nodes.</param>
     /// <param name="order">The visible nodes in display order.</param>
@@ -316,6 +383,8 @@ public sealed partial class AssetBrowserTab
         }
 
         _galleryPublishedState = new AssetGalleryOrderState(projection.Items, projection.Kinds, projection.Query, sort);
+        // A reveal waiting for this order (RevealGalleryTile) shows its tile now.
+        BringGalleryRevealIntoView();
         if (published)
         {
             LogMadeTiles("published");
@@ -993,6 +1062,7 @@ public sealed partial class AssetBrowserTab
         _galleryRequests.Cancel();
         ReleaseGalleryOrderIndex();
         ReleaseGalleryTiles();
+        _galleryReveal = null;
         _galleryProjection?.Dispose();
         _galleryProjection = null;
         UpdateRecursiveBox();
