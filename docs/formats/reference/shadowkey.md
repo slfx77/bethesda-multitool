@@ -448,6 +448,18 @@ part, 2 refuted, 1 not reached); the retail numbers are measured through the tre
   that none of the 26 reads as "after the return"; no retail record's text depends on the case of an outer if around
   the return; the EditorIDs and FormIDs are distinct from every other record's; no script is named only by a call in
   tokens BMT's reader skipped; the five files the reader refuses have no menu record.
+- **Openers** (since `<commit>`, ShadowkeyMenuOpenings). Each menu record names who names it: every OpenMenu call
+  (caller, member, line, the stored conditions around it, and the caller by fact: a zone's root script, a script with a
+  menu record, the rows that load it), the SetUseText and SetName calls of each opener's Init with their texts (the
+  arguments as BMT's reader holds them; an id read as a 0-based stringtable.eng id is BMT's reading; the program is not
+  read), the rows by zone and `entities.txt`
+  kind, the CreateMenu and SetPrevMenu namings, the one naming in tokens BMT's reader skipped
+  (delfhide\blanden_grizzle.s line 44), and "named by no script". Openers stands after Basis; OpenedBy, OpenerNames,
+  Where, AlsoNamedBy, NamedInSkippedTokens and NamedByNothing after Lines. Each script record lists its own naming
+  calls (Opens, after ReaderNotes), resolved by the names rule above. Lists at most 256 lines and Where at most 64
+  zones, then `... and N more` (Where: `... and N more zones`). Retail (Measured 2026-11-17 by a census whose member walk copies the reader's,
+  sharing no code with it; pinned by ShadowkeyMenuOpenersRetailTests): 940 opening calls; lootmenu.s is opened by 176
+  scripts; lothcav.s line 88 names no file; 99 menu records are named by no script (Inferred: 517 less the 418 named).
 - `list <application folder> -t SMNU` lists the menus with their first item text; `show <application folder>
   almatheaconvo_s_Menu --full` prints one whole (`show` cuts a value at 2,000 characters without `--full`). `diff`
   between two installs pairs menus by the hash of their script's path. The Records tab lists them under its generic
