@@ -58,6 +58,15 @@ public sealed class BattlespireRecordViewsRetailTests
 
     private static readonly int[] CdMeshNames = [3502, 3456, 46];
 
+    /// <summary>GH2T.TXT's four rows, 0x240000E0 to 0x240000E3, as their editor IDs and names.</summary>
+    private static readonly (string Code, string Line)[] GhostRows =
+    [
+        ("GH1A11", "Death is the Mother of Beauty."),
+        ("GH1A1B", "Would you please tell me how to get out of here?"),
+        ("GH1A1C", "\"You're wasting your breath. So to speak. I'm alive, I like\u2026"),
+        ("GH1A31", "The ghost glimmers and keens, but does not reply.")
+    ];
+
     /// <summary>
     ///     Steam: 2,640 BMSH, 254 BTXT, 45 BLVL, 2,591 BIMG, every form ID distinct; the texture rows and mesh-list
     ///     names resolve in the measured proportions. Near misses: 2,595 BIMG (a record per entry), a texture linked by
@@ -220,9 +229,15 @@ public sealed class BattlespireRecordViewsRetailTests
     ///     measure/m6_fixpass.py): 72 talk tables are named by the title GAME.EXE draws, their Title row (DN1T "Dremora
     ///     Rathine"), the 4 that draw none by their first line's cells (GH2T "Ghosts; file Gh2T.xls"), a talkcheck file
     ///     by its first line's cells (SM1M), an item table as "Name: " and its first item (MG2_SPC, in
-    ///     AssertSharedPins). Near misses: 1,520 rows (a row per line), ZN1M read, DN1A9A's SET1 empty, an 11th action
-    ///     note for ZZ1B1A ("line 0"), HEAD's words ("the game sets DN1A9B (line 22)"), DN1T's name with its tabs or
-    ///     its cells joined ("Dremora Rathine; file DN1T.xls; ..."), GH2T unnamed, a click on "TRUE" said to run it.
+    ///     AssertSharedPins). Since BS-RECORDS-PLAIN (look 129 triage D3; its bsplain/census.py and ids.py): the row
+    ///     records are named by their header's words, a status line by the message the game shows, and line breaks as
+    ///     " / "; the notes are shorter (WR1A2D's "Lines" 11 to 16 and "a click runs no action", SK1A42's quoted
+    ///     status, "63 goes to 51-63"). Near misses: 1,520 rows (a row per line), ZN1M read, DN1A9A's SET1 empty, an
+    ///     11th action note for ZZ1B1A ("line 0"), HEAD's words ("the game sets DN1A9B (line 22)"), DN1T's name with
+    ///     its tabs or its cells joined ("Dremora Rathine; file DN1T.xls; ..."), GH2T unnamed, a click on "TRUE" said
+    ///     to run it, GH2T's rows named by column number, "[[It hisses and spits at you.]]" as SK1A42's name, the words
+    ///     before BS-RECORDS-PLAIN ("its cells span lines 11 to 16 of the file", "Never passes (ignored: SKNoTalk)",
+    ///     "Status message: ...", "63 uses 51-63").
     /// </summary>
     private static void AssertTalk(RecordCollection records)
     {
@@ -257,13 +272,17 @@ public sealed class BattlespireRecordViewsRetailTests
             texts.Single(record => record.EditorId == "SM1M_TXT").FullName);
 
         // WR1T's WR1A2D (VERIFY 2.2; look 118, ticket N1): its cells span lines 11 to 16, and a click reads line 17's
-        // "TRUE", which no verb takes. 5 of the 10 moved actions run no verb (measure/m6_fixpass.py).
+        // "TRUE", which no verb takes, so it runs no action. 5 of the 10 moved actions run no verb
+        // (measure/m6_fixpass.py). Its name joins its lines by " / " (BS-RECORDS-PLAIN, bsplain/ids.py).
         var wraith = texts.Single(record => record.EditorId == "WR1T_TXT");
         var verse = Row(Rows(records, wraith.FormId), "Rows").SubItems!
             .Single(item => item.Name == "WR1A2D");
-        var verseAction = Row(Rows(records, verse.LinkedFormId!.Value), "Actions").Value;
-        Assert.Equal("its cells span lines 11 to 16 of the file\na click reads \"TRUE\" from line 17 instead of " +
-                     "this row's DO THIS ACTION cell: no verb the game knows, so nothing happens", verseAction);
+        var verseRows = Rows(records, verse.LinkedFormId!.Value);
+        Assert.Equal("a click runs no action", Row(verseRows, "Actions").Value);
+        Assert.Equal("11 to 16", Row(verseRows, "Lines").Value);
+        Assert.Equal((0x240002B6u, "From fifty Fathers / Frozen in slavepast / Rip from the wra\u2026"),
+            (verse.LinkedFormId!.Value,
+                records.GenericRecords.Single(record => record.FormId == verse.LinkedFormId).FullName));
         var reply = Row(Rows(records, wraith.FormId), "Rows").SubItems!.Single(item => item.Name == "WR1A11");
         var next = Assert.Single(Row(Rows(records, reply.LinkedFormId!.Value), "Destinations").SubItems!);
         var target = records.GenericRecords.Single(record => record.FormId == next.LinkedFormId);
@@ -282,14 +301,32 @@ public sealed class BattlespireRecordViewsRetailTests
             key.EndsWith("Shared", StringComparison.Ordinal))));
         var scamp = Row(Rows(records, texts.Single(record => record.EditorId == "SK1M_TXT").FormId), "Talk starts")
             .SubItems!;
-        Assert.Equal(("SK1A42", "talkcheck SKNoTalk\nNever passes (ignored: SKNoTalk)\n" +
-                                "Status message: It hisses and spits at you."), (scamp[0].Name, scamp[0].Value));
+        Assert.Equal(("SK1A42", "talkcheck SKNoTalk\nCondition never passes\n" +
+                                "\"It hisses and spits at you.\" (no conversation)"), (scamp[0].Name, scamp[0].Value));
         var shared = scamp.Single(item => item.Value.StartsWith("random 63-76", StringComparison.Ordinal));
-        Assert.Equal(("SK1A42", "random 63-76\nStatus message: It hisses and spits at you.\n63 uses 51-63"),
+        Assert.Equal(("SK1A42",
+                "random 63-76\n\"It hisses and spits at you.\" (no conversation)\n63 goes to 51-63"),
             (shared.Name, shared.Value));
         Assert.NotNull(shared.LinkedFormId);
         Assert.Equal(shared.LinkedFormId, scamp[0].LinkedFormId);
-        Assert.Equal("SK1A42", records.GenericRecords.Single(record => record.FormId == shared.LinkedFormId).EditorId);
+        var scampRow = records.GenericRecords.Single(record => record.FormId == shared.LinkedFormId);
+        Assert.Equal((0x24000061u, "SK1A42", "It hisses and spits at you."),
+            (scampRow.FormId, scampRow.EditorId, scampRow.FullName));
+
+        // Row names by the header's words, a status line by its message, line breaks as " / " (BS-RECORDS-PLAIN, look
+        // 129 triage D3; bsplain/census.py and ids.py, measured before the code): GH2T's four rows, by number named
+        // "Death is the Mother of Beauty." and "TRUE" as editor IDs; no name keeps "[[" (123 did), 3 join lines
+        // (WR1A2D, KA1A71, VM1A2D), and 4 rows hold no code (FR1T's line 12, SK1T's line 12, SA1T's line 21, CH1T's
+        // empty line 118), where 17 did by number (TF1T's 13 among them).
+        var talkRows = records.GenericRecords.Where(record => record.RecordType == BattlespireTalkRowRecords.RecordType)
+            .ToList();
+        Assert.Equal(1500, talkRows.Count);
+        Assert.Equal(GhostRows, talkRows.Where(record => record.FormId is >= 0x240000E0 and <= 0x240000E3)
+            .OrderBy(record => record.FormId)
+            .Select(record => (record.EditorId ?? string.Empty, record.FullName ?? string.Empty)));
+        Assert.DoesNotContain(talkRows, record => record.FullName?.Contains("[[", StringComparison.Ordinal) == true);
+        Assert.Equal(3, talkRows.Count(record => record.FullName?.Contains(" / ", StringComparison.Ordinal) == true));
+        Assert.Equal(4, talkRows.Count(record => record.EditorId?.Contains(".TXT:", StringComparison.Ordinal) == true));
         Assert.Contains(Row(Rows(records, LevelOne), "Talkers").SubItems!,
             item => item.Name == "Scamp Oathkin (sk1)" && item.LinkedFormId is not null);
 

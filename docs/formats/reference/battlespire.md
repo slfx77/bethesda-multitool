@@ -354,15 +354,22 @@ stored.
   5, VM1T 3, SK2T 3, SK3T 3, ZN1T 1), each row with what a click reads where it differs from its own cells (10 rows run
   another line's action, 4 set another line's first word: DN1T's ten-tab rows; ZZ1T's ZZ1B1A, whose SET1 lies past the
   end of the file, says the game reads it and its action from past the loaded buffer), said since BS-RECORDS-POLISH as
-  what a click runs or sets, after the file lines the row spans ("its cells span lines 11 to 16 of the file; a click
-  reads "TRUE" from line 17 instead of this row's DO THIS ACTION cell: no verb the game knows, so nothing happens", 5 of
-  the 10 moved actions running no verb; "a click sets a flag named DN1A9B, read from line 22 past this row's empty SET1
-  cell"; tickets N1, N2), SET1's further names never set, and the levels and talkcheck files that open it; a talkcheck
-  file (`XXnB/M/F.TXT`, 84) its starts in the game's order with their outcomes (conversation, status message, missing
-  code), a talkcheck line no flag can make true said to never fire (the talk doc's 7.2: 8 lines, all bare names the game
-  skips, SK1M's SKNoTalk first; ticket N3; a line an operand makes false names no skipped word), and a range row that
-  shares a number with an earlier row saying where it goes (SK1M's and SK1F's 63-76: "63 goes to 51-63, the first row
-  that holds it"; ticket N7), linked to its table, ZN1M and ZN1F never read (ZN1B is later in the directory). A BLVL
+  what a click runs or sets ("a click sets a flag named DN1A9B, read from line 22 past this row's empty SET1 cell";
+  tickets N1, N2; since BS-RECORDS-PLAIN a click whose action no verb takes, WR1A2D's "TRUE" from line 17 and 4 more,
+  says only "a click runs no action"), a row over several lines its "Lines" in place of "Line" (WR1A2D's "11 to 16"),
+  SET1's further names never set, and the levels and talkcheck files that open it. Since BS-RECORDS-PLAIN (look 129
+  triage D3) a row record is named by the code and line under its header's own words, case ignored (Saycode else
+  Replycode, NPC SAY else PC REPLY; the game's number where the header lacks the word, as SA1T's column 3): 73 headers
+  name them at the game's numbers, GH2T and TF1T one column left, so GH2T's GH1A11 is no longer named "Death is the
+  Mother of Beauty." with its replies "TRUE" (22 editor IDs change; 17 placeholder IDs become 4); a line in double
+  brackets is named by the status message the game shows (124 rows, the game's rule giving the same text for each; 123
+  names held "[[" before), one opening with one bracket as stored, a line break as " / " (3 names). A talkcheck file
+  (`XXnB/M/F.TXT`, 84) shows its starts in the game's order with their outcomes (conversation, a status message quoted
+  as the game shows it with "(no conversation)", missing code), a talkcheck line no flag can make true said to never
+  pass ("Condition never passes"; the talk doc's 7.2: 8 lines, all bare names the game skips, SK1M's SKNoTalk first;
+  ticket N3; the skipped word is not named, as the start already shows it), and a range row that shares a number with
+  an earlier row saying where it goes (SK1M's and SK1F's 63-76: "63 goes to 51-63", the first row that holds it; ticket
+  N7), linked to its table, ZN1M and ZN1F never read (ZN1B is later in the directory). A BLVL
   lists its talkers (478 STRU 0x6C records over the levels, 471 linked to a table) and the objects that set talk flags
   (7 STRU 0x77). The model (BattlespireTalkText, ...Check, ...Action, ...Step, ...Conversation, ...Install) carries
   every defect the reads found as data: the reply group by code characters 3 and 4 (counted from 0: the fourth and

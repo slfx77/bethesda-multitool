@@ -1318,7 +1318,7 @@
   <data name="ClassicRecord_TalkClickActionValue" xml:space="preserve"><value>a click runs "{1}" from line {0} instead of this row's DO THIS ACTION cell</value></data>
   <data name="ClassicRecord_TalkClickNoActionValue" xml:space="preserve"><value>a click runs no action: it reads line {0}, which holds none, instead of this row's DO THIS ACTION cell</value></data>
   <data name="ClassicRecord_TalkClickNoSetValue" xml:space="preserve"><value>a click sets no flag, not the one this row's SET1 cell names</value></data>
-  <data name="ClassicRecord_TalkClickNoVerbValue" xml:space="preserve"><value>a click reads "{1}" from line {0} instead of this row's DO THIS ACTION cell: no verb the game knows, so nothing happens</value></data>
+  <data name="ClassicRecord_TalkClickNoVerbValue" xml:space="preserve"><value>a click runs no action</value></data>
   <data name="ClassicRecord_TalkClickSetValue" xml:space="preserve"><value>a click sets a flag named {0}, read from line {1} past this row's empty SET1 cell</value></data>
   <data name="ClassicRecord_TalkDestinations" xml:space="preserve"><value>Destinations</value></data>
   <data name="ClassicRecord_TalkFlagSetterValue" xml:space="preserve"><value>{0} sets it when used</value></data>
@@ -1330,11 +1330,10 @@
   <data name="ClassicRecord_TalkPastFileValue" xml:space="preserve"><value>the game reads this reply's SET1 and action from past the end of the loaded file, so what a click on it does is not known</value></data>
   <data name="ClassicRecord_TalkRow" xml:space="preserve"><value>Talk row</value></data>
   <data name="ClassicRecord_TalkRows" xml:space="preserve"><value>Talk rows</value></data>
-  <data name="ClassicRecord_TalkShared" xml:space="preserve"><value>{0} uses {1}</value></data>
-  <data name="ClassicRecord_TalkSkipped" xml:space="preserve"><value>Never passes (ignored: {0})</value></data>
-  <data name="ClassicRecord_TalkSpanValue" xml:space="preserve"><value>its cells span lines {0} to {1} of the file</value></data>
+  <data name="ClassicRecord_TalkShared" xml:space="preserve"><value>{0} goes to {1}</value></data>
+  <data name="ClassicRecord_TalkSpanValue" xml:space="preserve"><value>{0} to {1}</value></data>
   <data name="ClassicRecord_TalkStarts" xml:space="preserve"><value>Talk starts</value></data>
-  <data name="ClassicRecord_TalkStatus" xml:space="preserve"><value>Status message: {0}</value></data>
+  <data name="ClassicRecord_TalkStatus" xml:space="preserve"><value>"{0}" (no conversation)</value></data>
   <data name="ClassicRecord_TalkTable" xml:space="preserve"><value>Talk table</value></data>
   <data name="ClassicRecord_TalkUsedFile" xml:space="preserve"><value>File used</value></data>
   <data name="ClassicRecord_TalkerNamedValue" xml:space="preserve"><value>{0} ({1})</value></data>

@@ -121,9 +121,9 @@ public sealed class BattlespireRecordViewsTests : IDisposable
 
     private static readonly string[] TalkValues = ["I SPIT on you.", "Look.", "Lying DOGS!"];
 
-    private static readonly string[] FlagTalkLabels = ["Check this flag.", "TF1T.TXT:4"];
+    private static readonly string[] FlagTalkLabels = ["TF1A11", "TF1A1B"];
 
-    private static readonly string[] FlagTalkValues = ["TF1A1A", "TF1A1B"];
+    private static readonly string[] FlagTalkValues = ["Check this flag.", "&PCMale : PC is male"];
 
     private static readonly string[] StartNames = ["SR3A21", "SR3A11", "SR3A99", "SR3A11", "SR3A11"];
 
@@ -174,9 +174,7 @@ public sealed class BattlespireRecordViewsTests : IDisposable
     [
         "NPC SAY: Recite it.; Replycode: WR9A2A; CHECK1: TRUE; PC REPLY: No.; GoTo: END",
         "Replycode: WR9A2D; CHECK1: &RestBook; PC REPLY: From fifty Fathers / Frozen in slavepast / Hold firm; " +
-        "GoTo: END; DO THIS ACTION: Kill AND WraithMeltSFX; its cells span lines 4 to 6 of the file; " +
-        "a click reads \"TRUE\" from line 7 instead of this row's DO THIS ACTION cell: no verb the game knows, so " +
-        "nothing happens",
+        "GoTo: END; DO THIS ACTION: Kill AND WraithMeltSFX; Lines: 4 to 6; a click runs no action",
         "NPC SAY: Who goes?; Replycode: WR9A3A; CHECK1: TRUE; PC REPLY: A friend.; GoTo: END; " +
         "a click runs \"MONSTERWANDER_120\" from line 8 instead of this row's DO THIS ACTION cell; " +
         "a click sets a flag named WR9A3B, read from line 8 past this row's empty SET1 cell",
@@ -184,19 +182,35 @@ public sealed class BattlespireRecordViewsTests : IDisposable
         "SET1: &Angry"
     ];
 
+    private static readonly (string Code, string Line)[] GhostNames =
+    [
+        ("GH9A11", "Death is the Mother of Beauty."),
+        ("GH9A1B", "How do I get out?"),
+        ("GH9A31", "The ghost keens."),
+        ("GH9A41", "[Sober] Why?")
+    ];
+
+    private static readonly (string Code, string Line)[] WraithNames =
+    [
+        ("WR9A21", "Recite it."),
+        ("WR9A2D", "From fifty Fathers / Frozen in slavepast / Hold firm"),
+        ("WR9A31", "It hisses and spits at you."),
+        ("WR9A3B", "An enemy.")
+    ];
+
     private static readonly string[] WraithStartNames =
         ["WR9A31", "WR9A21", "WR9A21", "WR9A31", "WR9A21", "WR9A21", "WR9A31", "WR9A21"];
 
     private static readonly string[] WraithStartValues =
     [
-        "talkcheck WraithNoTalk\nNever passes (ignored: WraithNoTalk)",
+        "talkcheck WraithNoTalk\nCondition never passes",
         "talkcheck &RestBook",
         "talktable First",
         "talktable Second",
         "talktable Third",
         "random 01-50",
         "random 51-63",
-        "random 63-00\n63 uses 51-63"
+        "random 63-00\n63 goes to 51-63"
     ];
 
     private const string SeducerTalk =
@@ -244,6 +258,20 @@ public sealed class BattlespireRecordViewsTests : IDisposable
         "\ttalktable\t\t\r\n\tFirst\tWR9A21\tglobal\r\n\tSecond\tWR9A31\t\r\n\tThird\tWR9A21\t\r\n" +
         "\tFourth +\tGotoRandom\t\r\n\t\t\t\r\n\tRandom\tMale PC\t\r\n\t\tTalkGroup\tNotes\r\n" +
         "\t01-50\tWR9A21\t\r\n\t51-63\tWR9A31\t\r\n\t63-00\tWR9A21\t\r\n";
+
+    /// <summary>
+    ///     A talk table shaped as GH2T.TXT stores its own, by line: 1 title, 2 a header that names each column one to
+    ///     the left of the number the game reads (Saycode in column 0), 3 GH9A11 with its reply GH9A1A and "TRUE" in
+    ///     column 3, 4 the reply GH9A1B, 5 GH9A31 whose quoted NPC line is a status message in double brackets
+    ///     (GH1A31's), 6 GH9A41 whose NPC line opens with one bracket.
+    /// </summary>
+    private const string GhostTalk =
+        "Ghosts\t\t\t\t\t\tfile GH9T.xls\t\t\t\t\t\r\n" +
+        "Saycode\tNPC SAY\tReplycode\tCHECK1\tCHECK2\tCHECK3\tPC REPLY\tGoTo\tDO THIS ACTION\tSET1\tSET2\tSET3\r\n" +
+        "GH9A11\tDeath is the Mother of Beauty.\tGH9A1A\tTRUE\t\t\tThat is very poetic.\tGH9A31\t\t\t\t\r\n" +
+        "\t\tGH9A1B\tTRUE\t\t\tHow do I get out?\tGH9A31\t\t\t\t\r\n" +
+        "GH9A31\t\"[[The ghost keens.]]\"\t\tTRUE\t\t\tNOTE: a NoTalk default.\tEND\t\t&GhostNoTalk\t\t\r\n" +
+        "GH9A41\t[Sober] Why?\tGH9A4A\tTRUE\t\t\tBecause.\tEND\t\t\t\t\r\n";
 
     private const string TwoItems =
         "Name\t\u0093of the Typos Sophia\u0094\r\nID#\t1010\r\nItem\t1\r\nSpell\t-1, 16, -1, 4, 0\r\n" +
@@ -461,15 +489,17 @@ public sealed class BattlespireRecordViewsTests : IDisposable
     }
 
     /// <summary>
-    ///     A talk table's rows show their cells by the column numbers GAME.EXE reads, labeled by column 1 (the Saycode;
-    ///     empty on a reply row), column 0 marked as never read; the title as the game draws it and the note above
-    ///     them, the header in Advanced, and the records that open the table (its talkcheck file, the level whose talker
-    ///     names sr3), linked. TF1T.TXT's header puts Saycode in column 0, but the game reads column 1, so its rows are
-    ///     labeled "Check this flag." and "". An item table's items show each stored key, the name's bytes 0x93 and
-    ///     0x94 read as Windows-1252 quotes. Near misses: the old title (the title line's cells joined, "Seducer Oathkin;
-    ///     file SR3T.xls; Good Seducer Talk"), the header's words deciding the columns (TF1T's rows labeled TF1A11), the
-    ///     verse cell dropped, the reply row's Replycode read as its Saycode, the item's id missing, the quotes read as
-    ///     Latin-1 C1 controls (U+0093, U+0094).
+    ///     A talk table's rows are listed by the code and line each row record is named by and linked to it; a row
+    ///     record shows its cells by the column numbers GAME.EXE reads, column 0 marked as never read; the table shows
+    ///     the title as the game draws it, the header in Advanced, and the records that open the table (its talkcheck
+    ///     file, the level whose talker names sr3), linked. TF1T.TXT's header puts Saycode in column 0, one left of the
+    ///     game's column 1, so its rows are listed by the header's words: TF1A11 "Check this flag." and the reply
+    ///     TF1A1B by its PC REPLY (BS-RECORDS-PLAIN). An item table's items show each stored key, the name's bytes 0x93
+    ///     and 0x94 read as Windows-1252 quotes. Near misses: the old title (the title line's cells joined, "Seducer
+    ///     Oathkin; file SR3T.xls; Good Seducer Talk"), TF1T's rows by column number ("Check this flag." with
+    ///     "TF1A1A", and "TF1T.TXT:4" with "TF1A1B", the look 129 triage's swapped GH rows), the verse cell dropped,
+    ///     the reply row's Replycode read as its Saycode, the item's id missing, the quotes read as Latin-1 C1
+    ///     controls (U+0093, U+0094).
     /// </summary>
     [Fact]
     public void ATextRecord_ShowsTalkRowsAndItemsAsStored()
@@ -621,14 +651,15 @@ public sealed class BattlespireRecordViewsTests : IDisposable
 
     /// <summary>
     ///     A talk row says what a click runs where the game reads another line (look 118, tickets N1 and N2), after the
-    ///     file lines its cells span: WR9A2D's PC REPLY holds two line breaks, so its cells span lines 4 to 6 and a
-    ///     click reads line 7's column 9, "TRUE", which no verb takes, so nothing happens (WR1T's WR1A2D, VERIFY 2.2);
-    ///     WR9A31's row holds ten tabs, so a click sets a flag named by line 8's first word, WR9A3B, and runs line 8's
-    ///     MONSTERWANDER_120, a verb (DN1T's DN1A91, VERIFY 2.3); WR9A3B reads its own cells and says nothing more.
-    ///     Values cross-checked by BS-TALK-VIEW's Python model (measure/m5_fixture.py and m6_fixpass.py of package
-    ///     BS-RECORDS-POLISH). Near misses: HEAD's words ("the game reads its action from line 7", "the game sets
-    ///     WR9A3B (line 8)", a bare "lines 4 to 6" after the click), "a click runs "TRUE"" (review nit: no verb runs),
-    ///     MONSTERWANDER_120 said to do nothing, a note on WR9A3B.
+    ///     file lines its cells span: WR9A2D's PC REPLY holds two line breaks, so its cells span lines 4 to 6 ("Lines:
+    ///     4 to 6") and a click reads line 7's column 9, "TRUE", which no verb takes, so it runs no action (WR1T's
+    ///     WR1A2D, VERIFY 2.2); WR9A31's row holds ten tabs, so a click sets a flag named by line 8's first word,
+    ///     WR9A3B, and runs line 8's MONSTERWANDER_120, a verb (DN1T's DN1A91, VERIFY 2.3); WR9A3B reads its own cells
+    ///     and says nothing more. Values cross-checked by BS-TALK-VIEW's Python model (measure/m5_fixture.py and
+    ///     m6_fixpass.py of package BS-RECORDS-POLISH). Near misses: the words before BS-RECORDS-PLAIN ("its cells span
+    ///     lines 4 to 6 of the file", "a click reads "TRUE" from line 7 instead of this row's DO THIS ACTION cell: no
+    ///     verb the game knows, so nothing happens"; the reviewer: the notes over-explain), "a click runs "TRUE""
+    ///     (review nit: no verb runs), MONSTERWANDER_120 said to do nothing, a note on WR9A3B.
     /// </summary>
     [Fact]
     public void ATalkRow_SaysWhatAClickRuns_AfterTheLinesItsCellsSpan()
@@ -643,11 +674,12 @@ public sealed class BattlespireRecordViewsTests : IDisposable
 
     /// <summary>
     ///     A talkcheck file's starts say what the game's reading adds (look 118, tickets N3 and N7): the line
-    ///     "WraithNoTalk", a bare name the game skips, never fires (SK1M's "SKNoTalk", talk doc 7.1 and 7.2), while
+    ///     "WraithNoTalk", a bare name the game skips, never passes (SK1M's "SKNoTalk", talk doc 7.1 and 7.2), while
     ///     "&amp;RestBook" depends on its flag and says nothing; the range row 63-00 shares 63 with 51-63, which the
-    ///     game gives to the first row holding the number (SK1M's 63-76). Cross-checked by measure/m5_fixture.py. Near
-    ///     misses: the bare line shown as a working start, a never-fires note on "&amp;RestBook", 63 left to 63-00 or
-    ///     no word on it.
+    ///     game gives to the first row holding the number (SK1M's 63-76): "63 goes to 51-63". Cross-checked by
+    ///     measure/m5_fixture.py. Near misses: the bare line shown as a working start, a never-passes note on
+    ///     "&amp;RestBook", 63 left to 63-00 or no word on it, the words before BS-RECORDS-PLAIN ("Never passes
+    ///     (ignored: WraithNoTalk)", whose name the line already shows; "63 uses 51-63").
     /// </summary>
     [Fact]
     public void ATalkcheckFile_SaysWhichLinesNeverFire_AndWhereASharedNumberGoes()
@@ -668,10 +700,10 @@ public sealed class BattlespireRecordViewsTests : IDisposable
 
     /// <summary>
     ///     A talkcheck line an operand makes false names no skipped word as its cause (review m3): in WR9B's file with
-    ///     its bare-name line made "&amp;SkelServe Foo", the line never fires because the game holds SkelServe at 0,
-    ///     though it also skips Foo, so it says only that its condition never reads true. Near miss: "the game skips
-    ///     Foo, ...", which only a cell of no operand says (WraithNoTalk in
-    ///     ATalkcheckFile_SaysWhichLinesNeverFire_AndWhereASharedNumberGoes).
+    ///     its bare-name line made "&amp;SkelServe Foo", the line never passes because the game holds SkelServe at 0,
+    ///     though it also skips Foo, so it says only that its condition never passes, as a bare-name line does since
+    ///     BS-RECORDS-PLAIN (WraithNoTalk in ATalkcheckFile_SaysWhichLinesNeverFire_AndWhereASharedNumberGoes). Near
+    ///     miss: "Never passes (ignored: Foo)".
     /// </summary>
     [Fact]
     public void ATalkcheckLineAnOperandMakesFalse_NamesNoSkippedWord()
@@ -687,6 +719,82 @@ public sealed class BattlespireRecordViewsTests : IDisposable
 
         Assert.Equal(("WR9A31", "talkcheck &SkelServe Foo\nCondition never passes"),
             Pair(starts[0]));
+    }
+
+    /// <summary>
+    ///     A talk row record is named by the code and line under its table's own header words (look 129 triage D3;
+    ///     BS-RECORDS-PLAIN): GH9T's header names each column one left of the game's number, as GH2T's does, so GH9A11
+    ///     is named "Death is the Mother of Beauty." and the reply GH9A1B by its PC REPLY; a status line in double
+    ///     brackets is named by the message the game shows, its brackets and quotes removed (SK1T's SK1A42), and a line
+    ///     opening with one bracket as stored. Where a header lacks a word (SA1T's column 3) the game's number stands:
+    ///     WR9T with its Replycode word removed still names WR9A2D by column 3, its verse joined by " / " as a row's
+    ///     Fields show it. Near misses: names by column number (GH9A11's editor ID "Death is the Mother of Beauty.",
+    ///     its name "GH9A1A"; GH9A1B's editor ID "TRUE"), the brackets kept ("[[It hisses and spits at you.]]", the
+    ///     look 129 title), "Sober] Why?", the verse's line breaks as double spaces ("From fifty Fathers  Frozen in
+    ///     slavepast  Hold firm"), WR9A2D named "WR9T.TXT:4".
+    /// </summary>
+    [Fact]
+    public void ATalkRow_IsNamedByTheColumnsItsHeaderNames()
+    {
+        var wraith = WraithTalk.Replace("\tReplycode\t", "\t\t", StringComparison.Ordinal)
+            .Replace("Who goes?", "[[It hisses and spits at you.]]", StringComparison.Ordinal);
+
+        Assert.Equal(GhostNames, Names("GH9T.TXT", GhostTalk));
+        Assert.Equal(WraithNames, Names("WR9T.TXT", wraith));
+    }
+
+    /// <summary>
+    ///     A start whose row is a status line quotes the message the game shows in place of a conversation
+    ///     (BS-RECORDS-PLAIN): with WR9A31's NPC line made "[[It hisses and spits at you.]]", SK1T's SK1A42, its three
+    ///     starts (the talkcheck line that never passes, talktable Second and random 51-63) each end so; WR9A21's start
+    ///     says nothing more. Near misses: "Status message: It hisses and spits at you." (the words before), the
+    ///     brackets kept, a status note on WR9A21.
+    /// </summary>
+    [Fact]
+    public void AStartOnAStatusLine_QuotesTheMessage()
+    {
+        var table = Encoding.Latin1.GetBytes(WraithTalk.Replace("Who goes?", "[[It hisses and spits at you.]]",
+            StringComparison.Ordinal));
+        var check = Encoding.Latin1.GetBytes(WraithCheck);
+        var record = BattlespireRecordSource.BuildTextRecord(1, "WR9B.TXT", check,
+            [("WR9T.TXT", table), ("WR9B.TXT", check)]);
+
+        var starts = Row(Convert(record, new RecordCollection { Game = BethesdaGame.Battlespire }), "Talk starts")
+            .SubItems!;
+
+        const string status = "\n\"It hisses and spits at you.\" (no conversation)";
+        Assert.Equal(("WR9A31", "talkcheck WraithNoTalk\nCondition never passes" + status), Pair(starts[0]));
+        Assert.Equal(("WR9A31", "talktable Second" + status), Pair(starts[3]));
+        Assert.Equal(("WR9A31", "random 51-63" + status), Pair(starts[6]));
+        Assert.Equal(("WR9A21", "talktable First"), Pair(starts[2]));
+    }
+
+    /// <summary>
+    ///     A row record over several lines shows them as "Lines" where a row on one line shows its "Line", and joins
+    ///     its line breaks by " / " in its name and in its table's list (look 129: WR1A2D, lines 11 to 16): WR9A2D
+    ///     spans lines 4 to 6 and a click on it runs no action; WR9A21 stands on line 3. Every stored field is read.
+    ///     Near misses: "Line" 4 alone, the span in Actions ("its cells span lines 4 to 6 of the file", the words
+    ///     before BS-RECORDS-PLAIN), "Line" left under Fields, the name's breaks as double spaces.
+    /// </summary>
+    [Fact]
+    public void ATalkRowOverSeveralLines_ShowsItsLines_AndJoinsThemInItsName()
+    {
+        var records = Load(WraithTalk);
+        var verse = records.GenericRecords.Single(record => record.FormId == 0x24000001);
+        var verseRows = Rows(records, verse.FormId);
+        var firstRows = Rows(records, 0x24000000);
+
+        Assert.Equal(("WR9A2D", "From fifty Fathers / Frozen in slavepast / Hold firm"),
+            (verse.EditorId, verse.FullName));
+        Assert.Equal("4 to 6", Row(verseRows, "Lines").Value);
+        Assert.DoesNotContain(verseRows, row => row.Name == "Line");
+        Assert.Equal("a click runs no action", Row(verseRows, "Actions").Value);
+        Assert.DoesNotContain(verseRows, row => row.Category == "Fields");
+        Assert.Equal("3", Row(firstRows, "Line").Value);
+        Assert.DoesNotContain(firstRows, row => row.Name == "Lines");
+        var listed = Row(Rows(records, 0x21000000), "Rows").SubItems![1];
+        Assert.Equal(("WR9A2D", "From fifty Fathers / Frozen in slavepast / Hold firm", (uint?)0x24000001),
+            (listed.Name, listed.Value, listed.LinkedFormId));
     }
 
     /// <summary>
@@ -909,6 +1017,16 @@ public sealed class BattlespireRecordViewsTests : IDisposable
         }
 
         return [.. file];
+    }
+
+    /// <summary>Each row record of a talk table's text, as its editor ID and name.</summary>
+    private static List<(string Code, string Line)> Names(string name, string text)
+    {
+        var table = BattlespireTalkTable.TryRead(name, Encoding.Latin1.GetBytes(text));
+        Assert.NotNull(table);
+        return new BattlespireTalkRowRecords(table, 0).Records(0, name)
+            .Select(static record => (record.EditorId ?? string.Empty, record.FullName ?? string.Empty))
+            .ToList();
     }
 
     private static List<uint> Ids(RecordCollection records, string type)
