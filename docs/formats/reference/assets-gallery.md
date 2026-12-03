@@ -176,14 +176,14 @@ another reference file (the table in CLAUDE.md lists them).
 #   and the looks below logged "Classic mesh tile stored" for the meshes they opened, so the capture reported an empty
 #   read list there. A tile drawn over the stated backdrop shows its label and is never stored (the NIF tiles store
 #   theirs since `067a93b88`). Any FALLOUT_VIEWER_* variable turns classic tile reads and writes off. DECLINED, the cube
-#   kept with the reason (AssetGallery_ClassicMesh3dfxDeclined, _ClassicMeshNotRead, _ClassicMeshTooLarge): a Redguard
-#   3dfx mesh (tag v4.0 or v5.0), an entry that is not a mesh this build reads, an entry over the read budget (both
+#   kept with the reason (AssetGallery_ClassicMeshNotRead or AssetGallery_ClassicMeshTooLarge) for an entry that
+#   has no supported mesh reader or exceeds the read budget (both
 #   sizes named); an unreadable entry shows the ordinary no-preview tile, and a reader failure or a scene with no part
 #   the model failure marker. `render classic-model` (render-and-capture.md) draws the same preparation and frame from
 #   the command line. Tests: default ClassicMeshThumbnailSourceTests and ClassicModelCaptureCommandTests; opt-in
 #   ClassicMeshThumbnailRetailTests (4 of 4: ARCH3D 21818, Battlespire 7ARCH.3D, ISLAND.ROB's GSWORD3A.3D and
 #   BWAGA001.3DC prepare the scene the pane's TryLoad gives, with the same generated textures, parts and notes, one
-#   identity for two preparations of a record and another for another record; a Redguard CD fxart mesh is declined).
+#   identity for two preparations of a record and another for another record; the November 16 build declined a Redguard CD fxart mesh).
 #   They passed, with the opt-in classes that reach the classic mesh preview and the model tiles (32 of 32) and
 #   ThumbnailCoverageRetailTests (24 of 24), in the Bethesda session's own build clone (at `f127b86fb` with the Shared
 #   pin `7728388c`, this package and `9efa57534` applied together; build.ps1 -Full -AnalyzerProfile Development, both
@@ -201,6 +201,8 @@ another reference file (the table in CLAUDE.md lists them).
 #   disk-hit lines; none of these was a step the looks checked. Not seen: the 3dfx tooltip on the Redguard demo's or the
 #   CD fxart's meshes. Not measured: the time a tile takes (a disk hit still reads and decodes the mesh and its
 #   companions). Not compared: a tile with its preview, beyond that one picture each.
+#   Redguard v4.0/v5.0 fxart meshes now use the same tile and pane preparation, with pose zero and named
+#   TEXBSI companions. See redguard.md, Redguard 3dfx meshes in Explore > Assets.
 #   ⚑ MODEL PLACEMENT LINE in the preview of a Daggerfall model (2026-11-19, `574b5fb8f`; the count and its rules:
 #   daggerfall.md, MODEL PLACEMENT COUNT): the preview's status line ends with one sentence, "Never placed by the game's
 #   blocks." (21818) or "Placed by the game's blocks 862 times (interiors)." (1000), and beside it, only with that line,

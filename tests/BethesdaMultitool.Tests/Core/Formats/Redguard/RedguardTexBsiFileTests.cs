@@ -14,6 +14,8 @@ namespace BethesdaMultitool.Tests.Core.Formats.Redguard;
 /// </summary>
 public sealed class RedguardTexBsiFileTests
 {
+    private static readonly byte[] FirstFramePixels = [1, 1, 1, 2, 2, 2];
+
     private static byte[] Subrecord(string tag, byte[] payload)
     {
         var length = new byte[4];
@@ -50,13 +52,17 @@ public sealed class RedguardTexBsiFileTests
     }
 
     /// <summary>A still image: BSIF, BHDR, DATA (width x height indices), "END ".</summary>
-    private static byte[] Still(string name, int width, int height, byte fill)
+    internal static byte[] Still(string name, int width, int height, byte fill, byte[]? palette = null)
     {
         var pixels = new byte[width * height];
         Array.Fill(pixels, fill);
         var body = new List<byte>();
         body.AddRange(Subrecord("BSIF", []));
         body.AddRange(Subrecord("BHDR", Header(width, height, 1)));
+        if (palette is not null)
+        {
+            body.AddRange(Subrecord("CMAP", palette));
+        }
         body.AddRange(Subrecord("DATA", pixels));
         body.AddRange(Subrecord("END ", []));
         return Image(name, [.. body]);
@@ -113,9 +119,25 @@ public sealed class RedguardTexBsiFileTests
         return [.. head, .. BitConverter.GetBytes((uint)body.Length), .. body];
     }
 
-    private static byte[] Build(params byte[][] images)
+    internal static byte[] Build(params byte[][] images)
     {
         return [.. images.SelectMany(static i => i), .. new byte[RedguardTexBsiFile.NameLength]];
+    }
+
+    [Fact]
+    public void PreviewSelectsTheNamedImageAndOnlyItsFirstFrameWithinBudget()
+    {
+        var data = Build(Still("B61000", 8, 8, 2), Animated("B61001", 3, 2, 4));
+        var names = new HashSet<string>(StringComparer.OrdinalIgnoreCase) { "b61001" };
+        var token = TestContext.Current.CancellationToken;
+
+        var subset = RedguardTexBsiFile.ReadPreviewFrames(data, "TEXBSI.161", names, 6, token);
+        var image = Assert.Single(subset.Images);
+        Assert.Equal("B61001", image.Name);
+        Assert.Equal(4, image.FrameCount);
+        Assert.Equal(FirstFramePixels, Assert.Single(image.Frames).Indices);
+        Assert.Throws<NotSupportedException>(() =>
+            RedguardTexBsiFile.ReadPreviewFrames(data, "TEXBSI.161", names, 5, token));
     }
 
     [Fact]

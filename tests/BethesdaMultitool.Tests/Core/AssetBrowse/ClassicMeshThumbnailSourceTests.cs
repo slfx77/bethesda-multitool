@@ -6,6 +6,7 @@ using BethesdaMultitool.Core.Formats.Dds;
 using BethesdaMultitool.Core.Formats.Nif.Rendering.Viewer;
 using BethesdaMultitool.Core.Localization;
 using BethesdaMultitool.Core.Vfs;
+using BethesdaMultitool.Tests.Core.Formats.Redguard;
 using BethesdaMultitool.Tests.Helpers;
 using Slfx77.Multitool.Core.Caching;
 using Xunit;
@@ -20,6 +21,8 @@ namespace BethesdaMultitool.Tests.Core.AssetBrowse;
 public sealed class ClassicMeshThumbnailSourceTests : IDisposable
 {
     private static readonly EnglishResourceCatalog Catalog = new(CultureInfo.InvariantCulture);
+    private static readonly byte[] NamedTexturePixel = [197, 0, 0, 255];
+    private static readonly byte[] DirectFaceColor = [142, 192, 80, 255];
 
     /// <summary>The single note a mesh with no install around it carries.</summary>
     private static readonly string[] NoInstallNotes = [ClassicMeshPreviewSource.NoInstallNote];
@@ -102,25 +105,105 @@ public sealed class ClassicMeshThumbnailSourceTests : IDisposable
         Assert.NotEqual(Assert.Single(misread.Scene.MeshParts).Submesh.Positions, positions);
     }
 
-    /// <summary>Near miss: mapping every tag but v2.x to "not a mesh" (loses the reason the matrix names).</summary>
-    [Fact]
-    public void A3dfxMeshIsDeclinedWithItsTag()
+    [Theory]
+    [InlineData("v4.0", ".3DC")]
+    [InlineData("v5.0", ".3D")]
+    public void SplitDemoPreviewsHardwareArtByName(string version, string extension)
     {
-        byte[] demo = [.. "v4.0"u8, .. new byte[60]];
-        File.WriteAllBytes(Path.Combine(_root, "DEMO.3D"), demo);
+        var game = Directory.CreateDirectory(Path.Combine(_root, "Common_Files")).FullName;
+        File.WriteAllBytes(Path.Combine(game, "WORLD.INI"), []);
+        File.WriteAllBytes(Path.Combine(game, "ENGDEMO.RTX"), []);
+        var art = Directory.CreateDirectory(Path.Combine(_root, "3DFX_Art", "fxart")).FullName;
+        var file = "TEST" + extension;
+        File.WriteAllBytes(Path.Combine(art, file), Redguard3dfxMeshReaderTests.Mesh(tag: version));
+        var palette = new byte[776];
+        palette[8 + 3 * 35] = 197;
+        File.WriteAllBytes(Path.Combine(art, "REDGUARD.COL"), palette);
+        File.WriteAllBytes(Path.Combine(art, "TEXBSI.161"), RedguardTexBsiFileTests.Build(
+            // A conflicting embedded palette would turn the selected pixel black.
+            RedguardTexBsiFileTests.Still("B61001", 2, 2, 35, new byte[768]),
+            RedguardTexBsiFileTests.Still("B61000", 2, 2, 19)));
+
+        var token = TestContext.Current.CancellationToken;
+        using var session = AssetBrowseSession.TryOpenGameRoot(game, cancellationToken: token);
+        Assert.NotNull(session);
+        var mounted = Assert.Single(session.Root.Children, child =>
+            child.Name.Equals("fxart", StringComparison.OrdinalIgnoreCase));
+        var node = Assert.Single(mounted.Children, child => child.Name == file);
+        Assert.True(ClassicMeshPreviewSource.CanPreview(session, node));
+
+        var tile = ClassicMeshThumbnailSource.Prepare(session, node, token);
+        var preview = ClassicMeshPreviewSource.TryLoad(session, node, token);
+        Assert.Equal(ClassicMeshTileOutcome.Prepared, tile.Outcome);
+        Assert.NotNull(tile.Scene);
+        Assert.NotNull(preview);
+        Assert.Equal(ClassicMeshThumbnailSource.SceneDigest(preview), ClassicMeshThumbnailSource.SceneDigest(tile.Scene));
+        var texture = Assert.Single(preview.GeneratedTextures);
+        Assert.Equal(@"textures\redguard\fxart\b61001", texture.Key);
+        Assert.Equal(NamedTexturePixel, texture.Value.Pixels[..4]);
+        Assert.Equal(3, Assert.Single(preview.MeshParts).Submesh.Triangles.Length);
+    }
+
+    [Fact]
+    public void HardwareFaceWithDirectColorNeedsNoPaletteOrTextureSet()
+    {
+        File.WriteAllBytes(Path.Combine(_root, "FLAT.3D"),
+            Redguard3dfxMeshReaderTests.Mesh(material: 0xffff8e14));
         using var session = AssetBrowseSession.OpenFolder(_root);
-
-        var prepared = ClassicMeshThumbnailSource.Prepare(session, RequireLeaf(session, "DEMO.3D"),
+        var prepared = ClassicMeshThumbnailSource.Prepare(session, RequireLeaf(session, "FLAT.3D"),
             TestContext.Current.CancellationToken);
-        var tile = ClassicMeshThumbnailSource.Unprepared(prepared);
 
-        Assert.Equal(ClassicMeshTileOutcome.Fxart, prepared.Outcome);
-        Assert.Equal("v4.0", prepared.Detail);
+        Assert.Equal(ClassicMeshTileOutcome.Prepared, prepared.Outcome);
+        Assert.NotNull(prepared.Scene);
+        var texture = Assert.Single(prepared.Scene.GeneratedTextures);
+        Assert.Equal(@"textures\redguard\fxart\flat\ffff8e14", texture.Key);
+        Assert.Equal(DirectFaceColor, texture.Value.Pixels);
+    }
+
+    [Fact]
+    public void HardwareIndexedFlatUsesItsPaletteEntryWithoutATextureSet()
+    {
+        // Each face of the shipped BEAMA001.3DC carries FFF05500. Use a distinct RGB value in the
+        // fixture's palette so a hard-coded beam color or decoding the word as direct RGB both fail.
+        File.WriteAllBytes(Path.Combine(_root, "BEAM.3DC"),
+            Redguard3dfxMeshReaderTests.Mesh(material: 0xfff05500));
+        var palette = new byte[776];
+        palette[8 + 3 * 0x55] = 93;
+        palette[8 + 3 * 0x55 + 1] = 126;
+        palette[8 + 3 * 0x55 + 2] = 11;
+        File.WriteAllBytes(Path.Combine(_root, "REDGUARD.COL"), palette);
+        using var session = AssetBrowseSession.OpenFolder(_root);
+        var prepared = ClassicMeshThumbnailSource.Prepare(session, RequireLeaf(session, "BEAM.3DC"),
+            TestContext.Current.CancellationToken);
+
+        Assert.Equal(ClassicMeshTileOutcome.Prepared, prepared.Outcome);
+        Assert.NotNull(prepared.Scene);
+        var texture = Assert.Single(prepared.Scene.GeneratedTextures);
+        Assert.Equal(@"textures\redguard\fxart\flat\fff05500", texture.Key);
+        // The face keeps the name the 3dfx route gives it; the scene stores the texture under the normalized lookup
+        // path (BethesdaViewerScene.AddGeneratedTexture), where the face's name finds it.
+        var face = Assert.Single(prepared.Scene.MeshParts).Submesh;
+        Assert.Equal("redguard/fxart/flat/FFF05500", face.DiffuseTexturePath);
+        Assert.True(prepared.Scene.TryGetGeneratedTexture(face.DiffuseTexturePath!, out var drawn));
+        Assert.Same(texture.Value, drawn);
+        Assert.Equal((1, 1), (texture.Value.Width, texture.Value.Height));
+        var pixels = texture.Value.Pixels;
+        Assert.Equal(((byte)93, (byte)126, (byte)11, (byte)255), (pixels[0], pixels[1], pixels[2], pixels[3]));
+    }
+
+    [Fact]
+    public void A3dfxTagWithoutGeometryDoesNotProduceAPreview()
+    {
+        File.WriteAllBytes(Path.Combine(_root, "EMPTY.3D"), [.. "v4.0"u8, .. new byte[60]]);
+        using var session = AssetBrowseSession.OpenFolder(_root);
+        var node = RequireLeaf(session, "EMPTY.3D");
+        var token = TestContext.Current.CancellationToken;
+
+        var prepared = ClassicMeshThumbnailSource.Prepare(session, node, token);
+
+        Assert.Equal(ClassicMeshTileOutcome.Failed, prepared.Outcome);
         Assert.Null(prepared.Scene);
-        Assert.True(tile.Declined);
-        Assert.Null(tile.Thumbnail);
-        Assert.NotNull(tile.Diagnostic);
-        Assert.Equal("No reader for Redguard's 3dfx meshes yet (tag v4.0).", tile.Diagnostic.Resolve(Catalog));
+        Assert.Null(ClassicMeshPreviewSource.TryLoad(session, node, token));
     }
 
     /// <summary>A NetImmerse file named .3D and a .3DC that does not tile are declined, never parsed.</summary>
@@ -304,9 +387,8 @@ public sealed class ClassicMeshThumbnailSourceTests : IDisposable
         Assert.Same(AssetThumbnailResult.None, unreadable);
     }
 
-    /// <summary>The three tile declines and the sixteen command texts exist in English, without a long dash.</summary>
+    /// <summary>The tile declines and the command texts exist in English, without a long dash.</summary>
     [Theory]
-    [InlineData("AssetGallery_ClassicMesh3dfxDeclined")]
     [InlineData("AssetGallery_ClassicMeshNotRead")]
     [InlineData("AssetGallery_ClassicMeshTooLarge")]
     [InlineData("Cli_ClassicModel_Help")]

@@ -86,9 +86,28 @@ internal sealed class RedguardTexBsiFile
     /// <summary>Parses a texture set, throwing <see cref="InvalidDataException" /> when it does not tile.</summary>
     public static RedguardTexBsiFile Parse(ReadOnlySpan<byte> bytes, string name)
     {
+        return Read(bytes, name, null, long.MaxValue, CancellationToken.None);
+    }
+
+    /// <summary>
+    ///     Reads frame zero of each requested image within the total pixel budget. FrameCount and IsAnimated
+    ///     describe the stored image, even when Frames contains only its first frame.
+    /// </summary>
+    internal static RedguardTexBsiFile ReadPreviewFrames(ReadOnlySpan<byte> bytes, string name,
+        IReadOnlySet<string> names, long maximumPixels, CancellationToken cancellationToken)
+    {
+        ArgumentNullException.ThrowIfNull(names);
+        ArgumentOutOfRangeException.ThrowIfNegative(maximumPixels);
+        return Read(bytes, name, names, maximumPixels, cancellationToken);
+    }
+
+    private static RedguardTexBsiFile Read(ReadOnlySpan<byte> bytes, string name, IReadOnlySet<string>? names,
+        long remainingPixels, CancellationToken cancellationToken)
+    {
         ArgumentNullException.ThrowIfNull(name);
 
         var images = new List<RedguardTexBsiImage>();
+        var index = 0;
         var position = 0;
         while (position < bytes.Length)
         {
@@ -104,13 +123,17 @@ internal sealed class RedguardTexBsiFile
                 break;
             }
 
-            images.Add(ReadImage(bytes, name, images.Count, ref position));
+            cancellationToken.ThrowIfCancellationRequested();
+            var image = ReadImage(bytes, name, index++, ref position, names, ref remainingPixels);
+            if (image is not null)
+                images.Add(image);
         }
 
         return new RedguardTexBsiFile(name, images);
     }
 
-    private static RedguardTexBsiImage ReadImage(ReadOnlySpan<byte> bytes, string fileName, int index, ref int position)
+    private static RedguardTexBsiImage? ReadImage(ReadOnlySpan<byte> bytes, string fileName, int index, ref int position,
+        IReadOnlySet<string>? names, ref long remainingPixels)
     {
         var imageName = ReadName(bytes.Slice(position, NameLength));
         if (position + NameLength + 4 > bytes.Length)
@@ -127,6 +150,10 @@ internal sealed class RedguardTexBsiFile
         }
 
         var end = body + (int)bodySize;
+        position = end;
+        if (names is not null && !names.Contains(imageName))
+            return null;
+
         var at = body;
         var animated = false;
         ReadOnlySpan<byte> header = default;
@@ -193,18 +220,25 @@ internal sealed class RedguardTexBsiFile
             throw new InvalidDataException($"{fileName}: image {index} has no BHDR.");
         }
 
-        position = end;
         var xOffset = BinaryPrimitives.ReadUInt16LittleEndian(header);
         var yOffset = BinaryPrimitives.ReadUInt16LittleEndian(header[2..]);
         var width = BinaryPrimitives.ReadUInt16LittleEndian(header[4..]);
         var height = BinaryPrimitives.ReadUInt16LittleEndian(header[6..]);
         var frameCount = BinaryPrimitives.ReadUInt16LittleEndian(header[14..]);
 
+        if (names is not null)
+        {
+            long pixels = (long)width * height;
+            if (pixels > remainingPixels)
+                throw new NotSupportedException($"{fileName}: the selected images exceed the preview texture budget.");
+            remainingPixels -= pixels;
+        }
+
         // The reference dispatches on IFHD alone, but TEXBSI.357's fourth image carries IFHD with
         // a frame count of 1 and a plain width x height DATA — reading that as a row table walks
         // pixels as offsets. The frame count decides here.
         var frames = animated && frameCount > 1
-            ? ReadAnimatedFrames(data, fileName, index, width, height, frameCount)
+            ? ReadAnimatedFrames(data, fileName, index, width, height, frameCount, names is not null)
             : [ReadStillFrame(data, fileName, index, width, height)];
 
         // IsAnimated means "has more than one frame", not "carried an IFHD tag" — TEXBSI.357's
@@ -227,7 +261,7 @@ internal sealed class RedguardTexBsiFile
     }
 
     private static IndexedBitmap[] ReadAnimatedFrames(
-        ReadOnlySpan<byte> data, string fileName, int index, int width, int height, int frameCount)
+        ReadOnlySpan<byte> data, string fileName, int index, int width, int height, int frameCount, bool firstOnly)
     {
         if (frameCount <= 0 || width <= 0 || height <= 0)
         {
@@ -242,8 +276,8 @@ internal sealed class RedguardTexBsiFile
                 $"{fileName}: image {index} needs a {rows * 4}-byte row table but its DATA is {data.Length} bytes.");
         }
 
-        var frames = new IndexedBitmap[frameCount];
-        for (var f = 0; f < frameCount; f++)
+        var frames = new IndexedBitmap[firstOnly ? 1 : frameCount];
+        for (var f = 0; f < frames.Length; f++)
         {
             var pixels = new byte[width * height];
             for (var y = 0; y < height; y++)

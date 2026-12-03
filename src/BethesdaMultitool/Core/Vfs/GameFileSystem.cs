@@ -1,6 +1,7 @@
 using System.IO.Enumeration;
 using BethesdaMultitool.Core.Diagnostics;
 using BethesdaMultitool.Core.Formats.Bsa.Ba2;
+using BethesdaMultitool.Core.Formats.Redguard;
 using BethesdaMultitool.Core.Games;
 using BethesdaMultitool.Core.Utils;
 
@@ -164,6 +165,15 @@ public static class GameFileSystem
                 ? HostPath.ResolveDirectory(installRoot, profile.ClassicLooseRoot)
                 : installRoot;
             layers.Add(new LooseFileSystem(looseRoot));
+
+            // A demo extracted by cabinet group keeps its hardware art beside Common_Files.
+            // Expose the same fxart paths that the installed game and retail disc have.
+            if (profile.Game == BethesdaGame.Redguard && RedguardFxArtDirectory.Find(installRoot) is { } fxArt &&
+                !Path.GetRelativePath(installRoot, fxArt).Equals(RedguardFxArtDirectory.DirectoryName,
+                    StringComparison.OrdinalIgnoreCase))
+            {
+                layers.Add(new PrefixedFileSystem(new LooseFileSystem(fxArt), RedguardFxArtDirectory.DirectoryName));
+            }
 
             // Asset directories that sit OUTSIDE the loose root (the Battlespire CD's videos\
             // beside GAME.EXE) mount under their own name; an install without them is unaffected.

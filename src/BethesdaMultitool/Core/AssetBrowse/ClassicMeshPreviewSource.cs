@@ -29,12 +29,13 @@ namespace BethesdaMultitool.Core.AssetBrowse;
 ///         record's own object id, then <c>TEXTURE.nnn</c> + <c>ART_PAL.COL</c> beside the archive, or <c>PAL.RAW</c>
 ///         where no ART_PAL.COL is (<see cref="DaggerfallMeshTextureSource" />, <see cref="DaggerfallTexturePalette" />;
 ///         the 1995 demos, whose Arena-form ARCH3D.BSA records take Daggerfall's route by their container facts since
-///         DF1995-TEXTURES, the scene saying which palette drew them). Redguard: a <c>.ROB</c> segment parsed through its
+///         DF1995-TEXTURES, the scene saying which palette drew them). Redguard software art: a <c>.ROB</c> segment parsed through its
 ///         archive at its index, a loose <c>.3D</c> as id 0, both through <c>3dart\TEXTURE.nnn</c> in the
 ///         palette <see cref="RedguardLevelLoader" />'s named rules choose (<see cref="RedguardTextureResolver" />).
 ///         A <c>.3DC</c> is admitted at frame 0 (a file names no actor, so no rest frame applies, owner call 7.3) and
-///         textured as a loose <c>.3D</c> is, through its UV words recovered from the stored gradients (RG-3DC). Each
-///         approximation and each missing companion is stated in the scene's
+///         textured as a loose <c>.3D</c> is, through its UV words recovered from the stored gradients (RG-3DC). A
+///         hardware mesh with a v4.0 or v5.0 tag instead uses its own frame table and named FXART TEXBSI
+///         materials through <see cref="Redguard3dfxPreviewTextures" />. Each approximation and missing companion is stated in the scene's
 ///         <see cref="BethesdaViewerScene.SourceNotes" />, never left to a bare mesh to imply.
 ///     </para>
 ///     <para>
@@ -83,12 +84,12 @@ internal static class ClassicMeshPreviewSource
         @"untextured: no WORLD.INI above the mesh, so neither 3dart\TEXTURE.nnn nor a palette can be found";
 
     /// <summary>
-    ///     True for a mesh this build can actually display: a static XnGine mesh by its version tag, or a
-    ///     Redguard <c>.3DC</c> whose frame stack tiles.
+    ///     Checks the bounded candidate for the Redguard hardware reader or for the software mesh routes.
+    ///     The selected reader validates counts, offsets and geometry before a scene is returned.
     ///     <para>
     ///         ⚑ <c>.3DC</c> is ADMITTED since 2026-10-09, at frame 0 through
     ///         <see cref="Redguard3DcFile.KeyframeMesh" />, the mesh <c>classic mesh export</c> writes for one. The
-    ///         extension only routes, as the CLI's <c>Is3dcPath</c> does; what admits the file is CONTENT, the
+    ///         software extension only routes, as the CLI's <c>Is3dcPath</c> does; what admits the software stack is the
     ///         exact tiling <see cref="RedguardMeshLibrary.TryParseLoose" /> gates on. A <c>.3DC</c> that does not
     ///         tile is refused rather than parsed as a <c>.3D</c>, which would hand back frame 1's points with no
     ///         error. ⛔ The route used to refuse every <c>.3DC</c> as "point decoding is still an open item",
@@ -105,31 +106,25 @@ internal static class ClassicMeshPreviewSource
             return false;
         }
 
-        if (IsAnimatedMeshName(node.Name))
-        {
-            var stack = session.FileSystem.TryReadAllBytesBounded(node.VirtualPath, AnimatedMeshProbeBudget);
-            return stack is not null && RedguardMeshLibrary.TryParseLoose(stack.Data, node.Name, out _, out _);
-        }
-
-        // ⛔⛔ Do NOT gate on the `.3D` extension. Daggerfall's ARCH3D.BSA is a NUMBER-record
-        // archive: all 10,251 of its meshes are named by object id ("44005"), and NOT ONE ends in
-        // `.3D`. The extension test therefore rejected every Daggerfall mesh, which is why the GUI
-        // Mesh Viewer had no route to them at all. Same failure the level pane had with `.bs6`.
-        var head = session.FileSystem.TryReadAllBytesBounded(node.VirtualPath, MeshProbeBudget);
-        return head is not null && LooksLikeMesh(head.Data);
+        var read = session.FileSystem.TryReadAllBytesBounded(node.VirtualPath, ReadBudget(node.Name));
+        return read is not null && (node.Source.Length == 0 || read.Entry.Source == node.Source) &&
+               CanReadMesh(read.Data, node.Name);
     }
 
-    /// <summary>Whether the bytes open with an XnGine mesh version tag.</summary>
-    internal static bool LooksLikeMesh(byte[] bytes)
+    /// <summary>Admits hardware tags directly, and checks a software frame stack before the static mesh route.</summary>
+    internal static bool CanReadMesh(byte[] bytes, string name)
     {
-        if (bytes.Length < 4)
-        {
-            return false;
-        }
+        if (Redguard3dfxMeshReader.HasTag(bytes))
+            return true;
+        if (IsAnimatedMeshName(name))
+            return RedguardMeshLibrary.TryParseLoose(bytes, name, out _, out _);
 
-        var tag = Encoding.Latin1.GetString(bytes, 0, 4);
-        return tag is "v2.5" or "v2.6" or "v2.7";
+        // ARCH3D uses numeric record names, so static software meshes are identified by content.
+        return bytes.Length >= 4 && Encoding.Latin1.GetString(bytes, 0, 4) is "v2.5" or "v2.6" or "v2.7";
     }
+
+    /// <summary>The input budget for one mesh or frame stack.</summary>
+    internal static int ReadBudget(string name) => IsAnimatedMeshName(name) ? AnimatedMeshProbeBudget : MeshProbeBudget;
 
     /// <summary>True for Redguard's animated frame stacks, by the extension the CLI routes on.</summary>
     internal static bool IsAnimatedMeshName(string name)
@@ -167,7 +162,7 @@ internal static class ClassicMeshPreviewSource
         ArgumentNullException.ThrowIfNull(session);
         ArgumentNullException.ThrowIfNull(node);
 
-        if (!CanPreview(session, node))
+        if (node.Kind == AssetNodeKind.Folder)
         {
             return null;
         }
@@ -176,8 +171,11 @@ internal static class ClassicMeshPreviewSource
 
         try
         {
-            var bytes = session.FileSystem.TryReadAllBytes(node.VirtualPath);
-            return bytes is null ? null : LoadFromBytes(session, node, bytes, archiveDirectory, cancellationToken);
+            var read = session.FileSystem.TryReadAllBytesBounded(node.VirtualPath, ReadBudget(node.Name));
+            if (read is null || (node.Source.Length > 0 && read.Entry.Source != node.Source) ||
+                !CanReadMesh(read.Data, node.Name))
+                return null;
+            return LoadFromBytes(session, node, read.Data, archiveDirectory, cancellationToken);
         }
         catch (Exception e) when (e is InvalidDataException or NotSupportedException
                                       or IOException or ArgumentException or InvalidOperationException)
@@ -204,6 +202,16 @@ internal static class ClassicMeshPreviewSource
         ArgumentNullException.ThrowIfNull(session);
         ArgumentNullException.ThrowIfNull(node);
         ArgumentNullException.ThrowIfNull(bytes);
+        if (Redguard3dfxMeshReader.HasTag(bytes))
+        {
+            var mesh = Redguard3dfxMeshReader.Read(bytes, node.Name, cancellationToken: cancellationToken);
+            var notes = new List<string>();
+            var generated = new Dictionary<string, DecodedTexture>(StringComparer.OrdinalIgnoreCase);
+            var textureFor = Redguard3dfxPreviewTextures.Resolve(session, node, mesh, generated, notes,
+                cancellationToken);
+            return Finish(mesh, node.Name, textureFor, generated, notes);
+        }
+
         if (IsAnimatedMeshName(node.Name))
         {
             return LoadAnimatedKeyframe(session, node, bytes, cancellationToken);

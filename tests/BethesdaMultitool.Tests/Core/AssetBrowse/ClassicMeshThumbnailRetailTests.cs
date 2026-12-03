@@ -1,7 +1,6 @@
 using BethesdaMultitool.Core.AssetBrowse;
 using BethesdaMultitool.Core.Formats.Daggerfall;
 using BethesdaMultitool.Core.Formats.Redguard;
-using BethesdaMultitool.Core.Modeling.Xngine;
 using BethesdaMultitool.Tests.Helpers;
 using Slfx77.Multitool.Core.Caching;
 using Xunit;
@@ -11,7 +10,7 @@ namespace BethesdaMultitool.Tests.Core.AssetBrowse;
 /// <summary>
 ///     CLASSIC-MESH-TILES (design CLASSIC-PREVIEWS 6.A) against the retail installs: each game's tile prepares the
 ///     preview's own scene (the same generated textures and notes as <see cref="ClassicMeshPreviewSource.TryLoad" />),
-///     two preparations of one record share an identity and two records do not, and a Redguard 3dfx mesh is declined.
+///     two preparations of one record share an identity and two records do not, and a Redguard 3dfx mesh prepares through both routes.
 ///     The records and counts are ClassicMeshPreviewSourceTests' pins: ARCH3D 21818 (one texture), Battlespire 7ARCH.3D
 ///     (six textures, no note), ISLAND.ROB GSWORD3A (five textures), BWAGA001.3DC.
 /// </summary>
@@ -50,7 +49,7 @@ public sealed class ClassicMeshThumbnailRetailTests
         var path = Path.Combine(gameData, "3D.BSA");
         Assert.SkipWhen(!File.Exists(path), RealAssetPaths.SkipMessage("3D.BSA"));
 
-        using var session = AssetBrowseSession.OpenArchive(path);
+        using var session = AssetBrowseSession.OpenArchive(path, cancellationToken: TestContext.Current.CancellationToken);
         var node = RequireNode(session, "7ARCH.3D");
 
         var prepared = AssertPreparesThePreview(session, node);
@@ -72,7 +71,7 @@ public sealed class ClassicMeshThumbnailRetailTests
             .FirstOrDefault(p => Path.GetFileName(p).Equals("ISLAND.ROB", StringComparison.OrdinalIgnoreCase));
         Assert.SkipWhen(robPath is null, RealAssetPaths.SkipMessage(@"Redguard\3dart\ISLAND.ROB"));
 
-        using (var rob = AssetBrowseSession.OpenArchive(robPath))
+        using (var rob = AssetBrowseSession.OpenArchive(robPath, cancellationToken: TestContext.Current.CancellationToken))
         {
             var prepared = AssertPreparesThePreview(rob, RequireNode(rob, "GSWORD3A.3D"));
             Assert.NotNull(prepared.Scene);
@@ -86,25 +85,16 @@ public sealed class ClassicMeshThumbnailRetailTests
     }
 
     [Fact]
-    public void ARedguard3dfxMeshIsDeclined()
+    public void ARedguard3dfxMeshPreparesThePreviewsOwnScene()
     {
         BucketBTestGuard.SkipUnlessEnabled();
         var fxart = RealAssetPaths.Classics.RedguardDisc1FxArt();
         Assert.SkipWhen(fxart is null, RealAssetPaths.SkipMessage("Redguard Disc 1 fxart"));
-        var first = Directory.EnumerateFiles(fxart)
-            .Where(p => Path.GetExtension(p).Equals(".3d", StringComparison.OrdinalIgnoreCase))
-            .Order(StringComparer.OrdinalIgnoreCase)
-            .FirstOrDefault(IsFxartMesh);
-        Assert.SkipWhen(first is null, RealAssetPaths.SkipMessage("a v4.0 or v5.0 .3D in fxart"));
 
         using var session = AssetBrowseSession.OpenFolder(fxart);
-        var prepared = ClassicMeshThumbnailSource.Prepare(session, RequireNode(session, Path.GetFileName(first)),
-            TestContext.Current.CancellationToken);
-
-        Assert.Equal(ClassicMeshTileOutcome.Fxart, prepared.Outcome);
-        Assert.NotNull(prepared.Detail);
-        Assert.Contains(prepared.Detail, XnGineModelProbe.FxartTags);
-        Assert.True(ClassicMeshThumbnailSource.Unprepared(prepared).Declined);
+        var prepared = AssertPreparesThePreview(session, RequireNode(session, "CRAK0000.3D"));
+        Assert.NotNull(prepared.Scene);
+        Assert.Equal(47, prepared.Scene.MeshParts.Sum(part => part.Submesh.Triangles.Length / 3));
     }
 
     /// <summary>Prepare against TryLoad: Prepared, the same generated texture paths, part count and notes.</summary>
@@ -149,14 +139,6 @@ public sealed class ClassicMeshThumbnailRetailTests
         ThumbnailCacheKey? Key(AssetNode asset, ClassicMeshTilePreparation prepared) =>
             ClassicMeshThumbnailSource.Identity(prepared, session.SourcePath, asset.VirtualPath, 96, 1.0, Code,
                 ClassicMeshThumbnailSource.PreviewLight);
-    }
-
-    private static bool IsFxartMesh(string path)
-    {
-        using var stream = File.OpenRead(path);
-        Span<byte> head = stackalloc byte[4];
-        return stream.ReadAtLeast(head, 4, throwOnEndOfStream: false) == 4 &&
-               XnGineModelProbe.FxartTags.Contains(XnGineModelProbe.Tag(head), StringComparer.Ordinal);
     }
 
     private static AssetNode RequireNode(AssetBrowseSession session, string name)
