@@ -383,6 +383,18 @@ internal static class OblivionXboxTextureContainer
             out dds, out refusal);
     }
 
+    /// <summary>The padded allocation for level zero, including a packed tail when it shares that surface.</summary>
+    internal static long BaseSurfaceBytes(OblivionXboxFetch fetch)
+    {
+        if (!TryFormat(fetch, 0, out var format, out var refusal))
+            throw new InvalidDataException(refusal);
+        return SurfaceBytes(fetch.Width, fetch.Height, format);
+    }
+
+    /// <summary>Checks the declared GPU allocation and mip address without reading or inflating its contents.</summary>
+    internal static bool FitsAllocation(OblivionXboxFetch fetch, int payloadBytes) =>
+        TryFormat(fetch, 0, out var format, out _) && TryPlaceLevels(fetch, format, payloadBytes, 0, out _, out _);
+
     /// <summary>Rebuilds a complete original Xenon GPU allocation using its six-word fetch constant.</summary>
     internal static bool TryRebuildSurface(ReadOnlySpan<byte> payload, OblivionXboxFetch fetch, int index,
         [NotNullWhen(true)] out byte[]? dds, [NotNullWhen(false)] out string? refusal)

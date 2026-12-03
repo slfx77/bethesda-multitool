@@ -455,6 +455,51 @@ public sealed class AssetTextureDecodingTests
         Assert.Null(storage.TryRead(ddsKey, TestContext.Current.CancellationToken));
     }
 
+    /// <summary>Both Skyrim layouts pass the model and preview gates with the complete authored dimensions and levels.</summary>
+    [Theory]
+    [InlineData(true, 512, 10)]
+    [InlineData(false, 32, 6)]
+    public void SkyrimVersionFiveRetainsAllLevelsInModelAndPreview(bool expanded, int size, int levels)
+    {
+        var bytes = expanded ? SyntheticSkyrimDdx.Expanded() : SyntheticSkyrimDdx.Compact();
+        var token = TestContext.Current.CancellationToken;
+        var preview = AssetTextureDecoding.Decode(bytes, token);
+        Assert.NotNull(preview.Texture);
+        Assert.Equal((size, size), (preview.Texture.Width, preview.Texture.Height));
+        Assert.Null(preview.ApproximationReason);
+        Assert.NotNull(preview.Gate);
+        Assert.True(preview.Gate.Passed, preview.Gate.Reason);
+
+        var document = NifModelTextureSourceTests.ReadTextures(NifModelTextureSourceTests.PerPixel(0, @"textures\t\a.dds"),
+            (@"textures\t\a.ddx", bytes)).Document;
+        var source = Assert.Single(document.Images).Source;
+        Assert.NotNull(source);
+        Assert.NotNull(source.StandardPayload);
+        Assert.Null(source.Derivation);
+        Assert.Equal(levels, source.Descriptor.MipLevels.Count);
+        Assert.All(source.Descriptor.MipLevels, mip => Assert.Equal(SceneTextureMipPresence.Authored, mip.Presence));
+
+        using var fixture = new Fixture();
+        fixture.Write("texture.ddx", bytes);
+        using var session = fixture.Open();
+        var node = Node(session, "texture.ddx");
+        var first = fixture.Producer().Render(session, node, 16, 1, token);
+        var cached = fixture.Producer().Render(session, node, 16, 1, token);
+        Assert.NotNull(first.Thumbnail);
+        Assert.False(first.CacheHit);
+        Assert.True(cached.CacheHit);
+        Assert.Equal(AssetImageInfo.Single(size, size), cached.ImageInfo);
+
+        var read = session.FileSystem.TryReadAllBytesBounded(node.VirtualPath, int.MaxValue);
+        Assert.NotNull(read);
+        var oldKey = PersistentThumbnailKey.TryCreate(DdsThumbnailProducer.DdxRecipe, session.SourcePath,
+            node.VirtualPath, read, 16, 1);
+        Assert.NotNull(oldKey);
+        var storage = fixture.CacheOwner().TryOpen(token);
+        Assert.NotNull(storage);
+        Assert.Null(storage.TryRead(oldKey, token));
+    }
+
     /// <summary>
     ///     The gallery's verdict is the model reader's: for the same DDX, the whole-gate result the texture decode reports
     ///     equals what <c>NifModelTextureSource.BuildDdx</c> records (a standard payload for a pass, a recovery derivation

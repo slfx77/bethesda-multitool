@@ -131,6 +131,31 @@ another reference file (the table in CLAUDE.md lists them).
 #     cross-platform CLI has no WMA decoder), and `--all` names a WMA entry and counts it as skipped.
 ```
 
+## Skyrim on Xbox 360, version-five DDX textures
+
+The September 27, 2011 final's Skyrim - Textures.bsa contains 18,503 DDX files and 43 ordinary DDS files. All 18,546
+paths have PC Steam disc DDS counterparts. Each original DDX fetch describes a tiled 2D BC1, BC2 or BC3 surface.
+The 38 cubemaps, one volume and four other native DDS files match their PC twins byte for byte.
+
+The version is a big-endian u16 at +0x06. The primary fetch occupies +0x24 through +0x3B. The three big-endian
+lengths at +0x40, +0x44 and +0x48 count stored XMem bytes. The first stream begins at +0x4C.
+
+| Signature | Files | Stored layout |
+| --- | ---: | --- |
+| 3XDO | 33 | One stream supplies the complete tiled allocation, including the mip chain. |
+| 3XDO | 17,751 | The first stream supplies the mips and the second the base. |
+| 3XDO | 554 | A 52-byte descriptor after stream two introduces an additional top surface and its stream. |
+| 3XDR | 165 | One short stream contains the compact rectangles for a 32- or 64-square texture and its packed tail. |
+
+For expanded 3XDO, the extra descriptor has the same 28-byte prefix as the primary at +0x08 and ends with a second
+24-byte fetch. Its single surface has twice the width and height of the primary. It is the logical DDS mip zero.
+The +0x3C word counts the whole GPU allocation. In compact 3XDR the framed stream expands to fewer bytes than that
+allocation. Its decoded rectangles must be scattered into the tiled slots before the levels are untiled and their BC
+words byte-swapped. The special 0x4C directory applies to version five. The older Fallout DDX layout starts at 0x44.
+
+When comparing Xbox to PC, join by source path, format and mip dimensions. PC art can have different dimensions
+or different block encoding, especially at 2x2 and 1x1. The Xbox DDS retains the Xbox blocks at those levels.
+
 ## Fallout: New Vegas on PS3: the 3PZO texture container
 
 ```text

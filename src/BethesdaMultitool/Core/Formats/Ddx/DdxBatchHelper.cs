@@ -149,9 +149,8 @@ internal static class DdxBatchHelper
         }
 
         /// <summary>
-        ///     The decoded DDS, and whether it was rebuilt from a PlayStation 3 3PZO container (the one PS3 check of
-        ///     this batch: such a file is never handed to DDXConv); null, with the reason reported, when nothing
-        ///     decoded.
+        ///     Returns the DDS and whether its native surface should bypass the Fallout normal/specular merge.
+        ///     An unsuccessful conversion reports its reason and returns an empty result.
         /// </summary>
         private async Task<(byte[]? Dds, bool Rebuilt)> DecodeAsync(string source, CancellationToken token)
         {
@@ -166,7 +165,7 @@ internal static class DdxBatchHelper
                 var input = await File.ReadAllBytesAsync(source, token);
                 return Ps3TextureContainer.IsContainer(input)
                     ? (Ps3TextureContainer.Rebuild(input), true)
-                    : (DdxConverter.ConvertXbox(input), SkyrimXboxDdx.IsVersionFive(input));
+                    : (DdxConverter.ConvertXbox(input), DdxConverter.IsXboxVersionFive(input));
             }
             catch (NotSupportedException ex) { Report(source, "UNSUPPORTED", ex.Message); }
             catch (Exception ex) when (ex is not OperationCanceledException) { Report(source, "FAIL", ex.Message); }

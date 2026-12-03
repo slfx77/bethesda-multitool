@@ -46,6 +46,9 @@ internal sealed class DdsThumbnailProducer
     internal static string DdxRecipe { get; } =
         DdxRecipeFor(NifModelTextureSource.DdxConvVersion, NifDdxGate.RulesVersion);
 
+    /// <summary>Thumbnail identity for Skyrim's version-five stream layout and mip reconstruction.</summary>
+    internal static string SkyrimXboxRecipe { get; } = DdxRecipe + ";skyrim-xbox-ddx-v5/2";
+
     /// <summary>
     ///     The recipe of a tile decoded from a PlayStation 3 3PZO container: <see cref="Recipe" /> and the rebuild
     ///     rule's version (<see cref="Ps3TextureContainer.RebuildVersion" />). Before this recipe a 3PZO tile was keyed
@@ -192,7 +195,7 @@ internal sealed class DdsThumbnailProducer
     {
         if (AssetTextureDecoding.IsDdx(bytes))
         {
-            return DdxRecipe;
+            return DdxConverter.IsXboxVersionFive(bytes) ? SkyrimXboxRecipe : DdxRecipe;
         }
 
         if (AssetTextureDecoding.IsPs3Container(bytes))

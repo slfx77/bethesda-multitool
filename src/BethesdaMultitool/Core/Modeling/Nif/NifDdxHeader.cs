@@ -2,15 +2,13 @@ using System.Buffers.Binary;
 using System.Diagnostics.CodeAnalysis;
 using System.Globalization;
 using System.Text.Json.Nodes;
+using BethesdaMultitool.Core.Formats.Ddx;
 
 namespace BethesdaMultitool.Core.Modeling.Nif;
 
 /// <summary>
-///     BMT's own reader of the 0x44-byte Xbox 360 DDX header (plan section 4, "Descriptors"): DDXConv's header parser is
-///     internal (<c>DdxHeaderWriter.cs:14</c>) and changing DDXConv is out of this slice's scope, so the fields the gate and
-///     the descriptor need are read here, independently. Field positions follow DDXConv's reader
-///     (<c>DdxParser.cs:66-80</c>, <c>DdxHeaderWriter.cs:14-96</c>) and the 2026-09-23 lossless measurement's independent
-///     header parser (<c>parse_ddx_header</c>), which agree, except that the version is read where the engine reads it:
+///     Reads the Xbox 360 texture metadata used by NIF descriptors and the preview gate. Skyrim's
+///     version-five layout can store level zero after the primary chain, with its own fetch constant.
 /// </summary>
 /// <remarks>
 ///     Magic <c>3XDO</c> or <c>3XDR</c> at 0x00; version, big-endian u16 at 0x06, as the engine reads it
@@ -20,11 +18,12 @@ namespace BethesdaMultitool.Core.Modeling.Nif;
 ///     big-endian dwords d0..d5 from 0x24. The format byte is the byte at 0x2B (DDXConv's ActualFormat) unless it is zero,
 ///     then the byte at 0x24 (its DataFormat). Width and height are d2 bits 0-12 and 13-25, plus one. The declared mip
 ///     count is d4's mip-max field (bits 6-9) plus one, as the measurement's oracle counts it; mip-min (bits 2-5), the
-///     dimension (d5 bits 9-10) and packed-mips (d5 bit 11) are kept for native state. The payload starts at 0x44.
+///     dimension (d5 bits 9-10) and packed-mips (d5 bit 11) are kept for native state. In version five the
+///     shared container reader supplies the full dimensions and level count from the validated stream directory.
 /// </remarks>
 internal sealed class NifDdxHeader
 {
-    /// <summary>The header length; the compressed payload starts here.</summary>
+    /// <summary>The minimum header length shared by the Xbox DDX versions.</summary>
     public const int Size = 0x44;
 
     private NifDdxHeader()
@@ -63,7 +62,7 @@ internal sealed class NifDdxHeader
     /// <summary>The fetch constant's mip-min field.</summary>
     public int MipMin { get; private init; }
 
-    /// <summary>The fetch constant's mip-max field.</summary>
+    /// <summary>The primary fetch constant's stored mip-max field.</summary>
     public int MipMax { get; private init; }
 
     /// <summary>The fetch constant's dimension field (d5 bits 9-10).</summary>
@@ -72,8 +71,8 @@ internal sealed class NifDdxHeader
     /// <summary>The fetch constant's packed-mips bit (d5 bit 11).</summary>
     public bool PackedMips { get; private init; }
 
-    /// <summary>The declared mip count: mip-max plus one.</summary>
-    public int DeclaredMipCount => MipMax + 1;
+    /// <summary>The complete chain's level count, including a separate top level when present.</summary>
+    public int DeclaredMipCount { get; private init; }
 
     /// <summary>Reads the header.</summary>
     /// <param name="content">The whole DDX file (at least <see cref="Size" /> bytes).</param>
@@ -109,16 +108,34 @@ internal sealed class NifDdxHeader
         var d2 = BinaryPrimitives.ReadUInt32BigEndian(content[0x2C..]);
         var d4 = BinaryPrimitives.ReadUInt32BigEndian(content[0x34..]);
         var d5 = BinaryPrimitives.ReadUInt32BigEndian(content[0x38..]);
+        var width = (int)(d2 & 0x1FFF) + 1;
+        var height = (int)((d2 >> 13) & 0x1FFF) + 1;
+        var mipMax = (int)((d4 >> 6) & 0xF);
+        var levels = mipMax + 1;
+        if (DdxConverter.IsXboxVersionFive(content))
+        {
+            if (!DdxConverter.TryReadVersionFiveLayout(content, out var layout) || layout.StoredLength != content.Length)
+            {
+                failure = "invalid version-five Xbox DDX texture layout or stream length";
+                return false;
+            }
+
+            width = layout.Width;
+            height = layout.Height;
+            levels = layout.Levels;
+        }
+
         header = new NifDdxHeader
         {
             Magic = name,
             Version = BinaryPrimitives.ReadUInt16BigEndian(content[0x06..]),
             DataFormatByte = content[0x24],
             ActualFormatByte = content[0x2B],
-            Width = (int)(d2 & 0x1FFF) + 1,
-            Height = (int)((d2 >> 13) & 0x1FFF) + 1,
+            Width = width,
+            Height = height,
             MipMin = (int)((d4 >> 2) & 0xF),
-            MipMax = (int)((d4 >> 6) & 0xF),
+            MipMax = mipMax,
+            DeclaredMipCount = levels,
             Dimension = (int)((d5 >> 9) & 0x3),
             PackedMips = ((d5 >> 11) & 1) != 0
         };
@@ -143,8 +160,8 @@ internal sealed class NifDdxHeader
             ["declaredMips"] = DeclaredMipCount,
             ["dimension"] = Dimension,
             ["packedMips"] = PackedMips,
-            ["reader"] = "BMT NifDdxHeader (DDXConv's header parser is internal; version big-endian at 0x06, as the " +
-                         "engine reads it)"
+            ["reader"] = Version == 5 ? "BMT Skyrim Xbox version-five stream directory and fetch constants" :
+                "BMT NifDdxHeader (DDXConv's header parser is internal; version big-endian at 0x06, as the engine reads it)"
         };
     }
 
