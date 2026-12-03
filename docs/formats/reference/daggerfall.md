@@ -343,6 +343,14 @@ another reference file (the table in CLAUDE.md lists them).
 #   sounds are named from the DAGGER.SND served out of PACKED.DAT (DaggerfallQuestReferenceRetailTests). ⚠⚠ The operand
 #   count is COUNT.DAT's (the loader overwrites the file's), and the QRC pairs by the
 #   quest's OWN name only (P0B1XL08 has no text in game).
+#   A local or remote place's i16 at +8 selects a MARKER, never a location flag (Foundation-aux's read of 2026-12-02,
+#   record-labels/classic/DAGGERFALL.md: 1.07's dungeon loop at 0x32C00 and building gate at 0x33921; in the 1.0 CD
+#   and the 1996-10-21 demo only the loop's head and its 0x4000 test were traced, 0x320D3/0x32122 and
+#   0x32224/0x32273): 0 a quest marker (candidate flag 0x4000, TEXTURE.199 record 11 "MARKER / QUEST"), 1 a quest item
+#   marker (0x1000, record 18), -1 any quest marker; all 258 retail dynamic places hold one of the three. Since
+#   DF-PLACE-TYPE-WORDS the listing prints "marker selector 0 (Quest marker)" (was "filter 0") and the quest page's
+#   place row ends with the marker's words ("remote dungeon, type 3, Quest marker"; DaggerfallQbnPlace.Marker);
+#   another value shows as stored ("marker selector 7, not -1, 0 or 1").
 #   Value names (DF-QUEST-VALUE-NAMES; docs/formats/daggerfall-qbn-20261013.md section 5a): foes, non-gold items,
 #   people groups, kind -6, building places, faction types and NPC kinds -7, -5, -4, -3 are named too, from FALL.EXE's
 #   own tables (DaggerfallQuestValueTables; the 1.0 CD's and the 1996-10-21 demo's FALL.EXE hold identical creature,
@@ -825,9 +833,24 @@ classic map export <DF root> --world-entry <id> -o <dir>  # Daggerfall: an exter
 #   game shows these records; the fields list and its numbered runs: commands-general.md): every type but DCRT shows
 #   labeled rows, and a DCRT creature the fields list. A DREG lists its DLOC records and a DLOC links its DREG BY FORM
 #   ID, never by name: a DLOC's index is region << 16 | table index (DaggerfallRecordSource.LocationIndex), its
-#   region's DREG Compose(0x10, region + 1); a target the load does not hold is named without a link. Type values are
-#   the stored enum names in words (TownCity "Town City", HomeYourShips "Home Your Ships", Town4 "Town 4"): FALL.EXE's
-#   own words for them were not read. Ids and coordinates show without separators (Longitude 26504, Location ID
+#   region's DREG Compose(0x10, region + 1); a target the load does not hold is named without a link. Since
+#   DF-PLACE-TYPE-WORDS a location type reads as its travel map filter group in the singular, then its own word: "Town
+#   (City)", "Town (Tavern)", "Home (Farm)", "Dungeon (Graveyard)", "Temple (Cult)"; the word alone for the temple type
+#   (5, "Temple"; decided by the type, never by comparing the two words) and where FALL.EXE's 14-entry tables leave the
+#   type out (14, "Your ship"). The group is DaggerfallTravelMapColors.Group (FALL.EXE's table at 0x188782); its word is
+#   the filter button's (Dungeons, Homes, Temples, Towns) made singular by us, and the type words are ours. A DREG lists
+#   its types in the buttons' order (dungeons, homes, temples, towns, then the ships). Building type 23 (byte +0x18 of
+#   the 26-byte building record = 0x17) is FALL.EXE's own "City Wall" (Foundation-aux's read of 2026-12-02: 1.07's namer
+#   0x8BD50 sends exactly 0x17 to the literal at 0x176DE7; the 1.0 CD and the 1996-10-21 demo alike; 31,050 MAPS.BSA
+#   buildings, DF-QUEST-VALUES census v15); the game names some particular buildings before that literal, and no view
+#   shows a building's own name. A buildings list (DLOC, DBLK) keeps the stored order of the counts and reads equal
+#   counts in the order of their shown words, so "City Wall" sorts by its words, not as "Town23". A DBOK's header word
+#   +0xE4 (Unknown1) is its "Minimum random-book tier", one-based (1.07 loads it at 0x5F917 and subtracts one; a title
+#   is eligible when that is at most the caller's limit; 1, 2, 3 and 4 on 54, 17, 7 and 13 of the 91 retail books);
+#   +0xE6 and +0xE8 (1234 and 2345 on 90 books) stay unknown and are not shown. The 1995 demos' location and building
+#   type numbers stay numbers ("Type 0"): their meanings were not read. Other type values are the stored enum names in
+#   words (Town4 "Town 4", HumanStronghold "Human Stronghold"): FALL.EXE's own words for them were not read. Ids and
+#   coordinates show without separators (Longitude 26504, Location ID
 #   50026), counts with them (Samples 11,025). A DMUS is a "Song" on the kind line. A DQST's References are one item
 #   per summary, split only where a summary's lead ("L0 place", "U10 quest", "#61 sound") follows a "; ": a summary's
 #   own text holds "; " for an ambiguous place's candidates, a missing sound's reason and a repeated sound id (id 220).

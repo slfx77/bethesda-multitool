@@ -140,7 +140,7 @@ public sealed class Daggerfall1995RegionRecordsTests : IDisposable
     ///     The region's view: its index, a name row saying the tables hold none, the four tables, Z.CFG's keys, dungeon
     ///     mode from mapfile d, the 7 x 5 authored world, one dungeon, its locations by raw type, and its three
     ///     locations linked to their DLOC records, the nameless ones as "Location" and their id. Near misses: the
-    ///     retail view's "Town City" type words; a link to a location of another region.
+    ///     retail view's "Town (City)" type words; a link to a location of another region.
     /// </summary>
     [Fact]
     public void RegionView_ShowsTheTablesInTheirOwnTerms()
@@ -272,7 +272,7 @@ public sealed class Daggerfall1995RegionRecordsTests : IDisposable
 
         var rows = Rows(retail, records);
 
-        Assert.Equal("Town City", Row(rows, "Location", "Type").Value);
+        Assert.Equal("Town (City)", Row(rows, "Location", "Type").Value);
         Assert.Equal("3, 4", Row(rows, "Map", "Map pixel").Value);
         Assert.DoesNotContain(rows, static row => row.Name == "Region tables");
 
@@ -297,7 +297,8 @@ public sealed class Daggerfall1995RegionRecordsTests : IDisposable
             .Select(static field => (string)field.GetRawConstantValue()!)
             .ToList();
 
-        Assert.Equal(27, keys.Count);
+        // DF95-REGION-TABLES' 27 and DF-PLACE-TYPE-WORDS' 22 (DaggerfallPlaceTypeWordsTests pins their words).
+        Assert.Equal(49, keys.Count);
         Assert.All(keys, static key => Assert.StartsWith(KeyPrefix, key, StringComparison.Ordinal));
         Assert.Equal(keys.Order(StringComparer.Ordinal),
             EnglishResources.All.Keys.Where(static key => key.StartsWith(KeyPrefix, StringComparison.Ordinal))

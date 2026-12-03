@@ -27,7 +27,10 @@ public sealed class DaggerfallRecordViewsTests
 
     private static readonly string[] RegionLocations = ["Daggerfall", "Betony Farm"];
 
-    private static readonly string[] RegionLocationTypes = ["Town City", "Home Farms"];
+    // A region lists its types in the travel map's group order (homes before towns); its locations in table order.
+    private static readonly string[] RegionTypeList = ["Home (Farm)", "Town (City)"];
+
+    private static readonly string[] RegionLocationTypes = ["Town (City)", "Home (Farm)"];
 
     private static readonly string[] LocationAdvanced =
         ["Form ID", "Editor ID", "Record Type", "Location ID", "World pixel ID", "Map table key"];
@@ -41,12 +44,12 @@ public sealed class DaggerfallRecordViewsTests
     private static readonly string[] BuildingTypes = ["Tavern", "Palace", "Temple"];
 
     /// <summary>
-    ///     A region lists its locations as links to their DLOC records in table order, each with its type in words,
-    ///     under one heading whose total is the stored count, and its locations by type; a location links its region's
-    ///     record (the DREG whose id is the region index + 1), and keeps its location id, world pixel id and map table
-    ///     key for Advanced. Near misses: a location of another region in the list (Alpha, region 0); the link to the
-    ///     region index without the + 1 (0x10000011); the stored "TownCity"; separators in an id ("50,026") or a
-    ///     coordinate ("26,504").
+    ///     A region lists its locations as links to their DLOC records in table order, each with its type as its travel
+    ///     map group and its own word, under one heading whose total is the stored count, and its locations by type in
+    ///     the travel map's group order; a location links its region's record (the DREG whose id is the region index +
+    ///     1), and keeps its location id, world pixel id and map table key for Advanced. Near misses: a location of
+    ///     another region in the list (Alpha, region 0); the link to the region index without the + 1 (0x10000011); the
+    ///     stored "TownCity" and its spaced "Town City"; separators in an id ("50,026") or a coordinate ("26,504").
     /// </summary>
     [Fact]
     public void Region_AndLocation_LinkEachOther()
@@ -79,7 +82,7 @@ public sealed class DaggerfallRecordViewsTests
             Assert.True(Named(regionRows, "Index").IsAdvanced);
             Assert.Equal("0", Named(regionRows, "Dungeons").Value);
             var byType = Named(regionRows, "By type");
-            Assert.Equal(RegionLocationTypes, byType.SubItems!.Select(item => item.Name));
+            Assert.Equal(RegionTypeList, byType.SubItems!.Select(item => item.Name));
             var locations = Named(regionRows, "Locations");
             Assert.Equal(2, locations.TotalCount);
             Assert.Equal(RegionLocations, locations.SubItems!.Select(item => item.Name));
@@ -95,7 +98,7 @@ public sealed class DaggerfallRecordViewsTests
             var link = Named(cityRows, "Region");
             Assert.Equal("Daggerfall", link.Value);
             Assert.Equal(region.FormId, link.LinkedFormId);
-            Assert.Equal("Town City", Named(cityRows, "Type").Value);
+            Assert.Equal("Town (City)", Named(cityRows, "Type").Value);
             Assert.Equal("Yes", Named(cityRows, "Known at the start").Value);
             Assert.Equal("50026", Named(cityRows, "Location ID").Value);
             Assert.Equal("213207", Named(cityRows, "World pixel ID").Value);
@@ -205,7 +208,8 @@ public sealed class DaggerfallRecordViewsTests
 
     /// <summary>
     ///     A book: its author, its stored price as a number (the source stores a uint, which the fields list wrote as a
-    ///     form ID, "0x00000190"), its naughty flag, its pages from 1; the header's unknown word only in Advanced.
+    ///     form ID, "0x00000190"), its naughty flag, its pages from 1; its minimum random-book tier (header word +0xE4,
+    ///     here 2) only in Advanced.
     /// </summary>
     [Fact]
     public void Book_ShowsItsPriceAsANumber_AndItsPages()
@@ -221,7 +225,10 @@ public sealed class DaggerfallRecordViewsTests
         Assert.Equal("Vegepythicus, editor", Named(rows, "Author").Value);
         Assert.Equal("400", Named(rows, "Stored price").Value);
         Assert.Equal("Yes", Named(rows, "Marked naughty").Value);
-        Assert.True(Named(rows, "Unknown header word").IsAdvanced);
+        var tier = Named(rows, "Minimum random-book tier");
+        Assert.True(tier.IsAdvanced);
+        Assert.Equal("2", tier.Value);
+        Assert.DoesNotContain(rows, row => row.Name == "Unknown header word");
         var pages = Named(rows, "Pages");
         Assert.Equal(2, pages.TotalCount);
         Assert.Equal("Once upon", pages.SubItems![0].Value);

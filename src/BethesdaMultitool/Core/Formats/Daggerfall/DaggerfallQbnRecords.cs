@@ -252,9 +252,36 @@ internal enum DaggerfallQbnPlaceScope
 }
 
 /// <summary>
+///     What a non-permanent place's signed word at +8 selects among the candidates of the building or dungeon it picks
+///     (<see cref="DaggerfallQbnPlace.Marker" />), read 2026-12-02 in FALL.EXE 1.07
+///     (record-labels/classic/DAGGERFALL.md): the dungeon loop at 0x32C00 tests a candidate's word at +2 against 0x4000
+///     for 0 and against 0x1000 for 1, takes every candidate for -1, and passes over every candidate for any other
+///     value; the building routine's marker gate at 0x33921 accepts either bit for -1, requires 0x1000 for 1, and
+///     otherwise 0x4000 set and 0x1000 clear. In the 1.0 CD and the October 1996 demo only the dungeon loop's head and
+///     its 0x4000 test were traced (0x320D3 and 0x32122; 0x32224 and 0x32273), not the 0x1000 test or the building
+///     gate. The two flags mark TEXTURE.199's quest flats, record 11 ("MARKER / QUEST") and record 18 ("MARKER / QUEST
+///     ITEM"). All 258 dynamic places of the 232 retail quest programs hold -1, 0 or 1.
+/// </summary>
+internal enum DaggerfallQbnPlaceMarker
+{
+    /// <summary>+8 = 0: a quest marker (candidate flag 0x4000).</summary>
+    Quest,
+
+    /// <summary>+8 = 1: a quest item marker (candidate flag 0x1000).</summary>
+    QuestItem,
+
+    /// <summary>+8 = -1: any quest marker.</summary>
+    Any,
+
+    /// <summary>Any other value (none in retail).</summary>
+    Unknown
+}
+
+/// <summary>
 ///     A place (24 bytes; <c>sub_32A05</c>): +2 flags (0 in the file; 0x40 and 0x80 runtime), +3 scope (rewritten at load:
-///     0x0A for a permanent place, otherwise decremented), +4 u16, +6 i16, +8 i16, +0xA two residue bytes (identical across
-///     a file's places in 63/63 multi-place files), +0xC hash, +0x10 runtime object, +0x14 and +0x16 message ids.
+///     0x0A for a permanent place, otherwise decremented), +4 u16, +6 i16, +8 i16 (the marker selector), +0xA two
+///     residue bytes (identical across a file's places in 63/63 multi-place files), +0xC hash, +0x10 runtime object,
+///     +0x14 and +0x16 message ids.
 /// </summary>
 internal sealed class DaggerfallQbnPlace : DaggerfallQbnRecord
 {
@@ -283,8 +310,20 @@ internal sealed class DaggerfallQbnPlace : DaggerfallQbnRecord
     /// <summary>The i16 at +6: a permanent place's sub id (read unsigned); otherwise the type (-1 = random).</summary>
     public short Word6 => I16(6);
 
-    /// <summary>The i16 at +8: the location filter (-1 any, 0 flag 0x4000, 1 flag 0x1000).</summary>
+    /// <summary>
+    ///     The i16 at +8: which quest marker a non-permanent place selects (<see cref="Marker" />: 0 a quest marker, 1
+    ///     a quest item marker, -1 any quest marker).
+    /// </summary>
     public short Word8 => I16(8);
+
+    /// <summary>What <see cref="Word8" /> selects (<see cref="DaggerfallQbnPlaceMarker" />).</summary>
+    public DaggerfallQbnPlaceMarker Marker => Word8 switch
+    {
+        0 => DaggerfallQbnPlaceMarker.Quest,
+        1 => DaggerfallQbnPlaceMarker.QuestItem,
+        -1 => DaggerfallQbnPlaceMarker.Any,
+        _ => DaggerfallQbnPlaceMarker.Unknown
+    };
 
     /// <summary>A permanent place's location id (an exterior's header id, or a dungeon's: exterior id + 1).</summary>
     public ushort LocationId => Word4;

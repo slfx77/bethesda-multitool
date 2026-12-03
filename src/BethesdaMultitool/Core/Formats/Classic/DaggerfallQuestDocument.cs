@@ -180,9 +180,10 @@ internal sealed class DaggerfallQuestDocument
         Key("MacroTargetFace"),
         Key("SectionOffer"), Key("EngineMessageName"), Key("EngineOffer"), Key("EngineGivePc"), Key("EngineAfterLoad"),
         Key("EngineEndQuest"), Key("NotInQrc"), Key("SectionPlaces"), Key("PlacePermanent"),
-        Key("PlacePermanentNamed"), Key("PlacePermanentNote"), Key("PlaceRandom"), Key("PlaceScopeByte"),
+        Key("PlacePermanentNamed"), Key("PlacePermanentNote"), Key("PlaceRandomMarker"), Key("PlaceScopeByte"),
         Key("ScopeLocal"), Key("ScopeRemote"), Key("ScopeRemoteByte"), Key("ScopeRandom"), Key("PlaceBuilding"),
-        Key("PlaceDungeon"), Key("Random"), Key("FilterAny"), Key("FilterFlag"), Key("RecordMessages"),
+        Key("PlaceDungeon"), Key("Random"), Key("MarkerQuest"), Key("MarkerQuestItem"), Key("MarkerAny"),
+        Key("MarkerOther"), Key("RecordMessages"),
         Key("SectionPeople"), Key("Npc"), Key("NpcQuestor"), Key("NpcGroup"), Key("NpcGroupNamed"), Key("NpcFaction"),
         Key("NpcFactionNamed"), Key("NpcFactionType"), Key("NpcIndividual"), Key("NpcIndividualNamed"), Key("NpcOther"),
         Key("NpcOtherNamed"), Key("NpcPart"),
@@ -762,8 +763,8 @@ internal sealed class DaggerfallQuestDocument
         else if (place.Scope is DaggerfallQbnPlaceScope.Local or DaggerfallQbnPlaceScope.Remote)
         {
             var scope = Text(place.Scope == DaggerfallQbnPlaceScope.Local ? "ScopeLocal" : "ScopeRemote");
-            value = Text("PlaceRandom", scope, Text(place.IsDungeon ? "PlaceDungeon" : "PlaceBuilding"),
-                RandomOr(place.Word6), Filter(place.Word8));
+            value = Text("PlaceRandomMarker", scope, Text(place.IsDungeon ? "PlaceDungeon" : "PlaceBuilding"),
+                RandomOr(place.Word6), Marker(place));
         }
         else
         {
@@ -779,15 +780,18 @@ internal sealed class DaggerfallQuestDocument
         return value == -1 ? Text("Random") : DocumentText.Raw(value.ToString(CultureInfo.InvariantCulture));
     }
 
-    /// <summary>A non-permanent place's location filter: -1 any, 0 location flag 0x4000, 1 location flag 0x1000.</summary>
-    private static DocumentText Filter(short value)
+    /// <summary>
+    ///     What a non-permanent place's word at +8 selects (<see cref="DaggerfallQbnPlace.Marker" />): 0 a quest
+    ///     marker, 1 a quest item marker, -1 any quest marker; another value as stored, with the three the game reads.
+    /// </summary>
+    private static DocumentText Marker(DaggerfallQbnPlace place)
     {
-        return value switch
+        return place.Marker switch
         {
-            -1 => Text("FilterAny"),
-            0 => Text("FilterFlag", 0x4000),
-            1 => Text("FilterFlag", 0x1000),
-            _ => DocumentText.Raw(value.ToString(CultureInfo.InvariantCulture))
+            DaggerfallQbnPlaceMarker.Quest => Text("MarkerQuest"),
+            DaggerfallQbnPlaceMarker.QuestItem => Text("MarkerQuestItem"),
+            DaggerfallQbnPlaceMarker.Any => Text("MarkerAny"),
+            _ => Text("MarkerOther", place.Word8)
         };
     }
 
