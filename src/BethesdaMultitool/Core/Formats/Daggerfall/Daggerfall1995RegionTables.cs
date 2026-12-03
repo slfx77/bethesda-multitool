@@ -787,7 +787,7 @@ internal sealed class Daggerfall1995RegionTables
     }
 
     private static List<Daggerfall1995Exterior> ReadMapPItem(string name, byte[] bytes,
-        IReadOnlyList<Daggerfall1995TableEntry> table, IReadOnlyList<Daggerfall1995MapIndexEntry> index)
+        List<Daggerfall1995TableEntry> table, IReadOnlyList<Daggerfall1995MapIndexEntry> index)
     {
         var culture = CultureInfo.InvariantCulture;
         var count = table.Count;
@@ -998,7 +998,7 @@ internal sealed class Daggerfall1995RegionTables
     }
 
     /// <summary>The unique authored world of the MAPINDEX keys (see <see cref="AuthoredWorld" />), or null.</summary>
-    private static (int Width, int Height)? SolveWorld(IReadOnlyList<Daggerfall1995TableEntry> table,
+    private static (int Width, int Height)? SolveWorld(List<Daggerfall1995TableEntry> table,
         IReadOnlyList<Daggerfall1995MapIndexEntry> index)
     {
         const long pixel = 1L << MapPixelShift;
@@ -1016,7 +1016,8 @@ internal sealed class Daggerfall1995RegionTables
             return null;
         }
 
-        (int Width, int Height)? found = null;
+        // The admitted widths; a second one means several pairs solve, so the world is null.
+        var solutions = new List<(int Width, int Height)>(2);
         for (var width = 1; width <= AuthoredWorldLimit; width++)
         {
             long? height = null;
@@ -1048,14 +1049,13 @@ internal sealed class Daggerfall1995RegionTables
                 continue;
             }
 
-            if (found is not null)
+            solutions.Add((width, (int)solved));
+            if (solutions.Count == 2)
             {
                 return null;
             }
-
-            found = (width, (int)solved);
         }
 
-        return found;
+        return solutions.Count == 1 ? solutions[0] : null;
     }
 }

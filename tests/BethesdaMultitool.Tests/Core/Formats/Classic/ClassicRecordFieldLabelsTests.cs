@@ -101,7 +101,8 @@ public sealed class ClassicRecordFieldLabelsTests
 
     private static GenericEsmRecord Record(string signature, string key, object value) => new()
     {
-        RecordType = signature, Fields = new Dictionary<string, object?> { [key] = value }
+        RecordType = signature,
+        Fields = new Dictionary<string, object?> { [key] = value }
     };
 
     private static GenericEsmRecord Prototype(int size, byte family, int subtype, uint common, uint extended)

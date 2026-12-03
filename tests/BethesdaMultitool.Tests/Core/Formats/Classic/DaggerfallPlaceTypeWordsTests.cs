@@ -162,6 +162,7 @@ public sealed class DaggerfallPlaceTypeWordsTests
     [InlineData("")]
     public void Block_NamesBuildingType23CityWall_AndKeepsTheBlocksOwnName(string headerName)
     {
+        ArgumentNullException.ThrowIfNull(headerName);
         var empty = new DaggerfallBlockFixture.BlockData([], []);
         var rmb = DaggerfallBlockFixture.Rmb(headerName,
         [

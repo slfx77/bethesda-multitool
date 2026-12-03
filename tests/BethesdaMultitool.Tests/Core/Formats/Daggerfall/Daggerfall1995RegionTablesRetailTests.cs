@@ -27,6 +27,9 @@ public sealed class Daggerfall1995RegionTablesRetailTests
 
     private const string November = @"1995-11-9, PC - Demo)\Game";
 
+    private static readonly string[] RegionFiles =
+        ["MAPTABLE.058", "MAPINDEX.058", "MAPPITEM.058", "MAPDITEM.058", "MAPITEMS.058"];
+
     private static readonly int[] TableX = [0xB800, 0xB800, 0x1B800, 0x2A000, 0x32800, 0x33800];
 
     private static readonly int[] TableZ = [0x13800, 0x34800, 0x2B800, 0x11800, 0x22000, 0x3B800];
@@ -92,8 +95,7 @@ public sealed class Daggerfall1995RegionTablesRetailTests
     {
         var arena2 = Arena2(build);
         Assert.Equal([52L, 52L, 4506L, 186L, 0L],
-            new[] { "MAPTABLE.058", "MAPINDEX.058", "MAPPITEM.058", "MAPDITEM.058", "MAPITEMS.058" }
-                .Select(name => new FileInfo(Path.Combine(arena2, name)).Length));
+            RegionFiles.Select(name => new FileInfo(Path.Combine(arena2, name)).Length));
 
         var tables = Open(arena2);
 
