@@ -113,6 +113,7 @@ public sealed class OblivionInfoResultScriptRetailTests
         var script = Assert.Single(Flatten(fields), row => row.IsCode);
         Assert.Equal(triggerSource, script.Value);
         Assert.Equal(CodeBlockKind.RecordSource, script.CodeKind);
+        Assert.Equal("Script Source", script.Name);
     }
 
     private static void AssertScript(DialogueRecord info, string source, byte[] bytecode, uint[] references)
@@ -130,8 +131,7 @@ public sealed class OblivionInfoResultScriptRetailTests
         var generic = Assert.Single(loaded.Records.GenericRecords,
             record => record.RecordType == "INFO" && record.FormId == formId);
         var rows = DecodedTreePropertyAdapter.Convert(generic, generic.DecodedTree!, null);
-        var row = Assert.Single(Flatten(rows),
-            entry => entry.Name == DecodedTreePropertyAdapter.ResultScriptSourceLabel);
+        var row = Assert.Single(Flatten(rows), entry => entry.Name == "Result script source");
         Assert.Equal(source, row.Value);
         Assert.True(row.IsCode);
     }
