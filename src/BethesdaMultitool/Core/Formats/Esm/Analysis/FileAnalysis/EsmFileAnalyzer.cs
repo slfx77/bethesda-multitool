@@ -8,6 +8,7 @@ using BethesdaMultitool.Core.Formats.Esm.Parsing;
 using BethesdaMultitool.Core.Formats.Esm.Records;
 using BethesdaMultitool.Core.Formats.Esm.Runtime;
 using BethesdaMultitool.Core.Formats.Esm.Utilities;
+using BethesdaMultitool.Core.Formats.Tes3;
 using BethesdaMultitool.Core.Games;
 
 namespace BethesdaMultitool.Core.Formats.Esm.Analysis.FileAnalysis;
@@ -55,6 +56,16 @@ public static class EsmFileAnalyzer
             cancellationToken);
     }
 
+    /// <summary>Reads and closes one seekable cabinet member. Its snapshot also backs deferred record reads.</summary>
+    internal static Task<EsmAnalysisArtifacts> AnalyzeMountedWithArtifactsAsync(
+        string sourceIdentity, Func<Stream> openRead, IProgress<AnalysisProgress>? progress,
+        bool verbose, CancellationToken cancellationToken = default)
+    {
+        ArgumentNullException.ThrowIfNull(openRead);
+        return Task.Run(() => AnalyzeArtifactsCore(sourceIdentity, progress, verbose, true, cancellationToken, openRead),
+            cancellationToken);
+    }
+
     /// <summary>
     ///     Synchronous core of ESM analysis. Runs entirely on the calling thread (expected to be a thread-pool thread).
     /// </summary>
@@ -67,12 +78,47 @@ public static class EsmFileAnalyzer
         return AnalyzeArtifactsCore(filePath, progress, verbose, false, cancellationToken).Result;
     }
 
+    private static byte[] ReadPluginBytes(string filePath, Func<Stream>? openRead,
+        IProgress<AnalysisProgress>? progress, CancellationToken cancellationToken)
+    {
+        cancellationToken.ThrowIfCancellationRequested();
+        using var input = openRead is null ? File.OpenRead(filePath) : openRead();
+        if (!input.CanRead || !input.CanSeek)
+        {
+            throw new InvalidDataException($"A readable, seekable plugin stream is required: {filePath}");
+        }
+
+        var length = input.Length;
+        progress?.Report(new AnalysisProgress { Phase = "Loading", PercentComplete = 4, TotalBytes = length });
+        cancellationToken.ThrowIfCancellationRequested();
+        if (length > Array.MaxLength)
+        {
+            throw new IOException($"Plugin exceeds the in-memory parser capacity: {filePath}");
+        }
+
+        input.Position = 0;
+        var bytes = GC.AllocateUninitializedArray<byte>(checked((int)length));
+        var position = 0;
+        while (position < bytes.Length)
+        {
+            cancellationToken.ThrowIfCancellationRequested();
+            var count = input.Read(bytes, position, Math.Min(bytes.Length - position, 1024 * 1024));
+            if (count == 0)
+            {
+                throw new EndOfStreamException($"Plugin ended at byte {position} of {length}: {filePath}");
+            }
+            position += count;
+        }
+        return bytes;
+    }
+
     private static EsmAnalysisArtifacts AnalyzeArtifactsCore(
         string filePath,
         IProgress<AnalysisProgress>? progress,
         bool verbose,
         bool retainFileBuffer,
-        CancellationToken cancellationToken)
+        CancellationToken cancellationToken,
+        Func<Stream>? openRead = null)
     {
         var logger = Logger.Instance;
         var previousLevel = logger.Level;
@@ -89,20 +135,10 @@ public static class EsmFileAnalyzer
             }
 
             var stopwatch = Stopwatch.StartNew();
+            var fileName = Path.GetFileName(filePath);
             var result = new AnalysisResult { FilePath = filePath };
-            var fileInfo = new FileInfo(filePath);
-            result.FileSize = fileInfo.Length;
-
-            // Phase 1: Load file data (4%)
-            progress?.Report(new AnalysisProgress
-            {
-                Phase = "Loading",
-                PercentComplete = 4,
-                TotalBytes = fileInfo.Length
-            });
-
-            var fileData = File.ReadAllBytes(filePath);
-
+            var fileData = ReadPluginBytes(filePath, openRead, progress, cancellationToken);
+            result.FileSize = fileData.LongLength;
             cancellationToken.ThrowIfCancellationRequested();
 
             // Phase 2: Parse file header (8%)
@@ -110,10 +146,27 @@ public static class EsmFileAnalyzer
             {
                 Phase = "Parsing Header",
                 PercentComplete = 8,
-                TotalBytes = fileInfo.Length
+                TotalBytes = result.FileSize
             });
 
             var header = EsmParser.ParseFileHeader(fileData);
+            if (openRead != null)
+            {
+                // ParseFileHeader also serves prefix-only sniffers and accepts partial headers. All
+                // master slots used to resolve linked records must come from a complete header here.
+                if (header != null)
+                {
+                    var format = PluginFormat.Detect(fileData);
+                    var record = EsmParser.ParseRecordHeader(fileData, header.IsBigEndian, format);
+                    if (record == null || record.DataSize > fileData.LongLength - format.RecordHeaderSize)
+                    {
+                        throw new InvalidDataException($"Truncated plugin header in cabinet member: {filePath}");
+                    }
+                }
+                result.MountedPluginMasters = header?.Masters ?? Tes3PluginMasters.Read(fileData)
+                    ?? throw new InvalidDataException($"Cabinet member has no valid plugin header: {filePath}");
+                result.MountedPluginBytes = fileData;
+            }
             var isBigEndian = EsmParser.IsBigEndian(fileData);
             result.BuildType = isBigEndian ? "Xbox 360 ESM" : "PC ESM";
 
@@ -124,13 +177,13 @@ public static class EsmFileAnalyzer
             {
                 Phase = "Scanning Records",
                 PercentComplete = 10,
-                TotalBytes = fileInfo.Length
+                TotalBytes = result.FileSize
             });
 
             // Drive the 10→55% band smoothly off the scanner's top-level progress instead of jumping in
             // one step (seconds of dead air on ~1 GB ESMs). Throttle in the producer (~1% / 30 ms) so the
             // UI DispatcherQueue is never flooded regardless of how fast the scan walks.
-            var scanTotal = fileInfo.Length;
+            var scanTotal = result.FileSize;
             var lastReportedPct = 10.0;
             var reportTimer = Stopwatch.StartNew();
             var descriptorScan = EsmDescriptorScanner.Scan(fileData, bytesScanned =>
@@ -162,7 +215,7 @@ public static class EsmFileAnalyzer
                 Phase = "Scanning Records",
                 PercentComplete = 55,
                 FilesFound = mainRecords.Count,
-                TotalBytes = fileInfo.Length
+                TotalBytes = result.FileSize
             });
 
             if (verbose)
@@ -206,10 +259,10 @@ public static class EsmFileAnalyzer
             result.EsmRecords = descriptorScan.ScanResult with
             {
                 Game = header != null || descriptorScan.ScanResult.IsTes3
-                    ? GameDetector.DetectFromBytes(fileData, fileInfo.Name).Game
+                    ? GameDetector.DetectFromBytes(fileData, fileName).Game
                     : BethesdaGame.Unknown,
                 PluginMasterCount = header?.Masters.Count,
-                PluginFileName = fileInfo.Name,
+                PluginFileName = fileName,
                 PluginMasterFileNames = header?.Masters,
                 CellToWorldspaceMap = cellToWorldspace,
                 LandToWorldspaceMap = landToWorldspace,
@@ -223,7 +276,7 @@ public static class EsmFileAnalyzer
             };
 
             // Extract LAND records for heightmap rendering in World tab
-            EsmWorldExtractor.ExtractLandRecords(new ByteArrayMemoryAccessor(fileData), fileInfo.Length,
+            EsmWorldExtractor.ExtractLandRecords(new ByteArrayMemoryAccessor(fileData), result.FileSize,
                 result.EsmRecords, cancellationToken);
 
             // Log record counts for debugging

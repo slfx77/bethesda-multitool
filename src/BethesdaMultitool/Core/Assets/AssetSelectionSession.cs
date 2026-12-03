@@ -522,7 +522,7 @@ internal sealed class AssetSelectionSession : IDisposable
                 files = _files;
                 if (files is null)
                 {
-                    files = GameFileSystem.OpenArchive(mount.Path, ArchiveHandleRegistry.Shared);
+                    files = mount.Installer?.OpenAssets() ?? GameFileSystem.OpenArchive(mount.Path, ArchiveHandleRegistry.Shared);
                     _files = files;
                 }
             }

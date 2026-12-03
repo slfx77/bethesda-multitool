@@ -17,14 +17,16 @@ internal sealed class InstallShieldSetStream : Stream
     private readonly byte[] _storedChunk;
     private int _chunkIndex = -1;
     private bool _disposed;
+    private readonly IDisposable? _owner;
     private int _chunkLength;
     private long _nextChunkStart;
     private long _position;
 
-    internal InstallShieldSetStream(InstallShieldSet.StoredReader stored, long[]? indexedStarts = null)
+    internal InstallShieldSetStream(InstallShieldSet.StoredReader stored, long[]? indexedStarts = null, IDisposable? owner = null)
     {
         ArgumentNullException.ThrowIfNull(stored);
         _stored = stored;
+        _owner = owner;
         _indexedStarts = indexedStarts;
         Length = stored.File.ExpandedSize;
         var compressed = stored.File.IsCompressed;
@@ -110,6 +112,10 @@ internal sealed class InstallShieldSetStream : Stream
     /// <summary>Marks the stream disposed: a later read, seek or position change throws, as Stream requires.</summary>
     protected override void Dispose(bool disposing)
     {
+        if (!_disposed && disposing)
+        {
+            _owner?.Dispose();
+        }
         _disposed = true;
         base.Dispose(disposing);
     }

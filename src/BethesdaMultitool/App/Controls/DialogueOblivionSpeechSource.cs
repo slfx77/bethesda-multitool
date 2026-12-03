@@ -20,7 +20,7 @@ internal sealed record DialogueOblivionSpeechSource(RecordCollection Records,
     Func<CancellationToken, NpcBrowserService?> CreateActorService)
 {
     /// <summary>Captures the session's Oblivion plugin, mapping and archive place on the UI thread; null for another game.</summary>
-    internal static DialogueOblivionSpeechSource? FromSession(AnalysisSessionState session)
+    internal static DialogueOblivionSpeechSource? FromSession(AnalysisSessionState session, Core.Vfs.InstallerPluginSource? mounted = null)
     {
         ArgumentNullException.ThrowIfNull(session);
         if (session.EffectiveRecords is not { Game: BethesdaGame.Oblivion } records || session.FilePath is not { } esmPath)
@@ -29,13 +29,14 @@ internal sealed record DialogueOblivionSpeechSource(RecordCollection Records,
         }
 
         var scan = session.AnalysisResult?.EsmRecords;
+        var bytes = session.AnalysisResult?.MountedPluginBytes;
         var accessor = session.Accessor;
         var fileSize = session.FileSize;
         var dataDirectory = session.NpcBsaDirectory;
         return new DialogueOblivionSpeechSource(records, token =>
         {
             // The Actors tab's discovery and its two non-selection routes, unchanged (SingleFileTab.NpcBrowser).
-            var assets = AssetSourceDiscovery.Discover(
+            var assets = mounted is not null ? AssetSourceDiscovery.FromInstaller(mounted) : AssetSourceDiscovery.Discover(
                 dataDirectory is null ? esmPath : Path.Combine(dataDirectory, Path.GetFileName(esmPath)), null,
                 includeLooseFiles: true, cancellationToken: token);
             if (!assets.HasMeshes)
@@ -44,6 +45,13 @@ internal sealed record DialogueOblivionSpeechSource(RecordCollection Records,
             }
 
             var bigEndian = scan?.BigEndianRecords > 0;
+            if (mounted is not null)
+            {
+                return bytes is not null && scan is { MainRecords.Count: > 0 }
+                    ? NpcBrowserService.TryCreateFromAnalyzedEsm(new ByteArrayMemoryAccessor(bytes), bytes.LongLength,
+                        scan, bigEndian, esmPath, assets, cancellationToken: token, useExternalStrings: false)
+                    : null;
+            }
             return accessor is not null && scan is { MainRecords.Count: > 0 }
                 ? NpcBrowserService.TryCreateFromAnalyzedEsm(new MmfMemoryAccessor(accessor), fileSize, scan, bigEndian,
                     esmPath, assets, cancellationToken: token)

@@ -22,6 +22,7 @@ internal enum AssetMountKind
 /// <summary>A declared source, not evidence of engine archive activation or priority.</summary>
 internal sealed record AssetMount(string Path, AssetMountKind Kind, string Role, string? Origin = null)
 {
+    internal Vfs.InstallerPluginSource? Installer { get; init; }
     internal long? SourceLength { get; init; }
     internal long? SourceWriteTicks { get; init; }
 }
@@ -42,7 +43,8 @@ internal sealed class AssetSourcePlan
             .Where(m => seen.Add($"{m.Kind}:{m.Path}" )).ToImmutableArray();
         Identity = Convert.ToHexStringLower(SHA256.HashData(Encoding.UTF8.GetBytes(
             policy + "\n" + string.Join("\n", Mounts.Select(m =>
-                $"{m.Kind}|{m.Path}|{m.Role}|{m.Origin}|{m.SourceLength}|{m.SourceWriteTicks}")))));
+                $"{m.Kind}|{m.Path}|{m.Role}|{m.Origin}|{m.SourceLength}|{m.SourceWriteTicks}" +
+                (m.Installer is null ? string.Empty : "|" + m.Installer.Identity))))));
     }
 
     internal string Policy { get; }
@@ -60,6 +62,9 @@ internal sealed class AssetSourcePlan
     /// <param name="containerPath">The container file (an installer set's data1.hdr).</param>
     internal static AssetSourcePlan ForMountedContainer(string containerPath) =>
         new([new AssetMount(containerPath, AssetMountKind.MountedContainer, MountedContainerRole)]);
+
+    internal static AssetSourcePlan ForInstaller(Vfs.InstallerPluginSource source) =>
+        new([new AssetMount(source.HeaderPath, AssetMountKind.MountedContainer, MountedContainerRole) { Installer = source }]);
 
     private static AssetMount Snapshot(AssetMount mount)
     {

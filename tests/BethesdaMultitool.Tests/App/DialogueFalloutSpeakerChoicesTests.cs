@@ -60,8 +60,8 @@ public sealed class DialogueFalloutSpeakerChoicesTests
         Assert.Contains("records?.Game == BethesdaGame.Skyrim", lookup, StringComparison.Ordinal);
         Assert.Contains("LoadOrderAudioOrigin.Resolve(info,", lookup, StringComparison.Ordinal);
         Assert.Contains("info.SpeakerFormId, info,", lookup, StringComparison.Ordinal);
-        SourceContract.AssertOrder(lookup, "DialogueOblivionSpeechSource.FromSession(_session)",
-            "info.Responses[index].SpeakerAnimationFormId);");
+        SourceContract.AssertOrder(lookup, "DialogueOblivionSpeechSource.FromSession(_session, _mountedPlugin)",
+            "info.Responses[index].SpeakerAnimationFormId,", "mountedAnalysis);");
         var prepare = SourceContract.Extract(audio, "private async Task PrepareAudioAsync(", "private async Task ClearAudioAsync()");
         SourceContract.AssertOrder(prepare, "await _nativeSession.ReplaceAsync(",
             "await TrackSourceWorkAsync(() => PrepareFalloutSpeakersAsync(snapshot, candidate, generation))",

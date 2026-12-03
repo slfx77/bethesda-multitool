@@ -265,11 +265,11 @@ public sealed partial class SingleFileTab
         {
             case AnalysisFileType.EsmFile:
             {
-                var artifacts = await EsmFileAnalyzer.AnalyzeWithArtifactsAsync(
-                    filePath,
-                    progress,
-                    VerboseCheckBox.IsChecked == true,
-                    cancellationToken);
+                var verbose = VerboseCheckBox.IsChecked == true;
+                var artifacts = _mountedPlugin is { } mounted
+                    ? await EsmFileAnalyzer.AnalyzeMountedWithArtifactsAsync(mounted.Identity, mounted.OpenRead,
+                        progress, verbose, cancellationToken)
+                    : await EsmFileAnalyzer.AnalyzeWithArtifactsAsync(filePath, progress, verbose, cancellationToken);
                 return new FileAnalysisArtifacts(artifacts.Result, artifacts.FileBuffer);
             }
             case AnalysisFileType.Minidump:
@@ -555,6 +555,7 @@ public sealed partial class SingleFileTab
             // Full path, not just the name: the mapper reads this file's MAST list to place its
             // masters on the slots its own raw FormIDs already name (Tes4LoadOrderFormIdMapper).
             var primaryFilePath = _session.IsEsmFile ? _session.FilePath : null;
+            var primaryMasters = _session.AnalysisResult?.MountedPluginMasters;
             var loadOrderEntries = _session.LoadOrder.Entries.ToList();
             var resolver = _session.EffectiveResolver ?? _session.Resolver;
             var recoverableGaps = _session.AnalysisResult?.RecoverableGapCandidates;
@@ -571,7 +572,7 @@ public sealed partial class SingleFileTab
                     !Path.GetFullPath(e.FilePath).Equals(Path.GetFullPath(primaryFilePath!), StringComparison.OrdinalIgnoreCase)))
                 {
                     placementSources.Add(PlacementBrowserCatalog.FromSnapshot(entry.FilePath, entry.FileType,
-                        new AnalysisResult { FilePath = entry.FilePath, FileSize = new FileInfo(entry.FilePath).Length,
+                        entry.MountedAnalysis ?? new AnalysisResult { FilePath = entry.FilePath, FileSize = new FileInfo(entry.FilePath).Length,
                             EsmRecords = entry.SelectionEvidence }, entry.Records!, entry.Resolver ?? Core.Formats.Esm.Export.Support.FormIdResolver.Empty));
                 }
             }
@@ -600,7 +601,7 @@ public sealed partial class SingleFileTab
                     // MAST list anchors the slots, so entries land where its raw FormIDs already point.
                     Core.Diagnostics.Logger.Instance.Debug("[Records] step: merge");
                     var loadOrderRecords = selectedView == null
-                        ? LoadOrder.BuildMergedRecordsFrom(loadOrderEntries, primaryFilePath) : null;
+                        ? LoadOrder.BuildMergedRecordsFrom(loadOrderEntries, primaryFilePath, primaryMasters) : null;
                     var merged = selectedView?.Records ?? (loadOrderRecords != null
                         ? loadOrderRecords.MergeWith(primaryResult)
                         : primaryResult);

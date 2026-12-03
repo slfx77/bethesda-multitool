@@ -16,6 +16,11 @@ namespace BethesdaMultitool;
 /// <summary>Builds and shows the load-order picker dialog and applies its result, loading each entry's records.</summary>
 internal static class LoadOrderDialogService
 {
+    private sealed record PluginChoice(string Path, string Label)
+    {
+        public override string ToString() => Label;
+    }
+
     internal static ObservableCollection<LoadOrderEntry> CreateWorkingEntries(IEnumerable<LoadOrderEntry> entries)
     {
         return new ObservableCollection<LoadOrderEntry>(
@@ -23,6 +28,8 @@ internal static class LoadOrderDialogService
             {
                 FilePath = existing.FilePath,
                 FileType = existing.FileType,
+                MountedSource = existing.MountedSource,
+                MountedAnalysis = existing.MountedAnalysis,
                 Resolver = existing.Resolver,
                 Records = existing.Records,
                 SelectionEvidence = existing.SelectionEvidence
@@ -54,6 +61,8 @@ internal static class LoadOrderDialogService
             Style = (Style)Application.Current.Resources["AppSecondaryTextStyle"]
         });
 
+        PluginChoice Choice(string path) => new(path, options.FindMountedCandidate?.Invoke(path)?.Name ?? path);
+
         if (options.RecordCandidates.Count > 0)
         {
             var primaryCandidates = recordCandidates.ToList();
@@ -63,12 +72,13 @@ internal static class LoadOrderDialogService
                 primaryCandidates.RemoveAll(path => SamePath(path, primaryFilePath));
                 primaryCandidates.Insert(0, primaryFilePath);
             }
+            var choices = primaryCandidates.Select(Choice).ToList();
             primaryPicker = new ComboBox
             {
                 Header = Strings.Get("LoadOrder_PrimaryPlugin"),
                 PlaceholderText = Strings.Get("LoadOrder_ChoosePrimaryPlugin"),
-                ItemsSource = primaryCandidates,
-                SelectedItem = primaryFilePath,
+                ItemsSource = choices,
+                SelectedItem = choices.FirstOrDefault(item => SamePath(item.Path, primaryFilePath)),
                 HorizontalAlignment = HorizontalAlignment.Stretch
             };
             AutomationProperties.SetName(primaryPicker, Strings.Get("LoadOrder_PrimaryPlugin"));
@@ -98,12 +108,12 @@ internal static class LoadOrderDialogService
             };
             AutomationProperties.SetName(addDiscoveredButton, Strings.Get("LoadOrder_AddDiscoveredPlugin"));
             discoveredPicker.SelectionChanged += (_, _) =>
-                addDiscoveredButton.IsEnabled = discoveredPicker.SelectedItem is string;
+                addDiscoveredButton.IsEnabled = discoveredPicker.SelectedItem is PluginChoice;
             addDiscoveredButton.Click += (_, _) =>
             {
-                if (discoveredPicker.SelectedItem is string path)
+                if (discoveredPicker.SelectedItem is PluginChoice { Path: var path })
                 {
-                    AddEntry(workingEntries, path, primaryFilePath);
+                    AddEntry(workingEntries, path, primaryFilePath, options.FindMountedCandidate?.Invoke(path));
                 }
             };
             discoveredRow.Children.Add(discoveredPicker);
@@ -131,14 +141,14 @@ internal static class LoadOrderDialogService
             {
                 return;
             }
-            var selected = discoveredPicker.SelectedItem as string;
+            var selected = (discoveredPicker.SelectedItem as PluginChoice)?.Path;
             var available = recordCandidates
                 .Where(path => !SamePath(path, primaryFilePath) &&
                                !workingEntries.Any(entry => SamePath(entry.FilePath, path)))
-                .ToList();
+                .Select(Choice).ToList();
             discoveredPicker.ItemsSource = available;
-            discoveredPicker.SelectedItem = available.FirstOrDefault(path => SamePath(path, selected));
-            addDiscoveredButton.IsEnabled = discoveredPicker.SelectedItem is string;
+            discoveredPicker.SelectedItem = available.FirstOrDefault(choice => SamePath(choice.Path, selected));
+            addDiscoveredButton.IsEnabled = discoveredPicker.SelectedItem is PluginChoice;
         }
 
         var listView = new ListView
@@ -300,7 +310,7 @@ internal static class LoadOrderDialogService
             // "Apply", not "Load": the main file button is now labeled "Load" and this dialog opens
             // from a "Load Order..." button — a third "Load" affordance would be ambiguous.
             PrimaryButtonText = Strings.Get("LoadOrder_Apply"),
-            IsPrimaryButtonEnabled = primaryPicker is null || primaryPicker.SelectedItem is string,
+            IsPrimaryButtonEnabled = primaryPicker is null || primaryPicker.SelectedItem is PluginChoice,
             SecondaryButtonText = hasExistingData ? Strings.Get("LoadOrder_ClearAll") : null,
             CloseButtonText = Strings.Get("Button_Cancel.Content"),
             XamlRoot = xamlRoot,
@@ -313,7 +323,7 @@ internal static class LoadOrderDialogService
         {
             primaryPicker.SelectionChanged += (_, _) =>
             {
-                primaryFilePath = primaryPicker.SelectedItem as string;
+                primaryFilePath = (primaryPicker.SelectedItem as PluginChoice)?.Path;
                 RemovePrimaryEntry();
                 RefreshDiscoveredChoices();
                 dialog.IsPrimaryButtonEnabled = primaryFilePath is not null;
@@ -342,16 +352,17 @@ internal static class LoadOrderDialogService
         string.Equals(left, right, StringComparison.OrdinalIgnoreCase);
 
     /// <summary>Adds one explicitly selected supplementary file, retaining the existing format admission.</summary>
-    private static void AddEntry(ObservableCollection<LoadOrderEntry> entries, string path, string? primaryFilePath)
+    private static void AddEntry(ObservableCollection<LoadOrderEntry> entries, string path, string? primaryFilePath,
+        Core.Vfs.InstallerPluginSource? mounted = null)
     {
         if (SamePath(path, primaryFilePath) || entries.Any(entry => SamePath(entry.FilePath, path)))
         {
             return;
         }
-        var fileType = FileTypeDetector.Detect(path);
+        var fileType = mounted is null ? FileTypeDetector.Detect(path) : AnalysisFileType.EsmFile;
         if (fileType != AnalysisFileType.Unknown)
         {
-            entries.Add(new LoadOrderEntry { FilePath = path, FileType = fileType });
+            entries.Add(new LoadOrderEntry { FilePath = path, FileType = fileType, MountedSource = mounted });
         }
     }
 
@@ -373,7 +384,8 @@ internal static class LoadOrderDialogService
                 unloadedEntries.Select(entry => new SemanticSourceRequest
                 {
                     FilePath = entry.FilePath,
-                    FileType = entry.FileType
+                    FileType = entry.FileType,
+                    MountedPluginOpenRead = entry.MountedSource is { } mounted ? mounted.OpenRead : null
                 }),
                 (index, total, request) => new Progress<AnalysisProgress>(progress =>
                     updateStatus?.Invoke(
@@ -386,6 +398,7 @@ internal static class LoadOrderDialogService
             for (var i = 0; i < unloadedEntries.Count; i++)
             {
                 var source = loadedSources.Sources[i];
+                unloadedEntries[i].MountedAnalysis = unloadedEntries[i].MountedSource is null ? null : source.RawResult;
                 unloadedEntries[i].Resolver = source.Resolver;
                 unloadedEntries[i].Records = source.Records;
                 if (source.Records.Game is Core.Games.BethesdaGame.Fallout3 or Core.Games.BethesdaGame.FalloutNewVegas &&

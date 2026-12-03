@@ -1,3 +1,4 @@
+using BethesdaMultitool.Core.Analysis;
 using BethesdaMultitool.Core.Formats.Esm.Models.Records.Quest;
 using BethesdaMultitool.Core.Games;
 using BethesdaMultitool.Core.Semantic.LoadOrder;
@@ -124,10 +125,21 @@ public sealed partial class SingleFileTab
             ? records?.VoiceTypes.FirstOrDefault(item => item.FormId == id)?.EditorId : null;
         var origin = LoadOrderAudioOrigin.Resolve(info, _session.LoadOrder.SelectedView?.Index,
             _session.FilePath, _session.IsEsmFile);
+        AnalysisResult? mountedAnalysis;
+        if (string.Equals(origin.RecordPath, _session.FilePath, StringComparison.OrdinalIgnoreCase))
+        {
+            mountedAnalysis = _mountedPlugin is null ? null : _session.AnalysisResult;
+        }
+        else
+        {
+            mountedAnalysis = _session.LoadOrder.Entries.FirstOrDefault(entry => string.Equals(entry.FilePath,
+                origin.RecordPath, StringComparison.OrdinalIgnoreCase))?.MountedAnalysis;
+        }
         // Oblivion has no selection view; its speaker preview reads the opened plugin's records and actors.
         await DialogueAudioPanel.ShowResponseAsync(origin.InfoFormId, number,
             origin.RecordPath, origin.UsePluginHeader, voice, _session.LoadOrder.SelectedView,
             _session.FilePath, _session.NpcBsaDirectory, info.SpeakerFormId, info,
-            DialogueOblivionSpeechSource.FromSession(_session), info.Responses[index].SpeakerAnimationFormId);
+            DialogueOblivionSpeechSource.FromSession(_session, _mountedPlugin), info.Responses[index].SpeakerAnimationFormId,
+            mountedAnalysis);
     }
 }

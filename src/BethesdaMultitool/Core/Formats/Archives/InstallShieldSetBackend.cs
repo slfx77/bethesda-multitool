@@ -116,6 +116,10 @@ internal sealed class InstallShieldSetBackend : IBoundedArchiveBackend
         return _set.OpenRead(RecordOf(entry));
     }
 
+    /// <summary>Lists the last valid descriptor for each case-insensitive install path in descriptor order.</summary>
+    internal IEnumerable<ArchiveEntry> WinningEntries =>
+        _entries.Where(entry => !_superseded.Contains(RecordOf(entry).Index));
+
     /// <summary>Indexes chunk positions once for repeated, independent reads of a nested TES3 archive.</summary>
     internal InstallShieldRandomAccessFile OpenRandomAccessFile(ArchiveEntry entry) =>
         new(_set.OpenStored(RecordOf(entry)));

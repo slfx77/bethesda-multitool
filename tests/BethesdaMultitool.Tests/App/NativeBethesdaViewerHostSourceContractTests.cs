@@ -12,11 +12,15 @@ public sealed class NativeBethesdaViewerHostSourceContractTests
         var npcBrowser = SourceContract.ReadAppSource("SingleFileTab.NpcBrowser.cs");
 
         Assert.Contains(
-            "openAccessor: fileType is AnalysisFileType.SaveFile or AnalysisFileType.EsmFile",
+            "openAccessor: _mountedPlugin is null && fileType is (AnalysisFileType.SaveFile or AnalysisFileType.EsmFile)",
             tab,
             StringComparison.Ordinal);
         SourceContract.AssertOrder(
             npcBrowser,
+            "else if (_mountedPlugin is not null)",
+            "var bytes = _session.AnalysisResult?.MountedPluginBytes;",
+            "NpcBrowserService.TryCreateFromAnalyzedEsm(",
+            "useExternalStrings: false",
             "_session.Accessor != null && analyzedRecords is { MainRecords.Count: > 0 }",
             "NpcBrowserWorkflowService.CreateFromAnalyzedEsmAsync(",
             ": await NpcBrowserWorkflowService.CreateFromEsmAsync(");

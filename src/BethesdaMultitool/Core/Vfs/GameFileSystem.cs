@@ -17,7 +17,7 @@ public static class GameFileSystem
     /// <summary>
     ///     Opens a single archive (BSA or BA2, dispatched by file magic) — via a shared
     ///     <paramref name="registry" /> handle when given, else a privately owned open.
-    ///     A verified Morrowind InstallShield set exposes its Data Files assets and nested named BSAs in place.
+    ///     A verified Morrowind or Oblivion InstallShield set exposes its Data assets and named sibling BSAs in place.
     ///     Use ArchiveReader for the unmodified installer listing and extraction paths.
     /// </summary>
     public static IGameFileSystem OpenArchive(string archivePath, ArchiveHandleRegistry? registry = null)

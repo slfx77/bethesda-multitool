@@ -1,6 +1,7 @@
 using System.Buffers.Binary;
 using BethesdaMultitool.Core.AssetBrowse;
 using BethesdaMultitool.Core.Formats.Bsa.Index;
+using BethesdaMultitool.Core.Formats.InstallShield;
 using BethesdaMultitool.Core.Vfs;
 using Slfx77.Multitool.Core.Assets;
 using Xunit;
@@ -9,6 +10,8 @@ namespace BethesdaMultitool.Tests.Core.Vfs;
 
 public sealed class MorrowindInstallerFileSystemTests
 {
+    private static readonly byte[] LooseTexture = [9, 8];
+
     [Fact]
     public async Task OrdinaryBrowseReadsNestedMeshAndTextureWithoutChangingRawArchivePaths()
     {
@@ -36,16 +39,32 @@ public sealed class MorrowindInstallerFileSystemTests
         Assert.Null(raw.FindEntry("meshes/actor.nif"));
     }
 
-    [Fact]
-    public void LooseFilesAndAlphabeticalArchivesKeepOrdinaryPrecedenceAndProvenance()
+    [Theory]
+    [InlineData(false)]
+    [InlineData(true)]
+    public void LooseFilesAndAlphabeticalArchivesKeepOrdinaryPrecedenceAndProvenance(bool selectedPlugin)
     {
         using var fixture = new MorrowindInstallerFixture();
         var path = fixture.Write(("Data Files/Morrowind.esm", "TES3"u8.ToArray()),
             ("Data Files/Tribunal.bsa", MorrowindInstallerFixture.Archive(("textures/a.dds", [3]), ("textures/b.dds", [4]))),
             ("Data Files/Morrowind.bsa", MorrowindInstallerFixture.Archive(("textures/a.dds", [1]), ("textures/b.dds", [2]))),
-            ("Data Files/textures/a.dds", [9]));
-        using var files = GameFileSystem.OpenArchive(path);
-        Assert.Equal(new byte[] { 9 }, files.TryReadAllBytes("textures/a.dds"));
+            ("Data Files/Textures/A.dds", LooseTexture));
+        using var raw = ArchiveReader.Open(path);
+        var descriptor = Assert.IsType<InstallShieldSetFile>(raw.FindEntry("Data Files/Textures/A.dds")!.Record);
+        Assert.True(descriptor.StoredSize > LooseTexture.Length);
+        using var files = selectedPlugin
+            ? Assert.Single(InstallerPluginSource.Discover(path)).OpenAssets()
+            : GameFileSystem.OpenArchive(path);
+        Assert.Null(files.TryReadAllBytesBounded("textures/a.dds", LooseTexture.Length - 1));
+        Assert.Null(files.TryReadAllBytesBounded("textures/a.dds", LooseTexture.Length));
+        Assert.Null(files.TryReadAllBytesBounded("textures/a.dds", descriptor.StoredSize - 1));
+        var loose = Assert.IsType<GameFileReadResult>(
+            files.TryReadAllBytesBounded("textures/a.dds", descriptor.StoredSize));
+        Assert.Equal(LooseTexture, loose.Data);
+        Assert.Equal(path, loose.Entry.Source);
+        Assert.Equal(@"Textures\A.dds", loose.Entry.Path);
+        Assert.Equal(loose.Entry, files.TryStat("TEXTURES/a.dds"));
+        Assert.Contains(loose.Entry, files.EnumerateFiles("textures/"));
         var read = Assert.IsType<GameFileReadResult>(files.TryReadAllBytesBounded("textures/b.dds", 1));
         Assert.Equal(new byte[] { 2 }, read.Data);
         Assert.EndsWith("!Data Files/Morrowind.bsa", read.Entry.Source, StringComparison.Ordinal);

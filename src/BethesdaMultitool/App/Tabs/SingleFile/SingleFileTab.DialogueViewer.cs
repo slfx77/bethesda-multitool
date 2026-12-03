@@ -598,6 +598,7 @@ public sealed partial class SingleFileTab
                 var primary = result;
                 var entries = _session.LoadOrder.Entries.ToList();
                 var primaryPath = _session.IsEsmFile ? _session.FilePath : null;
+                var primaryMasters = _session.AnalysisResult?.MountedPluginMasters;
                 string[] pluginNames =
                 [
                     Path.GetFileName(_session.FilePath ?? ""),
@@ -607,7 +608,7 @@ public sealed partial class SingleFileTab
                 var generation = _session.DialogueLoadOrderGeneration;
                 (result, tes3) = await Task.Run(() =>
                 {
-                    var merged = (entries.Count == 0 ? null : LoadOrder.BuildMergedRecordsFrom(entries, primaryPath))
+                    var merged = (entries.Count == 0 ? null : LoadOrder.BuildMergedRecordsFrom(entries, primaryPath, primaryMasters))
                         ?.MergeWith(primary) ?? primary;
                     Tes3PluginNames.Register(merged, pluginNames);
                     return (merged, Tes3DialogueContext.For(merged));
@@ -699,7 +700,8 @@ public sealed partial class SingleFileTab
             var storyRule = StoryOrderRules.For(whenRecords.Game);
             var openedPath = _session.IsEsmFile ? _session.FilePath : null;
             var masters = storyRule is { ReadsOrder: true, MasterFileName: null }
-                ? await Task.Run(() => Tes3PluginMasters.TryReadFile(openedPath), cancellationToken)
+                ? _session.AnalysisResult?.MountedPluginMasters ??
+                  await Task.Run(() => Tes3PluginMasters.TryReadFile(openedPath), cancellationToken)
                 : null;
             cancellationToken.ThrowIfCancellationRequested();
             _dialogueOrderRead = StoryOrderRules.OrderIsRead(storyRule, openedPath, _session.LoadOrder.Entries.Count,

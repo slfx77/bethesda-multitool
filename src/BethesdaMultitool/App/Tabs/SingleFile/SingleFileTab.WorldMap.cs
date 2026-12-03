@@ -138,6 +138,7 @@ public sealed partial class SingleFileTab
             // Full path, not just the name: the mapper reads this file's MAST list to place its
             // masters on the slots its own raw FormIDs already name (Tes4LoadOrderFormIdMapper).
             var primaryFilePath = _session.IsEsmFile ? _session.FilePath : null;
+            var primaryMasters = _session.AnalysisResult?.MountedPluginMasters;
             var isEsmFile = _session.IsEsmFile;
             var isSaveFile = _session.IsSaveFile;
             var filePath = _session.FilePath;
@@ -171,7 +172,7 @@ public sealed partial class SingleFileTab
                 // Merge load order records so DLC worldspaces appear on the map. An ESM/ESP primary's
                 // MAST list anchors the slots, so entries land where its raw FormIDs already point.
                 var loadOrderRecords = selectedView == null
-                    ? LoadOrder.BuildMergedRecordsFrom(loadOrderEntries, primaryFilePath) : null;
+                    ? LoadOrder.BuildMergedRecordsFrom(loadOrderEntries, primaryFilePath, primaryMasters) : null;
                 if (loadOrderRecords != null)
                 {
                     // Precedence is type-aware: an opened ESM/ESP is the base the Load Order layers on

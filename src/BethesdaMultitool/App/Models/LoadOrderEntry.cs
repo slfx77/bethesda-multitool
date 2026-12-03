@@ -18,6 +18,9 @@ internal sealed class LoadOrderEntry : IDisposable
     /// <summary>Full path to the ESM/ESP/DMP file.</summary>
     public required string FilePath { get; init; }
 
+    internal Core.Vfs.InstallerPluginSource? MountedSource { get; init; }
+    internal AnalysisResult? MountedAnalysis { get; set; }
+
     /// <summary>Display name (filename only) for the UI list.</summary>
     public string DisplayName => Path.GetFileName(FilePath);
 
@@ -40,6 +43,7 @@ internal sealed class LoadOrderEntry : IDisposable
         Records = null;
         Resolver = null;
         SelectionEvidence = null;
+        MountedAnalysis = null;
     }
 
     /// <summary>The row's accessible name in the load order dialog: the file name the row shows.</summary>

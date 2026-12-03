@@ -10,6 +10,23 @@ namespace BethesdaMultitool.Core.Analysis;
 public static class UnifiedAnalyzer
 {
     /// <summary>
+    ///     Analyze a Morrowind or Oblivion disc plugin. The source identity ends in the plugin's own name.
+    ///     The loader owns the seekable stream returned by openRead.
+    /// </summary>
+    public static Task<UnifiedAnalysisResult> AnalyzeMountedPluginAsync(
+        string sourceIdentity, Func<Stream> openRead, IProgress<AnalysisProgress>? progress = null,
+        CancellationToken cancellationToken = default)
+    {
+        ArgumentNullException.ThrowIfNull(openRead);
+        return SemanticFileLoader.LoadAsync(sourceIdentity, new SemanticFileLoadOptions
+        {
+            FileType = AnalysisFileType.EsmFile,
+            AnalysisProgress = progress,
+            MountedPluginOpenRead = openRead
+        }, cancellationToken);
+    }
+
+    /// <summary>
     ///     Analyze any supported file and return parsed records.
     ///     The result is IDisposable — caller must dispose when done.
     /// </summary>

@@ -19,6 +19,7 @@ namespace BethesdaMultitool;
 /// <summary>Hosts the existing rich record and world views inside the shared Explore workspace.</summary>
 public sealed partial class SingleFileTab
 {
+    private Core.Vfs.InstallerPluginSource? _mountedPlugin;
     private bool _exploreHost;
     private bool _recoveryHost;
     private bool _exploreMaps;
@@ -331,6 +332,7 @@ public sealed partial class SingleFileTab
         HexViewer.Clear();
         ResetSubTabs();
         _analysisResult = null;
+        _mountedPlugin = null;
         MinidumpPathTextBox.Text = string.Empty;
         if (!preserveLoadOrder)
         {
@@ -342,9 +344,11 @@ public sealed partial class SingleFileTab
     }
 
     /// <summary>Loads a selected record source through the existing analysis pipeline.</summary>
-    internal async Task LoadExploreSourceAsync(string path, CancellationToken cancellationToken, bool autoOpen = false)
+    internal async Task LoadExploreSourceAsync(string path, CancellationToken cancellationToken, bool autoOpen = false,
+        Core.Vfs.InstallerPluginSource? mounted = null)
     {
         cancellationToken.ThrowIfCancellationRequested();
+        _mountedPlugin = mounted;
         MinidumpPathTextBox.Text = path;
         UpdateButtonStates();
         var requested = autoOpen ? ResolveAutoOpenTab() : null;
