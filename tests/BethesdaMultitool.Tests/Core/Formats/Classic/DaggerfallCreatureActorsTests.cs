@@ -1,3 +1,4 @@
+using System.Security.Cryptography;
 using BethesdaMultitool.CLI.Commands.Classic;
 using BethesdaMultitool.Core.Formats.Classic;
 using BethesdaMultitool.Core.Formats.Daggerfall;
@@ -52,6 +53,34 @@ public sealed class DaggerfallCreatureActorsTests
         {
             root.Delete(recursive: true);
         }
+    }
+
+    [Theory]
+    [InlineData(@"Builds\The Elder Scrolls II - Daggerfall (1995-10, PC - Demo)")]
+    [InlineData(@"Builds\The Elder Scrolls II - Daggerfall (1995-11-9, PC - Demo)\Game")]
+    [Trait("Category", BucketBTestGuard.Category)]
+    public void Original1995RatOpensAsAStillAndAClipThroughItsInstalledPalette(string path)
+    {
+        BucketBTestGuard.SkipUnlessEnabled();
+        var root = RealAssetPaths.SampleDirectory(path);
+        Assert.SkipWhen(root is null, RealAssetPaths.SkipMessage(path));
+        var data = Path.Combine(root!, "ARENA2");
+        var token = TestContext.Current.CancellationToken;
+        var records = DaggerfallCreatureActors.ReadRecords(data, token);
+        var rat = Assert.Single(ClassicActorLists.For(BethesdaGame.Daggerfall, records)!.Actors,
+            actor => actor.EditorId == "CREATURE_00");
+        var picture = Assert.IsType<ClassicActorPicture>(rat.Picture);
+
+        var still = Assert.Single(ClassicActorPictureSource.Draw(root!, picture, token).Frames);
+        var clip = ClassicActorSpriteSources.Open(data, picture, null, token).LoadClip(0, token);
+        var first = clip.Runs[0]!.Frames[0];
+        Assert.Equal((65, 67), (still.Width, still.Height));
+        Assert.Equal((still.Width, still.Height), (first.Width, first.Height));
+        Assert.NotNull(still.Rgba);
+        // Independently decoded original TEXTURE.255, record 0 frame 0, drawn through each demo's six-bit PAL.RAW.
+        Assert.Equal("b783a7c4d38d3ecea13ab3a028f92470a0376a4ea0107dc8095b6acd2043dce7",
+            Convert.ToHexStringLower(SHA256.HashData(still.Rgba)));
+        Assert.Equal(still.Rgba, first.Rgba);
     }
 
     [Fact]

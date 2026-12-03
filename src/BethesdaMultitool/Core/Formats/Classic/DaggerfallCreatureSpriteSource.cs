@@ -10,7 +10,7 @@ namespace BethesdaMultitool.Core.Formats.Classic;
 /// <summary>
 ///     A Daggerfall creature for the actor view: its TEXTURE.nnn archive decoded once through the shared sprite pipeline
 ///     (<see cref="SpriteRenderPipeline.DecodeBytes" />, the route Explore &gt; Assets and <c>sprite render</c> take: the
-///     install's ART_PAL.COL, index 0 see-through because FALL.EXE draws a creature as a flat, each record playing its
+///     install's ART_PAL.COL or PAL.RAW, index 0 see-through because FALL.EXE draws a creature as a flat, each record playing its
 ///     stored frame period on the game's timer), its records grouped into clips of five views
 ///     (<see cref="DaggerfallCreatureRecordGroups" />, inferred, said so in the notes). No view is mirrored until the
 ///     game's monster draw is read.
@@ -71,12 +71,12 @@ internal sealed class DaggerfallCreatureSpriteSource : IActorSpriteSource
         }
 
         cancellationToken.ThrowIfCancellationRequested();
-        var install = DaggerfallWorldInstall.Locate(installRoot);
+        var install = DaggerfallWorldInstall.LocateActorData(installRoot);
         var bytes = DaggerfallCreatureActors.ReadFile(install, key, DaggerfallSceneMemory.TextureFileBound);
         var recordCount = DaggerfallTextureFile.ReadSetHeader(bytes, key).RecordCount;
         var decoded = SpriteRenderPipeline.DecodeBytes(bytes, key,
-            name => install.FindFile(name) is null ? null : DaggerfallCreatureActors.ReadFile(install, name, PaletteBound),
-            ClassicSpriteGame.Daggerfall, ClassicSpriteGame.Daggerfall);
+            name => DaggerfallCreatureActors.TryReadFile(install, name, PaletteBound),
+            ClassicSpriteGame.Daggerfall, ClassicSpriteGame.Daggerfall, isDaggerfall1995Demo: () => !install.HasMaps);
         cancellationToken.ThrowIfCancellationRequested();
         var records = Runs(decoded, key);
         var groups = DaggerfallCreatureRecordGroups.For(recordCount)
@@ -96,7 +96,8 @@ internal sealed class DaggerfallCreatureSpriteSource : IActorSpriteSource
                         $"Records {group.FirstRecord} to {group.FirstRecord + group.RecordCount - 1}"),
                 key, 0))
             .ToArray();
-        var catalog = new ActorSpriteCatalog(entries, Views, ["All"], null, 0, 0, Notes);
+        var catalog = new ActorSpriteCatalog(entries, Views, ["All"], null, 0, 0,
+            decoded.SpectralNote is { } note ? [.. Notes, note] : Notes);
         return new DaggerfallCreatureSpriteSource(groups, records, catalog);
     }
 

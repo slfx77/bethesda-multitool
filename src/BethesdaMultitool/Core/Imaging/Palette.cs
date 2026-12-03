@@ -33,6 +33,17 @@ internal sealed class Palette
     /// <summary>Raw RGBA bytes, 4 per entry, 1024 total.</summary>
     public ReadOnlySpan<byte> Rgba => _rgba;
 
+    /// <summary>Copies a 256-entry RGBA table, including each source index's individual alpha.</summary>
+    public static Palette FromRgba(ReadOnlySpan<byte> entries)
+    {
+        if (entries.Length != EntryCount * 4)
+        {
+            throw new ArgumentException($"Expected {EntryCount} RGBA entries.", nameof(entries));
+        }
+
+        return new Palette(entries.ToArray());
+    }
+
     /// <summary>Returns entry <paramref name="index" /> as (r, g, b, a).</summary>
     public (byte R, byte G, byte B, byte A) GetEntry(int index)
     {

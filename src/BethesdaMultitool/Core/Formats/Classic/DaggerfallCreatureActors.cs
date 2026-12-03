@@ -115,10 +115,9 @@ internal static class DaggerfallCreatureActors
     }
 
     /// <summary>
-    ///     Draws record 0, frame 0 of a creature's set through ART_PAL.COL, index 0 transparent. The Ghost's and the
-    ///     Wraith's frames store no colors (<see cref="DaggerfallSpectralTexels" />): their entries 1..31 are drawn as
-    ///     the stated translucent shade from the install's SHADE.000, and the status line carries that caveat; without
-    ///     a readable SHADE.000 the frame is not drawn, never drawn through the yellow entries.
+    ///     Draws record 0, frame 0 with ART_PAL.COL or the demos' PAL.RAW and transparent index 0. For a Ghost or
+    ///     Wraith the 1995 demo table shades a named preview background. Other installs use the translucent shade
+    ///     approximation. Both use SHADE.000 and report the applicable caveat.
     /// </summary>
     public static ClassicActorPictureSet Draw(string installRoot, string key, CancellationToken token)
     {
@@ -131,17 +130,17 @@ internal static class DaggerfallCreatureActors
         var caption = key + " · " + frameName;
         try
         {
-            var install = DaggerfallWorldInstall.Locate(installRoot);
+            var install = DaggerfallWorldInstall.LocateActorData(installRoot);
             var texture = ReadFile(install, key, DaggerfallSceneMemory.TextureFileBound);
-            var palette = Palette.LoadDaggerfallCol(ReadFile(install, "ART_PAL.COL", Palette.ColFileLength))
-                .WithTransparentIndex(0);
+            var (basePalette, usesRaw) = ReadPalette(install);
+            var palette = basePalette.WithTransparentIndex(0);
             string[] caveats = [];
             if (DaggerfallSpectralTexels.IsSpectralArchive(archive))
             {
                 var shade = ReadFile(install, DaggerfallSpectralTexels.ShadeFileName,
                     DaggerfallSpectralTexels.ShadeFileLength);
-                palette = DaggerfallSpectralTexels.Shade(palette, shade);
-                caveats = [DaggerfallSpectralTexels.Caveat];
+                palette = DaggerfallSpectralTexels.Preview(palette, shade, usesRaw && !install.HasMaps, out var note);
+                caveats = [note];
             }
 
             var codec = new DaggerfallSceneTextureCodec(XnGineTextureCodec.Instance, token);
@@ -180,6 +179,21 @@ internal static class DaggerfallCreatureActors
                && DaggerfallTextureDraws.CreatureArchiveNumbers.Contains(archive);
     }
 
+    private static (Palette Palette, bool UsesRaw) ReadPalette(DaggerfallWorldInstall install)
+    {
+        if (TryReadFile(install, DaggerfallTexturePalette.ColFileName, Palette.ColFileLength) is { } col)
+        {
+            return (Palette.LoadDaggerfallCol(col), false);
+        }
+
+        if (TryReadFile(install, DaggerfallTexturePalette.RawFileName, DaggerfallPalRaw.Length) is { } raw)
+        {
+            return (DaggerfallPalRaw.Parse(raw), true);
+        }
+
+        throw new FileNotFoundException($"{DaggerfallTexturePalette.ColFileName} and {DaggerfallTexturePalette.RawFileName} are missing.");
+    }
+
     /// <summary>Reads one file of the install whole, refusing it above a bound.</summary>
     /// <param name="install">The located install.</param>
     /// <param name="name">The file's name in the install's data root.</param>
@@ -187,9 +201,19 @@ internal static class DaggerfallCreatureActors
     /// <returns>The file's bytes.</returns>
     /// <exception cref="FileNotFoundException">The install does not hold the file.</exception>
     /// <exception cref="InvalidDataException">The file exceeds the bound.</exception>
-    internal static byte[] ReadFile(DaggerfallWorldInstall install, string name, long maximumBytes)
+    internal static byte[] ReadFile(DaggerfallWorldInstall install, string name, long maximumBytes) =>
+        TryReadFile(install, name, maximumBytes) ?? throw new FileNotFoundException(name + " is missing.");
+
+    /// <summary>Reads the named file within its bound, or returns null when it is absent.</summary>
+    /// <param name="install">The located install.</param>
+    /// <param name="name">The basename under its data directory.</param>
+    /// <param name="maximumBytes">The largest permitted source length.</param>
+    /// <returns>The file bytes, or null when the file is absent.</returns>
+    /// <exception cref="InvalidDataException">The file exceeds the source bound.</exception>
+    internal static byte[]? TryReadFile(DaggerfallWorldInstall install, string name, long maximumBytes)
     {
-        var path = install.FindFile(name) ?? throw new FileNotFoundException(name + " is missing.");
+        var path = install.FindFile(name);
+        if (path is null) return null;
         using var stream = File.OpenRead(path);
         var length = stream.Length;
         if (length > maximumBytes)

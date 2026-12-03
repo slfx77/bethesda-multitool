@@ -16,7 +16,7 @@ namespace BethesdaMultitool.Core.Formats.Daggerfall;
 ///         Ghost bright yellow.
 ///     </para>
 ///     <para>
-///         ⚠ How FALL.EXE draws these frames is NOT READ. The classic game is described as drawing them "as a very
+///         The retail FALL.EXE path is unread. The classic game is described as drawing them "as a very
 ///         dark semi-transparent solid with red eyes" (the Daggerfall Unity 0.10.24 release notes), and Daggerfall
 ///         Unity's import treats texel 14 as the eyes (2 pixels in frame 0 of each creature). <see cref="Shade" /> is a
 ///         stated approximation for a picture with nothing behind it, as Arena's no-backdrop shade is
@@ -52,7 +52,47 @@ internal static class DaggerfallSpectralTexels
     /// <summary>What a drawn spectral picture says about itself (a caveat in its status line).</summary>
     public const string Caveat =
         "texels 1-31 are not colors: drawn as a translucent shade approximating SHADE.000 rows 1-31 " +
-        "(FALL.EXE's spectral draw is not read; the red eyes are not drawn)";
+        "(the retail FALL.EXE spectral draw is unread; this approximation omits the red eyes)";
+
+    /// <summary>Stored PAL.RAW brown used as the destination for standalone October/November 1995 demo portraits.</summary>
+    internal const byte DemoBackgroundIndex = 189;
+
+    /// <summary>Explains the demo preview choices and the effect inputs the original scene supplies.</summary>
+    internal const string DemoCaveat =
+        "1995 demo spectral preview on PAL.RAW brown, background index 189: SHADE.000 rows 50 to 26 shade the " +
+        "background for texels 1-13; texels 14-15 use palette index 245. Texel 0 is transparent. Undefined texels " +
+        "(including 17) are shown transparent. The game uses the pixel behind the actor, current shade table and DAC.";
+
+    /// <summary>
+    ///     The two 1995 demos use a table indexed by (source, destination). Map its initialized source rows against
+    ///     the named preview background. The actual framebuffer and current six-bit DAC can change during play.
+    /// </summary>
+    /// <param name="palette">The installed PAL.RAW widened to RGB8.</param>
+    /// <param name="shadeTable">The demo's complete startup SHADE.000.</param>
+    /// <returns>Transparent RGBA for source 0 (identity) and for undefined rows (16 and above).</returns>
+    internal static Palette ShadeDemo(Palette palette, ReadOnlySpan<byte> shadeTable)
+    {
+        ArgumentNullException.ThrowIfNull(palette);
+        ValidateLength(shadeTable);
+        Span<byte> entries = stackalloc byte[Palette.EntryCount * 4];
+        entries.Clear();
+        for (var source = 1; source <= 15; source++)
+        {
+            var output = source <= 13 ? shadeTable[(52 - 2 * source) * ShadeRowLength + DemoBackgroundIndex] : 245;
+            var rgba = entries.Slice(source * 4, 4);
+            palette.Rgba.Slice(output * 4, 3).CopyTo(rgba);
+            rgba[3] = 255;
+        }
+
+        return Palette.FromRgba(entries);
+    }
+
+    /// <summary>Selects the compositor for the identified edition and returns its display note.</summary>
+    internal static Palette Preview(Palette palette, ReadOnlySpan<byte> shadeTable, bool demo, out string note)
+    {
+        note = demo ? DemoCaveat : Caveat;
+        return demo ? ShadeDemo(palette, shadeTable) : Shade(palette, shadeTable);
+    }
 
     /// <summary>Whether the set is one of the two spectral creatures (the census in the type remarks).</summary>
     /// <param name="archive">The TEXTURE.nnn number.</param>
@@ -98,12 +138,7 @@ internal static class DaggerfallSpectralTexels
     public static byte[] ShadeAlpha(ReadOnlySpan<byte> shadeTable, Palette palette)
     {
         ArgumentNullException.ThrowIfNull(palette);
-        if (shadeTable.Length != ShadeFileLength)
-        {
-            throw new InvalidDataException(
-                $"{ShadeFileName} is {shadeTable.Length} bytes; a shade table is {ShadeRowCount} rows of {ShadeRowLength}.");
-        }
-
+        ValidateLength(shadeTable);
         var alpha = new byte[HighestReservedEntry + 1];
         var original = 0d;
         for (var entry = HighestReservedEntry + 1; entry < Palette.EntryCount; entry++)
@@ -146,6 +181,15 @@ internal static class DaggerfallSpectralTexels
         }
 
         return shaded;
+    }
+
+    private static void ValidateLength(ReadOnlySpan<byte> shadeTable)
+    {
+        if (shadeTable.Length != ShadeFileLength)
+        {
+            throw new InvalidDataException(
+                $"{ShadeFileName} is {shadeTable.Length} bytes; a shade table is {ShadeRowCount} rows of {ShadeRowLength}.");
+        }
     }
 
     private static double Luma(Palette palette, int entry)

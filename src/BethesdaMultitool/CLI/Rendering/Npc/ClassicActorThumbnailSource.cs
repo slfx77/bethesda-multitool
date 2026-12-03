@@ -80,7 +80,7 @@ internal sealed class ClassicActorThumbnailSource : IActorTileProducer, IDisposa
         if (game == BethesdaGame.Daggerfall)
         {
             var recipe = ActorThumbnailRecipe.DaggerfallCreatureSprite(size);
-            var dataRoot = DaggerfallWorldInstall.Locate(root).DataRoot;
+            var dataRoot = DaggerfallWorldInstall.LocateActorData(root).DataRoot;
             var creatures = DaggerfallCreatureActors.ReadRecords(dataRoot, cancellationToken);
             return new ClassicActorThumbnailSource(root, recipe, DaggerfallCreatureActors.Build(creatures), cancellationToken);
         }

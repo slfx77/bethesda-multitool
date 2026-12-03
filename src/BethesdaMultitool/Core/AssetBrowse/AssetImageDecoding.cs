@@ -4,6 +4,7 @@ using BethesdaMultitool.Core.Formats.Daggerfall;
 using BethesdaMultitool.Core.Games;
 using BethesdaMultitool.Core.Media.Sprite;
 using BethesdaMultitool.Core.Vfs;
+using BethesdaMultitool.Core.Worlds.Daggerfall;
 using Slfx77.Multitool.Core.Documents;
 
 namespace BethesdaMultitool.Core.AssetBrowse;
@@ -128,7 +129,8 @@ internal static class AssetImageDecoding
                         ArenaPaletteRouting.ScreenPaletteSources.Contains(name, StringComparer.OrdinalIgnoreCase);
                     return FindPalette(session, name, boundedArenaSource, cancellationToken);
                 }, sourceGame: SpriteSourceGame(session.Profile), arenaPaletteSource: arenaPaletteSource,
-                includePaletteChoices: includePaletteChoices);
+                includePaletteChoices: includePaletteChoices,
+                isDaggerfall1995Demo: () => DaggerfallWorldInstall.Is1995DemoActorSource(session.SourcePath));
             cancellationToken.ThrowIfCancellationRequested();
             if (decoded.Frames.Count == 0)
             {

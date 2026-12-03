@@ -12,12 +12,15 @@ public sealed class DaggerfallActorThumbnailsCommandTests : IDisposable
 {
     private readonly DirectoryInfo _temp = Directory.CreateTempSubdirectory("bmt-daggerfall-thumbnail-command-");
 
-    [Fact]
-    public async Task RatUsesItsPaletteAndAllThreeInstallPathsAddressTheSamePortrait()
+    [Theory]
+    [InlineData(false)]
+    [InlineData(true)]
+    public async Task RatUsesItsPaletteAndAllThreeInstallPathsAddressTheSamePortrait(bool demo)
     {
         var steam = _temp.CreateSubdirectory("SteamDaggerfall");
         var install = steam.CreateSubdirectory(Path.Combine("DF", "DAGGER")).FullName;
-        var data = DaggerfallCreatureFixture.WriteRat(install);
+        var data = demo ? DaggerfallCreatureFixture.WriteDemoRat(install) : DaggerfallCreatureFixture.WriteRat(install);
+        var color = demo ? new Rgba32(20, 69, 255, 255) : new Rgba32(42, 161, 220, 255);
         var output = Path.Combine(_temp.FullName, "portraits");
 
         var file = await Run(steam.FullName, "written");
@@ -25,7 +28,7 @@ public sealed class DaggerfallActorThumbnailsCommandTests : IDisposable
         {
             Assert.Equal((2, 2), (image.Width, image.Height));
             Assert.Equal(default(Rgba32), image[0, 0]);
-            Assert.Equal(new Rgba32(42, 161, 220, 255), image[1, 0]);
+            Assert.Equal(color, image[1, 0]);
             Assert.Equal(default(Rgba32), image[1, 1]);
         }
         Assert.Equal(file, await Run(install, "skipped-existing"));

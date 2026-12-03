@@ -78,7 +78,7 @@ internal sealed class DaggerfallWorldInstall
     ///     The data directory as <see cref="Locate" /> finds it; or, for a root the classic locator detects as
     ///     Daggerfall whose data directory holds no MAPS.BSA (the 1995 demos: ARENA2 beside FALL.EXE, with TEXT.RSC and
     ///     no MAPS.BSA), its <c>ARENA2</c>; else null. Reads no file. <see cref="Locate" /> keeps refusing such a root
-    ///     for its callers (the CLI's top views and the actor pictures), which need MAPS.BSA.
+    ///     for callers such as the CLI's top views, which need MAPS.BSA.
     /// </summary>
     /// <param name="root">The install root's full path.</param>
     /// <returns>The install, or null.</returns>
@@ -99,6 +99,50 @@ internal sealed class DaggerfallWorldInstall
         return data is not null && ClassicGameLocator.DetectFromDirectory(root)?.Game == BethesdaGame.Daggerfall
             ? new DaggerfallWorldInstall(data)
             : null;
+    }
+
+    /// <summary>Locates the actor archives under an install root or in its ARENA2 folder, including the 1995 demos.</summary>
+    /// <param name="root">The install directory or its ARENA2 data directory.</param>
+    /// <returns>The install containing the actor archives.</returns>
+    /// <exception cref="FileNotFoundException">The supplied path does not identify a Daggerfall install.</exception>
+    public static DaggerfallWorldInstall LocateActorData(string root)
+    {
+        ArgumentException.ThrowIfNullOrWhiteSpace(root);
+        return TryLocateActorData(root) ??
+            throw new FileNotFoundException($"No Daggerfall actor data directory was found under {root}.");
+    }
+
+    /// <summary>Checks the detected install or its ARENA2 folder for the October and November 1995 demo layout.</summary>
+    /// <param name="root">A sprite source directory or install path.</param>
+    /// <returns>True for an identified install without MAPS.BSA. An unavailable or unrecognized source yields false.</returns>
+    internal static bool Is1995DemoActorSource(string root)
+    {
+        try
+        {
+            return TryLocateActorData(root) is { HasMaps: false };
+        }
+        catch (Exception ex) when (ex is IOException or UnauthorizedAccessException)
+        {
+            return false;
+        }
+    }
+
+    private static DaggerfallWorldInstall? TryLocateActorData(string root)
+    {
+        if (!Directory.Exists(root)) return null;
+        if (TryLocateData(root) is { } install) return install;
+
+        // When the caller supplies a demo's ARENA2 itself, the install markers include FALL.EXE in its parent.
+        var directory = new DirectoryInfo(Path.TrimEndingDirectorySeparator(Path.GetFullPath(root)));
+        if (directory.Name.Equals(DataDirectoryName, StringComparison.OrdinalIgnoreCase) &&
+            directory.Parent is { } parent && TryLocateData(parent.FullName) is { } fromParent &&
+            string.Equals(directory.FullName, fromParent.DataRoot,
+                OperatingSystem.IsWindows() ? StringComparison.OrdinalIgnoreCase : StringComparison.Ordinal))
+        {
+            return fromParent;
+        }
+
+        return null;
     }
 
     /// <summary>Whether the data directory holds MAPS.BSA (every retail install; not the 1995 demos).</summary>
