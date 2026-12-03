@@ -36,7 +36,7 @@ public sealed class DaggerfallDialogueTopic : ClassicDialogueTopic
         List<DetailRow> details =
         [
             new(Strings.GetString("Dialogue_Daggerfall_QuestRecord"), Quest.Stem, RecordId),
-            new(Strings.GetString("Dialogue_Daggerfall_MessageId"), Step.MessageId.ToString(Strings.Culture))
+            MessageRow()
         ];
         if (Step.Condition is { } condition)
         {
@@ -46,8 +46,16 @@ public sealed class DaggerfallDialogueTopic : ClassicDialogueTopic
         return details;
     }
 
-    /// <inheritdoc />
-    internal override List<DetailRow> ChoiceDetails(ClassicDialogueLine? source) => StepDetails();
+    /// <summary>
+    ///     A reply names its message only: the quest record is the source row's, shown once above it (look 130).
+    /// </summary>
+    /// <param name="source">The view row offering it (not read).</param>
+    /// <returns>The message number row.</returns>
+    internal override List<DetailRow> ChoiceDetails(ClassicDialogueLine? source) => [MessageRow()];
+
+    /// <summary>The step's message number row.</summary>
+    private DetailRow MessageRow() =>
+        new(Strings.GetString("Dialogue_Daggerfall_MessageId"), Step.MessageId.ToString(Strings.Culture));
 
     /// <inheritdoc />
     internal override string? ChoiceWords(TopicDialogueNode linked, InfoDialogueNode source, IStringCatalog strings) =>

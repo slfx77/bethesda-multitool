@@ -15,7 +15,8 @@ namespace BethesdaMultitool.Core.EsmView.Dialogue;
 ///     a fact about the dump, not about the game (the look's "Goodbye." holds no INFO in the New Vegas masters
 ///     either). A reply marked "No INFO" (its topic's InfoChain is empty, as this rule reads it) therefore leads to
 ///     the no-responses sentence. Before DIAL-EMPTY-TOPIC-LINE the App chose the filter sentence whenever a quest or
-///     speaker filter was set (look 110, build 69: the dump's "Goodbye." under the quest filter).
+///     speaker filter was set (look 110, build 69: the dump's "Goodbye." under the quest filter). A classic view's
+///     topic that names its own line (ClassicDialogueTopic.EmptyStepKey) says that one instead of "in the file".
 /// </summary>
 internal static class DialogueEmptyStepLine
 {
@@ -38,6 +39,11 @@ internal static class DialogueEmptyStepLine
         if (topic.InfoChain.Count > 0)
         {
             return FilteredKey;
+        }
+
+        if (topic.Topic?.Classic?.EmptyStepKey is { } own)
+        {
+            return own;
         }
 
         return order == ResponseOrderSource.MemoryDump ? NoneInDumpKey : NoneKey;
