@@ -154,8 +154,9 @@ internal static class NifUnsizedBlockStream
         string type, NifObjectDef definition, int dataOffset)
     {
         var cursor = new NifByteCursor(file, dataOffset, file.Length, false);
-        var walker = new NifBlockWalker(schema, measuring, identity, version, bulk, declaredNames, index, type,
-            NifDecodeMode.Tolerant, cursor);
+        // A Gamebryo 10.x stream holds no BSVertexData, so the measure walk packs nothing.
+        var walker = new NifBlockWalker(schema, measuring, identity, version, bulk, NifPackedStructAdmission.None,
+            declaredNames, index, type, NifDecodeMode.Tolerant, cursor);
         try
         {
             walker.Walk(definition, []);

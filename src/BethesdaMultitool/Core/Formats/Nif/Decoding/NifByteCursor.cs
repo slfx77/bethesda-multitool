@@ -59,6 +59,23 @@ internal sealed class NifByteCursor
     }
 
     /// <summary>
+    ///     The bytes already consumed from <paramref name="start" /> (a <see cref="Position" /> taken earlier) up to
+    ///     <see cref="Position" />, without moving the cursor.
+    /// </summary>
+    /// <exception cref="ArgumentOutOfRangeException">
+    ///     <paramref name="start" /> is negative or past <see cref="Position" />.
+    /// </exception>
+    public ReadOnlySpan<byte> Consumed(int start)
+    {
+        if (start < 0 || start > Position)
+        {
+            throw new ArgumentOutOfRangeException(nameof(start), start, $"[{start}, {Position}) was not consumed.");
+        }
+
+        return _data.Span[start..Position];
+    }
+
+    /// <summary>
     ///     Reads an unsigned integer of 1, 2, 4 or 8 bytes in the cursor's byte order, or little-endian when
     ///     <paramref name="forceLittleEndian" /> is set (the BSPartFlag quirk and <c>ulittle32</c>).
     /// </summary>

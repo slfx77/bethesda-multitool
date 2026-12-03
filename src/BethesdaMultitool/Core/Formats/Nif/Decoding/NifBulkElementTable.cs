@@ -1,3 +1,4 @@
+using System.Buffers.Binary;
 using BethesdaMultitool.Core.Formats.Nif.Schema;
 
 namespace BethesdaMultitool.Core.Formats.Nif.Decoding;
@@ -38,6 +39,48 @@ internal static class NifBulkElementTable
         }
 
         return table;
+    }
+
+    /// <summary>
+    ///     Reads <paramref name="count" /> elements of a confirmed bulk type from <paramref name="cursor" /> into one
+    ///     typed buffer, each component in the cursor's byte order (moved from the block walker, reads unchanged).
+    /// </summary>
+    /// <param name="bulk">The element type.</param>
+    /// <param name="cursor">The block cursor, at the first element.</param>
+    /// <param name="count">The elements to read.</param>
+    public static NifValue Read(NifBulkElement bulk, NifByteCursor cursor, int count)
+    {
+        ArgumentNullException.ThrowIfNull(cursor);
+        var components = count * bulk.ComponentsPerElement;
+        var bytes = cursor.Take(components * bulk.ComponentSize);
+        var bigEndian = cursor.BigEndian;
+        switch (bulk.Component)
+        {
+            case NifBulkComponent.Float32:
+                var bits = new uint[components];
+                for (var i = 0; i < components; i++)
+                {
+                    var slice = bytes.Slice(i * 4, 4);
+                    bits[i] = bigEndian
+                        ? BinaryPrimitives.ReadUInt32BigEndian(slice)
+                        : BinaryPrimitives.ReadUInt32LittleEndian(slice);
+                }
+
+                return new NifFloatArrayValue(bulk.TypeName, bulk.ComponentsPerElement, bits);
+            case NifBulkComponent.UInt16:
+                var values = new ushort[components];
+                for (var i = 0; i < components; i++)
+                {
+                    var slice = bytes.Slice(i * 2, 2);
+                    values[i] = bigEndian
+                        ? BinaryPrimitives.ReadUInt16BigEndian(slice)
+                        : BinaryPrimitives.ReadUInt16LittleEndian(slice);
+                }
+
+                return new NifUInt16ArrayValue(bulk.TypeName, bulk.ComponentsPerElement, values);
+            default:
+                return new NifByteArrayValue(bulk.TypeName, bytes.ToArray());
+        }
     }
 
     private static bool IsConfirmed(NifSchema schema, NifBulkElement candidate)

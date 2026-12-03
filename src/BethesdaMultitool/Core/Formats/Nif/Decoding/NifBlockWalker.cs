@@ -1,4 +1,3 @@
-using System.Buffers.Binary;
 using System.Text;
 using BethesdaMultitool.Core.Formats.Nif.Conversion;
 using BethesdaMultitool.Core.Formats.Nif.Parser;
@@ -17,6 +16,14 @@ namespace BethesdaMultitool.Core.Formats.Nif.Decoding;
 ///     field nif.xml marks abstract is never stored (<see cref="NifFieldDef.IsAbstract" />). Unlike the converter it
 ///     never mutates bytes, never stops at the block end silently, never skips an array it cannot size, and has no
 ///     recursion cap other than the schema's own finite nesting.
+///     <para>
+///         An array of a struct type <see cref="NifPackedStructAdmission" /> confirms (BSVertexData and BSVertexDataSSE in
+///         the embedded nif.xml) is kept packed in a little-endian file: element 0 decodes through the generic path, its
+///         layout is learned from that decode and the other elements are taken as one copy of their stored bytes
+///         (<see cref="NifPackedStructArray.TryReadRest" />). The array value keeps its type and count and every element
+///         reads back equal to the generic decode. A run too short for the other elements, a big-endian file or a
+///         layout that refuses decodes element by element as before, so faults, spans and problems are unchanged.
+///     </para>
 /// </remarks>
 internal sealed class NifBlockWalker
 {
@@ -45,6 +52,7 @@ internal sealed class NifBlockWalker
     private readonly NifHeaderLayout _header;
     private readonly NifInfo _info;
     private readonly NifDecodeMode _mode;
+    private readonly IReadOnlySet<string> _packedStructs;
     private readonly List<PathSegment> _path = [];
     private readonly List<NifDecodeFailure> _problems = [];
     private readonly NifSchema _schema;
@@ -54,13 +62,17 @@ internal sealed class NifBlockWalker
     private NifByteCursor _cursor;
     private int _spanSuppression;
 
-    /// <summary>Creates a walker for one block.</summary>
+    /// <summary>
+    ///     Creates a walker for one block. <paramref name="packedStructs" /> names the struct types whose arrays are kept
+    ///     packed (<see cref="NifPackedStructAdmission.Build" />, or <see cref="NifPackedStructAdmission.None" />).
+    /// </summary>
     public NifBlockWalker(
         NifSchema schema,
         NifInfo info,
         NifHeaderLayout header,
         NifVersionContext version,
         IReadOnlyDictionary<string, NifBulkElement> bulk,
+        IReadOnlySet<string> packedStructs,
         Func<IReadOnlyList<NifFieldDef>, IReadOnlySet<string>> declaredNames,
         int blockIndex,
         string blockType,
@@ -72,6 +84,7 @@ internal sealed class NifBlockWalker
         _header = header;
         _version = version;
         _bulk = bulk;
+        _packedStructs = packedStructs;
         _declaredNames = declaredNames;
         _blockIndex = blockIndex;
         _blockType = blockType;
@@ -432,15 +445,18 @@ internal sealed class NifBlockWalker
         RequireAllocation(count, MinimumElementSize(typeName), typeName);
         if (_bulk.TryGetValue(typeName, out var bulk))
         {
-            return ReadBulk(bulk, count);
+            return NifBulkElementTable.Read(bulk, _cursor, count);
         }
 
-        var items = new List<NifValue>(count);
+        // A confirmed struct array is packed after element 0 (see the type remarks); a refusal decodes on.
+        var packable = count >= 2 && !_cursor.BigEndian && _packedStructs.Contains(typeName);
+        var items = new List<NifValue>(packable ? 1 : count);
         _spanSuppression++;
         try
         {
             for (var i = 0; i < count; i++)
             {
+                var elementStart = _cursor.Position;
                 _path.Add(PathSegment.Element(i));
                 var start = _cursor.AbsolutePosition;
                 try
@@ -454,6 +470,16 @@ internal sealed class NifBlockWalker
                 finally
                 {
                     _path.RemoveAt(_path.Count - 1);
+                }
+
+                if (i == 0 && packable)
+                {
+                    if (NifPackedStructArray.TryReadRest(items[0], _cursor, elementStart, count) is { } packed)
+                    {
+                        return new NifArrayValue(typeName, packed, false);
+                    }
+
+                    items.Capacity = count;
                 }
             }
         }
@@ -508,44 +534,6 @@ internal sealed class NifBlockWalker
             "SizedString16" => 2,
             _ => 1
         };
-    }
-
-    private NifValue ReadBulk(NifBulkElement bulk, int count)
-    {
-        var components = count * bulk.ComponentsPerElement;
-        var bytes = _cursor.Take(components * bulk.ComponentSize);
-        var bigEndian = _cursor.BigEndian;
-        switch (bulk.Component)
-        {
-            case NifBulkComponent.Float32:
-            {
-                var bits = new uint[components];
-                for (var i = 0; i < components; i++)
-                {
-                    var slice = bytes.Slice(i * 4, 4);
-                    bits[i] = bigEndian
-                        ? BinaryPrimitives.ReadUInt32BigEndian(slice)
-                        : BinaryPrimitives.ReadUInt32LittleEndian(slice);
-                }
-
-                return new NifFloatArrayValue(bulk.TypeName, bulk.ComponentsPerElement, bits);
-            }
-            case NifBulkComponent.UInt16:
-            {
-                var values = new ushort[components];
-                for (var i = 0; i < components; i++)
-                {
-                    var slice = bytes.Slice(i * 2, 2);
-                    values[i] = bigEndian
-                        ? BinaryPrimitives.ReadUInt16BigEndian(slice)
-                        : BinaryPrimitives.ReadUInt16LittleEndian(slice);
-                }
-
-                return new NifUInt16ArrayValue(bulk.TypeName, bulk.ComponentsPerElement, values);
-            }
-            default:
-                return new NifByteArrayValue(bulk.TypeName, bytes.ToArray());
-        }
     }
 
     private NifValue DecodeSingle(string typeName, NifDecodeScope scope, long? argument, string? template)

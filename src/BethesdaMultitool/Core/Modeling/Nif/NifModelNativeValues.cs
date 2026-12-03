@@ -1,6 +1,5 @@
 using System.Buffers.Binary;
 using System.Globalization;
-using System.Runtime.InteropServices;
 using System.Security.Cryptography;
 using System.Text;
 using System.Text.Json.Nodes;
@@ -21,7 +20,8 @@ namespace BethesdaMultitool.Core.Modeling.Nif;
 ///     (-1 when unresolved) + raw bytes; sized string 'Z' + length + raw bytes; reference 'R' (Ref) or 'P' (Ptr) + index;
 ///     struct 'T' + field count, then per field the UTF-8 name length, name, ordinal and value; array 'A' + rows flag +
 ///     count + items; bulk float 'f', ushort 'u' and byte 'b' arrays + components per element + element count + the
-///     stored components. Integers inside the encoding are 32-bit little-endian.
+///     stored components. Integers inside the encoding are 32-bit little-endian. <see cref="NifCanonicalValueEncoder" />
+///     writes it, buffered, and encodes a packed array's elements from one template.
 /// </remarks>
 internal static class NifModelNativeValues
 {
@@ -165,10 +165,7 @@ internal static class NifModelNativeValues
     /// <summary>The SHA-256 of a value's canonical encoding (see the type remarks).</summary>
     public static string Sha256(NifValue value)
     {
-        ArgumentNullException.ThrowIfNull(value);
-        using var hash = IncrementalHash.CreateHash(HashAlgorithmName.SHA256);
-        Append(hash, value);
-        return Convert.ToHexStringLower(hash.GetHashAndReset());
+        return NifCanonicalValueEncoder.Sha256(value);
     }
 
     private static JsonNode? StringReference(NifStringValue value)
@@ -269,129 +266,5 @@ internal static class NifModelNativeValues
         }
 
         return new JsonArray(elements);
-    }
-
-    private static void Append(IncrementalHash hash, NifValue value)
-    {
-        Span<byte> scratch = stackalloc byte[16];
-        switch (value)
-        {
-            case NifIntegerValue integer:
-                scratch[0] = (byte)'I';
-                scratch[1] = (byte)integer.ByteWidth;
-                scratch[2] = integer.IsSigned ? (byte)1 : (byte)0;
-                BinaryPrimitives.WriteUInt64LittleEndian(scratch[3..], integer.RawBits);
-                hash.AppendData(scratch[..11]);
-                break;
-            case NifFloatValue single:
-                scratch[0] = (byte)'F';
-                BinaryPrimitives.WriteUInt32LittleEndian(scratch[1..], single.RawBits);
-                hash.AppendData(scratch[..5]);
-                break;
-            case NifHalfFloatValue half:
-                scratch[0] = (byte)'H';
-                BinaryPrimitives.WriteUInt16LittleEndian(scratch[1..], half.RawBits);
-                hash.AppendData(scratch[..3]);
-                break;
-            case NifStringValue text:
-                scratch[0] = (byte)'S';
-                BinaryPrimitives.WriteInt32LittleEndian(scratch[1..], text.Index);
-                BinaryPrimitives.WriteInt32LittleEndian(scratch[5..], text.IsResolved ? text.RawBytes.Length : -1);
-                hash.AppendData(scratch[..9]);
-                hash.AppendData(text.RawBytes.Span);
-                break;
-            case NifSizedStringValue sized:
-                scratch[0] = (byte)'Z';
-                BinaryPrimitives.WriteInt32LittleEndian(scratch[1..], sized.RawBytes.Length);
-                hash.AppendData(scratch[..5]);
-                hash.AppendData(sized.RawBytes.Span);
-                break;
-            case NifRefValue reference:
-                scratch[0] = reference.IsPointer ? (byte)'P' : (byte)'R';
-                BinaryPrimitives.WriteInt32LittleEndian(scratch[1..], reference.Index);
-                hash.AppendData(scratch[..5]);
-                break;
-            case NifStructValue structure:
-                scratch[0] = (byte)'T';
-                BinaryPrimitives.WriteInt32LittleEndian(scratch[1..], structure.Fields.Count);
-                hash.AppendData(scratch[..5]);
-                foreach (var field in structure.Fields)
-                {
-                    var name = Encoding.UTF8.GetBytes(field.Name);
-                    BinaryPrimitives.WriteInt32LittleEndian(scratch, name.Length);
-                    hash.AppendData(scratch[..4]);
-                    hash.AppendData(name);
-                    BinaryPrimitives.WriteInt32LittleEndian(scratch, field.Ordinal);
-                    hash.AppendData(scratch[..4]);
-                    Append(hash, field.Value);
-                }
-
-                break;
-            case NifArrayValue array:
-                scratch[0] = (byte)'A';
-                scratch[1] = array.IsRows ? (byte)1 : (byte)0;
-                BinaryPrimitives.WriteInt32LittleEndian(scratch[2..], array.Count);
-                hash.AppendData(scratch[..6]);
-                foreach (var item in array.Items)
-                {
-                    Append(hash, item);
-                }
-
-                break;
-            case NifFloatArrayValue floats:
-                AppendBulkHeader(hash, scratch, 'f', floats.ComponentsPerElement, floats.Count);
-                AppendLittleEndian(hash, floats.Bits);
-                break;
-            case NifUInt16ArrayValue shorts:
-                AppendBulkHeader(hash, scratch, 'u', shorts.ComponentsPerElement, shorts.Count);
-                AppendLittleEndian(hash, shorts.Values);
-                break;
-            case NifByteArrayValue bytes:
-                AppendBulkHeader(hash, scratch, 'b', 1, bytes.Count);
-                hash.AppendData(bytes.Bytes.Span);
-                break;
-            default:
-                throw new InvalidOperationException($"Unhandled NIF value shape {value.GetType().Name}.");
-        }
-    }
-
-    private static void AppendBulkHeader(IncrementalHash hash, Span<byte> scratch, char tag, int components, int count)
-    {
-        scratch[0] = (byte)tag;
-        BinaryPrimitives.WriteInt32LittleEndian(scratch[1..], components);
-        BinaryPrimitives.WriteInt32LittleEndian(scratch[5..], count);
-        hash.AppendData(scratch[..9]);
-    }
-
-    private static void AppendLittleEndian(IncrementalHash hash, ReadOnlySpan<uint> values)
-    {
-        if (BitConverter.IsLittleEndian)
-        {
-            hash.AppendData(MemoryMarshal.AsBytes(values));
-            return;
-        }
-
-        Span<byte> buffer = stackalloc byte[4];
-        foreach (var value in values)
-        {
-            BinaryPrimitives.WriteUInt32LittleEndian(buffer, value);
-            hash.AppendData(buffer);
-        }
-    }
-
-    private static void AppendLittleEndian(IncrementalHash hash, ReadOnlySpan<ushort> values)
-    {
-        if (BitConverter.IsLittleEndian)
-        {
-            hash.AppendData(MemoryMarshal.AsBytes(values));
-            return;
-        }
-
-        Span<byte> buffer = stackalloc byte[2];
-        foreach (var value in values)
-        {
-            BinaryPrimitives.WriteUInt16LittleEndian(buffer, value);
-            hash.AppendData(buffer);
-        }
     }
 }

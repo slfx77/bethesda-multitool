@@ -163,3 +163,16 @@ and missing-path checks to distinguish their messages (19 cases). All 66 focused
 5.773 seconds (10.405 seconds for the wrapper). The Full portable build passed in 719.627 seconds with 15,097 warnings,
 zero errors and zero MSB3026 copy warnings. Full Windows compilation passed in 628.612 seconds with 7,577 warnings, zero errors and zero MSB3026 copy warnings. Current-source Linux and GUI workflow qualification remain open. Scoped source/callable review:
 [cli-handled-errors-review-20261113.json](../../complexity/cli-handled-errors-review-20261113.json).
+
+## BSVertexData decoded in bulk
+
+The block decoder keeps a BSVertexData or BSVertexDataSSE array of two or more vertices in a little-endian file
+packed (`NifPackedStructAdmission`, `NifPackedStructArray`): vertex 0 decodes through the generic nif.xml walk, the
+vertex layout is learned from that decode, and the other vertices are one copy of their stored bytes. The model reader
+(`NifVertexDataPackedDecoder`) then reads each field the attributes name in one strided pass, and the native-state
+digest encodes each vertex from a template of vertex 0 (`NifCanonicalValueEncoder`). Every value, digest, refusal and
+fault is the element-by-element decode's; the tests compare the two on every attribute setting at BS 100, 130 and 155.
+A short run, a big-endian file or a layout that refuses decodes element by element. The render route
+(`BsVertexDataDecoder`) shares the attribute bits (`BsVertexAttributes`) and the value rules (`BsVertexColumns`) and
+keeps its own loop over the descriptor's offsets. `NifBsVertexDataBulkBenchmarkTests` (Benchmark, explicit) prints
+both paths' times on 100,000 synthetic Fallout 76 vertices.

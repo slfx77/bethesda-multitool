@@ -36,6 +36,7 @@ internal sealed class NifBlockDecoder
 
     private readonly ReadOnlyMemory<byte> _file;
     private readonly NifInfo _info;
+    private readonly IReadOnlySet<string> _packedStructs;
     private readonly NifSchema _schema;
     private readonly NifVersionContext _version;
 
@@ -74,6 +75,17 @@ internal sealed class NifBlockDecoder
     /// </exception>
     public NifBlockDecoder(NifSchema schema, NifInfo info, ReadOnlyMemory<byte> file,
         Func<string, string?>? inlineTypeRejection)
+        : this(schema, info, file, inlineTypeRejection, null)
+    {
+    }
+
+    /// <summary>
+    ///     The constructor above, with the struct types whose arrays the walker keeps packed: null for the ones the schema
+    ///     confirms (<see cref="NifPackedStructAdmission.Build" />, every production decoder), or
+    ///     <see cref="NifPackedStructAdmission.None" /> for the element-by-element decode the tests compare against.
+    /// </summary>
+    internal NifBlockDecoder(NifSchema schema, NifInfo info, ReadOnlyMemory<byte> file,
+        Func<string, string?>? inlineTypeRejection, IReadOnlySet<string>? packedStructs)
     {
         ArgumentNullException.ThrowIfNull(schema);
         ArgumentNullException.ThrowIfNull(info);
@@ -87,6 +99,7 @@ internal sealed class NifBlockDecoder
             BsVersion = checked((int)info.BsVersion)
         };
         _bulk = NifBulkElementTable.Build(schema);
+        _packedStructs = packedStructs ?? NifPackedStructAdmission.Build(schema);
         if (NifInlineTypeStream.Applies(info))
         {
             Header = NifInlineTypeStream.Measure(schema, info, file, _version, _bulk, DeclaredNames, inlineTypeRejection);
@@ -154,8 +167,8 @@ internal sealed class NifBlockDecoder
         else
         {
             var cursor = new NifByteCursor(_file, block.DataOffset, block.DataOffset + block.Size, _info.IsBigEndian);
-            var walker = new NifBlockWalker(_schema, _info, Header, _version, _bulk, DeclaredNames, blockIndex,
-                block.TypeName, mode, cursor);
+            var walker = new NifBlockWalker(_schema, _info, Header, _version, _bulk, _packedStructs, DeclaredNames,
+                blockIndex, block.TypeName, mode, cursor);
             failure = Walk(walker, block, blockIndex, topLevel);
             consumed = walker.Position - block.DataOffset;
             spans = walker.Spans;
