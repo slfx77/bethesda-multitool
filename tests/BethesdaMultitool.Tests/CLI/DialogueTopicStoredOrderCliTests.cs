@@ -44,9 +44,10 @@ public sealed class DialogueTopicStoredOrderCliTests
             var path = Path.Combine(folder, "Heirloom.esm");
             await File.WriteAllBytesAsync(path, Plugin(), TestContext.Current.CancellationToken);
 
-            var (_, output) = await SemanticTes3CommandInvoker.InvokeAsync(DialogueCommand.Create(),
+            var (exitCode, output) = await SemanticTes3CommandInvoker.InvokeAsync(DialogueCommand.Create(),
                 ["topic", path, "0x00035680"], TestContext.Current.CancellationToken);
 
+            Assert.Equal(0, exitCode);
             var first = output.IndexOf("0x00002E56", StringComparison.Ordinal);
             var second = output.IndexOf("0x00002E5A", StringComparison.Ordinal);
             var third = output.IndexOf("0x00002E91", StringComparison.Ordinal);
@@ -59,12 +60,35 @@ public sealed class DialogueTopicStoredOrderCliTests
         }
     }
 
-    /// <summary>TES4, then GRUP QUST (FGC03Flagon), then GRUP DIAL (the topic and its INFO children's GRUP).</summary>
-    private static byte[] Plugin()
+    /// <summary>The parser reports failure for bad lookups and success for a stored topic with no responses.</summary>
+    [Theory]
+    [InlineData("heirloom", 1, "Invalid FormID: heirloom")]
+    [InlineData("0x000000FF", 1, "Topic 0x000000FF not found.")]
+    [InlineData("0x00035680", 0, "No INFO records linked to this topic.")]
+    public async Task Topic_lookup_reports_its_exit_code(string selector, int expectedCode, string expectedText)
+    {
+        var path = Path.Combine(Path.GetTempPath(), $"bmt-topic-{Guid.NewGuid():N}.esm");
+        try
+        {
+            await File.WriteAllBytesAsync(path, Plugin(includeResponses: false), TestContext.Current.CancellationToken);
+            var (exitCode, output) = await SemanticTes3CommandInvoker.InvokeAsync(DialogueCommand.Create(),
+                ["topic", path, selector], TestContext.Current.CancellationToken);
+
+            Assert.Equal(expectedCode, exitCode);
+            Assert.Contains(expectedText, output, StringComparison.Ordinal);
+        }
+        finally
+        {
+            File.Delete(path);
+        }
+    }
+
+    /// <summary>TES4, then GRUP QUST (FGC03Flagon), then GRUP DIAL (the topic and its optional INFO children's GRUP).</summary>
+    private static byte[] Plugin(bool includeResponses = true)
     {
         var hedr = new byte[12];
         BinaryPrimitives.WriteSingleLittleEndian(hedr, 1.0f);
-        BinaryPrimitives.WriteUInt32LittleEndian(hedr.AsSpan(4), 6);
+        BinaryPrimitives.WriteUInt32LittleEndian(hedr.AsSpan(4), includeResponses ? 6u : 3u);
         BinaryPrimitives.WriteUInt32LittleEndian(hedr.AsSpan(8), 0x00040000);
         var tes4 = Record("TES4", 0, 0x01, Sub("HEDR", hedr));
 
@@ -78,7 +102,7 @@ public sealed class DialogueTopicStoredOrderCliTests
             Info(0x00002E5A, "Ah, you've got it! Thank the gods!", Ctda(GetStage, 0, 33, Quest)),
             Info(0x00002E91, "Took my flagon, they did!", Ctda(GetStage, 0, 0, Quest)));
         return Join(tes4, Group("QUST"u8.ToArray(), 0, quest),
-            Group("DIAL"u8.ToArray(), 0, Join(dial, Group(U32(Topic), 7, infos))));
+            Group("DIAL"u8.ToArray(), 0, includeResponses ? Join(dial, Group(U32(Topic), 7, infos)) : dial));
     }
 
     private static byte[] Info(uint formId, string text, byte[] stageCondition) =>
