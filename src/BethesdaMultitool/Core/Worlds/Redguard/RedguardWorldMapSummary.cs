@@ -17,7 +17,7 @@ namespace BethesdaMultitool.Core.Worlds.Redguard;
 /// <param name="Plan">The scene reader's companion plan (the unregistered plan for a map no world names).</param>
 /// <param name="Registrations">The WORLD.INI worlds whose <c>world_map</c> names the map, in index order.</param>
 /// <param name="TerrainPath">The plan's WLD on disk, or null when the plan names none or the install lacks it.</param>
-/// <param name="HasArchive">Whether the map's own <c>3dart\STEM.ROB</c> is present.</param>
+/// <param name="HasArchive">Whether the map's own software or 3dfx ROB is present.</param>
 /// <param name="Placements">MPOB, MPSO and MPSF rows.</param>
 /// <param name="Content">The rectangle the map places things in, padded (<see cref="RedguardWorldExtent.Content" />).</param>
 /// <param name="SceneReason">Why the map offers no 3D view, or null.</param>
@@ -32,6 +32,9 @@ internal sealed record RedguardWorldMapSummary(
     MapRectangle? Content,
     string? SceneReason)
 {
+    /// <summary>The selected hardware art bank, when the software ROB is absent.</summary>
+    public string? FxArtDirectory { get; private init; }
+
     /// <summary>The map's identity.</summary>
     public string Stem => File.Stem;
 
@@ -63,7 +66,9 @@ internal sealed record RedguardWorldMapSummary(
         ArgumentNullException.ThrowIfNull(registrations);
         var plan = PlanFor(registry, file.Stem + RedguardWorldInstall.MapExtension, cancellationToken);
         var terrain = plan.TerrainCandidate is { } candidate ? install.FindMapFile(candidate) : null;
-        var archive = install.FindArtFile(plan.ArchiveName) is not null;
+        var softwareArchive = install.FindArtFile(plan.ArchiveName);
+        var fxDirectory = softwareArchive is null ? install.FindFxArchiveDirectory(plan.ArchiveName) : null;
+        var archive = softwareArchive is not null || fxDirectory is not null;
         RedguardRgmFile map;
         try
         {
@@ -72,12 +77,18 @@ internal sealed record RedguardWorldMapSummary(
         catch (Exception error) when (error is IOException or UnauthorizedAccessException or InvalidDataException)
         {
             return new RedguardWorldMapSummary(file, file.FileName + " does not read: " + error.Message, plan,
-                registrations, terrain, archive, 0, null, null);
+                registrations, terrain, archive, 0, null, null)
+            {
+                FxArtDirectory = fxDirectory
+            };
         }
 
         var placements = map.Placements.Count + map.StaticMeshes.Count + map.Flats.Count;
         return new RedguardWorldMapSummary(file, null, plan, registrations, terrain, archive, placements,
-            RedguardWorldExtent.Content(map), FindSceneReason(map, plan, archive, terrain is not null));
+            RedguardWorldExtent.Content(map), FindSceneReason(map, plan, archive, terrain is not null))
+        {
+            FxArtDirectory = fxDirectory
+        };
     }
 
     /// <summary>
