@@ -2154,6 +2154,17 @@ public sealed partial class SingleFileTab
         var s = DialogueStrings;
         var panel = new StackPanel { Spacing = 4, Margin = new Thickness(0, 4, 0, 0) };
         Microsoft.UI.Xaml.Automation.AutomationProperties.SetAutomationId(panel, "Dialogue.RowBlocks");
+        if (topic.Topic is { Classic: DaggerfallDialogueTopic { RecordId: uint recordId }, QuestFormId: uint questId })
+        {
+            // The picker owns the display name. The resolved DQST owns the return destination.
+            var questName = _dialogueShowEditorIds ? ResolveEditorId(questId) : ResolveFormName(questId);
+            var label = s.Format("Dialogue_LineName", s.GetString("Dialogue_Daggerfall_QuestRecord"), questName);
+            var link = CreateFormIdLink(label, recordId, 12);
+            Microsoft.UI.Xaml.Automation.AutomationProperties.SetAutomationId(link, "Dialogue.DaggerfallQuestRecord");
+            Microsoft.UI.Xaml.Automation.AutomationProperties.SetName(link, label);
+            panel.Children.Add(link);
+        }
+
         List<InfoDialogueNode> chain = [node];
         var goodbye = FlagsOf(node.Info).IsGoodbye;
         var choices = goodbye

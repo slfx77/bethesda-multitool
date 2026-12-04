@@ -209,20 +209,22 @@ public sealed partial class SingleFileTab
     {
         var focused = FocusManager.GetFocusedElement(XamlRoot) as DependencyObject;
         var reverse = sender.Modifiers.HasFlag(VirtualKeyModifiers.Shift);
-        if (_speakerOverlay)
+        if (_speakerOverlay || WithinDialogueRegion(focused, DialogueSpeechHost))
         {
-            CloseDialogueOverlay();
-            if (!reverse) FocusDialoguePicker();
+            if (_speakerOverlay)
+            {
+                // Region navigation leaves Speaker for its neighbour. Escape and Close return to the opener.
+                _speakerReturnTarget = null;
+                _speakerOverlay = false;
+                ApplyDialoguePaneLayout();
+            }
+            if (reverse) FocusDialogueTranscript();
+            else FocusDialoguePicker();
         }
         else if (WithinDialogueRegion(focused, DialoguePickerRegion))
         {
             if (reverse) FocusDialogueSpeaker(focused as Control);
             else FocusDialogueTranscript();
-        }
-        else if (WithinDialogueRegion(focused, DialogueSpeechHost))
-        {
-            if (reverse) FocusDialogueTranscript();
-            else FocusDialoguePicker();
         }
         else if (reverse) FocusDialoguePicker();
         else FocusDialogueSpeaker(focused as Control);
