@@ -471,6 +471,25 @@ public sealed class OblivionMobileLevel2DSourceTests
 
     // ---------------------------------------------------------------- passability
 
+    /// <summary>The opposing inequalities both include the center column in the movement test.</summary>
+    [Theory]
+    [InlineData(0, false, false, false)]
+    [InlineData(1, true, true, true)]
+    [InlineData(2, true, true, false)]
+    [InlineData(3, true, true, false)]
+    [InlineData(4, false, true, true)]
+    [InlineData(5, false, true, true)]
+    public void PassabilityDrawsTheBlockedSide(byte value, bool left, bool center, bool right)
+    {
+        var map = OblivionMobileTileMap.Parse(Jtm(1, 1, Literals(value), Literals(0)), "cell.jtm");
+        var source = OblivionMobileLevel2DSource.ForMap(map, OblivionMobileAtlas.Parse([0], "empty.cml"), _ => null);
+        var picture = source.Render(Level2DLayer.Walls)!.Value;
+        var green = (R: (byte)96, G: (byte)176, B: (byte)120, A: (byte)255);
+        Assert.Equal(left ? green : OpenSlate, Pixel(picture, 15, 8));
+        Assert.Equal(center ? green : OpenSlate, Pixel(picture, 16, 8));
+        Assert.Equal(right ? green : OpenSlate, Pixel(picture, 17, 8));
+    }
+
     /// <summary>The passability layer must separate blocked from open — that is its whole job.</summary>
     [Fact]
     public void ThePassabilityLayerSeparatesBlockedFromOpen()
