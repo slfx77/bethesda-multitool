@@ -67,12 +67,35 @@ public sealed class DialogueViewReaderTests
         Assert.True(stream.CanRead);
     }
 
-    /// <summary>The original positional constructor remains usable and cannot invent a source stroke color.</summary>
+    /// <summary>The link's positive local width survives independently of other pen and table properties.</summary>
+    [Theory]
+    [InlineData("<Pen><Width>1.000000</Width></Pen>", 1.0)]
+    [InlineData("<Pen><Width>3.000000</Width></Pen>", 3.0)]
+    [InlineData("<Pen><Width>.25</Width></Pen>", 0.25)]
+    [InlineData("<Brush><Pen><Width>4</Width></Pen></Brush>", null)]
+    [InlineData("<Pen><Other><Width>4</Width></Other></Pen>", null)]
+    [InlineData("<Pen><Width>0</Width></Pen>", null)]
+    [InlineData("<Pen><Width>-1</Width></Pen>", null)]
+    [InlineData("<Pen><Width>1,5</Width></Pen>", null)]
+    [InlineData("<Pen><Width>NaN</Width></Pen>", null)]
+    [InlineData("<Pen><Width>1e100</Width></Pen>", null)]
+    [InlineData("<Pen><Width>1e-100</Width></Pen>", null)]
+    [InlineData("", null)]
+    public void AuthoredLinkWidthUsesOnlyTheExplicitPen(string fragment, double? expected)
+    {
+        var xml = Diagram.Replace("<Link Id=\"edge\">", "<Link Id=\"edge\">" + fragment, StringComparison.Ordinal);
+        using var stream = new MemoryStream(Encoding.UTF8.GetBytes(xml));
+        var document = DialogueViewReader.Read(stream, "width.xml", TestContext.Current.CancellationToken);
+        Assert.Equal(expected, Assert.Single(document.Links).StrokeWidth);
+    }
+
+    /// <summary>The original positional constructor remains usable and cannot invent a source pen.</summary>
     [Fact]
     public void ExistingLinkConstructorKeepsTheAbsentColorFallback()
     {
         var link = new DialogueViewLink("edge", "a", "b", "label", new[] { "1, 2" });
         Assert.Null(link.StrokeColorArgb);
+        Assert.Null(link.StrokeWidth);
         Assert.Null(link.ZIndex);
         Assert.Equal("label", link.Text);
         Assert.Equal(new[] { "1, 2" }, link.Points);
