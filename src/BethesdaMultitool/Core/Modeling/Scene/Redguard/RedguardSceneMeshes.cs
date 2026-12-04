@@ -1,5 +1,6 @@
 using System.Globalization;
 using System.Numerics;
+using System.Security.Cryptography;
 using BethesdaMultitool.Core.Formats.Redguard;
 using BethesdaMultitool.Core.Modeling.Redguard;
 using BethesdaMultitool.Core.Modeling.Xngine;
@@ -42,6 +43,11 @@ namespace BethesdaMultitool.Core.Modeling.Scene.Redguard;
 ///         document without its native rows and diagnostics, which the composer would copy once per placement; the scene
 ///         keeps them once per distinct mesh.
 ///     </para>
+///     <para>
+///         A 3dfx world selects the matching FXART ROB and resolves empty members through the same bank. Inline v4/v5
+///         members contain raw poses and their external .3DC counterparts contain compiled poses. The scene draws a
+///         named mesh at frame zero and an actor at its selected rest frame.
+///     </para>
 /// </remarks>
 internal sealed class RedguardSceneMeshes
 {
@@ -64,6 +70,7 @@ internal sealed class RedguardSceneMeshes
     private readonly CancellationToken _cancellationToken;
     private readonly IXnGineTextureCodec _codec;
     private readonly ModelReadContext _context;
+    private readonly RedguardFxSceneArt? _fxArt;
     private readonly IReadOnlyDictionary<string, string> _options;
     private readonly List<RedguardSceneMesh> _order = [];
     private readonly ModelCompanionResolver _resolver;
@@ -79,9 +86,10 @@ internal sealed class RedguardSceneMeshes
     /// <param name="store">The scene's companion store (the loose .3DC files are read through it).</param>
     /// <param name="archive">The map's ROB outcome.</param>
     /// <param name="cancellationToken">Cancels resolution and reads.</param>
+    /// <param name="fxArt">The selected 3dfx bank's material resolver, or null for the software bank.</param>
     public RedguardSceneMeshes(ModelSourceItem map, string mapName, ModelReadContext context, IXnGineTextureCodec codec,
         RedguardSceneMeshSource source, XnGineCompanionFiles store, RedguardSceneArchive archive,
-        CancellationToken cancellationToken)
+        CancellationToken cancellationToken, RedguardFxSceneArt? fxArt = null)
     {
         ArgumentNullException.ThrowIfNull(map);
         ArgumentNullException.ThrowIfNull(mapName);
@@ -95,6 +103,7 @@ internal sealed class RedguardSceneMeshes
         _source = source;
         _store = store;
         _archive = archive;
+        _fxArt = fxArt;
         _cancellationToken = cancellationToken;
         _resolver = (_, name, token) => context.CompanionResolver(map, name, token);
         _options = new Dictionary<string, string>(context.AppOptions, StringComparer.Ordinal)
@@ -201,7 +210,46 @@ internal sealed class RedguardSceneMeshes
                 $"{_archive.ArchiveName} holds no segment named {name} ({directory.EntryCount} segments)"));
         }
 
+        if (_fxArt is { } art)
+        {
+            return LoadFx(name, segment, null, art);
+        }
+
         return segment.PlaceholderName is { } loose ? LoadPlaceholder(name, segment, loose) : LoadInline(name, segment);
+    }
+
+    private RedguardSceneMesh LoadFx(string name, RedguardSceneMeshBytes segment, int? frame, RedguardFxSceneArt art)
+    {
+        XnGineCompanionFile? file = null;
+        if (segment.PlaceholderName is { } looseName)
+        {
+            file = _store.TryRead(looseName, out var reason);
+            _cancellationToken.ThrowIfCancellationRequested();
+            if (file is null)
+            {
+                return Unresolved(name, $"{_archive.ArchiveName} segment {segment.Name} references {looseName}: {reason}",
+                    RedguardSceneMeshOrigin.Placeholder, segment, frame: frame);
+            }
+        }
+
+        var origin = file is null ? RedguardSceneMeshOrigin.Inline : RedguardSceneMeshOrigin.Placeholder;
+        var bytes = file?.Bytes ?? segment.Payload.ToArray();
+        var fileName = file?.FileName ?? segment.Name + MeshExtension;
+        try
+        {
+            var provenance = new SceneSourceProvenance(file?.Item.Reference.Path ?? _archive.Provenance(segment),
+                file?.Sha256 ?? Convert.ToHexStringLower(SHA256.HashData(bytes)));
+            var document = RedguardFxSceneMesh.Read(bytes, fileName, name, frame ?? 0, provenance, art, _cancellationToken);
+            return new RedguardSceneMesh(name, origin, segment, file?.Item, file?.Sha256, document,
+                PlacementShape(document), null, null, frame);
+        }
+        catch (Exception error) when (error is InvalidDataException or NotSupportedException or ArgumentException or
+                                          IOException)
+        {
+            return Unresolved(name, string.Create(CultureInfo.InvariantCulture,
+                    $"3dfx mesh {fileName} could not be read at frame {frame ?? 0}: {error.Message}"),
+                origin, segment, file?.Item, file?.Sha256, frame);
+        }
     }
 
     private RedguardSceneMesh LoadInline(string name, RedguardSceneMeshBytes segment)
@@ -286,6 +334,11 @@ internal sealed class RedguardSceneMeshes
         {
             return Unresolved(name, string.Create(culture,
                 $"{_archive.ArchiveName} holds no segment named {stem} ({directory.EntryCount} segments)"), frame: frame);
+        }
+
+        if (_fxArt is { } art)
+        {
+            return frame == 0 && segment.PlaceholderName is null ? Resolve(stem) : LoadFx(name, segment, frame, art);
         }
 
         if (segment.PlaceholderName is not { } looseName)

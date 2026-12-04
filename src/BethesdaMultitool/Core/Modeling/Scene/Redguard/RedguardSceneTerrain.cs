@@ -99,10 +99,11 @@ internal static class RedguardSceneTerrain
     /// <param name="facts">The facts naming the map's ROB for the palette rule, or null.</param>
     /// <param name="light">The world whose light shades the terrain (a world view's Preview read), or null for the raw texels.</param>
     /// <param name="cancellationToken">Cancels resolution, reading and building.</param>
+    /// <param name="fxArt">The active hardware art bank for a 3dfx world.</param>
     /// <returns>The terrain outcome.</returns>
     public static RedguardSceneTerrainResult Read(ModelSourceItem map, ModelReadContext context, IXnGineTextureCodec codec,
         XnGineCompanionFiles store, RedguardSceneCompanionPlan plan, ClassicContainerFacts? facts,
-        RedguardSceneTerrainLight? light, CancellationToken cancellationToken)
+        RedguardSceneTerrainLight? light, CancellationToken cancellationToken, RedguardFxSceneArt? fxArt = null)
     {
         ArgumentNullException.ThrowIfNull(map);
         ArgumentNullException.ThrowIfNull(context);
@@ -133,7 +134,7 @@ internal static class RedguardSceneTerrain
                 file.FileName + " does not read as a stored WLD: " + error.Message);
         }
 
-        var (document, quads) = Build(map, context, codec, facts, file, source, plan, light, cancellationToken);
+        var (document, quads) = Build(map, context, codec, facts, file, source, plan, light, cancellationToken, fxArt);
         return new RedguardSceneTerrainResult(name, plan.TerrainIsOptional, file, source, document,
             RedguardSceneMeshes.PlacementShape(document), quads, null);
     }
@@ -148,11 +149,12 @@ internal static class RedguardSceneTerrain
     /// <param name="plan">The map's companion plan, whose WORLD.INI bytes name the light's world.</param>
     /// <param name="light">The world whose light shades the terrain, or null for the raw texels.</param>
     /// <param name="cancellationToken">Cancels building.</param>
+    /// <param name="fxArt">The active hardware art bank for a 3dfx world.</param>
     /// <returns>The document and its quad count.</returns>
     public static (ModelDocument Document, int Quads) Build(ModelSourceItem map, ModelReadContext context,
         IXnGineTextureCodec codec, ClassicContainerFacts? facts, XnGineCompanionFile file,
         RedguardSceneTerrainSource source, RedguardSceneCompanionPlan plan, RedguardSceneTerrainLight? light,
-        CancellationToken cancellationToken)
+        CancellationToken cancellationToken, RedguardFxSceneArt? fxArt = null)
     {
         ArgumentNullException.ThrowIfNull(map);
         ArgumentNullException.ThrowIfNull(context);
@@ -169,7 +171,7 @@ internal static class RedguardSceneTerrain
         var records = mesh.SubMeshes.Select(static subMesh => subMesh.TextureRecord).Distinct().ToArray();
         var scatter = ScatterCells(source.World, cancellationToken);
         string? unshadedReason = null;
-        if (light is not null)
+        if (fxArt is null && light is not null)
         {
             var shading = RedguardSceneTerrainShading.Prepare(light, plan, map, context, source.World.TextureSet,
                 out unshadedReason, cancellationToken);
@@ -203,11 +205,11 @@ internal static class RedguardSceneTerrain
             }
         }
 
+        // RGFX opens TEXBSI.302 and builds its D02nnn table regardless of the WLD header's set.
+        var textureSet = fxArt is null ? source.World.TextureSet : 302;
         var keys = records.Select(record =>
-                new XnGineTextureKey((uint)(source.World.TextureSet * 128 + record), source.World.TextureSet, record))
+                new XnGineTextureKey((uint)(textureSet * 128 + record), textureSet, record))
             .ToList();
-        var textures = XnGineModelTextures.Resolve(new XnGineTextureRequest(map, context, BethesdaGame.Redguard, facts,
-            keys, XnGineTextureMode.BindImages, codec, RedguardSceneMemory.MeshReadCompanionAllowance), cancellationToken);
         var primitives = new List<ScenePrimitive>(mesh.SubMeshes.Count);
         foreach (var subMesh in mesh.SubMeshes)
         {
@@ -224,6 +226,21 @@ internal static class RedguardSceneTerrain
             });
         }
 
+        if (fxArt is not null)
+        {
+            // RGFX's table uses the low six bits of the WLD surface number to look up a named TEXBSI image.
+            var art = fxArt.Bind(records.Select(record => (textureSet, record)).ToArray(), cancellationToken);
+            var notes = new List<SceneDiagnostic>(art.Diagnostics)
+            {
+                Assumed(name, quads, "3dfx TEXBSI frame zero with the software terrain texel span, rotation and diagonal. Hardware lighting, chroma key and fog are unmeasured.")
+            };
+            AddScatter(notes, name, scatter);
+            return (Document(file, source, name, primitives, art.Materials, art.Images, art.Samplers, notes,
+                [Row(file, source, quads, scatter, records, null, context.NativeDetail)], []), quads);
+        }
+
+        var textures = XnGineModelTextures.Resolve(new XnGineTextureRequest(map, context, BethesdaGame.Redguard, facts,
+            keys, XnGineTextureMode.BindImages, codec, RedguardSceneMemory.MeshReadCompanionAllowance), cancellationToken);
         var diagnostics = new List<SceneDiagnostic>(textures.Diagnostics)
         {
             Assumed(name, quads,

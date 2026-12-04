@@ -196,12 +196,12 @@ public sealed class RedguardSceneModelReader : IModelSourceReader, IModelSourceF
     }
 
     /// <summary>
-    ///     The unchanged map read plus its already-resolved placements, for a world view that identifies each RGM row.
+    ///     The map read plus its already-resolved placements, for a world view that identifies each RGM row.
     ///     Documents are immutable and shared between repeated placements; no input stream escapes the read.
     /// </summary>
     internal ModelReadResult ReadWithPlacements(ModelSourceItem item, ModelReadContext context,
         CancellationToken cancellationToken, out IReadOnlyList<ModelScenePlacement> scenePlacements,
-        out RedguardSceneParts sceneParts)
+        out RedguardSceneParts sceneParts, RedguardFxSceneArt? fxArt = null)
     {
         scenePlacements = [];
         sceneParts = null!;
@@ -256,7 +256,7 @@ public sealed class RedguardSceneModelReader : IModelSourceReader, IModelSourceF
         try
         {
             var meshes = new RedguardSceneMeshes(item, fileName, context, codec, meshSource, store, archive,
-                cancellationToken);
+                cancellationToken, fxArt);
             var staticMeshes = new RedguardSceneMesh[source.Statics.Count];
             for (var k = 0; k < staticMeshes.Length; k++)
             {
@@ -278,7 +278,8 @@ public sealed class RedguardSceneModelReader : IModelSourceReader, IModelSourceF
             }
 
             var paletteFacts = archive.PaletteFacts();
-            var flats = new RedguardSceneFlats(item, context, codec, paletteFacts, cancellationToken);
+            var fxFlats = fxArt is null ? null : new RedguardFxSceneBillboards(fxArt, source, cancellationToken);
+            var flats = new RedguardSceneFlats(item, context, codec, paletteFacts, cancellationToken, fxFlats);
             var flatQuads = new RedguardSceneFlat[source.Flats.Count];
             for (var k = 0; k < flatQuads.Length; k++)
             {
@@ -287,7 +288,7 @@ public sealed class RedguardSceneModelReader : IModelSourceReader, IModelSourceF
 
             var terrainLight = export ? _exportWorld ?? PlanWorldLight(plan, stem) : _terrainLight;
             var terrain = RedguardSceneTerrain.Read(item, context, codec, store, plan, paletteFacts, terrainLight,
-                cancellationToken);
+                cancellationToken, fxArt);
             SceneDiagnostic? exportRow = null;
             if (export && terrainLight is not null)
             {
@@ -660,12 +661,14 @@ public sealed class RedguardSceneModelReader : IModelSourceReader, IModelSourceF
         {
             var uses = parts.StaticMeshes.Concat<RedguardSceneMesh?>(parts.ObjectMeshes)
                 .Count(mesh => mesh is not null && placeholders.Contains(mesh));
+            var detail = placeholders[0].Document!.SourceFormat == RedguardFxSceneMesh.Format
+                ? "the 3dfx scene displays frame 0 of each loose mesh"
+                : "the rest pose is frame 0 while the placeholder's bounds row names frame 1 (853 of 853 retail map " +
+                  "placeholders; which frame RG.EXE draws for such a row is Open, O-4), the later frames are the .3DC " +
+                  "reader's Step pose clip, and its UV and actor-scale qualifications stay that reader's diagnostics";
             diagnostics.Add(RedguardSceneDiagnostics.Create(RedguardSceneDiagnostics.PlaceholderKeyframe,
                 string.Create(culture,
-                    $"{uses} placement(s) of {placeholders.Count} empty ROB segment(s) are drawn from their loose .3DC: the " +
-                    $"rest pose is frame 0 while the placeholder's bounds row names frame 1 (853 of 853 retail map " +
-                    $"placeholders; which frame RG.EXE draws for such a row is Open, O-4), the later frames are the .3DC " +
-                    $"reader's Step pose clip, and its UV and actor-scale qualifications stay that reader's diagnostics: " +
+                    $"{uses} placement(s) of {placeholders.Count} empty ROB segment(s) are drawn from their loose .3DC: {detail}: " +
                     $"{string.Join(", ", placeholders.Take(16).Select(static mesh => mesh.Name))}")));
         }
 
@@ -687,7 +690,7 @@ public sealed class RedguardSceneModelReader : IModelSourceReader, IModelSourceF
         {
             var keys = string.Join("; ", parts.Flats.Where(static flat => !flat.IsResolved).Take(16)
                 .Select(static flat => string.Create(CultureInfo.InvariantCulture,
-                    $"TEXTURE.{flat.Archive:D3}#{flat.Record} ({flat.Reason})")));
+                    $"{(flat.SizeSource == RedguardFxSceneBillboards.SizeSource ? "TEXBSI" : "TEXTURE")}.{flat.Archive:D3}#{flat.Record} ({flat.Reason})")));
             diagnostics.Add(RedguardSceneDiagnostics.Create(RedguardSceneDiagnostics.FlatUnresolved,
                 string.Create(culture, $"{unplacedFlats} flat(s) name a texture that resolves to nothing: {keys}")));
         }
@@ -707,7 +710,16 @@ public sealed class RedguardSceneModelReader : IModelSourceReader, IModelSourceF
                     $"does this): {notes}{(wrappedFlats.Count > 16 ? "; ..." : string.Empty)}")));
         }
 
-        var placedFlats = parts.FlatQuads.Count(static flat => flat.IsResolved);
+        var hardwareFlats = parts.FlatQuads.Count(static flat =>
+            flat.IsResolved && flat.SizeSource == RedguardFxSceneBillboards.SizeSource);
+        if (hardwareFlats > 0)
+        {
+            diagnostics.Add(RedguardSceneDiagnostics.Create(RedguardSceneDiagnostics.FlatPresentation,
+                string.Create(culture, $"{hardwareFlats} RGFX billboard(s) show TEXBSI frame zero at their MPSF positions. " +
+                    $"The scene uses the active palette, source color key, and FLAT opacity. Per-instance brightness, " +
+                    $"fog and animation timing are omitted.")));
+        }
+        var placedFlats = parts.FlatQuads.Count(static flat => flat.IsResolved) - hardwareFlats;
         if (placedFlats > 0)
         {
             var scaledFlats = parts.FlatQuads.Count(static flat => flat is { IsResolved: true, ScaleWord: not 0 });

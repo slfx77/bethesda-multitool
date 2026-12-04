@@ -224,19 +224,30 @@ TestOutput/matrix-plan-20261116/RG-DEMO-DETECT/tools/measure_demo.py (raw bytes,
 - **The 3dfx art folder** (RedguardFxArtDirectory): `fxart` in the data root (Disc 1's tree, the installed demo),
   else, for a data root named `Common_Files`, the sibling `3DFX_Art\fxart`; a root of any other name never looks
   beside itself. The level loader's material resolver takes it by default (it took only `fxart` under the data root).
-  ⚠ The demo's level path still stops at its map's ROB: `classic level info|export` and the Assets level pane look
-  for `3dart\ISLAND.ROB`, and the demo's ISLAND.ROB is 3dfx art in `fxart`, which the level reader does not load.
+  The classic world adapter checks the map's own software ROB first, then the recognized hardware bank.
+  The legacy `classic level info|export` command and the Assets level pane still require `3dart\ISLAND.ROB`.
+  The demo ships its island ROB in `fxart`. Explore > Maps 3D and `render classic-world` use that hardware ROB.
 - **Records** (Explore > Data, `stats`): RWLD 2 (worlds 1 and 99; world 99 names `maps\brennans.rgm`, which the
   demo lacks, and every `3DART\` path is stated not shipped), RMAP 1 (ISLAND: 268 objects, 972 placements, as
   Steam's: the demo's ISLAND.RGM and ISLAND.WLD are byte for byte the Steam build's), ROBJ 268, RTXT 4,866 (172
   voiced). The RMAP carries no ROB fields (its ROB is not in `3dart`).
-- **Maps** (Explore > Maps): ISLAND (world 1) with its 2D map as on Steam (height raster, placements, entries,
-  navigation), the surface in diagnostic hues with the reason "the install holds no TEXTURE.302": the demo's only
-  surface art is `fxart\TEXBSI.302`, and how Rgfx.exe draws it (its palette, its 3DART paths) is unread, so it is
-  not drawn (`fxart\ISLAND.COL` is byte for byte Steam's `3dart\ISLAND.COL`). World 99 opens nothing and says
-  why. The 3D view is offered (the map has a terrain); read from the code, not run, it draws that terrain without
-  its texture set or shade tables and no static, flat, object or actor (no ROB, TEXTURE, SHADE or HAZE in a
-  `3dart`), stating each miss as the scene reader does: not Rgfx.exe's look, which waits on a reading of Rgfx.exe.
+- **Maps.** The 2D island shows its placements, markers and a diagnostic surface because the demo lacks TEXTURE.302.
+  The 3D view and `render classic-world` load the 3dfx ROB and named TEXBSI images from the same art bank.
+  The original RGM supplies each segment name, position and orientation. RGFX reads the 3dfx segment in world units,
+  while the world document uses 256 model units per world unit. Four palm meshes differ from their software namesakes
+  and appear in 425 island placements. Zero-sized ROB entries refer to loose 3DC files in the chosen art bank.
+  The ISLAND map has 576 MPSF billboards. RGFX resolves their 13 image names in TEXBSI.072,
+  .350, .351, .352 and .354. Each quad is centered at its MPSF position, sized from the hardware image header
+  and aligned with the camera. RGFX point-samples the sprite texels. The active palette's entry-zero RGB is the transparent color. The view uses
+  frame zero for the 36 placements with animated images. The other 540 use still images.
+  The preview draws all 576 sprites at full brightness. RGFX shades them with world ambient values, sunlight and point lights.
+  Maps uses the selected world's palette. Assets uses a ROB's world palette when its registrations agree on
+  one palette. Both decode the selected world palette with entry zero black and use the unmasked REDGUARD.COL
+  startup palette as fallback. The 3D terrain takes its images from TEXBSI.302 (D02005 for surface 5) and
+  uses the software terrain's texel span, rotation and diagonal. The hardware sky (world_skyfx), water wave,
+  time-varying animation, lighting and fog remain outside this view. World 99 names a map missing from the demo.
+  RedguardFxWorldTests cover software precedence and hardware art selection. The retail island tests use the
+  split demo install and a hardware-only layout assembled from original Disc 1 files.
 - Tests: RedguardDemoInstallDetectionTests, RedguardFxArtDirectoryTests, RedguardDemoInstallTests,
   ClassicTextCommandRouteTests (default suite); RedguardDemoInstallRetailTests and two rows of
   GameSourceResolverRetailTests (opt-in). Not yet looked at in the app window.

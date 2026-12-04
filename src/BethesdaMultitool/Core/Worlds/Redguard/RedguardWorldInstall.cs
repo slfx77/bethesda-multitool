@@ -57,6 +57,7 @@ internal sealed class RedguardWorldInstall
         Root = root;
         MapsDirectory = maps;
         ArtDirectory = art;
+        FxArtDirectory = RedguardFxArtDirectory.Find(root);
     }
 
     /// <summary>The data root (the directory holding WORLD.INI).</summary>
@@ -67,6 +68,13 @@ internal sealed class RedguardWorldInstall
 
     /// <summary>The <c>3dart</c> directory, or null when the install has none.</summary>
     public string? ArtDirectory { get; }
+
+    /// <summary>The installed or distribution-layout FXART folder that belongs to this data root.</summary>
+    private string? FxArtDirectory { get; }
+
+    /// <summary>The hardware bank that contains this map's own ROB, when present.</summary>
+    public string? FindFxArchiveDirectory(string archiveName) =>
+        FindFile(FxArtDirectory, archiveName) is null ? null : FxArtDirectory;
 
     /// <summary>Locates the directories under an existing data root; reads no file.</summary>
     /// <param name="root">The data root's full path.</param>

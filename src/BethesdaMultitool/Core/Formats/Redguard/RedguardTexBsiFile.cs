@@ -244,7 +244,10 @@ internal sealed class RedguardTexBsiFile
         // IsAnimated means "has more than one frame", not "carried an IFHD tag" — TEXBSI.357's
         // fourth image has the tag and a single frame.
         return new RedguardTexBsiImage(
-            imageName, xOffset, yOffset, width, height, frameCount, animated && frameCount > 1, palette, frames);
+            imageName, xOffset, yOffset, width, height, frameCount, animated && frameCount > 1, palette, frames)
+        {
+            BillboardScale = BinaryPrimitives.ReadInt16LittleEndian(header[22..])
+        };
     }
 
     private static IndexedBitmap ReadStillFrame(ReadOnlySpan<byte> data, string fileName, int index, int width,
@@ -319,4 +322,8 @@ internal sealed record RedguardTexBsiImage(
     int FrameCount,
     bool IsAnimated,
     Palette? Palette,
-    IReadOnlyList<IndexedBitmap> Frames);
+    IReadOnlyList<IndexedBitmap> Frames)
+{
+    /// <summary>Signed BHDR +22. RGFX uses this scale for both billboard axes, substituting 256 for zero.</summary>
+    internal short BillboardScale { get; init; }
+}

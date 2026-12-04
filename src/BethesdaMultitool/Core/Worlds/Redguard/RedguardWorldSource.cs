@@ -5,6 +5,7 @@ using BethesdaMultitool.Core.Formats.Redguard;
 using BethesdaMultitool.Core.Imaging;
 using BethesdaMultitool.Core.Modeling;
 using BethesdaMultitool.Core.Modeling.Scene.Redguard;
+using BethesdaMultitool.Core.Vfs;
 using Slfx77.Multitool.Core.Assets;
 using Slfx77.Multitool.Core.Models;
 using Slfx77.Multitool.Core.Models.Composition;
@@ -270,7 +271,7 @@ internal sealed class RedguardWorldSource : IWorldCatalogSource, IAsyncDisposabl
         }
 
         return await RunTaskAsync(async token =>
-            (await ReadModelPartsAsync(map, TerrainLight(document, map), token).ConfigureAwait(false)).Document,
+            (await ReadModelPartsAsync(map, document, token).ConfigureAwait(false)).Document,
             cancellationToken).ConfigureAwait(false);
     }
 
@@ -288,7 +289,7 @@ internal sealed class RedguardWorldSource : IWorldCatalogSource, IAsyncDisposabl
             return cached;
         }
         var level = Level(document, token);
-        var read = await ReadModelPartsAsync(level.Map, TerrainLight(document, level.Map), token).ConfigureAwait(false);
+        var read = await ReadModelPartsAsync(level.Map, document, token).ConfigureAwait(false);
         var parts = RedguardWorldParts.Build(level, read.Document, read.Placements, read.Parts, token);
         token.ThrowIfCancellationRequested();
         _parts = parts;
@@ -571,11 +572,30 @@ internal sealed class RedguardWorldSource : IWorldCatalogSource, IAsyncDisposabl
     ///     document it is read for (none for an unregistered map or a map without terrain).
     /// </summary>
     private async Task<(ModelDocument Document, IReadOnlyList<ModelScenePlacement> Placements, RedguardSceneParts Parts)> ReadModelPartsAsync(
-        RedguardWorldMapSummary map, RedguardSceneTerrainLight? light,
+        RedguardWorldMapSummary map, RedguardWorldDocument document,
         CancellationToken cancellationToken)
     {
         var companions = _companions ??=
             ClassicModelCompanions.OpenDataRoots([DataRoot], RedguardSceneMemory.CompanionEntryBytes);
+        // An FXART ROB and all its loose 3DCs belong to one bank. Common files (RGM, WLD, WORLD.INI)
+        // still come from the selected game root, including the demo's split distribution.
+        var fxDirectory = map.FxArtDirectory;
+        await using var fxCompanions = fxDirectory is null ? null :
+            ClassicModelCompanions.OpenDataRoots([fxDirectory], RedguardSceneMemory.CompanionEntryBytes);
+        using var fxFiles = fxDirectory is null ? null : new LooseFileSystem(fxDirectory);
+        var world = map.Registrations.FirstOrDefault(value => value.Index == document.WorldIndex);
+        var fxArt = fxFiles is null ? null : new RedguardFxSceneArt(fxFiles, world?.PalettePath);
+        var light = TerrainLight(document, map);
+
+        ValueTask<IReadOnlyList<ModelSourceItem>> Resolve(ModelSourceItem owner, string name, CancellationToken token)
+        {
+            var hardwareMesh = name.EndsWith(".ROB", StringComparison.OrdinalIgnoreCase) ||
+                               name.EndsWith(".3DC", StringComparison.OrdinalIgnoreCase);
+            return hardwareMesh && fxCompanions is not null
+                ? fxCompanions.ResolveAsync(owner, name, token)
+                : companions.ResolveAsync(owner, name, token);
+        }
+
         var bytes = await File.ReadAllBytesAsync(map.File.FullPath, cancellationToken).ConfigureAwait(false);
         var folder = new FolderAssetSource(Path.GetDirectoryName(map.File.FullPath) ??
                                            throw new FileNotFoundException("The map has no folder.",
@@ -590,9 +610,9 @@ internal sealed class RedguardWorldSource : IWorldCatalogSource, IAsyncDisposabl
             {
                 using var input = new MemoryStream(bytes, false);
                 var context = new ModelReadContext(item, input, cache, ModelNativeDetail.Metadata, null,
-                    companions.ResolveAsync, ModelReadPurpose.Preview);
+                    Resolve, ModelReadPurpose.Preview);
                 var reader = light is null ? new RedguardSceneModelReader() : new RedguardSceneModelReader(light);
-                var result = reader.ReadWithPlacements(item, context, cancellationToken, out var placements, out var parts);
+                var result = reader.ReadWithPlacements(item, context, cancellationToken, out var placements, out var parts, fxArt);
                 return (result.Document, placements, parts);
             }
             finally
