@@ -13,6 +13,7 @@ using BethesdaMultitool.Core.Formats.Esm.Parsing;
 using BethesdaMultitool.Core.Formats.Esm.Records;
 using BethesdaMultitool.Core.Formats.Esm.Runtime;
 using BethesdaMultitool.Core.Formats.Tes3;
+using BethesdaMultitool.Core.Games;
 using BethesdaMultitool.Core.Minidump;
 using BethesdaMultitool.Core.Recovery;
 
@@ -195,7 +196,8 @@ internal static class SemanticFileLoader
         // IDs, not inline text. Load the tables (loose Data\Strings or inside a BSA) so the handlers
         // resolve real names instead of the first byte of the ID. Null for non-localized plugins.
         var localizedStrings = fileType == AnalysisFileType.EsmFile && analysisResult.MountedPluginBytes is null
-            ? LocalizedStringTables.TryLoad(filePath)
+            ? LocalizedStringTables.TryLoad(filePath,
+                keepEmptyLocalizedTables: analysisResult.EsmRecords.Game == BethesdaGame.Starfield)
             : null;
         var context = new RecordParserContext(
             analysisResult.EsmRecords,

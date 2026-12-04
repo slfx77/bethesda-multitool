@@ -141,8 +141,7 @@ public sealed class IconUseSourceContractTests
             "return line;");
         Assert.DoesNotContain("FontIcon", banner, StringComparison.Ordinal);
         Assert.DoesNotContain("Caution", banner, StringComparison.Ordinal);
-        var choice = SourceContract.Extract(renderer, "public static StackPanel BuildChoiceContent(",
-            "return contentPanel;");
+        var choice = SourceContract.Extract(renderer, "public static Grid BuildChoiceContent(", "return content;");
         Assert.DoesNotContain("u203A", choice, StringComparison.Ordinal);
         SourceContract.AssertOrderIgnoringWhitespace(choice, "var textBlock = Body(displayText);",
             "textBlock.Style = TextStyle(\"AppReplyTextStyle\");");

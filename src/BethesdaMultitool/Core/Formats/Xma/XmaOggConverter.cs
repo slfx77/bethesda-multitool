@@ -70,7 +70,8 @@ internal static class XmaOggConverter
 
         try
         {
-            var result = await FfmpegPipeRunner.RunAsync(startInfo, xmaData, cancellationToken).ConfigureAwait(false);
+            var input = XmaWaveInput.ForPipe(xmaData);
+            var result = await FfmpegPipeRunner.RunAsync(startInfo, input, cancellationToken).ConfigureAwait(false);
             if (!result.Success)
             {
                 Log.Debug($"[XmaOggConverter] {result.Error}");

@@ -145,7 +145,12 @@ internal static class RedguardWorldInspection
             Property("Category", GeometryCategory),
             Property("Map file", RedguardWorldInstall.MapsDirectoryName + "\\" + level.Map.File.FileName),
             Property("Terrain", level.TerrainName ?? level.TerrainReason ?? "none"),
-            Property("Palette (3D)", ScenePalette(plan))
+            Property("Palette (3D)", (level.Map.FxArtDirectory, level.World?.PalettePath) switch
+            {
+                (null, _) => ScenePalette(plan),
+                (_, { } declared) => $"FXART {RedguardWorldInstall.Basename(declared)} from WORLD.INI, with startup fallback",
+                _ => "FXART REDGUARD.COL startup fallback"
+            })
         };
         if (RedguardWorldTerrainLight.Describe(level, paletteLights) is { } light)
         {

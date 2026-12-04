@@ -164,7 +164,7 @@ public static class AssetExportService
     }
 
     /// <summary>Resolves a destination within its root and rejects unsafe host paths and linked components.</summary>
-    private static string ResolveDestination(string root, string relative)
+    internal static string ResolveDestination(string root, string relative)
     {
         var destination = root;
         if (Directory.Exists(root) && (File.GetAttributes(root) & FileAttributes.ReparsePoint) != 0)

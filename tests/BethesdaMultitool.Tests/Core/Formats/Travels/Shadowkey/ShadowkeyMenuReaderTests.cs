@@ -77,9 +77,9 @@ public sealed class ShadowkeyMenuReaderTests
 
     private static readonly int[] ItemOrdinals = [0, 2, 3];
 
-    private static readonly string[] InitThenOnDisplay = ["init", "OnDisplay"];
+    private static readonly string[] InitThenOnDisplay = ["OnDisplay", "init"];
 
-    private static readonly string[] OnDisplayFirst = ["onDisplay", "X"];
+    private static readonly string[] OnDisplayFirst = ["X", "onDisplay"];
 
     private static readonly string[] FileOrder = ["B", "A"];
 
@@ -99,7 +99,7 @@ public sealed class ShadowkeyMenuReaderTests
     private static readonly string[] OutsideBound = ["M, outside its variants: 1 more entry not read (the 1024-entry bound)"];
 
     private static readonly string[] LaterMember =
-        ["a later member 'M' (line 3) is not read; a target of this name is matched to the first (line 2), BMT's reader's rule"];
+        ["a later member 'M' (line 3) is not read; the first declaration is at line 2"];
 
     private static readonly Dictionary<string, List<ShadowkeyScriptZoneRows>> NoRows = new(StringComparer.Ordinal);
 
@@ -262,11 +262,7 @@ public sealed class ShadowkeyMenuReaderTests
         Assert.Equal("t", number.Name);
     }
 
-    /// <summary>
-    ///     Members A (a method), B (no body) and F (a field): "A" is the member A; "a" the member A written in another
-    ///     case; "B" and "F" skipped members of their kinds; "Quit" no member; a name that is not a string not literal.
-    ///     Catches: a "quits" kind for a missing member; "no member" for a member the reader skipped.
-    /// </summary>
+    /// <summary>Distinguish exact script members, skipped declarations, native names and dynamic targets.</summary>
     [Fact]
     public void TargetsByKind()
     {
@@ -279,13 +275,13 @@ public sealed class ShadowkeyMenuReaderTests
         Assert.Equal(ShadowkeyMenuTargetKind.Member, targets[0].Kind);
         Assert.Equal("A", targets[0].MemberName);
         Assert.Equal(1, targets[0].MemberLine);
-        Assert.Equal(ShadowkeyMenuTargetKind.MemberOtherCase, targets[1].Kind);
-        Assert.Equal("A", targets[1].MemberName);
+        Assert.Equal(ShadowkeyMenuTargetKind.NoMember, targets[1].Kind);
+        Assert.Null(targets[1].MemberName);
         Assert.Equal(ShadowkeyMenuTargetKind.SkippedMember, targets[2].Kind);
         Assert.Equal(ShadowkeySimkinMemberKind.MethodWithoutBody, targets[2].SkippedKind);
         Assert.Equal(ShadowkeyMenuTargetKind.SkippedMember, targets[3].Kind);
         Assert.Equal(ShadowkeySimkinMemberKind.Field, targets[3].SkippedKind);
-        Assert.Equal(ShadowkeyMenuTargetKind.NoMember, targets[4].Kind);
+        Assert.Equal(ShadowkeyMenuTargetKind.NativeMenuMethod, targets[4].Kind);
         Assert.Null(targets[4].MemberName);
         Assert.Equal(ShadowkeyMenuTargetKind.NotLiteral, targets[5].Kind);
     }
@@ -459,10 +455,7 @@ public sealed class ShadowkeyMenuReaderTests
         Assert.Equal("repeated while (i != 0)", ShadowkeyMenuRecords.HeaderPart(head));
     }
 
-    /// <summary>
-    ///     Members OnDisplay and init: init (found without case) is printed first; members X and onDisplay: onDisplay
-    ///     first; neither: file order. Catches: file order for Init; Init or OnDisplay found by exact case only.
-    /// </summary>
+    /// <summary>Entry selection uses the first exact Init or OnDisplay child.</summary>
     [Fact]
     public void TheEntryIsInitElseOnDisplay()
     {
@@ -471,9 +464,9 @@ public sealed class ShadowkeyMenuReaderTests
         var neither = Read("{ B[ () { } ] A[ () { } ] }", TheThreeEntries);
 
         Assert.Equal(InitThenOnDisplay, initFirst.Members.Select(static m => m.Name));
-        Assert.Equal("init", initFirst.Entry);
+        Assert.Equal("OnDisplay", initFirst.Entry);
         Assert.Equal(OnDisplayFirst, onDisplayFirst.Members.Select(static m => m.Name));
-        Assert.Equal("onDisplay", onDisplayFirst.Entry);
+        Assert.Null(onDisplayFirst.Entry);
         Assert.Equal(FileOrder, neither.Members.Select(static m => m.Name));
         Assert.Null(neither.Entry);
     }
@@ -515,8 +508,65 @@ public sealed class ShadowkeyMenuReaderTests
         Assert.Equal(MemberBound, menu.Notes);
     }
 
+    [Fact]
+    public void TheFirstExactChildOwnsTheChoiceAndEntry()
+    {
+        var menu = Read("""
+            { Init[ 1 ] Init[ () { } ] OnDisplay[ () {
+                AddMenuItem(1,"Pick"); AddMenuItem(1,"pick"); AddMenuItem(1,"Silent");
+                AddMenuItem(1,"qUiT",GetPlayer()); AddMenuItem(1,"UpdateMenu"); AddMenuItem(1,"GetOpener");
+            } ]
+            Pick[ 0 ] Pick[ () { } ] pick[ () { } ] Silent[ () ; ] Silent[ () { } ]
+            qUiT[ () { } ] UpdateMenu[ () { } ] }
+            """, TheThreeEntries);
+        Assert.Equal("OnDisplay", menu.Entry);
+        var entries = Assert.Single(menu.Members[0].Variants).Entries;
+        var targets = entries.Select(entry => entry.Target!).ToArray();
+        Assert.Equal(ShadowkeySimkinMemberKind.Field, targets[0].SkippedKind);
+        Assert.Equal(5, targets[0].MemberLine);
+        Assert.Equal(ShadowkeyMenuTargetKind.Member, targets[1].Kind);
+        Assert.Equal(ShadowkeySimkinMemberKind.MethodWithoutBody, targets[2].SkippedKind);
+        Assert.Equal("qUiT", targets[3].Written);
+        Assert.Equal("Quit", targets[3].Native?.Name);
+        Assert.Null(targets[3].MemberLine);
+        Assert.Equal(ShadowkeyMenuTargetKind.Member, targets[4].Kind);
+        Assert.Equal("GetOpener", targets[5].Native?.Name);
+    }
+
+    [Fact]
+    public void RegisteredNamesCarryTheirReceiverAndFirstOrdinaryAlternative()
+    {
+        const string source = """
+            { Page[ () { AddMenuItem(1,"CreateMenu"); AddMenuItem(1,"OpenMenu"); AddMenuItem(1,"SetPrevMenu"); } ]
+              CreateMenu[ () { } ] }
+            """;
+        foreach (var receiver in Enum.GetValues<ShadowkeyMenuReceiver>())
+        {
+            var menu = Read(source, TheThreeEntries, receiver);
+            var targets = Assert.Single(menu.Members[0].Variants).Entries.Select(entry => entry.Target!).ToArray();
+            Assert.Equal(receiver, targets[1].Receiver);
+            Assert.Equal(ShadowkeyMenuTargetKind.NativeMenuMethod, targets[1].Kind);
+            Assert.Equal(new ShadowkeyMenuRegistration("OpenMenu", 110, 4, 2), targets[1].Native);
+            Assert.Equal(receiver == ShadowkeyMenuReceiver.Ordinary ? ShadowkeyMenuTargetKind.Member :
+                ShadowkeyMenuTargetKind.RegisteredScreenMethod, targets[0].Kind);
+            Assert.Equal(receiver == ShadowkeyMenuReceiver.RegisteredScreen ? null : (int?)2, targets[0].MemberLine);
+            Assert.Equal(receiver == ShadowkeyMenuReceiver.Ordinary ? ShadowkeyMenuTargetKind.NoMember :
+                ShadowkeyMenuTargetKind.RegisteredScreenMethod, targets[2].Kind);
+        }
+
+        Assert.Equal(new ShadowkeyMenuRegistration("Quit", 50, 22, 4), ShadowkeyMenuNativeMethods.Find("QUIT"));
+        Assert.Equal(new ShadowkeyMenuRegistration("ClearMenu", 105, 8, 0), ShadowkeyMenuNativeMethods.Find("ClearMenu"));
+        Assert.Equal("GetOpener", ShadowkeyMenuNativeMethods.FindOrdinary("getopener"));
+        Assert.Equal("ParseActionText", ShadowkeyMenuNativeMethods.FindRegisteredOnly("parseactiontext"));
+        Assert.Null(ShadowkeyMenuNativeMethods.FindOrdinary("CreateMenu"));
+        Assert.Null(ShadowkeyMenuNativeMethods.FindRegisteredOnly("OpenMenu"));
+        Assert.Null(ShadowkeyMenuNativeMethods.Find("Qu\u0131t"));
+        Assert.Null(ShadowkeyMenuNativeMethods.Find("UpdateMenu"));
+    }
+
     /// <summary>The one parsed script of a one-file install, cut by the script records' build, read as a menu.</summary>
-    private static ShadowkeyMenuScript Read(string text, string[] english)
+    private static ShadowkeyMenuScript Read(string text, string[] english,
+        ShadowkeyMenuReceiver receiver = ShadowkeyMenuReceiver.Unknown)
     {
         var token = TestContext.Current.CancellationToken;
         using var install = new MemoryGameFileSystem("test", ("m.s", Encoding.Latin1.GetBytes(text)));
@@ -524,7 +574,7 @@ public sealed class ShadowkeyMenuReaderTests
         var parsed = new List<ShadowkeyParsedScript>();
         _ = ShadowkeyScriptRecords.Build(install, scripts, NoRows, ShadowkeyScriptInventory.MaximumScriptBytes,
             ShadowkeyScriptRecords.MaximumSourceBytes, parsed, token);
-        return ShadowkeyMenuReader.Read(Assert.Single(parsed), english, token);
+        return ShadowkeyMenuReader.Read(Assert.Single(parsed), english, token, receiver);
     }
 
     /// <summary>The text of the first item of the first member's first variant.</summary>

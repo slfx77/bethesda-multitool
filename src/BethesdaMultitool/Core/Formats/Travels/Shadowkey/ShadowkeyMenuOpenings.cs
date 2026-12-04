@@ -33,10 +33,17 @@ internal enum ShadowkeyMenuNamingMethod
 /// <param name="InSkippedTokens">Whether the call lies in a run of tokens the reader skipped.</param>
 internal sealed record ShadowkeyMenuNaming(
     string Caller, string? Member, int Line, ShadowkeyMenuNamingMethod Method, string Receiver, string NameAsRead,
-    string? Target, IReadOnlyList<ShadowkeyMenuHead> Heads, bool InUnstructuredMember, bool InSkippedTokens);
+    string? Target, IReadOnlyList<ShadowkeyMenuHead> Heads, bool InUnstructuredMember, bool InSkippedTokens)
+{
+    public string? RawName { get; init; }
+    public string? DecodedName { get; init; }
+    public string? Requested => DecodedName == null ? null : ShadowkeyMenuNames.RequestedPath(DecodedName);
+    public bool FirstDeclaration { get; init; }
+    public bool CompleteCall { get; init; }
+}
 
 /// <summary>
-///     Every call of the given scripts that names a script, by BMT's naming rule (the game's rule is not read): from each
+///     Every call of the given scripts that names a script, by BMT's source-reference rule: from each
 ///     kept method's Calls, every call named exactly OpenMenu, CreateMenu or SetPrevMenu, with any receiver, in a head or
 ///     not, closed or not, in an unstructured method too, whose first argument is one string; and from the kept tokens of
 ///     each run the reader skipped, every sequence of the identifier OpenMenu, <c>(</c>, one string token and <c>)</c>
@@ -112,6 +119,7 @@ internal static class ShadowkeyMenuOpenings
         IReadOnlySet<string> keys)
     {
         var methods = script.Script.Methods;
+        Dictionary<string, ShadowkeySimkinMember>? first = null;
         for (var m = 0; m < methods.Count; m++)
         {
             var method = methods[m];
@@ -126,12 +134,48 @@ internal static class ShadowkeyMenuOpenings
                     continue;
                 }
 
+                if (first == null)
+                {
+                    first = new Dictionary<string, ShadowkeySimkinMember>(StringComparer.Ordinal);
+                    foreach (var child in script.Script.Members)
+                    {
+                        first.TryAdd(child.Name, child);
+                    }
+                }
+
                 var name = call.Arguments[0].Text;
+                var raw = StoredToken(script, method, c);
                 namings.Add(new ShadowkeyMenuNaming(script.Key, method.Name, LineOfCall(script, method, c), kind,
                     call.Receiver, name, ShadowkeyMenuNames.Resolve(name, keys), HeadsAround(script, method, body, c),
-                    unstructured, false));
+                    unstructured, false)
+                {
+                    RawName = raw,
+                    CompleteCall = body != null && c < body.CallPlaces.Count && body.CallPlaces[c].IsClosed,
+                    DecodedName = raw == null ? null : ShadowkeyMenuNames.DecodeStoredName(raw),
+                    FirstDeclaration = first.TryGetValue(method.Name, out var member) &&
+                                       member.Kind == ShadowkeySimkinMemberKind.Method && member.SourceStart == method.SourceStart
+                });
             }
         }
+    }
+
+    private static string? StoredToken(ShadowkeyParsedScript script, ShadowkeySimkinMethod method, int ordinal)
+    {
+        if (ordinal >= method.CallNameTokens.Count)
+        {
+            return null;
+        }
+
+        var name = method.CallNameTokens[ordinal];
+        var tokens = method.BodyTokens;
+        if (name < 0 || name + 2 >= tokens.Count || !tokens[name + 1].Is("(") ||
+            tokens[name + 2].Kind != ShadowkeySimkinTokenKind.String)
+        {
+            return null;
+        }
+
+        var literal = tokens[name + 2];
+        return script.Text.Substring(literal.Offset, literal.Length);
     }
 
     private static void AddSkipped(List<ShadowkeyMenuNaming> namings, ShadowkeyParsedScript script,

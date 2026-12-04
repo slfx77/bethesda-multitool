@@ -566,7 +566,7 @@ public sealed partial class AssetBrowserTab : UserControl, IDisposable, IAsyncDi
         {
             if (!_disposed && version == _audioSelectionVersion && ReferenceEquals(snapshot, _sourceSnapshot))
             {
-                if (AssetAudioSource.IsRws(node.Name) && exception.Message == Atrac3Wave.MissingFfmpegMessage)
+                if (exception.Message == Atrac3Wave.MissingFfmpegMessage)
                 {
                     RuntimeLocalization.SetText(NativeAudioStatus, "AssetAudio_FfmpegRequired");
                 }
@@ -846,7 +846,7 @@ public sealed partial class AssetBrowserTab : UserControl, IDisposable, IAsyncDi
                     if (isNif)
                     {
                         var prepared = AssetNifPreviewSource.Load(session, node, token, out _, out var winningSource);
-                        return (Scene: prepared.Scene, Warning: prepared.ExternalGeometry.IncompleteWarningMessage,
+                        return (Scene: prepared.Scene, Warning: prepared.ExternalGeometry.IncompleteWarningMessage ?? prepared.ConversionWarning,
                             Source: (string?)winningSource, Placement: (ClassicMeshPlacementNote?)null);
                     }
                     if (isGeometry)

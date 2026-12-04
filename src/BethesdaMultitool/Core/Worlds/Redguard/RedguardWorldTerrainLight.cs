@@ -98,6 +98,11 @@ internal static class RedguardWorldTerrainLight
             return null;
         }
 
+        if (level.Map.FxArtDirectory is not null)
+        {
+            return "3dfx TEXBSI frame zero in the active palette. Hardware lighting and fog are unmeasured.";
+        }
+
         if (level.World is not { } world)
         {
             return "raw texels: no WORLD.INI world registers the map, so it has no sun";

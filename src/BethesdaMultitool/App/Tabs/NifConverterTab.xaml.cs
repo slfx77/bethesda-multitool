@@ -1351,17 +1351,18 @@ public sealed partial class NifConverterTab : NifFileConverterBase
             var build = await NifConverterWorkflowService.BuildGlbAsync(
                 _nifBrowserService,
                 _nifViewer.SelectedNifPath);
-            SetNifViewerGeometryWarning(build?.ExternalGeometry.IncompleteWarningMessage);
+            var warning = build?.ExternalGeometry.IncompleteWarningMessage ?? build?.ConversionWarning;
+            SetNifViewerGeometryWarning(warning);
             if (build?.GlbBytes is { } glbBytes)
             {
                 await File.WriteAllBytesAsync(file.Path, glbBytes);
-                StatusTextBlock.Text = build.ExternalGeometry.IsComplete
+                StatusTextBlock.Text = warning is null
                     ? $"Exported: {file.Name}"
                     : $"Exported incomplete model: {file.Name}";
             }
             else
             {
-                StatusTextBlock.Text = "No geometry to export.";
+                StatusTextBlock.Text = build?.Refusal ?? "No geometry to export.";
             }
         }
         catch (Exception ex)

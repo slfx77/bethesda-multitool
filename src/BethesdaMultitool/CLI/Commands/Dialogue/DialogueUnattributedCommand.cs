@@ -1,4 +1,7 @@
 using System.CommandLine;
+using BethesdaMultitool.Core.Formats.Esm.Models.Dialogue;
+using BethesdaMultitool.Core.Formats.Esm.Models.Records.Quest;
+using BethesdaMultitool.Core.Games;
 using BethesdaMultitool.Core.Formats.Esm.Script.Conditions;
 using Spectre.Console;
 
@@ -74,12 +77,12 @@ internal static class DialogueUnattributedCommand
         AnsiConsole.WriteLine();
 
         // Build topic lookups (GroupBy handles duplicate FormIds in dump scenarios)
-        var topicTypeMap = result.DialogTopics
-            .GroupBy(t => t.FormId)
-            .ToDictionary(g => g.Key, g => g.First().TopicTypeName);
-        var topicNameMap = result.DialogTopics
-            .GroupBy(t => t.FormId)
-            .ToDictionary(g => g.Key, g => g.First().FullName ?? g.First().EditorId ?? $"0x{g.Key:X8}");
+        var topics = result.DialogTopics.GroupBy(t => t.FormId).ToDictionary(g => g.Key, g => g.First());
+        var topicTypeMap = topics.ToDictionary(pair => pair.Key, pair => pair.Value.TopicTypeName);
+        var topicNameMap = topics.ToDictionary(pair => pair.Key,
+            pair => pair.Value.FullName ?? pair.Value.EditorId ?? $"0x{pair.Key:X8}");
+        uint? QuestFor(DialogueRecord info) => result.Game == BethesdaGame.Starfield
+            ? DialogueQuestOwnership.EffectiveQuest(info, topics, result.Game) : info.QuestFormId;
 
         // Section 2: By Topic Type
         var byTopicType = unattributed
@@ -107,6 +110,12 @@ internal static class DialogueUnattributedCommand
 
         // Known speaker-like function indices
         HashSet<ushort> speakerLikeFunctions = [0x48, 0x47, 0x45, 0x1AB, 0x40, 0x44, 0x46, 0x1B6];
+        if (result.Game == BethesdaGame.Starfield)
+        {
+            speakerLikeFunctions.Remove(0x1AB);
+            speakerLikeFunctions.Add(426); // Starfield GetIsVoiceType
+        }
+
         var hasSpeakerLike = hasConditions.Count(d => d.ConditionFunctions.Any(f => speakerLikeFunctions.Contains(f)));
         var hasConditionsNoSpeaker = hasConditions.Count - hasSpeakerLike;
 
@@ -153,8 +162,9 @@ internal static class DialogueUnattributedCommand
 
         // Section 5: Top Quests
         var byQuest = unattributed
-            .Where(d => d.QuestFormId is > 0)
-            .GroupBy(d => d.QuestFormId!.Value)
+            .Select(QuestFor)
+            .Where(quest => quest is > 0)
+            .GroupBy(quest => quest!.Value)
             .OrderByDescending(g => g.Count())
             .Take(15)
             .ToList();
@@ -191,8 +201,8 @@ internal static class DialogueUnattributedCommand
                 var topicType = info.TopicFormId is > 0
                     ? topicTypeMap.GetValueOrDefault(info.TopicFormId.Value, "?")
                     : "?";
-                var questName = info.QuestFormId is > 0
-                    ? lookup.GetValueOrDefault(info.QuestFormId.Value, "?")
+                var questName = QuestFor(info) is { } questId && questId > 0
+                    ? lookup.GetValueOrDefault(questId, "?")
                     : "(none)";
                 var text = info.Responses.Count > 0
                     ? info.Responses[0].Text ?? "(no text)"

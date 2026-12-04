@@ -1,9 +1,10 @@
+using BethesdaMultitool.Core.Games;
+
 namespace BethesdaMultitool.Core.Formats.Esm.Models.Dialogue.Scenes;
 
 /// <summary>
-///     A Fallout 4 SCEN record as stored: a conversation is a scene (Fallout 4 rules 1 to 7), its phases in index order
-///     and its actions in stored order. Read by <c>Fallout4SceneReader</c> for Fallout 4 alone: Fallout 76 and
-///     Starfield scenes are not read until their own program is read.
+///     A typed SCEN record. In Fallout 4, a conversation is a scene (Fallout 4 rules 1 to 7), its phases in index order
+///     and its actions in stored order. The Starfield reader shares the phase and action markers and retains its own flag bits and topic lists.
 ///     <para>
 ///         What the game does with it, by rule: per quest update the scene's phase index moves through
 ///         <see cref="Phases" /> (rules 1 to 6); every action whose phase range holds the index is started in the same
@@ -11,12 +12,18 @@ namespace BethesdaMultitool.Core.Formats.Esm.Models.Dialogue.Scenes;
 ///     </para>
 ///     <para>
 ///         Not read: the order of actions that start in one phase (no rule fixes it; <see cref="SceneAction.Index" />
-///         is the stored order), the actor list (ALID, LNAM, DNAM before the actions), VMAD, the camera and distance
+///         is the stored order), the Fallout 4 actor list, VMAD, the camera and distance
 ///         overrides, keywords, the template scene and the notes.
 ///     </para>
 /// </summary>
 public sealed record SceneRecord : IReflectedEsmModel
 {
+    /// <summary>The source game selects the meanings of the scene flags.</summary>
+    public BethesdaGame Game { get; init; } = BethesdaGame.Fallout4;
+
+    /// <summary>Starfield actor declarations preceding the actions.</summary>
+    public List<SceneActor> Actors { get; init; } = [];
+
     /// <summary>The scene's FormID.</summary>
     public uint FormId { get; init; }
 
@@ -39,17 +46,17 @@ public sealed record SceneRecord : IReflectedEsmModel
     public bool IsBigEndian { get; init; }
 
     /// <summary>
-    ///     FNAM bit 5 (0x20), what rules 2, 13 and 16 call a player dialogue scene. Not the same fact as holding a
+    ///     Starfield FNAM bit 4 (0x10). Fallout 4 uses bit 5 (0x20), what rules 2, 13 and 16 call a player dialogue scene. Not the same fact as holding a
     ///     Player Dialogue action: in Fallout4.esm 18 scenes with such an action lack the bit and 245 with the bit hold
     ///     none (design measurement M[1]).
     /// </summary>
-    public bool IsPlayerDialogueScene => (Flags & 0x20) != 0;
+    public bool IsPlayerDialogueScene => (Flags & (Game == BethesdaGame.Starfield ? 0x10u : 0x20u)) != 0;
 
     /// <summary>
-    ///     FNAM bit 6 (0x40), xEdit "Prevent Player Exit Dialogue", which rules 13 and 17 test. Not read: a templated
+    ///     Starfield FNAM bit 5 (0x20). Fallout 4 uses bit 6 (0x40), xEdit "Prevent Player Exit Dialogue", which rules 13 and 17 test. Not read: a templated
     ///     scene (TNAM; 469 in the master) may have its bits 5 and 6 read from its template (TESTopicInfo::StartScene
     ///     reads scene +0xB0 when set, else +0xB8; whether +0xB0 is TNAM is not read): this model holds the scene's
     ///     own FNAM only (35 scenes differ from their template on bit 5, 2 on bit 6, the review's census).
     /// </summary>
-    public bool PreventsPlayerExit => (Flags & 0x40) != 0;
+    public bool PreventsPlayerExit => (Flags & (Game == BethesdaGame.Starfield ? 0x20u : 0x40u)) != 0;
 }

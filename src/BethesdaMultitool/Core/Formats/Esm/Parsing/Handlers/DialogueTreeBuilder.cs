@@ -29,9 +29,9 @@ internal sealed class DialogueTreeBuilder(RecordParserContext context) : RecordH
             .ToDictionary(g => g.Key, g => g.First());
 
         // Sort INFOs within each topic into stored order, stably (DialogueInfoOrder)
-        foreach (var (_, infos) in infosByTopic)
+        foreach (var (topicId, infos) in infosByTopic)
         {
-            DialogueInfoOrder.Sort(infos);
+            DialogueInfoOrder.Sort(infos, topicById.GetValueOrDefault(topicId)?.StarfieldInfoOrder);
         }
 
         // Build TopicDialogueNode for each known topic

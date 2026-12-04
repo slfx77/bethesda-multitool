@@ -6,8 +6,7 @@ namespace BethesdaMultitool.Tests.Core.Formats.Esm.Parsing;
 
 /// <summary>
 ///     Pins the schema-path DIAL/INFO extractor selection. FNV/FO3 and Morrowind never route here
-///     (typed-handler pipeline / TES3 parser fork respectively), while Starfield has no generated
-///     schema. Those unsupported games must still be rejected so accidentally activating this path
+///     (typed-handler pipeline / TES3 parser fork respectively). Reject them so a schema primary read
 ///     cannot reinterpret their dialogue as Oblivion records.
 /// </summary>
 public sealed class DialogueExtractorsTests
@@ -15,6 +14,7 @@ public sealed class DialogueExtractorsTests
     [Theory]
     [InlineData(BethesdaGame.Oblivion, typeof(OblivionDialogueExtractor))]
     [InlineData(BethesdaGame.Skyrim, typeof(SkyrimDialogueExtractor))]
+    [InlineData(BethesdaGame.Starfield, typeof(StarfieldDialogueExtractor))]
     [InlineData(BethesdaGame.Fallout4, typeof(Fallout4DialogueExtractor))]
     [InlineData(BethesdaGame.Fallout76, typeof(Fallout4DialogueExtractor))]
     public void For_SupportedSchemaPrimaryGame_ReturnsItsExtractor(BethesdaGame game, Type expected)
@@ -27,7 +27,6 @@ public sealed class DialogueExtractorsTests
     [InlineData(BethesdaGame.Morrowind)]
     [InlineData(BethesdaGame.Fallout3)]
     [InlineData(BethesdaGame.FalloutNewVegas)]
-    [InlineData(BethesdaGame.Starfield)]
     public void For_GameWithoutSchemaPrimaryDialogueLayout_Throws(BethesdaGame game)
     {
         var exception = Assert.Throws<NotSupportedException>(() => DialogueExtractors.For(game));

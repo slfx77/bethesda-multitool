@@ -1,5 +1,6 @@
 using BethesdaMultitool.Core.Formats.Esm.Models.Dialogue;
 using BethesdaMultitool.Core.Formats.Esm.Models.Records.Quest;
+using BethesdaMultitool.Core.Games;
 using Xunit;
 
 namespace BethesdaMultitool.Tests.Core.Formats.Esm;
@@ -56,6 +57,22 @@ public class DialogueViewerLogicTests
     #endregion
 
     #region DialogueMetadataBuilder Tests
+
+    [Fact]
+    public void StarfieldVoiceRestrictionDoesNotCreateANamedNpc()
+    {
+        var voiceOnly = MakeTopic(20, "Scene", new InfoDialogueNode
+        {
+            Info = new DialogueRecord { FormId = 100, SpeakerVoiceTypeFormId = 50 }
+        });
+        var explicitActor = MakeTopic(21, "Scene", MakeInfo(101, speakerId: 60));
+        var tree = new DialogueTreeResult { OrphanTopics = [voiceOnly, explicitActor] };
+
+        var speakers = DialogueMetadataBuilder.BuildTopicsBySpeaker(tree, [], BethesdaGame.Starfield);
+
+        Assert.False(speakers.ContainsKey(50));
+        Assert.Same(explicitActor, Assert.Single(speakers[60]));
+    }
 
     [Fact]
     public void BuildTopicsBySpeaker_SharedTopicIsIndexedForEveryExplicitSpeaker()

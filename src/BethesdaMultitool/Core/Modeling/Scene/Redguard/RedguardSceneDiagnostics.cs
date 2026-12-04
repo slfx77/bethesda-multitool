@@ -101,6 +101,12 @@ internal static class RedguardSceneDiagnostics
     /// <summary>The placed documents' own diagnostics were aggregated by code to stay inside the document's bound.</summary>
     public const string PlacedDiagnosticsAggregated = "bmt.redguard.rgm.placed-diagnostics-aggregated";
 
+    /// <summary>A named FXART material has no usable color or image.</summary>
+    public const string FxMaterialMissing = "bmt.redguard.rgm.fx-material-missing";
+
+    /// <summary>The hardware art and palette used to draw the world.</summary>
+    public const string FxArt = "bmt.redguard.rgm.fx-art";
+
     /// <summary>Creates a diagnostic with raw text.</summary>
     /// <param name="code">The code.</param>
     /// <param name="message">The raw message.</param>

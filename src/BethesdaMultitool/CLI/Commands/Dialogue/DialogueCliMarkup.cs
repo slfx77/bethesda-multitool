@@ -32,6 +32,11 @@ internal static class DialogueCliMarkup
     internal static string TopicFlags(DialogTopicRecord topic)
     {
         ArgumentNullException.ThrowIfNull(topic);
+        if (topic.StarfieldSubtype.HasValue)
+        {
+            return $"0x{topic.TopicFlags.GetValueOrDefault():X2}";
+        }
+
         var text = $"0x{topic.Flags:X2}";
         if (topic.IsRumors)
         {

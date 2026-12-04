@@ -7,7 +7,7 @@ namespace BethesdaMultitool.Core.Formats.Esm.Models.Dialogue;
 ///     One log entry of a quest stage as the QUST record stores it (INDX, then QSDT, CTDA, CNAM and the embedded
 ///     result script of each entry), in stored order. EntryOrdinal is one-based; 0 marks a stage that holds no log
 ///     entry.
-///     Read for Oblivion, Fallout 3 and New Vegas only: their stage scripts are embedded (SCHR/SCDA/SCTX), while
+///     Starfield also retains its authored stage logs here. Oblivion, Fallout 3 and New Vegas embed scripts (SCHR/SCDA/SCTX), while
 ///     Skyrim, Fallout 4 and Fallout 76 name a Papyrus fragment in VMAD instead (QuestStageEntryReader.ScriptGame).
 /// </summary>
 public sealed record QuestStageEntry : IReflectedEsmModel

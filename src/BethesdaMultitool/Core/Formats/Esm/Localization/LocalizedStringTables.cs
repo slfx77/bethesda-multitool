@@ -105,12 +105,13 @@ public sealed class LocalizedStringTables
     public bool PluginIsBigEndian { get; }
 
     /// <summary>
-    ///     Load the string tables for <paramref name="esmPath" /> if it is a localized plugin and at
-    ///     least one table can be found. Returns <c>null</c> for non-localized plugins (FNV/FO3/
+    ///     Load the owning plugin's string tables. When <paramref name="keepEmptyLocalizedTables" />
+    ///     is true, a localized plugin with no tables still resolves a missing ID as empty text. Returns <c>null</c> for non-localized plugins (FNV/FO3/
     ///     Oblivion, including their Xbox 360 masters) so callers fall back to reading inline zstrings
     ///     unchanged. The Xbox 360 Skyrim master IS localized (see the type remarks).
     /// </summary>
-    public static LocalizedStringTables? TryLoad(string esmPath, string language = "English")
+    public static LocalizedStringTables? TryLoad(string esmPath, string language = "English",
+        bool keepEmptyLocalizedTables = false)
     {
         if (!IsLocalizedPlugin(esmPath, out var bigEndian))
         {
@@ -139,7 +140,7 @@ public sealed class LocalizedStringTables
         var dlStrings = LoadTable(dataFolder, baseName, language, "DLSTRINGS", true);
         var ilStrings = LoadTable(dataFolder, baseName, language, "ILSTRINGS", true);
 
-        if (strings.Count == 0 && dlStrings.Count == 0 && ilStrings.Count == 0)
+        if (!keepEmptyLocalizedTables && strings.Count == 0 && dlStrings.Count == 0 && ilStrings.Count == 0)
         {
             // Localized plugin but no tables present — leave resolution to the zstring fallback
             // rather than blanking every name.

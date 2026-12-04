@@ -36,6 +36,11 @@ internal static class NifDiscoveryValidator
     {
         foreach (var block in info.Blocks.Where(b => b.TypeName == "NiSkinPartition"))
         {
+            // A shape-global Skyrim partition has already supplied its map and unremapped shape faces.
+            if (state.SkyrimXboxGlobalPartitions.ContainsKey(block.Index))
+            {
+                continue;
+            }
             Log.Debug(
                 $"    Checking block {block.Index}: NiSkinPartition at offset 0x{block.DataOffset:X}, size {block.Size}");
 
@@ -193,7 +198,8 @@ internal static class NifDiscoveryValidator
             }
 
             // Skip if not in our geometry expansions (no packed data to expand)
-            if (!state.GeometryExpansions.ContainsKey(block.Index))
+            // Skyrim static strips stay in their own data block. The older strip reader expects no Material CRC.
+            if (!state.GeometryExpansions.ContainsKey(block.Index) || state.SkyrimXboxGeometryToPacked.ContainsKey(block.Index))
             {
                 continue;
             }

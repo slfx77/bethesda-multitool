@@ -13,6 +13,7 @@ using Xunit;
 namespace BethesdaMultitool.Tests.Core.Formats.Nif.Conversion;
 
 /// <summary>The original Skyrim Xbox GPU layout and its ordinary native conversion.</summary>
+[Collection(SequentialIntegrationGroup.Name)]
 public sealed class NifSkyrimXboxPackedSkinTests
 {
     /// <summary>The three byte frames have separate semantics from the palette and biased half component.</summary>
@@ -75,9 +76,9 @@ public sealed class NifSkyrimXboxPackedSkinTests
             influence.BoneIdx == 30 && MathF.Abs(influence.Weight - .8618164f) < .0001f);
     }
 
-    /// <summary>One file can carry a matched skin, an unskinned lookalike, and a different GPU layout.</summary>
+    /// <summary>An unsupported owner or unknown channel table in a mixed Skyrim file must not silently lose its packed data.</summary>
     [Fact]
-    public void SelectsOnlyPackedBlocksWithMatchingChannelsAndSkinOwner()
+    public void RejectsAFileContainingPackedBlocksWithoutMatchingChannelsAndSkinOwners()
     {
         var info = new NifInfo { BinaryVersion = NifVersions.Gamebryo202007, BsVersion = 83, UserVersion = 12, IsBigEndian = true };
         var bytes = new List<byte>();
@@ -113,12 +114,10 @@ public sealed class NifSkyrimXboxPackedSkinTests
         Add("BSPackedAdditionalGeometryData", otherLayout);
         info.BlockCount = info.Blocks.Count;
         var state = new NifConversionState();
-        new NifDiscovery(state).FindAndExtractPackedGeometry([.. bytes], info, NifPackedPlatform.X360);
-        Assert.True(state.PackedGeometryByBlock[9].IsSkyrimXboxPackedSkin);
-        Assert.False(state.PackedGeometryByBlock[10].IsSkyrimXboxPackedSkin);
-        Assert.False(state.PackedGeometryByBlock[11].IsSkyrimXboxPackedSkin);
-        Assert.Equal(8, Assert.Single(state.GeometryToSkinPartition).Value);
-        Assert.Equal(9, Assert.Single(state.SkyrimXboxGeometryToPacked).Value);
+        var error = Assert.Throws<InvalidDataException>(() =>
+            new NifDiscovery(state).FindAndExtractPackedGeometry([.. bytes], info, NifPackedPlatform.X360));
+        Assert.Contains("block 10", error.Message, StringComparison.Ordinal);
+        Assert.Empty(state.PackedGeometryByBlock);
     }
 
     private static float Signed(byte value) => value / 127.5f - 1f;
@@ -149,6 +148,7 @@ public sealed class NifSkyrimXboxPackedSkinTests
         Word(header + 9, 1);
         Convert.FromHexString("C01550F458E536363AE5306B000000000000171C194BCBD83A2A363CC60F7745")
             .CopyTo(bytes, header + 21);
+        Word(bytes.Length - 8, 0x675);
         Word(bytes.Length - 4, 32);
         return bytes;
     }

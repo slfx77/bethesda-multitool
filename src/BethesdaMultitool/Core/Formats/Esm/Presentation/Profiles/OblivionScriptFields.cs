@@ -45,7 +45,7 @@ namespace BethesdaMultitool.Core.Formats.Esm.Presentation.Profiles;
 internal static class OblivionScriptFields
 {
     private const string ScriptType = "SCPT";
-    private const int HeaderLength = 20;
+    internal const int HeaderLength = 20;
     private const int VariableDataLength = 17;
 
     /// <summary>SCHR Type, the values xEdit names for Oblivion (wbDefinitionsTES4.pas lines 1510 to 1516).</summary>
@@ -172,7 +172,7 @@ internal static class OblivionScriptFields
     private static uint StoredId(uint formId) => formId;
 
     // SCHR: Type, Variable Count, Ref Count, Compiled Size; another size its byte count, absent no rows.
-    private static List<RecordDetailEntry> HeaderEntries(byte[]? header)
+    internal static List<RecordDetailEntry> HeaderEntries(byte[]? header)
     {
         if (header is null)
         {

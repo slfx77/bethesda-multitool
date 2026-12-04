@@ -49,6 +49,7 @@ public sealed class EsmPropertyEntry
         Swatch = source.Swatch;
         WidestValue = source.WidestValue;
         IsLineGroup = source.IsLineGroup;
+        HeadingCount = source.HeadingCount;
     }
 
     public string Name { get; init; } = "";
@@ -170,4 +171,7 @@ public sealed class EsmPropertyEntry
     ///     (PropertyPanelBuilder.BuildSubItemsGrid) is drawn so; no other route produces one.
     /// </summary>
     public bool IsLineGroup { get; init; }
+
+    /// <summary>The count on a nested section heading. Zero is a visible count.</summary>
+    public int? HeadingCount { get; init; }
 }

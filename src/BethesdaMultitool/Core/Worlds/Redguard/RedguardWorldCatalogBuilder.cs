@@ -242,6 +242,10 @@ internal static class RedguardWorldCatalogBuilder
                 parts.Add("terrain " + Path.GetFileName(terrain));
             }
 
+            if (map.FxArtDirectory is not null)
+            {
+                parts.Add("3dfx FXART/" + map.Plan.ArchiveName);
+            }
             parts.Add(string.Create(CultureInfo.InvariantCulture,
                 $"{RedguardMapRecordSource.MapRecordType} 0x{RedguardMapRecordSource.MapFormId(map.Stem):X8}"));
             if (map.SceneReason is { } reason)
@@ -273,7 +277,7 @@ internal static class RedguardWorldCatalogBuilder
 
             parts.Add(WorldRecord(world.Index));
             var drawn = map.Plan.PaletteCandidates.Count > 0 ? map.Plan.PaletteCandidates[0] : null;
-            if (world.Index != map.PlanWorld && drawn is not null && (world.PalettePath is not { } own ||
+            if (map.FxArtDirectory is null && world.Index != map.PlanWorld && drawn is not null && (world.PalettePath is not { } own ||
                     !RedguardWorldInstall.Basename(own).Equals(drawn, StringComparison.OrdinalIgnoreCase)))
             {
                 parts.Add(string.Create(CultureInfo.InvariantCulture,

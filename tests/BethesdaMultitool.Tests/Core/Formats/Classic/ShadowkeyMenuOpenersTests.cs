@@ -24,13 +24,13 @@ public sealed class ShadowkeyMenuOpenersTests : IDisposable
     private const string NoOpening = "no opening call in this install's scripts";
 
     private const string NamedByNothing =
-        "no script of this install names it in OpenMenu, CreateMenu or SetPrevMenu; whether the program opens it by name is not read";
+        "no script of this install names it in OpenMenu, CreateMenu or SetPrevMenu; whether the program opens it by name is not read; Back target unknown (stored path unknown)";
 
     private const string Unnamed = " (an entity keeps string 14 \"Unnamed\" when Init sets no name)";
 
     /// <summary>The two sentences on script names and on SetUseText and SetName in every menu record's Reading.</summary>
     private const string ReadingAdded =
-        " Script names resolve by BMT's rule (runs of \\ and / collapsed to one \\, ASCII case folded, .s appended); the game's rule is not read. A SetUseText text in quotes is the stringtable.eng entry of its integer, read as a 0-based id in the same way; a SetName integer is a 0-based stringtable.eng id by the program reading.";
+        " Source references use BMT's normalized script index. The retail loader appends .s to the decoded spelling. A file in the install is evidence for a possible opening. An ordinary Back press can be consumed by the widget; otherwise the menu requests its stored filename's stem plus Back with no arguments. A SetUseText text in quotes is the stringtable.eng entry of its integer, read as a 0-based id in the same way; a SetName integer is a 0-based stringtable.eng id by the program reading.";
 
     /// <summary>talk.s's OpenedBy in <see cref="EachOpeningCallIsOneLineWithItsCallerFacts" />, by caller then line.</summary>
     private static readonly string[] TalkOpenedBy =
@@ -126,7 +126,7 @@ public sealed class ShadowkeyMenuOpenersTests : IDisposable
         var records = Populate();
 
         var talk = Menu(records, "talk_s_Menu");
-        Assert.Equal(TalkOpenedBy, Lines(talk, "OpenedBy"));
+        Assert.Equal(TalkOpenedBy, Lines(talk, "OpenedBy").Select(SourceFacts));
         Assert.Equal("5 opening calls in 5 scripts (see OpenedBy)", talk.Fields["Openers"]);
         Assert.Equal(TalkOpenerNames, Lines(talk, "OpenerNames"));
         Assert.Equal("alpha: 2 rows (entity kind 2)", talk.Fields["Where"]);
@@ -159,7 +159,7 @@ public sealed class ShadowkeyMenuOpenersTests : IDisposable
         var talk = Menu(Populate(), "talk_s_Menu");
 
         Assert.Equal(ZoneKindLines, Lines(talk, "Where"));
-        Assert.Equal(TwoCallsOfOneOpener, Lines(talk, "OpenedBy"));
+        Assert.Equal(TwoCallsOfOneOpener, Lines(talk, "OpenedBy").Select(SourceFacts));
         Assert.Equal("2 opening calls in 1 script (see OpenedBy)", talk.Fields["Openers"]);
     }
 
@@ -182,7 +182,7 @@ public sealed class ShadowkeyMenuOpenersTests : IDisposable
         Assert.Equal(
             "opener.s: SetUseText(41) \"Leave.\", line 4; SetName(42) \"Done.\", line 8, conditional; SetName(40) \"Gate shut.\", line 10",
             talk.Fields["OpenerNames"]);
-        Assert.Equal("opener.s, OnUse line 12: loaded by no row", talk.Fields["OpenedBy"]);
+        Assert.Equal("opener.s, OnUse line 12: loaded by no row", SourceFacts((string)talk.Fields["OpenedBy"]!));
     }
 
     /// <summary>
@@ -251,8 +251,8 @@ public sealed class ShadowkeyMenuOpenersTests : IDisposable
         var talk = Menu(records, "talk_s_Menu");
         var openedBy = Lines(talk, "OpenedBy");
         Assert.Equal(257, openedBy.Length);
-        Assert.Equal("o000.s, OnUse line 1: loaded by no row", openedBy[0]);
-        Assert.Equal("o255.s, OnUse line 1: loaded by no row", openedBy[255]);
+        Assert.Equal("o000.s, OnUse line 1: loaded by no row", SourceFacts(openedBy[0]));
+        Assert.Equal("o255.s, OnUse line 1: loaded by no row", SourceFacts(openedBy[255]));
         Assert.Equal("... and 44 more", openedBy[256]);
         var names = Lines(talk, "OpenerNames");
         Assert.Equal(257, names.Length);
@@ -261,7 +261,7 @@ public sealed class ShadowkeyMenuOpenersTests : IDisposable
 
         var talk2 = Lines(Menu(records, "talk2_s_Menu"), "OpenedBy");
         Assert.Equal(256, talk2.Length);
-        Assert.Equal("o255.s, OnUse line 1: loaded by no row", talk2[^1]);
+        Assert.Equal("o255.s, OnUse line 1: loaded by no row", SourceFacts(talk2[^1]));
     }
 
     /// <summary>
@@ -280,7 +280,7 @@ public sealed class ShadowkeyMenuOpenersTests : IDisposable
         var talk = Menu(Populate(), "talk_s_Menu");
 
         Assert.Equal("3 opening calls in 1 script (see OpenedBy)", talk.Fields["Openers"]);
-        Assert.Equal(ThreeCallsOfOneScript, Lines(talk, "OpenedBy"));
+        Assert.Equal(ThreeCallsOfOneScript, Lines(talk, "OpenedBy").Select(SourceFacts));
         Assert.Equal("one.s: no Init", talk.Fields["OpenerNames"]);
     }
 
@@ -301,7 +301,7 @@ public sealed class ShadowkeyMenuOpenersTests : IDisposable
         var records = Populate();
 
         var pick = Menu(records, "pick_s_Menu");
-        Assert.Equal(PickAlsoNamedBy, Lines(pick, "AlsoNamedBy"));
+        Assert.Equal(PickAlsoNamedBy, Lines(pick, "AlsoNamedBy").Select(SourceFacts));
         Assert.Equal(NoOpening, pick.Fields["Openers"]);
         Assert.All(OpenerFields, field => Assert.False(pick.Fields.ContainsKey(field)));
         Assert.False(pick.Fields.ContainsKey("NamedByNothing"));
@@ -357,6 +357,63 @@ public sealed class ShadowkeyMenuOpenersTests : IDisposable
         Assert.Equal("talk_s_Menu", talk.EditorId);
         Assert.Equal(NamedByNothing, talk.Fields["NamedByNothing"]);
         Assert.False(talk.Fields.ContainsKey("OpenedBy"));
+    }
+
+    [Fact]
+    public void TheRequestedFileOwnsItsBackMemberAndRetainsTheSourceReference()
+    {
+        WriteRootMarker();
+        WriteText("first.s", """{ Go[ () { GetPlayer().OpenMenu("Dir\\\\First.Page.s"); } ] }""");
+        WriteText(@"Dir\First.Page.s", "{ FirstBack[ () { } ] }");
+        WriteText(@"Dir\First.Page.s.s", "{\n FirstBack[ () { AddStaticItem(1); } ] MenuBack[ () { } ] }");
+        var records = Populate();
+        var page = records.Single(record => record.RecordType == "SMNU" &&
+            Equals(record.Fields["Script"], @"Dir\First.Page.s"));
+        var opened = (string)page.Fields["OpenedBy"]!;
+        Assert.Contains("""authored "Dir\\\\First.Page.s" """.TrimEnd(), opened, StringComparison.Ordinal);
+        Assert.Contains("""source reference "dir\first.page.s" """.TrimEnd(), opened, StringComparison.Ordinal);
+        Assert.Contains("""requested "Dir\First.Page.s.s" (install file "Dir\First.Page.s.s")""", opened, StringComparison.Ordinal);
+        Assert.Contains("""Back requests "FirstBack" (script member, line 2)""", opened, StringComparison.Ordinal);
+        Assert.DoesNotContain("MenuBack", opened, StringComparison.Ordinal);
+        Assert.Contains("widget", (string)page.Fields["Reading"]!, StringComparison.Ordinal);
+        var actual = records.Single(record => record.RecordType == "SMNU" &&
+            Equals(record.Fields["Script"], @"Dir\First.Page.s.s"));
+        Assert.StartsWith("no OpenMenu call targets this file by the source-reference rule", (string)actual.Fields["Openers"]!, StringComparison.Ordinal);
+        Assert.Contains("Loader spelling from first.s", (string)actual.Fields["Openers"]!, StringComparison.Ordinal);
+        Assert.False(actual.Fields.ContainsKey("OpenedBy"));
+        Assert.Contains("source-reference rule", (string)actual.Fields["NamedByNothing"]!, StringComparison.Ordinal);
+    }
+
+    [Fact]
+    public void ReceiverAndMembershipBoundOpeningClaims()
+    {
+        WriteRootMarker();
+        WriteText("start.s", """{ Go[ () { GetPlayer().OpenMenu("One"); } ] }""");
+        WriteText("One.s", """{ Go[ () { OpenMenu("Two"); } ] }""");
+        WriteText("Two.s", "{ TwoBack[ 1 ] TwoBack[ () { } ] }");
+        WriteText("shadow.s", """{ Init[ 1 ] Init[ () { GetPlayer().OpenMenu("Two"); } ] }""");
+        WriteText("registry.s", """{ Go[ () { CreateMenu("Screen"); SetPrevMenu("Screen"); } ] }""");
+        WriteText("Screen.s", """{ Go[ () { OpenMenu("Existing"); } ] }""");
+        WriteText("Existing.s", "{ MenuBack[ () { } ] }");
+        var records = Populate();
+        var two = Lines(Menu(records, "two_s_Menu"), "OpenedBy");
+        Assert.Contains(two, line => line.Contains("menu open; Init(), then OnDisplay(); null opener", StringComparison.Ordinal) &&
+            line.Contains("first declaration has no kept method, line 1", StringComparison.Ordinal));
+        Assert.Contains(two, line => line.Contains("source call only; receiver route unproven", StringComparison.Ordinal) &&
+            line.Contains("Back target unknown", StringComparison.Ordinal));
+        Assert.Contains("existing screen selected on a hit", (string)Menu(records, "existing_s_Menu").Fields["OpenedBy"]!,
+            StringComparison.Ordinal);
+        var registered = (string)Menu(records, "screen_s_Menu").Fields["AlsoNamedBy"]!;
+        Assert.Contains("registry miss", registered, StringComparison.Ordinal);
+        Assert.Contains("no script load by this call", registered, StringComparison.Ordinal);
+    }
+
+    // The pre-existing assertions pin the author, placement and condition portions of the extended lines.
+    private static string SourceFacts(string line)
+    {
+        var details = line.IndexOf("; source reference ", StringComparison.Ordinal);
+        var condition = line.IndexOf("; within ", StringComparison.Ordinal);
+        return details < 0 ? line : line[..details] + (condition > details ? line[condition..] : "");
     }
 
     /// <summary>
