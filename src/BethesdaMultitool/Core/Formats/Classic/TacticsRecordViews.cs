@@ -348,7 +348,8 @@ internal static class TacticsRecordViews
         {
             var items = ScriptItems(sheet, trigger, prefix);
             details.Add(ClassicRecordViewBuilder.Item(ClassicRecordWords.Get(labelKey),
-                items.Count.ToString("N0", CultureInfo.InvariantCulture)));
+                items.Count.ToString("N0", CultureInfo.InvariantCulture)) with
+            { HeadingCount = items.Count });
             details.AddRange(items);
         }
     }

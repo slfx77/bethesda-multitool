@@ -8,6 +8,9 @@ internal sealed record RecordDetailListItem
     public string Value { get; init; } = "";
     public uint? LinkedFormId { get; init; }
 
+    /// <summary>A group heading inside a list item, with its item count at the right edge.</summary>
+    public int? HeadingCount { get; init; }
+
     /// <summary>Detail rows for this item in Records. The command line uses its summary.</summary>
     public IReadOnlyList<RecordDetailListItem>? ExpansionItems { get; init; }
 
