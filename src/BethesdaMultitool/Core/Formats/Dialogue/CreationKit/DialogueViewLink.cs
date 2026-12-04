@@ -14,8 +14,11 @@ public sealed record DialogueViewLink(string Id, string? OriginId, string? Desti
 
     /// <summary>The optional authored Pen/Color in exact #AARRGGBB form, including its alpha channel.</summary>
     /// <remarks>Missing or malformed colors remain null and use the viewer's existing gray fallback.
-    /// Their original text remains in the document XML; no historical pen-width or dash-style interpretation is implied.</remarks>
+    /// The document XML preserves the original pen properties.</remarks>
     public uint? StrokeColorArgb { get; init; }
+
+    /// <summary>The link's explicit positive pen width in diagram units, or null for the viewer default.</summary>
+    public double? StrokeWidth { get; init; }
 
     /// <summary>The authored stacking index shared by the route and its label, or null for the existing order.</summary>
     public int? ZIndex { get; init; }
