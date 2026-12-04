@@ -33,7 +33,7 @@ internal static class TriNifGeometryInspector
 
             var vertexCount = NifBlockParsers.ReadVertexCount(nifData, block, nif.IsBigEndian, nif.BinaryVersion);
             var triStripInfo = block.TypeName == "NiTriStripsData"
-                ? NifTriStripExtractor.ReadStripSectionInfo(nifData, block, nif.IsBigEndian, nif.BinaryVersion)
+                ? NifTriStripExtractor.ReadStripSectionInfo(nifData, block, nif.IsBigEndian, nif.BinaryVersion, nif.BsVersion)
                 : null;
             var submesh = block.TypeName == "NiTriShapeData"
                 ? NifBlockParsers.ExtractTriShapeData(

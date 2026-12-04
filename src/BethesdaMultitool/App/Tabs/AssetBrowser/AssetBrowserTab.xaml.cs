@@ -846,7 +846,7 @@ public sealed partial class AssetBrowserTab : UserControl, IDisposable, IAsyncDi
                     if (isNif)
                     {
                         var prepared = AssetNifPreviewSource.Load(session, node, token, out _, out var winningSource);
-                        return (Scene: prepared.Scene, Warning: prepared.ExternalGeometry.IncompleteWarningMessage,
+                        return (Scene: prepared.Scene, Warning: prepared.ExternalGeometry.IncompleteWarningMessage ?? prepared.ConversionWarning,
                             Source: (string?)winningSource, Placement: (ClassicMeshPlacementNote?)null);
                     }
                     if (isGeometry)

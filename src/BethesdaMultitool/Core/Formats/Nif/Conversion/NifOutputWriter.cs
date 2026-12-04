@@ -46,6 +46,7 @@ internal sealed class NifOutputWriter(NifConversionState state)
 
         // Write header with updated block counts and sizes
         var outPos = WriteConvertedHeader(input, output, info);
+        var checkPackedSizes = _state.SkyrimXboxGeometryToPacked.Count != 0;
 
         // Write each block
         foreach (var block in info.Blocks)
@@ -62,13 +63,22 @@ internal sealed class NifOutputWriter(NifConversionState state)
             var actualSize = outPos - blockStartPos;
             if (actualSize != expectedSize)
             {
+                if (checkPackedSizes)
+                {
+                    throw new InvalidDataException($"Skyrim Xbox block {block.Index} ({block.TypeName}) wrote " +
+                        $"{actualSize} bytes, expected {expectedSize}.");
+                }
                 Log.Debug(
                     $"  BLOCK SIZE MISMATCH: Block {block.Index} ({block.TypeName}) wrote {actualSize} bytes, expected {expectedSize}");
             }
         }
 
         // Write footer with remapped indices
-        outPos = WriteConvertedFooter(input, output, outPos, info, blockRemap);
+        outPos = WriteConvertedFooter(input, output, outPos, info, blockRemap, checkPackedSizes);
+        if (checkPackedSizes && outPos != output.Length)
+        {
+            throw new InvalidDataException($"Skyrim Xbox NIF wrote {outPos} bytes including its footer, expected {output.Length}.");
+        }
 
         Log.Debug($"  Final output size: {outPos} (buffer size: {output.Length})");
     }
@@ -126,7 +136,10 @@ internal sealed class NifOutputWriter(NifConversionState state)
 
         if (_state.GeometryToSkinPartition.TryGetValue(block.Index, out var skinPartitionIndex))
         {
-            _state.VertexMaps.TryGetValue(skinPartitionIndex, out vertexMap);
+            if (!_state.SkyrimXboxGlobalPartitions.ContainsKey(skinPartitionIndex))
+            {
+                _state.VertexMaps.TryGetValue(skinPartitionIndex, out vertexMap);
+            }
             _state.SkinPartitionTriangles.TryGetValue(skinPartitionIndex, out triangles);
             LogVertexMapAndTriangles(block.Index, skinPartitionIndex, vertexMap, triangles);
         }
@@ -139,7 +152,7 @@ internal sealed class NifOutputWriter(NifConversionState state)
         }
 
         return NifGeometryWriter.WriteExpandedGeometryBlock(input, output, outPos, block, packedData, vertexMap,
-            triangles, packedData.IsSkyrimXboxPackedSkin);
+            triangles, packedData.IsSkyrimXboxPacked);
     }
 
     private static void LogVertexMapAndTriangles(int blockIndex, int skinPartitionIndex, ushort[]? vertexMap,
@@ -381,19 +394,28 @@ internal sealed class NifOutputWriter(NifConversionState state)
     /// <summary>
     ///     Write the footer with remapped block indices.
     /// </summary>
-    private static int WriteConvertedFooter(byte[] input, byte[] output, int outPos, NifInfo info, int[] blockRemap)
+    private static int WriteConvertedFooter(byte[] input, byte[] output, int outPos, NifInfo info, int[] blockRemap,
+        bool requireExactSize)
     {
         // Calculate footer position in source
         var lastBlock = info.Blocks[^1];
         var footerPos = lastBlock.DataOffset + lastBlock.Size;
 
-        if (footerPos + 4 > input.Length)
+        if (input.Length - footerPos < 4)
         {
+            if (requireExactSize)
+            {
+                throw new InvalidDataException("Missing Skyrim Xbox NIF root footer.");
+            }
             return outPos;
         }
 
         // numRoots (uint BE -> LE)
         var numRoots = BinaryPrimitives.ReadUInt32BigEndian(input.AsSpan(footerPos));
+        if (requireExactSize && input.Length - footerPos != 4L + 4L * numRoots)
+        {
+            throw new InvalidDataException("Skyrim Xbox NIF footer length disagrees with its root count.");
+        }
         BinaryPrimitives.WriteUInt32LittleEndian(output.AsSpan(outPos), numRoots);
         footerPos += 4;
         outPos += 4;

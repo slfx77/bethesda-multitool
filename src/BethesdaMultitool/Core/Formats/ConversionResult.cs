@@ -14,10 +14,8 @@ public class ConversionResult
     ///     cannot see from the source bytes — not when the source was gapped, which the carver
     ///     already knows from <c>CarveResidency</c> and ORs in.
     ///     <para>
-    ///         No converter sets this today. DDX/NIF/XMA conversion is currently all-or-nothing:
-    ///         each either produces a complete output or fails, and neither the DDX parser nor
-    ///         <c>NifConverter</c> reports "succeeded, but dropped something". Leaving it unset is
-    ///         accurate; setting it speculatively would report partiality that was never measured.
+    ///         The NIF converter sets this when a Skyrim Xbox packed mesh has an unresolved or unrepresentable
+    ///         attribute. Its notes name the affected source block and omitted channels.
     ///     </para>
     /// </summary>
     public bool IsPartial { get; init; }

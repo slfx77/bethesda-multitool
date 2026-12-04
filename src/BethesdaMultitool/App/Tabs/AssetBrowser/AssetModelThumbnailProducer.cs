@@ -117,7 +117,7 @@ internal sealed class AssetModelThumbnailProducer : IAsyncDisposable
                                 node.VirtualPath, pixels, hit.StatedBackdrop ? ", stated backdrop" : string.Empty);
                             var stored = hit.Image;
                             return new(new RgbaThumbnail(stored.Width, stored.Height, stored.Pixels.ToArray()),
-                                null, null, AssetModelTileDiagnostic.For(hit.StatedBackdrop, null), false);
+                                null, null, AssetModelTileDiagnostic.For(hit.StatedBackdrop, prepared.ConversionWarning), false);
                         }
                     }
                 }
@@ -147,7 +147,7 @@ internal sealed class AssetModelThumbnailProducer : IAsyncDisposable
             Logger.Instance.Info("[AssetBrowser] Native model tile captured: {0}, {1}px; graphics retired.",
                 node.VirtualPath, pixels);
             var diagnostic = AssetModelTileDiagnostic.For(captured.StatedBackdrop,
-                prepared.ExternalGeometry.IncompleteWarningMessage);
+                prepared.ExternalGeometry.IncompleteWarningMessage ?? prepared.ConversionWarning);
             return new(new RgbaThumbnail(image.Width, image.Height, image.Pixels), null, null, diagnostic, false);
         }
         catch (Exception failure) when (failure is not OperationCanceledException and not OutOfMemoryException)

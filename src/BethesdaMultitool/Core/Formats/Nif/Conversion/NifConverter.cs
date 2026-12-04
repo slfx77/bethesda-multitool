@@ -94,11 +94,15 @@ internal static class NifConverter
             var writer = new NifOutputWriter(state);
             writer.WriteConvertedOutput(data, output, info, blockRemap);
 
+            var omissions = state.PackedGeometryByBlock.Where(pair => pair.Value.OmittedAttributes is not null)
+                .Select(pair => $"block {pair.Key}: {pair.Value.OmittedAttributes}").ToArray();
             return new NifConversionResult
             {
                 Success = true,
                 OutputData = output,
-                SourceInfo = info
+                SourceInfo = info,
+                IsPartial = omissions.Length != 0,
+                Notes = omissions.Length == 0 ? null : string.Join("; ", omissions)
             };
         }
         catch (Exception ex)

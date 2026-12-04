@@ -19,13 +19,13 @@ internal static class NifTriStripExtractor
     ///     common geometry fields and reading the strip data.
     /// </summary>
     internal static ushort[]? ExtractTrianglesFromTriStripsData(byte[] data, BlockInfo block, bool isBigEndian,
-        uint binaryVersion)
+        uint binaryVersion, uint bsVersion)
     {
         var pos = block.DataOffset;
         var end = block.DataOffset + block.Size;
 
         // Skip NiGeometryData common fields to get to strip data
-        pos = SkipGeometryDataFields(data, pos, end, isBigEndian, binaryVersion);
+        pos = SkipGeometryDataFields(data, pos, end, isBigEndian, binaryVersion, bsVersion);
         if (pos < 0)
         {
             return null;
@@ -41,12 +41,12 @@ internal static class NifTriStripExtractor
     ///     separate from the post-degenerate filtered triangle list.
     /// </summary>
     internal static NifTriStripSectionInfo? ReadStripSectionInfo(byte[] data, BlockInfo block, bool isBigEndian,
-        uint binaryVersion)
+        uint binaryVersion, uint bsVersion)
     {
         var pos = block.DataOffset;
         var end = block.DataOffset + block.Size;
 
-        pos = SkipGeometryDataFields(data, pos, end, isBigEndian, binaryVersion);
+        pos = SkipGeometryDataFields(data, pos, end, isBigEndian, binaryVersion, bsVersion);
         if (pos < 0)
         {
             return null;
@@ -100,7 +100,8 @@ internal static class NifTriStripExtractor
     ///     Skip past NiGeometryData common fields (vertices, normals, colors, UVs, etc.)
     ///     to reach the NiTriStripsData-specific strip section.
     /// </summary>
-    private static int SkipGeometryDataFields(byte[] data, int pos, int end, bool isBigEndian, uint binaryVersion)
+    private static int SkipGeometryDataFields(byte[] data, int pos, int end, bool isBigEndian, uint binaryVersion,
+        uint bsVersion)
     {
         // NiGeometryData.Group ID (int) only since NIF 10.1.0.114 — absent on Oblivion's 10.1.0.106
         // architecture (rfcastlearchfront / rfcastleruinswall3way), present on 10.2.0.0 / 20.0.0.x.
@@ -143,6 +144,10 @@ internal static class NifTriStripExtractor
 
         var bsDataFlags = BinaryUtils.ReadUInt16(data, pos, isBigEndian);
         pos += 2;
+        if (bsVersion > 34)
+        {
+            pos += 4; // NiGeometryData.Material CRC precedes Has Normals on these Bethesda streams.
+        }
 
         if (pos + 1 > end)
         {

@@ -102,7 +102,9 @@ internal static class NifConverterWorkflowService
                 if (result.Success && result.OutputData != null)
                 {
                     await File.WriteAllBytesAsync(outputPath, result.OutputData, cancellationToken);
-                    file.Status = "Converted";
+                    file.Status = result.IsPartial
+                        ? $"Converted (partial). {result.Notes}".TrimEnd()
+                        : "Converted";
                     converted++;
                 }
                 else
@@ -309,7 +311,7 @@ internal static class NifConverterWorkflowService
                 build.Scene,
                 glbBytes,
                 null,
-                build.ExternalGeometry.IncompleteWarningMessage);
+                build.ExternalGeometry.IncompleteWarningMessage ?? build.ConversionWarning);
         }, cancellationToken);
     }
 

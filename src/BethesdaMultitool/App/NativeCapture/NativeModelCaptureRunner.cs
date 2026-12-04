@@ -55,6 +55,10 @@ internal static class NativeModelCaptureRunner
             throw new NotSupportedException(prepared.ExternalGeometry.IncompleteWarningMessage);
         if (prepared.Scene is not { MeshParts.Count: > 0 } scene)
             throw new InvalidDataException(CliText.Get("AssetPreview_NoModelGeometry"));
+        if (prepared.ConversionWarning is { } warning)
+        {
+            Console.WriteLine(warning);
+        }
 
         if (animation is not null)
         {
