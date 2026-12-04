@@ -40,4 +40,28 @@ public sealed class ShadowkeyMenuNamesTests
         Assert.Null(ShadowkeyMenuNames.Resolve(@"lothna\\Entrance", Keys));
         Assert.Equal(@"lothna\entrance.s", ShadowkeyMenuNames.KeyOf(@"lothna\\Entrance"));
     }
+
+    [Theory]
+    [InlineData("\"Dir\\\\\\\\Page\"", @"Dir\Page")]
+    [InlineData("\"Dir\\\\\\\\\\Page\"", @"Dir\Page")]
+    [InlineData("\"Dir//Page\"", "Dir//Page")]
+    [InlineData("\"Dir\\\\nPage\"", "Dir\nPage")]
+    [InlineData("\"Dir\\\\tPage\"", "Dir\tPage")]
+    [InlineData("\"Dir\\nPage\"", "DirnPage")]
+    [InlineData("\"A\\\\\"B\"", "A\"B")]
+    [InlineData("\"unfinished", null)]
+    public void RawQuotedInputRunsThroughBothLexersOnce(string stored, string? decoded)
+    {
+        Assert.Equal(decoded, ShadowkeyMenuNames.DecodeStoredName(stored));
+    }
+
+    [Theory]
+    [InlineData(@"Folder\Book.Page.s", @"Folder\Book.Page.s.s", "BookBack")]
+    [InlineData("MiX/Book", "MiX/Book.s", "MiX/BookBack")]
+    [InlineData(@"Folder\.Hidden", @"Folder\.Hidden.s", "Back")]
+    public void LoaderAndBackRetainTheStoredSpelling(string decoded, string path, string back)
+    {
+        Assert.Equal(path, ShadowkeyMenuNames.RequestedPath(decoded));
+        Assert.Equal(back, ShadowkeyMenuNames.BackName(path));
+    }
 }

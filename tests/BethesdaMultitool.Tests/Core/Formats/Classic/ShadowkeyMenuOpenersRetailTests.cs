@@ -120,7 +120,7 @@ public sealed class ShadowkeyMenuOpenersRetailTests
 
         var almathea = ByEditorId(menus, AlmatheaMenu);
         Assert.Equal("1 opening call: monsters\\priestess_almathea.s OnUse", almathea.Fields["Openers"]);
-        Assert.Equal("monsters\\priestess_almathea.s, OnUse line 31: loaded by 1 row", almathea.Fields["OpenedBy"]);
+        Assert.StartsWith("monsters\\priestess_almathea.s, OnUse line 31: loaded by 1 row; source reference ", (string)almathea.Fields["OpenedBy"]!, StringComparison.Ordinal);
         Assert.Equal(AlmatheaOpenerNames, almathea.Fields["OpenerNames"]);
         Assert.Equal("azra: 1 row (entity kind 2)", almathea.Fields["Where"]);
         Assert.All(NotOnAlmathea, field => Assert.False(almathea.Fields.ContainsKey(field)));
@@ -163,13 +163,15 @@ public sealed class ShadowkeyMenuOpenersRetailTests
         var menus = Menus(Populate());
 
         Assert.Contains(Lines(ByEditorId(menus, "action_queue_s_Menu"), "OpenedBy"), static line =>
-            line == AzraOpener || line.StartsWith(AzraOpener + "; within ", StringComparison.Ordinal));
+            line.StartsWith(AzraOpener + "; source reference ", StringComparison.Ordinal) &&
+            line.Contains("opener is the player", StringComparison.Ordinal));
         Assert.Contains(Lines(ByEditorId(menus, "cheatmenu_s_Menu"), "OpenedBy"), static line =>
             line.StartsWith("deathmenu.s, MenuCheat line 59: has a menu record; loaded by no row",
                 StringComparison.Ordinal));
-        Assert.Contains(
-            "crypt1\\brazier.s, OnUse line 29: loaded by no row; within an unstructured member (see its script record)",
-            Lines(ByEditorId(menus, "crypt1_agility_s_Menu"), "OpenedBy"));
+        Assert.Contains(Lines(ByEditorId(menus, "crypt1_agility_s_Menu"), "OpenedBy"), static line =>
+            line.StartsWith("crypt1\\brazier.s, OnUse line 29: loaded by no row; source reference ", StringComparison.Ordinal) &&
+            line.Contains("source call only; receiver route unproven", StringComparison.Ordinal) &&
+            line.EndsWith("; within an unstructured member (see its script record)", StringComparison.Ordinal));
     }
 
     /// <summary>
@@ -250,6 +252,27 @@ public sealed class ShadowkeyMenuOpenersRetailTests
         Assert.Equal(19, create.Count);
         Assert.All(create, static line => Assert.StartsWith("mainmenu.s, ", line, StringComparison.Ordinal));
         Assert.Equal(15, lines.Count(static line => line.Contains(": SetPrevMenu(\"", StringComparison.Ordinal)));
+    }
+
+    [Fact]
+    public void StoredRequestsKeepTheTwoAbsentSuffixesAndTheExactDropGoldMember()
+    {
+        var records = Populate();
+        var menus = Menus(records);
+        Assert.Equal(16562, records.Count);
+        Assert.Equal(517, menus.Count);
+        foreach (var (key, suffix) in new[] { ("glcrcrwl_loot3_s_Menu", "3"), ("glcrcrwl_loot4_s_Menu", "4") })
+        {
+            var row = (string)ByEditorId(menus, key).Fields["OpenedBy"]!;
+            Assert.Contains($"source reference \"glcrcrwl\\loot{suffix}.s\"", row, StringComparison.Ordinal);
+            Assert.Contains($"requested \"glcrcrwl\\loot{suffix}.s.s\" (file absent from this install)", row, StringComparison.Ordinal);
+            Assert.Contains("Back target unknown", row, StringComparison.Ordinal);
+        }
+
+        var dropGold = (string)ByEditorId(menus, "menus_dropgoldmenu_s_Menu").Fields["OpenedBy"]!;
+        Assert.Contains(@"requested ""Menus\DropGoldMenu.s""", dropGold, StringComparison.Ordinal);
+        Assert.Contains("entity open; Init(); opener is the player", dropGold, StringComparison.Ordinal);
+        Assert.Contains("Back requests \"DropGoldMenuBack\" (script member, line 110)", dropGold, StringComparison.Ordinal);
     }
 
     /// <summary>The member of an OpenedBy line: the text between the caller's <c>, </c> and <c> line </c>.</summary>
