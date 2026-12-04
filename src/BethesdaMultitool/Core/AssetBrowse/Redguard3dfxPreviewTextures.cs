@@ -22,7 +22,7 @@ internal static class Redguard3dfxPreviewTextures
         var source = node.Source.Length != 0 ? node.Source : session.FileSystem.TryStat(node.VirtualPath)?.Source;
         var archive = source is not null && source.EndsWith(".ROB", StringComparison.OrdinalIgnoreCase) &&
                       File.Exists(source) ? source : null;
-        using var adjacent = archive is null ? null : new LooseFileSystem(Path.GetDirectoryName(archive)!);
+        using var adjacent = OpenArchiveDirectory(archive);
         IGameFileSystem files = adjacent is null ? session.FileSystem : adjacent;
         var folder = adjacent is null ? EnginePath.DirectoryName(node.VirtualPath) : string.Empty;
         var materials = mesh.SubMeshes.Select(part => (part.TextureArchive, part.TextureRecord)).Distinct().ToArray();
@@ -145,6 +145,9 @@ internal static class Redguard3dfxPreviewTextures
             return read is not null && read.Entry.Source == (adjacent?.Label ?? source) ? read.Data : null;
         }
     }
+
+    private static LooseFileSystem? OpenArchiveDirectory(string? archive) =>
+        archive is null ? null : new LooseFileSystem(Path.GetDirectoryName(archive)!);
 
     private static (Palette? Palette, bool Startup) SelectPalette(string? archive, Func<string, long, byte[]?> readSibling,
         List<string> notes)
