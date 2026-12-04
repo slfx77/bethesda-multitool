@@ -45,6 +45,12 @@ public record DialogTopicRecord : IReflectedEsmModel
     /// <summary>Topic type (0=Topic, 1=Conversation, 2=Combat, etc.).</summary>
     public byte TopicType { get; init; }
 
+    /// <summary>Raw Starfield DIAL DATA subtype, with its native category in TopicType.</summary>
+    public ushort? StarfieldSubtype { get; init; }
+
+    /// <summary>Starfield TIFL, the ordered child INFO FormIDs. Physical group order can differ.</summary>
+    public IReadOnlyList<uint> StarfieldInfoOrder { get; init; } = [];
+
     /// <summary>Topic flags (bit0=Rumors, bit1=TopLevel).</summary>
     public byte Flags { get; init; }
 
@@ -65,15 +71,14 @@ public record DialogTopicRecord : IReflectedEsmModel
 
     /// <summary>
     ///     Fallout 4 DIAL SNAM, the topic's subtype 4CC as stored ("GREE", "SCEN", ...): the subtype the program
-    ///     reads (Fallout 4 rule 12: the 4CC table decides, never the DATA word). Null for every other game and when
-    ///     not stored.
+    ///     reads (Fallout 4 rule 12: the 4CC table decides, never the DATA word). Also read from Starfield SNAM. Null for other games or when absent.
     /// </summary>
     public string? Subtype4CC { get; init; }
 
     /// <summary>
     ///     Fallout 4 DIAL DATA byte 0, the topic flags as stored (bit 0 the topic's Do All Before Repeating, Fallout 4
     ///     rule 23). Kept apart from <see cref="Flags" />, which holds the older games' Rumors and TopLevel bits. Null
-    ///     for every other game and when not stored.
+    ///     for other games and when not stored; Starfield also keeps its DATA flag byte here.
     /// </summary>
     public byte? TopicFlags { get; init; }
 
@@ -108,7 +113,18 @@ public record DialogTopicRecord : IReflectedEsmModel
     public bool IsBigEndian { get; init; }
 
     /// <summary>Human-readable topic type name.</summary>
-    public string TopicTypeName => GetTopicTypeName(TopicType);
+    public string TopicTypeName => StarfieldSubtype.HasValue ? TopicType switch
+    {
+        0 => "Player",
+        1 => "Command",
+        2 => "Scene",
+        3 => "Combat",
+        4 => "Favor",
+        5 => "Detection",
+        6 => "Service",
+        7 => "Miscellaneous",
+        _ => $"Unknown ({TopicType})"
+    } : GetTopicTypeName(TopicType);
 
     /// <summary>Whether this is a rumor topic.</summary>
     public bool IsRumors => (Flags & 0x01) != 0;

@@ -22,7 +22,7 @@ public sealed class ShadowkeyMenuRecordsTests : IDisposable
 {
     /// <summary>The Reading sentence as written, compared as a prefix (later readings may append to it).</summary>
     private const string Reading =
-        "BMT's reading of the script's text, not of the game's program. A script has a menu record when its text adds an item, a script names it in OpenMenu, CreateMenu or SetPrevMenu, or it calls MenuBackground, CreatePopupMenu, CreateMenu or SetPrevMenu or has a member named OnDisplay (BMT's rule; Basis names which hold). A page is a member that adds an item; a variant is the outermost block that directly holds one; Init is printed first (else OnDisplay). A text in quotes is the item's string, or the stringtable.eng entry of the item's integer, read as a 0-based id; the lines marked ! (effects) are the statements BMT shows (calls of the player, the level, the opener, the menu calls and the script's own members, and returns); what the game does with either is not read. Lines are counted with CR LF, LF and a lone CR as line ends; where a target names no member of the script, what the game runs is not read.";
+        "BMT's reading of the script's text, not of the game's program. A script has a menu record when its text adds an item, a script names it in OpenMenu, CreateMenu or SetPrevMenu, or it calls MenuBackground, CreatePopupMenu, CreateMenu or SetPrevMenu or has a member named OnDisplay (BMT's rule; Basis names which hold). A page is a member that adds an item; a variant is the outermost block that directly holds one; Init is printed first (else OnDisplay). A text in quotes is the item's string, or the stringtable.eng entry of the item's integer, read as a 0-based id; the lines marked ! (effects) are the statements BMT shows (calls of the player, the level, the opener, the menu calls and the script's own members, and returns); what the game does with either is not read. Lines are counted with CR LF, LF and a lone CR as line ends. A choice calls its target on the menu with no arguments. Native menu names ignore ASCII case. Script member names match exactly, in declaration order.";
 
     private const string NotKept =
         "(not kept: the menu records' 8388608-character budget is spent; the script record holds the source)";
@@ -84,7 +84,7 @@ public sealed class ShadowkeyMenuRecordsTests : IDisposable
         "    > \"Leave.\" -> Leave",
         "  2, line 12: when level saved_Gate != 2 and quest 9 solved",
         "    \"Done.\"",
-        "    > \"Bye.\" -> \"Quit\" (no member of this name)",
+        "    > \"Bye.\" -> \"Quit\" (menu method: closes this menu)",
         "  3, line 18: when level saved_Gate != 2 and quest 9 not solved",
         "    \"Help us.\"",
         "    > \"Later.\" -> Leave",
@@ -106,7 +106,7 @@ public sealed class ShadowkeyMenuRecordsTests : IDisposable
         "Talk.1.1, line 6: static, string 40; no ClearMenu before",
         "Talk.1.2, line 7: choice, string 41 -> Leave (member, line 27); no ClearMenu before",
         "Talk.2.1, line 14: static, string 42",
-        "Talk.2.2, line 15: choice, string 45 -> \"Quit\" (no member of this name)",
+        "Talk.2.2, line 15: choice, string 45 -> \"Quit\" (menu method: closes this menu)",
         "Talk.3.1, line 20: static, string 43",
         "Talk.3.2, line 21: choice, string 44 -> Leave (member, line 27)"
     ];
@@ -114,25 +114,25 @@ public sealed class ShadowkeyMenuRecordsTests : IDisposable
     private static readonly string[] TargetLines =
     [
         "P (line 1):",
-        "    > \"Leave.\" -> Q (the member's name differs in case: q)",
-        "    > \"Leave.\" -> \"B\" (a member of this name has no body; BMT's reader keeps no method of it)",
-        "    > \"Leave.\" -> \"F\" (a field of this name; BMT's reader keeps no method of it)",
+        "    > \"Leave.\" -> \"q\" (no script or native menu method found)",
+        "    > \"Leave.\" -> \"B\" (a member of this name has no body, line 1; BMT's reader keeps no method of it)",
+        "    > \"Leave.\" -> \"F\" (a field of this name, line 1; BMT's reader keeps no method of it)",
         "    > \"Leave.\" -> <x>",
         "Q (line 1), no item:"
     ];
 
     private static readonly string[] TargetItems =
     [
-        "P.1.1, line 1: choice, string 41 -> Q (member, line 1; written q); no ClearMenu before",
-        "P.1.2, line 1: choice, string 41 -> \"B\" (a member of this name has no body; BMT's reader keeps no method of it); no ClearMenu before",
-        "P.1.3, line 1: choice, string 41 -> \"F\" (a field of this name; BMT's reader keeps no method of it); no ClearMenu before",
+        "P.1.1, line 1: choice, string 41 -> \"q\" (no script or native menu method found); no ClearMenu before",
+        "P.1.2, line 1: choice, string 41 -> \"B\" (a member of this name has no body, line 1; BMT's reader keeps no method of it); no ClearMenu before",
+        "P.1.3, line 1: choice, string 41 -> \"F\" (a field of this name, line 1; BMT's reader keeps no method of it); no ClearMenu before",
         "P.1.4, line 1: choice, string 41 -> <x>; no ClearMenu before"
     ];
 
     private static readonly string[] UnfinishedLines =
     [
         "P (line 1):",
-        "    > \"Leave.\" -> \"U\" (a member of this name is unfinished; BMT's reader keeps no method of it)"
+        "    > \"Leave.\" -> \"U\" (a member of this name is unfinished, line 1; BMT's reader keeps no method of it)"
     ];
 
     private static readonly string[] CaseLines =
@@ -752,6 +752,28 @@ public sealed class ShadowkeyMenuRecordsTests : IDisposable
         }
 
         return next == expected.Length;
+    }
+
+    [Fact]
+    public void ExactInitAlsoControlsOpenerNamingAndBothTargetLists()
+    {
+        var token = TestContext.Current.CancellationToken;
+        using var install = new MemoryGameFileSystem("test",
+            ("lower.s", Encoding.Latin1.GetBytes("{ init[ () { SetName(20); } ] Use[ () { OpenMenu(\"page\"); } ] }")),
+            ("shadow.s", Encoding.Latin1.GetBytes("{ Init[ 1 ] Init[ () { SetName(30); } ] Use[ () { OpenMenu(\"page\"); } ] }")),
+            ("exact.s", Encoding.Latin1.GetBytes("{ Init[ () { SetName(40); } ] Use[ () { OpenMenu(\"page\"); } ] }")),
+            ("page.s", Encoding.Latin1.GetBytes("{ P[ () { AddMenuItem(1,\"CreateMenu\"); AddMenuItem(1,\"GetOpener\"); } ]\nCreateMenu[ () { } ] }")));
+        var page = ByScript(ShadowkeyMenuRecords.Build(Context(install, FixtureEntries(), token), token), "page.s");
+        var names = LinesOf(page, "OpenerNames");
+        Assert.Contains(names, line => line.Contains("lower.s", StringComparison.Ordinal) && line.Contains("no Init", StringComparison.Ordinal));
+        Assert.Contains(names, line => line.Contains("shadow.s", StringComparison.Ordinal) && line.Contains("no Init", StringComparison.Ordinal));
+        Assert.Contains(names, line => line.Contains("exact.s", StringComparison.Ordinal) && line.Contains("40", StringComparison.Ordinal));
+        foreach (var key in new[] { "Lines", "Items" })
+        {
+            Assert.Contains(LinesOf(page, key), line => line.Contains(
+                "\"CreateMenu\" (registered-screen method; script member on ordinary menu, line 2)", StringComparison.Ordinal));
+            Assert.Contains(LinesOf(page, key), line => line.Contains("\"GetOpener\" (menu method)", StringComparison.Ordinal));
+        }
     }
 
     /// <summary>The menu context of an in-memory install: every script parsed and cut by the script records' build.</summary>

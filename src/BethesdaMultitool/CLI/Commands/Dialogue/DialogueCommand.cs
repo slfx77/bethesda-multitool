@@ -7,7 +7,9 @@ using System.Globalization;
 using System.Runtime.CompilerServices;
 using BethesdaMultitool.Core.EsmView.Dialogue;
 using BethesdaMultitool.Core.Formats.Esm.Models;
+using BethesdaMultitool.Core.Formats.Esm.Models.Dialogue;
 using BethesdaMultitool.Core.Formats.Esm.Models.Records.Quest;
+using BethesdaMultitool.Core.Formats.Esm.Parsing.Handlers;
 using BethesdaMultitool.Core.Formats.Esm.Presentation;
 using BethesdaMultitool.Core.Formats.Esm.Presentation.Tes3;
 using BethesdaMultitool.Core.Formats.Esm.Subrecords.Vmad;
@@ -143,6 +145,34 @@ public static class DialogueCommand
         }
 
         return (merged.Records, new Dictionary<uint, string>(merged.Records.FormIdToEditorId));
+    }
+
+    internal static Dictionary<uint, string> DialogueNames(RecordCollection records, Dictionary<uint, string> fileNames,
+        bool includeDisplayNames = false)
+    {
+        var names = new Dictionary<uint, string>(fileNames);
+        foreach (var (id, name) in records.FormIdToEditorId)
+        {
+            names.TryAdd(id, name);
+        }
+        if (records.Game == BethesdaGame.Starfield)
+        {
+            foreach (var (id, name) in records.FormIdToDisplayName)
+            {
+                if (!string.IsNullOrWhiteSpace(name))
+                {
+                    names[id] = name;
+                }
+            }
+        }
+        else if (includeDisplayNames)
+        {
+            foreach (var (id, name) in records.FormIdToDisplayName)
+            {
+                names.TryAdd(id, name);
+            }
+        }
+        return names;
     }
 
     internal static string FormatPct(int count, int total)
@@ -347,14 +377,19 @@ public static class DialogueCommand
         AnsiConsole.WriteLine();
 
         // Topic details
+        if (result.Game == BethesdaGame.Starfield)
+        {
+            formIdMap = DialogueNames(result, formIdMap);
+        }
         AnsiConsole.Write(BuildTopicTable(topic, formIdMap));
         AnsiConsole.WriteLine();
 
         // Child INFO records
         var childInfos = result.Dialogues
             .Where(d => d.TopicFormId == formId)
-            .OrderBy(d => d.InfoIndex)
             .ToList();
+        DialogueInfoOrder.Sort(childInfos, topic.StarfieldInfoOrder);
+        var sharedTargets = StarfieldSharedResponses.Index(result, childInfos);
 
         if (childInfos.Count == 0)
         {
@@ -399,7 +434,7 @@ public static class DialogueCommand
             var infoTable = new Table().Border(TableBorder.Simple).HideHeaders();
             infoTable.AddColumn("Property");
             infoTable.AddColumn("Value");
-            AddInfoRecordRows(infoTable, info, result.Game, formIdMap);
+            AddInfoRecordRows(infoTable, info, result.Game, formIdMap, sharedTargets);
 
             var responseWhen = whenContext is null
                 ? ResponseWhen.None
@@ -487,6 +522,14 @@ public static class DialogueCommand
         detailTable.AddRow("Display Name", DialogueCliMarkup.Literal(topic.FullName ?? "(none)"));
         detailTable.AddRow("Type", DialogueCliMarkup.Literal(topic.TopicTypeName));
         detailTable.AddRow("Flags", DialogueCliMarkup.TopicFlags(topic));
+        if (topic.StarfieldSubtype is { } subtype)
+        {
+            detailTable.AddRow("Subtype (DATA)", subtype.ToString(CultureInfo.InvariantCulture));
+            if (topic.Subtype4CC is { } signature)
+            {
+                detailTable.AddRow("Subtype (SNAM)", DialogueCliMarkup.Literal(signature));
+            }
+        }
         detailTable.AddRow("Speaker",
             topic.SpeakerFormId is > 0 ? FormRefCell(topic.SpeakerFormId.Value, formIdMap) : "(none)");
         detailTable.AddRow("Quest",
@@ -508,7 +551,7 @@ public static class DialogueCommand
     /// <param name="game">The game whose stored flag words are printed.</param>
     /// <param name="formIdMap">Names by FormID for the speaker and sound cells.</param>
     internal static void AddInfoRecordRows(Table infoTable, DialogueRecord info, BethesdaGame game,
-        Dictionary<uint, string> formIdMap)
+        Dictionary<uint, string> formIdMap, IReadOnlyDictionary<uint, DialogueRecord>? sharedTargets = null)
     {
         infoTable.AddRow("FormID", $"0x{info.FormId:X8}");
         infoTable.AddRow("EditorID", DialogueCliMarkup.Literal(info.EditorId ?? "(none)"));
@@ -526,6 +569,35 @@ public static class DialogueCommand
         if (FlagWords(info, game) is { Count: > 0 } flagWords)
         {
             infoTable.AddRow("Flags", Markup.Escape(string.Join(", ", flagWords)));
+        }
+
+        if (game == BethesdaGame.Starfield)
+        {
+            if (info.SharedInfoFormId is > 0)
+            {
+                infoTable.AddRow("Shared INFO (DNAM)", $"0x{info.SharedInfoFormId.Value:X8}");
+            }
+
+            if (info.Starfield is { } native)
+            {
+                foreach (var row in DialogueRecordDetailBuilder.StarfieldInfoRows(native))
+                {
+                    infoTable.AddRow(row.Label, DialogueCliMarkup.Literal(row.Value));
+                }
+            }
+
+            var responses = StarfieldSharedResponses.For(info, sharedTargets);
+            for (var i = 0; i < responses.Count; i++)
+            {
+                var response = responses[i];
+                infoTable.AddRow($"Response #{i + 1}", DialogueCliMarkup.Literal(response.Text ?? "(empty)"));
+                foreach (var row in DialogueRecordDetailBuilder.StarfieldResponseRows(response,
+                             id => formIdMap.GetValueOrDefault(id, "?")))
+                {
+                    infoTable.AddRow(row.Label, DialogueCliMarkup.Literal(row.Value));
+                }
+            }
+            return;
         }
 
         foreach (var resp in info.Responses)

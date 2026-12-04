@@ -64,6 +64,7 @@ internal sealed class NifConversionState
 
     internal Dictionary<int, int> SkyrimXboxGeometryToPacked { get; } = [];
     internal HashSet<int> SkyrimXboxShapeBlocks { get; } = [];
+    internal Dictionary<int, NifSkinPartitionExpander.SkinPartitionData> SkyrimXboxGlobalPartitions { get; } = [];
 
     public NifConversionState()
     {
@@ -107,6 +108,7 @@ internal sealed class NifConversionState
         OriginalStringCount = 0;
         SkyrimXboxGeometryToPacked.Clear();
         SkyrimXboxShapeBlocks.Clear();
+        SkyrimXboxGlobalPartitions.Clear();
     }
 
     /// <summary>

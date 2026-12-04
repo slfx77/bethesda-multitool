@@ -3,7 +3,7 @@ using System.Text;
 namespace BethesdaMultitool.Core.Formats.Travels.Shadowkey;
 
 /// <summary>
-///     BMT's rule for the script a menu name names (the game's rule is not read): every run of backslashes and slashes
+///     BMT's source-reference rule for the script a menu name names: every run of backslashes and slashes
 ///     becomes one backslash; then <see cref="ShadowkeyScriptFiles.Normalize" /> (slash to backslash, ASCII letters to
 ///     lower case); then ".s" is appended unless the result ends in ".s"; the key is looked up in the install's script
 ///     index. Measured with this rule on retail (2026-11-17): 941 of 942 OpenMenu literals name a file; the one that
@@ -26,6 +26,13 @@ internal static class ShadowkeyMenuNames
     public static string KeyOf(string nameAsRead)
     {
         ArgumentNullException.ThrowIfNull(nameAsRead);
+        var key = InstallKey(nameAsRead);
+        return key.EndsWith(".s", StringComparison.Ordinal) ? key : key + ".s";
+    }
+
+    /// <summary>The lookup spelling for this installation, without guessing a loader suffix or a device result.</summary>
+    internal static string InstallKey(string nameAsRead)
+    {
         var builder = new StringBuilder(nameAsRead.Length + 2);
         var inSeparators = false;
         foreach (var c in nameAsRead)
@@ -45,8 +52,63 @@ internal static class ShadowkeyMenuNames
             builder.Append(c);
         }
 
-        var key = ShadowkeyScriptFiles.Normalize(builder.ToString());
-        return key.EndsWith(".s", StringComparison.Ordinal) ? key : key + ".s";
+        return ShadowkeyScriptFiles.Normalize(builder.ToString());
+    }
+
+    /// <summary>The retail loader appends its extension to the decoded name, including a name already ending in .s.</summary>
+    internal static string RequestedPath(string decodedName) => decodedName + ".s";
+
+    /// <summary>The ordinary Back request uses the last backslash, followed by the first dot of the filename.</summary>
+    internal static string BackName(string storedPath)
+    {
+        var stem = storedPath.AsSpan(storedPath.LastIndexOf('\\') + 1);
+        var dot = stem.IndexOf('.');
+        return string.Concat(dot < 0 ? stem : stem[..dot], "Back");
+    }
+
+    /// <summary>Decode one complete quoted source token through the outer member reader, then the method lexer.</summary>
+    internal static string? DecodeStoredName(ReadOnlySpan<char> raw)
+    {
+        if (raw.Length < 2 || raw[0] != '"' || raw[^1] != '"')
+        {
+            return null;
+        }
+
+        var member = new StringBuilder(raw.Length);
+        for (var i = 0; i < raw.Length; i++)
+        {
+            if (raw[i] == '\\')
+            {
+                // The required closing quote guarantees another source character.
+                i++;
+            }
+
+            member.Append(raw[i]);
+        }
+
+        var decoded = new StringBuilder(member.Length);
+        for (var i = 1; i < member.Length; i++)
+        {
+            var c = member[i];
+            if (c == '"')
+            {
+                return i == member.Length - 1 ? decoded.ToString() : null;
+            }
+
+            if (c == '\\')
+            {
+                if (++i >= member.Length)
+                {
+                    return null;
+                }
+
+                c = member[i] switch { 'n' => '\n', 't' => '\t', var escaped => escaped };
+            }
+
+            decoded.Append(c);
+        }
+
+        return null;
     }
 
     /// <summary>The key when a script has it, else null.</summary>

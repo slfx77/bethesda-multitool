@@ -1,4 +1,6 @@
 using BethesdaMultitool.CLI.Commands.Dialogue;
+using BethesdaMultitool.Core.EsmView.Dialogue;
+using BethesdaMultitool.Core.Formats.Esm.Models;
 using BethesdaMultitool.Core.Formats.Esm.Models.Dialogue;
 using BethesdaMultitool.Core.Formats.Esm.Models.Records.Quest;
 using BethesdaMultitool.Core.Games;
@@ -220,6 +222,59 @@ public sealed class DialogueCliMarkupTests
         Assert.True(result.ExitCode == 0, result.Describe());
         Assert.Contains(expected, result.StandardOutput + result.StandardError, StringComparison.Ordinal);
         Assert.DoesNotContain("Unhandled exception", result.StandardError, StringComparison.Ordinal);
+    }
+
+    [Fact]
+    public void StarfieldTopicAndInfo_RenderNativeFieldsAndSharedText()
+    {
+        var topic = new DialogTopicRecord { TopicType = 2, StarfieldSubtype = 42, Subtype4CC = "SCEN", TopicFlags = 3 };
+        var rendered = Render(DialogueCommand.BuildTopicTable(topic, []));
+        Assert.Contains("Scene", rendered, StringComparison.Ordinal);
+        Assert.Contains("SCEN", rendered, StringComparison.Ordinal);
+        Assert.Contains("0x03", rendered, StringComparison.Ordinal);
+        Assert.DoesNotContain("Rumors", rendered, StringComparison.Ordinal);
+
+        var owner = new DialogueRecord { FormId = 101, SharedInfoFormId = 202 };
+        var source = new DialogueRecord
+        {
+            FormId = 202,
+            Responses = [new DialogueResponse { Text = "A [stored] line", Starfield = new(0x44, 0xB000, 0.5f) }]
+        };
+        var records = new RecordCollection { Game = BethesdaGame.Starfield, Dialogues = [source, owner] };
+        var targets = StarfieldSharedResponses.Index(records, [owner]);
+        var table = TwoColumns(TableBorder.Simple);
+        DialogueCommand.AddInfoRecordRows(table, owner, records.Game, new() { [0x44] = "[Emotion]" }, targets);
+        rendered = Render(table);
+        Assert.Contains("Shared INFO (DNAM)", rendered, StringComparison.Ordinal);
+        Assert.Contains("0x000000CA", rendered, StringComparison.Ordinal);
+        Assert.Contains("Response #1", rendered, StringComparison.Ordinal);
+        Assert.Contains("A [stored] line", rendered, StringComparison.Ordinal);
+        Assert.Contains("[Emotion] (0x00000044)", rendered, StringComparison.Ordinal);
+        Assert.Contains("0x0000B000", rendered, StringComparison.Ordinal);
+        Assert.Empty(owner.Responses);
+
+        var rows = DialogueRecordDetailBuilder.BuildRecordDetailRows(source, null, id => "emotion", id => "speaker",
+            game: BethesdaGame.Starfield);
+        Assert.Contains(rows, row => row.Label == "Response Emotion Keyword" && row.LinkFormId == 0x44);
+        Assert.Contains(rows, row => row.Label == "Response WEM File ID" && row.LinkFormId is null);
+        Assert.DoesNotContain(rows, row => row.Label is "Response Emotion" or "Response Number");
+    }
+
+    [Fact]
+    public void StarfieldNpc_FindsLocalizedNameAndEditorId()
+    {
+        var records = new RecordCollection
+        {
+            Game = BethesdaGame.Starfield,
+            FormIdToEditorId = new() { [2] = "CF_HuanDaiyu", [3] = "FallbackNpc" },
+            FormIdToDisplayName = new() { [2] = "Huan Daiyu", [3] = "" }
+        };
+        var names = DialogueCommand.DialogueNames(records, new() { [2] = "CF_HuanDaiyu" });
+        Assert.Equal("Huan Daiyu", names[2]);
+        Assert.Equal("FallbackNpc", names[3]);
+        Assert.True(DialogueTreeCommand.SpeakerMatches(2, "n dai", names, records));
+        Assert.True(DialogueTreeCommand.SpeakerMatches(2, "cf_huan", names, records));
+        Assert.False(DialogueTreeCommand.SpeakerMatches(4, "Huan", names, records));
     }
 
     private static Table TwoColumns(TableBorder border)

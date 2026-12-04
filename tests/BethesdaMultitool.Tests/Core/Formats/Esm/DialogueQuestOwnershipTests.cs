@@ -23,11 +23,15 @@ public sealed class DialogueQuestOwnershipTests
     [InlineData(BethesdaGame.FalloutNewVegas, null)]
     [InlineData(BethesdaGame.Fallout3, null)]
     [InlineData(BethesdaGame.Oblivion, null)]
-    [InlineData(BethesdaGame.Starfield, null)]
+    [InlineData(BethesdaGame.Starfield, TopicQuest)]
     public void TopicQuestFor_returns_the_topics_quest_only_for_lines_without_their_own(BethesdaGame game,
         uint? expected)
     {
         var topic = Topic();
+        var topics = new Dictionary<uint, DialogTopicRecord> { [TopicId] = topic.Topic! };
+        Assert.Equal(expected, DialogueQuestOwnership.EffectiveQuest(Record(7, TopicId, null), topics, game));
+        Assert.Equal(OwnQuest, DialogueQuestOwnership.EffectiveQuest(Record(7, TopicId, OwnQuest), topics, game));
+        Assert.Null(DialogueQuestOwnership.EffectiveQuest(Record(9, 0x999, null), topics, game));
 
         Assert.Equal(expected, DialogueQuestOwnership.TopicQuestFor(Record(7, TopicId, null), topic, game));
         // A line of another topic, and a line with a quest of its own, take nothing from this topic.

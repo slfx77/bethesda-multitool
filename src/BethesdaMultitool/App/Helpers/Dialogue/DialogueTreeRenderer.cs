@@ -458,51 +458,55 @@ internal static class DialogueTreeRenderer
     ///     button navigates (its Click goes on), so its display text takes App.xaml's AppReplyTextStyle, the app's
     ///     link color and a link's underline (P19: link color only on what navigates, and never color alone); the
     ///     button keeps its hover fill and focus. A Fallout choice's <paramref name="words" /> (its Intelligence gate
-    ///     and short condition, or "candidate") follow the text in the same Caption word.
+    ///     and short condition, or "candidate") follow the text in the same Caption word. Each part takes its own
+    ///     column, the text's star-sized and every word's Auto, so a long text wraps inside the button and the words
+    ///     after it stay drawn (look 147's A3: in build 87's horizontal StackPanel the text had unbounded width, so a
+    ///     long Van Buren reply ran past the pane's edge and its "opens N8" or "When: RC2_N2" was cut off).
     /// </summary>
-    public static StackPanel BuildChoiceContent(
+    public static Grid BuildChoiceContent(
         string displayText, bool isVisited, IStringCatalog strings,
         string? challengeOutcome = null, string? speechChallengeDifficulty = null,
         bool isGoodbyeTopic = false, bool hasNoInfo = false, string? words = null)
     {
         ArgumentNullException.ThrowIfNull(strings);
-        var contentPanel = new StackPanel { Orientation = Orientation.Horizontal, Spacing = 6 };
+        var content = new Grid { ColumnSpacing = 6 };
         if (challengeOutcome != null)
         {
-            contentPanel.Children.Add(Word(challengeOutcome));
+            AddChoiceCell(content, Word(challengeOutcome), GridLength.Auto);
         }
 
         if (speechChallengeDifficulty != null)
         {
-            contentPanel.Children.Add(Word(strings.Format("Dialogue_Flag_Speech", speechChallengeDifficulty)));
+            AddChoiceCell(content, Word(strings.Format("Dialogue_Flag_Speech", speechChallengeDifficulty)),
+                GridLength.Auto);
         }
 
         if (isVisited)
         {
-            contentPanel.Children.Add(Word(strings.GetString("Dialogue_Choice_Visited")));
+            AddChoiceCell(content, Word(strings.GetString("Dialogue_Choice_Visited")), GridLength.Auto);
         }
 
         if (hasNoInfo)
         {
-            contentPanel.Children.Add(Word(strings.GetString("Dialogue_Choice_NoInfo")));
+            AddChoiceCell(content, Word(strings.GetString("Dialogue_Choice_NoInfo")), GridLength.Auto);
         }
 
         var textBlock = Body(displayText);
         textBlock.Style = TextStyle("AppReplyTextStyle");
         textBlock.VerticalAlignment = VerticalAlignment.Center;
-        contentPanel.Children.Add(textBlock);
+        AddChoiceCell(content, textBlock, new GridLength(1, GridUnitType.Star));
 
         if (isGoodbyeTopic)
         {
-            contentPanel.Children.Add(Word(strings.GetString("Dialogue_Choice_EndsConversation")));
+            AddChoiceCell(content, Word(strings.GetString("Dialogue_Choice_EndsConversation")), GridLength.Auto);
         }
 
         if (words is not null)
         {
-            contentPanel.Children.Add(Word(words));
+            AddChoiceCell(content, Word(words), GridLength.Auto);
         }
 
-        return contentPanel;
+        return content;
     }
 
     /// <summary>
@@ -701,6 +705,17 @@ internal static class DialogueTreeRenderer
 
         entry.Children.Add(words);
         return entry;
+    }
+
+    /// <summary>
+    ///     Puts <paramref name="cell" /> in a new last column of a choice's <paramref name="content" />,
+    ///     <paramref name="width" /> wide.
+    /// </summary>
+    private static void AddChoiceCell(Grid content, FrameworkElement cell, GridLength width)
+    {
+        content.ColumnDefinitions.Add(new ColumnDefinition { Width = width });
+        Grid.SetColumn(cell, content.ColumnDefinitions.Count - 1);
+        content.Children.Add(cell);
     }
 
     private static TextBlock Word(string text)

@@ -42,6 +42,34 @@ public sealed class NifSkyrimXboxSharedVertexTests
         }
     }
 
+    [Theory]
+    [InlineData(false)]
+    [InlineData(true)]
+    public void SharedVertexWithIdenticalWeightsMustAlsoHaveIdenticalTextureCoordinates(bool conflictingUv)
+    {
+        var skin = new NifSkinPartitionExpander.SkinPartitionData
+        {
+            NumPartitions = 2,
+            Partitions = [Partition([0]), Partition([0])]
+        };
+        var packed = new PackedGeometryData
+        {
+            NumVertices = 2,
+            BoneIndices = new byte[8],
+            BoneWeights = [1, 0, 0, 0, 1, 0, 0, 0],
+            UVs = [.25f, .75f, .25f, conflictingUv ? .5f : .75f]
+        };
+        if (conflictingUv)
+        {
+            var error = Assert.Throws<InvalidDataException>(() => NifDiscovery.ValidateSkyrimPalette(skin, packed));
+            Assert.Contains("attributes for shared vertex 1733", error.Message, StringComparison.Ordinal);
+        }
+        else
+        {
+            NifDiscovery.ValidateSkyrimPalette(skin, packed);
+        }
+    }
+
     private static NifSkinPartitionExpander.PartitionInfo Partition(ushort[] palette) => new()
     {
         NumVertices = 1,

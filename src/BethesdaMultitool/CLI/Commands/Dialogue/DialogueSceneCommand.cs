@@ -4,6 +4,7 @@ using BethesdaMultitool.Core.EsmView.Dialogue;
 using BethesdaMultitool.Core.Formats.Esm.Models;
 using BethesdaMultitool.Core.Formats.Esm.Models.Dialogue.Scenes;
 using BethesdaMultitool.Core.Formats.Esm.Models.Records.Quest;
+using BethesdaMultitool.Core.Formats.Esm.Parsing.Handlers;
 using BethesdaMultitool.Core.Formats.Esm.Script;
 using BethesdaMultitool.Core.Formats.Esm.Script.Conditions;
 using BethesdaMultitool.Core.Games.Sources;
@@ -20,7 +21,7 @@ namespace BethesdaMultitool.CLI.Commands.Dialogue;
 ///     no condition (every condition is Unknown until TESCondition::IsTrue is read for Fallout 4).
 ///     <para>
 ///         Plain lines, not a bordered table, so a line is the same at every console width and a test can pin it.
-///         Any game other than Fallout 4 is refused with one line: no other game's scenes are read.
+///         Starfield lists its stored aliases, phase ranges, topics and variable player choices.
 ///     </para>
 ///     <para>
 ///         Not read, and printed as such: the order of actions that start in one phase ("At the same time; order not
@@ -116,7 +117,7 @@ internal static class DialogueSceneCommand
         ArgumentNullException.ThrowIfNull(records);
         ArgumentNullException.ThrowIfNull(sceneArgument);
         found = false;
-        if (records.Game != BethesdaGame.Fallout4)
+        if (records.Game is not (BethesdaGame.Fallout4 or BethesdaGame.Starfield))
         {
             return
             [
@@ -146,25 +147,32 @@ internal static class DialogueSceneCommand
         private readonly RecordCollection _records;
         private readonly Dictionary<uint, SceneRecord> _scenes = [];
         private readonly Dictionary<uint, DialogTopicRecord> _topics = [];
-        private readonly ScriptFunctionSet _functions = ScriptFunctionTables.For(BethesdaGame.Fallout4);
+        private readonly ScriptFunctionSet _functions;
 
         internal SceneTable(RecordCollection records)
         {
             _records = records;
+            _functions = ScriptFunctionTables.For(records.Game);
             foreach (var info in records.Dialogues)
             {
                 _infos.TryAdd(info.FormId, info);
             }
 
-            foreach (var group in records.Dialogues.Where(info => info.TopicFormId is > 0)
-                         .GroupBy(info => info.TopicFormId!.Value))
-            {
-                _infosByTopic[group.Key] = [.. group.OrderBy(info => info.InfoIndex)];
-            }
-
             foreach (var topic in records.DialogTopics)
             {
                 _topics.TryAdd(topic.FormId, topic);
+            }
+
+            foreach (var group in records.Dialogues.Where(info => info.TopicFormId is > 0)
+                         .GroupBy(info => info.TopicFormId!.Value))
+            {
+                var infos = group.ToList();
+                var order = records.Game == BethesdaGame.Starfield
+                    ? _topics.GetValueOrDefault(group.Key)?.StarfieldInfoOrder
+                    : null;
+                DialogueInfoOrder.Sort(infos, order);
+
+                _infosByTopic[group.Key] = infos;
             }
 
             foreach (var scene in records.Scenes)
@@ -195,9 +203,14 @@ internal static class DialogueSceneCommand
 
             header += $"  FNAM 0x{scene.Flags:X}";
             var lines = new List<string> { header };
+            foreach (var actor in scene.Actors)
+            {
+                lines.Add($"Actor alias {actor.AliasId} {actor.AliasName}  LNAM {actor.Flags:X}  DNAM {actor.BehaviourFlags:X}");
+            }
+
             foreach (var phase in scene.Phases)
             {
-                var heading = phase.IsWalkAway
+                var heading = _records.Game == BethesdaGame.Fallout4 && phase.IsWalkAway
                     ? $"If the player walks away (phase {phase.Index})"
                     : $"Phase {phase.Index}";
                 if (phase.Name is { Length: > 0 } name)
@@ -217,7 +230,7 @@ internal static class DialogueSceneCommand
                 }
 
                 var starting = scene.Actions.Where(action => (action.StartPhase ?? 0) == (uint)phase.Index).ToList();
-                if (starting.Count(IsSpeaking) >= 2)
+                if (_records.Game == BethesdaGame.Fallout4 && starting.Count(IsSpeaking) >= 2)
                 {
                     lines.Add("  " + SameTimeLine);
                 }
@@ -281,8 +294,82 @@ internal static class DialogueSceneCommand
             return text is "-0" or "" ? "0" : text;
         }
 
+        private List<string> StarfieldActionLines(SceneAction action)
+        {
+            var lines = new List<string>
+            {
+                $"  Action {action.StoredIndex} {action.Type} ({action.StoredType}), alias {action.AliasId} {action.AliasName}, phases {action.StartPhase}..{action.EndPhase}"
+            };
+            if (action.TopicFormId is { } topic)
+            {
+                AppendStarfieldTopic(lines, "Topic", topic);
+            }
+
+            for (var index = 0; index < action.StarfieldChoices.Count; index++)
+            {
+                var choice = action.StarfieldChoices[index];
+                lines.Add($"    Choice {index + 1}");
+                AppendStarfieldTopic(lines, "Player", choice.PlayerTopicFormId);
+                AppendStarfieldTopic(lines, "NPC", choice.NpcTopicFormId);
+                if (choice.PlayerSubtypeFormId is { } playerSubtype)
+                {
+                    lines.Add($"      Player subtype {playerSubtype:X8}");
+                }
+
+                if (choice.NpcSubtypeFormId is { } npcSubtype)
+                {
+                    lines.Add($"      NPC subtype {npcSubtype:X8}");
+                }
+
+                if (choice.StartSceneFormId is { } target)
+                {
+                    var phase = choice.PhaseIndex is { } number ? $"  phase {number}" : "";
+                    var name = string.IsNullOrEmpty(choice.PhaseName) ? "" : $"  {choice.PhaseName}";
+                    lines.Add($"      Linked scene {SceneName(target)}{phase}{name}");
+                }
+            }
+
+            foreach (var linked in action.StartSceneFormIds)
+            {
+                lines.Add($"    Linked scene {SceneName(linked)}");
+            }
+
+            return lines;
+        }
+
+        private void AppendStarfieldTopic(List<string> lines, string role, uint? topic)
+        {
+            if (topic is not { } id)
+            {
+                lines.Add($"      {role} (no topic)");
+                return;
+            }
+
+            var model = _topics.GetValueOrDefault(id);
+            lines.Add($"      {role} {id:X8} {model?.FullName ?? model?.EditorId}");
+            foreach (var info in TopicInfos(id))
+            {
+                var (words, source) = Words(info, 0);
+                lines.Add($"        INFO {info.FormId:X8} {words}{source}");
+                if (info.PromptText is { Length: > 0 } prompt)
+                {
+                    lines.Add($"          Prompt {prompt}");
+                }
+
+                if (info.Conditions.Count > 0)
+                {
+                    lines.Add($"          Conditions {ConditionsText(info.Conditions)}");
+                }
+            }
+        }
+
         private List<string> ActionLines(SceneRecord scene, SceneAction action)
         {
+            if (_records.Game == BethesdaGame.Starfield)
+            {
+                return StarfieldActionLines(action);
+            }
+
             var end = action.EndPhase ?? action.StartPhase ?? 0;
             var next = NextPhaseText(scene, end);
             switch (action.Type)
@@ -644,10 +731,10 @@ internal static class DialogueSceneCommand
         ///     condition's type byte, Run On and parameter #1), else (a FormID, or not classified) its eight hex
         ///     digits.
         /// </summary>
-        private static string Parameter(DialogueCondition condition, int index)
+        private string Parameter(DialogueCondition condition, int index)
         {
             var value = index == 0 ? condition.Parameter1 : condition.Parameter2;
-            var numeric = ConditionFunctionTable.For(BethesdaGame.Fallout4).TryClassifyParam(condition.FunctionIndex,
+            var numeric = ConditionFunctionTable.For(_records.Game).TryClassifyParam(condition.FunctionIndex,
                 index, condition.Type, condition.RunOn, condition.Parameter1, out var kind) &&
                 kind == ConditionParamKind.Numeric;
             return numeric ? unchecked((int)value).ToString(CultureInfo.InvariantCulture) : value.ToString("X8",

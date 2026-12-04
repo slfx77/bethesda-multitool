@@ -104,7 +104,7 @@ public class ArenaHaggleTextTests
     {
         var rows = NumberedRows(75);
 
-        Assert.Throws<InvalidDataException>(() => ArenaHaggleText.Parse(ArenaHaggleKind.Tavern, rows[..^1]));
+        Assert.Throws<InvalidDataException>(() => ArenaHaggleText.Parse(ArenaHaggleKind.Tavern, rows.AsSpan(..^1)));
         Assert.Throws<InvalidDataException>(() => ArenaHaggleText.Parse(ArenaHaggleKind.Tavern, [.. rows, 1]));
         Assert.Throws<InvalidDataException>(() => ArenaHaggleText.Parse(ArenaHaggleKind.Tavern, [.. rows, 0]));
         Assert.Throws<InvalidDataException>(() => ArenaHaggleText.Parse(ArenaHaggleKind.Tavern, []));

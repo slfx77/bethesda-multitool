@@ -1,5 +1,6 @@
 using System.CommandLine;
 using BethesdaMultitool.Core.EsmView.Dialogue;
+using BethesdaMultitool.Core.Games;
 using Spectre.Console;
 
 namespace BethesdaMultitool.CLI.Commands.Dialogue;
@@ -44,6 +45,10 @@ internal static class DialogueStatsCommand
         }
 
         var (result, formIdMap) = loaded.Value;
+        if (result.Game == BethesdaGame.Starfield)
+        {
+            formIdMap = DialogueCommand.DialogueNames(result, formIdMap);
+        }
 
         AnsiConsole.WriteLine();
         AnsiConsole.Write(new Rule("[blue]Dialogue Parse Statistics[/]").LeftJustified());
@@ -65,8 +70,13 @@ internal static class DialogueStatsCommand
         var linkedToTopic = result.Dialogues.Count(d => d.TopicFormId is > 0);
         var unlinked = result.Dialogues.Count - linkedToTopic;
         var withSpeaker = result.Dialogues.Count(d => d.SpeakerFormId is > 0);
-        var withQuest = result.Dialogues.Count(d => d.QuestFormId is > 0);
-        var withResponses = result.Dialogues.Count(d => d.Responses.Count > 0);
+        var questTopics = result.Game == BethesdaGame.Starfield
+            ? result.DialogTopics.Where(t => t.QuestFormId is > 0).Select(t => t.FormId).ToHashSet() : null;
+        var withQuest = result.Dialogues.Count(d => d.QuestFormId is > 0 ||
+            d.TopicFormId is { } parent && questTopics?.Contains(parent) == true);
+        var withResponses = result.Game == BethesdaGame.Starfield
+            ? result.Dialogues.Count(d => d.Responses.Any(response => !string.IsNullOrEmpty(response.Text)))
+            : result.Dialogues.Count(d => d.Responses.Count > 0);
 
         var linkTable = new Table().Border(TableBorder.Rounded);
         linkTable.AddColumn("INFO Linking");
@@ -108,7 +118,7 @@ internal static class DialogueStatsCommand
         linkTable.AddRow("[dim]Generic / unattributed[/]", $"{genericLines:N0}",
             DialogueCommand.FormatPct(genericLines, total));
         linkTable.AddRow("With quest", $"{withQuest:N0}", DialogueCommand.FormatPct(withQuest, total));
-        linkTable.AddRow("With response text", $"{withResponses:N0}",
+        linkTable.AddRow(result.Game == BethesdaGame.Starfield ? "With own response text" : "With response text", $"{withResponses:N0}",
             DialogueCommand.FormatPct(withResponses, total));
 
         AnsiConsole.Write(linkTable);

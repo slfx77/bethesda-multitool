@@ -2,6 +2,7 @@ using System.Buffers.Binary;
 using System.Runtime.InteropServices;
 using BethesdaMultitool.Core.Formats.Audio;
 using BethesdaMultitool.Core.Formats.Interplay;
+using BethesdaMultitool.Core.Formats.Xma;
 
 namespace BethesdaMultitool.Core.AssetBrowse;
 
@@ -52,6 +53,13 @@ internal static class AssetAudioSource
     // The largest measured PSP song is 4,656,912 bytes (2007-04-27 ATMOSPHERE_04.RWS).
     internal const int RwsPreviewBudget = 8 * 1024 * 1024;
 
+    // Separate budgets for the selected compressed member and its decoded preview.
+    internal const int XmaPreviewBudget = 64 * 1024 * 1024;
+    private const int XmaDecodedBudget = 256 * 1024 * 1024;
+
+    internal static bool IsXma(string path) =>
+        Path.GetExtension(path).Equals(".xma", StringComparison.OrdinalIgnoreCase);
+
     internal static bool IsRws(string path) => Path.GetExtension(path).Equals(".rws", StringComparison.OrdinalIgnoreCase);
 
     /// <summary>Containers the platform player opens directly, so no conversion is needed.</summary>
@@ -72,35 +80,40 @@ internal static class AssetAudioSource
         var extension = Path.GetExtension(node.Name);
         return extension.Equals(".voc", StringComparison.OrdinalIgnoreCase)
                || extension.Equals(".acm", StringComparison.OrdinalIgnoreCase)
-               || IsRws(node.Name)
+               || IsRws(node.Name) || IsXma(node.Name)
                || PassThroughExtensions.Contains(extension, StringComparer.OrdinalIgnoreCase)
                || AssetMusicSource.IsSong(node);
     }
 
-    /// <summary>Prepares a native-playable sound off the UI thread, including PSP ATRAC3 music via FFmpeg.</summary>
+    /// <summary>Prepares a native-playable sound off the UI thread, including Xbox 360 XMA and PSP ATRAC3 via FFmpeg.</summary>
     internal static async Task<PlayableAudio?> LoadAsync(AssetBrowseSession session, AssetNode node,
         CancellationToken cancellationToken)
     {
         ArgumentNullException.ThrowIfNull(session);
         ArgumentNullException.ThrowIfNull(node);
         cancellationToken.ThrowIfCancellationRequested();
-        if (!IsRws(node.Name))
+        var xma = IsXma(node.Name);
+        if (!xma && !IsRws(node.Name))
             return await Task.Run(() => TryLoad(session, node, cancellationToken), cancellationToken).ConfigureAwait(false);
 
         if (!CanPlay(node))
             return null;
-        if (node.Size > RwsPreviewBudget)
-            throw new NotSupportedException($"The selected music file exceeds the {RwsPreviewBudget / (1024 * 1024)} MiB preview limit.");
+        var budget = xma ? XmaPreviewBudget : RwsPreviewBudget;
+        if (node.Size > budget)
+            throw new NotSupportedException(
+                $"The selected audio file exceeds the {budget / (1024 * 1024)} MiB preview limit.");
 
-        var read = await Task.Run(() => session.FileSystem.TryReadAllBytesBounded(node.VirtualPath, RwsPreviewBudget),
+        var read = await Task.Run(() => session.FileSystem.TryReadAllBytesBounded(node.VirtualPath, budget),
             cancellationToken).ConfigureAwait(false);
         cancellationToken.ThrowIfCancellationRequested();
         if (read is null || !string.Equals(read.Entry.Source, node.Source, StringComparison.Ordinal) ||
-            !Atrac3Wave.IsAtrac3(read.Data))
+            (xma ? !XmaWaveInput.TryRead(read.Data, out _) : !Atrac3Wave.IsAtrac3(read.Data)))
             return null;
 
-        // DecodeAsync returns WavWriter's canonical PCM16 output. Read its format without copying the audio.
-        var wave = await Atrac3Wave.DecodeAsync(read.Data, cancellationToken).ConfigureAwait(false);
+        // Both decoders return canonical PCM16 output. Read its format without copying the audio.
+        var wave = xma
+            ? await XmaWavConverter.DecodePcmAsync(read.Data, cancellationToken, XmaDecodedBudget).ConfigureAwait(false)
+            : await Atrac3Wave.DecodeAsync(read.Data, cancellationToken).ConfigureAwait(false);
         var channels = BinaryPrimitives.ReadUInt16LittleEndian(wave.AsSpan(22));
         var rate = BinaryPrimitives.ReadInt32LittleEndian(wave.AsSpan(24));
         return new PlayableAudio(wave, rate, 16, channels);
@@ -116,7 +129,7 @@ internal static class AssetAudioSource
         ArgumentNullException.ThrowIfNull(session);
         ArgumentNullException.ThrowIfNull(node);
 
-        if (!CanPlay(node) || IsRws(node.Name) || AssetMusicSource.IsSong(node))
+        if (!CanPlay(node) || IsRws(node.Name) || IsXma(node.Name) || AssetMusicSource.IsSong(node))
         {
             return null;
         }

@@ -102,6 +102,7 @@ internal sealed class RedguardSceneFlats
     private readonly IXnGineTextureCodec _codec;
     private readonly ModelReadContext _context;
     private readonly ClassicContainerFacts? _facts;
+    private readonly RedguardFxSceneBillboards? _hardware;
     private readonly ModelSourceItem _map;
     private readonly List<RedguardSceneFlat> _order = [];
 
@@ -111,8 +112,9 @@ internal sealed class RedguardSceneFlats
     /// <param name="codec">The scene-wide pixel codec (a conversion read only).</param>
     /// <param name="facts">The facts naming the map's ROB for the palette rule, or null when the ROB is unavailable.</param>
     /// <param name="cancellationToken">Cancels resolution and reads.</param>
+    /// <param name="hardware">The RGFX map's named images and draw settings, when using its FXART bank.</param>
     public RedguardSceneFlats(ModelSourceItem map, ModelReadContext context, IXnGineTextureCodec codec,
-        ClassicContainerFacts? facts, CancellationToken cancellationToken)
+        ClassicContainerFacts? facts, CancellationToken cancellationToken, RedguardFxSceneBillboards? hardware = null)
     {
         ArgumentNullException.ThrowIfNull(map);
         ArgumentNullException.ThrowIfNull(context);
@@ -121,6 +123,7 @@ internal sealed class RedguardSceneFlats
         _context = context;
         _codec = codec;
         _facts = facts;
+        _hardware = hardware;
         _cancellationToken = cancellationToken;
     }
 
@@ -148,7 +151,7 @@ internal sealed class RedguardSceneFlats
         var key = archive * 128 + record;
         if (!_byKey.TryGetValue(key, out var flat))
         {
-            flat = Load(archive, record);
+            flat = _hardware is null ? Load(archive, record) : _hardware.Read(archive, record, _cancellationToken);
             _byKey.Add(key, flat);
             _order.Add(flat);
         }
@@ -188,6 +191,11 @@ internal sealed class RedguardSceneFlats
     {
         var half = (float)((long)width * unitsPerTexel >> 1);
         var top = (float)((long)height * unitsPerTexel >> 1);
+        return CenteredQuad(half, top);
+    }
+
+    internal static SceneVertex[] CenteredQuad(float half, float top)
+    {
         var white = Vector4.One;
         return
         [

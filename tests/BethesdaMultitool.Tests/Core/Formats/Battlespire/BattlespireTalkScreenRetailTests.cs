@@ -110,6 +110,41 @@ public sealed class BattlespireTalkScreenRetailTests
         }
     }
 
+    /// <summary>The speaker hides the Scamp's clear parchment edge and preserves the wings over it in DSWAIT00 frame 7.</summary>
+    [Theory]
+    [InlineData("steam")]
+    [InlineData("cd")]
+    public void TheSpeakerCropsOnlyTheUnobscuredRim(string build)
+    {
+        var (_, data) = Install(build);
+        var token = TestContext.Current.CancellationToken;
+        using var screen = Screen(data);
+        var scamp = BattlespireTalkSchedule.Build(screen.Set("SK"), "SK1A11", TimeSpan.Zero, token);
+        var rest = new BattlespireSpeakerPicture(scamp).Rest;
+        var expected = scamp.Clips[0].Clip.ToBgra(0);
+        Assert.Equal(FirstFrame, Sha(expected));
+        Assert.Equal((320, 288), (rest.Width, rest.Height));
+        Array.Clear(expected, 282 * 320 * 4, 6 * 320 * 4);
+        Assert.Equal(expected, rest.PremultipliedBgra);
+
+        var winged = BattlespireTalkSchedule.Build(screen.Set("DS"), "DS", TimeSpan.FromSeconds(5), token);
+        var picture = new BattlespireSpeakerPicture(winged);
+        var waitStart = TimeSpan.FromMilliseconds(4250);
+        var (wait, first) = winged.ImageAt(waitStart);
+        Assert.Equal(("DSWAIT00.FLC", 0), (wait.Name, first));
+        var clear = wait.ToBgra(first);
+        Array.Clear(clear, 282 * 320 * 4, 6 * 320 * 4);
+        Assert.Equal(clear, picture.At(waitStart).PremultipliedBgra);
+
+        var position = TimeSpan.FromMilliseconds(4760);
+        var (clip, frame) = winged.ImageAt(position);
+        Assert.Equal(("DSWAIT00.FLC", 6), (clip.Name, frame));
+        var wings = picture.At(position);
+        Assert.Equal((320, 288), (wings.Width, wings.Height));
+        Assert.Equal(clip.ToBgra(frame), wings.PremultipliedBgra);
+        Assert.Equal(clear, picture.At(waitStart).PremultipliedBgra);
+    }
+
     /// <summary>
     ///     SK1A11 (57,028 samples: 5,172.608 ms) schedules SKTALK00 at 0, SKTALK01 at 1,278 and SKTALK01 at 3,621;
     ///     SK1A21 (54,867: 4,976.599 ms) SKTALK00, SKTALK01, SKTALK00 and, from 4,828 ms, past the 4 s window, SKWAIT01

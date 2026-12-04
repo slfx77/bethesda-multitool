@@ -15,6 +15,8 @@ internal sealed record ShadowkeyMenuContext(
     IReadOnlyList<ShadowkeyParsedScript> Scripts, IReadOnlySet<string> Keys, IReadOnlyList<string>? English,
     IReadOnlyList<string> ZoneStems, Dictionary<string, List<ShadowkeyScriptZoneRows>> Rows)
 {
+    public IReadOnlySet<string> EntityScripts { get; init; } = new HashSet<string>(StringComparer.Ordinal);
+
     /// <summary>
     ///     Per script key, per zone in visit order, the created rows that load it counted by the entities.txt kind of each
     ///     row's entity (-1: the kind is unknown).
@@ -88,11 +90,11 @@ internal static class ShadowkeyMenuRecords
 
     /// <summary>The Reading field of every menu record.</summary>
     public const string ReadingSentence =
-        "BMT's reading of the script's text, not of the game's program. A script has a menu record when its text adds an item, a script names it in OpenMenu, CreateMenu or SetPrevMenu, or it calls MenuBackground, CreatePopupMenu, CreateMenu or SetPrevMenu or has a member named OnDisplay (BMT's rule; Basis names which hold). A page is a member that adds an item; a variant is the outermost block that directly holds one; Init is printed first (else OnDisplay). A text in quotes is the item's string, or the stringtable.eng entry of the item's integer, read as a 0-based id; the lines marked ! (effects) are the statements BMT shows (calls of the player, the level, the opener, the menu calls and the script's own members, and returns); what the game does with either is not read. Lines are counted with CR LF, LF and a lone CR as line ends; where a target names no member of the script, what the game runs is not read. Script names resolve by BMT's rule (runs of \\ and / collapsed to one \\, ASCII case folded, .s appended); the game's rule is not read. A SetUseText text in quotes is the stringtable.eng entry of its integer, read as a 0-based id in the same way; a SetName integer is a 0-based stringtable.eng id by the program reading. A 'when' is BMT's short reading of the stored condition, not an evaluation; Conditions holds each as stored.";
+        "BMT's reading of the script's text, not of the game's program. A script has a menu record when its text adds an item, a script names it in OpenMenu, CreateMenu or SetPrevMenu, or it calls MenuBackground, CreatePopupMenu, CreateMenu or SetPrevMenu or has a member named OnDisplay (BMT's rule; Basis names which hold). A page is a member that adds an item; a variant is the outermost block that directly holds one; Init is printed first (else OnDisplay). A text in quotes is the item's string, or the stringtable.eng entry of the item's integer, read as a 0-based id; the lines marked ! (effects) are the statements BMT shows (calls of the player, the level, the opener, the menu calls and the script's own members, and returns); what the game does with either is not read. Lines are counted with CR LF, LF and a lone CR as line ends. A choice calls its target on the menu with no arguments. Native menu names ignore ASCII case. Script member names match exactly, in declaration order. Source references use BMT's normalized script index. The retail loader appends .s to the decoded spelling. A file in the install is evidence for a possible opening. An ordinary Back press can be consumed by the widget; otherwise the menu requests its stored filename's stem plus Back with no arguments. A SetUseText text in quotes is the stringtable.eng entry of its integer, read as a 0-based id in the same way; a SetName integer is a 0-based stringtable.eng id by the program reading. A 'when' summarizes the stored condition. Roll bounds use the known receiver and signed operands. Conditions keeps each authored head.";
 
     /// <summary>The NamedByNothing field of a menu record that no naming call of the install targets.</summary>
     public const string NamedByNothingSentence =
-        "no script of this install names it in OpenMenu, CreateMenu or SetPrevMenu; whether the program opens it by name is not read";
+        "no script of this install names it in OpenMenu, CreateMenu or SetPrevMenu; whether the program opens it by name is not read; Back target unknown (stored path unknown)";
 
     private const string ScriptField = "Script";
     private const string SummaryField = "Summary";
@@ -256,7 +258,7 @@ internal static class ShadowkeyMenuRecords
             cancellationToken.ThrowIfCancellationRequested();
             var script = candidate.Script;
             var named = facts.Of(script.Key);
-            var menu = ShadowkeyMenuReader.Read(script, context.English, cancellationToken);
+            var menu = ShadowkeyMenuReader.Read(script, context.English, cancellationToken, facts.ReceiverOf(script.Key), facts.RollHostOf(script.Key));
             var lines = Field(LinesOf(menu, context.English)) ?? string.Empty;
             var conditions = Field(ConditionsOf(menu));
             var items = Field(ItemsOf(menu, context.English));
@@ -278,10 +280,10 @@ internal static class ShadowkeyMenuRecords
                 [ScriptField] = script.RelativePath,
                 [SummaryField] = SummaryOf(menu, script.Script.Methods.Count),
                 [BasisField] = BasisOf(candidate.AddsItems, candidate.NamedBy, candidate.Markers, candidate.OnDisplay),
-                [OpenersField] = OpenersOf(named.Openings),
+                [OpenersField] = facts.OpenersOf(script.Key, named.Openings),
                 [LinesField] = lines
             };
-            facts.AddFields(fields, named);
+            facts.AddFields(fields, script.Key, named);
             if (conditions is not null)
             {
                 fields[ConditionsField] = conditions;
@@ -688,11 +690,21 @@ internal static class ShadowkeyMenuRecords
         return target.Kind switch
         {
             ShadowkeyMenuTargetKind.Member => target.MemberName ?? written,
-            ShadowkeyMenuTargetKind.MemberOtherCase =>
-                target.MemberName + " (the member's name differs in case: " + written + ")",
-            ShadowkeyMenuTargetKind.SkippedMember => Quote(target.Written) + " (" + SkippedReason(target.SkippedKind) +
-                                                    "; BMT's reader keeps no method of it)",
-            ShadowkeyMenuTargetKind.NoMember => Quote(target.Written) + " (no member of this name)",
+            ShadowkeyMenuTargetKind.NativeMenuMethod => Quote(target.Native!.Name) + (target.Native.Name switch
+            {
+                "Quit" when target.Receiver != ShadowkeyMenuReceiver.RegisteredScreen => " (menu method: closes this menu)",
+                "QuitToMenu" => " (menu method: requests a menu transition)",
+                "ActuallySaveGame" => " (menu method: requests a save)",
+                _ => " (menu method)"
+            }),
+            ShadowkeyMenuTargetKind.RegisteredScreenMethod => Quote(target.Native!.Name) +
+                (target.MemberLine is not { } line ? " (registered-screen method)" :
+                    target.SkippedKind == null ? FormattableString.Invariant($" (registered-screen method; script member on ordinary menu, line {line})") :
+                    FormattableString.Invariant($" (registered-screen method; {SkippedReason(target.SkippedKind)} on ordinary menu, line {line})")),
+            ShadowkeyMenuTargetKind.SkippedMember => Quote(target.Written) + FormattableString.Invariant(
+                $" ({SkippedReason(target.SkippedKind)}, line {target.MemberLine}; BMT's reader keeps no method of it)"),
+            ShadowkeyMenuTargetKind.NoMember => Quote(target.Written) + (target.Native == null
+                ? " (no script or native menu method found)" : " (no member on ordinary menu)"),
             _ => "<" + target.Written + ">"
         };
     }
@@ -705,9 +717,6 @@ internal static class ShadowkeyMenuRecords
         {
             ShadowkeyMenuTargetKind.Member => string.Create(culture,
                 $"{target.MemberName} (member, line {target.MemberLine})"),
-            ShadowkeyMenuTargetKind.MemberOtherCase => string.Create(culture,
-                $"{target.MemberName} (member, line {target.MemberLine}; written ") +
-                ShadowkeySimkinLines.Escape(target.Written) + ")",
             _ => LineTargetForm(target)
         };
     }
@@ -881,7 +890,7 @@ internal static class ShadowkeyMenuRecords
     ///     The Openers field: <c>1 opening call: {caller} {member}</c>, <c>{n} opening calls in {m} scripts (see
     ///     OpenedBy)</c>, or <c>no opening call in this install's scripts</c>.
     /// </summary>
-    private static string OpenersOf(List<ShadowkeyMenuNaming> openings)
+    private static string SourceOpenersOf(List<ShadowkeyMenuNaming> openings)
     {
         if (openings.Count == 0)
         {
@@ -890,7 +899,10 @@ internal static class ShadowkeyMenuRecords
 
         if (openings.Count == 1)
         {
-            return "1 opening call: " + openings[0].Caller + " " + openings[0].Member;
+            var call = openings[0];
+            var summary = "1 opening call: " + call.Caller + " " + call.Member;
+            return call.Requested is { } path && ShadowkeyMenuNames.InstallKey(path) != call.Target
+                ? summary + " (source reference; see requested path in OpenedBy)" : summary;
         }
 
         var callers = openings.Select(static naming => naming.Caller).Distinct(StringComparer.Ordinal).Count();
@@ -1063,6 +1075,12 @@ internal static class ShadowkeyMenuRecords
         private readonly Dictionary<string, string> _zoneRoots = new(StringComparer.Ordinal);
         private readonly Dictionary<string, int> _zoneOrder = new(StringComparer.Ordinal);
         private readonly Dictionary<string, ShadowkeyParsedScript> _scripts = new(StringComparer.Ordinal);
+        private readonly Dictionary<string, List<ShadowkeyMenuNaming>> _otherRequests = new(StringComparer.Ordinal);
+        private readonly HashSet<string> _ordinary = new(StringComparer.Ordinal);
+        private readonly HashSet<string> _registered = new(StringComparer.Ordinal);
+        private readonly HashSet<string> _unknown = new(StringComparer.Ordinal);
+        private readonly HashSet<string> _authoredCreateMenu = new(StringComparer.Ordinal);
+        private readonly Dictionary<(string Key, string Name), string> _backMembers = [];
 
         public NamingFacts(ShadowkeyMenuContext context, List<ShadowkeyMenuNaming> namings, HashSet<string> menuKeys)
         {
@@ -1094,7 +1112,240 @@ internal static class ShadowkeyMenuRecords
             foreach (var script in context.Scripts)
             {
                 _scripts.TryAdd(script.Key, script);
+                if (script.Script.Members.Any(child => child.Name == "CreateMenu"))
+                {
+                    _authoredCreateMenu.Add(script.Key);
+                }
             }
+            IndexRoutes(namings);
+        }
+
+        // Keep the route graph separate from the authored reference index that selects SMNU records.
+        private void IndexRoutes(List<ShadowkeyMenuNaming> namings)
+        {
+            var forwards = new Dictionary<string, List<string>>(StringComparer.Ordinal);
+            var queue = new Queue<string>();
+            foreach (var naming in namings)
+            {
+                if (Installed(naming) is not { } target || !CanDispatch(naming))
+                {
+                    continue;
+                }
+
+                if (target.Key != naming.Target && naming.Method != ShadowkeyMenuNamingMethod.SetPrevMenu)
+                {
+                    if (!_otherRequests.TryGetValue(target.Key, out var requests))
+                    {
+                        requests = [];
+                        _otherRequests.Add(target.Key, requests);
+                    }
+                    requests.Add(naming);
+                }
+
+                if (naming.Method == ShadowkeyMenuNamingMethod.CreateMenu && OnSelf(naming))
+                {
+                    _registered.Add(target.Key);
+                    if (_authoredCreateMenu.Contains(naming.Caller))
+                    {
+                        _unknown.Add(target.Key);
+                    }
+                }
+
+                if (naming.Method != ShadowkeyMenuNamingMethod.OpenMenu)
+                {
+                    continue;
+                }
+
+                if (OnSelf(naming))
+                {
+                    if (!forwards.TryGetValue(naming.Caller, out var next))
+                    {
+                        next = [];
+                        forwards.Add(naming.Caller, next);
+                    }
+                    next.Add(target.Key);
+                }
+
+                if ((naming.Receiver == "GetPlayer()" || (OnSelf(naming) && (RowsOf(naming.Caller) > 0 || _context.EntityScripts.Contains(naming.Caller)))) &&
+                    _ordinary.Add(target.Key))
+                {
+                    queue.Enqueue(target.Key);
+                }
+            }
+
+            while (queue.TryDequeue(out var caller))
+            {
+                if (!forwards.TryGetValue(caller, out var targets))
+                {
+                    continue;
+                }
+
+                foreach (var target in targets)
+                {
+                    if (_ordinary.Add(target))
+                    {
+                        queue.Enqueue(target);
+                    }
+                }
+            }
+
+            foreach (var naming in namings)
+            {
+                if (naming.Method == ShadowkeyMenuNamingMethod.OpenMenu && Installed(naming) is { } target &&
+                    (!CanDispatch(naming) || naming.Receiver != "GetPlayer()" &&
+                     (!OnSelf(naming) || (!_ordinary.Contains(naming.Caller) && RowsOf(naming.Caller) == 0))))
+                {
+                    _unknown.Add(target.Key);
+                }
+            }
+        }
+
+        public string OpenersOf(string key, List<ShadowkeyMenuNaming> openings)
+        {
+            var summary = SourceOpenersOf(openings);
+            if (!_otherRequests.TryGetValue(key, out var requests))
+            {
+                return summary;
+            }
+
+            if (openings.Count == 0)
+            {
+                summary = "no OpenMenu call targets this file by the source-reference rule";
+            }
+
+            var readings = requests.Select(naming => FormattableString.Invariant(
+                $"Loader spelling from {naming.Caller}, {naming.Member} line {naming.Line}") + OpeningDetail(naming)).ToList();
+            return summary + "\n" + Bounded(readings, MaximumListLines, string.Empty);
+        }
+
+        public ShadowkeyRollHost RollHostOf(string key)
+        {
+            var entity = RowsOf(key) > 0 || _context.EntityScripts.Contains(key);
+            // A stored CreateMenu name alone cannot prove a native registry miss or its executing receiver.
+            var menu = _ordinary.Contains(key);
+            if (entity && !menu && !_registered.Contains(key) && !_unknown.Contains(key))
+            {
+                return ShadowkeyRollHost.Entity;
+            }
+
+            return menu && !entity ? ShadowkeyRollHost.Menu : ShadowkeyRollHost.Unknown;
+        }
+
+        public ShadowkeyMenuReceiver ReceiverOf(string key)
+        {
+            if (_unknown.Contains(key) || RowsOf(key) > 0 || _ordinary.Contains(key) == _registered.Contains(key))
+            {
+                return ShadowkeyMenuReceiver.Unknown;
+            }
+
+            return _ordinary.Contains(key) ? ShadowkeyMenuReceiver.Ordinary : ShadowkeyMenuReceiver.RegisteredScreen;
+        }
+
+        private static bool OnSelf(ShadowkeyMenuNaming naming) => naming.Receiver is "" or "self";
+
+        private static bool CanDispatch(ShadowkeyMenuNaming naming) =>
+            naming.FirstDeclaration && naming.CompleteCall && !naming.InSkippedTokens && !naming.InUnstructuredMember;
+
+        private ShadowkeyParsedScript? Installed(ShadowkeyMenuNaming naming) =>
+            naming.Requested is { } path ? _scripts.GetValueOrDefault(ShadowkeyMenuNames.InstallKey(path)) : null;
+
+        private string BackTarget(ShadowkeyParsedScript target, string path)
+        {
+            var name = ShadowkeyMenuNames.BackName(path);
+            var cache = (target.Key, name);
+            if (_backMembers.TryGetValue(cache, out var prior))
+            {
+                return prior;
+            }
+
+            var member = target.Script.Members.FirstOrDefault(child => string.Equals(child.Name, name, StringComparison.Ordinal));
+            var detail = member == null ? "no exact script member" :
+                FormattableString.Invariant($"{(member.Kind == ShadowkeySimkinMemberKind.Method ? "script member" : "first declaration has no kept method")}, line {ShadowkeySimkinLines.LineOf(target.LineStarts, member.SourceStart)}");
+            var result = "Back requests " + Quote(name) + " (" + detail + ")";
+            _backMembers.Add(cache, result);
+            return result;
+        }
+
+        private string OpeningDetail(ShadowkeyMenuNaming naming)
+        {
+            var text = new StringBuilder("; source reference ").Append(Quote(naming.Target ?? ShadowkeyMenuNames.KeyOf(naming.NameAsRead)));
+            if (naming.Target == null)
+            {
+                text.Append(" (no indexed file)");
+            }
+            if (naming.RawName != null)
+            {
+                text.Append("; authored ").Append(ShadowkeySimkinLines.Escape(naming.RawName));
+            }
+
+            if (naming.Requested is not { } path)
+            {
+                return text.Append("; requested path unknown; Back target unknown (stored path unknown)").ToString();
+            }
+
+            text.Append("; decoded ").Append(Quote(naming.DecodedName!));
+            if (naming.Method == ShadowkeyMenuNamingMethod.SetPrevMenu)
+            {
+                return text.Append("; on a registered screen, this names the previous screen; no script load by this call").ToString();
+            }
+
+            var installed = Installed(naming);
+            text.Append(naming.Method == ShadowkeyMenuNamingMethod.CreateMenu
+                ? "; on a native registry miss, requested " : "; if the loader runs, requested ").Append(Quote(path));
+            if (installed == null)
+            {
+                text.Append(_context.Keys.Contains(ShadowkeyMenuNames.InstallKey(path))
+                    ? " (file indexed; script unavailable)" : " (file absent from this install)");
+            }
+            else
+            {
+                text.Append(" (install file ").Append(Quote(installed.RelativePath)).Append(')');
+                if (!string.Equals(installed.RelativePath.Replace('/', '\\'), path, StringComparison.Ordinal))
+                {
+                    text.Append("; device matching of this spelling unknown");
+                }
+            }
+
+            var routeKnown = CanDispatch(naming);
+            var isPlayer = naming.Receiver == "GetPlayer()";
+            var caller = ReceiverOf(naming.Caller);
+            var entity = isPlayer || OnSelf(naming) && RowsOf(naming.Caller) > 0 &&
+                         !_registered.Contains(naming.Caller) && !_ordinary.Contains(naming.Caller);
+            var ordinary = false;
+            if (!routeKnown)
+            {
+                text.Append("; source call only; receiver route unproven");
+            }
+            else if (naming.Method == ShadowkeyMenuNamingMethod.CreateMenu)
+            {
+                text.Append("; a newly loaded registered screen uses mode 0 and a null opener");
+                if (_authoredCreateMenu.Contains(naming.Caller) || !OnSelf(naming))
+                {
+                    text.Append("; this source alone does not establish native dispatch");
+                }
+            }
+            else if (entity)
+            {
+                text.Append("; entity open; Init(); opener is ").Append(isPlayer ? "the player" : "the receiving entity");
+                ordinary = true;
+            }
+            else if (OnSelf(naming) && caller == ShadowkeyMenuReceiver.Ordinary)
+            {
+                text.Append("; menu open; Init(), then OnDisplay(); null opener");
+                ordinary = true;
+            }
+            else if (OnSelf(naming) && caller == ShadowkeyMenuReceiver.RegisteredScreen)
+            {
+                text.Append("; registered screen; existing screen selected on a hit; a miss can delegate to ordinary OpenMenu");
+            }
+            else
+            {
+                text.Append("; opening receiver unknown");
+            }
+
+            return ordinary && installed != null
+                ? text.Append("; if this request opens the file, ").Append(BackTarget(installed, path)).ToString()
+                : text.Append("; Back target unknown (stored path unknown)").ToString();
         }
 
         /// <summary>The namings that target <paramref name="key" />.</summary>
@@ -1132,7 +1383,7 @@ internal static class ShadowkeyMenuRecords
         ///     Adds OpenedBy, OpenerNames and Where (when an OpenMenu call names the script), AlsoNamedBy,
         ///     NamedInSkippedTokens and NamedByNothing, each when it has a line.
         /// </summary>
-        public void AddFields(Dictionary<string, object?> fields, TargetNamings named)
+        public void AddFields(Dictionary<string, object?> fields, string key, TargetNamings named)
         {
             if (Bounded(named.Openings.Select(OpenedByLine).ToList(), MaximumListLines, string.Empty) is { } openedBy)
             {
@@ -1160,15 +1411,17 @@ internal static class ShadowkeyMenuRecords
 
             if (named.None)
             {
-                fields[NamedByNothingField] = NamedByNothingSentence;
+                fields[NamedByNothingField] = _otherRequests.ContainsKey(key)
+                    ? "no naming found by the source-reference rule; a loader spelling is listed in Openers"
+                    : NamedByNothingSentence;
             }
         }
 
-        private static string AlsoNamedByLine(ShadowkeyMenuNaming naming)
+        private string AlsoNamedByLine(ShadowkeyMenuNaming naming)
         {
             return naming.Caller + ", " + naming.Member +
                    string.Create(CultureInfo.InvariantCulture, $" line {naming.Line}: ") +
-                   ShadowkeyMenuOpenings.NameOf(naming.Method) + "(" + Quote(naming.NameAsRead) + ")";
+                   ShadowkeyMenuOpenings.NameOf(naming.Method) + "(" + Quote(naming.NameAsRead) + ")" + OpeningDetail(naming);
         }
 
         private static string SkippedLine(ShadowkeyMenuNaming naming)
@@ -1191,7 +1444,7 @@ internal static class ShadowkeyMenuRecords
                 builder.Append(" (").Append(ShadowkeySimkinLines.Escape(naming.Receiver)).Append(".OpenMenu)");
             }
 
-            builder.Append(": ").Append(CallerFacts(naming.Caller));
+            builder.Append(": ").Append(CallerFacts(naming.Caller)).Append(OpeningDetail(naming));
             if (naming.InUnstructuredMember)
             {
                 builder.Append("; within an unstructured member (see its script record)");
@@ -1402,19 +1655,11 @@ internal static class ShadowkeyMenuRecords
             return kind == UnknownKind ? "?" : kind.ToString(CultureInfo.InvariantCulture);
         }
 
-        /// <summary>The index of the first kept method named Init, compared without case; null when there is none.</summary>
+        /// <summary>The Init child eligible to supply the opener's name.</summary>
         private static int? IndexOfInit(ShadowkeyParsedScript script)
         {
-            var methods = script.Script.Methods;
-            for (var m = 0; m < methods.Count; m++)
-            {
-                if (string.Equals(methods[m].Name, InitName, StringComparison.OrdinalIgnoreCase))
-                {
-                    return m;
-                }
-            }
-
-            return null;
+            var index = ShadowkeyMenuReader.FirstMethodIndex(script.Script, InitName);
+            return index >= 0 ? index : null;
         }
     }
 }

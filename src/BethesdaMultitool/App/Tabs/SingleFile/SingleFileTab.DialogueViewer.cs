@@ -32,6 +32,7 @@ public sealed partial class SingleFileTab
     {
         DialogueViewsSidecar.Reset();
         _preparedDialogueRow = null;
+        _starfieldSharedTargets = null;
         DialogueAudioPanel.ResetResponse();
         DialogueViewerPlaceholder.Visibility = Visibility.Visible;
         DialogueViewerContent.Visibility = Visibility.Collapsed;
@@ -693,6 +694,7 @@ public sealed partial class SingleFileTab
             }
 
             _session.DialogueTree = tes3?.Dialogue.Tree ?? shownTree;
+            _starfieldSharedTargets = StarfieldSharedResponses.Index(result, result.Dialogues);
 
             var npcsWithFullName = new HashSet<uint>(
                 result.Npcs.Where(n => n.FullName != null || result.FormIdToDisplayName.ContainsKey(n.FormId))
@@ -701,7 +703,7 @@ public sealed partial class SingleFileTab
                 result.Creatures.Where(c => c.FullName != null || result.FormIdToDisplayName.ContainsKey(c.FormId))
                     .Select(c => c.FormId));
             _session.TopicsBySpeaker =
-                DialogueMetadataBuilder.BuildTopicsBySpeaker(_session.DialogueTree, npcsWithFullName);
+                DialogueMetadataBuilder.BuildTopicsBySpeaker(_session.DialogueTree, npcsWithFullName, result.Game);
 
             _session.DialogueFormIdIndex =
                 DialogueMetadataBuilder.BuildDialogueFormIdIndex(_session.DialogueTree);
@@ -924,6 +926,7 @@ public sealed partial class SingleFileTab
 
     /// <summary>The shown rows' INFOs and their follow-ups by FormID (a row's More and audio look them up).</summary>
     private Dictionary<uint, DialogueRecord> _dialogueInfoById = [];
+    private IReadOnlyDictionary<uint, DialogueRecord>? _starfieldSharedTargets;
 
     /// <summary>
     ///     The header's player line as drawn, or null when none is drawn (hidden when it repeats the title).
@@ -1279,7 +1282,7 @@ public sealed partial class SingleFileTab
             _drawnPlayerLine,
             DialogueStrings,
             subtitles is null ? null : (Func<uint, string?>)(id => subtitles.Lookup(id)?.Text),
-            DialogueGame);
+            DialogueGame, _starfieldSharedTargets);
     }
 
     private async Task ApplyDialoguePlanAsync(int generation, DialogueStoredChain stored, ResponseOrderSource order,
@@ -1301,7 +1304,7 @@ public sealed partial class SingleFileTab
 
                 ResponseListPlan Rows(Func<DialogueRecord, ResponseWhen> when) => ResponseRowPlan.Build(records,
                     order, inputs.SpeakerName, when, inputs.Header, inputs.Strings, inputs.Subtitle, inputs.Game,
-                    arranged);
+                    arranged, inputs.SharedTargets);
 
                 // A conversation (NV-ANSWER): its rows judged in its state and its answer planned with them (Core).
                 // The answer fails by itself (fix list S5): the rows show as a reading list, the log says why.
@@ -2016,7 +2019,7 @@ public sealed partial class SingleFileTab
         var inputs = PlanInputs();
         if (DialogueConversationBuilder.BuildFollowUps(node,
                 info => ResponseRowPlan.Row(info, 0, inputs.SpeakerName, inputs.When(info), true, s,
-                    inputs.Subtitle, game: inputs.Game) with
+                    inputs.Subtitle, game: inputs.Game, sharedTargets: inputs.SharedTargets) with
                 { NumberText = "" },
                 DialogueRowCallbacksFor()) is { } followUps)
         {
@@ -2085,7 +2088,7 @@ public sealed partial class SingleFileTab
         foreach (var followUp in DialogueConversationBuilder.FollowUpNodes(node))
         {
             var followRow = ResponseRowPlan.Row(followUp.Info, 0, inputs.SpeakerName, ResponseWhen.None, false, s,
-                game: inputs.Game);
+                game: inputs.Game, sharedTargets: inputs.SharedTargets);
             sections.Add(new DialogueDetailSection(s.Format("Dialogue_Details_FollowUp", followRow.Speaker),
                 DialogueConversationBuilder.MoreLeadRows(followRow, s), BuildResponseMoreRows(followUp.Info)));
         }
@@ -2954,4 +2957,5 @@ internal sealed record DialoguePlanInputs(
     PlayerLine? Header,
     IStringCatalog Strings,
     Func<uint, string?>? Subtitle,
-    BethesdaGame Game);
+    BethesdaGame Game,
+    IReadOnlyDictionary<uint, DialogueRecord>? SharedTargets = null);

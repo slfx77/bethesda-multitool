@@ -69,6 +69,30 @@ public sealed partial class DialogueAudioControl
         _playbackScroller.MaxHeight = hostBoundsHeight ? double.PositiveInfinity : StackedMaxHeight;
     }
 
+    /// <summary>Anchors classic lines and shows the fields their game adapter can supply.</summary>
+    private void SetClassicLineLayout(bool classic)
+    {
+        if (classic)
+        {
+            _expander.VerticalAlignment = VerticalAlignment.Top;
+        }
+        else
+        {
+            _expander.ClearValue(FrameworkElement.VerticalAlignmentProperty);
+        }
+
+        var pluginFields = classic ? Visibility.Collapsed : Visibility.Visible;
+        _plugin.Visibility = pluginFields;
+        _voice.Visibility = pluginFields;
+        _resolve.Visibility = pluginFields;
+        _matches.Visibility = pluginFields;
+        _inspectLip.Visibility = pluginFields;
+        _speakers.Visibility = pluginFields;
+        _speechStatus.Visibility = pluginFields;
+        _identityText.Visibility = classic ? Visibility.Collapsed : Visibility.Visible;
+        _status.Visibility = Visibility.Visible;
+    }
+
     /// <summary>Exposes required source corrections or errors without moving keyboard focus.</summary>
     private void ShowSourceDetails()
     {

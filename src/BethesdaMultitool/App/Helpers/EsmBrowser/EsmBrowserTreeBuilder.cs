@@ -870,7 +870,8 @@ internal static class EsmBrowserTreeBuilder
         // references resolve to names — the rich, browsable presentation the deliverable calls for.
         if (record is GenericEsmRecord schemaGeneric && schemaGeneric.DecodedTree is { Count: > 0 } decodedTree)
         {
-            return PanelRowRules.Apply(DecodedTreePropertyAdapter.Convert(schemaGeneric, decodedTree, resolver));
+            return PanelRowRules.Apply(DecodedTreePropertyAdapter.Convert(schemaGeneric, decodedTree, resolver,
+                game: allRecords?.Game ?? BethesdaGame.Unknown));
         }
 
         if (resolver != null &&
