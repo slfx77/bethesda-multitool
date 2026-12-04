@@ -7,6 +7,7 @@ using BethesdaMultitool.Core.Formats.Bsa.Models;
 using BethesdaMultitool.Core.Formats.Esm.Analysis.Geometry;
 using BethesdaMultitool.Core.Formats.Esm.Plugin.AssetPacking;
 using BethesdaMultitool.Core.Formats.Nif.Conversion;
+using BethesdaMultitool.Core.Formats.Nif.GeometryAnalysis;
 using BethesdaMultitool.Core.Formats.Nif.Parser;
 using BethesdaMultitool.Core.Formats.Nif.Rendering.Animation;
 using BethesdaMultitool.Core.Formats.Nif.Rendering.Export;
@@ -351,7 +352,7 @@ internal sealed class NifBrowserService : IDisposable
         var build = BuildViewerSceneWithDiagnosticsCore(nifData, sourceLabel, out _);
         return new NifBrowserGlbBuildResult(
             build.Scene is null ? null : ExportViewerSceneToGlb(build.Scene),
-            build.ExternalGeometry);
+            build.ExternalGeometry, build.ConversionWarning, build.Refusal);
     }
 
     /// <summary>
@@ -393,7 +394,7 @@ internal sealed class NifBrowserService : IDisposable
         cancellationToken.ThrowIfCancellationRequested();
         if (build.Scene is null)
         {
-            return new NifBrowserGlbBuildResult(null, build.ExternalGeometry);
+            return new NifBrowserGlbBuildResult(null, build.ExternalGeometry, build.ConversionWarning, build.Refusal);
         }
 
         var request = new NifGlbExportRequest(
@@ -411,7 +412,7 @@ internal sealed class NifBrowserService : IDisposable
             return output;
         });
         cancellationToken.ThrowIfCancellationRequested();
-        return new NifBrowserGlbBuildResult(bytes, build.ExternalGeometry);
+        return new NifBrowserGlbBuildResult(bytes, build.ExternalGeometry, build.ConversionWarning, build.Refusal);
     }
 
     /// <summary>
@@ -466,6 +467,7 @@ internal sealed class NifBrowserService : IDisposable
     {
         var preparationInputs = new NifBrowserPreparationInputs();
         var originalBigEndian = false;
+        string? conversionWarning = null;
         preparationInputs.AddPayload("primary", sourcePath ?? sourceLabel, null, nifData);
         if (modelFamilyRigInspector is not null) preparationInputs.Refuse();
         var externalGeometryResolutions = new List<NifExternalGeometryResolution>();
@@ -736,6 +738,7 @@ internal sealed class NifBrowserService : IDisposable
                     externalGeometryResolutions.ToArray(),
                     externalGeometryDecodeFailures.ToArray()))
             {
+                ConversionWarning = conversionWarning,
                 // Preparation runs afresh before any disk lookup. Its exact consumed companion bytes,
                 // plus native texture receipts, qualify the same fixed initial pose used by capture.
                 PreparationSha256 = viewerScene is not null &&
@@ -766,9 +769,12 @@ internal sealed class NifBrowserService : IDisposable
             externalGeometryDecodeFailures.Add(NormalizeExternalGeometryPath(meshPath) ?? meshPath);
         }
 
-        var (data, nif) = ParseAndConvert(nifData, _packedPlatform, out sourceIdentity);
+        var (data, nif) = ParseAndConvert(nifData, _packedPlatform, out sourceIdentity, out conversionWarning);
         originalBigEndian = sourceIdentity.ConvertedFromBigEndian;
-        if (nif == null) return Finish(null);
+        if (nif == null)
+        {
+            return Finish(null) with { ConversionWarning = null, Refusal = conversionWarning };
+        }
         if (NifLittleEndianPackedGeometry.SkinnedFileRefusal(nif) is { } skinnedRefusal)
         {
             // The Oblivion Xbox 360 final's skinned packed streams are not read (OB-X360-PACKED-NIF measured the static
@@ -1834,19 +1840,22 @@ internal sealed class NifBrowserService : IDisposable
     /// <returns>The unchanged or converted bytes and their parsed block information.</returns>
     private static (byte[] Data, NifInfo? Nif) ParseAndConvert(byte[] nifData, NifPackedPlatform packedPlatform)
     {
-        return ParseAndConvert(nifData, packedPlatform, out _);
+        return ParseAndConvert(nifData, packedPlatform, out _, out _);
     }
 
     /// <summary>Parses once and captures original admission identity before any big-endian conversion.</summary>
     /// <param name="nifData">The original source bytes.</param>
     /// <param name="packedPlatform">The console whose packed vertex-color order a big-endian source is read in.</param>
     /// <param name="sourceIdentity">Original stream family and whether conversion was required.</param>
+    /// <param name="conversionWarning">A partial-conversion note or the reason a packed Skyrim conversion failed.</param>
     /// <returns>The unchanged or converted bytes and their parsed block information.</returns>
     private static (byte[] Data, NifInfo? Nif) ParseAndConvert(
         byte[] nifData,
         NifPackedPlatform packedPlatform,
-        out (NifExportFamily Family, bool ConvertedFromBigEndian) sourceIdentity)
+        out (NifExportFamily Family, bool ConvertedFromBigEndian) sourceIdentity,
+        out string? conversionWarning)
     {
+        conversionWarning = null;
         var nif = NifParser.Parse(nifData);
         sourceIdentity = nif is null
             ? (NifExportFamily.Unknown, false)
@@ -1857,8 +1866,17 @@ internal sealed class NifBrowserService : IDisposable
         {
             var converted = NifConverter.Convert(nifData, packedPlatform);
             if (!converted.Success || converted.OutputData == null)
-                return (nifData, null);
+            {
+                if (packedPlatform == NifPackedPlatform.X360 && NifSkyrimXboxPackedSkin.IsOriginalConsole(nif) &&
+                    nif.Blocks.Any(block => block.TypeName == "BSPackedAdditionalGeometryData"))
+                {
+                    conversionWarning = converted.ErrorMessage;
+                }
 
+                return (nifData, null);
+            }
+
+            conversionWarning = converted.IsPartial ? converted.Notes : null;
             nifData = converted.OutputData;
             nif = NifParser.Parse(nifData);
         }
@@ -2032,10 +2050,12 @@ internal readonly record struct NifBrowserScanProgress(
     int? TotalEntries,
     int NifFilesFound);
 
-/// <summary>GLB bytes plus completeness evidence for Starfield's external geometry references.</summary>
+/// <summary>GLB bytes and the geometry diagnostics from preparing the original NIF.</summary>
 internal sealed record NifBrowserGlbBuildResult(
     byte[]? GlbBytes,
-    NifExternalGeometryDiagnostics ExternalGeometry);
+    NifExternalGeometryDiagnostics ExternalGeometry,
+    string? ConversionWarning,
+    string? Refusal);
 
 /// <summary>
 ///     Native raw-NIF viewer scene plus completeness evidence for Starfield external geometry.
@@ -2046,6 +2066,9 @@ internal sealed record NifBrowserViewerSceneBuildResult(
 {
     /// <summary>Exact primary/companion/material input digest from fresh preparation, or null if incomplete.</summary>
     internal string? PreparationSha256 { get; init; }
+
+    /// <summary>The conversion note for attributes repaired or omitted while preparing this model.</summary>
+    internal string? ConversionWarning { get; init; }
 
     /// <summary>
     ///     Why the model was refused before any geometry was read (a skinned Oblivion Xbox 360 model,

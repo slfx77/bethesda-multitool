@@ -28,9 +28,10 @@ internal static class NifSkinPartitionExpander
         int offset,
         int size,
         bool isBigEndian,
-        uint bsVersion = 0)
+        uint bsVersion = 0,
+        bool requireExactSize = false)
     {
-        if (size < 4)
+        if (offset < 0 || size < 4 || size > data.Length - offset)
         {
             return null;
         }
@@ -85,7 +86,8 @@ internal static class NifSkinPartitionExpander
             }
         }
 
-        if (bsVersion is > 34 and < 100 && result.Partitions.Count != numPartitions)
+        if ((bsVersion is > 34 and < 100 && result.Partitions.Count != numPartitions) ||
+            (requireExactSize && reader.Pos != reader.End))
         {
             return null;
         }
@@ -224,16 +226,15 @@ internal static class NifSkinPartitionExpander
             return true;
         }
 
+        if ((long)partition.NumVertices * partition.NumWeightsPerVertex * 4 > reader.End - reader.Pos)
+        {
+            return false;
+        }
         partition.VertexWeights = new float[partition.NumVertices, partition.NumWeightsPerVertex];
         for (var v = 0; v < partition.NumVertices; v++)
         {
             for (var w = 0; w < partition.NumWeightsPerVertex; w++)
             {
-                if (!reader.CanRead(4))
-                {
-                    return false;
-                }
-
                 partition.VertexWeights[v, w] = reader.ReadFloat();
             }
         }
@@ -344,16 +345,15 @@ internal static class NifSkinPartitionExpander
             return true;
         }
 
+        if ((long)partition.NumVertices * partition.NumWeightsPerVertex > reader.End - reader.Pos)
+        {
+            return false;
+        }
         partition.BoneIndices = new byte[partition.NumVertices, partition.NumWeightsPerVertex];
         for (var v = 0; v < partition.NumVertices; v++)
         {
             for (var w = 0; w < partition.NumWeightsPerVertex; w++)
             {
-                if (!reader.CanRead(1))
-                {
-                    return false;
-                }
-
                 partition.BoneIndices[v, w] = reader.ReadByte();
             }
         }

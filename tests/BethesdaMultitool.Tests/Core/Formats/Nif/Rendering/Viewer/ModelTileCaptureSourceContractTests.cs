@@ -164,7 +164,10 @@ public sealed class ModelTileCaptureSourceContractTests
         // The transparent path keeps HEAD's persistence whenever its own identity fits (fix pass B6).
         Assert.DoesNotContain("identity is not null && backdropIdentity is not null", producer,
             StringComparison.Ordinal);
-        Assert.Contains("AssetModelTileDiagnostic.For(hit.StatedBackdrop, null)", producer, StringComparison.Ordinal);
+        Assert.Contains("AssetModelTileDiagnostic.For(hit.StatedBackdrop, prepared.ConversionWarning)", producer,
+            StringComparison.Ordinal);
+        Assert.Contains("prepared.ExternalGeometry.IncompleteWarningMessage ?? prepared.ConversionWarning", producer,
+            StringComparison.Ordinal);
         Assert.Contains("AssetModelTileDiagnostic.For(captured.StatedBackdrop,", producer, StringComparison.Ordinal);
 
         var command = SourceContract.ReadAppSource("NativeModelCaptureRunner.cs");

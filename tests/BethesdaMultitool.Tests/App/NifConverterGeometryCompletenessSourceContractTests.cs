@@ -26,7 +26,7 @@ public sealed class NifConverterGeometryCompletenessSourceContractTests
             "service.BuildViewerSceneWithDiagnostics(",
             "item.DisplayName,",
             "item.FullPath);");
-        Assert.Contains("build.ExternalGeometry.IncompleteWarningMessage", workflow,
+        Assert.Contains("build.ExternalGeometry.IncompleteWarningMessage ?? build.ConversionWarning", workflow,
             StringComparison.Ordinal);
         Assert.Contains("x:Name=\"NifViewerGeometryWarning\"", xaml, StringComparison.Ordinal);
         Assert.Contains("Severity=\"Warning\"", xaml, StringComparison.Ordinal);
@@ -37,6 +37,20 @@ public sealed class NifConverterGeometryCompletenessSourceContractTests
     }
 
     [Fact]
+    public void ModelToolsAssetsPaneAndRenderModelReportPackedConversionDiagnostics()
+    {
+        var workflow = SourceContract.ReadAppSource("NifConverterWorkflowService.cs");
+        SourceContract.AssertOrder(workflow, "file.Status = result.IsPartial", "Converted (partial). {result.Notes}");
+        var assets = SourceContract.ReadAppSource("AssetBrowserTab.xaml.cs");
+        Assert.Contains("prepared.ExternalGeometry.IncompleteWarningMessage ?? prepared.ConversionWarning", assets,
+            StringComparison.Ordinal);
+        var render = SourceContract.ReadAppSource("NativeModelCaptureRunner.cs");
+        SourceContract.AssertOrder(render, "var prepared = AssetNifPreviewSource.Load(",
+            "if (!prepared.ExternalGeometry.IsComplete)", "if (prepared.Scene is not { MeshParts.Count: > 0 }",
+            "if (prepared.ConversionWarning is { } warning)", "Console.WriteLine(warning);");
+    }
+
+    [Fact]
     public void MeshViewerGlbExportPreservesBestEffortBytesButReportsIncompleteOutput()
     {
         var workflow = SourceContract.ReadAppSource("NifConverterWorkflowService.cs");
@@ -44,10 +58,13 @@ public sealed class NifConverterGeometryCompletenessSourceContractTests
 
         Assert.Contains("service.BuildExportGlbWithDiagnostics(nifData, nifPath, cancellationToken)", workflow,
             StringComparison.Ordinal);
-        Assert.Contains("SetNifViewerGeometryWarning(build?.ExternalGeometry.IncompleteWarningMessage);", code,
-            StringComparison.Ordinal);
+        SourceContract.AssertOrder(code,
+            "var warning = build?.ExternalGeometry.IncompleteWarningMessage ?? build?.ConversionWarning;",
+            "SetNifViewerGeometryWarning(warning);",
+            "StatusTextBlock.Text = warning is null",
+            "Exported incomplete model");
+        Assert.Contains("build?.Refusal ?? \"No geometry to export.\"", code, StringComparison.Ordinal);
         Assert.Contains("await File.WriteAllBytesAsync(file.Path, glbBytes);", code,
             StringComparison.Ordinal);
-        Assert.Contains("Exported incomplete model", code, StringComparison.Ordinal);
     }
 }

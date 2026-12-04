@@ -863,7 +863,7 @@ internal static class NifSubmeshExtractor
         NifInfo? sourceNif = null,
         int sourceShapeIndex = -1)
     {
-        var triangles = NifTriStripExtractor.ExtractTrianglesFromTriStripsData(data, block, be, binaryVersion);
+        var triangles = NifTriStripExtractor.ExtractTrianglesFromTriStripsData(data, block, be, binaryVersion, bsVersion);
         if (triangles == null || triangles.Length == 0)
         {
             return null;
@@ -892,8 +892,7 @@ internal static class NifSubmeshExtractor
 
         // The Keep Flags + Compress Flags pair sits right after Num Vertices, since NIF 10.1.0.0. Oblivion
         // 10.1.0.10x / 10.2.0.0 / 20.0.0.x and FO3/FNV all have it; Oblivion's oldest 10.0.1.x and
-        // Morrowind 4.0.0.2 do not. (Skyrim+, bsVersion > 34, also adds a Material CRC and uses BSTriShape,
-        // not NiTri*Data.)
+        // Morrowind 4.0.0.2 do not.
         if (hasKeepCompressFlags)
         {
             pos += 2;
