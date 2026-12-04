@@ -1,8 +1,11 @@
+using System.Buffers.Binary;
 using System.Globalization;
 using BethesdaMultitool.Core.Formats.Esm.Export.Support;
 using BethesdaMultitool.Core.Formats.Esm.Models.Records.Misc;
+using BethesdaMultitool.Core.Formats.Esm.Presentation.Profiles;
 using BethesdaMultitool.Core.Formats.Esm.RecordModel.Decoding;
 using BethesdaMultitool.Core.Formats.Tes3;
+using BethesdaMultitool.Core.Games;
 using BethesdaMultitool.Core.Localization;
 using BethesdaMultitool.Core.Ui;
 using BethesdaMultitool.Core.Utils;
@@ -50,7 +53,7 @@ internal static class DecodedTreePropertyAdapter
 
     public static List<EsmPropertyEntry> Convert(
         GenericEsmRecord record, IReadOnlyList<DecodedNode> tree, FormIdResolver? resolver,
-        Tes3IdIndex? tes3Ids = null)
+        Tes3IdIndex? tes3Ids = null, BethesdaGame game = BethesdaGame.Unknown)
     {
         var entries = new List<EsmPropertyEntry>
         {
@@ -86,17 +89,21 @@ internal static class DecodedTreePropertyAdapter
             });
         }
 
+        // Both measured Oblivion masters, including Xbox 360, store these TES4 fields little-endian.
+        var oblivionScripts = game == BethesdaGame.Oblivion && !record.IsBigEndian &&
+            record.RecordType is "SCPT" or "INFO" or "QUST";
         foreach (var node in tree)
         {
-            entries.Add(ConvertNode(node, resolver, tes3Ids, record.RecordType, null));
+            entries.Add(ConvertNode(node, resolver, tes3Ids, record, null, oblivionScripts));
         }
 
         return entries;
     }
 
     private static EsmPropertyEntry ConvertNode(DecodedNode node, FormIdResolver? resolver, Tes3IdIndex? tes3Ids,
-        string recordType, string? parentSignature)
+        GenericEsmRecord record, string? parentSignature, bool oblivionScripts)
     {
+        var recordType = record.RecordType;
         var signature = node.Signature ?? parentSignature;
         if (node.Children.Count > 0)
         {
@@ -106,7 +113,7 @@ internal static class DecodedTreePropertyAdapter
                 Value = node.Value ?? "",
                 Category = "Fields",
                 IsExpandable = true,
-                SubItems = node.Children.Select(c => ConvertNode(c, resolver, tes3Ids, recordType, signature)).ToList()
+                SubItems = node.Children.Select(c => ConvertNode(c, resolver, tes3Ids, record, signature, oblivionScripts)).ToList()
             };
         }
 
@@ -139,6 +146,39 @@ internal static class DecodedTreePropertyAdapter
             };
         }
 
+        if (oblivionScripts && node is { IsRaw: true, RawValue: byte[] bytes })
+        {
+            if (node.Signature == "SCHR" && bytes.Length == OblivionScriptFields.HeaderLength)
+            {
+                return new EsmPropertyEntry
+                {
+                    Name = "Basic Script Data",
+                    Category = "Fields",
+                    IsExpandable = true,
+                    SubItems = OblivionScriptFields.HeaderEntries(bytes).Select(field => new EsmPropertyEntry
+                    {
+                        Name = field.Label,
+                        Value = field.Value ?? "",
+                        Category = "Fields",
+                        CodeMeaning = field.CodeMeaning,
+                        CodeText = field.CodeText
+                    }).ToList()
+                };
+            }
+
+            if (node.Signature == "SCRO" && bytes.Length == sizeof(uint))
+            {
+                var storedId = BinaryPrimitives.ReadUInt32LittleEndian(bytes);
+                node = ResolveScriptReference(node, record, storedId, "Global Reference");
+            }
+        }
+        else if (oblivionScripts && record.RebasedOrigin != null &&
+                 node is { Signature: "SCRO", IsRaw: false, FormId: { } storedReference })
+        {
+            // The generated SCPT References array has already decoded the stored ID and indexed its label.
+            node = ResolveScriptReference(node, record, storedReference, node.Label);
+        }
+
         var value = node.Value ?? "";
         uint? linked = null;
         if (node.FormId is { } formId && formId != 0)
@@ -164,6 +204,22 @@ internal static class DecodedTreePropertyAdapter
             CodeText = linked is null ? node.CodeText : null,
             IsCode = code is not null && value.Length > 0,
             CodeKind = code ?? CodeBlockKind.Inline
+        };
+    }
+
+    private static DecodedNode ResolveScriptReference(DecodedNode node, GenericEsmRecord record, uint storedId,
+        string label)
+    {
+        uint? mappedId = storedId != 0 && record.RebasedOrigin is { } origin
+            ? origin.MapScriptReference(storedId)
+            : storedId;
+        return node with
+        {
+            Label = label,
+            RawValue = mappedId ?? storedId,
+            IsRaw = false,
+            Value = storedId == 0 ? "0x00000000 (none)" : $"0x{mappedId ?? storedId:X8}",
+            FormId = mappedId == 0 ? null : mappedId
         };
     }
 

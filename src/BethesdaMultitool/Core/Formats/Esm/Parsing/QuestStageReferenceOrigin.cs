@@ -55,7 +55,8 @@ internal sealed record QuestStageReferenceOrigin(List<uint>[] Tables, Func<uint,
             for (var i = 0; i < generic.Count; i++)
             {
                 var record = generic[i];
-                if (record.RecordType == "QUST" && StoredSubrecordOrigin.For(record, static id => id, map) is { } origin)
+                if (record.RecordType is "QUST" or "SCPT" or "INFO" &&
+                    StoredSubrecordOrigin.For(record, static id => id, map) is { } origin)
                 {
                     if (ReferenceEquals(generic, records.GenericRecords)) generic = [.. generic];
                     generic[i] = record with { RebasedOrigin = origin };

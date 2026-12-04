@@ -109,11 +109,44 @@ public sealed class OblivionInfoResultScriptRetailTests
                                      "\tendif\r\n\r\nend\r\n\r\n\r\n";
         var generic = Assert.Single(loaded.Records.GenericRecords,
             record => record.FormId == 0x0000CF26 && record.RecordType == "SCPT");
-        var fields = DecodedTreePropertyAdapter.Convert(generic, generic.DecodedTree!, null);
+        var fields = DecodedTreePropertyAdapter.Convert(generic, generic.DecodedTree!, null, game: loaded.Records.Game);
         var script = Assert.Single(Flatten(fields), row => row.IsCode);
         Assert.Equal(triggerSource, script.Value);
         Assert.Equal(CodeBlockKind.RecordSource, script.CodeKind);
         Assert.Equal("Script Source", script.Name);
+        AssertScriptFields(fields, "Object", "2", "65", [0x14, 0x0002A38F]);
+
+        var response = Assert.Single(loaded.Records.GenericRecords,
+            record => record.RecordType == "INFO" && record.FormId == CamillaCombat);
+        var responseFields = DecodedTreePropertyAdapter.Convert(response, response.DecodedTree!, null,
+            game: loaded.Records.Game);
+        AssertScriptFields(responseFields, "Object", "1", "28", [0x3961]);
+
+        var quest = Assert.Single(loaded.Records.GenericRecords,
+            record => record.RecordType == "QUST" && record.FormId == 0x3961);
+        var questRows = Flatten(DecodedTreePropertyAdapter.Convert(quest, quest.DecodedTree!, null,
+            game: loaded.Records.Game)).ToList();
+        Assert.Contains(questRows, row => row.IsCode &&
+            row.Value.StartsWith("JskarRef1.moveto MG14JskarMark", StringComparison.Ordinal));
+        var questHeaders = questRows.Where(row => row.Name == "Basic Script Data").ToList();
+        Assert.Equal(7, questHeaders.Count);
+        Assert.Equal("83", Assert.Single(questHeaders[0].SubItems!, row => row.Name == "Compiled Size").Value);
+        Assert.Equal("86", Assert.Single(questHeaders[^1].SubItems!, row => row.Name == "Compiled Size").Value);
+        Assert.Equal(new uint?[] { 0x1CEF1, 0x30409, 0xA09B, 0x86747, 0x85216, 0x8587E, 0x3961,
+            0xA78D3, 0xA6E06, 0x35A36, 0x34E17, 0x3961, 0x2D2DE, 0x2D01E },
+            questRows.Where(IsScriptReference).Select(row => row.LinkedFormId));
+    }
+
+    private static bool IsScriptReference(EsmPropertyEntry row) =>
+        row.Name.StartsWith("Global Reference", StringComparison.Ordinal);
+
+    private static void AssertScriptFields(IEnumerable<EsmPropertyEntry> fields, string type, string refs,
+        string size, uint?[] references)
+    {
+        var rows = Flatten(fields).ToList();
+        var header = Assert.Single(rows, row => row.Name == "Basic Script Data").SubItems!;
+        Assert.Equal(new[] { type, "0", refs, size }, header.Select(row => row.Value));
+        Assert.Equal(references, rows.Where(IsScriptReference).Select(row => row.LinkedFormId));
     }
 
     private static void AssertScript(DialogueRecord info, string source, byte[] bytecode, uint[] references)
