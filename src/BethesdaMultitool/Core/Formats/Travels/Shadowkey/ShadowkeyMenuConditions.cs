@@ -1,4 +1,11 @@
+using System.Globalization;
+
 namespace BethesdaMultitool.Core.Formats.Travels.Shadowkey;
+
+/// <summary>The script receiver supplying the native Random handler.</summary>
+internal enum ShadowkeyRollHost { Unknown, Menu, Entity, Player }
+
+internal readonly record struct ShadowkeyRollRange(int Minimum, int Maximum);
 
 /// <summary>
 ///     A head's reading by <see cref="ShadowkeyMenuConditions" />: its text, or null when no rule reads the head, and
@@ -16,7 +23,8 @@ internal sealed record ShadowkeyMenuReading(string? Text, bool IsOrJoin)
 /// <summary>
 ///     BMT's short reading of a stored head (rules C0 to C5 of the remarks), from the head's tokens in the method's kept
 ///     body tokens (<see cref="ShadowkeySimkinMethod.BodyTokens" />) and the blocks and statements cut from them
-///     (<see cref="ShadowkeySimkinStatements" />). It evaluates nothing, and what the game does with a head is not read.
+///     (<see cref="ShadowkeySimkinStatements" />). A witnessed receiver and signed literal arguments can bound one
+///     Random comparison. The reader retains the stored head and never runs the script.
 ///     The scripts are Latin-1 text, one byte one character; the install's binary files are LITTLE-endian (the N-Gage's
 ///     ARM), which nothing here reads. See docs/formats/reference/shadowkey.md.
 /// </summary>
@@ -29,7 +37,7 @@ internal sealed record ShadowkeyMenuReading(string? Text, bool IsOrJoin)
 ///         <c>&amp;&amp;</c> or <c>||</c>, or more than <see cref="MaximumHeadTokens" /> tokens, has no reading. An
 ///         operand V is one number, identifier or string token, a string printed in double quotes with its control
 ///         characters escaped (<see cref="ShadowkeySimkinLines.Escape" />). GetPlayer, Level, GetOpener, the quest,
-///         level, gold and inventory calls, Random and null are compared exactly; true and false ignoring case.
+///         level, gold and inventory calls, null is compared exactly; true and false ignoring case.
 ///     </para>
 ///     <para>
 ///         C0: while the whole head is one matching pair of parentheses, the pair is dropped. C1: with and at
@@ -52,7 +60,7 @@ internal sealed record ShadowkeyMenuReading(string? Text, bool IsOrJoin)
 ///         C3: a bare NAME is replaced only when the last statement before the head that assigns it (an Assignment
 ///         whose target is NAME, or a call assigned to NAME) stands in the block that holds the head's block or in a
 ///         block around that one, assigns one number or string literal (printed as an operand) or
-///         <c>Random(A, B)</c> with A and B runs of digits (printed "random A to B"), and no while, for or foreach
+///         <c>Random(A, B)</c> with signed integer arguments and receiver-qualified bounds, and no while, for or foreach
 ///         block that is the head's own block or lies around it holds another statement that assigns NAME; else NAME
 ///         prints "NAME (a bare name)". C4: a case's one-token label L under <c>switch (E)</c> reads as the atom E = L,
 ///         its bare names placed at the switch.
@@ -68,6 +76,25 @@ internal sealed record ShadowkeyMenuReading(string? Text, bool IsOrJoin)
 /// </remarks>
 internal static class ShadowkeyMenuConditions
 {
+    /// <summary>Possible signed results of the retail handler on a witnessed receiver, before any RNG sample.</summary>
+    internal static ShadowkeyRollRange? RangeOf(int first, int second, ShadowkeyRollHost host)
+    {
+        if (host is not (ShadowkeyRollHost.Menu or ShadowkeyRollHost.Entity or ShadowkeyRollHost.Player))
+        {
+            return null;
+        }
+
+        var difference = (long)second - first;
+        var divisor = difference + (host == ShadowkeyRollHost.Menu ? -1 : 1);
+        if (difference is < int.MinValue or > int.MaxValue || divisor is 0 or < int.MinValue or > int.MaxValue)
+        {
+            return null;
+        }
+
+        var maximum = first + Math.Min(int.MaxValue, Math.Abs(divisor) - 1);
+        return maximum <= int.MaxValue ? new ShadowkeyRollRange(first, (int)maximum) : null;
+    }
+
     /// <summary>The most tokens a head may hold and be read.</summary>
     public const int MaximumHeadTokens = 512;
 
@@ -201,6 +228,9 @@ internal static class ShadowkeyMenuConditions
 /// </summary>
 internal sealed class ShadowkeyMenuConditionReader
 {
+    private readonly ShadowkeyRollHost _host;
+    private readonly ShadowkeySimkinMethod _method;
+    private List<int>? _possibleWrites;
     private readonly IReadOnlyList<string> _parameters;
     private readonly IReadOnlyList<ShadowkeySimkinToken> _tokens;
     private readonly IReadOnlyList<ShadowkeySimkinBlock> _blocks;
@@ -215,10 +245,14 @@ internal sealed class ShadowkeyMenuConditionReader
     /// <summary>A reader over one kept method and its cut.</summary>
     /// <param name="method">The kept method, with its body tokens.</param>
     /// <param name="body">The method's blocks and statements.</param>
-    public ShadowkeyMenuConditionReader(ShadowkeySimkinMethod method, ShadowkeySimkinBody body)
+    /// <param name="host">The proven current script host for receiver-less Random calls.</param>
+    public ShadowkeyMenuConditionReader(ShadowkeySimkinMethod method, ShadowkeySimkinBody body,
+        ShadowkeyRollHost host = ShadowkeyRollHost.Unknown)
     {
         ArgumentNullException.ThrowIfNull(method);
         ArgumentNullException.ThrowIfNull(body);
+        _host = host;
+        _method = method;
         _parameters = method.Parameters;
         _tokens = method.BodyTokens;
         _blocks = body.Blocks;
@@ -419,7 +453,8 @@ internal sealed class ShadowkeyMenuConditionReader
     private Term? CaseTerm(ShadowkeySimkinBlock block)
     {
         if (block.CaseOf is not { } switchId || switchId < 0 || switchId >= _blocks.Count ||
-            block.HeadTokenCount != 1 || block.HeadFirstToken < 0 || block.HeadFirstToken >= _tokens.Count)
+            block.HeadFirstToken < 0 || block.HeadFirstToken + block.HeadTokenCount > _tokens.Count ||
+            !TryOperand(block.HeadFirstToken, block.HeadFirstToken + block.HeadTokenCount, out var label))
         {
             return null;
         }
@@ -429,7 +464,7 @@ internal sealed class ShadowkeyMenuConditionReader
             return null;
         }
 
-        return Comparison(span.First, span.End, "=", _tokens[block.HeadFirstToken], _blocks[switchId]);
+        return Comparison(span.First, span.End, "=", label, _blocks[switchId]);
     }
 
     /// <summary>
@@ -579,12 +614,12 @@ internal sealed class ShadowkeyMenuConditionReader
             return QuestTerm(first, end, null, null);
         }
 
-        if (end - at - length != 1 || Comparator(spelled) is not { } comparator)
+        if (!TryOperand(at + length, end, out var value) || Comparator(spelled) is not { } comparator)
         {
             return null;
         }
 
-        return Comparison(first, at, comparator, _tokens[at + length], place);
+        return Comparison(first, at, comparator, value, place);
     }
 
     /// <summary>C2 and C3: the left side's tokens with a comparator and one operand token.</summary>
@@ -600,10 +635,20 @@ internal sealed class ShadowkeyMenuConditionReader
         var name = _tokens[first];
         if (count == 1 && name.Kind == ShadowkeySimkinTokenKind.Identifier)
         {
-            var subject = _parameters.Contains(name.Text, StringComparer.Ordinal)
-                ? "parameter " + name.Text
-                : BareSubject(name.Text, place);
-            return Compared(subject, comparator, operand);
+            if (_parameters.Contains(name.Text, StringComparer.Ordinal))
+            {
+                return Compared("parameter " + name.Text, comparator, operand);
+            }
+
+            var assigned = VisibleAssignment(name.Text, place);
+            return assigned?.Roll is { } roll
+                ? RollComparison(name.Text, comparator, operand, value, roll)
+                : Compared(assigned?.Text ?? name.Text + " (a bare name)", comparator, operand);
+        }
+
+        if (ParseRoll(first, leftEnd) is { } inline)
+        {
+            return RollComparison(inline.Call, comparator, operand, value, inline);
         }
 
         if (QuestTerm(first, leftEnd, comparator, value) is { } quest)
@@ -716,15 +761,14 @@ internal sealed class ShadowkeyMenuConditionReader
     }
 
     /// <summary>
-    ///     C3: a bare name's subject, its last assignment's literal or <c>random A to B</c> when that assignment is on
+    ///     C3: a bare name's subject, its last assignment's literal or parsed roll when that assignment is on
     ///     the head's path and no loop around the head assigns the name again; else "NAME (a bare name)".
     /// </summary>
-    private string BareSubject(string name, ShadowkeySimkinBlock place)
+    private Assignment? VisibleAssignment(string name, ShadowkeySimkinBlock place)
     {
-        var bare = name + " (a bare name)";
         if (place.ParentId < 0 || place.KeywordToken < 0 || !Assignments().TryGetValue(name, out var ordinals))
         {
-            return bare;
+            return null;
         }
 
         // The statements before the head are those whose first token precedes its keyword: one range.
@@ -732,13 +776,18 @@ internal sealed class ShadowkeyMenuConditionReader
         var index = LowerBound(ordinals, before) - 1;
         if (index < 0)
         {
-            return bare;
+            return null;
         }
 
         var last = _statements[ordinals[index]];
         if (!IsWithin(place.ParentId, last.BlockId) || AssignedValue(last) is not { } value)
         {
-            return bare;
+            return null;
+        }
+
+        if (value.Roll.HasValue && HasPossibleWrite(last.FirstToken + last.TokenCount, place.KeywordToken))
+        {
+            return null;
         }
 
         for (var id = place.Id; id >= 0; id = _blocks[id].ParentId)
@@ -755,9 +804,9 @@ internal sealed class ShadowkeyMenuConditionReader
             var high = LowerBound(FirstTokens(), loop.CloseToken);
             var inLoop = LowerBound(ordinals, high) - LowerBound(ordinals, low);
             var lastInLoop = last.Ordinal >= low && last.Ordinal < high ? 1 : 0;
-            if (inLoop > lastInLoop)
+            if (inLoop > lastInLoop || value.Roll.HasValue && HasPossibleWrite(loop.OpenToken + 1, loop.CloseToken))
             {
-                return bare;
+                return null;
             }
         }
 
@@ -766,9 +815,9 @@ internal sealed class ShadowkeyMenuConditionReader
 
     /// <summary>
     ///     What an assigning statement assigns, as C3 prints it: an Assignment of one number or string literal, or a
-    ///     call assigned from <c>Random(A, B)</c> with A and B runs of digits; else null.
+    ///     call assigned from <c>Random(A, B)</c> with signed literal operands; else null.
     /// </summary>
-    private string? AssignedValue(ShadowkeySimkinStatement statement)
+    private Assignment? AssignedValue(ShadowkeySimkinStatement statement)
     {
         var first = statement.FirstToken;
         var end = first + statement.TokenCount;
@@ -790,17 +839,151 @@ internal sealed class ShadowkeyMenuConditionReader
         if (statement.Kind == ShadowkeySimkinStatementKind.Assignment && end - first == 3 &&
             _tokens[first + 2].Kind is ShadowkeySimkinTokenKind.Number or ShadowkeySimkinTokenKind.String)
         {
-            return OperandText(_tokens[first + 2]);
+            return new Assignment(OperandText(_tokens[first + 2]), null);
         }
 
-        if (statement.Kind == ShadowkeySimkinStatementKind.Call && end - first == 8 &&
-            Spells(first + 2, end, ["Random", "("]) && IsDigits(_tokens[first + 4]) && _tokens[first + 5].Is(",") &&
-            IsDigits(_tokens[first + 6]) && _tokens[first + 7].Is(")"))
+        return statement.Kind == ShadowkeySimkinStatementKind.Call && ParseRoll(first + 2, end) is { } roll
+            ? new Assignment(null, roll) : null;
+    }
+
+    // A call whose effect on the receiver is unknown can overwrite a bare script member.
+    // The item-list operations only update the menu; they occur between the retail rescue comparisons.
+    private bool HasPossibleWrite(int first, int end)
+    {
+        if (_possibleWrites == null)
         {
-            return "random " + _tokens[first + 4].Text + " to " + _tokens[first + 6].Text;
+            _possibleWrites = [];
+            for (var i = 0; i < _method.Calls.Count && i < _method.CallNameTokens.Count; i++)
+            {
+                var call = _method.Calls[i];
+                if (call.Receiver is "" or "self" && call.Method is "Random" or "GetPlayer" ||
+                    _host == ShadowkeyRollHost.Menu && call.Receiver is "" or "self" &&
+                    call.Method is "ClearMenu" or "AddStaticItem" or "AddMenuItem" ||
+                    call.Receiver == "GetPlayer()" && call.Method == "Random")
+                {
+                    continue;
+                }
+                _possibleWrites.Add(_method.CallNameTokens[i]);
+            }
+            _possibleWrites.Sort();
+        }
+        var index = LowerBound(_possibleWrites, first);
+        return index < _possibleWrites.Count && _possibleWrites[index] < end;
+    }
+
+    private readonly record struct Assignment(string? Text, Roll? Roll);
+    private readonly record struct Roll(string Call, ShadowkeyRollHost Host, ShadowkeyRollRange? Range);
+
+    private bool TryOperand(int first, int end, out ShadowkeySimkinToken token)
+    {
+        token = default;
+        if (first < 0 || first >= end || end > _tokens.Count)
+        {
+            return false;
         }
 
-        return null;
+        token = _tokens[first];
+        if (end == first + 1)
+        {
+            return true;
+        }
+
+        if (end != first + 2 || !(token.Is("-") || token.Is("+")) || !IsDigits(_tokens[first + 1]))
+        {
+            return false;
+        }
+
+        token = _tokens[first + 1] with { Text = token.Text + _tokens[first + 1].Text };
+        return true;
+    }
+
+    private Roll? ParseRoll(int first, int end)
+    {
+        var host = _host;
+        var prefix = "";
+        if (Spells(first, end, ["GetPlayer", "(", ")", "."]))
+        {
+            first += 4;
+            host = ShadowkeyRollHost.Player;
+            prefix = "GetPlayer().";
+        }
+        else if (Spells(first, end, ["self", "."]))
+        {
+            first += 2;
+            prefix = "self.";
+        }
+
+        if (end - first < 6 || _tokens[first].Kind != ShadowkeySimkinTokenKind.Identifier ||
+            !System.Text.Ascii.IsValid(_tokens[first].Text) ||
+            !string.Equals(_tokens[first].Text, "Random", StringComparison.OrdinalIgnoreCase) ||
+            !_tokens[first + 1].Is("(") || !_tokens[end - 1].Is(")"))
+        {
+            return null;
+        }
+
+        var comma = first + 2;
+        if (_tokens[comma].Is("+") || _tokens[comma].Is("-"))
+        {
+            comma++;
+        }
+        comma++;
+        if (comma >= end - 1 || !_tokens[comma].Is(",") ||
+            !TryOperand(first + 2, comma, out var left) || !TryOperand(comma + 1, end - 1, out var right) ||
+            left.Kind != ShadowkeySimkinTokenKind.Number || right.Kind != ShadowkeySimkinTokenKind.Number)
+        {
+            return null;
+        }
+
+        ShadowkeyRollRange? range = null;
+        if (int.TryParse(left.Text, NumberStyles.AllowLeadingSign, CultureInfo.InvariantCulture, out var a) &&
+            int.TryParse(right.Text, NumberStyles.AllowLeadingSign, CultureInfo.InvariantCulture, out var b))
+        {
+            range = ShadowkeyMenuConditions.RangeOf(a, b, host);
+        }
+        return new Roll(prefix + _tokens[first].Text + "(" + left.Text + "," + right.Text + ")", host, range);
+    }
+
+    private static Term RollComparison(string subject, string comparator, string operand,
+        ShadowkeySimkinToken value, Roll roll)
+    {
+        var numeric = int.TryParse(value.Text, NumberStyles.AllowLeadingSign, CultureInfo.InvariantCulture, out var target)
+                      && value.Kind == ShadowkeySimkinTokenKind.Number;
+        var host = roll.Host switch
+        {
+            ShadowkeyRollHost.Menu => "menu", ShadowkeyRollHost.Entity => "entity",
+            ShadowkeyRollHost.Player => "player", _ => null
+        };
+        string Describe(string op)
+        {
+            var comparison = subject + " " + op + " " + operand;
+            if (host == null)
+            {
+                return comparison + " (roll receiver unknown)";
+            }
+            if (roll.Range is not { } range)
+            {
+                return comparison + " (" + host + " roll: result unknown)";
+            }
+            var possible = !numeric || op switch
+            {
+                "=" => range.Minimum <= target && target <= range.Maximum,
+                "!=" => range.Minimum != range.Maximum || range.Minimum != target,
+                "<" => range.Minimum < target, "<=" => range.Minimum <= target,
+                ">" => range.Maximum > target, ">=" => range.Maximum >= target,
+                _ => true
+            };
+            if (!possible)
+            {
+                return comparison + " (unreachable on " + host + ")";
+            }
+            if (numeric && range.Minimum == range.Maximum)
+            {
+                return FormattableString.Invariant($"{comparison} (always {range.Minimum} on {host})");
+            }
+
+            return FormattableString.Invariant($"{comparison} ({host} roll: {range.Minimum} to {range.Maximum})");
+        }
+        return new Term(Describe(comparator), Describe(Flip(comparator)), TermJoin.None);
     }
 
     /// <summary>
@@ -826,6 +1009,15 @@ internal sealed class ShadowkeyMenuConditionReader
             if (target is null)
             {
                 continue;
+            }
+
+            var first = statement.FirstToken;
+            if (statement.TokenCount >= 4 && first >= 0 && first + 3 < _tokens.Count &&
+                Spells(first, first + 4, ["self", "."]) && _tokens[first + 2].Kind == ShadowkeySimkinTokenKind.Identifier &&
+                _tokens[first + 3].Is("="))
+            {
+                // self.N may share the host field written as N. Treat it as an intervening write.
+                target = _tokens[first + 2].Text;
             }
 
             if (!assignments.TryGetValue(target, out var list))

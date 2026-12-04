@@ -280,11 +280,12 @@ internal static class ShadowkeyMenuReader
     /// <param name="english">The English texts by id, or null when no table was read.</param>
     /// <param name="cancellationToken">Checked before each member and while statements are walked.</param>
     /// <param name="receiver">The established menu receiver, or Unknown when only the authored script is known.</param>
+    /// <param name="rollHost">Receiver evidence for native Random in conditions.</param>
     /// <returns>The menu reading.</returns>
     /// <exception cref="ArgumentException"><paramref name="script" /> does not hold one body per kept method.</exception>
     public static ShadowkeyMenuScript Read(
         ShadowkeyParsedScript script, IReadOnlyList<string>? english, CancellationToken cancellationToken,
-        ShadowkeyMenuReceiver receiver = ShadowkeyMenuReceiver.Unknown)
+        ShadowkeyMenuReceiver receiver = ShadowkeyMenuReceiver.Unknown, ShadowkeyRollHost rollHost = ShadowkeyRollHost.Unknown)
     {
         ArgumentNullException.ThrowIfNull(script);
         cancellationToken.ThrowIfCancellationRequested();
@@ -294,7 +295,7 @@ internal static class ShadowkeyMenuReader
             throw new ArgumentException("the parsed script needs one body per kept method", nameof(script));
         }
 
-        var context = new ScriptContext(script, english, receiver);
+        var context = new ScriptContext(script, english, receiver, rollHost);
         var order = PrintOrder(simkin, out var entry);
         var read = Math.Min(order.Length, MaximumMembers);
         var members = new List<ShadowkeyMenuMember>(read);
@@ -433,11 +434,13 @@ internal static class ShadowkeyMenuReader
         private readonly HashSet<int> _pastSeen = [];
         private bool _noTable;
 
-        public ScriptContext(ShadowkeyParsedScript script, IReadOnlyList<string>? english, ShadowkeyMenuReceiver receiver)
+        public ScriptContext(ShadowkeyParsedScript script, IReadOnlyList<string>? english, ShadowkeyMenuReceiver receiver,
+            ShadowkeyRollHost rollHost)
         {
             Script = script;
             English = english;
             Receiver = receiver;
+            RollHost = rollHost;
             foreach (var method in script.Script.Methods)
             {
                 Kept.Add(method.Name);
@@ -456,6 +459,7 @@ internal static class ShadowkeyMenuReader
         public HashSet<string> Kept { get; } = new(StringComparer.Ordinal);
 
         public ShadowkeyMenuReceiver Receiver { get; }
+        public ShadowkeyRollHost RollHost { get; }
 
         public Dictionary<string, ShadowkeySimkinMember> FirstChild { get; } = new(StringComparer.Ordinal);
 
@@ -547,7 +551,7 @@ internal static class ShadowkeyMenuReader
             _elseFor = new int[_blocks.Count];
             Array.Fill(_elseFor, -1);
             _clearedIn = new bool[_blocks.Count];
-            _conditions = new ShadowkeyMenuConditionReader(method, body);
+            _conditions = new ShadowkeyMenuConditionReader(method, body, context.RollHost);
             foreach (var block in _blocks)
             {
                 if (block.ElseOf is { } ifId && ifId >= 0 && ifId < _elseFor.Length)

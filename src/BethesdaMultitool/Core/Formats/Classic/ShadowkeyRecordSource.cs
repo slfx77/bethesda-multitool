@@ -399,6 +399,8 @@ internal static class ShadowkeyRecordSource
         var keys = scripts.Select(static script => script.Key).ToHashSet(StringComparer.Ordinal);
         var context = new ShadowkeyMenuContext(parsed, keys, english, zones, tables.ScriptRows)
         {
+            EntityScripts = tables.Entities?.Entities.Select(entity => entity.ScriptPath).OfType<string>()
+                .Select(ShadowkeyScriptFiles.Normalize).ToHashSet(StringComparer.Ordinal) ?? new HashSet<string>(StringComparer.Ordinal),
             RowKinds = tables.ScriptRowKinds
         };
         foreach (var record in ShadowkeyMenuRecords.Build(context, cancellationToken))

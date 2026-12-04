@@ -1,5 +1,6 @@
 using System.Globalization;
 using BethesdaMultitool.Core.Formats.Classic;
+using BethesdaMultitool.Core.Formats.Esm.Models;
 using BethesdaMultitool.Core.Formats.Travels.Shadowkey;
 using BethesdaMultitool.Core.Vfs;
 using BethesdaMultitool.Tests.Helpers;
@@ -50,14 +51,14 @@ public sealed class ShadowkeyMenuConditionsRetailTests
     /// </summary>
     private static readonly string[] RescueHeaders =
     [
-        "  1, line 19: when random 1 to 3 = 1",
-        "  2, line 27: when random 1 to 3 = 2",
-        "  3, line 35: when random 1 to 3 = 3",
-        "  1, line 48: when random 1 to 5 = 1",
-        "  2, line 57: when random 1 to 5 = 2",
-        "  3, line 66: when random 1 to 5 = 3",
-        "  4, line 74: when random 1 to 5 = 4",
-        "  5, line 83: when random 1 to 5 = 5"
+        "  1, line 19: when Roll2 = 1 (always 1 on menu)",
+        "  2, line 27: when Roll2 = 2 (unreachable on menu)",
+        "  3, line 35: when Roll2 = 3 (unreachable on menu)",
+        "  1, line 48: when Roll = 1 (menu roll: 1 to 3)",
+        "  2, line 57: when Roll = 2 (menu roll: 1 to 3)",
+        "  3, line 66: when Roll = 3 (menu roll: 1 to 3)",
+        "  4, line 74: when Roll = 4 (unreachable on menu)",
+        "  5, line 83: when Roll = 5 (unreachable on menu)"
     ];
 
     /// <summary>
@@ -67,14 +68,14 @@ public sealed class ShadowkeyMenuConditionsRetailTests
     /// </summary>
     private static readonly string[] RescueConditions =
     [
-        "Dice01.1, line 19: if (Roll2 = 1) [line 18] => when random 1 to 3 = 1",
-        "Dice01.2, line 27: if (Roll2 = 2) [line 26] => when random 1 to 3 = 2",
-        "Dice01.3, line 35: if (Roll2 = 3) [line 34] => when random 1 to 3 = 3",
-        "Dice02.1, line 48: if (Roll = 1) [line 47] => when random 1 to 5 = 1",
-        "Dice02.2, line 57: if (Roll = 2) [line 56] => when random 1 to 5 = 2",
-        "Dice02.3, line 66: if (Roll = 3) [line 65] => when random 1 to 5 = 3",
-        "Dice02.4, line 74: if (Roll = 4) [line 73] => when random 1 to 5 = 4",
-        "Dice02.5, line 83: if (Roll = 5) [line 82] => when random 1 to 5 = 5"
+        "Dice01.1, line 19: if (Roll2 = 1) [line 18] => when Roll2 = 1 (always 1 on menu)",
+        "Dice01.2, line 27: if (Roll2 = 2) [line 26] => when Roll2 = 2 (unreachable on menu)",
+        "Dice01.3, line 35: if (Roll2 = 3) [line 34] => when Roll2 = 3 (unreachable on menu)",
+        "Dice02.1, line 48: if (Roll = 1) [line 47] => when Roll = 1 (menu roll: 1 to 3)",
+        "Dice02.2, line 57: if (Roll = 2) [line 56] => when Roll = 2 (menu roll: 1 to 3)",
+        "Dice02.3, line 66: if (Roll = 3) [line 65] => when Roll = 3 (menu roll: 1 to 3)",
+        "Dice02.4, line 74: if (Roll = 4) [line 73] => when Roll = 4 (unreachable on menu)",
+        "Dice02.5, line 83: if (Roll = 5) [line 82] => when Roll = 5 (unreachable on menu)"
     ];
 
     private static readonly Dictionary<string, List<ShadowkeyScriptZoneRows>> NoRows = new(StringComparer.Ordinal);
@@ -139,23 +140,48 @@ public sealed class ShadowkeyMenuConditionsRetailTests
 
     /// <summary>
     ///     delfhide\rescueconvo.s reads its rolls by C3: each if's bare name was last assigned <c>Random(A, B)</c> in the
-    ///     body that holds the if, so its variant header and its Conditions ending read "random A to B" (see
+    ///     body that holds the if, so its header and Conditions show the same route-qualified bounds (see
     ///     <see cref="RescueHeaders" />). Catches: the bare name kept (<c>Roll2 (a bare name) = 1</c>); the bounds
     ///     swapped or read from the other method's Random; a cleared variant marked "no ClearMenu before".
     /// </summary>
     [Fact]
     public void TheRollsOfRescueConvoReadTheirRandom()
     {
-        var script = Parsed().Single(static p => p.Key == @"delfhide\rescueconvo.s");
-        var menu = ShadowkeyMenuReader.Read(script, null, TestContext.Current.CancellationToken);
-
-        var headers = ShadowkeyMenuRecords.LinesOf(menu, null)
-            .Where(static line => line.Length > 2 && line.StartsWith("  ", StringComparison.Ordinal) &&
-                                  char.IsAsciiDigit(line[2]))
-            .ToList();
-
+        BucketBTestGuard.SkipUnlessEnabled();
+        var root = RealAssetPaths.Travels.ShadowkeyRoot();
+        Assert.SkipWhen(root == null, RealAssetPaths.SkipMessage("Shadowkey (N-Gage) application directory"));
+        using var install = new LooseFileSystem(root);
+        var records = new RecordCollection();
+        ShadowkeyRecordSource.Populate(install, records, TestContext.Current.CancellationToken);
+        var menus = records.GenericRecords.Where(record => record.RecordType == ShadowkeyRecordSource.MenuRecordType)
+            .ToDictionary(record => (string)record.Fields["Script"]!, StringComparer.OrdinalIgnoreCase);
+        Assert.Equal(16562, records.GenericRecords.Count);
+        Assert.Equal(517, menus.Count);
+        string[] Field(string key, string field) => ((string)menus[key].Fields[field]!).Split('\n');
+        var lines = Field(@"delfhide\rescueconvo.s", "Lines");
+        var headers = lines.Where(line => line.Length > 2 && line.StartsWith("  ", StringComparison.Ordinal) &&
+                                         char.IsAsciiDigit(line[2])).ToArray();
         Assert.Equal(RescueHeaders, headers);
-        Assert.Equal(RescueConditions, ShadowkeyMenuRecords.ConditionsOf(menu));
+        Assert.Equal(RescueConditions, Field(@"delfhide\rescueconvo.s", "Conditions"));
+        foreach (var text in new[] { "I understand you rescued Birgitta, we are grateful.", "Thank you, for freeing Birgitta.",
+                     "With Birgitta free we have a chance for peace." })
+        {
+            Assert.Contains("    \"" + text + "\"", lines);
+        }
+        Assert.Contains(Field("ghchestgold.s", "Items"), row => row.Contains("You find ", StringComparison.Ordinal) &&
+            row.Contains("Roll", StringComparison.Ordinal));
+        Assert.False(menus["ghchestgold.s"].Fields.ContainsKey("Conditions"));
+        Assert.Contains(Field(@"dstar_e\pitfan_convo.s", "Conditions"),
+            row => row.Contains("Speak = 4 (menu roll: 1 to 6)", StringComparison.Ordinal));
+
+        // Makor calls Random directly in an if that invokes another method instead of adding an item.
+        var makor = Parsed().Single(script => script.Key == @"delfhide\makor_convo.s");
+        var method = makor.Script.Methods.Select((m, i) => (Method: m, Body: makor.Bodies[i]))
+            .Single(pair => pair.Method.Calls.Any(call => call.Method == "Random"));
+        var block = Assert.Single(method.Body.Blocks, row => row.KeywordToken >= 0 &&
+            method.Method.BodyTokens[row.KeywordToken].Line == 87);
+        Assert.Equal("Random(1,3) = 1 (always 1 on menu)",
+            new ShadowkeyMenuConditionReader(method.Method, method.Body, ShadowkeyRollHost.Menu).Read(block).Text);
     }
 
     /// <summary>
