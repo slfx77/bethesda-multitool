@@ -45,6 +45,17 @@ public class DaggerfallTextTokensTests
     }
 
     [Fact]
+    public void RenderPlain_ConsumesTheInkByteBeforeTheGuildMessage()
+    {
+        // N0000002.QRC, messages 101 and 102 in both 1995 demos. A bare 0x90 still prints É.
+        byte[] bytes = [0xFA, 0x90, .. "New initiates"u8, 0xFA, 0xFF, 0x90];
+
+        var part = Assert.Single(DaggerfallTextTokens.SplitSubrecords(bytes));
+        Assert.Equal("New initiatesÉ", DaggerfallTextTokens.RenderPlain(part.Span));
+        Assert.Equal("end", DaggerfallTextTokens.RenderPlain([.. "end"u8, 0xFA]));
+    }
+
+    [Fact]
     public void RenderPlain_HighBytesMapThroughCodePage437()
     {
         // BOK10000 is written in German: 0x81/0x84/0x94/0xE1 are ü/ä/ö/ß in the DOS code page.
