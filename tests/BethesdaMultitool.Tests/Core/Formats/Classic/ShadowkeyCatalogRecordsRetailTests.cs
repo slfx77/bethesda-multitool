@@ -241,6 +241,15 @@ public sealed class ShadowkeyCatalogRecordsRetailTests
 
         // Every .ent row names an id the table holds (8,258 of 8,258), so the definitions account for all of them.
         Assert.Equal(8258, definitions.Sum(static d => (int)d.Fields["PlacementCount"]!));
+        var definitionsByFormId = definitions.ToDictionary(static d => d.FormId);
+        var placements = Of(records, "SENT");
+        Assert.Equal(8258, placements.Count);
+        foreach (var placement in placements)
+        {
+            var definition = definitionsByFormId[Assert.IsType<uint>(placement.Fields["DefinitionRecord"])];
+            Assert.Equal(placement.Fields["EntityId"], definition.Fields["Id"]);
+        }
+
         foreach (var kind in RowsByKind.Keys)
         {
             Assert.Equal(PlacementsByKind.GetValueOrDefault(kind),
@@ -364,6 +373,14 @@ public sealed class ShadowkeyCatalogRecordsRetailTests
             StringComparer.OrdinalIgnoreCase);
         Assert.Equal(21, zones.Count);
         Assert.All(MusicByZone, pair => Assert.Equal(pair.Value, zones[pair.Key].Fields["Music"]));
+        var ambient = zones.ToDictionary(static pair => pair.Key,
+            static pair => Assert.IsType<string>(pair.Value.Fields["InitAmbient"]), StringComparer.OrdinalIgnoreCase);
+        Assert.Equal(19, ambient.Count(pair => pair.Value.StartsWith(MusicByZone[pair.Key] + " |", StringComparison.Ordinal)));
+        Assert.Equal("NULL.wav (empty slot) | PlayAmbient(74, 100) | crypt3.s:19\nListed Ogg: battle3.ogg (slot 70)",
+            ambient["crypt3"]);
+        Assert.Equal("NULL.wav (empty slot) | PlayAmbient(78, 100) | drgnfld.s:6\nListed Ogg: explore2.ogg (slot 72)",
+            ambient["drgnfld"]);
+        Assert.Equal("battle2.ogg | PlayAmbient(69, 100) | ffarena.s:10", ambient["ffarena"]);
         Assert.Equal(680, zones.Values.Sum(static z => (int)z.Fields["SoundSlotsNamed"]!));
         Assert.Equal(41, zones["lothcav"].Fields["SoundSlotsNamed"]);
         Assert.Equal(27, zones["crypt2"].Fields["SoundSlotsNamed"]);

@@ -4,6 +4,7 @@ using BethesdaMultitool.Core.EsmView.Dialogue;
 using BethesdaMultitool.Core.Formats.Classic;
 using BethesdaMultitool.Core.Formats.Daggerfall;
 using BethesdaMultitool.Core.Formats.Esm.Models.Dialogue;
+using BethesdaMultitool.Core.Formats.Esm.Models.Records.Misc;
 using BethesdaMultitool.Core.Games;
 using BethesdaMultitool.Core.Localization;
 using BethesdaMultitool.Core.Ui;
@@ -52,16 +53,19 @@ public sealed class DaggerfallDialogueViewTests
     [Fact]
     public void EachWrittenAlternativeHasItsOwnRowAndBackRestoresTheSelectedOffer()
     {
-        var text = DaggerfallTextFixture.TextRsc((1000, [.. "First"u8, 0xFF, .. "Second _giver_"u8]),
+        var text = DaggerfallTextFixture.TextRsc((1010, "From the journal"u8.ToArray()),
+            (1000, [.. "First"u8, 0xFF, .. "Second _giver_"u8]),
             (1001, [.. "No"u8, 0xFF]), (1002, [.. "Yes"u8, 0xFF, .. "Another yes"u8]));
-        var quest = Assert.IsType<DaggerfallQuestConversation>(
-            DaggerfallQuestConversation.FromOffer(DaggerfallQuestFile.Create("A0C00Y00", text, Program())));
+        var file = DaggerfallQuestFile.Create("A0C00Y00", text, Program());
+        var quest = Assert.IsType<DaggerfallQuestConversation>(DaggerfallQuestConversation.FromOffer(file));
         var catalog = ApplicationStrings.Create(CultureInfo.GetCultureInfo("en-US"));
         var recordId = DaggerfallRecordSource.QuestFormId(quest.Stem);
-        var view = DaggerfallDialogueView.Build([quest], new HashSet<uint> { recordId }, catalog,
+        var view = DaggerfallDialogueView.Build([quest], [DaggerfallRecordSource.BuildQuestRecord(file)], catalog,
             cancellationToken: TestContext.Current.CancellationToken);
         var picker = Assert.Single(DialogueQuestTopicIndex.Build(view.Tree, BethesdaGame.Daggerfall).Groups);
-        Assert.Equal("A0C00Y00", picker.QuestName);
+        Assert.Equal("From the journal", picker.QuestName);
+        Assert.Equal("From the journal", view.Names.GetBestNameWithRefChain(picker.QuestFormId));
+        Assert.Equal("A0C00Y00", view.Names.ResolveEditorId(picker.QuestFormId));
         var offer = picker.Topics[0].Topic;
         var accept = picker.Topics[1].Topic;
         var decline = picker.Topics[2].Topic;
@@ -115,13 +119,68 @@ public sealed class DaggerfallDialogueViewTests
     }
 
     [Fact]
+    public void RecordEntryMatchesTheQuestAndMessageAndRejectsAnAmbiguousReturn()
+    {
+        var strings = ApplicationStrings.Create(CultureInfo.GetCultureInfo("en-US"));
+        var source = new DaggerfallQuestConversation("B0B71Y03", "Quest", [
+            new DaggerfallConversationStep(1000, DocumentText.Raw("Offer"), ["Offer"], [1002]),
+            new DaggerfallConversationStep(1002, DocumentText.Raw("Accept"), ["Yes"], [])]);
+        var record = new GenericEsmRecord
+        {
+            FormId = DaggerfallRecordSource.QuestFormId(source.Stem), EditorId = source.Stem,
+            RecordType = DaggerfallRecordSource.QuestRecordType,
+            Fields = new Dictionary<string, object?> { [DaggerfallDialogueView.EntryMessageField] = 1000 }
+        };
+        var view = DaggerfallDialogueView.Build([source], [record], strings);
+        var topic = Assert.IsType<TopicDialogueNode>(DaggerfallDialogueView.RecordEntry(view.Tree, record));
+        var step = DialogueStepRules.RecordLink(topic, topic.TopicFormId);
+        Assert.Equal(DialogueStepEntry.RecordLink, step.Entry);
+        Assert.Equal(record.FormId, Assert.IsType<DaggerfallDialogueTopic>(topic.Topic!.Classic).RecordId);
+        Assert.Null(DaggerfallDialogueView.RecordEntry(view.Tree, record with { EditorId = "A0C00Y00" }));
+        Assert.Null(DaggerfallDialogueView.RecordEntry(view.Tree, record with { RecordType = "DLOC" }));
+        Assert.Null(DaggerfallDialogueView.RecordEntry(view.Tree, record with
+        {
+            Fields = new Dictionary<string, object?> { [DaggerfallDialogueView.EntryMessageField] = 1010 }
+        }));
+        var ambiguous = DaggerfallDialogueView.Build([source], [record, record with { EditorId = "OTHER" }], strings);
+        Assert.Null(DaggerfallDialogueView.RecordEntry(ambiguous.Tree, record));
+    }
+
+    [Fact]
+    public void MatchingTitlesKeepSeparateQuestsAndOnlyLinkToTheirOwnRecord()
+    {
+        var catalog = ApplicationStrings.Create(CultureInfo.GetCultureInfo("en-US"));
+        var step = new DaggerfallConversationStep(1000, DocumentText.Raw("Offer"), ["The same opening"], []);
+        var first = new DaggerfallQuestConversation("A0C00Y00", "A0C00Y00", [step]);
+        var second = first with { Stem = "A0C00Y01", Title = "A0C00Y01" };
+        var firstRecord = new GenericEsmRecord
+        {
+            RecordType = DaggerfallRecordSource.QuestRecordType, FormId = DaggerfallRecordSource.QuestFormId(first.Stem),
+            EditorId = first.Stem, FullName = "The same opening"
+        };
+        var secondId = DaggerfallRecordSource.QuestFormId(second.Stem);
+        var view = DaggerfallDialogueView.Build([first, second],
+            [firstRecord, firstRecord with { FormId = secondId, FullName = "A different quest" },
+                firstRecord with { RecordType = "DLOC", FormId = secondId, EditorId = second.Stem }],
+            catalog, cancellationToken: TestContext.Current.CancellationToken);
+        var groups = view.Tree.QuestTrees.Values.ToDictionary(q => view.Names.ResolveEditorId(q.QuestFormId));
+        Assert.Equal(2, groups.Count);
+        Assert.All(groups.Values, q => Assert.Equal("The same opening", q.QuestName));
+        var firstTopic = Assert.IsType<DaggerfallDialogueTopic>(Assert.Single(groups[first.Stem].Topics).Topic!.Classic);
+        var secondTopic = Assert.IsType<DaggerfallDialogueTopic>(Assert.Single(groups[second.Stem].Topics).Topic!.Classic);
+        Assert.Equal(firstRecord.FormId, firstTopic.RecordId);
+        Assert.Null(secondTopic.RecordId);
+    }
+
+    [Fact]
     public void NamedTopicAloneIsBrowsableWithoutAReplyOrRecordTarget()
     {
         var catalog = ApplicationStrings.Create(CultureInfo.GetCultureInfo("en-US"), pseudoLocalize: true);
         var step = new DaggerfallConversationStep(261, DocumentText.Raw("Authored topic"), [], []);
         var view = DaggerfallDialogueView.Build([new DaggerfallQuestConversation("N0000002", "Guild", [step])],
-            new HashSet<uint>(), catalog, cancellationToken: TestContext.Current.CancellationToken);
+            [], catalog, cancellationToken: TestContext.Current.CancellationToken);
         var group = Assert.Single(DialogueQuestTopicIndex.Build(view.Tree, BethesdaGame.Daggerfall).Groups);
+        Assert.Equal("Guild", group.QuestName);
         var topic = Assert.Single(group.Topics);
         Assert.Equal("Authored topic", topic.Topic.TopicName);
         Assert.Empty(topic.Lines);
@@ -141,7 +200,7 @@ public sealed class DaggerfallDialogueViewTests
         var question = new DaggerfallConversationStep(2004, DocumentText.Resource("Dialogue_Daggerfall_DemoQuestion"),
             ["Please answer the question?"], [], DocumentText.Resource("Dialogue_Daggerfall_DemoWhenState", 3));
         var view = DaggerfallDialogueView.Build([new DaggerfallQuestConversation("STARTUP", "STARTUP", [question])],
-            new HashSet<uint>(), catalog, cancellationToken: TestContext.Current.CancellationToken);
+            [], catalog, cancellationToken: TestContext.Current.CancellationToken);
         var topic = Assert.Single(Assert.Single(view.Tree.QuestTrees.Values).Topics);
 
         var when = Assert.Single(topic.Topic!.Classic!.StepDetails(), d => d.Label == "When");
@@ -164,9 +223,9 @@ public sealed class DaggerfallDialogueViewTests
             new(2004, DocumentText.Raw("Question"), ["Please answer the question?"], [])
         ];
         var quest = new DaggerfallQuestConversation("N0000002", "N0000002", steps);
-        var november = Assert.Single(DaggerfallDialogueView.Build([quest], new HashSet<uint>(), catalog,
+        var november = Assert.Single(DaggerfallDialogueView.Build([quest], [], catalog,
             "Dialogue_Daggerfall_DemoNoReply", TestContext.Current.CancellationToken).Tree.QuestTrees.Values).Topics;
-        var october = Assert.Single(DaggerfallDialogueView.Build([quest], new HashSet<uint>(), catalog,
+        var october = Assert.Single(DaggerfallDialogueView.Build([quest], [], catalog,
             cancellationToken: TestContext.Current.CancellationToken).Tree.QuestTrees.Values).Topics;
 
         Assert.Equal("The demo's program presents no reply for this topic.",

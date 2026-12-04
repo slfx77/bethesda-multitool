@@ -1,4 +1,4 @@
-using System.Globalization;
+using BethesdaMultitool.Core.Formats.Daggerfall;
 using BethesdaMultitool.Core.Formats.Esm.Models.Dialogue;
 using BethesdaMultitool.Core.Formats.Esm.Models.Records.Quest;
 using BethesdaMultitool.Core.Games;
@@ -44,7 +44,11 @@ internal enum TestOrderKind
 }
 
 /// <summary>One stored response part (TRDT and NAM1): its text and its emotion, in words when not neutral.</summary>
-internal sealed record ResponsePart(string Text, string? EmotionWords, int EmotionType, int EmotionValue);
+internal sealed record ResponsePart(string Text, string? EmotionWords, int EmotionType, int EmotionValue,
+    bool Reflow = false)
+{
+    internal string DisplayText { get; } = DialogueTranscriptText.ForReading(Text, Reflow);
+}
 
 /// <summary>
 ///     One row of the Dialogue tab's response list (QUEST-DIALOGUE-UI P3-1): its number in the list's order (story
@@ -130,11 +134,8 @@ internal sealed record ResponseRow(
     ///     D.1), the whole line included, no mark (R2-4); the full When lines and the mark are read inside the opened
     ///     row.
     /// </summary>
-    public override string ToString() => RowAccessibleName.Columns(NumberText, Speaker, LineText, ShortText);
+    public override string ToString() => RowAccessibleName.Columns(Speaker, NumberText, LineText, ShortText);
 }
-
-/// <summary>The fixed column of a response row, in pixels: the number (the text takes the rest).</summary>
-internal readonly record struct ResponseRowColumns(double Number);
 
 /// <summary>
 ///     The planned list: its rows, the count line, the order's note when the order is ours to name (merged, dump, the
@@ -338,7 +339,7 @@ internal static class ResponseRowPlan
                 response.EmotionType == 0
                     ? null
                     : strings.Format("Dialogue_Emotion", response.EmotionName, response.EmotionValue.ToString(culture)),
-                (int)response.EmotionType, response.EmotionValue))
+                (int)response.EmotionType, response.EmotionValue, info.Classic is DaggerfallDialogueLine))
             .ToList();
 
         string? note = null;
@@ -382,7 +383,7 @@ internal static class ResponseRowPlan
 
         // The speech challenge's difficulty is said once, in the header (the owner: "Some labels are redundant").
         var showsMark = showMark && when.Mark is not null;
-        var line = parts.Count > 0 ? string.Join(" ", parts.Select(part => part.Text)) : note ?? "";
+        var line = parts.Count > 0 ? string.Join(" ", parts.Select(part => part.DisplayText)) : note ?? "";
         var shortWhen = counts is null ? null : ConditionShortForm.For(when, counts, strings);
         return new ResponseRow(number, info.FormId, speaker, parts, when, null, flags, showsMark,
             info.SharedInfoFormId is > 0 ? info.SharedInfoFormId : null)
@@ -486,32 +487,9 @@ internal static class ResponseRowPlan
         return (null, null);
     }
 
-    /// <summary>
-    ///     The row's fixed column (S6): the number column fits the plan's longest number at the text scale (its digit
-    ///     count, 10 px a digit and 8 px of space at 100 %: "1409" in 48), scaled. The words column and More are gone
-    ///     (P3-MINIMAL: their words are in the opened row, the stored rows in Record details).
-    /// </summary>
-    internal static ResponseRowColumns ColumnWidths(int rowCount, double textScale)
-    {
-        return Columns(Math.Max(1, rowCount).ToString(CultureInfo.InvariantCulture).Length, textScale);
-    }
-
-    /// <summary>
-    ///     The row's fixed column fitting the plan's longest <see cref="ResponseRow.NumberText" /> (a classic view's
-    ///     label: a Fallout "1.27" is four characters); for every other game the digits of the row count, as
-    ///     <see cref="ColumnWidths(int, double)" /> gives.
-    /// </summary>
-    internal static ResponseRowColumns ColumnWidths(IReadOnlyList<ResponseRow> rows, double textScale)
-    {
-        ArgumentNullException.ThrowIfNull(rows);
-        var longest = 1;
-        foreach (var row in rows)
-        {
-            longest = Math.Max(longest, row.NumberText.Length);
-        }
-
-        return Columns(longest, textScale);
-    }
+    /// <summary>Measure the actual nonempty labels once per plan, including labels with letters and part numbers.</summary>
+    internal static IEnumerable<string> NumberLabels(IReadOnlyList<ResponseRow> rows) =>
+        rows.Select(row => row.NumberText).Where(label => label.Length > 0).Distinct(StringComparer.Ordinal);
 
     /// <summary>The index of the row of an INFO (a linked response), or null.</summary>
     internal static int? IndexOf(ResponseListPlan plan, uint infoFormId)
@@ -648,12 +626,6 @@ internal static class ResponseRowPlan
     }
 
     private static string Joined(ResponseRow row) => string.Join(" ", row.Parts.Select(part => part.Text));
-
-    private static ResponseRowColumns Columns(int characters, double textScale)
-    {
-        var scale = textScale > 0 ? textScale : 1;
-        return new ResponseRowColumns(Math.Ceiling((characters * 10 + 8) * scale));
-    }
 
     private static ResponseWhen WithoutChoiceLines(ResponseWhen when)
     {

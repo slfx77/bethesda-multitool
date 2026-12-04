@@ -8,6 +8,8 @@ namespace BethesdaMultitool.Core.Formats.Daggerfall;
 internal sealed record DaggerfallQuestConversation(string Stem, string Title,
     IReadOnlyList<DaggerfallConversationStep> Steps)
 {
+    internal bool OffersOnLoadInGame { get; init; }
+
     /// <summary>Reads named loose pairs using the same admission checks as the asset preview.</summary>
     internal static List<DaggerfallQuestConversation> ReadOffers(string dataRoot, IReadOnlyList<string> quests,
         DaggerfallQbnBuild build, CancellationToken cancellationToken)
@@ -88,7 +90,7 @@ internal sealed record DaggerfallQuestConversation(string Stem, string Title,
             offer, next, DocumentText.Resource("Dialogue_Daggerfall_OnLoad")));
         AddOutcome(1002, "Dialogue_Daggerfall_Accept");
         AddOutcome(1001, "Dialogue_Daggerfall_Decline");
-        return new DaggerfallQuestConversation(quest.Name, quest.Name, steps);
+        return new DaggerfallQuestConversation(quest.Name, quest.Name, steps) { OffersOnLoadInGame = true };
 
         IReadOnlyList<string> Variants(int id)
         {

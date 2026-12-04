@@ -2,7 +2,9 @@ using System.Globalization;
 using BethesdaMultitool.Core.Analysis;
 using BethesdaMultitool.Core.AssetBrowse;
 using BethesdaMultitool.Core.EsmView.Dialogue;
+using BethesdaMultitool.Core.Formats.Daggerfall;
 using BethesdaMultitool.Core.Formats.Esm.Models;
+using BethesdaMultitool.Core.Formats.Esm.Models.Records.Misc;
 using BethesdaMultitool.Core.Formats.Esm.Presentation;
 using BethesdaMultitool.Core.Formats.Esm.Script.Conditions;
 using BethesdaMultitool.Core.Localization;
@@ -123,7 +125,33 @@ public sealed partial class SingleFileTab
         if (!_exploreHost || _questDetails is not null) return;
         _questDetails = new QuestRecordDetails(new QuestRecordParts(QuestModeSelector, QuestModeQuestItem,
                 QuestModeFieldsItem, RecordFieldsHost, QuestPageSlot), previews, relay, mapsAvailable, NavigateToFormId,
-            new QuestSummaryRoutes(BuildQuestSummary, QuestViewStrings, OpenQuestInDialogue));
+            new QuestSummaryRoutes(BuildQuestSummary, QuestViewStrings, OpenQuestInDialogue, OpenDaggerfallConversation));
+    }
+
+    /// <summary>Open the source quest's first admitted step, recording the Records page only after resolution.</summary>
+    private void OpenDaggerfallConversation(GenericEsmRecord record)
+    {
+        if (CaptureCurrentLocation() is not DataBrowserNavLocation origin || !ReferenceEquals(origin.Node.DataObject, record)) return;
+        var ticket = _navAuthority.Begin();
+        _tasks.Post("open-daggerfall-conversation", async token =>
+        {
+            if (!_session.DialogueViewerPopulated)
+                await _tasks.RunExclusiveAsync("populate-dialogue", PopulateDialogueViewerAsync);
+            if (token.IsCancellationRequested || !_presentationActive || _exploreMaps || !_navAuthority.MayPublish(ticket) ||
+                CaptureCurrentLocation() is not DataBrowserNavLocation { Quest.Mode: DaggerfallQuestPageMode.Quest } current ||
+                !ReferenceEquals(current.Node, origin.Node)) return;
+            if (!_session.DialogueViewerPopulated || _session.DialogueFormIdIndex is not { } index ||
+                DaggerfallDialogueView.RecordEntry(_session.DialogueTree, record) is not { } topic ||
+                !ReferenceEquals(index.GetValueOrDefault(topic.TopicFormId), topic))
+            {
+                _questDetails?.ShowConversationUnavailable();
+                return;
+            }
+            _navHistory.Push(current, ticket.SourceGeneration);
+            UpdateUnifiedNavButtons();
+            TrySelectSubTab(AnalysisSubTab.Dialogue);
+            NavigateToDialogueStep(DialogueStepRules.RecordLink(topic, topic.TopicFormId), pushToStack: false, topic, focusList: true);
+        });
     }
 
     /// <summary>

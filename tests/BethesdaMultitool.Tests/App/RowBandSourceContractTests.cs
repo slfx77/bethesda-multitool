@@ -38,7 +38,7 @@ public sealed class RowBandSourceContractTests
             "private static void FillPhase1(");
         SourceContract.AssertOrderIgnoringWhitespace(band, "RowBandPlan.ByNumber(row.Number, 0).Row",
             "BandBrushes.Paint(band);", "root.Children.Insert(0, band);");
-        SourceContract.AssertContainsIgnoringWhitespace("BandInnerLines(panel, row.Number, callbacks.Columns.Number);",
+        SourceContract.AssertContainsIgnoringWhitespace("BandInnerLines(panel, row.Number, callbacks.Gutter);",
             SourceContract.Extract(builder, "private static void FillPhase1(", "private static void BandInnerLines("));
         SourceContract.AssertContainsIgnoringWhitespace("RowBandPlan.ByNumber(rowNumber, lines.Count).Inner",
             SourceContract.Extract(builder, "private static void BandInnerLines(", "internal static void BandLines("));

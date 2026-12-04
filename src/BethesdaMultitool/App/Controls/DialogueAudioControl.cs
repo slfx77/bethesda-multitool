@@ -29,7 +29,6 @@ public sealed partial class DialogueAudioControl : UserControl, IDisposable, IAs
     private readonly CancellationTokenSource _lifetime = new();
     private readonly HashSet<Task> _sourceWork = [];
     private readonly Button _inspectLip = new() { IsEnabled = false };
-    private readonly Expander _expander;
     private BrowserSnapshot? _snapshot;
     private Task<DialogueAudioIndex>? _index;
     private DialogueAudioIdentity? _identity;
@@ -64,15 +63,9 @@ public sealed partial class DialogueAudioControl : UserControl, IDisposable, IAs
         _resolve.Click += Resolve_Click;
         _inspectLip.Click += InspectLip_Click;
         _matches.SelectionChanged += Match_Changed;
-        _expander = new Expander
-        {
-            Content = CreatePlaybackLayout(),
-            HorizontalAlignment = HorizontalAlignment.Stretch, HorizontalContentAlignment = HorizontalAlignment.Stretch
-        };
-        _speechExpansionCallback = _expander.RegisterPropertyChangedCallback(Expander.IsExpandedProperty,
-            (_, _) => UpdateSpeechPresentation());
-        RuntimeLocalization.Set(_expander, Expander.HeaderProperty, "DialogueAudio_Title");
-        Content = _expander;
+        HorizontalContentAlignment = HorizontalAlignment.Stretch;
+        VerticalContentAlignment = VerticalAlignment.Stretch;
+        Content = CreatePlaybackLayout();
         Visibility = Visibility.Collapsed;
     }
 
@@ -90,6 +83,28 @@ public sealed partial class DialogueAudioControl : UserControl, IDisposable, IAs
     /// <summary>Stops obsolete playback and requests while retaining a same-source metadata index.</summary>
     internal void ResetResponse()
     {
+        _card = null;
+        ResetMedia();
+    }
+
+    /// <summary>Retires the previous source and displays this row before any media request can publish.</summary>
+    internal void ShowCard(Core.EsmView.Dialogue.DialogueSpeakerCard card, bool gameChoosesPortrait, bool talkAnimation)
+    {
+        if (_card?.Key != card.Key)
+        {
+            _card = card;
+            ResetMedia();
+            RuntimeLocalization.SetText(_portraitReason, gameChoosesPortrait ? "DialogueAudio_GamePortrait" : "DialogueAudio_NoPortrait");
+            var kind = talkAnimation ? "DialogueAudio_TalkAnimationName" : "DialogueAudio_PortraitName";
+            RuntimeLocalization.Bind(_picturePresenter.View, AutomationProperties.NameProperty,
+                strings => strings.Format(kind, card.Title.Resolve(strings)));
+            RuntimeLocalization.Bind(_speechHost, AutomationProperties.NameProperty,
+                strings => strings.Format("DialogueAudio_ActorName", card.Title.Resolve(strings)));
+        }
+    }
+
+    internal void ResetMedia()
+    {
         if (_disposed) return;
         _generation++;
         _ = ClearAudioAsync();
@@ -99,19 +114,23 @@ public sealed partial class DialogueAudioControl : UserControl, IDisposable, IAs
         _inspectLip.IsEnabled = false;
         _sourceDetails.IsExpanded = false;
         RuntimeLocalization.SetRaw(_speechStatus, TextBlock.TextProperty, string.Empty);
-        SetClassicLineLayout(false);
-        Visibility = Visibility.Collapsed;
+        SetClassicLineLayout(true);
+        _sourceDetails.Visibility = Visibility.Collapsed;
+        RuntimeLocalization.SetRaw(_identityText, TextBlock.TextProperty, string.Empty);
+        RuntimeLocalization.SetRaw(_status, TextBlock.TextProperty, string.Empty);
+        Visibility = _card is null ? Visibility.Collapsed : Visibility.Visible;
+        UpdateMediaAvailability();
     }
 
     /// <summary>Prepare one classic line and its speaker. A newer selection retires this source and its audio together.</summary>
     internal async Task ShowPictureLineAsync(Func<CancellationToken, Task<Core.Actors.Dialogue.DialoguePictureLine>> load)
     {
         if (_disposed) return;
-        ResetResponse();
+        ResetMedia();
+        _sourceDetails.Visibility = Visibility.Visible;
         SetClassicLineLayout(true);
         var generation = _generation;
         Visibility = Visibility.Visible;
-        _expander.IsExpanded = true;
         _plugin.Text = _voice.Text = string.Empty;
         _resolve.IsEnabled = false;
         RuntimeLocalization.Set(_status, TextBlock.TextProperty, "DialogueAudio_Loading");
@@ -196,13 +215,14 @@ public sealed partial class DialogueAudioControl : UserControl, IDisposable, IAs
         uint? responseSpeakerIdle = null, Core.Analysis.AnalysisResult? mountedAnalysis = null)
     {
         if (_disposed) return;
-        ResetResponse();
+        ResetMedia();
+        _sourceDetails.Visibility = Visibility.Visible;
+        SetClassicLineLayout(false);
         _responseSpeakerIdle = responseSpeakerIdle;
         SetSpeechContext(selectedSources, primaryPath, configuredDataDirectory, speakerFormId, selectedInfo,
             oblivionSpeech);
         var generation = _generation;
         Visibility = Visibility.Visible;
-        _expander.IsExpanded = true;
         _identity = new DialogueAudioIdentity(string.Empty, originalInfo, response, voiceType);
         RuntimeLocalization.Set(_identityText, TextBlock.TextProperty, "DialogueAudio_Identity", $"{originalInfo:X8}", response);
         _voice.Text = voiceType ?? string.Empty;
@@ -255,10 +275,11 @@ public sealed partial class DialogueAudioControl : UserControl, IDisposable, IAs
     internal async Task ShowVoiceLineAsync(string storedPath)
     {
         if (_disposed) return;
-        ResetResponse();
+        ResetMedia();
+        _sourceDetails.Visibility = Visibility.Visible;
+        SetClassicLineLayout(true);
         var generation = _generation;
         Visibility = Visibility.Visible;
-        _expander.IsExpanded = true;
         _plugin.Text = string.Empty;
         _voice.Text = string.Empty;
         // Nothing to find by plugin or voice type: ShowResponseAsync enables Find again for the Fallout route.
@@ -483,6 +504,7 @@ public sealed partial class DialogueAudioControl : UserControl, IDisposable, IAs
         RuntimeLocalization.Set(_status, TextBlock.TextProperty, "DialogueAudio_Loading");
         _speechTransport = new Core.Actors.Dialogue.ActorSpeechTransportState();
         _ = PrepareAudioAsync(snapshot, candidate, generation);
+        UpdateMediaAvailability();
     }
 
     /// <summary>Inspects a selected voice candidate's LIP companions with explicit source ownership.</summary>
@@ -590,7 +612,12 @@ public sealed partial class DialogueAudioControl : UserControl, IDisposable, IAs
     {
         ClearEmbeddedSpeech();
         RetireSpeech();
-        try { await _nativeSession.ClearAsync(); }
+        try
+        {
+            var retired = _nativeSession.ClearAsync();
+            UpdateMediaAvailability();
+            await retired;
+        }
         catch (Exception exception) { Logger.Instance.Warn("[DialogueAudio] Cleanup failed: {0}", exception); }
     }
 
@@ -609,6 +636,7 @@ public sealed partial class DialogueAudioControl : UserControl, IDisposable, IAs
     {
         if (_disposed) return;
         _audioFailureGeneration = _generation;
+        UpdateMediaAvailability();
         RetireSpeech();
         RuntimeLocalization.SetRaw(_status, TextBlock.TextProperty, message);
         _status.Visibility = Visibility.Visible;

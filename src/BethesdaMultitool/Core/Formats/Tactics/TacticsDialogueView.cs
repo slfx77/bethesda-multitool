@@ -1,4 +1,5 @@
 using BethesdaMultitool.Core.EsmView.Dialogue;
+using BethesdaMultitool.Core.Formats.Classic;
 using BethesdaMultitool.Core.Formats.Esm.Export.Support;
 using BethesdaMultitool.Core.Formats.Esm.Models.Dialogue;
 using BethesdaMultitool.Core.Formats.Esm.Models.Records.Quest;
@@ -18,9 +19,9 @@ internal sealed record TacticsDialogueCounts(int Missions, int Topics, int Rows,
 ///     cref="TacticsSpeechInstall" />, which reads it as BOS.exe plays it, onto the tab's own tree, with no parallel UI
 ///     and no record made. Each mission with speech is a quest node named by its file stem (its editor id the mounted
 ///     path). Its listed topics, in order: the briefing (when it has one), each speech node in stored order (titled by
-///     its name, its picker detail Windowed or Floating; its rows every slot with a key, the editor's None no file
-///     defines left out, each the line it shows or a note that the game never chooses it), then the mission's world
-///     texts and its debrief texts. A node's speaker is the units the mission names that play it, joined (a Random
+///     its first readable line, with its source name and mode in the picker; its rows every slot with a key, the
+///     editor's None no file defines left out, each the line it shows or a note that the game never chooses it), then
+///     the mission's world texts and its debrief texts. A node's speaker is the units the mission names that play it, joined (a Random
 ///     Speech names a unit for a Floating node only, as only those are barked), else the node's own name; one speaker
 ///     id per distinct name over the install. The game offers no choice, so no topic is a reply and no row offers one:
 ///     the random pick is the count line, the event a row posts its end line, how a node is reached its Details. Every
@@ -217,14 +218,16 @@ internal sealed class TacticsDialogueView : IClassicDialogueView
                 }));
             }
 
-            var name = play.Node.Name;
+            var opening = play.Lines.FirstOrDefault(static line =>
+                line.IsChosen && !string.IsNullOrWhiteSpace(line.Text));
+            var title = opening?.Text is { } words ? ClassicRecordNaming.Summarize(words) : play.Node.Name;
             return new TopicDialogueNode
             {
                 Topic = new DialogTopicRecord
                 {
                     FormId = topicFormId,
-                    EditorId = name,
-                    FullName = name,
+                    EditorId = play.Node.Name,
+                    FullName = title,
                     QuestFormId = mission.QuestFormId,
                     Classic = new TacticsTopicDetail
                     {
@@ -235,7 +238,7 @@ internal sealed class TacticsDialogueView : IClassicDialogueView
                     }
                 },
                 TopicFormId = topicFormId,
-                TopicName = name,
+                TopicName = title,
                 InfoChain = chain
             };
         }

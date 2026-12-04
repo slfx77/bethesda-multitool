@@ -231,7 +231,7 @@ internal static class DialoguePickerTreeBuilder
 
             // The topic's kind in words beside its name (PickerTopicKind: none under a speaker's kind row, only said
             // for the plain "Topic"); no icon on any picker row (R2-4). The number of responses in the count column.
-            var kind = PickerTopicKind.For(topic.Topic, speakerFormId is not null);
+            var kind = PickerTopicKind.For(topic.Topic, speakerFormId is not null, showEditorIds);
             var topicNode = new EsmBrowserNode
             {
                 DisplayName = displayName,

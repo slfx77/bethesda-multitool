@@ -1,4 +1,5 @@
 using BethesdaMultitool.Core.Analysis;
+using BethesdaMultitool.Core.EsmView.Dialogue;
 using BethesdaMultitool.Core.Formats.Esm.Models.Records.Quest;
 using BethesdaMultitool.Core.Games;
 using BethesdaMultitool.Core.Semantic.LoadOrder;
@@ -15,11 +16,11 @@ public sealed partial class SingleFileTab
 {
     /// <summary>
     ///     Shares the window source without transferring its ownership to the record pane. The Dialogue tab now has a
-    ///     voice source, so its speech column and its rows' Play buttons appear (DialoguePaneLayout.HasSpeech).
+    ///     voice source for its supported media routes (DialoguePaneLayout.HasSpeech).
     /// </summary>
     internal void AttachDialogueAudioSource(BrowserSnapshot snapshot)
     {
-        _preparedDialogueRow = null;
+        ClearDialogueSpeakerSelection();
         DialogueAudioPanel.SetSource(snapshot);
         _dialogueHasVoiceSource = true;
         _dialogueRowCallbacks = null;
@@ -80,17 +81,72 @@ public sealed partial class SingleFileTab
         index < info.AudioSourceResponseNumbers.Count ? info.AudioSourceResponseNumbers[index] : info.Responses[index].ResponseNumber;
 
     private DialogueRecord? _preparedDialogueRow;
+    private DialogueRecord? _dialogueSpeakerInfo;
+    private DialogueSpeakerCard? _dialogueSpeakerCard;
+
+    private void ClearDialogueSpeakerSelection()
+    {
+        _dialogueSpeakerInfo = null;
+        _dialogueSpeakerCard = null;
+        _preparedDialogueRow = null;
+        ForgetClassicSpeakerLine();
+        DialogueAudioPanel.ResetResponse();
+        RuntimeLocalization.SetText(DialogueCompactTitle, "Dialogue_Speech_Empty.Text");
+        DialogueSpeakerTitle.Visibility = DialogueSpeakerRecord.Visibility = Visibility.Collapsed;
+        RuntimeLocalization.SetText(DialogueSpeechEmptyText, "Dialogue_Speech_Empty.Text");
+    }
+
+    private void ShowDialogueSpeakerSelection(int? selectedIndex)
+    {
+        var index = selectedIndex ?? (_dialogueChain.Count == 1 ? 0 : -1);
+        if (index < 0 || index >= _dialogueChain.Count || index >= _dialoguePlanRows.Count)
+        {
+            ClearDialogueSpeakerSelection();
+            return;
+        }
+
+        var info = _dialogueChain[index].Info;
+        var part = ReferenceEquals(info, _dialogueSpeakerInfo) ? _dialogueSpeakerCard?.Key.PartIndex ?? 0 : 0;
+        SetDialogueSpeakerSelection(info, _dialoguePlanRows[index], part);
+    }
+
+    private void SetDialogueSpeakerSelection(DialogueRecord info, ResponseRow row, int part)
+    {
+        if (_dialogueSpeakerInfo is not null && !ReferenceEquals(info, _dialogueSpeakerInfo))
+        {
+            ClearDialogueSpeakerSelection();
+        }
+
+        _dialogueSpeakerInfo = info;
+        var card = DialogueSpeakerCards.For(info, row, part, DialogueStrings, IsFormIdNavigable);
+        _dialogueSpeakerCard = card;
+        DialogueAudioPanel.ShowCard(card, info.Classic?.SpeakerRoleKey == "Dialogue_Speaker_QuestGiver",
+            DialogueGame == BethesdaGame.Battlespire);
+        RuntimeLocalization.Bind(DialogueCompactTitle, TextBlock.TextProperty, card.Title.Resolve);
+        RuntimeLocalization.Bind(DialogueSpeakerTitle, TextBlock.TextProperty, card.Title.Resolve);
+        DialogueSpeakerTitle.Visibility = Visibility.Visible;
+        DialogueSpeakerRecord.Visibility = card.SpeakerRecordFormId.HasValue ? Visibility.Visible : Visibility.Collapsed;
+    }
+
+    private void DialogueSpeakerRecord_Click(object sender, RoutedEventArgs args)
+    {
+        if (_dialogueSpeakerCard?.SpeakerRecordFormId is { } id && IsFormIdNavigable(id))
+        {
+            NavigateToFormId(id);
+        }
+    }
 
     /// <summary>Prepare the selected row without starting its native player. Repainting the list retains playback.</summary>
     private void PreviewDialogueSelection(DialogueRecord? info)
     {
+        info ??= _dialogueSpeakerInfo;
         if (ReferenceEquals(info, _preparedDialogueRow)) return;
         _preparedDialogueRow = info;
         if (info?.Classic is not null) return;
         if (!DialogueHasSpeech || info is null || info.Responses.Count == 0 ||
             !Core.Media.Audio.Dialogue.MorrowindVoiceLine.OffersPlay(info))
         {
-            DialogueAudioPanel.ResetResponse();
+            DialogueAudioPanel.ResetMedia();
             return;
         }
 
@@ -101,6 +157,14 @@ public sealed partial class SingleFileTab
     private async void DialogueAudioResponse_Click(object sender, RoutedEventArgs args)
     {
         var (info, index) = ((DialogueRecord, int))((FrameworkElement)sender).Tag;
+        if (!ReferenceEquals(_dialogueInfoById.GetValueOrDefault(info.FormId), info))
+        {
+            return;
+        }
+
+        var row = _dialoguePlanRows.FirstOrDefault(item => item.InfoFormId == info.FormId)
+            ?? ResponseRowPlan.Row(info, 0, ResolveSpeakerName, ResponseWhen.None, false, DialogueStrings, game: DialogueGame);
+        SetDialogueSpeakerSelection(info, row, index);
         _preparedDialogueRow = info;
         await ShowDialoguePartAsync(info, index);
     }

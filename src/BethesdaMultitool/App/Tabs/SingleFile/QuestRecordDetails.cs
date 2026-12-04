@@ -1,7 +1,10 @@
 using BethesdaMultitool.Core.AssetBrowse;
+using BethesdaMultitool.Core.Formats.Daggerfall;
 using BethesdaMultitool.Core.Formats.Esm.Models.Records.Misc;
 using BethesdaMultitool.Core.Formats.Esm.Presentation;
+using BethesdaMultitool.Localization;
 using Microsoft.UI.Xaml;
+using Microsoft.UI.Xaml.Automation;
 using Microsoft.UI.Xaml.Controls;
 using Slfx77.Multitool.Core.Localization;
 
@@ -23,8 +26,9 @@ internal sealed record QuestRecordParts(SelectorBar Selector, SelectorBarItem Qu
 /// </param>
 /// <param name="Strings">The display language.</param>
 /// <param name="OpenInDialogue">Opens a quest's topics in the Dialogue tab, recording the way back.</param>
+/// <param name="OpenDaggerfallConversation">Opens the current DQST record’s admitted entry step.</param>
 internal sealed record QuestSummaryRoutes(Func<object?, QuestSummary?> Build, Func<IStringCatalog> Strings,
-    Action<uint> OpenInDialogue);
+    Action<uint> OpenInDialogue, Action<GenericEsmRecord> OpenDaggerfallConversation);
 
 /// <summary>
 ///     Explore &gt; Data &gt; Records' Quest | Fields switch for a Daggerfall quest record (DQST): Quest shows the
@@ -51,6 +55,7 @@ internal sealed class QuestRecordDetails : IAsyncDisposable
     private readonly DaggerfallQuestPageHost _host;
     private readonly ContentControl _hostSlot;
     private readonly QuestSummaryView _summaryView;
+    private readonly HyperlinkButton _conversation = new() { Visibility = Visibility.Collapsed };
     private readonly QuestSummaryRoutes _summaries;
     private EsmBrowserNode? _node;
     private QuestSummary? _summary;
@@ -91,7 +96,20 @@ internal sealed class QuestRecordDetails : IAsyncDisposable
         _summaryView = new QuestSummaryView { Visibility = Visibility.Collapsed };
         _summaryView.RecordLinkInvoked += (_, formId) => navigateRecord(formId);
         _summaryView.OpenInDialogueRequested += (_, quest) => summaries.OpenInDialogue(quest);
+        RuntimeLocalization.Set(_conversation, ContentControl.ContentProperty, "Quest_OpenInDialogue");
+        RuntimeLocalization.Set(_conversation, AutomationProperties.NameProperty, "Quest_OpenInDialogue");
+        AutomationProperties.SetAutomationId(_conversation, "Records.Quest.OpenConversation");
+        _conversation.Click += (_, _) =>
+        {
+            if (_node?.DataObject is GenericEsmRecord record && DaggerfallDialogueView.HasRecordEntry(record))
+                _summaries.OpenDaggerfallConversation(record);
+        };
         var pages = new Grid();
+        pages.RowDefinitions.Add(new RowDefinition { Height = GridLength.Auto });
+        pages.RowDefinitions.Add(new RowDefinition());
+        Grid.SetRow(_hostSlot, 1);
+        Grid.SetRow(_summaryView, 1);
+        pages.Children.Add(_conversation);
         pages.Children.Add(_hostSlot);
         pages.Children.Add(_summaryView);
         parts.PageSlot.Content = pages;
@@ -237,6 +255,12 @@ internal sealed class QuestRecordDetails : IAsyncDisposable
         await _host.DisposeAsync();
     }
 
+    internal void ShowConversationUnavailable()
+    {
+        _host.ReportUnavailableConversation();
+        _conversation.Visibility = Visibility.Collapsed;
+    }
+
     private void ShowMode(EsmBrowserNode node, string name, DaggerfallQuestPageAnchor? anchor)
     {
         if (_mode == DaggerfallQuestPageMode.Fields)
@@ -330,6 +354,9 @@ internal sealed class QuestRecordDetails : IAsyncDisposable
     /// <summary>The page slot is shown while either view in it is.</summary>
     private void SyncPageSlot()
     {
+        _conversation.Visibility = _mode == DaggerfallQuestPageMode.Quest && _hostSlot.Visibility == Visibility.Visible &&
+            _node?.DataObject is GenericEsmRecord record && DaggerfallDialogueView.HasRecordEntry(record)
+            ? Visibility.Visible : Visibility.Collapsed;
         _parts.PageSlot.Visibility = _hostSlot.Visibility == Visibility.Visible ||
                                      _summaryView.Visibility == Visibility.Visible
             ? Visibility.Visible

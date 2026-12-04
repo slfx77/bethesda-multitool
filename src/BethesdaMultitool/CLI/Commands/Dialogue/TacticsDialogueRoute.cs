@@ -203,16 +203,15 @@ internal static class TacticsDialogueRoute
             return;
         }
 
-        var name = topic.TopicName ?? "";
         if (detail.Kind == TacticsTopicKind.Node && detail.Play is { } play)
         {
             var speaker = topic.InfoChain[0].Info.SpeakerFormId is { } id ? view.Names.GetDisplayName(id) : null;
-            Add(lines, "  ", strings.Format("Cli_TacticsDialogue_Node", name,
+            Add(lines, "  ", strings.Format("Cli_TacticsDialogue_Node", play.Node.Name,
                 TacticsDialoguePane.ModeWord(play.Node, strings), speaker ?? play.Node.Name));
         }
         else
         {
-            Add(lines, "  ", name);
+            Add(lines, "  ", topic.TopicName ?? "");
         }
 
         if (ClassicDialogueLine.CountLineOf(topic.InfoChain.Select(static row => row.Info).ToList(), strings) is

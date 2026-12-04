@@ -1,6 +1,7 @@
 using System.Globalization;
 using System.Text;
 using BethesdaMultitool.Core.Formats.Travels.Shadowkey;
+using BethesdaMultitool.Core.Modeling.Shadowkey;
 
 namespace BethesdaMultitool.Core.Worlds.Shadowkey;
 
@@ -62,6 +63,36 @@ internal sealed class ShadowkeyWorldScripts
     {
         ArgumentNullException.ThrowIfNull(normalizedPath);
         return _install.ScriptIndex.TryGetValue(normalizedPath, out var file) ? file.RelativePath : normalizedPath;
+    }
+
+    /// <summary>Uses the zone's optional sound list to identify calls in the already parsed level script.</summary>
+    internal string? Ambient(ShadowkeySimkinScript? script, string stem, string path, CancellationToken cancellationToken)
+    {
+        if (script is null)
+        {
+            return null;
+        }
+
+        var name = stem + "_sounds.txt";
+        ShadowkeySoundList? list = null;
+        try
+        {
+            if (_install.Find(name) is { } file)
+            {
+                using var stream = File.OpenRead(file);
+                if (stream.Length <= ShadowkeyZoneSet.MaximumCompanionBytes)
+                {
+                    var bytes = ShadowkeyMeshModelReader.ReadBytes(stream, ShadowkeyZoneSet.MaximumCompanionBytes, cancellationToken);
+                    list = ShadowkeySoundList.Parse(bytes, name);
+                }
+            }
+        }
+        catch (Exception error) when (error is InvalidDataException or IOException or UnauthorizedAccessException or NotSupportedException)
+        {
+            // An optional sound list can fail independently of a valid map or scene.
+        }
+
+        return ShadowkeyZoneAmbient.Describe(script, path, list);
     }
 
     /// <summary>

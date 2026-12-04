@@ -57,6 +57,15 @@ public sealed class TacticsTopicDetail : ClassicDialogueTopic
     }
 
     /// <inheritdoc />
+    internal override string? PickerDetailBeside(string? title)
+    {
+        var detail = PickerDetail();
+        return title is not null && detail is not null && Play is { Node.Name.Length: > 0 } play && title != play.Node.Name
+            ? Mission.Strings.Format("Tree_Detail_Join", play.Node.Name, detail)
+            : detail;
+    }
+
+    /// <inheritdoc />
     internal override List<DetailRow> StepDetails() => TacticsDialogueDetails.Topic(this);
 
     /// <summary>The topic's own rows: no Tactics topic is offered as a choice.</summary>

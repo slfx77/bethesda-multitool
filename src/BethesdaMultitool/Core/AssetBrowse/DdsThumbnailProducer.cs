@@ -19,6 +19,7 @@ internal sealed class DdsThumbnailProducer
 {
     /// <summary>The versioned decode-and-scale recipe in every DDS thumbnail identity.</summary>
     /// <remarks>
+    ///     v3 uses Foundation BC2 colors and block-edge selectors. Original DDS and converted DDX tiles share the recipe.
     ///     v2 (2026-10-21): the decode is <see cref="AssetTextureDecoding" />: the decoder's new arms (32-bit RGB without an
     ///     alpha mask drawn opaque, 16-bit RGB by bit mask rounded to the nearest eight-bit value, luminance, signed RGBA8,
     ///     RGBA16 and a volume's first slice) and an Xbox 360 DDX relaid out by DDXConv before it. Only exact pictures are
@@ -27,7 +28,7 @@ internal sealed class DdsThumbnailProducer
     ///     the route.
     /// </remarks>
     internal const string Recipe =
-        "bmt-dds-thumbnail/v2;AssetTextureDecoding(DdsTextureDecoder,DDXConv-relayout-then-DdsTextureDecoder);" +
+        "bmt-dds-thumbnail/v3;shared-bc2;AssetTextureDecoding(DdsTextureDecoder,DDXConv-relayout-then-DdsTextureDecoder);" +
         "exact-only-stored;first-surface;base-mip;frame-0;rgba8;whole-nearest-up;alpha-weighted-box-down";
 
     private readonly ApplicationThumbnailCache? _cache;

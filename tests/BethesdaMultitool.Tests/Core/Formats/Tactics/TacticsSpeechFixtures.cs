@@ -218,7 +218,8 @@ internal static class TacticsSpeechFixtures
     public static TopicDialogueNode Topic(TacticsDialogueView view, string title)
     {
         ArgumentNullException.ThrowIfNull(view);
-        return Assert.Single(view.Tree.QuestTrees.Values).Topics.Single(topic => topic.TopicName == title);
+        return Assert.Single(view.Tree.QuestTrees.Values).Topics.Single(topic =>
+            (topic.Topic?.Classic is TacticsTopicDetail { Play: { } play } ? play.Node.Name : topic.TopicName) == title);
     }
 
     /// <summary>

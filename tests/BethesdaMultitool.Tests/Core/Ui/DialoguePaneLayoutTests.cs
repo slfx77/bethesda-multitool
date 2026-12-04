@@ -48,49 +48,54 @@ public sealed class DialoguePaneLayoutTests
     [Fact]
     public void The_mode_follows_the_width_and_the_speech()
     {
-        Assert.Equal(DialogueSpeechMode.Beside, DialoguePaneLayout.Mode(1840, hasSpeech: true));
-        Assert.Equal(DialogueSpeechMode.Beside, DialoguePaneLayout.Mode(1286, hasSpeech: true));
-        Assert.Equal(DialogueSpeechMode.Beside, DialoguePaneLayout.Mode(1236, hasSpeech: true));
-        Assert.Equal(DialogueSpeechMode.Below, DialoguePaneLayout.Mode(1235, hasSpeech: true));
-        Assert.Equal(DialogueSpeechMode.Absent, DialoguePaneLayout.Mode(1840, hasSpeech: false));
+        Assert.Equal(DialogueSpeechMode.Beside, DialoguePaneLayout.Mode(1840, hasContent: true));
+        Assert.Equal(DialogueSpeechMode.Beside, DialoguePaneLayout.Mode(1286, hasContent: true));
+        Assert.Equal(DialogueSpeechMode.Beside, DialoguePaneLayout.Mode(1236, hasContent: true));
+        Assert.Equal(DialogueSpeechMode.Below, DialoguePaneLayout.Mode(1235, hasContent: true));
+        Assert.Equal(DialogueSpeechMode.Absent, DialoguePaneLayout.Mode(1840, hasContent: false));
         Assert.Equal(1236, DialoguePaneLayout.SpeechBesideMinimum);
     }
 
-    /// <summary>
-    ///     The columns of each mode: beside, the picker 340, the speech column 360 and the main column's minimum 808
-    ///     (picker minimum, splitter and conversation minimum: the speech splitter cannot squeeze the conversation,
-    ///     S1); below and absent, no speech column and no minimum. Near miss: no minimum on the main column.
-    /// </summary>
-    [Fact]
-    public void The_columns_of_each_mode()
+    [Theory]
+    [InlineData(1920, true, 450, 560, 450, 560)]
+    [InlineData(1240, true, 450, 560, 280, 424)]
+    [InlineData(1200, false, 340, 560, 340, 0)]
+    [InlineData(1236, true, 340, 360, 340, 360)]
+    [InlineData(868, false, 450, 560, 340, 0)]
+    [InlineData(808, false, 450, 560, 280, 0)]
+    public void Fit_preserves_the_transcript_and_reduces_the_picker_first(double width, bool beside,
+        double requestedPicker, double requestedSpeaker, double picker, double speaker)
     {
-        Assert.Equal(new DialoguePaneColumns(DialogueSpeechMode.Beside, 340, 360, 808),
-            DialoguePaneLayout.For(DialogueSpeechMode.Beside));
-        Assert.Equal(new DialoguePaneColumns(DialogueSpeechMode.Below, 340, 0, 0),
-            DialoguePaneLayout.For(DialogueSpeechMode.Below));
-        Assert.Equal(new DialoguePaneColumns(DialogueSpeechMode.Absent, 340, 0, 0),
-            DialoguePaneLayout.For(DialogueSpeechMode.Absent));
+        Assert.Equal((picker, speaker), DialoguePaneLayout.FitWidths(width, beside, requestedPicker, requestedSpeaker));
     }
 
-    /// <summary>
-    ///     At every width from 868 (picker, splitter, conversation minimum) to 2,560 the applied mode keeps every
-    ///     minimum: the default columns fit (picker 340, conversation at least 520, speech 360 when beside), and
-    ///     beside, the main column's minimum plus a splitter and the speech column's least width fit too.
-    /// </summary>
-    [Fact]
-    public void The_minimums_hold_at_every_width()
+    [Theory]
+    [InlineData(0, 0.4, 0, 0)]
+    [InlineData(32, 0.4, 32, 0)]
+    [InlineData(284, 0.4, 48, 0)]
+    [InlineData(347, 0.4, 48, 0)]
+    [InlineData(348, 0.4, 140, 8)]
+    [InlineData(384, 0.4, 153.6, 8)]
+    [InlineData(384, 0.9, 176, 8)]
+    [InlineData(700, 0.4, 280, 8)]
+    [InlineData(700, 0.05, 140, 8)]
+    [InlineData(700, 0.9, 420, 8)]
+    public void Stacked_host_reserves_transcript_height(double height, double fraction, double speaker, double splitter)
     {
-        for (var width = 868; width <= 2560; width++)
+        var result = DialoguePaneLayout.Stack(height, fraction);
+        Assert.Equal(speaker, result.Speaker, 8);
+        Assert.Equal(splitter, result.Splitter);
+    }
+
+    [Fact]
+    public void The_transcript_minimum_survives_a_resize_with_dragged_columns()
+    {
+        for (var width = 808; width <= 2560; width++)
         {
-            var columns = DialoguePaneLayout.For(DialoguePaneLayout.Mode(width, hasSpeech: true));
-            var conversation = width - columns.Picker - DialoguePaneLayout.SplitterWidth -
-                               (columns.SpeechBeside ? DialoguePaneLayout.SplitterWidth + columns.Speech : 0);
-            Assert.InRange(conversation, DialoguePaneLayout.ConversationMinimum, double.MaxValue);
-            if (columns.SpeechBeside)
-            {
-                Assert.InRange(columns.MainMinimum + DialoguePaneLayout.SplitterWidth +
-                               DialoguePaneLayout.SpeechMinimum, 0, width);
-            }
+            var beside = DialoguePaneLayout.Mode(width, true) == DialogueSpeechMode.Beside;
+            var columns = DialoguePaneLayout.FitWidths(width, beside, beside ? 450 : 340, 560);
+            Assert.True(width - columns.Picker - columns.Speaker - (beside ? 16 : 8) >= 520);
+            if (width == 1920) Assert.Equal((450d, 560d), columns);
         }
     }
 }

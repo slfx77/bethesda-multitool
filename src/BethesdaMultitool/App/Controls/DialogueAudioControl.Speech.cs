@@ -32,7 +32,7 @@ public sealed partial class DialogueAudioControl
     private readonly TextBlock _speechStatus = new() { TextWrapping = TextWrapping.Wrap };
     private readonly ContentControl _speechHost = new()
     {
-        Height = 320, Visibility = Visibility.Collapsed,
+        Visibility = Visibility.Collapsed,
         HorizontalContentAlignment = HorizontalAlignment.Stretch,
         VerticalContentAlignment = VerticalAlignment.Stretch
     };
@@ -52,7 +52,6 @@ public sealed partial class DialogueAudioControl
     private uint? _speechChosenSpeaker;
     private int _falloutSpeakersGeneration = -1;
     private DialogueAudioIdentity? _speechInfoIdentity;
-    private long _speechExpansionCallback;
     private bool _speechPresentationActive;
     private LipTimeline? _preparedEmbeddedLip;
     private string? _preparedEmbeddedLipError;
@@ -81,7 +80,8 @@ public sealed partial class DialogueAudioControl
     private void SpeechPlayerReplaced(object? sender, EventArgs args)
     {
         StopObservingSpeechPlayer();
-        if (_disposed || _speechTransport is null || _nativeSession.Player is not { } player) return;
+        UpdateMediaAvailability();
+        if (_disposed || _nativeSession.Player is not { } player) return;
         _speechObservedSession = player.PlaybackSession;
         _speechObservedSession.PlaybackStateChanged += SpeechPlaybackStateChanged;
     }
@@ -89,8 +89,9 @@ public sealed partial class DialogueAudioControl
     /// <summary>Captures actual native transitions, excluding queued observations from before Stop or replacement.</summary>
     private void SpeechPlaybackStateChanged(MediaPlaybackSession sender, object args)
     {
-        if (_speechTransport is not { } transport || !ReferenceEquals(sender, _speechObservedSession)) return;
-        var revision = transport.Revision;
+        if (!ReferenceEquals(sender, _speechObservedSession)) return;
+        var transport = _speechTransport;
+        var revision = transport?.Revision ?? 0;
         MediaPlaybackState state;
         try { state = sender.PlaybackState; }
         catch (Exception error) when (error is ObjectDisposedException or InvalidOperationException or
@@ -105,9 +106,10 @@ public sealed partial class DialogueAudioControl
                 ReferenceEquals(sender, _speechObservedSession) &&
                 ReferenceEquals(sender, _nativeSession.Player?.PlaybackSession))
             {
+                UpdateMediaAvailability();
                 // A queued pre-Pause Playing snapshot must not undo a Pause observed by a render tick.
                 if (state == MediaPlaybackState.Playing && sender.PlaybackState != MediaPlaybackState.Playing) return;
-                transport.ObservePlayback(state == MediaPlaybackState.Playing,
+                transport?.ObservePlayback(state == MediaPlaybackState.Playing,
                     state == MediaPlaybackState.Paused, revision);
             }
         });
@@ -444,7 +446,7 @@ public sealed partial class DialogueAudioControl
                 {
                     var revision = transport.Revision;
                     var state = player.PlaybackSession.PlaybackState;
-                    transport.ObservePlayback(state == MediaPlaybackState.Playing, state == MediaPlaybackState.Paused, revision);
+                    transport?.ObservePlayback(state == MediaPlaybackState.Playing, state == MediaPlaybackState.Paused, revision);
                     lastAudioPosition = player.PlaybackSession.Position;
                 }
                 return lastAudioPosition;
@@ -646,7 +648,7 @@ public sealed partial class DialogueAudioControl
     /// <summary>A collapsed response or hidden destination must not keep rendering.</summary>
     private void UpdateSpeechPresentation()
     {
-        var active = _speechPresentationActive && _expander.IsExpanded;
+        var active = _speechPresentationActive && !_folded && Visibility == Visibility.Visible;
         _speechViewer?.SetPresentationActive(active && _speechHost.Visibility == Visibility.Visible);
         _picturePresenter.SetPresentationActive(active);
     }
@@ -657,7 +659,6 @@ public sealed partial class DialogueAudioControl
         _speakers.SelectionChanged -= Speaker_Changed;
         _speechHeadSettingsApply.Click -= SpeechHeadSettingsApply_Click;
         _speechHeadSettingsDefaults.Click -= SpeechHeadSettingsDefaults_Click;
-        _expander.UnregisterPropertyChangedCallback(Expander.IsExpandedProperty, _speechExpansionCallback);
         _speechViewer?.Dispose();
         _speechViewer = null;
         _speechHost.Content = null;

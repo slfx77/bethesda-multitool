@@ -84,7 +84,7 @@ public sealed class DialogueDetailsAndLinkedValueSourceContractTests
         SourceContract.AssertContainsIgnoringWhitespace("private const int CollapsedTextLines = 3;", builder);
         SourceContract.AssertOrderIgnoringWhitespace(SourceContract.Extract(builder,
                 "private static void AddLines(", "private static TextBlock Speaker("),
-            "else if (!opened)", "text.MaxLines = CollapsedTextLines;",
+            "if (!opened)", "text.MaxLines = CollapsedTextLines;",
             "text.TextTrimming = TextTrimming.CharacterEllipsis;");
 
         var shortLine = SourceContract.Extract(SourceContract.ReadAppSource("DialogueTreeRenderer.cs"),
@@ -93,6 +93,25 @@ public sealed class DialogueDetailsAndLinkedValueSourceContractTests
             "head.TextTrimming = TextTrimming.CharacterEllipsis;", "var tail = Caption(shortWhen.Tail);",
             "tail.TextWrapping = TextWrapping.NoWrap;");
         Assert.DoesNotContain("tail.TextTrimming", shortLine, StringComparison.Ordinal);
+    }
+
+    [Fact]
+    public void NumberAndFirstWordsShareARowAndRecycledTextKeepsOneWrappingColumn()
+    {
+        var builder = SourceContract.ReadAppSource("DialogueConversationBuilder.cs");
+        var first = SourceContract.Extract(builder, "private static void FillPhase0(", "private static void AddRowBand(");
+        SourceContract.AssertOrderIgnoringWhitespace(first, "if (!string.IsNullOrWhiteSpace(row.Speaker))",
+            "Add(root, Speaker(row), 1);", "var firstText = root.RowDefinitions.Count;",
+            "Place(root, DialogueNumberGutter.Label(row.NumberText), firstText, 0);",
+            "Place(root, play, 0, 2);", "AddLines(root, row, opened, textColumn: 1);");
+        var lines = SourceContract.Extract(builder, "private static void AddLines(", "public static StackPanel? DetailsWords(");
+        SourceContract.AssertOrderIgnoringWhitespace(lines, "Add(root, note, textColumn);",
+            "var text = DialogueTreeRenderer.Body(", "text.Inlines.Add(new LineBreak());",
+            "new Run { Text = row.Parts[i].DisplayText }", "if (!opened)", "Add(root, text, textColumn);");
+        var gutter = SourceContract.ReadAppSource("DialogueNumberGutter.cs");
+        SourceContract.AssertContainsIgnoringWhitespace("label.Margin = new Thickness(0, 0, 8, 0);", gutter);
+        SourceContract.AssertContainsIgnoringWhitespace("label.HorizontalAlignment = HorizontalAlignment.Right;", gutter);
+        SourceContract.AssertContainsIgnoringWhitespace("label.VerticalAlignment = VerticalAlignment.Top;", gutter);
     }
 
     /// <summary>
