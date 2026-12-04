@@ -614,8 +614,7 @@ internal static class PropertyPanelBuilder
         for (var subIndex = 0; subIndex < renderCount; subIndex++)
         {
             var sub = items[subIndex];
-            // Linked detail items expose their navigation link inside the expanded content.
-            if (sub.LinkedFormId is > 0 && sub.IsExpandable && sub.SubItems is { Count: > 0 })
+            if (sub.IsExpandable && sub.SubItems is { Count: > 0 })
             {
                 AddExpandableRow(subItemsGrid, sub, ref subRow, bands, callbacks, innerBands);
                 continue;
