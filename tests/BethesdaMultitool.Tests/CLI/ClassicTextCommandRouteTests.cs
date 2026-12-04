@@ -32,17 +32,21 @@ public sealed class ClassicTextCommandRouteTests : IDisposable
 
     private readonly ClassicContainerFixture _files = new();
 
-    /// <summary>Unread names: two Travels tables and a renamed string table.</summary>
+    /// <summary>Unsupported data, a nonnumeric overlay, an unrelated lang.dat and a renamed Arena table.</summary>
     public static TheoryData<string, byte[]> UnreadFiles => new()
     {
         { "npcstrings.dat", [0x00, 0x01, 0x00, 0x02, 0x41, 0x42] },
-        { "lang_0.txt", Encoding.ASCII.GetBytes("1 Hello\r\n") },
+        { "lang_backup.txt", Encoding.ASCII.GetBytes("1 Hello|") },
+        { "lang.dat", Encoding.ASCII.GetBytes("[Info]\r\nName=INTL") },
         { "TEMPLATE.BAK", Encoding.Latin1.GetBytes(TableText) }
     };
 
     /// <summary>Every other single-file name, its bytes and the lines it prints, in order.</summary>
     public static TheoryData<string, byte[], string[]> SingleFiles => new()
     {
+        { "LANG_3.DAT", [0, 1, 0, 7, 0, 3, 65, 0xC0, 0x80], ["Lang3_7", "A\\u0000", "1 entry shown."] },
+        { "lang_1.dat", [0, 1, 0xFF, 0xFF, 0, 1, 65], ["Lang1__1", "A", "1 entry shown."] },
+        { "lang.dat", [0, 1, 0, 7, 0, 1, 65], ["Lang0_1", "A", "1 entry shown."] },
         { "TEST.INF", ArenaSceneTestData.Inf(), ["TEST.INF", "*TEXT 0", "Hello"] },
         {
             "TEXT.RSC", DaggerfallTextFixture.TextRsc((1000, DaggerfallTextFixture.Bytes("hello there"))),
@@ -86,7 +90,6 @@ public sealed class ClassicTextCommandRouteTests : IDisposable
     [Theory]
     [InlineData("Stormhold")]
     [InlineData("Dawnstar")]
-    [InlineData("OblivionMobile")]
     public async Task AJarTheLocatorDetects_IsRefusedAsItsUnpackedDirectoryIs(string game)
     {
         var (jar, directory) = Installs(game);
@@ -101,7 +104,7 @@ public sealed class ClassicTextCommandRouteTests : IDisposable
             foreach (var text in new[] { jarText, directoryText })
             {
                 Assert.Contains($"'classic text' does not read {game} yet", text, StringComparison.Ordinal);
-                Assert.Contains("Arena, Daggerfall, Redguard, Shadowkey, Oblivion PSP, Fallout and Fallout 2 are supported today.",
+                Assert.Contains("Arena, Daggerfall, Redguard, Shadowkey, Oblivion mobile, Oblivion PSP, Fallout and Fallout 2 are supported today.",
                     text, StringComparison.Ordinal);
             }
 
@@ -340,23 +343,36 @@ public sealed class ClassicTextCommandRouteTests : IDisposable
                 return (TravelsWorldTestData.StormholdJar(), TravelsWorldTestData.StormholdDirectory());
             case "Dawnstar":
                 return (TravelsWorldTestData.DawnstarJar(), TravelsWorldTestData.DawnstarDirectory());
-            case "OblivionMobile":
-                return (TravelsWorldTestData.WriteJar(OblivionMobileFiles()),
-                    TravelsWorldTestData.WriteDirectory(OblivionMobileFiles()));
             default:
                 throw new ArgumentOutOfRangeException(nameof(game), game, "No synthetic install for this game.");
         }
     }
 
-    /// <summary>Oblivion mobile's three install markers, one byte each.</summary>
-    private static Dictionary<string, byte[]> OblivionMobileFiles()
+    [Fact]
+    public async Task OblivionMobile_JarAndDirectoryUseTheSameTablesAndRecordsKeys()
     {
-        return new Dictionary<string, byte[]>(StringComparer.Ordinal)
+        var files = new Dictionary<string, byte[]>(StringComparer.Ordinal)
         {
             ["eso.ver"] = [0x31],
             ["startup.scr"] = [0x31],
-            ["lang_0.txt"] = [0x31]
+            ["lang_0.txt"] = Encoding.Latin1.GetBytes("7 Café|"),
+            ["lang_2.txt"] = Encoding.Latin1.GetBytes("7 [Chapter]|"),
+            ["lang_notes.txt"] = [0xFF],
+            ["lang_0.dat"] = [0],
+            ["lang.dat"] = [0]
         };
+        using var jar = TravelsWorldTestData.WriteJar(files);
+        using var directory = TravelsWorldTestData.WriteDirectory(files);
+        foreach (var root in new[] { jar.Root, directory.Root })
+        {
+            var (exit, text) = await RunAsync(root, "--source", "text");
+            Assert.Equal(0, exit);
+            AssertInOrder(text, "Lang0_7", "Café", "Lang2_7", "[Chapter]", "2 entries shown.");
+            var (filteredExit, filtered) = await RunAsync(root, "--filter", "lang2_7", "--limit", "1");
+            Assert.Equal(0, filteredExit);
+            Assert.DoesNotContain("Café", filtered, StringComparison.Ordinal);
+            AssertInOrder(filtered, "[Chapter]", "1 entry shown.");
+        }
     }
 
     /// <summary>The quest program of <c>DaggerfallQbnDumpWriterTests</c>: five sections and one symbol.</summary>
