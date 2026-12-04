@@ -71,7 +71,7 @@ internal static class EsmActorDetailsCommand
                 var specifications = parse.GetValue(loadOrder) ?? [];
                 if (specifications.Length > 0)
                 {
-                    var order = PluginLoadOrder.Open(LoadOrderOptions.ResolvePaths(sourcePath, specifications),
+                    var order = PluginLoadOrder.OpenForActorDetails(LoadOrderOptions.ResolvePaths(sourcePath, specifications),
                         parse.GetValue(allowMissing));
                     runtimeSourcePaths = order.Entries.Select(entry => entry.Path).ToArray();
                     runtimeSourceComplete = order.MissingMasters.Count == 0;
@@ -85,13 +85,11 @@ internal static class EsmActorDetailsCommand
                     if (selectedIdentity?.DeletedByWinner == true)
                         throw new InvalidOperationException($"Actor 0x{selected:X8} is deleted by {selectedIdentity.Winner.Plugin}.");
                     var primary = order.Entries.Single(e => string.Equals(e.Path, sourcePath, StringComparison.OrdinalIgnoreCase));
-                    var identity = new ActorSourceIdentity
+                    var identity = ActorSourceIdentity.FromSelectedRecords(order, session.Index) with
                     {
                         PrimaryFileName = primary.Name,
                         Masters = primary.Masters.Select(name => new ActorMasterStatus(name,
                             !order.MissingMasters.Contains(name, StringComparer.OrdinalIgnoreCase))).ToArray(),
-                        ResolveDefiningPlugin = order.GetOwner,
-                        ResolveWinningPlugin = id => session.Index.Records.GetValueOrDefault(id)?.Winner.Plugin,
                         ResolveMissingReason = id => session.Index.Records.GetValueOrDefault(id) is { } existing
                             ? existing.TypeConflict ? "TemplateTypeConflict"
                                 : existing.HasAmbiguousWinningRecords ? "TemplateAmbiguous"
