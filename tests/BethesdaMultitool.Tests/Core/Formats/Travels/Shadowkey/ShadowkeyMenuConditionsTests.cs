@@ -120,7 +120,7 @@ public sealed class ShadowkeyMenuConditionsTests
     private static readonly string[] PathReadings =
     [
         "Switch -",
-        "Case random 1 to 8 = 1",
+        "Case x = 1 (roll receiver unknown)",
         "If -",
         "If x (a bare name) = 3",
         "If \"door\" = \"door\"",
@@ -363,7 +363,7 @@ public sealed class ShadowkeyMenuConditionsTests
         Assert.Contains("The retail loader appends .s to the decoded spelling.", ShadowkeyMenuRecords.ReadingSentence,
             StringComparison.Ordinal);
         Assert.EndsWith(
-            "by the program reading. A 'when' is BMT's short reading of the stored condition, not an evaluation; Conditions holds each as stored.",
+            "by the program reading. A 'when' summarizes the stored condition. Roll bounds use the known receiver and signed operands. Conditions keeps each authored head.",
             ShadowkeyMenuRecords.ReadingSentence, StringComparison.Ordinal);
     }
 
@@ -412,6 +412,93 @@ public sealed class ShadowkeyMenuConditionsTests
             "  1, line 1: (a condition of 2049 characters at line 1; the script record holds it); no ClearMenu before",
             lines);
         Assert.DoesNotContain(lines, static line => line.Contains("when 3 = 3", StringComparison.Ordinal));
+    }
+
+    [Theory]
+    [InlineData(1, 3, true, 1, 1)]
+    [InlineData(1, 3, false, 1, 3)]
+    [InlineData(1, 1, true, 1, 1)]
+    [InlineData(1, 1, false, 1, 1)]
+    [InlineData(1, 2, true, null, null)]
+    [InlineData(2, 1, false, null, null)]
+    [InlineData(1, 8, true, 1, 6)]
+    [InlineData(-12, -44, false, -12, 18)]
+    [InlineData(-12, -44, true, -12, 20)]
+    [InlineData(int.MinValue, -1, true, int.MinValue, -3)]
+    [InlineData(int.MinValue, -1, false, null, null)]
+    [InlineData(int.MaxValue, 0, true, null, null)]
+    [InlineData(int.MinValue, int.MaxValue, true, null, null)]
+    [InlineData(0, int.MinValue + 1, true, 0, int.MaxValue)]
+    public void SignedNativeRemainderRange(int a, int b, bool menu, int? low, int? high)
+    {
+        var host = menu ? ShadowkeyRollHost.Menu : ShadowkeyRollHost.Entity;
+        var range = ShadowkeyMenuConditions.RangeOf(a, b, host);
+        Assert.Equal(low, range?.Minimum);
+        Assert.Equal(high, range?.Maximum);
+        Assert.Null(ShadowkeyMenuConditions.RangeOf(a, b, ShadowkeyRollHost.Unknown));
+    }
+
+    [Theory]
+    [InlineData("N = Random(1,3);", "N = 1", "N = 1 (always 1 on menu)")]
+    [InlineData("N = Random(1,3);", "N = 2", "N = 2 (unreachable on menu)")]
+    [InlineData("N = Random(1,2);", "N = 1", "N = 1 (menu roll: result unknown)")]
+    [InlineData("N = Random(2147483648,2);", "N = 1", "N = 1 (menu roll: result unknown)")]
+    [InlineData("N = Random(1,8);", "N = 4", "N = 4 (menu roll: 1 to 6)")]
+    [InlineData("N = GetPlayer().Random(40,100);", "N = 40", "N = 40 (player roll: 40 to 100)")]
+    [InlineData("", "Random(+1,3) = 1", "Random(+1,3) = 1 (always 1 on menu)")]
+    [InlineData("", "GetPlayer().Random(-12,-44) = -12", "GetPlayer().Random(-12,-44) = -12 (player roll: -12 to 18)")]
+    [InlineData("N = Random(1,3); N = Other();", "N = 2", "N (a bare name) = 2")]
+    [InlineData("N = Random(1,3); if(Flag = 1) { N = 4; }", "N = 2", "N (a bare name) = 2")]
+    [InlineData("N = Random(1,3); self.N = 4;", "N = 2", "N (a bare name) = 2")]
+    [InlineData("N = Random(1,3); Mutate();", "N = 2", "N (a bare name) = 2")]
+    [InlineData("N = Random(1,3);", "N = 1 and Flag = 1", "N = 1 (always 1 on menu) and Flag (a bare name) = 1")]
+    public void RenderTheStoredComparisonAndItsKnownReceiver(string statements, string head, string reading)
+    {
+        var script = Parse("{ M[ () { " + statements + " if(" + head + ") { AddStaticItem(1); } } ] }");
+        var menu = ShadowkeyMenuReader.Read(script, null, TestContext.Current.CancellationToken, rollHost: ShadowkeyRollHost.Menu);
+        Assert.Contains(ShadowkeyMenuRecords.ConditionsOf(menu), line => line.Contains("when " + reading, StringComparison.Ordinal)
+            && line.Contains("if (", StringComparison.Ordinal));
+        Assert.Contains(ShadowkeyMenuRecords.LinesOf(menu, null), line => line.Contains("when " + reading, StringComparison.Ordinal));
+    }
+
+    [Fact]
+    public void ObservedEntityAndMenuBindingsAreLocalToEachInstall()
+    {
+        var token = TestContext.Current.CancellationToken;
+        var actor = Parse("{ Roll[ () { N = Random(-12,-44); if(N = -12) { AddStaticItem(1); } } ] }");
+        var opener = Parse("{ Use[ () { GetPlayer().OpenMenu(\"m\"); } ] }") with { Key = "door.s", RelativePath = "door.s" };
+        var registryCaller = Parse("{ Try[ () { CreateMenu(\"m\"); } ] }") with { Key = "stack.s", RelativePath = "stack.s" };
+        string Conditions(bool open, bool bound, bool possibleRegistry = false)
+        {
+            List<ShadowkeyParsedScript> scripts = open ? [actor, opener] : [actor];
+            if (possibleRegistry)
+            {
+                scripts.Add(registryCaller);
+            }
+            var context = new ShadowkeyMenuContext(scripts, scripts.Select(script => script.Key).ToHashSet(StringComparer.Ordinal),
+                null, [], new(StringComparer.Ordinal))
+            {
+                EntityScripts = bound ? new HashSet<string>(StringComparer.Ordinal) { actor.Key } : new HashSet<string>(StringComparer.Ordinal)
+            };
+            var record = Assert.Single(ShadowkeyMenuRecords.Build(context, token), row => row.EditorId == "m_s_Menu");
+            return (string)record.Fields["Conditions"]!;
+        }
+        Assert.Contains("N = -12 (entity roll: -12 to 18)", Conditions(false, true), StringComparison.Ordinal);
+        Assert.Contains("N = -12 (menu roll: -12 to 20)", Conditions(true, false), StringComparison.Ordinal);
+        Assert.Contains("N = -12 (roll receiver unknown)", Conditions(true, true), StringComparison.Ordinal);
+        Assert.Contains("N = -12 (roll receiver unknown)", Conditions(false, false), StringComparison.Ordinal);
+        Assert.Contains("N = -12 (roll receiver unknown)", Conditions(false, false, true), StringComparison.Ordinal);
+    }
+
+    [Fact]
+    public void AnUnknownCompoundOrLaterLoopWriteKeepsTheAuthoredHead()
+    {
+        var script = Parse("{ M[ () { N = Random(1,3); if(Other() and N = 3) { AddStaticItem(1); } " +
+            "while(Flag = 1) { if(N = 3) { AddStaticItem(2); } N = 4; } } ] }");
+        var menu = ShadowkeyMenuReader.Read(script, null, TestContext.Current.CancellationToken, rollHost: ShadowkeyRollHost.Menu);
+        var conditions = ShadowkeyMenuRecords.ConditionsOf(menu);
+        Assert.Contains(conditions, row => row.Contains("Other() and N = 3", StringComparison.Ordinal));
+        Assert.DoesNotContain(conditions, row => row.Contains("unreachable on menu", StringComparison.Ordinal));
     }
 
     /// <summary>The one parsed script of a one-file install, cut by the script records' build.</summary>

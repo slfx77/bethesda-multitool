@@ -15,6 +15,8 @@ internal sealed record ShadowkeyMenuContext(
     IReadOnlyList<ShadowkeyParsedScript> Scripts, IReadOnlySet<string> Keys, IReadOnlyList<string>? English,
     IReadOnlyList<string> ZoneStems, Dictionary<string, List<ShadowkeyScriptZoneRows>> Rows)
 {
+    public IReadOnlySet<string> EntityScripts { get; init; } = new HashSet<string>(StringComparer.Ordinal);
+
     /// <summary>
     ///     Per script key, per zone in visit order, the created rows that load it counted by the entities.txt kind of each
     ///     row's entity (-1: the kind is unknown).
@@ -88,7 +90,7 @@ internal static class ShadowkeyMenuRecords
 
     /// <summary>The Reading field of every menu record.</summary>
     public const string ReadingSentence =
-        "BMT's reading of the script's text, not of the game's program. A script has a menu record when its text adds an item, a script names it in OpenMenu, CreateMenu or SetPrevMenu, or it calls MenuBackground, CreatePopupMenu, CreateMenu or SetPrevMenu or has a member named OnDisplay (BMT's rule; Basis names which hold). A page is a member that adds an item; a variant is the outermost block that directly holds one; Init is printed first (else OnDisplay). A text in quotes is the item's string, or the stringtable.eng entry of the item's integer, read as a 0-based id; the lines marked ! (effects) are the statements BMT shows (calls of the player, the level, the opener, the menu calls and the script's own members, and returns); what the game does with either is not read. Lines are counted with CR LF, LF and a lone CR as line ends. A choice calls its target on the menu with no arguments. Native menu names ignore ASCII case. Script member names match exactly, in declaration order. Source references use BMT's normalized script index. The retail loader appends .s to the decoded spelling. A file in the install is evidence for a possible opening. An ordinary Back press can be consumed by the widget; otherwise the menu requests its stored filename's stem plus Back with no arguments. A SetUseText text in quotes is the stringtable.eng entry of its integer, read as a 0-based id in the same way; a SetName integer is a 0-based stringtable.eng id by the program reading. A 'when' is BMT's short reading of the stored condition, not an evaluation; Conditions holds each as stored.";
+        "BMT's reading of the script's text, not of the game's program. A script has a menu record when its text adds an item, a script names it in OpenMenu, CreateMenu or SetPrevMenu, or it calls MenuBackground, CreatePopupMenu, CreateMenu or SetPrevMenu or has a member named OnDisplay (BMT's rule; Basis names which hold). A page is a member that adds an item; a variant is the outermost block that directly holds one; Init is printed first (else OnDisplay). A text in quotes is the item's string, or the stringtable.eng entry of the item's integer, read as a 0-based id; the lines marked ! (effects) are the statements BMT shows (calls of the player, the level, the opener, the menu calls and the script's own members, and returns); what the game does with either is not read. Lines are counted with CR LF, LF and a lone CR as line ends. A choice calls its target on the menu with no arguments. Native menu names ignore ASCII case. Script member names match exactly, in declaration order. Source references use BMT's normalized script index. The retail loader appends .s to the decoded spelling. A file in the install is evidence for a possible opening. An ordinary Back press can be consumed by the widget; otherwise the menu requests its stored filename's stem plus Back with no arguments. A SetUseText text in quotes is the stringtable.eng entry of its integer, read as a 0-based id in the same way; a SetName integer is a 0-based stringtable.eng id by the program reading. A 'when' summarizes the stored condition. Roll bounds use the known receiver and signed operands. Conditions keeps each authored head.";
 
     /// <summary>The NamedByNothing field of a menu record that no naming call of the install targets.</summary>
     public const string NamedByNothingSentence =
@@ -256,7 +258,7 @@ internal static class ShadowkeyMenuRecords
             cancellationToken.ThrowIfCancellationRequested();
             var script = candidate.Script;
             var named = facts.Of(script.Key);
-            var menu = ShadowkeyMenuReader.Read(script, context.English, cancellationToken, facts.ReceiverOf(script.Key));
+            var menu = ShadowkeyMenuReader.Read(script, context.English, cancellationToken, facts.ReceiverOf(script.Key), facts.RollHostOf(script.Key));
             var lines = Field(LinesOf(menu, context.English)) ?? string.Empty;
             var conditions = Field(ConditionsOf(menu));
             var items = Field(ItemsOf(menu, context.English));
@@ -1164,7 +1166,7 @@ internal static class ShadowkeyMenuRecords
                     next.Add(target.Key);
                 }
 
-                if ((naming.Receiver == "GetPlayer()" || (OnSelf(naming) && RowsOf(naming.Caller) > 0)) &&
+                if ((naming.Receiver == "GetPlayer()" || (OnSelf(naming) && (RowsOf(naming.Caller) > 0 || _context.EntityScripts.Contains(naming.Caller)))) &&
                     _ordinary.Add(target.Key))
                 {
                     queue.Enqueue(target.Key);
@@ -1214,6 +1216,19 @@ internal static class ShadowkeyMenuRecords
             var readings = requests.Select(naming => FormattableString.Invariant(
                 $"Loader spelling from {naming.Caller}, {naming.Member} line {naming.Line}") + OpeningDetail(naming)).ToList();
             return summary + "\n" + Bounded(readings, MaximumListLines, string.Empty);
+        }
+
+        public ShadowkeyRollHost RollHostOf(string key)
+        {
+            var entity = RowsOf(key) > 0 || _context.EntityScripts.Contains(key);
+            // A stored CreateMenu name alone cannot prove a native registry miss or its executing receiver.
+            var menu = _ordinary.Contains(key);
+            if (entity && !menu && !_registered.Contains(key) && !_unknown.Contains(key))
+            {
+                return ShadowkeyRollHost.Entity;
+            }
+
+            return menu && !entity ? ShadowkeyRollHost.Menu : ShadowkeyRollHost.Unknown;
         }
 
         public ShadowkeyMenuReceiver ReceiverOf(string key)
