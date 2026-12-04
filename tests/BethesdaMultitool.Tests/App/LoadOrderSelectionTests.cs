@@ -200,7 +200,36 @@ public sealed class LoadOrderSelectionTests
         Assert.Equal(primary.Path, Assert.Single(delay.Overridden).SourceName);
     }
 
-    /// <summary>Other plugin families and captured sources remain outside this selected-source route.</summary>
+    /// <summary>Only supported families retain the small physical scan needed to resolve overlapping inventory.</summary>
+    [Theory]
+    [InlineData(BethesdaGame.Oblivion, true)]
+    [InlineData(BethesdaGame.Skyrim, true)]
+    [InlineData(BethesdaGame.Fallout3, true)]
+    [InlineData(BethesdaGame.FalloutNewVegas, true)]
+    [InlineData(BethesdaGame.Morrowind, false)]
+    [InlineData(BethesdaGame.Fallout4, false)]
+    public void CapturesThePhysicalEvidenceForSupportedPlugins(BethesdaGame game, bool supported)
+    {
+        var original = new EsmRecordScanResult { Game = game };
+        var evidence = SessionLoadOrder.CaptureSelectionEvidence(game, original);
+        if (supported)
+        {
+            Assert.NotNull(evidence);
+            Assert.NotSame(original, evidence);
+            Assert.Equal(game, evidence.Game);
+            Assert.Same(original.MainRecords, evidence.MainRecords);
+            Assert.Same(original.EditorIds, evidence.EditorIds);
+            Assert.Same(original.PlacementGroups, evidence.PlacementGroups);
+            Assert.Same(original.LandRecords, evidence.LandRecords);
+        }
+        else
+        {
+            Assert.Null(evidence);
+        }
+        Assert.Null(SessionLoadOrder.CaptureSelectionEvidence(game, null));
+    }
+
+    /// <summary>Other standalone plugin families and captured sources remain outside this selected-source route.</summary>
     [Theory]
     [InlineData(AnalysisFileType.Minidump, BethesdaGame.Skyrim)]
     [InlineData(AnalysisFileType.EsmFile, BethesdaGame.Oblivion)]
@@ -270,7 +299,8 @@ public sealed class LoadOrderSelectionTests
         /// <summary>Supplies the existing session entry contract without decoding or replacing a source.</summary>
         internal LoadOrderEntry Entry() => new()
         {
-            FilePath = Path, FileType = AnalysisFileType.EsmFile, Records = Records, SelectionEvidence = Scan
+            FilePath = Path, FileType = AnalysisFileType.EsmFile, Records = Records,
+            SelectionEvidence = SessionLoadOrder.CaptureSelectionEvidence(Records.Game, Scan)
         };
     }
 }

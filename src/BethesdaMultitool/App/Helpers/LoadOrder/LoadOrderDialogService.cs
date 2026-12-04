@@ -401,15 +401,8 @@ internal static class LoadOrderDialogService
                 unloadedEntries[i].MountedAnalysis = unloadedEntries[i].MountedSource is null ? null : source.RawResult;
                 unloadedEntries[i].Resolver = source.Resolver;
                 unloadedEntries[i].Records = source.Records;
-                if (source.Records.Game is Core.Games.BethesdaGame.Fallout3 or Core.Games.BethesdaGame.FalloutNewVegas &&
-                    source.RawResult?.EsmRecords is { } scan)
-                {
-                    unloadedEntries[i].SelectionEvidence = new Core.Formats.Esm.Records.EsmRecordScanResult
-                    {
-                        Game = scan.Game, MainRecords = scan.MainRecords, EditorIds = scan.EditorIds,
-                        PlacementGroups = scan.PlacementGroups, LandRecords = scan.LandRecords
-                    };
-                }
+                unloadedEntries[i].SelectionEvidence = LoadOrder.CaptureSelectionEvidence(
+                    source.Records.Game, source.RawResult?.EsmRecords);
             }
         }
 
