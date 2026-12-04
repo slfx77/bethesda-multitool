@@ -43,7 +43,7 @@ public sealed partial class DialogueViewsControl
         // Keep navigation outside the authored table layout. The menu works with right-click / Shift+F10.
         if (node.FormIds.Count != 0)
         {
-            var generation = _generation;
+            var revision = _listRevision;
             var references = new MenuFlyout();
             foreach (var formId in node.FormIds)
             {
@@ -51,7 +51,7 @@ public sealed partial class DialogueViewsControl
                 AutomationProperties.SetAutomationId(reference, $"DialogueViews.Reference.{node.Id}.{formId:X8}");
                 reference.Click += (_, _) =>
                 {
-                    if (generation == _generation && ReferenceEquals(_documents.SelectedItem, document))
+                    if (revision == _listRevision && IsLoaded && ReferenceEquals(CurrentDocument, document))
                     {
                         ReferenceRequested?.Invoke(this, formId);
                     }
