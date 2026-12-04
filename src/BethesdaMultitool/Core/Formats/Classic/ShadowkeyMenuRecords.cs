@@ -88,7 +88,7 @@ internal static class ShadowkeyMenuRecords
 
     /// <summary>The Reading field of every menu record.</summary>
     public const string ReadingSentence =
-        "BMT's reading of the script's text, not of the game's program. A script has a menu record when its text adds an item, a script names it in OpenMenu, CreateMenu or SetPrevMenu, or it calls MenuBackground, CreatePopupMenu, CreateMenu or SetPrevMenu or has a member named OnDisplay (BMT's rule; Basis names which hold). A page is a member that adds an item; a variant is the outermost block that directly holds one; Init is printed first (else OnDisplay). A text in quotes is the item's string, or the stringtable.eng entry of the item's integer, read as a 0-based id; the lines marked ! (effects) are the statements BMT shows (calls of the player, the level, the opener, the menu calls and the script's own members, and returns); what the game does with either is not read. Lines are counted with CR LF, LF and a lone CR as line ends; where a target names no member of the script, what the game runs is not read. Script names resolve by BMT's rule (runs of \\ and / collapsed to one \\, ASCII case folded, .s appended); the game's rule is not read. A SetUseText text in quotes is the stringtable.eng entry of its integer, read as a 0-based id in the same way; a SetName integer is a 0-based stringtable.eng id by the program reading. A 'when' is BMT's short reading of the stored condition, not an evaluation; Conditions holds each as stored.";
+        "BMT's reading of the script's text, not of the game's program. A script has a menu record when its text adds an item, a script names it in OpenMenu, CreateMenu or SetPrevMenu, or it calls MenuBackground, CreatePopupMenu, CreateMenu or SetPrevMenu or has a member named OnDisplay (BMT's rule; Basis names which hold). A page is a member that adds an item; a variant is the outermost block that directly holds one; Init is printed first (else OnDisplay). A text in quotes is the item's string, or the stringtable.eng entry of the item's integer, read as a 0-based id; the lines marked ! (effects) are the statements BMT shows (calls of the player, the level, the opener, the menu calls and the script's own members, and returns); what the game does with either is not read. Lines are counted with CR LF, LF and a lone CR as line ends. A choice calls its target on the menu with no arguments. Native menu names ignore ASCII case. Script member names match exactly, in declaration order. Script names resolve by BMT's rule (runs of \\ and / collapsed to one \\, ASCII case folded, .s appended); the game's rule is not read. A SetUseText text in quotes is the stringtable.eng entry of its integer, read as a 0-based id in the same way; a SetName integer is a 0-based stringtable.eng id by the program reading. A 'when' is BMT's short reading of the stored condition, not an evaluation; Conditions holds each as stored.";
 
     /// <summary>The NamedByNothing field of a menu record that no naming call of the install targets.</summary>
     public const string NamedByNothingSentence =
@@ -688,11 +688,21 @@ internal static class ShadowkeyMenuRecords
         return target.Kind switch
         {
             ShadowkeyMenuTargetKind.Member => target.MemberName ?? written,
-            ShadowkeyMenuTargetKind.MemberOtherCase =>
-                target.MemberName + " (the member's name differs in case: " + written + ")",
-            ShadowkeyMenuTargetKind.SkippedMember => Quote(target.Written) + " (" + SkippedReason(target.SkippedKind) +
-                                                    "; BMT's reader keeps no method of it)",
-            ShadowkeyMenuTargetKind.NoMember => Quote(target.Written) + " (no member of this name)",
+            ShadowkeyMenuTargetKind.NativeMenuMethod => Quote(target.Native!.Name) + (target.Native.Name switch
+            {
+                "Quit" when target.Receiver != ShadowkeyMenuReceiver.RegisteredScreen => " (menu method: closes this menu)",
+                "QuitToMenu" => " (menu method: requests a menu transition)",
+                "ActuallySaveGame" => " (menu method: requests a save)",
+                _ => " (menu method)"
+            }),
+            ShadowkeyMenuTargetKind.RegisteredScreenMethod => Quote(target.Native!.Name) +
+                (target.MemberLine is not { } line ? " (registered-screen method)" :
+                    target.SkippedKind == null ? FormattableString.Invariant($" (registered-screen method; script member on ordinary menu, line {line})") :
+                    FormattableString.Invariant($" (registered-screen method; {SkippedReason(target.SkippedKind)} on ordinary menu, line {line})")),
+            ShadowkeyMenuTargetKind.SkippedMember => Quote(target.Written) + FormattableString.Invariant(
+                $" ({SkippedReason(target.SkippedKind)}, line {target.MemberLine}; BMT's reader keeps no method of it)"),
+            ShadowkeyMenuTargetKind.NoMember => Quote(target.Written) + (target.Native == null
+                ? " (no script or native menu method found)" : " (no member on ordinary menu)"),
             _ => "<" + target.Written + ">"
         };
     }
@@ -705,9 +715,6 @@ internal static class ShadowkeyMenuRecords
         {
             ShadowkeyMenuTargetKind.Member => string.Create(culture,
                 $"{target.MemberName} (member, line {target.MemberLine})"),
-            ShadowkeyMenuTargetKind.MemberOtherCase => string.Create(culture,
-                $"{target.MemberName} (member, line {target.MemberLine}; written ") +
-                ShadowkeySimkinLines.Escape(target.Written) + ")",
             _ => LineTargetForm(target)
         };
     }
@@ -1402,19 +1409,11 @@ internal static class ShadowkeyMenuRecords
             return kind == UnknownKind ? "?" : kind.ToString(CultureInfo.InvariantCulture);
         }
 
-        /// <summary>The index of the first kept method named Init, compared without case; null when there is none.</summary>
+        /// <summary>The Init child eligible to supply the opener's name.</summary>
         private static int? IndexOfInit(ShadowkeyParsedScript script)
         {
-            var methods = script.Script.Methods;
-            for (var m = 0; m < methods.Count; m++)
-            {
-                if (string.Equals(methods[m].Name, InitName, StringComparison.OrdinalIgnoreCase))
-                {
-                    return m;
-                }
-            }
-
-            return null;
+            var index = ShadowkeyMenuReader.FirstMethodIndex(script.Script, InitName);
+            return index >= 0 ? index : null;
         }
     }
 }

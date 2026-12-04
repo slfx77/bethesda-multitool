@@ -40,8 +40,11 @@ internal enum ShadowkeyMenuTargetKind
     /// <summary>A kept method of that exact name.</summary>
     Member,
 
-    /// <summary>A kept method whose name equals it ignoring case only.</summary>
-    MemberOtherCase,
+    /// <summary>A name registered by the ordinary menu.</summary>
+    NativeMenuMethod,
+
+    /// <summary>A name registered only by the front-end menu hierarchy.</summary>
+    RegisteredScreenMethod,
 
     /// <summary>A member the reader keeps no method of: a method with no body, an unfinished member or a field.</summary>
     SkippedMember,
@@ -55,7 +58,7 @@ internal enum ShadowkeyMenuTargetKind
 
 /// <summary>
 ///     The second argument of a choice: its kind, the name as the reader reads it (or the argument's one-line source when
-///     it is not a string), the matched member's name and line (Member, MemberOtherCase, SkippedMember), and for
+///     it is not a string), the matched member's name and line (Member, SkippedMember, or an ordinary script fallback), and for
 ///     SkippedMember the matched member's kind. Lines count CR LF, LF and a lone CR each as one line end.
 /// </summary>
 /// <param name="Kind">What the argument names.</param>
@@ -65,7 +68,11 @@ internal enum ShadowkeyMenuTargetKind
 /// <param name="SkippedKind">For SkippedMember, what the walk made of the member; else null.</param>
 internal sealed record ShadowkeyMenuTarget(
     ShadowkeyMenuTargetKind Kind, string Written, string? MemberName, int? MemberLine,
-    ShadowkeySimkinMemberKind? SkippedKind);
+    ShadowkeySimkinMemberKind? SkippedKind)
+{
+    public ShadowkeyMenuRegistration? Native { get; init; }
+    public ShadowkeyMenuReceiver Receiver { get; init; }
+}
 
 /// <summary>
 ///     One enclosing head as stored: the block's id (<see cref="ShadowkeySimkinBlock.Id" />), its kind, its one-line
@@ -183,16 +190,14 @@ internal sealed record ShadowkeyMenuScript(
 ///         enclosing one and assigns one string or integer literal, and no while, for or foreach block around the item
 ///         assigns it again; anything else is an expression. Cleared: a receiver-less ClearMenu call statement stands
 ///         earlier in the item's block or an enclosing one; a ClearMenu that precedes a variant's first item and stands
-///         in its block or an enclosing one is neither an entry nor counted. Target: a kept method of the exact name,
-///         else of the name ignoring case (the first), else a skipped member of the exact name (the first), else none;
+///         in its block or an enclosing one is neither an entry nor counted. Target: native lookup by ASCII case, then the first child of the exact script name;
 ///         not a string: not literal. Effect: a return; a call statement not assigned whose chain starts with
 ///         <c>GetPlayer ( )</c>, <c>Level</c> or <c>GetOpener ( )</c>; a call of Quit, QuitAndDestroyOpener,
 ///         QueryDestroy, OpenMenu, CreateMenu, SetPrevMenu, ClearMenu or a kept method of the script (receiver-less,
 ///         assigned or not, names compared exactly); <c>self.</c> and a kept method; an assignment, or an assigned call,
 ///         whose target starts with one of the three owners and a dot. After the return: the first return, in source
 ///         order, held by a block inside the entry's variant that closed before the entry, unless an if on the return's
-///         path has an else that holds the entry. Print order: Init (without case, the reader's lookup), else the first
-///         OnDisplay without case, then every other kept method in file order. An unstructured method is named with its
+///         path has an else that holds the entry. Print order: the first exact child Init if it is a kept method, else OnDisplay under the same rule, then every other kept method in file order. An unstructured method is named with its
 ///         reason only.
 ///     </para>
 ///     <para>
@@ -274,10 +279,12 @@ internal static class ShadowkeyMenuReader
     /// <param name="script">The file as the records parsed it, with one body per kept method.</param>
     /// <param name="english">The English texts by id, or null when no table was read.</param>
     /// <param name="cancellationToken">Checked before each member and while statements are walked.</param>
+    /// <param name="receiver">The established menu receiver, or Unknown when only the authored script is known.</param>
     /// <returns>The menu reading.</returns>
     /// <exception cref="ArgumentException"><paramref name="script" /> does not hold one body per kept method.</exception>
     public static ShadowkeyMenuScript Read(
-        ShadowkeyParsedScript script, IReadOnlyList<string>? english, CancellationToken cancellationToken)
+        ShadowkeyParsedScript script, IReadOnlyList<string>? english, CancellationToken cancellationToken,
+        ShadowkeyMenuReceiver receiver = ShadowkeyMenuReceiver.Unknown)
     {
         ArgumentNullException.ThrowIfNull(script);
         cancellationToken.ThrowIfCancellationRequested();
@@ -287,7 +294,7 @@ internal static class ShadowkeyMenuReader
             throw new ArgumentException("the parsed script needs one body per kept method", nameof(script));
         }
 
-        var context = new ScriptContext(script, english);
+        var context = new ScriptContext(script, english, receiver);
         var order = PrintOrder(simkin, out var entry);
         var read = Math.Min(order.Length, MaximumMembers);
         var members = new List<ShadowkeyMenuMember>(read);
@@ -324,16 +331,15 @@ internal static class ShadowkeyMenuReader
     }
 
     /// <summary>
-    ///     The kept methods' indexes in print order: Init found without case, else the first OnDisplay found without
-    ///     case, then every other kept method in file order.
+    ///     The exact entry method first, then every other kept method in file order.
     /// </summary>
     private static int[] PrintOrder(ShadowkeySimkinScript simkin, out string? entry)
     {
         var methods = simkin.Methods;
-        var first = IndexOfIgnoringCase(methods, "Init");
+        var first = FirstMethodIndex(simkin, "Init");
         if (first < 0)
         {
-            first = IndexOfIgnoringCase(methods, "OnDisplay");
+            first = FirstMethodIndex(simkin, "OnDisplay");
         }
 
         entry = first >= 0 ? methods[first].Name : null;
@@ -357,13 +363,17 @@ internal static class ShadowkeyMenuReader
         return order;
     }
 
-    private static int IndexOfIgnoringCase(IReadOnlyList<ShadowkeySimkinMethod> methods, string name)
+    internal static int FirstMethodIndex(ShadowkeySimkinScript script, string name)
     {
-        for (var m = 0; m < methods.Count; m++)
+        var child = script.Members.FirstOrDefault(member => string.Equals(member.Name, name, StringComparison.Ordinal));
+        if (child?.Kind == ShadowkeySimkinMemberKind.Method)
         {
-            if (string.Equals(methods[m].Name, name, StringComparison.OrdinalIgnoreCase))
+            for (var index = 0; index < script.Methods.Count; index++)
             {
-                return m;
+                if (script.Methods[index].SourceStart == child.SourceStart)
+                {
+                    return index;
+                }
             }
         }
 
@@ -382,24 +392,14 @@ internal static class ShadowkeyMenuReader
                 continue;
             }
 
-            ShadowkeySimkinMember? kept = null;
-            foreach (var candidate in members)
-            {
-                if (candidate.Kind == ShadowkeySimkinMemberKind.Method &&
-                    string.Equals(candidate.Name, member.Name, StringComparison.Ordinal))
-                {
-                    kept = candidate;
-                    break;
-                }
-            }
-
+            context.FirstChild.TryGetValue(member.Name, out var kept);
             if (kept is null)
             {
                 continue;
             }
 
             notes.Add(string.Create(CultureInfo.InvariantCulture,
-                $"a later member '{member.Name}' (line {context.LineOf(member.SourceStart)}) is not read; a target of this name is matched to the first (line {context.LineOf(kept.SourceStart)}), BMT's reader's rule"));
+                $"a later member '{member.Name}' (line {context.LineOf(member.SourceStart)}) is not read; the first declaration is at line {context.LineOf(kept.SourceStart)}"));
         }
 
         return notes;
@@ -433,24 +433,19 @@ internal static class ShadowkeyMenuReader
         private readonly HashSet<int> _pastSeen = [];
         private bool _noTable;
 
-        public ScriptContext(ShadowkeyParsedScript script, IReadOnlyList<string>? english)
+        public ScriptContext(ShadowkeyParsedScript script, IReadOnlyList<string>? english, ShadowkeyMenuReceiver receiver)
         {
             Script = script;
             English = english;
+            Receiver = receiver;
             foreach (var method in script.Script.Methods)
             {
                 Kept.Add(method.Name);
-                ByName.TryAdd(method.Name, method);
-                ByNameIgnoringCase.TryAdd(method.Name, method);
             }
 
             foreach (var member in script.Script.Members)
             {
-                if (member.Kind is ShadowkeySimkinMemberKind.MethodWithoutBody or ShadowkeySimkinMemberKind.Unfinished
-                    or ShadowkeySimkinMemberKind.Field)
-                {
-                    Skipped.TryAdd(member.Name, member);
-                }
+                FirstChild.TryAdd(member.Name, member);
             }
         }
 
@@ -460,12 +455,9 @@ internal static class ShadowkeyMenuReader
 
         public HashSet<string> Kept { get; } = new(StringComparer.Ordinal);
 
-        public Dictionary<string, ShadowkeySimkinMethod> ByName { get; } = new(StringComparer.Ordinal);
+        public ShadowkeyMenuReceiver Receiver { get; }
 
-        public Dictionary<string, ShadowkeySimkinMethod> ByNameIgnoringCase { get; } =
-            new(StringComparer.OrdinalIgnoreCase);
-
-        public Dictionary<string, ShadowkeySimkinMember> Skipped { get; } = new(StringComparer.Ordinal);
+        public Dictionary<string, ShadowkeySimkinMember> FirstChild { get; } = new(StringComparer.Ordinal);
 
         public int LineOf(int offset)
         {
@@ -1095,25 +1087,28 @@ internal static class ShadowkeyMenuReader
             }
 
             var name = argument.Text;
-            if (_context.ByName.TryGetValue(name, out var exact))
+            var registration = ShadowkeyMenuNativeMethods.Find(name);
+            _context.FirstChild.TryGetValue(name, out var child);
+            int? line = child == null ? null : _context.LineOf(child.SourceStart);
+            var skipped = child is { Kind: not ShadowkeySimkinMemberKind.Method } ? child.Kind : (ShadowkeySimkinMemberKind?)null;
+            var receiver = _context.Receiver;
+            if (registration?.Ordinary != null)
             {
-                return new ShadowkeyMenuTarget(ShadowkeyMenuTargetKind.Member, name, exact.Name,
-                    _context.LineOf(exact.SourceStart), null);
+                return new(ShadowkeyMenuTargetKind.NativeMenuMethod, name, null, null, null)
+                    { Native = registration, Receiver = receiver };
             }
 
-            if (_context.ByNameIgnoringCase.TryGetValue(name, out var other))
+            if (registration != null && receiver != ShadowkeyMenuReceiver.Ordinary)
             {
-                return new ShadowkeyMenuTarget(ShadowkeyMenuTargetKind.MemberOtherCase, name, other.Name,
-                    _context.LineOf(other.SourceStart), null);
+                var fallback = receiver == ShadowkeyMenuReceiver.Unknown ? child : null;
+                return new(ShadowkeyMenuTargetKind.RegisteredScreenMethod, name, fallback?.Name,
+                    fallback == null ? null : line, fallback == null ? null : skipped)
+                    { Native = registration, Receiver = receiver };
             }
 
-            if (_context.Skipped.TryGetValue(name, out var skipped))
-            {
-                return new ShadowkeyMenuTarget(ShadowkeyMenuTargetKind.SkippedMember, name, skipped.Name,
-                    _context.LineOf(skipped.SourceStart), skipped.Kind);
-            }
-
-            return new ShadowkeyMenuTarget(ShadowkeyMenuTargetKind.NoMember, name, null, null, null);
+            var kind = child == null ? ShadowkeyMenuTargetKind.NoMember :
+                skipped == null ? ShadowkeyMenuTargetKind.Member : ShadowkeyMenuTargetKind.SkippedMember;
+            return new(kind, name, child?.Name, line, skipped) { Native = registration, Receiver = receiver };
         }
 
         /// <summary>
