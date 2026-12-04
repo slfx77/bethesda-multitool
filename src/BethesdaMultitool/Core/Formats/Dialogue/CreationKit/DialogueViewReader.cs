@@ -95,7 +95,8 @@ public static partial class DialogueViewReader
                 Child(element, "Points")?.Elements().Where(point => point.Name.LocalName == "Point")
                     .Select(point => point.Value).ToArray() ?? [])
             {
-                StrokeColorArgb = ReadStrokeColor(element), ZIndex = ReadZIndex(element),
+                StrokeColorArgb = ReadStrokeColor(element), StrokeWidth = ReadStrokeWidth(element),
+                ZIndex = ReadZIndex(element),
                 LabelText = ReadLabelText(element, properties, allowStyledText: false)
             });
         }
@@ -154,6 +155,15 @@ public static partial class DialogueViewReader
     {
         var pen = Child(element, "Pen");
         return ReadArgbColor(pen is null ? null : Child(pen, "Color")?.Value);
+    }
+
+    /// <summary>Reads the link's own pen width when it is positive and representable by the drawing surface.</summary>
+    private static double? ReadStrokeWidth(XElement element)
+    {
+        var pen = Child(element, "Pen");
+        var text = pen is null ? null : Child(pen, "Width")?.Value;
+        return double.TryParse(text, NumberStyles.Float, CultureInfo.InvariantCulture, out var width) &&
+               width is >= float.Epsilon and <= float.MaxValue ? width : null;
     }
 
     /// <summary>Preserves only explicit eight-digit ARGB values, including transparent colors.</summary>
