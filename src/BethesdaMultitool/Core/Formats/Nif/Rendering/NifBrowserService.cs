@@ -422,7 +422,7 @@ internal sealed class NifBrowserService : IDisposable
     /// <remarks>
     ///     The NIF to GLB parity gate compares this scene, so that it measures what
     ///     <see cref="BuildExportGlbWithDiagnostics(byte[], string, CancellationToken)" /> writes. The preview scene of
-    ///     <see cref="BuildViewerSceneWithDiagnostics" /> marks Oblivion shapes under a billboard node; the export
+    ///     <see cref="BuildViewerSceneWithDiagnostics" /> marks Oblivion and original Skyrim shapes under a billboard node; the export
     ///     never does.
     /// </remarks>
     /// <param name="nifData">The original NIF bytes.</param>
@@ -454,7 +454,7 @@ internal sealed class NifBrowserService : IDisposable
     /// <param name="sourceIdentity">The stream family and endian-conversion state read before conversion.</param>
     /// <param name="sourcePath">An optional source path for model-family resolution.</param>
     /// <param name="modelFamilyRigInspector">An optional existing rig-inspection seam.</param>
-    /// <param name="collectBillboards">Whether a native TES4 preview retains camera-facing billboard frames.
+    /// <param name="collectBillboards">Whether native preview retains camera-facing billboard state.
     /// GLB callers leave this disabled to preserve authored export transforms.</param>
     /// <returns>The native scene and its external-geometry completeness diagnostics.</returns>
     private NifBrowserViewerSceneBuildResult BuildViewerSceneWithDiagnosticsCore(
@@ -832,7 +832,8 @@ internal sealed class NifBrowserService : IDisposable
         else
         {
             scene = NifExportSceneBuilder.Build(data, nif, sourceLabel,
-                collectBillboards: collectBillboards && NifVersions.IsTes4Era(nif.BinaryVersion));
+                collectBillboards: collectBillboards && (NifVersions.IsTes4Era(nif.BinaryVersion) ||
+                    nif is { BinaryVersion: NifVersions.Gamebryo202007, UserVersion: 12, BsVersion: 83 }));
         }
 
         if (scene == null || scene.MeshParts.Count == 0) return Finish(null);
