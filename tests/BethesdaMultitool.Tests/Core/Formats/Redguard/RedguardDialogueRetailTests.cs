@@ -1,5 +1,6 @@
 using System.Globalization;
 using System.Security.Cryptography;
+using BethesdaMultitool.Core.Actors.Dialogue;
 using BethesdaMultitool.Core.EsmView.Dialogue;
 using BethesdaMultitool.Core.Formats.Esm.Models.Dialogue;
 using BethesdaMultitool.Core.Formats.Redguard;
@@ -176,14 +177,17 @@ public sealed class RedguardDialogueRetailTests
         Assert.False(string.IsNullOrWhiteSpace(Assert.Single(row.Info.Responses).Text));
         var selected = speaker.RowToShow(row, answer.InfoChain);
         Assert.True(selected.HasValue);
-        var media = await selected.GetValueOrDefault().Load(token);
+        var media = await selected.GetValueOrDefault().PrepareAsync(token);
         if (wavHash is null)
         {
             Assert.True(media.Voice.IsEmpty);
-            Assert.Equal(tag + " · text only", media.VoiceName);
+            Assert.Null(media.VoiceName);
+            Assert.Equal(DialogueMediaAvailability.GameHasNone, media.Recording.State.Availability);
+            Assert.Equal(tag, media.Recording.State.Detail);
             return;
         }
-        Assert.Contains(database, media.VoiceName, StringComparison.Ordinal);
+        Assert.Equal(tag, media.VoiceName);
+        Assert.Equal(database, media.Recording.State.File);
         Assert.Equal(wavHash, Convert.ToHexStringLower(SHA256.HashData(media.Voice.Span)));
     }
 }

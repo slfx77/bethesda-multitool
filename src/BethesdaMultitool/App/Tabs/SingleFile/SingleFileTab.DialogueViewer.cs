@@ -1593,7 +1593,7 @@ public sealed partial class SingleFileTab
 
         _classicSpeakerLine = shown.Row;
         _classicSpeakerSelection = opened;
-        _ = DialogueAudioPanel.ShowPictureLineAsync(shown.Load);
+        _ = DialogueAudioPanel.ShowPictureLineAsync(shown.PrepareAsync);
     }
 
     /// <summary>

@@ -46,7 +46,7 @@ public sealed class TacticsDialogueSpeakerTests
 
         var shown = speaker.RowToShow(row, topic.InfoChain) ??
                     throw new InvalidOperationException("F_Greet_A's row is not shown.");
-        var line = await shown.Load(TestContext.Current.CancellationToken);
+        var line = await shown.PrepareAsync(TestContext.Current.CancellationToken);
 
         Assert.Equal(row.Info.FormId, shown.Row);
         Assert.Equal("F_Greet_A.mp3", line.VoiceName);
@@ -68,7 +68,9 @@ public sealed class TacticsDialogueSpeakerTests
     {
         var line = Load("Greet_W", "F_Greet_B");
 
-        Assert.Equal("none: the mount holds no F_Greet_B.mp3, so the game plays nothing", line.VoiceName);
+        Assert.Null(line.VoiceName);
+        Assert.Equal(DialogueMediaAvailability.MissingFromSource, line.Recording.State.Availability);
+        Assert.EndsWith("F_Greet_B.mp3", line.Recording.State.File, StringComparison.Ordinal);
         Assert.True(line.Voice.IsEmpty);
         var picture = Assert.IsType<TacticsSpeakerPicture>(line.Picture);
         Assert.Equal(S.OctaviusLargeSha256, Convert.ToHexStringLower(SHA256.HashData(picture.Rest.PremultipliedBgra)));
@@ -90,7 +92,9 @@ public sealed class TacticsDialogueSpeakerTests
 
         var shown = speaker.Load(line, TestContext.Current.CancellationToken);
 
-        Assert.Equal("F_Greet_A.mp3: could not be read", shown.VoiceName);
+        Assert.Null(shown.VoiceName);
+        Assert.Equal(DialogueMediaAvailability.Unreadable, shown.Recording.State.Availability);
+        Assert.EndsWith("F_Greet_A.mp3", shown.Recording.State.File, StringComparison.Ordinal);
         Assert.True(shown.Voice.IsEmpty);
         var picture = Assert.IsType<TacticsSpeakerPicture>(shown.Picture);
         Assert.Equal("gui/char/CORE_QMOctavius.zar", picture.Path);
@@ -125,7 +129,19 @@ public sealed class TacticsDialogueSpeakerTests
         Assert.Null(TacticsDialogueSpeaker.LineToShow(wander[0], wander));
         Assert.Null(TacticsDialogueSpeaker.LineToShow(null, briefing));
         Assert.Null(TacticsDialogueSpeaker.LineToShow(null, quiet));
-        Assert.Null(speaker.RowToShow(null, quiet));
+        foreach (var text in new[] { quiet[0], elder[0] })
+        {
+            var immediate = speaker.RowToShow(text, [text])!.Value;
+            Assert.Equal(text.Info.FormId, immediate.Row);
+            Assert.Null(immediate.Load);
+            Assert.Equal(DialogueMediaAvailability.GameHasNone, immediate.Completed!.Recording.State.Availability);
+            Assert.Equal(DialogueMediaAvailability.GameHasNone, immediate.Completed.Visual.State.Availability);
+        }
+        var briefingLine = Assert.IsType<TacticsLineDetail>(briefing[0].Info.Classic);
+        var prepared = speaker.Load(briefingLine);
+        Assert.Equal(DialogueMediaAvailability.MissingFromSource, prepared.Recording.State.Availability);
+        Assert.EndsWith("_BRIEF.mp3", prepared.Recording.State.File, StringComparison.Ordinal);
+        Assert.Equal(DialogueMediaAvailability.GameHasNone, prepared.Visual.State.Availability);
         Assert.Equal(dyson[0].Info.FormId, TacticsDialogueSpeaker.LineToShow(null, dyson)?.Row);
         Assert.Equal(dyson[0].Info.FormId, speaker.RowToShow(null, dyson)?.Row);
         Assert.Throws<ArgumentException>(() => speaker.Load(floating, TestContext.Current.CancellationToken));
@@ -150,7 +166,8 @@ public sealed class TacticsDialogueSpeakerTests
             Assert.Null(Load(node).Picture);
         }
 
-        Assert.Equal("none: the mount holds no F_Orphan.mp3, so the game plays nothing", Load("Orphan_W").VoiceName);
+        Assert.Equal(DialogueMediaAvailability.MissingFromSource, term.Visual.State.Availability);
+        Assert.Null(Load("Orphan_W").VoiceName);
     }
 
     /// <summary>
@@ -188,7 +205,10 @@ public sealed class TacticsDialogueSpeakerTests
         {
             var line = Load(node);
             Assert.Null(line.Picture);
-            Assert.Equal($"none: the mount holds no {key}.mp3, so the game plays nothing", line.VoiceName);
+            Assert.Null(line.VoiceName);
+            Assert.EndsWith(key + ".mp3", line.Recording.State.File, StringComparison.Ordinal);
+            Assert.Equal(node == "Png_W" ? DialogueMediaAvailability.UnsupportedFormat : DialogueMediaAvailability.Unreadable,
+                line.Visual.State.Availability);
         }
     }
 
@@ -221,6 +241,35 @@ public sealed class TacticsDialogueSpeakerTests
         Assert.Equal(0, beforeDispose);
         Assert.Equal(1, mount.Disposals);
         Assert.Throws<ObjectDisposedException>(() => speaker.Load(dyson, cancellationToken));
+    }
+
+    [Fact]
+    public void AnUnreadablePortraitLeavesTheMountedRecordingPlayable()
+    {
+        var row = Line(S.Row(S.Topic(S.View(), "Greet_W"), "F_Greet_A"));
+        using var speaker = new TacticsDialogueSpeaker(static () =>
+            new WrappedFiles(S.Files(), static path => path.EndsWith(".zar", StringComparison.OrdinalIgnoreCase)));
+        var line = speaker.Load(row);
+        Assert.Equal(S.GreetVoice, line.Voice.ToArray());
+        Assert.Equal(DialogueMediaAvailability.Available, line.Recording.State.Availability);
+        Assert.Equal(DialogueMediaAvailability.Unreadable, line.Visual.State.Availability);
+        Assert.Null(line.Picture);
+    }
+
+    [Fact]
+    public void BothChannelReasonsResolveInTheApplicationCatalog()
+    {
+        foreach (var area in Enum.GetValues<DialogueMediaArea>())
+        {
+            foreach (var availability in Enum.GetValues<DialogueMediaAvailability>())
+            {
+                var state = new DialogueMediaState(area, availability);
+                Assert.NotEqual(state.ReasonKey, S.Strings.GetString(state.ReasonKey));
+            }
+        }
+        var missing = new DialogueMediaState(DialogueMediaArea.Voice, DialogueMediaAvailability.MissingFromSource);
+        Assert.Equal("Recording missing from this source", S.Strings.GetString(missing.ReasonKey));
+        Assert.Equal("Portrait · gui/char/lost.zar", S.Strings.Format("DialogueMedia_PictureDetail", "gui/char/lost.zar"));
     }
 
     private static TacticsLineDetail Line(InfoDialogueNode row)

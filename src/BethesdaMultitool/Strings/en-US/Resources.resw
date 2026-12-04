@@ -1604,6 +1604,24 @@
   <data name="DialogueAudio_TalkAnimationName" xml:space="preserve"><value>{0}, talk animation</value></data>
   <data name="DialogueAudio_ActorName" xml:space="preserve"><value>{0}, 3D actor</value></data>
   <data name="DialogueAudio_NoPortrait" xml:space="preserve"><value>No portrait available</value></data>
+  <data name="DialogueMedia_Voice_Available" xml:space="preserve"><value>Preparing recording…</value></data>
+  <data name="DialogueMedia_Voice_GameHasNone" xml:space="preserve"><value>No recorded voice</value></data>
+  <data name="DialogueMedia_Voice_MissingFromSource" xml:space="preserve"><value>Recording missing from this source</value></data>
+  <data name="DialogueMedia_Voice_Unreadable" xml:space="preserve"><value>Recording could not be read</value></data>
+  <data name="DialogueMedia_Voice_UnsupportedFormat" xml:space="preserve"><value>Recording format is unsupported</value></data>
+  <data name="DialogueMedia_Voice_SpeakerUnresolved" xml:space="preserve"><value>Speaker for this recording is unknown</value></data>
+  <data name="DialogueMedia_Voice_NotBound" xml:space="preserve"><value>No recording linked to this line</value></data>
+  <data name="DialogueMedia_Voice_NoRoute" xml:space="preserve"><value>Recording playback is unavailable</value></data>
+  <data name="DialogueMedia_Picture_Available" xml:space="preserve"><value>Portrait ready</value></data>
+  <data name="DialogueMedia_Picture_GameHasNone" xml:space="preserve"><value>The game shows no portrait here</value></data>
+  <data name="DialogueMedia_Picture_MissingFromSource" xml:space="preserve"><value>Portrait missing from this source</value></data>
+  <data name="DialogueMedia_Picture_Unreadable" xml:space="preserve"><value>Portrait could not be read</value></data>
+  <data name="DialogueMedia_Picture_UnsupportedFormat" xml:space="preserve"><value>Portrait format is unsupported</value></data>
+  <data name="DialogueMedia_Picture_SpeakerUnresolved" xml:space="preserve"><value>Speaker for this portrait is unknown</value></data>
+  <data name="DialogueMedia_Picture_NotBound" xml:space="preserve"><value>No portrait linked to this line</value></data>
+  <data name="DialogueMedia_Picture_NoRoute" xml:space="preserve"><value>Portrait preview is unavailable</value></data>
+  <data name="DialogueMedia_VoiceDetail" xml:space="preserve"><value>Recording · {0}</value></data>
+  <data name="DialogueMedia_PictureDetail" xml:space="preserve"><value>Portrait · {0}</value></data>
   <data name="DialogueAudio_RecordingFailed" xml:space="preserve"><value>Recording could not play</value></data>
   <data name="DialogueAudio_NoRecording" xml:space="preserve"><value>No recorded voice</value></data>
   <data name="Dialogue_SpeakerPlay" xml:space="preserve"><value>Play</value></data>
