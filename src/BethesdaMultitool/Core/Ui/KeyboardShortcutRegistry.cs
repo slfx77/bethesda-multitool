@@ -124,6 +124,8 @@ public static class KeyboardShortcutRegistry
         new(FaithfulWalkGroup, "Shift+D / Shift+Right", "Sidestep one cell right"),
 
         // The Dialogue tab's response list (DialogueConversationList's KeyboardAccelerator, scoped to the list).
+        new("Dialogue", "F6 / Shift+F6", "Move among conversations, transcript and speaker"),
+        new("Dialogue", "Ctrl+P", "Play or pause the selected line"),
         new("Dialogue", "Ctrl+C", "Copy the selected response's line"),
 
         // The list's own selection (platform ListView behavior, a look confirms): the arrows open a row by selecting

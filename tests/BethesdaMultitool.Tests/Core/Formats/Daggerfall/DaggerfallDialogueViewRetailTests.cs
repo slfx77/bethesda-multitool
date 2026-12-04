@@ -30,8 +30,11 @@ public sealed class DaggerfallDialogueViewRetailTests
         Assert.SkipWhen(folder is null, RealAssetPaths.SkipMessage(Prefix + build));
         var view = Read(Path.Combine(folder!, inner));
         var quests = view.Tree.QuestTrees.Values;
-        var row = Assert.Single(quests, q => q.QuestName == "A0C00Y00");
-        Assert.DoesNotContain(quests, q => q.QuestName is "S0000999" or "$CUREVAM" or "_DEMO___");
+        var row = Assert.Single(quests, q => view.Names.ResolveEditorId(q.QuestFormId) == "A0C00Y00");
+        Assert.StartsWith("My name is _qgiver_.", row.QuestName);
+        Assert.Equal(row.QuestName, view.Names.GetBestNameWithRefChain(row.QuestFormId));
+        Assert.DoesNotContain(quests, q => view.Names.ResolveEditorId(q.QuestFormId) is
+            "S0000999" or "$CUREVAM" or "_DEMO___");
         var offer = row.Topics[0];
         var accept = row.Topics[1];
         var decline = row.Topics[2];

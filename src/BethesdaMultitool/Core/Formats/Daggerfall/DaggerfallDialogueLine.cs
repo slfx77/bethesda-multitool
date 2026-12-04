@@ -19,6 +19,9 @@ public sealed class DaggerfallDialogueLine : ClassicDialogueLine
     /// <inheritdoc />
     internal override string Label => Ordinal.ToString(Topic.Strings.Culture);
 
+    internal override string? SpeakerRoleKey => Topic.Quest.OffersOnLoadInGame &&
+        Topic.Step.MessageId is 1000 or 1001 or 1002 ? "Dialogue_Speaker_QuestGiver" : null;
+
     /// <inheritdoc />
     internal override string SpeakerWords(uint? speakerFormId, Func<uint?, string> speakerName,
         IStringCatalog strings) => string.Empty;

@@ -19,11 +19,12 @@ internal readonly record struct PickerTopicKind(string? Detail, string? Spoken)
     /// <summary>The kind words of a topic row.</summary>
     /// <param name="topic">The row's topic record, or null.</param>
     /// <param name="underSpeaker">True under a speaker's kind row (the picker browses by NPC).</param>
-    internal static PickerTopicKind For(DialogTopicRecord? topic, bool underSpeaker)
+    /// <param name="showEditorIds">Whether the source ID is already the primary text.</param>
+    internal static PickerTopicKind For(DialogTopicRecord? topic, bool underSpeaker, bool showEditorIds = false)
     {
         if (topic?.Classic is { } classic)
         {
-            return new PickerTopicKind(classic.PickerDetail(), null);
+            return new PickerTopicKind(classic.PickerDetailBeside(showEditorIds ? null : topic.FullName), null);
         }
 
         var kind = underSpeaker ? null : topic?.TopicTypeName;

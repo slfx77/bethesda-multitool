@@ -29,6 +29,8 @@ public sealed class ArenaDialogueLine : ClassicDialogueLine
     // 1194:84CB..84E3 maps each CR and each LF to a space for display.
     internal string DisplayText => Stored.Replace('\r', ' ').Replace('\n', ' ');
     internal override string Label => StringIndex.ToString(Topic.Strings.Culture);
+    internal override string SpeakerRoleKey =>
+        Topic.IsInformant ? "Dialogue_Arena_Informant" : "Dialogue_Speaker_Merchant";
     private int Variant => Slot % ArenaHaggleText.VariantCount;
 
     internal override string SpeakerWords(uint? speakerFormId, Func<uint?, string> speakerName, IStringCatalog strings) =>

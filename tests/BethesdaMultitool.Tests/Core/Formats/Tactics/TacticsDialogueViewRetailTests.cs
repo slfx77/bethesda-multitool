@@ -1,6 +1,7 @@
 using System.Globalization;
 using BethesdaMultitool.Core.Formats.Tactics;
 using BethesdaMultitool.Core.Localization;
+using BethesdaMultitool.Core.Ui;
 using BethesdaMultitool.Tests.Helpers;
 using Slfx77.Multitool.Core.Localization;
 using Xunit;
@@ -76,18 +77,37 @@ public sealed class TacticsDialogueViewRetailTests
         var mission = view.Missions.Single(static shown =>
             string.Equals(shown.Speech.Name, "bunker01", StringComparison.OrdinalIgnoreCase));
         var topic = view.Tree.QuestTrees[mission.QuestFormId].Topics.Single(static shown =>
-            shown.TopicName == "Octavius_A00_W");
+            shown.Topic?.EditorId == "Octavius_A00_W");
         var row = Assert.Single(topic.InfoChain).Info;
         var line = (TacticsLineDetail)row.Classic!;
 
         Assert.Equal(55, view.Counts.Missions);
-        Assert.Equal("Windowed", topic.Topic!.Classic!.PickerDetail());
+        Assert.StartsWith("At ease, warrior. I am Octavius.", topic.TopicName, StringComparison.Ordinal);
+        Assert.Equal(topic.TopicName, topic.Topic!.FullName);
+        Assert.Equal("Octavius_A00_W · Windowed", PickerTopicKind.For(topic.Topic, false).Detail);
+        Assert.Equal("Windowed", PickerTopicKind.For(topic.Topic, false, showEditorIds: true).Detail);
         Assert.Equal("Octavius", view.Names.GetDisplayName(row.SpeakerFormId!.Value));
         Assert.StartsWith("At ease, warrior. I am Octavius.", Assert.Single(row.Responses).Text,
             StringComparison.Ordinal);
         Assert.Equal("locale/missions/bunker01/B01_Octavius_A00_W.mp3", line.Row!.Voice);
         Assert.StartsWith("When chosen, it posts the event Octavius_A00_W, which trigger ", line.EndLine(Strings),
             StringComparison.Ordinal);
+    }
+
+    /// <summary>Both Bunker 01 guards' identically worded greetings remain independently selectable.</summary>
+    [Fact]
+    public void Steam_IdenticalOpeningWordsKeepBothNodes()
+    {
+        var view = TacticsDialogueView.Build(Read(), Strings, TestContext.Current.CancellationToken);
+        var bunker = view.Missions.Single(static mission =>
+            string.Equals(mission.Speech.Name, "bunker01", StringComparison.OrdinalIgnoreCase));
+        var guards = view.Tree.QuestTrees[bunker.QuestFormId].Topics
+            .Where(static topic => topic.TopicName == "Hail, warrior.").ToArray();
+
+        Assert.Collection(guards,
+            first => Assert.Equal("Guard01_A00_F · Floating", PickerTopicKind.For(first.Topic, false).Detail),
+            second => Assert.Equal("Guard01_D00_F · Floating", PickerTopicKind.For(second.Topic, false).Detail));
+        Assert.NotEqual(guards[0].TopicFormId, guards[1].TopicFormId);
     }
 
     private static TacticsSpeechInstall Read()

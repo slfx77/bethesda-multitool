@@ -10,32 +10,10 @@ internal enum DialogueSpeechMode
     Below
 }
 
-/// <summary>
-///     The Dialogue tab's columns in a speech mode: the picker's width, the speech column's width (0 when it is not
-///     beside the conversation), and the least width of the column that holds the picker and the conversation (so a
-///     dragged speech splitter cannot push the conversation under its minimum).
-/// </summary>
-internal readonly record struct DialoguePaneColumns(DialogueSpeechMode Mode, double Picker, double Speech,
-    double MainMinimum)
-{
-    /// <summary>Whether the speech panel is beside the conversation.</summary>
-    internal bool SpeechBeside => Mode == DialogueSpeechMode.Beside;
-
-    /// <summary>Whether the speech panel exists at all (beside, or under the conversation).</summary>
-    internal bool SpeechShown => Mode != DialogueSpeechMode.Absent;
-}
-
-/// <summary>
-///     The Dialogue tab's three panes (QUEST-DIALOGUE-UI P3-MINIMAL C.2, C.3; the widths are ours; look 27's L2 widened
-///     the picker for its names): picker 340 (at least 280), splitter 8, conversation the rest (at least 520), splitter
-///     8, speech 360 (300 to 560). The speech panel exists only for a game the tab plays voice for, with a voice source
-///     attached (<see cref="HasSpeech" />); below a content width of 1,236 (340 + 8 + 520 + 8 + 360: the picker keeps
-///     its 340, since the columns change only with the mode) it moves under the conversation ("reposition", the
-///     lightest responsive technique). The App applies the columns only when the MODE changes, never on a width change
-///     within a mode, so a person's drag of a splitter is kept.
-/// </summary>
+/// <summary>Responsive sizing for the Dialogue picker, transcript and speaker.</summary>
 internal static class DialoguePaneLayout
 {
+    internal const double CompactBodyMinimum = 280;
     internal const double PickerWidth = 340;
     internal const double PickerMinimum = 280;
     internal const double SplitterWidth = 8;
@@ -49,14 +27,14 @@ internal static class DialoguePaneLayout
         PickerWidth + SplitterWidth + ConversationMinimum + SplitterWidth + SpeechWidth;
 
     /// <summary>
-    ///     Whether the tab has a speech panel: Morrowind, Oblivion, Fallout 3, New Vegas or Skyrim (the games whose
+    ///     Whether the tab has a media route: Morrowind, Oblivion, Fallout 3, New Vegas or Skyrim (the games whose
     ///     responses the tab plays; Morrowind's voiced INFOs since MW-XBOX-VOICE, through MorrowindVoiceLine, on the PC
     ///     and on both Xbox discs; Oblivion's since the speech lane's voice panel), or Battlespire (its talker's talk
     ///     screen clips and the step's voice in the speaker box since BS-DIALOGUE-SPRITE, BattlespireDialogueSpeaker),
     ///     or Fallout Tactics (a Windowed row's speaker portrait and voice as the speech window shows them since
     ///     TAC-SPEAKER-PICTURE, TacticsDialogueSpeaker), or Redguard (its selected RTXT voice and map actor),
     ///     and a voice source attached to the tab (the Explore source the
-    ///     player reads); else none, so a memory dump or a plugin opened without its data has no empty speech column.
+    ///     player reads). The speaker heading remains available for a dump or a plugin opened without its data.
     /// </summary>
     internal static bool HasSpeech(BethesdaGame? game, bool hasVoiceSource) =>
         hasVoiceSource && game is BethesdaGame.Morrowind or BethesdaGame.Oblivion or BethesdaGame.Fallout3
@@ -64,9 +42,9 @@ internal static class DialoguePaneLayout
             or BethesdaGame.FalloutTactics or BethesdaGame.Redguard;
 
     /// <summary>The speech mode at <paramref name="contentWidth" />.</summary>
-    internal static DialogueSpeechMode Mode(double contentWidth, bool hasSpeech)
+    internal static DialogueSpeechMode Mode(double contentWidth, bool hasContent)
     {
-        if (!hasSpeech)
+        if (!hasContent)
         {
             return DialogueSpeechMode.Absent;
         }
@@ -74,14 +52,22 @@ internal static class DialoguePaneLayout
         return contentWidth >= SpeechBesideMinimum ? DialogueSpeechMode.Beside : DialogueSpeechMode.Below;
     }
 
-    /// <summary>
-    ///     The columns of a mode: the picker 340, the speech column 360 when beside, and the main column's minimum
-    ///     (picker minimum, splitter and conversation minimum) when beside, else 0.
-    /// </summary>
-    internal static DialoguePaneColumns For(DialogueSpeechMode mode)
+    /// <summary>Fit requested widths, giving back picker space before speaker space.</summary>
+    internal static (double Picker, double Speaker) FitWidths(double width, bool beside,
+        double pickerRequest, double speakerRequest)
     {
-        var beside = mode == DialogueSpeechMode.Beside;
-        return new DialoguePaneColumns(mode, PickerWidth, beside ? SpeechWidth : 0,
-            beside ? PickerMinimum + SplitterWidth + ConversationMinimum : 0);
+        var picker = Math.Max(PickerMinimum, pickerRequest);
+        var speaker = beside ? Math.Clamp(speakerRequest, SpeechMinimum, SpeechMaximum) : 0;
+        var budget = width - ConversationMinimum - (beside ? 2 : 1) * SplitterWidth;
+        picker = Math.Max(PickerMinimum, Math.Min(picker, budget - speaker));
+        if (beside) speaker = Math.Max(SpeechMinimum, Math.Min(speaker, budget - picker));
+        return (picker, speaker);
+    }
+
+    /// <summary>Retain 200 DIP for the transcript. Shorter windows get the compact speaker strip.</summary>
+    internal static (double Speaker, double Splitter) Stack(double height, double fraction)
+    {
+        if (height < 348) return (Math.Min(48, Math.Max(0, height)), 0);
+        return (Math.Clamp(fraction * height, 140, Math.Min(0.6 * height, height - 208)), SplitterWidth);
     }
 }

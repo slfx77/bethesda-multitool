@@ -133,7 +133,8 @@ public sealed class ShadowkeyRecordSourceTests : IDisposable
     {
         WriteFullZone("alpha");
 
-        var placement = Populate()
+        var records = Populate();
+        var placement = records
             .Single(r => r.RecordType == ShadowkeyRecordSource.EntityRecordType
                          && (string?)r.Fields["InstanceName"] == "door12");
 
@@ -145,6 +146,9 @@ public sealed class ShadowkeyRecordSourceTests : IDisposable
         Assert.Equal(16384, placement.Fields["Angle2"]);
 
         Assert.True(Assert.IsType<bool>(placement.Fields["EntityResolved"]));
+        var definitionId = Assert.IsType<uint>(placement.Fields["DefinitionRecord"]);
+        Assert.Equal(0x7900000Au, definitionId);
+        Assert.Equal("Entity0010", records.Single(r => r.FormId == definitionId && r.RecordType == "SDEF").EditorId);
         Assert.Equal("door.s", placement.Fields["EntityName"]);
         Assert.Equal(11, placement.Fields["EntityKind"]);
         Assert.Equal(1, placement.Fields["ModelIndex"]);
@@ -153,6 +157,19 @@ public sealed class ShadowkeyRecordSourceTests : IDisposable
 
         // Its script field restates the entity's own, so it is not a per-instance override.
         Assert.False(Assert.IsType<bool>(placement.Fields["ScriptOverride"]));
+    }
+
+    [Fact]
+    public void AnUnknownPlacementIdHasNoDefinitionRecord()
+    {
+        WriteFullZone("alpha");
+        File.WriteAllBytes(Path.Combine(_root, "alpha.ent"), Ent(Placement(0, 0, 0, 0, 99, "ghost", "door.s")));
+
+        var placement = Single(Populate(), ShadowkeyRecordSource.EntityRecordType);
+
+        Assert.Equal(99u, placement.Fields["EntityId"]);
+        Assert.False(Assert.IsType<bool>(placement.Fields["EntityResolved"]));
+        Assert.False(placement.Fields.ContainsKey("DefinitionRecord"));
     }
 
     [Fact]

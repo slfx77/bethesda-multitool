@@ -42,6 +42,9 @@ public abstract class ClassicDialogueTopic
     /// <returns>The detail, or null.</returns>
     internal abstract string? PickerDetail();
 
+    /// <summary>The secondary text beside a readable title, or beside the Editor ID when the title is null.</summary>
+    internal virtual string? PickerDetailBeside(string? title) => PickerDetail();
+
     /// <summary>The topic's rows shown as a step ("This step"; DialogueRecordDetailBuilder.BuildDialTopicDetailRows).</summary>
     /// <returns>The rows.</returns>
     internal abstract List<DetailRow> StepDetails();

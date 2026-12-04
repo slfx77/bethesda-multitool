@@ -326,10 +326,15 @@ internal static class DaggerfallRecordSource
         // One reference index for the install too, over the MAPS.BSA the location records were built from.
         var references = DaggerfallQuestReferenceIndex.ForDataRoot(ArchiveReader.Opener, dataRoot, maps);
         var pairing = DaggerfallQuestPairing.Analyze(quests).ToDictionary(n => n.QuestName, StringComparer.Ordinal);
+        var release = DaggerfallDialogueRelease.ForDataRoot(dataRoot);
+        var entries = release.ReadConversations(dataRoot, quests.Select(q => q.Name).ToList(), cancellationToken)
+            .Where(q => q.Steps.Count > 0).ToDictionary(q => q.Stem, q => q.Steps[0].MessageId, StringComparer.OrdinalIgnoreCase);
+        var ids = quests.ToLookup(quest => QuestFormId(quest.Name));
         foreach (var quest in quests)
         {
             cancellationToken.ThrowIfCancellationRequested();
-            records.GenericRecords.Add(BuildQuestRecord(quest, pairing.GetValueOrDefault(quest.Name), references));
+            int? entry = ids[QuestFormId(quest.Name)].Count() == 1 && entries.TryGetValue(quest.Name, out var id) ? id : null;
+            records.GenericRecords.Add(BuildQuestRecord(quest, pairing.GetValueOrDefault(quest.Name), references, entry));
         }
     }
 
@@ -343,7 +348,11 @@ internal static class DaggerfallRecordSource
     ///     separated by "; "). A QBN that does not decode keeps its raw facts and says why.
     /// </summary>
     public static GenericEsmRecord BuildQuestRecord(DaggerfallQuestFile quest,
-        DaggerfallQuestPairingNote? pairing = null, DaggerfallQuestReferenceIndex? references = null)
+        DaggerfallQuestPairingNote? pairing = null, DaggerfallQuestReferenceIndex? references = null) =>
+        BuildQuestRecord(quest, pairing, references, null);
+
+    private static GenericEsmRecord BuildQuestRecord(DaggerfallQuestFile quest, DaggerfallQuestPairingNote? pairing,
+        DaggerfallQuestReferenceIndex? references, int? dialogueEntry)
     {
         ArgumentNullException.ThrowIfNull(quest);
 
@@ -354,6 +363,10 @@ internal static class DaggerfallRecordSource
             ["Messages"] = quest.Text?.Records.Count ?? 0,
             ["CompiledBytes"] = quest.Compiled.Length
         };
+        if (dialogueEntry is { } entry)
+        {
+            fields[DaggerfallDialogueView.EntryMessageField] = entry;
+        }
 
         if (quest.Compiled.Length > 0)
         {

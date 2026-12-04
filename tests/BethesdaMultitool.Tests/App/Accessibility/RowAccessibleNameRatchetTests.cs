@@ -138,7 +138,7 @@ public sealed class RowAccessibleNameRatchetTests
         // binds no text); each row's name is its ResponseRow's ToString (M6, P3-MINIMAL).
         new("Tabs/SingleFile/SingleFileTab.xaml", "DialogueConversationList", "ResponseRow",
             RowNameMeans.ToStringHelper, "src/BethesdaMultitool/Core/EsmView/Dialogue/ResponseRowPlan.cs",
-            "RowAccessibleName.Columns(NumberText, Speaker, LineText, ShortText)", RowTemplate.Xaml),
+            "RowAccessibleName.Columns(Speaker, NumberText, LineText, ShortText)", RowTemplate.Xaml),
         // Rows of their own since November 23: equal names (Fallout's two "Townsman") were indistinguishable strings.
         // Since the actor view contract (2026-11-30) the rows bind DisplayName, which NpcListItem binds too.
         new("Controls/Actors/ActorListPanel.xaml", "RowList", "ClassicActorRow", RowNameMeans.ToStringHelper,

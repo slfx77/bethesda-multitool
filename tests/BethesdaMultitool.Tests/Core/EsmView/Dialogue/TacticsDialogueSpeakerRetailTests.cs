@@ -155,7 +155,7 @@ public sealed class TacticsDialogueSpeakerRetailTests
         var view = TacticsDialogueView.Read(root, Strings, cancellationToken);
         var shownMission = view.Missions.Single(shown =>
             string.Equals(shown.Speech.Name, mission, StringComparison.OrdinalIgnoreCase));
-        var topic = view.Tree.QuestTrees[shownMission.QuestFormId].Topics.Single(shown => shown.TopicName == node);
+        var topic = view.Tree.QuestTrees[shownMission.QuestFormId].Topics.Single(shown => shown.Topic?.EditorId == node);
         var box = TacticsDialogueSpeaker.LineToShow(null, topic.InfoChain) ??
                   throw new InvalidOperationException($"{mission} {node}'s row is not shown.");
         using var speaker = TacticsDialogueSpeaker.ForInstall(root);

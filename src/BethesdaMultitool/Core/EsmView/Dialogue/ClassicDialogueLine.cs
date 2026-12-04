@@ -30,6 +30,12 @@ public abstract class ClassicDialogueLine
     /// <returns>The speaker's words.</returns>
     internal abstract string SpeakerWords(uint? speakerFormId, Func<uint?, string> speakerName, IStringCatalog strings);
 
+    /// <summary>A source-established role for the speaker panel, including when the transcript omits its speaker.</summary>
+    internal virtual string? SpeakerRoleKey => null;
+
+    /// <summary>Whether this row's transcript label identifies a speaker rather than a window or source node.</summary>
+    internal virtual bool HasSpeakerIdentity => true;
+
     /// <summary>What the row draws besides its text, or in its place; null for none (ResponseRowPlan.Row).</summary>
     /// <param name="strings">The display catalog.</param>
     /// <returns>The note, or null.</returns>

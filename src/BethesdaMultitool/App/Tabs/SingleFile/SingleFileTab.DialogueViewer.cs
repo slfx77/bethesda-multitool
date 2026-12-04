@@ -207,8 +207,7 @@ public sealed partial class SingleFileTab
     /// <summary>Bumped by every step and every clear: an older plan's result goes unused.</summary>
     private int _dialoguePlanGeneration;
 
-    /// <summary>The rows the conversation list shows (the plan given to its ItemsSource), for column widths.</summary>
-    private IReadOnlyList<ResponseRow> _dialoguePlanRows = [];
+    private readonly DialogueNumberGutter _dialogueGutter = new();
 
     private DialogueRowCallbacks? _dialogueRowCallbacks;
     private MenuFlyout? _dialogueRowMenu;
@@ -237,9 +236,6 @@ public sealed partial class SingleFileTab
     private int _dialogueFooterDraws;
     private int _dialogueLoopbackButtons;
 
-    /// <summary>The pane columns last applied (DialoguePaneLayout); null before the first layout.</summary>
-    private DialoguePaneColumns? _dialogueAppliedColumns;
-
     /// <summary>Whether the Explore source was attached to the speech control (AttachDialogueAudioSource).</summary>
     private bool _dialogueHasVoiceSource;
 
@@ -255,13 +251,8 @@ public sealed partial class SingleFileTab
     /// <summary>The view id of the classic row last given to the speaker box, or null.</summary>
     private uint? _classicSpeakerLine;
 
-    /// <summary>
-    ///     The opened row's record when that row was given (null when a one-row list's row was shown unopened),
-    ///     compared by reference, the identity the common selection hook compares.
-    /// </summary>
+    /// <summary>The opened row when the classic speaker line was prepared.</summary>
     private DialogueRecord? _classicSpeakerSelection;
-
-    private bool _dialogueSpeechWatched;
 
     /// <summary>The display strings (the window's language, else the current UI culture's catalog).</summary>
     private static IStringCatalog DialogueStrings =>
@@ -1204,6 +1195,11 @@ public sealed partial class SingleFileTab
 
         // The selection to restore is the step's, captured before the list lets go of its rows (M1).
         var selectedInfo = _selectedResponseNode?.Info.FormId;
+        var incoming = _selectedResponseNode?.Info ?? (stored.Nodes.Count == 1 ? stored.Nodes[0].Info : null);
+        if (!ReferenceEquals(incoming, _dialogueSpeakerInfo))
+        {
+            ClearDialogueSpeakerSelection();
+        }
         _dialogueStoredChain = stored;
         _dialogueChain = [];
         _dialogueRowCallbacks = null;
@@ -1217,7 +1213,7 @@ public sealed partial class SingleFileTab
         try
         {
             DialogueConversationList.ItemsSource = null;
-            _dialoguePlanRows = [];
+            SetDialogueNumberSamples([]);
         }
         finally
         {
@@ -1365,8 +1361,8 @@ public sealed partial class SingleFileTab
         _replacingDialoguePlan = true;
         try
         {
+            SetDialogueNumberSamples(plan.Rows);
             DialogueConversationList.ItemsSource = plan.Rows;
-            _dialoguePlanRows = plan.Rows;
             if (selectedIndex is { } index)
             {
                 DialogueConversationList.SelectedIndex = index;
@@ -1378,6 +1374,7 @@ public sealed partial class SingleFileTab
         }
 
         _selectedResponseNode = selectedIndex is { } kept ? _dialogueChain[kept] : null;
+        ShowDialogueSpeakerSelection(selectedIndex);
         PreviewDialogueSelection(_selectedResponseNode?.Info);
         if (_currentDialogueStep is { } step)
         {
@@ -1546,6 +1543,7 @@ public sealed partial class SingleFileTab
         var started = System.Diagnostics.Stopwatch.GetTimestamp();
         var index = DialogueConversationList.SelectedIndex;
         _selectedResponseNode = index >= 0 && index < _dialogueChain.Count ? _dialogueChain[index] : null;
+        ShowDialogueSpeakerSelection(index >= 0 ? index : null);
         PreviewDialogueSelection(_selectedResponseNode?.Info);
         _currentDialogueStep =
             DialogueStepRules.WithSelection(_currentDialogueStep, _selectedResponseNode?.Info.FormId);
@@ -1607,7 +1605,7 @@ public sealed partial class SingleFileTab
     {
         if (_classicSpeakerLine is not null)
         {
-            DialogueAudioPanel.ResetResponse();
+            DialogueAudioPanel.ResetMedia();
         }
 
         ForgetClassicSpeakerLine();
@@ -1820,23 +1818,25 @@ public sealed partial class SingleFileTab
         info => info.Classic is null ? BuildDialoguePlayButton(info) : null,
         BuildSelectedRowBlocks,
         row => _dialogueChain.Count == 1 || _selectedResponseNode?.Info.FormId == row.InfoFormId,
-        ResponseRowPlan.ColumnWidths(_dialoguePlanRows, TextScaleFactor()),
+        _dialogueGutter,
         BuildRowDetails);
 
-    /// <summary>
-    ///     The system's text scale factor (Settings, Accessibility, Text size); 1 when it cannot be read.
-    /// </summary>
-    private static double TextScaleFactor()
+    /// <summary>Measure labels with the transcript font in its live XAML tree. Overlapping short samples bound
+    /// the height of each text layout, including on long conversations such as GREETING.</summary>
+    private void SetDialogueNumberSamples(IReadOnlyList<ResponseRow> rows)
     {
-        try
+        DialogueNumberSamples.Children.Clear();
+        foreach (var labels in ResponseRowPlan.NumberLabels(rows).Chunk(128))
         {
-            return new Windows.UI.ViewManagement.UISettings().TextScaleFactor;
+            DialogueNumberSamples.Children.Add(DialogueNumberGutter.Label(string.Join("\n", labels)));
         }
-        catch (System.Runtime.InteropServices.COMException)
-        {
-            return 1;
-        }
+
+        DialogueNumberSamples.Measure(new Windows.Foundation.Size(double.PositiveInfinity, double.PositiveInfinity));
+        _dialogueGutter.Resize(DialogueNumberSamples.DesiredSize.Width);
     }
+
+    private void DialogueNumberSamples_SizeChanged(object sender, SizeChangedEventArgs args) =>
+        _dialogueGutter.Resize(args.NewSize.Width);
 
     /// <summary>
     ///     Raises a polite live region's change once (the count line, the empty and filter sentences). The element's
@@ -2695,6 +2695,7 @@ public sealed partial class SingleFileTab
         _currentDialogueSourceTopic = null;
         _currentDialoguePlayerLine = null;
         _selectedResponseNode = null;
+        ClearDialogueSpeakerSelection();
         PreviewDialogueSelection(null);
         _dialogueChain = [];
         _dialogueStoredChain = DialogueStoredChain.Empty;
@@ -2702,7 +2703,7 @@ public sealed partial class SingleFileTab
         _dialogueAnnouncedAnswer = null;
         ApplyAnswer(null);
         DialogueConversationList.ItemsSource = null;
-        _dialoguePlanRows = [];
+        SetDialogueNumberSamples([]);
         ClearClassicSpeaker();
         ResetDialogueFooter();
         RuntimeLocalization.SetText(DialogueHeaderText, "Empty_SelectDialogueTopic");
@@ -2748,72 +2749,9 @@ public sealed partial class SingleFileTab
             hasSelection: false));
     }
 
-    /// <summary>Whether the tab has a speech panel and Play buttons (DialoguePaneLayout.HasSpeech).</summary>
+    /// <summary>Whether the attached source has an implemented media route.</summary>
     private bool DialogueHasSpeech =>
         DialoguePaneLayout.HasSpeech(_session.EffectiveRecords?.Game, _dialogueHasVoiceSource);
-
-    /// <summary>The tab's width changed: the panes follow DialoguePaneLayout (a drag of a splitter does not).</summary>
-    private void DialogueTabRoot_SizeChanged(object sender, SizeChangedEventArgs e) => ApplyDialoguePaneLayout();
-
-    /// <summary>
-    ///     The picker | conversation | speech columns (P3-MINIMAL C.2, C.3; Core's DialoguePaneLayout): the speech
-    ///     panel only for a game the tab plays voice for with the Explore source attached
-    ///     (DialoguePaneLayout.HasSpeech, the gate of the Play button too), beside the conversation from a tab width of
-    ///     1,236, else under it. The columns are applied only when the MODE changes (beside, below, absent), never on a
-    ///     width change within a mode, so the widths a person drags are kept. While beside, the main column keeps the
-    ///     picker's and the conversation's minimums, so the speech splitter cannot squeeze the conversation. The speech
-    ///     host moves between its column and the row under the conversation in one Grid: the D3D12 viewer is never
-    ///     re-parented. Beside the conversation the pane bounds the audio surface's height; under it the surface keeps
-    ///     its own 440 DIP (DialogueAudioControl.SetHostBoundsHeight).
-    /// </summary>
-    private void ApplyDialoguePaneLayout()
-    {
-        if (!_dialogueSpeechWatched)
-        {
-            _dialogueSpeechWatched = true;
-            DialogueAudioPanel.RegisterPropertyChangedCallback(VisibilityProperty,
-                (_, _) => UpdateDialogueSpeechHost());
-        }
-
-        var hasSpeech = DialogueViewerContent.Visibility == Visibility.Visible && DialogueHasSpeech;
-        var mode = DialoguePaneLayout.Mode(DialogueTabRoot.ActualWidth, hasSpeech);
-        if (_dialogueAppliedColumns?.Mode == mode)
-        {
-            return;
-        }
-
-        var columns = DialoguePaneLayout.For(mode);
-        _dialogueAppliedColumns = columns;
-        DialoguePickerColumn.Width = new GridLength(columns.Picker);
-        DialogueMainColumn.MinWidth = columns.MainMinimum;
-        var beside = columns.SpeechBeside;
-        DialogueSpeechSplitterColumn.Width = new GridLength(beside ? DialoguePaneLayout.SplitterWidth : 0);
-        DialogueSpeechColumn.MinWidth = beside ? DialoguePaneLayout.SpeechMinimum : 0;
-        DialogueSpeechColumn.MaxWidth = beside ? DialoguePaneLayout.SpeechMaximum : double.PositiveInfinity;
-        DialogueSpeechColumn.Width = new GridLength(columns.Speech);
-        DialogueSpeechSplitter.Visibility = columns.SpeechBeside ? Visibility.Visible : Visibility.Collapsed;
-        Grid.SetRow(DialogueSpeechHost, columns.SpeechBeside ? 0 : 1);
-        Grid.SetColumn(DialogueSpeechHost, columns.SpeechBeside ? 2 : 0);
-        // Beside, the pane's star row bounds the audio surface; under, the Auto row does not (look 90 of November 24).
-        DialogueAudioPanel.SetHostBoundsHeight(beside);
-        UpdateDialogueSpeechHost();
-    }
-
-    /// <summary>
-    ///     The speech host: beside the conversation it is always shown, with its empty state's sentence until a
-    ///     response is played (Dialogue_Speech_Empty); under the conversation it is shown only with the player, as the
-    ///     strip was before; absent for a game without voice.
-    /// </summary>
-    private void UpdateDialogueSpeechHost()
-    {
-        var columns = _dialogueAppliedColumns;
-        var playing = DialogueAudioPanel.Visibility == Visibility.Visible;
-        var beside = columns is { SpeechBeside: true };
-        DialogueSpeechHost.Visibility = beside || (columns is { SpeechShown: true } && playing)
-            ? Visibility.Visible
-            : Visibility.Collapsed;
-        DialogueSpeechEmptyText.Visibility = beside && !playing ? Visibility.Visible : Visibility.Collapsed;
-    }
 
     #endregion
 

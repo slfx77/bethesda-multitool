@@ -365,11 +365,13 @@ public sealed class AssetTextureDecodingTests
     }
 
     /// <summary>
-    ///     The recipe bump: a tile stored under v1 is not reused; the texture is decoded again and stored under v2, which
-    ///     the next render hits. Near miss: a producer still keying v1 returns the stored green pixels.
+    ///     A tile written before Foundation BC2 decoding is regenerated once under the current recipe.
     /// </summary>
-    [Fact]
-    public void AnEntryStoredUnderV1_IsNotReused()
+    [Theory]
+    [InlineData(V1Recipe)]
+    [InlineData("bmt-dds-thumbnail/v2;AssetTextureDecoding(DdsTextureDecoder,DDXConv-relayout-then-DdsTextureDecoder);" +
+                "exact-only-stored;first-surface;base-mip;frame-0;rgba8;whole-nearest-up;alpha-weighted-box-down")]
+    public void AnEntryStoredUnderAnOlderRecipeIsNotReused(string previousRecipe)
     {
         using var fixture = new Fixture();
         fixture.Write("texture.dds", SyntheticDds.SolidDxt1(0xF800));
@@ -377,8 +379,8 @@ public sealed class AssetTextureDecodingTests
         var node = Node(session, "texture.dds");
         var read = session.FileSystem.TryReadAllBytesBounded(node.VirtualPath, int.MaxValue);
         Assert.NotNull(read);
-        var v1 = PersistentThumbnailKey.TryCreate(V1Recipe, session.SourcePath, node.VirtualPath, read, 4, 1);
-        Assert.NotNull(v1);
+        var previous = PersistentThumbnailKey.TryCreate(previousRecipe, session.SourcePath, node.VirtualPath, read, 4, 1);
+        Assert.NotNull(previous);
         var storage = fixture.CacheOwner().TryOpen(TestContext.Current.CancellationToken);
         Assert.NotNull(storage);
         var green = new byte[4 * 4 * 4];
@@ -388,12 +390,12 @@ public sealed class AssetTextureDecodingTests
             green[i + 3] = 255;
         }
 
-        Assert.True(storage.TryStore(v1, new DecodedImage(4, 4, green), TestContext.Current.CancellationToken));
+        Assert.True(storage.TryStore(previous, new DecodedImage(4, 4, green), TestContext.Current.CancellationToken));
 
         var miss = fixture.Producer().Render(session, node, 4, 1, TestContext.Current.CancellationToken);
         var hit = fixture.Producer().Render(session, node, 4, 1, TestContext.Current.CancellationToken);
 
-        Assert.StartsWith("bmt-dds-thumbnail/v2;", DdsThumbnailProducer.Recipe, StringComparison.Ordinal);
+        Assert.StartsWith("bmt-dds-thumbnail/v3;", DdsThumbnailProducer.Recipe, StringComparison.Ordinal);
         Assert.False(miss.CacheHit);
         var pixels = Assert.NotNull(miss.Thumbnail).Rgba;
         Assert.Equal((255, 0, 0, 255), (pixels[0], pixels[1], pixels[2], pixels[3]));

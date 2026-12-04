@@ -1594,8 +1594,32 @@
   <data name="Dialogue_Short_Every" xml:space="preserve"><value>Every response: {0}</value></data>
   <data name="Dialogue_Short_Note" xml:space="preserve"><value>Ours: a response names the condition the fewest responses here share; one without such a line has its conditions in script terms only, or none. Select a response and open Details for all of them.</value></data>
   <data name="Dialogue_When_This" xml:space="preserve"><value>This response</value></data>
-  <data name="Dialogue_Speech_Empty.Text" xml:space="preserve"><value>Play a response to hear it and see its speaker.</value></data>
-  <data name="Dialogue_SpeechSplitter.[using:Microsoft.UI.Xaml.Automation]AutomationProperties.Name" xml:space="preserve"><value>Resize the speech panel</value></data>
+  <data name="Dialogue_Speech_Empty.Text" xml:space="preserve"><value>Select a line.</value></data>
+  <data name="Dialogue_Speaker_QuestGiver" xml:space="preserve"><value>Quest giver</value></data>
+  <data name="Dialogue_Speaker_Merchant" xml:space="preserve"><value>Merchant</value></data>
+  <data name="Dialogue_CompactPlay.[using:Microsoft.UI.Xaml.Automation]AutomationProperties.Name" xml:space="preserve"><value>Play</value></data>
+  <data name="Dialogue_SpeakerRegion.[using:Microsoft.UI.Xaml.Automation]AutomationProperties.Name" xml:space="preserve"><value>Speaker</value></data>
+  <data name="DialogueAudio_GamePortrait" xml:space="preserve"><value>Chosen by the game</value></data>
+  <data name="DialogueAudio_PortraitName" xml:space="preserve"><value>{0}, portrait</value></data>
+  <data name="DialogueAudio_TalkAnimationName" xml:space="preserve"><value>{0}, talk animation</value></data>
+  <data name="DialogueAudio_ActorName" xml:space="preserve"><value>{0}, 3D actor</value></data>
+  <data name="DialogueAudio_NoPortrait" xml:space="preserve"><value>No portrait available</value></data>
+  <data name="DialogueAudio_RecordingFailed" xml:space="preserve"><value>Recording could not play</value></data>
+  <data name="DialogueAudio_NoRecording" xml:space="preserve"><value>No recorded voice</value></data>
+  <data name="Dialogue_SpeakerPlay" xml:space="preserve"><value>Play</value></data>
+  <data name="Dialogue_SpeakerPause" xml:space="preserve"><value>Pause</value></data>
+  <data name="Dialogue_SpeakerExpand.Content" xml:space="preserve"><value>Expand</value></data>
+  <data name="Dialogue_SpeakerClose.Content" xml:space="preserve"><value>Close</value></data>
+  <data name="Dialogue_SpeakerExpand.[using:Microsoft.UI.Xaml.Automation]AutomationProperties.Name" xml:space="preserve"><value>Expand speaker</value></data>
+  <data name="Dialogue_SpeakerClose.[using:Microsoft.UI.Xaml.Automation]AutomationProperties.Name" xml:space="preserve"><value>Close expanded speaker</value></data>
+  <data name="Dialogue_Speaker_NoMedia" xml:space="preserve"><value>No preview or audio is available for this line.</value></data>
+  <data name="Dialogue_ConversationsRegion.[using:Microsoft.UI.Xaml.Automation]AutomationProperties.Name" xml:space="preserve"><value>Conversations</value></data>
+  <data name="Dialogue_TranscriptRegion.[using:Microsoft.UI.Xaml.Automation]AutomationProperties.Name" xml:space="preserve"><value>Transcript</value></data>
+  <data name="Dialogue_ConversationsSplitter.[using:Microsoft.UI.Xaml.Automation]AutomationProperties.Name" xml:space="preserve"><value>Resize the conversations panel</value></data>
+  <data name="Dialogue_SpeakerHeading.Text" xml:space="preserve"><value>Speaker</value></data>
+  <data name="Dialogue_SpeakerRecord.Content" xml:space="preserve"><value>Open speaker record</value></data>
+  <data name="Dialogue_SpeakerRecord.[using:Microsoft.UI.Xaml.Automation]AutomationProperties.Name" xml:space="preserve"><value>Open speaker record</value></data>
+  <data name="Dialogue_SpeechSplitter.[using:Microsoft.UI.Xaml.Automation]AutomationProperties.Name" xml:space="preserve"><value>Resize the speaker panel</value></data>
   <data name="Dialogue_Details" xml:space="preserve"><value>Details</value></data>
   <data name="Dialogue_Details_Step" xml:space="preserve"><value>This step</value></data>
   <data name="Dialogue_Details_Reply" xml:space="preserve"><value>Reply: {0}</value></data>
@@ -1806,7 +1830,7 @@
     <value>Dialogue audio</value>
   </data>
   <data name="DialogueAudio_SourceDetails" xml:space="preserve">
-    <value>Source details</value>
+    <value>Media details</value>
   </data>
   <data name="DialogueAudio_Identity" xml:space="preserve">
     <value>Original INFO {0}, response {1}</value>
@@ -2739,6 +2763,7 @@ Creature type: {3}</value></data>
   <data name="Quest_Dialogue" xml:space="preserve"><value>Dialogue</value></data>
   <data name="Quest_TopicCount" xml:space="preserve"><value>{0} topics</value></data>
   <data name="Quest_TopicCountOne" xml:space="preserve"><value>1 topic</value></data>
+  <data name="Dialogue_Daggerfall_EntryUnavailable" xml:space="preserve"><value>This quest’s conversation is unavailable in the current source.</value></data>
   <data name="Quest_OpenInDialogue" xml:space="preserve"><value>Open in the Dialogue tab</value></data>
   <data name="Quest_RowName_Stage" xml:space="preserve"><value>Stage {0}</value></data>
   <data name="Quest_RowName_StageEntry" xml:space="preserve"><value>Stage {0}, entry {1}</value></data>
@@ -3193,10 +3218,10 @@ Creature type: {3}</value></data>
   <data name="Cli_ClassicActorsCommand_CreateExportCommand_inputArg_Help" xml:space="preserve"><value>A Redguard, Daggerfall, Fallout or Fallout 2 install folder, or a Stormhold, Dawnstar or Oblivion mobile JAR or unpacked folder</value></data>
   <data name="Cli_ClassicActorsCommand_CreateExportCommand_outputOption_Help" xml:space="preserve"><value>Output directory for the PNG files, the texts and actors.txt</value></data>
   <data name="Cli_ClassicActorsCommand_CreateExportCommand_entryOption_Help" xml:space="preserve"><value>Only the actor with this EditorID, such as MONSTER_Sickly_Bandit, PERSON_4 or Template10</value></data>
-  <data name="Cli_ClassicCommand_CreateTextCommand_command_Help" xml:space="preserve"><value>Dump a classic game's authored text (Arena: TEMPLATE.DAT strings + .INF on-screen text; Daggerfall: TEXT.RSC strings + BOOKS + quests; Oblivion PSP: the string database, one line per key; Fallout and Fallout 2: every message file's entries; a single .QBN prints its decoded quest program)</value></data>
-  <data name="Cli_ClassicCommand_CreateTextCommand_inputArg_Help" xml:space="preserve"><value>Install/data directory, or a single TEMPLATE.DAT, CITYTXT, .INF, TEXT.RSC, BOKnnnnn.TXT, .QRC or .QBN file, or a Redguard .RTX (found by its content), or an Oblivion PSP build folder, UMD image (.iso, .chd), GR.ARC, .sdb or String.db</value></data>
+  <data name="Cli_ClassicCommand_CreateTextCommand_command_Help" xml:space="preserve"><value>Dump a classic game's authored text (Arena: TEMPLATE.DAT strings + .INF on-screen text; Daggerfall: TEXT.RSC strings + BOOKS + quests; Shadowkey: the localized string tables by entry ID; Oblivion PSP: the string database, one line per key; Fallout and Fallout 2: every message file's entries; a single .QBN prints its decoded quest program)</value></data>
+  <data name="Cli_ClassicCommand_CreateTextCommand_inputArg_Help" xml:space="preserve"><value>Install/data directory, or a single TEMPLATE.DAT, CITYTXT, .INF, TEXT.RSC, BOKnnnnn.TXT, .QRC or .QBN file, or a Redguard .RTX (found by its content), a Shadowkey stringtable.eng, .fre, .ger, .ita, .spa or .euk file, or an Oblivion PSP build folder, UMD image (.iso, .chd), GR.ARC, .sdb or String.db</value></data>
   <data name="Cli_ClassicCommand_CreateTextCommand_filterOption_Help" xml:space="preserve"><value>Only show entries whose text or name contains this substring (case-insensitive; Fallout: also every entry of a message file whose path contains it)</value></data>
-  <data name="Cli_ClassicCommand_CreateTextCommand_sourceOption_Help" xml:space="preserve"><value>Which sources to read: template, inf (Arena), text, books, quests (Daggerfall; text also prints an Oblivion PSP string database and a Fallout install's message files), or all</value></data>
+  <data name="Cli_ClassicCommand_CreateTextCommand_sourceOption_Help" xml:space="preserve"><value>Which sources to read: template, inf (Arena), text, books, quests (Daggerfall; text also prints the Shadowkey string tables, an Oblivion PSP string database and a Fallout install's message files), or all</value></data>
   <data name="Cli_ClassicCommand_CreateTextCommand_limitOption_Help" xml:space="preserve"><value>Maximum entries to print (0 = no limit)</value></data>
   <data name="Cli_ConvertDdxCommand_Create_command_Help" xml:space="preserve"><value>Convert Xbox 360 DDX texture files to DDS format</value></data>
   <data name="Cli_ConvertDdxCommand_Create_inputArgument_Help" xml:space="preserve"><value>Path to DDX file or directory containing DDX files</value></data>

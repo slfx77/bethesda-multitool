@@ -4,6 +4,7 @@ using BethesdaMultitool.Core.Formats.Esm.Models;
 using BethesdaMultitool.Core.Formats.Esm.Models.Dialogue;
 using BethesdaMultitool.Core.Formats.Tactics;
 using BethesdaMultitool.Core.Games;
+using BethesdaMultitool.Core.Ui;
 using Xunit;
 using T = BethesdaMultitool.Tests.Core.Formats.Tactics.TacticsSpeechFixtures;
 
@@ -23,10 +24,10 @@ public sealed class TacticsDialogueViewTests
     private const string Folder = "locale/missions/test/";
 
     private static readonly string[] Titles =
-        ["Briefing", "Guard_A00_F", "Boss_A00_W", "Empty_F", "World texts", "Debriefing"];
+        ["Briefing", "Halt!", "Welcome to the bunker.", "Empty_F", "World texts", "Debriefing"];
 
     private static readonly string?[] PickerDetails =
-        ["MISSION_00_OLD_BRIEF", "Floating", "Windowed", "Floating", null, null];
+        ["MISSION_00_OLD_BRIEF", "Guard_A00_F · Floating", "Boss_A00_W · Windowed", "Floating", null, null];
 
     private static readonly int[] Orders = [1, 2, 3, 4, 5, 6];
 
@@ -76,7 +77,12 @@ public sealed class TacticsDialogueViewTests
         Assert.Equal("test", node.QuestName);
         Assert.Equal(MissionPath, view.Names.GetEditorId(node.QuestFormId));
         Assert.Equal(Titles, node.Topics.Select(static topic => topic.TopicName));
-        Assert.Equal(PickerDetails, node.Topics.Select(static topic => topic.Topic!.Classic!.PickerDetail()));
+        Assert.Equal(Titles, node.Topics.Select(static topic => topic.Topic!.FullName));
+        Assert.Equal(PickerDetails, node.Topics.Select(static topic => PickerTopicKind.For(topic.Topic, false).Detail));
+        Assert.Equal(PickerDetails, node.Topics.Select(static topic => PickerTopicKind.For(topic.Topic, true).Detail));
+        var guard = node.Topics[1];
+        Assert.Equal("Guard_A00_F", guard.Topic!.EditorId);
+        Assert.Equal("Floating", PickerTopicKind.For(guard.Topic, false, showEditorIds: true).Detail);
         Assert.Equal(Orders, node.Topics.Select(static topic => topic.Topic!.Classic!.Order));
         Assert.Equal(0xFF000002u, node.Topics[0].TopicFormId);
         Assert.Equal(new TacticsDialogueCounts(1, 6, 9, 3), view.Counts);
@@ -331,7 +337,9 @@ public sealed class TacticsDialogueViewTests
     [Fact]
     public void AKeyDefinedEmptyHasAnEmptyLine()
     {
-        var rows = T.Topic(T.OddView(), "Shift_F").InfoChain.Select(static row => (TacticsLineDetail)row.Info.Classic!)
+        var topic = T.Topic(T.OddView(), "Shift_F");
+        Assert.Equal("Shifted.", topic.TopicName);
+        var rows = topic.InfoChain.Select(static row => (TacticsLineDetail)row.Info.Classic!)
             .ToList();
 
         Assert.Equal(ShiftLabels, rows.Select(static row => row.Label));

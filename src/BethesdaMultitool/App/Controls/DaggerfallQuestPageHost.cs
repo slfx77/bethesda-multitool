@@ -452,6 +452,10 @@ internal sealed class DaggerfallQuestPageHost : IAsyncDisposable
         }
     }
 
+    /// <summary>Reports a record link that no longer resolves while preserving the current quest page.</summary>
+    internal void ReportUnavailableConversation() =>
+        _page?.SetStatus(DocumentText.Resource("Dialogue_Daggerfall_EntryUnavailable"));
+
     /// <summary>A scroll position asked for on a leaf's page.</summary>
     private sealed record PendingAnchor(AssetNode Node, DaggerfallQuestPageAnchor Anchor);
 }

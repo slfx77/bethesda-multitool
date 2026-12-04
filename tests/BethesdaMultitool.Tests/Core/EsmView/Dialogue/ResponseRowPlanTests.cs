@@ -259,7 +259,7 @@ public sealed class ResponseRowPlanTests
         var row = ResponseRowPlan.Row(info, 2, Name, when, true, English(),
             counts: ConditionShortForm.Counts([when]));
 
-        Assert.Equal("2, Speaker 9, " + GotIt + " Take these, and my thanks., When: Stage of " +
+        Assert.Equal("Speaker 9, 2, " + GotIt + " Take these, and my thanks., When: Stage of " +
                      "Newheim's Flagon is 33 and 1 more", row.ToString());
         Assert.Equal(GotIt + " Take these, and my thanks.", ResponseRowPlan.LineCopyText(row));
         Assert.Equal(string.Join(Environment.NewLine,
@@ -354,19 +354,27 @@ public sealed class ResponseRowPlanTests
         Assert.Equal(10, plan.Rows[5299].SameWordsAs);
     }
 
-    /// <summary>
-    ///     The row's fixed column (S6): the number column fits the plan's longest number at the text scale (48 for
-    ///     1,409 rows at 100 %, 60 at 125 %, 96 at 200 %); the words column and More are gone (P3-MINIMAL). Near miss:
-    ///     the fixed 48, which clips at 200 %.
-    /// </summary>
     [Fact]
-    public void Column_widths_follow_the_digits_and_the_text_scale()
+    public void TheGutterMeasuresEveryDistinctDisplayedLabel()
     {
-        Assert.Equal(new ResponseRowColumns(48), ResponseRowPlan.ColumnWidths(1409, 1.0));
-        Assert.Equal(new ResponseRowColumns(60), ResponseRowPlan.ColumnWidths(1409, 1.25));
-        Assert.Equal(new ResponseRowColumns(96), ResponseRowPlan.ColumnWidths(1409, 2.0));
-        Assert.Equal(new ResponseRowColumns(18), ResponseRowPlan.ColumnWidths(3, 1.0));
-        Assert.Equal(new ResponseRowColumns(58), ResponseRowPlan.ColumnWidths(5300 * 10, 1.0));
+        var row = Build([Info(1, Thanks)], ResponseOrderSource.StoredPlugin).Rows[0];
+        string[] labels = ["1", "10", "1b", "1.27", "1409", "1", ""];
+        var rows = labels.Select(label => row with { NumberText = label }).ToArray();
+        Assert.Equal(["1", "10", "1b", "1.27", "1409"], ResponseRowPlan.NumberLabels(rows));
+        Assert.Empty(ResponseRowPlan.NumberLabels([row with { NumberText = "" }]));
+    }
+
+    [Theory]
+    [InlineData("  Terminal B", false, "Terminal B")]
+    [InlineData(" Your %ra token\r\n  belongs here.\n\n  Next _giver_. ", true,
+        "Your %ra token belongs here.\n\nNext _giver_.")]
+    [InlineData("Separate lines\r\n  stay apart.", false, "Separate lines\nstay apart.")]
+    [InlineData("", true, "")]
+    public void ReadablePartsRetainTheirStoredWords(string stored, bool reflow, string expected)
+    {
+        var part = new ResponsePart(stored, null, 0, 0, reflow);
+        Assert.Equal(expected, part.DisplayText);
+        Assert.Equal(stored, part.Text);
     }
 
     /// <summary>

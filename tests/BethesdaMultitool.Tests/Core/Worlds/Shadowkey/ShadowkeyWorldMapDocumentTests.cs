@@ -225,6 +225,7 @@ public sealed class ShadowkeyWorldMapDocumentTests
         Assert.Contains(Property("Instance name", "door12"), door.Properties);
         Assert.Contains(Property("Script", "door.s"), door.Properties);
         Assert.Contains(Property("Entity", "id 200: door.s (kind 11, door)"), door.Properties);
+        Assert.Contains(Property("Definition record", "SDEF 0x790000C8 (Entity0200)"), door.Properties);
         Assert.Contains(Property("Model", "slot 1, slot1.bin (loaded by the zone)"), door.Properties);
         Assert.Contains(Property("Yaw (Angle2)", "16384 (90 degrees at 65,536 a turn)"), door.Properties);
         Assert.Contains(Property("Scale", "1 (raw 256)"), door.Properties);
@@ -244,6 +245,7 @@ public sealed class ShadowkeyWorldMapDocumentTests
         var ghost = Describe(presentation, elements, ShadowkeyWorldLegend.Element(ShadowkeyWorldLegend.PlacementFamily, 3));
         Assert.Contains(Property("Category", "Unresolved placements"), ghost.Properties);
         Assert.Contains(Property("Entity", "id 999, which entities.txt does not hold"), ghost.Properties);
+        Assert.DoesNotContain(ghost.Properties, static property => property.Key == "Definition record");
         Assert.DoesNotContain(ghost.Properties, static property => property.Key == "Model");
 
         var trader = Describe(presentation, elements, ShadowkeyWorldLegend.Element(ShadowkeyWorldLegend.PlacementFamily, 4));
@@ -305,6 +307,32 @@ public sealed class ShadowkeyWorldMapDocumentTests
         Assert.Contains(Property("Grid cell (column, row)", "2, 2 (open)"), point.Properties);
         Assert.Contains(Property("Source", "alpha.pth path 0, point 2"), point.Properties);
         Assert.Contains(Property("Element ID", "0x0300000000000002"), point.Properties);
+    }
+
+    [Fact]
+    public async Task TheMapShowsDefinitionReferencesOnlyWithinTheRecordIdBudget()
+    {
+        using var install = ShadowkeyWorldTestData.CreateInstall();
+        install.Write("entities.txt", "16777215 0 1 !last\n16777216 0 1 !beyond\n"u8.ToArray());
+        install.Write("alpha.ent", ShadowkeyWorldTestData.Placements([
+            new(128, 128, 0, 0, 256, 16777215, "", ""),
+            new(128, 128, 0, 0, 256, 16777216, "", "")
+        ]));
+        await using var source = ShadowkeyWorldSource.Open(install.Root);
+        var token = TestContext.Current.CancellationToken;
+        var catalog = await source.LoadCatalogAsync(token);
+        Assert.True(catalog.TryGetEntry("shadowkey/zone/alpha", out var entry));
+        var map = await source.LoadMapAsync(entry, token);
+        Assert.NotNull(map);
+        var presentation = ShadowkeyWorldInspection.MapPresentation(entry, map);
+        var elements = presentation.ResolveElements();
+        Assert.NotNull(elements);
+
+        var last = Describe(presentation, elements, ShadowkeyWorldLegend.Element(ShadowkeyWorldLegend.PlacementFamily, 0));
+        Assert.Contains(Property("Definition record", "SDEF 0x79FFFFFF (Entity16777215)"), last.Properties);
+        var beyond = Describe(presentation, elements, ShadowkeyWorldLegend.Element(ShadowkeyWorldLegend.PlacementFamily, 1));
+        Assert.Contains(Property("Entity", "id 16777216: !beyond (kind 1, static prop)"), beyond.Properties);
+        Assert.DoesNotContain(beyond.Properties, static property => property.Key == "Definition record");
     }
 
     private static async Task<(ShadowkeyWorldMapResult Map, WorldEntry Entry)> AlphaMapAsync()

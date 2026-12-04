@@ -44,6 +44,8 @@ public sealed class TacticsLineDetail : ClassicDialogueLine
     /// </summary>
     internal TacticsSpeechPlay? Play { get; init; }
 
+    internal override bool HasSpeakerIdentity => Play is { Speakers.Count: > 0 };
+
     /// <summary>A <see cref="TacticsLineKind.Row" /> row's row; else null.</summary>
     internal TacticsSpeechLine? Row { get; init; }
 

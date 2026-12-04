@@ -88,7 +88,7 @@ public sealed class IconUseSourceContractTests
         Assert.DoesNotContain("GetTopicTypeIcon", picker, StringComparison.Ordinal);
         SourceContract.AssertOrderIgnoringWhitespace(
             SourceContract.Extract(picker, "private static void ExpandTopicRows(", "parentNode.Children.Add("),
-            "var kind = PickerTopicKind.For(topic.Topic, speakerFormId is not null);",
+            "var kind = PickerTopicKind.For(topic.Topic, speakerFormId is not null, showEditorIds);",
             "Detail = kind.Detail,", "SpokenDetail = kind.Spoken,");
     }
 

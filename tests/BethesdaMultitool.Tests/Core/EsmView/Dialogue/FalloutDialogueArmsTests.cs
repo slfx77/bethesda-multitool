@@ -122,12 +122,9 @@ public sealed class FalloutDialogueArmsTests
         Assert.Equal("1a", fallout.Rows[1].SameWordsAsText);
         Assert.Equal(1, fallout.Rows[1].SameWordsAs);
         Assert.Equal("3 alternatives of one line", fallout.CountText);
-        Assert.Equal(new ResponseRowColumns(48), ResponseRowPlan.ColumnWidths(fallout.Rows, 1.0));
-        Assert.NotEqual(ResponseRowPlan.ColumnWidths(fallout.Rows.Count, 1.0),
-            ResponseRowPlan.ColumnWidths(fallout.Rows, 1.0));
+        Assert.Equal(["1a", "1b", "1.27"], ResponseRowPlan.NumberLabels(fallout.Rows));
         Assert.Equal("1", plugin.Rows[1].SameWordsAsText);
-        Assert.Equal(ResponseRowPlan.ColumnWidths(plugin.Rows.Count, 1.0), ResponseRowPlan.ColumnWidths(plugin.Rows,
-            1.0));
+        Assert.Equal(["1", "2"], ResponseRowPlan.NumberLabels(plugin.Rows));
     }
 
     [Fact]

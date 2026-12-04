@@ -8,35 +8,106 @@ namespace BethesdaMultitool;
 /// <summary>Shows the speaker above the full-width audio transport and keeps source details available.</summary>
 public sealed partial class DialogueAudioControl
 {
-    /// <summary>
-    ///     The playback and details surface's height under the conversation, where the host row is sized to its content
-    ///     and bounds nothing: the surface scrolls past this height there (<see cref="SetHostBoundsHeight" />).
-    /// </summary>
-    internal const double StackedMaxHeight = 440;
-
+    private Core.EsmView.Dialogue.DialogueSpeakerCard? _card;
+    private bool _folded;
+    private readonly Border _portraitFrame = new() { Height = 320 };
+    private readonly Grid _playbackSlot = new();
+    private readonly TextBlock _portraitReason = new() { HorizontalAlignment = HorizontalAlignment.Center,
+        VerticalAlignment = VerticalAlignment.Center, TextWrapping = TextWrapping.Wrap };
+    private readonly TextBlock _audioReason = new() { HorizontalAlignment = HorizontalAlignment.Center,
+        VerticalAlignment = VerticalAlignment.Top, TextWrapping = TextWrapping.Wrap };
     private readonly Expander _sourceDetails = new()
     {
         HorizontalAlignment = HorizontalAlignment.Stretch,
         HorizontalContentAlignment = HorizontalAlignment.Stretch
     };
-    private readonly ScrollViewer _playbackScroller = new()
-    {
-        MaxHeight = StackedMaxHeight,
-        HorizontalScrollBarVisibility = ScrollBarVisibility.Disabled
-    };
 
-    /// <summary>Arranges the existing controls without changing their owners, clocks or source selection.</summary>
-    /// <returns>The bounded, keyboard-scrollable playback and details surface.</returns>
-    private ScrollViewer CreatePlaybackLayout()
+    internal event EventHandler? PlaybackAvailabilityChanged;
+    internal bool CanPlay => !_disposed && _nativeSession.Player is not null && _audioFailureGeneration != _generation;
+    internal string PlaybackReasonKey => _audioFailureGeneration == _generation ? "DialogueAudio_RecordingFailed" : "DialogueAudio_NoRecording";
+    internal bool IsPlaying => CanPlay && _nativeSession.Player?.PlaybackSession.PlaybackState ==
+        Windows.Media.Playback.MediaPlaybackState.Playing;
+
+    internal bool TogglePlayback()
+    {
+        if (!CanPlay) return false;
+        if (IsPlaying) _nativeSession.Pause();
+        else _nativeSession.Play();
+        return true;
+    }
+
+    internal bool FocusPlayback() => CanPlay &&
+        Microsoft.UI.Xaml.Input.FocusManager.FindFirstFocusableElement(_preview) is Control control &&
+        control.Focus(FocusState.Keyboard);
+
+    private void UpdateMediaAvailability()
+    {
+        if (_disposed) return;
+        _audioReason.Visibility = CanPlay ? Visibility.Collapsed : Visibility.Visible;
+        _preview.IsEnabled = CanPlay;
+        // The native waveform collapses when no player is attached. Keep the transport's reserved top edge.
+        _preview.Margin = CanPlay ? new Thickness(0) : new Thickness(0, _preview.AudioWaveform.Height, 0, 0);
+        if (CanPlay)
+        {
+            RuntimeLocalization.SetRaw(_preview, AutomationProperties.HelpTextProperty, string.Empty);
+            RuntimeLocalization.SetRaw(_preview.TransportControls, AutomationProperties.HelpTextProperty, string.Empty);
+        }
+        else
+        {
+            var key = PlaybackReasonKey;
+            RuntimeLocalization.SetText(_audioReason, key);
+            RuntimeLocalization.Set(_preview, AutomationProperties.HelpTextProperty, key);
+            RuntimeLocalization.Set(_preview.TransportControls, AutomationProperties.HelpTextProperty, key);
+        }
+        PlaybackAvailabilityChanged?.Invoke(this, EventArgs.Empty);
+    }
+
+    private void UpdatePortraitReason()
+    {
+        _portraitReason.Visibility = _picturePresenter.View.Visibility == Visibility.Visible ||
+            _speechHost.Visibility == Visibility.Visible ? Visibility.Collapsed : Visibility.Visible;
+    }
+
+    internal void SetSpeakerLayout(bool folded, bool stacked)
+    {
+        _folded = folded;
+        _portraitFrame.Height = stacked ? 120 : 320;
+        _preview.AudioWaveform.Height = stacked ? 22 : 128;
+        _playbackSlot.Height = _preview.AudioWaveform.Height + 76;
+        UpdateMediaAvailability();
+        UpdateSpeechPresentation();
+    }
+
+    private Grid CreatePlaybackLayout()
     {
         InitializeSpeechControls();
-        var body = new StackPanel { Spacing = 8 };
-        body.Children.Add(_picturePresenter.View);
-        body.Children.Add(_speechHost);
-        body.Children.Add(_preview);
-        body.Children.Add(_speakers);
+        _preview.AudioWaveform.Height = 128;
+        _playbackSlot.Height = 204;
+        var body = new Grid { RowSpacing = 4 };
+        body.RowDefinitions.Add(new RowDefinition { Height = GridLength.Auto });
+        body.RowDefinitions.Add(new RowDefinition { Height = GridLength.Auto });
+        body.RowDefinitions.Add(new RowDefinition());
+        var portrait = new Grid();
+        _picturePresenter.View.ClearValue(HeightProperty);
+        portrait.Children.Add(_picturePresenter.View);
+        portrait.Children.Add(_speechHost);
+        portrait.Children.Add(_portraitReason);
+        _portraitFrame.Style = DialogueTreeRenderer.TextStyle("MultitoolCardBorderStyle");
+        _portraitFrame.Padding = new Thickness(0);
+        _portraitFrame.Child = portrait;
+        AutomationProperties.SetAutomationId(_portraitFrame, "DialogueAudio.PortraitFrame");
+        RuntimeLocalization.Set(_portraitReason, TextBlock.TextProperty, "DialogueAudio_NoPortrait");
+        _picturePresenter.View.RegisterPropertyChangedCallback(VisibilityProperty, (_, _) => UpdatePortraitReason());
+        _speechHost.RegisterPropertyChangedCallback(VisibilityProperty, (_, _) => UpdatePortraitReason());
+        body.Children.Add(_portraitFrame);
+        RuntimeLocalization.Set(_audioReason, TextBlock.TextProperty, "DialogueAudio_NoRecording");
+        _playbackSlot.Children.Add(_preview);
+        _playbackSlot.Children.Add(_audioReason);
+        Grid.SetRow(_playbackSlot, 1);
+        body.Children.Add(_playbackSlot);
 
         var details = new StackPanel { Spacing = 8 };
+        details.Children.Add(_speakers);
         details.Children.Add(_identityText);
         details.Children.Add(_plugin);
         details.Children.Add(_voice);
@@ -51,36 +122,18 @@ public sealed partial class DialogueAudioControl
         RuntimeLocalization.Set(_sourceDetails, Expander.HeaderProperty, "DialogueAudio_SourceDetails");
         RuntimeLocalization.Set(_sourceDetails, AutomationProperties.NameProperty, "DialogueAudio_SourceDetails");
 
-        body.Children.Add(_sourceDetails);
-        _playbackScroller.Content = body;
-        return _playbackScroller;
+        var detailsScroller = new ScrollViewer { Content = _sourceDetails,
+            HorizontalScrollBarVisibility = ScrollBarVisibility.Disabled };
+        Grid.SetRow(detailsScroller, 2);
+        body.Children.Add(detailsScroller);
+        UpdatePortraitReason();
+        UpdateMediaAvailability();
+        return body;
     }
 
-    /// <summary>
-    ///     Bounds the surface's height only where its host does not. Beside the conversation the speech pane has the
-    ///     tab's height and bounds the surface itself, and the fixed 440 DIP cut the expanded source details off at
-    ///     their third row there (Oblivion's MS14ReturnHome, look 90 of November 24): every row shows now, and the
-    ///     surface scrolls only past the pane's height. Under the conversation the host row is sized to its content, so
-    ///     the 440 DIP stay.
-    /// </summary>
-    /// <param name="hostBoundsHeight">True beside the conversation, false under it.</param>
-    internal void SetHostBoundsHeight(bool hostBoundsHeight)
-    {
-        _playbackScroller.MaxHeight = hostBoundsHeight ? double.PositiveInfinity : StackedMaxHeight;
-    }
-
-    /// <summary>Anchors classic lines and shows the fields their game adapter can supply.</summary>
+    /// <summary>Shows only fields supported by the selected route.</summary>
     private void SetClassicLineLayout(bool classic)
     {
-        if (classic)
-        {
-            _expander.VerticalAlignment = VerticalAlignment.Top;
-        }
-        else
-        {
-            _expander.ClearValue(FrameworkElement.VerticalAlignmentProperty);
-        }
-
         var pluginFields = classic ? Visibility.Collapsed : Visibility.Visible;
         _plugin.Visibility = pluginFields;
         _voice.Visibility = pluginFields;

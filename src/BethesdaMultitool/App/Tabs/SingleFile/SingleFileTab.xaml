@@ -556,19 +556,8 @@
                               Header="Dialogue"
                               IsClosable="False">
           <Grid x:Name="DialogueTabRoot" Padding="0,16,0,0" SizeChanged="DialogueTabRoot_SizeChanged">
-            <Grid.RowDefinitions>
-              <RowDefinition Height="*" />
-              <RowDefinition Height="Auto" />
-            </Grid.RowDefinitions>
-            <!--  Picker and conversation | splitter | speech (P3-MINIMAL C.2; widths applied from code)  -->
-            <Grid.ColumnDefinitions>
-              <ColumnDefinition x:Name="DialogueMainColumn" Width="*" />
-              <ColumnDefinition x:Name="DialogueSpeechSplitterColumn" Width="0" />
-              <ColumnDefinition x:Name="DialogueSpeechColumn" Width="0" />
-            </Grid.ColumnDefinitions>
             <!--  Placeholder (shown before population)  -->
             <StackPanel x:Name="DialogueViewerPlaceholder"
-                        Grid.Row="0" Grid.ColumnSpan="3"
                         HorizontalAlignment="Center" VerticalAlignment="Center"
                         Spacing="12">
               <TextBlock x:Name="DialogueViewerStatusText"
@@ -580,19 +569,33 @@
             </StackPanel>
 
             <!--  Main content: picker + conversation  -->
-            <Grid x:Name="DialogueViewerContent" Grid.Row="0" Grid.Column="0" Visibility="Collapsed">
+            <Grid x:Name="DialogueViewerContent" Visibility="Collapsed">
+              <Grid.KeyboardAccelerators>
+                <KeyboardAccelerator Key="F6" ScopeOwner="{x:Bind DialogueViewerContent}" Invoked="DialogueRegion_Invoked" />
+                <KeyboardAccelerator Key="F6" Modifiers="Shift" ScopeOwner="{x:Bind DialogueViewerContent}" Invoked="DialogueRegion_Invoked" />
+                <KeyboardAccelerator Key="P" Modifiers="Control" ScopeOwner="{x:Bind DialogueViewerContent}" Invoked="DialoguePlayback_Invoked" />
+                <KeyboardAccelerator Key="Escape" ScopeOwner="{x:Bind DialogueViewerContent}" Invoked="DialogueOverlayEscape_Invoked" />
+              </Grid.KeyboardAccelerators>
+              <Grid.RowDefinitions>
+                <RowDefinition x:Name="DialogueTranscriptRow" Height="*" />
+                <RowDefinition x:Name="DialogueSplitRow" Height="0" />
+                <RowDefinition x:Name="DialogueSpeakerRow" Height="0" />
+              </Grid.RowDefinitions>
               <Grid.ColumnDefinitions>
                 <ColumnDefinition x:Name="DialoguePickerColumn" Width="340" MinWidth="280" />
                 <ColumnDefinition Width="8" />
-                <ColumnDefinition Width="*" MinWidth="520" />
+                <ColumnDefinition x:Name="DialogueTranscriptColumn" Width="*" MinWidth="520" />
+                <ColumnDefinition x:Name="DialogueSpeechSplitterColumn" Width="0" />
+                <ColumnDefinition x:Name="DialogueSpeechColumn" Width="0" />
               </Grid.ColumnDefinitions>
-
-              <toolkit:GridSplitter Grid.Column="1" Style="{StaticResource ResizableSplitterStyle}" />
+              <toolkit:GridSplitter x:Name="DialoguePickerSplitter" Grid.Column="1" Grid.RowSpan="3" Style="{StaticResource ResizableSplitterStyle}"
+                                    live:RuntimeLocalization.Uid="Dialogue_ConversationsSplitter" />
 
               <!--  LEFT PANEL: Quest/NPC picker  -->
-              <Border Grid.Column="0"
+              <Border x:Name="DialoguePickerRegion" Grid.Column="0" Grid.RowSpan="3"
                       Style="{StaticResource MultitoolCardBorderStyle}" Padding="8"
-                      AutomationProperties.AutomationId="Dialogue.TopicsPanel">
+                      live:RuntimeLocalization.Uid="Dialogue_ConversationsRegion"
+                      AutomationProperties.LandmarkType="Custom" AutomationProperties.AutomationId="Dialogue.TopicsPanel">
                 <Grid>
                   <Grid.RowDefinitions>
                     <RowDefinition Height="Auto" />
@@ -737,9 +740,10 @@
               </Border>
 
               <!--  CONVERSATION (QUEST-DIALOGUE-UI P3-1, P3-MINIMAL): a fixed header above a list of rows  -->
-              <Border Grid.Column="2"
+              <Border x:Name="DialogueTranscriptRegion" Grid.Column="2"
                       Style="{StaticResource MultitoolCardBorderStyle}" Padding="8"
-                      AutomationProperties.AutomationId="Dialogue.ConversationPanel">
+                      live:RuntimeLocalization.Uid="Dialogue_TranscriptRegion"
+                      AutomationProperties.LandmarkType="Custom" AutomationProperties.AutomationId="Dialogue.ConversationPanel">
                 <Grid>
                   <Grid.RowDefinitions>
                     <RowDefinition Height="Auto" />
@@ -820,6 +824,14 @@
                                AutomationProperties.AccessibilityView="Raw" />
                   </StackPanel>
 
+                  <!-- Canvas measures the labels at natural width without consuming transcript space.
+                       Native text-scale and font changes remeasure the same style used by the visible rows. -->
+                  <Canvas Grid.Row="2" Width="0" Height="0" IsHitTestVisible="False" Opacity="0"
+                          AutomationProperties.AccessibilityView="Raw">
+                    <Grid x:Name="DialogueNumberSamples" SizeChanged="DialogueNumberSamples_SizeChanged"
+                          AutomationProperties.AccessibilityView="Raw" />
+                  </Canvas>
+
                   <!--  The responses: row data, virtualized, no cap (M1); rows are filled per realized container  -->
                   <ListView x:Name="DialogueConversationList"
                             Grid.Row="2"
@@ -862,31 +874,75 @@
                              AutomationProperties.AutomationId="Dialogue.EmptyState" />
                 </Grid>
               </Border>
+              <toolkit:GridSplitter x:Name="DialogueSpeechSplitter" Grid.Column="3"
+                                    live:RuntimeLocalization.Uid="Dialogue_SpeechSplitter"
+                                    Style="{StaticResource ResizableSplitterStyle}" Visibility="Collapsed" />
+              <toolkit:GridSplitter x:Name="DialogueStackSplitter" Grid.Row="1" Grid.Column="2"
+                                    live:RuntimeLocalization.Uid="Dialogue_SpeechSplitter"
+                                    Style="{StaticResource MultitoolRowSplitterStyle}" Visibility="Collapsed" />
+              <Border x:Name="DialogueSpeechHost"
+                      Grid.Column="4" Canvas.ZIndex="1"
+                      Style="{StaticResource MultitoolCardBorderStyle}" Padding="12,4" Background="{ThemeResource ApplicationPageBackgroundThemeBrush}"
+                      Visibility="Collapsed"
+                      AutomationProperties.AutomationId="Dialogue.SpeechPanel"
+                      AutomationProperties.LandmarkType="Custom"
+                      live:RuntimeLocalization.Uid="Dialogue_SpeakerRegion">
+                <Grid>
+                  <ContentControl x:Name="DialogueFullSpeaker" IsTabStop="True" live:RuntimeLocalization.Uid="Dialogue_SpeakerRegion"
+                                  HorizontalContentAlignment="Stretch" VerticalContentAlignment="Stretch">
+                    <ScrollViewer x:Name="DialogueExpandedScroll" VerticalScrollMode="Disabled"
+                                  VerticalScrollBarVisibility="Disabled" HorizontalScrollBarVisibility="Disabled">
+                      <Grid>
+                        <Grid.RowDefinitions>
+                          <RowDefinition Height="Auto" />
+                          <RowDefinition Height="Auto" />
+                          <RowDefinition Height="Auto" />
+                          <RowDefinition Height="*" />
+                        </Grid.RowDefinitions>
+                        <Grid ColumnSpacing="8">
+                          <Grid.ColumnDefinitions>
+                            <ColumnDefinition Width="*" />
+                            <ColumnDefinition Width="Auto" />
+                          </Grid.ColumnDefinitions>
+                          <TextBlock x:Name="DialogueSpeakerHeading" live:RuntimeLocalization.Uid="Dialogue_SpeakerHeading"
+                                     Style="{StaticResource SubtitleTextBlockStyle}" TextWrapping="Wrap"
+                                     AutomationProperties.HeadingLevel="Level2" />
+                          <Button x:Name="DialogueOverlayClose" Grid.Column="1"
+                                  live:RuntimeLocalization.Uid="Dialogue_SpeakerClose" Visibility="Collapsed"
+                                  Click="DialogueOverlayClose_Click" />
+                        </Grid>
+                        <TextBlock x:Name="DialogueSpeakerTitle" Grid.Row="1" TextWrapping="Wrap" Visibility="Collapsed"
+                                   AutomationProperties.HeadingLevel="Level3" AutomationProperties.AutomationId="Dialogue.SpeakerTitle" />
+                        <HyperlinkButton x:Name="DialogueSpeakerRecord" Grid.Row="2" Visibility="Collapsed"
+                                         live:RuntimeLocalization.Uid="Dialogue_SpeakerRecord" Click="DialogueSpeakerRecord_Click"
+                                         AutomationProperties.AutomationId="Dialogue.SpeakerRecord" />
+                        <TextBlock x:Name="DialogueSpeechEmptyText" Grid.Row="3"
+                                   live:RuntimeLocalization.Uid="Dialogue_Speech_Empty"
+                                   Style="{StaticResource BodyTextBlockStyle}"
+                                   Foreground="{ThemeResource TextFillColorSecondaryBrush}"
+                                   TextWrapping="Wrap"
+                                   Visibility="Collapsed"
+                                   AutomationProperties.AutomationId="Dialogue.SpeechEmpty" />
+                        <local:DialogueAudioControl x:Name="DialogueAudioPanel" Grid.Row="3" />
+                      </Grid>
+                    </ScrollViewer>
+                  </ContentControl>
+                  <Grid x:Name="DialogueCompactStrip" Visibility="Collapsed" ColumnSpacing="4" VerticalAlignment="Top">
+                    <Grid.ColumnDefinitions>
+                      <ColumnDefinition Width="*" />
+                      <ColumnDefinition Width="Auto" />
+                      <ColumnDefinition Width="Auto" />
+                    </Grid.ColumnDefinitions>
+                    <TextBlock x:Name="DialogueCompactTitle" VerticalAlignment="Center" TextTrimming="CharacterEllipsis"
+                               AutomationProperties.HeadingLevel="Level3" />
+                    <Button x:Name="DialogueCompactPlay" Grid.Column="1" live:RuntimeLocalization.Uid="Dialogue_CompactPlay" IsEnabled="False" Click="DialogueCompactPlay_Click" />
+                    <Button x:Name="DialogueCompactExpand" Grid.Column="2" live:RuntimeLocalization.Uid="Dialogue_SpeakerExpand"
+                            Click="DialogueCompactExpand_Click" />
+                  </Grid>
+                </Grid>
+              </Border>
             </Grid>
 
-            <!--  SPEECH (P3-MINIMAL C): today's speech viewer; beside the conversation from a tab width of 1,136,
-                  under it below; absent for a game without voice (DialoguePaneLayout, applied from code)  -->
-            <toolkit:GridSplitter x:Name="DialogueSpeechSplitter"
-                                  Grid.Row="0" Grid.Column="1"
-                                  live:RuntimeLocalization.Uid="Dialogue_SpeechSplitter"
-                                  Style="{StaticResource ResizableSplitterStyle}"
-                                  Visibility="Collapsed" />
-            <Border x:Name="DialogueSpeechHost"
-                    Grid.Row="0" Grid.Column="2"
-                    Style="{StaticResource MultitoolCardBorderStyle}" Padding="8"
-                    Visibility="Collapsed"
-                    AutomationProperties.AutomationId="Dialogue.SpeechPanel">
-              <Grid>
-                <TextBlock x:Name="DialogueSpeechEmptyText"
-                           live:RuntimeLocalization.Uid="Dialogue_Speech_Empty"
-                           Style="{StaticResource BodyTextBlockStyle}"
-                           Foreground="{ThemeResource TextFillColorSecondaryBrush}"
-                           TextWrapping="Wrap"
-                           Visibility="Collapsed"
-                           AutomationProperties.AutomationId="Dialogue.SpeechEmpty" />
-                <local:DialogueAudioControl x:Name="DialogueAudioPanel" />
-              </Grid>
-            </Border>
           </Grid>
         </controls:TabViewItem>
 

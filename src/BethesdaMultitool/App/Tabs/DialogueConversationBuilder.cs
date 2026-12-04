@@ -18,7 +18,7 @@ namespace BethesdaMultitool;
 ///     What a response row needs from its tab: the strings, link navigation, the INFO of a row, the link builder, the
 ///     Play button of a response (null where the tab plays no voice), the opened row's own blocks (replies, named and
 ///     unlocked topics, the end line) and whether a row is opened (selected, or the only row), the plan's column
-///     widths (ResponseRowPlan.ColumnWidths), and the opened row's Details expander.
+///     widths, and the opened row's Details expander.
 /// </summary>
 internal sealed record DialogueRowCallbacks(
     IStringCatalog Strings,
@@ -28,7 +28,7 @@ internal sealed record DialogueRowCallbacks(
     Func<DialogueRecord, UIElement?>? Play,
     Func<ResponseRow, UIElement?> SelectedBlocks,
     Func<ResponseRow, bool> ShowsBlocks,
-    ResponseRowColumns Columns,
+    DialogueNumberGutter Gutter,
     Func<ResponseRow, UIElement?> Details);
 
 /// <summary>
@@ -247,7 +247,7 @@ internal static class DialogueConversationBuilder
         root.Children.Clear();
         root.RowDefinitions.Clear();
         root.ColumnDefinitions.Clear();
-        root.ColumnDefinitions.Add(new ColumnDefinition { Width = new GridLength(callbacks.Columns.Number) });
+        root.ColumnDefinitions.Add(callbacks.Gutter.Column());
         root.ColumnDefinitions.Add(new ColumnDefinition { Width = new GridLength(1, GridUnitType.Star) });
 
         // The trailing Auto column: the opened row's Play button, and the place kept for a later mark of the row.
@@ -255,18 +255,22 @@ internal static class DialogueConversationBuilder
         root.RowSpacing = RowSpacing;
         root.Padding = new Thickness(0, RowPadding, 0, RowPadding);
 
-        var first = NextRow(root);
-        var number = DialogueTreeRenderer.Body(row.NumberText);
-        number.Style = DialogueTreeRenderer.TextStyle("AppSecondaryBodyTextStyle");
-        AutomationProperties.SetAccessibilityView(number, AccessibilityView.Raw);
-        Place(root, number, first, 0);
-        Place(root, Speaker(row), first, 1);
+        if (!string.IsNullOrWhiteSpace(row.Speaker))
+        {
+            Add(root, Speaker(row), 1);
+        }
+
+        var firstText = root.RowDefinitions.Count;
+        if (row.NumberText.Length > 0)
+        {
+            Place(root, DialogueNumberGutter.Label(row.NumberText), firstText, 0);
+        }
 
         // Children are added in the keyboard's order (S2): Play, then (phase 1) the replies and topic buttons, then
         // (phase 2) the Details toggle; the text between them takes no focus.
         if (opened && callbacks.InfoOf(row.InfoFormId) is { } info && callbacks.Play?.Invoke(info) is { } play)
         {
-            Place(root, play, first, 2);
+            Place(root, play, 0, 2);
         }
 
         AddLines(root, row, opened, textColumn: 1);
@@ -318,7 +322,7 @@ internal static class DialogueConversationBuilder
             if (blocks is Panel panel)
             {
                 // The blocks span every column, as the row's band does; their content keeps the text column.
-                BandInnerLines(panel, row.Number, callbacks.Columns.Number);
+                BandInnerLines(panel, row.Number, callbacks.Gutter);
                 var line = NextRow(root);
                 Place(root, panel, line, 0);
                 Grid.SetColumnSpan(panel, root.ColumnDefinitions.Count);
@@ -335,7 +339,7 @@ internal static class DialogueConversationBuilder
     ///     child moves <paramref name="inset" /> right (the panel spans the row's columns); every line is laid over
     ///     its square band (WrapLine).
     /// </summary>
-    private static void BandInnerLines(Panel blocks, int rowNumber, double inset)
+    private static void BandInnerLines(Panel blocks, int rowNumber, DialogueNumberGutter inset)
     {
         var lines = new List<int>();
         for (var i = 0; i < blocks.Children.Count; i++)
@@ -346,7 +350,7 @@ internal static class DialogueConversationBuilder
             }
             else if (blocks.Children[i] is FrameworkElement heading)
             {
-                heading.Margin = Inset(heading.Margin, inset);
+                inset.Indent(heading, heading.Margin);
             }
         }
 
@@ -380,7 +384,7 @@ internal static class DialogueConversationBuilder
         var shades = RowBandPlan.ByVisibleLine(kinds);
         foreach (var index in lines)
         {
-            WrapLine(panel, index, shades[index], 0);
+            WrapLine(panel, index, shades[index], null);
         }
     }
 
@@ -390,7 +394,7 @@ internal static class DialogueConversationBuilder
     ///     <paramref name="inset" /> (and a text by ReplyTextInset more, where the reply texts start). The button keeps
     ///     its template and its own Background.
     /// </summary>
-    private static void WrapLine(Panel panel, int index, bool shaded, double inset)
+    private static void WrapLine(Panel panel, int index, bool shaded, DialogueNumberGutter? inset)
     {
         if (panel.Children[index] is not FrameworkElement element)
         {
@@ -408,13 +412,11 @@ internal static class DialogueConversationBuilder
 
         holder.Children.Add(band);
         var textInset = element is TextBlock ? ReplyTextInset : 0;
-        element.Margin = new Thickness(margin.Left + inset + textInset, 0, margin.Right, 0);
+        element.Margin = new Thickness(margin.Left + textInset, 0, margin.Right, 0);
+        inset?.Indent(element, element.Margin);
         holder.Children.Add(element);
         panel.Children.Insert(index, holder);
     }
-
-    private static Thickness Inset(Thickness margin, double inset) =>
-        new(margin.Left + inset, margin.Top, margin.Right, margin.Bottom);
 
     /// <summary>A follow-up response's block in Details (FollowUpBlock): a line of the follow-ups' list.</summary>
     private static bool IsFollowUp(UIElement element) =>
@@ -450,7 +452,7 @@ internal static class DialogueConversationBuilder
             note.Style = DialogueTreeRenderer.TextStyle("AppSecondaryBodyTextStyle");
             Add(root, note, textColumn);
         }
-        else if (!opened)
+        else
         {
             var text = DialogueTreeRenderer.Body("");
             for (var i = 0; i < row.Parts.Count; i++)
@@ -460,19 +462,16 @@ internal static class DialogueConversationBuilder
                     text.Inlines.Add(new LineBreak());
                 }
 
-                text.Inlines.Add(new Run { Text = row.Parts[i].Text });
+                text.Inlines.Add(new Run { Text = row.Parts[i].DisplayText });
             }
 
-            text.MaxLines = CollapsedTextLines;
-            text.TextTrimming = TextTrimming.CharacterEllipsis;
-            Add(root, text, textColumn);
-        }
-        else
-        {
-            foreach (var part in row.Parts)
+            if (!opened)
             {
-                Add(root, DialogueTreeRenderer.Body(part.Text), textColumn);
+                text.MaxLines = CollapsedTextLines;
+                text.TextTrimming = TextTrimming.CharacterEllipsis;
             }
+
+            Add(root, text, textColumn);
         }
 
         if (row.Parts.Count > 0 && row.TextNote is { } subtitles)
@@ -517,6 +516,16 @@ internal static class DialogueConversationBuilder
                 : emotion));
         }
 
+        var stored = row.Parts.Where(part => part.DisplayText != part.Text).ToList();
+        if (stored.Count > 0)
+        {
+            panel.Children.Add(DialogueTreeRenderer.Caption(strings.GetString("Dialogue_More_Stored")));
+            foreach (var part in stored)
+            {
+                panel.Children.Add(DialogueTreeRenderer.Body(part.Text));
+            }
+        }
+
         if (row.FlagWords.Count > 0)
         {
             panel.Children.Add(DialogueTreeRenderer.Caption(RowAccessibleName.Columns([.. row.FlagWords])));
@@ -550,7 +559,10 @@ internal static class DialogueConversationBuilder
         var s = callbacks.Strings;
         var block = new Grid { RowSpacing = 4 };
         block.ColumnDefinitions.Add(new ColumnDefinition { Width = new GridLength(1, GridUnitType.Star) });
-        Add(block, Speaker(row), 0);
+        if (!string.IsNullOrWhiteSpace(row.Speaker))
+        {
+            Add(block, Speaker(row), 0);
+        }
         AddLines(block, row, opened: true, textColumn: 0);
         if (DetailsWords(row, s) is { } words)
         {
