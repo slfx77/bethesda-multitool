@@ -466,12 +466,12 @@ internal static class ResponseRowPlan
     ///     <paramref name="bringIntoView" />.
     /// </summary>
     internal static (int? Selected, int? ScrollTo) AfterShown(ResponseListPlan plan, uint? selectedInfo,
-        int? anchorRow, int? bringIntoView = null)
+        int? anchorRow, int? bringIntoView = null, bool restoreAnchor = false)
     {
         ArgumentNullException.ThrowIfNull(plan);
         if (selectedInfo is { } info && IndexOf(plan, info) is { } index)
         {
-            return (index, index);
+            return (index, restoreAnchor && anchorRow is { } first ? Math.Clamp(first, 0, plan.Rows.Count - 1) : index);
         }
 
         if (bringIntoView is { } named && named >= 0 && named < plan.Rows.Count)

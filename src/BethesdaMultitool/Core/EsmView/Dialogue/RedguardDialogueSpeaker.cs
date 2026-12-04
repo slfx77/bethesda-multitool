@@ -19,14 +19,12 @@ internal sealed class RedguardDialogueSpeaker : IClassicDialogueSpeaker
 {
     private const int PortraitSize = 256;
     private readonly string _root;
-    private readonly IStringCatalog _strings;
     private readonly Lock _gate = new();
-    private readonly Func<string, string, CancellationToken, DialogueSpeakerFrame?> _draw;
+    private readonly Func<string, string, CancellationToken, DialogueSpeakerFrame?>? _draw;
     private ClassicActorThumbnailSource? _actors;
     private bool _disposed;
-    private bool _actorLoadFailed;
     private (string Map, string Actor)? _last;
-    private StillPicture? _picture;
+    private DialoguePictureChannel? _picture;
 
     internal RedguardDialogueSpeaker(string dataRoot, IStringCatalog strings,
         Func<string, string, CancellationToken, DialogueSpeakerFrame?>? draw = null)
@@ -34,16 +32,17 @@ internal sealed class RedguardDialogueSpeaker : IClassicDialogueSpeaker
         ArgumentException.ThrowIfNullOrWhiteSpace(dataRoot);
         ArgumentNullException.ThrowIfNull(strings);
         _root = RedguardConversationReader.DataRootOf(dataRoot) ?? Path.GetFullPath(dataRoot);
-        _strings = strings;
-        _draw = draw ?? DrawPortrait;
+        _draw = draw;
     }
 
     public ClassicSpeakerRow? RowToShow(InfoDialogueNode? selected, IReadOnlyList<InfoDialogueNode> chain)
     {
         ArgumentNullException.ThrowIfNull(chain);
         var node = selected ?? (chain.Count == 1 ? chain[0] : null);
-        if (node?.Info.Classic is not RedguardDialogueLine { Line: { } line, Menu: var menu })
-            return null;
+        if (node?.Info.Classic is not RedguardDialogueLine detail) return null;
+        if (detail.Line is not { } line)
+            return ClassicSpeakerRow.TextOnly(node.Info.FormId, DialogueVoiceChannel.Absent(DialogueMediaAvailability.GameHasNone));
+        var menu = detail.Menu;
 
         return new ClassicSpeakerRow(node.Info.FormId, token => Task.Run(() =>
             Load(menu.Map, menu.Actor, line.Tag, line.Player, line.Voiced, token), token));
@@ -56,79 +55,74 @@ internal sealed class RedguardDialogueSpeaker : IClassicDialogueSpeaker
         {
             ObjectDisposedException.ThrowIf(_disposed, this);
             token.ThrowIfCancellationRequested();
-            var (name, wav) = ReadVoice(tag, voiced, token);
+            var recording = ReadVoice(tag, voiced, token);
             token.ThrowIfCancellationRequested();
             var speaker = player ? "CYRUS" : actor;
             var stem = EnginePath.FileNameWithoutExtension(map);
-            if (_last != (stem, speaker))
+            if (_last != (stem, speaker) || _picture is null)
             {
-                DialogueSpeakerFrame? frame = null;
+                DialoguePictureChannel picture;
                 try
                 {
-                    frame = _draw(stem, speaker, token);
+                    picture = _draw is null ? DrawPortrait(stem, speaker, token)
+                        : FromFrame(_draw(stem, speaker, token), stem, speaker);
                 }
                 catch (Exception error) when (error is not OperationCanceledException and not OutOfMemoryException)
                 {
-                    // A corrupt or missing actor, unsupported art or a failed capture must leave its voice available.
                     Logger.Instance.Warn("[Dialogue] Redguard portrait {0}/{1}: {2}", stem, speaker, error.Message);
+                    picture = DialoguePictureChannel.Absent(DialogueMediaState.Failure(error), stem + ".ROB", error.Message);
                 }
                 token.ThrowIfCancellationRequested();
-                _picture = frame is null ? null : new StillPicture(frame);
+                _picture = picture;
                 _last = (stem, speaker);
             }
-            return new DialoguePictureLine(name, wav, _picture);
+            return new DialoguePictureLine(recording, _picture);
         }
     }
 
-    private (string Name, ReadOnlyMemory<byte> Wave) ReadVoice(string tag, bool voiced, CancellationToken token)
+    private DialogueVoiceChannel ReadVoice(string tag, bool voiced, CancellationToken token)
     {
         if (!voiced)
-            return (_strings.Format("Dialogue_Redguard_TextOnlyVoice", tag), ReadOnlyMemory<byte>.Empty);
-
-        using var files = new LooseFileSystem(_root);
+            return DialogueVoiceChannel.Absent(DialogueMediaAvailability.GameHasNone, detail: tag);
+        string? database = null;
         try
         {
-            var line = RedguardVoiceSource.Read(files, tag, token);
-            if (line.Audio is { } audio)
-                return (_strings.Format("Dialogue_Redguard_TagInDatabase", tag, line.Database), audio.Riff);
-            var message = line.Refusal == RedguardVoiceRefusal.NoDatabase
-                ? _strings.Format("VoiceRecord_NoDatabase", line.Database)
-                : _strings.Format("VoiceRecord_NoLine", line.Database, tag);
-            return (message, ReadOnlyMemory<byte>.Empty);
+            using var files = new LooseFileSystem(_root);
+            database = RedguardVoiceSource.DatabaseName(files);
+            var line = RedguardVoiceSource.ReadDatabase(files, database, tag, token);
+            return line.Audio is { } audio
+                ? DialogueVoiceChannel.Opened(line.Tag, audio.Riff, line.Database, line.Tag)
+                : DialogueVoiceChannel.Absent(DialogueMediaAvailability.MissingFromSource, database, tag,
+                    line.Refusal == RedguardVoiceRefusal.NoDatabase ? "VoiceRecord_NoDatabase" : "VoiceRecord_NoLine");
         }
-        catch (Exception error) when (error is IOException or InvalidDataException or UnauthorizedAccessException
-                                      or NotSupportedException)
+        catch (Exception error) when (DialogueMediaState.IsReadFailure(error))
         {
             Logger.Instance.Warn("[Dialogue] Redguard voice {0}: {1}", tag, error.Message);
-            return (_strings.Format("Dialogue_Redguard_UnreadVoice", tag), ReadOnlyMemory<byte>.Empty);
+            return DialogueVoiceChannel.Absent(DialogueMediaState.Failure(error), database, tag + " · " + error.Message);
         }
     }
 
-    private DialogueSpeakerFrame? DrawPortrait(string map, string actor, CancellationToken token)
+    private static DialoguePictureChannel FromFrame(DialogueSpeakerFrame? frame, string map, string actor) =>
+        frame is null ? DialoguePictureChannel.Absent(DialogueMediaAvailability.NotBound, map + ".ROB", actor)
+            : DialoguePictureChannel.Prepared(new StillPicture(frame), DialoguePreviewKind.StillPicture, map + ".ROB", actor);
+
+    private DialoguePictureChannel DrawPortrait(string map, string actor, CancellationToken token)
     {
-        if (WindowsNativeCapture.Backend is null || _actorLoadFailed || _actors is { CanContinue: false } ||
-            RedguardMeshLibrary.FindArchive(_root, map) is null)
-            return null;
-        if (_actors is null)
-        {
-            try
-            {
-                _actors = ClassicActorThumbnailSource.Open(_root, BethesdaGame.Redguard, PortraitSize, token);
-            }
-            catch (Exception ex) when (ex is IOException or InvalidDataException or UnauthorizedAccessException
-                                       or NotSupportedException)
-            {
-                _actorLoadFailed = true;
-                Logger.Instance.Warn("[Dialogue] Could not open Redguard actors: {0}", ex.Message);
-                return null;
-            }
-        }
+        var archive = map + ".ROB";
+        if (RedguardMeshLibrary.FindArchive(_root, map) is null)
+            return DialoguePictureChannel.Absent(DialogueMediaAvailability.MissingFromSource, archive, actor);
+        if (WindowsNativeCapture.Backend is null || _actors is { CanContinue: false })
+            return DialoguePictureChannel.Absent(DialogueMediaAvailability.NoRoute, archive, actor);
+        _actors ??= ClassicActorThumbnailSource.Open(_root, BethesdaGame.Redguard, PortraitSize, token);
         var editorId = ClassicRecordNaming.ToEditorId(map + "_" + actor);
         var placed = _actors.Actors.FirstOrDefault(row => string.Equals(row.EditorId, editorId,
             StringComparison.OrdinalIgnoreCase));
-        if (placed is null || _actors.Render(placed, token).Image is not { } image)
-            return null;
-        return new DialogueSpeakerFrame(image.Width, image.Height, PremultipliedBgra.FromRgba(image.Pixels.Span));
+        if (placed is null) return DialoguePictureChannel.Absent(DialogueMediaAvailability.NotBound, archive, actor);
+        var tile = _actors.Render(placed, token);
+        if (tile.Image is not { } image)
+            return DialoguePictureChannel.Absent(DialogueMediaAvailability.Unreadable, archive, tile.ReasonKey ?? actor);
+        return FromFrame(new DialogueSpeakerFrame(image.Width, image.Height,
+            PremultipliedBgra.FromRgba(image.Pixels.Span)), map, actor);
     }
 
     public void Dispose()

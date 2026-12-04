@@ -3,7 +3,6 @@ using BethesdaMultitool.Core.Diagnostics;
 using BethesdaMultitool.Core.Formats.Audio;
 using BethesdaMultitool.Core.Formats.Battlespire;
 using BethesdaMultitool.Core.Formats.Esm.Models.Dialogue;
-using Slfx77.Multitool.Core.Localization;
 
 namespace BethesdaMultitool.Core.EsmView.Dialogue;
 
@@ -20,9 +19,9 @@ internal readonly record struct BattlespireSpeakerRow(uint Row, BattlespireLineD
 ///     (<see cref="BattlespireTalkScreen" />, <see cref="BattlespireTalkClip" />) on the game's no-sound schedule
 ///     (<see cref="BattlespireTalkSchedule" />), the code being the conversation's
 ///     (<see cref="BattlespireTalkAnimation" />). A row with no voice (narration, jm1a11 and jm1a21, a code no line
-///     holds such as VM3A22, an end) shows its first clip's frame 1, its voice's name "none" (with the reason for
-///     narration and for a code the game never voices, bare for the others); a voice the archive lacks, or an install
-///     with no archive, says that. The archives open on the first load, off the UI thread; one load runs at a time,
+///     holds such as VM3A22, an end) keeps the first clip's frame 1. The voice channel distinguishes a
+///     silent step from a missing archive entry or decode failure. The archives open on the first load
+///     off the UI thread. One load runs at a time,
 ///     and <see cref="Dispose" /> waits for it.
 /// </summary>
 internal sealed class BattlespireDialogueSpeaker : IClassicDialogueSpeaker
@@ -86,8 +85,7 @@ internal sealed class BattlespireDialogueSpeaker : IClassicDialogueSpeaker
     }
 
     /// <summary>
-    ///     A row's line: the voice's file name or why there is none, the RIFF bytes (empty for none), and the talker's
-    ///     picture (null when the conversation has no code or the install no complete clip set; logged).
+    ///     Prepares the step's recording and the talker's independently available rest or timed picture.
     /// </summary>
     /// <param name="line">The row.</param>
     /// <param name="cancellationToken">Cancels the preparation.</param>
@@ -99,8 +97,9 @@ internal sealed class BattlespireDialogueSpeaker : IClassicDialogueSpeaker
         {
             ObjectDisposedException.ThrowIf(_disposed, this);
             cancellationToken.ThrowIfCancellationRequested();
-            var (name, voice, duration) = VoiceOf(line.Step, line.Talker.Strings);
-            return new DialoguePictureLine(name, voice, Picture(line, duration, cancellationToken));
+            var (recording, duration) = VoiceOf(line.Step);
+            cancellationToken.ThrowIfCancellationRequested();
+            return new DialoguePictureLine(recording, Picture(line, duration, cancellationToken));
         }
     }
 
@@ -132,10 +131,7 @@ internal sealed class BattlespireDialogueSpeaker : IClassicDialogueSpeaker
         ArgumentNullException.ThrowIfNull(name);
         try
         {
-            var wave = RiffWaveFile.Parse(riff, name);
-            return wave.SampleRate > 0
-                ? TimeSpan.FromTicks(wave.FrameCount * TimeSpan.TicksPerSecond / wave.SampleRate)
-                : null;
+            return WaveDuration(RiffWaveFile.Parse(riff, name));
         }
         catch (Exception error) when (error is InvalidDataException or NotSupportedException)
         {
@@ -143,108 +139,69 @@ internal sealed class BattlespireDialogueSpeaker : IClassicDialogueSpeaker
         }
     }
 
-    /// <summary>The voice of a step: its name, its bytes and its length, or why it has none.</summary>
-    private (string Name, ReadOnlyMemory<byte> Voice, TimeSpan Duration) VoiceOf(BattlespireTalkStep? step,
-        IStringCatalog strings)
+    private static TimeSpan? WaveDuration(RiffWaveFile wave) => wave.SampleRate > 0
+        ? TimeSpan.FromTicks(wave.FrameCount * TimeSpan.TicksPerSecond / wave.SampleRate) : null;
+
+    private (DialogueVoiceChannel Voice, TimeSpan Duration) VoiceOf(BattlespireTalkStep? step)
     {
-        if (step is null)
-        {
-            return (strings.GetString("Dialogue_Battlespire_Voice_None"), ReadOnlyMemory<byte>.Empty, TimeSpan.Zero);
-        }
+        if (step?.Voice is not { } file)
+            return (DialogueVoiceChannel.Absent(DialogueMediaAvailability.GameHasNone, detail: step?.Code), TimeSpan.Zero);
 
-        if (step.Voice is not { } file)
-        {
-            return (BattlespireDialogueDetails.VoiceWords(step, strings), ReadOnlyMemory<byte>.Empty, TimeSpan.Zero);
-        }
-
-        var voices = Voices();
-        if (!voices.HasArchive)
-        {
-            return (strings.Format("Dialogue_Battlespire_Voice_NoArchive", file), ReadOnlyMemory<byte>.Empty,
-                TimeSpan.Zero);
-        }
-
-        if (voices.Read(file) is not { } riff || DurationOf(riff, file) is not { } duration)
-        {
-            return (strings.Format("Dialogue_Battlespire_Voice_NotFound", file), ReadOnlyMemory<byte>.Empty,
-                TimeSpan.Zero);
-        }
-
-        return (file, riff, duration);
-    }
-
-    /// <summary>The talker's picture on the line's schedule, or null (logged) when it cannot be made.</summary>
-    private BattlespireSpeakerPicture? Picture(BattlespireLineDetail line, TimeSpan duration,
-        CancellationToken cancellationToken)
-    {
-        if (line.Talker.Animation.Shown is not { } code)
-        {
-            return null;
-        }
-
-        if (Screen() is not { } screen)
-        {
-            Logger.Instance.Warn("[Dialogue] No Battlespire talk clips: {0} holds no {1}.", DataRoot(),
-                BattlespireTalkScreen.ArchiveName);
-            return null;
-        }
-
+        const string archive = BattlespireVoiceArchive.ArchiveName;
         try
         {
-            var set = screen.Set(code);
-            var schedule = BattlespireTalkSchedule.Build(set, line.Step?.Code ?? string.Empty, duration,
-                cancellationToken);
-            return new BattlespireSpeakerPicture(schedule);
+            var install = Path.GetDirectoryName(Path.TrimEndingDirectorySeparator(Path.GetFullPath(DataRoot())));
+            _voices ??= BattlespireVoiceArchive.Open(install ?? DataRoot());
+            if (_voices.Read(file) is not { } riff)
+                return (DialogueVoiceChannel.Absent(DialogueMediaAvailability.MissingFromSource,
+                    _voices.HasArchive ? file : archive, _voices.HasArchive ? archive : file), TimeSpan.Zero);
+            var measured = WaveDuration(RiffWaveFile.Parse(riff, file));
+            if (measured is not { } duration || duration <= TimeSpan.Zero)
+                return (DialogueVoiceChannel.Absent(DialogueMediaAvailability.Unreadable, file, archive), TimeSpan.Zero);
+            return (DialogueVoiceChannel.Opened(file, riff, file, archive), duration);
         }
-        catch (Exception error) when (error is InvalidDataException or NotSupportedException)
+        catch (Exception error) when (DialogueMediaState.IsReadFailure(error))
         {
-            Logger.Instance.Warn("[Dialogue] The Battlespire talk clips of {0} could not be read: {1}", code,
-                error.Message);
-            return null;
+            return (DialogueVoiceChannel.Absent(DialogueMediaState.Failure(error), file, archive + " · " + error.Message),
+                TimeSpan.Zero);
         }
     }
 
-    /// <summary>FLC.BSA of the install, opened once; null when it holds none or it cannot be opened (logged).</summary>
-    private BattlespireTalkScreen? Screen()
+    private DialoguePictureChannel Picture(BattlespireLineDetail line, TimeSpan duration, CancellationToken token)
     {
-        if (!_screenRead)
+        if (line.Talker.Animation.Shown is not { } code)
+            return DialoguePictureChannel.Absent(DialogueMediaAvailability.NotBound);
+        const string archive = BattlespireTalkScreen.ArchiveName;
+        try
         {
-            _screenRead = true;
-            try
+            if (!_screenRead)
             {
                 _screen = BattlespireTalkScreen.Open(DataRoot());
+                _screenRead = true;
             }
-            catch (Exception error) when (error is IOException or InvalidDataException or NotSupportedException or
-                                              UnauthorizedAccessException)
-            {
-                Logger.Instance.Warn("[Dialogue] FLC.BSA could not be opened: {0}", error.Message);
-            }
-        }
+            if (_screen is null)
+                return DialoguePictureChannel.Absent(DialogueMediaAvailability.MissingFromSource, archive, code);
 
-        return _screen;
-    }
-
-    /// <summary>
-    ///     WAVES.BSA of the install, opened once; voices that hold nothing when it cannot be opened (logged).
-    /// </summary>
-    private BattlespireVoiceArchive Voices()
-    {
-        if (_voices is null)
-        {
-            var install = Path.GetDirectoryName(Path.TrimEndingDirectorySeparator(Path.GetFullPath(DataRoot())));
+            BattlespireTalkClipSet set;
             try
             {
-                _voices = BattlespireVoiceArchive.Open(install ?? DataRoot());
+                // Set enumerates the required talk/wait filenames. Decoding begins in Build below.
+                set = _screen.Set(code);
             }
-            catch (Exception error) when (error is IOException or InvalidDataException or NotSupportedException or
-                                              UnauthorizedAccessException)
+            catch (InvalidDataException missingClip)
             {
-                Logger.Instance.Warn("[Dialogue] WAVES.BSA could not be opened: {0}", error.Message);
-                _voices = BattlespireVoiceArchive.Missing();
+                return DialoguePictureChannel.Absent(DialogueMediaAvailability.MissingFromSource, archive, missingClip.Message);
             }
+            var schedule = BattlespireTalkSchedule.Build(set, line.Step?.Code ?? string.Empty, duration, token);
+            var picture = new BattlespireSpeakerPicture(schedule);
+            return DialoguePictureChannel.Prepared(picture, duration > TimeSpan.Zero
+                ? DialoguePreviewKind.TimedPicture : DialoguePreviewKind.StillPicture, archive, code);
         }
-
-        return _voices;
+        catch (Exception error) when (DialogueMediaState.IsReadFailure(error))
+        {
+            Logger.Instance.Warn("[Dialogue] Battlespire portrait {0}: {1}", code, error.Message);
+            return DialoguePictureChannel.Absent(DialogueMediaState.Failure(error), archive, error.Message);
+        }
     }
 
     /// <summary>

@@ -1,5 +1,6 @@
 using BethesdaMultitool.Core.Actors.Dialogue;
 using BethesdaMultitool.Core.Diagnostics;
+using BethesdaMultitool.Core.Formats.Audio;
 using BethesdaMultitool.Core.Formats.Esm.Models.Dialogue;
 using BethesdaMultitool.Core.Formats.Tactics;
 using BethesdaMultitool.Core.Games;
@@ -47,7 +48,8 @@ internal sealed class TacticsSpeakerPicture : IDialogueSpeakerPicture
 ///     speech node that the game may choose, what BOS.exe's speech window shows with that line
 ///     (TestOutput/matrix-plan-20261116/TAC-SPEAKER-PICTURE read sections 1 to 5): the speaking unit's portrait,
 ///     <c>gui/char/</c> and its <c>Display Name</c> key (TacticsSpeakerPortrait), one still picture for the whole line,
-///     every color multiplied by the window's green tint, and the row's voice file. Every other row shows nothing.
+///     every color multiplied by the window's green tint, and the row's voice file. Briefings and world texts can
+///     also name a voice. Floating, empty, unchosen and debrief rows report the original absence of media.
 /// </summary>
 /// <remarks>
 ///     <para>
@@ -127,12 +129,16 @@ internal sealed class TacticsDialogueSpeaker : IClassicDialogueSpeaker
     /// <inheritdoc />
     public ClassicSpeakerRow? RowToShow(InfoDialogueNode? selected, IReadOnlyList<InfoDialogueNode> chain)
     {
-        if (LineToShow(selected, chain) is not { } shown)
-        {
-            return null;
-        }
+        var node = selected ?? (chain.Count == 1 ? chain[0] : null);
+        if (node?.Info.Classic is not TacticsLineDetail line) return null;
 
-        return new ClassicSpeakerRow(shown.Row, token => LoadAsync(shown.Line, token));
+        if (LineToShow(selected, chain) is not null ||
+            line.Kind is TacticsLineKind.Briefing or TacticsLineKind.WorldText)
+            return new ClassicSpeakerRow(node.Info.FormId, token => LoadAsync(line, token));
+
+        // Floating speech never plays its MP3, even when the mount holds one.
+        return ClassicSpeakerRow.TextOnly(node.Info.FormId,
+            DialogueVoiceChannel.Absent(DialogueMediaAvailability.GameHasNone, detail: line.Row?.UnplayedVoice));
     }
 
     /// <summary>Prepares a row's line off the calling thread (<see cref="Load" />).</summary>
@@ -146,30 +152,45 @@ internal sealed class TacticsDialogueSpeaker : IClassicDialogueSpeaker
     }
 
     /// <summary>
-    ///     A Windowed row's line: the voice's file name (spelled from the key) and its bytes, or why there is none
-    ///     ("none: the mount holds no X.mp3, so the game plays nothing", the Details' words; "X.mp3: could not be read"
-    ///     when the mount holds it but it cannot be read within <see cref="VoiceBytes" />), and the speaker's portrait
-    ///     (null when the node shows none, or the picture cannot be drawn; logged).
+    ///     Prepares the selected recording and portrait independently, keeping the mounted paths in their channel details.
     /// </summary>
     /// <param name="line">A Windowed node's row.</param>
     /// <param name="cancellationToken">Cancels the preparation.</param>
     /// <returns>The line.</returns>
-    /// <exception cref="ArgumentException">The row is not a Windowed node's row.</exception>
+    /// <exception cref="ArgumentException">The selection has no media loader.</exception>
     public DialoguePictureLine Load(TacticsLineDetail line, CancellationToken cancellationToken = default)
     {
         ArgumentNullException.ThrowIfNull(line);
-        if (line is not { Play: { Node.Mode: TacticsSpeechMode.Windowed } play, Row: { } row })
-        {
-            throw new ArgumentException("Only a Windowed speech node's row has a speaker box line.", nameof(line));
-        }
+        var fixedText = line.Kind is TacticsLineKind.Briefing or TacticsLineKind.WorldText;
+        if (!fixedText && line is not { Play.Node.Mode: TacticsSpeechMode.Windowed, Row.IsChosen: true })
+            throw new ArgumentException("Only a chosen Windowed row, briefing or world text has media.", nameof(line));
 
         lock (_gate)
         {
             ObjectDisposedException.ThrowIf(_disposed, this);
             cancellationToken.ThrowIfCancellationRequested();
-            var files = _files ??= _open();
-            var (name, voice) = VoiceOf(files, line, row);
-            return new DialoguePictureLine(name, voice, Picture(files, play));
+            var speechFile = line.Mission.Speech.SpeechFile;
+            var stem = line.Kind == TacticsLineKind.Briefing
+                ? TacticsMissionSpeech.FileStem(speechFile) + TacticsMissionSpeech.BriefingSuffix
+                : fixedText ? line.Text!.Key : line.Row!.Key;
+            var expected = TacticsMissionSpeech.VoiceFile(speechFile, stem);
+            var path = fixedText ? line.Text!.Voice : line.Row!.Voice;
+            IGameFileSystem files;
+            try
+            {
+                files = _files ??= _open();
+            }
+            catch (Exception error) when (DialogueMediaState.IsReadFailure(error))
+            {
+                var reason = DialogueMediaState.Failure(error);
+                return new DialoguePictureLine(DialogueVoiceChannel.Absent(reason, expected, error.Message),
+                    DialoguePictureChannel.Absent(fixedText ? DialogueMediaAvailability.GameHasNone : reason));
+            }
+            var recording = ReadVoice(files, path, expected);
+            cancellationToken.ThrowIfCancellationRequested();
+            var visual = fixedText ? DialoguePictureChannel.Absent(DialogueMediaAvailability.GameHasNone)
+                : Picture(files, line.Play!);
+            return new DialoguePictureLine(recording, visual);
         }
     }
 
@@ -189,58 +210,55 @@ internal sealed class TacticsDialogueSpeaker : IClassicDialogueSpeaker
         }
     }
 
-    /// <summary>The row's voice: its file name and bytes, or why there is none.</summary>
-    private static (string Name, ReadOnlyMemory<byte> Voice) VoiceOf(IGameFileSystem files, TacticsLineDetail line,
-        TacticsSpeechLine row)
+    private static DialogueVoiceChannel ReadVoice(IGameFileSystem files, string? path, string expected)
     {
-        var strings = line.Mission.Strings;
-        if (row.Voice is not { } path)
-        {
-            var expected = TacticsMissionSpeech.VoiceFile(line.Mission.Speech.SpeechFile, row.Key);
-            return (strings.Format("Dialogue_Tactics_Voice_Missing", FileName(expected)), ReadOnlyMemory<byte>.Empty);
-        }
-
-        if (files.TryReadAllBytesBounded(path, VoiceBytes) is not { } read)
-        {
-            return (strings.Format("Dialogue_Tactics_Voice_Unread", FileName(path)), ReadOnlyMemory<byte>.Empty);
-        }
-
-        return (FileName(path), read.Data);
-    }
-
-    /// <summary>The node's portrait as the speech window shows it, or null (logged when a file is not drawn).</summary>
-    private static TacticsSpeakerPicture? Picture(IGameFileSystem files, TacticsSpeechPlay play)
-    {
-        if (TacticsSpeakerPortrait.PictureOf(files, play) is not { } path)
-        {
-            return null;
-        }
-
-        if (files.TryReadAllBytesBounded(path, PictureBytes) is not { } read)
-        {
-            Logger.Instance.Warn("[Dialogue] The Fallout Tactics portrait {0} could not be read.", path);
-            return null;
-        }
-
-        if (!TacticsZarImage.IsZar(read.Data))
-        {
-            Logger.Instance.Warn(
-                "[Dialogue] The Fallout Tactics portrait {0} is not a ZAR image; only ZAR portraits are drawn.", path);
-            return null;
-        }
-
+        if (path is null) return DialogueVoiceChannel.Absent(DialogueMediaAvailability.MissingFromSource, expected);
         try
         {
+            if (files.TryStat(path) is null)
+                return DialogueVoiceChannel.Absent(DialogueMediaAvailability.MissingFromSource, path);
+            if (files.TryReadAllBytesBounded(path, VoiceBytes) is not { Data.Length: > 0 } read)
+                return DialogueVoiceChannel.Absent(DialogueMediaAvailability.Unreadable, path);
+            if (AudioContainerFormat.ExtensionFor(read.Data) != ".mp3")
+                return DialogueVoiceChannel.Absent(DialogueMediaAvailability.Unreadable, path);
+            return DialogueVoiceChannel.Opened(FileName(path), read.Data, path);
+        }
+        catch (Exception error) when (DialogueMediaState.IsReadFailure(error))
+        {
+            return DialogueVoiceChannel.Absent(DialogueMediaState.Failure(error), path, error.Message);
+        }
+    }
+
+    private static DialoguePictureChannel Picture(IGameFileSystem files, TacticsSpeechPlay play)
+    {
+        string? path = null;
+        try
+        {
+            if (play.SpeakerDisplayNames.Count == 0)
+                return DialoguePictureChannel.Absent(DialogueMediaAvailability.SpeakerUnresolved);
+            path = TacticsSpeakerPortrait.PictureOf(files, play);
+            if (path is null)
+            {
+                if (play.SpeakerDisplayNames.Distinct(StringComparer.OrdinalIgnoreCase).Count() != 1)
+                    return DialoguePictureChannel.Absent(DialogueMediaAvailability.NotBound);
+                return DialoguePictureChannel.Absent(DialogueMediaAvailability.MissingFromSource,
+                    TacticsSpeakerPortrait.Folder + play.SpeakerDisplayNames.First());
+            }
+            if (files.TryReadAllBytesBounded(path, PictureBytes) is not { } read)
+                return DialoguePictureChannel.Absent(DialogueMediaAvailability.Unreadable, path);
+            if (!TacticsZarImage.IsZar(read.Data))
+                return DialoguePictureChannel.Absent(path.EndsWith(".png", StringComparison.OrdinalIgnoreCase)
+                    ? DialogueMediaAvailability.UnsupportedFormat : DialogueMediaAvailability.Unreadable, path);
             var image = TacticsZarImage.Parse(read.Data, path);
             var shown = TacticsSpeakerPortrait.ShownBgra(image, PictureScale);
-            return new TacticsSpeakerPicture(path,
+            var picture = new TacticsSpeakerPicture(path,
                 new DialogueSpeakerFrame(image.Width * PictureScale, image.Height * PictureScale, shown));
+            return DialoguePictureChannel.Prepared(picture, DialoguePreviewKind.StillPicture, path);
         }
-        catch (Exception error) when (error is InvalidDataException or InvalidOperationException)
+        catch (Exception error) when (DialogueMediaState.IsReadFailure(error) || error is InvalidOperationException)
         {
-            Logger.Instance.Warn("[Dialogue] The Fallout Tactics portrait {0} could not be drawn: {1}", path,
-                error.Message);
-            return null;
+            Logger.Instance.Warn("[Dialogue] Fallout Tactics portrait {0}: {1}", path, error.Message);
+            return DialoguePictureChannel.Absent(DialogueMediaState.Failure(error), path, error.Message);
         }
     }
 

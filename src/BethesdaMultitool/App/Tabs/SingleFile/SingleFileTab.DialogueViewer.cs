@@ -956,6 +956,8 @@ public sealed partial class SingleFileTab
             PushUnifiedNav();
         }
 
+        // Even the same INFO may have a different saved part, recording or actor in another history entry.
+        ClearDialogueSpeakerSelection();
         _dialogueQuestFilter = step.QuestFilter;
         _dialogueSpeakerFilter = step.SpeakerFilter;
         _currentDialogueStep = step;
@@ -1357,7 +1359,7 @@ public sealed partial class SingleFileTab
         // list's own SelectionChanged during the replacement is not a person's selection (M1). Entering a
         // conversation brings the answer's first named row into view and selects nothing (NV-ANSWER, M6).
         var (selectedIndex, target) = ResponseRowPlan.AfterShown(plan, selectedInfo, anchorRow,
-            entering ? answer?.BringIntoView : null);
+            entering ? answer?.BringIntoView : null, restoreAnchor: anchorRow.HasValue);
         _replacingDialoguePlan = true;
         try
         {
@@ -1374,12 +1376,12 @@ public sealed partial class SingleFileTab
         }
 
         _selectedResponseNode = selectedIndex is { } kept ? _dialogueChain[kept] : null;
-        ShowDialogueSpeakerSelection(selectedIndex);
-        PreviewDialogueSelection(_selectedResponseNode?.Info);
         if (_currentDialogueStep is { } step)
         {
             _currentDialogueStep = DialogueStepRules.WithSelection(step, _selectedResponseNode?.Info.FormId);
         }
+        ShowDialogueSpeakerSelection(selectedIndex);
+        PreviewDialogueSelection(_selectedResponseNode?.Info);
 
         RebuildDialogueFooter();
         ShowClassicSpeaker();
@@ -1392,7 +1394,7 @@ public sealed partial class SingleFileTab
         // After the list's first layout: no synchronous scroll on rows not yet realized (M7).
         AfterDialogueListLayout(() =>
         {
-            if (generation != _dialoguePlanGeneration)
+            if (generation != _dialoguePlanGeneration || !ReferenceEquals(SubTabView.SelectedItem, DialogueViewerTab))
             {
                 return;
             }
@@ -1404,15 +1406,22 @@ public sealed partial class SingleFileTab
 
             if (focusList)
             {
-                var focused = DialogueConversationList.SelectedIndex;
-                if (focused >= 0 && DialogueConversationList.ContainerFromIndex(focused) is ListViewItem item)
+                void RestoreFocus()
                 {
-                    item.Focus(FocusState.Programmatic);
+                    if (generation != _dialoguePlanGeneration || !ReferenceEquals(SubTabView.SelectedItem, DialogueViewerTab) ||
+                        selectedIndex.GetValueOrDefault(-1) != DialogueConversationList.SelectedIndex) return;
+                    var focused = DialogueConversationList.SelectedIndex;
+                    if (focused >= 0 && DialogueConversationList.ContainerFromIndex(focused) is ListViewItem item)
+                        item.Focus(FocusState.Programmatic);
+                    else
+                        DialogueConversationList.Focus(FocusState.Programmatic);
+                    if (anchorRow.HasValue && target is { } first)
+                        DialogueConversationList.ScrollIntoView(plan.Rows[first], ScrollIntoViewAlignment.Leading);
                 }
+                if (target is not null && anchorRow.HasValue)
+                    DispatcherQueue.TryEnqueue(Microsoft.UI.Dispatching.DispatcherQueuePriority.Low, RestoreFocus);
                 else
-                {
-                    DialogueConversationList.Focus(FocusState.Programmatic);
-                }
+                    RestoreFocus();
             }
         });
     }
@@ -1543,10 +1552,12 @@ public sealed partial class SingleFileTab
         var started = System.Diagnostics.Stopwatch.GetTimestamp();
         var index = DialogueConversationList.SelectedIndex;
         _selectedResponseNode = index >= 0 && index < _dialogueChain.Count ? _dialogueChain[index] : null;
-        ShowDialogueSpeakerSelection(index >= 0 ? index : null);
-        PreviewDialogueSelection(_selectedResponseNode?.Info);
+        if (_selectedResponseNode is null && _currentDialogueStep.SelectedResponseFormId.HasValue)
+            ClearDialogueSpeakerSelection();
         _currentDialogueStep =
             DialogueStepRules.WithSelection(_currentDialogueStep, _selectedResponseNode?.Info.FormId);
+        ShowDialogueSpeakerSelection(index >= 0 ? index : null);
+        PreviewDialogueSelection(_selectedResponseNode?.Info);
         int? closed = e.RemovedItems.Count > 0 && e.RemovedItems[0] is ResponseRow removed ? removed.Number - 1 : null;
         var callbacks = DialogueRowCallbacksFor();
         foreach (var row in DialogueSelectionPlan.RowsToRefill(closed, index >= 0 ? index : null, _dialogueChain.Count))
@@ -1593,7 +1604,7 @@ public sealed partial class SingleFileTab
 
         _classicSpeakerLine = shown.Row;
         _classicSpeakerSelection = opened;
-        _ = DialogueAudioPanel.ShowPictureLineAsync(shown.Load);
+        _ = DialogueAudioPanel.ShowPictureLineAsync(shown.PrepareAsync);
     }
 
     /// <summary>

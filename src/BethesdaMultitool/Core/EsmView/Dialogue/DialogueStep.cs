@@ -45,7 +45,38 @@ internal sealed record DialogueStep(
     uint? SelectedResponseFormId,
     uint? QuestFilter,
     uint? SpeakerFilter,
-    DialogueStepEntry Entry);
+    DialogueStepEntry Entry)
+{
+    internal int SelectedPartOrdinal { get; init; }
+    internal DialogueVoiceChoice? ChosenVoice { get; init; }
+    internal uint? ChosenSpeakerFormId { get; init; }
+}
+
+/// <summary>The selected voice file in the opened source. Different archives may contain the same path.</summary>
+internal sealed record DialogueVoiceChoice(string Plugin, string VoiceType, string Path, string Source)
+{
+    internal static DialogueVoiceChoice From(Core.Media.Audio.Dialogue.DialogueAudioCandidate candidate) =>
+        new(candidate.Plugin, candidate.VoiceType, candidate.Audio.Path, candidate.Audio.Source);
+
+    internal int? Find(IReadOnlyList<Core.Media.Audio.Dialogue.DialogueAudioCandidate> candidates)
+    {
+        int? found = null;
+        for (var i = 0; i < candidates.Count; i++)
+        {
+            if (From(candidates[i]) != this) continue;
+            if (found.HasValue) return null;
+            found = i;
+        }
+        return found;
+    }
+}
+
+internal static class DialogueParts
+{
+    /// <summary>The stored lookup number may repeat. An occurrence is selected by its zero-based ordinal.</summary>
+    internal static byte StoredNumber(DialogueRecord info, int ordinal) =>
+        ordinal < info.AudioSourceResponseNumbers.Count ? info.AudioSourceResponseNumbers[ordinal] : info.Responses[ordinal].ResponseNumber;
+}
 
 /// <summary>What the header draws for the player.</summary>
 /// <param name="Text">The line.</param>
@@ -239,13 +270,31 @@ internal static class DialogueStepRules
     }
 
     /// <summary>
-    ///     The step with another selected response; every other part is kept (a selection is not a step).
+    ///     Repainting a selected response keeps its media. Moving to another response starts at its first part.
     /// </summary>
     internal static DialogueStep WithSelection(DialogueStep step, uint? response)
     {
         ArgumentNullException.ThrowIfNull(step);
-        return step with { SelectedResponseFormId = response };
+        return step.SelectedResponseFormId == response ? step : step with
+        {
+            SelectedResponseFormId = response, SelectedPartOrdinal = 0, ChosenVoice = null, ChosenSpeakerFormId = null
+        };
     }
+
+    internal static DialogueStep WithPart(DialogueStep step, int ordinal)
+    {
+        ArgumentOutOfRangeException.ThrowIfNegative(ordinal);
+        return step.SelectedPartOrdinal == ordinal ? step : step with
+        {
+            SelectedPartOrdinal = ordinal, ChosenVoice = null, ChosenSpeakerFormId = null
+        };
+    }
+
+    internal static DialogueStep WithVoice(DialogueStep step, DialogueVoiceChoice? voice) =>
+        step.ChosenVoice == voice ? step : step with { ChosenVoice = voice, ChosenSpeakerFormId = null };
+
+    internal static DialogueStep WithSpeaker(DialogueStep step, uint? speaker) =>
+        step.ChosenSpeakerFormId == speaker ? step : step with { ChosenSpeakerFormId = speaker };
 
     /// <summary>
     ///     Resolves the step. A <paramref name="known" /> topic (the node an entry point clicked or linked, or the

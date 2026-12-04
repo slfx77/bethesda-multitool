@@ -24,7 +24,10 @@ public sealed partial class DialogueAudioControl
 
     internal event EventHandler? PlaybackAvailabilityChanged;
     internal bool CanPlay => !_disposed && _nativeSession.Player is not null && _audioFailureGeneration != _generation;
-    internal string PlaybackReasonKey => _audioFailureGeneration == _generation ? "DialogueAudio_RecordingFailed" : "DialogueAudio_NoRecording";
+    private string? _classicVoiceReason;
+    private string _emptyPortraitKey = "DialogueAudio_NoPortrait";
+    internal string PlaybackReasonKey => _audioFailureGeneration == _generation ? "DialogueAudio_RecordingFailed"
+        : _classicVoiceReason ?? "DialogueAudio_NoRecording";
     internal bool IsPlaying => CanPlay && _nativeSession.Player?.PlaybackSession.PlaybackState ==
         Windows.Media.Playback.MediaPlaybackState.Playing;
 

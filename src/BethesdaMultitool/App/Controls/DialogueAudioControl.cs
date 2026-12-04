@@ -1,4 +1,6 @@
+using BethesdaMultitool.Core.Actors.Dialogue;
 using BethesdaMultitool.Core.AssetBrowse;
+using BethesdaMultitool.Core.EsmView.Dialogue;
 using BethesdaMultitool.Core.Formats.Esm.Models.Records.Quest;
 using BethesdaMultitool.Core.Media.Audio.Dialogue;
 using BethesdaMultitool.Core.Media.Audio.Lip;
@@ -32,6 +34,8 @@ public sealed partial class DialogueAudioControl : UserControl, IDisposable, IAs
     private BrowserSnapshot? _snapshot;
     private Task<DialogueAudioIndex>? _index;
     private DialogueAudioIdentity? _identity;
+    private DialogueVoiceChoice? _historyVoice;
+    private Action<DialogueVoiceChoice?, uint?>? _saveChoice;
     private Task? _disposeTask;
     private int _audioFailureGeneration = -1;
     private int _generation;
@@ -94,7 +98,8 @@ public sealed partial class DialogueAudioControl : UserControl, IDisposable, IAs
         {
             _card = card;
             ResetMedia();
-            RuntimeLocalization.SetText(_portraitReason, gameChoosesPortrait ? "DialogueAudio_GamePortrait" : "DialogueAudio_NoPortrait");
+            _emptyPortraitKey = gameChoosesPortrait ? "DialogueAudio_GamePortrait" : "DialogueAudio_NoPortrait";
+            RuntimeLocalization.SetText(_portraitReason, _emptyPortraitKey);
             var kind = talkAnimation ? "DialogueAudio_TalkAnimationName" : "DialogueAudio_PortraitName";
             RuntimeLocalization.Bind(_picturePresenter.View, AutomationProperties.NameProperty,
                 strings => strings.Format(kind, card.Title.Resolve(strings)));
@@ -106,7 +111,11 @@ public sealed partial class DialogueAudioControl : UserControl, IDisposable, IAs
     internal void ResetMedia()
     {
         if (_disposed) return;
+        _saveChoice = null;
+        _historyVoice = null;
         _generation++;
+        _classicVoiceReason = null;
+        RuntimeLocalization.SetText(_portraitReason, _emptyPortraitKey);
         _ = ClearAudioAsync();
         _identity = null;
         ClearSpeechContext();
@@ -141,18 +150,11 @@ public sealed partial class DialogueAudioControl : UserControl, IDisposable, IAs
         {
             var line = await TrackMetadataAsync(() => load(request.Token));
             if (_disposed || generation != _generation || request.IsCancellationRequested) return;
-            // The adapter supplies a filename for a playable voice, or its reason when there is no voice.
-            if (line.Voice.IsEmpty)
-            {
-                RuntimeLocalization.SetRaw(_status, TextBlock.TextProperty, line.VoiceName);
-            }
-            else
-            {
-                RuntimeLocalization.SetRaw(_identityText, TextBlock.TextProperty, line.VoiceName);
-                _identityText.Visibility = Visibility.Visible;
-                RuntimeLocalization.SetRaw(_status, TextBlock.TextProperty, string.Empty);
-                _status.Visibility = Visibility.Collapsed;
-            }
+            _classicVoiceReason = line.Recording.State.ReasonKey;
+            RuntimeLocalization.SetText(_portraitReason, line.Visual.State.ReasonKey);
+            SetChannelDetails(_status, line.Recording.State, "DialogueMedia_VoiceDetail");
+            SetChannelDetails(_speechStatus, line.Visual.State, "DialogueMedia_PictureDetail");
+            UpdateMediaAvailability();
             var transport = new Core.Actors.Dialogue.ActorSpeechTransportState();
             _speechTransport = transport;
             var lastPosition = TimeSpan.Zero;
@@ -178,13 +180,14 @@ public sealed partial class DialogueAudioControl : UserControl, IDisposable, IAs
             {
                 // Set assigns the source before presenting its rest bitmap. Retire that partial picture.
                 _picturePresenter.Set(null);
+                RuntimeLocalization.SetText(_portraitReason, "DialogueMedia_Picture_Unreadable");
                 RuntimeLocalization.Set(_speechStatus, TextBlock.TextProperty, "DialogueSpeech_Failed",
                     pictureError.Message);
                 _speechStatus.Visibility = Visibility.Visible;
                 ShowSourceDetails();
             }
             if (line.Voice.IsEmpty) return;
-            await _nativeSession.ReplaceAsync(token => AudioPreviewInput.CreateAsync(line.Voice, line.VoiceName,
+            await _nativeSession.ReplaceAsync(token => AudioPreviewInput.CreateAsync(line.Voice, line.VoiceName!,
                 false, new Slfx77.Multitool.Core.Media.MediaInputOwner(), token), autoPlay: false,
                 cancellationToken: request.Token);
         }
@@ -193,6 +196,8 @@ public sealed partial class DialogueAudioControl : UserControl, IDisposable, IAs
         {
             if (!_disposed && generation == _generation)
             {
+                _audioFailureGeneration = _generation;
+                UpdateMediaAvailability();
                 RuntimeLocalization.SetRaw(_status, TextBlock.TextProperty, error.Message);
                 _status.Visibility = Visibility.Visible;
                 ShowSourceDetails();
@@ -204,28 +209,46 @@ public sealed partial class DialogueAudioControl : UserControl, IDisposable, IAs
         }
     }
 
+    private static void SetChannelDetails(TextBlock text, DialogueMediaState state, string label)
+    {
+        if (state.File is null && state.Detail is null && state.DetailKey is null)
+        {
+            RuntimeLocalization.SetRaw(text, TextBlock.TextProperty, string.Empty);
+            text.Visibility = Visibility.Collapsed;
+            return;
+        }
+        RuntimeLocalization.Bind(text, TextBlock.TextProperty, strings => strings.Format(label, state.Describe(strings)));
+        text.Visibility = Visibility.Visible;
+    }
+
     /// <summary>Shows a selected original response and uses a complete plugin header to resolve its owner when possible.</summary>
     /// <param name="oblivionSpeech">Oblivion's speaker source (the opened plugin's records and actors); null otherwise.</param>
     /// <param name="mountedAnalysis">The mounted INFO owner’s parsed header, when the source is an installer.</param>
+    /// <param name="chosenVoice">The recorded file, including the plugin and archive in which it was selected.</param>
+    /// <param name="chosenSpeaker">A previously chosen actor to check against the available actors.</param>
+    /// <param name="saveChoice">Updates the owning response and part while they are still current.</param>
     internal async Task ShowResponseAsync(uint originalInfo, byte response, string? recordPath,
         bool usePluginHeader, string? voiceType,
         Core.Semantic.LoadOrder.LoadOrderSelectionView? selectedSources = null,
         string? primaryPath = null, string? configuredDataDirectory = null, uint? speakerFormId = null,
         DialogueRecord? selectedInfo = null, DialogueOblivionSpeechSource? oblivionSpeech = null,
-        uint? responseSpeakerIdle = null, Core.Analysis.AnalysisResult? mountedAnalysis = null)
+        uint? responseSpeakerIdle = null, Core.Analysis.AnalysisResult? mountedAnalysis = null,
+        DialogueVoiceChoice? chosenVoice = null, uint? chosenSpeaker = null, Action<DialogueVoiceChoice?, uint?>? saveChoice = null)
     {
         if (_disposed) return;
         ResetMedia();
         _sourceDetails.Visibility = Visibility.Visible;
         SetClassicLineLayout(false);
         _responseSpeakerIdle = responseSpeakerIdle;
+        _historyVoice = chosenVoice;
+        _saveChoice = saveChoice;
         SetSpeechContext(selectedSources, primaryPath, configuredDataDirectory, speakerFormId, selectedInfo,
-            oblivionSpeech);
+            oblivionSpeech, chosenSpeaker);
         var generation = _generation;
         Visibility = Visibility.Visible;
         _identity = new DialogueAudioIdentity(string.Empty, originalInfo, response, voiceType);
         RuntimeLocalization.Set(_identityText, TextBlock.TextProperty, "DialogueAudio_Identity", $"{originalInfo:X8}", response);
-        _voice.Text = voiceType ?? string.Empty;
+        _voice.Text = chosenVoice?.VoiceType ?? voiceType ?? string.Empty;
         _resolve.IsEnabled = true;
         RuntimeLocalization.Set(_status, TextBlock.TextProperty, "DialogueAudio_Loading");
         try
@@ -241,6 +264,7 @@ public sealed partial class DialogueAudioControl : UserControl, IDisposable, IAs
                     _lifetime.Token));
             }
             if (generation != _generation || _disposed) return;
+            plugin = chosenVoice?.Plugin ?? plugin;
             _plugin.Text = plugin ?? string.Empty;
             _speechInfoIdentity = string.IsNullOrEmpty(plugin) ? null
                 : new DialogueAudioIdentity(plugin, originalInfo, response, voiceType);
@@ -250,7 +274,7 @@ public sealed partial class DialogueAudioControl : UserControl, IDisposable, IAs
                 ShowSourceDetails();
                 return;
             }
-            await ResolveAsync();
+            await ResolveAsync(chosenVoice);
         }
         catch (OperationCanceledException)
         {
@@ -382,14 +406,19 @@ public sealed partial class DialogueAudioControl : UserControl, IDisposable, IAs
     }
 
     /// <summary>Resolves the explicitly entered plugin and optional voice type for the selected response.</summary>
-    private async void Resolve_Click(object sender, RoutedEventArgs args) => await ResolveAsync();
+    private async void Resolve_Click(object sender, RoutedEventArgs args) => await ResolveAsync(editedLookup: true);
 
     /// <summary>Reuses one metadata index for a source and reports every remaining candidate.</summary>
-    private async Task ResolveAsync()
+    private async Task ResolveAsync(DialogueVoiceChoice? restore = null, bool editedLookup = false)
     {
         if (_identity is null || _disposed) return;
         _ = ClearAudioAsync();
         _matches.Items.Clear();
+        if (editedLookup)
+        {
+            _historyVoice = null;
+            _saveChoice?.Invoke(null, null);
+        }
         // Every explicit lookup retires the prior candidate, including invalid input.
         var generation = ++_generation;
         RetireSpeech();
@@ -423,7 +452,17 @@ public sealed partial class DialogueAudioControl : UserControl, IDisposable, IAs
                 });
             }
             RuntimeLocalization.Set(_status, TextBlock.TextProperty, "DialogueAudio_" + result.State, result.Candidates.Count);
-            if (result.State == DialogueAudioMatchState.Resolved) _matches.SelectedIndex = 0;
+            var match = restore?.Find(result.Candidates);
+            if (match.HasValue) _matches.SelectedIndex = match.Value;
+            else if (restore is null && result.State == DialogueAudioMatchState.Resolved) _matches.SelectedIndex = 0;
+            else if (restore is not null)
+            {
+                _historyVoice = null;
+                _speechChosenSpeaker = null;
+                _speakers.SelectedItem = null;
+                _saveChoice?.Invoke(null, null);
+                ShowSourceDetails();
+            }
             else ShowSourceDetails();
         }
         catch (OperationCanceledException)
@@ -494,6 +533,10 @@ public sealed partial class DialogueAudioControl : UserControl, IDisposable, IAs
             _ = ClearAudioAsync();
             return;
         }
+        var voice = DialogueVoiceChoice.From(candidate);
+        var keepSpeaker = voice == _historyVoice || _speechSelection?.Records.Game == Core.Games.BethesdaGame.Skyrim;
+        _historyVoice = voice;
+        _saveChoice?.Invoke(voice, keepSpeaker ? _speechChosenSpeaker : null);
         if (Path.GetExtension(candidate.Audio.Path).Equals(".xma", StringComparison.OrdinalIgnoreCase))
         {
             _ = ClearAudioAsync();

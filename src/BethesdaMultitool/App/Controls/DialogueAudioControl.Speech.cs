@@ -140,7 +140,7 @@ public sealed partial class DialogueAudioControl
     /// selection view, so this is its only speaker source (null for every other game).</param>
     private void SetSpeechContext(LoadOrderSelectionView? selection, string? primaryPath,
         string? dataDirectory, uint? speakerFormId, DialogueRecord? selectedInfo,
-        DialogueOblivionSpeechSource? oblivionSpeech = null)
+        DialogueOblivionSpeechSource? oblivionSpeech = null, uint? chosenSpeaker = null)
     {
         var previousRequest = _speechContextRequest;
         _speechContextRequest = null;
@@ -148,6 +148,7 @@ public sealed partial class DialogueAudioControl
         _speechResolver = null;
         _speechInfoIdentity = null;
         _speakers.ItemsSource = null;
+        _speechChosenSpeaker = chosenSpeaker;
         _speechSelection = selection;
         _speechPrimaryPath = primaryPath;
         _speechDataDirectory = dataDirectory;
@@ -217,11 +218,9 @@ public sealed partial class DialogueAudioControl
             request.Token.ThrowIfCancellationRequested();
             if (_disposed || generation != _generation || _audioFailureGeneration == generation ||
                 !ReferenceEquals(snapshot, _snapshot) || _nativeSession.Player is null) { return; }
-            _speakers.ItemsSource = choices.Speakers;
-            _speakers.SelectedItem = choices.Select(_speechChosenSpeaker);
+            PublishSpeakers(choices.Speakers, choices.Select(_speechChosenSpeaker));
             _speechDeclaredSpeaker = choices.DeclaredSpeaker;
             _falloutSpeakersGeneration = generation;
-            _speakers.IsEnabled = choices.Speakers.Count != 0;
             RuntimeLocalization.Set(_speechStatus, TextBlock.TextProperty, _speakers.IsEnabled
                 ? "DialogueSpeech_ChooseSpeaker" : "DialogueSpeech_NoCompatibleSpeaker");
         }
@@ -252,11 +251,9 @@ public sealed partial class DialogueAudioControl
             if (_disposed || generation != _generation || _audioFailureGeneration == generation ||
                 !ReferenceEquals(snapshot, _snapshot) || !ReferenceEquals(oblivion, _oblivionSpeech) ||
                 _nativeSession.Player is null) { return; }
-            _speakers.ItemsSource = choices.Speakers;
-            _speakers.SelectedItem = choices.Select(_speechChosenSpeaker);
+            PublishSpeakers(choices.Speakers, choices.Select(_speechChosenSpeaker));
             _speechDeclaredSpeaker = choices.DeclaredSpeaker;
             _falloutSpeakersGeneration = generation;
-            _speakers.IsEnabled = choices.Speakers.Count != 0;
             RuntimeLocalization.Set(_speechStatus, TextBlock.TextProperty, _speakers.IsEnabled
                 ? "DialogueSpeech_ChooseSpeaker" : "DialogueSpeech_NoCompatibleSpeaker");
         }
@@ -281,10 +278,11 @@ public sealed partial class DialogueAudioControl
             var speakers = resolver.GetAllNpcs().Select(pair => new DialogueSpeakerOption(pair.Key,
                     $"{pair.Value.FullName ?? pair.Value.EditorId ?? Strings.Get("DialogueSpeech_Unnamed")} [{pair.Key:X8}]"))
                 .OrderBy(speaker => speaker.DisplayName, StringComparer.CurrentCultureIgnoreCase).ToArray();
-            _speakers.ItemsSource = speakers;
-            _speakers.IsEnabled = true;
             RuntimeLocalization.Set(_speechStatus, TextBlock.TextProperty, "DialogueSpeech_ChooseSpeaker");
-            _speakers.SelectedItem = speakers.FirstOrDefault(speaker => speaker.FormId == selectedSpeaker);
+            var chosen = speakers.FirstOrDefault(speaker => speaker.FormId == _speechChosenSpeaker)
+                ?? speakers.FirstOrDefault(speaker => speaker.FormId == selectedSpeaker);
+            PublishSpeakers(speakers, chosen);
+            RefreshSpeakerPreview();
         }
         catch (OperationCanceledException) { }
         catch (Exception exception)
@@ -302,11 +300,28 @@ public sealed partial class DialogueAudioControl
         }
     }
 
+    private void PublishSpeakers(IReadOnlyList<DialogueSpeakerOption> speakers, DialogueSpeakerOption? selected)
+    {
+        // Replacing ItemsSource can synchronously clear the old selection. Publish only the compatible result.
+        _speakers.IsEnabled = false;
+        _speakers.ItemsSource = speakers;
+        _speakers.SelectedItem = selected;
+        _speakers.IsEnabled = speakers.Count != 0;
+        _speechChosenSpeaker = selected?.FormId;
+        _saveChoice?.Invoke(_historyVoice, _speechChosenSpeaker);
+    }
+
     /// <summary>Changes only facial preparation; selecting another actor does not restart the audio.</summary>
     private void Speaker_Changed(object sender, SelectionChangedEventArgs args)
     {
         if (!_speakers.IsEnabled) { return; }
         _speechChosenSpeaker = (_speakers.SelectedItem as DialogueSpeakerOption)?.FormId;
+        _saveChoice?.Invoke(_historyVoice, _speechChosenSpeaker);
+        RefreshSpeakerPreview();
+    }
+
+    private void RefreshSpeakerPreview()
+    {
         RetireSpeech();
         if (_disposed || _snapshot is not { } snapshot || _nativeSession.Player is null ||
             _matches.SelectedItem is not ComboBoxItem { Tag: DialogueAudioCandidate candidate }) return;

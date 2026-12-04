@@ -54,6 +54,7 @@ public sealed class BattlespireDialogueSpeakerTests : IDisposable
 
         Assert.Equal("SK1A11.WAV", line.VoiceName);
         Assert.Equal(_voice, line.Voice.ToArray());
+        Assert.Equal(DialoguePreviewKind.TimedPicture, line.PreviewKind);
         var picture = Assert.IsType<BattlespireSpeakerPicture>(line.Picture);
         Assert.Equal((320, 288), (picture.Rest.Width, picture.Rest.Height));
         Assert.Same(picture.Rest, picture.At(TimeSpan.Zero));
@@ -91,11 +92,15 @@ public sealed class BattlespireDialogueSpeakerTests : IDisposable
         var ended = speaker.Load(end, cancellationToken);
         var lacked = speaker.Load(missing, cancellationToken);
 
-        Assert.Equal(("none: narration", 0), (told.VoiceName, told.Voice.Length));
-        Assert.Equal(("none", 0), (ended.VoiceName, ended.Voice.Length));
-        Assert.Equal(("SK1A12.WAV: not in WAVES.BSA", 0), (lacked.VoiceName, lacked.Voice.Length));
+        Assert.Equal(DialogueMediaAvailability.GameHasNone, told.Recording.State.Availability);
+        Assert.Equal(DialogueMediaAvailability.GameHasNone, ended.Recording.State.Availability);
+        Assert.Equal(DialogueMediaAvailability.MissingFromSource, lacked.Recording.State.Availability);
+        Assert.Equal("SK1A12.WAV", lacked.Recording.State.File);
         foreach (var line in new[] { told, ended, lacked })
         {
+            Assert.Null(line.VoiceName);
+            Assert.True(line.Voice.IsEmpty);
+            Assert.Equal(DialoguePreviewKind.StillPicture, line.PreviewKind);
             var picture = Assert.IsType<BattlespireSpeakerPicture>(line.Picture);
             Assert.Same(picture.Rest, picture.At(TimeSpan.FromSeconds(1)));
         }
@@ -111,7 +116,10 @@ public sealed class BattlespireDialogueSpeakerTests : IDisposable
 
         var line = speaker.Load(Line(B.Step(view, "SK1A11").InfoChain[0]), TestContext.Current.CancellationToken);
 
-        Assert.Equal("SK1A11.WAV: WAVES.BSA not found", line.VoiceName);
+        Assert.Null(line.VoiceName);
+        Assert.Equal(new DialogueMediaState(DialogueMediaArea.Voice, DialogueMediaAvailability.MissingFromSource,
+            "WAVES.BSA", "SK1A11.WAV"), line.Recording.State);
+        Assert.Equal(DialoguePreviewKind.StillPicture, line.PreviewKind);
         Assert.True(line.Voice.IsEmpty);
     }
 
@@ -134,6 +142,7 @@ public sealed class BattlespireDialogueSpeakerTests : IDisposable
         foreach (var line in new[] { noWait, noArchive })
         {
             Assert.Null(line.Picture);
+            Assert.Equal(DialogueMediaAvailability.MissingFromSource, line.Visual.State.Availability);
             Assert.Equal("SK1A11.WAV", line.VoiceName);
             Assert.Equal(_voice, line.Voice.ToArray());
         }
@@ -170,7 +179,7 @@ public sealed class BattlespireDialogueSpeakerTests : IDisposable
 
         var shown = speaker.RowToShow(null, step) ??
                     throw new InvalidOperationException("SK1A11's row is not shown.");
-        var line = await shown.Load(TestContext.Current.CancellationToken);
+        var line = await shown.PrepareAsync(TestContext.Current.CancellationToken);
 
         Assert.Equal(step[0].Info.FormId, shown.Row);
         Assert.Equal("SK1A11.WAV", line.VoiceName);

@@ -38,7 +38,7 @@ public sealed partial class SingleFileTab
     {
         if (!DialogueHasSpeech || info.Responses.Count == 0) return null;
         if (!Core.Media.Audio.Dialogue.MorrowindVoiceLine.OffersPlay(info)) return null;
-        var number = DialoguePartNumber(info, 0);
+        var number = DialogueParts.StoredNumber(info, 0);
         var button = new Button
         {
             Tag = (info, 0),
@@ -56,12 +56,13 @@ public sealed partial class SingleFileTab
             var menu = new MenuFlyout();
             for (var index = 0; index < info.Responses.Count; index++)
             {
-                var partNumber = DialoguePartNumber(info, index);
+                var partNumber = DialogueParts.StoredNumber(info, index);
+                var ordinalLabel = index + 1;
                 var text = info.Responses[index].Text?.Trim();
                 var item = new MenuFlyoutItem
                 {
-                    Text = string.IsNullOrEmpty(text) ? partNumber.ToString(System.Globalization.CultureInfo.CurrentCulture)
-                        : $"{partNumber}. {text}",
+                    Text = string.IsNullOrEmpty(text) ? ordinalLabel.ToString(System.Globalization.CultureInfo.CurrentCulture)
+                        : $"{ordinalLabel}. {text}",
                     Tag = (info, index)
                 };
                 AutomationProperties.SetAutomationId(item, $"DialogueAudio.Response.{info.FormId:X8}.{partNumber}.{index}");
@@ -77,15 +78,15 @@ public sealed partial class SingleFileTab
         return button;
     }
 
-    private static byte DialoguePartNumber(DialogueRecord info, int index) =>
-        index < info.AudioSourceResponseNumbers.Count ? info.AudioSourceResponseNumbers[index] : info.Responses[index].ResponseNumber;
-
     private DialogueRecord? _preparedDialogueRow;
+    private int _preparedDialoguePart;
+    private long _dialogueMediaRequest;
     private DialogueRecord? _dialogueSpeakerInfo;
     private DialogueSpeakerCard? _dialogueSpeakerCard;
 
     private void ClearDialogueSpeakerSelection()
     {
+        _dialogueMediaRequest++;
         _dialogueSpeakerInfo = null;
         _dialogueSpeakerCard = null;
         _preparedDialogueRow = null;
@@ -106,7 +107,13 @@ public sealed partial class SingleFileTab
         }
 
         var info = _dialogueChain[index].Info;
-        var part = ReferenceEquals(info, _dialogueSpeakerInfo) ? _dialogueSpeakerCard?.Key.PartIndex ?? 0 : 0;
+        var part = _currentDialogueStep is { } step && step.SelectedResponseFormId == info.FormId
+            ? step.SelectedPartOrdinal : 0;
+        if (part >= info.Responses.Count && part != 0)
+        {
+            part = 0;
+            _currentDialogueStep = DialogueStepRules.WithPart(_currentDialogueStep!, part);
+        }
         SetDialogueSpeakerSelection(info, _dialoguePlanRows[index], part);
     }
 
@@ -140,8 +147,10 @@ public sealed partial class SingleFileTab
     private void PreviewDialogueSelection(DialogueRecord? info)
     {
         info ??= _dialogueSpeakerInfo;
-        if (ReferenceEquals(info, _preparedDialogueRow)) return;
+        var part = _dialogueSpeakerCard?.Key.PartIndex ?? 0;
+        if (ReferenceEquals(info, _preparedDialogueRow) && part == _preparedDialoguePart) return;
         _preparedDialogueRow = info;
+        _preparedDialoguePart = part;
         if (info?.Classic is not null) return;
         if (!DialogueHasSpeech || info is null || info.Responses.Count == 0 ||
             !Core.Media.Audio.Dialogue.MorrowindVoiceLine.OffersPlay(info))
@@ -150,27 +159,31 @@ public sealed partial class SingleFileTab
             return;
         }
 
-        _ = ShowDialoguePartAsync(info, 0);
+        _ = ShowDialoguePartAsync(info, part);
     }
 
     /// <summary>Retains original response numbering and uses parsed voice identity without inventing a default voice.</summary>
     private async void DialogueAudioResponse_Click(object sender, RoutedEventArgs args)
     {
         var (info, index) = ((DialogueRecord, int))((FrameworkElement)sender).Tag;
-        if (!ReferenceEquals(_dialogueInfoById.GetValueOrDefault(info.FormId), info))
+        if (!ReferenceEquals(_dialogueInfoById.GetValueOrDefault(info.FormId), info) ||
+            !ReferenceEquals(_selectedResponseNode?.Info, info) || _currentDialogueStep is not { } step)
         {
             return;
         }
 
         var row = _dialoguePlanRows.FirstOrDefault(item => item.InfoFormId == info.FormId)
             ?? ResponseRowPlan.Row(info, 0, ResolveSpeakerName, ResponseWhen.None, false, DialogueStrings, game: DialogueGame);
+        _currentDialogueStep = DialogueStepRules.WithPart(step, index);
         SetDialogueSpeakerSelection(info, row, index);
         _preparedDialogueRow = info;
+        _preparedDialoguePart = index;
         await ShowDialoguePartAsync(info, index);
     }
 
     private async Task ShowDialoguePartAsync(DialogueRecord info, int index)
     {
+        var request = ++_dialogueMediaRequest;
         // MW-XBOX-VOICE: a Morrowind INFO names its own file (SNAM); there is no plugin or voice type to resolve.
         if (Core.Media.Audio.Dialogue.MorrowindVoiceLine.StoredPath(info) is { } voiceLine)
         {
@@ -178,7 +191,7 @@ public sealed partial class SingleFileTab
             return;
         }
 
-        var number = DialoguePartNumber(info, index);
+        var number = DialogueParts.StoredNumber(info, index);
         var records = _session.EffectiveRecords;
         // Fallout INFO speaker hints can describe an optional condition. Resolve the actual voice
         // candidate first; its compatible actors are selected afterward from the effective INFO.
@@ -200,10 +213,21 @@ public sealed partial class SingleFileTab
                 origin.RecordPath, StringComparison.OrdinalIgnoreCase))?.MountedAnalysis;
         }
         // Oblivion has no selection view; its speaker preview reads the opened plugin's records and actors.
+        var sourceGeneration = _navAuthority.SourceGeneration;
+        var topic = _currentDialogueTopic;
+        var saved = _currentDialogueStep?.SelectedResponseFormId == info.FormId ? _currentDialogueStep : null;
+        void SaveChoice(DialogueVoiceChoice? voiceChoice, uint? chosenSpeaker)
+        {
+            if (request != _dialogueMediaRequest || _navAuthority.SourceGeneration != sourceGeneration ||
+                !ReferenceEquals(_currentDialogueTopic, topic) ||
+                !ReferenceEquals(_selectedResponseNode?.Info, info) || _currentDialogueStep is not { } current ||
+                current.SelectedResponseFormId != info.FormId || current.SelectedPartOrdinal != index) return;
+            _currentDialogueStep = DialogueStepRules.WithSpeaker(DialogueStepRules.WithVoice(current, voiceChoice), chosenSpeaker);
+        }
         await DialogueAudioPanel.ShowResponseAsync(origin.InfoFormId, number,
             origin.RecordPath, origin.UsePluginHeader, voice, _session.LoadOrder.SelectedView,
             _session.FilePath, _session.NpcBsaDirectory, info.SpeakerFormId, info,
             DialogueOblivionSpeechSource.FromSession(_session, _mountedPlugin), info.Responses[index].SpeakerAnimationFormId,
-            mountedAnalysis);
+            mountedAnalysis, saved?.ChosenVoice, saved?.ChosenSpeakerFormId, SaveChoice);
     }
 }

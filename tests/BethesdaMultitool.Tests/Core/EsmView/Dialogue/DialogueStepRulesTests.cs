@@ -3,7 +3,9 @@ using BethesdaMultitool.Core.Formats.Esm.Models.Dialogue;
 using BethesdaMultitool.Core.Formats.Esm.Models.Records.Quest;
 using BethesdaMultitool.Core.Formats.Tes3;
 using BethesdaMultitool.Core.Games;
+using BethesdaMultitool.Core.Media.Audio.Dialogue;
 using BethesdaMultitool.Core.Ui;
+using BethesdaMultitool.Core.Vfs;
 using Xunit;
 
 namespace BethesdaMultitool.Tests.Core.EsmView.Dialogue;
@@ -289,6 +291,74 @@ public sealed class DialogueStepRulesTests
     }
 
     // WithSelection and Resolve
+
+    [Theory]
+    [InlineData(false)]
+    [InlineData(true)]
+    public void Back_and_forward_keep_the_exact_part_voice_and_actor(bool openRecord)
+    {
+        var (topic, _) = Heirloom();
+        var step = DialogueStepRules.WithSelection(DialogueStepRules.Picker(topic, null, null), 0x2E57);
+        var chosen = new DialogueVoiceChoice("Oblivion.esm", "Imperial/F", "voice/line.mp3", "Voices2.bsa");
+        step = DialogueStepRules.WithSpeaker(DialogueStepRules.WithVoice(DialogueStepRules.WithPart(step, 1), chosen), 0x35740);
+        var history = new RecordNavigationHistory<object>();
+        object destination = openRecord ? (object)0x35740u
+            : DialogueStepRules.Reply(topic, "What happened?", topic.InfoChain[0].Info, null, null);
+        history.Push(step, 7);
+        Assert.True(history.TryBack(destination, 7, out var restored));
+        var shown = DialogueStepRules.WithSelection(Assert.IsType<DialogueStep>(restored), 0x2E57);
+        Assert.Same(step, shown);
+        Assert.Equal(1, shown.SelectedPartOrdinal);
+        Assert.Equal(chosen, shown.ChosenVoice);
+        Assert.Equal(0x35740u, shown.ChosenSpeakerFormId);
+        Assert.True(history.TryForward(shown, 7, out var forward));
+        Assert.Same(destination, forward);
+        Assert.False(history.TryBack(destination, 8, out _));
+    }
+
+    [Fact]
+    public void Changing_the_part_or_response_retires_the_dependent_choices()
+    {
+        var (topic, _) = Heirloom();
+        var voice = new DialogueVoiceChoice("Oblivion.esm", "Imperial/F", "voice/line.mp3", "Voices2.bsa");
+        var step = DialogueStepRules.WithSelection(DialogueStepRules.Picker(topic, null, null), 0x2E57);
+        step = DialogueStepRules.WithSpeaker(DialogueStepRules.WithVoice(DialogueStepRules.WithPart(step, 1), voice), 0x35740);
+        Assert.Same(step, DialogueStepRules.WithPart(step, 1));
+        Assert.Same(step, DialogueStepRules.WithVoice(step, voice));
+        Assert.Null(DialogueStepRules.WithVoice(step, voice with { Source = "other.bsa" }).ChosenSpeakerFormId);
+        foreach (var changed in new[] { DialogueStepRules.WithPart(step, 0), DialogueStepRules.WithSelection(step, 0x2E56),
+                     DialogueStepRules.WithSelection(step, null) })
+        {
+            Assert.Equal(0, changed.SelectedPartOrdinal);
+            Assert.Null(changed.ChosenVoice);
+            Assert.Null(changed.ChosenSpeakerFormId);
+        }
+    }
+
+    [Fact]
+    public void Repeated_Starfield_stored_numbers_and_merged_audio_numbers_keep_distinct_ordinals()
+    {
+        var (topic, _) = Heirloom();
+        var info = new DialogueRecord { Responses = [new() { ResponseNumber = 0 }, new() { ResponseNumber = 0 }] };
+        var step = DialogueStepRules.WithSelection(DialogueStepRules.Picker(topic, null, null), 0x2E57);
+        var second = DialogueStepRules.WithPart(step, 1);
+        Assert.Equal((byte)0, DialogueParts.StoredNumber(info, step.SelectedPartOrdinal));
+        Assert.Equal((byte)0, DialogueParts.StoredNumber(info, second.SelectedPartOrdinal));
+        Assert.Equal((byte)9, DialogueParts.StoredNumber(info with { AudioSourceResponseNumbers = [5, 9] }, second.SelectedPartOrdinal));
+        Assert.NotEqual(step, second);
+    }
+
+    [Fact]
+    public void Restoring_a_voice_requires_a_unique_path_in_its_original_source()
+    {
+        var first = new DialogueAudioCandidate("Game.esm", "Actor", 27, 1, new GameFileEntry("voice/line.wav", 42, "A.bsa"), []);
+        var second = first with { Audio = first.Audio with { Source = "B.bsa" } };
+        var chosen = DialogueVoiceChoice.From(second);
+        Assert.Equal(1, chosen.Find([first, second]));
+        Assert.Equal(0, chosen.Find([second, first]));
+        Assert.Null(chosen.Find([first]));
+        Assert.Null(chosen.Find([second, second]));
+    }
 
     /// <summary>
     ///     A selection is not a step: the prompt, its source, the filters and the entry stay. Near miss: today's

@@ -49,6 +49,22 @@ public sealed class DialogueAudioHeightSourceContractTests
     }
 
     [Fact]
+    public void ClassicMediaPublishesLocalizedChannelReasonsForTheCurrentRequest()
+    {
+        var viewer = SourceContract.ReadAppSource("SingleFileTab.DialogueViewer.cs");
+        Assert.Contains("ShowPictureLineAsync(shown.PrepareAsync)", viewer, StringComparison.Ordinal);
+        var control = SourceContract.ReadAppSource("DialogueAudioControl.cs");
+        var line = SourceContract.Extract(control, "internal async Task ShowPictureLineAsync(", "private static void SetChannelDetails");
+        SourceContract.AssertOrderIgnoringWhitespace(line, "await TrackMetadataAsync", "generation != _generation",
+            "_classicVoiceReason = line.Recording.State.ReasonKey;", "RuntimeLocalization.SetText(_portraitReason, line.Visual.State.ReasonKey);",
+            "SetChannelDetails(_status, line.Recording.State,", "SetChannelDetails(_speechStatus, line.Visual.State,",
+            "UpdateMediaAvailability();", "_picturePresenter.Set(line.Picture,", "await _nativeSession.ReplaceAsync(");
+        var compact = SourceContract.ReadAppSource("SingleFileTab.DialogueLayout.cs");
+        Assert.Contains("DialogueCompactPlay, AutomationProperties.HelpTextProperty, DialogueAudioPanel.PlaybackReasonKey", compact,
+            StringComparison.Ordinal);
+    }
+
+    [Fact]
     public void Both_layouts_use_one_speaker_host_and_the_picker_spans_the_stacked_rows()
     {
         var layout = SourceContract.ReadAppSource("SingleFileTab.DialogueLayout.cs");

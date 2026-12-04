@@ -291,6 +291,8 @@ public sealed class ResponseRowPlanTests
         // The P3-1 review's M1 case: Heirloom with row 2 selected, a reply, Back: row 2 is selected again and the list
         // scrolls to it; a selection the plan no longer holds selects nothing and the anchor row is kept, clamped.
         Assert.Equal(((int?)1, (int?)1), ResponseRowPlan.AfterShown(plan, 0x2E57, anchorRow: 0));
+        Assert.Equal(((int?)1, (int?)0), ResponseRowPlan.AfterShown(plan, 0x2E57, anchorRow: 0, restoreAnchor: true));
+        Assert.Equal(((int?)1, (int?)2), ResponseRowPlan.AfterShown(plan, 0x2E57, anchorRow: 9, restoreAnchor: true));
         Assert.Equal(((int?)null, (int?)2), ResponseRowPlan.AfterShown(plan, 0x1234, anchorRow: 9));
         Assert.Equal(((int?)null, (int?)null), ResponseRowPlan.AfterShown(plan, null, anchorRow: null));
     }
