@@ -24,7 +24,7 @@ namespace BethesdaMultitool.CLI.Commands.Audio;
 ///     <c>MAIN.SFX</c> to WAV, XMIDI (<c>.XMI</c>/<c>.XFM</c>) and Daggerfall's HMI songs (<c>.HMI</c>,
 ///     MIDI.BSA) to standard MIDI; a RIFF/WAVE sound (Battlespire's SPIRE.SND) passes through as it is, and one in
 ///     Xbox IMA ADPCM (the Morrowind Xbox discs' effects and voices) decodes to 16-bit PCM through Shared's decoder
-///     (<see cref="XboxAdpcmWave" />); Oblivion PSP ATRAC3 music decodes to PCM WAV with FFmpeg. An AIFF sound
+///     (<see cref="XboxAdpcmWave" />); Oblivion PSP ATRAC3 and Shadowkey Ogg Vorbis music decode to PCM WAV with FFmpeg. An AIFF sound
 ///     (<see cref="AiffFile" />) converts to WAV. A Windows Media Audio
 ///     file (ASF, the Morrowind Xbox music) is reported by <c>info</c> and refused by <c>decode</c>: the cross-platform
 ///     CLI has no WMA decoder. <c>info</c>
@@ -429,7 +429,7 @@ public static class AudioCommand
                 return;
             }
 
-            if (RiffWaveFile.IsRiffWave(bytes) || XwmaFile.HasSignature(bytes))
+            if (IsWaveOutput(bytes))
             {
                 await WriteWaveAsync(bytes, Path.GetFileName(input), outputDir, decodeAtrac3, cancellationToken);
                 return;
@@ -472,7 +472,7 @@ public static class AudioCommand
                 return;
             }
 
-            if (RiffWaveFile.IsRiffWave(bytes) || XwmaFile.HasSignature(bytes))
+            if (IsWaveOutput(bytes))
             {
                 await WriteWaveAsync(bytes, logicalName, outputDir, decodeAtrac3, cancellationToken);
                 return;
@@ -535,7 +535,7 @@ public static class AudioCommand
                 continue;
             }
 
-            var isRiff = RiffWaveFile.IsRiffWave(bytes) || XwmaFile.HasSignature(bytes);
+            var isWave = IsWaveOutput(bytes);
             var isAiff = AiffFile.IsAiff(bytes);
             var isMidi = StandardMidiSong.IsMidi(bytes);
             if (AsfAudioHeader.IsAsf(bytes))
@@ -555,7 +555,7 @@ public static class AudioCommand
                 continue;
             }
 
-            if (!isVoc && !isXmidi && !isRiff && !isAcm && !isHmi && !isAiff && !isMidi)
+            if (!isVoc && !isXmidi && !isWave && !isAcm && !isHmi && !isAiff && !isMidi)
             {
                 continue;
             }
@@ -602,7 +602,7 @@ public static class AudioCommand
                         hmiLoopsApplied++;
                     }
                 }
-                else if (isRiff)
+                else if (isWave)
                 {
                     await WriteWaveAsync(bytes, entry.Name, outputDir, decodeAtrac3, cancellationToken,
                         quiet: true, archiveMember: entry.FullPath);
@@ -849,29 +849,31 @@ public static class AudioCommand
         }
     }
 
-    /// <summary>
-    ///     Writes a RIFF/WAVE sound: Xbox IMA ADPCM decoded to 16-bit PCM through Shared's decoder
-    ///     (<see cref="XboxAdpcmWave" />), ATRAC3 through FFmpeg, and remaining formats through <see cref="RiffWaveFile" />, which passes PCM through and
-    ///     refuses other compressed formats.
-    /// </summary>
+    private static bool IsWaveOutput(byte[] bytes) =>
+        RiffWaveFile.IsRiffWave(bytes) || XwmaFile.HasSignature(bytes) || OggVorbisAudio.HasOggHeader(bytes);
+
+    /// <summary>Writes supported RIFF and Vorbis streams to WAV, decoding compressed audio to PCM.</summary>
     private static async Task WriteWaveAsync(byte[] bytes, string name, string outputDir,
         Func<byte[], CancellationToken, Task<byte[]>> decodeAtrac3, CancellationToken cancellationToken,
         bool quiet = false, string? archiveMember = null)
     {
         var isXma = XmaWaveInput.TryRead(bytes, out _);
         var isXwma = XwmaFile.HasSignature(bytes);
-        if (isXma || isXwma || Atrac3Wave.IsAtrac3(bytes))
+        var isOgg = OggVorbisAudio.HasOggHeader(bytes);
+        if (isOgg || isXma || isXwma || Atrac3Wave.IsAtrac3(bytes))
         {
             // Sound archives repeat basenames across speakers and effects. Preserve the member folders in batch exports.
-            var path = (isXma || isXwma) && archiveMember is not null
+            var path = (isOgg || isXma || isXwma) && archiveMember is not null
                 ? AssetExportService.ResolveDestination(Path.GetFullPath(outputDir),
                     Path.ChangeExtension(archiveMember.Replace('\\', '/'), ".wav"))
                 : Path.Combine(outputDir, OutputStem(name) + ".wav");
-            var (wave, codec) = isXwma
-                ? (await XwmaFile.DecodeAsync(bytes, cancellationToken), "XWMA")
-                : isXma
-                    ? (await XmaWavConverter.DecodePcmAsync(bytes, cancellationToken), "XMA")
-                    : (await decodeAtrac3(bytes, cancellationToken), "ATRAC3");
+            var (wave, codec) = (isOgg, isXwma, isXma) switch
+            {
+                (true, _, _) => (await OggVorbisAudio.DecodeAsync(bytes, cancellationToken), "Ogg Vorbis"),
+                (_, true, _) => (await XwmaFile.DecodeAsync(bytes, cancellationToken), "XWMA"),
+                (_, _, true) => (await XmaWavConverter.DecodePcmAsync(bytes, cancellationToken), "XMA"),
+                _ => (await decodeAtrac3(bytes, cancellationToken), "ATRAC3")
+            };
             await StagedStreamExport.WriteGeneratedAsync(path, (stream, token) => stream.WriteAsync(wave, token).AsTask(),
                 overwrite: true, cancellationToken: cancellationToken);
             if (!quiet)
@@ -1824,6 +1826,14 @@ public static class AudioCommand
         if (RiffWaveFile.IsXboxAdpcm(bytes))
         {
             ShowXboxAdpcm(XboxAdpcmWave.Read(bytes, name));
+            return;
+        }
+
+        if (OggVorbisAudio.HasOggHeader(bytes))
+        {
+            var info = OggVorbisAudio.Read(bytes);
+            AnsiConsole.MarkupLine("[bold]{0}[/]: Ogg Vorbis, {1} Hz, {2} ch", Markup.Escape(name), info.SampleRate, info.Channels);
+            AnsiConsole.MarkupLine("  {0} declared frames, {1:F3} seconds", info.SampleFrames, info.DurationSeconds);
             return;
         }
 
