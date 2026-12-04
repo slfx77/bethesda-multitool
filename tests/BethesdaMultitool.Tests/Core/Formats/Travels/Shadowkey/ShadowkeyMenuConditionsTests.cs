@@ -360,6 +360,8 @@ public sealed class ShadowkeyMenuConditionsTests
     [Fact]
     public void TheReadingSaysWhatAWhenIs()
     {
+        Assert.Contains("The retail loader appends .s to the decoded spelling.", ShadowkeyMenuRecords.ReadingSentence,
+            StringComparison.Ordinal);
         Assert.EndsWith(
             "by the program reading. A 'when' is BMT's short reading of the stored condition, not an evaluation; Conditions holds each as stored.",
             ShadowkeyMenuRecords.ReadingSentence, StringComparison.Ordinal);
