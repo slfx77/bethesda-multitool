@@ -20,12 +20,20 @@ internal static class BuildShaderBytecodePackCommand
         var command = new Command(
             CommandName,
             CliText.Get("Cli_BuildShaderBytecodePackCommand_Create_command_Help"));
+        var workList = new Option<bool>("--work-list") { Hidden = true };
+        command.Options.Add(workList);
         command.Arguments.Add(outputArgument);
         command.SetAction(async (parseResult, cancellationToken) =>
         {
             try
             {
                 var outputPath = parseResult.GetValue(outputArgument)!;
+                if (parseResult.GetValue(workList))
+                {
+                    await BethesdaShaderWorkList.WriteAsync(outputPath, cancellationToken).ConfigureAwait(false);
+                    return 0;
+                }
+
                 return await BuildAsync(outputPath, cancellationToken).ConfigureAwait(false);
             }
             catch (Exception ex) when (ex is not (OutOfMemoryException or OperationCanceledException))
