@@ -277,6 +277,7 @@ public sealed partial class WorldView3DControl : UserControl, IDisposable, IAsyn
     private int _lastGcGen0Collections = GC.CollectionCount(0);
     private int _lastGcGen1Collections = GC.CollectionCount(1);
     private int _lastGcGen2Collections = GC.CollectionCount(2);
+    private TimeSpan _lastGcPauseDuration = GC.GetTotalPauseDuration();
     private string? _lastHudText;
 
     private long _lastHudUpdateTimestamp;
@@ -819,6 +820,10 @@ public sealed partial class WorldView3DControl : UserControl, IDisposable, IAsyn
         var timestamp = Stopwatch.GetTimestamp();
         _lastFrameStartTimestamp = timestamp;
         _lastFrameCompletionTimestamp = timestamp;
+        if (_profileLogging || _stallThresholdMilliseconds > 0)
+        {
+            _lastGcPauseDuration = GC.GetTotalPauseDuration();
+        }
         _lastDeltaSeconds = 0;
     }
 

@@ -47,7 +47,8 @@ internal readonly record struct FrameProfileSample(
     // Apparent movement speed is MoveSpeed x DeltaSeconds, so a periodic pulse in this series IS the
     // reported motion "heartbeat" — it is not derivable from TotalMilliseconds, because the callback
     // interval and the frame's own cost are different quantities.
-    double DeltaSeconds = 0);
+    double DeltaSeconds = 0,
+    double GcPauseMilliseconds = 0);
 
 /// <summary>
 ///     Aggregates <see cref="FrameProfileSample" /> rows (plus per-renderer
@@ -67,6 +68,7 @@ internal sealed class FrameProfileAccumulator
     private readonly Dictionary<int, int> _refStaticOpaquePacketFallbacks = new();
     private double _acquire;
     private double _allocatedBytes;
+    private double _gcPauseMilliseconds;
     private double _beginFrame;
     private double _camera;
     private double _clearSetup;
@@ -283,6 +285,7 @@ internal sealed class FrameProfileAccumulator
         _frameSamples.Add(sample.TotalMilliseconds);
         _renderBody += sample.RenderBodyMilliseconds;
         _allocatedBytes += sample.AllocatedBytes;
+        _gcPauseMilliseconds += sample.GcPauseMilliseconds;
         _controller += sample.ControllerMilliseconds;
         _beginFrame += sample.BeginFrameMilliseconds;
         _fenceWait += sample.FenceWaitMilliseconds;
@@ -593,6 +596,7 @@ internal sealed class FrameProfileAccumulator
             ["frameMaxMs"] = _frameMax,
             ["renderBodyAvgMs"] = Avg(_renderBody),
             ["allocatedBytesAvg"] = Avg(_allocatedBytes),
+            ["gcPauseTotalMs"] = _gcPauseMilliseconds,
             ["allocatedBytesPerSecond"] = _allocatedBytes / (elapsed / 1000.0),
             ["controllerAvgMs"] = Avg(_controller),
             ["beginFrameAvgMs"] = Avg(_beginFrame),
@@ -887,6 +891,7 @@ internal sealed class FrameProfileAccumulator
         _sceneNonMaintenanceDirtyFrames = 0;
         _renderBody = 0;
         _allocatedBytes = 0;
+        _gcPauseMilliseconds = 0;
         _controller = 0;
         _beginFrame = 0;
         _fenceWait = 0;

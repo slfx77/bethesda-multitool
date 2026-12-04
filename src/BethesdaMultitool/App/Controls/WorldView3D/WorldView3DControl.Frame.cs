@@ -2393,6 +2393,9 @@ public sealed partial class WorldView3DControl
         _lastGcGen0Collections = gcGen0Collections;
         _lastGcGen1Collections = gcGen1Collections;
         _lastGcGen2Collections = gcGen2Collections;
+        var gcPauseDuration = GC.GetTotalPauseDuration();
+        var gcPauseMilliseconds = (gcPauseDuration - _lastGcPauseDuration).TotalMilliseconds;
+        _lastGcPauseDuration = gcPauseDuration;
         var totalAllocatedBytes = GC.GetTotalAllocatedBytes(false);
         var allocatedBytes = Math.Max(0L, totalAllocatedBytes - _lastTotalAllocatedBytes);
         _lastTotalAllocatedBytes = totalAllocatedBytes;
@@ -2435,7 +2438,8 @@ public sealed partial class WorldView3DControl
             GcGen2Collections: gcGen2Delta,
             ManagedMemoryBytes: GC.GetTotalMemory(false),
             AllocatedBytes: allocatedBytes,
-            DeltaSeconds: inputs.RawDeltaSeconds);
+            DeltaSeconds: inputs.RawDeltaSeconds,
+            GcPauseMilliseconds: gcPauseMilliseconds);
 
         if (_profileLogging)
         {
