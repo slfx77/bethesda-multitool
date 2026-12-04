@@ -351,7 +351,7 @@ public static class AudioCommand
                 return;
             }
 
-            if (RiffWaveFile.IsRiffWave(bytes))
+            if (RiffWaveFile.IsRiffWave(bytes) || XwmaFile.HasSignature(bytes))
             {
                 await WriteWaveAsync(bytes, Path.GetFileName(input), outputDir, decodeAtrac3, cancellationToken);
                 return;
@@ -389,7 +389,7 @@ public static class AudioCommand
                 return;
             }
 
-            if (RiffWaveFile.IsRiffWave(bytes))
+            if (RiffWaveFile.IsRiffWave(bytes) || XwmaFile.HasSignature(bytes))
             {
                 await WriteWaveAsync(bytes, logicalName, outputDir, decodeAtrac3, cancellationToken);
                 return;
@@ -452,7 +452,7 @@ public static class AudioCommand
                 continue;
             }
 
-            var isRiff = RiffWaveFile.IsRiffWave(bytes);
+            var isRiff = RiffWaveFile.IsRiffWave(bytes) || XwmaFile.HasSignature(bytes);
             var isAiff = AiffFile.IsAiff(bytes);
             var isMidi = StandardMidiSong.IsMidi(bytes);
             if (AsfAudioHeader.IsAsf(bytes))
@@ -767,22 +767,25 @@ public static class AudioCommand
         bool quiet = false, string? archiveMember = null)
     {
         var isXma = XmaWaveInput.TryRead(bytes, out _);
-        if (isXma || Atrac3Wave.IsAtrac3(bytes))
+        var isXwma = XwmaFile.HasSignature(bytes);
+        if (isXma || isXwma || Atrac3Wave.IsAtrac3(bytes))
         {
             // Sound archives repeat basenames across speakers and effects. Preserve the member folders in batch exports.
-            var path = isXma && archiveMember is not null
+            var path = (isXma || isXwma) && archiveMember is not null
                 ? AssetExportService.ResolveDestination(Path.GetFullPath(outputDir),
                     Path.ChangeExtension(archiveMember.Replace('\\', '/'), ".wav"))
                 : Path.Combine(outputDir, OutputStem(name) + ".wav");
-            var wave = isXma
-                ? await XmaWavConverter.DecodePcmAsync(bytes, cancellationToken)
-                : await decodeAtrac3(bytes, cancellationToken);
+            var (wave, codec) = isXwma
+                ? (await XwmaFile.DecodeAsync(bytes, cancellationToken), "XWMA")
+                : isXma
+                    ? (await XmaWavConverter.DecodePcmAsync(bytes, cancellationToken), "XMA")
+                    : (await decodeAtrac3(bytes, cancellationToken), "ATRAC3");
             await StagedStreamExport.WriteGeneratedAsync(path, (stream, token) => stream.WriteAsync(wave, token).AsTask(),
                 overwrite: true, cancellationToken: cancellationToken);
             if (!quiet)
             {
                 AnsiConsole.MarkupLine("[green]Wrote[/] {0} [grey]({1} to 16-bit PCM)[/]", Markup.Escape(path),
-                    isXma ? "XMA" : "ATRAC3");
+                    codec);
             }
             return;
         }
@@ -1717,6 +1720,15 @@ public static class AudioCommand
         if (RiffWaveFile.IsXboxAdpcm(bytes))
         {
             ShowXboxAdpcm(XboxAdpcmWave.Read(bytes, name));
+            return;
+        }
+
+        if (XwmaFile.HasSignature(bytes))
+        {
+            var (channels, rate, decodedBytes) = XwmaFile.ReadLayout(bytes);
+            AnsiConsole.MarkupLine("[bold]{0}[/]: XWMA, {1} Hz, {2} ch", Markup.Escape(name), rate, channels);
+            if (decodedBytes is { } length)
+                AnsiConsole.MarkupLine("  {0} decoded frames", length / (channels * 2));
             return;
         }
 
