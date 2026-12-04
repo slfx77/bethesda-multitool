@@ -363,6 +363,16 @@ internal sealed class OblivionMobileLang
             : $"{bytes[position]:X2} at the end of the file";
     }
 
+    /// <summary>Recognizes the numbered chapter tables and the positional Chinese table by leaf name.</summary>
+    public static bool IsTableFileName(string name)
+    {
+        ArgumentNullException.ThrowIfNull(name);
+        var extension = Path.GetExtension(name);
+        return name.Equals(SingleTableFileName, StringComparison.OrdinalIgnoreCase) ||
+               ((extension.Equals(".txt", StringComparison.OrdinalIgnoreCase) ||
+                 extension.Equals(".dat", StringComparison.OrdinalIgnoreCase)) && IndexFromName(name) >= 0);
+    }
+
     private static int IndexFromName(string name)
     {
         var fileName = Path.GetFileNameWithoutExtension(name);
