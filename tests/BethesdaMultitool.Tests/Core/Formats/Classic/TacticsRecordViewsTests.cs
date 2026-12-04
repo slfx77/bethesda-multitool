@@ -157,6 +157,48 @@ public sealed class TacticsRecordViewsTests
         Assert.Null(TacticsRecordViews.FloatWordText(null));
     }
 
+    /// <summary>History entries keep the list and each trigger independently, including duplicate labels.</summary>
+    [Fact]
+    public void Mission_trigger_history_restores_the_open_set_by_record_id()
+    {
+        var records = Load();
+        var mission = Assert.Single(records.GenericRecords,
+            record => record.RecordType == TacticsRecordSource.MissionRecordType);
+        var list = Named(Rows(mission, records), "Triggers");
+        var first = list.SubItems![0];
+        var second = list.SubItems[1];
+
+        Assert.Equal(first.Name, second.Name);
+        var firstId = Assert.IsType<uint>(TriggerListExpansion.Key(first));
+        var secondId = Assert.IsType<uint>(TriggerListExpansion.Key(second));
+        Assert.Equal(first.LinkedFormId, firstId);
+        Assert.Equal(second.LinkedFormId, secondId);
+        Assert.NotEqual(firstId, secondId);
+        Assert.Equal(TriggerListExpansion.ListKey, TriggerListExpansion.Key(list));
+        Assert.Null(TriggerListExpansion.Key(Named(first.SubItems!, "Open trigger record")));
+
+        var visit = new TriggerListExpansion();
+        Assert.False(visit.IsOpen(firstId, first.IsExpandedByDefault));
+        visit.SetOpen(TriggerListExpansion.ListKey, true);
+        visit.SetOpen(firstId, true);
+        visit.SetOpen(secondId, true);
+        var bothOpen = visit.Copy();
+
+        visit.SetOpen(firstId, false);
+        visit.SetOpen(TriggerListExpansion.ListKey, false);
+        Assert.False(visit.IsOpen(firstId, true));
+        Assert.False(visit.IsOpen(TriggerListExpansion.ListKey, true));
+        Assert.True(visit.IsOpen(secondId, false));
+        Assert.True(bothOpen.IsOpen(TriggerListExpansion.ListKey, false));
+        Assert.True(bothOpen.IsOpen(firstId, false));
+        Assert.True(bothOpen.IsOpen(secondId, false));
+
+        var restored = bothOpen.Copy();
+        restored.SetOpen(secondId, false);
+        Assert.True(bothOpen.IsOpen(secondId, false));
+        Assert.False(restored.IsOpen(secondId, true));
+    }
+
     /// <summary>
     ///     A mission lists its triggers (each linked, with what it tests and does) and the templates its entities were
     ///     made from (linked when the mount holds one), each list with its count beside its heading (look 114, T6: 3
@@ -201,7 +243,15 @@ public sealed class TacticsRecordViewsTests
         Assert.Equal("0", Named(last, "Conditions").Value);
         Assert.Equal("0", Named(last, "Actions").Value);
 
+        Assert.Equal(1, Named(first, "Conditions").HeadingCount);
+        Assert.Equal(1, Named(first, "Actions").HeadingCount);
+        Assert.Null(Named(first, "Always").HeadingCount);
+        Assert.Null(Named(first, "Set Variable").HeadingCount);
+        Assert.Equal(0, Named(last, "Conditions").HeadingCount);
+        Assert.Equal(0, Named(last, "Actions").HeadingCount);
+
         var templates = Named(rows, "Templates");
+        Assert.Null(TriggerListExpansion.Key(templates));
         Assert.Equal(2, templates.TotalCount);
         Assert.True(PropertySectionLayout.ShowsCount(templates));
         Assert.Equal(TacticsRecordFixture.Raider, templates.SubItems![0].Name);

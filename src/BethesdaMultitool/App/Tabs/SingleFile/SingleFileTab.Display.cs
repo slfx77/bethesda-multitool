@@ -1,6 +1,7 @@
 using System.Collections.ObjectModel;
 using System.Globalization;
 using BethesdaMultitool.Core.Analysis;
+using BethesdaMultitool.Core.Formats.Classic;
 using BethesdaMultitool.Core.Formats.Esm.Models;
 using BethesdaMultitool.Localization;
 using Microsoft.UI.Xaml;
@@ -272,7 +273,7 @@ public sealed partial class SingleFileTab
     private void BuildPropertyPanel(List<EsmPropertyEntry> properties, bool showGoToOffset)
     {
         PropertyPanel.Children.Clear();
-        var mainGrid = PropertyPanelBuilder.BuildGrid(properties, GetPropertyPanelCallbacks(), showGoToOffset);
+        var mainGrid = PropertyPanelBuilder.BuildGrid(properties, GetPropertyPanelCallbacks(), showGoToOffset, _triggerList);
         PropertyPanel.Children.Add(mainGrid);
     }
 
@@ -705,13 +706,22 @@ public sealed partial class SingleFileTab
 
     #region Browser Node Selection
 
-    private void SelectBrowserNode(EsmBrowserNode browserNode)
+    private TriggerListExpansion? _triggerList;
+
+    private void SelectBrowserNode(EsmBrowserNode browserNode, TriggerListExpansion? restoredTriggers = null)
     {
         // Push to unified navigation history when user clicks a different record
         if (!_isNavigating && _selectedBrowserNode?.NodeType == "Record" && browserNode.NodeType == "Record"
             && _selectedBrowserNode != browserNode)
         {
             PushUnifiedNav();
+        }
+
+        if (!ReferenceEquals(_selectedBrowserNode, browserNode) || restoredTriggers is not null)
+        {
+            _triggerList = browserNode.DataObject is GenericEsmRecord { RecordType: TacticsRecordSource.MissionRecordType }
+                ? restoredTriggers?.Copy() ?? new TriggerListExpansion()
+                : null;
         }
 
         _selectedBrowserNode = browserNode;

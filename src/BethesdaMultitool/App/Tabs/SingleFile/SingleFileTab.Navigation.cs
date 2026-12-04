@@ -25,7 +25,8 @@ internal abstract record UnifiedNavLocation;
 ///     A navigation history entry pointing at a node in the data browser tree, with the quest page's mode and scroll
 ///     position when the node is a Daggerfall quest record (<see cref="QuestRecordDetails" />).
 /// </summary>
-internal sealed record DataBrowserNavLocation(EsmBrowserNode Node, DaggerfallQuestPageState? Quest = null)
+internal sealed record DataBrowserNavLocation(EsmBrowserNode Node, DaggerfallQuestPageState? Quest = null,
+    TriggerListExpansion? Triggers = null)
     : UnifiedNavLocation;
 
 /// <summary>A navigation history entry capturing a world map view state.</summary>
@@ -176,7 +177,8 @@ public sealed partial class SingleFileTab
         if (ReferenceEquals(SubTabView.SelectedItem, DataBrowserTab))
         {
             return _selectedBrowserNode?.NodeType == "Record"
-                ? new DataBrowserNavLocation(_selectedBrowserNode, _questDetails?.CaptureState(_selectedBrowserNode))
+                ? new DataBrowserNavLocation(_selectedBrowserNode, _questDetails?.CaptureState(_selectedBrowserNode),
+                    _triggerList?.Copy())
                 : null;
         }
 
@@ -300,7 +302,7 @@ public sealed partial class SingleFileTab
                     TrySelectSubTab(AnalysisSubTab.Records);
                     _questDetails?.PrepareRestore(db.Node, db.Quest);
                 });
-                await RevealRecordAsync(db.Node, ticket);
+                await RevealRecordAsync(db.Node, ticket, db.Triggers);
                 break;
 
             case WorldMapNavLocation wm:
@@ -406,8 +408,12 @@ public sealed partial class SingleFileTab
     ///     Reveals a record of the current tree under <paramref name="ticket" /> (Core's sequence, WinUI steps).
     /// </summary>
     private Task<RecordNavigationOutcome> RevealRecordAsync(EsmBrowserNode target, RecordNavigationTicket ticket) =>
-        RecordTreeReveal.RevealAsync(new RecordTreeSurface(this), RecordNavigationPause.Default, _navAuthority, ticket,
-            target);
+        RevealRecordAsync(target, ticket, null);
+
+    private Task<RecordNavigationOutcome> RevealRecordAsync(EsmBrowserNode target, RecordNavigationTicket ticket,
+        TriggerListExpansion? triggers) =>
+        RecordTreeReveal.RevealAsync(new RecordTreeSurface(this, triggers), RecordNavigationPause.Default, _navAuthority,
+            ticket, target);
 
     /// <summary>
     ///     Returns true if the FormID resolves to a known record in the browser tree
@@ -651,10 +657,10 @@ public sealed partial class SingleFileTab
     }
 
     /// <summary>The record tree's steps of a reveal (the bodies of this file's former reveal method).</summary>
-    private sealed class RecordTreeSurface(SingleFileTab tab) : IRecordTreeSurface<EsmBrowserNode, TreeViewNode>
+    private sealed class RecordTreeSurface(SingleFileTab tab, TriggerListExpansion? triggers) : IRecordTreeSurface<EsmBrowserNode, TreeViewNode>
     {
         // Update the detail panel; the selection's own history push is suppressed while a navigation publishes.
-        public void ShowRecord(EsmBrowserNode record) => tab.PublishAsNavigation(() => tab.SelectBrowserNode(record));
+        public void ShowRecord(EsmBrowserNode record) => tab.PublishAsNavigation(() => tab.SelectBrowserNode(record, triggers));
 
         public void ClearSearchFilter()
         {

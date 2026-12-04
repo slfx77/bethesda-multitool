@@ -67,6 +67,7 @@ internal static class RecordDetailPropertyAdapter
         {
             Name = item.Label,
             Value = expandable ? string.Empty : item.Value,
+            HeadingCount = item.HeadingCount,
             LinkedFormId = item.LinkedFormId,
             ScriptLink = item.ScriptLink,
             IsCode = item.IsCode,

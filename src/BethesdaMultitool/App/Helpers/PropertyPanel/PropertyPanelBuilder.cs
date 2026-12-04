@@ -48,7 +48,8 @@ internal static class PropertyPanelBuilder
     ///     Advanced values (Consolas) and code blocks (CodeBlockView, the app's code face) are fixed-width (design P3
     ///     4.1, 4.3; R2-1).
     /// </summary>
-    internal static Grid BuildGrid(List<EsmPropertyEntry> properties, Callbacks callbacks, bool showGoToOffset)
+    internal static Grid BuildGrid(List<EsmPropertyEntry> properties, Callbacks callbacks, bool showGoToOffset,
+        TriggerListExpansion? triggers = null)
     {
         var mainGrid = new Grid();
         mainGrid.ColumnDefinitions.Add(new ColumnDefinition { Width = GridLength.Auto }); // icon
@@ -74,7 +75,7 @@ internal static class PropertyPanelBuilder
                 continue;
             }
 
-            var bands = new SectionBands(altRowBrush);
+            var bands = new SectionBands(altRowBrush, triggers);
             if (section.HeadingList is { } headingList)
             {
                 AddListSection(mainGrid, section.Title!, headingList, ref currentRow, foregroundBrush, bands,
@@ -331,9 +332,13 @@ internal static class PropertyPanelBuilder
         List<Border>? parentBands = null)
     {
         mainGrid.RowDefinitions.Add(new RowDefinition { Height = GridLength.Auto });
-        var bandEntry = bands.Add(AddRowBand(mainGrid, currentRow, 5), prop.IsExpandedByDefault, parentBands);
+        var fold = bands.Triggers is null ? null : TriggerListExpansion.Key(prop);
+        var openAtStart = fold is { } key
+            ? bands.Triggers!.IsOpen(key, prop.IsExpandedByDefault)
+            : prop.IsExpandedByDefault;
+        var bandEntry = bands.Add(AddRowBand(mainGrid, currentRow, 5), openAtStart, parentBands);
         var headerRow = currentRow;
-        var expansion = new PropertyRowExpansion(prop.IsExpandedByDefault);
+        var expansion = new PropertyRowExpansion(openAtStart);
 
         // The three texts take no pointer: the PropertyRowExpander behind them (added below) receives every
         // click on the row, the keyboard focus and the UI Automation expand and collapse.
@@ -401,11 +406,16 @@ internal static class PropertyPanelBuilder
             // colored background — sub-items only contribute 1px bottom padding versus 2px for simple rows.
             // The container spans the whole row so the inner rows' bands do; InnerIndent keeps their texts in place.
             Margin = new Thickness(0, 0, 0, 4),
-            Visibility = prop.IsExpandedByDefault ? Visibility.Visible : Visibility.Collapsed,
-            Child = prop.IsExpandedByDefault
+            Visibility = openAtStart ? Visibility.Visible : Visibility.Collapsed,
+            Child = openAtStart
                 ? BuildSubItemsGrid(prop, callbacks, contentIndent, bandEntry.InnerBands, bands)
                 : null
         };
+        if (fold is > TriggerListExpansion.ListKey && subItemsContainer.Child is Grid initialDetails)
+        {
+            bands.TriggerColumns!.SetVisible(initialDetails, true);
+        }
+
         Grid.SetRow(subItemsContainer, currentRow);
         Grid.SetColumn(subItemsContainer, 0);
         Grid.SetColumnSpan(subItemsContainer, 5);
@@ -428,6 +438,15 @@ internal static class PropertyPanelBuilder
                 }
 
                 subItemsContainer.Visibility = expanded ? Visibility.Visible : Visibility.Collapsed;
+                if (fold is { } foldKey)
+                {
+                    bands.Triggers!.SetOpen(foldKey, expanded);
+                    if (foldKey != TriggerListExpansion.ListKey && subItemsContainer.Child is Grid details)
+                    {
+                        bands.TriggerColumns!.SetVisible(details, expanded);
+                    }
+                }
+
                 if (headerCopy is not null)
                 {
                     headerCopy.Visibility = subItemsContainer.Visibility;
@@ -603,6 +622,13 @@ internal static class PropertyPanelBuilder
             }
 
             subItemsGrid.RowDefinitions.Add(new RowDefinition { Height = GridLength.Auto });
+            if (sub.HeadingCount is { } headingCount)
+            {
+                AddLineGroupHeading(subItemsGrid, sub.Name, subRow, innerBands, headingCount);
+                subRow++;
+                continue;
+            }
+
             if (IsValueOnlyCode(sub))
             {
                 // A code surface is not a line of the banding: no band; its label row is the line (R2-1).
@@ -1072,7 +1098,7 @@ internal static class PropertyPanelBuilder
     ///     name and value columns, selectable, and a heading for UI Automation one level under the section headings
     ///     (AddCategoryHeader's Level3), so a screen reader can move from one category to the next.
     /// </summary>
-    private static void AddLineGroupHeading(Grid grid, string name, int row, List<Border> innerBands)
+    private static void AddLineGroupHeading(Grid grid, string name, int row, List<Border> innerBands, int? count = null)
     {
         var headingBand = new Border();
         Grid.SetRow(headingBand, row);
@@ -1090,8 +1116,25 @@ internal static class PropertyPanelBuilder
             Microsoft.UI.Xaml.Automation.Peers.AutomationHeadingLevel.Level4);
         Grid.SetRow(heading, row);
         Grid.SetColumn(heading, 1);
-        Grid.SetColumnSpan(heading, 4);
+        Grid.SetColumnSpan(heading, count.HasValue ? 3 : 4);
         grid.Children.Add(heading);
+        if (count is { } number)
+        {
+            var countLabel = number.ToString("N0", CultureInfo.CurrentCulture);
+            Microsoft.UI.Xaml.Automation.AutomationProperties.SetName(heading,
+                Strings.GetFormat(PropertySectionLayout.HeadingNameKey(number), name, countLabel));
+            var countText = new TextBlock
+            {
+                Text = countLabel,
+                Style = TextStyle("AppSecondaryCaptionTextStyle"),
+                HorizontalAlignment = HorizontalAlignment.Right,
+                VerticalAlignment = VerticalAlignment.Center,
+                Margin = new Thickness(4, 0, 8, 0)
+            };
+            Grid.SetRow(countText, row);
+            Grid.SetColumn(countText, 4);
+            grid.Children.Add(countText);
+        }
     }
 
     /// <summary>
@@ -1309,8 +1352,11 @@ internal static class PropertyPanelBuilder
     }
 
     /// <summary>The bands of one section: a row band (null for a heading's list) and its inner rows' bands.</summary>
-    private sealed class SectionBands(Microsoft.UI.Xaml.Media.SolidColorBrush brush)
+    private sealed class SectionBands(Microsoft.UI.Xaml.Media.SolidColorBrush brush, TriggerListExpansion? triggers = null)
     {
+        internal TriggerListExpansion? Triggers { get; } = triggers;
+        internal TriggerLabelColumns? TriggerColumns { get; } = triggers is null ? null : new();
+
         private readonly List<BandEntry> _entries = [];
 
         private readonly Dictionary<Border, BandEntry> _nested = [];
