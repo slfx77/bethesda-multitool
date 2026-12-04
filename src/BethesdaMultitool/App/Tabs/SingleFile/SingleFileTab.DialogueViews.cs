@@ -1,5 +1,6 @@
 using BethesdaMultitool.Core.Formats.Esm.Records;
 using BethesdaMultitool.Core.Games;
+using BethesdaMultitool.Core.Semantic.LoadOrder;
 
 namespace BethesdaMultitool;
 
@@ -32,7 +33,23 @@ public sealed partial class SingleFileTab
     {
         try
         {
-            await NavigateToFormIdAsync(formId, pushHistory: !_isNavigating, requireExistingRecord: true);
+            var ticket = _navAuthority.Begin();
+            var diagram = DialogueViewsSidecar.CurrentDocument;
+            var primary = _session.FilePath;
+            var selected = await _session.GetSelectedViewAsync();
+            if (!_navAuthority.MayPublish(ticket) || !ReferenceEquals(diagram, DialogueViewsSidecar.CurrentDocument) ||
+                !ReferenceEquals(SubTabView.SelectedItem, DialogueViewsTab)) { return; }
+            uint? target = formId;
+            if (selected is not null && primary is not null)
+            {
+                target = DialogueViewRecordReference.Resolve(selected.Order, selected.Index, Path.GetFullPath(primary), formId);
+            }
+            if (target is null)
+            {
+                DialogueViewsSidecar.ShowUnresolvedReference(formId);
+                return;
+            }
+            await NavigateToFormIdAsync(target.Value, pushHistory: !_isNavigating, requireExistingRecord: true, authoredId: formId);
         }
         catch (OperationCanceledException)
         {
