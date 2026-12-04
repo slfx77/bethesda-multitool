@@ -60,13 +60,10 @@ public sealed class ShadowkeyMenuRecordsRetailTests
         @"erthcave\skyrim.s"
     ];
 
-    /// <summary>The six records holding a target with no member, and that target (reader-walk.txt lines 173 to 178).</summary>
+    /// <summary>Choices with neither a native nor an exact script target.</summary>
     private static readonly (string EditorId, string Target)[] OtherMissingTargets =
     [
         ("menus_hostgamemenu_s_Menu", "-> \"ExitMenu\" ("),
-        ("saveconfirm_s_Menu", "-> \"ActuallySaveGame\" ("),
-        ("savegamecorrupted_s_Menu", "-> \"QuitToMenu\" ("),
-        ("savegamenospace_s_Menu", "-> \"QuitToMenu\" ("),
         ("twilite_noloot_s_Menu", "-> \"MenuQuit\" ("),
         ("villagerconvo_s_Menu", "-> \"YesResponse\" (")
     ];
@@ -165,7 +162,7 @@ public sealed class ShadowkeyMenuRecordsRetailTests
         "End1 (line 73):",
         "    \"We are grateful to have you back. Thank you for everything you've done for us.\"",
         "    \"-----\"",
-        "    > \"My pleasure.\" -> \"Quit\" (no member of this name)",
+        "    > \"My pleasure.\" -> \"Quit\" (menu method: closes this menu)",
         "MoreResponse (line 81):",
         "    \"Azra's Crossing lives again.\"",
         "    \"You gain 1500 experience.\"",
@@ -231,7 +228,7 @@ public sealed class ShadowkeyMenuRecordsRetailTests
         "Init.7.3, line 64: choice, string 191 -> MenuQuit (member, line 112)",
         "End1.1.1, line 76: static, string 3986",
         "End1.1.2, line 77: static, string 179",
-        "End1.1.3, line 78: choice, string 834 -> \"Quit\" (no member of this name)",
+        "End1.1.3, line 78: choice, string 834 -> \"Quit\" (menu method: closes this menu)",
         "MoreResponse.1.1, line 84: static, string 192",
         "MoreResponse.1.2, line 85: static, string 193",
         "MoreResponse.1.3, line 86: static, string 194",
@@ -319,6 +316,9 @@ public sealed class ShadowkeyMenuRecordsRetailTests
     public void EveryMenuHasItsScriptsIndexAndAUniqueEditorId()
     {
         var records = Populate();
+        Assert.Equal(16562, records.Count);
+        Assert.Equal(1535, records.Count(record => record.RecordType == ShadowkeyRecordSource.ScriptRecordType));
+        Assert.Equal(4082, records.Count(record => record.RecordType == ShadowkeyRecordSource.StringRecordType));
         var menus = Menus(records);
         var scripts = records.Where(static r => r.RecordType == ShadowkeyRecordSource.ScriptRecordType)
             .ToDictionary(static r => ShadowkeyScriptFiles.Normalize((string)r.Fields["File"]!), StringComparer.Ordinal);
@@ -409,11 +409,7 @@ public sealed class ShadowkeyMenuRecordsRetailTests
         Assert.Equal(227, pairs);
     }
 
-    /// <summary>
-    ///     Choices 2,304; targets that are a member 2,009, none in another case; targets of no kept method 295, of which
-    ///     289 are "Quit"; the six others in the six records of reader-walk.txt lines 173 to 178 (lines 163 and 169).
-    ///     Catches: case folding of targets; the first walk's ten.
-    /// </summary>
+    /// <summary>The retail choices split into 2,009 authored targets, 292 native calls, and three unknowns.</summary>
     [Fact]
     public void TargetsFollowTheCensus()
     {
@@ -422,16 +418,23 @@ public sealed class ShadowkeyMenuRecordsRetailTests
 
         Assert.Equal(2304, items.Count(static line => KindOf(line).StartsWith("choice, ", StringComparison.Ordinal)));
         Assert.Equal(2009, items.Count(static line => line.Contains(" (member, line ", StringComparison.Ordinal)));
-        Assert.DoesNotContain(items, static line => line.Contains("; written ", StringComparison.Ordinal));
-        Assert.Equal(295, items.Count(static line =>
-            line.Contains("(no member of this name)", StringComparison.Ordinal) ||
-            line.Contains("BMT's reader keeps no method of it)", StringComparison.Ordinal)));
-        Assert.Equal(289, items.Count(static line =>
-            line.Contains("-> \"Quit\" (no member of this name)", StringComparison.Ordinal)));
-        foreach (var (editorId, target) in OtherMissingTargets)
+        foreach (var field in new[] { "Items", "Lines" })
         {
-            Assert.Contains(Lines(ByEditorId(menus, editorId), "Items"),
-                line => line.Contains(target, StringComparison.Ordinal));
+            var lines = menus.SelectMany(record => Lines(record, field)).ToArray();
+            Assert.Equal(289, lines.Count(line => line.Contains("\"Quit\" (menu method: closes this menu)", StringComparison.Ordinal)));
+            Assert.Equal(2, lines.Count(line => line.Contains("\"QuitToMenu\" (menu method: requests a menu transition)", StringComparison.Ordinal)));
+            Assert.Single(lines, line => line.Contains("\"ActuallySaveGame\" (menu method: requests a save)", StringComparison.Ordinal));
+            Assert.Equal(3, lines.Count(line => line.Contains("(no script or native menu method found)", StringComparison.Ordinal)));
+            foreach (var (editorId, target) in OtherMissingTargets)
+            {
+                Assert.Contains(Lines(ByEditorId(menus, editorId), field),
+                    line => line.Contains(target + "no script or native menu method found)", StringComparison.Ordinal));
+            }
+        }
+        var undriel = Lines(ByEditorId(menus, "undrielconvo1_s_Menu"), "Items");
+        foreach (var name in new[] { "MoreResponse", "Trinket2", "Azraspeak", "MenuQuit" })
+        {
+            Assert.Contains(undriel, line => line.Contains("-> " + name + " (member, line ", StringComparison.Ordinal));
         }
     }
 
@@ -532,7 +535,7 @@ public sealed class ShadowkeyMenuRecordsRetailTests
         var record = ByEditorId(Menus(Populate()), "dstar_e_chest_loota_s_Menu");
 
         Assert.Contains(
-            "a later member 'MenuQuit' (line 26) is not read; a target of this name is matched to the first (line 12), BMT's reader's rule",
+            "a later member 'MenuQuit' (line 26) is not read; the first declaration is at line 12",
             Lines(record, "Notes"));
     }
 

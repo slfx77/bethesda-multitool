@@ -672,3 +672,7 @@ part, 2 refuted, 1 not reached); the retail numbers are measured through the tre
   lothna\fortifyingcrystal.s writes hit twice (75 at line 16, then 11 at line 18); monsters\rogurin.s sets attack
   18000 at line 19 on no placed creature. Example: broken1's 14 Spire archers set attack 1, death 0 and hit 38 at
   lines 18-20 (barch_firebow.wav, barch_dies.wav, sarch_ishit.wav). No record is added: 16,562 Shadowkey records.
+
+### Menu records and the retail script host
+
+**Read in 6r51.app and simkin.dll.** Selecting a menu item calls its stored method name on the current menu with no script arguments. Native menu methods are tried first and ignore ASCII letter case. Script members match the exact spelling and the first declaration wins. A third-argument object stays with the selected item. Ordinary Quit closes this menu and returns to the script. QuitToMenu requests a UI transition and ActuallySaveGame requests a save. **Measured in the retail scripts:** 292 of 2,304 choices name one of these three native methods.
