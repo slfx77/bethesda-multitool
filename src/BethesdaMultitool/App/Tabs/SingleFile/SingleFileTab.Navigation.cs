@@ -33,6 +33,9 @@ internal sealed record DataBrowserNavLocation(EsmBrowserNode Node, DaggerfallQue
 /// <summary>A navigation history entry capturing a world map view state.</summary>
 internal sealed record WorldMapNavLocation(WorldMapControl.WorldNavState State) : UnifiedNavLocation;
 
+/// <summary>A sidecar document and its viewport within the currently loaded set of diagrams.</summary>
+internal sealed record DialogueViewNavLocation(int Revision, int Index, double X, double Y, float Zoom) : UnifiedNavLocation;
+
 /// <summary>
 ///     A navigation history entry for the dialogue viewer: the step (its topic, the player's line, where it came from,
 ///     the selected response, the filters and how it was entered), the response list's first visible row (the scroll
@@ -180,6 +183,11 @@ public sealed partial class SingleFileTab
     /// <summary>Captures the current location across all tabs.</summary>
     private UnifiedNavLocation? CaptureCurrentLocation()
     {
+        if (ReferenceEquals(SubTabView.SelectedItem, DialogueViewsTab))
+        {
+            return DialogueViewsSidecar.CaptureLocation();
+        }
+
         if (ReferenceEquals(SubTabView.SelectedItem, DataBrowserTab))
         {
             return _selectedBrowserNode?.NodeType == "Record"
@@ -323,6 +331,14 @@ public sealed partial class SingleFileTab
     {
         switch (location)
         {
+            case DialogueViewNavLocation diagram when DialogueViewsSidecar.CanRestore(diagram):
+                PublishAsNavigation(() =>
+                {
+                    TrySelectSubTab(AnalysisSubTab.DialogueViews);
+                    DialogueViewsSidecar.RestoreLocation(diagram);
+                });
+                break;
+
             case DataBrowserNavLocation db:
                 PublishAsNavigation(() =>
                 {
@@ -469,9 +485,9 @@ public sealed partial class SingleFileTab
     ///     <paramref name="requireExistingRecord" /> (Dialogue Views) the tab and the history stay as they are until
     ///     the record is found, and a reference to no record shows the sidecar's own notice.
     /// </summary>
-    private async Task NavigateToFormIdAsync(uint formId, bool pushHistory, bool requireExistingRecord = false)
+    private async Task NavigateToFormIdAsync(uint formId, bool pushHistory, bool requireExistingRecord = false, uint? authoredId = null)
     {
-        var host = new RecordLinkHost(this, CaptureStatus());
+        var host = new RecordLinkHost(this, CaptureStatus(), authoredId);
         var origin = pushHistory ? CaptureCurrentLocation() : null;
         await RecordLinkNavigation.NavigateAsync(
             host,
@@ -635,7 +651,7 @@ public sealed partial class SingleFileTab
     /// <summary>
     ///     The record browser's steps of a link navigation (the bodies of the old NavigateToFormIdAsync).
     /// </summary>
-    private sealed class RecordLinkHost(SingleFileTab tab, WorkflowStatusReporter? workflowStatus)
+    private sealed class RecordLinkHost(SingleFileTab tab, WorkflowStatusReporter? workflowStatus, uint? authoredId)
         : IRecordLinkHost<EsmBrowserNode>
     {
         /// <summary>The decision of TryNavigateToDialogueRecord, without its publication.</summary>
@@ -732,7 +748,7 @@ public sealed partial class SingleFileTab
         // A record not in the data browser tree: the Records pane's InfoBar says so (Records_NavigationFailed)
         public void ShowUnavailable(uint formId) => tab.ShowRecordLinkUnavailable(formId);
 
-        public void ShowUnresolved(uint formId) => tab.DialogueViewsSidecar.ShowUnresolvedReference(formId);
+        public void ShowUnresolved(uint formId) => tab.DialogueViewsSidecar.ShowUnresolvedReference(authoredId ?? formId);
     }
 
     /// <summary>The record tree's steps of a reveal (the bodies of this file's former reveal method).</summary>

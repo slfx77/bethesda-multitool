@@ -8,6 +8,7 @@ using Microsoft.UI.Xaml.Automation;
 using Microsoft.UI.Xaml.Controls;
 using Microsoft.UI.Xaml.Media;
 using Microsoft.UI.Xaml.Shapes;
+using Path = System.IO.Path;
 using WinRT.Interop;
 
 namespace BethesdaMultitool;
@@ -15,13 +16,14 @@ namespace BethesdaMultitool;
 /// <summary>Displays optional Creation Kit diagrams separately from plugin-derived dialogue.</summary>
 public sealed partial class DialogueViewsControl : UserControl
 {
-    private readonly ComboBox _documents = new() { MinWidth = 180, MaxWidth = 440, DisplayMemberPath = "Source" };
+    private readonly ComboBox _documents = new() { MinWidth = 180, MaxWidth = 440 };
     private readonly Canvas _canvas = new();
     private readonly TextBlock _status = new() { TextWrapping = TextWrapping.Wrap };
     private readonly Button _open = new();
     private readonly Button _folder = new();
     private readonly ScrollViewer _scroll;
     private int _generation;
+    private int _listRevision;
     private CancellationTokenSource? _loading;
 
     /// <summary>Creates a sidecar picker and a zoomable diagram view that fills its containing tab.</summary>
@@ -66,10 +68,26 @@ public sealed partial class DialogueViewsControl : UserControl
     /// <summary>Requests navigation using an explicitly selected potential plugin FormID.</summary>
     public event EventHandler<uint>? ReferenceRequested;
 
+    internal DialogueViewDocument? CurrentDocument => (_documents.SelectedItem as ComboBoxItem)?.Tag as DialogueViewDocument;
+
+    internal DialogueViewNavLocation? CaptureLocation() => CurrentDocument is null ? null :
+        new(_listRevision, _documents.SelectedIndex, _scroll.HorizontalOffset, _scroll.VerticalOffset, _scroll.ZoomFactor);
+
+    internal bool CanRestore(DialogueViewNavLocation state) =>
+        state.Revision == _listRevision && state.Index >= 0 && state.Index < _documents.Items.Count;
+
+    internal void RestoreLocation(DialogueViewNavLocation state)
+    {
+        _documents.SelectedIndex = state.Index;
+        UpdateLayout();
+        _scroll.ChangeView(state.X, state.Y, state.Zoom, true);
+    }
+
     /// <summary>Clears sidecars and invalidates an unfinished load when the owning record source changes.</summary>
     public void Reset()
     {
         _generation++;
+        _listRevision++;
         _loading?.Cancel();
         _documents.ItemsSource = null;
         _canvas.Children.Clear();
@@ -134,7 +152,19 @@ public sealed partial class DialogueViewsControl : UserControl
         {
             var documents = await Task.Run(() => DialogueViewReader.ReadPath(path, cancellation.Token), cancellation.Token);
             if (generation != _generation) { return; }
-            _documents.ItemsSource = documents;
+            _listRevision++;
+            var choices = new ComboBoxItem[documents.Count];
+            var repeatedNames = documents.GroupBy(d => Path.GetFileName(d.Source), StringComparer.OrdinalIgnoreCase)
+                .Where(group => group.Count() > 1).Select(group => group.Key).ToHashSet(StringComparer.OrdinalIgnoreCase);
+            for (var i = 0; i < documents.Count; i++)
+            {
+                var document = documents[i];
+                var name = Path.GetFileName(document.Source);
+                var choice = new ComboBoxItem { Content = repeatedNames.Contains(name) ? document.Source : name, Tag = document };
+                ToolTipService.SetToolTip(choice, document.Source);
+                choices[i] = choice;
+            }
+            _documents.ItemsSource = choices;
             RuntimeLocalization.Set(_status, TextBlock.TextProperty, "DialogueViews_Loaded", documents.Count);
             if (documents.Count > 0) { _documents.SelectedIndex = 0; }
         }
@@ -164,7 +194,9 @@ public sealed partial class DialogueViewsControl : UserControl
     private void Documents_SelectionChanged(object sender, SelectionChangedEventArgs args)
     {
         _canvas.Children.Clear();
-        if (_documents.SelectedItem is not DialogueViewDocument document) { return; }
+        var document = CurrentDocument;
+        ToolTipService.SetToolTip(_documents, document?.Source);
+        if (document is null) { return; }
         var bounds = document.Nodes.Select((node, index) => node.Bounds ??
             new DialogueViewBounds(index % 3 * 320, index / 3 * 160, 300, 120)).ToArray();
         var routes = document.Links.Select(link => ParseRoute(link.Points)).ToArray();
@@ -265,6 +297,7 @@ public sealed partial class DialogueViewsControl : UserControl
             _canvas.Children.Add(item.Element);
         }
         _scroll.Visibility = Visibility.Visible;
+        _scroll.ChangeView(0, 0, 1, true);
     }
 
     /// <summary>Reads finite route points without changing the source document's original route text.</summary>
