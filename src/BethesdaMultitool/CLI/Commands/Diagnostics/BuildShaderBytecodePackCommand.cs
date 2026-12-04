@@ -22,12 +22,26 @@ internal static class BuildShaderBytecodePackCommand
             CliText.Get("Cli_BuildShaderBytecodePackCommand_Create_command_Help"));
         var workList = new Option<bool>("--work-list") { Hidden = true };
         command.Options.Add(workList);
+#if BMT_SHADER_PACK_V2
+        var verifyInventory = new Option<bool>("--verify-inventory-pack") { Hidden = true };
+        command.Options.Add(verifyInventory);
+#endif
         command.Arguments.Add(outputArgument);
         command.SetAction(async (parseResult, cancellationToken) =>
         {
             try
             {
                 var outputPath = parseResult.GetValue(outputArgument)!;
+#if BMT_SHADER_PACK_V2
+                if (parseResult.GetValue(verifyInventory))
+                {
+                    if (parseResult.GetValue(workList)) throw new ArgumentException("Choose either work-list generation or pack verification.");
+                    using var input = File.OpenRead(outputPath);
+                    var inventory = GpuShaderBytecodePack12.ReadNeutral(input);
+                    Console.WriteLine($"Verified {inventory.Count} Bethesda format-2 shader permutations.");
+                    return 0;
+                }
+#endif
                 if (parseResult.GetValue(workList))
                 {
                     await BethesdaShaderWorkList.WriteAsync(outputPath, cancellationToken).ConfigureAwait(false);

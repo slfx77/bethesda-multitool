@@ -7,22 +7,24 @@ namespace BethesdaMultitool.Core.Formats.Nif.Rendering.Gpu.D3D12;
 /// <remarks>Shared owns binary validation, fingerprinting, serialization, and bytecode storage.
 /// This adapter retains the application's sidecar name, embedded sources, permutation inventory,
 /// and same-directory atomic writer.</remarks>
-internal sealed class GpuShaderBytecodePack12
+internal sealed partial class GpuShaderBytecodePack12
 {
     /// <summary>The physical sidecar name used by interactive builds and published applications.</summary>
     internal const string DefaultFileName = "BethesdaMultitool.Shaders.dxbcpack";
 
-    private readonly ShaderBytecodePack _pack;
+    private delegate bool Lookup(string key, out ReadOnlyMemory<byte> bytecode);
+    private readonly Lookup _lookup;
 
     /// <summary>Retains a validated Shared pack without copying its bytecode.</summary>
     /// <param name="pack">Pack owning the independently read and validated bytecode.</param>
     private GpuShaderBytecodePack12(ShaderBytecodePack pack)
     {
-        _pack = pack;
+        _lookup = pack.TryGetBytecode;
+        Count = pack.Count;
     }
 
     /// <summary>Gets the number of validated shader permutations.</summary>
-    internal int Count => _pack.Count;
+    internal int Count { get; }
 
     /// <summary>Looks up one exact permutation without exposing or copying the pack's owned array.</summary>
     /// <param name="key">Case-sensitive shader permutation key.</param>
@@ -30,7 +32,7 @@ internal sealed class GpuShaderBytecodePack12
     /// <returns>True when the exact permutation exists.</returns>
     internal bool TryGetBytecode(string key, out ReadOnlyMemory<byte> bytecode)
     {
-        return _pack.TryGetBytecode(key, out bytecode);
+        return _lookup(key, out bytecode);
     }
 
     /// <summary>Computes the identity of this assembly's sources, permutation inventory, and compiler contract.</summary>

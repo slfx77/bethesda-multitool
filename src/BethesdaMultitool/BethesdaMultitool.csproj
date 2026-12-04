@@ -311,9 +311,11 @@
        this target: a newer stale/corrupt seed must never bypass fingerprint/key/digest validation.
        Calling the DLL through the dotnet host keeps the step synchronous even though the Windows
        apphost is WinExe. A rejected seed is regenerated atomically through CompileSource. -->
-  <Target Name="GenerateShaderBytecodePack"
+  <Target Name="GenerateShaderBytecodePack" DependsOnTargets="BuildBethesdaShaderInventory;GenerateLegacyShaderBytecodePack"
           AfterTargets="Build"
-          Condition="'$(GenerateShaderBytecodePackOnBuild)' == 'true' and '$(DesignTimeBuild)' != 'true'">
+          Condition="'$(GenerateShaderBytecodePackOnBuild)' == 'true' and '$(DesignTimeBuild)' != 'true'" />
+  <Target Name="GenerateLegacyShaderBytecodePack"
+          Condition="'$(_BethesdaNeutralShaders)' != 'true' and '$(GenerateShaderBytecodePackOnBuild)' == 'true' and '$(DesignTimeBuild)' != 'true'">
     <MakeDir Directories="$([System.IO.Path]::GetDirectoryName('$(ShaderBytecodePackCachePath)'))" />
     <Copy SourceFiles="$(ShaderBytecodePackCachePath)"
           DestinationFiles="$(TargetDir)$(ShaderBytecodePackFileName)"
@@ -391,4 +393,5 @@
           CopyToPublishDirectory="PreserveNewest"
           ExcludeFromSingleFile="true" />
   </ItemGroup>
+  <Import Project="../../build/Bethesda.ShaderInventory.targets" />
 </Project>

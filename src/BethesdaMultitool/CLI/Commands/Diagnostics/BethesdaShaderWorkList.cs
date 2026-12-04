@@ -24,13 +24,7 @@ internal static class BethesdaShaderWorkList
 
         return AtomicFileWriter.WriteAsync(path, async (temporary, cancellationToken) =>
         {
-            var sources = GpuShaderCompiler12.ResourceIndex.Keys.ToDictionary(
-                name => name, GpuShaderCompiler12.ReadSource, StringComparer.OrdinalIgnoreCase);
-            var files = ShaderPermutations.All.Select(p => p.File).Distinct(StringComparer.Ordinal).Order(StringComparer.Ordinal);
-            var roots = files.ToDictionary(file => file, file => new
-            {
-                name = file, text = sources[file], includes = ResolveIncludes(file, sources)
-            });
+            var roots = ReadRoots();
             var permutations = ShaderPermutations.All.Select(p => new
             {
                 key = new object[] { "bethesda", p.File, p.File, p.EntryPoint, p.Profile,
@@ -46,6 +40,16 @@ internal static class BethesdaShaderWorkList
             await using var output = new FileStream(temporary, FileMode.CreateNew, FileAccess.Write, FileShare.None);
             await JsonSerializer.SerializeAsync(output, work, cancellationToken: cancellationToken).ConfigureAwait(false);
         }, cancellationToken: token);
+    }
+
+    internal sealed record Source(string name, string text, Dictionary<string, string> includes);
+
+    internal static Dictionary<string, Source> ReadRoots()
+    {
+        var sources = GpuShaderCompiler12.ResourceIndex.Keys.ToDictionary(
+            name => name, GpuShaderCompiler12.ReadSource, StringComparer.OrdinalIgnoreCase);
+        var files = ShaderPermutations.All.Select(p => p.File).Distinct(StringComparer.Ordinal).Order(StringComparer.Ordinal);
+        return files.ToDictionary(file => file, file => new Source(file, sources[file], ResolveIncludes(file, sources)));
     }
 
     /// <summary>Preserves each original include spelling and Bethesda's flat, case-insensitive resource lookup.</summary>

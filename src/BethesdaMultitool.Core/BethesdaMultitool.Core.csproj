@@ -106,4 +106,5 @@
     <InternalsVisibleTo Include="EgtAnalyzer" />
   </ItemGroup>
 
+  <Import Project="../../build/Bethesda.ShaderInventory.targets" />
 </Project>

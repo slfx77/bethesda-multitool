@@ -239,8 +239,6 @@ internal static class GpuShaderCompiler12
 
         try
         {
-            var expectedKeys = GpuShaderBytecodePack12.CurrentPermutationKeys();
-            var expectedFingerprint = GpuShaderBytecodePack12.ComputeCurrentFingerprint();
             using var stream = new FileStream(
                 path,
                 FileMode.Open,
@@ -248,7 +246,7 @@ internal static class GpuShaderCompiler12
                 FileShare.Read,
                 64 * 1024,
                 FileOptions.SequentialScan);
-            var pack = GpuShaderBytecodePack12.Read(stream, expectedFingerprint, expectedKeys);
+            var pack = GpuShaderBytecodePack12.ReadCurrent(stream);
             Log.Info(
                 "GpuShaderCompiler12: loaded {0} shipped DXBC permutations from '{1}'.",
                 pack.Count,

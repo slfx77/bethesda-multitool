@@ -1,0 +1,43 @@
+<Project>
+  <PropertyGroup>
+    <_BethesdaShaderTool>$(MSBuildThisFileDirectory)../shared/Multitool.Shared/tools/Slfx77.Multitool.ShaderPack/Slfx77.Multitool.ShaderPack.csproj</_BethesdaShaderTool>
+    <_BethesdaNeutralShaders Condition="Exists('$(_BethesdaShaderTool)') and Exists('$(MSBuildThisFileDirectory)../shared/Multitool.Shared/src/Slfx77.Multitool.WinUI.Direct3D12.Shaders/ShaderInventoryPack.cs')">true</_BethesdaNeutralShaders>
+    <DefineConstants Condition="'$(_BethesdaNeutralShaders)'=='true'">$(DefineConstants);BMT_SHADER_PACK_V2</DefineConstants>
+    <_BethesdaShaderDotNet Condition="'$(DotNetHostPath)'!=''">$(DotNetHostPath)</_BethesdaShaderDotNet>
+    <_BethesdaShaderDotNet Condition="'$(_BethesdaShaderDotNet)'==''">dotnet</_BethesdaShaderDotNet>
+  </PropertyGroup>
+
+  <!-- Runtime validation uses the producing compiler identity even on another Windows machine. -->
+  <Target Name="RecordBethesdaShaderCompiler" BeforeTargets="GetAssemblyAttributes"
+          Condition="'$(MSBuildProjectName)'=='BethesdaMultitool.Core' and '$(_BethesdaNeutralShaders)'=='true' and $([MSBuild]::IsOSPlatform('Windows')) and '$(DesignTimeBuild)'!='true'">
+    <PropertyGroup><_BethesdaFxc>$(SystemRoot)\System32\d3dcompiler_47.dll</_BethesdaFxc></PropertyGroup>
+    <GetFileHash Files="$(_BethesdaFxc)" Algorithm="SHA256">
+      <Output TaskParameter="Hash" PropertyName="_BethesdaFxcHash"/>
+    </GetFileHash>
+    <Exec Command="powershell.exe -NoProfile -NonInteractive -Command &quot;[Diagnostics.FileVersionInfo]::GetVersionInfo('$(_BethesdaFxc)').FileVersion&quot;" ConsoleToMSBuild="true" StandardOutputImportance="Low">
+      <Output TaskParameter="ConsoleOutput" PropertyName="_BethesdaFxcVersion"/>
+    </Exec>
+    <Error Condition="'$(_BethesdaFxcVersion)'=='' or '$(_BethesdaFxcHash)'==''" Text="The native FXC identity is unavailable."/>
+    <ItemGroup>
+      <AssemblyAttribute Include="System.Reflection.AssemblyMetadataAttribute">
+        <_Parameter1>BethesdaShaderFxcIdentity</_Parameter1>
+        <_Parameter2>FXC $(_BethesdaFxcVersion) $(_BethesdaFxcHash.ToLowerInvariant())</_Parameter2>
+      </AssemblyAttribute>
+    </ItemGroup>
+  </Target>
+
+  <Target Name="BuildBethesdaShaderInventory" Condition="'$(_BethesdaNeutralShaders)'=='true' and '$(GenerateShaderBytecodePackOnBuild)'=='true' and '$(DesignTimeBuild)'!='true'">
+    <PropertyGroup>
+      <_BethesdaWorkList>$(IntermediateOutputPath)bethesda-shader-work-list.json</_BethesdaWorkList>
+      <_BethesdaPack>$(TargetDir)$(ShaderBytecodePackFileName)</_BethesdaPack>
+      <_BethesdaPackStatus>1</_BethesdaPackStatus>
+    </PropertyGroup>
+    <Exec Condition="Exists('$(_BethesdaPack)')" Command="&quot;$(_BethesdaShaderDotNet)&quot; &quot;$(TargetPath)&quot; --no-gui --plain build-shader-bytecode-pack &quot;$(_BethesdaPack)&quot; --verify-inventory-pack" IgnoreExitCode="true" IgnoreStandardErrorWarningFormat="true">
+      <Output TaskParameter="ExitCode" PropertyName="_BethesdaPackStatus"/>
+    </Exec>
+    <Exec Condition="'$(_BethesdaPackStatus)'!='0'" Command="&quot;$(_BethesdaShaderDotNet)&quot; &quot;$(TargetPath)&quot; --no-gui --plain build-shader-bytecode-pack &quot;$(_BethesdaWorkList)&quot; --work-list"/>
+    <Exec Condition="'$(_BethesdaPackStatus)'!='0'" Command="&quot;$(_BethesdaShaderDotNet)&quot; run --project &quot;$(_BethesdaShaderTool)&quot; --configuration &quot;$(Configuration)&quot; --no-launch-profile --property:RestoreLockedMode=true -- compile &quot;$(_BethesdaWorkList)&quot; &quot;$(_BethesdaPack)&quot;"/>
+    <Exec Condition="'$(_BethesdaPackStatus)'!='0'" Command="&quot;$(_BethesdaShaderDotNet)&quot; &quot;$(TargetPath)&quot; --no-gui --plain build-shader-bytecode-pack &quot;$(_BethesdaPack)&quot; --verify-inventory-pack"/>
+    <ItemGroup><FileWrites Include="$(_BethesdaWorkList);$(_BethesdaPack)"/></ItemGroup>
+  </Target>
+</Project>
