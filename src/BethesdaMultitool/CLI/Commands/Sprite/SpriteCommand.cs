@@ -215,6 +215,9 @@ public static class SpriteCommand
     /// <returns>The playback lines, or null.</returns>
     internal static string[]? DescribePlayback(string input, string? entry, ClassicSpriteGame game)
     {
+        if (OblivionPspDictionarySprites.IsDictionary(input, entry))
+            return null;
+
         SpriteAnimation? animation;
         try
         {
