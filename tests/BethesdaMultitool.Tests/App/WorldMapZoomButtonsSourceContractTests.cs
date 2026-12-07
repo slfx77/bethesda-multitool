@@ -90,9 +90,9 @@ public sealed class WorldMapZoomButtonsSourceContractTests
         SourceContract.AssertOrder(SourceContract.ReadAppSource("WorldMapControl.Drawing.cs"),
             "ZoomLevelText.Text = $\"{_zoom:P0}\";",
             "UpdateZoomButtons();");
-        var enter = SourceContract.Extract(SourceContract.ReadAppSource("WorldMapControl.CellBrowser.cs"),
-            "private void EnterBrowserMode(BrowserMode browser)", "private void WorldspacesButton_Click");
-        SourceContract.AssertOrder(enter, "_state.EnterBrowser(browser);", "UpdateZoomButtons();");
+        var browser = SourceContract.ReadAppSource("WorldMapControl.CellBrowser.cs");
+        var enter = SourceContract.Extract(browser, "private void ShowCellBrowser(", "private void WorldspacesButton_Click");
+        SourceContract.AssertOrder(enter, "CellBrowserPanel.Visibility = Visibility.Visible;", "UpdateZoomButtons();");
         var reset = SourceContract.Extract(SourceContract.ReadAppSource("WorldMapControl.xaml.cs"),
             "public void Reset()", "public void Dispose()");
         SourceContract.AssertOrder(reset, "_data = null;", "UpdateZoomButtons();");
@@ -101,7 +101,7 @@ public sealed class WorldMapZoomButtonsSourceContractTests
         Assert.True(at >= 0, "Missing UpdateZoomButtons in WorldMapControl.Input.cs.");
         var update = input[at..];
         SourceContract.AssertOrder(update,
-            "var onCanvas = _data is not null && _state.Mode != ViewMode.CellBrowser;",
+            "var onCanvas = _data is not null && !PickerVisible;",
             "ZoomInButton.IsEnabled = onCanvas;",
             "ZoomOutButton.IsEnabled = onCanvas;");
         Assert.DoesNotContain("CanZoom", update, StringComparison.Ordinal);

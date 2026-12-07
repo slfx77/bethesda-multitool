@@ -18,27 +18,29 @@ public sealed class WorldspacePickerTrimmingSourceContractTests
     /// <summary>The 2D map's picker and the 3D view's, which mirrors it.</summary>
     public static TheoryData<string> Pickers => ["WorldMapControl.xaml", "WorldView3DControl.xaml"];
 
-    /// <summary>
-    ///     One trimmed, unwrapped line per entry, and the selected entry as the box's tooltip. Near miss: a wider
-    ///     MaxWidth (still cuts a longer name) or a template that wraps (two lines in a one-line toolbar).
-    /// </summary>
-    /// <param name="file">The control's XAML file.</param>
     [Theory]
     [MemberData(nameof(Pickers))]
-    public void ThePickerTrimsItsEntryAndShowsItWhole(string file)
+    public void BothViewersUseButtonsAndOfferCloseWithoutASelection(string file)
     {
         var document = XDocument.Parse(SourceContract.ReadAppSource(file));
-        var picker = document.Descendants().Single(element => element.Name.LocalName == "ComboBox" &&
-            (string?)element.Attribute(XamlNs + "Name") == "WorldspaceComboBox");
+        XElement Named(string name) => document.Descendants().Single(e => (string?)e.Attribute(XamlNs + "Name") == name);
+        Assert.Equal("Collapsed", (string?)Named("WorldspaceComboBox").Attribute("Visibility"));
+        foreach (var name in new[] { "WorldspacesButton", "InteriorsButton", "AllCellsButton" })
+            Assert.Equal("Button", Named(name).Name.LocalName);
+        foreach (var name in new[] { "WorldspaceBrowserCloseButton", "CellBrowserCloseButton" })
+            Assert.Equal("Close", (string?)Named(name).Attribute("Content"));
+    }
 
-        Assert.Equal("{x:Bind WorldspaceComboBox.SelectedItem, Mode=OneWay}",
-            (string?)picker.Attribute("ToolTipService.ToolTip"));
-        var template = picker.Elements().Single(element => element.Name.LocalName == "ComboBox.ItemTemplate")
-            .Elements().Single(element => element.Name.LocalName == "DataTemplate");
-        var text = Assert.Single(template.Elements());
-        Assert.Equal("TextBlock", text.Name.LocalName);
-        Assert.Equal("{Binding}", (string?)text.Attribute("Text"));
-        Assert.Equal("NoWrap", (string?)text.Attribute("TextWrapping"));
-        Assert.Equal("CharacterEllipsis", (string?)text.Attribute("TextTrimming"));
+    [Fact]
+    public void SearchRowsOfferTheWholeWorldspaceNameOnHover()
+    {
+        var list = XDocument.Parse(SourceContract.ReadAppSource("WorldspaceListControl.xaml"));
+        foreach (var property in new[] { "EditorId", "DisplayName" })
+        {
+            var binding = "{Binding " + property + "}";
+            var text = list.Descendants().Single(e => (string?)e.Attribute("Text") == binding);
+            Assert.Equal("CharacterEllipsis", (string?)text.Attribute("TextTrimming"));
+            Assert.Equal(binding, (string?)text.Attribute("ToolTipService.ToolTip"));
+        }
     }
 }

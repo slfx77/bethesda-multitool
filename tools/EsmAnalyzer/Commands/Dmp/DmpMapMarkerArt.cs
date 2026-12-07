@@ -8,7 +8,7 @@ namespace EsmAnalyzer.Commands.Dmp;
 /// <summary>Retains decoded marker art for all frames from the same source directory and game.</summary>
 internal sealed class DmpMapMarkerArt
 {
-    private readonly Dictionary<int, byte[]> images = new();
+    private readonly Dictionary<int, byte[]> images;
     internal BethesdaGame Game { get; }
 
     internal DmpMapMarkerArt(BethesdaGame game, string path, string[] assetDirectories)
@@ -18,12 +18,10 @@ internal sealed class DmpMapMarkerArt
             ? assetDirectories.Select(directory => Path.Combine(directory, plan.ArchiveFileName)).Prepend(path)
             : Enumerable.Repeat(path, 1);
         using var provider = new ArchiveFirstMapMarkerIconProvider(game, paths);
-        foreach (var entry in MapMarkerCatalog.For(game))
-            if (provider.Resolve(entry, Decode) is { } bytes)
-                images.Add(entry.RawValue, bytes);
+        images = provider.LoadMapIcons(Decode, out _);
     }
 
-    internal byte[]? Get(int rawValue) => images.GetValueOrDefault(rawValue);
+    internal byte[]? Get(MapMarkerEntry entry) => images.GetValueOrDefault(entry.BitmapKey(Game));
 
     private byte[]? Decode(MapMarkerIconPayload payload)
     {

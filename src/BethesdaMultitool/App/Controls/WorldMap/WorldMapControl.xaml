@@ -21,21 +21,11 @@
          WireSettingsPanel). -->
     <toolkit:WrapPanel Grid.Row="0" Margin="0,0,0,8" Orientation="Horizontal"
                        HorizontalSpacing="8" VerticalSpacing="8">
-      <!-- Worldspace / cell navigation. The selected entry is trimmed to the box with an ellipsis, and the box's
-           tooltip is the whole entry: New Vegas's "Mojave Wasteland (WastelandNV)" and its cell count were cut at the
-           edge (look 96 of November 24). The items stay strings. -->
-      <ComboBox x:Name="WorldspaceComboBox" MinWidth="220" MaxWidth="240"
-                VerticalAlignment="Center"
-                SelectionChanged="WorldspaceComboBox_SelectionChanged"
+      <!-- Internal selection for loaded data, navigation and profiling. The searchable Worldspaces
+           button is the one user-facing picker. -->
+      <ComboBox x:Name="WorldspaceComboBox" Visibility="Collapsed" IsTabStop="False"
                 AutomationProperties.Name="Worldspace"
-                PlaceholderText="Select Worldspace"
-                ToolTipService.ToolTip="{x:Bind WorldspaceComboBox.SelectedItem, Mode=OneWay}">
-        <ComboBox.ItemTemplate>
-          <DataTemplate>
-            <TextBlock Text="{Binding}" TextWrapping="NoWrap" TextTrimming="CharacterEllipsis" />
-          </DataTemplate>
-        </ComboBox.ItemTemplate>
-      </ComboBox>
+                SelectionChanged="WorldspaceComboBox_SelectionChanged" />
       <Button x:Name="WorldspacesButton" Content="Worldspaces" IsEnabled="False"
               Click="WorldspacesButton_Click"
               ToolTipService.ToolTip="Search every worldspace by editor ID or name" />
@@ -130,16 +120,26 @@
       </StackPanel>
     </Border>
 
-    <!-- Cell Browser (shown instead of canvas when "All Cells" or "Interiors" is selected) — the shared
-         CellListControl (same list the 3D viewer uses). -->
-    <Grid x:Name="CellBrowserPanel" Grid.Row="1" Visibility="Collapsed">
-      <local:CellListControl x:Name="CellList" />
+    <Grid x:Name="CellBrowserPanel" Grid.Row="1" Visibility="Collapsed" Padding="8"
+          Background="{ThemeResource SolidBackgroundFillColorBaseBrush}">
+      <Grid.RowDefinitions>
+        <RowDefinition Height="Auto" />
+        <RowDefinition Height="*" />
+      </Grid.RowDefinitions>
+      <Grid Grid.Row="0" Margin="0,0,0,4" ColumnSpacing="8">
+        <Grid.ColumnDefinitions>
+          <ColumnDefinition Width="*" />
+          <ColumnDefinition Width="Auto" />
+        </Grid.ColumnDefinitions>
+        <TextBlock Grid.Column="0" x:Name="CellBrowserHeader" Text="Interior cells"
+                   VerticalAlignment="Center" FontWeight="SemiBold" />
+        <Button Grid.Column="1" x:Name="CellBrowserCloseButton" Content="Close"
+                Click="CellBrowserCloseButton_Click"
+                AutomationProperties.Name="Close cell browser" />
+      </Grid>
+      <local:CellListControl x:Name="CellList" Grid.Row="1" />
     </Grid>
 
-    <!-- Worldspace browser — the searchable counterpart of the toolbar ComboBox (the same
-         WorldspaceListControl the 3D viewer hosts). Declared after CellBrowserPanel so it stacks
-         above whichever of canvas / cell list is showing; picking a row drives the ComboBox, whose
-         SelectionChanged path restores canvas mode. -->
     <Grid x:Name="WorldspaceBrowserPanel" Grid.Row="1" Visibility="Collapsed" Padding="8"
           Background="{ThemeResource SolidBackgroundFillColorBaseBrush}">
       <Grid.RowDefinitions>

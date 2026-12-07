@@ -19,32 +19,17 @@ public sealed partial class WorldMapControl
         return size;
     }
 
-    internal WorldNavState CaptureNavState() => new(
-        _state.Mode,
-        _state.ActiveBrowser,
-        WorldspaceComboBox.SelectedIndex,
-        _state.SelectedCell?.FormId);
+    internal WorldNavState CaptureNavState() => _state.Capture(WorldspaceComboBox.SelectedIndex);
 
     internal void RestoreNavState(WorldNavState state)
     {
         _suppressNavEvents = true;
+        DismissPicker();
         DisposeCellDetailBitmaps();
         HoverInfoText.Text = "";
 
         switch (state.Mode)
         {
-            case ViewMode.CellBrowser:
-                if (state.Browser == BrowserMode.Interiors)
-                {
-                    InteriorsButton_Click(this, new RoutedEventArgs());
-                }
-                else if (state.Browser == BrowserMode.AllCells)
-                {
-                    AllCellsButton_Click(this, new RoutedEventArgs());
-                }
-
-                break;
-
             case ViewMode.CellDetail when state.CellFormId.HasValue:
                 if (state.WorldspaceComboIndex >= 0 &&
                     state.WorldspaceComboIndex != WorldspaceComboBox.SelectedIndex)
@@ -61,12 +46,7 @@ public sealed partial class WorldMapControl
                 break;
 
             default:
-                if (state.WorldspaceComboIndex >= 0 &&
-                    state.WorldspaceComboIndex < WorldspaceComboBox.Items.Count)
-                {
-                    WorldspaceComboBox.SelectedIndex = state.WorldspaceComboIndex;
-                }
-
+                NavigateToWorldspace(state.WorldspaceComboIndex);
                 break;
         }
 
@@ -87,7 +67,7 @@ public sealed partial class WorldMapControl
         NotifyBeforeNavigate();
         _state.NavigateToCell(cell);
         _hoveredObject = null;
-        SetCanvasMode(true);
+        DismissPicker();
 
         HoverInfoText.Text = FormatCellDisplayName(cell);
 
@@ -129,8 +109,17 @@ public sealed partial class WorldMapControl
     /// <summary>Selects the worldspace at the given combo index.</summary>
     public void NavigateToWorldspace(int worldspaceIndex)
     {
-        if (worldspaceIndex >= 0 && worldspaceIndex < WorldspaceComboBox.Items.Count)
-            WorldspaceComboBox.SelectedIndex = worldspaceIndex;
+        if (worldspaceIndex < 0 || worldspaceIndex >= WorldspaceComboBox.Items.Count) return;
+        DismissPicker();
+        if (worldspaceIndex == WorldspaceComboBox.SelectedIndex && _state.Mode != ViewMode.WorldOverview)
+        {
+            EnsureOverviewMode();
+            SelectObject(null);
+            ApplyZoomToFitWorldspace();
+            MapCanvas.Invalidate();
+            InspectionContextChanged?.Invoke(this, EventArgs.Empty);
+        }
+        else WorldspaceComboBox.SelectedIndex = worldspaceIndex;
     }
 
     // View-focus sharing with the 3D viewer ------------------------------------------------------
@@ -144,12 +133,12 @@ public sealed partial class WorldMapControl
     internal WorldViewFocus CaptureViewFocus()
     {
         var selected = _state.SelectedObject;
+        var center2D = WorldMapViewportMath.GetCenterWorld(GetNavigationCanvasSize(), _zoom, _panOffset);
         if (_state.SelectedCell is { IsInterior: true } interior)
         {
-            return new WorldViewFocus(-1, true, interior, 0f, 0f, selected, CellList.SortMode);
+            return new WorldViewFocus(-1, true, interior, center2D.X, -center2D.Y, selected, CellList.SortMode);
         }
 
-        var center2D = WorldMapViewportMath.GetCenterWorld(GetNavigationCanvasSize(), _zoom, _panOffset);
         // The 3D viewer teleports its camera straight to this point, so it must land INSIDE the
         // authored cells: a zoomed-out overview centre (or one panned past the data) would otherwise
         // drop the camera outside the worldspace with nothing around it. Clamped to the same
@@ -176,8 +165,17 @@ public sealed partial class WorldMapControl
 
         if (focus.IsInterior && focus.InteriorCell is { } interior)
         {
-            NavigateToCell(interior);
+            if (_state.SelectedCell?.FormId != interior.FormId)
+            {
+                var previous = _suppressNavEvents;
+                _suppressNavEvents = true;
+                try { NavigateToCell(interior); }
+                finally { _suppressNavEvents = previous; }
+            }
+            _panOffset = WorldMapViewportMath.CenterOnWorld(GetNavigationCanvasSize(), _zoom,
+                new Vector2(focus.WorldX, -focus.WorldY));
             SelectObject(focus.Selected);
+            MapCanvas.Invalidate();
             return;
         }
 
@@ -208,6 +206,24 @@ public sealed partial class WorldMapControl
     // The CellListControl owns the sort state + combo; its setter syncs both and re-sorts in place.
     private void ApplyCellSortMode(CellSortMode mode) => CellList.SortMode = mode;
 
+    internal void NavigateToPlacement(PlacedReference reference, CellRecord cell)
+    {
+        if (!cell.IsInterior)
+        {
+            if (_data is not null)
+            {
+                NavigateToWorldspace(_data.ExteriorWorldspaceIndex(cell));
+            }
+            NavigateToObjectInOverview(reference);
+            return;
+        }
+        if (_state.SelectedCell?.FormId != cell.FormId) NavigateToCell(cell);
+        _panOffset = WorldMapViewportMath.CenterOnWorld(GetNavigationCanvasSize(), _zoom,
+            new Vector2(reference.X, -reference.Y));
+        SelectObject(reference);
+        MapCanvas.Invalidate();
+    }
+
     /// <summary>Centers and zooms the overview on a placed object, sizing the view to its object bounds.</summary>
     public void NavigateToObjectInOverview(PlacedReference obj)
     {
@@ -237,6 +253,6 @@ public sealed partial class WorldMapControl
             DisposeCellDetailBitmaps();
         }
 
-        SetCanvasMode(true);
+        DismissPicker();
     }
 }

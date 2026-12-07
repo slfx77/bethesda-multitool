@@ -451,8 +451,7 @@ public sealed partial class WorldMapControl : UserControl, IDisposable
         ShadeHillshadeCheckBox.IsChecked = _shadeHillshade;
         _initializing = false; // XAML load done — filter toggle handlers may now run for real.
         // The cell browser is the shared CellListControl; in 2D selecting a cell inspects it.
-        CellList.Activation = CellListControl.ActivationMode.SelectionChanged;
-        CellList.CellActivated += (_, cell) => InspectCell?.Invoke(this, cell);
+        CellList.CellActivated += CellList_CellActivated;
         WorldspaceList.WorldspaceActivated += WorldspaceList_WorldspaceActivated;
         // Cancel any in-flight TerrainTextures stream when the control unloads (tab switch
         // or app shutdown). Without this, the async loop in StreamAndApplyTerrainTexturesAsync
@@ -511,6 +510,11 @@ public sealed partial class WorldMapControl : UserControl, IDisposable
     // --- Events ---
     /// <summary>Raised when the user requests inspection of a placed object (opens its detail panel).</summary>
     public event EventHandler<PlacedReference>? InspectObject;
+
+    /// <summary>Raised when a worldspace change or a deselection changes the inspection context.</summary>
+    public event EventHandler? InspectionContextChanged;
+    internal int InspectionWorldspaceIndex => WorldspaceComboBox.SelectedIndex;
+    internal CellRecord? InspectionInterior => _state.Mode == ViewMode.CellDetail && _state.SelectedCell is { IsInterior: true } cell ? cell : null;
 
     /// <summary>Raised when the user requests inspection of a cell.</summary>
     public event EventHandler<CellRecord>? InspectCell;
@@ -604,7 +608,7 @@ public sealed partial class WorldMapControl : UserControl, IDisposable
         }
 
         WorldspaceList.Populate(worldspaceRows);
-        HideWorldspaceBrowser();
+        DismissPicker();
         WorldspacesButton.Content = worldspaceRows.Count > 0
             ? $"Worldspaces ({worldspaceRows.Count})"
             : "Worldspaces";
@@ -693,26 +697,6 @@ public sealed partial class WorldMapControl : UserControl, IDisposable
         // Pure overlay toggle — no bitmap rebuild, just redraw the composite with/without the grid.
         _showCellGrid = CellGridCheckBox?.IsChecked == true;
         MapCanvas?.Invalidate();
-    }
-
-    private void SetCanvasMode(bool canvasVisible)
-    {
-        MapCanvas.Visibility = canvasVisible ? Visibility.Visible : Visibility.Collapsed;
-        LegendOverlay.Visibility = canvasVisible ? Visibility.Visible : Visibility.Collapsed;
-        // Cell-browser mode hides the whole settings filter stack (it configures the map canvas).
-        SettingsPanel.FiltersSection.Visibility = canvasVisible ? Visibility.Visible : Visibility.Collapsed;
-        CellBrowserPanel.Visibility = canvasVisible ? Visibility.Collapsed : Visibility.Visible;
-        // Layer-build status floats over the canvas; collapse it when we switch to the cell
-        // list so leftover warnings ("X produced no renderable data") don't overlap the list.
-        // It will be re-shown by the next build pipeline pass when canvas mode returns.
-        if (!canvasVisible) HideLayerBuildStatus();
-    }
-
-    private void ClearWorldspaceSelection()
-    {
-        _suppressNavEvents = true;
-        WorldspaceComboBox.SelectedIndex = -1;
-        _suppressNavEvents = false;
     }
 
     private void WaterCheckBox_Changed(object sender, RoutedEventArgs e)
@@ -814,7 +798,7 @@ public sealed partial class WorldMapControl : UserControl, IDisposable
         DisposeCellDetailBitmaps();
         WorldspaceComboBox.Items.Clear();
         WorldspaceList.Clear();
-        HideWorldspaceBrowser();
+        DismissPicker();
         WorldspacesButton.Content = "Worldspaces";
         WorldspacesButton.IsEnabled = false;
         // No world, nothing to zoom; the draw that would refresh them early-outs while _data is null.
@@ -966,24 +950,13 @@ public sealed partial class WorldMapControl : UserControl, IDisposable
     // Inner Types
     // ========================================================================
 
-    /// <summary>Top-level display mode of the world map (whole worldspace, a single cell, or a cell list).</summary>
     internal enum ViewMode
     {
         WorldOverview,
-        CellDetail,
-        CellBrowser
+        CellDetail
     }
 
-    /// <summary>Which set of cells the cell-browser lists.</summary>
-    internal enum BrowserMode
-    {
-        None,
-        Interiors,
-        AllCells
-    }
-
-    /// <summary>A captured world map navigation state used for back/forward history.</summary>
-    internal record WorldNavState(ViewMode Mode, BrowserMode Browser, int WorldspaceComboIndex, uint? CellFormId);
+    internal record WorldNavState(ViewMode Mode, int WorldspaceComboIndex, uint? CellFormId);
 
     private readonly record struct TerrainTextureViewportKey(
         int MinGx,

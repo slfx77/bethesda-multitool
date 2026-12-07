@@ -307,8 +307,7 @@ public sealed partial class WorldMapControl
     }
 
     /// <summary>
-    ///     Builds the game's icon set from installed archives. Unavailable entries use the catalog's
-    ///     type-specific colors and optional glyphs.
+    ///     Builds the game's icon set from installed archives and its fallback symbols.
     /// </summary>
     private void EnsureMarkerIconSet(ICanvasResourceCreator resourceCreator)
     {

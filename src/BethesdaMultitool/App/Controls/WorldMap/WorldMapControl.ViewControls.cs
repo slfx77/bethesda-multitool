@@ -173,6 +173,7 @@ public sealed partial class WorldMapControl
             // The water look follows the selected worldspace (CurrentWaterLook keys on it): each cell's own WATR
             // through the render cache, lit at the map's hour.
             ApplyWorldspaceSwitch();
+            InspectionContextChanged?.Invoke(this, EventArgs.Empty);
         }
     }
 
@@ -181,7 +182,7 @@ public sealed partial class WorldMapControl
         InvalidateWorldBitmap(keepCurrentBitmap: false);
         _worldHmMinX = _worldHmMaxY = _worldHmPixelWidth = _worldHmPixelHeight = 0;
         DisposeCellDetailBitmaps();
-        SetCanvasMode(true);
+        DismissPicker();
         // The export tab is persistent, so its cell rectangle / output-size readout has to follow the
         // active worldspace rather than being captured once when a modal opened.
         RefreshExportBounds();

@@ -42,7 +42,8 @@ another reference file (the table in CLAUDE.md lists them).
 #     mapped types as textures\interface\icons\world map\icon_map_*.ddx, 64 x 64. New Vegas (2010-8-22): the same 14
 #     members in Data\Fallout - Textures.bsa; the PC keeps them in Fallout - Textures2.bsa, which the console lacks.
 #     The console archive is a second candidate per source folder, the .ddx names follow each PC .dds name, and a
-#     type with no readable art keeps its glyph.
+#     New Vegas type with no readable art gets a square vector pictogram tinted to the selected map preset.
+#     Other games keep their type glyphs when art is missing.
 #   Morrowind Xbox BSA (2002 and GOTY): NAMELESS. When hashOffset == 8 x fileCount (87,632 = 8 x 10,954; GOTY 108,424 =
 #     8 x 13,553; a PC TES3 BSA has 12n + names there), the 8n hash table follows the records and data starts at 12 +
 #     16n, a non-ascending table or a record past EOF refused. Record i owns hash i (10,925 / 10,937 hashes are in the

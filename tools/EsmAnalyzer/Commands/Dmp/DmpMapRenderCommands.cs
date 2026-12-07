@@ -447,7 +447,7 @@ public static class DmpMapRenderCommands
         foreach (var m in layout.Markers)
         {
             var entry = MapMarkerCatalog.Resolve(art.Game, (int?)m.Type);
-            var iconPng = art.Get(entry.RawValue);
+            var iconPng = art.Get(entry);
 
             if (iconPng != null)
             {

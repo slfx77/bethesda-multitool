@@ -46,18 +46,22 @@ public sealed class WorldBrowserOverlayExclusivitySourceContractTests
     }
 
     [Fact]
-    public void TwoDMapCollapsesTheWorldspaceBrowserWhenEnteringCellBrowserMode()
+    public void TwoDPickersChangeSelectionOnlyWhenARowIsActivated()
     {
         var browser = SourceContract.ReadAppSource("WorldMapControl.CellBrowser.cs");
-
-        // 2D is deliberately one-directional: the cell list REPLACED the canvas here, so the worldspace
-        // browser legitimately overlays it and closing returns to the list rather than an empty canvas.
-        var enter = SourceContract.Extract(
-            browser, "private void EnterBrowserMode(BrowserMode browser)", "private void WorldspacesButton_Click");
-        SourceContract.AssertOrder(
-            enter,
-            "HideWorldspaceBrowser();",
-            "SetCanvasMode(false);");
+        var openAndClose = SourceContract.Extract(browser, "private async void InteriorsButton_Click", "private void WorldspaceList_WorldspaceActivated");
+        Assert.Contains("WorldspaceBrowserPanel.Visibility = Visibility.Visible;", openAndClose);
+        Assert.Contains("CellBrowserPanel.Visibility = Visibility.Visible;", openAndClose);
+        Assert.DoesNotContain("NotifyBeforeNavigate", openAndClose);
+        Assert.DoesNotContain("SelectedIndex =", openAndClose);
+        Assert.DoesNotContain("_state.", openAndClose);
+        Assert.DoesNotContain("InspectCell?.Invoke", openAndClose);
+        var list = SourceContract.ReadAppSource("CellListControl.xaml.cs");
+        Assert.DoesNotContain("CellListView_SelectionChanged", list);
+        Assert.Contains("if (generation != _sourceGeneration) return;", list);
+        Assert.Contains("if (generation != _filterGeneration) return;", list);
+        SourceContract.AssertOrder(browser, "private void CellList_CellActivated(", "DismissPicker(focus: true);",
+            "NavigateToCell(cell);", "InspectCell?.Invoke(this, cell);");
     }
 
     [Fact]

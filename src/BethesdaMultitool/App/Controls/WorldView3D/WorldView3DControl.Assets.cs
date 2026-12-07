@@ -160,6 +160,9 @@ public sealed partial class WorldView3DControl
 
     internal void ResetData()
     {
+        DismissPicker();
+        CellList.Clear();
+        WorldspaceList.Clear();
         UnbindAssetSources();
         BeginSceneSelection();
         RetireAssetPipelines();

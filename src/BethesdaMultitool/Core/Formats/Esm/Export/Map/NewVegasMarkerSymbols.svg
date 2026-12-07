@@ -1,0 +1,57 @@
+<svg xmlns="http://www.w3.org/2000/svg" width="1440" height="96" viewBox="0 0 360 24">
+  <!-- Includes Material Design Icons 7.4.47, Pictogrammers. See THIRD_PARTY_LICENSES.
+       One 24-unit tile per New Vegas TNAM value, starting with the inverted dash at zero.
+       Each silhouette is centered on its visible bounds within the tile.
+       Render at intrinsic size with resvg to regenerate NewVegasMarkerSymbols.png. -->
+  <mask id="cutouts" maskUnits="userSpaceOnUse" x="0" y="0" width="360" height="24">
+    <rect width="360" height="24" fill="white"/>
+    <!-- 0: None -->
+    <path id="undiscovered" fill-rule="evenodd" transform="matrix(1.05 0 0 1.05 -0.6 -0.6)"
+          d="M2 2H22V22H2Z M5 6.6L6.6 5L19 17.4L17.4 19Z"/>
+    <!-- 1: City -->
+    <path id="city" transform="matrix(0.9473684 0 0 0.9473684 24.63158 1.105263)"
+          d="M19,15H17V13H19M19,19H17V17H19M13,7H11V5H13M13,11H11V9H13M13,15H11V13H13M13,19H11V17H13M7,11H5V9H7M7,15H5V13H7M7,19H5V17H7M15,11V5L12,2L9,5V7H3V21H21V11H15Z"/>
+    <!-- 2: Settlement -->
+    <path id="home" transform="matrix(0.9 0 0 0.9 49.2 1.65)"
+          d="M10,20V14H14V20H19V12H22L12,3L2,12H5V20H10Z"/>
+    <!-- 3: Encampment -->
+    <path id="home-group" transform="matrix(0.8571429 0 0 0.8571429 73.28571 1.714286)"
+          d="M17,16H15V22H12V17H8V22H5V16H3L10,10L17,16M6,2L10,6H9V9H7V6H5V9H3V6H2L6,2M18,3L23,8H22V12H19V9H17V12H15.34L14,10.87V8H13L18,3Z"/>
+    <!-- 4: Natural landmark -->
+    <path id="terrain" transform="matrix(0.8181818 0 0 0.8181818 98.18182 2.181818)"
+          d="M14,6L10.25,11L13.1,14.8L11.5,16C9.81,13.75 7,10 7,10L1,18H23L14,6Z"/>
+    <!-- 5: Cave -->
+    <path id="cave-mouth" fill-rule="evenodd" transform="matrix(0.8181818 0 0 0.8181818 122.1818 3)"
+          d="M1 20L3 14L5 12.5L6.8 8L9 8.8L12 2L14.5 3.8L16.3 8.8L18.1 7.5L21.1 13L23 20H16.2L15.1 15.7L12.8 12.9L10.4 14.2L8.8 17.4L8.3 20Z"/>
+    <!-- 6: Factory -->
+    <path id="factory" transform="matrix(0.9 0 0 0.9 145.2 1.2)"
+          d="M4,18V20H8V18H4M4,14V16H14V14H4M10,18V20H14V18H10M16,14V16H20V14H16M16,18V20H20V18H16M2,22V8L7,12V8L12,12V8L17,12L18,2H21L22,12V22H2Z"/>
+    <!-- 7: Monument -->
+    <path id="bank" transform="matrix(0.8571429 0 0 0.8571429 170.1429 2.142857)"
+          d="M11.5,1L2,6V8H21V6M16,10V17H19V10M2,22H21V19H2M10,10V17H13V10M4,10V17H7V10H4Z"/>
+    <!-- 8: Military -->
+    <path id="star-circle-outline" transform="matrix(0.9 0 0 0.9 193.2 1.2)"
+          d="M8.58,17.25L9.5,13.36L6.5,10.78L10.45,10.41L12,6.8L13.55,10.45L17.5,10.78L14.5,13.36L15.42,17.25L12,15.19L8.58,17.25M12,2A10,10 0 0,1 22,12A10,10 0 0,1 12,22A10,10 0 0,1 2,12A10,10 0 0,1 12,2M12,4A8,8 0 0,0 4,12A8,8 0 0,0 12,20A8,8 0 0,0 20,12A8,8 0 0,0 12,4Z"/>
+    <!-- 9: Office -->
+    <path id="office-building" fill-rule="evenodd" transform="translate(216)"
+          d="M4 3H20V21H14V17H10V21H4Z M6 6H10V10H6Z M14 6H18V10H14Z M6 12H10V15H6Z M14 12H18V15H14Z"/>
+    <!-- 10: Town ruins -->
+    <g id="ruined-house" transform="matrix(0.875576 0 0 0.875576 241.6244 1.0553)">
+      <path fill-rule="evenodd" d="M1 21V7.7L3 8.4L5.1 5.4L6.7 6.9L8.7 6.2V13.6L7.3 15.1V21Z M3 9.4H6.7V13.5H3Z"/>
+      <path d="M1 21V19.2H9.1L5.6 13.5L6.5 11.8L10.7 12.5L12.1 13.9L8.6 13.3L11.1 16.5L15.2 12.6L13.5 13L14.4 11.7L17.8 10.7L18.4 12.3L16.5 14.3V16.6L14.8 17.4V16.1L12.8 19.2H17.5V16.2L19.2 14.7V5.5L21.4 4V12.9L22.7 14.3L21.6 15.3V21Z"/>
+    </g>
+    <!-- 11: Urban ruins -->
+    <path id="collapsed-city" fill-rule="evenodd" transform="matrix(0.95 0 0 0.95 264.6 0.125)"
+          d="M2 21V10H5L6 11.6L8 10.2V13H9V4L12 7L14.4 5.5L14 11.5L12.7 14.5L15.5 13.4V17.8L18.2 11.4L22 12.9L19.2 21Z M4 14V16H6V14Z M4 17.4V19.3H6V17.4Z M10.4 9.8V11.8H12V9.8Z M10.4 16.1V19.3H12V16.1Z M17.5 17.4L17 19.1L18.5 19.6L19 17.9Z"/>
+    <!-- 12: Sewer ruins -->
+    <path id="hinged-grate" fill-rule="evenodd" transform="matrix(0.8675591 0 0 0.8675591 289.7192 1.588701)"
+          d="M12.8 2A10 10 0 1 1 3.2 14.8H.9V9.2H3.2A10 10 0 0 1 12.8 2Z M6 11Q6.2 8.3 8.5 6.5V11Z M10.7 11V5.4Q12.8 4.6 14.9 5.4V11Z M17.1 11V6.5Q19.4 8.3 19.6 11Z M6 13H8.5V17.5Q6.2 15.7 6 13Z M10.7 13H14.9V18.6Q12.8 19.4 10.7 18.6Z M17.1 13H19.6Q19.4 15.7 17.1 17.5Z"/>
+    <!-- 13: Metro -->
+    <path id="alpha-m-circle-outline" transform="matrix(0.9 0 0 0.9 313.2 1.2)"
+          d="M9,7H15A2,2 0 0,1 17,9V17H15V9H13V16H11V9H9V17H7V9A2,2 0 0,1 9,7M12,2A10,10 0 0,1 22,12A10,10 0 0,1 12,22A10,10 0 0,1 2,12A10,10 0 0,1 12,2M12,4A8,8 0 0,0 4,12A8,8 0 0,0 12,20A8,8 0 0,0 20,12A8,8 0 0,0 12,4Z"/>
+    <!-- 14: Vault -->
+    <path id="cog" transform="matrix(0.9 0 0 0.9 337.202 1.2)"
+          d="M12,15.5A3.5,3.5 0 0,1 8.5,12A3.5,3.5 0 0,1 12,8.5A3.5,3.5 0 0,1 15.5,12A3.5,3.5 0 0,1 12,15.5M19.43,12.97C19.47,12.65 19.5,12.33 19.5,12C19.5,11.67 19.47,11.34 19.43,11L21.54,9.37C21.73,9.22 21.78,8.95 21.66,8.73L19.66,5.27C19.54,5.05 19.27,4.96 19.05,5.05L16.56,6.05C16.04,5.66 15.5,5.32 14.87,5.07L14.5,2.42C14.46,2.18 14.25,2 14,2H10C9.75,2 9.54,2.18 9.5,2.42L9.13,5.07C8.5,5.32 7.96,5.66 7.44,6.05L4.95,5.05C4.73,4.96 4.46,5.05 4.34,5.27L2.34,8.73C2.21,8.95 2.27,9.22 2.46,9.37L4.57,11C4.53,11.34 4.5,11.67 4.5,12C4.5,12.33 4.53,12.65 4.57,12.97L2.46,14.63C2.27,14.78 2.21,15.05 2.34,15.27L4.34,18.73C4.46,18.95 4.73,19.03 4.95,18.95L7.44,17.94C7.96,18.34 8.5,18.68 9.13,18.93L9.5,21.58C9.54,21.82 9.75,22 10,22H14C14.25,22 14.46,21.82 14.5,21.58L14.87,18.93C15.5,18.67 16.04,18.34 16.56,17.94L19.05,18.95C19.27,19.03 19.54,18.95 19.66,18.73L21.66,15.27C21.78,15.05 21.73,14.78 21.54,14.63L19.43,12.97Z"/>
+  </mask>
+  <rect width="360" height="24" fill="white" mask="url(#cutouts)"/>
+</svg>

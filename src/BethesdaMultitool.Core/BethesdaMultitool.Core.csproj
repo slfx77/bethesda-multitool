@@ -51,6 +51,8 @@
     <EmbeddedResource Include="..\BethesdaMultitool\Strings\en-US\Resources.resw"
                       LogicalName="BethesdaMultitool.Localization.en-US.resw" WithCulture="false" />
     <EmbeddedResource Include="..\BethesdaMultitool\Core\Formats\Nif\nif.xml" LogicalName="BethesdaMultitool.nif.xml" />
+    <EmbeddedResource Include="..\BethesdaMultitool\Core\Formats\Esm\Export\Map\NewVegasMarkerSymbols.png"
+                      LogicalName="BethesdaMultitool.NewVegasMarkerSymbols.png" />
     <EmbeddedResource Include="..\BethesdaMultitool\Core\Formats\Esm\Runtime\pdb_layouts.json"
                       LogicalName="BethesdaMultitool.pdb_layouts.json" />
     <EmbeddedResource Include="..\BethesdaMultitool\Core\Formats\Esm\Export\Resources\comparison-renderer.js"

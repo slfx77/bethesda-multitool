@@ -25,6 +25,14 @@ public sealed partial class WorldView3DControl
     private int? _yieldingWorldspaceGeneration;
     private int? _preparedExteriorIndex;
 
+    internal void NavigateToWorldspace(int index)
+    {
+        if (index < 0 || index >= WorldspaceComboBox.Items.Count) return;
+        HideInteriorBrowser();
+        HideWorldspaceBrowser();
+        WorldspaceComboBox.SelectedIndex = index;
+    }
+
     private async void WorldspaceComboBox_SelectionChanged(object sender, SelectionChangedEventArgs e)
     {
         if (_suppressWorldspaceSelectionEvent || _data is null) return;
@@ -42,6 +50,7 @@ public sealed partial class WorldView3DControl
         try
         {
             _selectedInterior = null;
+            InspectionContextChanged?.Invoke(this, EventArgs.Empty);
             HideInteriorBrowser();
             ShowStatus("Loading worldspace…");
             await System.Threading.Tasks.Task.Yield();
@@ -579,7 +588,7 @@ public sealed partial class WorldView3DControl
         CellList.FocusSearch();
     }
 
-    private void CellBrowserCloseButton_Click(object sender, RoutedEventArgs e) => HideInteriorBrowser();
+    private void CellBrowserCloseButton_Click(object sender, RoutedEventArgs e) => DismissPicker(focus: true);
 
     private void HideInteriorBrowser() => CellBrowserPanel.Visibility = Microsoft.UI.Xaml.Visibility.Collapsed;
 
@@ -600,8 +609,18 @@ public sealed partial class WorldView3DControl
         WorldspaceList.FocusSearch();
     }
 
-    private void WorldspaceBrowserCloseButton_Click(object sender, RoutedEventArgs e) =>
+    private void WorldspaceBrowserCloseButton_Click(object sender, RoutedEventArgs e) => DismissPicker(focus: true);
+
+    internal bool DismissPicker(bool focus = false)
+    {
+        if (CellBrowserPanel.Visibility != Visibility.Visible && WorldspaceBrowserPanel.Visibility != Visibility.Visible)
+            return false;
+        HideInteriorBrowser();
         HideWorldspaceBrowser();
+        CellList.Clear();
+        if (focus) RenderPanel.Focus(FocusState.Programmatic);
+        return true;
+    }
 
     private void HideWorldspaceBrowser() =>
         WorldspaceBrowserPanel.Visibility = Microsoft.UI.Xaml.Visibility.Collapsed;
@@ -613,7 +632,8 @@ public sealed partial class WorldView3DControl
     /// </summary>
     private void WorldspaceList_WorldspaceActivated(object? sender, int comboIndex)
     {
-        HideWorldspaceBrowser();
+        if (WorldspaceBrowserPanel.Visibility != Visibility.Visible) return;
+        DismissPicker(focus: true);
         if (comboIndex < 0 || comboIndex >= WorldspaceComboBox.Items.Count) return;
         // Re-picking the active worldspace is a no-op for the combo (SelectionChanged won't fire), which
         // is the right outcome: the user is already there. No HideStatus() after this: the
@@ -632,7 +652,8 @@ public sealed partial class WorldView3DControl
     /// </summary>
     private void CellList_CellActivated(object? sender, CellRecord cell)
     {
-        HideInteriorBrowser();
+        if (CellBrowserPanel.Visibility != Visibility.Visible) return;
+        DismissPicker(focus: true);
         NavigateToCell(cell);
         SelectObject(null);
         InspectCell?.Invoke(this, cell);
@@ -778,7 +799,7 @@ public sealed partial class WorldView3DControl
         if (_data is null) return false;
 
         // Already on the requested exterior worldspace (and not in interior mode)?
-        if (_selectedInterior is null && GetSelectedWorldspaceFormId(_data) == worldspaceFormId)
+        if (_yieldingWorldspaceGeneration is null && _selectedInterior is null && GetSelectedWorldspaceFormId(_data) == worldspaceFormId)
         {
             return true;
         }

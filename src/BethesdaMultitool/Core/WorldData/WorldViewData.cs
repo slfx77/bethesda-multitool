@@ -172,6 +172,13 @@ internal sealed partial class WorldViewData
     /// <summary>Exterior cells with grid coordinates that aren't linked to any worldspace (common in DMP files).</summary>
     public required List<CellRecord> UnlinkedExteriorCells { get; init; }
 
+    /// <summary>Maps an exterior cell to its picker entry, including captured cells whose parent is missing.</summary>
+    internal int ExteriorWorldspaceIndex(CellRecord cell)
+    {
+        if (UnlinkedExteriorCells.Exists(c => c.FormId == cell.FormId)) return Worldspaces.Count;
+        return Worldspaces.FindIndex(w => w.FormId == cell.WorldspaceFormId);
+    }
+
     /// <summary>Map markers not assigned to any worldspace (common in DMP files).</summary>
     public required List<PlacedReference> UnlinkedMapMarkers { get; init; }
 

@@ -42,8 +42,7 @@
               SelectionMode="Single"
               IsItemClickEnabled="True"
               AutomationProperties.Name="Cells"
-              ItemClick="CellListView_ItemClick"
-              SelectionChanged="CellListView_SelectionChanged">
+              ItemClick="CellListView_ItemClick">
       <ListView.ItemsPanel>
         <ItemsPanelTemplate>
           <ItemsStackPanel />

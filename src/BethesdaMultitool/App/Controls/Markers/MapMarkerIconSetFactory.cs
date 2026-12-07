@@ -7,7 +7,7 @@ namespace BethesdaMultitool;
 
 /// <summary>
 ///     Resolves marker art from the primary source directory, then load-order paths, then configured
-///     asset directories in their listed order. Each marker with missing art uses its catalog fallback.
+///     asset directories in their listed order. Each marker with missing art uses its game's fallback.
 /// </summary>
 internal static class MapMarkerIconSetFactory
 {

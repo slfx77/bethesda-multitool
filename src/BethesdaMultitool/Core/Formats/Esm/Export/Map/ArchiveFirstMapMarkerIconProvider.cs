@@ -11,7 +11,7 @@ internal enum MapMarkerIconPayloadFormat
     Png
 }
 
-/// <summary>Encoded marker bytes from an installed game archive.</summary>
+/// <summary>Encoded marker art ready for a map renderer to materialize.</summary>
 internal sealed record MapMarkerIconPayload(byte[] Bytes, MapMarkerIconPayloadFormat Format);
 
 /// <summary>
@@ -256,6 +256,32 @@ internal sealed class ArchiveFirstMapMarkerIconProvider : IDisposable
     }
 
     internal string? ArchivePath { get; }
+
+    /// <summary>Builds the display set once per map, preferring each source's readable art in turn.</summary>
+    internal Dictionary<int, TResult> LoadMapIcons<TResult>(
+        Func<MapMarkerIconPayload, TResult?> materialize, out int archiveCount) where TResult : class
+    {
+        var icons = new Dictionary<int, TResult>();
+        archiveCount = 0;
+        foreach (var entry in MapMarkerCatalog.For(game))
+        {
+            var icon = Resolve(entry, materialize);
+            if (icon is not null)
+            {
+                archiveCount++;
+            }
+            else if (game == BethesdaGame.FalloutNewVegas)
+            {
+                icon = materialize(NewVegasMarkerSymbols.Get(entry.RawValue));
+            }
+
+            if (icon is not null)
+            {
+                icons.Add(entry.RawValue, icon);
+            }
+        }
+        return icons;
+    }
 
     public void Dispose()
     {

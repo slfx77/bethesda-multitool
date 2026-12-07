@@ -89,6 +89,11 @@ public sealed partial class WorldMapControl
             var overlayMeshes = overlayProvider?.CanRenderTopDown == true;
             var terrainShowWater = req.IncludeWater && !overlayMeshes;
 
+            if (_state.FilteredMarkers.Count > 0 && !hiddenCategories.Contains(PlacedObjectCategory.MapMarker))
+            {
+                EnsureMarkerIconSet(MapCanvas);
+            }
+
             // Texture layer decodes per-tile; other layers build their single (small) 33-px/cell bitmap
             // once and reuse it for every tile (Win2D clips it to each tile's bounds).
             var sharedDataPrepStarted = exportTrace?.StartTiming() ?? 0;

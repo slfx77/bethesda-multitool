@@ -8,11 +8,11 @@ using Windows.Graphics.DirectX;
 namespace BethesdaMultitool;
 
 /// <summary>
-///     Renders installed DDS and Scaleform marker art. The map uses its type glyph for any missing icon.
+///     Renders installed marker art and the square vector substitutes for New Vegas.
 /// </summary>
 internal sealed class ArchiveFirstMarkerIconSet : IMapMarkerIconSet
 {
-    private readonly Dictionary<int, CanvasBitmap> _icons = new();
+    private readonly Dictionary<int, CanvasBitmap> _icons;
 
     internal ArchiveFirstMarkerIconSet(
         BethesdaGame game,
@@ -23,15 +23,9 @@ internal sealed class ArchiveFirstMarkerIconSet : IMapMarkerIconSet
         RequiresTinting = GameProfiles.For(game).MarkersAreTinted;
 
         using var provider = new ArchiveFirstMapMarkerIconProvider(game, dataSourcePaths);
-        var catalog = MapMarkerCatalog.For(game);
-        foreach (var entry in catalog)
-        {
-            if (provider.Resolve(entry, payload => TryCreateBitmap(game, resourceCreator, payload)) is { } bitmap)
-                _icons[entry.RawValue] = bitmap;
-        }
-
-        Logger.Instance.Info("Map marker icons {0}: {1} from {2}, {3} using type glyphs.",
-            game, _icons.Count, provider.ArchivePath ?? "no installed archive", catalog.Count - _icons.Count);
+        _icons = provider.LoadMapIcons(payload => TryCreateBitmap(game, resourceCreator, payload), out var fromArchive);
+        Logger.Instance.Info("Map marker icons {0}: {1} from {2}, {3} using fallback symbols.",
+            game, fromArchive, provider.ArchivePath ?? "no installed archive", MapMarkerCatalog.For(game).Count - fromArchive);
     }
 
     public BethesdaGame Game { get; }
