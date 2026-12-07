@@ -69,7 +69,7 @@ public sealed class ShadowkeyMenuRecordsRetailTests
     ];
 
     /// <summary>The fields whose whole text is the record's own wording.</summary>
-    private static readonly string[] OwnFields = ["Summary", "Basis", "Reading", "Notes", "NamedByNothing"];
+    private static readonly string[] OwnFields = ["Summary", "Basis", "Notes", "NamedByNothing"];
 
     /// <summary>The fields the budgets cut.</summary>
     private static readonly string[] CutFields = ["Lines", "Conditions", "Items"];
@@ -300,7 +300,7 @@ public sealed class ShadowkeyMenuRecordsRetailTests
         Assert.Equal(38, menus.Count(static r => Basis(r).Contains("calls ", StringComparison.Ordinal) ||
                                                  Basis(r).Contains("has a member named OnDisplay", StringComparison.Ordinal)));
         var noItem = menus
-            .Where(static r => ((string)r.Fields["Summary"]!).StartsWith("BMT's reading: no member adds an item;",
+            .Where(static r => ((string)r.Fields["Summary"]!).StartsWith("no member adds an item;",
                 StringComparison.Ordinal))
             .Select(KeyOf)
             .Order(StringComparer.Ordinal);
@@ -455,7 +455,7 @@ public sealed class ShadowkeyMenuRecordsRetailTests
     /// <summary>
     ///     almatheaconvo.s's whole record: FULL (string 3985 summarized: 59 characters and an ellipsis), Script, Summary,
     ///     Basis (one OpenMenu names it, no CreateMenu or SetPrevMenu: review-r13.txt lines 56 and 233), Lines, Conditions,
-    ///     Items, CallsByName, no Notes, Reading starting with the sentence. Catches: ids off by one; an else paired with
+    ///     Items, CallsByName, no Notes, no Reading. Catches: ids off by one; an else paired with
     ///     the wrong if; head calls missing from CallsByName; a ClearMenu counted as an entry.
     /// </summary>
     [Fact]
@@ -465,15 +465,14 @@ public sealed class ShadowkeyMenuRecordsRetailTests
 
         Assert.Equal("It feels as if a great burden has been lifted from our shou" + (char)0x2026, record.FullName);
         Assert.Equal("almatheaconvo.s", record.Fields["Script"]);
-        Assert.Equal("BMT's reading: 5 pages, 11 variants, 37 items, 4 effects; 1 other member", record.Fields["Summary"]);
+        Assert.Equal("5 pages, 11 variants, 37 items, 4 effects; 1 other member", record.Fields["Summary"]);
         Assert.Equal("adds items; named by a script (OpenMenu)", record.Fields["Basis"]);
         Assert.Equal(AlmatheaLines, Lines(record, "Lines"));
         Assert.Equal(AlmatheaConditions, Lines(record, "Conditions"));
         Assert.Equal(AlmatheaItems, Lines(record, "Items"));
         Assert.Equal("AddStaticItem 24, AddMenuItem 13, GetPlayer 10, ClearMenu 9, Quit 1", record.Fields["CallsByName"]);
         Assert.False(record.Fields.ContainsKey("Notes"));
-        Assert.StartsWith("BMT's reading of the script's text, not of the game's program.",
-            (string)record.Fields["Reading"]!, StringComparison.Ordinal);
+        Assert.False(record.Fields.ContainsKey("Reading"));
     }
 
     /// <summary>
@@ -487,7 +486,7 @@ public sealed class ShadowkeyMenuRecordsRetailTests
         var record = ByEditorId(Menus(Populate()), "lootmenu_s_Menu");
 
         Assert.Equal("Select item to Pickup", record.FullName);
-        Assert.Equal("BMT's reading: 1 page, 1 variant, 5 items, 2 effects; 4 other members", record.Fields["Summary"]);
+        Assert.Equal("1 page, 1 variant, 5 items, 2 effects; 4 other members", record.Fields["Summary"]);
         Assert.Equal(LootmenuLines, Lines(record, "Lines"));
     }
 
@@ -553,7 +552,7 @@ public sealed class ShadowkeyMenuRecordsRetailTests
     }
 
     /// <summary>
-    ///     Over every menu record, the fields Summary, Basis, Reading, Notes and NamedByNothing whole, and the glue of
+    ///     Over every menu record, the fields Summary, Basis, Notes and NamedByNothing whole, and the glue of
     ///     every Lines line (<see cref="ShadowkeyMenuRecordsTests.Glue" />), hold none of the forbidden words or phrases
     ///     (the design's section 4). Catches: a record's own wording that names a kind the scripts do not hold.
     /// </summary>

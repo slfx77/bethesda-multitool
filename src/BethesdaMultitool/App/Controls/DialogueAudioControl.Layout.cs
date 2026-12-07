@@ -69,10 +69,15 @@ public sealed partial class DialogueAudioControl
         _playbackScroller.MaxHeight = hostBoundsHeight ? double.PositiveInfinity : StackedMaxHeight;
     }
 
-    /// <summary>Anchors classic lines and shows the fields their game adapter can supply.</summary>
-    private void SetClassicLineLayout(bool classic)
+    /// <summary>
+    ///     Shows the fields the line's voice source has, as Core's <see cref="Core.Ui.DialogueAudioFields" /> lists
+    ///     them for every game, and anchors a classic line's box at the top.
+    /// </summary>
+    /// <param name="source">How the selected line's voice is found.</param>
+    private void SetLineLayout(Core.Ui.DialogueVoiceSource source)
     {
-        if (classic)
+        var fields = Core.Ui.DialogueAudioFields.For(source);
+        if (fields.AnchoredTop)
         {
             _expander.VerticalAlignment = VerticalAlignment.Top;
         }
@@ -81,16 +86,21 @@ public sealed partial class DialogueAudioControl
             _expander.ClearValue(FrameworkElement.VerticalAlignmentProperty);
         }
 
-        var pluginFields = classic ? Visibility.Collapsed : Visibility.Visible;
-        _plugin.Visibility = pluginFields;
-        _voice.Visibility = pluginFields;
-        _resolve.Visibility = pluginFields;
-        _matches.Visibility = pluginFields;
-        _inspectLip.Visibility = pluginFields;
-        _speakers.Visibility = pluginFields;
-        _speechStatus.Visibility = pluginFields;
-        _identityText.Visibility = classic ? Visibility.Collapsed : Visibility.Visible;
+        var pluginLookup = ShownWhen(fields.PluginLookup);
+        _plugin.Visibility = pluginLookup;
+        _voice.Visibility = pluginLookup;
+        _resolve.Visibility = pluginLookup;
+        _matches.Visibility = pluginLookup;
+        _inspectLip.Visibility = pluginLookup;
+        _speakers.Visibility = ShownWhen(fields.SpeakerChoice);
+        _speechStatus.Visibility = ShownWhen(fields.SpeechStatus);
+        _identityText.Visibility = ShownWhen(fields.Identity);
         _status.Visibility = Visibility.Visible;
+    }
+
+    private static Visibility ShownWhen(bool shown)
+    {
+        return shown ? Visibility.Visible : Visibility.Collapsed;
     }
 
     /// <summary>Exposes required source corrections or errors without moving keyboard focus.</summary>

@@ -781,6 +781,7 @@
                             Grid.Row="2"
                             live:RuntimeLocalization.Uid="Dialogue_ConversationList"
                             AutomationProperties.AutomationId="Dialogue.ConversationList"
+                            ItemContainerStyle="{StaticResource DialogueResponseItemStyle}"
                             SelectionMode="Single"
                             SingleSelectionFollowsFocus="True"
                             IsItemClickEnabled="False"

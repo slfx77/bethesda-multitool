@@ -24,13 +24,9 @@ public sealed class ShadowkeyMenuOpenersTests : IDisposable
     private const string NoOpening = "no opening call in this install's scripts";
 
     private const string NamedByNothing =
-        "no script of this install names it in OpenMenu, CreateMenu or SetPrevMenu; whether the program opens it by name is not read; Back target unknown (stored path unknown)";
+        "no script of this install names it in OpenMenu, CreateMenu or SetPrevMenu";
 
-    private const string Unnamed = " (an entity keeps string 14 \"Unnamed\" when Init sets no name)";
-
-    /// <summary>The two sentences on script names and on SetUseText and SetName in every menu record's Reading.</summary>
-    private const string ReadingAdded =
-        " Source references use BMT's normalized script index. The retail loader appends .s to the decoded spelling. A file in the install is evidence for a possible opening. An ordinary Back press can be consumed by the widget; otherwise the menu requests its stored filename's stem plus Back with no arguments. A SetUseText text in quotes is the stringtable.eng entry of its integer, read as a 0-based id in the same way; a SetName integer is a 0-based stringtable.eng id by the program reading.";
+    private const string Unnamed = " (default name: string 14 \"Unnamed\")";
 
     /// <summary>talk.s's OpenedBy in <see cref="EachOpeningCallIsOneLineWithItsCallerFacts" />, by caller then line.</summary>
     private static readonly string[] TalkOpenedBy =
@@ -38,7 +34,7 @@ public sealed class ShadowkeyMenuOpenersTests : IDisposable
         "alpha.s, EnterZone line 6 (GetPlayer().OpenMenu): zone alpha's root script; loaded by no row; within if (s = \"door\")",
         "menu.s, Go line 2: has a menu record; loaded by no row",
         "npc.s, OnUse line 3: loaded by 2 rows",
-        "odd.s, M line 1: loaded by no row; within an unstructured member (see its script record)",
+        "odd.s, M line 1: loaded by no row; within an unstructured member",
         "x.s, OnKilled line 3: loaded by no row"
     ];
 
@@ -48,7 +44,7 @@ public sealed class ShadowkeyMenuOpenersTests : IDisposable
 
     /// <summary>talk_s_Menu's fields there, in order: Openers after Basis, the naming fields after Lines.</summary>
     private static readonly string[] TalkFieldOrder =
-        ["Script", "Summary", "Basis", "Openers", "Lines", "OpenedBy", "OpenerNames", "Where", "Items", "CallsByName", "Reading"];
+        ["Script", "Summary", "Basis", "Openers", "Lines", "OpenedBy", "OpenerNames", "Where", "Items", "CallsByName"];
 
     /// <summary>The Where of <see cref="WhereCountsRowsByZoneAndKind" />.</summary>
     private static readonly string[] ZoneKindLines =
@@ -127,7 +123,7 @@ public sealed class ShadowkeyMenuOpenersTests : IDisposable
 
         var talk = Menu(records, "talk_s_Menu");
         Assert.Equal(TalkOpenedBy, Lines(talk, "OpenedBy").Select(SourceFacts));
-        Assert.Equal("5 opening calls in 5 scripts (see OpenedBy)", talk.Fields["Openers"]);
+        Assert.Equal("5 opening calls in 5 scripts", talk.Fields["Openers"]);
         Assert.Equal(TalkOpenerNames, Lines(talk, "OpenerNames"));
         Assert.Equal("alpha: 2 rows (entity kind 2)", talk.Fields["Where"]);
         Assert.Equal(TalkFieldOrder, talk.Fields.Keys);
@@ -160,7 +156,7 @@ public sealed class ShadowkeyMenuOpenersTests : IDisposable
 
         Assert.Equal(ZoneKindLines, Lines(talk, "Where"));
         Assert.Equal(TwoCallsOfOneOpener, Lines(talk, "OpenedBy").Select(SourceFacts));
-        Assert.Equal("2 opening calls in 1 script (see OpenedBy)", talk.Fields["Openers"]);
+        Assert.Equal("2 opening calls in 1 script", talk.Fields["Openers"]);
     }
 
     /// <summary>
@@ -257,7 +253,7 @@ public sealed class ShadowkeyMenuOpenersTests : IDisposable
         var names = Lines(talk, "OpenerNames");
         Assert.Equal(257, names.Length);
         Assert.Equal("... and 44 more", names[256]);
-        Assert.Equal("300 opening calls in 300 scripts (see OpenedBy)", talk.Fields["Openers"]);
+        Assert.Equal("300 opening calls in 300 scripts", talk.Fields["Openers"]);
 
         var talk2 = Lines(Menu(records, "talk2_s_Menu"), "OpenedBy");
         Assert.Equal(256, talk2.Length);
@@ -279,7 +275,7 @@ public sealed class ShadowkeyMenuOpenersTests : IDisposable
 
         var talk = Menu(Populate(), "talk_s_Menu");
 
-        Assert.Equal("3 opening calls in 1 script (see OpenedBy)", talk.Fields["Openers"]);
+        Assert.Equal("3 opening calls in 1 script", talk.Fields["Openers"]);
         Assert.Equal(ThreeCallsOfOneScript, Lines(talk, "OpenedBy").Select(SourceFacts));
         Assert.Equal("one.s: no Init", talk.Fields["OpenerNames"]);
     }
@@ -327,7 +323,7 @@ public sealed class ShadowkeyMenuOpenersTests : IDisposable
 
         var talk = Menu(records, "talk_s_Menu");
         Assert.Equal(
-            "blan.s line 4: OpenMenu in tokens BMT's reader skipped (see that script's Skipped)",
+            "blan.s line 4: OpenMenu in skipped tokens",
             talk.Fields["NamedInSkippedTokens"]);
         Assert.False(talk.Fields.ContainsKey("OpenedBy"));
         Assert.False(talk.Fields.ContainsKey("NamedByNothing"));
@@ -375,13 +371,13 @@ public sealed class ShadowkeyMenuOpenersTests : IDisposable
         Assert.Contains("""requested "Dir\First.Page.s.s" (install file "Dir\First.Page.s.s")""", opened, StringComparison.Ordinal);
         Assert.Contains("""Back requests "FirstBack" (script member, line 2)""", opened, StringComparison.Ordinal);
         Assert.DoesNotContain("MenuBack", opened, StringComparison.Ordinal);
-        Assert.Contains("widget", (string)page.Fields["Reading"]!, StringComparison.Ordinal);
+        Assert.False(page.Fields.ContainsKey("Reading"));
         var actual = records.Single(record => record.RecordType == "SMNU" &&
             Equals(record.Fields["Script"], @"Dir\First.Page.s.s"));
-        Assert.StartsWith("no OpenMenu call targets this file by the source-reference rule", (string)actual.Fields["Openers"]!, StringComparison.Ordinal);
+        Assert.StartsWith("no OpenMenu call targets this file by its source reference\n", (string)actual.Fields["Openers"]!, StringComparison.Ordinal);
         Assert.Contains("Loader spelling from first.s", (string)actual.Fields["Openers"]!, StringComparison.Ordinal);
         Assert.False(actual.Fields.ContainsKey("OpenedBy"));
-        Assert.Contains("source-reference rule", (string)actual.Fields["NamedByNothing"]!, StringComparison.Ordinal);
+        Assert.Equal("no naming call targets it by its source reference", actual.Fields["NamedByNothing"]);
     }
 
     [Fact]
@@ -399,8 +395,11 @@ public sealed class ShadowkeyMenuOpenersTests : IDisposable
         var two = Lines(Menu(records, "two_s_Menu"), "OpenedBy");
         Assert.Contains(two, line => line.Contains("menu open; Init(), then OnDisplay(); null opener", StringComparison.Ordinal) &&
             line.Contains("first declaration has no kept method, line 1", StringComparison.Ordinal));
-        Assert.Contains(two, line => line.Contains("source call only; receiver route unproven", StringComparison.Ordinal) &&
-            line.Contains("Back target unknown", StringComparison.Ordinal));
+        // shadow.s calls from a later declaration of Init: the line states the requested file, no opener, no Back member.
+        Assert.Contains(two, line => line.StartsWith("shadow.s, ", StringComparison.Ordinal) &&
+            line.Contains("; requested ", StringComparison.Ordinal) &&
+            !line.Contains("opener", StringComparison.Ordinal) && !line.Contains("Back requests", StringComparison.Ordinal));
+        Assert.All(two, line => Assert.DoesNotContain("unproven", line, StringComparison.Ordinal));
         Assert.Contains("existing screen selected on a hit", (string)Menu(records, "existing_s_Menu").Fields["OpenedBy"]!,
             StringComparison.Ordinal);
         var registered = (string)Menu(records, "screen_s_Menu").Fields["AlsoNamedBy"]!;
@@ -418,8 +417,8 @@ public sealed class ShadowkeyMenuOpenersTests : IDisposable
 
     /// <summary>
     ///     A menu script no call names: NamedByNothing states it, in words that claim nothing of the program, and Openers
-    ///     says no opening call; the Reading holds the two sentences on names and on SetUseText and SetName (later
-    ///     sentences may follow them). Catches: "never opened"; NamedByNothing left out; the Reading not extended.
+    ///     says no opening call; the record has no Reading field. Catches: "never opened"; NamedByNothing left out; a
+    ///     sentence on how the record was read.
     /// </summary>
     [Fact]
     public void NamedByNothingIsAFact()
@@ -434,7 +433,7 @@ public sealed class ShadowkeyMenuOpenersTests : IDisposable
         Assert.Empty(ShadowkeyMenuRecordsTests.ForbiddenWordsIn(NamedByNothing));
         Assert.Equal(NoOpening, talk.Fields["Openers"]);
         Assert.False(talk.Fields.ContainsKey("OpenedBy"));
-        Assert.Contains(ReadingAdded, (string)talk.Fields["Reading"]!, StringComparison.Ordinal);
+        Assert.False(talk.Fields.ContainsKey("Reading"));
     }
 
     private List<GenericEsmRecord> Populate()
