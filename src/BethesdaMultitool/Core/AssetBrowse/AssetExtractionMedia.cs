@@ -11,7 +11,8 @@ using MeltySynth;
 
 namespace BethesdaMultitool.Core.AssetBrowse;
 
-internal static partial class AssetSelectionExtraction
+/// <summary>Writes the audio and video outputs of an extraction: MIDI or rendered sequences, encoded sound, and MP4 or GIF clips.</summary>
+internal static class AssetExtractionMedia
 {
     private static async Task EncodeAsync(string arguments, string destination, CancellationToken token)
     {
@@ -21,7 +22,7 @@ internal static partial class AssetSelectionExtraction
         if (!result.Success) throw new InvalidDataException(result.ErrorMessage);
     }
 
-    private static async Task WriteAudioAsync(AssetBrowseSession session, AssetNode node, AssetExtractionOptions options,
+    internal static async Task WriteAudioAsync(AssetBrowseSession session, AssetNode node, AssetExtractionOptions options,
         byte[] data, string temp, string output, string stem, CancellationToken token)
     {
         var format = options.Audio!;
@@ -106,7 +107,7 @@ internal static partial class AssetSelectionExtraction
         }
     }
 
-    private static async Task WriteVideoAsync(AssetBrowseSession session, AssetNode node, AssetExtractionOptions options, string? physical,
+    internal static async Task WriteVideoAsync(AssetBrowseSession session, AssetNode node, AssetExtractionOptions options, string? physical,
         string temp, string output, string stem, CancellationToken token)
     {
         var ext = Path.GetExtension(node.Name).ToLowerInvariant();
@@ -121,7 +122,7 @@ internal static partial class AssetSelectionExtraction
         var finalDelay = 0;
         if (dosMovie && ClassicDecodedMediaDecoders.IsMovieName(node.Name))
         {
-            var data = ReadSelected(session.FileSystem, node);
+            var data = AssetSelectionExtraction.ReadSelected(session.FileSystem, node);
             var playback = FlicPlaybackRouting.Select(session.Profile?.Game, node.VirtualPath);
             (input, finalDelay) = await PrepareClassicMovieAsync(node, data, temp, gif, playback, start, end, token);
         }
@@ -131,7 +132,7 @@ internal static partial class AssetSelectionExtraction
             {
                 physical = Path.Combine(temp, "movie" + ext);
                 await using var file = File.Create(physical);
-                await CopySelectedAsync(session.FileSystem, node, file, token);
+                await AssetSelectionExtraction.CopySelectedAsync(session.FileSystem, node, file, token);
             }
             input = "-i " + FfmpegRunner.Quote(physical);
             if (start > 0) input += " -ss " + Seconds(start);
