@@ -3,24 +3,36 @@
 <UserControl
   x:Class="BethesdaMultitool.BatchModeTab"
   xmlns="http://schemas.microsoft.com/winfx/2006/xaml/presentation"
+  xmlns:layout="using:Slfx77.Multitool.WinUI.Layout"
   xmlns:x="http://schemas.microsoft.com/winfx/2006/xaml"
   xmlns:live="using:BethesdaMultitool.Localization"
   xmlns:ctk="using:CommunityToolkit.WinUI.Controls"
   xmlns:local="using:BethesdaMultitool">
 
-  <Grid VerticalAlignment="Stretch">
+  <Grid>
     <Grid.ColumnDefinitions>
       <ColumnDefinition Width="*" MinWidth="400" />
       <ColumnDefinition Width="8" />
-      <ColumnDefinition Width="280" MinWidth="220" />
+      <ColumnDefinition x:Name="ToolOptionsColumn" Width="280" MinWidth="220" />
     </Grid.ColumnDefinitions>
-    <!--  Options for this workflow remain visible beside its inputs.  -->
-    <Border
-      x:Name="ToolOptionsPanel" Grid.Column="2" Width="Auto" HorizontalAlignment="Stretch"
-      Style="{StaticResource ToolOptionsBorderStyle}">
+    <Grid.RowDefinitions>
+      <RowDefinition Height="Auto" />
+      <RowDefinition Height="*" />
+    </Grid.RowDefinitions>
+    <local:RecoverySourceBar Grid.ColumnSpan="3">
+      <local:RecoverySourceBar.PathInput>
+        <TextBox x:Name="InputDirectoryTextBox" live:RuntimeLocalization.Uid="Input_InputDirectory"
+                 Margin="0" MinWidth="0" Style="{StaticResource MultitoolIoTextBoxStyle}"
+                 TextChanged="InputDirectoryTextBox_TextChanged" />
+      </local:RecoverySourceBar.PathInput>
+      <local:RecoverySourceBar.Commands>
+        <AppBarButton Width="40" Icon="OpenLocal" Tag="Recovery_OpenFolder" Click="BrowseInputButton_Click" />
+      </local:RecoverySourceBar.Commands>
+    </local:RecoverySourceBar>
+    <layout:CollapsiblePanel x:Name="ToolOptionsPanel" Grid.Row="1" Grid.Column="2">
+      <layout:CollapsiblePanel.PanelContent>
       <ScrollViewer VerticalScrollBarVisibility="Auto">
         <StackPanel Spacing="16">
-          <TextBlock live:RuntimeLocalization.Uid="Workflow_Options" Style="{StaticResource SubtitleTextBlockStyle}" />
 
           <!--  File Type Filters  -->
           <StackPanel Spacing="4">
@@ -91,12 +103,13 @@
           </StackPanel>
         </StackPanel>
       </ScrollViewer>
-    </Border>
+      </layout:CollapsiblePanel.PanelContent>
+    </layout:CollapsiblePanel>
 
-    <ctk:GridSplitter Grid.Column="1" Style="{StaticResource MultitoolColumnSplitterStyle}" />
+    <ctk:GridSplitter x:Name="ToolOptionsSplitter" Grid.Row="1" Grid.Column="1" Style="{StaticResource MultitoolColumnSplitterStyle}" />
 
     <!--  Main content  -->
-    <Grid Padding="16"
+    <Grid Grid.Row="1" Padding="16"
           VerticalAlignment="Stretch">
       <Grid.RowDefinitions>
         <RowDefinition Height="Auto" />
@@ -276,33 +289,15 @@
         Style="{StaticResource IoSectionGridStyle}">
         <Grid.RowDefinitions>
           <RowDefinition Height="Auto" />
-          <RowDefinition Height="Auto" />
         </Grid.RowDefinitions>
         <Grid.ColumnDefinitions>
           <ColumnDefinition Width="Auto" />
           <ColumnDefinition Width="*" />
           <ColumnDefinition Width="Auto" />
           <ColumnDefinition Width="Auto" />
+          <ColumnDefinition Width="Auto" />
         </Grid.ColumnDefinitions>
 
-        <!--  Input Directory  -->
-        <TextBlock
-          live:RuntimeLocalization.Uid="Label_InputDirectory"
-          Grid.Row="0"
-          Grid.Column="0"
-          Style="{StaticResource IoLabelStyle}" />
-        <TextBox
-          x:Name="InputDirectoryTextBox"
-          live:RuntimeLocalization.Uid="Input_InputDirectory"
-          Grid.Row="0"
-          Grid.Column="1"
-          Style="{StaticResource IoTextBoxStyle}"
-          TextChanged="InputDirectoryTextBox_TextChanged" />
-        <Button
-          live:RuntimeLocalization.Uid="Button_Browse"
-          Grid.Row="0"
-          Grid.Column="2"
-          Click="BrowseInputButton_Click" />
         <Button
           x:Name="ExtractButton"
           live:RuntimeLocalization.Uid="Button_Extract"
@@ -317,26 +312,26 @@
         <!--  Output Directory  -->
         <TextBlock
           live:RuntimeLocalization.Uid="Label_OutputDirectory"
-          Grid.Row="1"
+          Grid.Row="0"
           Grid.Column="0"
           Style="{StaticResource IoLabelStyle}" />
         <TextBox
           x:Name="OutputDirectoryTextBox"
           live:RuntimeLocalization.Uid="Input_OutputPath"
-          Grid.Row="1"
+          Grid.Row="0"
           Grid.Column="1"
           Style="{StaticResource IoTextBoxStyle}"
           TextChanged="OutputDirectoryTextBox_TextChanged" />
         <Button
           live:RuntimeLocalization.Uid="Button_Browse"
-          Grid.Row="1"
+          Grid.Row="0"
           Grid.Column="2"
           Click="BrowseOutputButton_Click" />
         <Button
           x:Name="CancelButton"
           live:RuntimeLocalization.Uid="Button_Cancel"
-          Grid.Row="1"
-          Grid.Column="3"
+          Grid.Row="0"
+          Grid.Column="4"
           Margin="8,0,0,0"
           HorizontalAlignment="Stretch"
           Click="CancelButton_Click"

@@ -13,6 +13,7 @@ public sealed class CarvedFileEntry : INotifyPropertyChanged
 
     public long Offset { get; set; }
     public long Length { get; set; }
+    public Core.Formats.FileCategory Category { get; init; }
     public string FileType { get; set; } = "";
     public string? FileName { get; set; }
 

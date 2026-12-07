@@ -340,6 +340,8 @@ public sealed partial class MainWindow : Window
         catch (Exception exception) { failures.Add(exception); }
         try { _windowProgress?.Dispose(); }
         catch (Exception exception) { failures.Add(exception); }
+        try { await Core.Ui.TemporaryReportCache.Current.CloseAsync(); }
+        catch (Exception exception) { failures.Add(exception); }
         try { Localization.Dispose(); }
         catch (Exception exception) { failures.Add(exception); }
         foreach (var exception in failures)
@@ -1128,6 +1130,20 @@ public sealed partial class MainWindow : Window
         {
             ExploreNavigationItem.MenuItems.Add(item);
         }
+        ExploreTabContent.DumpOffsetRequested += (_, location) =>
+        {
+            var dump = ExploreTabContent.Records.ExploreDumpAnalysis;
+            if (dump is null || !Path.GetFullPath(dump.FilePath).Equals(Path.GetFullPath(location.Path),
+                    StringComparison.OrdinalIgnoreCase)) return;
+            _pendingDumpByte = (dump, location.Offset);
+            NavView.SelectedItem = _retainedPanes.First(p => ReferenceEquals(p.Value.Content, RecoveryFileTabContent)).Key;
+            SyncCarverSource();
+        };
+        ExploreTabContent.SourceSettled += (_, _) => SyncCarverSource();
+        RecoveryFileTabContent.BusyChanged += (_, busy) =>
+        {
+            if (!busy && _carverSyncPending) SyncCarverSource();
+        };
         ExploreTabContent.NavigationSelectionChanged += OnExploreNavigationChanged;
         ExploreTabContent.EffectivePresentationChanged += OnExplorePresentationChanged;
         NavView.SelectedItem = ExploreTabContent.SelectedNavigationItem;
@@ -1169,6 +1185,35 @@ public sealed partial class MainWindow : Window
         }
     }
 
+    private int _carverSyncVersion;
+    private bool _carverSyncPending;
+    private (Core.Analysis.AnalysisResult Dump, long Offset)? _pendingDumpByte;
+
+    private async void SyncCarverSource()
+    {
+        var version = ++_carverSyncVersion;
+        if (_isClosing) return;
+        var visible = ReferenceEquals(_activeContent, RecoveryFileTabContent);
+        var dump = ExploreTabContent.Records.ExploreDumpAnalysis;
+        var target = _pendingDumpByte;
+        if (!visible || !ReferenceEquals(target?.Dump, dump)) target = _pendingDumpByte = null;
+        if (!visible && !RecoveryFileTabContent.HasLinkedExploreDump) return;
+        if (!visible && ReferenceEquals(RecoveryFileTabContent.ExploreDumpAnalysis, dump)) return;
+        _carverSyncPending = RecoveryFileTabContent.IsBusy;
+        if (_carverSyncPending) return;
+        bool Current() => !_isClosing && version == _carverSyncVersion;
+        try
+        {
+            await RecoveryFileTabContent.SyncExploreDumpAsync(ExploreTabContent.Records, visible, target?.Offset, Current);
+            if (Current()) _pendingDumpByte = null;
+        }
+        catch (Exception error)
+        {
+            Logger.Instance.Error("[File Carver] Opening Explore dump failed: {0}", error);
+            if (Current()) SetStatus(error.Message);
+        }
+    }
+
     /// <summary>Selects only registered destinations while retaining all workspace and Recovery instances.</summary>
     private void NavView_SelectionChanged(NavigationView sender, NavigationViewSelectionChangedEventArgs args)
     {
@@ -1190,6 +1235,7 @@ public sealed partial class MainWindow : Window
         ExploreTabContent.SetPresentationActive(ReferenceEquals(_activeContent, ExploreTabContent));
         _workflowStatus.SetWindowMessage(null);
         UpdatePresentedPane();
+        SyncCarverSource();
         if (ReferenceEquals(_activeContent, SettingsTabContent))
         {
             // The thumbnail cache section measures the folder again each time Settings is shown.

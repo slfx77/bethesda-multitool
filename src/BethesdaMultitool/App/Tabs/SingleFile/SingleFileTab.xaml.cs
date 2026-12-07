@@ -71,6 +71,7 @@ public sealed partial class SingleFileTab : UserControl, IDisposable, IAsyncDisp
     /// <summary>Builds one retained dependency graph; no callback executes before its attempt is published.</summary>
     private SingleFileRetirement CreateRetirement() => new(DrainClosingProducersAsync,
     [
+        SingleFileRetirement.RetainAttempt(() => RetireSynchronous(ToolOptionsPanel.Dispose)),
         SingleFileRetirement.RetainAttempt(() => RetireSynchronous(() => _worldPanelRail?.Dispose())),
         SingleFileRetirement.RetainAttempt(() => RetireSynchronous(() => _worldExportPane?.Dispose())),
         SingleFileRetirement.RetainAttempt(() => RetireSynchronous(() => _npcListCollapse?.Dispose())),
@@ -80,6 +81,8 @@ public sealed partial class SingleFileTab : UserControl, IDisposable, IAsyncDisp
         SingleFileRetirement.RetainAttempt(RetireClassicSpeakerAsync),
         SingleFileRetirement.RetainAttempt(() => _questDetails is { } quest ? quest.DisposeAsync().AsTask() : Task.CompletedTask),
         SingleFileRetirement.RetainAttempt(() => MusicRecordPanel.DisposeAsync().AsTask()),
+        SingleFileRetirement.RetainAttempt(() => RecordAssets?.DisposeAsync() ?? Task.CompletedTask),
+        SingleFileRetirement.RetainAttempt(() => WorldPerformance.RetireAsync().AsTask()),
         RetireWorldViewerAsync,
         () => RetireSynchronous(DisposeNpcViewerResources),
         RetireNpcServiceAsync,
@@ -126,6 +129,8 @@ public sealed partial class SingleFileTab : UserControl, IDisposable, IAsyncDisp
         _statusOwner?.Retire();
         _navAuthority.RenewSource();
         _npcViewerDisposed = true;
+        _reportIndexing?.Cancel();
+        _reportSearching?.Cancel();
         var paneOperations = _paneOperations.RetireAsync();
         List<Exception>? failures = null;
         // Dispose closes runner admission; its asynchronous drain preserves the UI context without pumping a wait.
@@ -179,6 +184,8 @@ public sealed partial class SingleFileTab : UserControl, IDisposable, IAsyncDisp
         if (_retirement?.IsStopping == true) return;
         var selected = SubTabView.SelectedItem;
         UpdatePresentationActivity();
+        if (!ReferenceEquals(selected, ReportsTab) && ReportListView?.SelectedItem != null)
+            ReportListView.SelectedItem = null;
         if (e.AddedItems.Count == 0 || _pipelinePhase != AnalysisPipelinePhase.Idle) return;
 
         if (ReferenceEquals(selected, RawViewTab))
@@ -210,9 +217,9 @@ public sealed partial class SingleFileTab : UserControl, IDisposable, IAsyncDisp
             PopulateRecordBreakdown();
         }
 
-        if (ReferenceEquals(selected, CoverageTab) && !_session.CoveragePopulated && _session.CoverageResult != null)
+        if (ReferenceEquals(selected, CoverageTab) && !_session.CoveragePopulated && _session.FileType == AnalysisFileType.Minidump)
         {
-            PopulateCoverageTab();
+            await EnsureCoverageTabAsync();
         }
 
         // Auto-populate Records when first selected
@@ -262,7 +269,7 @@ public sealed partial class SingleFileTab : UserControl, IDisposable, IAsyncDisp
 
         // Auto-generate reports when first selected (ESM or save files)
         if (ReferenceEquals(selected, ReportsTab) &&
-            _reportEntries.Count == 0 &&
+            !_reportsReady &&
             (_session.HasEsmRecords || _session.IsSaveFile))
         {
             _tasks.Post("generate-reports", GenerateReportsAsync);
@@ -276,14 +283,20 @@ public sealed partial class SingleFileTab : UserControl, IDisposable, IAsyncDisp
     public SingleFileTab()
     {
         InitializeComponent();
+        ToolOptionsPanel.Initialize(ToolOptionsColumn, ToolOptionsSplitter, MainWindow.Instance!.Localization,
+            "Recovery_FilterTitle", "Recovery.SingleFileTab.Options", collapseToRight: true);
         // Nothing is loaded yet, so the full surface shows; the type-specific pass runs once the
         // analyze pass knows what the file is.
         ConfigureSubTabsForFileType(AnalysisFileType.Unknown);
         ResultsListView.ItemsSource = _carvedFiles;
         ReportListView.ItemsSource = _reportEntries;
-        InitializeFileTypeCheckboxes();
         SetupTextBoxContextMenus();
         NpcSceneViewer.RenderStateChanged += NpcSceneViewer_RenderStateChanged;
+        NpcSceneViewer.IsActorBrowserPreview = true;
+        NpcModelViewer.ActualThemeChanged += async (_, _) =>
+            await CompatibilityViewerLocalization.RefreshAsync(NpcModelViewer, "Viewer_SelectNpc");
+        NpcSceneViewer.ActorProjectCatalogLoader = GetNpcProjectClipsAsync;
+        NpcSceneViewer.ActorProjectClipLoader = SelectNpcProjectClipAsync;
         NpcSceneViewer.ModelFamilyAnimationLoader = LoadNpcModelFamilyAnimationAsync;
         NpcSceneViewer.ModelFamilyCatalogLoader = DiscoverNpcModelFamilyAnimationsAsync;
         NpcSceneViewer.HavokAnimationRequested += NpcSceneViewer_HavokAnimationRequested;
@@ -294,6 +307,7 @@ public sealed partial class SingleFileTab : UserControl, IDisposable, IAsyncDisp
         // section lists that view's export types (an inspected object's cell is not a selected cell); its icon
         // rail (SetupCollapsiblePanels) opens the pane on Settings.
         WorldSettingsPresenter.Content = WorldMapControl.SettingsPanel;
+        WorldView3DControl.AttachPerformanceControls(WorldPerformance);
         _worldExportPane = new WorldExportPaneController(WorldExportHost, WorldMapControl, WorldView3DControl,
             () => _selectedWorldObject is null ? _selectedWorldCell : null);
         SetupCollapsiblePanels();
@@ -310,8 +324,10 @@ public sealed partial class SingleFileTab : UserControl, IDisposable, IAsyncDisp
     {
         _worldPanelRail = new WorldPanelRailController(WorldPanelRail, WorldRightPanelColumn, WorldRightSplitter,
             WorldRightPanelContent, CollapseWorldPanelButton, WorldPanelTitle,
-            WorldSettingsHost, WorldInspectionHost, WorldExportHost);
+            WorldSettingsHost, WorldInspectionHost, WorldExportHost, WorldPerformanceHost);
         _worldPanelRail.Changed += WorldPanelRail_Changed;
+        WorldPanelRail.SettingsToggle.IsEnabled = WorldPanelRail.InspectionToggle.IsEnabled = WorldPanelRail.ExportToggle.IsEnabled = false;
+        _worldPanelRail.Reveal(WorldPanelSection.Performance);
         _npcListCollapse = new SharedPanelCollapseController(
             NpcListColumn, NpcLeftSplitter, NpcListPanelContent,
             NpcListCollapsedStrip, CollapseNpcListPanelButton, ExpandNpcListPanelButton);
@@ -351,6 +367,8 @@ public sealed partial class SingleFileTab : UserControl, IDisposable, IAsyncDisp
             visibleTabs = ExplorePanePolicy.ForRecovery(fileType);
         else
             visibleTabs = AnalysisSubTabPolicy.VisibleFor(fileType);
+        if (fileType != AnalysisFileType.Unknown && !SupportsDialogueViews(_session.AnalysisResult?.EsmRecords))
+            visibleTabs = visibleTabs.Where(tab => tab != AnalysisSubTab.DialogueViews).ToArray();
         var visibleItems = visibleTabs.Select(SubTabItem).ToArray();
         var selectedItem = SubTabView.SelectedItem as Microsoft.UI.Xaml.Controls.TabViewItem;
         var retainSelected = selectedItem is not null &&
@@ -464,7 +482,6 @@ public sealed partial class SingleFileTab : UserControl, IDisposable, IAsyncDisp
 
     private readonly List<CarvedFileEntry> _allCarvedFiles = [];
     private readonly BulkObservableCollection<CarvedFileEntry> _carvedFiles = [];
-    private readonly Dictionary<string, CheckBox> _fileTypeCheckboxes = [];
     private readonly ObservableCollection<ReportEntry> _reportEntries = [];
     private readonly AnalysisSessionState _session = new();
     private readonly CarvedFilesSorter _sorter = new();
@@ -483,7 +500,6 @@ public sealed partial class SingleFileTab : UserControl, IDisposable, IAsyncDisp
     private CarvedFileEntry? _contextMenuTarget;
     private bool _coverageGapSortAscending = true;
     private CoverageGapSortColumn _coverageGapSortColumn = CoverageGapSortColumn.Index;
-    private bool _dependencyCheckDone;
     private ObservableCollection<EsmBrowserNode>? _esmBrowserTree;
     private bool _flatListBuilt;
     private Dictionary<uint, List<(uint FormId, string? Name)>>? _factionMembersIndex;
@@ -492,12 +508,12 @@ public sealed partial class SingleFileTab : UserControl, IDisposable, IAsyncDisp
     private FormUsageIndex? _usageIndex;
     private CancellationTokenSource? _searchDebounceToken;
     private string? _lastInputPath;
-    private string _reportFullContent = "";
-    private int[] _reportLineOffsets = [];
-    private string[] _reportLines = [];
-    private int _reportSearchIndex;
-    private List<int> _reportSearchMatches = [];
-    private string _reportSearchQuery = "";
+    private ReportPreviewDocument? _reportDocument;
+    private CancellationTokenSource? _reportIndexing;
+    private CancellationTokenSource? _reportSearching;
+    private string[] _reportPage = [];
+    private long _reportSearchIndex;
+    private ReportSearchIndex _reportSearchMatches = new("");
     private int _reportViewportLineCount = 20;
     private double _measuredLineHeight;
     private EsmBrowserNode? _selectedBrowserNode;
@@ -523,12 +539,6 @@ public sealed partial class SingleFileTab : UserControl, IDisposable, IAsyncDisp
         // Workspace hosts receive launch arguments from their owning source selector.
         if (_exploreHost || _recoveryHost) return;
 
-        if (!_dependencyCheckDone)
-        {
-            _dependencyCheckDone = true;
-            await CheckDependenciesAsync();
-        }
-
         var autoLoadFile = Program.AutoLoadFile;
 
         // A classic install is a DIRECTORY, exactly as AnalyzeButton_Click accepts one. Testing
@@ -541,7 +551,6 @@ public sealed partial class SingleFileTab : UserControl, IDisposable, IAsyncDisp
         }
 
         MinidumpPathTextBox.Text = autoLoadFile;
-        UpdateOutputPathFromInput(autoLoadFile);
         UpdateButtonStates();
 
         // Pre-select the requested sub-tab BEFORE analysis. AnalyzeButton_Click captures the selected
@@ -1002,7 +1011,8 @@ public sealed partial class SingleFileTab : UserControl, IDisposable, IAsyncDisp
                 filePath,
                 _analysisResult,
                 fileType,
-                openAccessor: _mountedPlugin is null && fileType is (AnalysisFileType.SaveFile or AnalysisFileType.EsmFile));
+                openAccessor: _mountedPlugin is null && (fileType is AnalysisFileType.SaveFile or AnalysisFileType.EsmFile ||
+                    !_exploreHost && fileType == AnalysisFileType.Minidump));
 
             // The type is settled now, so drop the sub-tabs that cannot apply to it.
             ConfigureSubTabsForFileType(fileType);
@@ -1096,11 +1106,11 @@ public sealed partial class SingleFileTab : UserControl, IDisposable, IAsyncDisp
             // accessor and its RawView tab is hidden by policy, but HexDataManager still reached
             // new FileInfo(<directory>).Length, threw FileNotFoundException, and failed the whole
             // run with an "Analysis Failed" dialog after the records had loaded successfully.
-            if (_session.HasAccessor && fileType == AnalysisFileType.EsmFile &&
+            if (_session.HasAccessor && (fileType == AnalysisFileType.EsmFile || _exploreHost) &&
                 !ReferenceEquals(selectedTabForAutoPopulate, RawViewTab))
             {
                 // Maps/Records/Actors need no raw-region index. Offset navigation and Raw selection
-                // demand it later; memory dumps retain eager preparation for their coverage overlays.
+                // demand it later. Explore's raw dump view is hosted by File Carver.
                 HexViewer.DeferData(filePath, _analysisResult, _session.Accessor!);
                 profile?.AddStage("Hex/raw metadata deferred", TimeSpan.Zero);
             }
@@ -1129,9 +1139,10 @@ public sealed partial class SingleFileTab : UserControl, IDisposable, IAsyncDisp
             // negative form also admitted classic installs, which reach CoverageAnalyzer with a
             // null accessor and are saved only by an early return inside it — a latent null
             // dereference that happened to be masked.
-            if (_session.FileType == AnalysisFileType.Minidump)
+            if (_session.FileType == AnalysisFileType.Minidump && _session.HasAccessor)
             {
-                await RunCoverageAnalysisAsync();
+                await RunCoverageAnalysisAsync(cancellationToken);
+                if (ReferenceEquals(SubTabView.SelectedItem, CoverageTab)) await EnsureCoverageTabAsync();
             }
 
             cancellationToken.ThrowIfCancellationRequested();
@@ -1246,20 +1257,6 @@ public sealed partial class SingleFileTab : UserControl, IDisposable, IAsyncDisp
         UpdateButtonStates();
     }
 
-    private async void BrowseOutputButton_Click(object sender, RoutedEventArgs e)
-    {
-        var picker = new FolderPicker { SuggestedStartLocation = PickerLocationId.DocumentsLibrary };
-        picker.FileTypeFilter.Add("*");
-        InitializeWithWindow.Initialize(picker,
-            WindowNative.GetWindowHandle(FalloutApp.Current.MainWindow));
-        var folder = await picker.PickSingleFolderAsync();
-        if (folder != null && _retirement?.IsStopping != true)
-        {
-            OutputPathTextBox.Text = folder.Path;
-            UpdateButtonStates();
-        }
-    }
-
     private async void ParseButton_Click(object sender, RoutedEventArgs e)
     {
         await RunPaneOperationAsync(ParseCurrentSourceAsync);
@@ -1352,7 +1349,6 @@ public sealed partial class SingleFileTab : UserControl, IDisposable, IAsyncDisp
         var currentPath = MinidumpPathTextBox.Text;
         if (currentPath != _lastInputPath && FileTypeDetector.IsSupportedSource(currentPath))
         {
-            UpdateOutputPathFromInput(currentPath);
             _lastInputPath = currentPath;
             if (_analysisResult != null)
             {
@@ -1367,10 +1363,6 @@ public sealed partial class SingleFileTab : UserControl, IDisposable, IAsyncDisp
         UpdateButtonStates();
     }
 
-    private void OutputPathTextBox_TextChanged(object sender, TextChangedEventArgs e)
-    {
-        UpdateButtonStates();
-    }
 
     #endregion
 

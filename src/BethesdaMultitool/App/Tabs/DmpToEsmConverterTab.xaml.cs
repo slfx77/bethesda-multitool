@@ -44,6 +44,8 @@ public sealed partial class DmpToEsmConverterTab : UserControl, IDisposable
     public DmpToEsmConverterTab()
     {
         InitializeComponent();
+        ToolOptionsPanel.Initialize(ToolOptionsColumn, ToolOptionsSplitter, MainWindow.Instance!.Localization,
+            "Recovery_OptionsTitle", "Recovery.DmpToEsmConverterTab.Options", collapseToRight: true);
         _logDrainTimer = new DispatcherTimer
         {
             Interval = TimeSpan.FromMilliseconds(LogBatchTickMs)
@@ -174,6 +176,7 @@ public sealed partial class DmpToEsmConverterTab : UserControl, IDisposable
     /// <summary>Retires this tab's presentation without disposing borrowed services or canceling admitted work.</summary>
     public void Dispose()
     {
+        ToolOptionsPanel.Dispose();
         if (_disposed) { return; }
         _disposed = true;
         _cts?.Dispose();

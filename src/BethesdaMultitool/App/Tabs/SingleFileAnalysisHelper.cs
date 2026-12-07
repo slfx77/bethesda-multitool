@@ -42,6 +42,7 @@ internal static class SingleFileAnalysisHelper
                     Offset = entry.Offset,
                     Length = entry.Length,
                     FileType = entry.FileType,
+                    Category = entry.Category,
                     FileName = entry.FileName,
                     // The analysis scanner has always set IsTruncated (MinidumpFileScanner measures
                     // the contiguous run from each match) and nothing ever read it, so a file the
@@ -60,6 +61,7 @@ internal static class SingleFileAnalysisHelper
                     Offset = esmRecord.Offset,
                     Length = esmRecord.DataSize + 24,
                     FileType = "ESM Record",
+                    Category = FileCategory.EsmData,
                     EsmRecordType = esmRecord.RecordType,
                     FormId = esmRecord.FormId,
                     FileName = result.FormIdMap.GetValueOrDefault(esmRecord.FormId),
