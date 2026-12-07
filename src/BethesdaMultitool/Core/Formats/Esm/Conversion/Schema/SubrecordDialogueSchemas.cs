@@ -63,6 +63,32 @@ internal static class SubrecordDialogueSchemas
             Description = "INFO Response Data (RESPONSE_DATA)"
         };
 
+        // The same struct cut short. Fallout3.esm of the Game of the Year edition stores 2,230 TRDT of 16 bytes (they
+        // end after the response number) and 1,589 of 20 bytes (they end after the sound), beside 25,644 of 24 bytes;
+        // FalloutNV.esm stores only the 24-byte form (counted December 7, 2026). The fields a short form holds sit
+        // where the 24-byte form has them: byte 12 of the 16-byte ones is 1 to 6, the number in their voice files'
+        // names. Without these two entries the INFO parser skipped the subrecord, the response kept number 0 and
+        // 5,142 voice files of Fallout3.esm bound to no response.
+        schemas[new SubrecordSchemaRegistry.SchemaKey("TRDT", null, 20)] = new SubrecordSchema(
+            F.UInt32("EmotionType"),
+            F.Int32("EmotionValue"),
+            F.FormId("ConversationTopic"),
+            F.UInt8("ResponseNumber"),
+            F.Padding(3),
+            F.FormId("Sound"))
+        {
+            Description = "INFO Response Data, the 20-byte form that ends after the sound"
+        };
+        schemas[new SubrecordSchemaRegistry.SchemaKey("TRDT", null, 16)] = new SubrecordSchema(
+            F.UInt32("EmotionType"),
+            F.Int32("EmotionValue"),
+            F.FormId("ConversationTopic"),
+            F.UInt8("ResponseNumber"),
+            F.Padding(3))
+        {
+            Description = "INFO Response Data, the 16-byte form that ends after the response number"
+        };
+
         // DATA - INFO (4 bytes): dialogue type + next speaker + flags + extended flags.
         // These bytes are already modeled by DialogueRecord.InfoFlags/InfoFlagsExt and
         // emitted by InfoEncoder; keep the schema named so coverage does not treat the

@@ -502,8 +502,10 @@ internal sealed class DialogueConditionParser(RecordParserContext context) : Rec
                     // the index bytes as mojibake.
                     promptText = Context.ReadPromptText(subData);
                     break;
-                case "TRDT" when sub.DataLength >= 24:
+                case "TRDT" when sub.DataLength is 16 or 20 or >= 24:
                     {
+                        // Fallout 3 also stores the response data cut short, at 16 and at 20 bytes
+                        // (SubrecordDialogueSchemas): those forms hold the response number too.
                         // Canonical FNV order is TRDT then NAM1, but some recovered blocks can
                         // present NAM1 before TRDT. If a prior response already has TRDT data,
                         // a new TRDT starts the next response; otherwise it completes the
