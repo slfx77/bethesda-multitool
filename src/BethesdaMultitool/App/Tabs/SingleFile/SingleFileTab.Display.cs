@@ -672,6 +672,9 @@ public sealed partial class SingleFileTab
         ResetReportsTab();
         ResetSummaryTab();
         ResetCoverageTab();
+        // The Layouts tab lists nothing until the next records are adopted (RefreshLayouts); it keeps Explore's
+        // browse source, which this reset does not replace.
+        LayoutsPanel.SetRecords(null);
         ResetNavigation();
     }
 
@@ -707,6 +710,7 @@ public sealed partial class SingleFileTab
         RecordsErrorBar.IsOpen = false;
         ViewWorldspaceButton.Visibility = Visibility.Collapsed;
         ViewNpcButton.Visibility = Visibility.Collapsed;
+        ViewLayoutButton.Visibility = Visibility.Collapsed;
         _questDetails?.Leave();
         MusicRecordPanel.Leave();
     }
@@ -790,7 +794,12 @@ public sealed partial class SingleFileTab
 
             // A Daggerfall song record (DMUS) plays below its fields (MusicRecordControl).
             MusicRecordPanel.Select(browserNode.DataObject);
-            DaggerfallBookRecordControl.Attach(PropertyPanel, _bookRecordSource, browserNode.DataObject);
+
+            // Show "View in Layouts" for a record the Layouts tab can draw (a Daggerfall book, DBOK): the record
+            // keeps its fields here and its pages are drawn there.
+            ViewLayoutButton.Visibility = LayoutsPanel.Find(WorldRecordId(browserNode)) is not null
+                ? Visibility.Visible
+                : Visibility.Collapsed;
         }
         else
         {
@@ -800,6 +809,7 @@ public sealed partial class SingleFileTab
             ViewWorldspaceButton.Visibility = Visibility.Collapsed;
             ViewInWorldButton.Visibility = Visibility.Collapsed;
             ViewNpcButton.Visibility = Visibility.Collapsed;
+            ViewLayoutButton.Visibility = Visibility.Collapsed;
             _questDetails?.Leave();
             MusicRecordPanel.Leave();
         }

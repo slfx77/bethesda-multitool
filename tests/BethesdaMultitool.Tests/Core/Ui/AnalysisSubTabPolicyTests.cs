@@ -66,6 +66,7 @@ public class AnalysisSubTabPolicyTests
             AnalysisSubTab.Dialogue,
             AnalysisSubTab.DialogueViews,
             AnalysisSubTab.Actors,
+            AnalysisSubTab.Layouts,
             AnalysisSubTab.Reports,
             AnalysisSubTab.RawView,
             AnalysisSubTab.Coverage
@@ -91,6 +92,7 @@ public class AnalysisSubTabPolicyTests
             AnalysisSubTab.Dialogue,
             AnalysisSubTab.DialogueViews,
             AnalysisSubTab.Actors,
+            AnalysisSubTab.Layouts,
             AnalysisSubTab.Reports
         ];
         Assert.Equal(expectedVisible, visible);
@@ -116,6 +118,7 @@ public class AnalysisSubTabPolicyTests
     /// <summary>
     ///     A classic install supplies records, dialogue, and actors while retaining the independent diagram picker.
     ///     World stays excluded because its views require ESM-shaped WorldViewData with per-cell heightmaps.
+    ///     Layouts is listed last and shown only for a source that offers a layout (WithLayouts).
     /// </summary>
     [Fact]
     public void VisibleFor_ClassicGameData_ShowsSummaryRecordsDialogueAndActors()
@@ -126,10 +129,58 @@ public class AnalysisSubTabPolicyTests
             AnalysisSubTab.Records,
             AnalysisSubTab.Dialogue,
             AnalysisSubTab.DialogueViews,
-            AnalysisSubTab.Actors
+            AnalysisSubTab.Actors,
+            AnalysisSubTab.Layouts
         ];
 
         Assert.Equal(expected, AnalysisSubTabPolicy.VisibleFor(AnalysisFileType.ClassicGameData));
+    }
+
+    /// <summary>
+    ///     A source that offers no layout loses the Layouts tab and nothing else, for every file type.
+    ///     Near miss: a filter that keeps the tab gives every plugin, dump and classic game without books an empty
+    ///     Layouts tab; one that drops a neighbor too loses Actors or Reports.
+    /// </summary>
+    [Theory]
+    [MemberData(nameof(AllFileTypes))]
+    public void WithLayouts_NothingOffered_RemovesOnlyTheLayoutsTab(AnalysisFileType fileType)
+    {
+        var allowed = AnalysisSubTabPolicy.VisibleFor(fileType);
+
+        var shown = AnalysisSubTabPolicy.WithLayouts(allowed, offered: false);
+
+        Assert.DoesNotContain(AnalysisSubTab.Layouts, shown);
+        Assert.Equal(allowed.Where(tab => tab != AnalysisSubTab.Layouts), shown);
+    }
+
+    /// <summary>
+    ///     A source that offers a layout keeps the list it was given, the Layouts tab in its place after Actors.
+    ///     Near miss: a filter that ignores the offer hides the tab from a Daggerfall source with books.
+    /// </summary>
+    [Fact]
+    public void WithLayouts_Offered_KeepsTheTabAfterActors()
+    {
+        var allowed = AnalysisSubTabPolicy.VisibleFor(AnalysisFileType.ClassicGameData);
+
+        var shown = AnalysisSubTabPolicy.WithLayouts(allowed, offered: true);
+
+        Assert.Same(allowed, shown);
+        Assert.Equal(new[] { AnalysisSubTab.Actors, AnalysisSubTab.Layouts },
+            shown.SkipWhile(tab => tab != AnalysisSubTab.Actors).Take(2));
+    }
+
+    /// <summary>
+    ///     An offer never adds the tab where the file type or the host left it out: a save, and a recovery document.
+    ///     Near miss: a filter that appends the tab when offered shows Layouts in File Carver.
+    /// </summary>
+    [Fact]
+    public void WithLayouts_Offered_NeverAddsTheTab()
+    {
+        var save = AnalysisSubTabPolicy.VisibleFor(AnalysisFileType.SaveFile);
+        var recovery = ExplorePanePolicy.ForRecovery(AnalysisFileType.Minidump);
+
+        Assert.Same(save, AnalysisSubTabPolicy.WithLayouts(save, offered: true));
+        Assert.DoesNotContain(AnalysisSubTab.Layouts, AnalysisSubTabPolicy.WithLayouts(recovery, offered: true));
     }
 
     /// <summary>A not-yet-analyzed file keeps the full surface — same list as a dump.</summary>

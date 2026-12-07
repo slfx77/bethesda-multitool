@@ -2161,11 +2161,9 @@
   <data name="AssetAudio_FileFormat" xml:space="preserve"><value>{0} &#183; {1:N0} Hz &#183; {2}-bit</value></data>
   <data name="AssetAudio_ShortFileFormat" xml:space="preserve"><value>{0} &#183; {1:N0} Hz &#183; {2}-bit &#183; {3:0.00} s</value></data>
   <data name="DialogueAudio_UnsupportedContainer" xml:space="preserve"><value>This voice container cannot be played by the native preview.</value></data>
-  <data name="DialogueAudio_VoiceLine" xml:space="preserve"><value>Morrowind voice line {0}</value></data>
   <data name="DialogueAudio_VoiceLineDecoded" xml:space="preserve"><value>{0}: Xbox ADPCM decoded to 16-bit PCM, {1:N0} Hz, {2:F2} s</value></data>
   <data name="DialogueAudio_VoiceLineMissing" xml:space="preserve"><value>No file holds this voice line. Looked for Data Files\{0}, then for {1} in the folder above Data Files (the Xbox discs' layout).</value></data>
   <data name="DialogueAudio_VoiceLineMissingPc" xml:space="preserve"><value>No file holds this voice line. Looked for Data Files\{0}.</value></data>
-  <data name="DialogueAudio_VoiceLineAudioOnly" xml:space="preserve"><value>Audio only: no speaker or lip sync for Morrowind lines.</value></data>
   <data name="ActorAssets_Use" xml:space="preserve"><value>Asset · {0}</value></data>
   <data name="Shadowkey_Skin.Header" xml:space="preserve"><value>Skin (zero-based)</value></data>
   <data name="AssetKind_Map" xml:space="preserve"><value>Map</value></data>
@@ -2731,12 +2729,18 @@ Creature type: {3}</value></data>
   <data name="DaggerfallQuestFaces_StripName" xml:space="preserve"><value>Quest faces</value></data>
   <data name="DaggerfallQuestFaces_Previous" xml:space="preserve"><value>Previous face</value></data>
   <data name="DaggerfallQuestFaces_Next" xml:space="preserve"><value>Next face</value></data>
-  <data name="DaggerfallBook_PagePreview" xml:space="preserve"><value>In-game book page</value></data>
-  <data name="DaggerfallBook_Previous" xml:space="preserve"><value>Previous page</value></data>
-  <data name="DaggerfallBook_Next" xml:space="preserve"><value>Next page</value></data>
-  <data name="DaggerfallBook_PageNumber" xml:space="preserve"><value>Page {0} of {1}</value></data>
-  <data name="DaggerfallBook_NoPages" xml:space="preserve"><value>This book has no pages.</value></data>
-  <data name="DaggerfallBook_Unavailable" xml:space="preserve"><value>The in-game page could not be drawn from this source. The book text is available in the record fields.</value></data>
+  <data name="Tab_Layouts.Header" xml:space="preserve"><value>Layouts</value></data>
+  <data name="Tab_Layouts.[using:Microsoft.UI.Xaml.Automation]AutomationProperties.Name" xml:space="preserve"><value>Layouts</value></data>
+  <data name="Records_ViewLayout.Content" xml:space="preserve"><value>View in Layouts</value></data>
+  <data name="Layouts_Search.PlaceholderText" xml:space="preserve"><value>Search layouts...</value></data>
+  <data name="Layouts_Search.[using:Microsoft.UI.Xaml.Automation]AutomationProperties.Name" xml:space="preserve"><value>Search layouts</value></data>
+  <data name="Layouts_List.[using:Microsoft.UI.Xaml.Automation]AutomationProperties.Name" xml:space="preserve"><value>Layouts</value></data>
+  <data name="Layouts_PagePicture" xml:space="preserve"><value>In-game page</value></data>
+  <data name="Layouts_PreviousPage.Content" xml:space="preserve"><value>Previous page</value></data>
+  <data name="Layouts_NextPage.Content" xml:space="preserve"><value>Next page</value></data>
+  <data name="Layouts_PageNumber" xml:space="preserve"><value>Page {0} of {1}</value></data>
+  <data name="Layouts_NoPages" xml:space="preserve"><value>No pages.</value></data>
+  <data name="Layouts_Unavailable" xml:space="preserve"><value>The page could not be drawn from this source.</value></data>
   <data name="Records_QuestMode.[using:Microsoft.UI.Xaml.Automation]AutomationProperties.Name" xml:space="preserve"><value>Quest page or record fields</value></data>
   <data name="Records_QuestModeQuest.Text" xml:space="preserve"><value>Quest</value></data>
   <data name="Records_QuestModeFields.Text" xml:space="preserve"><value>Fields</value></data>

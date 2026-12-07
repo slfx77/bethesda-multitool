@@ -466,6 +466,13 @@
                               live:RuntimeLocalization.Uid="Records_ViewInWorld"
                               Click="ViewInWorld_Click"
                               Visibility="Collapsed" />
+                      <!--  A record the Layouts tab can draw (a Daggerfall book): opens it there, through the
+                            navigation history.  -->
+                      <Button x:Name="ViewLayoutButton"
+                              live:RuntimeLocalization.Uid="Records_ViewLayout"
+                              AutomationProperties.AutomationId="Records.ViewLayout"
+                              Click="ViewLayout_Click"
+                              Visibility="Collapsed" />
                     </StackPanel>
                     <!--  Quest | Fields (QuestRecordDetails): shown for a Daggerfall quest record (DQST) and, with P3-4
                           QUEST-VIEW, for a quest of Oblivion, Fallout 3 or New Vegas whose record holds stage entries;
@@ -1494,6 +1501,15 @@
                 </Button>
               </Border>
             </Grid>
+          </Grid>
+        </controls:TabViewItem>
+
+        <!--  Layouts: content drawn as its game draws it (Daggerfall's books). In the strip only while the loaded
+              source offers some (AnalysisSubTabPolicy.WithLayouts).  -->
+        <controls:TabViewItem x:Name="LayoutsTab" live:RuntimeLocalization.Uid="Tab_Layouts"
+                              IsClosable="False">
+          <Grid Padding="0,8,0,0">
+            <local:LayoutsView x:Name="LayoutsPanel" />
           </Grid>
         </controls:TabViewItem>
 
