@@ -114,6 +114,7 @@ public sealed class RepackCommandExitCodeTests : IDisposable
         Assert.Equal(1, result.ExitCode);
         Assert.Contains("Conversion Failed", result.Output, StringComparison.Ordinal);
         Assert.Contains("Failed to process INI", result.Output, StringComparison.Ordinal);
+        Assert.Contains("Fallout_default.ini", result.Output, StringComparison.Ordinal);
         Assert.DoesNotContain("Conversion Complete", result.Output, StringComparison.Ordinal);
         Assert.True(Directory.Exists(collision));
         Assert.Empty(Directory.EnumerateFiles(output, "*", SearchOption.AllDirectories));
