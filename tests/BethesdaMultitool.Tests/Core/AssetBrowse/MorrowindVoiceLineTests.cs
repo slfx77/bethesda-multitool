@@ -222,11 +222,9 @@ public sealed class MorrowindVoiceLineTests : IDisposable
     {
         var arguments = new Dictionary<string, int>(StringComparer.Ordinal)
         {
-            ["DialogueAudio_VoiceLine"] = 1,
             ["DialogueAudio_VoiceLineDecoded"] = 3,
             ["DialogueAudio_VoiceLineMissing"] = 2,
-            ["DialogueAudio_VoiceLineMissingPc"] = 1,
-            ["DialogueAudio_VoiceLineAudioOnly"] = 0
+            ["DialogueAudio_VoiceLineMissingPc"] = 1
         };
 
         foreach (var (key, count) in arguments)

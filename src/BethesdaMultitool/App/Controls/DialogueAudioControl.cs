@@ -250,7 +250,8 @@ public sealed partial class DialogueAudioControl : UserControl, IDisposable, IAs
     ///     Plays a Morrowind INFO's voice line from its stored path (MW-XBOX-VOICE): Core's MorrowindVoiceLine finds
     ///     the file in the Explore source (Data Files\Sound on the PC, the folder above Data Files on the Xbox discs),
     ///     and an Xbox IMA ADPCM .wav is decoded by Shared. No plugin, voice type or speaker is resolved, and no actor
-    ///     speaks the line: the speech preview stays the Fallout and Skyrim route's.
+    ///     speaks the line: the speech preview stays the Fallout and Skyrim route's. Source details holds one line,
+    ///     the path of the file found (owner, 2026-12-07: no second path line and no sentence about what is missing).
     /// </summary>
     internal async Task ShowVoiceLineAsync(string storedPath)
     {
@@ -264,8 +265,6 @@ public sealed partial class DialogueAudioControl : UserControl, IDisposable, IAs
         _voice.Text = string.Empty;
         // Nothing to find by plugin or voice type: ShowResponseAsync enables Find again for the Fallout route.
         _resolve.IsEnabled = false;
-        RuntimeLocalization.Set(_identityText, TextBlock.TextProperty, "DialogueAudio_VoiceLine", storedPath);
-        RuntimeLocalization.Set(_speechStatus, TextBlock.TextProperty, "DialogueAudio_VoiceLineAudioOnly");
         if (_snapshot is not { } snapshot)
         {
             RuntimeLocalization.Set(_status, TextBlock.TextProperty, "DialogueAudio_SourceRequired");
