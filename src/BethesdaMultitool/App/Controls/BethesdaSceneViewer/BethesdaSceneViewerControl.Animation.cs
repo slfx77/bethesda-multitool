@@ -136,7 +136,9 @@ public sealed partial class BethesdaSceneViewerControl
             SynchronizeAnimationChoices(clipNames ?? Array.Empty<string>());
             AnimationClipComboBox.IsEnabled = canLoadAnimation && !_animationKfLoadInProgress &&
                 AnimationClipComboBox.Items.Count != 0;
-            AnimationClipComboBox.SelectedIndex = session?.SelectedAnimationClipIndex ?? -1;
+            // The selected clip is shown by the row that lists it: its catalog row when it was bound from one.
+            AnimationClipComboBox.SelectedIndex =
+                _animationChoices.IndexOfSessionClip(session?.SelectedAnimationClipIndex ?? -1);
             AnimationTimeline.IsEnabled = hasClips && session?.CanSeekAnimation == true;
             AnimationLoadStatusText.Text = _animationLoadStatus ??
                 (session?.AnimationStatusResourceKey is { } statusKey ? Strings.Get(statusKey)
@@ -474,29 +476,42 @@ public sealed partial class BethesdaSceneViewerControl
             return;
         }
 
-        var catalogIndex = AnimationClipComboBox.SelectedIndex - (_comboClipNames?.Count ?? 0);
+        // The box lists each animation once, so a row's position is not a clip index: the list says what the
+        // picked row stands for. A catalog row that is already bound takes the catalog path too, which selects
+        // its clip without reading the file again.
+        var picked = _animationChoices.TargetAt(AnimationClipComboBox.SelectedIndex);
+        var catalogIndex = picked.Kind == AnimationChoiceKind.CatalogChoice ? picked.Index : -1;
         if (_scene is { } scene && (uint)catalogIndex < (uint)_inlineChoices.Length)
         {
             await PlayCatalogChoiceAsync(scene, _inlineChoices[catalogIndex]);
             return;
         }
-        var projectIndex = catalogIndex - _inlineChoices.Length;
+        var projectIndex = picked.Kind == AnimationChoiceKind.ProjectClip ? picked.Index : -1;
         if (_scene is { } actor && (uint)projectIndex < (uint)_actorProjectClips.Length && ActorProjectClipLoader is { } load)
         {
             await load(actor, _actorProjectClips[projectIndex]);
             return;
         }
 
-        try
+        if (picked.Kind == AnimationChoiceKind.SessionClip)
         {
-            _renderSession.SelectAnimationClip(AnimationClipComboBox.SelectedIndex);
-            _animationLoadStatus = null;
+            var sessionClipIndex = picked.Index;
+            try
+            {
+                _renderSession.SelectAnimationClip(sessionClipIndex);
+                _animationLoadStatus = null;
+            }
+            catch (Exception error) when (error is NotSupportedException or ArgumentOutOfRangeException)
+            {
+                // Source or speech state can change before the next periodic catalog refresh.
+                _animationLoadStatus = Strings.Get("Viewer_AnimationSelectionUnavailable");
+                Log.Warn("BethesdaSceneViewer: animation selection was refused: {0}", error.Message);
+            }
         }
-        catch (Exception error) when (error is NotSupportedException or ArgumentOutOfRangeException)
+        else
         {
-            // Source or speech state can change before the next periodic catalog refresh.
+            // A catalog or project row whose scene or loader has gone: nothing can play it.
             _animationLoadStatus = Strings.Get("Viewer_AnimationSelectionUnavailable");
-            Log.Warn("BethesdaSceneViewer: animation selection was refused: {0}", error.Message);
         }
         _isAnimationPlaying = _renderSession.IsAnimationPlaying;
         SynchronizeAnimationControls();
