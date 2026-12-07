@@ -34,11 +34,11 @@ public sealed class ViewerBackdropSettingsStoreTests : IDisposable
     ///     Nothing stored reads as the navy, with no log line. Catches a default other than today's look.
     /// </summary>
     [Fact]
-    public async Task NothingStored_IsTheNavy()
+    public async Task NothingStored_SelectsColorInNavy()
     {
         var loaded = await CreateStore().Ready;
 
-        Assert.Equal(ViewerBackdrop.Navy, loaded);
+        Assert.Equal(ViewerBackdrop.DefaultColor, loaded);
         Assert.Empty(_warnings);
     }
 

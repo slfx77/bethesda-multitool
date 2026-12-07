@@ -19,7 +19,13 @@ internal sealed record ViewerBackdrop(ViewerBackdropKind Kind, uint Rgb, string?
     /// <summary>The app's navy as a display color: 26, 26, 46 of 255.</summary>
     internal const uint NavyRgb = 0x1A1A2E;
 
-    /// <summary>Nothing set: the navy, no color chosen, no image.</summary>
+    // A legacy Navy selection can retain a previously chosen custom RGB in the settings file.
+    internal uint DisplayedRgb => Kind == ViewerBackdropKind.Navy ? NavyRgb : Rgb;
+
+    /// <summary>Default viewer background when no preference has been saved.</summary>
+    internal static ViewerBackdrop DefaultColor { get; } = new(ViewerBackdropKind.Color, NavyRgb, null, null);
+
+    /// <summary>The legacy navy selection and the background used by automated captures.</summary>
     internal static ViewerBackdrop Navy { get; } = new(ViewerBackdropKind.Navy, NavyRgb, null, null);
 
     /// <summary>

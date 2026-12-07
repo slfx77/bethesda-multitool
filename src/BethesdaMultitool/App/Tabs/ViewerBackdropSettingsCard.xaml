@@ -1,7 +1,7 @@
 <?xml version="1.0" encoding="utf-8"?>
 <!-- The Viewer background card (package VIEWER-BACKDROP-SETTING). The Settings page wraps this control in a
      SettingsSection whose header and description ViewerBackdropSettingsCard.CreateSection binds. One radio group,
-     the PerformanceSettingsCard pattern: a RadioButton per row, its controls beside it. Every interactive control is
+     a RadioButton per row, its controls beside it. Every interactive control is
      named through RuntimeLocalization.Uid; the controls stay disabled until the saved setting is shown. -->
 <UserControl x:Class="BethesdaMultitool.ViewerBackdropSettingsCard"
   xmlns="http://schemas.microsoft.com/winfx/2006/xaml/presentation"
@@ -16,24 +16,16 @@
       <Grid.RowDefinitions>
         <RowDefinition Height="Auto" />
         <RowDefinition Height="Auto" />
-        <RowDefinition Height="Auto" />
       </Grid.RowDefinitions>
 
-      <RadioButton x:Name="NavyRadio"
-                   GroupName="ViewerBackdrop"
-                   IsEnabled="False"
-                   Checked="KindRadio_Checked"
-                   l10n:RuntimeLocalization.Uid="ViewerBackdrop_Navy"
-                   AutomationProperties.AutomationId="Settings.ViewerBackdrop.Navy" />
-
       <RadioButton x:Name="ColorRadio"
-                   Grid.Row="1"
+                   Grid.Row="0"
                    GroupName="ViewerBackdrop"
                    IsEnabled="False"
                    Checked="KindRadio_Checked"
                    l10n:RuntimeLocalization.Uid="ViewerBackdrop_Color"
                    AutomationProperties.AutomationId="Settings.ViewerBackdrop.Color" />
-      <StackPanel Grid.Row="1" Grid.Column="1" Orientation="Horizontal" Spacing="8" VerticalAlignment="Center">
+      <StackPanel Grid.Row="0" Grid.Column="1" Orientation="Horizontal" Spacing="8" VerticalAlignment="Center">
         <DropDownButton x:Name="ColorButton"
                         IsEnabled="False"
                         l10n:RuntimeLocalization.Uid="ViewerBackdrop_ColorButton"
@@ -66,16 +58,19 @@
                  LostFocus="HexBox_LostFocus"
                  l10n:RuntimeLocalization.Uid="ViewerBackdrop_Hex"
                  AutomationProperties.AutomationId="Settings.ViewerBackdrop.Hex" />
+        <Button x:Name="DefaultButton" IsEnabled="False" Click="DefaultButton_Click"
+                l10n:RuntimeLocalization.Uid="ViewerBackdrop_Default"
+                AutomationProperties.AutomationId="Settings.ViewerBackdrop.Default" />
       </StackPanel>
 
       <RadioButton x:Name="ImageRadio"
-                   Grid.Row="2"
+                   Grid.Row="1"
                    GroupName="ViewerBackdrop"
                    IsEnabled="False"
                    Checked="KindRadio_Checked"
                    l10n:RuntimeLocalization.Uid="ViewerBackdrop_Image"
                    AutomationProperties.AutomationId="Settings.ViewerBackdrop.Image" />
-      <StackPanel Grid.Row="2" Grid.Column="1" Orientation="Horizontal" Spacing="8" VerticalAlignment="Center">
+      <StackPanel Grid.Row="1" Grid.Column="1" Orientation="Horizontal" Spacing="8" VerticalAlignment="Center">
         <Button x:Name="ChooseImageButton"
                 IsEnabled="False"
                 Click="ChooseImageButton_Click"
