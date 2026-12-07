@@ -17,6 +17,72 @@ public sealed partial class AssetBrowserTab
     private CancellationTokenSource? _exportCancellation;
     private readonly RetainedWorkflowOperation _assetExports;
     private Task _assetExportRetirement = Task.CompletedTask;
+    private readonly AssetExtractionSettingsPane _extraction;
+
+    /// <summary>
+    ///     Creates the owner of the extraction selection and of the sidebar's extraction settings page
+    ///     (<see cref="AssetExtractionSettingsPane" />) over this pane's named controls; the constructor calls it once
+    ///     the markup is loaded. Each getter reads this pane's field when the page asks, and the page previews a file
+    ///     only through <see cref="ShowExtractionPreview" /> and <see cref="ShowBrowsedPreview" />, which start the
+    ///     file's 2D load first.
+    /// </summary>
+    /// <returns>The page's owner.</returns>
+    private AssetExtractionSettingsPane CreateExtractionSettingsPane()
+    {
+        return new AssetExtractionSettingsPane(
+            selection: () => _selection,
+            exportCancellation: () => _exportCancellation,
+            previewNode: () => _previewNode,
+            imagePreview: () => _imagePreview,
+            flic: () => _flic,
+            meshViewer: () => _meshViewer,
+            nativeDocument: () => _nativeDocument,
+            previewCollapsed: () => _previewCollapsed,
+            showExtractionPreview: ShowExtractionPreview,
+            showBrowsedPreview: ShowBrowsedPreview)
+        {
+            ExtractSelectedButton = ExtractSelectedButton,
+            StartExtraction = StartExtraction,
+            ArchiveSettings = ArchiveSettings,
+            RecursiveArchives = RecursiveArchives,
+            TextureSettings = TextureSettings,
+            BitmapSettings = BitmapSettings,
+            AudioSettings = AudioSettings,
+            VideoSettings = VideoSettings,
+            MeshSettings = MeshSettings,
+            PreviewPanel = PreviewPanel,
+            AssetSidebarTitle = AssetSidebarTitle,
+            PreviewSurfaces = PreviewSurfaces,
+            PreviewSurfaceRow = PreviewSurfaceRow,
+            ExtractionSettingsRow = ExtractionSettingsRow,
+            ExtractionSettings = ExtractionSettings,
+            PreviewRailButton = PreviewRailButton,
+            ExtractionRailButton = ExtractionRailButton,
+            ClipRange = ClipRange,
+            ClipStart = ClipStart,
+            ClipEnd = ClipEnd,
+            ClipTimeline = ClipTimeline,
+            ClipStartHandle = ClipStartHandle,
+            ClipEndHandle = ClipEndHandle,
+            ClipSelectionBand = ClipSelectionBand,
+            SaveMips = SaveMips,
+            BitmapPalette = BitmapPalette,
+            ConvertTextures = ConvertTextures,
+            PcMeshes = PcMeshes,
+            ConvertMeshes = ConvertMeshes,
+            TextureOutput = TextureOutput,
+            SaveAtlas = SaveAtlas,
+            ConvertBitmaps = ConvertBitmaps,
+            BitmapOutput = BitmapOutput,
+            BitmapFrames = BitmapFrames,
+            ConvertAudio = ConvertAudio,
+            AudioOutput = AudioOutput,
+            SequenceMidi = SequenceMidi,
+            ConvertVideo = ConvertVideo,
+            FlicGif = FlicGif,
+            MeshOutput = MeshOutput
+        };
+    }
 
     /// <summary>Updates feedback and its layout together, including before the text box is realized.</summary>
     /// <param name="message">The current result, progress, or failure; empty text removes the feedback row.</param>
@@ -155,7 +221,7 @@ public sealed partial class AssetBrowserTab
         var source = selection.Session;
         var overwrite = AssetExportOverwrite.IsChecked == true;
         var verbose = VerboseExtraction.IsChecked == true;
-        var options = ReadExtractionOptions();
+        var options = _extraction.ReadExtractionOptions();
         await RunAssetExportAsync(() => MediaInputLease.Own(snapshot.AcquireLease()), async (captureFailure, token) =>
         {
             var nodes = selection.CaptureSelected(snapshot).ToArray();
@@ -216,7 +282,7 @@ public sealed partial class AssetBrowserTab
         if (_disposed || _exportCancellation is not null) { return; }
         using var cancellation = new CancellationTokenSource();
         _exportCancellation = cancellation;
-        UpdateExtractionSelection();
+        _extraction.UpdateExtractionSelection();
         CancelAssetExportButton.IsEnabled = true;
         UpdateMusicExportButtons();
         try
@@ -246,7 +312,7 @@ public sealed partial class AssetBrowserTab
             _exportCancellation = null;
             if (!_disposed)
             {
-                UpdateExtractionSelection();
+                _extraction.UpdateExtractionSelection();
                 CancelAssetExportButton.IsEnabled = false;
                 UpdateMusicExportButtons();
             }

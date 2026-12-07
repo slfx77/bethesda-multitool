@@ -194,9 +194,9 @@ public sealed partial class AssetBrowserTab
         PreviewPanel.Visibility = _previewCollapsed ? Visibility.Collapsed : Visibility.Visible;
         if (moveFocus)
         {
-            (_extractionOpen ? ExtractionRailButton : PreviewRailButton).Focus(FocusState.Programmatic);
+            (_extraction.IsOpen ? ExtractionRailButton : PreviewRailButton).Focus(FocusState.Programmatic);
         }
-        UpdateExtractionPanels();
+        _extraction.UpdateExtractionPanels();
         _paneLayout = _paneLayout.WithPreviewCollapsed(PreviewPanel.IsCollapsed);
         // Expanding restores the width the column had; an undragged column takes the current default instead.
         if (!_previewCollapsed && _paneLayoutRestored)

@@ -344,7 +344,7 @@ public sealed partial class AssetBrowserTab
             _worldMaps.Attach(_session);
             UpdateMapSurfaces();
             _selection = new AssetTreeSelection(snapshot, deferPreparation: true);
-            _selection.SelectionChanged += ExtractionChecksChanged;
+            _selection.SelectionChanged += _extraction.ExtractionChecksChanged;
             CreateGalleryLoader(_session, snapshot);
             AssetColumns.Visibility = _mapsShown ? Visibility.Collapsed : Visibility.Visible;
             // Only visible Assets asks for the tree. Data/Maps retains its mounted source without enumeration,
@@ -610,8 +610,8 @@ public sealed partial class AssetBrowserTab
             if (!string.IsNullOrWhiteSpace(query) && !node.Name.Contains(query, StringComparison.OrdinalIgnoreCase) &&
                 !node.VirtualPath.Contains(query, StringComparison.OrdinalIgnoreCase))
                 AssetGalleryFilter.Query = string.Empty;
-            _browsedAsset = node;
-            if (_extractionOpen || PreviewPanel.IsCollapsed) SetExtractionPage(false, false);
+            _extraction.BrowsedAsset = node;
+            if (_extraction.IsOpen || PreviewPanel.IsCollapsed) _extraction.SetExtractionPage(false, false);
             return RevealNode(node);
         }
         catch (OperationCanceledException) when (snapshot.CancellationToken.IsCancellationRequested || cancellationToken.IsCancellationRequested)
