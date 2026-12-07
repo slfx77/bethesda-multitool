@@ -9,14 +9,13 @@ public static class FfmpegLocator
     private const string FfmpegExeName = "ffmpeg.exe";
     private const string FfmpegName = "ffmpeg";
 
-    private static readonly Lazy<string?> CachedPath = new(FindFfmpegInternal,
-        LazyThreadSafetyMode.ExecutionAndPublication);
+    private static Lazy<string?> _cachedPath = new(FindFfmpegInternal);
 
     /// <summary>
     ///     Gets the path to FFmpeg if found, or null if not available.
     ///     Result is cached after first lookup.
     /// </summary>
-    public static string? FfmpegPath => CachedPath.Value;
+    public static string? FfmpegPath => Volatile.Read(ref _cachedPath).Value;
 
     /// <summary>
     ///     Returns true if FFmpeg is available on this system.
@@ -122,7 +121,8 @@ public static class FfmpegLocator
     /// </summary>
     public static string? Rescan()
     {
-        // Can't reset Lazy<T>, but we can just call the method directly
-        return FindFfmpegInternal();
+        var lookup = new Lazy<string?>(FindFfmpegInternal);
+        Interlocked.Exchange(ref _cachedPath, lookup);
+        return lookup.Value;
     }
 }
