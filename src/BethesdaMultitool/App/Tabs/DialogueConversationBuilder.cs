@@ -67,6 +67,18 @@ internal static class DialogueConversationBuilder
     private const double ReplyTextInset = 8;
 
     /// <summary>
+    ///     How far the card's edges lie outside the row's content (DialogueResponseItemStyle: the content sits at the
+    ///     item's 16,0,12,0 Padding, the card at its 4,2,4,2 inset). A band reaches the card's left and right edges and
+    ///     no higher than its top, so it ends where the selection outline is drawn (owner, 2026-12-07: the band showed
+    ///     above the card and stopped short of its left edge).
+    /// </summary>
+    private const double CardOutsetLeft = 16 - 4;
+
+    private const double CardOutsetRight = 12 - 4;
+
+    private const double CardInsetTop = 2;
+
+    /// <summary>
     ///     Fills one phase of a row. Phase 0 starts a fill: it clears the root (a recycled container keeps old
     ///     children) and stamps it. Phases 1 and 2 draw only into the fill of the same row that has not drawn them yet
     ///     (the class's invariant).
@@ -299,17 +311,34 @@ internal static class DialogueConversationBuilder
             return;
         }
 
-        var band = new Border
-        {
-            IsHitTestVisible = false,
-            Margin = new Thickness(0, -RowPadding, 0, opened ? -RowSpacing / 2 : -RowPadding)
-        };
+        var band = new Border { IsHitTestVisible = false };
+        ShapeRowBand(band, opened);
         BandBrushes.Paint(band);
         Grid.SetRowSpan(band, root.RowDefinitions.Count);
         Grid.SetColumnSpan(band, root.ColumnDefinitions.Count);
         root.Children.Insert(0, band);
         fill.Band = band;
     }
+
+    /// <summary>
+    ///     The row band's shape, the card's own: it reaches the card's left, right and top edges with the card's
+    ///     rounded corners. A closed row's band also reaches the card's bottom; an opened row's stops half a line
+    ///     space below its own line, square there, where its inner lines' bands go on.
+    /// </summary>
+    private static void ShapeRowBand(Border band, bool opened)
+    {
+        var top = CardInsetTop - RowPadding;
+        band.Margin = new Thickness(-CardOutsetLeft, top, -CardOutsetRight, opened ? -RowSpacing / 2 : top);
+        var corner = CardCornerRadius();
+        band.CornerRadius = opened ? new CornerRadius(corner.TopLeft, corner.TopRight, 0, 0) : corner;
+    }
+
+    /// <summary>The card's corners: WinUI's ListViewItemCornerRadius, as DialogueResponseItemStyle draws it.</summary>
+    private static CornerRadius CardCornerRadius() =>
+        Application.Current?.Resources.TryGetValue("ListViewItemCornerRadius", out var value) == true &&
+        value is CornerRadius radius
+            ? radius
+            : new CornerRadius(4);
 
     private static void FillPhase1(Grid root, ResponseRow row, DialogueRowCallbacks callbacks)
     {
@@ -350,10 +379,12 @@ internal static class DialogueConversationBuilder
             }
         }
 
+        // Inside the card: each line's band reaches the card's left and right edges, as the row's own band does.
         var shades = RowBandPlan.ByNumber(rowNumber, lines.Count).Inner;
+        var outset = new Thickness(-CardOutsetLeft, 0, -CardOutsetRight, 0);
         for (var k = 0; k < lines.Count; k++)
         {
-            WrapLine(blocks, lines[k], shades[k], inset);
+            WrapLine(blocks, lines[k], shades[k], inset, outset);
         }
     }
 
@@ -380,17 +411,18 @@ internal static class DialogueConversationBuilder
         var shades = RowBandPlan.ByVisibleLine(kinds);
         foreach (var index in lines)
         {
-            WrapLine(panel, index, shades[index], 0);
+            WrapLine(panel, index, shades[index], 0, default);
         }
     }
 
     /// <summary>
     ///     Lays a line over a square band in its place: a Grid holding the band (stretched, beneath) and the line,
     ///     the line's top and bottom margins moved to the Grid (outside the band), its left one moved by
-    ///     <paramref name="inset" /> (and a text by ReplyTextInset more, where the reply texts start). The button keeps
+    ///     <paramref name="inset" /> (and a text by ReplyTextInset more, where the reply texts start). The band reaches
+    ///     <paramref name="bandOutset" /> past the holder (the card's edges inside a response row). The button keeps
     ///     its template and its own Background.
     /// </summary>
-    private static void WrapLine(Panel panel, int index, bool shaded, double inset)
+    private static void WrapLine(Panel panel, int index, bool shaded, double inset, Thickness bandOutset)
     {
         if (panel.Children[index] is not FrameworkElement element)
         {
@@ -400,7 +432,7 @@ internal static class DialogueConversationBuilder
         panel.Children.RemoveAt(index);
         var margin = element.Margin;
         var holder = new Grid { Margin = new Thickness(0, margin.Top, 0, margin.Bottom) };
-        var band = new Border { IsHitTestVisible = false };
+        var band = new Border { IsHitTestVisible = false, Margin = bandOutset };
         if (shaded)
         {
             BandBrushes.Paint(band);
@@ -658,7 +690,7 @@ internal static class DialogueConversationBuilder
         {
             if (Band is { } band && root.RowDefinitions.Count == OwnRows)
             {
-                band.Margin = new Thickness(0, -RowPadding, 0, -RowPadding);
+                ShapeRowBand(band, opened: false);
             }
         }
 
