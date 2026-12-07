@@ -1692,11 +1692,9 @@
   <data name="PapyrusView_NoLocation" xml:space="preserve"><value>No script folder is known for {0} in this game</value></data>
   <data name="PapyrusView_NoDataFolder" xml:space="preserve"><value>The loaded file has no folder to read {0} from</value></data>
   <data name="AssetExport_Original.Content" xml:space="preserve"><value>Extract selected</value></data>
-  <data name="AssetExport_Ddx.Content" xml:space="preserve"><value>Convert selected DDX</value></data>
   <data name="AssetExport_SelectAll.Content" xml:space="preserve"><value>Select all</value></data>
   <data name="AssetExport_SelectNone.Content" xml:space="preserve"><value>Clear selection</value></data>
   <data name="AssetExport_Cancel.Content" xml:space="preserve"><value>Cancel export</value></data>
-  <data name="AssetExport_Empty" xml:space="preserve"><value>Check files or folders before exporting.</value></data>
   <data name="AssetExport_Progress" xml:space="preserve"><value>{0:N0} exported, {1:N0} failed. Source: {2}</value></data>
   <data name="AssetExport_Canceled" xml:space="preserve"><value>Export canceled. Completed outputs were retained.</value></data>
   <data name="AssetExport_ConfirmOverwrite.Content" xml:space="preserve"><value>Replace existing outputs</value></data>
@@ -2126,6 +2124,16 @@
   <data name="Performance_HelpGameValue" xml:space="preserve"><value>{0} cells, the game's value; its use is not read yet. The app draws full models to it.</value></data>
   <data name="Performance_HelpNever" xml:space="preserve"><value>Never: full models to the draw distance.</value></data>
   <data name="Performance_ViewStops" xml:space="preserve"><value>The view stops at {0} cells.</value></data>
+  <data name="Performance_PlacedLightingGroup.Text" xml:space="preserve"><value>Placed lighting</value></data>
+  <data name="Performance_PlacedLights.Header" xml:space="preserve"><value>Placed lights</value></data>
+  <data name="Performance_PlacedLights.OnContent" xml:space="preserve"><value>On</value></data>
+  <data name="Performance_PlacedLights.OffContent" xml:space="preserve"><value>Off</value></data>
+  <data name="Performance_PlacedLights.[using:Microsoft.UI.Xaml.Automation]AutomationProperties.Name" xml:space="preserve"><value>Placed lights</value></data>
+  <data name="Performance_PlacedLights.[using:Microsoft.UI.Xaml.Controls]ToolTipService.ToolTip" xml:space="preserve"><value>Illuminate the scene with placed LIGH point emitters</value></data>
+  <data name="Performance_PlacedLightDistance.Header" xml:space="preserve"><value>Light draw distance (cells)</value></data>
+  <data name="Performance_PlacedLightDistance.[using:Microsoft.UI.Xaml.Automation]AutomationProperties.Name" xml:space="preserve"><value>Light draw distance (cells)</value></data>
+  <data name="Performance_PlacedLightLimit.Header" xml:space="preserve"><value>Maximum placed lights (0 = all)</value></data>
+  <data name="Performance_PlacedLightLimit.[using:Microsoft.UI.Xaml.Automation]AutomationProperties.Name" xml:space="preserve"><value>Maximum placed lights (0 = all)</value></data>
   <data name="Viewer_SelectNpc" xml:space="preserve"><value>Select an NPC to view</value></data>
   <data name="Viewer_SelectNif" xml:space="preserve"><value>Selected mesh will be shown here</value></data>
   <data name="Viewer_StarfieldNoWind" xml:space="preserve"><value>Wind: not drawn</value></data>
@@ -4940,6 +4948,13 @@ SHA-256 {4}</value></data>
   <data name="AssetTree_OneFileLine" xml:space="preserve"><value>1 file</value></data>
   <data name="AssetTree_FileCountLine" xml:space="preserve"><value>{0:N0} files</value></data>
   <data name="AssetTree_FilteredCountLine" xml:space="preserve"><value>{0:N0} of {1:N0} files match the type filter</value></data>
+  <data name="AssetTree_NoSource.Text" xml:space="preserve"><value>No source opened.</value></data>
+  <data name="Assets_Tree.[using:Microsoft.UI.Xaml.Automation]AutomationProperties.Name" xml:space="preserve"><value>Asset tree</value></data>
+  <data name="Assets_MapViewerPrompt.Text" xml:space="preserve"><value>Select a map file in Assets to view it.</value></data>
+  <data name="Assets_PreviewRail.[using:Microsoft.UI.Xaml.Automation]AutomationProperties.Name" xml:space="preserve"><value>Preview</value></data>
+  <data name="Assets_PreviewRail.[using:Microsoft.UI.Xaml.Controls]ToolTipService.ToolTip" xml:space="preserve"><value>Preview</value></data>
+  <data name="Assets_ExtractionRail.[using:Microsoft.UI.Xaml.Automation]AutomationProperties.Name" xml:space="preserve"><value>Extraction settings</value></data>
+  <data name="Assets_ExtractionRail.[using:Microsoft.UI.Xaml.Controls]ToolTipService.ToolTip" xml:space="preserve"><value>Extraction settings</value></data>
   <data name="AssetGallery_ItemCounts" xml:space="preserve"><value>{0:N0} of {1:N0} items shown · {2:N0} files excluded by the type filter</value></data>
   <data name="Records_OpenAsset" xml:space="preserve"><value>Open in Assets</value></data>
   <data name="Records_PlayAsset" xml:space="preserve"><value>Play audio</value></data>

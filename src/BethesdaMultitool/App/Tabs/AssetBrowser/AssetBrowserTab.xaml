@@ -37,7 +37,7 @@
                 HorizontalAlignment="Center"
                 VerticalAlignment="Center"
                 Style="{StaticResource EmptyTabPlaceholderStyle}"
-                Text="Select a map file in Assets to view it." />
+                live:RuntimeLocalization.Uid="Assets_MapViewerPrompt" />
               <local:Level2dMapControl x:Name="Level2dMap" Visibility="Collapsed" />
             </Grid>
           </Border>
@@ -91,7 +91,7 @@
                   <TreeView
                     x:Name="AssetTreeView"
                     Grid.Row="0"
-                    AutomationProperties.Name="Asset tree"
+                    live:RuntimeLocalization.Uid="Assets_Tree"
                     SelectionMode="Single"
                     DoubleTapped="AssetTreeView_DoubleTapped"
                     VerticalAlignment="Stretch">
@@ -122,7 +122,7 @@
                                Style="{StaticResource TabSubtitleStyle}" />
                     <TextBlock x:Name="AssetTreeStatusText" TextTrimming="CharacterEllipsis"
                                ToolTipService.ToolTip="{Binding Text, RelativeSource={RelativeSource Self}}"
-                               Style="{StaticResource TabSubtitleStyle}" Text="No source opened." />
+                               Style="{StaticResource TabSubtitleStyle}" live:RuntimeLocalization.Uid="AssetTree_NoSource" />
                   </StackPanel>
 
                   <!--  The two buttons' labels are TextBlocks that end in an ellipsis where a large text size does not
@@ -857,8 +857,8 @@
 
             <Border x:Name="AssetPanelRail" Width="38" Grid.Column="5" Padding="0,4,0,0" CornerRadius="0,8,8,0" Style="{StaticResource CollapsedPanelStripStyle}">
               <StackPanel Spacing="4">
-                <ToggleButton CornerRadius="0" BorderThickness="0" Background="Transparent" HorizontalAlignment="Stretch" x:Name="PreviewRailButton" IsChecked="True" Click="PreviewRail_Click" MinHeight="36" Height="36" Padding="0" MinWidth="0" AutomationProperties.Name="Preview" ToolTipService.ToolTip="Preview"><FontIcon Glyph="&#xE890;" FontSize="16"/></ToggleButton>
-                <ToggleButton CornerRadius="0" BorderThickness="0" Background="Transparent" HorizontalAlignment="Stretch" x:Name="ExtractionRailButton" Click="ExtractionRail_Click" MinHeight="36" Height="36" Padding="0" MinWidth="0" AutomationProperties.Name="Extraction settings" ToolTipService.ToolTip="Extraction settings"><FontIcon Glyph="&#xEDE1;" FontSize="16"/></ToggleButton>
+                <ToggleButton CornerRadius="0" BorderThickness="0" Background="Transparent" HorizontalAlignment="Stretch" x:Name="PreviewRailButton" IsChecked="True" Click="PreviewRail_Click" MinHeight="36" Height="36" Padding="0" MinWidth="0" live:RuntimeLocalization.Uid="Assets_PreviewRail"><FontIcon Glyph="&#xE890;" FontSize="16"/></ToggleButton>
+                <ToggleButton CornerRadius="0" BorderThickness="0" Background="Transparent" HorizontalAlignment="Stretch" x:Name="ExtractionRailButton" Click="ExtractionRail_Click" MinHeight="36" Height="36" Padding="0" MinWidth="0" live:RuntimeLocalization.Uid="Assets_ExtractionRail"><FontIcon Glyph="&#xEDE1;" FontSize="16"/></ToggleButton>
               </StackPanel>
             </Border>
 

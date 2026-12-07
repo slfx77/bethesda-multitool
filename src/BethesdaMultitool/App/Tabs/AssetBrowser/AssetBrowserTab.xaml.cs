@@ -247,11 +247,11 @@ public sealed partial class AssetBrowserTab : UserControl, IDisposable, IAsyncDi
     }
 
     /// <summary>
-    ///     The Maps pane's idle prompt. <c>AssetBrowserTab.xaml</c> authors the same text as the
-    ///     placeholder's initial value; it is restored here because a level that fails to open replaces
+    ///     The resource key of the Maps pane's idle prompt. <c>AssetBrowserTab.xaml</c> binds the same key as
+    ///     the placeholder's initial value; it is restored here because a level that fails to open replaces
     ///     it with its own message, which otherwise stayed on screen for every later selection.
     /// </summary>
-    private const string MapViewerPrompt = "Select a map file in Assets to view it.";
+    private const string MapViewerPromptKey = "Assets_MapViewerPrompt.Text";
 
     /// <summary>
     ///     Renders a grid-authored classic level into the Map Viewer pane.
@@ -289,7 +289,7 @@ public sealed partial class AssetBrowserTab : UserControl, IDisposable, IAsyncDi
             Level2dMap.SetSource(null);
             Level2dMap.Visibility = Visibility.Collapsed;
             MapViewerPlaceholder.Visibility = Visibility.Visible;
-            MapViewerPlaceholder.Text = MapViewerPrompt;
+            RuntimeLocalization.SetText(MapViewerPlaceholder, MapViewerPromptKey);
             return;
         }
 
@@ -1169,7 +1169,7 @@ public sealed partial class AssetBrowserTab : UserControl, IDisposable, IAsyncDi
         SkyBackdropImage.Visibility = Visibility.Collapsed;
         Level2dMap.Visibility = Visibility.Collapsed;
         MapViewerPlaceholder.Visibility = Visibility.Visible;
-        MapViewerPlaceholder.Text = MapViewerPrompt;
+        RuntimeLocalization.SetText(MapViewerPlaceholder, MapViewerPromptKey);
         // The world viewer retires with the source: its loads are cancelled and its files released before another
         // source attaches; Maps falls back to the classic pane until one with a world adapter does.
         await _worldMaps.CloseSourceAsync();
@@ -1190,7 +1190,7 @@ public sealed partial class AssetBrowserTab : UserControl, IDisposable, IAsyncDi
         _levelHolding = null;
         UpdateUpOneLevel();
         RuntimeLocalization.SetRaw(AssetTreeSourceText, TextBlock.TextProperty, string.Empty);
-        RuntimeLocalization.SetRaw(AssetTreeStatusText, TextBlock.TextProperty, "No source opened.");
+        RuntimeLocalization.SetText(AssetTreeStatusText, "AssetTree_NoSource.Text");
         AssetGalleryStatusText.Text = string.Empty;
         try
         {

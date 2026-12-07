@@ -81,6 +81,8 @@ public sealed partial class SingleFileTab
                 _pendingSubtitleCsvPath = null;
                 DialogueAudioPanel.ResetResponse();
                 _session.LoadOrder.Dispose();
+                // The pane's last message may say the load order was loaded; removing it makes that false.
+                workflowStatus?.SetStatus("");
                 await OnLoadOrderChanged();
                 return;
         }
@@ -95,6 +97,8 @@ public sealed partial class SingleFileTab
             _pendingSubtitleCsvPath = null;
             DialogueAudioPanel.ResetResponse();
             _session.LoadOrder.Dispose();
+            // As for Clear All above: an emptied selection leaves no loaded load order to report.
+            workflowStatus?.SetStatus("");
             await OnLoadOrderChanged();
             return;
         }
