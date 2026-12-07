@@ -45,7 +45,8 @@ internal readonly record struct DialogueAudioFields(bool PluginLookup, bool Spea
         return source switch
         {
             DialogueVoiceSource.PluginVoiceFile => new DialogueAudioFields(true, true, true, true, false),
-            DialogueVoiceSource.StoredPath => new DialogueAudioFields(false, false, false, false, false),
+            // A box as short as a classic line's: centered in its pane it floated mid-height (build 16, December 7).
+            DialogueVoiceSource.StoredPath => new DialogueAudioFields(false, false, false, false, true),
             DialogueVoiceSource.ClassicLine => new DialogueAudioFields(false, false, false, false, true),
             _ => throw new ArgumentOutOfRangeException(nameof(source), source, null)
         };
