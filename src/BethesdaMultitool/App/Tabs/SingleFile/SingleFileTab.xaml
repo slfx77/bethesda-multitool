@@ -631,11 +631,13 @@
                       <DataTemplate>
                         <Grid>
                           <!--  The name takes the room a row without a detail leaves (look 27's L2): the detail
-                                column is as wide as its text, at most 120  -->
+                                column is as wide as its text, at most 120. The cap is the detail's own MaxWidth, so
+                                the text trims there and its tooltip shows it whole: a MaxWidth on the Auto column held
+                                nothing (look 147's A1: a 200 px detail left the name's star column no room)  -->
                           <Grid.ColumnDefinitions>
                             <ColumnDefinition Width="Auto" />
                             <ColumnDefinition Width="*" />
-                            <ColumnDefinition Width="Auto" MaxWidth="120" />
+                            <ColumnDefinition Width="Auto" />
                             <ColumnDefinition Width="Auto" MinWidth="56" />
                           </Grid.ColumnDefinitions>
                           <!--  The icon only on a row that has one (the Records tree's categories: R2-4)  -->
@@ -663,10 +665,17 @@
                                      TextWrapping="NoWrap"
                                      VerticalAlignment="Center"
                                      HorizontalAlignment="Left"
+                                     MaxWidth="120"
                                      Margin="0,0,8,0"
                                      Foreground="{ThemeResource TextFillColorSecondaryBrush}"
                                      Text="{Binding Content.Detail}"
-                                     TextTrimming="CharacterEllipsis" />
+                                     TextTrimming="CharacterEllipsis"
+                                     IsTextTrimmedChanged="BrowserTreeName_IsTextTrimmedChanged">
+                            <!--  The full detail, shown only while the detail is trimmed (the handler enables it)  -->
+                            <ToolTipService.ToolTip>
+                              <ToolTip Content="{Binding Content.Detail}" IsEnabled="False" />
+                            </ToolTipService.ToolTip>
+                          </TextBlock>
                           <TextBlock Grid.Column="3"
                                      Style="{StaticResource CaptionTextBlockStyle}"
                                      TextWrapping="NoWrap"
