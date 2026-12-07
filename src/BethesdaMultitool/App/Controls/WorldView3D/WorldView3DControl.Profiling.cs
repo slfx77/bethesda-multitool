@@ -330,6 +330,7 @@ public sealed partial class WorldView3DControl
         fields["gcGen0"] = sample.GcGen0Collections;
         fields["gcGen1"] = sample.GcGen1Collections;
         fields["gcGen2"] = sample.GcGen2Collections;
+        fields["gcPauseMs"] = sample.GcPauseMilliseconds;
         fields["managedMemoryBytes"] = sample.ManagedMemoryBytes;
         fields["allocatedBytes"] = sample.AllocatedBytes;
         // The camera's integration timestep. This is the quantity the reported motion "heartbeat" IS

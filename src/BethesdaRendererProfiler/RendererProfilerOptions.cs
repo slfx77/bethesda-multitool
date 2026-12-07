@@ -13,6 +13,7 @@ internal sealed record RendererProfilerOptions
     internal string? InputPath { get; init; }
     internal string? DataDirectory { get; init; }
     internal IReadOnlyList<string> LoadOrderPaths { get; init; } = [];
+    internal bool FillMissingTerrain { get; init; }
 
     /// <summary>
     ///     Data folders searched for ASSETS ONLY, in priority order — records are never parsed or
@@ -424,6 +425,7 @@ internal sealed record RendererProfilerOptions
 
         Optional:
           --load-order <paths>        Extra ESM/ESP/DMP files, repeatable or semicolon-separated.
+          --fill-missing-terrain      Fill missing dump terrain from the load order (Maps preview setting).
           --asset-data-dir <dir>      Repeatable. Data folder searched for MESHES/TEXTURES only, in
                                       priority order (first hit wins); its records are never loaded.
                                       Use to fill a dump's assets from several builds at once.
@@ -530,7 +532,7 @@ internal sealed record RendererProfilerOptions
           --capture-height <px>       Capture height. Default: 1080; maximum: 16384.
           --capture-worldspace-name <id>
                                       Select this exterior Worldspace EditorID for --capture-frame; mismatch fails.
-          --capture-interior <cell>   Select an interior by EditorID or 0xFormID for --capture-frame.
+          --capture-interior <cell>   Select an interior by EditorID or 0xFormID for a capture or timed profile.
           --capture-weather <id>      Select this Weather EditorID for --capture-frame; mismatch fails.
           --capture-hour <n>          Capture time of day from 0 through 24. Default: 12.
           --capture-day <n>           Day of the lunar cycle for the capture (moon phase + orbit). Default: 0.
@@ -618,6 +620,7 @@ internal sealed record RendererProfilerOptions
         var forceGpuTimestamps = false;
         var showFrameStats = true;
         var verbose = false;
+        var fillMissingTerrain = false;
         var width = 1450;
         var height = 900;
         string? captureTopDown = null;
@@ -876,6 +879,9 @@ internal sealed record RendererProfilerOptions
                     showFrameStats = false;
                     break;
 
+                case "--fill-missing-terrain":
+                    fillMissingTerrain = true;
+                    break;
                 case "--verbose":
                     verbose = true;
                     break;
@@ -1485,9 +1491,9 @@ internal sealed record RendererProfilerOptions
             return Fail(out options);
         }
 
-        if (!string.IsNullOrWhiteSpace(captureInterior) && string.IsNullOrWhiteSpace(captureFrame))
+        if (!string.IsNullOrWhiteSpace(captureInterior) && string.IsNullOrWhiteSpace(captureFrame) && durationSeconds is null)
         {
-            error = "--capture-interior requires --capture-frame.";
+            error = "--capture-interior requires --capture-frame or --duration-seconds.";
             return Fail(out options);
         }
 
@@ -1675,6 +1681,7 @@ internal sealed record RendererProfilerOptions
             ForceGpuTimestamps = forceGpuTimestamps,
             ShowFrameStats = showFrameStats,
             Verbose = verbose,
+            FillMissingTerrain = fillMissingTerrain,
             WindowWidth = Math.Max(width, 640),
             WindowHeight = Math.Max(height, 480),
             CaptureTopDownPath = string.IsNullOrWhiteSpace(captureTopDown) ? null : Path.GetFullPath(captureTopDown),
