@@ -94,8 +94,8 @@ internal sealed class DialogueFooterList
     internal string Label { get; }
 
     /// <summary>
-    ///     The collapsed control's header and accessible name: the heading and the count ("Topics you can pick next
-    ///     (our reading of the topic list): 2,355 topics").
+    ///     The collapsed control's header and accessible name: the heading and the count ("Topics you can pick next:
+    ///     2,355 topics").
     /// </summary>
     internal string Title => _inputs.Strings.Format("Dialogue_FooterList_Title", Label,
         _topics.Count.ToString("N0", _inputs.Strings.Culture));

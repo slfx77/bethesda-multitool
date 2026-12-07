@@ -1533,9 +1533,9 @@
   <data name="Dialogue_UnlockedTopics" xml:space="preserve"><value>Topics this line unlocks</value></data>
   <data name="Dialogue_End_Goodbye" xml:space="preserve"><value>Ends the conversation (Goodbye flag)</value></data>
   <data name="Dialogue_End_Script" xml:space="preserve"><value>Runs a result script; no replies stored</value></data>
-  <data name="Dialogue_End_ParentReplies" xml:space="preserve"><value>Replies of {0} (our reading: the conversation goes back to them)</value></data>
-  <data name="Dialogue_End_ToTopicList" xml:space="preserve"><value>No replies stored; the conversation returns to the topic list (our reading)</value></data>
-  <data name="Dialogue_LoopbackHeader" xml:space="preserve"><value>Topics you can pick next (our reading of the topic list)</value></data>
+  <data name="Dialogue_End_ParentReplies" xml:space="preserve"><value>Back to the replies of {0}</value></data>
+  <data name="Dialogue_End_ToTopicList" xml:space="preserve"><value>Back to the topic list</value></data>
+  <data name="Dialogue_LoopbackHeader" xml:space="preserve"><value>Topics you can pick next</value></data>
   <data name="Dialogue_FooterList_Title" xml:space="preserve"><value>{0}: {1} topics</value></data>
   <data name="Dialogue_BackToPicker" xml:space="preserve"><value>Back to the topic list</value></data>
   <data name="Dialogue_NoResponses" xml:space="preserve"><value>This topic has no responses in the file.</value></data>

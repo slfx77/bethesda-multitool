@@ -19,8 +19,8 @@ internal sealed record DialogueFooterListCallbacks(
 
 /// <summary>
 ///     A footer topic list of more than DialogueFooterList.InlineLimit topics (DIALOGUE-FOOTER-LAZY): ONE platform
-///     Expander, collapsed, its header the list's title with its count ("Topics you can pick next (our reading of the
-///     topic list): 2,355 topics"), named by it. Its content is made the first time it opens, as the opened row's
+///     Expander, collapsed, its header the list's title with its count ("Topics you can pick next: 2,355 topics"),
+///     named by it. Its content is made the first time it opens, as the opened row's
 ///     Details is (DialogueTreeRenderer.BuildDetails): a ListView of bounded height (<see cref="ListMaxHeight" />), so
 ///     only the rows in and near its viewport are realized, whatever the list's length. Keyboard: Tab reaches the
 ///     header (Enter or Space toggles it), Tab again enters the list (one Tab stop), the arrows move in it, Enter or
