@@ -8,7 +8,10 @@ internal enum DialogueVoiceSource
     /// </summary>
     PluginVoiceFile,
 
-    /// <summary>A sound path the record itself stores (Morrowind): no plugin folder and no voice type.</summary>
+    /// <summary>
+    ///     A sound path the record itself stores (Morrowind): no plugin folder, no voice type, and the path of the
+    ///     file found is the one line its details hold.
+    /// </summary>
     StoredPath,
 
     /// <summary>
@@ -42,7 +45,7 @@ internal readonly record struct DialogueAudioFields(bool PluginLookup, bool Spea
         return source switch
         {
             DialogueVoiceSource.PluginVoiceFile => new DialogueAudioFields(true, true, true, true, false),
-            DialogueVoiceSource.StoredPath => new DialogueAudioFields(false, false, true, true, false),
+            DialogueVoiceSource.StoredPath => new DialogueAudioFields(false, false, false, false, false),
             DialogueVoiceSource.ClassicLine => new DialogueAudioFields(false, false, false, false, true),
             _ => throw new ArgumentOutOfRangeException(nameof(source), source, null)
         };

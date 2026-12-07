@@ -39,18 +39,19 @@ public sealed class DialogueAudioFieldsTests
     }
 
     /// <summary>
-    ///     Morrowind stores the sound path in the record: the path and the status show, and nothing asks for a plugin,
-    ///     a voice type or a speaker. Near miss: Morrowind treated as a plugin voice file because it has plugins.
+    ///     Morrowind stores the sound path in the record: nothing asks for a plugin, a voice type or a speaker, and
+    ///     the identity and speech lines stay away, so the path of the file found is the one line. Near misses:
+    ///     Morrowind treated as a plugin voice file because it has plugins; the stored path shown a second time.
     /// </summary>
     [Fact]
-    public void A_stored_path_shows_its_path_and_status_only()
+    public void A_stored_path_shows_one_line_and_no_lookup()
     {
         var fields = DialogueAudioFields.For(DialogueVoiceSource.StoredPath);
 
         Assert.False(fields.PluginLookup);
         Assert.False(fields.SpeakerChoice);
-        Assert.True(fields.SpeechStatus);
-        Assert.True(fields.Identity);
+        Assert.False(fields.SpeechStatus);
+        Assert.False(fields.Identity);
         Assert.False(fields.AnchoredTop);
     }
 

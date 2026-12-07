@@ -53,7 +53,7 @@ public sealed class DialogueAudioHeightSourceContractTests
         SourceContract.AssertOrderIgnoringWhitespace(picture, "ResetResponse();",
             "SetLineLayout(Core.Ui.DialogueVoiceSource.ClassicLine);", "await TrackMetadataAsync(() => load(request.Token))");
         var stored = SourceContract.Extract(control, "internal async Task ShowVoiceLineAsync(string storedPath)",
-            "RuntimeLocalization.Set(_identityText, TextBlock.TextProperty, \"DialogueAudio_VoiceLine\", storedPath);");
+            "var generation = _generation;");
         SourceContract.AssertOrderIgnoringWhitespace(stored, "ResetResponse();",
             "SetLineLayout(Core.Ui.DialogueVoiceSource.StoredPath);");
         var layout = SourceContract.ReadAppSource("DialogueAudioControl.Layout.cs");
