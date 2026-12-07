@@ -1,3 +1,5 @@
+using BethesdaMultitool.Core.Games;
+
 namespace BethesdaMultitool.Core.Formats.Esm.Models.Dialogue;
 
 /// <summary>
@@ -12,7 +14,7 @@ internal static class DialogueMetadataBuilder
     ///     as the preferred speaker attribution.
     /// </summary>
     public static Dictionary<uint, List<TopicDialogueNode>> BuildTopicsBySpeaker(
-        DialogueTreeResult tree, HashSet<uint> npcsWithFullName)
+        DialogueTreeResult tree, HashSet<uint> npcsWithFullName, BethesdaGame game = BethesdaGame.Unknown)
     {
         var index = new Dictionary<uint, List<TopicDialogueNode>>();
 
@@ -36,7 +38,7 @@ internal static class DialogueMetadataBuilder
                     speakerIds.Add(topic.Topic.SpeakerFormId.Value);
                 }
 
-                var fallback = speakerIds.Count == 0
+                var fallback = speakerIds.Count == 0 && game != BethesdaGame.Starfield
                     ? ResolveTopicSpeaker(topic, npcsWithFullName)
                     : null;
                 if (fallback is > 0)

@@ -80,7 +80,7 @@ public sealed class DialogueSceneCommandTests
         Assert.False(foundMissing);
         Assert.Equal(["Scene 0x01000801 not found."], missing);
         Assert.False(foundRefused);
-        Assert.Equal(["dialogue scene reads Fallout 4 scenes only; this file is Fallout 76."], refused);
+        Assert.Equal(["dialogue scene supports Fallout 4 and Starfield. This file is Fallout 76."], refused);
     }
 
     /// <summary>
@@ -95,8 +95,8 @@ public sealed class DialogueSceneCommandTests
             "01000800", out var found);
 
         Assert.False(found);
-        Assert.Equal(["dialogue scene reads Fallout 4 scenes only; this file is not a Fallout 4 plugin."], noGame);
-        Assert.Equal("dialogue scene reads a Fallout 4 plugin; a memory dump holds no scenes here.",
+        Assert.Equal(["dialogue scene requires a Fallout 4 or Starfield plugin."], noGame);
+        Assert.Equal("dialogue scene requires a Fallout 4 or Starfield plugin. A memory dump holds no scenes here.",
             DialogueSceneCommand.DumpRefusal("C:/dumps/Fallout4.DMP"));
         Assert.Null(DialogueSceneCommand.DumpRefusal("C:/Data/Fallout4.esm"));
     }

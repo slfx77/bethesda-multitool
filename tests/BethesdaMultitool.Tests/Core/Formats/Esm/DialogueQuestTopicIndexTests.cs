@@ -10,8 +10,8 @@ namespace BethesdaMultitool.Tests.Core.Formats.Esm;
 
 /// <summary>
 ///     QUEST-BROWSE: the Quest picker lists a topic under every quest that owns one of its lines, each with only that
-///     quest's lines, so no line is counted under two quests. Fallout 4 and Fallout 76 lines take their topic's quest
-///     (DIAL QNAM), as Skyrim's do; the other games keep the INFO's own quest.
+///     quest's lines, so no line is counted under two quests. Skyrim, Fallout 4, Fallout 76 and Starfield
+///     use the owning topic's DIAL QNAM when the line has no quest of its own.
 /// </summary>
 public sealed class DialogueQuestTopicIndexTests
 {
@@ -26,6 +26,7 @@ public sealed class DialogueQuestTopicIndexTests
     private static readonly uint[] ExpectedInheritedLines = [7, 8];
     private static readonly uint[] ExpectedPickerOrder = [0x500, 0x600, 0x100];
     private static readonly uint[] ExpectedOwnQuestLines = [11];
+    private static readonly uint[] ExpectedOwnAndInheritedQuestLines = [11, 12];
     private static readonly string[] ExpectedQuestBTexts = ["B seven", "B eight", "B two", "B three"];
 
     [Fact]
@@ -80,7 +81,8 @@ public sealed class DialogueQuestTopicIndexTests
     [Theory]
     [InlineData(BethesdaGame.Fallout4)]
     [InlineData(BethesdaGame.Fallout76)]
-    public void Fallout4_and_Fallout76_lines_take_their_topics_quest(BethesdaGame game)
+    [InlineData(BethesdaGame.Starfield)]
+    public void Lines_without_a_quest_take_their_owning_topics_quest(BethesdaGame game)
     {
         var (tree, topic) = Fallout4Tree();
 
@@ -102,7 +104,6 @@ public sealed class DialogueQuestTopicIndexTests
     [InlineData(BethesdaGame.FalloutNewVegas)]
     [InlineData(BethesdaGame.Fallout3)]
     [InlineData(BethesdaGame.Oblivion)]
-    [InlineData(BethesdaGame.Starfield)]
     public void Other_games_do_not_inherit_the_topic_quest(BethesdaGame game)
     {
         var (tree, topic) = Fallout4Tree();
@@ -208,9 +209,9 @@ public sealed class DialogueQuestTopicIndexTests
     }
 
     [Theory]
-    [InlineData(BethesdaGame.Starfield)]
-    [InlineData(BethesdaGame.Oblivion)]
-    public void A_quest_lists_the_lines_the_viewer_opens_without_topic_inheritance(BethesdaGame game)
+    [InlineData(BethesdaGame.Starfield, true)]
+    [InlineData(BethesdaGame.Oblivion, false)]
+    public void The_quest_picker_and_viewer_agree_on_explicit_and_inherited_lines(BethesdaGame game, bool inheritsTopicQuest)
     {
         // A topic whose DIAL names quest A, with a line of A and a line without a quest of its own.
         var topic = Topic(0x700, "StarTopic", QuestA,
@@ -231,9 +232,9 @@ public sealed class DialogueQuestTopicIndexTests
 
         var listed = Assert.Single(DialogueQuestTopicIndex.Build(tree, game).Find(QuestA)!.Topics);
 
-        // Near miss: Starfield given the Fallout 4 rule lists line 12 too, which HEAD's viewer never showed there.
-        Assert.Equal(ExpectedOwnQuestLines, listed.Lines.Select(line => line.Info.FormId).ToArray());
-        Assert.Equal(ExpectedOwnQuestLines, DialogueViewerHelper.FilterInfoChain(topic, QuestA, null, game, true)
+        var expected = inheritsTopicQuest ? ExpectedOwnAndInheritedQuestLines : ExpectedOwnQuestLines;
+        Assert.Equal(expected, listed.Lines.Select(line => line.Info.FormId).ToArray());
+        Assert.Equal(expected, DialogueViewerHelper.FilterInfoChain(topic, QuestA, null, game, true)
             .Select(line => line.Info.FormId).ToArray());
     }
 

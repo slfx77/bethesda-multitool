@@ -31,6 +31,9 @@ public sealed record SceneAction : IReflectedEsmModel
     /// <summary>INAM, the index the editor stored for the action; null when not stored.</summary>
     public uint? StoredIndex { get; init; }
 
+    /// <summary>The original game-specific ANAM code.</summary>
+    public ushort StoredType { get; init; }
+
     /// <summary>The opening ANAM: the action type (rule 7).</summary>
     public SceneActionType Type { get; init; }
 
@@ -57,15 +60,18 @@ public sealed record SceneAction : IReflectedEsmModel
     public uint? TopicFormId { get; init; }
 
     /// <summary>
-    ///     PTOP, NTOP, NETO, QTOP in slot order (always four; 0 where not stored): the player's topics of a Player
+    ///     Fallout 4 PTOP, NTOP, NETO, QTOP in four-slot order: the player's topics of a Player
     ///     Dialogue action, the answer topics of an NPC Response action.
     /// </summary>
     public List<uint> PlayerTopicFormIds { get; init; } = [];
 
     /// <summary>
-    ///     NPOT, NNGT, NNUT, NQUT in slot order (always four; 0 where not stored): the NPC's answer topics.
+    ///     Fallout 4 NPOT, NNGT, NNUT, NQUT in slot order: the NPC's answer topics.
     /// </summary>
     public List<uint> NpcTopicFormIds { get; init; } = [];
+
+    /// <summary>Starfield variable-length ESCE/ESCS choices in stored order, with optional subtype and scene links.</summary>
+    public List<StarfieldSceneChoice> StarfieldChoices { get; init; } = [];
 
     /// <summary>DTGT, the alias the player's lines are said to; null when not stored.</summary>
     public int? DialogueTargetAliasId { get; init; }

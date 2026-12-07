@@ -45,11 +45,11 @@ internal static class DialogueExtractors
             BethesdaGame.Oblivion => OblivionDialogueExtractor.Instance,
             BethesdaGame.Skyrim => SkyrimDialogueExtractor.Instance,
             BethesdaGame.Fallout4 or BethesdaGame.Fallout76 => Fallout4DialogueExtractor.Instance,
+            BethesdaGame.Starfield => StarfieldDialogueExtractor.Instance,
             BethesdaGame.Unknown or
                 BethesdaGame.Morrowind or
                 BethesdaGame.Fallout3 or
-                BethesdaGame.FalloutNewVegas or
-                BethesdaGame.Starfield => throw new NotSupportedException(
+                BethesdaGame.FalloutNewVegas => throw new NotSupportedException(
                     $"No schema-primary dialogue extractor is registered for {game}."),
             _ => throw new ArgumentOutOfRangeException(nameof(game), game, null)
         };

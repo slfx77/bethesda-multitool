@@ -204,3 +204,14 @@ here, and CLAUDE.md gets only their name.
     - ⚠ xEdit's WEAP WAIM and WFIR structs (Aim, Firing) must NOT be applied to KYWD: there both are 4 bytes of adaptive
       trigger data. ⚠ FLLD and XFLG on ARMA and ARMO are skipped by the game's loaders: the game keeps the light layer 1
       and reads the flags from MOnF. Bit names (xEdit's), the currency and the trigger names stay Inferred.
+
+## Starfield dialogue in the Steam master
+
+Measured on the 1,457,098,709-byte `Starfield.esm` (SHA-256
+`1dabed00c3f4282dd3bb54d2e9601e40b577d8742d078b7ccef203adbfef0da7`) and its English localization archive.
+
+- Each of the 126,347 INFO records is physically inside a topic group. All 68,154 DIAL records carry a QNAM pointing to an existing QUST. They belong to 1,375 of the 2,077 quests. DIAL.TIFL is the authored order. Its membership always agrees with the group, but its order differs in 7,516 topics. DIAL.DATA stores flags at byte 0, category at byte 1 and a two-byte subtype. SNAM supplies the subtype code.
+- The 130,284 TRDA/NAM1 pairs store an emotion keyword FormID, a Wwise media ID and an emotion blend-out float alongside a localized line. The master's English ILSTRINGS resolves all 130,276 nonzero NAM1s. Eight store zero. STRINGS resolves all 23 INFO.RNAM prompts and 297 DIAL.FULL names. Of 4,295 INFO.DNAM links, 4,088 point to spoken responses and 207 end at an INFO with no line.
+- The INFOs hold 43,292 conditions. ANAM names a specific NPC on 2,547 lines. Another 3,082 contain a required, positive subject GetIsID that identifies one NPC. An alternative, a faction, a voice type and a quest alias each carry different evidence from an individual speaker.
+- QUST uses 16-bit unsigned stage and objective indices. Its 202 dialogue conditions precede NEXT. The other 12,324 conditions belong to Story Manager, aliases, stage entries, objectives' targets or rewards. Quest names and objective text use STRINGS. Stage log text uses DLSTRINGS.
+- All 7,613 scenes refer to a quest. Their 32,879 phases contain authored start and completion conditions. The 36,290 actions include 5,379 player-dialogue actions with 20,797 ordered player/NPC topic pairs. These actions store up to 21 choices. Every one of the 31,602 nonnegative action actor IDs resolves to a named alias in the owning quest. A phase listing shows stored actions and alternatives. Runtime condition selection, alias filling and audio playback require separate evidence.

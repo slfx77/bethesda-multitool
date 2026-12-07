@@ -125,6 +125,36 @@ public class LocalizedStringTablesTests
         }
     }
 
+    [Fact]
+    public void StarfieldMissingOwnerTables_KeepIdsUnresolvedEvenWhenAnotherPluginHasTheId()
+    {
+        var dir = NewPluginDirectory("TES4"u8, [0x81, 0, 0, 0]);
+        try
+        {
+            var path = Path.Combine(dir, "Missing.esm");
+            File.Copy(Path.Combine(dir, "Test.esm"), path);
+
+            var tables = LocalizedStringTables.TryLoad(path, keepEmptyLocalizedTables: true);
+            Assert.NotNull(tables);
+            var context = new RecordParserContext(new EsmRecordScanResult(), localizedStrings: tables);
+            byte[] id = [0xE3, 0x06, 0, 0];
+            Assert.Empty(context.ReadFullName(id));
+            Assert.Empty(context.ReadDialogueText(id));
+            Assert.Empty(context.ReadPromptText(id));
+
+            File.WriteAllBytes(Path.Combine(dir, "Strings", "Missing_en.ILSTRINGS"),
+                BuildTable(true, (0x6E3u, "Own response")));
+            tables = LocalizedStringTables.TryLoad(path, keepEmptyLocalizedTables: true);
+            context = new RecordParserContext(new EsmRecordScanResult(), localizedStrings: tables);
+            Assert.Equal("Own response", context.ReadDialogueText(id));
+            Assert.Empty(context.ReadPromptText(id));
+        }
+        finally
+        {
+            Directory.Delete(dir, true);
+        }
+    }
+
     /// <summary>
     ///     The localized bit (0x80) is read in the plugin's own byte order. The Fallout 3 and New Vegas Xbox 360
     ///     masters carry big-endian flags <c>0x00000011</c> and stay non-localized; and the flag bytes

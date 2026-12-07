@@ -2,6 +2,7 @@ using System.Collections;
 using System.Collections.Concurrent;
 using System.Reflection;
 using BethesdaMultitool.Core.Formats.Esm.Models;
+using BethesdaMultitool.Core.Formats.Esm.Models.Dialogue;
 using BethesdaMultitool.Core.Formats.Esm.Models.Records.AI;
 using BethesdaMultitool.Core.Formats.Esm.Models.Records.Quest;
 using BethesdaMultitool.Core.Formats.Esm.Models.Records.World;
@@ -104,6 +105,19 @@ internal static class RecordCollectionFormIdRebaserReflectionOracle
         if (value is PerkCondition perkCondition)
         {
             return RebasePerkCondition(perkCondition, game, mapFormId);
+        }
+
+        // INFO.GNAM links to the group INFO. TRDA's first word links to an emotion KYWD.
+        // Its second word names Wwise media and its last word is animation data.
+        if (value is StarfieldInfoData info)
+        {
+            return new StarfieldInfoData(info.Flags, info.ResetWord, info.RecordFlags,
+                MapOptionalFormId(info.GroupFormId, mapFormId));
+        }
+        if (value is StarfieldResponseData response)
+        {
+            return new StarfieldResponseData(MapNonZeroFormId(response.EmotionKeywordFormId, mapFormId),
+                response.WemFileId, response.EmotionOut);
         }
 
         // WSLT entries are immutable positional records, so the ordinary property-by-property clone

@@ -26,5 +26,13 @@ public enum SceneActionType : ushort
     NpcResponse = 5,
 
     /// <summary>6: a radio line from the DATA topic.</summary>
-    Radio = 6
+    Radio = 6,
+
+    // Starfield types are normalized here so that its raw 5 means Radio and 6 means Move.
+    Move = 0xFF00,
+    Camera,
+    Effects,
+    Animation,
+    Timeline,
+    Unknown = ushort.MaxValue
 }

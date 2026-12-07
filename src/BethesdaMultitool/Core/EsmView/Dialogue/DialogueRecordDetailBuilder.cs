@@ -191,6 +191,11 @@ internal static class DialogueRecordDetailBuilder
             rows.Add(new DetailRow("Difficulty", info.DifficultyName));
         }
 
+        if (info.Starfield is { } native)
+        {
+            rows.AddRange(StarfieldInfoRows(native));
+        }
+
         // Linking
         if (info.PreviousInfo is > 0)
         {
@@ -260,6 +265,12 @@ internal static class DialogueRecordDetailBuilder
         {
             var r = info.Responses[i];
             var prefix = info.Responses.Count > 1 ? $"Response {i + 1}" : "Response";
+            if (game == BethesdaGame.Starfield)
+            {
+                rows.AddRange(StarfieldResponseRows(r, resolveFormName, prefix + " "));
+                continue;
+            }
+
             rows.Add(new DetailRow($"{prefix} Emotion", $"{r.EmotionName} ({r.EmotionValue:+#;-#;0})"));
             rows.Add(new DetailRow($"{prefix} Number", r.ResponseNumber.ToString()));
             if (r.SoundFormId is > 0)
@@ -281,6 +292,40 @@ internal static class DialogueRecordDetailBuilder
             info.IsBigEndian ? "Big-Endian (Xbox 360)" : "Little-Endian (PC)"));
 
         return rows;
+    }
+
+    internal static IEnumerable<DetailRow> StarfieldInfoRows(StarfieldInfoData data)
+    {
+        yield return new DetailRow("INFO Record Flags", $"0x{data.RecordFlags:X8}");
+        if (data.Flags != 0)
+        {
+            yield return new DetailRow("Response Flags (ENAM)", $"0x{data.Flags:X4}");
+        }
+        if (data.ResetWord != 0)
+        {
+            yield return new DetailRow("Reset Word (ENAM)", $"0x{data.ResetWord:X4}");
+        }
+        if (data.GroupFormId is { } group)
+        {
+            yield return new DetailRow("INFO Group", $"0x{group:X8}", group);
+        }
+    }
+
+    internal static IEnumerable<DetailRow> StarfieldResponseRows(DialogueResponse response,
+        Func<uint, string> resolveFormName, string prefix = "")
+    {
+        if (response.Starfield is not { } data)
+        {
+            yield break;
+        }
+        if (data.EmotionKeywordFormId != 0)
+        {
+            var id = data.EmotionKeywordFormId;
+            yield return new DetailRow(prefix + "Emotion Keyword", $"{resolveFormName(id)} (0x{id:X8})", id);
+        }
+        yield return new DetailRow(prefix + "WEM File ID", $"0x{data.WemFileId:X8}");
+        yield return new DetailRow(prefix + "Emotion Out", data.EmotionOut.ToString("G9",
+            System.Globalization.CultureInfo.InvariantCulture));
     }
 
     /// <summary>
@@ -390,6 +435,15 @@ internal static class DialogueRecordDetailBuilder
         AddIfNotEmpty(rows, "EditorID", topic.EditorId);
         AddIfNotEmpty(rows, "Full Name", topic.FullName);
         rows.Add(new DetailRow("Topic Type", topic.TopicTypeName));
+        if (topic.StarfieldSubtype is { } subtype)
+        {
+            rows.Add(new DetailRow("Subtype (DATA)", subtype.ToString()));
+            AddIfNotEmpty(rows, "Subtype (SNAM)", topic.Subtype4CC);
+            if (topic.TopicFlags.HasValue)
+            {
+                rows.Add(new DetailRow("Flags", $"0x{topic.TopicFlags.Value:X2}"));
+            }
+        }
 
         if (TopicQuestRow(topic, stepQuest) is { } quest)
         {

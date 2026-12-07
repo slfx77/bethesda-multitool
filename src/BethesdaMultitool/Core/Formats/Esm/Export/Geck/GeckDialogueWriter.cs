@@ -540,7 +540,7 @@ internal static class GeckDialogueWriter
     internal static string GenerateDialogueTreeReport(
         DialogueTreeResult tree,
         FormIdResolver resolver,
-        BethesdaGame game = GameProfiles.DefaultGame)
+        BethesdaGame game = GameProfiles.DefaultGame, IReadOnlyDictionary<uint, DialogueRecord>? sharedTargets = null)
     {
         var sb = new StringBuilder();
 
@@ -574,7 +574,7 @@ internal static class GeckDialogueWriter
         // Render quest trees
         foreach (var (_, questNode) in tree.QuestTrees.OrderBy(q => q.Value.QuestName ?? ""))
         {
-            RenderQuestTree(sb, questNode, resolver, visited, game);
+            RenderQuestTree(sb, questNode, resolver, visited, game, sharedTargets);
         }
 
         // Render orphan topics
@@ -587,7 +587,7 @@ internal static class GeckDialogueWriter
 
             foreach (var topic in tree.OrphanTopics)
             {
-                RenderTopicTree(sb, topic, visited, "  ", resolver, game: game);
+                RenderTopicTree(sb, topic, visited, "  ", resolver, game: game, sharedTargets: sharedTargets);
             }
         }
 
@@ -595,7 +595,8 @@ internal static class GeckDialogueWriter
     }
 
     internal static void RenderQuestTree(StringBuilder sb, QuestDialogueNode questNode,
-        FormIdResolver resolver, HashSet<uint>? reportVisited = null, BethesdaGame game = GameProfiles.DefaultGame)
+        FormIdResolver resolver, HashSet<uint>? reportVisited = null, BethesdaGame game = GameProfiles.DefaultGame,
+        IReadOnlyDictionary<uint, DialogueRecord>? sharedTargets = null)
     {
         sb.AppendLine();
         var questLabel = questNode.QuestName ?? GeckReportHelpers.FormatFormId(questNode.QuestFormId);
@@ -612,13 +613,14 @@ internal static class GeckDialogueWriter
             var connector = isLast ? "  +-- " : "  |-- ";
             var continuation = isLast ? "      " : "  |   ";
 
-            RenderTopicTree(sb, questNode.Topics[i], visited, connector, resolver, continuation, game);
+            RenderTopicTree(sb, questNode.Topics[i], visited, connector, resolver, continuation, game, sharedTargets);
         }
     }
 
     internal static void RenderTopicTree(StringBuilder sb, TopicDialogueNode topic,
         HashSet<uint> visited, string indent, FormIdResolver resolver,
-        string? continuationIndent = null, BethesdaGame game = GameProfiles.DefaultGame)
+        string? continuationIndent = null, BethesdaGame game = GameProfiles.DefaultGame,
+        IReadOnlyDictionary<uint, DialogueRecord>? sharedTargets = null)
     {
         continuationIndent ??= indent;
 
@@ -656,7 +658,7 @@ internal static class GeckDialogueWriter
             var infoNode = topic.InfoChain[i];
 
             sb.AppendLine();
-            RenderInfoNode(sb, infoNode, i + 1, continuationIndent, resolver, game);
+            RenderInfoNode(sb, infoNode, i + 1, continuationIndent, resolver, game, sharedTargets);
 
             // Render linked topics recursively
             for (var j = 0; j < infoNode.ChoiceTopics.Count; j++)
@@ -665,13 +667,14 @@ internal static class GeckDialogueWriter
                 var linkIndent = continuationIndent + "        ";
                 var linkCont = continuationIndent + "        ";
                 sb.AppendLine($"{continuationIndent}      -> Links to:");
-                RenderTopicTree(sb, linkedTopic, visited, linkIndent, resolver, linkCont, game);
+                RenderTopicTree(sb, linkedTopic, visited, linkIndent, resolver, linkCont, game, sharedTargets);
             }
         }
     }
 
     internal static void RenderInfoNode(StringBuilder sb, InfoDialogueNode infoNode, int index,
-        string indent, FormIdResolver resolver, BethesdaGame game = GameProfiles.DefaultGame)
+        string indent, FormIdResolver resolver, BethesdaGame game = GameProfiles.DefaultGame,
+        IReadOnlyDictionary<uint, DialogueRecord>? sharedTargets = null)
     {
         var info = infoNode.Info;
 
@@ -688,10 +691,16 @@ internal static class GeckDialogueWriter
             sb.AppendLine($"{indent}  [{index}] Player: \"{info.PromptText}\"");
         }
 
-        // Response text (NPC's lines)
-        if (info.Responses.Count > 0)
+        if (game == BethesdaGame.Starfield && info.SharedInfoFormId is > 0)
         {
-            foreach (var response in info.Responses.OrderBy(r => r.ResponseNumber))
+            sb.AppendLine($"{indent}      Shared INFO (DNAM): 0x{info.SharedInfoFormId.Value:X8}");
+        }
+
+        // Response text (NPC's lines)
+        var responses = StarfieldSharedResponses.For(info, sharedTargets);
+        if (responses.Count > 0)
+        {
+            foreach (var response in responses.OrderBy(r => r.ResponseNumber))
             {
                 var emotionStr = response.EmotionType != 0 || response.EmotionValue != 0
                     ? $" [{response.EmotionName}: {response.EmotionValue}]"

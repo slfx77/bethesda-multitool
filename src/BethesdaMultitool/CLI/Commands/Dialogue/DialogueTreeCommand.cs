@@ -5,7 +5,9 @@ using BethesdaMultitool.Core.Formats.Esm.Export.Geck;
 using BethesdaMultitool.Core.Formats.Esm.Models;
 using BethesdaMultitool.Core.Formats.Esm.Models.Dialogue;
 using BethesdaMultitool.Core.Formats.Esm.Models.Records.Quest;
+using BethesdaMultitool.Core.Formats.Esm.Parsing.Handlers;
 using BethesdaMultitool.Core.Formats.Esm.Presentation.Tes3;
+using BethesdaMultitool.Core.Games;
 using BethesdaMultitool.Core.Formats.Tes3;
 using Spectre.Console;
 
@@ -139,12 +141,7 @@ internal static class DialogueTreeCommand
             return;
         }
 
-        // Build lookup
-        var lookup = new Dictionary<uint, string>(formIdMap);
-        foreach (var (k, v) in result.FormIdToEditorId)
-        {
-            lookup.TryAdd(k, v);
-        }
+        var lookup = DialogueCommand.DialogueNames(result, formIdMap);
 
         // Filter by quest if specified
         var tree = result.DialogueTree;
@@ -182,8 +179,9 @@ internal static class DialogueTreeCommand
             };
         }
 
-        var resolver = result.CreateResolver(lookup);
-        var report = GeckDialogueWriter.GenerateDialogueTreeReport(tree, resolver, result.Game);
+        var resolver = result.CreateResolver(result.Game == BethesdaGame.Starfield ? null : lookup);
+        var report = GeckDialogueWriter.GenerateDialogueTreeReport(tree, resolver, result.Game,
+            StarfieldSharedResponses.Index(result, result.Dialogues));
 
         if (!string.IsNullOrEmpty(output))
         {
@@ -213,17 +211,7 @@ internal static class DialogueTreeCommand
 
         var (result, formIdMap) = loaded.Value;
 
-        // Build lookup: FormID -> display name
-        var lookup = new Dictionary<uint, string>(formIdMap);
-        foreach (var (k, v) in result.FormIdToEditorId)
-        {
-            lookup.TryAdd(k, v);
-        }
-
-        foreach (var (k, v) in result.FormIdToDisplayName)
-        {
-            lookup.TryAdd(k, v);
-        }
+        var lookup = DialogueCommand.DialogueNames(result, formIdMap, includeDisplayNames: true);
 
         // Group all dialogue by speaker
         var bySpeaker = SpeakerLines(result)
@@ -246,16 +234,13 @@ internal static class DialogueTreeCommand
             targetFormId = CliHelpers.ParseFormId(npcFilter) ?? 0;
         }
 
-        if (targetFormId == 0)
+        if (targetFormId == 0 ||
+            result.Game == BethesdaGame.Starfield && !bySpeaker.ContainsKey(targetFormId) &&
+            !npcFilter.StartsWith("0x", StringComparison.OrdinalIgnoreCase) && !npcFilter.Contains(':'))
         {
-            // Partial name match
+            // A localized name such as "Ada" may also be valid hexadecimal.
             var matches = bySpeaker.Keys
-                .Where(id =>
-                {
-                    var name = lookup.GetValueOrDefault(id);
-                    return name != null &&
-                           name.Contains(npcFilter, StringComparison.OrdinalIgnoreCase);
-                })
+                .Where(id => SpeakerMatches(id, npcFilter, lookup, result))
                 .ToList();
 
             if (matches.Count == 0)
@@ -299,6 +284,11 @@ internal static class DialogueTreeCommand
             ? Tes3DialogueTreeBuilder.For(result).Topics.SelectMany(topic => topic.InfoChain).Select(node => node.Info)
             : result.Dialogues;
     }
+
+    internal static bool SpeakerMatches(uint id, string filter, Dictionary<uint, string> names, RecordCollection records) =>
+        names.GetValueOrDefault(id)?.Contains(filter, StringComparison.OrdinalIgnoreCase) == true ||
+        records.Game == BethesdaGame.Starfield && records.FormIdToEditorId.GetValueOrDefault(id)
+            ?.Contains(filter, StringComparison.OrdinalIgnoreCase) == true;
 
     private static void RunNpcList(Dictionary<uint, List<DialogueRecord>> bySpeaker,
         Dictionary<uint, string> lookup)
@@ -346,9 +336,11 @@ internal static class DialogueTreeCommand
     private static void RunNpcConversationTree(uint npcFormId, string npcName,
         List<DialogueRecord> npcDialogues, RecordCollection result, Dictionary<uint, string> lookup)
     {
-        // Group by quest -> topic
+        var topics = result.DialogTopics.DistinctBy(topic => topic.FormId).ToDictionary(topic => topic.FormId);
+        var sharedTargets = StarfieldSharedResponses.Index(result, npcDialogues);
         var questGroups = npcDialogues
-            .GroupBy(d => d.QuestFormId ?? 0)
+            .GroupBy(d => d.QuestFormId ?? (result.Game == BethesdaGame.Starfield && d.TopicFormId is { } parent
+                ? topics.GetValueOrDefault(parent)?.QuestFormId : null) ?? 0)
             .OrderByDescending(g => g.Count())
             .ToList();
 
@@ -365,13 +357,10 @@ internal static class DialogueTreeCommand
         AnsiConsole.WriteLine();
 
         // Build topic type lookup (GroupBy handles duplicate FormIds in dump scenarios)
-        var topicTypeMap = result.DialogTopics
-            .GroupBy(t => t.FormId)
-            .ToDictionary(g => g.Key, g => g.First().TopicTypeName);
-        var topicNameMap = result.DialogTopics
-            .GroupBy(t => t.FormId)
-            .ToDictionary(g => g.Key, g => DialogueTopicLabels.IsGreeting(g.First().EditorId) ? g.First().EditorId! :
-                g.First().FullName ?? g.First().EditorId ?? $"0x{g.Key:X8}");
+        var topicTypeMap = topics.ToDictionary(pair => pair.Key, pair => pair.Value.TopicTypeName);
+        var topicNameMap = topics.ToDictionary(pair => pair.Key, pair =>
+            DialogueTopicLabels.IsGreeting(pair.Value.EditorId) ? pair.Value.EditorId! :
+                pair.Value.FullName ?? pair.Value.EditorId ?? $"0x{pair.Key:X8}");
         // Morrowind: each line's conditions, choices and journal entries follow its text.
         var tes3 = result.IsTes3 ? Tes3DialogueContext.For(result) : null;
 
@@ -416,8 +405,15 @@ internal static class DialogueTreeCommand
                 AnsiConsole.MarkupLine(
                     $"  [cyan]Topic: {Markup.Escape(topicName)} [[{Markup.Escape(topicType)}]] (0x{topicFormId:X8})[/]");
 
-                // Order INFOs by PNAM chain or InfoIndex
-                var infos = DialogueCommand.OrderInfoChain(topicGroup.ToList());
+                var infos = topicGroup.ToList();
+                if (result.Game == BethesdaGame.Starfield)
+                {
+                    DialogueInfoOrder.Sort(infos, topics.GetValueOrDefault(topicFormId)?.StarfieldInfoOrder);
+                }
+                else
+                {
+                    infos = DialogueCommand.OrderInfoChain(infos);
+                }
                 var index = 1;
 
                 foreach (var info in infos)
@@ -431,7 +427,13 @@ internal static class DialogueTreeCommand
                         speakerColor = "green";
                     }
 
-                    foreach (var resp in info.Responses)
+                    if (result.Game == BethesdaGame.Starfield && info.SharedInfoFormId is > 0)
+                    {
+                        AnsiConsole.WriteLine($"    Shared INFO (DNAM): 0x{info.SharedInfoFormId.Value:X8}");
+                    }
+
+                    var responses = StarfieldSharedResponses.For(info, sharedTargets);
+                    foreach (var resp in responses)
                     {
                         var text = resp.Text ?? "(no text)";
                         var flags = DialogueCommand.BuildFlagString(info, result.Game);
@@ -439,7 +441,7 @@ internal static class DialogueTreeCommand
                             $"    [dim][[{index}]][/] [{speakerColor}]{Markup.Escape(speakerLabel)}:[/] \"{Markup.Escape(text)}\"{flags}");
                     }
 
-                    if (info.Responses.Count == 0)
+                    if (responses.Count == 0)
                     {
                         var flags = DialogueCommand.BuildFlagString(info, result.Game);
                         AnsiConsole.MarkupLine(
