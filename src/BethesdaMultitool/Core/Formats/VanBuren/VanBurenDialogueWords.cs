@@ -93,7 +93,8 @@ internal static class VanBurenDialogueWords
     /// <summary>
     ///     One call in script terms: <c>GetGlobal("04_Marie_Talk")</c>, <c>FloatingSpeechText(?, 950 "I like
     ///     dogs!", 5000)</c>; an argument that is no constant is "?", a string argument quoted, an id followed by its
-    ///     shown text.
+    ///     shown text in one pair of quotes (<see cref="Unquoted" />: a line English.stf stores in its own pair, as it
+    ///     stores 950, is not quoted twice).
     /// </summary>
     /// <param name="conversation">The conversation.</param>
     /// <param name="call">The call.</param>
@@ -122,7 +123,7 @@ internal static class VanBurenDialogueWords
             else if (idPlaces is not null && Array.IndexOf(idPlaces, i) >= 0 &&
                      Shown(conversation.Text(value)) is { Length: > 0 } line)
             {
-                parts.Add(number + " \"" + ClassicRecordNaming.Summarize(line, 40) + "\"");
+                parts.Add(number + " \"" + ClassicRecordNaming.Summarize(Unquoted(line), 40) + "\"");
             }
             else
             {
@@ -131,6 +132,21 @@ internal static class VanBurenDialogueWords
         }
 
         return call.Name + "(" + string.Join(", ", parts) + ")";
+    }
+
+    /// <summary>
+    ///     A shown line on one line, without the pair of quote marks that wraps it whole, so that a call's own pair is
+    ///     not drawn twice (look 147's A2): English.stf stores 495 of its 3,281 lines so, 950 <c>"I like dogs!"</c>
+    ///     among them (measured 2026-12-03). The pair comes off before the line is cut to 40 characters, so a long
+    ///     line is cut inside the call's quotes and still closes with one; a line that only starts or only ends with a
+    ///     quote keeps it.
+    /// </summary>
+    /// <param name="line">The shown line.</param>
+    /// <returns>The line without its wrapping quotes.</returns>
+    private static string Unquoted(string line)
+    {
+        var one = ClassicRecordNaming.OneLine(line);
+        return one.Length >= 2 && one[0] == '"' && one[^1] == '"' ? one[1..^1] : one;
     }
 
     /// <summary>

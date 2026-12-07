@@ -148,7 +148,11 @@ verify/VERIFY.md, VERIFIED WITH CORRECTIONS); the oracle is F3.exe's own loader,
   into the node its link always opens (the link's own actions then show in the reply's Details), else into the link's
   ways on. Markup (`{c255}`, `{i}`, `{}`) is left out of
   the shown text and kept in Details. The speaker is the templates whose EEOV names the conversation (4 of 36), else
-  the conversation's name. Van Buren has no voice for these lines: no speaker box. Browse word "Conversation".
+  the conversation's name; its NPC picker row draws that name alone (the templates are in Details and the speaker's
+  editor id). Van Buren has no voice for these lines: no speaker box. Browse word "Conversation".
+- English.stf stores 495 of its 3,281 lines wrapped whole in their own quote marks (950 is `"I like dogs!"`, quotes
+  included; 88 of the 495 run past 40 characters; measured 2026-12-03). A call that names one shows it in one pair:
+  the stored pair comes off before the 40-character cut (`FloatingSpeechText(?, 950 "I like dogs!", 5000)`).
 - Not read: how the game shows a node whose conditions let two lines register; which loader field fills the entity's
   DLG name (object +0x1fc; EEOV's name is the measured candidate); the 32 conversations no template or map names.
 

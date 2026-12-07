@@ -106,7 +106,7 @@ internal sealed class VanBurenDialogueConversation
 ///     F3.exe runs it) onto the tab's own tree, with no parallel UI and no record made. Each conversation is a quest
 ///     node named by its resource.rht name, its editor id the <c>NAME.dlg</c> the game loads. Its speaker is the
 ///     templates whose EEOV names it (two templates name <c>00_Testocles</c>, one each <c>00 Corporal Armstrong</c>
-///     and <c>00 Frank</c>), else the conversation's own name, which the speaker's second text says. Its listed topics:
+///     and <c>00 Frank</c>), else the conversation's own name, which its picker row draws alone. Its listed topics:
 ///     the Start first (one row per way OnStartDialogue's link goes on, in code order, each a node to open or the
 ///     end), then each node function in number order but an <c>N1</c> no code calls (the editor's start node; the game
 ///     enters through its link). A node's rows are its lines, each behind its conditions, each offering every reply the
@@ -120,16 +120,13 @@ internal sealed class VanBurenDialogueConversation
 internal sealed class VanBurenDialogueView : IClassicDialogueView
 {
     private readonly List<TopicDialogueNode> _replies;
-    private readonly Dictionary<uint, string> _speakerDetails;
 
     private VanBurenDialogueView(DialogueTreeResult tree, List<TopicDialogueNode> replies, FormIdResolver names,
-        Dictionary<uint, string> speakerDetails, List<VanBurenDialogueConversation> conversations,
-        VanBurenDialogueCounts counts)
+        List<VanBurenDialogueConversation> conversations, VanBurenDialogueCounts counts)
     {
         Tree = tree;
         _replies = replies;
         Names = names;
-        _speakerDetails = speakerDetails;
         Conversations = conversations;
         Counts = counts;
     }
@@ -149,13 +146,15 @@ internal sealed class VanBurenDialogueView : IClassicDialogueView
     /// <summary>What the view holds.</summary>
     public VanBurenDialogueCounts Counts { get; }
 
-    /// <summary>A speaker's second text in the picker: the templates naming its conversation, or none.</summary>
+    /// <summary>
+    ///     None: a speaker's picker row draws its name alone, the templates' name or the conversation's own. Build 87's
+    ///     second text only said where the name came from ("Named by template ...", "No template names this
+    ///     conversation": 35 to 60 characters), wider than the row's 120 px detail, and it left the name no room (look
+    ///     147's A1). The templates stay in a step's Details and in the speaker's editor id.
+    /// </summary>
     /// <param name="speakerFormId">A speaker's view id.</param>
-    /// <returns>The text, or null.</returns>
-    public string? SpeakerDetail(uint speakerFormId)
-    {
-        return _speakerDetails.GetValueOrDefault(speakerFormId);
-    }
+    /// <returns>Null.</returns>
+    public string? SpeakerDetail(uint speakerFormId) => null;
 
     /// <summary>
     ///     Adds each reply topic by its own id, and the rows a reply holds of its own (its ways on) by theirs, so Back
@@ -299,7 +298,6 @@ internal sealed class VanBurenDialogueView : IClassicDialogueView
         private readonly List<VanBurenDialogueConversation> _conversations = [];
         private readonly Dictionary<uint, string> _editorIds = [];
         private readonly Dictionary<uint, string> _displayNames = [];
-        private readonly Dictionary<uint, string> _speakerDetails = [];
         private int _nodes;
         private int _lines;
         private int _rows;
@@ -483,10 +481,13 @@ internal sealed class VanBurenDialogueView : IClassicDialogueView
             };
             var counts = new VanBurenDialogueCounts(_conversations.Count, _nodes, _lines, _replies.Count, _rows);
             return new VanBurenDialogueView(tree, _replies, new FormIdResolver(_editorIds, _displayNames),
-                _speakerDetails, _conversations, counts);
+                _conversations, counts);
         }
 
-        /// <summary>The names of a conversation's quest node and speaker, and the speaker's second text.</summary>
+        /// <summary>
+        ///     The names of a conversation's quest node and speaker: the speaker's are its templates' names and editor
+        ///     ids, else the conversation's own name.
+        /// </summary>
         private void Name(VanBurenDialogueConversation conversation)
         {
             _editorIds[conversation.QuestFormId] = conversation.Key;
@@ -497,15 +498,12 @@ internal sealed class VanBurenDialogueView : IClassicDialogueView
             {
                 _editorIds[speaker] = conversation.Name;
                 _displayNames[speaker] = conversation.Name;
-                _speakerDetails[speaker] = _strings.GetString("Dialogue_VanBuren_Speaker_NoTemplate");
                 return;
             }
 
-            var editorIds = string.Join(", ", templates.Select(static template => template.EditorId));
-            _editorIds[speaker] = editorIds;
+            _editorIds[speaker] = string.Join(", ", templates.Select(static template => template.EditorId));
             _displayNames[speaker] = string.Join(", ",
                 templates.Select(static template => template.Name).Distinct(StringComparer.Ordinal));
-            _speakerDetails[speaker] = _strings.Format("Dialogue_VanBuren_Speaker_Templates", editorIds);
         }
 
         /// <summary>

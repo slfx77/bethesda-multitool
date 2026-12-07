@@ -993,9 +993,10 @@ public sealed partial class SingleFileTab
     }
 
     /// <summary>
-    ///     Shows a tree row's name tooltip only while the name is trimmed (both trees' templates). The tooltip's
-    ///     content stays bound to the row's name, so a recycled row never shows an old name; this only enables or
-    ///     disables it when the trimming changes.
+    ///     Shows a tree row's name tooltip only while the name is trimmed (both trees' templates), and the Dialogue
+    ///     picker's detail tooltip only while the detail is (its 120 px cap: look 147's A1). The tooltip's content
+    ///     stays bound to the row's text, so a recycled row never shows an old one; this only enables or disables it
+    ///     when the trimming changes.
     /// </summary>
 #pragma warning disable CA1822 // XAML event handlers cannot be static
     private void BrowserTreeName_IsTextTrimmedChanged(TextBlock sender, IsTextTrimmedChangedEventArgs args)

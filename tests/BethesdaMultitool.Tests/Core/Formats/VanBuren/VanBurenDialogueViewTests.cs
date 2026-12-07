@@ -83,7 +83,7 @@ public sealed class VanBurenDialogueViewTests
 
     private static readonly uint[] AddedIds = [0xFF000009u, 0xFF00000Au, 0xFF00000Bu];
 
-    private static VanBurenDialogueView View(bool withTemplate = true)
+    private static VanBurenDialogueView View(bool withTemplate = true, IReadOnlyList<string>? texts = null)
     {
         var records = new RecordCollection { Game = BethesdaGame.VanBuren };
         records.GenericRecords.Add(new GenericEsmRecord
@@ -108,7 +108,7 @@ public sealed class VanBurenDialogueViewTests
             });
         }
 
-        var table = VanBurenStringTable.Parse(VanBurenSyntheticInstall.StringTable(F.Strings), "English.stf");
+        var table = VanBurenStringTable.Parse(VanBurenSyntheticInstall.StringTable(texts ?? F.Strings), "English.stf");
         return VanBurenDialogueView.Build([new VanBurenDialogueSource(F.ConversationName, F.ParsedConversation())],
             table, records, Strings, TestContext.Current.CancellationToken);
     }
@@ -141,9 +141,10 @@ public sealed class VanBurenDialogueViewTests
     }
 
     /// <summary>
-    ///     The speaker is the template whose EEOV names the conversation, by its name ("Talker"); its second text names
-    ///     the template. With no such template the speaker is the conversation's own name, and its second text says no
-    ///     template names it.
+    ///     The speaker is the template whose EEOV names the conversation, by its name ("Talker"), its editor id the
+    ///     template's. With no such template the speaker is the conversation's own name. Either way its picker row
+    ///     draws the name alone, with no second text (look 147's A1). Near misses: build 87's "Named by template
+    ///     Critters_TMTalker" and "No template names this conversation", which left the name no room in the picker.
     /// </summary>
     [Fact]
     public void TheSpeakerIsTheTemplateNamingTheConversation()
@@ -154,11 +155,12 @@ public sealed class VanBurenDialogueViewTests
         Assert.Equal(0xFF000002u, row.SpeakerFormId);
         Assert.Equal("Talker", view.Names.GetDisplayName(0xFF000002u));
         Assert.Equal("Critters_TMTalker", view.Names.GetEditorId(0xFF000002u));
-        Assert.Equal("Named by template Critters_TMTalker", view.SpeakerDetail(0xFF000002u));
+        Assert.Null(view.SpeakerDetail(0xFF000002u));
 
         var alone = View(false);
         Assert.Equal("Talk", alone.Names.GetDisplayName(0xFF000002u));
-        Assert.Equal("No template names this conversation", alone.SpeakerDetail(0xFF000002u));
+        Assert.Equal("Talk", alone.Names.GetEditorId(0xFF000002u));
+        Assert.Null(alone.SpeakerDetail(0xFF000002u));
     }
 
     /// <summary>
@@ -249,6 +251,30 @@ public sealed class VanBurenDialogueViewTests
         Assert.Equal(EndValues, Values(rows[1].Info.Classic!.Details()));
         Assert.Equal(StartTopicValues, Values(start.Topic!.Classic!.StepDetails()));
         Assert.Equal(TemplateRecord, start.Topic!.Classic!.StepDetails()[1].LinkFormId);
+    }
+
+    /// <summary>
+    ///     A call's English.stf argument is shown in ONE pair of quotes (look 147's A2): English.stf stores 495 of its
+    ///     3,281 lines wrapped in their own pair (950 is "I like dogs!", quotes included), and that pair comes off
+    ///     before the line is cut to 40 characters, so a long line is cut inside the quotes and still closes with one.
+    ///     A line that only starts with a quote keeps it, and a bare line is quoted as before. Near misses: build 87's
+    ///     7 ""I like dogs!"", and a long line opened by two quotes and closed by one.
+    /// </summary>
+    [Theory]
+    [InlineData("\"I like dogs!\"", "FloatingSpeechText(?, 7 \"I like dogs!\", 5000)")]
+    [InlineData("{c255}\"I like dogs!\"", "FloatingSpeechText(?, 7 \"I like dogs!\", 5000)")]
+    [InlineData("\"Dogs are smart, and the smartest dogs are the loyal ones!\"",
+        "FloatingSpeechText(?, 7 \"Dogs are smart, and the smartest dogs a\u2026\", 5000)")]
+    [InlineData("\"Glowy\"?  What?", "FloatingSpeechText(?, 7 \"\"Glowy\"?  What?\", 5000)")]
+    [InlineData("I like dogs!", "FloatingSpeechText(?, 7 \"I like dogs!\", 5000)")]
+    public void ACallsStoredLineIsQuotedOnce(string stored, string call)
+    {
+        string[] texts = [.. F.Strings];
+        texts[6] = stored;
+        var details = Topic(View(texts: texts), 0).InfoChain[1].Info.Classic!.Details();
+
+        Assert.Equal("LA2_R1_N1: Myself(), " + call, details[^2].Value);
+        Assert.Equal(call + ": F3.exe checks for 6 arguments, this call passes 3", details[^1].Value);
     }
 
     /// <summary>

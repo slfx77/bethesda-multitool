@@ -128,6 +128,43 @@ public sealed class BrowserTreeItemStyleSourceContractTests
         }
     }
 
+    /// <summary>
+    ///     Look 147's A1: the Dialogue picker's detail is capped on its own TextBlock (MaxWidth 120, trimmed by an
+    ///     ellipsis, its whole text in a tooltip the trim handler enables while it is trimmed), in an Auto column with
+    ///     no cap of its own, beside the name's star column. Build 87 capped only the ColumnDefinition: that column
+    ///     still took a 200 px Van Buren detail, the name's star column got no room, so no speaker name was drawn, and
+    ///     the count ran past the row. Near miss: the column's cap with an uncapped TextBlock.
+    /// </summary>
+    [Fact]
+    public void The_pickers_detail_is_capped_on_its_own_text()
+    {
+        var page = XDocument.Parse(SourceContract.ReadAppSource("SingleFileTab.xaml"));
+        var template = Tree(page, "DialoguePickerTree").Descendants()
+            .Single(element => element.Name.LocalName == "DataTemplate");
+        var columns = template.Descendants().Where(element => element.Name.LocalName == "ColumnDefinition")
+            .ToArray();
+        var name = template.Descendants().Single(element => element.Name.LocalName == "TextBlock" &&
+            Attribute(element, "Text") == "{Binding Content.DisplayName}");
+        var detail = template.Descendants().Single(element => element.Name.LocalName == "TextBlock" &&
+            Attribute(element, "Text") == "{Binding Content.Detail}");
+
+        Assert.Equal("120", Attribute(detail, "MaxWidth"));
+        Assert.Equal("CharacterEllipsis", Attribute(detail, "TextTrimming"));
+        Assert.Equal("BrowserTreeName_IsTextTrimmedChanged", Attribute(detail, "IsTextTrimmedChanged"));
+        var tip = Assert.Single(detail.Descendants(), element => element.Name.LocalName == "ToolTip");
+        Assert.Equal("{Binding Content.Detail}", Attribute(tip, "Content"));
+        Assert.Equal("False", Attribute(tip, "IsEnabled"));
+
+        var detailColumn = columns[Column(detail)];
+        Assert.Equal("Auto", Attribute(detailColumn, "Width"));
+        Assert.Null(Attribute(detailColumn, "MaxWidth"));
+        Assert.Equal("*", Attribute(columns[Column(name)], "Width"));
+    }
+
+    /// <summary>The column an element sits in: its Grid.Column, 0 when it sets none.</summary>
+    private static int Column(XElement element) =>
+        int.Parse(Attribute(element, "Grid.Column") ?? "0", System.Globalization.CultureInfo.InvariantCulture);
+
     /// <summary>The TreeView whose x:Name is <paramref name="name" />.</summary>
     private static XElement Tree(XDocument page, string name) =>
         page.Descendants().Single(element => element.Name.LocalName == "TreeView" &&
