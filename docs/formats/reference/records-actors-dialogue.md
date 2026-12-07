@@ -127,6 +127,12 @@ The source/index checks are headless; this does not claim an observed Oblivion G
                                 #   never takes a same-stem .lip: its embedded LIP owns the line.
 ```
 
+Fallout 3 stores its response data (TRDT) in three lengths: 24 bytes, 20 bytes and 16 bytes. A reader that takes only
+24 drops the response, and the catalog then lists its voice file as `unmatched-response`. Measured 2026-12-07 on the
+Steam Fallout3.esm with its voice archives, before and after the 16 and 20 byte lengths were read (`d6f6519b4`):
+`unmatched-response` 5,180 then 38, `matched` 39,772 then 44,914, 59,177 rows both times. The New Vegas counts did not
+change (15 `unmatched-response` and 52,901 `matched` of 61,330 rows).
+
 ## Notes that followed `dialogue speak` in the command list
 
 ```text
