@@ -27,6 +27,9 @@ internal sealed record NifModelFamilyAnimationAsset(
 {
     /// <summary>The exact companion packfile for a Skyrim clip.</summary>
     internal NifModelFamilySkeletonAsset? HavokRig { get; init; }
+
+    internal IReadOnlyList<string> SequenceNames { get; init; } = [];
+    internal DateTime? LastWriteTimeUtc { get; init; }
 }
 
 /// <summary>
@@ -310,7 +313,7 @@ internal static class NifModelFamilyAnimationResolver
             enumeratedEntry.Path,
             GetRelativePath(enumeratedEntry.Path, familyRoot),
             winningEntry.Size,
-            winningEntry.Source);
+            winningEntry.Source) { LastWriteTimeUtc = winningEntry.LastWriteTimeUtc };
     }
 
     private static bool IsCompatible(

@@ -17,18 +17,25 @@
     <!-- This is a renderer-state surface, not a success placeholder. The panel is not created or
          presented until the mandatory render session reports Ready; tab hosts observe the same
          state and start their compatibility path only after a native first-frame fault. -->
+    <ToggleButton x:Name="WireframeToggle" Margin="8" HorizontalAlignment="Right" VerticalAlignment="Top"
+                  Visibility="Collapsed" l10n:RuntimeLocalization.Uid="Viewer_Wireframe"
+                  AutomationProperties.AutomationId="Assets.Mesh.Wireframe"
+                  Checked="WireframeToggle_Changed" Unchecked="WireframeToggle_Changed" />
+
     <Border x:Name="StatusPanel"
             HorizontalAlignment="Center"
             VerticalAlignment="Center"
             MaxWidth="480"
             Padding="12,8"
             CornerRadius="4"
-            Background="#D8202024">
+            Background="{ThemeResource SolidBackgroundFillColorBaseBrush}"
+            BorderBrush="{ThemeResource ControlStrokeColorDefaultBrush}"
+            BorderThickness="1">
       <TextBlock x:Name="StatusText"
                  Text="Preparing native Bethesda renderer…"
                  TextAlignment="Center"
                  TextWrapping="Wrap"
-                 Foreground="#FFF0F0F0"
+                 Foreground="{ThemeResource TextFillColorPrimaryBrush}"
                  AutomationProperties.Name="Native viewer status" />
     </Border>
 

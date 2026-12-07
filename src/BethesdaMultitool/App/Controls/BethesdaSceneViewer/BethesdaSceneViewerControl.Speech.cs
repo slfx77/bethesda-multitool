@@ -56,6 +56,7 @@ public sealed partial class BethesdaSceneViewerControl
     {
         if (_sessionInitialized) ApplyAttachment(attachment);
         _speechAttachment = attachment;
+        SynchronizeAnimationControls();
         InvalidateViewport();
     }
 
@@ -67,6 +68,7 @@ public sealed partial class BethesdaSceneViewerControl
         if (!_disposed)
         {
             _renderSession?.DetachSpeechPlayback();
+            SynchronizeAnimationControls();
             InvalidateViewport();
         }
     }

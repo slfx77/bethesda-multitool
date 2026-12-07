@@ -7,6 +7,29 @@ namespace BethesdaMultitool.Tests.App;
 public sealed class NifAnimationCatalogSourceContractTests
 {
     [Fact]
+    public void ActorDropdownDiscoversSequenceNamesOnScenePublicationAndBindsOnlyASelectedFile()
+    {
+        var host = SourceContract.ReadAppSource("BethesdaSceneViewerControl.xaml.cs");
+        SourceContract.AssertOrder(host, "CancelModelFamilyAnimationLoad();", "_scene = scene;", "PrepareActorAnimationChoicesAsync(scene)");
+        var catalogs = SourceContract.ReadAppSource("BethesdaSceneViewerControl.ModelFamilyAnimation.cs");
+        var discovery = SourceContract.Extract(catalogs, "private async Task PrepareActorAnimationChoicesAsync(",
+            "private void SynchronizeAnimationChoices(");
+        Assert.Contains("await discover(scene, cancellation.Token)", discovery, StringComparison.Ordinal);
+        Assert.Contains("await discoverProject(scene, cancellation.Token)", discovery, StringComparison.Ordinal);
+        Assert.DoesNotContain("ApplyKfBindingResult", discovery, StringComparison.Ordinal);
+        Assert.Contains("asset.SequenceName", catalogs, StringComparison.Ordinal);
+        Assert.Contains("DisplayMemberPath = nameof(ModelAnimationChoice.FileLabel)", catalogs, StringComparison.Ordinal);
+        var actorHost = SourceContract.ReadAppSource("SingleFileTab.NpcBrowser.cs");
+        Assert.Contains("LoadNpcIntoViewerAsync(actor, null, prepareIdleCatalog: true)", actorHost, StringComparison.Ordinal);
+        SourceContract.AssertOrder(actorHost, "service.AttachAuthoredIdleAnimation(scene, cancellationToken)",
+            "service.DiscoverModelFamilyAnimations(scene, cancellationToken)", "scene.SetModelFamilyAnimations(catalog)",
+            "NpcSceneViewer.SetScene(scene)");
+        Assert.Contains("_boundFamilyClips.TryGetValue((choice.Asset, choice.SequenceName), out var clip)", catalogs, StringComparison.Ordinal);
+        var control = SourceContract.ReadAppSource("BethesdaSceneViewerControl.Animation.cs");
+        Assert.Contains("await PlayCatalogChoiceAsync(scene, _inlineChoices[catalogIndex])", control, StringComparison.Ordinal);
+    }
+
+    [Fact]
     public void RightPanelOwnsVirtualizedAnimationCatalogWithoutRemovingManualPicker()
     {
         var tabXaml = SourceContract.ReadAppSource("NifConverterTab.xaml");
@@ -111,7 +134,8 @@ public sealed class NifAnimationCatalogSourceContractTests
             bsaExtractor,
             "uncompressedSize = _view.ReadUInt32(dataOffset)",
             "uncompressedSize > outputLimit",
-            "var result = new byte[uncompressedSize]");
+            "var resultLength = (int)uncompressedSize;",
+            "var result = new byte[resultLength]");
         SourceContract.AssertOrder(
             workflow,
             "service.ReadModelFamilyAnimationData(asset, cancellationToken)",
@@ -194,9 +218,9 @@ public sealed class NifAnimationCatalogSourceContractTests
         SourceContract.AssertOrder(source, "var choice = await dialog.ShowAsync();",
             "cancellation.Token.ThrowIfCancellationRequested();",
             "list.SelectedItem is not ModelAnimationChoice selectedChoice", "generation != _animationKfLoadGeneration",
-            "!ReferenceEquals(scene, _scene)", "return;", "var asset = selectedChoice.Asset;",
-            "await loader(scene, asset, cancellation.Token)", "cancellation.Token.ThrowIfCancellationRequested();",
-            "generation == _animationKfLoadGeneration", "ReferenceEquals(scene, _scene)", "ApplyKfBindingResult(scene, binding)");
+            "!ReferenceEquals(scene, _scene)", "return;", "await BindCatalogChoiceAsync(scene, selectedChoice, generation",
+            "await loader(scene, choice.Asset, token)", "token.ThrowIfCancellationRequested();",
+            "generation != _animationKfLoadGeneration", "!ReferenceEquals(scene, _scene)", "ApplyKfBindingResult(scene, binding)");
         var cancel = SourceContract.Extract(source, "private void CancelModelFamilyAnimationLoad()",
             "private async void AnimationLoadModelFamilyItem_Click(");
         SourceContract.AssertOrder(cancel, "_modelFamilyAnimationCancellation?.Cancel();", "_modelFamilyAnimationDialog?.Hide();");

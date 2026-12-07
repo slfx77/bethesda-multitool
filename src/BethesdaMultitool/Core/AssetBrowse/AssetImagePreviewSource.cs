@@ -42,7 +42,7 @@ internal static class AssetImagePreviewSource
         }
 
         var decoded = AssetImageDecoding.TryDecode(session, node, arenaPaletteSource,
-            includePaletteChoices: true, cancellationToken: cancellationToken);
+            includePaletteChoices: true, cancellationToken: cancellationToken, includeMipLevels: true);
         cancellationToken.ThrowIfCancellationRequested();
         if (decoded is not { Frames.Count: > 0 })
         {
@@ -63,6 +63,8 @@ internal static class AssetImagePreviewSource
 
         return new AssetImagePreview(frames, info, null, decoded.PaletteSources, decoded.PaletteChoices)
         {
+            IsMipChain = decoded.IsMipChain,
+            MipChainReason = decoded.MipChainReason,
             ApproximationReason = decoded.ApproximationReason,
             Animation = decoded.Animation,
             TextureDraws = decoded.TextureDraws

@@ -150,6 +150,7 @@ public sealed partial class BethesdaSceneViewerControl
         {
             _sceneReplacementRestored = false;
             ResetPresentedFrameGate();
+            SynchronizeAnimationControls();
             InvalidateViewport();
         }
     }

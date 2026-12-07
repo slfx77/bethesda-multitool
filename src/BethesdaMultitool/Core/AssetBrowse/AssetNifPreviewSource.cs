@@ -1,4 +1,6 @@
+using BethesdaMultitool.Core.Formats.Esm.Export.ModelExport;
 using BethesdaMultitool.Core.Formats.Nif.Rendering;
+using BethesdaMultitool.Core.Formats.Nif.Rendering.Viewer;
 
 namespace BethesdaMultitool.Core.AssetBrowse;
 
@@ -22,7 +24,8 @@ internal static class AssetNifPreviewSource
     {
         ArgumentNullException.ThrowIfNull(node);
         return node.Kind == AssetNodeKind.Model &&
-               Path.GetExtension(node.Name).Equals(".nif", StringComparison.OrdinalIgnoreCase);
+               (Path.GetExtension(node.Name).Equals(".nif", StringComparison.OrdinalIgnoreCase) ||
+                node.IsRecoveredRuntimeMesh);
     }
 
     /// <summary>Reads the selected occurrence and returns native geometry with explicit completeness diagnostics.</summary>
@@ -55,19 +58,32 @@ internal static class AssetNifPreviewSource
         cancellationToken.ThrowIfCancellationRequested();
         if (read is null)
             throw new InvalidDataException("NIF preview input is unavailable or exceeds the 64 MiB preparation limit.");
-        if (!read.Data.AsSpan().StartsWith("NetImmerse File Format"u8) &&
-            !read.Data.AsSpan().StartsWith("Gamebryo File Format"u8))
-            throw new InvalidDataException("The selected file does not contain a NIF header.");
         if (!Path.IsPathFullyQualified(read.Entry.Source))
             throw new InvalidDataException("The NIF's winning physical source is unavailable.");
 
         primarySha256 = Convert.ToHexStringLower(System.Security.Cryptography.SHA256.HashData(read.Data));
         winningSource = read.Entry.Source;
+        var dump = session.FileSystem as DumpAssetFileSystem;
+        if (dump is not null && node.IsRecoveredRuntimeMesh && dump.TryGetMesh(node.Name, out var mesh) && mesh is not null)
+        {
+            var scene = BethesdaViewerSceneGlbAdapter.FromGlbScene(MeshGlbExporter.BuildScene(mesh, node.Name),
+                node.Name, BethesdaViewerScenePurpose.StandaloneGeometry);
+            // The recovered GLB contains the complete geometry for this scene. It has no sidecar inputs.
+            return new NifBrowserViewerSceneBuildResult(scene, new NifExternalGeometryDiagnostics([], []))
+            {
+                PreparationSha256 = primarySha256
+            };
+        }
+        if (!read.Data.AsSpan().StartsWith("NetImmerse File Format"u8) &&
+            !read.Data.AsSpan().StartsWith("Gamebryo File Format"u8))
+            throw new InvalidDataException("The selected file does not contain a NIF header.");
 
         // Read.Entry, not the catalog's earlier stat, identifies a fallback winning layer.
-        using var browser = AssetNifModelSource.Open(read.Entry.Source);
+        using var browser = dump is not null && read.Entry.Source == dump.Label
+            ? dump.OpenRecoveredModel() : AssetNifModelSource.Open(read.Entry.Source);
         cancellationToken.ThrowIfCancellationRequested();
-        var result = browser.BuildViewerSceneWithDiagnostics(read.Data, node.Name, read.Entry.Path);
+        var result = browser.BuildViewerSceneWithDiagnostics(read.Data, node.Name,
+            dump is null ? read.Entry.Path : DumpAssetFileSystem.ModelPath(read.Entry.Path));
         cancellationToken.ThrowIfCancellationRequested();
 
         // A model refused by name (a skinned Oblivion Xbox 360 model) says why on the tile and in the pane, as the

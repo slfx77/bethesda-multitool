@@ -17,6 +17,10 @@ public sealed partial class BethesdaSceneViewerControl : UserControl, IDisposabl
 
     private BethesdaSceneViewerCamera _camera = new();
 
+    internal void EnableWireframeControl() => WireframeToggle.Visibility = Visibility.Visible;
+
+    private void WireframeToggle_Changed(object sender, RoutedEventArgs args) => InvalidateViewport();
+
     // Pointer state is intentionally local to this presentation camera; no world-view picking,
     // collision, cell navigation, or fly/walk state leaks into the asset viewer.
     private uint? _capturedPointerId;
@@ -172,6 +176,7 @@ public sealed partial class BethesdaSceneViewerControl : UserControl, IDisposabl
         _streamingGpuIdleDrainMilliseconds = 0;
         _streamingGpuIdleDrainSummaryLogged = false;
         _scene = scene;
+        _actorCatalogPreparation = scene is null ? Task.CompletedTask : PrepareActorAnimationChoicesAsync(scene);
         dialogueFaceFramed = false;
         if (_inputTrace is not null) _traceSceneEpoch++;
         // A session may validate/materialize synchronously, but host promotion must wait until this
@@ -254,6 +259,8 @@ public sealed partial class BethesdaSceneViewerControl : UserControl, IDisposabl
         AbandonSceneReplacement("The native viewer was closed.");
         CancelModelFamilyAnimationLoad();
         ModelFamilyAnimationLoader = null;
+        ActorProjectCatalogLoader = null;
+        ActorProjectClipLoader = null;
         ModelFamilyCatalogLoader = null;
         _speechAttachment = null;
         unchecked

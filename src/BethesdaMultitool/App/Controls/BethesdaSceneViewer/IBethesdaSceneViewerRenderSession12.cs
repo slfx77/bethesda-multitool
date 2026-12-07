@@ -37,7 +37,8 @@ internal readonly record struct BethesdaSceneViewerFrame12(
     ID3D12GraphicsCommandList CommandList,
     BethesdaSceneViewerCameraFrame Camera,
     int FrameIndex,
-    float DeltaSeconds);
+    float DeltaSeconds,
+    bool Wireframe = false);
 
 /// <summary>
 ///     Mandatory bridge between the shared WinUI host and a direct Bethesda D3D12 renderer. The
@@ -56,6 +57,9 @@ internal interface IBethesdaSceneViewerRenderSession12 : IDisposable
     ///     scene invalidation. Static settled scenes should return false.
     /// </summary>
     bool RequiresContinuousFrames { get; }
+
+    /// <summary>True once the appearance can be presented with its resolved materials.</summary>
+    bool AppearanceTexturesSettled => true;
 
     /// <summary>
     ///     True when the session may overwrite persistent shader-visible descriptors while recording

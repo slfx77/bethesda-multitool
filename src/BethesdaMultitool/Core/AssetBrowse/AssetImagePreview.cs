@@ -16,6 +16,10 @@ namespace BethesdaMultitool.Core.AssetBrowse;
 internal sealed record AssetImagePreview(IReadOnlyList<AssetImageFrame> Frames, AssetImageInfo? Info, string? DeclineReasonKey,
     IReadOnlyList<string>? PaletteSources = null, IReadOnlyList<string>? PaletteChoices = null)
 {
+    /// <summary>Whether each frame represents a stored texture level in descending resolution.</summary>
+    internal bool IsMipChain { get; init; }
+    internal string? MipChainReason { get; init; }
+
     /// <summary>Whether the frames are withheld; <see cref="DeclineReasonKey" /> then says why.</summary>
     internal bool IsDeclined => DeclineReasonKey is not null;
 

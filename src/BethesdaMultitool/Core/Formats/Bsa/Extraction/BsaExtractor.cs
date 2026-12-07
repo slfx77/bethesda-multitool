@@ -497,7 +497,13 @@ public sealed class BsaExtractor : IDisposable
         return ExtractFileCore(file, maximumOutputBytes);
     }
 
-    private byte[] ExtractFileCore(BsaFileRecord file, long? maximumOutputBytes)
+    internal byte[] ReadPrefix(BsaFileRecord file, int count)
+    {
+        ArgumentOutOfRangeException.ThrowIfNegative(count);
+        return ExtractFileCore(file, null, count);
+    }
+
+    private byte[] ExtractFileCore(BsaFileRecord file, long? maximumOutputBytes, int? prefixLength = null)
     {
         ObjectDisposedException.ThrowIf(_disposed, this);
 
@@ -583,6 +589,16 @@ public sealed class BsaExtractor : IDisposable
                         $"Compressed file has no data but uncompressed size is {uncompressedSize}");
             }
 
+            var resultLength = (int)uncompressedSize;
+            if (prefixLength is { } prefix)
+            {
+                // The v105 block decoder requires the whole frame. Refuse a larger frame on a prefix read.
+                if (Archive.Header.Version >= 105 && (resultLength > prefix || compressedSize > (long)prefix + 1024))
+                    throw new NotSupportedException("A partial LZ4 block cannot be extracted.");
+                resultLength = Math.Min(resultLength, prefix);
+                // Bound input as well as output, including malformed deflate streams that never emit a byte.
+                compressedSize = (int)Math.Min(compressedSize, 2L * prefix + 1024);
+            }
             var compressedData = ArrayPool<byte>.Shared.Rent(compressedSize);
             try
             {
@@ -597,7 +613,7 @@ public sealed class BsaExtractor : IDisposable
                 }
 
                 // Decompress using zlib (deflate with 2-byte header)
-                var result = new byte[uncompressedSize];
+                var result = new byte[resultLength];
                 using var compressedStream = new MemoryStream(compressedData, 0, compressedSize);
 
                 // Skip zlib header (2 bytes) - BSA uses raw deflate sometimes, zlib other times
@@ -605,14 +621,14 @@ public sealed class BsaExtractor : IDisposable
                 try
                 {
                     using var zlibStream = new ZLibStream(compressedStream, CompressionMode.Decompress);
-                    zlibStream.ReadExactly(result, 0, (int)uncompressedSize);
+                    zlibStream.ReadExactly(result);
                 }
                 catch
                 {
                     // Try raw deflate
                     compressedStream.Position = 0;
                     using var deflateStream = new DeflateStream(compressedStream, CompressionMode.Decompress);
-                    deflateStream.ReadExactly(result, 0, (int)uncompressedSize);
+                    deflateStream.ReadExactly(result);
                 }
 
                 return result;
@@ -631,8 +647,8 @@ public sealed class BsaExtractor : IDisposable
                 $"{uncompressedLimit}-byte caller limit");
         }
 
-        var uncompressedResult = new byte[dataSize];
-        _view.ReadArray(dataOffset, uncompressedResult, 0, dataSize);
+        var uncompressedResult = new byte[Math.Min(dataSize, prefixLength ?? dataSize)];
+        _view.ReadArray(dataOffset, uncompressedResult, 0, uncompressedResult.Length);
         return uncompressedResult;
     }
 

@@ -39,6 +39,7 @@ internal sealed class BethesdaViewerStaticRenderer12
     private readonly bool _requiresContinuousFrames;
     private readonly GpuRingBuffer12 _ringBuffer;
     private readonly ViewerDraw[] _sky;
+    private readonly ViewerDraw[] _wireframeDraws;
     private readonly int _starfieldSpecializationEligibleCount;
     private readonly int _starfieldSpecializationUsedCount;
     // SF-LAYERS Part B (N3, item 19): this renderer's Starfield layer-stack records, bound to root slot 13 every frame
@@ -85,6 +86,7 @@ internal sealed class BethesdaViewerStaticRenderer12
         // Exact RawNif Sky/Stars/Clouds layers are owned by SkyGeometryRenderer12. Do not leave a
         // second copy in this generic path: it would draw once as a camera-centred sky and again as
         // ordinary material geometry. Sky tags in assembled NPC/creature scenes deliberately remain.
+        _wireframeDraws = draws;
         var routedDraws = draws
             .Where(draw => !BethesdaViewerNativeSkyPolicy.IsDedicatedRawNifLayer(
                 posedScene.Source.Purpose,
@@ -376,10 +378,21 @@ internal sealed class BethesdaViewerStaticRenderer12
         return messages.Count == 0 ? null : string.Join(" ", messages);
     }
 
-    /// <summary>
-    ///     Authored sky (depth disabled), then opaque and engine-depth-writing blend geometry, all
-    ///     recorded before water. Every set retains ascending Bethesda render-order groups.
-    /// </summary>
+    /// <summary>Draws the current indexed triangles, including posed vertices, without sampling materials.</summary>
+    internal void RenderWireframe(in BethesdaSceneViewerFrame12 frame, float elapsedSeconds)
+    {
+        var camera = frame.Camera;
+        if (!BindFrame(frame.CommandList, frame.FrameIndex, camera.ViewProjection)) return;
+        var pipeline = _pipelines.GetWireframePipeline();
+        ID3D12PipelineState? bound = null;
+        foreach (var draw in _wireframeDraws)
+        {
+            Draw(frame.CommandList, frame.FrameIndex, draw.Submesh, pipeline, camera.Position, camera.Forward,
+                camera.Right, camera.Up, elapsedSeconds, false, ref bound, wireframe: true);
+        }
+    }
+
+    /// <summary>Draws authored sky and depth-writing geometry in Bethesda render order before water.</summary>
     internal int RenderDepthWriting(
         ID3D12GraphicsCommandList commandList,
         int frameIndex,
@@ -977,12 +990,12 @@ internal sealed class BethesdaViewerStaticRenderer12
         ClassicSkinIndependentGpuBinding12? independentAlbedo = null,
         OblivionEyeGpuBinding12? eyeBinding = null,
         NifLocalBounds? eyeBounds = null,
-        int starfieldStackIndex = 0)
+        int starfieldStackIndex = 0, bool wireframe = false)
     {
         if (_isPartVisible?.Invoke(submesh.MaterializationSourceIndex) == false) return false;
         // SF-LAYERS Part B (B16, owner choice 7, provisional): a draw without a stack index draws B17's fallback;
         // a stack-only submesh (a material that names no color) draws nothing then, on every route of this renderer.
-        if (starfieldStackIndex == 0 &&
+        if (!wireframe && starfieldStackIndex == 0 &&
             StarfieldLayerStackFrameTable12.ChoiceWithoutStack(submesh) == StarfieldLayerDrawChoice.Nothing)
         {
             return false;

@@ -195,6 +195,22 @@ public sealed class AssetImagePreviewSourceTests : IDisposable
         return rgb;
     }
 
+    [Fact]
+    public void PreviewOffersOnlyStoredMipLevelsAndTilesUseTheBaseImage()
+    {
+        var bytes = Dds(0xf800).Concat(Dds(0x07e0)[128..]).ToArray();
+        BinaryPrimitives.WriteUInt32LittleEndian(bytes.AsSpan(28), 3);
+        Write("levels.dds", bytes);
+        using var session = Open();
+        var node = Node(session, "levels.dds");
+        var preview = Assert.IsType<AssetImagePreview>(AssetImagePreviewSource.TryLoad(session, node,
+            TestContext.Current.CancellationToken));
+        Assert.True(preview.IsMipChain);
+        Assert.Equal([4, 2], preview.Frames.Select(level => level.Width).ToArray());
+        Assert.Equal(new byte[] { 0, 255, 0, 255 }, preview.Frames[1].Rgba[..4]);
+        Assert.Single(AssetImageDecoding.TryDecodeFrames(session, node)!);
+    }
+
     /// <summary>A complete 136-byte solid 4x4 BC1 DDS whose one block is <paramref name="color" /> in RGB565.</summary>
     private static byte[] Dds(ushort color)
     {
