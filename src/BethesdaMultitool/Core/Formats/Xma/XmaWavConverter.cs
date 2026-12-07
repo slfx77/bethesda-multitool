@@ -1,4 +1,6 @@
+using System.Buffers.Binary;
 using System.Diagnostics;
+using BethesdaMultitool.Core.Formats.Audio;
 using System.Text;
 using BethesdaMultitool.Core.Diagnostics;
 using BethesdaMultitool.Core.Media;
@@ -20,12 +22,16 @@ internal static class XmaWavConverter
     ///     Uses stdin/stdout pipes to avoid temp file I/O overhead.
     /// </summary>
     /// <param name="xmaData">XMA audio data</param>
+    /// <param name="cancellationToken">Cancels the running decoder.</param>
+    /// <param name="forPreview">Bounds decoded memory and emits the canonical header required by native playback.</param>
     /// <returns>Conversion result with WAV data</returns>
-    public static async Task<ConversionResult> ConvertAsync(byte[] xmaData, CancellationToken cancellationToken = default)
+    public static async Task<ConversionResult> ConvertAsync(byte[] xmaData, CancellationToken cancellationToken = default,
+        bool forPreview = false)
     {
-        if (!FfmpegLocator.IsAvailable)
+        var decoder = FfmpegLocator.FfmpegPath ?? (forPreview ? FfmpegLocator.Rescan() : null);
+        if (decoder is null)
         {
-            return new ConversionResult { Success = false, Notes = "FFmpeg not available" };
+            return new ConversionResult { Success = false, Notes = "XMA decoding requires FFmpeg. Install FFmpeg and try again." };
         }
 
         // Validate RIFF header - BSA may contain non-XMA files with .xma extension
@@ -38,7 +44,7 @@ internal static class XmaWavConverter
         // -f wav = explicit output format (required since no filename to infer from)
         var startInfo = new ProcessStartInfo
         {
-            FileName = FfmpegLocator.FfmpegPath!,
+            FileName = decoder,
             Arguments = "-y -hide_banner -loglevel error -i pipe:0 -c:a pcm_s16le -f wav pipe:1",
             UseShellExecute = false,
             RedirectStandardInput = true,
@@ -49,7 +55,8 @@ internal static class XmaWavConverter
 
         try
         {
-            var result = await FfmpegPipeRunner.RunAsync(startInfo, xmaData, cancellationToken).ConfigureAwait(false);
+            var result = await FfmpegPipeRunner.RunAsync(startInfo, xmaData, cancellationToken,
+                maximumOutputBytes: forPreview ? 128 * 1024 * 1024 : null).ConfigureAwait(false);
             if (!result.Success)
             {
                 Log.Debug($"[XmaWavConverter] {result.Error}");
@@ -64,11 +71,19 @@ internal static class XmaWavConverter
 
             // FFmpeg can't seek back on a pipe, so RIFF/data sizes are invalid.
             // Patch them with the actual byte count before NAudio or Whisper reads the header.
-            if (!PatchWavHeader(wavData))
+            if (!PatchWavHeader(wavData, out var sampleOffset) || sampleOffset == wavData.Length)
             {
                 return new ConversionResult { Success = false, Notes = "Invalid WAV header from FFmpeg" };
             }
 
+            if (forPreview)
+            {
+                // The native preview and waveform reader share WavWriter's fixed PCM header.
+                // FFmpeg may insert LIST metadata or write an extended fmt chunk ahead of the samples.
+                var rate = BinaryPrimitives.ReadInt32LittleEndian(wavData.AsSpan(24));
+                var channels = BinaryPrimitives.ReadUInt16LittleEndian(wavData.AsSpan(22));
+                wavData = WavWriter.BuildPcm(wavData.AsSpan(sampleOffset), rate, 16, channels);
+            }
             var duration = EstimateWavDuration(wavData);
             Log.Debug(
                 $"[XmaWavConverter] Decoded {xmaData.Length} bytes XMA -> {wavData.Length} bytes WAV ({duration:F2}s)");
@@ -91,8 +106,9 @@ internal static class XmaWavConverter
     ///     Patch RIFF and data chunk sizes in a WAV header.
     ///     FFmpeg writes placeholder sizes when outputting to a non-seekable pipe.
     /// </summary>
-    private static bool PatchWavHeader(byte[] wav)
+    private static bool PatchWavHeader(byte[] wav, out int sampleOffset)
     {
+        sampleOffset = 0;
         // Validate RIFF/WAVE envelope
         if (wav.Length < 44 ||
             wav[0] != 'R' || wav[1] != 'I' || wav[2] != 'F' || wav[3] != 'F' ||
@@ -113,7 +129,8 @@ internal static class XmaWavConverter
 
             if (chunkId == "data")
             {
-                var dataSize = wav.Length - (chunkSizeOffset + 4);
+                sampleOffset = chunkSizeOffset + 4;
+                var dataSize = wav.Length - sampleOffset;
                 BitConverter.TryWriteBytes(wav.AsSpan(chunkSizeOffset), dataSize);
                 return true;
             }
@@ -125,7 +142,7 @@ internal static class XmaWavConverter
                 thisChunkSize = 0; // Placeholder from FFmpeg; skip just the header
             }
 
-            offset += 8 + thisChunkSize;
+            offset += 8 + thisChunkSize + (thisChunkSize & 1);
         }
 
         return false; // No "data" chunk found

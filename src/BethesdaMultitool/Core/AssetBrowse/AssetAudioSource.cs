@@ -2,6 +2,7 @@ using System.Buffers.Binary;
 using System.Runtime.InteropServices;
 using BethesdaMultitool.Core.Formats.Audio;
 using BethesdaMultitool.Core.Formats.Interplay;
+using BethesdaMultitool.Core.Formats.Xma;
 
 namespace BethesdaMultitool.Core.AssetBrowse;
 
@@ -52,6 +53,8 @@ internal static class AssetAudioSource
     // The largest measured PSP song is 4,656,912 bytes (2007-04-27 ATMOSPHERE_04.RWS).
     internal const int RwsPreviewBudget = 8 * 1024 * 1024;
 
+    private static bool IsXma(string path) => Path.GetExtension(path).Equals(".xma", StringComparison.OrdinalIgnoreCase);
+
     internal static bool IsRws(string path) => Path.GetExtension(path).Equals(".rws", StringComparison.OrdinalIgnoreCase);
 
     /// <summary>Containers the platform player opens directly, so no conversion is needed.</summary>
@@ -72,6 +75,7 @@ internal static class AssetAudioSource
         var extension = Path.GetExtension(node.Name);
         return extension.Equals(".voc", StringComparison.OrdinalIgnoreCase)
                || extension.Equals(".acm", StringComparison.OrdinalIgnoreCase)
+               || IsXma(node.Name)
                || IsRws(node.Name)
                || PassThroughExtensions.Contains(extension, StringComparer.OrdinalIgnoreCase)
                || AssetMusicSource.IsSong(node);
@@ -84,6 +88,20 @@ internal static class AssetAudioSource
         ArgumentNullException.ThrowIfNull(session);
         ArgumentNullException.ThrowIfNull(node);
         cancellationToken.ThrowIfCancellationRequested();
+        if (CanPlay(node) && IsXma(node.Name))
+        {
+            var input = await Task.Run(() => session.FileSystem.TryReadAllBytesBounded(node.VirtualPath, node.Size),
+                cancellationToken).ConfigureAwait(false);
+            cancellationToken.ThrowIfCancellationRequested();
+            if (input is null || !string.Equals(input.Entry.Source, node.Source, StringComparison.Ordinal))
+                return null;
+            var decoded = await XmaWavConverter.ConvertAsync(input.Data, cancellationToken, forPreview: true).ConfigureAwait(false);
+            if (!decoded.Success || decoded.OutputData is not { } pcm)
+                throw new InvalidDataException(decoded.Notes);
+            return new PlayableAudio(pcm, BinaryPrimitives.ReadInt32LittleEndian(pcm.AsSpan(24)), 16,
+                BinaryPrimitives.ReadUInt16LittleEndian(pcm.AsSpan(22)));
+        }
+
         if (!IsRws(node.Name))
             return await Task.Run(() => TryLoad(session, node, cancellationToken), cancellationToken).ConfigureAwait(false);
 
@@ -116,7 +134,7 @@ internal static class AssetAudioSource
         ArgumentNullException.ThrowIfNull(session);
         ArgumentNullException.ThrowIfNull(node);
 
-        if (!CanPlay(node) || IsRws(node.Name) || AssetMusicSource.IsSong(node))
+        if (!CanPlay(node) || IsRws(node.Name) || IsXma(node.Name) || AssetMusicSource.IsSong(node))
         {
             return null;
         }
