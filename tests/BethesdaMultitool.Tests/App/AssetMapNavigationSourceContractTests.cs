@@ -279,11 +279,14 @@ public sealed class AssetMapNavigationSourceContractTests
     ///     condition, on the line before ShowPreview. So do the three entry points of the extraction page: the checked
     ///     file shown as the trim or palette source, the browsed file shown again when the page returns to the preview,
     ///     and a played file that is not the previewed one; each of those previews only under its own condition, and
-    ///     the load and the preview are the two statements of that one block. The only other ShowPreview call is
+    ///     the load and the preview are the two statements of that one block. The first two conditions are the
+    ///     extraction settings pane's (AssetExtractionSettingsPane, a collaborator of the tab), and their blocks are
+    ///     two methods of the tab, ShowExtractionPreview and ShowBrowsedPreview: each is the load and then the preview
+    ///     and nothing else, and they are all the pane is given to preview with. The only other ShowPreview call is
     ///     RefreshMapTarget's re-route, which a finished load triggers. ⛔ Control: a new entry point without the load
     ///     changes the count here, and an entry point that starts the load only sometimes (a lazy load) breaks its
-    ///     pair; either would leave every such file on a provisional card. A load skipped inside ShowLevel2D fails
-    ///     <see cref="TheTwoDLoad_DecidesTheCardOutsideAnInstall" />.
+    ///     pair, as does a pane handed ShowPreview itself; any of them would leave every such file on a provisional
+    ///     card. A load skipped inside ShowLevel2D fails <see cref="TheTwoDLoad_DecidesTheCardOutsideAnInstall" />.
     /// </summary>
     [Fact]
     public void EveryPreviewEntryPoint_StartsThe2DLoadFirst()
@@ -300,14 +303,34 @@ public sealed class AssetMapNavigationSourceContractTests
             SourceContract.Extract(SourceContract.ReadAppSource("AssetBrowserTab.Explore.cs"),
                 "private bool RevealNode(AssetNode node)", "\n    }\n"), StringComparison.Ordinal);
         // The extraction page's three: the condition decides whether the file is previewed at all, and the load is the
-        // first of the block's two statements.
-        var settings = SourceContract.ReadAppSource("AssetBrowserTab.ExtractionSettings.cs");
-        Assert.Contains("\n        {\n            ShowLevel2D(required);\n            ShowPreview(required, forExtraction: true);\n        }\n",
-            SourceContract.Extract(settings, "private void UpdateExtractionSelection()", "\n    }\n"),
+        // first of the block's two statements. The first two conditions are the settings pane's, a collaborator that
+        // cannot preview by itself: what its block calls is a method of the tab whose two statements are the pair.
+        var preview = SourceContract.ReadAppSource("AssetBrowserTab.Preview.cs");
+        Assert.Contains(
+            "\n    private void ShowExtractionPreview(AssetNode required)\n    {\n        ShowLevel2D(required);\n" +
+            "        ShowPreview(required, forExtraction: true);\n    }\n", preview, StringComparison.Ordinal);
+        Assert.Contains(
+            "\n    private void ShowBrowsedPreview(AssetNode browsed)\n    {\n        ShowLevel2D(browsed);\n" +
+            "        ShowPreview(browsed);\n    }\n", preview, StringComparison.Ordinal);
+        var pane = SourceContract.ReadAppSource("AssetExtractionSettingsPane.cs");
+        Assert.Contains("\n        {\n            _showExtractionPreview(required);\n        }\n",
+            SourceContract.Extract(pane, "internal void UpdateExtractionSelection()", "\n    }\n"),
             StringComparison.Ordinal);
-        Assert.Contains("\n        {\n            ShowLevel2D(browsed);\n            ShowPreview(browsed);\n        }\n",
-            SourceContract.Extract(settings, "private void SetExtractionPage(bool extraction, bool toggle)", "\n    }\n"),
+        Assert.Contains("\n        {\n            _showBrowsedPreview(browsed);\n        }\n",
+            SourceContract.Extract(pane, "internal void SetExtractionPage(bool extraction, bool toggle)", "\n    }\n"),
             StringComparison.Ordinal);
+        // The pane names neither the load nor the preview, and the tab hands it the two methods and nothing else that
+        // previews.
+        Assert.Contains("internal sealed class AssetExtractionSettingsPane", pane, StringComparison.Ordinal);
+        Assert.DoesNotContain("partial class", pane, StringComparison.Ordinal);
+        Assert.DoesNotContain("ShowLevel2D", pane, StringComparison.Ordinal);
+        Assert.DoesNotContain("ShowPreview", pane, StringComparison.Ordinal);
+        var create = SourceContract.Extract(SourceContract.ReadAppSource("AssetBrowserTab.Export.cs"),
+            "private AssetExtractionSettingsPane CreateExtractionSettingsPane()", "\n    }\n");
+        SourceContract.AssertOrder(create, "showExtractionPreview: ShowExtractionPreview,",
+            "showBrowsedPreview: ShowBrowsedPreview)");
+        Assert.DoesNotContain("ShowLevel2D", create, StringComparison.Ordinal);
+        Assert.DoesNotContain("ShowPreview", create, StringComparison.Ordinal);
         Assert.Contains(
             "\n            {\n                ShowLevel2D(node);\n                ShowPreview(node);\n            }\n",
             SourceContract.Extract(SourceContract.ReadAppSource("AssetBrowserTab.xaml.cs"),
@@ -324,6 +347,9 @@ public sealed class AssetMapNavigationSourceContractTests
         Assert.Equal(6, parts.Sum(static part => SourceContract.CountOccurrences(part, "ShowLevel2D(")) - 1);
         Assert.Single(parts, static part => part.Contains(
             "private void ShowPreview(AssetNode node, bool forExtraction = false)", StringComparison.Ordinal));
+        // The pane is created in that one place, so the two methods are all it is ever given.
+        Assert.Equal(1, parts.Sum(static part =>
+            SourceContract.CountOccurrences(part, "new AssetExtractionSettingsPane(")));
     }
 
     /// <summary>

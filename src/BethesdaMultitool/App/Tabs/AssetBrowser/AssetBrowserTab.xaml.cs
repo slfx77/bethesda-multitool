@@ -64,6 +64,8 @@ public sealed partial class AssetBrowserTab : UserControl, IDisposable, IAsyncDi
         // The gallery's items source makes a tile when the item view first reads its row (AssetBrowserTab.Gallery.cs).
         _gallery = new LazyTileCollection<AssetGalleryItem>(GalleryTile, MadeGalleryTile, static tile => tile.Node);
         InitializeComponent();
+        // The extraction page's owner takes the named controls, before the pane layout's collapse handler asks it.
+        _extraction = CreateExtractionSettingsPane();
         _assetExports = AssetExportWorkflow.Create(() => _exportCancellation?.Cancel(), ReportAssetExportFailure);
         _worldMaps = new ClassicWorldMapPane(WorldViewerSlot);
         _mapCommand = new AssetMapCommand(_worldMaps, () => CurrentAssetSelection, () => _sourceSnapshot, ShowLevel2D,
@@ -89,8 +91,24 @@ public sealed partial class AssetBrowserTab : UserControl, IDisposable, IAsyncDi
         MusicLoopPasses.NumberFormatter = WholeNumberFormatter();
         _flic = new AssetFlicPreview(NativeVideoPreview);
         _flic.Failed += FlicPreview_Failed;
-        UpdateExtractionSelection();
+        _extraction.UpdateExtractionSelection();
     }
+
+    // The extraction settings page's XAML handlers; the page's state and behavior are AssetExtractionSettingsPane's.
+    // Markup can raise a change or size handler while InitializeComponent still runs, before the pane exists: those
+    // forwards then do nothing, as the handlers' own null checks did. A drag or a click needs the loaded pane.
+    private void ClipTimeline_SizeChanged(object sender, SizeChangedEventArgs args) => _extraction?.PositionClipHandles();
+    private void ClipHandle_DragDelta(object sender, Microsoft.UI.Xaml.Controls.Primitives.DragDeltaEventArgs args) =>
+        _extraction.ClipHandle_DragDelta(sender, args);
+    private void ClipStart_Changed(NumberBox sender, NumberBoxValueChangedEventArgs args) => _extraction?.ChangeClipBoundary(sender, args, true);
+    private void ClipEnd_Changed(NumberBox sender, NumberBoxValueChangedEventArgs args) => _extraction?.ChangeClipBoundary(sender, args, false);
+    private void RecursiveArchives_Changed(object sender, RoutedEventArgs args) => _extraction?.RecursiveArchives_Changed(sender, args);
+    private void ImageConversion_Changed(object sender, RoutedEventArgs args) => _extraction?.UpdateExportImageOptions();
+    private void ExtractionRail_Click(object sender, RoutedEventArgs args) => _extraction.SetExtractionPage(true, true);
+    private void PreviewRail_Click(object sender, RoutedEventArgs args) => _extraction.SetExtractionPage(false, true);
+    private void ExtractSelected_Click(object sender, RoutedEventArgs args) => _extraction.SetExtractionPage(true, false);
+    private async void StartExtraction_Click(object sender, RoutedEventArgs args) => await ExportSelectedAsync();
+    private void MeshConversion_Changed(object sender, RoutedEventArgs args) => _extraction?.MeshConversion_Changed(sender, args);
 
     /// <summary>Shows the folder picker that chooses the output directory for selected-asset export.</summary>
     /// <returns>The selected folder path, or null when the picker is dismissed.</returns>
@@ -384,7 +402,7 @@ public sealed partial class AssetBrowserTab : UserControl, IDisposable, IAsyncDi
             {
                 // A Smacker movie adds how its player shows it and what decided that (the SYSTEM.INI read, or that
                 // none was found and RG.EXE's missing-key default stands in), so no assumed setting plays unstated.
-                UpdateExtractionPanels();
+                _extraction.UpdateExtractionPanels();
                 SetPreviewStatus($"{format.StoredWidth}×{format.StoredHeight} · {DescribeDuration(_flic.CurrentDuration)}" +
                     prepared.PresentationStatus);
                 return;
@@ -507,8 +525,8 @@ public sealed partial class AssetBrowserTab : UserControl, IDisposable, IAsyncDi
     {
         try
         {
-            _browsedAsset = node;
-            if (_extractionOpen || PreviewPanel.IsCollapsed) SetExtractionPage(false, false);
+            _extraction.BrowsedAsset = node;
+            if (_extraction.IsOpen || PreviewPanel.IsCollapsed) _extraction.SetExtractionPage(false, false);
             if (!ReferenceEquals(node, _previewNode))
             {
                 ShowLevel2D(node);
@@ -517,7 +535,7 @@ public sealed partial class AssetBrowserTab : UserControl, IDisposable, IAsyncDi
             var preparation = _previewPlaybackPreparation;
             await preparation;
             if (!ReferenceEquals(node, _previewNode) || !IsCurrentAssetNode(node) ||
-                !ReferenceEquals(preparation, _previewPlaybackPreparation) || PreviewPanel.IsCollapsed || _extractionOpen) return;
+                !ReferenceEquals(preparation, _previewPlaybackPreparation) || PreviewPanel.IsCollapsed || _extraction.IsOpen) return;
 
             if (_nativeVideoShown && _flic.CurrentVideoFormat is not null) _flic.Play();
             else if (AssetAudioSource.CanPlay(node) && _audioFailureVersion != _audioSelectionVersion) _audioSession.Play();
@@ -1130,10 +1148,10 @@ public sealed partial class AssetBrowserTab : UserControl, IDisposable, IAsyncDi
         var lease = _sourceLease;
         _sourceLease = null;
         _sourceSnapshot = null;
-        if (_selection is not null) _selection.SelectionChanged -= ExtractionChecksChanged;
-        _checkedAssets.Clear();
-        _browsedAsset = null;
-        UpdateExtractionSelection();
+        if (_selection is not null) _selection.SelectionChanged -= _extraction.ExtractionChecksChanged;
+        _extraction.ClearCheckedAssets();
+        _extraction.BrowsedAsset = null;
+        _extraction.UpdateExtractionSelection();
         _selection = null;
         _session = null;
         // The recorded 2D loads belong to this source's tree: outside an installed game they decided its cards.

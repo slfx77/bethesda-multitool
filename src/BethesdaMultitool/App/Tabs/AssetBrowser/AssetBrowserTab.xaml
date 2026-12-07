@@ -826,7 +826,6 @@
                       <CheckBox x:Name="AssetExportOverwrite" live:RuntimeLocalization.Uid="AssetExport_ConfirmOverwrite"/>
                       <CheckBox x:Name="VerboseExtraction" live:RuntimeLocalization.Uid="AssetExtract_VerboseExtraction"/>
 
-                      <TextBlock x:Name="AssetExportStatus" Visibility="Collapsed" IsTextSelectionEnabled="True" TextWrapping="Wrap"/>
                       <ListView x:Name="ExtractionProgressTable" Visibility="Collapsed" Height="200" SelectionMode="None" live:RuntimeLocalization.Uid="AssetExtract_ExtractionProgressTable">
                         <ListView.ItemTemplate>
                           <DataTemplate x:DataType="local:ExtractionRow">
@@ -843,10 +842,14 @@
                       </ListView>
                     </StackPanel>
                     </ScrollViewer>
-                      <ctk:WrapPanel Grid.Row="1" Margin="8" HorizontalSpacing="8" VerticalSpacing="4">
-                        <Button x:Name="StartExtraction" Click="StartExtraction_Click" live:RuntimeLocalization.Uid="AssetExtract_StartExtraction"/>
-                        <Button x:Name="CancelAssetExportButton" live:RuntimeLocalization.Uid="AssetExport_Cancel" Click="CancelAssetExport_Click" IsEnabled="False"/>
-                      </ctk:WrapPanel>
+                      <!-- The result line stays beside the buttons: inside the scrolling settings it was out of view. -->
+                      <StackPanel Grid.Row="1" Margin="8" Spacing="6">
+                        <TextBlock x:Name="AssetExportStatus" Visibility="Collapsed" IsTextSelectionEnabled="True" TextWrapping="Wrap"/>
+                        <ctk:WrapPanel HorizontalSpacing="8" VerticalSpacing="4">
+                          <Button x:Name="StartExtraction" Click="StartExtraction_Click" live:RuntimeLocalization.Uid="AssetExtract_StartExtraction"/>
+                          <Button x:Name="CancelAssetExportButton" live:RuntimeLocalization.Uid="AssetExport_Cancel" Click="CancelAssetExport_Click" IsEnabled="False"/>
+                        </ctk:WrapPanel>
+                      </StackPanel>
                   </Grid>
                 </Grid>
               </layout:CollapsiblePanel.PanelContent>

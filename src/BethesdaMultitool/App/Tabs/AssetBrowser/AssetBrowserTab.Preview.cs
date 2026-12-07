@@ -99,8 +99,8 @@ public sealed partial class AssetBrowserTab
     /// <param name="forExtraction">Uses the checked item as the trim or palette source while preserving the gallery focus.</param>
     private void ShowPreview(AssetNode node, bool forExtraction = false)
     {
-        if (!forExtraction) _browsedAsset = node;
-        if (_extractionOpen && !PreviewPanel.IsCollapsed && (_clipNode ?? _settingsImage) is { } required && node != required)
+        if (!forExtraction) _extraction.BrowsedAsset = node;
+        if (_extraction.IsOpen && !PreviewPanel.IsCollapsed && (_extraction.ClipNode ?? _extraction.SettingsImage) is { } required && node != required)
             return;
         // Retire the previous model and its animation work before the next asynchronous preparation.
         HideMesh();
@@ -127,6 +127,30 @@ public sealed partial class AssetBrowserTab
         ShowQuest(node, surface);
         ShowFalloutText(node, surface);
         if (surface == AssetPreviewSurface.None) ShowNoPreview(node);
+    }
+
+    /// <summary>
+    ///     The extraction page's preview of the single checked clip or image, as its trim or palette source: the file's
+    ///     2D load first (<see cref="ShowLevel2D" />), as at every entry point, then the preview. The page
+    ///     (<see cref="AssetExtractionSettingsPane" />) decides whether to ask and has no other way to preview it.
+    /// </summary>
+    /// <param name="required">The checked clip or image.</param>
+    private void ShowExtractionPreview(AssetNode required)
+    {
+        ShowLevel2D(required);
+        ShowPreview(required, forExtraction: true);
+    }
+
+    /// <summary>
+    ///     The preview page's return to the browsed asset when the sidebar leaves the extraction page: the file's 2D
+    ///     load first (<see cref="ShowLevel2D" />), then the preview. Asked by
+    ///     <see cref="AssetExtractionSettingsPane" />.
+    /// </summary>
+    /// <param name="browsed">The asset the pane last previewed for browsing.</param>
+    private void ShowBrowsedPreview(AssetNode browsed)
+    {
+        ShowLevel2D(browsed);
+        ShowPreview(browsed);
     }
 
     /// <summary>
@@ -309,7 +333,7 @@ public sealed partial class AssetBrowserTab
         }
 
         _imagePreview = preview;
-        UpdateExportImageOptions();
+        _extraction.UpdateExportImageOptions();
         _imageFramesBgra = frames;
         _imageSheetLayout = null;
         StopSpritePlayback();
