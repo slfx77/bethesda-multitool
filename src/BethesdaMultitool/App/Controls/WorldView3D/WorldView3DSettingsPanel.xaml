@@ -191,7 +191,7 @@
               TerrainDependentControls — it also changes the 2D map, terrain display on or off.  -->
         <CheckBox x:Name="MasterTerrainCheckBox" x:FieldModifier="internal" IsChecked="False"
                   Content="Fill missing terrain from Load Order" Visibility="Collapsed"
-                  AutomationProperties.Name="Master ESM terrain"
+                  AutomationProperties.Name="Fill missing terrain from Load Order"
                   ToolTipService.ToolTip="Fill terrain the dump lost from the Load Order's master ESMs (preview placements the way the converted plugin shows them in-game); off = only the terrain the dump itself preserved" />
         <CheckBox x:Name="WaterCheckBox" x:FieldModifier="internal" IsChecked="True" Content="Water"
                   AutomationProperties.Name="Water"
