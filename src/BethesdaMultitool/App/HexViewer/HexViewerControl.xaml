@@ -6,6 +6,19 @@
   xmlns:x="http://schemas.microsoft.com/winfx/2006/xaml"
   xmlns:ctk="using:CommunityToolkit.WinUI.Controls">
 
+  <!--  Every color of this view follows the theme. The markup's brushes are App.xaml's theme resources; the parts
+        drawn in code (the legend's swatches, the region colors of the hex column, a search match, the minimap's
+        strip and viewport frame) take the same theme's HexViewPalette (Core/Ui), whose stated colors are these
+        brushes' and whose every pair HexViewPaletteTests holds at WCAG AA.  -->
+  <UserControl.Resources>
+    <!--  The legend's text (built in code)  -->
+    <Style x:Key="HexLegendTextStyle" TargetType="TextBlock">
+      <Setter Property="FontSize" Value="10" />
+      <Setter Property="VerticalAlignment" Value="Center" />
+      <Setter Property="Foreground" Value="{ThemeResource HexPositionForegroundBrush}" />
+    </Style>
+  </UserControl.Resources>
+
   <Grid>
     <Grid.ColumnDefinitions>
       <ColumnDefinition Width="*" MinWidth="240" />
@@ -27,7 +40,7 @@
         Grid.Row="0"
         Margin="0,0,0,4"
         Padding="8,4"
-        Background="#FF1E1E1E"
+        Background="{ThemeResource CardBackgroundSolidBrush}"
         CornerRadius="4">
         <Grid>
           <Grid.ColumnDefinitions>
@@ -59,7 +72,7 @@
             </Button.KeyboardAccelerators>
             <FontIcon
               FontSize="14"
-              Foreground="#FF888888"
+              Foreground="{ThemeResource HexSecondaryForegroundBrush}"
               Glyph="&#xE721;" />
           </Button>
         </Grid>
@@ -69,7 +82,7 @@
       <Border
         x:Name="HexContentBorder"
         Grid.Row="1"
-        Background="#FF1E1E1E"
+        Background="{ThemeResource CardBackgroundSolidBrush}"
         BorderThickness="0"
         CornerRadius="4,4,0,0">
         <Grid>
@@ -108,7 +121,7 @@
                 VerticalAlignment="Top"
                 FontFamily="Consolas"
                 FontSize="12"
-                Foreground="#FF569CD6"
+                Foreground="{ThemeResource HexOffsetForegroundBrush}"
                 IsTextSelectionEnabled="False"
                 TextWrapping="NoWrap" />
 
@@ -120,6 +133,7 @@
                 VerticalAlignment="Top"
                 FontFamily="Consolas"
                 FontSize="12"
+                Foreground="{ThemeResource HexByteForegroundBrush}"
                 IsTextSelectionEnabled="True"
                 TextWrapping="NoWrap">
                 <TextBlock.ContextFlyout>
@@ -145,7 +159,7 @@
                 VerticalAlignment="Top"
                 FontFamily="Consolas"
                 FontSize="12"
-                Foreground="#FF808080"
+                Foreground="{ThemeResource HexAsciiForegroundBrush}"
                 IsTextSelectionEnabled="True"
                 TextWrapping="NoWrap">
                 <TextBlock.ContextFlyout>
@@ -191,7 +205,7 @@
             Grid.Column="0"
             Grid.ColumnSpan="2"
             Padding="8,6"
-            Background="#FF252526"
+            Background="{ThemeResource CardBackgroundAltBrush}"
             CornerRadius="4,4,0,0"
             Visibility="Collapsed">
             <Grid>
@@ -209,8 +223,8 @@
               <Border
                 Grid.Row="0"
                 Grid.Column="0"
-                Background="#FF1E1E1E"
-                BorderBrush="#FF3C3C3C"
+                Background="{ThemeResource CardBackgroundSolidBrush}"
+                BorderBrush="{ThemeResource ControlStrongStrokeColorDefaultBrush}"
                 BorderThickness="1"
                 CornerRadius="4">
                 <StackPanel Orientation="Horizontal">
@@ -231,7 +245,7 @@
                   <Border
                     Width="1"
                     Margin="0,4"
-                    Background="#FF3C3C3C" />
+                    Background="{ThemeResource CardBackgroundAlt3Brush}" />
                   <Button
                     x:Name="SearchPrevButton"
                     Width="28"
@@ -248,7 +262,7 @@
                     </Button.KeyboardAccelerators>
                     <FontIcon
                       FontSize="11"
-                      Foreground="#FFAAAAAA"
+                      Foreground="{ThemeResource HexButtonIconForegroundBrush}"
                       Glyph="&#xE010;" />
                   </Button>
                   <Button
@@ -267,7 +281,7 @@
                     </Button.KeyboardAccelerators>
                     <FontIcon
                       FontSize="11"
-                      Foreground="#FFAAAAAA"
+                      Foreground="{ThemeResource HexButtonIconForegroundBrush}"
                       Glyph="&#xE011;" />
                   </Button>
                 </StackPanel>
@@ -294,7 +308,7 @@
                 Margin="12,0"
                 VerticalAlignment="Center"
                 FontSize="12"
-                Foreground="#FF888888"
+                Foreground="{ThemeResource HexSecondaryForegroundBrush}"
                 Text="" />
 
               <!--  Row 2: Mode selection - aligned with Search button end  -->
@@ -345,23 +359,23 @@
             Grid.Column="0"
             Grid.ColumnSpan="2"
             Padding="4,2"
-            Background="#FF252526"
+            Background="{ThemeResource CardBackgroundAltBrush}"
             CornerRadius="4">
             <TextBlock
               x:Name="PositionIndicator"
               FontFamily="Consolas"
               FontSize="10"
-              Foreground="#FFCCCCCC"
+              Foreground="{ThemeResource HexPositionForegroundBrush}"
               Text="Offset: 0x00000000" />
           </Border>
         </Grid>
       </Border>
     </Grid>
 
-    <!--  Minimap Panel - always dark like hex editor  -->
+    <!--  Minimap Panel - follows the theme like the hex area  -->
     <Border
       Grid.Column="2"
-      Background="#FF1E1E1E"
+      Background="{ThemeResource CardBackgroundSolidBrush}"
       BorderThickness="0"
       CornerRadius="4">
       <Grid>
@@ -376,7 +390,7 @@
           Margin="0,4,0,4"
           HorizontalAlignment="Center"
           FontSize="10"
-          Foreground="#FF888888"
+          Foreground="{ThemeResource HexSecondaryForegroundBrush}"
           Text="Minimap" />
 
         <!--  Zoom controls with proper height  -->
@@ -396,7 +410,7 @@
             HorizontalAlignment="Center"
             VerticalAlignment="Center"
             FontSize="9"
-            Foreground="#FF666666"
+            Foreground="{ThemeResource HexTertiaryForegroundBrush}"
             Text="1x" />
           <Slider
             x:Name="MinimapZoomSlider"
@@ -416,7 +430,7 @@
             HorizontalAlignment="Center"
             VerticalAlignment="Center"
             FontSize="9"
-            Foreground="#FF666666"
+            Foreground="{ThemeResource HexTertiaryForegroundBrush}"
             Text="10x" />
         </Grid>
 
@@ -425,7 +439,7 @@
           x:Name="MinimapContainer"
           Grid.Row="2"
           Margin="4"
-          Background="#FF2D2D2D"
+          Background="{ThemeResource CardBackgroundAlt2Brush}"
           CornerRadius="4"
           SizeChanged="MinimapContainer_SizeChanged">
           <ScrollViewer
@@ -438,13 +452,15 @@
               PointerMoved="Minimap_PointerMoved"
               PointerPressed="Minimap_PointerPressed"
               PointerReleased="Minimap_PointerReleased">
+              <!--  The viewport frame: an outer and an inner line, so it shows over a band of either line's
+                    color. HexMinimapRenderer.PaintViewport sets both lines and the fill from the palette.  -->
               <Border
                 x:Name="ViewportIndicator"
-                Background="#40FFFFFF"
-                BorderBrush="#FFFFFFFF"
                 BorderThickness="2"
                 CornerRadius="2"
-                Visibility="Collapsed" />
+                Visibility="Collapsed">
+                <Border BorderThickness="1" CornerRadius="1" />
+              </Border>
             </Canvas>
           </ScrollViewer>
         </Border>

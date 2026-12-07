@@ -10,6 +10,11 @@ internal sealed class FileRegion
     public long Start { get; init; }
     public long End { get; init; }
     public required string TypeName { get; init; }
+
+    /// <summary>
+    ///     The region's base color (FileTypeColors), the same in every theme. The view draws the color its theme's
+    ///     HexViewPalette gives for it: RegionText for the bytes, RegionMark for the minimap band.
+    /// </summary>
     public Color Color { get; init; }
 
     /// <summary>

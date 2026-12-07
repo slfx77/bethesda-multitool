@@ -88,15 +88,19 @@
                            Color="#FF3C3C3C" />
           <SolidColorBrush x:Key="HexViewerSelectionBrush"
                            Color="#40FFFFFF" />
-          <!--  Text colors for hex viewer  -->
+          <!--  Text colors for hex viewer (Raw View). They and the three card surfaces it stands on are the stated
+                colors of Core/Ui/HexViewPalette, which holds every pair at WCAG AA (HexViewPaletteTests);
+                HexViewThemeSourceContractTests compares the two. Change a value in both places.  -->
+          <SolidColorBrush x:Key="HexByteForegroundBrush"
+                           Color="#FFD4D4D4" />
           <SolidColorBrush x:Key="HexOffsetForegroundBrush"
                            Color="#FF569CD6" />
           <SolidColorBrush x:Key="HexAsciiForegroundBrush"
-                           Color="#FF808080" />
+                           Color="#FF868686" />
           <SolidColorBrush x:Key="HexSecondaryForegroundBrush"
-                           Color="#FF888888" />
+                           Color="#FF8C8C8C" />
           <SolidColorBrush x:Key="HexTertiaryForegroundBrush"
-                           Color="#FF666666" />
+                           Color="#FF868686" />
           <SolidColorBrush x:Key="HexButtonIconForegroundBrush"
                            Color="#FFAAAAAA" />
           <SolidColorBrush x:Key="HexPositionForegroundBrush"
@@ -165,7 +169,9 @@
                            Color="#FFD0D0D0" />
           <SolidColorBrush x:Key="HexViewerSelectionBrush"
                            Color="#40000000" />
-          <!--  Text colors for hex viewer  -->
+          <!--  Text colors for hex viewer (Raw View): the stated colors of Core/Ui/HexViewPalette, as in Dark  -->
+          <SolidColorBrush x:Key="HexByteForegroundBrush"
+                           Color="#FF333333" />
           <SolidColorBrush x:Key="HexOffsetForegroundBrush"
                            Color="#FF0066CC" />
           <SolidColorBrush x:Key="HexAsciiForegroundBrush"
@@ -173,7 +179,7 @@
           <SolidColorBrush x:Key="HexSecondaryForegroundBrush"
                            Color="#FF666666" />
           <SolidColorBrush x:Key="HexTertiaryForegroundBrush"
-                           Color="#FF888888" />
+                           Color="#FF6E6E6E" />
           <SolidColorBrush x:Key="HexButtonIconForegroundBrush"
                            Color="#FF555555" />
           <SolidColorBrush x:Key="HexPositionForegroundBrush"
@@ -207,6 +213,8 @@
                            Color="{ThemeResource SystemColorWindowColor}" />
           <SolidColorBrush x:Key="HexViewerSelectionBrush"
                            Color="{ThemeResource SystemColorHighlightColor}" />
+          <SolidColorBrush x:Key="HexByteForegroundBrush"
+                           Color="{ThemeResource SystemColorWindowTextColor}" />
           <SolidColorBrush x:Key="HexOffsetForegroundBrush"
                            Color="{ThemeResource SystemColorWindowTextColor}" />
           <SolidColorBrush x:Key="HexAsciiForegroundBrush"
