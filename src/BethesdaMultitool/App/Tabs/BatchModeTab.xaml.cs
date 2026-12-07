@@ -603,6 +603,8 @@ public sealed partial class BatchModeTab : UserControl, IDisposable
             case LoadOrderDialogAction.ClearAll:
                 _loadOrder.Dispose();
                 UpdateLoadOrderStatusText();
+                // The status bar may still say the load order was loaded; removing it makes that false.
+                SetStatus(string.Empty, services);
                 return;
         }
 
