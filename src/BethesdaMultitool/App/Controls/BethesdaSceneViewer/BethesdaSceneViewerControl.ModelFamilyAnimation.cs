@@ -22,6 +22,8 @@ public sealed partial class BethesdaSceneViewerControl
     private ActorProjectClip[] _actorProjectClips = [];
     private readonly Dictionary<(NifModelFamilyAnimationAsset Asset, string? SequenceName), int> _boundFamilyClips = [];
     private IReadOnlyList<string>? _comboClipNames;
+    // What each row of the Animation box stands for. Always the list whose labels are the box's items.
+    private AnimationChoiceList _animationChoices = AnimationChoiceList.Empty;
 
     private sealed record ModelAnimationChoice(NifModelFamilyAnimationAsset Asset, string Label, string FileLabel,
         string? SequenceName);
@@ -89,7 +91,9 @@ public sealed partial class BethesdaSceneViewerControl
     }
 
     // Playback refreshes the controls every frame. Rebuild the potentially large filename list only on a
-    // catalog, clip or language change, without replacing the items beneath an open dropdown.
+    // catalog, clip or language change, without replacing the items beneath an open dropdown. The project clips
+    // and the bound clips are not compared here: the code that changes either clears _comboClipNames, which
+    // asks for one rebuild.
     private void SynchronizeAnimationChoices(IReadOnlyList<string> clips)
     {
         var catalog = IsActorBrowserPreview ? _scene?.ModelFamilyAnimations : null;
@@ -101,8 +105,18 @@ public sealed partial class BethesdaSceneViewerControl
             _inlineChoices = catalog is null ? [] : CreateModelAnimationChoices(catalog);
         }
         _comboClipNames = clips;
-        AnimationClipComboBox.ItemsSource = clips.Concat(_inlineChoices.Select(choice => choice.Label))
-            .Concat(_actorProjectClips.Select(choice => choice.Label)).ToArray();
+        // Each animation is listed once. A session clip that was bound from a catalog choice is shown by that
+        // choice's row, so picking a choice leaves every row where it was. The key is the one
+        // BindCatalogChoiceAsync looks up, so a row counts as bound exactly when picking it selects its clip.
+        var boundClips = new int?[_inlineChoices.Length];
+        for (var i = 0; i < boundClips.Length; i++)
+        {
+            if (_boundFamilyClips.TryGetValue((_inlineChoices[i].Asset, _inlineChoices[i].SequenceName), out var bound))
+                boundClips[i] = bound;
+        }
+        _animationChoices = new AnimationChoiceList(clips, Array.ConvertAll(_inlineChoices, choice => choice.Label),
+            boundClips, Array.ConvertAll(_actorProjectClips, choice => choice.Label));
+        AnimationClipComboBox.ItemsSource = _animationChoices.Labels;
     }
 
     /// <summary>The source owner retains its lease while reading one chosen model-family animation.</summary>
@@ -324,5 +338,10 @@ public sealed partial class BethesdaSceneViewerControl
         }
         if (choice.SequenceName is { } nameToPlay && _boundFamilyClips.TryGetValue((choice.Asset, nameToPlay), out var selected))
             _renderSession?.SelectAnimationClip(selected);
+        // Publishing the clips rebuilt the list before the bindings above were recorded, so it lists the new clips
+        // in front under their own names. Rebuild it now, in the same UI turn: each bound clip is then shown by its
+        // catalog row, and the rows are again the ones the user picked from.
+        _comboClipNames = null;
+        SynchronizeAnimationControls();
     }
 }

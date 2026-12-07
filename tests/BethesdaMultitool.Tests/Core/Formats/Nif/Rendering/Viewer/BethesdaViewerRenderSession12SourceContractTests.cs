@@ -153,8 +153,12 @@ public sealed class BethesdaViewerRenderSession12SourceContractTests
         Assert.Contains("Viewer_NeutralPoseSpeechUnavailable", session, StringComparison.Ordinal);
         var selection = SourceContract.Extract(control,
             "private async void AnimationClipComboBox_SelectionChanged(", "private void AnimationTimeline_ValueChanged(");
+        // The box lists each animation once (AnimationChoiceList, tested for real in AnimationChoiceListTests), so
+        // the picked row is turned into what it stands for before a session clip is selected.
         SourceContract.AssertOrder(selection,
-            "_renderSession.SelectAnimationClip(AnimationClipComboBox.SelectedIndex);",
+            "var picked = _animationChoices.TargetAt(AnimationClipComboBox.SelectedIndex);",
+            "var sessionClipIndex = picked.Index;",
+            "_renderSession.SelectAnimationClip(sessionClipIndex);",
             "catch (Exception error) when (error is NotSupportedException or ArgumentOutOfRangeException)",
             "Strings.Get(\"Viewer_AnimationSelectionUnavailable\")",
             "SynchronizeAnimationControls();");
