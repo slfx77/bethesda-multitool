@@ -42,8 +42,8 @@ namespace BethesdaMultitool.Core.Formats.Esm.Presentation;
 ///             order: its number (a repeated number's later copies <c>113 (2nd)</c>) and, for an entry with a speech
 ///             field, that field beside the number (<c>101, speech tw_101</c>), never in the text, since 142 Fallout
 ///             and 331 Fallout 2 texts begin with a bracket themselves; its text on one line. The model holds every
-///             entry and <c>show</c> prints them all; the Records panel draws the first 1,000 of a list (its own cap)
-///             and counts the rest: 4 Fallout and 9 Fallout 2 files pass it (COMBATAI 4,587, NCPROSTI 1,273).
+///             entry and <c>show</c> prints them all; the Records panel draws a list 100 rows a page, with a filter
+///             over the whole list: 4 Fallout and 9 Fallout 2 files pass 1,000 (COMBATAI 4,587, NCPROSTI 1,273).
 ///         </item>
 ///         <item>
 ///             A PROTOTYPE: Identity (its stored fields as <c>FalloutRecordSource</c> keeps them, under their own

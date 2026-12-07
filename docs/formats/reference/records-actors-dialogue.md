@@ -501,8 +501,9 @@ has read the corrected views back in the app; the faults were seen on build 12 (
 
 A list whose name repeated its section's heading is the heading's list since `38ae81db7`: the heading
 folds it and shows the count, named for UI Automation as 'Objectives, 4 items' (PropertySectionLayout; the fold state is
-the list's own, folded at more than 8 items as before; 'Related NPCs, 1 item' for one item). A capped list's footer row
-(over 1,000 items) is banded as a row. The rows of a section are shaded alternately, inner rows of an open list
+the list's own, folded at more than 8 items as before; 'Related NPCs, 1 item' for one item). A list of more than 100
+rows is drawn 100 rows a page under a filter box, Previous and Next (PropertyListPaging, in place of the cap of 1,000
+items and its footer row). The rows of a section are shaded alternately, inner rows of an open list
 included, the first row under a heading unshaded, re-planned on each open or close (PropertyRowBanding, OURS). Section
 titles are level 3 headings. The world map's cell panel keeps its own banding, without inner rows. Nobody has looked at
 it in the app. Since `dff7278bb` every list of lines in the Records and Dialogue tabs is banded by one rule (Colors,

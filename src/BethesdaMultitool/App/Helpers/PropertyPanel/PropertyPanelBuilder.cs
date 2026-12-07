@@ -17,13 +17,6 @@ namespace BethesdaMultitool;
 internal static class PropertyPanelBuilder
 {
     /// <summary>
-    ///     Hard cap on rendered sub-rows. The detail grid is not virtualized, so a record placed
-    ///     thousands of times would freeze the UI building every row on expand; we render the first N and
-    ///     state the remainder in a footer (no silent truncation).
-    /// </summary>
-    private const int MaxRenderedSubItems = 1000;
-
-    /// <summary>
     ///     The left column of an expandable row's inner rows: column 0 (18) plus the 18 the list's container used to
     ///     take as its margin, so the inner rows stay where they were.
     /// </summary>
@@ -391,7 +384,7 @@ internal static class PropertyPanelBuilder
         // Lazy sub-items: build the rows only when the section is first expanded (default-expanded
         // sections build now). A record placed thousands of times (e.g. WastelandShrub01 → 18k REFRs)
         // would otherwise materialize every row on SELECT and hang the UI thread populating a
-        // non-virtualized grid; deferring (+ the row cap in BuildSubItemsGrid) keeps selection instant.
+        // non-virtualized grid; deferring (+ the one page of rows BuildSubItemsGrid draws) keeps selection instant.
         mainGrid.RowDefinitions.Add(new RowDefinition { Height = GridLength.Auto });
 
         // A list whose first item is code (a script record's Source Text) is that block's label row: its Copy sits
@@ -410,6 +403,8 @@ internal static class PropertyPanelBuilder
                 ? BuildSubItemsGrid(prop, callbacks, contentIndent, bandEntry.InnerBands, bands)
                 : null
         };
+        // A paged list that turns its page drops this row with the page: its band entry then releases these details.
+        bandEntry.Details = subItemsContainer;
         if (fold is > TriggerListExpansion.ListKey && subItemsContainer.Child is Grid initialDetails)
         {
             bands.TriggerColumns!.SetVisible(initialDetails, true);
@@ -481,10 +476,11 @@ internal static class PropertyPanelBuilder
         return copy;
     }
 
-    /// <summary>A sub-item drawn as a code block: a value only (no name, link or columns) that is code.</summary>
-    private static bool IsValueOnlyCode(EsmPropertyEntry sub) =>
-        sub is { Col1: null, Col2: null, Col3: null, Col4: null, LinkedFormId: null }
-        && string.IsNullOrEmpty(sub.Name) && CodeBlockPlan.IsCodeValue(sub.IsCode, sub.Value);
+    /// <summary>
+    ///     A sub-item drawn as a code block: a value only (no name, link or columns) that is code. The rule is
+    ///     PropertyListPaging's, which keeps such a block on the row of its label.
+    /// </summary>
+    private static bool IsValueOnlyCode(EsmPropertyEntry sub) => PropertyListPaging.IsCodeBlock(sub);
 
     private static void AddSimpleRow(
         Grid mainGrid, EsmPropertyEntry prop, ref int currentRow, SectionBands bands, Callbacks callbacks)
@@ -607,10 +603,64 @@ internal static class PropertyPanelBuilder
         subItemsGrid.ColumnDefinitions.Add(
             new ColumnDefinition { Width = new GridLength(1, GridUnitType.Star) });
 
+        // The grid is not virtualized: a record placed thousands of times would freeze the UI building every row on
+        // expand, so a list draws one page of rows (PropertyListPaging.PageSize). A list of one page is drawn whole,
+        // with nothing added.
+        var paging = PropertyListPaging.For(prop.SubItems!);
+        if (!paging.IsPaged)
+        {
+            AddPage(0);
+            return subItemsGrid;
+        }
+
+        // A longer list: grid row 0 holds its filter box, Previous, Next and the range line (PropertyListPager). They
+        // stay in place, keeping the typed text and the keyboard focus, while the rows under them are drawn again for
+        // every page and every change of the filter. The rows that leave take their bands and their nested rows'
+        // entries with them, and the section's alternation is planned again.
+        subItemsGrid.RowDefinitions.Add(new RowDefinition { Height = GridLength.Auto });
+        var pager = new PropertyListPager(paging, prop.Name, () =>
+        {
+            for (var index = subItemsGrid.Children.Count - 1; index > 0; index--)
+            {
+                subItemsGrid.Children.RemoveAt(index);
+            }
+
+            while (subItemsGrid.RowDefinitions.Count > 1)
+            {
+                subItemsGrid.RowDefinitions.RemoveAt(subItemsGrid.RowDefinitions.Count - 1);
+            }
+
+            bands.Forget(innerBands);
+            innerBands.Clear();
+            AddPage(1);
+            bands.Apply();
+        });
+        Grid.SetColumn(pager.View, 1);
+        Grid.SetColumnSpan(pager.View, 4);
+        subItemsGrid.Children.Add(pager.View);
+        AddPage(1);
+        return subItemsGrid;
+
+        void AddPage(int subRow)
+        {
+            foreach (var row in paging.PageRows)
+            {
+                subRow = AddListRow(subItemsGrid, prop, row, subRow, callbacks, innerBands, bands);
+            }
+        }
+    }
+
+    /// <summary>
+    ///     Draws one row of a list (PropertyListRow: one item, or a label and the code block under it) from grid row
+    ///     <paramref name="subRow" />. Returns the next free grid row.
+    /// </summary>
+    private static int AddListRow(
+        Grid subItemsGrid, EsmPropertyEntry prop, PropertyListRow row, int subRow, Callbacks callbacks,
+        List<Border> innerBands, SectionBands bands)
+    {
         var items = prop.SubItems!;
-        var renderCount = Math.Min(items.Count, MaxRenderedSubItems);
-        var subRow = 0;
-        for (var subIndex = 0; subIndex < renderCount; subIndex++)
+        var renderCount = row.FirstItem + row.ItemCount;
+        for (var subIndex = row.FirstItem; subIndex < renderCount; subIndex++)
         {
             var sub = items[subIndex];
             // Linked detail items expose their navigation link inside the expanded content.
@@ -705,29 +755,7 @@ internal static class PropertyPanelBuilder
             subRow++;
         }
 
-        if (items.Count > renderCount)
-        {
-            subItemsGrid.RowDefinitions.Add(new RowDefinition { Height = GridLength.Auto });
-            // The footer is a row the reader sees: it takes a band and its place in the section's alternation.
-            var footerBand = new Border();
-            Grid.SetRow(footerBand, subRow);
-            Grid.SetColumnSpan(footerBand, 5);
-            subItemsGrid.Children.Add(footerBand);
-            innerBands.Add(footerBand);
-            var moreText = new TextBlock
-            {
-                Text = $"… and {items.Count - renderCount:N0} more (showing first {renderCount:N0})",
-                Style = TextStyle("AppSecondaryCaptionTextStyle"),
-                FontStyle = Windows.UI.Text.FontStyle.Italic,
-                Padding = new Thickness(0, 2, 4, 1)
-            };
-            Grid.SetRow(moreText, subRow);
-            Grid.SetColumn(moreText, 1);
-            Grid.SetColumnSpan(moreText, 4);
-            subItemsGrid.Children.Add(moreText);
-        }
-
-        return subItemsGrid;
+        return subRow;
     }
 
     private static void AddMultiColumnSubItem(
@@ -1391,6 +1419,29 @@ internal static class PropertyPanelBuilder
             return entry;
         }
 
+        /// <summary>
+        ///     Forgets the nested rows among <paramref name="rows" />, the bands of a page a paged list no longer
+        ///     draws, and the rows nested in them in turn: their entries leave the banding, and an open trigger's
+        ///     details leave the shared label width.
+        /// </summary>
+        internal void Forget(List<Border> rows)
+        {
+            foreach (var row in rows)
+            {
+                if (!_nested.Remove(row, out var entry))
+                {
+                    continue;
+                }
+
+                if (entry.Details?.Child is Grid details)
+                {
+                    TriggerColumns?.SetVisible(details, false);
+                }
+
+                Forget(entry.InnerBands);
+            }
+        }
+
         /// <summary>Applies the section's stripe sequence to the visible rows, including expanded items.</summary>
         internal void Apply()
         {
@@ -1444,6 +1495,9 @@ internal static class PropertyPanelBuilder
         internal Border? RowBand { get; } = rowBand;
         internal List<Border> InnerBands { get; } = [];
         internal bool IsExpanded { get; set; }
+
+        /// <summary>The container of a nested row's inner rows (AddExpandableRow); null for a heading's list.</summary>
+        internal Border? Details { get; set; }
     }
 
     private static Microsoft.UI.Xaml.Media.SolidColorBrush CreateAlternatingRowBrush()
