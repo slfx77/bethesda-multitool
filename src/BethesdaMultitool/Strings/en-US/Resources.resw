@@ -2221,6 +2221,7 @@ Type: {2}
   <data name="Shadowkey_Slots.[using:Microsoft.UI.Xaml.Automation]AutomationProperties.Name" xml:space="preserve"><value>Shadowkey model pack slots</value></data>
   <data name="AssetPreview_Frame.[using:Microsoft.UI.Xaml.Automation]AutomationProperties.Name" xml:space="preserve"><value>Preview frame, zero-based</value></data>
   <data name="AssetGallery_KindAndBytes" xml:space="preserve"><value>{0}; {1:N0} bytes</value></data>
+  <data name="AssetGallery_KindAndSize" xml:space="preserve"><value>{0}; {1}</value></data>
   <data name="AssetKind_Sprite" xml:space="preserve"><value>Sprite</value></data>
   <data name="HelpShortcuts.[using:Microsoft.UI.Xaml.Automation]AutomationProperties.Name" xml:space="preserve"><value>Keyboard shortcuts</value></data>
   <data name="AssetGallery_KindFramesAndBytes" xml:space="preserve"><value>{0}; {1:N0} × {2:N0} pixels; {3:N0} frames; {4:N0} bytes</value></data>

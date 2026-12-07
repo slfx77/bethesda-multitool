@@ -39,6 +39,19 @@ public sealed class AssetGalleryCellsTests
         Assert.Equal("1.023 B", AssetGalleryCells.Size(1023, german));
     }
 
+    /// <summary>
+    ///     A tile's line under the name is the kind and the abbreviated size. The exact byte count, which the line held
+    ///     before ("Video; 353,264,108 bytes"), is the near miss: the tile cut it.
+    /// </summary>
+    [Theory]
+    [InlineData("Video", 353264108L, "Video; 336.9 MB")]
+    [InlineData("Texture", 87524L, "Texture; 85.5 KB")]
+    [InlineData("Sound", 512L, "Sound; 512 B")]
+    public void TileCaption_IsTheKindAndTheAbbreviatedSize(string kind, long bytes, string expected)
+    {
+        Assert.Equal(expected, AssetGalleryCells.TileCaption(kind, bytes, new EnglishResourceCatalog(UnitedStates)));
+    }
+
     /// <summary>The stated UTC time is shown in the viewer's zone; the unconverted wall clock is the near miss.</summary>
     [Fact]
     public void Modified_ShowsTheStatedTimeInTheViewersZone()
