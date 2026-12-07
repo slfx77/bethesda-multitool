@@ -429,10 +429,8 @@ another reference file (the table in CLAUDE.md lists them).
 #   IDS are view ids, 0xFF000000 + n in build order (FalloutDialogueIds): no record is made and no record id is taken;
 #     the rows live only in the tab's tree (never in Dialogues, GenericRecords, stats, list, show or diff), and the
 #     words are built in the catalog of the first open (a language change shows once the install is opened again).
-#   Counts of the view with the design's Python model (it reproduces the C# reader's CD pins, the scripts and reached
-#     options; its other CD counts and every Steam count are the model's), pinned by the opt-in
-#     FalloutDialogueViewRetailTests for FO1 CD, FO1 Steam, FO2 CD and FO2
-#     Steam: scripts 283 / 283 / 468 / 468 (listed 273 / 273 / 381 / 381); picker steps 5,518 / 5,519 / 9,445 / 9,434;
+#   The C# FalloutDialogueViewRetailTests confirmed the design model's counts on the Fallout CD and Steam builds
+#     and the Fallout 2 CD and Steam builds. In that order, the view contains 283 / 283 / 468 / 468 scripts (listed 273 / 273 / 381 / 381); picker steps 5,518 / 5,519 / 9,445 / 9,434;
 #     choice steps 1,232 / 1,232 / 2,711 / 2,724; option topics 8,617 / 8,618 / 24,271 / 24,274; rows 9,573 / 9,577 /
 #     18,812 / 18,888; speakers 273 / 273 / 381 / 381.
 #   NOT KNOWN, and said so in the tab: what a second line on one path does (a higher number says only that the script
@@ -458,9 +456,13 @@ another reference file (the table in CLAUDE.md lists them).
 #     BYTES (3,492,074 / 3,493,766 / 15,453,054 / 15,447,038; bound 32 MiB an install, 1 MiB a script).
 #   ⚠ COST: EVERY .INT AND .MSG IS READ AT EVERY OPEN (inflated from its DAT: 3.5 / 15.5 MB of scripts, 2.0 / 4.2 MB of
 #     message files, through a second mount after the prototypes'), and the bytes and entries stay for the session; only
-#     the DECODING waits for the view. The opt-in benchmarks TheLoadCostOfTheScriptAndMessageRecords and
-#     TheViewCostOfTheScripts print the load's time and each script view's (the panel builds a view on the UI thread;
-#     the largest script, BHRNDDST on the Fallout 2 CD, is 485,492 bytes); not run yet.
+#     the DECODING waits for the view. Two warmed Build 89 measurements on the original Fallout 2 CD built 9,966
+#     records. The full load took 699 and 1,118 ms against 391 and 626 ms for prototypes alone, allocating 160 MiB
+#     on the measuring thread in both runs. The first run used a single-processor runtime and a 768 MiB managed heap
+#     limit. Its 1,483 script detail models took 16.838 s. The slowest was dcAtkSlv at 565.7 ms. With ordinary GC
+#     settings, the models took 11.060 s and BHRNDDST (485,492 bytes) was slowest at 454.8 ms. These timings cover
+#     building Records data. Window drawing occurs afterward. TheLoadCostOfTheScriptAndMessageRecords and
+#     TheViewCostOfTheScripts repeat the measurements on the local installation.
 #   The view decodes the one script shown: its Conversation (the conversation reader's reading of that script: steps,
 #     procedures with a line and how many are reached, those nothing reaches, floats outside steps, message-window
 #     lines), its Procedures, the Messages its reply, option, float and message-window calls name (each list and number
