@@ -27,6 +27,14 @@ namespace BethesdaMultitool.Core.WorldData.Detail;
 ///         <see cref="NumberStyles.AllowDecimalPoint" /> in the invariant culture and written with up to two decimals.
 ///     </para>
 ///     <para>
+///         The Placed lighting values (<see cref="PlacedLightDetail" />) are kept under three more keys, written after
+///         the rows' keys: <see cref="PlacedLightsKey" />, <see cref="PlacedLightDistanceKey" /> and
+///         <see cref="PlacedLightLimitKey" />. They are not preset rows: a value equal to its default is never written
+///         (saving it removes the key), an absent key reads as the default, a value the store does not know reads as
+///         the default and logs one line, and a preset pick keeps them (<see cref="SelectPresetAsync" />).
+///         <see cref="Encode(ViewerDetailSettings)" /> lists the preset and its rows only.
+///     </para>
+///     <para>
 ///         The load and the writes run off the calling thread, one after another in the order they were asked for (the
 ///         load first). Neither ever faults: a failed load gives the defaults and a failed write returns false, each with
 ///         one log line. A failed write reads the file back (the keys written before the failure stay in it) and puts
@@ -77,6 +85,25 @@ internal sealed class ViewerDetailSettingsStore
     ///     line; a number outside 8 to 64 is put to the nearer end, as a distance row's is.
     /// </summary>
     internal const string GroundDetailKey = "Viewer.Detail.GroundDetail";
+
+    /// <summary>
+    ///     The Placed lights key. Stored value: <c>off</c> (<c>on</c> is read too, never written); absent means on
+    ///     (<see cref="PlacedLightDetail.DefaultEnabled" />).
+    /// </summary>
+    internal const string PlacedLightsKey = "Viewer.Detail.PlacedLights";
+
+    /// <summary>
+    ///     The Light draw distance key. Stored value: a number of cells from 1 to 256 with up to two decimals where
+    ///     it differs from 16 (<see cref="PlacedLightDetail.DefaultDistanceCells" />); absent means 16. A number
+    ///     outside 1 to 256 is put to the nearer end, as a distance row's is.
+    /// </summary>
+    internal const string PlacedLightDistanceKey = "Viewer.Detail.PlacedLightDistance";
+
+    /// <summary>
+    ///     The Maximum placed lights key. Stored value: a whole number from 1 to 65536; absent means 0, every light
+    ///     in range (<see cref="PlacedLightDetail.DefaultLimit" />). A whole number above 65536 is put to 65536.
+    /// </summary>
+    internal const string PlacedLightLimitKey = "Viewer.Detail.PlacedLightLimit";
 
     /// <summary>The file name beside the application's <c>preferences.json</c>, as Explore > Assets builds it.</summary>
     internal const string WorkflowFileName = "workflows.json";
@@ -227,7 +254,9 @@ internal sealed class ViewerDetailSettingsStore
     /// </exception>
     /// <exception cref="ArgumentException">
     ///     The settings' Draw distance, LOD distance or Ground detail is not a value its row takes
-    ///     (<see cref="DetailRowSpec" />, Unset included); checked here, so a bad save never enters the write chain.
+    ///     (<see cref="DetailRowSpec" />, Unset included), or the light draw distance or the largest number of placed
+    ///     lights is outside its range (<see cref="PlacedLightDetail" />); checked here, so a bad save never enters
+    ///     the write chain.
     /// </exception>
     internal Task<bool> SaveAsync(ViewerDetailSettings settings)
     {
@@ -252,21 +281,29 @@ internal sealed class ViewerDetailSettingsStore
             throw new ArgumentException(NotAcceptedMessage(settings.GroundDetail), nameof(settings));
         }
 
-        return Enqueue(settings, writeEveryKey: false);
+        if (!PlacedLightDetail.AcceptsDistance(settings.PlacedLightDistance) ||
+            !PlacedLightDetail.AcceptsLimit(settings.PlacedLightLimit))
+        {
+            throw new ArgumentException(PlacedLightingNotAcceptedMessage(settings), nameof(settings));
+        }
+
+        return Enqueue(settings, writeEveryKey: false, keepPlacedLighting: false);
     }
 
     /// <summary>
     ///     A preset pick, and Use preset values with the current preset: makes
     ///     <see cref="ViewerDetailPresets.Settings(DetailPreset)" /> of <paramref name="preset" /> <see cref="Current" />
     ///     at once, then writes EVERY key in the order <see cref="SaveAsync" /> writes: the preset key (removed for
-    ///     Faithful) and every row key removed, an unknown value included. Keys this class does not own stay.
+    ///     Faithful) and every row key removed, an unknown value included. Keys this class does not own stay. The
+    ///     Placed lighting values are not a preset's: the pick keeps the ones <see cref="Current" /> holds and writes
+    ///     them again under their keys.
     /// </summary>
     /// <param name="preset">The preset picked.</param>
     /// <returns>As <see cref="SaveAsync" />.</returns>
     /// <exception cref="ArgumentOutOfRangeException"><paramref name="preset" /> is not a member of <see cref="DetailPreset" />.</exception>
     internal Task<bool> SelectPresetAsync(DetailPreset preset)
     {
-        return Enqueue(ViewerDetailPresets.Settings(preset), writeEveryKey: true);
+        return Enqueue(ViewerDetailPresets.Settings(preset), writeEveryKey: true, keepPlacedLighting: true);
     }
 
     /// <summary>
@@ -347,8 +384,124 @@ internal sealed class ViewerDetailSettingsStore
             DrawDistance = ParseValue(values, DrawDistanceKey, preset.DrawDistance, DetailRowSpec.DrawDistance, warn),
             LodDistance = ParseValue(values, LodDistanceKey, preset.LodDistance, DetailRowSpec.LodDistance, warn),
             CellLods = ParseToggle(values, CellLodsKey, preset.CellLods, warn),
-            GroundDetail = ParseValue(values, GroundDetailKey, preset.GroundDetail, DetailRowSpec.GroundDetail, warn)
+            GroundDetail = ParseValue(values, GroundDetailKey, preset.GroundDetail, DetailRowSpec.GroundDetail, warn),
+            PlacedLights = ParseToggle(values, PlacedLightsKey, PlacedLightDetail.DefaultEnabled, warn),
+            PlacedLightDistance = ParsePlacedLightDistance(values, warn),
+            PlacedLightLimit = ParsePlacedLightLimit(values, warn)
         };
+    }
+
+    /// <summary>
+    ///     Every key the store owns with the value <paramref name="settings" /> is stored as, in the order they are
+    ///     written: the preset and its rows (<see cref="Encode(ViewerDetailSettings)" />), then the Placed lighting
+    ///     keys. The same keys in the same order for any settings.
+    /// </summary>
+    private static IReadOnlyList<KeyValuePair<string, string?>> EncodeEveryKey(ViewerDetailSettings settings)
+    {
+        return [.. Encode(settings), .. EncodePlacedLighting(settings)];
+    }
+
+    /// <summary>
+    ///     The Placed lighting keys and the values <paramref name="settings" /> is stored as: null (the key is
+    ///     removed) where a value is its default (<see cref="PlacedLightDetail" />), else <c>off</c>, the cells with up
+    ///     to two decimals, and the whole number, all in the invariant culture.
+    /// </summary>
+    /// <exception cref="ArgumentException">The distance or the limit is outside its range.</exception>
+    private static IReadOnlyList<KeyValuePair<string, string?>> EncodePlacedLighting(ViewerDetailSettings settings)
+    {
+        if (!PlacedLightDetail.AcceptsDistance(settings.PlacedLightDistance) ||
+            !PlacedLightDetail.AcceptsLimit(settings.PlacedLightLimit))
+        {
+            throw new ArgumentException(PlacedLightingNotAcceptedMessage(settings), nameof(settings));
+        }
+
+        var cells = DetailValueWords.Cells(settings.PlacedLightDistance);
+        var defaultCells = DetailValueWords.Cells(PlacedLightDetail.DefaultDistanceCells);
+        return
+        [
+            new KeyValuePair<string, string?>(PlacedLightsKey,
+                EncodeToggle(settings.PlacedLights, PlacedLightDetail.DefaultEnabled)),
+            new KeyValuePair<string, string?>(PlacedLightDistanceKey,
+                string.Equals(cells, defaultCells, StringComparison.Ordinal) ? null : cells),
+            new KeyValuePair<string, string?>(PlacedLightLimitKey,
+                settings.PlacedLightLimit == PlacedLightDetail.DefaultLimit
+                    ? null
+                    : settings.PlacedLightLimit.ToString(CultureInfo.InvariantCulture))
+        ];
+    }
+
+    /// <summary>
+    ///     The light draw distance: absent gives 16 cells; a number is read as a distance row's is
+    ///     (<see cref="NumberStyles.AllowDecimalPoint" />, invariant culture, rounded to two decimals) and, outside 1
+    ///     to 256 cells, put to the nearer end with one log line; anything else gives 16 cells and logs.
+    /// </summary>
+    private static float ParsePlacedLightDistance(IReadOnlyDictionary<string, string> values, Action<string> warn)
+    {
+        if (!values.TryGetValue(PlacedLightDistanceKey, out var stored))
+        {
+            return PlacedLightDetail.DefaultDistanceCells;
+        }
+
+        var minimum = DetailValueWords.Cells(PlacedLightDetail.MinDistanceCells);
+        var maximum = DetailValueWords.Cells(PlacedLightDetail.MaxDistanceCells);
+        if (float.TryParse(stored, NumberStyles.AllowDecimalPoint, CultureInfo.InvariantCulture, out var number) &&
+            float.IsFinite(number))
+        {
+            var cells = MathF.Round(number, 2, MidpointRounding.AwayFromZero);
+            if (PlacedLightDetail.AcceptsDistance(cells))
+            {
+                return cells;
+            }
+
+            var clamped = Math.Clamp(cells, PlacedLightDetail.MinDistanceCells, PlacedLightDetail.MaxDistanceCells);
+            warn($"[Performance] {PlacedLightDistanceKey} = '{Shown(stored)}' is outside {minimum} to {maximum} " +
+                 $"cells; {DetailValueWords.Cells(clamped)} applies");
+            return clamped;
+        }
+
+        warn($"[Performance] {PlacedLightDistanceKey} = '{Shown(stored)}' is not a number of cells from {minimum} " +
+             $"to {maximum}; the default '{DetailValueWords.Cells(PlacedLightDetail.DefaultDistanceCells)}' applies");
+        return PlacedLightDetail.DefaultDistanceCells;
+    }
+
+    /// <summary>
+    ///     The largest number of placed lights: absent gives 0 (every light in range); digits alone are read in the
+    ///     invariant culture and, above 65536, put to 65536 with one log line; anything else (a sign, a decimal point,
+    ///     a space, a word) gives 0 and logs.
+    /// </summary>
+    private static int ParsePlacedLightLimit(IReadOnlyDictionary<string, string> values, Action<string> warn)
+    {
+        if (!values.TryGetValue(PlacedLightLimitKey, out var stored))
+        {
+            return PlacedLightDetail.DefaultLimit;
+        }
+
+        var maximum = PlacedLightDetail.MaxLimit.ToString(CultureInfo.InvariantCulture);
+        if (stored.Length > 0 && stored.All(char.IsAsciiDigit))
+        {
+            if (int.TryParse(stored, NumberStyles.None, CultureInfo.InvariantCulture, out var limit) &&
+                PlacedLightDetail.AcceptsLimit(limit))
+            {
+                return limit;
+            }
+
+            // Digits alone above the range, or too many to hold: the highest limit.
+            warn($"[Performance] {PlacedLightLimitKey} = '{Shown(stored)}' is outside 0 to {maximum}; {maximum} " +
+                 "applies");
+            return PlacedLightDetail.MaxLimit;
+        }
+
+        warn($"[Performance] {PlacedLightLimitKey} = '{Shown(stored)}' is not a whole number from 0 to {maximum}; " +
+             "the default '0' applies");
+        return PlacedLightDetail.DefaultLimit;
+    }
+
+    /// <summary>The message of Placed lighting values outside their ranges (a programming error, never a file's).</summary>
+    private static string PlacedLightingNotAcceptedMessage(ViewerDetailSettings settings)
+    {
+        return "The placed lighting values are outside their ranges: a light draw distance of " +
+               settings.PlacedLightDistance.ToString(CultureInfo.InvariantCulture) + " cells and a limit of " +
+               settings.PlacedLightLimit.ToString(CultureInfo.InvariantCulture) + " lights.";
     }
 
     /// <summary>The preset key's stored value: null for Faithful, else <c>performance</c> or <c>quality</c>.</summary>
@@ -573,12 +726,24 @@ internal sealed class ViewerDetailSettingsStore
 
     /// <summary>
     ///     Makes <paramref name="settings" /> <see cref="Current" /> at once and queues its write after the load and the
-    ///     writes asked for before it.
+    ///     writes asked for before it. With <paramref name="keepPlacedLighting" /> (a preset pick, whose settings hold
+    ///     no Placed lighting value of their own) the three Placed lighting values of <see cref="Current" /> are kept.
+    ///     Before the load is done those are the defaults; the card and the 3D view's keys pick a preset only after it.
     /// </summary>
-    private Task<bool> Enqueue(ViewerDetailSettings settings, bool writeEveryKey)
+    private Task<bool> Enqueue(ViewerDetailSettings settings, bool writeEveryKey, bool keepPlacedLighting)
     {
         lock (_gate)
         {
+            if (keepPlacedLighting)
+            {
+                settings = settings with
+                {
+                    PlacedLights = _current.PlacedLights,
+                    PlacedLightDistance = _current.PlacedLightDistance,
+                    PlacedLightLimit = _current.PlacedLightLimit
+                };
+            }
+
             // Marked before the load can start, so a load still running never replaces this request.
             _saveRequested = true;
             _current = settings;
@@ -667,9 +832,9 @@ internal sealed class ViewerDetailSettingsStore
                 everyKey = writeEveryKey || _storedUnknown;
             }
 
-            var encoded = Encode(settings);
-            // Encode lists the same keys in the same order for any settings, so entry i of both is one key.
-            var stored = everyKey ? null : Encode(committed);
+            var encoded = EncodeEveryKey(settings);
+            // EncodeEveryKey lists the same keys in the same order for any settings, so entry i of both is one key.
+            var stored = everyKey ? null : EncodeEveryKey(committed);
             for (var index = 0; index < encoded.Count; index++)
             {
                 var (key, value) = encoded[index];

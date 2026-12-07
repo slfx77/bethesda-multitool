@@ -12,6 +12,11 @@ namespace BethesdaMultitool.Core.WorldData.Detail;
 ///         change. The store never writes a row whose value equals the active preset's value (the key is removed
 ///         instead).
 ///     </para>
+///     <para>
+///         The three Placed lighting values (<see cref="PlacedLights" />, <see cref="PlacedLightDistance" />,
+///         <see cref="PlacedLightLimit" />) are saved with the rows but are not rows: no preset holds a value for
+///         them (<see cref="PlacedLightDetail" />), they are never a changed row, and a preset pick keeps them.
+///     </para>
 /// </summary>
 internal sealed record ViewerDetailSettings
 {
@@ -56,4 +61,24 @@ internal sealed record ViewerDetailSettings
     ///     <see cref="ViewerDetailSettingsStore.GroundDetailKey" />.
     /// </summary>
     public DetailValue GroundDetail { get; init; } = ViewerDetailPresetTable.Current.GroundDetail.Faithful;
+
+    /// <summary>
+    ///     Placed lights: true lights the 3D view with the placed LIGH point emitters in range. The default is on.
+    ///     Persisted as <see cref="ViewerDetailSettingsStore.PlacedLightsKey" />.
+    /// </summary>
+    public bool PlacedLights { get; init; } = PlacedLightDetail.DefaultEnabled;
+
+    /// <summary>
+    ///     Light draw distance: how far from the camera placed lights are taken, in cells from 1 to 256
+    ///     (<see cref="PlacedLightDetail.AcceptsDistance" />). The default is 16 cells. Persisted as
+    ///     <see cref="ViewerDetailSettingsStore.PlacedLightDistanceKey" />.
+    /// </summary>
+    public float PlacedLightDistance { get; init; } = PlacedLightDetail.DefaultDistanceCells;
+
+    /// <summary>
+    ///     Maximum placed lights: the nearest that many are kept, from 0 to 65,536
+    ///     (<see cref="PlacedLightDetail.AcceptsLimit" />); 0, the default, keeps every light in range. Persisted as
+    ///     <see cref="ViewerDetailSettingsStore.PlacedLightLimitKey" />.
+    /// </summary>
+    public int PlacedLightLimit { get; init; } = PlacedLightDetail.DefaultLimit;
 }

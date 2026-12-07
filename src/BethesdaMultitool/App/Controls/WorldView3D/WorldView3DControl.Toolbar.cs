@@ -125,6 +125,13 @@ public sealed partial class WorldView3DControl
         }
     }
 
+    /// <summary>
+    ///     Makes the Performance card's Placed lighting controls follow this view's Lighting switch: they take input
+    ///     only while lighting is on. Their values are not read here: the card saves them through the Performance
+    ///     settings store and the view takes the saved values each frame (TakeSavedPlacedLighting), so every open map
+    ///     draws the same ones.
+    /// </summary>
+    /// <param name="p">The document's Performance card.</param>
     internal void AttachPerformanceControls(PerformanceSettingsCard p)
     {
         void EnablePlacedLights(bool enabled)
@@ -136,15 +143,6 @@ public sealed partial class WorldView3DControl
 
         EnablePlacedLights(_showLighting);
         SettingsPanel.Lighting.LightingToggled += (_, enabled) => EnablePlacedLights(enabled);
-        p.PlacedLightsToggle.Toggled += (_, _) => _placedLightsEnabled = p.PlacedLightsToggle.IsOn;
-        p.PlacedLightDistance.ValueChanged += (_, e) =>
-        {
-            if (double.IsFinite(e.NewValue)) _placedLightDistanceCells = (float)e.NewValue;
-        };
-        p.PlacedLightLimit.ValueChanged += (_, e) =>
-        {
-            if (double.IsFinite(e.NewValue)) _placedLightLimit = (int)e.NewValue;
-        };
     }
 
     private void TonemapRadio_Checked(object sender, RoutedEventArgs e)
