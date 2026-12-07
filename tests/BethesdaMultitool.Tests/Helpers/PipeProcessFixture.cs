@@ -47,8 +47,11 @@ internal static class PipeProcessFixture
                     using (var child = Process.Start(StartInfo("grandchild")))
                     {
                         if (child is null) Environment.Exit(65);
-                        File.WriteAllText(Environment.GetEnvironmentVariable(PidFileVariable)!,
-                            $"{Environment.ProcessId},{child!.Id}");
+                        // The test reads the file as soon as it exists, so it appears whole, by a rename: a reader
+                        // that met the open writer failed before it knew the identities and left the grandchild.
+                        var pidFile = Environment.GetEnvironmentVariable(PidFileVariable)!;
+                        File.WriteAllText(pidFile + ".tmp", $"{Environment.ProcessId},{child!.Id}");
+                        File.Move(pidFile + ".tmp", pidFile);
                     }
                     if (mode == "exit-with-child") Environment.Exit(0);
                     Thread.Sleep(Timeout.Infinite);
