@@ -49,7 +49,6 @@ public sealed class PerformanceSettingsSourceContractTests
             ["Performance_ChangedMany"] = "{0} rows changed from {1}.",
             ["Performance_UsePresetValues.Content"] = "Use preset values",
             ["Performance_StatusViewLive"] = "The 3D view updates now.",
-            ["Performance_StatusViewNextLoad"] = "Applies when a world opens.",
             ["Performance_StatusViewNoChange"] = "Nothing changes in this world."
         };
 
@@ -82,7 +81,7 @@ public sealed class PerformanceSettingsSourceContractTests
         {
             ["Performance_ViewGroup.Text"] = "View",
             ["Performance_NumbersFor"] = "Numbers for the open world.",
-            ["Performance_NumbersNone"] = "Open a world to see its numbers.",
+            ["Performance_NumbersNone"] = "Open a game to see its settings.",
             ["Performance_NumbersNoRows"] = "The View rows do not apply to this world.",
             ["Performance_DrawDistanceLabel.Text"] = "Draw distance",
             ["Performance_DrawDistance.[using:Microsoft.UI.Xaml.Automation]AutomationProperties.Name"] =
@@ -92,7 +91,7 @@ public sealed class PerformanceSettingsSourceContractTests
             ["Performance_DrawDistanceCells.[using:Microsoft.UI.Xaml.Automation]AutomationProperties.Name"] =
                 "Draw distance in cells",
             ["Performance_DrawDistanceCells.[using:Microsoft.UI.Xaml.Controls]ToolTipService.ToolTip"] =
-                "4 to 200 cells.",
+                "Distance in cells.",
             ["Performance_LodDistanceLabel.Text"] = "LOD distance",
             ["Performance_LodDistance.[using:Microsoft.UI.Xaml.Automation]AutomationProperties.Name"] =
                 "LOD distance",
@@ -101,7 +100,7 @@ public sealed class PerformanceSettingsSourceContractTests
             ["Performance_LodDistanceCells.[using:Microsoft.UI.Xaml.Automation]AutomationProperties.Name"] =
                 "LOD distance in cells",
             ["Performance_LodDistanceCells.[using:Microsoft.UI.Xaml.Controls]ToolTipService.ToolTip"] =
-                "4 to 200 cells.",
+                "Distance in cells.",
             ["Performance_ChoiceBest.Content"] = "Game best",
             ["Performance_ChoiceLow.Content"] = "Game low",
             ["Performance_ChoiceGame.Content"] = "Game",
@@ -161,9 +160,9 @@ public sealed class PerformanceSettingsSourceContractTests
     private static readonly string[] ViewRowControlLines =
     [
         "DrawDistanceChoice.IsEnabled = enabled;",
-        "DrawDistanceCells.IsEnabled = enabled && _drawDistanceRow?.Choice == DetailChoice.Custom;",
+        "DrawDistanceCells.IsEnabled = enabled;",
         "LodDistanceChoice.IsEnabled = enabled;",
-        "LodDistanceCells.IsEnabled = enabled && _lodDistanceRow?.Choice == DetailChoice.Custom;"
+        "LodDistanceCells.IsEnabled = enabled;"
     ];
 
     /// <summary>
@@ -633,7 +632,7 @@ public sealed class PerformanceSettingsSourceContractTests
         var code = SourceContract.ReadAppSource("PerformanceSettingsCard.xaml.cs");
         foreach (var key in new[]
                  {
-                     "\"Performance_Title\"", "\"Performance_Description\"", "\"Performance_StatusLive\"",
+                     "\"Performance_StatusLive\"",
                      "\"Performance_StatusNextLoad\"", "\"Performance_StatusSaveFailed\""
                  })
         {
@@ -709,7 +708,7 @@ public sealed class PerformanceSettingsSourceContractTests
         SourceContract.AssertOrderIgnoringWhitespace(selection,
             "_lastSave = save;",
             "Show(after);",
-            "ShowStatus(DetailCard.StatusKey(before, after, MainWindow.Instance?.LiveWorld));",
+            "ShowStatus(DetailCard.StatusKey(before, after, _world));",
             "_lastReport = ReportAsync(save);");
         Assert.DoesNotContain("HasLiveMergedModels", selection, StringComparison.Ordinal);
         var changedLine = SourceContract.Extract(code, "private void ShowChangedLine(",
@@ -779,9 +778,9 @@ public sealed class PerformanceSettingsSourceContractTests
 
         Assert.Equal(2, SourceContract.CountOccurrences(markup, "SelectionChanged=\"DistanceChoice_SelectionChanged\""));
         Assert.Equal(2, SourceContract.CountOccurrences(markup, "ValueChanged=\"DistanceCells_ValueChanged\""));
-        Assert.Equal(2, SourceContract.CountOccurrences(markup, "Minimum=\"4\""));
+        Assert.Equal(2, SourceContract.CountOccurrences(markup, "<Slider "));
         Assert.Equal(2, SourceContract.CountOccurrences(markup, "Maximum=\"200\""));
-        Assert.Equal(2, SourceContract.CountOccurrences(markup, "SmallChange=\"1\""));
+        Assert.Equal(2, SourceContract.CountOccurrences(markup, "StepFrequency=\"1\""));
         // Six for the two View rows and five for the Ground detail row (FO76-CLIPMAP-DRAW addendum C2, F2).
         Assert.Equal(11, SourceContract.CountOccurrences(markup, "<ComboBoxItem "));
         Assert.DoesNotContain("Performance_CellLods", markup, StringComparison.Ordinal);
@@ -793,7 +792,7 @@ public sealed class PerformanceSettingsSourceContractTests
             "_showing = false;");
         var rows = SourceContract.Extract(code, "private void ShowRows(", "private static void ShowRow(");
         SourceContract.AssertOrderIgnoringWhitespace(rows,
-            "var world = MainWindow.Instance?.LiveWorld;",
+            "var world = _world;",
             "RuntimeLocalization.SetText(NumbersLine, DetailCard.NumbersKey(world));",
             "DetailCard.DrawDistance(settings, world)",
             "DetailCard.LodDistance(settings, world)",
@@ -802,17 +801,17 @@ public sealed class PerformanceSettingsSourceContractTests
         var row = SourceContract.Extract(code, "private static void ShowRow(", "private static string FormatCells(");
         SourceContract.AssertOrderIgnoringWhitespace(row,
             "DetailCard.Choices(row.Row)",
-            "cells.IsEnabled = choice.IsEnabled && row.Choice == DetailChoice.Custom;",
+            "cells.Value = Math.Clamp(",
             "DetailCard.WordKey(row.Word)",
             "DetailCard.HelpKey(row.Row, row.Choice, row.Word, row.Cells)",
             "RuntimeLocalization.SetRaw(control, AutomationProperties.HelpTextProperty, null);",
             "RuntimeLocalization.Set(control, AutomationProperties.HelpTextProperty, key, FormatCells(cells));");
         Assert.Contains("cells.ToString(\"0.##\", CultureInfo.CurrentCulture)", code, StringComparison.Ordinal);
 
-        var refresh = SourceContract.Extract(code, "private Task RefreshAsync()",
-            "private async ValueTask RetireAsync()");
+        var refresh = SourceContract.Extract(code, "private void Refresh()",
+            "internal async ValueTask RetireAsync()");
         SourceContract.AssertOrderIgnoringWhitespace(refresh,
-            "if (!_retired && _store is { } store && store.Ready.IsCompleted)",
+            "if (_store is not { } store || !store.Ready.IsCompletedSuccessfully) return;",
             "Show(store.Current);");
         var enable = SourceContract.Extract(code, "private void SetControlsEnabled(bool enabled)",
             "private void Show(ViewerDetailSettings settings)");
@@ -828,16 +827,15 @@ public sealed class PerformanceSettingsSourceContractTests
             "store.SaveAsync(store.Current with { LodDistance = value })",
             "_lastSave = save;",
             "Show(store.Current);",
-            "ShowStatus(DetailCard.StatusKey(before, store.Current, MainWindow.Instance?.LiveWorld));",
+            "ShowStatus(DetailCard.StatusKey(before, store.Current, _world));",
             "_lastReport = ReportAsync(save);");
         Assert.DoesNotContain("HasLiveMergedModels", save, StringComparison.Ordinal);
         var handlers = SourceContract.Extract(code, "private void DistanceChoice_SelectionChanged(",
             "private void SaveRow(");
         SourceContract.AssertOrderIgnoringWhitespace(handlers,
             "if (_showing || _retired || _store is not { } store || sender is not ComboBox list)",
-            "DetailCard.ValueOf(choice, double.IsFinite(shown) ? shown : GameDetailValues.OursFullDetailCells)",
+            "DetailCard.ValueOf(choice, shown)",
             "if (_showing || _retired || _store is not { } store)",
-            "if (!double.IsFinite(args.NewValue) || DetailCard.ChoiceOf(current) != DetailChoice.Custom)",
             "DetailCard.ValueOf(DetailChoice.Custom, args.NewValue)");
         Assert.DoesNotContain("SaveAsync", handlers, StringComparison.Ordinal);
         Assert.Equal(2, SourceContract.CountOccurrences(code, "SelectPresetAsync("));
@@ -886,7 +884,7 @@ public sealed class PerformanceSettingsSourceContractTests
         var ground = SourceContract.Extract(code, "private void ShowGroundDetail(", "private void ShowChangedLine(");
         SourceContract.AssertOrderIgnoringWhitespace(ground,
             "GroundDetailChoice.SelectedIndex = GroundDetail.ChoiceIndex(settings.GroundDetail);",
-            "DetailCard.GroundDetailWord(settings, MainWindow.Instance?.LiveWorld)",
+            "DetailCard.GroundDetailWord(settings, _world)",
             "DetailCard.WordKey(word)",
             "RuntimeLocalization.SetText(GroundDetailWord, wordKey);");
         var handler = SourceContract.Extract(code, "private void GroundDetailChoice_SelectionChanged(",

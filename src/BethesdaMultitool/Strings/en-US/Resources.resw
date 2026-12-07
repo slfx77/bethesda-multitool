@@ -614,7 +614,7 @@
     <value>Load Records</value>
   </data>
   <data name="Button_GoToOffset.Content" xml:space="preserve">
-    <value>Go to Offset</value>
+    <value>View Offset in File</value>
   </data>
   <data name="Button_GenerateReports.Content" xml:space="preserve">
     <value>Generate Reports</value>
@@ -1721,6 +1721,7 @@
   <data name="ActorPreview_Variant.[using:Microsoft.UI.Xaml.Automation]AutomationProperties.Name" xml:space="preserve"><value>Animation set</value></data>
   <data name="ActorDetails_CandidateHelp.Text" xml:space="preserve"><value>Inventory declarations and eligible leveled candidates. Chance, global values, and random selection can change the actual in-game inventory.</value></data>
   <data name="ActorDetails_NoInventory.Text" xml:space="preserve"><value>No inventory entries are available for this selection.</value></data>
+  <data name="ActorDetails_DumpPreviewNeedsBuild" xml:space="preserve"><value>For a 3D preview, add FalloutNV.esm from a full New Vegas build to Load Order.</value></data>
   <data name="ActorDetails_NoMeshes" xml:space="preserve"><value>Statistics and inventory are available. Configure mesh archives to enable the 3D preview.</value></data>
   <data name="ActorInventory_Authored" xml:space="preserve"><value>Authored</value></data>
   <data name="ActorInventory_Inherited" xml:space="preserve"><value>Inherited</value></data>
@@ -2042,7 +2043,7 @@
   <data name="Performance_Description" xml:space="preserve"><value>Stand-ins trade detail for speed.</value></data>
   <data name="ViewerBackdrop_Title" xml:space="preserve"><value>Viewer background</value></data>
   <data name="ViewerBackdrop_Description" xml:space="preserve"><value>Behind the 3D model previews.</value></data>
-  <data name="ViewerBackdrop_Navy.Content" xml:space="preserve"><value>The app's navy</value></data>
+  <data name="ViewerBackdrop_Default.Content" xml:space="preserve"><value>Default</value></data>
   <data name="ViewerBackdrop_Color.Content" xml:space="preserve"><value>Color</value></data>
   <data name="ViewerBackdrop_Image.Content" xml:space="preserve"><value>Image</value></data>
   <data name="ViewerBackdrop_ColorButtonName" xml:space="preserve"><value>Choose a color, {0}</value></data>
@@ -2093,22 +2094,21 @@
   <data name="Performance_ChangedMany" xml:space="preserve"><value>{0} rows changed from {1}.</value></data>
   <data name="Performance_UsePresetValues.Content" xml:space="preserve"><value>Use preset values</value></data>
   <data name="Performance_StatusViewLive" xml:space="preserve"><value>The 3D view updates now.</value></data>
-  <data name="Performance_StatusViewNextLoad" xml:space="preserve"><value>Applies when a world opens.</value></data>
   <data name="Performance_StatusViewNoChange" xml:space="preserve"><value>Nothing changes in this world.</value></data>
   <data name="Performance_ViewGroup.Text" xml:space="preserve"><value>View</value></data>
   <data name="Performance_NumbersFor" xml:space="preserve"><value>Numbers for the open world.</value></data>
-  <data name="Performance_NumbersNone" xml:space="preserve"><value>Open a world to see its numbers.</value></data>
+  <data name="Performance_NumbersNone" xml:space="preserve"><value>Open a game to see its settings.</value></data>
   <data name="Performance_NumbersNoRows" xml:space="preserve"><value>The View rows do not apply to this world.</value></data>
   <data name="Performance_DrawDistanceLabel.Text" xml:space="preserve"><value>Draw distance</value></data>
   <data name="Performance_DrawDistance.[using:Microsoft.UI.Xaml.Automation]AutomationProperties.Name" xml:space="preserve"><value>Draw distance</value></data>
   <data name="Performance_DrawDistance.[using:Microsoft.UI.Xaml.Controls]ToolTipService.ToolTip" xml:space="preserve"><value>How far away models load.</value></data>
   <data name="Performance_DrawDistanceCells.[using:Microsoft.UI.Xaml.Automation]AutomationProperties.Name" xml:space="preserve"><value>Draw distance in cells</value></data>
-  <data name="Performance_DrawDistanceCells.[using:Microsoft.UI.Xaml.Controls]ToolTipService.ToolTip" xml:space="preserve"><value>4 to 200 cells.</value></data>
+  <data name="Performance_DrawDistanceCells.[using:Microsoft.UI.Xaml.Controls]ToolTipService.ToolTip" xml:space="preserve"><value>Distance in cells.</value></data>
   <data name="Performance_LodDistanceLabel.Text" xml:space="preserve"><value>LOD distance</value></data>
   <data name="Performance_LodDistance.[using:Microsoft.UI.Xaml.Automation]AutomationProperties.Name" xml:space="preserve"><value>LOD distance</value></data>
   <data name="Performance_LodDistance.[using:Microsoft.UI.Xaml.Controls]ToolTipService.ToolTip" xml:space="preserve"><value>Where full models end.</value></data>
   <data name="Performance_LodDistanceCells.[using:Microsoft.UI.Xaml.Automation]AutomationProperties.Name" xml:space="preserve"><value>LOD distance in cells</value></data>
-  <data name="Performance_LodDistanceCells.[using:Microsoft.UI.Xaml.Controls]ToolTipService.ToolTip" xml:space="preserve"><value>4 to 200 cells.</value></data>
+  <data name="Performance_LodDistanceCells.[using:Microsoft.UI.Xaml.Controls]ToolTipService.ToolTip" xml:space="preserve"><value>Distance in cells.</value></data>
   <data name="Performance_ChoiceBest.Content" xml:space="preserve"><value>Game best</value></data>
   <data name="Performance_ChoiceLow.Content" xml:space="preserve"><value>Game low</value></data>
   <data name="Performance_ChoiceGame.Content" xml:space="preserve"><value>Game</value></data>
@@ -2183,6 +2183,11 @@ Type: {2}
   <data name="AssetGallery_SettingsFailed" xml:space="preserve"><value>The view preference could not be saved or restored.</value></data>
   <data name="AssetGallery_ClearThumbnailCache.[using:Microsoft.UI.Xaml.Automation]AutomationProperties.Name" xml:space="preserve"><value>Clear thumbnail cache</value></data>
   <data name="LoadOrder_ClearAll" xml:space="preserve"><value>Clear All</value></data>
+  <data name="AssetGallery_ViewOffset.Text" xml:space="preserve"><value>View Offset in File</value></data>
+  <data name="Viewer_Wireframe.Content" xml:space="preserve"><value>Wireframe</value></data>
+  <data name="AssetPreview_Mip.Header" xml:space="preserve"><value>Mip level</value></data>
+  <data name="AssetPreview_Mip.[using:Microsoft.UI.Xaml.Automation]AutomationProperties.Name" xml:space="preserve"><value>Texture mip level</value></data>
+  <data name="AssetPreview_MipSize" xml:space="preserve"><value>{0:N0} × {1:N0} pixels, mip {2:N0} of {3:N0}</value></data>
   <data name="AssetPreview_Frame.Header" xml:space="preserve"><value>Frame (zero-based)</value></data>
   <data name="AssetPreview_Palette.Header" xml:space="preserve"><value>Preview palette</value></data>
   <data name="AssetPreview_Palette.[using:Microsoft.UI.Xaml.Automation]AutomationProperties.Name" xml:space="preserve"><value>Preview screen palette</value></data>
@@ -2227,7 +2232,9 @@ Type: {2}
   <data name="AssetPreview_Empty.Text" xml:space="preserve"><value>Select an asset to preview it.</value></data>
   <data name="Shadowkey_WholeNumbers" xml:space="preserve"><value>Choose whole-number frame and skin indices.</value></data>
   <data name="Assets_PreviewPanel" xml:space="preserve"><value>Preview</value></data>
-  <data name="AssetTypeFilter_TreeStatus" xml:space="preserve"><value>{0}: {1:N0} of {2:N0} file(s) match the type filter</value></data>
+  <data name="AssetTypeFilter_TreeStatus" xml:space="preserve"><value>{0}&#10;{1:N0} of {2:N0} files match the type filter</value></data>
+  <data name="AssetTree_FileCount" xml:space="preserve"><value>{0}&#10;{1:N0} files</value></data>
+  <data name="AssetTree_OneFile" xml:space="preserve"><value>{0}&#10;1 file</value></data>
   <data name="Shadowkey_Opening" xml:space="preserve"><value>Opening model pack: {0}</value></data>
   <data name="ShadowkeyNative_CloseBlocked.Text" xml:space="preserve"><value>Preview cleanup failed. Window kept open. See log.</value></data>
   <data name="AssetKind_Plugin" xml:space="preserve"><value>Plugin</value></data>
@@ -2308,6 +2315,10 @@ Type: {2}
   <data name="AssetPreview_ScriptListing.[using:Microsoft.UI.Xaml.Automation]AutomationProperties.Name" xml:space="preserve"><value>Statement listing of the script</value></data>
   <data name="AssetPreview_ScriptListing_NoGame" xml:space="preserve"><value>This file does not say its game. Open it inside its install.</value></data>
   <data name="AssetPreview_FalloutTextUnread" xml:space="preserve"><value>{0}: no layer of this source holds a readable copy within {1:N0} bytes</value></data>
+  <data name="AssetGallery_Sort.[using:Microsoft.UI.Xaml.Automation]AutomationProperties.Name" xml:space="preserve"><value>Sort assets</value></data>
+  <data name="AssetGallery_Sort.[using:Microsoft.UI.Xaml.Controls]ToolTipService.ToolTip" xml:space="preserve"><value>Sort assets</value></data>
+  <data name="AssetGallery_Ascending" xml:space="preserve"><value>Ascending</value></data>
+  <data name="AssetGallery_Descending" xml:space="preserve"><value>Descending</value></data>
   <data name="AssetDetails_Name.Text" xml:space="preserve"><value>Name</value></data>
   <data name="AssetDetails_SortName.[using:Microsoft.UI.Xaml.Automation]AutomationProperties.Name" xml:space="preserve"><value>Name</value></data>
   <data name="AssetDetails_SortName.[using:Microsoft.UI.Xaml.Controls]ToolTipService.ToolTip" xml:space="preserve"><value>Sort by name</value></data>
@@ -4840,6 +4851,9 @@ SHA-256 {4}</value></data>
     <value>Memory limit: ground full to {0} cells</value>
   </data>
   <data name="WorldPanel_Rail.[using:Microsoft.UI.Xaml.Automation]AutomationProperties.Name" xml:space="preserve"><value>World panel sections</value></data>
+  <data name="WorldPanel_PerformanceToggle.[using:Microsoft.UI.Xaml.Automation]AutomationProperties.Name" xml:space="preserve"><value>Performance</value></data>
+  <data name="WorldPanel_PerformanceToggle.[using:Microsoft.UI.Xaml.Controls]ToolTipService.ToolTip" xml:space="preserve"><value>Performance</value></data>
+  <data name="WorldPanel_PerformanceToggle.AutomationProperties.HelpText" xml:space="preserve"><value>Opens the panel on the map's performance controls. Selecting it again collapses the panel.</value></data>
   <data name="WorldPanel_SettingsToggle.[using:Microsoft.UI.Xaml.Automation]AutomationProperties.Name" xml:space="preserve"><value>Settings</value></data>
   <data name="WorldPanel_SettingsToggle.[using:Microsoft.UI.Xaml.Controls]ToolTipService.ToolTip" xml:space="preserve"><value>Settings</value></data>
   <data name="WorldPanel_SettingsToggle.AutomationProperties.HelpText" xml:space="preserve"><value>Opens the panel on the view's display settings. Selecting it again collapses the panel.</value></data>
@@ -4875,4 +4889,58 @@ SHA-256 {4}</value></data>
   <data name="CellTerrainGlb_Working" xml:space="preserve"><value>Exporting…</value></data>
   <data name="CellTerrainGlb_Wrote" xml:space="preserve"><value>Wrote {0}</value></data>
   <data name="CellTerrainGlb_Failed" xml:space="preserve"><value>Not exported: {0}</value></data>
+  <data name="Recovery_FilterTitle" xml:space="preserve"><value>Filter</value></data>
+  <data name="Recovery_OptionsTitle" xml:space="preserve"><value>Options</value></data>
+  <data name="Recovery_OpenFile" xml:space="preserve"><value>Open file</value></data>
+  <data name="Recovery_OpenFolder" xml:space="preserve"><value>Open folder</value></data>
+  <data name="Recovery_Analyze" xml:space="preserve"><value>Analyze</value></data>
+  <data name="AssetExtract_Settings" xml:space="preserve"><value>Extraction settings</value></data>
+  <data name="AssetExtract_Written" xml:space="preserve"><value>Extracted</value></data>
+  <data name="AssetExtract_ConvertTextures.Content" xml:space="preserve"><value>Convert textures</value></data>
+  <data name="AssetExtract_PNGhighestmiponly.Content" xml:space="preserve"><value>PNG (highest mip only)</value></data>
+  <data name="AssetExtract_TextureOutput.Header" xml:space="preserve"><value>Output format</value></data>
+  <data name="AssetExtract_SaveAtlas.Content" xml:space="preserve"><value>Save texture atlas</value></data>
+  <data name="AssetExtract_SaveMips.Content" xml:space="preserve"><value>Save mip levels individually</value></data>
+  <data name="AssetExtract_TextureSettings.Header" xml:space="preserve"><value>Texture Settings</value></data>
+  <data name="AssetExtract_ConvertBitmaps.Content" xml:space="preserve"><value>Convert bitmaps</value></data>
+  <data name="AssetExtract_BitmapOutput.Header" xml:space="preserve"><value>Output format</value></data>
+  <data name="AssetExtract_Individualimages.Content" xml:space="preserve"><value>Individual images</value></data>
+  <data name="AssetExtract_Spritesheet.Content" xml:space="preserve"><value>Sprite sheet</value></data>
+  <data name="AssetExtract_BitmapFrames.Header" xml:space="preserve"><value>Frames</value></data>
+  <data name="AssetExtract_Automaticgamedefault.Content" xml:space="preserve"><value>Automatic (game default)</value></data>
+  <data name="AssetExtract_Allapplicablepalettes.Content" xml:space="preserve"><value>All applicable palettes</value></data>
+  <data name="AssetExtract_BitmapPalette.Header" xml:space="preserve"><value>Palette</value></data>
+  <data name="AssetExtract_BitmapSettings.Header" xml:space="preserve"><value>Bitmap Settings</value></data>
+  <data name="AssetExtract_ConvertAudio.Content" xml:space="preserve"><value>Convert audio</value></data>
+  <data name="AssetExtract_AudioOutput.Header" xml:space="preserve"><value>Output format</value></data>
+  <data name="AssetExtract_SequenceMidi.Content" xml:space="preserve"><value>Export sequenced tracks as MIDI</value></data>
+  <data name="AssetExtract_AudioSettings.Header" xml:space="preserve"><value>Audio Settings</value></data>
+  <data name="AssetExtract_ConvertVideo.Content" xml:space="preserve"><value>Convert videos</value></data>
+  <data name="AssetExtract_VideoOutput.Header" xml:space="preserve"><value>Output format</value></data>
+  <data name="AssetExtract_FlicGif.Content" xml:space="preserve"><value>Export DOS animations as GIF</value></data>
+  <data name="AssetExtract_ClipStartHandle.[using:Microsoft.UI.Xaml.Automation]AutomationProperties.Name" xml:space="preserve"><value>Trim start</value></data>
+  <data name="AssetExtract_ClipEndHandle.[using:Microsoft.UI.Xaml.Automation]AutomationProperties.Name" xml:space="preserve"><value>Trim end</value></data>
+  <data name="AssetExtract_ClipStart.Header" xml:space="preserve"><value>Start (seconds)</value></data>
+  <data name="AssetExtract_ClipEnd.Header" xml:space="preserve"><value>End (seconds)</value></data>
+  <data name="AssetExtract_VideoSettings.Header" xml:space="preserve"><value>Video Settings</value></data>
+  <data name="AssetExtract_ConvertMeshes.Content" xml:space="preserve"><value>Convert meshes</value></data>
+  <data name="AssetExtract_MeshOutput.Header" xml:space="preserve"><value>Output format</value></data>
+  <data name="AssetExtract_PcMeshes.Content" xml:space="preserve"><value>Convert console meshes to PC format</value></data>
+  <data name="AssetExtract_MeshSettings.Header" xml:space="preserve"><value>Mesh Settings</value></data>
+  <data name="AssetExtract_VerboseExtraction.Content" xml:space="preserve"><value>Verbose output</value></data>
+  <data name="AssetExtract_StartExtraction.Content" xml:space="preserve"><value>Choose destination and extract</value></data>
+  <data name="AssetExtract_ExtractionProgressTable.[using:Microsoft.UI.Xaml.Automation]AutomationProperties.Name" xml:space="preserve"><value>Extraction results</value></data>
+  <data name="Recovery_FileTypes.Text" xml:space="preserve"><value>File types</value></data>
+  <data name="Recovery_DumpPath.PlaceholderText" xml:space="preserve"><value>Select or enter a .dmp file...</value></data>
+  <data name="Recovery_DumpPath.AutomationProperties.Name" xml:space="preserve"><value>Memory dump source</value></data>
+  <data name="AssetExtract_ArchiveSettings.Header" xml:space="preserve"><value>Archive Settings</value></data>
+  <data name="AssetExtract_RecursiveArchives.Content" xml:space="preserve"><value>Recursively extract archives</value></data>
+  <data name="AssetExtract_RecursiveArchives.[using:Microsoft.UI.Xaml.Controls]ToolTipService.ToolTip" xml:space="preserve"><value>Extract members into a folder named for each archive. Conversion settings apply to files inside nested archives.</value></data>
+  <data name="AssetTree_OneFileLine" xml:space="preserve"><value>1 file</value></data>
+  <data name="AssetTree_FileCountLine" xml:space="preserve"><value>{0:N0} files</value></data>
+  <data name="AssetTree_FilteredCountLine" xml:space="preserve"><value>{0:N0} of {1:N0} files match the type filter</value></data>
+  <data name="AssetGallery_ItemCounts" xml:space="preserve"><value>{0:N0} of {1:N0} items shown · {2:N0} files excluded by the type filter</value></data>
+  <data name="Records_OpenAsset" xml:space="preserve"><value>Open in Assets</value></data>
+  <data name="Records_PlayAsset" xml:space="preserve"><value>Play audio</value></data>
+  <data name="Records_AssetUnavailable" xml:space="preserve"><value>This file could not be found in the current source or load order.</value></data>
 </root>

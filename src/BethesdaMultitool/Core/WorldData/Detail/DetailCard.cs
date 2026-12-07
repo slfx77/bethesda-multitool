@@ -97,7 +97,6 @@ internal static class DetailCard
     private const string ChangedOneKey = "Performance_ChangedOne";
     private const string ChangedManyKey = "Performance_ChangedMany";
     private const string StatusViewLiveKey = "Performance_StatusViewLive";
-    private const string StatusViewNextLoadKey = "Performance_StatusViewNextLoad";
     private const string StatusViewNoChangeKey = "Performance_StatusViewNoChange";
     private const string NumbersForKey = "Performance_NumbersFor";
     private const string NumbersNoneKey = "Performance_NumbersNone";
@@ -188,11 +187,11 @@ internal static class DetailCard
     }
 
     /// <summary>
-    ///     The status line after a save from the card: Performance_StatusViewNextLoad with no world open;
+    ///     The status line after a save from the card: no status with no world open;
     ///     Performance_StatusViewLive when full detail R or an applying Merged models value differs between the two
     ///     settings for the open world (resolved Saved, Perspective, no environment: no row reads it, P3A 4.6 rule 7);
     ///     Performance_StatusViewNoChange otherwise. R is the distance the view requests: DetailDistances.For's full
-    ///     detail, clamped as the view's funnel clamps it, to 4 cells and <see cref="DetailWorld.MaxDrawnUnits" />,
+    ///     detail, clamped as the view's funnel clamps it, to one cell and <see cref="DetailWorld.MaxDrawnUnits" />,
     ///     so a change past the view's limit changes nothing; a world the View rows do not apply to keeps its default
     ///     either way. R is the requested distance; the view's memory policy may hold the drawn distance shorter, which
     ///     the 3D view says. Performance_StatusViewLive also when an applying Ground detail value differs (Fallout 76;
@@ -200,20 +199,20 @@ internal static class DetailCard
     /// </summary>
     /// <param name="before">The settings before the save.</param>
     /// <param name="after">The settings the save stores.</param>
-    /// <param name="world">The open world (MainWindow.LiveWorld), or null.</param>
+    /// <param name="world">The open world for this document, or null.</param>
     /// <returns>The status line's catalog key.</returns>
     /// <exception cref="ArgumentOutOfRangeException">
-    ///     The world's cell size is not finite and above zero, or its MaxDrawnUnits is not finite or below 4 cells; or
+    ///     The world's cell size is not finite and above zero, or its MaxDrawnUnits is not finite or below one cell; or
     ///     a preset is not a member of <see cref="DetailPreset" />.
     /// </exception>
     /// <exception cref="ArgumentException">A View row's value is not one its row takes.</exception>
-    internal static string StatusKey(ViewerDetailSettings before, ViewerDetailSettings after, DetailWorld? world)
+    internal static string? StatusKey(ViewerDetailSettings before, ViewerDetailSettings after, DetailWorld? world)
     {
         ArgumentNullException.ThrowIfNull(before);
         ArgumentNullException.ThrowIfNull(after);
         if (world is null)
         {
-            return StatusViewNextLoadKey;
+            return null;
         }
 
         if (!float.IsFinite(world.CellSize) || world.CellSize <= 0f)
@@ -226,7 +225,7 @@ internal static class DetailCard
         if (!float.IsFinite(world.MaxDrawnUnits) || world.MaxDrawnUnits < minimumUnits)
         {
             throw new ArgumentOutOfRangeException(nameof(world), world.MaxDrawnUnits,
-                "The view's limit must be finite and at least 4 cells.");
+                "The view's limit must be finite and at least one cell.");
         }
 
         var was = Resolve(before, world.Game);
@@ -252,7 +251,7 @@ internal static class DetailCard
     ///     the View rows do not apply to (<see cref="ViewerDetailResolver.ViewRowsApply" /> under Perspective false: a
     ///     classic game, Unknown); else Performance_NumbersFor.
     /// </summary>
-    /// <param name="world">The open world (MainWindow.LiveWorld), or null.</param>
+    /// <param name="world">The open world for this document, or null.</param>
     /// <returns>The line's catalog key.</returns>
     internal static string NumbersKey(DetailWorld? world)
     {
@@ -310,7 +309,7 @@ internal static class DetailCard
 
     /// <summary>
     ///     The value of a choice: GameBest Best, GameLow Low, Game Game, Never Never; Custom is
-    ///     <see cref="DetailValue.Of" /> of <paramref name="cells" /> clamped to 4 to 200 cells
+    ///     <see cref="DetailValue.Of" /> of <paramref name="cells" /> clamped to 1 to 200 cells
     ///     (<see cref="RenderDistanceScale" />), so the store takes it. <paramref name="cells" /> is read for Custom
     ///     only.
     /// </summary>
@@ -348,10 +347,10 @@ internal static class DetailCard
     ///     draw is never read.
     /// </summary>
     /// <param name="settings">The saved settings.</param>
-    /// <param name="world">The open world (MainWindow.LiveWorld), or null.</param>
+    /// <param name="world">The open world for this document, or null.</param>
     /// <returns>The row.</returns>
     /// <exception cref="ArgumentOutOfRangeException">
-    ///     The world's cell size is not finite and above zero, or its MaxDrawnUnits is not finite or below 4 cells.
+    ///     The world's cell size is not finite and above zero, or its MaxDrawnUnits is not finite or below one cell.
     /// </exception>
     internal static DetailCardRow DrawDistance(ViewerDetailSettings settings, DetailWorld? world)
     {
@@ -387,7 +386,7 @@ internal static class DetailCard
     ///     <see cref="DrawDistance" />.
     /// </summary>
     /// <param name="settings">The saved settings.</param>
-    /// <param name="world">The open world (MainWindow.LiveWorld), or null.</param>
+    /// <param name="world">The open world for this document, or null.</param>
     /// <returns>The row.</returns>
     /// <exception cref="ArgumentOutOfRangeException">As <see cref="DrawDistance" />.</exception>
     internal static DetailCardRow LodDistance(ViewerDetailSettings settings, DetailWorld? world)
@@ -516,7 +515,7 @@ internal static class DetailCard
     ///     Changed for a changed row, else None, as the distance rows. The row has no number and no view limit.
     /// </summary>
     /// <param name="settings">The saved settings.</param>
-    /// <param name="world">The open world (MainWindow.LiveWorld), or null.</param>
+    /// <param name="world">The open world for this document, or null.</param>
     /// <returns>The word.</returns>
     internal static DetailRowWord GroundDetailWord(ViewerDetailSettings settings, DetailWorld? world)
     {
@@ -608,7 +607,7 @@ internal static class DetailCard
     }
 
     /// <summary>
-    ///     The checks of <see cref="StatusKey" /> on a world: a usable cell size and a limit of at least 4 cells.
+    ///     The checks of <see cref="StatusKey" /> on a world: a usable cell size and a limit of at least one cell.
     /// </summary>
     private static void RequireUsableWorld(DetailWorld world)
     {
@@ -621,7 +620,7 @@ internal static class DetailCard
         if (!float.IsFinite(world.MaxDrawnUnits) || world.MaxDrawnUnits < RenderDistanceScale.MinCells * world.CellSize)
         {
             throw new ArgumentOutOfRangeException(nameof(world), world.MaxDrawnUnits,
-                "The view's limit must be finite and at least 4 cells.");
+                "The view's limit must be finite and at least one cell.");
         }
     }
 
@@ -632,7 +631,7 @@ internal static class DetailCard
     }
 
     /// <summary>
-    ///     Full detail R as the view's funnel requests it, clamped to [4 cells, the view's limit]; null where the View
+    ///     Full detail R as the view's funnel requests it, clamped to [one cell, the view's limit]; null where the View
     ///     rows do not apply (the view keeps its default, the same for both settings).
     /// </summary>
     private static float? RequestedUnits(ResolvedViewerDetail resolved, DetailWorld world, float minimumUnits)

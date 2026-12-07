@@ -11,8 +11,7 @@ namespace BethesdaMultitool;
 ///     section, BMT's Viewer background card (<see cref="ViewerBackdropSettingsCard" />), the shared Language
 ///     section, then the shared thumbnail cache section over the application's one pixel store
 ///     (<see cref="ApplicationThumbnailStorage.Thumbnails" />, which also clears and turns off the actor tile manifests
-///     and the poster descriptions), then BMT's own Performance card over the window's
-///     <see cref="MainWindow.ViewerDetail" /> store (<see cref="PerformanceSettingsCard" />).
+///     and the poster descriptions).
 /// </summary>
 public sealed partial class ApplicationSettingsTab : UserControl, IAsyncDisposable
 {
@@ -29,8 +28,7 @@ public sealed partial class ApplicationSettingsTab : UserControl, IAsyncDisposab
             .AddAppearance()
             .AddSection(ViewerBackdropSettingsCard.CreateSection())
             .AddLanguage()
-            .AddThumbnailCache(ApplicationThumbnailStorage.Thumbnails)
-            .AddSection(PerformanceSettingsCard.CreateSection(MainWindow.Instance!.ViewerDetail));
+            .AddThumbnailCache(ApplicationThumbnailStorage.Thumbnails);
         SharedPreferencesHost.Content = _settings;
         _ = ObserveAsync(_settings.InitializeAsync(), "initialization");
     }

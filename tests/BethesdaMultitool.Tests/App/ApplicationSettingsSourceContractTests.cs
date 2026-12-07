@@ -33,10 +33,11 @@ public sealed class ApplicationSettingsSourceContractTests
             ".AddSection(ViewerBackdropSettingsCard.CreateSection())",
             ".AddLanguage()",
             ".AddThumbnailCache(ApplicationThumbnailStorage.Thumbnails)",
-            ".AddSection(PerformanceSettingsCard.CreateSection(MainWindow.Instance!.ViewerDetail))",
             "SharedPreferencesHost.Content = _settings;",
             "_settings.InitializeAsync()");
-        Assert.Equal(2, SourceContract.CountOccurrences(tab, ".AddSection("));
+        Assert.Equal(1, SourceContract.CountOccurrences(tab, ".AddSection("));
+        Assert.DoesNotContain("PerformanceSettingsCard", tab, StringComparison.Ordinal);
+        Assert.Contains("<local:PerformanceSettingsCard ", SourceContract.ReadAppSource("SingleFileTab.xaml"), StringComparison.Ordinal);
         Assert.DoesNotContain("ThemeLanguageSettings", tab, StringComparison.Ordinal);
     }
 

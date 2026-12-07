@@ -14,10 +14,10 @@ namespace BethesdaMultitool;
 
 /// <summary>
 ///     The Viewer background card on the Settings page, right after Appearance (package VIEWER-BACKDROP-SETTING): the
-///     app's navy, a color (the platform ColorPicker in a flyout, or six hexadecimal digits typed or pasted) or an
+///     a color (the platform ColorPicker in a flyout, or six hexadecimal digits typed or pasted) or an
 ///     image (chosen with the file picker and copied into the app's folder), over the app's one
 ///     <see cref="ViewerBackdropState" />. Each choice saves at once and every live model preview follows it. Choosing
-///     the navy is the reset; the color and image chosen before are kept for when they are chosen again. A missing or
+///     Default restores the navy color and keeps the chosen image available. A missing or
 ///     unreadable image shows one warning sentence; the previews then show the navy.
 /// </summary>
 public sealed partial class ViewerBackdropSettingsCard : UserControl
@@ -71,7 +71,7 @@ public sealed partial class ViewerBackdropSettingsCard : UserControl
     /// <summary>Shows the setting again each time Settings becomes the visible destination.</summary>
     private Task RefreshAsync()
     {
-        if (!_retired && NavyRadio.IsEnabled)
+        if (!_retired && DefaultButton.IsEnabled)
         {
             Show();
         }
@@ -97,7 +97,7 @@ public sealed partial class ViewerBackdropSettingsCard : UserControl
 
     private void SetControlsEnabled(bool enabled)
     {
-        NavyRadio.IsEnabled = enabled;
+        DefaultButton.IsEnabled = enabled;
         ColorRadio.IsEnabled = enabled;
         ImageRadio.IsEnabled = enabled;
         ColorButton.IsEnabled = enabled;
@@ -112,16 +112,15 @@ public sealed partial class ViewerBackdropSettingsCard : UserControl
         _showing = true;
         try
         {
-            NavyRadio.IsChecked = value.Kind == ViewerBackdropKind.Navy;
-            ColorRadio.IsChecked = value.Kind == ViewerBackdropKind.Color;
+            ColorRadio.IsChecked = value.Kind != ViewerBackdropKind.Image;
             ImageRadio.IsChecked = value.Kind == ViewerBackdropKind.Image;
-            var color = ToColor(value.Rgb);
+            var color = ToColor(value.DisplayedRgb);
             ColorSwatch.Background = new SolidColorBrush(color);
             ColorPickerControl.Color = color;
-            SetHexText(ViewerBackdrop.ToHex(value.Rgb));
+            SetHexText(ViewerBackdrop.ToHex(value.DisplayedRgb));
             RuntimeLocalization.Set(
                 ColorButton, AutomationProperties.NameProperty, "ViewerBackdrop_ColorButtonName",
-                ViewerBackdrop.ToHex(value.Rgb));
+                ViewerBackdrop.ToHex(value.DisplayedRgb));
             if (value.ImageFileName is null)
             {
                 RuntimeLocalization.SetText(ImageNameText, "ViewerBackdrop_NoImage");
@@ -172,13 +171,9 @@ public sealed partial class ViewerBackdropSettingsCard : UserControl
         }
 
         var current = _store!.Current;
-        if (ReferenceEquals(sender, NavyRadio))
+        if (ReferenceEquals(sender, ColorRadio))
         {
-            Save(current with { Kind = ViewerBackdropKind.Navy });
-        }
-        else if (ReferenceEquals(sender, ColorRadio))
-        {
-            Save(current with { Kind = ViewerBackdropKind.Color });
+            SaveColor(current.DisplayedRgb);
         }
         else if (current.ImageFileName is null)
         {
@@ -191,12 +186,14 @@ public sealed partial class ViewerBackdropSettingsCard : UserControl
         }
     }
 
+    private void DefaultButton_Click(object sender, RoutedEventArgs e) => SaveColor(ViewerBackdrop.NavyRgb);
+
     private void ColorFlyout_Closed(object sender, object e)
     {
         var picked = ColorPickerControl.Color;
         var rgb = ((uint)picked.R << 16) | ((uint)picked.G << 8) | picked.B;
         // Opening the picker and closing it without a change changes nothing.
-        if (rgb != _store!.Current.Rgb)
+        if (rgb != _store!.Current.DisplayedRgb)
         {
             SaveColor(rgb);
         }
@@ -221,7 +218,7 @@ public sealed partial class ViewerBackdropSettingsCard : UserControl
             ShowProblem();
         }
 
-        if (ViewerBackdrop.ShouldSaveTypedColor(HexBox.Text, _store!.Current.Rgb, _programmaticHex, out var rgb))
+        if (ViewerBackdrop.ShouldSaveTypedColor(HexBox.Text, _store!.Current.DisplayedRgb, _programmaticHex, out var rgb))
         {
             SaveColor(rgb);
         }
@@ -236,7 +233,7 @@ public sealed partial class ViewerBackdropSettingsCard : UserControl
             ShowMessage("ViewerBackdrop_HexRefused");
         }
 
-        SetHexText(ViewerBackdrop.ToHex(_store!.Current.Rgb));
+        SetHexText(ViewerBackdrop.ToHex(_store!.Current.DisplayedRgb));
     }
 
     /// <summary>Puts a text into the hex box and remembers it: its late TextChanged is not typing.</summary>

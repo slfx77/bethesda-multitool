@@ -43,7 +43,7 @@ internal sealed class ViewerBackdropSettingsStore
     private readonly Lock _gate = new();
     private readonly WorkflowSettingsStore _store;
     private readonly Action<string> _warn;
-    private ViewerBackdrop _current = ViewerBackdrop.Navy;
+    private ViewerBackdrop _current = ViewerBackdrop.DefaultColor;
     private Task<ViewerBackdrop>? _load;
     private bool _saveRequested;
     private Task<bool> _work = Task.FromResult(true);
@@ -212,7 +212,10 @@ internal sealed class ViewerBackdropSettingsStore
     {
         if (!values.TryGetValue(KindKey, out var text))
         {
-            return ViewerBackdropKind.Navy;
+            // The old Navy option cleared Kind but retained a previous custom color and image for later.
+            return values.ContainsKey(ColorKey) || values.ContainsKey(ImageKey)
+                ? ViewerBackdropKind.Navy
+                : ViewerBackdropKind.Color;
         }
 
         switch (text)

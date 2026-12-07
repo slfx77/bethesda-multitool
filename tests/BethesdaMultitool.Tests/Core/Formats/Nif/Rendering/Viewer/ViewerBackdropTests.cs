@@ -6,6 +6,14 @@ namespace BethesdaMultitool.Tests.Core.Formats.Nif.Rendering.Viewer;
 /// <summary>The Viewer background setting's typed color and its environment rule.</summary>
 public sealed class ViewerBackdropTests
 {
+    [Fact]
+    public void LegacyNavyDisplaysTheDefaultColorWhileImageRemembersItsChosenColor()
+    {
+        var legacy = new ViewerBackdrop(ViewerBackdropKind.Navy, 0x8A60BE, null, null);
+        Assert.Equal(ViewerBackdrop.NavyRgb, legacy.DisplayedRgb);
+        Assert.Equal(0x8A60BEu, (legacy with { Kind = ViewerBackdropKind.Image }).DisplayedRgb);
+    }
+
     private static readonly string[] MalformedHex =
     [
         "", " ", "#", "#1A1A2", "#1A1A2E0", "1A1A2", "#1A1A2G", "#FFF", "#FF1A1A2E", "##1A1A2E", "0x1A1A2E", "navy",
