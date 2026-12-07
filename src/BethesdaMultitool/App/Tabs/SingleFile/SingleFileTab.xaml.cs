@@ -303,6 +303,8 @@ public sealed partial class SingleFileTab : UserControl, IDisposable, IAsyncDisp
         NpcSceneViewer.AttachRenderSession(new BethesdaViewerRenderSession12());
         UpdatePresentationActivity();
         WorldMapControl.BeforeNavigate += WorldMap_BeforeNavigate;
+        // Choosing another row in Layouts leaves the entry shown: record it, as a record click does in Records.
+        LayoutsPanel.EntryChanging += (_, _) => PushUnifiedNav();
         // World-map right panel: seed the Settings section with the default (2D) viewer's panel; the Export
         // section lists that view's export types (an inspected object's cell is not a selected cell); its icon
         // rail (SetupCollapsiblePanels) opens the pane on Settings.
@@ -369,6 +371,8 @@ public sealed partial class SingleFileTab : UserControl, IDisposable, IAsyncDisp
             visibleTabs = AnalysisSubTabPolicy.VisibleFor(fileType);
         if (fileType != AnalysisFileType.Unknown && !SupportsDialogueViews(_session.AnalysisResult?.EsmRecords))
             visibleTabs = visibleTabs.Where(tab => tab != AnalysisSubTab.DialogueViews).ToArray();
+        // Layouts is in the strip only while the loaded records offer something to lay out (RefreshLayouts).
+        visibleTabs = AnalysisSubTabPolicy.WithLayouts(visibleTabs, LayoutsPanel.HasEntries);
         var visibleItems = visibleTabs.Select(SubTabItem).ToArray();
         var selectedItem = SubTabView.SelectedItem as Microsoft.UI.Xaml.Controls.TabViewItem;
         var retainSelected = selectedItem is not null &&
@@ -420,6 +424,7 @@ public sealed partial class SingleFileTab : UserControl, IDisposable, IAsyncDisp
         AnalysisSubTab.Dialogue => DialogueViewerTab,
         AnalysisSubTab.DialogueViews => DialogueViewsTab,
         AnalysisSubTab.Actors => NpcBrowserTab,
+        AnalysisSubTab.Layouts => LayoutsTab,
         AnalysisSubTab.Reports => ReportsTab,
         AnalysisSubTab.RawView => RawViewTab,
         AnalysisSubTab.Coverage => CoverageTab,
@@ -436,10 +441,27 @@ public sealed partial class SingleFileTab : UserControl, IDisposable, IAsyncDisp
         if (ReferenceEquals(item, DialogueViewerTab)) return AnalysisSubTab.Dialogue;
         if (ReferenceEquals(item, DialogueViewsTab)) return AnalysisSubTab.DialogueViews;
         if (ReferenceEquals(item, NpcBrowserTab)) return AnalysisSubTab.Actors;
+        if (ReferenceEquals(item, LayoutsTab)) return AnalysisSubTab.Layouts;
         if (ReferenceEquals(item, ReportsTab)) return AnalysisSubTab.Reports;
         if (ReferenceEquals(item, RawViewTab)) return AnalysisSubTab.RawView;
         if (ReferenceEquals(item, CoverageTab)) return AnalysisSubTab.Coverage;
         return null;
+    }
+
+    /// <summary>
+    ///     Gives the Layouts tab the records now loaded (<see cref="LayoutsView.SetRecords" />) and rebuilds the strip
+    ///     when what they offer changed, so the tab appears for a source with something to lay out and for no other.
+    ///     Called once the analyze pass has adopted its records: the strip's first pass for the file type runs before
+    ///     they exist.
+    /// </summary>
+    private void RefreshLayouts()
+    {
+        var offered = LayoutsPanel.HasEntries;
+        LayoutsPanel.SetRecords(_session.EffectiveRecords);
+        if (LayoutsPanel.HasEntries != offered)
+        {
+            ConfigureSubTabsForFileType(_session.FileType);
+        }
     }
 
     /// <summary>
@@ -1091,6 +1113,10 @@ public sealed partial class SingleFileTab : UserControl, IDisposable, IAsyncDisp
             // time, so the first build sees the merged view without a double rebuild).
             await ApplyPendingLoadOrderAsync(filePath, cancellationToken);
             cancellationToken.ThrowIfCancellationRequested();
+
+            // The records are adopted: list what they offer the Layouts tab and put the tab in the strip when they
+            // offer something (the pass above ran before the records existed).
+            RefreshLayouts();
 
             if (fileType != AnalysisFileType.SaveFile)
             {

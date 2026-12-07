@@ -33,7 +33,13 @@ public enum AnalysisSubTab
     Coverage,
 
     /// <summary>Optional authored Creation Kit diagrams, independent of plugin-derived dialogue.</summary>
-    DialogueViews
+    DialogueViews,
+
+    /// <summary>
+    ///     Content drawn as its game draws it (a Daggerfall book's pages), shown only for a source that offers some
+    ///     (<see cref="AnalysisSubTabPolicy.WithLayouts" />).
+    /// </summary>
+    Layouts
 }
 
 /// <summary>
@@ -57,6 +63,7 @@ public static class AnalysisSubTabPolicy
         AnalysisSubTab.Dialogue,
         AnalysisSubTab.DialogueViews,
         AnalysisSubTab.Actors,
+        AnalysisSubTab.Layouts,
         AnalysisSubTab.Reports,
         AnalysisSubTab.RawView,
         AnalysisSubTab.Coverage
@@ -75,6 +82,7 @@ public static class AnalysisSubTabPolicy
         AnalysisSubTab.Dialogue,
         AnalysisSubTab.DialogueViews,
         AnalysisSubTab.Actors,
+        AnalysisSubTab.Layouts,
         AnalysisSubTab.Reports
     ];
 
@@ -102,7 +110,11 @@ public static class AnalysisSubTabPolicy
         // Actors is offered because the tab now carries a dedicated classic list beside its ESM
         // browser, fed by ClassicActorList — the browser itself needs raw records plus a meshes
         // archive and could never have served these games.
-        AnalysisSubTab.Actors
+        AnalysisSubTab.Actors,
+
+        // Layouts is listed for every classic game and shown only for a source that offers a layout (WithLayouts):
+        // Daggerfall's books today.
+        AnalysisSubTab.Layouts
 
         // World stays out: its views need ESM-shaped WorldViewData with per-cell LAND heightmaps,
         // which no pre-plugin game has, and there is no equivalent small view to give it.
@@ -141,5 +153,21 @@ public static class AnalysisSubTabPolicy
     public static AnalysisSubTab Fallback(AnalysisSubTab requested, AnalysisFileType fileType)
     {
         return VisibleFor(fileType).Contains(requested) ? requested : AnalysisSubTab.Summary;
+    }
+
+    /// <summary>
+    ///     <paramref name="tabs" /> as they are when the loaded source offers a layout, otherwise without
+    ///     <see cref="AnalysisSubTab.Layouts" />: the tab exists only while it has something to show, so no source
+    ///     gets an empty one. The other tabs keep their order.
+    /// </summary>
+    /// <param name="tabs">The sub-tabs the file type and the host allow, in display order.</param>
+    /// <param name="offered">Whether the loaded records offer a layout (LayoutCatalog.Offers).</param>
+    /// <returns>The sub-tabs to show.</returns>
+    public static IReadOnlyList<AnalysisSubTab> WithLayouts(IReadOnlyList<AnalysisSubTab> tabs, bool offered)
+    {
+        ArgumentNullException.ThrowIfNull(tabs);
+        return offered || !tabs.Contains(AnalysisSubTab.Layouts)
+            ? tabs
+            : tabs.Where(tab => tab != AnalysisSubTab.Layouts).ToArray();
     }
 }

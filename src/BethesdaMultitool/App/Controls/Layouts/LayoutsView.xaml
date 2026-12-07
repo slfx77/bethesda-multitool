@@ -1,0 +1,111 @@
+<?xml version="1.0" encoding="utf-8"?>
+
+<!--  The Layouts sub tab of Explore, Data: on the left the entries the loaded source offers (Daggerfall's books) with a
+      search box, on the right the chosen entry's page as its game draws it, with Previous page, Next page and the page
+      number. The tab is in the strip only while the source offers an entry (AnalysisSubTabPolicy.WithLayouts). Rows
+      bind Title and Detail of Core's LayoutEntry, whose ToString names the row.  -->
+<UserControl
+  x:Class="BethesdaMultitool.LayoutsView"
+  xmlns="http://schemas.microsoft.com/winfx/2006/xaml/presentation"
+  xmlns:x="http://schemas.microsoft.com/winfx/2006/xaml"
+  xmlns:live="using:BethesdaMultitool.Localization"
+  xmlns:toolkit="using:CommunityToolkit.WinUI.Controls"
+  xmlns:images="using:Slfx77.Multitool.WinUI.Images">
+
+  <Grid>
+    <Grid.ColumnDefinitions>
+      <ColumnDefinition Width="320" MinWidth="240" />
+      <ColumnDefinition Width="8" />
+      <ColumnDefinition Width="*" />
+    </Grid.ColumnDefinitions>
+
+    <toolkit:GridSplitter Grid.Column="1"
+                          Style="{StaticResource ResizableSplitterStyle}" />
+
+    <!--  Left: what the source offers.  -->
+    <Border Grid.Column="0"
+            Style="{StaticResource MultitoolCardBorderStyle}" Padding="8"
+            AutomationProperties.AutomationId="Layouts.ListPanel">
+      <Grid>
+        <Grid.RowDefinitions>
+          <RowDefinition Height="Auto" />
+          <RowDefinition Height="*" />
+        </Grid.RowDefinitions>
+
+        <TextBox x:Name="SearchBox" Grid.Row="0" Margin="0,0,0,4"
+                 live:RuntimeLocalization.Uid="Layouts_Search"
+                 AutomationProperties.AutomationId="Layouts.Search"
+                 TextChanged="SearchBox_TextChanged" />
+
+        <ListView x:Name="EntryList" Grid.Row="1"
+                  SelectionMode="Single"
+                  live:RuntimeLocalization.Uid="Layouts_List"
+                  AutomationProperties.AutomationId="Layouts.List"
+                  SelectionChanged="EntryList_SelectionChanged">
+          <ListView.ItemTemplate>
+            <DataTemplate>
+              <StackPanel Padding="0,4">
+                <TextBlock Text="{Binding Title}" TextTrimming="CharacterEllipsis" />
+                <TextBlock Text="{Binding Detail}" FontSize="11" TextTrimming="CharacterEllipsis"
+                           Foreground="{ThemeResource TextFillColorSecondaryBrush}" />
+              </StackPanel>
+            </DataTemplate>
+          </ListView.ItemTemplate>
+        </ListView>
+      </Grid>
+    </Border>
+
+    <!--  Right: the chosen entry's page.  -->
+    <Border Grid.Column="2"
+            Style="{StaticResource MultitoolCardBorderStyle}" Padding="12"
+            AutomationProperties.AutomationId="Layouts.PagePanel">
+      <Grid RowSpacing="8">
+        <Grid.RowDefinitions>
+          <RowDefinition Height="Auto" />
+          <RowDefinition Height="*" />
+          <RowDefinition Height="Auto" />
+        </Grid.RowDefinitions>
+
+        <StackPanel Grid.Row="0">
+          <TextBlock x:Name="TitleText"
+                     Style="{StaticResource SubtitleTextBlockStyle}"
+                     AutomationProperties.HeadingLevel="Level2"
+                     AutomationProperties.AutomationId="Layouts.Title"
+                     TextWrapping="Wrap" />
+          <TextBlock x:Name="DetailText"
+                     AutomationProperties.AutomationId="Layouts.Detail"
+                     Foreground="{ThemeResource TextFillColorSecondaryBrush}"
+                     Visibility="Collapsed" />
+        </StackPanel>
+
+        <images:ImagePreviewControl x:Name="PagePicture" Grid.Row="1"
+                                    FilteringEnabled="False"
+                                    AutomationProperties.AutomationId="Layouts.Page"
+                                    Visibility="Collapsed" />
+        <TextBlock x:Name="StatusText" Grid.Row="1"
+                   HorizontalAlignment="Center" VerticalAlignment="Center"
+                   MaxWidth="480" TextAlignment="Center" TextWrapping="Wrap"
+                   AutomationProperties.LiveSetting="Polite"
+                   AutomationProperties.AutomationId="Layouts.Status"
+                   Foreground="{ThemeResource TextFillColorSecondaryBrush}" />
+
+        <StackPanel Grid.Row="2" Orientation="Horizontal" Spacing="8">
+          <Button x:Name="PreviousButton"
+                  live:RuntimeLocalization.Uid="Layouts_PreviousPage"
+                  AutomationProperties.AutomationId="Layouts.PreviousPage"
+                  Click="PreviousButton_Click"
+                  IsEnabled="False" />
+          <Button x:Name="NextButton"
+                  live:RuntimeLocalization.Uid="Layouts_NextPage"
+                  AutomationProperties.AutomationId="Layouts.NextPage"
+                  Click="NextButton_Click"
+                  IsEnabled="False" />
+          <TextBlock x:Name="PageNumberText"
+                     VerticalAlignment="Center"
+                     AutomationProperties.LiveSetting="Polite"
+                     AutomationProperties.AutomationId="Layouts.PageNumber" />
+        </StackPanel>
+      </Grid>
+    </Border>
+  </Grid>
+</UserControl>

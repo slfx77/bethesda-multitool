@@ -45,6 +45,9 @@ internal sealed record DialogueNavLocation(
     Core.Formats.Esm.Models.Dialogue.TopicDialogueNode? Node = null,
     Core.Formats.Esm.Models.Dialogue.DialogueTreeResult? Tree = null) : UnifiedNavLocation;
 
+/// <summary>A navigation history entry for the Layouts tab: the entry shown and its page, from zero.</summary>
+internal sealed record LayoutNavLocation(Core.Layouts.LayoutEntry Entry, int Page) : UnifiedNavLocation;
+
 /// <summary>
 ///     A FormID-indexed record node plus its parent chain, captured while the index build walks the
 ///     tree — navigation's parent lookup is O(1) instead of an O(all-records) reference scan over
@@ -196,6 +199,11 @@ public sealed partial class SingleFileTab
                 : null;
         }
 
+        if (ReferenceEquals(SubTabView.SelectedItem, LayoutsTab))
+        {
+            return LayoutsPanel.Current is { } shown ? new LayoutNavLocation(shown.Entry, shown.Page) : null;
+        }
+
         return null;
     }
 
@@ -325,7 +333,44 @@ public sealed partial class SingleFileTab
                         anchorRow: dl.FirstVisibleRow, focusList: dl.Step.SelectedResponseFormId is not null);
                 });
                 break;
+
+            case LayoutNavLocation layout:
+                PublishAsNavigation(() =>
+                {
+                    TrySelectSubTab(AnalysisSubTab.Layouts);
+                    LayoutsPanel.Show(layout.Entry, layout.Page);
+                });
+                break;
         }
+    }
+
+    /// <summary>
+    ///     The record's "View in Layouts": opens the selected record's entry in the Layouts tab, under the navigation
+    ///     authority as "Open in the Dialogue tab" is (<see cref="OpenQuestInDialogue" />). A ticket is taken at the
+    ///     click (a record link still waiting loses its authority), the origin, this record, is pushed with the
+    ///     ticket's source generation, and the tab and the entry are shown in one synchronous publication, so Back
+    ///     returns to the record and Forward to the entry.
+    /// </summary>
+    private void ViewLayout_Click(object sender, RoutedEventArgs e)
+    {
+        if (_selectedBrowserNode is not { NodeType: "Record" } node ||
+            LayoutsPanel.Find(WorldRecordId(node)) is not { } entry)
+        {
+            return;
+        }
+
+        var ticket = _navAuthority.Begin();
+        if (CaptureCurrentLocation() is { } origin)
+        {
+            _navHistory.Push(origin, ticket.SourceGeneration);
+            UpdateUnifiedNavButtons();
+        }
+
+        PublishAsNavigation(() =>
+        {
+            TrySelectSubTab(AnalysisSubTab.Layouts);
+            LayoutsPanel.Show(entry, 0);
+        });
     }
 
     /// <summary>Runs a synchronous publication with the navigation flag set, restoring the flag afterwards.</summary>
@@ -647,6 +692,7 @@ public sealed partial class SingleFileTab
             tab.ViewWorldspaceButton.Visibility = Visibility.Collapsed;
             tab.ViewInWorldButton.Visibility = Visibility.Collapsed;
             tab.ViewNpcButton.Visibility = Visibility.Collapsed;
+            tab.ViewLayoutButton.Visibility = Visibility.Collapsed;
             RuntimeLocalization.SetText(tab.SelectedRecordTitle, "Records_ChooseOccurrence", $"0x{formId:X8}");
         }
 

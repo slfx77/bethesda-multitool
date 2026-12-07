@@ -27,7 +27,6 @@ public sealed partial class SingleFileTab
     private Grid? _exploreTabStrip;
     private AnalysisSubTab _lastExploreDataTab = AnalysisSubTab.Summary;
     private QuestRecordDetails? _questDetails;
-    private BrowserSnapshot? _bookRecordSource;
     private (RecordCollection Records, DialogueQuestTopicIndex Index)? _questViewTopics;
     private (uint QuestFormId, RecordNavigationTicket Ticket)? _pendingQuestOpen;
 
@@ -97,11 +96,11 @@ public sealed partial class SingleFileTab
 
     /// <summary>
     ///     Stops and clears everything in the pane that plays or reads the browse source: record asset links, the
-    ///     dialogue audio panel, the music record panel and the book record source. The source is replaced after it.
+    ///     dialogue audio panel, the music record panel and the Layouts tab's pages. The source is replaced after it.
     /// </summary>
     internal async Task ClearExploreMediaAsync()
     {
-        _bookRecordSource = null;
+        LayoutsPanel.SetSource(null);
         RecordAssets?.SetSource(null);
         if (RecordAssets is not null) await RecordAssets.StopAudioAsync();
         await DialogueAudioPanel.ClearAsync();
@@ -378,19 +377,18 @@ public sealed partial class SingleFileTab
 
     /// <summary>
     ///     Shares Explore's source with the DMUS record's Play (MusicRecordControl), which reads the song from it and
-    ///     never owns it.
+    ///     never owns it, and with the Layouts tab (LayoutsView), which reads its pages from it and never owns it.
     /// </summary>
     internal void AttachMusicRecordSource(BrowserSnapshot snapshot)
     {
         MusicRecordPanel.SetSource(snapshot);
-        _bookRecordSource = snapshot;
+        LayoutsPanel.SetSource(snapshot);
     }
 
     /// <summary>Quiesces derived work before clearing the previous Explore document.</summary>
     internal async Task ClearExploreSourceAsync(bool preserveLoadOrder = false)
     {
         if (IsBusy) throw new InvalidOperationException("Wait for the current analysis to finish.");
-        DaggerfallBookRecordControl.Leave(PropertyPanel);
         _statusOwner?.RenewSource();
         _navAuthority.RenewSource();
         await ClearExploreMediaAsync();

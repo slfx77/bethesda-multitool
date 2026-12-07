@@ -12,7 +12,7 @@ public sealed class ExplorePanePolicyTests
     public void PluginData_PreservesRichViews()
     {
         Assert.Equal(new[] { AnalysisSubTab.Summary, AnalysisSubTab.Records, AnalysisSubTab.Dialogue, AnalysisSubTab.DialogueViews,
-            AnalysisSubTab.Actors, AnalysisSubTab.Reports },
+            AnalysisSubTab.Actors, AnalysisSubTab.Layouts, AnalysisSubTab.Reports },
             ExplorePanePolicy.ForExplore(AnalysisFileType.EsmFile, maps: false));
         Assert.Equal(new[] { AnalysisSubTab.World },
             ExplorePanePolicy.ForExplore(AnalysisFileType.EsmFile, maps: true));
@@ -30,6 +30,7 @@ public sealed class ExplorePanePolicyTests
         Assert.Contains(AnalysisSubTab.Coverage, recovery);
         Assert.Contains(AnalysisSubTab.Reports, recovery);
         Assert.DoesNotContain(AnalysisSubTab.DialogueViews, recovery);
+        Assert.DoesNotContain(AnalysisSubTab.Layouts, recovery);
     }
 
     /// <summary>Classic maps use their separate tile-grid surface instead of an empty ESM world.</summary>
@@ -41,6 +42,7 @@ public sealed class ExplorePanePolicyTests
         Assert.Contains(AnalysisSubTab.Dialogue, data);
         Assert.Contains(AnalysisSubTab.DialogueViews, data);
         Assert.Contains(AnalysisSubTab.Actors, data);
+        Assert.Contains(AnalysisSubTab.Layouts, data);
     }
 
     /// <summary>An unopened Explore source still offers the independent diagram picker beside the dialogue view.</summary>
