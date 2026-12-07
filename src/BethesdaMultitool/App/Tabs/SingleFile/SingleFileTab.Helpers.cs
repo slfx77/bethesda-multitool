@@ -23,65 +23,6 @@ public sealed partial class SingleFileTab
 
     #endregion
 
-    #region Search Helpers
-
-    /// <summary>
-    ///     Binary search to find which line a character offset falls on.
-    /// </summary>
-    private int FindLineForCharOffset(int charOffset)
-    {
-        var lo = 0;
-        var hi = _reportLineOffsets.Length - 1;
-        while (lo <= hi)
-        {
-            var mid = (lo + hi) / 2;
-            if (_reportLineOffsets[mid] <= charOffset)
-            {
-                lo = mid + 1;
-            }
-            else
-            {
-                hi = mid - 1;
-            }
-        }
-
-        return Math.Max(0, lo - 1);
-    }
-
-    #endregion
-
-    #region Template Helpers
-
-    private static DataTemplate CreateCoverageGapItemTemplate()
-    {
-        var xaml = """
-                   <DataTemplate xmlns="http://schemas.microsoft.com/winfx/2006/xaml/presentation"
-                                 xmlns:x="http://schemas.microsoft.com/winfx/2006/xaml">
-                       <Grid Padding="8,2">
-                           <Grid.ColumnDefinitions>
-                               <ColumnDefinition Width="50" />
-                               <ColumnDefinition Width="110" />
-                               <ColumnDefinition Width="90" />
-                               <ColumnDefinition Width="140" />
-                               <ColumnDefinition Width="110" />
-                               <ColumnDefinition Width="190" />
-                               <ColumnDefinition Width="*" />
-                           </Grid.ColumnDefinitions>
-                           <TextBlock Grid.Column="0" FontSize="11" Text="{Binding Index}" />
-                           <TextBlock Grid.Column="1" FontFamily="Consolas" FontSize="11" Text="{Binding FileOffset}" />
-                           <TextBlock Grid.Column="2" FontSize="11" Text="{Binding Size}" />
-                           <TextBlock Grid.Column="3" FontSize="11" Text="{Binding Classification}" />
-                           <TextBlock Grid.Column="4" FontSize="11" Text="{Binding Recoverable}" TextTrimming="CharacterEllipsis" />
-                           <TextBlock Grid.Column="5" FontSize="11" Text="{Binding Evidence}" TextTrimming="CharacterEllipsis" />
-                           <TextBlock Grid.Column="6" FontSize="11" Text="{Binding Context}" TextTrimming="CharacterEllipsis" />
-                       </Grid>
-                   </DataTemplate>
-                   """;
-        return (DataTemplate)Microsoft.UI.Xaml.Markup.XamlReader.Load(xaml);
-    }
-
-    #endregion
-
     #region Property Panel Helpers
 
     /// <summary>

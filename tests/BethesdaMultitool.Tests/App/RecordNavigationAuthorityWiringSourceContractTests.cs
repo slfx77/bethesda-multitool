@@ -60,7 +60,9 @@ public sealed class RecordNavigationAuthorityWiringSourceContractTests
 
         var explore = SourceContract.Extract(SourceContract.ReadAppSource("SingleFileTab.Explore.cs"),
             "internal async Task ClearExploreSourceAsync(", "\n    }\n");
-        SourceContract.AssertOrder(explore, "_navAuthority.RenewSource();", "await DialogueAudioPanel.ClearAsync();");
+        SourceContract.AssertOrder(explore, "_navAuthority.RenewSource();", "await ClearExploreMediaAsync();");
+        Assert.DoesNotContain("await ", explore[..explore.IndexOf("_navAuthority.RenewSource();", StringComparison.Ordinal)],
+            StringComparison.Ordinal);
 
         var loadOrder = SourceContract.ReadAppSource("SingleFileTab.LoadOrder.cs");
         var changed = SourceContract.Extract(loadOrder, "private async Task OnLoadOrderChanged()", "\n    }\n");

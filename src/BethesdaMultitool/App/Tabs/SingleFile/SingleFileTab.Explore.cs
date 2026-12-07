@@ -31,10 +31,82 @@ public sealed partial class SingleFileTab
     private (RecordCollection Records, DialogueQuestTopicIndex Index)? _questViewTopics;
     private (uint QuestFormId, RecordNavigationTicket Ticket)? _pendingQuestOpen;
 
+    internal event EventHandler<(string Path, long Offset)>? DumpOffsetRequested;
+
+    private AnalysisResult? _linkedExploreDump;
+    internal bool HasLinkedExploreDump => _linkedExploreDump is not null && ReferenceEquals(_analysisResult, _linkedExploreDump);
+
+    internal Task SyncExploreDumpAsync(SingleFileTab explore, bool visible, long? offset, Func<bool> current) =>
+        RunPaneOperationAsync(async () =>
+        {
+            if (!current() || IsBusy) return;
+            var dump = visible ? explore.ExploreDumpAnalysis : null;
+            if (!ReferenceEquals(dump, _analysisResult))
+            {
+                if (dump is null && !HasLinkedExploreDump) return;
+                await _tasks.CancelAllAndDrainAsync();
+                if (!current() || IsBusy || (visible && !ReferenceEquals(dump, explore.ExploreDumpAnalysis))) return;
+                _navAuthority.RenewSource();
+                _statusOwner?.RenewSource();
+                ResetSubTabs();
+                _allCarvedFiles.Clear();
+                _carvedFiles.ReplaceAll([]);
+                _analysisResult = null;
+                _lastInputPath = dump?.FilePath ?? string.Empty;
+                MinidumpPathTextBox.Text = _lastInputPath;
+                if (dump is null)
+                {
+                    ConfigureSubTabsForFileType(AnalysisFileType.Unknown);
+                    UpdateButtonStates();
+                    return;
+                }
+                _session.Open(dump.FilePath, dump, AnalysisFileType.Minidump);
+                _analysisResult = _linkedExploreDump = dump;
+                _session.SemanticResult = explore._session.SemanticResult;
+                _session.CoverageResult = explore._session.CoverageResult;
+                _session.Resolver = explore._session.Resolver;
+                _session.RuntimeMeshes = dump.RuntimeMeshes;
+                _session.RuntimeTextures = dump.RuntimeTextures;
+                _session.SceneGraphMap = dump.SceneGraphMap;
+                ConfigureSubTabsForFileType(AnalysisFileType.Minidump);
+                UpdateFileInfoCard();
+                RefreshRawFileTable(force: true);
+                HexViewer.DeferData(dump.FilePath, dump, _session.Accessor!);
+                if (_session.CoverageResult is { Error: null } coverage)
+                    await HexViewer.AddCoverageGapRegionsAsync(coverage, dump.RecoverableGapCandidates);
+                TrySelectSubTab(AnalysisSubTab.RawView);
+                UpdateButtonStates();
+            }
+            if (dump is null) return;
+            if (offset.HasValue) TrySelectSubTab(AnalysisSubTab.RawView);
+            if (ReferenceEquals(SubTabView.SelectedItem, RawViewTab))
+            {
+                await HexViewer.EnsureDataLoadedAsync();
+                if (current() && ReferenceEquals(dump, _analysisResult) && offset is >= 0 && offset < dump.FileSize)
+                    HexViewer.ShowSourceByte(offset.Value);
+            }
+        });
+
     internal event EventHandler<bool>? ExploreMapSelected;
     internal event EventHandler<bool>? BusyChanged;
     internal bool IsBusy => _pipelinePhase != AnalysisPipelinePhase.Idle;
     internal AnalysisFileType SourceType => _session.FileType;
+
+    internal AnalysisResult? ExploreDumpAnalysis => SourceType == AnalysisFileType.Minidump ? _analysisResult : null;
+    internal RecordAssetLinks? RecordAssets { get; set; }
+
+    /// <summary>
+    ///     Stops and clears everything in the pane that plays or reads the browse source: record asset links, the
+    ///     dialogue audio panel, the music record panel and the book record source. The source is replaced after it.
+    /// </summary>
+    internal async Task ClearExploreMediaAsync()
+    {
+        _bookRecordSource = null;
+        RecordAssets?.SetSource(null);
+        if (RecordAssets is not null) await RecordAssets.StopAudioAsync();
+        await DialogueAudioPanel.ClearAsync();
+        await MusicRecordPanel.ClearAsync();
+    }
 
     /// <summary>Suspends the retained pane's viewers without retiring its source, scene or camera.</summary>
     /// <param name="active">Whether the owning workspace currently presents this pane.</param>
@@ -59,6 +131,8 @@ public sealed partial class SingleFileTab
         }
 
         var selected = SubTabView.SelectedItem;
+        if ((!_presentationActive || !ReferenceEquals(selected, DataBrowserTab)) && RecordAssets is { IsPlaying: true } links)
+            _ = links.StopAudioAsync();
         var actorsActive = _presentationActive && ReferenceEquals(selected, NpcBrowserTab);
         NpcSceneViewer.SetPresentationActive(actorsActive);
         _classicActorMeshViewer?.SetPresentationActive(actorsActive &&
@@ -317,11 +391,9 @@ public sealed partial class SingleFileTab
     {
         if (IsBusy) throw new InvalidOperationException("Wait for the current analysis to finish.");
         DaggerfallBookRecordControl.Leave(PropertyPanel);
-        _bookRecordSource = null;
         _statusOwner?.RenewSource();
         _navAuthority.RenewSource();
-        await DialogueAudioPanel.ClearAsync();
-        await MusicRecordPanel.ClearAsync();
+        await ClearExploreMediaAsync();
         // The quest page's preparation reads this source: cancel and drain every run (new ones are refused meanwhile)
         // before the records, and on a replacement the source, go.
         if (_questDetails is { } quest) await quest.ResetAsync();

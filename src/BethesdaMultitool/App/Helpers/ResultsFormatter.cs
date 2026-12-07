@@ -10,65 +10,48 @@ namespace BethesdaMultitool;
 /// </summary>
 internal static class ResultsFormatter
 {
-    /// <summary>
-    ///     Builds the coverage summary text from a <see cref="CoverageResult" />.
-    /// </summary>
-    internal static string BuildCoverageSummaryText(CoverageResult coverage)
+    internal static List<string[]> BuildCoverageSummaryRows(CoverageResult coverage)
     {
-        var totalRegion = coverage.TotalRegionBytes;
-
-        var sb = new StringBuilder();
-        sb.Append($"File size:           {coverage.FileSize,15:N0} bytes\n");
-        sb.Append($"Memory regions:      {coverage.TotalMemoryRegions,6:N0}   (total: {totalRegion:N0} bytes)\n");
-        sb.Append($"Minidump overhead:   {coverage.MinidumpOverhead,15:N0} bytes\n\n");
-        sb.Append(
-            $"Recognized data:     {coverage.TotalRecognizedBytes,15:N0} bytes  ({coverage.RecognizedPercent:F1}%)\n");
-
-        foreach (var (cat, bytes) in coverage.CategoryBytes.OrderByDescending(kv => kv.Value))
+        List<string[]> rows =
+        [
+            ["Coverage", "Bytes", "Share"],
+            ["File size", $"{coverage.FileSize:N0}", ""],
+            [$"Memory regions ({coverage.TotalMemoryRegions:N0})", $"{coverage.TotalRegionBytes:N0}", ""],
+            ["Minidump overhead", $"{coverage.MinidumpOverhead:N0}", ""],
+            ["Recognized data", $"{coverage.TotalRecognizedBytes:N0}", $"{coverage.RecognizedPercent:F1}%"]
+        ];
+        foreach (var (category, bytes) in coverage.CategoryBytes.OrderByDescending(pair => pair.Value))
         {
-            var pct = totalRegion > 0 ? bytes * 100.0 / totalRegion : 0;
-            var label = cat switch
+            var name = category switch
             {
                 CoverageCategory.Header => "Minidump header",
                 CoverageCategory.Module => "Modules",
                 CoverageCategory.CarvedFile => "Carved files",
                 CoverageCategory.EsmRecord => "ESM records",
-                _ => cat.ToString()
+                _ => category.ToString()
             };
-            sb.Append($"  {label + ":",-19}{bytes,15:N0} bytes  ({pct,5:F1}%)\n");
+            var percent = coverage.TotalRegionBytes > 0 ? 100.0 * bytes / coverage.TotalRegionBytes : 0;
+            rows.Add([name, $"{bytes:N0}", $"{percent:F1}%"]);
         }
-
-        sb.Append($"\nUncovered:           {coverage.TotalGapBytes,15:N0} bytes  ({coverage.GapPercent:F1}%)");
-        return sb.ToString();
+        rows.Add(["Uncovered", $"{coverage.TotalGapBytes:N0}", $"{coverage.GapPercent:F1}%"]);
+        return rows;
     }
 
-    /// <summary>
-    ///     Builds the coverage classification breakdown text from a <see cref="CoverageResult" />.
-    /// </summary>
-    internal static string BuildCoverageClassificationText(CoverageResult coverage)
+    internal static List<string[]> BuildCoverageClassificationRows(CoverageResult coverage)
     {
-        var totalGap = coverage.TotalGapBytes;
-        if (totalGap <= 0)
+        List<string[]> rows = [["Classification", "Bytes", "Share", "Regions"]];
+        var totalGapBytes = coverage.TotalGapBytes;
+        var groups = coverage.Gaps.GroupBy(gap => gap.Classification)
+            .Select(group => (group.Key, Bytes: group.Sum(gap => gap.Size), Count: group.Count()))
+            .OrderByDescending(group => group.Bytes);
+        foreach (var (classification, bytes, count) in groups)
         {
-            return "No gaps detected - 100% coverage!";
+            var name = FileTypeColors.GapDisplayNames.GetValueOrDefault(classification, classification.ToString());
+            var percent = totalGapBytes > 0 ? 100.0 * bytes / totalGapBytes : 0;
+            rows.Add([name, $"{bytes:N0}", $"{percent:F1}%", $"{count:N0}"]);
         }
-
-        var byClass = coverage.Gaps
-            .GroupBy(g => g.Classification)
-            .Select(g => new { Classification = g.Key, TotalBytes = g.Sum(x => x.Size), Count = g.Count() })
-            .OrderByDescending(x => x.TotalBytes);
-
-        var sb = new StringBuilder();
-        foreach (var entry in byClass)
-        {
-            var pct = totalGap > 0 ? entry.TotalBytes * 100.0 / totalGap : 0;
-            var displayName = FileTypeColors.GapDisplayNames.GetValueOrDefault(
-                entry.Classification, entry.Classification.ToString());
-            sb.Append(
-                $"{displayName + ":",-18}{entry.TotalBytes,15:N0} bytes  ({pct,5:F1}%)  - {entry.Count:N0} regions\n");
-        }
-
-        return sb.ToString();
+        if (rows.Count == 1) rows.Add(["No gaps", "0", "0%", "0"]);
+        return rows;
     }
 
     /// <summary>
@@ -77,7 +60,7 @@ internal static class ResultsFormatter
     internal static List<CoverageGapEntry> BuildCoverageGapEntries(
         CoverageResult coverage,
         Func<long, string> formatSize,
-        IReadOnlyList<DmpGapRecoveryCandidate>? recoverableCandidates = null)
+        IReadOnlyList<DmpGapRecoveryCandidate>? recoverableCandidates = null, CancellationToken cancellationToken = default)
     {
         var candidatesByGap = recoverableCandidates?
                                   .GroupBy(c => (c.GapFileOffset, c.GapSize))
@@ -86,6 +69,7 @@ internal static class ResultsFormatter
         var entries = new List<CoverageGapEntry>(coverage.Gaps.Count);
         for (var i = 0; i < coverage.Gaps.Count; i++)
         {
+            cancellationToken.ThrowIfCancellationRequested();
             var gap = coverage.Gaps[i];
             candidatesByGap.TryGetValue((gap.FileOffset, gap.Size), out var candidates);
             var gapDisplayName = FileTypeColors.GapDisplayNames.GetValueOrDefault(
@@ -309,18 +293,5 @@ internal static class ResultsFormatter
             .OrderByDescending(x => x.Value)
             .Select(x => (x.Key, x.Value))
             .ToArray();
-    }
-
-    /// <summary>
-    ///     Computes the display text for the results type filter dropdown button.
-    /// </summary>
-    internal static string ComputeFilterButtonText(int checkedCount, int total)
-    {
-        return (checkedCount, total) switch
-        {
-            _ when checkedCount == total => "Filter: All types",
-            (0, _) => "Filter: None",
-            _ => $"Filter: {checkedCount} of {total} types"
-        };
     }
 }

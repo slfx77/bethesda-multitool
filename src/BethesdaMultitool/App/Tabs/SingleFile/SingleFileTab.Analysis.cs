@@ -1,3 +1,4 @@
+using System.IO.MemoryMappedFiles;
 using System.Collections.ObjectModel;
 using BethesdaMultitool.Core.Analysis;
 using BethesdaMultitool.Core.Formats.Esm.Analysis;
@@ -53,125 +54,6 @@ public sealed partial class SingleFileTab
         _analysisProgressFloor = 0;
         AnalysisProgressBar.Value = 0;
     }
-
-    #region Dependency Checking
-
-    private async Task CheckDependenciesAsync()
-    {
-        if (DependencyChecker.CarverDependenciesShown) return;
-        await Task.Delay(100);
-        var result = DependencyChecker.CheckCarverDependencies();
-        if (!result.AllAvailable)
-        {
-            DependencyChecker.CarverDependenciesShown = true;
-            await DependencyDialogHelper.ShowIfMissingAsync(result, XamlRoot);
-        }
-    }
-
-    #endregion
-
-    #region Extraction
-
-    private async void ExtractButton_Click(object sender, RoutedEventArgs e)
-    {
-        var filePath = MinidumpPathTextBox.Text;
-        var outputPath = OutputPathTextBox.Text;
-        if (_analysisResult == null || string.IsNullOrEmpty(outputPath)) return;
-        try
-        {
-            SetPipelinePhase(AnalysisPipelinePhase.Extracting);
-            // Extraction updates row statuses even when Raw has not been opened yet.
-            EnsureDeferredRawFileTable();
-            var types = FileTypeMapping
-                .GetSignatureIds(_fileTypeCheckboxes.Where(kvp => kvp.Value.IsChecked == true).Select(kvp => kvp.Key))
-                .ToList();
-            var opts = new ExtractionOptions
-            {
-                OutputPath = outputPath,
-                ConvertDdx = ConvertDdxCheckBox.IsChecked == true,
-                SaveAtlas = SaveAtlasCheckBox.IsChecked == true,
-                Verbose = VerboseCheckBox.IsChecked == true,
-                FileTypes = types,
-                PcFriendly = true,
-                GenerateEsmReports = true
-            };
-            ResetAnalysisProgress(); // extraction is its own operation â€” restart the monotonic floor
-            var progress = new Progress<ExtractionProgress>(p => DispatcherQueue.TryEnqueue(() =>
-            {
-                AnalysisProgressBar.IsIndeterminate = false;
-                SetAnalysisProgress(p.PercentComplete);
-            }));
-            var analysisData = _analysisResult;
-            var summary = await Task.Run(() => MinidumpExtractor.Extract(filePath, opts, progress, analysisData));
-
-            foreach (var entry in _allCarvedFiles.Where(x => summary.ExtractedOffsets.Contains(x.Offset)))
-            {
-                if (summary.FailedConversionOffsets.Contains(entry.Offset))
-                {
-                    entry.Status = ExtractionStatus.Failed;
-                }
-                else
-                {
-                    // A file the dump only partly contains is extracted, but not complete. Showing
-                    // it as a plain success hid every gapped asset behind a green checkmark.
-                    entry.Status = entry.IsAnalysisTruncated
-                        ? ExtractionStatus.Partial
-                        : ExtractionStatus.Extracted;
-                }
-            }
-
-            foreach (var entry in _allCarvedFiles.Where(x => summary.ExtractedModuleOffsets.Contains(x.Offset)))
-            {
-                entry.Status = ExtractionStatus.Extracted;
-            }
-
-            var msg = $"Extraction complete!\n\nFiles extracted: {summary.TotalExtracted}\n";
-            if (summary.ModulesExtracted > 0) msg += $"Modules extracted: {summary.ModulesExtracted}\n";
-            if (summary.ScriptsExtracted > 0)
-            {
-                msg +=
-                    $"Scripts extracted: {summary.ScriptsExtracted} ({summary.ScriptQuestsGrouped} quests grouped)\n";
-            }
-
-            if (summary.DdxConverted > 0 || summary.DdxFailed > 0)
-            {
-                msg += $"\nDDX conversion: {summary.DdxConverted} ok, {summary.DdxFailed} failed (PC-friendly)";
-            }
-
-            if (summary.EsmReportGenerated)
-            {
-                msg += "\nESM report: generated";
-            }
-
-            if (summary.HeightmapsExported > 0)
-            {
-                msg += $"\nHeightmaps: {summary.HeightmapsExported} exported";
-            }
-
-            if (summary.RuntimeTexturesExported > 0)
-            {
-                msg += $"\nRuntime textures: {summary.RuntimeTexturesExported} exported as DDS";
-            }
-
-            if (summary.RuntimeMeshesExported > 0)
-            {
-                msg += $"\nRuntime meshes: {summary.RuntimeMeshesExported} exported as OBJ";
-            }
-
-            await ShowDialogAsync("Extraction Complete", msg + $"\n\nOutput: {outputPath}");
-        }
-        catch (Exception ex)
-        {
-            await ShowDialogAsync("Extraction Failed", $"{ex.GetType().Name}: {ex.Message}\n\n{ex.StackTrace}",
-                true);
-        }
-        finally
-        {
-            SetPipelinePhase(AnalysisPipelinePhase.Idle);
-        }
-    }
-
-    #endregion
 
     #region Save File Browser
 
@@ -265,7 +147,7 @@ public sealed partial class SingleFileTab
         {
             case AnalysisFileType.EsmFile:
             {
-                var verbose = VerboseCheckBox.IsChecked == true;
+                const bool verbose = false;
                 var artifacts = _mountedPlugin is { } mounted
                     ? await EsmFileAnalyzer.AnalyzeMountedWithArtifactsAsync(mounted.Identity, mounted.OpenRead,
                         progress, verbose, cancellationToken)
@@ -274,14 +156,15 @@ public sealed partial class SingleFileTab
             }
             case AnalysisFileType.Minidump:
             {
-                var result = await SemanticFileLoader.AnalyzeOnlyAsync(
+                // Recovery also has long synchronous passes between awaits. Keep the entire scan on a worker.
+                var result = await Task.Run(() => SemanticFileLoader.AnalyzeOnlyAsync(
                     filePath,
                     new SemanticFileLoadOptions
                     {
                         FileType = fileType,
                         AnalysisProgress = progress,
                         GapRecovery = DmpGapRecoveryOptions.DiscoverOnly
-                    }, cancellationToken);
+                    }, cancellationToken), cancellationToken);
                 return new FileAnalysisArtifacts(result, null);
             }
             case AnalysisFileType.SaveFile:
@@ -429,7 +312,7 @@ public sealed partial class SingleFileTab
         }
     }
 
-    private async Task RunCoverageAnalysisAsync()
+    private async Task RunCoverageAnalysisAsync(CancellationToken token)
     {
         var workflowStatus = CaptureStatus();
         try
@@ -437,21 +320,60 @@ public sealed partial class SingleFileTab
             SetPipelinePhase(AnalysisPipelinePhase.Coverage);
             workflowStatus?.SetStatusResource("Status_RunningCoverageAnalysis");
             SetAnalysisProgress(96);
-            _session.CoverageResult = await Task.Run(() =>
-                CoverageAnalyzer.Analyze(_session.AnalysisResult!, _session.Accessor!));
-
-            if (_session.CoverageResult.Error == null)
-            {
-                await HexViewer.AddCoverageGapRegionsAsync(
-                    _session.CoverageResult,
-                    _session.AnalysisResult?.RecoverableGapCandidates);
-            }
+            var analysis = _session.AnalysisResult!;
+            var accessor = _session.Accessor!;
+            var coverage = await Task.Run(() => CoverageAnalyzer.Analyze(analysis, accessor, token), token);
+            token.ThrowIfCancellationRequested();
+            _session.CoverageResult = coverage;
+            if (coverage.Error is null)
+                await HexViewer.AddCoverageGapRegionsAsync(coverage, analysis.RecoverableGapCandidates);
         }
-        catch (Exception coverageEx)
+        catch (Exception error) when (error is not OperationCanceledException)
         {
-            workflowStatus?.SetStatusResource("Status_CoverageAnalysisFailed", coverageEx.Message);
+            workflowStatus?.SetStatusResource("Status_CoverageAnalysisFailed", error.Message);
         }
     }
+
+    private Task EnsureCoverageTabAsync() => _tasks.RunExclusiveAsync("coverage", async token =>
+    {
+        if (_session.CoveragePopulated || _session.AnalysisResult is not { } analysis) return;
+        RuntimeLocalization.SetText(CoveragePlaceholder, "Status_RunningCoverageAnalysis");
+        var coverage = _session.CoverageResult;
+        try
+        {
+            if (coverage is null)
+            {
+                // The linked Explore document can still be finishing its coverage pass.
+                // This mapping survives a change to the editable source path during classification.
+                coverage = await Task.Run(() =>
+                {
+                    using var mapping = MemoryMappedFile.CreateFromFile(analysis.FilePath, FileMode.Open, null, 0, MemoryMappedFileAccess.Read);
+                    using var accessor = mapping.CreateViewAccessor(0, 0, MemoryMappedFileAccess.Read);
+                    return CoverageAnalyzer.Analyze(analysis, accessor, token);
+                }, token);
+                token.ThrowIfCancellationRequested();
+                if (!ReferenceEquals(analysis, _session.AnalysisResult)) return;
+                _session.CoverageResult = coverage;
+                if (coverage.Error is null)
+                    await HexViewer.AddCoverageGapRegionsAsync(coverage, analysis.RecoverableGapCandidates);
+            }
+            if (coverage.Error is not null) throw new InvalidDataException(coverage.Error);
+
+            // xex44 has tens of thousands of gap rows. Format their values off the UI thread.
+            var presentation = await Task.Run(() => (
+                Summary: ResultsFormatter.BuildCoverageSummaryRows(coverage),
+                Classes: ResultsFormatter.BuildCoverageClassificationRows(coverage),
+                Rows: ResultsFormatter.BuildCoverageGapEntries(coverage, FormatSize, analysis.RecoverableGapCandidates, token)), token);
+            token.ThrowIfCancellationRequested();
+            if (ReferenceEquals(analysis, _session.AnalysisResult))
+                PopulateCoverageTab(presentation.Summary, presentation.Classes, presentation.Rows);
+        }
+        catch (Exception error) when (error is not OperationCanceledException)
+        {
+            if (ReferenceEquals(analysis, _session.AnalysisResult))
+                RuntimeLocalization.Set(CoveragePlaceholder, TextBlock.TextProperty, "Status_CoverageAnalysisFailed", error.Message);
+        }
+    });
 
     #endregion
 
@@ -556,6 +478,7 @@ public sealed partial class SingleFileTab
             // masters on the slots its own raw FormIDs already name (Tes4LoadOrderFormIdMapper).
             var primaryFilePath = _session.IsEsmFile ? _session.FilePath : null;
             var primaryMasters = _session.AnalysisResult?.MountedPluginMasters;
+            var isDump = ExploreDumpAnalysis is not null;
             var loadOrderEntries = _session.LoadOrder.Entries.ToList();
             var resolver = _session.EffectiveResolver ?? _session.Resolver;
             var recoverableGaps = _session.AnalysisResult?.RecoverableGapCandidates;
@@ -594,7 +517,7 @@ public sealed partial class SingleFileTab
             // Build the merged view + tree + lookup indexes on a background thread. The load-order
             // merge/rebase used to run on the UI thread before the Task.Run â€” seconds of hard freeze
             // with a DLC-sized load order, doubled by the pre-single-flight double populate.
-            var (tree, placements, usageIndex, factionMembers, raceLookup, semanticResult) =
+            var (tree, placements, usageIndex, factionMembers, raceLookup, semanticResult, dumpOffsets) =
                 await Task.Run(() =>
                 {
                     // Merge load order records so DLC content appears in the browser. An ESM/ESP primary's
@@ -646,7 +569,8 @@ public sealed partial class SingleFileTab
                     EsmBrowserTreeBuilder.SortRecordChildren(builtTree, EsmBrowserTreeBuilder.RecordSortMode.Name);
 
                     Core.Diagnostics.Logger.Instance.Debug("[Records] step: workerDone");
-                    return (builtTree, placementIndex, formUsageIndex, factionIndex, races, merged);
+                    var offsets = isDump && loadOrderEntries.Count > 0 ? IndexDumpOffsets(primaryResult) : null;
+                    return (builtTree, placementIndex, formUsageIndex, factionIndex, races, merged, offsets);
                 });
 
             if (sourceGeneration != _navAuthority.SourceGeneration)
@@ -655,6 +579,7 @@ public sealed partial class SingleFileTab
             }
 
             Core.Diagnostics.Logger.Instance.Debug("[Records] worker returned; building tree view");
+            _dumpRecordOffsets = dumpOffsets;
             _esmBrowserTree = tree;
             _placementIndex = placements;
             _usageIndex = usageIndex;

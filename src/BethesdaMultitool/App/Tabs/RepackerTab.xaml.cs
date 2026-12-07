@@ -35,6 +35,8 @@ public sealed partial class RepackerTab : UserControl, IDisposable
     public RepackerTab()
     {
         InitializeComponent();
+        ToolOptionsPanel.Initialize(ToolOptionsColumn, ToolOptionsSplitter, MainWindow.Instance!.Localization,
+            "Recovery_OptionsTitle", "Recovery.RepackerTab.Options", collapseToRight: true);
         // WinUI returns a null DispatcherQueue from this control once its window's XAML is torn down, while a conversion
         // keeps reporting progress; queued updates use the queue captured here instead.
         _dispatcherQueue = DispatcherQueue;
@@ -143,6 +145,7 @@ public sealed partial class RepackerTab : UserControl, IDisposable
     /// <summary>Retires this tab's presentation without disposing borrowed services or canceling admitted work.</summary>
     public void Dispose()
     {
+        ToolOptionsPanel.Dispose();
         if (_disposed) { return; }
         _disposed = true;
         _cts?.Dispose();

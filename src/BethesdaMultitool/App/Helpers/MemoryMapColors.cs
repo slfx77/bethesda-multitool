@@ -97,7 +97,7 @@ public static class MemoryMapColors
         return legend.ToArray();
     }
 
-    private static string FormatCategoryName(FileCategory category) => category switch
+    internal static string FormatCategoryName(FileCategory category) => category switch
     {
         FileCategory.Image => "PNG",
         FileCategory.EsmData => "ESM Data",

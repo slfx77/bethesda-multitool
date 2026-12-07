@@ -30,6 +30,8 @@ public sealed partial class DdxConverterTab : UserControl, IDisposable
     public DdxConverterTab()
     {
         InitializeComponent();
+        ToolOptionsPanel.Initialize(ToolOptionsColumn, ToolOptionsSplitter, MainWindow.Instance!.Localization,
+            "Recovery_OptionsTitle", "Recovery.DdxConverterTab.Options", collapseToRight: true);
         // WinUI returns a null DispatcherQueue from this control once its window's XAML is torn down, while scan workers
         // and queued callbacks keep running; they use the queue captured here instead.
         _dispatcherQueue = DispatcherQueue;
@@ -65,6 +67,7 @@ public sealed partial class DdxConverterTab : UserControl, IDisposable
     /// <remarks>This synchronous entry point does not drain conversion jobs or pending native pickers.</remarks>
     public void Dispose()
     {
+        ToolOptionsPanel.Dispose();
         if (_disposed) return;
         _disposed = true;
         _scanJob.Dispose();

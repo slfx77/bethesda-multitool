@@ -42,6 +42,8 @@ public sealed partial class BatchModeTab : UserControl, IDisposable
     public BatchModeTab()
     {
         InitializeComponent();
+        ToolOptionsPanel.Initialize(ToolOptionsColumn, ToolOptionsSplitter, MainWindow.Instance!.Localization,
+            "Recovery_OptionsTitle", "Recovery.BatchModeTab.Options", collapseToRight: true);
         // Batch workers queue row and progress updates through the queue captured here: WinUI returns a null
         // DispatcherQueue from this control once its window's XAML is torn down.
         _dispatcherQueue = DispatcherQueue;
@@ -109,6 +111,7 @@ public sealed partial class BatchModeTab : UserControl, IDisposable
     /// <summary>Retires this tab's presentation without disposing borrowed services or canceling admitted work.</summary>
     public void Dispose()
     {
+        ToolOptionsPanel.Dispose();
         if (_disposed) { return; }
         _disposed = true;
         UnregisterPropertyChangedCallback(VisibilityProperty, _dependencyVisibilityRegistration);

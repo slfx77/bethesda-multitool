@@ -28,6 +28,7 @@ public sealed partial class HexViewerControl : UserControl, IDisposable, IAsyncD
     private readonly HexDataManager _dataManager = new();
     private readonly SessionTaskRunner _loads = new("HexView");
     private (string Path, AnalysisResult Result, MemoryMappedViewAccessor Accessor)? _pendingData;
+    private (CoverageResult Result, IReadOnlyList<DmpGapRecoveryCandidate>? Candidates)? _pendingCoverage;
     private int _sourceGeneration;
     private long? _pendingOffset;
     private long _currentTopRow;
@@ -144,16 +145,31 @@ public sealed partial class HexViewerControl : UserControl, IDisposable, IAsyncD
     public void Clear()
     {
         _sourceGeneration++;
+        _pendingCoverage = null;
         _loads.CancelAll();
         _pendingData = null;
         _pendingOffset = null;
         _dataManager.Clear();
         _hasData = false;
         _currentTopRow = _totalRows = 0;
-        _rowRenderer?.Clear();
+        if (_rowRenderer is { } rows)
+        {
+            rows.HighlightStart = rows.HighlightEnd = -1;
+            rows.Clear();
+        }
         MinimapCanvas.Children.Clear();
         ViewportIndicator.Visibility = Visibility.Collapsed;
         VirtualScrollBar.Maximum = VirtualScrollBar.Value = 0;
+    }
+
+    internal void ShowSourceByte(long offset)
+    {
+        if (_rowRenderer is { } rows && offset >= 0 && offset < _dataManager.FileSize)
+        {
+            rows.HighlightStart = offset;
+            rows.HighlightEnd = offset + 1;
+            NavigateToOffset(offset);
+        }
     }
 
     /// <summary>Scrolls the view so the row containing the given file offset is visible.</summary>
@@ -228,6 +244,13 @@ public sealed partial class HexViewerControl : UserControl, IDisposable, IAsyncD
             token.ThrowIfCancellationRequested();
             if (!loaded || _disposed || generation != _sourceGeneration) return;
             _pendingData = null;
+            if (_pendingCoverage is { } coverage)
+            {
+                _pendingCoverage = null;
+                await _dataManager.AddCoverageGapRegionsAsync(coverage.Result, coverage.Candidates);
+                token.ThrowIfCancellationRequested();
+                if (_disposed || generation != _sourceGeneration) return;
+            }
             InitializeAfterLoad();
             if (_pendingOffset is { } offset)
             {
@@ -257,8 +280,15 @@ public sealed partial class HexViewerControl : UserControl, IDisposable, IAsyncD
         CoverageResult coverage,
         IReadOnlyList<DmpGapRecoveryCandidate>? recoverableCandidates = null)
     {
+        if (_pendingData is not null)
+        {
+            _pendingCoverage = (coverage, recoverableCandidates);
+            return;
+        }
+
+        var generation = _sourceGeneration;
         await _dataManager.AddCoverageGapRegionsAsync(coverage, recoverableCandidates);
-        RefreshMinimap();
+        if (!_disposed && generation == _sourceGeneration) RefreshMinimap();
     }
 
     /// <summary>

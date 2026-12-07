@@ -3,24 +3,36 @@
 <UserControl
   x:Class="BethesdaMultitool.RepackerTab"
   xmlns="http://schemas.microsoft.com/winfx/2006/xaml/presentation"
+  xmlns:layout="using:Slfx77.Multitool.WinUI.Layout"
   xmlns:x="http://schemas.microsoft.com/winfx/2006/xaml"
   xmlns:live="using:BethesdaMultitool.Localization"
   xmlns:toolkit="using:CommunityToolkit.WinUI.Controls"
   xmlns:local="using:BethesdaMultitool">
 
-  <Grid VerticalAlignment="Stretch">
+  <Grid>
     <Grid.ColumnDefinitions>
       <ColumnDefinition Width="*" MinWidth="400" />
       <ColumnDefinition Width="8" />
-      <ColumnDefinition Width="280" MinWidth="220" />
+      <ColumnDefinition x:Name="ToolOptionsColumn" Width="280" MinWidth="220" />
     </Grid.ColumnDefinitions>
-    <!--  Options for this workflow remain visible beside its inputs.  -->
-    <Border
-      x:Name="ToolOptionsPanel" Grid.Column="2" Width="Auto" HorizontalAlignment="Stretch"
-      Style="{StaticResource ToolOptionsBorderStyle}">
+    <Grid.RowDefinitions>
+      <RowDefinition Height="Auto" />
+      <RowDefinition Height="*" />
+    </Grid.RowDefinitions>
+    <local:RecoverySourceBar Grid.ColumnSpan="3">
+      <local:RecoverySourceBar.PathInput>
+        <TextBox x:Name="SourcePathTextBox" live:RuntimeLocalization.Uid="Input_RepackerSourcePath"
+                 Margin="0" MinWidth="0" Style="{StaticResource MultitoolIoTextBoxStyle}"
+                 TextChanged="SourcePathTextBox_TextChanged" />
+      </local:RecoverySourceBar.PathInput>
+      <local:RecoverySourceBar.Commands>
+        <AppBarButton Width="40" Icon="OpenLocal" Tag="Recovery_OpenFolder" Click="SelectSourceButton_Click" />
+      </local:RecoverySourceBar.Commands>
+    </local:RecoverySourceBar>
+    <layout:CollapsiblePanel x:Name="ToolOptionsPanel" Grid.Row="1" Grid.Column="2">
+      <layout:CollapsiblePanel.PanelContent>
       <ScrollViewer VerticalScrollBarVisibility="Auto">
         <StackPanel Spacing="16">
-          <TextBlock live:RuntimeLocalization.Uid="Workflow_Options" Style="{StaticResource SubtitleTextBlockStyle}" />
           <StackPanel Spacing="4">
             <TextBlock Text="Configuration" FontWeight="SemiBold" FontSize="13"
                        Foreground="{ThemeResource TextFillColorSecondaryBrush}" />
@@ -48,12 +60,13 @@
           </StackPanel>
         </StackPanel>
       </ScrollViewer>
-    </Border>
+      </layout:CollapsiblePanel.PanelContent>
+    </layout:CollapsiblePanel>
 
-    <toolkit:GridSplitter Grid.Column="1" Style="{StaticResource MultitoolColumnSplitterStyle}" />
+    <toolkit:GridSplitter x:Name="ToolOptionsSplitter" Grid.Row="1" Grid.Column="1" Style="{StaticResource MultitoolColumnSplitterStyle}" />
 
     <!--  Main content  -->
-    <Grid Padding="16"
+    <Grid Grid.Row="1" Padding="16"
           VerticalAlignment="Stretch">
       <Grid.RowDefinitions>
         <RowDefinition Height="Auto" />
@@ -348,33 +361,15 @@
             Margin="0">
         <Grid.RowDefinitions>
           <RowDefinition Height="Auto" />
-          <RowDefinition Height="Auto" />
         </Grid.RowDefinitions>
         <Grid.ColumnDefinitions>
           <ColumnDefinition Width="Auto" />
           <ColumnDefinition Width="*" />
           <ColumnDefinition Width="Auto" />
           <ColumnDefinition Width="Auto" />
+          <ColumnDefinition Width="Auto" />
         </Grid.ColumnDefinitions>
 
-        <!-- Source path -->
-        <TextBlock x:Name="SourcePathLabel"
-                   live:RuntimeLocalization.Uid="Label_Source"
-                   Grid.Row="0"
-                   Grid.Column="0"
-                   Style="{StaticResource IoLabelStyle}" />
-        <TextBox x:Name="SourcePathTextBox"
-                 live:RuntimeLocalization.Uid="Input_RepackerSourcePath"
-                 Grid.Row="0"
-                 Grid.Column="1"
-                 Style="{StaticResource IoTextBoxStyle}"
-                 AutomationProperties.LabeledBy="{Binding ElementName=SourcePathLabel}"
-                 TextChanged="SourcePathTextBox_TextChanged" />
-        <Button live:RuntimeLocalization.Uid="Button_Browse"
-                Grid.Row="0"
-                Grid.Column="2"
-                AutomationProperties.Name="Browse for source folder"
-                Click="SelectSourceButton_Click" />
         <Button
           x:Name="ConvertButton"
           live:RuntimeLocalization.Uid="Button_StartConversion"
@@ -389,26 +384,26 @@
         <!-- Output path -->
         <TextBlock x:Name="OutputPathLabel"
                    live:RuntimeLocalization.Uid="Label_Output"
-                   Grid.Row="1"
+                   Grid.Row="0"
                    Grid.Column="0"
                    Style="{StaticResource IoLabelStyle}" />
         <TextBox x:Name="OutputPathTextBox"
                  live:RuntimeLocalization.Uid="Input_RepackerOutputPath"
-                 Grid.Row="1"
+                 Grid.Row="0"
                  Grid.Column="1"
                  Style="{StaticResource IoTextBoxStyle}"
                  AutomationProperties.LabeledBy="{Binding ElementName=OutputPathLabel}"
                  TextChanged="OutputPathTextBox_TextChanged" />
         <Button live:RuntimeLocalization.Uid="Button_Browse"
-                Grid.Row="1"
+                Grid.Row="0"
                 Grid.Column="2"
                 AutomationProperties.Name="Browse for output folder"
                 Click="SelectOutputButton_Click" />
         <Button
           x:Name="CancelButton"
           live:RuntimeLocalization.Uid="Button_Cancel"
-          Grid.Row="1"
-          Grid.Column="3"
+          Grid.Row="0"
+          Grid.Column="4"
           MinWidth="160"
           Margin="8,0,0,0"
           Click="CancelButton_Click"

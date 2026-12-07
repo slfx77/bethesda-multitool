@@ -1,6 +1,7 @@
 using System.Collections.ObjectModel;
 using System.Globalization;
 using BethesdaMultitool.Core.Analysis;
+using BethesdaMultitool.Core.FileFormat;
 using BethesdaMultitool.Core.Formats.Classic;
 using BethesdaMultitool.Core.Formats.Esm.Models;
 using BethesdaMultitool.Localization;
@@ -103,28 +104,71 @@ public sealed partial class SingleFileTab
 
     #region Coverage Tab
 
-    private void PopulateCoverageTab()
+    private void PopulateCoverageTab(List<string[]> summary, List<string[]> classifications, List<CoverageGapEntry> rows)
     {
-        var coverage = _session.CoverageResult;
-        if (coverage == null) return;
-
-        RuntimeLocalization.SetRaw(CoverageSummaryText, TextBlock.TextProperty, ResultsFormatter.BuildCoverageSummaryText(coverage));
-        CoverageClassificationText.Text = ResultsFormatter.BuildCoverageClassificationText(coverage);
-
-        // Coverage data is populated — swap empty-state placeholder for content.
+        FillCoverageTable(CoverageSummaryTable, summary);
+        FillCoverageTable(CoverageClassificationTable, classifications);
         CoveragePlaceholder.Visibility = Visibility.Collapsed;
         CoverageContent.Visibility = Visibility.Visible;
-
-        _session.CoverageGaps = ResultsFormatter.BuildCoverageGapEntries(
-            coverage,
-            FormatSize,
-            _session.AnalysisResult?.RecoverableGapCandidates);
-
+        _session.CoverageGaps = rows;
         _coverageGapSortColumn = CoverageGapSortColumn.Index;
         _coverageGapSortAscending = true;
-        RefreshCoverageGapList();
-        CoverageGapListView.ItemTemplate = CreateCoverageGapItemTemplate();
+        CoverageGapListView.ItemsSource = rows;
         _session.CoveragePopulated = true;
+    }
+
+    private void FillCoverageTable(Grid grid, List<string[]> rows)
+    {
+        grid.Children.Clear();
+        grid.RowDefinitions.Clear();
+        grid.ColumnDefinitions.Clear();
+        for (var col = 0; col < rows[0].Length; col++)
+            grid.ColumnDefinitions.Add(new ColumnDefinition { Width = col == 0 ? new GridLength(1, GridUnitType.Star) : GridLength.Auto });
+        for (var row = 0; row < rows.Count; row++)
+        {
+            grid.RowDefinitions.Add(new RowDefinition { Height = GridLength.Auto });
+            if (row % 2 == 0)
+            {
+                var band = new Border { Style = (Style)Resources["CoverageBandStyle"] };
+                Grid.SetRow(band, row);
+                Grid.SetColumnSpan(band, rows[row].Length);
+                grid.Children.Add(band);
+            }
+            for (var col = 0; col < rows[row].Length; col++)
+            {
+                var cell = new TextBlock
+                {
+                    Text = rows[row][col],
+                    Padding = new Thickness(5, 4, 5, 4),
+                    FontSize = 12,
+                    TextWrapping = TextWrapping.Wrap,
+                    VerticalAlignment = VerticalAlignment.Center,
+                    TextAlignment = col == 0 ? TextAlignment.Left : TextAlignment.Right,
+                    IsTextSelectionEnabled = true
+                };
+                if (row == 0) cell.FontWeight = Microsoft.UI.Text.FontWeights.SemiBold;
+                Grid.SetRow(cell, row);
+                Grid.SetColumn(cell, col);
+                grid.Children.Add(cell);
+            }
+        }
+    }
+
+    private bool? _coverageStacked;
+
+    private void CoverageContent_SizeChanged(object sender, SizeChangedEventArgs args)
+    {
+        var stacked = args.NewSize.Width < 750;
+        if (_coverageStacked == stacked) return;
+        _coverageStacked = stacked;
+        CoverageSummaryColumn.Width = new GridLength(stacked ? 0 : 350);
+        CoverageDividerColumn.Width = new GridLength(stacked ? 0 : 8);
+        CoverageDivider.Visibility = stacked ? Visibility.Collapsed : Visibility.Visible;
+        Grid.SetColumnSpan(CoverageOverview, stacked ? 3 : 1);
+        Grid.SetRow(CoverageDetails, stacked ? 1 : 0);
+        Grid.SetColumn(CoverageDetails, stacked ? 0 : 2);
+        Grid.SetColumnSpan(CoverageDetails, stacked ? 3 : 1);
+        CoverageDetailsRow.Height = stacked ? new GridLength(1, GridUnitType.Star) : new GridLength(0);
     }
 
     #endregion
@@ -210,6 +254,7 @@ public sealed partial class SingleFileTab
         {
             IsFormIdNavigable = IsFormIdNavigable,
             CreateFormIdLink = CreateFormIdLink,
+            CreateAssetLink = (label, value) => RecordAssets?.Create(label, value, _session.SemanticResult?.Game ?? BethesdaGame.Unknown),
             CreateScriptLink = CreatePapyrusScriptLink,
             NavigateToCellInWorldMap = async cellFormId =>
             {
@@ -353,12 +398,11 @@ public sealed partial class SingleFileTab
         Scanning,
         Parsing,
         LoadingMap,
-        Coverage,
-        Extracting
+        Coverage
     }
 
     /// <summary>
-    ///     Centralized UI state transition for the analysis/extraction pipeline.
+    ///     Centralized UI state transition for the analysis pipeline.
     ///     Sets all control enabled/disabled/visibility states based on the current phase.
     ///     Dynamic content (progress values, status text) remains in the pipeline callbacks.
     /// </summary>
@@ -368,8 +412,7 @@ public sealed partial class SingleFileTab
         var isBusy = phase != AnalysisPipelinePhase.Idle;
 
         // Input controls
-        MinidumpPathTextBox.IsEnabled = !isBusy;
-        OutputPathTextBox.IsEnabled = !isBusy;
+        SourceInputPanel.IsEnabled = !isBusy;
         SubTabView.IsEnabled = !isBusy;
 
         // Progress bar
@@ -388,19 +431,13 @@ public sealed partial class SingleFileTab
 
     private void UpdateButtonStates()
     {
-        var (analyzeEnabled, extractEnabled) = PipelinePhaseHelper.ComputeButtonStates(
-            _pipelinePhase, MinidumpPathTextBox.Text, OutputPathTextBox.Text, _analysisResult != null);
-        AnalyzeButton.IsEnabled = analyzeEnabled;
-        ExtractButton.IsEnabled = extractEnabled;
+        AnalyzeButton.IsEnabled = _pipelinePhase == AnalysisPipelinePhase.Idle &&
+                                 FileTypeDetector.IsSupportedSource(MinidumpPathTextBox.Text);
         // Load-order selection is allowed BEFORE a file is loaded (staged, applied by the Load run)
         // but not while a pipeline phase is active — mid-run the session is being torn down/reopened.
         LoadOrderButton.IsEnabled = _pipelinePhase == AnalysisPipelinePhase.Idle;
     }
 
-    private void UpdateOutputPathFromInput(string inputPath)
-    {
-        OutputPathTextBox.Text = PipelinePhaseHelper.ComputeOutputPath(inputPath);
-    }
 
     #endregion
 
@@ -531,32 +568,45 @@ public sealed partial class SingleFileTab
             .OrderBy(g => g.Key, StringComparer.OrdinalIgnoreCase)
             .ToList();
 
+        ResultsFilterPanel.Children.Clear();
         if (typeCounts.Count == 0)
         {
-            FilterDropDown.Visibility = Visibility.Collapsed;
+            ResultFilterActions.Visibility = Visibility.Collapsed;
             return;
         }
 
-        ResultsFilterPanel.Children.Clear();
-        foreach (var group in typeCounts)
+        foreach (var category in typeCounts.GroupBy(group => group.First().Category).OrderBy(group => group.Key))
         {
-            var cb = new CheckBox
+            var options = new StackPanel();
+            var heading = MemoryMapColors.FormatCategoryName(category.Key);
+            var expander = new Expander
             {
-                Content = $"{group.Key} ({group.Count()})",
-                IsChecked = true,
-                IsThreeState = false,
-                FontSize = 11,
-                MinWidth = 0,
-                Tag = group.Key
+                Header = heading,
+                Content = options,
+                HorizontalAlignment = HorizontalAlignment.Stretch,
+                HorizontalContentAlignment = HorizontalAlignment.Stretch
             };
-            cb.Checked += ResultsFilterCheckbox_Changed;
-            cb.Unchecked += ResultsFilterCheckbox_Changed;
-            _resultsFilterCheckboxes[group.Key] = cb;
-            ResultsFilterPanel.Children.Add(cb);
+            Microsoft.UI.Xaml.Automation.AutomationProperties.SetName(expander, heading);
+            foreach (var group in category)
+            {
+                var cb = new CheckBox
+                {
+                    Content = $"{group.Key} ({group.Count()})",
+                    IsChecked = true,
+                    IsThreeState = false,
+                    FontSize = 11,
+                    MinWidth = 0,
+                    Tag = group.Key
+                };
+                cb.Checked += ResultsFilterCheckbox_Changed;
+                cb.Unchecked += ResultsFilterCheckbox_Changed;
+                _resultsFilterCheckboxes[group.Key] = cb;
+                options.Children.Add(cb);
+            }
+            ResultsFilterPanel.Children.Add(expander);
         }
 
-        UpdateFilterButtonText();
-        FilterDropDown.Visibility = Visibility.Visible;
+        ResultFilterActions.Visibility = Visibility.Visible;
     }
 
     private List<CarvedFileEntry> ApplyResultsFilter(List<CarvedFileEntry> source)
@@ -571,33 +621,27 @@ public sealed partial class SingleFileTab
             .ToList();
     }
 
-    private void UpdateFilterButtonText()
-    {
-        var total = _resultsFilterCheckboxes.Count;
-        var checkedCount = _resultsFilterCheckboxes.Values.Count(cb => cb.IsChecked == true);
-        FilterDropDown.Content = ResultsFormatter.ComputeFilterButtonText(checkedCount, total);
-    }
+    private bool _changingAllResultTypes;
 
     private void ResultsFilterCheckbox_Changed(object sender, RoutedEventArgs e)
     {
-        UpdateFilterButtonText();
+        if (!_changingAllResultTypes) RefreshSortedList();
+    }
+
+    private void FilterSelectAll_Click(object sender, RoutedEventArgs e) => SetAllResultTypes(true);
+
+    private void FilterSelectNone_Click(object sender, RoutedEventArgs e) => SetAllResultTypes(false);
+
+    private void SetAllResultTypes(bool enabled)
+    {
+        _changingAllResultTypes = true;
+        try
+        {
+            foreach (var checkBox in _resultsFilterCheckboxes.Values) checkBox.IsChecked = enabled;
+        }
+        finally { _changingAllResultTypes = false; }
+
         RefreshSortedList();
-    }
-
-    private void FilterSelectAll_Click(object sender, RoutedEventArgs e)
-    {
-        foreach (var cb in _resultsFilterCheckboxes.Values)
-        {
-            cb.IsChecked = true;
-        }
-    }
-
-    private void FilterSelectNone_Click(object sender, RoutedEventArgs e)
-    {
-        foreach (var cb in _resultsFilterCheckboxes.Values)
-        {
-            cb.IsChecked = false;
-        }
     }
 
     #endregion
@@ -612,6 +656,8 @@ public sealed partial class SingleFileTab
     private void ResetSubTabs()
     {
         // Invalidate deferred loads and queued offsets before retiring their borrowed mapping.
+        _linkedExploreDump = null;
+        _dumpRecordOffsets = null;
         _deferredRawFileList = null;
         HexViewer.Clear();
         _session.Dispose();
@@ -633,7 +679,7 @@ public sealed partial class SingleFileTab
     {
         _resultsFilterCheckboxes.Clear();
         ResultsFilterPanel.Children.Clear();
-        FilterDropDown.Visibility = Visibility.Collapsed;
+        ResultFilterActions.Visibility = Visibility.Collapsed;
     }
 
     private void ResetDataBrowser()
@@ -675,31 +721,19 @@ public sealed partial class SingleFileTab
 
     private void ResetCoverageTab()
     {
-        RuntimeLocalization.SetRaw(CoverageSummaryText, TextBlock.TextProperty, "Run analysis to see coverage data.");
-        CoverageClassificationText.Text = "";
+        CoverageSummaryTable.Children.Clear();
+        CoverageClassificationTable.Children.Clear();
         CoverageGapListView.ItemsSource = null;
         _coverageGapSortColumn = CoverageGapSortColumn.Index;
         _coverageGapSortAscending = true;
         CoverageContent.Visibility = Visibility.Collapsed;
+        RuntimeLocalization.SetText(CoveragePlaceholder, "Empty_RunCoverage.Text");
         CoveragePlaceholder.Visibility = Visibility.Visible;
-    }
-
-    private void InitializeFileTypeCheckboxes()
-    {
-        FileTypeCheckboxPanel.Children.Clear();
-        _fileTypeCheckboxes.Clear();
-        foreach (var fileType in FileTypeMapping.DisplayNames)
-        {
-            var cb = new CheckBox { Content = fileType, IsChecked = true, Margin = new Thickness(0, 0, 8, 0) };
-            _fileTypeCheckboxes[fileType] = cb;
-            FileTypeCheckboxPanel.Children.Add(cb);
-        }
     }
 
     private void SetupTextBoxContextMenus()
     {
         TextBoxContextMenuHelper.AttachContextMenu(MinidumpPathTextBox);
-        TextBoxContextMenuHelper.AttachContextMenu(OutputPathTextBox);
     }
 
     #endregion
@@ -735,14 +769,14 @@ public sealed partial class SingleFileTab
             // Identity rows the header already shows (the name, the editor ID) go to Advanced (PanelRowRules).
             BuildPropertyPanel(
                 PanelRowRules.MoveHeaderFacts(browserNode.Properties, browserNode.DisplayName, browserNode.EditorId),
-                browserNode.FileOffset is > 0);
+                CanViewDumpOffset(browserNode));
 
             ViewWorldspaceButton.Visibility = browserNode.DataObject is WorldspaceRecord
                 ? Visibility.Visible
                 : Visibility.Collapsed;
 
             // Show "View in World" for NPC/Creature records that have world placements
-            ViewInWorldButton.Visibility = HasWorldPlacements(browserNode.DataObject)
+            ViewInWorldButton.Visibility = HasWorldPlacements(browserNode)
                 ? Visibility.Visible
                 : Visibility.Collapsed;
 
@@ -771,35 +805,52 @@ public sealed partial class SingleFileTab
         }
     }
 
-    /// <summary>The Advanced area's Go to Offset: the selected record's bytes in the Raw view.</summary>
+    private HashSet<(Type Type, uint Form, long Offset)>? _dumpRecordOffsets;
+
+    private static HashSet<(Type, uint, long)> IndexDumpOffsets(RecordCollection primary)
+    {
+        var offsets = new HashSet<(Type, uint, long)>();
+        foreach (var accessor in Core.Semantic.LoadOrder.RecordCollectionRecordLists.All)
+        {
+            if (accessor.List(primary) is not System.Collections.IEnumerable records) continue;
+            foreach (var record in records)
+            {
+                var identity = EsmPropertyFormatter.ExtractRecordIdentity(record);
+                if (identity.Offset > 0) offsets.Add((record.GetType(), identity.FormId, identity.Offset));
+            }
+        }
+        return offsets;
+    }
+
+    private bool CanViewDumpOffset(EsmBrowserNode node)
+    {
+        if (ExploreDumpAnalysis is not { } dump || node.FileOffset is not > 0 || node.FileOffset >= dump.FileSize)
+            return false;
+        if (node.DataObject is PlacementBrowserEntry or Core.Recovery.DmpGapRecoveryCandidate) return true;
+        if (_dumpRecordOffsets is null) return true;
+        return node.DataObject is { } record && _dumpRecordOffsets.Contains((record.GetType(),
+            EsmPropertyFormatter.ExtractRecordIdentity(record).FormId, node.FileOffset.Value));
+    }
+
+    /// <summary>Opens the selected record's physical dump offset in File Carver.</summary>
     private void GoToSelectedRecordOffset()
     {
-        if (_selectedBrowserNode?.FileOffset is > 0)
-        {
-            PushUnifiedNav();
-            TrySelectSubTab(AnalysisSubTab.RawView);
-            HexViewer.NavigateToOffset(_selectedBrowserNode.FileOffset.Value);
-        }
+        if (_selectedBrowserNode is { } node && CanViewDumpOffset(node) && ExploreDumpAnalysis is { } dump)
+            DumpOffsetRequested?.Invoke(this, (dump.FilePath, node.FileOffset!.Value));
     }
 
     /// <summary>
     ///     Returns true if the record has world placements in the placement index.
     /// </summary>
-    private bool HasWorldPlacements(object? dataObject)
+    private bool HasWorldPlacements(EsmBrowserNode node) =>
+        _placementIndex is not null && _placementIndex.ContainsKey(WorldRecordId(node));
+
+    private static uint WorldRecordId(EsmBrowserNode node)
     {
-        if (_placementIndex == null || dataObject == null)
-        {
-            return false;
-        }
-
-        var formId = dataObject switch
-        {
-            NpcRecord npc => npc.FormId,
-            CreatureRecord crea => crea.FormId,
-            _ => 0u
-        };
-
-        return formId != 0 && _placementIndex.ContainsKey(formId);
+        var text = node.FormIdHex.AsSpan();
+        if (text.StartsWith("0x", StringComparison.OrdinalIgnoreCase)) text = text[2..];
+        if (uint.TryParse(text, System.Globalization.NumberStyles.HexNumber, null, out var id)) return id;
+        return node.DataObject switch { NpcRecord npc => npc.FormId, CreatureRecord creature => creature.FormId, _ => 0u };
     }
 
     #endregion

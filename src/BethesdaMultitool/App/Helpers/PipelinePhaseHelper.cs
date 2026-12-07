@@ -1,5 +1,4 @@
 using BethesdaMultitool.Core.Analysis;
-using BethesdaMultitool.Core.FileFormat;
 using BethesdaMultitool.Core;
 
 namespace BethesdaMultitool;
@@ -19,7 +18,7 @@ internal static class PipelinePhaseHelper
         {
             SingleFileTab.AnalysisPipelinePhase.Idle =>
                 new ProgressBarState(IsVisible: false, IsIndeterminate: true),
-            SingleFileTab.AnalysisPipelinePhase.Scanning or SingleFileTab.AnalysisPipelinePhase.Extracting =>
+            SingleFileTab.AnalysisPipelinePhase.Scanning =>
                 new ProgressBarState(IsVisible: true, IsIndeterminate: true),
             SingleFileTab.AnalysisPipelinePhase.Parsing or SingleFileTab.AnalysisPipelinePhase.Coverage =>
                 new ProgressBarState(IsVisible: true, IsIndeterminate: false),
@@ -27,40 +26,6 @@ internal static class PipelinePhaseHelper
                 new ProgressBarState(IsVisible: true, IsIndeterminate: true),
             _ => new ProgressBarState(IsVisible: false, IsIndeterminate: true)
         };
-    }
-
-    /// <summary>
-    ///     Determines whether the Analyze and Extract buttons should be enabled.
-    /// </summary>
-    /// <returns>(analyzeEnabled, extractEnabled)</returns>
-    internal static (bool AnalyzeEnabled, bool ExtractEnabled) ComputeButtonStates(
-        SingleFileTab.AnalysisPipelinePhase phase,
-        string? inputPath, string? outputPath, bool hasAnalysisResult)
-    {
-        if (phase != SingleFileTab.AnalysisPipelinePhase.Idle)
-        {
-            return (false, false);
-        }
-
-        var valid = FileTypeDetector.IsSupportedSource(inputPath);
-        // Carve extraction reads a byte range out of ONE file, and only out of a format the carver
-        // understands. An install root has no byte range at all, and a JAR is an install that
-        // happens to be a file -- neither is a carve target, so both leave the button disabled.
-        var isCarveSource = !string.IsNullOrEmpty(inputPath)
-                            && File.Exists(inputPath)
-                            && !inputPath.EndsWith(".jar", StringComparison.OrdinalIgnoreCase);
-        var extractEnabled = isCarveSource && hasAnalysisResult && !string.IsNullOrEmpty(outputPath);
-        return (valid, extractEnabled);
-    }
-
-    /// <summary>
-    ///     Computes the auto-generated output path from an input file path.
-    /// </summary>
-    internal static string ComputeOutputPath(string inputPath)
-    {
-        var dir = Path.GetDirectoryName(inputPath) ?? "";
-        var name = Path.GetFileNameWithoutExtension(inputPath);
-        return Path.Combine(dir, $"{name}_extracted");
     }
 
     /// <summary>

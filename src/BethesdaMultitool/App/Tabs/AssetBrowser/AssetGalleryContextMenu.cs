@@ -31,6 +31,8 @@ internal sealed class AssetGalleryContextMenu : IDisposable
     private readonly Func<AssetGalleryItem, bool> _isCurrent;
     private readonly Func<AssetNode, AssetMapTarget?> _mapTarget;
     private readonly Action<AssetNode> _openInMaps;
+    private readonly Func<AssetNode, long?> _sourceOffset;
+    private readonly Action<long> _viewOffset;
     private bool _disposed;
 
     /// <summary>Starts supplying commands for the gallery's item menu.</summary>
@@ -39,8 +41,11 @@ internal sealed class AssetGalleryContextMenu : IDisposable
     /// <param name="catalog">Reads the window's current display catalog when a menu opens, so captions follow the language.</param>
     /// <param name="mapTarget">A tile's Open in Map Viewer target, or null when its file has no map.</param>
     /// <param name="openInMaps">Opens a tile's map in the Map Viewer without selecting or previewing the tile.</param>
+    /// <param name="sourceOffset">Gets the physical dump offset of a recovered asset.</param>
+    /// <param name="viewOffset">Opens that byte in File Carver.</param>
     internal AssetGalleryContextMenu(ThumbnailGallery gallery, Func<AssetGalleryItem, bool> isCurrent,
-        Func<IStringCatalog?> catalog, Func<AssetNode, AssetMapTarget?> mapTarget, Action<AssetNode> openInMaps)
+        Func<IStringCatalog?> catalog, Func<AssetNode, AssetMapTarget?> mapTarget, Action<AssetNode> openInMaps,
+        Func<AssetNode, long?> sourceOffset, Action<long> viewOffset)
     {
         ArgumentNullException.ThrowIfNull(gallery);
         ArgumentNullException.ThrowIfNull(isCurrent);
@@ -52,6 +57,8 @@ internal sealed class AssetGalleryContextMenu : IDisposable
         _catalog = catalog;
         _mapTarget = mapTarget;
         _openInMaps = openInMaps;
+        _sourceOffset = sourceOffset;
+        _viewOffset = viewOffset;
         _gallery.ItemContextRequested += Gallery_ItemContextRequested;
     }
 
@@ -94,6 +101,16 @@ internal sealed class AssetGalleryContextMenu : IDisposable
             args.Items.Add(new MenuFlyoutSeparator());
         }
 
+        if (_sourceOffset(item.Node) is { } offset)
+        {
+            var view = new MenuFlyoutItem();
+            BethesdaMultitool.Localization.RuntimeLocalization.SetUid(view, "AssetGallery_ViewOffset");
+            view.Click += (_, _) =>
+            {
+                if (!_disposed && _isCurrent(item)) _viewOffset(offset);
+            };
+            args.Items.Add(view);
+        }
         foreach (var command in AssetCopyCommands.For(item.Node))
         {
             var text = command.Text;

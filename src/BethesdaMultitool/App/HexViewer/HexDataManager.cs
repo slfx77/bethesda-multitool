@@ -20,7 +20,7 @@ internal sealed class HexDataManager : IDisposable
 
     /// <summary>
     ///     Replaced wholesale, never mutated after publication: BuildFileRegions and
-    ///     AddCoverageGapRegionsCore run on background threads (LoadAsync/AddCoverageGapRegionsAsync)
+    ///     BuildCoverageGapRegions run on background threads (LoadAsync/AddCoverageGapRegionsAsync)
     ///     while the UI thread's row/minimap renderers binary-search the same list via
     ///     FindRegionForOffset — builders work on a local list and publish it with a single
     ///     atomic reference assignment; readers snapshot the field once per call.
@@ -147,7 +147,7 @@ internal sealed class HexDataManager : IDisposable
         CoverageResult coverage,
         IReadOnlyList<DmpGapRecoveryCandidate>? recoverableCandidates = null)
     {
-        AddCoverageGapRegionsCore(coverage, recoverableCandidates);
+        _fileRegions = BuildCoverageGapRegions(_fileRegions, coverage, recoverableCandidates);
     }
 
     /// <summary>
@@ -157,10 +157,14 @@ internal sealed class HexDataManager : IDisposable
         CoverageResult coverage,
         IReadOnlyList<DmpGapRecoveryCandidate>? recoverableCandidates = null)
     {
-        await Task.Run(() => AddCoverageGapRegionsCore(coverage, recoverableCandidates));
+        var generation = _loadGeneration;
+        var original = _fileRegions;
+        var regions = await Task.Run(() => BuildCoverageGapRegions(original, coverage, recoverableCandidates));
+        if (!_disposed && generation == _loadGeneration) _fileRegions = regions;
     }
 
-    private void AddCoverageGapRegionsCore(
+    private static List<FileRegion> BuildCoverageGapRegions(
+        List<FileRegion> original,
         CoverageResult coverage,
         IReadOnlyList<DmpGapRecoveryCandidate>? recoverableCandidates)
     {
@@ -171,7 +175,7 @@ internal sealed class HexDataManager : IDisposable
 
         // Merge into a local copy and publish atomically — this runs on a thread-pool thread
         // while the UI thread's renderers binary-search the live list.
-        var merged = new List<FileRegion>(_fileRegions);
+        var merged = new List<FileRegion>(original);
         foreach (var gap in coverage.Gaps)
         {
             candidatesByGap.TryGetValue((gap.FileOffset, gap.Size), out var candidates);
@@ -207,7 +211,7 @@ internal sealed class HexDataManager : IDisposable
             return startCmp != 0 ? startCmp : a.IsGap.CompareTo(b.IsGap);
         });
 
-        _fileRegions = merged;
+        return merged;
     }
 
     private static string FormatRecoverableGapLabel(

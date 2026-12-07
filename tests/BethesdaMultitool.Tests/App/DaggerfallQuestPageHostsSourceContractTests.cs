@@ -136,13 +136,13 @@ public sealed class DaggerfallQuestPageHostsSourceContractTests
             "await _sourceCloseWork;");
 
         var preview = SourceContract.Extract(SourceContract.ReadAppSource("AssetBrowserTab.Preview.cs"),
-            "private void ShowPreview(AssetNode node)", "\n    }\n");
+            "private void ShowPreview(AssetNode node, bool forExtraction = false)", "\n    }\n");
         SourceContract.AssertOrder(preview, "else HideImage();", "ShowQuest(node, surface);",
             "if (surface == AssetPreviewSurface.None) ShowNoPreview(node);");
 
         var data = SourceContract.Extract(SourceContract.ReadAppSource("SingleFileTab.Explore.cs"),
             "internal async Task ClearExploreSourceAsync(", "\n    }\n");
-        SourceContract.AssertOrder(data, "await DialogueAudioPanel.ClearAsync();", "await quest.ResetAsync();",
+        SourceContract.AssertOrder(data, "await ClearExploreMediaAsync();", "await quest.ResetAsync();",
             "await _tasks.CancelAllAndDrainAsync();");
         SourceContract.AssertOrder(SourceContract.Extract(SourceContract.ReadAppSource("SingleFileTab.xaml.cs"),
                 "private SingleFileRetirement CreateRetirement()", "private static Task RetireSynchronous("),
