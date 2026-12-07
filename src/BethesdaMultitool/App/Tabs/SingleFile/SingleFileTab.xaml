@@ -1230,9 +1230,10 @@
                     CornerRadius="4">
                 <local:BethesdaSceneViewerControl x:Name="NpcSceneViewer" />
                 <WebView2 x:Name="NpcModelViewer" Visibility="Collapsed" />
-                <!-- Over the preview: its own surface keeps it visible on any Viewer background. -->
+                <!-- Over the preview: its own surface keeps it visible on any Viewer background. The bottom margin
+                     lifts the box clear of the viewer's centered status text ("Loading model..."), which it covered. -->
                 <Border HorizontalAlignment="Center" VerticalAlignment="Center"
-                        Margin="0,0,0,40"
+                        Margin="0,0,0,128"
                         Padding="12"
                         CornerRadius="8"
                         Background="{ThemeResource SolidBackgroundFillColorBaseBrush}"
