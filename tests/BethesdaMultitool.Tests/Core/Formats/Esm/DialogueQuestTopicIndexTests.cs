@@ -130,6 +130,46 @@ public sealed class DialogueQuestTopicIndexTests
         Assert.Equal(2, DialogueQuestTopicIndex.FilterTopics(index.Find(QuestA)!.Topics, null).Count);
     }
 
+    /// <summary>
+    ///     Typing a listed quest's name keeps the quest with every topic (seen 2026-12-07: A0C00Y00 on Daggerfall
+    ///     found nothing while the quest was in the list). Near miss: only topics searched, so a quest's name matches
+    ///     nothing; and a quest whose name does not match must still keep only its matching topics.
+    /// </summary>
+    [Fact]
+    public void Search_by_a_quests_name_keeps_all_of_its_topics()
+    {
+        var (tree, _, own, _) = OblivionTree();
+        var index = DialogueQuestTopicIndex.Build(tree, BethesdaGame.Oblivion);
+        var a = index.Find(QuestA)!;
+
+        Assert.Empty(DialogueQuestTopicIndex.FilterTopics(a.Topics, "quest a"));
+        Assert.Equal(2, DialoguePickerSearch.QuestTopics(a.Topics, "quest a", a.QuestName).Count);
+        Assert.Same(own, Assert.Single(DialoguePickerSearch.QuestTopics(a.Topics, "OwnTopic", a.QuestName)).Topic);
+        Assert.Empty(DialoguePickerSearch.QuestTopics(a.Topics, "farewell", a.QuestName));
+        Assert.Equal(2, DialoguePickerSearch.QuestTopics(a.Topics, null, a.QuestName).Count);
+        // Quest B has no name in the tree: a missing name matches nothing.
+        Assert.Empty(DialoguePickerSearch.QuestTopics(index.Find(QuestB)!.Topics, "quest", (string?)null));
+    }
+
+    /// <summary>
+    ///     Browse by NPC: a speaker found by the name or the second text of their row keeps every topic; any other
+    ///     speaker keeps the topics that match. Near miss: a blank query treated as a match of every row's name.
+    /// </summary>
+    [Fact]
+    public void Search_by_a_speakers_name_or_second_text_keeps_all_of_their_topics()
+    {
+        var (_, shared, own, _) = OblivionTree();
+        var topics = new List<TopicDialogueNode> { shared, own };
+
+        Assert.Equal(2, DialoguePickerSearch.SpeakerTopics(topics, "boone", "Craig Boone", null).Count);
+        Assert.Equal(2,
+            DialoguePickerSearch.SpeakerTopics(topics, "sniper", "Craig Boone", "First Recon sniper").Count);
+        Assert.Same(own, Assert.Single(DialoguePickerSearch.SpeakerTopics(topics, "owntopic", "Craig Boone", null)));
+        Assert.Empty(DialoguePickerSearch.SpeakerTopics(topics, "veronica", "Craig Boone", null));
+        Assert.False(DialoguePickerSearch.RowMatches(" ", "Craig Boone"));
+        Assert.False(DialoguePickerSearch.RowMatches(null, "Craig Boone"));
+    }
+
     [Fact]
     public void SelectQuest_prints_one_quests_lines()
     {
