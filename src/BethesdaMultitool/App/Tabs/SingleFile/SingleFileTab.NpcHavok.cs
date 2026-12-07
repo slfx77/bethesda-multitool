@@ -21,6 +21,61 @@ public sealed partial class SingleFileTab
     /// <param name="Label">Filename, or the authored path when filenames collide.</param>
     private sealed record ActorAnimationChoice(Havok2010CharacterAnimationReference Reference, string Label);
 
+    private static ActorAnimationChoice[] GetProjectChoices(Havok2010CharacterProject project)
+    {
+        var names = project.Animations.GroupBy(reference => Path.GetFileName(reference.AssetPath),
+            StringComparer.OrdinalIgnoreCase).ToDictionary(group => group.Key, group => group.Count(),
+            StringComparer.OrdinalIgnoreCase);
+        return project.Animations.Select(reference => new ActorAnimationChoice(reference,
+            names[Path.GetFileName(reference.AssetPath)] > 1 ? reference.AssetPath : Path.GetFileName(reference.AssetPath))).ToArray();
+    }
+
+    private async Task<BethesdaSceneViewerControl.ActorProjectClip[]> GetNpcProjectClipsAsync(BethesdaViewerScene scene,
+        CancellationToken token)
+    {
+        if (NpcListView.SelectedItem is not Core.Formats.Nif.Rendering.Npc.NpcListItem { IsCreature: false } npc)
+            return [];
+        var project = await ReadNpcAnimationAsync(scene, token, service => service.ResolveAuthoredHavokProject(npc.FormId, token));
+        var names = project.Animations.CountBy(clip => Path.GetFileNameWithoutExtension(clip.BindingName),
+            StringComparer.OrdinalIgnoreCase).ToDictionary(StringComparer.OrdinalIgnoreCase);
+        return GetProjectChoices(project).Select(choice =>
+        {
+            var name = Path.GetFileNameWithoutExtension(choice.Reference.BindingName);
+            var label = string.IsNullOrWhiteSpace(name) ? choice.Label :
+                names[name] == 1 ? name : $"{name} ({choice.Reference.AssetPath})";
+            return new BethesdaSceneViewerControl.ActorProjectClip(label, choice.Reference.AssetPath, project.RigPath);
+        }).ToArray();
+    }
+
+    private async Task SelectNpcProjectClipAsync(BethesdaViewerScene scene, BethesdaSceneViewerControl.ActorProjectClip clip)
+    {
+        if (_npcViewerDisposed || !ReferenceEquals(scene, _npcViewerScene) || _npcHavokDialog is not null ||
+            _npcBrowserService is not { } service || _npcViewerLoadTask is { IsCompleted: false } ||
+            _npcFileOperationInProgress || _npcBatchCts is not null || IsActorInventoryPreviewBlocked ||
+            _npcRenderOptionDebounce is not null ||
+            NpcListView.SelectedItem is not Core.Formats.Nif.Rendering.Npc.NpcListItem { IsCreature: false } npc)
+            return;
+        var request = _npcHavokSelection.BeginSelection(service, npc.FormId, false,
+            new BethesdaViewerHavokSelection(clip.Path, clip.RigPath, 0f));
+        try
+        {
+            var load = LoadNpcIntoViewerAsync(npc, request);
+            _npcViewerLoadTask = load;
+            RefreshNpcInteractionState();
+            await load;
+        }
+        catch (Exception error) when (error is not OutOfMemoryException and not StackOverflowException)
+        {
+            if (!_npcViewerDisposed && ReferenceEquals(service, _npcBrowserService) && IsCurrentNpcSelection(npc) &&
+                _npcHavokSelection.IsCurrent(request, service, npc.FormId, false))
+                RestoreNpcAfterHavokFailure(_npcViewerScene, error.Message);
+        }
+        finally
+        {
+            if (!_npcViewerDisposed) RefreshNpcInteractionState();
+        }
+    }
+
     /// <summary>Keeps explicit native preview selection out of independently composed exports and tiles.</summary>
     /// <returns>The ordinary composition options plus only this actor preview's selected source pair.</returns>
     private NpcRenderOptions BuildNpcPreviewOptions() => BuildNpcRenderOptions() with
@@ -178,12 +233,7 @@ public sealed partial class SingleFileTab
                     Logger.Instance.Warn("Actor animation discovery failed: {0}", result.Error);
                     return;
                 }
-                var names = project.Animations.GroupBy(reference =>
-                    Path.GetFileName(reference.AssetPath), StringComparer.OrdinalIgnoreCase)
-                    .ToDictionary(group => group.Key, group => group.Count(), StringComparer.OrdinalIgnoreCase);
-                choices = project.Animations.Select(reference => new ActorAnimationChoice(reference,
-                    names[Path.GetFileName(reference.AssetPath)] > 1 ? reference.AssetPath :
-                        Path.GetFileName(reference.AssetPath))).ToArray();
+                choices = GetProjectChoices(project);
                 list.SelectedItem = null;
                 FilterChoices();
             }

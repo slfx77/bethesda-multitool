@@ -116,7 +116,8 @@ public sealed partial class SingleFileTab
         NpcBrowserPlaceholder.Visibility = Visibility.Collapsed;
         NpcBrowserContent.Visibility = Visibility.Visible;
         NpcBrowserProgressBar.Visibility = Visibility.Collapsed;
-        RuntimeLocalization.Set(NpcBrowserStatusText, TextBlock.TextProperty, "ActorDetails_NoMeshes");
+        RuntimeLocalization.Set(NpcBrowserStatusText, TextBlock.TextProperty, _session.FileType == AnalysisFileType.Minidump
+            ? "ActorDetails_DumpPreviewNeedsBuild" : "ActorDetails_NoMeshes");
     }
 
     /// <summary>Refreshes source-bound rows and reuses the applied seed when an explicit level changes.</summary>

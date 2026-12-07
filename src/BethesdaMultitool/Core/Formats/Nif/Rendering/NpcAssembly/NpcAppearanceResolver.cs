@@ -215,6 +215,15 @@ internal sealed class NpcAppearanceResolver
         return _index.Creatures;
     }
 
+    /// <summary>Sets the creature roster of a newly built dump resolver before any viewer consumes it.</summary>
+    internal void UseCapturedCreatures(IReadOnlyList<CreatureRecord> creatures)
+    {
+        var roster = CreatureRecordScanner.FromDump(creatures, _index.Creatures);
+        _index.Creatures.Clear();
+        foreach (var (formId, appearance) in roster)
+            _index.Creatures.Add(formId, appearance);
+    }
+
     public IReadOnlyDictionary<uint, RaceScanEntry> GetAllRaces()
     {
         return _index.Races;

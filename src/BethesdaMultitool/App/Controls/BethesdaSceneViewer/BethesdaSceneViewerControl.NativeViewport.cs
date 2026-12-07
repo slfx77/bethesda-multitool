@@ -10,6 +10,8 @@ public sealed partial class BethesdaSceneViewerControl
     private bool _inputEventsAttached;
     private long _nativeFrameTimestamp;
 
+    internal bool IsActorBrowserPreview { get; set; }
+
     // Borrowed aliases preserve all existing camera/input/capture code. The shared host exclusively
     // owns the panel, its graphics lease and surface; these properties never independently dispose them.
     private SwapChainPanel RenderPanel => Viewport.Panel;

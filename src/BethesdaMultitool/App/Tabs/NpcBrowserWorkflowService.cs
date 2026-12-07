@@ -6,6 +6,7 @@ using BethesdaMultitool.CLI;
 using BethesdaMultitool.Core.Diagnostics;
 using BethesdaMultitool.Core.Formats.Esm.Runtime;
 using BethesdaMultitool.Core.Formats.Esm.Records;
+using BethesdaMultitool.Core.Formats.Esm.Models;
 using BethesdaMultitool.Core.Formats.Nif.Rendering;
 using BethesdaMultitool.Core.Formats.Nif.Rendering.Npc;
 using BethesdaMultitool.Core.Formats.Nif.Rendering.NpcAssembly;
@@ -18,51 +19,6 @@ namespace BethesdaMultitool;
 internal static class NpcBrowserWorkflowService
 {
     private static readonly Logger Log = Logger.Instance;
-
-    internal static Task<BsaDiscoveryResult> DiscoverBsaPathsAsync(
-        string esmPath,
-        string? configuredDataDirectory,
-        IProgress<NpcBrowserLoadProgress>? progress = null,
-        CancellationToken cancellationToken = default)
-    {
-        return Task.Run(() =>
-        {
-            progress?.Report(new NpcBrowserLoadProgress(
-                NpcBrowserLoadStage.DiscoveringArchives,
-                "Detecting archives..."));
-            var timer = Stopwatch.StartNew();
-            try
-            {
-                cancellationToken.ThrowIfCancellationRequested();
-                var result = configuredDataDirectory != null
-                    ? BsaDiscovery.Discover(Path.Combine(configuredDataDirectory, Path.GetFileName(esmPath)))
-                    : BsaDiscovery.Discover(esmPath);
-                timer.Stop();
-                var detail =
-                    $"meshArchives={result.MeshesBsaPaths.Length} textureArchives={result.TexturesBsaPaths.Length}";
-                Log.Info(
-                    "NPC Browser load stage={0} elapsed={1:N2} ms {2}.",
-                    NpcBrowserLoadStage.DiscoveringArchives,
-                    timer.Elapsed.TotalMilliseconds,
-                    detail);
-                progress?.Report(new NpcBrowserLoadProgress(
-                    NpcBrowserLoadStage.DiscoveringArchives,
-                    "Detecting archives...",
-                    timer.Elapsed,
-                    detail));
-                return result;
-            }
-            catch
-            {
-                timer.Stop();
-                Log.Info(
-                    "NPC Browser load stage={0} outcome=failed elapsed={1:N2} ms.",
-                    NpcBrowserLoadStage.DiscoveringArchives,
-                    timer.Elapsed.TotalMilliseconds);
-                throw;
-            }
-        }, cancellationToken);
-    }
 
     internal static Task<NpcBrowserService?> CreateFromEsmAsync(
         string esmPath,
@@ -169,46 +125,37 @@ internal static class NpcBrowserWorkflowService
     }
 
     internal static Task<NpcBrowserService?> CreateFromDmpAsync(
-        string dataDirectory,
+        string esmFile,
         MemoryMappedViewAccessor accessor,
         long fileSize,
         MinidumpInfo minidumpInfo,
         EsmRecordScanResult scanResult,
-        BsaDiscoveryResult bsaPaths)
+        RecordCollection captured,
+        BsaDiscoveryResult bsaPaths,
+        EsmRecordScanResult? masterScan,
+        IProgress<NpcBrowserLoadProgress> progress,
+        CancellationToken cancellationToken)
     {
         return Task.Run(() =>
         {
-            var esmFile = DiscoverEsmFile(dataDirectory);
-            if (esmFile == null)
+            var strings = Core.Formats.Esm.Localization.LocalizedStringTables.TryLoad(esmFile);
+            NpcAppearanceResolver resolver;
+            if (masterScan is { MainRecords.Count: > 0 })
             {
-                return null;
+                using var mapping = MemoryMappedFile.CreateFromFile(esmFile, FileMode.Open, null, 0, MemoryMappedFileAccess.Read);
+                using var view = mapping.CreateViewAccessor(0, 0, MemoryMappedFileAccess.Read);
+                resolver = NpcAppearanceResolver.Build(new MmfMemoryAccessor(view), view.Capacity, masterScan.MainRecords,
+                    masterScan.BigEndianRecords > 0, masterScan.Game, cancellationToken: cancellationToken, localizedStrings: strings);
             }
-
-            var esmData = File.ReadAllBytes(esmFile);
-            var esmBigEndian = NpcBrowserService.DetectEsmBigEndian(esmData);
-
-            return NpcBrowserService.TryCreateFromDmp(
-                accessor,
-                fileSize,
-                minidumpInfo,
-                scanResult,
-                esmData,
-                esmBigEndian,
-                esmFile,
-                bsaPaths);
-        });
-    }
-
-    internal static string? DiscoverEsmFile(string dataDir)
-    {
-        var preferred = Path.Combine(dataDir, "FalloutNV.esm");
-        if (File.Exists(preferred))
-        {
-            return preferred;
-        }
-
-        var esmFiles = Directory.GetFiles(dataDir, "*.esm");
-        return esmFiles.Length > 0 ? esmFiles[0] : null;
+            else
+            {
+                var bytes = File.ReadAllBytes(esmFile);
+                resolver = NpcAppearanceResolver.Build(bytes, NpcBrowserService.DetectEsmBigEndian(bytes),
+                    timingSink: null, cancellationToken, strings);
+            }
+            return NpcBrowserService.TryCreateFromDmp(accessor, fileSize, minidumpInfo, scanResult, captured,
+                resolver, esmFile, bsaPaths, progress, cancellationToken);
+        }, cancellationToken);
     }
 
     internal static string BuildDetailText(NpcListItem npc)

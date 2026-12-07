@@ -139,12 +139,19 @@ internal static class NpcCompositionPlanner
         var cacheKey = BuildSkeletonCacheKey(npc.SkeletonNifPath, options, bodyPoseKfPath);
         if (!caches.SkeletonPlans.TryGetValue(cacheKey, out var cached))
         {
+            using var reads = meshArchives.Selection.CaptureReads();
             cached = LoadSkeletonPlan(
                 npc.SkeletonNifPath,
                 meshArchives,
                 options.BindPose || npc.Game == BethesdaGame.Skyrim,
                 bodyPoseKfPath);
+            if (cached is not null) cached = cached with { SourceReads = reads.Receipts };
             caches.SkeletonPlans[cacheKey] = cached;
+        }
+        else if (cached is not null)
+        {
+            // The deferred idle scene reuses these bones. Its catalog must validate the same physical skeleton.
+            meshArchives.Selection.ObserveCached(cached.SourceReads);
         }
 
         if (cached == null)

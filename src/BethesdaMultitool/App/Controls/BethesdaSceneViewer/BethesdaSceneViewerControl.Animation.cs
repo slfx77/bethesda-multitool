@@ -133,14 +133,16 @@ public sealed partial class BethesdaSceneViewerControl
             AnimationPlayPauseButton.IsEnabled = hasClips && session?.SelectedAnimationClipIndex >= 0;
             AnimationLoopButton.IsEnabled = AnimationPlayPauseButton.IsEnabled;
             AnimationLoopButton.IsChecked = session?.IsAnimationLooping ?? true;
-            AnimationClipComboBox.IsEnabled = hasClips;
+            SynchronizeAnimationChoices(clipNames ?? Array.Empty<string>());
+            AnimationClipComboBox.IsEnabled = canLoadAnimation && !_animationKfLoadInProgress &&
+                AnimationClipComboBox.Items.Count != 0;
+            AnimationClipComboBox.SelectedIndex = session?.SelectedAnimationClipIndex ?? -1;
             AnimationTimeline.IsEnabled = hasClips && session?.CanSeekAnimation == true;
             AnimationLoadStatusText.Text = _animationLoadStatus ??
                 (session?.AnimationStatusResourceKey is { } statusKey ? Strings.Get(statusKey)
                     : hasClips ? string.Empty : Strings.Get("Viewer_NoAnimationLoaded"));
             if (!hasClips || session is null || clipNames is null)
             {
-                AnimationClipComboBox.ItemsSource = null;
                 AnimationTimeline.Maximum = 1d;
                 AnimationTimeline.Value = 0d;
                 AnimationTimeText.Text = "0.00 / 0.00 s";
@@ -149,17 +151,7 @@ public sealed partial class BethesdaSceneViewerControl
                 return;
             }
 
-            if (!ItemsMatch(AnimationClipComboBox, clipNames))
-            {
-                AnimationClipComboBox.ItemsSource = clipNames;
-            }
-
-            AnimationClipComboBox.SelectedIndex = session.SelectedAnimationClipIndex;
-            var duration = MathF.Max(session.AnimationDurationSeconds, 0f);
-            var time = Math.Clamp(session.AnimationTimeSeconds, 0f, duration);
-            AnimationTimeline.Maximum = Math.Max(duration, 0.001f);
-            AnimationTimeline.Value = time;
-            AnimationTimeText.Text = $"{time:0.00} / {duration:0.00} s";
+            UpdateAnimationTimeUi(session);
             _isAnimationPlaying = session.IsAnimationPlaying;
             UpdateAnimationPlayPauseVisual();
         }
@@ -422,14 +414,31 @@ public sealed partial class BethesdaSceneViewerControl
             return;
         }
 
-        if (_lastAnimationUiTimestamp != 0 &&
-            Stopwatch.GetElapsedTime(_lastAnimationUiTimestamp, now) < TimeSpan.FromMilliseconds(100))
+        // A non-looping clip can stop itself on its last frame. Show its final time and Play button immediately.
+        if (_isAnimationPlaying != session.IsAnimationPlaying)
+        {
+            SynchronizeAnimationControls();
+            return;
+        }
+        if (!session.IsAnimationPlaying || (_lastAnimationUiTimestamp != 0 &&
+            Stopwatch.GetElapsedTime(_lastAnimationUiTimestamp, now) < TimeSpan.FromMilliseconds(100)))
         {
             return;
         }
 
         _lastAnimationUiTimestamp = now;
-        SynchronizeAnimationControls();
+        _synchronizingAnimationControls = true;
+        try { UpdateAnimationTimeUi(session); }
+        finally { _synchronizingAnimationControls = false; }
+    }
+
+    private void UpdateAnimationTimeUi(IBethesdaSceneViewerRenderSession12 session)
+    {
+        var duration = MathF.Max(session.AnimationDurationSeconds, 0f);
+        var time = Math.Clamp(session.AnimationTimeSeconds, 0f, duration);
+        AnimationTimeline.Maximum = Math.Max(duration, 0.001f);
+        AnimationTimeline.Value = time;
+        AnimationTimeText.Text = $"{time:0.00} / {duration:0.00} s";
     }
 
     private void AnimationPlayPauseButton_Click(object sender, RoutedEventArgs e)
@@ -454,7 +463,7 @@ public sealed partial class BethesdaSceneViewerControl
         InvalidateViewport();
     }
 
-    private void AnimationClipComboBox_SelectionChanged(
+    private async void AnimationClipComboBox_SelectionChanged(
         object sender,
         SelectionChangedEventArgs e)
     {
@@ -462,6 +471,19 @@ public sealed partial class BethesdaSceneViewerControl
             _renderSession is null ||
             AnimationClipComboBox.SelectedIndex < 0)
         {
+            return;
+        }
+
+        var catalogIndex = AnimationClipComboBox.SelectedIndex - (_comboClipNames?.Count ?? 0);
+        if (_scene is { } scene && (uint)catalogIndex < (uint)_inlineChoices.Length)
+        {
+            await PlayCatalogChoiceAsync(scene, _inlineChoices[catalogIndex]);
+            return;
+        }
+        var projectIndex = catalogIndex - _inlineChoices.Length;
+        if (_scene is { } actor && (uint)projectIndex < (uint)_actorProjectClips.Length && ActorProjectClipLoader is { } load)
+        {
+            await load(actor, _actorProjectClips[projectIndex]);
             return;
         }
 
@@ -495,23 +517,4 @@ public sealed partial class BethesdaSceneViewerControl
         InvalidateViewport();
     }
 
-    private static bool ItemsMatch(
-        ComboBox comboBox,
-        IReadOnlyList<string> clipNames)
-    {
-        if (comboBox.Items.Count != clipNames.Count)
-        {
-            return false;
-        }
-
-        for (var index = 0; index < clipNames.Count; index++)
-        {
-            if (!string.Equals(comboBox.Items[index]?.ToString(), clipNames[index], StringComparison.Ordinal))
-            {
-                return false;
-            }
-        }
-
-        return true;
-    }
 }

@@ -29,7 +29,8 @@ public sealed partial class BethesdaSceneViewerControl
         }
 
         /// <summary>Preserves animation and backend streaming requests for continuous frames.</summary>
-        public bool RequiresContinuousFrames => owner._isAnimationPlaying || owner._renderSession?.RequiresContinuousFrames == true;
+        public bool RequiresContinuousFrames => owner._isAnimationPlaying || owner._renderSession?.RequiresContinuousFrames == true
+            || (owner.IsActorBrowserPreview && owner._scene is not null && !owner._hasPresentedFrame);
         /// <summary>Notifies the shared scheduler when mapped readiness changes.</summary>
         public event EventHandler? StateChanged;
         /// <summary>Publishes a state transition only after the owning control updates its state tuple.</summary>
@@ -57,7 +58,10 @@ public sealed partial class BethesdaSceneViewerControl
             owner._nativeFrameTimestamp = frame.Timestamp;
             try
             {
-                owner.RenderNativeFrame(graphics, nativeSurface.Surface, session, scene, frame.DeltaSeconds);
+                var presentFrame = !owner.IsActorBrowserPreview || session.AppearanceTexturesSettled;
+                owner.RenderNativeFrame(graphics, nativeSurface.Surface, session, scene,
+                    presentFrame ? frame.DeltaSeconds : 0f, presentFrame);
+                if (!presentFrame) return false;
             }
             catch (Exception error) when (owner.TryRejectSceneReplacement("The replacement scene could not be presented.", error))
             {
@@ -65,7 +69,7 @@ public sealed partial class BethesdaSceneViewerControl
                 // the accepted owner only after command recording/submission has unwound.
                 return false;
             }
-            return true; // RenderNativeFrame returns normally only after the actual successful Present.
+            return true;
         }
 
         /// <summary>Retires the backend while retaining its exact identity if dependent disposal requires retry.</summary>

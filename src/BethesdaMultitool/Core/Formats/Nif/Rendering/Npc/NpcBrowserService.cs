@@ -67,9 +67,11 @@ internal sealed partial class NpcBrowserService : IDisposable
     private RetiredResourceDisposal? _retiredResources;
     private readonly AssetDependencyCache _actorMeshDependencies = new();
     private readonly AssetDependencyCache _actorTextureDependencies = new();
+    // World rendering asks for these admission keys on every frame. Meshes and textures share
+    // the bounded stat-probe lifetime used by other placed models; actual reads still revalidate.
     internal string GetAssetCacheIdentity(string key) =>
-        _actorMeshDependencies.Qualify(_meshArchives.Selection, key, "meshes/__actor_dependencies__.nif") +
-        _actorTextureDependencies.Qualify(_textureResolver.AssetSelection, key, "textures/__actor_dependencies__.dds");
+        _actorMeshDependencies.Qualify(_meshArchives.Selection, key, "meshes/__actor_dependencies__.nif", AssetProbeFreshness.Recent) +
+        _actorTextureDependencies.Qualify(_textureResolver.AssetSelection, key, "textures/__actor_dependencies__.dds", AssetProbeFreshness.Recent);
     internal void RememberActorAssets(string key, IReadOnlyList<AssetSelectionReceipt> receipts)
     {
         _actorMeshDependencies.Remember(key, receipts.Where(r => r.PlanIdentity == _meshArchives.Selection.Plan.Identity).ToArray());
@@ -288,7 +290,8 @@ internal sealed partial class NpcBrowserService : IDisposable
         string recordSource,
         CancellationToken cancellationToken,
         OriginalSkyrimWeaponAdjustmentMultiplierResolution? originalSkyrimMultiplier = null,
-        Func<MorrowindActorSource>? morrowindFactory = null)
+        Func<MorrowindActorSource>? morrowindFactory = null,
+        Dictionary<uint, NpcAppearance>? dmpAppearances = null)
     {
         var totalTimer = Stopwatch.StartNew();
         Log.Info(
@@ -343,7 +346,7 @@ internal sealed partial class NpcBrowserService : IDisposable
                 meshArchives,
                 textureResolver,
                 (bsaPaths.TexturePlan?.Mounts.Select(m => m.Path) ?? bsaPaths.TexturesBsaPaths).ToArray(),
-                Path.GetFileName(esmPath), originalSkyrimMultiplier: originalSkyrimMultiplier,
+                Path.GetFileName(esmPath), dmpAppearances: dmpAppearances, originalSkyrimMultiplier: originalSkyrimMultiplier,
                 morrowind: morrowindFactory?.Invoke());
             textureResolver = null;
 
@@ -445,22 +448,21 @@ internal sealed partial class NpcBrowserService : IDisposable
         long fileSize,
         MinidumpInfo minidumpInfo,
         EsmRecordScanResult scanResult,
-        byte[] esmData,
-        bool esmBigEndian,
+        RecordCollection captured,
+        NpcAppearanceResolver resolver,
         string esmPath,
-        BsaDiscoveryResult bsaPaths)
+        BsaDiscoveryResult bsaPaths,
+        IProgress<NpcBrowserLoadProgress> progress,
+        CancellationToken cancellationToken)
     {
         if (!bsaPaths.HasMeshes)
         {
             return null;
         }
 
-        var resolver = NpcAppearanceResolver.Build(esmData, esmBigEndian);
+        cancellationToken.ThrowIfCancellationRequested();
         resolver.DescribeSingleSource(esmPath);
-        var meshArchives = MeshArchiveSet.Open(
-            bsaPaths.MeshesBsaPaths[0],
-            bsaPaths.MeshesBsaPaths.Length > 1 ? bsaPaths.MeshesBsaPaths[1..] : null);
-        var textureResolver = new NifTextureResolver(bsaPaths.TexturesBsaPaths);
+        resolver.UseCapturedCreatures(captured.Creatures);
         var pluginName = Path.GetFileName(esmPath);
 
         // Get NPC_ entries from DMP runtime hash table (FormType 0x2A = NPC_)
@@ -468,62 +470,47 @@ internal sealed partial class NpcBrowserService : IDisposable
             .Where(e => e.FormType == 0x2A)
             .ToList();
 
-        // Resolve all NPC appearances from DMP
         var dmpAppearances = new Dictionary<uint, NpcAppearance>();
-        if (npcEntries.Count == 0)
+        var parsed = captured.Npcs.ToLookup(npc => npc.FormId);
+        RuntimeStructReader? structReader = null;
+        foreach (var entry in npcEntries)
         {
-            Log.Warn(
-                "No NPC_ entries found in DMP runtime hash table; companion-ESM creatures remain available");
-        }
-        else
-        {
-            Log.Info("Found {0} NPC_ entries in DMP, resolving appearances...", npcEntries.Count);
+            cancellationToken.ThrowIfCancellationRequested();
+            if (entry.TesFormOffset is not { } offset || dmpAppearances.ContainsKey(entry.FormId)) continue;
 
-            // Runtime data remains authoritative for the DMP NPC tab. The companion ESM is used
-            // only for actor families that the runtime appearance path does not currently decode.
-            var structReader = RuntimeStructReader.CreateWithAutoDetect(
-                accessor,
-                fileSize,
-                minidumpInfo,
-                scanResult.RuntimeRefrFormEntries,
-                npcEntries);
-
-            foreach (var entry in npcEntries)
+            // Reuse an already decoded runtime struct. Only probe memory again when the parser
+            // retained a carved NPC_ at another offset or did not recover this actor.
+            var npc = parsed[entry.FormId].FirstOrDefault(record => record.Offset == offset);
+            if (npc is null)
             {
-                var npcRecord = structReader.ReadRuntimeNpc(entry);
-                if (npcRecord == null)
-                {
-                    continue;
-                }
-
-                var appearance = resolver.ResolveFromDmpRecord(npcRecord, pluginName);
-                if (appearance != null)
-                {
-                    dmpAppearances.TryAdd(appearance.NpcFormId, appearance);
-                }
+                structReader ??= RuntimeStructReader.CreateWithAutoDetect(accessor, fileSize, minidumpInfo,
+                    scanResult.RuntimeRefrFormEntries, npcEntries);
+                npc = structReader.ReadRuntimeNpc(entry);
             }
+            if (npc is not null)
+                dmpAppearances.Add(entry.FormId, resolver.ResolveFromDmpRecord(npc, pluginName));
+        }
+
+        foreach (var npc in captured.Npcs)
+        {
+            cancellationToken.ThrowIfCancellationRequested();
+            if (!dmpAppearances.ContainsKey(npc.FormId))
+                dmpAppearances.Add(npc.FormId, resolver.ResolveFromDmpRecord(npc, pluginName));
         }
 
         if (dmpAppearances.Count == 0 && resolver.CreatureCount == 0)
         {
-            Log.Warn("No runtime NPC appearances or companion-ESM creatures could be resolved for DMP browsing");
-            meshArchives.Dispose();
-            textureResolver.Dispose();
+            Log.Warn("No captured actors could be resolved for DMP browsing");
             return null;
         }
 
         Log.Info(
-            "Resolved {0} runtime NPC appearances and {1} companion-ESM creatures for DMP browsing",
+            "Resolved {0} captured NPC appearances and {1} captured creatures for DMP browsing",
             dmpAppearances.Count,
             resolver.CreatureCount);
 
-        return new NpcBrowserService(
-            resolver,
-            meshArchives,
-            textureResolver,
-            bsaPaths.TexturesBsaPaths,
-            pluginName,
-            dmpAppearances);
+        return TryCreateCore(() => resolver, esmPath, bsaPaths, progress, "capture-with-master",
+            cancellationToken, dmpAppearances: dmpAppearances);
     }
 
     /// <summary>
@@ -1627,9 +1614,7 @@ internal sealed partial class NpcBrowserService : IDisposable
     }
 
     /// <summary>
-    ///     Builds the DMP browser's hybrid actor list. Runtime appearances remain authoritative
-    ///     for NPCs, while creatures come from the companion ESM used by the existing creature
-    ///     composition path.
+    ///     Lists recovered actors. Creature models can use same-ID definitions from the selected build.
     /// </summary>
     internal static List<NpcListItem> BuildDmpActorList(
         IReadOnlyDictionary<uint, NpcAppearance> dmpAppearances,

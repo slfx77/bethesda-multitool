@@ -2,6 +2,7 @@ using System.Text;
 using BethesdaMultitool.Core.Formats.Esm.Conversion.Models;
 using BethesdaMultitool.Core.Formats.Esm.Conversion.Processing;
 using BethesdaMultitool.Core.Formats.Esm.Models;
+using BethesdaMultitool.Core.Formats.Esm.Models.Records.Character;
 using BethesdaMultitool.Core.Utils;
 
 namespace BethesdaMultitool.Core.Formats.Nif.Rendering.Npc.Appearance.Scanning;
@@ -12,6 +13,30 @@ namespace BethesdaMultitool.Core.Formats.Nif.Rendering.Npc.Appearance.Scanning;
 /// </summary>
 internal static class CreatureRecordScanner
 {
+    /// <summary>Composes preview inputs for the dump's creatures using same-ID master art for missing fields.</summary>
+    internal static Dictionary<uint, CreatureScanEntry> FromDump(
+        IReadOnlyList<CreatureRecord> creatures, IReadOnlyDictionary<uint, CreatureScanEntry> master)
+    {
+        var captured = new Dictionary<uint, CreatureScanEntry>(creatures.Count);
+        foreach (var creature in creatures)
+        {
+            master.TryGetValue(creature.FormId, out var donor);
+            captured.TryAdd(creature.FormId, new CreatureScanEntry(
+                creature.EditorId ?? donor?.EditorId, creature.FullName ?? donor?.FullName,
+                creature.ModelPath ?? donor?.SkeletonPath,
+                creature.ModelFilesRaw is { } models ? ParseNullSeparatedStrings(models) : donor?.BodyModelPaths,
+                creature.AnimationFilesRaw is { } animations ? ParseNullSeparatedStrings(animations) : donor?.AnimationPaths,
+                creature.Inventory, creature.CreatureType)
+            {
+                CombatStyleFormId = creature.CombatStyleFormId,
+                CombatSkill = creature.CombatSkill,
+                Strength = creature.Attributes is { Length: > 0 } attributes ? attributes[0] : null,
+                AssetOwner = BethesdaMultitool.Core.Assets.AssetRecordOwner.Unavailable("CREA", creature.FormId)
+            });
+        }
+        return captured;
+    }
+
     internal static CreatureScanEntry? Process(
         byte[] esmData,
         bool bigEndian,
