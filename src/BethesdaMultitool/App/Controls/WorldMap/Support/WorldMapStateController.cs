@@ -16,7 +16,6 @@ internal sealed class WorldMapStateController
     private List<CellRecord>? _unlinkedCells;
 
     public WorldMapControl.ViewMode Mode { get; private set; } = WorldMapControl.ViewMode.WorldOverview;
-    public WorldMapControl.BrowserMode ActiveBrowser { get; private set; } = WorldMapControl.BrowserMode.None;
     public WorldspaceRecord? SelectedWorldspace { get; private set; }
     public CellRecord? SelectedCell { get; private set; }
     public PlacedReference? SelectedObject { get; private set; }
@@ -84,26 +83,12 @@ internal sealed class WorldMapStateController
         SelectedObject = obj;
     }
 
-    /// <summary>Enters cell-browser mode for the given browser kind, clearing worldspace and cell selection.</summary>
-    public void EnterBrowser(WorldMapControl.BrowserMode browser)
-    {
-        SelectedWorldspace = null;
-        _unlinkedCells = null;
-        _overviewIndex = null;
-        Mode = WorldMapControl.ViewMode.CellBrowser;
-        ActiveBrowser = browser;
-        SelectedCell = null;
-        SelectedObject = null;
-        FilteredMarkers = [];
-    }
-
     /// <summary>Switches to cell-detail mode focused on the given cell.</summary>
     public void NavigateToCell(CellRecord cell)
     {
         SelectedCell = cell;
         SelectedObject = null;
         Mode = WorldMapControl.ViewMode.CellDetail;
-        ActiveBrowser = WorldMapControl.BrowserMode.None;
     }
 
     /// <summary>Returns to worldspace-overview mode, leaving the active worldspace selection intact.</summary>
@@ -173,7 +158,6 @@ internal sealed class WorldMapStateController
     {
         return new WorldMapControl.WorldNavState(
             Mode,
-            ActiveBrowser,
             worldspaceComboIndex,
             SelectedCell?.FormId);
     }
@@ -189,7 +173,6 @@ internal sealed class WorldMapStateController
     private void EnterWorldOverview()
     {
         Mode = WorldMapControl.ViewMode.WorldOverview;
-        ActiveBrowser = WorldMapControl.BrowserMode.None;
     }
 }
 

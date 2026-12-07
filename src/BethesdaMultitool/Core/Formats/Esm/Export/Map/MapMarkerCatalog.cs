@@ -12,6 +12,10 @@ namespace BethesdaMultitool.Core.Formats.Esm.Export.Map;
 public sealed record MapMarkerEntry(int RawValue, string DisplayName, string IconKey, MapMarkerFallback Fallback)
 {
     internal string? MovieSymbol { get; init; }
+
+    // Missing and unrecognized New Vegas types share the generic square while keeping their inspection labels.
+    internal int BitmapKey(BethesdaGame game) =>
+        game == BethesdaGame.FalloutNewVegas && IconKey.Length == 0 ? (int)MapMarkerType.None : RawValue;
 }
 
 /// <summary>Segoe MDL2 glyph + RGB used to draw the marker dot when an icon set has no art.</summary>

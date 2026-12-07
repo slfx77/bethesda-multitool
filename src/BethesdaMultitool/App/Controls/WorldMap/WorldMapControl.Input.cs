@@ -28,6 +28,13 @@ public sealed partial class WorldMapControl
 
     private void MapCanvas_KeyDown(object sender, Microsoft.UI.Xaml.Input.KeyRoutedEventArgs e)
     {
+        if (e.Key == Windows.System.VirtualKey.Escape)
+        {
+            SelectObject(null);
+            InspectionContextChanged?.Invoke(this, EventArgs.Empty);
+            e.Handled = true;
+            return;
+        }
         if (e.Key is Windows.System.VirtualKey.W or Windows.System.VirtualKey.A
             or Windows.System.VirtualKey.S or Windows.System.VirtualKey.D)
         {
@@ -231,6 +238,10 @@ public sealed partial class WorldMapControl
                     InspectCell?.Invoke(this, result.Cell!);
                     MapCanvas.Invalidate();
                     break;
+                default:
+                    SelectObject(null);
+                    InspectionContextChanged?.Invoke(this, EventArgs.Empty);
+                    break;
             }
         }
 
@@ -293,7 +304,7 @@ public sealed partial class WorldMapControl
     /// </summary>
     private void UpdateZoomButtons()
     {
-        var onCanvas = _data is not null && _state.Mode != ViewMode.CellBrowser;
+        var onCanvas = _data is not null && !PickerVisible;
         ZoomInButton.IsEnabled = onCanvas;
         ZoomOutButton.IsEnabled = onCanvas;
     }

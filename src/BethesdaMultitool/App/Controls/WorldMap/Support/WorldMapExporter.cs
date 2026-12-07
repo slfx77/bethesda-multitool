@@ -487,7 +487,7 @@ internal static class WorldMapExporter
         // map). Mirrors the live map's height-normalized, aspect-preserved, per-game-scaled blit.
         var entry = MapMarkerCatalog.Resolve(game, (int?)marker.MarkerType);
 
-        if (markerIconBitmaps?.TryGetValue(entry.RawValue, out var icon) == true)
+        if (markerIconBitmaps?.TryGetValue(entry.BitmapKey(game), out var icon) == true)
         {
             float sw = icon.SizeInPixels.Width;
             float sh = icon.SizeInPixels.Height;

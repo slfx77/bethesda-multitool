@@ -37,7 +37,8 @@ public sealed partial class WorldMapControl
         {
             var entry = MapMarkerCatalog.Resolve(_data.Game, (int?)marker.MarkerType);
             var iconAspect = 1f;
-            if (icons?.TryGetValue(entry.RawValue, out var icon) == true && icon.SizeInPixels.Height > 0)
+            var icon = icons?.GetValueOrDefault(entry.BitmapKey(_data.Game));
+            if (icon is not null && icon.SizeInPixels.Height > 0)
             {
                 iconAspect = (float)icon.SizeInPixels.Width / (float)icon.SizeInPixels.Height;
             }
@@ -45,7 +46,7 @@ public sealed partial class WorldMapControl
             var bounds = MapMarkerAutomationLayout.ResolveCanvasBounds(
                 marker.X, marker.Y, _zoom, _panOffset,
                 (float)MapCanvas.ActualWidth, (float)MapCanvas.ActualHeight,
-                metrics, iconAspect, hasIcon: icons?.ContainsKey(entry.RawValue) == true);
+                metrics, iconAspect, hasIcon: icon is not null);
             if (bounds is not { } visibleBounds)
             {
                 continue;

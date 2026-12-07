@@ -55,10 +55,10 @@
               <ColumnDefinition Width="Auto" />
             </Grid.ColumnDefinitions>
             <TextBlock Grid.Column="0" FontSize="11"
-                       Text="{Binding EditorId}" TextTrimming="CharacterEllipsis" />
+                       Text="{Binding EditorId}" TextTrimming="CharacterEllipsis" ToolTipService.ToolTip="{Binding EditorId}" />
             <TextBlock Grid.Column="1" FontSize="11"
                        Foreground="{ThemeResource TextFillColorSecondaryBrush}"
-                       Text="{Binding DisplayName}" TextTrimming="CharacterEllipsis" />
+                       Text="{Binding DisplayName}" TextTrimming="CharacterEllipsis" ToolTipService.ToolTip="{Binding DisplayName}" />
             <TextBlock Grid.Column="2" FontSize="11" FontFamily="Consolas"
                        Foreground="{ThemeResource TextFillColorSecondaryBrush}"
                        Text="{Binding CellCountLabel}" />

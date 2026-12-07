@@ -470,7 +470,7 @@ internal static class WorldMapOverviewRenderer
             // Right-edge half-width of whatever we draw, so the label clears the marker art regardless
             // of per-game icon dimensions (Skyrim's tall holds vs FNV's square icons vs a fallback dot).
             float markerHalfWidth;
-            if (markers.Icons is not null && markers.Icons.TryGetValue(entry.RawValue, out var icon))
+            if (markers.Icons is not null && markers.Icons.TryGetValue(entry.BitmapKey(markers.Game), out var icon))
             {
                 // Monochrome icons arrive tinted to the color scheme. Blit the bitmap at the profile's
                 // icon height, preserving its aspect ratio and registered center.
@@ -791,7 +791,7 @@ internal static class WorldMapOverviewRenderer
             var entry = MapMarkerCatalog.Resolve(markers.Game, (int?)obj.MarkerType);
             var visualHeight = metrics.VisualDiameterPixels;
             var visualWidth = visualHeight;
-            if (markers.Icons?.TryGetValue(entry.RawValue, out var icon) == true && icon.SizeInPixels.Height > 0)
+            if (markers.Icons?.TryGetValue(entry.BitmapKey(markers.Game), out var icon) == true && icon.SizeInPixels.Height > 0)
             {
                 visualHeight = metrics.IconHeightPixels;
                 visualWidth = visualHeight * (float)icon.SizeInPixels.Width / (float)icon.SizeInPixels.Height;

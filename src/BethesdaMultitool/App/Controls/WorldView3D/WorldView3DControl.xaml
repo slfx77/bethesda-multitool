@@ -16,19 +16,11 @@
     <!-- Toolbar — mirrors WorldMapControl's worldspace picker. -->
     <toolkit:WrapPanel Grid.Row="0" Margin="0,0,0,8" Orientation="Horizontal"
                        HorizontalSpacing="8" VerticalSpacing="8">
-      <!-- The selected entry is trimmed to the box, and the box's tooltip is the whole entry (as WorldMapControl). -->
-      <ComboBox x:Name="WorldspaceComboBox" MinWidth="220" MaxWidth="240"
-                VerticalAlignment="Center"
-                SelectionChanged="WorldspaceComboBox_SelectionChanged"
+      <!-- Internal selection for loaded data, navigation and profiling. The searchable Worldspaces
+           button is the one user-facing picker. -->
+      <ComboBox x:Name="WorldspaceComboBox" Visibility="Collapsed" IsTabStop="False"
                 AutomationProperties.Name="Worldspace"
-                PlaceholderText="Select Worldspace"
-                ToolTipService.ToolTip="{x:Bind WorldspaceComboBox.SelectedItem, Mode=OneWay}">
-        <ComboBox.ItemTemplate>
-          <DataTemplate>
-            <TextBlock Text="{Binding}" TextWrapping="NoWrap" TextTrimming="CharacterEllipsis" />
-          </DataTemplate>
-        </ComboBox.ItemTemplate>
-      </ComboBox>
+                SelectionChanged="WorldspaceComboBox_SelectionChanged" />
       <Button x:Name="WorldspacesButton" Content="Worldspaces" IsEnabled="False"
               Click="WorldspacesButton_Click"
               ToolTipService.ToolTip="Search every worldspace by editor ID or name" />
