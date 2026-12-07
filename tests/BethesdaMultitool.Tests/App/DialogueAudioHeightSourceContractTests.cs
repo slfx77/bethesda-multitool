@@ -37,6 +37,40 @@ public sealed class DialogueAudioHeightSourceContractTests
             "_playbackScroller.MaxHeight = hostBoundsHeight ? double.PositiveInfinity : StackedMaxHeight;", bound);
     }
 
+    /// <summary>The classic expander takes its top anchor before loading and releases it on every response reset.</summary>
+    [Fact]
+    public void TheClassicAnchorFollowsTheSelectedLine()
+    {
+        var control = SourceContract.ReadAppSource("DialogueAudioControl.cs");
+        var reset = SourceContract.Extract(control, "internal void ResetResponse()", "internal async Task ShowPictureLineAsync(");
+        SourceContract.AssertContainsIgnoringWhitespace("SetClassicLineLayout(false);", reset);
+        var picture = SourceContract.Extract(control, "internal async Task ShowPictureLineAsync(", "internal async Task ShowResponseAsync(");
+        SourceContract.AssertOrderIgnoringWhitespace(picture, "ResetResponse();", "SetClassicLineLayout(true);",
+            "await TrackMetadataAsync(() => load(request.Token))");
+        var layout = SourceContract.ReadAppSource("DialogueAudioControl.Layout.cs");
+        var mode = SourceContract.Extract(layout, "private void SetClassicLineLayout(bool classic)", "private void ShowSourceDetails(");
+        SourceContract.AssertOrderIgnoringWhitespace(mode, "if (classic)", "_expander.VerticalAlignment = VerticalAlignment.Top;",
+            "else", "_expander.ClearValue(FrameworkElement.VerticalAlignmentProperty);");
+    }
+
+    /// <summary>A failed first bitmap retires its presenter and exposes its own status before voice preparation.</summary>
+    [Fact]
+    public void AClassicPortraitAndVoiceCanFailIndependently()
+    {
+        var control = SourceContract.ReadAppSource("DialogueAudioControl.cs");
+        var line = SourceContract.Extract(control, "internal async Task ShowPictureLineAsync(",
+            "internal async Task ShowResponseAsync(");
+        var portrait = SourceContract.Extract(line, "_picturePresenter.Set(line.Picture, ReadPicturePosition);",
+            "if (line.Voice.IsEmpty) return;");
+        SourceContract.AssertOrderIgnoringWhitespace(portrait, "catch (Exception pictureError)", "_picturePresenter.Set(null);",
+            "RuntimeLocalization.Set(_speechStatus,", "_speechStatus.Visibility = Visibility.Visible;", "ShowSourceDetails();");
+        Assert.DoesNotContain("return;", portrait, StringComparison.Ordinal);
+        var audio = SourceContract.Extract(line, "await _nativeSession.ReplaceAsync(", "finally");
+        SourceContract.AssertOrderIgnoringWhitespace(audio, "catch (Exception error)", "RuntimeLocalization.SetRaw(_status,",
+            "_status.Visibility = Visibility.Visible;", "ShowSourceDetails();");
+        Assert.DoesNotContain("_picturePresenter.Set(", audio, StringComparison.Ordinal);
+    }
+
     /// <summary>
     ///     The tab sets the bound whenever it moves the speech host: beside the conversation (row 0, a star row) the
     ///     pane bounds the surface; under it (row 1, an Auto row) the surface keeps its own.
