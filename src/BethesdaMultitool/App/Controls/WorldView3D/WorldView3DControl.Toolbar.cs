@@ -79,7 +79,6 @@ public sealed partial class WorldView3DControl
         p.Lighting.WindOverrideChanged += LightingPanel_WindOverrideChanged;
         p.Lighting.WindSpeedChanged += LightingPanel_WindSpeedChanged;
 
-        p.PlacedLightsToggle.Toggled += PlacedLightsToggle_Changed;
         p.ImagespaceComboBox.SelectionChanged += ImagespaceComboBox_SelectionChanged;
 
         // Video expander — the retail screen-effects radio + per-engine-setting toggles.
@@ -126,10 +125,26 @@ public sealed partial class WorldView3DControl
         }
     }
 
-    private void PlacedLightsToggle_Changed(object sender, RoutedEventArgs e)
+    internal void AttachPerformanceControls(PerformanceSettingsCard p)
     {
-        if (_initializing) return;
-        _placedLightsEnabled = SettingsPanel.PlacedLightsToggle.IsOn;
+        void EnablePlacedLights(bool enabled)
+        {
+            p.PlacedLightsToggle.IsEnabled = enabled;
+            p.PlacedLightDistance.IsEnabled = enabled;
+            p.PlacedLightLimit.IsEnabled = enabled;
+        }
+
+        EnablePlacedLights(_showLighting);
+        SettingsPanel.Lighting.LightingToggled += (_, enabled) => EnablePlacedLights(enabled);
+        p.PlacedLightsToggle.Toggled += (_, _) => _placedLightsEnabled = p.PlacedLightsToggle.IsOn;
+        p.PlacedLightDistance.ValueChanged += (_, e) =>
+        {
+            if (double.IsFinite(e.NewValue)) _placedLightDistanceCells = (float)e.NewValue;
+        };
+        p.PlacedLightLimit.ValueChanged += (_, e) =>
+        {
+            if (double.IsFinite(e.NewValue)) _placedLightLimit = (int)e.NewValue;
+        };
     }
 
     private void TonemapRadio_Checked(object sender, RoutedEventArgs e)

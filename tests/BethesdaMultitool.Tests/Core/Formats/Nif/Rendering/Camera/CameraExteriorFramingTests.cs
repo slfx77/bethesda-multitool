@@ -64,6 +64,18 @@ public sealed class CameraExteriorFramingTests
     }
 
     [Fact]
+    public void Ground_handoff_uses_the_crosshair_at_the_destination_elevation()
+    {
+        var camera = new CameraState { Position = new(15f, 300f, 9500f), Pitch = -MathF.PI / 4f };
+        var center = camera.ViewCenterAtHeight(9000f);
+        Assert.InRange(Vector3.Distance(center, new(15f, 800f, 9000f)), 0, 0.001f);
+        var clip = Project(center, camera, camera.GetViewMatrixCameraRelative() * camera.GetProjectionMatrix(Aspect));
+        Assert.InRange(MathF.Abs(clip.Y), 0f, 0.00001f);
+        camera.Pitch = 0f;
+        Assert.Equal(new Vector3(15f, 300f, 9000f), camera.ViewCenterAtHeight(9000f));
+    }
+
+    [Fact]
     public void Framing_preserves_projection_and_clip_settings()
     {
         var camera = new CameraState { FovYRadians = 0.9f, NearPlane = 2f, FarPlane = 123456f };

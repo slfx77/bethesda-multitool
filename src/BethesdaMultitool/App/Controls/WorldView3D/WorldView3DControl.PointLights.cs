@@ -13,26 +13,8 @@ namespace BethesdaMultitool;
 
 public sealed partial class WorldView3DControl
 {
-    /// <summary>
-    ///     Interiors are hard-limited by the per-cell cap alone (no frame-level accumulation runs on
-    ///     that branch), and 16 made dense interiors — the Strip casinos in particular — drop and pop
-    ///     lights as the camera moved. There is no hardware ceiling forcing 16: <c>uPointLights</c> is
-    ///     an unbounded StructuredBuffer at a root SRV and the shader loop bound is a runtime count
-    ///     (<c>scene_lighting.hlsli</c>). 64 is an interim ceiling until the engine-parity light-volume
-    ///     selection work lands (docs/backlog; successor: the decompiled retail light-association
-    ///     oracle under Rendering/Lighting, deliberately unreferenced here until promoted).
-    ///     Invariant: <see cref="MaxPlacedLightsPerFrame" /> &gt;= this, so an interior cell can never
-    ///     exceed the frame budget it bypasses.
-    /// </summary>
-    private const int MaxPlacedLightsPerInteriorCell = PlacedLightFrameBudget.MaxPerInteriorCell;
-
-    /// <summary>
-    ///     Whole-frame ceiling on uploaded emitters. The per-cell cap alone bounds nothing outdoors:
-    ///     the gather runs per visible cell, so a dense exterior would upload 16 × visibleCells into
-    ///     an unbounded shader <c>[loop]</c> that every terrain and reference pixel walks. Selection
-    ///     is nearest-to-camera, which is the only ordering that degrades gracefully.
-    /// </summary>
-    private const int MaxPlacedLightsPerFrame = PlacedLightFrameBudget.MaxPerFrame;
+    private float _placedLightDistanceCells = 16f;
+    private int _placedLightLimit;
 
     private static readonly bool PlacedLightsEnvEnabled =
         EnvironmentVariables.Get(EnvironmentVariables.Viewer.PlacedLights) != "0";
@@ -42,13 +24,11 @@ public sealed partial class WorldView3DControl
     private static readonly bool PlacedLightTilesEnabled =
         EnvironmentVariables.Get(EnvironmentVariables.Viewer.PlacedLightTiles) != "0";
 
-    private readonly List<PlacedLight> _cellPlacedLightScratch = new(MaxPlacedLightsPerInteriorCell * 2);
+    private readonly List<PlacedLight> _cellPlacedLightScratch = new(64);
 
-    private readonly List<PlacedLight> _framePlacedLights = new(MaxPlacedLightsPerFrame);
+    private readonly List<PlacedLight> _framePlacedLights = new(64);
     private readonly List<WorldSpatialCell> _placedLightCellScratch = [];
-    private readonly HashSet<uint> _placedLightClipLoggedCells = [];
-    private readonly List<PlacedLight> _placedLightTileCachedLights = new(MaxPlacedLightsPerFrame);
-    private bool _framePlacedLightCapLogged;
+    private readonly List<PlacedLight> _placedLightTileCachedLights = new(64);
 
     private PlacedLightTileFrameTelemetry _lastPlacedLightTileTelemetry;
     private ulong _lastPointLightTilesGpuAddress;
@@ -75,7 +55,7 @@ public sealed partial class WorldView3DControl
     ///         in every game (the gate was game-agnostic, so it silently suppressed Oblivion, FO3,
     ///         Skyrim and FO4 exteriors too). The toggle now governs both cell kinds; what the env gate
     ///         was really protecting against — an unbounded upload in dense worldspaces — is handled
-    ///         properly by <see cref="MaxPlacedLightsPerFrame" />.
+    ///         by the independent draw distance and optional user budget.
     ///     </para>
     /// </summary>
     private unsafe int BindPlacedLights(
@@ -92,29 +72,23 @@ public sealed partial class WorldView3DControl
 
         if (PlacedLightsEnvEnabled && _placedLightsEnabled && lightingEnabled && _data is not null)
         {
+            var center = visibility?.Position ?? _camera.Position;
+            if (ProjectionActive) center.Z = _projectionFocus.Z;
+            var distance = _placedLightDistanceCells * _cellSize;
             if (_selectedInterior is { } interior)
             {
-                AppendCellLights(interior, _camera.Position, MaxPlacedLightsPerInteriorCell);
+                AppendCellLights(interior, center, distance);
             }
-            else if (visibility is { } cylinder && _spatialIndex is not null)
+            else if (_spatialIndex is not null)
             {
-                _spatialIndex.QueryCellsInRadius(
-                    cylinder.Position.X,
-                    -cylinder.Position.Y,
-                    cylinder.Radius,
-                    _placedLightCellScratch);
-                // Exterior per-cell cap: 16 for every game but New Vegas, whose cells take the frame budget
-                // (the engine has no per-cell cut; FNV-DAYLIGHT C7 and C14). Exteriors accumulate across every
-                // visible cell before ApplyFramePlacedLightCap, and FnvActiveAdtBasePolicy.IsEligible keys the
-                // active ADT base route on PlacedLightCount == 0, which either cap leaves unchanged
-                // (PlacedLightFrameBudget.ExteriorCellCap).
-                var exteriorCellCap = PlacedLightFrameBudget.ExteriorCellCap(_data.Game);
-                foreach (var visibleCell in _placedLightCellScratch)
-                {
-                    AppendCellLights(visibleCell.Cell, cylinder.Position, exteriorCellCap);
-                }
-
-                ApplyFramePlacedLightCap(cylinder.Position);
+                _spatialIndex.QueryCellsInRadius(center.X, -center.Y, distance, _placedLightCellScratch);
+                foreach (var spatialCell in _placedLightCellScratch)
+                    AppendCellLights(spatialCell.Cell, center, distance);
+            }
+            if (_placedLightLimit > 0 && _framePlacedLights.Count > _placedLightLimit)
+            {
+                PlacedLightDistanceOrder.Sort(_framePlacedLights, center);
+                _framePlacedLights.RemoveRange(_placedLightLimit, _framePlacedLights.Count - _placedLightLimit);
             }
         }
 
@@ -164,6 +138,11 @@ public sealed partial class WorldView3DControl
     {
         var started = StartProfileTimestamp();
         var lightCount = _framePlacedLights.Count;
+        if (lightCount > PlacedLightTileCuller.MaxLights)
+        {
+            BindPagedLightTiles(cmd, frameIndex, viewProjection, viewportWidth, viewportHeight, renderOrigin, started);
+            return;
+        }
         var activeMask = lightCount == PlacedLightTileCuller.MaxLights
             ? ulong.MaxValue
             : (1UL << lightCount) - 1UL;
@@ -353,57 +332,68 @@ public sealed partial class WorldView3DControl
         _placedLightTileCacheValid = true;
     }
 
-    /// <summary>
-    ///     Trims the accumulated exterior list to <see cref="MaxPlacedLightsPerFrame" />, keeping the
-    ///     lights nearest the camera.
-    ///     <para>
-    ///         Deliberately NOT a "camera is outside the light's radius" reject, which was the obvious
-    ///         candidate: a light illuminates the GEOMETRY around it, not the camera, so discarding
-    ///         lights further away than their own radius would extinguish every lit pool the moment you
-    ///         stepped back from it — indistinguishable from the "placed lights do nothing" bug being
-    ///         fixed. The shader already skips pixels outside a light's radius
-    ///         (<c>scene_lighting.hlsli</c>: <c>distanceSquared >= radiusSquared</c>), so the only
-    ///         thing left to bound on the CPU is how long that loop runs.
-    ///     </para>
-    /// </summary>
-    private void ApplyFramePlacedLightCap(Vector3 cameraPosition)
+    private void AppendCellLights(CellRecord cell, Vector3 center, float distance)
     {
-        // Selection lives in Core/ so it is unit-testable; this TFM's sources are invisible to the
-        // test project. Only the once-per-session logging stays here.
-        var clipped = PlacedLightFrameBudget.ClipToFrameBudget(_framePlacedLights, cameraPosition);
-        if (clipped == 0) return;
-
-        if (_framePlacedLightCapLogged) return;
-        _framePlacedLightCapLogged = true;
-        Log.Warn(
-            "WorldView3DControl: {0} visible placed lights exceed the {1}-light frame budget; " +
-            "keeping the nearest ({2} clipped). Logged once per session.",
-            MaxPlacedLightsPerFrame + clipped,
-            MaxPlacedLightsPerFrame,
-            clipped);
+        PlacedLightSelector.AppendNearest(_data!.RenderCache.GetPlacedLights(cell), center, int.MaxValue,
+            enabledOverrides: _referenceEnabledOverrides, includeInitiallyDisabled: _showDisabled,
+            destination: _framePlacedLights, scratch: _cellPlacedLightScratch, dayNightStates: _dayNightStates,
+            drawDistance: distance);
     }
 
-    private void AppendCellLights(CellRecord cell, Vector3 cameraPosition, int maxPerCell)
+    // Each page supplies the same 64-bit masks as the single-page path. All pages share one tile grid.
+    private unsafe void BindPagedLightTiles(ID3D12GraphicsCommandList cmd, int frameIndex, Matrix4x4? viewProjection,
+        int width, int height, Vector3 origin, long started)
     {
-        var source = _data!.RenderCache.GetPlacedLights(cell);
-        var clipped = PlacedLightSelector.AppendNearest(
-            source,
-            cameraPosition,
-            maxPerCell,
-            enabledOverrides: _referenceEnabledOverrides,
-            includeInitiallyDisabled: _showDisabled,
-            destination: _framePlacedLights,
-            scratch: _cellPlacedLightScratch,
-            dayNightStates: _dayNightStates);
-        if (clipped <= 0 || !_placedLightClipLoggedCells.Add(cell.FormId)) return;
-
-        Log.Warn(
-            "WorldView3DControl: cell 0x{0:X8} has {1} eligible placed lights; keeping nearest {2} " +
-            "for the forward-light loop ({3} clipped).",
-            cell.FormId,
-            maxPerCell + clipped,
-            maxPerCell,
-            clipped);
+        var lights = CollectionsMarshal.AsSpan(_framePlacedLights);
+        const int pageSize = PlacedLightTileCuller.MaxLights;
+        var pages = (lights.Length + pageSize - 1) / pageSize;
+        var tiles = PlacedLightTileCuller.RequiredMaskCount(width, height);
+        var bytes = (1L + (long)pages * tiles) * sizeof(ulong);
+        ulong address;
+        long total = 0;
+        var max = 0;
+        var empty = 0;
+        string? fallback = null;
+        if (PlacedLightTilesEnabled && viewProjection is { } matrix && bytes <= uint.MaxValue &&
+            _ringBuffer12!.TryAllocate(frameIndex, (uint)bytes, out var buffer, 16))
+        {
+            // Compose and count bits in CPU memory. Read-modify-write on a D3D upload heap
+            // serializes the tile loop; the completed table needs only one sequential copy.
+            var maskCount = checked(pages * tiles);
+            EnsurePlacedLightTileMaskCapacity(maskCount);
+            var masks = _placedLightTileMaskScratch.AsSpan(0, maskCount);
+            var (columns, rows) = PlacedLightTileCuller.BuildPages(matrix, width, height, origin, lights, masks);
+            var output = (ulong*)buffer.CpuPtr;
+            output[0] = (uint)columns | ((ulong)(uint)rows << 32);
+            masks.CopyTo(new Span<ulong>(output + 1, maskCount));
+            if (started != 0)
+            {
+                for (var tile = 0; tile < tiles; tile++)
+                {
+                    var count = 0;
+                    for (var page = 0; page < pages; page++) count += BitOperations.PopCount(masks[page * tiles + tile]);
+                    total += count;
+                    max = Math.Max(max, count);
+                    if (count == 0) empty++;
+                }
+            }
+            address = buffer.GpuAddress;
+        }
+        else
+        {
+            // A zero header selects the shader's full light loop if the mask table cannot fit this frame.
+            var bufferHeader = _ringBuffer12!.Allocate(frameIndex, sizeof(ulong), alignment: 16);
+            *(ulong*)bufferHeader.CpuPtr = 0;
+            address = bufferHeader.GpuAddress;
+            bytes = sizeof(ulong);
+            tiles = 1;
+            total = max = lights.Length;
+            fallback = "Untiled";
+        }
+        _lastPointLightTilesGpuAddress = address;
+        cmd.SetGraphicsRootShaderResourceView((uint)GpuRootSignature12.Slots.PointLightTilesSrv, address);
+        _lastPlacedLightTileTelemetry = new(ElapsedMilliseconds(started), tiles, (int)bytes,
+            (double)total / tiles, max, 100d * empty / tiles, fallback);
     }
 
     private readonly record struct PlacedLightTileFrameTelemetry(

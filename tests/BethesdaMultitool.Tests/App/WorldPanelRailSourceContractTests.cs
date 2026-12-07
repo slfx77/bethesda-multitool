@@ -23,28 +23,28 @@ public sealed class WorldPanelRailSourceContractTests
     ///     expanders' header glyphs (one icon, one meaning).
     /// </summary>
     [Fact]
-    public void The_rail_holds_three_named_icon_toggles_top_to_bottom()
+    public void The_rail_holds_four_named_icon_toggles_top_to_bottom()
     {
         var rail = XDocument.Parse(SourceContract.ReadAppSource("WorldPanelRail.xaml"));
         var toggles = rail.Descendants(Presentation + "ToggleButton").ToList();
-        Assert.Equal(new[] { "SettingsToggle", "InspectionToggle", "ExportToggle" },
+        Assert.Equal(new[] { "SettingsToggle", "PerformanceToggle", "InspectionToggle", "ExportToggle" },
             toggles.Select(toggle => (string?)toggle.Attribute(Xaml + "Name")));
         Assert.All(toggles, toggle => Assert.Equal("internal", (string?)toggle.Attribute(Xaml + "FieldModifier")));
-        Assert.Equal(new[] { "Maps.SettingsToggle", "Maps.InspectionToggle", "Maps.ExportToggle" },
+        Assert.Equal(new[] { "Maps.SettingsToggle", "Maps.PerformanceToggle", "Maps.InspectionToggle", "Maps.ExportToggle" },
             toggles.Select(toggle => (string?)toggle.Attribute("AutomationProperties.AutomationId")));
         var glyphs = toggles.Select(toggle => (string?)toggle.Element(Presentation + "FontIcon")?.Attribute("Glyph"))
             .ToList();
-        Assert.Equal(new[] { "", "", "" }, glyphs);
+        Assert.Equal(new[] { "", "\uE945", "", "" }, glyphs);
         foreach (var expanderGlyph in new[] { "", "", "", "", "" })
         {
             Assert.DoesNotContain(expanderGlyph, glyphs);
         }
 
         var uids = toggles.Select(toggle => (string?)toggle.Attribute(Live + "RuntimeLocalization.Uid")).ToList();
-        Assert.Equal(new[] { "WorldPanel_SettingsToggle", "WorldPanel_InspectionToggle", "WorldPanel_ExportToggle" },
+        Assert.Equal(new[] { "WorldPanel_SettingsToggle", "WorldPanel_PerformanceToggle", "WorldPanel_InspectionToggle", "WorldPanel_ExportToggle" },
             uids);
         var resources = ReadResources();
-        foreach (var (uid, name) in uids.Zip(new[] { "Settings", "Inspection", "Export" }))
+        foreach (var (uid, name) in uids.Zip(new[] { "Settings", "Performance", "Inspection", "Export" }))
         {
             Assert.Equal(name, resources[$"{uid}.[using:Microsoft.UI.Xaml.Automation]AutomationProperties.Name"]);
             Assert.Equal(name, resources[$"{uid}.[using:Microsoft.UI.Xaml.Controls]ToolTipService.ToolTip"]);
@@ -152,7 +152,7 @@ public sealed class WorldPanelRailSourceContractTests
         SourceContract.AssertOrderIgnoringWhitespace(code,
             "_worldPanelRail = new WorldPanelRailController(WorldPanelRail, WorldRightPanelColumn, WorldRightSplitter,",
             "WorldRightPanelContent, CollapseWorldPanelButton, WorldPanelTitle,",
-            "WorldSettingsHost, WorldInspectionHost, WorldExportHost);",
+            "WorldSettingsHost, WorldInspectionHost, WorldExportHost, WorldPerformanceHost);",
             "_worldPanelRail.Changed += WorldPanelRail_Changed;");
         SourceContract.AssertContainsIgnoringWhitespace("RetireSynchronous(() => _worldPanelRail?.Dispose())", code);
     }
@@ -176,7 +176,7 @@ public sealed class WorldPanelRailSourceContractTests
             SourceContract.Extract(map, "private void WorldMap_InspectObject(", "ViewBaseInBrowserButton.Visibility"),
             revealInspection, "_selectedWorldObject = obj;", "_selectedWorldCell =",
             "_worldExportPane?.SelectionChanged();");
-        Assert.Contains("_worldPanelRail?.Reveal(WorldPanelSection.Settings);",
+        Assert.Contains("_worldPanelRail?.Reveal(WorldPanelSection.Performance);",
             SourceContract.Extract(map, "private void ResetWorldMap(", "WorldMapControl?.Reset();"),
             StringComparison.Ordinal);
 

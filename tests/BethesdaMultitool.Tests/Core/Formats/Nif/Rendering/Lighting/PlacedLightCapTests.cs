@@ -151,27 +151,14 @@ public class PlacedLightCapTests
         Assert.Throws<ArgumentNullException>(() => PlacedLightFrameBudget.ClipToFrameBudget(null!, Vector3.Zero));
     }
 
-    /// <summary>
-    ///     Interiors gather with the interior cap and exteriors with the exterior cap, and the frame
-    ///     cap runs only on the exterior branch. That routing is a property of the render loop, not
-    ///     of the budget, so it stays a source pin.
-    /// </summary>
     [Fact]
-    public void RenderLoop_RoutesEachBranchThroughItsOwnCap()
+    public void LiveViewerUsesTheChosenRangeAndAppliesOnlyTheOptionalWholeSceneBudget()
     {
         var source = SourceContract.ReadAppSource("WorldView3DControl.PointLights.cs");
-
-        SourceContract.AssertOrder(
-            source,
-            "if (_selectedInterior is { } interior)",
-            "AppendCellLights(interior, _camera.Position, MaxPlacedLightsPerInteriorCell);",
-            "var exteriorCellCap = PlacedLightFrameBudget.ExteriorCellCap(_data.Game);",
-            "AppendCellLights(visibleCell.Cell, cylinder.Position, exteriorCellCap);",
-            "ApplyFramePlacedLightCap(cylinder.Position);");
-
-        // No call site may fall back to an unsplit per-cell constant.
-        Assert.DoesNotContain("MaxPlacedLightsPerCell,", source, StringComparison.Ordinal);
-        Assert.DoesNotContain("const int MaxPlacedLightsPerCell ", source, StringComparison.Ordinal);
+        SourceContract.AssertOrder(source, "var distance = _placedLightDistanceCells * _cellSize;",
+            "AppendCellLights(interior, center, distance);",
+            "_spatialIndex.QueryCellsInRadius(center.X, -center.Y, distance",
+            "AppendCellLights(spatialCell.Cell, center, distance);", "if (_placedLightLimit > 0");
     }
 
     /// <summary>How many lights the per-cell gather appends from <paramref name="source" /> under a cap.</summary>

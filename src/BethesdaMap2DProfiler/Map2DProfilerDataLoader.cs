@@ -3,7 +3,6 @@ using BethesdaMultitool.Core.Analysis;
 using BethesdaMultitool.Core.FileFormat;
 using BethesdaMultitool.Core.Formats.Esm.Parsing.Handlers;
 using BethesdaMultitool.Core.Formats.Esm.Plugin.AssetPacking;
-using BethesdaMultitool.Core.Formats.Esm.Records;
 using BethesdaMultitool.Core.Semantic;
 using BethesdaMultitool.Core.WorldData;
 
@@ -39,33 +38,16 @@ internal static class Map2DProfilerDataLoader
                     : null);
             if (loadOrderRecords is not null)
             {
-                semantic = loadOrderRecords.MergeWith(semantic);
-
-                // Mirror the GUI's default-ON "Master ESM terrain" preview for dump primaries
-                // (SingleFileTab.PopulateWorldMapAsync): grid-keyed per-category LAND fill plus
-                // the heightmap hole-fill from the Load Order masters — the capture MUST equal
-                // the live renderer.
                 if (primary.FileType == AnalysisFileType.Minidump)
                 {
-                    var enriched = EsmLandEnricher
-                        .EnrichCellsWithMasterEsmLandFallback(semantic.Cells, loadOrderRecords.Cells);
-                    for (var i = 0; i < semantic.Cells.Count; i++)
-                    {
-                        semantic.Cells[i] = enriched[i];
-                    }
+                    semantic = semantic.CreateDumpWorldPreview(loadOrderRecords, options.FillMissingTerrain);
                 }
-
-                // Same post-merge pass the GUI runs (SingleFileTab.WorldMap.cs): re-link cells
-                // against the merged list, then resolve placed-object meshes against the merged
-                // base set — per-source parse enrichment leaves cross-file refs with a null
-                // ModelPath, which the renderer silently drops.
-                semantic.RelinkWorldspaceCells().ResolvePlacedModels();
-
-                // The land-rule pass the GUI runs after its merge (SingleFileTab.WorldMap.cs): each plugin was parsed
-                // alone, so a cell holds its overriding plugin's PNAM bit 0 terrain and hidden-quadrant mask.
-                CellLinkageHandler.ApplyParentLandRulesToMergedRecords(semantic,
-                    primary.FileType == AnalysisFileType.Minidump ? loadOrderRecords : null,
-                    preserveEffectiveTerrain: primary.FileType == AnalysisFileType.Minidump);
+                else
+                {
+                    semantic = loadOrderRecords.MergeWith(semantic);
+                    semantic.RelinkWorldspaceCells().ResolvePlacedModels();
+                    CellLinkageHandler.ApplyParentLandRulesToMergedRecords(semantic);
+                }
             }
         }
 

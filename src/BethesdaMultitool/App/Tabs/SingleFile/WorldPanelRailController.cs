@@ -27,6 +27,7 @@ internal sealed class WorldPanelRailController : IDisposable
     private readonly ButtonBase _collapseButton;
     private readonly TextBlock _title;
     private readonly UIElement _settingsHost;
+    private readonly UIElement _performanceHost;
     private readonly UIElement _inspectionHost;
     private readonly UIElement _exportHost;
     private GridLength _expandedWidth;
@@ -43,12 +44,13 @@ internal sealed class WorldPanelRailController : IDisposable
     /// <param name="collapseButton">The pane header's collapse arrow.</param>
     /// <param name="title">The pane header's heading, naming the open section.</param>
     /// <param name="settingsHost">The Settings section's host.</param>
+    /// <param name="performanceHost">The Performance section.</param>
     /// <param name="inspectionHost">The Inspection section's host.</param>
     /// <param name="exportHost">The Export section's host.</param>
     /// <exception cref="ArgumentNullException">A layout element or command is null.</exception>
     public WorldPanelRailController(WorldPanelRail rail, ColumnDefinition column, UIElement splitter,
         UIElement content, ButtonBase collapseButton, TextBlock title, UIElement settingsHost,
-        UIElement inspectionHost, UIElement exportHost)
+        UIElement inspectionHost, UIElement exportHost, UIElement performanceHost)
     {
         ArgumentNullException.ThrowIfNull(rail);
         ArgumentNullException.ThrowIfNull(column);
@@ -62,6 +64,7 @@ internal sealed class WorldPanelRailController : IDisposable
         _toggles =
         [
             (WorldPanelSection.Settings, rail.SettingsToggle),
+            (WorldPanelSection.Performance, rail.PerformanceToggle),
             (WorldPanelSection.Inspection, rail.InspectionToggle),
             (WorldPanelSection.Export, rail.ExportToggle)
         ];
@@ -73,6 +76,7 @@ internal sealed class WorldPanelRailController : IDisposable
         _settingsHost = settingsHost;
         _inspectionHost = inspectionHost;
         _exportHost = exportHost;
+        _performanceHost = performanceHost;
         foreach (var (_, toggle) in _toggles)
         {
             toggle.Checked += OnToggleChanged;
@@ -229,6 +233,7 @@ internal sealed class WorldPanelRailController : IDisposable
     {
         var section = _state.Section;
         _settingsHost.Visibility = section == WorldPanelSection.Settings ? Visibility.Visible : Visibility.Collapsed;
+        _performanceHost.Visibility = section == WorldPanelSection.Performance ? Visibility.Visible : Visibility.Collapsed;
         _inspectionHost.Visibility = section == WorldPanelSection.Inspection ? Visibility.Visible : Visibility.Collapsed;
         _exportHost.Visibility = section == WorldPanelSection.Export ? Visibility.Visible : Visibility.Collapsed;
         RuntimeLocalization.SetText(_title, TitleKey(section));
@@ -244,6 +249,7 @@ internal sealed class WorldPanelRailController : IDisposable
     private static string TitleKey(WorldPanelSection section) => section switch
     {
         WorldPanelSection.Settings => "WorldPanel_TitleSettings",
+        WorldPanelSection.Performance => "Performance_Title",
         WorldPanelSection.Inspection => "WorldPanel_TitleInspection",
         _ => "WorldPanel_TitleExport"
     };

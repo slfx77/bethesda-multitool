@@ -5,7 +5,7 @@ namespace BethesdaMultitool.Tests.Core.WorldData.Detail;
 
 /// <summary>
 ///     The value of a distance row and the values each row takes (design PERF-P3A 4.1), step P3a, test T30a. Every
-///     expected value is a literal written from the design (the row range is 4 to 200 cells,
+///     expected value is a literal written from the design (the row range is 1 to 200 cells,
 ///     <c>RenderDistanceScale.MinCells</c> and <c>MaxCells</c>), never read back from the code under test.
 /// </summary>
 public sealed class DetailValueTests
@@ -78,53 +78,53 @@ public sealed class DetailValueTests
     }
 
     /// <summary>
-    ///     T30a: Draw distance takes the game's Low or Best file value, or 4 to 200 cells, its kinds listed in that
+    ///     T30a: Draw distance takes the game's Low or Best file value, or 1 to 200 cells, its kinds listed in that
     ///     order; it refuses Game, Never, Unset and a number outside the range. Catches a spec that takes Game (Draw
     ///     distance has no single game value), a range of 0 to 200 or 4 to 1000, and an Accepts that never checks the
     ///     range.
     /// </summary>
     [Fact]
-    public void DrawDistanceSpec_TakesLowBestAndFourToTwoHundredCells()
+    public void DrawDistanceSpec_TakesLowBestAndOneToTwoHundredCells()
     {
         var spec = DetailRowSpec.DrawDistance;
         Assert.Equal([DetailValueKind.GameLow, DetailValueKind.GameBest, DetailValueKind.Number], spec.Kinds.ToArray());
-        Assert.Equal(4f, spec.MinCells);
+        Assert.Equal(1f, spec.MinCells);
         Assert.Equal(200f, spec.MaxCells);
 
         Assert.True(spec.Accepts(DetailValue.Low));
         Assert.True(spec.Accepts(DetailValue.Best));
-        Assert.True(spec.Accepts(DetailValue.Of(4f)));
+        Assert.True(spec.Accepts(DetailValue.Of(1f)));
         Assert.True(spec.Accepts(DetailValue.Of(200f)));
 
         Assert.False(spec.Accepts(DetailValue.Game));
         Assert.False(spec.Accepts(DetailValue.Never));
         Assert.False(spec.Accepts(default));
-        Assert.False(spec.Accepts(DetailValue.Of(3.99f)));
+        Assert.False(spec.Accepts(DetailValue.Of(0.99f)));
         Assert.False(spec.Accepts(DetailValue.Of(200.01f)));
     }
 
     /// <summary>
-    ///     T30a: LOD distance takes the game's value, 4 to 200 cells, or Never, its kinds listed in that order; it
+    ///     T30a: LOD distance takes the game's value, 1 to 200 cells, or Never, its kinds listed in that order; it
     ///     refuses Low, Best, Unset and a number outside the range. Catches the two specs swapped and a spec that takes
     ///     the game's Low or Best (LOD distance has no preset file value).
     /// </summary>
     [Fact]
-    public void LodDistanceSpec_TakesGameNeverAndFourToTwoHundredCells()
+    public void LodDistanceSpec_TakesGameNeverAndOneToTwoHundredCells()
     {
         var spec = DetailRowSpec.LodDistance;
         Assert.Equal([DetailValueKind.Game, DetailValueKind.Number, DetailValueKind.Never], spec.Kinds.ToArray());
-        Assert.Equal(4f, spec.MinCells);
+        Assert.Equal(1f, spec.MinCells);
         Assert.Equal(200f, spec.MaxCells);
 
         Assert.True(spec.Accepts(DetailValue.Game));
         Assert.True(spec.Accepts(DetailValue.Never));
-        Assert.True(spec.Accepts(DetailValue.Of(4f)));
+        Assert.True(spec.Accepts(DetailValue.Of(1f)));
         Assert.True(spec.Accepts(DetailValue.Of(200f)));
 
         Assert.False(spec.Accepts(DetailValue.Low));
         Assert.False(spec.Accepts(DetailValue.Best));
         Assert.False(spec.Accepts(default));
-        Assert.False(spec.Accepts(DetailValue.Of(3.99f)));
+        Assert.False(spec.Accepts(DetailValue.Of(0.99f)));
         Assert.False(spec.Accepts(DetailValue.Of(200.01f)));
     }
 
@@ -132,7 +132,7 @@ public sealed class DetailValueTests
     ///     Ground detail (FO76-CLIPMAP-DRAW r2 7.2, addendum C1) takes the game's width or exactly 8, 16, 32 or 64
     ///     cells, its kinds listed Game then Number; it refuses 12 cells (inside 8 to 64), 4 and 128 cells, 7.99, Never,
     ///     Low, Best and Unset. The distance rows have no exact numbers. Near misses: an Accepts by the range alone (12
-    ///     cells accepted, addendum F1), the distance rows' range 4 to 200 (4 and 128 accepted), and an exact set given
+    ///     cells accepted, addendum F1), the distance rows' range 1 to 200 (4 and 128 accepted), and an exact set given
     ///     to the distance rows (40 cells refused there).
     /// </summary>
     [Fact]

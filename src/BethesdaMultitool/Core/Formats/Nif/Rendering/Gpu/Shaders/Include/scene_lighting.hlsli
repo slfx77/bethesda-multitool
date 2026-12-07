@@ -78,23 +78,28 @@ float3 PlacedLightContribution(float3 N, float3 worldPos, float2 pixelPosition)
     }
 
     uint2 tile = min((uint2)max(pixelPosition, 0.0) / kPointLightTileSize, dimensions - 1u);
-    uint2 mask = uPointLightTileMasks[1u + tile.y * dimensions.x + tile.x];
+    uint tileIndex = tile.y * dimensions.x + tile.x;
+    [loop]
+    for (uint baseIndex = 0u; baseIndex < count; baseIndex += 64u)
+    {
+        uint2 mask = uPointLightTileMasks[1u + tileIndex + (baseIndex / 64u) * dimensions.x * dimensions.y];
 
-    // Low word then high word, each least-significant bit first, retains the original 0..63
-    // floating-point accumulation order (including signed/negative emitters).
-    [loop]
-    while (mask.x != 0u)
-    {
-        uint bit = (uint)firstbitlow(mask.x);
-        AccumulatePlacedLight(bit, N, worldPos, contribution);
-        mask.x &= mask.x - 1u;
-    }
-    [loop]
-    while (mask.y != 0u)
-    {
-        uint bit = (uint)firstbitlow(mask.y);
-        AccumulatePlacedLight(32u + bit, N, worldPos, contribution);
-        mask.y &= mask.y - 1u;
+        // Low word then high word, each least-significant bit first, retains the original 0..63
+        // floating-point accumulation order (including signed/negative emitters).
+        [loop]
+        while (mask.x != 0u)
+        {
+            uint bit = (uint)firstbitlow(mask.x);
+            AccumulatePlacedLight(baseIndex + bit, N, worldPos, contribution);
+            mask.x &= mask.x - 1u;
+        }
+        [loop]
+        while (mask.y != 0u)
+        {
+            uint bit = (uint)firstbitlow(mask.y);
+            AccumulatePlacedLight(baseIndex + 32u + bit, N, worldPos, contribution);
+            mask.y &= mask.y - 1u;
+        }
     }
     return contribution;
 }

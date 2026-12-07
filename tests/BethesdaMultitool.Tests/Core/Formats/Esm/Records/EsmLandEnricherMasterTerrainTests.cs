@@ -15,6 +15,40 @@ namespace BethesdaMultitool.Tests.Core.Formats.Esm.Records;
 /// </summary>
 public class EsmLandEnricherMasterTerrainTests
 {
+    [Fact]
+    public void RecoveredGridFillsOnlyAnUnambiguousLandWithMissingHeights()
+    {
+        var vertices = new float[33 * 33 * 3];
+        for (var y = 0; y < 33; y++)
+        for (var x = 0; x < 33; x++)
+        {
+            var i = (y * 33 + x) * 3;
+            vertices[i] = -4096 + 128 * x;
+            vertices[i + 1] = 8192 + 128 * y;
+            vertices[i + 2] = 300 + x;
+        }
+        var mesh = new ExtractedMesh { VertexCount = 1089, Vertices = vertices, VertexDataFileOffset = 32 };
+        var land = new ExtractedLandRecord
+        {
+            Header = new DetectedMainRecord("LAND", 0, 0, 42, 80, true),
+            CellX = -1, CellY = 2, WorldspaceFormId = Wasteland
+        };
+        var scan = new EsmRecordScanResult { LandRecords = [land] };
+        Assert.Empty(TerrainMeshIdentifier.IdentifyTerrainMeshes([mesh], scan));
+        Assert.NotNull(scan.LandRecords[0].Heightmap);
+        Assert.Equal(land.Header, scan.LandRecords[0].Header);
+        var filled = scan.LandRecords[0];
+        TerrainMeshIdentifier.IdentifyTerrainMeshes([mesh], scan);
+        Assert.Same(filled, scan.LandRecords[0]);
+
+        scan.LandRecords = [land, land with { WorldspaceFormId = 1 }];
+        Assert.Empty(TerrainMeshIdentifier.IdentifyTerrainMeshes([mesh], scan));
+        Assert.All(scan.LandRecords, l => Assert.Null(l.Heightmap));
+        scan.LandRecords = [land];
+        TerrainMeshIdentifier.IdentifyTerrainMeshes([mesh, mesh with { VertexDataFileOffset = 64 }], scan);
+        Assert.Null(scan.LandRecords[0].Heightmap);
+    }
+
     private const uint Wasteland = 0x000DA726;
 
     private static byte[] ValidVnml(byte fill)
@@ -148,10 +182,8 @@ public class EsmLandEnricherMasterTerrainTests
     }
 
     [Fact]
-    public void MasterAuthoredLayers_OverrideRuntimeCapturedLayers()
+    public void PreviewKeepsResidentLayersWhenMasterSuppliesMissingVertexColors()
     {
-        // The 2026-08-31 authored-source ruling carried into the viewer preview: a runtime layer
-        // set is the resident SUBSET at crash time; the master's authored set outranks it.
         var dumpCell = ExteriorCell(0x2001) with
         {
             LandVisualData = new LandVisualData
@@ -165,6 +197,7 @@ public class EsmLandEnricherMasterTerrainTests
             LandVisualData = new LandVisualData
             {
                 TextureLayers = [Layer(0x1234)],
+                VertexColors = ValidVnml(7),
                 Source = VisualDataSource.MasterEsm
             }
         };
@@ -172,8 +205,14 @@ public class EsmLandEnricherMasterTerrainTests
         var result = EsmLandEnricher.EnrichCellsWithMasterEsmLandFallback([dumpCell], [masterCell]);
 
         var visual = Assert.Single(result).LandVisualData!;
-        Assert.Equal(0x1234u, Assert.Single(visual.TextureLayers).TextureFormId);
-        Assert.Equal(VisualDataSource.MasterEsm, visual.TextureLayersSource);
+        Assert.Equal(new uint[] { 0xAAAA, 0xBBBB }, visual.TextureLayers.Select(layer => layer.TextureFormId));
+        Assert.Equal(VisualDataSource.Runtime, visual.TextureLayersSource);
+        Assert.Same(masterCell.LandVisualData!.VertexColors, visual.VertexColors);
+        Assert.Equal(VisualDataSource.MasterEsm, visual.VertexColorsSource);
+        Assert.Null(dumpCell.LandVisualData!.VertexColors);
+
+        var forPlugin = LandVisualData.MergeForEmission(dumpCell.LandVisualData, null, masterCell.LandVisualData);
+        Assert.Equal(0x1234u, Assert.Single(forPlugin!.TextureLayers).TextureFormId);
     }
 
     [Fact]

@@ -97,10 +97,14 @@ public sealed class WorldViewCollisionVisibilitySourceContractTests
             "bool showReferences = true",
             "IReadOnlyCollection<PlacedObjectCategory>? hiddenCategories = null",
             "if (!showReferences || _disposed",
+            "GatherCandidates(SpatialIndex, cylinder, renderOrigin, hiddenCategories)",
+            "_priorityResolver.Resolve(");
+        var gather = SourceContract.Extract(renderer, "private void GatherCandidates(", "private ID3D12Resource UploadGeometry(");
+        SourceContract.AssertOrder(
+            gather,
             "var category = _categoryIndex?.GetValueOrDefault(",
             "if (hiddenCategories?.Contains(category) == true) continue;",
-            "_candidateScratch.Add(",
-            "_priorityResolver.Resolve(");
+            "_candidateScratch.Add(");
     }
 
     [Fact]

@@ -75,6 +75,20 @@ internal sealed class CameraState
         Pitch = MathF.Atan2(direction.Z, direction.Y);
     }
 
+    /// <summary>World point under the crosshair on a horizontal plane. A level or skyward
+    /// view with no intersection in the camera's depth range uses the position under the eye.</summary>
+    internal Vector3 ViewCenterAtHeight(float height)
+    {
+        var direction = Forward;
+        if (MathF.Abs(direction.Z) > 1e-3f)
+        {
+            var distance = (height - Position.Z) / direction.Z;
+            if (distance >= 0f && distance <= FarPlane)
+                return new Vector3(Position.X + direction.X * distance, Position.Y + direction.Y * distance, height);
+        }
+        return new Vector3(Position.X, Position.Y, height);
+    }
+
     /// <summary>Forward direction (unit), derived from yaw + pitch.</summary>
     public Vector3 Forward
     {

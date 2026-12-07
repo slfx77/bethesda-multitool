@@ -2963,7 +2963,7 @@ internal sealed class ReferenceMeshCache12 : IDisposable, ISubmissionParticipant
 
             return triangles.Count < 3
                 ? null
-                : new CollisionMesh(positions.ToArray(), triangles.ToArray());
+                : new CollisionMesh(positions.ToArray(), triangles.ToArray(), frozen: true);
         }
     }
 

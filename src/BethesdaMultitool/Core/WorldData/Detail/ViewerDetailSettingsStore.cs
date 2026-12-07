@@ -53,13 +53,13 @@ internal sealed class ViewerDetailSettingsStore
 
     /// <summary>
     ///     The Draw distance key (design PERF-P3A 6.1). Stored value: <c>low</c>, <c>best</c>, or a number of cells
-    ///     from 4 to 200 with up to two decimals (<c>40</c>, <c>22.5</c>), where it differs from the active preset's
+    ///     from 1 to 200 with up to two decimals (<c>40</c>, <c>22.5</c>), where it differs from the active preset's
     ///     value; absent means the preset's value.
     /// </summary>
     internal const string DrawDistanceKey = "Viewer.Detail.DrawDistance";
 
     /// <summary>
-    ///     The LOD distance key. Stored value: <c>game</c>, <c>never</c>, or a number of cells from 4 to 200 with up to
+    ///     The LOD distance key. Stored value: <c>game</c>, <c>never</c>, or a number of cells from 1 to 200 with up to
     ///     two decimals, where it differs from the active preset's value; absent means the preset's value.
     /// </summary>
     internal const string LodDistanceKey = "Viewer.Detail.LodDistance";
@@ -318,7 +318,7 @@ internal sealed class ViewerDetailSettingsStore
     ///     Reads the settings from a workflow snapshot with <see cref="ViewerDetailPresetTable.Current" />: the preset key
     ///     first, then the stored row keys laid over that preset's values. An absent row key gives the preset's value; a
     ///     value the store does not know gives the preset's value (for the preset key: Faithful) and one line to
-    ///     <paramref name="warn" />; a distance row's number outside 4 to 200 cells gives the nearer end and one line.
+    ///     <paramref name="warn" />; a distance row's number outside 1 to 200 cells gives the nearer end and one line.
     ///     Keys this class does not own are ignored.
     /// </summary>
     /// <param name="values">The snapshot (<see cref="WorkflowSettingsStore.Load" />).</param>
@@ -511,7 +511,7 @@ internal sealed class ViewerDetailSettingsStore
     }
 
     /// <summary>
-    ///     The numbers a row takes, as a warning names them: <c>a number of cells from 4 to 200</c>, or for a row with
+    ///     The numbers a row takes, as a warning names them: <c>a number of cells from 1 to 200</c>, or for a row with
     ///     exact numbers <c>8, 16, 32 or 64 cells</c>.
     /// </summary>
     private static string CellsPhrase(DetailRowSpec spec)

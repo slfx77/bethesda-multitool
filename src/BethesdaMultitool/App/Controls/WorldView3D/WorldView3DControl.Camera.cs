@@ -5,6 +5,7 @@ using BethesdaMultitool.Core.Formats.Esm.Models.Records.World;
 using BethesdaMultitool.Core.Formats.Esm.Models.World;
 using BethesdaMultitool.Core.Formats.Nif.Rendering.Camera;
 using BethesdaMultitool.Core.Formats.Nif.Rendering.Scene;
+using BethesdaMultitool.Core.Formats.Nif.Rendering.Terrain;
 using BethesdaMultitool.Core.WorldData;
 
 namespace BethesdaMultitool;
@@ -13,17 +14,16 @@ public sealed partial class WorldView3DControl
 {
     /// <summary>
     ///     Captures the current location + selection as a <see cref="WorldViewFocus" /> so the 2D map can
-    ///     resume in the same area when the user switches views. Exterior: the camera's ground XY (the
-    ///     shared world frame that <c>PlacedReference.X/Y</c> uses). Interior: the loaded interior cell.
+    ///     resume at the visible ground point when switching views, including the loaded interior.
     /// </summary>
     internal WorldViewFocus CaptureViewFocus()
     {
+        var pos = ProjectionActive ? _projectionFocus : PerspectiveViewCenter();
         if (_selectedInterior is { } interior)
         {
-            return new WorldViewFocus(-1, true, interior, 0f, 0f, _selectedReference, CellList.SortMode);
+            return new WorldViewFocus(-1, true, interior, pos.X, pos.Y, _selectedReference, CellList.SortMode);
         }
 
-        var pos = _camera.Position;
         return new WorldViewFocus(
             WorldspaceComboBox.SelectedIndex, false, null, pos.X, pos.Y, _selectedReference, CellList.SortMode);
     }
@@ -41,7 +41,8 @@ public sealed partial class WorldView3DControl
 
         if (focus.IsInterior && focus.InteriorCell is { } interior)
         {
-            NavigateToCell(interior);
+            if (_selectedInterior?.FormId != interior.FormId) NavigateToCell(interior);
+            ApplySharedCenter(focus);
             SelectObject(focus.Selected);
             return;
         }
@@ -54,12 +55,35 @@ public sealed partial class WorldView3DControl
                 : null;
             if (EnsureActiveExteriorWorldspace(worldspaceFormId))
             {
-                var pos = _camera.Position;
-                _camera.Position = new Vector3(focus.WorldX, focus.WorldY, pos.Z);
+                ApplySharedCenter(focus);
             }
         }
 
         SelectObject(focus.Selected);
+    }
+
+    private void ApplySharedCenter(WorldViewFocus focus)
+    {
+        var groundZ = ProjectionActive && _selectedInterior is not null
+            ? _projectionFocus.Z : GroundHeightAt(focus.WorldX, focus.WorldY);
+        var center = _camera.ViewCenterAtHeight(groundZ);
+        _camera.Position += new Vector3(focus.WorldX - center.X, focus.WorldY - center.Y, 0f);
+        if (ProjectionActive)
+        {
+            _projectionFocus = new Vector3(focus.WorldX, focus.WorldY, groundZ);
+        }
+    }
+
+    private float GroundHeightAt(float x, float y)
+    {
+        if (_selectedInterior is not null) return _camera.Position.Z - _controller.EyeHeight;
+        return _cellGridLookup is null ? 0f : TerrainHeightSampler.Sample(_cellGridLookup, x, y, _data?.RenderCache, _cellSize) ?? 0f;
+    }
+
+    private Vector3 PerspectiveViewCenter()
+    {
+        var center = _camera.ViewCenterAtHeight(GroundHeightAt(_camera.Position.X, _camera.Position.Y));
+        return _selectedInterior is not null ? center : _camera.ViewCenterAtHeight(GroundHeightAt(center.X, center.Y));
     }
 
     // The CellListControl owns the sort state + combo; its setter syncs both and re-sorts in place.
@@ -137,8 +161,15 @@ public sealed partial class WorldView3DControl
         if (!float.IsFinite(center.X) || !float.IsFinite(center.Y) || !float.IsFinite(center.Z) ||
             !float.IsFinite(radius) || radius <= 0f) return;
         var interior = cell.GridX is not int || cell.GridY is not int;
-        if (!(interior ? EnsureActiveInteriorCell(cell.FormId) : EnsureActiveExteriorWorldspace(cell.WorldspaceFormId)))
-            return;
+        if (interior)
+        {
+            if (!EnsureActiveInteriorCell(cell.FormId)) return;
+        }
+        else
+        {
+            var index = _data.ExteriorWorldspaceIndex(cell);
+            if (index < 0 || !EnsureActiveExteriorWorldspace(index < _data.Worldspaces.Count ? _data.Worldspaces[index].FormId : null)) return;
+        }
         HideInteriorBrowser();
 
         // Use the tighter viewport angle so a narrow inspection pane cannot crop the framed bounds.
@@ -200,9 +231,7 @@ public sealed partial class WorldView3DControl
         // interior mode). The async SelectionChanged handler rebuilds the grid and would reset the
         // camera to the worldspace centroid, so stash the target (and any warp pose) for it to
         // re-frame on instead.
-        var wsIndex = cell.WorldspaceFormId is uint wsFormId
-            ? _data.Worldspaces.FindIndex(ws => ws.FormId == wsFormId)
-            : -1;
+        var wsIndex = _data.ExteriorWorldspaceIndex(cell);
         if (wsIndex >= 0 && (wsIndex != WorldspaceComboBox.SelectedIndex || _selectedInterior is not null))
         {
             _pendingNavigateCell = cell;
@@ -226,6 +255,7 @@ public sealed partial class WorldView3DControl
         _camera.Position = pose.pos;
         _camera.Yaw = pose.yaw;
         _camera.Pitch = 0f;
+        if (ProjectionActive) _projectionFocus = new Vector3(pose.pos.X, pose.pos.Y, pose.pos.Z - _controller.EyeHeight);
     }
 
     /// <summary>
@@ -268,6 +298,7 @@ public sealed partial class WorldView3DControl
         var worldX = (gx + 0.5f) * _cellSize;
         var worldY = (gy + 0.5f) * _cellSize;
         _camera.FrameExterior(new Vector2(worldX, worldY), _cellSize);
+        if (ProjectionActive) _projectionFocus = new Vector3(worldX, worldY, GroundHeightAt(worldX, worldY));
     }
 
     private void ResetCameraToDataCentroid()
@@ -303,6 +334,7 @@ public sealed partial class WorldView3DControl
         var worldY = (float)(avgGridY * _cellSize);
 
         _camera.FrameExterior(new Vector2(worldX, worldY), _cellSize);
+        if (ProjectionActive) _projectionFocus = new Vector3(worldX, worldY, GroundHeightAt(worldX, worldY));
     }
 
     /// <summary>
@@ -374,6 +406,7 @@ public sealed partial class WorldView3DControl
         // Level gaze from inside — an interior reads far better at eye level than from a pitched-down
         // overhead vantage, and there is no back-off: any offset risks leaving the shell.
         _camera.Position = new Vector3(centerX, centerY, floorZ + _controller.EyeHeight);
+        if (ProjectionActive) _projectionFocus = new Vector3(centerX, centerY, floorZ);
         _camera.Yaw = 0f;
         _camera.Pitch = 0f;
     }

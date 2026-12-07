@@ -6,6 +6,7 @@ using BethesdaMultitool.Core.Formats.Nif.Rendering.Scene;
 using BethesdaMultitool.Localization;
 using Microsoft.UI.Xaml;
 using Microsoft.UI.Xaml.Controls;
+using Microsoft.UI.Xaml.Input;
 using Windows.UI.Text;
 using BethesdaMultitool.Core.EsmView;
 using BethesdaMultitool.Core.Formats.Esm.Models.Records.Character;
@@ -31,11 +32,8 @@ public sealed partial class SingleFileTab
     private PlacedReference? _selectedWorldObject;
     private bool _suppressReferenceStateSelectionChanged;
 
-    // DMP-only "Master ESM terrain" preview toggle state. Default ON mirrors the settings panel's
-    // MasterTerrainCheckBox IsChecked default: recovered placements preview over the Load Order
-    // masters' terrain the way the converted ESM will show them in-game; OFF shows exactly the
-    // terrain the dump itself preserved (holes stay holes). ESM/ESP/save paths never read this.
-    private bool _useMasterTerrainPreview = true;
+    // Only an explicit preview borrows missing LAND from the retail build.
+    private bool _useMasterTerrainPreview;
 
     private async Task PopulateWorldMapAsync(CancellationToken cancellationToken)
     {
@@ -161,84 +159,20 @@ public sealed partial class SingleFileTab
                 }
                 var records = actorSelection?.Records ?? semantic;
 
-                // Snapshot the primary's own worldspaces AND cells before merging supplementary
-                // Load-Order records. A DMP must show only the worldspaces + cells it captured;
-                // Load-Order ESM records are merged in for base-record/terrain/asset data but the
-                // ESM's worldspaces (picker) and cells (grid/list) are filtered back out below —
-                // only what the dump captured is shown.
-                var primaryWorldspaceIds = records.Worldspaces.Select(w => w.FormId).ToHashSet();
-                var primaryCellIds = records.Cells.Select(c => c.FormId).ToHashSet();
-
-                // Merge load order records so DLC worldspaces appear on the map. An ESM/ESP primary's
-                // MAST list anchors the slots, so entries land where its raw FormIDs already point.
                 var loadOrderRecords = selectedView == null
                     ? LoadOrder.BuildMergedRecordsFrom(loadOrderEntries, primaryFilePath, primaryMasters) : null;
-                if (loadOrderRecords != null)
+                if (loadOrderRecords is not null)
                 {
-                    // Precedence is type-aware: an opened ESM/ESP is the base the Load Order layers on
-                    // top of (later wins → ESP edits apply); an opened DMP/save is the runtime truth
-                    // and wins over the Load Order. MergeList unions by FormID either way, so DLC/new
-                    // worldspaces still appear.
-                    // For a DMP primary, the "Master ESM terrain" preview toggle decides whether a
-                    // dump cell that lost its LAND inherits the master's terrain (ON, default) or
-                    // shows exactly what the dump preserved (OFF → carryBaseTerrainIntoCells:false).
-                    records = isEsmFile
-                        ? records.MergeWith(loadOrderRecords)
-                        : loadOrderRecords.MergeWith(records, carryBaseTerrainIntoCells: useMasterTerrain);
-
-                    // Re-link cells to worldspaces against the MERGED cell list so overridden/added
-                    // cells reach the viewer (which reads ws.Cells), not each worldspace's pre-merge
-                    // cells. Then resolve placed-object meshes against the merged base set so a ref
-                    // that places a base defined in another loaded plugin (e.g. Bloodmoon's Fort
-                    // Frostmoth placing Morrowind Imperial-fort statics, or a TES4 mod placing a
-                    // vanilla static) gets its ModelPath instead of rendering "missing" — per-source
-                    // parse enrichment can't see other plugins.
-                    records.RelinkWorldspaceCells().ResolvePlacedModels();
-
-                    // For a memory-dump primary, hide both the worldspaces AND the cells the dump
-                    // didn't capture: the ESM is merged in only so dumped objects can resolve their
-                    // base models/textures, not to gap-fill the cell grid/list. Re-link again AFTER
-                    // filtering so each worldspace's Cells reflects the trimmed (captured-only) set.
-                    // (Order matters.)
                     if (!isEsmFile && !isSaveFile)
                     {
-                        // The capture identifies the game. A supplemental master supplies records for that capture.
-                        if (semantic.Game != BethesdaGame.Unknown && records.Game != semantic.Game)
-                            records = records with { Game = semantic.Game };
-                        records = records
-                            .WithWorldspacesFilteredTo(primaryWorldspaceIds)
-                            .WithCellsFilteredTo(primaryCellIds);
-
-                        if (useMasterTerrain)
-                        {
-                            // Preview ON: grid-keyed per-category fill from the Load Order's parsed
-                            // master cells, plus the heightmap hole the FormID-keyed cell merge
-                            // above cannot fill (diverged/synthetic FormIDs, partial LAND). Applied
-                            // to this viewer-local filtered copy only — never to
-                            // _session.SemanticResult (the merge drops the LAND provenance field
-                            // the converter's CellLandPlanner gates on).
-                            // In-place element writes are safe ONLY because `records` here is
-                            // always a fresh MergeWith product (MergeCells allocates a new list on
-                            // every exit) — the With*FilteredTo calls above may return `this` and
-                            // share the receiver's list, so this loop must never move outside the
-                            // loadOrderRecords != null branch.
-                            var enriched = EsmLandEnricher.EnrichCellsWithMasterEsmLandFallback(
-                                records.Cells, loadOrderRecords.Cells);
-                            for (var i = 0; i < records.Cells.Count; i++)
-                            {
-                                records.Cells[i] = enriched[i];
-                            }
-                        }
-
-                        records.RelinkWorldspaceCells().ResolvePlacedModels();
+                        records = records.CreateDumpWorldPreview(loadOrderRecords, useMasterTerrain);
                     }
-
-                    // Each plugin was parsed alone, so a cell holds its overriding plugin's PNAM bit 0 terrain and
-                    // hidden-quadrant mask: apply the Fallout 3 / New Vegas / Skyrim land rules again over the merged
-                    // records, as the load-order view does. A dump cell has no XCLC byte 8; it takes the Load Order's.
-                    CellLinkageHandler.ApplyParentLandRulesToMergedRecords(records,
-                        isEsmFile ? null : loadOrderRecords,
-                        preserveEffectiveTerrain: !isEsmFile && !isSaveFile);
+                    else
+                    {
+                        records = isEsmFile ? records.MergeWith(loadOrderRecords) : loadOrderRecords.MergeWith(records);
+                        records.RelinkWorldspaceCells().ResolvePlacedModels();
+                        CellLinkageHandler.ApplyParentLandRulesToMergedRecords(records, isEsmFile ? null : loadOrderRecords);
+                    }
                 }
 
                 var world = WorldMapOverlayBuilder.BuildFromRecords(records, filePath);
@@ -319,14 +253,20 @@ public sealed partial class SingleFileTab
 
         WorldMapControl.LoadData(worldData);
         WorldView3DControl.LoadData(worldData);
+        WorldPerformance.SetWorld(worldData);
+        if (WorldPanelRail.SettingsToggle.IsEnabled == false)
+            _worldPanelRail?.Reveal(WorldPanelSection.Settings);
 
         // Let the 2D map borrow the 3D control's D3D12 stack for the top-down "Rendered
         // models" overlay. Set after 3D LoadData so its reference pipeline is up.
         WorldMapControl.TopDownProvider = WorldView3DControl;
         _session.WorldMapPopulated = true;
+        ShowWorldInspectionContext();
 
         WorldMapPlaceholder.Visibility = Visibility.Collapsed;
-        WorldMapContent.Visibility = Visibility.Visible;
+        WorldViewerHost.Visibility = Visibility.Visible;
+        WorldViewModeComboBox.IsEnabled = true;
+        WorldPanelRail.SettingsToggle.IsEnabled = WorldPanelRail.InspectionToggle.IsEnabled = WorldPanelRail.ExportToggle.IsEnabled = true;
 
         // World data is the single largest CPU-cache load; give trimmable caches a chance to
         // shed older session weight right away instead of waiting for the timer tick.
@@ -370,10 +310,83 @@ public sealed partial class SingleFileTab
             WorldMapOverlayBuilder.BuildFromSave(save, suppRecords, resolver, supplementaryEsmPath));
     }
 
+    private void World_InspectionContextChanged(object? sender, EventArgs e)
+    {
+        var is3D = WorldViewModeComboBox.SelectedIndex == 1;
+        if (!_session.WorldMapPopulated || _transferringWorldFocus ||
+            !ReferenceEquals(sender, is3D ? (object)WorldView3DControl : WorldMapControl)) return;
+        var index = is3D ? WorldView3DControl.InspectionWorldspaceIndex : WorldMapControl.InspectionWorldspaceIndex;
+        var worlds = _session.WorldViewData?.Worldspaces;
+        if (_selectedWorldObject is not null && _selectedWorldCell is { IsInterior: false } owner &&
+            worlds is not null && index >= 0 && index < worlds.Count && worlds[index].FormId == owner.WorldspaceFormId)
+            WorldMap_InspectCell(sender, owner);
+        else
+            ShowWorldInspectionContext();
+    }
+
+    private void WorldMap_EscapeInvoked(KeyboardAccelerator sender, KeyboardAcceleratorInvokedEventArgs args)
+    {
+        var closed = WorldViewModeComboBox.SelectedIndex == 1
+            ? WorldView3DControl.DismissPicker(focus: true) : WorldMapControl.DismissPicker(focus: true);
+        if (closed)
+        {
+            args.Handled = true;
+            return;
+        }
+        if (_selectedWorldObject is null || TextEntryFocusGuard.IsTextEntryFocused(XamlRoot) ||
+            WorldViewModeComboBox.IsDropDownOpen) return;
+        InspectWorldParent();
+        args.Handled = true;
+    }
+
+    private void InspectionBack_Click(object sender, RoutedEventArgs e) => InspectWorldParent();
+
+    private void InspectWorldParent()
+    {
+        var source = WorldViewModeComboBox.SelectedIndex == 1 ? (object)WorldView3DControl : WorldMapControl;
+        if (ReferenceEquals(source, WorldView3DControl)) WorldView3DControl.SelectObject(null);
+        else WorldMapControl.SelectObject(null);
+        if (_selectedWorldObject is not null && _selectedWorldCell is { } owner)
+            WorldMap_InspectCell(source, owner);
+        else
+            ShowWorldInspectionContext(showWorldspace: true);
+    }
+
+    private void ShowWorldInspectionContext(bool showWorldspace = false)
+    {
+        if (_session.WorldViewData is not { } data) return;
+        var is3D = WorldViewModeComboBox.SelectedIndex == 1;
+        var index = is3D ? WorldView3DControl.InspectionWorldspaceIndex : WorldMapControl.InspectionWorldspaceIndex;
+        var openInterior = is3D ? WorldView3DControl.InspectionInterior : WorldMapControl.InspectionInterior;
+        if (!showWorldspace && openInterior is { } interior)
+        {
+            WorldMap_InspectCell(is3D ? (object)WorldView3DControl : WorldMapControl, interior);
+            return;
+        }
+        var ws = index >= 0 && index < data.Worldspaces.Count
+            ? data.Worldspaces[index] : null;
+        _selectedWorldObject = null;
+        _selectedWorldCell = null;
+        InspectionBackButton.Visibility = Visibility.Collapsed;
+        ViewCellInDetailButton.Visibility = ViewBaseInBrowserButton.Visibility = ReferenceStatePanel.Visibility = Visibility.Collapsed;
+        WorldObjectTitle.Text = ws?.FullName ?? ws?.EditorId ?? "Unlinked exterior cells";
+        var cells = ws?.Cells ?? data.UnlinkedExteriorCells;
+        List<EsmPropertyEntry> properties = [];
+        if (ws is not null)
+            properties.Add(new() { Name = "Worldspace", Value = $"{ws.EditorId} (0x{ws.FormId:X8})" });
+        properties.Add(new() { Name = "Cells", Value = cells.Count.ToString("N0") });
+        properties.Add(new() { Name = "Placed objects", Value = cells.Sum(cell => (long)cell.PlacedObjects.Count).ToString("N0") });
+        BuildWorldPropertyPanel(properties);
+        _worldExportPane?.SelectionChanged();
+    }
+
+    private bool _transferringWorldFocus;
+
     private void WorldMap_InspectCell(object? sender, CellRecord cell)
     {
         // Inspecting shows the Inspection section, unless an export's Live preview runs: the pane then stays on Export.
         _worldPanelRail?.RevealInspection(_worldExportPane?.PreviewActive == true);
+        InspectionBackButton.Visibility = cell.IsInterior ? Visibility.Collapsed : Visibility.Visible;
         _selectedWorldCell = cell;
         _selectedWorldObject = null;
         _worldExportPane?.SelectionChanged();
@@ -400,10 +413,9 @@ public sealed partial class SingleFileTab
 
     private void ViewCellInDetail_Click(object sender, RoutedEventArgs e)
     {
-        if (_selectedWorldCell != null)
-        {
-            WorldMapControl.NavigateToCell(_selectedWorldCell);
-        }
+        if (_selectedWorldCell is not { } cell) return;
+        if (WorldViewModeComboBox.SelectedIndex == 1) WorldView3DControl.NavigateToCell(cell);
+        else WorldMapControl.NavigateToCell(cell);
     }
 
     private void ViewBaseInBrowser_Click(object sender, RoutedEventArgs e)
@@ -418,6 +430,7 @@ public sealed partial class SingleFileTab
     {
         // Inspecting shows the Inspection section, unless an export's Live preview runs: the pane then stays on Export.
         _worldPanelRail?.RevealInspection(_worldExportPane?.PreviewActive == true);
+        InspectionBackButton.Visibility = Visibility.Visible;
         _selectedWorldObject = obj;
         _selectedWorldCell = _session.WorldViewData?.PlacedRefs.TryGetCell(obj.FormId, out var ownerCell) == true
             ? ownerCell
@@ -634,7 +647,8 @@ public sealed partial class SingleFileTab
             Content = prop.Name,
             FontSize = 12,
             FontWeight = Microsoft.UI.Text.FontWeights.SemiBold,
-            Padding = new Thickness(0, 3, 16, 2),
+            Padding = new Thickness(2, 0, 2, 0),
+            VerticalAlignment = VerticalAlignment.Center,
             MinWidth = 0,
             MinHeight = 0,
             HorizontalAlignment = HorizontalAlignment.Left
@@ -726,6 +740,7 @@ public sealed partial class SingleFileTab
                     if (placedObj != null)
                     {
                         var capturedObj = placedObj;
+                        var capturedCell = _selectedWorldCell;
                         navigate = () =>
                         {
                             if (WorldViewModeComboBox.SelectedIndex == 1)
@@ -735,7 +750,7 @@ public sealed partial class SingleFileTab
                             }
                             else
                             {
-                                WorldMapControl?.NavigateToObjectInOverview(capturedObj);
+                                WorldMapControl?.NavigateToPlacement(capturedObj, capturedCell);
                                 WorldMap_InspectObject(WorldMapControl, capturedObj);
                             }
                         };
@@ -764,6 +779,7 @@ public sealed partial class SingleFileTab
                 nameLink.Click += (_, _) => navigate();
                 nameElement = nameLink;
             }
+            nameElement.VerticalAlignment = VerticalAlignment.Center;
             Grid.SetRow(nameElement, subRow);
             Grid.SetColumn(nameElement, 0);
             subItemsGrid.Children.Add(nameElement);
@@ -775,6 +791,7 @@ public sealed partial class SingleFileTab
                 {
                     Text = sub.Col2,
                     FontSize = 11,
+                    VerticalAlignment = VerticalAlignment.Center,
                     Padding = new Thickness(0, 1, 12, 1),
                     IsTextSelectionEnabled = true,
                     TextTrimming = TextTrimming.CharacterEllipsis,
@@ -793,6 +810,7 @@ public sealed partial class SingleFileTab
             {
                 var link = CreateFormIdLink(subFormIdText, subFormId.Value, 11, monospace: true);
                 link.Margin = new Thickness(0, 0, 4, 0);
+                link.VerticalAlignment = VerticalAlignment.Center;
                 Grid.SetRow(link, subRow);
                 Grid.SetColumn(link, 2);
                 subItemsGrid.Children.Add(link);
@@ -803,6 +821,7 @@ public sealed partial class SingleFileTab
                 {
                     Text = subFormIdText,
                     FontSize = 11,
+                    VerticalAlignment = VerticalAlignment.Center,
                     Padding = new Thickness(0, 1, 4, 1),
                     FontFamily = new Microsoft.UI.Xaml.Media.FontFamily("Consolas"),
                     IsTextSelectionEnabled = true,
@@ -819,6 +838,7 @@ public sealed partial class SingleFileTab
                 {
                     Text = sub.Col4,
                     FontSize = 11,
+                    VerticalAlignment = VerticalAlignment.Center,
                     Padding = new Thickness(0, 1, 4, 1),
                     FontFamily = new Microsoft.UI.Xaml.Media.FontFamily("Consolas"),
                     IsTextSelectionEnabled = true,
@@ -839,9 +859,10 @@ public sealed partial class SingleFileTab
                         BorderThickness = new Thickness(0),
                         MinWidth = 0,
                         MinHeight = 0,
-                        HorizontalAlignment = HorizontalAlignment.Stretch,
+                        HorizontalAlignment = HorizontalAlignment.Left,
                         HorizontalContentAlignment = HorizontalAlignment.Left,
-                        VerticalAlignment = VerticalAlignment.Top
+                        VerticalContentAlignment = VerticalAlignment.Center,
+                        VerticalAlignment = VerticalAlignment.Center
                     };
                     Microsoft.UI.Xaml.Automation.AutomationProperties.SetName(col4Link, sub.Col4);
                     var capturedFormId = sub.Col4CellNavigationFormId.Value;
@@ -896,8 +917,9 @@ public sealed partial class SingleFileTab
             };
             var cellLink = new HyperlinkButton
             {
-                Content = linkText,
-                Padding = new Thickness(0)
+                Content = linkText, MinHeight = 0, MinWidth = 0,
+                HorizontalAlignment = HorizontalAlignment.Left, VerticalAlignment = VerticalAlignment.Center,
+                Padding = new Thickness(2, 0, 2, 0)
             };
             var capturedCellFormId = prop.CellNavigationFormId.Value;
             cellLink.Click += (_, _) => NavigateToCellInWorldMap(capturedCellFormId);
@@ -958,11 +980,13 @@ public sealed partial class SingleFileTab
             if (wsIdx >= 0)
             {
                 WorldMapControl.NavigateToWorldspaceAndCell(wsIdx, cell);
+                WorldMap_InspectCell(WorldMapControl, cell);
                 return;
             }
         }
 
         WorldMapControl.NavigateToCell(cell);
+        WorldMap_InspectCell(WorldMapControl, cell);
     }
 
     private async void ViewWorldspace_Click(object sender, RoutedEventArgs e)
@@ -985,8 +1009,21 @@ public sealed partial class SingleFileTab
         }
 
         PushUnifiedNav();
-        TrySelectSubTab(AnalysisSubTab.World);
-        WorldMapControl.NavigateToWorldspace(wsIdx);
+        PublishAsNavigation(() =>
+        {
+            TrySelectSubTab(AnalysisSubTab.World);
+            if (WorldViewModeComboBox.SelectedIndex == 1)
+            {
+                WorldView3DControl.NavigateToWorldspace(wsIdx);
+                WorldView3DControl.SelectObject(null);
+            }
+            else
+            {
+                WorldMapControl.NavigateToWorldspace(wsIdx);
+                WorldMapControl.SelectObject(null);
+            }
+            ShowWorldInspectionContext(showWorldspace: true);
+        });
     }
 
     private async void ViewInWorld_Click(object sender, RoutedEventArgs e)
@@ -996,12 +1033,7 @@ public sealed partial class SingleFileTab
             return;
         }
 
-        var formId = _selectedBrowserNode.DataObject switch
-        {
-            NpcRecord npc => npc.FormId,
-            CreatureRecord crea => crea.FormId,
-            _ => 0u
-        };
+        var formId = WorldRecordId(_selectedBrowserNode);
 
         if (formId == 0 || !_placementIndex.TryGetValue(formId, out var placements) || placements.Count == 0)
         {
@@ -1014,10 +1046,24 @@ public sealed partial class SingleFileTab
             return;
         }
 
-        var cellFormId = placements[0].Cell.FormId;
+        var index = _session.WorldViewData.PlacedRefs;
+        var found = placements.FirstOrDefault(p => index.TryGetCell(p.Ref.FormId, out _));
+        if (found is null || !index.TryGetEntry(found.Ref.FormId, out var placement)) return;
         PushUnifiedNav();
-        TrySelectSubTab(AnalysisSubTab.World);
-        NavigateToCellInWorldMap(cellFormId);
+        PublishAsNavigation(() =>
+        {
+            TrySelectSubTab(AnalysisSubTab.World);
+            if (WorldViewModeComboBox.SelectedIndex == 1)
+            {
+                WorldView3DControl.NavigateToObject(placement.Ref);
+                WorldMap_InspectObject(WorldView3DControl, placement.Ref);
+            }
+            else
+            {
+                WorldMapControl.NavigateToPlacement(placement.Ref, placement.Cell);
+                WorldMap_InspectObject(WorldMapControl, placement.Ref);
+            }
+        });
     }
 
     private void ResetWorldMap()
@@ -1025,16 +1071,19 @@ public sealed partial class SingleFileTab
         Interlocked.Increment(ref _worldMapLoadGeneration);
         _selectedWorldCell = null;
         _selectedWorldObject = null;
-        _worldPanelRail?.Reveal(WorldPanelSection.Settings); // back to the default section
+        _worldPanelRail?.Reveal(WorldPanelSection.Performance);
         ViewBaseInBrowserButton.Visibility = Visibility.Collapsed;
         ViewCellInDetailButton.Visibility = Visibility.Collapsed;
         WorldMapPlaceholder.Visibility = Visibility.Visible;
         WorldMapProgressBar.Visibility = Visibility.Collapsed;
         RuntimeLocalization.SetText(WorldMapStatusText, "Empty_RunAnalysisForWorldMap");
-        WorldMapContent.Visibility = Visibility.Collapsed;
+        WorldViewerHost.Visibility = Visibility.Collapsed;
+        WorldViewModeComboBox.IsEnabled = false;
+        WorldPanelRail.SettingsToggle.IsEnabled = WorldPanelRail.InspectionToggle.IsEnabled = WorldPanelRail.ExportToggle.IsEnabled = false;
         WorldMapControl.TopDownProvider = null;
         WorldMapControl?.Reset();
         WorldView3DControl?.ResetData();
+        WorldPerformance.SetWorld(null);
     }
 
     private void WorldViewMode_SelectionChanged(object sender, SelectionChangedEventArgs e)
@@ -1056,8 +1105,15 @@ public sealed partial class SingleFileTab
         // handler during XAML init).
         if (_session.WorldMapPopulated)
         {
-            if (show3D) WorldView3DControl.ApplyViewFocus(WorldMapControl.CaptureViewFocus());
-            else WorldMapControl.ApplyViewFocus(WorldView3DControl.CaptureViewFocus());
+            _transferringWorldFocus = true;
+            try
+            {
+                WorldMapControl.DismissPicker();
+                WorldView3DControl.DismissPicker();
+                if (show3D) WorldView3DControl.ApplyViewFocus(WorldMapControl.CaptureViewFocus());
+                else WorldMapControl.ApplyViewFocus(WorldView3DControl.CaptureViewFocus());
+            }
+            finally { _transferringWorldFocus = false; }
         }
 
         WorldMapControl.Visibility = show3D ? Visibility.Collapsed : Visibility.Visible;
@@ -1084,6 +1140,7 @@ public sealed partial class SingleFileTab
     /// </summary>
     private void WorldPanelRail_Changed(object? sender, EventArgs args)
     {
+        WorldPerformance.SetPanelShowing(_worldPanelRail?.IsShowing(WorldPanelSection.Performance) == true);
         var export = _worldPanelRail?.IsShowing(WorldPanelSection.Export) == true;
         _worldExportPane?.SetSectionShowing(export);
     }

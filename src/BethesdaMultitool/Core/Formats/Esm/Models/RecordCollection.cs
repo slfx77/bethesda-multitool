@@ -892,6 +892,28 @@ public record RecordCollection : IReflectedEsmModel
         return this with { Cells = Cells.Where(c => keep.Contains(c.FormId)).ToList() };
     }
 
+    /// <summary>Uses master definitions to render captured placements; only an explicit terrain preview borrows LAND.</summary>
+    internal RecordCollection CreateDumpWorldPreview(RecordCollection master, bool includeMasterTerrain)
+    {
+        // Strip spatial records before the plugin merge. A missing capture reference, marker or link
+        // is not evidence that its retail counterpart occupied the same position in this build.
+        var definitions = master with
+        {
+            Cells = [], Worldspaces = [], MapMarkers = [], NavMeshes = [], PlacedGrenades = []
+        };
+        var cells = includeMasterTerrain
+            ? BethesdaMultitool.Core.Formats.Esm.Records.EsmLandEnricher.EnrichCellsWithMasterEsmLandFallback(Cells, master.Cells)
+            : Cells;
+        var result = definitions.MergeWith(this, carryBaseTerrainIntoCells: false) with
+        {
+            Game = Game,
+            // ResolvePlacedModels writes to each placement list, and relinking rebuilds the world list.
+            Cells = cells.Select(cell => cell with { PlacedObjects = [.. cell.PlacedObjects] }).ToList(),
+            Worldspaces = [.. Worldspaces]
+        };
+        return result.RelinkWorldspaceCells().ResolvePlacedModels();
+    }
+
     /// <summary>Creates a FormIdResolver from this collection's dictionaries.</summary>
     public FormIdResolver CreateResolver(Dictionary<uint, string>? overrideEditorIds = null)
     {

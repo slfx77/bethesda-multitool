@@ -6,6 +6,9 @@ internal enum WorldPanelSection
     /// <summary>The active viewer's display settings (the palette icon).</summary>
     Settings,
 
+    /// <summary>The map renderer’s performance controls.</summary>
+    Performance,
+
     /// <summary>The clicked cell's or object's details (the pointer icon).</summary>
     Inspection,
 

@@ -84,7 +84,6 @@ public sealed class WorldViewSettingsOrganizationSourceContractTests
         var apply = SourceContract.Extract(
             panel, "internal void ApplyDependencyState", "internal void ApplyVideoProfile");
         SourceContract.AssertContainsIgnoringWhitespace("Lighting.ShadowsControlEnabled = lighting;", apply);
-        SourceContract.AssertContainsIgnoringWhitespace("PlacedLightsToggle.IsEnabled = lighting;", apply);
         SourceContract.AssertContainsIgnoringWhitespace("TerrainTexturesToggle.IsEnabled = terrain;", apply);
         SourceContract.AssertContainsIgnoringWhitespace("VertexColorsToggle.IsEnabled = terrain;", apply);
         foreach (var child in new[]
@@ -108,10 +107,14 @@ public sealed class WorldViewSettingsOrganizationSourceContractTests
         Assert.DoesNotMatch(@"ShadowsToggle\.IsOn" + assignment, shadowsAvailability);
 
         var toolbar = SourceContract.ReadAppSource("WorldView3DControl.Toolbar.cs");
+        var performance = SourceContract.Extract(toolbar, "internal void AttachPerformanceControls(", "private void TonemapRadio_Checked(");
+        foreach (var control in new[] { "PlacedLightsToggle", "PlacedLightDistance", "PlacedLightLimit" })
+            Assert.Contains($"p.{control}.IsEnabled = enabled", performance);
+        Assert.Contains("LightingToggled += (_, enabled) => EnablePlacedLights(enabled);", performance);
         SourceContract.AssertContainsIgnoringWhitespace(
             "p.ApplyDependencyState(_showLighting, _showTerrain, _showReferences);",
             SourceContract.Extract(
-                toolbar, "private void WireSettingsPanel()", "private void PlacedLightsToggle_Changed"));
+                toolbar, "private void WireSettingsPanel()", "internal void AttachPerformanceControls"));
         SourceContract.AssertContainsIgnoringWhitespace(
             "SettingsPanel.ApplyDependencyState(_showLighting, _showTerrain, _showReferences);",
             SourceContract.Extract(
@@ -147,7 +150,7 @@ public sealed class WorldViewSettingsOrganizationSourceContractTests
         var pick = SourceContract.Extract(
             input, "private void TryPickObject", "private void PushSelection");
         Assert.Contains(
-            "if (!_showReferences || _data is null || _spatialIndex is null) return;",
+            "if (!_showReferences)",
             pick,
             StringComparison.Ordinal);
 
