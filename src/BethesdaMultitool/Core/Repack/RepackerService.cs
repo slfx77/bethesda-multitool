@@ -224,7 +224,12 @@ public static class RepackerService
         public void Report(RepackerProgress value)
         {
             if (value is { IsComplete: true, Success: false } && value.Phase != RepackPhase.Complete)
-                Failures.Add(value.Message ?? value.Error ?? (value.Phase + " failed"));
+            {
+                var summary = value.Message ?? value.Error ?? (value.Phase + " failed");
+                Failures.Add(string.IsNullOrWhiteSpace(value.Error) || value.Error == summary
+                    ? summary
+                    : $"{summary}: {value.Error}");
+            }
 
             inner.Report(value);
         }
