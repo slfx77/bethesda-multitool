@@ -1,5 +1,6 @@
 using System.Globalization;
 using System.Text;
+using BethesdaMultitool.Core.Ui;
 using Windows.UI;
 using Microsoft.UI.Xaml.Controls;
 using Microsoft.UI.Xaml.Documents;
@@ -18,15 +19,32 @@ internal sealed class HexRowRenderer(
 {
     private const int BytesPerRow = 16;
 
-    private static readonly SolidColorBrush TextBrush = new(Color.FromArgb(255, 212, 212, 212));
-    private static readonly SolidColorBrush HighlightBrush = new(Color.FromArgb(255, 255, 140, 0)); // Orange
     private readonly TextBlock _asciiTextBlock = asciiTextBlock;
 
-    // Brush cache to avoid repeated allocations during rendering
+    // Brush cache to avoid repeated allocations during rendering: one per region base color, in the palette's
+    // text color for it. Emptied when the palette changes.
     private readonly Dictionary<Color, SolidColorBrush> _brushCache = new();
     private readonly Func<long, FileRegion?> _findRegion = findRegion;
     private readonly TextBlock _hexTextBlock = hexTextBlock;
     private readonly TextBlock _offsetTextBlock = offsetTextBlock;
+    private SolidColorBrush? _highlightBrush;
+    private HexViewPalette _palette = HexViewPalette.Dark;
+
+    /// <summary>
+    ///     The palette the region colors and the search match are drawn in (the view's theme). The rows drawn next
+    ///     use it; the control draws the visible rows again after it sets one.
+    /// </summary>
+    public HexViewPalette Palette
+    {
+        get => _palette;
+        set
+        {
+            ArgumentNullException.ThrowIfNull(value);
+            _palette = value;
+            _brushCache.Clear();
+            _highlightBrush = null;
+        }
+    }
 
     // Highlight range for current search result
     public long HighlightStart { get; set; } = -1;
@@ -100,7 +118,7 @@ internal sealed class HexRowRenderer(
                     // Flush accumulated hex text with current brush
                     if (hexBuilder.Length > 0)
                     {
-                        _hexTextBlock.Inlines.Add(new Run { Text = hexBuilder.ToString(), Foreground = currentBrush });
+                        AddRun(hexBuilder.ToString(), currentBrush);
                         hexBuilder.Clear();
                     }
 
@@ -114,11 +132,11 @@ internal sealed class HexRowRenderer(
                 {
                     if (hexBuilder.Length > 0)
                     {
-                        _hexTextBlock.Inlines.Add(new Run { Text = hexBuilder.ToString(), Foreground = currentBrush });
+                        AddRun(hexBuilder.ToString(), currentBrush);
                         hexBuilder.Clear();
                     }
 
-                    _hexTextBlock.Inlines.Add(new Run { Text = $"{b:X2} ", Foreground = HighlightBrush });
+                    AddRun($"{b:X2} ", GetHighlightBrush());
                 }
                 else
                 {
@@ -130,36 +148,54 @@ internal sealed class HexRowRenderer(
                 // Flush current run before adding padding
                 if (hexBuilder.Length > 0)
                 {
-                    _hexTextBlock.Inlines.Add(new Run { Text = hexBuilder.ToString(), Foreground = currentBrush });
+                    AddRun(hexBuilder.ToString(), currentBrush);
                     hexBuilder.Clear();
                 }
 
-                _hexTextBlock.Inlines.Add(new Run { Text = "   ", Foreground = TextBrush });
+                AddRun("   ", null);
             }
         }
 
         // Flush any remaining hex text
         if (hexBuilder.Length > 0)
         {
-            _hexTextBlock.Inlines.Add(new Run { Text = hexBuilder.ToString(), Foreground = currentBrush });
+            AddRun(hexBuilder.ToString(), currentBrush);
         }
     }
 
-    private SolidColorBrush GetRegionBrush(FileRegion? region)
+    /// <summary>
+    ///     Adds a run to the hex column. Without a brush the run takes the column's own foreground, the theme
+    ///     resource the markup sets (HexByteForegroundBrush): the plain byte color, the system's under High Contrast.
+    /// </summary>
+    private void AddRun(string text, SolidColorBrush? foreground)
     {
-        if (region == null)
+        var run = new Run { Text = text };
+        if (foreground != null)
         {
-            return TextBrush;
+            run.Foreground = foreground;
+        }
+
+        _hexTextBlock.Inlines.Add(run);
+    }
+
+    /// <summary>The palette's text color for a region's base color; none where no region colors the byte.</summary>
+    private SolidColorBrush? GetRegionBrush(FileRegion? region)
+    {
+        if (region == null || !_palette.Colors.TintsText)
+        {
+            return null;
         }
 
         if (!_brushCache.TryGetValue(region.Color, out var brush))
         {
-            brush = new SolidColorBrush(region.Color);
+            brush = HexViewTheme.Brush(_palette.RegionText(HexViewTheme.ToArgb(region.Color)));
             _brushCache[region.Color] = brush;
         }
 
         return brush;
     }
+
+    private SolidColorBrush GetHighlightBrush() => _highlightBrush ??= HexViewTheme.Brush(_palette.HighlightText);
 
     private static void RenderAsciiRow(StringBuilder asciiBuilder, byte[] buffer, int bufferOffset, int rowBytes)
     {

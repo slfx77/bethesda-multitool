@@ -1,3 +1,4 @@
+using BethesdaMultitool.Core.Ui;
 using Windows.UI;
 using Microsoft.UI.Xaml;
 using Microsoft.UI.Xaml.Controls;
@@ -19,11 +20,30 @@ internal sealed class HexMinimapRenderer(
 {
     private readonly Canvas _canvas = canvas;
     private readonly Func<long, FileRegion?> _findRegion = findRegion;
+
+    // The palette's band color for each region base color drawn so far. Emptied when the palette changes.
+    private readonly Dictionary<Color, Color> _markColors = new();
     private readonly ScrollViewer _scrollViewer = scrollViewer;
     private readonly Border _viewportIndicator = viewportIndicator;
     private double _dragOffset;
+    private HexViewPalette _palette = HexViewPalette.Dark;
 
     public double Zoom { get; set; } = 1.0;
+
+    /// <summary>
+    ///     The palette the strip and the viewport frame are drawn in (the view's theme). The next
+    ///     <see cref="Render" /> uses it; the control renders again after it sets one.
+    /// </summary>
+    public HexViewPalette Palette
+    {
+        get => _palette;
+        set
+        {
+            ArgumentNullException.ThrowIfNull(value);
+            _palette = value;
+            _markColors.Clear();
+        }
+    }
 
     public bool IsDragging { get; private set; }
 
@@ -32,11 +52,15 @@ internal sealed class HexMinimapRenderer(
     /// </summary>
     public bool IsDraggingFromIndicator { get; private set; }
 
-    /// <summary>Draws the full-file color strip onto the minimap canvas, one band per contiguous region color.</summary>
+    /// <summary>
+    ///     Draws the full-file color strip onto the minimap canvas, one band per contiguous region color, each in the
+    ///     palette's band color for it.
+    /// </summary>
     public void Render(long fileSize, double containerWidth, double containerHeight)
     {
         _canvas.Children.Clear();
         _canvas.Children.Add(_viewportIndicator);
+        PaintViewport();
 
         if (fileSize == 0)
         {
@@ -55,13 +79,14 @@ internal sealed class HexMinimapRenderer(
         {
             Width = canvasWidth,
             Height = canvasHeight,
-            Fill = new SolidColorBrush(Color.FromArgb(255, 30, 30, 30))
+            Fill = HexViewTheme.Brush(_palette.Colors.Track)
         };
         _canvas.Children.Insert(0, bg);
 
         Color? currentColor = null;
         double currentStartY = 0;
-        var defaultColor = Color.FromArgb(255, 75, 75, 75); // Lighter gray for unanalyzed areas
+        // Bytes no region covers are drawn as a plain gap is: the palette's track.
+        var defaultColor = HexViewTheme.ToColor(HexViewPalette.GapBase);
 
         for (double y = 0; y < canvasHeight; y++)
         {
@@ -96,11 +121,37 @@ internal sealed class HexMinimapRenderer(
         {
             Width = width,
             Height = Math.Max(1, height),
-            Fill = new SolidColorBrush(color)
+            Fill = new SolidColorBrush(MarkColor(color))
         };
         Canvas.SetTop(rect, top);
         Canvas.SetLeft(rect, 0);
         _canvas.Children.Insert(_canvas.Children.Count - 1, rect);
+    }
+
+    /// <summary>The palette's band color for a region's base color.</summary>
+    private Color MarkColor(Color baseColor)
+    {
+        if (!_markColors.TryGetValue(baseColor, out var mark))
+        {
+            mark = HexViewTheme.ToColor(_palette.RegionMark(HexViewTheme.ToArgb(baseColor)));
+            _markColors[baseColor] = mark;
+        }
+
+        return mark;
+    }
+
+    /// <summary>
+    ///     Colors the viewport frame from the palette: its outer line, the inner line (the indicator's child) and
+    ///     the fill, which High Contrast leaves out.
+    /// </summary>
+    private void PaintViewport()
+    {
+        _viewportIndicator.BorderBrush = HexViewTheme.Brush(_palette.ViewportEdge);
+        _viewportIndicator.Background = HexViewTheme.Brush(_palette.Colors.ViewportFill ?? HexViewTheme.NoFill);
+        if (_viewportIndicator.Child is Border inner)
+        {
+            inner.BorderBrush = HexViewTheme.Brush(_palette.ViewportInnerEdge);
+        }
     }
 
     /// <summary>Repositions and resizes the viewport indicator to reflect the currently visible row range.</summary>

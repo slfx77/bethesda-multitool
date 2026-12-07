@@ -3,18 +3,21 @@ using Windows.UI;
 using BethesdaMultitool.Core;
 using BethesdaMultitool.Core.Coverage;
 using BethesdaMultitool.Core.Formats;
+using BethesdaMultitool.Core.Ui;
 
 namespace BethesdaMultitool;
 
 /// <summary>
 ///     Provides WinUI Color values for memory map visualization.
 ///     File category colors are sourced from <see cref="FormatRegistry.CategoryColors" /> (single source of truth).
-///     Gap classification colors are defined here (GUI-only concern).
+///     Gap classification colors are the base colors <see cref="HexViewPalette" /> states (GUI-only concern).
+///     Every color here is a region's base color, the same in every theme: the raw hex view draws none of them as
+///     it is, it asks its theme's <see cref="HexViewPalette" /> for the text and the band color of each.
 /// </summary>
 public static class MemoryMapColors
 {
-    // Gap color (dark gray for unidentified memory regions)
-    public static readonly Color GapColor = Color.FromArgb(255, 50, 50, 50);
+    // Gap base color (unidentified memory regions): the palette draws it as its track and its muted text
+    public static readonly Color GapColor = ToColor(HexViewPalette.GapBase);
 
     // Gap classifications that get distinct rainbow colors (generated independently)
     // AssetManagement uses OKLCH at hue 216° (dark desaturated blue-gray) — sits in
@@ -23,8 +26,9 @@ public static class MemoryMapColors
     private static readonly FrozenDictionary<GapClassification, Color> GapRainbowColors =
         new Dictionary<GapClassification, Color>
         {
-            [GapClassification.RecordSignature] = Color.FromArgb(255, 255, 255, 255), // White
-            [GapClassification.AssetManagement] = ArgbToColor(FormatRegistry.OklchToArgb(0.60, 0.06, 216))
+            // The palette draws it as the theme's strongest text color: white on dark, black on light
+            [GapClassification.RecordSignature] = ToColor(HexViewPalette.RecordSignatureBase),
+            [GapClassification.AssetManagement] = ToColor(HexViewPalette.AssetManagementBase)
         }.ToFrozenDictionary();
 
     /// <summary>
@@ -110,6 +114,10 @@ public static class MemoryMapColors
         (byte)(argb >> 16),
         (byte)(argb >> 8),
         (byte)argb);
+
+    // Not HexViewTheme.ToColor: this class is read from background threads (HexDataManager), and HexViewTheme
+    // holds the view's accessibility settings.
+    private static Color ToColor(ArgbColor color) => Color.FromArgb(color.A, color.R, color.G, color.B);
 
     /// <summary>A named color swatch shown in the memory map legend.</summary>
     public readonly struct LegendCategory(string name, Color color)

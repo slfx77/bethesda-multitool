@@ -9,6 +9,7 @@ using BethesdaMultitool.Core.Analysis;
 using BethesdaMultitool.Core;
 using BethesdaMultitool.Core.Coverage;
 using BethesdaMultitool.Core.Recovery;
+using BethesdaMultitool.Core.Ui;
 using Microsoft.UI.Input;
 using Microsoft.UI.Xaml;
 using Microsoft.UI.Xaml.Controls;
@@ -26,6 +27,9 @@ public sealed partial class HexViewerControl : UserControl, IDisposable, IAsyncD
     private const int BytesPerRow = 16;
 
     private readonly HexDataManager _dataManager = new();
+
+    // The legend's swatches with the base color of the region each stands for (PaintLegend colors them).
+    private readonly List<(Border Swatch, Color BaseColor)> _legendSwatches = [];
     private readonly SessionTaskRunner _loads = new("HexView");
     private (string Path, AnalysisResult Result, MemoryMappedViewAccessor Accessor)? _pendingData;
     private (CoverageResult Result, IReadOnlyList<DmpGapRecoveryCandidate>? Candidates)? _pendingCoverage;
@@ -46,6 +50,7 @@ public sealed partial class HexViewerControl : UserControl, IDisposable, IAsyncD
     {
         InitializeComponent();
         Loaded += OnLoaded;
+        ActualThemeChanged += OnActualThemeChanged;
         BuildLegend();
         HexDisplayArea.AddHandler(PointerWheelChangedEvent, new PointerEventHandler(HexDisplayArea_PointerWheelChanged),
             true);
@@ -78,25 +83,60 @@ public sealed partial class HexViewerControl : UserControl, IDisposable, IAsyncD
 
     private void BuildLegend()
     {
+        // The text's size and color are the markup's HexLegendTextStyle: a theme resource, so it follows the theme.
+        var textStyle = (Style)Resources["HexLegendTextStyle"];
         foreach (var category in FileTypeColors.LegendCategories)
         {
-            var itemPanel = new StackPanel { Orientation = Orientation.Horizontal, Spacing = 4 };
-            itemPanel.Children.Add(new Border
+            var swatch = new Border
             {
                 Width = 12,
                 Height = 12,
-                Background = new SolidColorBrush(category.Color),
                 CornerRadius = new CornerRadius(2)
-            });
-            itemPanel.Children.Add(new TextBlock
-            {
-                Text = category.Name,
-                FontSize = 10,
-                VerticalAlignment = VerticalAlignment.Center,
-                Foreground = new SolidColorBrush(Color.FromArgb(255, 204, 204, 204))
-            });
+            };
+            _legendSwatches.Add((swatch, category.Color));
+            var itemPanel = new StackPanel { Orientation = Orientation.Horizontal, Spacing = 4 };
+            itemPanel.Children.Add(swatch);
+            itemPanel.Children.Add(new TextBlock { Text = category.Name, Style = textStyle });
             LegendPanel.Children.Add(itemPanel);
         }
+
+        PaintLegend(HexViewTheme.For(this));
+    }
+
+    /// <summary>
+    ///     Colors the legend's swatches from a palette: each region's band color, and an edge on a swatch whose fill
+    ///     is too near the surface to be seen without one (the plain gap).
+    /// </summary>
+    private void PaintLegend(HexViewPalette palette)
+    {
+        foreach (var (swatch, baseColor) in _legendSwatches)
+        {
+            var region = HexViewTheme.ToArgb(baseColor);
+            swatch.Background = HexViewTheme.Brush(palette.RegionMark(region));
+            swatch.BorderBrush = HexViewTheme.Brush(palette.SwatchEdge);
+            swatch.BorderThickness = new Thickness(palette.SwatchNeedsEdge(region) ? 1 : 0);
+        }
+    }
+
+    /// <summary>
+    ///     Hands the palette of this view's own theme (HexViewTheme) to the parts drawn in code: the legend's
+    ///     swatches, the hex column's region colors and search match, the minimap's strip and viewport frame, and the
+    ///     search button's open fill. The markup's brushes are theme resources and follow the theme by themselves.
+    /// </summary>
+    private void ApplyPalette()
+    {
+        var palette = HexViewTheme.For(this);
+        PaintLegend(palette);
+        if (_rowRenderer is { } rows) rows.Palette = palette;
+        if (_minimapRenderer is { } minimap) minimap.Palette = palette;
+        if (SearchPanel.Visibility == Visibility.Visible) SearchToggleButton.Background = SearchOpenBrush(palette);
+    }
+
+    /// <summary>The view's theme changed (the app's setting or High Contrast): the code-drawn parts follow.</summary>
+    private void OnActualThemeChanged(FrameworkElement sender, object args)
+    {
+        ApplyPalette();
+        if (_hasData) RenderAll();
     }
 
     private void OnLoaded(object sender, RoutedEventArgs e)
@@ -106,6 +146,7 @@ public sealed partial class HexViewerControl : UserControl, IDisposable, IAsyncD
         _rowRenderer =
             new HexRowRenderer(OffsetTextBlock, HexTextBlock, AsciiTextBlock, _dataManager.FindRegionForOffset);
         _searcher = new HexSearcher(() => _dataManager.Accessor, () => _dataManager.FileSize);
+        ApplyPalette();
         DispatcherQueue.TryEnqueue(() =>
         {
             CalculateRowHeight();
@@ -543,7 +584,7 @@ public sealed partial class HexViewerControl : UserControl, IDisposable, IAsyncD
     {
         SearchPanel.Visibility = Visibility.Visible;
         OffsetPanel.CornerRadius = new CornerRadius(0, 0, 4, 4);
-        SearchToggleButton.Background = new SolidColorBrush(Color.FromArgb(0x40, 0x88, 0x88, 0x88));
+        SearchToggleButton.Background = SearchOpenBrush(HexViewTheme.For(this));
         SearchTextBox.Focus(FocusState.Programmatic);
         SearchTextBox.SelectAll();
     }
@@ -552,7 +593,7 @@ public sealed partial class HexViewerControl : UserControl, IDisposable, IAsyncD
     {
         SearchPanel.Visibility = Visibility.Collapsed;
         OffsetPanel.CornerRadius = new CornerRadius(4);
-        SearchToggleButton.Background = new SolidColorBrush(Color.FromArgb(0x00, 0x00, 0x00, 0x00));
+        SearchToggleButton.Background = HexViewTheme.Brush(HexViewTheme.NoFill);
         _searcher?.Clear();
         SearchResultsText.Text = "";
         if (_rowRenderer != null)
@@ -564,6 +605,11 @@ public sealed partial class HexViewerControl : UserControl, IDisposable, IAsyncD
 
         Focus(FocusState.Programmatic);
     }
+
+    /// <summary>The fill under the search button while the bar is open: the palette's, none under High Contrast.
+    /// </summary>
+    private static SolidColorBrush SearchOpenBrush(HexViewPalette palette) =>
+        HexViewTheme.Brush(palette.Colors.SearchOpenFill ?? HexViewTheme.NoFill);
 
     private void SearchTextBox_KeyDown(object sender, KeyRoutedEventArgs e)
     {
