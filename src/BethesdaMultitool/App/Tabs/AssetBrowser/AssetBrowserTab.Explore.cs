@@ -632,15 +632,7 @@ public sealed partial class AssetBrowserTab
                 }
             }
 
-            _mirroringTreeSelection = true;
-            try
-            {
-                AssetTreeView.SelectedNode = treeNode;
-            }
-            finally
-            {
-                _mirroringTreeSelection = false;
-            }
+            SelectTreeNodeSilently(treeNode);
 
             UpdateArchiveOpenCommand();
             // Its folders were just expanded, so its row has no container yet: it is brought into view after layout.

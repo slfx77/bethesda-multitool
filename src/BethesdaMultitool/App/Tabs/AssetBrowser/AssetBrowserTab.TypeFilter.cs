@@ -156,9 +156,7 @@ public sealed partial class AssetBrowserTab
             !ReferenceEquals(AssetTreeView.SelectedNode?.Content, selected) &&
             _treeNodes.TryGetValue(selected, out var selectedTreeNode))
         {
-            _mirroringTreeSelection = true;
-            try { AssetTreeView.SelectedNode = selectedTreeNode; }
-            finally { _mirroringTreeSelection = false; }
+            SelectTreeNodeSilently(selectedTreeNode);
         }
 
         UpdateTreeStatus();

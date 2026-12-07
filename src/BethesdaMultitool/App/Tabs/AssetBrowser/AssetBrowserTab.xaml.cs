@@ -123,10 +123,31 @@ public sealed partial class AssetBrowserTab : UserControl, IDisposable, IAsyncDi
     }
 
     /// <summary>
+    ///     Changes the tree's selection without changing gallery scope or preview focus; null empties it. It must be
+    ///     emptied before selected rows leave the tree: WinUI's tree keeps a removed node in its selection, and at the
+    ///     next selection change it releases that node and then reads it again (ViewModel::UpdateNodeSelection in
+    ///     Microsoft.UI.Xaml.Controls 3.2.3). Once this tab no longer holds the node that read is of freed memory, and
+    ///     the process ends with a heap error some seconds later. The outgoing node is held across the change for the
+    ///     same reason.
+    /// </summary>
+    /// <param name="treeNode">The row to select, or null for no selection.</param>
+    private void SelectTreeNodeSilently(TreeViewNode? treeNode)
+    {
+        var outgoing = AssetTreeView.SelectedNode;
+        if (ReferenceEquals(outgoing, treeNode)) return;
+        var mirroring = _mirroringTreeSelection;
+        _mirroringTreeSelection = true;
+        try { AssetTreeView.SelectedNode = treeNode; }
+        finally { _mirroringTreeSelection = mirroring; }
+        GC.KeepAlive(outgoing);
+    }
+
+    /// <summary>
     ///     Attaches the filtered root. Native children are created when their parent opens.
     /// </summary>
     private void ShowTree(AssetBrowseSession session)
     {
+        SelectTreeNodeSilently(null);
         AssetTreeView.RootNodes.Clear();
         _treeNodes.Clear();
         var root = TreeNodeFor(session.Root);
@@ -1182,6 +1203,7 @@ public sealed partial class AssetBrowserTab : UserControl, IDisposable, IAsyncDi
         HideMusicExport();
         HideMesh();
         ClearPreview();
+        SelectTreeNodeSilently(null);
         ClearTypeFilterSource();
         AssetTreeView.RootNodes.Clear();
         OpenSelectedArchiveButton.IsEnabled = false;

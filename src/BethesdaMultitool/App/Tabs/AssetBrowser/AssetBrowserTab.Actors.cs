@@ -179,6 +179,12 @@ public sealed partial class AssetBrowserTab
         RetireActorTiles();
         if (_treeNodes.TryGetValue(branch.Plugin, out var pluginItem))
         {
+            // A selected actor row is about to leave the tree and this tab's registry (SelectTreeNodeSilently).
+            if (AssetTreeView.SelectedNode?.Content is AssetNode selectedActor && branch.Contains(selectedActor))
+            {
+                SelectTreeNodeSilently(null);
+            }
+
             pluginItem.Children.Clear();
         }
 
