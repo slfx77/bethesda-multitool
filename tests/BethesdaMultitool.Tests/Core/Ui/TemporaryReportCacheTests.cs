@@ -97,4 +97,61 @@ public sealed class TemporaryReportCacheTests
         }
         finally { await cache.CloseAsync(); }
     }
+
+    [Fact]
+    public void AFolderNobodyOwnsIsRemovedAndAnOwnedOrNewOneIsKept()
+    {
+        var temp = Directory.CreateTempSubdirectory("bmt-report-sweep-");
+        try
+        {
+            var now = DateTime.UtcNow;
+            var abandoned = temp.CreateSubdirectory(TemporaryReportCache.FolderPrefix + "abandoned");
+            File.WriteAllText(Path.Combine(abandoned.FullName, TemporaryReportCache.OwnerFileName), string.Empty);
+            File.WriteAllText(Path.Combine(abandoned.CreateSubdirectory("KEY").FullName, "summary.txt"), "left behind");
+            var owned = temp.CreateSubdirectory(TemporaryReportCache.FolderPrefix + "owned");
+            var ownerless = temp.CreateSubdirectory(TemporaryReportCache.FolderPrefix + "ownerless");
+            var unrelated = temp.CreateSubdirectory("other-reports");
+            using (new FileStream(Path.Combine(owned.FullName, TemporaryReportCache.OwnerFileName), FileMode.CreateNew,
+                       FileAccess.ReadWrite, FileShare.None))
+            {
+                // The folder whose owner file nobody holds goes at once; a folder without one is still inside its grace.
+                Assert.Equal(1, TemporaryReportCache.RemoveAbandoned(temp.FullName, now));
+                Assert.False(Directory.Exists(abandoned.FullName));
+                Assert.True(Directory.Exists(ownerless.FullName));
+                Assert.True(Directory.Exists(owned.FullName));
+
+                // Past the grace the ownerless folder goes too. The held one stays however old it is.
+                var later = now + TemporaryReportCache.OwnerlessGrace + TimeSpan.FromMinutes(1);
+                Assert.Equal(1, TemporaryReportCache.RemoveAbandoned(temp.FullName, later));
+                Assert.False(Directory.Exists(ownerless.FullName));
+                Assert.True(Directory.Exists(owned.FullName));
+                Assert.True(Directory.Exists(unrelated.FullName));
+            }
+
+            // Once its owner has let go, the folder is abandoned like the first.
+            Assert.Equal(1, TemporaryReportCache.RemoveAbandoned(temp.FullName, now));
+            Assert.False(Directory.Exists(owned.FullName));
+        }
+        finally { temp.Delete(recursive: true); }
+    }
+
+    [Fact]
+    public async Task AnOpenCacheHoldsItsFolderAgainstTheSweep()
+    {
+        var cache = new TemporaryReportCache();
+        var key = TemporaryReportCache.SourceKey(["Synthetic.esm"], "plugin");
+        try
+        {
+            var report = Assert.Single(await cache.GetAsync(key, directory =>
+                File.WriteAllTextAsync(Path.Combine(directory, "summary.txt"), "kept"), default));
+            var root = report.Directory!.Parent!;
+            Assert.StartsWith(TemporaryReportCache.FolderPrefix, root.Name, StringComparison.Ordinal);
+
+            TemporaryReportCache.RemoveAbandoned(root.Parent!.FullName, DateTime.UtcNow);
+
+            Assert.True(File.Exists(report.FullName));
+            Assert.Equal("summary.txt", Assert.Single(await cache.GetAsync(key, _ => Task.CompletedTask, default)).Name);
+        }
+        finally { await cache.CloseAsync(); }
+    }
 }
