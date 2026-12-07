@@ -40,8 +40,9 @@ public sealed class DialogueAudioFieldsTests
 
     /// <summary>
     ///     Morrowind stores the sound path in the record: nothing asks for a plugin, a voice type or a speaker, and
-    ///     the identity and speech lines stay away, so the path of the file found is the one line. Near misses:
-    ///     Morrowind treated as a plugin voice file because it has plugins; the stored path shown a second time.
+    ///     the identity and speech lines stay away, so the path of the file found is the one line, and the short box
+    ///     keeps to the top of its pane as a classic line's does. Near misses: Morrowind treated as a plugin voice file
+    ///     because it has plugins; the stored path shown a second time; the box centered in the pane (build 16).
     /// </summary>
     [Fact]
     public void A_stored_path_shows_one_line_and_no_lookup()
@@ -52,7 +53,18 @@ public sealed class DialogueAudioFieldsTests
         Assert.False(fields.SpeakerChoice);
         Assert.False(fields.SpeechStatus);
         Assert.False(fields.Identity);
-        Assert.False(fields.AnchoredTop);
+        Assert.True(fields.AnchoredTop);
+    }
+
+    /// <summary>Only a plugin voice file's box, which holds the speech viewer, fills its pane.</summary>
+    [Fact]
+    public void Only_a_plugin_voice_file_fills_its_pane()
+    {
+        var filling = Enum.GetValues<DialogueVoiceSource>()
+            .Where(static source => !DialogueAudioFields.For(source).AnchoredTop)
+            .ToArray();
+
+        Assert.Equal(new[] { DialogueVoiceSource.PluginVoiceFile }, filling);
     }
 
     /// <summary>Only a plugin voice file has the lookup fields, over every source there is.</summary>
