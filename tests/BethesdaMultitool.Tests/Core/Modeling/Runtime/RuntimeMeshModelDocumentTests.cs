@@ -8,9 +8,9 @@ namespace BethesdaMultitool.Tests.Core.Modeling.Runtime;
 
 /// <summary>
 ///     Synthetic checks of <see cref="RuntimeMeshModelDocument" />, the document of a captured runtime mesh built from
-///     the captured arrays: its shape and names, the turn from the engine's +Z up frame to +Y up, the orientation of
-///     each triangle by its normals, a mesh without normals, normals with no direction, and the refusals. Expected
-///     values are written out, never read back from the code.
+///     the captured arrays: its shape and names, the engine's +Z up frame kept and declared, the orientation of each
+///     triangle by its normals, a mesh without normals, normals with no direction, and the refusals. Expected values
+///     are written out, never read back from the code.
 /// </summary>
 public sealed class RuntimeMeshModelDocumentTests
 {
@@ -19,14 +19,17 @@ public sealed class RuntimeMeshModelDocumentTests
     /// <summary>
     ///     The document has one scene with one root node, which places the one mesh of one primitive, all named after
     ///     the mesh, and one untextured double-sided material. The four captured vertices and the two captured
-    ///     triangles are all there. Neither units nor a source basis is declared, and the document passes the
-    ///     validation the writers require.
+    ///     triangles are all there. No units are declared. The source basis is the engine's frame, +Z up, +Y forward
+    ///     and right-handed, which is what lets the Blender writer leave the mesh standing and the GLB writer turn it to
+    ///     +Y up. Without the declaration the Blender file showed a recovered hat lying on its side. The document passes
+    ///     structure validation, the check of a source document that still holds its declared frame: the validation of
+    ///     a lowered scene refuses a declared +Z up frame, since turning it is the writer's step.
     /// </summary>
     [Fact]
     public void Build_OneNodeMeshAndPrimitiveNamedAfterTheMesh()
     {
         var document = RuntimeMeshModelDocument.Build(Quad(), "0001F2A0_mesh_0003_Door", "capture item 0001F2A0");
-        SceneValidation.Validate(document);
+        SceneValidation.ValidateStructure(document, TestContext.Current.CancellationToken);
 
         Assert.Equal("bmt.runtime.mesh", document.SourceFormat);
         Assert.Equal("0001F2A0_mesh_0003_Door", document.Name);
@@ -57,29 +60,33 @@ public sealed class RuntimeMeshModelDocumentTests
         Assert.Null(material.Texture);
 
         Assert.Null(document.Units);
-        Assert.Null(document.SourceBasis);
+        var basis = Assert.IsType<SceneSourceBasis>(document.SourceBasis);
+        Assert.Equal(new Vector3(0, 0, 1), basis.Up);
+        Assert.Equal(new Vector3(0, 1, 0), basis.Forward);
+        Assert.Equal(SceneHandedness.RightHanded, basis.Handedness);
+        Assert.False(basis.NormalizedByReader);
+        Assert.Equal(SceneValueProvenance.Assumed, basis.Provenance);
         Assert.Empty(document.Diagnostics);
     }
 
     /// <summary>
-    ///     The engine's up, +Z, is the document's +Y, and the engine's +Y is the document's -Z: the corner (2, 3, 5) is
-    ///     at (2, 5, -3). The normal stored with length 2 is a unit normal in the document. The triangle captured facing
-    ///     down, 0, 3, 2, has its second and third corners exchanged, so both document triangles face +Y, the side their
-    ///     normals name: each geometric normal is (0, 6, 0). A mirrored mapping such as (x, z, y) puts that corner at
-    ///     (2, 5, 3) and turns both geometric normals to (0, -6, 0); a turn the other way puts it at (2, -5, 3); without
-    ///     the exchange the second triangle stays 0, 3, 2.
+    ///     The document keeps the engine's frame: the corner captured at (2, 3, 5) is at (2, 3, 5), and up is +Z. The
+    ///     normal stored with length 2 is a unit normal in the document. The triangle captured facing down, 0, 3, 2,
+    ///     has its second and third corners exchanged, so both document triangles face +Z, the side their normals name:
+    ///     each geometric normal is (0, 0, 6). The earlier quarter turn to +Y up put that corner at (2, 5, -3) and the
+    ///     normals at (0, 1, 0); without the exchange the second triangle stays 0, 3, 2.
     /// </summary>
     [Fact]
-    public void Build_TurnsTheEngineFrameToYUpAndOrientsEachTriangleByItsNormals()
+    public void Build_KeepsTheEngineFrameAndOrientsEachTriangleByItsNormals()
     {
         var primitive = RuntimeMeshModelDocument.Build(Quad(), "quad").Meshes[0].Primitives[0];
 
-        Vector3[] positions = [new(0, 5, 0), new(2, 5, 0), new(2, 5, -3), new(0, 5, -3)];
+        Vector3[] positions = [new(0, 0, 5), new(2, 0, 5), new(2, 3, 5), new(0, 3, 5)];
         Vector2[] coordinates = [new(0, 0), new(1, 0), new(1, 1), new(0, 1)];
         for (var vertex = 0; vertex < 4; vertex++)
         {
             AssertNear(positions[vertex], primitive.Vertices[vertex].Position);
-            AssertNear(new Vector3(0, 1, 0), primitive.Vertices[vertex].Normal);
+            AssertNear(new Vector3(0, 0, 1), primitive.Vertices[vertex].Normal);
             Assert.Equal(coordinates[vertex], primitive.Vertices[vertex].TexCoord);
             Assert.Equal(Vector4.One, primitive.Vertices[vertex].Color);
         }
@@ -90,20 +97,20 @@ public sealed class RuntimeMeshModelDocumentTests
             var origin = primitive.Vertices[primitive.Indices[corner]].Position;
             var geometric = Vector3.Cross(primitive.Vertices[primitive.Indices[corner + 1]].Position - origin,
                 primitive.Vertices[primitive.Indices[corner + 2]].Position - origin);
-            AssertNear(new Vector3(0, 6, 0), geometric);
+            AssertNear(new Vector3(0, 0, 6), geometric);
         }
     }
 
     /// <summary>
     ///     A mesh without normals gets none invented and has nothing to orient its triangles by: the primitive is
     ///     flat-shaded with zero placeholders and keeps the captured corner order, the triangle captured facing down
-    ///     included. Without texture coordinates every vertex has (0, 0). The positions take the same turn.
+    ///     included. Without texture coordinates every vertex has (0, 0). The positions stay as captured.
     /// </summary>
     [Fact]
     public void Build_WithoutNormalsIsFlatShadedInTheCapturedOrder()
     {
         var document = RuntimeMeshModelDocument.Build(Quad() with { Normals = null, UVs = null }, "quad");
-        SceneValidation.Validate(document);
+        SceneValidation.ValidateStructure(document, TestContext.Current.CancellationToken);
 
         var primitive = document.Meshes[0].Primitives[0];
         Assert.Equal(SceneNormalMode.Flat, primitive.NormalMode);
@@ -114,14 +121,14 @@ public sealed class RuntimeMeshModelDocumentTests
             Assert.Equal(Vector2.Zero, vertex.TexCoord);
         });
         Assert.Equal([0, 1, 2, 0, 3, 2], primitive.Indices);
-        AssertNear(new Vector3(2, 5, -3), primitive.Vertices[2].Position);
+        AssertNear(new Vector3(2, 3, 5), primitive.Vertices[2].Position);
     }
 
     /// <summary>
     ///     One triangle whose normals are the engine's +X, a zero vector and one with a component that is not a number.
-    ///     +X is the document's +X; the two with no direction are (0, 1, 0), up in the document, so the primitive holds
-    ///     unit normals only and passes validation. A normal sum that is not a number orients nothing: the captured
-    ///     order stays.
+    ///     +X is the document's +X; the two with no direction are (0, 0, 1), up in the engine's frame, so the primitive
+    ///     holds unit normals only and passes structure validation. A normal sum that is not a number orients nothing:
+    ///     the captured order stays.
     /// </summary>
     [Fact]
     public void Build_ANormalWithNoDirectionIsUp()
@@ -135,13 +142,13 @@ public sealed class RuntimeMeshModelDocumentTests
         };
 
         var document = RuntimeMeshModelDocument.Build(mesh, "triangle");
-        SceneValidation.Validate(document);
+        SceneValidation.ValidateStructure(document, TestContext.Current.CancellationToken);
 
         var primitive = document.Meshes[0].Primitives[0];
         Assert.Equal(SceneNormalMode.Vertex, primitive.NormalMode);
         AssertNear(new Vector3(1, 0, 0), primitive.Vertices[0].Normal);
-        AssertNear(new Vector3(0, 1, 0), primitive.Vertices[1].Normal);
-        AssertNear(new Vector3(0, 1, 0), primitive.Vertices[2].Normal);
+        AssertNear(new Vector3(0, 0, 1), primitive.Vertices[1].Normal);
+        AssertNear(new Vector3(0, 0, 1), primitive.Vertices[2].Normal);
         Assert.Equal([0, 2, 1], primitive.Indices);
     }
 

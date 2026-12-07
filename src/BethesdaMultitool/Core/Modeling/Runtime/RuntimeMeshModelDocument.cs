@@ -11,10 +11,11 @@ namespace BethesdaMultitool.Core.Modeling.Runtime;
 /// </summary>
 /// <remarks>
 ///     <para>
-///         Coordinates: the captured arrays are in the engine's frame, +Z up, and a captured mesh states no unit. The
-///         document declares neither units nor a source basis, and a document without a declared basis is +Y up and
-///         right-handed, so positions and normals take the exact quarter turn (x, y, z) to (x, z, -y). Nothing is
-///         scaled.
+///         Coordinates: the captured arrays are in the engine's frame, +Z up, +Y forward and right-handed, and the
+///         document keeps them as captured and declares that frame as its source basis (<see cref="Basis" />), as the
+///         NIF documents do. Each writer then stands the mesh up in its own frame: the GLB writer under a +Y up
+///         coordinate parent, the Blender writer as it is, since Blender is +Z up. A captured mesh states no unit, so
+///         the document declares none and nothing is scaled.
 ///     </para>
 ///     <para>
 ///         Orientation: when the mesh has normals, a triangle whose geometric normal points away from the sum of its
@@ -22,8 +23,8 @@ namespace BethesdaMultitool.Core.Modeling.Runtime;
 ///         sum keep the captured order, as does every triangle of a mesh without normals.
 ///     </para>
 ///     <para>
-///         Normals: captured normals are normalized. One too short to normalize, or not finite, is (0, 1, 0), up in the
-///         document. A mesh without normals gets none invented: its primitive is <see cref="SceneNormalMode.Flat" />
+///         Normals: captured normals are normalized. One too short to normalize, or not finite, is (0, 0, 1), up in the
+///         engine's frame. A mesh without normals gets none invented: its primitive is <see cref="SceneNormalMode.Flat" />
 ///         with zero placeholders, as the NIF reader writes a shape without normals.
 ///     </para>
 ///     <para>
@@ -39,6 +40,17 @@ internal static class RuntimeMeshModelDocument
 
     /// <summary>The material the primitive uses.</summary>
     public const string UntexturedMaterialName = "untextured";
+
+    /// <summary>The evidence stated for the source basis.</summary>
+    public const string BasisEvidence =
+        "Captured from a Gamebryo scene in memory: +Z up, +Y forward, right-handed, the frame the NIF documents declare";
+
+    /// <summary>
+    ///     The captured frame: +Z up, +Y forward, right-handed, not normalized by the reader, Assumed. Without it a
+    ///     writer takes the mesh as already standing in its own frame, and the Blender file shows it lying on its side.
+    /// </summary>
+    public static SceneSourceBasis Basis { get; } = new(Vector3.UnitZ, Vector3.UnitY, SceneHandedness.RightHanded,
+        normalizedByReader: false, SceneValueProvenance.Assumed, BasisEvidence);
 
     /// <summary>A captured normal at or below this squared length has no direction to keep.</summary>
     private const float MinimumNormalLengthSquared = 0.0001f;
@@ -76,7 +88,7 @@ internal static class RuntimeMeshModelDocument
                 ? Vector2.Zero
                 : new Vector2(coordinates[offset], coordinates[offset + 1]);
             // Captured colors are not applied (see the remarks): white, as the Brotherhood of Steel mesh readers write.
-            vertices[vertex] = new SceneVertex(Turn(Read(positions, vertex)), Normal(normals, vertex), Vector4.One,
+            vertices[vertex] = new SceneVertex(Read(positions, vertex), Normal(normals, vertex), Vector4.One,
                 coordinate);
         }
 
@@ -94,7 +106,7 @@ internal static class RuntimeMeshModelDocument
         };
         return new ModelDocument(FormatId, name, [new SceneDefinition(name, [0])],
             [new SceneNode(name, Matrix4x4.Identity, meshIndex: 0)], [new SceneMesh(name, [primitive])], [material],
-            sourceIdentity: sourceIdentity);
+            sourceIdentity: sourceIdentity, sourceBasis: Basis);
     }
 
     /// <summary>The document's indices: each captured triangle, oriented by its normals when the mesh has them.</summary>
@@ -136,7 +148,6 @@ internal static class RuntimeMeshModelDocument
         var origin = Read(positions, first);
         var geometric = Vector3.Cross(Read(positions, second) - origin, Read(positions, third) - origin);
         var captured = Read(normals, first) + Read(normals, second) + Read(normals, third);
-        // The turn to +Y up is a rotation, so the side found in the captured frame is the side in the document.
         return geometric.LengthSquared() >= MinimumFacingLengthSquared &&
                captured.LengthSquared() >= MinimumFacingLengthSquared &&
                Vector3.Dot(geometric, captured) < 0f;
@@ -153,14 +164,8 @@ internal static class RuntimeMeshModelDocument
         var captured = Read(normals, vertex);
         var lengthSquared = captured.LengthSquared();
         return float.IsFinite(lengthSquared) && lengthSquared > MinimumNormalLengthSquared
-            ? Turn(Vector3.Normalize(captured))
-            : Vector3.UnitY;
-    }
-
-    /// <summary>The quarter turn from the engine's +Z up frame to +Y up: (x, y, z) to (x, z, -y).</summary>
-    private static Vector3 Turn(Vector3 value)
-    {
-        return new Vector3(value.X, value.Z, -value.Y);
+            ? Vector3.Normalize(captured)
+            : Vector3.UnitZ;
     }
 
     /// <summary>The three floats of one vertex.</summary>
