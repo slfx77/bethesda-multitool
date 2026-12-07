@@ -77,7 +77,9 @@ public sealed partial class PerformanceSettingsCard : UserControl
 
     /// <summary>
     ///     Enables or disables every control that saves: the three radios, the button, the two View rows' lists and
-    ///     sliders, the switch and the Ground detail list.
+    ///     sliders, the switch and the Ground detail list. The three Placed lighting controls are not among them: the
+    ///     3D view enables them with its Lighting switch (WorldView3DControl.AttachPerformanceControls), and their
+    ///     handlers take no change before the saved values are loaded or after retirement.
     /// </summary>
     /// <param name="enabled">Whether they take changes.</param>
     private void SetControlsEnabled(bool enabled)
@@ -96,7 +98,8 @@ public sealed partial class PerformanceSettingsCard : UserControl
 
     /// <summary>
     ///     Sets the controls from stored values without saving them again: checks the radio of the settings' preset,
-    ///     sets the switch, shows or hides the changed line, shows the View rows and the Ground detail row.
+    ///     sets the switch, shows or hides the changed line, shows the View rows, the Ground detail row and the Placed
+    ///     lighting values.
     /// </summary>
     /// <param name="settings">The values to show.</param>
     private void Show(ViewerDetailSettings settings)
@@ -111,6 +114,7 @@ public sealed partial class PerformanceSettingsCard : UserControl
             ShowChangedLine(settings);
             ShowRows(settings);
             ShowGroundDetail(settings);
+            ShowPlacedLighting(settings);
         }
         finally
         {
@@ -230,6 +234,18 @@ public sealed partial class PerformanceSettingsCard : UserControl
     }
 
     /// <summary>
+    ///     Shows the saved Placed lighting values in the switch and the two number boxes (called under the showing
+    ///     guard, so their handlers save nothing). The distance is shown with the two decimals the store keeps.
+    /// </summary>
+    /// <param name="settings">The values to show.</param>
+    private void ShowPlacedLighting(ViewerDetailSettings settings)
+    {
+        PlacedLightsToggle.IsOn = settings.PlacedLights;
+        PlacedLightDistance.Value = Math.Round(settings.PlacedLightDistance, 2);
+        PlacedLightLimit.Value = settings.PlacedLightLimit;
+    }
+
+    /// <summary>
     ///     Shows "1 row changed from Faithful." or "N rows changed from Faithful." with Use preset values
     ///     (<see cref="DetailCard.ChangedLineKey" />), or hides both when no row the card shows is changed. The
     ///     preset's name is captured in the display language of this call: a language switch shows it at the next call.
@@ -302,7 +318,9 @@ public sealed partial class PerformanceSettingsCard : UserControl
             return;
         }
 
-        SaveSelection(store.SelectPresetAsync(preset), before, ViewerDetailPresets.Settings(preset));
+        var save = store.SelectPresetAsync(preset);
+        // The store made the preset's settings Current at once, with the Placed lighting values it keeps.
+        SaveSelection(save, before, store.Current);
     }
 
     /// <summary>Use preset values: the saved preset again with no row changed, said as a preset pick is.</summary>
@@ -316,8 +334,9 @@ public sealed partial class PerformanceSettingsCard : UserControl
         }
 
         var before = store.Current;
-        SaveSelection(store.SelectPresetAsync(store.Current.Preset), before,
-            ViewerDetailPresets.Settings(before.Preset));
+        var save = store.SelectPresetAsync(store.Current.Preset);
+        // As a preset pick: Current is the preset's settings with the Placed lighting values kept.
+        SaveSelection(save, before, store.Current);
     }
 
     /// <summary>
@@ -326,7 +345,7 @@ public sealed partial class PerformanceSettingsCard : UserControl
     /// </summary>
     /// <param name="save">The store's write.</param>
     /// <param name="before">The settings before the selection.</param>
-    /// <param name="after">The preset's settings with no row changed.</param>
+    /// <param name="after">The settings the store holds now: the preset's with no row changed, or a saved row's.</param>
     private void SaveSelection(Task<bool> save, ViewerDetailSettings before, ViewerDetailSettings after)
     {
         _lastSave = save;
@@ -496,6 +515,91 @@ public sealed partial class PerformanceSettingsCard : UserControl
             Show(store.Current);
             ShowStatus("Performance_StatusSaveFailed");
         }
+    }
+
+    /// <summary>
+    ///     The Placed lights switch: saves its new value through the store's row change, as the Merged models switch
+    ///     is saved; every open 3D view takes it on its next frame.
+    /// </summary>
+    /// <param name="sender">The switch.</param>
+    /// <param name="e">Unused.</param>
+    private void PlacedLightsToggle_Toggled(object sender, RoutedEventArgs e)
+    {
+        if (PlacedLightingStore() is not { } store)
+        {
+            return;
+        }
+
+        SavePlacedLighting(store, store.Current with { PlacedLights = PlacedLightsToggle.IsOn });
+    }
+
+    /// <summary>
+    ///     The Light draw distance box: saves the cells its value stands for
+    ///     (<see cref="PlacedLightDetail.DistanceOf" />). Nothing for an emptied box.
+    /// </summary>
+    /// <param name="sender">The number box.</param>
+    /// <param name="args">The new value.</param>
+    private void PlacedLightDistance_ValueChanged(NumberBox sender, NumberBoxValueChangedEventArgs args)
+    {
+        if (PlacedLightingStore() is not { } store || PlacedLightDetail.DistanceOf(args.NewValue) is not { } cells)
+        {
+            return;
+        }
+
+        SavePlacedLighting(store, store.Current with { PlacedLightDistance = cells });
+    }
+
+    /// <summary>
+    ///     The Maximum placed lights box: saves the limit its value stands for
+    ///     (<see cref="PlacedLightDetail.LimitOf" />). Nothing for an emptied box.
+    /// </summary>
+    /// <param name="sender">The number box.</param>
+    /// <param name="args">The new value.</param>
+    private void PlacedLightLimit_ValueChanged(NumberBox sender, NumberBoxValueChangedEventArgs args)
+    {
+        if (PlacedLightingStore() is not { } store || PlacedLightDetail.LimitOf(args.NewValue) is not { } limit)
+        {
+            return;
+        }
+
+        SavePlacedLighting(store, store.Current with { PlacedLightLimit = limit });
+    }
+
+    /// <summary>
+    ///     The store a Placed lighting control saves to, or null while it must not save: the card shows stored values,
+    ///     is retired, has no store yet (the controls' starting values are set while the markup loads), or the saved
+    ///     values are not loaded. The last one matters here only: the 3D view enables these controls, so one can take
+    ///     input before the load, and a save made then would write the defaults over the other rows of the file.
+    /// </summary>
+    /// <returns>The store, or null.</returns>
+    private ViewerDetailSettingsStore? PlacedLightingStore()
+    {
+        if (_showing || _retired || _store is not { } store || !store.Ready.IsCompletedSuccessfully)
+        {
+            return null;
+        }
+
+        return store;
+    }
+
+    /// <summary>
+    ///     Saves changed Placed lighting values (the store makes them Current at once and writes only the keys that
+    ///     change), says that the 3D view follows, and reports a failed write. Nothing when they are the saved ones.
+    /// </summary>
+    /// <param name="store">The window's store.</param>
+    /// <param name="next">The store's current settings with one Placed lighting value changed.</param>
+    private void SavePlacedLighting(ViewerDetailSettingsStore store, ViewerDetailSettings next)
+    {
+        if (next == store.Current)
+        {
+            return;
+        }
+
+        var save = store.SaveAsync(next);
+        _lastSave = save;
+        // No row of DetailCard.StatusKey changes: the view reads these values each frame, in every game.
+        ShowStatus(_world is null ? null : "Performance_StatusViewLive");
+        _lastReport = ReportAsync(save);
     }
 
     /// <summary>

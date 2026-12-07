@@ -207,18 +207,21 @@
                  Style="{StaticResource CaptionTextBlockStyle}"
                  Foreground="{ThemeResource TextFillColorSecondaryBrush}" />
     </Grid>
-    <TextBlock Text="Placed lighting" FontWeight="SemiBold" AutomationProperties.HeadingLevel="Level3" />
+    <TextBlock l10n:RuntimeLocalization.Uid="Performance_PlacedLightingGroup" FontWeight="SemiBold" AutomationProperties.HeadingLevel="Level3" />
+    <!-- Placed lighting: saved through the Performance settings store as the rows above are; the starting values
+         are PlacedLightDetail's defaults and ranges. The 3D view enables the three with its Lighting switch. -->
     <StackPanel Spacing="6">
         <ToggleSwitch x:Name="PlacedLightsToggle" x:FieldModifier="internal" IsOn="True"
-                      Header="Placed lights" OnContent="On" OffContent="Off"
-                      AutomationProperties.Name="Placed lights"
-                      ToolTipService.ToolTip="Illuminate the scene with placed LIGH point emitters" />
+                      l10n:RuntimeLocalization.Uid="Performance_PlacedLights"
+                      Toggled="PlacedLightsToggle_Toggled" />
 
-        <NumberBox x:Name="PlacedLightDistance" x:FieldModifier="internal" Header="Light draw distance (cells)"
-                   AutomationProperties.Name="Light draw distance (cells)"
+        <NumberBox x:Name="PlacedLightDistance" x:FieldModifier="internal"
+                   l10n:RuntimeLocalization.Uid="Performance_PlacedLightDistance"
+                   ValueChanged="PlacedLightDistance_ValueChanged"
                    Value="16" Minimum="1" Maximum="256" SmallChange="1" SpinButtonPlacementMode="Compact"/>
-        <NumberBox x:Name="PlacedLightLimit" x:FieldModifier="internal" Header="Maximum placed lights (0 = all)"
-                   AutomationProperties.Name="Maximum placed lights (0 = all)"
+        <NumberBox x:Name="PlacedLightLimit" x:FieldModifier="internal"
+                   l10n:RuntimeLocalization.Uid="Performance_PlacedLightLimit"
+                   ValueChanged="PlacedLightLimit_ValueChanged"
                    Value="0" Minimum="0" Maximum="65536" SmallChange="16" SpinButtonPlacementMode="Compact"/>
     </StackPanel>
     <TextBlock x:Name="StatusText"

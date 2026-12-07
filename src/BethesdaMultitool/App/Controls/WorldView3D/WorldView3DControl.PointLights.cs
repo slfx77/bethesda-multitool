@@ -69,6 +69,7 @@ public sealed partial class WorldView3DControl
         int lightViewportHeight = 0)
     {
         _framePlacedLights.Clear();
+        TakeSavedPlacedLighting();
 
         if (PlacedLightsEnvEnabled && _placedLightsEnabled && lightingEnabled && _data is not null)
         {
@@ -122,6 +123,25 @@ public sealed partial class WorldView3DControl
             lightViewportHeight,
             renderOrigin);
         return _framePlacedLights.Count;
+    }
+
+    /// <summary>
+    ///     Takes the Performance card's saved Placed lighting values for this frame: the switch, the light draw
+    ///     distance in cells and the largest number of lights, as the Performance settings store holds them now
+    ///     (the defaults until its load is done; a save from any open map's card at once). While no data is bound,
+    ///     and in a host without BMT's main window (the profilers), the fields keep what they hold: the defaults, or
+    ///     the values last taken.
+    /// </summary>
+    private void TakeSavedPlacedLighting()
+    {
+        if (_viewerDetailStore?.Current is not { } saved)
+        {
+            return;
+        }
+
+        _placedLightsEnabled = saved.PlacedLights;
+        _placedLightDistanceCells = saved.PlacedLightDistance;
+        _placedLightLimit = saved.PlacedLightLimit;
     }
 
     /// <summary>
