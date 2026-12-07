@@ -98,6 +98,8 @@ public sealed partial class DialogueAudioControl : UserControl, IDisposable, IAs
         _matches.Items.Clear();
         _inspectLip.IsEnabled = false;
         _sourceDetails.IsExpanded = false;
+        RuntimeLocalization.SetRaw(_speechStatus, TextBlock.TextProperty, string.Empty);
+        SetClassicLineLayout(false);
         Visibility = Visibility.Collapsed;
     }
 
@@ -106,12 +108,12 @@ public sealed partial class DialogueAudioControl : UserControl, IDisposable, IAs
     {
         if (_disposed) return;
         ResetResponse();
+        SetClassicLineLayout(true);
         var generation = _generation;
         Visibility = Visibility.Visible;
         _expander.IsExpanded = true;
         _plugin.Text = _voice.Text = string.Empty;
         _resolve.IsEnabled = false;
-        _identityText.Text = _speechStatus.Text = string.Empty;
         RuntimeLocalization.Set(_status, TextBlock.TextProperty, "DialogueAudio_Loading");
         using var request = CancellationTokenSource.CreateLinkedTokenSource(_lifetime.Token);
         Action cancel = request.Cancel;
@@ -120,12 +122,22 @@ public sealed partial class DialogueAudioControl : UserControl, IDisposable, IAs
         {
             var line = await TrackMetadataAsync(() => load(request.Token));
             if (_disposed || generation != _generation || request.IsCancellationRequested) return;
-            RuntimeLocalization.SetRaw(_identityText, TextBlock.TextProperty, line.VoiceName);
-            RuntimeLocalization.SetRaw(_status, TextBlock.TextProperty, line.VoiceName);
+            // The adapter supplies a filename for a playable voice, or its reason when there is no voice.
+            if (line.Voice.IsEmpty)
+            {
+                RuntimeLocalization.SetRaw(_status, TextBlock.TextProperty, line.VoiceName);
+            }
+            else
+            {
+                RuntimeLocalization.SetRaw(_identityText, TextBlock.TextProperty, line.VoiceName);
+                _identityText.Visibility = Visibility.Visible;
+                RuntimeLocalization.SetRaw(_status, TextBlock.TextProperty, string.Empty);
+                _status.Visibility = Visibility.Collapsed;
+            }
             var transport = new Core.Actors.Dialogue.ActorSpeechTransportState();
             _speechTransport = transport;
             var lastPosition = TimeSpan.Zero;
-            _picturePresenter.Set(line.Picture, () =>
+            TimeSpan? ReadPicturePosition()
             {
                 if (_disposed || _generation != generation || transport.IsRetired) return null;
                 if (_nativeSession.Player is { } player)
@@ -136,8 +148,22 @@ public sealed partial class DialogueAudioControl : UserControl, IDisposable, IAs
                     if (transport.SamplesResponseIdle) lastPosition = player.PlaybackSession.Position;
                 }
                 return transport.SamplesResponseIdle ? lastPosition : null;
-            });
-            UpdateSpeechPresentation();
+            }
+
+            try
+            {
+                _picturePresenter.Set(line.Picture, ReadPicturePosition);
+                UpdateSpeechPresentation();
+            }
+            catch (Exception pictureError) when (!_disposed && generation == _generation && !request.IsCancellationRequested)
+            {
+                // Set assigns the source before presenting its rest bitmap. Retire that partial picture.
+                _picturePresenter.Set(null);
+                RuntimeLocalization.Set(_speechStatus, TextBlock.TextProperty, "DialogueSpeech_Failed",
+                    pictureError.Message);
+                _speechStatus.Visibility = Visibility.Visible;
+                ShowSourceDetails();
+            }
             if (line.Voice.IsEmpty) return;
             await _nativeSession.ReplaceAsync(token => AudioPreviewInput.CreateAsync(line.Voice, line.VoiceName,
                 false, new Slfx77.Multitool.Core.Media.MediaInputOwner(), token), autoPlay: false,
@@ -148,8 +174,8 @@ public sealed partial class DialogueAudioControl : UserControl, IDisposable, IAs
         {
             if (!_disposed && generation == _generation)
             {
-                _picturePresenter.Set(null);
                 RuntimeLocalization.SetRaw(_status, TextBlock.TextProperty, error.Message);
+                _status.Visibility = Visibility.Visible;
                 ShowSourceDetails();
             }
         }
@@ -585,6 +611,7 @@ public sealed partial class DialogueAudioControl : UserControl, IDisposable, IAs
         _audioFailureGeneration = _generation;
         RetireSpeech();
         RuntimeLocalization.SetRaw(_status, TextBlock.TextProperty, message);
+        _status.Visibility = Visibility.Visible;
         ShowSourceDetails();
     }
 
