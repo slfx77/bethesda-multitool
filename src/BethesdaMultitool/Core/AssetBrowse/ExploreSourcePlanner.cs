@@ -87,6 +87,8 @@ internal static class ExploreSourcePlanner
         {
             if (type == AnalysisFileType.Unknown)
                 return PlanUnknownFile(fullPath, cancellationToken);
+            if (type == AnalysisFileType.Minidump)
+                return new ExploreSourcePlan(fullPath, fullPath, ExploreAssetSourceKind.MemoryDump, fullPath, type, []);
             var directory = Path.GetDirectoryName(fullPath)!;
             return new ExploreSourcePlan(fullPath, directory, ExploreAssetSourceKind.DataDirectory,
                 fullPath, type, GameSourceResolver.FindPlugins(directory, cancellationToken));

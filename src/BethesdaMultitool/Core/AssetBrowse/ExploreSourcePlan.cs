@@ -9,7 +9,8 @@ internal enum ExploreAssetSourceKind
 {
     Folder,
     DataDirectory,
-    Archive
+    Archive,
+    MemoryDump
 }
 
 /// <summary>

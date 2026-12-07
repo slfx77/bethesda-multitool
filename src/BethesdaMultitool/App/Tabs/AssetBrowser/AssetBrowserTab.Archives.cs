@@ -9,11 +9,13 @@ namespace BethesdaMultitool;
 
 /// <summary>
 ///     Opens physical archive leaves through the workspace's existing source replacement workflow: the Open archive
-///     button, or a double-click on the leaf in the tree. Explore keeps the way back to the folder; the pane's Up one
+///     button, or a double-click on its tree row, Details row or thumbnail. Explore keeps the way back to the folder; the pane's Up one
 ///     level button follows <see cref="ExploreLevels.Offer" /> (<see cref="ArchiveReturnRequested" />).
 /// </summary>
 public sealed partial class AssetBrowserTab
 {
+    private readonly DoubleTappedEventHandler _galleryArchiveDoubleTap;
+
     /// <summary>The way back out of the current container (Explore's trail), or null outside one.</summary>
     private ExploreArchiveTrail.Step? _levelHolding;
 
@@ -55,48 +57,56 @@ public sealed partial class AssetBrowserTab
     }
 
     /// <summary>
-    ///     A double-click on a container's row opens THAT container, through the request the Open archive button builds
-    ///     (<see cref="AssetArchiveOpenRequest.TryCreate" />, so the same checks). A double-click that lands on no row
-    ///     (the space under the last item) or on a row that is no loose container is left to the tree, unhandled.
+    ///     Activates the exact tapped node in the tree or either gallery layout.
     /// </summary>
-    /// <param name="sender">The asset tree.</param>
+    /// <param name="sender">The asset tree or the gallery item view.</param>
     /// <param name="args">The double tap, marked handled when a container opens.</param>
     private void AssetTreeView_DoubleTapped(object sender, DoubleTappedRoutedEventArgs args)
     {
-        if (_disposed || ArchiveOpenRequested is null ||
-            TappedArchiveOpenRequest(args.OriginalSource) is not { } request)
+        if (CurrentAssetSelection is not { } selection || _sourceSnapshot is not { } snapshot ||
+            TappedAssetNode(args.OriginalSource) is not { } node || !IsCurrentAssetNode(node))
         {
             return;
         }
 
-        args.Handled = true;
-        ArchiveOpenRequested.Invoke(request);
+        if (node.Kind == AssetNodeKind.Folder && ReferenceEquals(sender, AssetGalleryView.ItemsView))
+        {
+            args.Handled = RevealNode(node);
+        }
+        else if (ArchiveOpenRequested is not null && AssetArchiveOpenRequest.TryCreate(selection, snapshot, node) is { } request)
+        {
+            args.Handled = true;
+            ArchiveOpenRequested.Invoke(request);
+        }
+        else if (AssetAudioSource.CanPlay(node) || ClassicVideoRouting.Select(snapshot, node) == ClassicVideoRoute.Native)
+        {
+            args.Handled = true;
+            _ = PlayAssetPreviewAsync(node);
+        }
     }
 
     /// <summary>
-    ///     The request for the row a tap landed on. The row's item template is a CheckBox whose DataContext is the
-    ///     row's <see cref="TreeViewNode" /> (its bindings read <c>Content.Name</c>, <c>Content.IsChecked</c>), and
-    ///     the node's Content is the <see cref="AssetNode" />. The element tapped may be a part inside it (the text
-    ///     of the name, whose own DataContext is the name), so the walk goes up the visual tree to the first element
-    ///     with such a DataContext, stopping at the tree itself (the space under the last item has none).
+    ///     Resolves a tap against a realized tree row or the gallery's own item container. The gallery's export
+    ///     check and unoccupied space in either view have no archive command.
     /// </summary>
     /// <param name="originalSource">The element the tap landed on.</param>
-    /// <returns>The request, or null when the tap is on no row or on a row that is no loose container.</returns>
-    private AssetArchiveOpenRequest? TappedArchiveOpenRequest(object? originalSource)
+    /// <returns>The original node, or null for an export check, stale tile or empty space.</returns>
+    private AssetNode? TappedAssetNode(object? originalSource)
     {
-        if (CurrentAssetSelection is not { } selection || _sourceSnapshot is not { } snapshot)
-        {
-            return null;
-        }
-
         for (var element = originalSource as DependencyObject;
-             element is not null && !ReferenceEquals(element, AssetTreeView);
+             element is not null && !ReferenceEquals(element, AssetColumns);
              element = Microsoft.UI.Xaml.Media.VisualTreeHelper.GetParent(element))
         {
-            if (element is FrameworkElement { DataContext: TreeViewNode { Content: AssetNode node } })
+            if (element is CheckBox) return null;
+            if (element is TreeViewItem row)
             {
-                return AssetArchiveOpenRequest.TryCreate(selection, snapshot, node);
+                return AssetTreeView.NodeFromContainer(row)?.Content as AssetNode;
             }
+            if (element is GridViewItem container && AssetGalleryView.ItemsView.ItemFromContainer(container) is AssetGalleryItem tile)
+            {
+                return IsCurrentGalleryTile(tile) ? tile.Node : null;
+            }
+            if (ReferenceEquals(element, AssetGalleryView.ItemsView)) break;
         }
 
         return null;

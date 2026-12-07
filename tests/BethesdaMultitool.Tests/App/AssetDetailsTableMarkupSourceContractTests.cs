@@ -33,6 +33,9 @@ public sealed class AssetDetailsTableMarkupSourceContractTests
         foreach (var (column, button) in AssetGalleryColumns.All.Zip(buttons))
         {
             Assert.Equal(AssetGalleryColumns.SortUid(column), Attribute(button, "RuntimeLocalization.Uid"));
+            Assert.Contains(Attribute(button, "HorizontalAlignment"), new[] { "Left", "Right" });
+            Assert.Equal("4", Attribute(button, "Padding"));
+            Assert.Equal("4", Attribute(button, "CornerRadius"));
             // A SortProperty would make Shared's table sort the item view itself, beside BMT's sort.
             Assert.Null(Attribute(button, "FileTableBehavior.SortProperty"));
             var content = Assert.Single(button.Elements());

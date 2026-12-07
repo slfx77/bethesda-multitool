@@ -14,6 +14,7 @@ internal sealed class AssetTreeSelection
 {
     /// <summary>Builds the fixed check topology once, retaining a failed preparation for the same opening.</summary>
     private readonly Lazy<PreparedSelection> _prepared;
+    private readonly Lazy<PreparedSelection> _index;
 
     /// <summary>Attaches the tree belonging to this exact retained Bethesda source opening, initially unchecked.</summary>
     /// <param name="snapshot">The existing window source snapshot, already retained by the caller.</param>
@@ -27,7 +28,21 @@ internal sealed class AssetTreeSelection
         }
         Snapshot = snapshot;
         Session = source.Session;
-        _prepared = new Lazy<PreparedSelection>(() => BuildSelection(snapshot, source));
+        _index = new Lazy<PreparedSelection>(() => BuildSelection(snapshot, source));
+        _prepared = new Lazy<PreparedSelection>(() =>
+        {
+            var index = _index.Value;
+            // Reset existing check mirrors on their presentation thread, after the topology validated.
+            var pending = new Stack<AssetNode>();
+            pending.Push(Session.Root);
+            while (pending.TryPop(out var node))
+            {
+                node.SetCheckState(false);
+                foreach (var child in node.Children) pending.Push(child);
+            }
+            index.Checks.Changed += OnChecksChanged;
+            return index;
+        });
         if (!deferPreparation)
         {
             Prepare();
@@ -38,11 +53,12 @@ internal sealed class AssetTreeSelection
     private static PreparedSelection BuildSelection(BrowserSnapshot snapshot, BethesdaBrowseSource source)
     {
         var exportNodes = new Dictionary<string, AssetNode>(source.PathComparer);
-        var nodes = new List<AssetNode>();
+        var kinds = new HashSet<AssetNodeKind>();
         var checks = new AssetCheckSelection<AssetNode>(snapshot, [source.Session.Root], static node => node.Children,
             node =>
             {
-                nodes.Add(node);
+                snapshot.CancellationToken.ThrowIfCancellationRequested();
+                if (node.Kind != AssetNodeKind.Folder) kinds.Add(node.Kind);
                 if (!node.IsExtractable)
                 {
                     return null;
@@ -51,12 +67,7 @@ internal sealed class AssetTreeSelection
                 exportNodes.Add(identity.Path, node);
                 return identity;
             });
-        foreach (var node in nodes)
-        {
-            node.SetCheckState(false);
-        }
-        checks.Changed += OnChecksChanged;
-        return new PreparedSelection(checks, exportNodes);
+        return new PreparedSelection(checks, exportNodes, kinds, AssetGalleryColumns.ForSource(source.Session.Root));
     }
 
     /// <summary>The borrowed opening; reading its identity never prepares checks or acquires a lease.</summary>
@@ -71,11 +82,46 @@ internal sealed class AssetTreeSelection
     /// <summary>Prepares the opening once, without clearing checks on a later presentation.</summary>
     internal void Prepare() => _ = _prepared.Value;
 
+    /// <summary>Builds immutable source indices on a worker before publishing any check or native control.</summary>
+    internal void PrepareIndex() => _ = _index.Value;
+
+    /// <summary>Finds a record's full game-relative asset path in this opening without changing any checks.</summary>
+    internal AssetNode? ResolveRecordAsset(BrowserSnapshot snapshot, string virtualPath)
+    {
+        if (!ReferenceEquals(snapshot, Snapshot) || snapshot.CancellationToken.IsCancellationRequested ||
+            string.IsNullOrWhiteSpace(virtualPath)) return null;
+        string path;
+        try
+        {
+            path = AssetPath.Normalize(virtualPath.Trim().TrimStart('/', '\\'));
+        }
+        catch (ArgumentException)
+        {
+            return null;
+        }
+        var nodes = _index.Value.ExportNodes;
+        if (nodes.TryGetValue(path, out var exact)) return exact;
+        if (path.StartsWith("Data/", StringComparison.OrdinalIgnoreCase)) path = path[5..];
+        else if (path.StartsWith("Data Files/", StringComparison.OrdinalIgnoreCase)) path = path[11..];
+        if (nodes.TryGetValue(path, out exact)) return exact;
+        if (Session.FileSystem is DumpAssetFileSystem dump)
+        {
+            foreach (var mounted in dump.RecordAssetPaths(path))
+                if (nodes.TryGetValue(mounted, out var node)) return node;
+        }
+        return null;
+    }
+
     /// <summary>The actual shared controller, independent of current preview and visible gallery rows.</summary>
     internal AssetCheckSelection<AssetNode> Checks => _prepared.Value.Checks;
 
     /// <summary>The fixed number of extractable leaves, counted once while identities are attached.</summary>
     internal int FileCount => _prepared.Value.ExportNodes.Count;
+
+    internal IReadOnlyList<AssetGalleryColumn> SourceColumns => _index.Value.Columns;
+
+    internal AssetNodeKind[] PresentKinds(bool includeActors) => AssetKindFilter.FilterableKinds
+        .Where(kind => _index.Value.Kinds.Contains(kind) || (includeActors && kind == AssetNodeKind.Actor)).ToArray();
 
     /// <summary>Admits only exact current tree objects, rejecting reused paths from a different source opening.</summary>
     /// <param name="currentSnapshot">The source currently published by the caller.</param>
@@ -114,13 +160,17 @@ internal sealed class AssetTreeSelection
 
     /// <summary>The successfully prepared topology and its original export paths.</summary>
     private sealed record PreparedSelection(AssetCheckSelection<AssetNode> Checks,
-        Dictionary<string, AssetNode> ExportNodes);
+        Dictionary<string, AssetNode> ExportNodes, HashSet<AssetNodeKind> Kinds, IReadOnlyList<AssetGalleryColumn> Columns);
+
+    /// <summary>Publishes the committed batch after all display mirrors have been updated.</summary>
+    internal event EventHandler<AssetChecksChangedEventArgs<AssetNode>>? SelectionChanged;
 
     /// <summary>Mirrors only final changed states; recursive propagation and counts remain shared responsibilities.</summary>
     /// <param name="sender">The attached shared controller.</param>
     /// <param name="args">The coherent committed change batch, including ancestor states.</param>
-    private static void OnChecksChanged(object? sender, AssetChecksChangedEventArgs<AssetNode> args)
+    private void OnChecksChanged(object? sender, AssetChecksChangedEventArgs<AssetNode> args)
     {
         foreach (var change in args.Changes) change.Node.SetCheckState(change.IsChecked);
+        SelectionChanged?.Invoke(this, args);
     }
 }

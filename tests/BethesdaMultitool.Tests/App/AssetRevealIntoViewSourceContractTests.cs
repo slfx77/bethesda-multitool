@@ -31,9 +31,10 @@ public sealed class AssetRevealIntoViewSourceContractTests
         var explore = SourceContract.ReadAppSource("AssetBrowserTab.Explore.cs");
         var reveal = SourceContract.Extract(explore, "private bool RevealNode(AssetNode node)", "\n    }\n");
         SourceContract.AssertOrder(reveal, "ShowGallery(node);", "RevealGalleryTile(node);",
-            "ancestor.IsExpanded = true;", "AssetTreeView.SelectedNode = treeNode;",
-            "_ = BringTreeRowIntoViewAsync(treeNode);", "if (ReferenceEquals(node, _previewNode))",
-            "ShowPreview(node);");
+            "SelectVisibleTreeNode(node);", "if (ReferenceEquals(node, _previewNode))", "ShowPreview(node);");
+        var select = SourceContract.Extract(explore, "private void SelectVisibleTreeNode(AssetNode node)", "\n    }\n");
+        SourceContract.AssertOrder(select, "FindTreePath(node)", "ancestor.IsExpanded = true;",
+            "AssetTreeView.SelectedNode = treeNode;", "_ = BringTreeRowIntoViewAsync(treeNode);");
 
         var bring = SourceContract.Extract(explore,
             "private async Task BringTreeRowIntoViewAsync(TreeViewNode treeNode)", "\n    }\n");

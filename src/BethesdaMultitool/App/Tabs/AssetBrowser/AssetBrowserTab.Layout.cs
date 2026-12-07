@@ -53,6 +53,11 @@ public sealed partial class AssetBrowserTab
             collapseToRight: false, stripWidth: AssetPaneLayout.StripWidth);
         PreviewPanel.Initialize(PreviewColumn, PreviewSplitter, localization, "Assets_PreviewPanel", "Assets.PreviewPanel",
             collapseToRight: true, stripWidth: AssetPaneLayout.StripWidth);
+        if (PreviewPanel.FindName("ExpandedCard") is Microsoft.UI.Xaml.Controls.Border card)
+        {
+            card.CornerRadius = new CornerRadius(8, 0, 0, 8);
+            card.BorderThickness = new Thickness(1, 1, 0, 1);
+        }
         TreePanel.CollapsedChanged += TreePanel_CollapsedChanged;
         PreviewPanel.CollapsedChanged += PreviewPanel_CollapsedChanged;
         TreePanel.SizeChanged += Pane_SizeChanged;
@@ -180,8 +185,18 @@ public sealed partial class AssetBrowserTab
     {
         if (_disposed) return;
         _previewCollapsed = PreviewPanel.IsCollapsed;
-        _meshViewer?.SetPresentationActive(!_previewCollapsed);
-        _nativeDocument?.SetCollapsed(_previewCollapsed);
+        // The section rail takes over the panel's collapsed column, including keyboard focus.
+        var moveFocus = _previewCollapsed && XamlRoot is { } root &&
+            ReferenceEquals(FocusManager.GetFocusedElement(root), PreviewPanel.FindName("ExpandButton"));
+        Microsoft.UI.Xaml.Controls.Grid.SetColumn(AssetPanelRail, _previewCollapsed ? 4 : 5);
+        AssetPanelRail.Width = _previewCollapsed ? AssetPaneLayout.StripWidth : 38;
+        AssetPanelRail.CornerRadius = _previewCollapsed ? new CornerRadius(8) : new CornerRadius(0, 8, 8, 0);
+        PreviewPanel.Visibility = _previewCollapsed ? Visibility.Collapsed : Visibility.Visible;
+        if (moveFocus)
+        {
+            (_extractionOpen ? ExtractionRailButton : PreviewRailButton).Focus(FocusState.Programmatic);
+        }
+        UpdateExtractionPanels();
         _paneLayout = _paneLayout.WithPreviewCollapsed(PreviewPanel.IsCollapsed);
         // Expanding restores the width the column had; an undragged column takes the current default instead.
         if (!_previewCollapsed && _paneLayoutRestored)

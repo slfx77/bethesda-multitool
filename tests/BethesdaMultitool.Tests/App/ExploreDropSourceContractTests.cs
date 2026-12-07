@@ -55,8 +55,11 @@ public sealed class ExploreDropSourceContractTests
 
     /// <summary>
     ///     Every route opens through OpenTrackedAsync, the one caller of OpenSourceAsync, the only place that plans
-    ///     (ExploreSourcePlanner.Create) and mounts (BethesdaBrowseSource.Open). The near miss is a new route that
-    ///     mounts a path the planner never saw, or one that skips the trail.
+    ///     (ExploreSourcePlanner.Create) and mounts (BethesdaBrowseSource.Open) an opening. The one other plan and
+    ///     mount is no route: after a load order change a memory dump is mounted again with the new donors
+    ///     (RefreshDumpAssetsAsync), called only from the load order's apply, for the records' own primary path, which
+    ///     it plans before it mounts the plan. The near miss is a new route that mounts a path the planner never saw,
+    ///     or one that skips the trail.
     /// </summary>
     [Fact]
     public void EveryRoute_OpensThroughThePlanner()
@@ -70,11 +73,20 @@ public sealed class ExploreDropSourceContractTests
         }
 
         Assert.Equal(1, SourceContract.CountOccurrences(explore, "await OpenSourceAsync("));
-        Assert.Equal(1, SourceContract.CountOccurrences(explore, "ExploreSourcePlanner.Create("));
-        Assert.Equal(1, SourceContract.CountOccurrences(explore, "BethesdaBrowseSource.Open("));
         var open = SourceContract.Extract(explore, "internal async Task OpenSourceAsync(", "\n    }\n");
-        Assert.Contains("ExploreSourcePlanner.Create(", open, StringComparison.Ordinal);
-        Assert.Contains("BethesdaBrowseSource.Open(", open, StringComparison.Ordinal);
+        Assert.Equal(1, SourceContract.CountOccurrences(open, "ExploreSourcePlanner.Create("));
+        Assert.Equal(1, SourceContract.CountOccurrences(open, "BethesdaBrowseSource.Open("));
+
+        // The dump's remount: the definition and the one call, in the load order's apply.
+        Assert.Equal(2, SourceContract.CountOccurrences(explore, "RefreshDumpAssetsAsync("));
+        Assert.Contains("await RefreshDumpAssetsAsync(path, cancellation.Token);",
+            SourceContract.Extract(explore, "private async void LoadOrder_Click(", "\n    }\n"), StringComparison.Ordinal);
+        var refresh = SourceContract.Extract(explore,
+            "private async Task RefreshDumpAssetsAsync(string primary, CancellationToken token)", "\n    }\n");
+        SourceContract.AssertOrder(refresh, "dump.HasSelection(primary, donors)", "return;",
+            "ExploreSourcePlanner.Create(primary, token)", "BethesdaBrowseSource.Open(plan,", "_plan = plan;");
+        Assert.Equal(2, SourceContract.CountOccurrences(explore, "ExploreSourcePlanner.Create("));
+        Assert.Equal(2, SourceContract.CountOccurrences(explore, "BethesdaBrowseSource.Open("));
     }
 
     /// <summary>

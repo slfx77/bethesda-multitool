@@ -78,6 +78,8 @@ public sealed class RowAccessibleNameRatchetTests
         new("Dialogs/KeyboardShortcutsDialog.xaml", "ShortcutsList", "KeyboardShortcut", RowNameMeans.ToStringHelper,
             "src/BethesdaMultitool/Core/Ui/KeyboardShortcutRegistry.cs", "RowAccessibleName.Columns(Keys, Action)",
             RowTemplate.Xaml),
+        new("Tabs/AssetBrowser/AssetBrowserTab.xaml", "ExtractionProgressTable", "ExtractionRow", RowNameMeans.ToStringHelper,
+            "AssetBrowserTab.Export.cs", "RowAccessibleName.Columns(VirtualPath, Detail)", RowTemplate.Xaml),
         new("Tabs/AssetBrowser/AssetBrowserTab.xaml", "AssetTreeView", "AssetNode", RowNameMeans.TemplateText,
             "", "{Binding Content.Name}", RowTemplate.Xaml),
         new("Tabs/AssetBrowser/AssetBrowserTab.xaml", "ShadowkeySlots", "ShadowkeyModelPackEntry",
@@ -161,7 +163,7 @@ public sealed class RowAccessibleNameRatchetTests
             RowNameMeans.ToStringHelper, "CoverageGapEntry.cs",
             "RowAccessibleName.Columns(Index.ToString(CultureInfo.InvariantCulture), FileOffset, Size, " +
             "Classification, Recoverable, Evidence, Context)",
-            RowTemplate.BuiltInCode)
+            RowTemplate.Xaml)
     ];
 
     private enum RowNameMeans
@@ -183,9 +185,6 @@ public sealed class RowAccessibleNameRatchetTests
     {
         /// <summary>The item template is in App XAML and must be found.</summary>
         Xaml,
-
-        /// <summary>The item template is built in code (CoverageGapListView: SingleFileTab.Helpers.cs).</summary>
-        BuiltInCode,
 
         /// <summary>No template: the items are strings.</summary>
         None
@@ -263,7 +262,7 @@ public sealed class RowAccessibleNameRatchetTests
         {
             Assert.NotNull(template);
             var root = template.Elements().First();
-            Assert.Equal(row.Pin, (string?)root.Attribute("Content"));
+            Assert.Equal(row.Pin, (string?)root.Attribute("AutomationProperties.Name") ?? (string?)root.Attribute("Content"));
         }
         else
         {

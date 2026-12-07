@@ -56,7 +56,8 @@ internal static class AssetImageDecoding
     /// </summary>
     internal static ImageDecode? TryDecode(AssetBrowseSession session, AssetNode node,
         string? arenaPaletteSource = null, bool includePaletteChoices = false,
-        CancellationToken cancellationToken = default)
+        CancellationToken cancellationToken = default, bool includeMipLevels = false, byte[]? capturedBytes = null,
+        IEnumerable<IGameFileSystem>? companionSources = null)
     {
         ArgumentNullException.ThrowIfNull(session);
         ArgumentNullException.ThrowIfNull(node);
@@ -80,7 +81,7 @@ internal static class AssetImageDecoding
 
         try
         {
-            var bytes = session.FileSystem.TryReadAllBytes(node.VirtualPath);
+            var bytes = capturedBytes ?? session.FileSystem.TryReadAllBytes(node.VirtualPath);
             if (bytes is null)
             {
                 return null;
@@ -95,10 +96,14 @@ internal static class AssetImageDecoding
                 var decode = AssetTextureDecoding.Decode(bytes, cancellationToken);
                 if (decode.Texture is { Width: > 0, Height: > 0 } texture)
                 {
-                    return new ImageDecode(Array.AsReadOnly(new[]
+                    var levels = includeMipLevels ? texture.MipLevels : [texture.MipLevels[0]];
+                    return new ImageDecode(levels.Select(level =>
+                        new AssetImageFrame(node.Name, level.Width, level.Height, level.Pixels)).ToArray(), null, null)
                     {
-                        new AssetImageFrame(node.Name, texture.Width, texture.Height, texture.Pixels)
-                    }), null, null) { ApproximationReason = decode.ApproximationReason };
+                        IsMipChain = levels.Count > 1,
+                        ApproximationReason = decode.ApproximationReason,
+                        MipChainReason = decode.Gate?.Reason
+                    };
                 }
 
                 // A decline or a failed conversion with a stated reason reaches the tile and the pane alike, with no
@@ -127,7 +132,7 @@ internal static class AssetImageDecoding
                     var boundedArenaSource = (includePaletteChoices || arenaPaletteSource is not null) &&
                         SpriteSourceGame(session.Profile) != ClassicSpriteGame.Daggerfall &&
                         ArenaPaletteRouting.ScreenPaletteSources.Contains(name, StringComparer.OrdinalIgnoreCase);
-                    return FindPalette(session, name, boundedArenaSource, cancellationToken);
+                    return FindPalette(session.FileSystem, name, boundedArenaSource, cancellationToken, companionSources);
                 }, sourceGame: SpriteSourceGame(session.Profile), arenaPaletteSource: arenaPaletteSource,
                 includePaletteChoices: includePaletteChoices,
                 isDaggerfall1995Demo: () => DaggerfallWorldInstall.Is1995DemoActorSource(session.SourcePath));
@@ -181,6 +186,8 @@ internal static class AssetImageDecoding
         ///     pass, in the gate's words), or null when it is exact.
         /// </summary>
         internal string? ApproximationReason { get; init; }
+        internal bool IsMipChain { get; init; }
+        internal string? MipChainReason { get; init; }
 
         /// <summary>
         ///     Why there is no picture, when the texture decode states it (<see cref="Frames" /> is then empty): an Oblivion
@@ -268,29 +275,36 @@ internal static class AssetImageDecoding
     ///     lookup covers Fallout's COLOR.PAL in MASTER.DAT, a slide's own PAL beside it, and a
     ///     modder's loose replacement, without this class knowing which of those it found.
     /// </summary>
-    private static byte[]? FindPalette(AssetBrowseSession session, string fileName,
-        bool boundedArenaSource = false, CancellationToken cancellationToken = default)
+    private static byte[]? FindPalette(IGameFileSystem source, string fileName, bool boundedArenaSource,
+        CancellationToken cancellationToken, IEnumerable<IGameFileSystem>? companionSources)
     {
-        byte[]? Read(string path) => boundedArenaSource
-            ? session.FileSystem.TryReadAllBytesBounded(path, MaximumArenaPaletteSourceBytes)?.Data
-            : session.FileSystem.TryReadAllBytes(path);
-        // Cheap exact hit first: most palettes sit at a path that IS their file name.
-        if (Read(fileName) is { } direct)
+        byte[]? FindIn(IGameFileSystem files, out bool listed)
         {
-            return direct;
-        }
-
-        foreach (var entry in session.FileSystem.EnumerateFiles())
-        {
-            cancellationToken.ThrowIfCancellationRequested();
-            var name = Path.GetFileName(entry.Path);
-            if (name.Equals(fileName, StringComparison.OrdinalIgnoreCase) &&
-                Read(entry.Path) is { } found)
+            byte[]? Read(string path) => boundedArenaSource
+                ? files.TryReadAllBytesBounded(path, MaximumArenaPaletteSourceBytes)?.Data
+                : files.TryReadAllBytes(path);
+            listed = false;
+            if (Read(fileName) is { } direct) return direct;
+            foreach (var entry in files.EnumerateFiles())
             {
-                return found;
+                cancellationToken.ThrowIfCancellationRequested();
+                var path = entry.Path.AsSpan();
+                var name = path[(path.LastIndexOfAny('\\', '/') + 1)..];
+                if (!name.Equals(fileName.AsSpan(), StringComparison.OrdinalIgnoreCase)) continue;
+                listed = true;
+                if (Read(entry.Path) is { } found) return found;
             }
+            return null;
         }
 
+        var palette = FindIn(source, out var listed);
+        if (palette is not null || listed || companionSources is null) return palette;
+        // Only a missing named companion can fall back. The selected image always belongs to its own archive.
+        foreach (var parent in companionSources)
+        {
+            palette = FindIn(parent, out listed);
+            if (palette is not null || listed) return palette;
+        }
         return null;
     }
 }

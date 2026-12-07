@@ -31,6 +31,7 @@ namespace BethesdaMultitool;
 public sealed partial class AssetBrowserTab : UserControl, IDisposable, IAsyncDisposable
 {
     private readonly NativeMediaSession _audioSession;
+    private Task _previewPlaybackPreparation = Task.CompletedTask;
 
     private readonly LazyTileCollection<AssetGalleryItem> _gallery;
     private readonly LatestOnlyJob _levelLoad = new();
@@ -49,6 +50,7 @@ public sealed partial class AssetBrowserTab : UserControl, IDisposable, IAsyncDi
     private AssetThumbnailLoader? _loader;
     private BethesdaSceneViewerControl? _meshViewer;
     private string? _meshNifSource;
+    internal event EventHandler<(string Path, long Offset)>? DumpOffsetRequested;
     private AssetBrowseSession? _session;
     private int _sourceGeneration;
     private Task _sourceCloseWork = Task.CompletedTask;
@@ -76,6 +78,9 @@ public sealed partial class AssetBrowserTab : UserControl, IDisposable, IAsyncDi
         ImagePreview.SetLocalization(localization);
         AssetTreeView.SelectionChanged += AssetTreeView_SelectionChanged;
         AssetTreeView.ItemInvoked += AssetTreeView_ItemInvoked;
+        // ItemsView can consume the native double-tap before it reaches its containing gallery.
+        _galleryArchiveDoubleTap = AssetTreeView_DoubleTapped;
+        AssetGalleryView.ItemsView.AddHandler(UIElement.DoubleTappedEvent, _galleryArchiveDoubleTap, true);
         AssetTreeView.Expanding += AssetTreeView_Expanding;
 
         _audioSession = new NativeMediaSession(NativeAudioPreview);
@@ -84,6 +89,7 @@ public sealed partial class AssetBrowserTab : UserControl, IDisposable, IAsyncDi
         MusicLoopPasses.NumberFormatter = WholeNumberFormatter();
         _flic = new AssetFlicPreview(NativeVideoPreview);
         _flic.Failed += FlicPreview_Failed;
+        UpdateExtractionSelection();
     }
 
     /// <summary>Shows the folder picker that chooses the output directory for selected-asset export.</summary>
@@ -99,27 +105,20 @@ public sealed partial class AssetBrowserTab : UserControl, IDisposable, IAsyncDi
     }
 
     /// <summary>
-    ///     Shows the completed source tree, registers every node for the type filter, applies a retained
-    ///     active filter before the tree is attached, and shows the adapter's cached eligible-file count.
+    ///     Attaches the filtered root. Native children are created when their parent opens.
     /// </summary>
     private void ShowTree(AssetBrowseSession session)
     {
         AssetTreeView.RootNodes.Clear();
         _treeNodes.Clear();
-        var root = BuildTreeNode(session.Root);
-        root.IsExpanded = session.FileSystem is ArchiveFileSystem;
-        RefreshKindOptions(session.Root);
-        if (_kindFilter.IsActive)
-        {
-            ApplyTreeFilter();
-        }
-        else
-        {
-            _treeVisibility = null;
-            UpdateTreeStatus();
-        }
-
+        var root = TreeNodeFor(session.Root);
         AssetTreeView.RootNodes.Add(root);
+        if (session.FileSystem is ArchiveFileSystem)
+        {
+            PopulateTreeChildren(root, session.Root);
+            root.IsExpanded = true;
+        }
+        UpdateTreeStatus();
         UpdateArchiveOpenCommand();
         // The Data pane's lent actor source outlives a source tree: its plugin node, if this tree lists it, takes it up.
         ApplyActorSource();
@@ -353,7 +352,7 @@ public sealed partial class AssetBrowserTab : UserControl, IDisposable, IAsyncDi
             NativeVideoPreview.Visibility = Visibility.Visible;
             SetPreviewStatus("Decoding movie...");
             _nativeVideoShown = true;
-            _ = ShowNativeVideoAsync(snapshot, node, version);
+            _previewPlaybackPreparation = ShowNativeVideoAsync(snapshot, node, version);
             return;
         }
 
@@ -385,6 +384,7 @@ public sealed partial class AssetBrowserTab : UserControl, IDisposable, IAsyncDi
             {
                 // A Smacker movie adds how its player shows it and what decided that (the SYSTEM.INI read, or that
                 // none was found and RG.EXE's missing-key default stands in), so no assumed setting plays unstated.
+                UpdateExtractionPanels();
                 SetPreviewStatus($"{format.StoredWidth}×{format.StoredHeight} · {DescribeDuration(_flic.CurrentDuration)}" +
                     prepared.PresentationStatus);
                 return;
@@ -497,9 +497,35 @@ public sealed partial class AssetBrowserTab : UserControl, IDisposable, IAsyncDi
 
         NativeAudioPanel.Visibility = Visibility.Visible;
         RuntimeLocalization.SetText(NativeAudioStatus, "Status_LoadingFile");
-        _ = AssetMusicSource.IsSong(node)
+        _previewPlaybackPreparation = AssetMusicSource.IsSong(node)
             ? PrepareSongAsync(snapshot, node, version)
             : PrepareAudioAsync(snapshot, node, version);
+    }
+
+    /// <summary>Plays the invoked preview after its exact selection has finished opening.</summary>
+    private async Task PlayAssetPreviewAsync(AssetNode node)
+    {
+        try
+        {
+            _browsedAsset = node;
+            if (_extractionOpen || PreviewPanel.IsCollapsed) SetExtractionPage(false, false);
+            if (!ReferenceEquals(node, _previewNode))
+            {
+                ShowLevel2D(node);
+                ShowPreview(node);
+            }
+            var preparation = _previewPlaybackPreparation;
+            await preparation;
+            if (!ReferenceEquals(node, _previewNode) || !IsCurrentAssetNode(node) ||
+                !ReferenceEquals(preparation, _previewPlaybackPreparation) || PreviewPanel.IsCollapsed || _extractionOpen) return;
+
+            if (_nativeVideoShown && _flic.CurrentVideoFormat is not null) _flic.Play();
+            else if (AssetAudioSource.CanPlay(node) && _audioFailureVersion != _audioSelectionVersion) _audioSession.Play();
+        }
+        catch (Exception failure) when (failure is not OutOfMemoryException)
+        {
+            if (ReferenceEquals(_previewNode, node) && IsCurrentAssetNode(node)) SetPreviewStatus(ShownMessage(failure.Message));
+        }
     }
 
     /// <summary>
@@ -977,23 +1003,50 @@ public sealed partial class AssetBrowserTab : UserControl, IDisposable, IAsyncDi
         if (_meshViewer is not null) return _meshViewer;
         if (FindName(nameof(MeshSceneViewer)) is not BethesdaSceneViewerControl viewer) return null;
         viewer.AttachRenderSession(new BethesdaViewerRenderSession12());
+        viewer.EnableWireframeControl();
         viewer.ModelFamilyAnimationLoader = LoadModelFamilyAnimationAsync;
         viewer.ModelFamilyCatalogLoader = DiscoverModelFamilyAnimationsAsync;
         _meshViewer = viewer;
         return viewer;
     }
 
-    /// <summary>Builds one node and its subtree, registering every instance so the type filter can reuse it.</summary>
-    private TreeViewNode BuildTreeNode(AssetNode node)
+    private TreeViewNode TreeNodeFor(AssetNode node)
     {
-        var treeNode = new TreeViewNode { Content = node };
-        _treeNodes[node] = treeNode;
-        foreach (var child in node.Children)
-        {
-            treeNode.Children.Add(BuildTreeNode(child));
-        }
+        if (_treeNodes.TryGetValue(node, out var existing)) return existing;
+        var item = new TreeViewNode { Content = node, HasUnrealizedChildren = HasTreeChildren(node) };
+        _treeNodes.Add(node, item);
+        return item;
+    }
 
-        return treeNode;
+    private IReadOnlyList<AssetNode> TreeChildren(AssetNode node) =>
+        _treeVisibility?.VisibleChildren(node) ??
+        (_actorBranch is { } branch && ReferenceEquals(node, branch.Plugin) ? branch.Actors : node.Children);
+
+    private bool HasTreeChildren(AssetNode node) =>
+        (ReferenceEquals(node, _actorPlugin) && _actorBranch is null) ||
+        ((node.Children.Count > 0 || ReferenceEquals(node, _actorBranch?.Plugin)) && TreeChildren(node).Count > 0);
+
+    private void PopulateTreeChildren(TreeViewNode parent, AssetNode node)
+    {
+        var children = TreeChildren(node);
+        if (!SameChildren(parent.Children, children))
+        {
+            var expanded = parent.IsExpanded;
+            parent.Children.Clear();
+            foreach (var child in children) parent.Children.Add(TreeNodeFor(child));
+            if (expanded && children.Count > 0) parent.IsExpanded = true;
+        }
+        parent.HasUnrealizedChildren = children.Count == 0 && ReferenceEquals(node, _actorPlugin) && _actorBranch is null;
+    }
+
+    // A gallery selection or cross-pane link can reach a file before its containing folders have opened.
+    private TreeViewNode? FindTreePath(AssetNode node)
+    {
+        if (_treeVisibility?.IsVisible(node) == false) return null;
+        if (_treeNodes.TryGetValue(node, out var item) && (item.Parent is not null || node.Parent is null)) return item;
+        if (node.Parent is not { } parent || FindTreePath(parent) is not { } parentItem) return null;
+        PopulateTreeChildren(parentItem, parent);
+        return _treeNodes.GetValueOrDefault(node);
     }
 
     /// <summary>Revokes source admission immediately and serializes complete source retirement before another attachment.</summary>
@@ -1077,6 +1130,10 @@ public sealed partial class AssetBrowserTab : UserControl, IDisposable, IAsyncDi
         var lease = _sourceLease;
         _sourceLease = null;
         _sourceSnapshot = null;
+        if (_selection is not null) _selection.SelectionChanged -= ExtractionChecksChanged;
+        _checkedAssets.Clear();
+        _browsedAsset = null;
+        UpdateExtractionSelection();
         _selection = null;
         _session = null;
         // The recorded 2D loads belong to this source's tree: outside an installed game they decided its cards.
@@ -1106,6 +1163,7 @@ public sealed partial class AssetBrowserTab : UserControl, IDisposable, IAsyncDi
         // one level never shows the previous opening's state while the next one runs.
         _levelHolding = null;
         UpdateUpOneLevel();
+        RuntimeLocalization.SetRaw(AssetTreeSourceText, TextBlock.TextProperty, string.Empty);
         RuntimeLocalization.SetRaw(AssetTreeStatusText, TextBlock.TextProperty, "No source opened.");
         AssetGalleryStatusText.Text = string.Empty;
         try

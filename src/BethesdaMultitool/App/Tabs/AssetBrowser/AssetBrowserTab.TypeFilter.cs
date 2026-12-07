@@ -51,11 +51,11 @@ public sealed partial class AssetBrowserTab
     }
 
     /// <summary>Lists the kinds present in the opened source and derives the predicate without re-projecting yet.</summary>
-    /// <param name="root">The opened source's tree root.</param>
+    /// <param name="selection">The index prepared for this opening.</param>
     /// <remarks>The caller applies the result: the tree is not attached yet, so a re-projection here would be wasted.</remarks>
-    private void RefreshKindOptions(AssetNode root)
+    private void RefreshKindOptions(AssetTreeSelection selection)
     {
-        _presentKinds = AssetKindCensus.Present(root, _actorBranch).Select(entry => entry.Kind).ToArray();
+        _presentKinds = selection.PresentKinds(_actorBranch?.Actors.Count > 0);
         ReplaceKindOptions();
         _kindFilter = DeriveKindFilter();
     }
@@ -119,7 +119,7 @@ public sealed partial class AssetBrowserTab
     private void ApplyKindFilter()
     {
         ApplyTreeFilter();
-        if (_galleryProjection?.TrySetKinds(_kindFilter) == true)
+        if (_galleryProjection?.TrySetKinds(_kindFilter, _treeVisibility) == true)
         {
             SynchronizeGallery();
             UpdateGalleryStatus();
@@ -140,25 +140,19 @@ public sealed partial class AssetBrowserTab
             return;
         }
 
-        var visibility = AssetTreeVisibility.Compute(session.Root, _kindFilter, _actorBranch);
+        var visibility = _kindFilter.IsActive ? AssetTreeVisibility.Compute(session.Root, _kindFilter, _actorBranch) : null;
         _treeVisibility = visibility;
         var selected = AssetTreeView.SelectedNode?.Content as AssetNode;
-        foreach (var (node, treeNode) in _treeNodes)
+        foreach (var (node, treeNode) in _treeNodes.ToArray())
         {
-            // Folders, and the plugin whose actors are listed, re-project their children.
-            if (node.Kind != AssetNodeKind.Folder && !ReferenceEquals(node, _actorBranch?.Plugin)) continue;
-            var visibleChildren = visibility.VisibleChildren(node);
-            if (SameChildren(treeNode.Children, visibleChildren)) continue;
-            // A node whose children are cleared collapses itself; put its expansion back once it has children again.
-            var wasExpanded = treeNode.IsExpanded;
-            treeNode.Children.Clear();
-            foreach (var child in visibleChildren) treeNode.Children.Add(_treeNodes[child]);
-            if (wasExpanded && treeNode.Children.Count > 0) treeNode.IsExpanded = true;
+            if (node.Kind != AssetNodeKind.Folder && !ReferenceEquals(node, _actorPlugin)) continue;
+            if (treeNode.IsExpanded || treeNode.Children.Count > 0) PopulateTreeChildren(treeNode, node);
+            else treeNode.HasUnrealizedChildren = HasTreeChildren(node);
         }
 
         // Clearing a folder's children drops a selection inside it; restore it silently so the
         // preview, which is independent of the tree, is not re-run for the same node.
-        if (selected is not null && visibility.IsVisible(selected) &&
+        if (selected is not null && (visibility?.IsVisible(selected) ?? true) &&
             !ReferenceEquals(AssetTreeView.SelectedNode?.Content, selected) &&
             _treeNodes.TryGetValue(selected, out var selectedTreeNode))
         {
@@ -192,15 +186,16 @@ public sealed partial class AssetBrowserTab
             return;
         }
         // An exclusion retained for a kind this source does not contain hides nothing, so the plain count shows.
+        RuntimeLocalization.SetRaw(AssetTreeSourceText, TextBlock.TextProperty, session.SourceLabel);
         if (_treeVisibility is { } visibility && visibility.VisibleFileCount != visibility.TotalFileCount)
         {
-            RuntimeLocalization.SetText(AssetTreeStatusText, "AssetTypeFilter_TreeStatus", session.SourceLabel,
+            RuntimeLocalization.SetText(AssetTreeStatusText, "AssetTree_FilteredCountLine",
                 visibility.VisibleFileCount, visibility.TotalFileCount);
             return;
         }
 
-        RuntimeLocalization.SetRaw(AssetTreeStatusText, TextBlock.TextProperty,
-            $"{session.SourceLabel} - {selection.FileCount:N0} file(s)");
+        RuntimeLocalization.SetText(AssetTreeStatusText,
+            selection.FileCount == 1 ? "AssetTree_OneFileLine" : "AssetTree_FileCountLine", selection.FileCount);
     }
 
     /// <summary>

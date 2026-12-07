@@ -43,13 +43,19 @@ internal sealed class BethesdaBrowseSource : IAssetSource, IClassicContainerFact
     /// <param name="cancellationToken">Observed before every head the sniff reads, so a superseded opening stops.</param>
     /// <param name="ba2Registry">BA2 handle owner; defaults to the application registry. Ownership is not transferred.</param>
     /// <param name="deferDataTree">Mount loose or installer Data without enumerating assets until a tree is requested.</param>
+    /// <param name="dumpLoadOrder">Supplementary plugins whose Data folders supply assets for a dump.</param>
+    /// <param name="dumpAnalysis">An existing recovery scan of this capture, when the record pane has one.</param>
     internal static BethesdaBrowseSource Open(ExploreSourcePlan plan, bool sniffContent = false,
         CancellationToken cancellationToken = default, ArchiveHandleRegistry? ba2Registry = null,
-        bool deferDataTree = false)
+        bool deferDataTree = false, IReadOnlyList<string>? dumpLoadOrder = null,
+        Core.Analysis.AnalysisResult? dumpAnalysis = null)
     {
         cancellationToken.ThrowIfCancellationRequested();
         var session = plan.AssetKind switch
         {
+            ExploreAssetSourceKind.MemoryDump => new AssetBrowseSession(
+                new DumpAssetFileSystem(plan.AssetPath, dumpLoadOrder ?? [], dumpAnalysis),
+                Path.GetFileName(plan.AssetPath), plan.AssetPath, sniffContent),
             ExploreAssetSourceKind.Archive when plan.MountedCandidates.Count > 0 =>
                 OpenDataSession((plan.MountedPrimary ?? plan.MountedCandidates[0]).OpenAssets(),
                     plan.AssetPath, sniffContent, deferDataTree, plan.Resolution?.Game, cancellationToken),
@@ -114,6 +120,7 @@ internal sealed class BethesdaBrowseSource : IAssetSource, IClassicContainerFact
         // One reader lookup per source label per enumeration: the label is the layer's archive path, so a
         // whole archive's entries share it and the layer walk runs once for them.
         var readers = new Dictionary<string, ArchiveHandle?>(StringComparer.OrdinalIgnoreCase);
+        if (Session.FileSystem is DumpAssetFileSystem dump) dump.Prepare(cancellationToken);
         foreach (var entry in Session.FileSystem.EnumerateFiles(prefix))
         {
             cancellationToken.ThrowIfCancellationRequested();
@@ -156,6 +163,8 @@ internal sealed class BethesdaBrowseSource : IAssetSource, IClassicContainerFact
     /// <summary>Releases the owned filesystem after all shared browser leases have ended.</summary>
     public ValueTask DisposeAsync()
     {
+        // Closing a dump removes its recovered files and releases the donor archives.
+        if (Session.IsMemoryDump) return new ValueTask(Task.Run(Session.Dispose));
         Session.Dispose();
         return ValueTask.CompletedTask;
     }

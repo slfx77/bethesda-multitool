@@ -27,8 +27,7 @@ namespace BethesdaMultitool;
 ///             this pane's 3D viewer.
 ///         </item>
 ///     </list>
-///     A DMP's actors are not listed here: Explore lends no plugin path for a dump, whose actors come from runtime memory
-///     (the asset tree lists the dump itself as an unclassified file).
+///     A dump's actors come from runtime memory. Its Assets tree holds recovered files and Load Order assets.
 /// </summary>
 public sealed partial class AssetBrowserTab
 {
@@ -121,8 +120,13 @@ public sealed partial class AssetBrowserTab
     /// <param name="args">The expansion.</param>
     private void AssetTreeView_Expanding(TreeView sender, TreeViewExpandingEventArgs args)
     {
-        if (_disposed || _actorBranch is not null || args.Node.Content is not AssetNode node ||
-            !ReferenceEquals(node, _actorPlugin) || !IsCurrentAssetNode(node))
+        if (_disposed || args.Node.Content is not AssetNode node || !IsCurrentAssetNode(node)) return;
+        if (node.Kind == AssetNodeKind.Folder || ReferenceEquals(node, _actorBranch?.Plugin))
+        {
+            PopulateTreeChildren(args.Node, node);
+            return;
+        }
+        if (_actorBranch is not null || !ReferenceEquals(node, _actorPlugin))
         {
             return;
         }
@@ -136,17 +140,8 @@ public sealed partial class AssetBrowserTab
     /// <param name="source">The Actors tab's lent record source for that plugin.</param>
     private void AttachActorBranch(AssetNode plugin, AssetActorSource source)
     {
-        if (!_treeNodes.TryGetValue(plugin, out var pluginItem))
-        {
-            return;
-        }
-
         var branch = AssetActorBranch.Create(plugin, source.Actors, source.RaceName);
         _actorBranch = branch;
-        foreach (var actor in branch.Actors)
-        {
-            _treeNodes[actor] = new TreeViewNode { Content = actor };
-        }
 
         if (_assetsPresentationActive)
         {
@@ -154,15 +149,7 @@ public sealed partial class AssetBrowserTab
         }
         RebindActorTiles();
 
-        // The items arrive in one pass while the plugin's item is collapsed; it is expanded again if it was.
-        var expanded = pluginItem.IsExpanded;
-        pluginItem.IsExpanded = false;
-        pluginItem.HasUnrealizedChildren = false;
         RefreshActorKinds();
-        if (expanded && pluginItem.Children.Count > 0)
-        {
-            pluginItem.IsExpanded = true;
-        }
 
         UpdateTreeStatus();
         Logger.Instance.Info("[AssetBrowser] listed {0:N0} actor(s) ({1:N0} NPC, {2:N0} creature) under {3}; tiles={4}.",
@@ -292,7 +279,7 @@ public sealed partial class AssetBrowserTab
                     }
                     if (tile.IsRealized && branch.Contains(tile.Node) && IsCurrentGalleryTile(tile))
                     {
-                        tiles.Request(tile);
+                        _thumbnailViewport?.Request(tile);
                     }
                 }
             }
@@ -319,12 +306,12 @@ public sealed partial class AssetBrowserTab
     /// <summary>Re-lists the kinds with the actors counted in or out, and re-projects the tree and the gallery under the filter.</summary>
     private void RefreshActorKinds()
     {
-        if (_session is not { } session)
+        if (_selection is not { IsPrepared: true } selection)
         {
             return;
         }
 
-        RefreshKindOptions(session.Root);
+        RefreshKindOptions(selection);
         ApplyKindFilter();
     }
 

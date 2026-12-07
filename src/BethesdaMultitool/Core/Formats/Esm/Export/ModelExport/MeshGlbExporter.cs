@@ -17,9 +17,14 @@ internal static class MeshGlbExporter
     internal static void Export(ExtractedMesh mesh, string outputPath, string? objectName = null)
     {
         var name = objectName ?? $"mesh_{mesh.SourceOffset:X}";
+        WriteScene(BuildScene(mesh, name), outputPath);
+    }
+
+    internal static GlbScene BuildScene(ExtractedMesh mesh, string name)
+    {
         var scene = new GlbScene();
         AddMeshPart(scene, mesh, name);
-        WriteScene(scene, outputPath);
+        return scene;
     }
 
     internal static void ExportMultiple(IReadOnlyList<ExtractedMesh> meshes, string outputPath)

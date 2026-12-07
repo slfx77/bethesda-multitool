@@ -33,6 +33,8 @@ public sealed partial class ExploreTab : UserControl, IAsyncDisposable
     private readonly DaggerfallQuestPreviewOwner _questPreviews = new();
     private readonly DaggerfallQuestReturnSlot _questReturn = new();
     private readonly ExploreArchiveTrail _archiveTrail = new();
+    private readonly Dictionary<string, StagedAssetArchive> _stagedArchives = new(ExploreSourcePlan.PathComparer);
+    private LoadOrderDialogResult? _dumpArchiveReturn;
     private CancellationTokenSource? _openCancellation;
     private ExploreSourcePlan? _plan;
     private bool _allowLoadNavigation;
@@ -66,6 +68,7 @@ public sealed partial class ExploreTab : UserControl, IAsyncDisposable
         _cancelWorkspaceButton = WorkspaceSourceToolbar.AddCommand("Explore_Cancel.Content", "CancelWorkspaceButton", new SymbolIcon(Symbol.Cancel), Cancel_Click);
         _cancelWorkspaceButton.Visibility = Visibility.Collapsed;
         DataBrowser.ConfigureWorkspaceHost(recovery: false);
+        DataBrowser.RecordAssets = new RecordAssetLinks(AssetsBrowser, () => WorkspaceShell.SelectedView = "assets");
         // Both panes' Daggerfall quest pages share one preview service per opening, and one way back from a relayed
         // link.
         DataBrowser.ConfigureQuestPages(_questPreviews, RelayQuestLink, () => AssetsBrowser.CanOpenQuestMaps);
@@ -124,6 +127,12 @@ public sealed partial class ExploreTab : UserControl, IAsyncDisposable
 
     /// <summary>The rich browser retains its record/world navigation history.</summary>
     internal SingleFileTab Records => DataBrowser;
+    internal event EventHandler<(string Path, long Offset)>? DumpOffsetRequested
+    {
+        add { DataBrowser.DumpOffsetRequested += value; AssetsBrowser.DumpOffsetRequested += value; }
+        remove { DataBrowser.DumpOffsetRequested -= value; AssetsBrowser.DumpOffsetRequested -= value; }
+    }
+    internal event EventHandler? SourceSettled;
 
     /// <summary>Updates shared labels and existing data viewers while retaining source, selection and render state.</summary>
     internal void RefreshLocalization()
@@ -286,7 +295,7 @@ public sealed partial class ExploreTab : UserControl, IAsyncDisposable
             return;
         }
 
-        await OpenTrackedAsync(request.Path, ExploreOpeningRoute.Tree, request.Node.VirtualPath);
+        await OpenTrackedAsync(request.Path, ExploreOpeningRoute.Tree, request.Node.VirtualPath, member: request);
     }
 
     /// <summary>
@@ -330,14 +339,42 @@ public sealed partial class ExploreTab : UserControl, IAsyncDisposable
     /// <param name="autoOpen">Applies startup view arguments during the initial command-line opening.</param>
     /// <returns>The trail's decision.</returns>
     private async Task<ExploreTrailDecision> OpenTrackedAsync(string path, ExploreOpeningRoute route,
-        string? selectedVirtualPath = null, bool autoOpen = false)
+        string? selectedVirtualPath = null, bool autoOpen = false, AssetArchiveOpenRequest? member = null)
     {
         var before = _plan;
-        await OpenSourceAsync(path, autoOpen);
+        LoadOrderDialogResult? leavingDump = null;
+        if (route == ExploreOpeningRoute.Tree && before?.AssetKind == ExploreAssetSourceKind.MemoryDump)
+        {
+            var entries = DataBrowser.CreateExploreLoadOrderEntries();
+            // History needs the selected paths, not the parsed master records or the renderer's data.
+            foreach (var entry in entries) entry.Dispose();
+            leavingDump = new LoadOrderDialogResult(LoadOrderDialogAction.Apply, entries, DataBrowser.ExploreSubtitleCsvPath, before.SourcePath);
+        }
+        var restore = route == ExploreOpeningRoute.Back && ExploreSourcePlan.PathComparer.Equals(path, _dumpArchiveReturn?.PrimaryFilePath)
+            ? _dumpArchiveReturn : null;
+        await OpenSourceAsync(path, autoOpen, member, restore);
         var decision = _archiveTrail.Settle(route, !ReferenceEquals(_plan, before), before?.SourcePath,
             before?.AssetPath, selectedVirtualPath, _plan?.AssetPath);
+        if (decision.Change == ExploreTrailChange.Enter && leavingDump is not null) _dumpArchiveReturn = leavingDump;
+        if (_dumpArchiveReturn?.PrimaryFilePath is { } dump && !_archiveTrail.NeedsSource(dump)) _dumpArchiveReturn = null;
         ShowLevels();
+        ReleaseStagedArchives();
         return decision;
+    }
+
+    private void ReleaseStagedArchives(bool closing = false)
+    {
+        foreach (var (path, staged) in _stagedArchives.ToArray())
+        {
+            if (!closing && (ExploreSourcePlan.PathComparer.Equals(path, _plan?.SourcePath) || _archiveTrail.NeedsSource(path))) continue;
+            try
+            {
+                staged.Dispose();
+                _stagedArchives.Remove(path);
+            }
+            catch (IOException error) { Logger.Instance.Warn("[Explore] Archive staging cleanup: {0}", error.Message); }
+            catch (UnauthorizedAccessException error) { Logger.Instance.Warn("[Explore] Archive staging cleanup: {0}", error.Message); }
+        }
     }
 
     /// <summary>
@@ -443,7 +480,8 @@ public sealed partial class ExploreTab : UserControl, IAsyncDisposable
     /// </summary>
     /// <param name="path">The file or folder to open.</param>
     /// <param name="autoOpen">Applies startup view arguments during the initial command-line opening.</param>
-    internal async Task OpenSourceAsync(string path, bool autoOpen = false)
+    internal async Task OpenSourceAsync(string path, bool autoOpen = false, AssetArchiveOpenRequest? member = null,
+        LoadOrderDialogResult? restoreOrder = null)
     {
         if (_disposed) return;
         var cancellation = new CancellationTokenSource();
@@ -453,13 +491,25 @@ public sealed partial class ExploreTab : UserControl, IAsyncDisposable
         var entered = false;
         var retiring = false;
         BethesdaBrowseSource? pendingSource = null;
+        StagedAssetArchive? pendingArchive = null;
         try
         {
             await _sourceGate.WaitAsync(cancellation.Token);
             entered = true;
             SetBusy(true);
             ShowLocalizedStatus("Explore_Opening", InfoBarSeverity.Informational);
-            var plan = await Task.Run(() => ExploreSourcePlanner.Create(path, cancellation.Token), cancellation.Token);
+            if (member is not null && !ReferenceEquals(member.Snapshot, _browser.Current)) return;
+            _stagedArchives.TryGetValue(path, out var staged);
+            if (member?.IsEmbedded == true)
+            {
+                var display = _plan is not null && _stagedArchives.TryGetValue(_plan.SourcePath, out var parent)
+                    ? parent.DisplayPath + "!" + member.Node.VirtualPath : member.Path;
+                pendingArchive = await Task.Run(() => member.StageAsync(display, cancellation.Token), cancellation.Token);
+                staged = pendingArchive;
+            }
+            var plan = staged is null
+                ? await Task.Run(() => ExploreSourcePlanner.Create(path, cancellation.Token), cancellation.Token)
+                : new ExploreSourcePlan(staged.Path, staged.Path, ExploreAssetSourceKind.Archive, null, AnalysisFileType.Unknown, []);
             if (ExploreSourceNotice.OpensNothing(plan))
             {
                 // Its archive plan could only fail ("does not open as any archive ..."): nothing is replaced.
@@ -472,8 +522,11 @@ public sealed partial class ExploreTab : UserControl, IAsyncDisposable
             // The gallery, its kind filter and the preview routing read node kinds, so Explore's opening runs the content
             // sniff (nameless archive entries named by their first bytes) and a superseding opening cancels it.
             var sourceTimer = Stopwatch.StartNew();
+            var donors = restoreOrder is not null ? restoreOrder.Entries.Select(e => e.FilePath).ToArray() :
+                transition.PreserveLoadOrder ? DumpDonorSelection() : [];
             pendingSource = await Task.Run(
-                () => BethesdaBrowseSource.Open(plan, sniffContent: true, cancellation.Token, deferDataTree: true),
+                () => BethesdaBrowseSource.Open(plan, sniffContent: true, cancellation.Token, deferDataTree: true,
+                    dumpLoadOrder: donors),
                 cancellation.Token);
             Logger.Instance.Info("[Explore] Source mount completed in {0:F1} ms.",
                 sourceTimer.Elapsed.TotalMilliseconds);
@@ -481,6 +534,7 @@ public sealed partial class ExploreTab : UserControl, IAsyncDisposable
             retiring = true;
             BeginRetiringQuestPreviews();
             await DataBrowser.ClearExploreSourceAsync(preserveLoadOrder: transition.PreserveLoadOrder);
+            if (restoreOrder is not null) DataBrowser.StageExploreLoadOrder(restoreOrder);
             _hasRecords = false;
             await AssetsBrowser.CloseSourceAsync();
             // Both quest pages drained above; the old opening's preview service finishes retiring before the source.
@@ -489,14 +543,23 @@ public sealed partial class ExploreTab : UserControl, IAsyncDisposable
             pendingSource = null;
             _questPreviews.Attach(_browser.Current!);
             _plan = plan;
+            if (pendingArchive is not null)
+            {
+                _stagedArchives.Add(pendingArchive.Path, pendingArchive);
+                pendingArchive = null;
+            }
             _hasRecords = false;
             sourceTimer.Restart();
-            await AssetsBrowser.AttachWorkspaceSourceAsync(_browser.Current!, cancellation.Token);
+            if (plan.AssetKind != ExploreAssetSourceKind.MemoryDump)
+            {
+                await AssetsBrowser.AttachWorkspaceSourceAsync(_browser.Current!, cancellation.Token);
+                DataBrowser.RecordAssets?.SetSource(_browser.Current);
+            }
             Logger.Instance.Info("[Explore] Asset source attachment completed in {0:F1} ms.",
                 sourceTimer.Elapsed.TotalMilliseconds);
             DataBrowser.AttachDialogueAudioSource(_browser.Current!);
             DataBrowser.AttachMusicRecordSource(_browser.Current!);
-            WorkspaceSourceToolbar.SourcePath = plan.SourcePath;
+            WorkspaceSourceToolbar.SourcePath = staged?.DisplayPath ?? plan.SourcePath;
             UpdateRecordSourceSummary();
             var primaryPath = plan.MountedPrimary?.Identity ?? plan.AnalysisPath;
             if (primaryPath is null)
@@ -518,6 +581,14 @@ public sealed partial class ExploreTab : UserControl, IAsyncDisposable
             {
                 if (transition.IsInitialSource && WorkspaceShell.SelectedView != "maps") WorkspaceShell.SelectedView = "data";
                 await LoadRecordsAsync(primaryPath, autoOpen, plan.MountedPrimary, cancellation.Token);
+                if (plan.AssetKind == ExploreAssetSourceKind.MemoryDump)
+                {
+                    var source = (BethesdaBrowseSource)_browser.Current!.Source;
+                    ((DumpAssetFileSystem)source.Session.FileSystem).SupplyAnalysis(DataBrowser.ExploreDumpAnalysis);
+                    await AssetsBrowser.AttachWorkspaceSourceAsync(_browser.Current, cancellation.Token);
+                    DataBrowser.RecordAssets?.SetSource(_browser.Current);
+                    SynchronizeAssetActors();
+                }
             }
             cancellation.Token.ThrowIfCancellationRequested();
             ShowResolutionStatus(plan.Resolution);
@@ -535,6 +606,11 @@ public sealed partial class ExploreTab : UserControl, IAsyncDisposable
         {
             if (pendingSource is not null && !ReferenceEquals(_browser.Current?.Source, pendingSource))
                 await pendingSource.DisposeAsync();
+            if (pendingArchive is not null)
+            {
+                _stagedArchives[pendingArchive.Path] = pendingArchive;
+                ReleaseStagedArchives();
+            }
             // A replacement that failed after this call began retiring the quest previews attaches the opening that is
             // still current again: its pages get a new service, and nothing the retiring one returns is published. A
             // call canceled while it waited for the gate began nothing, so it attaches nothing.
@@ -546,6 +622,7 @@ public sealed partial class ExploreTab : UserControl, IAsyncDisposable
                 _openCancellation = null;
                 SetBusy(false);
                 UpdateAvailability();
+                SourceSettled?.Invoke(this, EventArgs.Empty);
             }
             cancellation.Dispose();
         }
@@ -634,6 +711,7 @@ public sealed partial class ExploreTab : UserControl, IAsyncDisposable
                 _hasRecords = false;
                 DataBrowser.AttachDialogueAudioSource(_browser.Current!);
                 DataBrowser.AttachMusicRecordSource(_browser.Current!);
+                DataBrowser.RecordAssets?.SetSource(_browser.Current);
                 var mounted = sourcePlan.FindMountedCandidate(path);
                 await LoadRecordsAsync(path, autoOpen: false, mounted: mounted, cancellationToken: cancellation.Token);
                 _plan = mounted is not null ? sourcePlan.SelectMountedCandidate(mounted)
@@ -641,6 +719,8 @@ public sealed partial class ExploreTab : UserControl, IAsyncDisposable
                 UpdateRecordSourceSummary();
             }
             cancellation.Token.ThrowIfCancellationRequested();
+            if (sourcePlan.AssetKind == ExploreAssetSourceKind.MemoryDump || DataBrowser.SourceType == AnalysisFileType.Minidump)
+                await RefreshDumpAssetsAsync(path, cancellation.Token);
             WorkspaceStatus.IsOpen = false;
         }
         catch (OperationCanceledException) when (cancellation.IsCancellationRequested)
@@ -654,6 +734,46 @@ public sealed partial class ExploreTab : UserControl, IAsyncDisposable
             if (ReferenceEquals(_openCancellation, cancellation)) _openCancellation = null;
             SetBusy(false);
             UpdateAvailability();
+            SourceSettled?.Invoke(this, EventArgs.Empty);
+        }
+    }
+
+    private string[] DumpDonorSelection() =>
+        DataBrowser.CreateExploreLoadOrderEntries().Select(entry => entry.FilePath).ToArray();
+
+    private async Task RefreshDumpAssetsAsync(string primary, CancellationToken token)
+    {
+        var donors = DumpDonorSelection();
+        if (_browser.Current?.Source is BethesdaBrowseSource current &&
+            current.Session.FileSystem is DumpAssetFileSystem dump && dump.HasSelection(primary, donors))
+            return;
+        var analysis = DataBrowser.ExploreDumpAnalysis;
+        var plan = await Task.Run(() => ExploreSourcePlanner.Create(primary, token), token);
+        var source = await Task.Run(() => BethesdaBrowseSource.Open(plan, sniffContent: true, token,
+            deferDataTree: true, dumpLoadOrder: donors, dumpAnalysis: analysis), token);
+        try
+        {
+            BeginRetiringQuestPreviews();
+            await DataBrowser.ClearExploreMediaAsync();
+            await AssetsBrowser.CloseSourceAsync();
+            await RetireQuestPreviewsAsync();
+            await _browser.ReplaceAsync(source, token);
+            var snapshot = _browser.Current!;
+            _plan = plan;
+            WorkspaceSourceToolbar.SourcePath = plan.SourcePath;
+            UpdateRecordSourceSummary();
+            _questPreviews.Attach(snapshot);
+            DataBrowser.AttachDialogueAudioSource(snapshot);
+            DataBrowser.AttachMusicRecordSource(snapshot);
+            await AssetsBrowser.AttachWorkspaceSourceAsync(snapshot, token);
+            DataBrowser.RecordAssets?.SetSource(snapshot);
+            SynchronizeAssetActors();
+        }
+        finally
+        {
+            if (!ReferenceEquals(_browser.Current?.Source, source)) await source.DisposeAsync();
+            if (!_disposed && _questPreviews.Current is null && _browser.Current is { } kept)
+                _questPreviews.Attach(kept);
         }
     }
 
@@ -940,6 +1060,7 @@ public sealed partial class ExploreTab : UserControl, IAsyncDisposable
                 {
                     await _browser.DisposeAsync();
                     _browserRetired = true;
+                    ReleaseStagedArchives(closing: true);
                 }
                 catch (Exception exception) { (failures ??= []).Add(exception); }
             }

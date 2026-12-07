@@ -77,7 +77,8 @@ public sealed class ClassicWorldMapsSourceContractTests
         SourceContract.AssertOrderIgnoringWhitespace(explore, "_session = source.Session;", "_worldMaps.Attach(_session);",
             "UpdateMapSurfaces();", "if (_assetsPresentationActive) { await EnsureAssetsPresentationAsync(cancellationToken); }");
         var presentation = SourceContract.Extract(explore, "private bool EnsureAssetsPresentation()", "\n    }\n");
-        SourceContract.AssertOrder(presentation, "AttachGallerySource();", "ShowTree(session);", "ShowGallery(session.Root);");
+        SourceContract.AssertOrder(presentation, "AttachGallerySource();", "ShowTree(session);",
+            "var folder = session.InitialGalleryFolder;", "ShowGallery(folder);");
         var surfaces = SourceContract.Extract(explore, "private void UpdateMapSurfaces()", "\n    }\n");
         SourceContract.AssertOrder(surfaces, "WorkspaceMapPane.Visibility = _mapsShown && !world",
             "WorldViewerSlot.Visibility = _mapsShown && world", "_worldMaps.SetShown(_mapsShown && world);");

@@ -56,7 +56,7 @@ internal static class DdsTextureDecoder
 
     private readonly record struct MipSelection(int Count, LargeSurfaceReader? LargeSurface);
 
-    internal static DecodedTexture? Decode(byte[] ddsData, LargeSurfaceReader? largeSurface)
+    internal static DecodedTexture? Decode(byte[] ddsData, LargeSurfaceReader? largeSurface, bool baseLevelOnly = false)
     {
         if (ddsData.Length < 128 || ddsData[0] != 'D' || ddsData[1] != 'D' ||
             ddsData[2] != 'S' || ddsData[3] != ' ')
@@ -74,7 +74,7 @@ internal static class DdsTextureDecoder
             return null;
         }
 
-        var mipCount = Math.Max(1, (int)BitConverter.ToUInt32(ddsData, 28));
+        var mipCount = baseLevelOnly ? 1 : Math.Max(1, (int)BitConverter.ToUInt32(ddsData, 28));
         if (IsVolume(ddsData))
         {
             // A volume's level 0 holds every depth slice before level 1 begins, so the first slice is the one picture

@@ -75,7 +75,7 @@ public sealed class ExploreSourcePlannerTests : IDisposable
         Assert.Equal(ExploreAssetSourceKind.Folder, plan.AssetKind);
     }
 
-    /// <summary>Dumps remain record sources and never become implicit recovery inputs.</summary>
+    /// <summary>Choosing a dump opens its recovered assets and records together.</summary>
     [Fact]
     public void DumpSelection_PreservesTheExplicitFile()
     {
@@ -84,7 +84,8 @@ public sealed class ExploreSourcePlannerTests : IDisposable
         var plan = ExploreSourcePlanner.Create(path, TestContext.Current.CancellationToken);
         Assert.Equal(path, plan.AnalysisPath);
         Assert.Equal(AnalysisFileType.Minidump, plan.AnalysisType);
-        Assert.Equal(_directory, plan.AssetPath);
+        Assert.Equal(path, plan.AssetPath);
+        Assert.Equal(ExploreAssetSourceKind.MemoryDump, plan.AssetKind);
     }
 
     /// <summary>Canceled requests stop before probing a source.</summary>

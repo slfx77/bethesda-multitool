@@ -47,6 +47,7 @@ internal static class AssetKindGlyphs
     /// <returns>A single Segoe Fluent Icons code point, or null.</returns>
     internal static string? For(AssetNodeKind kind) => kind switch
     {
+        AssetNodeKind.Folder => "\uE8B7",
         AssetNodeKind.Video => "",
         AssetNodeKind.Audio => "",
         AssetNodeKind.Model => Model,

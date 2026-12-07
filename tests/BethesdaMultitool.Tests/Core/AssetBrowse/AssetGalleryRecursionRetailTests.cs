@@ -63,11 +63,12 @@ public sealed class AssetGalleryRecursionRetailTests
             }
         }
 
-        Assert.Equal(paths.Count, gallery.Items.Count);
-        Assert.Equal(selection.FileCount, gallery.Items.Count);
+        var fileCount = gallery.Items.Count(node => node.Kind != AssetNodeKind.Folder);
+        Assert.Equal(paths.Count, fileCount);
+        Assert.Equal(selection.FileCount, fileCount);
         Assert.Equal(gallery.Items.Count, gallery.Items.Distinct(ReferenceEqualityComparer.Instance).Count());
-        Assert.Equal(MeasuredFallout3DataFiles, gallery.Items.Count);
+        Assert.Equal(MeasuredFallout3DataFiles, fileCount);
         TestContext.Current.TestOutputHelper?.WriteLine(string.Create(CultureInfo.InvariantCulture,
-            $"Listed {gallery.Items.Count:N0} files at the Data root in {elapsed:F1} ms."));
+            $"Listed {fileCount:N0} files at the Data root in {elapsed:F1} ms."));
     }
 }

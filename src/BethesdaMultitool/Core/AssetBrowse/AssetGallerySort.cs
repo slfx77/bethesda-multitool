@@ -5,7 +5,7 @@ namespace BethesdaMultitool.Core.AssetBrowse;
 /// <summary>
 ///     The asset gallery's sort: one Details column and a direction, or none, which keeps the source's own order (folders
 ///     first, then names ordinal ignoring case, as <see cref="AssetTreeBuilder" /> sorted them). Like Explorer's, it is
-///     chosen in the Details header and applies to both gallery views; it persists in the workflow settings beside the
+///     chosen in the toolbar or a Details header and applies to both gallery views; it persists in the workflow settings beside the
 ///     gallery's view mode.
 ///     <para>
 ///         Names compare naturally (<c>TEXTURE.2</c> before <c>TEXTURE.10</c>). Sizes, dates, dimensions (pixel area,

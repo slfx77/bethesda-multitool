@@ -1,4 +1,5 @@
 using BethesdaMultitool.Core.AssetBrowse;
+using BethesdaMultitool.Core.Ui;
 using BethesdaMultitool.Core.Formats.Audio;
 using BethesdaMultitool.Core.Media.Music;
 using BethesdaMultitool.Localization;
@@ -21,7 +22,7 @@ public sealed partial class AssetBrowserTab
     /// <param name="message">The current result, progress, or failure; empty text removes the feedback row.</param>
     private void SetAssetExportStatus(string message)
     {
-        RuntimeLocalization.SetRaw(AssetExportStatus, TextBox.TextProperty, message);
+        RuntimeLocalization.SetRaw(AssetExportStatus, TextBlock.TextProperty, message);
         AssetExportStatus.Visibility = string.IsNullOrWhiteSpace(message) ? Visibility.Collapsed : Visibility.Visible;
     }
 
@@ -30,7 +31,7 @@ public sealed partial class AssetBrowserTab
     /// <param name="arguments">The message's arguments.</param>
     private void SetLocalizedAssetExportStatus(string key, params object?[] arguments)
     {
-        RuntimeLocalization.Set(AssetExportStatus, TextBox.TextProperty, key, arguments);
+        RuntimeLocalization.Set(AssetExportStatus, TextBlock.TextProperty, key, arguments);
         AssetExportStatus.Visibility = Visibility.Visible;
     }
 
@@ -46,12 +47,6 @@ public sealed partial class AssetBrowserTab
     {
         if (CurrentAssetSelection is { } selection) selection.Checks.Clear(selection.Checks.Snapshot);
     }
-
-    /// <summary>Starts original-payload extraction for the captured selection.</summary>
-    private async void ExtractSelected_Click(object sender, RoutedEventArgs args) => await ExportSelectedAsync(AssetExportMode.Original);
-
-    /// <summary>Starts DDX conversion for the captured checked texture selection.</summary>
-    private async void ConvertSelectedDdx_Click(object sender, RoutedEventArgs args) => await ExportSelectedAsync(AssetExportMode.DdxToDds);
 
     /// <summary>Cancels the active export without discarding completed outputs.</summary>
     private void CancelAssetExport_Click(object sender, RoutedEventArgs args) => _exportCancellation?.Cancel();
@@ -153,48 +148,62 @@ public sealed partial class AssetBrowserTab
     }
 
     /// <summary>Retains the source and selected identities through picking and conversion.</summary>
-    private async Task ExportSelectedAsync(AssetExportMode mode)
+    private async Task ExportSelectedAsync()
     {
-        if (_exportCancellation is not null || CurrentAssetSelection is not { } selection) { return; }
+        if (_exportCancellation is not null || CurrentAssetSelection is not { } selection) return;
         var snapshot = selection.Checks.Snapshot;
         var source = selection.Session;
         var overwrite = AssetExportOverwrite.IsChecked == true;
+        var verbose = VerboseExtraction.IsChecked == true;
+        var options = ReadExtractionOptions();
         await RunAssetExportAsync(() => MediaInputLease.Own(snapshot.AcquireLease()), async (captureFailure, token) =>
         {
-            var paths = selection.CaptureSelected(snapshot).Select(node => node.VirtualPath)
-                .Where(path => mode != AssetExportMode.DdxToDds || path.EndsWith(".ddx", StringComparison.OrdinalIgnoreCase))
-                .ToArray();
-            if (paths.Length == 0)
-            {
-                SetLocalizedAssetExportStatus("AssetExport_Empty");
-                return;
-            }
-            var filesystem = source.FileSystem;
+            var nodes = selection.CaptureSelected(snapshot).ToArray();
+            if (nodes.Length == 0) return;
             var output = await PickFolderAsync();
-            if (output is null || _disposed) { return; }
+            if (output is null || _disposed) return;
+            ExtractionProgressTable.Items.Clear();
+            ExtractionProgressTable.Visibility = Visibility.Visible;
+            SetLocalizedAssetExportStatus("AssetExport_Progress", 0, 0, source.SourceLabel);
+            var results = new ExtractionProgress();
             var succeeded = 0;
             var failed = 0;
-            var sourceLabel = source.SourceLabel;
-            var errors = new List<string>();
-            var progress = new Progress<AssetExportResult>(result =>
+            void Drain()
             {
-                if (_disposed) { return; }
-                if (result.Success) { succeeded++; }
-                else
+                if (_disposed || results.IsEmpty) return;
+                var written = Strings.Get("AssetExtract_Written");
+                // A large archive may complete thousands of small entries between dispatcher ticks.
+                for (var batch = 0; batch < 160 && results.TryDequeue(out var result); batch++)
                 {
-                    failed++;
-                    if (errors.Count < 50) { errors.Add(ShownMessage(result.VirtualPath + ": " + result.Error)); }
+                    if (result.Success) succeeded++; else failed++;
+                    ExtractionProgressTable.Items.Add(new ExtractionRow(result.VirtualPath,
+                        result.Success ? (verbose ? result.OutputPath : written) : result.Error));
                 }
-                var completedCount = succeeded;
-                var failedCount = failed;
-                var errorText = errors.Count > 0 ? Environment.NewLine + string.Join(Environment.NewLine, errors) : string.Empty;
-                RuntimeLocalization.Bind(AssetExportStatus, TextBox.TextProperty,
-                    strings => strings.Format("AssetExport_Progress", completedCount, failedCount, sourceLabel) + errorText);
-                AssetExportStatus.Visibility = Visibility.Visible;
-            });
-            await AssetExportService.ExportRetainedAsync(filesystem, paths, output, mode, overwrite, progress,
-                expectedProvenance: null, captureFailure: captureFailure, cancellationToken: token);
+                SetLocalizedAssetExportStatus("AssetExport_Progress", succeeded, failed, source.SourceLabel);
+            }
+            var timer = DispatcherQueue.CreateTimer();
+            timer.Interval = TimeSpan.FromMilliseconds(150);
+            timer.Tick += (_, _) => Drain();
+            timer.Start();
+            try
+            {
+                await AssetSelectionExtraction.RunAsync(source, nodes, options, output, overwrite, results, captureFailure, token);
+            }
+            finally
+            {
+                timer.Stop();
+                while (!_disposed && !results.IsEmpty)
+                {
+                    Drain();
+                    if (!results.IsEmpty) await Task.Delay(1);
+                }
+            }
         });
+    }
+
+    private sealed class ExtractionProgress : System.Collections.Concurrent.ConcurrentQueue<AssetExportResult>, IProgress<AssetExportResult>
+    {
+        public void Report(AssetExportResult value) => Enqueue(value);
     }
 
     /// <summary>Retains one complete picker, processing and status action under the shared export owner.</summary>
@@ -207,7 +216,7 @@ public sealed partial class AssetBrowserTab
         if (_disposed || _exportCancellation is not null) { return; }
         using var cancellation = new CancellationTokenSource();
         _exportCancellation = cancellation;
-        ExtractSelectedButton.IsEnabled = ConvertSelectedDdxButton.IsEnabled = false;
+        UpdateExtractionSelection();
         CancelAssetExportButton.IsEnabled = true;
         UpdateMusicExportButtons();
         try
@@ -237,7 +246,7 @@ public sealed partial class AssetBrowserTab
             _exportCancellation = null;
             if (!_disposed)
             {
-                ExtractSelectedButton.IsEnabled = ConvertSelectedDdxButton.IsEnabled = true;
+                UpdateExtractionSelection();
                 CancelAssetExportButton.IsEnabled = false;
                 UpdateMusicExportButtons();
             }
@@ -251,4 +260,10 @@ public sealed partial class AssetBrowserTab
         if (!_disposed) { SetAssetExportStatus(ShownMessage(failure.Message)); }
         else { BethesdaMultitool.Core.Diagnostics.Logger.Instance.Warn("[AssetBrowser] Export retirement failed: {0}", failure); }
     }
+}
+
+/// <summary>One extraction outcome as displayed and announced in the progress table.</summary>
+public sealed record ExtractionRow(string VirtualPath, string? Detail)
+{
+    public override string ToString() => RowAccessibleName.Columns(VirtualPath, Detail);
 }

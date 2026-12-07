@@ -97,6 +97,13 @@ public sealed class PrefixedFileSystem : IGameFileSystem
         _inner.Dispose();
     }
 
+    internal bool TryUnwrap(string path, out IGameFileSystem source, out string relative)
+    {
+        source = _inner;
+        relative = Strip(path) ?? string.Empty;
+        return relative.Length > 0;
+    }
+
     private string? Strip(string path)
     {
         var normalized = VfsPath.Normalize(path);

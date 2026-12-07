@@ -35,11 +35,7 @@ public class DdxConverter(bool verbose = false, bool saveAtlas = false)
         Processed++;
         try
         {
-            if (!TryRebuildNativeFile(inputPath, outputPath))
-            {
-                var parser = new DdxParser(_verbose);
-                parser.ConvertDdxToDds(inputPath, outputPath, new ConversionOptions { SaveAtlas = _saveAtlas });
-            }
+            WriteConvertedFile(inputPath, outputPath);
 
             Succeeded++;
             return true;
@@ -55,6 +51,14 @@ public class DdxConverter(bool verbose = false, bool saveAtlas = false)
             Failed++;
             return false;
         }
+    }
+
+    /// <summary>Writes the converted texture and optional atlas, preserving a decoder failure for per-file reporting.</summary>
+    internal void WriteConvertedFile(string inputPath, string outputPath)
+    {
+        if (TryRebuildNativeFile(inputPath, outputPath)) return;
+        var parser = new DdxParser(_verbose);
+        parser.ConvertDdxToDds(inputPath, outputPath, new ConversionOptions { SaveAtlas = _saveAtlas });
     }
 
     /// <summary>

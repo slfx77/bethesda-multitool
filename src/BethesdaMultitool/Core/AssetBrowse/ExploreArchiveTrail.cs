@@ -61,6 +61,9 @@ internal sealed class ExploreArchiveTrail
     /// <summary>How many ways back are kept.</summary>
     internal int Count => _steps.Count;
 
+    /// <summary>Whether returning from a deeper container still needs this source on disk.</summary>
+    internal bool NeedsSource(string path) => _steps.Any(step => ExploreSourcePlan.PathComparer.Equals(step.SourcePath, path));
+
     /// <summary>The newest way back, or null.</summary>
     internal Step? Current => _steps.Count > 0 ? _steps[^1] : null;
 

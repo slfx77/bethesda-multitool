@@ -36,7 +36,7 @@ public sealed class AssetNativeDocumentPreviewSourceContractTests
     public void AShadowkeyPackReachesTheNativeDocumentPreviewBeforeTheClassicProbes()
     {
         var show = SourceContract.Extract(SourceContract.ReadAppSource("AssetBrowserTab.Preview.cs"),
-            "private void ShowPreview(AssetNode node)", "\n    }\n");
+            "private void ShowPreview(AssetNode node, bool forExtraction = false)", "\n    }\n");
         SourceContract.AssertOrder(show,
             "_previewMapTarget = _mapCommand.Resolve(node);",
             "AssetPreviewRouting.Select(_sourceSnapshot, node, _nativeDocument is not null, _previewMapTarget)",
@@ -75,7 +75,8 @@ public sealed class AssetNativeDocumentPreviewSourceContractTests
     /// <summary>
     ///     An adopted document's diagnostics go to the log, not the pane: ShowAsync writes them through
     ///     NativeDocumentDiagnosticLog with one Logger call, only after TryShowAsync returned true; a source close forgets the
-    ///     last adoption, so the next source's first one is written. The pane places no notes control.
+    ///     last adoption, so the next source's first one is written. The pane places no notes control: its only
+    ///     expanders are the six groups of the extraction settings, so a seventh fails here.
     /// </summary>
     [Fact]
     public void AdoptedDiagnosticsGoToTheLogAfterTheAdoption()
@@ -103,7 +104,11 @@ public sealed class AssetNativeDocumentPreviewSourceContractTests
             .ToArray();
         Assert.NotEmpty(identities);
         Assert.DoesNotContain(identities, identity => identity.Contains("Notes", StringComparison.Ordinal));
-        Assert.DoesNotContain(markup.Descendants(), element => element.Name.LocalName is "Expander");
+        Assert.Equal(
+            new[] { "ArchiveSettings", "TextureSettings", "BitmapSettings", "AudioSettings", "VideoSettings", "MeshSettings" },
+            markup.Descendants().Where(element => element.Name.LocalName is "Expander")
+                .Select(element => (string?)element.Attribute(xaml + "Name") ?? string.Empty)
+                .ToArray());
         var flyout = Assert.Single(markup.Descendants(), element => element.Name.LocalName is "Flyout");
         Assert.Equal("AssetPreviewPlacementInfo", (string?)flyout.Parent?.Parent?.Attribute(xaml + "Name"));
         Assert.Equal("AssetPreviewPlacementDetail",

@@ -266,7 +266,43 @@ internal sealed class AssetGalleryTable : IAsyncDisposable
             return;
         }
 
-        _preference = Sort.Toggle(column);
+        SetSort(Sort.Toggle(column));
+    }
+
+    /// <summary>Offers the current source's columns and directions in either gallery view.</summary>
+    internal void PopulateSortMenu(MenuFlyout menu)
+    {
+        menu.Items.Clear();
+        var sort = Sort;
+        foreach (var column in _columns)
+        {
+            var choice = new ToggleMenuFlyoutItem
+            {
+                Text = Strings.Get(AssetGalleryColumns.HeaderUid(column) + ".Text"),
+                IsChecked = sort.Column == column
+            };
+            choice.Click += (_, _) => SetSort(new AssetGallerySort(column, sort.Ascending));
+            menu.Items.Add(choice);
+        }
+
+        menu.Items.Add(new MenuFlyoutSeparator());
+        foreach (var ascending in new[] { true, false })
+        {
+            var direction = new ToggleMenuFlyoutItem
+            {
+                Text = Strings.Get(ascending ? "AssetGallery_Ascending" : "AssetGallery_Descending"),
+                IsChecked = sort.Column is not null && sort.Ascending == ascending,
+                IsEnabled = sort.Column is not null
+            };
+            direction.Click += (_, _) => SetSort(sort with { Ascending = ascending });
+            menu.Items.Add(direction);
+        }
+    }
+
+    private void SetSort(AssetGallerySort sort)
+    {
+        if (_preference == sort) return;
+        _preference = sort;
         _choiceRevision++;
         UpdateIndicators();
         QueueSave();

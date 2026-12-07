@@ -89,7 +89,7 @@ public sealed partial class AssetBrowserTab
         }
         try
         {
-            if (_session is { IsTreePrepared: false } && _sourceSnapshot is { } snapshot)
+            if (_selection is { IsPrepared: false } && _sourceSnapshot is { } snapshot)
             {
                 if (_assetsActivationWork.IsCompleted)
                 {
@@ -168,6 +168,13 @@ public sealed partial class AssetBrowserTab
         await session.EnsureTreeAsync(cancellationToken);
         cancellationToken.ThrowIfCancellationRequested();
         RequireAssetPresentationSource(snapshot, generation);
+        if (!_assetsPresentationActive || _selection is not { } selection) return false;
+        if (!selection.IsPrepared)
+        {
+            await Task.Run(selection.PrepareIndex, cancellationToken);
+            cancellationToken.ThrowIfCancellationRequested();
+            RequireAssetPresentationSource(snapshot, generation);
+        }
         return _assetsPresentationActive && EnsureAssetsPresentation();
     }
 
@@ -211,7 +218,10 @@ public sealed partial class AssetBrowserTab
             RequireAssetPresentationSource(snapshot, generation);
             ShowTree(session);
             RequireAssetPresentationSource(snapshot, generation);
-            ShowGallery(session.Root);
+            var folder = session.InitialGalleryFolder;
+            ShowGallery(folder);
+            if (folder.Parent is not null)
+                SelectVisibleTreeNode(folder);
             RequireAssetPresentationSource(snapshot, generation);
             _assetsPresentationReady = true;
             AssetColumns.Visibility = _mapsShown ? Visibility.Collapsed : Visibility.Visible;
@@ -334,6 +344,7 @@ public sealed partial class AssetBrowserTab
             _worldMaps.Attach(_session);
             UpdateMapSurfaces();
             _selection = new AssetTreeSelection(snapshot, deferPreparation: true);
+            _selection.SelectionChanged += ExtractionChecksChanged;
             CreateGalleryLoader(_session, snapshot);
             AssetColumns.Visibility = _mapsShown ? Visibility.Collapsed : Visibility.Visible;
             // Only visible Assets asks for the tree. Data/Maps retains its mounted source without enumeration,
@@ -558,7 +569,60 @@ public sealed partial class AssetBrowserTab
         }
         ShowGallery(node);
         RevealGalleryTile(node);
-        if (_treeVisibility?.IsVisible(node) != false && _treeNodes.TryGetValue(node, out var treeNode))
+        SelectVisibleTreeNode(node);
+
+        if (ReferenceEquals(node, _previewNode))
+        {
+            ShowQuestAgain(node);
+            return true;
+        }
+
+        ShowLevel2D(node);
+        ShowPreview(node);
+        return true;
+    }
+
+    /// <summary>Looks up an exact game-relative record path without changing the displayed workspace or selection.</summary>
+    internal async Task<AssetNode?> ResolveRecordAssetAsync(BrowserSnapshot snapshot, string path, CancellationToken token)
+    {
+        if (_disposed || _sourceClosing || _selection is not { } selection ||
+            !ReferenceEquals(snapshot, _sourceSnapshot) || snapshot.CancellationToken.IsCancellationRequested) return null;
+        using var cancellation = CancellationTokenSource.CreateLinkedTokenSource(token, snapshot.CancellationToken);
+        await using var lease = snapshot.AcquireLease();
+        await selection.Session.EnsureTreeAsync(cancellation.Token);
+        var node = await Task.Run(() => selection.ResolveRecordAsset(snapshot, path), cancellation.Token);
+        cancellation.Token.ThrowIfCancellationRequested();
+        return !_sourceClosing && !_disposed && ReferenceEquals(snapshot, _sourceSnapshot) ? node : null;
+    }
+
+    /// <summary>Opens the matching asset in its current source and uses its ordinary preview, selection and gallery.</summary>
+    internal async Task<bool> RevealRecordAssetAsync(BrowserSnapshot snapshot, string virtualPath, Action activate,
+        CancellationToken cancellationToken = default)
+    {
+        try
+        {
+            var node = await ResolveRecordAssetAsync(snapshot, virtualPath, cancellationToken);
+            if (node is null) return false;
+            activate();
+            if (!await EnsureAssetsPresentationAsync(cancellationToken) || !ReferenceEquals(snapshot, _sourceSnapshot)) return false;
+            if (!_kindFilter.Admits(node)) _assetTypes.SetSelected(AssetKindLabels.FilterId(node.Kind), true);
+            var query = AssetGalleryFilter.Query;
+            if (!string.IsNullOrWhiteSpace(query) && !node.Name.Contains(query, StringComparison.OrdinalIgnoreCase) &&
+                !node.VirtualPath.Contains(query, StringComparison.OrdinalIgnoreCase))
+                AssetGalleryFilter.Query = string.Empty;
+            _browsedAsset = node;
+            if (_extractionOpen || PreviewPanel.IsCollapsed) SetExtractionPage(false, false);
+            return RevealNode(node);
+        }
+        catch (OperationCanceledException) when (snapshot.CancellationToken.IsCancellationRequested || cancellationToken.IsCancellationRequested)
+        {
+            return false;
+        }
+    }
+
+    private void SelectVisibleTreeNode(AssetNode node)
+    {
+        if (FindTreePath(node) is { } treeNode)
         {
             for (var parent = node.Parent; parent is not null; parent = parent.Parent)
             {
@@ -583,15 +647,6 @@ public sealed partial class AssetBrowserTab
             _ = BringTreeRowIntoViewAsync(treeNode);
         }
 
-        if (ReferenceEquals(node, _previewNode))
-        {
-            ShowQuestAgain(node);
-            return true;
-        }
-
-        ShowLevel2D(node);
-        ShowPreview(node);
-        return true;
     }
 
     /// <summary>

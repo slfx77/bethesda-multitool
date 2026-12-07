@@ -67,11 +67,12 @@ public sealed class ExploreShellMarkupSourceContractTests
         var names = document.Descendants().Select(element => (string?)element.Attribute(xaml + "Name")).ToHashSet();
         foreach (var name in new[] { "WorkspaceMapPane", "Level2dMap", "AssetColumns", "AssetTreeView",
                      "AssetGalleryView", "ImagePreview", "NativeAudioPreview", "NativeVideoPreview",
-                     "NativeDocumentView", "MeshSceneViewer", "ClearThumbnailCacheButton", "OpenSelectedArchiveButton" })
+                     "NativeDocumentView", "MeshSceneViewer", "ClearThumbnailCacheButton", "OpenSelectedArchiveButton",
+                     "ExtractionSettings", "ArchiveSettings", "RecursiveArchives", "AssetExportOverwrite", "ExtractionProgressTable", "ClipTimeline" })
         {
             Assert.Contains(name, names);
         }
         Assert.Contains(document.Descendants(), element => (string?)element.Attribute("Click") == "ExtractSelected_Click");
-        Assert.Contains(document.Descendants(), element => (string?)element.Attribute("Click") == "ConvertSelectedDdx_Click");
+        Assert.Contains(document.Descendants(), element => (string?)element.Attribute("Click") == "StartExtraction_Click");
     }
 }
