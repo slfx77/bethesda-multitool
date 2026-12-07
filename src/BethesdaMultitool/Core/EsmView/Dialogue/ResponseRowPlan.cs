@@ -1,4 +1,5 @@
 using System.Globalization;
+using BethesdaMultitool.Core.Formats.Esm.Models.Dialogue;
 using BethesdaMultitool.Core.Formats.Esm.Models.Records.Quest;
 using BethesdaMultitool.Core.Games;
 using BethesdaMultitool.Core.Ui;
@@ -197,7 +198,7 @@ internal static class ResponseRowPlan
     internal static ResponseListPlan Build(IReadOnlyList<DialogueRecord> shown, ResponseOrderSource order,
         Func<uint?, string> speakerName, Func<DialogueRecord, ResponseWhen> when, PlayerLine? header,
         IStringCatalog strings, Func<uint, string?>? subtitle = null, BethesdaGame game = BethesdaGame.Unknown,
-        DialogueStoryChain? story = null)
+        DialogueStoryChain? story = null, IReadOnlyDictionary<uint, DialogueRecord>? sharedTargets = null)
     {
         ArgumentNullException.ThrowIfNull(shown);
         if (story is not null && story.Nodes.Count != shown.Count)
@@ -242,7 +243,8 @@ internal static class ResponseRowPlan
             var storedIndex = story?.StoredPositions[i] ?? i;
             var storedPosition = storedIndex + 1;
             var wholePlace = story?.Source.WholePlaceOf(storedIndex) ?? storedPosition;
-            var plain = Row(shown[i], i + 1, speakerName, own[i], sharedMark is null, strings, subtitle, counts, game);
+            var plain = Row(shown[i], i + 1, speakerName, own[i], sharedMark is null, strings, subtitle, counts, game,
+                sharedTargets);
             var row = plain with
             {
                 StoredPosition = storedPosition,
@@ -302,7 +304,8 @@ internal static class ResponseRowPlan
     /// </summary>
     internal static ResponseRow Row(DialogueRecord info, int number, Func<uint?, string> speakerName,
         ResponseWhen when, bool showMark, IStringCatalog strings, Func<uint, string?>? subtitle = null,
-        IReadOnlyDictionary<string, int>? counts = null, BethesdaGame game = BethesdaGame.Unknown)
+        IReadOnlyDictionary<string, int>? counts = null, BethesdaGame game = BethesdaGame.Unknown,
+        IReadOnlyDictionary<uint, DialogueRecord>? sharedTargets = null)
     {
         ArgumentNullException.ThrowIfNull(info);
         ArgumentNullException.ThrowIfNull(speakerName);
@@ -329,7 +332,7 @@ internal static class ResponseRowPlan
             speaker = strings.GetString("Dialogue_Speaker_Unnamed");
         }
 
-        var parts = info.Responses
+        var parts = StarfieldSharedResponses.For(info, sharedTargets)
             .Where(response => !string.IsNullOrEmpty(response.Text))
             .Select(response => new ResponsePart(response.Text!,
                 response.EmotionType == 0

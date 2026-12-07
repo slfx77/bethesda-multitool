@@ -2147,7 +2147,7 @@
   <data name="Status_SaveLoaded" xml:space="preserve"><value>Save file loaded — {0:N0} changed forms</value></data>
   <data name="Status_ParsingSave" xml:space="preserve"><value>Parsing save file...</value></data>
   <data name="Data_ResizePanes.[using:Microsoft.UI.Xaml.Automation]AutomationProperties.Name" xml:space="preserve"><value>Resize the record tree and fields panels</value></data>
-  <data name="AssetAudio_FfmpegRequired" xml:space="preserve"><value>FFmpeg was not found. Install FFmpeg and add it to PATH to play this music.</value></data>
+  <data name="AssetAudio_FfmpegRequired" xml:space="preserve"><value>FFmpeg was not found. Install FFmpeg and add it to PATH to play this audio.</value></data>
   <data name="AssetAudio_NotPlayable" xml:space="preserve"><value>Not a playable sound</value></data>
   <data name="AssetAudio_FileFormat" xml:space="preserve"><value>{0} &#183; {1:N0} Hz &#183; {2}-bit</value></data>
   <data name="AssetAudio_ShortFileFormat" xml:space="preserve"><value>{0} &#183; {1:N0} Hz &#183; {2}-bit &#183; {3:0.00} s</value></data>
@@ -3677,8 +3677,6 @@ Creature type: {3}</value></data>
   <data name="Dialogue_VanBuren_Order_Links" xml:space="preserve"><value>In code order: each row is one CALL of a node, or one EndDialogue, in the link function. A row marked Otherwise runs only when the rows before it did not. A condition is one of the script's own functions and holds when it returns nonzero: it is named with the calls it makes, never evaluated, and what it compares is not shown. One that only returns 1 is left out.</value></data>
   <data name="Dialogue_VanBuren_ReadFailed" xml:space="preserve"><value>Reading the Van Buren conversations failed: {0}</value></data>
   <data name="Dialogue_VanBuren_Reply_NoText" xml:space="preserve"><value>Reply {0} (no text)</value></data>
-  <data name="Dialogue_VanBuren_Speaker_NoTemplate" xml:space="preserve"><value>No template names this conversation</value></data>
-  <data name="Dialogue_VanBuren_Speaker_Templates" xml:space="preserve"><value>Named by template {0}</value></data>
   <data name="Dialogue_VanBuren_Topic_Start" xml:space="preserve"><value>Start</value></data>
   <data name="Dialogue_VanBuren_Value_Node" xml:space="preserve"><value>{0} ({1})</value></data>
   <data name="Dialogue_VanBuren_When_Never" xml:space="preserve"><value>{0} never holds: it only returns 0</value></data>
@@ -3819,12 +3817,12 @@ Creature type: {3}</value></data>
   <data name="Cli_DialogueViewsCommand_Create_command_Help" xml:space="preserve"><value>Inspect Creation Kit DialogueViews XML sidecars</value></data>
   <data name="Cli_DialogueViewsCommand_Create_input_Help" xml:space="preserve"><value>XML file, DialogueViews folder, or Scripts.zip</value></data>
   <data name="Cli_DialogueViewsCommand_Create_json_Help" xml:space="preserve"><value>Write invariant JSON including authored layout and unresolved references</value></data>
-  <data name="Cli_DialogueSceneCommand_Create_command_Help" xml:space="preserve"><value>Print one Fallout 4 scene: its phases, the lines that start in each, and each player choice's four options with the answer and where it leads</value></data>
-  <data name="Cli_DialogueSceneCommand_Create_input_Help" xml:space="preserve"><value>Path to the Fallout 4 plugin (ESM or ESP)</value></data>
+  <data name="Cli_DialogueSceneCommand_Create_command_Help" xml:space="preserve"><value>Print a Fallout 4 or Starfield scene with its phases, actors, actions and dialogue choices</value></data>
+  <data name="Cli_DialogueSceneCommand_Create_input_Help" xml:space="preserve"><value>Path to the Fallout 4 or Starfield plugin (ESM or ESP)</value></data>
   <data name="Cli_DialogueSceneCommand_Create_scene_Help" xml:space="preserve"><value>Scene FormID (hex, e.g. 0x000A183C) or editor ID</value></data>
-  <data name="Cli_DialogueSceneCommand_OtherGame" xml:space="preserve"><value>dialogue scene reads Fallout 4 scenes only; this file is {0}.</value></data>
-  <data name="Cli_DialogueSceneCommand_NotAPlugin" xml:space="preserve"><value>dialogue scene reads Fallout 4 scenes only; this file is not a Fallout 4 plugin.</value></data>
-  <data name="Cli_DialogueSceneCommand_Dump" xml:space="preserve"><value>dialogue scene reads a Fallout 4 plugin; a memory dump holds no scenes here.</value></data>
+  <data name="Cli_DialogueSceneCommand_OtherGame" xml:space="preserve"><value>dialogue scene supports Fallout 4 and Starfield. This file is {0}.</value></data>
+  <data name="Cli_DialogueSceneCommand_NotAPlugin" xml:space="preserve"><value>dialogue scene requires a Fallout 4 or Starfield plugin.</value></data>
+  <data name="Cli_DialogueSceneCommand_Dump" xml:space="preserve"><value>dialogue scene requires a Fallout 4 or Starfield plugin. A memory dump holds no scenes here.</value></data>
   <data name="Cli_DialogueSceneCommand_NotFound" xml:space="preserve"><value>Scene {0} not found.</value></data>
   <data name="Cli_ActorLedgerCommand_Create_command_Help" xml:space="preserve"><value>Read-only DMP vs converted-plugin placed-actor ledger (ACHR/ACRE by base editor ID): which actor bases lost placements in conversion, and where they were captured.</value></data>
   <data name="Cli_ActorLedgerCommand_Create_dmpArg_Help" xml:space="preserve"><value>Path to the Xbox 360 minidump (.dmp)</value></data>

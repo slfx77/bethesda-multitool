@@ -200,12 +200,15 @@ public record DialogueRecord : IReflectedEsmModel
     // ESM linking subrecords
 
     /// <summary>
-    ///     Skyrim and Fallout 4 DNAM: the INFO whose lines this response shares (it usually stores no NAM1 of its own);
+    ///     Skyrim, Fallout 4 and Starfield DNAM: the INFO whose lines this response shares (it usually stores no NAM1 of its own);
     ///     null when not stored and for every other game, Fallout 76 included (QUEST-DIALOGUE-UI P3-1; xEdit "Shared
     ///     INFO"; read for Fallout 4 by F4-SCENE-READ). That Fallout 4 speaks the shared words is Skyrim's rule, not
     ///     read in Fallout 4.
     /// </summary>
     public uint? SharedInfoFormId { get; init; }
+
+    /// <summary>Native ENAM, record flags and group link when read from a Starfield INFO.</summary>
+    public StarfieldInfoData? Starfield { get; init; }
 
     /// <summary>Topics this INFO links TO (TCLT subrecords — choosing this response leads to these topics).</summary>
     public List<uint> LinkToTopics { get; init; } = [];

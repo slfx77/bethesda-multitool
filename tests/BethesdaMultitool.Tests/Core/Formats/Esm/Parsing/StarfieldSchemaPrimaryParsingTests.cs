@@ -10,12 +10,7 @@ using static BethesdaMultitool.Tests.Helpers.EsmTestRecordBuilder;
 
 namespace BethesdaMultitool.Tests.Core.Formats.Esm.Parsing;
 
-/// <summary>
-///     SF-SCHEMA R-G3 (S10): Starfield is schema-primary over its gated types. A synthetic Starfield plugin goes through
-///     <see cref="RecordParser.ParseAll" />: the gated GMST and DIAL decode their trees from the generated layouts, the
-///     ungated STDT lists with no tree while its typed StarData stays, and the typed GMSTs and the typed dialogue
-///     (quests, topics, lines) ride the bridge, because no Starfield dialogue extractor exists (it would throw).
-/// </summary>
+/// <summary>Checks the Starfield schema route and its typed world-data bridge through the public parser.</summary>
 public sealed class StarfieldSchemaPrimaryParsingTests
 {
     private const uint GmstFormId = 0x100;
@@ -25,7 +20,7 @@ public sealed class StarfieldSchemaPrimaryParsingTests
     private const uint StarFormId = 0x500;
 
     [Fact]
-    public void ParseAll_DecodesGatedTypes_AndBridgesTypedSettingsAndDialogue()
+    public void ParseAll_DecodesGatedTypesAndDialogue_AndBridgesTypedSettings()
     {
         WithParsed(Fixtures(), (parsed, schemaOnly) =>
         {
@@ -37,20 +32,33 @@ public sealed class StarfieldSchemaPrimaryParsingTests
             var topic = Assert.Single(parsed.GenericRecords, r => r.RecordType == "DIAL");
             var infos = Assert.Single(topic.DecodedTree!, n => n.Signature == "TIFL");
             Assert.Equal("2 item(s)", infos.Value);
-            Assert.Equal([InfoFormId, 0x401u], infos.Children.Select(c => c.FormId!.Value));
+            Assert.Equal([0x401u, InfoFormId], infos.Children.Select(c => c.FormId!.Value));
 
             Assert.Equal(QuestFormId, Assert.Single(parsed.Quests).FormId);
             Assert.Equal(TopicFormId, Assert.Single(parsed.DialogTopics).FormId);
-            Assert.NotNull(parsed.DialogueTree);
+            var questNode = Assert.Single(parsed.DialogueTree!.QuestTrees).Value;
+            Assert.Equal("Test quest", questNode.QuestName);
+            var sorted = Assert.Single(questNode.Topics).InfoChain.Select(node => node.Info.FormId);
+            Assert.Equal([0x401u, InfoFormId], sorted);
+            var quest = Assert.Single(parsed.Quests);
+            Assert.Equal((byte)73, quest.Priority);
+            Assert.Equal(65530, Assert.Single(quest.Stages).Index);
+            Assert.Collection(quest.StageEntries,
+                first => Assert.Equal("Log entry", first.LogText),
+                last => Assert.Null(last.LogText));
+            Assert.Null(quest.Stages[0].LogEntry);
+            Assert.Equal("Objective", Assert.Single(quest.Objectives).DisplayText);
+            Assert.Single(quest.Conditions);
+            Assert.Empty(quest.Objectives[0].Targets); // QSTA carries an alias index, not a FormID.
 
             // Near misses on the same parse: the ungated STDT and INFO list with no tree while the typed StarData
-            // stays, and the schema result alone carries no quests (only the bridge brings them).
+            // stays. Typed dialogue is available in both results.
             Assert.Null(Assert.Single(parsed.GenericRecords, r => r.RecordType == "STDT").DecodedTree);
-            Assert.Null(Assert.Single(parsed.GenericRecords, r => r.RecordType == "INFO").DecodedTree);
+            Assert.All(parsed.GenericRecords.Where(r => r.RecordType == "INFO"), r => Assert.Null(r.DecodedTree));
             Assert.Equal(StarFormId, Assert.Single(parsed.StarData).FormId);
-            Assert.Empty(schemaOnly.Quests);
-            Assert.Empty(schemaOnly.DialogTopics);
-            Assert.Equal(5, schemaOnly.GenericRecords.Count);
+            Assert.Equal(QuestFormId, Assert.Single(schemaOnly.Quests).FormId);
+            Assert.Equal(TopicFormId, Assert.Single(schemaOnly.DialogTopics).FormId);
+            Assert.Equal(6, schemaOnly.GenericRecords.Count);
         });
     }
 
@@ -61,11 +69,18 @@ public sealed class StarfieldSchemaPrimaryParsingTests
             new Fixture("GMST", GmstFormId, BuildRecordBytes(GmstFormId, "GMST", false,
                 ("EDID", NullTermString("fTestSetting")), ("DATA", F32(2.5f)))),
             new Fixture("QUST", QuestFormId, BuildRecordBytes(QuestFormId, "QUST", false,
-                ("EDID", NullTermString("TestQuest")))),
+                ("EDID", NullTermString("TestQuest")), ("FULL", NullTermString("Test quest")),
+                ("DNAM", [1, 0, 0, 0, 73, 0, 0, 0, 0, 0, 0, 0]), ("CTDA", new byte[32]),
+                ("NEXT", []), ("CTDA", new byte[32]), ("INDX", [250, 255, 0, 0]), ("QSDT", [1]),
+                ("CNAM", NullTermString("Log entry")), ("QSDT", [2]), ("QOBJ", [10, 0]), ("NNAM", NullTermString("Objective")),
+                ("QSTA", new byte[12]), ("CTDA", new byte[32]), ("ANAM", U32(1)), ("ALST", U32(0)),
+                ("CTDA", new byte[32]))),
             new Fixture("DIAL", TopicFormId, BuildRecordBytes(TopicFormId, "DIAL", false,
-                ("EDID", NullTermString("TestTopic")), ("TIFL", [.. U32(InfoFormId), .. U32(0x401)]))),
+                ("EDID", NullTermString("TestTopic")), ("QNAM", U32(QuestFormId)),
+                ("TIFL", [.. U32(0x401), .. U32(InfoFormId)]))),
             new Fixture("INFO", InfoFormId, BuildRecordBytes(InfoFormId, "INFO", false,
                 ("PNAM", U32(0)))),
+            new Fixture("INFO", 0x401, BuildRecordBytes(0x401, "INFO", false, ("ENAM", U32(0)))),
             new Fixture("STDT", StarFormId, BuildRecordBytes(StarFormId, "STDT", false,
                 ("EDID", NullTermString("TestStar")), ("DNAM", U32(0)), ("SNAM", U32(0)), ("PNAM", U32(0))))
         ];
@@ -104,7 +119,12 @@ public sealed class StarfieldSchemaPrimaryParsingTests
 
     private static EsmRecordScanResult Scan(List<DetectedMainRecord> descriptors)
     {
-        return new EsmRecordScanResult { Game = BethesdaGame.Starfield, MainRecords = descriptors };
+        return new EsmRecordScanResult
+        {
+            Game = BethesdaGame.Starfield,
+            MainRecords = descriptors,
+            TopicToInfoMap = new Dictionary<uint, List<uint>> { [TopicFormId] = [InfoFormId, 0x401] }
+        };
     }
 
     private static byte[] U32(uint value)

@@ -8,13 +8,13 @@ namespace BethesdaMultitool.Core.Formats.Esm.Models.Dialogue;
 ///     always wins. Skyrim, Fallout 4 and Fallout 76 INFO records carry no quest field (their xEdit INFO
 ///     definitions have none; DIAL has QNAM), so a line structurally attached to its topic takes the topic's QNAM.
 ///     That last rule is ours: no executable was read for it (Skyrim since 2026-10-27, Fallout 4 and Fallout 76
-///     since QUEST-BROWSE). Starfield is not in the list.
+///     since QUEST-BROWSE). In Starfield.esm every INFO is a child of a DIAL whose QNAM resolves to a QUST.
 /// </summary>
 internal static class DialogueQuestOwnership
 {
     /// <summary>Whether the game's INFO takes its topic's quest (DIAL QNAM) when it has none of its own.</summary>
     internal static bool InfoTakesTopicQuest(BethesdaGame game) =>
-        game is BethesdaGame.Skyrim or BethesdaGame.Fallout4 or BethesdaGame.Fallout76;
+        game is BethesdaGame.Skyrim or BethesdaGame.Fallout4 or BethesdaGame.Fallout76 or BethesdaGame.Starfield;
 
     /// <summary>
     ///     The topic whose QNAM its lines inherit, or null (another game, a synthetic or record-less topic).
@@ -38,6 +38,18 @@ internal static class DialogueQuestOwnership
         }
 
         return info.Info.QuestFormId;
+    }
+
+    /// <summary>Resolves a line against the parent topic in the current collection.</summary>
+    internal static uint? EffectiveQuest(DialogueRecord info, IReadOnlyDictionary<uint, DialogTopicRecord> topics,
+        BethesdaGame game)
+    {
+        if (info.QuestFormId is > 0 || !InfoTakesTopicQuest(game) || info.TopicFormId is not > 0)
+        {
+            return info.QuestFormId;
+        }
+
+        return topics.GetValueOrDefault(info.TopicFormId.Value)?.QuestFormId;
     }
 
     /// <summary>The quest an INFO takes from its topic, only when it has none of its own; else null.</summary>

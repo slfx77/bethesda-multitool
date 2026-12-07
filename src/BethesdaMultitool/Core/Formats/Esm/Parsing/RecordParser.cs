@@ -280,15 +280,10 @@ public sealed class RecordParser
         // Build dialogue data, then construct the tree hierarchy
         progressReporter?.ReportPhase(30, "Parsing dialogue...");
         phaseSw.Restart();
-        // Bridge: schema decode already produced the Dialogue tab's topics/infos/tree (game-aware
-        // extractors) and the QUST generics — the typed dialogue below is discarded. The downstream
-        // linking/backfill/tree-build all no-op on these empty lists. Starfield has no dialogue extractor, so
-        // its typed dialogue (quests, topics, lines and the tree) is parsed here as before and rides the
-        // bridge (SF-SCHEMA R-G3).
-        var parseTypedDialogue = !typedForViewerOnly || _context.Game == BethesdaGame.Starfield;
-        var quests = parseTypedDialogue ? _dialogue.ParseQuests() : new List<QuestRecord>();
-        var dialogTopics = parseTypedDialogue ? _dialogue.ParseDialogTopics() : new List<DialogTopicRecord>();
-        var dialogues = parseTypedDialogue ? _dialogue.ParseDialogue() : new List<DialogueRecord>();
+        // Schema-primary games already built their dialogue with the game-specific reader.
+        var quests = typedForViewerOnly ? new List<QuestRecord>() : _dialogue.ParseQuests();
+        var dialogTopics = typedForViewerOnly ? new List<DialogTopicRecord>() : _dialogue.ParseDialogTopics();
+        var dialogues = typedForViewerOnly ? new List<DialogueRecord>() : _dialogue.ParseDialogue();
 
         if (_context.RuntimeReader != null)
         {
@@ -845,16 +840,6 @@ public sealed class RecordParser
                     or BethesdaGame.Fallout4
                     ? result.GameSettings
                     : schemaResult.GameSettings,
-                // Starfield's dialogue is the typed parse (no Starfield dialogue extractor exists; SF-SCHEMA
-                // R-G3); the other schema games keep the schema result's game-aware dialogue.
-                Quests = _context.Game == BethesdaGame.Starfield ? result.Quests : schemaResult.Quests,
-                DialogTopics = _context.Game == BethesdaGame.Starfield
-                    ? result.DialogTopics
-                    : schemaResult.DialogTopics,
-                Dialogues = _context.Game == BethesdaGame.Starfield ? result.Dialogues : schemaResult.Dialogues,
-                DialogueTree = _context.Game == BethesdaGame.Starfield
-                    ? result.DialogueTree
-                    : schemaResult.DialogueTree,
                 Worldspaces = result.Worldspaces,
                 Cells = result.Cells,
                 Climate = result.Climate,

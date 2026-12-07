@@ -2,13 +2,13 @@ using BethesdaMultitool.Core.Formats.Esm.Models.Dialogue.Scenes;
 using BethesdaMultitool.Core.Formats.Esm.Models.Records.Quest;
 using BethesdaMultitool.Core.Formats.Esm.Parsing.Handlers;
 using BethesdaMultitool.Core.Formats.Esm.RecordModel.Decoding;
+using BethesdaMultitool.Core.Games;
 using BethesdaMultitool.Core.Utils;
 
 namespace BethesdaMultitool.Core.Formats.Esm.Parsing.Dialogue;
 
 /// <summary>
-///     Reads a Fallout 4 SCEN record's raw subrecords into a <see cref="SceneRecord" />, for Fallout 4 alone (the
-///     caller gates on <c>BethesdaGame.Fallout4</c>). The layout is xEdit's (wbDefinitionsFO4 SCEN): the scene FNAM,
+///     Reads a Fallout 4 SCEN record's raw subrecords into a <see cref="SceneRecord" />, with Starfield-specific handling for its actor rows, action types and repeated choices. The layout is xEdit's (wbDefinitionsFO4 SCEN): the scene FNAM,
 ///     then the phases, each between an HNAM pair (NAM0, start conditions, NEXT, completion conditions, NEXT, WNAM,
 ///     FNAM, SCQS), then the actor list, then the actions, each between an ANAM pair (the opening ANAM holds the type,
 ///     the closing one ends the action), then PNAM (the quest) and the rest.
@@ -33,7 +33,7 @@ internal static class Fallout4SceneReader
     ///     Reads one scene. Bounded by the subrecord list; a missing closing HNAM or ANAM still keeps the item.
     /// </summary>
     internal static SceneRecord Read(uint formId, string? editorId, IReadOnlyList<RawSubrecord> subrecords,
-        bool isBigEndian)
+        bool isBigEndian, BethesdaGame game = BethesdaGame.Fallout4)
     {
         ArgumentNullException.ThrowIfNull(subrecords);
         var phases = new List<ScenePhase>();
@@ -43,6 +43,7 @@ internal static class Fallout4SceneReader
         PhaseBuilder? phase = null;
         ActionBuilder? action = null;
         var seenActions = false;
+        var actors = new List<SceneActor>();
 
         foreach (var sub in subrecords)
         {
@@ -70,7 +71,7 @@ internal static class Fallout4SceneReader
                 }
                 else
                 {
-                    phase.Add(sub, isBigEndian);
+                    phase.Add(sub, isBigEndian, game);
                 }
 
                 continue;
@@ -85,9 +86,18 @@ internal static class Fallout4SceneReader
                     seenActions = true;
                     if (sub.Data.Length >= 2)
                     {
-                        action = new ActionBuilder(BinaryUtils.ReadUInt16(sub.Data, 0, isBigEndian), isBigEndian);
+                        action = new ActionBuilder(BinaryUtils.ReadUInt16(sub.Data, 0, isBigEndian), isBigEndian, game);
                     }
 
+                    break;
+                case "ALID" when game == BethesdaGame.Starfield && !seenActions && sub.Data.Length == 4:
+                    actors.Add(new SceneActor { AliasId = BinaryUtils.ReadInt32(sub.Data, 0, isBigEndian) });
+                    break;
+                case "LNAM" when game == BethesdaGame.Starfield && !seenActions && actors.Count > 0:
+                    actors[^1] = actors[^1] with { Flags = ReadFlexibleUInt(sub.Data, isBigEndian) };
+                    break;
+                case "DNAM" when game == BethesdaGame.Starfield && !seenActions && actors.Count > 0:
+                    actors[^1] = actors[^1] with { BehaviourFlags = ReadFlexibleUInt(sub.Data, isBigEndian) };
                     break;
                 case "FNAM" when flags is null:
                     flags = ReadFlexibleUInt(sub.Data, isBigEndian) ?? 0;
@@ -110,6 +120,8 @@ internal static class Fallout4SceneReader
 
         return new SceneRecord
         {
+            Game = game,
+            Actors = actors,
             FormId = formId,
             EditorId = string.IsNullOrEmpty(editorId) ? null : editorId,
             QuestFormId = quest is > 0 ? quest : null,
@@ -124,7 +136,8 @@ internal static class Fallout4SceneReader
     ///     A Fallout 4 quest's alias names by alias id: each ALST, ALLS or ALCS id, then the first ALID name after it
     ///     (wbDefinitionsFO4 QUST aliases). The first name of an id wins.
     /// </summary>
-    internal static Dictionary<int, string> ReadQuestAliases(IReadOnlyList<RawSubrecord> subrecords, bool isBigEndian)
+    internal static Dictionary<int, string> ReadQuestAliases(IReadOnlyList<RawSubrecord> subrecords, bool isBigEndian,
+        BethesdaGame game = BethesdaGame.Fallout4)
     {
         ArgumentNullException.ThrowIfNull(subrecords);
         var names = new Dictionary<int, string>();
@@ -133,14 +146,23 @@ internal static class Fallout4SceneReader
         {
             switch (sub.Signature)
             {
-                case "ALST" or "ALLS" or "ALCS" when sub.Data.Length >= 4:
+                case "ALCS" when game != BethesdaGame.Starfield && sub.Data.Length >= 4:
+                case "ALST" or "ALLS" when sub.Data.Length >= 4:
                     current = BinaryUtils.ReadInt32(sub.Data, 0, isBigEndian);
+                    break;
+                case "ALED" when game == BethesdaGame.Starfield:
+                    current = null;
                     break;
                 case "ALID" when current is { } id:
                     var name = EsmStringUtils.ReadNullTermString(sub.Data);
                     if (name.Length > 0)
                     {
                         names.TryAdd(id, name);
+                    }
+
+                    if (game == BethesdaGame.Starfield)
+                    {
+                        current = null;
                     }
 
                     break;
@@ -170,6 +192,12 @@ internal static class Fallout4SceneReader
 
             named.Add(scene with
             {
+                Actors =
+                [
+                    .. scene.Actors.Select(actor => aliases.TryGetValue(actor.AliasId, out var name)
+                        ? actor with { AliasName = name }
+                        : actor)
+                ],
                 Actions =
                 [
                     .. scene.Actions.Select(action => action.AliasId is { } id && aliases.TryGetValue(id, out var name)
@@ -228,14 +256,15 @@ internal static class Fallout4SceneReader
         private string? _name;
         private int _part;
 
-        internal void Add(RawSubrecord sub, bool isBigEndian)
+        internal void Add(RawSubrecord sub, bool isBigEndian, BethesdaGame game)
         {
             switch (sub.Signature)
             {
                 case "NAM0" when _name is null:
                     _name = EsmStringUtils.ReadNullTermString(sub.Data);
                     break;
-                case "CTDA" when CtdaParser.TryDecode(sub.Data, isBigEndian, out var condition, out _):
+                case "CTDA" when (game != BethesdaGame.Starfield || sub.Data.Length == 32) &&
+                                 CtdaParser.TryDecode(sub.Data, isBigEndian, out var condition, out _):
                     (_part == 0 ? _start : _completion).Add(condition);
                     break;
                 case "NEXT":
@@ -261,14 +290,43 @@ internal static class Fallout4SceneReader
     }
 
     /// <summary>One action while its subrecords are read: the first occurrence of each field, every LCEP.</summary>
-    private sealed class ActionBuilder(ushort type, bool isBigEndian)
+    private sealed class ActionBuilder(ushort type, bool isBigEndian, BethesdaGame game)
     {
         private readonly Dictionary<string, byte[]> _fields = new(StringComparer.Ordinal);
         private readonly List<uint> _startScenes = [];
+        private readonly List<StarfieldSceneChoice> _choices = [];
+        private bool _choiceOpen;
 
         internal void Add(RawSubrecord sub)
         {
-            if (sub.Signature == "LCEP")
+            if (game == BethesdaGame.Starfield && type == 3)
+            {
+                if (sub.Signature == "ESCE")
+                {
+                    _choices.Add(new StarfieldSceneChoice { PlayerTopicFormId = ChoiceFormId(sub.Data) });
+                    _choiceOpen = true;
+                    return;
+                }
+
+                if (_choiceOpen)
+                {
+                    var choice = _choices[^1];
+                    _choices[^1] = sub.Signature switch
+                    {
+                        "PPST" => choice with { PlayerSubtypeFormId = ChoiceFormId(sub.Data) },
+                        "PNST" => choice with { NpcSubtypeFormId = ChoiceFormId(sub.Data) },
+                        "PASP" => choice with { StartSceneFormId = ChoiceFormId(sub.Data) },
+                        "PAPI" when sub.Data.Length == 4 =>
+                            choice with { PhaseIndex = BinaryUtils.ReadUInt32(sub.Data, 0, isBigEndian) },
+                        "PAPN" => choice with { PhaseName = EsmStringUtils.ReadNullTermString(sub.Data) },
+                        "ESCS" => choice with { NpcTopicFormId = ChoiceFormId(sub.Data) },
+                        _ => choice
+                    };
+                    _choiceOpen = sub.Signature != "ESCS";
+                }
+            }
+
+            if (sub.Signature == "LCEP" || (game == BethesdaGame.Starfield && type == 4 && sub.Signature == "STSC"))
             {
                 if (sub.Data.Length >= 4)
                 {
@@ -281,6 +339,24 @@ internal static class Fallout4SceneReader
             _fields.TryAdd(sub.Signature, sub.Data);
         }
 
+        private uint? ChoiceFormId(byte[] data)
+        {
+            var id = data.Length == 4 ? BinaryUtils.ReadUInt32(data, 0, isBigEndian) : 0;
+            return id == 0 ? null : id;
+        }
+
+        private static SceneActionType StarfieldType(ushort storedType) => storedType switch
+        {
+            <= 4 => (SceneActionType)storedType,
+            5 => SceneActionType.Radio,
+            6 => SceneActionType.Move,
+            7 => SceneActionType.Camera,
+            8 => SceneActionType.Effects,
+            9 => SceneActionType.Animation,
+            10 => SceneActionType.Timeline,
+            _ => SceneActionType.Unknown
+        };
+
         internal SceneAction Build(int index)
         {
             var topic = ReadUInt(_fields, "DATA", isBigEndian);
@@ -288,14 +364,20 @@ internal static class Fallout4SceneReader
             {
                 Index = index,
                 StoredIndex = ReadUInt(_fields, "INAM", isBigEndian),
-                Type = (SceneActionType)type,
+                StoredType = type,
+                Type = game == BethesdaGame.Starfield ? StarfieldType(type) : (SceneActionType)type,
                 AliasId = ReadInt(_fields, "ALID", isBigEndian),
                 StartPhase = ReadUInt(_fields, "SNAM", isBigEndian),
                 EndPhase = ReadUInt(_fields, "ENAM", isBigEndian),
                 Flags = ReadUInt(_fields, "FNAM", isBigEndian) ?? 0,
-                TopicFormId = topic is > 0 ? topic : null,
-                PlayerTopicFormIds = [.. PlayerSlots.Select(slot => ReadUInt(_fields, slot, isBigEndian) ?? 0)],
-                NpcTopicFormIds = [.. NpcSlots.Select(slot => ReadUInt(_fields, slot, isBigEndian) ?? 0)],
+                TopicFormId = topic is > 0 && (game != BethesdaGame.Starfield || type is 0 or 5) ? topic : null,
+                PlayerTopicFormIds = game == BethesdaGame.Starfield
+                    ? []
+                    : [.. PlayerSlots.Select(slot => ReadUInt(_fields, slot, isBigEndian) ?? 0)],
+                NpcTopicFormIds = game == BethesdaGame.Starfield
+                    ? []
+                    : [.. NpcSlots.Select(slot => ReadUInt(_fields, slot, isBigEndian) ?? 0)],
+                StarfieldChoices = _choices,
                 DialogueTargetAliasId = ReadInt(_fields, "DTGT", isBigEndian),
                 LoopMin = ReadFloat(_fields, "DMIN", isBigEndian),
                 LoopMax = ReadFloat(_fields, "DMAX", isBigEndian),

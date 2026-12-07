@@ -65,4 +65,16 @@ public sealed class DialogueInfoOrderTests
         DialogueInfoOrder.Sort(infos);
         Assert.Equal(IndexOrderOffsets, infos.Select(info => info.Offset));
     }
+
+    [Fact]
+    public void Authored_order_skips_foreign_and_duplicate_ids_and_preserves_unlisted_order()
+    {
+        var infos = new List<DialogueRecord>
+        {
+            new() { FormId = 1, InfoIndex = 3 }, new() { FormId = 2, InfoIndex = 1 },
+            new() { FormId = 3, InfoIndex = 1 }, new() { FormId = 4, InfoIndex = 2 }
+        };
+        DialogueInfoOrder.Sort(infos, [99, 4, 4, 1]);
+        Assert.Equal(new uint[] { 4, 1, 2, 3 }, infos.Select(info => info.FormId));
+    }
 }

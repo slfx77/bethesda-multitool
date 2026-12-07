@@ -122,7 +122,15 @@ internal static class DialogueProvenanceCommand
 
         table.AddRow("EditorID", Markup.Escape(dialogue.EditorId ?? "(none)"));
         table.AddRow("Prompt", Markup.Escape(dialogue.PromptText ?? "(none)"));
-        table.AddRow("Quest", FormatFormRef(dialogue.QuestFormId, parsed, formIdMap));
+        if (parsed.Game == BethesdaMultitool.Core.Games.BethesdaGame.Starfield)
+        {
+            var parent = parsed.DialogTopics.FirstOrDefault(t => t.FormId == dialogue.TopicFormId);
+            table.AddRow("Quest (parent DIAL QNAM)", FormatFormRef(parent?.QuestFormId, parsed, formIdMap));
+        }
+        else
+        {
+            table.AddRow("Quest", FormatFormRef(dialogue.QuestFormId, parsed, formIdMap));
+        }
         table.AddRow("Topic", FormatFormRef(dialogue.TopicFormId, parsed, formIdMap));
         table.AddRow("Raw Record Offset", FormatOffset(dialogue.RawRecordOffset));
         table.AddRow("Runtime Struct Offset", FormatOffset(dialogue.RuntimeStructOffset));

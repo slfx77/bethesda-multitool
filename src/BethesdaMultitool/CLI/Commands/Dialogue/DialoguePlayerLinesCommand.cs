@@ -1,5 +1,7 @@
 using System.CommandLine;
 using System.Globalization;
+using BethesdaMultitool.Core.Formats.Esm.Models.Dialogue;
+using BethesdaMultitool.Core.Games;
 using BethesdaMultitool.Core.Formats.Esm.Models.Records.Quest;
 using Spectre.Console;
 
@@ -87,7 +89,7 @@ internal static class DialoguePlayerLinesCommand
 
         if (string.IsNullOrEmpty(outputPath))
         {
-            Render(npcFormId, npcName, npcDialogues, topicById, lookup, includePromptless, AnsiConsole.Console);
+            Render(npcFormId, npcName, npcDialogues, topicById, lookup, includePromptless, AnsiConsole.Console, result.Game);
             return;
         }
 
@@ -102,7 +104,7 @@ internal static class DialoguePlayerLinesCommand
             Interactive = InteractionSupport.No
         });
         fileConsole.Profile.Width = 240;
-        Render(npcFormId, npcName, npcDialogues, topicById, lookup, includePromptless, fileConsole);
+        Render(npcFormId, npcName, npcDialogues, topicById, lookup, includePromptless, fileConsole, result.Game);
         await writer.FlushAsync(cancellationToken);
         AnsiConsole.MarkupLine("[green]Report written to:[/] {0}", DialogueCliMarkup.Literal(outputPath));
     }
@@ -158,7 +160,7 @@ internal static class DialoguePlayerLinesCommand
         Dictionary<uint, DialogTopicRecord> topicById,
         Dictionary<uint, string> lookup,
         bool includePromptless,
-        IAnsiConsole console)
+        IAnsiConsole console, BethesdaGame game = BethesdaGame.Unknown)
     {
         console.WriteLine();
         console.Write(new Rule($"[blue]Player lines to: {Markup.Escape(npcName)} (0x{npcFormId:X8})[/]")
@@ -169,7 +171,8 @@ internal static class DialoguePlayerLinesCommand
         var totalPromptOverrides = 0;
 
         var questGroups = npcDialogues
-            .GroupBy(d => d.QuestFormId ?? 0)
+            .GroupBy(d => (game == BethesdaGame.Starfield
+                ? DialogueQuestOwnership.EffectiveQuest(d, topicById, game) : d.QuestFormId) ?? 0)
             .OrderByDescending(g => g.Select(d => d.TopicFormId ?? 0).Distinct().Count())
             .ToList();
 

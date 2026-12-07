@@ -14,7 +14,10 @@ public record DialogueResponse : IReflectedEsmModel
     /// <summary>Emotion value (-100 to +100).</summary>
     public int EmotionValue { get; init; }
 
-    /// <summary>Response number within the INFO record.</summary>
+    /// <summary>Native TRDA metadata for a Starfield response.</summary>
+    public StarfieldResponseData? Starfield { get; init; }
+
+    /// <summary>Response number within the INFO record when the game stores one.</summary>
     public byte ResponseNumber { get; init; }
 
     /// <summary>Dialogue response sound FormID from TRDT bytes 16..19, when present.</summary>

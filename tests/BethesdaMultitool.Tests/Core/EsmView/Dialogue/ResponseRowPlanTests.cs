@@ -1,5 +1,6 @@
 using System.Globalization;
 using BethesdaMultitool.Core.EsmView.Dialogue;
+using BethesdaMultitool.Core.Formats.Esm.Models;
 using BethesdaMultitool.Core.Formats.Esm.Models.Dialogue;
 using BethesdaMultitool.Core.Formats.Esm.Models.Records.Quest;
 using BethesdaMultitool.Core.Formats.Tes3;
@@ -21,6 +22,34 @@ public sealed class ResponseRowPlanTests
     private const string Thanks = "I can't thank you enough for returning it, friend.";
     private const string GotIt = "Ah, you've got it! Thank the gods!";
     private const string Flagon = "Took my flagon, they did!";
+
+    [Fact]
+    public void StarfieldSharedTextRetainsOwnerSpeakerConditionAndLink()
+    {
+        var owner = new DialogueRecord { FormId = 1, SharedInfoFormId = 2, SpeakerFormId = 99 };
+        var source = Info(2, "Shared words") with { SpeakerFormId = 100 };
+        var empty = new DialogueRecord { FormId = 3, SharedInfoFormId = 1 };
+        var absent = new DialogueRecord { FormId = 4, SharedInfoFormId = 789 };
+        var self = new DialogueRecord { FormId = 5, SharedInfoFormId = 5 };
+        var direct = Info(6, "Own words") with { SharedInfoFormId = 2 };
+        var records = new RecordCollection
+        {
+            Game = BethesdaGame.Starfield,
+            Dialogues = [owner, source, empty, absent, self, direct]
+        };
+
+        var plan = ResponseRowPlan.Build([owner, empty, absent, self, direct], ResponseOrderSource.StoredPlugin,
+            Name, _ => ResponseWhen.None, null, English(), game: records.Game,
+            sharedTargets: StarfieldSharedResponses.Index(records, records.Dialogues));
+
+        Assert.Equal(1u, plan.Rows[0].InfoFormId);
+        Assert.Equal(99u, plan.Rows[0].SpeakerFormId);
+        Assert.Equal(2u, plan.Rows[0].SharedInfoFormId);
+        Assert.Equal("Shared words", Assert.Single(plan.Rows[0].Parts).Text);
+        Assert.All(plan.Rows.Skip(1).Take(3), row => Assert.Empty(row.Parts));
+        Assert.Equal("Own words", Assert.Single(plan.Rows[4].Parts).Text);
+        Assert.Empty(owner.Responses);
+    }
 
     private static readonly PhrasePart[] GateParts = [new("Newheim's Flagon", 0x2E60), new(" is running")];
     private static readonly PhrasePart[] StageParts =

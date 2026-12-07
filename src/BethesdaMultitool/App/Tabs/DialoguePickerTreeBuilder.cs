@@ -181,9 +181,6 @@ internal static class DialoguePickerTreeBuilder
     /// </summary>
     private static void ExpandSpeakerIntoCategoryNodes(TreeViewNode parentNode, SpeakerPickerData speakerData)
     {
-        // GECK display order for topic types
-        ReadOnlySpan<byte> categoryOrder = [0, 1, 2, 3, 4, 5, 6, 7];
-
         var topicsByType = new Dictionary<byte, List<TopicDialogueNode>>();
         foreach (var topic in speakerData.Topics)
         {
@@ -197,14 +194,9 @@ internal static class DialoguePickerTreeBuilder
             list.Add(topic);
         }
 
-        foreach (var typeCode in categoryOrder)
+        foreach (var (typeCode, topics) in topicsByType.OrderBy(pair => pair.Key))
         {
-            if (!topicsByType.TryGetValue(typeCode, out var topics) || topics.Count == 0)
-            {
-                continue;
-            }
-
-            var typeName = DialogTopicRecord.GetTopicTypeName(typeCode);
+            var typeName = topics[0].Topic?.TopicTypeName ?? DialogTopicRecord.GetTopicTypeName(typeCode);
             var categoryNode = new EsmBrowserNode
             {
                 DisplayName = typeName,

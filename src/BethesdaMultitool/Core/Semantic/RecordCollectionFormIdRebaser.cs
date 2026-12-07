@@ -107,6 +107,20 @@ internal static class RecordCollectionFormIdRebaser
             return RebasePerkCondition(perkCondition, game, mapFormId);
         }
 
+        // Starfield's immutable ENAM/TRDA models also contain non-reference words. The Wwise media ID
+        // is an asset identifier and must survive plugin-index rebasing byte for byte.
+        if (value is StarfieldInfoData starfieldInfo)
+        {
+            return starfieldInfo with { GroupFormId = MapOptionalFormId(starfieldInfo.GroupFormId, mapFormId) };
+        }
+        if (value is StarfieldResponseData starfieldResponse)
+        {
+            return starfieldResponse with
+            {
+                EmotionKeywordFormId = MapNonZeroFormId(starfieldResponse.EmotionKeywordFormId, mapFormId)
+            };
+        }
+
         // WSLT entries are immutable positional records, so the ordinary property-by-property clone
         // below cannot construct them. Keep this narrow: these are the two FormIDs authored in each
         // Starfield CLMT WSLT tuple (WTHS target and optional GLOB gate).
@@ -348,7 +362,7 @@ internal static class RecordCollectionFormIdRebaser
         var result = new uint[source.Length];
         for (var i = 0; i < source.Length; i++)
         {
-            result[i] = mapFormId(source[i]);
+            result[i] = MapNonZeroFormId(source[i], mapFormId);
         }
 
         return result;
