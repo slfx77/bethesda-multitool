@@ -69,6 +69,7 @@ public sealed partial class SingleFileTab
             return;
         }
 
+        PushUnifiedNav();
         // Switch to NPC Browser tab
         TrySelectSubTab(AnalysisSubTab.Actors);
 
@@ -185,9 +186,9 @@ public sealed partial class SingleFileTab
         var isDmp = _session.FileType == AnalysisFileType.Minidump;
         Core.Semantic.LoadOrder.LoadOrderSelectionView? selectedView = null;
         // Skyrim, Morrowind and an unclassified plugin build from the semantic records (ActorsTabSourcePolicy).
-        if (!isDmp && (_session.LoadOrder.Entries.Count > 0 ||
+        if (isDmp || _session.LoadOrder.Entries.Count > 0 ||
             (_session.AnalysisResult?.EsmRecords is { } actorScan &&
-             ActorsTabSourcePolicy.WaitsForSemanticRecords(actorScan.Game))))
+             ActorsTabSourcePolicy.WaitsForSemanticRecords(actorScan.Game)))
         {
             await EnsureSemanticParseAsync();
             cancellationToken.ThrowIfCancellationRequested();
@@ -200,7 +201,7 @@ public sealed partial class SingleFileTab
             }
             try
             {
-                selectedView = await GetSelectedLoadOrderViewAsync();
+                if (!isDmp) selectedView = await GetSelectedLoadOrderViewAsync();
                 cancellationToken.ThrowIfCancellationRequested();
                 if (_session.SemanticResult.Game == Core.Games.BethesdaGame.Skyrim && selectedView is null)
                 {
@@ -228,16 +229,6 @@ public sealed partial class SingleFileTab
             return;
         }
 
-        // DMP files always need a game Data directory (contains both ESM and BSAs)
-        if (isDmp && _session.NpcBsaDirectory == null)
-        {
-            NpcBrowserStatusText.Text =
-                "Configure game Data directory (with ESM + BSA files) to browse NPCs from memory dump";
-            NpcBsaPathPanel.Visibility = Visibility.Visible;
-            PopulateActorsWithoutMeshes();
-            return;
-        }
-
         NpcBrowserProgressBar.Visibility = Visibility.Visible;
         NpcBrowserStatusText.Text = "Detecting archives...";
         var loadProgress = new Progress<NpcBrowserLoadProgress>(update =>
@@ -252,9 +243,11 @@ public sealed partial class SingleFileTab
                 : update.Message;
         });
 
+        NpcBrowserService? service = null;
         try
         {
             var esmPath = _session.FilePath!;
+            string? dumpMaster = null;
 
             BsaDiscoveryResult bsaPaths;
             if (_mountedPlugin is { } mounted)
@@ -271,8 +264,23 @@ public sealed partial class SingleFileTab
             }
             else
             {
-                bsaPaths = await NpcBrowserWorkflowService.DiscoverBsaPathsAsync(
-                    esmPath, _session.NpcBsaDirectory, loadProgress, cancellationToken);
+                var selectedPlugins = _session.LoadOrder.Entries
+                    .Where(entry => entry.FileType == AnalysisFileType.EsmFile && entry.MountedSource is null)
+                    .Select(entry => entry.FilePath).ToArray();
+                var configuredDirectory = _session.NpcBsaDirectory;
+                dumpMaster = await Task.Run(() => DumpActorMaster.Find(configuredDirectory, selectedPlugins), cancellationToken);
+                cancellationToken.ThrowIfCancellationRequested();
+                if (dumpMaster is null)
+                {
+                    NpcBrowserProgressBar.Visibility = Visibility.Collapsed;
+                    RuntimeLocalization.SetText(NpcBrowserStatusText, "ActorDetails_DumpPreviewNeedsBuild");
+                    NpcBsaPathPanel.Visibility = Visibility.Visible;
+                    PopulateActorsWithoutMeshes();
+                    return;
+                }
+
+                bsaPaths = await Task.Run(() => AssetSourceDiscovery.Discover(dumpMaster, selectedPlugins,
+                    includeLooseFiles: true, cancellationToken: cancellationToken), cancellationToken);
             }
             cancellationToken.ThrowIfCancellationRequested();
 
@@ -287,8 +295,6 @@ public sealed partial class SingleFileTab
                 return;
             }
 
-            NpcBrowserService? service;
-
             // MW-ACTORS-VIEW: a Morrowind plugin's actors come from its parsed TES3 records (the semantic parse above
             // runs for it: ActorsTabSourcePolicy names Morrowind; before MW-GAME-IDENTITY it ran because the scan game
             // was Unknown), never through the TES4-family appearance scan.
@@ -298,9 +304,9 @@ public sealed partial class SingleFileTab
                 service = await NpcBrowserWorkflowService.CreateMorrowindAsync(
                     tes3Records, esmPath, bsaPaths, loadProgress, cancellationToken);
             }
-            else if (isDmp)
+            else if (dumpMaster is not null)
             {
-                service = await PopulateFromDmpAsync(bsaPaths);
+                service = await PopulateFromDmpAsync(dumpMaster, bsaPaths, loadProgress, cancellationToken);
             }
             else if (selectedView is not null && _session.LoadOrder.Entries.Count > 0)
             {
@@ -367,7 +373,7 @@ public sealed partial class SingleFileTab
 
             ClearNpcHavokSelection();
             _npcBrowserService = service;
-            var tileSource = CreateActorThumbnailSource(isDmp, selectedView, bsaPaths);
+            var tileSource = CreateActorThumbnailSource(isDmp, dumpMaster, selectedView, bsaPaths);
             ActorGallery?.Attach(service, tileSource.Identity, tileSource.Records);
             var publishStarted = Stopwatch.GetTimestamp();
             ApplyNpcListState(listState);
@@ -401,26 +407,19 @@ public sealed partial class SingleFileTab
             }
             else { NpcBrowserStatusText.Text = $"Error: {ex.Message}"; }
         }
+        finally
+        {
+            if (!ReferenceEquals(service, _npcBrowserService)) service?.Dispose();
+        }
     }
 
-    private async Task<NpcBrowserService?> PopulateFromDmpAsync(BsaDiscoveryResult bsaPaths)
+    private async Task<NpcBrowserService?> PopulateFromDmpAsync(string esmFile, BsaDiscoveryResult bsaPaths,
+        IProgress<NpcBrowserLoadProgress> progress, CancellationToken cancellationToken)
     {
-        // Find ESM file in the configured game Data directory
-        NpcBrowserStatusText.Text = "Locating ESM file...";
-        var dataDir = _session.NpcBsaDirectory!;
-        var esmFile = NpcBrowserWorkflowService.DiscoverEsmFile(dataDir);
-
-        if (esmFile == null)
-        {
-            NpcBrowserProgressBar.Visibility = Visibility.Collapsed;
-            NpcBrowserStatusText.Text = "No ESM file found in configured directory.";
-            NpcBsaPathPanel.Visibility = Visibility.Visible;
-            return null;
-        }
-
         var scanResult = _session.AnalysisResult?.EsmRecords;
         var minidumpInfo = _session.AnalysisResult?.MinidumpInfo;
-        if (scanResult == null || minidumpInfo == null || _session.Accessor == null)
+        if (scanResult == null || minidumpInfo == null || _session.Accessor == null ||
+            _session.SemanticResult is not { } captured)
         {
             NpcBrowserProgressBar.Visibility = Visibility.Collapsed;
             NpcBrowserStatusText.Text = "DMP analysis data not available. Run analysis first.";
@@ -430,12 +429,17 @@ public sealed partial class SingleFileTab
         NpcBrowserStatusText.Text = "Reading ESM and resolving NPC appearances from memory dump...";
 
         return await NpcBrowserWorkflowService.CreateFromDmpAsync(
-            dataDir,
+            esmFile,
             _session.Accessor,
             _session.FileSize,
             minidumpInfo,
             scanResult,
-            bsaPaths);
+            captured,
+            bsaPaths,
+            _session.LoadOrder.Entries.FirstOrDefault(entry =>
+                string.Equals(entry.FilePath, esmFile, StringComparison.OrdinalIgnoreCase))?.SelectionEvidence,
+            progress,
+            cancellationToken);
     }
 
     private async Task InitializeWebViewAsync()
@@ -706,6 +710,11 @@ public sealed partial class SingleFileTab
         if (_npcBrowserService is null)
         {
             await CancelNpcViewerLoadAndDrainAsync();
+            if (!IsCurrentNpcSelection(npc) || _npcBrowserService is not null) return;
+            if (_session.FileType == AnalysisFileType.Minidump)
+            {
+                NpcSceneViewer.EmptySceneMessage = Strings.Get("ActorDetails_DumpPreviewNeedsBuild");
+            }
             NpcSceneViewer.ClearScene();
             return;
         }
@@ -743,6 +752,7 @@ public sealed partial class SingleFileTab
     private void ApplyNpcSelectionState(NpcSelectionState state)
     {
         _npcSelectionState = state;
+        NpcDetailHeading.Visibility = state == NpcSelectionState.Empty ? Visibility.Collapsed : Visibility.Visible;
         NpcDetailName.Text = state.Name;
         NpcDetailInfo.Text = state.DetailText;
         UpdateActorDetails();
@@ -872,8 +882,10 @@ public sealed partial class SingleFileTab
     /// <summary>Stages an explicit choice without replacing the accepted pair while source reads or native setup run.</summary>
     /// <param name="npc">The actor captured by the requesting handler.</param>
     /// <param name="selectionRequest">Explicit pending intent, or null for an ordinary accepted-choice reload.</param>
+    /// <param name="prepareIdleCatalog">Keep the current actor's catalog visible until its deferred native idle is ready.</param>
     /// <returns>Completion after preparation, native acknowledgement and current-owner cleanup.</returns>
-    private async Task LoadNpcIntoViewerAsync(NpcListItem npc, NpcHavokPreviewSelection.Request? selectionRequest)
+    private async Task LoadNpcIntoViewerAsync(NpcListItem npc, NpcHavokPreviewSelection.Request? selectionRequest,
+        bool prepareIdleCatalog = false)
     {
         var service = _npcBrowserService;
         if (service is null || _npcViewerDisposed || !IsCurrentNpcSelection(npc) || IsActorInventoryPreviewBlocked)
@@ -969,8 +981,15 @@ public sealed partial class SingleFileTab
                 BethesdaViewerActorIdleReport idleReport;
                 using (HoldActorTiles())
                 {
-                    idleReport = await Task.Run(
-                        () => service.AttachAuthoredIdleAnimation(scene, cancellationToken), cancellationToken);
+                    idleReport = await Task.Run(() =>
+                    {
+                        var report = service.AttachAuthoredIdleAnimation(scene, cancellationToken);
+                        // The original scene stays on screen while the replacement validates its rig and catalog.
+                        // Publish the idle and its available choices together so the dropdown never collapses to Idle.
+                        if (prepareIdleCatalog && service.DiscoverModelFamilyAnimations(scene, cancellationToken) is { } catalog)
+                            scene.SetModelFamilyAnimations(catalog);
+                        return report;
+                    }, cancellationToken);
                 }
 
                 if (!IsCurrentNpcViewerLoad(service, npc, options, generation, request, cancellationToken))
@@ -1648,6 +1667,7 @@ public sealed partial class SingleFileTab
     ///     refuses thumbnails); the record files are the disk cache's, hashed in full in the background (plan slice A4).
     /// </summary>
     private (ActorThumbnailSourceIdentity? Identity, ActorRecordSources Records) CreateActorThumbnailSource(bool isDmp,
+        string? dumpMaster,
         Core.Semantic.LoadOrder.LoadOrderSelectionView? selectedView, BsaDiscoveryResult bsaPaths)
     {
         ActorThumbnailSourceKind kind;
@@ -1655,9 +1675,7 @@ public sealed partial class SingleFileTab
         if (isDmp)
         {
             kind = ActorThumbnailSourceKind.MemoryDump;
-            var dataDirectory = _session.NpcBsaDirectory;
-            var companion = dataDirectory is null ? null : NpcBrowserWorkflowService.DiscoverEsmFile(dataDirectory);
-            sources = [_session.FilePath, companion];
+            sources = [_session.FilePath, dumpMaster];
         }
         else if (selectedView is not null)
         {
@@ -2078,7 +2096,7 @@ public sealed partial class SingleFileTab
             return;
         }
 
-        var load = LoadNpcIntoViewerAsync(actor);
+        var load = LoadNpcIntoViewerAsync(actor, null, prepareIdleCatalog: true);
         _npcViewerLoadTask = load;
         RefreshNpcInteractionState();
         try

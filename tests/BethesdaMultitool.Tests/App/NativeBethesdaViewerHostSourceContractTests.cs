@@ -12,7 +12,7 @@ public sealed class NativeBethesdaViewerHostSourceContractTests
         var npcBrowser = SourceContract.ReadAppSource("SingleFileTab.NpcBrowser.cs");
 
         Assert.Contains(
-            "openAccessor: _mountedPlugin is null && fileType is (AnalysisFileType.SaveFile or AnalysisFileType.EsmFile)",
+            "openAccessor: _mountedPlugin is null && (fileType is AnalysisFileType.SaveFile or AnalysisFileType.EsmFile",
             tab,
             StringComparison.Ordinal);
         SourceContract.AssertOrder(
@@ -243,7 +243,10 @@ public sealed class NativeBethesdaViewerHostSourceContractTests
         Assert.Contains("IsEffectivelyVisible()", sharedViewport, StringComparison.Ordinal);
         SourceContract.AssertOrder(lifecycle, "recording.Submit(capture);", "surface.Present();");
         var adapter = SourceContract.ReadAppSource("BethesdaNativeViewportRenderer.cs");
-        SourceContract.AssertOrder(adapter, "owner.RenderNativeFrame(", "return true;");
+        SourceContract.AssertOrder(adapter, "var presentFrame = !owner.IsActorBrowserPreview || session.AppearanceTexturesSettled;",
+            "owner.RenderNativeFrame(", "if (!presentFrame) return false;", "return true;");
+        SourceContract.AssertOrder(lifecycle, "session.Render(frame);", "recording.Submit(capture);",
+            "if (!presentFrame) return;", "surface.Present();");
     }
 
     [Fact]

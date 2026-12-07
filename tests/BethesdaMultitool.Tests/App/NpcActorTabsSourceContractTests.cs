@@ -6,6 +6,22 @@ namespace BethesdaMultitool.Tests.App;
 public sealed class NpcActorTabsSourceContractTests
 {
     [Fact]
+    public void ActorKindTabsSitOutsideTheListCardAndTheEmptyHeadingCollapses()
+    {
+        var layout = System.Xml.Linq.XDocument.Parse(SourceContract.ReadAppSource("SingleFileTab.xaml"));
+        System.Xml.Linq.XNamespace xaml = "http://schemas.microsoft.com/winfx/2006/xaml";
+        System.Xml.Linq.XElement Named(string name) => layout.Descendants().Single(node => (string?)node.Attribute(xaml + "Name") == name);
+        var panel = Named("NpcListPanelContent");
+        Assert.Same(panel, Named("NpcActorKindTabView").Parent);
+        var card = Named("NpcListView").Ancestors().First(node => node.Name.LocalName == "Border");
+        Assert.Same(panel, card.Parent);
+        Assert.Equal("Center", (string?)Named("CollapseNpcListPanelButton").Attribute("VerticalAlignment"));
+        Assert.Equal("Collapsed", (string?)Named("NpcDetailHeading").Attribute("Visibility"));
+        Assert.Contains("NpcDetailHeading.Visibility = state == NpcSelectionState.Empty ? Visibility.Collapsed : Visibility.Visible",
+            SourceContract.ReadAppSource("SingleFileTab.NpcBrowser.cs"), StringComparison.Ordinal);
+    }
+
+    [Fact]
     public void ActorsBrowserExposesSeparateNpcAndCreatureTabs()
     {
         var xaml = SourceContract.ReadAppSource("SingleFileTab.xaml");

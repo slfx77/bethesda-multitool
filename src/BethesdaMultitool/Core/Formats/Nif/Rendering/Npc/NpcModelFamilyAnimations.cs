@@ -13,6 +13,8 @@ internal sealed class NpcModelFamilyAnimations
     // Accessed under the owning NPC service's operation gate. Most original actors share a skeleton.
     // A loose mount can acquire new KFs between selections, so only reuse an archive-only catalog.
     private (AssetSourcePlan Plan, NifModelFamilyAnimationCatalog Catalog, string? FallbackDirectory)? _lastArchiveCatalog;
+    // The listing includes the loose timestamp and winning mount. Retain only the previous family's metadata.
+    private Dictionary<NifModelFamilyAnimationAsset, IReadOnlyList<string>> _sequenceNames = [];
 
     internal NifModelFamilyAnimationCatalog? Discover(BethesdaViewerScene scene, string skeletonPath, AssetSelectionSession selection,
         CancellationToken token)
@@ -31,6 +33,7 @@ internal sealed class NpcModelFamilyAnimations
                 : ArchiveFileSystem.CreateLazy(mount.Path, ArchiveHandleRegistry.Shared)).ToArray();
             using var files = new LayeredGameFileSystem(layers);
             catalog = NifModelFamilyAnimationResolver.ResolveForSkeleton(files, path, token, fallback);
+            if (catalog is not null) catalog = ReadSequenceNames(files, catalog, token);
         }
         token.ThrowIfCancellationRequested();
         if (catalog?.Skeleton is not { } skeleton || !MatchesComposedSkeleton(scene, selection, skeleton, token))
@@ -39,6 +42,39 @@ internal sealed class NpcModelFamilyAnimations
             _lastArchiveCatalog = (selection.Plan, catalog, fallback);
         return catalog;
     }
+
+    private NifModelFamilyAnimationCatalog ReadSequenceNames(IGameFileSystem files,
+        NifModelFamilyAnimationCatalog catalog, CancellationToken token)
+    {
+        var names = new Dictionary<NifModelFamilyAnimationAsset, IReadOnlyList<string>>(catalog.Animations.Count);
+        var animations = new NifModelFamilyAnimationAsset[catalog.Animations.Count];
+        for (var i = 0; i < animations.Length; i++)
+        {
+            token.ThrowIfCancellationRequested();
+            var asset = catalog.Animations[i];
+            if (!_sequenceNames.TryGetValue(asset, out var sequences))
+            {
+                // Most KFs place one sequence directly after a small header. Multi-sequence files can put
+                // later names past the first block's keyframes. Never decode tracks while building the menu.
+                foreach (var limit in HeaderPrefixLengths)
+                {
+                    token.ThrowIfCancellationRequested();
+                    var prefix = files.TryReadPrefix(asset.VirtualPath, limit);
+                    if (prefix is null || prefix.Entry.Size != asset.Size ||
+                        !string.Equals(prefix.Entry.Source, asset.Source, StringComparison.OrdinalIgnoreCase)) break;
+                    var found = NifFormat.ReadSequenceNames(prefix.Data);
+                    sequences = found.OfType<string>().Distinct(StringComparer.OrdinalIgnoreCase).ToArray();
+                    if (prefix.Data.Length < limit || (found.Count != 0 && !found.Contains(null))) break;
+                }
+            }
+            names[asset] = sequences ?? [];
+            animations[i] = asset with { SequenceNames = names[asset] };
+        }
+        _sequenceNames = names;
+        return catalog with { Animations = animations };
+    }
+
+    private static readonly int[] HeaderPrefixLengths = [4096, 65536, 262144];
 
     private static bool MatchesComposedSkeleton(BethesdaViewerScene scene, AssetSelectionSession selection,
         NifModelFamilySkeletonAsset skeleton, CancellationToken token)

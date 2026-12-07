@@ -11,12 +11,99 @@ namespace BethesdaMultitool;
 public sealed partial class BethesdaSceneViewerControl
 {
     private CancellationTokenSource? _modelFamilyAnimationCancellation;
+    private CancellationTokenSource? _inlineCatalogCancellation;
+    private Task _actorCatalogPreparation = Task.CompletedTask;
     private ContentDialog? _modelFamilyAnimationDialog;
+    private NifModelFamilyAnimationCatalog? _inlineCatalog;
+    private ModelAnimationChoice[] _inlineChoices = [];
+    internal sealed record ActorProjectClip(string Label, string Path, string RigPath);
+    internal Func<BethesdaViewerScene, CancellationToken, Task<ActorProjectClip[]>>? ActorProjectCatalogLoader { get; set; }
+    internal Func<BethesdaViewerScene, ActorProjectClip, Task>? ActorProjectClipLoader { get; set; }
+    private ActorProjectClip[] _actorProjectClips = [];
+    private readonly Dictionary<(NifModelFamilyAnimationAsset Asset, string? SequenceName), int> _boundFamilyClips = [];
+    private IReadOnlyList<string>? _comboClipNames;
 
-    /// <summary>A retained catalog asset with a short label; duplicate filenames show their relative paths.</summary>
-    /// <param name="Asset">Original catalog entry passed unchanged to its source owner's loader.</param>
-    /// <param name="Label">Filename, or relative path when filenames collide.</param>
-    private sealed record ModelAnimationChoice(NifModelFamilyAnimationAsset Asset, string Label);
+    private sealed record ModelAnimationChoice(NifModelFamilyAnimationAsset Asset, string Label, string FileLabel,
+        string? SequenceName);
+
+    private static ModelAnimationChoice[] CreateModelAnimationChoices(NifModelFamilyAnimationCatalog catalog)
+    {
+        var files = catalog.Animations.CountBy(asset => Path.GetFileName(asset.VirtualPath),
+            StringComparer.OrdinalIgnoreCase).ToDictionary(StringComparer.OrdinalIgnoreCase);
+        var names = catalog.Animations.SelectMany(asset => asset.SequenceNames)
+            .CountBy(name => name, StringComparer.OrdinalIgnoreCase).ToDictionary(StringComparer.OrdinalIgnoreCase);
+        var choices = new List<ModelAnimationChoice>(catalog.Animations.Count);
+        foreach (var asset in catalog.Animations)
+        {
+            var file = Path.GetFileName(asset.VirtualPath);
+            var fileLabel = files[file] > 1 ? asset.RelativePath : file;
+            if (asset.SequenceNames.Count == 0)
+                choices.Add(new ModelAnimationChoice(asset, fileLabel, fileLabel, null));
+            foreach (var name in asset.SequenceNames)
+            {
+                var label = names[name] == 1 ? name : $"{name} ({fileLabel})";
+                choices.Add(new ModelAnimationChoice(asset, label, fileLabel, name));
+            }
+        }
+        return choices.ToArray();
+    }
+
+    // Discovery reads header metadata. Keyframes are decoded only for the selected file.
+    private async Task PrepareActorAnimationChoicesAsync(BethesdaViewerScene scene)
+    {
+        if (!IsActorBrowserPreview) return;
+        using var cancellation = new CancellationTokenSource();
+        _inlineCatalogCancellation = cancellation;
+        try
+        {
+            if (scene is { Game: Core.Games.BethesdaGame.Skyrim, Purpose: BethesdaViewerScenePurpose.NpcAppearance } &&
+                ActorProjectCatalogLoader is { } discoverProject)
+            {
+                var clips = await discoverProject(scene, cancellation.Token);
+                if (!cancellation.IsCancellationRequested && !_disposed && ReferenceEquals(scene, _scene))
+                {
+                    _actorProjectClips = clips;
+                    _comboClipNames = null;
+                    SynchronizeAnimationControls();
+                }
+                return;
+            }
+            if (!NeedsFamilyDiscovery(scene) || scene.ModelFamilyAnimations is not null ||
+                ModelFamilyCatalogLoader is not { } discover) return;
+            var catalog = await discover(scene, cancellation.Token);
+            if (!cancellation.IsCancellationRequested && !_disposed && ReferenceEquals(scene, _scene) && catalog is not null)
+            {
+                scene.SetModelFamilyAnimations(catalog);
+                SynchronizeAnimationControls();
+            }
+        }
+        catch (OperationCanceledException) { }
+        catch (Exception error) when (error is not OutOfMemoryException and not StackOverflowException)
+        {
+            Log.Warn("Actor animation catalog could not be read: {0}", error.Message);
+        }
+        finally
+        {
+            if (ReferenceEquals(_inlineCatalogCancellation, cancellation)) _inlineCatalogCancellation = null;
+        }
+    }
+
+    // Playback refreshes the controls every frame. Rebuild the potentially large filename list only on a
+    // catalog, clip or language change, without replacing the items beneath an open dropdown.
+    private void SynchronizeAnimationChoices(IReadOnlyList<string> clips)
+    {
+        var catalog = IsActorBrowserPreview ? _scene?.ModelFamilyAnimations : null;
+        var catalogChanged = !ReferenceEquals(catalog, _inlineCatalog);
+        if (!catalogChanged && _comboClipNames is not null && _comboClipNames.SequenceEqual(clips)) return;
+        if (catalogChanged)
+        {
+            _inlineCatalog = catalog;
+            _inlineChoices = catalog is null ? [] : CreateModelAnimationChoices(catalog);
+        }
+        _comboClipNames = clips;
+        AnimationClipComboBox.ItemsSource = clips.Concat(_inlineChoices.Select(choice => choice.Label))
+            .Concat(_actorProjectClips.Select(choice => choice.Label)).ToArray();
+    }
 
     /// <summary>The source owner retains its lease while reading one chosen model-family animation.</summary>
     internal Func<BethesdaViewerScene, NifModelFamilyAnimationAsset, CancellationToken,
@@ -35,6 +122,12 @@ public sealed partial class BethesdaSceneViewerControl
     /// <summary>Cancels a pending selection/read when its scene is replaced or the viewer retires.</summary>
     private void CancelModelFamilyAnimationLoad()
     {
+        _inlineCatalogCancellation?.Cancel();
+        _inlineCatalog = null;
+        _inlineChoices = [];
+        _actorProjectClips = [];
+        _comboClipNames = null;
+        _boundFamilyClips.Clear();
         _modelFamilyAnimationCancellation?.Cancel();
         _modelFamilyAnimationDialog?.Hide();
     }
@@ -55,7 +148,13 @@ public sealed partial class BethesdaSceneViewerControl
         try
         {
             SynchronizeAnimationControls();
-            if (NeedsFamilyDiscovery(scene) && ModelFamilyCatalogLoader is { } discover)
+            if (IsActorBrowserPreview)
+            {
+                await _actorCatalogPreparation.WaitAsync(cancellation.Token);
+                if (_disposed || generation != _animationKfLoadGeneration || !ReferenceEquals(scene, _scene)) return;
+            }
+            if (NeedsFamilyDiscovery(scene) && (!IsActorBrowserPreview || scene.ModelFamilyAnimations is null)
+                && ModelFamilyCatalogLoader is { } discover)
             {
                 var discovered = await discover(scene, cancellation.Token);
                 cancellation.Token.ThrowIfCancellationRequested();
@@ -73,19 +172,15 @@ public sealed partial class BethesdaSceneViewerControl
                 _animationLoadStatus = Strings.Get("Viewer_AnimationDiscoveryUnavailable");
                 return;
             }
-            var names = catalog.Animations.GroupBy(asset => Path.GetFileName(asset.VirtualPath),
-                StringComparer.OrdinalIgnoreCase).ToDictionary(group => group.Key, group => group.Count(),
-                StringComparer.OrdinalIgnoreCase);
-            var choices = catalog.Animations.Select(asset => new ModelAnimationChoice(asset,
-                names[Path.GetFileName(asset.VirtualPath)] > 1 ? asset.RelativePath :
-                    Path.GetFileName(asset.VirtualPath))).ToArray();
+            var choices = CreateModelAnimationChoices(catalog).DistinctBy(choice => choice.Asset)
+                .Select(choice => choice with { Label = choice.FileLabel, SequenceName = null }).ToArray();
             var search = new TextBox();
             RuntimeLocalization.SetUid(search, "Viewer_AnimationSearch");
             AutomationProperties.SetAutomationId(search, "ViewerModelAnimationSearch");
             var list = new ListView
             {
                 ItemsSource = choices,
-                DisplayMemberPath = nameof(ModelAnimationChoice.Label),
+                DisplayMemberPath = nameof(ModelAnimationChoice.FileLabel),
                 SelectionMode = ListViewSelectionMode.Single,
                 Height = 320,
                 HorizontalAlignment = HorizontalAlignment.Stretch
@@ -122,7 +217,7 @@ public sealed partial class BethesdaSceneViewerControl
             {
                 var selected = list.SelectedItem as ModelAnimationChoice;
                 var query = search.Text.Trim();
-                var filtered = choices.Where(choice => choice.Label.Contains(query, StringComparison.OrdinalIgnoreCase) ||
+                var filtered = choices.Where(choice => choice.FileLabel.Contains(query, StringComparison.OrdinalIgnoreCase) ||
                     choice.Asset.VirtualPath.Contains(query, StringComparison.OrdinalIgnoreCase)).ToArray();
                 list.ItemsSource = filtered;
                 list.SelectedItem = selected is not null && filtered.Contains(selected) ? selected : null;
@@ -141,15 +236,7 @@ public sealed partial class BethesdaSceneViewerControl
                 return;
             }
 
-            var asset = selectedChoice.Asset;
-            _animationLoadStatus = Strings.GetFormat("Viewer_ModelFamilyLoading", selectedChoice.Label);
-            SynchronizeAnimationControls();
-            var binding = await loader(scene, asset, cancellation.Token);
-            cancellation.Token.ThrowIfCancellationRequested();
-            if (!_disposed && generation == _animationKfLoadGeneration && ReferenceEquals(scene, _scene))
-            {
-                ApplyKfBindingResult(scene, binding);
-            }
+            await BindCatalogChoiceAsync(scene, selectedChoice, generation, loader, cancellation.Token);
         }
         catch (OperationCanceledException)
         {
@@ -175,5 +262,67 @@ public sealed partial class BethesdaSceneViewerControl
                 SynchronizeAnimationControls();
             }
         }
+    }
+
+    private async Task PlayCatalogChoiceAsync(BethesdaViewerScene scene, ModelAnimationChoice choice)
+    {
+        if (_animationKfLoadInProgress || ModelFamilyAnimationLoader is not { } loader) return;
+        var generation = ++_animationKfLoadGeneration;
+        using var cancellation = new CancellationTokenSource();
+        _modelFamilyAnimationCancellation = cancellation;
+        _animationKfLoadInProgress = true;
+        try
+        {
+            await BindCatalogChoiceAsync(scene, choice, generation, loader, cancellation.Token);
+        }
+        catch (OperationCanceledException) { }
+        catch (Exception error) when (error is not OutOfMemoryException and not StackOverflowException)
+        {
+            if (ReferenceEquals(scene, _scene) && !cancellation.IsCancellationRequested)
+                _animationLoadStatus = Strings.GetFormat("Viewer_ModelFamilyFailed", error.Message);
+        }
+        finally
+        {
+            if (ReferenceEquals(_modelFamilyAnimationCancellation, cancellation)) _modelFamilyAnimationCancellation = null;
+            if (!_disposed && generation == _animationKfLoadGeneration)
+            {
+                _animationKfLoadInProgress = false;
+                SynchronizeAnimationControls();
+            }
+        }
+    }
+
+    private async Task BindCatalogChoiceAsync(BethesdaViewerScene scene, ModelAnimationChoice choice, int generation,
+        Func<BethesdaViewerScene, NifModelFamilyAnimationAsset, CancellationToken, Task<BethesdaViewerKfBindingResult>> loader,
+        CancellationToken token)
+    {
+        if (IsActorBrowserPreview && _boundFamilyClips.TryGetValue((choice.Asset, choice.SequenceName), out var clip))
+        {
+            _renderSession!.SelectAnimationClip(clip);
+            _animationLoadStatus = null;
+            InvalidateViewport();
+            return;
+        }
+        _animationLoadStatus = Strings.GetFormat("Viewer_ModelFamilyLoading", choice.Label);
+        SynchronizeAnimationControls();
+        var binding = await loader(scene, choice.Asset, token);
+        token.ThrowIfCancellationRequested();
+        if (_disposed || generation != _animationKfLoadGeneration || !ReferenceEquals(scene, _scene)) return;
+        var firstClip = scene.AnimationClips.Count;
+        if (choice.SequenceName is { } requested && !binding.AcceptedClips.Any(clip =>
+                string.Equals(clip.Name, requested, StringComparison.OrdinalIgnoreCase)))
+        {
+            _animationLoadStatus = binding.Summary;
+            return;
+        }
+        if (!ApplyKfBindingResult(scene, binding) || !IsActorBrowserPreview) return;
+        _boundFamilyClips[(choice.Asset, null)] = firstClip;
+        for (var i = 0; i < binding.AcceptedClips.Count; i++)
+        {
+            var name = binding.AcceptedClips[i].Name;
+            _boundFamilyClips.TryAdd((choice.Asset, name), firstClip + i);
+        }
+        if (choice.SequenceName is { } nameToPlay && _boundFamilyClips.TryGetValue((choice.Asset, nameToPlay), out var selected))
+            _renderSession?.SelectAnimationClip(selected);
     }
 }

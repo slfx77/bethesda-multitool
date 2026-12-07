@@ -1,4 +1,5 @@
 using System.Numerics;
+using BethesdaMultitool.Core.Assets;
 using BethesdaMultitool.Core.Formats.Nif.Rendering.FaceGen;
 using BethesdaMultitool.Core.Formats.Nif.Rendering.Viewer;
 
@@ -44,5 +45,8 @@ internal sealed class NpcCompositionCaches
         Dictionary<string, Matrix4x4> PoseDeltas,
         Dictionary<string, NifAnimationParser.AnimPoseOverride>? AnimationOverrides,
         string? BodyPoseKfPath = null,
-        BethesdaViewerActorIdlePose? IdlePose = null);
+        BethesdaViewerActorIdlePose? IdlePose = null)
+    {
+        internal IReadOnlyList<AssetSelectionReceipt> SourceReads { get; init; } = [];
+    }
 }

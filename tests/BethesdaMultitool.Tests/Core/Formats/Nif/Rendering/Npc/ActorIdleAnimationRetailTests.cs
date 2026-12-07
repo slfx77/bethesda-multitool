@@ -33,6 +33,35 @@ public sealed class ActorIdleAnimationRetailTests(ITestOutputHelper output)
 
     private readonly List<string> _lines = [];
 
+    [Fact]
+    public async Task SunnySmilesKeepsAuthoredAnimationNamesAfterDeferredIdleRebuild()
+    {
+        BucketBTestGuard.SkipUnlessEnabled();
+        var token = TestContext.Current.CancellationToken;
+        var sample = SampleFileFixture.FindSamplePath(@"Sample\Builds\Fallout - New Vegas (2022-5-24, Steam - Final)\Data\FalloutNV.esm");
+        var (resolver, master, archives) = await LoadAsync(sample, "New Vegas Steam retail", token);
+        using var service = Assert.IsType<NpcBrowserService>(NpcBrowserService.TryCreateFromResolver(resolver,
+            master, archives, cancellationToken: token));
+        string[]? firstMenu = null;
+        for (var pass = 0; pass < 2; pass++)
+        {
+            var scene = Assert.IsType<BethesdaViewerScene>(service.BuildViewerScene(0x00104E84, false, false, false,
+                cancellationToken: token, includeModelFamilyAnimations: true));
+            if (pass == 1) Assert.Equal("Idle", service.AttachAuthoredIdleAnimation(scene, token).ClipName);
+            var catalog = Assert.IsType<BethesdaMultitool.Core.Formats.Nif.Rendering.Animation.NifModelFamilyAnimationCatalog>(
+                service.DiscoverModelFamilyAnimations(scene, token));
+            Assert.Contains(catalog.Animations, asset => asset.VirtualPath.EndsWith(@"\locomotion\mtturnleft.kf",
+                StringComparison.OrdinalIgnoreCase) && asset.SequenceNames.Contains("TurnLeft"));
+            Assert.Contains(catalog.Animations, asset => asset.VirtualPath.EndsWith(@"\idleanims\pushups.kf",
+                StringComparison.OrdinalIgnoreCase) && asset.SequenceNames.Contains("SpecialIdle_PushUpsGetUp"));
+            var menu = catalog.Animations.SelectMany(asset => asset.SequenceNames).ToArray();
+            Assert.True(menu.Length > 1000);
+            if (firstMenu is not null) Assert.Equal(firstMenu, menu);
+            firstMenu = menu;
+            Assert.Equal(pass, scene.AnimationClips.Count);
+        }
+    }
+
     /// <summary>Boone plays mtidle, eyes and hair following, first frame the still, root held.</summary>
     [Fact]
     public async Task NewVegasBoonePlaysMtidleFromHisStaticPose()

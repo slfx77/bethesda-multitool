@@ -27,7 +27,7 @@ public sealed class NpcMorrowindActorRouteSourceContractTests
         SourceContract.AssertOrder(populate,
             "if (tes3Records is { IsTes3: true })",
             "NpcBrowserWorkflowService.CreateMorrowindAsync(",
-            "PopulateFromDmpAsync(bsaPaths)",
+            "PopulateFromDmpAsync(",
             "NpcBrowserWorkflowService.CreateFromAnalyzedEsmAsync(");
         Assert.Contains("NpcBrowserService.TryCreateMorrowind(", SourceContract.ReadAppSource(
             "NpcBrowserWorkflowService.cs"), StringComparison.Ordinal);
