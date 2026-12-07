@@ -423,14 +423,16 @@ part, 2 refuted, 1 not reached); the retail numbers are measured through the tre
   body, a field), else `(no member of this name)` (289 retail targets are "Quit", 6 other names); what the game runs
   then is not read. Init is printed first (found without case), else OnDisplay, then every other kept method in file order;
   an unstructured method is named with its reason only.
-- **Fields,** in this order: Script; Summary (`BMT's reading: N pages, V variants, I items, E effects; O other
+- **Fields,** in this order: Script; Summary (`N pages, V variants, I items, E effects; O other
   members`); Basis; Lines (per member its header, per variant `k, line L:` with its stored heads and `no ClearMenu
   before`, then its items in quotes or angle brackets, `> text -> target` for a choice, `! statement` for an effect,
   each with `(in if (...); ...; after the return at line R)` where it applies, and `(N other statements)`);
   Conditions (each variant's stored heads with their keyword lines); Items (`Member.k.n, line L: static|choice,
   string 179, then false -> Member (member, line L); no ClearMenu before`); CallsByName (every receiver-less call
   name with its count, `return` left out); Notes (later members, ids past the table, an else that follows no if,
-  the bounds); Reading (the sentence that names every reading of BMT's). FULL: the first item text, else the path.
+  the bounds). No field explains how the record was read (owner, 2026-12-07). A variant whose roll comparison cannot
+  hold keeps its place among the others, and its condition ends with `(unreachable)`. FULL: the first item text, else
+  the path.
   Every line counts CR LF, LF and a lone CR each as one line end. No record is called a conversation: the scripts
   hold no such distinction (BMT's reading; the program is not read).
 - **Bounds.** 1,024 members, 256 variants per member and 1,024 entries per variant read, then a note; Lines,

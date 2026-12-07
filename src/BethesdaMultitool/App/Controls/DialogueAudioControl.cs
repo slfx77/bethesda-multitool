@@ -99,7 +99,7 @@ public sealed partial class DialogueAudioControl : UserControl, IDisposable, IAs
         _inspectLip.IsEnabled = false;
         _sourceDetails.IsExpanded = false;
         RuntimeLocalization.SetRaw(_speechStatus, TextBlock.TextProperty, string.Empty);
-        SetClassicLineLayout(false);
+        SetLineLayout(Core.Ui.DialogueVoiceSource.PluginVoiceFile);
         Visibility = Visibility.Collapsed;
     }
 
@@ -108,7 +108,7 @@ public sealed partial class DialogueAudioControl : UserControl, IDisposable, IAs
     {
         if (_disposed) return;
         ResetResponse();
-        SetClassicLineLayout(true);
+        SetLineLayout(Core.Ui.DialogueVoiceSource.ClassicLine);
         var generation = _generation;
         Visibility = Visibility.Visible;
         _expander.IsExpanded = true;
@@ -256,6 +256,7 @@ public sealed partial class DialogueAudioControl : UserControl, IDisposable, IAs
     {
         if (_disposed) return;
         ResetResponse();
+        SetLineLayout(Core.Ui.DialogueVoiceSource.StoredPath);
         var generation = _generation;
         Visibility = Visibility.Visible;
         _expander.IsExpanded = true;

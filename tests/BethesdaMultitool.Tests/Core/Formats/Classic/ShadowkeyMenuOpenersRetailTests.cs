@@ -86,20 +86,20 @@ public sealed class ShadowkeyMenuOpenersRetailTests
         var menus = Menus(Populate());
 
         var loot = ByEditorId(menus, "lootmenu_s_Menu");
-        Assert.Equal("176 opening calls in 176 scripts (see OpenedBy)", loot.Fields["Openers"]);
+        Assert.Equal("176 opening calls in 176 scripts", loot.Fields["Openers"]);
         Assert.Equal(176, Lines(loot, "OpenedBy").Length);
         var lootWhere = Lines(loot, "Where");
         Assert.Equal(300, lootWhere.Sum(RowsOf));
         Assert.Contains(lootWhere, static line => line.StartsWith("delfhide: 63 rows ", StringComparison.Ordinal));
 
         var noLoot = ByEditorId(menus, "noloot_s_Menu");
-        Assert.Equal("62 opening calls in 52 scripts (see OpenedBy)", noLoot.Fields["Openers"]);
+        Assert.Equal("62 opening calls in 52 scripts", noLoot.Fields["Openers"]);
         var noLootWhere = Lines(noLoot, "Where");
         Assert.Equal(67, noLootWhere.Sum(RowsOf));
         Assert.Contains(noLootWhere, static line => line.StartsWith("crypt1: 12 rows ", StringComparison.Ordinal));
 
         var checkPass = ByEditorId(menus, "crypt1_checkpass_s_Menu");
-        Assert.Equal("14 opening calls in 1 script (see OpenedBy)", checkPass.Fields["Openers"]);
+        Assert.Equal("14 opening calls in 1 script", checkPass.Fields["Openers"]);
         Assert.Equal("no row loads an opener", checkPass.Fields["Where"]);
     }
 
@@ -170,8 +170,8 @@ public sealed class ShadowkeyMenuOpenersRetailTests
                 StringComparison.Ordinal));
         Assert.Contains(Lines(ByEditorId(menus, "crypt1_agility_s_Menu"), "OpenedBy"), static line =>
             line.StartsWith("crypt1\\brazier.s, OnUse line 29: loaded by no row; source reference ", StringComparison.Ordinal) &&
-            line.Contains("source call only; receiver route unproven", StringComparison.Ordinal) &&
-            line.EndsWith("; within an unstructured member (see its script record)", StringComparison.Ordinal));
+            !line.Contains("opener", StringComparison.Ordinal) &&
+            line.EndsWith("; within an unstructured member", StringComparison.Ordinal));
     }
 
     /// <summary>
@@ -188,7 +188,7 @@ public sealed class ShadowkeyMenuOpenersRetailTests
 
         var blanden = ByEditorId(menus, "delfhide_blanden_convo_s_Menu");
         Assert.Equal(
-            "delfhide\\blanden_grizzle.s line 44: OpenMenu in tokens BMT's reader skipped (see that script's Skipped)",
+            "delfhide\\blanden_grizzle.s line 44: OpenMenu in skipped tokens",
             blanden.Fields["NamedInSkippedTokens"]);
         var openedBy = Lines(blanden, "OpenedBy");
         Assert.DoesNotContain(openedBy, static line =>
@@ -266,7 +266,7 @@ public sealed class ShadowkeyMenuOpenersRetailTests
             var row = (string)ByEditorId(menus, key).Fields["OpenedBy"]!;
             Assert.Contains($"source reference \"glcrcrwl\\loot{suffix}.s\"", row, StringComparison.Ordinal);
             Assert.Contains($"requested \"glcrcrwl\\loot{suffix}.s.s\" (file absent from this install)", row, StringComparison.Ordinal);
-            Assert.Contains("Back target unknown", row, StringComparison.Ordinal);
+            Assert.DoesNotContain("Back requests", row, StringComparison.Ordinal);
         }
 
         var dropGold = (string)ByEditorId(menus, "menus_dropgoldmenu_s_Menu").Fields["OpenedBy"]!;

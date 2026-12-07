@@ -37,20 +37,34 @@ public sealed class DialogueAudioHeightSourceContractTests
             "_playbackScroller.MaxHeight = hostBoundsHeight ? double.PositiveInfinity : StackedMaxHeight;", bound);
     }
 
-    /// <summary>The classic expander takes its top anchor before loading and releases it on every response reset.</summary>
+    /// <summary>
+    ///     The classic expander takes its top anchor before loading and releases it on every response reset, and each
+    ///     route names its voice source, so the fields shown are those of Core's table (DialogueAudioFieldsTests) and
+    ///     no route hides or empties a field by itself. Near miss: the Morrowind route left on the plugin layout, with
+    ///     an empty Original plugin and Voice type.
+    /// </summary>
     [Fact]
     public void TheClassicAnchorFollowsTheSelectedLine()
     {
         var control = SourceContract.ReadAppSource("DialogueAudioControl.cs");
         var reset = SourceContract.Extract(control, "internal void ResetResponse()", "internal async Task ShowPictureLineAsync(");
-        SourceContract.AssertContainsIgnoringWhitespace("SetClassicLineLayout(false);", reset);
+        SourceContract.AssertContainsIgnoringWhitespace("SetLineLayout(Core.Ui.DialogueVoiceSource.PluginVoiceFile);", reset);
         var picture = SourceContract.Extract(control, "internal async Task ShowPictureLineAsync(", "internal async Task ShowResponseAsync(");
-        SourceContract.AssertOrderIgnoringWhitespace(picture, "ResetResponse();", "SetClassicLineLayout(true);",
-            "await TrackMetadataAsync(() => load(request.Token))");
+        SourceContract.AssertOrderIgnoringWhitespace(picture, "ResetResponse();",
+            "SetLineLayout(Core.Ui.DialogueVoiceSource.ClassicLine);", "await TrackMetadataAsync(() => load(request.Token))");
+        var stored = SourceContract.Extract(control, "internal async Task ShowVoiceLineAsync(string storedPath)",
+            "RuntimeLocalization.Set(_identityText, TextBlock.TextProperty, \"DialogueAudio_VoiceLine\", storedPath);");
+        SourceContract.AssertOrderIgnoringWhitespace(stored, "ResetResponse();",
+            "SetLineLayout(Core.Ui.DialogueVoiceSource.StoredPath);");
         var layout = SourceContract.ReadAppSource("DialogueAudioControl.Layout.cs");
-        var mode = SourceContract.Extract(layout, "private void SetClassicLineLayout(bool classic)", "private void ShowSourceDetails(");
-        SourceContract.AssertOrderIgnoringWhitespace(mode, "if (classic)", "_expander.VerticalAlignment = VerticalAlignment.Top;",
-            "else", "_expander.ClearValue(FrameworkElement.VerticalAlignmentProperty);");
+        var mode = SourceContract.Extract(layout, "private void SetLineLayout(Core.Ui.DialogueVoiceSource source)",
+            "private void ShowSourceDetails(");
+        SourceContract.AssertOrderIgnoringWhitespace(mode, "var fields = Core.Ui.DialogueAudioFields.For(source);",
+            "if (fields.AnchoredTop)", "_expander.VerticalAlignment = VerticalAlignment.Top;",
+            "else", "_expander.ClearValue(FrameworkElement.VerticalAlignmentProperty);",
+            "var pluginLookup = ShownWhen(fields.PluginLookup);", "_plugin.Visibility = pluginLookup;",
+            "_voice.Visibility = pluginLookup;", "_speakers.Visibility = ShownWhen(fields.SpeakerChoice);");
+        Assert.DoesNotContain("BethesdaGame.", mode, StringComparison.Ordinal);
     }
 
     /// <summary>A failed first bitmap retires its presenter and exposes its own status before voice preparation.</summary>

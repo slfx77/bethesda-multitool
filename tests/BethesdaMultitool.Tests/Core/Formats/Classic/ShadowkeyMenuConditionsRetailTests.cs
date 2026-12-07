@@ -52,13 +52,13 @@ public sealed class ShadowkeyMenuConditionsRetailTests
     private static readonly string[] RescueHeaders =
     [
         "  1, line 19: when Roll2 = 1 (always 1 on menu)",
-        "  2, line 27: when Roll2 = 2 (unreachable on menu)",
-        "  3, line 35: when Roll2 = 3 (unreachable on menu)",
+        "  2, line 27: when Roll2 = 2 (unreachable)",
+        "  3, line 35: when Roll2 = 3 (unreachable)",
         "  1, line 48: when Roll = 1 (menu roll: 1 to 3)",
         "  2, line 57: when Roll = 2 (menu roll: 1 to 3)",
         "  3, line 66: when Roll = 3 (menu roll: 1 to 3)",
-        "  4, line 74: when Roll = 4 (unreachable on menu)",
-        "  5, line 83: when Roll = 5 (unreachable on menu)"
+        "  4, line 74: when Roll = 4 (unreachable)",
+        "  5, line 83: when Roll = 5 (unreachable)"
     ];
 
     /// <summary>
@@ -69,13 +69,13 @@ public sealed class ShadowkeyMenuConditionsRetailTests
     private static readonly string[] RescueConditions =
     [
         "Dice01.1, line 19: if (Roll2 = 1) [line 18] => when Roll2 = 1 (always 1 on menu)",
-        "Dice01.2, line 27: if (Roll2 = 2) [line 26] => when Roll2 = 2 (unreachable on menu)",
-        "Dice01.3, line 35: if (Roll2 = 3) [line 34] => when Roll2 = 3 (unreachable on menu)",
+        "Dice01.2, line 27: if (Roll2 = 2) [line 26] => when Roll2 = 2 (unreachable)",
+        "Dice01.3, line 35: if (Roll2 = 3) [line 34] => when Roll2 = 3 (unreachable)",
         "Dice02.1, line 48: if (Roll = 1) [line 47] => when Roll = 1 (menu roll: 1 to 3)",
         "Dice02.2, line 57: if (Roll = 2) [line 56] => when Roll = 2 (menu roll: 1 to 3)",
         "Dice02.3, line 66: if (Roll = 3) [line 65] => when Roll = 3 (menu roll: 1 to 3)",
-        "Dice02.4, line 74: if (Roll = 4) [line 73] => when Roll = 4 (unreachable on menu)",
-        "Dice02.5, line 83: if (Roll = 5) [line 82] => when Roll = 5 (unreachable on menu)"
+        "Dice02.4, line 74: if (Roll = 4) [line 73] => when Roll = 4 (unreachable)",
+        "Dice02.5, line 83: if (Roll = 5) [line 82] => when Roll = 5 (unreachable)"
     ];
 
     private static readonly Dictionary<string, List<ShadowkeyScriptZoneRows>> NoRows = new(StringComparer.Ordinal);

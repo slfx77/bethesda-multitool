@@ -20,10 +20,6 @@ namespace BethesdaMultitool.Tests.Core.Formats.Classic;
 /// </summary>
 public sealed class ShadowkeyMenuRecordsTests : IDisposable
 {
-    /// <summary>The Reading sentence as written, compared as a prefix (later readings may append to it).</summary>
-    private const string Reading =
-        "BMT's reading of the script's text, not of the game's program. A script has a menu record when its text adds an item, a script names it in OpenMenu, CreateMenu or SetPrevMenu, or it calls MenuBackground, CreatePopupMenu, CreateMenu or SetPrevMenu or has a member named OnDisplay (BMT's rule; Basis names which hold). A page is a member that adds an item; a variant is the outermost block that directly holds one; Init is printed first (else OnDisplay). A text in quotes is the item's string, or the stringtable.eng entry of the item's integer, read as a 0-based id; the lines marked ! (effects) are the statements BMT shows (calls of the player, the level, the opener, the menu calls and the script's own members, and returns); what the game does with either is not read. Lines are counted with CR LF, LF and a lone CR as line ends. A choice calls its target on the menu with no arguments. Native menu names ignore ASCII case. Script member names match exactly, in declaration order.";
-
     private const string NotKept =
         "(not kept: the menu records' 8388608-character budget is spent; the script record holds the source)";
 
@@ -115,8 +111,8 @@ public sealed class ShadowkeyMenuRecordsTests : IDisposable
     [
         "P (line 1):",
         "    > \"Leave.\" -> \"q\" (no script or native menu method found)",
-        "    > \"Leave.\" -> \"B\" (a member of this name has no body, line 1; BMT's reader keeps no method of it)",
-        "    > \"Leave.\" -> \"F\" (a field of this name, line 1; BMT's reader keeps no method of it)",
+        "    > \"Leave.\" -> \"B\" (a member of this name has no body, line 1)",
+        "    > \"Leave.\" -> \"F\" (a field of this name, line 1)",
         "    > \"Leave.\" -> <x>",
         "Q (line 1), no item:"
     ];
@@ -124,15 +120,15 @@ public sealed class ShadowkeyMenuRecordsTests : IDisposable
     private static readonly string[] TargetItems =
     [
         "P.1.1, line 1: choice, string 41 -> \"q\" (no script or native menu method found); no ClearMenu before",
-        "P.1.2, line 1: choice, string 41 -> \"B\" (a member of this name has no body, line 1; BMT's reader keeps no method of it); no ClearMenu before",
-        "P.1.3, line 1: choice, string 41 -> \"F\" (a field of this name, line 1; BMT's reader keeps no method of it); no ClearMenu before",
+        "P.1.2, line 1: choice, string 41 -> \"B\" (a member of this name has no body, line 1); no ClearMenu before",
+        "P.1.3, line 1: choice, string 41 -> \"F\" (a field of this name, line 1); no ClearMenu before",
         "P.1.4, line 1: choice, string 41 -> <x>; no ClearMenu before"
     ];
 
     private static readonly string[] UnfinishedLines =
     [
         "P (line 1):",
-        "    > \"Leave.\" -> \"U\" (a member of this name is unfinished, line 1; BMT's reader keeps no method of it)"
+        "    > \"Leave.\" -> \"U\" (a member of this name is unfinished, line 1)"
     ];
 
     private static readonly string[] CaseLines =
@@ -166,7 +162,7 @@ public sealed class ShadowkeyMenuRecordsTests : IDisposable
 
     /// <summary>The fields of a menu record of this package, in order (later packages may add fields between them).</summary>
     private static readonly string[] MenuFieldOrder =
-        ["Script", "Summary", "Basis", "Lines", "Conditions", "Items", "CallsByName", "Reading"];
+        ["Script", "Summary", "Basis", "Lines", "Conditions", "Items", "CallsByName"];
 
     private static readonly string[] MenuScripts = ["a.s", "b.s", "d.s"];
 
@@ -185,7 +181,7 @@ public sealed class ShadowkeyMenuRecordsTests : IDisposable
     private static readonly string[] HeadWords = ["if", "while", "for", "foreach", "switch"];
 
     /// <summary>The fields of the forbidden-word fixture whose whole text is the record's own wording.</summary>
-    private static readonly string[] OwnWordingFields = ["Summary", "Basis", "Reading"];
+    private static readonly string[] OwnWordingFields = ["Summary", "Basis"];
 
     private static readonly Dictionary<string, List<ShadowkeyScriptZoneRows>> NoRows = new(StringComparer.Ordinal);
 
@@ -233,7 +229,7 @@ public sealed class ShadowkeyMenuRecordsTests : IDisposable
         Assert.Equal("adds items", ByScript(menus, "a.s").Fields["Basis"]);
         Assert.Equal("named by a script (OpenMenu)", ByScript(menus, "b.s").Fields["Basis"]);
         Assert.Equal("calls CreatePopupMenu", ByScript(menus, "d.s").Fields["Basis"]);
-        Assert.Equal("BMT's reading: no member adds an item; 1 member", ByScript(menus, "b.s").Fields["Summary"]);
+        Assert.Equal("no member adds an item; 1 member", ByScript(menus, "b.s").Fields["Summary"]);
         Assert.Equal("Gate shut.", ByScript(menus, "a.s").FullName);
         Assert.Equal("b.s", ByScript(menus, "b.s").FullName);
     }
@@ -264,7 +260,7 @@ public sealed class ShadowkeyMenuRecordsTests : IDisposable
     /// <summary>
     ///     The Talk script's whole menu record: FULL, Script, Summary, Basis, Lines (the variant headers as readings,
     ///     the else and the if beside it merged into one "when"), Conditions (each stored head, then the reading),
-    ///     Items and CallsByName exactly, no Notes, Reading starting with the sentence, the fields in order. Catches: any
+    ///     Items and CallsByName exactly, no Notes, no Reading, the fields in order. Catches: any
     ///     wording drift; ids read 1-based; an else paired with the wrong if; head calls left out of CallsByName; the
     ///     stored heads replaced in Conditions; adjacent readings not merged.
     /// </summary>
@@ -279,14 +275,14 @@ public sealed class ShadowkeyMenuRecordsTests : IDisposable
 
         Assert.Equal("Gate shut.", record.FullName);
         Assert.Equal("talk.s", record.Fields["Script"]);
-        Assert.Equal("BMT's reading: 1 page, 3 variants, 6 items, 1 effect; 1 other member", record.Fields["Summary"]);
+        Assert.Equal("1 page, 3 variants, 6 items, 1 effect; 1 other member", record.Fields["Summary"]);
         Assert.Equal("adds items", record.Fields["Basis"]);
         Assert.Equal(TalkRecordLines, LinesOf(record, "Lines"));
         Assert.Equal(TalkConditions, LinesOf(record, "Conditions"));
         Assert.Equal(TalkItems, LinesOf(record, "Items"));
         Assert.Equal("AddMenuItem 3, AddStaticItem 3, ClearMenu 2, GetPlayer 2, Quit 1", record.Fields["CallsByName"]);
         Assert.False(record.Fields.ContainsKey("Notes"));
-        Assert.StartsWith(Reading, (string)record.Fields["Reading"]!, StringComparison.Ordinal);
+        Assert.False(record.Fields.ContainsKey("Reading"));
         Assert.True(IsSubsequence(MenuFieldOrder, record.Fields.Keys.ToList()),
             string.Join(", ", record.Fields.Keys));
     }
@@ -362,7 +358,7 @@ public sealed class ShadowkeyMenuRecordsTests : IDisposable
         Assert.Equal(NotKept, talk.Fields["Lines"]);
         Assert.Equal(NotKept, talk.Fields["Conditions"]);
         Assert.Equal(NotKept, talk.Fields["Items"]);
-        Assert.Equal("BMT's reading: 1 page, 3 variants, 6 items, 1 effect; 1 other member", talk.Fields["Summary"]);
+        Assert.Equal("1 page, 3 variants, 6 items, 1 effect; 1 other member", talk.Fields["Summary"]);
     }
 
     /// <summary>

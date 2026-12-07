@@ -354,17 +354,29 @@ public sealed class ShadowkeyMenuConditionsTests
     }
 
     /// <summary>
-    ///     The Reading sentence names a "when" BMT's short reading and Conditions the stored form, after the sentences
-    ///     before it. Catches: the sentence left out; a reading presented as an evaluation.
+    ///     Three variants on one menu roll of 1 to 1: Lines keeps each where the script has it, with its item under it,
+    ///     and the two the roll cannot reach end their condition with "(unreachable)". Catches: unreachable variants
+    ///     moved below the others or left out; the marker naming the roll's host.
     /// </summary>
     [Fact]
-    public void TheReadingSaysWhatAWhenIs()
+    public void UnreachableVariantsStayInPlaceWithTheirCondition()
     {
-        Assert.Contains("The retail loader appends .s to the decoded spelling.", ShadowkeyMenuRecords.ReadingSentence,
-            StringComparison.Ordinal);
-        Assert.EndsWith(
-            "by the program reading. A 'when' summarizes the stored condition. Roll bounds use the known receiver and signed operands. Conditions keeps each authored head.",
-            ShadowkeyMenuRecords.ReadingSentence, StringComparison.Ordinal);
+        var script = Parse("{ M[ () { N = Random(1,3); if(N = 2) { AddStaticItem(2); } if(N = 1) { AddStaticItem(1); } " +
+            "if(N = 3) { AddStaticItem(3); } } ] }");
+        var menu = ShadowkeyMenuReader.Read(script, null, TestContext.Current.CancellationToken, rollHost: ShadowkeyRollHost.Menu);
+        var lines = ShadowkeyMenuRecords.LinesOf(menu, null);
+        string[] inScriptOrder =
+        [
+            "when N = 2 (unreachable)", "<string 2>", "when N = 1 (always 1 on menu)", "<string 1>",
+            "when N = 3 (unreachable)", "<string 3>"
+        ];
+
+        var at = inScriptOrder
+            .Select(part => lines.FindIndex(line => line.Contains(part, StringComparison.Ordinal))).ToArray();
+
+        Assert.DoesNotContain(-1, at);
+        Assert.Equal(at.Order().ToArray(), at);
+        Assert.DoesNotContain(lines, static line => line.Contains("unreachable on", StringComparison.Ordinal));
     }
 
     /// <summary>
@@ -440,7 +452,7 @@ public sealed class ShadowkeyMenuConditionsTests
 
     [Theory]
     [InlineData("N = Random(1,3);", "N = 1", "N = 1 (always 1 on menu)")]
-    [InlineData("N = Random(1,3);", "N = 2", "N = 2 (unreachable on menu)")]
+    [InlineData("N = Random(1,3);", "N = 2", "N = 2 (unreachable)")]
     [InlineData("N = Random(1,2);", "N = 1", "N = 1 (menu roll: result unknown)")]
     [InlineData("N = Random(2147483648,2);", "N = 1", "N = 1 (menu roll: result unknown)")]
     [InlineData("N = Random(1,8);", "N = 4", "N = 4 (menu roll: 1 to 6)")]
@@ -498,7 +510,7 @@ public sealed class ShadowkeyMenuConditionsTests
         var menu = ShadowkeyMenuReader.Read(script, null, TestContext.Current.CancellationToken, rollHost: ShadowkeyRollHost.Menu);
         var conditions = ShadowkeyMenuRecords.ConditionsOf(menu);
         Assert.Contains(conditions, row => row.Contains("Other() and N = 3", StringComparison.Ordinal));
-        Assert.DoesNotContain(conditions, row => row.Contains("unreachable on menu", StringComparison.Ordinal));
+        Assert.DoesNotContain(conditions, row => row.Contains("(unreachable)", StringComparison.Ordinal));
     }
 
     /// <summary>The one parsed script of a one-file install, cut by the script records' build.</summary>

@@ -974,7 +974,7 @@ internal sealed class ShadowkeyMenuConditionReader
             };
             if (!possible)
             {
-                return comparison + " (unreachable on " + host + ")";
+                return comparison + " (unreachable)";
             }
             if (numeric && range.Minimum == range.Maximum)
             {
