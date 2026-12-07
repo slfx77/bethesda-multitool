@@ -12,7 +12,7 @@ public sealed class TacticsTriggerLayoutSourceContractTests
         SourceContract.AssertOrderIgnoringWhitespace(panel,
             "if (sub.HeadingCount is { } headingCount)",
             "AddLineGroupHeading(subItemsGrid, sub.Name, subRow, innerBands, headingCount);", "continue;",
-            "AddNameValueSubItem(subItemsGrid, sub, subRow);");
+            "AddNameValueSubItem(subItemsGrid, sub, subRow, callbacks);");
         var heading = SourceContract.Extract(panel, "private static void AddLineGroupHeading(",
             "private static void UseBodyText(");
         SourceContract.AssertOrderIgnoringWhitespace(heading,

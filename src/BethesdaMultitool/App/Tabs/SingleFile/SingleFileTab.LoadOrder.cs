@@ -265,7 +265,7 @@ public sealed partial class SingleFileTab
         _session.DialogueResolver = null;
 
         // Reset reports so they regenerate with new resolver
-        _reportEntries.Clear();
+        ResetReportsTab();
 
         // Re-trigger the currently selected tab
         var selected = SubTabView.SelectedItem;

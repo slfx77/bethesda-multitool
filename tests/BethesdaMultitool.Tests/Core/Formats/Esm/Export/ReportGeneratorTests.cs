@@ -74,6 +74,23 @@ public class ReportGeneratorTests
     #region GeckReportGenerator.Generate
 
     [Fact]
+    public void StreamedReportsAnnounceTheirNameBeforeDelivery()
+    {
+        var sources = new ReportDataSources(MinimalRecords());
+        var expected = GeckReportGenerator.GenerateAllReports(sources);
+        var delivered = new Dictionary<string, string>();
+        string? current = null;
+        GeckReportGenerator.WriteReports(sources, name => current = name, (name, content) =>
+        {
+            Assert.Equal(name, current);
+            delivered.Add(name, content);
+            current = null;
+        });
+        Assert.Equal(expected.Keys.Order(), delivered.Keys.Order());
+        foreach (var (name, content) in expected) Assert.Equal(content, delivered[name]);
+    }
+
+    [Fact]
     public void Generate_WithMinimalRecords_ReturnsNonEmptyReport()
     {
         var records = MinimalRecords();

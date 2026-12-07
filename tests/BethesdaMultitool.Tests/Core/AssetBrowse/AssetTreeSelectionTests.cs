@@ -10,6 +10,23 @@ public sealed class AssetTreeSelectionTests
     /// <summary>The immutable expected preorder for the first-hit path identity fixture.</summary>
     private static readonly string[] FirstHitPaths = [@"other\First.DDS", @"Textures\First.DDS", "nested.bsa", "unknown.raw"];
 
+    [Fact]
+    public async Task RecordPathsUseTheExactDirectoryWithoutPreparingChecks()
+    {
+        await using var browser = new BrowserSession();
+        await using var fixture = new SelectionSourceFixture(null, ("textures/a/same.dds", 5), ("textures/b/same.dds", 7));
+        await fixture.PublishAsync(browser);
+        var snapshot = browser.Current!;
+        var selection = new AssetTreeSelection(snapshot, deferPreparation: true);
+        var chosen = selection.ResolveRecordAsset(snapshot, @"Data\Textures\B\SAME.dds");
+        Assert.NotNull(chosen);
+        Assert.Equal(7, chosen.Size);
+        Assert.Same(chosen, selection.ResolveRecordAsset(snapshot, "/Data Files/textures/b/same.dds"));
+        Assert.Null(selection.ResolveRecordAsset(snapshot, "same.dds"));
+        Assert.Null(selection.ResolveRecordAsset(snapshot, "../textures/a/same.dds"));
+        Assert.False(selection.IsPrepared);
+    }
+
     /// <summary>Hidden attachment leaves check state untouched; first demand prepares once and later shows keep checks.</summary>
     [Fact]
     public async Task DeferredPreparation_WaitsForDemandAndPreservesLaterChecks()
@@ -27,6 +44,7 @@ public sealed class AssetTreeSelectionTests
         var selection = new AssetTreeSelection(snapshot, deferPreparation: true);
         Assert.Same(snapshot, selection.Snapshot);
         Assert.Same(source.Session, selection.Session);
+        await Task.Run(selection.PrepareIndex, TestContext.Current.CancellationToken);
         Assert.False(selection.IsPrepared);
         Assert.True(node.IsChecked);
         Assert.Equal(0, changes);

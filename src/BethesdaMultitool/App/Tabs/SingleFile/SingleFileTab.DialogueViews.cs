@@ -1,8 +1,25 @@
+using BethesdaMultitool.Core.Formats.Esm.Records;
+using BethesdaMultitool.Core.Games;
+
 namespace BethesdaMultitool;
 
 /// <summary>Connects optional diagram links to the current record browser.</summary>
 public sealed partial class SingleFileTab
 {
+    private EsmRecordScanResult? _dialogueViewsScan;
+    private bool _supportsDialogueViews;
+
+    private bool SupportsDialogueViews(EsmRecordScanResult? scan)
+    {
+        if (!ReferenceEquals(scan, _dialogueViewsScan))
+        {
+            _dialogueViewsScan = scan;
+            _supportsDialogueViews = scan is not null && (scan.Game == BethesdaGame.Skyrim ||
+                scan.MainRecords.Any(record => record.RecordType == "DLVW"));
+        }
+        return _supportsDialogueViews;
+    }
+
     /// <summary>
     ///     Navigates a selected sidecar reference only when its record exists in the opened record set: in the dialogue
     ///     index, or in the record browser's FormID index once that is built. A name map alone never admits a

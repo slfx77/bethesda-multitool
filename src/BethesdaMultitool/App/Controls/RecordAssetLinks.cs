@@ -1,0 +1,231 @@
+using BethesdaMultitool.Core.AssetBrowse;
+using BethesdaMultitool.Core.Diagnostics;
+using BethesdaMultitool.Core.Games;
+using BethesdaMultitool.Core.Imaging;
+using BethesdaMultitool.Localization;
+using Microsoft.UI.Xaml;
+using Microsoft.UI.Xaml.Automation;
+using Microsoft.UI.Xaml.Controls;
+using Microsoft.UI.Xaml.Media;
+using Slfx77.Multitool.Core.Browsing;
+using Slfx77.Multitool.WinUI.Playback;
+
+namespace BethesdaMultitool;
+
+internal sealed class RecordAssetLinks(AssetBrowserTab assets, Action activateAssets)
+{
+    private BrowserSnapshot? _source;
+    private event Action? SourceChanged;
+    private NativeMediaSession? _audio;
+    private NativeMediaPreview? _player;
+    private StackPanel? _playingRow;
+    private CancellationTokenSource? _pendingReveal;
+    internal bool IsPlaying => _playingRow is not null;
+
+    internal void SetSource(BrowserSnapshot? source)
+    {
+        if (ReferenceEquals(source, _source)) return;
+        _source = source;
+        SourceChanged?.Invoke();
+    }
+
+    internal FrameworkElement? Create(string label, string value, BethesdaGame game)
+    {
+        if (RecordAssetPath.FromField(label, value, game) is not { } asset) return null;
+        var row = new StackPanel { Spacing = 4, HorizontalAlignment = HorizontalAlignment.Left };
+        var link = new HyperlinkButton
+        {
+            Content = new TextBlock { Text = value, TextWrapping = TextWrapping.Wrap },
+            HorizontalAlignment = HorizontalAlignment.Left, Padding = new Thickness(0), MinWidth = 0, MinHeight = 0
+        };
+        AutomationProperties.SetName(link, value);
+        ToolTipService.SetToolTip(link, Strings.Get("Records_OpenAsset"));
+        row.Children.Add(link);
+        var status = new TextBlock { TextWrapping = TextWrapping.Wrap };
+        status.Visibility = Visibility.Collapsed;
+        row.Children.Add(status);
+        Image? image = null;
+        if (asset.Kind is AssetNodeKind.Texture or AssetNodeKind.Sprite)
+        {
+            image = new Image
+            {
+                MaxWidth = 256, MaxHeight = 256, Stretch = Stretch.Uniform,
+                HorizontalAlignment = HorizontalAlignment.Left, Visibility = Visibility.Collapsed
+            };
+            AutomationProperties.SetName(image, value);
+            row.Children.Add(image);
+        }
+        CancellationTokenSource? lifetime = null;
+
+        void Refresh()
+        {
+            var previous = lifetime;
+            lifetime = null;
+            previous?.Cancel();
+            previous?.Dispose();
+            status.Visibility = Visibility.Collapsed;
+            if (image is not null) { image.Source = null; image.Visibility = Visibility.Collapsed; }
+            link.IsEnabled = _source is not null;
+            if (_source is not { } source || !row.IsLoaded) return;
+            lifetime = CancellationTokenSource.CreateLinkedTokenSource(source.CancellationToken);
+            if (image is not null) _ = LoadImageAsync(source, image, lifetime.Token);
+        }
+
+        async Task<AssetNode?> ResolveAsync(BrowserSnapshot source, CancellationToken token)
+        {
+            foreach (var path in asset.Candidates)
+            {
+                token.ThrowIfCancellationRequested();
+                if (await assets.ResolveRecordAssetAsync(source, path, token) is { } node) return node;
+            }
+            return null;
+        }
+
+        async Task LoadImageAsync(BrowserSnapshot source, Image target, CancellationToken token)
+        {
+            try
+            {
+                if (await ResolveAsync(source, token) is not { } node || !AssetThumbnailSource.IsPicture(node)) return;
+                token.ThrowIfCancellationRequested();
+                await using var lease = source.AcquireLease();
+                var session = ((BethesdaBrowseSource)source.Source).Session;
+                var scale = row.XamlRoot?.RasterizationScale ?? 1;
+                var pixels = (int)Math.Ceiling(256 * scale);
+                var data = await Task.Run(() =>
+                {
+                    var thumbnail = AssetThumbnailSource.TryRender(session, node, pixels, deviceScale: scale, cancellationToken: token);
+                    return thumbnail is { } t ? (t.Width, t.Height, Bgra: PremultipliedBgra.FromRgba(t.Rgba)) : default;
+                }, token);
+                if (token.IsCancellationRequested || data.Bgra is null) return;
+                target.Source = AssetBitmapFactory.FromPremultipliedBgra(data.Width, data.Height, data.Bgra);
+                target.Visibility = Visibility.Visible;
+            }
+            catch (OperationCanceledException) { }
+            catch (Exception failure) when (failure is not OutOfMemoryException)
+            {
+                Logger.Instance.Debug("Record image {0}: {1}", value, failure.Message);
+            }
+        }
+
+        async Task OpenAsync(bool audio)
+        {
+            if (_source is not { } source || lifetime is null) return;
+            var token = lifetime.Token;
+            try
+            {
+                if (!audio)
+                {
+                    if (await RevealAsync(source, asset.Candidates, token)) return;
+                    if (!token.IsCancellationRequested) ShowStatus(Strings.Get("Records_AssetUnavailable"));
+                    return;
+                }
+                foreach (var path in asset.Candidates)
+                {
+                    token.ThrowIfCancellationRequested();
+                    if (await assets.ResolveRecordAssetAsync(source, path, token) is { } node && AssetAudioSource.CanPlay(node))
+                    {
+                        await PlayAsync(source, node, row, token);
+                        return;
+                    }
+                }
+                if (!token.IsCancellationRequested) ShowStatus(Strings.Get("Records_AssetUnavailable"));
+            }
+            catch (OperationCanceledException) { }
+            catch (Exception failure) when (failure is not OutOfMemoryException)
+            {
+                if (!token.IsCancellationRequested) ShowStatus(failure.Message);
+            }
+        }
+
+        void ShowStatus(string message)
+        {
+            status.Text = message;
+            status.Visibility = Visibility.Visible;
+        }
+        link.Click += async (_, _) => await OpenAsync(audio: false);
+        if (asset.Kind == AssetNodeKind.Audio)
+        {
+            var play = new Button { Content = new FontIcon { Glyph = "\uE768", FontSize = 14 }, HorizontalAlignment = HorizontalAlignment.Left };
+            AutomationProperties.SetName(play, Strings.Get("Records_PlayAsset"));
+            ToolTipService.SetToolTip(play, Strings.Get("Records_PlayAsset"));
+            play.Click += async (_, _) => await OpenAsync(audio: true);
+            row.Children.Add(play);
+        }
+        row.Loaded += (_, _) => { SourceChanged += Refresh; Refresh(); };
+        row.Unloaded += async (_, _) =>
+        {
+            SourceChanged -= Refresh;
+            var previous = lifetime;
+            lifetime = null;
+            previous?.Cancel();
+            previous?.Dispose();
+            if (ReferenceEquals(_playingRow, row)) await StopAudioAsync();
+        };
+        return row;
+    }
+
+    private async Task<bool> RevealAsync(BrowserSnapshot source, IReadOnlyList<string> paths, CancellationToken rowToken)
+    {
+        _pendingReveal?.Cancel();
+        using var request = CancellationTokenSource.CreateLinkedTokenSource(source.CancellationToken);
+        _pendingReveal = request;
+        // Changing the selected record cancels lookup. Once Assets accepts it, switching panes unloads
+        // our own row; source retirement and a newer click still cancel the outstanding navigation.
+        using var beforeNavigation = rowToken.Register(request.Cancel);
+        try
+        {
+            foreach (var path in paths)
+            {
+                request.Token.ThrowIfCancellationRequested();
+                if (await assets.RevealRecordAssetAsync(source, path, () =>
+                    {
+                        beforeNavigation.Dispose();
+                        request.Token.ThrowIfCancellationRequested();
+                        activateAssets();
+                    }, request.Token)) return true;
+            }
+            return false;
+        }
+        finally
+        {
+            if (ReferenceEquals(_pendingReveal, request)) _pendingReveal = null;
+        }
+    }
+
+    private async Task PlayAsync(BrowserSnapshot source, AssetNode node, StackPanel row, CancellationToken token)
+    {
+        if (_playingRow is not null && _player is not null) _playingRow.Children.Remove(_player);
+        _player ??= new NativeMediaPreview { IsAudioOnly = true, Volume = 0.8, MinWidth = 180 };
+        _audio ??= new NativeMediaSession(_player);
+        _playingRow = row;
+        row.Children.Add(_player);
+        await _audio.ReplaceAsync(async cancellation =>
+        {
+            BrowserLease? lease = source.AcquireLease();
+            try
+            {
+                var session = ((BethesdaBrowseSource)source.Source).Session;
+                var playable = await AssetAudioSource.LoadAsync(session, node, cancellation) ??
+                    throw new InvalidDataException(Strings.Get("AssetAudio_NotPlayable"));
+                var retained = lease;
+                lease = null;
+                return await AudioPreviewInput.CreateAsync(playable.Riff, node.Name, playable.SampleRate > 0, retained, cancellation);
+            }
+            finally { if (lease is not null) await lease.DisposeAsync(); }
+        }, autoPlay: true, cancellationToken: token);
+    }
+
+    internal async Task StopAudioAsync()
+    {
+        if (_playingRow is not null && _player is not null) _playingRow.Children.Remove(_player);
+        _playingRow = null;
+        if (_audio is not null) await _audio.ClearAsync();
+    }
+
+    internal async Task DisposeAsync()
+    {
+        SetSource(null);
+        await StopAudioAsync();
+        if (_audio is not null) await _audio.DisposeAsync();
+    }
+}

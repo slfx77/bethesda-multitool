@@ -289,13 +289,25 @@ public static class GeckReportGenerator
     /// </summary>
     public static Dictionary<string, string> GenerateAllReports(ReportDataSources sources)
     {
+        var reports = new Dictionary<string, string>();
+        WriteReports(sources, _ => { }, (name, content) => reports[name] = content);
+        return reports;
+    }
+
+    internal static void WriteReports(ReportDataSources sources, Action<string> starting, Action<string, string> save)
+    {
+        void Write(string name, Func<string> render)
+        {
+            starting(name);
+            save(name, render());
+        }
+
         var result = sources.Records;
-        var files = new Dictionary<string, string>();
         var resolver = sources.Resolver;
         var conditions = ConditionDisplayContext.From(result, resolver);
         var isMemoryDumpInput = sources.RuntimeEditorIds is { Count: > 0 } || LooksLikeMemoryDumpInput(result);
 
-        // Summary file
+        starting("summary.txt");
         var summarySb = new StringBuilder();
         GeckReportHelpers.AppendHeader(summarySb, "ESM Memory Dump - Summary");
         summarySb.AppendLine();
@@ -311,351 +323,335 @@ public static class GeckReportGenerator
             }
         }
 
-        files["summary.txt"] = summarySb.ToString();
+        save("summary.txt", summarySb.ToString());
 
         // Characters
         if (result.Npcs.Count > 0)
         {
-            files["npcs.csv"] = CsvActorWriter.GenerateNpcsCsv(result.Npcs, resolver);
-            files["npc_report.txt"] = GeckActorDetailWriter.GenerateNpcReport(result.Npcs, resolver, result.Races);
+            Write("npcs.csv", () => CsvActorWriter.GenerateNpcsCsv(result.Npcs, resolver));
+            Write("npc_report.txt", () => GeckActorDetailWriter.GenerateNpcReport(result.Npcs, resolver, result.Races));
         }
 
         if (result.Creatures.Count > 0)
         {
-            files["creatures.csv"] = CsvActorWriter.GenerateCreaturesCsv(result.Creatures, resolver);
-            files["creature_report.txt"] = GeckActorWriter.GenerateCreaturesReport(result.Creatures, resolver);
+            Write("creatures.csv", () => CsvActorWriter.GenerateCreaturesCsv(result.Creatures, resolver));
+            Write("creature_report.txt", () => GeckActorWriter.GenerateCreaturesReport(result.Creatures, resolver));
         }
 
         if (result.Races.Count > 0)
         {
-            files["races.csv"] = CsvActorWriter.GenerateRacesCsv(result.Races, resolver);
-            files["race_report.txt"] = GeckActorWriter.GenerateRacesReport(result.Races, resolver);
+            Write("races.csv", () => CsvActorWriter.GenerateRacesCsv(result.Races, resolver));
+            Write("race_report.txt", () => GeckActorWriter.GenerateRacesReport(result.Races, resolver));
         }
 
         if (result.Factions.Count > 0)
         {
-            files["factions.csv"] = CsvActorWriter.GenerateFactionsCsv(result.Factions, resolver);
-            files["faction_report.txt"] = GeckFactionWriter.GenerateFactionsReport(result.Factions, resolver);
+            Write("factions.csv", () => CsvActorWriter.GenerateFactionsCsv(result.Factions, resolver));
+            Write("faction_report.txt", () => GeckFactionWriter.GenerateFactionsReport(result.Factions, resolver));
         }
 
         // Quests and Dialogue
         if (result.Quests.Count > 0)
         {
-            files["quests.csv"] = CsvMiscWriter.GenerateQuestsCsv(result.Quests, resolver);
-            files["quest_report.txt"] = GeckDialogueWriter.GenerateQuestsReport(result.Quests, resolver);
+            Write("quests.csv", () => CsvMiscWriter.GenerateQuestsCsv(result.Quests, resolver));
+            Write("quest_report.txt", () => GeckDialogueWriter.GenerateQuestsReport(result.Quests, resolver));
         }
 
         if (result.DialogTopics.Count > 0)
         {
-            files["dialog_topics.csv"] = CsvMiscWriter.GenerateDialogTopicsCsv(result.DialogTopics, resolver);
-            files["dialog_topic_report.txt"] =
-                GeckDialogueWriter.GenerateDialogTopicsReport(result.DialogTopics, resolver);
+            Write("dialog_topics.csv", () => CsvMiscWriter.GenerateDialogTopicsCsv(result.DialogTopics, resolver));
+            Write("dialog_topic_report.txt", () => GeckDialogueWriter.GenerateDialogTopicsReport(result.DialogTopics, resolver));
         }
 
         if (result.Notes.Count > 0)
         {
-            files["notes.csv"] = CsvSupplementalWriter.GenerateNotesCsv(result.Notes);
-            files["note_report.txt"] = GeckDialogueWriter.GenerateNotesReport(result.Notes);
+            Write("notes.csv", () => CsvSupplementalWriter.GenerateNotesCsv(result.Notes));
+            Write("note_report.txt", () => GeckDialogueWriter.GenerateNotesReport(result.Notes));
         }
 
         if (result.Books.Count > 0)
         {
-            files["books.csv"] = CsvItemWriter.GenerateBooksCsv(result.Books, resolver);
-            files["book_report.txt"] = GeckDialogueWriter.GenerateBooksReport(result.Books, resolver);
+            Write("books.csv", () => CsvItemWriter.GenerateBooksCsv(result.Books, resolver));
+            Write("book_report.txt", () => GeckDialogueWriter.GenerateBooksReport(result.Books, resolver));
         }
 
         if (result.Terminals.Count > 0)
         {
-            files["terminals.csv"] = CsvSupplementalWriter.GenerateTerminalsCsv(
-                result.Terminals, resolver, conditions, isMemoryDumpInput);
-            files["terminal_report.txt"] = GeckDialogueWriter.GenerateTerminalsReport(
-                result.Terminals, resolver, conditions, isMemoryDumpInput);
+            Write("terminals.csv", () => CsvSupplementalWriter.GenerateTerminalsCsv(
+                result.Terminals, resolver, conditions, isMemoryDumpInput));
+            Write("terminal_report.txt", () => GeckDialogueWriter.GenerateTerminalsReport(
+                result.Terminals, resolver, conditions, isMemoryDumpInput));
         }
 
         if (result.Dialogues.Count > 0)
         {
-            files["dialogue.csv"] = CsvMiscWriter.GenerateDialogueCsv(result.Dialogues, resolver, result.Game);
-            files["dialogue_report.txt"] = GeckDialogueWriter.GenerateDialogueReport(
-                result.Dialogues, resolver, conditions, isMemoryDumpInput);
+            Write("dialogue.csv", () => CsvMiscWriter.GenerateDialogueCsv(result.Dialogues, resolver, result.Game));
+            Write("dialogue_report.txt", () => GeckDialogueWriter.GenerateDialogueReport(
+                result.Dialogues, resolver, conditions, isMemoryDumpInput));
         }
 
         if (result.Scripts.Count > 0)
         {
-            files["script_report.txt"] = GeckScriptWriter.GenerateScriptsReport(result.Scripts, resolver, isMemoryDumpInput);
+            Write("script_report.txt", () => GeckScriptWriter.GenerateScriptsReport(result.Scripts, resolver, isMemoryDumpInput));
         }
 
         if (result.DialogueTree != null)
         {
-            files["dialogue_tree.txt"] =
-                GeckDialogueWriter.GenerateDialogueTreeReport(result.DialogueTree, resolver, result.Game);
+            Write("dialogue_tree.txt", () => GeckDialogueWriter.GenerateDialogueTreeReport(result.DialogueTree, resolver, result.Game));
         }
 
         // Items
         if (result.Weapons.Count > 0)
         {
-            files["weapons.csv"] = CsvItemWriter.GenerateWeaponsCsv(result.Weapons, resolver);
-            files["weapon_report.txt"] = GeckItemDetailWriter.GenerateWeaponReport(result.Weapons, resolver);
+            Write("weapons.csv", () => CsvItemWriter.GenerateWeaponsCsv(result.Weapons, resolver));
+            Write("weapon_report.txt", () => GeckItemDetailWriter.GenerateWeaponReport(result.Weapons, resolver));
         }
 
         if (result.Armor.Count > 0)
         {
-            files["armor.csv"] = CsvItemWriter.GenerateArmorCsv(result.Armor);
-            files["armor_report.txt"] = GeckItemWriter.GenerateArmorReport(result.Armor);
+            Write("armor.csv", () => CsvItemWriter.GenerateArmorCsv(result.Armor));
+            Write("armor_report.txt", () => GeckItemWriter.GenerateArmorReport(result.Armor));
         }
 
         if (result.Ammo.Count > 0)
         {
-            files["ammo.csv"] = CsvItemWriter.GenerateAmmoCsv(result.Ammo, resolver);
-            files["ammo_report.txt"] = GeckItemWriter.GenerateAmmoReport(result.Ammo, resolver);
+            Write("ammo.csv", () => CsvItemWriter.GenerateAmmoCsv(result.Ammo, resolver));
+            Write("ammo_report.txt", () => GeckItemWriter.GenerateAmmoReport(result.Ammo, resolver));
         }
 
         if (result.Consumables.Count > 0)
         {
-            files["consumables.csv"] = CsvItemWriter.GenerateConsumablesCsv(result.Consumables, resolver);
-            files["consumable_report.txt"] = GeckItemWriter.GenerateConsumablesReport(result.Consumables, resolver);
+            Write("consumables.csv", () => CsvItemWriter.GenerateConsumablesCsv(result.Consumables, resolver));
+            Write("consumable_report.txt", () => GeckItemWriter.GenerateConsumablesReport(result.Consumables, resolver));
         }
 
         if (result.MiscItems.Count > 0)
         {
-            files["misc_items.csv"] = CsvItemWriter.GenerateMiscItemsCsv(result.MiscItems);
-            files["misc_item_report.txt"] = GeckItemWriter.GenerateMiscItemsReport(result.MiscItems);
+            Write("misc_items.csv", () => CsvItemWriter.GenerateMiscItemsCsv(result.MiscItems));
+            Write("misc_item_report.txt", () => GeckItemWriter.GenerateMiscItemsReport(result.MiscItems));
         }
 
         if (result.Keys.Count > 0)
         {
-            files["keys.csv"] = CsvItemWriter.GenerateKeysCsv(result.Keys);
-            files["key_report.txt"] = GeckItemWriter.GenerateKeysReport(result.Keys);
+            Write("keys.csv", () => CsvItemWriter.GenerateKeysCsv(result.Keys));
+            Write("key_report.txt", () => GeckItemWriter.GenerateKeysReport(result.Keys));
         }
 
         if (result.Containers.Count > 0)
         {
-            files["containers.csv"] = CsvItemWriter.GenerateContainersCsv(result.Containers, resolver);
-            files["container_report.txt"] = GeckItemDetailWriter.GenerateContainerReport(result.Containers, resolver);
+            Write("containers.csv", () => CsvItemWriter.GenerateContainersCsv(result.Containers, resolver));
+            Write("container_report.txt", () => GeckItemDetailWriter.GenerateContainerReport(result.Containers, resolver));
         }
 
         // Abilities
         if (result.Perks.Count > 0)
         {
-            files["perks.csv"] = CsvMiscWriter.GeneratePerksCsv(result.Perks, resolver);
-            files["perk_report.txt"] = GeckEffectsWriter.GeneratePerksReport(result.Perks, resolver);
+            Write("perks.csv", () => CsvMiscWriter.GeneratePerksCsv(result.Perks, resolver));
+            Write("perk_report.txt", () => GeckEffectsWriter.GeneratePerksReport(result.Perks, resolver));
         }
 
         if (result.Spells.Count > 0)
         {
-            files["spells.csv"] = CsvMiscWriter.GenerateSpellsCsv(result.Spells, resolver);
-            files["spell_report.txt"] = GeckEffectsWriter.GenerateSpellsReport(result.Spells, resolver);
+            Write("spells.csv", () => CsvMiscWriter.GenerateSpellsCsv(result.Spells, resolver));
+            Write("spell_report.txt", () => GeckEffectsWriter.GenerateSpellsReport(result.Spells, resolver));
         }
 
         // World
         if (result.Cells.Count > 0)
         {
-            files["cells.csv"] = CsvMiscWriter.GenerateCellsCsv(result.Cells, resolver);
-            files["cell_report.txt"] = GeckWorldWriter.GenerateCellsReport(result.Cells, resolver);
+            Write("cells.csv", () => CsvMiscWriter.GenerateCellsCsv(result.Cells, resolver));
+            Write("cell_report.txt", () => GeckWorldWriter.GenerateCellsReport(result.Cells, resolver));
         }
 
         if (result.Worldspaces.Count > 0)
         {
-            files["worldspaces.csv"] = CsvMiscWriter.GenerateWorldspacesCsv(result.Worldspaces, resolver);
-            files["worldspace_report.txt"] = GeckWorldWriter.GenerateWorldspacesReport(result.Worldspaces, resolver);
+            Write("worldspaces.csv", () => CsvMiscWriter.GenerateWorldspacesCsv(result.Worldspaces, resolver));
+            Write("worldspace_report.txt", () => GeckWorldWriter.GenerateWorldspacesReport(result.Worldspaces, resolver));
         }
 
         if (result.RuntimeWorldspaceMaps.Count > 0)
         {
-            files["runtime_worldspace_cells.csv"] =
-                CsvMiscWriter.GenerateRuntimeWorldspaceCellsCsv(result.RuntimeWorldspaceMaps, resolver);
+            Write("runtime_worldspace_cells.csv", () => CsvMiscWriter.GenerateRuntimeWorldspaceCellsCsv(result.RuntimeWorldspaceMaps, resolver));
         }
 
         if (result.MapMarkers.Count > 0)
         {
-            files["map_markers.csv"] = CsvSupplementalWriter.GenerateMapMarkersCsv(result.MapMarkers, resolver);
-            files["map_marker_report.txt"] = GeckWorldWriter.GenerateMapMarkersReport(result.MapMarkers, resolver);
+            Write("map_markers.csv", () => CsvSupplementalWriter.GenerateMapMarkersCsv(result.MapMarkers, resolver));
+            Write("map_marker_report.txt", () => GeckWorldWriter.GenerateMapMarkersReport(result.MapMarkers, resolver));
         }
 
         // Persistent objects
         if (result.Cells.Any(c => c.PlacedObjects.Any(o => o.IsPersistent)))
         {
-            files["persistent_objects.csv"] =
-                CsvSupplementalWriter.GeneratePersistentObjectsCsv(result.Cells, resolver);
-            files["persistent_object_report.txt"] =
-                GeckWorldWriter.GeneratePersistentObjectsReport(result.Cells, resolver);
+            Write("persistent_objects.csv", () => CsvSupplementalWriter.GeneratePersistentObjectsCsv(result.Cells, resolver));
+            Write("persistent_object_report.txt", () => GeckWorldWriter.GeneratePersistentObjectsReport(result.Cells, resolver));
         }
 
         // Non-persistent objects — XESP-gated placements in the ESM, plus runtime refs
         // observed in DMPs (same PlacedReference model, IsPersistent == false).
         if (result.Cells.Any(c => c.PlacedObjects.Any(o => !o.IsPersistent)))
         {
-            files["non_persistent_objects.csv"] =
-                CsvSupplementalWriter.GenerateNonPersistentObjectsCsv(result.Cells, resolver);
-            files["non_persistent_object_report.txt"] =
-                GeckWorldWriter.GenerateNonPersistentObjectsReport(result.Cells, resolver);
+            Write("non_persistent_objects.csv", () => CsvSupplementalWriter.GenerateNonPersistentObjectsCsv(result.Cells, resolver));
+            Write("non_persistent_object_report.txt", () => GeckWorldWriter.GenerateNonPersistentObjectsReport(result.Cells, resolver));
         }
 
         if (result.LeveledLists.Count > 0)
         {
-            files["leveled_lists.csv"] = CsvSupplementalWriter.GenerateLeveledListsCsv(result.LeveledLists, resolver);
-            files["leveled_list_report.txt"] = GeckMiscWriter.GenerateLeveledListsReport(result.LeveledLists, resolver);
+            Write("leveled_lists.csv", () => CsvSupplementalWriter.GenerateLeveledListsCsv(result.LeveledLists, resolver));
+            Write("leveled_list_report.txt", () => GeckMiscWriter.GenerateLeveledListsReport(result.LeveledLists, resolver));
         }
 
         // Game Data
         if (result.GameSettings.Count > 0)
         {
-            files["gamesettings.csv"] = CsvMiscWriter.GenerateGameSettingsCsv(result.GameSettings);
-            files["gamesetting_report.txt"] = GeckMiscWriter.GenerateGameSettingsReport(result.GameSettings);
+            Write("gamesettings.csv", () => CsvMiscWriter.GenerateGameSettingsCsv(result.GameSettings));
+            Write("gamesetting_report.txt", () => GeckMiscWriter.GenerateGameSettingsReport(result.GameSettings));
         }
 
         if (result.Globals.Count > 0)
         {
-            files["globals.csv"] = CsvSupplementalWriter.GenerateGlobalsCsv(result.Globals);
-            files["global_report.txt"] = GeckMiscWriter.GenerateGlobalsReport(result.Globals);
+            Write("globals.csv", () => CsvSupplementalWriter.GenerateGlobalsCsv(result.Globals));
+            Write("global_report.txt", () => GeckMiscWriter.GenerateGlobalsReport(result.Globals));
         }
 
         if (result.Enchantments.Count > 0)
         {
-            files["enchantments.csv"] = CsvMiscWriter.GenerateEnchantmentsCsv(result.Enchantments, resolver);
-            files["enchantment_report.txt"] =
-                GeckEffectsWriter.GenerateEnchantmentsReport(result.Enchantments, resolver);
+            Write("enchantments.csv", () => CsvMiscWriter.GenerateEnchantmentsCsv(result.Enchantments, resolver));
+            Write("enchantment_report.txt", () => GeckEffectsWriter.GenerateEnchantmentsReport(result.Enchantments, resolver));
         }
 
         if (result.BaseEffects.Count > 0)
         {
-            files["base_effects.csv"] = CsvMiscWriter.GenerateBaseEffectsCsv(result.BaseEffects);
-            files["base_effect_report.txt"] = GeckEffectsWriter.GenerateBaseEffectsReport(result.BaseEffects, resolver);
+            Write("base_effects.csv", () => CsvMiscWriter.GenerateBaseEffectsCsv(result.BaseEffects));
+            Write("base_effect_report.txt", () => GeckEffectsWriter.GenerateBaseEffectsReport(result.BaseEffects, resolver));
         }
 
         if (result.WeaponMods.Count > 0)
         {
-            files["weapon_mods.csv"] = CsvItemWriter.GenerateWeaponModsCsv(result.WeaponMods);
-            files["weapon_mod_report.txt"] = GeckItemDetailWriter.GenerateWeaponModsReport(result.WeaponMods);
+            Write("weapon_mods.csv", () => CsvItemWriter.GenerateWeaponModsCsv(result.WeaponMods));
+            Write("weapon_mod_report.txt", () => GeckItemDetailWriter.GenerateWeaponModsReport(result.WeaponMods));
         }
 
         if (result.Recipes.Count > 0)
         {
-            files["recipes.csv"] = CsvItemWriter.GenerateRecipesCsv(result.Recipes, resolver);
-            files["recipe_report.txt"] = GeckItemDetailWriter.GenerateRecipesReport(result.Recipes, resolver);
+            Write("recipes.csv", () => CsvItemWriter.GenerateRecipesCsv(result.Recipes, resolver));
+            Write("recipe_report.txt", () => GeckItemDetailWriter.GenerateRecipesReport(result.Recipes, resolver));
         }
 
         if (result.Challenges.Count > 0)
         {
-            files["challenges.csv"] = CsvMiscWriter.GenerateChallengesCsv(result.Challenges, resolver);
-            files["challenge_report.txt"] = GeckFactionWriter.GenerateChallengesReport(result.Challenges, resolver);
+            Write("challenges.csv", () => CsvMiscWriter.GenerateChallengesCsv(result.Challenges, resolver));
+            Write("challenge_report.txt", () => GeckFactionWriter.GenerateChallengesReport(result.Challenges, resolver));
         }
 
         if (result.Reputations.Count > 0)
         {
-            files["reputations.csv"] = CsvSupplementalWriter.GenerateReputationsCsv(result.Reputations);
-            files["reputation_report.txt"] = GeckFactionWriter.GenerateReputationsReport(result.Reputations);
+            Write("reputations.csv", () => CsvSupplementalWriter.GenerateReputationsCsv(result.Reputations));
+            Write("reputation_report.txt", () => GeckFactionWriter.GenerateReputationsReport(result.Reputations));
         }
 
         if (result.Projectiles.Count > 0)
         {
-            files["projectiles.csv"] = CsvSupplementalWriter.GenerateProjectilesCsv(result.Projectiles);
-            files["projectile_report.txt"] =
-                GeckWorldObjectWriter.GenerateProjectilesReport(result.Projectiles, resolver);
+            Write("projectiles.csv", () => CsvSupplementalWriter.GenerateProjectilesCsv(result.Projectiles));
+            Write("projectile_report.txt", () => GeckWorldObjectWriter.GenerateProjectilesReport(result.Projectiles, resolver));
         }
 
         if (result.Sounds.Count > 0)
         {
-            files["sounds.csv"] = CsvSupplementalWriter.GenerateSoundsCsv(result.Sounds);
-            files["sound_report.txt"] = GeckWorldObjectWriter.GenerateSoundsReport(result.Sounds);
+            Write("sounds.csv", () => CsvSupplementalWriter.GenerateSoundsCsv(result.Sounds));
+            Write("sound_report.txt", () => GeckWorldObjectWriter.GenerateSoundsReport(result.Sounds));
         }
 
         if (result.Explosions.Count > 0)
         {
-            files["explosions.csv"] = CsvMiscWriter.GenerateExplosionsCsv(result.Explosions, resolver);
-            files["explosion_report.txt"] = GeckWorldObjectWriter.GenerateExplosionsReport(result.Explosions, resolver);
+            Write("explosions.csv", () => CsvMiscWriter.GenerateExplosionsCsv(result.Explosions, resolver));
+            Write("explosion_report.txt", () => GeckWorldObjectWriter.GenerateExplosionsReport(result.Explosions, resolver));
         }
 
         if (result.Messages.Count > 0)
         {
-            files["messages.csv"] = CsvSupplementalWriter.GenerateMessagesCsv(result.Messages, resolver);
-            files["message_report.txt"] = GeckDialogueWriter.GenerateMessagesReport(result.Messages, resolver, conditions);
+            Write("messages.csv", () => CsvSupplementalWriter.GenerateMessagesCsv(result.Messages, resolver));
+            Write("message_report.txt", () => GeckDialogueWriter.GenerateMessagesReport(result.Messages, resolver, conditions));
         }
 
         // World objects
         if (result.Doors.Count > 0)
         {
-            files["door_report.txt"] = GeckWorldObjectWriter.GenerateDoorsReport(result.Doors, resolver);
+            Write("door_report.txt", () => GeckWorldObjectWriter.GenerateDoorsReport(result.Doors, resolver));
         }
 
         if (result.Lights.Count > 0)
         {
-            files["light_report.txt"] = GeckWorldObjectWriter.GenerateLightsReport(result.Lights);
+            Write("light_report.txt", () => GeckWorldObjectWriter.GenerateLightsReport(result.Lights));
         }
 
         if (result.Furniture.Count > 0)
         {
-            files["furniture_report.txt"] = GeckWorldObjectWriter.GenerateFurnitureReport(result.Furniture, resolver);
+            Write("furniture_report.txt", () => GeckWorldObjectWriter.GenerateFurnitureReport(result.Furniture, resolver));
         }
 
         if (result.Activators.Count > 0)
         {
-            files["activator_report.txt"] = GeckWorldObjectWriter.GenerateActivatorsReport(result.Activators, resolver);
+            Write("activator_report.txt", () => GeckWorldObjectWriter.GenerateActivatorsReport(result.Activators, resolver));
         }
 
         if (result.Statics.Count > 0)
         {
-            files["static_report.txt"] = GeckWorldObjectWriter.GenerateStaticsReport(result.Statics);
+            Write("static_report.txt", () => GeckWorldObjectWriter.GenerateStaticsReport(result.Statics));
         }
 
         // Appearance
         if (result.Hair.Count > 0)
         {
-            files["hair_report.txt"] = GeckCreatureWriter.GenerateHairReport(result.Hair);
+            Write("hair_report.txt", () => GeckCreatureWriter.GenerateHairReport(result.Hair));
         }
 
         if (result.Eyes.Count > 0)
         {
-            files["eyes_report.txt"] = GeckCreatureWriter.GenerateEyesReport(result.Eyes);
+            Write("eyes_report.txt", () => GeckCreatureWriter.GenerateEyesReport(result.Eyes));
         }
 
         // Miscellaneous
         if (result.FormLists.Count > 0)
         {
-            files["formlist_report.txt"] = GeckMiscWriter.GenerateFormListsReport(result.FormLists, resolver);
+            Write("formlist_report.txt", () => GeckMiscWriter.GenerateFormListsReport(result.FormLists, resolver));
         }
 
         if (result.CombatStyles.Count > 0)
         {
-            files["combatstyle_report.txt"] = GeckMiscWriter.GenerateCombatStylesReport(result.CombatStyles);
+            Write("combatstyle_report.txt", () => GeckMiscWriter.GenerateCombatStylesReport(result.CombatStyles));
         }
 
         if (result.Classes.Count > 0)
         {
-            files["classes.csv"] = CsvActorWriter.GenerateClassesCsv(result.Classes);
-            files["class_report.txt"] = GeckActorWriter.GenerateClassesReport(result.Classes);
+            Write("classes.csv", () => CsvActorWriter.GenerateClassesCsv(result.Classes));
+            Write("class_report.txt", () => GeckActorWriter.GenerateClassesReport(result.Classes));
         }
 
         // Asset tree report
         if (sources.AssetStrings is { Count: > 0 })
         {
-            files["assets.txt"] = GeckMiscWriter.GenerateAssetListReport(sources.AssetStrings);
+            Write("assets.txt", () => GeckMiscWriter.GenerateAssetListReport(sources.AssetStrings));
         }
 
         // Asset CSV
         if (result.ModelPathIndex.Count > 0 || sources.AssetStrings is { Count: > 0 })
         {
-            files["assets.csv"] = CsvSupplementalWriter.GenerateEnrichedAssetsCsv(result, sources.AssetStrings);
+            Write("assets.csv", () => CsvSupplementalWriter.GenerateEnrichedAssetsCsv(result, sources.AssetStrings));
         }
 
         // Runtime EditorIDs report
         if (sources.RuntimeEditorIds is { Count: > 0 })
         {
-            files["runtime_editorids.csv"] = GeckMiscWriter.GenerateRuntimeEditorIdsReport(sources.RuntimeEditorIds);
+            Write("runtime_editorids.csv", () => GeckMiscWriter.GenerateRuntimeEditorIdsReport(sources.RuntimeEditorIds));
         }
 
         if (sources.StringOwnership != null)
         {
-            files["string_ownership_summary.txt"] =
-                GeckMiscWriter.GenerateStringOwnershipSummaryReport(sources.StringOwnership);
+            Write("string_ownership_summary.txt", () => GeckMiscWriter.GenerateStringOwnershipSummaryReport(sources.StringOwnership));
 
-            foreach (var (filename, content) in CsvSupplementalWriter.GenerateStringOwnershipCsvs(
-                         sources.StringOwnership))
-            {
-                files[filename] = content;
-            }
+            CsvSupplementalWriter.WriteStringOwnershipCsvs(sources.StringOwnership, starting, save);
         }
-
-        return files;
     }
 
     /// <summary>
