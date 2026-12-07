@@ -47,8 +47,8 @@ public sealed class ViewerDetailSettingsStoreTests : IDisposable
     private static readonly string[] _mergedModelsChangedRows = ["MergedModels"];
     private static readonly string[] _outOfRangeWarnings =
     [
-        "[Performance] Viewer.Detail.DrawDistance = '1000' is outside 4 to 200 cells; 200 applies",
-        "[Performance] Viewer.Detail.LodDistance = '2' is outside 4 to 200 cells; 4 applies"
+        "[Performance] Viewer.Detail.DrawDistance = '1000' is outside 1 to 200 cells; 200 applies",
+        "[Performance] Viewer.Detail.LodDistance = '0.5' is outside 1 to 200 cells; 1 applies"
     ];
 
     /// <summary>The warnings of <see cref="GroundDetailNumbers_AreOnlyTheFourCellCounts" />, in order.</summary>
@@ -799,7 +799,7 @@ public sealed class ViewerDetailSettingsStoreTests : IDisposable
     {
         Assert.Equal(DetailValue.Best, ParseStored((DrawDistanceKey, "never")).DrawDistance);
         Assert.Equal(
-            "[Performance] Viewer.Detail.DrawDistance = 'never' is not 'low', 'best' or a number of cells from 4 to " +
+            "[Performance] Viewer.Detail.DrawDistance = 'never' is not 'low', 'best' or a number of cells from 1 to " +
             "200; the default 'best' applies",
             Assert.Single(_warnings));
     }
@@ -809,7 +809,7 @@ public sealed class ViewerDetailSettingsStoreTests : IDisposable
     ///     quoting it: another case, a leading space, an exponent, a sign, letters, a preset word Draw distance has no
     ///     value for (medium), NaN and an infinity, white space before or after digits, and a group separator.
     ///     Catches words compared ignoring case or trimmed (a second rule in one store), an exponent or a sign accepted
-    ///     (1e3 read as 200 cells, -5 as 4), NaN or an infinity stored, a number style with AllowLeadingWhite or
+    ///     (1e3 read as 200 cells, -5 as 1), NaN or an infinity stored, a number style with AllowLeadingWhite or
     ///     AllowTrailingWhite (' 40' and '40 ' read silently as 40 cells: numbers trimmed), and one with
     ///     AllowThousands ('1,000' read as 1000 and clamped to 200 with the 'outside' warning instead of this one).
     /// </summary>
@@ -831,13 +831,13 @@ public sealed class ViewerDetailSettingsStoreTests : IDisposable
         Assert.Equal(DetailValue.Best, ParseStored((DrawDistanceKey, stored)).DrawDistance);
         Assert.Equal(
             "[Performance] Viewer.Detail.DrawDistance = '" + stored + "' is not 'low', 'best' or a number of cells " +
-            "from 4 to 200; the default 'best' applies",
+            "from 1 to 200; the default 'best' applies",
             Assert.Single(_warnings));
     }
 
     /// <summary>
-    ///     T28: a number outside 4 to 200 cells is put to the nearer end with one warning (1000 gives 200, a LOD
-    ///     distance of 2 gives 4), and the number is rounded to two decimals BEFORE the range is checked, so 200.004 is
+    ///     T28: a number outside 1 to 200 cells is put to the nearer end with one warning (1000 gives 200, a LOD
+    ///     distance of 0.5 gives 1), and the number is rounded to two decimals BEFORE the range is checked, so 200.004 is
     ///     200 with no warning. Catches a clamp before the rounding (200.004 would warn), an out-of-range number taken
     ///     as given, and an out-of-range number read as the default.
     /// </summary>
@@ -845,7 +845,8 @@ public sealed class ViewerDetailSettingsStoreTests : IDisposable
     public void NumbersOutsideTheRange_AreClampedWithOneWarning()
     {
         Assert.Equal(DetailValue.Of(200f), ParseStored((DrawDistanceKey, "1000")).DrawDistance);
-        Assert.Equal(DetailValue.Of(4f), ParseStored((LodDistanceKey, "2")).LodDistance);
+        Assert.Equal(DetailValue.Of(1f), ParseStored((LodDistanceKey, "0.5")).LodDistance);
+        Assert.Equal(DetailValue.Of(2f), ParseStored((LodDistanceKey, "2")).LodDistance);
         Assert.Equal(DetailValue.Of(200f), ParseStored((DrawDistanceKey, "200.004")).DrawDistance);
 
         Assert.Equal(
@@ -862,7 +863,7 @@ public sealed class ViewerDetailSettingsStoreTests : IDisposable
     {
         Assert.Equal(DetailValue.Game, ParseStored((LodDistanceKey, "best")).LodDistance);
         Assert.Equal(
-            "[Performance] Viewer.Detail.LodDistance = 'best' is not 'game', 'never' or a number of cells from 4 to " +
+            "[Performance] Viewer.Detail.LodDistance = 'best' is not 'game', 'never' or a number of cells from 1 to " +
             "200; the default 'game' applies",
             Assert.Single(_warnings));
     }
@@ -953,9 +954,9 @@ public sealed class ViewerDetailSettingsStoreTests : IDisposable
         Assert.Equal(
             new[]
             {
-                "[Performance] Viewer.Detail.DrawDistance = 'never' is not 'low', 'best' or a number of cells from 4 " +
+                "[Performance] Viewer.Detail.DrawDistance = 'never' is not 'low', 'best' or a number of cells from 1 " +
                 "to 200; the default 'best' applies",
-                "[Performance] Viewer.Detail.LodDistance = 'best' is not 'game', 'never' or a number of cells from 4 " +
+                "[Performance] Viewer.Detail.LodDistance = 'best' is not 'game', 'never' or a number of cells from 1 " +
                 "to 200; the default 'game' applies",
                 "[Performance] Viewer.Detail.CellLods = 'maybe' is not 'on' or 'off'; the default 'on' applies"
             },
@@ -1028,7 +1029,7 @@ public sealed class ViewerDetailSettingsStoreTests : IDisposable
         var store = CreateStore();
         await store.LoadAsync();
         Assert.Equal(
-            "[Performance] Viewer.Detail.LodDistance = '1000' is outside 4 to 200 cells; 200 applies",
+            "[Performance] Viewer.Detail.LodDistance = '1000' is outside 1 to 200 cells; 200 applies",
             Assert.Single(_warnings));
 
         Assert.True(await store.SelectPresetAsync(DetailPreset.Quality));

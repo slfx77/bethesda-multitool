@@ -214,7 +214,7 @@ public sealed class SelectedReferenceVisibilitySourceContractTests
         var bind = SourceContract.Extract(
             host,
             "private unsafe int BindPlacedLights(",
-            "private void ApplyFramePlacedLightCap");
+            "private unsafe void BindPlacedLightTiles(");
         Assert.Contains(
             "PlacedLightsEnvEnabled && _placedLightsEnabled && lightingEnabled",
             bind,

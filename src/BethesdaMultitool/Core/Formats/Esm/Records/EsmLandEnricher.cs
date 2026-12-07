@@ -311,7 +311,7 @@ internal static class EsmLandEnricher
     ///     <see cref="CellRecord" />s instead of the converter pipeline's raw record index.
     ///     Grid-keyed (<c>(worldspace, gridX, gridY)</c>), so it also reaches dump cells whose
     ///     FormIDs diverged from the master (the FormID-keyed load-order cell merge cannot), and
-    ///     per-category via <see cref="LandVisualData.MergeForEmission" /> (a dump cell that kept
+    ///     per-category via <see cref="LandVisualData.FillMissingForPreview" /> (a dump cell that kept
     ///     its texture layers but lost VCLR still gains the master's colors — the whole-object
     ///     <c>override ?? base</c> merge cannot). Unlike the converter-shaped overload it also
     ///     fills the terrain GEOMETRY hole: a cell with neither <see cref="CellRecord.Heightmap" />
@@ -461,30 +461,20 @@ internal static class EsmLandEnricher
             return null;
         }
 
-        // Fast path: a cell with geometry plus every visual category from an AUTHORED source
-        // gains nothing from the master — skip the merge so complete cells keep reference
-        // identity and no lazy (BTD-backed) layer list gets force-materialized for nothing.
-        // Runtime-stamped layers must NOT take this exit (the master's authored set outranks
-        // them, per the 2026-08-31 ruling). VtexTextureFormIds is ignored here: it is
-        // Morrowind/BTD-only and no dump-capable game authors it.
+        // This viewer only fills gaps. A complete capture also skips materializing any lazy layers.
         var visual = cell.LandVisualData;
         if (cell.Heightmap is not null
             && visual is
             {
                 HasVertexColors: true, HasVertexNormals: true, HasTextureIndices: true, HasTextureLayers: true
-            }
-            && (visual.TextureLayersSource != VisualDataSource.None
-                ? visual.TextureLayersSource
-                : visual.Source) is VisualDataSource.Dmp or VisualDataSource.MasterEsm)
+            })
         {
             return null;
         }
 
-        // Per-category visual fill: the dump wins every field it has (MergeForEmission), and
-        // master layers outrank Runtime-captured ones per the 2026-08-31 authored-source ruling.
         var mergedVisual = master.Visual is null
             ? cell.LandVisualData
-            : LandVisualData.MergeForEmission(cell.LandVisualData, null, master.Visual)
+            : LandVisualData.FillMissingForPreview(visual, master.Visual)
               ?? cell.LandVisualData;
 
         // Geometry fill only when the cell has no height source at all — the 3D decode reads

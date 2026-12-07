@@ -1,4 +1,6 @@
 using System.Numerics;
+using BethesdaMultitool.Core.Formats.Esm.Models;
+using BethesdaMultitool.Core.Formats.Nif.Rendering.Scene;
 using BethesdaMultitool.Core.Formats.Nif.Rendering;
 using BethesdaMultitool.Core.Formats.Nif.Rendering.Camera;
 using BethesdaMultitool.Core.Formats.Nif.Rendering.Export;
@@ -142,7 +144,8 @@ public sealed partial class WorldView3DControl
         // Pivot around the ground at screen-centre: re-seat the focus onto the terrain first (image-
         // preserving, so no jump) so rotation orbits the point the user is actually looking at. With pan
         // now seating too, the focus is already grounded here — this is just insurance.
-        SeatFocusAlongView();
+        _lastInteriorPivot = null;
+        AnchorRotationAtViewCenter();
         _azimuthDeg = OrthoViewProjBuilder.SnapAzimuth(_azimuthDeg, _projectionMode, direction);
     }
 
@@ -155,8 +158,48 @@ public sealed partial class WorldView3DControl
         if (!ProjectionActive) return;
         // Pivot around the ground at screen-centre (see StepAzimuth) — image-preserving re-seat, so the
         // free spin doesn't jump even right after a pan.
-        SeatFocusAlongView();
+        AnchorRotationAtViewCenter();
         _azimuthDeg = NormalizeAzimuth(_azimuthDeg + (pixelDeltaX * AzimuthDragSensitivityDeg));
+    }
+
+    private Vector3? _lastInteriorPivot;
+    private int _lastPivotScene;
+
+    private void AnchorRotationAtViewCenter()
+    {
+        if (_selectedInterior is not { } cell || _data is null)
+        {
+            SeatFocusAlongView();
+            return;
+        }
+        if (_lastPivotScene == _sceneSelectionGeneration && _lastInteriorPivot == _projectionFocus) return;
+
+        // A room has no heightfield. Intersect the centre ray with resident collision geometry
+        // once per pivot. Sliding the focus along that ray preserves the current screen centre.
+        var elevation = OrthoViewProjBuilder.ElevationDegFor(_projectionMode);
+        var eye = OrthoViewProjBuilder.EyePosition(_projectionFocus, _azimuthDeg, elevation);
+        var direction = -OrthoViewProjBuilder.EyeDirection(_azimuthDeg, elevation);
+        var nearest = float.PositiveInfinity;
+        foreach (var placement in cell.PlacedObjects)
+        {
+            if (string.IsNullOrEmpty(placement.ModelPath)) continue;
+            var category = _data.CategoryIndex.GetValueOrDefault(placement.BaseFormId, PlacedObjectCategory.Unknown);
+            if (_hiddenCategories.Contains(category) ||
+                !_referenceEnabledOverrides.IsVisible(placement.FormId,
+                    placement.IsInitiallyDisabled || _data.XespDisabledRefs.Contains(placement.FormId), _showDisabled))
+                continue;
+            var mesh = _referenceMeshCache12?.ResolveCollisionMesh(placement.ModelPath, category).Mesh;
+            if (mesh is null) continue;
+            var transform = PlacedReferenceTransform.ComposeWorldMatrix(placement.X, placement.Y, placement.Z,
+                placement.RotX, placement.RotY, placement.RotZ, placement.Scale);
+            if (Matrix4x4.Invert(transform, out var inverse) &&
+                mesh.RaycastNearest(Vector3.Transform(eye, inverse), Vector3.TransformNormal(direction, inverse), out var t)
+                && t >= 0 && t < nearest)
+                nearest = t;
+        }
+        if (float.IsFinite(nearest)) _projectionFocus = eye + direction * nearest;
+        _lastPivotScene = _sceneSelectionGeneration;
+        _lastInteriorPivot = _projectionFocus;
     }
 
     private static float NormalizeAzimuth(float deg)
@@ -166,54 +209,16 @@ public sealed partial class WorldView3DControl
     }
 
     /// <summary>
-    ///     Seeds the ortho focus from the perspective camera: intersects the camera's forward ray with
-    ///     the world Z=0 plane (falling back to the point straight below the camera when it's looking
-    ///     level), and frames the ortho extent to the current streaming radius.
+    ///     Seeds the ortho focus from the visible area in the perspective camera and frames the
+    ///     extent to the current streaming radius.
     /// </summary>
     private void InitProjectionFocusFromCamera()
     {
-        var pos = _camera.Position;
-        var fwd = _camera.Forward;
-        Vector3 focus;
-        if (MathF.Abs(fwd.Z) > 1e-3f)
-        {
-            var t = -pos.Z / fwd.Z; // distance along the ray to Z=0
-            focus = t > 0f ? pos + (fwd * t) : new Vector3(pos.X, pos.Y, 0f);
-        }
-        else
-        {
-            focus = new Vector3(pos.X, pos.Y, 0f);
-        }
-
-        _projectionFocus = focus;
-        SeatFocusOnGround();
+        _projectionFocus = PerspectiveViewCenter();
         // Frame ~ the streaming radius, but cap so a large render distance doesn't open with the whole
         // worldspace loading at once. Clamp into the wheel-zoom range.
         _orthoHalfHeight = Math.Clamp(
             MathF.Min(_renderDistance * 0.5f, 12f * _cellSize), MinOrthoHalfHeight, MaxOrthoHalfHeight);
-    }
-
-    /// <summary>
-    ///     Seats the ortho focus ON the terrain at its current XY (the focus Z = the sampled ground
-    ///     height). CRITICAL for the tilted (iso/tri) modes: a focus Z that misses the real ground height
-    ///     by ΔZ shifts the ENTIRE visible scene down-range by ΔZ / tan(elevation) — the focus point
-    ///     (always rendered at screen centre) then floats above/below the ground the user actually sees,
-    ///     so (a) rotation appears to pivot off-centre and (b) on zoom-in the visible ground slides out of
-    ///     the focus-centred cull cylinder, blanking the screen from a corner inward. (Top-down is immune:
-    ///     tan(90°) = ∞ ⇒ zero shift — which is exactly why the bug was iso/tri-only.) Seeding the focus on
-    ///     the Z=0 plane left ΔZ = the whole Mojave terrain height. Pure terrain height (no object raycast:
-    ///     that needs an eye Z the ortho camera doesn't have); leaves Z unchanged when the cell under the
-    ///     new XY hasn't streamed in, rather than snapping to an unknown ground.
-    /// </summary>
-    private void SeatFocusOnGround()
-    {
-        if (_cellGridLookup is null) return;
-        if (TerrainHeightSampler.Sample(
-                _cellGridLookup, _projectionFocus.X, _projectionFocus.Y, _data?.RenderCache, _cellSize)
-            is { } groundZ)
-        {
-            _projectionFocus.Z = groundZ;
-        }
     }
 
     /// <summary>
@@ -225,11 +230,6 @@ public sealed partial class WorldView3DControl
     ///     from a corner (the focus-centred cull cylinder was off the parallax-shifted ground) and
     ///     rotate-after-pan "resnapping" (pan left the focus off the ground, so rotate's straight-up
     ///     re-seat shifted the image). Top-down is unaffected — tan(90°)=∞ ⇒ no parallax to correct.
-    ///     <para>
-    ///         A straight-up Z re-seat (<see cref="SeatFocusOnGround" />) is kept only for first entry,
-    ///         where there is no prior image to preserve and keeping focus.XY exactly on the framed point
-    ///         is preferable.
-    ///     </para>
     /// </summary>
     private void SeatFocusAlongView()
     {

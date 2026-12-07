@@ -72,7 +72,6 @@ public sealed partial class WorldView3DSettingsPanel : UserControl
     internal void ApplyDependencyState(bool lighting, bool terrain, bool meshes)
     {
         Lighting.ShadowsControlEnabled = lighting;
-        PlacedLightsToggle.IsEnabled = lighting;
         TerrainTexturesToggle.IsEnabled = terrain;
         VertexColorsToggle.IsEnabled = terrain;
 

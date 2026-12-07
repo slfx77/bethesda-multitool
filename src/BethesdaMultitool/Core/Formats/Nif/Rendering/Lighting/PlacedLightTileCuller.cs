@@ -155,48 +155,26 @@ internal static class PlacedLightTileCuller
                 : float.PositiveInfinity;
         }
 
-        masks.Clear();
-        for (var tileY = 0; tileY < tileCountY; tileY++)
+        // Left/right planes depend only on the column, top/bottom only on the row.
+        // Keep column masks in the first output row until processing that row last.
+        for (var x = 0; x < tileCountX; x++)
         {
-            for (var tileX = 0; tileX < tileCountX; tileX++)
-            {
-                var crop = BuildTileCrop(
-                    tileX, tileY, viewportWidth, viewportHeight);
-                var tileViewProjection = viewProjection * crop;
-                if (!IsFinite(tileViewProjection))
-                {
-                    return FillFallback(
-                        masks, tileCountX, tileCountY, lights.Length, activeMask,
-                        PlacedLightTileCullFallbackReason.DegenerateTileFrustum);
-                }
-
-                var frustum = Frustum.FromViewProjection(tileViewProjection);
-                if (!IsValidSidePlane(frustum.Left) || !IsValidSidePlane(frustum.Right) ||
-                    !IsValidSidePlane(frustum.Bottom) || !IsValidSidePlane(frustum.Top))
-                {
-                    return FillFallback(
-                        masks, tileCountX, tileCountY, lights.Length, activeMask,
-                        PlacedLightTileCullFallbackReason.DegenerateTileFrustum);
-                }
-
-                ulong mask = 0;
-                for (var lightIndex = 0; lightIndex < lights.Length; lightIndex++)
-                {
-                    var radius = radii[lightIndex];
-                    if (radius <= 0f)
-                    {
-                        continue;
-                    }
-
-                    var center = centers[lightIndex];
-                    if (IntersectsSidePlanes(frustum, center, radius))
-                    {
-                        mask |= 1UL << lightIndex;
-                    }
-                }
-
-                masks[tileY * tileCountX + tileX] = mask;
-            }
+            var matrix = viewProjection * BuildTileCrop(x, 0, viewportWidth, viewportHeight);
+            var frustum = Frustum.FromViewProjection(matrix);
+            if (!IsFinite(matrix) || !IsValidSidePlane(frustum.Left) || !IsValidSidePlane(frustum.Right))
+                return FillFallback(masks, tileCountX, tileCountY, lights.Length, activeMask,
+                    PlacedLightTileCullFallbackReason.DegenerateTileFrustum);
+            masks[x] = MaskBetweenPlanes(frustum.Left, frustum.Right, centers, radii[..lights.Length]);
+        }
+        for (var y = tileCountY - 1; y >= 0; y--)
+        {
+            var matrix = viewProjection * BuildTileCrop(0, y, viewportWidth, viewportHeight);
+            var frustum = Frustum.FromViewProjection(matrix);
+            if (!IsFinite(matrix) || !IsValidSidePlane(frustum.Top) || !IsValidSidePlane(frustum.Bottom))
+                return FillFallback(masks, tileCountX, tileCountY, lights.Length, activeMask,
+                    PlacedLightTileCullFallbackReason.DegenerateTileFrustum);
+            var rowMask = MaskBetweenPlanes(frustum.Bottom, frustum.Top, centers, radii[..lights.Length]);
+            for (var x = 0; x < tileCountX; x++) masks[y * tileCountX + x] = masks[x] & rowMask;
         }
 
         return new PlacedLightTileCullResult(
@@ -213,6 +191,62 @@ internal static class PlacedLightTileCuller
     {
         masks.Fill(activeMask);
         return new PlacedLightTileCullResult(tileCountX, tileCountY, lightCount, reason);
+    }
+
+    /// <summary>Builds page-major masks for a large light set by projecting each emitter's enclosing box.</summary>
+    internal static (int X, int Y) BuildPages(Matrix4x4 matrix, int width, int height, Vector3 origin,
+        ReadOnlySpan<PlacedLight> lights, Span<ulong> masks)
+    {
+        TryResolveTileDimensions(width, height, out var columns, out var rows);
+        var tiles = checked(columns * rows);
+        var pages = (lights.Length + MaxLights - 1) / MaxLights;
+        masks = masks[..checked(tiles * pages)];
+        masks.Clear();
+        for (var i = 0; i < lights.Length; i++)
+        {
+            var center = lights[i].Position - origin;
+            var radius = lights[i].Radius;
+            var min = new Vector2(float.PositiveInfinity);
+            var max = new Vector2(float.NegativeInfinity);
+            var crossesEye = false;
+            var entirelyBehindEye = true;
+            for (var corner = 0; corner < 8; corner++)
+            {
+                var offset = new Vector3((corner & 1) == 0 ? -radius : radius,
+                    (corner & 2) == 0 ? -radius : radius, (corner & 4) == 0 ? -radius : radius);
+                var clip = Vector4.Transform(new Vector4(center + offset, 1), matrix);
+                if (!float.IsFinite(clip.X) || !float.IsFinite(clip.Y) || !float.IsFinite(clip.W))
+                {
+                    entirelyBehindEye = false;
+                    crossesEye = true;
+                    break;
+                }
+                if (clip.W > 0f) entirelyBehindEye = false;
+                if (clip.W <= 1e-5f)
+                {
+                    crossesEye = true;
+                    continue;
+                }
+                var ndc = new Vector2(clip.X, -clip.Y) / clip.W;
+                min = Vector2.Min(min, ndc);
+                max = Vector2.Max(max, ndc);
+            }
+            if (entirelyBehindEye) continue;
+            // A box reaching the eye plane has no finite projected bounds. Keep it in every tile.
+            if (crossesEye) { min = -Vector2.One; max = Vector2.One; }
+            if (min.X > 1f || min.Y > 1f || max.X < -1f || max.Y < -1f) continue;
+            int Tile(float ndc, int pixels, int total) =>
+                Math.Clamp((int)((Math.Clamp(ndc, -1f, 1f) * 0.5f + 0.5f) * pixels / TileSizePixels), 0, total - 1);
+            var left = Tile(min.X, width, columns);
+            var right = Tile(max.X, width, columns);
+            var top = Tile(min.Y, height, rows);
+            var bottom = Tile(max.Y, height, rows);
+            var pageStart = i / MaxLights * tiles;
+            var bit = 1UL << (i % MaxLights);
+            for (var y = top; y <= bottom; y++)
+                for (var x = left; x <= right; x++) masks[pageStart + y * columns + x] |= bit;
+        }
+        return (columns, rows);
     }
 
     private static bool TryResolveTileDimensions(
@@ -274,12 +308,15 @@ internal static class PlacedLightTileCuller
             (float)translateX, (float)translateY, 0f, 1f);
     }
 
-    private static bool IntersectsSidePlanes(Frustum frustum, Vector3 center, float radius)
+    private static ulong MaskBetweenPlanes(Plane first, Plane second, ReadOnlySpan<Vector3> centers, ReadOnlySpan<float> radii)
     {
-        return IntersectsPlane(frustum.Left, center, radius) &&
-               IntersectsPlane(frustum.Right, center, radius) &&
-               IntersectsPlane(frustum.Bottom, center, radius) &&
-               IntersectsPlane(frustum.Top, center, radius);
+        ulong mask = 0;
+        for (var i = 0; i < radii.Length; i++)
+        {
+            if (radii[i] > 0f && IntersectsPlane(first, centers[i], radii[i]) && IntersectsPlane(second, centers[i], radii[i]))
+                mask |= 1UL << i;
+        }
+        return mask;
     }
 
     private static bool IntersectsPlane(Plane plane, Vector3 center, float radius)

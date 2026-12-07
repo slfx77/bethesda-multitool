@@ -26,8 +26,10 @@ public sealed class WorldPanelRailStateTests
     [Fact]
     public void The_open_sections_icon_again_collapses()
     {
-        Assert.Equal(3, Enum.GetValues<WorldPanelSection>().Length);
-        foreach (var section in Enum.GetValues<WorldPanelSection>())
+        var sections = Enum.GetValues<WorldPanelSection>();
+        Assert.Equal([WorldPanelSection.Settings, WorldPanelSection.Performance, WorldPanelSection.Inspection,
+            WorldPanelSection.Export], sections);
+        foreach (var section in sections)
         {
             var state = new WorldPanelRailState();
             if (!state.IsShowing(section))
@@ -168,7 +170,7 @@ public sealed class WorldPanelRailStateTests
     {
         var state = new WorldPanelRailState();
 
-        Assert.Throws<ArgumentOutOfRangeException>(() => state.Activate((WorldPanelSection)3));
+        Assert.Throws<ArgumentOutOfRangeException>(() => state.Activate((WorldPanelSection)4));
         Assert.Throws<ArgumentOutOfRangeException>(() => state.Reveal((WorldPanelSection)(-1)));
 
         Assert.False(state.IsCollapsed);

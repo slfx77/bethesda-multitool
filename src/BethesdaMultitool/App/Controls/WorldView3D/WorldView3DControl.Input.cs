@@ -61,7 +61,7 @@ public sealed partial class WorldView3DControl
         // Esc clears the current selection (no InspectObject fired; nothing to inspect).
         if (e.Key == VirtualKey.Escape)
         {
-            ClearSelection3D();
+            DeselectPickedObject();
             e.Handled = true;
             return;
         }
@@ -121,6 +121,7 @@ public sealed partial class WorldView3DControl
             return;
         }
 
+        if (e.Key == VirtualKey.F1) return; // Let the window open the shortcuts dialog.
         _controller.OnKeyDown(e.Key);
         e.Handled = true;
     }
@@ -186,6 +187,7 @@ public sealed partial class WorldView3DControl
 
     private void OnRenderPanelKeyUp(object sender, KeyRoutedEventArgs e)
     {
+        if (e.Key == VirtualKey.F1) return;
         _toggleKeysDown.Remove(e.Key);
         _controller.OnKeyUp(e.Key);
         e.Handled = true;
@@ -206,6 +208,8 @@ public sealed partial class WorldView3DControl
 
         if (props.IsLeftButtonPressed)
         {
+            // Recheck the surface under the centre for each gesture as interior models stream in.
+            _lastInteriorPivot = null;
             _mouseDragActive = RenderPanel.CapturePointer(e.Pointer);
             _previousPointerPosition = pos;
             _pointerPressPosition = pos;
@@ -294,10 +298,12 @@ public sealed partial class WorldView3DControl
     /// </summary>
     private void TryPickObject(Vector2 screen)
     {
-        // Meshes is the parent visibility switch for placed references. Keep the current selection
-        // latent while it is off, but do not let a click or walk-mode E select an object that the
-        // live view is deliberately not drawing.
-        if (!_showReferences || _data is null || _spatialIndex is null) return;
+        if (_data is null || _spatialIndex is null) return;
+        if (!_showReferences)
+        {
+            DeselectPickedObject();
+            return;
+        }
         var width = (float)RenderPanel.ActualWidth;
         var height = (float)RenderPanel.ActualHeight;
         if (width <= 0f || height <= 0f) return;
@@ -478,7 +484,11 @@ public sealed partial class WorldView3DControl
         // under the ray — everyday picking keeps its precision, but overspilling meshes still select.
         if (_pickHitScratch.Count == 0)
         {
-            if (_pickSphereFallbackScratch.Count == 0) return; // empty space → keep current selection
+            if (_pickSphereFallbackScratch.Count == 0)
+            {
+                DeselectPickedObject();
+                return;
+            }
             _pickHitScratch.AddRange(_pickSphereFallbackScratch);
         }
 
@@ -626,6 +636,12 @@ public sealed partial class WorldView3DControl
     }
 
     /// <summary>Clears the 3D selection + its outline. Called on Esc, worldspace switch, and reload.</summary>
+    private void DeselectPickedObject()
+    {
+        ClearSelection3D();
+        InspectionContextChanged?.Invoke(this, EventArgs.Empty);
+    }
+
     private void ClearSelection3D()
     {
         _selectedReference = null;

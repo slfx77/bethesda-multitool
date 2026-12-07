@@ -47,10 +47,19 @@ internal static class NifControllerSequenceTrackCollector
 
     private const uint OblivionBsVersion = 11;
 
+    /// <summary>Leaves the activation-driven parts of New Vegas casino machines at rest in Maps.</summary>
+    internal static NifMeshAnimation? CollectWorldIdle(byte[] data, NifInfo nif, string normalizedPath)
+    {
+        var slotMachine = normalizedPath.StartsWith(@"meshes\clutter\casino\slot_machine", StringComparison.OrdinalIgnoreCase)
+            || normalizedPath.Equals(@"meshes\clutter\casino\ultra_slotmachine05.nif", StringComparison.OrdinalIgnoreCase);
+        return Collect(data, nif, keepSlotMechanismAtRest: slotMachine);
+    }
+
     internal static NifMeshAnimation? Collect(
         byte[] data,
         NifInfo nif,
-        bool preserveFileRootTransformAndTrack = false)
+        bool preserveFileRootTransformAndTrack = false,
+        bool keepSlotMechanismAtRest = false)
     {
         var modern = nif.BinaryVersion == NifVersions.Gamebryo202007 && nif.BsVersion != 0;
         var oblivion = IsOblivionPaletteSequenceStream(nif);
@@ -146,6 +155,10 @@ internal static class NifControllerSequenceTrackCollector
             }
 
             var nodeName = nif.Strings[nodeNameIndex];
+            if (keepSlotMechanismAtRest &&
+                (nodeName.Equals("Handle", StringComparison.OrdinalIgnoreCase) ||
+                 nodeName.StartsWith("Reel", StringComparison.OrdinalIgnoreCase)))
+                continue;
             if (accumRoot is not null &&
                 (string.Equals(nodeName, accumRoot, StringComparison.OrdinalIgnoreCase) ||
                  string.Equals(nodeName, accumRoot + " NonAccum", StringComparison.OrdinalIgnoreCase)))

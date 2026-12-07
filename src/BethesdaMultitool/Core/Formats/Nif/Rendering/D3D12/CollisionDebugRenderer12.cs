@@ -72,6 +72,10 @@ internal sealed class CollisionDebugRenderer12 : IDisposable
     private BethesdaGame _game;
     private bool _showDisabled;
     private bool _disposed;
+    private GatherState? _lastGather;
+
+    private readonly record struct GatherState(VisibilityCylinder Cylinder, Vector3 RenderOrigin,
+        ReferenceVisibilityKey Visibility, Scene.DayNightRefStateStore? DayNight, IReadOnlyCollection<uint>? Xesp);
 
     /// <summary>Spatial index for the loaded worldspace; set via <see cref="LoadData" />.</summary>
     public global::BethesdaMultitool.Core.WorldData.WorldSpatialIndex? SpatialIndex { get; private set; }
@@ -244,6 +248,10 @@ internal sealed class CollisionDebugRenderer12 : IDisposable
         BethesdaGame game = BethesdaGame.Unknown)
     {
         _geometryCache.Invalidate();
+        _lastGather = null;
+        _candidateScratch.Clear();
+        _visibleCellScratch.Clear();
+        _instanceScratch.Clear();
         SpatialIndex = spatialIndex;
         _categoryIndex = categoryIndex;
         _game = game;
@@ -273,8 +281,67 @@ internal sealed class CollisionDebugRenderer12 : IDisposable
             _geometryCache.Invalidate();
         }
 
+        // A turn changes the view matrix, but the admitted references, their model transforms
+        // and nearest-first order depend only on position, draw distance and visibility.
+        var state = new GatherState(cylinder, renderOrigin,
+            ReferenceVisibilityKey.Capture(_enabledOverrides, hiddenCategories ?? Array.Empty<PlacedObjectCategory>(),
+                _showDisabled, showGrass: true, showMarkers: false, showImposters: false, dayNightStates: DayNightStates),
+            DayNightStates, _xespDisabledRefs);
+        var reuseOrder = _lastGather == state;
+        if (!reuseOrder)
+        {
+            _lastGather = null;
+            GatherCandidates(SpatialIndex, cylinder, renderOrigin, hiddenCategories);
+        }
+
+        _priorityResolver.Resolve(
+            _candidateScratch,
+            _collisionResolver,
+            _collisionWarmup,
+            MaxColdWarmupRequestsPerFrame,
+            MaxLineVertices,
+            _instanceScratch, candidatesAlreadySorted: reuseOrder);
+        _lastGather = state;
+        var cached = _geometryCache.Resolve(_instanceScratch);
+        if (cached.LineVertexCount < 2 || cached.Buffer is null) return 0;
+
+        var frameIndex = _recorder.FrameIndex;
+        var cmd = _recorder.CommandList;
+
+        // Only the changing view/projection constants remain transient. Geometry is persistent until
+        // the ordered visible collision content changes or LoadData/property invalidation retires it.
+        if (!_ringBuffer.TryAllocate(frameIndex, UniformsByteSize, out var cbAlloc, GpuRingBuffer12.CbAlignment))
+        {
+            return 0;
+        }
+        var viewportDips = AnalyticOverlayLineMetrics.ViewportDips(
+            viewportWidth, viewportHeight, compositionScaleX, compositionScaleY);
+        var uniforms = new CollisionUniforms
+        {
+            ViewProj = viewProj,
+            LineColor = new Vector4(0.2f, 1.0f, 0.35f, 0.85f), // bright green, distinct from grid/navmesh
+            LineParams = new Vector4(viewportDips, CoreHalfWidthDip, FeatherDip),
+        };
+        unsafe { *(CollisionUniforms*)cbAlloc.CpuPtr = uniforms; }
+
+        cmd.SetPipelineState(ldrTarget ? _ldrPso : _scenePso);
+        cmd.IASetPrimitiveTopology(PrimitiveTopology.TriangleList);
+        // The line buffer binds as a VS root SRV (t8, space0) — same slot the reference renderer
+        // rebinds per batch, so per-draw rebinding here is the established pattern.
+        cmd.SetGraphicsRootShaderResourceView(
+            (uint)GpuRootSignature12.Slots.ReferenceInstanceSrv, cached.Buffer.GPUVirtualAddress);
+        cmd.SetGraphicsRootConstantBufferView(GpuRootSignature12.Slots.PerFrameCbv, cbAlloc.GpuAddress);
+        // Line list is always even (edges are vertex PAIRS): 6 quad vertices per edge.
+        cmd.DrawInstanced((uint)(cached.LineVertexCount / 2 * 6), 1, 0, 0);
+
+        return cached.ReferencesDrawn;
+    }
+
+    private void GatherCandidates(WorldSpatialIndex spatialIndex, VisibilityCylinder cylinder, Vector3 renderOrigin,
+        IReadOnlyCollection<PlacedObjectCategory>? hiddenCategories)
+    {
         _candidateScratch.Clear();
-        SpatialIndex.QueryCellsInRadius(cylinder.Position.X, -cylinder.Position.Y, cylinder.Radius, _visibleCellScratch);
+        spatialIndex.QueryCellsInRadius(cylinder.Position.X, -cylinder.Position.Y, cylinder.Radius, _visibleCellScratch);
 
         // QueryCellsInRadius is row-major and Cell.PlacedObjects retains source order. Preserve that as
         // the final tie-break, but rank every eligible REFR globally by its own XY distance below. A cell-
@@ -319,47 +386,6 @@ internal sealed class CollisionDebugRenderer12 : IDisposable
                     category));
             }
         }
-
-        _priorityResolver.Resolve(
-            _candidateScratch,
-            _collisionResolver,
-            _collisionWarmup,
-            MaxColdWarmupRequestsPerFrame,
-            MaxLineVertices,
-            _instanceScratch);
-        var cached = _geometryCache.Resolve(_instanceScratch);
-        if (cached.LineVertexCount < 2 || cached.Buffer is null) return 0;
-
-        var frameIndex = _recorder.FrameIndex;
-        var cmd = _recorder.CommandList;
-
-        // Only the changing view/projection constants remain transient. Geometry is persistent until
-        // the ordered visible collision content changes or LoadData/property invalidation retires it.
-        if (!_ringBuffer.TryAllocate(frameIndex, UniformsByteSize, out var cbAlloc, GpuRingBuffer12.CbAlignment))
-        {
-            return 0;
-        }
-        var viewportDips = AnalyticOverlayLineMetrics.ViewportDips(
-            viewportWidth, viewportHeight, compositionScaleX, compositionScaleY);
-        var uniforms = new CollisionUniforms
-        {
-            ViewProj = viewProj,
-            LineColor = new Vector4(0.2f, 1.0f, 0.35f, 0.85f), // bright green, distinct from grid/navmesh
-            LineParams = new Vector4(viewportDips, CoreHalfWidthDip, FeatherDip),
-        };
-        unsafe { *(CollisionUniforms*)cbAlloc.CpuPtr = uniforms; }
-
-        cmd.SetPipelineState(ldrTarget ? _ldrPso : _scenePso);
-        cmd.IASetPrimitiveTopology(PrimitiveTopology.TriangleList);
-        // The line buffer binds as a VS root SRV (t8, space0) — same slot the reference renderer
-        // rebinds per batch, so per-draw rebinding here is the established pattern.
-        cmd.SetGraphicsRootShaderResourceView(
-            (uint)GpuRootSignature12.Slots.ReferenceInstanceSrv, cached.Buffer.GPUVirtualAddress);
-        cmd.SetGraphicsRootConstantBufferView(GpuRootSignature12.Slots.PerFrameCbv, cbAlloc.GpuAddress);
-        // Line list is always even (edges are vertex PAIRS): 6 quad vertices per edge.
-        cmd.DrawInstanced((uint)(cached.LineVertexCount / 2 * 6), 1, 0, 0);
-
-        return cached.ReferencesDrawn;
     }
 
     private ID3D12Resource UploadGeometry(Vector3[] vertices, int count)

@@ -13,10 +13,10 @@ public sealed class RenderDistanceScaleTests
     [Fact]
     public void Endpoints_MapToSliderRange()
     {
-        Assert.Equal(2d, RenderDistanceScale.SliderFromCells(RenderDistanceScale.MinCells), 6);
+        Assert.Equal(0d, RenderDistanceScale.SliderFromCells(RenderDistanceScale.MinCells), 6);
         Assert.Equal(RenderDistanceScale.SliderMaximum,
             RenderDistanceScale.SliderFromCells(RenderDistanceScale.MaxCells), 6);
-        Assert.Equal(RenderDistanceScale.MinCells, RenderDistanceScale.CellsFromSlider(2d), 3);
+        Assert.Equal(RenderDistanceScale.MinCells, RenderDistanceScale.CellsFromSlider(0d), 3);
         Assert.Equal(RenderDistanceScale.MaxCells,
             RenderDistanceScale.CellsFromSlider(RenderDistanceScale.SliderMaximum), 2);
     }
@@ -55,7 +55,7 @@ public sealed class RenderDistanceScaleTests
     [Fact]
     public void OutOfRangeInputs_Clamp()
     {
-        Assert.Equal(2d, RenderDistanceScale.SliderFromCells(1f), 6);
+        Assert.Equal(0d, RenderDistanceScale.SliderFromCells(0.5f), 6);
         Assert.Equal(RenderDistanceScale.SliderMaximum, RenderDistanceScale.SliderFromCells(100_000f), 6);
         Assert.Equal(RenderDistanceScale.MinCells, RenderDistanceScale.CellsFromSlider(-3d), 3);
         Assert.Equal(RenderDistanceScale.MaxCells, RenderDistanceScale.CellsFromSlider(40d), 2);

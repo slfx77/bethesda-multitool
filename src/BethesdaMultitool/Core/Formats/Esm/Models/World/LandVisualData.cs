@@ -147,48 +147,12 @@ public record LandVisualData : IReflectedEsmModel
     /// <summary>Merges two visual-data sources field by field, preferring valid primary fields and falling back per field.</summary>
     public static LandVisualData? MergeCategories(
         LandVisualData? primary,
-        LandVisualData? fallback)
-    {
-        var (vertexColors, vertexColorsSource) = ChooseValidVnml(
-            (primary?.VertexColors, primary?.EffectiveVertexColorsSource ?? VisualDataSource.None),
-            (fallback?.VertexColors, fallback?.EffectiveVertexColorsSource ?? VisualDataSource.None));
+        LandVisualData? fallback) =>
+        MergeFields(primary, null, fallback, preferAuthoredLayers: true);
 
-        var (vertexNormals, vertexNormalsSource) = ChooseValidVnml(
-            (primary?.VertexNormals, primary?.EffectiveVertexNormalsSource ?? VisualDataSource.None),
-            (fallback?.VertexNormals, fallback?.EffectiveVertexNormalsSource ?? VisualDataSource.None));
-
-        var (textureIndices, textureIndicesSource) = ChooseNonEmptyArray(
-            (primary?.TextureIndices, primary?.EffectiveTextureIndicesSource ?? VisualDataSource.None),
-            (fallback?.TextureIndices, fallback?.EffectiveTextureIndicesSource ?? VisualDataSource.None));
-
-        var (textureLayers, textureLayersSource, unattachedVtxtCount, unattachedVtxtByteCount) =
-            ChooseNonEmptyLayers((primary, primary?.EffectiveTextureLayersSource ?? VisualDataSource.None),
-                (fallback, fallback?.EffectiveTextureLayersSource ?? VisualDataSource.None));
-
-        if (vertexColors is null && vertexNormals is null && textureIndices is null && textureLayers.Count == 0
-            && primary?.VtexTextureFormIds is null && fallback?.VtexTextureFormIds is null)
-        {
-            return null;
-        }
-
-        return new LandVisualData
-        {
-            VertexColors = vertexColors,
-            VertexNormals = vertexNormals,
-            TextureIndices = textureIndices,
-            TextureLayers = new List<LandTextureLayer>(textureLayers),
-            // Morrowind/BTD 16x16 grid: first non-null wins. Without this carry, any merge of a
-            // Tes3/BTD-shaped instance silently blanked the whole texture grid.
-            VtexTextureFormIds = primary?.VtexTextureFormIds ?? fallback?.VtexTextureFormIds,
-            UnattachedVtxtCount = unattachedVtxtCount,
-            UnattachedVtxtByteCount = unattachedVtxtByteCount,
-            VertexColorsSource = vertexColorsSource,
-            VertexNormalsSource = vertexNormalsSource,
-            TextureIndicesSource = textureIndicesSource,
-            TextureLayersSource = textureLayersSource,
-            Source = AggregateSource(vertexColorsSource, vertexNormalsSource, textureIndicesSource, textureLayersSource)
-        };
-    }
+    /// <summary>Fills absent visual categories while preserving the layers actually resident in the dump.</summary>
+    internal static LandVisualData? FillMissingForPreview(LandVisualData? captured, LandVisualData master) =>
+        MergeFields(captured, null, master, preferAuthoredLayers: false);
 
     /// <summary>
     ///     Merges visual data for emission. Runtime-captured vertex colors fill in when the primary's
@@ -198,7 +162,11 @@ public record LandVisualData : IReflectedEsmModel
     public static LandVisualData? MergeForEmission(
         LandVisualData? primary,
         byte[]? runtimeVertexColors,
-        LandVisualData? fallback)
+        LandVisualData? fallback) =>
+        MergeFields(primary, runtimeVertexColors, fallback, preferAuthoredLayers: true);
+
+    private static LandVisualData? MergeFields(
+        LandVisualData? primary, byte[]? runtimeVertexColors, LandVisualData? fallback, bool preferAuthoredLayers)
     {
         var (vertexColors, vertexColorsSource) = ChooseValidVnml(
             (primary?.VertexColors, primary?.EffectiveVertexColorsSource ?? VisualDataSource.None),
@@ -214,7 +182,7 @@ public record LandVisualData : IReflectedEsmModel
             (fallback?.TextureIndices, fallback?.EffectiveTextureIndicesSource ?? VisualDataSource.None));
 
         var (textureLayers, textureLayersSource, unattachedVtxtCount, unattachedVtxtByteCount) =
-            ChooseNonEmptyLayers((primary, primary?.EffectiveTextureLayersSource ?? VisualDataSource.None),
+            ChooseNonEmptyLayers(preferAuthoredLayers, (primary, primary?.EffectiveTextureLayersSource ?? VisualDataSource.None),
                 (fallback, fallback?.EffectiveTextureLayersSource ?? VisualDataSource.None));
 
         if (vertexColors is null && vertexNormals is null && textureIndices is null && textureLayers.Count == 0
@@ -282,7 +250,7 @@ public record LandVisualData : IReflectedEsmModel
 
     /// <summary>
     ///     Pick a texture-layer set, preferring any <b>authored</b> candidate over a runtime capture
-    ///     before falling back on candidate order.
+    ///     before falling back on candidate order. A dump preview always uses candidate order.
     ///     <para>
     ///         ⚠ Texture layers are the one visual category where "nearest source wins" is wrong. A
     ///         runtime <c>TESObjectLAND</c> describes the layers that were <i>resident</i> at the
@@ -305,7 +273,7 @@ public record LandVisualData : IReflectedEsmModel
     /// </summary>
     private static (List<LandTextureLayer> Layers, VisualDataSource Source, int UnattachedVtxtCount,
         int UnattachedVtxtByteCount) ChooseNonEmptyLayers(
-            params (LandVisualData? Data, VisualDataSource Source)[] candidates)
+            bool preferAuthoredLayers, params (LandVisualData? Data, VisualDataSource Source)[] candidates)
     {
         // Pass 1 is an allowlist of the authored sources, not a Runtime blocklist: an unstamped
         // (None) or re-merged (Merged) candidate must not slip past the demotion on a technicality.
@@ -313,7 +281,7 @@ public record LandVisualData : IReflectedEsmModel
         // candidate with no layers is skipped without decoding its alpha map.
         foreach (var candidate in candidates)
         {
-            if (candidate.Source is VisualDataSource.Dmp or VisualDataSource.MasterEsm
+            if ((!preferAuthoredLayers || candidate.Source is VisualDataSource.Dmp or VisualDataSource.MasterEsm)
                 && candidate.Data is { HasTextureLayers: true } data
                 && data.TextureLayers is { Count: > 0 } layers)
             {

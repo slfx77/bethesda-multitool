@@ -12,6 +12,7 @@ internal sealed record Map2DProfilerOptions
     internal string? InputPath { get; init; }
     internal string? DataDirectory { get; init; }
     internal IReadOnlyList<string> LoadOrderPaths { get; init; } = [];
+    internal bool FillMissingTerrain { get; init; }
     internal string ProfileOutputPath { get; init; } = CreateDefaultProfileOutputPath();
     internal string? ArtifactOutputPath { get; init; }
     internal int? DurationSeconds { get; init; }
@@ -42,6 +43,7 @@ internal sealed record Map2DProfilerOptions
 
         Optional:
           --load-order <paths>        Extra ESM/ESP/DMP files, repeatable or semicolon-separated.
+          --fill-missing-terrain      Fill missing dump terrain from the load order (Maps preview setting).
           --profile-output <path>     Profile/log output file. Defaults to a timestamped temp log.
           --artifact-output <path>    Settled PNG for topdown-interior/topdown-speedtree.
           --worldspace <index>        Select worldspace by index after data loads.
@@ -85,6 +87,7 @@ internal sealed record Map2DProfilerOptions
         int? worldspaceIndex = null;
         string? scenarioName = null;
         var verbose = false;
+        var fillMissingTerrain = false;
         var renderedModels = false;
         var width = 1450;
         var height = 900;
@@ -152,6 +155,9 @@ internal sealed record Map2DProfilerOptions
                     durationSeconds = seconds;
                     break;
 
+                case "--fill-missing-terrain":
+                    fillMissingTerrain = true;
+                    break;
                 case "--verbose":
                     verbose = true;
                     break;
@@ -224,6 +230,7 @@ internal sealed record Map2DProfilerOptions
             WorldspaceIndex = worldspaceIndex,
             ScenarioName = scenarioName,
             Verbose = verbose,
+            FillMissingTerrain = fillMissingTerrain,
             RenderedModels = renderedModels || IsTopDownScenario(scenarioName),
             WindowWidth = Math.Max(width, 640),
             WindowHeight = Math.Max(height, 480)

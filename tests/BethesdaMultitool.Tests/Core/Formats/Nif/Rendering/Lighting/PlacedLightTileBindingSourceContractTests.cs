@@ -34,9 +34,9 @@ public sealed class PlacedLightTileBindingSourceContractTests
             source, StringComparison.Ordinal);
         SourceContract.AssertOrder(source,
             "while (mask.x != 0u)",
-            "AccumulatePlacedLight(bit, N, worldPos, contribution);",
+            "AccumulatePlacedLight(baseIndex + bit, N, worldPos, contribution);",
             "while (mask.y != 0u)",
-            "AccumulatePlacedLight(32u + bit, N, worldPos, contribution);");
+            "AccumulatePlacedLight(baseIndex + 32u + bit, N, worldPos, contribution);");
         Assert.Contains("mask.x &= mask.x - 1u;", source, StringComparison.Ordinal);
         Assert.Contains("mask.y &= mask.y - 1u;", source, StringComparison.Ordinal);
 

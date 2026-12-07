@@ -39,7 +39,7 @@ public sealed partial class WorldView3DControl
         var pointerHint = ProjectionActive ? "Drag pan · Shift+drag rotate" : "Drag look";
         var text = pacingText +
             $" · {visible}/{total} cells · {visibleReferences} objects · {mode} · {hour:00}:{minute:00}\n" +
-            pointerHint + " · Click select / repeat to cycle · Esc clear · F1 shortcuts";
+            pointerHint + " · Click an object to inspect / repeat to cycle · Esc clear · F1 shortcuts";
 
         if (_gpu12 is null) text += "\nD3D12 unavailable";
 

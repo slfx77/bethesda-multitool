@@ -50,6 +50,8 @@ internal sealed class CollisionWireframeGeometryCache<TBuffer> : IDisposable
     // unreachable two-vertex tail when the configured cap is not divisible by six.
     private readonly int _effectiveMaxLineVertices;
 
+    private readonly System.Runtime.CompilerServices.ConditionalWeakTable<CollisionMesh, MeshFingerprint> _frozenFingerprints = new();
+
     private readonly Dictionary<CollisionMesh, MeshFingerprint> _meshFingerprintScratch =
         new(ReferenceEqualityComparer.Instance);
 
@@ -142,6 +144,7 @@ internal sealed class CollisionWireframeGeometryCache<TBuffer> : IDisposable
         }
 
         _hasKey = false;
+        _meshFingerprintScratch.Clear();
         _lineVertexCount = 0;
         _referencesDrawn = 0;
     }
@@ -159,7 +162,7 @@ internal sealed class CollisionWireframeGeometryCache<TBuffer> : IDisposable
             var instance = instances[i];
             if (!_meshFingerprintScratch.TryGetValue(instance.Mesh, out var meshFingerprint))
             {
-                meshFingerprint = Fingerprint(instance.Mesh);
+                meshFingerprint = instance.Mesh.Frozen ? _frozenFingerprints.GetValue(instance.Mesh, Fingerprint) : Fingerprint(instance.Mesh);
                 _meshFingerprintScratch.Add(instance.Mesh, meshFingerprint);
             }
 
@@ -316,7 +319,7 @@ internal sealed class CollisionWireframeGeometryCache<TBuffer> : IDisposable
         int InstanceCount,
         int LineVertexCount);
 
-    private readonly record struct MeshFingerprint(
+    private sealed record MeshFingerprint(
         ulong HashA,
         ulong HashB,
         int PositionCount,

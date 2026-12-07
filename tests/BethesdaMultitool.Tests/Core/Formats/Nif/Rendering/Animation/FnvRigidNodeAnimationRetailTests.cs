@@ -31,6 +31,28 @@ public sealed class FnvRigidNodeAnimationRetailTests
     }
 
     [Fact]
+    public void TopsSlotMachineWorldPreviewLeavesTheHandleAndReelsAtRest()
+    {
+        var archive = SampleFileFixture.FindSamplePath(MeshesBsaRelative);
+        Assert.SkipWhen(archive is null, "FNV PC final meshes BSA not available");
+        using var meshes = MeshArchiveSet.Open(archive, null, false);
+        Assert.True(meshes.TryExtractFile(@"meshes\clutter\casino\slot_machine01tops.nif", out var data, out _));
+        var nif = Assert.IsType<NifInfo>(NifParser.Parse(data));
+        var idle = Assert.IsType<NifMeshAnimation>(NifControllerSequenceTrackCollector.Collect(data, nif));
+        Assert.Equal(21.6333f, idle.ClipStop, 3);
+        Assert.Contains(idle.Bones.Zip(idle.Tracks), pair => pair.First.Name == "Handle" && pair.Second is not null);
+        // A dump can request slot_machine03 while a donor supplies a different mesh variant.
+        foreach (var path in new[] { @"meshes\clutter\casino\slot_machine01tops.nif",
+                     @"meshes\clutter\casino\Slot_Machine03.NIF", @"meshes\clutter\casino\ultra_slotmachine05.nif" })
+        {
+            var preview = NifControllerSequenceTrackCollector.CollectWorldIdle(data, nif, path);
+            if (preview is not null)
+                Assert.DoesNotContain(preview.Bones.Zip(preview.Tracks), pair => pair.Second is not null &&
+                    (pair.First.Name == "Handle" || pair.First.Name.StartsWith("Reel", StringComparison.OrdinalIgnoreCase)));
+        }
+    }
+
+    [Fact]
     public void GoodspringsSign_BakesChainAndBoardTracks_LeavesPostAndGlowStatic()
     {
         var bsaPath = SampleFileFixture.FindSamplePath(MeshesBsaRelative);

@@ -688,9 +688,9 @@ public sealed class WindowDetailViewTests : IDisposable
         Assert.Null(WindowDetailView.PageStep(draw200, Distances(Resolve(draw200, BethesdaGame.Starfield), 100f),
             20_000f, 100f, ViewLimitUnits, PageUp));
         Assert.Null(WindowDetailView.PageStep(faithful, Distances(Resolve(faithful, BethesdaGame.Fallout4), 4096f),
-            16_384f, 4096f, ViewLimitUnits, PageDown));
+            4096f, 4096f, ViewLimitUnits, PageDown));
         Assert.Null(WindowDetailView.PageStep(faithful, Distances(Resolve(faithful, BethesdaGame.Morrowind), 8192f),
-            32_768f, 8192f, ViewLimitUnits, PageDown));
+            8192f, 8192f, ViewLimitUnits, PageDown));
     }
 
     /// <summary>
@@ -735,7 +735,7 @@ public sealed class WindowDetailViewTests : IDisposable
         }
 
         Assert.Throws<ArgumentOutOfRangeException>(() =>
-            WindowDetailView.PageStep(faithful, distances, 16_000f, 4096f, 16_000f, PageUp));
+            WindowDetailView.PageStep(faithful, distances, 4_000f, 4096f, 4_000f, PageUp));
     }
 
     /// <summary>

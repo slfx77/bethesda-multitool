@@ -132,10 +132,9 @@ public sealed class DetailCardTests
     ///     No world open: whatever changes, it applies when a world opens. Near miss: "updates now" with nothing open.
     /// </summary>
     [Fact]
-    public void StatusKey_WithNoWorld_AppliesWhenAWorldOpens()
+    public void StatusKey_WithNoWorld_ShowsNoSaveMessage()
     {
-        Assert.Equal("Performance_StatusViewNextLoad",
-            DetailCard.StatusKey(new ViewerDetailSettings(), ViewerDetailPresets.Settings(DetailPreset.Quality), null));
+        Assert.Null(DetailCard.StatusKey(new ViewerDetailSettings(), ViewerDetailPresets.Settings(DetailPreset.Quality), null));
     }
 
     /// <summary>
@@ -240,7 +239,7 @@ public sealed class DetailCardTests
         Assert.Equal("Performance_StatusViewLive", DetailCard.StatusKey(sixtyFour, faithful, Fallout76World));
         Assert.Equal("Performance_StatusViewLive", DetailCard.StatusKey(sixteen, thirtyTwo, Fallout76World));
         Assert.Equal("Performance_StatusViewNoChange", DetailCard.StatusKey(faithful, sixtyFour, Fallout4World));
-        Assert.Equal("Performance_StatusViewNextLoad", DetailCard.StatusKey(faithful, sixtyFour, null));
+        Assert.Null(DetailCard.StatusKey(faithful, sixtyFour, null));
     }
 
     /// <summary>
@@ -288,7 +287,7 @@ public sealed class DetailCardTests
         Assert.Throws<ArgumentOutOfRangeException>(() =>
             DetailCard.StatusKey(faithful, faithful, new DetailWorld(BethesdaGame.Fallout4, 4096f, float.NaN)));
         Assert.Throws<ArgumentOutOfRangeException>(() =>
-            DetailCard.StatusKey(faithful, faithful, new DetailWorld(BethesdaGame.Fallout4, 4096f, 16_000f)));
+            DetailCard.StatusKey(faithful, faithful, new DetailWorld(BethesdaGame.Fallout4, 4096f, 4_000f)));
     }
 
     /// <summary>
@@ -409,7 +408,8 @@ public sealed class DetailCardTests
         }
 
         Assert.Equal(DetailValue.Of(200f), DetailCard.ValueOf(DetailChoice.Custom, 250d));
-        Assert.Equal(DetailValue.Of(4f), DetailCard.ValueOf(DetailChoice.Custom, 3d));
+        Assert.Equal(DetailValue.Of(1f), DetailCard.ValueOf(DetailChoice.Custom, 0.5d));
+        Assert.Equal(DetailValue.Of(3f), DetailCard.ValueOf(DetailChoice.Custom, 3d));
         Assert.Equal(DetailValue.Of(24.57f), DetailCard.ValueOf(DetailChoice.Custom, 24.567d));
         Assert.Throws<ArgumentOutOfRangeException>(() => DetailCard.ValueOf(DetailChoice.Custom, double.NaN));
         Assert.Throws<ArgumentOutOfRangeException>(() =>

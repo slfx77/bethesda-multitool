@@ -450,6 +450,7 @@ internal static class EnvironmentVariables
         ///     prove the overlay without the toolbar toggle.
         /// </summary>
         public const string ShowNavMesh = "FALLOUT_VIEWER_SHOW_NAVMESH";
+        public const string ShowCollision = "FALLOUT_VIEWER_SHOW_COLLISION";
 
         /// <summary>
         ///     When 1, renders imposter (distant LOD stand-in) objects that are suppressed by default where a co-located full

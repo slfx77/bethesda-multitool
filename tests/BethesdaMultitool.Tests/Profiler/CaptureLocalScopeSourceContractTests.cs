@@ -23,7 +23,7 @@ public sealed class CaptureLocalScopeSourceContractTests
             "src", "BethesdaMultitool", "App", "Controls", "WorldView3D",
             "WorldView3DControl.xaml.cs");
 
-        Assert.Contains("private const float MinRenderDistanceCells = 4f", control, StringComparison.Ordinal);
+        Assert.Contains("private const float MinRenderDistanceCells = RenderDistanceScale.MinCells", control, StringComparison.Ordinal);
         Assert.Contains("SetRenderDistance(pose.RenderDistance)", normalSetter, StringComparison.Ordinal);
         Assert.DoesNotContain("SetRenderDistance(", captureSetter, StringComparison.Ordinal);
         Assert.DoesNotContain("SyncDrawDistanceSlider", captureSetter, StringComparison.Ordinal);

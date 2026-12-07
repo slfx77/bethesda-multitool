@@ -44,8 +44,8 @@ public sealed partial class WorldView3DControl : UserControl, IDisposable, IAsyn
     // Render distance is authored in CELLS and converted to world units via the active worldspace's
     // cell size (4096 Fallout-family, 8192 Morrowind) so "16 cells of view" holds for every game.
     private const float DefaultRenderDistanceCells = 16f;
-    private const float MinRenderDistanceCells = 4f;
-    private const float MaxRenderDistance = 800_000f;
+    private const float MinRenderDistanceCells = RenderDistanceScale.MinCells;
+    internal const float MaxRenderDistance = 800_000f;
     private const float RenderDistanceStep = 1.25f;
     private const double HudUpdateIntervalMilliseconds = 250d;
 
@@ -277,6 +277,7 @@ public sealed partial class WorldView3DControl : UserControl, IDisposable, IAsyn
     private int _lastGcGen0Collections = GC.CollectionCount(0);
     private int _lastGcGen1Collections = GC.CollectionCount(1);
     private int _lastGcGen2Collections = GC.CollectionCount(2);
+    private TimeSpan _lastGcPauseDuration = GC.GetTotalPauseDuration();
     private string? _lastHudText;
 
     private long _lastHudUpdateTimestamp;
@@ -377,7 +378,8 @@ public sealed partial class WorldView3DControl : UserControl, IDisposable, IAsyn
     // dropdown item); _currentClimateTiming drives the sun curve + the NAM0 time-band blend.
     private WeatherRecord? _selectedWeather;
     private BethesdaMultitool.Core.Formats.Nif.Rendering.D3D12.SelectionHighlightRenderer12? _selectionHighlight;
-    private bool _showCollision; // Havok collision-cage debug overlay (Visibility menu; off by default)
+    private bool _showCollision = BethesdaMultitool.Core.EnvironmentVariables.IsEnabled(
+        BethesdaMultitool.Core.EnvironmentVariables.Viewer.ShowCollision);
 
     private bool _showDisabled;
 
@@ -544,7 +546,6 @@ public sealed partial class WorldView3DControl : UserControl, IDisposable, IAsyn
         WireExportPanel();
         _initializing = false; // XAML load done — settings-panel toggle handlers may now run for real.
         // The interior browser is the shared CellListControl; in 3D a cell loads only on a real click.
-        CellList.Activation = CellListControl.ActivationMode.ItemClick;
         CellList.CellActivated += CellList_CellActivated;
         WorldspaceList.WorldspaceActivated += WorldspaceList_WorldspaceActivated;
         _controller = new FlythroughCameraController(_camera);
@@ -622,6 +623,11 @@ public sealed partial class WorldView3DControl : UserControl, IDisposable, IAsyn
 
     /// <summary>Raised when the user requests inspection of a placed object (opens its detail panel).</summary>
     public event EventHandler<PlacedReference>? InspectObject;
+
+    /// <summary>Raised when a worldspace change or a deselection changes the inspection context.</summary>
+    public event EventHandler? InspectionContextChanged;
+    internal int InspectionWorldspaceIndex => WorldspaceComboBox.SelectedIndex;
+    internal CellRecord? InspectionInterior => _selectedInterior;
 
     /// <summary>Raised when the user requests inspection of a cell.</summary>
     public event EventHandler<CellRecord>? InspectCell;
@@ -714,7 +720,6 @@ public sealed partial class WorldView3DControl : UserControl, IDisposable, IAsyn
         // Fallout 4 precombined art (FO4-PRECOMBINE R6): a listed reference whose base is an inventory item keeps
         // its own 3D. Null for every other game.
         data.RenderCache.CombinedObjectItemBases = data.CombinedObjectItemBases;
-        _placedLightClipLoggedCells.Clear();
         if (data.BaseColorRemapsByFormId.Count > 0)
         {
             Log.Info("WorldView3DControl: {0} base-record MODC color remaps.", data.BaseColorRemapsByFormId.Count);
@@ -819,6 +824,10 @@ public sealed partial class WorldView3DControl : UserControl, IDisposable, IAsyn
         var timestamp = Stopwatch.GetTimestamp();
         _lastFrameStartTimestamp = timestamp;
         _lastFrameCompletionTimestamp = timestamp;
+        if (_profileLogging || _stallThresholdMilliseconds > 0)
+        {
+            _lastGcPauseDuration = GC.GetTotalPauseDuration();
+        }
         _lastDeltaSeconds = 0;
     }
 

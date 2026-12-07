@@ -12,25 +12,32 @@
         WorldPanelRailController sets every IsChecked and answers every flip. Each toggle is a tab stop that Space or
         Enter operates (Up and Down also move between them), reports its state through the UI Automation Toggle
         pattern, and takes its name, tooltip and help text from Resources.resw through its Uid.  -->
-  <Border Style="{StaticResource CollapsedPanelStripStyle}">
+  <Border Width="38" Style="{StaticResource CollapsedPanelStripStyle}" Padding="0,4,0,0" CornerRadius="0,8,8,0">
     <StackPanel Spacing="4" XYFocusKeyboardNavigation="Enabled"
                 live:RuntimeLocalization.Uid="WorldPanel_Rail">
       <ToggleButton x:Name="SettingsToggle" x:FieldModifier="internal"
-                    Width="36" Height="36" MinWidth="0" Padding="0"
+                    CornerRadius="0" HorizontalAlignment="Stretch" Height="36" MinWidth="0" Padding="0"
                     Background="Transparent" BorderThickness="0"
                     live:RuntimeLocalization.Uid="WorldPanel_SettingsToggle"
                     AutomationProperties.AutomationId="Maps.SettingsToggle">
         <FontIcon Glyph="&#xE790;" FontSize="16" />
       </ToggleButton>
+      <ToggleButton x:Name="PerformanceToggle" x:FieldModifier="internal"
+                    CornerRadius="0" HorizontalAlignment="Stretch" Height="36" MinWidth="0" Padding="0"
+                    Background="Transparent" BorderThickness="0"
+                    live:RuntimeLocalization.Uid="WorldPanel_PerformanceToggle"
+                    AutomationProperties.AutomationId="Maps.PerformanceToggle">
+        <FontIcon Glyph="&#xE945;" FontSize="16" />
+      </ToggleButton>
       <ToggleButton x:Name="InspectionToggle" x:FieldModifier="internal"
-                    Width="36" Height="36" MinWidth="0" Padding="0"
+                    CornerRadius="0" HorizontalAlignment="Stretch" Height="36" MinWidth="0" Padding="0"
                     Background="Transparent" BorderThickness="0"
                     live:RuntimeLocalization.Uid="WorldPanel_InspectionToggle"
                     AutomationProperties.AutomationId="Maps.InspectionToggle">
         <FontIcon Glyph="&#xE8B0;" FontSize="16" />
       </ToggleButton>
       <ToggleButton x:Name="ExportToggle" x:FieldModifier="internal"
-                    Width="36" Height="36" MinWidth="0" Padding="0"
+                    CornerRadius="0" HorizontalAlignment="Stretch" Height="36" MinWidth="0" Padding="0"
                     Background="Transparent" BorderThickness="0"
                     live:RuntimeLocalization.Uid="WorldPanel_ExportToggle"
                     AutomationProperties.AutomationId="Maps.ExportToggle">

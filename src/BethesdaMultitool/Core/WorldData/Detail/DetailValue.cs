@@ -86,13 +86,13 @@ internal sealed class DetailRowSpec
         Numbers = numbers is null ? null : Array.AsReadOnly(numbers);
     }
 
-    /// <summary>Draw distance: the game's Low or Best file value, or 4 to 200 cells.</summary>
+    /// <summary>Draw distance: the game's Low or Best file value, or 1 to 200 cells.</summary>
     internal static DetailRowSpec DrawDistance { get; } =
         new([DetailValueKind.GameLow, DetailValueKind.GameBest, DetailValueKind.Number],
             RenderDistanceScale.MinCells, RenderDistanceScale.MaxCells);
 
     /// <summary>
-    ///     LOD distance: the game's value, 4 to 200 cells, or Never (full models out to the draw distance).
+    ///     LOD distance: the game's value, 1 to 200 cells, or Never (full models out to the draw distance).
     /// </summary>
     internal static DetailRowSpec LodDistance { get; } =
         new([DetailValueKind.Game, DetailValueKind.Number, DetailValueKind.Never],

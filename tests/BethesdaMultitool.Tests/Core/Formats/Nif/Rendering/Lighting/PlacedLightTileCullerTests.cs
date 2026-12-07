@@ -57,6 +57,25 @@ public sealed class PlacedLightTileCullerTests
     }
 
     [Fact]
+    public void ColumnAndRowMasksRetainOnlyTheirCommonLights()
+    {
+        const int width = 33;
+        const int height = 33;
+        // Light 1 straddles the final one-pixel row. Light 2 reaches all nine tiles.
+        var lights = new[]
+        {
+            MakeLight(1, new Vector3(-50, 50, 0), 1f),
+            MakeLight(2, new Vector3(50, -94, 0), 1f),
+            MakeLight(3, Vector3.Zero, 200f)
+        };
+        var masks = new ulong[9];
+        var result = PlacedLightTileCuller.Build(Matrix4x4.CreateScale(0.01f), width, height,
+            Vector3.Zero, lights, masks);
+        Assert.False(result.UsedFallback);
+        Assert.Equal(new ulong[] { 5, 4, 4, 4, 6, 4, 4, 6, 4 }, masks);
+    }
+
+    [Fact]
     public void Build_CameraInsideLight_ConservativelyMarksEveryTile()
     {
         const int width = 97;
@@ -366,6 +385,26 @@ public sealed class PlacedLightTileCullerTests
         var result = Matrix4x4.Identity;
         result.M23 = float.NaN;
         return result;
+    }
+
+    [Fact]
+    public void EmittersBeyondTheFirstPageIlluminateTheirOwnTiles()
+    {
+        var lights = Enumerable.Range(0, 130).Select(i =>
+            MakeLight((uint)i, new Vector3(i < 64 ? -0.5f : 0.5f, 0, 0), 0.05f)).ToArray();
+        var masks = new ulong[6]; // two tiles for each of three pages
+        Assert.Equal((2, 1), PlacedLightTileCuller.BuildPages(Matrix4x4.Identity, 32, 16, Vector3.Zero, lights, masks));
+        Assert.Equal(new ulong[] { ulong.MaxValue, 0, 0, ulong.MaxValue, 0, 3 }, masks);
+    }
+
+    [Fact]
+    public void PagedMasksSkipLightsBehindTheEyeAndKeepLightsCrossingIt()
+    {
+        var perspective = Matrix4x4.CreatePerspectiveFieldOfView(1f, 2f, 0.1f, 100f);
+        var lights = new[] { MakeLight(1, new Vector3(0, 0, 5), 1), MakeLight(2, Vector3.Zero, 1) };
+        var masks = new ulong[2];
+        PlacedLightTileCuller.BuildPages(perspective, 32, 16, Vector3.Zero, lights, masks);
+        Assert.Equal(new ulong[] { 2, 2 }, masks);
     }
 
     private static PlacedLight MakeLight(uint formId, Vector3 position, float radius)

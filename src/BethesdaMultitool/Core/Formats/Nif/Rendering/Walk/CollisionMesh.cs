@@ -128,7 +128,7 @@ internal readonly record struct CollisionCacheEntry(
 
             return new CollisionCacheEntry(
                 new CollisionBuildResult(
-                    new CollisionMesh(authoredPositions, authoredTriangles),
+                    new CollisionMesh(authoredPositions, authoredTriangles, frozen: true),
                     CollisionMeshSource.AuthoredHavok),
                 CollisionBuildResult.None);
         }
@@ -196,10 +196,11 @@ internal readonly record struct CollisionCacheEntry(
 /// </summary>
 internal sealed class CollisionMesh
 {
-    public CollisionMesh(Vector3[] positions, int[] triangles)
+    public CollisionMesh(Vector3[] positions, int[] triangles, bool frozen = false)
     {
         Positions = positions;
         Triangles = triangles;
+        Frozen = frozen;
 
         var min = new Vector3(float.MaxValue);
         var max = new Vector3(float.MinValue);
@@ -220,6 +221,11 @@ internal sealed class CollisionMesh
         LocalMax = max;
         ByteSize = (long)positions.Length * 12 + (long)triangles.Length * sizeof(int) + 128;
     }
+
+    // The renderer publishes decoded geometry once and never edits its arrays. Other callers may
+    // supply mutable arrays; their debug geometry continues to check for edits on each resolve.
+    internal bool Frozen { get; }
+    internal int? FrozenValidTriangleCount { get; set; }
 
     /// <summary>Mesh-local vertex positions.</summary>
     public Vector3[] Positions { get; }

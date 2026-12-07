@@ -23,7 +23,8 @@ internal static class PlacedLightSelector
         bool includeInitiallyDisabled,
         List<PlacedLight> destination,
         List<PlacedLight> scratch,
-        DayNightRefStateStore? dayNightStates = null)
+        DayNightRefStateStore? dayNightStates = null,
+        float drawDistance = float.PositiveInfinity)
     {
         if (maxPerCell <= 0 || source.Count == 0) return 0;
 
@@ -33,6 +34,10 @@ internal static class PlacedLightSelector
         for (var sourceIndex = 0; sourceIndex < source.Count; sourceIndex++)
         {
             var light = source[sourceIndex];
+            var reach = drawDistance + light.Radius;
+            var dx = light.Position.X - cameraPosition.X;
+            var dy = light.Position.Y - cameraPosition.Y;
+            if (dx * dx + dy * dy > reach * reach) continue;
             var authoredDisabled = light.IsInitiallyDisabled;
             if (dayNightStates?.TryGetDisabled(light.FormId, out var hourDisabled) == true)
             {

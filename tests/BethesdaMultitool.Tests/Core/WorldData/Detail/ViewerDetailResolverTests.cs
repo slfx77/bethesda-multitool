@@ -510,7 +510,7 @@ public sealed class ViewerDetailResolverTests
             new ViewerDetailSettings { DrawDistance = default }, DetailMode.Saved, BethesdaGame.Fallout4,
             NoEnvironment));
         Assert.Throws<ArgumentException>(() => ViewerDetailResolver.Resolve(
-            new ViewerDetailSettings { DrawDistance = DetailValue.Of(3.99f) }, DetailMode.Saved, BethesdaGame.Fallout4,
+            new ViewerDetailSettings { DrawDistance = DetailValue.Of(0.99f) }, DetailMode.Saved, BethesdaGame.Fallout4,
             NoEnvironment, DetailView.Perspective));
         Assert.Throws<ArgumentException>(() => ViewerDetailResolver.Resolve(
             new ViewerDetailSettings { LodDistance = DetailValue.Low }, DetailMode.Saved, BethesdaGame.Fallout4,

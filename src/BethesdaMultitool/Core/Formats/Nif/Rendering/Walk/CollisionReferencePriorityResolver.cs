@@ -95,7 +95,8 @@ internal sealed class CollisionReferencePriorityResolver
         Func<string, PlacedObjectCategory, float, CollisionMeshResolution>? warmup,
         int maxWarmupRequests,
         int maxLineVertices,
-        List<CollisionWireframeInstance> destination)
+        List<CollisionWireframeInstance> destination,
+        bool candidatesAlreadySorted = false)
     {
         ArgumentNullException.ThrowIfNull(candidates);
         ArgumentNullException.ThrowIfNull(resolver);
@@ -108,7 +109,7 @@ internal sealed class CollisionReferencePriorityResolver
 
         destination.Clear();
         _warmupPathScratch.Clear();
-        candidates.Sort(CompareCandidates);
+        if (!candidatesAlreadySorted) candidates.Sort(CompareCandidates);
 
         var effectiveMaxLineVertices = maxLineVertices - maxLineVertices % 6;
         var lineVertexCount = 0;
@@ -161,13 +162,15 @@ internal sealed class CollisionReferencePriorityResolver
 
     private static int CountValidLineVertices(CollisionMesh mesh, int availableLineVertices)
     {
+        if (mesh.FrozenValidTriangleCount is { } count)
+            return Math.Min(count, availableLineVertices / 6) * 6;
         var positions = mesh.Positions;
         var triangles = mesh.Triangles;
         if (positions.Length == 0 || triangles.Length < 3) return 0;
 
         var lineVertexCount = 0;
         for (var triangle = 0;
-             triangle + 2 < triangles.Length && lineVertexCount + 6 <= availableLineVertices;
+             triangle + 2 < triangles.Length && (mesh.Frozen || lineVertexCount + 6 <= availableLineVertices);
              triangle += 3)
         {
             var a = triangles[triangle];
@@ -180,6 +183,7 @@ internal sealed class CollisionReferencePriorityResolver
             }
         }
 
-        return lineVertexCount;
+        if (mesh.Frozen) mesh.FrozenValidTriangleCount = lineVertexCount / 6;
+        return Math.Min(lineVertexCount / 6, availableLineVertices / 6) * 6;
     }
 }

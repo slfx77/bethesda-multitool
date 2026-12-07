@@ -6,109 +6,70 @@ using Microsoft.UI.Xaml;
 using Microsoft.UI.Xaml.Automation;
 using Microsoft.UI.Xaml.Automation.Peers;
 using Microsoft.UI.Xaml.Controls;
-using Slfx77.Multitool.WinUI.Settings;
+using Microsoft.UI.Xaml.Controls.Primitives;
+using BethesdaMultitool.Core.WorldData;
 
 namespace BethesdaMultitool;
 
-/// <summary>
-///     The Performance card on the Settings page (design PERF-SECTION 1 and 2, step P1; PERF-P3B 4.7 and 4.8, step
-///     P3b): the preset group (Faithful, Performance, Quality) with its changed line and Use preset values, the View
-///     rows (Draw distance, LOD distance: a choice, its cells and a word, for the world a 3D view has open), and the
-///     Merged models switch (Fallout 4) and the Ground detail list (Fallout 76: the game's width, or 8, 16, 32 or 64
-///     cells of full ground; FO76-CLIPMAP-DRAW addendum C2), over the window's
-///     <see cref="ViewerDetailSettingsStore" />, after Appearance, Language and the thumbnail cache. Each pick, row
-///     change, button press and toggle saves at once; an open 3D view
-///     follows it live (<c>WorldView3DControl.ApplyViewerDetail</c>), any other load reads it when it builds its
-///     pipelines, and the status line says which: for a preset pick and a row change through
-///     <see cref="DetailCard.StatusKey" /> (the distances the settings request, never the distance a memory limit
-///     lets the view draw), for the switch through
-///     <see cref="MainWindow.HasLiveMergedModels" />. The card's logic is headless in <see cref="DetailCard" />.
-/// </summary>
+/// <summary>Map performance controls for this document. Saved distance and detail settings also apply to other open maps.</summary>
 public sealed partial class PerformanceSettingsCard : UserControl
 {
-    /// <summary>The card's stable automation identifier; its controls' identifiers start with it.</summary>
-    internal const string SectionAutomationId = "Settings.Performance";
-
+    private DetailWorld? _world;
+    private bool _panelShowing;
     private ViewerDetailSettingsStore? _store;
     private Task _lastReport = Task.CompletedTask;
     private Task<bool>? _lastSave;
     private bool _showing;
     private bool _retired;
-    private DetailCardRow? _drawDistanceRow;
-    private DetailCardRow? _lodDistanceRow;
 
     /// <summary>Creates the rows; the switch stays disabled until the saved values are shown.</summary>
-    public PerformanceSettingsCard() => InitializeComponent();
-
-    /// <summary>
-    ///     Creates the card and the Settings page section that hosts it: header "Performance", the one-line description,
-    ///     and the section callbacks that show the saved values once loaded, clear a finished change's status line each
-    ///     time Settings is shown again, and drain the last save on retirement.
-    /// </summary>
-    /// <param name="store">The window's store (<see cref="MainWindow.ViewerDetail" />).</param>
-    /// <returns>The section to add with <see cref="SettingsView.AddSection" />.</returns>
-    internal static SettingsSection CreateSection(ViewerDetailSettingsStore store)
+    public PerformanceSettingsCard()
     {
-        ArgumentNullException.ThrowIfNull(store);
-        var card = new PerformanceSettingsCard { _store = store };
-        var header = new TextBlock();
-        RuntimeLocalization.SetText(header, "Performance_Title");
-        var description = new TextBlock();
-        RuntimeLocalization.SetText(description, "Performance_Description");
-        return new SettingsSection(SectionAutomationId, header, card)
-        {
-            Description = description,
-            Initialize = card.InitializeAsync,
-            Refresh = _ => card.RefreshAsync(),
-            Retire = card.RetireAsync
-        };
+        InitializeComponent();
+        RuntimeLocalization.SetText(NoGamePrompt, "Performance_NumbersNone");
     }
 
-    /// <summary>
-    ///     Waits for the store's one load (started by the window), then shows the values and enables the preset group,
-    ///     Use preset values, the View rows and the switch.
-    /// </summary>
-    /// <param name="cancellationToken">The page's lifetime.</param>
-    private async Task InitializeAsync(CancellationToken cancellationToken)
+    internal async void SetPanelShowing(bool showing)
     {
-        var store = _store!;
-        await store.Ready.WaitAsync(cancellationToken);
-        if (_retired)
+        if (_retired || _panelShowing == showing) return;
+        _panelShowing = showing;
+        if (MainWindow.Instance?.ViewerDetail is not { } store) return;
+        _store = store;
+        if (!showing)
         {
+            store.Changed -= SettingsChanged;
+            store.Restored -= SettingsChanged;
             return;
         }
-
-        // Current, not the load's result: a save asked for meanwhile wins (ViewerDetailSettingsStore.SaveAsync).
-        Show(store.Current);
-        SetControlsEnabled(true);
+        store.Changed += SettingsChanged;
+        store.Restored += SettingsChanged;
+        StatusText.Visibility = Visibility.Collapsed;
+        await store.Ready;
+        if (!_retired && _panelShowing) Refresh();
     }
 
-    /// <summary>
-    ///     Runs each time Settings becomes the visible destination (after <see cref="InitializeAsync" />): once the last
-    ///     change's save has finished, its status line ("reload now", "next load" or "not saved") is old news and is
-    ///     hidden; a save still being written keeps its line. The values are shown again (design PERF-P3B 4.8), so a
-    ///     Page Up saved in the 3D view and the world open now show; before the store's first load nothing is shown
-    ///     (<see cref="InitializeAsync" /> shows the loaded values).
-    /// </summary>
-    /// <returns>A completed task: nothing here waits.</returns>
-    private Task RefreshAsync()
+    internal void SetWorld(WorldViewData? data)
     {
-        if (!_retired && _lastReport.IsCompleted)
-        {
-            StatusText.Visibility = Visibility.Collapsed;
-        }
+        _world = data is null ? null : new DetailWorld(data.Game, data.CellWorldSize, WorldView3DControl.MaxRenderDistance);
+        Options.Visibility = data is null ? Visibility.Collapsed : Visibility.Visible;
+        NoGamePrompt.Visibility = data is null ? Visibility.Visible : Visibility.Collapsed;
+        if (_panelShowing) Refresh();
+    }
 
-        if (!_retired && _store is { } store && store.Ready.IsCompleted)
-        {
-            Show(store.Current);
-        }
+    private void SettingsChanged(object? sender, ViewerDetailSettings settings) =>
+        DispatcherQueue.TryEnqueue(() => { if (!_retired && _panelShowing) Refresh(); });
 
-        return Task.CompletedTask;
+    private void Refresh()
+    {
+        if (_store is not { } store || !store.Ready.IsCompletedSuccessfully) return;
+        Show(store.Current);
+        SetControlsEnabled(_world is not null);
     }
 
     /// <summary>Stops taking changes and waits for the last save to be written.</summary>
-    private async ValueTask RetireAsync()
+    internal async ValueTask RetireAsync()
     {
+        SetPanelShowing(false);
         _retired = true;
         SetControlsEnabled(false);
         await _lastReport;
@@ -116,7 +77,7 @@ public sealed partial class PerformanceSettingsCard : UserControl
 
     /// <summary>
     ///     Enables or disables every control that saves: the three radios, the button, the two View rows' lists and
-    ///     number boxes (a number box only while its row shows Custom), the switch and the Ground detail list.
+    ///     sliders, the switch and the Ground detail list.
     /// </summary>
     /// <param name="enabled">Whether they take changes.</param>
     private void SetControlsEnabled(bool enabled)
@@ -126,9 +87,9 @@ public sealed partial class PerformanceSettingsCard : UserControl
         PresetQualityRadio.IsEnabled = enabled;
         UsePresetValuesButton.IsEnabled = enabled;
         DrawDistanceChoice.IsEnabled = enabled;
-        DrawDistanceCells.IsEnabled = enabled && _drawDistanceRow?.Choice == DetailChoice.Custom;
+        DrawDistanceCells.IsEnabled = enabled;
         LodDistanceChoice.IsEnabled = enabled;
-        LodDistanceCells.IsEnabled = enabled && _lodDistanceRow?.Choice == DetailChoice.Custom;
+        LodDistanceCells.IsEnabled = enabled;
         MergedModelsToggle.IsEnabled = enabled;
         GroundDetailChoice.IsEnabled = enabled;
     }
@@ -158,7 +119,7 @@ public sealed partial class PerformanceSettingsCard : UserControl
     }
 
     /// <summary>
-    ///     Shows the View group for the world a 3D view last reported (<see cref="MainWindow.LiveWorld" />, read now):
+    ///     Shows the View group for the world in this map document:
     ///     the numbers line, each row's choice, cells, word and help text (<see cref="DetailCard" />), and the view's
     ///     limit line when a row passes the view's clamp. The rows are the saved settings' requests; the distance the
     ///     view's memory policy lets it draw is never read (the 3D view says that itself).
@@ -166,14 +127,15 @@ public sealed partial class PerformanceSettingsCard : UserControl
     /// <param name="settings">The values to show.</param>
     private void ShowRows(ViewerDetailSettings settings)
     {
-        var world = MainWindow.Instance?.LiveWorld;
+        var world = _world;
         RuntimeLocalization.SetText(NumbersLine, DetailCard.NumbersKey(world));
         var drawDistance = DetailCard.DrawDistance(settings, world);
         var lodDistance = DetailCard.LodDistance(settings, world);
-        _drawDistanceRow = drawDistance;
-        _lodDistanceRow = lodDistance;
-        ShowRow(drawDistance, DrawDistanceChoice, DrawDistanceCells, DrawDistanceWord);
-        ShowRow(lodDistance, LodDistanceChoice, LodDistanceCells, LodDistanceWord);
+        double maximum = world is null ? RenderDistanceScale.MaxCells :
+            Math.Clamp(world.MaxDrawnUnits / world.CellSize, RenderDistanceScale.MinCells, RenderDistanceScale.MaxCells);
+        DrawDistanceCells.Maximum = LodDistanceCells.Maximum = maximum;
+        ShowRow(drawDistance, DrawDistanceChoice, DrawDistanceCells, DrawDistanceAmount, DrawDistanceWord);
+        ShowRow(lodDistance, LodDistanceChoice, LodDistanceCells, LodDistanceAmount, LodDistanceWord);
         if (world is not null && DetailCard.ViewLimitKey(drawDistance, lodDistance) is { } limitKey)
         {
             RuntimeLocalization.SetText(ViewLimitLine, limitKey, FormatCells(world.MaxDrawnUnits / world.CellSize));
@@ -187,18 +149,18 @@ public sealed partial class PerformanceSettingsCard : UserControl
 
     /// <summary>
     ///     Shows one View row: the list's item of its choice (the items stand in <see cref="DetailCard.Choices" />
-    ///     order), its cells rounded to two decimals as the store keeps a number (empty for none), the number box
-    ///     enabled only for Custom while the list is enabled, its word, and its help text on both controls.
+    ///     order), its resolved cells, slider position, word and help text.
     /// </summary>
     /// <param name="row">The row.</param>
     /// <param name="choice">The row's list.</param>
-    /// <param name="cells">The row's number box.</param>
+    /// <param name="cells">The row's slider.</param>
+    /// <param name="amount">The resolved cell count.</param>
     /// <param name="word">The row's word.</param>
-    private static void ShowRow(DetailCardRow row, ComboBox choice, NumberBox cells, TextBlock word)
+    private static void ShowRow(DetailCardRow row, ComboBox choice, Slider cells, TextBlock amount, TextBlock word)
     {
         choice.SelectedIndex = DetailCard.Choices(row.Row).ToList().IndexOf(row.Choice);
-        cells.Value = row.Cells is { } shown ? Math.Round(shown, 2, MidpointRounding.AwayFromZero) : double.NaN;
-        cells.IsEnabled = choice.IsEnabled && row.Choice == DetailChoice.Custom;
+        cells.Value = Math.Clamp(row.Cells ?? GameDetailValues.OursFullDetailCells, cells.Minimum, cells.Maximum);
+        amount.Text = row.Cells is { } shown ? FormatCells(shown) : string.Empty;
         if (DetailCard.WordKey(row.Word) is { } wordKey)
         {
             RuntimeLocalization.SetText(word, wordKey);
@@ -255,7 +217,7 @@ public sealed partial class PerformanceSettingsCard : UserControl
     private void ShowGroundDetail(ViewerDetailSettings settings)
     {
         GroundDetailChoice.SelectedIndex = GroundDetail.ChoiceIndex(settings.GroundDetail);
-        var word = DetailCard.GroundDetailWord(settings, MainWindow.Instance?.LiveWorld);
+        var word = DetailCard.GroundDetailWord(settings, _world);
         if (DetailCard.WordKey(word) is { } wordKey)
         {
             RuntimeLocalization.SetText(GroundDetailWord, wordKey);
@@ -310,7 +272,7 @@ public sealed partial class PerformanceSettingsCard : UserControl
         // Merged models is one of the card's rows: the changed line follows (SaveAsync made the value Current).
         ShowChangedLine(store.Current);
         // Live: an open 3D view draws a Fallout 4 world and reloads its objects once the value is written.
-        ShowStatus(MainWindow.Instance?.HasLiveMergedModels == true
+        ShowStatus(_world?.Game == Core.Games.BethesdaGame.Fallout4
             ? "Performance_StatusLive"
             : "Performance_StatusNextLoad");
         _lastReport = ReportAsync(save);
@@ -369,7 +331,7 @@ public sealed partial class PerformanceSettingsCard : UserControl
     {
         _lastSave = save;
         Show(after);
-        ShowStatus(DetailCard.StatusKey(before, after, MainWindow.Instance?.LiveWorld));
+        ShowStatus(DetailCard.StatusKey(before, after, _world));
         _lastReport = ReportAsync(save);
     }
 
@@ -459,19 +421,19 @@ public sealed partial class PerformanceSettingsCard : UserControl
             return;
         }
 
-        var shown = (drawDistance ? DrawDistanceCells : LodDistanceCells).Value;
+        var row = drawDistance ? DetailCard.DrawDistance(store.Current, _world) : DetailCard.LodDistance(store.Current, _world);
+        var slider = drawDistance ? DrawDistanceCells : LodDistanceCells;
+        var shown = Math.Clamp(row.Cells ?? GameDetailValues.OursFullDetailCells, slider.Minimum, slider.Maximum);
         SaveRow(store, drawDistance,
-            DetailCard.ValueOf(choice, double.IsFinite(shown) ? shown : GameDetailValues.OursFullDetailCells));
+            DetailCard.ValueOf(choice, shown));
     }
 
     /// <summary>
-    ///     A committed number in a Custom row: saves it (clamped to 4 to 200 cells and rounded as the store keeps it)
-    ///     and says whether the open 3D view changes. An empty box (NaN), a number equal to the saved one after
-    ///     rounding, or a row that is not Custom shows the saved value again and saves nothing.
+    ///     Moving a slider selects Custom and applies that distance to the map.
     /// </summary>
-    /// <param name="sender">The row's number box.</param>
+    /// <param name="sender">The row's slider.</param>
     /// <param name="args">The new value.</param>
-    private void DistanceCells_ValueChanged(NumberBox sender, NumberBoxValueChangedEventArgs args)
+    private void DistanceCells_ValueChanged(object sender, RangeBaseValueChangedEventArgs args)
     {
         if (_showing || _retired || _store is not { } store)
         {
@@ -485,18 +447,8 @@ public sealed partial class PerformanceSettingsCard : UserControl
         }
 
         var current = drawDistance ? store.Current.DrawDistance : store.Current.LodDistance;
-        if (!double.IsFinite(args.NewValue) || DetailCard.ChoiceOf(current) != DetailChoice.Custom)
-        {
-            Show(store.Current);
-            return;
-        }
-
         var value = DetailCard.ValueOf(DetailChoice.Custom, args.NewValue);
-        if (value == current)
-        {
-            Show(store.Current);
-            return;
-        }
+        if (value == current) return;
 
         SaveRow(store, drawDistance, value);
     }
@@ -516,7 +468,7 @@ public sealed partial class PerformanceSettingsCard : UserControl
             : store.SaveAsync(store.Current with { LodDistance = value });
         _lastSave = save;
         Show(store.Current);
-        ShowStatus(DetailCard.StatusKey(before, store.Current, MainWindow.Instance?.LiveWorld));
+        ShowStatus(DetailCard.StatusKey(before, store.Current, _world));
         _lastReport = ReportAsync(save);
     }
 
@@ -551,8 +503,13 @@ public sealed partial class PerformanceSettingsCard : UserControl
     ///     by itself, so the line is raised explicitly, as Shared's thumbnail cache section does.
     /// </summary>
     /// <param name="key">The status text's resource key.</param>
-    private void ShowStatus(string key)
+    private void ShowStatus(string? key)
     {
+        if (key is null)
+        {
+            StatusText.Visibility = Visibility.Collapsed;
+            return;
+        }
         RuntimeLocalization.SetText(StatusText, key);
         StatusText.Visibility = Visibility.Visible;
         var peer = FrameworkElementAutomationPeer.FromElement(StatusText) ??

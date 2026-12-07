@@ -18,7 +18,7 @@ internal static class TerrainMeshIdentifier
 
     /// <summary>
     ///     Find terrain meshes among geometry-scanned results and create synthetic LAND records.
-    ///     Skips cells that already have LAND records in the scan results (deduplication by CellX/CellY).
+    ///     Fills a unique mapped LAND missing heights, or returns new LAND records for previously unmapped grids.
     /// </summary>
     public static List<ExtractedLandRecord> IdentifyTerrainMeshes(
         List<ExtractedMesh>? meshes,
@@ -31,15 +31,11 @@ internal static class TerrainMeshIdentifier
 
         var log = Logger.Instance;
 
-        // Build set of existing cell coordinates to avoid duplicates
-        var existingCells = new HashSet<(int, int)>();
-        foreach (var land in esmRecords.LandRecords)
-        {
-            if (land.BestCellX.HasValue && land.BestCellY.HasValue)
-            {
-                existingCells.Add((land.BestCellX.Value, land.BestCellY.Value));
-            }
-        }
+        var mapped = esmRecords.LandRecords.Select((land, index) => (land, index))
+            .Where(entry => entry.land.BestCellX.HasValue && entry.land.BestCellY.HasValue)
+            .ToLookup(entry => (entry.land.BestCellX!.Value, entry.land.BestCellY!.Value));
+        var missingHeights = new Dictionary<int, ExtractedLandRecord?>();
+        var syntheticCells = new HashSet<(int, int)>();
 
         var results = new List<ExtractedLandRecord>();
         var candidateCount = 0;
@@ -73,8 +69,24 @@ internal static class TerrainMeshIdentifier
             var cellX = (int)Math.Floor(reconstruction.MinX / CellWorldSize);
             var cellY = (int)Math.Floor(reconstruction.MinY / CellWorldSize);
 
-            // Skip if this cell already exists.
-            if (!existingCells.Add((cellX, cellY)))
+            var cell = (cellX, cellY);
+            int? existingIndex = null;
+            if (mapped.Contains(cell))
+            {
+                // XY alone cannot distinguish overlapping worldspaces or competing captured surfaces.
+                var lands = mapped[cell];
+                var (land, index) = lands.First();
+                if (lands.Skip(1).Any() || land.Heightmap is not null || land.RuntimeTerrainMesh is not null)
+                    continue;
+                if (missingHeights.TryGetValue(index, out var prior))
+                {
+                    if (prior?.RuntimeTerrainMesh?.VertexDataOffset != terrainMesh.VertexDataOffset)
+                        missingHeights[index] = null;
+                    continue;
+                }
+                existingIndex = index;
+            }
+            else if (!syntheticCells.Add(cell))
             {
                 duplicateCount++;
                 continue;
@@ -87,8 +99,19 @@ internal static class TerrainMeshIdentifier
             var sanitized = RuntimeTerrainSanitizationService.Sanitize(terrainMesh);
 
             // Synthesize heightmap from sanitized mesh
-            var heightmap = RuntimeTerrainHeightmapEncoder.Encode(sanitized);
+            var baseHeight = existingIndex is { } i ? esmRecords.LandRecords[i].RuntimeBaseHeight : null;
+            var heightmap = RuntimeTerrainHeightmapEncoder.Encode(sanitized, baseHeight ?? 0f);
 
+            if (existingIndex is { } indexToFill)
+            {
+                missingHeights[indexToFill] = esmRecords.LandRecords[indexToFill] with
+                {
+                    RuntimeTerrainMesh = sanitized,
+                    PreSanitizationDiagnostic = preDiag,
+                    Heightmap = heightmap
+                };
+                continue;
+            }
             results.Add(new ExtractedLandRecord
             {
                 Header = new DetectedMainRecord("LAND", 0, 0, 0, mesh.SourceOffset, true),
@@ -99,6 +122,9 @@ internal static class TerrainMeshIdentifier
                 Heightmap = heightmap
             });
         }
+
+        foreach (var (index, replacement) in missingHeights)
+            if (replacement is not null) esmRecords.LandRecords[index] = replacement;
 
         if (candidateCount > 0)
         {

@@ -75,6 +75,9 @@ internal sealed class NavMeshRenderer12 : Abstractions.INavMeshRenderer
     private ID3D12Resource? _combinedVertexBuffer;
     private ID3D12Resource? _combinedIndexBuffer;
     private IDisposable? _combinedFootprint;
+    private readonly List<(uint Start, uint Count, Vector3 Min, Vector3 Max)> _navRanges = [];
+    private readonly List<(uint Start, uint Count)> _drawRanges = [];
+    private VisibilityCylinder? _lastGather;
     private uint _combinedIndexCount;
     private int _combinedCellCount;
 
@@ -223,6 +226,8 @@ internal sealed class NavMeshRenderer12 : Abstractions.INavMeshRenderer
         _combinedIndexCount = 0;
         _combinedCellCount = 0;
         _lastVisibleKeys.Clear();
+        _navRanges.Clear();
+        _lastGather = null;
     }
 
     public global::BethesdaMultitool.Core.WorldData.WorldRenderStats LastStats { get; } = new();
@@ -254,21 +259,14 @@ internal sealed class NavMeshRenderer12 : Abstractions.INavMeshRenderer
         var cmd = _recorder.CommandList;
         var frameIndex = _recorder.FrameIndex;
 
-        // Gather visible cells that have usable navmesh geometry (CPU memo; no GPU work here).
-        _visibleKeyScratch.Clear();
-        _visibleGeometryScratch.Clear();
-        GatherVisible(cylinder);
-        if (_visibleKeyScratch.Count == 0)
+        // Turning in place does not change the cell neighborhood.
+        if (_lastGather != cylinder)
         {
-            LastStats.CpuFrameMilliseconds = ElapsedMilliseconds(started);
-            return 0;
-        }
-
-        // Rebuild the combined buffers only when the visible KEY set changed; a stationary camera
-        // (or one moving inside the same cell) draws with zero build work.
-        if (VisibleSetChanged())
-        {
-            RebuildCombinedBuffers(cmd);
+            _visibleKeyScratch.Clear();
+            _visibleGeometryScratch.Clear();
+            GatherVisible(cylinder);
+            if (VisibleSetChanged()) RebuildCombinedBuffers(cmd);
+            _lastGather = cylinder;
         }
 
         if (_combinedIndexCount == 0 || _combinedVertexBuffer is null || _combinedIndexBuffer is null)
@@ -291,8 +289,18 @@ internal sealed class NavMeshRenderer12 : Abstractions.INavMeshRenderer
             Format = Format.R32_UInt,
         });
 
-        // Two passes share the combined buffers: solid fill, then wireframe edges. One CB per pass
-        // (viewProj + color) bound at b0; ONE draw per pass regardless of visible cell count.
+        // Cull runs from the resident index buffer once for both passes. Adjacent visible
+        // runs share a draw, including across cell boundaries.
+        var frustum = Frustum.FromViewProjection(viewProj);
+        _drawRanges.Clear();
+        foreach (var range in _navRanges)
+        {
+            if (!frustum.IntersectsAabb(range.Min, range.Max)) continue;
+            if (_drawRanges.Count > 0 && _drawRanges[^1].Start + _drawRanges[^1].Count == range.Start)
+                _drawRanges[^1] = (_drawRanges[^1].Start, _drawRanges[^1].Count + range.Count);
+            else
+                _drawRanges.Add((range.Start, range.Count));
+        }
         DrawPass(cmd, frameIndex, viewProj, FillColor, ldrTarget ? _ldrFillPso : _fillPso);
         DrawPass(cmd, frameIndex, viewProj, EdgeColor, ldrTarget ? _ldrEdgePso : _edgePso);
 
@@ -314,7 +322,7 @@ internal sealed class NavMeshRenderer12 : Abstractions.INavMeshRenderer
 
         cmd.SetPipelineState(pso);
         cmd.SetGraphicsRootConstantBufferView(GpuRootSignature12.Slots.PerFrameCbv, cbAlloc.GpuAddress);
-        cmd.DrawIndexedInstanced(_combinedIndexCount, 1, 0, 0, 0);
+        foreach (var range in _drawRanges) cmd.DrawIndexedInstanced(range.Count, 1, range.Start, 0, 0);
     }
 
     private bool VisibleSetChanged()
@@ -345,9 +353,22 @@ internal sealed class NavMeshRenderer12 : Abstractions.INavMeshRenderer
             if (_combineVertexScratch.Count + geometry.Vertices.Length > MaxCombinedVertices) break;
             var baseIndex = (uint)_combineVertexScratch.Count;
             _combineVertexScratch.AddRange(geometry.Vertices);
-            foreach (var index in geometry.Indices)
+            const int indicesPerRange = 128 * 3;
+            for (var start = 0; start < geometry.Indices.Length; start += indicesPerRange)
             {
-                _combineIndexScratch.Add(baseIndex + index);
+                var count = Math.Min(indicesPerRange, geometry.Indices.Length - start);
+                var indexStart = (uint)_combineIndexScratch.Count;
+                var min = new Vector3(float.PositiveInfinity);
+                var max = new Vector3(float.NegativeInfinity);
+                for (var j = start; j < start + count; j++)
+                {
+                    var index = geometry.Indices[j];
+                    var vertex = geometry.Vertices[index];
+                    min = Vector3.Min(min, vertex);
+                    max = Vector3.Max(max, vertex);
+                    _combineIndexScratch.Add(baseIndex + index);
+                }
+                _navRanges.Add((indexStart, (uint)count, min, max));
             }
 
             _combinedCellCount++;

@@ -164,7 +164,7 @@ internal static class WindowDetailView
     /// <summary>
     ///     Page Up (factor 1.25) or Page Down (1 / 1.25), stepping from the distance the view REQUESTS (its memory
     ///     policy's requested cells, already clamped to 800,000 units by the funnel; a temporary memory limit is not
-    ///     part of it): c = requestedUnits / cellSize x factor, clamped to 4 to 200 cells and rounded as
+    ///     part of it): c = requestedUnits / cellSize x factor, clamped to 1 to 200 cells and rounded as
     ///     <see cref="DetailValue.Of" /> (the bounds are whole, so the order changes nothing). Saved as LOD distance
     ///     = c when c x cellSize is below the draw distance D (the next full detail R is c x cellSize). A press that
     ///     reaches or passes D from a request below it stops at D first: LOD distance Never with Draw distance as it
@@ -187,7 +187,7 @@ internal static class WindowDetailView
     /// <exception cref="ArgumentOutOfRangeException">
     ///     <paramref name="factor" /> is not finite, not above zero, or 1; <paramref name="requestedUnits" />,
     ///     <paramref name="cellSize" /> or <paramref name="maxDrawnUnits" /> is not finite or not above zero; or
-    ///     <paramref name="maxDrawnUnits" /> is below 4 cells.
+    ///     <paramref name="maxDrawnUnits" /> is below one cell.
     /// </exception>
     internal static ViewerDetailSettings? PageStep(ViewerDetailSettings current, DetailDistances distances,
         float requestedUnits, float cellSize, float maxDrawnUnits, float factor)
@@ -207,7 +207,7 @@ internal static class WindowDetailView
         if (maxDrawnUnits < minimumUnits)
         {
             throw new ArgumentOutOfRangeException(nameof(maxDrawnUnits), maxDrawnUnits,
-                "The view's limit must be at least 4 cells.");
+                "The view's limit must be at least one cell.");
         }
 
         var cells = DetailValue.Of(Math.Clamp(requestedUnits / cellSize * factor, RenderDistanceScale.MinCells,
