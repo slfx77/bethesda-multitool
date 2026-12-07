@@ -4,6 +4,7 @@ using System.Runtime.InteropServices;
 using BethesdaMultitool.CLI.Shared;
 using BethesdaMultitool.Core.AssetBrowse;
 using BethesdaMultitool.Core.Formats.Audio;
+using BethesdaMultitool.Core.Formats.Xma;
 using BethesdaMultitool.Core.Formats.BrotherhoodOfSteel;
 using BethesdaMultitool.Core.Formats.Bsa.Index;
 using BethesdaMultitool.Core.Formats.Daggerfall;
@@ -324,7 +325,7 @@ public static class AudioCommand
 
         if (!all && entryName is null)
         {
-            var bytes = File.ReadAllBytes(input);
+            var bytes = await File.ReadAllBytesAsync(input, cancellationToken);
             if (XmidiFile.IsXmidi(bytes))
             {
                 WriteMidi(XmidiFile.Parse(bytes, Path.GetFileName(input)), outputDir, loop);
@@ -365,7 +366,7 @@ public static class AudioCommand
                         ?? throw new FileNotFoundException(
                             $"Entry '{entryName}' not found in {Path.GetFileName(input)} " +
                             $"({archive.FormatName}, {archive.TotalFiles} files).");
-            var logicalName = Path.GetFileName(entryName.Replace('/', '\\'));
+            var logicalName = Path.GetFileName(entryName.Replace('\\', '/'));
             if (XmidiFile.IsXmidi(bytes))
             {
                 WriteMidi(XmidiFile.Parse(bytes, logicalName), outputDir, loop);
@@ -492,7 +493,8 @@ public static class AudioCommand
                 }
                 else if (isRiff)
                 {
-                    await WriteWaveAsync(bytes, entry.Name, outputDir, decodeAtrac3, cancellationToken, quiet: true);
+                    await WriteWaveAsync(bytes, entry.Name, outputDir, decodeAtrac3, cancellationToken,
+                        quiet: true, archiveMember: entry.FullPath);
                 }
                 else if (isAiff)
                 {
@@ -725,17 +727,26 @@ public static class AudioCommand
     ///     refuses other compressed formats.
     /// </summary>
     private static async Task WriteWaveAsync(byte[] bytes, string name, string outputDir,
-        Func<byte[], CancellationToken, Task<byte[]>> decodeAtrac3, CancellationToken cancellationToken, bool quiet = false)
+        Func<byte[], CancellationToken, Task<byte[]>> decodeAtrac3, CancellationToken cancellationToken,
+        bool quiet = false, string? archiveMember = null)
     {
-        if (Atrac3Wave.IsAtrac3(bytes))
+        var isXma = XmaWaveInput.TryRead(bytes, out _);
+        if (isXma || Atrac3Wave.IsAtrac3(bytes))
         {
-            var wave = await decodeAtrac3(bytes, cancellationToken);
-            var path = Path.Combine(outputDir, OutputStem(name) + ".wav");
+            // Sound archives repeat basenames across speakers and effects. Preserve the member folders in batch exports.
+            var path = isXma && archiveMember is not null
+                ? AssetExportService.ResolveDestination(Path.GetFullPath(outputDir),
+                    Path.ChangeExtension(archiveMember.Replace('\\', '/'), ".wav"))
+                : Path.Combine(outputDir, OutputStem(name) + ".wav");
+            var wave = isXma
+                ? await XmaWavConverter.DecodePcmAsync(bytes, cancellationToken)
+                : await decodeAtrac3(bytes, cancellationToken);
             await StagedStreamExport.WriteGeneratedAsync(path, (stream, token) => stream.WriteAsync(wave, token).AsTask(),
                 overwrite: true, cancellationToken: cancellationToken);
             if (!quiet)
             {
-                AnsiConsole.MarkupLine("[green]Wrote[/] {0} [grey](ATRAC3 to 16-bit PCM)[/]", Markup.Escape(path));
+                AnsiConsole.MarkupLine("[green]Wrote[/] {0} [grey]({1} to 16-bit PCM)[/]", Markup.Escape(path),
+                    isXma ? "XMA" : "ATRAC3");
             }
             return;
         }

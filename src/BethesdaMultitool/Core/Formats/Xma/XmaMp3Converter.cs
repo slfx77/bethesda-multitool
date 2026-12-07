@@ -74,7 +74,8 @@ internal static class XmaMp3Converter
 
         try
         {
-            var result = await FfmpegPipeRunner.RunAsync(startInfo, xmaData, cancellationToken).ConfigureAwait(false);
+            var input = XmaWaveInput.ForPipe(xmaData);
+            var result = await FfmpegPipeRunner.RunAsync(startInfo, input, cancellationToken).ConfigureAwait(false);
             if (!result.Success)
             {
                 Log.Debug($"[XmaMp3Converter] {result.Error}");

@@ -618,7 +618,7 @@ public sealed partial class AssetBrowserTab : UserControl, IDisposable, IAsyncDi
         {
             if (!_disposed && version == _audioSelectionVersion && ReferenceEquals(snapshot, _sourceSnapshot))
             {
-                if (AssetAudioSource.IsRws(node.Name) && exception.Message == Atrac3Wave.MissingFfmpegMessage)
+                if (exception.Message == Atrac3Wave.MissingFfmpegMessage)
                 {
                     RuntimeLocalization.SetText(NativeAudioStatus, "AssetAudio_FfmpegRequired");
                 }
