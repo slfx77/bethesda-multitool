@@ -491,8 +491,8 @@ another reference file (the table in CLAUDE.md lists them).
 #     entries in 12 files / 39 / 734 in 22 / 729), and the speech field apart as "113 speech", shown BESIDE THE NUMBER
 #     ("101, speech tw_101"), never in the text: 142 / 331 texts themselves begin with a bracket. Entries 36,190 /
 #     36,407 / 69,119 / 69,214; the largest DIALOG files OBJ_DUDE (869) and NCPROSTI (1,273), the largest file COMBATAI
-#     (4,587 / 3,537): every entry is kept and `show` prints them all; the Records panel draws the first 1,000 of a
-#     list, then "… and N more (showing first 1,000)" (4 Fallout and 9 Fallout 2 files pass 1,000).
+#     (4,587 / 3,537): every entry is kept and `show` prints them all; the Records panel draws a list 100 rows a
+#     page, with Previous, Next and a filter over the whole list (4 Fallout and 9 Fallout 2 files pass 1,000).
 #   A PROTOTYPE's Script row is a link: its word's low 24 bits are a 0-based SCRIPTS.LST line (31 / 31 / 86 / 87
 #     prototypes carry a word, every one naming a record); the stored word stays beside it with its type byte. The
 #     payload's stats are not read (F12-PRO-STATS).

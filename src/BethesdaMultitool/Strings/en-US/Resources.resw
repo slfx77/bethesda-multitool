@@ -1005,6 +1005,15 @@
   <data name="PropertyPanel_ListHeadingName" xml:space="preserve"><value>{0}, {1} items</value></data>
   <data name="PropertyPanel_ListHeadingNameOne" xml:space="preserve"><value>{0}, 1 item</value></data>
   <data name="PropertyPanel_ColorSwatchName" xml:space="preserve"><value>Color swatch, red {0}, green {1}, blue {2}</value></data>
+  <data name="PropertyPanel_ListFilter" xml:space="preserve"><value>Filter</value></data>
+  <data name="PropertyPanel_ListFilterName" xml:space="preserve"><value>Filter {0}</value></data>
+  <data name="PropertyPanel_ListPrevious" xml:space="preserve"><value>Previous</value></data>
+  <data name="PropertyPanel_ListNext" xml:space="preserve"><value>Next</value></data>
+  <data name="PropertyPanel_ListPreviousName" xml:space="preserve"><value>Previous page of {0}</value></data>
+  <data name="PropertyPanel_ListNextName" xml:space="preserve"><value>Next page of {0}</value></data>
+  <data name="PropertyPanel_ListRange" xml:space="preserve"><value>{0:N0} to {1:N0} of {2:N0}</value></data>
+  <data name="PropertyPanel_ListRangeOne" xml:space="preserve"><value>{0:N0} of {1:N0}</value></data>
+  <data name="PropertyPanel_ListNoMatch" xml:space="preserve"><value>No matches</value></data>
   <data name="Weather_ColorCategory_SkyUpper" xml:space="preserve"><value>Sky-Upper</value></data>
   <data name="Weather_ColorCategory_Fog" xml:space="preserve"><value>Fog</value></data>
   <data name="Weather_ColorCategory_FogNear" xml:space="preserve"><value>Fog Near</value></data>
@@ -4958,4 +4967,6 @@ SHA-256 {4}</value></data>
   <data name="Records_OpenAsset" xml:space="preserve"><value>Open in Assets</value></data>
   <data name="Records_PlayAsset" xml:space="preserve"><value>Play audio</value></data>
   <data name="Records_AssetUnavailable" xml:space="preserve"><value>This file could not be found in the current source or load order.</value></data>
+  <data name="Records_ShowPicture" xml:space="preserve"><value>Show picture of {0}</value></data>
+  <data name="Records_HidePicture" xml:space="preserve"><value>Hide picture of {0}</value></data>
 </root>

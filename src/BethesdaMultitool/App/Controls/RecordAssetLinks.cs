@@ -2,6 +2,7 @@ using BethesdaMultitool.Core.AssetBrowse;
 using BethesdaMultitool.Core.Diagnostics;
 using BethesdaMultitool.Core.Games;
 using BethesdaMultitool.Core.Imaging;
+using BethesdaMultitool.Core.Ui;
 using BethesdaMultitool.Localization;
 using Microsoft.UI.Xaml;
 using Microsoft.UI.Xaml.Automation;
@@ -40,7 +41,19 @@ internal sealed class RecordAssetLinks(AssetBrowserTab assets, Action activateAs
         };
         AutomationProperties.SetName(link, value);
         ToolTipService.SetToolTip(link, Strings.Get("Records_OpenAsset"));
-        row.Children.Add(link);
+        // A texture's picture is not drawn, and its file not read, until the chevron beside its path is pressed.
+        var picture = new PropertyRowExpansion(false);
+        Button? pictureToggle = null;
+        if (asset.Kind is AssetNodeKind.Texture or AssetNodeKind.Sprite)
+        {
+            pictureToggle = PictureToggle();
+            ShowToggleState(pictureToggle, picture, value);
+            row.Children.Add(PathLine(link, pictureToggle));
+        }
+        else
+        {
+            row.Children.Add(link);
+        }
         var status = new TextBlock { TextWrapping = TextWrapping.Wrap };
         status.Visibility = Visibility.Collapsed;
         row.Children.Add(status);
@@ -66,9 +79,10 @@ internal sealed class RecordAssetLinks(AssetBrowserTab assets, Action activateAs
             status.Visibility = Visibility.Collapsed;
             if (image is not null) { image.Source = null; image.Visibility = Visibility.Collapsed; }
             link.IsEnabled = _source is not null;
+            if (pictureToggle is not null) pictureToggle.IsEnabled = _source is not null;
             if (_source is not { } source || !row.IsLoaded) return;
             lifetime = CancellationTokenSource.CreateLinkedTokenSource(source.CancellationToken);
-            if (image is not null) _ = LoadImageAsync(source, image, lifetime.Token);
+            if (image is not null && picture.IsExpanded) _ = LoadImageAsync(source, image, lifetime.Token);
         }
 
         async Task<AssetNode?> ResolveAsync(BrowserSnapshot source, CancellationToken token)
@@ -85,7 +99,13 @@ internal sealed class RecordAssetLinks(AssetBrowserTab assets, Action activateAs
         {
             try
             {
-                if (await ResolveAsync(source, token) is not { } node || !AssetThumbnailSource.IsPicture(node)) return;
+                if (await ResolveAsync(source, token) is not { } node)
+                {
+                    // The picture was asked for: a path the source does not hold says so, as the link does.
+                    if (!token.IsCancellationRequested) ShowStatus(Strings.Get("Records_AssetUnavailable"));
+                    return;
+                }
+                if (!AssetThumbnailSource.IsPicture(node)) return;
                 token.ThrowIfCancellationRequested();
                 await using var lease = source.AcquireLease();
                 var session = ((BethesdaBrowseSource)source.Source).Session;
@@ -143,6 +163,16 @@ internal sealed class RecordAssetLinks(AssetBrowserTab assets, Action activateAs
             status.Visibility = Visibility.Visible;
         }
         link.Click += async (_, _) => await OpenAsync(audio: false);
+        if (pictureToggle is { } toggle)
+        {
+            // Shows or hides the picture: Refresh drops what was drawn and reads the file only while it is shown.
+            toggle.Click += (_, _) =>
+            {
+                picture.TrySet(!picture.IsExpanded, out _);
+                ShowToggleState(toggle, picture, value);
+                Refresh();
+            };
+        }
         if (asset.Kind == AssetNodeKind.Audio)
         {
             var play = new Button { Content = new FontIcon { Glyph = "\uE768", FontSize = 14 }, HorizontalAlignment = HorizontalAlignment.Left };
@@ -162,6 +192,42 @@ internal sealed class RecordAssetLinks(AssetBrowserTab assets, Action activateAs
             if (ReferenceEquals(_playingRow, row)) await StopAudioAsync();
         };
         return row;
+    }
+
+    // The path and, after it, its chevron. The path's column takes what the chevron leaves, so a long path wraps.
+    private static Grid PathLine(HyperlinkButton link, Button toggle)
+    {
+        var line = new Grid { ColumnSpacing = 4, HorizontalAlignment = HorizontalAlignment.Left };
+        line.ColumnDefinitions.Add(new ColumnDefinition { Width = new GridLength(1, GridUnitType.Star) });
+        line.ColumnDefinitions.Add(new ColumnDefinition { Width = GridLength.Auto });
+        link.VerticalAlignment = VerticalAlignment.Center;
+        Grid.SetColumn(toggle, 1);
+        line.Children.Add(link);
+        line.Children.Add(toggle);
+        return line;
+    }
+
+    // The chevron of a picture: the panel's expand glyphs in a subtle button; Tab reaches it, Enter or Space press it.
+    private static Button PictureToggle()
+    {
+        var toggle = new Button
+        {
+            Content = new FontIcon { FontSize = 12 },
+            Style = (Style)Application.Current.Resources["SubtleButtonStyle"],
+            Padding = new Thickness(4, 2, 4, 2), MinWidth = 24, MinHeight = 24,
+            VerticalAlignment = VerticalAlignment.Top
+        };
+        AutomationProperties.SetAutomationId(toggle, "Records.AssetPicture.Toggle");
+        return toggle;
+    }
+
+    // The chevron's glyph, and its name and tooltip: what a press does and for which file (RecordPictureToggle).
+    private static void ShowToggleState(Button toggle, PropertyRowExpansion picture, string value)
+    {
+        ((FontIcon)toggle.Content).Glyph = picture.Glyph;
+        var name = Strings.GetFormat(RecordPictureToggle.NameKey(picture.IsExpanded), value);
+        AutomationProperties.SetName(toggle, name);
+        ToolTipService.SetToolTip(toggle, name);
     }
 
     private async Task<bool> RevealAsync(BrowserSnapshot source, IReadOnlyList<string> paths, CancellationToken rowToken)

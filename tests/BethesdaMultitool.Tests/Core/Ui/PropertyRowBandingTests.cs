@@ -64,9 +64,9 @@ public sealed class PropertyRowBandingTests
     }
 
     /// <summary>
-    ///     A list over the panel's 1,000-row cap shows 1,000 items and a footer row, 1,001 inner rows: the footer
-    ///     (inner ordinal 1,001) is shaded and the next row (1,002) is not. Near miss: the footer left out of the count
-    ///     (1,000 inner rows) puts the next row at 1,001, shaded, beside an unshaded footer: two neighbors alike.
+    ///     Every inner row of a long list counts in the alternation: of 1,001 inner rows the last (inner ordinal
+    ///     1,001) is shaded and the next row (1,002) is not. Near miss: the last row left out of the count
+    ///     (1,000 inner rows) puts the next row at 1,001, shaded, beside an unshaded last row: two neighbors alike.
     /// </summary>
     [Fact]
     public void Footer_row_takes_its_place_in_the_alternation()
