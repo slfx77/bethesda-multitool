@@ -83,6 +83,7 @@ internal static class ShaderPermutations
             [new ShaderMacro("SHADOW_CARD_LIGHT_FACING", "1")],
             "shadow-map replay: light-facing cards, wind compiled out"),
         new("reference.frag.hlsl", "main", "ps_5_1", None, "reference pixel shader"),
+        new("reference_wireframe.frag.hlsl", "main", "ps_5_1", None, "mesh preview triangle edges"),
         new("reference.frag.hlsl", "main", "ps_5_1",
             [new ShaderMacro("ALPHA_TO_COVERAGE", "1")],
             "MSAA-only A2C variant; aliases the plain PSO when SceneSampleCount == 1"),

@@ -44,8 +44,8 @@ internal sealed record AssetTextureDecode(
 ///     holding DDS bytes decodes as a DDS, and so does a nameless DDS entry the tree's content sniff named a texture.
 ///     <para>
 ///         A DDX conversion is judged by BMT's DDX gate through the one evaluation the model reader uses
-///         (<see cref="NifDdxRelayoutVerdict" />), on the fabricated-level-trimmed output it decodes. A tile and the pane
-///         draw level 0 only, so the label follows the gate's verdict on level 0
+///         (<see cref="NifDdxRelayoutVerdict" />), on the fabricated-level-trimmed output it decodes. A gallery tile
+///         draws level 0, so its label follows the gate's verdict on level 0
 ///         (<see cref="NifDdxRelayoutVerdict.BaseLevel" />): a conversion whose only failures are in the levels after the
 ///         first (a 3XDR whose declared chain DDXConv could not rebuild) draws an exact base level, unlabeled and stored;
 ///         any other failure draws labeled approximate with the gate's reason, and is never stored. Measured on the two

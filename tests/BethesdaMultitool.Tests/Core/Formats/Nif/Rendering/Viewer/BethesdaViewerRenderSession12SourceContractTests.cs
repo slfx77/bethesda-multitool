@@ -152,7 +152,7 @@ public sealed class BethesdaViewerRenderSession12SourceContractTests
             StringComparison.Ordinal);
         Assert.Contains("Viewer_NeutralPoseSpeechUnavailable", session, StringComparison.Ordinal);
         var selection = SourceContract.Extract(control,
-            "private void AnimationClipComboBox_SelectionChanged(", "private void AnimationTimeline_ValueChanged(");
+            "private async void AnimationClipComboBox_SelectionChanged(", "private void AnimationTimeline_ValueChanged(");
         SourceContract.AssertOrder(selection,
             "_renderSession.SelectAnimationClip(AnimationClipComboBox.SelectedIndex);",
             "catch (Exception error) when (error is NotSupportedException or ArgumentOutOfRangeException)",
@@ -163,6 +163,32 @@ public sealed class BethesdaViewerRenderSession12SourceContractTests
         Assert.Contains("TimeSpan.FromMilliseconds(100)", refresh, StringComparison.Ordinal);
         Assert.Contains("SynchronizeAnimationControls();", refresh, StringComparison.Ordinal);
         Assert.DoesNotContain("AnimationClipNames.Count == 0", refresh, StringComparison.Ordinal);
+    }
+
+    [Fact]
+    public void SteadyPlaybackFramesUpdateTheTimelineWithoutRebindingAnimationChoices()
+    {
+        var frame = SourceContract.Extract(SourceContract.ReadAppSource("BethesdaSceneViewerControl.NativeViewport.cs"),
+            "private void OnViewportFrameCompleted(", "private void OnViewportPresentationSuspended(");
+        SourceContract.AssertOrder(frame, "SynchronizeRenderState();", "UpdateAnimationTimeUiThrottled(");
+        Assert.DoesNotContain("SynchronizeAnimationControls();", frame, StringComparison.Ordinal);
+
+        var lifecycle = SourceContract.ReadAppSource("BethesdaSceneViewerControl.Lifecycle.cs");
+        var sync = SourceContract.Extract(lifecycle, "private void SynchronizeRenderState(", "private void PublishRenderState(");
+        Assert.DoesNotContain("SynchronizeAnimationControls();", sync, StringComparison.Ordinal);
+        var publish = SourceContract.Extract(lifecycle, "private void PublishRenderState(", "private void NotifyObservableRenderStateChanged(");
+        SourceContract.AssertOrder(publish, "if (changed)", "SynchronizeAnimationControls();", "}");
+
+        var animation = SourceContract.ReadAppSource("BethesdaSceneViewerControl.Animation.cs");
+        var clock = SourceContract.Extract(animation, "private void UpdateAnimationTimeUiThrottled(", "private void UpdateAnimationTimeUi(");
+        SourceContract.AssertOrder(clock, "if (_isAnimationPlaying != session.IsAnimationPlaying)",
+            "SynchronizeAnimationControls();", "return;", "_lastAnimationUiTimestamp = now;",
+            "_synchronizingAnimationControls = true;", "UpdateAnimationTimeUi(session);");
+        Assert.DoesNotContain("SynchronizeAnimationControls", clock[clock.IndexOf("_lastAnimationUiTimestamp = now;", StringComparison.Ordinal)..],
+            StringComparison.Ordinal);
+        var timeline = SourceContract.Extract(animation, "private void UpdateAnimationTimeUi(", "private void AnimationPlayPauseButton_Click(");
+        Assert.Contains("AnimationTimeline.Value = time;", timeline, StringComparison.Ordinal);
+        Assert.DoesNotContain("AnimationClipComboBox", timeline, StringComparison.Ordinal);
     }
 
     [Fact]

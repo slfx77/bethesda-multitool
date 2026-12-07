@@ -111,6 +111,16 @@ public sealed partial class NifFormat : FileFormatBase, IFileConverter, IGapAsse
     [GeneratedRegex(@"^\d{1,2}\.\d{1,2}\.\d{1,2}\.\d{1,2}$")]
     private static partial Regex VersionPattern();
 
+    /// <summary>Reads sequence name fields only. A missing name can indicate that its block follows this prefix.</summary>
+    internal static List<string?> ReadSequenceNames(ReadOnlySpan<byte> prefix)
+    {
+        var names = new List<string?>();
+        if (!prefix.StartsWith("Gamebryo File Format"u8) || ValidateAndExtractVersion(prefix, 0) is not { } version)
+            return names;
+        ParseNifHeader(prefix, 0, version.newlinePos, names);
+        return names;
+    }
+
     public override ParseResult? Parse(ReadOnlySpan<byte> data, int offset = 0)
     {
         if (data.Length < offset + 64)
@@ -265,7 +275,8 @@ public sealed partial class NifFormat : FileFormatBase, IFileConverter, IGapAsse
     ///     Parse the NIF header to calculate accurate file size and extract block type names.
     ///     Returns NifHeaderInfo with size=-1 if the file is not a valid NIF.
     /// </summary>
-    private static NifHeaderInfo ParseNifHeader(ReadOnlySpan<byte> data, int fileOffset, int newlinePos)
+    private static NifHeaderInfo ParseNifHeader(ReadOnlySpan<byte> data, int fileOffset, int newlinePos,
+        List<string?>? sequenceNames = null)
     {
         const int maxSize = 10 * 1024 * 1024;
 
@@ -307,6 +318,16 @@ public sealed partial class NifFormat : FileFormatBase, IFileConverter, IGapAsse
                 return new NifHeaderInfo(FallbackSize(data, fileOffset), isBigEndian, blockTypes, null);
             }
 
+            // Oblivion KFs have no size or string tables. Their root sequence stores its name inline.
+            if (sequenceNames is not null && binaryVersion is 0x14000004 or 0x14000005)
+            {
+                TrySkipGroupsSection(data, ref pos, isBigEndian);
+                if (blockTypeIndices[0] < blockTypes.Count && blockTypes[blockTypeIndices[0]] == "NiControllerSequence" &&
+                    TryReadSizedString(data, ref pos, isBigEndian, out var name) && !string.IsNullOrWhiteSpace(name))
+                    sequenceNames.Add(name);
+                return NifHeaderInfo.Invalid;
+            }
+
             // Read block sizes and calculate total
             if (!TryReadBlockSizes(data, ref pos, isBigEndian, numBlocks, out var totalBlockSize, out var blockSizes))
             {
@@ -321,7 +342,7 @@ public sealed partial class NifFormat : FileFormatBase, IFileConverter, IGapAsse
 
             // Locate the first NiControllerSequence block and resolve its Name (used as KF filename)
             var animationName = TryResolveControllerSequenceName(
-                data, pos, blockTypes, blockTypeIndices, blockSizes, strings, isBigEndian);
+                data, pos, blockTypes, blockTypeIndices, blockSizes, strings, isBigEndian, sequenceNames);
 
             // Calculate final size
             var headerSize = pos - fileOffset;
@@ -379,7 +400,8 @@ public sealed partial class NifFormat : FileFormatBase, IFileConverter, IGapAsse
         ushort[] blockTypeIndices,
         uint[] blockSizes,
         List<string>? strings,
-        bool isBigEndian)
+        bool isBigEndian,
+        List<string?>? sequenceNames)
     {
         if (strings == null || strings.Count == 0 || blockSizes.Length != blockTypeIndices.Length)
         {
@@ -393,21 +415,17 @@ public sealed partial class NifFormat : FileFormatBase, IFileConverter, IGapAsse
             if (typeIdx < blockTypes.Count &&
                 blockTypes[typeIdx].Equals("NiControllerSequence", StringComparison.Ordinal))
             {
-                if (blockOffset + 4 > data.Length)
+                string? name = null;
+                if (blockOffset >= 0 && blockOffset + 4 <= data.Length && blockSizes[i] >= 4)
                 {
-                    return null;
+                    var nameIndex = isBigEndian ? BinaryUtils.ReadUInt32BE(data, (int)blockOffset)
+                        : BinaryUtils.ReadUInt32LE(data, (int)blockOffset);
+                    if (nameIndex < strings.Count && !string.IsNullOrWhiteSpace(strings[(int)nameIndex]))
+                        name = strings[(int)nameIndex];
                 }
-
-                var nameIndex = isBigEndian
-                    ? BinaryUtils.ReadUInt32BE(data, (int)blockOffset)
-                    : BinaryUtils.ReadUInt32LE(data, (int)blockOffset);
-                if (nameIndex >= strings.Count)
-                {
-                    return null;
-                }
-
-                var name = strings[(int)nameIndex];
-                return string.IsNullOrWhiteSpace(name) ? null : name;
+                if (sequenceNames is null) return name;
+                sequenceNames.Add(name);
+                if (sequenceNames.Count == 64) break;
             }
 
             blockOffset += blockSizes[i];

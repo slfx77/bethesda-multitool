@@ -21,6 +21,7 @@ public sealed partial class BethesdaSceneViewerControl
         // Remount must reread current backend readiness after any old surface-generation callback
         // was retired during unload. This preserves the donor's existing remount synchronization.
         SynchronizeRenderState();
+        SynchronizeAnimationControls();
     }
 
     /// <summary>Detaches input handlers while the shared host releases only the surface.</summary>
@@ -45,6 +46,7 @@ public sealed partial class BethesdaSceneViewerControl
         Viewport.KeyDown += OnRenderPanelKeyDown;
         RenderPanel.DoubleTapped += OnRenderPanelDoubleTapped;
         ViewerBackdropState.Changed += OnViewerBackdropChanged;
+        if (MainWindow.Instance is { } window) window.DisplayLanguage.Changed += OnPlaybackLanguageChanged;
     }
 
     /// <summary>Detaches the same gesture handlers before unmount or final disposal.</summary>
@@ -58,7 +60,10 @@ public sealed partial class BethesdaSceneViewerControl
         Viewport.KeyDown -= OnRenderPanelKeyDown;
         RenderPanel.DoubleTapped -= OnRenderPanelDoubleTapped;
         ViewerBackdropState.Changed -= OnViewerBackdropChanged;
+        if (MainWindow.Instance is { } window) window.DisplayLanguage.Changed -= OnPlaybackLanguageChanged;
     }
+
+    private void OnPlaybackLanguageChanged(object? sender, EventArgs e) => SynchronizeAnimationControls();
 
     /// <summary>Draws one more frame after the Viewer background changed (raised on the UI thread).</summary>
     /// <param name="sender">The state.</param>
@@ -189,7 +194,6 @@ public sealed partial class BethesdaSceneViewerControl
         }
 
         PublishRenderState(state, message);
-        SynchronizeAnimationControls();
     }
 
     private void PublishRenderState(BethesdaSceneViewerRenderState state, string? message)
@@ -198,7 +202,10 @@ public sealed partial class BethesdaSceneViewerControl
         _renderState = state;
         _renderStatusMessage = message;
         ApplyRenderStateVisuals();
-        SynchronizeAnimationControls();
+        if (changed)
+        {
+            SynchronizeAnimationControls();
+        }
 
         if (state != BethesdaSceneViewerRenderState.Ready || _scene is null)
         {
@@ -304,7 +311,8 @@ public sealed partial class BethesdaSceneViewerControl
         GpuSwapChainSurface12 surface,
         IBethesdaSceneViewerRenderSession12 session,
         Core.Formats.Nif.Rendering.Viewer.BethesdaViewerScene scene,
-        float deltaSeconds)
+        float deltaSeconds,
+        bool presentFrame)
     {
         if (session.RequiresGpuIdleBeforeFrame)
         {
@@ -323,7 +331,7 @@ public sealed partial class BethesdaSceneViewerControl
                 _streamingGpuIdleDrainMilliseconds);
         }
 
-        var capture = TryPrepareCapture(graphics, surface);
+        var capture = presentFrame ? TryPrepareCapture(graphics, surface) : null;
         if (_inputTrace is not null) _traceFrameSerial++;
         var submitted = false;
         var unfencedCaptureLifetimeTransferred = false;
@@ -379,7 +387,7 @@ public sealed partial class BethesdaSceneViewerControl
                 commandList,
                 camera,
                 graphics.Recorder.FrameIndex,
-                deltaSeconds);
+                deltaSeconds, WireframeToggle.IsChecked == true);
             TraceCaptureFrame(capture, camera, scene, graphics.Recorder.FrameIndex, deltaSeconds, traceCameraBeforeFit);
             session.Render(frame);
             if (capture is not null) TraceCapturePhase(capture, "capture-render-return");
@@ -417,6 +425,9 @@ public sealed partial class BethesdaSceneViewerControl
             submitted = true;
             submittedFenceValue = submission.FenceValue;
             if (capture is not null) TraceCapturePhase(capture, "capture-queue-submitted", submittedFenceValue);
+            // Upload frames still submit and fence their resources. Leave the last visible frame on
+            // screen until a whole actor frame has been drawn with its settled materials.
+            if (!presentFrame) return;
             surface.Present();
             if (capture is not null) TraceCapturePhase(capture, "capture-present-return", submittedFenceValue);
             if (!_streamingGpuIdleDrainSummaryLogged &&

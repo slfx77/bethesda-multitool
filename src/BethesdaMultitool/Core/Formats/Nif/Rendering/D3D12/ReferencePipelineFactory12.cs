@@ -79,6 +79,7 @@ internal sealed class ReferencePipelineFactory12 : IDisposable
     private ReadOnlyMemory<byte>? _directClassicSkinVertexShader;
     private ID3D12PipelineState? _directClassicSkinFactorOneBackPso;
     private ID3D12PipelineState? _directClassicSkinFactorOneDoublePso;
+    private readonly ShaderPipelineCache<bool> _wireframePipeline;
     private readonly ShaderPipelineCache<(bool DoubleSided, bool FactorOne)> _independentSkinPipelines;
     private readonly ShaderPipelineCache<(bool DoubleSided, bool Decal, bool DepthTestOff)> _captureCoveragePipelines;
     private readonly ShaderPipelineCache<(ReferenceBlendPipelineKey Blend, bool DepthWrite)> _captureBlendPipelines;
@@ -126,6 +127,7 @@ internal sealed class ReferencePipelineFactory12 : IDisposable
         _instancedGrassBlendRoute = TrackConstructionResource(new ReferenceShaderRoute12(rootSignature));
         _independentSkinPipelines = TrackConstructionResource(
             rootSignature.CreatePipelineCache<(bool DoubleSided, bool FactorOne)>());
+        _wireframePipeline = TrackConstructionResource(rootSignature.CreatePipelineCache<bool>());
         _captureCoveragePipelines = TrackConstructionResource(
             rootSignature.CreatePipelineCache<(bool DoubleSided, bool Decal, bool DepthTestOff)>());
         _captureBlendPipelines = TrackConstructionResource(
@@ -511,6 +513,23 @@ internal sealed class ReferencePipelineFactory12 : IDisposable
             return state.self.CreatePipelineState(family, 0, vertexShader, pixelShader,
                 new ReferencePipelineRenderState12(state.key.Blend.DoubleSided, state.attachment, state.key.DepthWrite,
                     Decal: state.key.Blend.Decal, DepthTestEnabled: !state.key.Blend.DepthTestOff));
+        });
+    }
+
+    internal ID3D12PipelineState GetWireframePipeline()
+    {
+        VerifyAccess();
+        ObjectDisposedException.ThrowIf(_disposed, this);
+        return _wireframePipeline.GetOrCreate(true, this, static (factory, family) =>
+        {
+            var vs = CompileEmbeddedShader("reference.vert.hlsl", "main", "vs_5_1");
+            var ps = CompileEmbeddedShader("reference_wireframe.frag.hlsl", "main", "ps_5_1");
+            var description = ReferencePipelineRecipe12.CreateGraphicsDescription(family.RootSignature,
+                factory._gpu.SceneSampleCount, vs, ps, new ReferencePipelineRenderState12(true, null, true));
+            var rasterizer = description.RasterizerState;
+            rasterizer.FillMode = D12.FillMode.Wireframe;
+            description.RasterizerState = rasterizer;
+            return factory.CreateNativePipeline(description, family);
         });
     }
 
@@ -1571,6 +1590,7 @@ internal sealed class ReferencePipelineFactory12 : IDisposable
         retired.Add(_grassRoute, "direct grass blend route");
         retired.Add(_instancedGrassBlendRoute, "instanced grass blend route");
         retired.Add(_independentSkinPipelines, "independent classic-skin pipelines");
+        retired.Add(_wireframePipeline, "mesh wireframe pipeline");
         retired.Add(_captureCoveragePipelines, "capture coverage pipelines");
         retired.Add(_captureBlendPipelines, "capture normal-over pipelines");
         for (var index = _pipelineFamilies.Count - 1; index >= 0; index--)

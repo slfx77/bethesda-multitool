@@ -18,7 +18,8 @@ internal static class CompatibilityViewerLocalization
             if (viewer.CoreWebView2 is null) return;
             var strings = new Dictionary<string, string>(StringComparer.Ordinal)
             {
-                ["defaultKey"] = defaultKey
+                ["defaultKey"] = defaultKey,
+                ["colorScheme"] = viewer.ActualTheme == Microsoft.UI.Xaml.ElementTheme.Light ? "light" : "dark"
             };
             foreach (var key in new[] { "Viewer_SelectNpc", "Viewer_SelectNif", "Viewer_LoadingModel",
                          "Viewer_LoadingCompatibility", "Viewer_BuildingCompatibility", "Viewer_FatalError" })

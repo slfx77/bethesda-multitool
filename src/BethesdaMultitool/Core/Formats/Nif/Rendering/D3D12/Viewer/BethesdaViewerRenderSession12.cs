@@ -815,6 +815,11 @@ internal sealed class BethesdaViewerRenderSession12 : IBethesdaSceneViewerRender
         // The dedicated route owns only exact RawNif Sky/Stars/Clouds layers. Refreshing while
         // texture placeholders settle prevents a missing baked star/cloud texture from becoming a
         // fabricated white sheet; the stable bindless index is admitted only after it is resident.
+        if (frame.Wireframe)
+        {
+            _staticRenderer?.RenderWireframe(frame, _elapsedSeconds);
+            return;
+        }
         var rawSkyAvailabilityChanged = RefreshRawSkyLayers();
         if (rawSkyAvailabilityChanged)
         {
@@ -961,6 +966,8 @@ internal sealed class BethesdaViewerRenderSession12 : IBethesdaSceneViewerRender
     }
 
     /// <summary>True after all requested textures have reached the live viewer's resident or unavailable terminal state.</summary>
+    public bool AppearanceTexturesSettled => TexturesSettled;
+
     internal bool TexturesSettled =>
         _mesh?.TexturesReady == true &&
         _waterTextureEntries.All(static entry => entry.IsReady) &&
