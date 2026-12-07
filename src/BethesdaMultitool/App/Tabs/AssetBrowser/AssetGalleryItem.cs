@@ -74,14 +74,23 @@ internal sealed class AssetGalleryItem : ThumbnailItem<AssetNode>, IDisposable
     /// <summary>The exact original node retained by both native layouts.</summary>
     internal AssetNode Node => Reference;
     /// <summary>
-    ///     What the asset is, with its full decoded size and frame count once a picture or poster is decoded, a
-    ///     movie's duration (rounded up to a tenth of a second) when its metadata states one, then its size on disk. An
-    ///     actor's is the Actors tab's caption: its FormID, Editor ID and race or creature type.
+    ///     The tile's one line under the name: what the asset is and its abbreviated size on disk
+    ///     (<see cref="AssetGalleryCells.TileCaption" />), which fits the tile. An actor's is the Actors tab's caption:
+    ///     its FormID, Editor ID and race or creature type.
     /// </summary>
     public override string Caption => _actor is { } actor
         ? ActorGalleryText.Caption(actor.Row, actor.RaceName, _catalog)
-        : Node.Kind == AssetNodeKind.Folder ? KindLabel : FileCaption;
-    /// <summary>The caption of a file: its kind, decoded size, frames or duration as known, and its size on disk.</summary>
+        : Node.Kind == AssetNodeKind.Folder ? KindLabel : AssetGalleryCells.TileCaption(KindLabel, Node.Size, _catalog);
+    /// <summary>
+    ///     The caption where width is no limit (the compact row and the tooltip): a file's is <see cref="FileCaption" />,
+    ///     anything else's is the tile's.
+    /// </summary>
+    private string FullCaption => _actor is not null || Node.Kind == AssetNodeKind.Folder ? Caption : FileCaption;
+    /// <summary>
+    ///     The full caption of a file: its kind, with its decoded size and frame count once a picture or poster is
+    ///     decoded, a movie's duration (rounded up to a tenth of a second) when its metadata states one, then its exact
+    ///     size on disk.
+    /// </summary>
     private string FileCaption => (_imageInfo, MediaMetadata?.Duration) switch
     {
         (null, _) => _catalog.Format("AssetGallery_KindAndBytes", KindLabel, Node.Size),
@@ -115,7 +124,7 @@ internal sealed class AssetGalleryItem : ThumbnailItem<AssetNode>, IDisposable
     /// </summary>
     public override string DeclinedGlyph => AssetKindGlyphs.DeclinedFor(Node.Kind) ?? base.DeclinedGlyph;
     /// <summary>The source-relative path and size shown in the native compact row; an actor's caption already names its FormID.</summary>
-    public override string ListCaption => _actor is not null ? Caption : Node.VirtualPath + " - " + Caption;
+    public override string ListCaption => _actor is not null ? Caption : Node.VirtualPath + " - " + FullCaption;
     /// <summary>No provenance badge is fabricated from a display label or path.</summary>
     public override string Badge => string.Empty;
     /// <summary>Export checks are supplied by the existing source selection.</summary>
@@ -138,7 +147,7 @@ internal sealed class AssetGalleryItem : ThumbnailItem<AssetNode>, IDisposable
     /// </summary>
     public override string Metadata => _actor is { } actor
         ? ActorGalleryText.Metadata(actor.Row, DisplayName, actor.RaceName, _catalog)
-        : _catalog.Format("AssetGallery_Metadata", DisplayName, Node.VirtualPath, KindLabel, Caption);
+        : _catalog.Format("AssetGallery_Metadata", DisplayName, Node.VirtualPath, KindLabel, FullCaption);
     /// <summary>The Details date cell: the source-stated last write time in local time, or empty for an archive entry.</summary>
     public string ModifiedText => AssetGalleryCells.Modified(Node.LastWriteTimeUtc, _catalog.Culture, TimeZoneInfo.Local);
     /// <summary>The Details type cell: the same kind caption the tile shows.</summary>

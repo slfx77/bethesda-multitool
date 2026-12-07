@@ -27,6 +27,9 @@ internal static class AssetGalleryCells
     /// <summary>The resource key of a width and height: <c>{0:N0} × {1:N0}</c>.</summary>
     internal const string DimensionsKey = "AssetDetails_DimensionsValue";
 
+    /// <summary>The resource key of a tile's line under the name: <c>{0}; {1}</c>, a kind and an abbreviated size.</summary>
+    internal const string KindAndSizeKey = "AssetGallery_KindAndSize";
+
     private const long Kibibyte = 1024;
     private const long Mebibyte = Kibibyte * 1024;
     private const long Gibibyte = Mebibyte * 1024;
@@ -51,6 +54,23 @@ internal static class AssetGalleryCells
             < Gibibyte => catalog.Format(MegabytesKey, bytes / (double)Mebibyte),
             _ => catalog.Format(GigabytesKey, bytes / (double)Gibibyte)
         };
+    }
+
+    /// <summary>
+    ///     The one line under a gallery tile's name: the kind and the size as <see cref="Size" /> abbreviates it
+    ///     ("Video; 336.9 MB"). The tile is 112 DIP wide and draws this line once, so the decoded size, the frame count,
+    ///     the duration and the exact byte count are left to the tooltip, the list row and the Details columns; with
+    ///     them the line was cut after about twenty characters.
+    /// </summary>
+    /// <param name="kindLabel">The current-language name of the file's kind.</param>
+    /// <param name="bytes">The size the source reports.</param>
+    /// <param name="catalog">The display catalog.</param>
+    /// <returns>The tile's line.</returns>
+    internal static string TileCaption(string kindLabel, long bytes, IStringCatalog catalog)
+    {
+        ArgumentNullException.ThrowIfNull(kindLabel);
+        ArgumentNullException.ThrowIfNull(catalog);
+        return catalog.Format(KindAndSizeKey, kindLabel, Size(bytes, catalog));
     }
 
     /// <summary>A source-stated last write time in the viewer's time zone, in the display culture's short date and time.</summary>
