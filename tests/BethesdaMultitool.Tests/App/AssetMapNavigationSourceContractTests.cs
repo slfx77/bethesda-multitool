@@ -137,7 +137,8 @@ public sealed class AssetMapNavigationSourceContractTests
     {
         var preview = SourceContract.ReadAppSource("AssetBrowserTab.Preview.cs");
 
-        var show = SourceContract.Extract(preview, "private void ShowPreview(AssetNode node)", "\n    }\n");
+        var show = SourceContract.Extract(preview,
+            "private void ShowPreview(AssetNode node, bool forExtraction = false)", "\n    }\n");
         SourceContract.AssertOrder(show, "_previewNode = node;", "_previewProbesDeclined = false;",
             "_previewMapTarget = _mapCommand.Resolve(node);", "ShowMapTarget(node, surface);", "ShowMeshOrLevel(node);");
 
@@ -275,10 +276,13 @@ public sealed class AssetMapNavigationSourceContractTests
     /// <summary>
     ///     Outside an installed game a file's card waits on the classic 2D pane's load, so every entry point that
     ///     previews a file starts that load first: the tree, the gallery and a revealed node call ShowLevel2D, under no
-    ///     condition, on the line before ShowPreview, and the only other ShowPreview call is RefreshMapTarget's
-    ///     re-route, which a finished load triggers. ⛔ Control: a new entry point without the load changes the count
-    ///     here, and an entry point that starts the load only sometimes (a lazy load) breaks its pair; either would
-    ///     leave every such file on a provisional card. A load skipped inside ShowLevel2D fails
+    ///     condition, on the line before ShowPreview. So do the three entry points of the extraction page: the checked
+    ///     file shown as the trim or palette source, the browsed file shown again when the page returns to the preview,
+    ///     and a played file that is not the previewed one; each of those previews only under its own condition, and
+    ///     the load and the preview are the two statements of that one block. The only other ShowPreview call is
+    ///     RefreshMapTarget's re-route, which a finished load triggers. ⛔ Control: a new entry point without the load
+    ///     changes the count here, and an entry point that starts the load only sometimes (a lazy load) breaks its
+    ///     pair; either would leave every such file on a provisional card. A load skipped inside ShowLevel2D fails
     ///     <see cref="TheTwoDLoad_DecidesTheCardOutsideAnInstall" />.
     /// </summary>
     [Fact]
@@ -295,6 +299,19 @@ public sealed class AssetMapNavigationSourceContractTests
         Assert.Contains("\n        ShowLevel2D(node);\n        ShowPreview(node);",
             SourceContract.Extract(SourceContract.ReadAppSource("AssetBrowserTab.Explore.cs"),
                 "private bool RevealNode(AssetNode node)", "\n    }\n"), StringComparison.Ordinal);
+        // The extraction page's three: the condition decides whether the file is previewed at all, and the load is the
+        // first of the block's two statements.
+        var settings = SourceContract.ReadAppSource("AssetBrowserTab.ExtractionSettings.cs");
+        Assert.Contains("\n        {\n            ShowLevel2D(required);\n            ShowPreview(required, forExtraction: true);\n        }\n",
+            SourceContract.Extract(settings, "private void UpdateExtractionSelection()", "\n    }\n"),
+            StringComparison.Ordinal);
+        Assert.Contains("\n        {\n            ShowLevel2D(browsed);\n            ShowPreview(browsed);\n        }\n",
+            SourceContract.Extract(settings, "private void SetExtractionPage(bool extraction, bool toggle)", "\n    }\n"),
+            StringComparison.Ordinal);
+        Assert.Contains(
+            "\n            {\n                ShowLevel2D(node);\n                ShowPreview(node);\n            }\n",
+            SourceContract.Extract(SourceContract.ReadAppSource("AssetBrowserTab.xaml.cs"),
+                "private async Task PlayAssetPreviewAsync(AssetNode node)", "\n    }\n"), StringComparison.Ordinal);
         SourceContract.AssertOrder(SourceContract.Extract(SourceContract.ReadAppSource("AssetBrowserTab.Preview.cs"),
                 "private void RefreshMapTarget()", "\n    }\n"),
             "ShowPreview(node);");
@@ -302,10 +319,11 @@ public sealed class AssetMapNavigationSourceContractTests
         var parts = Directory.EnumerateFiles(SourceContract.AppRoot, "AssetBrowserTab*.cs", SearchOption.AllDirectories)
             .Select(SourceContract.ReadSourceFile)
             .ToArray();
-        // The definition, the three entry points and RefreshMapTarget's re-route.
-        Assert.Equal(5, parts.Sum(static part => SourceContract.CountOccurrences(part, "ShowPreview(")));
-        Assert.Single(parts, static part => part.Contains("private void ShowPreview(AssetNode node)",
-            StringComparison.Ordinal));
+        // The definition, the six entry points and RefreshMapTarget's re-route.
+        Assert.Equal(8, parts.Sum(static part => SourceContract.CountOccurrences(part, "ShowPreview(")));
+        Assert.Equal(6, parts.Sum(static part => SourceContract.CountOccurrences(part, "ShowLevel2D(")) - 1);
+        Assert.Single(parts, static part => part.Contains(
+            "private void ShowPreview(AssetNode node, bool forExtraction = false)", StringComparison.Ordinal));
     }
 
     /// <summary>

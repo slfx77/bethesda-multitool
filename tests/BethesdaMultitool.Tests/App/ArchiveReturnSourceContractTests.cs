@@ -73,14 +73,21 @@ public sealed class ArchiveReturnSourceContractTests
         var archives = SourceContract.ReadAppSource("AssetBrowserTab.Archives.cs");
 
         var doubleTap = SourceContract.Extract(archives, "private void AssetTreeView_DoubleTapped(", "\n    }\n");
-        SourceContract.AssertOrder(doubleTap, "TappedArchiveOpenRequest(args.OriginalSource)",
-            "args.Handled = true;", "ArchiveOpenRequested.Invoke(request);");
-        var tapped = SourceContract.Extract(archives, "private AssetArchiveOpenRequest? TappedArchiveOpenRequest(",
+        SourceContract.AssertOrder(doubleTap, "TappedAssetNode(args.OriginalSource)", "!IsCurrentAssetNode(node)",
+            "RevealNode(node)", "AssetArchiveOpenRequest.TryCreate(selection, snapshot, node)",
+            "ArchiveOpenRequested.Invoke(request);", "PlayAssetPreviewAsync(node)");
+        var tapped = SourceContract.Extract(archives, "private AssetNode? TappedAssetNode(",
             "\n    }\n");
-        SourceContract.AssertOrder(tapped, "VisualTreeHelper.GetParent(", "TreeViewNode { Content: AssetNode node }",
-            "AssetArchiveOpenRequest.TryCreate(");
         Assert.DoesNotContain("SelectedNode", doubleTap, StringComparison.Ordinal);
         Assert.DoesNotContain("SelectedNode", tapped, StringComparison.Ordinal);
+        SourceContract.AssertOrder(tapped, "VisualTreeHelper.GetParent(", "if (element is CheckBox)",
+            "AssetTreeView.NodeFromContainer(row)", "ItemsView.ItemFromContainer(container)", "IsCurrentGalleryTile(tile)");
+        var browser = SourceContract.ReadAppSource("AssetBrowserTab.xaml.cs");
+        SourceContract.AssertOrderIgnoringWhitespace(browser, "_galleryArchiveDoubleTap = AssetTreeView_DoubleTapped;",
+            "ItemsView.AddHandler(UIElement.DoubleTappedEvent, _galleryArchiveDoubleTap, true);");
+        var play = SourceContract.Extract(browser, "private async Task PlayAssetPreviewAsync(", "\n    }\n");
+        SourceContract.AssertOrder(play, "await preparation", "ReferenceEquals(node, _previewNode)", "IsCurrentAssetNode(node)",
+            "ReferenceEquals(preparation, _previewPlaybackPreparation)", "_flic.Play()", "_audioSession.Play()");
         var click = SourceContract.Extract(archives, "private void OpenSelectedArchive_Click(", "\n    }\n");
         SourceContract.AssertOrder(click, "CurrentArchiveOpenRequest()", "ArchiveOpenRequested?.Invoke(request);");
     }
@@ -98,10 +105,10 @@ public sealed class ArchiveReturnSourceContractTests
 
         var tracked = SourceContract.Extract(explore, "private async Task<ExploreTrailDecision> OpenTrackedAsync(",
             "\n    }\n");
-        SourceContract.AssertOrder(tracked, "var before = _plan;", "await OpenSourceAsync(path, autoOpen);",
-            "_archiveTrail.Settle(", "ShowLevels();");
+        SourceContract.AssertOrder(tracked, "var before = _plan;", "await OpenSourceAsync(path, autoOpen, member, restore);",
+            "_archiveTrail.Settle(", "ShowLevels();", "ReleaseStagedArchives();");
         var enter = SourceContract.Extract(explore, "private async void OnArchiveOpenRequested(", "\n    }\n");
-        Assert.Contains("OpenTrackedAsync(request.Path, ExploreOpeningRoute.Tree, request.Node.VirtualPath)", enter,
+        Assert.Contains("OpenTrackedAsync(request.Path, ExploreOpeningRoute.Tree, request.Node.VirtualPath, member: request)", enter,
             StringComparison.Ordinal);
         var back = SourceContract.Extract(explore, "private async void OnArchiveReturnRequested(", "\n    }\n");
         SourceContract.AssertOrder(back, "_archiveTrail.Current",

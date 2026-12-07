@@ -79,13 +79,33 @@ public sealed partial class AssetBrowserTab
     private long _spriteStarted;
     private bool _updatingImagePlay;
 
+    private long? GetDumpOffset(AssetNode node) =>
+        (_session?.FileSystem as DumpAssetFileSystem)?.SourceOffset(node.VirtualPath);
+
+    private void ViewDumpOffset(long offset)
+    {
+        if (_session?.FileSystem is DumpAssetFileSystem dump)
+            DumpOffsetRequested?.Invoke(this, (dump.Label, offset));
+    }
+
+    private void ViewPreviewOffset_Click(object sender, RoutedEventArgs args)
+    {
+        if (_previewNode is { } node && IsCurrentAssetNode(node) && GetDumpOffset(node) is { } offset)
+            ViewDumpOffset(offset);
+    }
+
     /// <summary>The single entry point: shows <paramref name="node" /> on its surface and retires every other one.</summary>
     /// <param name="node">The selected current-source node; a folder shows the placeholder.</param>
-    private void ShowPreview(AssetNode node)
+    /// <param name="forExtraction">Uses the checked item as the trim or palette source while preserving the gallery focus.</param>
+    private void ShowPreview(AssetNode node, bool forExtraction = false)
     {
+        if (!forExtraction) _browsedAsset = node;
+        if (_extractionOpen && !PreviewPanel.IsCollapsed && (_clipNode ?? _settingsImage) is { } required && node != required)
+            return;
         // Retire the previous model and its animation work before the next asynchronous preparation.
         HideMesh();
         _previewNode = node;
+        AssetPreviewViewOffset.Visibility = GetDumpOffset(node).HasValue ? Visibility.Visible : Visibility.Collapsed;
         _previewProbesDeclined = false;
         _previewMapTarget = _mapCommand.Resolve(node);
         var surface = AssetPreviewRouting.Select(_sourceSnapshot, node, _nativeDocument is not null, _previewMapTarget);
@@ -289,6 +309,7 @@ public sealed partial class AssetBrowserTab
         }
 
         _imagePreview = preview;
+        UpdateExportImageOptions();
         _imageFramesBgra = frames;
         _imageSheetLayout = null;
         StopSpritePlayback();
@@ -303,9 +324,11 @@ public sealed partial class AssetBrowserTab
             ImageFrame.Value = _imageFrameIndex;
         }
         finally { _updatingImageFrame = false; }
+        RuntimeLocalization.SetUid(ImageFrame, preview.IsMipChain ? "AssetPreview_Mip" : "AssetPreview_Frame");
+        ImageSheetToggle.Visibility = preview.IsMipChain ? Visibility.Collapsed : Visibility.Visible;
         ImageFramePanel.Visibility = frames.Length > 1 ? Visibility.Visible : Visibility.Collapsed;
         // The sheet choice persists across selections: the next multi-frame picture opens the way the last one was left.
-        if (frames.Length > 1 && ImageSheetToggle.IsChecked == true) ShowImageSheet();
+        if (!preview.IsMipChain && frames.Length > 1 && ImageSheetToggle.IsChecked == true) ShowImageSheet();
         else ShowImageFrame(_imageFrameIndex);
     }
 
@@ -456,6 +479,14 @@ public sealed partial class AssetBrowserTab
                 SpritePlaybackText.Stepped(catalog, width, height, stepped.Width, stepped.Height, index, count,
                     placement));
         }
+        else if (preview.IsMipChain)
+        {
+            var reason = index == 0 ? preview.ApproximationReason : preview.MipChainReason;
+            if (reason is null)
+                RuntimeLocalization.SetText(AssetPreviewStatusText, "AssetPreview_MipSize", frame.Width, frame.Height, index, frames.Length - 1);
+            else
+                RuntimeLocalization.SetText(AssetPreviewStatusText, "AssetPreview_ImageFormatApproximate", frame.Width, frame.Height, reason);
+        }
         else if (frames.Length > 1)
         {
             RuntimeLocalization.SetText(AssetPreviewStatusText, "AssetPreview_ImageFrames", frame.Width, frame.Height,
@@ -548,7 +579,7 @@ public sealed partial class AssetBrowserTab
     /// <param name="args">The checked-state change.</param>
     private void ImageSheetToggle_Changed(object sender, RoutedEventArgs args)
     {
-        if (_disposed || _imageFramesBgra is null) return;
+        if (_disposed || _imageFramesBgra is null || _imagePreview?.IsMipChain == true) return;
         if (ImageSheetToggle.IsChecked == true) ShowImageSheet();
         else ShowImageFrame(_imageFrameIndex);
     }
@@ -929,6 +960,7 @@ public sealed partial class AssetBrowserTab
     private void ClearPreview()
     {
         _previewNode = null;
+        AssetPreviewViewOffset.Visibility = Visibility.Collapsed;
         _previewMapTarget = null;
         _mapCardShown = false;
         _previewProbesDeclined = false;

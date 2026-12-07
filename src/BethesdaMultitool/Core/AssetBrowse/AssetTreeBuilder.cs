@@ -79,6 +79,12 @@ public static class AssetTreeBuilder
 
         var root = new AssetNode(rootLabel, string.Empty, AssetNodeKind.Folder, 0);
         var folders = new Dictionary<string, AssetNode>(VfsPath.Comparer) { [string.Empty] = root };
+        if (fs is DumpAssetFileSystem)
+        {
+            // The initial gallery still belongs to the capture when only the donor supplied files.
+            const string recovered = DumpAssetFileSystem.RecoveredFolder;
+            GetOrCreateFolder(folders, recovered, recovered.Length);
+        }
         var seenFiles = new HashSet<string>(VfsPath.Comparer);
 
         foreach (var entry in fs.EnumerateFiles(string.Empty))
@@ -92,31 +98,8 @@ public static class AssetTreeBuilder
 
             var lastSep = path.LastIndexOf('\\');
             var parent = lastSep < 0 ? root : GetOrCreateFolder(folders, path, lastSep);
-            var name = path[(lastSep + 1)..];
-            var kind = ClassifyExtension(name);
-            if (starfieldGeometry && StarfieldMeshPreviewSource.IsGeometryPath(path))
-                kind = AssetNodeKind.Model;
-            if (headReader is not null && AssetAudioSource.IsRws(name))
-            {
-                cancellationToken.ThrowIfCancellationRequested();
-                if (Atrac3Wave.IsAtrac3(headReader(entry).Span))
-                {
-                    kind = AssetNodeKind.Audio;
-                }
-            }
-            else if (kind == AssetNodeKind.Raw && headReader is not null && Path.GetExtension(name).Length == 0)
-            {
-                kind = ClassifyNameless(entry, headReader, cancellationToken);
-            }
-
-            // An Oblivion PSP pack member named NAME.txd (a loose RenderWare texture dictionary) is a texture by its name
-            // and its layer, with no read; OblivionPspDictionaryImages decodes its rasters.
-            if (kind == AssetNodeKind.Raw && OblivionPspDictionaryImages.IsPackDictionary(path, entry.Source))
-            {
-                kind = AssetNodeKind.Texture;
-            }
-
-            parent.AddChild(new AssetNode(name, path, kind, entry.Size, entry.Source, entry.LastWriteTimeUtc));
+            parent.AddChild(CreateLeaf(entry, path, headReader, cancellationToken, starfieldGeometry,
+                fs is DumpAssetFileSystem && DumpAssetFileSystem.IsRuntimeMesh(path)));
         }
 
         foreach (var folder in folders.Values)
@@ -127,6 +110,39 @@ public static class AssetTreeBuilder
 
         cancellationToken.ThrowIfCancellationRequested();
         return root;
+    }
+
+    /// <summary>Classifies one listed occurrence for browsing or extraction with the same sniffing policy.</summary>
+    internal static AssetNode CreateLeaf(GameFileEntry entry, string path, Func<GameFileEntry, ReadOnlyMemory<byte>>? headReader,
+        CancellationToken cancellationToken, bool starfieldGeometry = false, bool recoveredMesh = false)
+    {
+        var name = path[(path.LastIndexOf('\\') + 1)..];
+        var kind = ClassifyExtension(name);
+        if (starfieldGeometry && StarfieldMeshPreviewSource.IsGeometryPath(path))
+            kind = AssetNodeKind.Model;
+        if (headReader is not null && AssetAudioSource.IsRws(name))
+        {
+            cancellationToken.ThrowIfCancellationRequested();
+            if (Atrac3Wave.IsAtrac3(headReader(entry).Span))
+            {
+                kind = AssetNodeKind.Audio;
+            }
+        }
+        else if (kind == AssetNodeKind.Raw && headReader is not null && Path.GetExtension(name).Length == 0)
+        {
+            kind = ClassifyNameless(entry, headReader, cancellationToken);
+        }
+
+        // An Oblivion PSP pack member named NAME.txd (a loose RenderWare texture dictionary) is a texture by its name
+        // and its layer, with no read; OblivionPspDictionaryImages decodes its rasters.
+        if (kind == AssetNodeKind.Raw && OblivionPspDictionaryImages.IsPackDictionary(path, entry.Source))
+        {
+            kind = AssetNodeKind.Texture;
+        }
+        return new AssetNode(name, path, kind, entry.Size, entry.Source, entry.LastWriteTimeUtc)
+        {
+            IsRecoveredRuntimeMesh = recoveredMesh
+        };
     }
 
     /// <summary>
@@ -271,7 +287,8 @@ public static class AssetTreeBuilder
     private static AssetNode GetOrCreateFolder(
         Dictionary<string, AssetNode> folders, string filePath, int dirEnd)
     {
-        if (folders.TryGetValue(filePath[..dirEnd], out var hit))
+        var paths = folders.GetAlternateLookup<ReadOnlySpan<char>>();
+        if (paths.TryGetValue(filePath.AsSpan(0, dirEnd), out var hit))
         {
             return hit;
         }
@@ -288,9 +305,9 @@ public static class AssetTreeBuilder
                 continue;
             }
 
-            var prefix = filePath[..end];
-            if (!folders.TryGetValue(prefix, out var node))
+            if (!paths.TryGetValue(filePath.AsSpan(0, end), out var node))
             {
+                var prefix = filePath[..end];
                 node = new AssetNode(filePath[start..end], prefix, AssetNodeKind.Folder, 0);
                 parent.AddChild(node);
                 folders.Add(prefix, node);
@@ -321,7 +338,7 @@ public static class AssetTreeBuilder
     ///         Buren <c>.EMAP</c> counted and tiled as Other while selecting one previewed it as a map.
     ///     </para>
     /// </summary>
-    private static AssetNodeKind ClassifyExtension(string fileName)
+    internal static AssetNodeKind ClassifyExtension(string fileName)
     {
         if (IsDaggerfallTextureRecord(fileName))
         {
@@ -348,6 +365,17 @@ public static class AssetTreeBuilder
         {
             return AssetNodeKind.Archive;
         }
+
+        // Several game archives share .DAT with single records and lookup tables. Only these install
+        // names identify a container before the archive reader can verify its directory.
+        if (fileName.Equals("MASTER.DAT", StringComparison.OrdinalIgnoreCase) ||
+            fileName.Equals("CRITTER.DAT", StringComparison.OrdinalIgnoreCase) ||
+            fileName.Equals("PACKED.DAT", StringComparison.OrdinalIgnoreCase) ||
+            fileName.Equals("GR.ARC", StringComparison.OrdinalIgnoreCase) ||
+            fileName.Length == 12 && fileName.StartsWith("PATCH", StringComparison.OrdinalIgnoreCase) &&
+            fileName.EndsWith(".DAT", StringComparison.OrdinalIgnoreCase) &&
+            fileName.AsSpan(5, 3).IndexOfAnyExceptInRange('0', '9') < 0)
+            return AssetNodeKind.Archive;
 
         // The Arena v1.04 floppy installer opens from its directory's first volume (ArchiveProbe's name-gated step);
         // its other volumes (ARENA.H2 to ARENA.H8, ARENA.1 to ARENA.8) and ARENA.TDS stay plain files.
@@ -426,8 +454,8 @@ public static class AssetTreeBuilder
             // MIDlet; LMP a Dawnstar lump; CLP a Fallout: Brotherhood of Steel clump (both consoles).
             // ISO, CHD, CUE and XISO are disc images (a CUE's .bin tracks stay plain files); IMA a floppy image.
             // Names only: no file is read to decide.
-            "bsa" or "ba2" or "bos" or "pck" or "dat2" or "rob" or "cab" or "jar" or "lmp" or "clp"
-                or "iso" or "chd" or "cue" or "xiso" or "ima"
+            "bsa" or "ba2" or "bos" or "pck" or "dat2" or "rob" or "cab" or "zip" or "jar" or "lmp" or "clp"
+                or "iso" or "chd" or "cue" or "xiso" or "ima" or "grp" or "sim"
                 => AssetNodeKind.Archive,
             _ => AssetNodeKind.Raw
         };

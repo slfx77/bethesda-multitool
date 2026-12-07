@@ -39,6 +39,28 @@ public sealed class AssetArchiveOpenRequestTests : IDisposable
         Assert.Equal(ExpectedPayload, opened.Session.FileSystem.TryReadAllBytes("textures/probe.dds"));
     }
 
+    [Fact]
+    public async Task ArchiveSelectedInDumpLoadOrderOpensThePhysicalRetailArchive()
+    {
+        var token = TestContext.Current.CancellationToken;
+        var dump = Path.Combine(_directory, "capture.dmp");
+        await File.WriteAllBytesAsync(dump, [.. "MDMP"u8, .. new byte[60]], token);
+        var plugin = WriteLoose(Path.Combine("Fallout New Vegas", "Data", "FalloutNV.esm"));
+        var path = WriteBsa(Path.Combine("Fallout New Vegas", "Data", "ClassicPack - Main.bsa"), "textures/probe.dds");
+        var analysis = new BethesdaMultitool.Core.Analysis.AnalysisResult { FilePath = dump, FileSize = 64 };
+        var files = new DumpAssetFileSystem(dump, [plugin], analysis);
+        files.Prepare(token);
+        await using var browser = new BrowserSession();
+        var selection = await PublishAsync(browser, files);
+        var node = DaggerfallQuestAssetLocator.FindLeaf(selection.Session.Root,
+            @"Load Order\01 - Fallout New Vegas\ClassicPack - Main.bsa");
+        Assert.NotNull(node);
+        var request = Assert.IsType<AssetArchiveOpenRequest>(AssetArchiveOpenRequest.TryCreate(selection, browser.Current!, node));
+        Assert.Equal(path, request.Path);
+        await using var opened = BethesdaBrowseSource.Open(ExploreSourcePlanner.Create(request.Path, token));
+        Assert.Equal(ExpectedPayload, opened.Session.FileSystem.TryReadAllBytes("textures/probe.dds"));
+    }
+
     /// <summary>Opposite source ordering chooses opposite actual loose files with the same virtual identity.</summary>
     /// <param name="reverse">Whether the second physical root has precedence.</param>
     [Theory]
@@ -74,8 +96,36 @@ public sealed class AssetArchiveOpenRequestTests : IDisposable
         var rootNode = Assert.Single(selection.Session.Root.Children);
         var node = rootNode.Kind == AssetNodeKind.Folder ? Assert.Single(rootNode.Children) : rootNode;
         Assert.Equal(AssetNodeKind.Archive, node.Kind);
-        Assert.Null(AssetArchiveOpenRequest.TryCreate(selection, browser.Current!, node));
+        var request = Assert.IsType<AssetArchiveOpenRequest>(AssetArchiveOpenRequest.TryCreate(selection, browser.Current!, node));
+        Assert.True(request.IsEmbedded);
+        using var staged = await request.StageAsync(request.Path, TestContext.Current.CancellationToken);
+        Assert.Equal(ExpectedPayload, File.ReadAllBytes(staged.Path));
         Assert.True(File.Exists(lower));
+    }
+
+    [Fact]
+    public async Task StagedBsaOpensThroughTheSameReaderAndIsReleased()
+    {
+        var child = WriteBsa("source/child.bsa", "textures/probe.dds");
+        var parent = System.IO.Path.Combine(_directory, "parent.bsa");
+        using (var writer = new BsaWriter(false))
+        {
+            writer.AddFile("archives/child.bsa", File.ReadAllBytes(child));
+            writer.Write(parent);
+        }
+        await using var browser = new BrowserSession();
+        var selection = await PublishAsync(browser, new ArchiveFileSystem(parent));
+        var node = Assert.Single(Assert.Single(selection.Session.Root.Children).Children);
+        var request = Assert.IsType<AssetArchiveOpenRequest>(AssetArchiveOpenRequest.TryCreate(selection, browser.Current!, node));
+        string stagedPath;
+        using (var staged = await request.StageAsync(request.Path, TestContext.Current.CancellationToken))
+        {
+            stagedPath = staged.Path;
+            using var files = new ArchiveFileSystem(staged.Path);
+            Assert.Equal(ExpectedPayload, files.TryReadAllBytes("textures/probe.dds"));
+            Assert.Contains("child.bsa", staged.DisplayPath, StringComparison.OrdinalIgnoreCase);
+        }
+        Assert.False(File.Exists(stagedPath));
     }
 
     /// <summary>Same-path objects from another opening and an already retired snapshot cannot initiate source replacement.</summary>
@@ -114,10 +164,15 @@ public sealed class AssetArchiveOpenRequestTests : IDisposable
     [Fact]
     public async Task UnknownFilesystemCannotBorrowPhysicalSessionPath()
     {
-        WriteLoose("selected.bsa");
+        var loose = WriteLoose("selected.bsa");
         await using var browser = new BrowserSession();
         var selection = await PublishAsync(browser, new FakeGameFileSystem(("selected.bsa", 3)));
-        Assert.Null(AssetArchiveOpenRequest.TryCreate(selection, browser.Current!, Assert.Single(selection.Session.Root.Children)));
+        var request = Assert.IsType<AssetArchiveOpenRequest>(
+            AssetArchiveOpenRequest.TryCreate(selection, browser.Current!, Assert.Single(selection.Session.Root.Children)));
+        Assert.True(request.IsEmbedded);
+        using var staged = await request.StageAsync(request.Path, TestContext.Current.CancellationToken);
+        Assert.Equal(new byte[3], File.ReadAllBytes(staged.Path));
+        Assert.NotEqual(File.ReadAllBytes(loose), File.ReadAllBytes(staged.Path));
     }
 
     /// <summary>Publishes one owned synthetic filesystem through the real snapshot and tree-selection contracts.</summary>

@@ -8,7 +8,7 @@ namespace BethesdaMultitool.Core.AssetBrowse;
 /// <summary>Exports an immutable selection through the same portable service for GUI and CLI.</summary>
 public static class AssetExportService
 {
-    private const long MaximumPayloadBytes = 512L * 1024 * 1024;
+    internal const long MaximumPayloadBytes = 512L * 1024 * 1024;
 
     /// <summary>Exports selected files once, retaining relative paths and successful results after individual failures.</summary>
     /// <param name="source">The filesystem retained by the caller for the entire operation.</param>
@@ -152,7 +152,7 @@ public static class AssetExportService
     /// <param name="entry">Metadata from the selected layer or the layer that actually supplied the bytes.</param>
     /// <param name="normalized">The original normalized virtual path, before any output extension change.</param>
     /// <param name="destination">The already resolved output path.</param>
-    private static void ThrowIfInputReplacement(GameFileEntry? entry, string normalized, string destination)
+    internal static void ThrowIfInputReplacement(GameFileEntry? entry, string normalized, string destination)
     {
         if (entry is not null && Path.IsPathFullyQualified(entry.Source) &&
             (Path.GetFullPath(entry.Source).Equals(destination, StringComparison.OrdinalIgnoreCase) ||
@@ -164,7 +164,7 @@ public static class AssetExportService
     }
 
     /// <summary>Resolves a destination within its root and rejects unsafe host paths and linked components.</summary>
-    private static string ResolveDestination(string root, string relative)
+    internal static string ResolveDestination(string root, string relative)
     {
         var destination = root;
         if (Directory.Exists(root) && (File.GetAttributes(root) & FileAttributes.ReparsePoint) != 0)
@@ -173,12 +173,7 @@ public static class AssetExportService
         }
         foreach (var segment in relative.Split('/'))
         {
-            if (segment.Length == 0 || segment is "." or ".." || segment.Contains(':') ||
-                segment.IndexOfAny(Path.GetInvalidFileNameChars()) >= 0 ||
-                segment.EndsWith(' ') || segment.EndsWith('.'))
-            {
-                throw new IOException("The asset name cannot be represented safely in the output directory.");
-            }
+            ValidateSegment(segment);
             destination = Path.Combine(destination, segment);
             if ((Directory.Exists(destination) || File.Exists(destination)) &&
                 (File.GetAttributes(destination) & FileAttributes.ReparsePoint) != 0)
@@ -187,5 +182,21 @@ public static class AssetExportService
             }
         }
         return destination;
+    }
+
+    internal static void ValidateRelativePath(string relative)
+    {
+        foreach (var segment in relative.Split('/')) ValidateSegment(segment);
+    }
+
+    private static void ValidateSegment(string segment)
+    {
+        var device = segment.Split('.', 2)[0].ToUpperInvariant();
+        if (segment.Length == 0 || segment is "." or ".." || segment.Contains(':') ||
+            segment.IndexOfAny(Path.GetInvalidFileNameChars()) >= 0 || segment.EndsWith(' ') || segment.EndsWith('.') ||
+            device is "CON" or "AUX" or "NUL" or "PRN" or "CONIN$" or "CONOUT$" ||
+            device.Length == 4 && (device.StartsWith("COM", StringComparison.Ordinal) || device.StartsWith("LPT", StringComparison.Ordinal))
+                && "123456789¹²³".Contains(device[3]))
+            throw new IOException("The asset name cannot be represented safely in the output directory.");
     }
 }

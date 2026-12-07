@@ -80,7 +80,7 @@ internal sealed class AssetGalleryItem : ThumbnailItem<AssetNode>, IDisposable
     /// </summary>
     public override string Caption => _actor is { } actor
         ? ActorGalleryText.Caption(actor.Row, actor.RaceName, _catalog)
-        : FileCaption;
+        : Node.Kind == AssetNodeKind.Folder ? KindLabel : FileCaption;
     /// <summary>The caption of a file: its kind, decoded size, frames or duration as known, and its size on disk.</summary>
     private string FileCaption => (_imageInfo, MediaMetadata?.Duration) switch
     {
@@ -120,13 +120,14 @@ internal sealed class AssetGalleryItem : ThumbnailItem<AssetNode>, IDisposable
     public override string Badge => string.Empty;
     /// <summary>Export checks are supplied by the existing source selection.</summary>
     public override bool CanCheck => _setChecked is not null;
+    public override bool? ExportCheckState => Node.IsChecked;
     /// <summary>The source node's check mirror; commands pass through the browser's current-source gate.</summary>
     public override bool IsChecked
     {
         get => Node.IsChecked == true;
         set
         {
-            if (value == IsChecked) return;
+            if (value == ExportCheckState) return;
             _setChecked?.Invoke(Node, value);
             NotifyCheckStateChanged();
         }
@@ -143,7 +144,7 @@ internal sealed class AssetGalleryItem : ThumbnailItem<AssetNode>, IDisposable
     /// <summary>The Details type cell: the same kind caption the tile shows.</summary>
     public string TypeText => KindLabel;
     /// <summary>The Details size cell, in binary units; empty for an actor, which is a record, not a file.</summary>
-    public string SizeText => _actor is not null ? string.Empty : AssetGalleryCells.Size(Node.Size, _catalog);
+    public string SizeText => Node.Kind is AssetNodeKind.Actor or AssetNodeKind.Folder ? string.Empty : AssetGalleryCells.Size(Node.Size, _catalog);
     /// <summary>The Details dimensions cell: the decoded first frame's stored size, or empty until the loader publishes it.</summary>
     public string DimensionsText => AssetGalleryCells.Dimensions(ColumnImageInfo, _catalog);
     /// <summary>The Details frame-count cell, or empty until the loader publishes it.</summary>
@@ -206,8 +207,11 @@ internal sealed class AssetGalleryItem : ThumbnailItem<AssetNode>, IDisposable
         }
 
         if (args.PropertyName != nameof(Thumbnail) || Thumbnail is not WriteableBitmap || Node.ImageInfo is not { } info) return;
+        if (_imageInfo == info) return;
         _imageInfo = info;
-        RefreshMetadata();
+        OnPropertyChanged(nameof(Caption));
+        OnPropertyChanged(nameof(ListCaption));
+        OnPropertyChanged(nameof(Metadata));
         NotifyColumns(LoaderColumns);
     }
 

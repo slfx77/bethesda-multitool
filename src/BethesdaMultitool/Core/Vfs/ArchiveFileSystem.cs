@@ -127,13 +127,28 @@ public sealed class ArchiveFileSystem : IGameFileSystem
         }
     }
 
+    /// <summary>Opens a member only when its backend can stream it without first expanding it into memory.</summary>
+    internal Stream? TryOpenStreamingRead(string path)
+    {
+        if (TryGetReader() is not { } reader || reader.FindEntry(path) is not { } entry) return null;
+        return reader.Backend switch
+        {
+            DiscImageBackend image => image.TryOpenFileWindow(entry),
+            Formats.Archives.InstallShieldSetBackend installer => installer.OpenRead(entry),
+            _ => null
+        };
+    }
+
     public GameFileReadResult? TryReadPrefix(string path, int count)
     {
         ArgumentOutOfRangeException.ThrowIfNegative(count);
-        if (TryGetReader() is not { Backend: DiscImageBackend image } reader || reader.FindEntry(path) is not { } entry)
+        if (TryGetReader() is not { } reader || reader.FindEntry(path) is not { } entry)
             return null;
         try
         {
+            if (reader.AsBsaExtractor is { } bsa && entry.Record is Formats.Bsa.Models.BsaFileRecord record)
+                return new GameFileReadResult(ToEntry(entry), bsa.ReadPrefix(record, count));
+            if (reader.Backend is not DiscImageBackend image) return null;
             using var stream = image.TryOpenFileWindow(entry);
             return stream is null ? null : GameFileReadResult.ReadPrefix(ToEntry(entry), stream, count);
         }

@@ -45,13 +45,14 @@ public sealed class AssetBrowseSession : IDisposable
 
     /// <summary>Takes ownership without enumerating; the first tree consumer starts preparation.</summary>
     internal AssetBrowseSession(IGameFileSystem fileSystem, string sourceLabel, string sourcePath,
-        bool sniffContent, bool starfieldGeometry = false)
+        bool sniffContent, bool starfieldGeometry = false, GameProfile? profile = null)
     {
         _fileSystem = fileSystem;
         SourceLabel = sourceLabel;
         SourcePath = sourcePath;
         _sniffContent = sniffContent;
         _starfieldGeometry = starfieldGeometry;
+        Profile = profile;
     }
 
     /// <summary>Short display identity — the directory or archive file name.</summary>
@@ -65,6 +66,12 @@ public sealed class AssetBrowseSession : IDisposable
     ///     <see cref="EnsureTreeAsync" /> first. Its root is a folder named <see cref="SourceLabel" />.
     /// </summary>
     public AssetNode Root => Volatile.Read(ref _root) ?? EnsureTreeAsync().GetAwaiter().GetResult();
+
+    internal bool IsMemoryDump => _fileSystem is DumpAssetFileSystem;
+
+    internal AssetNode InitialGalleryFolder => IsMemoryDump
+        ? Root.Children.First(node => node.Name == DumpAssetFileSystem.RecoveredFolder)
+        : Root;
 
     /// <summary>Whether a complete tree is available without waiting or starting enumeration.</summary>
     internal bool IsTreePrepared => Volatile.Read(ref _root) is not null;
@@ -103,6 +110,8 @@ public sealed class AssetBrowseSession : IDisposable
         }
         try
         {
+            if (_fileSystem is DumpAssetFileSystem dump)
+                dump.Prepare(_treeLifetime.Token);
             var root = AssetTreeBuilder.Build(_fileSystem, SourceLabel,
                 _sniffContent ? AssetTreeBuilder.HeadReader(_fileSystem) : null, _treeLifetime.Token, _starfieldGeometry);
             lock (_disposeGate)

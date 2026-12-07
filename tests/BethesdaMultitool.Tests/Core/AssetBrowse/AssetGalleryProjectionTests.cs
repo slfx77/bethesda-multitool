@@ -7,9 +7,32 @@ namespace BethesdaMultitool.Tests.Core.AssetBrowse;
 /// <summary>Exercises the actual app projection against original source trees and their shared export-check owner.</summary>
 public sealed class AssetGalleryProjectionTests
 {
-    private static readonly string[] ExpectedDirectChildNames = ["a.frm", "archive.bsa", "b.nif", "z.dds"];
+    private static readonly string[] ExpectedDirectChildNames = ["nested", "a.frm", "archive.bsa", "b.nif", "z.dds"];
 
-    /// <summary>Folder scope admits every direct leaf in builder order, folders excluded, without recursive flattening.</summary>
+    [Fact]
+    public async Task LargeFolderDefersTheRetainedQueryAndRejectsItsResultAfterNavigation()
+    {
+        var token = TestContext.Current.CancellationToken;
+        await using var browser = new BrowserSession();
+        var donorFiles = Enumerable.Range(0, AssetGalleryRequest.SynchronousRows)
+            .Select(i => ($"Load Order/{i:X8}.dds", 64L));
+        var source = CreateSource([.. donorFiles, ("Load Order/needle.nif", 10L), ("Recovered/needle.png", 8L)]);
+        await browser.ReplaceAsync(source, token);
+        var selection = new AssetTreeSelection(browser.Current!);
+        using var gallery = new AssetGalleryProjection(selection, "needle", AssetKindFilter.All, deferLargeSearch: true);
+        var donor = source.Session.Root.Children.Single(folder => folder.Name == "Load Order");
+        var recovered = source.Session.Root.Children.Single(folder => folder.Name == "Recovered");
+        Assert.True(gallery.TryShowFolder(donor));
+        Assert.Same(gallery.Items, gallery.VisibleItems);
+        var result = gallery.CreateRequest("needle", AssetGallerySort.None, null, null).Run(token);
+        Assert.True(gallery.TryApply(result));
+        Assert.Equal("needle.nif", Assert.Single(gallery.VisibleItems).Name);
+        Assert.True(gallery.TryShowFolder(recovered));
+        Assert.False(gallery.TryApply(result));
+        Assert.Equal("needle.png", Assert.Single(gallery.VisibleItems).Name);
+    }
+
+    /// <summary>Folders and files retain the tree's order and exact occurrences in a direct listing.</summary>
     [Fact]
     public async Task DirectChildren_KeepOriginalOrderAndAdmitEveryLeafKind()
     {
@@ -24,7 +47,9 @@ public sealed class AssetGalleryProjectionTests
         Assert.Equal(0, gallery.OtherCount);
         Assert.Equal(gallery.Items, gallery.VisibleItems);
         Assert.All(gallery.Items, node => Assert.Contains(node, source.Session.Root.Children));
-        Assert.DoesNotContain(gallery.Items, node => node.Kind == AssetNodeKind.Folder);
+        var folder = Assert.Single(gallery.Items, node => node.Kind == AssetNodeKind.Folder);
+        Assert.True(gallery.TryFocus(folder));
+        Assert.DoesNotContain(gallery.Items, node => node.Parent == folder);
         Assert.Same(AssetKindFilter.All, gallery.Kinds);
         Assert.Empty(selection.CaptureSelected(browser.Current!));
     }
@@ -392,14 +417,14 @@ public sealed class AssetGalleryProjectionTests
 
         Assert.True(gallery.TryShowFolder(source.Session.Root));
 
-        Assert.Equal(new[] { "a.frm", "archive.bsa", "b.nif", "notes.txt", "z.dds" }, gallery.Items.Select(node => node.Name));
+        Assert.Equal(new[] { "nested", "a.frm", "archive.bsa", "b.nif", "notes.txt", "z.dds" }, gallery.Items.Select(node => node.Name));
         Assert.Contains(gallery.Items, node => node.Kind == AssetNodeKind.Model && !AssetThumbnailSource.CanRender(node));
         Assert.Contains(gallery.Items, node => node.Kind == AssetNodeKind.Archive && !AssetThumbnailSource.CanRender(node));
         Assert.Equal(0, gallery.OtherCount);
 
         Assert.True(gallery.TrySetKinds(AssetKindFilter.All.With(AssetNodeKind.Model, false).With(AssetNodeKind.Archive, false)));
         Assert.Equal(2, gallery.OtherCount);
-        Assert.Equal(new[] { "a.frm", "notes.txt", "z.dds" }, gallery.VisibleItems.Select(node => node.Name));
+        Assert.Equal(new[] { "nested", "a.frm", "notes.txt", "z.dds" }, gallery.VisibleItems.Select(node => node.Name));
 
         Assert.True(gallery.TrySetQuery("z"));
         Assert.Equal(new[] { "z.dds" }, gallery.VisibleItems.Select(node => node.Name));

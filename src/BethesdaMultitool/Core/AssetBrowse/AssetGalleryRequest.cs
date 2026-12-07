@@ -50,7 +50,7 @@ internal sealed class AssetGalleryRequest
     internal AssetGalleryRequest(IReadOnlyList<AssetNode> listing, string query, AssetNode[]? matches,
         AssetKindFilter kinds, AssetActorBranch? actors, AssetGallerySort sort,
         Func<CancellationToken, AssetGalleryOrderIndex>? index,
-        Dictionary<AssetNode, AssetGalleryLoadedValues>? loaded)
+        Dictionary<AssetNode, AssetGalleryLoadedValues>? loaded, AssetTreeVisibility? treeVisibility = null)
     {
         ArgumentNullException.ThrowIfNull(listing);
         ArgumentNullException.ThrowIfNull(query);
@@ -66,6 +66,7 @@ internal sealed class AssetGalleryRequest
         _matches = matches;
         Kinds = kinds;
         Actors = actors;
+        TreeVisibility = treeVisibility;
         Sort = sort;
         _index = index;
         _loaded = loaded;
@@ -82,6 +83,8 @@ internal sealed class AssetGalleryRequest
 
     /// <summary>The type filter the visible rows were chosen by.</summary>
     internal AssetKindFilter Kinds { get; }
+
+    internal AssetTreeVisibility? TreeVisibility { get; }
 
     /// <summary>The actor branch of an actor scope, or null.</summary>
     internal AssetActorBranch? Actors { get; }
@@ -118,6 +121,10 @@ internal sealed class AssetGalleryRequest
         ArgumentNullException.ThrowIfNull(wanted);
         ArgumentNullException.ThrowIfNull(committedQuery);
         var searches = !string.Equals(wanted.Query, committedQuery, StringComparison.Ordinal);
+        if (!searches && wanted.Sort.Column is null && wanted.Equals(published))
+        {
+            return AssetGalleryRoute.Unchanged;
+        }
         if (wanted.Listing.Count <= SynchronousRows || (!searches && wanted.Sort.Column is null))
         {
             return AssetGalleryRoute.Here;
@@ -168,7 +175,7 @@ internal sealed class AssetGalleryRequest
             }
 
             next++;
-            if (Kinds.Admits(node))
+            if (node.Kind == AssetNodeKind.Folder ? TreeVisibility?.IsVisible(node) ?? true : Kinds.Admits(node))
             {
                 rows.Add(row);
             }

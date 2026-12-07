@@ -21,7 +21,7 @@ public sealed class AssetNode : INotifyPropertyChanged
 {
     private static readonly PropertyChangedEventArgs IsCheckedChangedArgs = new(nameof(IsChecked));
 
-    private readonly List<AssetNode> _children = [];
+    private List<AssetNode>? _children;
     private bool? _isChecked = false;
 
     /// <summary>Creates one builder-owned immutable identity with an initially unchecked display value.</summary>
@@ -59,6 +59,9 @@ public sealed class AssetNode : INotifyPropertyChanged
     /// <summary>Classification driving the capability predicates and the GUI's icon/preview choice.</summary>
     public AssetNodeKind Kind { get; }
 
+    /// <summary>This GLB represents geometry reconstructed from runtime arrays in the open dump.</summary>
+    internal bool IsRecoveredRuntimeMesh { get; init; }
+
     /// <summary>Leaf size as reported by the VFS (see <see cref="Vfs.GameFileEntry.Size" />); 0 for folders.</summary>
     public long Size { get; }
 
@@ -80,7 +83,7 @@ public sealed class AssetNode : INotifyPropertyChanged
     public AssetNode? Parent { get; private set; }
 
     /// <summary>Children ordered folders-first, then by name (ordinal, ignore case).</summary>
-    public IReadOnlyList<AssetNode> Children => _children;
+    public IReadOnlyList<AssetNode> Children => _children is null ? Array.Empty<AssetNode>() : _children;
 
     /// <summary>
     ///     Whether the GUI may show an expander: folders; archive leaves once nested browsing lands; a plugin, whose
@@ -134,13 +137,13 @@ public sealed class AssetNode : INotifyPropertyChanged
     internal void AddChild(AssetNode child)
     {
         child.Parent = this;
-        _children.Add(child);
+        (_children ??= []).Add(child);
     }
 
     /// <summary>Sorts the direct children folders-first, then ordinal-ignore-case by name (builder only).</summary>
     internal void SortChildren()
     {
-        _children.Sort(CompareChildren);
+        _children?.Sort(CompareChildren);
     }
 
     /// <summary>Orders folders before leaves, then names deterministically with a case-sensitive tie break.</summary>

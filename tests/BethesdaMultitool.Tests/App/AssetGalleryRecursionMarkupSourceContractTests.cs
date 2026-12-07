@@ -18,6 +18,22 @@ public sealed class AssetGalleryRecursionMarkupSourceContractTests
     /// <summary>The one resource suffix under the box's Uid: its caption, which is also its accessible name.</summary>
     private static readonly string[] BoxSuffixes = [".Content"];
 
+    [Fact]
+    public void NarrowSortAndGalleryChecksFollowTheNativeRows()
+    {
+        var document = XDocument.Parse(SourceContract.ReadAppSource("AssetBrowserTab.xaml"));
+        var sort = Assert.Single(document.Descendants(), element =>
+            Attribute(element, "AutomationProperties.AutomationId") == "Assets.Gallery.Sort");
+        Assert.Equal("Bottom", Attribute(sort, "VerticalAlignment"));
+        Assert.Equal("32", Attribute(sort, "Height"));
+        var host = Assert.Single(document.Descendants(), element => (string?)element.Attribute(Xaml + "Name") == "AssetGalleryHost");
+        Assert.Contains(host.Descendants(), element => Attribute(element, "Property") == "local:AssetGalleryCheckBehavior.RevealOnInteraction");
+        var check = SourceContract.ReadAppSource("AssetGalleryCheckBehavior.cs");
+        Assert.Contains("_hovered || focused || _item.IsSelected || _check.IsChecked != false", check);
+        Assert.DoesNotContain("IsTabStop = false", check, StringComparison.Ordinal);
+        Assert.DoesNotContain("Visibility.Collapsed", check, StringComparison.Ordinal);
+    }
+
     /// <summary>
     ///     The box sits in the status row beside the count: column 1 of the Grid at row 2 of the gallery host, whose
     ///     column 0 is the count. It starts checked (the owner asked for on by default), is named through its Uid and

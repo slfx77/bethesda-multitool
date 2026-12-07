@@ -9,4 +9,5 @@ internal readonly record struct ExtractionData(
     int FileSize,
     string? OriginalPath,
     Dictionary<string, object>? Metadata,
-    CarveResidency Residency);
+    CarveResidency Residency,
+    long FileOffset);

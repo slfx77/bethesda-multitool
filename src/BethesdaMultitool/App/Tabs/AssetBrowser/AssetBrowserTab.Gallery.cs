@@ -39,6 +39,7 @@ public sealed partial class AssetBrowserTab
     private bool _galleryRetired;
     private AssetGalleryContextMenu? _galleryContextMenu;
     private AssetGalleryTable? _galleryTable;
+    private AssetGalleryThumbnailViewport? _thumbnailViewport;
     private AssetGalleryProjection? _galleryProjection;
     private DisplayLanguage? _galleryLanguage;
     private Task _galleryInitialization = Task.CompletedTask;
@@ -81,7 +82,7 @@ public sealed partial class AssetBrowserTab
         // enumerating the lazy source if one is ever added.
         AssetGalleryView.MeasuresUnrealizedRows = false;
         AssetGalleryView.ItemsView.SelectionChanged += GallerySelectionChanged;
-        AssetGalleryView.ThumbnailRequested += GalleryThumbnailRequested;
+        _thumbnailViewport = new AssetGalleryThumbnailViewport(AssetGalleryView, GalleryThumbnailRequested);
         AssetGalleryView.ThumbnailScaleChanged += GalleryThumbnailScaleChanged;
         AssetGalleryFilter.SearchChanged += GallerySearchChanged;
         AssetGalleryFilter.SettingsFailed += GallerySettingsFailed;
@@ -90,7 +91,8 @@ public sealed partial class AssetBrowserTab
         _galleryTable.SettingsFailed += GallerySettingsFailed;
         // The menu offers Open in Map Viewer for a tile whose file has a map, without selecting or previewing the tile.
         _galleryContextMenu = new AssetGalleryContextMenu(AssetGalleryView, IsCurrentGalleryTile,
-            () => _galleryLanguage?.Catalog, _mapCommand.Resolve, OpenTileInMaps);
+            () => _galleryLanguage?.Catalog, _mapCommand.Resolve, OpenTileInMaps,
+            GetDumpOffset, ViewDumpOffset);
         _galleryInitialization = InitializeGallerySettingsAsync(localization);
     }
 
@@ -154,13 +156,13 @@ public sealed partial class AssetBrowserTab
     /// </summary>
     private void AttachGallerySource()
     {
-        _galleryProjection = new AssetGalleryProjection(_selection!, AssetGalleryFilter.Query, _kindFilter,
-            _galleryRecursive);
-        if (_session is { } session)
-        {
-            _sourceColumns = AssetGalleryColumns.ForSource(session.Root);
-            ShowGalleryColumns();
-        }
+        var selection = _selection!;
+        RefreshKindOptions(selection);
+        _treeVisibility = _kindFilter.IsActive ? AssetTreeVisibility.Compute(selection.Session.Root, _kindFilter, _actorBranch) : null;
+        _galleryProjection = new AssetGalleryProjection(selection, AssetGalleryFilter.Query, _kindFilter,
+            _galleryRecursive, deferLargeSearch: true, treeVisibility: _treeVisibility);
+        _sourceColumns = selection.SourceColumns;
+        ShowGalleryColumns();
     }
 
     /// <summary>
@@ -168,9 +170,11 @@ public sealed partial class AssetBrowserTab
     ///     scope has a subfolder. The table remounts only when the set changes (AssetGalleryTable.ShowColumns), so
     ///     moving between two folders that both have subfolders, or both have none, keeps the columns and their widths.
     /// </summary>
-    private void ShowGalleryColumns() =>
+    private void ShowGalleryColumns()
+    {
         _galleryTable?.ShowColumns(AssetGalleryColumns.ForScope(_sourceColumns, _galleryProjection?.Folder,
             _galleryRecursive));
+    }
 
     /// <summary>
     ///     Shows Include subfolders only where it changes what is listed: a folder scope with a folder child
@@ -761,7 +765,7 @@ public sealed partial class AssetBrowserTab
     {
         if (_updatingGallery || CurrentAssetSelection is null || AssetGalleryView.ItemsView.SelectedItem is not AssetGalleryItem item ||
             _galleryProjection?.TryFocus(item.Node) != true) return;
-        if (_treeNodes.TryGetValue(item.Node, out var treeNode))
+        if (FindTreePath(item.Node) is { } treeNode)
         {
             _mirroringTreeSelection = true;
             try { AssetTreeView.SelectedNode = treeNode; }
@@ -787,11 +791,10 @@ public sealed partial class AssetBrowserTab
     ///     actor to the actor tile loader, which draws through the Actors tab's tile route (plan slice A9), and every other
     ///     tile to the file decoders.
     /// </summary>
-    /// <param name="sender">The retained Shared gallery.</param>
-    /// <param name="tile">The realized adapter supplied by Shared.</param>
-    private void GalleryThumbnailRequested(object? sender, ThumbnailTile tile)
+    /// <param name="item">A realized tile in the current viewport.</param>
+    private void GalleryThumbnailRequested(AssetGalleryItem item)
     {
-        if (_disposed || _sourceClosing || tile is not AssetGalleryItem item || !IsCurrentGalleryTile(item))
+        if (_disposed || _sourceClosing || !IsCurrentGalleryTile(item))
         {
             return;
         }
@@ -861,7 +864,7 @@ public sealed partial class AssetBrowserTab
                     }
                     if (tile.IsRealized && tile.CanRequestThumbnail && IsCurrentGalleryTile(tile))
                     {
-                        loader.Request(tile);
+                        _thumbnailViewport?.Request(tile);
                     }
                 }
             }
@@ -931,6 +934,14 @@ public sealed partial class AssetBrowserTab
         SynchronizeGallery();
     }
 
+    private void GallerySortMenu_Opening(object sender, object args)
+    {
+        if (sender is MenuFlyout menu && _galleryTable is { } table)
+        {
+            table.PopulateSortMenu(menu);
+        }
+    }
+
     /// <summary>
     ///     Gives a Details row the current columns when its template root enters the item view, before it is first shown.
     ///     The table's phase-zero placement misses a container the gallery has just created or re-templated: that
@@ -993,7 +1004,7 @@ public sealed partial class AssetBrowserTab
         var status = string.Empty;
         if (_galleryProjection is { } projection)
         {
-            var format = projection.Actors is null ? "AssetGallery_Counts" : "AssetGallery_ActorCounts";
+            var format = projection.Actors is null ? "AssetGallery_ItemCounts" : "AssetGallery_ActorCounts";
             status = _galleryLanguage.Format(format, _gallery.Count, projection.Items.Count, projection.OtherCount);
         }
 
@@ -1058,6 +1069,7 @@ public sealed partial class AssetBrowserTab
     /// <summary>Clears source references only after the existing source's thumbnail decoder has drained.</summary>
     private void ClearGallerySource()
     {
+        _thumbnailViewport?.Clear();
         // A request still running for this source never publishes, and its listing's index is dropped.
         _galleryRequests.Cancel();
         ReleaseGalleryOrderIndex();
@@ -1082,9 +1094,10 @@ public sealed partial class AssetBrowserTab
             table.SettingsFailed -= GallerySettingsFailed;
         }
 
-        AssetGalleryView.ThumbnailRequested -= GalleryThumbnailRequested;
+        _thumbnailViewport?.Dispose();
         AssetGalleryView.ThumbnailScaleChanged -= GalleryThumbnailScaleChanged;
         AssetGalleryView.ItemsView.SelectionChanged -= GallerySelectionChanged;
+        AssetGalleryView.ItemsView.RemoveHandler(UIElement.DoubleTappedEvent, _galleryArchiveDoubleTap);
         AssetGalleryFilter.SearchChanged -= GallerySearchChanged;
         AssetGalleryFilter.SettingsFailed -= GallerySettingsFailed;
         // Closing the tab cancels a search or sort still running; its result is never published.

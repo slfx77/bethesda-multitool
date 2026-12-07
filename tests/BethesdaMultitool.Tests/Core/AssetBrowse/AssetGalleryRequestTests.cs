@@ -158,6 +158,8 @@ public sealed class AssetGalleryRequestTests
         var published = new AssetGalleryOrderState(large, all, "", name);
 
         Assert.Equal(10_000, AssetGalleryRequest.SynchronousRows);
+        var unsorted = new AssetGalleryOrderState(large, all, "", AssetGallerySort.None);
+        Assert.Equal(AssetGalleryRoute.Unchanged, AssetGalleryRequest.Route(unsorted, "", unsorted));
         Assert.Equal(AssetGalleryRoute.Here,
             AssetGalleryRequest.Route(new AssetGalleryOrderState(small, all, "q", name), "", null));
         Assert.Equal(AssetGalleryRoute.Here,

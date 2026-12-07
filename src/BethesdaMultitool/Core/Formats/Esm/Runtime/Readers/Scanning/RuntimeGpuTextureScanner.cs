@@ -193,7 +193,7 @@ internal sealed class RuntimeGpuTextureScanner(RuntimeMemoryContext context)
             return null;
 
         // Apply reverse GPU transforms
-        var convertedData = ReverseGpuTransform(pixelData, width, height, gpuFormat, fetchTiled != 0);
+        var convertedData = ReverseGpuTransform(pixelData.Value.Bytes, width, height, gpuFormat, fetchTiled != 0);
 
         // Map GPU format to NiTextureFormat
         var niFormat = MapGpuFormatToNiFormat(gpuFormat);
@@ -201,6 +201,7 @@ internal sealed class RuntimeGpuTextureScanner(RuntimeMemoryContext context)
         return new ExtractedTexture
         {
             SourceOffset = fileOffset,
+            PixelDataFileOffset = pixelData.Value.FileOffset,
             Width = width,
             Height = height,
             MipmapLevels = mipCount,
@@ -216,7 +217,7 @@ internal sealed class RuntimeGpuTextureScanner(RuntimeMemoryContext context)
     ///     Try to read GPU texture pixel data from the D3DBaseTexture addresses.
     ///     Strategy: try BaseAddress at +0x48, then fetch constant, then D3DTexture ptr.
     /// </summary>
-    private byte[]? TryReadGpuTextureData(byte[] chunk, int offset, int size)
+    private (byte[] Bytes, long FileOffset)? TryReadGpuTextureData(byte[] chunk, int offset, int size)
     {
         // Strategy 1: D3DBaseTexture.BaseAddress at +0x48
         var baseAddr = BinaryUtils.ReadUInt32BE(chunk, offset + D3DBaseTexBaseAddrOffset);
@@ -284,7 +285,7 @@ internal sealed class RuntimeGpuTextureScanner(RuntimeMemoryContext context)
     ///     Try to read data at a given virtual address.
     ///     Returns null if the address is invalid or data is all-zero (unmapped).
     /// </summary>
-    private byte[]? TryReadAtAddress(uint va, int size)
+    private (byte[] Bytes, long FileOffset)? TryReadAtAddress(uint va, int size)
     {
         if (!_context.IsValidPointer(va))
             return null;
@@ -301,7 +302,7 @@ internal sealed class RuntimeGpuTextureScanner(RuntimeMemoryContext context)
         for (var i = 0; i < Math.Min(data.Length, 256); i++)
         {
             if (data[i] != 0)
-                return data;
+                return (data, fo.Value);
         }
 
         return null;

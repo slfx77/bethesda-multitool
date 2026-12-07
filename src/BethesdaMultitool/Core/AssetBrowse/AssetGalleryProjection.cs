@@ -1,54 +1,53 @@
-using System.Collections.ObjectModel;
 using Slfx77.Multitool.Core.Browsing;
 
 namespace BethesdaMultitool.Core.AssetBrowse;
 
 /// <summary>
-///     Projects the current folder's original leaf nodes, with <see cref="Recursive" /> every subfolder's leaves after
-///     the folder's own, without changing export checks or preview ownership.
+///     Lists the current folder's immediate children for navigation. Include subfolders appends descendant files.
 /// </summary>
 /// <remarks>The presentation thread owns this adapter. Its caller retains the exact source snapshot and
 /// stops admitting native events before source retirement. Filtering never opens files or acquires leases.
-/// Every non-folder child is an item; picture kinds get artwork, the rest a kind glyph. A container (an archive, a
+/// Every immediate child is an item; picture kinds get artwork, the rest a kind glyph. A container (an archive, a
 /// disc image, an installer set) and a plugin are one item each: a leaf's own children are never listed. The name
 /// search and the type filter combine as AND, and both hide rows without touching checks or the retained focus.
 /// A plugin whose actors are listed (<see cref="AssetActorBranch" />, plan slice A9) is a scope of its own: its
 /// actors are the items, searched by name, path and Editor ID as the Actors tab searches, and never checked.
 /// The search is <see cref="Search" />, the shared filter's own evaluation over the listing, which may also run off
-/// the presentation thread for a large listing (<see cref="CreateRequest" />, <see cref="TryApply" />); the shared
-/// filter here holds the search's matches and applies the type filter to them.</remarks>
+/// the presentation thread for a large listing (<see cref="CreateRequest" />, <see cref="TryApply" />).
+/// Unfiltered views reuse the immutable listing and its matches.</remarks>
 internal sealed class AssetGalleryProjection : IDisposable
 {
     /// <summary>The rows one part of a parallel search takes; a smaller listing is searched in one part.</summary>
     internal const int SearchPartRows = 32_768;
 
     private readonly AssetTreeSelection _selection;
-    private readonly BrowserFilterController<AssetNode> _filter;
+    private readonly bool _deferLargeSearch;
     private bool _disposed;
     private AssetNode[] _matches = [];
+    private AssetTreeVisibility? _treeVisibility;
 
     /// <summary>Retains the existing check owner and restores the browser's current query and type filter without changing checks.</summary>
     /// <param name="selection">The exact attached source's check owner.</param>
     /// <param name="query">The retained native search text, independent of the source generation.</param>
     /// <param name="kinds">The retained type filter, independent of the source generation.</param>
     /// <param name="recursive">Whether a folder lists its subfolders' files after its own.</param>
+    /// <param name="deferLargeSearch">The UI owns a request worker for a retained query when changing large folders.</param>
     internal AssetGalleryProjection(AssetTreeSelection selection, string query, AssetKindFilter kinds,
-        bool recursive = false)
+        bool recursive = false, bool deferLargeSearch = false, AssetTreeVisibility? treeVisibility = null)
     {
         ArgumentNullException.ThrowIfNull(selection);
         ArgumentNullException.ThrowIfNull(query);
         ArgumentNullException.ThrowIfNull(kinds);
         Recursive = recursive;
+        _deferLargeSearch = deferLargeSearch;
+        _treeVisibility = treeVisibility ?? (kinds.IsActive ? AssetTreeVisibility.Compute(selection.Session.Root, kinds) : null);
         _selection = selection;
-        // The shared filter never searches here: it holds the search's matches (Search) and applies the type filter.
-        _filter = new BrowserFilterController<AssetNode>(static _ => Array.Empty<string?>());
         Kinds = kinds;
         Query = query;
-        _filter.SetFilter(string.Empty, Admits);
     }
 
     /// <summary>
-    ///     The listed leaves in listing order, before filtering (<see cref="Listing" />); a plugin's actors in branch
+    ///     The folders and files in listing order, before filtering (<see cref="Listing" />); a plugin's actors in branch
     ///     order.
     /// </summary>
     internal IReadOnlyList<AssetNode> Items { get; private set; } = Array.Empty<AssetNode>();
@@ -57,8 +56,8 @@ internal sealed class AssetGalleryProjection : IDisposable
     ///     the next folder applies it.
     /// </summary>
     internal bool Recursive { get; private set; }
-    /// <summary>The shared filter's retained collection of original nodes.</summary>
-    internal ReadOnlyObservableCollection<AssetNode> VisibleItems => _filter.VisibleItems;
+    /// <summary>Original rows admitted by the committed search and type filter, in listing order.</summary>
+    internal IReadOnlyList<AssetNode> VisibleItems { get; private set; } = Array.Empty<AssetNode>();
     /// <summary>
     ///     The search text the visible items are filtered by: the last one committed (<see cref="TrySetQuery" /> or
     ///     <see cref="TryApply" />), which a request that still runs can differ from.
@@ -71,11 +70,11 @@ internal sealed class AssetGalleryProjection : IDisposable
     /// <summary>The retained gallery focus, including when a filter hides it; separate from the tree's preview.</summary>
     internal AssetNode? Focus { get; private set; }
     /// <summary>The focused row if visible; hidden focus remains available when the query or filter admits it again.</summary>
-    internal AssetNode? VisibleFocus => Focus is { } node && VisibleItems.Contains(node) ? node : null;
+    internal AssetNode? VisibleFocus => Focus is { } node && PassesCurrentFilters(node) ? node : null;
     /// <summary>The type filter currently applied, retained across folders.</summary>
     internal AssetKindFilter Kinds { get; private set; }
     /// <summary>The count of listed files the type filter excludes; zero when no kind is excluded.</summary>
-    internal int OtherCount => Items.Count(node => !Kinds.Admits(node.Kind));
+    internal int OtherCount { get; private set; }
     /// <summary>Whether the borrowed source still admits commands.</summary>
     private bool IsCurrent => !_disposed && !_selection.Checks.Snapshot.CancellationToken.IsCancellationRequested;
 
@@ -184,7 +183,7 @@ internal sealed class AssetGalleryProjection : IDisposable
     {
         ArgumentNullException.ThrowIfNull(query);
         var matches = string.Equals(query, Query, StringComparison.Ordinal) ? _matches : null;
-        return new AssetGalleryRequest(Items, query, matches, Kinds, Actors, sort, index, loaded);
+        return new AssetGalleryRequest(Items, query, matches, Kinds, Actors, sort, index, loaded, _treeVisibility);
     }
 
     /// <summary>
@@ -198,7 +197,8 @@ internal sealed class AssetGalleryProjection : IDisposable
     {
         ArgumentNullException.ThrowIfNull(result);
         var request = result.Request;
-        if (!IsCurrent || !ReferenceEquals(request.Listing, Items) || !request.Kinds.Equals(Kinds))
+        if (!IsCurrent || !ReferenceEquals(request.Listing, Items) || !request.Kinds.Equals(Kinds) ||
+            !ReferenceEquals(request.TreeVisibility, _treeVisibility))
         {
             return false;
         }
@@ -277,12 +277,17 @@ internal sealed class AssetGalleryProjection : IDisposable
     /// <summary>Applies a type filter to this and every later folder, keeping the query, the checks and the focus.</summary>
     /// <param name="kinds">The kinds to admit; hidden rows stay members and keep their checks.</param>
     /// <returns>Whether the source still admitted the filter.</returns>
-    internal bool TrySetKinds(AssetKindFilter kinds)
+    internal bool TrySetKinds(AssetKindFilter kinds, AssetTreeVisibility? treeVisibility = null)
     {
         ArgumentNullException.ThrowIfNull(kinds);
         if (!IsCurrent) return false;
-        Kinds = kinds;
-        _filter.SetFilter(string.Empty, Admits);
+        if (!Kinds.Equals(kinds) || (treeVisibility is not null && !ReferenceEquals(treeVisibility, _treeVisibility)))
+        {
+            Kinds = kinds;
+            _treeVisibility = treeVisibility ?? (kinds.IsActive ? AssetTreeVisibility.Compute(_selection.Session.Root, kinds) : null);
+            CountExcludedKinds();
+            ApplyKindsToMatches();
+        }
         return true;
     }
 
@@ -291,7 +296,7 @@ internal sealed class AssetGalleryProjection : IDisposable
     /// <returns>Whether the exact row belongs to the currently visible source projection.</returns>
     internal bool TryFocus(AssetNode node)
     {
-        if (!IsCurrent || !IsMember(node) || !VisibleItems.Contains(node)) return false;
+        if (!IsCurrent || !IsMember(node) || !PassesCurrentFilters(node)) return false;
         Focus = node;
         return true;
     }
@@ -320,12 +325,13 @@ internal sealed class AssetGalleryProjection : IDisposable
         Focus = null;
         Items = Array.Empty<AssetNode>();
         _matches = [];
-        _filter.Dispose();
+        VisibleItems = Items;
+        OtherCount = 0;
     }
 
     /// <summary>
-    ///     Replaces the scope's items and its focus in one step; IsMember follows the scope. The committed query is
-    ///     searched over the new items here, on the calling thread, as before requests could run off it.
+    ///     Replaces the scope's items and its focus. The UI can defer the toolbar query on a large listing
+    ///     to its cancellable request worker.
     /// </summary>
     /// <param name="scope">The folder, or the plugin whose actors are listed.</param>
     /// <param name="actors">The branch for an actor scope, else null.</param>
@@ -334,34 +340,42 @@ internal sealed class AssetGalleryProjection : IDisposable
     {
         // Set first: an actor scope's search also reads the branch's Editor IDs.
         Actors = actors;
-        CommitSearch(Query, Search(eligible, Query, actors, CancellationToken.None));
         Items = Array.AsReadOnly(eligible);
+        CountExcludedKinds();
+        var query = _deferLargeSearch && eligible.Length > AssetGalleryRequest.SynchronousRows ? string.Empty : Query;
+        CommitSearch(query, string.IsNullOrWhiteSpace(query) ? eligible : Search(eligible, query, actors, CancellationToken.None));
         Folder = scope;
         Focus = null;
     }
 
-    /// <summary>Commits a search: the shared filter holds its matches and shows those the type filter admits.</summary>
+    /// <summary>Commits the search matches before applying the current kind filter.</summary>
     /// <param name="query">The search text the matches answer.</param>
     /// <param name="matches">The matches over the listed items, in listing order.</param>
     private void CommitSearch(string query, AssetNode[] matches)
     {
-        _filter.ReplaceItems(matches);
         _matches = matches;
         Query = query;
+        ApplyKindsToMatches();
     }
 
+    private void CountExcludedKinds() =>
+        OtherCount = Kinds.IsActive ? Items.Count(node => !Kinds.Admits(node.Kind)) : 0;
+
+    private void ApplyKindsToMatches() =>
+        VisibleItems = !Kinds.IsActive && string.IsNullOrWhiteSpace(Query)
+            ? Items
+            : Array.AsReadOnly(!Kinds.IsActive ? _matches : Array.FindAll(_matches, Admits));
+
     /// <summary>
-    ///     A folder's listing: its own leaves in builder order, then, when <see cref="Recursive" />, each subfolder's
+    ///     A folder's listing: its own folders and files in builder order, then, when <see cref="Recursive" />, each subfolder's file
     ///     listing in builder order, depth first, so the list without subfolders is always the first rows of the list
-    ///     with them. A leaf's own children (a container's) are never visited, folders are never items, and a leaf the
-    ///     attached selection does not admit is skipped. Iterative.
+    ///     with them. Only folders are traversed. All children belong to the folder's validated snapshot.
     /// </summary>
     /// <param name="folder">An exact current folder.</param>
-    /// <returns>The leaves in listing order.</returns>
+    /// <returns>The original nodes in listing order.</returns>
     private AssetNode[] Listing(AssetNode folder)
     {
-        var snapshot = _selection.Checks.Snapshot;
-        var leaves = new List<AssetNode>();
+        var listing = new List<AssetNode>();
         var pending = new Stack<AssetNode>();
         pending.Push(folder);
         while (pending.Count > 0)
@@ -371,9 +385,9 @@ internal sealed class AssetGalleryProjection : IDisposable
             for (var index = 0; index < children.Count; index++)
             {
                 var child = children[index];
-                if (child.Kind != AssetNodeKind.Folder && _selection.ContainsCurrentNode(snapshot, child))
+                if (ReferenceEquals(current, folder) || child.Kind != AssetNodeKind.Folder)
                 {
-                    leaves.Add(child);
+                    listing.Add(child);
                 }
             }
 
@@ -392,14 +406,13 @@ internal sealed class AssetGalleryProjection : IDisposable
             }
         }
 
-        return leaves.ToArray();
+        return listing.ToArray();
     }
 
     /// <summary>
     ///     Whether a node is listed by the current scope, without a per-item set: the same nodes
-    ///     <see cref="Listing" /> lists. An actor scope's actors; else a node that is neither a folder nor an actor
-    ///     whose parent is the folder, or, with <see cref="Recursive" />, whose parents up to the folder are all
-    ///     folders (a node under a container or a plugin is not listed).
+    ///     <see cref="Listing" /> lists. An actor scope lists its actors. A folder lists its children and, with
+    ///     <see cref="Recursive" />, files whose ancestors up to the current folder are all folders.
     /// </summary>
     /// <param name="node">Any node.</param>
     /// <returns>Whether the current scope lists it.</returns>
@@ -410,12 +423,13 @@ internal sealed class AssetGalleryProjection : IDisposable
             return actors.Contains(node);
         }
 
-        if (Folder is not { } folder || node.Kind is AssetNodeKind.Folder or AssetNodeKind.Actor)
+        if (Folder is not { } folder || node.Kind == AssetNodeKind.Actor ||
+            !_selection.Checks.ContainsNode(node))
         {
             return false;
         }
 
-        if (!Recursive)
+        if (!Recursive || node.Kind == AssetNodeKind.Folder)
         {
             return ReferenceEquals(node.Parent, folder);
         }
@@ -465,6 +479,10 @@ internal sealed class AssetGalleryProjection : IDisposable
         return [node.Name, node.VirtualPath, actors?.EditorIdOf(node)];
     }
 
-    /// <summary>The shared filter's eligibility predicate: the retained type filter, read at evaluation time.</summary>
-    private bool Admits(AssetNode node) => Kinds.Admits(node.Kind);
+    private bool PassesCurrentFilters(AssetNode node) =>
+        Admits(node) && (string.IsNullOrWhiteSpace(Query) || Array.IndexOf(_matches, node) >= 0);
+
+    /// <summary>Whether the current type filter admits this row.</summary>
+    private bool Admits(AssetNode node) =>
+        node.Kind == AssetNodeKind.Folder ? _treeVisibility?.IsVisible(node) ?? true : Kinds.Admits(node.Kind);
 }

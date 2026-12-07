@@ -105,11 +105,12 @@ public sealed class AssetNifPreviewSourceTests : IDisposable
     }
 
     /// <summary>One independently laid-out FNV triangle; the test never round-trips an export as its oracle.</summary>
-    private static byte[] Triangle(bool bigEndian)
+    internal static byte[] Triangle(bool bigEndian, string? texturePath = null)
     {
         var builder = new NifTestFileBuilder(bigEndian, 34);
         var rootName = builder.AddString("Root");
         var shapeName = builder.AddString("Triangle");
+        var textureName = texturePath is null ? -1 : builder.AddString(texturePath);
         builder.AddBlock("NiNode", writer => NifTestBlockLayouts.Node(writer, 34, rootName, [1]));
         builder.AddBlock("NiTriShape", writer =>
             NifTestBlockLayouts.GeometryShape(writer, 34, shapeName, 2, properties: [3]));
@@ -118,12 +119,16 @@ public sealed class AssetNifPreviewSourceTests : IDisposable
             NifTestBlockLayouts.GeometryData(writer, new NifTestGeometryStreams
             {
                 Vertices = [0, 0, 0, 1, 0, 0, 0, 1, 0],
-                Normals = [0, 0, 1, 0, 0, 1, 0, 0, 1]
+                Normals = [0, 0, 1, 0, 0, 1, 0, 0, 1],
+                Uvs = texturePath is null ? null : [0, 0, 1, 0, 0, 1]
             });
             NifTestBlockLayouts.TriShapeDataTail(writer, [0, 1, 2]);
         });
         builder.AddBlock("NiTexturingProperty", writer =>
-            NifTestBlockLayouts.TexturingProperty(writer, applyMode: 2, baseMap: null));
+            NifTestBlockLayouts.TexturingProperty(writer, applyMode: 2,
+                baseMap: texturePath is null ? null : map => NifTestBlockLayouts.TexDesc(map, 4)));
+        if (texturePath is not null)
+            builder.AddBlock("NiSourceTexture", writer => NifTestBlockLayouts.SourceTexture(writer, textureName));
         return builder.Build();
     }
 }

@@ -19,7 +19,7 @@ internal static class CarveExtractor
         long offset,
         string signatureId,
         IFileFormat format,
-        string outputPath,
+        string? outputPath,
         MinidumpInfo? minidumpInfo = null)
     {
         // Read data before and after the signature for context
@@ -75,15 +75,17 @@ internal static class CarveExtractor
 
             adjustedSize = (int)Math.Min(adjustedSize, fileSize - adjustedOffset);
 
-            var outputFile = BuildOutputPath(outputPath, signatureId, format, customFilename, offset,
-                parseResult.OutputFolderOverride, parseResult.ExtensionOverride);
+            var outputFile = outputPath is null
+                ? (customFilename ?? $"{offset:X8}") + (parseResult.ExtensionOverride ?? format.Extension)
+                : BuildOutputPath(outputPath, signatureId, format, customFilename, offset,
+                    parseResult.OutputFolderOverride, parseResult.ExtensionOverride);
 
             // Read the actual file data (including any leading bytes)
             // For minidumps, reassemble from VA-mapped regions; otherwise flat read
             var (fileData, residency) =
                 ReadFileData(accessor, adjustedOffset, adjustedSize, minidumpInfo);
 
-            return new ExtractionData(outputFile, fileData, adjustedSize, originalPath, metadata, residency);
+            return new ExtractionData(outputFile, fileData, adjustedSize, originalPath, metadata, residency, adjustedOffset);
         }
         finally
         {

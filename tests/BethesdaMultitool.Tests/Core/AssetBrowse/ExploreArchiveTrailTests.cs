@@ -61,11 +61,13 @@ public sealed class ExploreArchiveTrailTests
     {
         var trail = new ExploreArchiveTrail();
         _ = trail.Settle(ExploreOpeningRoute.Tree, true, Folder, Folder, @"discs\x.chd", Container);
+        Assert.True(trail.NeedsSource(Folder));
 
         var decision = trail.Settle(ExploreOpeningRoute.Back, true, Container, Container, null, Folder);
 
         Assert.Equal(new ExploreArchiveTrail.Step(Folder, Folder, @"discs\x.chd"), decision.Left);
         Assert.Null(trail.Current);
+        Assert.False(trail.NeedsSource(Folder));
     }
 
     /// <summary>
