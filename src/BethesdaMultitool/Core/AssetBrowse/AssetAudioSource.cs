@@ -15,6 +15,11 @@ internal readonly record struct PlayableAudio(byte[] Riff, int SampleRate, int B
     /// <summary>Frames of audio, or 0 when the format did not declare enough to say.</summary>
     public int FrameCount =>
         Channels * BitsPerSample == 0 ? 0 : (Riff.Length - WavHeaderBytes) * 8 / (Channels * BitsPerSample);
+
+    /// <summary>Seconds of audio, or 0 when the rate or the frame size is unknown.</summary>
+    public double Seconds => SampleRate <= 0 || Channels * BitsPerSample == 0
+        ? 0
+        : (Riff.Length - WavHeaderBytes) * 8d / (Channels * BitsPerSample) / SampleRate;
 }
 
 /// <summary>

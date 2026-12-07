@@ -558,6 +558,7 @@ public sealed partial class AssetBrowserTab : UserControl, IDisposable, IAsyncDi
     {
         var sampleRate = 0;
         var bitsPerSample = 0;
+        var seconds = 0d;
         try
         {
             await _audioSession.ReplaceAsync(async cancellationToken =>
@@ -574,6 +575,7 @@ public sealed partial class AssetBrowserTab : UserControl, IDisposable, IAsyncDi
                     }
                     sampleRate = playable.SampleRate;
                     bitsPerSample = playable.BitsPerSample;
+                    seconds = playable.Seconds;
                     var retained = lease;
                     lease = null;
                     return await AudioPreviewInput.CreateAsync(playable.Riff, node.Name, playable.SampleRate > 0,
@@ -592,7 +594,13 @@ public sealed partial class AssetBrowserTab : UserControl, IDisposable, IAsyncDi
             {
                 return;
             }
-            if (sampleRate > 0)
+            if (sampleRate > 0 && seconds is > 0 and < 1)
+            {
+                // The player's clock counts whole seconds, so a shorter sound states its length here.
+                RuntimeLocalization.SetText(NativeAudioStatus, "AssetAudio_ShortFileFormat", node.Name, sampleRate,
+                    bitsPerSample, seconds);
+            }
+            else if (sampleRate > 0)
             {
                 RuntimeLocalization.SetText(NativeAudioStatus, "AssetAudio_FileFormat", node.Name, sampleRate,
                     bitsPerSample);
