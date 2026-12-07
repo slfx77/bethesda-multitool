@@ -84,7 +84,8 @@
                           KeyUp="MapCanvas_KeyUp"
                           LostFocus="MapCanvas_LostFocus" />
 
-    <Border x:Name="LayerBuildOverlay" Grid.Row="1"
+    <!-- These two overlays keep one dark backing in both app themes: their text and glyphs take the dark theme. -->
+    <Border x:Name="LayerBuildOverlay" Grid.Row="1" RequestedTheme="Dark"
             HorizontalAlignment="Center" VerticalAlignment="Top"
             Margin="0,12,0,0" Padding="10,6"
             CornerRadius="4"
@@ -101,7 +102,7 @@
     </Border>
 
     <!-- Legend overlay (floating above canvas, bottom-left) -->
-    <Border x:Name="LegendOverlay" Grid.Row="1"
+    <Border x:Name="LegendOverlay" Grid.Row="1" RequestedTheme="Dark"
             VerticalAlignment="Bottom" HorizontalAlignment="Left"
             Background="#E6191920"
             CornerRadius="4" Padding="6,4" Margin="8,0,0,8">
