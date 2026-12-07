@@ -6,14 +6,15 @@ namespace BethesdaMultitool;
 public sealed class ReportEntry
 {
     public string FileName { get; init; } = "";
-    public string Content { get; init; } = "";
+    public required string CachePath { get; init; }
+    public long SizeBytes { get; init; }
     public string ReportType { get; init; } = "";
 
-    public string SizeFormatted => Content.Length switch
+    public string SizeFormatted => SizeBytes switch
     {
-        >= 1024 * 1024 => $"{Content.Length / (1024.0 * 1024.0):F1} MB",
-        >= 1024 => $"{Content.Length / 1024.0:F1} KB",
-        _ => $"{Content.Length} B"
+        >= 1024 * 1024 => $"{SizeBytes / (1024.0 * 1024.0):F1} MB",
+        >= 1024 => $"{SizeBytes / 1024.0:F1} KB",
+        _ => $"{SizeBytes} B"
     };
 
     /// <summary>The row's accessible name: the file name, then the type and size line beneath it.</summary>

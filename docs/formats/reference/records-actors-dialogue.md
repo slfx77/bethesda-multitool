@@ -87,8 +87,8 @@ the script's own comments. The command has no window; nothing of it was looked a
 ```text
                                 #   (bounded; --json carries each document's raw `xml`). Explore > Data's Dialogue Views
                                 #   tab (its own tab after Dialogue since `3842b1a7e`, AnalysisSubTab.DialogueViews:
-                                #   offered for plugins, dumps, classic installs and before a source is opened, never
-                                #   for a save; the picker works without a record source and the diagram fills the tab;
+                                #   offered before opening a source, for Skyrim plugins, and for sources with DLVW
+                                #   records; the picker works without a record source and the diagram fills the tab;
                                 #   before, an expander above the Dialogue tab's tree with a 340 px diagram; the tab is
                                 #   not yet checked in the GUI) draws the authored layout (2026-10-24/25): colors ONLY
                                 #   from explicit #AARRGGBB, ZIndex order; tables keep the authored font size, cell

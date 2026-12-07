@@ -148,6 +148,7 @@ internal static class PropertyPanelBuilder
                 Grid.SetColumn(label, 1);
                 grid.Children.Add(label);
 
+                if (TryAddRecordAsset(grid, rows[index].Name, rows[index].Value, index, 2, 1, callbacks)) continue;
                 var value = new TextBlock
                 {
                     Text = rows[index].Value,
@@ -238,13 +239,13 @@ internal static class PropertyPanelBuilder
         var headingRow = currentRow;
         var headingText = AddCategoryHeader(mainGrid, title, headingRow, 5, foregroundBrush);
         // The title starts after the glyph (column 0 is 18 wide); a plain heading keeps its margin of 8.
-        headingText.Margin = new Thickness(22, 5, 0, 7);
+        headingText.Margin = new Thickness(22, 6, 0, 6);
+        headingText.VerticalAlignment = VerticalAlignment.Center;
         var expansion = new PropertyRowExpansion(list.IsExpandedByDefault);
         // The list's stated total when the record states one (Morrowind's 266 responses of which 200 are listed).
         var itemCount = PropertySectionLayout.ListCount(list);
         var count = itemCount.ToString("N0", CultureInfo.CurrentCulture);
-        var glyph = ExpandGlyph(expansion, new Thickness(4, 6, 0, 0));
-        glyph.VerticalAlignment = VerticalAlignment.Top;
+        var glyph = ExpandGlyph(expansion, new Thickness(4, 0, 0, 0));
         Grid.SetRow(glyph, headingRow);
         Grid.SetColumn(glyph, 0);
         mainGrid.Children.Add(glyph);
@@ -252,10 +253,8 @@ internal static class PropertyPanelBuilder
         {
             Text = count,
             Style = TextStyle("AppSecondaryCaptionTextStyle"),
-            // On the heading's baseline: the BodyStrong title's top margin is 5; a Caption line's baseline sits about
-            // 3 px higher in its box than a Body line's (12 against 14 px type, 16 against 20 px lines). An estimate,
-            // not a measurement: the look settles it.
-            Margin = new Thickness(0, 8, 8, 0),
+            Margin = new Thickness(0, 0, 8, 0),
+            VerticalAlignment = VerticalAlignment.Center,
             HorizontalAlignment = HorizontalAlignment.Right,
             IsHitTestVisible = false
         };
@@ -342,7 +341,7 @@ internal static class PropertyPanelBuilder
 
         // The three texts take no pointer: the PropertyRowExpander behind them (added below) receives every
         // click on the row, the keyboard focus and the UI Automation expand and collapse.
-        var expandIcon = ExpandGlyph(expansion, new Thickness(4, 3, 0, 2));
+        var expandIcon = ExpandGlyph(expansion, new Thickness(4, 0, 0, 0));
         if (parentBands is not null)
         {
             expandIcon.HorizontalAlignment = HorizontalAlignment.Right;
@@ -544,7 +543,7 @@ internal static class PropertyPanelBuilder
             Grid.SetColumnSpan(block, 4);
             mainGrid.Children.Add(block);
         }
-        else
+        else if (!TryAddRecordAsset(mainGrid, prop.Name, prop.Value, currentRow, 2, 3, callbacks))
         {
             // A link the panel cannot follow here (the navigation index not built yet, a master's record) keeps its
             // stored text with the editor ID and form ID: the label by name belongs only to a drawn link.
@@ -640,7 +639,7 @@ internal static class PropertyPanelBuilder
             if (sub.IsLineGroup && sub.SubItems is { Count: > 0 })
             {
                 // An item of several lines (a weather color: a line per time of day): its lines are the list's rows.
-                subRow = AddLineGroup(subItemsGrid, sub, subRow, innerBands);
+                subRow = AddLineGroup(subItemsGrid, sub, subRow, innerBands, callbacks);
                 continue;
             }
 
@@ -656,7 +655,8 @@ internal static class PropertyPanelBuilder
             }
             else if (string.IsNullOrEmpty(sub.Name) && sub.LinkedFormId == null)
             {
-                AddValueOnlySubItem(subItemsGrid, sub, subRow, prop);
+                if (!TryAddRecordAsset(subItemsGrid, prop.Name, sub.Value, subRow, 1, 4, callbacks))
+                    AddValueOnlySubItem(subItemsGrid, sub, subRow, prop);
             }
             else if (sub.ScriptLink is { } scriptLink && callbacks.CreateScriptLink is { } createScriptLink)
             {
@@ -699,7 +699,7 @@ internal static class PropertyPanelBuilder
             }
             else
             {
-                AddNameValueSubItem(subItemsGrid, sub, subRow);
+                AddNameValueSubItem(subItemsGrid, sub, subRow, callbacks);
             }
 
             subRow++;
@@ -768,7 +768,7 @@ internal static class PropertyPanelBuilder
             Grid.SetColumn(col1Link, 1);
             grid.Children.Add(col1Link);
         }
-        else
+        else if (!TryAddRecordAsset(grid, sub.Name, sub.Col1, row, 1, 1, callbacks))
         {
             var col1Text = new TextBlock
             {
@@ -784,16 +784,19 @@ internal static class PropertyPanelBuilder
             grid.Children.Add(col1Text);
         }
 
-        var col2Text = new TextBlock
+        if (!TryAddRecordAsset(grid, sub.Name, sub.Col2, row, 2, 1, callbacks))
         {
-            Text = sub.Col2 ?? "",
-            Style = TextStyle("BodyTextBlockStyle"),
-            Padding = new Thickness(0, 1, 12, 1),
-            IsTextSelectionEnabled = true
-        };
-        Grid.SetRow(col2Text, row);
-        Grid.SetColumn(col2Text, 2);
-        grid.Children.Add(col2Text);
+            var col2Text = new TextBlock
+            {
+                Text = sub.Col2 ?? "",
+                Style = TextStyle("BodyTextBlockStyle"),
+                Padding = new Thickness(0, 1, 12, 1),
+                IsTextSelectionEnabled = true
+            };
+            Grid.SetRow(col2Text, row);
+            Grid.SetColumn(col2Text, 2);
+            grid.Children.Add(col2Text);
+        }
 
         // Col3
         if (sub.Col3FormId is > 0 && callbacks.IsFormIdNavigable(sub.Col3FormId.Value))
@@ -805,7 +808,7 @@ internal static class PropertyPanelBuilder
             Grid.SetColumn(col3Link, 3);
             grid.Children.Add(col3Link);
         }
-        else
+        else if (!TryAddRecordAsset(grid, sub.Name, sub.Col3, row, 3, 1, callbacks))
         {
             var col3Text = new TextBlock
             {
@@ -852,7 +855,7 @@ internal static class PropertyPanelBuilder
             Grid.SetColumn(col4Link, 4);
             grid.Children.Add(col4Link);
         }
-        else
+        else if (!TryAddRecordAsset(grid, sub.Name, sub.Col4, row, 4, 1, callbacks))
         {
             var col4Text = new TextBlock
             {
@@ -966,7 +969,7 @@ internal static class PropertyPanelBuilder
         grid.Children.Add(line);
     }
 
-    private static void AddNameValueSubItem(Grid grid, EsmPropertyEntry sub, int row)
+    private static void AddNameValueSubItem(Grid grid, EsmPropertyEntry sub, int row, Callbacks callbacks)
     {
         var subNameText = new TextBlock
         {
@@ -984,7 +987,7 @@ internal static class PropertyPanelBuilder
         {
             AddSwatchedSubItemValue(grid, sub.Value, swatch, sub.WidestValue, row);
         }
-        else
+        else if (!TryAddRecordAsset(grid, sub.Name, sub.Value, row, 3, 2, callbacks))
         {
             AddSubItemValue(grid, sub.Value, row);
         }
@@ -1057,7 +1060,7 @@ internal static class PropertyPanelBuilder
     ///     (<see cref="AddLineGroupHeading" />); an unnamed one starts with its first line, as before. Returns the next
     ///     free row; the grid then has that many rows.
     /// </summary>
-    private static int AddLineGroup(Grid grid, EsmPropertyEntry group, int row, List<Border> innerBands)
+    private static int AddLineGroup(Grid grid, EsmPropertyEntry group, int row, List<Border> innerBands, Callbacks callbacks)
     {
         if (row > 0)
         {
@@ -1086,7 +1089,7 @@ internal static class PropertyPanelBuilder
             Grid.SetColumnSpan(band, 5);
             grid.Children.Add(band);
             innerBands.Add(band);
-            AddNameValueSubItem(grid, lines[index], row);
+            AddNameValueSubItem(grid, lines[index], row, callbacks);
             row++;
         }
 
@@ -1168,11 +1171,22 @@ internal static class PropertyPanelBuilder
     /// </summary>
     private static Style TextStyle(string key) => (Style)Application.Current.Resources[key];
 
-    /// <summary>
-    ///     Callbacks that connect the property panel to instance-specific navigation features.
-    /// </summary>
+    /// <summary>Adds the active Records view's asset field when the stored value names an asset.</summary>
+    private static bool TryAddRecordAsset(Grid grid, string? label, string? value, int row, int column, int span, Callbacks callbacks)
+    {
+        if (string.IsNullOrWhiteSpace(value) || callbacks.CreateAssetLink?.Invoke(label ?? "", value) is not { } link)
+            return false;
+        Grid.SetRow(link, row);
+        Grid.SetColumn(link, column);
+        Grid.SetColumnSpan(link, span);
+        grid.Children.Add(link);
+        return true;
+    }
+
+    /// <summary>Connects the property panel to instance-specific navigation and previews.</summary>
     internal sealed class Callbacks
     {
+        public Func<string, string, FrameworkElement?>? CreateAssetLink { get; init; }
         /// <summary>Returns true if the given FormID can be navigated to in the browser.</summary>
         public required Func<uint, bool> IsFormIdNavigable { get; init; }
 

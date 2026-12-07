@@ -359,9 +359,16 @@ internal static class CsvSupplementalWriter
     public static Dictionary<string, string> GenerateStringOwnershipCsvs(RuntimeStringOwnershipAnalysis analysis)
     {
         var files = new Dictionary<string, string>();
+        WriteStringOwnershipCsvs(analysis, _ => { }, (name, content) => files[name] = content);
+        return files;
+    }
+
+    internal static void WriteStringOwnershipCsvs(RuntimeStringOwnershipAnalysis analysis, Action<string> starting, Action<string, string> save)
+    {
 
         if (analysis.ReferencedOwnerUnknownHits.Count > 0)
         {
+            starting("string_unknown_owners.csv");
             var sb = new StringBuilder();
             sb.AppendLine(
                 "Text,Category,Length,StringFileOffset,StringVA,InboundPointerCount,FirstReferrerFileOffset,FirstReferrerVA,FirstReferrerContext");
@@ -385,11 +392,12 @@ internal static class CsvSupplementalWriter
                     Fmt.CsvEscape(hit.OwnerResolution?.ReferrerContext)));
             }
 
-            files["string_unknown_owners.csv"] = sb.ToString();
+            save("string_unknown_owners.csv", sb.ToString());
         }
 
         if (analysis.UnreferencedHits.Count > 0)
         {
+            starting("string_unreferenced.csv");
             var sb = new StringBuilder();
             sb.AppendLine("Text,Category,Length,StringFileOffset,StringVA");
 
@@ -406,7 +414,7 @@ internal static class CsvSupplementalWriter
                     FormatOffset(hit.VirtualAddress)));
             }
 
-            files["string_unreferenced.csv"] = sb.ToString();
+            save("string_unreferenced.csv", sb.ToString());
         }
 
         // Per-category owned string CSVs with owner resolution.
@@ -432,6 +440,17 @@ internal static class CsvSupplementalWriter
                 continue;
             }
 
+            var fileName = category switch
+            {
+                StringCategory.DialogueLine => "string_owned_dialogue.csv",
+                StringCategory.FilePath => "string_owned_filepaths.csv",
+                StringCategory.EditorId => "string_owned_editorids.csv",
+                StringCategory.GameSetting => "string_owned_gamesettings.csv",
+                StringCategory.Other => "string_owned_other.csv",
+                _ => $"string_owned_{category}.csv"
+            };
+
+            starting(fileName);
             var sb = new StringBuilder();
             sb.AppendLine(
                 "Text,Length,OwnerKind,OwnerName,OwnerFormID,OwnerRecordType,OwnerField,ClaimSource,Confidence,InboundPointerCount,StringFileOffset,StringVA");
@@ -454,21 +473,12 @@ internal static class CsvSupplementalWriter
                     FormatOffset(hit.VirtualAddress)));
             }
 
-            var fileName = category switch
-            {
-                StringCategory.DialogueLine => "string_owned_dialogue.csv",
-                StringCategory.FilePath => "string_owned_filepaths.csv",
-                StringCategory.EditorId => "string_owned_editorids.csv",
-                StringCategory.GameSetting => "string_owned_gamesettings.csv",
-                StringCategory.Other => "string_owned_other.csv",
-                _ => $"string_owned_{category}.csv"
-            };
-
-            files[fileName] = sb.ToString();
+            save(fileName, sb.ToString());
         }
 
         // Candidate rows preserve competing owners and the pointer that actually supports each
         // attribution. Unknown/ambiguous hits must not disappear into the owned-only exports.
+        starting("string_ownership_candidates.csv");
         var candidatesCsv = new StringBuilder();
         candidatesCsv.AppendLine("Text,StringFileOffset,StringVA,AmbiguousOwners,OwnerFormID,OwnerRecordType,OwnerField,ClaimSource,Confidence,OwnerFileOffset,ReferrerVA,ReferrerFileOffset,Validation,EstablishesOwnership");
         foreach (var hit in analysis.AllHits.OrderBy(h => h.FileOffset))
@@ -482,8 +492,8 @@ internal static class CsvSupplementalWriter
                 FormatOffset(candidate.ReferrerVa), FormatOffset(candidate.ReferrerFileOffset),
                 Fmt.CsvEscape(candidate.Validation), candidate.EstablishesOwnership ? "Yes" : "No"));
         }
-        files["string_ownership_candidates.csv"] = candidatesCsv.ToString();
-        return files;
+        save("string_ownership_candidates.csv", candidatesCsv.ToString());
+
 
         static string FormatOffset(long? value)
         {

@@ -11,6 +11,14 @@ internal static class SelectedViewReportWriter
 {
     internal static Dictionary<string, string> Generate(LoadOrderSelectionView view)
     {
+        var reports = new Dictionary<string, string>();
+        WriteReports(view, _ => { }, (name, content) => reports[name] = content);
+        return reports;
+    }
+
+    internal static void WriteReports(LoadOrderSelectionView view, Action<string> starting, Action<string, string> save)
+    {
+        starting("dialogue_links.csv");
         var links = new StringBuilder("SourceINFO,TargetFormID,Kind,Evidence,Status,SourcePlugin,SourcePath,SourceOffset,EvidenceINFO,EvidenceSourcePlugin,EvidenceSourcePath,EvidenceSourceOffset\n");
         foreach (var edge in view.Records.DialogueTree?.Edges ?? [])
         {
@@ -27,11 +35,15 @@ internal static class SelectedViewReportWriter
                     evidence?.Plugin, evidence?.FilePath, evidence?.Offset);
             }
         }
+        save("dialogue_links.csv", links.ToString());
+        starting("dialogue_ordering.csv");
         var ordering = new StringBuilder("TopicFormID,Issue,INFOs\n");
         foreach (var issue in view.Records.DialogueTree?.OrderingIssues ?? [])
         {
             Row(ordering, Id(issue.TopicFormId), issue.Code, string.Join(";", issue.InfoFormIds.Select(id => Id(id))));
         }
+        save("dialogue_ordering.csv", ordering.ToString());
+        starting("world_components.csv");
         var components = new StringBuilder("ParentFormID,SourceFormID,Component,TargetFormID,Value,Status,SourcePlugin,SourcePath,SourceOffset\n");
         var cells = view.Records.Cells.Select(c => c.FormId).ToHashSet();
         foreach (var cell in view.Records.Cells)
@@ -81,6 +93,7 @@ internal static class SelectedViewReportWriter
             Asset(texture.FormId, "environment-map", texture.EnvironmentMapTexture);
             Asset(texture.FormId, "parallax-texture", texture.ParallaxTexture);
         }
+        starting("selected_placements.csv");
         var placements = new StringBuilder("ParentCellFormID,FormID,BaseFormID,RecordType,X,Y,Z,RotX,RotY,RotZ,Scale,Status,SourcePlugin,SourcePath,SourceOffset\n");
         foreach (var (parent, reference) in view.PlacementComponents)
         {
@@ -91,12 +104,10 @@ internal static class SelectedViewReportWriter
             Link(parent, reference.FormId, "placed-base", reference.BaseFormId);
         }
         foreach (var (id, path) in view.Records.ModelPathIndex) { Asset(id, "model", path); }
-        return new()
-        {
-            ["dialogue_links.csv"] = links.ToString(), ["dialogue_ordering.csv"] = ordering.ToString(),
-            ["world_components.csv"] = components.ToString(), ["selected_placements.csv"] = placements.ToString(),
-            ["world_inheritance.csv"] = WriteInheritance(view)
-        };
+        save("selected_placements.csv", placements.ToString());
+        save("world_components.csv", components.ToString());
+        starting("world_inheritance.csv");
+        save("world_inheritance.csv", WriteInheritance(view));
 
         void Asset(uint source, string name, string? path)
         {

@@ -20,17 +20,28 @@ public static class SaveReportGenerator
         FormIdResolver? resolver)
     {
         var files = new Dictionary<string, string>();
+        WriteReports(save, decodedForms, resolver, _ => { }, (name, content) => files[name] = content);
+        return files;
+    }
+
+    internal static void WriteReports(SaveFile save, Dictionary<int, DecodedFormData>? decodedForms,
+        FormIdResolver? resolver, Action<string> starting, Action<string, string> store)
+    {
         var formIdArray = save.FormIdArray.ToArray();
 
-        files["save_summary.txt"] = GenerateSummary(save, decodedForms, formIdArray, resolver);
-        files["changed_forms.csv"] = GenerateChangedFormsCsv(save, decodedForms, formIdArray, resolver);
-        files["decode_coverage.txt"] = GenerateDecodeCoverage(save, decodedForms);
-        files["player_data.txt"] = GeneratePlayerData(save, decodedForms, formIdArray, resolver);
-        files["gameplay_stats.csv"] = GenerateStatsCsv(save);
-        files["global_variables.csv"] = GenerateGlobalVariablesCsv(save, formIdArray, resolver);
-        files["visited_worldspaces.csv"] = GenerateVisitedWorldspacesCsv(save, resolver);
+        Write("save_summary.txt", () => GenerateSummary(save, decodedForms, formIdArray, resolver));
+        Write("changed_forms.csv", () => GenerateChangedFormsCsv(save, decodedForms, formIdArray, resolver));
+        Write("decode_coverage.txt", () => GenerateDecodeCoverage(save, decodedForms));
+        Write("player_data.txt", () => GeneratePlayerData(save, decodedForms, formIdArray, resolver));
+        Write("gameplay_stats.csv", () => GenerateStatsCsv(save));
+        Write("global_variables.csv", () => GenerateGlobalVariablesCsv(save, formIdArray, resolver));
+        Write("visited_worldspaces.csv", () => GenerateVisitedWorldspacesCsv(save, resolver));
 
-        return files;
+        void Write(string name, Func<string> render)
+        {
+            starting(name);
+            store(name, render());
+        }
     }
 
     private static string FormatFormId(SaveRefId refId, uint[] formIdArray)

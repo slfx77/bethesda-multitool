@@ -43,7 +43,7 @@ public sealed class WeatherStructRowsSourceContractTests
             "private static void AddMultiColumnSubItem(");
         SourceContract.AssertOrderIgnoringWhitespace(subItems, "if (IsValueOnlyCode(sub))",
             "if (sub.IsLineGroup && sub.SubItems is { Count: > 0 })",
-            "subRow = AddLineGroup(subItemsGrid, sub, subRow, innerBands);", "continue;",
+            "subRow = AddLineGroup(subItemsGrid, sub, subRow, innerBands, callbacks);", "continue;",
             "var rowBand = new Border();", "AddValueOnlySubItem(subItemsGrid, sub, subRow, prop);");
 
         var nameValue = SourceContract.Extract(panel, "private static void AddNameValueSubItem(",
@@ -69,7 +69,7 @@ public sealed class WeatherStructRowsSourceContractTests
         var group = SourceContract.Extract(panel, "private static int AddLineGroup(",
             "private static void UseBodyText(");
         SourceContract.AssertOrderIgnoringWhitespace(group, "innerBands.Add(band);",
-            "AddNameValueSubItem(grid, lines[index], row);", "return row;");
+            "AddNameValueSubItem(grid, lines[index], row, callbacks);", "return row;");
 
         var swatch = SourceContract.ReadAppSource("PropertyColorSwatch.cs");
         SourceContract.AssertContainsIgnoringWhitespace("AutomationProperties.SetName(this, accessibleName);", swatch);
@@ -118,7 +118,7 @@ public sealed class WeatherStructRowsSourceContractTests
             "private static void UseBodyText(");
         SourceContract.AssertOrderIgnoringWhitespace(group, "if (!string.IsNullOrEmpty(group.Name))",
             "AddLineGroupHeading(grid, group.Name, row, innerBands);", "var lines = group.SubItems!;",
-            "AddNameValueSubItem(grid, lines[index], row);", "private static void AddLineGroupHeading(",
+            "AddNameValueSubItem(grid, lines[index], row, callbacks);", "private static void AddLineGroupHeading(",
             "innerBands.Add(headingBand);", "Style = TextStyle(\"BodyStrongTextBlockStyle\"),",
             "AutomationHeadingLevel.Level4");
     }

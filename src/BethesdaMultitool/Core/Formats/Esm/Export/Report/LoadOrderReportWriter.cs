@@ -24,22 +24,28 @@ internal static class LoadOrderReportWriter
 
     internal static Dictionary<string, string> Generate(LoadOrderReportView view, string toolVersion)
     {
-        var reports = GeckReportGenerator.GenerateAllReports(new ReportDataSources(view.Records));
-        var context = new StringBuilder();
-        context.AppendLine("Load order: explicit FormIDs.");
-        context.AppendLine("Sources: report_sources.json. Records: record_provenance.csv.");
-        context.AppendLine();
-        // CSVs keep their machine-readable header as the first row. Every text report carries the
-        // namespace notice, so an individually copied terminal/quest report remains interpretable.
-        var contextText = context.ToString();
-        foreach (var name in reports.Keys.Where(name => name.EndsWith(".txt", StringComparison.Ordinal)).ToArray())
-        {
-            reports[name] = contextText + reports[name];
-        }
-        foreach (var (name, content) in SelectedViewReportWriter.Generate(view.Selection)) { reports[name] = content; }
-        reports["record_provenance.csv"] = WriteRecords(view);
-        reports["report_sources.json"] = WriteManifest(view, toolVersion, reports.Keys.Append("report_sources.json"));
+        var reports = new Dictionary<string, string>();
+        WriteReports(view, toolVersion, _ => { }, (name, content) => reports[name] = content);
         return reports;
+    }
+
+    internal static void WriteReports(LoadOrderReportView view, string toolVersion, Action<string> starting, Action<string, string> save)
+    {
+        var files = new HashSet<string>(StringComparer.Ordinal);
+        void Store(string name, string content)
+        {
+            files.Add(name);
+            save(name, content);
+        }
+        var context = "Load order: explicit FormIDs." + Environment.NewLine +
+            "Sources: report_sources.json. Records: record_provenance.csv." + Environment.NewLine + Environment.NewLine;
+        GeckReportGenerator.WriteReports(new ReportDataSources(view.Records), starting, (name, content) =>
+            Store(name, name.EndsWith(".txt", StringComparison.Ordinal) ? context + content : content));
+        SelectedViewReportWriter.WriteReports(view.Selection, starting, Store);
+        starting("record_provenance.csv");
+        Store("record_provenance.csv", WriteRecords(view));
+        starting("report_sources.json");
+        save("report_sources.json", WriteManifest(view, toolVersion, files.Append("report_sources.json")));
     }
 
     internal static Dictionary<string, string> GenerateProvenance(LoadOrderSelectionView selection, string toolVersion)
