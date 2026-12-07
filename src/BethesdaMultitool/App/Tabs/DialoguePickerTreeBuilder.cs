@@ -33,7 +33,9 @@ internal static class DialoguePickerTreeBuilder
 
         foreach (var (group, questName) in quests)
         {
-            var matchingTopics = DialogueQuestTopicIndex.FilterTopics(group.Topics, searchQuery);
+            // A quest found by its own name keeps every topic (DialoguePickerSearch).
+            var matchingTopics = DialoguePickerSearch.QuestTopics(group.Topics, searchQuery, questName,
+                group.QuestName);
             if (matchingTopics.Count == 0)
             {
                 continue;
@@ -87,10 +89,13 @@ internal static class DialoguePickerTreeBuilder
         var nodes = new List<TreeViewNode>();
 
         var speakers = topicsBySpeaker
-            .Select(kv => (
-                FormId: kv.Key,
-                Name: resolveFormName(kv.Key),
-                Topics: DialogueMetadataBuilder.FilterTopics(kv.Value, searchQuery)))
+            .Select(kv =>
+            {
+                // A speaker found by their own name or second text keeps every topic (DialoguePickerSearch).
+                var name = resolveFormName(kv.Key);
+                return (FormId: kv.Key, Name: name,
+                    Topics: DialoguePickerSearch.SpeakerTopics(kv.Value, searchQuery, name, detail?.Invoke(kv.Key)));
+            })
             .Where(s => s.Topics.Count > 0)
             .OrderBy(s => s.Name, StringComparer.OrdinalIgnoreCase)
             .ToList();
