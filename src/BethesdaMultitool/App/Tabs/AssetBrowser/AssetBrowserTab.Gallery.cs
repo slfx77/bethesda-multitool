@@ -767,9 +767,7 @@ public sealed partial class AssetBrowserTab
             _galleryProjection?.TryFocus(item.Node) != true) return;
         if (FindTreePath(item.Node) is { } treeNode)
         {
-            _mirroringTreeSelection = true;
-            try { AssetTreeView.SelectedNode = treeNode; }
-            finally { _mirroringTreeSelection = false; }
+            SelectTreeNodeSilently(treeNode);
             UpdateArchiveOpenCommand();
         }
 
