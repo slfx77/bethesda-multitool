@@ -10,9 +10,10 @@ using Slfx77.Multitool.Media.Images;
 
 namespace BethesdaMultitool.Core.AssetBrowse;
 
-internal static partial class AssetSelectionExtraction
+/// <summary>Writes the image outputs of an extraction: bitmap frames and sprite sheets, and textures with their mip levels and atlas.</summary>
+internal static class AssetExtractionImages
 {
-    private static async Task WriteImagesAsync(AssetBrowseSession session, AssetNode node, AssetExtractionOptions options,
+    internal static async Task WriteImagesAsync(AssetBrowseSession session, AssetNode node, AssetExtractionOptions options,
         byte[] data, string temp, string output, string stem, IEnumerable<IGameFileSystem> companionSources, CancellationToken token)
     {
         if (AssetExtractionOptions.Category(node) == ExtractionCategory.Texture)

@@ -3,7 +3,6 @@ using System.Buffers.Binary;
 using BethesdaMultitool.Core.AssetBrowse;
 using BethesdaMultitool.Core.Formats.Bsa;
 using BethesdaMultitool.Core.Formats.Dds;
-using BethesdaMultitool.Core.Formats.Esm.Export.ModelExport;
 using BethesdaMultitool.Core.Formats.Esm.Models;
 using BethesdaMultitool.Core.Formats.Nif.Parser;
 using BethesdaMultitool.Core.Formats.Png;
@@ -184,21 +183,50 @@ public sealed class AssetSelectionExtractionTests : IDisposable
     }
 
     [Fact]
-    public async Task RecoveredGlbUsesTheInstalledBlenderWriter()
+    public async Task RecoveredRuntimeMeshWritesItsBlenderFileFromTheCapturedMesh()
     {
+        var token = TestContext.Current.CancellationToken;
         var options = new ModelConvertOptions("blend");
-        var env = await BethesdaModelWorkflow.CreateWriters().PreflightAsync(options, TestContext.Current.CancellationToken);
+        var env = await BethesdaModelWorkflow.CreateWriters().PreflightAsync(options, token);
         Assert.SkipWhen(env.ExecutablePath is null, "Blender is not installed.");
-        var mesh = new ExtractedMesh { VertexCount = 3, Vertices = [0, 0, 0, 1, 0, 0, 0, 1, 0], TriangleIndices = [0, 1, 2] };
-        MeshGlbExporter.Export(mesh, Path.Combine(Input, "runtime.glb"), "runtime");
-        using var session = AssetBrowseSession.OpenFolder(Input);
-        var node = Assert.Single(session.Root.Children);
-        var glb = await Extract(session, node, Original with { Mesh = "glb" });
-        Assert.True(glb.Success, glb.Error);
-        Assert.Equal(File.ReadAllBytes(Path.Combine(Input, "runtime.glb")), File.ReadAllBytes(glb.OutputPath!));
-        var blend = await Extract(session, node, Original with { Mesh = "blend" });
+        var captured = new ExtractedMesh { VertexCount = 3, Vertices = [0, 0, 0, 1, 0, 0, 0, 1, 0], TriangleIndices = [0, 1, 2] };
+        await using var source = OpenCapture(captured);
+        var tree = await source.Session.EnsureTreeAsync(token);
+        var node = Assert.Single(DumpAssetBrowseTests.Leaves(tree), n => n.IsRecoveredRuntimeMesh);
+        var blend = await Extract(source.Session, node, Original with { Mesh = "blend" });
         Assert.True(blend.Success, blend.Error);
         Assert.True(new FileInfo(blend.OutputPath!).Length > 1000);
+    }
+
+    /// <summary>
+    ///     The Blender file of a recovered runtime mesh is built from the captured mesh and not from the file the list
+    ///     shows for it: once the list is built, the captured triangle is made to name a vertex the mesh does not have,
+    ///     and the request is refused with the captured mesh's own message while the listed file is still whole. Needs
+    ///     no Blender: the document is built before any writer runs.
+    /// </summary>
+    [Fact]
+    public async Task RecoveredRuntimeMeshIsReadFromTheCaptureNotFromItsListedFile()
+    {
+        var token = TestContext.Current.CancellationToken;
+        var captured = new ExtractedMesh { VertexCount = 3, Vertices = [0, 0, 0, 1, 0, 0, 0, 1, 0], TriangleIndices = [0, 1, 2] };
+        await using var source = OpenCapture(captured);
+        var tree = await source.Session.EnsureTreeAsync(token);
+        var node = Assert.Single(DumpAssetBrowseTests.Leaves(tree), n => n.IsRecoveredRuntimeMesh);
+        var listed = await Extract(source.Session, node, Original with { Mesh = "glb" });
+        Assert.True(listed.Success, listed.Error);
+        Assert.True(File.ReadAllBytes(listed.OutputPath!).AsSpan().StartsWith("glTF"u8));
+        captured.TriangleIndices![2] = 7;
+        var blend = await Extract(source.Session, node, Original with { Mesh = "blend" }, Path.Combine(_root.FullName, "second"));
+        Assert.False(blend.Success);
+        Assert.Equal("A captured triangle names a vertex the mesh does not have.", blend.Error);
+    }
+
+    private BethesdaBrowseSource OpenCapture(ExtractedMesh captured)
+    {
+        var dump = Path.Combine(Input, "capture.dmp");
+        File.WriteAllBytes(dump, [.. "MDMP"u8, .. new byte[60]]);
+        var analysis = new AnalysisResult { FilePath = dump, FileSize = 64, RuntimeMeshes = [captured] };
+        return BethesdaBrowseSource.Open(ExploreSourcePlanner.Create(dump), dumpAnalysis: analysis);
     }
 
     private async Task<AssetExportResult> Extract(AssetBrowseSession session, AssetNode node, AssetExtractionOptions options,
