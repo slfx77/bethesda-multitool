@@ -70,8 +70,8 @@ internal sealed record DaggerfallWorldMapResult(MapDocument Document, Daggerfall
 /// <summary>
 ///     Builds the Daggerfall world map, the one document the world, region and location entries open: WOODS.WLD's heightmap
 ///     and the CLIMATE and POLITIC overlays as one exclusive group of rasters, one structured marker per location, the legend
-///     (<see cref="DaggerfallWorldLegend" />: the travel map's filter groups and dot colors) and the map-pixel grid, in the
-///     world map frame (<see cref="DaggerfallWorldFrame" />).
+///     (<see cref="DaggerfallWorldLegend" />: the travel map's filter groups and dot colors) and the map-pixel grid bounded to
+///     the world's pixels, in the world map frame (<see cref="DaggerfallWorldFrame" />).
 /// </summary>
 /// <remarks>
 ///     <para>
@@ -198,7 +198,7 @@ internal static class DaggerfallWorldMapBuilder
             typeof(DaggerfallWorldMapBuilder), MarkerGranularity, MaterializedMarkerTargets.Count(layers));
         var document = new MapDocument(domain, DaggerfallWorldFrame.WorldCoordinates,
             DaggerfallWorldFrame.WorldBoundsOf(dimensions), layers, DaggerfallWorldLegend.Create(inputs.TravelPalette),
-            DaggerfallWorldFrame.WorldGrid());
+            DaggerfallWorldFrame.WorldGrid(dimensions));
         return new DaggerfallWorldMapResult(document, inputs.Maps)
         {
             TravelColorsReason = inputs.TravelPalette is null

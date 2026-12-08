@@ -36,7 +36,8 @@ namespace BethesdaMultitool.Core.Worlds.Daggerfall;
 ///         The world map carries no mapping into a 3D frame: no world scene exists. An install whose WOODS.WLD declares
 ///         and tiles to another size (<see cref="DaggerfallWorldDimensions" />: the 1996 demos' 28 x 25) is drawn in
 ///         that frame: its heightmap at (0, 0, W, H), its overlays at <see cref="OverlayBoundsOf" /> and a location's
-///         row H - 1 minus its latitude / 128.
+///         row H - 1 minus its latitude / 128. The map-pixel grid (<see cref="WorldGrid" />) is bounded to the
+///         heightmap's W x H pixels, so the overlays' extra stored column at x = -1 gets no grid line or label.
 ///     </para>
 ///     <para>
 ///         <b>Dungeon scene.</b> The scene document is the dungeon scene reader's frame (<see cref="DaggerfallSceneUnits" />):
@@ -120,11 +121,18 @@ internal static class DaggerfallWorldFrame
         return OverlayBoundsOf(dimensions);
     }
 
-    /// <summary>The map-pixel grid of the world map, numbered as MAPS.BSA numbers its pixels.</summary>
+    /// <summary>
+    ///     The map-pixel grid of a world map, numbered as MAPS.BSA numbers its pixels and bounded to the world's W x H
+    ///     pixels (0, 0, W, H), the heightmap's. The overlays' stored column 0 over map column -1
+    ///     (<see cref="OverlayBoundsOf" />) is no map pixel: views draw no grid line or label west of x = 0, and
+    ///     <see cref="MapGrid.Contains" /> is false there.
+    /// </summary>
+    /// <param name="dimensions">The world's size: retail's 1,000 x 500, the 1996 demos' 28 x 25.</param>
     /// <returns>The grid.</returns>
-    public static MapGrid WorldGrid()
+    public static MapGrid WorldGrid(DaggerfallWorldDimensions dimensions)
     {
-        return new MapGrid(new MapPoint(0, 0), 1, 1);
+        return new MapGrid(new MapPoint(0, 0), 1, 1,
+            cellBounds: new MapGridCellRange(0, 0, dimensions.Width, dimensions.Height));
     }
 
     /// <summary>A location's marker position: the center of its map pixel.</summary>

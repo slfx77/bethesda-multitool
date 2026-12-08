@@ -52,7 +52,8 @@ public sealed class DaggerfallWorldMapDocumentTests
     ///     overlay's stored column 614, placed over (-1, 0, 1,001, 500) like the political one, which holds its climate 231
     ///     (near miss: column 613, the fill 223, the pixel the former placement drew under it), in the homes group's
     ///     wealthy-home category, shown by default as the game starts with every filter on (near miss: the former legend's
-    ///     ordinal 8, hidden), Test Hold's in the dungeons group's keeps; the map-pixel grid.
+    ///     ordinal 8, hidden), Test Hold's in the dungeons group's keeps; the map-pixel grid, bounded to the heightmap's
+    ///     1,000 x 500 pixels (near miss: the overlays' (-1, 0, 1,001, 500), which would grid the stored column 0).
     /// </summary>
     [Fact]
     public async Task WorldMap_DrawsTheRastersAndOneMarkerPerLocation()
@@ -78,7 +79,9 @@ public sealed class DaggerfallWorldMapDocumentTests
         Assert.Equal(1001, politic.Image.Width);
         Assert.NotEqual(Pixel(politic, 109, 158), Pixel(politic, 110, 158));
         Assert.Equal(Pixel(politic, 0, 0), Pixel(politic, 109, 158));
-        Assert.NotNull(document.Grid);
+        var grid = document.Grid;
+        Assert.NotNull(grid);
+        Assert.Equal(new MapGridCellRange(0, 0, 1000, 500), grid.CellBounds);
         Assert.Equal(DaggerfallWorldFrame.MapPixelUnits, document.Coordinates.Units);
 
         var markers = document.Layers[3].Markers;

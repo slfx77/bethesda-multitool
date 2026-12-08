@@ -22,6 +22,16 @@ public sealed class DaggerfallDeclaredWorldTests
     private const byte FarmClimate = 231;
 
     /// <summary>
+    ///     The map view's width in DIPs in the 1,920 x 1,080 look window: retail's map fits it at 1.341 DIPs a pixel.
+    /// </summary>
+    private const double FitWidth = 1491.5;
+
+    /// <summary>
+    ///     The map view's height in DIPs in the look window: the 1996 demos' map fits it at 30.384 DIPs a pixel.
+    /// </summary>
+    private const double FitHeight = 844;
+
+    /// <summary>
     ///     A 3 x 2 world: WOODS.WLD with heights 10 y + x + 1, CLIMATE.PAK and POLITIC.PAK of 4 x 2 values (the farm's
     ///     stored cell 231 and 147 in fills of 223 and 64), and MAPS.BSA holding one location, Test Farm, in region 19
     ///     at map pixel (1, 0): longitude 192 and latitude 192 (row H - 1 - 192 / 128 = 0; the retail frame would put
@@ -45,9 +55,11 @@ public sealed class DaggerfallDeclaredWorldTests
     /// <summary>
     ///     S6: the 3 x 2 world map's document lies over (-1, 0, 4, 2), the heightmap over (0, 0, 3, 2) with pixel (0,
     ///     1) at 11 (a transposed or retail-width index reads another byte), both overlays over (-1, 0, 4, 2), and Test
-    ///     Farm's marker at the center of map pixel (1, 0), over the climate overlay's stored column 2 holding 231.
-    ///     Near miss: the retail frame places the marker on row 498, outside the document, and draws the overlays over
-    ///     (-1, 0, 1,001, 500).
+    ///     Farm's marker at the center of map pixel (1, 0), over the climate overlay's stored column 2 holding 231, and
+    ///     the map-pixel grid bounded to the world's (0, 0, 3, 2) while the overlays keep column -1: at fit its lines run
+    ///     from column 0 to 3 and row 0 to 2 and its six labels name the six pixels. Near miss: the retail frame places
+    ///     the marker on row 498, outside the document, and draws the overlays over (-1, 0, 1,001, 500); bounds taken
+    ///     from the document rectangle would line and label column -1 over the overlays' stored column 0.
     /// </summary>
     [Fact]
     public async Task WorldMap_OfADeclaredWorld_IsDrawnInItsOwnFrame()
@@ -76,6 +88,18 @@ public sealed class DaggerfallDeclaredWorldTests
         var hue = VoxelHue(FarmClimate);
         Assert.Equal(hue, Rgb(climate, 2, 0));
         Assert.NotEqual(hue, Rgb(climate, 1, 0));
+        var grid = document.Grid;
+        Assert.NotNull(grid);
+        Assert.Equal(new MapGridCellRange(0, 0, 3, 2), grid.CellBounds);
+        Assert.False(grid.Contains(new MapGridCell(-1, 0)));
+        Assert.True(grid.Contains(new MapGridCell(2, 1)));
+        var labels = new List<MapGridLabel>();
+        var plan = MapGridDrawPlan.Build(grid, MapViewportState.Fit(document.Bounds, FitWidth, FitHeight), labels);
+        Assert.Equal(MapGridLineState.Drawn, plan.Lines);
+        Assert.Equal((0L, 3L, 0L, 2L),
+            (plan.FirstColumnLine, plan.LastColumnLine, plan.FirstRowLine, plan.LastRowLine));
+        Assert.Equal(6, labels.Count);
+        Assert.DoesNotContain(labels, static label => label.Cell.Column < 0);
     }
 
     /// <summary>
@@ -140,8 +164,10 @@ public sealed class DaggerfallDeclaredWorldTests
     ///     TEXT.RSC, retail-sized CLIMATE.PAK and POLITIC.PAK and the loose MAPTABLE.058 and MAPINDEX.058, no MAPS.BSA)
     ///     lists the world map alone, which draws the two overlays over (-1, 0, 1,001, 500) (the climate shown: there
     ///     is no WOODS.WLD, whose layer says so) and holds no place, its locations layer naming MAPS.BSA's absence, the
-    ///     loose tables and why they do not read (no Z.CFG names their region, DF95-REGION-TABLES). Near miss: the same
-    ///     ARENA2 without FALL.EXE is no detected install and its catalog load still fails for want of MAPS.BSA.
+    ///     loose tables and why they do not read (no Z.CFG names their region, DF95-REGION-TABLES); its map-pixel
+    ///     grid is bounded to retail's 1,000 x 500 pixels, so at fit the plan draws no line (the former 401-line clamp
+    ///     drew a pale square). Near miss: the same ARENA2 without FALL.EXE is no detected install and its catalog load
+    ///     still fails for want of MAPS.BSA.
     /// </summary>
     [Fact]
     public async Task An1995ShapedInstall_ShowsTheOverlaysItShipsAndNoPlace()
@@ -173,6 +199,14 @@ public sealed class DaggerfallDeclaredWorldTests
         Assert.Empty(layers[3].Markers);
         Assert.Equal("Locations: none, the install holds no MAPS.BSA; MAPINDEX.058, MAPTABLE.058 do not read: no " +
                      "Z.CFG beside ARENA2 names their region", layers[3].Label);
+        var grid = map.Document.Grid;
+        Assert.NotNull(grid);
+        Assert.Equal(new MapGridCellRange(0, 0, 1000, 500), grid.CellBounds);
+        var fit = MapViewportState.Fit(map.Document.Bounds, FitWidth, FitHeight);
+        Assert.Equal(1.341, fit.Scale, 3);
+        var gridLabels = new List<MapGridLabel>();
+        Assert.Equal(MapGridLineState.Unresolved, MapGridDrawPlan.Build(grid, fit, gridLabels).Lines);
+        Assert.Empty(gridLabels);
 
         using var bare = new DaggerfallWorldTestData.Install();
         bare.Write("ARENA2/ARCH3D.BSA", [0, 0]);
