@@ -85,7 +85,7 @@ public sealed class DialoguePaneBesideSourceContractTests
             "if (!_dialogueSpeechWatched)",
             "DialoguePickerColumn.RegisterPropertyChangedCallback(ColumnDefinition.WidthProperty,",
             "(_, _) => HoldDialogueConversationMinimum());",
-            "var width = DialogueTabRoot.ActualWidth;",
+            "var width = DialogueTabHost.ActualWidth;",
             "var mode = DialoguePaneLayout.Mode(width, hasSpeech);",
             "if (_dialogueAppliedColumns?.Mode == mode)",
             "if (mode == DialogueSpeechMode.Beside)",
@@ -124,6 +124,34 @@ public sealed class DialoguePaneBesideSourceContractTests
             "if (!DialoguePaneLayout.SameWidth(DialogueMainColumn.MinWidth, minimum))",
             "DialogueMainColumn.MinWidth = minimum;");
         Assert.DoesNotContain("PickerMinimum", hold, StringComparison.Ordinal);
+    }
+
+    /// <summary>
+    ///     The layout fits to the tab's width, read from a host around the tab's root: the root cannot be laid out
+    ///     narrower than its columns' least widths, so its own width stays at their sum when the tab narrows past it
+    ///     and its SizeChanged stops. Near miss, seen in update 141's look (2026-12-08): the root's own SizeChanged and
+    ///     ActualWidth, which kept a maximized window's 340 and 360 after the window was restored, so the root stayed
+    ///     1,236 wide in a 1,186 tab and the panel's right 50 px fell outside the window.
+    /// </summary>
+    [Fact]
+    public void The_layout_reads_the_hosts_width()
+    {
+        var xaml = SourceContract.ReadAppSource("SingleFileTab.xaml");
+        SourceContract.AssertOrderIgnoringWhitespace(xaml,
+            "<controls:TabViewItem x:Name=\"DialogueViewerTab\"",
+            "<Grid x:Name=\"DialogueTabHost\" SizeChanged=\"DialogueTabHost_SizeChanged\">",
+            "<Grid x:Name=\"DialogueTabRoot\" Padding=\"0,16,0,0\">");
+        var host = SourceContract.Extract(xaml, "<Grid x:Name=\"DialogueTabHost\"", "<Grid x:Name=\"DialogueTabRoot\"");
+        Assert.DoesNotContain("MinWidth", host, StringComparison.Ordinal);
+        Assert.DoesNotContain("Padding", host, StringComparison.Ordinal);
+        Assert.DoesNotContain("ColumnDefinition", host, StringComparison.Ordinal);
+        Assert.DoesNotContain("DialogueTabRoot_SizeChanged", xaml, StringComparison.Ordinal);
+
+        var viewer = SourceContract.ReadAppSource("SingleFileTab.DialogueViewer.cs");
+        SourceContract.AssertContainsIgnoringWhitespace(
+            "private void DialogueTabHost_SizeChanged(object sender, SizeChangedEventArgs e) =>" +
+            " ApplyDialoguePaneLayout();", viewer);
+        Assert.DoesNotContain("DialogueTabRoot.ActualWidth", viewer, StringComparison.Ordinal);
     }
 
     /// <summary>
