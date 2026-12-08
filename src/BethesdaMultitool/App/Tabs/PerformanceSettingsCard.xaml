@@ -119,7 +119,7 @@
         <TextBlock x:Name="DrawDistanceMaximum" Grid.Column="2" VerticalAlignment="Center"
                    Style="{StaticResource CaptionTextBlockStyle}" Foreground="{ThemeResource TextFillColorSecondaryBrush}" />
       </Grid>
-      <TextBlock x:Name="DrawDistanceAmount" Grid.Row="2" Grid.ColumnSpan="2" />
+      <TextBlock x:Name="DrawDistanceAmount" Grid.Row="2" Grid.ColumnSpan="2" TextWrapping="Wrap" />
     </Grid>
     <Grid ColumnSpacing="8" RowSpacing="4">
       <Grid.ColumnDefinitions>
@@ -154,7 +154,7 @@
         <TextBlock x:Name="LodDistanceMaximum" Grid.Column="2" VerticalAlignment="Center"
                    Style="{StaticResource CaptionTextBlockStyle}" Foreground="{ThemeResource TextFillColorSecondaryBrush}" />
       </Grid>
-      <TextBlock x:Name="LodDistanceAmount" Grid.Row="2" Grid.ColumnSpan="2" />
+      <TextBlock x:Name="LodDistanceAmount" Grid.Row="2" Grid.ColumnSpan="2" TextWrapping="Wrap" />
     </Grid>
     <TextBlock x:Name="ViewLimitLine"
                Visibility="Collapsed"

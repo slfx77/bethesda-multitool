@@ -111,14 +111,14 @@ public sealed class PerformanceSettingsSourceContractTests
             ["Performance_LabelFullModels"] = "Full models",
             ["Performance_LabelOurs"] = "Our choice",
             ["Performance_LabelGameValue"] = "Game value",
-            ["Performance_HelpNotDrawn"] = "{0} cells. The app does not draw this game's far models yet.",
-            ["Performance_HelpChanged"] = "{0} cells, changed from the preset.",
-            ["Performance_HelpFullModels"] = "{0} cells. The game draws stand-ins here; the app draws full models.",
-            ["Performance_HelpOurs"] = "{0} cells, the app's choice.",
+            ["Performance_HelpNotDrawn"] = "{0}. The app does not draw this game's far models yet.",
+            ["Performance_HelpChanged"] = "{0}, changed from the preset.",
+            ["Performance_HelpFullModels"] = "{0}. The game draws stand-ins here; the app draws full models.",
+            ["Performance_HelpOurs"] = "{0}, the app's choice.",
             ["Performance_HelpGameValue"] =
-                "{0} cells, the game's value; its use is not read yet. The app draws full models to it.",
+                "{0}. This is the game's value; its use is not read yet. The app draws full models to it.",
             ["Performance_HelpNever"] = "Never: full models to the draw distance.",
-            ["Performance_ViewStops"] = "The view stops at {0} cells."
+            ["Performance_ViewStops"] = "The view stops at about {0} cells ({1} units)."
         };
 
     /// <summary>T45: the View rows' automation identifiers (design PERF-P3B 5.4).</summary>
@@ -801,7 +801,8 @@ public sealed class PerformanceSettingsSourceContractTests
             "DetailCard.DrawDistance(settings, world)",
             "DetailCard.LodDistance(settings, world)",
             "DetailCard.ViewLimitKey(drawDistance, lodDistance)",
-            "FormatCells(world.MaxDrawnUnits / world.CellSize)");
+            "FormatCells((float)maximum),",
+            "world.MaxDrawnUnits.ToString(\"N0\", CultureInfo.CurrentCulture)");
         var row = SourceContract.Extract(code, "private static void ShowRow(", "private static string FormatCells(");
         SourceContract.AssertOrderIgnoringWhitespace(row,
             "DetailCard.Choices(row.Row)",
@@ -809,7 +810,8 @@ public sealed class PerformanceSettingsSourceContractTests
             "DetailCard.WordKey(row.Word)",
             "DetailCard.HelpKey(row.Row, row.Choice, row.Word, row.Cells)",
             "RuntimeLocalization.SetRaw(control, AutomationProperties.HelpTextProperty, null);",
-            "RuntimeLocalization.Set(control, AutomationProperties.HelpTextProperty, key, FormatCells(cells));");
+            "RuntimeLocalization.Bind(control, AutomationProperties.HelpTextProperty,",
+            "catalog => catalog.Format(key, number(catalog)));");
         Assert.Contains("cells.ToString(\"0.##\", CultureInfo.CurrentCulture)", code, StringComparison.Ordinal);
 
         var refresh = SourceContract.Extract(code, "private void Refresh()",

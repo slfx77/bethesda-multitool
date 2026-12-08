@@ -393,10 +393,12 @@ public sealed class DetailCardTests
     }
 
     /// <summary>
-    ///     ChoiceOf and ValueOf both ways for every choice; Custom clamps to 4 to 200 cells and rounds as the store
-    ///     keeps a number (250 is 200, 3 is 4, 24.567 is 24.57); Unset and a Custom without a finite number throw.
-    ///     Near misses: a Custom number saved unclamped (the store refuses 250 cells), Best and Low swapped, and a
-    ///     number kept as GameBest.
+    ///     ChoiceOf and ValueOf both ways for every choice; Custom rounds to whole cells, half away from zero, and
+    ///     clamps to 1 to 200 cells (owner, review page, December 8: 250 is 200, 0.4 and 0.5 are 1, 3 is 3, 24.567 is
+    ///     25, 24.5 is 25, and New Vegas's 30.517578125, where Custom starts from Game best, is 31); Unset and a Custom
+    ///     without a finite number throw. Near misses: a Custom number saved unclamped (the store refuses 250 cells),
+    ///     two decimals kept (24.57, the card's old Custom), rounding half to even (24.5 to 24), Best and Low swapped,
+    ///     and a number kept as GameBest.
     /// </summary>
     [Fact]
     public void ChoiceOfAndValueOf_MapEachChoiceBothWays()
@@ -409,8 +411,12 @@ public sealed class DetailCardTests
 
         Assert.Equal(DetailValue.Of(200f), DetailCard.ValueOf(DetailChoice.Custom, 250d));
         Assert.Equal(DetailValue.Of(1f), DetailCard.ValueOf(DetailChoice.Custom, 0.5d));
+        Assert.Equal(DetailValue.Of(1f), DetailCard.ValueOf(DetailChoice.Custom, 0.4d));
         Assert.Equal(DetailValue.Of(3f), DetailCard.ValueOf(DetailChoice.Custom, 3d));
-        Assert.Equal(DetailValue.Of(24.57f), DetailCard.ValueOf(DetailChoice.Custom, 24.567d));
+        Assert.Equal(DetailValue.Of(25f), DetailCard.ValueOf(DetailChoice.Custom, 24.567d));
+        Assert.Equal(DetailValue.Of(25f), DetailCard.ValueOf(DetailChoice.Custom, 24.5d));
+        Assert.Equal(DetailValue.Of(31f), DetailCard.ValueOf(DetailChoice.Custom, 30.517578125d));
+        Assert.Equal(DetailValue.Of(200f), DetailCard.ValueOf(DetailChoice.Custom, 199.6d));
         Assert.Throws<ArgumentOutOfRangeException>(() => DetailCard.ValueOf(DetailChoice.Custom, double.NaN));
         Assert.Throws<ArgumentOutOfRangeException>(() =>
             DetailCard.ValueOf(DetailChoice.Custom, double.PositiveInfinity));
@@ -610,6 +616,128 @@ public sealed class DetailCardTests
             DetailCard.DrawDistance(faithful, new DetailWorld(BethesdaGame.Fallout4, 0f, ViewLimit)));
         Assert.Throws<ArgumentOutOfRangeException>(() =>
             DetailCard.LodDistance(faithful, new DetailWorld(BethesdaGame.Fallout4, 4096f, float.NaN)));
+    }
+
+    /// <summary>
+    ///     The line under the Draw distance slider for each game's own value, with the preset's rows (owner, review
+    ///     page, December 8: whole cells). A game's file value written in game units that is not a whole number of
+    ///     cells shows the nearest whole cell and the game's units: Fallout 3 and New Vegas fBlockLoadDistance 125,000
+    ///     (30.52 cells, about 31), Skyrim fBlockMaximumDistance 250,000 and 75,000 (61.04 and 18.31), Fallout 4 and
+    ///     Fallout 76 250,000 and 100,000 (61.04 and 24.41). A value that is whole cells shows no units: Oblivion's 25
+    ///     cells (uGridDistantCount), and our 16 cells where the game has no value (Morrowind, Starfield). The LOD
+    ///     distance row's Game is our 16 cells in every game, and Quality's Never has no number. Near misses: 30.52
+    ///     shown (the owner's question), 30 (rounded down), the units of the Low file under Best (Skyrim 75,000 under
+    ///     Faithful), units for Oblivion's whole 25 cells, and a number for Never.
+    /// </summary>
+    [Fact]
+    public void Amount_ShowsAGamesUnitsBesideTheNearestWholeCell()
+    {
+        (BethesdaGame Game, DetailPreset Preset, float DrawCells, float? DrawUnits)[] cases =
+        [
+            (BethesdaGame.Morrowind, DetailPreset.Faithful, 16f, null),
+            (BethesdaGame.Oblivion, DetailPreset.Faithful, 25f, null),
+            (BethesdaGame.Oblivion, DetailPreset.Performance, 25f, null),
+            (BethesdaGame.Fallout3, DetailPreset.Faithful, 31f, 125_000f),
+            (BethesdaGame.FalloutNewVegas, DetailPreset.Faithful, 31f, 125_000f),
+            (BethesdaGame.FalloutNewVegas, DetailPreset.Performance, 31f, 125_000f),
+            (BethesdaGame.FalloutNewVegas, DetailPreset.Quality, 31f, 125_000f),
+            (BethesdaGame.Skyrim, DetailPreset.Faithful, 61f, 250_000f),
+            (BethesdaGame.Skyrim, DetailPreset.Performance, 18f, 75_000f),
+            (BethesdaGame.Fallout4, DetailPreset.Faithful, 61f, 250_000f),
+            (BethesdaGame.Fallout4, DetailPreset.Performance, 24f, 100_000f),
+            (BethesdaGame.Fallout76, DetailPreset.Faithful, 61f, 250_000f),
+            (BethesdaGame.Fallout76, DetailPreset.Performance, 24f, 100_000f),
+            (BethesdaGame.Starfield, DetailPreset.Faithful, 16f, null)
+        ];
+        foreach (var (game, preset, drawCells, drawUnits) in cases)
+        {
+            var world = WorldOf(game);
+            var settings = ViewerDetailPresets.Settings(preset);
+
+            Assert.Equal(new DetailRowAmount(drawCells, drawUnits),
+                DetailCard.Amount(DetailCard.DrawDistance(settings, world), world));
+            var lodAmount = DetailCard.Amount(DetailCard.LodDistance(settings, world), world);
+            if (preset == DetailPreset.Quality)
+            {
+                Assert.Null(lodAmount);
+            }
+            else
+            {
+                Assert.Equal(new DetailRowAmount(16f, null), lodAmount);
+            }
+        }
+    }
+
+    /// <summary>
+    ///     A Custom number is the user's, never the game's: whole cells show whole, and a number with decimals shows as
+    ///     it is, in a world or with none. The card and Page Up and Page Down now save whole cells, so decimals come
+    ///     only from a settings file saved before (the old Page Up's 31.25 and 39.06, the old card's Custom 30.52), and
+    ///     the view draws them as saved. A row with no number (a game word with no world open, Never) shows none. Near
+    ///     misses: a Custom 30.52 in New Vegas given the game's 125,000 units, an older number rounded on the line (the
+    ///     view draws 31.25 cells, not 31), and a number for Never.
+    /// </summary>
+    [Fact]
+    public void Amount_ShowsACustomNumberAsItIs()
+    {
+        var newVegas = WorldOf(BethesdaGame.FalloutNewVegas);
+        var custom = new ViewerDetailSettings
+        {
+            DrawDistance = DetailValue.Of(40f),
+            LodDistance = DetailValue.Of(31.25f)
+        };
+        Assert.Equal(new DetailRowAmount(40f, null),
+            DetailCard.Amount(DetailCard.DrawDistance(custom, Fallout4World), Fallout4World));
+        Assert.Equal(new DetailRowAmount(31.25f, null),
+            DetailCard.Amount(DetailCard.LodDistance(custom, Fallout4World), Fallout4World));
+        Assert.Equal(new DetailRowAmount(31.25f, null), DetailCard.Amount(DetailCard.LodDistance(custom, null), null));
+
+        var lod3906 = new ViewerDetailSettings { LodDistance = DetailValue.Of(39.06f) };
+        Assert.Equal(new DetailRowAmount(39.06f, null),
+            DetailCard.Amount(DetailCard.LodDistance(lod3906, Fallout4World), Fallout4World));
+
+        var draw3052 = new ViewerDetailSettings { DrawDistance = DetailValue.Of(30.52f) };
+        Assert.Equal(new DetailRowAmount(30.52f, null),
+            DetailCard.Amount(DetailCard.DrawDistance(draw3052, newVegas), newVegas));
+
+        var faithful = new ViewerDetailSettings();
+        Assert.Null(DetailCard.Amount(DetailCard.DrawDistance(faithful, null), null));
+        var never = faithful with { LodDistance = DetailValue.Never };
+        Assert.Null(DetailCard.Amount(DetailCard.LodDistance(never, newVegas), newVegas));
+    }
+
+    /// <summary>
+    ///     The sliders' right end in whole cells (owner, review page, December 8): the view's 800,000-unit limit
+    ///     rounded down, 195 cells of 4,096 units (195.31), 97 of Morrowind's 8,192 (97.66), 200 for Starfield's
+    ///     100-unit cells (8,000, past the rows' 200); 3 for a limit of 3.5 cells and 1 for a limit of one cell; 200
+    ///     with no world. A world the view could not have reported throws, as the rows do. Near misses: 195.31 (the
+    ///     right end the owner saw), 196 (rounded up past the view's limit), and Morrowind given 4,096-unit cells
+    ///     (195).
+    /// </summary>
+    [Fact]
+    public void SliderMaximum_IsTheViewsLimitInWholeCells()
+    {
+        Assert.Equal(200d, DetailCard.SliderMaximum(null));
+        Assert.Equal(195d, DetailCard.SliderMaximum(Fallout4World));
+        Assert.Equal(97d, DetailCard.SliderMaximum(MorrowindWorld));
+        Assert.Equal(200d, DetailCard.SliderMaximum(WorldOf(BethesdaGame.Starfield)));
+        Assert.Equal(3d, DetailCard.SliderMaximum(new DetailWorld(BethesdaGame.Fallout4, 4096f, 14_336f)));
+        Assert.Equal(1d, DetailCard.SliderMaximum(new DetailWorld(BethesdaGame.Fallout4, 4096f, 4096f)));
+        Assert.Throws<ArgumentOutOfRangeException>(() =>
+            DetailCard.SliderMaximum(new DetailWorld(BethesdaGame.Fallout4, 0f, ViewLimit)));
+        Assert.Throws<ArgumentOutOfRangeException>(() =>
+            DetailCard.SliderMaximum(new DetailWorld(BethesdaGame.Fallout4, 4096f, float.NaN)));
+    }
+
+    /// <summary>The 3D view's world of a game: cells of 4,096 units (Morrowind 8,192, Starfield 100).</summary>
+    private static DetailWorld WorldOf(BethesdaGame game)
+    {
+        var cellSize = game switch
+        {
+            BethesdaGame.Morrowind => 8192f,
+            BethesdaGame.Starfield => 100f,
+            _ => 4096f
+        };
+        return new DetailWorld(game, cellSize, ViewLimit);
     }
 
     /// <summary>One expected row.</summary>
