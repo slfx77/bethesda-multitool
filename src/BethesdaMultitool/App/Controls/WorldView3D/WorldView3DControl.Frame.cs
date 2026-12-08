@@ -230,9 +230,9 @@ public sealed partial class WorldView3DControl
     private Vector3 _shadowFrameAnchor;
 
     // Rendered-scene world Z span sampled alongside the anchor, and reused verbatim for the same
-    // reason: it feeds SunShadowMath.CascadeCasterReach on BOTH sides (the instance classification
-    // at arm time and the frustum fit at frame end), and those two must agree exactly or the near
-    // cascade gets a caster-shaped hole.
+    // reason: it feeds the reference renderer's ShadowCasterReachRule.Reach on BOTH sides (the instance
+    // classification at arm time and the frustum fit at frame end), and those two must agree exactly or
+    // the near cascade gets a caster-shaped hole.
     private float _shadowFrameSceneZSpan;
     private float _shadowLadderScaledForUnit = 1f;
 
@@ -1042,11 +1042,12 @@ public sealed partial class WorldView3DControl
             if (cascadeDue[i])
             {
                 var radius = MathF.Min(_shadowCascadeRadiiScaled[i], lastRadius);
-                // Same helper, same inputs as the arm-time instance classification
-                // (ReferenceRenderer12.ClassifyCascade). Do not inline a different number here.
+                // Same rule, same inputs as the arm-time instance classification
+                // (ReferenceRenderer12.ClassifyCascade): the renderer holds the one rule, chosen once from its
+                // game, so the two sides cannot take different reaches. Do not inline a different number here.
                 frustums[i] = SunShadowMath.BuildLightFrustum(
                     _lastResolvedSunDirection, anchor, renderOrigin, radius, _shadowMap.Resolution,
-                    SunShadowMath.CascadeCasterReach(
+                    _references.ShadowCasterReachRule.Reach(
                         _lastResolvedSunDirection, radius, _shadowFrameSceneZSpan));
             }
             else if (_shadowMap.IsCascadePublished(i))

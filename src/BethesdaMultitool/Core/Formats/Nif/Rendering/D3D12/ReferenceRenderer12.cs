@@ -211,6 +211,16 @@ internal sealed partial class ReferenceRenderer12 : Abstractions.IReferenceRende
 
     // Cascade geometry for this frame's capture (see ArmShadowCapture). Null ⇒ no per-cascade culling.
     private (Vector3 Anchor, Vector3 SunDirection, float[] Radii, float[] Snaps, float SceneZSpan)? _cascadeFit;
+
+    /// <summary>
+    ///     The sun-shadow caster reach of this renderer's game, chosen once at construction
+    ///     (<see cref="SunShadowCasterReachRule.For" />). The per-cascade classification (the reach precompute of
+    ///     <see cref="SnapshotCascadeFitForBuild" /> and the shadow-only spheres) and the host's frustum fit
+    ///     (WorldView3DControl.Frame.RecordSunShadowPass) read this one object, so what is submitted and what is
+    ///     rasterized take the same reach. Every game but Fallout 4 holds <see cref="SunShadowCasterReachRule.Standard" />.
+    /// </summary>
+    internal SunShadowCasterReachRule ShadowCasterReachRule { get; }
+
     // Anchor from the frame that established the widened cull survivor set. Incremental rebuilds
     // classify around this fixed horizontal centre so every later camera pose accepted by that cull
     // epoch is within one (not two opposing) CullPositionSlack envelope of the published prefixes.
@@ -1071,6 +1081,7 @@ internal sealed partial class ReferenceRenderer12 : Abstractions.IReferenceRende
             Stopwatch.GetTimestamp);
 
         _pipelines = new ReferencePipelineFactory12(gpu, rootSignature, game);
+        ShadowCasterReachRule = SunShadowCasterReachRule.For(game);
 
         var blendedIndirectRequested = BlendedIndirectSubmissionPolicy.IsEnabled(game, BlendedIndirectOverride);
         if (OpaqueIndirectRequested || StaticOpaquePacketRequested || blendedIndirectRequested)
@@ -4603,11 +4614,12 @@ internal sealed partial class ReferenceRenderer12 : Abstractions.IReferenceRende
 
         if (ShadowCascadeCullEnabled)
         {
-            // Both caster lists use this same fit, even when the build spans several frames.
+            // Both caster lists use this same fit, even when the build spans several frames. The reach comes from the
+            // same rule the host's frustum fit calls (RecordSunShadowPass), with the same three inputs.
             var count = Math.Min(fit.Radii.Length, casterReaches.Length);
             for (var cascade = 0; cascade < count; cascade++)
             {
-                casterReaches[cascade] = SunShadowMath.CascadeCasterReach(
+                casterReaches[cascade] = ShadowCasterReachRule.Reach(
                     fit.SunDirection, fit.Radii[cascade], fit.SceneZSpan);
             }
         }
@@ -8824,12 +8836,17 @@ internal sealed partial class ReferenceRenderer12 : Abstractions.IReferenceRende
                 var casterReaches = build.Target.CascadeCasterReaches.AsSpan(0, cursor.Cascades);
                 var stop = Math.Min(cursor.Index + sortWorkChunk, cursor.Count);
                 var instances = CollectionsMarshal.AsSpan(batch.ShadowOnlyInstances);
+                var submesh = batch.Submesh;
                 while (cursor.Index < stop)
                 {
-                    // Shadow-only matrices are render-origin relative; the fit is absolute.
+                    // Shadow-only matrices are render-origin relative; the fit is absolute. These casters carry no
+                    // bounds list: the rule gives the sphere about the instance origin, radius 0 (a point, as always)
+                    // for every game but Fallout 4.
                     var center = instances[cursor.Index].Translation + build.RenderOrigin;
+                    var radius = ShadowCasterReachRule.ShadowOnlyCasterRadius(
+                        submesh.LocalBoundsCenter, submesh.LocalBoundsRadius, in instances[cursor.Index]);
                     var bucket = ClassifyCascade(
-                        new Vector4(center, 0f), fit, casterReaches, cursor.Slack);
+                        new Vector4(center, radius), fit, casterReaches, cursor.Slack);
                     _cascadeBucketScratch.Add(bucket);
                     cursor.BucketCounts[bucket]++;
                     cursor.Index++;
@@ -8936,9 +8953,10 @@ internal sealed partial class ReferenceRenderer12 : Abstractions.IReferenceRende
             // this cascade's reach by that quantum so the lag cannot truncate a caster out of the box
             // that actually draws it.
             var snap = c < fit.Snaps.Length ? fit.Snaps[c] : 0f;
-            // The up-sun reach MUST come from the same helper the pass's BuildLightFrustum call uses
-            // (WorldView3DControl.Frame.RecordSunShadowPass) — this decides what is submitted, that
-            // decides what is rasterized, and a mismatch is a silent hole in the near cascade.
+            // The up-sun reach MUST come from the same rule the pass's BuildLightFrustum call uses
+            // (ShadowCasterReachRule, which WorldView3DControl.Frame.RecordSunShadowPass reads) — this decides
+            // what is submitted, that decides what is rasterized, and a mismatch is a silent hole in the near
+            // cascade.
             if (SunShadowMath.CascadeContains(
                     delta, fit.SunDirection, fit.Radii[c], bounds.W, slack + snap, casterReaches[c]))
             {
