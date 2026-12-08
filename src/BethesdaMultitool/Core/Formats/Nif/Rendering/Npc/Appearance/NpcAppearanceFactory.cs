@@ -143,7 +143,7 @@ internal sealed class NpcAppearanceFactory
         var earTexturePath = SelectGenderValue(
             npc.IsFemale,
             race?.MaleEarTexturePath,
-            race?.FemaleEarTexturePath) ?? headTexturePath;
+            race?.FemaleEarTexturePath) ?? EarTextureFallback(headTexturePath);
         var mouthModelPath = SelectGenderValue(
             npc.IsFemale,
             race?.MaleMouthModelPath,
@@ -160,6 +160,22 @@ internal sealed class NpcAppearanceFactory
             npc.IsFemale,
             race?.MaleTongueModelPath,
             race?.FemaleTongueModelPath);
+        var mouthTexturePath = SelectGenderValue(
+            npc.IsFemale,
+            race?.MaleMouthTexturePath,
+            race?.FemaleMouthTexturePath);
+        var lowerTeethTexturePath = SelectGenderValue(
+            npc.IsFemale,
+            race?.MaleLowerTeethTexturePath,
+            race?.FemaleLowerTeethTexturePath);
+        var upperTeethTexturePath = SelectGenderValue(
+            npc.IsFemale,
+            race?.MaleUpperTeethTexturePath,
+            race?.FemaleUpperTeethTexturePath);
+        var tongueTexturePath = SelectGenderValue(
+            npc.IsFemale,
+            race?.MaleTongueTexturePath,
+            race?.FemaleTongueTexturePath);
         var upperBodyPath = SelectGenderValue(
             npc.IsFemale,
             race?.MaleUpperBodyPath,
@@ -285,6 +301,18 @@ internal sealed class NpcAppearanceFactory
             sourceIssues.Add("Skyrim RACE has no authored skeleton for the selected sex.");
         }
 
+        // Fallout 3 and New Vegas name the shipped FaceGenMap0 after the face owner's last master file; Oblivion
+        // keeps its textures\faces path. The file itself is probed when the head texture is composed.
+        FalloutFaceModResolution? faceMod = FalloutFaceModPathResolver.AppliesTo(_index.Game)
+            ? FalloutFaceModPathResolver.ResolveForAppearance(_index, formId, pluginName)
+            : null;
+        var authoredFaceGenMap0Path = faceMod is { } resolvedFaceMod
+            ? (resolvedFaceMod.Outcome == FalloutFaceModOutcome.Authored ? resolvedFaceMod.Path : null)
+            : NpcAppearancePathDeriver.BuildAuthoredFaceGenMap0Path(
+                _index.Game,
+                assetPlugin,
+                assetFormId);
+
         var appearance = new NpcAppearance
         {
             Game = _index.Game,
@@ -304,10 +332,8 @@ internal sealed class NpcAppearanceFactory
                 assetPlugin,
                 assetFormId,
                 _index.Game),
-            AuthoredFaceGenMap0Path = NpcAppearancePathDeriver.BuildAuthoredFaceGenMap0Path(
-                _index.Game,
-                assetPlugin,
-                assetFormId),
+            AuthoredFaceGenMap0Path = authoredFaceGenMap0Path,
+            FaceGenMap0Outcome = faceMod,
             HairNifPath = NpcAppearancePathDeriver.AsMeshPath(hair?.ModelPath),
             HairTexturePath = NpcAppearancePathDeriver.AsTexturePath(hair?.TexturePath),
             LeftEyeNifPath = NpcAppearancePathDeriver.AsMeshPath(leftEyeModelPath),
@@ -319,6 +345,10 @@ internal sealed class NpcAppearanceFactory
             LowerTeethNifPath = NpcAppearancePathDeriver.AsMeshPath(lowerTeethModelPath),
             UpperTeethNifPath = NpcAppearancePathDeriver.AsMeshPath(upperTeethModelPath),
             TongueNifPath = NpcAppearancePathDeriver.AsMeshPath(tongueModelPath),
+            MouthTexturePath = NpcAppearancePathDeriver.AsTexturePath(mouthTexturePath),
+            LowerTeethTexturePath = NpcAppearancePathDeriver.AsTexturePath(lowerTeethTexturePath),
+            UpperTeethTexturePath = NpcAppearancePathDeriver.AsTexturePath(upperTeethTexturePath),
+            TongueTexturePath = NpcAppearancePathDeriver.AsTexturePath(tongueTexturePath),
             HeadPartNifPaths = _index.Game == BethesdaGame.Skyrim
                 ? headParts.Where(part => part.MeshPath is not null).Select(part => part.MeshPath!).ToList()
                 : _headPartPathResolver.Resolve(npc.HeadPartFormIds),
@@ -400,7 +430,7 @@ internal sealed class NpcAppearanceFactory
         var earTexturePath = SelectGenderValue(
             isFemale,
             race?.MaleEarTexturePath,
-            race?.FemaleEarTexturePath) ?? headTexturePath;
+            race?.FemaleEarTexturePath) ?? EarTextureFallback(headTexturePath);
         var mouthModelPath = SelectGenderValue(
             isFemale,
             race?.MaleMouthModelPath,
@@ -417,6 +447,22 @@ internal sealed class NpcAppearanceFactory
             isFemale,
             race?.MaleTongueModelPath,
             race?.FemaleTongueModelPath);
+        var mouthTexturePath = SelectGenderValue(
+            isFemale,
+            race?.MaleMouthTexturePath,
+            race?.FemaleMouthTexturePath);
+        var lowerTeethTexturePath = SelectGenderValue(
+            isFemale,
+            race?.MaleLowerTeethTexturePath,
+            race?.FemaleLowerTeethTexturePath);
+        var upperTeethTexturePath = SelectGenderValue(
+            isFemale,
+            race?.MaleUpperTeethTexturePath,
+            race?.FemaleUpperTeethTexturePath);
+        var tongueTexturePath = SelectGenderValue(
+            isFemale,
+            race?.MaleTongueTexturePath,
+            race?.FemaleTongueTexturePath);
         var upperBodyPath = SelectGenderValue(
             isFemale,
             race?.MaleUpperBodyPath,
@@ -552,6 +598,24 @@ internal sealed class NpcAppearanceFactory
         var baseHeadNifPath = NpcAppearancePathDeriver.AsMeshPath(headModelPath);
         var tailNifPath = NpcAppearancePathDeriver.AsMeshPath(tailPath);
 
+        // Fallout 3 and New Vegas: a dump actor with a plugin record uses its facemod like any other; the player and
+        // runtime-only actors generate (FalloutFaceModPathResolver). Oblivion keeps its textures\faces path.
+        FalloutFaceModResolution? faceMod = FalloutFaceModPathResolver.AppliesTo(_index.Game)
+            ? FalloutFaceModPathResolver.ResolveForAppearance(
+                _index,
+                npcRecord.FormId,
+                pluginName,
+                isRuntimeOnly: esmNpc == null)
+            : null;
+        var authoredFaceGenMap0Path = faceMod is { } resolvedFaceMod
+            ? (resolvedFaceMod.Outcome == FalloutFaceModOutcome.Authored ? resolvedFaceMod.Path : null)
+            : npcRecord.FormId != PlayerBaseFormId && esmNpc != null
+                ? NpcAppearancePathDeriver.BuildAuthoredFaceGenMap0Path(
+                    _index.Game,
+                    pluginName,
+                    npcRecord.FormId)
+                : null;
+
         var appearance = new NpcAppearance
         {
             Game = _index.Game,
@@ -568,12 +632,8 @@ internal sealed class NpcAppearanceFactory
             FaceGenNifPath = NpcAppearancePathDeriver.BuildFaceGenNifPath(
                 pluginName,
                 npcRecord.FormId),
-            AuthoredFaceGenMap0Path = npcRecord.FormId != PlayerBaseFormId && esmNpc != null
-                ? NpcAppearancePathDeriver.BuildAuthoredFaceGenMap0Path(
-                    _index.Game,
-                    pluginName,
-                    npcRecord.FormId)
-                : null,
+            AuthoredFaceGenMap0Path = authoredFaceGenMap0Path,
+            FaceGenMap0Outcome = faceMod,
             HairNifPath = NpcAppearancePathDeriver.AsMeshPath(hair?.ModelPath),
             HairTexturePath = NpcAppearancePathDeriver.AsTexturePath(hair?.TexturePath),
             LeftEyeNifPath = NpcAppearancePathDeriver.AsMeshPath(leftEyeModelPath),
@@ -585,6 +645,10 @@ internal sealed class NpcAppearanceFactory
             LowerTeethNifPath = NpcAppearancePathDeriver.AsMeshPath(lowerTeethModelPath),
             UpperTeethNifPath = NpcAppearancePathDeriver.AsMeshPath(upperTeethModelPath),
             TongueNifPath = NpcAppearancePathDeriver.AsMeshPath(tongueModelPath),
+            MouthTexturePath = NpcAppearancePathDeriver.AsTexturePath(mouthTexturePath),
+            LowerTeethTexturePath = NpcAppearancePathDeriver.AsTexturePath(lowerTeethTexturePath),
+            UpperTeethTexturePath = NpcAppearancePathDeriver.AsTexturePath(upperTeethTexturePath),
+            TongueTexturePath = NpcAppearancePathDeriver.AsTexturePath(tongueTexturePath),
             HeadPartNifPaths = _headPartPathResolver.Resolve(headPartIds),
             HairColor = hairColor,
             HairLength = npcRecord.HairLength,
@@ -709,6 +773,19 @@ internal sealed class NpcAppearanceFactory
         }
 
         return npcEyesFormId;
+    }
+
+    /// <summary>
+    ///     The ear texture when the RACE names no ear ICON: the head texture, except on Fallout 3 and New Vegas.
+    ///     BSFaceGenManager::CreateFaceGenHead skips a face part whose ICON is empty, the ears included
+    ///     (facegen_shader_binding_decompiled_pdb_xenon.txt:2271-2295), so those ears get no texture and are not
+    ///     built. Every retail Fallout 3 and New Vegas race names an ear ICON.
+    /// </summary>
+    /// <param name="headTexturePath">The race head texture for the actor's sex.</param>
+    /// <returns>The ear texture to use when the RACE names none.</returns>
+    private string? EarTextureFallback(string? headTexturePath)
+    {
+        return _index.Game is BethesdaGame.Fallout3 or BethesdaGame.FalloutNewVegas ? null : headTexturePath;
     }
 
     private string? ResolveEyeTexture(

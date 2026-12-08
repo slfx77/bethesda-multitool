@@ -212,10 +212,13 @@ public sealed class NpcNativeViewerSceneSourceContractTests
             "map1Source={4} map1EffectivePath={5}",
             "EffectiveEarTexturePath = effectiveEarTexturePath");
         Assert.Contains("headPlan.EffectiveEarTexturePath", exportHead, StringComparison.Ordinal);
-        Assert.Contains("OblivionNpcFacePartMaterialResolver.ApplyClassicSkin2000(", exportHead,
+        var facePartBuilder = SourceContract.ReadSource(
+            "src", "BethesdaMultitool", "Core", "Formats", "Nif", "Rendering", "Npc",
+            "Assembly", "NpcFacePartGeometryBuilder.cs");
+        Assert.Contains("OblivionNpcFacePartMaterialResolver.ApplyClassicSkin2000(", facePartBuilder,
             StringComparison.Ordinal);
-        Assert.Contains("OblivionNpcFacePartMaterialResolver.ApplyClassicSkin2000(", renderHead,
-            StringComparison.Ordinal);
+        Assert.Contains("NpcFacePartGeometryBuilder.Build(", exportHead, StringComparison.Ordinal);
+        Assert.Contains("NpcFacePartGeometryBuilder.Build(", renderHead, StringComparison.Ordinal);
     }
 
     [Fact]

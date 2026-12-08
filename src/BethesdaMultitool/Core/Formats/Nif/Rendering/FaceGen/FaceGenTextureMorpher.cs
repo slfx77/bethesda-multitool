@@ -40,31 +40,41 @@ internal static class FaceGenTextureMorpher
     ///     Morphs are accumulated at native EGT resolution (256x256), then bilinear-upscaled
     ///     once to match the base texture resolution. This is ~5x faster than the previous
     ///     approach of bilinear-sampling at full texture resolution for each morph.
+    ///     The recipe sets how many leading morphs contribute and how the delta is encoded; callers pass
+    ///     <see cref="FaceGenEngineTextureRecipe.For" /> of the actor's game.
     /// </summary>
+    /// <param name="baseTexture">The decoded base diffuse; it is not modified.</param>
+    /// <param name="egt">The EGT whose symmetric morphs are blended.</param>
+    /// <param name="textureCoeffs">The merged FGTS coefficients, one per symmetric morph.</param>
+    /// <param name="recipe">The game's morph limit and delta encoding.</param>
+    /// <returns>The composited texture, or null when the EGT or the base texture is empty.</returns>
     public static DecodedTexture? Apply(
         DecodedTexture baseTexture,
         EgtDocument egt,
-        float[] textureCoeffs)
-    {
-        return Apply(baseTexture, egt, textureCoeffs, DefaultAccumulationMode, DefaultDeltaEncodingMode);
-    }
-
-    internal static DecodedTexture? Apply(
-        DecodedTexture baseTexture,
-        EgtDocument egt,
         float[] textureCoeffs,
-        TextureAccumulationMode accumulationMode)
+        FaceGenEngineTextureRecipe recipe)
     {
-        return Apply(baseTexture, egt, textureCoeffs, accumulationMode, DefaultDeltaEncodingMode);
+        return Apply(baseTexture, egt, textureCoeffs, DefaultAccumulationMode, recipe);
     }
 
+    /// <summary>
+    ///     As <see cref="Apply(DecodedTexture, EgtDocument, float[], FaceGenEngineTextureRecipe)" />, with an
+    ///     explicit accumulation mode for comparisons against the engine's quantization paths.
+    /// </summary>
+    /// <param name="baseTexture">The decoded base diffuse; it is not modified.</param>
+    /// <param name="egt">The EGT whose symmetric morphs are blended.</param>
+    /// <param name="textureCoeffs">The merged FGTS coefficients, one per symmetric morph.</param>
+    /// <param name="accumulationMode">How the per-morph deltas are accumulated.</param>
+    /// <param name="recipe">The game's morph limit and delta encoding.</param>
+    /// <returns>The composited texture, or null when the EGT or the base texture is empty.</returns>
     internal static DecodedTexture? Apply(
         DecodedTexture baseTexture,
         EgtDocument egt,
         float[] textureCoeffs,
         TextureAccumulationMode accumulationMode,
-        DeltaTextureEncodingMode encodingMode)
+        FaceGenEngineTextureRecipe recipe)
     {
+        ValidateRecipe(recipe);
         if (DebugExportDir != null)
         {
             ExportDebugCoefficients(textureCoeffs);
@@ -74,7 +84,8 @@ internal static class FaceGenTextureMorpher
             egt,
             textureCoeffs,
             accumulationMode,
-            encodingMode);
+            recipe.Encoding,
+            recipe.MorphLimit);
         if (encodedDeltaTexture == null)
         {
             return null;
@@ -84,20 +95,35 @@ internal static class FaceGenTextureMorpher
     }
 
     /// <summary>
-    ///     Builds a neutral-gray RGBA texture representing the EGT deltas at native resolution.
-    ///     RGB is 128-centered, alpha is opaque.
+    ///     Builds a neutral-gray RGBA texture representing the EGT deltas at native resolution, with the
+    ///     recipe's morph limit and encoding. RGB is 128-centered, alpha is opaque.
     /// </summary>
+    /// <param name="egt">The EGT whose symmetric morphs are blended.</param>
+    /// <param name="textureCoeffs">The merged FGTS coefficients, one per symmetric morph.</param>
+    /// <param name="recipe">The game's morph limit and delta encoding.</param>
+    /// <returns>The encoded delta texture, or null when the EGT is empty.</returns>
     internal static DecodedTexture? BuildNativeDeltaTexture(
         EgtDocument egt,
-        float[] textureCoeffs)
+        float[] textureCoeffs,
+        FaceGenEngineTextureRecipe recipe)
     {
+        ValidateRecipe(recipe);
         return BuildNativeDeltaTexture(
             egt,
             textureCoeffs,
             DefaultAccumulationMode,
-            DefaultDeltaEncodingMode);
+            recipe.Encoding,
+            recipe.MorphLimit);
     }
 
+    /// <summary>
+    ///     Builds the native delta texture from every morph with the truncating encoding, the analysis default
+    ///     the EGT tools compare against.
+    /// </summary>
+    /// <param name="egt">The EGT whose symmetric morphs are blended.</param>
+    /// <param name="textureCoeffs">The FGTS coefficients, one per symmetric morph.</param>
+    /// <param name="accumulationMode">How the per-morph deltas are accumulated.</param>
+    /// <returns>The encoded delta texture, or null when the EGT is empty.</returns>
     internal static DecodedTexture? BuildNativeDeltaTexture(
         EgtDocument egt,
         float[] textureCoeffs,
@@ -107,23 +133,57 @@ internal static class FaceGenTextureMorpher
             egt,
             textureCoeffs,
             accumulationMode,
-            DefaultDeltaEncodingMode);
+            DefaultDeltaEncodingMode,
+            FaceGenEngineTextureRecipe.AllMorphs);
     }
 
+    /// <summary>Builds the native delta texture from every morph with an explicit encoding.</summary>
+    /// <param name="egt">The EGT whose symmetric morphs are blended.</param>
+    /// <param name="textureCoeffs">The FGTS coefficients, one per symmetric morph.</param>
+    /// <param name="accumulationMode">How the per-morph deltas are accumulated.</param>
+    /// <param name="encodingMode">How the signed delta is encoded into bytes.</param>
+    /// <returns>The encoded delta texture, or null when the EGT is empty.</returns>
     internal static DecodedTexture? BuildNativeDeltaTexture(
         EgtDocument egt,
         float[] textureCoeffs,
         TextureAccumulationMode accumulationMode,
         DeltaTextureEncodingMode encodingMode)
     {
+        return BuildNativeDeltaTexture(
+            egt,
+            textureCoeffs,
+            accumulationMode,
+            encodingMode,
+            FaceGenEngineTextureRecipe.AllMorphs);
+    }
+
+    /// <summary>Builds the native delta texture from the first <paramref name="morphLimit" /> morphs.</summary>
+    /// <param name="egt">The EGT whose symmetric morphs are blended.</param>
+    /// <param name="textureCoeffs">The FGTS coefficients, one per symmetric morph.</param>
+    /// <param name="accumulationMode">How the per-morph deltas are accumulated.</param>
+    /// <param name="encodingMode">How the signed delta is encoded into bytes.</param>
+    /// <param name="morphLimit">How many leading symmetric morphs contribute.</param>
+    /// <returns>The encoded delta texture, or null when the EGT is empty.</returns>
+    internal static DecodedTexture? BuildNativeDeltaTexture(
+        EgtDocument egt,
+        float[] textureCoeffs,
+        TextureAccumulationMode accumulationMode,
+        DeltaTextureEncodingMode encodingMode,
+        int morphLimit)
+    {
+        ArgumentOutOfRangeException.ThrowIfNegative(morphLimit);
         var egtW = egt.Cols;
         var egtH = egt.Rows;
         if (egtW <= 0 || egtH <= 0)
+        {
             return null;
+        }
 
-        var (nativeR, nativeG, nativeB) = AccumulateNativeDeltas(egt, textureCoeffs, accumulationMode);
+        var (nativeR, nativeG, nativeB) = AccumulateNativeDeltas(egt, textureCoeffs, accumulationMode, morphLimit);
         if (DebugExportDir != null)
-            ExportDebugNative(nativeR, nativeG, nativeB, egtW, egtH);
+        {
+            ExportDebugNative(nativeR, nativeG, nativeB, egtW, egtH, encodingMode);
+        }
 
         return DecodedTexture.FromBaseLevel(
             EncodeNativeDeltaPixels(nativeR, nativeG, nativeB, egtW, egtH, encodingMode),
@@ -131,27 +191,62 @@ internal static class FaceGenTextureMorpher
             egtH);
     }
 
+    /// <summary>Accumulates the recipe's leading morphs into unencoded native-resolution delta buffers.</summary>
+    /// <param name="egt">The EGT whose symmetric morphs are blended.</param>
+    /// <param name="textureCoeffs">The merged FGTS coefficients, one per symmetric morph.</param>
+    /// <param name="recipe">The game's morph limit; its encoding does not apply to raw buffers.</param>
+    /// <returns>The R, G and B delta buffers, or null when the EGT is empty.</returns>
     internal static (float[] R, float[] G, float[] B)? BuildNativeDeltaBuffers(
         EgtDocument egt,
-        float[] textureCoeffs)
+        float[] textureCoeffs,
+        FaceGenEngineTextureRecipe recipe)
     {
+        ValidateRecipe(recipe);
         return BuildNativeDeltaBuffers(
             egt,
             textureCoeffs,
-            DefaultAccumulationMode);
+            DefaultAccumulationMode,
+            recipe.MorphLimit);
     }
 
+    /// <summary>Accumulates every morph into unencoded float delta buffers, the EGT tools' analysis default.</summary>
+    /// <param name="egt">The EGT whose symmetric morphs are blended.</param>
+    /// <param name="textureCoeffs">The FGTS coefficients, one per symmetric morph.</param>
+    /// <param name="accumulationMode">How the per-morph deltas are accumulated.</param>
+    /// <returns>The R, G and B delta buffers, or null when the EGT is empty.</returns>
     internal static (float[] R, float[] G, float[] B)? BuildNativeDeltaBuffers(
         EgtDocument egt,
         float[] textureCoeffs,
         TextureAccumulationMode accumulationMode)
     {
+        return BuildNativeDeltaBuffers(
+            egt,
+            textureCoeffs,
+            accumulationMode,
+            FaceGenEngineTextureRecipe.AllMorphs);
+    }
+
+    /// <summary>Accumulates the first <paramref name="morphLimit" /> morphs into unencoded delta buffers.</summary>
+    /// <param name="egt">The EGT whose symmetric morphs are blended.</param>
+    /// <param name="textureCoeffs">The FGTS coefficients, one per symmetric morph.</param>
+    /// <param name="accumulationMode">How the per-morph deltas are accumulated.</param>
+    /// <param name="morphLimit">How many leading symmetric morphs contribute.</param>
+    /// <returns>The R, G and B delta buffers, or null when the EGT is empty.</returns>
+    internal static (float[] R, float[] G, float[] B)? BuildNativeDeltaBuffers(
+        EgtDocument egt,
+        float[] textureCoeffs,
+        TextureAccumulationMode accumulationMode,
+        int morphLimit)
+    {
+        ArgumentOutOfRangeException.ThrowIfNegative(morphLimit);
         var egtW = egt.Cols;
         var egtH = egt.Rows;
         if (egtW <= 0 || egtH <= 0)
+        {
             return null;
+        }
 
-        return AccumulateNativeDeltas(egt, textureCoeffs, accumulationMode);
+        return AccumulateNativeDeltas(egt, textureCoeffs, accumulationMode, morphLimit);
     }
 
     /// <summary>
@@ -170,7 +265,33 @@ internal static class FaceGenTextureMorpher
             outputWidth,
             outputHeight,
             DefaultAccumulationMode,
-            DefaultDeltaEncodingMode);
+            DefaultDeltaEncodingMode,
+            FaceGenEngineTextureRecipe.AllMorphs);
+    }
+
+    /// <summary>Builds the upscaled delta texture with the recipe's morph limit and encoding.</summary>
+    /// <param name="egt">The EGT whose symmetric morphs are blended.</param>
+    /// <param name="textureCoeffs">The merged FGTS coefficients, one per symmetric morph.</param>
+    /// <param name="outputWidth">The output width in texels.</param>
+    /// <param name="outputHeight">The output height in texels.</param>
+    /// <param name="recipe">The game's morph limit and delta encoding.</param>
+    /// <returns>The encoded delta texture, or null when the EGT or the output size is empty.</returns>
+    internal static DecodedTexture? BuildUpscaledDeltaTexture(
+        EgtDocument egt,
+        float[] textureCoeffs,
+        int outputWidth,
+        int outputHeight,
+        FaceGenEngineTextureRecipe recipe)
+    {
+        ValidateRecipe(recipe);
+        return BuildUpscaledDeltaTexture(
+            egt,
+            textureCoeffs,
+            outputWidth,
+            outputHeight,
+            DefaultAccumulationMode,
+            recipe.Encoding,
+            recipe.MorphLimit);
     }
 
     internal static DecodedTexture? BuildUpscaledDeltaTexture(
@@ -186,7 +307,8 @@ internal static class FaceGenTextureMorpher
             outputWidth,
             outputHeight,
             accumulationMode,
-            DefaultDeltaEncodingMode);
+            DefaultDeltaEncodingMode,
+            FaceGenEngineTextureRecipe.AllMorphs);
     }
 
     internal static DecodedTexture? BuildUpscaledDeltaTexture(
@@ -197,14 +319,47 @@ internal static class FaceGenTextureMorpher
         TextureAccumulationMode accumulationMode,
         DeltaTextureEncodingMode encodingMode)
     {
+        return BuildUpscaledDeltaTexture(
+            egt,
+            textureCoeffs,
+            outputWidth,
+            outputHeight,
+            accumulationMode,
+            encodingMode,
+            FaceGenEngineTextureRecipe.AllMorphs);
+    }
+
+    /// <summary>Builds the upscaled delta texture from the first <paramref name="morphLimit" /> morphs.</summary>
+    /// <param name="egt">The EGT whose symmetric morphs are blended.</param>
+    /// <param name="textureCoeffs">The FGTS coefficients, one per symmetric morph.</param>
+    /// <param name="outputWidth">The output width in texels.</param>
+    /// <param name="outputHeight">The output height in texels.</param>
+    /// <param name="accumulationMode">How the per-morph deltas are accumulated.</param>
+    /// <param name="encodingMode">How the signed delta is encoded into bytes.</param>
+    /// <param name="morphLimit">How many leading symmetric morphs contribute.</param>
+    /// <returns>The encoded delta texture, or null when the EGT or the output size is empty.</returns>
+    internal static DecodedTexture? BuildUpscaledDeltaTexture(
+        EgtDocument egt,
+        float[] textureCoeffs,
+        int outputWidth,
+        int outputHeight,
+        TextureAccumulationMode accumulationMode,
+        DeltaTextureEncodingMode encodingMode,
+        int morphLimit)
+    {
+        ArgumentOutOfRangeException.ThrowIfNegative(morphLimit);
         var egtW = egt.Cols;
         var egtH = egt.Rows;
         if (egtW <= 0 || egtH <= 0 || outputWidth <= 0 || outputHeight <= 0)
+        {
             return null;
+        }
 
-        var (nativeR, nativeG, nativeB) = AccumulateNativeDeltas(egt, textureCoeffs, accumulationMode);
+        var (nativeR, nativeG, nativeB) = AccumulateNativeDeltas(egt, textureCoeffs, accumulationMode, morphLimit);
         if (DebugExportDir != null)
-            ExportDebugNative(nativeR, nativeG, nativeB, egtW, egtH);
+        {
+            ExportDebugNative(nativeR, nativeG, nativeB, egtW, egtH, encodingMode);
+        }
 
         var (deltaR, deltaG, deltaB) = UpscaleNativeDeltas(
             nativeR,
@@ -215,7 +370,9 @@ internal static class FaceGenTextureMorpher
             outputWidth,
             outputHeight);
         if (DebugExportDir != null)
-            ExportDebugUpscaled(deltaR, deltaG, deltaB, outputWidth, outputHeight);
+        {
+            ExportDebugUpscaled(deltaR, deltaG, deltaB, outputWidth, outputHeight, encodingMode);
+        }
 
         return DecodedTexture.FromBaseLevel(
             EncodeUpscaledDeltaPixels(deltaR, deltaG, deltaB, outputWidth, outputHeight, encodingMode),
@@ -228,32 +385,52 @@ internal static class FaceGenTextureMorpher
     ///     The base texture is bilinear-resampled to EGT dimensions first, then the native
     ///     morph deltas are applied without an upscaling step.
     /// </summary>
-    internal static DecodedTexture? ApplyNativeResolution(
-        DecodedTexture baseTexture,
-        EgtDocument egt,
-        float[] textureCoeffs)
-    {
-        return ApplyNativeResolution(baseTexture, egt, textureCoeffs, DefaultAccumulationMode);
-    }
-
+    /// <param name="baseTexture">The decoded base diffuse; it is not modified.</param>
+    /// <param name="egt">The EGT whose symmetric morphs are blended.</param>
+    /// <param name="textureCoeffs">The merged FGTS coefficients, one per symmetric morph.</param>
+    /// <param name="recipe">The game's morph limit; this diagnostic adds the raw deltas without encoding them.</param>
+    /// <returns>The composited texture at EGT resolution, or null when either input is empty.</returns>
     internal static DecodedTexture? ApplyNativeResolution(
         DecodedTexture baseTexture,
         EgtDocument egt,
         float[] textureCoeffs,
-        TextureAccumulationMode accumulationMode)
+        FaceGenEngineTextureRecipe recipe)
     {
+        ValidateRecipe(recipe);
+        return ApplyNativeResolution(baseTexture, egt, textureCoeffs, DefaultAccumulationMode, recipe.MorphLimit);
+    }
+
+    /// <summary>As the recipe overload, with an explicit accumulation mode and morph limit.</summary>
+    /// <param name="baseTexture">The decoded base diffuse; it is not modified.</param>
+    /// <param name="egt">The EGT whose symmetric morphs are blended.</param>
+    /// <param name="textureCoeffs">The FGTS coefficients, one per symmetric morph.</param>
+    /// <param name="accumulationMode">How the per-morph deltas are accumulated.</param>
+    /// <param name="morphLimit">How many leading symmetric morphs contribute.</param>
+    /// <returns>The composited texture at EGT resolution, or null when either input is empty.</returns>
+    internal static DecodedTexture? ApplyNativeResolution(
+        DecodedTexture baseTexture,
+        EgtDocument egt,
+        float[] textureCoeffs,
+        TextureAccumulationMode accumulationMode,
+        int morphLimit)
+    {
+        ArgumentOutOfRangeException.ThrowIfNegative(morphLimit);
         var texW = baseTexture.Width;
         var texH = baseTexture.Height;
         var egtW = egt.Cols;
         var egtH = egt.Rows;
 
         if (texW <= 0 || texH <= 0 || egtW <= 0 || egtH <= 0)
+        {
             return null;
+        }
 
-        var (nativeR, nativeG, nativeB) = AccumulateNativeDeltas(egt, textureCoeffs, accumulationMode);
+        var (nativeR, nativeG, nativeB) = AccumulateNativeDeltas(egt, textureCoeffs, accumulationMode, morphLimit);
 
         if (DebugExportDir != null)
-            ExportDebugNative(nativeR, nativeG, nativeB, egtW, egtH);
+        {
+            ExportDebugNative(nativeR, nativeG, nativeB, egtW, egtH, DefaultDeltaEncodingMode);
+        }
 
         var pixels = new byte[egtW * egtH * 4];
         ParallelWork.For("facegen-rows", 0, egtH, ConcurrencyPolicy.FullCores, y =>
@@ -399,7 +576,8 @@ internal static class FaceGenTextureMorpher
 
     private static void ExportDebugNative(
         float[] nativeR, float[] nativeG, float[] nativeB,
-        int egtW, int egtH)
+        int egtW, int egtH,
+        DeltaTextureEncodingMode encodingMode)
     {
         var label = DebugLabel ?? "unknown";
         Directory.CreateDirectory(DebugExportDir!);
@@ -409,7 +587,7 @@ internal static class FaceGenTextureMorpher
             nativeB,
             egtW,
             egtH,
-            DefaultDeltaEncodingMode);
+            encodingMode);
 
         PngWriter.SaveRgba(nativePx, egtW, egtH,
             Path.Combine(DebugExportDir!, $"{label}_egt_native_{egtW}x{egtH}.png"));
@@ -417,7 +595,8 @@ internal static class FaceGenTextureMorpher
 
     private static void ExportDebugUpscaled(
         float[] deltaR, float[] deltaG, float[] deltaB,
-        int texW, int texH)
+        int texW, int texH,
+        DeltaTextureEncodingMode encodingMode)
     {
         var label = DebugLabel ?? "unknown";
         Directory.CreateDirectory(DebugExportDir!);
@@ -427,35 +606,57 @@ internal static class FaceGenTextureMorpher
             deltaB,
             texW,
             texH,
-            DefaultDeltaEncodingMode);
+            encodingMode);
 
         PngWriter.SaveRgba(upscaledPx, texW, texH,
             Path.Combine(DebugExportDir!, $"{label}_egt_upscaled_{texW}x{texH}.png"));
     }
 
+    /// <summary>
+    ///     A recipe always names at least one morph; a zero limit means a default-constructed recipe, whose
+    ///     encoding would silently fall back to the first enum value.
+    /// </summary>
+    private static void ValidateRecipe(FaceGenEngineTextureRecipe recipe)
+    {
+        ArgumentOutOfRangeException.ThrowIfLessThan(recipe.MorphLimit, 1, nameof(recipe));
+    }
+
+    /// <summary>
+    ///     The number of morphs every accumulation loop blends: the engine caps its loop at the setting before
+    ///     reading coefficients (facegen_esm_to_texture_pipeline_decompiled_pdb_xenon.txt:678-739).
+    /// </summary>
+    private static int CountMorphs(EgtDocument egt, float[] textureCoeffs, int morphLimit)
+    {
+        return Math.Min(morphLimit, Math.Min(textureCoeffs.Length, egt.SymmetricMorphs.Length));
+    }
+
     private static (float[] R, float[] G, float[] B) AccumulateNativeDeltas(
         EgtDocument egt,
         float[] textureCoeffs,
-        TextureAccumulationMode accumulationMode)
+        TextureAccumulationMode accumulationMode,
+        int morphLimit)
     {
         return accumulationMode switch
         {
-            TextureAccumulationMode.CurrentFloat => AccumulateNativeDeltasFloat(egt, textureCoeffs),
-            TextureAccumulationMode.EngineQuantized256 => AccumulateNativeDeltasQuantized256(egt, textureCoeffs),
-            TextureAccumulationMode.EngineTruncated256 => AccumulateNativeDeltasQuantized256(egt, textureCoeffs),
+            TextureAccumulationMode.CurrentFloat => AccumulateNativeDeltasFloat(egt, textureCoeffs, morphLimit),
+            TextureAccumulationMode.EngineQuantized256 => AccumulateNativeDeltasQuantized256(egt, textureCoeffs,
+                morphLimit),
+            TextureAccumulationMode.EngineTruncated256 => AccumulateNativeDeltasQuantized256(egt, textureCoeffs,
+                morphLimit),
             TextureAccumulationMode.EngineQuantized256Double => AccumulateNativeDeltasQuantized256Double(egt,
-                textureCoeffs),
+                textureCoeffs, morphLimit),
             TextureAccumulationMode.EngineQuantizedCombined256 => AccumulateNativeDeltasQuantizedCombined(egt,
-                textureCoeffs, 256),
+                textureCoeffs, 256, morphLimit),
             TextureAccumulationMode.EngineQuantizedCombined65536 => AccumulateNativeDeltasQuantizedCombined(egt,
-                textureCoeffs, 65536),
+                textureCoeffs, 65536, morphLimit),
             _ => throw new ArgumentOutOfRangeException(nameof(accumulationMode), accumulationMode, null)
         };
     }
 
     private static (float[] R, float[] G, float[] B) AccumulateNativeDeltasFloat(
         EgtDocument egt,
-        float[] textureCoeffs)
+        float[] textureCoeffs,
+        int morphLimit)
     {
         // Accumulate morph deltas at NATIVE EGT resolution (256x256) — no bilinear needed.
         // This is O(M × egtW × egtH) instead of O(M × texW × texH), a ~16x reduction per morph.
@@ -464,7 +665,7 @@ internal static class FaceGenTextureMorpher
         var nativeG = new float[nativeSize];
         var nativeB = new float[nativeSize];
 
-        var count = Math.Min(textureCoeffs.Length, egt.SymmetricMorphs.Length);
+        var count = CountMorphs(egt, textureCoeffs, morphLimit);
         for (var m = 0; m < count; m++)
         {
             var coeff = textureCoeffs[m];
@@ -487,14 +688,15 @@ internal static class FaceGenTextureMorpher
 
     private static (float[] R, float[] G, float[] B) AccumulateNativeDeltasQuantized256(
         EgtDocument egt,
-        float[] textureCoeffs)
+        float[] textureCoeffs,
+        int morphLimit)
     {
         var nativeSize = egt.Cols * egt.Rows;
         var accumR = new int[nativeSize];
         var accumG = new int[nativeSize];
         var accumB = new int[nativeSize];
 
-        var count = Math.Min(textureCoeffs.Length, egt.SymmetricMorphs.Length);
+        var count = CountMorphs(egt, textureCoeffs, morphLimit);
         for (var morphIndex = 0; morphIndex < count; morphIndex++)
         {
             var coeff256 = (int)(textureCoeffs[morphIndex] * 256f);
@@ -534,14 +736,15 @@ internal static class FaceGenTextureMorpher
 
     private static (float[] R, float[] G, float[] B) AccumulateNativeDeltasQuantized256Double(
         EgtDocument egt,
-        float[] textureCoeffs)
+        float[] textureCoeffs,
+        int morphLimit)
     {
         var nativeSize = egt.Cols * egt.Rows;
         var accumR = new int[nativeSize];
         var accumG = new int[nativeSize];
         var accumB = new int[nativeSize];
 
-        var count = Math.Min(textureCoeffs.Length, egt.SymmetricMorphs.Length);
+        var count = CountMorphs(egt, textureCoeffs, morphLimit);
         for (var morphIndex = 0; morphIndex < count; morphIndex++)
         {
             var coeff256 = (int)(textureCoeffs[morphIndex] * 256.0);
@@ -582,14 +785,15 @@ internal static class FaceGenTextureMorpher
     private static (float[] R, float[] G, float[] B) AccumulateNativeDeltasQuantizedCombined(
         EgtDocument egt,
         float[] textureCoeffs,
-        int quantizationFactor)
+        int quantizationFactor,
+        int morphLimit)
     {
         var nativeSize = egt.Cols * egt.Rows;
         var accumR = new long[nativeSize];
         var accumG = new long[nativeSize];
         var accumB = new long[nativeSize];
 
-        var count = Math.Min(textureCoeffs.Length, egt.SymmetricMorphs.Length);
+        var count = CountMorphs(egt, textureCoeffs, morphLimit);
         for (var morphIndex = 0; morphIndex < count; morphIndex++)
         {
             var morph = egt.SymmetricMorphs[morphIndex];

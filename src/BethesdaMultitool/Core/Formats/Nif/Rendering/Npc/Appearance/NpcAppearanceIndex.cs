@@ -18,6 +18,18 @@ internal sealed class NpcAppearanceIndex
     internal Dictionary<string, string> SourceHashes { get; } = new(StringComparer.OrdinalIgnoreCase);
     internal Dictionary<uint, BethesdaMultitool.Core.Assets.AssetRecordOwner> StoredOwners { get; } = [];
 
+    /// <summary>
+    ///     Single-plugin index: whether that plugin's TES4 header carries the master flag (0x1). The Fallout 3 and New
+    ///     Vegas facemod lookup needs a master-flagged file that contains the face owner's record.
+    /// </summary>
+    internal bool SourcePluginIsMaster { get; set; }
+
+    /// <summary>
+    ///     Load-order index, Fallout 3 and New Vegas only: every file that contains each NPC_ record, in load order,
+    ///     with its master flag, for the facemod owner rule (the last master-flagged file).
+    /// </summary>
+    internal Dictionary<uint, IReadOnlyList<FalloutFaceModSourceFile>> NpcSourceFiles { get; } = [];
+
     internal BethesdaMultitool.Core.Assets.AssetRecordOwner Owner(uint? id, string signature)
     {
         if (id is { } value && Sources.TryGetValue(value, out var source))

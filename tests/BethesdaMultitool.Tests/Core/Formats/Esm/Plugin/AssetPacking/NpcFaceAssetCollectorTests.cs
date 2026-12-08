@@ -59,6 +59,48 @@ public sealed class NpcFaceAssetCollectorTests
     }
 
     [Fact]
+    public void Collect_AllRacesPreset_NamesSexAndRaceBeforeTheNpc()
+    {
+        var records = new RecordCollection
+        {
+            Npcs =
+            [
+                new NpcRecord { FormId = 0x0013D6A2, Stats = Stats(0x00400001), Race = 0x00000019 },
+                new NpcRecord { FormId = 0x010030AC, Stats = Stats(0x00400000), Race = 0x010030AD }
+            ]
+        };
+        var aliases = new Dictionary<uint, uint> { [0x00019CEF] = 0x010030AC, [0x000042BF] = 0x010030AD };
+
+        var result = NpcFaceAssetCollector.Collect(records, aliases, "Example.esm");
+
+        // Retail ships falloutnv.esm\f00000019_0013d6a2_0.dds: F or M, the race, then the NPC.
+        Assert.Equal(
+            "textures\\characters\\facemods\\example.esm\\f00000019_0013d6a2_0.dds",
+            result.PackPathRenames[
+                "textures\\characters\\facemods\\falloutnv.esm\\f00000019_0013d6a2_0.dds"]);
+        Assert.Equal(
+            "textures\\characters\\facemods\\example.esm\\m000030ad_000030ac_0.dds",
+            result.PackPathRenames[
+                "textures\\characters\\facemods\\falloutnv.esm\\m000042bf_00019cef_0.dds"]);
+    }
+
+    [Fact]
+    public void Collect_RecordFromAnotherFile_HasNoBaselineFacemodCandidate()
+    {
+        var records = new RecordCollection
+        {
+            Npcs = [new NpcRecord { FormId = 0x02001234, Stats = Stats(0) }]
+        };
+
+        var result = NpcFaceAssetCollector.Collect(records, new Dictionary<uint, uint>(), "output.esm");
+
+        Assert.DoesNotContain(result.SourcePaths, path => path.Contains("\\facemods\\", StringComparison.Ordinal));
+        Assert.Contains(
+            "textures\\characters\\bodymods\\falloutnv.esm\\02001234modbodymale.dds",
+            result.SourcePaths);
+    }
+
+    [Fact]
     public void Collect_ZeroFormId_IsIgnored()
     {
         var records = new RecordCollection { Npcs = [new NpcRecord()] };

@@ -3,6 +3,7 @@ using BethesdaMultitool.Core.Formats.Dds;
 using BethesdaMultitool.Core.Formats.Nif.Rendering;
 using BethesdaMultitool.Core.Formats.Nif.Rendering.D3D12.Viewer;
 using BethesdaMultitool.Core.Formats.Nif.Rendering.Gpu.D3D12;
+using BethesdaMultitool.Core.Formats.Nif.Rendering.Npc.Assets;
 using BethesdaMultitool.Core.Formats.Nif.Rendering.Npc.Composition;
 using BethesdaMultitool.Core.Formats.Nif.Rendering.NpcAssembly;
 using BethesdaMultitool.Core.Formats.Nif.Rendering.Viewer;
@@ -89,7 +90,11 @@ public sealed class OblivionClassicSkinIndependentAlbedoTests
         }
 
         var composite = Assert.IsType<DecodedTexture>(resolver.GetTexture(result.EffectiveTexturePath!));
-        byte[] expected = applyEgt ? [100, 111, 120, 37] : [100, 110, 120, 37];
+        // Fallout 3 and New Vegas then multiply by 4 * FaceGenMap1. With no age detail file the engine's default
+        // tile (3E 41 3E, FaceGenDetailMapResolver) applies: 100 * 248/255, 111 * 260/255, 120 * 248/255.
+        byte[] expected = !applyEgt ? [100, 110, 120, 37]
+            : FaceGenDetailMapResolver.AppliesTo(game) ? [97, 113, 117, 37]
+            : [100, 111, 120, 37];
         Assert.Equal(expected, composite.Pixels);
         Assert.Equal(originalBase, textures[BasePath].Pixels);
         Assert.Equal(originalDelta, textures[DeltaPath].Pixels);

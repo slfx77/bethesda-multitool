@@ -308,6 +308,7 @@ internal static class NpcCompositionPlanner
         {
             NpcHeadTextureSource.AuthoredMap0 => npc.AuthoredFaceGenMap0Path,
             NpcHeadTextureSource.GeneratedEgt => generatedEgtPath,
+            NpcHeadTextureSource.GeneratedEgtFaceModMissing => generatedEgtPath,
             _ => baseHeadTexturePath
         };
         Log.Info(
@@ -319,9 +320,21 @@ internal static class NpcCompositionPlanner
             effectiveHeadTexturePath ?? "(none)",
             headTexture.FaceGenMap1Source,
             headTexture.FaceGenMap1EffectivePath ?? "(none)");
+        // The composer's lookup, probed by its own load of the facemod, wins over the record-side candidate, so a
+        // missing file logs MissingFile beside the GeneratedEgtFaceModMissing head source.
+        if ((headTexture.FaceGenMap0Outcome ?? npc.FaceGenMap0Outcome) is { } faceMod)
+        {
+            Log.Info(
+                "NPC facemod lookup formId=0x{0:X8} outcome={1} path={2} reason={3}",
+                npc.NpcFormId,
+                faceMod.Outcome,
+                faceMod.Path ?? "(none)",
+                faceMod.Reason);
+        }
 
         var effectiveEarTexturePath = npc.EarTexturePath;
-        if (npc.Game == BethesdaGame.Oblivion &&
+        // Oblivion bakes the ear EGT and its default Map1; Fallout 3 and New Vegas bake the default Map1 tile only.
+        if ((npc.Game == BethesdaGame.Oblivion || FaceGenDetailMapResolver.AppliesTo(npc.Game)) &&
             npc.EarNifPath != null &&
             npc.EarTexturePath != null)
         {
@@ -583,12 +596,14 @@ internal static class NpcCompositionPlanner
         ref string? effectiveBodyTex,
         ref string? effectiveHandTex)
     {
+        var recipe = FaceGenEngineTextureRecipe.For(npc.Game);
         if (npc.BodyEgtPath != null && npc.BodyTexturePath != null)
         {
             var key = NpcMeshHelpers.ApplyBodyEgtMorph(
                 npc.BodyEgtPath,
                 npc.BodyTexturePath,
                 npc.FaceGenTextureCoeffs!,
+                recipe,
                 npc.NpcFormId,
                 "upperbody",
                 npc.RenderVariantLabel,
@@ -607,6 +622,7 @@ internal static class NpcCompositionPlanner
                 npc.LeftHandEgtPath,
                 npc.HandTexturePath,
                 npc.FaceGenTextureCoeffs!,
+                recipe,
                 npc.NpcFormId,
                 "lefthand",
                 npc.RenderVariantLabel,
@@ -625,6 +641,7 @@ internal static class NpcCompositionPlanner
                 npc.RightHandEgtPath,
                 npc.HandTexturePath,
                 npc.FaceGenTextureCoeffs!,
+                recipe,
                 npc.NpcFormId,
                 "righthand",
                 npc.RenderVariantLabel,

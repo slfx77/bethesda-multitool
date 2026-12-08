@@ -17,10 +17,12 @@ internal static class NpcAppearanceSelection
         CancellationToken cancellationToken = default)
     {
         NpcAppearanceIndex? result = null;
+        var masterFiles = new Dictionary<string, bool>(StringComparer.OrdinalIgnoreCase);
         foreach (var entry in order.Entries)
         {
             cancellationToken.ThrowIfCancellationRequested();
             var bytes = File.ReadAllBytes(entry.Path);
+            masterFiles[entry.Path] = NpcAppearanceIndexBuilder.IsMasterPlugin(bytes);
             var scan = EsmDescriptorScanner.Scan(bytes, _ => cancellationToken.ThrowIfCancellationRequested());
             var game = GameDetector.DetectFromBytes(bytes, entry.Name).Game;
             result ??= new NpcAppearanceIndex { Game = game };
@@ -53,6 +55,23 @@ internal static class NpcAppearanceSelection
                     result.Creatures[globalId] = creature with { AssetOwner = result.Owner(globalId, "CREA") };
             }
         }
+        if (result is { Game: BethesdaGame.Fallout3 or BethesdaGame.FalloutNewVegas })
+        {
+            // BMT takes the facemod owner to be the last master-flagged file that contains the record (inferred from
+            // the call site of func 0x822D5900, see FalloutFaceModPathResolver), so keep every file of each selected
+            // NPC_, not only the winner.
+            foreach (var id in result.Npcs.Keys)
+            {
+                if (selection.Records.TryGetValue(id, out var identity))
+                {
+                    result.NpcSourceFiles[id] = identity.Versions
+                        .Select(version => new FalloutFaceModSourceFile(version.Plugin,
+                            masterFiles.GetValueOrDefault(version.FilePath)))
+                        .ToArray();
+                }
+            }
+        }
+
         if (result is not null && selection.Records.Values.Any(identity =>
                 identity.Versions.Any(version => version.Signature == "DOBJ") &&
                 (identity.DeletedByWinner || identity.TypeConflict || identity.HasAmbiguousWinningRecords || identity.Winner.WasClamped)))
@@ -191,6 +210,7 @@ internal static class NpcAppearanceSelection
         Weight = value.Weight,
         BodyTint = value.BodyTint,
         IsFemale = value.IsFemale,
+        AcbsFlags = value.AcbsFlags,
         UsesOppositeGenderAnimations = value.UsesOppositeGenderAnimations,
         HairFormId = MapOptional(value.HairFormId, map),
         EyesFormId = MapOptional(value.EyesFormId, map),
@@ -240,6 +260,14 @@ internal static class NpcAppearanceSelection
         FemaleUpperTeethModelPath = value.FemaleUpperTeethModelPath,
         MaleTongueModelPath = value.MaleTongueModelPath,
         FemaleTongueModelPath = value.FemaleTongueModelPath,
+        MaleMouthTexturePath = value.MaleMouthTexturePath,
+        FemaleMouthTexturePath = value.FemaleMouthTexturePath,
+        MaleLowerTeethTexturePath = value.MaleLowerTeethTexturePath,
+        FemaleLowerTeethTexturePath = value.FemaleLowerTeethTexturePath,
+        MaleUpperTeethTexturePath = value.MaleUpperTeethTexturePath,
+        FemaleUpperTeethTexturePath = value.FemaleUpperTeethTexturePath,
+        MaleTongueTexturePath = value.MaleTongueTexturePath,
+        FemaleTongueTexturePath = value.FemaleTongueTexturePath,
         MaleEyeLeftModelPath = value.MaleEyeLeftModelPath,
         FemaleEyeLeftModelPath = value.FemaleEyeLeftModelPath,
         MaleEyeRightModelPath = value.MaleEyeRightModelPath,

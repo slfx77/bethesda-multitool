@@ -542,12 +542,14 @@ internal static class NpcExportBodyAssembler
         ref string? effectiveBodyTex,
         ref string? effectiveHandTex)
     {
+        var recipe = FaceGenEngineTextureRecipe.For(npc.Game);
         if (npc.BodyEgtPath != null && npc.BodyTexturePath != null && npc.FaceGenTextureCoeffs != null)
         {
             effectiveBodyTex = NpcMeshHelpers.ApplyBodyEgtMorph(
                 npc.BodyEgtPath,
                 npc.BodyTexturePath,
                 npc.FaceGenTextureCoeffs,
+                recipe,
                 npc.NpcFormId,
                 "upperbody",
                 npc.RenderVariantLabel,
@@ -562,6 +564,7 @@ internal static class NpcExportBodyAssembler
                 npc.LeftHandEgtPath,
                 npc.HandTexturePath,
                 npc.FaceGenTextureCoeffs,
+                recipe,
                 npc.NpcFormId,
                 "lefthand",
                 npc.RenderVariantLabel,
@@ -576,6 +579,7 @@ internal static class NpcExportBodyAssembler
                 npc.RightHandEgtPath,
                 npc.HandTexturePath,
                 npc.FaceGenTextureCoeffs,
+                recipe,
                 npc.NpcFormId,
                 "righthand",
                 npc.RenderVariantLabel,

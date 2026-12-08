@@ -67,7 +67,11 @@ public sealed class ActorTileDependencyRetailTests
         var items = stated.Dependencies.Items;
         AssertStates(items, ActorTileDependencyKind.MeshRead, ".nif");
         AssertStates(items, ActorTileDependencyKind.MeshRead, ".egm");
-        AssertStates(items, ActorTileDependencyKind.MeshRead, ".egt");
+        // FalloutNV.esm owns Boone, so the game draws his face from its facemod instead of regenerating it from the
+        // head EGT (FalloutFaceModPathResolver); the head-only tile reads no EGT at all.
+        AssertStates(items, ActorTileDependencyKind.TextureRead, @"facemods\falloutnv.esm\00092bd2_0.dds");
+        Assert.DoesNotContain(items, static item =>
+            item.RequestedPath.EndsWith(".egt", StringComparison.OrdinalIgnoreCase));
         AssertStates(items, ActorTileDependencyKind.MeshBoundedRead, ".tri");
         AssertStates(items, ActorTileDependencyKind.TextureRead, ".dds");
 

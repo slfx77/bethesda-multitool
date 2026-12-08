@@ -36,6 +36,13 @@ internal sealed class NpcAppearance
     /// </summary>
     public string? AuthoredFaceGenMap0Path { get; init; }
 
+    /// <summary>
+    ///     Fallout 3 and New Vegas: the record-side facemod lookup. <see cref="FalloutFaceModOutcome.Authored" /> means
+    ///     the engine opens <see cref="AuthoredFaceGenMap0Path" />; whether the file is there is decided when the head
+    ///     texture is composed. Null for other games.
+    /// </summary>
+    public FalloutFaceModResolution? FaceGenMap0Outcome { get; init; }
+
     // EGM morph coefficients (merged NPC + race base)
     public float[]? FaceGenSymmetricCoeffs { get; init; }
     public float[]? FaceGenAsymmetricCoeffs { get; init; }
@@ -61,6 +68,27 @@ internal sealed class NpcAppearance
     public string? LowerTeethNifPath { get; init; }
     public string? UpperTeethNifPath { get; init; }
     public string? TongueNifPath { get; init; }
+
+    /// <summary>
+    ///     Fallout 3 and New Vegas: the RACE mouth texture (head part INDX 2 ICON) under the <c>textures\</c> root.
+    ///     The engine binds it to the mouth and does not build a mouth without it. Null for other games.
+    /// </summary>
+    public string? MouthTexturePath { get; init; }
+
+    /// <summary>
+    ///     Fallout 3 and New Vegas: the RACE lower teeth texture (INDX 3 ICON), as <see cref="MouthTexturePath" />.
+    /// </summary>
+    public string? LowerTeethTexturePath { get; init; }
+
+    /// <summary>
+    ///     Fallout 3 and New Vegas: the RACE upper teeth texture (INDX 4 ICON), as <see cref="MouthTexturePath" />.
+    /// </summary>
+    public string? UpperTeethTexturePath { get; init; }
+
+    /// <summary>
+    ///     Fallout 3 and New Vegas: the RACE tongue texture (INDX 5 ICON), as <see cref="MouthTexturePath" />.
+    /// </summary>
+    public string? TongueTexturePath { get; init; }
 
     // Head parts (eyebrows, beards, NPC HDPT attachments, etc.)
     public List<string>? HeadPartNifPaths { get; init; }
@@ -135,6 +163,7 @@ internal sealed class NpcAppearance
             HeadDiffuseOverride = HeadDiffuseOverride,
             FaceGenNifPath = FaceGenNifPath,
             AuthoredFaceGenMap0Path = AuthoredFaceGenMap0Path,
+            FaceGenMap0Outcome = FaceGenMap0Outcome,
             FaceGenSymmetricCoeffs = FaceGenSymmetricCoeffs,
             FaceGenAsymmetricCoeffs = FaceGenAsymmetricCoeffs,
             FaceGenTextureCoeffs = textureCoeffs,
@@ -151,6 +180,10 @@ internal sealed class NpcAppearance
             LowerTeethNifPath = LowerTeethNifPath,
             UpperTeethNifPath = UpperTeethNifPath,
             TongueNifPath = TongueNifPath,
+            MouthTexturePath = MouthTexturePath,
+            LowerTeethTexturePath = LowerTeethTexturePath,
+            UpperTeethTexturePath = UpperTeethTexturePath,
+            TongueTexturePath = TongueTexturePath,
             HeadPartNifPaths = HeadPartNifPaths,
             HeadParts = HeadParts,
             BaseHeadPartFormId = BaseHeadPartFormId,

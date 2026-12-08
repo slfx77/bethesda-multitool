@@ -10,24 +10,43 @@ internal enum NpcHeadTextureSource
     /// <summary>The unmodified race/base head diffuse; no FaceGen texture delta was applied.</summary>
     BaseDiffuse,
 
-    /// <summary>Oblivion's shipped per-NPC <c>_0.dds</c> FaceGenMap0 delta was composited.</summary>
+    /// <summary>
+    ///     The shipped per-NPC <c>_0.dds</c> FaceGenMap0 delta was composited: Oblivion's <c>textures\faces</c> file or
+    ///     the Fallout 3 and New Vegas <c>textures\characters\facemods</c> file.
+    /// </summary>
     AuthoredMap0,
 
     /// <summary>The delta was regenerated from the base head EGT and FGTS coefficients.</summary>
-    GeneratedEgt
+    GeneratedEgt,
+
+    /// <summary>
+    ///     Fallout 3 or New Vegas: the record names a facemod the loaded archives do not hold, so the delta was
+    ///     regenerated from the EGT. The engine logs the miss and binds its neutral texture instead; BMT generates by
+    ///     the owner's ruling of December 8, 2026, and this value keeps that choice visible in logs and provenance.
+    /// </summary>
+    GeneratedEgtFaceModMissing
 }
 
 /// <summary>Identifies the retail FaceGenMap1 contribution baked into the effective head albedo.</summary>
 internal enum NpcFaceGenMap1Source
 {
-    /// <summary>No Map1 term was applied because the game is not Oblivion or the base texture was unavailable.</summary>
+    /// <summary>
+    ///     No Map1 term was applied because the game has no FaceGen detail map or the base texture was missing.
+    /// </summary>
     None,
 
     /// <summary>
     ///     The source-proven <c>BSFaceGenManager::DefaultDetailModFaceGenTexture</c> procedural tile
-    ///     was used because stock Oblivion does not ship the optional age/sex detail textures.
+    ///     was used: stock Oblivion does not ship the optional age/sex detail textures, and a Fallout 3 or New Vegas
+    ///     head whose race ships none falls back to it too.
     /// </summary>
-    DefaultDetailModFaceGenTexture
+    DefaultDetailModFaceGenTexture,
+
+    /// <summary>
+    ///     Fallout 3 or New Vegas: the age/sex detail texture <c>&lt;head stem&gt;&lt;M|F&gt;&lt;age&gt;.dds</c> found
+    ///     by <c>GetAsNearestDetailDDSFile</c> beside the race head texture was used.
+    /// </summary>
+    AgeDetailTexture
 }
 
 /// <summary>

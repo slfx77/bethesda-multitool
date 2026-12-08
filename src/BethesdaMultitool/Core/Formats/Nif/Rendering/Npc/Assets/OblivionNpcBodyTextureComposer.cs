@@ -109,7 +109,8 @@ internal static class OblivionNpcBodyTextureComposer
                 return baseTexture;
             }
 
-            var composed = FaceGenTextureMorpher.Apply(decodedBase, egt, coefficients);
+            var composed = FaceGenTextureMorpher.Apply(decodedBase, egt, coefficients,
+                FaceGenEngineTextureRecipe.For(appearance.Game));
             if (composed == null)
             {
                 return baseTexture;

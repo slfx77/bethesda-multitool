@@ -37,6 +37,34 @@ internal sealed class RaceScanEntry
     public string? FemaleUpperTeethModelPath { get; init; }
     public string? MaleTongueModelPath { get; init; }
     public string? FemaleTongueModelPath { get; init; }
+
+    // Fallout 3 and New Vegas RACE ICON of head parts 2 to 5 (mouth, lower teeth, upper teeth, tongue), the record
+    // spelling without the textures\ root. The engine textures each part from it and skips a part whose ICON is empty.
+
+    /// <summary>The male mouth texture, RACE head part INDX 2 ICON (Fallout 3 and New Vegas).</summary>
+    public string? MaleMouthTexturePath { get; init; }
+
+    /// <summary>The female mouth texture, RACE head part INDX 2 ICON (Fallout 3 and New Vegas).</summary>
+    public string? FemaleMouthTexturePath { get; init; }
+
+    /// <summary>The male lower teeth texture, RACE head part INDX 3 ICON (Fallout 3 and New Vegas).</summary>
+    public string? MaleLowerTeethTexturePath { get; init; }
+
+    /// <summary>The female lower teeth texture, RACE head part INDX 3 ICON (Fallout 3 and New Vegas).</summary>
+    public string? FemaleLowerTeethTexturePath { get; init; }
+
+    /// <summary>The male upper teeth texture, RACE head part INDX 4 ICON (Fallout 3 and New Vegas).</summary>
+    public string? MaleUpperTeethTexturePath { get; init; }
+
+    /// <summary>The female upper teeth texture, RACE head part INDX 4 ICON (Fallout 3 and New Vegas).</summary>
+    public string? FemaleUpperTeethTexturePath { get; init; }
+
+    /// <summary>The male tongue texture, RACE head part INDX 5 ICON (Fallout 3 and New Vegas).</summary>
+    public string? MaleTongueTexturePath { get; init; }
+
+    /// <summary>The female tongue texture, RACE head part INDX 5 ICON (Fallout 3 and New Vegas).</summary>
+    public string? FemaleTongueTexturePath { get; init; }
+
     public string? MaleEyeLeftModelPath { get; init; }
     public string? FemaleEyeLeftModelPath { get; init; }
     public string? MaleEyeRightModelPath { get; init; }

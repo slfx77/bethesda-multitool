@@ -38,7 +38,7 @@ internal static class NpcAppearanceIndexBuilder
         var game = sourcePath is null
             ? format.Game
             : GameDetector.DetectFromBytes(esmData, Path.GetFileName(sourcePath)).Game;
-        var index = new NpcAppearanceIndex { Game = game };
+        var index = new NpcAppearanceIndex { Game = game, SourcePluginIsMaster = IsMasterPlugin(esmData) };
         var isLocalized = IsLocalizedPlugin(esmData);
         var sourceHash = Convert.ToHexStringLower(System.Security.Cryptography.SHA256.HashData(esmData));
         var decodeTimer = Stopwatch.StartNew();
@@ -98,10 +98,15 @@ internal static class NpcAppearanceIndexBuilder
         var resolvedGame = game != BethesdaGame.Unknown
             ? game
             : DetectPluginFormat(esmAccessor, esmLength).Game;
-        var index = new NpcAppearanceIndex { Game = resolvedGame };
-        // Both descriptor scanners omit TES4 itself. Read only its fixed prefix, not
+        // Both descriptor scanners omit TES4 itself. Read only its fixed prefix, once, not
         // another record traversal, so missing tables cannot make IDs look like inline text.
-        var localized = isLocalized ?? ReadLocalizedFlag(esmAccessor, esmLength);
+        var header = ReadPluginHeader(esmAccessor, esmLength, isLocalized is null);
+        var index = new NpcAppearanceIndex
+        {
+            Game = resolvedGame,
+            SourcePluginIsMaster = header is not null && IsMasterPlugin(header)
+        };
+        var localized = isLocalized ?? (header is not null && IsLocalizedPlugin(header));
         var decodeTimer = Stopwatch.StartNew();
         var decodedRecords = 0;
         long decodedBytes = 0;
@@ -174,13 +179,60 @@ internal static class NpcAppearanceIndexBuilder
         return (flags & 0x80) != 0;
     }
 
-    private static bool ReadLocalizedFlag(IMemoryAccessor accessor, long length)
+    /// <summary>
+    ///     Reads the master bit (0x1) only from an original TES4/4SET plugin header. Anything else, a memory image
+    ///     included, is not a master, so the Fallout facemod lookup finds no master owner there.
+    /// </summary>
+    /// <param name="header">At least the first 12 bytes of the plugin.</param>
+    /// <returns>Whether the plugin header carries the master flag.</returns>
+    internal static bool IsMasterPlugin(ReadOnlySpan<byte> header)
     {
-        if (length < 12) return false;
+        if (header.Length < 12)
+        {
+            return false;
+        }
+
+        var bigEndian = header.StartsWith("4SET"u8);
+        if (!bigEndian && !header.StartsWith("TES4"u8))
+        {
+            return false;
+        }
+
+        var flags = bigEndian
+            ? BinaryPrimitives.ReadUInt32BigEndian(header[8..12])
+            : BinaryPrimitives.ReadUInt32LittleEndian(header[8..12]);
+        return (flags & 0x1) != 0;
+    }
+
+    /// <summary>
+    ///     Reads the fixed 12-byte TES4/4SET prefix one time, for both the master and the localized flag.
+    /// </summary>
+    /// <param name="accessor">The plugin bytes.</param>
+    /// <param name="length">The plugin length in bytes.</param>
+    /// <param name="localizedFlagNeeded">
+    ///     True when the caller did not supply the localized flag. A short read then fails instead of guessing that
+    ///     the names are inline.
+    /// </param>
+    /// <returns>The header, or null when the plugin is shorter than 12 bytes or the read came up short.</returns>
+    private static byte[]? ReadPluginHeader(IMemoryAccessor accessor, long length, bool localizedFlagNeeded)
+    {
+        if (length < 12)
+        {
+            return null;
+        }
+
         var header = new byte[12];
-        if (accessor.ReadArray(0, header, 0, header.Length) != header.Length)
+        if (accessor.ReadArray(0, header, 0, header.Length) == header.Length)
+        {
+            return header;
+        }
+
+        if (localizedFlagNeeded)
+        {
             throw new InvalidDataException("Could not read the plugin header needed to interpret NPC names.");
-        return IsLocalizedPlugin(header);
+        }
+
+        return null;
     }
 
     private static void RetainOwner(NpcAppearanceIndex index, uint id, BethesdaMultitool.Core.Assets.AssetRecordOwner owner)
