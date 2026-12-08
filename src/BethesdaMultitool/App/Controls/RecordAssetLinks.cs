@@ -196,10 +196,13 @@ internal sealed class RecordAssetLinks(AssetBrowserTab assets, Action activateAs
 
     // The chevron and, after it, its path. The path's column takes what the chevron leaves, so a long path wraps.
     // The chevron sits to the left of the path, as a tree's does (owner, review page, December 7); it comes first in
-    // the tree too, so Tab reaches it before the link.
+    // the tree too, so Tab reaches it before the link. The path starts 5 epx after the chevron: the chevron is
+    // narrower than 24 epx, so WCAG 2.2's 2.5.8 counts its spacing instead, and a 24 epx circle on its middle ends
+    // 12 - 14 / 2 = 5 epx past its right edge, where the path starts. Touching passes, as in W3C's example of a
+    // 16 px target 4 px from a larger one.
     private static Grid PathLine(HyperlinkButton link, Button toggle)
     {
-        var line = new Grid { ColumnSpacing = 4, HorizontalAlignment = HorizontalAlignment.Left };
+        var line = new Grid { ColumnSpacing = 5, HorizontalAlignment = HorizontalAlignment.Left };
         line.ColumnDefinitions.Add(new ColumnDefinition { Width = GridLength.Auto });
         line.ColumnDefinitions.Add(new ColumnDefinition { Width = new GridLength(1, GridUnitType.Star) });
         link.VerticalAlignment = VerticalAlignment.Center;
@@ -210,13 +213,17 @@ internal sealed class RecordAssetLinks(AssetBrowserTab assets, Action activateAs
     }
 
     // The chevron of a picture: the panel's expand glyphs in a subtle button; Tab reaches it, Enter or Space press it.
+    // Its box hugs the glyph across (owner, review page update 141, December 8: "its hotbox is too wide"): the
+    // glyph's 12 epx advance, no padding at the sides and SubtleButtonStyle's 1 epx border on each,
+    // 12 + 0 + 0 + 1 + 1 = 14 epx wide. It was 24: MinWidth 24 over 12 + 4 + 4 + 1 + 1 = 22 (the style sets no
+    // MinWidth). It stays 24 epx tall, and the style's system focus visual, drawn 3 epx outside the box, is kept.
     private static Button PictureToggle()
     {
         var toggle = new Button
         {
             Content = new FontIcon { FontSize = 12 },
             Style = (Style)Application.Current.Resources["SubtleButtonStyle"],
-            Padding = new Thickness(4, 2, 4, 2), MinWidth = 24, MinHeight = 24,
+            Padding = new Thickness(0, 2, 0, 2), MinWidth = 14, MinHeight = 24,
             VerticalAlignment = VerticalAlignment.Top
         };
         AutomationProperties.SetAutomationId(toggle, "Records.AssetPicture.Toggle");

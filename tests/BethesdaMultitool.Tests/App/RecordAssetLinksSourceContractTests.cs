@@ -47,4 +47,33 @@ public sealed class RecordAssetLinksSourceContractTests
         SourceContract.AssertOrder(state, "picture.Glyph", "RecordPictureToggle.NameKey(picture.IsExpanded), value)",
             "AutomationProperties.SetName(toggle, name);");
     }
+
+    /// <summary>
+    ///     The chevron's box hugs its glyph across (owner, review page update 141, December 8: "its hotbox is too
+    ///     wide"). The Windows App SDK's SubtleButtonStyle sets no MinWidth and a 1 epx border, and both chevrons
+    ///     advance 12 epx at size 12 in Segoe Fluent Icons and in Segoe MDL2 Assets, its fallback on Windows 10, so
+    ///     the box is 12 + 0 + 0 (side padding) + 1 + 1 (border) = 14 epx wide, down from 24 (MinWidth 24 over
+    ///     12 + 4 + 4 + 1 + 1 = 22); it stays 24 epx tall. The path starts 5 epx after it, where the 24 epx circle on
+    ///     the chevron's middle (WCAG 2.2, 2.5.8, spacing of a target under 24 epx) ends: 12 - 14 / 2 = 5.
+    ///     Near miss: MinWidth 24 brings the 24 epx box back and side padding 4 widens it to 22 epx; ColumnSpacing 4
+    ///     puts the path 1 epx inside the circle; a border or focus visual set on the chevron changes its width or
+    ///     drops the style's focus frame.
+    /// </summary>
+    [Fact]
+    public void PictureChevronHugsItsGlyphAcrossAndStaysATallTarget()
+    {
+        var row = SourceContract.ReadAppSource("RecordAssetLinks.cs");
+        var toggle = SourceContract.Extract(row, "private static Button PictureToggle()",
+            "private static void ShowToggleState(");
+        SourceContract.AssertOrderIgnoringWhitespace(toggle, "Content = new FontIcon { FontSize = 12 },",
+            "Style = (Style)Application.Current.Resources[\"SubtleButtonStyle\"],",
+            "Padding = new Thickness(0, 2, 0, 2), MinWidth = 14, MinHeight = 24,");
+        Assert.DoesNotContain("MinWidth = 24", toggle, StringComparison.Ordinal);
+        Assert.DoesNotContain("BorderThickness", toggle, StringComparison.Ordinal);
+        Assert.DoesNotContain("FocusVisual", toggle, StringComparison.Ordinal);
+        var line = SourceContract.Extract(row, "private static Grid PathLine(",
+            "private static Button PictureToggle()");
+        SourceContract.AssertContainsIgnoringWhitespace(
+            "new Grid { ColumnSpacing = 5, HorizontalAlignment = HorizontalAlignment.Left };", line);
+    }
 }
