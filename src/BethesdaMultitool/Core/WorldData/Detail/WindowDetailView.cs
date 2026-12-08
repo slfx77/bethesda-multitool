@@ -7,7 +7,7 @@ namespace BethesdaMultitool.Core.WorldData.Detail;
 ///     The 3D view's use of the View rows (design PERF-P3B 4.5): the line it logs when it applies them, whether a
 ///     re-resolve changed them, whether they were applied to the world the view shows now, the resolve its grid build
 ///     takes without waiting for the settings' first load, and (S5, 4.9) the settings a Page Up or Page Down saves
-///     (<see cref="PageStep" />, stepped from the requested distance) and its log line. Pure apart from
+///     (<see cref="PageStep" />, stepped from the requested distance in whole cells) and its log line. Pure apart from
 ///     <see cref="LoadFollowUp" />, the one follow-up a view registers on that load; the window's distance writes and
 ///     saves stay in WorldView3DControl, whose funnel (SetRenderDistance) and memory policy decide the distance the
 ///     view draws.
@@ -164,9 +164,11 @@ internal static class WindowDetailView
     /// <summary>
     ///     Page Up (factor 1.25) or Page Down (1 / 1.25), stepping from the distance the view REQUESTS (its memory
     ///     policy's requested cells, already clamped to 800,000 units by the funnel; a temporary memory limit is not
-    ///     part of it): c = requestedUnits / cellSize x factor, clamped to 1 to 200 cells and rounded as
-    ///     <see cref="DetailValue.Of" /> (the bounds are whole, so the order changes nothing). Saved as LOD distance
-    ///     = c when c x cellSize is below the draw distance D (the next full detail R is c x cellSize). A press that
+    ///     part of it): c = requestedUnits / cellSize x factor in whole cells (owner, review page, December 8),
+    ///     rounded half away from zero, at least the next whole cell past the request (Page Up from 1 cell gives 2 and
+    ///     Page Down from 2 gives 1, where 1.25 and 1.6 would round back), then clamped to 1 to 200 cells. Saved as
+    ///     LOD distance = c when c x cellSize is below the draw distance D (the next full detail R is c x cellSize).
+    ///     The game's own D need not be whole (New Vegas's 125,000 units are 30.52 cells) and stays exact: a press that
     ///     reaches or passes D from a request below it stops at D first: LOD distance Never with Draw distance as it
     ///     is, so R is D and the Draw row keeps its value (the fix pass of November 15, B2). Only a press from D (the
     ///     request at or past D, or LOD distance already Never, where R is D already) saves LOD distance Never and
@@ -210,8 +212,12 @@ internal static class WindowDetailView
                 "The view's limit must be at least one cell.");
         }
 
-        var cells = DetailValue.Of(Math.Clamp(requestedUnits / cellSize * factor, RenderDistanceScale.MinCells,
-            RenderDistanceScale.MaxCells));
+        var requestedCells = requestedUnits / cellSize;
+        var stepped = MathF.Round(requestedCells * factor, MidpointRounding.AwayFromZero);
+        var whole = factor > 1f
+            ? MathF.Max(stepped, MathF.Floor(requestedCells) + 1f)
+            : MathF.Min(stepped, MathF.Ceiling(requestedCells) - 1f);
+        var cells = DetailValue.Of(Math.Clamp(whole, RenderDistanceScale.MinCells, RenderDistanceScale.MaxCells));
         var units = cells.Number * cellSize;
         if (Math.Clamp(units, minimumUnits, maxDrawnUnits).Equals(requestedUnits))
         {

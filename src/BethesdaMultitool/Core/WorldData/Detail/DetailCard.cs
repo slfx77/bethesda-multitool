@@ -88,6 +88,22 @@ internal sealed record DetailCardRow
 }
 
 /// <summary>
+///     The number on the line under a View row's slider (<see cref="DetailCard.Amount" />; owner, review page,
+///     December 8: whole cells). A game's own draw distance is written in game units, not cells, so it is shown as
+///     the nearest whole cell with the game's units beside it ("About 31 cells, the game's 125,000 units" for New
+///     Vegas's fBlockLoadDistance), while the view still draws the game's exact distance.
+/// </summary>
+/// <param name="Cells">
+///     The cells to show: whole for a whole number and for a game's value (rounded half away from zero); a Custom
+///     number with decimals as it is.
+/// </param>
+/// <param name="GameUnits">
+///     The game's own value in game units when the row's number is a game's file value that is not a whole number of
+///     cells; null otherwise.
+/// </param>
+internal sealed record DetailRowAmount(float Cells, float? GameUnits);
+
+/// <summary>
 ///     The Performance card's choices, words and lines (design PERF-P3B 4.7, 4.8), from Core types only, so the card's
 ///     logic runs headless. The WinUI controls stay in PerformanceSettingsCard. The card shows the saved settings and
 ///     the distances they request; it never reads the distance a 3D view draws.
@@ -309,9 +325,11 @@ internal static class DetailCard
 
     /// <summary>
     ///     The value of a choice: GameBest Best, GameLow Low, Game Game, Never Never; Custom is
-    ///     <see cref="DetailValue.Of" /> of <paramref name="cells" /> clamped to 1 to 200 cells
-    ///     (<see cref="RenderDistanceScale" />), so the store takes it. <paramref name="cells" /> is read for Custom
-    ///     only.
+    ///     <see cref="DetailValue.Of" /> of <paramref name="cells" /> rounded to whole cells (half away from zero) and
+    ///     clamped to 1 to 200 cells (<see cref="RenderDistanceScale" />), so the store takes it and a Custom saved
+    ///     from the card is whole cells (owner, review page, December 8; Page Up and Page Down step in whole cells too,
+    ///     <see cref="WindowDetailView.PageStep" />): Custom picked from New Vegas's 30.52 cells starts at 31.
+    ///     <paramref name="cells" /> is read for Custom only.
     /// </summary>
     /// <param name="choice">The choice.</param>
     /// <param name="cells">The number of cells, for Custom.</param>
@@ -327,8 +345,9 @@ internal static class DetailCard
             DetailChoice.GameLow => DetailValue.Low,
             DetailChoice.Game => DetailValue.Game,
             DetailChoice.Never => DetailValue.Never,
-            DetailChoice.Custom when double.IsFinite(cells) => DetailValue.Of(
-                (float)Math.Clamp(cells, RenderDistanceScale.MinCells, RenderDistanceScale.MaxCells)),
+            DetailChoice.Custom when double.IsFinite(cells) => DetailValue.Of((float)Math.Clamp(
+                Math.Round(cells, MidpointRounding.AwayFromZero), RenderDistanceScale.MinCells,
+                RenderDistanceScale.MaxCells)),
             DetailChoice.Custom => throw new ArgumentOutOfRangeException(nameof(cells), cells,
                 "A custom number of cells must be finite."),
             _ => throw new ArgumentOutOfRangeException(nameof(choice), choice, "Not a distance row's choice.")
@@ -448,11 +467,12 @@ internal static class DetailCard
     }
 
     /// <summary>
-    ///     The help text's catalog key for Narrator (design PERF-P3B 5.4), formatted with the row's cells:
-    ///     Performance_HelpNever for the Never choice; null for a row with no number (not Custom, with no world open or
-    ///     in a world the rows do not apply to); else by the word (Performance_HelpNotDrawn, ...Changed, ...FullModels,
-    ///     ...Ours, ...GameValue). None with a number (Custom in a world the rows do not apply to) gives null: no "as
-    ///     the game" text exists.
+    ///     The help text's catalog key for Narrator (design PERF-P3B 5.4), formatted with the row's number as the line
+    ///     under its slider shows it (<see cref="Amount" />: "16 cells", or "About 31 cells, the game's 125,000
+    ///     units"): Performance_HelpNever for the Never choice; null for a row with no number (not Custom, with no
+    ///     world open or in a world the rows do not apply to); else by the word (Performance_HelpNotDrawn, ...Changed,
+    ///     ...FullModels, ...Ours, ...GameValue). None with a number (Custom in a world the rows do not apply to) gives
+    ///     null: no "as the game" text exists.
     /// </summary>
     /// <param name="row">The row (<see cref="Choices" /> names its choices).</param>
     /// <param name="choice">The row's choice.</param>
@@ -493,9 +513,10 @@ internal static class DetailCard
     }
 
     /// <summary>
-    ///     Performance_ViewStops ("The view stops at {0} cells.", which the card formats with MaxDrawnUnits / CellSize)
-    ///     when either row has <see cref="DetailCardRow.PastViewLimit" />, else null. The limit is the view's clamp,
-    ///     never a memory limit (addendum of November 15, S4-3).
+    ///     Performance_ViewStops ("The view stops at about {0} cells ({1} units).", which the card formats with
+    ///     <see cref="SliderMaximum" />, the sliders' whole right end, and MaxDrawnUnits) when either row has
+    ///     <see cref="DetailCardRow.PastViewLimit" />, else null. The limit is the view's clamp, never a memory limit
+    ///     (addendum of November 15, S4-3).
     /// </summary>
     /// <param name="drawDistance">The Draw distance row.</param>
     /// <param name="lodDistance">The LOD distance row.</param>
@@ -505,6 +526,71 @@ internal static class DetailCard
         ArgumentNullException.ThrowIfNull(drawDistance);
         ArgumentNullException.ThrowIfNull(lodDistance);
         return drawDistance.PastViewLimit || lodDistance.PastViewLimit ? ViewStopsKey : null;
+    }
+
+    /// <summary>
+    ///     The number on the line under a View row's slider (owner, review page, December 8: whole cells), or null when
+    ///     the row has none (<see cref="DetailCardRow.Cells" /> null). A number that shows as whole cells is shown
+    ///     whole. A game's own file value that is not a whole number of cells (Game best or Game low in a world with
+    ///     <see cref="GameDetailValues.DrawDistance" />: Fallout 3 and New Vegas fBlockLoadDistance 125,000 units,
+    ///     30.52 cells; Skyrim, Fallout 4 and Fallout 76 fBlockMaximumDistance 75,000 to 250,000 units) is shown as the
+    ///     nearest whole cell with the game's units, which the view draws exactly. Any other number is shown as it is:
+    ///     a Custom value with decimals can only be one saved before the card and Page Up and Page Down saved whole
+    ///     cells (owner, review page, December 8), and the view draws it as saved.
+    /// </summary>
+    /// <param name="row">The row (<see cref="DrawDistance" /> or <see cref="LodDistance" />).</param>
+    /// <param name="world">The open world the row was made for, or null.</param>
+    /// <returns>The number to show, or null.</returns>
+    internal static DetailRowAmount? Amount(DetailCardRow row, DetailWorld? world)
+    {
+        ArgumentNullException.ThrowIfNull(row);
+        if (row.Cells is not { } cells)
+        {
+            return null;
+        }
+
+        var whole = MathF.Round(cells, MidpointRounding.AwayFromZero);
+        if (MathF.Round(cells, 2, MidpointRounding.AwayFromZero).Equals(whole))
+        {
+            return new DetailRowAmount(whole, null);
+        }
+
+        var level = row.Choice switch
+        {
+            DetailChoice.GameBest => DetailValueKind.GameBest,
+            DetailChoice.GameLow => DetailValueKind.GameLow,
+            _ => DetailValueKind.Unset
+        };
+        if (world is null || level == DetailValueKind.Unset ||
+            GameDetailValues.DrawDistance(world.Game, level) is not { } gameValue)
+        {
+            return new DetailRowAmount(cells, null);
+        }
+
+        return new DetailRowAmount(whole, gameValue.Units);
+    }
+
+    /// <summary>
+    ///     The right end of a View row's slider in whole cells (owner, review page, December 8): the view's limit
+    ///     (<see cref="DetailWorld.MaxDrawnUnits" />) in cells, rounded down so the last whole step stays inside it
+    ///     (195 cells of 4,096 units, 97 of Morrowind's 8,192), within 1 to 200 cells
+    ///     (<see cref="RenderDistanceScale" />); 200 with no world open.
+    /// </summary>
+    /// <param name="world">The open world for this document, or null.</param>
+    /// <returns>The slider's maximum, a whole number of cells.</returns>
+    /// <exception cref="ArgumentOutOfRangeException">
+    ///     The world's cell size is not finite and above zero, or its MaxDrawnUnits is not finite or below one cell.
+    /// </exception>
+    internal static double SliderMaximum(DetailWorld? world)
+    {
+        if (world is null)
+        {
+            return RenderDistanceScale.MaxCells;
+        }
+
+        RequireUsableWorld(world);
+        return Math.Clamp(Math.Floor((double)world.MaxDrawnUnits / world.CellSize), RenderDistanceScale.MinCells,
+            RenderDistanceScale.MaxCells);
     }
 
     /// <summary>

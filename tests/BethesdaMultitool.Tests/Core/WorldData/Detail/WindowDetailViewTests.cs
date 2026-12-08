@@ -541,13 +541,14 @@ public sealed class WindowDetailViewTests : IDisposable
     }
 
     /// <summary>
-    ///     T46: inside the draw distance a press saves LOD distance = c. Fallout 4 under Faithful requests 16 cells
-    ///     (65,536 units; D is 250,000): Page Up saves 20 cells (81,920 units), Page Down 12.8, Draw distance still
-    ///     Best. Fallout 4 under Quality (LOD distance Never) requests its 250,000-unit draw distance (61.04 cells):
-    ///     Page Down saves LOD distance 48.83 cells (200,007.68 units, inside D). The same call from 200,000 units
-    ///     saves 39.06 cells: that is what the window would save if it stepped from a memory-limited drawn distance,
-    ///     which T47 bans. Near misses: Draw distance stepped where LOD distance is the edge (no visible change), the
-    ///     step taken from the saved row instead of the request, and a request that is not the input.
+    ///     T46: inside the draw distance a press saves LOD distance = c, in whole cells (owner, review page, December
+    ///     8). Fallout 4 under Faithful requests 16 cells (65,536 units; D is 250,000): Page Up saves 20 cells (81,920
+    ///     units), Page Down 13 (12.8 rounded), Draw distance still Best. Fallout 4 under Quality (LOD distance Never)
+    ///     requests its 250,000-unit draw distance (61.04 cells): Page Down saves LOD distance 49 cells (48.83 rounded;
+    ///     200,704 units, inside D). The same call from 200,000 units (48.83 cells) saves 39 cells: that is what the
+    ///     window would save if it stepped from a memory-limited drawn distance, which T47 bans. Near misses: Draw
+    ///     distance stepped where LOD distance is the edge (no visible change), the step taken from the saved row
+    ///     instead of the request, a request that is not the input, and the two decimals of before (12.8, 48.83).
     /// </summary>
     [Fact]
     public void PageStep_InsideTheDrawDistance_SavesTheLodDistance()
@@ -557,23 +558,73 @@ public sealed class WindowDetailViewTests : IDisposable
 
         Assert.Equal(faithful with { LodDistance = DetailValue.Of(20f) },
             WindowDetailView.PageStep(faithful, fallout4, 65_536f, 4096f, ViewLimitUnits, PageUp));
-        Assert.Equal(faithful with { LodDistance = DetailValue.Of(12.8f) },
+        Assert.Equal(faithful with { LodDistance = DetailValue.Of(13f) },
             WindowDetailView.PageStep(faithful, fallout4, 65_536f, 4096f, ViewLimitUnits, PageDown));
 
         var quality = ViewerDetailPresets.Settings(DetailPreset.Quality);
         var fallout4Quality = Distances(Resolve(quality, BethesdaGame.Fallout4), 4096f);
-        Assert.Equal(quality with { LodDistance = DetailValue.Of(48.83f) },
+        Assert.Equal(quality with { LodDistance = DetailValue.Of(49f) },
             WindowDetailView.PageStep(quality, fallout4Quality, 250_000f, 4096f, ViewLimitUnits, PageDown));
-        Assert.Equal(quality with { LodDistance = DetailValue.Of(39.06f) },
+        Assert.Equal(quality with { LodDistance = DetailValue.Of(39f) },
             WindowDetailView.PageStep(quality, fallout4Quality, 200_000f, 4096f, ViewLimitUnits, PageDown));
+    }
+
+    /// <summary>
+    ///     T46, whole cells (owner, review page, December 8: "why are the LOD and draw distance not an integer amount
+    ///     of cells?"): every press saves a whole number of cells, at least one cell past the request. Fallout 4 under
+    ///     Faithful (D = 250,000 units), LOD distance pressed up from 1 cell: 2, 3, 4, 5, 6, 8, 10, 13, 16, 20, 25, 31,
+    ///     39, 49 and 61 cells (249,856 units, still inside D; the press after it stops at D, as
+    ///     PageStep_ReachingTheDrawDistance_StopsAtItFirst shows). Pressed down from 16 cells: 13, 10, 8, 6, 5, 4, 3, 2
+    ///     and 1, where the next press saves nothing. A number with decimals saved before this change (LOD distance
+    ///     31.25 cells, 128,000 units) steps to whole cells: 39 up, 25 down. Near misses: the two decimals of before
+    ///     (31.25, 39.06, 12.8), Page Up stuck at 1 cell and Page Down stuck at 2 (1.25 and 1.6 rounded back), 2.5
+    ///     rounded to 2 (half to even), and 61.25 rounded past D.
+    /// </summary>
+    [Fact]
+    public void PageStep_SavesWholeCellsAtLeastOneCellPastTheRequest()
+    {
+        var faithful = ViewerDetailPresets.Settings(DetailPreset.Faithful);
+        float[] up = [2f, 3f, 4f, 5f, 6f, 8f, 10f, 13f, 16f, 20f, 25f, 31f, 39f, 49f, 61f];
+        float[] down = [13f, 10f, 8f, 6f, 5f, 4f, 3f, 2f, 1f];
+
+        var cells = 1f;
+        foreach (var next in up)
+        {
+            var lod = faithful with { LodDistance = DetailValue.Of(cells) };
+            Assert.Equal(faithful with { LodDistance = DetailValue.Of(next) },
+                WindowDetailView.PageStep(lod, Distances(Resolve(lod, BethesdaGame.Fallout4), 4096f), cells * 4096f,
+                    4096f, ViewLimitUnits, PageUp));
+            cells = next;
+        }
+
+        cells = 16f;
+        foreach (var next in down)
+        {
+            var lod = faithful with { LodDistance = DetailValue.Of(cells) };
+            Assert.Equal(faithful with { LodDistance = DetailValue.Of(next) },
+                WindowDetailView.PageStep(lod, Distances(Resolve(lod, BethesdaGame.Fallout4), 4096f), cells * 4096f,
+                    4096f, ViewLimitUnits, PageDown));
+            cells = next;
+        }
+
+        var lod1 = faithful with { LodDistance = DetailValue.Of(1f) };
+        Assert.Null(WindowDetailView.PageStep(lod1, Distances(Resolve(lod1, BethesdaGame.Fallout4), 4096f), 4096f,
+            4096f, ViewLimitUnits, PageDown));
+
+        var lod3125 = faithful with { LodDistance = DetailValue.Of(31.25f) };
+        var before = Distances(Resolve(lod3125, BethesdaGame.Fallout4), 4096f);
+        Assert.Equal(faithful with { LodDistance = DetailValue.Of(39f) },
+            WindowDetailView.PageStep(lod3125, before, 128_000f, 4096f, ViewLimitUnits, PageUp));
+        Assert.Equal(faithful with { LodDistance = DetailValue.Of(25f) },
+            WindowDetailView.PageStep(lod3125, before, 128_000f, 4096f, ViewLimitUnits, PageDown));
     }
 
     /// <summary>
     ///     T46: a press made from the draw distance D saves LOD distance Never and Draw distance = c. Morrowind
     ///     (8,192-unit cells) under Faithful requests 16 cells, which is D (LOD distance Game is D there): Page Up's
     ///     20 cells (163,840 units) pass D = 131,072. Fallout 3 with LOD distance Never requests its 125,000-unit D
-    ///     (30.517578125 cells): Page Up's 38.15 cells (156,262.4 units) pass it. Near miss: LOD distance = c saved
-    ///     past D, which draws nothing more (R = min(L, D)).
+    ///     (30.517578125 cells): Page Up's 38 cells (38.15 rounded; 155,648 units) pass it. Near misses: LOD distance
+    ///     = c saved past D, which draws nothing more (R = min(L, D)), and 38.15 (the two decimals of before).
     /// </summary>
     [Fact]
     public void PageStep_FromTheDrawDistance_SavesNeverAndTheDrawDistance()
@@ -593,7 +644,7 @@ public sealed class WindowDetailViewTests : IDisposable
             faithful with
             {
                 LodDistance = DetailValue.Never,
-                DrawDistance = DetailValue.Of(38.15f)
+                DrawDistance = DetailValue.Of(38f)
             },
             WindowDetailView.PageStep(never, Distances(Resolve(never, BethesdaGame.Fallout3), 4096f), 125_000f,
                 4096f, ViewLimitUnits, PageUp));
@@ -601,31 +652,33 @@ public sealed class WindowDetailViewTests : IDisposable
 
     /// <summary>
     ///     T46, the fix pass of November 15 (B2): a press that reaches or passes D from a request below it stops at D
-    ///     first: LOD distance Never, Draw distance kept, so the Draw row keeps its preset. Fallout 4 under Faithful,
-    ///     the sixth Page Up from 16 cells (LOD distance 48.83 cells, request 200,007.6875 units): c is 61.04 cells
-    ///     (250,019.84 units, past D = 250,000), saved as LOD distance Never with Draw distance Best; the press after
-    ///     it (request 250,000) saves Draw distance 76.29 cells; Page Down from D saves LOD distance 48.83 again with
-    ///     Draw distance Best. Skyrim under Performance (D, the game's Low, is 75,000 units): the first Page Up from
-    ///     16 cells (20 cells, 81,920 units) saves LOD distance Never with Draw distance Low; the press after it
-    ///     (request 75,000) saves Draw distance 22.89 cells. Fallout 3 with LOD distance 25 cells (request 102,400): 31.25 cells
-    ///     pass its 125,000-unit D, so LOD distance Never with Draw distance Best. A request below D whose LOD distance
-    ///     is already Never (R is D in the saved rows; an unsaved press lowered the request) writes Draw distance = c,
-    ///     never the same settings again. Near misses: Draw distance = c written on the crossing press (the owner's
-    ///     "Performance keeps the game's draw distance" lost after one press), and a press that saves nothing forever.
+    ///     first: LOD distance Never, Draw distance kept, so the Draw row keeps its preset and the game's exact D.
+    ///     Fallout 4 under Faithful, the seventh Page Up from 16 cells (LOD distance 61 cells, request 249,856 units):
+    ///     c is 76 cells (311,296 units, past D = 250,000), saved as LOD distance Never with Draw distance Best; the
+    ///     press after it (request 250,000, 61.04 cells) saves Draw distance 76 cells; Page Down from D saves LOD
+    ///     distance 49 with Draw distance Best. Skyrim under Performance (D, the game's Low, is 75,000 units): the
+    ///     first Page Up from 16 cells (20 cells, 81,920 units) saves LOD distance Never with Draw distance Low; the
+    ///     press after it (request 75,000, 18.31 cells) saves Draw distance 23 cells. Fallout 3 with LOD distance 25
+    ///     cells (request 102,400): 31 cells (126,976 units) pass its 125,000-unit D, so LOD distance Never with Draw
+    ///     distance Best. A request below D whose LOD distance is already Never (R is D in the saved rows; an unsaved
+    ///     press lowered the request to 50 cells) writes Draw distance = c, 63 cells (62.5 rounded half away from
+    ///     zero), never the same settings again. Near misses: Draw distance = c written on the crossing press (the
+    ///     owner's "Performance keeps the game's draw distance" lost after one press, and with it the game's exact D),
+    ///     and a press that saves nothing forever.
     /// </summary>
     [Fact]
     public void PageStep_ReachingTheDrawDistance_StopsAtItFirst()
     {
         var faithful = ViewerDetailPresets.Settings(DetailPreset.Faithful);
         var faithfulNever = faithful with { LodDistance = DetailValue.Never };
-        var lod4883 = faithful with { LodDistance = DetailValue.Of(48.83f) };
+        var lod61 = faithful with { LodDistance = DetailValue.Of(61f) };
         Assert.Equal(faithfulNever,
-            WindowDetailView.PageStep(lod4883, Distances(Resolve(lod4883, BethesdaGame.Fallout4), 4096f),
-                200_007.6875f, 4096f, ViewLimitUnits, PageUp));
+            WindowDetailView.PageStep(lod61, Distances(Resolve(lod61, BethesdaGame.Fallout4), 4096f),
+                249_856f, 4096f, ViewLimitUnits, PageUp));
         var fallout4AtD = Distances(Resolve(faithfulNever, BethesdaGame.Fallout4), 4096f);
-        Assert.Equal(faithfulNever with { DrawDistance = DetailValue.Of(76.29f) },
+        Assert.Equal(faithfulNever with { DrawDistance = DetailValue.Of(76f) },
             WindowDetailView.PageStep(faithfulNever, fallout4AtD, 250_000f, 4096f, ViewLimitUnits, PageUp));
-        Assert.Equal(lod4883,
+        Assert.Equal(faithful with { LodDistance = DetailValue.Of(49f) },
             WindowDetailView.PageStep(faithfulNever, fallout4AtD, 250_000f, 4096f, ViewLimitUnits, PageDown));
 
         var performance = ViewerDetailPresets.Settings(DetailPreset.Performance);
@@ -633,7 +686,7 @@ public sealed class WindowDetailViewTests : IDisposable
         Assert.Equal(performanceNever,
             WindowDetailView.PageStep(performance, Distances(Resolve(performance, BethesdaGame.Skyrim), 4096f),
                 65_536f, 4096f, ViewLimitUnits, PageUp));
-        Assert.Equal(performanceNever with { DrawDistance = DetailValue.Of(22.89f) },
+        Assert.Equal(performanceNever with { DrawDistance = DetailValue.Of(23f) },
             WindowDetailView.PageStep(performanceNever, Distances(Resolve(performanceNever, BethesdaGame.Skyrim),
                 4096f), 75_000f, 4096f, ViewLimitUnits, PageUp));
 
@@ -642,16 +695,16 @@ public sealed class WindowDetailViewTests : IDisposable
             WindowDetailView.PageStep(lod25, Distances(Resolve(lod25, BethesdaGame.Fallout3), 4096f), 102_400f,
                 4096f, ViewLimitUnits, PageUp));
 
-        Assert.Equal(faithfulNever with { DrawDistance = DetailValue.Of(61.04f) },
-            WindowDetailView.PageStep(faithfulNever, fallout4AtD, 200_007.6875f, 4096f, ViewLimitUnits, PageUp));
+        Assert.Equal(faithfulNever with { DrawDistance = DetailValue.Of(63f) },
+            WindowDetailView.PageStep(faithfulNever, fallout4AtD, 204_800f, 4096f, ViewLimitUnits, PageUp));
     }
 
     /// <summary>
     ///     T46, the view's limit: Morrowind with Draw distance 200 cells and LOD distance Never requests the clamp's
     ///     800,000 units (97.66 cells). Page Up saves nothing (the saved 200 cells would draw nothing more); Page Down
-    ///     saves LOD distance 78.13 cells with Draw distance still 200, stepped from the request. Fallout 4 at the
-    ///     clamp: Page Up saves nothing. Near misses: LOD distance 160 cells (a step from the saved 200), and a save
-    ///     past the view's limit.
+    ///     saves LOD distance 78 cells (78.13 rounded) with Draw distance still 200, stepped from the request. Fallout
+    ///     4 at the clamp: Page Up saves nothing. Near misses: LOD distance 160 cells (a step from the saved 200), and
+    ///     a save past the view's limit.
     /// </summary>
     [Fact]
     public void PageStep_AtTheViewsLimit_StepsFromTheRequestAndSavesNothingPastIt()
@@ -664,7 +717,7 @@ public sealed class WindowDetailViewTests : IDisposable
         var morrowind = Distances(Resolve(draw200, BethesdaGame.Morrowind), 8192f);
 
         Assert.Null(WindowDetailView.PageStep(draw200, morrowind, 800_000f, 8192f, ViewLimitUnits, PageUp));
-        Assert.Equal(draw200 with { LodDistance = DetailValue.Of(78.13f) },
+        Assert.Equal(draw200 with { LodDistance = DetailValue.Of(78f) },
             WindowDetailView.PageStep(draw200, morrowind, 800_000f, 8192f, ViewLimitUnits, PageDown));
         Assert.Null(WindowDetailView.PageStep(draw200, Distances(Resolve(draw200, BethesdaGame.Fallout4), 4096f),
             800_000f, 4096f, ViewLimitUnits, PageUp));
@@ -740,11 +793,13 @@ public sealed class WindowDetailViewTests : IDisposable
 
     /// <summary>
     ///     T46, the log line: the key, the next full detail in cells and the rows saved, in row order, invariant
-    ///     culture (the Page Down case runs under de-DE). A press that stopped at D (fix pass of November 15, B2) names
-    ///     D's cells: 61.04 for Fallout 4's 250,000 units, 18.31 for Skyrim's Low 75,000. Catches the cells of the
-    ///     wrong row, the step's c named for a press that stopped at D (20 for Skyrim), "Never" in place of the stored
-    ///     word "never", the rows in the other order, a comma decimal, a line for a press that saved nothing, a LOD
-    ///     distance no step saves, and a cell size that is not finite and above zero.
+    ///     culture (the Skyrim and Page Down cases run under de-DE). A press that stopped at D (fix pass of November
+    ///     15, B2) names D's cells, which keep the game's decimals: 61.04 for Fallout 4's 250,000 units, 18.31 for
+    ///     Skyrim's Low 75,000. A step names its whole cells (78 for Morrowind's Page Down from the view's limit).
+    ///     Catches the cells of the wrong row, the step's c named for a press that stopped at D (20 for Skyrim),
+    ///     "Never" in place of the stored word "never", the rows in the other order, a comma decimal (18,31), a line
+    ///     for a press that saved nothing, a LOD distance no step saves, and a cell size that is not finite and above
+    ///     zero.
     /// </summary>
     [Fact]
     public void PageLine_NamesTheKeyTheCellsAndTheSavedRows()
@@ -761,14 +816,11 @@ public sealed class WindowDetailViewTests : IDisposable
                 DrawDistance = DetailValue.Of(20f)
             }, fallout4, 4096f));
 
-        var lod4883 = faithful with { LodDistance = DetailValue.Of(48.83f) };
+        var lod61 = faithful with { LodDistance = DetailValue.Of(61f) };
         Assert.Equal("[Performance] Page Up: full detail 61.04 cells; saved LodDistance = never",
-            WindowDetailView.PageLine("Page Up", lod4883, faithful with { LodDistance = DetailValue.Never },
-                Distances(Resolve(lod4883, BethesdaGame.Fallout4), 4096f), 4096f));
+            WindowDetailView.PageLine("Page Up", lod61, faithful with { LodDistance = DetailValue.Never },
+                Distances(Resolve(lod61, BethesdaGame.Fallout4), 4096f), 4096f));
         var performance = ViewerDetailPresets.Settings(DetailPreset.Performance);
-        Assert.Equal("[Performance] Page Up: full detail 18.31 cells; saved LodDistance = never",
-            WindowDetailView.PageLine("Page Up", performance, performance with { LodDistance = DetailValue.Never },
-                Distances(Resolve(performance, BethesdaGame.Skyrim), 4096f), 4096f));
 
         var draw200 = faithful with
         {
@@ -780,8 +832,11 @@ public sealed class WindowDetailViewTests : IDisposable
         try
         {
             CultureInfo.CurrentCulture = CultureInfo.GetCultureInfo("de-DE");
-            Assert.Equal("[Performance] Page Down: full detail 78.13 cells; saved LodDistance = 78.13",
-                WindowDetailView.PageLine("Page Down", draw200, draw200 with { LodDistance = DetailValue.Of(78.13f) },
+            Assert.Equal("[Performance] Page Up: full detail 18.31 cells; saved LodDistance = never",
+                WindowDetailView.PageLine("Page Up", performance, performance with { LodDistance = DetailValue.Never },
+                    Distances(Resolve(performance, BethesdaGame.Skyrim), 4096f), 4096f));
+            Assert.Equal("[Performance] Page Down: full detail 78 cells; saved LodDistance = 78",
+                WindowDetailView.PageLine("Page Down", draw200, draw200 with { LodDistance = DetailValue.Of(78f) },
                     morrowind, 8192f));
         }
         finally

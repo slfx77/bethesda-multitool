@@ -135,16 +135,18 @@ public sealed partial class PerformanceSettingsCard : UserControl
         RuntimeLocalization.SetText(NumbersLine, DetailCard.NumbersKey(world));
         var drawDistance = DetailCard.DrawDistance(settings, world);
         var lodDistance = DetailCard.LodDistance(settings, world);
-        double maximum = world is null ? RenderDistanceScale.MaxCells :
-            Math.Clamp(world.MaxDrawnUnits / world.CellSize, RenderDistanceScale.MinCells, RenderDistanceScale.MaxCells);
+        // Whole cells at the right end too (owner, review page, December 8): 195, not the limit's 195.31.
+        var maximum = DetailCard.SliderMaximum(world);
         DrawDistanceCells.Maximum = LodDistanceCells.Maximum = maximum;
-        ShowRow(drawDistance, DrawDistanceChoice, DrawDistanceCells, DrawDistanceMinimum, DrawDistanceMaximum,
+        ShowRow(drawDistance, world, DrawDistanceChoice, DrawDistanceCells, DrawDistanceMinimum, DrawDistanceMaximum,
             DrawDistanceAmount);
-        ShowRow(lodDistance, LodDistanceChoice, LodDistanceCells, LodDistanceMinimum, LodDistanceMaximum,
+        ShowRow(lodDistance, world, LodDistanceChoice, LodDistanceCells, LodDistanceMinimum, LodDistanceMaximum,
             LodDistanceAmount);
         if (world is not null && DetailCard.ViewLimitKey(drawDistance, lodDistance) is { } limitKey)
         {
-            RuntimeLocalization.SetText(ViewLimitLine, limitKey, FormatCells(world.MaxDrawnUnits / world.CellSize));
+            // The sliders' whole right end and the view's exact limit: "about 195 cells (800,000 units)".
+            RuntimeLocalization.SetText(ViewLimitLine, limitKey, FormatCells((float)maximum),
+                world.MaxDrawnUnits.ToString("N0", CultureInfo.CurrentCulture));
             ViewLimitLine.Visibility = Visibility.Visible;
         }
         else
@@ -158,24 +160,29 @@ public sealed partial class PerformanceSettingsCard : UserControl
     ///     order), its slider's position and two ends, the line under it and the help text. The line holds the row's
     ///     resolved cells where the word Changed stood (owner, review page, December 7); the preset line above still
     ///     counts the changed rows, and the row's other words (Our choice, Not drawn) follow the cells or stand alone.
+    ///     The cells are whole (owner, review page, December 8): a game's value written in game units shows as the
+    ///     nearest whole cell with those units (<see cref="DetailCard.Amount" />); the slider keeps the exact value.
+    ///     The help text says the same number as the line.
     /// </summary>
     /// <param name="row">The row.</param>
+    /// <param name="world">The open world the row was made for, or null.</param>
     /// <param name="choice">The row's list.</param>
     /// <param name="cells">The row's slider.</param>
     /// <param name="minimum">The slider's left end.</param>
     /// <param name="maximum">The slider's right end.</param>
     /// <param name="amount">The line under the slider.</param>
-    private static void ShowRow(DetailCardRow row, ComboBox choice, Slider cells, TextBlock minimum,
-        TextBlock maximum, TextBlock amount)
+    private static void ShowRow(DetailCardRow row, DetailWorld? world, ComboBox choice, Slider cells,
+        TextBlock minimum, TextBlock maximum, TextBlock amount)
     {
         choice.SelectedIndex = DetailCard.Choices(row.Row).ToList().IndexOf(row.Choice);
         cells.Value = Math.Clamp(row.Cells ?? GameDetailValues.OursFullDetailCells, cells.Minimum, cells.Maximum);
         ShowEnds(cells, minimum, maximum);
         var wordKey = row.Word == DetailRowWord.Changed ? null : DetailCard.WordKey(row.Word);
-        ShowAmount(amount, row.Cells is { } shown ? CellsText(shown) : null, wordKey);
+        var number = DetailCard.Amount(row, world) is { } shown ? AmountText(shown) : null;
+        ShowAmount(amount, number, wordKey);
 
-        ShowHelp(choice, row);
-        ShowHelp(cells, row);
+        ShowHelp(choice, row, number);
+        ShowHelp(cells, row, number);
     }
 
     /// <summary>A slider's two ends as plain numbers, the minimum at its left and the maximum at its right.</summary>
@@ -217,6 +224,23 @@ public sealed partial class PerformanceSettingsCard : UserControl
             : catalog.Format("Performance_ValueCells", FormatCells(cells));
     }
 
+    /// <summary>
+    ///     A View row's number (<see cref="DetailCard.Amount" />): "About 31 cells, the game's 125,000 units" for a
+    ///     game's value that is not a whole number of cells, else as <see cref="CellsText" />.
+    /// </summary>
+    /// <param name="amount">The row's number.</param>
+    /// <returns>The text in a catalog.</returns>
+    private static Func<Slfx77.Multitool.Core.Localization.IStringCatalog, string> AmountText(DetailRowAmount amount)
+    {
+        if (amount.GameUnits is not { } units)
+        {
+            return CellsText(amount.Cells);
+        }
+
+        return catalog => catalog.Format("Performance_ValueAboutCells", FormatCells(amount.Cells),
+            units.ToString("N0", CultureInfo.CurrentCulture));
+    }
+
     /// <summary>"All lights", "1 light" or "N lights" for the Maximum placed lights row (0 is all).</summary>
     /// <param name="limit">The limit.</param>
     /// <returns>The text in a catalog.</returns>
@@ -231,12 +255,15 @@ public sealed partial class PerformanceSettingsCard : UserControl
     }
 
     /// <summary>
-    ///     Sets a row control's help text for Narrator (<see cref="DetailCard.HelpKey" />, formatted with the row's
-    ///     cells), or clears it when the row has none (addendum of November 15, S4-2).
+    ///     Sets a row control's help text for Narrator (<see cref="DetailCard.HelpKey" />, formatted with the number
+    ///     the line under the slider shows, so Narrator says "About 31 cells, the game's 125,000 units" as the line
+    ///     does), or clears it when the row has none (addendum of November 15, S4-2).
     /// </summary>
-    /// <param name="control">The row's list or number box.</param>
+    /// <param name="control">The row's list or slider.</param>
     /// <param name="row">The row.</param>
-    private static void ShowHelp(DependencyObject control, DetailCardRow row)
+    /// <param name="number">The line's number (<see cref="AmountText" />), or null when the row has none.</param>
+    private static void ShowHelp(DependencyObject control, DetailCardRow row,
+        Func<Slfx77.Multitool.Core.Localization.IStringCatalog, string>? number)
     {
         if (DetailCard.HelpKey(row.Row, row.Choice, row.Word, row.Cells) is not { } key)
         {
@@ -244,9 +271,10 @@ public sealed partial class PerformanceSettingsCard : UserControl
             return;
         }
 
-        if (row.Cells is { } cells)
+        if (number is not null)
         {
-            RuntimeLocalization.Set(control, AutomationProperties.HelpTextProperty, key, FormatCells(cells));
+            RuntimeLocalization.Bind(control, AutomationProperties.HelpTextProperty,
+                catalog => catalog.Format(key, number(catalog)));
         }
         else
         {
@@ -471,7 +499,8 @@ public sealed partial class PerformanceSettingsCard : UserControl
 
     /// <summary>
     ///     A View row's choice (design PERF-P3B 4.8): saves the row's new value and says whether the open 3D view
-    ///     changes. Custom starts from the row's shown cells, else 16 cells (GameDetailValues.OursFullDetailCells).
+    ///     changes. Custom starts from the row's cells, else 16 cells (GameDetailValues.OursFullDetailCells), and
+    ///     <see cref="DetailCard.ValueOf" /> makes them whole (New Vegas's 30.52 cells start Custom at 31).
     ///     Nothing while the card shows stored values, after retirement, or when the choice is the saved one.
     /// </summary>
     /// <param name="sender">The row's list.</param>
