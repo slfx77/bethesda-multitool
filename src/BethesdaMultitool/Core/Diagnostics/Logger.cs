@@ -196,7 +196,11 @@ public sealed class Logger
     /// </summary>
     public void Debug(string format, params object?[] args)
     {
-        Log(LogLevel.Debug, string.Format(CultureInfo.InvariantCulture, format, args));
+        // Formatted only when the line would be written.
+        if (IsEnabled(LogLevel.Debug))
+        {
+            Log(LogLevel.Debug, string.Format(CultureInfo.InvariantCulture, format, args));
+        }
     }
 
     /// <summary>
@@ -212,7 +216,11 @@ public sealed class Logger
     /// </summary>
     public void Trace(string format, params object?[] args)
     {
-        Log(LogLevel.Trace, string.Format(CultureInfo.InvariantCulture, format, args));
+        // Formatted only when the line would be written.
+        if (IsEnabled(LogLevel.Trace))
+        {
+            Log(LogLevel.Trace, string.Format(CultureInfo.InvariantCulture, format, args));
+        }
     }
 
     /// <summary>
