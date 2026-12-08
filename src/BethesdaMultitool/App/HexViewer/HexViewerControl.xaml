@@ -122,6 +122,7 @@
                 FontFamily="Consolas"
                 FontSize="12"
                 Foreground="{ThemeResource HexOffsetForegroundBrush}"
+                HighContrastAdjustment="None"
                 IsTextSelectionEnabled="False"
                 TextWrapping="NoWrap" />
 
@@ -134,6 +135,7 @@
                 FontFamily="Consolas"
                 FontSize="12"
                 Foreground="{ThemeResource HexByteForegroundBrush}"
+                HighContrastAdjustment="None"
                 IsTextSelectionEnabled="True"
                 TextWrapping="NoWrap">
                 <TextBlock.ContextFlyout>
@@ -160,6 +162,7 @@
                 FontFamily="Consolas"
                 FontSize="12"
                 Foreground="{ThemeResource HexAsciiForegroundBrush}"
+                HighContrastAdjustment="None"
                 IsTextSelectionEnabled="True"
                 TextWrapping="NoWrap">
                 <TextBlock.ContextFlyout>

@@ -79,6 +79,41 @@ public sealed class HexViewThemeSourceContractTests
     }
 
     /// <summary>
+    ///     The three columns whose runs the code colors (offset, hex, ASCII) turn off WinUI's own contrast
+    ///     adjustment. Left on, it draws every run in the window text color under a Windows contrast theme, so a
+    ///     search match looks like every other byte (build 21 in the Windows Sandbox, December 7). Under a contrast
+    ///     theme their colors are already the system's (ForSystemColors). Near miss: the hex column without it.
+    /// </summary>
+    [Fact]
+    public void The_code_colored_columns_keep_their_colors_under_a_contrast_theme()
+    {
+        Assert.Empty(AdjustedColumns(Markup));
+
+        var document = XDocument.Parse(Markup);
+        var hex = document.Descendants(Presentation + "TextBlock")
+            .Single(element => (string?)element.Attribute(Xaml + "Name") == "HexTextBlock");
+        hex.Attribute("HighContrastAdjustment")!.Remove();
+        Assert.Equal("HexTextBlock", Assert.Single(AdjustedColumns(document.ToString())));
+    }
+
+    /// <summary>
+    ///     A switch into or out of a Windows contrast theme while the app's theme setting is Light or Dark changes no
+    ///     ActualTheme, so the view also repaints its code-drawn parts when the system's colors change, and lets go of
+    ///     that event when it is disposed. Near miss: the subscription without its release.
+    /// </summary>
+    [Fact]
+    public void A_system_color_change_repaints_the_code_drawn_parts()
+    {
+        var code = ContrastSourceScanner.StripCSharpComments(SourceContract.ReadAppSource("HexViewerControl.xaml.cs"));
+        Assert.Empty(SystemColorFailures(code));
+
+        const string release = "_systemColors.ColorValuesChanged -= OnSystemColorsChanged;";
+        Assert.Equal(1, SourceContract.CountOccurrences(code, release));
+        Assert.Equal("the view does not let go of ColorValuesChanged",
+            Assert.Single(SystemColorFailures(code.Replace(release, "", StringComparison.Ordinal))));
+    }
+
+    /// <summary>
     ///     The files that draw in code (the legend and the search button, the hex rows, the minimap) state no color
     ///     of their own (what they draw comes from the palette). The scan reads no formatting, only a FromArgb call
     ///     or a named color; the tree's files before this change held seven.
@@ -185,6 +220,35 @@ public sealed class HexViewThemeSourceContractTests
         failures.AddRange(HexViewPalette.AppBrushes
             .Where(brush => !markup.Contains($"{{ThemeResource {brush.BrushKey}}}", StringComparison.Ordinal))
             .Select(brush => $"{brush.BrushKey} is not read by the markup"));
+        return failures;
+    }
+
+    /// <summary>The code-colored columns whose markup leaves WinUI's contrast adjustment on.</summary>
+    private static List<string> AdjustedColumns(string markup)
+    {
+        string[] columns = ["OffsetTextBlock", "HexTextBlock", "AsciiTextBlock"];
+        var blocks = XDocument.Parse(markup).Descendants(Presentation + "TextBlock")
+            .Where(element => columns.Contains((string?)element.Attribute(Xaml + "Name"), StringComparer.Ordinal))
+            .ToDictionary(element => (string)element.Attribute(Xaml + "Name")!, StringComparer.Ordinal);
+        return
+        [
+            .. columns.Where(name => !blocks.TryGetValue(name, out var block)
+                                     || (string?)block.Attribute("HighContrastAdjustment") != "None")
+        ];
+    }
+
+    /// <summary>What the view lacks to repaint on a change of the system's colors.</summary>
+    private static List<string> SystemColorFailures(string code)
+    {
+        var failures = new List<string>();
+        if (!code.Contains("_systemColors.ColorValuesChanged += OnSystemColorsChanged;", StringComparison.Ordinal))
+            failures.Add("the view does not listen to ColorValuesChanged");
+        if (!code.Contains("_systemColors.ColorValuesChanged -= OnSystemColorsChanged;", StringComparison.Ordinal))
+            failures.Add("the view does not let go of ColorValuesChanged");
+        var handler = code.IndexOf("private void OnSystemColorsChanged(", StringComparison.Ordinal);
+        var body = handler < 0 ? "" : code.Substring(handler, Math.Min(400, code.Length - handler));
+        if (!body.Contains("ApplyPalette();", StringComparison.Ordinal))
+            failures.Add("OnSystemColorsChanged does not apply the palette");
         return failures;
     }
 
