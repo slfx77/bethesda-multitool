@@ -1,12 +1,16 @@
 using System.Numerics;
+using BethesdaMultitool.Core.Formats.Nif.Rendering.Gpu.D3D12;
 using BethesdaMultitool.Core.Formats.Nif.Rendering.Viewer;
+using BethesdaMultitool.Core.Games;
 using Xunit;
 
 namespace BethesdaMultitool.Tests.Core.Formats.Nif.Rendering.Viewer;
 
 /// <summary>
-///     The live frame's clear with the Viewer background setting: which purposes take it, and the inverse of GammaAces
-///     that makes the chosen color show as itself.
+///     The live frame's clear with the Viewer background setting: which purposes take it, and the inverse of the
+///     scene's canonical display transform that makes the chosen color show as itself (GammaAces, or since NPC-FACE-2
+///     the plain clamp of a Fallout 3 or New Vegas actor). No case sets an environment variable: Canonical reads none,
+///     and the override cases are BethesdaViewerDisplayTransformOverrideTests.
 /// </summary>
 public sealed class ViewerBackdropClearColorTests
 {
@@ -14,6 +18,15 @@ public sealed class ViewerBackdropClearColorTests
 
     private static readonly ViewerBackdrop SomeImage =
         new(ViewerBackdropKind.Image, 0x2E4A2Eu, "background-0123456789abcdef.png", "a.png");
+
+    private static readonly ViewerBackdrop NavyAsAColor =
+        new(ViewerBackdropKind.Color, ViewerBackdrop.NavyRgb, null, null);
+
+    private static readonly GpuTonemapSettings Aces = GpuTonemapSettings.GammaAcesDefaults;
+
+    /// <summary>The Fallout 3 actor's canonical transform, the plain clamp.</summary>
+    private static readonly GpuTonemapSettings FalloutActor =
+        BethesdaViewerDisplayTransformPolicy.Canonical(BethesdaGame.Fallout3, BethesdaViewerScenePurpose.NpcAppearance);
 
     /// <summary>
     ///     Exactly the purposes that take the navy take the setting. Near miss: a classic level (a world) or a world
@@ -39,7 +52,7 @@ public sealed class ViewerBackdropClearColorTests
         {
             Assert.Equal(
                 BethesdaViewerPresentationPolicy.ResolveSceneClearColor(purpose),
-                BethesdaViewerPresentationPolicy.ResolveSceneClearColor(purpose, GreenGray));
+                BethesdaViewerPresentationPolicy.ResolveSceneClearColor(purpose, GreenGray, Aces));
         }
     }
 
@@ -57,10 +70,10 @@ public sealed class ViewerBackdropClearColorTests
         var purpose = (BethesdaViewerScenePurpose)purposeValue;
         Assert.Equal(
             BethesdaViewerPresentationPolicy.NavySceneClearColor,
-            BethesdaViewerPresentationPolicy.ResolveSceneClearColor(purpose, ViewerBackdrop.Navy));
+            BethesdaViewerPresentationPolicy.ResolveSceneClearColor(purpose, ViewerBackdrop.Navy, Aces));
         Assert.Equal(
             BethesdaViewerPresentationPolicy.NavySceneClearColor,
-            BethesdaViewerPresentationPolicy.ResolveSceneClearColor(purpose, SomeImage));
+            BethesdaViewerPresentationPolicy.ResolveSceneClearColor(purpose, SomeImage, Aces));
     }
 
     /// <summary>
@@ -70,7 +83,7 @@ public sealed class ViewerBackdropClearColorTests
     [Fact]
     public void TheNavyAsAColor_IsTheNavyConstant()
     {
-        var clear = BethesdaViewerPresentationPolicy.SceneClearForDisplayColor(ViewerBackdrop.NavyRgb);
+        var clear = BethesdaViewerPresentationPolicy.SceneClearForDisplayColor(ViewerBackdrop.NavyRgb, Aces);
         var navy = BethesdaViewerPresentationPolicy.NavySceneClearColor;
 
         Assert.Equal(navy.X, clear.X, 5);
@@ -78,6 +91,62 @@ public sealed class ViewerBackdropClearColorTests
         Assert.Equal(navy.Z, clear.Z, 5);
         Assert.Equal(1f, clear.W);
         Assert.NotEqual(26f / 255f, clear.X, 2);
+    }
+
+    /// <summary>
+    ///     NPC-FACE-2 test (d): under the Fallout 3 actor's plain clamp, #1A1A2E is cleared as (26, 26, 46) / 255
+    ///     exactly, for the color kind and for the navy fallback (the navy kind and the image kind), so the clamp shows
+    ///     the same 26, 26, 46 that GammaAces shows of the constant. Near miss: the GammaAces inverse kept under the
+    ///     clamp would display as 37, 37, 54. An Oblivion actor (canonical GammaAces) keeps 0.14683776, 0.14683776,
+    ///     0.21248831.
+    /// </summary>
+    [Fact]
+    public void UnderTheFalloutActorClamp_TheNavyIsItsOwnBytes()
+    {
+        var purpose = BethesdaViewerScenePurpose.NpcAppearance;
+        var bytes = new Vector4(26f / 255f, 26f / 255f, 46f / 255f, 1f);
+        Assert.Equal(GpuTonemapMode.LegacyClamp, FalloutActor.Mode);
+
+        Assert.Equal(bytes, BethesdaViewerPresentationPolicy.SceneClearForDisplayColor(ViewerBackdrop.NavyRgb,
+            FalloutActor));
+        Assert.Equal(bytes, BethesdaViewerPresentationPolicy.ResolveSceneClearColor(purpose, NavyAsAColor,
+            FalloutActor));
+        Assert.Equal(bytes, BethesdaViewerPresentationPolicy.ResolveSceneClearColor(purpose, ViewerBackdrop.Navy,
+            FalloutActor));
+        Assert.Equal(bytes, BethesdaViewerPresentationPolicy.ResolveSceneClearColor(purpose, SomeImage,
+            FalloutActor));
+        Assert.Equal(new[] { 26, 26, 46 }, ShownByTheClamp(
+            BethesdaViewerPresentationPolicy.ResolveSceneClearColor(purpose, ViewerBackdrop.Navy, FalloutActor)));
+
+        var navy = BethesdaViewerPresentationPolicy.NavySceneClearColor;
+        Assert.Equal(new[] { 37, 37, 54 }, ShownByTheClamp(navy));
+
+        var oblivion = BethesdaViewerDisplayTransformPolicy.Canonical(BethesdaGame.Oblivion, purpose);
+        var gammaAcesNavy = new Vector4(0.14683776f, 0.14683776f, 0.21248831f, 1f);
+        Assert.Equal(gammaAcesNavy, BethesdaViewerPresentationPolicy.ResolveSceneClearColor(purpose,
+            ViewerBackdrop.Navy, oblivion));
+        Assert.Equal(gammaAcesNavy, BethesdaViewerPresentationPolicy.ResolveSceneClearColor(purpose, SomeImage,
+            oblivion));
+        Assert.Equal(gammaAcesNavy, BethesdaViewerPresentationPolicy.ResolveSceneClearColor(purpose,
+            ViewerBackdrop.Navy, Aces));
+    }
+
+    /// <summary>
+    ///     Under the clamp every chosen color is its own bytes over 255, channel for channel (red to X, green to Y,
+    ///     blue to Z), and the clamp shows them back unchanged. Near miss: the GammaAces inverse, which differs for
+    ///     every byte but 0 and 255.
+    /// </summary>
+    [Fact]
+    public void UnderTheFalloutActorClamp_AColorIsItsOwnBytes()
+    {
+        var clear = BethesdaViewerPresentationPolicy.ResolveSceneClearColor(
+            BethesdaViewerScenePurpose.CreatureAppearance, GreenGray,
+            BethesdaViewerDisplayTransformPolicy.Canonical(BethesdaGame.FalloutNewVegas,
+                BethesdaViewerScenePurpose.CreatureAppearance));
+
+        Assert.Equal(new Vector4(0x2E / 255f, 0x4A / 255f, 0x2E / 255f, 1f), clear);
+        Assert.Equal(new[] { 0x2E, 0x4A, 0x2E }, ShownByTheClamp(clear));
+        Assert.NotEqual(clear, BethesdaViewerPresentationPolicy.SceneClearForDisplayColor(0x2E4A2Eu, Aces));
     }
 
     /// <summary>
@@ -107,7 +176,8 @@ public sealed class ViewerBackdropClearColorTests
     {
         var clear = BethesdaViewerPresentationPolicy.ResolveSceneClearColor(
             BethesdaViewerScenePurpose.RawNif,
-            new ViewerBackdrop(ViewerBackdropKind.Color, 0xFF0000u, null, null));
+            new ViewerBackdrop(ViewerBackdropKind.Color, 0xFF0000u, null, null),
+            Aces);
 
         Assert.Equal(new Vector3(1f, 0f, 0f), new Vector3(
             MathF.Round(ApplyGammaAces(clear.X), 4),
@@ -126,4 +196,12 @@ public sealed class ViewerBackdropClearColorTests
             1f);
         return MathF.Pow(mapped, 1f / 2.2f);
     }
+
+    /// <summary>The bytes the plain clamp (tonemap.frag.hlsl mode 0, saturate) shows for a scene clear.</summary>
+    private static int[] ShownByTheClamp(Vector4 clear) =>
+    [
+        (int)MathF.Round(Math.Clamp(clear.X, 0f, 1f) * 255f),
+        (int)MathF.Round(Math.Clamp(clear.Y, 0f, 1f) * 255f),
+        (int)MathF.Round(Math.Clamp(clear.Z, 0f, 1f) * 255f)
+    ];
 }

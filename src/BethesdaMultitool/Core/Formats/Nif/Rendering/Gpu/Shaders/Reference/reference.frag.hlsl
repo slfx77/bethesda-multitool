@@ -481,6 +481,14 @@ float4 SampleMaterialNormal(uint slot, float2 uv, float packedState)
     return textures[NonUniformResourceIndex(slot)].Sample(sNormalMap, uv);
 }
 
+// FO3/FNV SM3003 AnisoMap lookup (textures\effects\aniso.dds, Fallout3.exe fo3_decomp2.txt:1794-1797): the alpha at
+// float2(dot(N', L), dot(N', H)) (SM3003.pso:90, 92, 104, 111). The engine's address mode for its s4 is unread and the
+// coordinates are dot products in -1..1, so this samples with clamp (sClampUV, s6; DESIGN-2 OPEN 2).
+float SampleFalloutHairAniso(uint slot, float2 uv)
+{
+    return textures[NonUniformResourceIndex(slot)].Sample(sClampUV, uv).a;
+}
+
 float CalculateMaterialTextureLod(uint slot, float2 uv, float packedState)
 {
     uint addressing = (MaterialTextureFlags(packedState) >> 1u) & 3u;
@@ -840,6 +848,8 @@ float4 main(PSInput input) : SV_Target
     bool starfieldVertexMultiply = input.vTextureState.w == -6.0;
     bool starfieldMaterialLerp = starfieldConstantLerp || starfieldVertexLerp || starfieldConstantMultiply || starfieldVertexMultiply;
     bool originalSkyrimHair = input.vTextureState.w == -4.0;
+    // FO3/FNV hair (FalloutHairMaterialPolicy): -7 is SM3002, -8 is SM3003 with the AnisoMap lobe.
+    bool classicFalloutHair = input.vTextureState.w == -7.0 || input.vTextureState.w == -8.0;
     if (starfieldConstantLerp)
     {
         sample.rgb = lerp(sample.rgb, input.vEffectFalloff.rgb, input.vEffectFalloff.a);
@@ -890,7 +900,7 @@ float4 main(PSInput input) : SV_Target
                 float3(1.01171875, 0.99609375, 1.01171875);
         }
     }
-    else if (!originalSkyrimHair)
+    else if (!originalSkyrimHair && !classicFalloutHair)
     {
         sample.rgb *= input.vEffectTint.rgb;
     }
@@ -901,6 +911,17 @@ float4 main(PSInput input) : SV_Target
         // Vertex red/blue are not diffuse multipliers; coverage alpha and the independent
         // specular term below keep their original paths. Never substitute diffuse alpha for g.
         vertexRgb = lerp(1.0, input.vEffectTint.rgb, input.vVertexColor.g);
+    }
+
+    float3 hairTint = 1.0;
+    if (classicFalloutHair)
+    {
+        // SM3002.pso:152-154 and SM3003.pso:57-60: tint = 2 * (VC.g * (HairTint - 0.5) + 0.5), which is
+        // lerp(1, 2 * HairTint, VC.g); vEffectTint carries 2 * HCLR (white without an actor, HairTint 0.5 under
+        // DESIGN-2 OPEN 4). Only COLOR0.g is declared (SM3002.pso:12, SM3003.pso:14): red and blue are not
+        // multipliers. The albedo is lerp(Base, Layer, Layer.a) * tint (SM3002.pso:155-158, SM3003.pso:249-251).
+        hairTint = lerp(1.0, input.vEffectTint.rgb, input.vVertexColor.g);
+        vertexRgb = hairTint;
     }
 
     bool fnvActiveAdtBase = UsesFnvActiveAdtBaseLighting(input.vTextureState.z);
@@ -1000,8 +1021,10 @@ float4 main(PSInput input) : SV_Target
 #endif
 
     float3 normal = normalize(input.vWorldNormal);
-    // These Fallout material routes light the authored basis on either face of a two-sided triangle.
-    bool falloutAuthoredBasis = falloutStandard && (IsLighting30Material(input.vTextureState.z) || fnvActiveAdtBase);
+    // These Fallout material routes light the authored basis on either face of a two-sided triangle. The FO3/FNV hair
+    // programs declare no vFace (SM3002.pso:11-20, SM3003.pso:13-23); the tag stands outside the falloutStandard test
+    // because the actor viewer passes the generic fog code.
+    bool falloutAuthoredBasis = (falloutStandard && (IsLighting30Material(input.vTextureState.z) || fnvActiveAdtBase)) || classicFalloutHair;
     bool flipTangentBasis = input.vRenderState.x > 0.5 && !input.IsFrontFace && !falloutAuthoredBasis;
     // FO4-MATERIALS R7 (C25, DFPrePass PS 0x2): on a back face Fallout4.exe negates only the decoded tangent-space z,
     // so the geometric-normal row flips and T and B do not. The Fallout 4 route therefore keeps the geometric normal
@@ -1017,6 +1040,8 @@ float4 main(PSInput input) : SV_Target
     // SLS2047.pso — the engine's specular SLS variant). Captured here from the same sample the bump
     // uses; 0 ⇒ no specular (the default when there's no normal map, or for alpha-less BC5).
     float specMask = 0.0;
+    // FO3/FNV SM3003 tangent-space n = normalize(2 * (NormalMap.rgb - 0.5)) (SM3003.pso:68-72); flat without a map.
+    float3 falloutHairMapN = float3(0.0, 0.0, 1.0);
     // Classic FO3/FNV SLS environment mapping uses this alpha when no custom slot-5 mask exists.
     // The engine's default flat normal is opaque, so shapes without a sampled normal retain 1.
     float normalMapAlpha = 1.0;
@@ -1090,6 +1115,10 @@ float4 main(PSInput input) : SV_Target
         if (!originalSkyrimSkin && !modelSpaceNormal && !fallout4Lighting)
         {
             mapN.xy *= input.vRenderState.z;
+        }
+        if (classicFalloutHair)
+        {
+            falloutHairMapN = normalize(mapN);
         }
 
         // Only perturb when there's a usable tangent basis. SpeedTree bark carries a normal map but NO
@@ -1282,6 +1311,55 @@ float4 main(PSInput input) : SV_Target
         Fo4DirectionalLight(normal, uSunDirIntensity.xyz, fallout4View, uSunColorLighting.rgb * sunShadow,
             fallout4Albedo, fallout4S, fallout4Mask, input.vSpecular.z, input.vSpecular.w, fallout4Acc, fallout4Spec);
         lit = fallout4Albedo * (shade + fallout4Acc) + fallout4Spec;
+    }
+
+    // FO3/FNV hair sun specular, SM3003 (TextureState.w -8, demoted to -7 while the AnisoMap is not resident). It has
+    // no Blinn term and never reads NiMaterial glossiness (SM3003.pso:68-116, 247-253):
+    //   Ns = normalize(n * 0.5 + (0, 0, 1)) (|c6.xxxx| and |c6.yyzw| at 73, then 74-75, 77);
+    //   Nsh = normalize(Ns + (-0.05, 0, 0)) (c4.x at 76, then 78);
+    //   A(N') = AnisoMap(float2(dot(N', L), dot(N', H))).a;
+    //   sun = (tint * A(Nsh) + 0.7 * A(Ns)) * LightData[0] * max(L.z, 0) * ToggleNumLights.w (101-105, 107, 111-116;
+    //   0.7 is c4.z at 112);
+    //   the sum is scaled by VC.g and NormalMap.a * LightData[1].w at the end (247-248).
+    // The shadow is SM3015's lerp(1, ShadowMap, ShadowMask.x) on the sun term (SM3015.pso:89-91, 114). LightData[1].w
+    // is stood in by vSpecularLodFade and ToggleNumLights.w is 1 (DESIGN-2 OPEN 3); the world renderer fades a -8 draw
+    // although its vSpecular.w is 0 (TakesSpecularLodFade in FalloutHairMaterialPolicy), and the actor viewer passes 1.
+    // The point-light lobes, which take 0.15 * tint + 0.2 (SM3003.pso:57-60, c5 = (0.3, 0.2) on the half tint) on the
+    // shifted lobe (88-95), wait for a classic point-light specular (DESIGN-2 OPEN 6). The gate holds only per-draw
+    // values, and both AnisoMap lookups run for every pixel of the draw before any per-pixel test, as the listing
+    // samples unconditionally: a pixel without a usable tangent basis samples through a zero row and drops the result.
+    // The mask is applied at the end, and only a pixel that takes the term gets the per-sample ceiling, as in the sun
+    // specular block below. The tangent-space dot products are taken in world space with Ns and Nsh carried through
+    // the authored T, B, N without renormalizing.
+    if (input.vTextureState.w == -8.0 && uSunColorLighting.w >= 0.5 && input.vRenderState.y > 0.5 &&
+        input.vRenderState.w <= 0.5)
+    {
+        float hairTLenSq = dot(input.vTangent, input.vTangent);
+        float hairBLenSq = dot(input.vBitangent, input.vBitangent);
+        bool hairBasisUsable = hairTLenSq > 1e-6 && hairBLenSq > 1e-6;
+        float3x3 hairTbn = float3x3(
+            input.vTangent * rsqrt(max(hairTLenSq, 1e-6)),
+            input.vBitangent * rsqrt(max(hairBLenSq, 1e-6)),
+            normalize(input.vWorldNormal));
+        float3 hairSoftT = normalize(falloutHairMapN * 0.5 + float3(0.0, 0.0, 1.0));
+        float3 hairShiftT = normalize(hairSoftT + float3(-0.05, 0.0, 0.0));
+        float3 hairSoft = mul(hairSoftT, hairTbn);
+        float3 hairShift = mul(hairShiftT, hairTbn);
+        float3 hairL = uSunDirIntensity.xyz;
+        float3 hairV = normalize(uCameraPosFogPower.xyz - input.vWorldPos);
+        float3 hairH = normalize(hairV + hairL);
+        float hairShifted = SampleFalloutHairAniso(input.vTexIndices.w,
+            float2(dot(hairShift, hairL), dot(hairShift, hairH)));
+        float hairSoftened = SampleFalloutHairAniso(input.vTexIndices.w,
+            float2(dot(hairSoft, hairL), dot(hairSoft, hairH)));
+        if (hairBasisUsable && specMask > 0.0)
+        {
+            float3 hairLobes = (hairTint * hairShifted + 0.7 * hairSoftened) * uSunColorLighting.rgb *
+                max(dot(hairTbn[2], hairL), 0.0) * uSunDirIntensity.w;
+            lit += hairLobes * sunShadow * input.vSpecularLodFade * specMask * input.vVertexColor.g;
+            // The same per-sample ceiling as the sun specular block below.
+            lit = min(lit, 1.0);
+        }
     }
 
     // FNV sun specular — grounded in the engine's specular SLS pixel shader (SLS2047.pso):

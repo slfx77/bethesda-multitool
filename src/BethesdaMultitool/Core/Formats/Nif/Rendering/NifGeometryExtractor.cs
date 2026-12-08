@@ -1249,6 +1249,7 @@ internal static class NifGeometryExtractor
                 submesh.HasAuthoredOblivionOrdinaryInputs = submesh.AuthoredOblivionOrdinaryDiffusePath is not null;
                 submesh.HasAuthoredOblivionHairLayerInputs =
                     NifOblivionHairSourceReader.IsEligible(data, nif, shapeIndex);
+                submesh.FalloutHair = FalloutHairMaterialPolicy.Resolve(nif, shaderMetadata);
                 submesh.SpecularMapTexturePath = specularMapPath;
                 submesh.GradientMapTexturePath = gradientMapPath;
                 submesh.GradientMapV = gradientMapV;

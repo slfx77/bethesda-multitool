@@ -5787,7 +5787,8 @@ internal sealed partial class ReferenceRenderer12 : Abstractions.IReferenceRende
             new TexIndexQuad(
                 sub.ResolveDiffuseIndex(_animationClockSeconds, AnimationsEnabled, 0u), sub.Normal.BindlessIndex,
                 sub.ResolveAuxiliaryTextureIndex(0),
-                sub.GradientMap?.BindlessIndex ?? sub.Lighting30GlowMap?.BindlessIndex ?? 0),
+                sub.GradientMap?.BindlessIndex ?? sub.FalloutHairAniso?.BindlessIndex ??
+                sub.Lighting30GlowMap?.BindlessIndex ?? 0),
             instanceBase,
             UvOffsetU: WrapUv(sub.UvScrollVelocity.X, UvScrollClock),
             UvOffsetV: WrapUv(sub.UvScrollVelocity.Y, UvScrollClock),
@@ -5811,8 +5812,9 @@ internal sealed partial class ReferenceRenderer12 : Abstractions.IReferenceRende
                     batchState.UsesTallGrassWind,
                     batchState.GrassWaveMultiplier),
             SpecularLodBounds: new Vector4(sub.LocalBoundsCenter, sub.LocalBoundsRadius),
+            // The FO3/FNV SM3003 hair lobe (TextureState.w -8, Specular.w 0) takes the fade too (DESIGN-2 OPEN 3).
             SpecularLodParams: _classicSpecularLodProfile.ShaderParameters(
-                specularEligible: effectiveSpecular.W > 0f));
+                specularEligible: FalloutHairMaterialPolicy.TakesSpecularLodFade(effectiveSpecular, textureState)));
     }
 
     private Vector3 ResolveEffectTint(CachedSubmesh12 submesh, uint externalEmittanceFormId)
@@ -7956,13 +7958,14 @@ internal sealed partial class ReferenceRenderer12 : Abstractions.IReferenceRende
             draw.GrassWaveMultiplier);
         ref readonly var material = ref ResolveBlendedMaterial(in draw);
         var effectiveSpecular = material.Specular;
+        // The FO3/FNV SM3003 hair lobe (TextureState.w -8, Specular.w 0) takes the fade too (DESIGN-2 OPEN 3).
         var specularLodFade = ClassicSpecularLodFade.Compute(
             in _classicSpecularLodProfile,
             draw.Submesh.LocalBoundsCenter,
             draw.Submesh.LocalBoundsRadius,
             draw.World,
             _frameCameraPosition - _frameRenderOrigin,
-            specularEligible: effectiveSpecular.W > 0f);
+            specularEligible: FalloutHairMaterialPolicy.TakesSpecularLodFade(effectiveSpecular, material.TextureState));
         var textureState = material.TextureState;
         // FormID heatmap on the blended/billboard per-draw path — same w-lane channel as the
         // instanced copy pass. PhysicsLiteSeed carries the owning REFR's FormID on EVERY blended
@@ -8119,7 +8122,8 @@ internal sealed partial class ReferenceRenderer12 : Abstractions.IReferenceRende
                 WrapUv(draw.Submesh.UvScrollVelocity.Y, UvScrollClock)),
             NormalIndex = draw.Submesh.Normal.BindlessIndex,
             AuxiliaryIndex = draw.Submesh.ResolveAuxiliaryTextureIndex(0),
-            GradientIndex = draw.Submesh.GradientMap?.BindlessIndex ?? draw.Submesh.Lighting30GlowMap?.BindlessIndex ?? 0,
+            GradientIndex = draw.Submesh.GradientMap?.BindlessIndex ?? draw.Submesh.FalloutHairAniso?.BindlessIndex ??
+                            draw.Submesh.Lighting30GlowMap?.BindlessIndex ?? 0,
         };
     }
 

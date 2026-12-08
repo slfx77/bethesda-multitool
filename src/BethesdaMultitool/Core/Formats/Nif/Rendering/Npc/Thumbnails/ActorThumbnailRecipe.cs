@@ -20,14 +20,15 @@ internal readonly record struct ActorThumbnailRecipe
     internal const string CpuSpriteRenderer = "npc-browser-render-sprite/nif-sprite-cpu";
 
     /// <summary>Raised whenever the CPU tile's pixels change for the same inputs.</summary>
-    internal const int CpuSpriteRevision = 1;
+    /// <remarks>2: FO3/FNV hair and eyebrows layer their slot-2 LayerMap over the base (FalloutHairLayerBaker).</remarks>
+    internal const int CpuSpriteRevision = 2;
 
     /// <summary>The full-actor native viewer capture; never aliases the legacy CPU head-only tile.</summary>
     internal const string NativeFullActorRenderer = "npc-browser-actor-portrait/bethesda-viewer-native";
 
-    /// <summary>Equipped portrait including original Skyrim weapon rigs, templated clothing, ammunition and hidden sheathed staffs; HDR/Gamma-ACES with four samples.</summary>
-    /// <remarks>19: a Morrowind NPC is framed by its head and upper shoulders, as the later games are.</remarks>
-    internal const int NativeFullActorRevision = 19;
+    /// <summary>Equipped portrait including original Skyrim weapon rigs, templated clothing, ammunition and hidden sheathed staffs; the game's display transform with four samples.</summary>
+    /// <remarks>20: FO3/NV actors end with a plain clamp; hair and eyebrows use the engine hair programs.</remarks>
+    internal const int NativeFullActorRevision = 20;
 
     /// <summary>
     ///     The Actors tab's single-view default azimuth: its PNG export resolves views with this default

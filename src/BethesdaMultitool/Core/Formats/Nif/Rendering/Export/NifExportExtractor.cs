@@ -382,6 +382,7 @@ internal static class NifExportExtractor
             submesh.HasAuthoredOblivionOrdinaryInputs = submesh.AuthoredOblivionOrdinaryDiffusePath is not null;
             submesh.HasAuthoredOblivionHairLayerInputs =
                 NifOblivionHairSourceReader.IsEligible(data, nif, shapeIndex);
+            submesh.FalloutHair = FalloutHairMaterialPolicy.Resolve(nif, submesh.ShaderMetadata);
 
             var shapeWorldTransform = worldTransforms.TryGetValue(shapeIndex, out var shapeWorld)
                 ? shapeWorld

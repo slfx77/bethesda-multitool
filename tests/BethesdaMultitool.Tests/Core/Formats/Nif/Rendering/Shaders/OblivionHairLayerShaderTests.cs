@@ -82,8 +82,12 @@ public sealed class OblivionHairLayerShaderTests
         var state = SourceContract.Extract(cache, "    public Vector4 TextureState", "    public bool TexturesReady");
         Assert.Contains("return WithResidentHairLayer(_textureState);", state, StringComparison.Ordinal);
         SourceContract.AssertOrder(state, "_textureState = state;", "return WithResidentHairLayer(state);");
-        Assert.Contains("compatible && HasResidentOblivionHairLayer", state, StringComparison.Ordinal);
+        // The FO3/FNV hair LayerMap shares the TES4 layer's TexIndices.z arm and bit 19 (FalloutHairMaterialPolicy).
+        Assert.Contains("compatible && (HasResidentOblivionHairLayer || HasResidentFalloutHairLayer)", state,
+            StringComparison.Ordinal);
         Assert.Contains("OblivionHairLayer is not { IsReady: false }", cache, StringComparison.Ordinal);
+        Assert.Contains("FalloutHairLayer is not { IsReady: false }", cache, StringComparison.Ordinal);
+        Assert.Contains("FalloutHairAniso is not { IsReady: false }", cache, StringComparison.Ordinal);
         var renderer = ReadRenderingSource("D3D12/ReferenceRenderer12.cs");
         Assert.Equal(2, SourceContract.CountOccurrences(renderer, ".ResolveAuxiliaryTextureIndex(0)"));
         var viewer = ReadRenderingSource("D3D12/Viewer/BethesdaViewerStaticRenderer12.cs");

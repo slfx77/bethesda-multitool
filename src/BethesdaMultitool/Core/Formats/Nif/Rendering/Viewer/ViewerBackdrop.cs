@@ -5,8 +5,8 @@ namespace BethesdaMultitool.Core.Formats.Nif.Rendering.Viewer;
 /// <summary>
 ///     The Viewer background setting as stored: which of the three states, the chosen color and the chosen image. The
 ///     color and the image are kept while another state is chosen, so going back to them costs nothing. The live views
-///     read it through the two-argument <c>BethesdaViewerPresentationPolicy.ResolveSceneClearColor</c>; no tile,
-///     thumbnail or windowless capture reads it.
+///     read it through the <c>BethesdaViewerPresentationPolicy.ResolveSceneClearColor</c> that takes it (with the
+///     scene's canonical display transform); no tile, thumbnail or windowless capture reads it.
 /// </summary>
 /// <param name="Kind">The state.</param>
 /// <param name="Rgb">The chosen color, 0xRRGGBB display sRGB; the navy's until one is chosen.</param>

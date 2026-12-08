@@ -161,6 +161,7 @@ internal static class RenderableSubmeshCloner
             TintColor = renderState.TintColor,
             OriginalSkyrimSkin = renderState.OriginalSkyrimSkin,
             UsesClassicHairMaterial = renderState.UsesClassicHairMaterial,
+            FalloutHair = renderState.FalloutHair,
             HasAuthoredOblivionHairLayerInputs = geometry.HasAuthoredOblivionHairLayerInputs &&
                                                  renderState.HasAuthoredOblivionHairLayerInputs,
             OblivionHairLayerDiffusePath = renderState.OblivionHairLayerDiffusePath,

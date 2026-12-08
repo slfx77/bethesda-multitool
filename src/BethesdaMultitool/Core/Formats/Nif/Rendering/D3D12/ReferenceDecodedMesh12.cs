@@ -191,6 +191,14 @@ internal sealed record DecodedSubmesh12(
     bool UsesOblivionOrdinarySpecularPolicy = false,
     // Strict TES4 actor Hair only; positive resident LayerMap is sampled independently of BaseMap.
     string? OblivionHairLayerTexturePath = null,
+    // FO3/FNV hair permutation from the shape's own shader block (FalloutHairMaterialPolicy). The flag, not a texture
+    // path, marks the shape: it selects TextureState.w -7 (SM3002) or -8 (SM3003) and keeps the raw vertex colors so
+    // COLOR0.g reaches the shader. Null for every other submesh.
+    FalloutHairMaterial? FalloutHair = null,
+    // FO3/FNV hair slot-2 LayerMap; shares the TexIndices.z arm and bit 19 with the TES4 layer (the games are exclusive).
+    string? FalloutHairLayerTexturePath = null,
+    // textures\effects\aniso.dds for a SM3003 shape only (FalloutHair.Specular); carried in TexIndices.w.
+    string? FalloutHairAnisoTexturePath = null,
     // Actor-composed original TESV only; never cached as an ordinary archive mesh.
     OriginalSkyrimSkinMaterial? OriginalSkyrimSkin = null,
     // Authored type-6 tint for standalone/actor scenes; VC.g remains the shader's blend weight.

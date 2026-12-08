@@ -42,6 +42,10 @@ internal struct TriangleData
     public bool IsStarfieldVertexLerp;
     public float StarfieldVertexLerpA0, StarfieldVertexLerpA1, StarfieldVertexLerpA2;
 
+    // FO3/FNV hair (SM3002/SM3003) declares only COLOR0.g, as the tint weight (SM3002.pso:12, SM3003.pso:14), so
+    // vertex red and blue never multiply its color. Untinted, the engine tint is 1 (DESIGN-2 OPEN 4).
+    public bool IsFalloutHair;
+
     // Flat face normal shade (fallback when no vertex normals)
     public float FlatShade;
 

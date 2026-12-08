@@ -72,6 +72,19 @@ public sealed class BlendedStaticConstantsPolicyTests
     }
 
     /// <summary>
+    ///     The FO3/FNV SM3003 hair tag (-8) takes the specular fade with Specular.w 0, so its lanes follow the camera
+    ///     while the fade is enabled; SM3002 (-7, also a demoted -8) draws no lobe and stays eligible.
+    /// </summary>
+    [Fact]
+    public void FalloutHairAnisoLobeMakesLanesIneligibleOnlyWhenTheFadeIsEnabled()
+    {
+        Assert.False(BlendedStaticConstantsPolicy.AreLanesEligible(Lanes(textureW: -8f), true));
+        Assert.True(BlendedStaticConstantsPolicy.AreLanesEligible(Lanes(textureW: -8f), false));
+        Assert.True(BlendedStaticConstantsPolicy.AreLanesEligible(Lanes(textureW: -7f), true));
+        Assert.True(BlendedStaticConstantsPolicy.AreLanesEligible(Lanes(textureW: -1f), true));
+    }
+
+    /// <summary>
     ///     A set assigned at 5 against table generation 3 with 10 draws is a hint source only while the generation
     ///     and the count still match and the assignment in progress is 1 to kept assignments later.
     /// </summary>
@@ -109,9 +122,10 @@ public sealed class BlendedStaticConstantsPolicyTests
         }
     }
 
-    private static BlendedMaterialPass12.Material Lanes(float textureY = 0f, float specularW = 0f) => new()
+    private static BlendedMaterialPass12.Material Lanes(float textureY = 0f, float specularW = 0f,
+        float textureW = 0f) => new()
     {
-        TextureState = new Vector4(1f, textureY, 0f, 0f),
+        TextureState = new Vector4(1f, textureY, 0f, textureW),
         Specular = new Vector4(0.5f, 0.5f, 0.5f, specularW),
     };
 }

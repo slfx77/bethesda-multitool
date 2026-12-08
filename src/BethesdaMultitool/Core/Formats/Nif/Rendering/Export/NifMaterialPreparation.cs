@@ -35,6 +35,11 @@ internal static class NifMaterialPreparation
                              !string.IsNullOrWhiteSpace(submesh.DiffuseTexturePath)
             ? textureResolver.GetTexture(submesh.DiffuseTexturePath!)
             : null;
+        // FO3/FNV hair layers its slot-2 LayerMap over the base map before the tint, as SM3002 and SM3003 do:
+        // lerp(Base, Layer, Layer.a) * tint (SM3003.pso:249-251). The layer is identity, so two layers over one base
+        // never share a key.
+        var bakedFalloutHairLayer = diffuseTexture is not null ? submesh.FalloutHair?.LayerTexturePath : null;
+        diffuseTexture = FalloutHairLayerBaker.Bake(submesh, diffuseTexture, textureResolver);
         // Textured tint is baked into pixels while the later base-color factor becomes white.
         // Retain that input separately so different baked images cannot share the legacy path key.
         var bakedDiffuseTint = diffuseTexture is not null ? submesh.TintColor : null;
@@ -296,7 +301,8 @@ internal static class NifMaterialPreparation
             starfieldOrm.HasAmbientOcclusion,
             vertexLerpProjection,
             baseColor,
-            bakedDiffuseTint);
+            bakedDiffuseTint,
+            bakedFalloutHairLayer);
 
         if (materialCache.TryGetValue(key, out var material))
         {

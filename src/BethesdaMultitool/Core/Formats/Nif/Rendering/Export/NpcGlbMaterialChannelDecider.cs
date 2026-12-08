@@ -19,8 +19,10 @@ internal static class NpcGlbMaterialChannelDecider
         }
 
         // FO3/NV hair, eyebrows, and facial hair commonly use the third texture slot
-        // for highlight maps ("*_hl"), not self-illumination.
-        if (submesh.TintColor.HasValue ||
+        // for highlight maps ("*_hl"), not self-illumination. A FO3/FNV Hair-flagged shape's slot 2 is its
+        // LayerMap, baked into the base color (FalloutHairLayerBaker), as the GPU keeps Hair off the glow route.
+        if (submesh.FalloutHair is not null ||
+            submesh.TintColor.HasValue ||
             ContainsHairHint(submesh.ShapeName) ||
             ContainsHairHint(submesh.DiffuseTexturePath) ||
             ContainsHairHint(glowPath))

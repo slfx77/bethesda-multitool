@@ -18,7 +18,12 @@ public sealed class ActorThumbnailRecipeTests
         var legacy = ActorThumbnailRecipe.ActorsTabHead(96, 1.25);
 
         Assert.Equal("npc-browser-actor-portrait/bethesda-viewer-native", native.Renderer);
-        Assert.Equal(19, native.Revision);
+        Assert.Equal(20, native.Revision);
+        Assert.Equal(20, ActorThumbnailRecipe.NativeFullActorRevision);
+        // 20 (NPC-FACE-2 D5, raised by that package alone): FO3/NV actors end with a plain clamp; a revision-19 tile
+        // was drawn through GammaAces.
+        Assert.NotEqual(new ActorThumbnailRecipe(native.Renderer, 19, false, false, false,
+            native.Azimuth, native.Elevation, 96, 1.25, null), native);
         // 19: Morrowind NPCs are framed by head and shoulders; a revision-18 tile drew the whole standing figure.
         Assert.NotEqual(new ActorThumbnailRecipe(native.Renderer, 18, false, false, false,
             native.Azimuth, native.Elevation, 96, 1.25, null), native);
@@ -83,6 +88,10 @@ public sealed class ActorThumbnailRecipeTests
 
         Assert.Equal(ActorThumbnailRecipe.CpuSpriteRenderer, recipe.Renderer);
         Assert.Equal(ActorThumbnailRecipe.CpuSpriteRevision, recipe.Revision);
+        // 2: FO3/FNV hair and eyebrows layer their slot-2 LayerMap; a revision-1 tile drew the base map alone.
+        Assert.Equal(2, recipe.Revision);
+        Assert.NotEqual(new ActorThumbnailRecipe(recipe.Renderer, 1, true, false, false,
+            recipe.Azimuth, recipe.Elevation, 96, 1.25, null), recipe);
         Assert.True(recipe.HeadOnly);
         Assert.False(recipe.NoEquip);
         Assert.False(recipe.NoWeapon);

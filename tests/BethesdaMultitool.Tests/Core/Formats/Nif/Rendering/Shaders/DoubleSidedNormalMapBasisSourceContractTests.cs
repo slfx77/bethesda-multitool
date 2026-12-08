@@ -21,7 +21,7 @@ public sealed class DoubleSidedNormalMapBasisSourceContractTests
             "} else if (input.vTextureState.y > 1.5) {",
             "CalculateMaterialTextureLod(",
             "if (!PassAlphaTest(testAlpha, input.vAlphaState.x, input.vAlphaState.y)) discard;",
-            "bool falloutAuthoredBasis = falloutStandard && (IsLighting30Material(input.vTextureState.z) || fnvActiveAdtBase);",
+            "bool falloutAuthoredBasis = (falloutStandard && (IsLighting30Material(input.vTextureState.z) || fnvActiveAdtBase)) || classicFalloutHair;",
             "bool flipTangentBasis = input.vRenderState.x > 0.5 && !input.IsFrontFace && !falloutAuthoredBasis;",
             "if (flipTangentBasis && !fallout4Lighting) { normal = -normal; }",
             "if (flipTangentBasis) normal = -normal;",

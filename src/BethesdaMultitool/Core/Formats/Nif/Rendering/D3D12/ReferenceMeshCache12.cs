@@ -2588,6 +2588,13 @@ internal sealed class ReferenceMeshCache12 : IDisposable, ISubmissionParticipant
                                         !string.IsNullOrEmpty(sub.OblivionHairLayerTexturePath)
                     ? resources.AcquireTexture(() => ResolveTexture(sub.OblivionHairLayerTexturePath!))
                     : null;
+                // FO3/FNV hair LayerMap: the same named TexIndices.z arm and bit 19 (the games are exclusive). Unlike
+                // the TES4 layer, FalloutHairMaterialPolicy does not prove the other TexIndices.z lanes empty (a Hair
+                // shape may also author an environment mask or a parallax map), so the gate alone drops the layer.
+                var falloutHairLayer = hairLayerCompatible &&
+                                       !string.IsNullOrEmpty(sub.FalloutHairLayerTexturePath)
+                    ? resources.AcquireTexture(() => ResolveTexture(sub.FalloutHairLayerTexturePath!))
+                    : null;
                 var gradientMap = !string.IsNullOrEmpty(sub.GradientMapTexturePath)
                     ? resources.AcquireTexture(() => ResolveTexture(sub.GradientMapTexturePath!))
                     : null;
@@ -2597,6 +2604,12 @@ internal sealed class ReferenceMeshCache12 : IDisposable, ISubmissionParticipant
                 var lighting30GlowMap = sub.IsLighting30 && gradientMap is null &&
                                         !string.IsNullOrEmpty(sub.Lighting30GlowMapTexturePath)
                     ? resources.AcquireTexture(() => ResolveTexture(sub.Lighting30GlowMapTexturePath!))
+                    : null;
+                // FO3/FNV SM3003 AnisoMap in TexIndices.w. Hair never takes the glow route
+                // (NifLighting30EmissionPolicy) and gradient maps are FO4/FO76 only, so the three are exclusive.
+                var falloutHairAniso = gradientMap is null && lighting30GlowMap is null &&
+                                       !string.IsNullOrEmpty(sub.FalloutHairAnisoTexturePath)
+                    ? resources.AcquireTexture(() => ResolveTexture(sub.FalloutHairAnisoTexturePath!))
                     : null;
                 var hasBgsmEmission = sub.BgsmEmissionColor.X > 0f ||
                                       sub.BgsmEmissionColor.Y > 0f ||
@@ -2691,6 +2704,9 @@ internal sealed class ReferenceMeshCache12 : IDisposable, ISubmissionParticipant
                     OriginalSkyrimFacegenDetail = originalSkyrimFacegenDetail,
                     OriginalSkyrimFacegenTint = originalSkyrimFacegenTint,
                     OblivionHairLayer = oblivionHairLayer,
+                    FalloutHair = sub.FalloutHair,
+                    FalloutHairLayer = falloutHairLayer,
+                    FalloutHairAniso = falloutHairAniso,
                     GradientMap = gradientMap,
                     Lighting30GlowMap = lighting30GlowMap,
                     BgsmGlowMap = bgsmGlowMap,

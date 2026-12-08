@@ -54,6 +54,37 @@ public sealed class NifSpecularPolicyTests
         Assert.False(NifSpecularPolicy.IsEnabled(submesh));
     }
 
+    /// <summary>
+    ///     A FO3/FNV eyebrow draws SM3003, whose only specular is the AnisoMap lobe (SM3003.pso:68-116, 247-253): no
+    ///     pow(N.H, gloss) Blinn term, so the generic white specular stays off whatever its glossiness (DESIGN-2 B4, B5).
+    /// </summary>
+    [Fact]
+    public void FalloutEyebrow_HairFlagClosesTheGenericBlinnTerm()
+    {
+        var eyebrow = FalloutHairTestData.Eyebrow(specularColor: (1f, 1f, 1f));
+
+        Assert.True(Assert.NotNull(eyebrow.FalloutHair).Specular);
+        Assert.Equal(38f, eyebrow.MaterialGlossiness);
+        Assert.False(NifSpecularPolicy.IsEnabled(eyebrow));
+    }
+
+    /// <summary>Near misses: Hair cleared keeps the PP specular; BsVersion 83 never resolves FalloutHair.</summary>
+    [Fact]
+    public void FalloutEyebrow_NearMissesKeepTheirExistingSpecular()
+    {
+        var ordinary = FalloutHairTestData.Eyebrow(FalloutHairTestData.NonHairShaderFlags);
+        Assert.Null(ordinary.FalloutHair);
+        Assert.True(NifSpecularPolicy.IsEnabled(ordinary));
+
+        var later = FalloutHairTestData.Eyebrow(bsVersion: 83);
+        Assert.Null(later.FalloutHair);
+
+        // The TES4 hair of ClassicHairMaterial_DoesNotPromoteNiMaterialGlossIntoWhiteSpecular stays off as today.
+        var oblivion = OblivionHairLayerTestData.Create();
+        Assert.Null(oblivion.FalloutHair);
+        Assert.False(NifSpecularPolicy.IsEnabled(oblivion));
+    }
+
     [Fact]
     public void ShaderAuthoredHairTint_RetainsExplicitSpecularPermutation()
     {

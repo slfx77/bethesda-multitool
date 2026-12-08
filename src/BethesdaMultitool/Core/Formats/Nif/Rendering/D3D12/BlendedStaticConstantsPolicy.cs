@@ -1,3 +1,4 @@
+using BethesdaMultitool.Core.Formats.Nif.Rendering.Materials;
 using BethesdaMultitool.Core.Games;
 
 namespace BethesdaMultitool.Core.Formats.Nif.Rendering.D3D12;
@@ -35,10 +36,13 @@ internal static class BlendedStaticConstantsPolicy
     /// <summary>
     /// Lanes are eligible when the shader reads no camera-dependent input for them: the camera basis is read
     /// only when TextureState.y is above 0.5, and the specular fade depends on the camera when it is enabled
-    /// and Specular.w is positive. A NaN in either lane counts as camera-dependent.
+    /// and Specular.w is positive or TextureState.w is the FO3/FNV SM3003 hair tag, whose AnisoMap lobe takes the
+    /// fade with Specular.w 0 (FalloutHairMaterialPolicy.TakesSpecularLodFade). A NaN in either lane counts as
+    /// camera-dependent.
     /// </summary>
     internal static bool AreLanesEligible(in BlendedMaterialPass12.Material lanes, bool specularLodFadeEnabled) =>
-        lanes.TextureState.Y <= 0.5f && !(specularLodFadeEnabled && !(lanes.Specular.W <= 0f));
+        lanes.TextureState.Y <= 0.5f && !(specularLodFadeEnabled &&
+            (!(lanes.Specular.W <= 0f) || lanes.TextureState.W == FalloutHairMaterialPolicy.SpecularTextureState));
 
     /// <summary>
     /// Whether the assignment in progress may copy slots and material entries from a set assigned earlier. The

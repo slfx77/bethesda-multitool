@@ -3,6 +3,7 @@ using System.Globalization;
 using BethesdaMultitool.Core.AssetBrowse;
 using BethesdaMultitool.Core.Formats.Nif.Rendering.Gpu.D3D12;
 using BethesdaMultitool.Core.Formats.Nif.Rendering.Viewer;
+using BethesdaMultitool.Core.Games;
 using Xunit;
 
 namespace BethesdaMultitool.Tests.Core.Formats.Nif.Rendering.Viewer;
@@ -55,8 +56,8 @@ public sealed class StatedBackdropTests
     }
 
     /// <summary>
-    ///     The backdrop is admitted only under the default GammaAces settings, the ones every model capture target
-    ///     starts with; a tonemap mode, exposure or bloom override declines it, since the gray would then not show as
+    ///     A model's backdrop is admitted only under its canonical GammaAces settings, the ones a model capture target
+    ///     is set to; a tonemap mode, exposure or bloom override declines it, since the gray would then not show as
     ///     128. Near miss: admitting any LegacyClamp or GammaAces mode would print "shown as 128 of 255" under
     ///     FALLOUT_VIEWER_TONEMAP=off or FALLOUT_VIEWER_EXPOSURE. With no tonemap pass (FALLOUT_VIEWER_HDR=0, the
     ///     settings unchanged) it is declined too: the clear then shows as 108. Near miss: a predicate that looks at
@@ -66,13 +67,41 @@ public sealed class StatedBackdropTests
     public void BackdropIsAdmittedOnlyUnderTheDefaultTransform()
     {
         var defaults = GpuTonemapSettings.GammaAcesDefaults;
-        Assert.True(BethesdaViewerPresentationPolicy.AdmitsStatedBackdrop(defaults, true));
+        Assert.True(BethesdaViewerPresentationPolicy.AdmitsStatedBackdrop(defaults, defaults, true));
         Assert.False(BethesdaViewerPresentationPolicy.AdmitsStatedBackdrop(
-            defaults with { Mode = GpuTonemapMode.LegacyClamp }, true));
-        Assert.False(BethesdaViewerPresentationPolicy.AdmitsStatedBackdrop(defaults with { Exposure = 2f }, true));
+            defaults with { Mode = GpuTonemapMode.LegacyClamp }, defaults, true));
         Assert.False(BethesdaViewerPresentationPolicy.AdmitsStatedBackdrop(
-            defaults with { BloomEnabled = !defaults.BloomEnabled }, true));
-        Assert.False(BethesdaViewerPresentationPolicy.AdmitsStatedBackdrop(defaults, tonemapPassOn: false));
+            defaults with { Exposure = 2f }, defaults, true));
+        Assert.False(BethesdaViewerPresentationPolicy.AdmitsStatedBackdrop(
+            defaults with { BloomEnabled = !defaults.BloomEnabled }, defaults, true));
+        Assert.False(BethesdaViewerPresentationPolicy.AdmitsStatedBackdrop(defaults, defaults, tonemapPassOn: false));
+    }
+
+    /// <summary>
+    ///     NPC-FACE-2 test (e): the backdrop follows the scene's canonical display transform. Under the plain clamp of
+    ///     a Fallout 3 actor the gray's scene value is 128 / 255, which the clamp shows as 128, and those settings
+    ///     admit it; under GammaAces it stays 0.425. Settings that differ from the canonical decline in both directions
+    ///     (catches a test of the mode against a fixed value instead of the canonical), and so does a missing tonemap
+    ///     pass. Near miss: the GammaAces gray under the clamp would show as round(0.425 x 255) = 108.
+    /// </summary>
+    [Fact]
+    public void TheBackdropFollowsTheCanonicalTransform()
+    {
+        var clamp = BethesdaViewerDisplayTransformPolicy.Canonical(BethesdaGame.Fallout3,
+            BethesdaViewerScenePurpose.NpcAppearance);
+        var aces = GpuTonemapSettings.GammaAcesDefaults;
+        Assert.Equal(GpuTonemapMode.LegacyClamp, clamp.Mode);
+
+        var clampGray = BethesdaViewerDisplayTransformPolicy.StatedBackdropSceneValue(clamp);
+        Assert.Equal(128f / 255f, clampGray);
+        Assert.Equal(128, (int)MathF.Round(clampGray * 255f));
+        Assert.True(BethesdaViewerPresentationPolicy.AdmitsStatedBackdrop(clamp, clamp, true));
+        Assert.Equal(0.425f, BethesdaViewerDisplayTransformPolicy.StatedBackdropSceneValue(aces));
+        Assert.Equal(108, (int)MathF.Round(0.425f * 255f));
+
+        Assert.False(BethesdaViewerPresentationPolicy.AdmitsStatedBackdrop(aces, clamp, true));
+        Assert.False(BethesdaViewerPresentationPolicy.AdmitsStatedBackdrop(clamp, aces, true));
+        Assert.False(BethesdaViewerPresentationPolicy.AdmitsStatedBackdrop(clamp, clamp, tonemapPassOn: false));
     }
 
     private static double Display(double scene) => BethesdaViewerPreviewLightPolicyTests.Display(scene);

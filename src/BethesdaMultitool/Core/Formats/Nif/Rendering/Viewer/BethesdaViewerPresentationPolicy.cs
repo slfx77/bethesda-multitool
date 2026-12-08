@@ -37,30 +37,53 @@ internal static class BethesdaViewerPresentationPolicy
     ///     The viewer's navy: the scene-clear input that GammaAces maps to the compatibility WebView's
     ///     <c>#1a1a2e</c> display background (App/Assets/npc-viewer.html), shown as 26, 26, 46 of 255. The native
     ///     scene target is HDR and is tonemapped before presentation, so clearing it directly to 26/255, 26/255,
-    ///     46/255 would make the final backdrop too dark. The live viewer only: no capture or tile reads it.
+    ///     46/255 would make the final backdrop too dark under GammaAces. Under the plain clamp of a Fallout 3 or New
+    ///     Vegas actor the navy is #1A1A2E / 255 instead (the frame clear with the Viewer background setting). The
+    ///     live viewer only: no capture or tile reads it.
     /// </summary>
     internal static readonly Vector4 NavySceneClearColor =
         new(0.14683776f, 0.14683776f, 0.21248831f, 1f);
 
     /// <summary>
-    ///     Scene value of the stated model-tile backdrop: GammaAces displays it as 128 of 255 (127.9). A model
-    ///     that adds to or multiplies what lies behind it is captured over it, opaque, with the live blend
-    ///     pipelines.
+    ///     Scene value of the stated model-tile backdrop under GammaAces, which displays it as 128 of 255 (127.9); the
+    ///     value a capture clears to follows its scene's canonical transform
+    ///     (<see cref="BethesdaViewerDisplayTransformPolicy.StatedBackdropSceneValue" />). A model that adds to or
+    ///     multiplies what lies behind it is captured over it, opaque, with the live blend pipelines.
     /// </summary>
     internal const float StatedBackdropSceneGray = 0.425f;
 
     /// <summary>
-    ///     Whether a capture's display transform shows <see cref="StatedBackdropSceneGray" /> as 128 of 255: exactly
-    ///     the GammaAces defaults every model capture target starts with. Under any FALLOUT_VIEWER_* tonemap override
-    ///     or FALLOUT_VIEWER_HDR=0 (no tonemap pass) the backdrop mode is declined and the model keeps its refusal.
+    ///     Whether a capture's display transform shows the stated backdrop's scene value
+    ///     (<see cref="BethesdaViewerDisplayTransformPolicy.StatedBackdropSceneValue" />) as 128 of 255: exactly the
+    ///     scene's canonical transform (GammaAces for a model, the plain clamp for a Fallout 3 or New Vegas actor). A
+    ///     FALLOUT_VIEWER_* tonemap, exposure or bloom override that changes the settings, or FALLOUT_VIEWER_HDR=0 (no
+    ///     tonemap pass), declines the backdrop mode and the model keeps its refusal. An override that leaves the
+    ///     settings equal to the canonical (FALLOUT_VIEWER_TONEMAP=off on a Fallout 3 or New Vegas actor) changes
+    ///     nothing and is admitted.
     /// </summary>
-    /// <param name="settings">The capture target's tonemap settings.</param>
+    /// <param name="settings">The capture target's tonemap settings, the resolved transform.</param>
+    /// <param name="canonical">
+    ///     The scene's canonical transform (<see cref="BethesdaViewerDisplayTransformPolicy.Canonical" />).
+    /// </param>
     /// <param name="tonemapPassOn">
     ///     Whether the scene target is the HDR float format, so the tonemap pass runs (false under
-    ///     FALLOUT_VIEWER_HDR=0, where the clear is shown as round(0.425 x 255) = 108, not 128).
+    ///     FALLOUT_VIEWER_HDR=0, where the GammaAces clear is shown as round(0.425 x 255) = 108, not 128).
     /// </param>
-    internal static bool AdmitsStatedBackdrop(GpuTonemapSettings settings, bool tonemapPassOn) =>
-        tonemapPassOn && settings == GpuTonemapSettings.GammaAcesDefaults;
+    internal static bool AdmitsStatedBackdrop(GpuTonemapSettings settings, GpuTonemapSettings canonical,
+        bool tonemapPassOn) =>
+        tonemapPassOn && settings == canonical;
+
+    /// <summary>
+    ///     Whether the viewer's backdrop values (the navy, a chosen color, the picture's texels) are authored through
+    ///     the inverse of GammaAces for <paramref name="canonical" />: every transform but the plain clamp, as all were
+    ///     before the ruling of December 8, 2026 (<see cref="BethesdaViewerDisplayTransformPolicy.Canonical" /> gives
+    ///     only these two). The plain clamp (tonemap.frag.hlsl mode 0, saturate(hdr.rgb) with no exposure) shows a
+    ///     scene value from 0 to 1 as itself, so under it a display byte's scene value is the byte over 255.
+    /// </summary>
+    /// <param name="canonical">The scene's canonical transform, never the resolved one.</param>
+    /// <returns>True for GammaAces; false for the plain clamp.</returns>
+    internal static bool InvertsGammaAces(GpuTonemapSettings canonical) =>
+        canonical.Mode != GpuTonemapMode.LegacyClamp;
 
     /// <summary>
     ///     The live viewer's frame clear. A raw NIF (Model Tools > Viewer and the Explore > Assets preview), one
@@ -90,12 +113,20 @@ internal static class BethesdaViewerPresentationPolicy
     ///     The LIVE viewer's frame clear with the person's Viewer background: for a purpose that takes it, the chosen
     ///     color's scene value (<see cref="SceneClearForDisplayColor" />) for the color kind, else the navy (the image
     ///     kind is drawn over this clear by the background pass); every other purpose keeps the neutral near-black.
+    ///     The values follow the scene's canonical display transform, never the resolved one, so a game whose
+    ///     canonical is GammaAces keeps exactly these values under any FALLOUT_VIEWER_TONEMAP override: under GammaAces
+    ///     the navy is <see cref="NavySceneClearColor" />; under the plain clamp of a Fallout 3 or New Vegas actor it
+    ///     is #1A1A2E / 255, which the clamp shows as 26, 26, 46 as GammaAces shows the constant.
     ///     Read by the live panel's frame only: no tile, thumbnail or windowless capture calls it.
     /// </summary>
     /// <param name="purpose">The scene's purpose.</param>
     /// <param name="backdrop">The setting the live views use (<see cref="ViewerBackdrop.ForEnvironment" />).</param>
+    /// <param name="canonical">
+    ///     The scene's canonical transform (<see cref="BethesdaViewerDisplayTransformPolicy.Canonical" />).
+    /// </param>
     /// <returns>The scene clear, alpha 1.</returns>
-    internal static Vector4 ResolveSceneClearColor(BethesdaViewerScenePurpose purpose, ViewerBackdrop backdrop)
+    internal static Vector4 ResolveSceneClearColor(BethesdaViewerScenePurpose purpose, ViewerBackdrop backdrop,
+        GpuTonemapSettings canonical)
     {
         ArgumentNullException.ThrowIfNull(backdrop);
         if (!TakesViewerBackdrop(purpose))
@@ -103,24 +134,34 @@ internal static class BethesdaViewerPresentationPolicy
             return NeutralSceneClearColor;
         }
 
-        return backdrop.Kind == ViewerBackdropKind.Color
-            ? SceneClearForDisplayColor(backdrop.Rgb)
-            : NavySceneClearColor;
+        if (backdrop.Kind == ViewerBackdropKind.Color)
+        {
+            return SceneClearForDisplayColor(backdrop.Rgb, canonical);
+        }
+
+        return InvertsGammaAces(canonical)
+            ? NavySceneClearColor
+            : SceneClearForDisplayColor(ViewerBackdrop.NavyRgb, canonical);
     }
 
     /// <summary>
-    ///     The scene clear GammaAces shows as the display color <paramref name="rgb" /> (0xRRGGBB, sRGB): each channel
-    ///     through <see cref="InverseGammaAces" />. For #1A1A2E it is <see cref="NavySceneClearColor" /> to five
-    ///     decimals, the way that constant was made.
+    ///     The scene clear that <paramref name="canonical" /> shows as the display color <paramref name="rgb" />
+    ///     (0xRRGGBB, sRGB). Under GammaAces each channel goes through <see cref="InverseGammaAces" />: for #1A1A2E it
+    ///     is <see cref="NavySceneClearColor" /> to five decimals, the way that constant was made. Under the plain
+    ///     clamp each channel is its byte over 255 (<see cref="InvertsGammaAces" />).
     /// </summary>
     /// <param name="rgb">The display color.</param>
+    /// <param name="canonical">The scene's canonical transform, never the resolved one.</param>
     /// <returns>The scene clear, alpha 1.</returns>
-    internal static Vector4 SceneClearForDisplayColor(uint rgb) =>
-        new(
-            InverseGammaAces(((rgb >> 16) & 0xFFu) / 255f),
-            InverseGammaAces(((rgb >> 8) & 0xFFu) / 255f),
-            InverseGammaAces((rgb & 0xFFu) / 255f),
-            1f);
+    internal static Vector4 SceneClearForDisplayColor(uint rgb, GpuTonemapSettings canonical)
+    {
+        var red = ((rgb >> 16) & 0xFFu) / 255f;
+        var green = ((rgb >> 8) & 0xFFu) / 255f;
+        var blue = (rgb & 0xFFu) / 255f;
+        return InvertsGammaAces(canonical)
+            ? new Vector4(InverseGammaAces(red), InverseGammaAces(green), InverseGammaAces(blue), 1f)
+            : new Vector4(red, green, blue, 1f);
+    }
 
     /// <summary>
     ///     The inverse of the viewer's GammaAces display transform for one channel: the display value is decoded with

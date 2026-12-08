@@ -36,6 +36,14 @@ internal static class NifSpecularPolicy
             return false;
         }
 
+        // FO3/FNV hair (SM3002 and SM3003, DESIGN-2 B4 and B5) has no pow(N.H, gloss) Blinn term anywhere and never
+        // reads NiMaterial glossiness: SM3002 draws no specular at all, and SM3003's highlight is the two-lobe
+        // AnisoMap term the reference shader draws under its own TextureState tag (FalloutHairMaterialPolicy).
+        if (sub.FalloutHair is not null)
+        {
+            return false;
+        }
+
         // FO3/FNV's specular SLS permutation is selected by BSShaderFlags.Specular. Its pixel
         // shader scales the highlight by NormalMap.a and the LIGHT color; it does not multiply by
         // NiMaterialProperty.SpecularColor. Retail assets consequently author black material
