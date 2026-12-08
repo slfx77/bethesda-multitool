@@ -11,6 +11,7 @@ using D12 = Vortice.Direct3D12;
 
 namespace BethesdaMultitool.Tests.Core.Formats.Nif.Rendering.Gpu;
 
+[Collection(CpuSpriteRendererStateGroup.Name)]
 public sealed class NifAlphaCompositionTests
 {
     private const string BackTexturePath = @"textures\tests\back.dds";

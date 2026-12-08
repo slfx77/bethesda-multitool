@@ -15,6 +15,7 @@ namespace BethesdaMultitool.Tests.Core.Formats.Nif.Rendering.Rasterization;
 ///     is declared; the untinted tint is 1, OPEN 4). Retail hair specular is black (B9), so these use a synthetic
 ///     eyebrow whose NiMaterial specular is white.
 /// </summary>
+[Collection(CpuSpriteRendererStateGroup.Name)]
 public sealed class FalloutHairCpuSpriteTests
 {
     // Vertex normals along the sprite's fixed half vector put N.H at 1 over the whole triangle.

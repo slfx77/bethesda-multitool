@@ -173,6 +173,37 @@ public sealed class FalloutHairExportTests
         Assert.Equal(new byte[] { 50, 120, 140, 255, 50, 120, 140, 255 }, Pixels(prepared.BaseColorImage!.Png));
     }
 
+    /// <summary>
+    ///     HAIRLINE: a blended hair-program shape (retail hair alpha 0x12ED: blend 6/7, GREATER 0) over a mostly binary
+    ///     base left alpha to coverage for the engine's blend in the viewer. Both writers carry what they carried
+    ///     for coverage: the prepared material, the scene model the .blend writer reads and the GLB writer's material are
+    ///     BLEND and single sided, with no MASK cutoff.
+    /// </summary>
+    [Fact]
+    public void BlendedHair_KeepsBlendInBothWriters()
+    {
+        using var resolver = Resolver(FalloutHairTestData.Diffuse, FalloutHairTestData.Layer);
+        var hair = FalloutHairTestData.Eyebrow();
+        hair.HasAlphaBlend = true;
+        hair.HasAlphaTest = true;
+        hair.AlphaTestThreshold = 0;
+        hair.AlphaTestFunction = 4;
+        hair.SrcBlendMode = 6;
+        hair.DstBlendMode = 7;
+        Assert.NotNull(hair.FalloutHair);
+
+        var packed = NpcGlbAlphaTexturePacker.Prepare(hair,
+            Assert.IsType<DecodedTexture>(resolver.GetTexture(FalloutHairTestData.Diffuse)));
+        Assert.Equal(NifAlphaRenderMode.Blend, packed.RenderMode);
+        Assert.Equal(SceneAlphaMode.Blend, Prepare(hair, resolver).AlphaMode);
+
+        var scene = Scene(hair);
+        Assert.Equal(SceneAlphaMode.Blend, Assert.Single(Adapt(scene, resolver).Materials).AlphaMode);
+        var native = Assert.Single(Native(scene, resolver).LogicalMaterials);
+        Assert.Equal(AlphaMode.BLEND, native.Alpha);
+        Assert.False(native.DoubleSided);
+    }
+
     private static RenderableSubmesh TintedEyebrow(string layer = FalloutHairTestData.Layer)
     {
         var eyebrow = FalloutHairTestData.Eyebrow(layer: layer);

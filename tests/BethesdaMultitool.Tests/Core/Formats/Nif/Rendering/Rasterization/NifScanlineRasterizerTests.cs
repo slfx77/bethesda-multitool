@@ -7,6 +7,7 @@ using Xunit;
 
 namespace BethesdaMultitool.Tests.Core.Formats.Nif.Rendering.Rasterization;
 
+[Collection(CpuSpriteRendererStateGroup.Name)]
 public sealed class NifScanlineRasterizerTests
 {
     [Fact]

@@ -46,6 +46,10 @@ internal struct TriangleData
     // vertex red and blue never multiply its color. Untinted, the engine tint is 1 (DESIGN-2 OPEN 4).
     public bool IsFalloutHair;
 
+    // A blend that also writes depth where its alpha test passes: tested FO3/FNV hair (FalloutHairAlphaPolicy.WritesDepth),
+    // which the game draws with z-write on, so a later layer behind a strand fails the depth test there.
+    public bool BlendWritesDepth;
+
     // Flat face normal shade (fallback when no vertex normals)
     public float FlatShade;
 

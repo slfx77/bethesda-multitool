@@ -528,6 +528,9 @@ internal static class NifSpriteRenderer
                     ClampTextureV = submesh.ClampTextureV,
                     IsStarfieldVertexLerp = submesh.StarfieldMaterialColor.IsVertexLerp,
                     IsFalloutHair = submesh.FalloutHair is not null,
+                    BlendWritesDepth = alphaState.RenderMode == NifAlphaRenderMode.Blend &&
+                                       FalloutHairAlphaPolicy.WritesDepth(submesh.FalloutHair, alphaState.HasAlphaBlend,
+                                           alphaState.HasAlphaTest),
                     // Constant sampling remains valid even if the shape has no UV stream.
                     Texture = usesFallout4Default ? texture : null
                 };

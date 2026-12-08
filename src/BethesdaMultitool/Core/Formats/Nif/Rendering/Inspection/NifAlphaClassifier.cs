@@ -80,13 +80,17 @@ internal static class NifAlphaClassifier
         const int depthWriteCutoutMinThreshold = 32;
         var cutsLikeAFoliageCard = alphaTestThreshold >= depthWriteCutoutMinThreshold ||
                                    diffuseTexture?.HasCutoutAlpha() == true;
-        var depthWritingBlend = hasAlphaBlend && hasAlphaTest && !isHair && cutsLikeAFoliageCard;
+        // FO3/FNV hair programs are not a heuristic case: a hair-program blend with an authored test writes depth in
+        // the engine's color pass and its test keeps alpha-0 texels out of the depth buffer (FalloutHairAlphaPolicy).
+        var falloutHairWritesDepth = FalloutHairAlphaPolicy.WritesDepth(submesh.FalloutHair, hasAlphaBlend, hasAlphaTest);
+        var depthWritingBlend = (hasAlphaBlend && hasAlphaTest && !isHair && cutsLikeAFoliageCard) ||
+                                falloutHairWritesDepth;
 
         // ENGINE z-write rule (decompile-proven, memory fnv_alpha_zwrite_order_re_2026_08_04):
         // z-write is ambient-ON; the ONLY off-switches are decals (Shader Flags bits 26/27 —
         // already folded into submesh.IsDecal alongside the BGSM decal byte), hair (bit 18 with
-        // blend; the engine's ShadowLight tech-6/8 pass also drops color-write, a multi-pass
-        // detail we approximate), and BSShaderNoLighting honoring Shader Flags 2 bit 0 "zbuffer
+        // blend, which the 2026-12-08 read places in the constant-alpha render mode only; see the
+        // hair term below), and BSShaderNoLighting honoring Shader Flags 2 bit 0 "zbuffer
         // write" — CLEAR means OFF (alpha_zwrite3_decompiled.txt:383-391; FXMistLow01Long's
         // SmokeWispsTile sheet authors exactly flags2=0x0). Lit geometry IGNORES the flag pair,
         // so an ordinary blended LIT shape KEEPS z-write — that resolves WhiteHorseNettle.
@@ -109,9 +113,14 @@ internal static class NifAlphaClassifier
         if (submesh.ShaderMetadata is { ShaderFlags: { } shaderFlags, ShaderFlags2: { } shaderFlags2 } metadata)
         {
             var isNoLighting = metadata.PropertyType == "BSShaderNoLightingProperty";
+            // The hair term reads the engine's z-write-off sites for blends, ShadowLightShader techniques 6 and 8 (hair
+            // and blend) and Lighting30Shader techniques 395 to 398 (blend). Both exist only in the constant-alpha render
+            // mode (GetRenderPasses render mode 8, BSSM_RENDER_CONSTALPHA), so a FO3/FNV hair-program blend with a test
+            // keeps z-write in its color pass (FalloutHairAlphaPolicy.WritesDepth). The term stays for every other
+            // blended shape with bit 18.
             engineZWriteOff =
                 submesh.IsDecal ||
-                (hasAlphaBlend && (shaderFlags & 0x40000) != 0) ||
+                (hasAlphaBlend && (shaderFlags & 0x40000) != 0 && !falloutHairWritesDepth) ||
                 (isNoLighting && (shaderFlags2 & 1) == 0) ||
                 // ⚠ VIEWER SAFETY RESTRICTION (not the engine's rule). Our depth-writing blend PSO
                 // has no alpha clip of its own: the discard is the ALPHA TEST, and
@@ -139,12 +148,17 @@ internal static class NifAlphaClassifier
 
         // Original TESV's BSBatchRenderer disables coverage for untested batches (0/2), including
         // authored blend-only hairlines and brows. Their stored cutout threshold is inactive.
-        // Keep the existing coverage policy for other profiles and alpha-tested hair.
+        // The FO3/FNV hair programs (SM3002/SM3003) draw their authored blend with their authored test
+        // (FalloutHairAlphaPolicy: a tested hair blend writes depth, an untested eyebrow does not); coverage
+        // ramped their alpha-0 hairline texels to half coverage. Keep the existing coverage policy for other
+        // profiles and alpha-tested hair.
         var originalSkyrimBlendOnly = submesh.ShaderMetadata?.OriginalSkyrimLighting is not null &&
                                       hasAlphaBlend && !hasAlphaTest;
+        var falloutHairEngineBlend = FalloutHairAlphaPolicy.TakesEngineBlend(submesh.FalloutHair, hasAlphaBlend);
         var renderMode = (hasAlphaBlend, hasAlphaTest) switch
         {
-            (true, _) when isHair && !originalSkyrimBlendOnly => NifAlphaRenderMode.AlphaToCoverage,
+            (true, _) when isHair && !originalSkyrimBlendOnly && !falloutHairEngineBlend =>
+                NifAlphaRenderMode.AlphaToCoverage,
             (true, _) => NifAlphaRenderMode.Blend,
             (_, true) => NifAlphaRenderMode.Cutout,
             _ => NifAlphaRenderMode.Opaque
@@ -186,7 +200,8 @@ internal static class NifAlphaClassifier
     ///     name or diffuse texture file name). Parent folders do not classify a material: Bethesda
     ///     also stores ordinary alpha-blended glasses in Characters/Hair. This identifies candidates
     ///     for the existing coverage policy; the source profile and authored alpha state still determine
-    ///     the render mode. Original Skyrim blend-only hairlines retain ordinary blending.
+    ///     the render mode. Original Skyrim blend-only hairlines and FO3/FNV hair-program blends retain
+    ///     ordinary blending.
     /// </summary>
     internal static bool IsHairLikeSubmesh(RenderableSubmesh submesh)
     {
