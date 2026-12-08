@@ -17,6 +17,11 @@ internal sealed class NpcScanEntry
     public float? Weight { get; init; }
     public Vector3? BodyTint { get; init; }
     public bool IsFemale { get; init; }
+    /// <summary>
+    ///     The raw ACBS flags (offset 0). Fallout 3 and New Vegas read the all-races preset bit 0x00400000 from it to
+    ///     name the facemod.
+    /// </summary>
+    public uint AcbsFlags { get; init; }
     /// <summary>Original Skyrim ACBS flag 0x80000; changes the animation project, never the skeletal model sex.</summary>
     public bool UsesOppositeGenderAnimations { get; init; }
     public uint? HairFormId { get; init; }

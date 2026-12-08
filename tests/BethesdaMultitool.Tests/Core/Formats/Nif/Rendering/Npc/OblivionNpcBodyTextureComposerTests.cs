@@ -126,7 +126,11 @@ public sealed class OblivionNpcBodyTextureComposerTests
         Assert.Equal(1f, coefficients[29]);
         Assert.Equal(1f, coefficients[30]);
         Assert.Equal(1f, coefficients[49]);
-        var uncapped = FaceGenTextureMorpher.Apply(source, egt, coefficients);
+        var uncapped = FaceGenTextureMorpher.Apply(
+            source,
+            egt,
+            coefficients,
+            FaceGenEngineTextureRecipe.For(BethesdaGame.Oblivion));
         Assert.NotNull(uncapped);
         Assert.Equal(ExpectedUncappedPixels, uncapped.Pixels);
     }

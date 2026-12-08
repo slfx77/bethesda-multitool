@@ -238,11 +238,12 @@ internal static class NpcRenderHelpers
         // Boneless attachments preserve their authored local root basis. Hair/head parts always
         // use the explicit boneless attachment transform. For rigid head equipment, only root-only
         // NIFs should inherit the full head basis; named local nodes (e.g. berets/shades) still
-        // preserve their authored basis and only compensate rotated NIF roots.
+        // preserve their authored basis and only compensate rotated NIF roots. A caller that already
+        // undid the root rotation selects the same basis without the second compensation below.
         nifBones.TryGetValue("__root__", out var nifRoot);
         var det3x3 = GetDeterminant3x3(RemoveTranslation(nifRoot));
         var effectiveBonelessTransform = bonelessAttachmentTransform ?? targetHeadTransform;
-        if (rootPolicy == HeadAttachmentRootPolicy.CompensateRotatedRoot &&
+        if (rootPolicy != HeadAttachmentRootPolicy.PreserveAuthoredBasis &&
             !HasNamedLocalAttachmentNodes(nifBones))
         {
             effectiveBonelessTransform = targetHeadTransform;
@@ -597,7 +598,14 @@ internal static class NpcRenderHelpers
     internal enum HeadAttachmentRootPolicy
     {
         PreserveAuthoredBasis,
-        CompensateRotatedRoot
+        CompensateRotatedRoot,
+
+        /// <summary>
+        ///     Selects the attachment basis as <see cref="CompensateRotatedRoot" /> does, for a model whose caller
+        ///     already applied <see cref="TryGetRootRotationCompensation" /> before a FaceGen morph, so the inverse
+        ///     root rotation is not applied a second time.
+        /// </summary>
+        RootCompensatedByCaller
     }
 
     internal readonly record struct HeadAttachmentCorrectionResult(

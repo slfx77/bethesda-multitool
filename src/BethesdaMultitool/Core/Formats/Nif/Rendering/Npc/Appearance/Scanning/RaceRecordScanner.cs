@@ -70,6 +70,14 @@ internal static class RaceRecordScanner
         string? femaleUpperTeethModel = null;
         string? maleTongueModel = null;
         string? femaleTongueModel = null;
+        string? maleMouthTexture = null;
+        string? femaleMouthTexture = null;
+        string? maleLowerTeethTexture = null;
+        string? femaleLowerTeethTexture = null;
+        string? maleUpperTeethTexture = null;
+        string? femaleUpperTeethTexture = null;
+        string? maleTongueTexture = null;
+        string? femaleTongueTexture = null;
         string? maleEyeLeftModel = null;
         string? femaleEyeLeftModel = null;
         string? maleEyeRightModel = null;
@@ -314,6 +322,41 @@ internal static class RaceRecordScanner
                         ref maleEarTexture,
                         ref femaleEarTexture);
                     break;
+                // Fallout 3/New Vegas head parts 2-5 (mouth, lower teeth, upper teeth, tongue) carry their own ICON;
+                // BSFaceGenManager::CreateFaceGenHead loads it as 'Textures\%s' onto the part and skips a part whose
+                // MODL or ICON is empty (facegen_shader_binding_decompiled_pdb_xenon.txt:2271-2295, 2447-2458).
+                case "ICON" when inHeadPartsSection && !usesTes4HeadPartLayout && currentIndex == 2:
+                    AssignPath(
+                        EsmRecordParser.GetSubrecordString(subrecord),
+                        inMaleSection,
+                        false,
+                        ref maleMouthTexture,
+                        ref femaleMouthTexture);
+                    break;
+                case "ICON" when inHeadPartsSection && !usesTes4HeadPartLayout && currentIndex == 3:
+                    AssignPath(
+                        EsmRecordParser.GetSubrecordString(subrecord),
+                        inMaleSection,
+                        false,
+                        ref maleLowerTeethTexture,
+                        ref femaleLowerTeethTexture);
+                    break;
+                case "ICON" when inHeadPartsSection && !usesTes4HeadPartLayout && currentIndex == 4:
+                    AssignPath(
+                        EsmRecordParser.GetSubrecordString(subrecord),
+                        inMaleSection,
+                        false,
+                        ref maleUpperTeethTexture,
+                        ref femaleUpperTeethTexture);
+                    break;
+                case "ICON" when inHeadPartsSection && !usesTes4HeadPartLayout && currentIndex == 5:
+                    AssignPath(
+                        EsmRecordParser.GetSubrecordString(subrecord),
+                        inMaleSection,
+                        false,
+                        ref maleTongueTexture,
+                        ref femaleTongueTexture);
+                    break;
                 case "MODL" when inBodyPartsSection && !usesTes4HeadPartLayout && currentIndex == 0:
                     AssignPath(
                         EsmRecordParser.GetSubrecordString(subrecord),
@@ -482,6 +525,14 @@ internal static class RaceRecordScanner
             FemaleUpperTeethModelPath = femaleUpperTeethModel,
             MaleTongueModelPath = maleTongueModel,
             FemaleTongueModelPath = femaleTongueModel,
+            MaleMouthTexturePath = maleMouthTexture,
+            FemaleMouthTexturePath = femaleMouthTexture,
+            MaleLowerTeethTexturePath = maleLowerTeethTexture,
+            FemaleLowerTeethTexturePath = femaleLowerTeethTexture,
+            MaleUpperTeethTexturePath = maleUpperTeethTexture,
+            FemaleUpperTeethTexturePath = femaleUpperTeethTexture,
+            MaleTongueTexturePath = maleTongueTexture,
+            FemaleTongueTexturePath = femaleTongueTexture,
             MaleEyeLeftModelPath = maleEyeLeftModel,
             FemaleEyeLeftModelPath = femaleEyeLeftModel,
             MaleEyeRightModelPath = maleEyeRightModel,

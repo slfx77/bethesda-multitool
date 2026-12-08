@@ -92,8 +92,8 @@ internal sealed class ActorSpeechRigidProjection
         return true;
     }
 
-    /// <summary>Projects only expression displacement, retaining the exact assembled neutral including EGM rounding
-    /// and compatibility inset. A neutral sample is bit-identical to that assembly, never a transform round trip.</summary>
+    /// <summary>Projects only expression displacement, retaining the exact assembled neutral including EGM rounding.
+    /// A neutral sample is bit-identical to that assembly, never a transform round trip.</summary>
     internal Vector3[] GetPose(ReadOnlySpan<Vector3> pose, ReadOnlySpan<Vector3> rest,
         CancellationToken cancellationToken)
     {

@@ -209,12 +209,14 @@ internal static class NpcMeshHelpers
     ///     Loads a body EGT through <see cref="LoadAndCacheEgt" />, morphs the base texture using FaceGen texture
     ///     coefficients, and injects the result into the texture resolver under a unique per-NPC key.
     ///     Returns the injected key, or null when the EGT or the base texture is missing or the morph returns nothing;
-    ///     a refused EGT throws.
+    ///     a refused EGT throws. The recipe is the actor's game recipe: Fallout 3 and New Vegas cap body EGTs at the
+    ///     same 30 morphs as the head (body_tint_decompiled.txt:1227).
     /// </summary>
     internal static string? ApplyBodyEgtMorph(
         string egtPath,
         string baseTexturePath,
         float[] textureCoeffs,
+        FaceGenEngineTextureRecipe recipe,
         uint npcFormId,
         string partLabel,
         string? renderVariantLabel,
@@ -233,7 +235,7 @@ internal static class NpcMeshHelpers
             return null;
         }
 
-        var morphed = FaceGenTextureMorpher.Apply(baseTexture, egt, textureCoeffs);
+        var morphed = FaceGenTextureMorpher.Apply(baseTexture, egt, textureCoeffs, recipe);
         if (morphed == null)
         {
             Log.Warn("Body EGT morph returned null for NPC 0x{0:X8} (part: {1})", npcFormId, partLabel);
@@ -241,7 +243,9 @@ internal static class NpcMeshHelpers
         }
 
         var morphedKey = NpcTextureHelpers.BuildNpcBodyEgtTextureKey(npcFormId, partLabel, renderVariantLabel);
-        textureResolver.InjectTexture(morphedKey, morphed, new("FaceGen EGT", [baseTexturePath, egtPath], true, [new(baseTexturePath, [.. baseTexture.AssetReadReceipts])]));
+        textureResolver.InjectTexture(morphedKey, morphed,
+            new($"FaceGen EGT ({recipe.Describe()})", [baseTexturePath, egtPath], true,
+                [new(baseTexturePath, [.. baseTexture.AssetReadReceipts])]));
         Log.Debug("Body EGT morph applied: NPC 0x{0:X8} {1} -> {2}", npcFormId, partLabel, egtPath);
         return morphedKey;
     }

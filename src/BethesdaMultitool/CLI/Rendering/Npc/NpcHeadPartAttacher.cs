@@ -6,7 +6,6 @@ using BethesdaMultitool.Core.Formats.Nif.Rendering.FaceGen;
 using BethesdaMultitool.Core.Formats.Nif.Rendering.Npc.Assembly;
 using BethesdaMultitool.Core.Formats.Nif.Rendering.Npc.Assets;
 using BethesdaMultitool.Core.Formats.Nif.Rendering.NpcAssembly;
-using BethesdaMultitool.Core.Games;
 
 namespace BethesdaMultitool.CLI.Rendering.Npc;
 
@@ -29,105 +28,38 @@ internal static class NpcHeadPartAttacher
         string? effectiveEarTexturePath,
         Matrix4x4? bonelessAttachmentTransform)
     {
-        foreach (var partPath in new[]
-                 {
-                     npc.EarNifPath,
-                     npc.MouthNifPath,
-                     npc.LowerTeethNifPath,
-                     npc.UpperTeethNifPath,
-                     npc.TongueNifPath
-                 })
+        foreach (var source in NpcFacePartGeometryBuilder.EnumerateParts(npc))
         {
-            if (partPath == null)
+            var part = NpcFacePartGeometryBuilder.Build(
+                npc,
+                source,
+                usedBaseRaceMesh,
+                meshArchives,
+                textureResolver,
+                egmCache,
+                effectiveEarTexturePath,
+                attachmentBoneTransforms,
+                bonelessAttachmentTransform);
+            switch (part.Status)
+            {
+                case NpcFacePartBuildStatus.NifUnavailable:
+                    Log.Warn("Race face part NIF failed to load: {0}", source.NifPath);
+                    continue;
+                case NpcFacePartBuildStatus.NoGeometry:
+                    Log.Warn("Race face part NIF has no geometry: {0}", source.NifPath);
+                    continue;
+                case NpcFacePartBuildStatus.NoRaceTexture:
+                    Log.Info("Race face part skipped, the RACE names no texture for it: {0}", source.NifPath);
+                    continue;
+            }
+
+            if (!part.IsBuilt)
             {
                 continue;
             }
 
-            var partRaw = NpcMeshHelpers.LoadNifRawFromBsa(partPath, meshArchives);
-            if (partRaw == null)
+            foreach (var sub in part.Model.Submeshes)
             {
-                Log.Warn("Race face part NIF failed to load: {0}", partPath);
-                continue;
-            }
-
-            var partModel = NifGeometryExtractor.Extract(partRaw.Value.Data, partRaw.Value.Info, textureResolver);
-            if (partModel == null || !partModel.HasGeometry)
-            {
-                Log.Warn("Race face part NIF has no geometry: {0}", partPath);
-                continue;
-            }
-
-            if (usedBaseRaceMesh &&
-                (npc.FaceGenSymmetricCoeffs != null || npc.FaceGenAsymmetricCoeffs != null))
-            {
-                NpcMeshHelpers.LoadAndApplyEgm(
-                    Path.ChangeExtension(partPath, ".egm"),
-                    partModel,
-                    npc.FaceGenSymmetricCoeffs,
-                    npc.FaceGenAsymmetricCoeffs,
-                    meshArchives,
-                    egmCache,
-                    false);
-            }
-
-            // Apply a small inward offset to mouth/teeth parts when FaceGen morphs
-            // are active. Morphs can push the face inward (thin face, etc.) while
-            // mouth parts stay in their original position, causing clipping.
-            if (usedBaseRaceMesh && npc.FaceGenSymmetricCoeffs != null &&
-                NpcHeadBuilder.IsMouthPart(partPath))
-            {
-                var morphMagnitude = NpcHeadBuilder.EstimateFaceGenMorphMagnitude(npc.FaceGenSymmetricCoeffs);
-                if (morphMagnitude > 0.01f)
-                {
-                    // Push mouth slightly inward (negative Y in NIF head-local space).
-                    // Scale is empirical: -0.15 per unit of average morph coefficient.
-                    var yOffset = -morphMagnitude * 0.15f;
-                    foreach (var sub in partModel.Submeshes)
-                    {
-                        for (var i = 1; i < sub.Positions.Length; i += 3)
-                        {
-                            sub.Positions[i] += yOffset;
-                        }
-                    }
-                }
-            }
-
-            if (attachmentBoneTransforms != null &&
-                attachmentBoneTransforms.TryGetValue("Bip01 Head", out var headBone))
-            {
-                NpcRenderHelpers.ApplyHeadBoneCorrection(
-                    partModel,
-                    partRaw.Value.Data,
-                    partRaw.Value.Info,
-                    headBone,
-                    bonelessAttachmentTransform,
-                    partPath,
-                    NpcRenderHelpers.HeadAttachmentRootPolicy.CompensateRotatedRoot);
-            }
-
-            foreach (var sub in partModel.Submeshes)
-            {
-                if (sub.Normals != null)
-                {
-                    FaceGenMeshMorpher.WeldSeamNormals(sub.Positions, sub.Normals);
-                }
-
-                if (string.Equals(partPath, npc.EarNifPath, StringComparison.OrdinalIgnoreCase))
-                {
-                    if (npc.Game == BethesdaGame.Oblivion)
-                    {
-                        _ = OblivionNpcFacePartMaterialResolver.ApplyClassicSkin2000(
-                            sub,
-                            textureResolver,
-                            npc.EarTexturePath,
-                            effectiveEarTexturePath);
-                    }
-                    else if (npc.EarTexturePath != null)
-                    {
-                        sub.DiffuseTexturePath = npc.EarTexturePath;
-                    }
-                }
-
                 sub.RenderOrder = 0;
                 model.Submeshes.Add(sub);
                 model.ExpandBounds(sub.Positions);

@@ -255,6 +255,7 @@ public sealed class ActorSpeechScenePreparationRetailTests(ITestOutputHelper out
         Assert.Contains(ActorSpeechPartKind.Mouth, kinds);
         Assert.Contains(ActorSpeechPartKind.EyeLeft, kinds);
         Assert.Contains(ActorSpeechPartKind.EyeRight, kinds);
+        AssertTeethAndTongueBound(prepared);
         Assert.NotEmpty(appearance.EquippedItems!);
         Assert.True(prepared.Scene.MeshParts.Any(part =>
             appearance.UpperBodyNifPath is { } body && ActorSpeechScenePreparation.SamePath(part.Submesh.SourceNifPath, body) ||
@@ -275,6 +276,7 @@ public sealed class ActorSpeechScenePreparationRetailTests(ITestOutputHelper out
             var rest = ActorSpeechScenePreparation.Positions(mesh.Positions);
             binding.ValidateDestination(rest, mesh.Triangles.Select(value => (int)value).ToArray(), token);
             Assert.Equal(rest, binding.GetPose(neutral, token));
+            AssertEngineTeethAlpha(binding.Kind, mesh);
             if (binding.Kind == ActorSpeechPartKind.Mouth)
             {
                 // The original human Mouth.Aah record is mapped but contains zero deltas; BigAah moves it.
@@ -289,5 +291,98 @@ public sealed class ActorSpeechScenePreparationRetailTests(ITestOutputHelper out
         }
         // The native body-clip/gesture/presentation gates are deliberately not exercised by this managed test.
         Assert.True(prepared.Scene.MeshParts.Count > prepared.Bindings.Count);
+    }
+
+    /// <summary>
+    ///     A Fallout 3 speaker through the same complete-actor speech path: Paul Hannon (NPC_ 0x0001CE28, male,
+    ///     AfricanAmerican, FGGS mean 2.1) binds the head, mouth, both sets of teeth, the tongue and both eyes, and
+    ///     every rigid face part's captured neutral is exactly its scene mesh after the engine-order EGM.
+    /// </summary>
+    [Fact]
+    public async Task SelectedPaulHannonFallout3BindsHeadMouthTeethTongueAndBothEyes()
+    {
+        BucketBTestGuard.SkipUnlessEnabled();
+        var token = TestContext.Current.CancellationToken;
+        var master = RealAssetPaths.Masters.Fallout3();
+        Assert.SkipWhen(master is null, RealAssetPaths.SkipMessage("Installed Fallout3.esm"));
+        var archives = BsaDiscovery.Discover(master!);
+        Assert.SkipWhen(!archives.HasMeshes, RealAssetPaths.SkipMessage("Installed Fallout 3 meshes archive"));
+        var loaded = await RealAssetEsmCache.LoadAsync(master!, token);
+        Assert.NotNull(loaded.Accessor);
+        var scan = Assert.IsType<EsmRecordScanResult>(loaded.RawResult.EsmRecords);
+        var resolver = NpcAppearanceResolver.Build(new MmfMemoryAccessor(loaded.Accessor), loaded.RawResult.FileSize,
+            scan.MainRecords, scan.BigEndianRecords > 0, scan.Game, cancellationToken: token);
+        const uint paulHannon = 0x0001CE28;
+        const long generation = 74;
+        var appearance = Assert.IsType<NpcAppearance>(resolver.ResolveHeadOnly(paulHannon, Path.GetFileName(master)));
+        Assert.Equal("CG03PaulHannon", appearance.EditorId);
+        using var service = NpcBrowserService.TryCreateFromResolver(resolver, master!, archives,
+            cancellationToken: token);
+        Assert.NotNull(service);
+        var prepared = Assert.IsType<ActorSpeechScenePreparation>(service.BuildSpeechViewerScene(paulHannon,
+            generation, FaceGenMorphNamePolicy.Fallout3NewVegasEeCompatibility, cancellationToken: token));
+        Assert.Equal(generation, prepared.SourceGeneration);
+        var kinds = prepared.Bindings.Values.Select(binding => binding.Kind).ToHashSet();
+        foreach (var kind in new[]
+                 {
+                     ActorSpeechPartKind.Head, ActorSpeechPartKind.Mouth, ActorSpeechPartKind.EyeLeft,
+                     ActorSpeechPartKind.EyeRight
+                 })
+        {
+            Assert.True(kinds.Contains(kind), $"{kind} is not bound: {string.Join("; ", prepared.Issues)}");
+        }
+
+        AssertTeethAndTongueBound(prepared);
+        var neutral = prepared.Rig.EvaluateForSource(new float[33], generation, token);
+        var sample = prepared.Rig.EvaluateForSource(SpeechRigFixture.Sample(("BigAah", 1)), generation, token);
+        foreach (var (index, binding) in prepared.Bindings)
+        {
+            var mesh = prepared.Scene.MeshParts[index].Submesh;
+            var rest = ActorSpeechScenePreparation.Positions(mesh.Positions);
+            binding.ValidateDestination(rest, mesh.Triangles.Select(value => (int)value).ToArray(), token);
+            Assert.Equal(rest, binding.GetPose(neutral, token));
+            AssertEngineTeethAlpha(binding.Kind, mesh);
+            var pose = binding.GetPose(sample, token);
+            Assert.All(pose, point =>
+                Assert.True(float.IsFinite(point.X) && float.IsFinite(point.Y) && float.IsFinite(point.Z)));
+            if (binding.Kind is ActorSpeechPartKind.Head or ActorSpeechPartKind.Mouth)
+            {
+                Assert.False(rest.AsSpan().SequenceEqual(pose), $"{binding.Kind} did not move under BigAah.");
+            }
+        }
+    }
+
+    /// <summary>
+    ///     The engine builds, textures and lip-syncs both sets of teeth and the tongue (RACE INDX 3 to 5) as it does
+    ///     the mouth, so each must reach the scene with exactly one captured, bound destination.
+    /// </summary>
+    private static void AssertTeethAndTongueBound(ActorSpeechScenePreparation prepared)
+    {
+        foreach (var kind in new[]
+                 {
+                     ActorSpeechPartKind.TeethLower, ActorSpeechPartKind.TeethUpper, ActorSpeechPartKind.Tongue
+                 })
+        {
+            Assert.True(prepared.Bindings.Values.Count(binding => binding.Kind == kind) == 1,
+                $"{kind} is not bound exactly once: {string.Join("; ", prepared.Issues)}");
+        }
+    }
+
+    /// <summary>
+    ///     Both sets of teeth carry the engine's shared alpha property: test GREATER 100 with blending off
+    ///     (FalloutFacePartAlphaPolicy). The teeth NIFs author blending with no test, so a kept NIF alpha fails.
+    /// </summary>
+    private static void AssertEngineTeethAlpha(ActorSpeechPartKind kind,
+        BethesdaMultitool.Core.Formats.Nif.Rendering.RenderableSubmesh mesh)
+    {
+        if (kind is not (ActorSpeechPartKind.TeethLower or ActorSpeechPartKind.TeethUpper))
+        {
+            return;
+        }
+
+        Assert.False(mesh.HasAlphaBlend, $"{kind} still blends.");
+        Assert.True(mesh.HasAlphaTest, $"{kind} has no alpha test.");
+        Assert.Equal(4, mesh.AlphaTestFunction);
+        Assert.Equal(100, mesh.AlphaTestThreshold);
     }
 }

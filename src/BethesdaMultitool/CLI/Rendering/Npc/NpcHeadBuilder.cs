@@ -306,28 +306,4 @@ internal static class NpcHeadBuilder
 
         return model;
     }
-
-    internal static bool IsMouthPart(string path)
-    {
-        var name = Path.GetFileNameWithoutExtension(path);
-        return name.Contains("mouth", StringComparison.OrdinalIgnoreCase) ||
-               name.Contains("teeth", StringComparison.OrdinalIgnoreCase) ||
-               name.Contains("tongue", StringComparison.OrdinalIgnoreCase);
-    }
-
-    internal static float EstimateFaceGenMorphMagnitude(float[] coefficients)
-    {
-        if (coefficients.Length == 0)
-        {
-            return 0f;
-        }
-
-        var sum = 0f;
-        foreach (var c in coefficients)
-        {
-            sum += MathF.Abs(c);
-        }
-
-        return sum / coefficients.Length;
-    }
 }

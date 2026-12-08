@@ -172,6 +172,23 @@ internal static class NpcExportHeadAssembler
             headPlan.HeadEquipment.Count > 0);
     }
 
+    /// <summary>
+    ///     The settings-based head assembly. No product calls it; only EgtRenderSourceTests reaches it, as its
+    ///     <c>export-head-ear</c> read site. It is a test-only EGT path, not the engine's Fallout 3 and New Vegas face:
+    ///     it places the race face parts through <see cref="NpcFacePartGeometryBuilder" /> and regenerates the head
+    ///     delta with the engine recipe, but it looks up no facemod and bakes no FaceGenMap1 into the head or the ears.
+    ///     Products use the plan-based overload, whose plan carries the facemod and the detail map.
+    /// </summary>
+    /// <param name="scene">The scene the head content is added to.</param>
+    /// <param name="npc">The resolved actor appearance.</param>
+    /// <param name="meshArchives">The archives the meshes and FaceGen files are read from.</param>
+    /// <param name="textureResolver">The resolver the textures are read from and generated ones injected into.</param>
+    /// <param name="egmCache">The per-path EGM cache.</param>
+    /// <param name="egtCache">The per-path EGT cache.</param>
+    /// <param name="settings">The export settings; <c>NoEgt</c>, <c>NoHair</c> and <c>NoEquip</c> apply.</param>
+    /// <param name="nodeIndicesByBoneName">The skeleton node indices, or null for a rigid head.</param>
+    /// <param name="attachmentBoneTransforms">The skeleton bones the head parts follow.</param>
+    /// <param name="bonelessAttachmentTransform">The head attachment for parts without their own head bone.</param>
     internal static void AddHeadContent(
         GlbScene scene,
         NpcAppearance npc,
@@ -412,103 +429,27 @@ internal static class NpcExportHeadAssembler
         Matrix4x4? bonelessAttachmentTransform,
         ActorSpeechSceneCapture? speechCapture = null)
     {
-        foreach (var facePartPath in new[]
-                 {
-                     npc.EarNifPath,
-                     npc.MouthNifPath,
-                     npc.LowerTeethNifPath,
-                     npc.UpperTeethNifPath,
-                     npc.TongueNifPath
-                 })
+        foreach (var source in NpcFacePartGeometryBuilder.EnumerateParts(npc))
         {
-            if (facePartPath == null)
+            var part = NpcFacePartGeometryBuilder.Build(
+                npc,
+                source,
+                usedBaseRaceMesh,
+                meshArchives,
+                textureResolver,
+                egmCache,
+                effectiveEarTexturePath,
+                attachmentBoneTransforms,
+                bonelessAttachmentTransform);
+            if (!part.IsBuilt)
             {
                 continue;
             }
 
-            var partRaw = NpcMeshHelpers.LoadNifRawFromBsa(facePartPath, meshArchives);
-            if (partRaw == null)
-            {
-                continue;
-            }
-
-            var partModel = NifGeometryExtractor.Extract(partRaw.Value.Data, partRaw.Value.Info, textureResolver);
-            if (partModel == null)
-            {
-                continue;
-            }
-
-            List<Matrix4x4>? appliedTransforms = speechCapture is null ? null : [];
-
-            if (usedBaseRaceMesh &&
-                (npc.FaceGenSymmetricCoeffs != null || npc.FaceGenAsymmetricCoeffs != null))
-            {
-                NpcMeshHelpers.LoadAndApplyEgm(
-                    Path.ChangeExtension(facePartPath, ".egm"),
-                    partModel,
-                    npc.FaceGenSymmetricCoeffs,
-                    npc.FaceGenAsymmetricCoeffs,
-                    meshArchives,
-                    egmCache,
-                    false);
-            }
-
-            // Push mouth/teeth inward when FaceGen morphs are active to reduce clipping.
-            if (usedBaseRaceMesh && npc.FaceGenSymmetricCoeffs != null &&
-                NpcHeadBuilder.IsMouthPart(facePartPath))
-            {
-                var morphMagnitude =
-                    NpcHeadBuilder.EstimateFaceGenMorphMagnitude(npc.FaceGenSymmetricCoeffs);
-                if (morphMagnitude > 0.01f)
-                {
-                    var yOffset = -morphMagnitude * 0.15f;
-                    foreach (var sub in partModel.Submeshes)
-                    {
-                        for (var i = 1; i < sub.Positions.Length; i += 3)
-                        {
-                            sub.Positions[i] += yOffset;
-                        }
-                    }
-                }
-            }
-
-            if (attachmentBoneTransforms != null &&
-                attachmentBoneTransforms.TryGetValue("Bip01 Head", out var headBone))
-            {
-                NpcRenderHelpers.ApplyHeadBoneCorrection(
-                    partModel,
-                    partRaw.Value.Data,
-                    partRaw.Value.Info,
-                    headBone,
-                    bonelessAttachmentTransform,
-                    facePartPath,
-                    NpcRenderHelpers.HeadAttachmentRootPolicy.CompensateRotatedRoot,
-                    appliedTransforms is null ? null : appliedTransforms.Add);
-            }
-
-            WeldSubmeshSeams(partModel);
-            if (string.Equals(facePartPath, npc.EarNifPath, StringComparison.OrdinalIgnoreCase))
-            {
-                foreach (var submesh in partModel.Submeshes)
-                {
-                    if (npc.Game == BethesdaGame.Oblivion)
-                    {
-                        _ = OblivionNpcFacePartMaterialResolver.ApplyClassicSkin2000(
-                            submesh,
-                            textureResolver,
-                            npc.EarTexturePath,
-                            effectiveEarTexturePath);
-                    }
-                    else if (npc.EarTexturePath != null)
-                    {
-                        submesh.DiffuseTexturePath = npc.EarTexturePath;
-                    }
-                }
-            }
-
-            speechCapture?.CaptureRigid(facePartPath, partRaw.Value.Data, partRaw.Value.Info, partModel,
-                appliedTransforms!);
-            NpcExportSceneBuilder.AddRigidModel(scene, facePartPath, partModel,
+            // The builder has applied every vertex operation, so the captured neutral is the scene mesh.
+            speechCapture?.CaptureRigid(source.NifPath, part.NifData, part.NifInfo, part.Model,
+                part.AppliedTransforms);
+            NpcExportSceneBuilder.AddRigidModel(scene, source.NifPath, part.Model,
                 BethesdaViewerActorIdleAnimation.HeadFollowBoneName);
         }
     }
@@ -788,7 +729,8 @@ internal static class NpcExportHeadAssembler
             return null;
         }
 
-        var morphedTexture = FaceGenTextureMorpher.Apply(baseTexture, egt, npc.FaceGenTextureCoeffs);
+        var morphedTexture = FaceGenTextureMorpher.Apply(baseTexture, egt, npc.FaceGenTextureCoeffs,
+            FaceGenEngineTextureRecipe.For(npc.Game));
         if (morphedTexture == null)
         {
             return null;

@@ -68,20 +68,52 @@ public sealed class NpcEarTextureComposerTests
         Assert.Equal(NpcHeadTextureSource.GeneratedEgt, result.Source);
         Assert.Equal(NpcFaceGenMap1Source.DefaultDetailModFaceGenTexture, result.FaceGenMap1Source);
         var composite = Assert.IsType<DecodedTexture>(resolver.GetTexture(result.EffectiveTexturePath!));
-        var morphed = Assert.IsType<DecodedTexture>(FaceGenTextureMorpher.Apply(baseTexture, egt, [1f]));
+        var morphed = Assert.IsType<DecodedTexture>(FaceGenTextureMorpher.Apply(
+            baseTexture,
+            egt,
+            [1f],
+            FaceGenEngineTextureRecipe.For(BethesdaGame.Oblivion)));
         // The retained EGT encoding yields +127/-1/-1, followed by the PC RGB64 Map1 multiplier.
         Assert.Equal<byte>([227, 109, 119, 255], morphed.Pixels);
         Assert.Equal<byte>([228, 109, 119, 255], composite.Pixels);
         Assert.Equal<byte>([100, 110, 120, 255], baseTexture.Pixels);
     }
 
+    /// <summary>
+    ///     Fallout 3 and New Vegas bind the default detail tile as Map1 on the ears (part 1) as on the face, and BMT
+    ///     reads no ear EGT for them: the ear is its ICON times four times the tile R 0x3E, G 0x41, B 0x3E.
+    /// </summary>
     [Theory]
     [InlineData(BethesdaGame.Fallout3)]
     [InlineData(BethesdaGame.FalloutNewVegas)]
-    public void Resolve_NonOblivionLeavesDiffuseAndLoaderUntouched(BethesdaGame game)
+    public void Resolve_FalloutBakesTheDefaultDetailTileWithoutReadingTheEarEgt(BethesdaGame game)
+    {
+        var baseTexture = TestTextures.Uniform(1, 1, 100, 110, 120);
+        using var resolver = CreateResolver(baseTexture);
+        var npc = CreateNpc([1f], game);
+
+        var result = NpcEarTextureComposer.Resolve(
+            npc,
+            resolver,
+            BaseTexturePath,
+            true,
+            () => throw new InvalidOperationException("Fallout ears must not request an EGT."));
+
+        Assert.Equal(NpcHeadTextureSource.BaseDiffuse, result.Source);
+        Assert.Equal(NpcFaceGenMap1Source.DefaultDetailModFaceGenTexture, result.FaceGenMap1Source);
+        Assert.Equal(@"body_egt\000222A8_ears.dds", result.EffectiveTexturePath);
+        Assert.Equal(result.EffectiveTexturePath, result.FaceGenMap1EffectivePath);
+        var composite = Assert.IsType<DecodedTexture>(resolver.GetTexture(result.EffectiveTexturePath!));
+        // 100 * 4 * 0x3E / 255, 110 * 4 * 0x41 / 255 and 120 * 4 * 0x3E / 255, rounded; alpha kept.
+        Assert.Equal<byte>([97, 112, 117, 255], composite.Pixels);
+        Assert.Equal<byte>([100, 110, 120, 255], baseTexture.Pixels);
+    }
+
+    [Fact]
+    public void Resolve_OtherGamesLeaveDiffuseAndLoaderUntouched()
     {
         using var resolver = CreateResolver(TestTextures.Uniform(1, 1, 100, 110, 120));
-        var npc = CreateNpc([1f], game);
+        var npc = CreateNpc([1f], BethesdaGame.Skyrim);
 
         var result = NpcEarTextureComposer.Resolve(
             npc,

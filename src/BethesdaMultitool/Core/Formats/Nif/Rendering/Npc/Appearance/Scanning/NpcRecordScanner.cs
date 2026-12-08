@@ -46,6 +46,7 @@ internal static class NpcRecordScanner
         uint? hairColor = null;
         float? hairLength = null;
         var isFemale = false;
+        uint acbsFlags = 0;
         var usesOppositeGenderAnimations = false;
         ushort templateFlags = 0;
         uint? templateFormId = null;
@@ -134,6 +135,7 @@ internal static class NpcRecordScanner
                         subrecord.Data,
                         0,
                         bigEndian);
+                    acbsFlags = flags;
                     isFemale = (flags & 1) != 0;
                     usesOppositeGenderAnimations = game == BethesdaGame.Skyrim && (flags & 0x80000) != 0;
                     templateFlags = BinaryUtils.ReadUInt16(
@@ -148,6 +150,7 @@ internal static class NpcRecordScanner
                         subrecord.Data,
                         0,
                         bigEndian);
+                    acbsFlags = flags;
                     isFemale = (flags & 1) != 0;
                     usesOppositeGenderAnimations = game == BethesdaGame.Skyrim && (flags & 0x80000) != 0;
                     break;
@@ -226,6 +229,7 @@ internal static class NpcRecordScanner
             HairFormId = hairFormId,
             EyesFormId = eyesFormId,
             IsFemale = isFemale,
+            AcbsFlags = acbsFlags,
             UsesOppositeGenderAnimations = usesOppositeGenderAnimations,
             FaceGenSymmetric = faceGenSymmetric,
             FaceGenAsymmetric = faceGenAsymmetric,
