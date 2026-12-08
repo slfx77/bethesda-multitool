@@ -1,6 +1,7 @@
 using System.Numerics;
 using BethesdaMultitool.Core.Formats.Nif.Parser;
 using BethesdaMultitool.Core.Formats.Nif.Rendering;
+using BethesdaMultitool.Core.Formats.Nif.Rendering.D3D12;
 using BethesdaMultitool.Core.Formats.Nif.Rendering.Materials;
 
 namespace BethesdaMultitool.Tests.Core.Formats.Nif.Rendering.Materials;
@@ -105,5 +106,21 @@ internal static class FalloutHairTestData
             ShaderMetadata = metadata,
             FalloutHair = FalloutHairMaterialPolicy.Resolve(Nif(bsVersion), metadata)
         };
+    }
+
+    /// <summary>
+    ///     The per-draw alpha state ReferenceMeshCache12.BuildAlphaState caches for a decoded FO3/FNV shape (its Starfield
+    ///     cutout branch aside): the authored test only for a shape that does not blend or a depth-writing blend, so a
+    ///     tested hair-program blend keeps its test and an untested eyebrow keeps the -1 sentinel. The production text is
+    ///     pinned by FalloutHairAlphaPolicyTests.DecodedPayload_TakesTheDepthWritingBlendWithItsTest.
+    /// </summary>
+    internal static Vector4 CachedAlphaState(DecodedSubmesh12 sub)
+    {
+        var alphaTestEnabled = (sub.AlphaRenderMode != NifAlphaRenderMode.Blend || sub.DepthWritingBlend) && sub.AlphaTest;
+        return new Vector4(
+            alphaTestEnabled ? sub.AlphaTestThreshold : 0f,
+            alphaTestEnabled ? sub.AlphaTestFunction : -1f,
+            Math.Clamp(sub.MaterialAlpha, 0f, 8f),
+            sub.AlphaRenderMode == NifAlphaRenderMode.Blend ? 1f : 0f);
     }
 }

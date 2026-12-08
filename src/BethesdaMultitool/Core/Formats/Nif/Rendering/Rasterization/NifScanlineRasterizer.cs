@@ -108,7 +108,7 @@ internal static class NifScanlineRasterizer
                 var z = tri.Z0 * w0 + tri.Z1 * w1 + tri.Z2 * w2;
                 var idx = py * width + px;
 
-                var writesDepth = tri.AlphaRenderMode != NifAlphaRenderMode.Blend;
+                var writesDepth = tri.AlphaRenderMode != NifAlphaRenderMode.Blend || tri.BlendWritesDepth;
 
                 var passesDepthTest = z > depthBuffer[idx];
                 var frontOverBack = writesDepth && !isBackFacing && faceKind[idx] == 2;
@@ -351,7 +351,9 @@ internal static class NifScanlineRasterizer
             // matching what GPU 4x MSAA + A2C does at the hardware level.
             if (a <= StochasticAlphaThreshold(px, py)) return;
         }
-        else if (tri.HasAlphaTest && tri.AlphaRenderMode != NifAlphaRenderMode.Blend)
+        // FO3/FNV hair programs blend AND keep their authored test (FalloutHairAlphaPolicy); every
+        // other blend skips only its alpha-0 texels below.
+        else if (tri.HasAlphaTest && (tri.AlphaRenderMode != NifAlphaRenderMode.Blend || tri.IsFalloutHair))
         {
             var pass = tri.AlphaTestFunction switch
             {
@@ -455,6 +457,13 @@ internal static class NifScanlineRasterizer
             if (srcA <= 0f)
             {
                 return;
+            }
+
+            // Tested FO3/FNV hair blends AND writes depth where its test passed (FalloutHairAlphaPolicy).
+            if (tri.BlendWritesDepth)
+            {
+                depthBuffer[idx] = z;
+                faceKind[idx] = fk;
             }
 
             // Emissive changes the source lighting term, not the fixed-function blend state.  The old
@@ -636,6 +645,12 @@ internal static class NifScanlineRasterizer
             if (srcA <= 0f)
             {
                 return;
+            }
+
+            if (tri.BlendWritesDepth)
+            {
+                depthBuffer[idx] = z;
+                faceKind[idx] = fk;
             }
 
             var srcR2 = Math.Clamp(fr / 255f, 0f, 1f);

@@ -147,7 +147,7 @@ public sealed class Tes4GrassShaderTests
         // material alpha), which is exactly why they must keep routing grass: that residual is a
         // handful of draws sharing a carpet with thousands of batched ones, and lighting it through
         // the shared shader would be the same half-lit carpet in miniature.
-        Assert.Contains("blendPass.Resolve(_pipelines,material,depthWrite:_lastBuildStreamActive&&writesDepth,grassRoute:draw.IsGrass)",
+        Assert.Contains("blendPass.Resolve(_pipelines,material,depthWrite:depthWrite,grassRoute:draw.IsGrass)",
             compact, StringComparison.Ordinal);
         Assert.Contains("blendPass.Resolve(_pipelines,material,depthWrite:true,grassRoute:draw.IsGrass)",
             compact, StringComparison.Ordinal);

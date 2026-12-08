@@ -3960,7 +3960,8 @@ internal sealed partial class ReferenceRenderer12 : Abstractions.IReferenceRende
                     r.MeshId,
                     placement.CenterXY,
                     externalEmittanceFormId);
-                state.Target.AddBlendedDraw(in blendedDraw, sub.DepthWritingBlend && !sub.IsBillboard && !state.StreamActive);
+                state.Target.AddBlendedDraw(in blendedDraw,
+                    sub.DepthWritingBlend && !sub.IsBillboard && !state.StreamActive && !IsSortedDepthWritingHair(sub));
 
                 state.DrawableSubmeshPlacements++;
                 anySubmeshDrawn = true;
@@ -7437,10 +7438,11 @@ internal sealed partial class ReferenceRenderer12 : Abstractions.IReferenceRende
                               ? !draw.Submesh.EngineZWriteOff
                               : draw.Submesh.DepthWritingBlend);
         var depthTestOff = engineRule && draw.Submesh.DepthTestOff;
+        var depthWrite = _lastBuildStreamActive ? writesDepth : IsSortedDepthWritingHair(draw.Submesh);
         var key = new ReferenceBlendPipelineKey(draw.Submesh.SrcBlendMode, draw.Submesh.DstBlendMode,
             draw.Submesh.DoubleSided, draw.Submesh.IsDecal, depthTestOff);
         statics.Classify(drawIndex, version, blendPass.Resolve(_pipelines, key,
-            depthWrite: _lastBuildStreamActive && writesDepth, grassRoute: draw.IsGrass));
+            depthWrite: depthWrite, grassRoute: draw.IsGrass));
     }
 
     /// <summary>
@@ -7564,6 +7566,17 @@ internal sealed partial class ReferenceRenderer12 : Abstractions.IReferenceRende
 
         return selectedCount;
     }
+
+    /// <summary>
+    ///     Whether a draw is tested FO3/FNV hair: a depth-writing blend (FalloutHairAlphaPolicy.WritesDepth) that the game
+    ///     draws in its sorted alpha pass with z-write on. With the stream off it stays in the sorted blended list and
+    ///     writes depth there, instead of joining the pre-water hoist that serves foliage cards: hoisted ahead of every
+    ///     other blend, its soft edges would hide fire, glass or smoke behind it, which would then fail the depth test.
+    /// </summary>
+    /// <param name="submesh">The cached draw.</param>
+    /// <returns>True for tested hair-program blends; false for eyebrows and every other shape.</returns>
+    private static bool IsSortedDepthWritingHair(CachedSubmesh12 submesh) =>
+        submesh.FalloutHair is not null && submesh.DepthWritingBlend && !submesh.IsBillboard;
 
     private void DrawBlended(
         ID3D12GraphicsCommandList cmd,
@@ -7712,11 +7725,14 @@ internal sealed partial class ReferenceRenderer12 : Abstractions.IReferenceRende
                 // NoLighting "zbuffer test" bit 31 CLEAR ⇒ hardware depth test OFF. Applied only
                 // under the engine rule so stream-off frames stay byte-identical.
                 var depthTestOff = engineRule && draw.Submesh.DepthTestOff;
+                // Stream off, the sorted list writes depth only for tested FO3/FNV hair, which stays here instead of
+                // joining the pre-water hoist (IsSortedDepthWritingHair).
+                var depthWrite = _lastBuildStreamActive ? writesDepth : IsSortedDepthWritingHair(draw.Submesh);
                 if (BlendTraceFormId != 0 && draw.PhysicsLiteSeed == BlendTraceFormId)
                 {
                     Core.Diagnostics.Logger.Instance.Info(
                         $"[blend-trace] sorted#{i} block={draw.Submesh.SourceBlockIndex} " +
-                        $"depthKey={drawDepth:F1} zwrite={writesDepth} " +
+                        $"depthKey={drawDepth:F1} zwrite={depthWrite} " +
                         $"ztestOff={depthTestOff} mode={draw.Submesh.AlphaRenderMode} " +
                         $"billboard={draw.Submesh.IsBillboard} " +
                         $"center=({draw.WorldBoundsCenterXY.X:F0},{draw.WorldBoundsCenterXY.Y:F0}," +
@@ -7728,8 +7744,7 @@ internal sealed partial class ReferenceRenderer12 : Abstractions.IReferenceRende
                 }
                 var material = new ReferenceBlendPipelineKey(draw.Submesh.SrcBlendMode, draw.Submesh.DstBlendMode,
                     draw.Submesh.DoubleSided, draw.Submesh.IsDecal, depthTestOff);
-                var pso = blendPass.Resolve(_pipelines, material, depthWrite: _lastBuildStreamActive && writesDepth,
-                    grassRoute: draw.IsGrass);
+                var pso = blendPass.Resolve(_pipelines, material, depthWrite: depthWrite, grassRoute: draw.IsGrass);
                 DrawBlendedSubmesh(
                     cmd,
                     frameIndex,

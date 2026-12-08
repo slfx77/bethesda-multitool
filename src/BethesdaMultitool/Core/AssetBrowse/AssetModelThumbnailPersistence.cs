@@ -4,6 +4,7 @@ using System.Text;
 using BethesdaMultitool.Core.Assets;
 using BethesdaMultitool.Core.Formats.Nif.Materials;
 using BethesdaMultitool.Core.Formats.Nif.Rendering;
+using BethesdaMultitool.Core.Formats.Nif.Rendering.Materials;
 using BethesdaMultitool.Core.Formats.Nif.Rendering.Npc.Thumbnails;
 using BethesdaMultitool.Core.Formats.Nif.Rendering.Viewer;
 using BethesdaMultitool.Core.Games;
@@ -56,6 +57,14 @@ internal sealed class AssetModelThumbnailPersistence(ApplicationThumbnailCache p
     internal const string Fallout4DefaultDiffuseTileRule = "fallout4-default-diffuse/v1";
 
     /// <summary>
+    ///     Marks a scene holding a FO3/FNV hair-program part that blends (FalloutHairAlphaPolicy). Such parts drew with
+    ///     alpha to coverage, or as a sorted blend with z-write off when no name hinted at hair, before they took the
+    ///     engine's blend, so only these identities take the marker and their stored tiles miss once; every other
+    ///     model keeps its bytes.
+    /// </summary>
+    internal const string FalloutHairEngineBlendTileRule = "fallout-hair-engine-blend/v1";
+
+    /// <summary>
     ///     Marks the declared texture source of a model read in place inside a container (NESTED-ARCHIVE-PREVIEW): it
     ///     names no texture path, so its plan's mounts (kind and path) are written instead. Only such a scene writes
     ///     it, so every other model's identity keeps its bytes.
@@ -91,6 +100,11 @@ internal sealed class AssetModelThumbnailPersistence(ApplicationThumbnailCache p
             if (scene.Game == BethesdaGame.Fallout4)
             {
                 writer.Write(Fallout4MeshLodTileRule + ";" + Fallout4DefaultDiffuseTileRule);
+            }
+            if (scene.MeshParts.Any(static part =>
+                    FalloutHairAlphaPolicy.TakesEngineBlend(part.Submesh.FalloutHair, part.Submesh.HasAlphaBlend)))
+            {
+                writer.Write(FalloutHairEngineBlendTileRule);
             }
             writer.Write(AssetSourcePlan.DeclaredOrderPolicy);
             writer.Write(scene.TextureSourcePaths.Count);

@@ -22,7 +22,15 @@ internal static class NpcGlbAlphaTexturePacker
         var threshold = alphaState.AlphaTestThreshold;
         var hasTextureTransform = false;
 
+        // FO3/FNV hair-program blends that the classifier routed to coverage before they took the
+        // engine's blend (FalloutHairAlphaPolicy) keep the BLEND both writers exported for
+        // coverage: the route change corrects the viewer, not the exports.
+        var engineBlendHair =
+            FalloutHairAlphaPolicy.TakesEngineBlend(submesh.FalloutHair, alphaState.HasAlphaBlend) &&
+            NifAlphaClassifier.IsHairLikeSubmesh(submesh);
+
         if (renderMode == NifAlphaRenderMode.Blend &&
+            !engineBlendHair &&
             alphaState.HasAlphaTest &&
             diffuseTexture != null &&
             UsesStandardAlphaBlend(alphaState) &&
@@ -36,6 +44,7 @@ internal static class NpcGlbAlphaTexturePacker
         // Original TESV blend-only hairlines and brows author ordinary blending; neither
         // their name nor texture histogram activates the stored alpha-test threshold.
         if (renderMode == NifAlphaRenderMode.Blend &&
+            !engineBlendHair &&
             diffuseTexture != null &&
             !(submesh.ShaderMetadata?.OriginalSkyrimLighting is not null &&
               alphaState.HasAlphaBlend && !alphaState.HasAlphaTest) &&

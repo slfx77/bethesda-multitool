@@ -8,6 +8,7 @@ using BethesdaMultitool.Core.Formats.Nif.Rendering;
 using BethesdaMultitool.Core.Formats.Nif.Rendering.Npc.Thumbnails;
 using BethesdaMultitool.Core.Formats.Nif.Rendering.Viewer;
 using BethesdaMultitool.Core.Games;
+using BethesdaMultitool.Tests.Core.Formats.Nif.Rendering.Materials;
 using Slfx77.Multitool.Core.Caching;
 using Slfx77.Multitool.Core.Media;
 using Xunit;
@@ -265,6 +266,33 @@ public sealed class AssetModelThumbnailPersistenceTests : IDisposable
     }
 
     /// <summary>
+    ///     HAIRLINE: a scene holding a FO3/FNV hair-program part that blends drew it with alpha to coverage (or, with no
+    ///     hair hint in its names, as a sorted blend) before the engine's blend, so its identity alone takes the marker <c>fallout-hair-engine-blend/v1</c>, written
+    ///     once right after the game: stored hair tiles miss once. Near miss: the same part without blending, or under
+    ///     BS version 11 (outside the hair programs' 27 to 34, so no hair program), keeps the identity byte for byte.
+    /// </summary>
+    /// <param name="game">A game whose hair draws the FO3/FNV hair programs.</param>
+    [Theory]
+    [InlineData(BethesdaGame.Fallout3)]
+    [InlineData(BethesdaGame.FalloutNewVegas)]
+    public void BlendedFalloutHairScenesAloneTakeTheEngineBlendMarker(BethesdaGame game)
+    {
+        const string marker = "fallout-hair-engine-blend/v1";
+        Assert.Equal(marker, AssetModelThumbnailPersistence.FalloutHairEngineBlendTileRule);
+        var blended = HairIdentity(game, blend: true, bsVersion: 34);
+
+        var (rule, writtenGame, next) = ReadThroughGame(blended);
+        Assert.Equal(TileRuleV5, rule);
+        Assert.Equal((int)game, writtenGame);
+        Assert.Equal(marker, next);
+        // One length byte (28 < 128) plus the marker's 28 bytes.
+        Assert.Equal(IdentityBeforeMeshLod(game).Length + 1 + marker.Length, blended.Length);
+
+        Assert.Equal(IdentityBeforeMeshLod(game), HairIdentity(game, blend: false, bsVersion: 34));
+        Assert.Equal(IdentityBeforeMeshLod(game), HairIdentity(game, blend: true, bsVersion: 11));
+    }
+
+    /// <summary>
     ///     MODEL-PREVIEWS (design 6.2): a tile drawn over the stated backdrop is stored under its own identity, the
     ///     transparent identity plus one trailing marker, and comes back from <c>TryLoadAny</c> with its mode; a
     ///     transparent tile comes back as transparent. Near miss: a backdrop flag that does not enter the key would
@@ -385,6 +413,16 @@ public sealed class AssetModelThumbnailPersistenceTests : IDisposable
 
     private byte[] GameIdentity(BethesdaGame game) => AssetModelThumbnailPersistence.Identity(PreparedFor(game),
         "archive.bsa", "model.nif", PrimaryHash, 1, 1, Code)!;
+
+    /// <summary>The identity of <see cref="PreparedFor" />'s scene holding one eyebrow part under the given header.</summary>
+    private byte[] HairIdentity(BethesdaGame game, bool blend, uint bsVersion)
+    {
+        var prepared = PreparedFor(game);
+        var eyebrow = FalloutHairTestData.Eyebrow(bsVersion: bsVersion);
+        eyebrow.HasAlphaBlend = blend;
+        prepared.Scene!.MeshParts.Add(new BethesdaViewerMeshPart { Name = "Eyebrow:0", Submesh = eyebrow });
+        return AssetModelThumbnailPersistence.Identity(prepared, "archive.bsa", "model.nif", PrimaryHash, 1, 1, Code)!;
+    }
 
     /// <summary>Reads the identity's fields in the order Identity writes them, through the game and one string more.</summary>
     private static (string Rule, int Game, string Next) ReadThroughGame(byte[] identity)

@@ -20,15 +20,26 @@ internal readonly record struct ActorThumbnailRecipe
     internal const string CpuSpriteRenderer = "npc-browser-render-sprite/nif-sprite-cpu";
 
     /// <summary>Raised whenever the CPU tile's pixels change for the same inputs.</summary>
-    /// <remarks>2: FO3/FNV hair and eyebrows layer their slot-2 LayerMap over the base (FalloutHairLayerBaker).</remarks>
-    internal const int CpuSpriteRevision = 2;
+    /// <remarks>
+    ///     2: FO3/FNV hair and eyebrows layer their slot-2 LayerMap over the base (FalloutHairLayerBaker). 3: FO3/FNV
+    ///     hair and eyebrows that blend draw the engine's blend with their authored test (FalloutHairAlphaPolicy), not
+    ///     the coverage dither. 3 also redraws tiles composed before the FO3/FNV armor pick of 70854ecbe
+    ///     (TESNPC::InitDefaultWorn), which raised no revision.
+    /// </remarks>
+    internal const int CpuSpriteRevision = 3;
 
     /// <summary>The full-actor native viewer capture; never aliases the legacy CPU head-only tile.</summary>
     internal const string NativeFullActorRenderer = "npc-browser-actor-portrait/bethesda-viewer-native";
 
     /// <summary>Equipped portrait including original Skyrim weapon rigs, templated clothing, ammunition and hidden sheathed staffs; the game's display transform with four samples.</summary>
-    /// <remarks>20: FO3/NV actors end with a plain clamp; hair and eyebrows use the engine hair programs.</remarks>
-    internal const int NativeFullActorRevision = 20;
+    /// <remarks>
+    ///     20: FO3/NV actors end with a plain clamp; hair and eyebrows use the engine hair programs. 21: FO3/NV hair and
+    ///     eyebrows that blend take the engine's blend with their authored test instead of alpha to coverage, whose
+    ///     ramp half-covered alpha-0 hairline texels; tested hair writes depth (FalloutHairAlphaPolicy). 21 also redraws portraits composed
+    ///     before the FO3/FNV armor pick of 70854ecbe (TESNPC::InitDefaultWorn: Red Lucy wears her duster), which raised
+    ///     no revision; a stored tile is verified only by its record content and read receipts, so it would still hit.
+    /// </remarks>
+    internal const int NativeFullActorRevision = 21;
 
     /// <summary>
     ///     The Actors tab's single-view default azimuth: its PNG export resolves views with this default

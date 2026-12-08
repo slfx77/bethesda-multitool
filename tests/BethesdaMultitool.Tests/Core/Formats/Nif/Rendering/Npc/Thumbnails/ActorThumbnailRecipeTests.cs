@@ -18,8 +18,13 @@ public sealed class ActorThumbnailRecipeTests
         var legacy = ActorThumbnailRecipe.ActorsTabHead(96, 1.25);
 
         Assert.Equal("npc-browser-actor-portrait/bethesda-viewer-native", native.Renderer);
-        Assert.Equal(20, native.Revision);
-        Assert.Equal(20, ActorThumbnailRecipe.NativeFullActorRevision);
+        Assert.Equal(21, native.Revision);
+        Assert.Equal(21, ActorThumbnailRecipe.NativeFullActorRevision);
+        // 21 (HAIRLINE): FO3/NV hair and eyebrows that blend take the engine's blend with their authored test; a
+        // revision-20 tile drew them with alpha to coverage, whose ramp half-covered alpha-0 hairline texels. 21 also
+        // redraws portraits composed before the armor pick of 70854ecbe (Red Lucy in her negligee), which raised none.
+        Assert.NotEqual(new ActorThumbnailRecipe(native.Renderer, 20, false, false, false,
+            native.Azimuth, native.Elevation, 96, 1.25, null), native);
         // 20 (NPC-FACE-2 D5, raised by that package alone): FO3/NV actors end with a plain clamp; a revision-19 tile
         // was drawn through GammaAces.
         Assert.NotEqual(new ActorThumbnailRecipe(native.Renderer, 19, false, false, false,
@@ -88,8 +93,13 @@ public sealed class ActorThumbnailRecipeTests
 
         Assert.Equal(ActorThumbnailRecipe.CpuSpriteRenderer, recipe.Renderer);
         Assert.Equal(ActorThumbnailRecipe.CpuSpriteRevision, recipe.Revision);
+        // 3 (HAIRLINE): FO3/FNV hair and eyebrows that blend draw the engine's blend with their authored test; a
+        // revision-2 tile drew them with the coverage dither. 3 also redraws tiles composed before the armor pick of
+        // 70854ecbe, which raised none.
+        Assert.Equal(3, recipe.Revision);
+        Assert.NotEqual(new ActorThumbnailRecipe(recipe.Renderer, 2, true, false, false,
+            recipe.Azimuth, recipe.Elevation, 96, 1.25, null), recipe);
         // 2: FO3/FNV hair and eyebrows layer their slot-2 LayerMap; a revision-1 tile drew the base map alone.
-        Assert.Equal(2, recipe.Revision);
         Assert.NotEqual(new ActorThumbnailRecipe(recipe.Renderer, 1, true, false, false,
             recipe.Azimuth, recipe.Elevation, 96, 1.25, null), recipe);
         Assert.True(recipe.HeadOnly);

@@ -609,7 +609,8 @@ internal sealed unsafe class GpuSpriteRenderer12 : IDisposable
                 alphaState.SrcBlendMode,
                 alphaState.DstBlendMode,
                 sub.IsDoubleSided,
-                sub.IsFaceGen);
+                sub.IsFaceGen,
+                FalloutHairAlphaPolicy.WritesDepth(sub.FalloutHair, alphaState.HasAlphaBlend, alphaState.HasAlphaTest));
             var pso = GetOrCreatePso(psoKey);
             cmd.SetPipelineState(pso);
 
@@ -970,7 +971,7 @@ internal sealed unsafe class GpuSpriteRenderer12 : IDisposable
             AntialiasedLineEnable = false
         };
 
-        var depthWriteEnabled = !key.Blended;
+        var depthWriteEnabled = !key.Blended || key.BlendWritesDepth;
         var depth = new DepthStencilDescription
         {
             DepthEnable = true,

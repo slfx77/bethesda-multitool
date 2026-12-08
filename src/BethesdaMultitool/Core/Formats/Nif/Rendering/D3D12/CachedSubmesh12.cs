@@ -703,14 +703,16 @@ internal sealed class CachedSubmesh12
     ///     LEGACY depth-writing-blend classification (blend + test + cutting threshold, e.g.
     ///     NVSeaPlant02). The renderer draws it inline BEFORE the water pass with a depth-writing
     ///     blend PSO on every stream-off route, so water occludes it from above instead of it
-    ///     painting over the surface.
+    ///     painting over the surface. Tested FO3/FNV hair (FalloutHairAlphaPolicy.WritesDepth) also
+    ///     sets it, from the engine's rule rather than the heuristic; the world renderer keeps that
+    ///     hair in its sorted list with depth writes instead of the pre-water hoist.
     /// </summary>
     public bool DepthWritingBlend { get; init; }
 
     /// <summary>
     ///     ENGINE z-write rule bit (decompile-proven — memory fnv_alpha_zwrite_order_re_2026_08_04):
-    ///     TRUE when the engine turns z-write OFF for this shape (decal / hair flag /
-    ///     NoLighting flags2-bit0-clear); FALSE for lit geometry, which keeps z-write even when
+    ///     TRUE when the engine turns z-write OFF for this shape (decal / hair flag with blend, except
+    ///     tested FO3/FNV hair / NoLighting flags2-bit0-clear); FALSE for lit geometry, which keeps z-write even when
     ///     blended. Metadata-less shapes mirror <see cref="DepthWritingBlend" />. Consumed only by
     ///     the unified transparency stream's per-draw PSO choice.
     /// </summary>
