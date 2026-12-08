@@ -154,23 +154,228 @@ public sealed class NpcEquipmentResolverTests
         Assert.Equal(@"meshes\armor\cuirass.nif", item.MeshPath);
     }
 
-    [Fact]
-    public void Resolve_FalloutNewVegas_IgnoresTes4ArmorRatingAndKeepsFirstClaim()
+    /// <summary>
+    ///     Red Lucy's case: the negligee is listed first and scores 0, the duster later scores its threshold 6, and
+    ///     GetBestArmor keeps the higher score. Near miss: with the duster's threshold at 0 the tie keeps the negligee.
+    /// </summary>
+    [Theory]
+    [InlineData(6f, @"meshes\armor\duster.nif")]
+    [InlineData(0f, @"meshes\armor\negligee.nif")]
+    public void Resolve_FalloutNewVegas_HigherDamageThresholdBeatsEarlierOutfit(float dusterThreshold, string expected)
     {
         var resolver = CreateResolver(
             new Dictionary<uint, ArmoScanEntry>
             {
-                [1] = BuildArmor(@"armor\earlier.nif", 0x04, 100),
-                [2] = BuildArmor(@"armor\later.nif", 0x04, 200)
+                [1] = BuildFalloutArmor(@"armor\negligee.nif", 0x04, health: 100),
+                [2] = BuildFalloutArmor(@"armor\duster.nif", 0x04, threshold: dusterThreshold, health: 150)
             },
             BethesdaGame.FalloutNewVegas);
 
-        var equippedItems = resolver.Resolve(
-            [new InventoryItem(1, 1), new InventoryItem(2, 1)],
-            false);
+        var item = Assert.Single(resolver.Resolve([new InventoryItem(1, 1), new InventoryItem(2, 1)], true)!);
 
-        var item = Assert.Single(equippedItems!);
-        Assert.Equal(@"meshes\armor\earlier.nif", item.MeshPath);
+        Assert.Equal(expected, item.MeshPath);
+    }
+
+    /// <summary>
+    ///     The stored rating is in hundredths and the engine truncates it after multiplying by the float 0.01, so 3200
+    ///     counts as 31 and 3150 too: the tie keeps the earlier item. 3201 counts as 32 and wins from second place.
+    /// </summary>
+    [Theory]
+    [InlineData(3150, @"meshes\armor\earlier.nif")]
+    [InlineData(3201, @"meshes\armor\later.nif")]
+    public void Resolve_Fallout3_TruncatesTheStoredRatingLikeTheEngine(int laterRating, string expected)
+    {
+        var resolver = CreateResolver(
+            new Dictionary<uint, ArmoScanEntry>
+            {
+                [1] = BuildFalloutArmor(@"armor\earlier.nif", 0x04, rating: 3200, health: 400),
+                [2] = BuildFalloutArmor(@"armor\later.nif", 0x04, rating: (ushort)laterRating, health: 400)
+            },
+            BethesdaGame.Fallout3);
+
+        var item = Assert.Single(resolver.Resolve([new InventoryItem(1, 1), new InventoryItem(2, 1)], false)!);
+
+        Assert.Equal(expected, item.MeshPath);
+        Assert.Equal(31f, NpcEquipmentResolver.FalloutBestArmorScore(
+            BuildFalloutArmor("x.nif", 0x04, rating: 3200, health: 400)));
+    }
+
+    /// <summary>
+    ///     A form health of 0 halves the rating (CalcArmorRating's 1 - (0.5 - health)): stored 1001 counts as 10 and
+    ///     scores 5 at health 0, so a later 601 (6) wins and a later 501 (5) only ties.
+    /// </summary>
+    [Theory]
+    [InlineData(601, @"meshes\armor\later.nif")]
+    [InlineData(501, @"meshes\armor\earlier.nif")]
+    public void Resolve_FalloutNewVegas_ZeroHealthHalvesTheRating(int laterRating, string expected)
+    {
+        var resolver = CreateResolver(
+            new Dictionary<uint, ArmoScanEntry>
+            {
+                [1] = BuildFalloutArmor(@"armor\earlier.nif", 0x04, rating: 1001, health: 0),
+                [2] = BuildFalloutArmor(@"armor\later.nif", 0x04, rating: (ushort)laterRating, health: 100)
+            },
+            BethesdaGame.FalloutNewVegas);
+
+        var item = Assert.Single(resolver.Resolve([new InventoryItem(1, 1), new InventoryItem(2, 1)], false)!);
+
+        Assert.Equal(expected, item.MeshPath);
+    }
+
+    /// <summary>
+    ///     The upper-body pick keeps every slot it fills: a better glove for the left hand (slot 3) stays off when the
+    ///     outfit fills slot 3 too. Near miss: an outfit on slot 2 alone leaves the hand to the glove.
+    /// </summary>
+    [Theory]
+    [InlineData(0x04u | 0x08u, new[] { @"meshes\armor\outfit.nif" })]
+    [InlineData(0x04u, new[] { @"meshes\armor\outfit.nif", @"meshes\armor\glove.nif" })]
+    public void Resolve_FalloutNewVegas_UpperBodyPickKeepsItsOtherSlots(uint outfitSlots, string[] expected)
+    {
+        var resolver = CreateResolver(
+            new Dictionary<uint, ArmoScanEntry>
+            {
+                [1] = BuildFalloutArmor(@"armor\outfit.nif", outfitSlots, threshold: 1, health: 100),
+                [2] = BuildFalloutArmor(@"armor\glove.nif", 0x08, threshold: 9, health: 100)
+            },
+            BethesdaGame.FalloutNewVegas);
+
+        var items = resolver.Resolve([new InventoryItem(1, 1), new InventoryItem(2, 1)], false)!;
+
+        Assert.Equal(expected, items.Select(static item => item.MeshPath).ToArray());
+    }
+
+    /// <summary>
+    ///     At the head slot the best item is a hooded outfit that also fills the upper body, so nothing is worn there
+    ///     and the plain hat stays off; the body armor then wins the upper body. Near miss: a hat scoring above the
+    ///     hooded outfit is worn from the head slot.
+    /// </summary>
+    [Theory]
+    [InlineData(1f, new[] { @"meshes\armor\body.nif" })]
+    [InlineData(10f, new[] { @"meshes\armor\hat.nif", @"meshes\armor\body.nif" })]
+    public void Resolve_FalloutNewVegas_HeadPickThatFillsTheUpperBodyIsNotWorn(float hatThreshold, string[] expected)
+    {
+        var resolver = CreateResolver(
+            new Dictionary<uint, ArmoScanEntry>
+            {
+                [1] = BuildFalloutArmor(@"armor\hat.nif", 0x01, threshold: hatThreshold, health: 100),
+                [2] = BuildFalloutArmor(@"armor\hooded.nif", 0x01 | 0x04, threshold: 9, health: 100),
+                [3] = BuildFalloutArmor(@"armor\body.nif", 0x04, threshold: 10, health: 100)
+            },
+            BethesdaGame.FalloutNewVegas);
+
+        var items = resolver.Resolve(
+            [new InventoryItem(1, 1), new InventoryItem(2, 1), new InventoryItem(3, 1)], false)!;
+
+        Assert.Equal(expected, items.Select(static item => item.MeshPath).ToArray());
+    }
+
+    /// <summary>
+    ///     The base container's own armor is scored before what leveled lists add, so a later listed armor keeps a tie
+    ///     with an earlier leveled one. Near miss: a higher score still wins from the leveled list.
+    /// </summary>
+    [Theory]
+    [InlineData(6f, @"meshes\armor\listed.nif")]
+    [InlineData(7f, @"meshes\armor\leveled.nif")]
+    public void Resolve_FalloutNewVegas_BaseContainerArmorIsScoredBeforeLeveledArmor(
+        float leveledThreshold, string expected)
+    {
+        var resolver = new NpcEquipmentResolver(
+            new Dictionary<uint, ArmoScanEntry>
+            {
+                [1] = BuildFalloutArmor(@"armor\leveled.nif", 0x04, threshold: leveledThreshold, health: 100),
+                [2] = BuildFalloutArmor(@"armor\listed.nif", 0x04, threshold: 6, health: 100)
+            },
+            new Dictionary<uint, ArmaAddonScanEntry>(),
+            new Dictionary<uint, List<uint>>(),
+            new Dictionary<uint, List<uint>> { [0x100] = [1] },
+            BethesdaGame.FalloutNewVegas);
+
+        var item = Assert.Single(resolver.Resolve([new InventoryItem(0x100, 1), new InventoryItem(2, 1)], false)!);
+
+        Assert.Equal(expected, item.MeshPath);
+    }
+
+    /// <summary>
+    ///     The engine chooses among armor it cannot draw too: a better armor without a male model wins the slot and the
+    ///     drawable one stays off, so the male actor shows no outfit. The female actor wears the winner's model.
+    /// </summary>
+    [Theory]
+    [InlineData(false, null)]
+    [InlineData(true, @"meshes\armor\female-only.nif")]
+    public void Resolve_FalloutNewVegas_UndrawableWinnerStillTakesTheSlot(bool isFemale, string? expected)
+    {
+        var resolver = CreateResolver(
+            new Dictionary<uint, ArmoScanEntry>
+            {
+                [1] = BuildFalloutArmor(@"armor\drawable.nif", 0x04, health: 100),
+                [2] = new()
+                {
+                    BipedFlags = 0x04,
+                    FemaleBipedModelPath = @"armor\female-only.nif",
+                    DamageThreshold = 5,
+                    Health = 100
+                }
+            },
+            BethesdaGame.FalloutNewVegas);
+
+        var items = resolver.Resolve([new InventoryItem(1, 1), new InventoryItem(2, 1)], isFemale);
+
+        Assert.Equal(expected, items is null ? null : Assert.Single(items).MeshPath);
+    }
+
+    /// <summary>Worn armor read from a memory dump is drawn as read: no score picks among it.</summary>
+    [Fact]
+    public void Resolve_FalloutNewVegasAuthoritativeWorn_KeepsEveryReadItem()
+    {
+        var resolver = CreateResolver(
+            new Dictionary<uint, ArmoScanEntry>
+            {
+                [1] = BuildFalloutArmor(@"armor\first.nif", 0x04, health: 100),
+                [2] = BuildFalloutArmor(@"armor\second.nif", 0x04, threshold: 6, health: 100)
+            },
+            BethesdaGame.FalloutNewVegas);
+
+        var items = resolver.Resolve(
+            [new InventoryItem(1, 1), new InventoryItem(2, 1)],
+            false,
+            NpcEquipmentResolver.ResolutionMode.AuthoritativeWorn)!;
+
+        Assert.Equal([@"meshes\armor\first.nif", @"meshes\armor\second.nif"],
+            items.Select(static item => item.MeshPath).ToArray());
+    }
+
+    /// <summary>
+    ///     Red Lucy (FalloutNV.esm NPC_ 0x001347D9) lists OutfitPrewarNegligee before BountyHunterDuster (DT 6) and
+    ///     wears the duster in the game.
+    /// </summary>
+    [Fact]
+    [Trait("Category", TestCategories.BucketB)]
+    public async Task RetailFalloutNewVegas_RedLucyWearsTheBountyHunterDuster()
+    {
+        BucketBTestGuard.SkipUnlessEnabled();
+        var token = TestContext.Current.CancellationToken;
+        var master = RealAssetPaths.Masters.FalloutNv();
+        Assert.SkipWhen(master is null, RealAssetPaths.SkipMessage("FalloutNV.esm"));
+        var loaded = await RealAssetEsmCache.LoadAsync(master, token);
+        var accessor = loaded.Accessor
+                       ?? throw new InvalidOperationException("Retail ESM memory mapping is missing.");
+        var scan = Assert.IsType<BethesdaMultitool.Core.Formats.Esm.Records.EsmRecordScanResult>(
+            loaded.RawResult.EsmRecords);
+        var index = NpcAppearanceIndexBuilder.Build(
+            new BethesdaMultitool.Core.Formats.Esm.Runtime.MmfMemoryAccessor(accessor),
+            loaded.RawResult.FileSize,
+            scan.MainRecords,
+            scan.BigEndianRecords > 0,
+            scan.Game,
+            cancellationToken: token);
+
+        var npc = Assert.Contains(0x001347D9u, index.Npcs);
+        var appearance = new NpcAppearanceFactory(index).Build(0x001347D9, npc, Path.GetFileName(master));
+
+        var upperBody = Assert.Single(appearance.EquippedItems ?? [], static item => (item.BipedFlags & 0x04) != 0);
+        Assert.Equal(@"meshes\armor\lucassimms\f\outfitf.nif", upperBody.MeshPath, true);
+        Assert.DoesNotContain(appearance.EquippedItems!,
+            static item => item.MeshPath.Contains("lingerie", StringComparison.OrdinalIgnoreCase));
     }
 
     [Fact]
@@ -575,6 +780,19 @@ public sealed class NpcEquipmentResolverTests
             new Dictionary<uint, List<uint>>(),
             new Dictionary<uint, List<uint>>(),
             game);
+    }
+
+    private static ArmoScanEntry BuildFalloutArmor(string meshPath, uint bipedFlags, ushort rating = 0,
+        float threshold = 0, int health = 0)
+    {
+        return new ArmoScanEntry
+        {
+            BaseArmorRating = rating,
+            DamageThreshold = threshold,
+            Health = health,
+            BipedFlags = bipedFlags,
+            MaleBipedModelPath = meshPath
+        };
     }
 
     private static ArmoScanEntry BuildArmor(string meshPath, uint bipedFlags, ushort rating)

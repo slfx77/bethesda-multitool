@@ -9,8 +9,13 @@ internal sealed class ArmoScanEntry
 {
     public string? EditorId { get; init; }
     public bool IsClothing { get; init; }
+    /// <summary>The record's armor rating as stored, in hundredths: Oblivion DATA, Fallout 3 / New Vegas DNAM.</summary>
     public ushort BaseArmorRating { get; init; }
     public uint BaseValue { get; init; }
+    /// <summary>New Vegas DNAM damage threshold; zero for Fallout 3 and for a four-byte DNAM.</summary>
+    public float DamageThreshold { get; init; }
+    /// <summary>Fallout 3 / New Vegas DATA health: the item's condition when fully repaired.</summary>
+    public int Health { get; init; }
     public uint BipedFlags { get; init; }
     public byte GeneralFlags { get; init; }
     public string? MaleBipedModelPath { get; init; }

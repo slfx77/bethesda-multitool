@@ -271,6 +271,90 @@ public sealed class ArmorRecordScannerTests
         Assert.Equal((ushort)1125, scanEntry.BaseArmorRating);
     }
 
+    /// <summary>
+    ///     Fallout 3 / New Vegas DNAM gives the rating in hundredths and New Vegas's threshold at offset 4, DATA the
+    ///     health at offset 4, in either byte order. Fallout 3's ArmorCombat (3200, health 400) has a four-byte DNAM
+    ///     and no threshold; New Vegas's BountyHunterDuster (threshold 6, health 150) has twelve bytes.
+    /// </summary>
+    [Theory]
+    [InlineData(BethesdaGame.Fallout3, false, 4, (ushort)3200, 0f, 400)]
+    [InlineData(BethesdaGame.FalloutNewVegas, false, 12, (ushort)0, 6f, 150)]
+    [InlineData(BethesdaGame.FalloutNewVegas, true, 12, (ushort)0, 6f, 150)]
+    [InlineData(BethesdaGame.FalloutNewVegas, false, 4, (ushort)500, 0f, 50)]
+    internal void Process_FalloutArmor_ReadsRatingThresholdAndHealth(BethesdaGame game, bool bigEndian, int dnamLength,
+        ushort rating, float threshold, int health)
+    {
+        var bmdt = new byte[8];
+        var dnam = new byte[dnamLength];
+        var data = new byte[12];
+        if (bigEndian)
+        {
+            BinaryPrimitives.WriteUInt32BigEndian(bmdt, 4);
+            BinaryPrimitives.WriteUInt16BigEndian(dnam, rating);
+            BinaryPrimitives.WriteInt32BigEndian(data.AsSpan(4), health);
+        }
+        else
+        {
+            BinaryPrimitives.WriteUInt32LittleEndian(bmdt, 4);
+            BinaryPrimitives.WriteUInt16LittleEndian(dnam, rating);
+            BinaryPrimitives.WriteInt32LittleEndian(data.AsSpan(4), health);
+        }
+
+        if (dnamLength >= 8)
+        {
+            if (bigEndian)
+            {
+                BinaryPrimitives.WriteSingleBigEndian(dnam.AsSpan(4), threshold);
+            }
+            else
+            {
+                BinaryPrimitives.WriteSingleLittleEndian(dnam.AsSpan(4), threshold);
+            }
+        }
+
+        var (recordBytes, record) = EsmTestRecordBuilder.BuildAnalyzerRecord(
+            0x100,
+            "ARMO",
+            bigEndian,
+            ("BMDT", bmdt),
+            ("MODL", EsmTestRecordBuilder.NullTermString("m.nif")),
+            ("DATA", data),
+            ("DNAM", dnam));
+
+        var scanEntry = ArmorRecordScanner.Process(recordBytes, bigEndian, record, game);
+
+        Assert.NotNull(scanEntry);
+        Assert.Equal(rating, scanEntry.BaseArmorRating);
+        Assert.Equal(threshold, scanEntry.DamageThreshold);
+        Assert.Equal(health, scanEntry.Health);
+    }
+
+    /// <summary>An Oblivion record's DNAM and its fourteen-byte DATA never fill the Fallout fields.</summary>
+    [Fact]
+    public void Process_OblivionArmor_LeavesFalloutThresholdAndHealthEmpty()
+    {
+        byte[] data =
+        [
+            0x65, 0x04, 0xC8, 0x00, 0x00, 0x00, 0x96, 0x00,
+            0x00, 0x00, 0x00, 0x00, 0x00, 0x00
+        ];
+        var (recordBytes, record) = EsmTestRecordBuilder.BuildAnalyzerRecord(
+            0x0018AE4C,
+            "ARMO",
+            false,
+            ("BMDT", new byte[] { 0x04, 0x00, 0x00, 0x00 }),
+            ("MODL", EsmTestRecordBuilder.NullTermString(@"Armor\ImperialWatch\M\Cuirass.NIF")),
+            ("DATA", data),
+            ("DNAM", new byte[] { 0x10, 0x00, 0x00, 0x00, 0x00, 0x00, 0xC0, 0x40 }));
+
+        var scanEntry = ArmorRecordScanner.Process(recordBytes, false, record, BethesdaGame.Oblivion);
+
+        Assert.NotNull(scanEntry);
+        Assert.Equal((ushort)1125, scanEntry.BaseArmorRating);
+        Assert.Equal(0f, scanEntry.DamageThreshold);
+        Assert.Equal(0, scanEntry.Health);
+    }
+
     /// <summary>Builds count-in-record-order payloads with literal little-endian entry fields.</summary>
     private static byte[] Alternates(bool bigEndian, params (string Name, uint Texture, int Index)[] entries)
     {
