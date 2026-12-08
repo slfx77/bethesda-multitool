@@ -5,6 +5,7 @@ using BethesdaMultitool.Core.Orchestration;
 using Windows.System;
 using Windows.UI;
 using Windows.UI.Core;
+using Windows.UI.ViewManagement;
 using BethesdaMultitool.Core.Analysis;
 using BethesdaMultitool.Core;
 using BethesdaMultitool.Core.Coverage;
@@ -31,6 +32,10 @@ public sealed partial class HexViewerControl : UserControl, IDisposable, IAsyncD
     // The legend's swatches with the base color of the region each stands for (PaintLegend colors them).
     private readonly List<(Border Swatch, Color BaseColor)> _legendSwatches = [];
     private readonly SessionTaskRunner _loads = new("HexView");
+
+    // The system's colors: a switch into or out of a Windows contrast theme while the app's own theme setting is Light
+    // or Dark changes no ActualTheme, so ActualThemeChanged does not report it; ColorValuesChanged does.
+    private readonly UISettings _systemColors = new();
     private (string Path, AnalysisResult Result, MemoryMappedViewAccessor Accessor)? _pendingData;
     private (CoverageResult Result, IReadOnlyList<DmpGapRecoveryCandidate>? Candidates)? _pendingCoverage;
     private int _sourceGeneration;
@@ -51,6 +56,7 @@ public sealed partial class HexViewerControl : UserControl, IDisposable, IAsyncD
         InitializeComponent();
         Loaded += OnLoaded;
         ActualThemeChanged += OnActualThemeChanged;
+        _systemColors.ColorValuesChanged += OnSystemColorsChanged;
         BuildLegend();
         HexDisplayArea.AddHandler(PointerWheelChangedEvent, new PointerEventHandler(HexDisplayArea_PointerWheelChanged),
             true);
@@ -66,6 +72,7 @@ public sealed partial class HexViewerControl : UserControl, IDisposable, IAsyncD
     {
         if (_disposed) return;
         _disposed = true;
+        _systemColors.ColorValuesChanged -= OnSystemColorsChanged;
         try { Clear(); }
         finally
         {
@@ -138,6 +145,18 @@ public sealed partial class HexViewerControl : UserControl, IDisposable, IAsyncD
         ApplyPalette();
         if (_hasData) RenderAll();
     }
+
+    /// <summary>
+    ///     The system's colors changed (a Windows contrast theme turned on or off, or its colors edited): the
+    ///     code-drawn parts follow at once. Raised off the UI thread, so the work is queued onto it.
+    /// </summary>
+    private void OnSystemColorsChanged(UISettings sender, object args) =>
+        DispatcherQueue.TryEnqueue(() =>
+        {
+            if (_disposed) return;
+            ApplyPalette();
+            if (_hasData) RenderAll();
+        });
 
     private void OnLoaded(object sender, RoutedEventArgs e)
     {
