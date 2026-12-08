@@ -273,7 +273,14 @@ internal static class DialogueConversationBuilder
         number.Style = DialogueTreeRenderer.TextStyle("AppSecondaryBodyTextStyle");
         AutomationProperties.SetAccessibilityView(number, AccessibilityView.Raw);
         Place(root, number, first, 0);
-        Place(root, Speaker(row), first, 1);
+
+        // A row with no speaker (Daggerfall's quest texts, for one) starts its text on the number's line, not under an
+        // empty one (review update 141: the number on "the same line the dialog starts", to save height).
+        var hasSpeaker = !string.IsNullOrWhiteSpace(row.Speaker);
+        if (hasSpeaker)
+        {
+            Place(root, Speaker(row), first, 1);
+        }
 
         // Children are added in the keyboard's order (S2): Play, then (phase 1) the topic buttons, then (phase 2) the
         // Details toggle; the text between them takes no focus.
@@ -282,7 +289,7 @@ internal static class DialogueConversationBuilder
             Place(root, play, first, 2);
         }
 
-        AddLines(root, row, opened, textColumn: 1);
+        AddLines(root, row, opened, textColumn: 1, firstRow: hasSpeaker ? null : first);
         if (opened)
         {
             AddRowBand(root, row, opened, fill);
@@ -476,13 +483,27 @@ internal static class DialogueConversationBuilder
     ///     at three lines with an ellipsis (the row's name says the whole line). Opened: each part whole. A note in
     ///     place of missing text, and the subtitles note, in both. The emotion and flag words are in Details.
     /// </summary>
-    private static void AddLines(Grid root, ResponseRow row, bool opened, int textColumn)
+    private static void AddLines(Grid root, ResponseRow row, bool opened, int textColumn, int? firstRow = null)
     {
+        // The first block goes on firstRow when one is given (a row with no speaker line), every later one below.
+        var pending = firstRow;
+        void Put(UIElement element)
+        {
+            if (pending is { } place)
+            {
+                Place(root, element, place, textColumn);
+                pending = null;
+                return;
+            }
+
+            Add(root, element, textColumn);
+        }
+
         if (row.Parts.Count == 0)
         {
             var note = DialogueTreeRenderer.Body(row.TextNote ?? "");
             note.Style = DialogueTreeRenderer.TextStyle("AppSecondaryBodyTextStyle");
-            Add(root, note, textColumn);
+            Put(note);
         }
         else if (!opened)
         {
@@ -499,19 +520,19 @@ internal static class DialogueConversationBuilder
 
             text.MaxLines = CollapsedTextLines;
             text.TextTrimming = TextTrimming.CharacterEllipsis;
-            Add(root, text, textColumn);
+            Put(text);
         }
         else
         {
             foreach (var part in row.Parts)
             {
-                Add(root, DialogueTreeRenderer.Body(part.Text), textColumn);
+                Put(DialogueTreeRenderer.Body(part.Text));
             }
         }
 
         if (row.Parts.Count > 0 && row.TextNote is { } subtitles)
         {
-            Add(root, DialogueTreeRenderer.Caption(subtitles), textColumn);
+            Put(DialogueTreeRenderer.Caption(subtitles));
         }
     }
 
@@ -584,7 +605,10 @@ internal static class DialogueConversationBuilder
         var s = callbacks.Strings;
         var block = new Grid { RowSpacing = 4 };
         block.ColumnDefinitions.Add(new ColumnDefinition { Width = new GridLength(1, GridUnitType.Star) });
-        Add(block, Speaker(row), 0);
+        if (!string.IsNullOrWhiteSpace(row.Speaker))
+        {
+            Add(block, Speaker(row), 0);
+        }
         AddLines(block, row, opened: true, textColumn: 0);
         if (DetailsWords(row, s) is { } words)
         {
