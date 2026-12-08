@@ -155,7 +155,7 @@ public sealed partial class WorldMapControl
                         _terrainTextureViewportKey = null;
                     }
 
-                    ShowLayerBuildStatus($"{request.Layer.DisplayName()} failed: {ex.Message}", busy: false);
+                    ShowOverviewLayerNotice($"{request.Layer.DisplayName()} failed: {ex.Message}");
                     MapCanvas.Invalidate();
                 }
             });
@@ -178,16 +178,7 @@ public sealed partial class WorldMapControl
                 _terrainTextureViewportKey = null;
             }
 
-            // A build that finishes after a cell was opened stays quiet: its notice is about the overview.
-            if (_state.Mode == ViewMode.WorldOverview)
-            {
-                ShowLayerBuildStatus(result.Message ?? $"{_currentLayer.DisplayName()} has no renderable data.",
-                    busy: false);
-            }
-            else
-            {
-                HideLayerBuildStatus();
-            }
+            ShowOverviewLayerNotice(result.Message ?? $"{_currentLayer.DisplayName()} has no renderable data.");
 
             MapCanvas.Invalidate();
             return;
@@ -280,8 +271,28 @@ public sealed partial class WorldMapControl
             _worldHmPixelHeight = bitmap.Height;
         }
 
+        _overviewLayerNotice = null;
         HideLayerBuildStatus();
         MapCanvas.Invalidate();
+    }
+
+    /// <summary>
+    ///     A notice about the overview's layer: shown while the overview is, kept for its return while a cell is open.
+    ///     It speaks for the overview's cells, never for an opened cell (an interior has no heightmap; owner, review
+    ///     page, December 7).
+    /// </summary>
+    /// <param name="message">The notice.</param>
+    private void ShowOverviewLayerNotice(string message)
+    {
+        _overviewLayerNotice = message;
+        if (_state.Mode == ViewMode.WorldOverview)
+        {
+            ShowLayerBuildStatus(message, busy: false);
+        }
+        else
+        {
+            HideLayerBuildStatus();
+        }
     }
 
     private void ShowLayerBuildStatus(string message, bool busy)
