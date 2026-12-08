@@ -1,4 +1,5 @@
 using System.Buffers.Binary;
+using BethesdaMultitool.Core.Formats.Arena;
 using BethesdaMultitool.Core.Formats.Dds;
 using System.Text;
 using BethesdaMultitool.Core.Formats.Ddx;
@@ -63,11 +64,19 @@ internal static class AssetExtractionImages
                 WriteFrame(frames[i], Path.Combine(output, label + suffix + "." + options.Bitmap));
             }
         }
-        if (options.AllPalettes && decoded.PaletteChoices is { Count: > 0 } choices)
+        // All applicable palettes writes only the palettes the game draws this picture with (owner, December 7): a
+        // province map once per province palette the source has, any other picture once, as the automatic choice
+        // draws it. BARREL.IMG used to come out in all 23 screen palettes, only PAL.COL's in its own colors.
+        var gameSet = ArenaPaletteRouting.GetGamePaletteSet(node.Name);
+        var gamePalettes = options.AllPalettes && decoded.PaletteChoices is { Count: > 0 } choices
+            ? choices.Where(palette => gameSet.Contains(Path.GetFileName(palette.Replace('\\', '/')),
+                StringComparer.OrdinalIgnoreCase)).ToArray()
+            : [];
+        if (gamePalettes.Length > 1)
         {
             // Palettes in different game directories may share a basename. Keep distinct outputs for each.
             var labels = new HashSet<string>(StringComparer.OrdinalIgnoreCase);
-            foreach (var palette in choices)
+            foreach (var palette in gamePalettes)
             {
                 var variant = AssetImageDecoding.TryDecode(session, node, palette, cancellationToken: token,
                     capturedBytes: data, companionSources: companionSources);

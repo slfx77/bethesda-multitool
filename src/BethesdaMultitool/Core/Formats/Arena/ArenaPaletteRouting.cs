@@ -156,10 +156,7 @@ internal static class ArenaPaletteRouting
         ArgumentNullException.ThrowIfNull(fileName);
         var name = Path.GetFileName(fileName.Replace('\\', '/'));
 
-        if (name.Equals("CITY.IMG", StringComparison.OrdinalIgnoreCase) ||
-            name.Equals("TOWN.IMG", StringComparison.OrdinalIgnoreCase) ||
-            name.Equals("VILLAGE.IMG", StringComparison.OrdinalIgnoreCase) ||
-            name.Equals("DUNGEON.IMG", StringComparison.OrdinalIgnoreCase))
+        if (IsProvinceMap(name))
         {
             return ProvincePaletteImages;
         }
@@ -198,6 +195,26 @@ internal static class ArenaPaletteRouting
 
         return [];
     }
+
+    /// <summary>
+    ///     The palettes the game draws an image with when it draws it more than one way: a province map (CITY, TOWN,
+    ///     VILLAGE or DUNGEON.IMG) once per province. Empty for every other image, which the game draws with one
+    ///     palette (its route, or <see cref="DefaultPaletteFileName" />; a staff map's frames each take theirs). All
+    ///     applicable palettes writes these and nothing else (the owner's choice of December 7, "Only the palettes the
+    ///     game uses for that kind of picture").
+    /// </summary>
+    public static IReadOnlyList<string> GetGamePaletteSet(string fileName)
+    {
+        ArgumentNullException.ThrowIfNull(fileName);
+        return IsProvinceMap(Path.GetFileName(fileName.Replace('\\', '/'))) ? ProvincePaletteImages : [];
+    }
+
+    /// <summary>The four province maps, drawn with the palette of the province shown.</summary>
+    private static bool IsProvinceMap(string name) =>
+        name.Equals("CITY.IMG", StringComparison.OrdinalIgnoreCase) ||
+        name.Equals("TOWN.IMG", StringComparison.OrdinalIgnoreCase) ||
+        name.Equals("VILLAGE.IMG", StringComparison.OrdinalIgnoreCase) ||
+        name.Equals("DUNGEON.IMG", StringComparison.OrdinalIgnoreCase);
 
     /// <summary>
     ///     <c>FACES1n.CIF</c> or <c>FACESF1n.CIF</c> with n in 0..7: the character-sheet head sets.
