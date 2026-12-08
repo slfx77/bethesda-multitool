@@ -57,7 +57,9 @@ public sealed class DialogueFalloutSpeakerChoicesTests
         var speech = SourceContract.ReadSource("src", "BethesdaMultitool", "App", "Controls", "DialogueAudioControl.Speech.cs");
         var row = SourceContract.ReadAppSource("SingleFileTab.DialogueAudio.cs");
         var lookup = SourceContract.Extract(row, "private async Task ShowDialoguePartAsync(", "\n    }");
-        Assert.Contains("records?.Game == BethesdaGame.Skyrim", lookup, StringComparison.Ordinal);
+        // The voice types come from the speaker inside the panel (DialogueVoiceTypes), for every game alike.
+        Assert.DoesNotContain("BethesdaGame.Skyrim", lookup, StringComparison.Ordinal);
+        Assert.Contains("origin.UsePluginHeader, plugins, records, view,", lookup, StringComparison.Ordinal);
         Assert.Contains("LoadOrderAudioOrigin.Resolve(info,", lookup, StringComparison.Ordinal);
         Assert.Contains("info.SpeakerFormId, info,", lookup, StringComparison.Ordinal);
         SourceContract.AssertOrder(lookup, "DialogueOblivionSpeechSource.FromSession(_session, _mountedPlugin)",

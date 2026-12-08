@@ -1,3 +1,4 @@
+using BethesdaMultitool.Core.Actors.Dialogue;
 using BethesdaMultitool.Core.AssetBrowse;
 using BethesdaMultitool.Core.Formats.Esm.Models.Records.Quest;
 using BethesdaMultitool.Core.Media.Audio.Dialogue;
@@ -18,8 +19,7 @@ public sealed partial class DialogueAudioControl : UserControl, IDisposable, IAs
 {
     private readonly TextBlock _identityText = new() { TextWrapping = TextWrapping.Wrap };
     private readonly TextBlock _status = new() { TextWrapping = TextWrapping.Wrap };
-    private readonly TextBox _plugin = new() { MinWidth = 0 };
-    private readonly TextBox _voice = new() { MinWidth = 0 };
+    private readonly DialogueAudioPluginList _plugins = new();
     private readonly ComboBox _matches = new() { MinWidth = 0, MaxWidth = 800, HorizontalAlignment = HorizontalAlignment.Stretch };
     private readonly Button _resolve = new();
     private readonly NativeMediaPreview _preview = new() { IsAudioOnly = true, ShowAudioWaveform = true, Volume = 0.8 };
@@ -28,11 +28,15 @@ public sealed partial class DialogueAudioControl : UserControl, IDisposable, IAs
     private Action? _cancelPictureRequest;
     private readonly CancellationTokenSource _lifetime = new();
     private readonly HashSet<Task> _sourceWork = [];
-    private readonly Button _inspectLip = new() { IsEnabled = false };
     private readonly Expander _expander;
     private BrowserSnapshot? _snapshot;
     private Task<DialogueAudioIndex>? _index;
     private DialogueAudioIdentity? _identity;
+    // The response's owner plugin and the voice types its speaker establishes (DialogueVoiceTypes; empty for any).
+    private string? _owner;
+    private IReadOnlyList<string> _voiceTypes = [];
+    // The source's voice folders, once its index is built: the Plugins list when the load order names no plugin.
+    private IReadOnlyList<string> _indexPlugins = [];
     private Task? _disposeTask;
     private int _audioFailureGeneration = -1;
     private int _generation;
@@ -46,23 +50,15 @@ public sealed partial class DialogueAudioControl : UserControl, IDisposable, IAs
         _nativeSession.PlayerReplaced += SpeechPlayerReplaced;
         _preview.NativeStopRequested += SpeechStopped;
         _preview.NativeSeekRequested += SpeechSeeked;
-        RuntimeLocalization.Set(_plugin, TextBox.HeaderProperty, "DialogueAudio_Plugin");
-        RuntimeLocalization.Set(_voice, TextBox.HeaderProperty, "DialogueAudio_Voice");
-        RuntimeLocalization.Set(_voice, TextBox.PlaceholderTextProperty, "DialogueAudio_AllVoices");
         RuntimeLocalization.Set(_resolve, ContentControl.ContentProperty, "DialogueAudio_Find");
-        RuntimeLocalization.Set(_inspectLip, ContentControl.ContentProperty, "DialogueAudio_InspectLip");
         RuntimeLocalization.Set(_status, TextBlock.TextProperty, "DialogueAudio_ChooseResponse");
-        AutomationProperties.SetAutomationId(_plugin, "DialogueAudio.Plugin");
-        AutomationProperties.SetAutomationId(_voice, "DialogueAudio.Voice");
         AutomationProperties.SetAutomationId(_matches, "DialogueAudio.Matches");
         AutomationProperties.SetAutomationId(_preview, "DialogueAudio.Playback");
         AutomationProperties.SetAutomationId(_status, "DialogueAudio.Status");
         AutomationProperties.SetAutomationId(_identityText, "DialogueAudio.Identity");
         AutomationProperties.SetAutomationId(_resolve, "DialogueAudio.Find");
-        AutomationProperties.SetAutomationId(_inspectLip, "DialogueAudio.InspectLip");
         RuntimeLocalization.Set(_matches, AutomationProperties.NameProperty, "DialogueAudio_Matches");
         _resolve.Click += Resolve_Click;
-        _inspectLip.Click += InspectLip_Click;
         _matches.SelectionChanged += Match_Changed;
         _expander = new Expander
         {
@@ -82,7 +78,9 @@ public sealed partial class DialogueAudioControl : UserControl, IDisposable, IAs
         if (_disposed) return;
         ResetResponse();
         if (ReferenceEquals(_snapshot, snapshot)) return;
-        ClearSpeechHeadSettings();
+        // A new source offers its plugins all checked again.
+        _plugins.Set([]);
+        _indexPlugins = [];
         _snapshot = snapshot;
         _index = null;
     }
@@ -94,9 +92,10 @@ public sealed partial class DialogueAudioControl : UserControl, IDisposable, IAs
         _generation++;
         _ = ClearAudioAsync();
         _identity = null;
+        _owner = null;
+        _voiceTypes = [];
         ClearSpeechContext();
         _matches.Items.Clear();
-        _inspectLip.IsEnabled = false;
         _sourceDetails.IsExpanded = false;
         RuntimeLocalization.SetRaw(_speechStatus, TextBlock.TextProperty, string.Empty);
         SetLineLayout(Core.Ui.DialogueVoiceSource.PluginVoiceFile);
@@ -112,7 +111,6 @@ public sealed partial class DialogueAudioControl : UserControl, IDisposable, IAs
         var generation = _generation;
         Visibility = Visibility.Visible;
         _expander.IsExpanded = true;
-        _plugin.Text = _voice.Text = string.Empty;
         _resolve.IsEnabled = false;
         RuntimeLocalization.Set(_status, TextBlock.TextProperty, "DialogueAudio_Loading");
         using var request = CancellationTokenSource.CreateLinkedTokenSource(_lifetime.Token);
@@ -185,11 +183,19 @@ public sealed partial class DialogueAudioControl : UserControl, IDisposable, IAs
         }
     }
 
-    /// <summary>Shows a selected original response and uses a complete plugin header to resolve its owner when possible.</summary>
+    /// <summary>
+    ///     Shows a selected original response, uses a complete plugin header to resolve its owner when possible, reads
+    ///     the voice types its speaker establishes (<see cref="DialogueVoiceTypes" />) and finds its voice files in the
+    ///     checked plugins' folders. Nothing is typed: the voice types come from the speaker, and the plugins are the
+    ///     load order's, in the Plugins list (owner, 2026-12-08).
+    /// </summary>
+    /// <param name="loadOrderPlugins">The load order's plugin file names, the Plugins list's choices.</param>
+    /// <param name="speakerRecords">The records the INFO and its speakers come from; null when none are loaded.</param>
     /// <param name="oblivionSpeech">Oblivion's speaker source (the opened plugin's records and actors); null otherwise.</param>
     /// <param name="mountedAnalysis">The mounted INFO owner’s parsed header, when the source is an installer.</param>
     internal async Task ShowResponseAsync(uint originalInfo, byte response, string? recordPath,
-        bool usePluginHeader, string? voiceType,
+        bool usePluginHeader, IReadOnlyList<string> loadOrderPlugins,
+        Core.Formats.Esm.Models.RecordCollection? speakerRecords,
         Core.Semantic.LoadOrder.LoadOrderSelectionView? selectedSources = null,
         string? primaryPath = null, string? configuredDataDirectory = null, uint? speakerFormId = null,
         DialogueRecord? selectedInfo = null, DialogueOblivionSpeechSource? oblivionSpeech = null,
@@ -203,10 +209,10 @@ public sealed partial class DialogueAudioControl : UserControl, IDisposable, IAs
         var generation = _generation;
         Visibility = Visibility.Visible;
         _expander.IsExpanded = true;
-        _identity = new DialogueAudioIdentity(string.Empty, originalInfo, response, voiceType);
+        _identity = new DialogueAudioIdentity(string.Empty, originalInfo, response);
         RuntimeLocalization.Set(_identityText, TextBlock.TextProperty, "DialogueAudio_Identity", $"{originalInfo:X8}", response);
-        _voice.Text = voiceType ?? string.Empty;
-        _resolve.IsEnabled = true;
+        // Find audio waits for the owner and the voice types, so a click cannot search before they are known.
+        _resolve.IsEnabled = false;
         RuntimeLocalization.Set(_status, TextBlock.TextProperty, "DialogueAudio_Loading");
         try
         {
@@ -221,15 +227,16 @@ public sealed partial class DialogueAudioControl : UserControl, IDisposable, IAs
                     _lifetime.Token));
             }
             if (generation != _generation || _disposed) return;
-            _plugin.Text = plugin ?? string.Empty;
-            _speechInfoIdentity = string.IsNullOrEmpty(plugin) ? null
-                : new DialogueAudioIdentity(plugin, originalInfo, response, voiceType);
-            if (string.IsNullOrEmpty(plugin))
-            {
-                RuntimeLocalization.Set(_status, TextBlock.TextProperty, "DialogueAudio_PluginRequired");
-                ShowSourceDetails();
-                return;
-            }
+            IReadOnlyList<string> voiceTypes = speakerRecords is null || selectedInfo is null ? []
+                : await TrackMetadataAsync(() => ReadVoiceTypesAsync(speakerRecords, selectedInfo));
+            if (generation != _generation || _disposed) return;
+            _owner = string.IsNullOrEmpty(plugin) ? null : plugin;
+            _voiceTypes = voiceTypes;
+            // The same list keeps the user's checks from one response to the next.
+            var choices = DialogueAudioSearch.PluginChoices(loadOrderPlugins, _owner);
+            _plugins.Set(choices.Count > 0 ? choices : _indexPlugins);
+            _speechInfoIdentity = _owner is null ? null : new DialogueAudioIdentity(_owner, originalInfo, response);
+            _resolve.IsEnabled = true;
             await ResolveAsync();
         }
         catch (OperationCanceledException)
@@ -240,9 +247,31 @@ public sealed partial class DialogueAudioControl : UserControl, IDisposable, IAs
         {
             if (generation == _generation && !_disposed)
             {
+                // Without the owner, Find audio still searches the load order's folders for any voice.
+                var choices = DialogueAudioSearch.PluginChoices(loadOrderPlugins, null);
+                _plugins.Set(choices.Count > 0 ? choices : _indexPlugins);
+                _resolve.IsEnabled = true;
                 RuntimeLocalization.SetRaw(_status, TextBlock.TextProperty, exception.Message);
                 ShowSourceDetails();
             }
+        }
+    }
+
+    /// <summary>
+    ///     The voice types the response's speaker establishes, read on a worker. Any failure but cancellation is logged
+    ///     and establishes none, so Find audio searches every voice instead of staying disabled on "Loading".
+    /// </summary>
+    private async Task<IReadOnlyList<string>> ReadVoiceTypesAsync(Core.Formats.Esm.Models.RecordCollection records,
+        DialogueRecord info)
+    {
+        try
+        {
+            return await Task.Run(() => DialogueVoiceTypes.Resolve(records, info, _lifetime.Token), _lifetime.Token);
+        }
+        catch (Exception exception) when (exception is not OperationCanceledException)
+        {
+            Logger.Instance.Warn("[DialogueAudio] Voice types could not be read: {0}", exception);
+            return [];
         }
     }
 
@@ -261,8 +290,6 @@ public sealed partial class DialogueAudioControl : UserControl, IDisposable, IAs
         var generation = _generation;
         Visibility = Visibility.Visible;
         _expander.IsExpanded = true;
-        _plugin.Text = string.Empty;
-        _voice.Text = string.Empty;
         // Nothing to find by plugin or voice type: ShowResponseAsync enables Find again for the Fallout route.
         _resolve.IsEnabled = false;
         if (_snapshot is not { } snapshot)
@@ -360,10 +387,16 @@ public sealed partial class DialogueAudioControl : UserControl, IDisposable, IAs
             ?? throw new InvalidDataException(Strings.Get("DialogueAudio_ReadFailed"));
     }
 
-    /// <summary>Resolves the explicitly entered plugin and optional voice type for the selected response.</summary>
+    /// <summary>Searches the checked plugins' voice folders for the selected response's voice types.</summary>
     private async void Resolve_Click(object sender, RoutedEventArgs args) => await ResolveAsync();
 
-    /// <summary>Reuses one metadata index for a source and reports every remaining candidate.</summary>
+    /// <summary>
+    ///     Reuses one metadata index for a source and lists the response's voice files in the checked plugins'
+    ///     folders (DialogueAudioSearch.Find): the owner's folder's files in the voice types its speaker establishes
+    ///     (any when none is established), every voice when those hold none, and other plugins' files with the same
+    ///     local id only when the owner's folder holds none. Only the line's single file is chosen; otherwise one has
+    ///     to be picked from the list.
+    /// </summary>
     private async Task ResolveAsync()
     {
         if (_identity is null || _disposed) return;
@@ -378,21 +411,29 @@ public sealed partial class DialogueAudioControl : UserControl, IDisposable, IAs
             ShowSourceDetails();
             return;
         }
-        if (string.IsNullOrWhiteSpace(_plugin.Text))
-        {
-            RuntimeLocalization.Set(_status, TextBlock.TextProperty, "DialogueAudio_PluginRequired");
-            ShowSourceDetails();
-            return;
-        }
         RuntimeLocalization.Set(_status, TextBlock.TextProperty, "DialogueAudio_Loading");
-        var identity = _identity with { Plugin = _plugin.Text.Trim(), VoiceType = _voice.Text.Trim() };
+        var identity = _identity;
+        var owner = _owner;
+        var voiceTypes = _voiceTypes;
         try
         {
             var snapshot = _snapshot;
             _index ??= TrackMetadataAsync(() => BuildIndexAsync(snapshot, _lifetime.Token));
             var index = await _index;
             if (generation != _generation || _disposed) return;
-            var result = index.Resolve(identity);
+            // Without a load order or an owner (a capture), the plugins are the source's own voice folders.
+            _indexPlugins = index.Plugins;
+            if (_plugins.Count == 0) _plugins.Set(index.Plugins);
+            var plugins = _plugins.Checked;
+            if (plugins.Count == 0)
+            {
+                RuntimeLocalization.Set(_status, TextBlock.TextProperty,
+                    _plugins.Count == 0 ? "DialogueAudio_Missing" : "DialogueAudio_NoPluginChecked");
+                ShowSourceDetails();
+                return;
+            }
+            var result = DialogueAudioSearch.Find(index, identity.OriginalInfoFormId, identity.ResponseNumber,
+                plugins, voiceTypes, owner);
             foreach (var candidate in result.Candidates)
             {
                 _matches.Items.Add(new ComboBoxItem
@@ -401,8 +442,9 @@ public sealed partial class DialogueAudioControl : UserControl, IDisposable, IAs
                     Tag = candidate
                 });
             }
-            RuntimeLocalization.Set(_status, TextBlock.TextProperty, "DialogueAudio_" + result.State, result.Candidates.Count);
-            if (result.State == DialogueAudioMatchState.Resolved) _matches.SelectedIndex = 0;
+            RuntimeLocalization.Set(_status, TextBlock.TextProperty, result.StatusKey, result.Candidates.Count,
+                owner ?? string.Empty, string.Join(", ", voiceTypes));
+            if (result.Selected >= 0) _matches.SelectedIndex = result.Selected;
             else ShowSourceDetails();
         }
         catch (OperationCanceledException)
@@ -442,7 +484,7 @@ public sealed partial class DialogueAudioControl : UserControl, IDisposable, IAs
         return await work!;
     }
 
-    /// <summary>Retains active header, index and LIP inspection operations until their owners have retired.</summary>
+    /// <summary>Retains active header, voice type, index and speaker operations until their owners have retired.</summary>
     /// <param name="start">Starts an operation after its lifetime is visible to any reentrant shutdown.</param>
     /// <returns>Completion or failure after removing the operation from the active set.</returns>
     private async Task TrackSourceWorkAsync(Func<Task> start)
@@ -466,7 +508,6 @@ public sealed partial class DialogueAudioControl : UserControl, IDisposable, IAs
         RetireSpeech();
         InvalidateFalloutSpeakers();
         ClearEmbeddedSpeech();
-        _inspectLip.IsEnabled = _matches.SelectedItem is ComboBoxItem { Tag: DialogueAudioCandidate };
         if (_snapshot is not { } snapshot ||
             _matches.SelectedItem is not ComboBoxItem { Tag: DialogueAudioCandidate candidate })
         {
@@ -483,29 +524,6 @@ public sealed partial class DialogueAudioControl : UserControl, IDisposable, IAs
         RuntimeLocalization.Set(_status, TextBlock.TextProperty, "DialogueAudio_Loading");
         _speechTransport = new Core.Actors.Dialogue.ActorSpeechTransportState();
         _ = PrepareAudioAsync(snapshot, candidate, generation);
-    }
-
-    /// <summary>Inspects a selected voice candidate's LIP companions with explicit source ownership.</summary>
-    private async void InspectLip_Click(object sender, RoutedEventArgs args)
-    {
-        if (_disposed || _snapshot is not { } snapshot ||
-            _matches.SelectedItem is not ComboBoxItem { Tag: DialogueAudioCandidate candidate }) return;
-        var generation = _generation;
-        _inspectLip.IsEnabled = false;
-        try { await TrackSourceWorkAsync(() => DialogueLipInspector.ShowAsync(XamlRoot, snapshot, candidate, _lifetime.Token)); }
-        catch (OperationCanceledException)
-        {
-            // Source retirement closes the independent inspection dialog.
-        }
-        catch (Exception exception) when (exception is IOException or InvalidDataException or ArgumentException or InvalidOperationException or UnauthorizedAccessException)
-        {
-            if (!_disposed && generation == _generation)
-            {
-                RuntimeLocalization.SetRaw(_status, TextBlock.TextProperty, exception.Message);
-                ShowSourceDetails();
-            }
-        }
-        finally { if (!_disposed && generation == _generation) _inspectLip.IsEnabled = true; }
     }
 
     /// <summary>Retains the exact source through bounded reading and transfers ownership with a unique native input.</summary>
@@ -659,7 +677,6 @@ public sealed partial class DialogueAudioControl : UserControl, IDisposable, IAs
         _disposed = true;
         _generation++;
         ClearEmbeddedSpeech();
-        ClearSpeechHeadSettings();
         ClearSpeechContext();
         _matches.SelectionChanged -= Match_Changed;
         _nativeSession.Failed -= Player_Failed;

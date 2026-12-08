@@ -1789,14 +1789,17 @@
   <data name="ActorStat_LevelMultiplier" xml:space="preserve"><value>Player level multiplier</value></data>
   <data name="ActorStat_TemplateFlagNames" xml:space="preserve"><value>Template groups</value></data>
   <data name="ActorStat_Scale" xml:space="preserve"><value>Scale</value></data>
-  <data name="DialogueAudio_Plugin" xml:space="preserve">
-    <value>Original plugin</value>
+  <data name="DialogueAudio_PluginsSummary" xml:space="preserve">
+    <value>Plugins to search: {0} of {1}</value>
   </data>
-  <data name="DialogueAudio_Voice" xml:space="preserve">
-    <value>Voice type</value>
+  <data name="DialogueAudio_NoPluginChecked" xml:space="preserve">
+    <value>Check at least one plugin to search.</value>
   </data>
-  <data name="DialogueAudio_AllVoices" xml:space="preserve">
-    <value>All voices</value>
+  <data name="DialogueAudio_OtherPluginOnly" xml:space="preserve">
+    <value>The voice folder of {1}, the plugin that adds this line, holds no file for it or is not checked. The listed files are in other plugins' folders and belong to other lines with the same ID; choose one to hear it anyway.</value>
+  </data>
+  <data name="DialogueAudio_VoiceNotFound" xml:space="preserve">
+    <value>The speaker's voice type ({2}) has no file for this line, so the files of every voice type are listed. Choose one from the list.</value>
   </data>
   <data name="DialogueAudio_Find" xml:space="preserve">
     <value>Find audio</value>
@@ -1825,9 +1828,6 @@
   <data name="DialogueAudio_Loading" xml:space="preserve">
     <value>Reading voice identities...</value>
   </data>
-  <data name="DialogueAudio_PluginRequired" xml:space="preserve">
-    <value>Enter the original plugin filename.</value>
-  </data>
   <data name="DialogueAudio_SourceRequired" xml:space="preserve">
     <value>Open the source folder or archive in Explore to resolve dialogue audio.</value>
   </data>
@@ -1838,7 +1838,7 @@
     <value>One audio match. Select Play to begin playback.</value>
   </data>
   <data name="DialogueAudio_Ambiguous" xml:space="preserve">
-    <value>{0} audio matches remain. Select a voice and source explicitly.</value>
+    <value>{0} audio matches remain. Choose one from the list.</value>
   </data>
   <data name="DialogueAudio_ReadFailed" xml:space="preserve">
     <value>Audio is unreadable or exceeds the 64 MiB preview limit.</value>
@@ -1867,27 +1867,12 @@
   <data name="DialogueViews_Documents" xml:space="preserve">
     <value>Dialogue diagrams</value>
   </data>
-  <data name="DialogueAudio_InspectLip" xml:space="preserve">
-    <value>Inspect LIP</value>
-  </data>
-  <data name="DialogueLip_Title" xml:space="preserve"><value>LIP source samples</value></data>
-  <data name="DialogueLip_Close" xml:space="preserve"><value>Close</value></data>
-  <data name="DialogueLip_Source" xml:space="preserve"><value>Source: {0}&#10;Voice: {1}</value></data>
-  <data name="DialogueLip_SourceUnavailable" xml:space="preserve"><value>This source does not provide Bethesda voice files.</value></data>
   <data name="DialogueLip_Missing" xml:space="preserve"><value>No same-stem LIP companion was found for this voice file.</value></data>
-  <data name="DialogueLip_Ambiguous" xml:space="preserve"><value>{0} LIP companions remain. No source was chosen automatically. Showing up to 16 catalog identities.</value></data>
-  <data name="DialogueLip_Companion" xml:space="preserve"><value>LIP: {0}&#10;Provenance: {1}</value></data>
-  <data name="DialogueLip_ReadFailed" xml:space="preserve"><value>LIP inspection could not decode this file: {0}</value></data>
-  <data name="DialogueLip_SizeLimit" xml:space="preserve"><value>The companion size is unknown or exceeds the 5 MiB inspection limit.</value></data>
-  <data name="DialogueLip_Unreadable" xml:space="preserve"><value>The companion could not be read within the inspection limit.</value></data>
-  <data name="DialogueLip_ProvenanceChanged" xml:space="preserve"><value>The bytes do not match the cataloged path, source and size. Refresh the source before inspection.</value></data>
-  <data name="DialogueLip_Metadata" xml:space="preserve"><value>Revision 1, flags 0x{6:X}, compressed little endian&#10;{0} frames; {1} tracks; {2} Hz; starting frame {3}&#10;Encoded bytes: {4}; declared size: {5}</value></data>
-  <data name="DialogueLip_RawWeights" xml:space="preserve"><value>Stored weights; time starts at the first sample. No audio alignment or actor morph adjustments.</value></data>
-  <data name="DialogueLip_Empty" xml:space="preserve"><value>This file contains no sample frames.</value></data>
-  <data name="DialogueLip_Frame" xml:space="preserve"><value>Frame index</value></data>
-  <data name="DialogueLip_Time" xml:space="preserve"><value>{0:F6} seconds from the first sample</value></data>
-  <data name="DialogueLip_Values" xml:space="preserve"><value>Stored weights for the selected frame</value></data>
-  <data name="DialogueLip_TrackValue" xml:space="preserve"><value>{0}: {1}/{2} = {3}</value></data>
+  <data name="DialogueLip_Ambiguous" xml:space="preserve"><value>{0} LIP companions remain. None was chosen automatically, so no lip movement is shown.</value></data>
+  <data name="DialogueLip_ReadFailed" xml:space="preserve"><value>The LIP data could not be decoded: {0}</value></data>
+  <data name="DialogueLip_SizeLimit" xml:space="preserve"><value>The LIP companion's size is unknown or exceeds the 5 MiB limit.</value></data>
+  <data name="DialogueLip_Unreadable" xml:space="preserve"><value>The LIP companion could not be read within the 5 MiB limit.</value></data>
+  <data name="DialogueLip_ProvenanceChanged" xml:space="preserve"><value>The bytes do not match the cataloged path, source and size. Refresh the source and try again.</value></data>
   <data name="Dialogue_ResponseCount" xml:space="preserve"><value>{0} responses</value></data>
   <data name="Dialogue_SharedQuestBlock" xml:space="preserve"><value>For every response here:</value></data>
   <data name="Dialogue_Compare_Eq" xml:space="preserve"><value>is {0}</value></data>
@@ -2872,13 +2857,8 @@ Creature type: {3}</value></data>
   <data name="DialogueSpeech_Failed" xml:space="preserve"><value>Actor preview unavailable: {0}</value></data>
   <data name="DialogueSpeech_CleanupFailed" xml:space="preserve"><value>Actor source cleanup is still pending: {0}</value></data>
   <data name="DialogueAudio_FuzReadFailed" xml:space="preserve"><value>FUZ is unreadable or exceeds the 16 MiB container limit.</value></data>
-  <data name="DialogueLip_FuzTitle" xml:space="preserve"><value>Embedded Skyrim LIP</value></data>
-  <data name="DialogueLip_FuzSource" xml:space="preserve"><value>FUZ: {0}&#10;Provenance: {1}</value></data>
-  <data name="DialogueLip_FuzMetadata" xml:space="preserve"><value>FUZ version {0}&#10;LIP: offset {1}, {2} bytes&#10;Audio: offset {3}, {4} bytes, RIFF {5}&#10;Container SHA-256: {6}&#10;Embedded LIP SHA-256: {7}</value></data>
-  <data name="DialogueLip_SkyrimUnsupported" xml:space="preserve"><value>These are raw LIP source weights, not a preview of the actor. Original Skyrim facial preview requires a matching response and speaker, with all facial movements supported. Matching authored head morphs are applied; absent head morphs have no effect. Head-bone motion is not reproduced; Special Edition playback remains unsupported.</value></data>
   <data name="DialogueLip_FuzEmpty" xml:space="preserve"><value>This FUZ contains no LIP data. Its audio remains available to the installed Windows codecs.</value></data>
-  <data name="DialogueLip_FuzReadFailed" xml:space="preserve"><value>FUZ inspection failed: {0}</value></data>
-  <data name="DialogueSpeech_SkyrimUnsupported" xml:space="preserve"><value>Speaking-actor preview is not supported for this game and audio format. FUZ audio uses the installed Windows codecs; its embedded LIP can be inspected separately.</value></data>
+  <data name="DialogueSpeech_SkyrimUnsupported" xml:space="preserve"><value>Speaking-actor preview is not supported for this game and audio format. FUZ audio uses the installed Windows codecs.</value></data>
   <data name="DialogueSpeech_OblivionPreparing" xml:space="preserve"><value>Preparing the speaker…</value></data>
   <data name="DialogueSpeech_OblivionReady" xml:space="preserve"><value>The speaker is shown still. Oblivion's lips and face do not move in this preview: how the game plays its lip-sync files has not been read from Oblivion, so no mouth movement is drawn. Audio remains available.</value></data>
   <data name="ActorInventory_SkyrimAuthoredOnly" xml:space="preserve"><value>Authored Skyrim fields and nested inventory declarations only. List entries retain their individual counts and levels; none are selected or rolled. Template inheritance, evaluated levels, runtime statistics and seeded inventory are not evaluated here.</value></data>
@@ -4801,19 +4781,6 @@ Creature type: {3}</value></data>
   <data name="Cli_ClassicModel_Unreadable" xml:space="preserve"><value>{0} could not be read.</value></data>
   <data name="Cli_DialogueSpeak_HeadSettingsHelp" xml:space="preserve"><value>Explicit FNV PC INI with all three Audio head-exaggeration settings; requires --gpu and a source-bound FNV actor. Omit to use witnessed 2.0 defaults. No automatic INI precedence.</value></data>
   <data name="Cli_DialogueSpeak_HeadSettingsUsage" xml:space="preserve"><value>--head-settings requires a nonempty INI path and --gpu with a selected FNV PC LIP/actor; it is not supported for FUZ or the CPU diagnostic probe.</value></data>
-  <data name="DialogueSpeech_HeadSettingsPath" xml:space="preserve"><value>Head-motion INI file (New Vegas)</value></data>
-  <data name="DialogueSpeech_HeadSettingsPathHint" xml:space="preserve"><value>Enter the full path to an INI file, then choose Apply.</value></data>
-  <data name="DialogueSpeech_HeadSettingsApply" xml:space="preserve"><value>Apply INI</value></data>
-  <data name="DialogueSpeech_HeadSettingsDefaults" xml:space="preserve"><value>Use original defaults</value></data>
-  <data name="DialogueSpeech_HeadSettingsDefaultStatus" xml:space="preserve"><value>Using the original game defaults: pitch, roll and yaw multipliers are 2.0.</value></data>
-  <data name="DialogueSpeech_HeadSettingsLoading" xml:space="preserve"><value>Reading the selected head-motion settings…</value></data>
-  <data name="DialogueSpeech_HeadSettingsSelected" xml:space="preserve"><value>Using {0}
-Pitch {1:G9}; roll {2:G9}; yaw {3:G9}
-SHA-256 {4}</value></data>
-  <data name="DialogueSpeech_HeadSettingsFailed" xml:space="preserve"><value>Head-motion settings could not be loaded: {0}</value></data>
-  <data name="DialogueSpeech_HeadSettingsRequired" xml:space="preserve"><value>Apply a valid INI file or use the original defaults to resume facial playback.</value></data>
-  <data name="DialogueSpeech_HeadSettingsReady" xml:space="preserve"><value>Facial and head motion follow the audio controls ({0} updates/s; original speech delay {1:F3} s). Head motion uses the selected INI settings shown in Source details.
-{2}</value></data>
   <data name="ActorInventory_ColumnItem.Text" xml:space="preserve"><value>Item</value></data>
   <data name="ActorInventory_ColumnCount.Text" xml:space="preserve"><value>Count</value></data>
   <data name="ActorInventory_ColumnPlugin.Text" xml:space="preserve"><value>Plugin</value></data>

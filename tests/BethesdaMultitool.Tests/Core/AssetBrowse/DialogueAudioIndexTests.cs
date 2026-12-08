@@ -133,6 +133,24 @@ public sealed class DialogueAudioIndexTests
             new DialogueAudioIdentity("Other.esp", 0x1234, 1)).Candidates).Audio.Source);
     }
 
+    /// <summary>
+    ///     The plugin folders that hold a voice file, each once (case ignored), in name order: the Plugins list of a
+    ///     capture, which has no load order. A folder that holds only LIP files is not one.
+    /// </summary>
+    [Fact]
+    public void PluginsNameEachVoiceFolderOnce()
+    {
+        var index = DialogueAudioIndex.Create([
+            Entry("FalloutNV.esm", "MaleAdult01", "quest_topic_00001234_1.ogg", "voices.bsa"),
+            Entry("falloutnv.esm", "FemaleAdult01", "quest_topic_00001234_1.ogg", "voices.bsa"),
+            Entry("DeadMoney.esm", "MaleAdult01", "quest_topic_00005678_1.ogg", "dm.bsa"),
+            Entry("LipsOnly.esp", "MaleAdult01", "quest_topic_00001234_1.lip", "lips.bsa")],
+            TestContext.Current.CancellationToken);
+
+        Assert.Equal(["DeadMoney.esm", "FalloutNV.esm"], index.Plugins);
+        Assert.Empty(DialogueAudioIndex.Create([], TestContext.Current.CancellationToken).Plugins);
+    }
+
     /// <summary>Verifies malformed filenames and unrelated container formats do not become voice matches.</summary>
     [Fact]
     public void RejectsMalformedNamesAndObservesCancellationForEmptyInput()

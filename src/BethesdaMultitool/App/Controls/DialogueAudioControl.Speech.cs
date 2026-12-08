@@ -151,7 +151,6 @@ public sealed partial class DialogueAudioControl
         _speechDataDirectory = dataDirectory;
         _speechDeclaredSpeaker = speakerFormId is > 0 ? speakerFormId : null;
         _speechSelectedInfo = selectedInfo;
-        UpdateSpeechHeadSettingsControls();
         var contextEpoch = ++_speechContextEpoch;
         // Oblivion never has a selection view: its speaker comes from the opened plugin's records, and the actor is
         // shown without facial animation (how Oblivion plays a LIP file is not read; DialogueSpeech_OblivionReady).
@@ -332,9 +331,6 @@ public sealed partial class DialogueAudioControl
             _falloutSpeakersGeneration != generation) { return; }
         var fallout = _speechSelection?.Records.Game is BethesdaGame.Fallout3 or BethesdaGame.FalloutNewVegas;
         string? facialIssue = null;
-        if (_speechSelection?.Records.Game == BethesdaGame.FalloutNewVegas && _speechHeadSettingsInvalid)
-            facialIssue = Strings.Get(_speechHeadSettingsRequest is null
-                ? "DialogueSpeech_HeadSettingsRequired" : "DialogueSpeech_HeadSettingsLoading");
         var isFuz = DialogueAudioPayload.IsFuz(candidate.Audio.Path);
         var embeddedTimeline = _preparedEmbeddedLipGeneration == generation ? _preparedEmbeddedLip : null;
         if (isFuz && _preparedEmbeddedLipGeneration == generation && _preparedEmbeddedLipError is { } error)
@@ -361,7 +357,7 @@ public sealed partial class DialogueAudioControl
                 ShowSourceDetails();
                 return;
             }
-            facialIssue ??= message;
+            facialIssue = message;
         }
 
         var request = CancellationTokenSource.CreateLinkedTokenSource(_lifetime.Token, snapshot.CancellationToken);
@@ -370,16 +366,19 @@ public sealed partial class DialogueAudioControl
         RuntimeLocalization.Set(_speechStatus, TextBlock.TextProperty, "DialogueSpeech_Preparing");
         _ = TrackSourceWorkAsync(() => PrepareSpeechAsync(snapshot, candidate, generation, epoch,
             selection, primaryPath, _speechDataDirectory, speaker.FormId, _speechDeclaredSpeaker,
-            _speechInfoIdentity, _speechResolver, embeddedTimeline, _responseSpeakerIdle, facialIssue,
-            selection.Records.Game == BethesdaGame.FalloutNewVegas ? _speechHeadSettings : null, request));
+            _speechInfoIdentity, _speechResolver, embeddedTimeline, _responseSpeakerIdle, facialIssue, request));
     }
 
-    /// <summary>Reads under a source lease and composes the selected actor through the ordinary NPC pipeline.</summary>
+    /// <summary>
+    ///     Reads under a source lease and composes the selected actor through the ordinary NPC pipeline. Fallout 3 and
+    ///     New Vegas head motion uses the original game's default settings (ActorSpeechPlayback.Prepare); the
+    ///     head-motion INI input left Source details on 2026-12-08 (owner).
+    /// </summary>
     private async Task PrepareSpeechAsync(BrowserSnapshot snapshot, DialogueAudioCandidate candidate,
         int generation, long epoch, LoadOrderSelectionView selection, string primaryPath,
         string? dataDirectory, uint speakerFormId, uint? declaredSpeaker, DialogueAudioIdentity? responseIdentity,
         Task<NpcAppearanceResolver>? resolverTask, LipTimeline? embeddedTimeline, uint? responseSpeakerIdle, string? facialIssue,
-        FnvSpeechHeadSettings? headSettings, CancellationTokenSource request)
+        CancellationTokenSource request)
     {
         var token = request.Token;
         NpcBrowserService? service = null;
@@ -424,7 +423,7 @@ public sealed partial class DialogueAudioControl
                     selection, primaryPath, assets, cancellationToken: token);
             if (service is null) throw new InvalidOperationException(Strings.Get("DialogueSpeech_NoActorSource"));
             var prepared = await Task.Run(() => DialogueActorPreview.Prepare(service, selection, assets.MeshPlan,
-                speakerFormId, epoch, timeline, responseSpeakerIdle, headSettings, SpeechPreviewUpdatesPerSecond, facialIssue, token), token);
+                speakerFormId, epoch, timeline, responseSpeakerIdle, SpeechPreviewUpdatesPerSecond, facialIssue, token), token);
             token.ThrowIfCancellationRequested();
             if (!IsSpeechCurrent(snapshot, generation, epoch)) return;
 
@@ -458,12 +457,11 @@ public sealed partial class DialogueAudioControl
             UpdateSpeechPresentation();
             if (prepared.Face is { } face && prepared.Playback is { } playback)
             {
-                var statusKey = (originalSkyrim, face.HeadTarget is not null, headSettings is not null) switch
+                var statusKey = (originalSkyrim, face.HeadTarget is not null) switch
                 {
-                    (true, _, _) => "DialogueSpeech_SkyrimReady",
-                    (_, false, _) => "DialogueSpeech_Ready",
-                    (_, _, false) => "DialogueSpeech_HeadReady",
-                    _ => "DialogueSpeech_HeadSettingsReady"
+                    (true, _) => "DialogueSpeech_SkyrimReady",
+                    (_, false) => "DialogueSpeech_Ready",
+                    _ => "DialogueSpeech_HeadReady"
                 };
                 RuntimeLocalization.Set(_speechStatus, TextBlock.TextProperty, statusKey,
                     SpeechPreviewUpdatesPerSecond, playback.SpeechDelay.Value, string.Join(Environment.NewLine, face.Issues));
@@ -633,7 +631,6 @@ public sealed partial class DialogueAudioControl
         _speechDataDirectory = null;
         _speakers.ItemsSource = null;
         _speakers.IsEnabled = false;
-        UpdateSpeechHeadSettingsControls();
     }
 
     /// <summary>Only the visible Dialogue destination presents native frames.</summary>
@@ -655,8 +652,6 @@ public sealed partial class DialogueAudioControl
     private void DisposeSpeechControls()
     {
         _speakers.SelectionChanged -= Speaker_Changed;
-        _speechHeadSettingsApply.Click -= SpeechHeadSettingsApply_Click;
-        _speechHeadSettingsDefaults.Click -= SpeechHeadSettingsDefaults_Click;
         _expander.UnregisterPropertyChangedCallback(Expander.IsExpandedProperty, _speechExpansionCallback);
         _speechViewer?.Dispose();
         _speechViewer = null;
