@@ -195,15 +195,17 @@ internal sealed class RecordAssetLinks(AssetBrowserTab assets, Action activateAs
     }
 
     // The path and, after it, its chevron. The path's column takes what the chevron leaves, so a long path wraps.
+    // The chevron sits to the left of the path, as a tree's does (owner, review page, December 7); it comes first in
+    // the tree too, so Tab reaches it before the link.
     private static Grid PathLine(HyperlinkButton link, Button toggle)
     {
         var line = new Grid { ColumnSpacing = 4, HorizontalAlignment = HorizontalAlignment.Left };
-        line.ColumnDefinitions.Add(new ColumnDefinition { Width = new GridLength(1, GridUnitType.Star) });
         line.ColumnDefinitions.Add(new ColumnDefinition { Width = GridLength.Auto });
+        line.ColumnDefinitions.Add(new ColumnDefinition { Width = new GridLength(1, GridUnitType.Star) });
         link.VerticalAlignment = VerticalAlignment.Center;
-        Grid.SetColumn(toggle, 1);
-        line.Children.Add(link);
+        Grid.SetColumn(link, 1);
         line.Children.Add(toggle);
+        line.Children.Add(link);
         return line;
     }
 
