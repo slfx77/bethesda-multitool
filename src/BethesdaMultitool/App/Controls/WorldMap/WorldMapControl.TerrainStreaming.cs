@@ -501,7 +501,9 @@ public sealed partial class WorldMapControl
             var doneQueue = DispatcherQueue;
             doneQueue?.TryEnqueue(() =>
             {
-                if (version == _worldHeightmapBuildVersion) HideLayerBuildStatus();
+                if (version != _worldHeightmapBuildVersion) return;
+                _overviewLayerNotice = null;
+                HideLayerBuildStatus();
             });
         }
         catch (OperationCanceledException)
@@ -517,9 +519,7 @@ public sealed partial class WorldMapControl
             DispatcherQueue?.TryEnqueue(() =>
             {
                 if (version != _worldHeightmapBuildVersion) return;
-                ShowLayerBuildStatus(
-                    $"{WorldMapLayer.TerrainTextures.DisplayName()} failed: {ex.Message}",
-                    busy: false);
+                ShowOverviewLayerNotice($"{WorldMapLayer.TerrainTextures.DisplayName()} failed: {ex.Message}");
                 MapCanvas.Invalidate();
             });
         }

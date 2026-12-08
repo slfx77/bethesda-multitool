@@ -402,6 +402,12 @@ public sealed partial class WorldMapControl : UserControl, IDisposable
     private CanvasBitmap? _worldHeightmapBitmap;
     private int _worldHeightmapBuildVersion;
     private bool _worldHeightmapDirty = true;
+
+    /// <summary>
+    ///     The overview layer's last notice (no renderable data, or a failed build), kept while a cell is open and shown
+    ///     again when the overview returns; null once the layer has content or is rebuilt.
+    /// </summary>
+    private string? _overviewLayerNotice;
     private int _worldHmMinX, _worldHmMaxY;
     private int _worldHmPixelWidth, _worldHmPixelHeight;
 
@@ -794,6 +800,7 @@ public sealed partial class WorldMapControl : UserControl, IDisposable
         CancelTopDownOverlay();
         DisposeWorldBitmaps();
         _worldHeightmapDirty = true;
+        _overviewLayerNotice = null;
         HideLayerBuildStatus();
         DisposeCellDetailBitmaps();
         WorldspaceComboBox.Items.Clear();
@@ -840,6 +847,7 @@ public sealed partial class WorldMapControl : UserControl, IDisposable
         Map2DProfilerTrace.Event("version-bump",
             $"to={_worldHeightmapBuildVersion} keepBitmap={keepCurrentBitmap}");
         _worldHeightmapDirty = true;
+        _overviewLayerNotice = null;
         _terrainTextureViewportKey = null;
         if (!keepCurrentBitmap)
         {

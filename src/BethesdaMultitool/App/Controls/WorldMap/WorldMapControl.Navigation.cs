@@ -254,6 +254,8 @@ public sealed partial class WorldMapControl
         if (wasCellDetail)
         {
             DisposeCellDetailBitmaps();
+            // The overview's notice, hidden while the cell was open, holds for the overview again.
+            if (_overviewLayerNotice is { } notice) ShowLayerBuildStatus(notice, busy: false);
         }
 
         DismissPicker();
