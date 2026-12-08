@@ -42,6 +42,7 @@ public sealed class NifNeutralFidelityCensusTests
     [
         "Export/GlbWriter.cs",
         "Export/NifMaterialPreparation.cs",
+        "Export/FalloutHairLayerBaker.cs",
         "Export/NpcGlbTintColorEncoder.cs",
         "Export/NpcGlbAlphaTexturePacker.cs",
         "Export/NpcGlbMaterialTuning.cs",
@@ -101,6 +102,11 @@ public sealed class NifNeutralFidelityCensusTests
         // FO4-MATERIALS: both routes use NifMaterialPreparation and its BuildBaseColor call, carrying the
         // resolved empty-diffuse default and opacity. This does not claim the full Fallout 4 shader is exported.
         [nameof(RenderableSubmesh.Fallout4Material)] = NifNeutralFidelity.Carried,
+
+        // NPC-FACE-2 B (FO3/FNV hair): both routes read it through NifMaterialPreparation (FalloutHairLayerBaker and
+        // the cache key), NpcGlbTintColorEncoder (vertex RGB 1), NpcGlbMaterialTuning (the hair profile) and
+        // NpcGlbMaterialChannelDecider (no slot-2 emission).
+        [nameof(RenderableSubmesh.FalloutHair)] = NifNeutralFidelity.Carried,
 
         // Carried as lit emission; the unlit and malformed states are declined.
         [nameof(RenderableSubmesh.IsEmissive)] = NifNeutralFidelity.CarriedExceptDeclinedStates,

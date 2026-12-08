@@ -4,9 +4,13 @@ using BethesdaMultitool.Core.Formats.Nif.Rendering.Materials;
 
 namespace BethesdaMultitool.Core.Formats.Nif.Rendering.Export;
 
-/// <summary>The original 35-field material identity plus the source tint baked into a resolved diffuse image.</summary>
+/// <summary>
+///     The original 35-field material identity plus the source tint baked into a resolved diffuse image and the FO3/FNV
+///     hair LayerMap baked under it.
+/// </summary>
 /// <remarks>The appended tint corrects inherited aliasing between different baked pixels whose textured
-/// base-color factors are both white. The original fields retain their order and equality semantics.</remarks>
+/// base-color factors are both white; the appended layer path does the same for two hair layers over one base map.
+/// The original fields retain their order and equality semantics, and new identity is appended after them.</remarks>
 internal readonly record struct NifMaterialCacheKey(
     string? DiffusePath,
     string? NormalPath,
@@ -43,4 +47,5 @@ internal readonly record struct NifMaterialCacheKey(
     bool HasStarfieldAmbientOcclusion,
     StarfieldGlbVertexLerpProjectionResult StarfieldVertexLerpProjection,
     Vector4 BaseColor,
-    (float R, float G, float B)? BakedDiffuseTint);
+    (float R, float G, float B)? BakedDiffuseTint,
+    string? FalloutHairLayerPath);

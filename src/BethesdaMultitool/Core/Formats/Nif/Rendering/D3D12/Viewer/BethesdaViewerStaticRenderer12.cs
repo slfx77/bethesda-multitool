@@ -1045,6 +1045,7 @@ internal sealed class BethesdaViewerStaticRenderer12
                 submesh.Normal.BindlessIndex,
                 independentAlbedo?.DeltaMap.BindlessIndex ?? submesh.ResolveAuxiliaryTextureIndex(_neutralTextureIndex),
                 submesh.GradientMap?.BindlessIndex ??
+                submesh.FalloutHairAniso?.BindlessIndex ??
                 submesh.Lighting30GlowMap?.BindlessIndex ?? _neutralTextureIndex),
             Specular = submesh.EffectiveSpecular,
             CameraRight = new Vector4(cameraRight, 0f),

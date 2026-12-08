@@ -423,6 +423,13 @@ internal sealed class RenderableSubmesh
     /// </summary>
     public bool UsesClassicHairMaterial { get; set; }
 
+    /// <summary>
+    ///     FO3/FNV hair permutation (SM3002, or SM3003 with the AnisoMap lobe) read from the shape's own shader
+    ///     block by <see cref="FalloutHairMaterialPolicy" />, or null for every other shape. It carries the slot-2
+    ///     LayerMap path; slot 0 may still be replaced by the actor's HAIR record, as the engine does.
+    /// </summary>
+    public FalloutHairMaterial? FalloutHair { get; set; }
+
     /// <summary>Exact static TES4 Hair source with authored green/alpha equal to one.</summary>
     public bool HasAuthoredOblivionHairLayerInputs { get; set; }
 

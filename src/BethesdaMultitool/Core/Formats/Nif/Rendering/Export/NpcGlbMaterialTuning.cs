@@ -152,7 +152,8 @@ internal static class NpcGlbMaterialTuning
 
     private static bool IsHairSubmesh(RenderableSubmesh submesh)
     {
-        if (submesh.TintColor.HasValue)
+        // FO3/FNV Hair-flagged shapes take the hair profile whatever their names (FalloutHairMaterialPolicy).
+        if (submesh.TintColor.HasValue || submesh.FalloutHair is not null)
         {
             return true;
         }

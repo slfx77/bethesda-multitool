@@ -66,17 +66,20 @@ another reference file (the table in CLAUDE.md lists them).
 #   multiplying or any other factor pair; some Fallout 3 refuse piles and eggs multiply, ZERO/SRC_COLOR) is drawn opaque
 #   over the STATED BACKDROP, a neutral gray of scene value 0.425 that GammaAces shows as 128 of 255 (Arithmetic,
 #   StatedBackdropTests), with the live blend pipelines (never as alpha); the tile's tooltip says so, and the backdrop
-#   is ours, not a game's. It is used only under the default display transform every model capture starts with
-#   (GpuTonemapSettings.GammaAcesDefaults with the HDR tonemap pass on:
-#   BethesdaViewerPresentationPolicy.AdmitsStatedBackdrop); under a FALLOUT_VIEWER_* tonemap, exposure or bloom
-#   override, or FALLOUT_VIEWER_HDR=0 (no tonemap pass: the gray would show as 108), the model keeps its refusal. Limit,
+#   is ours, not a game's. It is used only under the display transform every model capture starts with, its scene's
+#   canonical one (BethesdaViewerDisplayTransformPolicy.Canonical: GpuTonemapSettings.GammaAcesDefaults for every
+#   model tile purpose), with the HDR tonemap pass on (BethesdaViewerPresentationPolicy.AdmitsStatedBackdrop); under a
+#   FALLOUT_VIEWER_* tonemap, exposure or bloom override that changes it, or FALLOUT_VIEWER_HDR=0 (no tonemap pass:
+#   the gray would show as 108), the model keeps its refusal. Limit,
 #   ours: over the backdrop the destination alpha is the clear's 1, so a DEST_ALPHA or INV_DEST_ALPHA factor (8/9) reads
 #   that value of ours; no count was taken of shipped models that use them. The preview pane and Model Tools keep their
 #   own backdrop. VIEWER BACKDROP (ours, not a game's: a standalone model has no cell, sky or weather behind it;
 #   `f98b6758c`): the live viewer clears a raw NIF (Model Tools > Viewer, the Assets preview), one
 #   classic model in the Assets preview pane (purpose ClassicMesh) and an actor to one navy,
 #   BethesdaViewerPresentationPolicy.NavySceneClearColor, the scene value chosen so that GammaAces shows #1a1a2e (26,
-#   26, 46), the background of the compatibility page npc-viewer.html (the shown pixels are not measured), in the light
+#   26, 46); a Fallout 3 or New Vegas actor, whose canonical display transform is the plain clamp, clears to
+#   #1A1A2E / 255, which the clamp shows as the same bytes. The navy is the background of the compatibility page
+#   npc-viewer.html (the shown pixels are not measured), in the light
 #   and the dark theme alike; a classic level (its own purpose, ClassicLevel, read like ClassicMesh everywhere else)
 #   keeps the near-black. No capture or tile clears to it: `render model` and `render classic-model` wrote
 #   byte-identical PNGs before and after (build 16 of the Bethesda session: an opaque and an adding Fallout 3 model and
@@ -92,13 +95,18 @@ another reference file (the table in CLAUDE.md lists them).
 #   centered, cropped). Stored in workflows.json (Viewer.Backdrop.Kind absent/color/image, .Color #RRGGBB, .Image the
 #   copy's name, .ImageName the chosen name), not preferences.json (Shared keeps that for theme and language); a value
 #   not taken reads as absent with one log line, a kind without a usable color or copy reads as the navy
-#   (ViewerBackdropSettingsStore.Parse). The color is the frame clear: the INVERSE of GammaAces of the chosen sRGB value
-#   (SceneClearForDisplayColor: x^2.2, the ACES fit solved for its root of 0 or more, ^(1/2.2); #1A1A2E gives
-#   NavySceneClearColor to five decimals; every byte 0 to 255 round-trips). The image is a BMT pass
+#   (ViewerBackdropSettingsStore.Parse). The color is the frame clear: the INVERSE of the scene's canonical display
+#   transform of the chosen sRGB value (SceneClearForDisplayColor). Under GammaAces: x^2.2, the ACES fit solved for its
+#   root of 0 or more, ^(1/2.2); #1A1A2E gives NavySceneClearColor to five decimals; every byte 0 to 255 round-trips.
+#   Under the plain clamp of a Fallout 3 or New Vegas actor: the byte over 255. The image is a BMT pass
 #   (BethesdaViewerBackdropPass12, viewer_backdrop.*.hlsl): one full-target triangle after the clear and before the
 #   scene, depth and blending off, the scene's sample count, sampled through s2 (linear clamp) with a CPU box mip chain,
-#   each texel written as its inverse GammaAces, opaque. The viewer's tone curve is fixed (GammaAcesDefaults: exposure
-#   1, no bloom), so no preset changes the shown background. Shared's screen background is not used: it belongs to
+#   each texel written as its inverse GammaAces, opaque. The viewer's tone curve is fixed per game and purpose
+#   (BethesdaViewerDisplayTransformPolicy.Canonical: GammaAcesDefaults, exposure 1, no bloom; since the owner's ruling
+#   of December 8, 2026 a Fallout 3 or New Vegas actor ends with the plain clamp instead, and there the clear is the
+#   chosen byte over 255 and each texel is written as it is), so no preset changes the shown background; the
+#   background's scene values follow that canonical transform, never the transform a FALLOUT_VIEWER_TONEMAP override
+#   resolves. Shared's screen background is not used: it belongs to
 #   Shared's scene renderer, not BMT's viewer. Adding and multiplying parts blend over the person's background in the
 #   live view as they blended over the navy; tiles keep the stated gray. NEVER READ by tiles, thumbnails, windowless
 #   captures or gates: the live frame (BethesdaSceneViewerControl.RenderNativeFrame, called only by

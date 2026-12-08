@@ -32,7 +32,7 @@ public sealed class NativeBethesdaViewerPresentationSourceContractTests
         SourceContract.AssertOrder(
             lifecycle,
             "var backdrop = ViewerBackdropState.Effective;",
-            "BethesdaViewerPresentationPolicy.ResolveSceneClearColor(scene.Purpose, backdrop)",
+            "BethesdaViewerPresentationPolicy.ResolveSceneClearColor(scene.Purpose, backdrop, canonical)",
             "commandList.ClearRenderTargetView(",
             "BethesdaViewerPresentationPolicy.TakesViewerBackdrop(scene.Purpose)",
             "graphics.Backdrop.Draw(",

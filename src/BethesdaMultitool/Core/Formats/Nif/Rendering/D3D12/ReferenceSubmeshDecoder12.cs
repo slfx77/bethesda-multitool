@@ -217,6 +217,12 @@ internal static class ReferenceSubmeshDecoder12
             OblivionOrdinarySpecularPolicy.IsEligible(submesh, diffusePath, normalPath),
             OblivionHairLayerTexturePath:
             OblivionHairLayerPolicy.ResolveTexturePath(submesh, diffusePath),
+            // FO3/FNV hair: the flag from the shader block, its slot-2 layer, and the AnisoMap for SM3003 only.
+            FalloutHair: submesh.FalloutHair,
+            FalloutHairLayerTexturePath: submesh.FalloutHair?.LayerTexturePath,
+            FalloutHairAnisoTexturePath: submesh.FalloutHair is { Specular: true }
+                ? FalloutHairMaterialPolicy.AnisoTexturePath
+                : null,
             OriginalSkyrimSkin: skinMaterial,
             UsesModelSpaceNormals: options.UseModelSpaceNormals && hasBump,
             // Only a billboard of a node-frame mode carries the frame.

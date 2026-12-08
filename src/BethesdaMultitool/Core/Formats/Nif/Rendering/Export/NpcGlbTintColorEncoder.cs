@@ -110,6 +110,13 @@ internal static class NpcGlbTintColorEncoder
         }
 
         var color = NifVertexColorPolicy.Read(submesh, vertexIndex);
+        // FO3/FNV hair reads only COLOR0.g, as its tint weight (SM3002.pso:12, SM3003.pso:14), and untinted that tint
+        // is 1 (DESIGN-2 OPEN 4): red, green and blue export as 1, and the authored alpha stays (DESIGN-2 OPEN 13).
+        if (submesh.FalloutHair is not null)
+        {
+            return new Vector4(1f, 1f, 1f, color.A / 255f);
+        }
+
         return new Vector4(
             color.R / 255f,
             color.G / 255f,

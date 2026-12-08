@@ -169,7 +169,10 @@ internal static class BethesdaViewerScenePoseMaterializer12
                     // SF-LAYERS Part B: a drawn layer stack's vertex buffer holds the raw .mesh COLOR (B13).
                     submesh.StarfieldLayers is not null ||
                     submesh.StarfieldMaterialColor.IsVertexLerp ||
-                    part.NativeSemantics.IsFaceGen || submesh.OriginalSkyrimSkin is not null);
+                    part.NativeSemantics.IsFaceGen || submesh.OriginalSkyrimSkin is not null ||
+                    // FO3/FNV hair reads COLOR0.g as the HairTint weight, lerp(1, 2 * HairTint, VC.g)
+                    // (SM3002.pso:152-154, SM3003.pso:14), so its raw vertex colors must reach the shader.
+                    submesh.FalloutHair is not null);
                 verticesByPart[partIndex] = vertices;
                 supported[partIndex] = true;
                 if (submesh.ParticleRuntime is not null)

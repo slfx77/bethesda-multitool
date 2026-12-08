@@ -404,7 +404,8 @@ internal static class NifScanlineRasterizer
             fg = g * shade;
             fb = b * shade;
 
-            if (tri.HasVertexColors)
+            // FO3/FNV hair reads only COLOR0.g, as its tint weight, and the untinted tint is 1.
+            if (tri.HasVertexColors && !tri.IsFalloutHair)
             {
                 var vcr = (tri.R0 * w0 + tri.R1 * w1 + tri.R2 * w2) / 255f;
                 var vcg = (tri.G0 * w0 + tri.G1 * w1 + tri.G2 * w2) / 255f;
@@ -588,6 +589,14 @@ internal static class NifScanlineRasterizer
             fr = Math.Clamp(baseVal * 2f * tri.TintR * shade, 0, 255);
             fg = Math.Clamp(baseVal * 2f * tri.TintG * shade, 0, 255);
             fb = Math.Clamp(baseVal * 2f * tri.TintB * shade, 0, 255);
+        }
+        else if (tri.HasVertexColors && tri.IsFalloutHair)
+        {
+            // FO3/FNV hair reads only COLOR0.g, as its tint weight, and the untinted tint is 1: the vertex color arm
+            // below with white vertex RGB, not the legacy brightness curve of a shape without vertex colors.
+            fr = Math.Clamp(255f * shade, 0, 255);
+            fg = fr;
+            fb = fr;
         }
         else if (tri.HasVertexColors)
         {

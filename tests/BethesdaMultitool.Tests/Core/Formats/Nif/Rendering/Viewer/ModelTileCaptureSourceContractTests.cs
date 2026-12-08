@@ -106,7 +106,7 @@ public sealed class ModelTileCaptureSourceContractTests
             "private BethesdaSceneViewerCameraFrame CreateCaptureCamera(");
         SourceContract.AssertOrder(setScene, "_straightAlphaCapture = session.SupportsStraightAlphaCapture",
             "!_straightAlphaCapture && _modelThumbnail &&",
-            "BethesdaViewerPresentationPolicy.AdmitsStatedBackdrop(target.TonemapSettings,",
+            "BethesdaViewerPresentationPolicy.AdmitsStatedBackdrop(target.TonemapSettings, canonical,",
             "GpuSceneFormats.SceneColor == Vortice.DXGI.Format.R16G16B16A16_Float) &&",
             "session.StatedBackdropCaptureUnsupportedReason is null",
             "if (!_straightAlphaCapture && !_statedBackdropCapture)", "throw new NotSupportedException(");
@@ -128,8 +128,16 @@ public sealed class ModelTileCaptureSourceContractTests
         var actorRoute = SourceContract.Extract(capture, "CapturePreparedWithDependencies(BethesdaViewerScene scene",
             "/// <summary>Preserves the one capture and retirement body");
         Assert.DoesNotContain("modelThumbnail", actorRoute, StringComparison.Ordinal);
-        Assert.Contains("StatedBackdropClear = new(", capture, StringComparison.Ordinal);
-        Assert.Contains("BethesdaViewerPresentationPolicy.StatedBackdropSceneGray", capture, StringComparison.Ordinal);
+        // The gray follows the scene's canonical display transform (NPC-FACE-2 D4): set with each scene, never a
+        // static GammaAces value.
+        Assert.Contains("StatedBackdropClear =>", capture, StringComparison.Ordinal);
+        Assert.Contains("new(_statedBackdropSceneValue, _statedBackdropSceneValue, _statedBackdropSceneValue, 1f)",
+            capture, StringComparison.Ordinal);
+        Assert.Contains(
+            "_statedBackdropSceneValue = BethesdaViewerDisplayTransformPolicy.StatedBackdropSceneValue(canonical);",
+            setScene, StringComparison.Ordinal);
+        Assert.DoesNotContain("BethesdaViewerPresentationPolicy.StatedBackdropSceneGray", capture,
+            StringComparison.Ordinal);
     }
 
     /// <summary>

@@ -2,6 +2,7 @@ using BethesdaMultitool.Core.Formats.Nif.Materials;
 using System.Numerics;
 using System.Runtime.InteropServices;
 using BethesdaMultitool.Core.Formats.Dds;
+using BethesdaMultitool.Core.Formats.Nif.Rendering.Export;
 using BethesdaMultitool.Core.Formats.Nif.Rendering.Inspection;
 using BethesdaMultitool.Core.Formats.Nif.Rendering.Lighting;
 using BethesdaMultitool.Core.Formats.Nif.Rendering.Materials;
@@ -537,6 +538,7 @@ internal sealed unsafe class GpuSpriteRenderer12 : IDisposable
 
             // Mesh upload.
             var vertices = GpuMeshUploader.BuildVertices(sub);
+            ApplyFalloutHairVertexColor(sub, vertices);
             var vb = GpuMeshBufferFactory12.CreateUploadBuffer(_gpu, vertices);
             pendingResources.Add(vb, "sprite render resource", 1);
             var ib = GpuMeshBufferFactory12.CreateUploadBuffer(_gpu, sub.Triangles);
@@ -557,7 +559,11 @@ internal sealed unsafe class GpuSpriteRenderer12 : IDisposable
             var opacitySrv = _whitePixelSrvDesc;
             if (hasDiffuse && textureResolver != null && sub.DiffuseTexturePath != null)
             {
-                var upload = UploadTextureOn(cmd, textureResolver, sub.DiffuseTexturePath, pendingResources);
+                // FO3/FNV hair samples lerp(Base, Layer, Layer.a) (SM3003.pso:249-251), the bake the CPU sprite and
+                // the exporters use; every other shape uploads its diffuse unchanged.
+                var diffuse = FalloutHairLayerBaker.Bake(
+                    sub, textureResolver.GetTexture(sub.DiffuseTexturePath), textureResolver);
+                var upload = UploadTextureOn(cmd, diffuse, pendingResources);
                 if (upload is { } u)
                 {
                     diffuseTex = u.Texture;
@@ -739,9 +745,23 @@ internal sealed unsafe class GpuSpriteRenderer12 : IDisposable
         UploadTextureOn(
             ID3D12GraphicsCommandList cmd,
             NifTextureResolver resolver,
-            string path, RetiredResourceDisposal resources)
+            string path, RetiredResourceDisposal resources) =>
+        UploadTextureOn(cmd, resolver.GetTexture(path), resources);
+
+    /// <summary>
+    ///     Uploads already decoded pixels, such as an FO3/FNV hair diffuse with its LayerMap baked in, exactly as the
+    ///     path overload uploads a resolved texture.
+    /// </summary>
+    /// <param name="cmd">Open caller-owned command list.</param>
+    /// <param name="decoded">Borrowed decoded texture, or null when no pixels are available.</param>
+    /// <param name="resources">Retained submission bundle that owns allocations before mapping or recording.</param>
+    /// <returns>Borrowed native texture, its view and staging handle, or null when no pixels are available.</returns>
+    private (ID3D12Resource Texture, ShaderResourceViewDescription SrvDesc, ID3D12Resource Staging)?
+        UploadTextureOn(
+            ID3D12GraphicsCommandList cmd,
+            DecodedTexture? decoded,
+            RetiredResourceDisposal resources)
     {
-        var decoded = resolver.GetTexture(path);
         if (decoded is null) return null;
         var width = (uint)decoded.Width;
         var height = (uint)decoded.Height;
@@ -870,6 +890,22 @@ internal sealed unsafe class GpuSpriteRenderer12 : IDisposable
         submission.ReleaseCompleted(fenceValue);
         _submissions.Remove(submission);
         return texture;
+    }
+
+    /// <summary>
+    ///     FO3/FNV hair reads COLOR0.g only, as its tint weight (SM3002.pso:12, SM3003.pso:14), and the sprite has no
+    ///     use for that weight, so its vertex RGB is the untinted 1 the CPU sprite draws. The authored alpha stays
+    ///     (DESIGN-2 OPEN 13). Every other shape keeps its uploaded vertex color.
+    /// </summary>
+    /// <param name="submesh">The submesh the vertices were built from.</param>
+    /// <param name="vertices">What <see cref="GpuMeshUploader.BuildVertices" /> built, changed in place.</param>
+    internal static void ApplyFalloutHairVertexColor(
+        RenderableSubmesh submesh,
+        Span<GpuMeshUploader.GpuVertex> vertices)
+    {
+        if (submesh.FalloutHair is null) return;
+        for (var i = 0; i < vertices.Length; i++)
+            vertices[i].VertexColor = new Vector4(1f, 1f, 1f, vertices[i].VertexColor.W);
     }
 
     private static ShaderResourceViewDescription MakeSrv(Format format, ushort mipCount)

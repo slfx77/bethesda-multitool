@@ -1,5 +1,6 @@
 using BethesdaMultitool.Core.Formats.Dds;
 using BethesdaMultitool.Core.Formats.Nif.Materials;
+using BethesdaMultitool.Core.Formats.Nif.Rendering.Export;
 using BethesdaMultitool.Core.Formats.Nif.Rendering.Inspection;
 using BethesdaMultitool.Core.Formats.Nif.Rendering.Lighting;
 using BethesdaMultitool.Core.Formats.Nif.Rendering.Materials;
@@ -366,6 +367,20 @@ internal static class NifSpriteRenderer
             .ToArray();
     }
 
+    /// <summary>
+    ///     The material specular color the CPU Blinn term reads, or black for a shape whose engine program draws none:
+    ///     a Morrowind shape (MW-K8) and FO3/FNV hair (SM3002 and SM3003 have no pow(N.H, gloss) term, DESIGN-2 B4 and
+    ///     B5; the SM3003 AnisoMap lobe is GPU-only, DESIGN-2 OPEN 8).
+    /// </summary>
+    /// <param name="submesh">Borrowed decoded submesh.</param>
+    /// <returns>The color stored on each of the submesh's raster triangles.</returns>
+    internal static (float R, float G, float B) ResolveSpecularColor(RenderableSubmesh submesh)
+    {
+        return submesh.EngineSpecularOff || submesh.FalloutHair is not null
+            ? (0f, 0f, 0f)
+            : submesh.SpecularColor;
+    }
+
     /// <summary>Builds raster triangles with the decoded submesh's material, transparency and texture inputs.</summary>
     /// <param name="model">Borrowed renderable submeshes.</param>
     /// <param name="textureResolver">Optional owner of decoded textures; absent textures keep the existing flat-shading rules.</param>
@@ -395,6 +410,8 @@ internal static class NifSpriteRenderer
             if (textureResolver != null && uvs != null && submesh.DiffuseTexturePath != null)
             {
                 texture = textureResolver.GetTexture(submesh.DiffuseTexturePath);
+                // FO3/FNV hair samples lerp(Base, Layer, Layer.a) (SM3003.pso:249-251), the exporters' same bake.
+                texture = FalloutHairLayerBaker.Bake(submesh, texture, textureResolver);
             }
 
             var usesFallout4Default = submesh.Fallout4Material?.UsesDefaultDiffuse == true &&
@@ -447,6 +464,7 @@ internal static class NifSpriteRenderer
             // additive animated emissive.
             var spriteTint = NifLegacyEmissiveLightingPolicy.ResolveSpriteTint(submesh);
             var additiveEmissive = NifLegacyEmissiveLightingPolicy.ResolveSpriteAdditiveEmissive(submesh);
+            var specularColor = ResolveSpecularColor(submesh);
             for (var t = 0; t < tris.Length; t += 3)
             {
                 var i0 = tris[t] * 3;
@@ -494,9 +512,10 @@ internal static class NifSpriteRenderer
                     AlphaRenderMode = alphaState.RenderMode,
                     Glossiness = submesh.MaterialGlossiness,
                     // MW-K8 (R3): a Morrowind shape draws no highlight; the rasterizer gates specular on this color.
-                    SpecR = submesh.EngineSpecularOff ? 0f : submesh.SpecularColor.R,
-                    SpecG = submesh.EngineSpecularOff ? 0f : submesh.SpecularColor.G,
-                    SpecB = submesh.EngineSpecularOff ? 0f : submesh.SpecularColor.B,
+                    // FO3/FNV hair has no Blinn term either (ResolveSpecularColor).
+                    SpecR = specularColor.R,
+                    SpecG = specularColor.G,
+                    SpecB = specularColor.B,
                     IsEyeEnvmap = submesh.IsEyeEnvmap,
                     EnvMapScale = submesh.EnvMapScale,
                     RenderOrder = submesh.RenderOrder,
@@ -508,6 +527,7 @@ internal static class NifSpriteRenderer
                     ClampTextureU = submesh.ClampTextureU,
                     ClampTextureV = submesh.ClampTextureV,
                     IsStarfieldVertexLerp = submesh.StarfieldMaterialColor.IsVertexLerp,
+                    IsFalloutHair = submesh.FalloutHair is not null,
                     // Constant sampling remains valid even if the shape has no UV stream.
                     Texture = usesFallout4Default ? texture : null
                 };

@@ -1,6 +1,9 @@
 // SPDX-License-Identifier: 0BSD
 using System.Collections;
+using BethesdaMultitool.Core.Formats.Nif.Rendering.Gpu.D3D12;
 using BethesdaMultitool.Core.Formats.Nif.Rendering.Npc.Thumbnails;
+using BethesdaMultitool.Core.Formats.Nif.Rendering.Viewer;
+using BethesdaMultitool.Core.Games;
 using Xunit;
 
 namespace BethesdaMultitool.Tests.Core.Formats.Nif.Rendering.Npc.Thumbnails;
@@ -42,5 +45,38 @@ public sealed class NativeActorTilePersistencePolicyTests
     public void EffectiveTargetMustMatchTheRecipe(int samples, bool hdr, bool tonemap, bool session, bool expected)
     {
         Assert.Equal(expected, NativeActorTilePersistencePolicy.AdmitsTarget(samples, hdr, tonemap, session));
+    }
+
+    /// <summary>
+    ///     NPC-FACE-2 test (f): a tile persists only under its scene's canonical display transform. A Fallout 3 actor
+    ///     captured under its plain clamp is admitted; the same actor under GammaAcesDefaults is refused (catches the
+    ///     old comparison with GammaAcesDefaults), and so is an Oblivion actor under the clamp (catches a test of the
+    ///     mode alone, such as the straight-alpha LegacyClamp-or-GammaAces admission). An exposure override that keeps
+    ///     the clamp is refused too (catches a comparison of the mode with the canonical's mode). No environment
+    ///     variable is read: the settings are passed in.
+    /// </summary>
+    [Fact]
+    public void TheTileTransformIsTheScenesCanonical()
+    {
+        var clamp = GpuTonemapSettings.GammaAcesDefaults with { Mode = GpuTonemapMode.LegacyClamp };
+        var aces = GpuTonemapSettings.GammaAcesDefaults;
+        var npc = BethesdaViewerScenePurpose.NpcAppearance;
+
+        Assert.True(NativeActorTilePersistencePolicy.HasCanonicalDisplayTransform(clamp, BethesdaGame.Fallout3, npc));
+        Assert.True(NativeActorTilePersistencePolicy.AdmitsTarget(4, true,
+            NativeActorTilePersistencePolicy.HasCanonicalDisplayTransform(clamp, BethesdaGame.Fallout3, npc), true));
+        Assert.True(NativeActorTilePersistencePolicy.HasCanonicalDisplayTransform(clamp, BethesdaGame.FalloutNewVegas,
+            BethesdaViewerScenePurpose.CreatureAppearance));
+
+        Assert.False(NativeActorTilePersistencePolicy.HasCanonicalDisplayTransform(aces, BethesdaGame.Fallout3, npc));
+        Assert.False(NativeActorTilePersistencePolicy.AdmitsTarget(4, true,
+            NativeActorTilePersistencePolicy.HasCanonicalDisplayTransform(aces, BethesdaGame.Fallout3, npc), true));
+        Assert.False(NativeActorTilePersistencePolicy.HasCanonicalDisplayTransform(clamp, BethesdaGame.Oblivion, npc));
+        Assert.False(NativeActorTilePersistencePolicy.HasCanonicalDisplayTransform(clamp with { Exposure = 2f },
+            BethesdaGame.Fallout3, npc));
+
+        Assert.True(NativeActorTilePersistencePolicy.HasCanonicalDisplayTransform(aces, BethesdaGame.Oblivion, npc));
+        Assert.True(NativeActorTilePersistencePolicy.HasCanonicalDisplayTransform(aces, BethesdaGame.Fallout3,
+            BethesdaViewerScenePurpose.RawNif));
     }
 }

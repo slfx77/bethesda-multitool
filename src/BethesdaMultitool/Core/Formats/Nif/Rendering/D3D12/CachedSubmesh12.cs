@@ -149,6 +149,30 @@ internal sealed class CachedSubmesh12
         OblivionHairLayer?.Format ?? default);
 
     /// <summary>
+    ///     FO3/FNV hair permutation from the shape's shader block; null for every other submesh. The flag alone, never a
+    ///     texture path, selects TextureState.w -7 (SM3002) or -8 (SM3003).
+    /// </summary>
+    public FalloutHairMaterial? FalloutHair { get; init; }
+
+    /// <summary>FO3/FNV hair slot-2 LayerMap; shares the TexIndices.z arm and bit 19 with the TES4 layer.</summary>
+    public GpuTextureCache12.Entry? FalloutHairLayer { get; init; }
+
+    /// <summary>FO3/FNV SM3003 AnisoMap (textures\effects\aniso.dds, BC3); carried in TexIndices.w.</summary>
+    public GpuTextureCache12.Entry? FalloutHairAniso { get; init; }
+
+    public bool HasResidentFalloutHairLayer => OblivionHairLayerPolicy.IsResidentLayer(
+        FalloutHairLayer?.CacheKey,
+        FalloutHairLayer?.IsResident == true,
+        FalloutHairLayer?.IsCubemap == true,
+        FalloutHairLayer?.Format ?? default);
+
+    public bool HasResidentFalloutHairAniso => OblivionHairLayerPolicy.IsResidentLayer(
+        FalloutHairAniso?.CacheKey,
+        FalloutHairAniso?.IsResident == true,
+        FalloutHairAniso?.IsCubemap == true,
+        FalloutHairAniso?.Format ?? default);
+
+    /// <summary>
     ///     The base-map texture a draw binds: the stored diffuse, or for a TES4 flipbook (design OB-FIRE2) the frame
     ///     NiFlipController::Update selects at the viewer clock, with an attached flame's per-reference phase when the
     ///     draw names its reference (<paramref name="referenceFormId" /> 0: the stored phase, as an instanced batch
@@ -175,7 +199,8 @@ internal sealed class CachedSubmesh12
     public uint ResolveAuxiliaryTextureIndex(uint fallbackIndex) =>
         StarfieldOpacity?.BindlessIndex ?? ClassicParallaxHeightMap?.BindlessIndex ??
         ClassicEnvMask?.BindlessIndex ?? SpecularMap?.BindlessIndex ??
-        (HasResidentOblivionHairLayer ? OblivionHairLayer!.BindlessIndex : fallbackIndex);
+        (HasResidentFalloutHairLayer ? FalloutHairLayer!.BindlessIndex :
+            HasResidentOblivionHairLayer ? OblivionHairLayer!.BindlessIndex : fallbackIndex);
 
     /// <summary>
     ///     FO4/FO76 grayscale-to-palette texture, or null. When set, the shader replaces the diffuse
@@ -336,6 +361,9 @@ internal sealed class CachedSubmesh12
                 GradientMap is null || Lighting30GlowMap is null,
                 "FO4 gradient and classic Lighting30 glow maps cannot share TexIndices.w.");
             System.Diagnostics.Debug.Assert(
+                FalloutHairAniso is null || (GradientMap is null && Lighting30GlowMap is null),
+                "The FO3/FNV hair AnisoMap cannot share TexIndices.w with a gradient or Lighting30 glow map.");
+            System.Diagnostics.Debug.Assert(
                 SpecularMap is null || ClassicEnvMask is null,
                 "FO4 specular and classic environment masks cannot share TexIndices.z.");
             System.Diagnostics.Debug.Assert(
@@ -372,7 +400,13 @@ internal sealed class CachedSubmesh12
                 _ => 0f,
             };
             var textureStateW = -1f;
-            if (OriginalSkyrimHairTint is not null)
+            if (FalloutHair is { } falloutHair)
+            {
+                // -8 (SM3003) or -7 (SM3002), owned by FalloutHairMaterialPolicy, from the material alone: residency
+                // stays out of this frozen chain (WithResidentHairLayer).
+                textureStateW = FalloutHairMaterialPolicy.ResolveTextureState(falloutHair);
+            }
+            else if (OriginalSkyrimHairTint is not null)
             {
                 textureStateW = OriginalSkyrimHairTextureState;
             }
@@ -448,12 +482,15 @@ internal sealed class CachedSubmesh12
         var compatible = SpecularMap is null && ClassicEnvMask is null &&
                          ClassicParallaxHeightMap is null && StarfieldOpacity is null;
         System.Diagnostics.Debug.Assert(
-            OblivionHairLayer is null || compatible,
-            "Oblivion hair layer and other TexIndices.z material lanes cannot coexist.");
-        if (compatible && HasResidentOblivionHairLayer)
+            (OblivionHairLayer is null && FalloutHairLayer is null) || compatible,
+            "Oblivion and FO3/FNV hair layers and other TexIndices.z material lanes cannot coexist.");
+        if (compatible && (HasResidentOblivionHairLayer || HasResidentFalloutHairLayer))
         {
             state.Z = (uint)state.Z | OblivionHairLayerPolicy.TextureFlag;
         }
+
+        // FO3/FNV SM3003 draws as SM3002 until its AnisoMap is resident, so the shader never samples a missing map.
+        state.W = FalloutHairMaterialPolicy.ApplyAnisoResidency(state.W, HasResidentFalloutHairAniso);
         return state;
     }
 
@@ -469,7 +506,8 @@ internal sealed class CachedSubmesh12
             cache.IsLiveAdmissionHeld(OriginalSkyrimFacegenTint) || cache.IsLiveAdmissionHeld(Lighting30GlowMap) ||
             cache.IsLiveAdmissionHeld(BgsmGlowMap) || cache.IsLiveAdmissionHeld(EnvMap) ||
             cache.IsLiveAdmissionHeld(ClassicEnvMap) || cache.IsLiveAdmissionHeld(ClassicEnvMask) ||
-            cache.IsLiveAdmissionHeld(ClassicParallaxHeightMap) || cache.IsLiveAdmissionHeld(StarfieldOpacity))
+            cache.IsLiveAdmissionHeld(ClassicParallaxHeightMap) || cache.IsLiveAdmissionHeld(StarfieldOpacity) ||
+            cache.IsLiveAdmissionHeld(FalloutHairLayer) || cache.IsLiveAdmissionHeld(FalloutHairAniso))
         {
             return true;
         }
@@ -493,6 +531,8 @@ internal sealed class CachedSubmesh12
     public bool TexturesReady => Diffuse.IsReady && Normal.IsReady &&
                                   SpecularMap is not { IsReady: false } && GradientMap is not { IsReady: false } &&
                                   OblivionHairLayer is not { IsReady: false } &&
+                                  FalloutHairLayer is not { IsReady: false } &&
+                                  FalloutHairAniso is not { IsReady: false } &&
                                   OriginalSkyrimSubsurface is not { IsReady: false } &&
                                   OriginalSkyrimSpecular is not { IsReady: false } &&
                                   OriginalSkyrimFacegenDetail is not { IsReady: false } &&
