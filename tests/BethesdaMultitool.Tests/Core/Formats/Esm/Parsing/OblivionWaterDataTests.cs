@@ -13,6 +13,18 @@ namespace BethesdaMultitool.Tests.Core.Formats.Esm.Parsing;
 /// </summary>
 public sealed class OblivionWaterDataTests
 {
+    [Fact]
+    public void LoadedPcValuesOverlayShortDataOnTheNativeOpticalBlock()
+    {
+        var shortData = new byte[42];
+        shortData[28] = 255; // The old stored layout describes a color here.
+        var loaded = MiscEnvironmentHandler.ReadLoadedOblivionWaterData(shortData);
+        Assert.Equal(0x00808000u, Assert.IsType<uint>(loaded["ShallowColor"]));
+        Assert.Equal(0x00190000u, Assert.IsType<uint>(loaded["DeepColor"]));
+        Assert.Equal(0.5f, Assert.IsType<float>(loaded["TextureBlend"]));
+        Assert.Equal(255u, Assert.IsType<uint>(MiscEnvironmentHandler.ReadOblivionWaterData(shortData, false)["ShallowColor"]));
+    }
+
     private static byte[] BuildOblivionData(bool bigEndian)
     {
         var d = new byte[102];

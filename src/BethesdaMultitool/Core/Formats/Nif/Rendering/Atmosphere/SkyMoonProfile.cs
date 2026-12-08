@@ -1,5 +1,6 @@
 using System.Globalization;
 using System.Numerics;
+using BethesdaMultitool.Core.Formats.Tes3;
 using BethesdaMultitool.Core.Games;
 
 namespace BethesdaMultitool.Core.Formats.Nif.Rendering.Atmosphere;
@@ -22,8 +23,7 @@ namespace BethesdaMultitool.Core.Formats.Nif.Rendering.Atmosphere;
 ///         old <c>skymoonfull.dds</c> is an unreferenced legacy asset, kept as a fallback candidate).
 ///     </para>
 ///     <para>
-///         The half-size fractions here are FALLBACKS. FNV's symbol-backed <c>Moon::Initialize</c> and
-///         Skyrim's retail implementation both build a <c>±iMasserSize</c>/<c>±iSecundaSize</c> quad and
+///         The half-size fractions here are FALLBACKS. The Oblivion, FNV and Skyrim implementations build a <c>±iMasserSize</c>/<c>±iSecundaSize</c> quad and
 ///         translate its rotated-arm node to local <c>(0,512,0)</c>. Their apparent half-size is therefore
 ///         the authored size divided by the fixed 512-unit arm, independently of <c>fSunXExtreme</c>.
 ///         FO4's recovered triangle path is a separate family and continues to use its authored
@@ -41,7 +41,7 @@ namespace BethesdaMultitool.Core.Formats.Nif.Rendering.Atmosphere;
 public sealed record SkyMoonProfile
 {
     /// <summary>
-    ///     Local Y translation used by the recovered FNV and Skyrim rotated-arm moon nodes. This is an
+    ///     Local Y translation used by the recovered Oblivion, FNV and Skyrim rotated-arm moon nodes. This is an
     ///     executable constant, not <c>fSunXExtreme</c>.
     /// </summary>
     public const float RotatedArmLength = 512f;
@@ -64,9 +64,8 @@ public sealed record SkyMoonProfile
     private static readonly string[] MorrowindSecunda = [@"textures\tx_secunda_full.dds"];
 
     // Morrowind ships 8 per-phase textures per moon (tx_masser_<token>.dds / tx_secunda_<token>.dds),
-    // in waxing→full→waning order; phase 0 = new, 4 = full (the phase-anchor day is calibrated in M5).
-    // The Creation engines reuse the SAME token names (sky\masser_<token>.dds), so FO4's moon shares
-    // this list.
+    // in waxing→full→waning order; phase 0 = new, 4 = full.
+    // Fallout 76 currently uses this sequence as well.
     private static readonly string[] MorrowindPhaseTokens =
         ["new", "one_wax", "half_wax", "three_wax", "full", "three_wan", "half_wan", "one_wan"];
 
@@ -76,10 +75,11 @@ public sealed record SkyMoonProfile
         MoonCount = 2,
         PrimaryTextureCandidates = MorrowindMasser,
         SecondaryTextureCandidates = MorrowindSecunda,
-        // TES3 has no iMasserSize/fSunXExtreme GMST, so these fallbacks are always used. Eyeball-tuned:
-        // Masser dwarfs Secunda in Morrowind's sky (big red moon vs. small white one).
-        PrimaryHalfSizeFraction = 0.150f,
-        SecondaryHalfSizeFraction = 0.080f,
+        // Missing-key defaults of the two GetPrivateProfileStringA reads. The shipped INI overrides these.
+        PrimaryHalfSizeFraction = MorrowindMoonIni.DefaultMasserSize / RotatedArmLength,
+        SecondaryHalfSizeFraction = MorrowindMoonIni.DefaultSecundaSize / RotatedArmLength,
+        // 0x44499F..0x4449CC installs NiAlphaProperty 0x200D on the phase-textured quad.
+        MoonBlend = SkyMoonBlend.Additive,
         // Two distinct arcs (the headline fix): Masser climbs higher and culminates toward a different
         // compass bearing than Secunda, and a slightly longer Secunda period makes them drift apart over
         // days. Seeded from the decompiled orbit FORM; the literal Morrowind constants aren't in the shared
@@ -89,7 +89,7 @@ public sealed record SkyMoonProfile
         SecondaryOrbit = new MoonSky.MoonOrbit(
             24.6f, 0.14f, 56f, 55f, 30f),
         PhaseLengthDays = MoonSky.MorrowindPhaseLengthDays,
-        SecondaryPhaseOffsetDays = 11, // seed: Secunda nearly opposite Masser → clearly different phase
+        UsesMorrowindPhaseCalendar = true,
         PrimaryPhaseTexturePattern = @"textures\tx_masser_{0}.dds",
         SecondaryPhaseTexturePattern = @"textures\tx_secunda_{0}.dds",
         PhaseTokens = MorrowindPhaseTokens
@@ -97,20 +97,20 @@ public sealed record SkyMoonProfile
 
     private static readonly SkyMoonProfile Oblivion = new()
     {
-        PathFamily = MoonPathFamily.CalibratedTesOrbit,
+        PathFamily = MoonPathFamily.OblivionRotatedArm,
         MoonCount = 2,
         PrimaryTextureCandidates = CreationMasser,
         SecondaryTextureCandidates = CreationSecunda,
-        // Oblivion.esm has iMasserSize=100 but NO fSunXExtreme/iSecundaSize, so the runtime read uses the
-        // FNV-calibrated dome (800) → Masser 100/800 = 0.125, Secunda ≈ 0.069. These fallbacks match that
-        // (NOT the old 0.225, which rendered the moons gigantic in-viewer) for the no-GameSettings case.
-        PrimaryHalfSizeFraction = 0.125f,
-        SecondaryHalfSizeFraction = 0.069f,
-        // Two distinct arcs. Seeded; calibrate if needed.
-        PrimaryOrbit = new MoonSky.MoonOrbit(
-            24f, 0f, 70f, 95f, 22f),
-        SecondaryOrbit = new MoonSky.MoonOrbit(
-            24.6f, 0.16f, 54f, 60f, 28f),
+        // Oblivion.exe 1.2.0416 places both meshes at (0,512,0). The two independent
+        // integer settings default to 94 and 40. Oblivion.esm overrides Masser alone to 100.
+        PrimaryHalfSizeFraction = 94f / RotatedArmLength,
+        SecondaryHalfSizeFraction = 40f / RotatedArmLength,
+        PrimaryAngleFadeStartDegrees = 55f,
+        PrimaryAngleFadeEndDegrees = 45f,
+        SecondaryAngleFadeStartDegrees = 55f,
+        SecondaryAngleFadeEndDegrees = 40f,
+        PrimaryOrbit = new MoonSky.MoonOrbit(24f, 0f, 55f, 0f, 0f),
+        SecondaryOrbit = new MoonSky.MoonOrbit(20f, 0f, 40f, 0f, 0f),
         // Oblivion ships the full 8-texture phase set for BOTH moons (sky\masser_<token>.dds /
         // sky\secunda_<token>.dds — archive-verified) with the same token names Morrowind/FO4 use.
         // Phase length comes from the active climate's TNAM (ClimateTiming.MoonPhaseDays) at the
@@ -132,9 +132,9 @@ public sealed record SkyMoonProfile
     private static readonly MoonSky.MoonOrbit SingleNightlyOrbit = new(
         24f, 0f, 68f, 90f, 20f);
 
-    // FO3/FNV phase-token order, decompile-verified (Moon::Update indexes its 8 texture-name members by
-    // (phase+3)·8; the ctor's token→member assignments put FULL at phase 0 and NEW at phase 4 — the
-    // reverse anchor of the TES games' new-first cycle). masser_new.dds ships as a stub (black disc);
+    // Skyrim and FO3/FNV phase-token order, decompile-verified (Moon::Update indexes its 8 texture-name members by
+    // (phase+3)·8; the ctor's token→member assignments put FULL at phase 0 and NEW at phase 4 — also
+    // used by Skyrim's moon texture table). masser_new.dds ships as a stub (black disc);
     // day 0 = full moon in FO3/FNV.
     private static readonly string[] FalloutPhaseTokens =
         ["full", "three_wan", "half_wan", "one_wan", "new", "one_wax", "half_wax", "three_wax"];
@@ -185,9 +185,12 @@ public sealed record SkyMoonProfile
         SecondaryTextureCandidates = CreationSecunda,
         PrimaryHalfSizeFraction = 90f / RotatedArmLength,
         SecondaryHalfSizeFraction = 40f / RotatedArmLength,
-        // Skyrim renders moon phases via its own shader, not per-phase textures, so the full-moon texture
-        // is used for every phase here (no PhaseTexturePattern). The unused azimuth fields remain zero;
-        // Direction maps period/max-altitude back to the recovered speed/inclination pair.
+        // Moon::Update indexes the same full-first table for both moons (TESV 0x62634A).
+        PrimaryPhaseTexturePattern = @"textures\sky\masser_{0}.dds",
+        SecondaryPhaseTexturePattern = @"textures\sky\secunda_{0}.dds",
+        PhaseTokens = FalloutPhaseTokens,
+        HideMissingPhaseTexture = true,
+        MoonBlend = SkyMoonBlend.Additive,
         PrimaryOrbit = new MoonSky.MoonOrbit(
             24f, 0f, 55f, 0f, 0f),
         SecondaryOrbit = new MoonSky.MoonOrbit(
@@ -213,21 +216,35 @@ public sealed record SkyMoonProfile
         PhaseTokens = MorrowindPhaseTokens
     };
 
+    private static readonly SkyMoonProfile Fallout4Moon = FalloutCreation with
+    {
+        PhaseTokens = FalloutPhaseTokens,
+        MoonBlend = SkyMoonBlend.Additive,
+        TruncatesPhaseDay = true,
+        TextureAlphaExponent = 2.2f
+    };
+
     /// <summary>Recovered orbit implementation used by this engine family.</summary>
     public MoonPathFamily PathFamily { get; init; }
 
     /// <summary>
     ///     The destination blend the engine draws this game's moons with. Fallout 3 / New Vegas: additive
-    ///     (FNV-SKYFX A4, read). Oblivion: additive (NiAlphaProperty 0x200D, OB-SKYHDR C22, read). The other games
+    ///     (FNV-SKYFX A4, read). Oblivion: additive (NiAlphaProperty 0x200D, OB-SKYHDR C22). Skyrim uses the same blend factors. Other games
     ///     keep the alpha composite, which is unread.
     /// </summary>
     public SkyMoonBlend MoonBlend { get; init; }
+
+    private bool TruncatesPhaseDay { get; init; }
+
+    public float TextureAlphaExponent { get; init; } = 1f;
+
+    private bool HideMissingPhaseTexture { get; init; }
 
     /// <summary>
     ///     The texture of the shadow disc the engine draws behind each moon, or null for a game that draws none.
     ///     Oblivion: <c>textures\sky\moonshadow.dds</c> (the moon setup at 0x53CFB0 loads
     ///     "Textures\Sky\MoonShadow.dds", 0xA56CD8). The engine's shadow mesh is type 7 (normal blend, 0x53D231), colored Sky+0x3C..0x44 (NAM0 type 0,
-    ///     sky upper; 0x53C565..0x53C5A5), alpha min(moon visibility, the stars' alpha) (0x53C31D..0x53C347)
+    ///     sky upper; 0x53C565..0x53C5A5), alpha min(shadow angular fade, stars' alpha) (0x53C31D..0x53C347)
     ///     (OB-SKYHDR C22-C24, Read). Its retail texture is a DXT3 512 x 512 white disc: 4-bit alpha 15 on 198,379
     ///     texels (radius about 251 px), 0 elsewhere (Measured). BMT draws it at the moon billboard's center and
     ///     half-size (stated approximation A-5).
@@ -291,11 +308,25 @@ public sealed record SkyMoonProfile
     /// </summary>
     public int PhaseLengthDays { get; init; } = MoonSky.MorrowindPhaseLengthDays;
 
-    /// <summary>
-    ///     Day offset of the second moon's phase from the first, so the two moons aren't phase-locked
-    ///     (seeded; visually calibrated against OpenMW).
-    /// </summary>
+    /// <summary>Optional secondary-moon offset for the shared climate calendar.</summary>
     public int SecondaryPhaseOffsetDays { get; init; }
+
+    private bool UsesMorrowindPhaseCalendar { get; init; }
+
+    /// <summary>Select the texture for a stable game day. Morrowind.exe feeds the same day to both moons.</summary>
+    public int PhaseIndex(double daysPassed, int climatePhaseLength, bool secondary = false)
+    {
+        if (!UsesMorrowindPhaseCalendar)
+        {
+            var day = TruncatesPhaseDay ? Math.Truncate(daysPassed) : daysPassed;
+            return MoonSky.PhaseIndex(day, climatePhaseLength, secondary ? SecondaryPhaseOffsetDays : 0);
+        }
+
+        // 0x444EB7 converts the DaysPassed global to an integer, adds 16 and takes the unsigned remainder by 24.
+        // At 0x445700 three entries per texture use the phase order one_wan, new, one_wax, ..., half_wan.
+        var daySlot = unchecked((uint)((long)daysPassed + 16)) % 24;
+        return (int)((daySlot / 3 + 7) % 8);
+    }
 
     /// <summary>
     ///     Format string for the primary moon's per-phase texture (<c>{0}</c> = a <see cref="PhaseTokens" />
@@ -320,9 +351,7 @@ public sealed record SkyMoonProfile
     public bool HasSecondMoon => MoonCount >= 2;
 
     /// <summary>
-    ///     True when the game ships distinct per-phase moon textures (Morrowind, Oblivion — both
-    ///     moons — FO3/FNV's masser set, and FO4/76's secunda, all archive-verified). Skyrim shades phases
-    ///     in-shader, so it reuses the single full-moon texture for every phase.
+    ///     True when the profile selects a distinct image for each phase of the lunar cycle.
     /// </summary>
     public bool HasPerPhaseTextures =>
         PrimaryPhaseTexturePattern is not null && PhaseTokens.Count == MoonSky.PhaseCount;
@@ -349,12 +378,19 @@ public sealed record SkyMoonProfile
     /// <returns>The composited color.</returns>
     public Vector3 CompositeMoonTexel(Vector3 destination, Vector4 texel, Vector3 tint, float visibility)
     {
-        var alpha = Math.Clamp(texel.W, 0f, 1f) * Math.Clamp(visibility, 0f, 1f);
+        var textureAlpha = Math.Clamp(texel.W, 0f, 1f);
+        if (TextureAlphaExponent != 1f)
+            textureAlpha = MathF.Pow(textureAlpha, TextureAlphaExponent);
+        var alpha = textureAlpha * Math.Clamp(visibility, 0f, 1f);
         var source = new Vector3(texel.X, texel.Y, texel.Z) * tint * alpha;
         return MoonBlend == SkyMoonBlend.Additive
             ? destination + source
             : (destination * (1f - alpha)) + source;
     }
+
+    /// <summary>Whether this game's moons use the rotated 512-unit arm and its angular disc fade.</summary>
+    public bool UsesRotatedArm => PathFamily is MoonPathFamily.OblivionRotatedArm
+        or MoonPathFamily.FalloutRotatedArm or MoonPathFamily.SkyrimRotatedArm;
 
     /// <summary>Evaluates this profile's game-family-specific moon path.</summary>
     public Vector3 Direction(
@@ -364,7 +400,7 @@ public sealed record SkyMoonProfile
         var orbit = secondary ? SecondaryOrbit : PrimaryOrbit;
         return PathFamily switch
         {
-            MoonPathFamily.FalloutRotatedArm or MoonPathFamily.SkyrimRotatedArm =>
+            MoonPathFamily.OblivionRotatedArm or MoonPathFamily.FalloutRotatedArm or MoonPathFamily.SkyrimRotatedArm =>
                 MoonSky.ComputeRotatedArmDirection(
                     rotatedArmSpeedOverride ?? RotatedArmSpeed(secondary),
                     rotatedArmInclinationOverride ?? RotatedArmInclination(secondary),
@@ -378,6 +414,27 @@ public sealed record SkyMoonProfile
                 climate.SunsetEndHour),
             _ => MoonSky.ComputeMoonDirection(orbit, gameHour, day)
         };
+    }
+
+    /// <summary>Fallout 4 Moon::Update at 0x140648020 uses two ramps around the climate midpoints.</summary>
+    internal static float Fallout4DiscFade(float hour, AtmosphereState.ClimateTiming climate,
+        float transitionHours, float start, float end)
+    {
+        var half = transitionHours * 0.5f;
+        var dawn = (climate.SunriseBeginHour + climate.SunriseEndHour) * 0.5f - half;
+        var dusk = (climate.SunsetBeginHour + climate.SunsetEndHour) * 0.5f + half;
+        var duskStart = dusk + half * start;
+        var dawnStart = dawn - half * start;
+        float value;
+        if (hour >= duskStart)
+            value = (hour - duskStart) / (dusk + half * end - duskStart);
+        else if (hour <= dawnStart)
+            value = (hour - dawnStart) / (dawn - half * end - dawnStart);
+        else
+            return 0f;
+
+        // The original's ordered comparisons also hide NaN at coincident endpoints.
+        return value > 0f ? MathF.Min(value, 1f) : 0f;
     }
 
     /// <summary>Fallback speed GMST for a recovered rotated-arm moon.</summary>
@@ -402,7 +459,7 @@ public sealed record SkyMoonProfile
         bool secondary, float gameHour, float day,
         float? speedOverride = null, float? fadeStartOverride = null, float? fadeEndOverride = null)
     {
-        if (PathFamily is not (MoonPathFamily.FalloutRotatedArm or MoonPathFamily.SkyrimRotatedArm))
+        if (!UsesRotatedArm)
         {
             return 1f;
         }
@@ -411,8 +468,25 @@ public sealed record SkyMoonProfile
                     (secondary ? SecondaryAngleFadeStartDegrees : PrimaryAngleFadeStartDegrees);
         var end = fadeEndOverride ??
                   (secondary ? SecondaryAngleFadeEndDegrees : PrimaryAngleFadeEndDegrees);
-        return MoonSky.ComputeRotatedArmDiscFade(
-            speedOverride ?? RotatedArmSpeed(secondary), gameHour, day, start, end);
+        var speed = speedOverride ?? RotatedArmSpeed(secondary);
+        if (PathFamily == MoonPathFamily.OblivionRotatedArm)
+        {
+            var angle = MoonSky.ComputeRotatedArmAngleDegrees(speed, gameHour, day);
+            return MoonSky.EvaluateOblivionMoonFade(angle, start, end);
+        }
+
+        return MoonSky.ComputeRotatedArmDiscFade(speed, gameHour, day, start, end);
+    }
+
+    /// <summary>TES4's separate shadow ramp ends its rise at the disc fade-end angle (0x53C100).</summary>
+    public float OblivionShadowFade(
+        bool secondary, float gameHour, float day, float? speedOverride, float? fadeEndOverride, float? earlyFadeOverride)
+    {
+        var speed = speedOverride ?? RotatedArmSpeed(secondary);
+        var angle = MoonSky.ComputeRotatedArmAngleDegrees(speed, gameHour, day);
+        var end = fadeEndOverride ?? (secondary ? SecondaryAngleFadeEndDegrees : PrimaryAngleFadeEndDegrees);
+        // Both f*AngleShadowEarlyFade settings default to half a degree in the executable.
+        return MoonSky.EvaluateOblivionMoonFade(angle, end, end - (earlyFadeOverride ?? 0.5f));
     }
 
     /// <summary>
@@ -432,9 +506,20 @@ public sealed record SkyMoonProfile
         return string.Format(CultureInfo.InvariantCulture, pattern, PhaseTokens[idx]);
     }
 
+    internal uint ResolvePhaseTextureIndex(bool secondary, int phaseIndex, uint fullMoonIndex, uint noTexture,
+        Func<string, int?> getStoredWidth, Func<string, uint?> resolve)
+    {
+        var path = PhaseTexturePath(secondary, phaseIndex);
+        // A streaming texture can have a descriptor for a placeholder even when its source failed.
+        if (HideMissingPhaseTexture && (path is null || getStoredWidth(path) is not > 0)) return noTexture;
+        var index = path is null ? null : resolve(path);
+        if (index is { } present && present != noTexture) return present;
+        return HideMissingPhaseTexture ? noTexture : fullMoonIndex;
+    }
+
     /// <summary>
     ///     Resolves an authored moon quad half-extent to this profile's apparent half-size fraction.
-    ///     Recovered FNV/Skyrim rotated arms divide by their fixed 512-unit node translation; the FO4
+    ///     Recovered Oblivion/FNV/Skyrim rotated arms divide by their fixed 512-unit node translation; the FO4
     ///     triangle family and unrecovered calibrated families retain the authored/fallback sky radius.
     /// </summary>
     public float? HalfSizeFractionFromGmst(int? moonSizeSetting, float? sunXExtreme)
@@ -444,7 +529,7 @@ public sealed record SkyMoonProfile
             return null;
         }
 
-        return PathFamily is MoonPathFamily.FalloutRotatedArm or MoonPathFamily.SkyrimRotatedArm
+        return UsesRotatedArm
             ? size / RotatedArmLength
             : FractionFromGmst(size, sunXExtreme);
     }
@@ -471,7 +556,7 @@ public sealed record SkyMoonProfile
             BethesdaGame.Fallout3 => Fallout,
             BethesdaGame.FalloutNewVegas => Fallout,
             BethesdaGame.Skyrim => Skyrim,
-            BethesdaGame.Fallout4 => FalloutCreation,
+            BethesdaGame.Fallout4 => Fallout4Moon,
             BethesdaGame.Fallout76 => FalloutCreation,
             _ => None
         };
@@ -501,5 +586,8 @@ public enum MoonPathFamily
     SkyrimRotatedArm,
 
     /// <summary>FO4/FO76 triangle-wave position recovered from <c>Moon::Update</c>.</summary>
-    CreationTriangle
+    CreationTriangle,
+
+    /// <summary>Oblivion's independent Masser and Secunda arms (Oblivion.exe 0x53C3EE).</summary>
+    OblivionRotatedArm
 }

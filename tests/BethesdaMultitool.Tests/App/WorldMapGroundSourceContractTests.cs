@@ -97,12 +97,20 @@ public sealed class WorldMapGroundSourceContractTests
     [Fact]
     public void TheTwoDTextureRepeatIsTheThreeDViewsPerCellRepeat()
     {
-        // T7: DrawnGroundSampling.TextureRepeatsPerCell mirrors TerrainRenderer12 (Windows-only, so pinned as source).
-        var renderer = SourceContract.ReadSource("src", "BethesdaMultitool", "Core", "Formats", "Nif", "Rendering",
-            "D3D12", "TerrainRenderer12.cs");
-        Assert.Equal(8f, DrawnGroundSampling.TextureRepeatsPerCell);
-        Assert.Contains("private const float DiffuseTileRepeatsPerCell = 8f;", renderer, StringComparison.Ordinal);
-        Assert.Contains("? MorrowindLandTexturing.SquaresPerEdge", renderer, StringComparison.Ordinal);
+        var map = SourceContract.ReadSource("src", "BethesdaMultitool", "Core", "WorldData", "DrawnTerrainSurface.cs");
+        var samples = SourceContract.ReadSource("src", "BethesdaMultitool", "Core", "WorldData", "DrawnGroundSampling.cs");
+        Assert.Contains("UnitsPerTextureRepeat = cellWorldSize / TerrainTextureTiling.RepeatsPerCell(game);",
+            map, StringComparison.Ordinal);
+        Assert.Contains("var unitsPerRepeat = surface.UnitsPerTextureRepeat;", samples, StringComparison.Ordinal);
+
+        string Renderer(string name) => SourceContract.ReadSource("src", "BethesdaMultitool", "Core", "Formats",
+            "Nif", "Rendering", "D3D12", name);
+        Assert.Contains("DiffuseUvScale => TerrainTextureTiling.RepeatsPerCell(_game) / CellWorldSize;",
+            Renderer("TerrainTextureResolver12.cs"), StringComparison.Ordinal);
+        Assert.Contains("DiffuseUvScale => _textureResolver.DiffuseUvScale;", Renderer("TerrainRenderer12.cs"),
+            StringComparison.Ordinal);
+        Assert.Contains("DiffuseUvScale => _textureResolver.DiffuseUvScale;", Renderer("TerrainClipmapRenderer12.cs"),
+            StringComparison.Ordinal);
     }
 
     [Fact]

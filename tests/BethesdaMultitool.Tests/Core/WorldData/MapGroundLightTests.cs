@@ -108,6 +108,7 @@ public sealed class MapGroundLightTests
     [Fact]
     public void TheClimatesFirstUngatedWeatherLightsTheMap()
     {
+        const BethesdaGame game = BethesdaGame.Fallout3;
         var gated = new WeatherRecord { FormId = 0x101 };
         var clear = new WeatherRecord { FormId = 0x102 };
         var climate = new ClimateRecord
@@ -117,19 +118,19 @@ public sealed class MapGroundLightTests
         };
         var weathers = new Dictionary<uint, WeatherRecord> { [0x101] = gated, [0x102] = clear };
 
-        Assert.Same(clear, MapDaylightResolver.ClimateDefaultWeather(climate, weathers));
+        Assert.Same(clear, MapDaylightResolver.ClimateDefaultWeather(climate, weathers, game));
         var allGated = climate with { WeatherTypes = [new ClimateWeatherEntry(0x101, 20, 0x999)] };
-        Assert.Same(gated, MapDaylightResolver.ClimateDefaultWeather(allGated, weathers));
-        Assert.Null(MapDaylightResolver.ClimateDefaultWeather(null, weathers));
+        Assert.Same(gated, MapDaylightResolver.ClimateDefaultWeather(allGated, weathers, game));
+        Assert.Null(MapDaylightResolver.ClimateDefaultWeather(null, weathers, game));
 
         var world = new WorldspaceRecord { FormId = 0x3C, ClimateFormId = 0x200 };
-        var light = MapDaylightResolver.Resolve(Data(BethesdaGame.Skyrim, [world],
+        var light = MapDaylightResolver.Resolve(Data(game, [world],
             new Dictionary<uint, ClimateRecord> { [0x200] = climate }, weathers), world, 6.5f, out var reason);
 
         Assert.NotNull(light);
         Assert.Null(reason);
         Assert.Equal(6.5f, light.Hour);
-        Assert.Equal(BethesdaGame.Skyrim, light.Game);
+        Assert.Equal(game, light.Game);
     }
 
     [Fact]
@@ -145,8 +146,8 @@ public sealed class MapGroundLightTests
         var without = new WorldspaceRecord { FormId = 0x11 };
 
         Assert.Same(own, MapDaylightResolver.ResolveClimate(BethesdaGame.Skyrim, withClimate, [withClimate], climates));
-        Assert.Same(exact, MapDaylightResolver.ResolveClimate(BethesdaGame.Skyrim, without, [without], climates));
-        Assert.Same(fallback, MapDaylightResolver.DefaultClimate(
+        Assert.Null(MapDaylightResolver.ResolveClimate(BethesdaGame.Skyrim, without, [without], climates));
+        Assert.Same(fallback, MapDaylightResolver.DefaultClimate(BethesdaGame.Unknown,
             new Dictionary<uint, ClimateRecord> { [0x201] = own, [0x202] = fallback }));
         Assert.Null(MapDaylightResolver.ResolveClimate(BethesdaGame.Skyrim, null, [], climates));
 
@@ -157,7 +158,95 @@ public sealed class MapGroundLightTests
         };
         Assert.Same(own,
             MapDaylightResolver.ResolveClimate(BethesdaGame.FalloutNewVegas, child, [parent, child], climates));
-        Assert.Same(exact, MapDaylightResolver.ResolveClimate(BethesdaGame.Skyrim, child, [parent, child], climates));
+        Assert.Same(own, MapDaylightResolver.ResolveClimate(BethesdaGame.Skyrim, child, [parent, child], climates));
+    }
+
+    [Fact]
+    public void OblivionResolvesItsDefaultByNumericIdentityAndPrefersAnAuthoredCnam()
+    {
+        var renamed = new ClimateRecord { FormId = 0x15F, EditorId = "RenamedOverride" };
+        var decoy = new ClimateRecord { FormId = 0x800, EditorId = "DefaultClimate" };
+        var climates = new Dictionary<uint, ClimateRecord> { [decoy.FormId] = decoy, [renamed.FormId] = renamed };
+        var world = new WorldspaceRecord { FormId = 0x3C };
+        Assert.Same(renamed, MapDaylightResolver.ResolveClimate(BethesdaGame.Oblivion, world, [world], climates));
+
+        var withCnam = world with { ClimateFormId = decoy.FormId };
+        Assert.Same(decoy, MapDaylightResolver.ResolveClimate(BethesdaGame.Oblivion, withCnam, [withCnam], climates));
+        Assert.Null(MapDaylightResolver.ResolveClimate(BethesdaGame.Oblivion, null, [], climates));
+    }
+
+    [Fact]
+    public void OblivionBuildsTheExecutableClimateWhenItsReservedFormIsAbsent()
+    {
+        var world = new WorldspaceRecord { FormId = 0x3C };
+        var climates = new Dictionary<uint, ClimateRecord> { [7] = new() { FormId = 7, EditorId = "DefaultClimate" } };
+        var weathers = new Dictionary<uint, WeatherRecord> { [0x15E] = new() { FormId = 0x15E } };
+        var climate = MapDaylightResolver.ResolveClimate(BethesdaGame.Oblivion, world, [world], climates, weathers);
+        Assert.NotNull(climate);
+        Assert.Equal(0x15Fu, climate.FormId);
+        Assert.Equal(@"Sky\Stars.nif", climate.ModelPath);
+        Assert.Equal(@"Sky\Sun.dds", climate.SunTexture);
+        Assert.Equal(@"Sky\SunGlare.dds", climate.SunGlareTexture);
+        Assert.Equal(new ClimateTimingData(36, 42, 108, 114, 0, 0xC3), climate.Timing);
+        Assert.Equal(new ClimateWeatherEntry(0x15E, 100, 0), Assert.Single(climate.WeatherTypes));
+
+        weathers.Clear();
+        weathers[8] = new WeatherRecord { FormId = 8, EditorId = "DefaultWeather" };
+        Assert.Empty(OblivionDefaultClimate.Resolve(climates, weathers).WeatherTypes);
+    }
+
+    [Theory]
+    [InlineData(BethesdaGame.Fallout3)]
+    [InlineData(BethesdaGame.FalloutNewVegas)]
+    public void FreshFalloutWorldUsesTheRetainedDefaultForm(BethesdaGame game)
+    {
+        var first = new ClimateRecord { FormId = 0x201, EditorId = "NVDefaultClimate" };
+        var named = new ClimateRecord { FormId = 0x202, EditorId = "DefaultClimate" };
+        var engineDefault = new ClimateRecord { FormId = 0x15F, EditorId = "RenamedByAnOverride" };
+        var picker = new WorldspaceRecord { FormId = 0x10 };
+        var climates = new Dictionary<uint, ClimateRecord> { [first.FormId] = first, [named.FormId] = named };
+
+        var weathers = new Dictionary<uint, WeatherRecord> { [0x15E] = new() { FormId = 0x15E } };
+        Assert.Null(MapDaylightResolver.ResolveClimate(game, picker, [picker], climates, weathers));
+        climates.Add(engineDefault.FormId, engineDefault);
+        Assert.Same(engineDefault, MapDaylightResolver.ResolveClimate(game, picker, [picker], climates));
+
+        var authored = picker with { ClimateFormId = first.FormId };
+        Assert.Same(first, MapDaylightResolver.ResolveClimate(game, authored, [authored], climates));
+        var child = new WorldspaceRecord
+        {
+            FormId = 0x11, ClimateFormId = named.FormId, ParentWorldspaceFormId = picker.FormId, ParentUseFlags = 1 << 4
+        };
+        Assert.Same(engineDefault, MapDaylightResolver.ResolveClimate(game, child, [picker, child], climates));
+        Assert.Null(MapDaylightResolver.ResolveClimate(game, child, [child], climates));
+    }
+
+    [Theory]
+    [InlineData(BethesdaGame.Skyrim)]
+    [InlineData(BethesdaGame.Fallout4)]
+    public void FreshCreationWorldUsesTheRetainedDefaultForm(BethesdaGame game)
+    {
+        var first = new ClimateRecord { FormId = 0x201, EditorId = "NVDefaultClimate" };
+        var named = new ClimateRecord { FormId = 0x202, EditorId = "DefaultClimate" };
+        var engineDefault = new ClimateRecord { FormId = 0x15F, EditorId = "RenamedByAnOverride" };
+        var picker = new WorldspaceRecord { FormId = 0x10 };
+        var climates = new Dictionary<uint, ClimateRecord> { [first.FormId] = first, [named.FormId] = named };
+
+        var weathers = new Dictionary<uint, WeatherRecord> { [0x15E] = new() { FormId = 0x15E } };
+        Assert.Null(MapDaylightResolver.ResolveClimate(game, picker, [picker], climates, weathers));
+        climates.Add(engineDefault.FormId, engineDefault);
+        Assert.Same(engineDefault, MapDaylightResolver.ResolveClimate(game, picker, [picker], climates));
+
+        var authored = picker with { ClimateFormId = first.FormId };
+        Assert.Same(first, MapDaylightResolver.ResolveClimate(game, authored, [authored], climates));
+        var absentParent = authored with { ParentUseFlags = 1 << 4 };
+        Assert.Same(first, MapDaylightResolver.ResolveClimate(game, absentParent, [absentParent], climates));
+        var child = new WorldspaceRecord
+        {
+            FormId = 0x11, ClimateFormId = named.FormId, ParentWorldspaceFormId = picker.FormId, ParentUseFlags = 1 << 4
+        };
+        Assert.Same(engineDefault, MapDaylightResolver.ResolveClimate(game, child, [picker, child], climates));
+        Assert.Null(MapDaylightResolver.ResolveClimate(game, child, [child], climates));
     }
 
     private static AtmosphereState.Resolved Atmosphere(Vector3 sunToLight, Vector3 sunColor, Vector3 ambient)

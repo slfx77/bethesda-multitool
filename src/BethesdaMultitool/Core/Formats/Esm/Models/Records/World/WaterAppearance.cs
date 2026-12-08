@@ -243,18 +243,14 @@ public sealed record WaterAppearance(
     ///     Builds appearance from a <see cref="WaterRecord" />. Returns null when the record is
     ///     missing or has no usable colors (caller falls back to a default tint). A missing
     ///     Shallow/Deep endpoint mirrors the other; a missing Reflection falls back to Shallow.
-    ///     Also surfaces the WATR FNAM behavior flags and whether this is lava, so the renderer can
-    ///     select the reflective WATER007 route and give lava an emissive, Fresnel-free look
-    ///     (OBLIV-2) instead of drawing it as water.
+    ///     Also surfaces the WATR FNAM flags and the material used by the renderer.
     /// </summary>
     public static WaterAppearance? FromWaterRecord(WaterRecord? water)
     {
         if (water is null) return null;
 
-        // FNAM flags (xEdit wbDefinitions: bit 0 = Causes Damage, bit 1 = Reflective). Damaging water
-        // is lava OR oil in Oblivion (and radioactive water in Fallout), so "Causes Damage" alone does
-        // not mean lava — distinguish lava by name (every shipped Oblivion lava WATR is editor-id'd
-        // "…Lava…": OblivionCitadelLavaPlane / CamoranLava / OblivionLavaTest01; OblivionOil01 is not).
+        // FNAM bit 0 controls damage and bit 1 controls reflections. Oblivion selects
+        // the lava shader independently by comparing the loaded MNAM material ID.
         var flags = water.WaterFlags is { Length: > 0 } waterFlags
             ? waterFlags[0]
             : (byte?)null;
@@ -262,7 +258,7 @@ public sealed record WaterAppearance(
         // FNAM is required by the TES4 schema. Missing data means "unknown", not an authored OFF:
         // retain the pre-flag behavior for partial/proto records and color-only construction.
         var isReflective = flags is null || (flags.Value & 0x02) != 0;
-        var isLava = LooksLikeLava(water);
+        var isLava = water.OblivionMaterial?.IsLava ?? LooksLikeLava(water);
 
         var textures = water.NormalTextures;
         if (textures.Count == 0)
@@ -273,7 +269,9 @@ public sealed record WaterAppearance(
         }
 
         var firstTexture = textures.Count > 0 ? textures[0] : water.NoiseTexture;
-        var appearance = FromVisualProperties(water.VisualProperties, firstTexture, textures);
+        var appearance = FromVisualProperties(
+            water.OblivionMaterial?.VisualProperties ?? water.VisualProperties,
+            firstTexture, textures, preserveBlack: water.OblivionMaterial is not null);
         if (appearance is not null)
         {
             // ANAM is Required in shipped WATRs, so a raw 0 means the subrecord was absent
@@ -289,11 +287,8 @@ public sealed record WaterAppearance(
             };
         }
 
-        // No usable DATA/DNAM colors. The shipping Oblivion lava planes (OblivionCitadelLavaPlane,
-        // CamoranLava) carry no vertex colors; TNAM now reaches the recovered DetailMap path, but it does
-        // not replace the missing authored body-color constants. Without a fallback they would still use
-        // default water colors (the OBLIV-2 bug). Hand lava a default molten palette + the lava flag so the
-        // renderer gives it the emissive look. Ordinary color-less water returns null for caller fallback.
+        // Keep the previous fallback for other formats. A loaded TES4 material supplies
+        // its optical block, including black when its DATA bytes author that color.
         return isLava
             ? new WaterAppearance(DefaultLavaShallow, DefaultLavaDeep, DefaultLavaShallow,
                 firstTexture, WaterSurfaceParams.Default, causesDamage, true,
@@ -327,6 +322,11 @@ public sealed record WaterAppearance(
     public static WaterAppearance? FromVisualProperties(
         IReadOnlyDictionary<string, object?>? props, string? noiseTexture,
         IReadOnlyList<string>? normalTextures = null)
+        => FromVisualProperties(props, noiseTexture, normalTextures, preserveBlack: false);
+
+    private static WaterAppearance? FromVisualProperties(
+        IReadOnlyDictionary<string, object?>? props, string? noiseTexture,
+        IReadOnlyList<string>? normalTextures, bool preserveBlack)
     {
         if (props is null) return null;
 
@@ -341,9 +341,9 @@ public sealed record WaterAppearance(
         var skyrim = props.TryGetValue("SkyrimWaterOptics", out var skyrimValue)
             ? skyrimValue as SkyrimWaterOptics
             : null;
-        var shallow = ExtractColor(props, "ShallowColor");
-        var deep = ExtractColor(props, "DeepColor");
-        var reflection = ExtractColor(props, "ReflectionColor");
+        var shallow = ExtractColor(props, "ShallowColor", preserveBlack);
+        var deep = ExtractColor(props, "DeepColor", preserveBlack);
+        var reflection = ExtractColor(props, "ReflectionColor", preserveBlack);
         if (fallout76 is { } f76)
         {
             // Packed zero is the legacy "missing color" sentinel, but black is valid in FO76's
@@ -501,17 +501,17 @@ public sealed record WaterAppearance(
     ///     rather than lerping toward black.
     /// </summary>
     private static (byte R, byte G, byte B)? ExtractColor(
-        IReadOnlyDictionary<string, object?> props, string key)
+        IReadOnlyDictionary<string, object?> props, string key, bool preserveBlack = false)
     {
-        if (!props.TryGetValue(key, out var value) || value is null) return null;
+        if (!props.TryGetValue(key, out var value)) return null;
         var packed = value switch
         {
             uint u => u,
             int i => (uint)i,
-            _ => 0u
+            _ => (uint?)null
         };
-        if (packed == 0) return null;
-        return ((byte)(packed & 0xFF), (byte)((packed >> 8) & 0xFF), (byte)((packed >> 16) & 0xFF));
+        if (packed is not { } rgb || rgb == 0 && !preserveBlack) return null;
+        return ((byte)(rgb & 0xFF), (byte)((rgb >> 8) & 0xFF), (byte)((rgb >> 16) & 0xFF));
     }
 
     private static (byte R, byte G, byte B) QuantizeNormalizedColor(

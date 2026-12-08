@@ -276,6 +276,9 @@ internal sealed class MiscEnvironmentHandler(RecordParserContext context) : Reco
         var (data, dataSize) = recordData.Value;
 
         string? editorId = null, fullName = null, noiseTexture = null, surfaceTexture = null;
+        string? oblivionMaterialId = null;
+        IReadOnlyDictionary<string, object?>? oblivionLoadedVisuals = null;
+        var oblivionLittleEndian = Context.Game == BethesdaGame.Oblivion && !record.IsBigEndian;
         var normalTextures = new List<string>(3);
         var legacyNormalTextures = new List<string>(3);
         byte opacity = 0;
@@ -341,6 +344,9 @@ internal sealed class MiscEnvironmentHandler(RecordParserContext context) : Reco
 
                     break;
                 }
+                case "MNAM" when oblivionLittleEndian:
+                    oblivionMaterialId = EsmStringUtils.ReadNullTermString(subData);
+                    break;
                 case "TNAM" when Context.Game == BethesdaGame.Oblivion:
                 {
                     surfaceTexture = EsmStringUtils.ReadNullTermString(subData);
@@ -370,7 +376,11 @@ internal sealed class MiscEnvironmentHandler(RecordParserContext context) : Reco
                 case "SNAM" when sub.DataLength == 4:
                     soundFormId = RecordParserContext.ReadFormId(subData, record.IsBigEndian);
                     break;
+                case "DATA" when oblivionLittleEndian && sub.DataLength != 2 && sub.DataLength < 42:
+                    oblivionLoadedVisuals = ReadLoadedOblivionWaterData(subData);
+                    break;
                 case "DATA" when sub.DataLength == 2:
+                    if (oblivionLittleEndian) oblivionLoadedVisuals = ReadLoadedOblivionWaterData(subData);
                     damage = record.IsBigEndian
                         ? BinaryPrimitives.ReadUInt16BigEndian(subData)
                         : BinaryPrimitives.ReadUInt16LittleEndian(subData);
@@ -388,6 +398,10 @@ internal sealed class MiscEnvironmentHandler(RecordParserContext context) : Reco
                 case "DATA" when Context.Game == BethesdaGame.Oblivion && sub.DataLength >= 42:
                 {
                     visualProps = ReadOblivionWaterData(subData, record.IsBigEndian);
+                    if (oblivionLittleEndian)
+                    {
+                        oblivionLoadedVisuals = sub.DataLength >= 102 ? visualProps : ReadLoadedOblivionWaterData(subData);
+                    }
                     var damageOffset = sub.DataLength switch
                     {
                         >= 102 => 100,
@@ -640,6 +654,9 @@ internal sealed class MiscEnvironmentHandler(RecordParserContext context) : Reco
             FullName = fullName,
             NoiseTexture = noiseTexture,
             SurfaceTexture = surfaceTexture,
+            OblivionMaterial = oblivionLittleEndian
+                ? new OblivionWaterMaterial(oblivionMaterialId, oblivionLoadedVisuals ?? ReadLoadedOblivionWaterData([]))
+                : null,
             NormalTextures = normalTextures,
             LegacyNormalTextures = legacyNormalTextures,
             Opacity = opacity,
@@ -651,6 +668,32 @@ internal sealed class MiscEnvironmentHandler(RecordParserContext context) : Reco
             Offset = record.Offset,
             IsBigEndian = record.IsBigEndian
         };
+    }
+
+    // TESWaterForm constructs a 100-byte optical block at +0x3C (0x4ED580).
+    // Its PC DATA loader overlays min(size,100) bytes at 0x46BDF8. The stored vintage
+    // layout remains available through VisualProperties for record inspection.
+    internal static Dictionary<string, object?> ReadLoadedOblivionWaterData(ReadOnlySpan<byte> stored)
+    {
+        ReadOnlySpan<float> defaults =
+        [
+            0.1f, 90f, 0.5f, 1f, 50f, 0.5f, 0.025f, 0f, 0f, 27852.8f, 163840f,
+            0f, 0f, 0f, 0f, 0.1f, 0.6f, 0.985f, 2f, 0.01f, 0.4f, 0.6f, 0.985f, 10f, 0.05f
+        ];
+        // The record decoder recognizes the full form by its two trailing damage bytes.
+        Span<byte> full = stackalloc byte[102];
+        full.Clear();
+        for (var index = 0; index < defaults.Length; index++)
+        {
+            BinaryPrimitives.WriteSingleLittleEndian(full[(index * sizeof(float))..], defaults[index]);
+        }
+
+        BinaryPrimitives.WriteUInt32LittleEndian(full[44..], 0x00808000);
+        BinaryPrimitives.WriteUInt32LittleEndian(full[48..], 0x00190000);
+        BinaryPrimitives.WriteUInt32LittleEndian(full[52..], 0x00FFFFFF);
+        full[56] = 50;
+        stored[..Math.Min(stored.Length, 100)].CopyTo(full);
+        return ReadOblivionWaterData(full, false);
     }
 
     // Oblivion WATR DATA struct (xEdit wbDefinitionsTES4): 9 leading floats (wind/wave/SunPower@16/
@@ -1195,6 +1238,12 @@ internal sealed class MiscEnvironmentHandler(RecordParserContext context) : Reco
         var sounds = new List<WeatherSound>();
         var cloudLayers = new SortedDictionary<int, string>();
         List<WeatherColor>? colors = null;
+        var loadedFallout = Context.MinidumpInfo is null && !record.IsDeleted && record.FormVersion.HasValue
+            ? FalloutWeatherPalette.Initialize(Context.Game, record.IsBigEndian) : null;
+        var parsedWeatherEnd = 0;
+        var loadedSkyrim = Context.Game == BethesdaGame.Skyrim && Context.MinidumpInfo is null &&
+                           !record.IsBigEndian && !record.IsDeleted && record.FormVersion.HasValue
+            ? SkyrimWeatherPalette.Initialize() : null;
         IReadOnlyList<WeatherColor>? cloudColors = null;
         List<WeatherAmbientCube>? directionalAmbientBands = null;
         IReadOnlyList<WeatherCloudAlpha>? cloudAlphas = null;
@@ -1229,6 +1278,13 @@ internal sealed class MiscEnvironmentHandler(RecordParserContext context) : Reco
         foreach (var sub in EsmSubrecordUtils.IterateSubrecords(data, dataSize, record.IsBigEndian))
         {
             var subData = data.AsSpan(sub.DataOffset, sub.DataLength);
+
+            parsedWeatherEnd = sub.DataOffset + sub.DataLength;
+            if (sub.Signature == "NAM0" && loadedFallout is not null)
+                FalloutWeatherPalette.Load(loadedFallout, subData);
+
+            if (loadedSkyrim is not null && !SkyrimWeatherPalette.Load(loadedSkyrim, sub.Signature, subData, formVersion))
+                loadedSkyrim = null;
 
             switch (sub.Signature)
             {
@@ -1286,7 +1342,9 @@ internal sealed class MiscEnvironmentHandler(RecordParserContext context) : Reco
                 case "NAM0" when sub.DataLength >= 16:
                     colors = modernWeather
                         ? ReadWeatherColorsModern(subData, record.IsBigEndian, modernStride)
-                        : ReadWeatherColors(subData, record.IsBigEndian, weatherBands);
+                        : ReadWeatherColors(subData, record.IsBigEndian,
+                            Context.Game == BethesdaGame.FalloutNewVegas && sub.DataLength is 160 or 240
+                                ? sub.DataLength / (WeatherColorCategories * sizeof(uint)) : weatherBands);
                     break;
                 // PNAM "Cloud Colors" (xEdit wbWeatherCloudColors): one Time-of-Day color PER CLOUD LAYER —
                 // the SAME 24-byte 6-band RGBA struct as a NAM0 category. The engine uploads this per layer
@@ -1341,12 +1399,12 @@ internal sealed class MiscEnvironmentHandler(RecordParserContext context) : Reco
                     weatherHdr = ReadWeatherHdr(subData, record.IsBigEndian);
                     break;
                 // Skyrim stores these four authored RGB time bands outside NAM0. The fourth byte of
-                // each color is padding, not alpha; normalize it to opaque before billboard sampling.
+                // each color is padding. Moon uses row 16 (NAM2), Sun uses row 15 (NAM3).
                 case "NAM2" when Context.Game == BethesdaGame.Skyrim && sub.DataLength >= 16:
-                    sunGlareColor = ReadWeatherRgbRow(subData, record.IsBigEndian);
+                    moonGlareColor = ReadWeatherRgbRow(subData, record.IsBigEndian);
                     break;
                 case "NAM3" when Context.Game == BethesdaGame.Skyrim && sub.DataLength >= 16:
-                    moonGlareColor = ReadWeatherRgbRow(subData, record.IsBigEndian);
+                    sunGlareColor = ReadWeatherRgbRow(subData, record.IsBigEndian);
                     break;
                 // FNAM fog scalars: day/night near + far, optional power pair, and Skyrim max-opacity pair.
                 case "FNAM" when sub.DataLength >= 4:
@@ -1414,6 +1472,10 @@ internal sealed class MiscEnvironmentHandler(RecordParserContext context) : Reco
             CloudLayerSourceIndices = textureIndices,
             CloudLayers = authoritativeCloudLayers,
             Colors = colors ?? [],
+            LoadedSkyrimColors = loadedSkyrim is null || parsedWeatherEnd != dataSize
+                ? null : ReadWeatherColorsModern(loadedSkyrim, false, 16),
+            LoadedFalloutColors = loadedFallout is null || parsedWeatherEnd != dataSize
+                ? null : ReadWeatherColors(loadedFallout, record.IsBigEndian, Context.Game == BethesdaGame.Fallout3 ? 4 : 6),
             DirectionalAmbient = BuildDirectionalAmbient(ambientBands),
             DirectionalAmbientCubes = ambientBands,
             CloudColors = cloudColors ?? [],

@@ -38,7 +38,7 @@ namespace BethesdaMultitool.Core.Formats.Nif.Rendering.Atmosphere;
 ///         </list>
 ///         The directional-light direction follows each game's recovered Sun::Update path
 ///         (<see cref="AtmosphereProfile.SunPath" />): the FO4 continuous path with its shadow floor, the
-///         Skyrim and TES4 triangle waves, and the light vector Fallout 3 and New Vegas share
+///         Skyrim and TES4 triangle waves, Morrowind’s fixed-Y/Z directional light, and the light vector Fallout 3 and New Vegas share
 ///         (<see cref="FalloutNewVegasSunLight" />), which differs from their sun disc
 ///         (<see cref="Resolved.SunBillboardDirection" />). Games without a recovered path keep the analytic
 ///         east-to-west arc. Lives in Core (not GUI-gated) so it is unit-testable.
@@ -314,6 +314,12 @@ public static class AtmosphereState
             DaytimeColorExtensionHours = (climate ?? ClimateTiming.Default).DaytimeColorExtensionHours
         };
         var sunProfile = SkySunProfile.ForGame(game);
+        var atmosphere = AtmosphereProfile.ForGame(game);
+        // TES3 reads floats from the weather INI. Its path uses the raw clock even for a
+        // noon-or-later sunrise that another engine's CLMT normalization would move.
+        var sunClock = atmosphere.SunPath == SunPathModel.MorrowindDirectionalLight
+            ? climate ?? (ClimateTiming.MorrowindDefault with { MorrowindDaylight = weather?.MorrowindSunDisc?.Daylight })
+            : normalizedClimate;
 
         // Skyrim (0.5 h) and Fallout 4 (the load order's GMST: Fallout4.esm 2.0, exe default 0.5; FO4-NIGHT K1,
         // Inferred) widen weather-color interpolation by fDaytimeColorExtension. This is
@@ -332,12 +338,13 @@ public static class AtmosphereState
         // fSunAlphaTransTime as its full transition width. That is distinct from the authored color
         // windows. Families without a recovered Sun path retain the previous windowed approximation.
         var day = sunProfile.HasRecoveredTriangleProjection
-            ? sunProfile.ResolveVisibility(hour, normalizedClimate, sunAlphaTransitionHours)
+            ? sunProfile.ResolveVisibility(hour, sunClock, sunAlphaTransitionHours)
             : DaylightFraction(hour, srB, srE, ssB, ssE);
+        var rawBillboardPosition = Vector3.Zero;
         if (sunProfile.HasRecoveredTriangleProjection)
         {
-            var rawBillboardPosition = sunProfile.ResolveTrianglePosition(
-                hour, normalizedClimate, sunXExtreme, sunYExtreme, sunAlphaTransitionHours);
+            rawBillboardPosition = sunProfile.ResolveTrianglePosition(
+                hour, sunClock, sunXExtreme, sunYExtreme, sunAlphaTransitionHours);
             if (rawBillboardPosition.LengthSquared() > 1e-6f)
             {
                 sunBillboardDir = Vector3.Normalize(rawBillboardPosition);
@@ -351,7 +358,7 @@ public static class AtmosphereState
         // upload loop). Per channel: a missing/short NAM0 index falls back to the placeholder for that
         // channel only.
         Vector3 sunColorBase, ambient, skyTop, skyLower, authoredHorizon, skyHorizon, fogColor, fogFarColor;
-        if (weather is { Colors.Count: > 0 } wc)
+        if (weather is { RenderColors.Count: > 0 } wc)
         {
             sunColorBase = BandOr(wc, WeatherColorType.Sunlight, hour, weatherSrB, srE, ssB, weatherSsE, DaySun);
             ambient = BandOr(wc, WeatherColorType.Ambient, hour, weatherSrB, srE, ssB, weatherSsE,
@@ -360,22 +367,11 @@ public static class AtmosphereState
                 Vector3.Lerp(NightTint, DaySkyTop, day));
             skyLower = BandOr(wc, WeatherColorType.SkyLower, hour, weatherSrB, srE, ssB, weatherSsE,
                 Vector3.Lerp(NightTint, DaySkyHorizon, day));
-            // Horizon glow: FNV authors the warm sunrise/sunset horizon in the SEPARATE NAM0 "Horizon"
-            // band (index 8) — e.g. NVWastelandClear Sunset Horizon=(219,192,174) warm vs its blue
-            // SkyUpper/SkyLower — which the dome gradient (SkyUpper↔SkyLower) otherwise drops, leaving the
-            // sky blue at sunset ("no sunset lighting"). Fold the Horizon band into the dome's horizon,
-            // gated by sun elevation so it only appears when the sun is low (zero at noon → the daytime
-            // sky is unchanged), reproducing the warm low-sun horizon glow.
             authoredHorizon = BandOr(wc, WeatherColorType.Horizon, hour, weatherSrB, srE, ssB, weatherSsE, skyLower);
-            // Glow tracks the sun's PROXIMITY to the horizon (|Z|), peaking at dawn/dusk and fading to
-            // zero both at noon and in deep night. The old `1 - Z*1.5` gate saturated for the whole night
-            // (sun far below ⇒ Z ≈ -1), folding the Horizon band into the dome at full strength after
-            // dark — harmless while the night fold was the dark Night column, but the 6-band blend also
-            // reaches the Midnight column, which weathers author as junk for this category (e.g.
-            // NVWastelandClear Horizon Midnight = (43,200,213) teal) since the engine only shows the
-            // horizon glow around the low sun.
-            var horizonGlow = HorizonGlow(hour, srB, ssE, sunDir.Z);
-            skyHorizon = Vector3.Lerp(skyLower, authoredHorizon, horizonGlow * HorizonGlowStrength);
+            // Normal above-water Oblivion and Fallout domes consume this row at every hour.
+            skyHorizon = game is BethesdaGame.Morrowind or BethesdaGame.Oblivion or BethesdaGame.Fallout3 or BethesdaGame.FalloutNewVegas
+                ? authoredHorizon
+                : Vector3.Lerp(skyLower, authoredHorizon, HorizonGlow(hour, srB, ssE, sunDir.Z) * HorizonGlowStrength);
             fogColor = BandOr(wc, WeatherColorType.Fog, hour, weatherSrB, srE, ssB, weatherSsE,
                 Vector3.Lerp(NightTint, DayFog, day));
             // Skyrim's NiFogProperty receives two distinct authored colors. Category 12 is far fog;
@@ -458,8 +454,12 @@ public static class AtmosphereState
         // 0x6C2DD0, 0xBDA820; FO3-SUN), so it takes the same path through AtmosphereProfile.Fallout3.
         Vector3 sunColor;
         var sunIntensity = lightingEnabled ? day : 0f;
-        var atmosphere = AtmosphereProfile.ForGame(game);
-        var sunColorAuthored = weather is { Colors.Count: > (int)WeatherColorType.Sunlight };
+        var sunColorAuthored = weather is { RenderColors.Count: > (int)WeatherColorType.Sunlight };
+        if (game == BethesdaGame.Oblivion && weather is not null && !sunColorAuthored)
+        {
+            // A constructed TESWeather's NAM0 array starts at zero (0x4EE81F–0x4EE847).
+            sunColorBase = Vector3.Zero;
+        }
         if (lightingEnabled && atmosphere.SunPath == SunPathModel.Fo4Continuous)
         {
             sunDir = Fo4SunPathDirection(
@@ -476,6 +476,12 @@ public static class AtmosphereState
             {
                 sunDir = SkyrimSunPathDirection(
                     hour, srB, srE, ssB, ssE, sunXExtreme, sunYExtreme, sunAlphaTransitionHours);
+            }
+            else if (atmosphere.SunPath == SunPathModel.MorrowindDirectionalLight)
+            {
+                // The D3D8 light receives matrix column zero at 0x6BACC8. BMT uses the
+                // surface-to-light direction. Only the billboard has a varying Z.
+                sunDir = Vector3.Normalize(rawBillboardPosition with { Z = -sunProfile.DefaultSunZExtreme });
             }
             else if (atmosphere.SunPath == SunPathModel.FalloutNewVegasLight)
             {
@@ -513,6 +519,12 @@ public static class AtmosphereState
         var weatherDay = atmosphere.WeatherDayUsesExtendedWindows
             ? DaylightFraction(hour, weatherSrB, srE, ssB, weatherSsE)
             : day;
+        if (weather?.MorrowindFogDepthWindow is { } depthWindow)
+        {
+            weatherDay = DaylightFraction(hour, depthWindow.SunriseBegin, depthWindow.SunriseEnd,
+                depthWindow.SunsetBegin, depthWindow.SunsetEnd);
+        }
+
         if (weather is { FogDistances.Count: >= 4 } wf)
         {
             fogNear = Lerp1(wf.FogDistances[2], wf.FogDistances[0], weatherDay); // night → day
@@ -548,26 +560,37 @@ public static class AtmosphereState
 
         var sunDisc = BandOr4(weather, WeatherColorType.Sun, hour, weatherSrB, srE, ssB, weatherSsE,
             new Vector4(sunColorBase, 1f));
+        // TESWeather initializes all 160 NAM0 bytes to zero (TES4 0x4EE81F). An existing
+        // weather without the stars row therefore contributes black RGB and zero padding.
+        var missingStarColor = game == BethesdaGame.Oblivion && weather is not null
+            ? Vector4.Zero
+            : new Vector4(0.45f, 0.50f, 0.62f, 1f);
         var stars = BandOr4(weather, WeatherColorType.Stars, hour, weatherSrB, srE, ssB, weatherSsE,
-            new Vector4(0.45f, 0.50f, 0.62f, 1f));
-        var sunGlare = weather?.SunGlareColor is { } authoredSunGlare
+            missingStarColor);
+        // TES5 stores NAM2 at native row 16 and NAM3 at row 15. Their position relative to NAM0 matters.
+        var sunGlareBand = weather?.LoadedSkyrimColors is { } skyrimSun ? skyrimSun[(int)WeatherColorType.SunGlare] : weather?.SunGlareColor;
+        var moonGlareBand = weather?.LoadedSkyrimColors is { } skyrimMoon ? skyrimMoon[(int)WeatherColorType.MoonGlare] : weather?.MoonGlareColor;
+        var sunGlare = sunGlareBand is { } authoredSunGlare
             ? SampleBand4(authoredSunGlare, hour, weatherSrB, srE, ssB, weatherSsE)
             : BandOr4(weather, WeatherColorType.SunGlare, hour, weatherSrB, srE, ssB, weatherSsE,
                 sunDisc);
-        var moonGlare = weather?.MoonGlareColor is { } authoredMoonGlare
+        var moonGlare = moonGlareBand is { } authoredMoonGlare
             ? SampleBand4(authoredMoonGlare, hour, weatherSrB, srE, ssB, weatherSsE)
             : BandOr4(weather, WeatherColorType.MoonGlare, hour, weatherSrB, srE, ssB, weatherSsE,
                 Vector4.One);
         var sunGlareIntensity = (weather?.Data?.SunGlare ?? 255) / 255f;
-        var starVisibility = ResolveStarVisibility(hour, normalizedClimate, game);
+        var starVisibility = ResolveStarVisibility(hour, normalizedClimate, game, weather?.MorrowindStars);
 
-        return new Resolved(sunDir, sunBillboardDir, sunColor, sunIntensity, ambient, skyTop, skyHorizon,
+        var resolved = new Resolved(sunDir, sunBillboardDir, sunColor, sunIntensity, ambient, skyTop, skyHorizon,
             fogColor, fogFarColor, fogNear, fogFar, fogPower, fogMaxOpacity,
             sunDisc, stars, sunGlare, moonGlare, sunGlareIntensity, starVisibility, directionalAmbient,
             skyLower, authoredHorizon)
         {
             HasUnmodifiedFnvAdtFogSource = hasUnmodifiedFnvAdtFogSource
         };
+        return game == BethesdaGame.Morrowind && weather?.MorrowindSunDisc is { } disc
+            ? WithMorrowindSunDisc(resolved, hour, disc, disc, 1f, 1f)
+            : resolved;
     }
 
     /// <summary>
@@ -628,7 +651,7 @@ public static class AtmosphereState
             (null, { } to) => BlendCube(Uniform(outgoing.AmbientColor), to, t)
         };
 
-        return new Resolved(
+        var resolved = new Resolved(
             Vector3.Lerp(outgoing.SunWorldDirection, current.SunWorldDirection, t),
             Vector3.Lerp(outgoing.SunBillboardDirection, current.SunBillboardDirection, t),
             Vector3.Lerp(outgoing.SunColor, current.SunColor, t),
@@ -656,6 +679,33 @@ public static class AtmosphereState
             HasUnmodifiedFnvAdtFogSource = float.IsFinite(currentWeatherWeight) &&
                                            outgoing.HasUnmodifiedFnvAdtFogSource && current.HasUnmodifiedFnvAdtFogSource
         };
+        if (game == BethesdaGame.Morrowind && currentWeather?.MorrowindSunDisc is { } incoming &&
+            outgoingWeather.MorrowindSunDisc is { } prior)
+        {
+            return WithMorrowindSunDisc(resolved, WrapHour(gameHour), incoming, prior, t,
+                currentWeather.MorrowindCloudMaximumPercent ?? 1f);
+        }
+
+        return resolved;
+    }
+
+    private static Resolved WithMorrowindSunDisc(Resolved state, float hour, MorrowindSunDiscSettings incoming,
+        MorrowindSunDiscSettings prior, float progress, float cloudMaximum)
+    {
+        var clock = incoming.Daylight;
+        var sunsetColor = Vector3.Lerp(ToVec(prior.SunsetColor), ToVec(incoming.SunsetColor), progress);
+        // 0x43FBEB..0x43FD4C. A zero-width tint window switches colours at sunset.
+        var tint = hour >= clock.SunsetBegin ? 1f : hour <= incoming.TintStart ? 0f
+            : (hour - incoming.TintStart) / (clock.SunsetBegin - incoming.TintStart);
+        var rgb = MorrowindSkyAtmosphere.VertexColor(Vector3.Lerp(Vector3.One, sunsetColor, tint));
+        var day = DaylightFraction(hour, clock.SunriseBegin, clock.SunriseEnd, clock.SunsetBegin, clock.SunsetEnd);
+        // The sunset triplet uses ordinary progress; Glare View reaches its endpoint at the
+        // incoming weather's Clouds Maximum Percent (0x43FE69). The native pass then packs RGBA.
+        var glareWeight = progress <= 0f ? 0f : progress < cloudMaximum ? progress / cloudMaximum : 1f;
+        var glare = Lerp1(prior.GlareView, incoming.GlareView, glareWeight);
+        var opacity = MathF.Round(Math.Clamp(MathF.Min(day, glare), 0f, 1f) * 255f) / 255f;
+        var color = new Vector4(rgb, 1f);
+        return state with { SunDiscColor = color, SunGlareColor = color, MorrowindSunBillboardAlpha = opacity };
     }
 
     /// <summary>Samples every authored DALC face with the same game-time schedule as weather colors.</summary>
@@ -798,9 +848,7 @@ public static class AtmosphereState
             MathF.Min(23.99f, sunsetEnd + daytimeColorExtension));
     }
 
-    // Cloud-layer PNAM colors and JNAM opacities widen only where AtmosphereProfile says so. New Vegas's and
-    // Fallout 3's NAM0 extension is read; their cloud colors are not adopted (FNV-DAYLIGHT design review DR-02),
-    // so their clouds stay on the authored windows while Skyrim and FO4 keep their extended ones.
+    // Cloud RGB follows the weather weights registered by Sky::UpdateColors for the game.
     private static (float sunriseBegin, float sunsetEnd) ExtendCloudColorWindow(
         BethesdaGame game, ClimateTiming? timing, float sunriseBegin, float sunsetEnd)
     {
@@ -813,17 +861,41 @@ public static class AtmosphereState
     ///     Resolves the authored star-controller alpha. FO4 <c>Stars::Update</c> fades from fully
     ///     visible at <c>GetBeginSunriseColors</c> to zero at its midpoint with sunrise end, then fades
     ///     back from zero at the sunset-begin/end-colors midpoint to one at
-    ///     <c>GetEndSunsetColors</c>. Skyrim uses the same Creation-era color-window schedule. Other
-    ///     families retain the prior daylight-derived fallback until their controller is recovered.
+    ///     <c>GetEndSunsetColors</c>. Fallout 3, New Vegas and Skyrim use this midpoint schedule. Other
+    ///     recovered paths include the Morrowind weather manager’s independent INI clock and Glare View.
     /// </summary>
     public static float ResolveStarVisibility(
         float gameHour,
         ClimateTiming? timing,
-        BethesdaGame game)
+        BethesdaGame game,
+        MorrowindStarSettings? morrowind = null)
     {
         var hour = WrapHour(gameHour);
+        var model = AtmosphereProfile.ForGame(game).StarVisibility;
+        if (model == StarVisibilityModel.MorrowindIni)
+        {
+            var stars = morrowind ?? MorrowindStarSettings.ClearDefaults;
+            float alpha;
+            // 0x44094E and 0x440990 both use open intervals. Exactly DawnStart falls through to zero.
+            if (hour > stars.DawnStart && hour < stars.DawnStart + stars.FadeDuration)
+            {
+                alpha = 1f - (hour - stars.DawnStart) / stars.FadeDuration;
+            }
+            else if (hour > stars.DuskStart && hour < stars.DuskStart + stars.FadeDuration)
+            {
+                alpha = (hour - stars.DuskStart) / stars.FadeDuration;
+            }
+            else
+            {
+                alpha = hour < stars.DawnStart || hour >= stars.DuskStart + stars.FadeDuration ? 1f : 0f;
+            }
+
+            // The native cull and [0,1] vertex clamp follow the blend between current and incoming Glare View.
+            return alpha * stars.GlareView;
+        }
+
         var (srB, srE, ssB, ssE) = NormalizeWindows(timing ?? ClimateTiming.Default);
-        if (AtmosphereProfile.ForGame(game).StarVisibility == StarVisibilityModel.CreationColorWindows)
+        if (model == StarVisibilityModel.CreationColorWindows)
         {
             var (beginSunriseColors, endSunsetColors) = ExtendWeatherColorWindow(game, timing, srB, ssE);
             return ComputeCreationStarVisibility(
@@ -877,7 +949,7 @@ public static class AtmosphereState
     // ramps linearly up across the sunrise window, holds at 1 through the day, ramps down across the
     // sunset window. This is the directional sun's intensity — flat across the day, NOT a noon bell
     // (the day/sunrise/sunset look comes from the NAM0 color bands, not from dimming the sun).
-    private static float DaylightFraction(float hour, float srB, float srE, float ssB, float ssE)
+    internal static float DaylightFraction(float hour, float srB, float srE, float ssB, float ssE)
     {
         if (hour <= srB || hour >= ssE)
         {
@@ -1145,7 +1217,15 @@ public static class AtmosphereState
         float srB, float srE, float ssB, float ssE, Vector3 fallback)
     {
         var i = (int)type;
-        return i >= 0 && i < w.Colors.Count ? SampleBand(w.Colors[i], hour, srB, srE, ssB, ssE) : fallback;
+        if (i < 0 || i >= w.RenderColors.Count) return fallback;
+        var color = w.RenderColors[i];
+        if (color.MorrowindWindow is { } window)
+        {
+            // Night -> sunrise -> day and day -> sunset -> night, each pivoting halfway through its own window.
+            (srB, srE, ssB, ssE) = window;
+        }
+
+        return SampleBand(color, hour, srB, srE, ssB, ssE);
     }
 
     private static Vector4 BandOr4(WeatherRecord? w, WeatherColorType type, float hour,
@@ -1157,7 +1237,7 @@ public static class AtmosphereState
         }
 
         var i = (int)type;
-        return i >= 0 && i < w.Colors.Count ? SampleBand4(w.Colors[i], hour, srB, srE, ssB, ssE) : fallback;
+        return i >= 0 && i < w.RenderColors.Count ? SampleBand4(w.RenderColors[i], hour, srB, srE, ssB, ssE) : fallback;
     }
 
     // Blends the NAM0 time bands across the 24h clock, grounded in Sky::FillColorBlend: the colors
@@ -1404,7 +1484,9 @@ public static class AtmosphereState
         WeatherCloudAlpha a, float gameHour, ClimateTiming? timing, BethesdaGame game = BethesdaGame.Unknown)
     {
         var (srB, srE, ssB, ssE) = NormalizeWindows(timing ?? ClimateTiming.Default);
-        (srB, ssE) = ExtendCloudColorWindow(game, timing, srB, ssE);
+        // These two games store cloud RGB bands. Their packed cloud colors do not establish a JNAM alpha schedule.
+        if (game is not (BethesdaGame.Fallout3 or BethesdaGame.FalloutNewVegas))
+            (srB, ssE) = ExtendCloudColorWindow(game, timing, srB, ssE);
         var hour = WrapHour(gameHour);
         var srMid = (srB + srE) * 0.5f;
         var ssMid = (ssB + ssE) * 0.5f;
@@ -1470,6 +1552,14 @@ public static class AtmosphereState
         /// <summary>Fallout's default day: sunrise ~06:00, sunset ~18:00 (no climate moon phase length).</summary>
         public static ClimateTiming Default => new(5.5f, 6.5f, 18.0f, 19.0f);
 
+        internal static ClimateTiming MorrowindDefault => new(6f, 8f, 18f, 20f);
+
+        internal MorrowindWeatherWindow? MorrowindDaylight { get; init; }
+
+        internal ClimateTiming MorrowindSunClock => MorrowindDaylight is { } clock
+            ? new(clock.SunriseBegin, clock.SunriseEnd, clock.SunsetBegin, clock.SunsetEnd)
+            : this;
+
         /// <summary>
         ///     The load order's fDaytimeColorExtension in hours, or null when no plugin authors it. Only a profile
         ///     with <see cref="AtmosphereProfile.UsesAuthoredDaytimeColorExtension" /> reads it (TES4: Oblivion.esm
@@ -1490,7 +1580,7 @@ public static class AtmosphereState
             return d is null
                 ? Default
                 : new ClimateTiming(d.SunriseBegin / 6f, d.SunriseEnd / 6f, d.SunsetBegin / 6f, d.SunsetEnd / 6f,
-                    d.MoonPhaseLength & 0x3F);
+                    d.MoonPhaseLength & 0x3F) { MorrowindDaylight = d.MorrowindDaylight };
         }
     }
 
@@ -1528,10 +1618,12 @@ public static class AtmosphereState
         // WTHR celestial rows are RGBX. Their fourth byte is retained losslessly in the Vector4 values
         // above, but it is padding rather than authored opacity. Visibility comes from Sun::Update and
         // DATA.SunGlare; rendering must never let an RGBX padding byte gate a billboard.
-        public float SunDiscDrawAlpha => Math.Clamp(SunIntensity, 0f, 1f);
+        internal float? MorrowindSunBillboardAlpha { get; init; }
+
+        public float SunDiscDrawAlpha => MorrowindSunBillboardAlpha ?? Math.Clamp(SunIntensity, 0f, 1f);
 
         public float SunGlareDrawAlpha =>
-            Math.Clamp(SunIntensity, 0f, 1f) * Math.Clamp(SunGlareIntensity, 0f, 1f);
+            MorrowindSunBillboardAlpha ?? Math.Clamp(SunIntensity, 0f, 1f) * Math.Clamp(SunGlareIntensity, 0f, 1f);
 
         public float StarsDrawAlpha => Math.Clamp(StarVisibility, 0f, 1f);
 #pragma warning disable CA1822, S2325 // instance member by design — completes the Resolved DrawAlpha family; callers use instance syntax

@@ -197,6 +197,8 @@ public class MoonSkyTests
     [Fact]
     public void ProfilesUseDistinctRecoveredFamilyRoutes()
     {
+        Assert.Equal(MoonPathFamily.OblivionRotatedArm,
+            SkyMoonProfile.ForGame(BethesdaGame.Oblivion).PathFamily);
         Assert.Equal(MoonPathFamily.FalloutRotatedArm,
             SkyMoonProfile.ForGame(BethesdaGame.FalloutNewVegas).PathFamily);
         Assert.Equal(MoonPathFamily.SkyrimRotatedArm,
@@ -205,13 +207,15 @@ public class MoonSkyTests
             SkyMoonProfile.ForGame(BethesdaGame.Fallout4).PathFamily);
     }
 
-    [Fact]
-    public void SkyrimMoonsMatchRecoveredGmstCardinalVectorsAndPeriods()
+    [Theory]
+    [InlineData(BethesdaGame.Oblivion)]
+    [InlineData(BethesdaGame.Skyrim)]
+    public void TwoMoonRotatedArmsMatchTheirRetailCardinalVectorsAndPeriods(BethesdaGame game)
     {
-        var profile = SkyMoonProfile.ForGame(BethesdaGame.Skyrim);
+        var profile = SkyMoonProfile.ForGame(game);
         var timing = AtmosphereState.ClimateTiming.Default;
 
-        // TESV.exe defaults passed by Sky::HandleClimateChange:
+        // Oblivion.exe 0x543398 / 0x54344D and TESV.exe Sky::HandleClimateChange:
         // Masser speed=.25 / z-offset=35 degrees; Secunda speed=.30 / z-offset=50 degrees.
         const float sin35 = 0.57357645f;
         const float cos35 = 0.81915206f;
@@ -233,7 +237,34 @@ public class MoonSkyTests
         var secundaDay0 = profile.Direction(true, 0f, 0f, timing);
         var secundaDay1 = profile.Direction(true, 0f, 1f, timing);
         Assert.True(Vector3.Distance(secundaDay0, secundaDay1) > 0.5f,
-            $"Skyrim Secunda did not advance on its recovered 20-hour period: {secundaDay0} vs {secundaDay1}");
+            $"{game} Secunda did not advance on its recovered 20-hour period: {secundaDay0} vs {secundaDay1}");
+    }
+
+    [Theory]
+    [InlineData(22f, 0f)] // angle 60
+    [InlineData(23f, 1f)] // angle 75
+    [InlineData(0f, 1f)]  // angle 90
+    [InlineData(1f, 1f)]  // angle 105
+    [InlineData(2f, 0f)]  // angle 120
+    public void OblivionRetailMasserUsesTheStrictCenterWhenTheAuthoredRampsCross(float hour, float expected)
+    {
+        var profile = SkyMoonProfile.ForGame(BethesdaGame.Oblivion);
+        Assert.Equal(expected, profile.RotatedArmDiscFade(false, hour, 0f, null, 60f, 75f));
+    }
+
+    [Fact]
+    public void OblivionShadowUsesItsOwnPerMoonRamp()
+    {
+        var profile = SkyMoonProfile.ForGame(BethesdaGame.Oblivion);
+        // Retail Secunda: angle 63. Disc 80/65 is still invisible while shadow 65/(65-4) is half visible.
+        Assert.Equal(0f, profile.RotatedArmDiscFade(true, 18.5f, 0f, null, 80f, 65f), 5);
+        Assert.Equal(0.5f, profile.OblivionShadowFade(true, 18.5f, 0f, null, 65f, 4f), 5);
+        // At angle 115 the mirrored shadow reaches full, while the disc reaches zero.
+        Assert.Equal(1f, MoonSky.EvaluateOblivionMoonFade(115f, 65f, 61f), 5);
+        Assert.Equal(0f, MoonSky.EvaluateOblivionMoonFade(115f, 80f, 65f), 5);
+        // Without authored settings, the half-degree ramps center at 44.75 and 39.75 degrees.
+        Assert.Equal(0.5f, profile.OblivionShadowFade(false, (44.75f - 90f) / 15f, 0f, null, null, null), 4);
+        Assert.Equal(0.5f, profile.OblivionShadowFade(true, (39.75f - 90f) / 15f, 0f, 0.25f, null, null), 4);
     }
 
     [Fact]

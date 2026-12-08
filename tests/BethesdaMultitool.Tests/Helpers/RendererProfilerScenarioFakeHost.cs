@@ -106,7 +106,7 @@ internal sealed class RendererProfilerScenarioFakeHost : IRendererProfilerScenar
         }
 
         var waterFallbackReason = isWaterScenario
-            ? "selective-content-mask-approximated-by-main-depth"
+            ? "selective-depth-map-approximated-by-main-depth"
             : null;
         var historyKey = isHistoryScenario && step.ClearAdaptedLightBeforeCapture
             ? 0x200UL

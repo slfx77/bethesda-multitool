@@ -2,6 +2,7 @@ using System.Buffers.Binary;
 using System.Text;
 using BethesdaMultitool.Core.Formats.Nif.Parser;
 using BethesdaMultitool.Core.Formats.Nif.Rendering.Materials;
+using BethesdaMultitool.Core.Formats.Nif.Rendering.Textures;
 using Xunit;
 
 namespace BethesdaMultitool.Tests.Core.Formats.Nif.Rendering.Materials;
@@ -19,6 +20,34 @@ public sealed class NifTextureEffectEnvironmentPolicyTests
     private const uint Tes4BsVersion = 11;
     private const string SpherePath = @"textures\environment\envmapwindows.dds";
 
+    [Theory]
+    [InlineData(false, false, true)]
+    [InlineData(true, false, false)]
+    [InlineData(false, true, false)]
+    public void Tes3StandaloneSphereRequiresCompleteBaseOnlyMap(bool gloss, bool truncated, bool eligible)
+    {
+        var property = new List<byte>();
+        AppendUInt(property, 0); // empty name and two old-style object links
+        AppendInt(property, -1);
+        AppendInt(property, -1);
+        property.AddRange([0, 0]);
+        AppendUInt(property, 2); // APPLY_MODULATE
+        AppendUInt(property, 7);
+        AppendUInt(property, 0x01880B28); // retail nonzero Has Base Texture pointer
+        AppendInt(property, 1);
+        property.AddRange(new byte[18]); // remaining TES3 TexDesc
+        for (var slot = 1; slot < 7; slot++)
+        {
+            AppendUInt(property, slot == 3 && gloss ? 1u : 0u);
+        }
+
+        var nif = new NifInfo { BinaryVersion = 0x04000002, HasInlineStrings = true };
+        nif.Blocks.Add(new BlockInfo { Index = 0, TypeName = "NiTexturingProperty",
+            DataOffset = 0, Size = property.Count - (truncated ? 1 : 0) });
+        nif.Blocks.Add(new BlockInfo { Index = 1, TypeName = "NiSourceTexture" });
+        Assert.Equal(eligible, NifTexturingPropertyReader.HasTes3BaseOnlyMap([.. property], nif, [0]));
+    }
+
     [Fact]
     public void ChildHostedEnvironmentEffect_AppliesToSiblingShapes()
     {
@@ -29,7 +58,7 @@ public sealed class NifTextureEffectEnvironmentPolicyTests
             data, nif, nodeChildren, [3]);
 
         Assert.NotNull(map);
-        Assert.Equal(SpherePath, map[3]);
+        Assert.Equal(SpherePath, map[3].TexturePath);
     }
 
     [Fact]
@@ -45,7 +74,7 @@ public sealed class NifTextureEffectEnvironmentPolicyTests
             data, nif, nodeChildren, [3]);
 
         Assert.NotNull(map);
-        Assert.Equal(SpherePath, map[3]);
+        Assert.Equal(SpherePath, map[3].TexturePath);
     }
 
     [Fact]
@@ -89,7 +118,7 @@ public sealed class NifTextureEffectEnvironmentPolicyTests
             scopedData, scopedNif, new Dictionary<int, List<int>> { [0] = [1, 3] }, [3]);
 
         Assert.NotNull(scopedMap);
-        Assert.Equal(SpherePath, scopedMap[3]);
+        Assert.Equal(SpherePath, scopedMap[3].TexturePath);
     }
 
     [Fact]

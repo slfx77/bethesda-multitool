@@ -11,6 +11,10 @@ namespace BethesdaMultitool.Core.Formats.Nif.Rendering.D3D12;
 /// </summary>
 internal static class SkyRenderPassPolicy12
 {
+    // Oblivion Stars::Update at 0x544581 unculls the mesh for every positive opacity.
+    internal static bool CullStars(BethesdaGame game, float alpha) =>
+        alpha <= (game == BethesdaGame.Oblivion ? 0f : 0.001f);
+
     public static bool UsesFallout3NewVegasSunOrder(BethesdaGame game)
     {
         return game is BethesdaGame.Fallout3 or BethesdaGame.FalloutNewVegas;
@@ -30,5 +34,7 @@ internal enum SkyBillboardPass12
 {
     All,
     SunBase,
-    SunGlareAndMoons
+    SunGlareAndMoons,
+    AdditiveSunBaseAndMoons,
+    SunGlare
 }

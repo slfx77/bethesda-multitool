@@ -1,5 +1,8 @@
+using System.Buffers.Text;
 using System.Globalization;
+using System.Text;
 using BethesdaMultitool.Core.Formats.Esm.Models.Records.World;
+using BethesdaMultitool.Core.Formats.Nif.Rendering.Camera;
 
 namespace BethesdaMultitool.Core.Formats.Tes3;
 
@@ -12,11 +15,8 @@ namespace BethesdaMultitool.Core.Formats.Tes3;
 ///     scene captures, the 2D map lighting — work for Morrowind unchanged. Derivation + TO-CONFIRM
 ///     items: <c>docs/research/morrowind_atmosphere_water_model.md</c>.
 ///     <para>
-///         KNOWN SIMPLIFICATION: Morrowind gives each channel its OWN pre/post transition window
-///         around the sunrise/sunset anchors (<c>Sky Pre-Sunrise Time=.5</c> vs
-///         <c>Ambient Post-Sunrise Time=2</c>, …); the NAM0 model blends every channel over the one
-///         shared climate window. The shared window is built from <c>Sunrise/Sunset Time + Duration</c>;
-///         the per-channel offsets (±0.5–2h) are second-order and flagged for the OpenMW-oracle pass.
+///         Morrowind uses different INI pre/post offsets for each color channel and an independent
+///         duration for land-fog depth. Their float-hour windows travel with the synthetic weather.
 ///     </para>
 /// </summary>
 internal static class MorrowindWeatherIni
@@ -32,14 +32,9 @@ internal static class MorrowindWeatherIni
     public const uint ClimateFormId = 0xFF00DFFFu;
 
     /// <summary>
-    ///     Fog horizon (world units) used to translate the INI's per-weather
-    ///     <c>Land Fog … Depth</c> densities into the viewer's linear near/far fog: near =
-    ///     (1 − depth) × far, far = this. The densities are authored against Morrowind's vanilla
-    ///     7168-unit draw distance; using that literally white-washes a viewer that renders 16+ cells,
-    ///     so the horizon is scaled to the viewer's scene scale (= its default fog far) while each
-    ///     weather's DENSITY RATIO — the authored look — is preserved (Clear fogs the far 69% of the
-    ///     horizon; Ashstorm ≥1 fogs from the camera). The near = (1 − depth) × far reading of the
-    ///     depth semantics is TO-CONFIRM against an OpenMW render oracle (see the derivation doc).
+    ///     The viewer's exterior weather horizon. Morrowind.exe 0x6B8A55 transforms the fog depth using
+    ///     the difference between the far and near clip distances. This viewer scales the original
+    ///     range to its weather horizon and uses its classic-unit camera near distance.
     /// </summary>
     private const float FogViewDistance = 98304f;
 
@@ -53,6 +48,7 @@ internal static class MorrowindWeatherIni
                                                 Sunset Time=18
                                                 Sunrise Duration=2
                                                 Sunset Duration=2
+                                                Sun Pre-Sunset Time=1
                                                 [Weather Clear]
                                                 Sky Sunrise Color=117,141,164
                                                 Sky Day Color=095,135,203
@@ -71,8 +67,6 @@ internal static class MorrowindWeatherIni
                                                 Sun Sunset Color=255,114,079
                                                 Sun Night Color=059,097,176
                                                 Sun Disc Sunset Color=255,189,157
-                                                Land Fog Day Depth=.69
-                                                Land Fog Night Depth=.69
                                                 Wind Speed=.1
                                                 Cloud Speed=1.25
                                                 Glare View=1
@@ -133,12 +127,13 @@ internal static class MorrowindWeatherIni
         var sections = ParseSections(iniText);
         var schedule = sections.TryGetValue("Weather", out var sched) ? sched : [];
 
+        var windows = ReadWindows(schedule);
         var weathers = new List<WeatherRecord>();
         for (var i = 0; i < WeatherNames.Length; i++)
         {
             if (sections.TryGetValue($"Weather {WeatherNames[i]}", out var section))
             {
-                weathers.Add(BuildWeather(WeatherNames[i], WeatherFormIdBase + (uint)i, section));
+                weathers.Add(BuildWeather(WeatherNames[i], WeatherFormIdBase + (uint)i, section, windows));
             }
         }
 
@@ -149,23 +144,52 @@ internal static class MorrowindWeatherIni
             return SynthesizeFromIniText(VanillaClearFallback);
         }
 
-        return (weathers, BuildClimate(schedule, weathers));
+        return (weathers, BuildClimate(windows.Daylight, weathers));
     }
 
-    private static WeatherRecord BuildWeather(string name, uint formId, Dictionary<string, string> s)
-    {
-        var sky = ReadKeyframes(s, "Sky");
-        var fog = ReadKeyframes(s, "Fog");
-        var ambient = ReadKeyframes(s, "Ambient");
-        var sun = ReadKeyframes(s, "Sun");
+    private sealed record WeatherWindows(MorrowindWeatherWindow Sky, MorrowindWeatherWindow Fog,
+        MorrowindWeatherWindow Ambient, MorrowindWeatherWindow Sun, MorrowindWeatherWindow FogDepth,
+        MorrowindStarSettings Stars, MorrowindWeatherWindow Daylight);
 
-        // Sun disc: only a Sunset color is authored (`Sun Disc Sunset Color`); other bands reuse the
-        // Sun channel (the engine tints the disc by the sun color outside the sunset window).
-        var sunDisc = sun;
-        if (ReadColor(s, "Sun Disc Sunset Color") is { } discSunset)
+    private static WeatherWindows ReadWindows(Dictionary<string, string> schedule)
+    {
+        var rise = Hour("Sunrise Time", 6f);
+        var set = Hour("Sunset Time", 18f);
+        var riseDuration = Hour("Sunrise Duration", 2f);
+        var setDuration = Hour("Sunset Duration", 2f);
+        var fogDuration = Hour("Fog Depth Change Speed", 1f);
+
+        return new WeatherWindows(Color("Sky", 0f), Color("Fog", 2f), Color("Ambient", 2f), Color("Sun", 0f),
+            new MorrowindWeatherWindow(rise, rise + fogDuration, set, set + fogDuration),
+            new MorrowindStarSettings(rise - Hour("Stars Pre-Sunrise Finish", 2f),
+                set + Hour("Stars Post-Sunset Start", 1f), Hour("Stars Fading Duration", 2f), 1f),
+            new MorrowindWeatherWindow(rise, rise + riseDuration, set, set + setDuration));
+
+        float Hour(string key, float missing) => ReadProfileFloat(schedule, key, missing);
+
+        MorrowindWeatherWindow Color(string channel, float postRiseAndPreSetDefault)
         {
-            sunDisc = new WeatherColor(sun.Bands with { Sunset = discSunset });
+            // 0x43E000, 0x43EF80 and 0x43F5F0 use (start - pre) .. (start + duration + post).
+            return new MorrowindWeatherWindow(
+                rise - Hour($"{channel} Pre-Sunrise Time", 0f),
+                rise + riseDuration + Hour($"{channel} Post-Sunrise Time", postRiseAndPreSetDefault),
+                set - Hour($"{channel} Pre-Sunset Time", postRiseAndPreSetDefault),
+                set + setDuration + Hour($"{channel} Post-Sunset Time", 0f));
         }
+    }
+
+    private static WeatherRecord BuildWeather(string name, uint formId, Dictionary<string, string> s,
+        WeatherWindows windows)
+    {
+        var sky = ReadKeyframes(s, "Sky") with { MorrowindWindow = windows.Sky };
+        var fog = ReadKeyframes(s, "Fog") with { MorrowindWindow = windows.Fog };
+        var ambient = ReadKeyframes(s, "Ambient") with { MorrowindWindow = windows.Ambient };
+        var sun = ReadKeyframes(s, "Sun") with { MorrowindWindow = windows.Sun };
+
+        // The two sun billboards start white, then take their separate sunset colour (0x43FBB4).
+        var white = new WeatherRgba(255, 255, 255, 255);
+        var discSunset = ReadColor(s, "Sun Disc Sunset Color") ?? white;
+        var sunDisc = new WeatherColor(white, white, discSunset, discSunset, white, discSunset);
 
         // NAM0 category mapping (see WeatherColorType): Morrowind authors ONE sky color (no
         // upper/lower split) → SkyUpper = SkyLower = Sky; the dome's horizon warmth comes from the
@@ -183,8 +207,29 @@ internal static class MorrowindWeatherIni
         colors[(int)WeatherColorType.Horizon] = fog;
         colors[(int)WeatherColorType.Unused9] = Solid(default);
 
-        var dayDepth = ReadFloat(s, "Land Fog Day Depth") ?? 0.69f;
-        var nightDepth = ReadFloat(s, "Land Fog Night Depth") ?? dayDepth;
+        // Each stock weather constructor supplies its own missing-key value to both independent reads.
+        // Steam Morrowind.exe: Clear at 0x446B55 and 0x446B81, Blizzard at 0x4510F9 and 0x451125.
+        var missingDepth = name switch
+        {
+            "Clear" => 0.75f,
+            "Cloudy" => 0.9f,
+            "Foggy" => 2.75f,
+            "Rain" => 1.5f,
+            "Thunderstorm" => 1.75f,
+            "Ashstorm" => 3f,
+            "Overcast" or "Blight" or "Snow" or "Blizzard" => 2f,
+            _ => throw new ArgumentOutOfRangeException(nameof(name))
+        };
+        var missingGlare = name switch
+        {
+            "Clear" => 1f,
+            "Cloudy" => 0.85f,
+            "Foggy" => 0.30f,
+            _ => 0f
+        };
+        var glare = ReadProfileFloat(s, "Glare View", missingGlare);
+        var dayDepth = ReadProfileFloat(s, "Land Fog Day Depth", missingDepth);
+        var nightDepth = ReadProfileFloat(s, "Land Fog Night Depth", missingDepth);
 
         // An archive-relative ENGINE path (textures\<name>), spelled with the engine's backslash on
         // every host: Path.Combine would write textures/... on a Unix host.
@@ -196,14 +241,17 @@ internal static class MorrowindWeatherIni
         {
             FormId = formId,
             EditorId = name,
+            MorrowindFogDepthWindow = windows.FogDepth,
+            MorrowindCloudMaximumPercent = ReadProfileFloat(s, "Clouds Maximum Percent", 1f),
+            MorrowindStars = windows.Stars with { GlareView = glare },
+            MorrowindSunDisc = new MorrowindSunDiscSettings(windows.Daylight, windows.Sun.SunsetBegin, discSunset, glare),
             Colors = colors,
-            // FNAM shape: Day Near/Far, Night Near/Far, Day/Night power. The INI authors a fog DEPTH
-            // (density); near = (1 − depth) × viewDistance reproduces "deeper fog starts closer"
-            // (Ashstorm 1.1 → clamps to 0 = fog from the camera). Linear power.
+            // Default DX8 multiplier 1: FOGSTART = F - depth * (F - N), FOGEND = F.
+            // Depths above one move the start through the camera; the start is signed.
             FogDistances =
             [
-                Math.Max(0f, (1f - dayDepth) * FogViewDistance), FogViewDistance,
-                Math.Max(0f, (1f - nightDepth) * FogViewDistance), FogViewDistance,
+                FogStart(dayDepth), FogViewDistance,
+                FogStart(nightDepth), FogViewDistance,
                 1f, 1f
             ],
             CloudLayerTextures = cloudTexture is null ? [] : [cloudTexture],
@@ -212,18 +260,33 @@ internal static class MorrowindWeatherIni
                 // Engine wind scale: weather wind-speed byte / 255 (the SpeedTree wind profile's
                 // input). Glare View gates the sun-glare fader per weather.
                 WindSpeed = (byte)Math.Clamp((ReadFloat(s, "Wind Speed") ?? 0f) * 255f, 0f, 255f),
-                SunGlare = (byte)Math.Clamp((ReadFloat(s, "Glare View") ?? 0f) * 255f, 0f, 255f)
+                SunGlare = (byte)Math.Clamp(glare * 255f, 0f, 255f)
             }
         };
     }
 
-    private static ClimateRecord BuildClimate(Dictionary<string, string> schedule, List<WeatherRecord> weathers)
+    private static float FogStart(float depth)
     {
-        var sunriseTime = ReadFloat(schedule, "Sunrise Time") ?? 6f;
-        var sunsetTime = ReadFloat(schedule, "Sunset Time") ?? 18f;
-        var sunriseDuration = ReadFloat(schedule, "Sunrise Duration") ?? 2f;
-        var sunsetDuration = ReadFloat(schedule, "Sunset Duration") ?? 2f;
+        return FogViewDistance - Math.Max(0f, depth) * (FogViewDistance - CameraState.DefaultNearPlane);
+    }
 
+    internal static float ReadProfileFloat(Dictionary<string, string> entries, string key, float missing)
+    {
+        foreach (var (name, text) in entries)
+        {
+            if (name.Equals(key, StringComparison.OrdinalIgnoreCase))
+            {
+                // GetPrivateProfileStringA followed by atof; a present nonnumeric value gives zero.
+                return Utf8Parser.TryParse(Encoding.UTF8.GetBytes(text.Trim().Trim('"')), out double value, out _)
+                    ? (float)value : 0f;
+            }
+        }
+
+        return missing;
+    }
+
+    private static ClimateRecord BuildClimate(MorrowindWeatherWindow daylight, List<WeatherRecord> weathers)
+    {
         // CLMT TNAM stores hours × 6 (10-minute units — the decompiled Sky::GetSunriseBegin scale).
         static byte Hours(float h)
         {
@@ -239,10 +302,11 @@ internal static class MorrowindWeatherIni
             SunTexture = @"textures\tx_sun_05.dds",
             SunGlareTexture = @"textures\tx_sun_flash_grey_05.dds",
             Timing = new ClimateTimingData(
-                Hours(sunriseTime), Hours(sunriseTime + sunriseDuration),
-                Hours(sunsetTime), Hours(sunsetTime + sunsetDuration),
-                0,
-                0), // 0 → the per-game moon profile drives phase length
+                Hours(daylight.SunriseBegin), Hours(daylight.SunriseEnd),
+                Hours(daylight.SunsetBegin), Hours(daylight.SunsetEnd), 0, 0)
+            {
+                MorrowindDaylight = daylight
+            },
             // Clear first + ungated so ResolveClimateDefaultWeather picks it as the default; the
             // rest populate the weather picker.
             WeatherTypes = weathers

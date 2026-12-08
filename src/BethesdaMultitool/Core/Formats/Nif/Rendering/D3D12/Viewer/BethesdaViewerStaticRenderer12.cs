@@ -1132,6 +1132,11 @@ internal sealed class BethesdaViewerStaticRenderer12
     {
         // SF-LAYERS Part B (item 19): the constant Lerp and the layer stack's constant Multiply fallback (B17) share
         // the EffectFalloff lane.
+        if (submesh.MorrowindSphereRotation is { } sphere)
+        {
+            return new Vector4(sphere.X, sphere.Y, sphere.Z, sphere.W);
+        }
+
         if (submesh.StarfieldMaterialColor.UsesEffectFalloffLane)
         {
             return submesh.StarfieldMaterialColor.LinearTint;

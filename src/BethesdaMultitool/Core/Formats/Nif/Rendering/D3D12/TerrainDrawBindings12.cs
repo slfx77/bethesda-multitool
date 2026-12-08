@@ -39,13 +39,25 @@ internal static class TerrainDrawBindings12
     ///     Missing authored normals use uint.MaxValue, which the shader maps to an exact flat normal.
     ///     Non-FNV games fill only that sentinel and remain on their old geometric-normal path.
     /// </summary>
-    internal static TerrainTextureIndices ResolveSlotTextureIndices(
+    internal static TerrainMaterial12[] ResolveMaterials(TerrainTextureResolver12 resolver, CellTerrainTextureSet? set)
+    {
+        var materials = new TerrainMaterial12[set?.BindingCount ?? 1];
+        for (var binding = 0; binding < materials.Length; binding++)
+        {
+            var slots = set is null ? ReadOnlySpan<uint>.Empty : set.TextureIds(binding);
+            var indices = ResolveSlotTextureIndices(resolver, slots, out var diffuse, out var normals);
+            materials[binding] = new TerrainMaterial12(indices, diffuse, normals);
+        }
+        return materials;
+    }
+
+    private static TerrainTextureIndices ResolveSlotTextureIndices(
         TerrainTextureResolver12 textureResolver,
-        CellTerrainTextureSet? set,
+        ReadOnlySpan<uint> slots,
         out GpuTextureCache12.Entry[] diffuseTextureEntries,
         out GpuTextureCache12.Entry?[]? normalTextureEntries)
     {
-        var active = set?.ActiveSlotCount ?? 0;
+        var active = slots.Length;
         var indices = new TerrainTextureIndices();
         // Unused padded slots still receive valid descriptors, but their zero weights do not
         // make the default texture current demand. A textureless cell uses default slot zero.
@@ -58,9 +70,9 @@ internal static class TerrainDrawBindings12
             for (var slot = 0; slot < CellTerrainTextureSet.MaxSlots; slot++)
             {
                 var hasAuthoredLayer = slot < active &&
-                    set!.SlotFormIds[slot] != CellLayerWeightTable.EngineDefaultSentinelFormId;
+                    slots[slot] != CellLayerWeightTable.EngineDefaultSentinelFormId;
                 var entry = hasAuthoredLayer
-                    ? textureResolver.Resolve(set!.SlotFormIds[slot])
+                    ? textureResolver.Resolve(slots[slot])
                     : textureResolver.EngineDefault;
                 indices.Index[slot] = entry.BindlessIndex;
                 if (slot < diffuseTextureEntries.Length) diffuseTextureEntries[slot] = entry;
@@ -72,7 +84,7 @@ internal static class TerrainDrawBindings12
                 }
 
                 var normalEntry = hasAuthoredLayer
-                    ? textureResolver.ResolveLandscapeNormal(set!.SlotFormIds[slot])
+                    ? textureResolver.ResolveLandscapeNormal(slots[slot])
                     : textureResolver.EngineDefaultNormal;
                 indices.NormalIndex[slot] = normalEntry?.BindlessIndex ?? uint.MaxValue;
                 normalTextureEntries![slot] = normalEntry;

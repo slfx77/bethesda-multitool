@@ -46,7 +46,8 @@ internal readonly record struct NifSoftParticleCandidate(
     bool HasEffectFalloff,
     float AuthoredFalloffDepth,
     byte SrcBlendMode,
-    byte DstBlendMode);
+    byte DstBlendMode,
+    bool HasClassicFalloutNoLightingPixels = false);
 
 /// <summary>
 ///     Restricts scene-depth feathering to authored soft effects and recognizable particle/effect
@@ -81,7 +82,10 @@ internal static class NifSoftParticlePolicy
         // Depth-writing blend is cutout-like foliage and cannot sample the bound DSV. Decals must
         // retain a hard surface intersection. These gates also make the policy safe for a broad
         // shared NIF renderer rather than silently softening every alpha blend.
-        if (!candidate.AlphaBlend || candidate.DepthWritingBlend || candidate.IsDecal)
+        // All seven stock desktop BSShaderNoLighting pixel programs use the diffuse map or no sampler.
+        // An Effects path, emissive falloff or particle marker cannot add a scene-depth read to them.
+        if (candidate.HasClassicFalloutNoLightingPixels
+            || !candidate.AlphaBlend || candidate.DepthWritingBlend || candidate.IsDecal)
         {
             return NifSoftParticleSettings.Disabled;
         }

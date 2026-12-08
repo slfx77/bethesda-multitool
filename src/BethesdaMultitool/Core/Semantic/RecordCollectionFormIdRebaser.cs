@@ -321,7 +321,8 @@ internal static class RecordCollectionFormIdRebaser
         object clone;
         try
         {
-            clone = Activator.CreateInstance(modelType)!;
+            // Preserve the weather's internal, FormID-free loaded colour table when rebasing public references.
+            clone = model is WeatherRecord weather ? weather with { } : Activator.CreateInstance(modelType)!;
         }
         catch (MissingMethodException)
         {

@@ -515,6 +515,32 @@ public sealed class NifTextureResolverTests
         Assert.Equal(sourceTexture, NifTextureResolver.ResolveDiffusePath(data, nif, [0]));
     }
 
+    [Theory]
+    [InlineData(83u, 0u, 0u, true)]
+    [InlineData(83u, 0x10u, 0u, false)]
+    [InlineData(83u, 0x20u, 0u, false)]
+    [InlineData(83u, 0u, 0x20000u, false)]
+    [InlineData(100u, 0u, 0u, false)]
+    public void PlainOriginalSkyrimEffectRetainsAuthoredZeroTint(uint bsVersion, uint flags1, uint flags2, bool expected)
+    {
+        var data = new byte[128];
+        WriteNiObjectNetHeader(data, 0);
+        WriteUInt32(data, 12, flags1);
+        WriteUInt32(data, 16, flags2);
+        var pos = 36;
+        WriteSizedString(data, ref pos, @"textures\effects\test.dds");
+        pos += 4 + 4 * sizeof(float);
+        WriteFloat(data, pos + 12, 1f);
+        WriteFloat(data, pos + 16, 1f);
+        var nif = CreateNifInfo(("BSEffectShaderProperty", 0, pos + 20));
+        nif.UserVersion = 12;
+        nif.BsVersion = bsVersion;
+        var metadata = NifTextureResolver.ReadShaderMetadata(data, nif, [0]);
+        Assert.NotNull(metadata);
+        Assert.Equal((0f, 0f, 0f, 1f), metadata.EffectBaseColor);
+        Assert.Equal(expected, metadata.HasOriginalSkyrimPlainEffectTint);
+    }
+
     [Fact]
     public void NifTexturingProperty_ResolvesBaseTextureFromSourceTexture()
     {

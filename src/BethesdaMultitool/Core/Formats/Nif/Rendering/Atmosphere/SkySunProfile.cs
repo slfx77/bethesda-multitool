@@ -21,6 +21,22 @@ public sealed record SkySunProfile
 
     private static readonly SkySunProfile Legacy = new();
 
+    // Morrowind.exe 0x43AC3C stores the directional ray extrema. The billboard's X and Y
+    // are the negatives of that ray (0x4400AB), and its Z is the triangular arch.
+    private static readonly SkySunProfile Morrowind = new()
+    {
+        UsesMorrowindGeometry = true,
+        HasRecoveredTriangleProjection = true,
+        DefaultDiscHalfExtent = 70f,
+        DefaultGlareHalfExtent = 200f,
+        DefaultSunXExtreme = -400f,
+        DefaultSunYExtreme = 75f,
+        DefaultSunZExtreme = -100f,
+        DefaultAlphaTransitionHours = 0f
+    };
+
+    private bool UsesMorrowindGeometry { get; init; }
+
     // Fallout 3 / New Vegas retail PC defaults are authored in Fallout_default.ini [Weather]. Their
     // shared symbol-backed implementation builds the quads directly from these values. The fallback
     // path GMSTs are the shipped masters' values: FalloutNV.esm and Fallout3.esm both carry fSunXExtreme
@@ -91,9 +107,9 @@ public sealed record SkySunProfile
     public float DefaultSunYExtreme { get; init; }
 
     /// <summary>
-    ///     Fallback <c>fSunZExtreme</c> GMST. Read only by the directional light vector of New Vegas and Fallout 3
+    ///     Z component of the fixed Morrowind ray or the fallback <c>fSunZExtreme</c> GMST of New Vegas and Fallout 3
     ///     (<see cref="FalloutNewVegasSunLight" />): the sun disc's triangle position has no Z term (FNV-DAYLIGHT
-    ///     C18; Fallout3_PC.exe 0x6C9A9E, FO3-SUN). Zero, and unused, in every other profile.
+    ///     C18; Fallout3_PC.exe 0x6C9A9E, FO3-SUN). Other profiles leave this at zero.
     /// </summary>
     public float DefaultSunZExtreme { get; init; }
 
@@ -192,8 +208,8 @@ public sealed record SkySunProfile
         // SettingT does not clamp these values before Sun::Initialize builds the vertices. Preserve
         // every finite override, including zero, and reject only non-finite values that cannot form a
         // usable renderer transform.
-        var disc = FiniteOr(discHalfExtent, DefaultDiscHalfExtent);
-        var glare = FiniteOr(glareHalfExtent, DefaultGlareHalfExtent);
+        var disc = UsesMorrowindGeometry ? DefaultDiscHalfExtent : FiniteOr(discHalfExtent, DefaultDiscHalfExtent);
+        var glare = UsesMorrowindGeometry ? DefaultGlareHalfExtent : FiniteOr(glareHalfExtent, DefaultGlareHalfExtent);
         var scale = viewerRadius / distance;
         return new SunBillboardProjection(
             position / distance,
@@ -210,6 +226,13 @@ public sealed record SkySunProfile
         AtmosphereState.ClimateTiming climate,
         float? alphaTransitionHours = null)
     {
+        if (UsesMorrowindGeometry)
+        {
+            var clock = climate.MorrowindSunClock;
+            return AtmosphereState.DaylightFraction(WrapHour(gameHour), clock.SunriseBeginHour,
+                clock.SunriseEndHour, clock.SunsetBeginHour, clock.SunsetEndHour);
+        }
+
         if (VisibilityUsesClimateHalfWindows)
         {
             return ComputeTes4Visibility(
@@ -238,6 +261,16 @@ public sealed record SkySunProfile
         float? sunYExtreme = null,
         float? alphaTransitionHours = null)
     {
+        if (UsesMorrowindGeometry)
+        {
+            // Day runs from Sunrise Time through Sunset Time + Sunset Duration. Both the night
+            // return leg and the billboard use the same X. TES3 has no padding or GMST overrides.
+            var clock = climate.MorrowindSunClock;
+            return ComputeTrianglePosition(gameHour, clock.SunriseBeginHour, clock.SunriseEndHour,
+                clock.SunsetBeginHour, clock.SunsetEndHour, -DefaultSunXExtreme, -DefaultSunYExtreme,
+                alphaTransitionHours: 0f, windowUsesBeginEnd: true);
+        }
+
         var xExtreme = FiniteOr(sunXExtreme, DefaultSunXExtreme);
         var yExtreme = FiniteOr(sunYExtreme, DefaultSunYExtreme);
         // Zero is an authored, meaningful value: it removes the half-transition padding and places
@@ -433,6 +466,7 @@ public sealed record SkySunProfile
     {
         return game switch
         {
+            BethesdaGame.Morrowind => Morrowind,
             BethesdaGame.Oblivion => Tes4,
             BethesdaGame.Fallout3 => Fallout,
             BethesdaGame.FalloutNewVegas => Fallout,

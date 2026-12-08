@@ -33,20 +33,34 @@ public sealed class DrawnGroundSamplingTests
         Assert.Equal(expected, DrawnGroundSampling.SamplesPerSide(edge, pixelsPerCell));
     }
 
-    [Fact]
-    public void TexturesRepeatPerCellAsTheThreeDViewTilesThem()
+    [Theory]
+    [InlineData(BethesdaGame.Oblivion, 256f, 32, 223)]
+    [InlineData(BethesdaGame.Fallout3, 256f, 32, 223)]
+    [InlineData(BethesdaGame.FalloutNewVegas, 256f, 32, 223)]
+    [InlineData(BethesdaGame.Skyrim, 4096f / 24f, 48, 207)]
+    [InlineData(BethesdaGame.Fallout4, 4096f / 12f, 24, 231)]
+    public void CapturedCellPeriodReachesBothPixelCoordinates(
+        BethesdaGame game, float period, byte expectedU, byte expectedV)
     {
-        // Near miss: a fixed 512 units for every game, which gave Starfield's 100-unit cell 0.2 repeats against the
-        // 3D view's 8 (T7).
-        Assert.Equal(8f, DrawnGroundSampling.TextureRepeatsPerCell);
-        Assert.Equal(512f, DrawnGroundSampling.UnitsPerTextureRepeat(TerrainTriangleTopology.AlternatingCheckerboard,
-            4096f));
-        Assert.Equal(512f, DrawnGroundSampling.UnitsPerTextureRepeat(TerrainTriangleTopology.FixedSouthEastNorthWest,
-            4096f));
-        Assert.Equal(12.5f, DrawnGroundSampling.UnitsPerTextureRepeat(TerrainTriangleTopology.FixedSouthEastNorthWest,
-            100f));
-        Assert.Equal(512f, DrawnGroundSampling.UnitsPerTextureRepeat(TerrainTriangleTopology.MorrowindTextureSquares,
-            8192f));
+        var surface = FlatSurface(game);
+        Assert.Equal(period, surface.UnitsPerTextureRepeat);
+        Assert.True(surface.TryGetHeights(out var heights));
+
+        // The top-left pixel centre is (+32, -32) modulo the repeat, including a negative cell origin.
+        var pixels = new byte[64 * 64 * 4];
+        var texture = new UvAlbedo();
+        DrawnGroundSampling.Fill(pixels, 64, surface, heights, -4096f, -4096f, false, null, ref texture, null);
+        Assert.Equal(expectedU, pixels[0]);
+        Assert.Equal(expectedV, pixels[1]);
+        Assert.Equal((byte)255, pixels[3]);
+    }
+
+    [Fact]
+    public void OtherCellSizesKeepTheirOwnPeriods()
+    {
+        Assert.Equal(512f, 8192f / TerrainTextureTiling.RepeatsPerCell(BethesdaGame.Morrowind));
+        Assert.Equal(12.5f, 100f / TerrainTextureTiling.RepeatsPerCell(BethesdaGame.Starfield));
+        Assert.Equal(8f, TerrainTextureTiling.RepeatsPerCell(BethesdaGame.Unknown));
     }
 
     [Fact]
@@ -189,6 +203,17 @@ public sealed class DrawnGroundSamplingTests
     private static void AssertClose(Vector3 expected, Vector3 actual)
     {
         Assert.True(Vector3.Distance(expected, actual) <= 1e-5f, $"expected {expected}, got {actual}");
+    }
+
+    private readonly struct UvAlbedo : IDrawnGroundAlbedo
+    {
+        public bool TryAlbedo(float localX, float localY, float tileU, float tileV, int mipLevel, out Vector3 albedo,
+            out uint? unresolvedFormId)
+        {
+            albedo = new Vector3(tileU, tileV, 0f);
+            unresolvedFormId = null;
+            return true;
+        }
     }
 
     private readonly struct WestHalfMissing : IDrawnGroundAlbedo

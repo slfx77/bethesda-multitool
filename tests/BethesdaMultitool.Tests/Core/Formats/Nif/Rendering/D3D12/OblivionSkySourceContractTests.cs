@@ -12,25 +12,44 @@ namespace BethesdaMultitool.Tests.Core.Formats.Nif.Rendering.D3D12;
 public sealed class OblivionSkySourceContractTests
 {
     /// <summary>
-    ///     Oblivion draws its sky in the Sky Root attach order (Sky ctor 0x5411D0: atmosphere, stars, sun, Moons Root,
-    ///     clouds; stated approximation A-11): atmosphere and stars, then the sun, the moon shadows and the moons, then
-    ///     the clouds, so a cloud crosses in front of the moon's shadow disc. Near miss: the all-geometry-then-billboards
-    ///     route, which painted the opaque shadow disc over every cloud.
+    ///     BSSM_SKYBASEPRE contains the additive base, moons and clouds. Oblivion's accumulator processes
+    ///     BSSM_SKYBASEPOST later, so the additive glare draws over clouds that already crossed the base.
     /// </summary>
     [Fact]
-    public void Host_DrawsOblivionCelestialsBetweenStarsAndClouds()
+    public void Host_DrawsOblivionBaseAndMoonsBeforeCloudsAndGlareAfterThem()
     {
         var source = SourceContract.ReadAppSource("WorldView3DControl.Atmosphere.cs");
         var renderSky = SourceContract.Extract(source, "private void RenderSky(", "private void RenderSkyBillboards(");
         var oblivion = SourceContract.Extract(
-            renderSky, "else if (exterior && game == BethesdaGame.Oblivion)", "        else\n");
+            renderSky, "else if (exterior && (game == BethesdaGame.Oblivion || (game == BethesdaGame.Skyrim && !waterReflection)))", "        else\n");
 
         SourceContract.AssertOrder(
             oblivion,
             "RenderGeometry(SkyGeometryPass12.AtmosphereAndStars, advanceCloudScroll);",
-            "RenderSkyBillboards(viewProj, atmo, domeCenter, billboardBasis);",
-            "RenderGeometry(SkyGeometryPass12.Clouds, advanceScroll: false);");
+            "billboardBasis, SkyBillboardPass12.AdditiveSunBaseAndMoons);",
+            "RenderGeometry(SkyGeometryPass12.Clouds, advanceScroll: false);",
+            "if (!waterReflection)",
+            "billboardBasis, SkyBillboardPass12.SunGlare);");
         Assert.DoesNotContain("SkyGeometryPass12.All", oblivion, StringComparison.Ordinal);
+        foreach (var file in new[] { "WorldView3DControl.Frame.cs", "WorldView3DControl.SceneCapture.cs" })
+        {
+            var sourceFile = SourceContract.ReadAppSource(file);
+            var mirrored = sourceFile.Split("RenderSky(Matrix4x4.CreateScale(1f, 1f, -1f)", StringSplitOptions.None);
+            Assert.Equal(3, mirrored.Length);
+            foreach (var call in mirrored.Skip(1))
+            {
+                Assert.Contains("waterReflection: true", call[..call.IndexOf(");", StringComparison.Ordinal)],
+                    StringComparison.Ordinal);
+            }
+        }
+        var billboards = SourceContract.ReadSource("src", "BethesdaMultitool", "Core", "Formats", "Nif",
+            "Rendering", "D3D12", "SkyBillboardRenderer12.cs");
+        SourceContract.AssertOrderIgnoringWhitespace(billboards,
+            "var drawAdditiveBase = pass is SkyBillboardPass12.All or SkyBillboardPass12.AdditiveSunBaseAndMoons;",
+            "var drawAdditiveGlare = pass is SkyBillboardPass12.All or SkyBillboardPass12.SunGlare;",
+            "if (drawAdditiveGlare &&", "Draw(_psoAdditive", "sunGlareHalfSize, sunGlareFade, sunGlareTex",
+            "if (drawAdditiveBase &&", "Draw(_psoAdditive", "sunDiscHalfSize, sunFade, sunDiscTex",
+            "var renderMoons = pass is SkyBillboardPass12.All or SkyBillboardPass12.SunGlareAndMoons or SkyBillboardPass12.AdditiveSunBaseAndMoons;");
         Assert.Contains("cloudColorScale: transform.CloudScale", renderSky, StringComparison.Ordinal);
     }
 
@@ -49,6 +68,20 @@ public sealed class OblivionSkySourceContractTests
             StringComparison.Ordinal);
         Assert.Contains("Tes4SkyCloudRules.MissingLayerMessage", layers, StringComparison.Ordinal);
         Assert.Contains("cloudOrdinal < Tes4SkyCloudRules.RequiredCloudLayers", layers, StringComparison.Ordinal);
+    }
+
+    [Fact]
+    public void OblivionUsesEachStarShapesOwnTexture()
+    {
+        var source = SourceContract.ReadAppSource("WorldView3DControl.Atmosphere.cs");
+        var layers = SourceContract.Extract(source, "private void AddSkyNifLayers(", "private static void ApplyCloudWeatherTransition(");
+        SourceContract.AssertOrder(layers,
+            "texIndex = ResolveSkyTexture(sm.DiffuseTexturePath);",
+            "if (texIndex == uint.MaxValue && _data?.Game != BethesdaGame.Oblivion)",
+            "texIndex = ResolveSkyTexture(ProbeFirstExisting(StarCandidates));",
+            "if (texIndex == uint.MaxValue) continue;");
+        Assert.Contains("moon.HasMoon && _data?.Game != BethesdaGame.Oblivion ? ProbeFirstExisting(StarCandidates)",
+            source, StringComparison.Ordinal);
     }
 
     /// <summary>
@@ -84,9 +117,14 @@ public sealed class OblivionSkySourceContractTests
             "_skyBillboards.Render(viewProj, camPos, camRight, camUp,",
             "moonProfile.MoonBlend,",
             "moonShadow,",
-            "pass);");
-        Assert.Contains("new SkyMoonShadowDraw(_moonShadowTexIndex, atmo.SkyTopColor, atmo.StarsDrawAlpha)", billboards,
+            "pass, moonProfile.TextureAlphaExponent,");
+        Assert.Contains("new SkyMoonShadowDraw(_moonShadowTexIndex, atmo.SkyTopColor, atmo.StarsDrawAlpha,", billboards,
             StringComparison.Ordinal);
+        SourceContract.AssertOrderIgnoringWhitespace(billboards,
+            "moonProfile.OblivionShadowFade(false, _gameHour, _gameDay, masserSpeed, masserFadeEnd,",
+            "GmstFloat(\"fMasserAngleShadowEarlyFade\")),",
+            "moonProfile.OblivionShadowFade(true, _gameHour, _gameDay, secundaSpeed, secundaFadeEnd,",
+            "GmstFloat(\"fSecundaAngleShadowEarlyFade\")))");
         Assert.Contains("ReferenceEquals(_moonShadowTexResolver, _textureResolver12)", billboards, StringComparison.Ordinal);
         Assert.Contains("DaytimeColorExtensionHours = GmstFloat(\"fDaytimeColorExtension\")", source, StringComparison.Ordinal);
     }
@@ -104,13 +142,15 @@ public sealed class OblivionSkySourceContractTests
         var shadow = SourceContract.Extract(source, "private void DrawMoonShadow(", "public void Dispose()");
 
         SourceContract.AssertOrder(render,
-            "DrawMoonShadow(moonShadow, viewProj, camPos, camRight, camUp, moonDir, moonHalfSize, moonFade);",
+            "DrawMoonShadow(moonShadow, viewProj, camPos, camRight, camUp, moonDir, moonHalfSize, secondary: false);",
+            "if (moonFade > 0.001f && moonTex != NoTexture)",
             "Draw(moonPso, viewProj, camPos, camRight, camUp, moonDir,",
-            "DrawMoonShadow(moonShadow, viewProj, camPos, camRight, camUp, moon2Dir, moon2HalfSize, moon2Fade);",
+            "DrawMoonShadow(moonShadow, viewProj, camPos, camRight, camUp, moon2Dir, moon2HalfSize, secondary: true);",
+            "if (moon2Fade > 0.001f && moon2Tex != NoTexture)",
             "Draw(moonPso, viewProj, camPos, camRight, camUp, moon2Dir,");
         Assert.Contains("Draw(_psoAlpha, viewProj, camPos, camRight, camUp, dir, halfSize, fade, s.Texture, s.Color, 1f);",
             shadow, StringComparison.Ordinal);
-        Assert.Contains("MathF.Min(Math.Clamp(moonFade, 0f, 1f), Math.Clamp(s.StarsAlpha, 0f, 1f))", shadow,
+        Assert.Contains("MathF.Min(secondary ? s.SecondaryFade : s.PrimaryFade, Math.Clamp(s.StarsAlpha, 0f, 1f))", shadow,
             StringComparison.Ordinal);
         Assert.DoesNotContain("_psoAdditive", shadow, StringComparison.Ordinal);
     }

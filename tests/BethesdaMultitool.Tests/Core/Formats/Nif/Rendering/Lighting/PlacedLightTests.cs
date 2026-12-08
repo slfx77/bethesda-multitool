@@ -1,5 +1,6 @@
 using System.Numerics;
 using System.Runtime.InteropServices;
+using BethesdaMultitool.Core.Formats.Tes3;
 using BethesdaMultitool.Core.Formats.Esm.Models.Records.World;
 using BethesdaMultitool.Core.Formats.Esm.Models.World;
 using BethesdaMultitool.Core.Formats.Nif.Rendering.Gpu.D3D12;
@@ -13,6 +14,52 @@ namespace BethesdaMultitool.Tests.Core.Formats.Nif.Rendering.Lighting;
 
 public sealed class PlacedLightTests
 {
+    [Fact]
+    public void Tes3UploadUsesBaseRadiusAndOriginalIniAttenuation()
+    {
+        const string ini = """
+            [LightAttenuation]
+            UseConstant=1
+            ConstantValue=.36
+            UseLinear=1
+            LinearMethod=1
+            LinearValue=0
+            UseQuadratic=1
+            QuadraticMethod=2
+            QuadraticValue=3.25
+            """;
+        var placement = new PlacedReference { FormId = 1, Scale = 2f };
+        var light = new LightRecord { FormId = 2, Radius = 100 };
+        var tes3 = MorrowindLightAttenuation.Read(ini);
+        var selected = PlacedLight.TryBuild(placement, light, game: BethesdaGame.Morrowind)!.Value;
+        var gpu = new GpuPointLight(selected, Vector3.Zero, tes3);
+        Assert.Equal(200f, gpu.PositionRadius.W); // current viewer selection radius
+        Assert.Equal(new Vector4(.36f, 0f, .000325f, 1f), gpu.Reserved);
+        var other = PlacedLight.TryBuild(placement, light, game: BethesdaGame.Oblivion)!.Value;
+        Assert.Equal(Vector4.Zero, new GpuPointLight(other, Vector3.Zero, tes3).Reserved);
+        Assert.Equal(new Vector4(0f, 0f, .0016f, 1f), MorrowindLightAttenuation.Read(null).Coefficients(100));
+    }
+
+    [Fact]
+    public void Tes3QuadraticMethodOneUsesUnscaledRadiusAndZeroStoresPointZeroOne()
+    {
+        const string ini = """
+            [LightAttenuation]
+            UseLinear=1
+            LinearValue=9
+            LinearMethod=2
+            LinearRadiusMult=3
+            UseQuadratic=1
+            QuadraticMethod=1
+            QuadraticValue=20
+            QuadraticRadiusMult=4
+            """;
+        var tes3 = MorrowindLightAttenuation.Read(ini);
+        Assert.Equal(new Vector4(0f, .01f, 2f, 1f), tes3.Coefficients(10));
+        Assert.Equal(new Vector4(0f, .01f, .01f, 1f), tes3.Coefficients(0));
+        Assert.Equal(Vector4.Zero, MorrowindLightAttenuation.Read("[LightAttenuation]\nOutQuadInLin=1").Coefficients(10));
+    }
+
     [Fact]
     public void TryBuild_PreservesAuthoredDataAndAppliesPlacementState()
     {

@@ -1,6 +1,7 @@
 using BethesdaMultitool.Core.Formats.Esm.Models.Records.World;
 using BethesdaMultitool.Core.Formats.Esm.Models.World;
 using BethesdaMultitool.Core.Formats.Nif.Rendering.Textures;
+using BethesdaMultitool.Core.Formats.Nif.Rendering.Terrain;
 using BethesdaMultitool.Core.Games;
 
 namespace BethesdaMultitool.Core.Formats.Esm.Terrain;
@@ -96,8 +97,12 @@ internal static class EngineDefaultLandPlane
                 : "the LAND's own layers over " + DefaultTexture(game)),
             ("Normals", cell.LandVisualData?.HasVertexNormals == true ? "the LAND's VNML" : "(0, 0, 1)"),
             ("Vertex colors", cell.LandVisualData?.HasVertexColors == true ? "the LAND's VCLR" : "(1, 1, 1, 0)"),
-            ("Approximation: texture tiling",
-                "8 repeats a cell, as for every terrain cell (engine UV block: 16, Skyrim 24)"),
+            TerrainTextureTiling.RepeatsPerCell(game) switch
+            {
+                16f => ("Texture tiling", "16 diffuse repeats per cell at the shipped settings"),
+                24f => ("Texture tiling", "24 diffuse repeats per cell at the shipped settings"),
+                _ => ("Approximation: texture tiling", "8 repeats per cell")
+            },
             ("Approximation: distant LOD", "not drawn beyond or under the plane (engine behavior Open)"),
             ("Open: vertex alpha", "the engine land shader's use of alpha 0 is unread; BMT's shader reads RGB only")
         };

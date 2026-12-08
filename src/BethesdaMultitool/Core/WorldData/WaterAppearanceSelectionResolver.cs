@@ -1,5 +1,6 @@
 using System.Runtime.CompilerServices;
 using BethesdaMultitool.Core.Formats.Esm.Models.Records.World;
+using BethesdaMultitool.Core.Formats.Esm.Parsing.Handlers;
 using BethesdaMultitool.Core.Games;
 
 namespace BethesdaMultitool.Core.WorldData;
@@ -37,8 +38,8 @@ internal readonly record struct ResolvedWaterAppearanceSelection(
 
 /// <summary>
 ///     Resolves the usable WATR for the current cell. A non-zero, retained CELL XCWT wins; missing,
-///     zero, or unresolved XCWT falls back to the selected WRLD NAM2 record, and finally — for FO3/FNV
-///     — to the engine's own default WATR forms.
+///     zero, or unresolved XCWT falls back to the world's water. Oblivion interiors skip the world.
+///     Oblivion, Fallout 3 and New Vegas supply an engine default when authored selection fails.
 ///     <para>
 ///         That last tier exists because interiors have no worldspace, so a watery interior with no
 ///         XCWT previously resolved to nothing and the renderer substituted the FNV <em>exterior lake</em>
@@ -64,6 +65,17 @@ internal static class WaterAppearanceSelectionResolver
     private const uint ExteriorDefaultFormId = 0x00000018;
     private const string InteriorDefaultEditorId = "DefaultInteriorWater";
     private const string ExteriorDefaultEditorId = "DefaultWater";
+
+    // TES4's typed lookup at 0x44AE4C uses the numeric ID. Its constructor runs only on a miss.
+    private static readonly Lazy<WaterRecord> OblivionDefaultWater = new(() => new WaterRecord
+    {
+        FormId = ExteriorDefaultFormId,
+        EditorId = ExteriorDefaultEditorId,
+        SurfaceTexture = @"Water\water00.dds",
+        Opacity = 75,
+        WaterFlags = [0],
+        OblivionMaterial = new(null, MiscEnvironmentHandler.ReadLoadedOblivionWaterData([]))
+    });
 
     // The EditorID fallback is a linear scan, and Resolve runs per frame. Memoize per water table —
     // the table is rebuilt on data load, so a weak keying retires the entry with it.
@@ -95,7 +107,8 @@ internal static class WaterAppearanceSelectionResolver
                 worldWater.ContextFormId) { WorldWater = worldWater };
         }
 
-        if (TryResolve(worldWater.WaterFormId, watersByFormId, out var worldspaceWater))
+        var oblivionInterior = game == BethesdaGame.Oblivion && (isInterior || cell?.IsInterior == true);
+        if (!oblivionInterior && TryResolve(worldWater.WaterFormId, watersByFormId, out var worldspaceWater))
         {
             return new ResolvedWaterAppearanceSelection(
                 worldspaceWater,
@@ -104,8 +117,14 @@ internal static class WaterAppearanceSelectionResolver
                 worldWater.ContextFormId) { WorldWater = worldWater };
         }
 
-        // Scoped to the two games confirmed to ship these forms. Every other game keeps the previous
-        // behaviour until its own engine defaults are established from its binary.
+        if (game == BethesdaGame.Oblivion)
+        {
+            TryResolve(ExteriorDefaultFormId, watersByFormId, out var water);
+            return new ResolvedWaterAppearanceSelection(water ?? OblivionDefaultWater.Value,
+                WaterAppearanceSelectionSource.EngineDefault, cell?.FormId, worldWater.ContextFormId)
+                { WorldWater = worldWater };
+        }
+
         if (game is BethesdaGame.FalloutNewVegas or BethesdaGame.Fallout3 &&
             watersByFormId is not null)
         {

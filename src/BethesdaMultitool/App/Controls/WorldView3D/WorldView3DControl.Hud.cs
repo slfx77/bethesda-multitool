@@ -12,7 +12,8 @@ public sealed partial class WorldView3DControl
     // (load progress, fatal-init errors) passes autoDismiss=false and stays until HideStatus().
     private DispatcherTimer? _statusDismissTimer;
 
-    private void UpdateHud(int visible, int total, int visibleWater, int visibleReferences, int visibleNavMesh)
+    private void UpdateHud(int visible, int total, int visibleWater, int visibleReferences, int visibleNavMesh,
+        string? skyPreviewLabel)
     {
         if (!_hudHidden && StatusOverlay.Visibility != Visibility.Visible && HudPanel.Visibility != Visibility.Visible)
         {
@@ -41,6 +42,7 @@ public sealed partial class WorldView3DControl
             $" · {visible}/{total} cells · {visibleReferences} objects · {mode} · {hour:00}:{minute:00}\n" +
             pointerHint + " · Click an object to inspect / repeat to cycle · Esc clear · F1 shortcuts";
 
+        if (skyPreviewLabel is not null) text += "\n" + skyPreviewLabel;
         if (_gpu12 is null) text += "\nD3D12 unavailable";
 
         if (_showFrameStats)

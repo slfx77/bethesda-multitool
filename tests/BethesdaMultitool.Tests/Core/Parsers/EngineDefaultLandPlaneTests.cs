@@ -610,7 +610,7 @@ public sealed class EngineDefaultLandPlaneTests
             newVegas["Texture"]);
         Assert.Equal("(0, 0, 1)", newVegas["Normals"]);
         Assert.Equal("(1, 1, 1, 0)", newVegas["Vertex colors"]);
-        Assert.Contains("Approximation: texture tiling", newVegas.Keys);
+        Assert.Equal("16 diffuse repeats per cell at the shipped settings", newVegas["Texture tiling"]);
         Assert.Contains("Approximation: distant LOD", newVegas.Keys);
         Assert.Contains("Open: vertex alpha", newVegas.Keys);
         Assert.DoesNotContain("Approximation: stale LoadedLandData base", newVegas.Keys);
@@ -622,6 +622,7 @@ public sealed class EngineDefaultLandPlaneTests
         var skyrim = EngineDefaultLandPlane.Details(bare, BethesdaGame.Skyrim)
             .ToDictionary(static row => row.Name, static row => row.Value);
         Assert.Equal(@"textures\landscape\Dirt02.dds + textures\landscape\Dirt02_N.dds", skyrim["Texture"]);
+        Assert.Equal("24 diffuse repeats per cell at the shipped settings", skyrim["Texture tiling"]);
         Assert.Contains("Approximation: stale LoadedLandData base", skyrim.Keys);
         var remapped = new CellRecord
         {
@@ -647,12 +648,12 @@ public sealed class EngineDefaultLandPlaneTests
             .ToDictionary(static row => row.Name, static row => row.Value);
         Assert.Equal("the LAND's VCLR", oblivion["Vertex colors"]);
         Assert.Equal(@"textures\landscape\Default.dds + textures\landscape\Default_n.dds", oblivion["Texture"]);
-        Assert.Contains("Approximation: texture tiling", oblivion.Keys);
+        Assert.Equal("16 diffuse repeats per cell at the shipped settings", oblivion["Texture tiling"]);
         Assert.DoesNotContain("Approximation: triangulation", oblivion.Keys);
         var skyrimUnderLand = EngineDefaultLandPlane.Details(underLand, BethesdaGame.Skyrim)
             .ToDictionary(static row => row.Name, static row => row.Value);
         Assert.Equal("the LAND's VCLR", skyrimUnderLand["Vertex colors"]);
-        Assert.Contains("Approximation: texture tiling", skyrimUnderLand.Keys);
+        Assert.Equal("24 diffuse repeats per cell at the shipped settings", skyrimUnderLand["Texture tiling"]);
         Assert.Contains("Approximation: stale LoadedLandData base", skyrimUnderLand.Keys);
         Assert.DoesNotContain("Approximation: triangulation", skyrimUnderLand.Keys);
         Assert.DoesNotContain(EngineDefaultLandPlane.Details(underLand, BethesdaGame.Fallout3),

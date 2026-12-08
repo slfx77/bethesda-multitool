@@ -1,5 +1,7 @@
 using System.Buffers.Binary;
 using System.Text;
+using BethesdaMultitool.Core.Formats.Esm.Parsing;
+using BethesdaMultitool.Core.Formats.Esm.Runtime;
 using BethesdaMultitool.Core.Formats.Tes3;
 using Xunit;
 
@@ -91,6 +93,51 @@ public class Tes3LandVtexTests
         Assert.NotNull(visual);
         Assert.Equal(new uint[256], visual.VtexTextureFormIds);
         Assert.Null(draft.TextureIndices);
+    }
+
+    [Theory]
+    [InlineData(0x20u, false, 0u)]
+    [InlineData(0u, true, 0u)]
+    [InlineData(0x40u, false, 0x00F00000u)]
+    public void DeletedLandscapeTextureUsesTheDefaultAndRetainsTheAuthoredIndex(
+        uint flags, bool hasDele, uint expected)
+    {
+        var file = new List<byte>();
+        AddRecord("TES3", [], 0);
+        var ltex = new List<byte>();
+        AppendSub(ltex, "NAME", "mud"u8.ToArray());
+        AppendSub(ltex, "INTV", new byte[4]);
+        AppendSub(ltex, "DATA", "mud.tga"u8.ToArray());
+        if (hasDele)
+        {
+            AppendSub(ltex, "DELE", new byte[4]);
+        }
+
+        AddRecord("LTEX", ltex.ToArray(), flags);
+        AddRecord("LAND", BuildLandWithSequentialVtex(4), 0);
+        var cell = new List<byte>();
+        var cellData = new byte[12];
+        Grid().CopyTo(cellData, 4);
+        AppendSub(cell, "DATA", cellData);
+        AddRecord("CELL", cell.ToArray(), 0);
+
+        var bytes = file.ToArray();
+        var scan = EsmDescriptorScanner.Scan(bytes).ScanResult;
+        var context = new RecordParserContext(scan, null, new ByteArrayMemoryAccessor(bytes), bytes.Length, null);
+        var records = new Tes3RecordParser(context).ParseAll();
+        var visual = Assert.Single(records.Cells).LandVisualData!;
+        Assert.Equal(1u, visual.TextureIndices![1]);
+        Assert.Equal(expected, visual.VtexTextureFormIds![1]);
+        Assert.Equal("mud.tga", Assert.Single(records.TextureSets).DiffuseTexture);
+
+        void AddRecord(string signature, byte[] payload, uint headerFlags)
+        {
+            file.AddRange(Encoding.ASCII.GetBytes(signature));
+            file.AddRange(BitConverter.GetBytes(payload.Length));
+            file.AddRange(new byte[4]);
+            file.AddRange(BitConverter.GetBytes(headerFlags));
+            file.AddRange(payload);
+        }
     }
 
     private static byte[] Grid()

@@ -89,6 +89,7 @@ internal static class TerrainMeshBuilder
     /// </summary>
     internal static int VertexCountFor(int gridSize, TerrainTriangleTopology topology)
     {
+        if (FalloutLandQuadrantMesh.Applies(gridSize, topology)) return FalloutLandQuadrantMesh.VertexCount;
         return UsesTextureSquares(gridSize, topology)
             ? MorrowindLandSquareMesh.VertexCountFor(gridSize)
             : VertexCountFor(gridSize);
@@ -234,7 +235,8 @@ internal static class TerrainMeshBuilder
         out TerrainCellGrid grid)
     {
         var gridSize = ResolveGridSize(cell);
-        if (!UsesTextureSquares(gridSize, topology))
+        var fallout = FalloutLandQuadrantMesh.Applies(gridSize, topology);
+        if (!fallout && !UsesTextureSquares(gridSize, topology))
         {
             return TryBuildGridVertices(cell, vertices, cache, out grid);
         }
@@ -247,8 +249,16 @@ internal static class TerrainMeshBuilder
                 return false;
             }
 
-            MorrowindLandSquareMesh.ExpandVertices(gridVertices, grid.GridSize, vertices);
-            grid = grid with { TextureSquares = true };
+            if (fallout)
+            {
+                FalloutLandQuadrantMesh.ExpandVertices(gridVertices, vertices);
+                grid = grid with { FalloutQuadrants = true };
+            }
+            else
+            {
+                MorrowindLandSquareMesh.ExpandVertices(gridVertices, grid.GridSize, vertices);
+                grid = grid with { TextureSquares = true };
+            }
             return true;
         }
         finally
@@ -465,21 +475,24 @@ internal static class TerrainMeshBuilder
         // the seam is geometrically watertight. The grouping is load-bearing: the renderer draws one range
         // per run of visible quadrants (LandQuadrants.VisibleIndexRanges), a hidden quadrant being a gap.
         var mid = (n - 1) / 2;
+        var split = FalloutLandQuadrantMesh.Applies(n, topology);
+        var stride = split ? FalloutLandQuadrantMesh.VertexEdge : n;
         var k = 0;
         for (var q = 0; q < 4; q++)
         {
             var iStart = (q & 1) == 0 ? 0 : mid;
             var jStart = (q & 2) == 0 ? 0 : mid;
+            var first = split ? q * FalloutLandQuadrantMesh.VerticesPerQuadrant : jStart * n + iStart;
             for (var j = jStart; j < jStart + mid; j++)
             {
                 for (var i = iStart; i < iStart + mid; i++)
                 {
                     // Quad corners: v00 = (i, j), v10 = (i+1, j), v01 = (i, j+1), v11 = (i+1, j+1).
                     // CCW winding when viewed from +Z (matches CullMode.Back if/when we tighten it).
-                    var v00 = (ushort)(j * n + i);
-                    var v10 = (ushort)(j * n + i + 1);
-                    var v01 = (ushort)((j + 1) * n + i);
-                    var v11 = (ushort)((j + 1) * n + i + 1);
+                    var v00 = (ushort)(first + (j - jStart) * stride + i - iStart);
+                    var v10 = (ushort)(v00 + 1);
+                    var v01 = (ushort)(v00 + stride);
+                    var v11 = (ushort)(v01 + 1);
 
                     if (TerrainSurfaceTopology.UsesSouthwestNortheastDiagonal(topology, i, j))
                     {

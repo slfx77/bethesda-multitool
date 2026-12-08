@@ -1,3 +1,6 @@
+using BethesdaMultitool.Core.Formats.Nif.Decoding;
+using BethesdaMultitool.Core.Formats.Nif.Parser;
+using BethesdaMultitool.Core.Formats.Nif.Rendering.Inspection;
 using BethesdaMultitool.Core.Games;
 
 namespace BethesdaMultitool.Core.Formats.Nif.Rendering.Atmosphere;
@@ -27,15 +30,34 @@ internal static class AuthoredSkyArchitecture
         _ => null
     };
 
+    internal static bool UsesFixedAtmosphereNif(BethesdaGame? game) =>
+        game is BethesdaGame.Oblivion or BethesdaGame.Fallout3 or BethesdaGame.FalloutNewVegas or BethesdaGame.Skyrim;
+
+    // Oblivion.exe 0x53B5D7–0x53B619 selects one root geometry, or exactly slot zero of a node root.
+    // The stream carries no SkyShaderProperty. The engine assigns type 2 to that geometry at 0x4064AE.
+    internal static int? OblivionAtmosphereBlock(byte[] data, NifInfo info)
+    {
+        if (info.Blocks.Count == 0) return null;
+        var last = info.Blocks[^1];
+        var footerOffset = checked(last.DataOffset + last.Size);
+        var roots = NifFooterReader.Read(data, info.IsBigEndian, footerOffset, info.Blocks.Count).Roots;
+        if (roots.Count != 1) return null;
+        var root = info.Blocks[roots[0]];
+        if (!NifSceneGraphWalker.NodeTypes.Contains(root.TypeName)) return root.Index;
+
+        var children = NifSceneGraphBlockReader.ParseNodeChildren(data, root, info.BsVersion, info.BinaryVersion,
+            info.IsBigEndian, info.HasInlineStrings, preserveNullSlots: true);
+        return children is { Count: > 0 } && (uint)children[0] < (uint)info.Blocks.Count ? children[0] : null;
+    }
+
     /// <summary>
-    ///     Atmosphere.nif remains an explicit candidate until a game-specific capture matrix proves
-    ///     the renderer's blend-weight interpretation. Decoding retail geometry alone is not visual
-    ///     parity evidence.
+    ///     Oblivion, Fallout 3, New Vegas and Skyrim load their fixed atmosphere model. Other titles retain their candidate until
+    ///     a capture proves the renderer's blend-weight interpretation. Decoding retail geometry alone is not visual
+    ///     parity evidence. Morrowind's two vertex groups are directly written by its weather manager.
     /// </summary>
     internal static bool ShouldLoadAtmosphereNif(BethesdaGame game, bool? explicitOverride)
     {
-        _ = game; // retained at the policy seam for a future evidence-backed per-game promotion
-        return explicitOverride == true;
+        return UsesFixedAtmosphereNif(game) || (explicitOverride ?? game == BethesdaGame.Morrowind);
     }
 
     /// <summary>

@@ -5,7 +5,9 @@ using BethesdaMultitool.Core;
 using BethesdaMultitool.Core.Diagnostics;
 using BethesdaMultitool.Core.Formats.Ddx;
 using BethesdaMultitool.Core.Formats.Esm.Models.Records.World;
+using BethesdaMultitool.Core.Formats.Nif.Materials;
 using BethesdaMultitool.Core.Formats.Nif.Rendering.Npc;
+using BethesdaMultitool.Core.Games;
 using BethesdaMultitool.Core.Formats.Nif.Rendering.Textures;
 using BethesdaMultitool.Core.WorldData;
 
@@ -51,13 +53,7 @@ internal sealed class LandscapeTexturePalette : IMemoryPressureParticipant, IDis
     private const int PyramidBytes =
         (256 * 256 + 128 * 128 + 64 * 64 + 32 * 32 + 16 * 16 + 8 * 8 + 4 * 4 + 2 * 2 + 1 * 1) * 4;
 
-    /// <summary>
-    ///     Matches TESObjectLAND::InitializeStatics: fLandTextureTilingMult defaults to 2,
-    ///     producing a 0.5 UV step per 256-unit LAND interval, or 8 repeats per cell.
-    ///     <c>internal</c> so the per-cell rasterizer can precompute its tile-space stride
-    ///     and call the <see cref="Sample(uint, float, float, int)" /> tile-fraction overload
-    ///     once per pixel instead of doing the float-modulo in the inner loop.
-    /// </summary>
+    /// <summary>Period used by the legacy tile-fraction helper. Drawn ground uses the loaded game.</summary>
     internal const float WorldUnitsPerTile = 512f;
 
     private static readonly Logger Log = Logger.Instance;
@@ -69,8 +65,8 @@ internal sealed class LandscapeTexturePalette : IMemoryPressureParticipant, IDis
     private ResourceRegistration? _registration;
     private volatile bool _disposed;
 
-    /// <summary>Sentinel used to memoize "tried to load but failed" so we don't retry every pixel.</summary>
-    private static readonly byte[][] s_missSentinel = [];
+    /// <summary>A decoded terrain tile with its optional Starfield material transform or solid albedo.</summary>
+    private sealed record LandTile(byte[][]? Pyramid, StarfieldTerrainUv? Uv = null, uint? Solid = null);
 
     // The engine-default landscape texture is game-keyed: EngineDefaultLandscapeTexture.DiffuseFor(game)
     // reads it from the game's GameProfile (Core/Games/). Shared with the 3D viewer's
@@ -95,10 +91,10 @@ internal sealed class LandscapeTexturePalette : IMemoryPressureParticipant, IDis
     ///     <see cref="ConcurrentDictionary{TKey, TValue}" /> so the per-pixel
     ///     <see cref="Sample" /> path is fully lock-free on a cache hit. With 6 parallel
     ///     workers × millions of samples, a regular Dictionary lock made this the worst
-    ///     bottleneck in the streaming pipeline. Each value is a mip pyramid (see
-    ///     <see cref="MipLevelCount" />); an empty array is the miss sentinel.
+    ///     bottleneck in the streaming pipeline. A tile may carry a mip pyramid (see
+    ///     <see cref="MipLevelCount" />); a null entry is a cached miss.
     /// </summary>
-    private readonly ConcurrentDictionary<uint, byte[][]> _tiles = new();
+    private readonly ConcurrentDictionary<uint, LandTile?> _tiles = new();
 
     private int _engineDefaultLoaded; // 0 = not loaded, 1 = loaded; written via Volatile to publish the tile
     private byte[][]? _engineDefaultTile;
@@ -289,9 +285,24 @@ internal sealed class LandscapeTexturePalette : IMemoryPressureParticipant, IDis
     /// </summary>
     internal (byte R, byte G, byte B)? Sample(uint ltexFormId, float tileFracX, float tileFracY, int mipLevel)
     {
-        var pyramid = TryGetTile(ltexFormId);
-        if (pyramid is null) return null;
-        return SamplePyramid(pyramid, mipLevel, tileFracX, tileFracY);
+        var tile = TryGetTile(ltexFormId);
+        return SampleTile(tile, mipLevel, tileFracX, tileFracY);
+    }
+
+    internal (byte R, byte G, byte B)? SampleStarfieldGround(
+        uint formId, float worldX, float worldY, float unitsPerSample)
+    {
+        var tile = TryGetTile(formId);
+        if (tile?.Uv is not { } uv || uv.Map(worldX, worldY) is not { } sample) return null;
+        var mip = MipLevelForFootprint(unitsPerSample * MathF.Abs(uv.Scale) * TileSize);
+        return SampleTile(tile, mip, sample.X, sample.Y);
+    }
+
+    private static (byte R, byte G, byte B)? SampleTile(LandTile? tile, int mipLevel, float u, float v)
+    {
+        if (tile?.Solid is { } rgba)
+            return ((byte)rgba, (byte)(rgba >> 8), (byte)(rgba >> 16));
+        return tile?.Pyramid is { } pyramid ? SamplePyramid(pyramid, mipLevel, u, v) : null;
     }
 
     /// <summary>
@@ -387,7 +398,7 @@ internal sealed class LandscapeTexturePalette : IMemoryPressureParticipant, IDis
         }
     }
 
-    private byte[][]? TryGetTile(uint ltexFormId)
+    private LandTile? TryGetTile(uint ltexFormId)
     {
         if (_disposed) return null;
         // Fast path: lock-free read on ConcurrentDictionary. After Preload, every parallel
@@ -395,7 +406,7 @@ internal sealed class LandscapeTexturePalette : IMemoryPressureParticipant, IDis
         // the streaming pipeline actually use its 6 worker threads.
         if (_tiles.TryGetValue(ltexFormId, out var cached))
         {
-            return cached.Length == 0 ? null : cached;
+            return cached;
         }
 
         // Slow path: cache miss. Loads run CONCURRENTLY — the readers are memory-mapped with
@@ -403,21 +414,31 @@ internal sealed class LandscapeTexturePalette : IMemoryPressureParticipant, IDis
         // parallel (previously a coarse lock serialized all misses on a false thread-safety
         // premise). A racing duplicate load of the SAME FormID is harmless: GetOrAdd keeps
         // exactly one pyramid and the loser's is dropped.
-        var loaded = LoadTileForLtex(ltexFormId)
-                     // LTEX has no resolvable tile (missing TXST, BSA entry, broken DDX, …).
-                     // Cache the engine-default pyramid under this FormID so subsequent samples
-                     // take the lock-free fast path with a single dictionary lookup instead of
-                     // routing through a separate SampleEngineDefault call on every pixel.
-                     ?? GetEngineDefaultTile();
-        var published = _tiles.GetOrAdd(ltexFormId, loaded ?? s_missSentinel);
-        return published.Length == 0 ? null : published;
+        var tile = LoadTileForLtex(ltexFormId);
+        if (tile is null && _data.Game != BethesdaGame.Starfield && GetEngineDefaultTile() is { } fallback)
+            tile = new LandTile(fallback);
+        return _tiles.GetOrAdd(ltexFormId, tile);
     }
 
-    private byte[][]? LoadTileForLtex(uint ltexFormId)
+    private LandTile? LoadTileForLtex(uint ltexFormId)
     {
         var path = LandscapeTexturePathResolver.ResolveDiffuse(
             ltexFormId, _data.LandTexturesByFormId, _data.TextureSetsByFormId);
-        return path is null ? null : LoadTileFromPath(path);
+        if (path is null) return null;
+        if (_data.Game != BethesdaGame.Starfield)
+            return LoadTileFromPath(path) is { } other ? new LandTile(other) : null;
+
+        _sourceAdmission.EnterReadLock();
+        try
+        {
+            if (_disposed || MaterialTexturePathResolver.ResolveStarfieldTerrain(path, _sources) is not { } material)
+                return null;
+            if (material.Albedo.ReplacementRgba is { } solid)
+                return new LandTile(null, material.Uv, solid);
+            return material.Albedo.TexturePath is { } diffuse && LoadTileFromPathCore(diffuse) is { } pyramid
+                ? new LandTile(pyramid, material.Uv) : null;
+        }
+        finally { _sourceAdmission.ExitReadLock(); }
     }
 
     private byte[][]? LoadTileFromPath(string ddsPath)

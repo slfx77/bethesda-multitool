@@ -90,32 +90,7 @@ internal sealed class TerrainRenderer12 : Abstractions.ITerrainRenderer
 
     public const float DefaultDiffuseUvScale = 1f / 512f;
 
-    /// <summary>
-    ///     Terrain diffuse repeats per exterior cell. 8 reproduces the long-standing 1/512 scale on the
-    ///     4096-unit Fallout/Skyrim grid, which is where that constant came from — but expressed against
-    ///     the cell it makes sense on every game. Starfield's cell is 100 units, so the fixed 1/512 gave
-    ///     it ~0.2 repeats per cell: a ~41x magnified texture that reads as flat colour even when the
-    ///     right image loads.
-    /// </summary>
-    private const float DiffuseTileRepeatsPerCell = 8f;
-
-    /// <summary>
-    ///     Texture-space scale for the active game's cell size (see <see cref="DiffuseTileRepeatsPerCell" />). Morrowind
-    ///     repeats each land texture once per 512-unit texture square, 16 times a cell: its square mesh's UVs run 0 to 1
-    ///     across the square (u = column / 4, v = row / 4, the table built at 0x4ca3c0), and squares start on multiples
-    ///     of 512, so world X and Y over 512 give the same coordinates.
-    /// </summary>
-    private float DiffuseUvScale
-    {
-        get
-        {
-            var cellSize = _textureResolver.CellWorldSize;
-            var repeatsPerCell = _triangleTopology == TerrainTriangleTopology.MorrowindTextureSquares
-                ? MorrowindLandTexturing.SquaresPerEdge
-                : DiffuseTileRepeatsPerCell;
-            return cellSize > 0f ? repeatsPerCell / cellSize : DefaultDiffuseUvScale;
-        }
-    }
+    private float DiffuseUvScale => _textureResolver.DiffuseUvScale;
 
     private static readonly Comparison<VisibleCell> ByDistanceAscending =
         (a, b) => a.DistSq.CompareTo(b.DistSq);
@@ -907,22 +882,6 @@ internal sealed class TerrainRenderer12 : Abstractions.ITerrainRenderer
                 continue; // nothing of this LAND is drawn, so nothing of it reflects (Inferred)
             }
 
-            if (!_ringBuffer.TryAllocate(
-                    _recorder.FrameIndex, PerDrawByteSize, out var perDrawAlloc, GpuRingBuffer12.CbAlignment))
-            {
-                break; // partial mirror beats none; the main pass is unaffected
-            }
-            var textureIndices = entry.TextureIndices;
-            unsafe
-            {
-                textureIndices.NormalDecodeMetadata[0] =
-                    TerrainDrawBindings12.BuildNormalBc5Mask(entry.NormalTextureEntries);
-                textureIndices.NormalDecodeMetadata[1] =
-                    TerrainDrawBindings12.BuildNormalBc5SignedMask(entry.NormalTextureEntries);
-                *(TerrainTextureIndices*)perDrawAlloc.CpuPtr = textureIndices;
-            }
-            cmd.SetGraphicsRootConstantBufferView(GpuRootSignature12.Slots.PerDrawCbv, perDrawAlloc.GpuAddress);
-
             // Mirror PSOs are built alongside their colour twins, so a cell that has been drawn in
             // colour already has one; EnsureBlendPipelines covers the case where the mirror pass
             // reaches a cell first (a reflection can see terrain the camera cannot).
@@ -937,7 +896,7 @@ internal sealed class TerrainRenderer12 : Abstractions.ITerrainRenderer
             cmd.IASetVertexBuffers(0, entry.VertexView());
             cmd.IASetVertexBuffers(1, entry.BlendWeightView());
             TerrainDrawBindings12.BindCellGrid(cmd, entry);
-            DrawVisibleQuadrants(cmd, entry);
+            if (!DrawTexturedCell(cmd, entry)) break;
             drawn++;
         }
 
@@ -1327,7 +1286,13 @@ internal sealed class TerrainRenderer12 : Abstractions.ITerrainRenderer
             TerrainDrawBindings12.BindCellGrid(cmd, entry);
 
             var cellDrawStarted = StartTiming();
-            DrawCell(cmd, entry);
+            if (colorPass)
+                DrawCell(cmd, entry);
+            else
+            {
+                DrawVisibleQuadrants(cmd, entry);
+                LastStats.TerrainQuadrantDraws++;
+            }
             LastStats.QuadrantDrawMilliseconds += ElapsedMilliseconds(cellDrawStarted);
             drawn++;
         }
@@ -1365,31 +1330,44 @@ internal sealed class TerrainRenderer12 : Abstractions.ITerrainRenderer
     /// </summary>
     private void DrawCell(ID3D12GraphicsCommandList cmd, CachedCellMesh12 entry)
     {
-        // Soft-fail rather than throw: if the shared ring slot is full, skip this cell's draw and
-        // present what fit instead of abandoning the frame. Terrain is drawn first and bounded by
-        // the cylinder radius, so this rarely bites, but it keeps the frame from blanking.
-        if (!_ringBuffer.TryAllocate(_recorder.FrameIndex, PerDrawByteSize, out var perDrawAlloc, GpuRingBuffer12.CbAlignment))
-        {
-            LastStats.TerrainDrawsTruncated++; // surfaced on the HUD: a skip here reads as a missing cell
-            return;
-        }
-        var textureIndices = entry.TextureIndices;
-        unsafe
-        {
-            // Entry metadata is deliberately read at draw time. Cold normal-map misses initially
-            // expose the RGB flat placeholder (decode mode None); an asynchronously promoted Xbox
-            // ATI2/BC5 texture changes the same stable Entry to Bc5ReconstructZ without rebuilding
-            // this cell or changing its bindless index.
-            textureIndices.NormalDecodeMetadata[0] =
-                TerrainDrawBindings12.BuildNormalBc5Mask(entry.NormalTextureEntries);
-            textureIndices.NormalDecodeMetadata[1] =
-                TerrainDrawBindings12.BuildNormalBc5SignedMask(entry.NormalTextureEntries);
-            *(TerrainTextureIndices*)perDrawAlloc.CpuPtr = textureIndices;
-        }
-        cmd.SetGraphicsRootConstantBufferView(GpuRootSignature12.Slots.PerDrawCbv, perDrawAlloc.GpuAddress);
+        if (DrawTexturedCell(cmd, entry))
+            LastStats.TerrainQuadrantDraws++; // completion statistic is per visible cell
+        else
+            LastStats.TerrainDrawsTruncated++;
+    }
 
-        DrawVisibleQuadrants(cmd, entry);
-        LastStats.TerrainQuadrantDraws++;  // stat name kept; now = one draw per cell
+    private bool DrawTexturedCell(ID3D12GraphicsCommandList cmd, CachedCellMesh12 entry) =>
+        DrawMaterials(cmd, _ringBuffer, _recorder.FrameIndex, _indexCount, entry.HiddenQuadrants, entry.Materials);
+
+    internal static unsafe bool DrawMaterials(ID3D12GraphicsCommandList cmd, GpuRingBuffer12 ring,
+        int frameIndex, int indexCount, byte hiddenQuadrants, TerrainMaterial12[] materials)
+    {
+        // Reserve every binding up front so a full ring cannot leave half a cell in the frame.
+        var size = (uint)(materials.Length - 1) * GpuRingBuffer12.CbAlignment + PerDrawByteSize;
+        if (!ring.TryAllocate(frameIndex, size, out var perDrawAlloc, GpuRingBuffer12.CbAlignment))
+            return false;
+
+        for (var binding = 0; binding < materials.Length; binding++)
+        {
+            if (materials.Length == 4 && LandQuadrants.IsHidden(hiddenQuadrants, binding)) continue;
+            var material = materials[binding];
+            var textureIndices = material.Indices;
+            // Cold ATI2/BC5 entries can change decode mode while their bindless indices stay stable.
+            textureIndices.NormalDecodeMetadata[0] = TerrainDrawBindings12.BuildNormalBc5Mask(material.NormalTextureEntries);
+            textureIndices.NormalDecodeMetadata[1] = TerrainDrawBindings12.BuildNormalBc5SignedMask(material.NormalTextureEntries);
+            var offset = (uint)binding * GpuRingBuffer12.CbAlignment;
+            *(TerrainTextureIndices*)((byte*)perDrawAlloc.CpuPtr + offset) = textureIndices;
+            cmd.SetGraphicsRootConstantBufferView(GpuRootSignature12.Slots.PerDrawCbv, perDrawAlloc.GpuAddress + offset);
+
+            if (materials.Length == 1)
+                DrawVisibleQuadrants(cmd, indexCount, hiddenQuadrants);
+            else
+            {
+                var count = (uint)(indexCount / 4);
+                cmd.DrawIndexedInstanced(count, 1, (uint)binding * count, 0, 0);
+            }
+        }
+        return true;
     }
 
     /// <summary>
@@ -1398,10 +1376,13 @@ internal sealed class TerrainRenderer12 : Abstractions.ITerrainRenderer
     ///     (<see cref="CachedCellMesh12.HiddenQuadrants" />) is a gap in the drawn ranges, as the engine culls
     ///     that quad's node: one call for a cell with nothing hidden, at most two otherwise.
     /// </summary>
-    private void DrawVisibleQuadrants(ID3D12GraphicsCommandList cmd, CachedCellMesh12 entry)
+    private void DrawVisibleQuadrants(ID3D12GraphicsCommandList cmd, CachedCellMesh12 entry) =>
+        DrawVisibleQuadrants(cmd, _indexCount, entry.HiddenQuadrants);
+
+    private static void DrawVisibleQuadrants(ID3D12GraphicsCommandList cmd, int indexCount, byte hiddenQuadrants)
     {
         var ranges = LandQuadrants.VisibleIndexRanges(
-            entry.HiddenQuadrants, _indexCount, out var first, out var second);
+            hiddenQuadrants, indexCount, out var first, out var second);
         if (ranges > 0)
         {
             cmd.DrawIndexedInstanced((uint)first.Count, 1, (uint)first.Start, 0, 0);
@@ -1849,8 +1830,7 @@ internal sealed class TerrainRenderer12 : Abstractions.ITerrainRenderer
                 MemoryMarshal.AsBytes<ushort>(cpu.BlendWeights!),
                 debugTag: null, retainAllocation: retain));
 
-            var textureIndices = TerrainDrawBindings12.ResolveSlotTextureIndices(
-                _textureResolver, cpu.TextureSet, out var diffuseTextureEntries, out var normalTextureEntries);
+            var materials = TerrainDrawBindings12.ResolveMaterials(_textureResolver, cpu.TextureSet);
 
             var entry = new CachedCellMesh12
             {
@@ -1858,9 +1838,7 @@ internal sealed class TerrainRenderer12 : Abstractions.ITerrainRenderer
                 Grid = cpu.Grid,
                 HeightBounds = cpu.HeightBounds,
                 BlendQuadCount = cpu.BlendQuadCount,
-                TextureIndices = textureIndices,
-                DiffuseTextureEntries = diffuseTextureEntries,
-                NormalTextureEntries = normalTextureEntries,
+                Materials = materials,
                 HiddenQuadrants = cpu.HiddenQuadrants,
             };
             _meshCache.Complete(candidate, entry);
@@ -1951,8 +1929,7 @@ internal sealed class TerrainRenderer12 : Abstractions.ITerrainRenderer
                 MemoryMarshal.AsBytes<ushort>(_blendWeightScratch.AsSpan(0, blendUshorts)),
                 debugTag: null, retainAllocation: retain));
 
-            var textureIndices = TerrainDrawBindings12.ResolveSlotTextureIndices(
-                _textureResolver, textureSet, out var diffuseTextureEntries, out var normalTextureEntries);
+            var materials = TerrainDrawBindings12.ResolveMaterials(_textureResolver, textureSet);
             var heightBounds = TerrainCellHeightBounds.FromVertices(_vertexScratch);
 
             var entry = new CachedCellMesh12
@@ -1961,9 +1938,7 @@ internal sealed class TerrainRenderer12 : Abstractions.ITerrainRenderer
                 Grid = grid,
                 HeightBounds = heightBounds,
                 BlendQuadCount = blendQuadCount,
-                TextureIndices = textureIndices,
-                DiffuseTextureEntries = diffuseTextureEntries,
-                NormalTextureEntries = normalTextureEntries,
+                Materials = materials,
                 HiddenQuadrants = cell.HiddenLandQuadrants,
             };
             _meshCache.Complete(candidate, entry);

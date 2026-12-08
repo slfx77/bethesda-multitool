@@ -482,7 +482,7 @@ public sealed class GpuTonemapSettingsTests
             Assert.Equal(expectedSun, GpuTonemapSettings.ResolveSceneSunlightScale(
                 settings, BethesdaGame.Fallout4, true, true), 6);
             Assert.NotEqual(4.5f, sun);
-            Assert.Equal(new SceneSkyColorTransform(expectedSky, 0f),
+            Assert.Equal(new SceneSkyColorTransform(expectedSky, 0f, expectedSky),
                 GpuTonemapSettings.ResolveSceneSkyColorTransform(settings, BethesdaGame.Fallout4, true, false));
 
             // Fallout 4 grass draws through the shared reference path, lit by the sun term above, and reads no grass
@@ -499,14 +499,19 @@ public sealed class GpuTonemapSettingsTests
         Assert.Equal(1.5166f, formerSun, 4);
         Assert.NotEqual(2.5f, formerSun);
 
-        // Review PB-02 (SA-10): an IMGS picked whole with an authored SkyScale of 0 (19 of Fallout4.esm's 292 HNAM
-        // IMGS) draws the sky at 1. Near miss: the plain encoded multiplier's 0, a black sky.
+        // The Fallout 4 shader leaves RGB unchanged at zero and below.
         var zeroSky = engine with { SkyScale = 0f };
         var zeroTransform = GpuTonemapSettings.ResolveSceneSkyColorTransform(
             zeroSky, BethesdaGame.Fallout4, true, false);
         Assert.Equal(new SceneSkyColorTransform(1f, 0f), zeroTransform);
         Assert.NotEqual(new SceneSkyColorTransform(0f, 0f), zeroTransform);
-        Assert.Equal(0.25f, GpuTonemapSettings.SubstituteFallout4ZeroSkyScale(0.25f));
+        var negative = GpuTonemapSettings.ResolveSceneSkyColorTransform(
+            engine with { SkyScale = -2f }, BethesdaGame.Fallout4, true, false);
+        Assert.Equal(SceneSkyColorTransform.Identity, negative);
+        var dim = GpuTonemapSettings.ResolveSceneSkyColorTransform(
+            engine with { SkyScale = 0.25f }, BethesdaGame.Fallout4, true, false);
+        Assert.Equal(0.53252f, dim.Scale, 5);
+        Assert.Equal(dim.Scale, dim.CloudScale);
 
         var fallout76 = GpuTonemapSettings.ModernNeutralDefaults(ImageSpaceModernFamily.Fallout4) with
         {
@@ -862,7 +867,7 @@ public sealed class GpuTonemapSettingsTests
         Assert.Equal(5f, settings.AutoExposureMax);
         Assert.Equal(1f, settings.AutoExposureMin);
         Assert.Equal(1f, settings.SunlightScale);
-        Assert.Equal(1f, settings.SkyScale); // SA-10: not the record's 0
+        Assert.Equal(0f, settings.SkyScale);
         Assert.Equal(0.18f, settings.MiddleGray);
         Assert.Equal(1f, settings.Saturation);
         Assert.Equal(1f, settings.Brightness);

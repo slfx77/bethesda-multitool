@@ -20,7 +20,8 @@ public sealed class WeatherImageSpaceEvaluatorTests
             0x100, 0xDEADBEEF);
         var baseSettings = GpuTonemapSettings.EngineExteriorDefaults with { EyeAdaptSpeed = 10f };
 
-        var result = WeatherImageSpaceEvaluator.Evaluate(baseSettings, 2f, Timing, weather, null, 1f,
+        var result = WeatherImageSpaceEvaluator.Evaluate(BethesdaGame.FalloutNewVegas,
+            baseSettings, 2f, Timing, weather, null, 1f,
             new Dictionary<uint, ImageSpaceModifierRecord> { [modifier.FormId] = modifier });
 
         // Independent recovered oracle: 10 * (1 * 2) + (1 * 3) = 23.
@@ -59,7 +60,8 @@ public sealed class WeatherImageSpaceEvaluatorTests
             Brightness = 0.75f
         };
 
-        var result = WeatherImageSpaceEvaluator.Evaluate(basis, 2f, Timing, weather, null, 1f,
+        var result = WeatherImageSpaceEvaluator.Evaluate(BethesdaGame.FalloutNewVegas,
+            basis, 2f, Timing, weather, null, 1f,
             new Dictionary<uint, ImageSpaceModifierRecord> { [modifier.FormId] = modifier });
 
         Assert.Equal(0.6f, result.Settings.ContrastAvgLum, 6); // .25*2 + .1
@@ -92,7 +94,8 @@ public sealed class WeatherImageSpaceEvaluatorTests
             BrightClamp = 0.5f
         };
 
-        var result = WeatherImageSpaceEvaluator.Evaluate(basis, 2f, Timing, weather, null, 1f,
+        var result = WeatherImageSpaceEvaluator.Evaluate(BethesdaGame.FalloutNewVegas,
+            basis, 2f, Timing, weather, null, 1f,
             new Dictionary<uint, ImageSpaceModifierRecord> { [modifier.FormId] = modifier });
 
         Assert.Equal(3f, result.Settings.EmissiveMult, 6); // 1*2 + 1
@@ -108,12 +111,30 @@ public sealed class WeatherImageSpaceEvaluatorTests
         var weather = Weather(0x200, 0x100, 0x100, 0x100, 0x100, 0x100, 0);
         var basis = GpuTonemapSettings.EngineExteriorDefaults with { SunlightScale = 1.1f };
 
-        var result = WeatherImageSpaceEvaluator.Evaluate(basis, 12f, Timing, weather, null, 1f,
+        var result = WeatherImageSpaceEvaluator.Evaluate(BethesdaGame.FalloutNewVegas,
+            basis, 12f, Timing, weather, null, 1f,
             new Dictionary<uint, ImageSpaceModifierRecord> { [modifier.FormId] = modifier });
 
         // Retail Wasteland contract: NVDefaultExterior 1.1 * NVWastelandIS 1.1 = 1.21.
         Assert.Equal(1.21f, result.Settings.SunlightScale, 6);
         Assert.Contains("scene(sun=1.21[1.1+0]", result.Telemetry, StringComparison.Ordinal);
+    }
+
+    [Theory]
+    [InlineData(BethesdaGame.Fallout3, 5.75f, true)]
+    [InlineData(BethesdaGame.FalloutNewVegas, 5.75f, true)]
+    [InlineData(BethesdaGame.Fallout3, 20.25f, false)]
+    [InlineData(BethesdaGame.FalloutNewVegas, 20.25f, false)]
+    public void ClassicImadWindowsIncludeTheHalfHourBeyondTheClimate(BethesdaGame game, float hour, bool rising)
+    {
+        var weather = Weather(1, 10, 11, 12, 13, 14, 15);
+        var result = WeatherImageSpaceEvaluator.Evaluate(game, GpuTonemapSettings.EngineExteriorDefaults,
+            hour, Timing, weather, null, 1f, new Dictionary<uint, ImageSpaceModifierRecord>());
+
+        var twilight = rising ? WeatherImageSpaceBand.Sunrise : WeatherImageSpaceBand.Sunset;
+        Assert.Equal(2, result.Contributions.Count);
+        Assert.Equal(0.2f, Assert.Single(result.Contributions, c => c.Band == twilight).Weight, 6);
+        Assert.Equal(0.8f, Assert.Single(result.Contributions, c => c.Band == WeatherImageSpaceBand.Night).Weight, 6);
     }
 
     [Fact]
@@ -122,35 +143,41 @@ public sealed class WeatherImageSpaceEvaluatorTests
         var current = Weather(1, 10, 11, 12, 13, 14, 15);
         var outgoing = Weather(2, 20, 21, 22, 23, 24, 25);
 
-        // 06:30 is halfway from Night to the 07:00 Sunrise peak. Current/outgoing = 0.6/0.4.
-        var result = WeatherImageSpaceEvaluator.Evaluate(GpuTonemapSettings.EngineExteriorDefaults,
+        // At 06:30 the 05:30–06:45 ramp is 80% sunrise. The current/outgoing weights are 0.6/0.4.
+        var result = WeatherImageSpaceEvaluator.Evaluate(BethesdaGame.FalloutNewVegas,
+            GpuTonemapSettings.EngineExteriorDefaults,
             6.5f, Timing, current, outgoing, 0.6f, new Dictionary<uint, ImageSpaceModifierRecord>());
 
         Assert.Equal(4, result.Contributions.Count);
         Assert.Equal(1f, result.Contributions.Sum(c => c.Weight), 6);
         Assert.Contains(result.Contributions, c => c.WeatherFormId == 1 && c.Band == WeatherImageSpaceBand.Sunrise
-                                                                        && Math.Abs(c.Weight - 0.3f) < 1e-6f);
+                                                                        && Math.Abs(c.Weight - 0.48f) < 1e-6f);
         Assert.Contains(result.Contributions, c => c.WeatherFormId == 1 && c.Band == WeatherImageSpaceBand.Night
-                                                                        && Math.Abs(c.Weight - 0.3f) < 1e-6f);
+                                                                        && Math.Abs(c.Weight - 0.12f) < 1e-6f);
         Assert.Contains(result.Contributions, c => c.WeatherFormId == 2 && c.Band == WeatherImageSpaceBand.Sunrise
-                                                                        && Math.Abs(c.Weight - 0.2f) < 1e-6f);
+                                                                        && Math.Abs(c.Weight - 0.32f) < 1e-6f);
         Assert.Contains(result.Contributions, c => c.WeatherFormId == 2 && c.Band == WeatherImageSpaceBand.Night
-                                                                        && Math.Abs(c.Weight - 0.2f) < 1e-6f);
+                                                                        && Math.Abs(c.Weight - 0.08f) < 1e-6f);
     }
 
     [Fact]
     public void DayPeaksAtNoon_HighNoonOccupiesShoulders_AndMidnightNeverIsSelected()
     {
         var weather = Weather(1, 10, 11, 12, 13, 14, 15);
-        var noon = WeatherImageSpaceEvaluator.Evaluate(GpuTonemapSettings.EngineExteriorDefaults,
+        var noon = WeatherImageSpaceEvaluator.Evaluate(BethesdaGame.FalloutNewVegas,
+            GpuTonemapSettings.EngineExteriorDefaults,
             12f, Timing, weather, null, 1f, new Dictionary<uint, ImageSpaceModifierRecord>());
-        var morningShoulder = WeatherImageSpaceEvaluator.Evaluate(GpuTonemapSettings.EngineExteriorDefaults,
+        var morningShoulder = WeatherImageSpaceEvaluator.Evaluate(BethesdaGame.FalloutNewVegas,
+            GpuTonemapSettings.EngineExteriorDefaults,
             10f, Timing, weather, null, 1f, new Dictionary<uint, ImageSpaceModifierRecord>());
-        var afternoonShoulder = WeatherImageSpaceEvaluator.Evaluate(GpuTonemapSettings.EngineExteriorDefaults,
+        var afternoonShoulder = WeatherImageSpaceEvaluator.Evaluate(BethesdaGame.FalloutNewVegas,
+            GpuTonemapSettings.EngineExteriorDefaults,
             15f, Timing, weather, null, 1f, new Dictionary<uint, ImageSpaceModifierRecord>());
-        var sunsetBegin = WeatherImageSpaceEvaluator.Evaluate(GpuTonemapSettings.EngineExteriorDefaults,
+        var sunsetBegin = WeatherImageSpaceEvaluator.Evaluate(BethesdaGame.FalloutNewVegas,
+            GpuTonemapSettings.EngineExteriorDefaults,
             18f, Timing, weather, null, 1f, new Dictionary<uint, ImageSpaceModifierRecord>());
-        var midnight = WeatherImageSpaceEvaluator.Evaluate(GpuTonemapSettings.EngineExteriorDefaults,
+        var midnight = WeatherImageSpaceEvaluator.Evaluate(BethesdaGame.FalloutNewVegas,
+            GpuTonemapSettings.EngineExteriorDefaults,
             0f, Timing, weather, null, 1f, new Dictionary<uint, ImageSpaceModifierRecord>());
 
         Assert.Single(noon.Contributions);
@@ -183,7 +210,8 @@ public sealed class WeatherImageSpaceEvaluatorTests
             ImageSpaceModifiers = new WeatherTimeBands<uint>(10, 11, 12, 13)
         };
 
-        var shoulder = WeatherImageSpaceEvaluator.Evaluate(GpuTonemapSettings.EngineExteriorDefaults,
+        var shoulder = WeatherImageSpaceEvaluator.Evaluate(BethesdaGame.FalloutNewVegas,
+            GpuTonemapSettings.EngineExteriorDefaults,
             10f, Timing, weather, null, 1f, new Dictionary<uint, ImageSpaceModifierRecord>());
 
         Assert.Equal(2, shoulder.Contributions.Count);
@@ -204,7 +232,8 @@ public sealed class WeatherImageSpaceEvaluatorTests
         var weather = Weather(1, 0x100, 0x100, 0x100, 0x100, 0x100, 0);
         var baseSettings = GpuTonemapSettings.EngineExteriorDefaults with { BrightScale = 2f };
 
-        var result = WeatherImageSpaceEvaluator.Evaluate(baseSettings, 2f, Timing, weather, null, 1f,
+        var result = WeatherImageSpaceEvaluator.Evaluate(BethesdaGame.FalloutNewVegas,
+            baseSettings, 2f, Timing, weather, null, 1f,
             new Dictionary<uint, ImageSpaceModifierRecord> { [0x100] = modifier },
             1f);
 
@@ -237,7 +266,8 @@ public sealed class WeatherImageSpaceEvaluatorTests
             TintAmount = 0.5f
         };
 
-        var result = WeatherImageSpaceEvaluator.Evaluate(baseSettings, 2f, Timing, weather, null, 1f,
+        var result = WeatherImageSpaceEvaluator.Evaluate(BethesdaGame.FalloutNewVegas,
+            baseSettings, 2f, Timing, weather, null, 1f,
             new Dictionary<uint, ImageSpaceModifierRecord> { [0x100] = modifier });
 
         Assert.Equal(2f, result.Settings.BrightScale, 6);
@@ -262,7 +292,8 @@ public sealed class WeatherImageSpaceEvaluatorTests
         var weather = Weather(1, 0x100, 0x100, 0x100, 0x100, 0x100, 0);
         var baseSettings = GpuTonemapSettings.EngineExteriorDefaults with { BrightScale = 2f };
 
-        var result = WeatherImageSpaceEvaluator.Evaluate(baseSettings, 2f, Timing, weather, null, 1f,
+        var result = WeatherImageSpaceEvaluator.Evaluate(BethesdaGame.FalloutNewVegas,
+            baseSettings, 2f, Timing, weather, null, 1f,
             new Dictionary<uint, ImageSpaceModifierRecord> { [0x100] = modifier });
 
         // Both authored curves are independent of time: 2*3+4 = 10.
@@ -281,7 +312,8 @@ public sealed class WeatherImageSpaceEvaluatorTests
         var weather = Weather(1, 0x100, 0x100, 0x100, 0x100, 0x100, 0);
         var baseSettings = GpuTonemapSettings.EngineExteriorDefaults with { BrightScale = 2f };
 
-        var result = WeatherImageSpaceEvaluator.Evaluate(baseSettings, 2f, Timing, weather, null, 1f,
+        var result = WeatherImageSpaceEvaluator.Evaluate(BethesdaGame.FalloutNewVegas,
+            baseSettings, 2f, Timing, weather, null, 1f,
             new Dictionary<uint, ImageSpaceModifierRecord> { [0x100] = modifier });
 
         // Multiply is provably 3 at every time; the varying add curve contributes neutral zero.
@@ -308,7 +340,8 @@ public sealed class WeatherImageSpaceEvaluatorTests
             TintR = 0f, TintG = 0f, TintB = 1f, TintAmount = 0.25f
         };
 
-        var result = WeatherImageSpaceEvaluator.Evaluate(settings, 2f, Timing, weather, null, 1f,
+        var result = WeatherImageSpaceEvaluator.Evaluate(BethesdaGame.FalloutNewVegas,
+            settings, 2f, Timing, weather, null, 1f,
             new Dictionary<uint, ImageSpaceModifierRecord> { [0x100] = modifier });
 
         // Independent premultiplied oracle: ((red*.5) + (blue*.25)) / .75.
@@ -331,7 +364,8 @@ public sealed class WeatherImageSpaceEvaluatorTests
             TintR = 0f, TintG = 0f, TintB = 1f, TintAmount = 0.25f
         };
 
-        var result = WeatherImageSpaceEvaluator.Evaluate(settings, 2f, Timing, weather, null, 1f,
+        var result = WeatherImageSpaceEvaluator.Evaluate(BethesdaGame.FalloutNewVegas,
+            settings, 2f, Timing, weather, null, 1f,
             new Dictionary<uint, ImageSpaceModifierRecord> { [0x100] = modifier });
 
         // Independent manager oracle: (base.rgb*.25 + weather.rgb*.5) / .75; alpha=max(.25,.5).
@@ -359,10 +393,11 @@ public sealed class WeatherImageSpaceEvaluatorTests
             TintR = 0f, TintG = 0f, TintB = 1f, TintAmount = 0.25f
         };
 
-        // At 06:30 Sunrise and Night each have weight 0.5. ApplyWeather first accumulates raw
+        // At 06:07:30 Sunrise and Night each have weight 0.5. ApplyWeather first accumulates raw
         // weather RGBA=(.5,.5,0,.625), then the manager premultiplies that aggregate once:
         // weather=(.3125,.3125,0), base=(0,0,.25), denominator=.875.
-        var result = WeatherImageSpaceEvaluator.Evaluate(settings, 6.5f, Timing, weather, null, 1f,
+        var result = WeatherImageSpaceEvaluator.Evaluate(BethesdaGame.FalloutNewVegas,
+            settings, 6.125f, Timing, weather, null, 1f,
             new Dictionary<uint, ImageSpaceModifierRecord>
             {
                 [sunrise.FormId] = sunrise,
@@ -570,11 +605,7 @@ public sealed class WeatherImageSpaceEvaluatorTests
 
     /// <summary>
     ///     FO4-NIGHT C9: TESWeather::GetImageSpace falls back to DefaultImageSpace 0x167 when a band's IMSP is 0 or
-    ///     names no held record. Design review DR-02 and review PB-02: 0x167 authors SkyScale 0, so the fallback draws
-    ///     SkyScale 1 (SA-10; near miss 0, a black sky), as for TCommonwealthMarshOvercast, whose eight bands are all 0.
-    ///     Near misses: no 0x167 held gives the base settings, and Skyrim ignores 0x167. An authored reference to 0x167,
-    ///     or to any other IMGS authoring SkyScale 0 (IS_CW_ClearNIGHT 0x2330D), also draws 1 (near miss 0), and it
-    ///     blends as 1 with a neighboring band (near miss 0.5 x the neighbor).
+    ///     names no held record. A zero enters the weather blend with its authored value.
     /// </summary>
     [Fact]
     public void ModernSchedule_Fallout4MissingBandUsesDefaultImageSpace()
@@ -592,7 +623,7 @@ public sealed class WeatherImageSpaceEvaluatorTests
         Assert.Equal(0x167u, contribution.ModifierFormId);
         Assert.Equal(2f, fallback.Settings.EyeAdaptSpeed);
         Assert.Equal(5f, fallback.Settings.AutoExposureMax);
-        Assert.Equal(1f, fallback.Settings.SkyScale);
+        Assert.Equal(0f, fallback.Settings.SkyScale);
         Assert.Equal(0f, spaces[0x167].ModernHdr!.SkyScale);
 
         var unresolved = WeatherImageSpaceEvaluator.EvaluateModern(
@@ -616,33 +647,30 @@ public sealed class WeatherImageSpaceEvaluatorTests
             var evaluation = WeatherImageSpaceEvaluator.EvaluateModern(
                 basis, hour, timing, marshOvercast, null, 1f, spaces, BethesdaGame.Fallout4);
             Assert.All(evaluation.Contributions, static c => Assert.Equal(0x167u, c.ModifierFormId));
-            Assert.Equal(1f, evaluation.Settings.SkyScale, 6);
-            Assert.NotEqual(0f, evaluation.Settings.SkyScale);
+            Assert.Equal(0f, evaluation.Settings.SkyScale, 6);
         }
 
         var authored = WeatherImageSpaceEvaluator.EvaluateModern(
             basis, 1f, timing, EightBandWeather(10, 11, 12, 0x167), null, 1f, spaces, BethesdaGame.Fallout4);
         Assert.Equal(0x167u, Assert.Single(authored.Contributions).ModifierFormId);
-        Assert.Equal(1f, authored.Settings.SkyScale);
-        Assert.NotEqual(0f, authored.Settings.SkyScale);
+        Assert.Equal(0f, authored.Settings.SkyScale);
 
-        // Review PB-02: an exterior-capable IMGS authoring SkyScale 0, not the fallback, draws 1 too.
+        // An explicitly referenced night IMGS also carries zero into the blend.
         var clearNight = ModernSpace(0x2330D, 3f);
         spaces[0x2330D] = clearNight with { ModernHdr = clearNight.ModernHdr! with { SkyScale = 0f } };
         var authoredNight = WeatherImageSpaceEvaluator.EvaluateModern(
             basis, 1f, timing, EightBandWeather(10, 11, 12, 0x2330D), null, 1f, spaces, BethesdaGame.Fallout4);
         Assert.Equal(0x2330Du, Assert.Single(authoredNight.Contributions).ModifierFormId);
-        Assert.Equal(1f, authoredNight.Settings.SkyScale);
+        Assert.Equal(0f, authoredNight.Settings.SkyScale);
         Assert.Equal(3f, authoredNight.Settings.EyeAdaptSpeed);
 
         // A weather transition at night, half and half with an outgoing weather whose Night band is 0x10 (SkyScale
-        // 16): (1 + 16) / 2, not (0 + 16) / 2.
+        // 16) gives a raw scale of 8.
         var transition = WeatherImageSpaceEvaluator.EvaluateModern(
             basis, 1f, timing, EightBandWeather(10, 11, 12, 0x2330D), EightBandWeather(10, 11, 12, 0x10,
                 formId: 0x201), 0.5f, spaces, BethesdaGame.Fallout4);
         Assert.Equal(2, transition.Contributions.Count);
-        Assert.Equal(8.5f, transition.Settings.SkyScale, 4);
-        Assert.NotEqual(8f, transition.Settings.SkyScale, 4);
+        Assert.Equal(8f, transition.Settings.SkyScale, 4);
 
         // Skyrim keeps the authored 0 (its SkyScale is an additive bias).
         var skyrimAuthored = WeatherImageSpaceEvaluator.EvaluateModern(

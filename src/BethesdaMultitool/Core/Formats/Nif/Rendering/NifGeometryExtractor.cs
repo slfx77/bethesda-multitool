@@ -428,7 +428,7 @@ internal static class NifGeometryExtractor
         // authored window reflections). Null for the overwhelmingly common NIF with no effects —
         // the resolver pre-scans block types before doing any work.
         var textureEffectEnvMaps = NifTextureEffectEnvironmentPolicy.ResolveShapeEnvironmentMaps(
-            data, nif, nodeChildren, shapeDataMap.Keys);
+            data, nif, nodeChildren, shapeDataMap.Keys, nodeTransforms);
 
         var bodySkinSources = NifOblivionBodySkinSourceReader.Create(data, nif);
         var ordinarySources = NifOblivionOrdinarySourceReader.Create(data, nif);
@@ -474,6 +474,7 @@ internal static class NifGeometryExtractor
             var classicEnvironmentMapScale = 0f;
             var classicEnvironmentMapUsesWindowReflection = false;
             var classicEnvironmentMapIsSphereMap = false;
+            Quaternion? morrowindSphereRotation = null;
             string? classicParallaxHeightMapPath = null;
             var isDoubleSided = false;
             var hasAlphaBlend = false;
@@ -708,13 +709,24 @@ internal static class NifGeometryExtractor
                 NifBlockParsers.ReadAlphaProperty(data, nif, propRefs, out hasAlphaBlend, out hasAlphaTest,
                     out alphaTestThreshold, out alphaTestFunction, out srcBlendMode, out dstBlendMode);
 
-                // Effect shaders are blended by the engine. When the shape carries no explicit
-                // NiAlphaProperty, default to alpha blending so the effect reads as a translucent glow
-                // rather than an opaque "gem" (keeps the SRC_ALPHA / INV_SRC_ALPHA defaults — additive
-                // glows that DO ship a NiAlphaProperty keep their authored ONE dst-blend above).
-                if (isEffectShader && !hasAlphaBlend && !hasAlphaTest)
+                if (isEffectShader && !hasAlphaBlend)
                 {
-                    hasAlphaBlend = true;
+                    if (nif is { BsVersion: 83 or 100, UserVersion: 12, IsBigEndian: false } &&
+                        shaderMetadata!.EffectBaseColor is { } effectColor)
+                    {
+                        // Skyrim's ordinary batch allows blending when the effective property alpha is below one.
+                        // For an unfaded static reference this is the effect material's BaseColor.A.
+                        if (effectColor.A < 1f)
+                        {
+                            hasAlphaBlend = true;
+                            srcBlendMode = 6;
+                            dstBlendMode = 7;
+                        }
+                    }
+                    else if (!hasAlphaTest)
+                    {
+                        hasAlphaBlend = true;
+                    }
                 }
 
                 // NiMaterial alpha composes with the distinct inline BSEffect BaseColor.A term.
@@ -953,10 +965,23 @@ internal static class NifGeometryExtractor
                     externalMaterial = bgsm;
                     if (bgsm.IsEffect)
                     {
-                        // Effect materials: only apply alpha state the material actually enables — the
-                        // engine blends effect shaders regardless, and the forced-blend default below
-                        // must survive a .bgem that authors neither blend nor test.
-                        if (bgsm.AlphaBlendEnabled || bgsm.AlphaTestEnabled)
+                        if (nif is { BsVersion: 130, IsBigEndian: false } && bgsm.Version == 2)
+                        {
+                            // ApplyMaterialData handles the shape's alpha property before the draw chooses a blend mode.
+                            var shapeAlpha = NifShaderTexturePropertyReader.ReadFallout4AlphaProperty(data, nif, propRefs);
+                            var alpha = Fallout4MaterialPrecedence.ResolveAlpha(shapeAlpha, bgsm).State;
+                            var blendsByOpacity = alpha?.BlendEnabled != true && bgsm.Alpha < 1f;
+                            hasAlphaBlend = alpha?.BlendEnabled == true || blendsByOpacity;
+                            hasAlphaTest = alpha?.TestEnabled == true;
+                            srcBlendMode = blendsByOpacity ? (byte)6 : alpha?.SourceFactor ?? (byte)6;
+                            dstBlendMode = blendsByOpacity ? (byte)7 : alpha?.DestinationFactor ?? (byte)7;
+                            if (hasAlphaTest)
+                            {
+                                alphaTestThreshold = alpha!.Value.Threshold;
+                                alphaTestFunction = 4;
+                            }
+                        }
+                        else if (bgsm.AlphaBlendEnabled || bgsm.AlphaTestEnabled)
                         {
                             hasAlphaBlend = bgsm.AlphaBlendEnabled;
                             hasAlphaTest = bgsm.AlphaTestEnabled;
@@ -1052,7 +1077,8 @@ internal static class NifGeometryExtractor
 
                     isDoubleSided |= bgsm.TwoSided;
                     isDecal |= bgsm.Decal;
-                    materialAlpha *= bgsm.Alpha;
+                    materialAlpha = nif is { BsVersion: 130, IsBigEndian: false } && bgsm is { IsEffect: true, Version: 2 }
+                        ? bgsm.Alpha : materialAlpha * bgsm.Alpha;
                     // External materials override the inline shader-property transform in the engine.
                     staticUvOffset = bgsm.UvOffset;
                     staticUvScale = bgsm.UvScale;
@@ -1159,9 +1185,14 @@ internal static class NifGeometryExtractor
             // all). An authored BSShader classic env pass would win; the two never co-occur in
             // practice (BSShader* is FO3+, NiTextureEffect authoring is TES3/TES4-era).
             if (textureEffectEnvMaps is not null && classicEnvironmentMapPath is null &&
-                textureEffectEnvMaps.TryGetValue(shapeIndex, out var sphereEnvPath))
+                textureEffectEnvMaps.TryGetValue(shapeIndex, out var sphereSource))
             {
-                classicEnvironmentMapPath = sphereEnvPath;
+                classicEnvironmentMapPath = sphereSource.TexturePath;
+                if (sphereSource.Tes3Rotation is { } rotation && !hasAlphaBlend && !hasAlphaTest &&
+                    NifTexturingPropertyReader.HasTes3BaseOnlyMap(data, nif, propRefs))
+                {
+                    morrowindSphereRotation = rotation;
+                }
                 classicEnvironmentMapScale = NifTextureEffectEnvironmentPolicy.DefaultScale;
                 // TES4 window env effects use the window sign convention (SLS2058-equivalent
                 // reflect(V,N)); it also lets the "Window reflections" video toggle gate them.
@@ -1232,6 +1263,7 @@ internal static class NifGeometryExtractor
                 submesh.ClassicEnvironmentMapUsesWindowReflection =
                     classicEnvironmentMapUsesWindowReflection;
                 submesh.ClassicEnvironmentMapIsSphereMap = classicEnvironmentMapIsSphereMap;
+                submesh.MorrowindSphereRotation = morrowindSphereRotation;
                 submesh.ClassicParallaxHeightMapTexturePath =
                     classicParallaxHeightMapPath is not null &&
                     NifClassicParallaxPolicy.HasUsableGeometry(submesh)

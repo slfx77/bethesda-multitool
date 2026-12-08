@@ -177,37 +177,29 @@ public sealed class FalloutNewVegasSunLightTests
     }
 
     /// <summary>
-    ///     The cloud layers stay on the authored windows: no read covers New Vegas's cloud colors (design review
-    ///     DR-02), and Fallout 3 shares that profile (FO3-SUN did not adopt its cloud loop). At 18:30 and 19:30 New
-    ///     Vegas's cloud color and opacity equal the authored-window reference (Unknown) and Fallout 3's; near miss:
-    ///     Fallout 4's extended cloud windows differ, as New Vegas's own NAM0 colors do.
+    ///     The timing is 6/8/18/20. Color windows run from 5.5 to 20.5, with midpoints at 6.75 and 19.25.
+    ///     The native sky controllers use those windows for cloud RGB, fog-day weight and star visibility.
     /// </summary>
     [Theory]
-    [InlineData(18.5f)]
-    [InlineData(19.5f)]
-    public void CloudBands_NewVegasStayOnTheAuthoredWindows(float hour)
+    [InlineData(BethesdaGame.Fallout3, 6f, 'r', 0.4f, 18f, 180f, 1.8f, 0.6f, 0.1f)]
+    [InlineData(BethesdaGame.FalloutNewVegas, 6f, 'r', 0.4f, 18f, 180f, 1.8f, 0.6f, 0.1f)]
+    [InlineData(BethesdaGame.Fallout3, 19.5f, 's', 0.8f, 26f, 260f, 2.6f, 0.2f, 0.35f)]
+    [InlineData(BethesdaGame.FalloutNewVegas, 19.5f, 's', 0.8f, 26f, 260f, 2.6f, 0.2f, 0.35f)]
+    public void CloudFogAndStarsUseTheirNativeWindowWeights(BethesdaGame game, float hour, char band,
+        float bandWeight, float near, float far, float power, float stars, float alpha)
     {
-        var color = new WeatherColor(Sunrise, Day, Sunset, Night);
-        var alpha = new WeatherCloudAlpha(0.4f, 0.8f, 0.6f, 0.1f);
+        var weather = Weather() with { FogDistances = [50f, 500f, 10f, 100f, 5f, 1f] };
+        var result = AtmosphereState.Resolve(hour, weather, Climate, game: game);
+        Assert.Equal(near, result.FogNear, 4);
+        Assert.Equal(far, result.FogFar, 4);
+        Assert.Equal(power, result.FogPower, 4);
+        Assert.Equal(stars, result.StarVisibility, 4);
 
-        var newVegasColor = AtmosphereState.SampleCloudColor(color, hour, Climate, BethesdaGame.FalloutNewVegas);
-        var fallout3Color = AtmosphereState.SampleCloudColor(color, hour, Climate, BethesdaGame.Fallout3);
-        var authoredColor = AtmosphereState.SampleCloudColor(color, hour, Climate, BethesdaGame.Unknown);
-        var fallout4Color = AtmosphereState.SampleCloudColor(color, hour, Climate, BethesdaGame.Fallout4);
-        var newVegasAlpha = AtmosphereState.SampleCloudAlpha(alpha, hour, Climate, BethesdaGame.FalloutNewVegas);
-        var fallout3Alpha = AtmosphereState.SampleCloudAlpha(alpha, hour, Climate, BethesdaGame.Fallout3);
-        var authoredAlpha = AtmosphereState.SampleCloudAlpha(alpha, hour, Climate, BethesdaGame.Unknown);
-        var fallout4Alpha = AtmosphereState.SampleCloudAlpha(alpha, hour, Climate, BethesdaGame.Fallout4);
-
-        Assert.Equal(authoredColor, newVegasColor);
-        Assert.Equal(authoredAlpha, newVegasAlpha);
-        Assert.Equal(newVegasColor, fallout3Color);
-        Assert.Equal(newVegasAlpha, fallout3Alpha);
-        Assert.True(Vector4.Distance(newVegasColor, fallout4Color) > 2f / 255f);
-        Assert.True(MathF.Abs(newVegasAlpha - fallout4Alpha) > 0.01f);
-        // 0.5 x day + 0.5 x sunset at 18:30 and 0.5 x sunset + 0.5 x night at 19:30 (midpoint 19 h).
-        var expected = hour < 19f ? Mix(Day, 0.5f, Sunset) : Mix(Sunset, 0.5f, Night);
-        VectorAssert.Equal(expected, new Vector3(newVegasColor.X, newVegasColor.Y, newVegasColor.Z), 2e-6f);
+        var colors = new WeatherColor(Sunrise, Day, Sunset, Night);
+        var sample = AtmosphereState.SampleCloudColor(colors, hour, Climate, game);
+        VectorAssert.Equal(Mix(Band(band), bandWeight, Night), new Vector3(sample.X, sample.Y, sample.Z), Tolerance);
+        var opacity = new WeatherCloudAlpha(0.4f, 0.8f, 0.6f, 0.1f);
+        Assert.Equal(alpha, AtmosphereState.SampleCloudAlpha(opacity, hour, Climate, game), 4);
     }
 
     /// <summary>The disc keeps the triangle position; the light is the separate Sun::Update vector (13:00, x = 0).</summary>

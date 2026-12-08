@@ -1,4 +1,5 @@
 using System.Numerics;
+using BethesdaMultitool.Core.Formats.Nif.Rendering.Terrain;
 
 namespace BethesdaMultitool.Core.Formats.Nif.Rendering.Textures;
 
@@ -58,6 +59,37 @@ public sealed class CellTerrainTextureSet
     ///     remaining slots are 0.
     /// </summary>
     public uint[] SlotFormIds { get; } = new uint[MaxSlots];
+
+    private uint[][]? _quadrantSlots;
+    internal int BindingCount => _quadrantSlots?.Length ?? 1;
+    internal ReadOnlySpan<uint> TextureIds(int binding) => _quadrantSlots is { } bindings
+        ? bindings[binding] : SlotFormIds.AsSpan(0, ActiveSlotCount);
+
+    internal long StorageBytes => (long)VertexWeights.Length * 16 +
+        ((long)SlotFormIds.Length + (_quadrantSlots?.Sum(slots => slots.Length) ?? 0)) * sizeof(uint);
+
+    internal static CellTerrainTextureSet FromFalloutQuadrants(FalloutLandQuadrantWeights weights)
+    {
+        var set = new CellTerrainTextureSet(FalloutLandQuadrantMesh.VertexCount)
+        {
+            InMeshVertexOrder = true,
+            _quadrantSlots = new uint[4][]
+        };
+        for (var q = 0; q < 4; q++)
+        {
+            var ids = weights.TextureIds(q);
+            set._quadrantSlots[q] = ids.ToArray();
+            set.ActiveSlotCount = Math.Max(set.ActiveSlotCount, ids.Length);
+        }
+
+        for (var vertex = 0; vertex < set.CellVertexCount; vertex++)
+        {
+            var w = weights.VertexWeights(vertex);
+            set.VertexWeights[vertex * SlotVectors] = new Vector4(w[0], w[1], w[2], w[3]);
+            set.VertexWeights[vertex * SlotVectors + 1] = new Vector4(w[4], w[5], w[6], 0f);
+        }
+        return set;
+    }
 
     /// <summary>Number of populated slots in <see cref="SlotFormIds" /> (1..<see cref="MaxSlots" />).</summary>
     public int ActiveSlotCount { get; set; }

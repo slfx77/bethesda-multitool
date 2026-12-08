@@ -491,9 +491,8 @@ public sealed partial class WorldView3DControl
         // FO3 parity 2026-08-10: widened from FNV-only. Starfield parity 2026-08-31: retail has six
         // authored CELL XCWT overrides, including New Atlantis where WRLD NAM2 is absent. Before
         // this, Starfield stayed on the world-load NAM2 (or unavailable) while crossing those cells.
-        // Oblivion uses the same XCWT -> WRLD NAM2 selection and additionally rebinds the selected
-        // WATR's TNAM detail map; otherwise both color/flags and WATER000 DetailMap stayed world-global.
-        // Record semantics only: XCWT → NAM2, with the engine-default tier still scoped to FO3/FNV.
+        // Oblivion binds the selected WATR's TNAM detail map. Its exterior world fallback uses root NAM2;
+        // its interior and exterior engine fallback uses the same typed WATR 0x18.
         // The FNV-only WATER001 route is unaffected (its contract hard-fails non-FNV input).
         if (_data is null || _water is null ||
             _data.Game is not (BethesdaMultitool.Core.Games.BethesdaGame.FalloutNewVegas

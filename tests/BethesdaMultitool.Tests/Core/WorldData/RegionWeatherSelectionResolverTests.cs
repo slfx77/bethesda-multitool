@@ -1,6 +1,7 @@
 using BethesdaMultitool.Core.Formats.Esm.Models.Records.World;
 using BethesdaMultitool.Core.Formats.Esm.Runtime;
 using BethesdaMultitool.Core.WorldData;
+using BethesdaMultitool.Core.Games;
 using Xunit;
 
 namespace BethesdaMultitool.Tests.Core.WorldData;
@@ -171,6 +172,30 @@ public sealed class RegionWeatherSelectionResolverTests
         Assert.Same(explicitPreview, explicitResult.CurrentWeather);
         Assert.Same(runtime, runtimeResult.CurrentWeather);
         Assert.True(runtimeResult.UsesRuntimeTransition);
+    }
+
+    [Theory]
+    [InlineData(false)]
+    [InlineData(true)]
+    public void OblivionOverlapUsesTheOverrideAndPriorityBytes(bool bigEndian)
+    {
+        var first = Region(RegionFormId, [new(WeatherFormId, 100, 0)], Square(0, 0, 100, 100)) with
+        {
+            IsBigEndian = bigEndian, DataBlocks = [new RegionDataBlock(3, 0xF000, [])]
+        };
+        var next = Region(RegionFormId + 1, [new(WeatherFormId + 1, 100, 0)], Square(0, 0, 100, 100)) with
+        {
+            IsBigEndian = bigEndian, DataBlocks = [new RegionDataBlock(3, 0x0101, [])]
+        };
+        var regions = new[] { first, next }.ToDictionary(r => r.FormId);
+        var weathers = new[] { Weather(WeatherFormId, "A"), Weather(WeatherFormId + 1, "B") }
+            .ToDictionary(w => w.FormId);
+        var cell = Cell(first.FormId, next.FormId);
+        ResolvedRegionWeatherSelection Pick() => RegionWeatherSelectionResolver.Resolve(cell, 50, 50,
+            WorldspaceFormId, regions, weathers, BethesdaGame.Oblivion, new Dictionary<uint, float>());
+        Assert.Equal(next.FormId, Pick().RegionFormId);
+        regions[first.FormId] = first with { DataBlocks = next.DataBlocks };
+        Assert.Equal(RegionWeatherSelectionStatus.IncompleteWeightedList, Pick().Status);
     }
 
     private static ResolvedRegionWeatherSelection Resolve(

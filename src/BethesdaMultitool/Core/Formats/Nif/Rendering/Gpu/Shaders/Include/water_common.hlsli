@@ -340,17 +340,4 @@ float LoadSceneDepth(
     return anyBehind ? nearestBehindNdc : waterNdc;
 }
 
-// The frontmost opaque sample, ignoring the water plane — the resolve as it behaved before the
-// shading/occlusion split above. For callers that genuinely want "what is nearest here?" rather
-// than "what am I over?": the WATER001 eligibility probe, which is conservative by design and must
-// not declare a tap underwater while an occluder covers part of the pixel.
-float LoadNearestSceneDepth(uint depthIndex, int2 pixel, uint suppliedSampleCount)
-{
-    // waterNdc = 1.0 is the reversed-Z near plane, so every sample counts as "behind" and the
-    // filtered result degenerates to the unfiltered nearest.
-    float nearestNdc;
-    LoadSceneDepth(depthIndex, pixel, suppliedSampleCount, 1.0, nearestNdc);
-    return nearestNdc;
-}
-
 #endif // WATER_COMMON_HLSLI

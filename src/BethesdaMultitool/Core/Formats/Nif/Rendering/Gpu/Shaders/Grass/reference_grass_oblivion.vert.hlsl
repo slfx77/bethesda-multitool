@@ -43,9 +43,9 @@
 // integer rebase, the yaw does not (an offset K with K mod 17 != 0 turns every blade).
 //
 // DELIBERATE DEVIATIONS, none of them invented values:
-//   * AddlParams.x -> 1.0. Its provenance is not recovered from the CTAB and no [Grass] INI key is
-//     known to feed it. Shipping 1.0 and saying so beats inventing a number; if it turns out to be
-//     an INI value it becomes a GrassShaderProfile field, following AmbientLightScale's precedent.
+//   * Exterior HDR writes the active weather's effective GrassDimmer to c7.x
+//     (Oblivion.exe 0x540DEC, 0x7E9206). WTHR HNAM[12] defaults to fGrassDimmer (1.3).
+//     The non-HDR/preview compatibility scale remains 1.
 //   * The per-instance dimmer frac(InstanceData).w IS applied, as GRASS2020's `mul r2.xyz, r0.w, v1`.
 //     Do NOT substitute FNV's frac(W)*0.75+0.25 remap: that is a different variant.
 //   * Fog is left to the shared per-pixel ApplyFog in the paired pixel shader. Retail computes a
@@ -195,7 +195,8 @@ float EvaluateTes4GrassDistanceFade(float cameraDistance)
 float3 EvaluateTes4GrassDiffuse(float3 vertexRgb, float3 placementNormal, float dimmer)
 {
     float ndotl = saturate(dot(uSunDirIntensity.xyz, placementNormal));
-    return vertexRgb * dimmer * ndotl * uSunColorLighting.rgb;
+    float grassScale = uGrassSunColorScale.w > 0.0 ? uGrassSunColorScale.w : 1.0;
+    return vertexRgb * dimmer * ndotl * uSunColorLighting.rgb * grassScale;
 }
 
 #ifdef GRASS_INSTANCED

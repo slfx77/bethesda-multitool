@@ -43,7 +43,7 @@ internal sealed record WeatherImageSpaceEvaluation(
 internal static class WeatherImageSpaceEvaluator
 {
     internal static WeatherImageSpaceEvaluation Evaluate(
-        GpuTonemapSettings baseSettings,
+        BethesdaGame game, GpuTonemapSettings baseSettings,
         float gameHour,
         AtmosphereState.ClimateTiming timing,
         WeatherRecord? currentWeather,
@@ -54,7 +54,7 @@ internal static class WeatherImageSpaceEvaluator
     {
         var currentWeight = outgoingWeather is null ? 1f : Math.Clamp(currentWeatherWeight, 0f, 1f);
         var outgoingWeight = outgoingWeather is null ? 0f : 1f - currentWeight;
-        var bands = SelectBands(gameHour, timing);
+        var bands = SelectBands(game, gameHour, timing);
         var contributions = new List<WeatherImageSpaceContribution>(4);
         AddWeatherContributions(currentWeather, currentWeight, bands, modifiersByFormId,
             modifierElapsedSeconds, contributions);
@@ -187,15 +187,6 @@ internal static class WeatherImageSpaceEvaluator
             {
                 s = GpuTonemapSettings.ApplyModernImageSpace(s, imgs);
                 lut = imgs.LutTexturePath;
-                if (game == BethesdaGame.Fallout4)
-                {
-                    // SA-10 (FO4-NIGHT design review DR-02, review PB-02): an authored SkyScale of 0 (19 of
-                    // Fallout4.esm's 292 HNAM IMGS, DefaultImageSpace 0x167 among them) would black out the sky under
-                    // BMT's encoded multiplier (owner call 7.2 (a)), which the game's own sky is not. Its consumer
-                    // (BSSkyShader::SetupGeometry) is unread, so each such band contribution blends as SkyScale 1,
-                    // like the no-record defaults, before the bands are weighted.
-                    s = s with { SkyScale = GpuTonemapSettings.SubstituteFallout4ZeroSkyScale(s.SkyScale) };
-                }
             }
 
             weighted.Add((s, contribution.Weight, lut));
@@ -494,7 +485,8 @@ internal static class WeatherImageSpaceEvaluator
         };
     }
 
-    private static IReadOnlyList<BandWeight> SelectBands(float gameHour, AtmosphereState.ClimateTiming timing)
+    private static IReadOnlyList<BandWeight> SelectBands(BethesdaGame game, float gameHour,
+        AtmosphereState.ClimateTiming timing)
     {
         var hour = gameHour % 24f;
         if (hour < 0f) hour += 24f;
@@ -502,6 +494,8 @@ internal static class WeatherImageSpaceEvaluator
         var sunriseEnd = Math.Max(sunriseBegin, timing.SunriseEndHour);
         var sunsetBegin = Math.Max(sunriseEnd, timing.SunsetBeginHour);
         var sunsetEnd = Math.Max(sunsetBegin, timing.SunsetEndHour);
+        // Sky::UpdateHDRValues uses the extended outer color windows for the classic IMAD weights.
+        (sunriseBegin, sunsetEnd) = AtmosphereState.ExtendWeatherColorWindow(game, timing, sunriseBegin, sunsetEnd);
         var highNoon = 12f;
 
         if (hour >= sunriseBegin && hour <= sunriseEnd && sunriseEnd > sunriseBegin)

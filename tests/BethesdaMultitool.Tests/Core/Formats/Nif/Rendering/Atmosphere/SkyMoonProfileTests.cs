@@ -67,6 +67,26 @@ public sealed class SkyMoonProfileTests
             $"{game} Secunda should be smaller than Masser");
     }
 
+    [Theory]
+    [InlineData(0, "full")]
+    [InlineData(1.9, "full")]
+    [InlineData(2, "three_wan")]
+    [InlineData(5, "half_wan")]
+    [InlineData(8, "one_wan")]
+    [InlineData(11, "new")]
+    [InlineData(14, "one_wax")]
+    [InlineData(17, "half_wax")]
+    [InlineData(20, "three_wax")]
+    [InlineData(23, "full")]
+    [InlineData(24, "full")]
+    public void Morrowind_day_selects_the_same_authored_phase_for_both_moons(double day, string token)
+    {
+        var profile = SkyMoonProfile.ForGame(BethesdaGame.Morrowind);
+        Assert.Equal($@"textures\tx_masser_{token}.dds", profile.PhaseTexturePath(false, profile.PhaseIndex(day, 1)));
+        Assert.Equal($@"textures\tx_secunda_{token}.dds",
+            profile.PhaseTexturePath(true, profile.PhaseIndex(day, 1, secondary: true)));
+    }
+
     [Fact]
     public void ForGame_Morrowind_UsesTes3AssetPaths()
     {
@@ -134,7 +154,7 @@ public sealed class SkyMoonProfileTests
         Assert.DoesNotContain(profile.PrimaryTextureCandidates,
             p => p.Contains("masser", StringComparison.OrdinalIgnoreCase));
         Assert.True(profile.PrimaryUsesSecundaSize, $"{game} moon size must come from iSecundaSize");
-        Assert.Equal(@"textures\sky\secunda_full.dds", profile.PhaseTexturePath(false, 4));
+        Assert.Equal(@"textures\sky\secunda_full.dds", profile.PhaseTexturePath(false, game == BethesdaGame.Fallout4 ? 0 : 4));
     }
 
     [Fact]
@@ -145,6 +165,8 @@ public sealed class SkyMoonProfileTests
     }
 
     [Theory]
+    [InlineData(BethesdaGame.Oblivion, 100, 800f, 0.1953125f)]
+    [InlineData(BethesdaGame.Oblivion, 40, null, 0.078125f)]
     [InlineData(BethesdaGame.Fallout3, 85, 800f, 0.166015625f)]
     [InlineData(BethesdaGame.FalloutNewVegas, 85, null, 0.166015625f)]
     [InlineData(BethesdaGame.FalloutNewVegas, 85, 1234f, 0.166015625f)]
@@ -182,12 +204,89 @@ public sealed class SkyMoonProfileTests
             .HalfSizeFractionFromGmst(size, radius));
     }
 
+    [Theory]
+    [InlineData(BethesdaGame.Fallout4, 0.10881882f)]
+    [InlineData(BethesdaGame.Fallout3, 0.25f)]
+    [InlineData(BethesdaGame.FalloutNewVegas, 0.25f)]
+    public void DiscAlphaIsEvaluatedBeforeVisibility(BethesdaGame game, float expected)
+    {
+        var profile = SkyMoonProfile.ForGame(game);
+        var color = profile.CompositeMoonTexel(Vector3.Zero, new Vector4(1f, 1f, 1f, 0.5f), Vector3.One, 0.5f);
+        Assert.Equal(expected, color.X, 6);
+    }
+
+    [Theory]
+    [InlineData(3.75, "full")]
+    [InlineData(4.0, "three_wan")]
+    [InlineData(16.0, "new")]
+    [InlineData(28.0, "three_wax")]
+    public void Fallout4SelectsSecundaByWholeDays(double day, string phase)
+    {
+        var profile = SkyMoonProfile.ForGame(BethesdaGame.Fallout4);
+        Assert.Equal($@"textures\sky\secunda_{phase}.dds", profile.PhaseTexturePath(false, profile.PhaseIndex(day, 4)));
+    }
+
+    [Theory]
+    [InlineData(6f, 1f)]
+    [InlineData(6.3625f, 0.5f)]
+    [InlineData(12f, 0f)]
+    [InlineData(19.6375f, 0.5f)]
+    [InlineData(20f, 1f)]
+    public void Fallout4DiscFadeUsesClimateAndSecundaSettings(float hour, float expected)
+    {
+        var climate = new AtmosphereState.ClimateTiming(6f, 8f, 18f, 20f);
+        Assert.Equal(expected, SkyMoonProfile.Fallout4DiscFade(hour, climate, 0.15f, 5f, 10f), 4);
+    }
+
+    [Theory]
+    [InlineData(0, "full")]
+    [InlineData(1, "three_wan")]
+    [InlineData(2, "half_wan")]
+    [InlineData(3, "one_wan")]
+    [InlineData(4, "new")]
+    [InlineData(5, "one_wax")]
+    [InlineData(6, "half_wax")]
+    [InlineData(7, "three_wax")]
+    public void SkyrimUsesTheSameOrderedPhaseForBothMoons(int phase, string asset)
+    {
+        var profile = SkyMoonProfile.ForGame(BethesdaGame.Skyrim);
+        Assert.Equal(0, profile.SecondaryPhaseOffsetDays);
+        Assert.Equal($@"textures\sky\masser_{asset}.dds", profile.PhaseTexturePath(false, phase));
+        Assert.Equal($@"textures\sky\secunda_{asset}.dds", profile.PhaseTexturePath(true, phase));
+    }
+
+    [Theory]
+    [InlineData(false)]
+    [InlineData(true)]
+    public void SkyrimHidesAnUnreadablePhaseEvenWhenTheFullMoonIsAvailable(bool secondary)
+    {
+        var profile = SkyMoonProfile.ForGame(BethesdaGame.Skyrim);
+        var selected = profile.PhaseTexturePath(secondary, 1);
+        var descriptorRequests = 0;
+        uint? Resolve(string path)
+        {
+            Assert.Equal(selected, path);
+            descriptorRequests++;
+            return 27u;
+        }
+
+        Assert.Equal(uint.MaxValue, profile.ResolvePhaseTextureIndex(secondary, 1, 17u, uint.MaxValue,
+            _ => null, Resolve));
+        Assert.Equal(0, descriptorRequests);
+        Assert.Equal(27u, profile.ResolvePhaseTextureIndex(secondary, 1, 17u, uint.MaxValue,
+            path => path == selected ? 512 : null, Resolve));
+        Assert.Equal(1, descriptorRequests);
+    }
+
     [Fact]
     public void ForGame_RotatedArmFallbackSizesMatchRetailQuadToArmRatios()
     {
         var fallout = SkyMoonProfile.ForGame(BethesdaGame.FalloutNewVegas);
         var skyrim = SkyMoonProfile.ForGame(BethesdaGame.Skyrim);
 
+        var oblivion = SkyMoonProfile.ForGame(BethesdaGame.Oblivion);
+        Assert.Equal(94f / 512f, oblivion.PrimaryHalfSizeFraction, 7);
+        Assert.Equal(40f / 512f, oblivion.SecondaryHalfSizeFraction, 7);
         Assert.Equal(85f / 512f, fallout.PrimaryHalfSizeFraction, 7);
         Assert.Equal(90f / 512f, skyrim.PrimaryHalfSizeFraction, 7);
         Assert.Equal(40f / 512f, skyrim.SecondaryHalfSizeFraction, 7);
@@ -204,10 +303,10 @@ public sealed class SkyMoonProfileTests
     [Theory]
     [InlineData(BethesdaGame.Fallout3, SkyMoonBlend.Additive)]
     [InlineData(BethesdaGame.FalloutNewVegas, SkyMoonBlend.Additive)]
-    [InlineData(BethesdaGame.Morrowind, SkyMoonBlend.AlphaComposite)] // near miss: a global additive moon
+    [InlineData(BethesdaGame.Morrowind, SkyMoonBlend.Additive)] // phase shape has NiAlphaProperty 0x200D
     [InlineData(BethesdaGame.Oblivion, SkyMoonBlend.Additive)] // NiAlphaProperty 0x200D, OB-SKYHDR C22
-    [InlineData(BethesdaGame.Skyrim, SkyMoonBlend.AlphaComposite)]
-    [InlineData(BethesdaGame.Fallout4, SkyMoonBlend.AlphaComposite)]
+    [InlineData(BethesdaGame.Skyrim, SkyMoonBlend.Additive)]
+    [InlineData(BethesdaGame.Fallout4, SkyMoonBlend.Additive)]
     [InlineData(BethesdaGame.Fallout76, SkyMoonBlend.AlphaComposite)]
     public void ForGame_SelectsTheMoonBlend(BethesdaGame game, SkyMoonBlend expected)
     {
@@ -244,7 +343,7 @@ public sealed class SkyMoonProfileTests
         var oblivion = SkyMoonProfile.ForGame(BethesdaGame.Oblivion).CompositeMoonTexel(sky, texel, Vector3.One, 1f);
         AssertClose(sky + (rgb * a), oblivion, 1e-6f);
         var skyrim = SkyMoonProfile.ForGame(BethesdaGame.Skyrim).CompositeMoonTexel(sky, texel, Vector3.One, 1f);
-        AssertClose((sky * (1f - a)) + (rgb * a), skyrim, 1e-6f);
+        AssertClose(new Vector3(55.196f, 53.176f, 58.157f) / 255f, skyrim, 1e-4f);
     }
 
     /// <summary>

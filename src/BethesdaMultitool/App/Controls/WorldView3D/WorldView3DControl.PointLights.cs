@@ -105,9 +105,10 @@ public sealed partial class WorldView3DControl
         }
         else
         {
+            var tes3 = _data?.Tes3LightAttenuation;
             for (var i = 0; i < _framePlacedLights.Count; i++)
             {
-                destination[i] = new GpuPointLight(_framePlacedLights[i], renderOrigin);
+                destination[i] = new GpuPointLight(_framePlacedLights[i], renderOrigin, tes3);
             }
         }
 

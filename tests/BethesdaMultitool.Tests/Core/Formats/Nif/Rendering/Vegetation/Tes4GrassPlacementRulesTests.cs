@@ -538,6 +538,24 @@ public sealed class Tes4GrassPlacementRulesTests
         Assert.Null(land.InterpolatedColor(-1f, 64f));
     }
 
+    // Two local unit vertices interpreted independently from retail GRASS2022.vso, with W=0 and wind disabled.
+    [Theory]
+    [InlineData(8.5f, .875f, .75f, -.09278990f, -.55175334f, .82762998f, .89659911f, -.05710148f, .08565222f)]
+    [InlineData(8.875f, .5f, .75f, -.55175334f, .09278990f, .82762998f, -.05710148f, -.89659911f, .08565222f)]
+    [InlineData(8.875f, .75f, .5f, -.54982024f, .82473046f, -.11930133f, -.07341620f, .11012431f, .89345795f)]
+    [InlineData(8.75f, .25f, .875f, -.05302286f, -.84692425f, -.52926755f, .89982694f, .22792564f, -.44793421f)]
+    [InlineData(8.875f, .25f, .75f, -.52260858f, .06627847f, .85019135f, -.45568576f, -.89894778f, -.21541920f)]
+    [InlineData(8.5f, .5f, .97f, -.05529417f, -.99826837f, 0f, .93837231f, -.05882359f, 0f)]
+    public void FittedAxesMatchGrass2022(float px, float py, float pz, float xx, float xy, float xz,
+        float yx, float yy, float yz)
+    {
+        var packed = new Vector3(px, py, pz);
+        var world = Tes4GrassPlacementBuilder.ComposeWorldMatrix(packed, 0f, true, false);
+        Assert.InRange(Vector3.Distance(new(xx, xy, xz), new(world.M11, world.M12, world.M13)), 0f, .000002f);
+        Assert.InRange(Vector3.Distance(new(yx, yy, yz), new(world.M21, world.M22, world.M23)), 0f, .000002f);
+        Assert.Equal(Tes4GrassPlacementBuilder.DecodePackedNormal(packed), new Vector3(world.M31, world.M32, world.M33));
+    }
+
     [Fact]
     public void ComposeWorldMatrix_YawFromPositionAndPayload()
     {

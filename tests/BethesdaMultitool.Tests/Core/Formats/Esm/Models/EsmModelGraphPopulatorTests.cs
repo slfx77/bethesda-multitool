@@ -46,6 +46,7 @@ public sealed class EsmModelGraphPopulatorTests
         "GenericEsmRecord.Fields",
         "LightingTemplateRecord.LightingData",
         "LoadScreenTypeRecord.LayoutData",
+        "OblivionWaterMaterial.VisualProperties",
         "WaterRecord.RelatedWater",
         "WaterRecord.VisualProperties"
     ];

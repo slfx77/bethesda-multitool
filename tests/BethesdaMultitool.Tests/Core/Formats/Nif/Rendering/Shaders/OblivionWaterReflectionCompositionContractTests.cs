@@ -27,7 +27,7 @@ public sealed class OblivionWaterReflectionCompositionContractTests
         // ON arm — WATER007's projective sample: gated on a mirrored-SCENE target being bound,
         // the recovered wobble constants, and the full crossfade fed by the RT (never a sky term).
         Assert.Contains(
-            "if (uWaterReflection.x != 0xFFFFFFFFu && uReflectionParams.x != 0u)",
+            "if (planarReflection)",
             shader, StringComparison.Ordinal);
         Assert.Contains(
             "float wobble = saturate(distXY * 0.0002) * 2496.0 + 4.0;",
@@ -52,12 +52,16 @@ public sealed class OblivionWaterReflectionCompositionContractTests
     }
 
     [Fact]
-    public void SurfaceTileIsTheWater007WorldInterpolant()
+    public void SurfaceUvSelectsTheRetailWorldConstantOrTheStockExteriorMeshPeriod()
     {
-        // The machine-bound near permutation WATER007 samples its NormalMap at
-        // t7.zw = worldXY · (3/4096) — a 4096/3 ≈ 1365.33-unit tile hard-wired in the water VS.
-        // The ini fSurfaceTileSize=2048 feeds the mesh UV, which WATER007 hands to the
-        // DisplacementMap (a sim input the viewer reproduces for no game).
+        var shader = SourceContract.ReadShaderSource("water_oblivion.frag.hlsl");
+        SourceContract.AssertOrder(shader,
+            "bool planarReflection = uWaterReflection.x != 0xFFFFFFFFu && uReflectionParams.x != 0u;",
+            "float fMacro = planarReflection ? asfloat(0x3A40001Fu) : 1.0 / fUVScale;",
+            "float2 legacyUv = input.vWorldPos.xy * fMacro",
+            "if (planarReflection)",
+            "float2 detailUv = input.vWorldPos.xy * fMacro");
+        // Both stock exterior mesh axes go from zero to three over 4096 world units.
         var renderer = SourceContract.ReadSource(
             "src", "BethesdaMultitool", "Core", "Formats", "Nif", "Rendering", "D3D12",
             "WaterRenderer12.cs");

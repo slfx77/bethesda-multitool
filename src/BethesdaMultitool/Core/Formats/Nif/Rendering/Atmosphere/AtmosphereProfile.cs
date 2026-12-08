@@ -7,7 +7,7 @@ public enum SunPathModel
 {
     /// <summary>
     ///     Fitted 50° analytic arc — the stand-in for games whose path constants have not been
-    ///     extracted from a binary yet (Morrowind, Oblivion, Unknown).
+    ///     extracted from a binary yet (including Unknown).
     /// </summary>
     AnalyticArc,
 
@@ -30,7 +30,10 @@ public enum SunPathModel
     ///     and Lighting30 negates (FNV-DAYLIGHT C18 and C20: X360 MemDebug and PC 1.4, both Read; FO3-SUN:
     ///     Fallout3_PC.exe Sun::Update 0x6C92D0 and Lighting30 0xBDAAB0, Read).
     /// </summary>
-    FalloutNewVegasLight
+    FalloutNewVegasLight,
+
+    /// <summary>Morrowind's D3D8 directional light keeps its fixed Y and Z while X follows the sun clock.</summary>
+    MorrowindDirectionalLight
 }
 
 /// <summary>How the star-controller alpha is scheduled over the day.</summary>
@@ -45,7 +48,10 @@ public enum StarVisibilityModel
     ///     ramp (Oblivion.exe 0x5444AA..0x54457E, emulated; OB-SKYHDR C21) is the same curve over its own
     ///     widened windows.
     /// </summary>
-    CreationColorWindows
+    CreationColorWindows,
+
+    /// <summary>TES3's INI dawn/dusk windows, multiplied by the active weather's Glare View.</summary>
+    MorrowindIni
 }
 
 /// <summary>
@@ -58,7 +64,7 @@ public enum StarVisibilityModel
 /// </summary>
 public sealed record AtmosphereProfile
 {
-    /// <summary>Analytic-arc stand-in (Morrowind, Oblivion, Unknown) — daylight-scaled, no extensions.</summary>
+    /// <summary>Base profile for the analytic arc and daylight-scaled color fallbacks.</summary>
     private static readonly AtmosphereProfile Legacy = new()
     {
         SunPath = SunPathModel.AnalyticArc,
@@ -70,50 +76,57 @@ public sealed record AtmosphereProfile
     };
 
     /// <summary>
+    ///     Morrowind.exe 0x43FB7F/0x43FBA9 copies the weather's selected RGB into the directional light.
+    ///     The Sun Night Color reaches its diffuse RGB at night.
+    /// </summary>
+    private static readonly AtmosphereProfile Morrowind = Legacy with
+    {
+        SunPath = SunPathModel.MorrowindDirectionalLight,
+        SunColorScaledByDaylight = false,
+        StarVisibility = StarVisibilityModel.MorrowindIni
+    };
+
+    /// <summary>
     ///     Fallout 3, read in Fallout3_PC.exe 1.7.0.4 (FO3-SUN, 2026-12-01): New Vegas's rules, field for field.
     ///     Sun::Update 0x6C92D0 builds the light from normalize(-x, fSunYExtreme, fSunZExtreme) (0x6C9A4B..0x6C9B00)
     ///     and copies the NAM0 Ambient and Sunlight bands into the light unscaled (0x6C9B03..0x6C9B60);
     ///     Sky::FillColorBlend 0x6C2DD0 samples over GetBeginSunriseColors 0x6C3130 and GetEndSunsetColors 0x6C31A0,
     ///     widened by fDaytimeColorExtension 0.5 (four bands, no high noon); Lighting30 negates the direction
     ///     (0xBDAAB0..0xBDAB8D). The values are spelled out rather than taken from <see cref="FalloutNewVegas" />,
-    ///     which is declared below this field (static fields initialize in text order). The read also reports that
-    ///     Stars::Update 0x6C7DB0, the cloud loop 0x6C5FEA..0x6C6201, the fog day weight 0x6C649C..0x6C65A5 and the
-    ///     image-space bands 0x6C6820 use the widened windows (not re-verified, not adopted: a follow-up for both
-    ///     games), so StarVisibility, CloudColorUsesExtendedWindows and WeatherDayUsesExtendedWindows keep New Vegas's
-    ///     stand-ins.
+    ///     which is declared below this field. The cloud color blend at 0x6C5FEA, the fog day weight at 0x6C649C
+    ///     and the star fade at 0x6C7F97 consume the widened color windows.
     /// </summary>
     private static readonly AtmosphereProfile Fallout3 = Legacy with
     {
         SunPath = SunPathModel.FalloutNewVegasLight,
         SunColorScaledByDaylight = false,
         ExtendsWeatherColorWindow = true,
-        CloudColorUsesExtendedWindows = false,
-        WeatherDayUsesExtendedWindows = false,
-        StarVisibility = StarVisibilityModel.DaylightFade
+        CloudColorUsesExtendedWindows = true,
+        WeatherDayUsesExtendedWindows = true,
+        StarVisibility = StarVisibilityModel.CreationColorWindows
     };
 
     /// <summary>
     ///     New Vegas, read in the X360 MemDebug 2010-8-22 build and the PC 1.4 image (FNV-DAYLIGHT): the light
     ///     takes Sun::Update's own vector (C18, C20), Sun::Update copies the NAM0 Sunlight band into the light
     ///     UNSCALED (C6), and the NAM0 colors are sampled over windows widened by fDaytimeColorExtension 0.5 h
-    ///     (C2, C3). The cloud layers stay on the authored windows (no read covers Clouds::Update), and the fog
-    ///     distance day fraction keeps the plain factor (FNV-DAYLIGHT did not read Sky::UpdateFog; FO3-SUN reports
-    ///     the widened windows there, not adopted). Fallout 3 runs the same code and spells out the same values
-    ///     (<see cref="Fallout3" />).
+    ///     (C2, C3). Sky::UpdateColors (X360 0x8246FA38), Sky::UpdateFog (0x8246FD94) and Stars::Update
+    ///     (0x82473480) use the same outer color-window endpoints.
     /// </summary>
     private static readonly AtmosphereProfile FalloutNewVegas = Legacy with
     {
         SunPath = SunPathModel.FalloutNewVegasLight,
         SunColorScaledByDaylight = false,
         ExtendsWeatherColorWindow = true,
-        CloudColorUsesExtendedWindows = false,
-        WeatherDayUsesExtendedWindows = false,
-        StarVisibility = StarVisibilityModel.DaylightFade
+        CloudColorUsesExtendedWindows = true,
+        WeatherDayUsesExtendedWindows = true,
+        StarVisibility = StarVisibilityModel.CreationColorWindows
     };
 
     /// <summary>
     ///     TES4 (Oblivion): recovered triangle-wave sun path (see <see cref="SunPathModel.Tes4TriangleWave" />);
-    ///     classic daylight-scaled sunlight band (Sky::UpdateColors lineage). Oblivion.exe 1.2.0416
+    ///     Sun::Update copies Sky's NAM0 Sunlight RGB directly into the directional light's diffuse color
+    ///     (0x54598B–0x5459A6, 0x545AF3–0x545B0E, 0x545F91–0x545FAF). Oblivion.exe 1.2.0416
     ///     (OB-SKYHDR C20, Read and emulated): Sky::UpdateColors samples every NAM0 type, the two cloud rows 2 and 9
     ///     included, over <c>[max(0, srB - e), min(23.99, ssE + e)]</c> (0x53FC10, 0x53FC90), e = the
     ///     fDaytimeColorExtension Setting (0xB36668, default 0.5; Oblivion.esm authors 1.0), and Stars::Update fades on
@@ -122,6 +135,7 @@ public sealed record AtmosphereProfile
     private static readonly AtmosphereProfile Tes4 = Legacy with
     {
         SunPath = SunPathModel.Tes4TriangleWave,
+        SunColorScaledByDaylight = false,
         ExtendsWeatherColorWindow = true,
         CloudColorUsesExtendedWindows = true,
         UsesAuthoredDaytimeColorExtension = true,
@@ -131,7 +145,8 @@ public sealed record AtmosphereProfile
     private static readonly AtmosphereProfile Skyrim = new()
     {
         SunPath = SunPathModel.SkyrimTriangleWave,
-        SunColorScaledByDaylight = true,
+        // TESV Sun::Update 0x63383A and SkyrimSE 0x14041C839 copy the resolved Sunlight row to diffuse.
+        SunColorScaledByDaylight = false,
         ExtendsWeatherColorWindow = true,
         CloudColorUsesExtendedWindows = true,
         WeatherDayUsesExtendedWindows = true,
@@ -224,21 +239,15 @@ public sealed record AtmosphereProfile
     public uint? ImageSpaceBandFallbackFormId { get; init; }
 
     /// <summary>
-    ///     True when the cloud layers' PNAM colors and JNAM opacities are sampled over the same widened windows
-    ///     as the NAM0 colors. A profile datum, not a switch: Skyrim and FO4 keep their existing behavior. New
-    ///     Vegas's NAM0 windows were read (Sky::UpdateColors, FillColorBlend), but no read covers its cloud
-    ///     colors (Clouds::Update and the sky shader's cloud color are Open), so its clouds stay on the authored
-    ///     windows (FNV-DAYLIGHT design review DR-02); Fallout 3 shares that profile (FO3-SUN reports that its
-    ///     Sky::UpdateColors cloud loop reuses FillColorBlend's widened weights, a follow-up for both games not
-    ///     adopted here). TES4's cloud colors are NAM0 rows 9 and 2, which Sky::UpdateColors widens with every
-    ///     other row (OB-SKYHDR C4-C7, C20).
+    ///     True when the cloud RGB bands use the extended NAM0 color windows. Fallout 3 and New Vegas
+    ///     reuse the weather color blend for the separate cloud RGB loop. TES4 widens its NAM0 cloud rows
+    ///     with the other colors. Modern JNAM opacity is sampled separately.
     /// </summary>
     public required bool CloudColorUsesExtendedWindows { get; init; }
 
     /// <summary>
     ///     True when the fog day fraction samples the extended weather windows instead of the plain
-    ///     climate daylight factor. Skyrim-only today (Sky::UpdateFog uses the same
-    ///     fDaytimeColorExtension window as its colors); FO4's fog keeps the plain factor.
+    ///     climate daylight factor. Fallout 3, New Vegas and Skyrim use their extended color windows for fog.
     /// </summary>
     public required bool WeatherDayUsesExtendedWindows { get; init; }
 
@@ -255,6 +264,7 @@ public sealed record AtmosphereProfile
             BethesdaGame.FalloutNewVegas => FalloutNewVegas,
             BethesdaGame.Fallout3 => Fallout3,
             BethesdaGame.Oblivion => Tes4,
+            BethesdaGame.Morrowind => Morrowind,
             _ => Legacy
         };
     }

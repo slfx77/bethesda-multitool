@@ -71,8 +71,7 @@ public sealed class Fallout4NightImageSpaceRetailTests
     /// <summary>
     ///     C10, C12: CommonwealthClear's eight IMGS and their HNAM values as BMT's parser reads them (C2's mapping:
     ///     +16 AutoExposureMax = HDR[4], +20 AutoExposureMin = HDR[5]); every band has BloomThreshold 0.5, BloomScale
-    ///     0.2, CNAM 1/1/1 and tint amount 0. DefaultImageSpace 0x167 equals <see cref="GpuTonemapSettings.Fallout4EngineDefaults" />
-    ///     but for SkyScale (0 authored, 1 in the defaults: SA-10).
+    ///     0.2, CNAM 1/1/1 and tint amount 0. DefaultImageSpace 0x167 equals <see cref="GpuTonemapSettings.Fallout4EngineDefaults" /> for all fields below.
     /// </summary>
     [Fact]
     public async Task CommonwealthClear_ImageSpaceBandsAndValues()
@@ -148,7 +147,7 @@ public sealed class Fallout4NightImageSpaceRetailTests
         }
 
         Assert.Equal(0f, applied.SkyScale);
-        Assert.Equal(1f, defaults.SkyScale);
+        Assert.Equal(applied.SkyScale, defaults.SkyScale);
     }
 
     /// <summary>
@@ -184,8 +183,7 @@ public sealed class Fallout4NightImageSpaceRetailTests
         Assert.Contains(0x00139D71u, substituted);
         Assert.Contains(0x000C5DC0u, substituted);
 
-        // Review PB-02 (SA-10): 19 of the 292 author SkyScale (HDR[7]) 0, exterior-capable ones among them, which BMT
-        // draws as 1 rather than a black sky. Near miss: the fallback 0x167 alone (a count of 1, not 19).
+        // Nineteen shipped records contribute zero HDR[7] to the weather blend.
         var zeroSky = split
             .Where(static r => r.ModernHdr!.SkyScale == 0f)
             .Select(static r => r.FormId)

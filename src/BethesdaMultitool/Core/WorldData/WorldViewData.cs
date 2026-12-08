@@ -37,6 +37,12 @@ internal sealed partial class WorldViewData
     }
 
     private MorrowindWaterSettings? _morrowindWater;
+    private MorrowindLightAttenuation? _morrowindLightAttenuation;
+
+    internal MorrowindLightAttenuation? Tes3LightAttenuation => Game == BethesdaGame.Morrowind
+        ? LazyInitializer.EnsureInitialized(ref _morrowindLightAttenuation,
+            () => MorrowindLightAttenuation.Read(MorrowindWeatherIni.TryReadInstallIni(SourceFilePath)))
+        : null;
 
     /// <summary>
     ///     Morrowind's <c>Morrowind.ini [Water]</c> as the install of <see cref="SourceFilePath" /> holds it, read once
@@ -199,6 +205,9 @@ internal sealed partial class WorldViewData
     /// </summary>
     public BethesdaGame Game { get; init; } = BethesdaGame.Unknown;
 
+    /// <summary>Effective GLOB values used by the weighted climate and region weather lists.</summary>
+    public IReadOnlyDictionary<uint, float> WeatherGlobalValues { get; init; } = new Dictionary<uint, float>();
+
     /// <summary>
     ///     Case-insensitive GMST registry retained for renderer settings which are read dynamically by the
     ///     retail engine. Celestial paths/fades consume their Masser/Secunda entries from here instead of
@@ -358,6 +367,10 @@ internal sealed partial class WorldViewData
     /// </summary>
     public IReadOnlyDictionary<uint, RegionRecord> RegionsByFormId { get; init; } =
         new Dictionary<uint, RegionRecord>();
+
+    /// <summary>Highest-weight TES3 WEAT slot per loaded REGN for the static weather preview.</summary>
+    internal IReadOnlyDictionary<string, uint> Tes3WeatherByRegion { get; init; } =
+        new Dictionary<string, uint>(StringComparer.OrdinalIgnoreCase);
 
     /// <summary>
     ///     Runtime weather transition retained from a DMP. Null for ESM/save-only views and unsupported

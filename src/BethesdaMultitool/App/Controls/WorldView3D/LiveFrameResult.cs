@@ -30,4 +30,7 @@ internal readonly record struct LiveFrameResult(
     int HudVisibleWater,
     int HudVisibleReferences,
     int HudVisibleNavMesh,
-    double? PacingMilliseconds);
+    double? PacingMilliseconds)
+{
+    internal string? SkyPreviewLabel { get; init; }
+}

@@ -219,4 +219,7 @@ internal sealed record DecodedSubmesh12(
     string? StarfieldLayerRefusal = null,
     // Scene-only model-space RBG sampling, independent of original Skyrim skin/tint/lighting.
     // World decode does not opt in.
-    bool UsesModelSpaceNormals = false);
+    bool UsesModelSpaceNormals = false,
+    Quaternion? MorrowindSphereRotation = null,
+    // Ordinary desktop Fallout 3 / New Vegas BSShaderNoLighting has no scene-depth input.
+    bool HasClassicFalloutNoLightingPixels = false);

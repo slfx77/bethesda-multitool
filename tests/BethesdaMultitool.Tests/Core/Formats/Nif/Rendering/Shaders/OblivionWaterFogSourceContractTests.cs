@@ -20,7 +20,7 @@ public sealed class OblivionWaterFogSourceContractTests
         var blockStart = shader.IndexOf(
             "// Oblivion WATER000 surface fog:", StringComparison.Ordinal);
         Assert.True(blockStart >= 0, "Oblivion surface-fog block comment missing.");
-        var blockEnd = shader.IndexOf("return float4(color, alpha);", blockStart, StringComparison.Ordinal);
+        var blockEnd = shader.IndexOf("return color;", blockStart, StringComparison.Ordinal);
         Assert.True(blockEnd > blockStart);
         var block = shader[blockStart..blockEnd];
 
@@ -32,6 +32,24 @@ public sealed class OblivionWaterFogSourceContractTests
         Assert.DoesNotContain("uLegacySurface1.x", block, StringComparison.Ordinal);
         Assert.DoesNotContain("uLegacySurface1.y", block, StringComparison.Ordinal);
         Assert.DoesNotContain("ApplyFog(", block, StringComparison.Ordinal);
+    }
+
+    [Fact]
+    public void LavaUsesTheMeshNormalAndDetailBeforeFogAndRedGain()
+    {
+        var shader = SourceContract.ReadShaderSource("water_oblivion.frag.hlsl");
+        SourceContract.AssertOrder(shader,
+            "if (lava) fMacro = 1.0 / fUVScale;",
+            "float2 legacyUv = input.vWorldPos.xy * fMacro",
+            "pert.xy *= oblivionDistanceAtten;",
+            "float3 lavaNormal = normalize(pert);",
+            "saturate(2.0 * lavaNormal.y)",
+            "oblivionLinearDistanceAtten * uLegacySurface1.z",
+            "lavaColor = OblivionSurfaceFog(lavaColor, length(input.vWorldPos - uCamPosTime.xyz));",
+            "lavaColor.r += 0.2 * oblivionLinearDistanceAtten * lavaColor.r;",
+            "return float4(lavaColor, max(asfloat(uNoiseParams.w), fresnel));",
+            "uint displacementIndex =");
+        Assert.DoesNotContain("lava * pulse", shader, StringComparison.Ordinal);
     }
 
     /// <summary>
@@ -72,12 +90,8 @@ public sealed class OblivionWaterFogSourceContractTests
     ///         <c>WATER000.pso</c> builds the NormalMap UV as <c>add r2.xy, t6, c0/*Scroll*/</c>
     ///         (t6 = mesh texcoord0) and the DetailMap UV as <c>mad r1.xy, r3/*N*/, c4.xxxx, r2</c> —
     ///         the same <c>r2</c>, offset by <c>N.xy * 0.1</c>. WATER000 applies no divisor between the
-    ///         two samplers, so the removal of the 4.75 multiply stands ON THE ASM. But note the
-    ///         CORRECTED provenance: the first removal rationale called <c>fTileTextureDivisor</c>
-    ///         "MORROWIND's" — false; <c>Oblivion_default.ini:209</c> ships
-    ///         <c>fTileTextureDivisor=4.7500</c> in its own [Water] section. The key is real and, if
-    ///         live anywhere, acts in the engine's water-grid MESH UV generation (still unrecovered),
-    ///         not between these two fetches.
+    ///         two samplers. Oblivion.exe 0x49DFFB–0x49E07F instead uses
+    ///         <c>fTileTextureDivisor</c> to build the mesh repeat count before the vertex shader.
     ///     </para>
     /// </summary>
     [Fact]

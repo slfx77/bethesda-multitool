@@ -689,6 +689,7 @@ internal sealed class GpuTonemapPass12 : IDisposable, IGpuCommandSubmissionParti
         };
         if (skyrimRetailMode)
         {
+            if (settings.UsesSkyrimSeStockDisplay) p[23] = 2f;
             var adaptSourceLevel = classicPlan.GetReductionLevel(classicPlan.DownsampleDrawCount - 1);
             p[17] = 1f / adaptSourceLevel.TargetWidth;
             p[18] = 1f / adaptSourceLevel.TargetHeight;

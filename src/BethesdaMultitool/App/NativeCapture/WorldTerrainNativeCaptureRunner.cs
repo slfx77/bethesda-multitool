@@ -121,6 +121,8 @@ internal static class WorldTerrainNativeCaptureRunner
             var imageSpaceContext = new WorldTerrainImageSpaceContext(records.Game, world, records.Worldspaces,
                 records.ImageSpaces, imageSpaceSelector)
             {
+                UsesSkyrimSeStockDisplay = records.Game == BethesdaGame.Skyrim
+                    && SkyrimDisplaySource.UsesSpecialEdition(input, sources),
                 Climates = records.Climate, Weathers = records.Weather, Modifiers = records.ImageSpaceModifiers,
                 GameSettings = records.GameSettings,
                 GameHour = hour ?? WorldTerrainImageSpaceContext.PreviewGameHour, WeatherSelector = weatherSelector
@@ -289,6 +291,8 @@ internal static class WorldTerrainNativeCaptureRunner
             var imageSpaceContext = new WorldTerrainImageSpaceContext(records.Game, world, records.Worldspaces,
                 records.ImageSpaces, imageSpaceSelector)
             {
+                UsesSkyrimSeStockDisplay = records.Game == BethesdaGame.Skyrim
+                    && SkyrimDisplaySource.UsesSpecialEdition(input, sources),
                 Climates = records.Climate,
                 Weathers = records.Weather,
                 Modifiers = records.ImageSpaceModifiers,

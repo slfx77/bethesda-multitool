@@ -48,10 +48,13 @@ internal readonly record struct TerrainCellGrid(
     bool TextureSquares = false)
 {
     /// <summary>The shader's <c>uSquareQuads</c>: 0 for the grid, the quads along a texture square's edge otherwise.</summary>
-    public int SquareQuads => TextureSquares ? MorrowindLandTexturing.SquareQuads : 0;
+    internal bool FalloutQuadrants { get; init; }
+
+    public int SquareQuads => FalloutQuadrants ? FalloutLandQuadrantMesh.Intervals :
+        TextureSquares ? MorrowindLandTexturing.SquareQuads : 0;
 
     /// <summary>Vertices in the cell: <see cref="GridSize" />², or the square meshes' count.</summary>
-    public int VertexCount => TextureSquares
+    public int VertexCount => FalloutQuadrants ? FalloutLandQuadrantMesh.VertexCount : TextureSquares
         ? MorrowindLandSquareMesh.VertexCountFor(GridSize)
         : GridSize * GridSize;
 
@@ -63,7 +66,7 @@ internal readonly record struct TerrainCellGrid(
     /// </summary>
     public Vector3 PositionOf(int vertexIndex, float height)
     {
-        var (i, j) = TextureSquares
+        var (i, j) = FalloutQuadrants ? FalloutLandQuadrantMesh.GridIndexOf(vertexIndex) : TextureSquares
             ? MorrowindLandSquareMesh.GridIndexOf(vertexIndex, GridSize)
             : (vertexIndex % GridSize, vertexIndex / GridSize);
         return new Vector3(OriginX + i * Spacing, OriginY + j * Spacing, height);

@@ -192,9 +192,14 @@ internal sealed class WorldTerrainNativeCapture12 : IDisposable
             }
             var set = TerrainCellCpuBuilder.BuildCellTextureSet((cx, cy), cell, sourceCells, gridSize,
                 TerrainSurfaceTopology.ForGame(game));
-            for (var slot = 0; slot < CellTerrainTextureSet.MaxSlots; slot++)
+            requiredIds.Add(0); // shader fallback and padded/default slots
+            if (set is not null)
             {
-                requiredIds.Add(set is not null && slot < set.ActiveSlotCount ? set.SlotFormIds[slot] : 0);
+                for (var binding = 0; binding < set.BindingCount; binding++)
+                {
+                    if (set.BindingCount == 4 && LandQuadrants.IsHidden(decoded.HiddenQuadrants, binding)) continue;
+                    foreach (var id in set.TextureIds(binding)) requiredIds.Add(id);
+                }
             }
         }
         foreach (var id in requiredIds)

@@ -250,6 +250,8 @@ internal sealed class CachedSubmesh12
     /// </summary>
     public bool ClassicEnvMapIsSphereMap { get; init; }
 
+    public Quaternion? MorrowindSphereRotation { get; init; }
+
     /// <summary>
     ///     Per-draw env-map constants (uEnvMap): x = cube bindless slot, y = scale, z = smoothness,
     ///     w = <see cref="NifD3D12BlendOperation" /> (consumed by the fog/output-range term). This is the generic
@@ -269,7 +271,8 @@ internal sealed class CachedSubmesh12
                 "FO4 and classic FO3/FNV environment-map routes are mutually exclusive.");
             var env = ClassicEnvMap ?? EnvMap;
             var scale = ClassicEnvMap is not null ? ClassicEnvMapScale : EnvMapScale;
-            var smoothness = ClassicEnvMap is not null ? 0f : EnvMapSmoothness;
+            // Negative smoothness identifies the TES3 fixed-function vertex-generated sphere UV.
+            var smoothness = MorrowindSphereRotation.HasValue ? -1f : ClassicEnvMap is not null ? 0f : EnvMapSmoothness;
             // Sphere maps (TES3/TES4-era NiTextureEffect) are ordinary 2D SRVs sampled through
             // the textures[] alias — they must not wait for cube promotion, and indexing a 2D
             // descriptor through the cube alias stays impossible: the cube path keeps its strict

@@ -48,6 +48,7 @@ internal sealed class SkyGeometryRenderer12 : IDisposable
         public required SkyVertex[] Vertices;
         public required ushort[] Indices;
         public int Mode;                 // 0 atmosphere, 1 stars, 2 clouds
+        public float AuthoredRadius;
         public bool HasAuthoredBlendWeights; // SKY vertex RGB selects horizon/lower/upper BlendColor rows
         public uint TexIndex;            // bindless diffuse index
         public Vector2 ScrollVelocity;   // UV/sec drift (clouds: per-layer from QNAM/RNAM; stars: zero)
@@ -186,9 +187,15 @@ internal sealed class SkyGeometryRenderer12 : IDisposable
             var colors = layer.VertexColors; // RGBA bytes; alpha = the baked horizon fade (null -> opaque)
             var vertexCount = positions.Length / 3;
             var verts = new SkyVertex[vertexCount];
+            var maxRadiusSquared = 0f;
             for (var v = 0; v < vertexCount; v++)
             {
                 verts[v].Pos = new Vector3(positions[v * 3], positions[(v * 3) + 1], positions[(v * 3) + 2]);
+                if (layer.PreserveRelativeRadii || mode == 0)
+                {
+                    maxRadiusSquared = Math.Max(maxRadiusSquared, verts[v].Pos.LengthSquared());
+                }
+
                 verts[v].Uv = uvs != null && (v * 2) + 1 < uvs.Length
                     ? new Vector2(uvs[v * 2], uvs[(v * 2) + 1])
                     : Vector2.Zero;
@@ -204,6 +211,7 @@ internal sealed class SkyGeometryRenderer12 : IDisposable
                 Vertices = verts,
                 Indices = layer.Indices,
                 Mode = mode,
+                AuthoredRadius = MathF.Sqrt(maxRadiusSquared),
                 HasAuthoredBlendWeights = mode == 0 && colors is not null,
                 TexIndex = layer.TextureIndex,
                 ScrollVelocity = mode == 2 ? layer.ScrollSpeed : Vector2.Zero,
@@ -286,7 +294,8 @@ internal sealed class SkyGeometryRenderer12 : IDisposable
         float? radiusOverride = null,
         float skyColorBias = 0f,
         SkyGeometryPass12 pass = SkyGeometryPass12.All,
-        float cloudColorScale = 1f)
+        float cloudColorScale = 1f,
+        Vector3? atmosphereBackground = null)
     {
         if (_disposed) return;
 
@@ -365,15 +374,32 @@ internal sealed class SkyGeometryRenderer12 : IDisposable
             ? requestedRadius
             : defaultRadius;
 
-        // The procedural dome is strictly a missing-asset fallback. An authored Atmosphere.nif owns the
-        // background whenever one was decoded, including its non-linear vertex blend bands.
-        if (pass != SkyGeometryPass12.Clouds && !_layers.Any(static layer => layer.Mode == 0))
+        // The native sky clear remains visible below the mesh and through its translucent bands.
+        // A missing or unreadable fixed model leaves that background, including an empty layer list.
+        if (pass != SkyGeometryPass12.Clouds && atmosphereBackground is { } clear)
         {
             DrawMesh(cmd, frameIndex, viewProj, camPos, _fallbackVerts, _fallbackIndices,
-                mode: 0, scale: radius, fallbackHorizon, 1f, Vector2.Zero, NoTexture,
-                skyUpper, skyLower, skyHorizon, authoredAtmosphere: false, fnvFallbackHorizonRamp,
+                0, radius, clear, 1f, Vector2.Zero, NoTexture, clear, clear, clear,
+                false, false, 0f, 1f);
+        }
+
+        // The procedural dome is strictly a missing-asset fallback. An authored Atmosphere.nif owns the
+        // background whenever one was decoded, including its non-linear vertex blend bands.
+        var hasAtmosphereLayer = _layers.Any(static layer => layer.Mode == 0);
+        var morrowind = game == BethesdaGame.Morrowind && hasAtmosphereLayer;
+        if (pass != SkyGeometryPass12.Clouds && atmosphereBackground is null && (morrowind || !hasAtmosphereLayer))
+        {
+            // 0x43EB3C sends Fog to the DX8 renderer clear. An untextured solid sphere supplies that
+            // background behind the cap, including the part below its lowest vertices.
+            var background = morrowind ? MorrowindSkyAtmosphere.ClearColor(skyHorizon) : fallbackHorizon;
+            DrawMesh(cmd, frameIndex, viewProj, camPos, _fallbackVerts, _fallbackIndices,
+                mode: 0, scale: radius, background, 1f, Vector2.Zero, NoTexture,
+                morrowind ? background : skyUpper, skyLower, skyHorizon, authoredAtmosphere: false, fnvFallbackHorizonRamp,
                 skyColorBias, starColorScale);
         }
+
+        // 0x440A46 retains a TES3 star shape exactly at the native 0.001 threshold.
+        var suppressStars = game == BethesdaGame.Morrowind ? starFade < 0.001f : SkyRenderPassPolicy12.CullStars(game, starFade);
 
         // Real atmosphere + stars + clouds geometry.
         foreach (var layer in _layers)
@@ -384,7 +410,7 @@ internal sealed class SkyGeometryRenderer12 : IDisposable
                 continue;
             }
 
-            if ((layer.Mode == 1 && starFade <= 0.001f)
+            if ((layer.Mode == 1 && suppressStars)
                 || (layer.Mode == 2 && (cloudOpacity <= 0.001f || layer.CloudWeatherWeight <= 0.001f)) ||
                 (layer.Mode != 0 && layer.TexIndex == NoTexture))
             {
@@ -411,6 +437,8 @@ internal sealed class SkyGeometryRenderer12 : IDisposable
                 continue; // this cloud layer is authored fully transparent for this weather/time — skip it
             }
 
+            var morrowindCloud = game == BethesdaGame.Morrowind && layer.Mode == 2 &&
+                                 layer.CloudSourceIndex == 0 && layer.Vertices.Length == 65;
             Vector3 tint;
             float param;
             if (layer.Mode == 0)
@@ -421,7 +449,12 @@ internal sealed class SkyGeometryRenderer12 : IDisposable
             else if (layer.Mode == 1)
             {
                 tint = starTint;
-                param = starFade;
+                param = game == BethesdaGame.Morrowind ? MorrowindStarMesh.PackedFade(starFade) : starFade;
+            }
+            else if (morrowindCloud)
+            {
+                tint = MorrowindCloudCap.Tint(skyHorizon);
+                param = cloudOpacity;
             }
             else
             {
@@ -431,12 +464,8 @@ internal sealed class SkyGeometryRenderer12 : IDisposable
                     // PNAM alpha is retained RGBX metadata; JNAM/host opacity owns visibility.
                     var rgb = AtmosphereState.SampleCloudColor(color, gameHour, cloudTiming, game);
                     var pnam = new Vector3(rgb.X, rgb.Y, rgb.Z);
-                    // Bounded lighting fallback for the MODERN generations only: Skyrim+ author
-                    // black placeholder PNAM rows that must not blacken the sheet. TES4/FO3/FNV
-                    // author every band meaningfully — Oblivion's genuinely dark night rows must
-                    // render dark (clamping them to white made night clouds glow).
-                    var blackIsPlaceholder = game is BethesdaGame.Skyrim
-                        or BethesdaGame.Fallout4 or BethesdaGame.Fallout76;
+                    // Skyrim and Fallout 4 preserve low RGB. Their weather transitions pair packed zero bands.
+                    var blackIsPlaceholder = game == BethesdaGame.Fallout76;
                     return blackIsPlaceholder && pnam.LengthSquared() < 0.0025f ? cloudTint : pnam;
                 }
 
@@ -472,10 +501,16 @@ internal sealed class SkyGeometryRenderer12 : IDisposable
                         : Vector2.Zero;
                 }
             }
+            var blendAtmosphere = atmosphereBackground.HasValue && layer.HasAuthoredBlendWeights && layer.AuthoredRadius > 0f;
+            var preserveRadii = layer.AuthoredRadius > 0f && (game == BethesdaGame.Morrowind || blendAtmosphere);
+            var geometryScale = preserveRadii ? radius / layer.AuthoredRadius : radius;
+            var tes3SkyColors = morrowind && layer.Mode == 0;
             DrawMesh(cmd, frameIndex, viewProj, camPos, layer.Vertices, layer.Indices,
-                layer.Mode, radius, tint, param, scroll, layer.TexIndex,
-                skyUpper, skyLower, skyHorizon, layer.HasAuthoredBlendWeights, fnvFallbackHorizonRamp,
-                skyColorBias, starColorScale);
+                layer.Mode, geometryScale, tint, param, scroll, layer.TexIndex,
+                tes3SkyColors ? MorrowindSkyAtmosphere.VertexColor(skyUpper) : skyUpper, skyLower,
+                tes3SkyColors ? MorrowindSkyAtmosphere.VertexColor(skyHorizon) : skyHorizon,
+                layer.HasAuthoredBlendWeights, fnvFallbackHorizonRamp, skyColorBias, starColorScale, preserveRadii,
+                morrowindCloud ? layer.CloudWeatherWeight : 1f, blendAtmosphere);
         }
     }
 
@@ -485,7 +520,8 @@ internal sealed class SkyGeometryRenderer12 : IDisposable
         ID3D12GraphicsCommandList cmd, int frameIndex, Matrix4x4 viewProj, Vector3 camPos,
         SkyVertex[] verts, ushort[] indices, int mode, float scale, Vector3 tint, float param,
         Vector2 scroll, uint texIndex, Vector3 skyUpper, Vector3 skyLower, Vector3 skyHorizon,
-        bool authoredAtmosphere, bool fnvFallbackHorizonRamp, float skyColorBias, float starColorScale)
+        bool authoredAtmosphere, bool fnvFallbackHorizonRamp, float skyColorBias, float starColorScale,
+        bool preserveRadii = false, float morrowindCloudWeight = 1f, bool blendAtmosphere = false)
     {
         var vbByteCount = (uint)verts.Length * VertexStride;
         if (!_ringBuffer.TryAllocate(frameIndex, vbByteCount, out var vbAlloc, alignment: 4)) return;
@@ -496,6 +532,13 @@ internal sealed class SkyGeometryRenderer12 : IDisposable
             fixed (SkyVertex* src = verts)
             {
                 System.Runtime.CompilerServices.Unsafe.CopyBlockUnaligned((void*)vbAlloc.CpuPtr, src, vbByteCount);
+                if (morrowindCloudWeight < 1f)
+                {
+                    // 0x43D400 quantizes the three alpha bands before rasterization.
+                    var uploaded = (SkyVertex*)vbAlloc.CpuPtr;
+                    for (var i = 0; i < verts.Length; i++)
+                        uploaded[i].Color = MorrowindCloudCap.WeightedColor(src[i].Color, morrowindCloudWeight);
+                }
             }
 
             fixed (ushort* src = indices)
@@ -509,14 +552,14 @@ internal sealed class SkyGeometryRenderer12 : IDisposable
             ViewProj = viewProj,
             CamPosScale = new Vector4(camPos, scale),
             TintParam = new Vector4(tint, param),
-            ScrollMode = new Vector4(scroll, mode, authoredAtmosphere ? 1f : 0f),
+            ScrollMode = new Vector4(scroll, mode, preserveRadii ? 2f : authoredAtmosphere ? 1f : 0f),
             TexIndex = texIndex,
             FallbackRampFlag = fnvFallbackHorizonRamp ? 1u : 0u,
             SkyColorBias = skyColorBias,
             StarColorScale = starColorScale,
             SkyUpper = new Vector4(skyUpper, 1f),
             SkyLower = new Vector4(skyLower, 1f),
-            SkyHorizon = new Vector4(skyHorizon, 1f),
+            SkyHorizon = new Vector4(skyHorizon, blendAtmosphere ? -1f : 1f),
         };
         // Soft-fail on ring exhaustion — drop this sky mesh for the frame rather than throwing.
         if (!_ringBuffer.TryAllocate(frameIndex, SkyGeoConstants.ByteSize, out var cbAlloc, GpuRingBuffer12.CbAlignment))
@@ -525,7 +568,7 @@ internal sealed class SkyGeometryRenderer12 : IDisposable
         }
         unsafe { *(SkyGeoConstants*)cbAlloc.CpuPtr = constants; }
 
-        cmd.SetPipelineState(mode switch { 1 => _psoStars, 2 => _psoClouds, _ => _psoGradient });
+        cmd.SetPipelineState(mode switch { 1 => _psoStars, 2 => _psoClouds, _ => blendAtmosphere ? _psoClouds : _psoGradient });
         cmd.IASetPrimitiveTopology(PrimitiveTopology.TriangleList);
         cmd.IASetVertexBuffers(0, new VertexBufferView
         {
@@ -596,9 +639,10 @@ internal sealed class SkyGeometryRenderer12 : IDisposable
 /// </summary>
 internal sealed class SkyGeometryLayer
 {
+    public bool PreserveRelativeRadii { get; init; }
     public required float[] Positions { get; init; } // xyz * vertexCount
     public float[]? Uvs { get; init; }               // uv * vertexCount (null -> 0,0)
-    public byte[]? VertexColors { get; set; }        // RGBA * vertexCount; alpha = baked horizon fade (null -> opaque; settable so Morrowind's synthesized fog fade can attach one)
+    public byte[]? VertexColors { get; set; }        // RGBA * vertexCount; alpha = baked horizon fade (null -> opaque; Morrowind writes the original cap's three vertex-alpha bands)
     public required ushort[] Indices { get; init; }
     public SkyObjectType Type { get; init; }
     public uint TextureIndex { get; init; }

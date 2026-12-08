@@ -25,7 +25,11 @@ internal readonly record struct NifTextureEffectInfo(
     int[] AffectedNodes,
     uint TextureType,
     uint CoordGenType,
-    int SourceTextureRef);
+    int SourceTextureRef)
+{
+    internal uint Filter { get; init; }
+    internal uint Clamp { get; init; }
+}
 
 /// <summary>
 ///     Reads <c>NiTextureEffect</c> blocks (nif.xml). Layout after the NiObjectNET + NiAVObject +
@@ -187,12 +191,14 @@ internal static class NifTextureEffectReader
             return null;
         }
 
+        var filter = BinaryUtils.ReadUInt32(data, pos, be);
         pos += 4; // Texture Filtering (TexFilterMode)
         if (binaryVersion >= Gamebryo20504)
         {
             pos += 2; // Max Anisotropy
         }
 
+        var clampOffset = pos;
         pos += 4; // Texture Clamping (TexClampMode)
         if (pos + 12 > end)
         {
@@ -203,6 +209,7 @@ internal static class NifTextureEffectReader
         var coordGenType = BinaryUtils.ReadUInt32(data, pos + 4, be);
         var sourceTextureRef = BinaryUtils.ReadInt32(data, pos + 8, be);
         return new NifTextureEffectInfo(
-            switchState, affectedNodes, textureType, coordGenType, sourceTextureRef);
+            switchState, affectedNodes, textureType, coordGenType, sourceTextureRef)
+        { Filter = filter, Clamp = BinaryUtils.ReadUInt32(data, clampOffset, be) };
     }
 }

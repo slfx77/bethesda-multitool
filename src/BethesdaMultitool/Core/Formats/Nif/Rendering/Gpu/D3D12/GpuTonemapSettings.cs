@@ -71,7 +71,7 @@ internal enum GpuTonemapMode
     /// <summary>
     ///     Oldrim's recovered <c>BSImagespaceShaderHDRTonemapBlendCinematic</c> display equation,
     ///     two-lane light adaptation, and separable bright-pass bloom. This is the Skyrim default;
-    ///     the Special Edition imagespace implementation remains unverified.
+    ///     a positively identified PC Special Edition install uses its stock display RGB stage. Its upstream inputs use the shared preview.
     /// </summary>
     EngineSkyrim = 6,
 
@@ -107,15 +107,22 @@ internal enum GpuTonemapGuiMode
 ///     Scene-side color operation applied to the sky shader family before imagespace composition.
 ///     The two lanes are explicit because Creation games do not agree on the meaning of the field
 ///     historically labelled <c>SkyScale</c>: Skyrim's recovered BSSky shader adds HNAM[7], while
-///     the still-partial FO4-family route retains its existing multiplicative interpretation.
-///     <see cref="CloudScale" /> multiplies cloud-layer RGB only (Oblivion's SKYTEX.pso
+///     Fallout 4's sky shader multiplies by a positive HDR[7].
+///     <see cref="CloudScale" /> supplies the Fallout 4 sky scale and the Oblivion atmosphere and cloud ramp (SKYTEX.pso
 ///     <c>mul r0.xyz, r0, c4.y</c> under HDR, OB-SKYHDR stated approximation A-1); <see cref="Apply" /> leaves it
-///     out because the atmosphere rows do not take it. A <c>default</c> value carries 0, which the sky
+///     out because other scene consumers do not use the sky draw constant. A <c>default</c> value carries 0, which the sky
 ///     renderer treats as neutral (it applies only a finite positive scale).
 /// </summary>
 internal readonly record struct SceneSkyColorTransform(float Scale, float Bias, float CloudScale = 1f)
 {
     internal static SceneSkyColorTransform Identity { get; } = new(1f, 0f);
+
+    // TES4 SKY.pso and SKYTEX.pso both multiply by Params.y. The renderer background takes unscaled Fog.
+    internal float AtmosphereMeshScale(BethesdaGame game)
+    {
+        if (game != BethesdaGame.Oblivion) return Scale;
+        return float.IsFinite(CloudScale) && CloudScale > 0f ? CloudScale : 1f;
+    }
 
     internal Vector3 Apply(Vector3 color)
     {
@@ -341,6 +348,8 @@ internal readonly record struct GpuTonemapSettings
     public float AutoExposureMax { get; init; }
     public float MiddleGray { get; init; }
     public float White { get; init; }
+    /// <summary>Use the PC Special Edition stock Reinhard display RGB stage with neutral output exponent.</summary>
+    public bool UsesSkyrimSeStockDisplay { get; init; }
     public float EyeAdaptStrength { get; init; }
     public float ReceiveBloomThreshold { get; init; }
 
@@ -478,7 +487,7 @@ internal readonly record struct GpuTonemapSettings
         // TES4 HNAM's SunlightDimmer is retained on the record; this bounded consumer is recovered
         // only for the FO3/FNV scene-light path, so stay neutral here.
         SunlightScale = 1f,
-        GrassScale = 1f
+        GrassScale = 1.3f // fGrassDimmer:BlurShaderHDR (0xB06E54)
     };
 
     /// <summary>
@@ -711,13 +720,13 @@ internal readonly record struct GpuTonemapSettings
     ///     <c>TallGrassShader::SetupGeometryConstants</c> HDR branch — but it is a distinct constant
     ///     and it REPLACES rather than compounds the sunlight dimmer: retail hands the grass program
     ///     the sun light's colour raw and multiplies the sun term by this value alone. Only the
-    ///     classic FO3/FNV grass program consumes it; every other game returns neutral.
+    ///     classic FO3/FNV and TES4 exterior HDR grass paths consume it.
     /// </summary>
     internal static float ResolveSceneGrassScale(
         GpuTonemapSettings settings, BethesdaGame game, bool hdrActive, bool isInterior)
     {
         if (!hdrActive || isInterior) return 1f;
-        return game is BethesdaGame.FalloutNewVegas or BethesdaGame.Fallout3
+        return game is BethesdaGame.FalloutNewVegas or BethesdaGame.Fallout3 or BethesdaGame.Oblivion
             ? settings.GrassScale
             : 1f;
     }
@@ -740,7 +749,7 @@ internal readonly record struct GpuTonemapSettings
         // game and the HDR gate only: a diagnostic display-operator override does not change this scene semantic.
         // The read gate tests the HDR flag [0xB43070] alone, so no interior term: the clouds draw only where the
         // exterior sky renders, and there the settings carry the exterior HNAM set (an interior that behaves like an
-        // exterior included). The atmosphere rows keep Scale 1 and Bias 0. With HDR off the engine's value is
+        // exterior included). Drawn atmosphere geometry consumes the same HDR constant as clouds. With HDR off the engine's value is
         // uninitialized (Open O-3).
         if (game == BethesdaGame.Oblivion)
         {
@@ -761,17 +770,12 @@ internal readonly record struct GpuTonemapSettings
             return new SceneSkyColorTransform(1f, settings.SkyScale);
         }
 
-        // Fallout 4 (FO4-NIGHT owner call 7.2 (a), O-1): HDR[7] as a physical multiplier encoded for the gamma scene,
-        // so the composite's 2.2 decode multiplies the linear sky by HDR[7] (the verifier's R2 reading). Whether
-        // BSSkyShader uses it this way is unread.
-        // An authored 0 is drawn as 1 (SA-10, review PB-02): the game's own sky is not black under those IMGS, so the
-        // plain multiplier cannot hold for them. This covers an IMGS picked whole (cell XCIM, worldspace INAM, an
-        // explicit pick); the weather evaluator substitutes per band before blending. The rule does not test the
-        // interior flag: the sky draws only where an exterior sky renders.
+        // Fallout 4 BSSkyShader consumes the final weather blend. Its pixel shader selects
+        // scaled RGB only for HDR[7] > 0. Encode the multiplier for this renderer's gamma scene.
         if (game == BethesdaGame.Fallout4)
         {
-            return new SceneSkyColorTransform(
-                EncodePhysicalScaleForGammaScene(SubstituteFallout4ZeroSkyScale(settings.SkyScale)), 0f);
+            var scale = EncodePhysicalScaleForGammaScene(settings.SkyScale > 0f ? settings.SkyScale : 1f);
+            return new SceneSkyColorTransform(scale, 0f, scale);
         }
 
         return settings.Mode is GpuTonemapMode.CreationModern or GpuTonemapMode.EngineSkyrim
@@ -788,17 +792,6 @@ internal readonly record struct GpuTonemapSettings
     {
         if (!float.IsFinite(authoredScale)) return 1f;
         return MathF.Pow(MathF.Max(authoredScale, 0f), 1f / 2.2f);
-    }
-
-    /// <summary>
-    ///     Fallout 4 stated approximation SA-10 (FO4-NIGHT, review PB-02): an authored HDR[7] SkyScale of exactly 0
-    ///     is drawn as 1. Fallout4.esm authors 0 in 19 of its 292 HNAM IMGS (DefaultImageSpace 0x167 among them), and
-    ///     under BMT's encoded multiplier (owner call 7.2 (a)) each would draw a black sky, which the game's sky is not.
-    ///     BSSkyShader::SetupGeometry's use of HDR[7] is unread (O-1); every other value passes through.
-    /// </summary>
-    internal static float SubstituteFallout4ZeroSkyScale(float skyScale)
-    {
-        return skyScale == 0f ? 1f : skyScale;
     }
 
     public static GpuTonemapSettings ModernNeutralDefaults(ImageSpaceModernFamily family)
@@ -821,7 +814,7 @@ internal readonly record struct GpuTonemapSettings
             SunlightScale = 1f,
             GrassScale = 1f,
             // Skyrim's recovered HNAM[7] consumer is additive, so its no-IMGS identity is zero.
-            // FO4-family semantics remain multiplicative until that consumer is recovered.
+            // One is a neutral multiplier for the generic modern family.
             SkyScale = family == ImageSpaceModernFamily.Skyrim ? 0f : 1f,
             // Oldrim's two-pass blur route is recovered; FO4/FO76 bloom remains unverified.
             BloomEnabled = family == ImageSpaceModernFamily.Skyrim
@@ -832,8 +825,7 @@ internal readonly record struct GpuTonemapSettings
     ///     Fallout 4's defaults (FO4-NIGHT R1), exteriors and interiors alike, under
     ///     <see cref="GpuTonemapMode.EngineFallout4" />: the shipped DefaultImageSpace 0x167 (Fallout4.esm HNAM 2, 0.02,
     ///     0.33, 0.1, 5, 1, 1, 0, 0.18; CNAM 1/1/1; TNAM amount 0, RGB 1), the record TESWeather::GetImageSpace
-    ///     (0x140658330) falls back to. SkyScale stays 1, not the record's 0 (SA-10: HDR[7]'s consumer is unread, and 0
-    ///     under BMT's multiplier would black out the sky of a weatherless exterior). Interiors take these values too,
+    ///     (0x140658330) falls back to. Keep its raw SkyScale of 0 for weather blending. Interiors take these values too,
     ///     although Fallout4.esm also ships DefaultImageSpaceInterior 0x160 (HNAM 2, 7, 0.33, 0.1, 5, 0.5, 1.8, 1.5,
     ///     0.18): which record the engine uses for an interior without an authored IMGS is unread (SA-16, O-11).
     ///     Bloom stays off (SA-3).
@@ -851,7 +843,7 @@ internal readonly record struct GpuTonemapSettings
             MiddleGray = 0.18f,
             SunlightScale = 1f,
             GrassScale = 1f,
-            SkyScale = 1f,
+            SkyScale = 0f,
             Saturation = 1f,
             Brightness = 1f,
             Contrast = 1f,
@@ -1062,7 +1054,7 @@ internal readonly record struct GpuTonemapSettings
     ///     <c>FALLOUT_VIEWER_MODERN_IMAGESPACE</c>, owner call 7.3).
     ///     <c>FALLOUT_VIEWER_TONEMAP=off|aces|engine|modern|skyrim-retail</c> overrides for A/Bs.
     /// </summary>
-    public static GpuTonemapSettings ForGame(BethesdaGame game, bool interior = false)
+    public static GpuTonemapSettings ForGame(BethesdaGame game, bool interior = false, bool skyrimSeStockDisplay = false)
     {
         var settings = game switch
         {
@@ -1072,7 +1064,8 @@ internal readonly record struct GpuTonemapSettings
                 interior ? EngineInteriorDefaults : EngineExteriorDefaults,
             BethesdaGame.Skyrim => ModernNeutralDefaults(ImageSpaceModernFamily.Skyrim) with
             {
-                Mode = GpuTonemapMode.EngineSkyrim
+                Mode = GpuTonemapMode.EngineSkyrim,
+                UsesSkyrimSeStockDisplay = skyrimSeStockDisplay
             },
             BethesdaGame.Fallout4 => Fallout4EngineDefaults,
             BethesdaGame.Fallout76 when ModernPipelineEnabled =>
@@ -1098,6 +1091,7 @@ internal readonly record struct GpuTonemapSettings
         return settings with
         {
             Tes4LumRampNoTex = PositiveOr(hdr.LumRampNoTex, settings.Tes4LumRampNoTex),
+            GrassScale = PositiveOr(hdr.GrassDimmer, settings.GrassScale),
             EyeAdaptSpeed = PositiveOr(hdr.EyeAdaptSpeed, settings.EyeAdaptSpeed),
             BlurRadius = PositiveOr(hdr.BlurRadius, settings.BlurRadius),
             BlurPasses = PositiveOr(hdr.BlurPasses, settings.BlurPasses),
@@ -1150,6 +1144,7 @@ internal readonly record struct GpuTonemapSettings
             UpperLumClamp = LerpTransition(before.UpperLumClamp, now.UpperLumClamp, w),
             BrightScale = LerpTransition(before.BrightScale, now.BrightScale, w),
             BrightClamp = LerpTransition(before.BrightClamp, now.BrightClamp, w),
+            GrassScale = LerpTransition(before.GrassScale, now.GrassScale, w),
             Tes4LumRampNoTex = LerpTransition(before.Tes4LumRampNoTex, now.Tes4LumRampNoTex, w)
         };
     }

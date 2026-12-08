@@ -123,6 +123,31 @@ public static class MoonSky
         return (180f - fadeEndDegrees - angleDegrees) / width;
     }
 
+    /// <summary>
+    ///     Oblivion.exe 0x53C030 tries each ramp before its strict central plateau. Oblivion.esm gives
+    ///     Masser start 60 and end 75, which skips the ramps and leaves only that plateau.
+    ///     0x53C100 uses the same branches with the shadow's own thresholds.
+    /// </summary>
+    internal static float EvaluateOblivionMoonFade(float angle, float start, float end)
+    {
+        if (!float.IsFinite(angle) || !float.IsFinite(start) || !float.IsFinite(end) || angle > 180f)
+        {
+            return 0f;
+        }
+
+        if (angle >= end && angle <= start && start != end)
+        {
+            return (angle - end) / (start - end);
+        }
+
+        if (angle >= 180f - start && angle <= 180f - end && start != end)
+        {
+            return (180f - end - angle) / (start - end);
+        }
+
+        return angle > start && angle < 180f - start ? 1f : 0f;
+    }
+
     /// <summary>Evaluates the recovered disc fade at a game day/hour using the same arm angle as the path.</summary>
     public static float ComputeRotatedArmDiscFade(
         float speed, float gameHour, float day, float fadeStartDegrees, float fadeEndDegrees)

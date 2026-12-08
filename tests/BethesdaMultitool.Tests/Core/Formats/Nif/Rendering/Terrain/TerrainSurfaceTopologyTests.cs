@@ -23,7 +23,9 @@ public sealed class TerrainSurfaceTopologyTests
     public void ForGame_ReadGamesDrawTheEngineCheckerboard(BethesdaGame game)
     {
         // Near miss: the selector before Skyrim and Oblivion were read, which gave both the fixed diagonal.
-        Assert.Equal(TerrainTriangleTopology.AlternatingCheckerboard, TerrainSurfaceTopology.ForGame(game));
+        var topology = TerrainSurfaceTopology.ForGame(game);
+        Assert.True(TerrainSurfaceTopology.UsesSouthwestNortheastDiagonal(topology, 0, 0));
+        Assert.False(TerrainSurfaceTopology.UsesSouthwestNortheastDiagonal(topology, 1, 0));
     }
 
     [Fact]
@@ -70,20 +72,30 @@ public sealed class TerrainSurfaceTopologyTests
     [Theory]
     [InlineData(BethesdaGame.Skyrim, true)]
     [InlineData(BethesdaGame.Oblivion, true)]
-    [InlineData(BethesdaGame.FalloutNewVegas, true)]
-    [InlineData(BethesdaGame.Fallout3, true)]
     [InlineData(BethesdaGame.Fallout4, false)]
     [InlineData(BethesdaGame.Unknown, false)]
     public void ForRenderCache_FollowsTheCacheGame(BethesdaGame game, bool checkerboard)
     {
         // TerrainRenderer12 (WINDOWS_GUI only) and TerrainRaycaster take their topology here, so the live view's
         // drawing and its picking cannot disagree. Near miss: a helper that ignores the cache and stays fixed fails the
-        // four read games; one that ignores the game and alternates fails Fallout 4 and Unknown.
+        // alternating games; one that ignores the game and alternates fails Fallout 4 and Unknown.
         var expected = checkerboard
             ? TerrainTriangleTopology.AlternatingCheckerboard
             : TerrainTriangleTopology.FixedSouthEastNorthWest;
 
         Assert.Equal(expected, TerrainSurfaceTopology.ForRenderCache(new WorldRenderCache { Game = game }));
+    }
+
+    [Theory]
+    [InlineData(BethesdaGame.Fallout3)]
+    [InlineData(BethesdaGame.FalloutNewVegas)]
+    public void ForRenderCache_FalloutKeepsQuadrantsWithAlternatingDiagonals(BethesdaGame game)
+    {
+        var topology = TerrainSurfaceTopology.ForRenderCache(new WorldRenderCache { Game = game });
+
+        Assert.Equal(TerrainTriangleTopology.FalloutLandQuadrants, topology);
+        Assert.True(TerrainSurfaceTopology.UsesSouthwestNortheastDiagonal(topology, 0, 0));
+        Assert.False(TerrainSurfaceTopology.UsesSouthwestNortheastDiagonal(topology, 1, 0));
     }
 
     [Fact]

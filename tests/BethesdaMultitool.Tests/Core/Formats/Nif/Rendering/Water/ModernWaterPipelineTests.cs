@@ -86,7 +86,7 @@ public sealed class ModernWaterPipelineTests
         {
             WaterPipeline = "fo4-modern-0x141",
             WaterTechnique = "FnvWater001Reconstructed-opaque-snapshot-main-scene-depth-approx-1x",
-            WaterTelemetryUnavailableReason = "selective-content-mask-approximated-by-main-depth"
+            WaterTelemetryUnavailableReason = "selective-depth-map-approximated-by-main-depth"
         };
 
         var snapshot = stats.Snapshot();

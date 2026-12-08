@@ -100,7 +100,7 @@ internal sealed class Tes3RecordParser(RecordParserContext context)
                     var read = _context.ReadRecordData(record, buffer);
                     if (read != null)
                     {
-                        AddLandTexture(read.Value.Data, read.Value.Size, landTextures, textureSets,
+                        AddLandTexture(read.Value.Data, read.Value.Size, record.Flags, landTextures, textureSets,
                             ltexIndexToFormId);
                     }
 
@@ -215,7 +215,7 @@ internal sealed class Tes3RecordParser(RecordParserContext context)
     // points at a synthetic TextureSetRecord carrying the diffuse path, so the existing land-texture
     // palette (LTEX → TXST → diffuse) resolves it unchanged.
     private static void AddLandTexture(
-        byte[] data, int dataSize,
+        byte[] data, int dataSize, uint recordFlags,
         List<LandscapeTextureRecord> landTextures,
         List<TextureSetRecord> textureSets,
         Dictionary<int, uint> ltexIndexToFormId)
@@ -223,6 +223,7 @@ internal sealed class Tes3RecordParser(RecordParserContext context)
         string? editorId = null;
         string? texturePath = null;
         var index = -1;
+        var deleted = (recordFlags & Tes3RecordDataReader.DeletedRecordFlag) != 0;
 
         foreach (var sub in Tes3SubrecordUtils.IterateSubrecords(data, dataSize))
         {
@@ -236,10 +237,20 @@ internal sealed class Tes3RecordParser(RecordParserContext context)
                 case "INTV" when span.Length >= 4:
                     index = c.ReadInt32();
                     break;
+                case "DELE":
+                    deleted = true;
+                    break;
                 case "DATA":
                     texturePath = c.ReadRemainingString();
                     break;
             }
+        }
+
+        // The native LTEX loader sets the same object flag from a DELE subrecord or the record header.
+        // A deleted texture at this local index resolves to the default in the LAND blend pass.
+        if (deleted && index >= 0)
+        {
+            ltexIndexToFormId.Remove(index);
         }
 
         if (index < 0 || string.IsNullOrEmpty(texturePath))
@@ -249,7 +260,10 @@ internal sealed class Tes3RecordParser(RecordParserContext context)
 
         var ltexFormId = Tes3FormIdScheme.LtexFormIdBase + (uint)index;
         var txstFormId = Tes3FormIdScheme.LtexTextureSetFormIdBase + (uint)index;
-        ltexIndexToFormId[index] = ltexFormId;
+        if (!deleted)
+        {
+            ltexIndexToFormId[index] = ltexFormId;
+        }
 
         landTextures.Add(new LandscapeTextureRecord
         {
@@ -369,6 +383,7 @@ internal sealed class Tes3RecordParser(RecordParserContext context)
                 FormId = draft.FormId,
                 EditorId = CellEditorId(draft),
                 FullName = interior ? draft.Name : draft.Region,
+                Tes3WeatherRegion = draft.Region,
                 GridX = interior ? null : draft.GridX,
                 GridY = interior ? null : draft.GridY,
                 // As the engine's loader leaves them (Tes3CellWater): has-water added to a behave-like-exterior

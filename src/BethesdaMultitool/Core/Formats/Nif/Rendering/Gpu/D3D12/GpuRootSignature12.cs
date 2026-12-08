@@ -373,6 +373,12 @@ internal sealed class GpuRootSignature12 : IDisposable
                 0f,
                 0f,
                 ShaderVisibility.Pixel),
+            // s9: Morrowind's NiTextureEffect sphere pass (TRILERP, WRAP/WRAP).
+            new StaticSamplerDescription(
+                9, Filter.MinMagMipLinear,
+                TextureAddressMode.Wrap, TextureAddressMode.Wrap, TextureAddressMode.Wrap,
+                0f, 1, ComparisonFunction.Never, StaticBorderColor.OpaqueBlack, 0f, float.MaxValue,
+                ShaderVisibility.Pixel),
             // s8: Oblivion WATER007 NormalMap / DetailMap sampler. The retail D3D9 water-stage
             // constructor selects NiTexturingProperty FILTER_BILERP for all five water samplers;
             // FUN_00771640(1) resolves to MIN=LINEAR, MAG=LINEAR, MIP=NONE, while the normal and

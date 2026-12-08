@@ -179,9 +179,9 @@ internal static class RendererProfilerScenarioAssertions
             add("water.retail-mixed-context-main-depth-approximation",
                 string.Equals(
                     snapshot.WaterFallbackReason,
-                    "selective-content-mask-approximated-by-main-depth",
+                    "selective-depth-map-approximated-by-main-depth",
                     StringComparison.Ordinal),
-                i, result.Step.Id, "selective-content-mask-approximated-by-main-depth",
+                i, result.Step.Id, "selective-depth-map-approximated-by-main-depth",
                 snapshot.WaterFallbackReason,
                 "The batched WATER001 path must disclose its bounded main-scene snapshot approximation.");
             add("water.maps-resolved",
@@ -279,13 +279,13 @@ internal static class RendererProfilerScenarioAssertions
             add("water001.main-depth-approximation",
                 string.Equals(
                     snapshot.WaterFallbackReason,
-                    "selective-content-mask-approximated-by-main-depth",
+                    "selective-depth-map-approximated-by-main-depth",
                     StringComparison.Ordinal),
                 i, result.Step.Id,
-                "selective-content-mask-approximated-by-main-depth",
+                "selective-depth-map-approximated-by-main-depth",
                 snapshot.WaterFallbackReason,
                 "Telemetry must disclose that the available main scene depth approximates retail's " +
-                "selective refraction-content mask.");
+                "separately rendered water depth map.");
             add("water001.maps-resolved",
                 snapshot.WaterMapsResolved.Count > 0 &&
                 snapshot.WaterMapsResolved.All(static resolved => resolved),

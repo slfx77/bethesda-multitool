@@ -18,6 +18,7 @@ cbuffer PerFrame : register(b0)
 // phase seed; it never applies that large value to individual vertex positions. The leading 9 float4 are
 // the sun/sky/fog/camera fields this VS does not otherwise use.
 #include "atmosphere.hlsli"
+#include "morrowind_sphere.hlsli"
 
 cbuffer PerDraw : register(b1)
 {
@@ -198,6 +199,7 @@ struct VSOutput
     nointerpolation float vSpecularLodFade : TEXCOORD15;
 #endif
 #ifndef REFERENCE_SPECIALIZED_DIRECT_VERTEX
+    float2 vMorrowindSphereUv : TEXCOORD21;
     float3 vFnvActiveAdtBaseLight : TEXCOORD16;
 #if !defined(REFERENCE_SPECIALIZED_DIRECT_VERTEX) && !defined(REFERENCE_OBLIVION_CLASSIC_SKIN)
     float vFnvActiveAdtFogAmount : TEXCOORD20;
@@ -302,6 +304,8 @@ VSOutput main(VSInput input)
     o.vBitangent = mul((float3x3)uWorld, input.aBitangent);
 #ifndef REFERENCE_SPECIALIZED_DIRECT_VERTEX
     float activeAdtUniformScale = length(mul((float3x3)uWorld, float3(1.0, 0.0, 0.0)));
+    o.vMorrowindSphereUv = uEnvMap.z < 0.0
+        ? MorrowindSphereUv(worldPos.xyz, o.vWorldNormal, (float3x3)uWorld, uEffectFalloff) : 0.0.xx;
     o.vFnvActiveAdtBaseLight = IsFnvActiveAdtBaseMaterial(uTextureState.z)
         ? ResolveFnvActiveAdtBaseLight(
             o.vTangent, o.vBitangent, o.vWorldNormal, activeAdtUniformScale)

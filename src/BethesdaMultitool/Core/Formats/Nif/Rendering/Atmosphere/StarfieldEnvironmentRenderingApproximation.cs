@@ -1,4 +1,5 @@
 using System.Numerics;
+using BethesdaMultitool.Core.Games;
 using BethesdaMultitool.Core.Formats.Esm.Models.Records.World;
 
 namespace BethesdaMultitool.Core.Formats.Nif.Rendering.Atmosphere;
@@ -37,6 +38,9 @@ internal readonly record struct StarfieldEnvironmentApproximationResult(
 /// </summary>
 internal static class StarfieldEnvironmentRenderingApproximation
 {
+    internal static string? SkyPreviewLabel(BethesdaGame game, bool drawsExteriorSky) =>
+        game == BethesdaGame.Starfield && drawsExteriorSky ? "Starfield sky approximation" : null;
+
     internal static StarfieldEnvironmentApproximationResult Apply(
         AtmosphereState.Resolved baseline,
         StarfieldWeatherSettingsPatch? weather,

@@ -41,6 +41,11 @@ public record WeatherRecord : IReflectedEsmModel
     /// </summary>
     public IReadOnlyList<WeatherColor> Colors { get; init; } = [];
 
+    // Internal loader state keeps the editor/encoder's stored NAM0 separate from engine defaults and fixups.
+    internal IReadOnlyList<WeatherColor>? LoadedSkyrimColors { get; init; }
+    internal IReadOnlyList<WeatherColor>? LoadedFalloutColors { get; init; }
+    internal IReadOnlyList<WeatherColor> RenderColors => LoadedSkyrimColors ?? LoadedFalloutColors ?? Colors;
+
     /// <summary>
     ///     FNAM "Fog Distances" — at least Day Near, Day Far, Night Near, Night Far. The next pair is
     ///     Day/Night Power; Skyrim's final pair is Day/Night Max Opacity. <c>Sky::UpdateFog</c> resolves
@@ -48,6 +53,18 @@ public record WeatherRecord : IReflectedEsmModel
     ///     Empty when absent.
     /// </summary>
     public IReadOnlyList<float> FogDistances { get; init; } = [];
+
+    /// <summary>Morrowind's exterior land-fog depth transition hours, supplied by its weather INI.</summary>
+    public MorrowindWeatherWindow? MorrowindFogDepthWindow { get; init; }
+
+    /// <summary>The TES3 weather-transition progress at which the incoming cloud is fully present.</summary>
+    public float? MorrowindCloudMaximumPercent { get; init; }
+
+    /// <summary>The TES3 star-controller timing and unquantized Glare View for this weather.</summary>
+    public MorrowindStarSettings? MorrowindStars { get; init; }
+
+    /// <summary>The TES3 sun billboard's global clock and per-weather colour and visibility.</summary>
+    public MorrowindSunDiscSettings? MorrowindSunDisc { get; init; }
 
     /// <summary>
     ///     Cloud-layer texture paths in ascending SOURCE-layer order. Oblivion uses CNAM lower = 0 and
@@ -139,14 +156,14 @@ public record WeatherRecord : IReflectedEsmModel
     public WeatherHdr? Hdr { get; init; }
 
     /// <summary>
-    ///     Skyrim WTHR NAM2 authored Sun Glare RGB row. Later games may instead carry the same
+    ///     Skyrim WTHR NAM3 authored Sun Glare RGB row. Later games may instead carry the same
     ///     semantic channel in their widened NAM0 color table; consumers prefer this explicit row
     ///     when present and retain the color-table form as a compatibility fallback.
     /// </summary>
     public WeatherColor? SunGlareColor { get; init; }
 
     /// <summary>
-    ///     Skyrim WTHR NAM3 authored Moon Glare RGB row. See <see cref="SunGlareColor" /> for the
+    ///     Skyrim WTHR NAM2 authored Moon Glare RGB row. See <see cref="SunGlareColor" /> for the
     ///     modern color-table compatibility path.
     /// </summary>
     public WeatherColor? MoonGlareColor { get; init; }
@@ -214,6 +231,22 @@ public record WeatherRecord : IReflectedEsmModel
 
 /// <summary>An 8-bit RGBA color as stored in a WTHR NAM0 entry.</summary>
 public readonly record struct WeatherRgba(byte R, byte G, byte B, byte A) : IReflectedEsmModel;
+
+/// <summary>TES3 weather-manager star fade hours and the weather's Glare View multiplier.</summary>
+public readonly record struct MorrowindStarSettings(
+    float DawnStart, float DuskStart, float FadeDuration, float GlareView) : IReflectedEsmModel
+{
+    /// <summary>The executable's missing-key defaults for the Clear weather.</summary>
+    public static MorrowindStarSettings ClearDefaults => new(4f, 19f, 2f, 1f);
+}
+
+/// <summary>Inputs for the two TES3 sun billboards before glare occlusion.</summary>
+public readonly record struct MorrowindSunDiscSettings(
+    MorrowindWeatherWindow Daylight, float TintStart, WeatherRgba SunsetColor, float GlareView) : IReflectedEsmModel;
+
+/// <summary>The clock hours of a single Morrowind weather channel's two transitions.</summary>
+public readonly record struct MorrowindWeatherWindow(
+    float SunriseBegin, float SunriseEnd, float SunsetBegin, float SunsetEnd) : IReflectedEsmModel;
 
 /// <summary>
 ///     Semantic weather time bands shared by colors, opacity, ambient cubes, and image-space references.
@@ -302,6 +335,9 @@ public sealed record WeatherColor : IReflectedEsmModel
     }
 
     public WeatherTimeBands<WeatherRgba> Bands { get; }
+
+    /// <summary>The float-hour channel window in Morrowind's INI sky, fog, ambient and sunlight data.</summary>
+    public MorrowindWeatherWindow? MorrowindWindow { get; init; }
     public WeatherRgba Sunrise => Bands.Sunrise;
     public WeatherRgba Day => Bands.Day;
     public WeatherRgba Sunset => Bands.Sunset;
@@ -345,10 +381,10 @@ public enum WeatherColorType
     /// <summary>Skyrim+ NAM0 far-fog color; Sky::GetFogColorFar resolves category 12.</summary>
     FogFar = 12,
 
-    /// <summary>FO4-family widened NAM0 sun-glare color row; Skyrim uses explicit NAM2 instead.</summary>
+    /// <summary>FO4-family widened NAM0 sun-glare color row; Skyrim NAM3 also writes this row.</summary>
     SunGlare = 15,
 
-    /// <summary>FO4-family widened NAM0 moon-glare color row; Skyrim uses explicit NAM3 instead.</summary>
+    /// <summary>FO4-family widened NAM0 moon-glare color row; Skyrim NAM2 also writes this row.</summary>
     MoonGlare = 16
 }
 

@@ -2,6 +2,7 @@ using System.Diagnostics;
 using BethesdaMultitool.Core.Diagnostics;
 using BethesdaMultitool.Core.Formats.Esm.Models.Records.Misc;
 using BethesdaMultitool.Core.Formats.Nif.Rendering.Gpu.D3D12;
+using BethesdaMultitool.Core.Formats.Nif.Rendering.Terrain;
 using BethesdaMultitool.Core.Formats.Nif.Rendering.Textures;
 using BethesdaMultitool.Core.Games;
 using BethesdaMultitool.Core.Resources;
@@ -95,6 +96,9 @@ internal sealed class TerrainTextureResolver12 : IDisposable
     ///     texture tiling per CELL rather than per fixed world distance.
     /// </summary>
     public float CellWorldSize => GameProfiles.CellWorldSizeOrDefault(_game);
+
+    /// <summary>Diffuse texture repeats per world unit for the current game's exterior cells.</summary>
+    public float DiffuseUvScale => TerrainTextureTiling.RepeatsPerCell(_game) / CellWorldSize;
 
     public bool LandscapeNormalMappingEnabled =>
         _game is BethesdaGame.FalloutNewVegas

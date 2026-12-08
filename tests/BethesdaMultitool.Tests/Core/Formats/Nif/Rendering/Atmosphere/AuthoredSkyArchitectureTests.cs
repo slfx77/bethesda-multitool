@@ -1,4 +1,7 @@
+using System.Buffers.Binary;
 using System.Numerics;
+using BethesdaMultitool.Core.Formats.Nif.Parser;
+using BethesdaMultitool.Core.Formats.Nif.Rendering.Gpu.D3D12;
 using BethesdaMultitool.Core;
 using BethesdaMultitool.Core.Formats.Nif.Rendering.Atmosphere;
 using BethesdaMultitool.Core.Games;
@@ -9,6 +12,50 @@ namespace BethesdaMultitool.Tests.Core.Formats.Nif.Rendering.Atmosphere;
 
 public sealed class AuthoredSkyArchitectureTests
 {
+    [Theory]
+    [InlineData(2, 2)]
+    [InlineData(-1, null)]
+    [InlineData(99, null)]
+    public void OblivionDomeSelectsOnlyTheFirstRootChild(int first, int? expected)
+    {
+        // Empty-name NiNode at index one. Its first and second child slots follow the 74-byte AVObject.
+        var data = new byte[98];
+        BinaryPrimitives.WriteInt32LittleEndian(data.AsSpan(74), 2);
+        BinaryPrimitives.WriteInt32LittleEndian(data.AsSpan(78), first);
+        BinaryPrimitives.WriteInt32LittleEndian(data.AsSpan(82), 0);
+        BinaryPrimitives.WriteInt32LittleEndian(data.AsSpan(90), 1);
+        BinaryPrimitives.WriteInt32LittleEndian(data.AsSpan(94), 1);
+        var info = new NifInfo { BinaryVersion = 0x14000004, BsVersion = 11, HasInlineStrings = true };
+        info.Blocks.Add(new BlockInfo { TypeName = "NiTriStrips", Index = 0 });
+        info.Blocks.Add(new BlockInfo { TypeName = "NiNode", Index = 1, Size = 90 });
+        info.Blocks.Add(new BlockInfo { TypeName = "NiTriStrips", Index = 2, DataOffset = 90 });
+
+        Assert.Equal(expected, AuthoredSkyArchitecture.OblivionAtmosphereBlock(data, info));
+        BinaryPrimitives.WriteInt32LittleEndian(data.AsSpan(94), 2);
+        Assert.Equal(2, AuthoredSkyArchitecture.OblivionAtmosphereBlock(data, info));
+
+        var twoRoots = new byte[102];
+        data.CopyTo(twoRoots, 0);
+        BinaryPrimitives.WriteInt32LittleEndian(twoRoots.AsSpan(90), 2);
+        Assert.Null(AuthoredSkyArchitecture.OblivionAtmosphereBlock(twoRoots, info));
+    }
+
+    [Fact]
+    public void OblivionDomeUsesTheLuminosityRampOnlyForItsDraw()
+    {
+        var host = SourceContract.ReadAppSource("WorldView3DControl.Atmosphere.cs");
+        SourceContract.AssertOrder(host, "selectOblivionDome: _data?.Game == BethesdaGame.Oblivion",
+            "TryLoadSkyNif(modlPath, selectOblivionDome)", "AuthoredSkyArchitecture.OblivionAtmosphereBlock(bytes, nif)",
+            "mesh.SourceBlockIndex == block", "dome.SkyType = SkyObjectType.Sky;");
+        Assert.Contains("transform.AtmosphereMeshScale(game)", host, StringComparison.Ordinal);
+
+        var hdr = new SceneSkyColorTransform(1f, 0f, 1.25f);
+        Assert.Equal(1.25f, hdr.AtmosphereMeshScale(BethesdaGame.Oblivion));
+        Assert.Equal(1f, SceneSkyColorTransform.Identity.AtmosphereMeshScale(BethesdaGame.Oblivion));
+        Assert.Equal(1f, hdr.AtmosphereMeshScale(BethesdaGame.Skyrim));
+        Assert.Equal(Vector3.One, hdr.Apply(Vector3.One));
+    }
+
     [Fact]
     public void EnvironmentOverrideIsReadDynamicallyAndRequiresExactZeroOrOne()
     {
@@ -36,23 +83,62 @@ public sealed class AuthoredSkyArchitectureTests
     }
 
     [Theory]
+    [InlineData(BethesdaGame.Oblivion, null, true)]
+    [InlineData(BethesdaGame.Oblivion, false, true)]
+    [InlineData(BethesdaGame.Fallout3, null, true)]
+    [InlineData(BethesdaGame.FalloutNewVegas, null, true)]
+    [InlineData(BethesdaGame.Fallout3, false, true)]
+    [InlineData(BethesdaGame.FalloutNewVegas, false, true)]
+    [InlineData(BethesdaGame.Morrowind, null, true)]
+    [InlineData(BethesdaGame.Morrowind, false, false)]
+    [InlineData(BethesdaGame.Morrowind, true, true)]
     [InlineData(BethesdaGame.Fallout76, null, false)]
     [InlineData(BethesdaGame.Fallout76, false, false)]
     [InlineData(BethesdaGame.Fallout76, true, true)]
     [InlineData(BethesdaGame.Unknown, null, false)]
-    [InlineData(BethesdaGame.Skyrim, null, false)]
+    [InlineData(BethesdaGame.Skyrim, null, true)]
+    [InlineData(BethesdaGame.Skyrim, false, true)]
     [InlineData(BethesdaGame.Fallout4, null, false)]
     [InlineData(BethesdaGame.Starfield, null, false)]
     [InlineData(BethesdaGame.Skyrim, true, true)]
     [InlineData(BethesdaGame.Fallout4, true, true)]
     [InlineData(BethesdaGame.Starfield, true, true)]
-    public void AtmosphereNifSelectionRequiresExplicitEvidenceRun(
+    public void AtmosphereNifSelectionUsesTheTitleLoader(
         BethesdaGame game,
         bool? explicitOverride,
         bool expected)
     {
         Assert.Equal(expected,
             AuthoredSkyArchitecture.ShouldLoadAtmosphereNif(game, explicitOverride));
+    }
+
+    [Fact]
+    public void FalloutBackgroundSurvivesMissingGeometryAndEmptyLayers()
+    {
+        var host = SourceContract.ReadAppSource("WorldView3DControl.Atmosphere.cs");
+        SourceContract.AssertOrder(host, "var fixedAtmosphere = AuthoredSkyArchitecture.UsesFixedAtmosphereNif(_data?.Game);",
+            "if (fixedAtmosphere && world.Sky.RendersExteriorSky)", """LoadAtmosphere(@"Sky\Atmosphere.nif");""",
+            "else if (climate?.ModelPath is string modl", "else if (!fixedAtmosphere)");
+        SourceContract.AssertOrder(host, "atmosphereBackground: exterior ? game switch",
+            "BethesdaGame.Oblivion => atmo.FogColor",
+            "BethesdaGame.Skyrim => atmo.FogFarColor * 0.8333299756f",
+            "BethesdaGame.Fallout3 or BethesdaGame.FalloutNewVegas => atmo.FogColor", "_ => null", "} : null");
+
+        var renderer = SourceContract.ReadSource("src", "BethesdaMultitool", "Core", "Formats", "Nif",
+            "Rendering", "D3D12", "SkyGeometryRenderer12.cs");
+        var beforeBackground = SourceContract.Extract(renderer, "var frameIndex = _recorder.FrameIndex;",
+            "if (pass != SkyGeometryPass12.Clouds && atmosphereBackground");
+        Assert.DoesNotContain("_layers.Count == 0", beforeBackground, StringComparison.Ordinal);
+        Assert.DoesNotContain("!HasLayers", beforeBackground, StringComparison.Ordinal);
+
+        var background = SourceContract.Extract(renderer, "if (pass != SkyGeometryPass12.Clouds && atmosphereBackground",
+            "// Real atmosphere + stars + clouds geometry.");
+        SourceContract.AssertOrderIgnoringWhitespace(background,
+            "if (pass != SkyGeometryPass12.Clouds && atmosphereBackground is { } clear) {",
+            "0, radius, clear, 1f, Vector2.Zero, NoTexture, clear, clear, clear",
+            "if (pass != SkyGeometryPass12.Clouds && atmosphereBackground is null && (morrowind || !hasAtmosphereLayer))");
+        var shader = SourceContract.ReadShaderSource("sky_geo.frag.hlsl");
+        Assert.Contains("return float4(weighted + uSkyColorBias.xxx, input.vColor.a);", shader, StringComparison.Ordinal);
     }
 
     /// <summary>

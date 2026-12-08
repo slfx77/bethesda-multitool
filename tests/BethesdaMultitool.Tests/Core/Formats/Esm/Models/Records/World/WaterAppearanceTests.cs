@@ -213,21 +213,29 @@ public sealed class WaterAppearanceTests
         };
     }
 
-    [Fact]
-    public void FromWaterRecord_LavaByName_IsLavaAndCausesDamage()
+    [Theory]
+    [InlineData("BoilingPool", "LaVa", true)]
+    [InlineData("CamoranLava", null, false)]
+    [InlineData("OblivionLavaTest01", "lava rock", false)]
+    [InlineData("Lava", " lava", false)]
+    public void OblivionMaterialControlsLava(string editorId, string? material, bool expected)
     {
-        // Every shipped Oblivion lava WATR is FNAM "Causes Damage" (bit 0) AND editor-id'd "…Lava…".
-        var appearance = WaterAppearance.FromWaterRecord(WaterWith("OblivionCitadelLavaPlane", 0x01));
-
+        var water = WaterWith(editorId, 0x01);
+        water = water with
+        {
+            FullName = "Lava",
+            NoiseTexture = "lava.dds",
+            OblivionMaterial = new OblivionWaterMaterial(material, water.VisualProperties!)
+        };
+        var appearance = WaterAppearance.FromWaterRecord(water);
         Assert.NotNull(appearance);
-        Assert.True(appearance.IsLava);
+        Assert.Equal(expected, appearance.IsLava);
         Assert.True(appearance.CausesDamage);
     }
 
     [Fact]
     public void FromWaterRecord_DamagingOil_CausesDamageButNotLava()
     {
-        // OblivionOil01 also sets Causes Damage but is not lava — name disambiguates so oil doesn't glow.
         var appearance = WaterAppearance.FromWaterRecord(WaterWith("OblivionOil01", 0x01));
 
         Assert.NotNull(appearance);
@@ -269,17 +277,16 @@ public sealed class WaterAppearanceTests
     }
 
     [Fact]
-    public void FromWaterRecord_LavaTokenIsCaseInsensitive()
+    public void UnqualifiedLavaTokenIsCaseInsensitive()
     {
-        Assert.True(WaterAppearance.FromWaterRecord(WaterWith("camoranLAVA02", 0x01))!.IsLava);
+        Assert.True(WaterAppearance.FromWaterRecord(WaterWith("moddedLAVA02", 0x01))!.IsLava);
     }
 
     [Fact]
-    public void FromWaterRecord_ColorlessLava_StillFlaggedWithMoltenFallback()
+    public void UnqualifiedColorlessLavaKeepsItsExistingFallback()
     {
-        // The shipping Oblivion lava planes carry no DATA colors (engine colors them from TNAM). They must
-        // still come back flagged IsLava with a reddish molten palette, not null → default water.
-        var water = new WaterRecord { FormId = 0x1, EditorId = "OblivionCitadelLavaPlane", WaterFlags = [0x01] };
+        // Compatibility for sources without loaded TES4 material data.
+        var water = new WaterRecord { FormId = 0x1, EditorId = "ModdedLavaPlane", WaterFlags = [0x01] };
 
         var a = WaterAppearance.FromWaterRecord(water);
 
