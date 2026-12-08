@@ -17,6 +17,7 @@ namespace BethesdaMultitool.Tests.Core.Formats.Nif.Rendering.Npc;
 [Trait("Category", BucketBTestGuard.Category)]
 public sealed class NpcRenderSmokeTests(SampleFileFixture samples)
 {
+    private const uint RedLucyFormId = 0x001347D9;
     private const string LucyOutfitDiffusePath = @"textures\armor\lucassimms\OutfitF.dds";
     private const string LucyOutfitNormalPath = @"textures\armor\lucassimms\OutfitF_n.dds";
 
@@ -96,11 +97,10 @@ public sealed class NpcRenderSmokeTests(SampleFileFixture samples)
 
         using var assets = CreatePcAssets();
         var pluginName = Path.GetFileName(samples.PcFinalEsm!);
-        var lucy = ResolveNpcAppearance(
-            assets.AppearanceResolver,
-            pluginName,
-            "Red Lucy",
-            "Lucy");
+        // Red Lucy herself (VMS38RedLucy). Matching her name found "Red Lucy Face Holder" (0x001599C0) first, which
+        // carries only the duster. Red Lucy lists the negligee before the duster and wears the duster by the game's
+        // armor choice.
+        var lucy = assets.AppearanceResolver.ResolveHeadOnly(RedLucyFormId, pluginName);
 
         Assert.NotNull(lucy);
 
