@@ -156,8 +156,8 @@ public sealed class EsmPropertyEntry
 
     /// <summary>
     ///     With a <see cref="Swatch" />: the widest text a value of this row's kind can have, written by the producer
-    ///     that wrote <see cref="Value" />, with every number at its widest (a weather color band's
-    ///     "RGBA(255,255,255,255)", a weather's lightning color's "RGB(255,255,255)"; WeatherStructRows). The
+    ///     that wrote <see cref="Value" />, with every number at its widest (a weather color's
+    ///     "RGB(255,255,255) #DDDDDD": D is the widest hex digit; WeatherStructRows). The
     ///     record panel holds the value's column at this text's width, measured in the value's own style, so the swatch
     ///     to its right sits at one place on every line of a list whatever the line's numbers (WEATHER-ALIGN-1). Null
     ///     for a row with no swatch; a swatched row without one draws its swatch right after its own text.

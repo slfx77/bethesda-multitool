@@ -23,11 +23,18 @@ namespace BethesdaMultitool.Core.EsmView;
 ///     (<see cref="ColorItems" />, WeatherColorCategoryNames; WEATHER-LABELS-1).
 ///     A member whose value is one stored color (a WeatherColor's band, DATA's lightning color) carries that color's
 ///     red, green and blue bytes as its <see cref="EsmPropertyEntry.Swatch" />, which the panel draws to the right of
-///     the value, as stored: no gamma or color-space step, and the alpha byte stays in the text only (WEATHER-PRES-1).
+///     the value, as stored: no gamma or color-space step (WEATHER-PRES-1).
 ///     Directional Ambient's bands are the model's mean of the DALC cube, not stored bytes, and take no swatch.
-///     A member with a swatch also carries the widest text its kind can have
-///     (<see cref="EsmPropertyEntry.WidestValue" />: the same labels with every channel at 255), which the panel
-///     measures to hold every swatch of a list at one place (WEATHER-ALIGN-1).
+///     Every color is written "RGB(r,g,b) #RRGGBB" (<see cref="ColorText" />, WEATHER-RGB-1): the red, green and blue
+///     the editors take (the weather pages of New Vegas's GECK and of the Skyrim and Fallout 4 Creation Kits have an
+///     R, a G and a B number box per color and a Select Color button, no alpha and no hex box) and xEdit shows
+///     ("RGB(r, g, b)"), then the same three bytes in hex for a color picker's one # box. The fourth stored byte is
+///     not written: xEdit names it Unused, no editor has a box for it, and the installed masters store 0 there in
+///     every Oblivion, Fallout 3 and New Vegas color (elsewhere 0xFF in a few Skyrim and Fallout 4 glare rows, 0x7F or
+///     0xFF in the ambient cube of Fallout4.esm's IstWeather, 0x000016EC); the model keeps it.
+///     A member with a swatch also carries the widest text a color's can be
+///     (<see cref="EsmPropertyEntry.WidestValue" />), which the panel measures to hold every swatch of a list at one
+///     place (WEATHER-ALIGN-1).
 ///     Labels are the model's member names, spaced by the caller's label function (the panel's FormatPropertyName),
 ///     so no text is new; numbers are written in the invariant culture (floats with two decimals, as the panel's
 ///     other float rows).
@@ -39,11 +46,21 @@ internal static class WeatherStructRows
     // Sunrise, Day, Sunset, Night: the bands every WeatherTimeBands holds; the optional bands follow them.
     private const int BaseBandCount = 4;
 
-    // The color whose text is the widest a color member's can be (WEATHER-ALIGN-1): every channel a byte, written in
-    // at most three digits, here three and none of them 1. In the panel's face every digit but 1 has one advance and 1
-    // a narrower one (Segoe UI Variable, read from the font file: WEATHER-ALIGN-1's PACKAGE.md; in Segoe UI all ten
-    // share one), so no byte's text is wider than 255's.
-    private static readonly WeatherRgba WidestColor = new(byte.MaxValue, byte.MaxValue, byte.MaxValue, byte.MaxValue);
+    // A color's text: its decimal channels, then its hex after HexPrefix ("RGB(157,172,164) #9DACA4").
+    private const string HexPrefix = " #";
+
+    // The hex digit with the widest advance in the panel's faces: D, 1436 font units of 2048, against A's 1321 (the
+    // next) and 1104 for every decimal digit but 1, in Segoe UI and in Segoe UI Variable at the Body style's optical
+    // size 10.5. D stays the widest up to size 33, past the 23.6 that 225 % text scaling reaches (read from the fonts'
+    // hmtx and HVAR tables: WEATHER-RGB-1's hex_digit_advances.py).
+    private const char WidestHexDigit = 'D';
+
+    // The text whose width is the widest a color's text can be (WEATHER-ALIGN-1): every decimal channel a byte written
+    // in at most three digits, here three and none of them 1 (in the panel's faces every digit but 1 has one advance
+    // and 1 a narrower one: Segoe UI Variable, WEATHER-ALIGN-1's PACKAGE.md; in Segoe UI all ten share one), and every
+    // hex digit the widest one. It is no color's text: 255 in hex is FF, narrower than DD.
+    private static readonly string WidestColorText =
+        DecimalText(byte.MaxValue, byte.MaxValue, byte.MaxValue) + HexPrefix + new string(WidestHexDigit, 6);
 
     /// <summary>
     ///     The expandable row of a weather struct field: <paramref name="displayName" />, a sub-row per stored member.
@@ -98,7 +115,7 @@ internal static class WeatherStructRows
     /// <summary>
     ///     A list item's entry when it is a weather struct. A weather color (an item of Colors or Cloud Colors) is a
     ///     line group (<see cref="EsmPropertyEntry.IsLineGroup" />): one line per stored time of day, its band's label
-    ///     and RGBA text with the band's swatch, where the item was one "; "-joined line. A cloud layer or cloud alpha
+    ///     and color text with the band's swatch, where the item was one "; "-joined line. A cloud layer or cloud alpha
     ///     keeps its one line (<see cref="ItemText" />). Null for any other item.
     /// </summary>
     internal static EsmPropertyEntry? ItemRow(object? item, Func<string, string> label, FormIdResolver? resolver)
@@ -153,8 +170,7 @@ internal static class WeatherStructRows
         return value switch
         {
             WeatherTimeBands<uint> references => References(references, label, resolver),
-            WeatherTimeBands<WeatherRgba> colors =>
-                Bands(colors, label, (name, rgba) => ColorMember(name, rgba, true)),
+            WeatherTimeBands<WeatherRgba> colors => Bands(colors, label, ColorMember),
             WeatherTimeBands<float> alphas =>
                 Bands(alphas, label, (name, opacity) => Member(name, Number(opacity))),
             WeatherTimeBands<WeatherAmbientCube> cubes =>
@@ -211,7 +227,7 @@ internal static class WeatherStructRows
 
     // DATA in stored order. Cloud Speed Lower and Upper are Oblivion's bytes 1 and 2 (null in every later game, where
     // the bytes are unused); the wind tail is Fallout 4's bytes 17 to 19. DATA stores the lightning color as three
-    // bytes, so its row shows R, G and B: the model's alpha is the reader's constant 255.
+    // bytes (the model's alpha is the reader's constant 255), written as every other color is.
     private static List<EsmPropertyEntry> Data(WeatherData data, Func<string, string> label)
     {
         var rows = new List<EsmPropertyEntry> { ByteMember(label(nameof(data.WindSpeed)), data.WindSpeed) };
@@ -226,7 +242,7 @@ internal static class WeatherStructRows
         rows.Add(ByteMember(label(nameof(data.ThunderLightningEndFadeOut)), data.ThunderLightningEndFadeOut));
         rows.Add(ByteMember(label(nameof(data.ThunderLightningFrequency)), data.ThunderLightningFrequency));
         rows.Add(ByteMember(label(nameof(data.Flags)), data.Flags));
-        rows.Add(ColorMember(label(nameof(data.LightningColor)), data.LightningColor, false));
+        rows.Add(ColorMember(label(nameof(data.LightningColor)), data.LightningColor));
         AddStored(rows, label(nameof(data.WindDirection)), data.WindDirection, ByteMember);
         AddStored(rows, label(nameof(data.WindDirectionRange)), data.WindDirectionRange, ByteMember);
         AddStored(rows, label(nameof(data.WindTurbulence)), data.WindTurbulence, ByteMember);
@@ -305,16 +321,16 @@ internal static class WeatherStructRows
     {
         var members = new List<EsmPropertyEntry>
         {
-            Member(label(nameof(cube.PositiveX)), Rgba(cube.PositiveX, true)),
-            Member(label(nameof(cube.NegativeX)), Rgba(cube.NegativeX, true)),
-            Member(label(nameof(cube.PositiveY)), Rgba(cube.PositiveY, true)),
-            Member(label(nameof(cube.NegativeY)), Rgba(cube.NegativeY, true)),
-            Member(label(nameof(cube.PositiveZ)), Rgba(cube.PositiveZ, true)),
-            Member(label(nameof(cube.NegativeZ)), Rgba(cube.NegativeZ, true))
+            Member(label(nameof(cube.PositiveX)), ColorText(cube.PositiveX)),
+            Member(label(nameof(cube.NegativeX)), ColorText(cube.NegativeX)),
+            Member(label(nameof(cube.PositiveY)), ColorText(cube.PositiveY)),
+            Member(label(nameof(cube.NegativeY)), ColorText(cube.NegativeY)),
+            Member(label(nameof(cube.PositiveZ)), ColorText(cube.PositiveZ)),
+            Member(label(nameof(cube.NegativeZ)), ColorText(cube.NegativeZ))
         };
         if (cube.Specular is { } specular)
         {
-            members.Add(Member(label(nameof(cube.Specular)), Rgba(specular, true)));
+            members.Add(Member(label(nameof(cube.Specular)), ColorText(specular)));
         }
 
         if (cube.FresnelPower is { } fresnel)
@@ -325,26 +341,36 @@ internal static class WeatherStructRows
         return Line(members);
     }
 
-    // A member that is one stored color: its RGB(A) text and the swatch of its stored red, green and blue bytes. The
-    // cube's directions and a cloud layer's bracketed bands stay text: several colors share one line there.
-    private static EsmPropertyEntry ColorMember(string name, WeatherRgba color, bool withAlpha)
+    // A member that is one stored color: its text and the swatch of its stored red, green and blue bytes. The cube's
+    // directions and a cloud layer's bracketed bands stay text: several colors share one line there.
+    private static EsmPropertyEntry ColorMember(string name, WeatherRgba color)
     {
         return new EsmPropertyEntry
         {
             Name = name,
-            Value = Rgba(color, withAlpha),
+            Value = ColorText(color),
             Swatch = new RgbSwatch(color.R, color.G, color.B),
-            WidestValue = Rgba(WidestColor, withAlpha)
+            WidestValue = WidestColorText
         };
     }
 
-    // RGBA(255,255,255,255), or RGB(255,255,255) for a color stored without alpha: the notation the owner asked for on
-    // card look-nv-weather-alignment-20261125 ("displayed as e.g., RGBA(255,255,255,255)").
-    private static string Rgba(WeatherRgba color, bool withAlpha)
+    /// <summary>
+    ///     A color's text, "RGB(157,172,164) #9DACA4" (WEATHER-RGB-1): its red, green and blue in decimal, the three
+    ///     numbers the GECK's and the Creation Kits' R, G and B boxes take and xEdit's notation (CSS reads it too),
+    ///     then the same bytes as six uppercase hex digits, what a color picker's # box and CSS take. The fourth byte
+    ///     is left out: no editor has a box for it, xEdit names it Unused, and as an alpha 0 would read as fully
+    ///     transparent in CSS. Replaces "RGBA(r,g,b,a)", the notation the owner asked for on card
+    ///     look-nv-weather-alignment-20261125.
+    /// </summary>
+    internal static string ColorText(WeatherRgba color)
     {
-        return withAlpha
-            ? string.Create(CultureInfo.InvariantCulture, $"RGBA({color.R},{color.G},{color.B},{color.A})")
-            : string.Create(CultureInfo.InvariantCulture, $"RGB({color.R},{color.G},{color.B})");
+        return DecimalText(color.R, color.G, color.B) + HexPrefix +
+               string.Create(CultureInfo.InvariantCulture, $"{color.R:X2}{color.G:X2}{color.B:X2}");
+    }
+
+    private static string DecimalText(byte red, byte green, byte blue)
+    {
+        return string.Create(CultureInfo.InvariantCulture, $"RGB({red},{green},{blue})");
     }
 
     private static string Line(List<EsmPropertyEntry> members)

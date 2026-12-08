@@ -8,12 +8,12 @@ namespace BethesdaMultitool.Tests.Core.Ui;
 ///     the measured width of the widest value of the row's kind. 165.55 epx stood for the earlier widest value,
 ///     "R 255, G 255, B 255, A 255", in the Body style at 100 % text size (161.55 epx of glyph advances in Segoe UI
 ///     Variable at 14 epx, read from the font file, plus the value's right padding of 4; kerning and layout rounding
-///     left out: the panel measures the real text, now "RGBA(255,255,255,255)", and this rule only bounds it, so any
-///     width serves). The text scale reaches this rule through that measurement, not as an argument.
+///     left out: the panel measures the real text, now "RGB(255,255,255) #DDDDDD" (WEATHER-RGB-1), and this rule only
+///     bounds it, so any width serves). The text scale reaches this rule through that measurement, not as an argument.
 /// </summary>
 public sealed class PropertyValueSlotTests
 {
-    private const double WidestRgba = 165.55;
+    private const double EarlierWidestValue = 165.55;
 
     /// <summary>
     ///     With room, the column is the widest value's width on every line, not the room (near miss: a column stretched
@@ -22,10 +22,10 @@ public sealed class PropertyValueSlotTests
     [Theory]
     [InlineData(600.0)]
     [InlineData(1920.0)]
-    [InlineData(WidestRgba)]
+    [InlineData(EarlierWidestValue)]
     public void A_panel_with_room_holds_the_column_at_the_widest_value(double available)
     {
-        Assert.Equal(WidestRgba, PropertyValueSlot.Width(available, WidestRgba));
+        Assert.Equal(EarlierWidestValue, PropertyValueSlot.Width(available, EarlierWidestValue));
     }
 
     /// <summary>
@@ -39,14 +39,14 @@ public sealed class PropertyValueSlotTests
     [InlineData(1.0)]
     public void A_narrow_panel_gives_the_column_only_its_room(double available)
     {
-        Assert.Equal(available, PropertyValueSlot.Width(available, WidestRgba));
+        Assert.Equal(available, PropertyValueSlot.Width(available, EarlierWidestValue));
     }
 
     /// <summary>An unbounded measure (a column with no width limit) takes the widest value's width.</summary>
     [Fact]
     public void An_unbounded_measure_takes_the_widest_value()
     {
-        Assert.Equal(WidestRgba, PropertyValueSlot.Width(double.PositiveInfinity, WidestRgba));
+        Assert.Equal(EarlierWidestValue, PropertyValueSlot.Width(double.PositiveInfinity, EarlierWidestValue));
     }
 
     /// <summary>
@@ -54,10 +54,10 @@ public sealed class PropertyValueSlotTests
     ///     strut: no room, a negative or NaN room, or a measured text of no width, a negative, NaN or infinite one.
     /// </summary>
     [Theory]
-    [InlineData(0.0, WidestRgba)]
-    [InlineData(-1.0, WidestRgba)]
-    [InlineData(double.NaN, WidestRgba)]
-    [InlineData(double.NegativeInfinity, WidestRgba)]
+    [InlineData(0.0, EarlierWidestValue)]
+    [InlineData(-1.0, EarlierWidestValue)]
+    [InlineData(double.NaN, EarlierWidestValue)]
+    [InlineData(double.NegativeInfinity, EarlierWidestValue)]
     [InlineData(600.0, 0.0)]
     [InlineData(600.0, -3.0)]
     [InlineData(600.0, double.NaN)]
