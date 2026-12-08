@@ -171,3 +171,13 @@ another reference file (the table in CLAUDE.md lists them).
   asked for. A PNG `generate-actor-thumbnails` wrote before stays as drawn, since an existing output is skipped, until
   `--force` replaces it; `--force` is not a cache bypass and may still take a tile the current code stored
   (ActorThumbnailBatch).
+- **New Vegas placed-object idle** (2026-12-07; read in the X360 MemDebug 2010-8-22 with `ppc_dump.py`, evidence and
+  scripts in `TestOutput/takeover-20261207/evidence/slot-machine-idle/`): `TESObjectREFR::InitAnimation` (0x823B4C00)
+  looks up the controller sequences named exactly `Idle` and `SpecialIdle` on a placed object and starts each one
+  found, `Idle` only when its cycle type is loop (else it logs "Idle animation must be looping"). That function
+  exempts no model, and the casino scripts only call ShowSlotMachineMenuParams when the player activates a machine.
+  In `slot_machine01tops.nif` that Idle pulls the Handle and turns Reel01 to Reel03; in `slot_machine01.nif` the
+  Handle keys are constant and only the reels turn. Not yet seen in the running game: until it is (owner's choice of
+  2026-12-07), Maps keeps the Handle and Reel nodes of the casino machines at rest (CollectWorldIdle, 2026-12-03).
+  Known gap: BMT plays the first sequence whose name contains "idle" (NifControllerSequenceTrackCollector), not the
+  engine's two exact names.
