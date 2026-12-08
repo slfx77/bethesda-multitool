@@ -30,11 +30,11 @@ internal static class ArmorRecordScanner
         var subrecords = EsmRecordParser.ParseSubrecords(recordData, bigEndian);
         // Fallout 3 / New Vegas only: the biped models' alternate-texture lists (MODS with MODL, MO3S with MOD3).
         // The world-model lists (MO2S, MO4S) never reach a worn model; every other game reads no list.
-        var falloutLists = game is BethesdaGame.Fallout3 or BethesdaGame.FalloutNewVegas;
-        var maleLists = falloutLists
+        var classicFallout = game is BethesdaGame.Fallout3 or BethesdaGame.FalloutNewVegas;
+        var maleLists = classicFallout
             ? FalloutBipedAlternateTextureReader.Read(subrecords, "MODS", bigEndian)
             : (Entries: (IReadOnlyList<AlternateTextureEntry>)[], Issues: (IReadOnlyList<string>)[]);
-        var femaleLists = falloutLists
+        var femaleLists = classicFallout
             ? FalloutBipedAlternateTextureReader.Read(subrecords, "MO3S", bigEndian)
             : (Entries: (IReadOnlyList<AlternateTextureEntry>)[], Issues: (IReadOnlyList<string>)[]);
         string? editorId = null;
@@ -44,6 +44,8 @@ internal static class ArmorRecordScanner
         byte generalFlags = 0;
         ushort baseArmorRating = 0;
         uint baseValue = 0;
+        var damageThreshold = 0f;
+        var health = 0;
         uint? bipedModelListFormId = null;
         var addonFormIds = new List<uint>();
         uint? templateArmorFormId = null;
@@ -116,6 +118,18 @@ internal static class ArmorRecordScanner
                         0,
                         bigEndian);
                     break;
+                // Fallout 3 / New Vegas DNAM: the rating in hundredths (the engine reads it as 16 unsigned bits),
+                // flags, then New Vegas's damage threshold. Fallout 3 and a few New Vegas records stop at four bytes.
+                case "DNAM" when classicFallout && subrecord.Data.Length >= 2:
+                    baseArmorRating = BinaryUtils.ReadUInt16(subrecord.Data, 0, bigEndian);
+                    damageThreshold = subrecord.Data.Length >= 8
+                        ? BinaryUtils.ReadFloat(subrecord.Data, 4, bigEndian)
+                        : 0f;
+                    break;
+                // Fallout 3 / New Vegas DATA: value, health, weight.
+                case "DATA" when classicFallout && subrecord.Data.Length >= 8:
+                    health = BinaryUtils.ReadInt32(subrecord.Data, 4, bigEndian);
+                    break;
             }
         }
 
@@ -134,6 +148,8 @@ internal static class ArmorRecordScanner
             IsClothing = isClothing,
             BaseArmorRating = baseArmorRating,
             BaseValue = baseValue,
+            DamageThreshold = damageThreshold,
+            Health = health,
             BipedFlags = bipedFlags,
             GeneralFlags = generalFlags,
             MaleBipedModelPath = maleBipedModel,

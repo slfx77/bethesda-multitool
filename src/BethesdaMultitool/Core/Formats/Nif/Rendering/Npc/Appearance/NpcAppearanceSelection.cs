@@ -335,6 +335,8 @@ internal static class NpcAppearanceSelection
         IsClothing = value.IsClothing,
         BaseArmorRating = value.BaseArmorRating,
         BaseValue = value.BaseValue,
+        DamageThreshold = value.DamageThreshold,
+        Health = value.Health,
         BipedFlags = value.BipedFlags,
         GeneralFlags = value.GeneralFlags,
         MaleBipedModelPath = value.MaleBipedModelPath,

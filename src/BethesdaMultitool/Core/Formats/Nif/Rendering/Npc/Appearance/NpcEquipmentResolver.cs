@@ -43,12 +43,26 @@ internal sealed class NpcEquipmentResolver
             return null;
         }
 
-        var armorChoices = ResolveRenderableArmorChoices(inventoryItems, isFemale, concreteInventoryOnly);
         var useOblivionDefaultWornSelection =
             _game == BethesdaGame.Oblivion && mode == ResolutionMode.StaticDefault;
+        var useFalloutDefaultWornSelection =
+            (_game is BethesdaGame.Fallout3 or BethesdaGame.FalloutNewVegas) && mode == ResolutionMode.StaticDefault;
+        // The Fallout engine chooses among every armor the actor holds, drawn or not, so there the
+        // model check follows the choice instead of narrowing it.
+        var armorChoices = ResolveArmorChoices(
+            inventoryItems,
+            isFemale,
+            concreteInventoryOnly,
+            requireVisual: !useFalloutDefaultWornSelection);
         if (useOblivionDefaultWornSelection)
         {
             armorChoices = SelectBestOblivionArmorChoices(armorChoices);
+        }
+        else if (useFalloutDefaultWornSelection)
+        {
+            armorChoices = SelectFalloutDefaultWornChoices(armorChoices)
+                .Where(choice => HasRenderableVisual(choice.Armor, isFemale))
+                .ToList();
         }
 
         var slotToArmor = new Dictionary<uint, ResolvedArmorChoice>();
@@ -73,7 +87,8 @@ internal sealed class NpcEquipmentResolver
         var equippedItems = new List<EquippedItem>();
         var emittedArmorFormIds = new HashSet<uint>();
         IEnumerable<ResolvedArmorChoice> choicesToEmit =
-            useOblivionDefaultWornSelection || mode == ResolutionMode.AuthoritativeWorn
+            useOblivionDefaultWornSelection || useFalloutDefaultWornSelection ||
+            mode == ResolutionMode.AuthoritativeWorn
                 ? armorChoices
                 : slotToArmor.Values;
 
@@ -95,11 +110,15 @@ internal sealed class NpcEquipmentResolver
         return equippedItems.Count > 0 ? equippedItems : null;
     }
 
-    /// <summary>Resolves positive-count armor entries without expanding lists when the caller already generated concrete items.</summary>
-    private List<ResolvedArmorChoice> ResolveRenderableArmorChoices(
+    /// <summary>
+    ///     Resolves positive-count armor entries without expanding lists when the caller already generated concrete
+    ///     items; with <paramref name="requireVisual" /> only armor with a model for this sex is kept.
+    /// </summary>
+    private List<ResolvedArmorChoice> ResolveArmorChoices(
         List<InventoryItem> inventoryItems,
         bool isFemale,
-        bool concreteInventoryOnly)
+        bool concreteInventoryOnly,
+        bool requireVisual)
     {
         var choices = new List<ResolvedArmorChoice>();
 
@@ -115,7 +134,7 @@ internal sealed class NpcEquipmentResolver
             var armor = concreteInventoryOnly
                 ? _armors.GetValueOrDefault(inventoryItem.ItemFormId)
                 : ResolveArmor(inventoryItem.ItemFormId, out resolvedArmorId);
-            if (armor == null || armor.BipedFlags == 0 || !HasRenderableVisual(armor, isFemale))
+            if (armor == null || armor.BipedFlags == 0 || (requireVisual && !HasRenderableVisual(armor, isFemale)))
             {
                 continue;
             }
@@ -174,6 +193,90 @@ internal sealed class NpcEquipmentResolver
 
         selected.Sort(static (left, right) => left.InventoryIndex.CompareTo(right.InventoryIndex));
         return selected;
+    }
+
+    /// <summary>
+    ///     Fallout 3 / New Vegas default worn armor, as TESNPC::InitDefaultWorn sets it. Slots 0 to 19 are visited in
+    ///     order; for each, InventoryChanges::GetBestArmor returns the highest-scoring item that fills the slot,
+    ///     looking at the base container's armor in CNTO order first and then at the items leveled lists added.
+    ///     Only a higher score replaces the pick, so the earlier item keeps a tie. The upper-body pick (slot 2) is
+    ///     remembered: a later slot it fills is left to it, and a pick from any other slot that fills the upper body
+    ///     is not worn. An item already worn is not equipped again, and equipping takes off worn items sharing a slot.
+    /// </summary>
+    private static List<ResolvedArmorChoice> SelectFalloutDefaultWornChoices(
+        List<ResolvedArmorChoice> candidates)
+    {
+        const int upperBodyBit = 2;
+        var ordered = new List<ResolvedArmorChoice>();
+        var orderedArmorIds = new HashSet<uint>();
+        // A leveled list's armor joins the inventory changes; one the base container also lists directly is
+        // scored there instead (TESContainer::HasObject), so each armor is looked at once.
+        foreach (var candidate in candidates.Where(static choice => choice.FormId == choice.SourceFormId)
+                     .Concat(candidates.Where(static choice => choice.FormId != choice.SourceFormId)))
+        {
+            if (orderedArmorIds.Add(candidate.SourceFormId))
+            {
+                ordered.Add(candidate);
+            }
+        }
+
+        var worn = new List<ResolvedArmorChoice>();
+        uint upperBodyPickFlags = 0;
+        for (var bit = 0; bit < 20; bit++)
+        {
+            var slot = 1u << bit;
+            ResolvedArmorChoice? best = null;
+            var bestScore = float.MinValue;
+            foreach (var candidate in ordered)
+            {
+                if ((candidate.Armor.BipedFlags & slot) == 0)
+                {
+                    continue;
+                }
+
+                var score = FalloutBestArmorScore(candidate.Armor);
+                if (score > bestScore)
+                {
+                    bestScore = score;
+                    best = candidate;
+                }
+            }
+
+            if (best is not { } pick ||
+                (upperBodyPickFlags & slot) != 0 ||
+                worn.Exists(item => item.SourceFormId == pick.SourceFormId))
+            {
+                continue;
+            }
+
+            if (bit == upperBodyBit)
+            {
+                upperBodyPickFlags = pick.Armor.BipedFlags;
+            }
+            else if ((pick.Armor.BipedFlags & (1u << upperBodyBit)) != 0)
+            {
+                continue;
+            }
+
+            worn.RemoveAll(item => (item.Armor.BipedFlags & pick.Armor.BipedFlags) != 0);
+            worn.Add(pick);
+        }
+
+        worn.Sort(static (left, right) => left.InventoryIndex.CompareTo(right.InventoryIndex));
+        return worn;
+    }
+
+    /// <summary>
+    ///     GetBestArmor's score for an unchanged item: the stored rating times 0.01 (a float widened to double, then
+    ///     truncated, so 3200 counts as 31), which CombatFormulas::CalcArmorRating scales by 1 - (0.5 - health) only
+    ///     when the form's health is at most 0.5 (a health of 0 halves it), plus the damage threshold.
+    /// </summary>
+    internal static float FalloutBestArmorScore(ArmoScanEntry armor)
+    {
+        var rating = (ushort)(long)(armor.BaseArmorRating * (double)0.01f);
+        double health = (uint)armor.Health;
+        var factor = health <= 0.5 ? 1.0f - (float)(0.5 - health) : 1.0f;
+        return (float)(armor.DamageThreshold + (double)(rating * factor));
     }
 
     private static int CompareOblivionCandidates(
