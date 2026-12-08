@@ -35,11 +35,13 @@ public sealed class AssetGalleryRecursionMarkupSourceContractTests
     }
 
     /// <summary>
-    ///     The box sits in the status row beside the count: column 1 of the Grid at row 2 of the gallery host, whose
-    ///     column 0 is the count. It starts checked (the owner asked for on by default), is named through its Uid and
-    ///     carries its AutomationId and Click handler; it starts collapsed until a scope with a subfolder is shown.
-    ///     Near misses: a box in the Filters flyout (hidden behind a button), a box that starts unchecked, and a box
-    ///     with no accessible name.
+    ///     The box sits in the status row after the count: the WrapPanel at row 2 of the gallery host holds the count
+    ///     first and the box second, so a narrow gallery moves the box under the count instead of squeezing the count
+    ///     (build 19 look: five short lines at a 1,436-pixel window). It starts checked (the owner asked for on by
+    ///     default), is named through its Uid and carries its AutomationId and Click handler; it starts collapsed until
+    ///     a scope with a subfolder is shown. Near misses: a box in the Filters flyout (hidden behind a button), a
+    ///     two-column Grid (the count wraps beside the box), a box that starts unchecked, and a box with no accessible
+    ///     name.
     /// </summary>
     [Fact]
     public void TheBoxSitsBesideTheCount()
@@ -51,12 +53,13 @@ public sealed class AssetGalleryRecursionMarkupSourceContractTests
         var host = row.Parent!;
 
         Assert.Equal("CheckBox", box.Name.LocalName);
-        Assert.Equal("Grid", row.Name.LocalName);
+        Assert.Equal("WrapPanel", row.Name.LocalName);
+        Assert.Equal("Horizontal", Attribute(row, "Orientation"));
         Assert.Equal("2", Attribute(row, "Grid.Row"));
         Assert.Equal("AssetGalleryHost", (string?)host.Attribute(Xaml + "Name"));
         Assert.Same(row, status.Parent);
-        Assert.Equal("1", Attribute(box, "Grid.Column"));
-        Assert.Null(Attribute(status, "Grid.Column"));
+        Assert.Equal(new[] { status, box }, row.Elements().ToArray());
+        Assert.Null(Attribute(box, "Grid.Column"));
         Assert.Equal("True", Attribute(box, "IsChecked"));
         // Hidden until a scope with a subfolder is shown (AssetGalleryRecursion.AppliesTo).
         Assert.Equal("Collapsed", Attribute(box, "Visibility"));
