@@ -1633,10 +1633,16 @@ errors; the default suite 42,316 tests, 32,588 passed, 0 failed, 9,728 skipped),
 analyzer profile was not run. Nobody has looked at a swapped armor in the app, and no `render npc` or `export npc`
 capture of `cb7c95e9c` was made.
 
-Armor choice and list order (`95be4c767`, tests only): the actor preview gives each biped slot to the first listed armor
-(NpcEquipmentResolver; BMT's rule, the game's is not read). Because the consoles store inventories in another order
-(esm-xbox360.md), 28 Fallout 3 and 90 New Vegas NPCs draw other armor there than on PC (PaladinKodiak 0x000156E6: merc
-outfit on Xbox 360, Lyons' Pride power armor on PC; measured 2026-11-16 by the package's scripts, not by a test).
+Armor choice and list order (`95be4c767`, tests only): until `70854ecbe` the actor preview gave each biped slot to the
+first listed armor (BMT's rule, not the game's). Because the consoles store inventories in another order
+(esm-xbox360.md), 28 Fallout 3 and 90 New Vegas NPCs then drew other armor there than on PC (PaladinKodiak 0x000156E6:
+merc outfit on Xbox 360, Lyons' Pride power armor on PC; measured 2026-11-16 by the package's scripts, not by a test).
+Since `70854ecbe` (2026-12-08) an actor drawn from its record wears what TESNPC::InitDefaultWorn picks, read from the
+New Vegas Xbox 360 executable: per slot the highest GetBestArmor score (stored rating times 0.01 truncated, halved at
+health 0, plus the damage threshold), the earlier item keeping a tie, so list order now decides only ties. Fallout 3 is
+given the same rule on the assumption that its engine matches; its executable was not read. Red Lucy (0x001347D9) lists
+the negligee before the Bounty Hunter Duster (DT 6) and wears the duster, as in the game. A memory dump's worn list is
+still drawn as read.
 
 ## Oblivion weapons and armor in the record views
 
