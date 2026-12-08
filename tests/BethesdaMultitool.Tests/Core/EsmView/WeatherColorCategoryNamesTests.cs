@@ -162,7 +162,7 @@ public sealed class WeatherColorCategoryNamesTests
         Assert.Null(WeatherColorCategoryNames.Key(BethesdaGame.FalloutNewVegas, 10));
     }
 
-    // Every group a line group of the stored bands in order, its value empty, line b of group c "R c, G b, B 64, A 0"
+    // Every group a line group of the stored bands in order, its value empty, line b of group c "RGBA(c,b,64,0)"
     // with the swatch (c, b, 64): the name is the group's own, the lines are WEATHER-PRES-1's.
     private static void AssertGroups(List<EsmPropertyEntry> items, string[] bandNames)
     {
@@ -175,8 +175,8 @@ public sealed class WeatherColorCategoryNamesTests
             Assert.Equal(bandNames, item.SubItems!.Select(line => line.Name));
             for (var band = 0; band < bandNames.Length; band++)
             {
-                Assert.Equal("R " + category.ToString(CultureInfo.InvariantCulture) + ", G " +
-                             band.ToString(CultureInfo.InvariantCulture) + ", B 64, A 0", item.SubItems![band].Value);
+                Assert.Equal("RGBA(" + category.ToString(CultureInfo.InvariantCulture) + "," +
+                             band.ToString(CultureInfo.InvariantCulture) + ",64,0)", item.SubItems![band].Value);
                 Assert.Equal(new RgbSwatch((byte)category, (byte)band, 64), item.SubItems![band].Swatch);
             }
         }
