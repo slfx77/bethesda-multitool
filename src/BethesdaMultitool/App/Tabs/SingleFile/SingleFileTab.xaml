@@ -525,409 +525,414 @@
         <controls:TabViewItem x:Name="DialogueViewerTab"
                               Header="Dialogue"
                               IsClosable="False">
-          <Grid x:Name="DialogueTabRoot" Padding="0,16,0,0" SizeChanged="DialogueTabRoot_SizeChanged">
-            <Grid.RowDefinitions>
-              <RowDefinition Height="*" />
-              <RowDefinition Height="Auto" />
-            </Grid.RowDefinitions>
-            <!--  Picker and conversation | splitter | speech (P3-MINIMAL C.2; widths applied from code)  -->
-            <Grid.ColumnDefinitions>
-              <ColumnDefinition x:Name="DialogueMainColumn" Width="*" />
-              <ColumnDefinition x:Name="DialogueSpeechSplitterColumn" Width="0" />
-              <ColumnDefinition x:Name="DialogueSpeechColumn" Width="0" />
-            </Grid.ColumnDefinitions>
-            <!--  Placeholder (shown before population)  -->
-            <StackPanel x:Name="DialogueViewerPlaceholder"
-                        Grid.Row="0" Grid.ColumnSpan="3"
-                        HorizontalAlignment="Center" VerticalAlignment="Center"
-                        Spacing="12">
-              <TextBlock x:Name="DialogueViewerStatusText"
-                         Text="Open a plugin or memory dump to view dialogue."
-                         Style="{StaticResource EmptyTabPlaceholderStyle}" />
-              <ProgressBar x:Name="DialogueViewerProgressBar"
-                           Width="300" Visibility="Collapsed"
-                           IsIndeterminate="True" />
-            </StackPanel>
-
-            <!--  Main content: picker + conversation  -->
-            <Grid x:Name="DialogueViewerContent" Grid.Row="0" Grid.Column="0" Visibility="Collapsed">
+          <!--  The host is laid out at the width the tab gives, even when the columns' least widths hold the
+                root wider than that (the root is then clipped and its own width stays at their sum), so its
+                width is the one the pane layout fits to (DialoguePaneLayout, ApplyDialoguePaneLayout)  -->
+          <Grid x:Name="DialogueTabHost" SizeChanged="DialogueTabHost_SizeChanged">
+            <Grid x:Name="DialogueTabRoot" Padding="0,16,0,0">
+              <Grid.RowDefinitions>
+                <RowDefinition Height="*" />
+                <RowDefinition Height="Auto" />
+              </Grid.RowDefinitions>
+              <!--  Picker and conversation | splitter | speech (P3-MINIMAL C.2; widths applied from code)  -->
               <Grid.ColumnDefinitions>
-                <ColumnDefinition x:Name="DialoguePickerColumn" Width="340" MinWidth="280" />
-                <ColumnDefinition Width="8" />
-                <ColumnDefinition Width="*" MinWidth="520" />
+                <ColumnDefinition x:Name="DialogueMainColumn" Width="*" />
+                <ColumnDefinition x:Name="DialogueSpeechSplitterColumn" Width="0" />
+                <ColumnDefinition x:Name="DialogueSpeechColumn" Width="0" />
               </Grid.ColumnDefinitions>
+              <!--  Placeholder (shown before population)  -->
+              <StackPanel x:Name="DialogueViewerPlaceholder"
+                          Grid.Row="0" Grid.ColumnSpan="3"
+                          HorizontalAlignment="Center" VerticalAlignment="Center"
+                          Spacing="12">
+                <TextBlock x:Name="DialogueViewerStatusText"
+                           Text="Open a plugin or memory dump to view dialogue."
+                           Style="{StaticResource EmptyTabPlaceholderStyle}" />
+                <ProgressBar x:Name="DialogueViewerProgressBar"
+                             Width="300" Visibility="Collapsed"
+                             IsIndeterminate="True" />
+              </StackPanel>
 
-              <toolkit:GridSplitter Grid.Column="1" Style="{StaticResource ResizableSplitterStyle}" />
+              <!--  Main content: picker + conversation  -->
+              <Grid x:Name="DialogueViewerContent" Grid.Row="0" Grid.Column="0" Visibility="Collapsed">
+                <Grid.ColumnDefinitions>
+                  <ColumnDefinition x:Name="DialoguePickerColumn" Width="340" MinWidth="280" />
+                  <ColumnDefinition Width="8" />
+                  <ColumnDefinition Width="*" MinWidth="520" />
+                </Grid.ColumnDefinitions>
 
-              <!--  LEFT PANEL: Quest/NPC picker  -->
-              <Border Grid.Column="0"
-                      Style="{StaticResource MultitoolCardBorderStyle}" Padding="8"
-                      AutomationProperties.AutomationId="Dialogue.TopicsPanel">
-                <Grid>
-                  <Grid.RowDefinitions>
-                    <RowDefinition Height="Auto" />
-                    <RowDefinition Height="Auto" />
-                    <RowDefinition Height="Auto" />
-                    <RowDefinition Height="*" />
-                  </Grid.RowDefinitions>
+                <toolkit:GridSplitter Grid.Column="1" Style="{StaticResource ResizableSplitterStyle}" />
 
-                  <!--  Search bar  -->
-                  <TextBox x:Name="DialogueSearchBox"
-                           Grid.Row="0" Margin="0,0,8,8"
-                           PlaceholderText="Search quests, topics, dialogue..."
-                           AutomationProperties.Name="Dialogue search"
-                           TextChanged="DialogueSearchBox_TextChanged" />
+                <!--  LEFT PANEL: Quest/NPC picker  -->
+                <Border Grid.Column="0"
+                        Style="{StaticResource MultitoolCardBorderStyle}" Padding="8"
+                        AutomationProperties.AutomationId="Dialogue.TopicsPanel">
+                  <Grid>
+                    <Grid.RowDefinitions>
+                      <RowDefinition Height="Auto" />
+                      <RowDefinition Height="Auto" />
+                      <RowDefinition Height="Auto" />
+                      <RowDefinition Height="*" />
+                    </Grid.RowDefinitions>
 
-                  <!--  The search's status under its own box (BrowserSearchStatus), recomputed from the query and
-                        collapsed while the box is empty; never the window's status line.  -->
-                  <TextBlock x:Name="DialogueSearchStatus"
-                             Grid.Row="1"
-                             Margin="0,-4,8,8"
-                             Style="{StaticResource CaptionTextBlockStyle}"
-                             Foreground="{ThemeResource TextFillColorSecondaryBrush}"
-                             TextWrapping="Wrap"
-                             Visibility="Collapsed"
-                             AutomationProperties.LiveSetting="Polite"
-                             AutomationProperties.AutomationId="Dialogue.SearchStatus" />
+                    <!--  Search bar  -->
+                    <TextBox x:Name="DialogueSearchBox"
+                             Grid.Row="0" Margin="0,0,8,8"
+                             PlaceholderText="Search quests, topics, dialogue..."
+                             AutomationProperties.Name="Dialogue search"
+                             TextChanged="DialogueSearchBox_TextChanged" />
 
-                  <!--  Browse mode toggle; the Editor ID check box on its own line, so its label is never cut
-                        (look 27's L3)  -->
-                  <StackPanel Grid.Row="2" Spacing="4" Margin="0,0,8,8">
-                    <StackPanel Orientation="Horizontal" Spacing="8">
-                      <TextBlock live:RuntimeLocalization.Uid="Dialogue_BrowseBy" VerticalAlignment="Center"
-                                 FontSize="12"
-                                 Foreground="{ThemeResource TextFillColorSecondaryBrush}" />
-                      <ComboBox x:Name="DialogueBrowseMode"
-                                MinWidth="120" SelectedIndex="0"
-                                AutomationProperties.Name="Dialogue browse mode"
-                                SelectionChanged="DialogueBrowseMode_SelectionChanged">
-                        <ComboBoxItem Content="Quest" />
-                        <ComboBoxItem Content="NPC" />
-                      </ComboBox>
-                    </StackPanel>
-                    <CheckBox x:Name="DialogueShowEditorIdCheckBox"
-                              Content="Show Editor ID" IsChecked="False"
-                              Checked="DialogueShowEditorIdCheckBox_Changed"
-                              Unchecked="DialogueShowEditorIdCheckBox_Changed"
-                              MinWidth="0" VerticalAlignment="Center" />
-                  </StackPanel>
-
-                  <!--  Nothing found: said where the rows would be (BrowserSearchStatus), in Body text  -->
-                  <TextBlock x:Name="DialogueSearchEmptyText"
-                             Grid.Row="3"
-                             Margin="0,8,8,0"
-                             Style="{StaticResource BodyTextBlockStyle}"
-                             Foreground="{ThemeResource TextFillColorSecondaryBrush}"
-                             TextWrapping="Wrap"
-                             Visibility="Collapsed"
-                             AutomationProperties.LiveSetting="Polite"
-                             AutomationProperties.AutomationId="Dialogue.SearchEmpty" />
-
-                  <!--  Picker tree: the Records tree's row (icon, name in Body, detail in Caption, the count's digits
-                        in the right column, raw to UI Automation), with the same type-ahead, row menu and Ctrl+C
-                        (SingleFileTab.TreeBuilder).  -->
-                  <TreeView x:Name="DialoguePickerTree"
-                            Grid.Row="3" Margin="0,0,8,0"
-                            ItemContainerStyle="{StaticResource BrowserTreeViewItemStyle}"
-                            live:RuntimeLocalization.Uid="Dialogue_Tree"
-                            CanDragItems="False" CanReorderItems="False"
-                            SelectionMode="Single"
-                            Expanding="DialoguePickerTree_Expanding"
-                            ItemInvoked="DialoguePickerTree_ItemInvoked"
-                            CharacterReceived="BrowserTree_CharacterReceived"
-                            ContextRequested="BrowserTree_ContextRequested">
-                    <TreeView.KeyboardAccelerators>
-                      <KeyboardAccelerator Key="C" Modifiers="Control"
-                                           ScopeOwner="{x:Bind DialoguePickerTree}"
-                                           Invoked="BrowserTree_CopyInvoked" />
-                    </TreeView.KeyboardAccelerators>
-                    <TreeView.ItemTemplate>
-                      <DataTemplate>
-                        <Grid>
-                          <!--  The name takes the room a row without a detail leaves (look 27's L2): the detail
-                                column is as wide as its text, at most 120. The cap is the detail's own MaxWidth, so
-                                the text trims there and its tooltip shows it whole: a MaxWidth on the Auto column held
-                                nothing (look 147's A1: a 200 px detail left the name's star column no room)  -->
-                          <Grid.ColumnDefinitions>
-                            <ColumnDefinition Width="Auto" />
-                            <ColumnDefinition Width="*" />
-                            <ColumnDefinition Width="Auto" />
-                            <ColumnDefinition Width="Auto" MinWidth="56" />
-                          </Grid.ColumnDefinitions>
-                          <!--  The icon only on a row that has one (the Records tree's categories: R2-4)  -->
-                          <FontIcon Grid.Column="0" FontSize="16"
-                                    Glyph="{Binding Content.IconGlyph}"
-                                    Visibility="{Binding Content.IconGlyph, Converter={StaticResource GlyphShown}}"
-                                    VerticalAlignment="Center"
-                                    AutomationProperties.AccessibilityView="Raw"
-                                    Margin="0,0,8,0" />
-                          <TextBlock Grid.Column="1"
-                                     Style="{StaticResource BodyTextBlockStyle}"
-                                     TextWrapping="NoWrap"
-                                     VerticalAlignment="Center"
-                                     Text="{Binding Content.DisplayName}"
-                                     TextTrimming="CharacterEllipsis"
-                                     IsTextTrimmedChanged="BrowserTreeName_IsTextTrimmedChanged"
-                                     Margin="0,0,8,0">
-                            <!--  The full name, shown only while the name is trimmed (the handler enables it)  -->
-                            <ToolTipService.ToolTip>
-                              <ToolTip Content="{Binding Content.DisplayName}" IsEnabled="False" />
-                            </ToolTipService.ToolTip>
-                          </TextBlock>
-                          <TextBlock Grid.Column="2"
-                                     Style="{StaticResource CaptionTextBlockStyle}"
-                                     TextWrapping="NoWrap"
-                                     VerticalAlignment="Center"
-                                     HorizontalAlignment="Left"
-                                     MaxWidth="120"
-                                     Margin="0,0,8,0"
-                                     Foreground="{ThemeResource TextFillColorSecondaryBrush}"
-                                     Text="{Binding Content.Detail}"
-                                     TextTrimming="CharacterEllipsis"
-                                     IsTextTrimmedChanged="BrowserTreeName_IsTextTrimmedChanged">
-                            <!--  The full detail, shown only while the detail is trimmed (the handler enables it)  -->
-                            <ToolTipService.ToolTip>
-                              <ToolTip Content="{Binding Content.Detail}" IsEnabled="False" />
-                            </ToolTipService.ToolTip>
-                          </TextBlock>
-                          <TextBlock Grid.Column="3"
-                                     Style="{StaticResource CaptionTextBlockStyle}"
-                                     TextWrapping="NoWrap"
-                                     VerticalAlignment="Center"
-                                     HorizontalAlignment="Right"
-                                     Margin="0,0,12,0"
-                                     Foreground="{ThemeResource TextFillColorSecondaryBrush}"
-                                     Text="{Binding Content.CountText}"
-                                     AutomationProperties.AccessibilityView="Raw" />
-                        </Grid>
-                      </DataTemplate>
-                    </TreeView.ItemTemplate>
-                  </TreeView>
-                </Grid>
-              </Border>
-
-              <!--  CONVERSATION (QUEST-DIALOGUE-UI P3-1, P3-MINIMAL): a fixed header above a list of rows  -->
-              <Border x:Name="DialogueConversationCard"
-                      Grid.Column="2"
-                      Style="{StaticResource MultitoolCardBorderStyle}" Padding="8"
-                      AutomationProperties.AutomationId="Dialogue.ConversationPanel">
-                <Grid>
-                  <Grid.RowDefinitions>
-                    <RowDefinition Height="Auto" />
-                    <RowDefinition Height="Auto" />
-                    <RowDefinition Height="*" />
-                    <RowDefinition Height="Auto" />
-                  </Grid.RowDefinitions>
-
-                  <!--  Non-blocking errors and the stale step (design 5.2)  -->
-                  <InfoBar x:Name="DialogueErrorBar"
-                           Grid.Row="0" Margin="0,0,0,8"
-                           Severity="Informational" IsOpen="False" IsClosable="True"
-                           AutomationProperties.AutomationId="Dialogue.Error" />
-
-                  <!--  Fixed header: breadcrumb, title, player line, challenge, count, what every row shares  -->
-                  <StackPanel x:Name="DialogueHeaderPanel"
-                              Grid.Row="1" Padding="16,0,12,8" Spacing="4"
-                              AutomationProperties.AutomationId="Dialogue.Header">
-                    <!--  The conversation path (CHOICES-STEPPER): Back and Forward over the picks, then the crumbs  -->
-                    <Grid ColumnSpacing="4">
-                      <Grid.ColumnDefinitions>
-                        <ColumnDefinition Width="Auto" />
-                        <ColumnDefinition Width="Auto" />
-                        <ColumnDefinition Width="*" />
-                      </Grid.ColumnDefinitions>
-                      <Button x:Name="DialogueStepBack"
-                              Grid.Column="0"
-                              live:RuntimeLocalization.Uid="Dialogue_StepBack"
-                              Style="{StaticResource SubtleButtonStyle}"
-                              MinWidth="32" MinHeight="32"
-                              VerticalAlignment="Center"
-                              IsEnabled="False"
-                              AutomationProperties.AutomationId="Dialogue.StepBack">
-                        <FontIcon Glyph="&#xE72B;" FontSize="12" />
-                      </Button>
-                      <Button x:Name="DialogueStepForward"
-                              Grid.Column="1"
-                              live:RuntimeLocalization.Uid="Dialogue_StepForward"
-                              Style="{StaticResource SubtleButtonStyle}"
-                              MinWidth="32" MinHeight="32"
-                              VerticalAlignment="Center"
-                              IsEnabled="False"
-                              AutomationProperties.AutomationId="Dialogue.StepForward">
-                        <FontIcon Glyph="&#xE72A;" FontSize="12" />
-                      </Button>
-                      <BreadcrumbBar x:Name="DialogueBreadcrumb"
-                                     Grid.Column="2"
-                                     live:RuntimeLocalization.Uid="Dialogue_Breadcrumb"
-                                     AutomationProperties.AutomationId="Dialogue.Breadcrumb"
-                                     Visibility="Collapsed"
-                                     ItemClicked="DialogueBreadcrumb_ItemClicked" />
-                    </Grid>
-                    <TextBlock x:Name="DialogueQuestPlain"
+                    <!--  The search's status under its own box (BrowserSearchStatus), recomputed from the query and
+                          collapsed while the box is empty; never the window's status line.  -->
+                    <TextBlock x:Name="DialogueSearchStatus"
+                               Grid.Row="1"
+                               Margin="0,-4,8,8"
                                Style="{StaticResource CaptionTextBlockStyle}"
                                Foreground="{ThemeResource TextFillColorSecondaryBrush}"
-                               TextWrapping="Wrap" Visibility="Collapsed"
-                               AutomationProperties.AutomationId="Dialogue.QuestPlain" />
-                    <TextBlock x:Name="DialogueHeaderText"
-                               Text="Select a topic from the left panel"
-                               AutomationProperties.HeadingLevel="Level2"
-                               Style="{StaticResource SubtitleTextBlockStyle}"
-                               TextWrapping="Wrap" MaxLines="2"
-                               TextTrimming="CharacterEllipsis" />
-                    <TextBlock x:Name="DialoguePlayerLine"
-                               Style="{StaticResource BodyTextBlockStyle}"
-                               TextWrapping="Wrap" Visibility="Collapsed"
-                               AutomationProperties.AutomationId="Dialogue.PlayerLine" />
-                    <Border x:Name="DialogueChallengeHost" />
-                    <Grid x:Name="DialogueListSummary"
-                          AutomationProperties.AutomationId="Dialogue.ListSummary">
-                      <StackPanel Orientation="Horizontal" Spacing="6">
-                        <TextBlock x:Name="DialogueCountText"
-                                   Style="{StaticResource CaptionTextBlockStyle}"
-                                   Foreground="{ThemeResource TextFillColorSecondaryBrush}"
-                                   TextWrapping="Wrap"
-                                   AutomationProperties.HeadingLevel="Level3"
-                                   AutomationProperties.LiveSetting="Polite"
-                                   AutomationProperties.AutomationId="Dialogue.Count" />
-                        <!--  "About this list": every note of ours once, reachable by keyboard (its tooltip is set
-                              from code)  -->
-                        <Button x:Name="DialogueOrderInfo"
-                                live:RuntimeLocalization.Uid="Dialogue_OrderInfo"
-                                Style="{StaticResource SubtleButtonStyle}"
-                                Padding="4,2,4,2" MinWidth="24" MinHeight="24"
-                                VerticalAlignment="Center"
-                                Visibility="Collapsed"
-                                AutomationProperties.AutomationId="Dialogue.OrderInfo">
-                          <FontIcon Glyph="&#xE946;" FontSize="12"
-                                    Foreground="{ThemeResource TextFillColorSecondaryBrush}" />
-                        </Button>
-                      </StackPanel>
-                    </Grid>
-                    <!--  What every response shares, in one short line (P3-MINIMAL B.3)  -->
-                    <Border x:Name="DialogueSharedShortHost"
-                            Visibility="Collapsed"
-                            AutomationProperties.AutomationId="Dialogue.SharedShort" />
-                    <!--  New Vegas: what the character says here, one sentence of plain text, set from code; collapsed
-                          for every step that is no conversation (NV-ANSWER, DESIGN-WALK-R3 2.2)  -->
-                    <TextBlock x:Name="DialogueAnswerText"
-                               Style="{StaticResource BodyTextBlockStyle}"
-                               TextWrapping="Wrap" Visibility="Collapsed"
-                               IsTextSelectionEnabled="False"
-                               AutomationProperties.LiveSetting="Polite"
-                               AutomationProperties.AutomationId="Dialogue.Answer" />
-                    <Rectangle Height="1" Margin="0,4,0,0"
-                               HorizontalAlignment="Stretch"
-                               Fill="{ThemeResource DividerStrokeColorDefaultBrush}"
-                               AutomationProperties.AccessibilityView="Raw" />
-                  </StackPanel>
-
-                  <!--  The responses: row data, virtualized, no cap (M1); rows are filled per realized container  -->
-                  <ListView x:Name="DialogueConversationList"
-                            Grid.Row="2"
-                            live:RuntimeLocalization.Uid="Dialogue_ConversationList"
-                            AutomationProperties.AutomationId="Dialogue.ConversationList"
-                            ItemContainerStyle="{StaticResource DialogueResponseItemStyle}"
-                            SelectionMode="Single"
-                            SingleSelectionFollowsFocus="True"
-                            IsItemClickEnabled="False"
-                            ContainerContentChanging="DialogueConversationList_ContainerContentChanging"
-                            ActualThemeChanged="DialogueConversationList_ActualThemeChanged"
-                            SelectionChanged="DialogueConversationList_SelectionChanged">
-                    <ListView.ItemContainerTransitions>
-                      <TransitionCollection />
-                    </ListView.ItemContainerTransitions>
-                    <ListView.KeyboardAccelerators>
-                      <KeyboardAccelerator x:Name="DialogueCopyAccelerator"
-                                           Key="C" Modifiers="Control"
-                                           Invoked="DialogueConversationList_CopyInvoked" />
-                    </ListView.KeyboardAccelerators>
-                    <ListView.ItemTemplate>
-                      <DataTemplate>
-                        <Grid x:Name="RowRoot" />
-                      </DataTemplate>
-                    </ListView.ItemTemplate>
-                    <ListView.Footer>
-                      <StackPanel x:Name="DialogueFooterPanel"
-                                  Padding="16,8,12,8" Spacing="4"
-                                  AutomationProperties.AutomationId="Dialogue.Footer" />
-                    </ListView.Footer>
-                  </ListView>
-
-                  <!--  Nothing selected, and a stale step: the list area says what to pick (design 5.2)  -->
-                  <TextBlock x:Name="DialogueEmptyText"
-                             Grid.Row="2" Margin="16,8,12,0"
-                             Style="{StaticResource BodyTextBlockStyle}"
-                             Foreground="{ThemeResource TextFillColorSecondaryBrush}"
-                             TextWrapping="Wrap"
-                             Visibility="Collapsed"
-                             AutomationProperties.LiveSetting="Polite"
-                             AutomationProperties.AutomationId="Dialogue.EmptyState" />
-
-                  <!--  Choices (CHOICES-STEPPER): what the opened response offers, else its end text; footer-style
-                        rows, filled per realized container from code (DialogueChoicesView)  -->
-                  <StackPanel x:Name="DialogueChoicesPanel"
-                              Grid.Row="3" Padding="16,8,12,0" Spacing="4"
-                              Visibility="Collapsed"
-                              AutomationProperties.AutomationId="Dialogue.Choices">
-                    <Rectangle Height="1" Margin="0,4,0,0"
-                               HorizontalAlignment="Stretch"
-                               Fill="{ThemeResource DividerStrokeColorDefaultBrush}"
-                               AutomationProperties.AccessibilityView="Raw" />
-                    <ListView x:Name="DialogueChoicesList"
-                              live:RuntimeLocalization.Uid="Dialogue_ChoicesList"
-                              AutomationProperties.AutomationId="Dialogue.ChoicesList"
-                              SelectionMode="None"
-                              IsItemClickEnabled="True"
-                              MaxHeight="280">
-                      <ListView.ItemContainerStyle>
-                        <Style TargetType="ListViewItem" BasedOn="{StaticResource DefaultListViewItemStyle}">
-                          <Setter Property="HorizontalContentAlignment" Value="Stretch" />
-                        </Style>
-                      </ListView.ItemContainerStyle>
-                      <ListView.ItemContainerTransitions>
-                        <TransitionCollection />
-                      </ListView.ItemContainerTransitions>
-                      <ListView.ItemTemplate>
-                        <DataTemplate>
-                          <Grid />
-                        </DataTemplate>
-                      </ListView.ItemTemplate>
-                    </ListView>
-                    <TextBlock x:Name="DialogueChoicesEndText"
-                               Style="{StaticResource AppSecondaryBodyTextStyle}"
                                TextWrapping="Wrap"
                                Visibility="Collapsed"
                                AutomationProperties.LiveSetting="Polite"
-                               AutomationProperties.AutomationId="Dialogue.ChoicesEnd" />
-                  </StackPanel>
+                               AutomationProperties.AutomationId="Dialogue.SearchStatus" />
+
+                    <!--  Browse mode toggle; the Editor ID check box on its own line, so its label is never cut
+                          (look 27's L3)  -->
+                    <StackPanel Grid.Row="2" Spacing="4" Margin="0,0,8,8">
+                      <StackPanel Orientation="Horizontal" Spacing="8">
+                        <TextBlock live:RuntimeLocalization.Uid="Dialogue_BrowseBy" VerticalAlignment="Center"
+                                   FontSize="12"
+                                   Foreground="{ThemeResource TextFillColorSecondaryBrush}" />
+                        <ComboBox x:Name="DialogueBrowseMode"
+                                  MinWidth="120" SelectedIndex="0"
+                                  AutomationProperties.Name="Dialogue browse mode"
+                                  SelectionChanged="DialogueBrowseMode_SelectionChanged">
+                          <ComboBoxItem Content="Quest" />
+                          <ComboBoxItem Content="NPC" />
+                        </ComboBox>
+                      </StackPanel>
+                      <CheckBox x:Name="DialogueShowEditorIdCheckBox"
+                                Content="Show Editor ID" IsChecked="False"
+                                Checked="DialogueShowEditorIdCheckBox_Changed"
+                                Unchecked="DialogueShowEditorIdCheckBox_Changed"
+                                MinWidth="0" VerticalAlignment="Center" />
+                    </StackPanel>
+
+                    <!--  Nothing found: said where the rows would be (BrowserSearchStatus), in Body text  -->
+                    <TextBlock x:Name="DialogueSearchEmptyText"
+                               Grid.Row="3"
+                               Margin="0,8,8,0"
+                               Style="{StaticResource BodyTextBlockStyle}"
+                               Foreground="{ThemeResource TextFillColorSecondaryBrush}"
+                               TextWrapping="Wrap"
+                               Visibility="Collapsed"
+                               AutomationProperties.LiveSetting="Polite"
+                               AutomationProperties.AutomationId="Dialogue.SearchEmpty" />
+
+                    <!--  Picker tree: the Records tree's row (icon, name in Body, detail in Caption, the count's digits
+                          in the right column, raw to UI Automation), with the same type-ahead, row menu and Ctrl+C
+                          (SingleFileTab.TreeBuilder).  -->
+                    <TreeView x:Name="DialoguePickerTree"
+                              Grid.Row="3" Margin="0,0,8,0"
+                              ItemContainerStyle="{StaticResource BrowserTreeViewItemStyle}"
+                              live:RuntimeLocalization.Uid="Dialogue_Tree"
+                              CanDragItems="False" CanReorderItems="False"
+                              SelectionMode="Single"
+                              Expanding="DialoguePickerTree_Expanding"
+                              ItemInvoked="DialoguePickerTree_ItemInvoked"
+                              CharacterReceived="BrowserTree_CharacterReceived"
+                              ContextRequested="BrowserTree_ContextRequested">
+                      <TreeView.KeyboardAccelerators>
+                        <KeyboardAccelerator Key="C" Modifiers="Control"
+                                             ScopeOwner="{x:Bind DialoguePickerTree}"
+                                             Invoked="BrowserTree_CopyInvoked" />
+                      </TreeView.KeyboardAccelerators>
+                      <TreeView.ItemTemplate>
+                        <DataTemplate>
+                          <Grid>
+                            <!--  The name takes the room a row without a detail leaves (look 27's L2): the detail
+                                  column is as wide as its text, at most 120. The cap is the detail's own MaxWidth, so
+                                  the text trims there and its tooltip shows it whole: a MaxWidth on the Auto column held
+                                  nothing (look 147's A1: a 200 px detail left the name's star column no room)  -->
+                            <Grid.ColumnDefinitions>
+                              <ColumnDefinition Width="Auto" />
+                              <ColumnDefinition Width="*" />
+                              <ColumnDefinition Width="Auto" />
+                              <ColumnDefinition Width="Auto" MinWidth="56" />
+                            </Grid.ColumnDefinitions>
+                            <!--  The icon only on a row that has one (the Records tree's categories: R2-4)  -->
+                            <FontIcon Grid.Column="0" FontSize="16"
+                                      Glyph="{Binding Content.IconGlyph}"
+                                      Visibility="{Binding Content.IconGlyph, Converter={StaticResource GlyphShown}}"
+                                      VerticalAlignment="Center"
+                                      AutomationProperties.AccessibilityView="Raw"
+                                      Margin="0,0,8,0" />
+                            <TextBlock Grid.Column="1"
+                                       Style="{StaticResource BodyTextBlockStyle}"
+                                       TextWrapping="NoWrap"
+                                       VerticalAlignment="Center"
+                                       Text="{Binding Content.DisplayName}"
+                                       TextTrimming="CharacterEllipsis"
+                                       IsTextTrimmedChanged="BrowserTreeName_IsTextTrimmedChanged"
+                                       Margin="0,0,8,0">
+                              <!--  The full name, shown only while the name is trimmed (the handler enables it)  -->
+                              <ToolTipService.ToolTip>
+                                <ToolTip Content="{Binding Content.DisplayName}" IsEnabled="False" />
+                              </ToolTipService.ToolTip>
+                            </TextBlock>
+                            <TextBlock Grid.Column="2"
+                                       Style="{StaticResource CaptionTextBlockStyle}"
+                                       TextWrapping="NoWrap"
+                                       VerticalAlignment="Center"
+                                       HorizontalAlignment="Left"
+                                       MaxWidth="120"
+                                       Margin="0,0,8,0"
+                                       Foreground="{ThemeResource TextFillColorSecondaryBrush}"
+                                       Text="{Binding Content.Detail}"
+                                       TextTrimming="CharacterEllipsis"
+                                       IsTextTrimmedChanged="BrowserTreeName_IsTextTrimmedChanged">
+                              <!--  The full detail, shown only while the detail is trimmed (the handler enables it)  -->
+                              <ToolTipService.ToolTip>
+                                <ToolTip Content="{Binding Content.Detail}" IsEnabled="False" />
+                              </ToolTipService.ToolTip>
+                            </TextBlock>
+                            <TextBlock Grid.Column="3"
+                                       Style="{StaticResource CaptionTextBlockStyle}"
+                                       TextWrapping="NoWrap"
+                                       VerticalAlignment="Center"
+                                       HorizontalAlignment="Right"
+                                       Margin="0,0,12,0"
+                                       Foreground="{ThemeResource TextFillColorSecondaryBrush}"
+                                       Text="{Binding Content.CountText}"
+                                       AutomationProperties.AccessibilityView="Raw" />
+                          </Grid>
+                        </DataTemplate>
+                      </TreeView.ItemTemplate>
+                    </TreeView>
+                  </Grid>
+                </Border>
+
+                <!--  CONVERSATION (QUEST-DIALOGUE-UI P3-1, P3-MINIMAL): a fixed header above a list of rows  -->
+                <Border x:Name="DialogueConversationCard"
+                        Grid.Column="2"
+                        Style="{StaticResource MultitoolCardBorderStyle}" Padding="8"
+                        AutomationProperties.AutomationId="Dialogue.ConversationPanel">
+                  <Grid>
+                    <Grid.RowDefinitions>
+                      <RowDefinition Height="Auto" />
+                      <RowDefinition Height="Auto" />
+                      <RowDefinition Height="*" />
+                      <RowDefinition Height="Auto" />
+                    </Grid.RowDefinitions>
+
+                    <!--  Non-blocking errors and the stale step (design 5.2)  -->
+                    <InfoBar x:Name="DialogueErrorBar"
+                             Grid.Row="0" Margin="0,0,0,8"
+                             Severity="Informational" IsOpen="False" IsClosable="True"
+                             AutomationProperties.AutomationId="Dialogue.Error" />
+
+                    <!--  Fixed header: breadcrumb, title, player line, challenge, count, what every row shares  -->
+                    <StackPanel x:Name="DialogueHeaderPanel"
+                                Grid.Row="1" Padding="16,0,12,8" Spacing="4"
+                                AutomationProperties.AutomationId="Dialogue.Header">
+                      <!--  The conversation path (CHOICES-STEPPER): Back and Forward over the picks, then the crumbs  -->
+                      <Grid ColumnSpacing="4">
+                        <Grid.ColumnDefinitions>
+                          <ColumnDefinition Width="Auto" />
+                          <ColumnDefinition Width="Auto" />
+                          <ColumnDefinition Width="*" />
+                        </Grid.ColumnDefinitions>
+                        <Button x:Name="DialogueStepBack"
+                                Grid.Column="0"
+                                live:RuntimeLocalization.Uid="Dialogue_StepBack"
+                                Style="{StaticResource SubtleButtonStyle}"
+                                MinWidth="32" MinHeight="32"
+                                VerticalAlignment="Center"
+                                IsEnabled="False"
+                                AutomationProperties.AutomationId="Dialogue.StepBack">
+                          <FontIcon Glyph="&#xE72B;" FontSize="12" />
+                        </Button>
+                        <Button x:Name="DialogueStepForward"
+                                Grid.Column="1"
+                                live:RuntimeLocalization.Uid="Dialogue_StepForward"
+                                Style="{StaticResource SubtleButtonStyle}"
+                                MinWidth="32" MinHeight="32"
+                                VerticalAlignment="Center"
+                                IsEnabled="False"
+                                AutomationProperties.AutomationId="Dialogue.StepForward">
+                          <FontIcon Glyph="&#xE72A;" FontSize="12" />
+                        </Button>
+                        <BreadcrumbBar x:Name="DialogueBreadcrumb"
+                                       Grid.Column="2"
+                                       live:RuntimeLocalization.Uid="Dialogue_Breadcrumb"
+                                       AutomationProperties.AutomationId="Dialogue.Breadcrumb"
+                                       Visibility="Collapsed"
+                                       ItemClicked="DialogueBreadcrumb_ItemClicked" />
+                      </Grid>
+                      <TextBlock x:Name="DialogueQuestPlain"
+                                 Style="{StaticResource CaptionTextBlockStyle}"
+                                 Foreground="{ThemeResource TextFillColorSecondaryBrush}"
+                                 TextWrapping="Wrap" Visibility="Collapsed"
+                                 AutomationProperties.AutomationId="Dialogue.QuestPlain" />
+                      <TextBlock x:Name="DialogueHeaderText"
+                                 Text="Select a topic from the left panel"
+                                 AutomationProperties.HeadingLevel="Level2"
+                                 Style="{StaticResource SubtitleTextBlockStyle}"
+                                 TextWrapping="Wrap" MaxLines="2"
+                                 TextTrimming="CharacterEllipsis" />
+                      <TextBlock x:Name="DialoguePlayerLine"
+                                 Style="{StaticResource BodyTextBlockStyle}"
+                                 TextWrapping="Wrap" Visibility="Collapsed"
+                                 AutomationProperties.AutomationId="Dialogue.PlayerLine" />
+                      <Border x:Name="DialogueChallengeHost" />
+                      <Grid x:Name="DialogueListSummary"
+                            AutomationProperties.AutomationId="Dialogue.ListSummary">
+                        <StackPanel Orientation="Horizontal" Spacing="6">
+                          <TextBlock x:Name="DialogueCountText"
+                                     Style="{StaticResource CaptionTextBlockStyle}"
+                                     Foreground="{ThemeResource TextFillColorSecondaryBrush}"
+                                     TextWrapping="Wrap"
+                                     AutomationProperties.HeadingLevel="Level3"
+                                     AutomationProperties.LiveSetting="Polite"
+                                     AutomationProperties.AutomationId="Dialogue.Count" />
+                          <!--  "About this list": every note of ours once, reachable by keyboard (its tooltip is set
+                                from code)  -->
+                          <Button x:Name="DialogueOrderInfo"
+                                  live:RuntimeLocalization.Uid="Dialogue_OrderInfo"
+                                  Style="{StaticResource SubtleButtonStyle}"
+                                  Padding="4,2,4,2" MinWidth="24" MinHeight="24"
+                                  VerticalAlignment="Center"
+                                  Visibility="Collapsed"
+                                  AutomationProperties.AutomationId="Dialogue.OrderInfo">
+                            <FontIcon Glyph="&#xE946;" FontSize="12"
+                                      Foreground="{ThemeResource TextFillColorSecondaryBrush}" />
+                          </Button>
+                        </StackPanel>
+                      </Grid>
+                      <!--  What every response shares, in one short line (P3-MINIMAL B.3)  -->
+                      <Border x:Name="DialogueSharedShortHost"
+                              Visibility="Collapsed"
+                              AutomationProperties.AutomationId="Dialogue.SharedShort" />
+                      <!--  New Vegas: what the character says here, one sentence of plain text, set from code; collapsed
+                            for every step that is no conversation (NV-ANSWER, DESIGN-WALK-R3 2.2)  -->
+                      <TextBlock x:Name="DialogueAnswerText"
+                                 Style="{StaticResource BodyTextBlockStyle}"
+                                 TextWrapping="Wrap" Visibility="Collapsed"
+                                 IsTextSelectionEnabled="False"
+                                 AutomationProperties.LiveSetting="Polite"
+                                 AutomationProperties.AutomationId="Dialogue.Answer" />
+                      <Rectangle Height="1" Margin="0,4,0,0"
+                                 HorizontalAlignment="Stretch"
+                                 Fill="{ThemeResource DividerStrokeColorDefaultBrush}"
+                                 AutomationProperties.AccessibilityView="Raw" />
+                    </StackPanel>
+
+                    <!--  The responses: row data, virtualized, no cap (M1); rows are filled per realized container  -->
+                    <ListView x:Name="DialogueConversationList"
+                              Grid.Row="2"
+                              live:RuntimeLocalization.Uid="Dialogue_ConversationList"
+                              AutomationProperties.AutomationId="Dialogue.ConversationList"
+                              ItemContainerStyle="{StaticResource DialogueResponseItemStyle}"
+                              SelectionMode="Single"
+                              SingleSelectionFollowsFocus="True"
+                              IsItemClickEnabled="False"
+                              ContainerContentChanging="DialogueConversationList_ContainerContentChanging"
+                              ActualThemeChanged="DialogueConversationList_ActualThemeChanged"
+                              SelectionChanged="DialogueConversationList_SelectionChanged">
+                      <ListView.ItemContainerTransitions>
+                        <TransitionCollection />
+                      </ListView.ItemContainerTransitions>
+                      <ListView.KeyboardAccelerators>
+                        <KeyboardAccelerator x:Name="DialogueCopyAccelerator"
+                                             Key="C" Modifiers="Control"
+                                             Invoked="DialogueConversationList_CopyInvoked" />
+                      </ListView.KeyboardAccelerators>
+                      <ListView.ItemTemplate>
+                        <DataTemplate>
+                          <Grid x:Name="RowRoot" />
+                        </DataTemplate>
+                      </ListView.ItemTemplate>
+                      <ListView.Footer>
+                        <StackPanel x:Name="DialogueFooterPanel"
+                                    Padding="16,8,12,8" Spacing="4"
+                                    AutomationProperties.AutomationId="Dialogue.Footer" />
+                      </ListView.Footer>
+                    </ListView>
+
+                    <!--  Nothing selected, and a stale step: the list area says what to pick (design 5.2)  -->
+                    <TextBlock x:Name="DialogueEmptyText"
+                               Grid.Row="2" Margin="16,8,12,0"
+                               Style="{StaticResource BodyTextBlockStyle}"
+                               Foreground="{ThemeResource TextFillColorSecondaryBrush}"
+                               TextWrapping="Wrap"
+                               Visibility="Collapsed"
+                               AutomationProperties.LiveSetting="Polite"
+                               AutomationProperties.AutomationId="Dialogue.EmptyState" />
+
+                    <!--  Choices (CHOICES-STEPPER): what the opened response offers, else its end text; footer-style
+                          rows, filled per realized container from code (DialogueChoicesView)  -->
+                    <StackPanel x:Name="DialogueChoicesPanel"
+                                Grid.Row="3" Padding="16,8,12,0" Spacing="4"
+                                Visibility="Collapsed"
+                                AutomationProperties.AutomationId="Dialogue.Choices">
+                      <Rectangle Height="1" Margin="0,4,0,0"
+                                 HorizontalAlignment="Stretch"
+                                 Fill="{ThemeResource DividerStrokeColorDefaultBrush}"
+                                 AutomationProperties.AccessibilityView="Raw" />
+                      <ListView x:Name="DialogueChoicesList"
+                                live:RuntimeLocalization.Uid="Dialogue_ChoicesList"
+                                AutomationProperties.AutomationId="Dialogue.ChoicesList"
+                                SelectionMode="None"
+                                IsItemClickEnabled="True"
+                                MaxHeight="280">
+                        <ListView.ItemContainerStyle>
+                          <Style TargetType="ListViewItem" BasedOn="{StaticResource DefaultListViewItemStyle}">
+                            <Setter Property="HorizontalContentAlignment" Value="Stretch" />
+                          </Style>
+                        </ListView.ItemContainerStyle>
+                        <ListView.ItemContainerTransitions>
+                          <TransitionCollection />
+                        </ListView.ItemContainerTransitions>
+                        <ListView.ItemTemplate>
+                          <DataTemplate>
+                            <Grid />
+                          </DataTemplate>
+                        </ListView.ItemTemplate>
+                      </ListView>
+                      <TextBlock x:Name="DialogueChoicesEndText"
+                                 Style="{StaticResource AppSecondaryBodyTextStyle}"
+                                 TextWrapping="Wrap"
+                                 Visibility="Collapsed"
+                                 AutomationProperties.LiveSetting="Polite"
+                                 AutomationProperties.AutomationId="Dialogue.ChoicesEnd" />
+                    </StackPanel>
+                  </Grid>
+                </Border>
+              </Grid>
+
+              <!--  SPEECH (P3-MINIMAL C): today's speech viewer; beside the conversation from a tab width of 1,116 (the
+                    picker and this panel narrow first under 1,236), under it below; absent for a game without voice
+                    (DialoguePaneLayout, applied from code)  -->
+              <toolkit:GridSplitter x:Name="DialogueSpeechSplitter"
+                                    Grid.Row="0" Grid.Column="1"
+                                    live:RuntimeLocalization.Uid="Dialogue_SpeechSplitter"
+                                    Style="{StaticResource ResizableSplitterStyle}"
+                                    Visibility="Collapsed" />
+              <Border x:Name="DialogueSpeechHost"
+                      Grid.Row="0" Grid.Column="2"
+                      Style="{StaticResource MultitoolCardBorderStyle}" Padding="8"
+                      Visibility="Collapsed"
+                      AutomationProperties.AutomationId="Dialogue.SpeechPanel">
+                <Grid>
+                  <TextBlock x:Name="DialogueSpeechEmptyText"
+                             live:RuntimeLocalization.Uid="Dialogue_Speech_Empty"
+                             Style="{StaticResource BodyTextBlockStyle}"
+                             Foreground="{ThemeResource TextFillColorSecondaryBrush}"
+                             TextWrapping="Wrap"
+                             Visibility="Collapsed"
+                             AutomationProperties.AutomationId="Dialogue.SpeechEmpty" />
+                  <local:DialogueAudioControl x:Name="DialogueAudioPanel" />
                 </Grid>
               </Border>
             </Grid>
-
-            <!--  SPEECH (P3-MINIMAL C): today's speech viewer; beside the conversation from a tab width of 1,116 (the
-                  picker and this panel narrow first under 1,236), under it below; absent for a game without voice
-                  (DialoguePaneLayout, applied from code)  -->
-            <toolkit:GridSplitter x:Name="DialogueSpeechSplitter"
-                                  Grid.Row="0" Grid.Column="1"
-                                  live:RuntimeLocalization.Uid="Dialogue_SpeechSplitter"
-                                  Style="{StaticResource ResizableSplitterStyle}"
-                                  Visibility="Collapsed" />
-            <Border x:Name="DialogueSpeechHost"
-                    Grid.Row="0" Grid.Column="2"
-                    Style="{StaticResource MultitoolCardBorderStyle}" Padding="8"
-                    Visibility="Collapsed"
-                    AutomationProperties.AutomationId="Dialogue.SpeechPanel">
-              <Grid>
-                <TextBlock x:Name="DialogueSpeechEmptyText"
-                           live:RuntimeLocalization.Uid="Dialogue_Speech_Empty"
-                           Style="{StaticResource BodyTextBlockStyle}"
-                           Foreground="{ThemeResource TextFillColorSecondaryBrush}"
-                           TextWrapping="Wrap"
-                           Visibility="Collapsed"
-                           AutomationProperties.AutomationId="Dialogue.SpeechEmpty" />
-                <local:DialogueAudioControl x:Name="DialogueAudioPanel" />
-              </Grid>
-            </Border>
           </Grid>
         </controls:TabViewItem>
 

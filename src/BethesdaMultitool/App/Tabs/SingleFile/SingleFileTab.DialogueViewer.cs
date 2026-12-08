@@ -2726,8 +2726,14 @@ public sealed partial class SingleFileTab
     private bool DialogueHasSpeech =>
         DialoguePaneLayout.HasSpeech(_session.EffectiveRecords?.Game, _dialogueHasVoiceSource);
 
-    /// <summary>The tab's width changed: the panes follow DialoguePaneLayout (a drag of a splitter does not).</summary>
-    private void DialogueTabRoot_SizeChanged(object sender, SizeChangedEventArgs e) => ApplyDialoguePaneLayout();
+    /// <summary>
+    ///     The tab's width changed: the panes follow DialoguePaneLayout (a drag of a splitter does not). The host's
+    ///     width is the tab's: the root inside it cannot be laid out narrower than its columns' least widths, so after
+    ///     a maximized window was restored it stayed at 1,236 (the 340 picker, its splitter, the 520 conversation, the
+    ///     splitter and the 360 panel), the panel's right 50 px fell outside the window, and the root never reported
+    ///     the narrower width to refit to (update 141's look, 2026-12-08).
+    /// </summary>
+    private void DialogueTabHost_SizeChanged(object sender, SizeChangedEventArgs e) => ApplyDialoguePaneLayout();
 
     /// <summary>
     ///     The picker | conversation | speech columns (P3-MINIMAL C.2, C.3; Core's DialoguePaneLayout): the speech
@@ -2758,7 +2764,7 @@ public sealed partial class SingleFileTab
         }
 
         var hasSpeech = DialogueViewerContent.Visibility == Visibility.Visible && DialogueHasSpeech;
-        var width = DialogueTabRoot.ActualWidth;
+        var width = DialogueTabHost.ActualWidth;
         var mode = DialoguePaneLayout.Mode(width, hasSpeech);
         if (_dialogueAppliedColumns?.Mode == mode)
         {
