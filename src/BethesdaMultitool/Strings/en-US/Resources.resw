@@ -674,7 +674,10 @@
     <value>Pick a record in the list to see what it holds.</value>
   </data>
   <data name="Empty_RunCoverage.Text" xml:space="preserve">
-    <value>Open a memory dump to see coverage data.</value>
+    <value>Open a memory dump, then select Analyze to see coverage data.</value>
+  </data>
+  <data name="Empty_AnalyzeForSummary" xml:space="preserve">
+    <value>Open a plugin or memory dump, then select Analyze to see a summary.</value>
   </data>
 
   <!-- ===== BatchModeTab (x:Uid) ===== -->
@@ -4969,6 +4972,7 @@ SHA-256 {4}</value></data>
   <data name="AssetTree_NoSource.Text" xml:space="preserve"><value>No source opened.</value></data>
   <data name="Assets_Tree.[using:Microsoft.UI.Xaml.Automation]AutomationProperties.Name" xml:space="preserve"><value>Asset tree</value></data>
   <data name="Assets_MapViewerPrompt.Text" xml:space="preserve"><value>Select a map file in Assets to view it.</value></data>
+  <data name="Assets_MapViewerNoSource.Text" xml:space="preserve"><value>Open a source to view its maps.</value></data>
   <data name="Assets_PreviewRail.[using:Microsoft.UI.Xaml.Automation]AutomationProperties.Name" xml:space="preserve"><value>Preview</value></data>
   <data name="Assets_PreviewRail.[using:Microsoft.UI.Xaml.Controls]ToolTipService.ToolTip" xml:space="preserve"><value>Preview</value></data>
   <data name="Assets_ExtractionRail.[using:Microsoft.UI.Xaml.Automation]AutomationProperties.Name" xml:space="preserve"><value>Extraction settings</value></data>

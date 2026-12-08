@@ -339,6 +339,8 @@ public sealed partial class AssetBrowserTab
             _sourceSnapshot = snapshot;
             _sourceLease = lease;
             _session = source.Session;
+            // With a source open the idle Maps line asks for a map file; with none it asks for a source.
+            RuntimeLocalization.SetText(MapViewerPlaceholder, MapViewerPromptKey);
             // Maps shows this source in the world viewer when its game has a world adapter (slice S5); the Assets
             // preview resolves its files' Open in Map Viewer targets against it (nothing is previewed yet).
             _worldMaps.Attach(_session);

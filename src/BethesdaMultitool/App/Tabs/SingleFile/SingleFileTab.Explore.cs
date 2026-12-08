@@ -165,6 +165,8 @@ public sealed partial class SingleFileTab
     {
         _exploreHost = !recovery;
         _recoveryHost = recovery;
+        // Recovery opens a file without reading it, so its Overview names the Analyze step (review of build 18).
+        if (recovery) RuntimeLocalization.SetText(SummaryPlaceholder, "Empty_AnalyzeForSummary");
         DocumentLayout.Padding = new Thickness(recovery ? 16 : 0);
         SourceInputPanel.Visibility = recovery ? Visibility.Visible : Visibility.Collapsed;
         ToolOptionsPanel.Visibility = recovery ? Visibility.Visible : Visibility.Collapsed;
