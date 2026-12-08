@@ -46,6 +46,7 @@ public sealed partial class ExploreTab : UserControl, IAsyncDisposable
     public ExploreTab()
     {
         InitializeComponent();
+        InfoBarPadding.MakeEven(WorkspaceStatus);
         var localization = MainWindow.Instance?.Localization
             ?? throw new InvalidOperationException("Create the Explore workspace after its owning window.");
         WorkspaceSourceToolbar.SetLocalization(localization, "Explore_SourcePath.PlaceholderText", "WorkspaceSourcePath",
