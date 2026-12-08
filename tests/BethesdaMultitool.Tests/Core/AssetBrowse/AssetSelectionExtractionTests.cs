@@ -136,11 +136,42 @@ public sealed class AssetSelectionExtractionTests : IDisposable
         Assert.Equal(8, Directory.GetFiles(Output, "*.dds").Length);
         var pixels = DdsTextureDecoder.Decode(File.ReadAllBytes(Path.Combine(Output, "STAFDUNG_frame007.dds")))!.Pixels;
         Assert.Equal(new byte[] { 0, 255, 0, 255 }, pixels[4..8]);
+        // Each staff-map frame already takes its own province's palette, so all applicable palettes writes the
+        // sheet once, not once per screen palette the folder holds (PAL.COL, HIGHROCK.IMG, LOGBOOK.IMG).
         var sheets = await Extract(session, node, Original with { Bitmap = "png", SpriteSheet = true, AllPalettes = true });
         Assert.True(sheets.Success, sheets.Error);
-        Assert.Equal(3, Directory.GetFiles(Output, "*_sheet.png").Length);
-        var blue = PngImageDecoder.Decode(File.ReadAllBytes(Path.Combine(Output, "STAFDUNG_HIGHROCK_sheet.png")));
+        Assert.Equal("STAFDUNG_sheet.png", Path.GetFileName(Assert.Single(Directory.GetFiles(Output, "*_sheet.png"))));
+        var blue = PngImageDecoder.Decode(File.ReadAllBytes(Path.Combine(Output, "STAFDUNG_sheet.png")));
         Assert.Equal(new byte[] { 0, 0, 255, 255 }, blue.Pixels[4..8]);
+    }
+
+    /// <summary>
+    ///     All applicable palettes writes a province map once per province palette the source has and a world sprite
+    ///     once (owner, December 7). Near miss: every screen palette present, which gave BARREL.IMG 23 pictures.
+    /// </summary>
+    [Fact]
+    public async Task AllApplicablePalettesWritesOnlyTheGamesPalettes()
+    {
+        // TOWN.IMG is one of the headerless province maps (ArenaImgDecoder.RawImgOverride): 9 x 10 raw pixels here.
+        File.WriteAllBytes(Path.Combine(Input, "TOWN.IMG"), ArenaPaletteFixture.Raw(90));
+        File.WriteAllBytes(Path.Combine(Input, "BARREL.IMG"), ArenaPaletteFixture.Image());
+        File.WriteAllBytes(Path.Combine(Input, "PAL.COL"), ArenaPaletteFixture.Col(255));
+        File.WriteAllBytes(Path.Combine(Input, "HIGHROCK.IMG"), ArenaPaletteFixture.Image(blue6: 63, embedded: true));
+        File.WriteAllBytes(Path.Combine(Input, "HAMERFEL.IMG"), ArenaPaletteFixture.Image(green6: 63, embedded: true));
+        File.WriteAllBytes(Path.Combine(Input, "LOGBOOK.IMG"), ArenaPaletteFixture.Image(red6: 63, green6: 63, embedded: true));
+        using var session = AssetBrowseSession.OpenFolder(Input);
+        var options = Original with { Bitmap = "png", AllPalettes = true };
+        var town = await Extract(session, Assert.Single(session.Root.Children, n => n.Name == "TOWN.IMG"), options);
+        Assert.True(town.Success, town.Error);
+        Assert.Equal(["TOWN_HAMERFEL.png", "TOWN_HIGHROCK.png"],
+            Directory.GetFiles(Output, "TOWN*.png").Select(f => Path.GetFileName(f)).Order(StringComparer.Ordinal));
+        var green = PngImageDecoder.Decode(File.ReadAllBytes(Path.Combine(Output, "TOWN_HAMERFEL.png")));
+        Assert.Equal(new byte[] { 0, 255, 0, 255 }, green.Pixels[4..8]);
+        var barrel = await Extract(session, Assert.Single(session.Root.Children, n => n.Name == "BARREL.IMG"), options);
+        Assert.True(barrel.Success, barrel.Error);
+        Assert.Equal("BARREL.png", Path.GetFileName(Assert.Single(Directory.GetFiles(Output, "BARREL*"))));
+        var red = PngImageDecoder.Decode(File.ReadAllBytes(Path.Combine(Output, "BARREL.png")));
+        Assert.Equal(new byte[] { 255, 0, 0, 255 }, red.Pixels[4..8]);
     }
 
     [Fact]
