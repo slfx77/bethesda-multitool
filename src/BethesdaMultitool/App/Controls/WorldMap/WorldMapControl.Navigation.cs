@@ -70,6 +70,9 @@ public sealed partial class WorldMapControl
         DismissPicker();
 
         HoverInfoText.Text = FormatCellDisplayName(cell);
+        // The overview's layer notice ("Heightmap produced no renderable data.") speaks for the overview's cells, not
+        // for the cell opened here: an interior never carries a heightmap (owner, review page, December 7).
+        HideLayerBuildStatus();
 
         RebuildCellDetailBitmaps(cell);
 
