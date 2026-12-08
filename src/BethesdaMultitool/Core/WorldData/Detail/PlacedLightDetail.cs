@@ -4,7 +4,7 @@ namespace BethesdaMultitool.Core.WorldData.Detail;
 ///     The Performance card's Placed lighting values: the Placed lights switch, the light draw distance in cells and
 ///     the largest number of placed lights. Their defaults and ranges, one source for the saved settings
 ///     (<see cref="ViewerDetailSettings" />), the store that persists them (<see cref="ViewerDetailSettingsStore" />)
-///     and the card's number boxes. They are not preset rows: <see cref="ViewerDetailPresetTable" /> has no value for
+///     and the card's sliders. They are not preset rows: <see cref="ViewerDetailPresetTable" /> has no value for
 ///     them, so a preset pick keeps them. Pure.
 /// </summary>
 internal static class PlacedLightDetail
@@ -44,10 +44,10 @@ internal static class PlacedLightDetail
     }
 
     /// <summary>
-    ///     The light draw distance a number box's value stands for: put to the nearer end of 1 to 256 cells and
-    ///     rounded to two decimals, as the store writes it; null for a value that is not finite (an emptied box).
+    ///     The light draw distance a slider's value stands for: put to the nearer end of 1 to 256 cells and
+    ///     rounded to two decimals, as the store writes it; null for a value that is not finite.
     /// </summary>
-    /// <param name="input">The number box's value.</param>
+    /// <param name="input">The slider's value.</param>
     /// <returns>The distance in cells, or null.</returns>
     internal static float? DistanceOf(double input)
     {
@@ -61,10 +61,10 @@ internal static class PlacedLightDetail
     }
 
     /// <summary>
-    ///     The limit a number box's value stands for: put to the nearer end of 0 to 65,536, then its whole part; null
-    ///     for a value that is not finite (an emptied box).
+    ///     The limit a slider's value stands for: put to the nearer end of 0 to 65,536, then its whole part; null
+    ///     for a value that is not finite.
     /// </summary>
-    /// <param name="input">The number box's value.</param>
+    /// <param name="input">The slider's value.</param>
     /// <returns>The largest number of placed lights (0: every light in range), or null.</returns>
     internal static int? LimitOf(double input)
     {
