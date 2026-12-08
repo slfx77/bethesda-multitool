@@ -5,11 +5,11 @@ namespace BethesdaMultitool.Tests.Core.Ui;
 
 /// <summary>
 ///     WEATHER-ALIGN-1: the width the record panel's PropertyWidthStrut asks for, holding a swatched value's column at
-///     the measured width of the widest value of the row's kind. 165.55 epx stands for "R 255, G 255, B 255, A 255" in
-///     the Body style at 100 % text size (161.55 epx of glyph advances in Segoe UI Variable at 14 epx, read from the
-///     font file, plus the value's right padding of 4; kerning and layout rounding left out: the panel measures the
-///     real text, this rule only bounds it). The text scale reaches this rule through that measurement, not as an
-///     argument.
+///     the measured width of the widest value of the row's kind. 165.55 epx stood for the earlier widest value,
+///     "R 255, G 255, B 255, A 255", in the Body style at 100 % text size (161.55 epx of glyph advances in Segoe UI
+///     Variable at 14 epx, read from the font file, plus the value's right padding of 4; kerning and layout rounding
+///     left out: the panel measures the real text, now "RGBA(255,255,255,255)", and this rule only bounds it, so any
+///     width serves). The text scale reaches this rule through that measurement, not as an argument.
 /// </summary>
 public sealed class PropertyValueSlotTests
 {

@@ -27,8 +27,8 @@ public sealed class WeatherStructRowsRetailTests
 
     private static readonly string[] MegatonFirstColorLines =
     [
-        "Sunrise|R 157, G 172, B 164, A 0", "Day|R 200, G 219, B 209, A 0", "Sunset|R 112, G 112, B 101, A 0",
-        "Night|R 22, G 37, B 30, A 0"
+        "Sunrise|RGBA(157,172,164,0)", "Day|RGBA(200,219,209,0)", "Sunset|RGBA(112,112,101,0)",
+        "Night|RGBA(22,37,30,0)"
     ];
 
     private static readonly RgbSwatch?[] MegatonFirstColorSwatches =
