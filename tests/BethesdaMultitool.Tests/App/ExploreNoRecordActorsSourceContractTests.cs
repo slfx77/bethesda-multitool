@@ -55,8 +55,8 @@ public sealed class ExploreNoRecordActorsSourceContractTests
             "internal void ShowActorsWithoutRecords(");
         SourceContract.AssertContainsIgnoringWhitespace(
             "RuntimeLocalization.SetRaw(NpcBrowserStatusText, TextBlock.TextProperty, " +
-            "\"Run analysis on an ESM to browse NPCs\");", reset);
-        Assert.DoesNotContain("NpcBrowserStatusText.Text = \"Run analysis on an ESM to browse NPCs\";", reset,
+            "\"Open a plugin or memory dump to browse NPCs.\");", reset);
+        Assert.DoesNotContain("NpcBrowserStatusText.Text = \"Open a plugin or memory dump to browse NPCs.\";", reset,
             StringComparison.Ordinal);
     }
 

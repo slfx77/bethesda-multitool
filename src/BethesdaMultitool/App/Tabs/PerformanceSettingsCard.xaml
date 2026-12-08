@@ -104,13 +104,22 @@
         <ComboBoxItem l10n:RuntimeLocalization.Uid="Performance_ChoiceLow" />
         <ComboBoxItem l10n:RuntimeLocalization.Uid="Performance_ChoiceCustom" />
       </ComboBox>
-      <Slider x:Name="DrawDistanceCells" Grid.Row="1" Minimum="1" Maximum="200" StepFrequency="1"
-              IsEnabled="False" ValueChanged="DistanceCells_ValueChanged"
-              l10n:RuntimeLocalization.Uid="Performance_DrawDistanceCells"
-              AutomationProperties.AutomationId="Settings.Performance.DrawDistanceCells" />
-      <TextBlock x:Name="DrawDistanceAmount" Grid.Row="1" Grid.Column="1" VerticalAlignment="Center" />
-      <TextBlock x:Name="DrawDistanceWord" Grid.Row="2" Grid.ColumnSpan="2" Visibility="Collapsed"
-                 Style="{StaticResource CaptionTextBlockStyle}" Foreground="{ThemeResource TextFillColorSecondaryBrush}" />
+      <Grid Grid.Row="1" Grid.ColumnSpan="2" ColumnSpacing="8">
+        <Grid.ColumnDefinitions>
+          <ColumnDefinition Width="Auto" />
+          <ColumnDefinition Width="*" />
+          <ColumnDefinition Width="Auto" />
+        </Grid.ColumnDefinitions>
+        <TextBlock x:Name="DrawDistanceMinimum" VerticalAlignment="Center"
+                   Style="{StaticResource CaptionTextBlockStyle}" Foreground="{ThemeResource TextFillColorSecondaryBrush}" />
+        <Slider x:Name="DrawDistanceCells" Grid.Column="1" Minimum="1" Maximum="200" StepFrequency="1" SmallChange="1"
+                LargeChange="10" IsEnabled="False" ValueChanged="DistanceCells_ValueChanged"
+                l10n:RuntimeLocalization.Uid="Performance_DrawDistanceCells"
+                AutomationProperties.AutomationId="Settings.Performance.DrawDistanceCells" />
+        <TextBlock x:Name="DrawDistanceMaximum" Grid.Column="2" VerticalAlignment="Center"
+                   Style="{StaticResource CaptionTextBlockStyle}" Foreground="{ThemeResource TextFillColorSecondaryBrush}" />
+      </Grid>
+      <TextBlock x:Name="DrawDistanceAmount" Grid.Row="2" Grid.ColumnSpan="2" />
     </Grid>
     <Grid ColumnSpacing="8" RowSpacing="4">
       <Grid.ColumnDefinitions>
@@ -130,13 +139,22 @@
         <ComboBoxItem l10n:RuntimeLocalization.Uid="Performance_ChoiceCustom" />
         <ComboBoxItem l10n:RuntimeLocalization.Uid="Performance_ChoiceNever" />
       </ComboBox>
-      <Slider x:Name="LodDistanceCells" Grid.Row="1" Minimum="1" Maximum="200" StepFrequency="1"
-              IsEnabled="False" ValueChanged="DistanceCells_ValueChanged"
-              l10n:RuntimeLocalization.Uid="Performance_LodDistanceCells"
-              AutomationProperties.AutomationId="Settings.Performance.LodDistanceCells" />
-      <TextBlock x:Name="LodDistanceAmount" Grid.Row="1" Grid.Column="1" VerticalAlignment="Center" />
-      <TextBlock x:Name="LodDistanceWord" Grid.Row="2" Grid.ColumnSpan="2" Visibility="Collapsed"
-                 Style="{StaticResource CaptionTextBlockStyle}" Foreground="{ThemeResource TextFillColorSecondaryBrush}" />
+      <Grid Grid.Row="1" Grid.ColumnSpan="2" ColumnSpacing="8">
+        <Grid.ColumnDefinitions>
+          <ColumnDefinition Width="Auto" />
+          <ColumnDefinition Width="*" />
+          <ColumnDefinition Width="Auto" />
+        </Grid.ColumnDefinitions>
+        <TextBlock x:Name="LodDistanceMinimum" VerticalAlignment="Center"
+                   Style="{StaticResource CaptionTextBlockStyle}" Foreground="{ThemeResource TextFillColorSecondaryBrush}" />
+        <Slider x:Name="LodDistanceCells" Grid.Column="1" Minimum="1" Maximum="200" StepFrequency="1" SmallChange="1"
+                LargeChange="10" IsEnabled="False" ValueChanged="DistanceCells_ValueChanged"
+                l10n:RuntimeLocalization.Uid="Performance_LodDistanceCells"
+                AutomationProperties.AutomationId="Settings.Performance.LodDistanceCells" />
+        <TextBlock x:Name="LodDistanceMaximum" Grid.Column="2" VerticalAlignment="Center"
+                   Style="{StaticResource CaptionTextBlockStyle}" Foreground="{ThemeResource TextFillColorSecondaryBrush}" />
+      </Grid>
+      <TextBlock x:Name="LodDistanceAmount" Grid.Row="2" Grid.ColumnSpan="2" />
     </Grid>
     <TextBlock x:Name="ViewLimitLine"
                Visibility="Collapsed"
@@ -210,19 +228,48 @@
     <TextBlock l10n:RuntimeLocalization.Uid="Performance_PlacedLightingGroup" FontWeight="SemiBold" AutomationProperties.HeadingLevel="Level3" />
     <!-- Placed lighting: saved through the Performance settings store as the rows above are; the starting values
          are PlacedLightDetail's defaults and ranges. The 3D view enables the three with its Lighting switch. -->
+    <!-- The two light rows are sliders like the View rows (owner, review page, December 7): the minimum at the left,
+         the maximum at the right, the current value under them; Left and Right step a focused slider. -->
     <StackPanel Spacing="6">
         <ToggleSwitch x:Name="PlacedLightsToggle" x:FieldModifier="internal" IsOn="True"
                       l10n:RuntimeLocalization.Uid="Performance_PlacedLights"
                       Toggled="PlacedLightsToggle_Toggled" />
-
-        <NumberBox x:Name="PlacedLightDistance" x:FieldModifier="internal"
-                   l10n:RuntimeLocalization.Uid="Performance_PlacedLightDistance"
-                   ValueChanged="PlacedLightDistance_ValueChanged"
-                   Value="16" Minimum="1" Maximum="256" SmallChange="1" SpinButtonPlacementMode="Compact"/>
-        <NumberBox x:Name="PlacedLightLimit" x:FieldModifier="internal"
-                   l10n:RuntimeLocalization.Uid="Performance_PlacedLightLimit"
-                   ValueChanged="PlacedLightLimit_ValueChanged"
-                   Value="0" Minimum="0" Maximum="65536" SmallChange="16" SpinButtonPlacementMode="Compact"/>
+      <TextBlock l10n:RuntimeLocalization.Uid="Performance_PlacedLightDistanceLabel" />
+      <Grid ColumnSpacing="8">
+        <Grid.ColumnDefinitions>
+          <ColumnDefinition Width="Auto" />
+          <ColumnDefinition Width="*" />
+          <ColumnDefinition Width="Auto" />
+        </Grid.ColumnDefinitions>
+        <TextBlock x:Name="PlacedLightDistanceMinimum" VerticalAlignment="Center"
+                   Style="{StaticResource CaptionTextBlockStyle}" Foreground="{ThemeResource TextFillColorSecondaryBrush}" />
+        <Slider x:Name="PlacedLightDistance" x:FieldModifier="internal" Grid.Column="1"
+                l10n:RuntimeLocalization.Uid="Performance_PlacedLightDistance"
+                ValueChanged="PlacedLightDistance_ValueChanged"
+                Value="16" Minimum="1" Maximum="256" StepFrequency="1" SmallChange="1" LargeChange="8"
+                AutomationProperties.AutomationId="Settings.Performance.PlacedLightDistance" />
+        <TextBlock x:Name="PlacedLightDistanceMaximum" Grid.Column="2" VerticalAlignment="Center"
+                   Style="{StaticResource CaptionTextBlockStyle}" Foreground="{ThemeResource TextFillColorSecondaryBrush}" />
+      </Grid>
+      <TextBlock x:Name="PlacedLightDistanceAmount" />
+      <TextBlock l10n:RuntimeLocalization.Uid="Performance_PlacedLightLimitLabel" />
+      <Grid ColumnSpacing="8">
+        <Grid.ColumnDefinitions>
+          <ColumnDefinition Width="Auto" />
+          <ColumnDefinition Width="*" />
+          <ColumnDefinition Width="Auto" />
+        </Grid.ColumnDefinitions>
+        <TextBlock x:Name="PlacedLightLimitMinimum" VerticalAlignment="Center"
+                   Style="{StaticResource CaptionTextBlockStyle}" Foreground="{ThemeResource TextFillColorSecondaryBrush}" />
+        <Slider x:Name="PlacedLightLimit" x:FieldModifier="internal" Grid.Column="1"
+                l10n:RuntimeLocalization.Uid="Performance_PlacedLightLimit"
+                ValueChanged="PlacedLightLimit_ValueChanged"
+                Value="0" Minimum="0" Maximum="65536" StepFrequency="16" SmallChange="16" LargeChange="1024"
+                AutomationProperties.AutomationId="Settings.Performance.PlacedLightLimit" />
+        <TextBlock x:Name="PlacedLightLimitMaximum" Grid.Column="2" VerticalAlignment="Center"
+                   Style="{StaticResource CaptionTextBlockStyle}" Foreground="{ThemeResource TextFillColorSecondaryBrush}" />
+      </Grid>
+      <TextBlock x:Name="PlacedLightLimitAmount" />
     </StackPanel>
     <TextBlock x:Name="StatusText"
                Visibility="Collapsed"

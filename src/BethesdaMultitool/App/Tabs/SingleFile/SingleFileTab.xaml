@@ -187,7 +187,14 @@
                             AutomationProperties.Name="Files found in the memory dump"
                             RightTapped="ResultsListView_RightTapped"
                             SelectionChanged="ResultsListView_SelectionChanged"
-                            SelectionMode="Single">
+                            SelectionMode="Single" Padding="0">
+                    <!--  No item padding: a row's cells start 8 px in, under their headings (owner, December 7)  -->
+                    <ListView.ItemContainerStyle>
+                      <Style TargetType="ListViewItem">
+                        <Setter Property="Padding" Value="0" />
+                        <Setter Property="HorizontalContentAlignment" Value="Stretch" />
+                      </Style>
+                    </ListView.ItemContainerStyle>
                     <ListView.ContextFlyout>
                       <MenuFlyout x:Name="FileListContextMenu">
                         <MenuFlyoutItem x:Name="GoToStartMenuItem" live:RuntimeLocalization.Uid="Menu_GoToStart"
@@ -535,7 +542,7 @@
                         HorizontalAlignment="Center" VerticalAlignment="Center"
                         Spacing="12">
               <TextBlock x:Name="DialogueViewerStatusText"
-                         Text="Run analysis on an ESM or DMP file to view dialogues"
+                         Text="Open a plugin or memory dump to view dialogue."
                          Style="{StaticResource EmptyTabPlaceholderStyle}" />
               <ProgressBar x:Name="DialogueViewerProgressBar"
                            Width="300" Visibility="Collapsed"
@@ -905,7 +912,7 @@
                 <StackPanel x:Name="WorldMapPlaceholder"
                             HorizontalAlignment="Center" VerticalAlignment="Center"
                             Spacing="12">
-                  <TextBlock x:Name="WorldMapStatusText" Text="Run analysis to view world data"
+                  <TextBlock x:Name="WorldMapStatusText" Text="Open a plugin or memory dump to view world data."
                              Style="{StaticResource EmptyTabPlaceholderStyle}" />
                   <ProgressBar x:Name="WorldMapProgressBar"
                                Width="300" Visibility="Collapsed"
@@ -1062,7 +1069,7 @@
                         HorizontalAlignment="Center" VerticalAlignment="Center"
                         Spacing="12" MaxWidth="600">
               <TextBlock x:Name="NpcBrowserStatusText"
-                         Text="Run analysis on an ESM to browse NPCs"
+                         Text="Open a plugin or memory dump to browse NPCs."
                          Style="{StaticResource EmptyTabPlaceholderStyle}" />
               <ProgressBar x:Name="NpcBrowserProgressBar"
                            Width="300" Visibility="Collapsed"
@@ -1621,7 +1628,7 @@
                               IsClosable="False">
           <Grid>
             <TextBlock x:Name="SummaryPlaceholder"
-                       Text="Run analysis on an ESM or DMP file to see a summary"
+                       Text="Open a plugin or memory dump to see a summary."
                        Style="{StaticResource EmptyTabPlaceholderStyle}" />
             <Grid x:Name="SummaryContent" Padding="16" Visibility="Collapsed">
               <Grid.RowDefinitions>

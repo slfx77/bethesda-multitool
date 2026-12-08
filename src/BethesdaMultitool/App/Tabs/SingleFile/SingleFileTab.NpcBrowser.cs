@@ -220,7 +220,7 @@ public sealed partial class SingleFileTab
 
         if (!isDmp && (!_session.HasEsmRecords || _session.FilePath == null))
         {
-            NpcBrowserStatusText.Text = "Run analysis on an ESM to browse NPCs";
+            NpcBrowserStatusText.Text = "Open a plugin or memory dump to browse NPCs.";
             return;
         }
 
@@ -2283,7 +2283,7 @@ public sealed partial class SingleFileTab
         // SetRaw retires a sentence bound by key (ShowActorsWithoutRecords, Status_ParsingEsmRecords), which a plain
         // Text assignment left bound: a language change would have brought the old sentence back.
         RuntimeLocalization.SetRaw(NpcBrowserStatusText, TextBlock.TextProperty,
-            "Run analysis on an ESM to browse NPCs");
+            "Open a plugin or memory dump to browse NPCs.");
         NpcNativeViewerWarning.IsOpen = false;
         NpcBatchProgressBar.Visibility = Visibility.Collapsed;
         NpcBatchStatusText.Text = "";
