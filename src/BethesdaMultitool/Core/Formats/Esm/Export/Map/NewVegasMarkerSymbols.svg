@@ -35,11 +35,11 @@
     <!-- 9: Office -->
     <path id="office-building" fill-rule="evenodd" transform="translate(216)"
           d="M4 3H20V21H14V17H10V21H4Z M6 6H10V10H6Z M14 6H18V10H14Z M6 12H10V15H6Z M14 12H18V15H14Z"/>
-    <!-- 10: Town ruins -->
-    <g id="ruined-house" transform="matrix(0.875576 0 0 0.875576 241.6244 1.0553)">
-      <path fill-rule="evenodd" d="M1 21V7.7L3 8.4L5.1 5.4L6.7 6.9L8.7 6.2V13.6L7.3 15.1V21Z M3 9.4H6.7V13.5H3Z"/>
-      <path d="M1 21V19.2H9.1L5.6 13.5L6.5 11.8L10.7 12.5L12.1 13.9L8.6 13.3L11.1 16.5L15.2 12.6L13.5 13L14.4 11.7L17.8 10.7L18.4 12.3L16.5 14.3V16.6L14.8 17.4V16.1L12.8 19.2H17.5V16.2L19.2 14.7V5.5L21.4 4V12.9L22.7 14.3L21.6 15.3V21Z"/>
-    </g>
+    <!-- 10: Town ruins. A timber frame with a door frame standing in it and one rafter slid off the roof.
+         Level and plumb beams are 1.5 units on a 1.5-unit grid, so a 16-pixel marker placed on a whole pixel
+         shows each one as a full pixel. -->
+    <path id="timber-frame-doorway" transform="translate(240)"
+          d="M3 19.5H21V21H3Z M4.5 9H6V19.5H4.5Z M18 9H19.5V19.5H18Z M4.5 9H19.5V10.5H4.5Z M3.33 10.53L11.03 2.83L12.17 3.97L4.47 11.67Z M4.65 16.26L8.86 9.38L10.06 10.12L5.85 17Z M10.5 12H12V19.5H10.5Z M15 12H16.5V19.5H15Z M10.5 12H16.5V13.5H10.5Z M13.83 5.63L20.83 7.73L20.37 9.27L13.37 7.17Z"/>
     <!-- 11: Urban ruins -->
     <path id="collapsed-city" fill-rule="evenodd" transform="matrix(0.95 0 0 0.95 264.6 0.125)"
           d="M2 21V10H5L6 11.6L8 10.2V13H9V4L12 7L14.4 5.5L14 11.5L12.7 14.5L15.5 13.4V17.8L18.2 11.4L22 12.9L19.2 21Z M4 14V16H6V14Z M4 17.4V19.3H6V17.4Z M10.4 9.8V11.8H12V9.8Z M10.4 16.1V19.3H12V16.1Z M17.5 17.4L17 19.1L18.5 19.6L19 17.9Z"/>
