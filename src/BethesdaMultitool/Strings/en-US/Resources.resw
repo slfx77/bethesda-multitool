@@ -178,7 +178,7 @@
     <value>Click 'Open Archive...' to select an archive</value>
   </data>
   <data name="Empty_RunAnalysisForEsm" xml:space="preserve">
-    <value>Run analysis to view ESM records</value>
+    <value>Open a plugin or memory dump to view records.</value>
   </data>
   <data name="Empty_SelectARecord" xml:space="preserve">
     <value>Select a record</value>
@@ -409,7 +409,7 @@
   <data name="Dialogue_Daggerfall_Condition" xml:space="preserve"><value>When</value></data>
   <data name="Dialogue_Daggerfall_Alternatives" xml:space="preserve"><value>{0} written alternatives</value></data>
   <data name="Empty_RunAnalysisForDialogues" xml:space="preserve">
-    <value>Run analysis on an ESM or DMP file to view dialogues</value>
+    <value>Open a plugin or memory dump to view dialogue.</value>
   </data>
   <data name="Empty_SelectDialogueTopic" xml:space="preserve">
     <value>Pick a topic in the list to read its conversation.</value>
@@ -429,7 +429,7 @@
     <value>Building world data index...</value>
   </data>
   <data name="Empty_RunAnalysisForWorldMap" xml:space="preserve">
-    <value>Run analysis to view world data</value>
+    <value>Open a plugin or memory dump to view world data.</value>
   </data>
 
   <!-- Records -->
@@ -668,13 +668,13 @@
 
   <!-- ===== SingleFileTab: Empty/Placeholder States (x:Uid) ===== -->
   <data name="Empty_RunAnalysis.Text" xml:space="preserve">
-    <value>Run analysis to view ESM records</value>
+    <value>Open a plugin or memory dump to view records.</value>
   </data>
   <data name="Empty_SelectRecord.Text" xml:space="preserve">
     <value>Pick a record in the list to see what it holds.</value>
   </data>
   <data name="Empty_RunCoverage.Text" xml:space="preserve">
-    <value>Run analysis to see coverage data.</value>
+    <value>Open a memory dump to see coverage data.</value>
   </data>
 
   <!-- ===== BatchModeTab (x:Uid) ===== -->
@@ -2126,6 +2126,12 @@
   <data name="Performance_LabelFullModels" xml:space="preserve"><value>Full models</value></data>
   <data name="Performance_LabelOurs" xml:space="preserve"><value>Our choice</value></data>
   <data name="Performance_LabelGameValue" xml:space="preserve"><value>Game value</value></data>
+  <data name="Performance_ValueOneCell" xml:space="preserve"><value>1 cell</value></data>
+  <data name="Performance_ValueCells" xml:space="preserve"><value>{0} cells</value></data>
+  <data name="Performance_ValueWithWord" xml:space="preserve"><value>{0} ({1})</value></data>
+  <data name="Performance_ValueAllLights" xml:space="preserve"><value>All lights</value></data>
+  <data name="Performance_ValueOneLight" xml:space="preserve"><value>1 light</value></data>
+  <data name="Performance_ValueLights" xml:space="preserve"><value>{0} lights</value></data>
   <data name="Performance_HelpNotDrawn" xml:space="preserve"><value>{0} cells. The app does not draw this game's far models yet.</value></data>
   <data name="Performance_HelpChanged" xml:space="preserve"><value>{0} cells, changed from the preset.</value></data>
   <data name="Performance_HelpFullModels" xml:space="preserve"><value>{0} cells. The game draws stand-ins here; the app draws full models.</value></data>
@@ -2139,9 +2145,9 @@
   <data name="Performance_PlacedLights.OffContent" xml:space="preserve"><value>Off</value></data>
   <data name="Performance_PlacedLights.[using:Microsoft.UI.Xaml.Automation]AutomationProperties.Name" xml:space="preserve"><value>Placed lights</value></data>
   <data name="Performance_PlacedLights.[using:Microsoft.UI.Xaml.Controls]ToolTipService.ToolTip" xml:space="preserve"><value>Illuminate the scene with placed LIGH point emitters</value></data>
-  <data name="Performance_PlacedLightDistance.Header" xml:space="preserve"><value>Light draw distance (cells)</value></data>
+  <data name="Performance_PlacedLightDistanceLabel.Text" xml:space="preserve"><value>Light draw distance (cells)</value></data>
   <data name="Performance_PlacedLightDistance.[using:Microsoft.UI.Xaml.Automation]AutomationProperties.Name" xml:space="preserve"><value>Light draw distance (cells)</value></data>
-  <data name="Performance_PlacedLightLimit.Header" xml:space="preserve"><value>Maximum placed lights (0 = all)</value></data>
+  <data name="Performance_PlacedLightLimitLabel.Text" xml:space="preserve"><value>Maximum placed lights (0 = all)</value></data>
   <data name="Performance_PlacedLightLimit.[using:Microsoft.UI.Xaml.Automation]AutomationProperties.Name" xml:space="preserve"><value>Maximum placed lights (0 = all)</value></data>
   <data name="Viewer_SelectNpc" xml:space="preserve"><value>Select an NPC to view</value></data>
   <data name="Viewer_SelectNif" xml:space="preserve"><value>Selected mesh will be shown here</value></data>

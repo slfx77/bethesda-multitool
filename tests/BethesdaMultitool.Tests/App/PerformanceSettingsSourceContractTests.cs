@@ -778,9 +778,13 @@ public sealed class PerformanceSettingsSourceContractTests
 
         Assert.Equal(2, SourceContract.CountOccurrences(markup, "SelectionChanged=\"DistanceChoice_SelectionChanged\""));
         Assert.Equal(2, SourceContract.CountOccurrences(markup, "ValueChanged=\"DistanceCells_ValueChanged\""));
-        Assert.Equal(2, SourceContract.CountOccurrences(markup, "<Slider "));
+        // Two View rows and, since the owner's note of December 7, the two Placed lighting rows (Light draw distance
+        // steps by one cell like the View rows; Maximum placed lights by 16).
+        Assert.Equal(4, SourceContract.CountOccurrences(markup, "<Slider "));
         Assert.Equal(2, SourceContract.CountOccurrences(markup, "Maximum=\"200\""));
-        Assert.Equal(2, SourceContract.CountOccurrences(markup, "StepFrequency=\"1\""));
+        Assert.Equal(3, SourceContract.CountOccurrences(markup, "StepFrequency=\"1\""));
+        Assert.Equal(4, SourceContract.CountOccurrences(markup, "SmallChange="));
+        Assert.DoesNotContain("<NumberBox ", markup, StringComparison.Ordinal);
         // Six for the two View rows and five for the Ground detail row (FO76-CLIPMAP-DRAW addendum C2, F2).
         Assert.Equal(11, SourceContract.CountOccurrences(markup, "<ComboBoxItem "));
         Assert.DoesNotContain("Performance_CellLods", markup, StringComparison.Ordinal);

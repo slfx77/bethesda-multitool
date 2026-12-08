@@ -138,8 +138,10 @@ public sealed partial class PerformanceSettingsCard : UserControl
         double maximum = world is null ? RenderDistanceScale.MaxCells :
             Math.Clamp(world.MaxDrawnUnits / world.CellSize, RenderDistanceScale.MinCells, RenderDistanceScale.MaxCells);
         DrawDistanceCells.Maximum = LodDistanceCells.Maximum = maximum;
-        ShowRow(drawDistance, DrawDistanceChoice, DrawDistanceCells, DrawDistanceAmount, DrawDistanceWord);
-        ShowRow(lodDistance, LodDistanceChoice, LodDistanceCells, LodDistanceAmount, LodDistanceWord);
+        ShowRow(drawDistance, DrawDistanceChoice, DrawDistanceCells, DrawDistanceMinimum, DrawDistanceMaximum,
+            DrawDistanceAmount);
+        ShowRow(lodDistance, LodDistanceChoice, LodDistanceCells, LodDistanceMinimum, LodDistanceMaximum,
+            LodDistanceAmount);
         if (world is not null && DetailCard.ViewLimitKey(drawDistance, lodDistance) is { } limitKey)
         {
             RuntimeLocalization.SetText(ViewLimitLine, limitKey, FormatCells(world.MaxDrawnUnits / world.CellSize));
@@ -153,30 +155,75 @@ public sealed partial class PerformanceSettingsCard : UserControl
 
     /// <summary>
     ///     Shows one View row: the list's item of its choice (the items stand in <see cref="DetailCard.Choices" />
-    ///     order), its resolved cells, slider position, word and help text.
+    ///     order), its slider's position and two ends, the line under it and the help text. The line holds the row's
+    ///     resolved cells where the word Changed stood (owner, review page, December 7); the preset line above still
+    ///     counts the changed rows, and the row's other words (Our choice, Not drawn) follow the cells or stand alone.
     /// </summary>
     /// <param name="row">The row.</param>
     /// <param name="choice">The row's list.</param>
     /// <param name="cells">The row's slider.</param>
-    /// <param name="amount">The resolved cell count.</param>
-    /// <param name="word">The row's word.</param>
-    private static void ShowRow(DetailCardRow row, ComboBox choice, Slider cells, TextBlock amount, TextBlock word)
+    /// <param name="minimum">The slider's left end.</param>
+    /// <param name="maximum">The slider's right end.</param>
+    /// <param name="amount">The line under the slider.</param>
+    private static void ShowRow(DetailCardRow row, ComboBox choice, Slider cells, TextBlock minimum,
+        TextBlock maximum, TextBlock amount)
     {
         choice.SelectedIndex = DetailCard.Choices(row.Row).ToList().IndexOf(row.Choice);
         cells.Value = Math.Clamp(row.Cells ?? GameDetailValues.OursFullDetailCells, cells.Minimum, cells.Maximum);
-        amount.Text = row.Cells is { } shown ? FormatCells(shown) : string.Empty;
-        if (DetailCard.WordKey(row.Word) is { } wordKey)
-        {
-            RuntimeLocalization.SetText(word, wordKey);
-            word.Visibility = Visibility.Visible;
-        }
-        else
-        {
-            word.Visibility = Visibility.Collapsed;
-        }
+        ShowEnds(cells, minimum, maximum);
+        var wordKey = row.Word == DetailRowWord.Changed ? null : DetailCard.WordKey(row.Word);
+        ShowAmount(amount, row.Cells is { } shown ? CellsText(shown) : null,
+            wordKey is null ? null : Strings.Get(wordKey));
 
         ShowHelp(choice, row);
         ShowHelp(cells, row);
+    }
+
+    /// <summary>A slider's two ends as plain numbers, the minimum at its left and the maximum at its right.</summary>
+    /// <param name="slider">The slider.</param>
+    /// <param name="minimum">The left end's text.</param>
+    /// <param name="maximum">The right end's text.</param>
+    private static void ShowEnds(Slider slider, TextBlock minimum, TextBlock maximum)
+    {
+        minimum.Text = FormatCells((float)slider.Minimum);
+        maximum.Text = FormatCells((float)slider.Maximum);
+    }
+
+    /// <summary>The line under a slider: its value, its value and a word, the word alone, or nothing.</summary>
+    /// <param name="amount">The line.</param>
+    /// <param name="value">The value's text, or null.</param>
+    /// <param name="word">The row's word, or null.</param>
+    private static void ShowAmount(TextBlock amount, string? value, string? word)
+    {
+        if (value is not null && word is not null)
+        {
+            RuntimeLocalization.SetText(amount, "Performance_ValueWithWord", value, word);
+        }
+        else
+        {
+            RuntimeLocalization.SetRaw(amount, TextBlock.TextProperty, value ?? word ?? string.Empty);
+        }
+    }
+
+    /// <summary>"1 cell" or "16 cells", the number in <see cref="FormatCells" />'s form.</summary>
+    /// <param name="cells">The cells.</param>
+    /// <returns>The text.</returns>
+    private static string CellsText(float cells)
+    {
+        return cells == 1f ? Strings.Get("Performance_ValueOneCell") : Strings.GetFormat("Performance_ValueCells", FormatCells(cells));
+    }
+
+    /// <summary>"All lights", "1 light" or "N lights" for the Maximum placed lights row (0 is all).</summary>
+    /// <param name="limit">The limit.</param>
+    /// <returns>The text.</returns>
+    private static string LightsText(int limit)
+    {
+        return limit switch
+        {
+            0 => Strings.Get("Performance_ValueAllLights"),
+            1 => Strings.Get("Performance_ValueOneLight"),
+            _ => Strings.GetFormat("Performance_ValueLights", limit.ToString("N0", CultureInfo.CurrentCulture))
+        };
     }
 
     /// <summary>
@@ -243,6 +290,18 @@ public sealed partial class PerformanceSettingsCard : UserControl
         PlacedLightsToggle.IsOn = settings.PlacedLights;
         PlacedLightDistance.Value = Math.Round(settings.PlacedLightDistance, 2);
         PlacedLightLimit.Value = settings.PlacedLightLimit;
+        ShowLightLines();
+    }
+
+    /// <summary>The two light sliders' ends and the value lines under them, as the sliders stand now.</summary>
+    private void ShowLightLines()
+    {
+        // A slider's ValueChanged can arrive while the markup loads, before the texts after it exist.
+        if (PlacedLightDistanceAmount is null || PlacedLightLimitAmount is null) return;
+        ShowEnds(PlacedLightDistance, PlacedLightDistanceMinimum, PlacedLightDistanceMaximum);
+        ShowEnds(PlacedLightLimit, PlacedLightLimitMinimum, PlacedLightLimitMaximum);
+        ShowAmount(PlacedLightDistanceAmount, CellsText((float)Math.Round(PlacedLightDistance.Value, 2)), null);
+        ShowAmount(PlacedLightLimitAmount, LightsText((int)PlacedLightLimit.Value), null);
     }
 
     /// <summary>
@@ -454,6 +513,9 @@ public sealed partial class PerformanceSettingsCard : UserControl
     /// <param name="args">The new value.</param>
     private void DistanceCells_ValueChanged(object sender, RangeBaseValueChangedEventArgs args)
     {
+        // The line under the slider follows the thumb while it moves; the saved row shows again after the save.
+        var amount = ReferenceEquals(sender, DrawDistanceCells) ? DrawDistanceAmount : LodDistanceAmount;
+        if (amount is not null && !_showing) ShowAmount(amount, CellsText((float)args.NewValue), null);
         if (_showing || _retired || _store is not { } store)
         {
             return;
@@ -534,13 +596,14 @@ public sealed partial class PerformanceSettingsCard : UserControl
     }
 
     /// <summary>
-    ///     The Light draw distance box: saves the cells its value stands for
-    ///     (<see cref="PlacedLightDetail.DistanceOf" />). Nothing for an emptied box.
+    ///     The Light draw distance slider: shows its value and saves the cells it stands for
+    ///     (<see cref="PlacedLightDetail.DistanceOf" />).
     /// </summary>
-    /// <param name="sender">The number box.</param>
+    /// <param name="sender">The slider.</param>
     /// <param name="args">The new value.</param>
-    private void PlacedLightDistance_ValueChanged(NumberBox sender, NumberBoxValueChangedEventArgs args)
+    private void PlacedLightDistance_ValueChanged(object sender, RangeBaseValueChangedEventArgs args)
     {
+        ShowLightLines();
         if (PlacedLightingStore() is not { } store || PlacedLightDetail.DistanceOf(args.NewValue) is not { } cells)
         {
             return;
@@ -550,13 +613,14 @@ public sealed partial class PerformanceSettingsCard : UserControl
     }
 
     /// <summary>
-    ///     The Maximum placed lights box: saves the limit its value stands for
-    ///     (<see cref="PlacedLightDetail.LimitOf" />). Nothing for an emptied box.
+    ///     The Maximum placed lights slider: shows its value and saves the limit it stands for
+    ///     (<see cref="PlacedLightDetail.LimitOf" />).
     /// </summary>
-    /// <param name="sender">The number box.</param>
+    /// <param name="sender">The slider.</param>
     /// <param name="args">The new value.</param>
-    private void PlacedLightLimit_ValueChanged(NumberBox sender, NumberBoxValueChangedEventArgs args)
+    private void PlacedLightLimit_ValueChanged(object sender, RangeBaseValueChangedEventArgs args)
     {
+        ShowLightLines();
         if (PlacedLightingStore() is not { } store || PlacedLightDetail.LimitOf(args.NewValue) is not { } limit)
         {
             return;
