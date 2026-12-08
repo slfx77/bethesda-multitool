@@ -707,7 +707,8 @@
               </Border>
 
               <!--  CONVERSATION (QUEST-DIALOGUE-UI P3-1, P3-MINIMAL): a fixed header above a list of rows  -->
-              <Border Grid.Column="2"
+              <Border x:Name="DialogueConversationCard"
+                      Grid.Column="2"
                       Style="{StaticResource MultitoolCardBorderStyle}" Padding="8"
                       AutomationProperties.AutomationId="Dialogue.ConversationPanel">
                 <Grid>
@@ -715,6 +716,7 @@
                     <RowDefinition Height="Auto" />
                     <RowDefinition Height="Auto" />
                     <RowDefinition Height="*" />
+                    <RowDefinition Height="Auto" />
                   </Grid.RowDefinitions>
 
                   <!--  Non-blocking errors and the stale step (design 5.2)  -->
@@ -727,11 +729,40 @@
                   <StackPanel x:Name="DialogueHeaderPanel"
                               Grid.Row="1" Padding="16,0,12,8" Spacing="4"
                               AutomationProperties.AutomationId="Dialogue.Header">
-                    <BreadcrumbBar x:Name="DialogueBreadcrumb"
-                                   live:RuntimeLocalization.Uid="Dialogue_Breadcrumb"
-                                   AutomationProperties.AutomationId="Dialogue.Breadcrumb"
-                                   Visibility="Collapsed"
-                                   ItemClicked="DialogueBreadcrumb_ItemClicked" />
+                    <!--  The conversation path (CHOICES-STEPPER): Back and Forward over the picks, then the crumbs  -->
+                    <Grid ColumnSpacing="4">
+                      <Grid.ColumnDefinitions>
+                        <ColumnDefinition Width="Auto" />
+                        <ColumnDefinition Width="Auto" />
+                        <ColumnDefinition Width="*" />
+                      </Grid.ColumnDefinitions>
+                      <Button x:Name="DialogueStepBack"
+                              Grid.Column="0"
+                              live:RuntimeLocalization.Uid="Dialogue_StepBack"
+                              Style="{StaticResource SubtleButtonStyle}"
+                              MinWidth="32" MinHeight="32"
+                              VerticalAlignment="Center"
+                              IsEnabled="False"
+                              AutomationProperties.AutomationId="Dialogue.StepBack">
+                        <FontIcon Glyph="&#xE72B;" FontSize="12" />
+                      </Button>
+                      <Button x:Name="DialogueStepForward"
+                              Grid.Column="1"
+                              live:RuntimeLocalization.Uid="Dialogue_StepForward"
+                              Style="{StaticResource SubtleButtonStyle}"
+                              MinWidth="32" MinHeight="32"
+                              VerticalAlignment="Center"
+                              IsEnabled="False"
+                              AutomationProperties.AutomationId="Dialogue.StepForward">
+                        <FontIcon Glyph="&#xE72A;" FontSize="12" />
+                      </Button>
+                      <BreadcrumbBar x:Name="DialogueBreadcrumb"
+                                     Grid.Column="2"
+                                     live:RuntimeLocalization.Uid="Dialogue_Breadcrumb"
+                                     AutomationProperties.AutomationId="Dialogue.Breadcrumb"
+                                     Visibility="Collapsed"
+                                     ItemClicked="DialogueBreadcrumb_ItemClicked" />
+                    </Grid>
                     <TextBlock x:Name="DialogueQuestPlain"
                                Style="{StaticResource CaptionTextBlockStyle}"
                                Foreground="{ThemeResource TextFillColorSecondaryBrush}"
@@ -831,6 +862,44 @@
                              Visibility="Collapsed"
                              AutomationProperties.LiveSetting="Polite"
                              AutomationProperties.AutomationId="Dialogue.EmptyState" />
+
+                  <!--  Choices (CHOICES-STEPPER): what the opened response offers, else its end text; footer-style
+                        rows, filled per realized container from code (DialogueChoicesView)  -->
+                  <StackPanel x:Name="DialogueChoicesPanel"
+                              Grid.Row="3" Padding="16,8,12,0" Spacing="4"
+                              Visibility="Collapsed"
+                              AutomationProperties.AutomationId="Dialogue.Choices">
+                    <Rectangle Height="1" Margin="0,4,0,0"
+                               HorizontalAlignment="Stretch"
+                               Fill="{ThemeResource DividerStrokeColorDefaultBrush}"
+                               AutomationProperties.AccessibilityView="Raw" />
+                    <ListView x:Name="DialogueChoicesList"
+                              live:RuntimeLocalization.Uid="Dialogue_ChoicesList"
+                              AutomationProperties.AutomationId="Dialogue.ChoicesList"
+                              SelectionMode="None"
+                              IsItemClickEnabled="True"
+                              MaxHeight="280">
+                      <ListView.ItemContainerStyle>
+                        <Style TargetType="ListViewItem" BasedOn="{StaticResource DefaultListViewItemStyle}">
+                          <Setter Property="HorizontalContentAlignment" Value="Stretch" />
+                        </Style>
+                      </ListView.ItemContainerStyle>
+                      <ListView.ItemContainerTransitions>
+                        <TransitionCollection />
+                      </ListView.ItemContainerTransitions>
+                      <ListView.ItemTemplate>
+                        <DataTemplate>
+                          <Grid />
+                        </DataTemplate>
+                      </ListView.ItemTemplate>
+                    </ListView>
+                    <TextBlock x:Name="DialogueChoicesEndText"
+                               Style="{StaticResource AppSecondaryBodyTextStyle}"
+                               TextWrapping="Wrap"
+                               Visibility="Collapsed"
+                               AutomationProperties.LiveSetting="Polite"
+                               AutomationProperties.AutomationId="Dialogue.ChoicesEnd" />
+                  </StackPanel>
                 </Grid>
               </Border>
             </Grid>

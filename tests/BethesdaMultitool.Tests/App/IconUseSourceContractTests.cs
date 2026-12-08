@@ -127,8 +127,9 @@ public sealed class IconUseSourceContractTests
     ///     The conversation: no mark line on a collapsed row, no state icon in the short line, no arrow on a reply and
     ///     its text in AppReplyTextStyle (link color and underline: App.xaml, pinned by ReplyTextContrastTests), no
     ///     shield or caution color on the speech check, and Morrowind's choice rule on the header's Info button
-    ///     instead of a bare icon on Replies. Near miss: HEAD's renderer (StateIcon in BuildShortWhen, the U+203A
-    ///     arrow, the E8D4 shield), the rule's FontIcon in RepliesHeader.
+    ///     instead of a bare icon on the replies: the Choices region (CHOICES-STEPPER) draws each reply through
+    ///     BuildChoiceContent and no icon of its own, and the opened row's Replies heading is gone. Near miss: HEAD's
+    ///     renderer (StateIcon in BuildShortWhen, the U+203A arrow, the E8D4 shield), a FontIcon on the Choices region.
     /// </summary>
     [Fact]
     public void The_conversation_draws_icons_only_for_the_when_marks()
@@ -150,8 +151,10 @@ public sealed class IconUseSourceContractTests
             StringComparison.Ordinal);
 
         var tab = SourceContract.ReadAppSource("SingleFileTab.DialogueViewer.cs");
-        Assert.DoesNotContain("FontIcon", SourceContract.Extract(tab, "private static TextBlock RepliesHeader(",
-            "return label;"), StringComparison.Ordinal);
+        Assert.DoesNotContain("RepliesHeader(", tab, StringComparison.Ordinal);
+        var choicesView = SourceContract.ReadAppSource("DialogueChoicesView.cs");
+        SourceContract.AssertContainsIgnoringWhitespace("DialogueTreeRenderer.BuildChoiceContent(", choicesView);
+        Assert.DoesNotContain("FontIcon", choicesView, StringComparison.Ordinal);
         SourceContract.AssertOrderIgnoringWhitespace(SourceContract.Extract(tab,
                 "private void ApplyListSummary(", "DialogueSharedShortHost"),
             "var note = DialogueInfoNote.Join(plan.InfoNote, choiceRule);",

@@ -55,6 +55,13 @@ public static class KeyboardShortcutRegistry
     /// </summary>
     public const string BrowserTreesGroup = "Record and dialogue trees";
 
+    /// <summary>
+    ///     Group heading for the Dialogue tab's Choices region under the responses and the conversation card's path
+    ///     keys (DialogueChoicesView, DialogueStepper). Its own group because the Dialogue group's Enter or Space opens
+    ///     or closes Details.
+    /// </summary>
+    public const string DialogueChoicesGroup = "Dialogue choices";
+
     /// <summary>Every shortcut, in display order.</summary>
     public static IReadOnlyList<KeyboardShortcut> All { get; } =
     [
@@ -84,8 +91,11 @@ public static class KeyboardShortcutRegistry
         new("Model Tools — Viewer", "Ctrl+E", "Export current NIF as GLB"),
         new("Model Tools — Viewer", "Ctrl+R", "Render current NIF as PNG"),
 
-        new("Navigation", "Alt+Left", "Previously viewed tab"),
-        new("Navigation", "Alt+Right", "Next tab in history"),
+        // While the Dialogue tab is in front, the window's Back and Forward walk its conversation path first
+        // (DialogueStepKeys.PathFirst); the Dialogue choices group cannot list them, as MoveFor maps only Backspace.
+        new("Navigation", "Alt+Left",
+            "Previously viewed tab (on the Dialogue tab, the conversation's previous step first)"),
+        new("Navigation", "Alt+Right", "Next tab in history (on the Dialogue tab, the conversation's next step first)"),
 
         // The 3D world viewer's shortcuts use direct KeyDown handling (WorldView3DControl.Input),
         // not KeyboardAccelerators — keep this group in sync with OnRenderPanelKeyDown.
@@ -131,6 +141,13 @@ public static class KeyboardShortcutRegistry
         new("Dialogue", "Up / Down", "Open the previous or next response"),
         new("Dialogue", "Ctrl+Space", "Close the opened response"),
         new("Dialogue", "Enter or Space", "Open or close Details (when focused)"),
+
+        // The Choices list picks through its ItemClick, which Enter or Space raise on the focused row (platform
+        // ListView behavior); Backspace and Shift+Backspace are DialogueStepper's KeyDown in the conversation card,
+        // through DialogueStepKeys.MoveFor (DialogueStepKeysTests checks every row against it).
+        new(DialogueChoicesGroup, "Enter or Space", "Pick the focused choice"),
+        new(DialogueChoicesGroup, "Backspace", "Step back to the choices you came from"),
+        new(DialogueChoicesGroup, "Shift+Backspace", "Step forward again on the path"),
 
         // Both browser trees (SingleFileTab.TreeBuilder: BrowserTree_CopyInvoked, BrowserTree_CharacterReceived,
         // BrowserTree_ContextRequested).

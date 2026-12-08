@@ -141,6 +141,12 @@ public sealed class RowAccessibleNameRatchetTests
         new("Tabs/SingleFile/SingleFileTab.xaml", "DialogueConversationList", "ResponseRow",
             RowNameMeans.ToStringHelper, "src/BethesdaMultitool/Core/EsmView/Dialogue/ResponseRowPlan.cs",
             "RowAccessibleName.Columns(NumberText, Speaker, LineText, ShortText)", RowTemplate.Xaml),
+        // CHOICES-STEPPER: the Choices region's rows are filled in code per realized container (DialogueChoicesView;
+        // their template binds no text); each row's name is its DialogueChoice's ToString, tested for real in
+        // DialogueChoicesTests.A_choice_reads_as_its_row.
+        new("Tabs/SingleFile/SingleFileTab.xaml", "DialogueChoicesList", "DialogueChoice",
+            RowNameMeans.ToStringHelper, "src/BethesdaMultitool/Core/EsmView/Dialogue/DialogueChoices.cs",
+            "RowAccessibleName.Columns(Outcome, Speech, Text, Words)", RowTemplate.Xaml),
         // Rows of their own since November 23: equal names (Fallout's two "Townsman") were indistinguishable strings.
         // Since the actor view contract (2026-11-30) the rows bind DisplayName, which NpcListItem binds too.
         new("Controls/Actors/ActorListPanel.xaml", "RowList", "ClassicActorRow", RowNameMeans.ToStringHelper,

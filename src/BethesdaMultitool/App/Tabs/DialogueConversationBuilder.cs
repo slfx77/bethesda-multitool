@@ -16,9 +16,10 @@ namespace BethesdaMultitool;
 
 /// <summary>
 ///     What a response row needs from its tab: the strings, link navigation, the INFO of a row, the link builder, the
-///     Play button of a response (null where the tab plays no voice), the opened row's own blocks (replies, named and
-///     unlocked topics, the end line) and whether a row is opened (selected, or the only row), the plan's column
-///     widths (ResponseRowPlan.ColumnWidths), and the opened row's Details expander.
+///     Play button of a response (null where the tab plays no voice), the opened row's own blocks (its named and
+///     unlocked topics; what it offers next is the Choices region under the list) and whether a row is opened
+///     (selected, or the only row), the plan's column widths (ResponseRowPlan.ColumnWidths), and the opened row's
+///     Details expander.
 /// </summary>
 internal sealed record DialogueRowCallbacks(
     IStringCatalog Strings,
@@ -36,18 +37,18 @@ internal sealed record DialogueRowCallbacks(
 ///     RowRoot Grid of each realized ListView container, in phases. A collapsed row (phase 0): its number, speaker,
 ///     what is said (at most three lines) and one short condition line, never a mark (R2-4: the opened row's When
 ///     shows it, so the text column lines up in every game). Selecting a row opens it, the one expansion mechanism,
-///     and the opened row is light: phase 0 draws its text whole and its one Play button, phase 1 its replies,
-///     topics and end line, phase 2 its one collapsed Details
-///     expander with everything else. INVARIANT: one container, one row, each phase at most once per fill. Phase 0
-///     starts a fill and stamps the root with it (the row, in a new object per fill); a later phase draws only when the
-///     root's stamp is that row's fill and the phase is not drawn yet, so a pending phase callback after a refill (a
-///     selection landing on a row still filling) draws nothing twice. Containers are recycled, so phase 0 clears the
-///     root first. The row menu is the container's (the tab sets it). Rows are banded by the number they show (R2-3,
-///     RowBandPlan.ByNumber): even numbers shaded, beneath the row's own line; an opened row's replies and end line
-///     alternate inside it from the row's own shade; no other row changes when a row opens, closes or is recycled.
-///     ONE band shape in the conversation: a square band behind the line, as wide as the row's band (every column of
-///     the row), the line's own content laid over it, its text where the reply texts start. The row's band is
-///     inserted at the root's index 0: a later package must not assume the root's first child.
+///     and the opened row is light: phase 0 draws its text whole and its one Play button, phase 1 its named and
+///     unlocked topics (its replies and end line are the Choices region's, under the list), phase 2 its one collapsed
+///     Details expander with everything else. INVARIANT: one container, one row, each phase at most once per fill.
+///     Phase 0 starts a fill and stamps the root with it (the row, in a new object per fill); a later phase draws only
+///     when the root's stamp is that row's fill and the phase is not drawn yet, so a pending phase callback after a
+///     refill (a selection landing on a row still filling) draws nothing twice. Containers are recycled, so phase 0
+///     clears the root first. The row menu is the container's (the tab sets it). Rows are banded by the number they
+///     show (R2-3, RowBandPlan.ByNumber): even numbers shaded, beneath the row's own line; an opened row's topic
+///     buttons alternate inside it from the row's own shade; no other row changes when a row opens, closes or is
+///     recycled. ONE band shape in the conversation: a square band behind the line, as wide as the row's band (every
+///     column of the row), the line's own content laid over it, its text where the reply texts start. The row's band
+///     is inserted at the root's index 0: a later package must not assume the root's first child.
 /// </summary>
 internal static class DialogueConversationBuilder
 {
@@ -274,8 +275,8 @@ internal static class DialogueConversationBuilder
         Place(root, number, first, 0);
         Place(root, Speaker(row), first, 1);
 
-        // Children are added in the keyboard's order (S2): Play, then (phase 1) the replies and topic buttons, then
-        // (phase 2) the Details toggle; the text between them takes no focus.
+        // Children are added in the keyboard's order (S2): Play, then (phase 1) the topic buttons, then (phase 2) the
+        // Details toggle; the text between them takes no focus.
         if (opened && callbacks.InfoOf(row.InfoFormId) is { } info && callbacks.Play?.Invoke(info) is { } play)
         {
             Place(root, play, first, 2);
@@ -359,10 +360,11 @@ internal static class DialogueConversationBuilder
     }
 
     /// <summary>
-    ///     An opened row's inner lines (each reply, a topic button, the end line) alternate inside the row from its
-    ///     own shade (RowBandPlan.ByNumber); a heading ("Replies", the unlocked topics' label) is no line. Every
-    ///     child moves <paramref name="inset" /> right (the panel spans the row's columns); every line is laid over
-    ///     its square band (WrapLine).
+    ///     An opened row's inner lines (each topic button: its named and unlocked topics) alternate inside the row from
+    ///     its own shade (RowBandPlan.ByNumber); a heading (the unlocked topics' label) is no line. Every child moves
+    ///     <paramref name="inset" /> right (the panel spans the row's columns); every line is laid over its square band
+    ///     (WrapLine). The replies and the end line of a response without choices are the Choices region's
+    ///     (DialogueChoicesView), not the row's.
     /// </summary>
     private static void BandInnerLines(Panel blocks, int rowNumber, double inset)
     {

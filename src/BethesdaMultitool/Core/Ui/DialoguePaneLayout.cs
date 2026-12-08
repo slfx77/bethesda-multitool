@@ -48,6 +48,26 @@ internal static class DialoguePaneLayout
     internal const double SpeechBesideMinimum =
         PickerWidth + SplitterWidth + ConversationMinimum + SplitterWidth + SpeechWidth;
 
+    /// <summary>One row of the Choices list at text scale 1: a list row's 40 epx minimum.</summary>
+    internal const double ChoiceRowHeight = 40;
+
+    /// <summary>The Choices rows shown before the list scrolls: seven.</summary>
+    internal const int ChoicesVisibleRows = 7;
+
+    /// <summary>The largest share of the conversation card the Choices list takes: 40 percent.</summary>
+    internal const double ChoicesCardShare = 0.4;
+
+    /// <summary>
+    ///     The Choices list's height bound (M5 of CHOICES-STEPPER): seven rows of 40 epx times the text scale, at most
+    ///     40 percent of the conversation card, at least one row. Past it the list scrolls, never "Show N more".
+    /// </summary>
+    /// <param name="cardHeight">The conversation card's height in epx.</param>
+    /// <param name="textScale">The system text scale (1 at 100 percent).</param>
+    /// <returns>The list's MaxHeight in epx.</returns>
+    internal static double ChoicesMaxHeight(double cardHeight, double textScale) =>
+        Math.Max(ChoiceRowHeight * textScale,
+            Math.Min(ChoicesVisibleRows * ChoiceRowHeight * textScale, cardHeight * ChoicesCardShare));
+
     /// <summary>
     ///     Whether the tab has a speech panel: Morrowind, Oblivion, Fallout 3, New Vegas or Skyrim (the games whose
     ///     responses the tab plays; Morrowind's voiced INFOs since MW-XBOX-VOICE, through MorrowindVoiceLine, on the PC

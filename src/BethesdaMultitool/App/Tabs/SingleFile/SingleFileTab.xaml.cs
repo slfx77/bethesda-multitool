@@ -184,6 +184,8 @@ public sealed partial class SingleFileTab : UserControl, IDisposable, IAsyncDisp
         if (_retirement?.IsStopping == true) return;
         var selected = SubTabView.SelectedItem;
         UpdatePresentationActivity();
+        // The window's Back and Forward follow the tab shown: the conversation path counts only with Dialogue in front.
+        UpdateUnifiedNavButtons();
         if (!ReferenceEquals(selected, ReportsTab) && ReportListView?.SelectedItem != null)
             ReportListView.SelectedItem = null;
         if (e.AddedItems.Count == 0 || _pipelinePhase != AnalysisPipelinePhase.Idle) return;

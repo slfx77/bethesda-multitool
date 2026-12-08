@@ -32,6 +32,11 @@ internal enum RowItem
     ResponseRecords,
     Replies,
     ReplyRecords,
+
+    /// <summary>
+    ///     The opened row's named and unlocked topics. Since CHOICES-STEPPER the end line of a response without
+    ///     choices is the Choices region's end text (DialogueChoiceList.EndText), not the opened row's.
+    /// </summary>
     TopicsAndEndLine,
     FollowUps,
     FollowUpRecords,
@@ -57,7 +62,7 @@ internal enum RowRegion
     /// <summary>Before anything is opened: the header, the collapsed row, the menu and the pane's states.</summary>
     UpFront,
 
-    /// <summary>In the selected (opened) row, outside its Details: its replies, topics, end line and Play.</summary>
+    /// <summary>In the selected (opened) row, outside its Details: its topics and Play.</summary>
     Opened,
 
     /// <summary>In the opened row's one collapsed "Details" expander (the footer's for a topic without rows).</summary>
@@ -65,6 +70,9 @@ internal enum RowRegion
 
     /// <summary>Under the rows.</summary>
     Footer,
+
+    /// <summary>Under the responses: what the player can pick next (the Choices region).</summary>
+    Choices,
 
     /// <summary>The speech column (or, at narrow widths, the panel under the conversation).</summary>
     SpeechPanel,
@@ -77,8 +85,11 @@ internal enum RowRegion
 ///     The design's table A.4, as revised by the main session's R2 (the opened row is light), as DATA: where each of
 ///     the 34 things the pane showed before P3-MINIMAL now is, so nothing is dropped without the table saying where it
 ///     went, and the three NV-ANSWER adds (DIALOGUE-SYSTEM-RE DESIGN-WALK-R3 2.2, 2.6: the sentence up front, the
-///     verdict and the walk's lines in Details). It documents the drawing; it does not guard it (the review's S5): the
-///     builder draws by its own code, and a look checks that the two agree.
+///     verdict and the walk's lines in Details). CHOICES-STEPPER takes the replies out of the opened row into the
+///     Choices region under the responses (DialogueChoices); since then the end line of a response without choices is
+///     that region's end text (DialogueChoiceList.EndText), so item 27 is drawn in the opened row by its topics only.
+///     It documents the drawing; it does not guard it (the review's S5): the builder draws by its own code, and a look
+///     checks that the two agree.
 /// </summary>
 internal static class ResponseRowRegions
 {
@@ -90,7 +101,8 @@ internal static class ResponseRowRegions
             or RowItem.WhenLines or RowItem.ScriptLines or RowItem.Tes3LineNotes or RowItem.FollowUps
             or RowItem.RowVerdict or RowItem.WalkLines =>
             RowRegion.Details,
-        RowItem.Audio or RowItem.Replies or RowItem.TopicsAndEndLine => RowRegion.Opened,
+        RowItem.Audio or RowItem.TopicsAndEndLine => RowRegion.Opened,
+        RowItem.Replies => RowRegion.Choices,
         RowItem.Footer => RowRegion.Footer,
         RowItem.AudioPanel => RowRegion.SpeechPanel,
         RowItem.WordsColumn => RowRegion.Removed,
