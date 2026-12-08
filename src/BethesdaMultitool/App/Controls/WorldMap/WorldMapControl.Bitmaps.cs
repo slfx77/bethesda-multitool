@@ -178,8 +178,17 @@ public sealed partial class WorldMapControl
                 _terrainTextureViewportKey = null;
             }
 
-            ShowLayerBuildStatus(result.Message ?? $"{_currentLayer.DisplayName()} has no renderable data.",
-                busy: false);
+            // A build that finishes after a cell was opened stays quiet: its notice is about the overview.
+            if (_state.Mode == ViewMode.WorldOverview)
+            {
+                ShowLayerBuildStatus(result.Message ?? $"{_currentLayer.DisplayName()} has no renderable data.",
+                    busy: false);
+            }
+            else
+            {
+                HideLayerBuildStatus();
+            }
+
             MapCanvas.Invalidate();
             return;
         }

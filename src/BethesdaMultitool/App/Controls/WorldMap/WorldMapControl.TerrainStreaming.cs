@@ -65,6 +65,9 @@ public sealed partial class WorldMapControl
         // Non-TerrainTextures layers build a single aggregate bitmap; per-cell cost is low so the
         // batch path is fine and the work is dirty-gated (rebuilt only on layer/data/toggle change).
         if (!_worldHeightmapDirty) return;
+        // The overview's layer waits for the overview: an open cell (an interior never has a heightmap) shows
+        // neither its "Building..." line nor its "no renderable data" notice; the flag stays set until then.
+        if (_state.Mode != ViewMode.WorldOverview) return;
 
         var activeCells = GetActiveCells();
         if (activeCells.Count == 0) return;
