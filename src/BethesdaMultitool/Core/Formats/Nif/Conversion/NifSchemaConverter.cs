@@ -94,11 +94,18 @@ internal sealed class NifSchemaConverter
         var objDef = _schema.GetObject(blockType);
         if (objDef == null)
         {
-            Log.Trace($"  [Schema] Unknown block type: {blockType}, using bulk swap");
+            if (Log.IsEnabled(LogLevel.Trace))
+            {
+                Log.Trace($"  [Schema] Unknown block type: {blockType}, using bulk swap");
+            }
+
             return false;
         }
 
-        Log.Trace($"  [Schema] Converting {blockType} ({objDef.AllFields.Count} fields)");
+        if (Log.IsEnabled(LogLevel.Trace))
+        {
+            Log.Trace($"  [Schema] Converting {blockType} ({objDef.AllFields.Count} fields)");
+        }
 
         try
         {

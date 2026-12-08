@@ -21,6 +21,10 @@ internal sealed class NifValueConverter
     private static readonly Logger Log = Logger.Instance;
     private readonly bool _measure;
 
+    // The trace lines below are built only when the logger would write them: the measure walk of every
+    // Morrowind and Oblivion block reaches them once per field and once per stored scalar.
+    private static bool TraceEnabled => Log.IsEnabled(LogLevel.Trace);
+
     private readonly NifSchema _schema;
     private readonly NifVersionContext _versionContext;
 
@@ -55,7 +59,7 @@ internal sealed class NifValueConverter
                 continue;
             }
 
-            if (depth == 0)
+            if (depth == 0 && TraceEnabled)
             {
                 Log.Trace($"    Converting field {field.Name} at pos {ctx.Position:X}");
             }
@@ -91,7 +95,7 @@ internal sealed class NifValueConverter
     {
         if (!string.IsNullOrEmpty(field.ExcludeT) && _schema.Inherits(ctx.BlockType, field.ExcludeT))
         {
-            if (depth == 0)
+            if (depth == 0 && TraceEnabled)
             {
                 Log.Trace($"    Skipping {field.Name} (excludeT={field.ExcludeT}, block={ctx.BlockType})");
             }
@@ -109,7 +113,7 @@ internal sealed class NifValueConverter
             return true;
         }
 
-        if (depth == 0)
+        if (depth == 0 && TraceEnabled)
         {
             Log.Trace($"    Skipping {field.Name} (onlyT={field.OnlyT}, block={ctx.BlockType})");
         }
@@ -121,7 +125,7 @@ internal sealed class NifValueConverter
     {
         if (!IsVersionInRange(field.Since, field.Until))
         {
-            if (depth == 0)
+            if (depth == 0 && TraceEnabled)
             {
                 Log.Trace(
                     $"    Skipping {field.Name} (version out of range: since={field.Since}, until={field.Until})");
@@ -132,7 +136,7 @@ internal sealed class NifValueConverter
 
         if (!EvaluateVersionCondition(field.VersionCond))
         {
-            if (depth == 0 || field.Name == "LOD Level" || field.Name == "Global VB")
+            if ((depth == 0 || field.Name == "LOD Level" || field.Name == "Global VB") && TraceEnabled)
             {
                 Log.Trace($"    Skipping {field.Name} (vercond failed: {field.VersionCond})");
             }
@@ -156,7 +160,7 @@ internal sealed class NifValueConverter
             return true;
         }
 
-        if (depth == 0)
+        if (depth == 0 && TraceEnabled)
         {
             Log.Trace($"    Skipping {field.Name} (cond failed: {field.Condition})");
         }
@@ -288,7 +292,11 @@ internal sealed class NifValueConverter
         var count = EvaluateArrayLength(field.Length!, ctx.FieldValues);
         if (count < 0)
         {
-            LogSkippedArray(field, depth, $"length expression '{field.Length}' = {count}");
+            if (TraceEnabled)
+            {
+                LogSkippedArray(field, depth, $"length expression '{field.Length}' = {count}");
+            }
+
             return;
         }
 
@@ -310,8 +318,12 @@ internal sealed class NifValueConverter
         var maxElements = ctx.End - ctx.Position;
         if (count > maxElements)
         {
-            Log.Trace(
-                $"    [Schema] WARNING: Array length {count} exceeds {maxElements} remaining bytes, skipping field {field.Name}");
+            if (TraceEnabled)
+            {
+                Log.Trace(
+                    $"    [Schema] WARNING: Array length {count} exceeds {maxElements} remaining bytes, skipping field {field.Name}");
+            }
+
             ctx.Incomplete = true;
             return;
         }
@@ -333,12 +345,16 @@ internal sealed class NifValueConverter
         var width = EvaluateArrayLength(field.Width!, ctx.FieldValues);
         if (width < 0)
         {
-            LogSkippedArray(field, depth,
-                $"width expression '{field.Width}' = {width}, arrayKey='{arrayKey}', found={ctx.FieldValues.ContainsKey(arrayKey)}");
+            if (TraceEnabled)
+            {
+                LogSkippedArray(field, depth,
+                    $"width expression '{field.Width}' = {width}, arrayKey='{arrayKey}', found={ctx.FieldValues.ContainsKey(arrayKey)}");
+            }
+
             return -1;
         }
 
-        if (depth == 0 || field.Name == StripsFieldName || field.Name == TrianglesFieldName)
+        if ((depth == 0 || field.Name == StripsFieldName || field.Name == TrianglesFieldName) && TraceEnabled)
         {
             Log.Trace($"    2D array: {field.Name} = {count} x {width} = {count * width} elements");
         }
@@ -349,7 +365,7 @@ internal sealed class NifValueConverter
     private void ConvertJaggedArray(NifConversionContext ctx, NifFieldDef field, int rowCount, int[] widthArray,
         int depth)
     {
-        if (depth == 0 || field.Name == StripsFieldName || field.Name == TrianglesFieldName)
+        if ((depth == 0 || field.Name == StripsFieldName || field.Name == TrianglesFieldName) && TraceEnabled)
         {
             Log.Trace(
                 $"    Jagged array: {field.Name} = {rowCount} rows with variable widths (total {widthArray.Sum()} elements)");
@@ -398,7 +414,10 @@ internal sealed class NifValueConverter
         if (arrayValues is not null)
         {
             ctx.FieldValues[$"#{field.Name}#Array"] = arrayValues;
-            Log.Trace($"      Stored array {field.Name} = [{string.Join(", ", arrayValues)}] at depth {depth}");
+            if (TraceEnabled)
+            {
+                Log.Trace($"      Stored array {field.Name} = [{string.Join(", ", arrayValues)}] at depth {depth}");
+            }
         }
     }
 
@@ -541,7 +560,10 @@ internal sealed class NifValueConverter
 
             ctx.FieldValues[field.Name] = val;
 
-            Log.Trace($"      Stored {field.Name} = {val} (from pos {ctx.Position - size:X})");
+            if (TraceEnabled)
+            {
+                Log.Trace($"      Stored {field.Name} = {val} (from pos {ctx.Position - size:X})");
+            }
         }
     }
 

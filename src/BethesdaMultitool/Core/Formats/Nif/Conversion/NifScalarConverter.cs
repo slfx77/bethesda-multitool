@@ -223,7 +223,11 @@ internal static class NifScalarConverter
         var size = schema.GetTypeSize(typeName);
         if (!size.HasValue || size.Value <= 0)
         {
-            Log.Trace($"    [Schema] WARNING: Unknown type '{typeName}' with no size, cannot advance position");
+            if (Log.IsEnabled(LogLevel.Trace))
+            {
+                Log.Trace($"    [Schema] WARNING: Unknown type '{typeName}' with no size, cannot advance position");
+            }
+
             return;
         }
 
