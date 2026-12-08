@@ -14,20 +14,25 @@ namespace BethesdaMultitool.Tests.Core.EsmView;
 ///     left of "R 102, G 91, B 159, A 0"'s. Every line with a swatch now also carries the widest text a value of its
 ///     kind can have (EsmPropertyEntry.WidestValue), written by the formatter that wrote the value; the panel measures
 ///     that text to hold the value's column (PropertyWidthStrut, App code, pinned in
-///     WeatherStructRowsSourceContractTests; the width rule is PropertyValueSlot, PropertyValueSlotTests). The digit
-///     widths below are the panel's faces' advance widths in font units (2048 to the em), read from the font files
-///     (WEATHER-ALIGN-1's PACKAGE.md): Segoe UI Variable, the Body style's face on Windows 11, draws 0 and 2 to 9 1104
-///     wide and 1 776 (at the text optical size 10.5; 1 is the narrow one at every size from 5 to 36); Segoe UI,
-///     Windows 10's, draws all ten 1104 wide.
+///     WeatherStructRowsSourceContractTests; the width rule is PropertyValueSlot, PropertyValueSlotTests). The advance
+///     widths below are the panel's faces' in font units (2048 to the em), read from the font files (WEATHER-ALIGN-1's
+///     PACKAGE.md for the digits; WEATHER-RGB-1's hex_digit_advances.py for the digits and A to F): Segoe UI Variable,
+///     the Body style's face on Windows 11, draws 0 and 2 to 9 1104 wide and 1 776 (at the text optical size 10.5; 1
+///     is the narrow one at every size from 5 to 36), A 1321, B 1174, C 1268, D 1436, E 1036 and F 1000 (D the widest
+///     up to size 33); Segoe UI, Windows 10's, draws all ten digits 1104 wide and A to F as Segoe UI Variable does at
+///     10.5. Since WEATHER-RGB-1 a color is written "RGB(r,g,b) #RRGGBB" (WeatherColorTextTests), so the widest text
+///     is "RGB(255,255,255) #DDDDDD": 255 for each decimal channel, D for each hex digit.
 /// </summary>
 public sealed class WeatherSwatchAlignmentTests
 {
-    private const string WidestRgba = "RGBA(255,255,255,255)";
-    private const string WidestRgb = "RGB(255,255,255)";
+    private const string WidestColor = "RGB(255,255,255) #DDDDDD";
 
-    private static readonly int[] SegoeUiVariableDigits = [1104, 776, 1104, 1104, 1104, 1104, 1104, 1104, 1104, 1104];
+    // Advance widths of 0 to 9, then A to F.
+    private static readonly int[] SegoeUiVariableAdvances =
+        [1104, 776, 1104, 1104, 1104, 1104, 1104, 1104, 1104, 1104, 1321, 1174, 1268, 1436, 1036, 1000];
 
-    private static readonly int[] SegoeUiDigits = [1104, 1104, 1104, 1104, 1104, 1104, 1104, 1104, 1104, 1104];
+    private static readonly int[] SegoeUiAdvances =
+        [1104, 1104, 1104, 1104, 1104, 1104, 1104, 1104, 1104, 1104, 1321, 1174, 1268, 1436, 1036, 1000];
 
     // NVWastelandClearEast's Sky-Upper and Fog as the owner's look shows them, Sunrise to Midnight.
     private static readonly WeatherColor ClearEastSkyUpper = new(new WeatherRgba(70, 52, 137, 0),
@@ -39,13 +44,13 @@ public sealed class WeatherSwatchAlignmentTests
         new WeatherRgba(128, 103, 141, 0), new WeatherRgba(0, 0, 0, 0));
 
     /// <summary>
-    ///     Every line of a weather's Colors carries "RGBA(255,255,255,255)": its own text with every number at
-    ///     255, so the text the panel measures has the value's notation and separators. Near miss, the base: the swatch
-    ///     followed each value's own text, which in the look's twelve lines is six different widths in Segoe UI
-    ///     Variable.
+    ///     Every line of a weather's Colors carries "RGB(255,255,255) #DDDDDD": its own text with every decimal number
+    ///     at 255 and every hex digit D, so the text the panel measures has the value's notation and separators. Near
+    ///     miss, the swatch right after each value's own text (WEATHER-ALIGN-1's base): each value's own text in this
+    ///     notation is seven different widths in Segoe UI Variable across the look's twelve lines.
     /// </summary>
     [Fact]
-    public void Every_line_of_a_weathers_colors_carries_the_widest_rgba_value()
+    public void Every_line_of_a_weathers_colors_carries_the_widest_color_value()
     {
         var items = WeatherStructRows.ColorItems([ClearEastSkyUpper, ClearEastFog], BethesdaGame.FalloutNewVegas,
             WeatherStructRowsTests.Label, null);
@@ -54,21 +59,21 @@ public sealed class WeatherSwatchAlignmentTests
 
         Assert.Equal(12, lines.Count);
         Assert.All(lines, line => Assert.NotNull(line.Swatch));
-        Assert.All(lines, line => Assert.Equal(WidestRgba, line.WidestValue));
-        Assert.All(lines, line => Assert.Equal(line.WidestValue, EveryNumberAt255(line.Value)));
-        Assert.Equal(6, lines.Select(line => DigitWidth(line.Value, SegoeUiVariableDigits)).Distinct().Count());
+        Assert.All(lines, line => Assert.Equal(WidestColor, line.WidestValue));
+        Assert.All(lines, line => Assert.Equal(line.WidestValue, AtWidest(line.Value)));
+        Assert.Equal(7, lines.Select(line => NumberWidth(line.Value, SegoeUiVariableAdvances)).Distinct().Count());
         Assert.All(items, item => Assert.Null(item.WidestValue));
     }
 
     /// <summary>
-    ///     The other swatched rows carry the widest value of their own kind: a Cloud Colors item's lines and Skyrim's
-    ///     glare rows the RGBA one, DATA's Lightning Color (three stored bytes) the RGB one. Directional Ambient, whose
-    ///     bands are built as color members and then lose their swatch (the model's mean), loses its widest value with
-    ///     it; DATA's other members carry none. Near miss: one RGBA width for every swatched row, which would leave a
-    ///     gap of "A" and ",255" between the lightning color's text and its swatch.
+    ///     The other swatched rows carry the same widest value: a Cloud Colors item's lines, Skyrim's glare rows and
+    ///     DATA's Lightning Color (three stored bytes), all written in the one notation since WEATHER-RGB-1.
+    ///     Directional Ambient, whose bands are built as color members and then lose their swatch (the model's mean),
+    ///     loses its widest value with it; DATA's other members carry none. Near miss: WEATHER-ALIGN-1's two kinds, the
+    ///     lightning color's "RGB(255,255,255)" beside the others' "RGBA(255,255,255,255)".
     /// </summary>
     [Fact]
-    public void Every_other_swatched_row_carries_the_widest_value_of_its_kind()
+    public void Every_other_swatched_row_carries_the_same_widest_value()
     {
         byte[] stored = [10, 20, 30, 40, 50, 60, 70, 80, 90, 100, 110, 2, 1, 2, 3];
         var data = MiscEnvironmentHandler.ReadWeatherData(stored, BethesdaGame.Oblivion);
@@ -84,26 +89,25 @@ public sealed class WeatherSwatchAlignmentTests
         var rows = WeatherStructRowsTests.ReflectionRoute(weather, null);
 
         Assert.NotNull(cloudColor);
-        Assert.All(cloudColor.SubItems!, line => Assert.Equal(WidestRgba, line.WidestValue));
+        Assert.All(cloudColor.SubItems!, line => Assert.Equal(WidestColor, line.WidestValue));
         Assert.All(Assert.Single(rows, row => row.Name == "Sun Glare Color").SubItems!,
-            line => Assert.Equal(WidestRgba, line.WidestValue));
+            line => Assert.Equal(WidestColor, line.WidestValue));
         Assert.NotNull(dataRow);
         var lightning = Assert.Single(dataRow.SubItems!, line => line.WidestValue is not null);
         Assert.Equal("Lightning Color", lightning.Name);
-        Assert.Equal("RGB(1,2,3)", lightning.Value);
-        Assert.Equal(WidestRgb, lightning.WidestValue);
+        Assert.Equal("RGB(1,2,3) #010203", lightning.Value);
+        Assert.Equal(WidestColor, lightning.WidestValue);
         Assert.All(Assert.Single(rows, row => row.Name == "Directional Ambient").SubItems!,
             line => Assert.Null(line.WidestValue));
     }
 
     /// <summary>
-    ///     A color is written RGBA(r,g,b,a), or RGB(r,g,b) without alpha, as the owner asked on card
-    ///     look-nv-weather-alignment-20261125 ("displayed as e.g., RGBA(255,255,255,255)"), whatever the panel's labels
-    ///     are: the labels name the rows, not the channels. Near miss: the earlier "R 70, G 52, B 137, A 0", whose
-    ///     channel letters came from the labels and became "Red 70, Green 52, ..." with longer ones.
+    ///     A color is written "RGB(r,g,b) #RRGGBB" whatever the panel's labels are: the labels name the rows, not the
+    ///     channels. Near miss: the earlier "R 70, G 52, B 137, A 0", whose channel letters came from the labels and
+    ///     became "Red 70, Green 52, ..." with longer ones.
     /// </summary>
     [Fact]
-    public void A_color_is_written_in_rgba_notation_whatever_the_labels()
+    public void A_color_is_written_in_one_notation_whatever_the_labels()
     {
         byte[] stored = [10, 20, 30, 40, 50, 60, 70, 80, 90, 100, 110, 2, 1, 2, 3];
         var data = MiscEnvironmentHandler.ReadWeatherData(stored, BethesdaGame.Oblivion);
@@ -112,23 +116,25 @@ public sealed class WeatherSwatchAlignmentTests
         var dataRow = WeatherStructRows.Row("Data", "General", data, LongLabel, null);
 
         Assert.NotNull(item);
-        Assert.Equal("RGBA(70,52,137,0)", item.SubItems![0].Value);
-        Assert.All(item.SubItems!, line => Assert.Equal(WidestRgba, line.WidestValue));
+        Assert.Equal("RGB(70,52,137) #463489", item.SubItems![0].Value);
+        Assert.All(item.SubItems!, line => Assert.Equal(WidestColor, line.WidestValue));
         Assert.NotNull(dataRow);
         var lightning = Assert.Single(dataRow.SubItems!, line => line.WidestValue is not null);
-        Assert.Equal("RGB(1,2,3)", lightning.Value);
-        Assert.Equal(WidestRgb, lightning.WidestValue);
+        Assert.Equal("RGB(1,2,3) #010203", lightning.Value);
+        Assert.Equal(WidestColor, lightning.WidestValue);
     }
 
     /// <summary>
-    ///     No byte's text is wider than 255's in the panel's faces: for every value 0 to 255 in every channel, each
-    ///     line's value is the widest value's shape (the same notation and separators) and its digits are no wider.
-    ///     Near miss: a widest value written with the most digits but with 1s ("RGBA(111,...") is narrower than a value
-    ///     such as 200's in Segoe UI Variable, whose 1 is narrow; in Segoe UI it would pass, so the measured faces
-    ///     matter.
+    ///     No color's text is wider than the widest value in the panel's faces: for every value 0 to 255 in every
+    ///     channel (a channel's decimal and hex digits depend on that channel alone), each line's value is the widest
+    ///     value's shape (the same notation and separators) and its digits are no wider. Near misses: 255's own hex,
+    ///     "#FFFFFF", is narrower than "#DDDDDD" in both faces (F is the narrowest of A to F), as is "#AAAAAA" (A is
+    ///     the next widest); and a widest value written with the most decimal digits but with 1s ("RGB(111,...") is
+    ///     narrower than one such as 200's in Segoe UI Variable, whose 1 is narrow; in Segoe UI it would pass, so the
+    ///     measured faces matter.
     /// </summary>
     [Fact]
-    public void No_byte_is_wider_than_255_in_the_panels_faces()
+    public void No_color_is_wider_than_the_widest_value_in_the_panels_faces()
     {
         for (var value = 0; value <= byte.MaxValue; value++)
         {
@@ -139,19 +145,26 @@ public sealed class WeatherSwatchAlignmentTests
             Assert.NotNull(item);
             foreach (var line in item.SubItems!)
             {
-                Assert.Equal(line.WidestValue, EveryNumberAt255(line.Value));
-                Assert.True(DigitWidth(line.Value, SegoeUiVariableDigits) <=
-                    DigitWidth(line.WidestValue!, SegoeUiVariableDigits), line.Value);
-                Assert.True(DigitWidth(line.Value, SegoeUiDigits) <= DigitWidth(line.WidestValue!, SegoeUiDigits),
+                Assert.Equal(line.WidestValue, AtWidest(line.Value));
+                Assert.True(NumberWidth(line.Value, SegoeUiVariableAdvances) <=
+                    NumberWidth(line.WidestValue!, SegoeUiVariableAdvances), line.Value);
+                Assert.True(NumberWidth(line.Value, SegoeUiAdvances) <= NumberWidth(line.WidestValue!, SegoeUiAdvances),
                     line.Value);
             }
         }
 
-        const string ones = "RGBA(111,111,111,111)";
-        const string twoHundreds = "RGBA(200,200,200,200)";
-        Assert.True(DigitWidth(ones, SegoeUiVariableDigits) < DigitWidth(twoHundreds, SegoeUiVariableDigits));
-        Assert.Equal(DigitWidth(ones, SegoeUiDigits), DigitWidth(twoHundreds, SegoeUiDigits));
-        Assert.Equal(DigitWidth(WidestRgba, SegoeUiVariableDigits), DigitWidth(twoHundreds, SegoeUiVariableDigits));
+        foreach (var advances in new[] { SegoeUiVariableAdvances, SegoeUiAdvances })
+        {
+            Assert.True(NumberWidth("RGB(255,255,255) #FFFFFF", advances) < NumberWidth(WidestColor, advances));
+            Assert.True(NumberWidth("RGB(255,255,255) #AAAAAA", advances) < NumberWidth(WidestColor, advances));
+        }
+
+        const string ones = "RGB(111,111,111) #DDDDDD";
+        const string twoHundreds = "RGB(200,200,200) #DDDDDD";
+        Assert.True(NumberWidth(ones, SegoeUiVariableAdvances) < NumberWidth(twoHundreds, SegoeUiVariableAdvances));
+        Assert.Equal(NumberWidth(ones, SegoeUiAdvances), NumberWidth(twoHundreds, SegoeUiAdvances));
+        Assert.Equal(NumberWidth(WidestColor, SegoeUiVariableAdvances),
+            NumberWidth(twoHundreds, SegoeUiVariableAdvances));
     }
 
     /// <summary>The panel's copy of a row (PanelRowRules) keeps the widest value; a new entry has none.</summary>
@@ -161,12 +174,12 @@ public sealed class WeatherSwatchAlignmentTests
         var source = new EsmPropertyEntry
         {
             Name = "Day",
-            Value = "RGBA(1,2,3,0)",
+            Value = "RGB(1,2,3) #010203",
             Swatch = new RgbSwatch(1, 2, 3),
-            WidestValue = WidestRgba
+            WidestValue = WidestColor
         };
 
-        Assert.Equal(WidestRgba, new EsmPropertyEntry(source).WidestValue);
+        Assert.Equal(WidestColor, new EsmPropertyEntry(source).WidestValue);
         Assert.Null(new EsmPropertyEntry(new EsmPropertyEntry()).WidestValue);
     }
 
@@ -184,29 +197,37 @@ public sealed class WeatherSwatchAlignmentTests
         };
     }
 
-    // The text with every run of digits written 255.
-    private static string EveryNumberAt255(string text)
+    // The color text at its widest: every run of decimal digits before the " #" written 255, every hex digit after it
+    // written D.
+    private static string AtWidest(string text)
     {
+        var hash = text.IndexOf(" #", StringComparison.Ordinal);
+        Assert.True(hash > 0, text);
         var result = new StringBuilder(text.Length);
-        for (var index = 0; index < text.Length; index++)
+        for (var index = 0; index < hash; index++)
         {
             if (!char.IsAsciiDigit(text[index]))
             {
                 result.Append(text[index]);
             }
-            else if (index == 0 || !char.IsAsciiDigit(text[index - 1]))
+            else if (!char.IsAsciiDigit(text[index - 1]))
             {
                 result.Append("255");
             }
         }
 
+        result.Append(" #");
+        result.Append('D', text.Length - hash - 2);
         return result.ToString();
     }
 
-    // The advance widths of the text's digits in a face: two texts of the same shape (the same characters between
-    // their numbers) differ in width only by these.
-    private static int DigitWidth(string text, int[] digits)
+    // The advance widths of the text's numbers in a face: the decimal digits before the " #" and the hex digits after
+    // it. Two texts of the same shape (the same characters between their numbers) differ in width only by these.
+    private static int NumberWidth(string text, int[] advances)
     {
-        return text.Where(char.IsAsciiDigit).Sum(digit => digits[digit - '0']);
+        var hash = text.IndexOf(" #", StringComparison.Ordinal);
+        var decimals = text[..hash].Where(char.IsAsciiDigit).Sum(digit => advances[digit - '0']);
+        var hex = text[(hash + 2)..].Sum(digit => advances[char.IsAsciiDigit(digit) ? digit - '0' : digit - 'A' + 10]);
+        return decimals + hex;
     }
 }
