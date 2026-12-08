@@ -28,7 +28,8 @@ internal enum DialogueVoiceSource
 ///     2026-12-07), and Morrowind still did.
 /// </summary>
 /// <param name="PluginLookup">
-///     The Original plugin and Voice type inputs, Find audio, the matching voice sources and Inspect LIP.
+///     The Plugins list (the load order's plugins, each with a check box), Find audio and the matching voice sources.
+///     The voice type comes from the speaker, so there is no voice type input (owner, 2026-12-08).
 /// </param>
 /// <param name="SpeakerChoice">The Speaker preview list.</param>
 /// <param name="SpeechStatus">The speech status line, from the start (a route may still show it for a failure).</param>

@@ -16,7 +16,7 @@ internal sealed record DialogueActorPreview(BethesdaViewerScene Scene, ActorSpee
 {
     internal static DialogueActorPreview Prepare(NpcBrowserService service, LoadOrderSelectionView selection,
         AssetSourcePlan? meshPlan, uint speaker, long epoch, LipTimeline? timeline, uint? responseIdle,
-        FnvSpeechHeadSettings? settings, int updatesPerSecond, string? facialIssue, CancellationToken token)
+        int updatesPerSecond, string? facialIssue, CancellationToken token)
     {
         var fallout = selection.Records.Game is BethesdaGame.Fallout3 or BethesdaGame.FalloutNewVegas;
         ActorSpeechScenePreparation? face = null;
@@ -29,8 +29,8 @@ internal sealed record DialogueActorPreview(BethesdaViewerScene Scene, ActorSpee
                     cancellationToken: token, selectedSources: selection)
                     ?? throw new InvalidDataException(Strings.Get("DialogueSpeech_NoActorSource"));
                 if (selection.Records.Game == BethesdaGame.Skyrim) face.ValidateOriginalSkyrimTimeline(timeline, token);
-                playback = ActorSpeechPlayback.Prepare(epoch, selection, timeline, face, updatesPerSecond, token,
-                    headSettings: settings);
+                // Fallout 3 and New Vegas head motion keeps the original game's default settings.
+                playback = ActorSpeechPlayback.Prepare(epoch, selection, timeline, face, updatesPerSecond, token);
             }
             catch (Exception failure) when (fallout && IsFacialDataFailure(failure))
             {

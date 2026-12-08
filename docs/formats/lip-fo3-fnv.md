@@ -8,13 +8,11 @@ command prints a short text report. `--samples` also implies JSON output.
 Malformed or unsupported inputs return a nonzero exit code and a diagnostic on
 stderr. The inspector never writes a game file.
 
-In the Windows dialogue audio pane, select an original voice source and choose
-**Inspect LIP**. The dialog reports missing or ambiguous companions explicitly.
-For a unique readable companion it shows source provenance, metadata and a
-frame selector with the thirty-three stored weights. Reads retain the Explore
-snapshot and compare the returned path, source and size with the catalog;
-replacing the source closes the dialog. Only one frame's UI rows are created,
-so long files do not produce a control for every sample.
+The Windows dialogue audio pane no longer has an **Inspect LIP** button (owner,
+2026-12-08); `lip inspect` is the route to the stored weights. The pane still
+reads a unique LIP companion to drive the speaker preview. That read retains the
+Explore snapshot and compares the returned path, source and size with the
+catalog before decoding.
 
 Inspection produces a source-weight timeline. It retains signed values and
 values above one, and gives each row a time relative to the first sample at

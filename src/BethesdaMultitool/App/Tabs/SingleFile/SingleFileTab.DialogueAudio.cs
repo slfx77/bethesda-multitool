@@ -1,6 +1,5 @@
 using BethesdaMultitool.Core.Analysis;
 using BethesdaMultitool.Core.Formats.Esm.Models.Records.Quest;
-using BethesdaMultitool.Core.Games;
 using BethesdaMultitool.Core.Semantic.LoadOrder;
 using BethesdaMultitool.Localization;
 using Microsoft.UI.Xaml;
@@ -116,14 +115,15 @@ public sealed partial class SingleFileTab
 
         var number = DialoguePartNumber(info, index);
         var records = _session.EffectiveRecords;
-        // Fallout INFO speaker hints can describe an optional condition. Resolve the actual voice
-        // candidate first; its compatible actors are selected afterward from the effective INFO.
-        var voiceId = records?.Game == BethesdaGame.Skyrim
-            ? info.SpeakerVoiceTypeFormId ?? records.Npcs.FirstOrDefault(npc => npc.FormId == info.SpeakerFormId)?.VoiceType
-            : null;
-        var voice = voiceId is { } id
-            ? records?.VoiceTypes.FirstOrDefault(item => item.FormId == id)?.EditorId : null;
-        var origin = LoadOrderAudioOrigin.Resolve(info, _session.LoadOrder.SelectedView?.Index,
+        // The panel takes the voice types from the INFO's speaker (DialogueVoiceTypes) and offers the load order's
+        // plugins as check boxes; nothing is typed (owner, 2026-12-08). Fallout INFO speaker hints can describe an
+        // optional condition, so the voice files are found first and compatible actors chosen afterward.
+        var view = _session.LoadOrder.SelectedView;
+        IReadOnlyList<string> plugins = view is not null
+            ? view.Order.Entries.Select(entry => entry.Name).ToArray()
+            : new[] { _session.FilePath }.Concat(_session.LoadOrder.Entries.Select(entry => entry.FilePath))
+                .Where(path => !string.IsNullOrEmpty(path)).Select(path => Path.GetFileName(path!)).ToArray();
+        var origin = LoadOrderAudioOrigin.Resolve(info, view?.Index,
             _session.FilePath, _session.IsEsmFile);
         AnalysisResult? mountedAnalysis;
         if (string.Equals(origin.RecordPath, _session.FilePath, StringComparison.OrdinalIgnoreCase))
@@ -137,7 +137,7 @@ public sealed partial class SingleFileTab
         }
         // Oblivion has no selection view; its speaker preview reads the opened plugin's records and actors.
         await DialogueAudioPanel.ShowResponseAsync(origin.InfoFormId, number,
-            origin.RecordPath, origin.UsePluginHeader, voice, _session.LoadOrder.SelectedView,
+            origin.RecordPath, origin.UsePluginHeader, plugins, records, view,
             _session.FilePath, _session.NpcBsaDirectory, info.SpeakerFormId, info,
             DialogueOblivionSpeechSource.FromSession(_session, _mountedPlugin), info.Responses[index].SpeakerAnimationFormId,
             mountedAnalysis);

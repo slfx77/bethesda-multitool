@@ -41,7 +41,7 @@ public sealed class DialogueAudioHeightSourceContractTests
     ///     The classic expander takes its top anchor before loading and releases it on every response reset, and each
     ///     route names its voice source, so the fields shown are those of Core's table (DialogueAudioFieldsTests) and
     ///     no route hides or empties a field by itself. Near miss: the Morrowind route left on the plugin layout, with
-    ///     an empty Original plugin and Voice type.
+    ///     an empty Original plugin and Voice type (both replaced by the Plugins list on 2026-12-08).
     /// </summary>
     [Fact]
     public void TheClassicAnchorFollowsTheSelectedLine()
@@ -62,8 +62,8 @@ public sealed class DialogueAudioHeightSourceContractTests
         SourceContract.AssertOrderIgnoringWhitespace(mode, "var fields = Core.Ui.DialogueAudioFields.For(source);",
             "if (fields.AnchoredTop)", "_expander.VerticalAlignment = VerticalAlignment.Top;",
             "else", "_expander.ClearValue(FrameworkElement.VerticalAlignmentProperty);",
-            "var pluginLookup = ShownWhen(fields.PluginLookup);", "_plugin.Visibility = pluginLookup;",
-            "_voice.Visibility = pluginLookup;", "_speakers.Visibility = ShownWhen(fields.SpeakerChoice);");
+            "var pluginLookup = ShownWhen(fields.PluginLookup);", "_plugins.View.Visibility = pluginLookup;",
+            "_resolve.Visibility = pluginLookup;", "_speakers.Visibility = ShownWhen(fields.SpeakerChoice);");
         Assert.DoesNotContain("BethesdaGame.", mode, StringComparison.Ordinal);
     }
 

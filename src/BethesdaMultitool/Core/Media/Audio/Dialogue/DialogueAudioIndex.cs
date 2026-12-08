@@ -10,7 +10,18 @@ public sealed class DialogueAudioIndex
     private readonly Dictionary<string, List<DialogueAudioCandidate>> _entries;
 
     /// <summary>Retains a completed immutable catalog index without owning the source filesystem.</summary>
-    private DialogueAudioIndex(Dictionary<string, List<DialogueAudioCandidate>> entries) => _entries = entries;
+    private DialogueAudioIndex(Dictionary<string, List<DialogueAudioCandidate>> entries)
+    {
+        _entries = entries;
+        Plugins = entries.Values.SelectMany(values => values).Select(candidate => candidate.Plugin)
+            .Distinct(StringComparer.OrdinalIgnoreCase).Order(StringComparer.OrdinalIgnoreCase).ToArray();
+    }
+
+    /// <summary>
+    ///     The plugin folders that hold a voice file, each once (case ignored), in name order: the Dialogue audio
+    ///     box's Plugins list when neither a load order nor the line's header names a plugin (a capture).
+    /// </summary>
+    public IReadOnlyList<string> Plugins { get; }
 
     public IEnumerable<DialogueAudioCandidate> Entries => _entries.Values.SelectMany(values => values)
         .OrderBy(entry => entry.Audio.Path, StringComparer.OrdinalIgnoreCase)
