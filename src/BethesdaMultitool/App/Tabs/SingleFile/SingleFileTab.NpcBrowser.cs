@@ -923,8 +923,13 @@ public sealed partial class SingleFileTab
         var publishedScene = false;
 
         NpcSceneViewer.EmptySceneMessage = Strings.Get("Viewer_LoadingModel");
-        NpcModelLoadingRing.IsActive = true;
-        NpcModelLoadingRing.Visibility = Visibility.Visible;
+        // The reload that adds the idle animation and the animation list runs over the actor already drawn: it leaves
+        // the ring off, which turned on again over a finished actor (owner question, December 7).
+        if (!prepareIdleCatalog)
+        {
+            NpcModelLoadingRing.IsActive = true;
+            NpcModelLoadingRing.Visibility = Visibility.Visible;
+        }
 
         try
         {
