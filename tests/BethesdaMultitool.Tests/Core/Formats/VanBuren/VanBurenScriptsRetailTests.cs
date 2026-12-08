@@ -167,6 +167,13 @@ public sealed class VanBurenScriptsRetailTests
         Assert.Equal("Frank", Speaker(view, "00 Frank"));
         Assert.Equal(33, view.Conversations.Count(conversation => conversation.Templates.Count == 0));
 
+        // Speakers show without resource.rht's stored number (review update 141): 04 Marie reads Marie, and no shown
+        // speaker starts with a digit, so none of the 34 numbered names collides once the number is dropped.
+        Assert.Equal("Marie", Speaker(view, "04 Marie"));
+        Assert.DoesNotContain(view.Conversations,
+            conversation => view.Names.GetDisplayName(conversation.SpeakerFormId) is { Length: > 0 } shown &&
+                            char.IsAsciiDigit(shown[0]));
+
         var armstrong = Start(view, "00 Corporal Armstrong");
         Assert.Equal(2, armstrong.Count);
         Assert.StartsWith("Leads to N2: ", armstrong[0].Info.Classic!.Note(strings), StringComparison.Ordinal);

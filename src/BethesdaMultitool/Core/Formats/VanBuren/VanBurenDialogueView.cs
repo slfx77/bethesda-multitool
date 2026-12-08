@@ -480,6 +480,8 @@ internal sealed class VanBurenDialogueView : IClassicDialogueView
                 OrphanTopics = []
             };
             var counts = new VanBurenDialogueCounts(_conversations.Count, _nodes, _lines, _replies.Count, _rows);
+            VanBurenSpeakerNames.DropStoredNumbers(
+                _conversations.Select(static conversation => conversation.SpeakerFormId), _displayNames);
             return new VanBurenDialogueView(tree, _replies, new FormIdResolver(_editorIds, _displayNames),
                 _conversations, counts);
         }
