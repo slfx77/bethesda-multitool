@@ -85,7 +85,13 @@ public sealed class OblivionWaterDisplacementSourceContractTests
         var shader = SourceContract.ReadShaderSource("water_oblivion.frag.hlsl");
         var composition = SourceContract.Extract(shader,
             "pert.xy *= oblivionDistanceAtten;", "float ndotv =");
-        SourceContract.AssertOrder(composition,
+        // WATER011/014 normalize and return inside the lava branch. WATER007 takes every other
+        // statement in this interval and normalizes the combined normal once, after displacement.
+        var lava = SourceContract.Extract(composition, "    if (lava)\n", "\n    }");
+        Assert.Contains("return float4(lavaColor,", lava, StringComparison.Ordinal);
+        var water = composition.Replace(lava, string.Empty, StringComparison.Ordinal);
+        SourceContract.AssertOrder(water,
+            "pert.xy *= oblivionDistanceAtten;",
             "uint displacementIndex = uOblivionDisplacement.x;",
             "float displacementRadius = asfloat(uOblivionDisplacement.y);",
             "float displacementAmount = asfloat(uOblivionDisplacement.z);",
@@ -98,8 +104,8 @@ public sealed class OblivionWaterDisplacementSourceContractTests
             ".Sample(gOblivionWaterSampler, displacementUv).xyz * 2.0 - 1.0",
             "pert = lerp(pert, displacementNormal, displacementWeight);",
             "float3 N = normalize(pert);");
-        Assert.Contains("saturate(max(\n            0.1,", composition, StringComparison.Ordinal);
-        Assert.Equal(1, SourceContract.CountOccurrences(composition, "normalize("));
+        Assert.Contains("saturate(max(\n            0.1,", water, StringComparison.Ordinal);
+        Assert.Equal(1, SourceContract.CountOccurrences(water, "normalize("));
     }
 
     [Fact]

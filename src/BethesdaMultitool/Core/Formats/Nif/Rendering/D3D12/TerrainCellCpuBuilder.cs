@@ -1,4 +1,3 @@
-#if WINDOWS_GUI
 using System.Numerics;
 using BethesdaMultitool.Core.Formats.Esm.Models.Records.World;
 using BethesdaMultitool.Core.Formats.Esm.Models.World;
@@ -11,7 +10,7 @@ using BethesdaMultitool.Core.WorldData;
 namespace BethesdaMultitool.Core.Formats.Nif.Rendering.D3D12;
 
 /// <summary>
-///     Off-render-thread CPU build for <see cref="TerrainRenderer12" />: turns a
+///     Off-render-thread CPU build for <c>TerrainRenderer12</c>: turns a
 ///     <see cref="CellRecord" />'s heightmap + neighbor-aware LAND texture layers into the
 ///     vertices, blend weights, and resolved texture set a cell needs. Holds no GPU state — pure
 ///     data in/out — so concurrent background build tasks run it safely (each call allocates its own
@@ -83,6 +82,13 @@ internal static class TerrainCellCpuBuilder
         int gridSize,
         TerrainTriangleTopology topology)
     {
+        if (FalloutLandQuadrantMesh.Applies(gridSize, topology))
+        {
+            var weights = new FalloutLandQuadrantWeights();
+            weights.Build(cell.LandVisualData?.TextureLayers ?? []);
+            return CellTerrainTextureSet.FromFalloutQuadrants(weights);
+        }
+
         // Morrowind: every 512-unit texture square is its own mesh with one base and at most one partner texture,
         // blended toward its north, west and north-west neighbours (MorrowindLandTexturing, read from Morrowind.exe).
         // Only a 65-grid cell has the 16 x 16 squares VTEX names; any other grid under this topology is untextured.
@@ -196,7 +202,7 @@ internal static class TerrainCellCpuBuilder
         var stride = quads * TerrainBlendWeightPacking.SlotsPerQuad;
         if (set.InMeshVertexOrder)
         {
-            // Morrowind's square meshes: the set is already in the mesh's vertex order.
+            // Square and quadrant vertices already follow the mesh's vertex order.
             var count = Math.Min(set.CellVertexCount, stride == 0 ? 0 : dest.Length / stride);
             for (var vertex = 0; vertex < count; vertex++)
             {
@@ -231,4 +237,3 @@ internal static class TerrainCellCpuBuilder
         }
     }
 }
-#endif

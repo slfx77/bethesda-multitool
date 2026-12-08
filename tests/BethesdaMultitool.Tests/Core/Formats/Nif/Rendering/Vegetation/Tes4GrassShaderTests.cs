@@ -84,7 +84,8 @@ public sealed class Tes4GrassShaderTests
         // GRASS2020's `mul r2.xyz, r0.w, v1`: the per-instance dimmer frac(W) scales the vertex color. Near misses:
         // renormalizing (1.0 on flat ground) and dropping the dimmer.
         var source = VertexShader();
-        Assert.Contains("return vertexRgb * dimmer * ndotl * uSunColorLighting.rgb;", source, StringComparison.Ordinal);
+        Assert.Contains("float grassScale = uGrassSunColorScale.w > 0.0 ? uGrassSunColorScale.w : 1.0;", source, StringComparison.Ordinal);
+        Assert.Contains("return vertexRgb * dimmer * ndotl * uSunColorLighting.rgb * grassScale;", source, StringComparison.Ordinal);
         Assert.Contains("EvaluateTes4GrassDiffuse(input.aVertexColor.rgb, placementNormal, payload.w)", source,
             StringComparison.Ordinal);
         Assert.DoesNotContain("rsqrt", source, StringComparison.Ordinal);

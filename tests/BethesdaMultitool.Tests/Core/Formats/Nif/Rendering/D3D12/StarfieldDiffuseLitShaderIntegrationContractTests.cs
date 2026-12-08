@@ -163,8 +163,8 @@ public sealed class StarfieldDiffuseLitShaderIntegrationContractTests
             "if (starfieldLayerStack)",
             "albedo = stack.albedo;",
             "float3 lit = albedo * shade;",
-            "lit = min(lit, 1.0);",
             "ApplyFog(lit, input.vWorldPos, 0.0)");
+        Assert.DoesNotContain("min(lit, 1.0)", branch, StringComparison.Ordinal);
         Assert.Equal(3, SourceContract.CountOccurrences(branch, ".Sample("));
         // The stack's sampling lives in the include: the branch calls it once and never rescales its merged normal
         // (each layer's intensity is already in it), so today's HasBump scale stays the only one.

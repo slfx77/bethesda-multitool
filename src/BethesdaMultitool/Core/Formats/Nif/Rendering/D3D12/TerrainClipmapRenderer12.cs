@@ -74,10 +74,6 @@ internal sealed class TerrainClipmapRenderer12 : IDisposable
 
     private const uint DrawBlockBytes = TerrainPipelineFactory12.ClipmapDrawConstantsBytes; // b1, 1,392 bytes
 
-    // Terrain diffuse repeats per exterior cell: TerrainRenderer12's DiffuseTileRepeatsPerCell, so the grids tile
-    // their land textures as the near ground does.
-    private const float DiffuseTileRepeatsPerCell = 8f;
-
     private const int LevelCount = TerrainClipmapLayout.LevelCount;
 
     private const int GameWidth = TerrainClipmapFrame.GameLevel0Width;
@@ -872,15 +868,7 @@ internal sealed class TerrainClipmapRenderer12 : IDisposable
         _retiredResources!.Dispose();
     }
 
-    /// <summary>Texture-space scale for the active game's cell size, as the near terrain computes it.</summary>
-    private float DiffuseUvScale
-    {
-        get
-        {
-            var cellSize = _textureResolver.CellWorldSize;
-            return cellSize > 0f ? DiffuseTileRepeatsPerCell / cellSize : TerrainRenderer12.DefaultDiffuseUvScale;
-        }
-    }
+    private float DiffuseUvScale => _textureResolver.DiffuseUvScale;
 
     private static bool IsUsableAspect(float aspect) => float.IsFinite(aspect) && aspect > 0f;
 

@@ -678,8 +678,9 @@ internal sealed class WaterRenderer12 : Abstractions.IWaterRenderer,
     }
 
     /// <summary>
-    ///     The mirror plane for the water-reflection pass: the exact surface height with the
-    ///     LARGEST visible-cell coverage inside the cylinder (dominant plane), tie-broken toward
+    ///     TES4 first uses the exterior wet cell containing the viewer or a wet neighbor within
+    ///     the stock near-water radius. When that query misses, the preview falls back to the
+    ///     exact height with largest visible-cell coverage inside the cylinder, tie-broken toward
     ///     the surface nearest below the camera. False — callers keep sky-only reflection content —
     ///     when no cell water is visible or the camera is at/under every candidate surface (a
     ///     submerged camera has no above-water mirror). Exact float equality groups cells of one
@@ -695,6 +696,14 @@ internal sealed class WaterRenderer12 : Abstractions.IWaterRenderer,
         {
             height = sea.Height < cameraZ ? sea.Height : 0f;
             return sea.Height < cameraZ;
+        }
+
+        if (_game == BethesdaGame.Oblivion && _waterGridCellSize == WorldGridConstants.CellSize &&
+            OblivionReflectionWaterPlane.TryGetNearCellHeight(_waterHeightByGrid, cylinder.Position, out var nearHeight))
+        {
+            // Plan the viewer's above-water mirror only after selecting the native wet cell.
+            height = nearHeight < cameraZ ? nearHeight : 0f;
+            return nearHeight < cameraZ;
         }
 
         var radiusCells = cylinder.Radius / _waterGridCellSize;
@@ -2426,11 +2435,10 @@ internal sealed class WaterRenderer12 : Abstractions.IWaterRenderer,
                 LastStats.WaterTechnique +=
                     $"+FnvWater003RtFree-scene-depth-{depthRoute}-placed-nif";
             }
-            // Retail WATER001 samples a selectively populated refraction target. This bounded route
-            // uses the opaque main-scene snapshot and main depth, so expose that approximation even
-            // when every eligibility gate succeeds.
+            // PC WATER001 copies world color to s1. The viewer reconstructs its separate s4
+            // depth resource from main depth, including when every WATER001 eligibility gate succeeds.
             LastStats.WaterTelemetryUnavailableReason =
-                "selective-content-mask-approximated-by-main-depth";
+                "selective-depth-map-approximated-by-main-depth";
         }
         else if (useSkyrimOpaqueSceneSnapshot)
         {
@@ -3147,7 +3155,7 @@ internal sealed class WaterRenderer12 : Abstractions.IWaterRenderer,
                     $"+FnvWater003RtFree-scene-depth-{depthRoute}-placed-nif";
             }
             LastStats.WaterTelemetryUnavailableReason =
-                "selective-content-mask-approximated-by-main-depth";
+                "selective-depth-map-approximated-by-main-depth";
         }
         else
         {
@@ -3707,14 +3715,9 @@ internal sealed class WaterRenderer12 : Abstractions.IWaterRenderer,
         started == 0 ? 0 : Stopwatch.GetElapsedTime(started).TotalMilliseconds;
 
     /// <summary>
-    ///     TES4 surface-animation tile. The machine-bound near-field permutation WATER007 samples
-    ///     the NormalMap at <c>t7.zw = (worldXY + QPosAdjust) · (3/4096)</c> — a 4096/3 ≈ 1365.33
-    ///     world-unit tile hard-wired in the water VS (oblivion_water_shaders asm, regenerated
-    ///     2026-08-08; the 2026-08-08 adversarial review explicitly inverted the earlier
-    ///     "do not use 1365.33" note for this variant). The ini's <c>fSurfaceTileSize = 2048</c>
-    ///     feeds the mesh UV (t6), which WATER007 gives to the DisplacementMap — a sim input the
-    ///     viewer reproduces for no game. Oblivion authors no per-WATR NormalsUVScale (the parsed
-    ///     value is FNV's default 1000); other variants keep the authored/parsed scale.
+    ///     TES4 exterior WATER000/003 mesh UV period with the shipped [Water] settings.
+    ///     Oblivion.exe 0x49DFFB–0x49E07F passes a 4096-unit plane and three UV repeats to
+    ///     the mesh builder. WATER007 uses a separate literal for its world-coordinate interpolant.
     /// </summary>
     private float ResolveSurfaceUvScale(WaterSurfaceParams surface) =>
         _waterProfile.ShaderVariant == WaterShaderVariant.OblivionWater000

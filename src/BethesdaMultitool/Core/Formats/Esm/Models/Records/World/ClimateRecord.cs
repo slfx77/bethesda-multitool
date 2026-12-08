@@ -72,4 +72,7 @@ public sealed record ClimateTimingData(
     ///     six. Keeping this bit avoids inventing a byte when a parsed record is emitted again.
     /// </summary>
     public bool HasMoonPhaseLength { get; init; } = true;
+
+    /// <summary>Exact TES3 INI hours on its synthetic climate. The other games use TNAM bytes.</summary>
+    public MorrowindWeatherWindow? MorrowindDaylight { get; init; }
 }

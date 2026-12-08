@@ -612,7 +612,7 @@ public sealed partial class WorldView3DControl
         if (published.HudReady)
         {
             UpdateHud(published.HudVisibleCells, published.HudTotalCells, published.HudVisibleWater,
-                published.HudVisibleReferences, published.HudVisibleNavMesh);
+                published.HudVisibleReferences, published.HudVisibleNavMesh, published.SkyPreviewLabel);
         }
 
         if (published.PacingMilliseconds is { } pacingMilliseconds)
@@ -1578,7 +1578,7 @@ public sealed partial class WorldView3DControl
                     // The cloud scroll integrates once per Render call. This is the frame's SECOND
                     // sky draw, so it must not advance it again — that would drift the clouds at 2x
                     // and put the reflected clouds somewhere the sky's clouds are not.
-                    advanceCloudScroll: false);
+                    advanceCloudScroll: false, waterReflection: true);
                 // Bind only when THIS frame's copy actually recorded: a failed prepare would
                 // otherwise hand water a stale (or never-written) image.
                 waterReflectionBound = reflectionTarget.TryPrepareWaterOpaqueSnapshot(cmd);
@@ -1768,7 +1768,7 @@ public sealed partial class WorldView3DControl
                 // Z flip is the same reflection as the water plane's — directions are unaffected
                 // by the translation difference. Cloud scroll must not advance twice per frame.
                 RenderSky(Matrix4x4.CreateScale(1f, 1f, -1f) * viewProjSky, Vector3.Zero, inputs.World,
-                    skyColorTransform: sceneSkyTransform, advanceCloudScroll: false);
+                    skyColorTransform: sceneSkyTransform, advanceCloudScroll: false, waterReflection: true);
                 if (clipmapDrawn)
                 {
                     _terrainClipmap!.RenderMirror(mirrorViewProjScene, sceneRenderOrigin, _camera, mirrorPlaneHeight,
@@ -2310,6 +2310,8 @@ public sealed partial class WorldView3DControl
         result = result with
         {
             HudReady = true,
+            SkyPreviewLabel = StarfieldEnvironmentRenderingApproximation.SkyPreviewLabel(
+                inputs.Game, inputs.ShowSky && inputs.World.Sky.RendersExteriorSky),
             HudVisibleCells = visible,
             HudTotalCells = totalCells,
             HudVisibleWater = visibleWater,

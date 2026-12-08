@@ -224,9 +224,9 @@ public sealed partial class LightingControlsPanel : UserControl
     ///     Populates the weather dropdown with a "(Climate default)" entry followed by every weather,
     ///     and selects the climate-default entry. Suppresses the change event during population.
     /// </summary>
-    public void SetWeathers(IReadOnlyList<WeatherRecord> weathers)
+    public void SetWeathers(IReadOnlyList<WeatherRecord> weathers, string defaultLabel = "(Climate default)")
     {
-        var items = new List<WeatherDropdownItem> { new("(Climate default)", null, true) };
+        var items = new List<WeatherDropdownItem> { new(defaultLabel, null, true) };
         foreach (var w in weathers)
         {
             items.Add(new WeatherDropdownItem(WeatherLabel(w), w, false));

@@ -11,6 +11,26 @@ namespace BethesdaMultitool.Tests.Core.Formats.Esm.Tes3;
 /// </summary>
 public sealed class MorrowindWeatherIniTests
 {
+    [Theory]
+    [InlineData("[Moons]\nMasser Size=94\nSecunda Size=40", 94f, 40f)]
+    [InlineData("[moons]\nmasser size=47.5\nsecunda size=30.25", 47.5f, 30.25f)]
+    [InlineData("[Moons]\nMasser Size=100 trailing", 100f, 50f)]
+    [InlineData("[Moons]\nSecunda Size=bad", 150f, 0f)]
+    [InlineData(null, 150f, 50f)]
+    public void MoonSizesReadBothFloatingPointIniValues(string? ini, float masser, float secunda)
+    {
+        Assert.Equal((masser, secunda), MorrowindMoonIni.Read(ini));
+    }
+
+    [Fact]
+    public void CloudMaximumReadsTheIncomingWeatherProfileAndDefaultsToOne()
+    {
+        var (weathers, _) = MorrowindWeatherIni.SynthesizeFromIniText(
+            "[Weather Clear]\nCloud Texture=clear.tga\n[Weather Rain]\nClouds Maximum Percent=.66\nCloud Texture=rain.tga");
+        Assert.Equal(1f, weathers.Single(weather => weather.EditorId == "Clear").MorrowindCloudMaximumPercent);
+        Assert.Equal(0.66f, weathers.Single(weather => weather.EditorId == "Rain").MorrowindCloudMaximumPercent);
+    }
+
     private const string SampleIni = """
                                      [Weather]
                                      Sunrise Time=6
@@ -75,9 +95,9 @@ public sealed class MorrowindWeatherIniTests
 
         Assert.Equal(new WeatherRgba(137, 140, 160, 255), clear.Colors[(int)WeatherColorType.Ambient].Day);
         Assert.Equal(new WeatherRgba(255, 252, 238, 255), clear.Colors[(int)WeatherColorType.Sunlight].Day);
-        // Sun DISC overrides only its sunset band.
+        // The billboard starts white independently of the directional sunlight.
         Assert.Equal(new WeatherRgba(255, 189, 157, 255), clear.Colors[(int)WeatherColorType.Sun].Sunset);
-        Assert.Equal(new WeatherRgba(255, 252, 238, 255), clear.Colors[(int)WeatherColorType.Sun].Day);
+        Assert.Equal(new WeatherRgba(255, 255, 255, 255), clear.Colors[(int)WeatherColorType.Sun].Day);
 
         Assert.Equal(@"textures\Tx_Sky_Clear.tga", clear.CloudLayerTextures.Single());
         Assert.Equal((byte)25, clear.Data!.WindSpeed); // 0.1 × 255
@@ -89,17 +109,36 @@ public sealed class MorrowindWeatherIniTests
     {
         var (weathers, _) = MorrowindWeatherIni.SynthesizeFromIniText(SampleIni);
 
-        // Clear: depth .69 → near = 31% of the fog horizon; far = the horizon (the vanilla
-        // 7168-unit draw distance scaled to the viewer's scene scale — density ratio preserved).
+        // Viewer planes are 16 and 98304. The native default-multiplier range uses their difference.
         var clear = weathers.Single(w => w.EditorId == "Clear").FogDistances;
         Assert.Equal(6, clear.Count);
-        Assert.Equal((1f - 0.69f) * 98304f, clear[0], 1f);
+        Assert.Equal(30485.28f, clear[0], 0.02f);
         Assert.Equal(98304f, clear[1]);
 
-        // Ashstorm: depth 1.1/1.2 (denser than full) → near clamps to 0 (fog from the camera).
+        // Both dense endpoints start behind the eye; these distinct depths produce distinct fog.
         var ash = weathers.Single(w => w.EditorId == "Ashstorm").FogDistances;
-        Assert.Equal(0f, ash[0]);
-        Assert.Equal(0f, ash[2]);
+        Assert.Equal(-9812.80f, ash[0], 0.02f);
+        Assert.Equal(-19641.60f, ash[2], 0.02f);
+    }
+
+    [Theory]
+    [InlineData("Clear", 24588f)]
+    [InlineData("Cloudy", 9844.8f)]
+    [InlineData("Foggy", -171988f)]
+    [InlineData("Overcast", -98272f)]
+    [InlineData("Rain", -49128f)]
+    [InlineData("Thunderstorm", -73700f)]
+    [InlineData("Ashstorm", -196560f)]
+    [InlineData("Blight", -98272f)]
+    [InlineData("Snow", -98272f)]
+    [InlineData("Blizzard", -98272f)]
+    public void MissingNightFogDepthUsesTheWeatherDefaultIndependently(string name, float expectedStart)
+    {
+        var (weathers, _) = MorrowindWeatherIni.SynthesizeFromIniText(
+            $"[Weather {name}]\nland fog day depth=1 trailing");
+        var fog = Assert.Single(weathers).FogDistances;
+        Assert.Equal(16f, fog[0]);
+        Assert.Equal(expectedStart, fog[2], 0.02f);
     }
 
     [Fact]

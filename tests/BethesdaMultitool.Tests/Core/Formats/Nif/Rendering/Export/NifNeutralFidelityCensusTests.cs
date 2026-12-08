@@ -144,6 +144,7 @@ public sealed class NifNeutralFidelityCensusTests
         [nameof(RenderableSubmesh.ClassicEnvironmentMapScale)] = NifNeutralFidelity.NotReadByGlbWriter,
         [nameof(RenderableSubmesh.ClassicEnvironmentMapUsesWindowReflection)] = NifNeutralFidelity.NotReadByGlbWriter,
         [nameof(RenderableSubmesh.ClassicEnvironmentMapIsSphereMap)] = NifNeutralFidelity.NotReadByGlbWriter,
+        [nameof(RenderableSubmesh.MorrowindSphereRotation)] = NifNeutralFidelity.NotReadByGlbWriter,
         [nameof(RenderableSubmesh.ExternalEmittanceInfluence)] = NifNeutralFidelity.NotReadByGlbWriter,
         [nameof(RenderableSubmesh.SoftParticleFalloffDepth)] = NifNeutralFidelity.NotReadByGlbWriter,
         [nameof(RenderableSubmesh.IsTreeAnimation)] = NifNeutralFidelity.NotReadByGlbWriter,

@@ -16,13 +16,6 @@ namespace BethesdaMultitool;
 
 public sealed partial class WorldView3DControl
 {
-    // Fraction of the cloud dome's authored distance range where the horizon fog fade begins
-    // (fade runs over the outer 40% — full alpha above ~12° elevation, dissolved at the ~5° rim).
-    // TO-CONFIRM (stand-in): the engine's fog start/end for the sky pass hasn't been decompiled;
-    // this matches the vanilla look of clouds melting into the horizon haze. Refine against an
-    // OpenMW hour sweep if the band reads too wide/narrow.
-    private const float CloudHorizonFogStartFraction = 0.6f;
-
     // Diagnostic toggle for the sky-geometry pipeline — env FALLOUT_VIEWER_SKY_DIAG=1. Logs once per
     // climate/weather change (RebuildSkyGeometry), so it's quiet during steady-state rendering. Used to
     // ground per-game cloud diagnoses (which NIF, how many sky-typed submeshes, which cloud layers resolve).
@@ -148,7 +141,7 @@ public sealed partial class WorldView3DControl
     ///             a global default climate when the worldspace carries none — Oblivion's Tamriel has NO
     ///             <c>CNAM</c> (climate is a rare per-cell <c>XCCM</c> override there — only ~55 in the whole
     ///             277&#160;MB Oblivion.esm, so nothing to sample at cell 0,0), and the engine falls back to a
-    ///             global default. Oblivion ships one literally named <c>DefaultClimate</c>.
+    ///             global default. Oblivion, Fallout 3 and New Vegas resolve CLMT 0000015F.
     ///         </item>
     ///     </list>
     ///     Returns null for an ordinary interior or unlinked exterior selection. The fallback only fires
@@ -161,16 +154,17 @@ public sealed partial class WorldView3DControl
         {
             // CE2 does not source the active planet climate from WRLD CNAM. Use only the unique,
             // fail-closed PNDT→ATMO route refreshed for this exact worldspace; falling through to
-            // ResolveDefaultClimate would silently select an unrelated CLMT by list order.
+            // a heuristic fallback would silently select an unrelated CLMT by list order.
             return CurrentStarfieldEnvironmentRoute(skyContext)?.Climate;
         }
 
         var preferredClimate = skyContext.PreferredClimateFormId;
-        if (_data.Game is BethesdaGame.Fallout3 or BethesdaGame.FalloutNewVegas &&
+        if (_data.Game is BethesdaGame.Fallout3 or BethesdaGame.FalloutNewVegas or BethesdaGame.Skyrim or BethesdaGame.Fallout4 &&
             skyContext.CellClimateFormId is not > 0)
         {
             var route = WorldspaceInheritanceResolver.Resolve(
-                skyContext.Worldspace, _data.Worldspaces, WorldspaceComponent.Climate);
+                skyContext.Worldspace, _data.Worldspaces, WorldspaceComponent.Climate,
+                useLocalWithoutParentId: _data.Game is BethesdaGame.Skyrim or BethesdaGame.Fallout4);
             if (route.Source is null) return null;
             preferredClimate = route.Source.ClimateFormId;
         }
@@ -185,27 +179,7 @@ public sealed partial class WorldView3DControl
             return null;
         }
 
-        // A real sky-bearing context with no resolvable override/CNAM uses the game default. This
-        // covers climateless exterior worldspaces and flagged interiors whose partial capture omitted
-        // the referenced CLMT record, without enabling a sky for ordinary interiors.
-        return ResolveDefaultClimate();
-    }
-
-    /// <summary>
-    ///     The loaded data's global default climate for a worldspace that names none: prefer the one
-    ///     EditorID'd exactly <c>DefaultClimate</c> (Oblivion's), then any <c>*Default*</c> climate (e.g.
-    ///     FNV's NVDefaultClimate), then the first loaded climate so an exterior worldspace still gets a real
-    ///     sky (sun + per-weather colors) instead of the bare gradient. Null when no climates are loaded.
-    /// </summary>
-    private ClimateRecord? ResolveDefaultClimate()
-    {
-        if (_data is null || _data.ClimatesByFormId.Count == 0) return null;
-        var climates = _data.ClimatesByFormId.Values;
-        return climates.FirstOrDefault(c =>
-                   string.Equals(c.EditorId, "DefaultClimate", StringComparison.OrdinalIgnoreCase))
-               ?? climates.FirstOrDefault(c =>
-                   c.EditorId?.Contains("Default", StringComparison.OrdinalIgnoreCase) == true)
-               ?? climates.First();
+        return MapDaylightResolver.DefaultClimate(_data.Game, _data.ClimatesByFormId, _data.WeathersByFormId);
     }
 
     /// <summary>
@@ -219,9 +193,8 @@ public sealed partial class WorldView3DControl
     private WeatherRecord? ResolveClimateDefaultWeather(ResolvedSkySceneContext skyContext)
     {
         var climate = ResolveClimate(skyContext);
-        if (_data is null || climate is null || climate.WeatherTypes.Count == 0) return null;
-        var entry = climate.WeatherTypes.FirstOrDefault(w => w.GlobalFormId == 0) ?? climate.WeatherTypes[0];
-        return _data.WeathersByFormId.TryGetValue(entry.WeatherFormId, out var w) ? w : null;
+        return _data is null ? null : MapDaylightResolver.ClimateDefaultWeather(
+            climate, _data.WeathersByFormId, _data.Game, _data.WeatherGlobalValues);
     }
 
     /// <summary>
@@ -332,9 +305,9 @@ public sealed partial class WorldView3DControl
             _selectedInterior is null &&
             _data is
             {
-                Game: BethesdaGame.FalloutNewVegas or BethesdaGame.Fallout3,
                 RuntimeWeatherTransition: null
-            } data)
+            } data &&
+            (data.Game is BethesdaGame.FalloutNewVegas or BethesdaGame.Fallout3 || WeatherPreviewSelection.Applies(data.Game)))
         {
             // XCLR is a cell-level candidate list, not proof that the camera is inside a REGN.
             // Resolve at the same camera/projection-focus point used by CELL XCIM selection and
@@ -347,13 +320,22 @@ public sealed partial class WorldView3DControl
                 point.Y,
                 world.Sky.Worldspace?.FormId,
                 data.RegionsByFormId,
-                data.WeathersByFormId);
+                data.WeathersByFormId, data.Game, data.WeatherGlobalValues);
+        }
+
+        if (_weatherSelectionIsClimateDefault &&
+            _data is { Game: BethesdaGame.Morrowind, RuntimeWeatherTransition: null } tes3)
+        {
+            var cell = CurrentImageSpaceCellContext().Cell;
+            var selected = MorrowindRegionWeather.Resolve(cell, tes3.Tes3WeatherByRegion, tes3.WeathersByFormId);
+            return WeatherTransitionSelectionResolver.Atomic(selected ?? _climateDefaultWeather,
+                selected is null ? "tes3-climate-fallback" : "tes3-region-weat-highest-weight", false);
         }
 
         var transition = WeatherTransitionSelectionResolver.Resolve(
             _selectedWeather,
             _weatherSelectionIsClimateDefault,
-            _climateDefaultWeather,
+            regionSelection?.Status == RegionWeatherSelectionStatus.IncompleteWeightedList ? null : _climateDefaultWeather,
             _data?.RuntimeWeatherTransition,
             _data?.WeathersByFormId,
             deterministicRegionWeather: regionSelection?.Weather);
@@ -496,7 +478,8 @@ public sealed partial class WorldView3DControl
                     weatherTransition.CurrentWeatherWeight,
                     interior,
                     transitionActive: weatherTransition.OutgoingWeather is not null))
-            : Core.Formats.Nif.Rendering.Gpu.D3D12.GpuTonemapSettings.ForGame(game, interior);
+            : Core.Formats.Nif.Rendering.Gpu.D3D12.GpuTonemapSettings.ForGame(game, interior,
+                skyrimSeStockDisplay: _data?.UsesSkyrimSeStockDisplay == true);
         var engineImagespaceFamily = GameProfiles.For(game).UsesEngineImagespaceDefaults;
         // Semantic Creation-family IMGS resolution is independent of the selected display operator;
         // Skyrim's recovered retail route and FO4's staged modern route share this record selection.
@@ -634,7 +617,7 @@ public sealed partial class WorldView3DControl
                                                                          ?.ImageSpaceModifiers is not null))
         {
             var weatherEvaluation = Core.Formats.Nif.Rendering.Gpu.D3D12.WeatherImageSpaceEvaluator.Evaluate(
-                settings, _gameHour, _currentClimateTiming, activeWeather,
+                game, settings, _gameHour, _currentClimateTiming, activeWeather,
                 weatherTransition.OutgoingWeather, weatherTransition.CurrentWeatherWeight,
                 _data.ImageSpaceModifiersByFormId,
                 modifierElapsedSeconds: weatherTransition.UsesRuntimeTransition
@@ -703,15 +686,13 @@ public sealed partial class WorldView3DControl
         _moonTexIndex = Resolve(paths.Moon);
         _moonSecundaTexIndex = Resolve(paths.Secunda);
 
-        // Per-phase moon textures (Morrowind ships 8 per moon; FO4/FO76 ship 8 in the reused Creation
-        // masser slot). Games with no per-phase pattern resolve every entry to NoTexture and
-        // RenderSkyBillboards falls back to the full-moon index. Cheap (cached by the resolver);
-        // re-resolved with the rest of the sky set.
         var moonForPhases = MoonProfile;
         for (var i = 0; i < MoonSky.PhaseCount; i++)
         {
-            _moonPhaseTexIndices[i] = Resolve(moonForPhases.PhaseTexturePath(secondary: false, i));
-            _moonSecundaPhaseTexIndices[i] = Resolve(moonForPhases.PhaseTexturePath(secondary: true, i));
+            _moonPhaseTexIndices[i] = moonForPhases.ResolvePhaseTextureIndex(false, i, _moonTexIndex,
+                none, resolver.TryGetStoredWidth, resolver.ResolveDiffuseBindlessIndex);
+            _moonSecundaPhaseTexIndices[i] = moonForPhases.ResolvePhaseTextureIndex(true, i, _moonSecundaTexIndex,
+                none, resolver.TryGetStoredWidth, resolver.ResolveDiffuseBindlessIndex);
         }
 
         // Oblivion's shadow disc behind each moon (OB-SKYHDR C22-C24); NoTexture for every other game.
@@ -767,16 +748,33 @@ public sealed partial class WorldView3DControl
         var hasOutgoing = outgoingWeather is not null;
         var currentCloudWeight = hasOutgoing ? Math.Clamp(currentWeatherWeight, 0f, 1f) : 1f;
         var outgoingCloudWeight = hasOutgoing ? 1f - currentCloudWeight : 0f;
+        void LoadAtmosphere(string path)
+        {
+            _authoredAtmosphereNifPath = path;
+            var beforeAtmosphere = layers.Count;
+            AddSkyNifLayers(layers, path, weather, currentCloudWeight,
+                selectOblivionDome: _data?.Game == BethesdaGame.Oblivion);
+            _authoredAtmosphereRecoveredSkyLayerCount = layers.Skip(beforeAtmosphere)
+                .Count(static layer => layer.Type == SkyObjectType.Sky);
+        }
+
+        var fixedAtmosphere = AuthoredSkyArchitecture.UsesFixedAtmosphereNif(_data?.Game);
+        if (fixedAtmosphere && world.Sky.RendersExteriorSky)
+        {
+            // Atmosphere::Initialize passes this fixed path independently of the climate's star model.
+            LoadAtmosphere(@"Sky\Atmosphere.nif");
+        }
+
         if (_data?.Game == BethesdaMultitool.Core.Games.BethesdaGame.Morrowind)
         {
-            // Morrowind's sky set is ENGINE-HARDCODED, not climate-authored — the NIF names sit in
-            // Morrowind.exe beside their "Failed to load sky stars/clouds" error strings:
-            // sky_night_01/02.nif are the stars domes and sky_clouds_01.nif is the cloud dome,
-            // retextured per weather from the INI's Cloud Texture (already carried on the synthetic
-            // weather's CloudLayerTextures). sky_atmosphere.nif (the vertex-tinted gradient dome) is
-            // deliberately NOT loaded: the renderer's own gradient dome already draws the resolved
-            // sky colors.
-            //
+            // The executable attaches sky_atmosphere.nif before its star and cloud shapes.
+            if (_authoredAtmospherePolicyEnabled)
+            {
+                _authoredAtmosphereNifPath = "sky_atmosphere.nif";
+                AddSkyNifLayers(layers, _authoredAtmosphereNifPath, weather, currentCloudWeight);
+                _authoredAtmosphereRecoveredSkyLayerCount = layers.Count;
+            }
+
             // The night domes are ALTERNATES, not layers: both carry the same seven constellation/
             // nebula shapes (Mage/Warrior/Thief + star field + 3 nebulae) with slightly different
             // geometry — 02 is Bloodmoon's replacement night sky (it ships in Bloodmoon.bsa with the
@@ -789,26 +787,19 @@ public sealed partial class WorldView3DControl
                 AddSkyNifLayers(layers, "sky_night_01.nif", weather, currentCloudWeight);
             }
 
-            AddSkyNifLayers(layers, "sky_clouds_01.nif", weather, currentCloudWeight);
+            // 0x43BF8C attaches the old cap first, followed by the incoming cap at 0x43BFA0.
             if (outgoingWeather is not null)
             {
                 AddSkyNifLayers(layers, "sky_clouds_01.nif", outgoingWeather,
                     outgoingCloudWeight, cloudsOnly: true, isOutgoingCloudPass: true);
             }
+            AddSkyNifLayers(layers, "sky_clouds_01.nif", weather, currentCloudWeight);
 
-            // Morrowind fogs its sky domes with linear distance fog, and the cloud cap's shape
-            // encodes its own horizon fade: rim vertices sit ~3.4× farther than the zenith (|p|
-            // ≈ 1004 vs 292), so in-engine the rim dissolves into the horizon haze while overhead
-            // stays clear. The mesh carries NO baked fade (vertex alpha is 255 everywhere, unlike
-            // FNV's cloud caps), so without fog the dome ends in a hard horizontal edge against
-            // the gradient. Synthesize the fog fade into the vertex alpha the shader already
-            // multiplies. Stars keep their authored look — the night domes are near-spherical, so
-            // engine fog barely grades them.
             foreach (var layer in layers)
             {
-                if (layer.Type == SkyObjectType.Clouds)
+                if (layer.Type == SkyObjectType.Clouds && layer.CloudSourceIndex == 0)
                 {
-                    SynthesizeCloudHorizonFade(layer);
+                    layer.VertexColors = MorrowindCloudCap.Colors(layer.Positions.Length / 3, layer.VertexColors);
                 }
             }
         }
@@ -820,15 +811,9 @@ public sealed partial class WorldView3DControl
             // fail-soft, so the procedural dome is the compatibility path when disabled, absent, or
             // undecodable.
             var skyDir = Path.GetDirectoryName(modl.Replace('/', '\\')) ?? string.Empty;
-            if (_authoredAtmospherePolicyEnabled)
+            if (_authoredAtmospherePolicyEnabled && !fixedAtmosphere)
             {
-                _authoredAtmosphereNifPath = Path.Combine(skyDir, "Atmosphere.nif");
-                var beforeAtmosphere = layers.Count;
-                AddSkyNifLayers(layers, _authoredAtmosphereNifPath, weather,
-                    currentCloudWeight);
-                _authoredAtmosphereRecoveredSkyLayerCount = layers
-                    .Skip(beforeAtmosphere)
-                    .Count(static layer => layer.Type == SkyObjectType.Sky);
+                LoadAtmosphere(Path.Combine(skyDir, "Atmosphere.nif"));
             }
 
             AddSkyNifLayers(layers, modl, weather, currentCloudWeight);
@@ -843,7 +828,7 @@ public sealed partial class WorldView3DControl
                     outgoingCloudWeight, cloudsOnly: true, isOutgoingCloudPass: true);
             }
         }
-        else
+        else if (!fixedAtmosphere)
         {
             return;
         }
@@ -873,55 +858,6 @@ public sealed partial class WorldView3DControl
         }
     }
 
-    // Bakes Morrowind's sky fog into a cloud layer's vertex alpha: linear fade by authored vertex
-    // distance (the engine fogs the sky domes; the shallow cloud cap's rim is ~3.4× farther than
-    // its zenith, so distance IS the horizon fade profile). Mutates the layer's color array in
-    // place (freshly extracted per load, so nothing else holds it).
-    private static void SynthesizeCloudHorizonFade(SkyGeometryLayer layer)
-    {
-        var pos = layer.Positions;
-        var vertexCount = pos.Length / 3;
-        if (vertexCount == 0) return;
-
-        var minDist = float.MaxValue;
-        var maxDist = float.MinValue;
-        var dists = new float[vertexCount];
-        for (var v = 0; v < vertexCount; v++)
-        {
-            var x = pos[v * 3];
-            var y = pos[(v * 3) + 1];
-            var z = pos[(v * 3) + 2];
-            var d = MathF.Sqrt((x * x) + (y * y) + (z * z));
-            dists[v] = d;
-            minDist = MathF.Min(minDist, d);
-            maxDist = MathF.Max(maxDist, d);
-        }
-
-        var range = maxDist - minDist;
-        if (range <= 1e-3f) return; // spherical layer — fog wouldn't grade it
-
-        var fogStart = minDist + (range * CloudHorizonFogStartFraction);
-        var fogSpan = MathF.Max(maxDist - fogStart, 1e-3f);
-
-        var colors = layer.VertexColors;
-        if (colors is null)
-        {
-            colors = new byte[vertexCount * 4];
-            Array.Fill(colors, (byte)255);
-            layer.VertexColors = colors;
-        }
-
-        for (var v = 0; v < vertexCount; v++)
-        {
-            var fade = Math.Clamp((maxDist - dists[v]) / fogSpan, 0f, 1f);
-            var a = (v * 4) + 3;
-            if (a < colors.Length)
-            {
-                colors[a] = (byte)(colors[a] * fade);
-            }
-        }
-    }
-
     // Classifies a sky-dome shape by NAME, for pre-SkyShaderProperty NIFs (Oblivion's clouds.nif "CloudDome"
     // + stars.nif "Stars" shapes, NIF 20.0.0.4) that carry no Sky Object Type. Returns null for shapes that
     // aren't a cloud/star layer (e.g. an atmosphere/sky-dome base — the renderer's fallback gradient covers
@@ -948,9 +884,10 @@ public sealed partial class WorldView3DControl
         WeatherRecord? weather,
         float cloudWeatherWeight = 1f,
         bool cloudsOnly = false,
-        bool isOutgoingCloudPass = false)
+        bool isOutgoingCloudPass = false,
+        bool selectOblivionDome = false)
     {
-        var submeshes = TryLoadSkyNif(modlPath);
+        var submeshes = TryLoadSkyNif(modlPath, selectOblivionDome);
         if (_skyDiag)
         {
             Log.Info(string.Format(System.Globalization.CultureInfo.InvariantCulture,
@@ -970,7 +907,11 @@ public sealed partial class WorldView3DControl
             // their CloudDome/Stars shapes arrive with SkyType=null and were dropped. Classify those by
             // NAME instead (the engine keys them by node name). Gated to null-SkyType, so the shader-typed
             // games keep their authoritative type; this method only processes sky NIFs, so it's safe here.
-            var resolved = sm.SkyType ?? InferSkyTypeFromName(sm.ShapeName);
+            // 0x43BD0C retains the root NiTriShape from this named NIF. Its 32 vertices form a cap and rim.
+            var morrowindAtmosphere = _data?.Game == BethesdaGame.Morrowind &&
+                modlPath.Equals("sky_atmosphere.nif", StringComparison.OrdinalIgnoreCase);
+            if (morrowindAtmosphere && sm.Positions.Length != MorrowindSkyAtmosphere.VertexCount * 3) continue;
+            var resolved = morrowindAtmosphere ? SkyObjectType.Sky : sm.SkyType ?? InferSkyTypeFromName(sm.ShapeName);
             if (resolved is not SkyObjectType type ||
                 type is not (SkyObjectType.Sky or SkyObjectType.Stars or SkyObjectType.Clouds) ||
                 sm.Triangles.Length == 0)
@@ -1049,10 +990,10 @@ public sealed partial class WorldView3DControl
             }
             else if (type == SkyObjectType.Stars)
             {
-                // Stars take the sky NIF's baked texture (FO3/FNV/Skyrim). Oblivion's stars.nif shapes carry
-                // no baked diffuse, so fall back to the conventional star asset the loaded archives ship.
+                // TES4's climate model supplies a separate base map per star shape. Substituting
+                // the default star field here would also paint missing nebula/constellation layers.
                 texIndex = ResolveSkyTexture(sm.DiffuseTexturePath);
-                if (texIndex == uint.MaxValue)
+                if (texIndex == uint.MaxValue && _data?.Game != BethesdaGame.Oblivion)
                 {
                     texIndex = ResolveSkyTexture(ProbeFirstExisting(StarCandidates));
                 }
@@ -1060,8 +1001,24 @@ public sealed partial class WorldView3DControl
                 if (texIndex == uint.MaxValue) continue;
             }
 
+            var vertexColors = sm.VertexColors;
+            if (morrowindAtmosphere)
+            {
+                vertexColors = MorrowindSkyAtmosphere.BlendWeights();
+            }
+            else if (type == SkyObjectType.Stars && _data?.Game == BethesdaGame.Morrowind)
+            {
+                vertexColors = MorrowindStarMesh.AlphaMask(sm.VertexColors);
+            }
+            else if (type == SkyObjectType.Clouds && _data?.Game == BethesdaGame.Oblivion)
+            {
+                vertexColors = Tes4SkyCloudRules.LoadTimeVertexColors(sm.VertexColors, sm.Positions.Length / 3);
+            }
+
             layers.Add(new SkyGeometryLayer
             {
+                PreserveRelativeRadii = morrowindAtmosphere ||
+                    (_data?.Game == BethesdaGame.Morrowind && type == SkyObjectType.Clouds),
                 Positions = sm.Positions,
                 Uvs = sm.UVs,
                 // The cloud/star caps carry the engine's horizon fade in their per-vertex ALPHA
@@ -1069,9 +1026,7 @@ public sealed partial class WorldView3DControl
                 // exactly as the mesh authors baked it, instead of a guessed shader curve. Oblivion's
                 // Clouds::Initialize also overwrites every cloud vertex's RGB with (1,0,0), keeping that alpha
                 // (0x541790; OB-SKYHDR C8), so its tint is the layer's NAM0 color (BlendColor0).
-                VertexColors = type == SkyObjectType.Clouds && _data?.Game == BethesdaGame.Oblivion
-                    ? Tes4SkyCloudRules.LoadTimeVertexColors(sm.VertexColors, sm.Positions.Length / 3)
-                    : sm.VertexColors,
+                VertexColors = vertexColors,
                 Indices = sm.Triangles,
                 Type = type,
                 TextureIndex = texIndex,
@@ -1127,6 +1082,13 @@ public sealed partial class WorldView3DControl
                                ?? WeatherCloudColor(currentWeather, sourceIndex);
             var outgoingColor = transition.OutgoingLayer?.Color
                                 ?? WeatherCloudColor(outgoingWeather, sourceIndex);
+            if ((game is BethesdaGame.Skyrim or BethesdaGame.Fallout4) && currentColor is not null && outgoingColor is not null)
+            {
+                var current = currentColor;
+                currentColor = WeatherCloudTransitionResolver.FillEmptyCloudColorBands(current, outgoingColor);
+                outgoingColor = WeatherCloudTransitionResolver.FillEmptyCloudColorBands(outgoingColor, current);
+            }
+
             var currentAlpha = transition.CurrentLayer?.Opacity
                                ?? WeatherCloudAlphaFor(currentWeather, sourceIndex);
             var outgoingAlpha = transition.OutgoingLayer?.Opacity
@@ -1147,7 +1109,7 @@ public sealed partial class WorldView3DControl
                     : transition.CurrentTextureWeight;
             }
 
-            if (transition.UsesSameTexture)
+            if (transition.CoalescesTexturePasses)
             {
                 layers.RemoveAll(layer =>
                     layer.Type == SkyObjectType.Clouds &&
@@ -1174,7 +1136,7 @@ public sealed partial class WorldView3DControl
 
     // Loads + extracts a sky NIF from the mesh archives (big-endian Xbox NIFs converted first). Returns the
     // renderable submeshes (each carrying its SkyType + baked texture) or null when absent/unparseable.
-    private List<RenderableSubmesh>? TryLoadSkyNif(string modlPath)
+    private List<RenderableSubmesh>? TryLoadSkyNif(string modlPath, bool selectOblivionDome)
     {
         if (_meshArchives is null || string.IsNullOrWhiteSpace(modlPath)) return null;
 
@@ -1200,7 +1162,13 @@ public sealed partial class WorldView3DControl
 
         try
         {
-            return NifGeometryExtractor.Extract(bytes, nif)?.Submeshes;
+            var submeshes = NifGeometryExtractor.Extract(bytes, nif)?.Submeshes;
+            if (!selectOblivionDome || submeshes is null) return submeshes;
+            var selected = AuthoredSkyArchitecture.OblivionAtmosphereBlock(bytes, nif);
+            if (selected is not int block ||
+                submeshes.Find(mesh => mesh.SourceBlockIndex == block) is not { } dome) return null;
+            dome.SkyType = SkyObjectType.Sky;
+            return [dome];
         }
         catch
         {
@@ -1249,7 +1217,7 @@ public sealed partial class WorldView3DControl
         // an archive probe when no sky NIF is harvestable. The HARVEST stays ungated (it reads the loaded
         // game's own climate NIF); only the generic probe fallback is gated to billboard-moon games.
         var star = HarvestSkyNifTexture(climate?.ModelPath, SkyObjectType.Stars, preferNameContains: "star")
-                   ?? (moon.HasMoon ? ProbeFirstExisting(StarCandidates) : null);
+                   ?? (moon.HasMoon && _data?.Game != BethesdaGame.Oblivion ? ProbeFirstExisting(StarCandidates) : null);
 
         var cloud = PickCloudTexture(weather)
                     ?? HarvestSkyNifTexture(climate?.ModelPath, SkyObjectType.Clouds, preferNameContains: null);
@@ -1370,7 +1338,8 @@ public sealed partial class WorldView3DControl
         (Vector3 Right, Vector3 Up)? billboardBasis = null,
         float? animationTimeSeconds = null,
         SceneSkyColorTransform? skyColorTransform = null,
-        bool advanceCloudScroll = true)
+        bool advanceCloudScroll = true,
+        bool waterReflection = false)
     {
         EnsureSkyTexturesResolved(world);
         var transform = skyColorTransform ?? SceneSkyColorTransform.Identity;
@@ -1381,7 +1350,8 @@ public sealed partial class WorldView3DControl
         var atmo = ResolveSceneAtmosphere(world, _gameHour, lightingEnabled: true);
         // Preserve the existing FO4-family multiplicative route without pre-applying Skyrim's bias.
         // Skyrim resolves Scale=1; FO4 currently resolves Bias=0 pending its own consumer audit.
-        var scaledAtmo = AtmosphereState.ApplySkyColorTransform(atmo, transform.Scale, bias: 0f);
+        var game = _data?.Game ?? BethesdaGame.Unknown;
+        var scaledAtmo = AtmosphereState.ApplySkyColorTransform(atmo, transform.AtmosphereMeshScale(game), bias: 0f);
         var exterior = world.Sky.RendersExteriorSky;
 
         // The weather already authors per-layer PNAM tint and JNAM opacity. Keep the host gates neutral:
@@ -1393,7 +1363,8 @@ public sealed partial class WorldView3DControl
         // supplied by the sky state rather than that commonly-zero padding byte.
         var starFade = atmo.StarsDrawAlpha;
         var domeStarFade = exterior ? starFade : 0f;
-        var game = _data?.Game ?? BethesdaGame.Unknown;
+        // Fallout 4's Stars technique applies the same positive HDR[7] multiplier as the sky and clouds.
+        if (game == BethesdaGame.Fallout4) starTint *= transform.Scale;
 
         // Real sky-dome NIF geometry centered on the camera, using each layer's authored UVs. A local
         // submitter keeps both the unified route and FO3/FNV's recovered split route on identical inputs.
@@ -1406,7 +1377,14 @@ public sealed partial class WorldView3DControl
                 game, animationTimeSeconds, advanceScroll,
                 skyColorBias: transform.Bias,
                 pass: pass,
-                cloudColorScale: transform.CloudScale);
+                cloudColorScale: transform.CloudScale,
+                atmosphereBackground: exterior ? game switch
+                {
+                    BethesdaGame.Oblivion => atmo.FogColor,
+                    BethesdaGame.Skyrim => atmo.FogFarColor * 0.8333299756f,
+                    BethesdaGame.Fallout3 or BethesdaGame.FalloutNewVegas => atmo.FogColor,
+                    _ => null
+                } : null);
         }
 
         if (exterior && SkyRenderPassPolicy12.UsesFallout3NewVegasSunOrder(game))
@@ -1420,20 +1398,33 @@ public sealed partial class WorldView3DControl
             RenderSkyBillboards(
                 viewProj, atmo, domeCenter, billboardBasis, SkyBillboardPass12.SunGlareAndMoons);
         }
-        else if (exterior && game == BethesdaGame.Oblivion)
+        else if (exterior && game == BethesdaGame.Fallout4 && !waterReflection)
         {
-            // Oblivion's Sky constructor 0x5411D0 attaches the atmosphere, the stars, the object at Sky+0x28
-            // (Inferred to be the sun), the "Moons Root" node and then the clouds to "Sky Root" in that order
-            // (OB-SKYHDR, the investigator's pseudo-code; Clouds::Initialize attaches its node through 0x543D30).
-            // Drawing in that order is Inferred (the sky accumulator's sort is untraced: stated approximation
-            // A-11), so the moons, their shadow discs and the sun draw over the stars and under the clouds.
+            // Ordinary batches contain the base and phase discs. GG_SKYCLOUDS follows them in the
+            // pre-resolve pass, and GG_SUN_GLARE closes the post-resolve pass.
             RenderGeometry(SkyGeometryPass12.AtmosphereAndStars, advanceCloudScroll);
-            RenderSkyBillboards(viewProj, atmo, domeCenter, billboardBasis);
+            RenderSkyBillboards(viewProj, atmo, domeCenter, billboardBasis, SkyBillboardPass12.AdditiveSunBaseAndMoons,
+                sunDiscColorScale: transform.Scale);
             RenderGeometry(SkyGeometryPass12.Clouds, advanceScroll: false);
+            RenderSkyBillboards(viewProj, atmo, domeCenter, billboardBasis, SkyBillboardPass12.SunGlare);
+        }
+        else if (exterior && (game == BethesdaGame.Oblivion || (game == BethesdaGame.Skyrim && !waterReflection)))
+        {
+            // Skyrim uses an early textured base and moons, then clouds, then a separate glare pass.
+            // Oblivion's sun geometry, moons and clouds are in BSSM_SKYBASEPRE. Only the glare
+            // uses BSSM_SKYBASEPOST, visited later by the desktop shader accumulator.
+            RenderGeometry(SkyGeometryPass12.AtmosphereAndStars, advanceCloudScroll);
+            RenderSkyBillboards(viewProj, atmo, domeCenter, billboardBasis, SkyBillboardPass12.AdditiveSunBaseAndMoons);
+            RenderGeometry(SkyGeometryPass12.Clouds, advanceScroll: false);
+            // The mirrored water camera directly submits only BSSM_SKYBASEPRE (0x49C4CC, 0x7AD4A0).
+            if (!waterReflection)
+            {
+                RenderSkyBillboards(viewProj, atmo, domeCenter, billboardBasis, SkyBillboardPass12.SunGlare);
+            }
         }
         else
         {
-            // Preserve the existing all-geometry-then-all-billboards ordering for Skyrim, FO4-family,
+            // Preserve the existing all-geometry-then-all-billboards ordering for Skyrim and Fallout 4 water reflections, Fallout 76,
             // Starfield, Morrowind, and unknown inputs (and every interior).
             RenderGeometry(SkyGeometryPass12.All, advanceCloudScroll);
             if (exterior)
@@ -1449,7 +1440,7 @@ public sealed partial class WorldView3DControl
     // oracle exists (FO3/FNV rotated arm, Skyrim per-moon rotated arms, FO4-family triangle wave).
     private void RenderSkyBillboards(Matrix4x4 viewProj, AtmosphereState.Resolved atmo, Vector3 domeCenter,
         (Vector3 Right, Vector3 Up)? basisOverride = null,
-        SkyBillboardPass12 pass = SkyBillboardPass12.All)
+        SkyBillboardPass12 pass = SkyBillboardPass12.All, float sunDiscColorScale = 1f)
     {
         if (_skyBillboards is null)
         {
@@ -1485,7 +1476,7 @@ public sealed partial class WorldView3DControl
         // receive the unfloored SunPos, exposed separately here so the billboard stays on its authored
         // triangle path near dawn/dusk.
         var sunDir = atmo.SunBillboardDirection;
-        var sunTint = new Vector3(atmo.SunDiscColor.X, atmo.SunDiscColor.Y, atmo.SunDiscColor.Z);
+        var sunTint = new Vector3(atmo.SunDiscColor.X, atmo.SunDiscColor.Y, atmo.SunDiscColor.Z) * sunDiscColorScale;
         var sunFade = atmo.SunDiscDrawAlpha;
         var sunGlareTint = new Vector3(atmo.SunGlareColor.X, atmo.SunGlareColor.Y, atmo.SunGlareColor.Z);
         var sunGlareFade = atmo.SunGlareDrawAlpha;
@@ -1522,36 +1513,33 @@ public sealed partial class WorldView3DControl
         // FO3/FNV WTHR records carry no moon-glare row, so MoonGlareColor falls back to white: the engine's
         // white VertexColor row 0 (FNV-SKYFX A5).
         var moonTint = new Vector3(atmo.MoonGlareColor.X, atmo.MoonGlareColor.Y, atmo.MoonGlareColor.Z);
-        var fallbackMoonFade = Math.Clamp(1f - (atmo.SunIntensity * 1.4f), 0f, 1f);
-        var recoveredAngularFade = moonProfile.PathFamily is
-            MoonPathFamily.FalloutRotatedArm or MoonPathFamily.SkyrimRotatedArm;
+        var masserFadeEnd = GmstFloat("fMasserAngleFadeEnd");
+        var secundaFadeEnd = GmstFloat("fSecundaAngleFadeEnd");
+        var fallbackMoonFade = ResolveMoonDiscFade(_gameHour, _currentClimateTiming, atmo.SunIntensity);
+        var recoveredAngularFade = moonProfile.UsesRotatedArm;
         var moonFade = atmo.MoonDiscDrawAlpha(recoveredAngularFade
             ? moonProfile.RotatedArmDiscFade(
                 secondary: false, _gameHour, _gameDay,
                 masserSpeed,
                 GmstFloat("fMasserAngleFadeStart"),
-                GmstFloat("fMasserAngleFadeEnd"))
+                masserFadeEnd)
             : fallbackMoonFade);
         var secundaFade = atmo.MoonDiscDrawAlpha(recoveredAngularFade
             ? moonProfile.RotatedArmDiscFade(
                 secondary: true, _gameHour, _gameDay,
                 secundaSpeed,
                 GmstFloat("fSecundaAngleFadeStart"),
-                GmstFloat("fSecundaAngleFadeEnd"))
+                secundaFadeEnd)
             : fallbackMoonFade);
 
-        // Phase texture per moon. Morrowind + Oblivion swap among their 8 per-phase textures by the
-        // day-driven phase index; games without per-phase art fall through to the full-moon texture in
-        // PhaseTextureOrFull. Secunda's phase is offset from Masser's so the moons aren't phase-locked.
-        // Phase length prefers the active climate's TNAM value (TESClimate::GetMoonPhaseDays) over the
-        // profile fallback — Oblivion's climates author it per-region.
+        // Morrowind uses a shared calendar. Other games can take the phase length from the climate.
         var phaseLengthDays = _currentClimateTiming.MoonPhaseDays > 0
             ? _currentClimateTiming.MoonPhaseDays
             : moonProfile.PhaseLengthDays;
-        var masserPhase = MoonSky.PhaseIndex(_gameDay, phaseLengthDays);
-        var secundaPhase = MoonSky.PhaseIndex(_gameDay, phaseLengthDays, moonProfile.SecondaryPhaseOffsetDays);
-        var moonTex = PhaseTextureOrFull(_moonPhaseTexIndices, masserPhase, _moonTexIndex);
-        var secundaTex = PhaseTextureOrFull(_moonSecundaPhaseTexIndices, secundaPhase, _moonSecundaTexIndex);
+        var masserPhase = moonProfile.PhaseIndex(_gameDay, phaseLengthDays);
+        var secundaPhase = moonProfile.PhaseIndex(_gameDay, phaseLengthDays, secondary: true);
+        var moonTex = _moonPhaseTexIndices[Math.Clamp(masserPhase, 0, _moonPhaseTexIndices.Length - 1)];
+        var secundaTex = _moonSecundaPhaseTexIndices[Math.Clamp(secundaPhase, 0, _moonSecundaPhaseTexIndices.Length - 1)];
 
         // Deliberately-black new-moon stubs (FO3/FNV masser_new) are not drawn: skipping the draw IS the new-moon
         // look. Oblivion hides no phase: its moons draw additively, so its all-zero *_new stubs add nothing
@@ -1563,7 +1551,7 @@ public sealed partial class WorldView3DControl
         }
 
         // Per-game moon disc sizes (fraction of the billboard radius → world half-extent). Prefer the
-        // recovered size read from the loaded ESM's GMSTs (fixed 512-unit arm for FNV/Skyrim; authored
+        // recovered size read from the loaded ESM's GMSTs (fixed 512-unit arm for Oblivion/FNV/Skyrim; authored
         // path radius for FO4), falling back to the per-game SkyMoonProfile default when inputs are absent
         // (Morrowind TES3, DMP/save without a settings table). FO4/FO76's single moon is the SECUNDA
         // slot, so its size comes from iSecundaSize (the secondary GMST fraction).
@@ -1581,7 +1569,11 @@ public sealed partial class WorldView3DControl
         SkyMoonShadowDraw? moonShadow = moonProfile.DrawsMoonShadow &&
                                         ReferenceEquals(_moonShadowTexResolver, _textureResolver12) &&
                                         _moonShadowTexIndex != SkyBillboardRenderer12.NoTexture
-            ? new SkyMoonShadowDraw(_moonShadowTexIndex, atmo.SkyTopColor, atmo.StarsDrawAlpha)
+            ? new SkyMoonShadowDraw(_moonShadowTexIndex, atmo.SkyTopColor, atmo.StarsDrawAlpha,
+                moonProfile.OblivionShadowFade(false, _gameHour, _gameDay, masserSpeed, masserFadeEnd,
+                    GmstFloat("fMasserAngleShadowEarlyFade")),
+                moonProfile.OblivionShadowFade(true, _gameHour, _gameDay, secundaSpeed, secundaFadeEnd,
+                    GmstFloat("fSecundaAngleShadowEarlyFade")))
             : null;
 
         _skyBillboards.Render(viewProj, camPos, camRight, camUp,
@@ -1591,7 +1583,15 @@ public sealed partial class WorldView3DControl
             secundaDir, secundaFade, moonTint, secundaTex, moon2Half,
             moonProfile.MoonBlend,
             moonShadow,
-            pass);
+            pass, moonProfile.TextureAlphaExponent,
+            fallout4SunMaterial: _data?.Game == BethesdaGame.Fallout4 && pass != SkyBillboardPass12.All);
+    }
+
+    private float ResolveMoonDiscFade(float hour, AtmosphereState.ClimateTiming climate, float sunIntensity)
+    {
+        if (_data?.Game != BethesdaGame.Fallout4) return Math.Clamp(1f - sunIntensity * 1.4f, 0f, 1f);
+        return SkyMoonProfile.Fallout4DiscFade(hour, climate, GmstFloat("fSunAlphaTransTime") ?? 2f,
+            GmstFloat("fSecundaAngleFadeStart") ?? 5f, GmstFloat("fSecundaAngleFadeEnd") ?? 10f);
     }
 
     private float? GmstFloat(string editorId)
@@ -1599,14 +1599,6 @@ public sealed partial class WorldView3DControl
         return _data?.GameSettingsByEditorId.TryGetValue(editorId, out var setting) == true
             ? setting.FloatValue
             : null;
-    }
-
-    // The bindless texture index for a moon's current phase, falling back to its full-moon texture when the
-    // game ships no per-phase art (that phase slot is NoTexture). Phase is clamped so a bad index can't throw.
-    private static uint PhaseTextureOrFull(uint[] phaseIndices, int phase, uint fullMoonIndex)
-    {
-        var idx = phaseIndices[Math.Clamp(phase, 0, phaseIndices.Length - 1)];
-        return idx != SkyBillboardRenderer12.NoTexture ? idx : fullMoonIndex;
     }
 
     /// <summary>
@@ -1627,7 +1619,9 @@ public sealed partial class WorldView3DControl
     private void PopulateWeatherDropdown()
     {
         if (_data is null) return;
-        LightingPanel.SetWeathers(_data.AllWeathers);
+        var preview = (_data.Game == BethesdaGame.Morrowind || WeatherPreviewSelection.Applies(_data.Game)) &&
+            _data.RuntimeWeatherTransition is null;
+        LightingPanel.SetWeathers(_data.AllWeathers, preview ? WeatherPreviewSelection.Label : "(Climate default)");
     }
 
     private void LightingPanel_WeatherChanged(object? sender, WeatherSelection sel)

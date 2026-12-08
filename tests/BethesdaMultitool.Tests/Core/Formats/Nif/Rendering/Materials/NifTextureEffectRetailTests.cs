@@ -54,6 +54,9 @@ public sealed class NifTextureEffectRetailTests
             .Where(static submesh => submesh.ClassicEnvironmentMapTexturePath is not null)
             .ToList();
         Assert.NotEmpty(chrome);
+        Assert.Contains(chrome, submesh => submesh.MorrowindSphereRotation is { } q &&
+            Math.Abs(q.X) < 0.00001f && Math.Abs(q.Y) < 0.00001f && Math.Abs(q.Z) < 0.00001f &&
+            Math.Abs(Math.Abs(q.W) - 1f) < 0.00001f);
         Assert.All(chrome, static submesh =>
         {
             Assert.True(submesh.ClassicEnvironmentMapIsSphereMap);

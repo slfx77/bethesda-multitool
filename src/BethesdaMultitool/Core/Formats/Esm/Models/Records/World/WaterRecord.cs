@@ -6,6 +6,9 @@ namespace BethesdaMultitool.Core.Formats.Esm.Models.Records.World;
 /// </summary>
 public record WaterRecord : IReflectedEsmModel
 {
+    /// <summary>Loaded material and optical values of a little-endian TES4 record.</summary>
+    public OblivionWaterMaterial? OblivionMaterial { get; init; }
+
     /// <summary>FormID of the water record.</summary>
     public uint FormId { get; init; }
 

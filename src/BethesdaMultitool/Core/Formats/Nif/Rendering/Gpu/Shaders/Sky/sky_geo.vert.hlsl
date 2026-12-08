@@ -43,7 +43,10 @@ VSOutput main(VSInput input)
     // zero) position keeps a stable up-direction. +Z is up.
     float len = length(input.Pos);
     float3 dir = len > 1e-4 ? input.Pos / len : float3(0.0, 0.0, 1.0);
-    float3 world = uCamPosScale.xyz + (dir * uCamPosScale.w);
+    // Keep the relative vertex distances on the original Morrowind and Skyrim domes.
+    // scale preserves the projected interpolation along the NIF triangles.
+    float3 local = uScrollMode.w > 1.5 ? input.Pos : dir;
+    float3 world = uCamPosScale.xyz + (local * uCamPosScale.w);
     // The cbuffer matrix is column-major (CPU uploads System.Numerics row-major WITHOUT transpose), so
     // the projection is mul(M, v) — matrix FIRST — exactly like reference.vert/the old skydome.vert.
     o.Position = mul(uViewProj, float4(world, 1.0));

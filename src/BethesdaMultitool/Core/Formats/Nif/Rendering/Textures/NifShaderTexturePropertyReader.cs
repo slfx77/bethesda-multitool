@@ -92,16 +92,14 @@ internal static class NifShaderTexturePropertyReader
                 var slots = nif.BsVersion >= 155
                     ? ReadFallout76MaterialSlot(data, nif, propBlock)
                     : ReadBsEffectShaderSourceTexture(data, nif, propBlock);
-                if (slots.Count == 0)
+                var inline = ReadClassicBsEffectShaderData(data, nif, propBlock);
+                // Both Skyrim editions use untextured effect materials with authored color and opacity.
+                if (slots.Count == 0 && !(nif is { BsVersion: 83 or 100, UserVersion: 12, IsBigEndian: false } &&
+                    inline?.BaseColor is not null))
                 {
                     continue;
                 }
 
-                // Classic Skyrim/SE keeps the complete effect material inline. Preserve its flags,
-                // base tint, and lighting/falloff inputs instead of dropping the authored terms.
-                // Fallout 4+ layouts diverge (external BGEM / CRC flag arrays), so this deliberately
-                // only decodes the Skyrim-family layout.
-                var inline = ReadClassicBsEffectShaderData(data, nif, propBlock);
                 ReadBsShaderUvTransform(data, nif, propBlock, false,
                     out var uvOffset, out var uvScale);
 
@@ -114,6 +112,13 @@ internal static class NifShaderTexturePropertyReader
                     UvScale = uvScale,
                     EffectBaseColor = inline?.BaseColor,
                     EffectBaseColorScale = inline?.BaseColorScale,
+                    // TESV SetupMaterial (0x00E697BD): an unpaletted effect multiplies RGB by its own
+                    // BaseColor and scale. Weapon_Blood has a separate equation (DetermineTechniqueID).
+                    HasOriginalSkyrimPlainEffectTint = !nif.IsBigEndian && nif.BinaryVersion == 0x14020007 &&
+                        nif.UserVersion == 12 && nif.BsVersion == 83 &&
+                        inline is { BaseColor: not null, BaseColorScale: not null } &&
+                        (inline.ShaderFlags1 & ((1u << 4) | (1u << 5))) == 0 &&
+                        (inline.ShaderFlags2 & (1u << 17)) == 0,
                     EffectLightingInfluence = inline?.LightingInfluence,
                     EffectFalloff = inline?.Falloff,
                     SoftEffectFalloffDepth = inline is

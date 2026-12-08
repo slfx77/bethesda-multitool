@@ -44,11 +44,13 @@ float4 main(PSInput input) : SV_Target
             // Fallout 3/FNV SKY.vso is exactly:
             //   BlendColor[0] * vertex.r + BlendColor[1] * vertex.g + BlendColor[2] * vertex.b.
             // Vertex RGB therefore stores three blend WEIGHTS, not a literal color. Vertex alpha is the
-            // authored horizon coverage. Opaque compositing over BlendColor[0] is equivalent to the
-            // retail alpha-blended result while keeping this renderer's depth-free background contract.
+            // authored coverage. The fixed dome blends over the renderer background.
+            // Other candidate domes retain the opaque composition below.
             float3 weighted = (input.vColor.r * uSkyHorizon.rgb)
                             + (input.vColor.g * uSkyLower.rgb)
                             + (input.vColor.b * uSkyUpper.rgb);
+            if (uSkyHorizon.w < 0.0)
+                return float4(weighted + uSkyColorBias.xxx, input.vColor.a);
             float3 atmosphere = lerp(uSkyHorizon.rgb, weighted, input.vColor.a)
                               + uSkyColorBias.xxx;
             return float4(atmosphere, 1.0);

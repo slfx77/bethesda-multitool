@@ -41,6 +41,7 @@ cbuffer PerFrame : register(b0)
 // camera-position register is exposed for classic specular LOD; all positions are in the same
 // CPU-rebased space as the uploaded instance worlds.
 #include "atmosphere.hlsli"
+#include "morrowind_sphere.hlsli"
 
 // Per-batch (one DrawIndexedInstanced) constants. TextureState.x marks BC5/ATI2 normal
 // decode; TexIndices.x = diffuse bindless slot, .y = normal bindless slot. uInstanceBase
@@ -282,6 +283,7 @@ struct VSOutput
     nointerpolation float vSpecularLodFade : TEXCOORD15;
 #endif
 #ifndef REFERENCE_SPECIALIZED_INSTANCED_VERTEX
+    float2 vMorrowindSphereUv : TEXCOORD21;
     float3 vFnvActiveAdtBaseLight : TEXCOORD16;
 #if !defined(REFERENCE_SPECIALIZED_INSTANCED_VERTEX) && !defined(SHADOW_CARD_LIGHT_FACING)
     float vFnvActiveAdtFogAmount : TEXCOORD20;
@@ -509,6 +511,8 @@ VSOutput main(VSInput input, uint instanceId : SV_InstanceID)
     o.vBitangent = mul((float3x3)world, modelBitangent);
 #ifndef REFERENCE_SPECIALIZED_INSTANCED_VERTEX
     float activeAdtUniformScale = length(mul((float3x3)world, float3(1.0, 0.0, 0.0)));
+    o.vMorrowindSphereUv = uEnvMap.z < 0.0
+        ? MorrowindSphereUv(worldPos.xyz, o.vWorldNormal, (float3x3)world, uEffectFalloff) : 0.0.xx;
     o.vFnvActiveAdtBaseLight = IsFnvActiveAdtBaseMaterial(uTextureState.z)
         ? ResolveFnvActiveAdtBaseLight(
             o.vTangent, o.vBitangent, o.vWorldNormal, activeAdtUniformScale)

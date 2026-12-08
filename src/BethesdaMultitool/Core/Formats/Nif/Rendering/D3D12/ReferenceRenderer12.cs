@@ -5838,6 +5838,11 @@ internal sealed partial class ReferenceRenderer12 : Abstractions.IReferenceRende
     {
         // SF-LAYERS Part B (item 17): the constant Lerp and the layer stack's constant Multiply fallback (B17) share
         // the EffectFalloff lane.
+        if (submesh.MorrowindSphereRotation is { } sphere)
+        {
+            return new Vector4(sphere.X, sphere.Y, sphere.Z, sphere.W);
+        }
+
         if (submesh.StarfieldMaterialColor.UsesEffectFalloffLane)
         {
             System.Diagnostics.Debug.Assert(

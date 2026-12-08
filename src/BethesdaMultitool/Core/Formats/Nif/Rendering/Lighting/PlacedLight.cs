@@ -23,6 +23,9 @@ internal readonly record struct PlacedLight(
     uint Flags,
     bool IsInitiallyDisabled)
 {
+    // The TES3 coefficient constructor takes the base record radius, before placement scale.
+    internal uint? MorrowindRecordRadius { get; init; }
+
     internal const uint NegativeFlag = 0x0000_0004;
     internal const uint OffByDefaultFlag = 0x0000_0020;
     internal const uint SpotLightFlag = 0x0000_0200;
@@ -82,7 +85,7 @@ internal readonly record struct PlacedLight(
             fieldOfView,
             intensity,
             light.Flags,
-            initiallyDisabled);
+            initiallyDisabled) { MorrowindRecordRadius = game == BethesdaGame.Morrowind ? light.Radius : null };
     }
 
     /// <summary>

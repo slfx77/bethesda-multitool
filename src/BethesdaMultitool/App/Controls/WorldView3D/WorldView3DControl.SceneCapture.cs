@@ -12,6 +12,7 @@ using BethesdaMultitool.Core.Formats.Nif.Rendering.Gpu.D3D12;
 using BethesdaMultitool.Core.Formats.Nif.Rendering.Profiling;
 using BethesdaMultitool.Core.Formats.Nif.Rendering.Procedural;
 using BethesdaMultitool.Core.Formats.Nif.Rendering.Water;
+using BethesdaMultitool.Core.Games;
 using BethesdaMultitool.Core.WorldData;
 using BethesdaMultitool.Core.WorldData.Detail;
 
@@ -262,7 +263,7 @@ public sealed partial class WorldView3DControl
             // integrates once per Render, so advancing here would drift the reflected clouds off
             // the sky's own.
             RenderSky(Matrix4x4.CreateScale(1f, 1f, -1f) * viewProjSky, Vector3.Zero, world,
-                skyColorTransform: sceneSkyTransform, advanceCloudScroll: false);
+                skyColorTransform: sceneSkyTransform, advanceCloudScroll: false, waterReflection: true);
             // Bind only when THIS capture's copy actually recorded — a failed prepare would hand
             // water a never-written image.
             return reflectionTarget.TryPrepareWaterOpaqueSnapshot(cmd);
@@ -646,11 +647,10 @@ public sealed partial class WorldView3DControl
             ? moonProfile.Direction(false, captureInputs.GameHour, captureInputs.GameDay, captureInputs.ClimateTiming,
                 masserSpeed, GmstFloat("fMasserZOffset"))
             : Vector3.Zero;
-        var masserFade = moonProfile.PathFamily is
-            MoonPathFamily.FalloutRotatedArm or MoonPathFamily.SkyrimRotatedArm
+        var masserFade = moonProfile.UsesRotatedArm
             ? moonProfile.RotatedArmDiscFade(false, captureInputs.GameHour, captureInputs.GameDay, masserSpeed,
                 GmstFloat("fMasserAngleFadeStart"), GmstFloat("fMasserAngleFadeEnd"))
-            : Math.Clamp(1f - (atmo.SunIntensity * 1.4f), 0f, 1f);
+            : ResolveMoonDiscFade(captureInputs.GameHour, captureInputs.ClimateTiming, atmo.SunIntensity);
         var secundaDirection = moonProfile.HasSecondMoon
             ? moonProfile.Direction(true, captureInputs.GameHour, captureInputs.GameDay, captureInputs.ClimateTiming,
                 secundaSpeed, GmstFloat("fSecundaZOffset"))
@@ -660,8 +660,7 @@ public sealed partial class WorldView3DControl
         {
             secundaFade = 0f;
         }
-        else if (moonProfile.PathFamily is
-                 MoonPathFamily.FalloutRotatedArm or MoonPathFamily.SkyrimRotatedArm)
+        else if (moonProfile.UsesRotatedArm)
         {
             secundaFade = moonProfile.RotatedArmDiscFade(
                 true, captureInputs.GameHour, captureInputs.GameDay, secundaSpeed,
@@ -951,7 +950,7 @@ public sealed partial class WorldView3DControl
                             lightViewportHeight: captureMirrorTarget.Height);
                         RenderSky(Matrix4x4.CreateScale(1f, 1f, -1f) * viewProjSky, Vector3.Zero, captureInputs.World,
                             animationTimeSeconds: animationTimeSeconds,
-                            skyColorTransform: sceneSkyTransform, advanceCloudScroll: false);
+                            skyColorTransform: sceneSkyTransform, advanceCloudScroll: false, waterReflection: true);
                         if (captureTerrainEnabled && captureClipmapDrawn)
                         {
                             _terrainClipmap!.RenderMirror(captureMirrorViewProj, captureRenderOrigin, _camera,
@@ -1382,6 +1381,9 @@ public sealed partial class WorldView3DControl
         // submission path and carried real geometry; scored live-frame averages cannot prove that.
         EmitCaptureRenderPathTelemetry(captureReferenceStats, captureWaterStats, captureTerrainStats);
 
+        var skyPreviewLabel = StarfieldEnvironmentRenderingApproximation.SkyPreviewLabel(
+            _data?.Game ?? Core.Games.BethesdaGame.Unknown,
+            captureInputs.ShowSky && captureInputs.World.Sky.RendersExteriorSky);
         Profiler_LastCaptureScenarioSnapshot = BuildProfilerScenarioSnapshot(
             captureInputs.World,
             weatherTransition,
@@ -1396,11 +1398,11 @@ public sealed partial class WorldView3DControl
             weatherImageSpaceEvaluation,
             target.TonemapHistoryReset,
             target.TonemapHistoryResetReason,
-            target.SampleCount);
+            target.SampleCount) with { SkyPreviewLabel = skyPreviewLabel };
 
         EmitCaptureParityTelemetry(
             captureInputs.World,
-            activeWeather, skyBand, cloudSourceIndices, atmo, tonemap,
+            skyPreviewLabel, activeWeather, skyBand, cloudSourceIndices, atmo, tonemap,
             masserDirection, masserFade, masserDrawAlpha,
             secundaDirection, secundaFade, secundaDrawAlpha,
             captureReferenceStats,
@@ -1478,7 +1480,7 @@ public sealed partial class WorldView3DControl
             ? _currentClimateTiming.MoonPhaseDays
             : moonProfile.PhaseLengthDays;
         var primaryPhase = moonProfile.HasMoon
-            ? MoonSky.PhaseIndex(_gameDay, phaseLengthDays)
+            ? moonProfile.PhaseIndex(_gameDay, phaseLengthDays)
             : -1;
 
         var currentSources = WorldViewCaptureTelemetry.CaptureCloudSourceIndices(weatherTransition.CurrentWeather);
@@ -1673,6 +1675,7 @@ public sealed partial class WorldView3DControl
 
     private void EmitCaptureParityTelemetry(
         FrameWorldContext world,
+        string? skyPreviewLabel,
         WeatherRecord? weather,
         AtmosphereState.WeatherBandBlend band,
         int[] cloudSourceIndices,
@@ -1772,7 +1775,9 @@ public sealed partial class WorldView3DControl
             }
             else
             {
-                transitionCloudTextureModes[i] = transition.UsesSameTexture
+                transitionCloudTextureModes[i] = game == BethesdaGame.Morrowind
+                    ? "two-morrowind-cloud-caps"
+                    : transition.CoalescesTexturePasses
                     ? "same-texture-coalesced"
                     : "different-texture-weighted-draw-fallback";
             }
@@ -1796,7 +1801,9 @@ public sealed partial class WorldView3DControl
 
                 if (cookedCloudDrawCandidateCounts[index] > 1)
                 {
-                    return "different-texture-weighted-draw-fallback";
+                    return game == BethesdaGame.Morrowind
+                        ? "two-morrowind-cloud-caps"
+                        : "different-texture-weighted-draw-fallback";
                 }
 
                 var transition = WeatherCloudTransitionResolver.Resolve(
@@ -1805,7 +1812,7 @@ public sealed partial class WorldView3DControl
                     sourceIndex,
                     weatherTransition.CurrentWeatherWeight,
                     game);
-                return transition.UsesSameTexture
+                return transition.CoalescesTexturePasses
                     ? "same-texture-coalesced"
                     : "single-texture-fade";
             })
@@ -1813,6 +1820,7 @@ public sealed partial class WorldView3DControl
 
         var fields = RendererProfilerTrace.CameraPoseFields(Profiler_CameraPose);
         fields["game"] = game.ToString();
+        if (skyPreviewLabel is not null) fields["skyPreviewLabel"] = skyPreviewLabel;
         fields["capturePixelWidth"] = pixelWidth;
         fields["capturePixelHeight"] = pixelHeight;
         fields["captureMsaa"] = target.IsMsaa;
@@ -2090,9 +2098,11 @@ public sealed partial class WorldView3DControl
         fields["cloudScrollTopology"] = cloudScrollTopology;
 
         var sunProfile = SkySunProfile.ForGame(game);
-        var sunXExtreme = GmstFloat("fSunXExtreme");
-        var sunYExtreme = GmstFloat("fSunYExtreme");
-        var sunAlphaTransition = GmstFloat("fSunAlphaTransTime");
+        var isMorrowindSun = game == Core.Games.BethesdaGame.Morrowind;
+        var sunXExtreme = isMorrowindSun ? null : GmstFloat("fSunXExtreme");
+        var sunYExtreme = isMorrowindSun ? null : GmstFloat("fSunYExtreme");
+        var sunAlphaTransition = isMorrowindSun ? null : GmstFloat("fSunAlphaTransTime");
+        var defaultSunSource = isMorrowindSun ? "Morrowind.exe fixed ray" : "game profile fallback";
         var sunProjection = sunProfile.ResolveBillboardProjection(
             SkyBillboardRenderer12.ClassicRadius * _unitScale,
             _gameHour,
@@ -2141,15 +2151,16 @@ public sealed partial class WorldView3DControl
             ["glareHalfSize"] = sunProjection.HalfSizes.Glare,
             ["authoredDiscHalfExtent"] = sunProfile.DefaultDiscHalfExtent,
             ["authoredGlareHalfExtent"] = sunProfile.DefaultGlareHalfExtent,
-            ["sizeSource"] = sunProfile.HasRecoveredTriangleProjection
+            ["sizeSource"] = isMorrowindSun ? "Morrowind.exe fixed quad vertices" : sunProfile.HasRecoveredTriangleProjection
                 ? "shipped INI profile default; runtime INI settings are not retained"
                 : "legacy calibrated viewer fraction",
             ["sunXExtreme"] = sunXExtreme ?? sunProfile.DefaultSunXExtreme,
-            ["sunXExtremeSource"] = sunXExtreme is not null ? "GMST" : "game profile fallback",
+            ["sunXExtremeSource"] = sunXExtreme is not null ? "GMST" : defaultSunSource,
             ["sunYExtreme"] = sunYExtreme ?? sunProfile.DefaultSunYExtreme,
-            ["sunYExtremeSource"] = sunYExtreme is not null ? "GMST" : "game profile fallback",
+            ["sunYExtremeSource"] = sunYExtreme is not null ? "GMST" : defaultSunSource,
             ["alphaTransitionHours"] = sunAlphaTransition ?? sunProfile.DefaultAlphaTransitionHours,
-            ["alphaTransitionSource"] = sunAlphaTransition is not null ? "GMST" : "game profile fallback"
+            ["alphaTransitionSource"] = isMorrowindSun ? "unpadded TES3 weather clock"
+                : sunAlphaTransition is not null ? "GMST" : "game profile fallback"
         };
         fields["masserDirection"] = Vec3(masserDirection);
         fields["masserPathFade"] = masserPathFade;
@@ -2456,10 +2467,10 @@ public sealed partial class WorldView3DControl
             ? _currentClimateTiming.MoonPhaseDays
             : moonProfile.PhaseLengthDays;
         var masserPhase = moonProfile.HasMoon
-            ? MoonSky.PhaseIndex(_gameDay, phaseLengthDays)
+            ? moonProfile.PhaseIndex(_gameDay, phaseLengthDays)
             : -1;
         var secundaPhase = moonProfile.HasSecondMoon
-            ? MoonSky.PhaseIndex(_gameDay, phaseLengthDays, moonProfile.SecondaryPhaseOffsetDays)
+            ? moonProfile.PhaseIndex(_gameDay, phaseLengthDays, secondary: true)
             : -1;
         var primaryGmstFraction = moonProfile.PrimaryUsesSecundaSize
             ? _data?.MoonSecondaryHalfSizeFraction
@@ -2561,6 +2572,10 @@ public sealed partial class WorldView3DControl
         fields["tonemapContrastAvgLum"] = tonemap.ContrastAvgLum;
         fields["tonemapContrast"] = tonemap.Contrast;
         fields["tonemapBrightness"] = tonemap.Brightness;
+        if (tonemap.Mode == GpuTonemapMode.EngineSkyrim)
+            fields["skyrimDisplayProfile"] = tonemap.UsesSkyrimSeStockDisplay
+                ? "PC Special Edition stock Reinhard RGB, neutral output gamma"
+                : "Original Skyrim RGB";
         fields["tonemapCinematicFlags"] = tonemap.CinematicFlags.ToString();
         fields["tonemapTint"] = new[] { tonemap.TintR, tonemap.TintG, tonemap.TintB, tonemap.TintAmount };
         fields["tonemapBloomEnabled"] = tonemap.BloomEnabled;
@@ -2603,7 +2618,9 @@ public sealed partial class WorldView3DControl
         }
         else if (tonemap.Mode == GpuTonemapMode.EngineSkyrim)
         {
-            weatherImageSpaceApplication = "skyrim-retail-display-exact-reduction-no-bloom";
+            weatherImageSpaceApplication = tonemap.UsesSkyrimSeStockDisplay
+                ? "skyrim-se-stock-reinhard-rgb-oldrim-upstream"
+                : "skyrim-retail-display-exact-reduction-no-bloom";
         }
         else if (tonemap.Mode == GpuTonemapMode.EngineFallout4)
         {

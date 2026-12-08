@@ -1,4 +1,5 @@
 using BethesdaMultitool.Core.Assets;
+using BethesdaMultitool.Core.Games;
 using BethesdaMultitool.Core.Formats.Nif.Rendering.Npc;
 
 namespace BethesdaMultitool.Core.WorldData;
@@ -9,6 +10,18 @@ internal sealed partial class WorldViewData
     private readonly object _assetGate = new();
     private WorldAssetSnapshot? _assetSnapshot;
     private long _assetRevision;
+    private bool? _usesSkyrimSeStockDisplay;
+
+    internal bool UsesSkyrimSeStockDisplay
+    {
+        get
+        {
+            if (Game != BethesdaGame.Skyrim) return false;
+            lock (_assetGate)
+                return _usesSkyrimSeStockDisplay ??= SkyrimDisplaySource.UsesSpecialEdition(
+                    SourceFilePath, AdditionalDataPaths);
+        }
+    }
     private WorldAssetChangeMonitor? _assetMonitor;
     private int _assetWatchers;
     private int _assetWatchGeneration;
@@ -39,6 +52,7 @@ internal sealed partial class WorldViewData
         {
             _assetRevision++;
             _assetSnapshot = null;
+            _usesSkyrimSeStockDisplay = null;
         }
         AssetSourcesChanged?.Invoke(this, EventArgs.Empty);
     }
@@ -78,6 +92,7 @@ internal sealed partial class WorldViewData
                 if (_assetWatchers == 0 || generation != _assetWatchGeneration) return;
                 _assetRevision++;
                 _assetSnapshot = null;
+                _usesSkyrimSeStockDisplay = null;
             }
             AssetSourcesChanged?.Invoke(this, EventArgs.Empty);
         });

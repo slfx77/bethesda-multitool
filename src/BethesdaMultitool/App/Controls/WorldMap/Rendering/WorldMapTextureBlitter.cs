@@ -17,8 +17,8 @@ namespace BethesdaMultitool;
 ///     Terrain-textures layer pixel rendering for the world map, extracted from
 ///     <see cref="WorldMapLayerRenderer" />. Builds a single cell's tile (<see cref="RenderTerrainTextureCellOverview" />)
 ///     on the triangles the game draws at its native grid (<see cref="DrawnTerrainSurface" />: 33, Morrowind 65,
-///     Fallout 76 and Starfield 129), with the layer weight table built at that grid as the 3D view's
-///     TerrainCellCpuBuilder builds it, the vertex colour on the same triangle, and the map's light
+///     Fallout 76 and Starfield 129). Fallout 3 and New Vegas select the material vertices of the triangle's quadrant.
+///     The vertex colour on the same triangle and the map's light shade the result
 ///     (<see cref="MapGroundLight" />); <see cref="DrawnGroundSampling" /> does the per-sample work.
 /// </summary>
 internal static class WorldMapTextureBlitter
@@ -45,6 +45,8 @@ internal static class WorldMapTextureBlitter
     ///     convention of the other world-map renderers).
     /// </summary>
     [ThreadStatic] private static Dictionary<int, CellLayerWeightTable>? t_weightTables;
+
+    [ThreadStatic] private static FalloutLandQuadrantWeights? t_falloutQuadrants;
 
     /// <summary>The unresolved textures already reported, per palette, so each is logged once.</summary>
     private static readonly ConditionalWeakTable<LandscapeTexturePalette, ConcurrentDictionary<uint, byte>>
@@ -122,51 +124,19 @@ internal static class WorldMapTextureBlitter
                                MorrowindLandTexturing.SquareQuads;
         var layers = cell.LandVisualData?.TextureLayers;
 
-        // Cross-cell blend: with a (gx,gy)→CellRecord lookup, feed each direction's neighbor
-        // layers to the weight-table builder so this cell's edge vertices accumulate the
-        // neighbor's adjacent edge-quadrant BTXTs/ATXTs. Otherwise (single-cell detail view)
-        // we skip the cross-cell fade and just render this cell's own contributions.
-        IReadOnlyList<LandTextureLayer>? eastN = null, westN = null, northN = null, southN = null;
-        // CreateLandscape's flat plane without layers of its own draws the default land texture alone, edges
-        // included: the engine binds a quad's own textures only (EngineDefaultLandPlane.DrawsDefaultTextureAlone).
-        // Without neighbor layers no table is built and every pixel samples the engine default; the neighbors still
-        // blend toward the plane on their side, as every LAND does here.
-        if (cellByGrid is not null && !EngineDefaultLandPlane.DrawsDefaultTextureAlone(cell))
-        {
-            var gx = cell.GridX.Value;
-            var gy = cell.GridY.Value;
-            eastN = NeighborLayers(cellByGrid, gx + 1, gy);
-            westN = NeighborLayers(cellByGrid, gx - 1, gy);
-            northN = NeighborLayers(cellByGrid, gx, gy + 1);
-            southN = NeighborLayers(cellByGrid, gx, gy - 1);
-        }
-
-        // Build a table when this cell or at least one neighbor has REAL layer data; a cell without layers next to one
-        // with them takes the synthetic engine-default layers so the cross-cell fade reaches into it too.
-        var hasOwnLayers = layers is { Count: > 0 };
-        var hasRealNeighbor = IsRealLayerList(eastN) || IsRealLayerList(westN)
-                                                     || IsRealLayerList(northN) || IsRealLayerList(southN);
-
-        // Both tables are built at the drawn grid's edge, as TerrainCellCpuBuilder builds the 3D view's (W6, W7).
         CellLayerWeightTable? table = null;
-        // A flat 16×16 VTEX grid outside Morrowind's own squares (Fallout 76's BTD fallback grid): the same source and
-        // builder the 3D terrain uses. Checked first: a VTEX cell also carries a coarse quadrant fallback.
-        if (!morrowindSquares && cell.LandVisualData?.VtexTextureFormIds is { Length: > 0 } vtex)
+        FalloutLandQuadrantWeights? quadrants = null;
+        if (FalloutLandQuadrantWeights.Applies(game, surface.Edge))
         {
-            table = VtexCellWeightTableBuilder.Build(
-                surface.Edge,
-                (cell.GridX.Value, cell.GridY.Value),
-                vtex,
-                cellByGrid);
-        }
-        else if (!morrowindSquares && (hasOwnLayers || hasRealNeighbor))
-        {
-            var srcLayers = hasOwnLayers ? layers! : s_engineDefaultSyntheticLayers;
-            var pooled = WeightTableFor(surface.Edge);
-            if (CellLayerWeightTable.BuildInto(pooled, srcLayers, eastN, westN, northN, southN))
+            if (layers is { Count: > 0 })
             {
-                table = pooled;
+                quadrants = t_falloutQuadrants ??= new FalloutLandQuadrantWeights();
+                quadrants.Build(layers);
             }
+        }
+        else
+        {
+            table = SharedWeightTable(cell, (cell.GridX.Value, cell.GridY.Value), cellByGrid, surface, morrowindSquares);
         }
 
         var rgba = new byte[pixelsPerCell * pixelsPerCell * 4];
@@ -185,7 +155,13 @@ internal static class WorldMapTextureBlitter
         }
         else
         {
-            var albedo = new BlendedAlbedo(table, surface, palette);
+            var albedo = new BlendedAlbedo(table, quadrants, surface, palette);
+            if (game == BethesdaGame.Starfield)
+            {
+                var subpixel = surface.CellWorldSize / pixelsPerCell /
+                               DrawnGroundSampling.SamplesPerSide(surface.Edge, pixelsPerCell);
+                albedo = albedo with { StarfieldGrid = (originX, originY, subpixel) };
+            }
             DrawnGroundSampling.Fill(rgba, pixelsPerCell, surface, heights, originX, originY, shading.VertexColors,
                 light, ref albedo, report);
         }
@@ -251,6 +227,60 @@ internal static class WorldMapTextureBlitter
                 "Terrain textures: LTEX {0:X8} has no loadable texture and the default land texture did not load; " +
                 "ground that uses it is left transparent (missing).", formId);
         };
+    }
+
+    private static CellLayerWeightTable? SharedWeightTable(CellRecord cell, (int gx, int gy) key,
+        IReadOnlyDictionary<(int gx, int gy), CellRecord>? cellByGrid, DrawnTerrainSurface surface,
+        bool morrowindSquares)
+    {
+        // Cross-cell blend: with a (gx,gy)→CellRecord lookup, feed each direction's neighbor
+        // layers to the weight-table builder so this cell's edge vertices accumulate the
+        // neighbor's adjacent edge-quadrant BTXTs/ATXTs. Otherwise (single-cell detail view)
+        // we skip the cross-cell fade and just render this cell's own contributions.
+        IReadOnlyList<LandTextureLayer>? eastN = null, westN = null, northN = null, southN = null;
+        // CreateLandscape's flat plane without layers of its own draws the default land texture alone, edges
+        // included: the engine binds a quad's own textures only (EngineDefaultLandPlane.DrawsDefaultTextureAlone).
+        // Without neighbor layers no table is built and every pixel samples the engine default; the neighbors still
+        // blend toward the plane on their side, as every LAND does here.
+        if (cellByGrid is not null && !EngineDefaultLandPlane.DrawsDefaultTextureAlone(cell))
+        {
+            var (gx, gy) = key;
+            eastN = NeighborLayers(cellByGrid, gx + 1, gy);
+            westN = NeighborLayers(cellByGrid, gx - 1, gy);
+            northN = NeighborLayers(cellByGrid, gx, gy + 1);
+            southN = NeighborLayers(cellByGrid, gx, gy - 1);
+        }
+
+        // Build a table when this cell or at least one neighbor has REAL layer data; a cell without layers next to one
+        // with them takes the synthetic engine-default layers so the cross-cell fade reaches into it too.
+        var layers = cell.LandVisualData?.TextureLayers;
+        var hasOwnLayers = layers is { Count: > 0 };
+        var hasRealNeighbor = IsRealLayerList(eastN) || IsRealLayerList(westN)
+                                                     || IsRealLayerList(northN) || IsRealLayerList(southN);
+
+        // Both tables are built at the drawn grid's edge, as TerrainCellCpuBuilder builds the 3D view's (W6, W7).
+        CellLayerWeightTable? table = null;
+        // A flat 16×16 VTEX grid outside Morrowind's own squares (Fallout 76's BTD fallback grid): the same source and
+        // builder the 3D terrain uses. Checked first: a VTEX cell also carries a coarse quadrant fallback.
+        if (!morrowindSquares && cell.LandVisualData?.VtexTextureFormIds is { Length: > 0 } vtex)
+        {
+            table = VtexCellWeightTableBuilder.Build(
+                surface.Edge,
+                key,
+                vtex,
+                cellByGrid);
+        }
+        else if (!morrowindSquares && (hasOwnLayers || hasRealNeighbor))
+        {
+            var srcLayers = hasOwnLayers ? layers! : s_engineDefaultSyntheticLayers;
+            var pooled = WeightTableFor(surface.Edge);
+            if (CellLayerWeightTable.BuildInto(pooled, srcLayers, eastN, westN, northN, southN))
+            {
+                table = pooled;
+            }
+        }
+
+        return table;
     }
 
     private static CellLayerWeightTable WeightTableFor(int edge)
@@ -353,13 +383,16 @@ internal static class WorldMapTextureBlitter
     private readonly struct BlendedAlbedo : IDrawnGroundAlbedo
     {
         private readonly LayerWeight[] _combined;
+        private readonly FalloutLandQuadrantWeights? _quadrants;
         private readonly LandscapeTexturePalette _palette;
         private readonly DrawnTerrainSurface _surface;
         private readonly CellLayerWeightTable? _table;
 
-        internal BlendedAlbedo(CellLayerWeightTable? table, DrawnTerrainSurface surface, LandscapeTexturePalette palette)
+        internal BlendedAlbedo(CellLayerWeightTable? table, FalloutLandQuadrantWeights? quadrants,
+            DrawnTerrainSurface surface, LandscapeTexturePalette palette)
         {
             _table = table;
+            _quadrants = quadrants;
             _surface = surface;
             _palette = palette;
             // Up to 4 BTXTs and 12 ATXTs meet at the cell centre. A per-cell managed array, not stackalloc: crash dumps
@@ -367,6 +400,8 @@ internal static class WorldMapTextureBlitter
             // ExecutionEngineException.
             _combined = new LayerWeight[16];
         }
+
+        internal (float OriginX, float OriginY, float UnitsPerSample)? StarfieldGrid { get; init; }
 
         public bool TryAlbedo(float localX, float localY, float tileU, float tileV, int mipLevel, out Vector3 albedo,
             out uint? unresolvedFormId)
@@ -379,9 +414,16 @@ internal static class WorldMapTextureBlitter
                 return false;
             }
 
-            var count = _table is null
-                ? 0
-                : DrawnGroundSampling.AccumulateLayerWeights(_table, _surface, i0, i1, i2, b0, b1, b2, _combined);
+            var count = 0;
+            if (_quadrants is not null)
+            {
+                count = _quadrants.Accumulate(i0, i1, i2, b0, b1, b2, _combined);
+            }
+            else if (_table is not null)
+            {
+                count = DrawnGroundSampling.AccumulateLayerWeights(_table, _surface, i0, i1, i2, b0, b1, b2, _combined);
+            }
+
             if (count == 0)
             {
                 if (SampleLayer(_palette, CellLayerWeightTable.EngineDefaultSentinelFormId, tileU, tileV, mipLevel)
@@ -400,7 +442,11 @@ internal static class WorldMapTextureBlitter
             for (var i = 0; i < count; i++)
             {
                 var entry = _combined[i];
-                if (SampleLayer(_palette, entry.FormId, tileU, tileV, mipLevel) is not { } color)
+                var sample = StarfieldGrid is { } grid && entry.FormId != CellLayerWeightTable.EngineDefaultSentinelFormId
+                    ? _palette.SampleStarfieldGround(entry.FormId, grid.OriginX + localX,
+                        grid.OriginY + localY, grid.UnitsPerSample)
+                    : SampleLayer(_palette, entry.FormId, tileU, tileV, mipLevel);
+                if (sample is not { } color)
                 {
                     unresolvedFormId = entry.FormId;
                     return false;

@@ -364,7 +364,7 @@ public sealed class TerrainMeshBuilderTests
         // Fallout 3, New Vegas, Skyrim and Oblivion draw it (docs/formats/landscape-triangulation-20261027.md);
         // Fallout 4 is unread and stays fixed. Near miss: Skyrim fixed, as before Skyrim and Oblivion were read.
         Assert.Equal(
-            TerrainTriangleTopology.AlternatingCheckerboard,
+            TerrainTriangleTopology.FalloutLandQuadrants,
             TerrainSurfaceTopology.ForGame(BethesdaGame.FalloutNewVegas));
         Assert.Equal(
             TerrainTriangleTopology.AlternatingCheckerboard,
@@ -391,8 +391,12 @@ public sealed class TerrainMeshBuilderTests
         var newVegas = TerrainMeshBuilder.BuildSharedIndexBufferData(
             33, TerrainSurfaceTopology.ForGame(BethesdaGame.FalloutNewVegas));
         var legacy = TerrainMeshBuilder.BuildSharedIndexBufferData(33);
-        Assert.Equal(newVegas, skyrim);
-        Assert.Equal(newVegas, oblivion);
+        Assert.Equal(skyrim, oblivion);
+        Assert.Equal(skyrim, Array.ConvertAll(newVegas, index =>
+        {
+            var (i, j) = FalloutLandQuadrantMesh.GridIndexOf(index);
+            return (ushort)(j * 33 + i);
+        }));
 
         var drawn = SquareDiagonals(skyrim);
         var fixedDiagonals = SquareDiagonals(legacy);

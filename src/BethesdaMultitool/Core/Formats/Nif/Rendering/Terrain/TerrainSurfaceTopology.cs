@@ -20,7 +20,10 @@ internal enum TerrainTriangleTopology
     ///     Morrowind: the alternating checkerboard, drawn as one 5 x 5 mesh per 512-unit texture square with its own
     ///     vertices (<see cref="MorrowindLandSquareMesh" />), each square blended by <see cref="MorrowindLandTexturing" />.
     /// </summary>
-    MorrowindTextureSquares
+    MorrowindTextureSquares,
+
+    /// <summary>Four separately textured 17 by 17 LAND shapes sharing the alternating grid diagonals.</summary>
+    FalloutLandQuadrants
 }
 
 /// <summary>
@@ -68,7 +71,8 @@ internal static class TerrainSurfaceTopology
             // and New Vegas (0x0118AE90; X360 big-endian) copy byte for byte. 16 and 32 are even, so quadrant, cell
             // and world parity agree. GetCoordData's height query (Fallout 3 0x007220D0) takes the same triangle in
             // every build read.
-            BethesdaGame.Fallout3 or BethesdaGame.FalloutNewVegas or BethesdaGame.Skyrim or BethesdaGame.Oblivion =>
+            BethesdaGame.Fallout3 or BethesdaGame.FalloutNewVegas => TerrainTriangleTopology.FalloutLandQuadrants,
+            BethesdaGame.Skyrim or BethesdaGame.Oblivion =>
                 TerrainTriangleTopology.AlternatingCheckerboard,
             // Morrowind.exe (Steam, SHA-256 eac72e1b…f5) builds one 25-vertex, 32-triangle NiTriShape per 512-unit
             // texture square (0x412bf0) from one shared triangle table whose quad (row r, column c) is split

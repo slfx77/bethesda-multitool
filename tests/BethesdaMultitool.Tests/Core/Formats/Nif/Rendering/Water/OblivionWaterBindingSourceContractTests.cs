@@ -22,6 +22,11 @@ public sealed class OblivionWaterBindingSourceContractTests
             renderer,
             "ReflectionSceneFlag = _reflectionIsScene && AllowsProjectiveSceneReflection ? 1u : 0u,"));
 
+        var plane = SourceContract.Extract(renderer, "public bool TryGetDominantVisibleWaterPlaneHeight(",
+            "public void SetAppearance(");
+        SourceContract.AssertOrder(plane, "_game == BethesdaGame.Oblivion",
+            "OblivionReflectionWaterPlane.TryGetNearCellHeight(", "return nearHeight < cameraZ;", "var radiusCells");
+
         var frame = SourceContract.ReadAppSource("WorldView3DControl.Frame.cs");
         var livePlanner = SourceContract.Extract(
             frame,

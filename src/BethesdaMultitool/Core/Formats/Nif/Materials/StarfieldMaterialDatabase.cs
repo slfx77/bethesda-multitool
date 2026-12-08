@@ -106,6 +106,8 @@ internal sealed partial class StarfieldMaterialDatabase
         ("Skin", StarfieldLayerBlendMode.Skin)
     ];
 
+    private readonly StarfieldTerrainSettings _terrainSettings = new();
+
     private readonly Dictionary<uint, StarfieldMaterialAlphaBlenderMode> _alphaBlenderModeByObject = [];
     private readonly Dictionary<uint, float> _alphaContrastByObject = [];
     private readonly Dictionary<uint, bool> _alphaHasOpacityByObject = [];
@@ -413,6 +415,13 @@ internal sealed partial class StarfieldMaterialDatabase
     public string? ResolveNormal(string materialPath)
     {
         return ResolveSlot(materialPath, NormalSlot).TexturePath;
+    }
+
+    internal StarfieldTerrainUv? ResolveTerrainUv(string materialPath)
+    {
+        return TryResolveRoot(materialPath, out var root)
+            ? _terrainSettings.Resolve(root, GetEffectiveBaseObject)
+            : null;
     }
 
     /// <summary>Resolves the albedo slot, which may be a texture path OR a flat replacement colour.</summary>
@@ -2761,6 +2770,47 @@ internal sealed partial class StarfieldMaterialDatabase
                TryReadNestedChunk(data, ref streamPosition, ref chunksRemaining, out type, out body);
     }
 
+    private static StarfieldTerrainSettings.Fields? ReadTerrainSettings(ReadOnlySpan<byte> body, bool isDiff)
+    {
+        var position = 4;
+        float? rotation = null;
+        float? distance = null;
+        ushort field = 0;
+        while (true)
+        {
+            if (isDiff)
+            {
+                if (!TryReadFieldOrTerminator(body, ref position, out field, out var done)) return null;
+                if (done) break;
+            }
+            else if (field == 7)
+            {
+                break;
+            }
+
+            switch (field)
+            {
+                case 0:
+                    if (!TryReadByte(body, ref position, out _)) return null;
+                    break;
+                case 1:
+                    if (!TryReadUInt16(body, ref position, out var size) || size > body.Length - position) return null;
+                    position += size;
+                    break;
+                case >= 2 and <= 6:
+                    if (!TryReadSingle(body, ref position, out var value) || !float.IsFinite(value)) return null;
+                    if (field == 2) rotation = value;
+                    if (field == 4) distance = value;
+                    break;
+                default:
+                    return null;
+            }
+            field++;
+        }
+
+        return position == body.Length ? new StarfieldTerrainSettings.Fields(distance, rotation) : null;
+    }
+
     /// <summary>
     ///     Dispatches one component payload by class. Only the classes that contribute to resolving a
     ///     surface are decoded; every other component is skipped wholesale (the chunk is
@@ -2771,6 +2821,9 @@ internal sealed partial class StarfieldMaterialDatabase
     {
         switch (className)
         {
+            case "BSMaterial::TerrainSettingsComponent" when slot == 0:
+                _terrainSettings.Set(owner, ReadTerrainSettings(body, isDiff));
+                break;
             case "BSMaterial::MRTextureFile":
                 ReadTextureFile(body, owner, slot, isDiff, true);
                 break;

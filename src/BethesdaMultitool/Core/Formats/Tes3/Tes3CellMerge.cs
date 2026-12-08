@@ -146,7 +146,8 @@ internal static class Tes3CellMerge
             var (earlier, later) = Stamp(cell) < Stamp(existing) ? (cell, existing) : (existing, cell);
             var folded = RecordCollection.MergeCellPair(earlier, later, _carryBaseTerrain) with
             {
-                FormId = earlier.FormId
+                FormId = earlier.FormId,
+                Tes3WeatherRegion = later.Tes3WeatherRegion ?? earlier.Tes3WeatherRegion
             };
 
             Unregister(existing, slot);

@@ -55,10 +55,14 @@ public sealed class FnvSunRenderPassOrderTests
             "src", "BethesdaMultitool", "Core", "Formats", "Nif", "Rendering", "D3D12",
             "SkyGeometryRenderer12.cs");
 
-        Assert.Contains(
-            "pass != SkyGeometryPass12.Clouds && !_layers.Any(static layer => layer.Mode == 0)",
-            source,
-            StringComparison.Ordinal);
+        var fallback = SourceContract.Extract(
+            source, "// The procedural dome is strictly a missing-asset fallback.", "// Real atmosphere + stars + clouds geometry.");
+        SourceContract.AssertOrder(
+            fallback,
+            "var hasAtmosphereLayer = _layers.Any(static layer => layer.Mode == 0);",
+            "var morrowind = game == BethesdaGame.Morrowind && hasAtmosphereLayer;",
+            "if (pass != SkyGeometryPass12.Clouds && atmosphereBackground is null && (morrowind || !hasAtmosphereLayer))",
+            "DrawMesh(cmd, frameIndex, viewProj, camPos, _fallbackVerts, _fallbackIndices,");
         Assert.Contains(
             "pass == SkyGeometryPass12.AtmosphereAndStars && layer.Mode == 2",
             source,

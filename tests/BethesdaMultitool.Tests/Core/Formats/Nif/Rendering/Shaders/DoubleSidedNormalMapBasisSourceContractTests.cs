@@ -6,6 +6,29 @@ namespace BethesdaMultitool.Tests.Core.Formats.Nif.Rendering.Shaders;
 public sealed class DoubleSidedNormalMapBasisSourceContractTests
 {
     [Fact]
+    public void FalloutWorldLeavesUseSampledAlphaAndLightingRoutesKeepTheAuthoredBasis()
+    {
+        var shader = SourceContract.ReadShaderSource("reference.frag.hlsl");
+        var main = SourceContract.Extract(shader,
+            "bool fnvActiveAdtBase = UsesFnvActiveAdtBaseLighting(input.vTextureState.z);",
+            "if (fallout4Lighting && flipTangentBasis && !fallout4NormalApplied)");
+
+        SourceContract.AssertOrderIgnoringWhitespace(main,
+            "bool falloutStandard = (((uint)round(input.vEnvMap.w) >> 2) & 3u) == 2u;",
+            "bool falloutLeaf = falloutStandard && input.vTextureState.y > 1.5;",
+            "if (falloutLeaf) {",
+            "testAlpha = sample.a;",
+            "} else if (input.vTextureState.y > 1.5) {",
+            "CalculateMaterialTextureLod(",
+            "if (!PassAlphaTest(testAlpha, input.vAlphaState.x, input.vAlphaState.y)) discard;",
+            "bool falloutAuthoredBasis = falloutStandard && (IsLighting30Material(input.vTextureState.z) || fnvActiveAdtBase);",
+            "bool flipTangentBasis = input.vRenderState.x > 0.5 && !input.IsFrontFace && !falloutAuthoredBasis;",
+            "if (flipTangentBasis && !fallout4Lighting) { normal = -normal; }",
+            "if (flipTangentBasis) normal = -normal;",
+            "if (flipTangentBasis && !fallout4Lighting) { B = -B; }");
+    }
+
+    [Fact]
     public void ReferenceSpriteAndCpuNormalMapPathsApplyTheSameBackFaceRule()
     {
         var reference = SourceContract.ReadShaderSource("reference.frag.hlsl");

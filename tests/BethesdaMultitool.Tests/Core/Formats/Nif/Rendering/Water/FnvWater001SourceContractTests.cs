@@ -148,7 +148,7 @@ public sealed class FnvWater001SourceContractTests
             source,
             StringComparison.Ordinal);
         Assert.Contains(
-            "\"selective-content-mask-approximated-by-main-depth\"",
+            "\"selective-depth-map-approximated-by-main-depth\"",
             source,
             StringComparison.Ordinal);
         Assert.Contains(
@@ -211,17 +211,15 @@ public sealed class FnvWater001SourceContractTests
             StringComparison.Ordinal);
         Assert.Contains("SampleLevel(gWaterClampSampler, refractionUv, 0)", water001,
             StringComparison.Ordinal);
-        Assert.Contains("refractionUv * snapshotDimensions - 0.5", water001,
-            StringComparison.Ordinal);
-        Assert.Contains("displacedPixelBase + int2(1, 0)", water001, StringComparison.Ordinal);
-        Assert.Contains("displacedPixelBase + int2(0, 1)", water001, StringComparison.Ordinal);
-        Assert.Contains("displacedPixelBase + int2(1, 1)", water001, StringComparison.Ordinal);
-        Assert.Equal(5, SourceContract.CountOccurrences(water001, "FnvWater001DepthTapIsUnderwater("));
-        Assert.Contains("scenePoint.z < planeHeight", water001, StringComparison.Ordinal);
-        Assert.Contains("if (!displacedFootprintIsUnderwater)", water001,
-            StringComparison.Ordinal);
-        Assert.Contains("refractionUv = input.Position.xy / snapshotDimensions;", water001,
-            StringComparison.Ordinal);
+        // Check the complete span between valid projection and the real color sample. An added
+        // scene-depth test here would redirect a valid distorted UV to the undistorted pixel.
+        var colorTap = SourceContract.Extract(water001, "if (!validProjection)", "if (!all(isfinite(refractionSample)))");
+        SourceContract.AssertOrder(colorTap,
+            "return FnvWater003LocalFallback(", "float3 refractionSample =",
+            ".SampleLevel(gWaterClampSampler, refractionUv, 0).rgb;");
+        Assert.DoesNotContain("refractionUv =", colorTap, StringComparison.Ordinal);
+        Assert.DoesNotContain("LoadNearestSceneDepth", colorTap, StringComparison.Ordinal);
+        Assert.DoesNotContain("FnvWater001DepthTapIsUnderwater", water001, StringComparison.Ordinal);
         Assert.Contains("return FnvWater003LocalFallback(", water001, StringComparison.Ordinal);
         // The fail-closed guard now validates the occluder gap: FnvWater003LocalFallback receives
         // depthT/corrD already resolved, so the raw gap it still takes is purely occlusion input

@@ -1,4 +1,3 @@
-#if WINDOWS_GUI
 using System.Numerics;
 using BethesdaMultitool.Core.Formats.Nif.Rendering.Terrain;
 using BethesdaMultitool.Core.Formats.Nif.Rendering.Textures;
@@ -38,4 +37,3 @@ internal sealed record BuiltCellCpuData(
     public static BuiltCellCpuData Failed(int generation) =>
         new(null, null, 0, null, default, TerrainCellHeightBounds.Invalid, true, generation);
 }
-#endif

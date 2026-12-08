@@ -206,7 +206,6 @@ public sealed class SkySunProfileTests
     }
 
     [Theory]
-    [InlineData(BethesdaGame.Morrowind)]
     [InlineData(BethesdaGame.Fallout76)]
     [InlineData(BethesdaGame.Starfield)]
     [InlineData(BethesdaGame.Unknown)]

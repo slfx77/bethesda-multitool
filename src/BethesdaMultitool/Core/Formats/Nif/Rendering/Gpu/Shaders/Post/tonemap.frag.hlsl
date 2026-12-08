@@ -27,7 +27,7 @@
 //     bloom at neutral exposure + classic grade. Stand-in for the unrecovered LDR [BlurShader].
 //   6 EngineSkyrim — shipped Oldrim BSImagespaceShaderHDRTonemapBlendCinematic equation, exact staged
 //     ceil(/4) reduction, exact two-lane light adaptation, and the recovered separable bloom effect.
-//     This provenance does not claim Special Edition parity; SSE remains unverified.
+//     An identified PC Special Edition source uses its stock Reinhard display RGB. Upstream bloom and adaptation use the Oldrim preview.
 //   7 EngineFallout4: Fallout 4's ImageSpaceEffectHDR (FO4-NIGHT; Shaders011.fxp group 44 at 0xBD5A9C, C15):
 //     X = HDR[8] / (La + 0.001) raised to HDR[5] then lowered to HDR[4], Hable at x = 2c over F(11.2), saturation,
 //     the premultiplied tint and contrast pivoting on the adapted luminance La. BMT's scene is gamma-encoded, so the
@@ -88,8 +88,16 @@ float3 ApplySkyrimTonemapBlendCinematic(float3 scene, float3 bloom)
     float adaptedSlow = adapted.x;
     float adaptedFast = adapted.y;
     float luminance = dot(scene, SkyrimLuma);
+    bool specialEdition = uParams5.w > 1.5;
+    if (specialEdition) luminance = max(luminance, 0.00001);
     float q = luminance * (adaptedFast / adaptedSlow);
     float mapped = q * (1.0 + q / (uParams5.x * uParams5.x)) / (1.0 + q);
+    if (specialEdition)
+    {
+        // ImageSpaceEffectHDR::UpdateParams scales the authored white before squaring it.
+        float white = 1.1 * uParams5.x;
+        mapped = q * (1.0 + q * (1.0 / (white * white))) / (1.0 + q);
+    }
     if (luminance < 0.0)
     {
         mapped = 0.0;
@@ -100,7 +108,8 @@ float3 ApplySkyrimTonemapBlendCinematic(float3 scene, float3 bloom)
     float gray = dot(hdr, SkyrimLuma);
     float3 graded = lerp(gray.xxx, hdr, uParams1.x);
     graded = lerp(graded, gray * uParams2.xyz, uParams2.w);
-    return uParams1.z * (uParams1.w * graded - adaptedSlow) + adaptedSlow;
+    float3 rgb = uParams1.z * (uParams1.w * graded - adaptedSlow) + adaptedSlow;
+    return specialEdition ? saturate(rgb) : rgb;
 }
 
 // Fallout 4's BSImagespaceShaderHDRTonemapBlendCinematic on the linear scene (FO4-NIGHT C15, C4, C9): the exposure

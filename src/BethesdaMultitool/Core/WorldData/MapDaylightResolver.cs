@@ -57,8 +57,8 @@ internal static class MapDaylightResolver
             return false;
         }
 
-        var climate = ResolveClimate(game, worldspace, data.Worldspaces, data.ClimatesByFormId);
-        var weather = ClimateDefaultWeather(climate, data.WeathersByFormId);
+        var climate = ResolveClimate(game, worldspace, data.Worldspaces, data.ClimatesByFormId, data.WeathersByFormId);
+        var weather = ClimateDefaultWeather(climate, data.WeathersByFormId, game, data.WeatherGlobalValues);
         if (climate is null || weather is null)
         {
             unlitReason = climate is null
@@ -93,7 +93,8 @@ internal static class MapDaylightResolver
     ///     default climate; null without a worldspace or a resolvable inherited climate.
     /// </summary>
     internal static ClimateRecord? ResolveClimate(BethesdaGame game, WorldspaceRecord? worldspace,
-        IReadOnlyList<WorldspaceRecord> worldspaces, IReadOnlyDictionary<uint, ClimateRecord> climates)
+        IReadOnlyList<WorldspaceRecord> worldspaces, IReadOnlyDictionary<uint, ClimateRecord> climates,
+        IReadOnlyDictionary<uint, WeatherRecord>? weathers = null)
     {
         if (worldspace is null)
         {
@@ -101,9 +102,10 @@ internal static class MapDaylightResolver
         }
 
         var preferred = worldspace.ClimateFormId;
-        if (game is BethesdaGame.Fallout3 or BethesdaGame.FalloutNewVegas)
+        if (game is BethesdaGame.Fallout3 or BethesdaGame.FalloutNewVegas or BethesdaGame.Skyrim or BethesdaGame.Fallout4)
         {
-            var route = WorldspaceInheritanceResolver.Resolve(worldspace, worldspaces, WorldspaceComponent.Climate);
+            var route = WorldspaceInheritanceResolver.Resolve(worldspace, worldspaces, WorldspaceComponent.Climate,
+                useLocalWithoutParentId: game is BethesdaGame.Skyrim or BethesdaGame.Fallout4);
             if (route.Source is null)
             {
                 return null;
@@ -117,15 +119,24 @@ internal static class MapDaylightResolver
             return climate;
         }
 
-        return DefaultClimate(climates);
+        return DefaultClimate(game, climates, weathers);
     }
 
-    /// <summary>
-    ///     The loaded default climate (WorldView3DControl.ResolveDefaultClimate): EditorID <c>DefaultClimate</c>
-    ///     (Oblivion's), else one whose EditorID contains <c>Default</c>, else the first loaded; null when none is.
-    /// </summary>
-    internal static ClimateRecord? DefaultClimate(IReadOnlyDictionary<uint, ClimateRecord> climates)
+    /// <summary>Resolves the default climate for a fresh exterior selection after CELL and WRLD routing.</summary>
+    internal static ClimateRecord? DefaultClimate(BethesdaGame game, IReadOnlyDictionary<uint, ClimateRecord> climates,
+        IReadOnlyDictionary<uint, WeatherRecord>? weathers = null)
     {
+        if (game == BethesdaGame.Oblivion)
+        {
+            return OblivionDefaultClimate.Resolve(climates, weathers);
+        }
+
+        // These games use the loaded CLMT 0000015F. A partial capture may omit its override.
+        if (game is BethesdaGame.Fallout3 or BethesdaGame.FalloutNewVegas or BethesdaGame.Skyrim or BethesdaGame.Fallout4)
+        {
+            return climates.TryGetValue(0x0000015F, out var climate) ? climate : null;
+        }
+
         if (climates.Count == 0)
         {
             return null;
@@ -138,12 +149,24 @@ internal static class MapDaylightResolver
     }
 
     /// <summary>
-    ///     The climate's default weather (WorldView3DControl.ResolveClimateDefaultWeather): the first WLST entry with no
-    ///     global gate, else the first entry; null without a climate, an entry or the weather record.
+    ///     Selects the climate weather for the map and viewport. Qualified previews choose the highest-weight entry in
+    ///     the weighted list. Other games retain their first ungated entry selection.
     /// </summary>
     internal static WeatherRecord? ClimateDefaultWeather(ClimateRecord? climate,
-        IReadOnlyDictionary<uint, WeatherRecord> weathers)
+        IReadOnlyDictionary<uint, WeatherRecord> weathers, BethesdaGame game = BethesdaGame.Unknown,
+        IReadOnlyDictionary<uint, float>? globals = null)
     {
+        if (climate is not null && WeatherPreviewSelection.Applies(game))
+        {
+            var entries = climate.WeatherTypes.Select(entry =>
+                new RegionWeatherType(entry.WeatherFormId, unchecked((uint)entry.Chance), entry.GlobalFormId));
+            var selected = WeatherPreviewSelection.HighestWeightFormId(game, entries, globals);
+            if (!selected.HasValue) return null;
+            // An empty climate roll resolves the typed DefaultWeather in these games.
+            var id = selected.Value == 0 ? 0x15Eu : selected.Value;
+            return weathers.TryGetValue(id, out var chosen) ? chosen : null;
+        }
+
         if (climate is null || climate.WeatherTypes.Count == 0)
         {
             return null;

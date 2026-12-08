@@ -33,6 +33,9 @@ public sealed record Tes3RecordData
     /// <summary>The CLOT values; null for every other type.</summary>
     public Tes3ClothingData? Clothing { get; init; }
 
+    /// <summary>The stored REGN WEAT payload, in original weather-index order.</summary>
+    public byte[]? RegionWeatherChances { get; init; }
+
     /// <summary>The GMST values; null for every other type.</summary>
     public Tes3GameSettingData? GameSetting { get; init; }
 

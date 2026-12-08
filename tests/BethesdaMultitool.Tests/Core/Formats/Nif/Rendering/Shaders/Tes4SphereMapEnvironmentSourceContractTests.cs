@@ -81,6 +81,20 @@ public sealed class Tes4SphereMapEnvironmentSourceContractTests
     }
 
     [Fact]
+    public void Tes3OpaqueBaseOnlySphereUsesVertexGeneratedUvAndTextureOnlyAddition()
+    {
+        foreach (var vertex in new[] { "reference.vert.hlsl", "reference_instanced.vert.hlsl" })
+        {
+            var shader = SourceContract.ReadShaderSource(vertex);
+            Assert.Contains("MorrowindSphereUv(worldPos.xyz, o.vWorldNormal,", shader);
+            Assert.Contains("vMorrowindSphereUv : TEXCOORD21", shader);
+        }
+        var pixel = SourceContract.ReadShaderSource("reference.frag.hlsl");
+        Assert.Contains("lit += textures[NonUniformResourceIndex(sphereSlot)].Sample(sMorrowindSphere, input.vMorrowindSphereUv).rgb;", pixel);
+        Assert.Contains("register(s9)", pixel);
+    }
+
+    [Fact]
     public void Renderer_WindowReflectionsToggle_SuppressesEnvSlotAtBothConstantFillSites()
     {
         var source = SourceContract.ReadSource(

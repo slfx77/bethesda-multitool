@@ -376,10 +376,7 @@ internal sealed class WorldRenderCache : ITrackableResource
         }
 
         var built = builder();
-        var builtBytes = built is not null
-            ? built.VertexWeights.Length * 16L /* sizeof(Vector4) */ +
-              (long)built.SlotFormIds.Length * sizeof(uint)
-            : 0L;
+        var builtBytes = built?.StorageBytes ?? 0L;
         if (_terrainTextureSets.TryAdd(cell, built, builtBytes, out var evictedBytes))
         {
             TrackInstalled(builtBytes);

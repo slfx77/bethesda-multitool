@@ -148,11 +148,8 @@ public struct VertexWeights
 ///     Shared edge vertices (cell column 16, cell row 16) and the cell center carry
 ///     contributions from 2 or 4 quadrants respectively — that overlap is exactly what kills
 ///     the BTXT seam at the cell midlines during bilinear interp.
-///     This mirrors what FNV's <c>NiTerrainLandShader</c> does in the live engine (and what
-///     xLODGen replicates offline): a unified per-vertex blend table that the per-pixel pass
-///     bilinearly interpolates. The hard-quadrant-boundary layout the 2D overview previously
-///     used produced a seam any time adjacent quadrants used different BTXTs; this layout
-///     reproduces the engine's smooth cross-quadrant blend.
+///     Fallout 3 and New Vegas bind separate per-quadrant material vertices. The 2D map for those titles uses
+///     <see cref="FalloutLandQuadrantWeights" />. Consumers of this cell-wide table blend across its shared vertices.
 ///     Streaming workers reuse a single thread-local instance across cells via
 ///     <see cref="BuildInto" />, so the ATXT dense grids and the alpha scratch list are
 ///     pooled on the table itself (zero per-cell GC pressure on the hot path). The static

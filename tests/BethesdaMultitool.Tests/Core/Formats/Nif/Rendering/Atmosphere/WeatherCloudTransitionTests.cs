@@ -8,6 +8,23 @@ namespace BethesdaMultitool.Tests.Core.Formats.Nif.Rendering.Atmosphere;
 
 public sealed class WeatherCloudTransitionTests
 {
+    [Theory]
+    [InlineData(0f, 0.66f, 0f)]
+    [InlineData(0.33f, 0.66f, 0.5f)]
+    [InlineData(0.66f, 0.66f, 1f)]
+    [InlineData(0.90f, 0.66f, 1f)]
+    [InlineData(0f, 0f, 0f)]
+    [InlineData(0.1f, 0f, 1f)]
+    public void MorrowindKeepsBothCapsAndUsesTheIncomingMaximum(float progress, float maximum, float expected)
+    {
+        var outgoing = Weather(0, "cloud.tga", 0f, 0f);
+        var incoming = outgoing with { MorrowindCloudMaximumPercent = maximum };
+        var result = WeatherCloudTransitionResolver.Resolve(incoming, outgoing, 0, progress, BethesdaGame.Morrowind);
+        Assert.False(result.CoalescesTexturePasses);
+        Assert.Equal(expected, result.CurrentTextureWeight, 6);
+        Assert.Equal(1f - expected, result.OutgoingTextureWeight, 6);
+    }
+
     [Fact]
     public void Resolve_BlendsOneRecoveredVelocityBeforeOffsetIntegration()
     {
@@ -21,7 +38,7 @@ public sealed class WeatherCloudTransitionTests
         Assert.Equal(0.005f, result.ScrollVelocity.Y, 6);
         Assert.Equal(0.25f, result.CurrentWeatherWeight);
         Assert.Equal(0.75f, result.OutgoingWeatherWeight);
-        Assert.False(result.UsesSameTexture);
+        Assert.False(result.CoalescesTexturePasses);
     }
 
     [Theory]
@@ -58,7 +75,7 @@ public sealed class WeatherCloudTransitionTests
 
         var result = WeatherCloudTransitionResolver.Resolve(current, outgoing, 3, 0.5f);
 
-        Assert.True(result.UsesSameTexture);
+        Assert.True(result.CoalescesTexturePasses);
         Assert.Equal(new Vector2(0.001f, 0.004f), result.ScrollVelocity);
         Assert.Equal(1f, result.CurrentTextureWeight);
         Assert.Equal(0f, result.OutgoingTextureWeight);

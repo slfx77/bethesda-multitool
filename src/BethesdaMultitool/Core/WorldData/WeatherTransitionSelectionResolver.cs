@@ -106,7 +106,7 @@ internal static class WeatherTransitionSelectionResolver
                 null));
     }
 
-    private static ResolvedWeatherTransition Atomic(
+    internal static ResolvedWeatherTransition Atomic(
         WeatherRecord? current,
         string source,
         bool runtimeSnapshotIgnored)

@@ -83,19 +83,7 @@ internal static class WorldMapOverlayBuilder
         var game = semantic.Game != BethesdaGame.Unknown ? semantic.Game : DetectGame(sourceFilePath);
         var waterCatalog = WorldWaterCatalog.Create(semantic.Worldspaces, game);
 
-        // Morrowind authors its entire weather/sky model in Morrowind.ini rather than WTHR/CLMT
-        // records — synthesize record equivalents from the install's INI (vanilla-Clear fallback)
-        // so the atmosphere, the weather picker, and captures work through the same plumbing as
-        // every other game. See docs/research/morrowind_atmosphere_water_model.md.
-        var weatherRecords = semantic.Weather;
-        var climateRecords = semantic.Climate;
-        if (game == BethesdaGame.Morrowind && weatherRecords.Count == 0)
-        {
-            var (mwWeathers, mwClimate) =
-                MorrowindWeatherIni.SynthesizeFromInstall(sourceFilePath);
-            weatherRecords = mwWeathers;
-            climateRecords = [mwClimate];
-        }
+        var (weatherRecords, climateRecords) = WeatherRecords(semantic, game, sourceFilePath);
 
         var (boundsIndex, categoryIndex) = ObjectBoundsIndex.BuildCombined(semantic);
         var modelPathIndex = ObjectBoundsIndex.BuildModelPathIndex(semantic);
@@ -133,7 +121,7 @@ internal static class WorldMapOverlayBuilder
         // Build spawn resolution index
         var spawnIndex = SpawnResolutionIndex.Build(semantic);
         var usageIndex = FormUsageIndex.Build(semantic);
-        var (moonPrimarySize, moonSecondarySize) = ComputeMoonSizes(semantic, game);
+        var (moonPrimarySize, moonSecondarySize) = ComputeMoonSizes(semantic, game, sourceFilePath);
         var gameSettingsByEditorId = BuildGameSettingIndex(semantic.GameSettings);
         var textureSetsByFormId = BuildTextureSetIndex(semantic.TextureSets);
         var weathersByFormId = BuildWeatherIndex(weatherRecords);
@@ -186,6 +174,8 @@ internal static class WorldMapOverlayBuilder
             BaseColorRemapsByFormId = semantic.BaseColorRemapIndices,
             WatersByFormId = BuildWaterIndex(semantic.Water),
             Curves3DByFormId = BuildCurve3DIndex(semantic.Curves3D),
+            WeatherGlobalValues = WeatherPreviewSelection.Applies(game) && game != BethesdaGame.Oblivion
+                ? BuildWeatherGlobals(semantic.Globals) : new Dictionary<uint, float>(),
             WeathersByFormId = weathersByFormId,
             WeatherSettingsByFormId = BuildWeatherSettingsIndex(semantic.WeatherSettings),
             VolumetricLightingByFormId = BuildVolumetricLightingIndex(semantic.VolumetricLightingSettings),
@@ -197,6 +187,7 @@ internal static class WorldMapOverlayBuilder
             StarDataIndex = StarfieldStarDataIndex.Build(semantic.StarData),
             SunPresetsByFormId = BuildSunPresetIndex(semantic.SunPresets),
             RegionsByFormId = BuildRegionIndex(semantic.Regions),
+            Tes3WeatherByRegion = MorrowindRegionWeather.BuildIndex(semantic.GenericRecords, game),
             RuntimeWeatherTransition = semantic.RuntimeWeatherTransition,
             ClimatesByFormId = BuildClimateIndex(climateRecords),
             ImageSpacesByFormId = BuildImageSpaceIndex(semantic.ImageSpaces),
@@ -219,13 +210,19 @@ internal static class WorldMapOverlayBuilder
         return GameDetector.DetectFromFile(sourceFilePath).Game;
     }
 
-    // Moon-disc sizes for the loaded game, read from iMasserSize/iSecundaSize. Recovered FNV and Skyrim
+    // Moon-disc sizes for the loaded game, read from iMasserSize/iSecundaSize. Oblivion, FNV and Skyrim
     // Moon::Initialize implementations place their ±size billboard quad on a fixed 512-unit arm; FO4's
     // separate triangle family uses fSunXExtreme as its path radius. The profile owns that distinction so
     // the loaded GMST remains mod-aware without incorrectly coupling the classic arm to the sun path.
     private static (float? Primary, float? Secondary) ComputeMoonSizes(
-        RecordCollection records, BethesdaGame game)
+        RecordCollection records, BethesdaGame game, string? sourcePath)
     {
+        if (game == BethesdaGame.Morrowind)
+        {
+            var settings = MorrowindMoonIni.Read(MorrowindWeatherIni.TryReadInstallIni(sourcePath));
+            return (settings.Masser / SkyMoonProfile.RotatedArmLength, settings.Secunda / SkyMoonProfile.RotatedArmLength);
+        }
+
         int? GmstInt(string id)
         {
             return records.GameSettings
@@ -240,7 +237,7 @@ internal static class WorldMapOverlayBuilder
 
         var profile = SkyMoonProfile.ForGame(game);
 
-        // Keep the existing 800-unit calibration only for unrecovered legacy families such as Oblivion
+        // Keep the existing 800-unit calibration only for unrecovered legacy families
         // when fSunXExtreme is absent. Recovered rotated arms ignore it; modern paths must fall back to
         // their profile rather than silently borrowing a classic radius.
         const float fallbackDomeRadius = 800f;
@@ -251,7 +248,12 @@ internal static class WorldMapOverlayBuilder
         }
 
         var masser = GmstInt("iMasserSize");
-        var secunda = GmstInt("iSecundaSize") ?? (masser is int m ? (int)(m * 0.55f) : null);
+        var secunda = GmstInt("iSecundaSize");
+        if (secunda is null && game != BethesdaGame.Oblivion && masser is int m)
+        {
+            secunda = (int)(m * 0.55f);
+        }
+
         return (profile.HalfSizeFractionFromGmst(masser, dome),
             profile.HalfSizeFractionFromGmst(secunda, dome));
     }
@@ -283,8 +285,20 @@ internal static class WorldMapOverlayBuilder
 
         if (suppRecords != null)
         {
+            var weatherGlobals = new Dictionary<uint, float>();
+            var weatherGame = suppRecords.Game == BethesdaGame.Unknown ? DetectGame(supplementaryEsmPath) : suppRecords.Game;
+            if (WeatherPreviewSelection.Applies(weatherGame) && weatherGame != BethesdaGame.Oblivion)
+            {
+                weatherGlobals = BuildWeatherGlobals(suppRecords.Globals);
+                foreach (var value in save.GlobalVariables)
+                {
+                    var id = value.RefId.ResolveFormId(formIdArray);
+                    if (id != 0) weatherGlobals[id] = value.Value;
+                }
+            }
+
             return BuildFromSaveWithEsm(
-                suppRecords, resolver, supplementaryEsmPath, overlayMarkers, playerPos);
+                suppRecords, resolver, supplementaryEsmPath, overlayMarkers, playerPos, weatherGlobals);
         }
 
         // Minimal world data from save positions only (no terrain)
@@ -313,7 +327,7 @@ internal static class WorldMapOverlayBuilder
         FormIdResolver resolver,
         string? supplementaryEsmPath,
         List<PlacedReference> overlayMarkers,
-        (float X, float Y, float Z)? playerPos)
+        (float X, float Y, float Z)? playerPos, IReadOnlyDictionary<uint, float> weatherGlobals)
     {
         var game = suppRecords.Game != BethesdaGame.Unknown ? suppRecords.Game : DetectGame(supplementaryEsmPath);
         var waterCatalog = WorldWaterCatalog.Create(suppRecords.Worldspaces, game);
@@ -342,10 +356,11 @@ internal static class WorldMapOverlayBuilder
         var placedRefs = PlacedRefIndex.Build(suppRecords.Cells);
         var spawnIndex = SpawnResolutionIndex.Build(suppRecords);
         var usageIndex = FormUsageIndex.Build(suppRecords);
-        var (moonPrimarySize, moonSecondarySize) = ComputeMoonSizes(suppRecords, game);
+        var (moonPrimarySize, moonSecondarySize) = ComputeMoonSizes(suppRecords, game, supplementaryEsmPath);
         var gameSettingsByEditorId = BuildGameSettingIndex(suppRecords.GameSettings);
         var textureSetsByFormId = BuildTextureSetIndex(suppRecords.TextureSets);
-        var weathersByFormId = BuildWeatherIndex(suppRecords.Weather);
+        var (weatherRecords, climateRecords) = WeatherRecords(suppRecords, game, supplementaryEsmPath);
+        var weathersByFormId = BuildWeatherIndex(weatherRecords);
 
         return new WorldViewData
         {
@@ -395,6 +410,7 @@ internal static class WorldMapOverlayBuilder
             BaseColorRemapsByFormId = suppRecords.BaseColorRemapIndices,
             WatersByFormId = BuildWaterIndex(suppRecords.Water),
             Curves3DByFormId = BuildCurve3DIndex(suppRecords.Curves3D),
+            WeatherGlobalValues = weatherGlobals,
             WeathersByFormId = weathersByFormId,
             WeatherSettingsByFormId = BuildWeatherSettingsIndex(suppRecords.WeatherSettings),
             VolumetricLightingByFormId = BuildVolumetricLightingIndex(suppRecords.VolumetricLightingSettings),
@@ -406,15 +422,16 @@ internal static class WorldMapOverlayBuilder
             StarDataIndex = StarfieldStarDataIndex.Build(suppRecords.StarData),
             SunPresetsByFormId = BuildSunPresetIndex(suppRecords.SunPresets),
             RegionsByFormId = BuildRegionIndex(suppRecords.Regions),
+            Tes3WeatherByRegion = MorrowindRegionWeather.BuildIndex(suppRecords.GenericRecords, game),
             RuntimeWeatherTransition = suppRecords.RuntimeWeatherTransition,
-            ClimatesByFormId = BuildClimateIndex(suppRecords.Climate),
+            ClimatesByFormId = BuildClimateIndex(climateRecords),
             ImageSpacesByFormId = BuildImageSpaceIndex(suppRecords.ImageSpaces),
             ImageSpaceModifiersByFormId = BuildImageSpaceModifierIndex(suppRecords.ImageSpaceModifiers),
             LightingTemplatesByFormId = BuildLightingTemplateIndex(suppRecords.LightingTemplates),
             LightsByFormId = BuildLightIndex(suppRecords.Lights),
             ExternalEmittanceSourcesByFormId = ExternalEmittanceResolver.BuildIndex(
                 suppRecords.Regions, suppRecords.Lights, weathersByFormId),
-            AllWeathers = BuildAllWeathers(suppRecords.Weather)
+            AllWeathers = BuildAllWeathers(weatherRecords)
         };
     }
 
@@ -624,6 +641,13 @@ internal static class WorldMapOverlayBuilder
         return dict;
     }
 
+    private static Dictionary<uint, float> BuildWeatherGlobals(List<GlobalRecord> records)
+    {
+        var values = new Dictionary<uint, float>(records.Count);
+        foreach (var record in records) values.TryAdd(record.FormId, record.Value);
+        return values;
+    }
+
     private static Dictionary<uint, WeatherRecord> BuildWeatherIndex(List<WeatherRecord> records)
     {
         var dict = new Dictionary<uint, WeatherRecord>(records.Count);
@@ -705,6 +729,15 @@ internal static class WorldMapOverlayBuilder
         }
 
         return dict;
+    }
+
+    private static (List<WeatherRecord>, List<ClimateRecord>) WeatherRecords(
+        RecordCollection records, BethesdaGame game, string? sourceFilePath)
+    {
+        if (game != BethesdaGame.Morrowind || records.Weather.Count != 0)
+            return (records.Weather, records.Climate);
+        var (weathers, climate) = MorrowindWeatherIni.SynthesizeFromInstall(sourceFilePath);
+        return (weathers, [climate]);
     }
 
     private static Dictionary<uint, RegionRecord> BuildRegionIndex(List<RegionRecord> records)

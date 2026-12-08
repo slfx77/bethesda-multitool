@@ -57,7 +57,10 @@ internal sealed record RendererProfilerScenarioSnapshot(
     bool FnvActiveAdtBaseEnabled = false,
     int FnvActiveAdtBaseFallbackDraws = 0,
     int FnvActiveAdtBaseFallbackInstances = 0,
-    string? FnvActiveAdtBaseFallbackReason = null);
+    string? FnvActiveAdtBaseFallbackReason = null)
+{
+    public string? SkyPreviewLabel { get; init; }
+}
 
 internal sealed record RendererProfilerCloudLayerSnapshot(
     int SourceIndex,

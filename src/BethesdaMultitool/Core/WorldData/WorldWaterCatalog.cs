@@ -80,13 +80,20 @@ internal sealed class WorldWaterCatalog
         var usesRule = EngineCellWater.AppliesTo(game);
         foreach (var world in unique.Values)
         {
-            var route = game is BethesdaGame.Fallout3 or BethesdaGame.FalloutNewVegas
-                ? WorldspaceInheritanceResolver.Resolve(world, worlds, WorldspaceComponent.Water)
-                : new WorldspaceComponentRoute(world, [world.FormId],
-                    world.WaterFromParentWorldspace ? "parser-derived" : "direct");
+            var route = game switch
+            {
+                BethesdaGame.Fallout3 or BethesdaGame.FalloutNewVegas =>
+                    WorldspaceInheritanceResolver.Resolve(world, worlds, WorldspaceComponent.Water),
+                // TES4 0x4EF7C0 follows every WNAM, then reads NAM2 on the root.
+                BethesdaGame.Oblivion =>
+                    WorldspaceInheritanceResolver.Resolve(world, worlds, WorldspaceComponent.Water, useParentFlags: false),
+                _ => new WorldspaceComponentRoute(world, [world.FormId],
+                    world.WaterFromParentWorldspace ? "parser-derived" : "direct")
+            };
             var selection = new WorldWaterSelection(world.FormId,
                 route.Status == "parser-derived" ? null : route.Source?.FormId,
-                route.Source?.DefaultWaterHeight, route.Source?.WaterFormId,
+                game == BethesdaGame.Oblivion ? world.DefaultWaterHeight : route.Source?.DefaultWaterHeight,
+                route.Source?.WaterFormId,
                 game == BethesdaGame.Oblivion && world.WaterFromParentWorldspace,
                 route.Status, [.. route.Path]);
             if (game == BethesdaGame.Morrowind)

@@ -23,7 +23,6 @@
     <BmtWindowsGuiSource Include="$(BmtWindowsGuiRendering)D3D12\BlendedIndirectSubmission12.cs" />
     <BmtWindowsGuiSource Include="$(BmtWindowsGuiRendering)D3D12\BlendedReferenceDraw.cs" />
     <BmtWindowsGuiSource Include="$(BmtWindowsGuiRendering)D3D12\BlendedStaticConstants12.cs" />
-    <BmtWindowsGuiSource Include="$(BmtWindowsGuiRendering)D3D12\BuiltCellCpuData.cs" />
     <BmtWindowsGuiSource Include="$(BmtWindowsGuiRendering)D3D12\CachedCellMesh12.cs" />
     <BmtWindowsGuiSource Include="$(BmtWindowsGuiRendering)D3D12\CachedNifMesh12.cs" />
     <BmtWindowsGuiSource Include="$(BmtWindowsGuiRendering)D3D12\CachedSubmesh12.cs" />
@@ -48,7 +47,6 @@
     <BmtWindowsGuiSource Include="$(BmtWindowsGuiRendering)D3D12\SkyBillboardRenderer12.cs" />
     <BmtWindowsGuiSource Include="$(BmtWindowsGuiRendering)D3D12\SkyGeometryRenderer12.cs" />
     <BmtWindowsGuiSource Include="$(BmtWindowsGuiRendering)D3D12\StarfieldLayerStackFrameTable12.cs" />
-    <BmtWindowsGuiSource Include="$(BmtWindowsGuiRendering)D3D12\TerrainCellCpuBuilder.cs" />
     <BmtWindowsGuiSource Include="$(BmtWindowsGuiRendering)D3D12\TerrainClipmapRenderer12.cs" />
     <BmtWindowsGuiSource Include="$(BmtWindowsGuiRendering)D3D12\TerrainDrawBindings12.cs" />
     <BmtWindowsGuiSource Include="$(BmtWindowsGuiRendering)D3D12\TerrainRenderer12.cs" />

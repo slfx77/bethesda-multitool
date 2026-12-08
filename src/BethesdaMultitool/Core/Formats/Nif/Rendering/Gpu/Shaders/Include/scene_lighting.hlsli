@@ -49,6 +49,16 @@ void AccumulatePlacedLight(uint lightIndex, float3 N, float3 worldPos, inout flo
     // 1-(d/r)^2 (pc_land_shader_disassembly.txt, SLS 2128-2131). The engine draws a bounded
     // light volume; this global loop performs that same bound explicitly above.
     float attenuation = saturate(1.0 - distanceSquared / radiusSquared);
+#ifdef TES3_REFERENCE_PLACED_ATTENUATION
+    // TES3 reference geometry, for an already selected light inside the viewer's bounded list.
+    // 0x6BABAA copies the coefficients from NiPointLight to D3DLIGHT8.Attenuation0/1/2.
+    if (light.Reserved.w == 1.0)
+    {
+        float3 powers = float3(1.0, sqrt(distanceSquared), distanceSquared);
+        float denominator = dot(light.Reserved.xyz, powers);
+        if (denominator > 0.0) attenuation = rcp(denominator);
+    }
+#endif
     contribution += light.ColorIntensity.rgb *
         (light.ColorIntensity.w * ndotl * attenuation);
 }

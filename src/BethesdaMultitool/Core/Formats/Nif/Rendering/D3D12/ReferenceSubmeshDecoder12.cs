@@ -187,6 +187,7 @@ internal static class ReferenceSubmeshDecoder12
             submesh.ClassicEnvironmentMapScale,
             submesh.ClassicEnvironmentMapUsesWindowReflection,
             ClassicEnvironmentMapIsSphereMap: submesh.ClassicEnvironmentMapIsSphereMap,
+            MorrowindSphereRotation: submesh.MorrowindSphereRotation,
             ClassicParallaxHeightMapTexturePath: submesh.ClassicParallaxHeightMapTexturePath,
             ClassicBasicShaderMode: options.Nif is not null
                 ? FnvClassicBasicShaderPolicy.Resolve(
@@ -196,6 +197,7 @@ internal static class ReferenceSubmeshDecoder12
                     normalPath)
                 : FnvClassicBasicShaderMode.None,
             SourceBlockIndex: submesh.SourceBlockIndex,
+            EffectTintSpecified: submesh.ShaderMetadata?.HasOriginalSkyrimPlainEffectTint == true,
             BillboardMode: submesh.BillboardMode,
             EngineZWriteOff: alphaState.EngineZWriteOff,
             DepthTestOff: alphaState.DepthTestOff,
@@ -224,6 +226,9 @@ internal static class ReferenceSubmeshDecoder12
             // The property type, not the emissive route: an animated emissive controller and TES4 lighting mode 0
             // also set IsEmissive (FNV-SKYFX SA-F0).
             IsNoLightingShader: ClassicFogRule.IsNoLightingShaderProperty(submesh.ShaderMetadata),
+            HasClassicFalloutNoLightingPixels: options.Nif is
+                { BinaryVersion: 0x14020007, IsBigEndian: false, UserVersion: 11, BsVersion: 34 }
+                && ClassicFogRule.IsNoLightingShaderProperty(submesh.ShaderMetadata),
             // Discovered beside extraction (NifFlipbookReader, OblivionFlameAttachment), like the animation routes.
             Flipbook: options.Flipbook,
             FlameAttachmentOrdinal: options.FlameAttachmentOrdinal,

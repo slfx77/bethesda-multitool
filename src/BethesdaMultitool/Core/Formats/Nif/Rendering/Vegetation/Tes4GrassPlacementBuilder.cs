@@ -15,10 +15,8 @@ namespace BethesdaMultitool.Core.Formats.Nif.Rendering.Vegetation;
 ///     M44 frac(W), the per-instance dimmer GRASS2020 multiplies into the vertex color. The yaw and the height scale
 ///     GRASS2020 derives from the record are composed into the matrix here, on the CPU, by the shader's own rules
 ///     (C16): c = 2 (frac((x + y) x f32(1/17)) - 0.5), s = +sqrt(1 - c^2), about Z; scale 1 + 0.01 W per ScaleMask
-///     axis. The yaw takes the AddGrass record's ABSOLUTE world x and y: that GRASS2020's c20 (InstanceData) holds
-///     the record unchanged is Inferred (SA-13; C15 reads the record handed to 0x00812510 and C16 the shader over
-///     c20, and the upload between them is unread, Open O-10). The normal decode frac(P) survives any integer
-///     rebase; the yaw does not (an offset K with K mod 17 != 0 turns every blade). Docs:
+///     axis. 0x812510 writes the AddGrass record to the chunk. 0x7E6A90 copies the chunk's packed rows verbatim
+///     into the InstanceData buffer bound at c20 by 0x7E606B. The yaw therefore uses absolute world XY. Docs:
 ///     docs/formats/oblivion-grass-creategrass-20261028.md.
 /// </summary>
 internal static class Tes4GrassPlacementBuilder
@@ -128,11 +126,10 @@ internal static class Tes4GrassPlacementBuilder
     /// <summary>
     ///     The instance's world matrix (row-vector: local x maps to row 0). Without fit to slope GRASS2020's turn about
     ///     Z: rows (c, s, 0) and (-s, c, 0), so local x goes to (c vx - s vy, s vx + c vy). With fit to slope (an
-    ///     nrm-frame permutation; the flag that selects it is Open, Inferred to be bit 2) the up axis is the decoded
-    ///     normal N UNNORMALIZED, as GRASS2022 uses it (Designer-Read), and the in-plane pair is BMT's tangent frame
-    ///     about N turned by the same yaw (SA-9: GRASS2022's own tangent build is not decoded). Row 2 is scaled by
-    ///     1 + 0.01 W, rows 0 and 1 too with the uniform-scale flag (ScaleMask (1, 1, 1) or (0, 0, 1): SA-8, the c2
-    ///     fill is unread). Translation P. w-lanes: (N, frac(W)).
+    ///     nrm-frame permutation), GRASS2022 constructs its unit tangent using the smallest absolute normal
+    ///     component, with X then Y winning ties. Its second transverse vector is cross(tangent, N) and its
+    ///     up is the unnormalized N. All three axes scale by 1 + 0.01 W when the GRAS uniform-scale bit is set;
+    ///     otherwise only Z scales (0x7E9124–0x7E9158). Translation is P. The w-lanes carry (N, frac(W)).
     /// </summary>
     internal static Matrix4x4 ComposeWorldMatrix(Vector3 packed, float w, bool fitToSlope, bool uniformScale)
     {
@@ -143,14 +140,20 @@ internal static class Tes4GrassPlacementBuilder
         Vector3 xAxis;
         Vector3 yAxis;
         Vector3 zAxis;
-        if (fitToSlope && normal.LengthSquared() > 1e-12f)
+        if (fitToSlope && normal.LengthSquared() > 0f)
         {
-            var up = Vector3.Normalize(normal);
-            var helper = MathF.Abs(up.Z) < 0.999f ? Vector3.UnitZ : Vector3.UnitX;
-            var tangent = Vector3.Normalize(Vector3.Cross(helper, up));
-            var bitangent = Vector3.Normalize(Vector3.Cross(up, tangent));
-            xAxis = tangent * yawCos + bitangent * yawSin;
-            yAxis = tangent * -yawSin + bitangent * yawCos;
+            var abs = Vector3.Abs(normal);
+            Vector3 tangent;
+            if (abs.X <= abs.Y && abs.X <= abs.Z)
+                tangent = new Vector3(0f, -normal.Z, normal.Y);
+            else if (abs.Y <= abs.Z)
+                tangent = new Vector3(-normal.Z, 0f, normal.X);
+            else
+                tangent = new Vector3(-normal.Y, normal.X, 0f);
+            tangent = Vector3.Normalize(tangent);
+            var bitangent = Vector3.Cross(tangent, normal);
+            xAxis = tangent * yawSin + bitangent * yawCos;
+            yAxis = tangent * yawCos - bitangent * yawSin;
             zAxis = normal;
         }
         else
@@ -173,7 +176,7 @@ internal static class Tes4GrassPlacementBuilder
     /// <summary>
     ///     GRASS2020's yaw from the packed position: c = f32(f32(frac(f32(f32(x + y) x f32(1/17))) - 0.5) x 2),
     ///     s = f32(sqrt(max(0, f32(1 - f32(c^2))))) (exact float; the GPU's rsq and rcp are not reproduced, SA-11).
-    ///     x and y are the absolute world position the AddGrass record holds (SA-13: c20's frame is Inferred).
+    ///     x and y are the absolute world position copied from the AddGrass record into c20.
     /// </summary>
     internal static (float Cos, float Sin) Yaw(float x, float y)
     {

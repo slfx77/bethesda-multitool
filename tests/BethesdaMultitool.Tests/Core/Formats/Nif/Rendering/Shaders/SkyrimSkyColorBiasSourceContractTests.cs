@@ -57,6 +57,15 @@ public sealed class SkyrimSkyColorBiasSourceContractTests
     }
 
     [Fact]
+    public void AuthoredSkyrimDomeBlendsBiasedSourceOverTheFarFogClear()
+    {
+        var host = SourceContract.ReadAppSource("WorldView3DControl.Atmosphere.cs");
+        Assert.Contains("atmo.FogFarColor * 0.8333299756f", host, StringComparison.Ordinal);
+        var shader = SourceContract.ReadShaderSource("sky_geo.frag.hlsl");
+        Assert.Contains("return float4(weighted + uSkyColorBias.xxx, input.vColor.a);", shader, StringComparison.Ordinal);
+    }
+
+    [Fact]
     public void SunGlareBillboard_DoesNotReceiveTheSkyBias()
     {
         var billboard = SourceContract.ReadSource(

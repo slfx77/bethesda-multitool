@@ -191,6 +191,21 @@ public sealed class Tes4EyeAdaptationTests
         Assert.Equal(1.3f, fromDefaults.Tes4LumRampNoTex, 5);
     }
 
+    [Fact]
+    public void OblivionExteriorGrassUsesTheEffectiveWeatherDimmerBeforeTransition()
+    {
+        var current = new WeatherHdr { GrassDimmer = 2.5f };
+        var outgoing = new WeatherHdr { GrassDimmer = -1f };
+        var blended = GpuTonemapSettings.ForOblivion(current, outgoing, 0.25f,
+            interior: false, transitionActive: true);
+        Assert.Equal(1.6f, blended.GrassScale, 5); // 1.3 + 0.25 * (2.5 - 1.3)
+        Assert.Equal(1.6f, GpuTonemapSettings.ResolveSceneGrassScale(blended, BethesdaGame.Oblivion, true, false), 5);
+        Assert.Equal(1.3f, GpuTonemapSettings.ForOblivionWeather(null).GrassScale);
+        Assert.Equal(2.5f, GpuTonemapSettings.ForOblivionWeather(current).GrassScale);
+        Assert.Equal(1f, GpuTonemapSettings.ResolveSceneGrassScale(blended, BethesdaGame.Oblivion, false, false));
+        Assert.Equal(1f, GpuTonemapSettings.ResolveSceneGrassScale(blended, BethesdaGame.Oblivion, true, true));
+    }
+
     /// <summary>The LUM ramp no tex substitutes like every HNAM field: authored &gt; 0, else 1.1 (H6).</summary>
     [Fact]
     public void ForOblivionWeather_LumRampNoTexIsEffectiveValue()

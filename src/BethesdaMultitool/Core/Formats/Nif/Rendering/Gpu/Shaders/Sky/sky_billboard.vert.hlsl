@@ -14,7 +14,7 @@ cbuffer Billboard : register(b0)
     float4 uCenterDirRadius; // xyz = unit world direction to the object, w = sky-sphere radius
     float4 uRightHalfSize;   // xyz = camera world right, w = quad half-size (world units)
     float4 uUpFade;          // xyz = camera world up, w = fade (0..1)
-    float4 uCamPos;          // xyz = camera world pos, w unused
+    float4 uCamPos;          // xyz = camera world pos, w = texture alpha exponent
     float4 uTint;            // rgb = tint color, a = base alpha
     uint4  uTexIndex;        // x = bindless texture index (passed as a real uint — never float-packed:
                              // a small index reinterpreted as a float is a denormal and may flush to 0)

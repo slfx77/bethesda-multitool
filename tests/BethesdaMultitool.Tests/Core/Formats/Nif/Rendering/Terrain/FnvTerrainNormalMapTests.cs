@@ -332,17 +332,17 @@ public sealed class FnvTerrainNormalMapTests
         Assert.Equal(1u, DivideRoundUp(perDrawBytes, ringStride));
 
         Assert.Contains(
-            "TryAllocate(_recorder.FrameIndex, PerDrawByteSize, out var perDrawAlloc, GpuRingBuffer12.CbAlignment)",
+            "ring.TryAllocate(frameIndex, size, out var perDrawAlloc, GpuRingBuffer12.CbAlignment)",
             renderer,
             StringComparison.Ordinal);
-        Assert.Contains("*(TerrainTextureIndices*)perDrawAlloc.CpuPtr = textureIndices;", renderer,
+        Assert.Contains("*(TerrainTextureIndices*)((byte*)perDrawAlloc.CpuPtr + offset) = textureIndices;", renderer,
             StringComparison.Ordinal);
         Assert.Contains(
-            "public required GpuTextureCache12.Entry?[]? NormalTextureEntries { get; init; }",
+            "GpuTextureCache12.Entry?[]? NormalTextureEntries",
             cachedCell,
             StringComparison.Ordinal);
         Assert.Equal(2,
-            renderer.Split("NormalTextureEntries = normalTextureEntries,").Length - 1);
+            renderer.Split("Materials = materials,").Length - 1);
 
         var shader = ReadEmbeddedShader("terrain_textured.frag.hlsl");
         var perCell = Slice(shader, "cbuffer PerCell : register(b1)", "cbuffer PerMode : register(b2)");
@@ -404,18 +404,14 @@ public sealed class FnvTerrainNormalMapTests
         var bindings = SourceContract.ReadSource(
             "src", "BethesdaMultitool", "Core", "Formats", "Nif", "Rendering", "D3D12",
             "TerrainDrawBindings12.cs");
-        Assert.Equal(2, SourceContract.CountOccurrences(renderer, "TerrainDrawBindings12.ResolveSlotTextureIndices("));
-        SourceContract.AssertContainsIgnoringWhitespace(
-            "TerrainDrawBindings12.ResolveSlotTextureIndices(" +
-            "_textureResolver, cpu.TextureSet, out var diffuseTextureEntries, out var normalTextureEntries);",
-            renderer);
-        SourceContract.AssertContainsIgnoringWhitespace(
-            "TerrainDrawBindings12.ResolveSlotTextureIndices(" +
-            "_textureResolver, textureSet, out var diffuseTextureEntries, out var normalTextureEntries);",
-            renderer);
+        Assert.Contains("TerrainDrawBindings12.ResolveMaterials(_textureResolver, cpu.TextureSet)", renderer,
+            StringComparison.Ordinal);
+        Assert.Contains("TerrainDrawBindings12.ResolveMaterials(_textureResolver, textureSet)", renderer,
+            StringComparison.Ordinal);
+        Assert.Contains("set.TextureIds(binding)", bindings, StringComparison.Ordinal);
         var slotRouting = Slice(
             bindings,
-            "internal static TerrainTextureIndices ResolveSlotTextureIndices(",
+            "private static TerrainTextureIndices ResolveSlotTextureIndices(",
             "internal static uint BuildNormalBc5Mask(");
         Assert.Contains(
             "for (var slot = 0; slot < CellTerrainTextureSet.MaxSlots; slot++)",
@@ -423,7 +419,7 @@ public sealed class FnvTerrainNormalMapTests
             StringComparison.Ordinal);
         Assert.Equal(2,
             slotRouting.Split("indices.NormalIndex[slot] =").Length - 1);
-        Assert.Contains("? textureResolver.ResolveLandscapeNormal(set!.SlotFormIds[slot])", slotRouting,
+        Assert.Contains("? textureResolver.ResolveLandscapeNormal(slots[slot])", slotRouting,
             StringComparison.Ordinal);
         Assert.Contains(": textureResolver.EngineDefaultNormal;", slotRouting, StringComparison.Ordinal);
         Assert.Contains("indices.NormalIndex[slot] = normalEntry?.BindlessIndex ?? uint.MaxValue;",
@@ -438,9 +434,9 @@ public sealed class FnvTerrainNormalMapTests
             StringComparison.Ordinal);
 
         var drawCell = Slice(renderer, "private void DrawCell(", "private CachedCellMesh12? GetOrUploadMesh(");
-        Assert.Contains("BuildNormalBc5Mask(entry.NormalTextureEntries)", drawCell,
+        Assert.Contains("BuildNormalBc5Mask(material.NormalTextureEntries)", drawCell,
             StringComparison.Ordinal);
-        Assert.Contains("BuildNormalBc5SignedMask(entry.NormalTextureEntries)", drawCell,
+        Assert.Contains("BuildNormalBc5SignedMask(material.NormalTextureEntries)", drawCell,
             StringComparison.Ordinal);
         var decodeMask = Slice(bindings, "internal static uint BuildNormalBc5Mask(", "#endif");
         Assert.Contains(

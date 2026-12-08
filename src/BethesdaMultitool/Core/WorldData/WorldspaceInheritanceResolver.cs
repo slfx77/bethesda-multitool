@@ -7,11 +7,12 @@ internal enum WorldspaceComponent { Water = 3, Climate = 4, ImageSpace = 5 }
 internal sealed record WorldspaceComponentRoute(
     WorldspaceRecord? Source, IReadOnlyList<uint> Path, string Status);
 
-/// <summary>Follows one PNAM component through retained WRLD records without modifying stored fields.</summary>
+/// <summary>Follows a world component through retained WRLD records without modifying stored fields.</summary>
 internal static class WorldspaceInheritanceResolver
 {
     internal static WorldspaceComponentRoute Resolve(WorldspaceRecord? world,
-        IReadOnlyList<WorldspaceRecord>? worlds, WorldspaceComponent component)
+        IReadOnlyList<WorldspaceRecord>? worlds, WorldspaceComponent component, bool useParentFlags = true,
+        bool useLocalWithoutParentId = false)
     {
         if (world is null) return new(null, [], "unavailable");
         var path = new List<uint>();
@@ -20,10 +21,16 @@ internal static class WorldspaceInheritanceResolver
         while (seen.Add(current.FormId))
         {
             path.Add(current.FormId);
-            if ((current.ParentUseFlags.GetValueOrDefault() & (1 << (int)component)) == 0)
-                return new(current, path, path.Count == 1 ? "direct" : "inherited");
             var parentId = current.ParentWorldspaceFormId.GetValueOrDefault();
-            if (parentId == 0) return new(null, path, "missing-parent");
+            var followsParent = useParentFlags
+                ? (current.ParentUseFlags.GetValueOrDefault() & (1 << (int)component)) != 0
+                : parentId != 0;
+            if (!followsParent)
+                return new(current, path, path.Count == 1 ? "direct" : "inherited");
+            if (parentId == 0)
+            {
+                return useLocalWithoutParentId ? new(current, path, "no-parent-id") : new(null, path, "missing-parent");
+            }
             WorldspaceRecord? parent = null;
             foreach (var candidate in worlds ?? [])
             {

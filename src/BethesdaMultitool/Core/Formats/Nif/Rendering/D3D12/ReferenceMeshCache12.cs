@@ -2391,7 +2391,8 @@ internal sealed class ReferenceMeshCache12 : IDisposable, ISubmissionParticipant
                         sub.HasEffectFalloff,
                         sub.SoftParticleFalloffDepth,
                         sub.SrcBlendMode,
-                        sub.DstBlendMode));
+                        sub.DstBlendMode,
+                        sub.HasClassicFalloutNoLightingPixels));
                 if (softParticle.Enabled)
                 {
                     softParticleSources.Add(softParticle.Source);
@@ -2707,6 +2708,7 @@ internal sealed class ReferenceMeshCache12 : IDisposable, ISubmissionParticipant
                     // Sphere maps ride the ordinary 2D upload above (GetOrUpload never
                     // cube-promotes a 2D DDS); the flag routes EnvMapState + the shader.
                     ClassicEnvMapIsSphereMap = sub.ClassicEnvironmentMapIsSphereMap,
+                    MorrowindSphereRotation = sub.MorrowindSphereRotation,
                     AlphaState = BuildAlphaState(sub),
                     RenderState = BuildRenderState(sub, normalBinding.HasBump),
                     Specular = BuildSpecular(sub),

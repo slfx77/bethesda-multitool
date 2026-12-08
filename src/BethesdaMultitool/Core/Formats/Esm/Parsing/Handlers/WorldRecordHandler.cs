@@ -4,6 +4,7 @@ using BethesdaMultitool.Core.Formats.Esm.Models.Records.Quest;
 using BethesdaMultitool.Core.Formats.Esm.Models.Records.World;
 using BethesdaMultitool.Core.Formats.Esm.Models.World;
 using BethesdaMultitool.Core.Utils;
+using BethesdaMultitool.Core.Games;
 
 namespace BethesdaMultitool.Core.Formats.Esm.Parsing.Handlers;
 
@@ -386,8 +387,8 @@ internal sealed class WorldRecordHandler(RecordParserContext context) : RecordHa
             {
                 switch (payload.Signature)
                 {
-                    case "RDWT":
-                        DecodeRegionWeatherTypes(payload.Bytes, record.IsBigEndian, weatherTypes);
+                    case "RDWT" when Context.Game != BethesdaGame.Oblivion || block.Type == 3:
+                        DecodeRegionWeatherTypes(payload.Bytes, record.IsBigEndian, weatherTypes, Context.Game);
                         break;
                     case "RDGS":
                         DecodeRegionGrasses(payload.Bytes, record.IsBigEndian, grassFormIds);
@@ -427,13 +428,15 @@ internal sealed class WorldRecordHandler(RecordParserContext context) : RecordHa
     /// </summary>
     private const int RdgsEntrySize = 8;
 
-    internal static void DecodeRegionWeatherTypes(byte[] bytes, bool isBigEndian, List<RegionWeatherType> into)
+    internal static void DecodeRegionWeatherTypes(byte[] bytes, bool isBigEndian, List<RegionWeatherType> into,
+        BethesdaGame game = BethesdaGame.Unknown)
     {
-        for (var off = 0; off + RdwtEntrySize <= bytes.Length; off += RdwtEntrySize)
+        var stride = game == BethesdaGame.Oblivion ? 8 : RdwtEntrySize;
+        for (var off = 0; off + stride <= bytes.Length; off += stride)
         {
             var weather = BinaryUtils.ReadUInt32(bytes, off, isBigEndian);
             var chance = BinaryUtils.ReadUInt32(bytes, off + 4, isBigEndian);
-            var global = BinaryUtils.ReadUInt32(bytes, off + 8, isBigEndian);
+            var global = stride == 8 ? 0u : BinaryUtils.ReadUInt32(bytes, off + 8, isBigEndian);
             into.Add(new RegionWeatherType(weather, chance, global));
         }
     }

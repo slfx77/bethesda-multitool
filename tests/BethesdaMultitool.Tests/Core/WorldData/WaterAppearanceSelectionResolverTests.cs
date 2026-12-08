@@ -123,15 +123,72 @@ public sealed class WaterAppearanceSelectionResolverTests
         Assert.Equal(WaterAppearanceSelectionSource.CellXcwt, result.Source);
     }
 
-    /// <summary>
-    ///     Scoped to the two games confirmed to ship these forms; everything else keeps the previous
-    ///     behaviour rather than inheriting Fallout's water by FormID coincidence.
-    /// </summary>
     [Theory]
-    [InlineData(BethesdaGame.Oblivion)]
+    [InlineData(false, false)]
+    [InlineData(false, true)]
+    [InlineData(true, false)]
+    public void OblivionUsesOnlyTheNumericDefaultInEitherCellContext(bool recordInterior, bool selectedInterior)
+    {
+        var retained = Water(0x18, "Renamed");
+        var cell = new CellRecord { FormId = 1, Flags = recordInterior ? 1u : 0u };
+        var world = new WorldspaceRecord { FormId = 2, WaterFormId = 0x300 };
+        var worldWater = Water(0x300, "WorldWater");
+        var waters = Index(retained, Water(0x421E, "DefaultInteriorWater"), Water(0x1018, "DefaultWater"), worldWater);
+        var result = WaterAppearanceSelectionResolver.Resolve(cell, world, waters, BethesdaGame.Oblivion, selectedInterior);
+        var interior = selectedInterior || recordInterior;
+        Assert.Same(interior ? retained : worldWater, result.Water);
+        Assert.Equal(interior ? WaterAppearanceSelectionSource.EngineDefault : WaterAppearanceSelectionSource.WorldspaceNam2,
+            result.Source);
+
+        var fallback = WaterAppearanceSelectionResolver.Resolve(cell, null, waters, BethesdaGame.Oblivion, selectedInterior);
+        Assert.Same(retained, fallback.Water);
+        var explicitWater = WaterAppearanceSelectionResolver.Resolve(cell with { WaterFormId = 0x300 }, null, waters,
+            BethesdaGame.Oblivion, selectedInterior);
+        Assert.Same(worldWater, explicitWater.Water);
+        Assert.Equal(WaterAppearanceSelectionSource.CellXcwt, explicitWater.Source);
+    }
+
+    [Fact]
+    public void OblivionCreatesTheSeededWaterWhenTheTypedFormIsMissing()
+    {
+        var result = WaterAppearanceSelectionResolver.Resolve(null, null, Index(Water(0x1018, "DefaultWater")),
+            BethesdaGame.Oblivion);
+        var water = Assert.IsType<WaterRecord>(result.Water);
+        Assert.Equal(WaterAppearanceSelectionSource.EngineDefault, result.Source);
+        Assert.Equal(0x18u, water.FormId);
+        Assert.Equal((byte)75, water.Opacity);
+        Assert.Equal(@"Water\water00.dds", water.SurfaceTexture);
+        var appearance = Assert.IsType<WaterAppearance>(WaterAppearance.FromWaterRecord(water));
+        Assert.Equal(((byte)0, (byte)128, (byte)128), appearance.Shallow);
+        Assert.Equal(((byte)0, (byte)0, (byte)25), appearance.Deep);
+    }
+
+    [Theory]
+    [InlineData("root", 0x300u, "inherited")]
+    [InlineData("empty", 0x18u, "inherited")]
+    [InlineData("missing", 0x18u, "missing-parent")]
+    [InlineData("cycle", 0x18u, "parent-cycle")]
+    public void OblivionExteriorUsesOnlyTheRootWaterEvenWithLocalNam2(string scenario, uint expected, string status)
+    {
+        var child = new WorldspaceRecord { FormId = 1, WaterFormId = 0x100, ParentWorldspaceFormId = 2,
+            DefaultWaterHeight = 55 };
+        var parent = new WorldspaceRecord { FormId = 2, WaterFormId = 0x200, ParentWorldspaceFormId = 3 };
+        var root = new WorldspaceRecord { FormId = 3, WaterFormId = scenario == "empty" ? null : 0x300u,
+            ParentWorldspaceFormId = scenario == "cycle" ? 1u : null };
+        var catalog = WorldWaterCatalog.Create(scenario == "missing" ? [child, parent] : [child, parent, root],
+            BethesdaGame.Oblivion);
+        var waters = Index(Water(0x18, "Renamed"), Water(0x100, "Local"), Water(0x200, "Parent"), Water(0x300, "Root"));
+        var result = WaterAppearanceSelectionResolver.Resolve(null, child, waters, BethesdaGame.Oblivion,
+            worldWaterCatalog: catalog);
+        Assert.Equal(expected, result.WaterFormId);
+        Assert.Equal(status, catalog.Get(1).Status);
+        Assert.Equal(55f, catalog.Get(1).Height);
+    }
+
+    [Theory]
     [InlineData(BethesdaGame.Skyrim)]
     [InlineData(BethesdaGame.Unknown)]
-    public void Resolve_EngineDefaultTierIsScopedToFalloutThreeAndNewVegas(BethesdaGame game)
+    public void Resolve_UnqualifiedGamesDoNotAcquireTheFalloutInteriorDefault(BethesdaGame game)
     {
         var result = WaterAppearanceSelectionResolver.Resolve(
             new CellRecord { FormId = 0x10, WaterFormId = null },

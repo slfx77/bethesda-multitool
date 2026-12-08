@@ -15,21 +15,42 @@ internal readonly record struct WeatherCloudTransition(
     bool HasOutgoingWeather,
     float CurrentWeatherWeight,
     Vector2 ScrollVelocity,
-    bool UsesSameTexture)
+    bool CoalescesTexturePasses)
 {
     internal float OutgoingWeatherWeight => HasOutgoingWeather ? 1f - CurrentWeatherWeight : 0f;
 
-    internal float CurrentTextureWeight => !HasOutgoingWeather || UsesSameTexture
+    internal float CurrentTextureWeight => !HasOutgoingWeather || CoalescesTexturePasses
         ? 1f
         : CurrentWeatherWeight;
 
-    internal float OutgoingTextureWeight => !HasOutgoingWeather || UsesSameTexture
+    internal float OutgoingTextureWeight => !HasOutgoingWeather || CoalescesTexturePasses
         ? 0f
         : 1f - CurrentWeatherWeight;
 }
 
 internal static class WeatherCloudTransitionResolver
 {
+    // Sky::FillCloudColorBlendColors compares the full packed color to zero.
+    // During a weather transition an empty entry takes the other weather's matching time band.
+    internal static WeatherColor FillEmptyCloudColorBands(WeatherColor source, WeatherColor other)
+    {
+        var a = source.Bands;
+        var b = other.Bands;
+        static WeatherRgba Fill(WeatherRgba value, WeatherRgba fallback) => value == default ? fallback : value;
+        static WeatherRgba? FillOptional(WeatherRgba? value, WeatherRgba? fallback) =>
+            value.HasValue && value.Value == default && fallback.HasValue ? fallback : value;
+        return new WeatherColor(new WeatherTimeBands<WeatherRgba>(
+            Fill(a.Sunrise, b.Sunrise), Fill(a.Day, b.Day), Fill(a.Sunset, b.Sunset), Fill(a.Night, b.Night))
+        {
+            EarlySunrise = FillOptional(a.EarlySunrise, b.EarlySunrise),
+            LateSunrise = FillOptional(a.LateSunrise, b.LateSunrise),
+            EarlySunset = FillOptional(a.EarlySunset, b.EarlySunset),
+            LateSunset = FillOptional(a.LateSunset, b.LateSunset),
+            HighNoon = a.HighNoon,
+            Midnight = a.Midnight
+        });
+    }
+
     internal static Vector2 AdvanceOffset(
         Vector2 offset,
         Vector2 velocity,
@@ -77,6 +98,14 @@ internal static class WeatherCloudTransitionResolver
         var weight = outgoingWeather is null
             ? 1f
             : Math.Clamp(currentWeatherWeight, 0f, 1f);
+        if (game == BethesdaGame.Morrowind && outgoingWeather is not null && weight > 0f)
+        {
+            // 0x43EC72 reads the INCOMING weather's Clouds Maximum Percent. Zero progress keeps
+            // the old cap fully opaque, even when a mod sets the maximum to zero.
+            var maximum = currentWeather?.MorrowindCloudMaximumPercent ?? 1f;
+            weight = weight < maximum ? weight / maximum : 1f;
+        }
+
         Vector2 velocity;
         // FO3 parity 2026-08-10: FO3's Clouds::Update (0x006BD930) uses the identical
         // blend-ONAM-first-then-multiply-blended-wind order (fo3-decompile-spotchecks.md).
@@ -115,7 +144,7 @@ internal static class WeatherCloudTransitionResolver
             outgoingWeather is not null,
             weight,
             velocity,
-            SameTexture(currentLayer?.Texture, outgoingLayer?.Texture));
+            game != BethesdaGame.Morrowind && SameTexture(currentLayer?.Texture, outgoingLayer?.Texture));
     }
 
     private static bool SameTexture(string? left, string? right)

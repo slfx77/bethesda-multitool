@@ -59,7 +59,7 @@ internal static class TerrainHeightSampler
         }
 
         var topology = TerrainSurfaceTopology.ForRenderCache(cache);
-        if (terrain is not null && topology == TerrainTriangleTopology.AlternatingCheckerboard)
+        if (terrain is not null && topology is (TerrainTriangleTopology.AlternatingCheckerboard or TerrainTriangleTopology.FalloutLandQuadrants))
         {
             // The renderer and picking already use this topology. OC-1 / SA-1 in
             // docs/formats/landscape-triangulation-20261027.md chooses that same visible surface

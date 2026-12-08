@@ -34,13 +34,15 @@ public sealed class FalloutMoonBlendSourceContractTests
     }
 
     [Fact]
-    public void BillboardPixel_IsTexelAlphaTimesVisibilityWithNoExponent()
+    public void BillboardPixel_AppliesTheProfileExponentBeforeVisibility()
     {
         var shader = SourceContract.ReadShaderSource("sky_billboard.frag.hlsl");
 
-        Assert.Contains("float alpha = saturate(texel.a) * uTint.a * uUpFade.w;", shader, StringComparison.Ordinal);
-        // Near miss: HEAD's pow(saturate(texel.a), glowExp).
-        Assert.DoesNotContain("pow(", shader, StringComparison.Ordinal);
+        SourceContract.AssertOrderIgnoringWhitespace(shader,
+            "float textureAlpha = saturate(texel.a);",
+            "if (uCamPos.w != 1.0)",
+            "textureAlpha = pow(textureAlpha, uCamPos.w);",
+            "float alpha = textureAlpha * uTint.a * uUpFade.w;");
         Assert.DoesNotContain("glowExp", shader, StringComparison.Ordinal);
     }
 
@@ -54,6 +56,6 @@ public sealed class FalloutMoonBlendSourceContractTests
             "_skyBillboards.Render(viewProj, camPos, camRight, camUp,",
             "secundaDir, secundaFade, moonTint, secundaTex, moon2Half,",
             "moonProfile.MoonBlend,",
-            "pass);");
+            "pass, moonProfile.TextureAlphaExponent,");
     }
 }

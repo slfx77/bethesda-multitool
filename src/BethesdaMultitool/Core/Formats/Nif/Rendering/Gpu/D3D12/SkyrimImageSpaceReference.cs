@@ -54,8 +54,14 @@ internal static class SkyrimImageSpaceReference
         in GpuTonemapSettings settings)
     {
         var luminance = Vector3.Dot(scene, new Vector3(0.2125f, 0.7154f, 0.0721f));
+        if (settings.UsesSkyrimSeStockDisplay) luminance = MathF.Max(luminance, 0.00001f);
         var q = luminance * (adaptedFast / adaptedSlow);
         var mapped = q * (1f + q / (settings.White * settings.White)) / (1f + q);
+        if (settings.UsesSkyrimSeStockDisplay)
+        {
+            var white = 1.1f * settings.White;
+            mapped = q * (1f + q * (1f / (white * white))) / (1f + q);
+        }
         if (luminance < 0f)
         {
             mapped = 0f;
@@ -69,8 +75,9 @@ internal static class SkyrimImageSpaceReference
             graded,
             gray * new Vector3(settings.TintR, settings.TintG, settings.TintB),
             settings.TintAmount);
-        return settings.Contrast * (settings.Brightness * graded - new Vector3(adaptedSlow))
-               + new Vector3(adaptedSlow);
+        var rgb = settings.Contrast * (settings.Brightness * graded - new Vector3(adaptedSlow))
+                  + new Vector3(adaptedSlow);
+        return settings.UsesSkyrimSeStockDisplay ? Vector3.Clamp(rgb, Vector3.Zero, Vector3.One) : rgb;
     }
 
     internal readonly record struct AdaptationFactors(float Fast, float Slow);

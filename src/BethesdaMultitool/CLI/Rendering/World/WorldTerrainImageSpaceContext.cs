@@ -22,6 +22,8 @@ internal sealed record WorldTerrainImageSpaceContext(BethesdaGame Game, Worldspa
     /// <summary>Default display-grade preview hour (noon); scene lighting remains neutral without <c>--hour</c>.</summary>
     internal const float PreviewGameHour = 12f;
 
+    internal bool UsesSkyrimSeStockDisplay { get; init; }
+
     /// <summary>
     ///     The game hour the automatic weather grade evaluates at. <c>--hour</c> sets it, so the display grade and
     ///     the capture's lighting share one hour; without it the noon preview stays.
@@ -68,7 +70,7 @@ internal sealed record WorldTerrainImageSpaceContext(BethesdaGame Game, Worldspa
         var automatic = string.Equals(Selector, "automatic", StringComparison.OrdinalIgnoreCase);
         var selection = ImageSpaceSelectionResolver.Resolve(cell, World, Worlds, interior: false,
             useClassicDefault: Game is BethesdaGame.Fallout3 or BethesdaGame.FalloutNewVegas);
-        var settings = GpuTonemapSettings.ForGame(Game);
+        var settings = GpuTonemapSettings.ForGame(Game, skyrimSeStockDisplay: UsesSkyrimSeStockDisplay);
         ImageSpaceRecord? imageSpace;
         uint? id;
         if (automatic)
@@ -238,7 +240,7 @@ internal sealed record WorldTerrainImageSpaceContext(BethesdaGame Game, Worldspa
             foreach (var modifierId in ids.Where(value => value != 0).Distinct())
                 modifiers.Add(modifierId, Required(Modifiers, modifierId, static record => record.FormId, "IMAD"));
         }
-        var evaluation = WeatherImageSpaceEvaluator.Evaluate(result.Settings, GameHour,
+        var evaluation = WeatherImageSpaceEvaluator.Evaluate(Game, result.Settings, GameHour,
             AtmosphereState.ClimateTiming.FromClimateData(climate.Timing), weather, null, 1f, modifiers,
             modifierElapsedSeconds: null);
         // A missing runtime clock stays unknown for animated modifiers. Non-animated records use

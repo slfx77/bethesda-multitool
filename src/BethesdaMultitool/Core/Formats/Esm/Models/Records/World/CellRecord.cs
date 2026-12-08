@@ -40,6 +40,9 @@ public record CellRecord : IReflectedEsmModel
     /// <summary>Display name.</summary>
     public string? FullName { get; init; }
 
+    /// <summary>TES3 RGNN editor ID, also authored on interiors that behave like exteriors.</summary>
+    public string? Tes3WeatherRegion { get; init; }
+
     /// <summary>Cell X coordinate in the grid (from XCLC, null for interior cells).</summary>
     public int? GridX { get; init; }
 

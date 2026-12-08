@@ -39,14 +39,6 @@ internal static class DrawnGroundSampling
     internal const int MaxSamplesPerSide = 4;
 
     /// <summary>
-    ///     Texture repeats per cell for every game but Morrowind, as the 3D view tiles them
-    ///     (TerrainRenderer12.DiffuseTileRepeatsPerCell, 8: 512 units on the 4096-unit cells, the New Vegas
-    ///     fLandTextureTilingMult default of 2 that LandscapeTexturePalette.WorldUnitsPerTile cites; owner call O-6 /
-    ///     SA-1 for the other games, their land UV use not read).
-    /// </summary>
-    internal const float TextureRepeatsPerCell = 8f;
-
-    /// <summary>
     ///     Samples per pixel side for a grid of <paramref name="edge" /> vertices drawn at the given pixels a cell.
     /// </summary>
     internal static int SamplesPerSide(int edge, int pixelsPerCell)
@@ -54,19 +46,6 @@ internal static class DrawnGroundSampling
         ArgumentOutOfRangeException.ThrowIfNegativeOrZero(pixelsPerCell);
         var intervals = Math.Max(1, edge - 1);
         return Math.Clamp((intervals + pixelsPerCell - 1) / pixelsPerCell, 1, MaxSamplesPerSide);
-    }
-
-    /// <summary>
-    ///     World units per texture repeat: Morrowind once per 512-unit texture square, 16 a cell (its square mesh's 0-to-1
-    ///     UVs, 0x4ca3c0), every other game <see cref="TextureRepeatsPerCell" /> a cell, so Starfield's 100-unit cell
-    ///     repeats as often as a 4096-unit one, as in the 3D view.
-    /// </summary>
-    internal static float UnitsPerTextureRepeat(TerrainTriangleTopology topology, float cellWorldSize)
-    {
-        var repeats = topology == TerrainTriangleTopology.MorrowindTextureSquares
-            ? MorrowindLandTexturing.SquaresPerEdge
-            : TextureRepeatsPerCell;
-        return cellWorldSize / repeats;
     }
 
     /// <summary>A world coordinate's position inside its texture repeat, in [0, 1), negative coordinates wrapped.</summary>
@@ -181,7 +160,7 @@ internal static class DrawnGroundSampling
         var k = SamplesPerSide(surface.Edge, pixelsPerCell);
         var cellWorldSize = surface.CellWorldSize;
         var unitsPerPixel = cellWorldSize / pixelsPerCell;
-        var unitsPerRepeat = UnitsPerTextureRepeat(surface.Topology, cellWorldSize);
+        var unitsPerRepeat = surface.UnitsPerTextureRepeat;
         var mipLevel = MipLevel(unitsPerPixel / k, unitsPerRepeat);
         var inverseSamples = 1f / (k * k);
         for (var py = 0; py < pixelsPerCell; py++)

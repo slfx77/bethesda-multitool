@@ -111,6 +111,15 @@ internal static class MaterialTexturePathResolver
             : slot;
     }
 
+    internal static (StarfieldMaterialSlot Albedo, StarfieldTerrainUv Uv)? ResolveStarfieldTerrain(
+        string materialPath, IReadOnlyList<INifTextureSource> sources)
+    {
+        var db = GetMaterialDatabase(sources);
+        if (db is null || db.ResolveTerrainUv(materialPath) is not { } uv) return null;
+        var slot = db.ResolveDiffuseSlot(materialPath);
+        return slot.IsResolved ? (slot, uv) : null;
+    }
+
     /// <summary>
     ///     Resolves the base layer's effective colour policy from Starfield's compiled material
     ///     database. A default value means the path/database/object chain could not be resolved;

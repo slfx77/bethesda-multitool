@@ -28,6 +28,50 @@ public sealed class OblivionSkyRetailTests
     private const uint ClearFormId = 0x00038EEE;
     private const uint DefaultClimateFormId = 0x0000015F;
 
+    [Fact]
+    public async Task ClearAtmosphereKeepsSeparateHorizonLowerUpperAndFogAtBothPlateaus()
+    {
+        var records = await LoadRecordsAsync();
+        var weather = records.Weather.Single(static record => record.FormId == ClearFormId);
+        var timing = DefaultClimateTiming(records);
+        AssertRows(12f, new(152, 189, 235), new(152, 197, 241), new(100, 141, 191), new(100, 146, 191));
+        AssertRows(0f, new(3, 15, 29), new(5, 16, 31), new(0, 3, 13), new(4, 16, 28));
+
+        void AssertRows(float hour, Vector3 horizon, Vector3 lower, Vector3 upper, Vector3 fog)
+        {
+            var resolved = AtmosphereState.Resolve(hour, weather, timing, game: BethesdaGame.Oblivion);
+            Assert.InRange(Vector3.Distance(horizon / 255f, resolved.SkyHorizonColor), 0f, 1e-5f);
+            Assert.InRange(Vector3.Distance(lower / 255f, resolved.SkyLowerColor), 0f, 1e-5f);
+            Assert.InRange(Vector3.Distance(upper / 255f, resolved.SkyTopColor), 0f, 1e-5f);
+            Assert.InRange(Vector3.Distance(fog / 255f, resolved.FogColor), 0f, 1e-5f);
+        }
+    }
+
+    [Fact]
+    public void FixedAtmosphereUsesTheUntaggedFirstChildAndItsAuthoredCoverage()
+    {
+        BucketBTestGuard.SkipUnlessEnabled();
+        var path = RealAssetPaths.SteamGameFile("Oblivion", @"Data\Oblivion - Meshes.bsa");
+        Assert.SkipWhen(path is null, RealAssetPaths.SkipMessage("Oblivion - Meshes.bsa"));
+        using var archive = ArchiveReader.Open(path);
+        var bytes = Assert.IsType<byte[]>(archive.ReadFile(@"meshes\sky\atmosphere.nif"));
+        var nif = Assert.IsType<NifInfo>(NifParser.Parse(bytes));
+        var model = Assert.IsType<NifRenderableModel>(NifGeometryExtractor.Extract(bytes, nif));
+        var index = AuthoredSkyArchitecture.OblivionAtmosphereBlock(bytes, nif);
+        Assert.Equal(1, index);
+        var shape = Assert.Single(model.Submeshes, mesh => mesh.SourceBlockIndex == index);
+        Assert.Equal("AtmosphereDome:0", shape.ShapeName);
+        Assert.Null(shape.SkyType);
+        Assert.Equal(337 * 3, shape.Positions.Length);
+        var colors = Assert.IsType<byte[]>(shape.VertexColors);
+        var rows = colors.Chunk(4).ToArray();
+        Assert.Equal(337, rows.Length);
+        Assert.Equal(24, rows.Count(static c => c[3] == 0));
+        Assert.Equal(120, rows.Count(static c => c[3] is > 0 and < 255));
+        Assert.Equal(193, rows.Count(static c => c[3] == 255));
+        Assert.Equal(new byte[] { 255, 32, 0 }, rows[4][..3]);
+    }
+
     /// <summary>
     ///     Clear binds DNAM (Sky\CloudsClear.dds), NAM0 type 9 and DATA byte 2 (19) to layer 0 and CNAM
     ///     (Sky\CloudsClear02.dds), type 2 and byte 1 (42) to layer 1, along V (C1, C3, C4-C7, C16-C18). Near miss: the
@@ -48,6 +92,25 @@ public sealed class OblivionSkyRetailTests
         Assert.Same(clear.Colors[9], clear.CloudLayers[0].Color);
         Assert.Same(clear.Colors[2], clear.CloudLayers[1].Color);
         Assert.NotEqual(clear.CloudLayers[1].Texture, clear.CloudLayers[0].Texture);
+    }
+
+    /// <summary>The climate's Stars.nif supplies four distinct NiTexturingProperty base maps in child order.</summary>
+    [Fact]
+    public void StarsNif_ExtractsFourAuthoredLayerTextures()
+    {
+        BucketBTestGuard.SkipUnlessEnabled();
+        var archivePath = RealAssetPaths.SteamGameFile("Oblivion", @"Data\Oblivion - Meshes.bsa");
+        Assert.SkipWhen(archivePath is null, RealAssetPaths.SkipMessage("Oblivion - Meshes.bsa"));
+        using var archive = ArchiveReader.Open(archivePath);
+        var data = Assert.IsType<byte[]>(archive.ReadFile(@"meshes\sky\stars.nif"));
+        var nif = Assert.IsType<NifInfo>(NifParser.Parse(data));
+        var model = Assert.IsType<NifRenderableModel>(NifGeometryExtractor.Extract(data, nif));
+        Assert.Equal(new[] { "Stars:0", "Stars:1", "Stars:2", "Stars:3" },
+            model.Submeshes.Select(static shape => shape.ShapeName));
+        string[] textures = [@"textures\sky\SkyStars.dds", @"textures\sky\SkyNebula01.dds",
+            @"textures\sky\SkyStars01.dds", @"textures\sky\SkyStars02.dds"];
+        Assert.Equal(textures, model.Submeshes.Select(static shape => shape.DiffuseTexturePath),
+            StringComparer.OrdinalIgnoreCase);
     }
 
     /// <summary>After one 60 s step V is 0.0438293 (layer 0) and 0.0968858 (layer 1), U 0 (the verifier's emulation).</summary>

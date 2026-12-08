@@ -1,4 +1,5 @@
 using System.Globalization;
+using BethesdaMultitool.Core.Games;
 using BethesdaMultitool.Core.Formats.Esm.Models.Records.World;
 
 namespace BethesdaMultitool.Core.WorldData;
@@ -22,7 +23,8 @@ internal enum RegionWeatherSelectionStatus
     GlobalGatedWeather,
     WeightedWeather,
     AmbiguousWeatherEntries,
-    UnresolvedWeather
+    UnresolvedWeather,
+    IncompleteWeightedList
 }
 
 /// <summary>
@@ -48,7 +50,8 @@ internal readonly record struct ResolvedRegionWeatherSelection(
                 return value is { } id ? $"{id:X8}" : "none";
             }
 
-            var source = UsesRegionWeather ? "region-rdwt" : "climate-fallback";
+            var source = UsesRegionWeather ? "region-rdwt" :
+                Status == RegionWeatherSelectionStatus.IncompleteWeightedList ? "unresolved" : "climate-fallback";
             var reason = Status switch
             {
                 RegionWeatherSelectionStatus.Resolved => "resolved",
@@ -68,6 +71,7 @@ internal readonly record struct ResolvedRegionWeatherSelection(
                 RegionWeatherSelectionStatus.WeightedWeather => "weighted-rdwt",
                 RegionWeatherSelectionStatus.AmbiguousWeatherEntries => "ambiguous-rdwt",
                 RegionWeatherSelectionStatus.UnresolvedWeather => "unresolved-weather",
+                RegionWeatherSelectionStatus.IncompleteWeightedList => "incomplete-weighted-list",
                 _ => "unknown"
             };
             return $"regionWeatherSource={source} cell={Id(CellFormId)} region={Id(RegionFormId)} " +
@@ -91,7 +95,8 @@ internal static class RegionWeatherSelectionResolver
         float worldY,
         uint? activeWorldspaceFormId,
         IReadOnlyDictionary<uint, RegionRecord>? regionsByFormId,
-        IReadOnlyDictionary<uint, WeatherRecord>? weathersByFormId)
+        IReadOnlyDictionary<uint, WeatherRecord>? weathersByFormId, BethesdaGame game = BethesdaGame.Unknown,
+        IReadOnlyDictionary<uint, float>? globals = null)
     {
         ResolvedRegionWeatherSelection Fail(
             RegionWeatherSelectionStatus status,
@@ -175,13 +180,48 @@ internal static class RegionWeatherSelectionResolver
             return Fail(RegionWeatherSelectionStatus.NoContainingWeatherRegion);
         }
 
-        if (containingWeatherRegions.Count != 1)
+        var selectedRegion = containingWeatherRegions[0];
+        if (containingWeatherRegions.Count > 1)
         {
-            return Fail(RegionWeatherSelectionStatus.MultipleContainingWeatherRegions);
+            if (game != BethesdaGame.Oblivion)
+                return Fail(RegionWeatherSelectionStatus.MultipleContainingWeatherRegions);
+
+            // TES4 RDAT+4 is the override byte and RDAT+5 is the priority, in file order.
+            // A tied winning pair depends on the game's iteration order, which a capture can omit.
+            var best = -1;
+            var tied = false;
+            foreach (var candidate in containingWeatherRegions)
+            {
+                var blocks = candidate.DataBlocks.Where(block => block.Type == 3).ToArray();
+                if (blocks.Length != 1) return Fail(RegionWeatherSelectionStatus.IncompleteWeightedList);
+                var flags = blocks[0].Flags;
+                var overwrites = flags & 255;
+                var priority = (flags >> 8) & 255;
+                if (overwrites > 1) return Fail(RegionWeatherSelectionStatus.IncompleteWeightedList);
+                var rank = (int)(256 * overwrites + priority);
+                if (rank == best) tied = true;
+                if (rank > best)
+                {
+                    best = rank;
+                    tied = false;
+                    selectedRegion = candidate;
+                }
+            }
+
+            if (tied) return Fail(RegionWeatherSelectionStatus.IncompleteWeightedList);
         }
 
-        var selectedRegion = containingWeatherRegions[0];
         var weatherTypes = selectedRegion.WeatherTypes;
+        if (WeatherPreviewSelection.Applies(game))
+        {
+            var id = WeatherPreviewSelection.HighestWeightFormId(game, weatherTypes, globals);
+            if (id == 0) return Fail(RegionWeatherSelectionStatus.UnresolvedWeather, selectedRegion.FormId);
+            if (!id.HasValue || weathersByFormId is null || !weathersByFormId.TryGetValue(id.Value, out var chosen))
+                return Fail(RegionWeatherSelectionStatus.IncompleteWeightedList, selectedRegion.FormId);
+            return new ResolvedRegionWeatherSelection(chosen, RegionWeatherSelectionStatus.Resolved,
+                cell.FormId, selectedRegion.FormId, worldX, worldY);
+        }
+
         if (weatherTypes.Any(entry => entry.GlobalFormId != 0))
         {
             return Fail(RegionWeatherSelectionStatus.GlobalGatedWeather, selectedRegion.FormId);

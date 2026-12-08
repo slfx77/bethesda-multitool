@@ -1,5 +1,6 @@
 #if WINDOWS_GUI
 using System.Runtime.InteropServices;
+using BethesdaMultitool.Core.Formats.Esm.Terrain;
 using BethesdaMultitool.Core.Formats.Nif.Rendering.Gpu;
 using BethesdaMultitool.Core.Formats.Nif.Rendering.Gpu.D3D12;
 using BethesdaMultitool.Core.Formats.Nif.Rendering.Terrain;
@@ -21,6 +22,10 @@ internal unsafe struct TerrainTextureIndices
     public fixed uint NormalIndex[CellTerrainTextureSet.MaxSlots];
     public fixed uint NormalDecodeMetadata[4];
 }
+
+/// <summary>Stable descriptors and their resolver-owned entries for one independently bound material.</summary>
+internal sealed record TerrainMaterial12(TerrainTextureIndices Indices,
+    GpuTextureCache12.Entry[] DiffuseTextureEntries, GpuTextureCache12.Entry?[]? NormalTextureEntries);
 
 /// <summary>Borrowed terrain draw metadata; the cell residency cache owns its range and retirement.</summary>
 internal sealed class CachedCellMesh12
@@ -65,17 +70,7 @@ internal sealed class CachedCellMesh12
     /// </summary>
     public byte HiddenQuadrants { get; init; }
 
-    public required TerrainTextureIndices TextureIndices { get; init; }
-
-    /// <summary>Borrowed resolver entries let the current cell identify its own held texture work.</summary>
-    public GpuTextureCache12.Entry[] DiffuseTextureEntries { get; init; } = [];
-
-    /// <summary>
-    ///     Resolver-owned entries retained only so each draw observes placeholder → resident metadata
-    ///     promotion. In particular, an Xbox ATI2/BC5 upload changes <c>NormalDecodeMode</c> after the
-    ///     cell's stable bindless indices have already been cached.
-    /// </summary>
-    public required GpuTextureCache12.Entry?[]? NormalTextureEntries { get; init; }
+    public required TerrainMaterial12[] Materials { get; init; }
 
     /// <summary>Checks only textures used by this cell; stale work elsewhere in the resolver is irrelevant.</summary>
     /// <param name="resolver">The resolver that owns these borrowed terrain entries.</param>
@@ -83,20 +78,16 @@ internal sealed class CachedCellMesh12
     /// <returns>Whether a texture required by this cell is prepared and held.</returns>
     internal bool HasLiveTextureAdmissionHold(TerrainTextureResolver12 resolver, bool diffuse)
     {
-        if (diffuse)
+        for (var binding = 0; binding < Materials.Length; binding++)
         {
-            foreach (var entry in DiffuseTextureEntries)
-            {
-                if (resolver.IsLiveAdmissionHeld(entry)) return true;
-            }
-        }
-        if (NormalTextureEntries is { } normals)
-        {
-            var count = Math.Min(normals.Length, DiffuseTextureEntries.Length);
-            for (var slot = 0; slot < count; slot++)
-            {
+            if (Materials.Length == 4 && LandQuadrants.IsHidden(HiddenQuadrants, binding)) continue;
+            var material = Materials[binding];
+            if (diffuse)
+                foreach (var entry in material.DiffuseTextureEntries)
+                    if (resolver.IsLiveAdmissionHeld(entry)) return true;
+            if (material.NormalTextureEntries is not { } normals) continue;
+            for (var slot = 0; slot < material.DiffuseTextureEntries.Length; slot++)
                 if (resolver.IsLiveAdmissionHeld(normals[slot])) return true;
-            }
         }
         return false;
     }

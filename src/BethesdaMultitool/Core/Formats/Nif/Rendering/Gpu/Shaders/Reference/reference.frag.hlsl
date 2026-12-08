@@ -21,6 +21,7 @@ TextureCube  cubemaps[]   : register(t0, space2);
 Texture2DMS<float> depthTexturesMsaa[] : register(t0, space3);
 SamplerState sDiffuse     : register(s0); // wrap, anisotropic (set in C#)
 SamplerState sNormalMap   : register(s1); // wrap, anisotropic (set in C#)
+SamplerState sMorrowindSphere : register(s9); // original NiTextureEffect TRILERP, WRAP/WRAP
 SamplerState sPalette     : register(s2); // CLAMP, linear — palette + cubemap lookups
 SamplerState sShadowPoint : register(s3); // CLAMP, point — sun-shadow-map depth taps (PCF)
 SamplerState sClampUWrapV : register(s4); // BGSM/BGEM TileU off, TileV on
@@ -36,6 +37,7 @@ cbuffer PerFrame : register(b0) { float4x4 uViewProj; }
 static const float kEmissiveLumaCap = 6.0;
 
 #include "atmosphere.hlsli"
+#define TES3_REFERENCE_PLACED_ATTENUATION 1
 #include "scene_lighting.hlsli"
 #include "fog.hlsli"
 
@@ -192,6 +194,7 @@ struct PSInput
     nointerpolation float4 vEnvMap        : TEXCOORD13; // x = cube slot (<0 none), y = scale, z = smoothness, w = blend operation
     nointerpolation float4 vSoftParticle  : TEXCOORD14; // encoded depth slot/view, near, far, signed soft depth
     nointerpolation float vSpecularLodFade : TEXCOORD15; // classic FNV direct-sun specular only
+    float2 vMorrowindSphereUv : TEXCOORD21;
     float3 vFnvActiveAdtBaseLight : TEXCOORD16; // SLS2000 normalized tangent-space Sun vector
     float vFnvActiveAdtFogAmount : TEXCOORD20; // SLS2000 vertex COLOR1.w, perspective-interpolated
     nointerpolation float4 vHeatmap : TEXCOORD17; // FormID heatmap: rgb = ramp tint, w = active
@@ -772,9 +775,8 @@ float4 main(StarfieldDiffuseLitPSInput input) : SV_Target
     }
     float3 lit = albedo * shade;
 
-    // The fail-closed contract makes every omitted reflection term identically zero. Preserve the
-    // generic non-emissive ceiling and ordinary fog operation after compile-time folding.
-    lit = min(lit, 1.0);
+    // CE2 stores the lighting result with logarithmic luminance. Preserve values above one
+    // in the viewer's scene target so the later display pass can distinguish highlights.
     return float4(ApplyFog(lit, input.vWorldPos, 0.0), 1.0);
 }
 #else
@@ -903,6 +905,8 @@ float4 main(PSInput input) : SV_Target
 
     bool fnvActiveAdtBase = UsesFnvActiveAdtBaseLighting(input.vTextureState.z);
     bool fnvActiveAdtBaseVertexColor = UsesFnvActiveAdtBaseVertexColor(input.vTextureState.z);
+    // ClassicFogRule tags Fallout 3 and New Vegas world materials independently of whether fog is enabled.
+    bool falloutStandard = (((uint)round(input.vEnvMap.w) >> 2) & 3u) == 2u;
     bool treeAnimation = IsTreeAnimationMaterial(input.vTextureState.z);
     bool bendableSplineWind = IsBendableSplineWindMaterial(input.vTextureState.z);
     // The bounded active ADT route is opaque and Toggles.x consumes vertex RGB only. Its output
@@ -932,17 +936,15 @@ float4 main(PSInput input) : SV_Target
             ? sample.a
             : sampleAlpha;
 
-    // Alpha-tested leaf cards (vTextureState.y == 2, SPT leaves): boost the tested alpha by the
-    // sampled mip level (Castaño alpha-coverage compensation). Pre-averaged DDS mips shrink the
-    // leaf mask's alpha with distance, so a fixed threshold eats the canopy from a few cells out —
-    // distant trees dissolved to "dead" skeletons. lod≈0 up close ⇒ no change; blend alpha
-    // (outAlpha) is untouched. The 0.25 FLOOR is load-bearing: without it, high-mip texels whose
-    // alpha is mostly averaged BACKGROUND (sparse sprays like dogwood: alpha ~0.1-0.2) also get
-    // boosted past the threshold and the whole card renders solid in the atlas's background color
-    // (white for the dogwood composite — the "mostly flowers" regression). Only texels that still
-    // carry real leaf coverage (> 0.25) are rescued.
-    if (input.vTextureState.y > 1.5)
+    bool falloutLeaf = falloutStandard && input.vTextureState.y > 1.5;
+    if (falloutLeaf)
     {
+        // STLEAF2000/2001 feed DiffuseMap.a directly to the regular alpha test.
+        testAlpha = sample.a;
+    }
+    else if (input.vTextureState.y > 1.5)
+    {
+        // Other games retain their existing coverage correction on alpha-tested leaf cards.
         float leafLod = CalculateMaterialTextureLod(
             input.vTexIndices.x, materialUv, input.vTextureState.z);
         if (testAlpha > 0.25)
@@ -998,7 +1000,9 @@ float4 main(PSInput input) : SV_Target
 #endif
 
     float3 normal = normalize(input.vWorldNormal);
-    bool flipTangentBasis = input.vRenderState.x > 0.5 && !input.IsFrontFace;
+    // These Fallout material routes light the authored basis on either face of a two-sided triangle.
+    bool falloutAuthoredBasis = falloutStandard && (IsLighting30Material(input.vTextureState.z) || fnvActiveAdtBase);
+    bool flipTangentBasis = input.vRenderState.x > 0.5 && !input.IsFrontFace && !falloutAuthoredBasis;
     // FO4-MATERIALS R7 (C25, DFPrePass PS 0x2): on a back face Fallout4.exe negates only the decoded tangent-space z,
     // so the geometric-normal row flips and T and B do not. The Fallout 4 route therefore keeps the geometric normal
     // here and flips z in Fo4DecodeNormal (or the whole normal when no map perturbs it, the engine's flat default).
@@ -1318,7 +1322,14 @@ float4 main(PSInput input) : SV_Target
     //   rgb += cube(reflect(-V,N)) * mask * EnvMapScale * AmbientColor.w
     // with optional vertex color modulation. AmbientColor.w is this material's alpha payload.
     // This deliberately has no FO4 _s.G smoothness, Fresnel/geometry term, or explicit cube mip.
-    if (uSunColorLighting.w >= 0.5 && HasClassicEnvironmentMap(input.vTextureState.z) &&
+    // TES3's ordinary sphere pass selects TEXTURE and blends ONE/ONE after the base pass.
+    if (input.vEnvMap.z < 0.0 && HasClassicSphereMapEnvironment(input.vTextureState.z) &&
+        input.vEnvMap.x >= 0.0 && uSunColorLighting.w >= 0.5)
+    {
+        uint sphereSlot = (uint)input.vEnvMap.x;
+        lit += textures[NonUniformResourceIndex(sphereSlot)].Sample(sMorrowindSphere, input.vMorrowindSphereUv).rgb;
+    }
+    else if (uSunColorLighting.w >= 0.5 && HasClassicEnvironmentMap(input.vTextureState.z) &&
         input.vRenderState.w <= 0.5 && input.vEnvMap.x >= 0.0 && input.vEnvMap.y > 0.0)
     {
         float classicEnvMask = normalMapAlpha;

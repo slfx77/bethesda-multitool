@@ -205,7 +205,8 @@ public sealed class AtmosphereStateTests
 
         var midnight = AtmosphereState.Resolve(0f, weather, CleanTiming, game: BethesdaGame.Skyrim);
 
-        Assert.Equal(Vector3.Zero, midnight.SunColor);
+        AssertColor(moonBlue.R, moonBlue.G, moonBlue.B, midnight.SunColor);
+        Assert.Equal(0f, midnight.SunIntensity);
         Assert.True(midnight.SunWorldDirection.Z < 0f,
             $"Skyrim DALC must not route through FO4's above-horizon night light: {midnight.SunWorldDirection}");
     }
@@ -225,6 +226,23 @@ public sealed class AtmosphereStateTests
 
         Assert.Equal(new Vector4(1f, 0f, 0f, 1f), resolved.SunGlareColor);
         Assert.Equal(new Vector4(0f, 1f, 0f, 1f), resolved.MoonGlareColor);
+    }
+
+    [Fact]
+    public void OblivionWeatherWithoutNam0KeepsTheConstructorStarsRowBlack()
+    {
+        var empty = new WeatherRecord();
+        var missing = AtmosphereState.Resolve(0f, empty, CleanTiming, game: BethesdaGame.Oblivion);
+        Assert.Equal(Vector4.Zero, missing.StarsColor);
+        Assert.Equal(1f, missing.StarsDrawAlpha);
+
+        var green = new WeatherRgba(0, 255, 0, 0);
+        var bands = new WeatherColor(green, green, green, green);
+        var authored = empty with { Colors = Enumerable.Repeat(bands, 10).ToArray() };
+        Assert.Equal(new Vector4(0f, 1f, 0f, 0f),
+            AtmosphereState.Resolve(0f, authored, CleanTiming, game: BethesdaGame.Oblivion).StarsColor);
+        Assert.Equal(new Vector4(0.45f, 0.50f, 0.62f, 1f),
+            AtmosphereState.Resolve(0f, empty, CleanTiming, game: BethesdaGame.Skyrim).StarsColor);
     }
 
     [Fact]
@@ -1292,6 +1310,24 @@ public sealed class AtmosphereStateTests
         colors[(int)WeatherColorType.SkyLower] = skyLowerAndHorizon ?? SolidColor(143, 169, 215);
         colors[(int)WeatherColorType.Horizon] = skyLowerAndHorizon ?? SolidColor(143, 169, 215);
         return new WeatherRecord { Colors = colors, DirectionalAmbientCubes = cubes, DirectionalAmbient = meanBands };
+    }
+
+    [Theory]
+    [InlineData(BethesdaGame.Oblivion, 0f)]
+    [InlineData(BethesdaGame.Oblivion, 12f)]
+    [InlineData(BethesdaGame.Fallout3, 0f)]
+    [InlineData(BethesdaGame.Fallout3, 12f)]
+    [InlineData(BethesdaGame.FalloutNewVegas, 0f)]
+    [InlineData(BethesdaGame.FalloutNewVegas, 12f)]
+    public void AboveWaterHorizonKeepsItsOwnWeatherRow(BethesdaGame game, float hour)
+    {
+        var colors = Enumerable.Repeat(SolidColor(16, 32, 64), 10).ToArray();
+        colors[(int)WeatherColorType.Horizon] = SolidColor(128, 192, 255);
+        colors[(int)WeatherColorType.Fog] = SolidColor(24, 48, 72);
+        var atmosphere = AtmosphereState.Resolve(hour, new WeatherRecord { Colors = colors }, CleanTiming, game: game);
+        AssertVectorClose(new Vector3(128, 192, 255) / 255f, atmosphere.SkyHorizonColor, 1e-5f);
+        AssertVectorClose(new Vector3(16, 32, 64) / 255f, atmosphere.SkyLowerColor, 1e-5f);
+        AssertVectorClose(new Vector3(24, 48, 72) / 255f, atmosphere.FogColor, 1e-5f);
     }
 
     private static void AssertVectorClose(Vector3 expected, Vector3 actual, float tolerance)

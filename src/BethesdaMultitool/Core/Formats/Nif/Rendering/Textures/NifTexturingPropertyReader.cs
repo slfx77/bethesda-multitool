@@ -18,6 +18,37 @@ namespace BethesdaMultitool.Core.Formats.Nif.Rendering.Textures;
 /// </summary>
 internal static class NifTexturingPropertyReader
 {
+    // The TES3 standalone sphere pass is distinct from paired bump/gloss variants. Retail
+    // chrome's 4.0.0.2 texturing properties have APPLY_MODULATE and exactly one base map.
+    internal static bool HasTes3BaseOnlyMap(byte[] data, NifInfo nif, List<int>? propertyRefs)
+    {
+        if (nif.BinaryVersion != NifVersions.NetImmerse4002 || propertyRefs is null) return false;
+        foreach (var index in propertyRefs)
+        {
+            if ((uint)index >= (uint)nif.Blocks.Count || nif.Blocks[index].TypeName != "NiTexturingProperty") continue;
+            var block = nif.Blocks[index];
+            var pos = block.DataOffset;
+            var end = pos + block.Size;
+            if (!NifBinaryCursor.SkipNiObjectNET(data, ref pos, end, nif.IsBigEndian, nif.HasInlineStrings,
+                    nif.BinaryVersion) || end - pos < 14) return false;
+            var count = BinaryUtils.ReadUInt32(data, pos + 6, nif.IsBigEndian);
+            if (BinaryUtils.ReadUInt32(data, pos + 2, nif.IsBigEndian) != 2 || count is < 1 or > 10 ||
+                BinaryUtils.ReadUInt32(data, pos + 10, nif.IsBigEndian) == 0) return false;
+            pos += 14; // flags, apply, count, nonzero base-present pointer
+            if (end - pos < 22) return false;
+            var texture = BinaryUtils.ReadInt32(data, pos, nif.IsBigEndian);
+            if ((uint)texture >= (uint)nif.Blocks.Count || nif.Blocks[texture].TypeName != "NiSourceTexture")
+                return false;
+            pos += 22; // TES3 TexDesc
+            for (var slot = 1; slot < count; slot++, pos += 4)
+            {
+                if (end - pos < 4 || BinaryUtils.ReadUInt32(data, pos, nif.IsBigEndian) != 0) return false;
+            }
+            return true;
+        }
+        return false;
+    }
+
     internal static string? ResolveBaseTexturePath(byte[] data, NifInfo nif, List<int> propertyRefs)
     {
         foreach (var propRef in propertyRefs)

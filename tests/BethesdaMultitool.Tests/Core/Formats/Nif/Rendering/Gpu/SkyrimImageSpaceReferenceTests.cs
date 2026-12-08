@@ -9,6 +9,21 @@ namespace BethesdaMultitool.Tests.Core.Formats.Nif.Rendering.Gpu;
 public sealed class SkyrimImageSpaceReferenceTests
 {
     [Theory]
+    [InlineData(0f, 0f)]
+    [InlineData(1f, 0.91322314f)]
+    [InlineData(4f, 1f)]
+    public void SpecialEditionStockReinhardRgb(float channel, float expected)
+    {
+        var settings = new GpuTonemapSettings
+        {
+            UsesSkyrimSeStockDisplay = true, White = 1f, Contrast = 1f, Brightness = 1f, Saturation = 1f
+        };
+        var rgb = SkyrimImageSpaceReference.ApplyTonemapBlendCinematic(
+            new Vector3(channel), Vector3.Zero, 1f, 1f, settings);
+        Assert.InRange(Vector3.Distance(rgb, new Vector3(expected)), 0f, 0.00001f);
+    }
+
+    [Theory]
     [InlineData("skyrim")]
     [InlineData("SKYRIM-RETAIL")]
     public void ParseTonemapModeOverride_RecognizesExplicitSkyrimDiagnostic(string value)

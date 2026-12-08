@@ -68,39 +68,20 @@ public sealed class FnvWater001ContractTests
         Assert.Equal(0.6f, uv.Y, 6);
     }
 
-    [Theory]
-    [InlineData(0.5f, 30f, 10f, -2f, 0f, true)]
-    [InlineData(0.5f, 8f, 10f, -2f, 0f, false)]
-    [InlineData(0.5f, 30f, 10f, 2f, 0f, false)]
-    [InlineData(0f, 30f, 10f, -2f, 0f, false)]
-    [InlineData(0.5f, float.NaN, 10f, -2f, 0f, false)]
-    public void DisplacedRefractionTapRejectsForegroundAndAboveWaterContent(
-        float sceneNdc,
-        float sceneDistance,
-        float waterDistance,
-        float scenePointZ,
-        float planeHeight,
-        bool expected)
-    {
-        Assert.Equal(expected, FnvWater001Contract.IsValidDisplacedRefractionSample(
-            sceneNdc,
-            sceneDistance,
-            waterDistance,
-            scenePointZ,
-            planeHeight));
-    }
-
     [Fact]
-    public void BilinearRefractionFootprintRejectsWhenAnyOfFourDepthTapsIsUnsafe()
+    public void RefractionDisplacementReachesAnotherColorInThePreWaterCopy()
     {
-        var safe = new FnvWater001DisplacedDepthTap(0.5f, 30f, 10f, -2f);
-        var taps = new[] { safe, safe, safe, safe };
-
-        Assert.True(FnvWater001Contract.IsValidDisplacedRefractionFootprint(taps, 0f));
-
-        taps[2] = safe with { SceneDistance = 8f, ScenePointZ = 2f };
-        Assert.False(FnvWater001Contract.IsValidDisplacedRefractionFootprint(taps, 0f));
-        Assert.False(FnvWater001Contract.IsValidDisplacedRefractionFootprint(taps.AsSpan(..3), 0f));
+        // Texel centers of an 8-column copy. Column 3 contains water bottom and column 4 contains
+        // foreground geometry already drawn to the world target when the engine copies it.
+        var surface = new Vector3(-0.125f, 0f, 0.5f);
+        var shift = FnvWater001Contract.DistortionDelta(new Vector2(0f, 0.5f), 0.5f, 2f,
+            new Vector3(0.5f, 0f, 1f));
+        Assert.True(FnvWater001Contract.TryProjectSnapshotUv(Matrix4x4.Identity, Vector3.Zero,
+            surface, 8, 4, out var original));
+        Assert.True(FnvWater001Contract.TryProjectSnapshotUv(Matrix4x4.Identity, Vector3.Zero,
+            surface + new Vector3(shift, 0f), 8, 4, out var distorted));
+        Assert.Equal(3.5f, original.X * 8f);
+        Assert.Equal(4.5f, distorted.X * 8f);
     }
 
     [Fact]

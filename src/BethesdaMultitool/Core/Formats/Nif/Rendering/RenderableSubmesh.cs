@@ -226,6 +226,9 @@ internal sealed class RenderableSubmesh
     /// </summary>
     public bool ClassicEnvironmentMapIsSphereMap { get; set; }
 
+    /// <summary>Model-space effect orientation for an opaque TES3 base-only sphere pass.</summary>
+    public Quaternion? MorrowindSphereRotation { get; set; }
+
     /// <summary>
     ///     FO3/FNV simple PP-lighting height map (texture-set slot 3), or null. This is populated
     ///     only when bit 11 is set, bit 28 (POM) is clear, and the mesh has usable UV/TBN data.

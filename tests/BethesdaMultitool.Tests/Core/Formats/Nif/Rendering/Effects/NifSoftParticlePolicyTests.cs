@@ -96,6 +96,20 @@ public sealed class NifSoftParticlePolicyTests
         Assert.Equal((NifSoftParticleFadeTarget)expected, NifSoftParticlePolicy.ResolveFadeTarget(src, dst));
     }
 
+    [Theory]
+    [InlineData(@"effects\ambient\FXMistLow01.nif")]
+    [InlineData(@"effects\tests\testsmokepillermesh01.nif")]
+    [InlineData(@"effects\NV\NVLimestoneDustStormHalfViz.NIF")]
+    public void OriginalFalloutNoLightingProgramsDrawWithoutSceneDepth(string path)
+    {
+        var flagged = Candidate(path, isBillboard: true, isParticleCloud: true, hasEffectFalloff: true) with
+        {
+            HasClassicFalloutNoLightingPixels = true
+        };
+        Assert.False(NifSoftParticlePolicy.Resolve(flagged).Enabled);
+        Assert.True(NifSoftParticlePolicy.Resolve(flagged with { HasClassicFalloutNoLightingPixels = false }).Enabled);
+    }
+
     private static NifSoftParticleCandidate Candidate(
         string path,
         bool alphaBlend = true,

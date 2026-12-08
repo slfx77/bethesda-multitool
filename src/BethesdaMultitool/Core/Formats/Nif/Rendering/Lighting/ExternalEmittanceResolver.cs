@@ -74,13 +74,13 @@ internal readonly record struct ExternalEmittanceSource
         }
 
         var colorIndex = (int)WeatherColorType.EffectLighting;
-        if (colorIndex >= weather.Colors.Count)
+        if (colorIndex >= weather.RenderColors.Count)
         {
             color = Vector3.One;
             return false;
         }
 
-        color = AtmosphereState.SampleWeatherColor(weather.Colors[colorIndex], gameHour, timing, game);
+        color = AtmosphereState.SampleWeatherColor(weather.RenderColors[colorIndex], gameHour, timing, game);
         return float.IsFinite(color.X) && float.IsFinite(color.Y) && float.IsFinite(color.Z);
     }
 

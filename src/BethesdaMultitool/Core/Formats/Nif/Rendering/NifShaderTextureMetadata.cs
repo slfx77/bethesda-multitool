@@ -75,6 +75,9 @@ internal sealed class NifShaderTextureMetadata
     /// <summary>Inline Skyrim effect RGB multiplier (the float following Base Color).</summary>
     public float? EffectBaseColorScale { get; init; }
 
+    /// <summary>An original Skyrim inline plain effect supplied its RGB multiplier, including an authored zero.</summary>
+    public bool HasOriginalSkyrimPlainEffectTint { get; init; }
+
     /// <summary>
     ///     Inline Skyrim effect lighting influence, normalized from the packed misc byte to 0..1.
     ///     Retail's selected unlit permutation computes

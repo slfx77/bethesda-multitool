@@ -51,6 +51,11 @@ internal static class Tes3RecordDataReader
             "RACE" => new Tes3RecordData { Race = ReadRace(subrecords), Deleted = deleted },
             "CLOT" => new Tes3RecordData { Clothing = ReadClothing(subrecords), Deleted = deleted },
             "GMST" => new Tes3RecordData { GameSetting = ReadGameSetting(subrecords), Deleted = deleted },
+            "REGN" => new Tes3RecordData
+            {
+                RegionWeatherChances = subrecords.FindLast(sub => sub.Signature == "WEAT").Data,
+                Deleted = deleted
+            },
             _ when deleted => DeletedEmpty,
             _ => Tes3RecordData.Empty
         };

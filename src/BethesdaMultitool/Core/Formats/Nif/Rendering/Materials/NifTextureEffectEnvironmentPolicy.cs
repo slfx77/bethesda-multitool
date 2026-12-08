@@ -1,3 +1,4 @@
+using System.Numerics;
 using BethesdaMultitool.Core.Formats.Nif.Parser;
 using BethesdaMultitool.Core.Formats.Nif.Rendering.Textures;
 
@@ -26,23 +27,24 @@ namespace BethesdaMultitool.Core.Formats.Nif.Rendering.Materials;
 internal static class NifTextureEffectEnvironmentPolicy
 {
     /// <summary>
-    ///     Engine-typical scale for the authored sphere-map pass, v1. UNRECOVERED: the exact
-    ///     runtime multiplier (TES4 bDynamicWindowReflections / TES3 chrome blend) still needs a
-    ///     decompile or ini audit; NiTextureEffect itself authors no scale field, so 1 is a
-    ///     deliberate neutral stand-in rather than a measured value.
+    ///     TES3's standalone environment pass selects the texture and blends ONE/ONE (0x6B5502,
+    ///     0x6B570E, 0x6B91FE). The TES4 runtime window variant keeps its existing scale.
     /// </summary>
     internal const float DefaultScale = 1f;
+
+    internal readonly record struct EnvironmentSource(string TexturePath, Quaternion? Tes3Rotation);
 
     /// <summary>
     ///     Maps shape block index → sphere-map texture path for every shape covered by an enabled
     ///     ENVIRONMENT_MAP/SPHERE_MAP NiTextureEffect. Returns null when the NIF has none (the
     ///     overwhelmingly common case — the type pre-scan keeps this pass free for ordinary NIFs).
     /// </summary>
-    internal static Dictionary<int, string>? ResolveShapeEnvironmentMaps(
+    internal static Dictionary<int, EnvironmentSource>? ResolveShapeEnvironmentMaps(
         byte[] data,
         NifInfo nif,
         IReadOnlyDictionary<int, List<int>> nodeChildren,
-        IEnumerable<int> shapeIndices)
+        IEnumerable<int> shapeIndices,
+        IReadOnlyDictionary<int, Matrix4x4>? nodeTransforms = null)
     {
         var hasTextureEffect = false;
         foreach (var block in nif.Blocks)
@@ -60,7 +62,7 @@ internal static class NifTextureEffectEnvironmentPolicy
         }
 
         // Parse every enabled sphere-map environment effect once and resolve its texture path.
-        var effects = new Dictionary<int, (int[] AffectedNodes, string Path)>();
+        var effects = new Dictionary<int, (NifTextureEffectInfo Effect, string Path)>();
         for (var i = 0; i < nif.Blocks.Count; i++)
         {
             if (nif.Blocks[i].TypeName != "NiTextureEffect")
@@ -88,7 +90,7 @@ internal static class NifTextureEffectEnvironmentPolicy
                 continue;
             }
 
-            effects[i] = (effect.AffectedNodes, path);
+            effects[i] = (effect, path);
         }
 
         if (effects.Count == 0)
@@ -149,7 +151,7 @@ internal static class NifTextureEffectEnvironmentPolicy
             }
         }
 
-        var result = new Dictionary<int, string>();
+        var result = new Dictionary<int, EnvironmentSource>();
         foreach (var shapeIndex in shapeIndices)
         {
             // Nearest hosting ancestor wins; a scoped-out effect defers to farther ancestors.
@@ -159,11 +161,24 @@ internal static class NifTextureEffectEnvironmentPolicy
             {
                 if (hostedBy.TryGetValue(parent, out var effectIndex))
                 {
-                    var (affectedNodes, path) = effects[effectIndex];
-                    if (affectedNodes.Length == 0 ||
-                        HasAncestorIn(shapeIndex, affectedNodes, parentOf))
+                    var (effect, path) = effects[effectIndex];
+                    if (effect.AffectedNodes.Length == 0 ||
+                        HasAncestorIn(shapeIndex, effect.AffectedNodes, parentOf))
                     {
-                        result[shapeIndex] = path;
+                        Quaternion? rotation = null;
+                        if (nif.BinaryVersion == NifVersions.NetImmerse4002 && effect.Filter == 2 && effect.Clamp == 3 &&
+                            nodeTransforms is not null && nodeTransforms.TryGetValue(parent, out var hostFrame))
+                        {
+                            var local = NifBlockParsers.ParseNiAVObjectTransform(data, nif.Blocks[effectIndex],
+                                nif.BsVersion, nif.BinaryVersion, nif.IsBigEndian, nif.HasInlineStrings);
+                            if (Matrix4x4.Decompose(local * hostFrame, out var scale, out var frame, out _) &&
+                                scale.X > 0 && scale.Y > 0 && scale.Z > 0)
+                            {
+                                rotation = Quaternion.Normalize(frame);
+                            }
+                        }
+
+                        result[shapeIndex] = new EnvironmentSource(path, rotation);
                         break;
                     }
                 }

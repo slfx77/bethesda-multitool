@@ -271,7 +271,7 @@ public sealed class RendererProfilerTraceTests
                 new RendererProfilerTonemapSnapshot(
                     0.6f, 0.7768509f, 0.6247225f, 0.2386268f, 0.33f),
                 "FnvWater001Reconstructed-opaque-snapshot-main-scene-depth-approx-msaa4x",
-                "selective-content-mask-approximated-by-main-depth",
+                "selective-depth-map-approximated-by-main-depth",
                 4,
                 1,
                 2,
@@ -346,7 +346,7 @@ public sealed class RendererProfilerTraceTests
                     completedStep.GetProperty("tonemapHistoryResetReason").GetString());
                 Assert.Equal("FnvWater001Reconstructed-opaque-snapshot-main-scene-depth-approx-msaa4x",
                     completedStep.GetProperty("waterTechnique").GetString());
-                Assert.Equal("selective-content-mask-approximated-by-main-depth",
+                Assert.Equal("selective-depth-map-approximated-by-main-depth",
                     completedStep.GetProperty("waterFallbackReason").GetString());
                 Assert.Equal(4, completedStep.GetProperty("sceneSampleCount").GetInt32());
                 Assert.Equal(1, completedStep.GetProperty("fnvSls1009Draws").GetInt32());

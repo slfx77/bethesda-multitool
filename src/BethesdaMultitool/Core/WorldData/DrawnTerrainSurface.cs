@@ -63,14 +63,15 @@ internal sealed class DrawnTerrainSurface
     private readonly byte[]? _vertexColors;
     private readonly byte[]? _vertexNormals;
 
-    private DrawnTerrainSurface(int edge, float cellWorldSize, TerrainTriangleTopology topology,
+    private DrawnTerrainSurface(int edge, float cellWorldSize, BethesdaGame game,
         DrawnTerrainHeightSource heightSource, float[]? analysisHeights, LandHeightmap? nativeHeights,
         LandVisualData? visual, byte hiddenQuadrants)
     {
         Edge = edge;
         CellWorldSize = cellWorldSize;
         Spacing = cellWorldSize / (edge - 1);
-        Topology = topology;
+        Topology = TerrainSurfaceTopology.ForGame(game);
+        UnitsPerTextureRepeat = cellWorldSize / TerrainTextureTiling.RepeatsPerCell(game);
         HeightSource = heightSource;
         HiddenQuadrants = hiddenQuadrants;
         _analysisHeights = analysisHeights;
@@ -87,6 +88,9 @@ internal sealed class DrawnTerrainSurface
 
     /// <summary>World units between neighbouring vertices: <see cref="CellWorldSize" /> / (<see cref="Edge" /> - 1).</summary>
     internal float Spacing { get; }
+
+    /// <summary>World-space length of one repeat of a ground texture in this cell.</summary>
+    internal float UnitsPerTextureRepeat { get; }
 
     /// <summary>
     ///     The triangle split the game draws its squares with (<see cref="TerrainSurfaceTopology.ForGame" />): read for
@@ -129,7 +133,6 @@ internal sealed class DrawnTerrainSurface
             return null;
         }
 
-        var topology = TerrainSurfaceTopology.ForGame(game);
         var hidden = analysisGrid.HiddenQuadrants;
         if (cell.Heightmap is { } heightmap)
         {
@@ -137,7 +140,7 @@ internal sealed class DrawnTerrainSurface
             {
                 // LOD0: 128 samples a cell edge plus the neighbour's shared edge (BtdTerrainInjector). The BTD cell
                 // stores no vertex colours or normals.
-                return new DrawnTerrainSurface(BtdTerrainInjector.HeightGridSize, cellWorldSize, topology,
+                return new DrawnTerrainSurface(BtdTerrainInjector.HeightGridSize, cellWorldSize, game,
                     DrawnTerrainHeightSource.OnDemandNativeGrid, null, heightmap, null, hidden);
             }
 
@@ -146,12 +149,12 @@ internal sealed class DrawnTerrainSurface
             if (heightmap.ExactHeights is { } resident && resident.GetLength(0) > DecodedTerrainCell.GridSize &&
                 resident.GetLength(0) == resident.GetLength(1))
             {
-                return new DrawnTerrainSurface(resident.GetLength(0), cellWorldSize, topology,
+                return new DrawnTerrainSurface(resident.GetLength(0), cellWorldSize, game,
                     DrawnTerrainHeightSource.ResidentNativeGrid, null, heightmap, cell.LandVisualData, hidden);
             }
         }
 
-        return new DrawnTerrainSurface(DecodedTerrainCell.GridSize, cellWorldSize, topology,
+        return new DrawnTerrainSurface(DecodedTerrainCell.GridSize, cellWorldSize, game,
             DrawnTerrainHeightSource.AnalysisGrid, analysisGrid.Heights, null, cell.LandVisualData, hidden);
     }
 

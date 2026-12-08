@@ -1,4 +1,5 @@
 using BethesdaMultitool.Core.Formats.Nif.Rendering.Atmosphere;
+using BethesdaMultitool.Core.Formats.Tes3;
 using BethesdaMultitool.Core.Games;
 using Xunit;
 
@@ -11,8 +12,8 @@ namespace BethesdaMultitool.Tests.Core.Formats.Nif.Rendering.Atmosphere;
 ///     that game. FO76/Starfield deliberately stay on the conservative fallbacks (no extension,
 ///     daylight-fade stars) until their binaries are audited — do not "fix" them to match FO4
 ///     without decompile evidence. New Vegas's row is FNV-DAYLIGHT's read (its own light vector, the
-///     unscaled sun color, the 0.5 h NAM0 windows); its clouds stay on the authored windows (no read
-///     covers them). Fallout 3's row is New Vegas's, field for field (FO3-SUN, read in Fallout3_PC.exe).
+///     unscaled sun color, the 0.5 h NAM0 windows). Its fog, cloud RGB and stars also use the extended
+///     windows. Fallout 3's row is New Vegas's, field for field (FO3-SUN, read in Fallout3_PC.exe).
 ///     Oblivion's row is OB-SKYHDR's read (C20, C21): every NAM0 row, the cloud rows 2 and 9 included, widens by
 ///     the load order's fDaytimeColorExtension, and the stars fade on those windows.
 /// </summary>
@@ -21,15 +22,15 @@ public sealed class AtmosphereProfileTests
     [Theory]
     [InlineData(BethesdaGame.Unknown, SunPathModel.AnalyticArc, true, false, false, false,
         StarVisibilityModel.DaylightFade)]
-    [InlineData(BethesdaGame.Morrowind, SunPathModel.AnalyticArc, true, false, false, false,
-        StarVisibilityModel.DaylightFade)]
-    [InlineData(BethesdaGame.Oblivion, SunPathModel.Tes4TriangleWave, true, true, true, false,
+    [InlineData(BethesdaGame.Morrowind, SunPathModel.MorrowindDirectionalLight, false, false, false, false,
+        StarVisibilityModel.MorrowindIni)]
+    [InlineData(BethesdaGame.Oblivion, SunPathModel.Tes4TriangleWave, false, true, true, false,
         StarVisibilityModel.CreationColorWindows)]
-    [InlineData(BethesdaGame.Fallout3, SunPathModel.FalloutNewVegasLight, false, true, false, false,
-        StarVisibilityModel.DaylightFade)]
-    [InlineData(BethesdaGame.FalloutNewVegas, SunPathModel.FalloutNewVegasLight, false, true, false, false,
-        StarVisibilityModel.DaylightFade)]
-    [InlineData(BethesdaGame.Skyrim, SunPathModel.SkyrimTriangleWave, true, true, true, true,
+    [InlineData(BethesdaGame.Fallout3, SunPathModel.FalloutNewVegasLight, false, true, true, true,
+        StarVisibilityModel.CreationColorWindows)]
+    [InlineData(BethesdaGame.FalloutNewVegas, SunPathModel.FalloutNewVegasLight, false, true, true, true,
+        StarVisibilityModel.CreationColorWindows)]
+    [InlineData(BethesdaGame.Skyrim, SunPathModel.SkyrimTriangleWave, false, true, true, true,
         StarVisibilityModel.CreationColorWindows)]
     [InlineData(BethesdaGame.Fallout4, SunPathModel.Fo4Continuous, false, true, true, false,
         StarVisibilityModel.CreationColorWindows)]
@@ -53,6 +54,19 @@ public sealed class AtmosphereProfileTests
         Assert.Equal(cloudColorUsesExtendedWindows, profile.CloudColorUsesExtendedWindows);
         Assert.Equal(weatherDayUsesExtendedWindows, profile.WeatherDayUsesExtendedWindows);
         Assert.Equal(starVisibility, profile.StarVisibility);
+    }
+
+    [Fact]
+    public void MorrowindSunNightColorSurvivesTheNighttimeDiscFade()
+    {
+        var (weathers, _) = MorrowindWeatherIni.SynthesizeFromIniText(
+            "[Weather Clear]\nSun Night Color=059,097,176");
+        var state = AtmosphereState.Resolve(2f, Assert.Single(weathers), game: BethesdaGame.Morrowind);
+
+        Assert.Equal(0f, state.SunIntensity);
+        Assert.Equal(59f / 255f, state.SunColor.X, 6);
+        Assert.Equal(97f / 255f, state.SunColor.Y, 6);
+        Assert.Equal(176f / 255f, state.SunColor.Z, 6);
     }
 
     /// <summary>
@@ -133,15 +147,14 @@ public sealed class AtmosphereProfileTests
     }
 
     /// <summary>
-    ///     The extended-window fog day fraction is a Skyrim-only recovery (Sky::UpdateFog); FO4's
-    ///     fog keeps the plain daylight factor even though its color windows are extended.
+    ///     The three recovered fog controllers use the extended day window. Fallout 4 keeps its plain day factor.
     /// </summary>
     [Fact]
-    public void WeatherDayExtension_IsSkyrimOnly()
+    public void WeatherDayExtension_MatchesTheRecoveredFogControllers()
     {
         var withExtendedFog = Enum.GetValues<BethesdaGame>()
             .Where(g => AtmosphereProfile.ForGame(g).WeatherDayUsesExtendedWindows)
             .ToArray();
-        Assert.Equal([BethesdaGame.Skyrim], withExtendedFog);
+        Assert.Equal([BethesdaGame.Fallout3, BethesdaGame.FalloutNewVegas, BethesdaGame.Skyrim], withExtendedFog);
     }
 }

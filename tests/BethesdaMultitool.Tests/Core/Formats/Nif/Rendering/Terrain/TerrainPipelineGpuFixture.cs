@@ -135,6 +135,67 @@ internal sealed class TerrainPipelineGpuFixture : IDisposable
         Pipelines = Own(_root.CreatePipelineResources(10), 3);
     }
 
+    /// <summary>Draws a Fallout LAND cell with a distinct solid texture per visible quadrant.</summary>
+    internal byte[] CaptureFalloutQuadrants(byte hidden) => FalloutQuadrantGpuCapture.Capture(this, hidden);
+
+    /// <summary>Starts an unmirrored frame for texture uploads and terrain drawing on the same command list.</summary>
+    internal ID3D12GraphicsCommandList BeginTexturedFrame()
+    {
+        WriteFrame(false);
+        _recorder.BeginFrame();
+        return _recorder.CommandList;
+    }
+
+    /// <summary>Stages a square RGBA texture and binds its shader view at the requested heap slot.</summary>
+    internal void UploadColorTexture(int slot, int edge, ReadOnlySpan<byte> rgba)
+    {
+        var device = _gpu.Device;
+        var dimension = checked((uint)edge);
+        var texture = Own(device.CreateCommittedResource<ID3D12Resource>(HeapProperties.DefaultHeapProperties,
+            HeapFlags.None, ResourceDescription.Texture2D(Format.R8G8B8A8_UNorm, dimension, dimension, 1, 1),
+            ResourceStates.CopyDest));
+        var footprints = new PlacedSubresourceFootPrint[1];
+        device.GetCopyableFootprints(texture.Description, 0, 1, 0, footprints, new uint[1], new ulong[1], out var size);
+        var footprint = footprints[0];
+        var bytes = new byte[checked((int)size)];
+        var rowBytes = checked(edge * 4);
+        for (var y = 0; y < edge; y++)
+        {
+            var offset = checked((int)footprint.Offset + y * (int)footprint.Footprint.RowPitch);
+            rgba.Slice(y * rowBytes, rowBytes).CopyTo(bytes.AsSpan(offset, rowBytes));
+        }
+        var upload = Upload<byte>(bytes);
+        var commands = _recorder.CommandList;
+        commands.CopyTextureRegion(new TextureCopyLocation(texture), 0, 0, 0, new TextureCopyLocation(upload, footprint));
+        commands.ResourceBarrierTransition(texture, ResourceStates.CopyDest, ResourceStates.PixelShaderResource);
+        var increment = device.GetDescriptorHandleIncrementSize(
+            DescriptorHeapType.ConstantBufferViewShaderResourceViewUnorderedAccessView);
+        device.CreateShaderResourceView(texture, new ShaderResourceViewDescription
+        {
+            Format = Format.R8G8B8A8_UNorm,
+            ViewDimension = ShaderResourceViewDimension.Texture2D,
+            Shader4ComponentMapping = ShaderComponentMapping.Default,
+            Texture2D = new Texture2DShaderResourceView { MipLevels = 1 }
+        }, new CpuDescriptorHandle(_nullTextures.GetCPUDescriptorHandleForHeapStart(), slot, increment));
+    }
+
+    /// <summary>Clears the color target and selects the production color pipeline and inputs for the blend width.</summary>
+    internal void BindColorTarget(int width)
+    {
+        var commands = _recorder.CommandList;
+        _target.Bind(commands, new Color4(0, 0, 0, 1));
+        BindInputs(width, false);
+        commands.SetPipelineState(ColorPipelines(width).Pso);
+    }
+
+    /// <summary>Fences the frame before returning the target's BGRA pixels.</summary>
+    internal byte[] ReadColorTarget()
+    {
+        _target.RecordReadback(_recorder);
+        CompleteFrame();
+        return _target.ReadbackToBytes();
+    }
+
     /// <summary>Captures one real color draw, optionally preceded by a nearer depth-only occluder.</summary>
     /// <param name="pipeline">Borrowed production color or mirror pipeline.</param>
     /// <param name="width">Weight-stream stride paired with this pipeline.</param>
@@ -282,7 +343,7 @@ internal sealed class TerrainPipelineGpuFixture : IDisposable
     /// <param name="data">Exact input bytes to preserve.</param>
     /// <param name="minimumBytes">Optional padded allocation size for constant buffers.</param>
     /// <returns>A fixture-owned resource whose contents remain immutable during GPU work.</returns>
-    private ID3D12Resource Upload<T>(ReadOnlySpan<T> data, int minimumBytes = 0) where T : unmanaged
+    internal ID3D12Resource Upload<T>(ReadOnlySpan<T> data, int minimumBytes = 0) where T : unmanaged
     {
         var bytes = MemoryMarshal.AsBytes(data);
         var size = Math.Max(bytes.Length, minimumBytes);
