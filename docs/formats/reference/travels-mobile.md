@@ -100,6 +100,10 @@ before publication; cancellation or failure preserves that file's existing desti
 in a diagnostic batch may leave earlier complete PNGs in place. Printed results identify the map and
 terrain selection, including a missing-art fallback.
 
+The cell grid is planned by Shared's `MapGridDrawPlan`, as in the viewer: no grid line is drawn where
+cells are under 4 pixels apart, so a Shadowkey zone at 1 to 3 pixels a tile (given, or shrunk to fit)
+has none, and none either when an axis would need more than 401 lines.
+
 This portable renderer uses the existing Magick.NET dependency. Labels use installed Segoe UI and
 Consolas on Windows, and DejaVu Sans and DejaVu Sans Mono on Linux; missing fonts cause an explicit
 failure. It does not change system font settings. Nearest-neighbor raster enlargement preserves source

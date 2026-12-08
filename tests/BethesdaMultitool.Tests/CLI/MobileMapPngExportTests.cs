@@ -236,6 +236,24 @@ public sealed class MobileMapPngExportTests : IMapShapeSource, IMapMarkerSource,
         Assert.False(normal.Pixels.Span.SequenceEqual(inverted.Pixels.Span));
     }
 
+    /// <summary>
+    ///     The CLI draws what Shared's grid draw plan decides: a unit grid at 1.341 pixels a cell (the fitted 1995
+    ///     Daggerfall demo world map) draws no line, so every pixel keeps the background, where the former 401-line
+    ///     clamp tinted the whole view; at 5 pixels a cell the vertical line at map x 32 (pixel 32) is drawn.
+    /// </summary>
+    [Fact]
+    public void GridDrawsNoTintBelowFourDipAndLinesAbove()
+    {
+        var token = TestContext.Current.CancellationToken;
+        var grid = new MapGrid(new(0, 0), 1, 1, labelMinimumScale: double.PositiveInfinity);
+        var dense = MobileMapPngExport.Render(Document([], grid: grid), new(new(32, 32), 1.341, 64, 64),
+            cancellationToken: token);
+        var resolved = MobileMapPngExport.Render(Document([], grid: grid), new(new(32, 32), 5, 64, 64),
+            cancellationToken: token);
+        Assert.All(Region(dense, 0, 0, 64, 64), value => Assert.Equal(Background[0], value));
+        Assert.True(Pixel(resolved, 32, 10)[0] > Background[0]);
+    }
+
     [Theory]
     [InlineData(.5, 32)]
     [InlineData(32, 32.5)]

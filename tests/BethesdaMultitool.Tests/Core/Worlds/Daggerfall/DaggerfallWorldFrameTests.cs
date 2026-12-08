@@ -1,4 +1,5 @@
 using System.Numerics;
+using BethesdaMultitool.Core.Formats.Daggerfall;
 using BethesdaMultitool.Core.Modeling.Scene.Daggerfall;
 using BethesdaMultitool.Core.Worlds.Daggerfall;
 using Slfx77.Multitool.Core.Maps;
@@ -83,7 +84,10 @@ public sealed class DaggerfallWorldFrameTests
     ///     The world map's units are map pixels with no 3D mapping; a location's frame is its pixel padded by 12 and a
     ///     region's its locations' pixels padded by 4; an overlay's 1,001 x 500 pixels lie over (-1, 0, 1,001, 500), stored
     ///     column c over map pixel column c - 1 as FALL.EXE reads them (near miss: the former (0, 0, 1,001, 500), which drew
-    ///     the political and climate borders one map pixel east of the locations), and the bounds are that rectangle.
+    ///     the political and climate borders one map pixel east of the locations), and the bounds are that rectangle. The
+    ///     map-pixel grid is bounded to the heightmap's 1,000 x 500 pixels (the 1996 demos' world to its 28 x 25): it
+    ///     still finds pixel (613, 382), but the overlays' stored column 0 at x = -1 lies in cell (-1, 0), outside the
+    ///     bounds (near miss: the former unbounded grid drew and labeled column -1 and every margin cell).
     /// </summary>
     [Fact]
     public void WorldFrame_UsesMapPixels()
@@ -92,8 +96,19 @@ public sealed class DaggerfallWorldFrameTests
         Assert.False(DaggerfallWorldFrame.WorldCoordinates.HasWorldMapping);
         Assert.Equal(new MapRectangle(-1, 0, 1001, 500), DaggerfallWorldFrame.OverlayBounds);
         Assert.Equal(DaggerfallWorldFrame.OverlayBounds, DaggerfallWorldFrame.WorldBounds);
-        Assert.True(DaggerfallWorldFrame.WorldGrid().TryGetCell(new MapPoint(613.5, 382.5), out var pixel));
+        var grid = DaggerfallWorldFrame.WorldGrid(DaggerfallWorldDimensions.Retail);
+        Assert.Equal(new MapGridCellRange(0, 0, 1000, 500), grid.CellBounds);
+        Assert.True(grid.TryGetCell(new MapPoint(613.5, 382.5), out var pixel));
         Assert.Equal(new MapGridCell(613, 382), pixel);
+        Assert.True(grid.Contains(pixel));
+        Assert.True(grid.TryGetCell(new MapPoint(-0.5, 0.5), out var overlayColumn));
+        Assert.Equal(new MapGridCell(-1, 0), overlayColumn);
+        Assert.False(grid.Contains(overlayColumn));
+        Assert.False(grid.Contains(new MapGridCell(1000, 499)));
+        var demo = DaggerfallWorldFrame.WorldGrid(new DaggerfallWorldDimensions(28, 25));
+        Assert.Equal(new MapGridCellRange(0, 0, 28, 25), demo.CellBounds);
+        Assert.True(demo.Contains(new MapGridCell(27, 24)));
+        Assert.False(demo.Contains(new MapGridCell(28, 0)));
     }
 
     /// <summary>
