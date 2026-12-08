@@ -101,11 +101,32 @@ public sealed partial class AssetBrowserTab
         AssetExportStatus.Visibility = Visibility.Visible;
     }
 
-    /// <summary>Checks every current-source entry without changing the preview focus.</summary>
+    /// <summary>
+    ///     Checks every current-source entry without changing the preview focus; while the search box or the type
+    ///     filter narrows the gallery, only the files it shows (the owner's choice of December 7, "Only the items the
+    ///     search and filters show"). A shown folder is not checked then, since checking it would check every file
+    ///     inside it.
+    /// </summary>
     private void SelectAllAssets_Click(object sender, RoutedEventArgs args)
     {
-        if (CurrentAssetSelection is { } selection)
-            selection.SetChecked(selection.Checks.Snapshot, selection.Session.Root, true);
+        if (CurrentAssetSelection is not { } selection) return;
+        var query = AssetGalleryFilter.Query;
+        if (_galleryProjection is { } projection && (!string.IsNullOrWhiteSpace(query) || projection.Kinds.IsActive))
+        {
+            // A search of a listing above AssetGalleryRequest.SynchronousRows commits off the UI thread, so the shown
+            // rows can still be the unsearched listing: the box's own text is searched here then, the same search
+            // over the same rows. Blank text is no search, as in the gallery.
+            IReadOnlyList<AssetNode> rows = string.IsNullOrWhiteSpace(query) ? projection.Items
+                : string.Equals(query, projection.Query, StringComparison.Ordinal) ? projection.VisibleItems
+                : AssetGalleryProjection.Search(projection.Items, query, projection.Actors, CancellationToken.None);
+            var shown = rows
+                .Where(node => node.Kind != AssetNodeKind.Folder && projection.Kinds.Admits(node.Kind) &&
+                               selection.Checks.ContainsNode(node))
+                .Select(node => new AssetCheckChange<AssetNode>(node, true)).ToArray();
+            if (shown.Length > 0) selection.Checks.Apply(selection.Checks.Snapshot, shown);
+            return;
+        }
+        selection.SetChecked(selection.Checks.Snapshot, selection.Session.Root, true);
     }
 
     /// <summary>Clears checked assets while leaving the current preview intact.</summary>
