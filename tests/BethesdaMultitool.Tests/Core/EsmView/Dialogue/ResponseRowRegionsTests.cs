@@ -10,12 +10,15 @@ namespace BethesdaMultitool.Tests.Core.EsmView.Dialogue;
 /// </summary>
 public sealed class ResponseRowRegionsTests
 {
-    private static readonly RowItem[] OpenedOutsideDetails = [RowItem.Audio, RowItem.Replies, RowItem.TopicsAndEndLine];
+    private static readonly RowItem[] OpenedOutsideDetails = [RowItem.Audio, RowItem.TopicsAndEndLine];
 
     /// <summary>
-    ///     The 34 rows of A.4 after R2, in its order: up front, the opened row keeps only Play, the replies, the topics
-    ///     and the end line; everything else of the opened row is in Details. Near miss: the legend, the When lines or
-    ///     the emotion words in the opened row outside Details (the clutter the owner saw), or anywhere up front.
+    ///     The 34 rows of A.4 after R2, in its order: up front, the opened row keeps only Play and the topics;
+    ///     everything else of the opened row is in Details. Since CHOICES-STEPPER the replies are in the Choices region
+    ///     under the responses, and so is the end line of a response without choices (DialogueChoiceList.EndText):
+    ///     item 27 stays in the opened row for its topics. Near miss: the legend, the When lines or the emotion words
+    ///     in the opened row outside Details (the clutter the owner saw), or anywhere up front; the replies left in the
+    ///     opened row.
     /// </summary>
     [Theory]
     [InlineData(1, RowItem.Breadcrumb, RowRegion.UpFront)]
@@ -42,7 +45,7 @@ public sealed class ResponseRowRegionsTests
     [InlineData(22, RowItem.Tes3LineNotes, RowRegion.Details)]
     [InlineData(23, RowItem.Audio, RowRegion.Opened)]
     [InlineData(24, RowItem.ResponseRecords, RowRegion.Details)]
-    [InlineData(25, RowItem.Replies, RowRegion.Opened)]
+    [InlineData(25, RowItem.Replies, RowRegion.Choices)]
     [InlineData(26, RowItem.ReplyRecords, RowRegion.Details)]
     [InlineData(27, RowItem.TopicsAndEndLine, RowRegion.Opened)]
     [InlineData(28, RowItem.FollowUps, RowRegion.Details)]
@@ -63,9 +66,10 @@ public sealed class ResponseRowRegionsTests
 
     /// <summary>
     ///     Every item has a region and nothing is dropped but the words column (its words moved, items 16 to 18); the
-    ///     opened row outside Details holds exactly three items. NV-ANSWER adds three (the sentence up front, the
-    ///     verdict and the walk's lines in Details): 37. Near miss: a new item falling to Removed by default, or the
-    ///     walk's lines in the opened row outside Details.
+    ///     opened row outside Details holds exactly two items, Play and the topics (the replies and the end line left
+    ///     it for the Choices region in CHOICES-STEPPER). NV-ANSWER adds three (the sentence up front, the verdict and
+    ///     the walk's lines in Details): 37. Near miss: a new item falling to Removed by default, or the walk's lines
+    ///     in the opened row outside Details.
     /// </summary>
     [Fact]
     public void Nothing_is_removed_but_the_words_column()

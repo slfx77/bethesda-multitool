@@ -1479,6 +1479,11 @@
   <data name="Dialogue_StaleStep" xml:space="preserve"><value>This step is no longer in the loaded file.</value></data>
   <data name="Dialogue_ConversationList.[using:Microsoft.UI.Xaml.Automation]AutomationProperties.Name" xml:space="preserve"><value>Conversation</value></data>
   <data name="Dialogue_Breadcrumb.[using:Microsoft.UI.Xaml.Automation]AutomationProperties.Name" xml:space="preserve"><value>Where this topic is</value></data>
+  <data name="Dialogue_StepBack.[using:Microsoft.UI.Xaml.Automation]AutomationProperties.Name" xml:space="preserve"><value>Step back</value></data>
+  <data name="Dialogue_StepBack.[using:Microsoft.UI.Xaml.Controls]ToolTipService.ToolTip" xml:space="preserve"><value>Step back (Backspace)</value></data>
+  <data name="Dialogue_StepForward.[using:Microsoft.UI.Xaml.Automation]AutomationProperties.Name" xml:space="preserve"><value>Step forward</value></data>
+  <data name="Dialogue_StepForward.[using:Microsoft.UI.Xaml.Controls]ToolTipService.ToolTip" xml:space="preserve"><value>Step forward (Shift+Backspace)</value></data>
+  <data name="Dialogue_ChoicesList.[using:Microsoft.UI.Xaml.Automation]AutomationProperties.Name" xml:space="preserve"><value>Choices</value></data>
   <data name="Dialogue_ResponseCount_One" xml:space="preserve"><value>1 response</value></data>
   <data name="Dialogue_Order_MergedNote" xml:space="preserve"><value>Our merge of the load order: topics by name, responses by id, each after the response it names. Morrowind.exe places them this way (read), a later file's copy compared with the last one (inferred); deleted responses are left out (ours).</value></data>
   <data name="Dialogue_Order_DumpNote" xml:space="preserve"><value>The order the game held in memory when the dump was made.</value></data>
@@ -1531,13 +1536,8 @@
   <data name="Dialogue_Choice_Visited" xml:space="preserve"><value>Visited</value></data>
   <data name="Dialogue_Choice_NoInfo" xml:space="preserve"><value>No INFO</value></data>
   <data name="Dialogue_Choice_EndsConversation" xml:space="preserve"><value>(ends conversation)</value></data>
-  <data name="Dialogue_Replies_Header" xml:space="preserve"><value>Replies</value></data>
-  <data name="Dialogue_Replies_PickRow" xml:space="preserve"><value>Your replies: select a response to see its replies.</value></data>
   <data name="Dialogue_UnlockedTopics" xml:space="preserve"><value>Topics this line unlocks</value></data>
-  <data name="Dialogue_End_Goodbye" xml:space="preserve"><value>Ends the conversation (Goodbye flag)</value></data>
-  <data name="Dialogue_End_Script" xml:space="preserve"><value>Runs a result script; no replies stored</value></data>
-  <data name="Dialogue_End_ParentReplies" xml:space="preserve"><value>Back to the replies of {0}</value></data>
-  <data name="Dialogue_End_ToTopicList" xml:space="preserve"><value>Back to the topic list</value></data>
+  <data name="Dialogue_End_Goodbye" xml:space="preserve"><value>Ends the conversation</value></data>
   <data name="Dialogue_LoopbackHeader" xml:space="preserve"><value>Topics you can pick next</value></data>
   <data name="Dialogue_FooterList_Title" xml:space="preserve"><value>{0}: {1} topics</value></data>
   <data name="Dialogue_BackToPicker" xml:space="preserve"><value>Back to the topic list</value></data>

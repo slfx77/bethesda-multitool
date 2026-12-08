@@ -96,10 +96,10 @@
     </shell:ApplicationShell.KeyboardAccelerators>
     <shell:ApplicationShell.TitleActions>
         <StackPanel x:Name="NavButtonPanel" Orientation="Horizontal" Visibility="Collapsed">
-          <Button x:Name="NavBackButton" Width="32" Height="28" Padding="0" VerticalAlignment="Center" IsEnabled="False" Click="NavBack_Click" ToolTipService.ToolTip="Back (Alt+Left)" AutomationProperties.Name="Back" AutomationProperties.HelpText="Go back to the previously viewed tab (Alt+Left)" Background="Transparent" BorderBrush="Transparent">
+          <Button x:Name="NavBackButton" Width="32" Height="28" Padding="0" VerticalAlignment="Center" IsEnabled="False" Click="NavBack_Click" ToolTipService.ToolTip="Back (Alt+Left)" AutomationProperties.Name="Back" AutomationProperties.HelpText="Go back to the previously viewed tab; on the Dialogue tab, to the conversation's previous step first (Alt+Left)" Background="Transparent" BorderBrush="Transparent">
             <FontIcon Glyph="" FontSize="16"/>
           </Button>
-          <Button x:Name="NavForwardButton" Width="32" Height="28" Padding="0" Margin="2,0,0,0" VerticalAlignment="Center" IsEnabled="False" Click="NavForward_Click" ToolTipService.ToolTip="Forward (Alt+Right)" AutomationProperties.Name="Forward" AutomationProperties.HelpText="Go forward to the next tab in navigation history (Alt+Right)" Background="Transparent" BorderBrush="Transparent">
+          <Button x:Name="NavForwardButton" Width="32" Height="28" Padding="0" Margin="2,0,0,0" VerticalAlignment="Center" IsEnabled="False" Click="NavForward_Click" ToolTipService.ToolTip="Forward (Alt+Right)" AutomationProperties.Name="Forward" AutomationProperties.HelpText="Go forward to the next tab in navigation history; on the Dialogue tab, to the conversation's next step first (Alt+Right)" Background="Transparent" BorderBrush="Transparent">
             <FontIcon Glyph="" FontSize="16"/>
           </Button>
         </StackPanel>

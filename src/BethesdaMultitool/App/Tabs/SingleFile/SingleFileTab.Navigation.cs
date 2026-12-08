@@ -37,13 +37,15 @@ internal sealed record WorldMapNavLocation(WorldMapControl.WorldNavState State) 
 ///     the selected response, the filters and how it was entered), the response list's first visible row (the scroll
 ///     anchor, QUEST-DIALOGUE-UI P3-1, M7), and the topic node shown with the dialogue tree it belongs to: a restore
 ///     uses that node while the tree is the loaded one (a dump's synthetic id-0 topics share one id), else it
-///     resolves the step's ids again.
+///     resolves the step's ids again. It also carries the conversation path (the trail, its current stop stamped at
+///     the capture): a restore puts it back while the tree is the loaded one, else the path starts at the step.
 /// </summary>
 internal sealed record DialogueNavLocation(
     Core.EsmView.Dialogue.DialogueStep Step,
     int FirstVisibleRow,
     Core.Formats.Esm.Models.Dialogue.TopicDialogueNode? Node = null,
-    Core.Formats.Esm.Models.Dialogue.DialogueTreeResult? Tree = null) : UnifiedNavLocation;
+    Core.Formats.Esm.Models.Dialogue.DialogueTreeResult? Tree = null,
+    Core.EsmView.Dialogue.DialogueTrail? Trail = null) : UnifiedNavLocation;
 
 /// <summary>A navigation history entry for the Layouts tab: the entry shown and its page, from zero.</summary>
 internal sealed record LayoutNavLocation(Core.Layouts.LayoutEntry Entry, int Page) : UnifiedNavLocation;
@@ -193,9 +195,8 @@ public sealed partial class SingleFileTab
         if (ReferenceEquals(SubTabView.SelectedItem, DialogueViewerTab))
         {
             return _currentDialogueStep != null
-                ? new DialogueNavLocation(_currentDialogueStep,
-                    DialogueConversationList.ItemsPanelRoot is ItemsStackPanel panel ? panel.FirstVisibleIndex : 0,
-                    _currentDialogueTopic, _session.DialogueTree)
+                ? new DialogueNavLocation(_currentDialogueStep, DialogueFirstVisibleRow(),
+                    _currentDialogueTopic, _session.DialogueTree, _dialogueStepper?.Capture())
                 : null;
         }
 
@@ -222,6 +223,14 @@ public sealed partial class SingleFileTab
 
     internal async void UnifiedBack_Click(object _, RoutedEventArgs _e)
     {
+        // With the Dialogue tab in front, Back steps the conversation path first; it adds no window history entry.
+        var dialogueInFront = ReferenceEquals(SubTabView.SelectedItem, DialogueViewerTab);
+        if (Core.EsmView.Dialogue.DialogueStepKeys.PathFirst(dialogueInFront, _dialogueStepper?.Trail.CanBack == true))
+        {
+            _ = _dialogueStepper!.TryBack();
+            return;
+        }
+
         var latest = _navAuthority.Latest;
         if (!_navHistory.CanGoBack(latest))
         {
@@ -259,6 +268,15 @@ public sealed partial class SingleFileTab
 
     internal async void UnifiedForward_Click(object _, RoutedEventArgs _e)
     {
+        // With the Dialogue tab in front, Forward steps the conversation path first, as Back does.
+        var dialogueInFront = ReferenceEquals(SubTabView.SelectedItem, DialogueViewerTab);
+        if (Core.EsmView.Dialogue.DialogueStepKeys.PathFirst(dialogueInFront,
+                _dialogueStepper?.Trail.CanForward == true))
+        {
+            _ = _dialogueStepper!.TryForward();
+            return;
+        }
+
         if (!_navHistory.CanGoForward(_navAuthority.Latest))
         {
             return;
@@ -327,10 +345,16 @@ public sealed partial class SingleFileTab
                     TrySelectSubTab(AnalysisSubTab.Dialogue);
                     // The step restores its filters, its player line and its selection; a stale step shows its state.
                     // The list scrolls after its first layout to the selected row, else the first visible row it
-                    // had, and the restored selected row takes the focus (M7, S2).
-                    NavigateToDialogueStep(dl.Step, pushToStack: false,
-                        ReferenceEquals(dl.Tree, _session.DialogueTree) ? dl.Node : null,
-                        anchorRow: dl.FirstVisibleRow, focusList: dl.Step.SelectedResponseFormId is not null);
+                    // had, and the restored selected row takes the focus (M7, S2). The path comes back with it while
+                    // the tree is the loaded one, else it starts at the step shown; a restore adds no stop (T3).
+                    var sameTree = ReferenceEquals(dl.Tree, _session.DialogueTree);
+                    if (NavigateToDialogueStep(dl.Step, pushToStack: false, sameTree ? dl.Node : null,
+                            anchorRow: dl.FirstVisibleRow, focusList: dl.Step.SelectedResponseFormId is not null))
+                    {
+                        Stepper.Restore(sameTree && dl.Trail is { Current: not null } trail
+                            ? trail
+                            : Core.EsmView.Dialogue.DialogueTrail.Start(_currentDialogueStep!, _currentDialogueTopic));
+                    }
                 });
                 break;
 
@@ -388,13 +412,21 @@ public sealed partial class SingleFileTab
         }
     }
 
-    /// <summary>Projects this document's history only when its owning pane has navigation authority.</summary>
+    /// <summary>
+    ///     Projects this document's history only when its owning pane has navigation authority. With the Dialogue tab
+    ///     in front, a button is also enabled when the conversation path can move that way (the window's Back and
+    ///     Forward ask the path first).
+    /// </summary>
     internal void UpdateUnifiedNavButtons()
     {
         var latest = _navAuthority.Latest;
+        var dialogueInFront = ReferenceEquals(SubTabView.SelectedItem, DialogueViewerTab);
+        var trail = _dialogueStepper?.Trail;
         MainWindow.Instance?.SetNavButtonStates(this,
-            _navHistory.CanGoBack(latest),
-            _navHistory.CanGoForward(latest));
+            _navHistory.CanGoBack(latest) ||
+            Core.EsmView.Dialogue.DialogueStepKeys.PathFirst(dialogueInFront, trail?.CanBack == true),
+            _navHistory.CanGoForward(latest) ||
+            Core.EsmView.Dialogue.DialogueStepKeys.PathFirst(dialogueInFront, trail?.CanForward == true));
     }
 
     /// <summary>Called by WorldMapControl.BeforeNavigate to push unified nav state.</summary>

@@ -93,4 +93,21 @@ public sealed class DialoguePaneLayoutTests
             }
         }
     }
+
+    /// <summary>
+    ///     CHOICES-STEPPER M5: the Choices list's height bound is seven rows of 40 epx times the text scale (280 at
+    ///     100 percent), at most 40 percent of the conversation card, at least one row; past it the list scrolls.
+    ///     Near misses: no one-row floor (20 on a 50 epx card), a 50 percent share (250 on a 500 epx card, 420 at a
+    ///     scale of 1.5 on a 1,000 epx card), or a row height that ignores the text scale (280 at scale 2).
+    /// </summary>
+    [Theory]
+    [InlineData(1000, 1, 280)]
+    [InlineData(500, 1, 200)]
+    [InlineData(50, 1, 40)]
+    [InlineData(1000, 1.5, 400)]
+    [InlineData(2000, 2, 560)]
+    public void ChoicesMaxHeight(double cardHeight, double textScale, double expected)
+    {
+        Assert.Equal(expected, DialoguePaneLayout.ChoicesMaxHeight(cardHeight, textScale), 9);
+    }
 }

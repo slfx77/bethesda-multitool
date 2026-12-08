@@ -116,7 +116,12 @@ public sealed partial class SingleFileTab
             _tasks.Post("populate-dialogue", PopulateDialogueViewerAsync);
         }
 
-        NavigateToDialogueStep(DialogueStepRules.RecordLink(topic, formId), pushToStack: !originRecorded, topic);
+        // A record link starts a new conversation path (T2), once its step is shown.
+        if (NavigateToDialogueStep(DialogueStepRules.RecordLink(topic, formId), pushToStack: !originRecorded, topic))
+        {
+            Stepper.Start(_currentDialogueStep!, topic);
+        }
+
         return true;
     }
 
@@ -172,6 +177,69 @@ public sealed partial class SingleFileTab
     /// <summary>The step shown, as Back and Forward record it; null when no topic is shown.</summary>
     private DialogueStep? _currentDialogueStep;
 
+    /// <summary>The Choices region under the responses (CHOICES-STEPPER), made on first use.</summary>
+    private DialogueChoicesView? _dialogueChoicesView;
+
+    /// <summary>The conversation path with the header's step buttons and the card's keys, made on first use.</summary>
+    private DialogueStepper? _dialogueStepper;
+
+    /// <summary>
+    ///     The Choices region over its named elements; a pick is entry E3, a reply from the response that offers it.
+    /// </summary>
+    private DialogueChoicesView ChoicesView => _dialogueChoicesView ??= new DialogueChoicesView(
+        DialogueConversationCard, DialogueChoicesPanel, DialogueChoicesList, DialogueChoicesEndText,
+        () => DialogueStrings, TextScaleFactor,
+        choice => EnterStepFromButton(DialogueStepEntry.Reply, choice.Target, choice.Text, choice.Source.Info),
+        FocusDialogueResponses);
+
+    /// <summary>
+    ///     The response list takes the focus after its next layout: the opened row, else the list (as ApplyDialoguePlan
+    ///     focuses it). Where a step's asked focus goes when its stop offers no choice.
+    /// </summary>
+    private void FocusDialogueResponses()
+    {
+        var generation = _dialoguePlanGeneration;
+        AfterDialogueListLayout(() =>
+        {
+            if (generation != _dialoguePlanGeneration)
+            {
+                return;
+            }
+
+            var focused = DialogueConversationList.SelectedIndex;
+            if (focused >= 0 && DialogueConversationList.ContainerFromIndex(focused) is ListViewItem item)
+            {
+                item.Focus(FocusState.Programmatic);
+            }
+            else
+            {
+                DialogueConversationList.Focus(FocusState.Programmatic);
+            }
+        });
+    }
+
+    /// <summary>
+    ///     The two-way stepper over the header's Step back and Step forward and the conversation card: it shows a stop
+    ///     as a restore does (no window entry), and every change of its path updates the window's Back and Forward.
+    ///     While a step's rows are still planned the list holds none, so nothing is on screen to stamp: the stop keeps
+    ///     the selection and scroll row stamped on it (a Backspace held down before the plan returns loses neither).
+    /// </summary>
+    private DialogueStepper Stepper => _dialogueStepper ??= new DialogueStepper(DialogueConversationCard,
+        DialogueStepBack, DialogueStepForward, ChoicesView,
+        () => _currentDialogueStep is { } step && _dialoguePlanRows.Count > 0
+            ? (step, DialogueFirstVisibleRow())
+            : null,
+        (entry, focus) => NavigateToDialogueStep(entry.Step, pushToStack: false, entry.Node,
+            anchorRow: entry.FirstVisibleRow, focusList: focus),
+        UpdateUnifiedNavButtons);
+
+    /// <summary>
+    ///     The response list's first visible row (the scroll anchor a window entry and a path stop keep); 0 before the
+    ///     list's first layout.
+    /// </summary>
+    private int DialogueFirstVisibleRow() =>
+        DialogueConversationList.ItemsPanelRoot is ItemsStackPanel panel ? panel.FirstVisibleIndex : 0;
+
     /// <summary>The shown step's prompt INFO, resolved (the source of its player line).</summary>
     private DialogueRecord? _currentDialogueSource;
 
@@ -222,10 +290,8 @@ public sealed partial class SingleFileTab
     /// <summary>The shown step's loop-back list, built at most once per step (look 27's L1), or null.</summary>
     private StackPanel? _dialogueLoopbackPanel;
 
-    /// <summary>Per step: whether the chain has replies, and the parent topic's reply count (null: not read).</summary>
+    /// <summary>Per step: whether the chain has replies (null: not read).</summary>
     private bool? _dialogueChainHasReplies;
-
-    private int? _dialogueParentReplyCount;
 
     /// <summary>
     ///     Timing counters for the Dialogue tab's Debug lines (DialogueTimingLines): plain integers, which hold no
@@ -888,6 +954,8 @@ public sealed partial class SingleFileTab
             return;
         }
 
+        // A picker click and the speaker's GREETING start a new conversation path (T2); the conversation left, with
+        // its whole path, is one window history entry, so Back reaches it.
         var (topic, speakerFilter, questFilter) = DialoguePickerTreeBuilder.ExtractTopicFromInvocation(browserNode);
         if (topic == null)
         {
@@ -901,17 +969,23 @@ public sealed partial class SingleFileTab
                 {
                     var filteredChain = DialogueViewerHelper.FilterInfoChain(
                         greeting, null, speakerPicker.SpeakerFormId, DialogueGame);
-                    NavigateToDialogueStep(
-                        DialogueStepRules.SpeakerGreeting(greeting, speakerPicker.SpeakerFormId, filteredChain),
-                        pushToStack: false, greeting, entering: true);
+                    if (NavigateToDialogueStep(
+                            DialogueStepRules.SpeakerGreeting(greeting, speakerPicker.SpeakerFormId, filteredChain),
+                            pushToStack: true, greeting, entering: true))
+                    {
+                        Stepper.Start(_currentDialogueStep!, greeting);
+                    }
                 }
             }
 
             return;
         }
 
-        NavigateToDialogueStep(DialogueStepRules.Picker(topic, questFilter, speakerFilter), pushToStack: false,
-            topic, entering: true);
+        if (NavigateToDialogueStep(DialogueStepRules.Picker(topic, questFilter, speakerFilter), pushToStack: true,
+                topic, entering: true))
+        {
+            Stepper.Start(_currentDialogueStep!, topic);
+        }
     }
 
     #endregion
@@ -943,21 +1017,22 @@ public sealed partial class SingleFileTab
     ///     appear when the plan returns; then the list scrolls to <paramref name="anchorRow" /> (the selected row
     ///     first) and, with <paramref name="focusList" />, takes the focus (design 2.8, M7, S2). Only a step ENTERED
     ///     (<paramref name="entering" />: the picker's click) brings the answer's first named row into view
-    ///     (NV-ANSWER); a restore and a re-show do not.
+    ///     (NV-ANSWER); a restore and a re-show do not. Returns whether the step was shown: false with no dialogue
+    ///     index yet and for a stale step (the conversation path keeps a stop only when it was shown).
     /// </summary>
-    private void NavigateToDialogueStep(DialogueStep step, bool pushToStack, TopicDialogueNode? node = null,
+    private bool NavigateToDialogueStep(DialogueStep step, bool pushToStack, TopicDialogueNode? node = null,
         int? anchorRow = null, bool focusList = false, bool entering = false)
     {
         var resolution = DialogueStepRules.Resolve(step, _session.DialogueFormIdIndex, node);
         if (!resolution.Ready)
         {
-            return;
+            return false;
         }
 
         if (resolution.Topic is not { } topic)
         {
             ShowStaleDialogueStep();
-            return;
+            return false;
         }
 
         if (pushToStack && _currentDialogueStep != null && !_isNavigating)
@@ -986,6 +1061,7 @@ public sealed partial class SingleFileTab
         UpdateDialogueHeader(topic, stored);
         ShowDialoguePlan(stored, anchorRow, focusList, entering);
         SyncDialogueTreeSelection(topic);
+        return true;
     }
 
     private void SyncDialogueTreeSelection(TopicDialogueNode topic)
@@ -1226,6 +1302,9 @@ public sealed partial class SingleFileTab
 
         ResetDialogueFooter();
 
+        // The Choices region is the shown rows' (DialogueChoices.For): empty, as they are, until the plan returns.
+        _dialogueChoicesView?.Clear();
+
         var order = DialogueOrderSource();
 
         // A conversation's inputs, captured here on the UI thread (DESIGN-WALK-R3 2.1; AnswerPlanner.Start decides).
@@ -1385,6 +1464,7 @@ public sealed partial class SingleFileTab
         }
 
         RebuildDialogueFooter();
+        ShowDialogueChoices();
         ShowClassicSpeaker();
 
         if (target is null && !focusList)
@@ -1532,7 +1612,9 @@ public sealed partial class SingleFileTab
     ///     A selection is not a step (S2): the step records the selected response, and only the row that closes and
     ///     the row that opens are refilled (DialogueSelectionPlan.RowsToRefill: two rows whatever the list's length;
     ///     the closed row's phase 0 clears its root, which releases its opened content and its Details), then the
-    ///     footer, which is rebuilt only when its state changes (look 27's L1). The handler is attached once, in XAML.
+    ///     footer, which is rebuilt only when its state changes (look 27's L1), and the Choices region, which shows the
+    ///     newly opened response's choices (the path keeps its stop: opening another response is no step). The handler
+    ///     is attached once, in XAML.
     /// </summary>
     private void DialogueConversationList_SelectionChanged(object sender, SelectionChangedEventArgs e)
     {
@@ -1561,6 +1643,7 @@ public sealed partial class SingleFileTab
         }
 
         RebuildDialogueFooter();
+        ShowDialogueChoices();
         ShowClassicSpeaker();
         LogDialogueSelection(closed, index, started);
     }
@@ -1980,7 +2063,7 @@ public sealed partial class SingleFileTab
     ///     alone: the emotion and flag words and "Same words as", the full When list (the shared lines, then this
     ///     response's, each with its state, the legend once), the follow-up responses, then the stored rows: "This
     ///     response" (the speaker with its link, "Lines stored in", then its stored rows), "This step", one section per
-    ///     reply the row draws ("Reply: ..."), per topic it unlocks, and per follow-up response ("Follow-up by ...").
+    ///     reply the row offers ("Reply: ..."), per topic it unlocks, and per follow-up response ("Follow-up by ...").
     /// </summary>
     private Expander? BuildRowDetails(ResponseRow row)
     {
@@ -2097,24 +2180,11 @@ public sealed partial class SingleFileTab
     }
 
     /// <summary>
-    ///     The replies an opened row draws: its linked topics, else (no Goodbye, no result script) the parent topic's
-    ///     replies its end line offers; in the order the row draws them.
+    ///     The replies an opened row offers (DialogueChoices.Replies: the topics it stores, in stored order), each with
+    ///     the response that offers it; the Choices region lists them in the same order.
     /// </summary>
-    private List<(TopicDialogueNode Topic, InfoDialogueNode SourceInfo)> RowReplies(InfoDialogueNode node)
-    {
-        if (_currentDialogueTopic is not { } topic || FlagsOf(node.Info).IsGoodbye)
-        {
-            return [];
-        }
-
-        var choices = DialogueViewerHelper.CollectLinkedTopics([node], topic.TopicFormId);
-        if (choices.Count == 0 && !node.Info.HasResultScript)
-        {
-            choices = ParentReplies(topic).Choices;
-        }
-
-        return choices.Values.OrderByDescending(choice => choice.Topic.Topic?.Priority ?? 0f).ToList();
-    }
+    private List<(TopicDialogueNode Topic, InfoDialogueNode SourceInfo)> RowReplies(InfoDialogueNode node) =>
+        [.. DialogueChoices.Replies(node, DialogueGame)];
 
     /// <summary>A reply's words as its button shows them (its prompt, or its editor ID when those show).</summary>
     private string ChoiceLabel(TopicDialogueNode linked, InfoDialogueNode sourceInfo)
@@ -2127,132 +2197,37 @@ public sealed partial class SingleFileTab
     }
 
     /// <summary>
-    ///     The selected (or only) row's own blocks, what a reader needs to follow the conversation (R2): "Replies" and
-    ///     the reply buttons (Morrowind: the choice rule as the Info icon's tooltip), the topics its line names
-    ///     (Morrowind), the topics it unlocks, and exactly one end line when it has no replies. Its follow-up
-    ///     responses are in its Details.
+    ///     The selected (or only) row's own blocks (R2): the topics its line names (Morrowind) and the topics it
+    ///     unlocks; null when it has neither. What it offers next is the Choices region under the list
+    ///     (ShowDialogueChoices); its follow-up responses are in its Details.
     /// </summary>
     private StackPanel? BuildSelectedRowBlocks(ResponseRow row)
     {
-        if (_currentDialogueTopic is not { } topic ||
+        if (_currentDialogueTopic is null ||
             _dialogueChain.Find(entry => entry.Info.FormId == row.InfoFormId) is not { } node)
         {
             return null;
         }
 
-        var s = DialogueStrings;
         var panel = new StackPanel { Spacing = 4, Margin = new Thickness(0, 4, 0, 0) };
         Microsoft.UI.Xaml.Automation.AutomationProperties.SetAutomationId(panel, "Dialogue.RowBlocks");
         List<InfoDialogueNode> chain = [node];
-        var goodbye = FlagsOf(node.Info).IsGoodbye;
-        var choices = goodbye
-            ? new Dictionary<uint, (TopicDialogueNode Topic, InfoDialogueNode SourceInfo)>()
-            : DialogueViewerHelper.CollectLinkedTopics(chain, topic.TopicFormId);
-        if (choices.Count > 0)
-        {
-            panel.Children.Add(RepliesHeader(s));
-            foreach (var (_, (linked, sourceInfo)) in choices
-                         .OrderByDescending(kv => kv.Value.Topic.Topic?.Priority ?? 0f))
-            {
-                panel.Children.Add(CreatePlayerChoice(linked, sourceInfo));
-            }
-        }
-
         AddTes3KeywordTopics(panel, chain);
         AddUnlockedTopics(panel, new DialogueStoredChain(chain));
-        if (choices.Count == 0)
-        {
-            AddEndLine(panel, node, topic, s);
-        }
-
-        return panel;
+        return panel.Children.Count > 0 ? panel : null;
     }
 
     /// <summary>
-    ///     "Replies" (Caption, heading level 4). Morrowind's choice rule is said by the header's Info button
-    ///     (ApplyListSummary, R2-4), not by an icon here.
+    ///     The Choices region of the shown step (CHOICES-STEPPER, M2): what the opened (or only) response offers, in
+    ///     the order its game stores it, else its end text (DialogueChoices.For); empty with no topic shown. Drawn
+    ///     after the footer whenever the rows or the opened response change.
     /// </summary>
-    private static TextBlock RepliesHeader(IStringCatalog strings)
+    private void ShowDialogueChoices()
     {
-        var label = DialogueTreeRenderer.Caption(strings.GetString("Dialogue_Replies_Header"));
-        Microsoft.UI.Xaml.Automation.AutomationProperties.SetHeadingLevel(label,
-            Microsoft.UI.Xaml.Automation.Peers.AutomationHeadingLevel.Level4);
-        return label;
-    }
-
-    /// <summary>
-    ///     The end line of a row without replies (2.5 item 4): the Goodbye flag, a result script, the parent topic's
-    ///     replies (our reading) with their buttons, or the return to the topic list (our reading). A classic view row
-    ///     says its own end line (ClassicDialogueLine.EndLine: Fallout's "Line 2 follows.", "No choice is offered after
-    ///     this line."; Battlespire's "No reply is offered here."), or nothing where its note says it.
-    /// </summary>
-    private void AddEndLine(StackPanel panel, InfoDialogueNode node, TopicDialogueNode topic, IStringCatalog strings)
-    {
-        if (node.Info.Classic is { } classic)
-        {
-            if (classic.EndLine(strings) is { } end)
-            {
-                panel.Children.Add(DialogueTreeRenderer.CreateEndOfDialogueLabel(end));
-            }
-
-            return;
-        }
-
-        if (FlagsOf(node.Info).IsGoodbye)
-        {
-            panel.Children.Add(
-                DialogueTreeRenderer.CreateEndOfDialogueLabel(strings.GetString("Dialogue_End_Goodbye")));
-            return;
-        }
-
-        if (node.Info.HasResultScript)
-        {
-            panel.Children.Add(
-                DialogueTreeRenderer.CreateEndOfDialogueLabel(strings.GetString("Dialogue_End_Script")));
-            return;
-        }
-
-        if (ParentReplies(topic) is { Parent: { } parent, Choices.Count: > 0 } replies)
-        {
-            panel.Children.Add(DialogueTreeRenderer.CreateEndOfDialogueLabel(
-                strings.Format("Dialogue_End_ParentReplies", TopicTitle(parent))));
-            foreach (var (_, (linked, sourceInfo)) in replies.Choices
-                         .OrderByDescending(kv => kv.Value.Topic.Topic?.Priority ?? 0f))
-            {
-                panel.Children.Add(CreatePlayerChoice(linked, sourceInfo));
-            }
-
-            return;
-        }
-
-        panel.Children.Add(
-            DialogueTreeRenderer.CreateEndOfDialogueLabel(strings.GetString("Dialogue_End_ToTopicList")));
-    }
-
-    /// <summary>
-    ///     The parent topic's replies the conversation goes back to (our reading; not for Morrowind, and not for a
-    ///     classic view, whose steps say what follows them themselves: no loop-back list is a reading of those
-    ///     games).
-    /// </summary>
-    private (TopicDialogueNode? Parent,
-        Dictionary<uint, (TopicDialogueNode Topic, InfoDialogueNode SourceInfo)> Choices) ParentReplies(
-            TopicDialogueNode topic)
-    {
-        if (_session.DialogueTes3 is not null || _session.DialogueClassic is not null || _session.DialogueTree is null)
-        {
-            return (null, new());
-        }
-
-        var parent = DialogueViewerHelper.FindParentTopic(topic, _session.DialogueTree, _dialogueQuestFilter,
-            _session.DialogueQuestTopics?.TopicsByQuest);
-        if (parent is null)
-        {
-            return (null, new());
-        }
-
-        var parentChain = DialogueViewerHelper.FilterInfoChain(
-            parent, _dialogueQuestFilter, _dialogueSpeakerFilter, DialogueGame);
-        return (parent, DialogueViewerHelper.CollectLinkedTopics(parentChain, topic.TopicFormId));
+        ChoicesView.Show(_currentDialogueTopic is null
+            ? DialogueChoiceList.Empty
+            : DialogueChoices.For(_dialogueChain, _selectedResponseNode,
+                new DialogueChoiceInputs(DialogueGame, _dialogueShowEditorIds, DialogueStrings)));
     }
 
     /// <summary>Forgets the footer of the step shown before: the next RebuildDialogueFooter draws it anew.</summary>
@@ -2273,18 +2248,16 @@ public sealed partial class SingleFileTab
         _dialogueFooterState = null;
         _dialogueLoopbackPanel = null;
         _dialogueChainHasReplies = null;
-        _dialogueParentReplyCount = null;
     }
 
     /// <summary>
-    ///     The list's footer, what belongs to the topic (2.5): "Your replies: select a response" while two or more rows
-    ///     have replies and none is selected, the unlocked topics of all rows while none is selected, then the
-    ///     loop-back list when the active rows end without replies (else the link back to the topic list); for a
-    ///     step without responses, the sentence that says why (DialogueEmptyStepLine) and the link. Look 27's L1: it
-    ///     is redrawn only when its state (DialogueSelectionPlan.Footer) changes; what does not depend on the
-    ///     selection (the chain's replies, the parent topic's replies, the loop-back list with its buttons) is read
-    ///     once per step and kept. A topic list of more than ten topics is one collapsed control whose rows are made
-    ///     when it opens (DIALOGUE-FOOTER-LAZY: AddFooterList).
+    ///     The list's footer, what belongs to the topic (2.5): the unlocked topics of all rows while none is selected,
+    ///     then the loop-back list when the active rows end without replies (else the link back to the topic list);
+    ///     for a step without responses, the sentence that says why (DialogueEmptyStepLine) and the link. The replies
+    ///     are the Choices region's (ShowDialogueChoices). Look 27's L1: it is redrawn only when its state
+    ///     (DialogueSelectionPlan.Footer) changes; what does not depend on the selection (the chain's replies, the
+    ///     loop-back list with its buttons) is read once per step and kept. A topic list of more than ten topics is one
+    ///     collapsed control whose rows are made when it opens (DIALOGUE-FOOTER-LAZY: AddFooterList).
     /// </summary>
     private void RebuildDialogueFooter()
     {
@@ -2340,15 +2313,14 @@ public sealed partial class SingleFileTab
         if (selected is not null)
         {
             var selectedGoodbye = FlagsOf(selected.Info).IsGoodbye;
-            hasReplies = !selectedGoodbye &&
-                         DialogueViewerHelper.CollectLinkedTopics([selected], topic.TopicFormId).Count > 0;
-            endsHere = classicView || selectedGoodbye || selected.Info.HasResultScript || ParentReplyCount(topic) > 0;
+            hasReplies = DialogueChoices.Replies(selected, DialogueGame).Count > 0;
+            endsHere = classicView || selectedGoodbye || selected.Info.HasResultScript;
         }
         else
         {
-            hasReplies = ChainHasReplies(chain, topic);
+            hasReplies = ChainHasReplies(chain);
             endsHere = classicView || chain.TrueForAll(i => FlagsOf(i.Info).IsGoodbye) ||
-                       chain.Exists(i => i.Info.HasResultScript) || ParentReplyCount(topic) > 0;
+                       chain.Exists(i => i.Info.HasResultScript);
         }
 
         var state = DialogueSelectionPlan.Footer(chain.Count, selected is not null, hasReplies, endsHere);
@@ -2363,12 +2335,6 @@ public sealed partial class SingleFileTab
         DialogueFooterPanel.Children.Clear();
         if (state.PickRow)
         {
-            if (ChainHasReplies(chain, topic))
-            {
-                DialogueFooterPanel.Children.Add(DialogueTreeRenderer.CreateSecondaryLabel(
-                    s.GetString("Dialogue_Replies_PickRow")));
-            }
-
             // Every row's unlocked topics: inline up to ten, else one collapsed list (DIALOGUE-FOOTER-LAZY).
             _ = AddFooterList(DialogueFooterPanel, DialogueFooterList.Unlocked(
                 DialogueFooterFacts.UnlockedTopics(_dialogueStoredChain), FooterListInputs()));
@@ -2399,14 +2365,12 @@ public sealed partial class SingleFileTab
         Core.Diagnostics.Logger.Instance.Debug(DialogueTimingLines.TornDown(_dialogueChain.Count,
             _dialogueLoopbackButtons, _dialogueSelectionsHandled));
 
-    /// <summary>Whether the chain has replies (not all Goodbye, a linked topic): read once per step.</summary>
-    private bool ChainHasReplies(List<InfoDialogueNode> chain, TopicDialogueNode topic) =>
-        _dialogueChainHasReplies ??= !chain.TrueForAll(i => FlagsOf(i.Info).IsGoodbye) &&
-                                     DialogueViewerHelper.CollectLinkedTopics(chain, topic.TopicFormId).Count > 0;
-
-    /// <summary>The number of the parent topic's replies (our reading): read once per step.</summary>
-    private int ParentReplyCount(TopicDialogueNode topic) =>
-        _dialogueParentReplyCount ??= ParentReplies(topic).Choices.Count;
+    /// <summary>
+    ///     Whether a response of the chain offers a reply (DialogueChoices.Replies: none for a Goodbye response): read
+    ///     once per step.
+    /// </summary>
+    private bool ChainHasReplies(List<InfoDialogueNode> chain) =>
+        _dialogueChainHasReplies ??= chain.Exists(i => DialogueChoices.Replies(i, DialogueGame).Count > 0);
 
     /// <summary>
     ///     Morrowind: the topics the shown lines name, as topic buttons: the names Morrowind.exe marks in them
@@ -2619,8 +2583,9 @@ public sealed partial class SingleFileTab
 
     /// <summary>
     ///     Entries E3 (a reply) and E4 (another topic button, the topic crumb): the step takes the button's text as its
-    ///     prompt, the given INFO as its source and the filters in force; the step being left is pushed, and the list
-    ///     takes the focus once laid out (the clicked control is gone: S2).
+    ///     prompt, the given INFO as its source and the filters in force. It is taken on the conversation path (T1,
+    ///     DialogueTrail.Take: the stop being left keeps its selection and scroll) and adds no window history entry;
+    ///     the list takes the focus once laid out (the clicked control is gone: S2).
     /// </summary>
     private void EnterStepFromButton(DialogueStepEntry entry, TopicDialogueNode target, string prompt,
         DialogueRecord? source)
@@ -2628,15 +2593,16 @@ public sealed partial class SingleFileTab
         var step = entry == DialogueStepEntry.Reply && source is not null
             ? DialogueStepRules.Reply(target, prompt, source, _dialogueQuestFilter, _dialogueSpeakerFilter)
             : DialogueStepRules.TopicButton(target, prompt, source, _dialogueQuestFilter, _dialogueSpeakerFilter);
-        NavigateToDialogueStep(step, pushToStack: true, target, focusList: true);
+        _ = Stepper.Take(step, target);
     }
 
     /// <summary>
-    ///     A reply button (2.5 item 1); the topic's stored rows are its section of the opened row's Details
-    ///     (P3-MINIMAL A.4 item 26), not a More of its own.
+    ///     A topic button in the opened row: an unlocked topic, entered from the response that unlocks it with
+    ///     <paramref name="entry" /> (AddUnlockedTopics passes TopicButton). The replies are the Choices region's rows
+    ///     (DialogueChoicesView), not buttons made here.
     /// </summary>
     private Button CreatePlayerChoice(TopicDialogueNode linkedTopic, InfoDialogueNode sourceInfo,
-        DialogueStepEntry entry = DialogueStepEntry.Reply) =>
+        DialogueStepEntry entry) =>
         DialogueConversationBuilder.CreatePlayerChoiceButton(
             linkedTopic, sourceInfo, _visitedTopicFormIds,
             (t, prompt) => EnterStepFromButton(entry, t, prompt, sourceInfo.Info),
@@ -2705,6 +2671,8 @@ public sealed partial class SingleFileTab
         _dialoguePlanRows = [];
         ClearClassicSpeaker();
         ResetDialogueFooter();
+        _dialogueChoicesView?.Clear();
+        _dialogueStepper?.Clear();
         RuntimeLocalization.SetText(DialogueHeaderText, "Empty_SelectDialogueTopic");
         SetDialoguePaneState(PaneContent.Empty);
     }
