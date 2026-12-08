@@ -35,6 +35,24 @@ public sealed class ExploreDropSourceContractTests
     }
 
     /// <summary>
+    ///     The source line and the status bar under it are 8 px apart, and a closed bar is collapsed, so the gap shows
+    ///     only while both do. The near miss is the stack without spacing, which put the bar right under the text.
+    /// </summary>
+    [Fact]
+    public void SourceLine_AndStatusBar_AreSpaced()
+    {
+        XNamespace x = "http://schemas.microsoft.com/winfx/2006/xaml";
+        var root = XDocument.Parse(SourceContract.ReadAppSource("ExploreTab.xaml")).Root!;
+        var bar = root.Descendants().Single(e => (string?)e.Attribute(x + "Name") == "WorkspaceStatus");
+        var stack = bar.Parent!;
+
+        Assert.Equal("StackPanel", stack.Name.LocalName);
+        Assert.Equal("8", (string?)stack.Attribute("Spacing"));
+        Assert.Equal("RecordSourceSummary", (string?)stack.Elements().First().Attribute(x + "Name"));
+        Assert.Equal("{x:Bind WorkspaceStatus.IsOpen, Mode=OneWay}", (string?)bar.Attribute("Visibility"));
+    }
+
+    /// <summary>
     ///     A drop opens its first item through OpenTrackedAsync, only while the Open button is enabled; an item with no
     ///     path says so. The near misses are a drop that opens the path itself (bypassing the planner), one that runs
     ///     during another opening, and one that is accepted and then does nothing.

@@ -12,9 +12,12 @@
     <shared:ExploreShell.SourceHeader>
       <browsing:SourceToolbar x:Name="WorkspaceSourceToolbar" Margin="0,0,0,8">
         <browsing:SourceToolbar.ContextContent>
-          <StackPanel>
+          <!--  8 px between the source line and the status bar while both show; a closed bar is collapsed, so
+                it adds no gap under the source line (review update 141: the bar sat close to the text above).  -->
+          <StackPanel Spacing="8">
             <TextBlock x:Name="RecordSourceSummary" TextWrapping="Wrap" Visibility="Collapsed" />
-            <InfoBar x:Name="WorkspaceStatus" IsClosable="True" />
+            <InfoBar x:Name="WorkspaceStatus" IsClosable="True"
+              Visibility="{x:Bind WorkspaceStatus.IsOpen, Mode=OneWay}" />
           </StackPanel>
         </browsing:SourceToolbar.ContextContent>
       </browsing:SourceToolbar>
