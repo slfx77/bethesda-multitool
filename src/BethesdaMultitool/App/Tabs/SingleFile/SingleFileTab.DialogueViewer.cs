@@ -306,6 +306,12 @@ public sealed partial class SingleFileTab
     /// <summary>The pane columns last applied (DialoguePaneLayout); null before the first layout.</summary>
     private DialoguePaneColumns? _dialogueAppliedColumns;
 
+    /// <summary>
+    ///     The picker's and the speech column's wanted and shown widths while the speech panel is beside the
+    ///     conversation (DialogueBesideWidths); set on entering the beside mode, refit on each width change there.
+    /// </summary>
+    private DialogueBesideWidths _dialogueBesideWidths;
+
     /// <summary>Whether the Explore source was attached to the speech control (AttachDialogueAudioSource).</summary>
     private bool _dialogueHasVoiceSource;
 
@@ -2727,12 +2733,17 @@ public sealed partial class SingleFileTab
     ///     The picker | conversation | speech columns (P3-MINIMAL C.2, C.3; Core's DialoguePaneLayout): the speech
     ///     panel only for a game the tab plays voice for with the Explore source attached
     ///     (DialoguePaneLayout.HasSpeech, the gate of the Play button too), beside the conversation from a tab width of
-    ///     1,236, else under it. The columns are applied only when the MODE changes (beside, below, absent), never on a
-    ///     width change within a mode, so the widths a person drags are kept. While beside, the main column keeps the
-    ///     picker's and the conversation's minimums, so the speech splitter cannot squeeze the conversation. The speech
-    ///     host moves between its column and the row under the conversation in one Grid: the D3D12 viewer is never
-    ///     re-parented. Beside the conversation the pane bounds the audio surface's height; under it the surface keeps
-    ///     its own 440 DIP (DialogueAudioControl.SetHostBoundsHeight).
+    ///     1,116, else under it. Under 1,236 the picker and the speech panel narrow first (to 280 and 300 at the least)
+    ///     so the conversation keeps its 520, and the app's first window (a tab of about 1,186) shows the panel beside
+    ///     it (owner, 2026-12-08). The columns are applied when the MODE changes (beside, below, absent); within the
+    ///     beside mode a width change refits only the picker's and the speech column's widths
+    ///     (FitDialogueBesideColumns), and within the other modes nothing changes, so the widths a person drags are
+    ///     kept. While beside, the main column's least width is the picker's width now, its splitter and the
+    ///     conversation's 520, set again on every change of the picker's width (HoldDialogueConversationMinimum), so
+    ///     the speech splitter cannot squeeze the conversation. The speech host moves between its column and the row
+    ///     under the conversation in one Grid: the D3D12 viewer is never re-parented. Beside the conversation the pane
+    ///     bounds the audio surface's height; under it the surface keeps its own 440 DIP
+    ///     (DialogueAudioControl.SetHostBoundsHeight).
     /// </summary>
     private void ApplyDialoguePaneLayout()
     {
@@ -2741,17 +2752,31 @@ public sealed partial class SingleFileTab
             _dialogueSpeechWatched = true;
             DialogueAudioPanel.RegisterPropertyChangedCallback(VisibilityProperty,
                 (_, _) => UpdateDialogueSpeechHost());
+            // The picker's width, fitted or dragged, moves the main column's least width with it.
+            DialoguePickerColumn.RegisterPropertyChangedCallback(ColumnDefinition.WidthProperty,
+                (_, _) => HoldDialogueConversationMinimum());
         }
 
         var hasSpeech = DialogueViewerContent.Visibility == Visibility.Visible && DialogueHasSpeech;
-        var mode = DialoguePaneLayout.Mode(DialogueTabRoot.ActualWidth, hasSpeech);
+        var width = DialogueTabRoot.ActualWidth;
+        var mode = DialoguePaneLayout.Mode(width, hasSpeech);
         if (_dialogueAppliedColumns?.Mode == mode)
         {
+            if (mode == DialogueSpeechMode.Beside)
+            {
+                FitDialogueBesideColumns(width);
+            }
+
             return;
         }
 
-        var columns = DialoguePaneLayout.For(mode);
+        var columns = DialoguePaneLayout.For(mode, width);
         _dialogueAppliedColumns = columns;
+        if (columns.SpeechBeside)
+        {
+            _dialogueBesideWidths = DialogueBesideWidths.Start(width);
+        }
+
         DialoguePickerColumn.Width = new GridLength(columns.Picker);
         DialogueMainColumn.MinWidth = columns.MainMinimum;
         var beside = columns.SpeechBeside;
@@ -2765,6 +2790,51 @@ public sealed partial class SingleFileTab
         // Beside, the pane's star row bounds the audio surface; under, the Auto row does not (look 90 of November 24).
         DialogueAudioPanel.SetHostBoundsHeight(beside);
         UpdateDialogueSpeechHost();
+    }
+
+    /// <summary>
+    ///     A width change within the beside mode: the picker and the speech column take the widths DialogueBesideWidths
+    ///     gives at the tab's width from the widths they have now (a width a person dragged is kept while the
+    ///     conversation keeps its 520; a column the layout narrowed grows back as the tab widens). A column is set only
+    ///     when its width changes by more than DialoguePaneLayout.WidthTolerance (WinUI reads a width back as a 32-bit
+    ///     float), and the main column's least width follows the picker.
+    /// </summary>
+    private void FitDialogueBesideColumns(double width)
+    {
+        var widths = _dialogueBesideWidths.At(width, DialoguePickerColumn.Width.Value,
+            DialogueSpeechColumn.Width.Value);
+        _dialogueBesideWidths = widths;
+        if (!DialoguePaneLayout.SameWidth(DialoguePickerColumn.Width.Value, widths.Picker))
+        {
+            DialoguePickerColumn.Width = new GridLength(widths.Picker);
+        }
+
+        if (!DialoguePaneLayout.SameWidth(DialogueSpeechColumn.Width.Value, widths.Speech))
+        {
+            DialogueSpeechColumn.Width = new GridLength(widths.Speech);
+        }
+
+        HoldDialogueConversationMinimum();
+    }
+
+    /// <summary>
+    ///     While beside, the main column's least width is DialoguePaneLayout.MainMinimum of the picker's width now
+    ///     (the picker, its splitter and the conversation's 520), so the speech splitter stops where the conversation
+    ///     keeps its 520, whether the layout fitted the picker or a person dragged it. Set only when it changes; under
+    ///     the conversation or absent the mode's own minimum (none) stays.
+    /// </summary>
+    private void HoldDialogueConversationMinimum()
+    {
+        if (_dialogueAppliedColumns?.SpeechBeside != true)
+        {
+            return;
+        }
+
+        var minimum = DialoguePaneLayout.MainMinimum(DialoguePickerColumn.Width.Value);
+        if (!DialoguePaneLayout.SameWidth(DialogueMainColumn.MinWidth, minimum))
+        {
+            DialogueMainColumn.MinWidth = minimum;
+        }
     }
 
     /// <summary>

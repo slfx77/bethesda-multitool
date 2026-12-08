@@ -904,8 +904,9 @@
               </Border>
             </Grid>
 
-            <!--  SPEECH (P3-MINIMAL C): today's speech viewer; beside the conversation from a tab width of 1,136,
-                  under it below; absent for a game without voice (DialoguePaneLayout, applied from code)  -->
+            <!--  SPEECH (P3-MINIMAL C): today's speech viewer; beside the conversation from a tab width of 1,116 (the
+                  picker and this panel narrow first under 1,236), under it below; absent for a game without voice
+                  (DialoguePaneLayout, applied from code)  -->
             <toolkit:GridSplitter x:Name="DialogueSpeechSplitter"
                                   Grid.Row="0" Grid.Column="1"
                                   live:RuntimeLocalization.Uid="Dialogue_SpeechSplitter"

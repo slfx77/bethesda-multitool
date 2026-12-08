@@ -836,7 +836,8 @@ story order or the file's order in the story-order games: When a response is sai
 plugin. A When line every row shares is said once in the header ("Every response: ..."), with no new-game mark: since
 `cfb69622c` neither the header's shared line nor a collapsed row carries one (nor a row's accessible name); the mark,
 its words and the legend are in the opened row's When, in Copy response and in the header's Info note. The speech column
-(Morrowind, Fallout 3, New Vegas, Skyrim with a voice source; under the conversation below a tab width of 1,236) holds
+(Morrowind, Fallout 3, New Vegas, Skyrim with a voice source; under the conversation below a tab width of 1,116, and
+from 1,236 down to 1,116 the topic list and the speech column narrow first, so the first window keeps it beside) holds
 the speaker head and lip sync player. A Morrowind row offers Play only when its INFO names a voice file (SNAM; DIAL type
 Voice alone in the masters) and plays that file as audio only, with no speaker head, lip sync or actor, naming both
 places looked when the file is missing (`f1b734913`, MorrowindVoiceLine, DialogueAudioControl.ShowVoiceLineAsync: the
