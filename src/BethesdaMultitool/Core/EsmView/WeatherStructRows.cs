@@ -154,7 +154,7 @@ internal static class WeatherStructRows
         {
             WeatherTimeBands<uint> references => References(references, label, resolver),
             WeatherTimeBands<WeatherRgba> colors =>
-                Bands(colors, label, (name, rgba) => ColorMember(name, rgba, label, true)),
+                Bands(colors, label, (name, rgba) => ColorMember(name, rgba, true)),
             WeatherTimeBands<float> alphas =>
                 Bands(alphas, label, (name, opacity) => Member(name, Number(opacity))),
             WeatherTimeBands<WeatherAmbientCube> cubes =>
@@ -226,7 +226,7 @@ internal static class WeatherStructRows
         rows.Add(ByteMember(label(nameof(data.ThunderLightningEndFadeOut)), data.ThunderLightningEndFadeOut));
         rows.Add(ByteMember(label(nameof(data.ThunderLightningFrequency)), data.ThunderLightningFrequency));
         rows.Add(ByteMember(label(nameof(data.Flags)), data.Flags));
-        rows.Add(ColorMember(label(nameof(data.LightningColor)), data.LightningColor, label, false));
+        rows.Add(ColorMember(label(nameof(data.LightningColor)), data.LightningColor, false));
         AddStored(rows, label(nameof(data.WindDirection)), data.WindDirection, ByteMember);
         AddStored(rows, label(nameof(data.WindDirectionRange)), data.WindDirectionRange, ByteMember);
         AddStored(rows, label(nameof(data.WindTurbulence)), data.WindTurbulence, ByteMember);
@@ -305,16 +305,16 @@ internal static class WeatherStructRows
     {
         var members = new List<EsmPropertyEntry>
         {
-            Member(label(nameof(cube.PositiveX)), Rgba(cube.PositiveX, label, true)),
-            Member(label(nameof(cube.NegativeX)), Rgba(cube.NegativeX, label, true)),
-            Member(label(nameof(cube.PositiveY)), Rgba(cube.PositiveY, label, true)),
-            Member(label(nameof(cube.NegativeY)), Rgba(cube.NegativeY, label, true)),
-            Member(label(nameof(cube.PositiveZ)), Rgba(cube.PositiveZ, label, true)),
-            Member(label(nameof(cube.NegativeZ)), Rgba(cube.NegativeZ, label, true))
+            Member(label(nameof(cube.PositiveX)), Rgba(cube.PositiveX, true)),
+            Member(label(nameof(cube.NegativeX)), Rgba(cube.NegativeX, true)),
+            Member(label(nameof(cube.PositiveY)), Rgba(cube.PositiveY, true)),
+            Member(label(nameof(cube.NegativeY)), Rgba(cube.NegativeY, true)),
+            Member(label(nameof(cube.PositiveZ)), Rgba(cube.PositiveZ, true)),
+            Member(label(nameof(cube.NegativeZ)), Rgba(cube.NegativeZ, true))
         };
         if (cube.Specular is { } specular)
         {
-            members.Add(Member(label(nameof(cube.Specular)), Rgba(specular, label, true)));
+            members.Add(Member(label(nameof(cube.Specular)), Rgba(specular, true)));
         }
 
         if (cube.FresnelPower is { } fresnel)
@@ -327,37 +327,24 @@ internal static class WeatherStructRows
 
     // A member that is one stored color: its RGB(A) text and the swatch of its stored red, green and blue bytes. The
     // cube's directions and a cloud layer's bracketed bands stay text: several colors share one line there.
-    private static EsmPropertyEntry ColorMember(string name, WeatherRgba color, Func<string, string> label,
-        bool withAlpha)
+    private static EsmPropertyEntry ColorMember(string name, WeatherRgba color, bool withAlpha)
     {
         return new EsmPropertyEntry
         {
             Name = name,
-            Value = Rgba(color, label, withAlpha),
+            Value = Rgba(color, withAlpha),
             Swatch = new RgbSwatch(color.R, color.G, color.B),
-            WidestValue = Rgba(WidestColor, label, withAlpha)
+            WidestValue = Rgba(WidestColor, withAlpha)
         };
     }
 
-    private static string Rgba(WeatherRgba color, Func<string, string> label, bool withAlpha)
+    // RGBA(255,255,255,255), or RGB(255,255,255) for a color stored without alpha: the notation the owner asked for on
+    // card look-nv-weather-alignment-20261125 ("displayed as e.g., RGBA(255,255,255,255)").
+    private static string Rgba(WeatherRgba color, bool withAlpha)
     {
-        var channels = new List<string>
-        {
-            Channel(label(nameof(color.R)), color.R),
-            Channel(label(nameof(color.G)), color.G),
-            Channel(label(nameof(color.B)), color.B)
-        };
-        if (withAlpha)
-        {
-            channels.Add(Channel(label(nameof(color.A)), color.A));
-        }
-
-        return string.Join(", ", channels);
-    }
-
-    private static string Channel(string name, byte value)
-    {
-        return name + " " + value.ToString(CultureInfo.InvariantCulture);
+        return withAlpha
+            ? string.Create(CultureInfo.InvariantCulture, $"RGBA({color.R},{color.G},{color.B},{color.A})")
+            : string.Create(CultureInfo.InvariantCulture, $"RGB({color.R},{color.G},{color.B})");
     }
 
     private static string Line(List<EsmPropertyEntry> members)

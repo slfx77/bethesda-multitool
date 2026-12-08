@@ -30,13 +30,13 @@ public sealed class WeatherStructRowsTests
     private const uint MegatonFalloutDecay = 0x0006A076;
 
     private const string FourBandColorText =
-        "Sunrise: R 1, G 2, B 3, A 4; Day: R 5, G 6, B 7, A 8; Sunset: R 9, G 10, B 11, A 12; " +
-        "Night: R 13, G 14, B 15, A 16";
+        "Sunrise: RGBA(1,2,3,4); Day: RGBA(5,6,7,8); Sunset: RGBA(9,10,11,12); " +
+        "Night: RGBA(13,14,15,16)";
 
     private static readonly string[] FourBandColorLines =
     [
-        "Sunrise|R 1, G 2, B 3, A 4", "Day|R 5, G 6, B 7, A 8", "Sunset|R 9, G 10, B 11, A 12",
-        "Night|R 13, G 14, B 15, A 16"
+        "Sunrise|RGBA(1,2,3,4)", "Day|RGBA(5,6,7,8)", "Sunset|RGBA(9,10,11,12)",
+        "Night|RGBA(13,14,15,16)"
     ];
 
     private static readonly RgbSwatch?[] FourBandSwatches =
@@ -86,7 +86,7 @@ public sealed class WeatherStructRowsTests
         "Thunder Lightning End Fade Out|0",
         "Thunder Lightning Frequency|255",
         "Flags|1",
-        "Lightning Color|R 0, G 0, B 0"
+        "Lightning Color|RGB(0,0,0)"
     ];
 
     private static readonly string[] FalloutThreeStructFields = ["Data", "Image Space Modifiers"];
@@ -117,7 +117,7 @@ public sealed class WeatherStructRowsTests
         "Thunder Lightning End Fade Out|100",
         "Thunder Lightning Frequency|110",
         "Flags|2",
-        "Lightning Color|R 1, G 2, B 3"
+        "Lightning Color|RGB(1,2,3)"
     ];
 
     [Theory]
@@ -242,7 +242,7 @@ public sealed class WeatherStructRowsTests
 
         var text = WeatherStructRows.ItemText(color, Label, null);
 
-        Assert.EndsWith("; High Noon: R 5, G 5, B 5, A 0; Midnight: R 6, G 6, B 6, A 0", text,
+        Assert.EndsWith("; High Noon: RGBA(5,5,5,0); Midnight: RGBA(6,6,6,0)", text,
             StringComparison.Ordinal);
     }
 
@@ -285,7 +285,7 @@ public sealed class WeatherStructRowsTests
 
         Assert.NotNull(item);
         Assert.Equal(SixBandNames, item.SubItems!.Select(line => line.Name));
-        Assert.Equal("R 5, G 5, B 5, A 0", item.SubItems![4].Value);
+        Assert.Equal("RGBA(5,5,5,0)", item.SubItems![4].Value);
         Assert.Equal(new RgbSwatch(5, 5, 5), item.SubItems![4].Swatch);
         Assert.Equal(new RgbSwatch(6, 6, 6), item.SubItems![5].Swatch);
     }
@@ -330,7 +330,7 @@ public sealed class WeatherStructRowsTests
 
         Assert.NotNull(glareRow);
         Assert.Equal(GlareSwatches, glareRow.SubItems!.Select(line => line.Swatch));
-        Assert.Equal("R 200, G 100, B 50, A 40", glareRow.SubItems![0].Value);
+        Assert.Equal("RGBA(200,100,50,40)", glareRow.SubItems![0].Value);
         Assert.NotNull(dataRow);
         var lightning = Assert.Single(dataRow.SubItems!, line => line.Swatch is not null);
         Assert.Equal("Lightning Color", lightning.Name);
@@ -397,7 +397,7 @@ public sealed class WeatherStructRowsTests
         var source = new EsmPropertyEntry
         {
             Name = "Day",
-            Value = "R 1, G 2, B 3, A 0",
+            Value = "RGBA(1,2,3,0)",
             Swatch = new RgbSwatch(1, 2, 3),
             IsLineGroup = true
         };
