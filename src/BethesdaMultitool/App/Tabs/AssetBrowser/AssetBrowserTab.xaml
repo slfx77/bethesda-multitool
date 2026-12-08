@@ -37,7 +37,7 @@
                 HorizontalAlignment="Center"
                 VerticalAlignment="Center"
                 Style="{StaticResource EmptyTabPlaceholderStyle}"
-                live:RuntimeLocalization.Uid="Assets_MapViewerPrompt" />
+                live:RuntimeLocalization.Uid="Assets_MapViewerNoSource" />
               <local:Level2dMapControl x:Name="Level2dMap" Visibility="Collapsed" />
             </Grid>
           </Border>

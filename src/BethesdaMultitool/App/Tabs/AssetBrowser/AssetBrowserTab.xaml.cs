@@ -275,6 +275,12 @@ public sealed partial class AssetBrowserTab : UserControl, IDisposable, IAsyncDi
     private const string MapViewerPromptKey = "Assets_MapViewerPrompt.Text";
 
     /// <summary>
+    ///     The Maps pane's line while no source is open: the idle prompt asked for a map file in an empty Assets
+    ///     (build 18 look of December 7).
+    /// </summary>
+    private const string MapViewerNoSourceKey = "Assets_MapViewerNoSource.Text";
+
+    /// <summary>
     ///     Renders a grid-authored classic level into the Map Viewer pane.
     ///     <para>
     ///         Decoding runs off the UI thread because these are large: Daggerfall's WOODS heightmap
@@ -310,7 +316,7 @@ public sealed partial class AssetBrowserTab : UserControl, IDisposable, IAsyncDi
             Level2dMap.SetSource(null);
             Level2dMap.Visibility = Visibility.Collapsed;
             MapViewerPlaceholder.Visibility = Visibility.Visible;
-            RuntimeLocalization.SetText(MapViewerPlaceholder, MapViewerPromptKey);
+            RuntimeLocalization.SetText(MapViewerPlaceholder, session is null ? MapViewerNoSourceKey : MapViewerPromptKey);
             return;
         }
 
@@ -1190,7 +1196,7 @@ public sealed partial class AssetBrowserTab : UserControl, IDisposable, IAsyncDi
         SkyBackdropImage.Visibility = Visibility.Collapsed;
         Level2dMap.Visibility = Visibility.Collapsed;
         MapViewerPlaceholder.Visibility = Visibility.Visible;
-        RuntimeLocalization.SetText(MapViewerPlaceholder, MapViewerPromptKey);
+        RuntimeLocalization.SetText(MapViewerPlaceholder, MapViewerNoSourceKey);
         // The world viewer retires with the source: its loads are cancelled and its files released before another
         // source attaches; Maps falls back to the classic pane until one with a world adapter does.
         await _worldMaps.CloseSourceAsync();
