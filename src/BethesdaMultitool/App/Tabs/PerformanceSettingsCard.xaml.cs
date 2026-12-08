@@ -172,8 +172,7 @@ public sealed partial class PerformanceSettingsCard : UserControl
         cells.Value = Math.Clamp(row.Cells ?? GameDetailValues.OursFullDetailCells, cells.Minimum, cells.Maximum);
         ShowEnds(cells, minimum, maximum);
         var wordKey = row.Word == DetailRowWord.Changed ? null : DetailCard.WordKey(row.Word);
-        ShowAmount(amount, row.Cells is { } shown ? CellsText(shown) : null,
-            wordKey is null ? null : Strings.Get(wordKey));
+        ShowAmount(amount, row.Cells is { } shown ? CellsText(shown) : null, wordKey);
 
         ShowHelp(choice, row);
         ShowHelp(cells, row);
@@ -189,40 +188,45 @@ public sealed partial class PerformanceSettingsCard : UserControl
         maximum.Text = FormatCells((float)slider.Maximum);
     }
 
-    /// <summary>The line under a slider: its value, its value and a word, the word alone, or nothing.</summary>
+    /// <summary>
+    ///     The line under a slider: its value, its value and a word, the word alone, or nothing. It is bound to the
+    ///     catalog, so a display language switch redraws it with the labels around it.
+    /// </summary>
     /// <param name="amount">The line.</param>
-    /// <param name="value">The value's text, or null.</param>
-    /// <param name="word">The row's word, or null.</param>
-    private static void ShowAmount(TextBlock amount, string? value, string? word)
+    /// <param name="value">The value's text in a catalog, or null.</param>
+    /// <param name="wordKey">The resource key of the row's word, or null.</param>
+    private static void ShowAmount(TextBlock amount,
+        Func<Slfx77.Multitool.Core.Localization.IStringCatalog, string>? value, string? wordKey)
     {
-        if (value is not null && word is not null)
+        RuntimeLocalization.Bind(amount, TextBlock.TextProperty, catalog => (value, wordKey) switch
         {
-            RuntimeLocalization.SetText(amount, "Performance_ValueWithWord", value, word);
-        }
-        else
-        {
-            RuntimeLocalization.SetRaw(amount, TextBlock.TextProperty, value ?? word ?? string.Empty);
-        }
+            ({ } shown, { } word) => catalog.Format("Performance_ValueWithWord", shown(catalog), catalog.GetString(word)),
+            ({ } shown, null) => shown(catalog),
+            (null, { } word) => catalog.GetString(word),
+            _ => string.Empty
+        });
     }
 
     /// <summary>"1 cell" or "16 cells", the number in <see cref="FormatCells" />'s form.</summary>
     /// <param name="cells">The cells.</param>
-    /// <returns>The text.</returns>
-    private static string CellsText(float cells)
+    /// <returns>The text in a catalog.</returns>
+    private static Func<Slfx77.Multitool.Core.Localization.IStringCatalog, string> CellsText(float cells)
     {
-        return cells == 1f ? Strings.Get("Performance_ValueOneCell") : Strings.GetFormat("Performance_ValueCells", FormatCells(cells));
+        return catalog => cells == 1f
+            ? catalog.GetString("Performance_ValueOneCell")
+            : catalog.Format("Performance_ValueCells", FormatCells(cells));
     }
 
     /// <summary>"All lights", "1 light" or "N lights" for the Maximum placed lights row (0 is all).</summary>
     /// <param name="limit">The limit.</param>
-    /// <returns>The text.</returns>
-    private static string LightsText(int limit)
+    /// <returns>The text in a catalog.</returns>
+    private static Func<Slfx77.Multitool.Core.Localization.IStringCatalog, string> LightsText(int limit)
     {
-        return limit switch
+        return catalog => limit switch
         {
-            0 => Strings.Get("Performance_ValueAllLights"),
-            1 => Strings.Get("Performance_ValueOneLight"),
-            _ => Strings.GetFormat("Performance_ValueLights", limit.ToString("N0", CultureInfo.CurrentCulture))
+            0 => catalog.GetString("Performance_ValueAllLights"),
+            1 => catalog.GetString("Performance_ValueOneLight"),
+            _ => catalog.Format("Performance_ValueLights", limit.ToString("N0", CultureInfo.CurrentCulture))
         };
     }
 
@@ -281,8 +285,9 @@ public sealed partial class PerformanceSettingsCard : UserControl
     }
 
     /// <summary>
-    ///     Shows the saved Placed lighting values in the switch and the two number boxes (called under the showing
-    ///     guard, so their handlers save nothing). The distance is shown with the two decimals the store keeps.
+    ///     Shows the saved Placed lighting values in the switch and the two sliders, then their end labels and value
+    ///     lines (called under the showing guard, so their handlers save nothing). The distance is shown with the two
+    ///     decimals the store keeps.
     /// </summary>
     /// <param name="settings">The values to show.</param>
     private void ShowPlacedLighting(ViewerDetailSettings settings)

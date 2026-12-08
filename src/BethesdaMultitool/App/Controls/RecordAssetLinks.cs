@@ -194,7 +194,7 @@ internal sealed class RecordAssetLinks(AssetBrowserTab assets, Action activateAs
         return row;
     }
 
-    // The path and, after it, its chevron. The path's column takes what the chevron leaves, so a long path wraps.
+    // The chevron and, after it, its path. The path's column takes what the chevron leaves, so a long path wraps.
     // The chevron sits to the left of the path, as a tree's does (owner, review page, December 7); it comes first in
     // the tree too, so Tab reaches it before the link.
     private static Grid PathLine(HyperlinkButton link, Button toggle)
