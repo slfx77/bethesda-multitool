@@ -103,7 +103,7 @@ internal sealed class OblivionMobileWorldLevel
     /// <summary>The FormID of the level's <c>OMAP</c> record (<see cref="OblivionMobileRecordSource.TileMapFormId" />).</summary>
     public uint FormId => OblivionMobileRecordSource.TileMapFormId(Stem);
 
-    /// <summary>Whether a passability value is a half-cell blocker (2 to 5; which half each blocks is not established).</summary>
+    /// <summary>Whether a passability value is a half-cell blocker (2 to 5).</summary>
     /// <param name="value">The passability value.</param>
     /// <returns>True for 2 to 5.</returns>
     public static bool IsHalfBlocker(byte value)
