@@ -36,6 +36,25 @@ public sealed class XwmaFileTests
         Assert.Throws<InvalidDataException>(() => XwmaFile.ReadLayout(bytes.AsSpan(0, bytes.Length - 1)));
     }
 
+    /// <summary>
+    ///     FFmpeg's decode ends at the last whole 2,048-sample WMA frame from 22,051 to 48,000 Hz: Skyrim's
+    ///     mq101__00026330_1.fuz declares 84,480 mono samples and decodes 83,968. Whole frames and other rates keep the
+    ///     declared length. Near misses: a 1,024-sample frame keeps 43,008 bytes (21,504 samples); a frame counted for
+    ///     one channel keeps the stereo 20,480.
+    /// </summary>
+    [Theory]
+    [InlineData(168_960, 1, 44_100, 167_936)]
+    [InlineData(43_008, 1, 44_100, 40_960)]
+    [InlineData(532_480, 1, 44_100, 532_480)]
+    [InlineData(3_719_168, 2, 32_000, 3_719_168)]
+    [InlineData(20_480, 2, 48_000, 16_384)]
+    [InlineData(168_960, 1, 22_050, 168_960)]
+    [InlineData(168_960, 1, 96_000, 168_960)]
+    public void A_decode_ends_at_the_last_whole_wma_frame(int declared, int channels, int rate, int pcmBytes)
+    {
+        Assert.Equal(pcmBytes, XwmaFile.WholeFramePcmBytes(declared, channels, rate));
+    }
+
     private static byte[] Fixture(int bits, int? position)
     {
         using var stream = new MemoryStream();

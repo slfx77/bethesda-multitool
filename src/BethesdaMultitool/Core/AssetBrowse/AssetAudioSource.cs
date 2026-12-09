@@ -3,6 +3,7 @@ using System.Runtime.InteropServices;
 using BethesdaMultitool.Core.Formats.Audio;
 using BethesdaMultitool.Core.Formats.Interplay;
 using BethesdaMultitool.Core.Formats.Xma;
+using BethesdaMultitool.Core.Media.Audio.Fuz;
 
 namespace BethesdaMultitool.Core.AssetBrowse;
 
@@ -52,6 +53,13 @@ internal readonly record struct PlayableAudio(byte[] Riff, int SampleRate, int B
 ///         are found by their bytes, whatever the name says. Their music is WMA (<c>.wma</c>), which passes through and
 ///         plays once the prepared file is named for its ASF bytes (<see cref="AudioContainerFormat" />).
 ///     </para>
+///     <para>
+///         Skyrim's music (<c>.xwm</c>) and voice lines (<c>.fuz</c>: lip data, then the audio) are XWMA on PC and on
+///         Xbox 360 alike; every member compared is the same bytes in both releases. FFmpeg decodes them
+///         (<see cref="XwmaFile" />), as it decodes the Xbox 360 XMA effects; a voice line's lip data is skipped for
+///         playback and written beside the sound on export. The later Creation Engine games' .xwm and .fuz take the
+///         same route without having been measured.
+///     </para>
 /// </summary>
 internal static class AssetAudioSource
 {
@@ -62,8 +70,20 @@ internal static class AssetAudioSource
     internal const int XmaPreviewBudget = 64 * 1024 * 1024;
     private const int XmaDecodedBudget = 256 * 1024 * 1024;
 
+    // The largest .xwm in Skyrim's Xbox 360 Sounds.bsa is 3.1 MB; a .fuz takes FuzReader's own bound. Both decoded
+    // previews share the XMA bound.
+    internal const int XwmaPreviewBudget = 64 * 1024 * 1024;
+
     internal static bool IsXma(string path) =>
         Path.GetExtension(path).Equals(".xma", StringComparison.OrdinalIgnoreCase);
+
+    /// <summary>An XWMA file: Skyrim's music.</summary>
+    internal static bool IsXwma(string path) =>
+        Path.GetExtension(path).Equals(".xwm", StringComparison.OrdinalIgnoreCase);
+
+    /// <summary>A FUZ voice container: Skyrim's voice lines, lip data before an XWMA stream.</summary>
+    internal static bool IsFuz(string path) =>
+        Path.GetExtension(path).Equals(".fuz", StringComparison.OrdinalIgnoreCase);
 
     internal static bool IsRws(string path) => Path.GetExtension(path).Equals(".rws", StringComparison.OrdinalIgnoreCase);
 
@@ -85,12 +105,15 @@ internal static class AssetAudioSource
         var extension = Path.GetExtension(node.Name);
         return extension.Equals(".voc", StringComparison.OrdinalIgnoreCase)
                || extension.Equals(".acm", StringComparison.OrdinalIgnoreCase)
-               || IsRws(node.Name) || IsXma(node.Name)
+               || IsRws(node.Name) || IsXma(node.Name) || IsXwma(node.Name) || IsFuz(node.Name)
                || PassThroughExtensions.Contains(extension, StringComparer.OrdinalIgnoreCase)
                || AssetMusicSource.IsSong(node);
     }
 
-    /// <summary>Prepares a native-playable sound off the UI thread, including Xbox 360 XMA and PSP ATRAC3 via FFmpeg.</summary>
+    /// <summary>
+    ///     Prepares a native-playable sound off the UI thread, including Xbox 360 XMA, Skyrim's XWMA music and FUZ voice
+    ///     lines, and PSP ATRAC3 via FFmpeg.
+    /// </summary>
     internal static async Task<PlayableAudio?> LoadAsync(AssetBrowseSession session, AssetNode node,
         CancellationToken cancellationToken)
     {
@@ -98,30 +121,115 @@ internal static class AssetAudioSource
         ArgumentNullException.ThrowIfNull(node);
         cancellationToken.ThrowIfCancellationRequested();
         var xma = IsXma(node.Name);
-        if (!xma && !IsRws(node.Name))
+        var xwma = IsXwma(node.Name) || IsFuz(node.Name);
+        if (!xma && !xwma && !IsRws(node.Name))
+        {
             return await Task.Run(() => TryLoad(session, node, cancellationToken), cancellationToken).ConfigureAwait(false);
+        }
 
         if (!CanPlay(node))
+        {
             return null;
-        var budget = xma ? XmaPreviewBudget : RwsPreviewBudget;
+        }
+
+        var budget = PreviewBudget(node.Name);
         if (node.Size > budget)
+        {
             throw new NotSupportedException(
                 $"The selected audio file exceeds the {budget / (1024 * 1024)} MiB preview limit.");
+        }
 
         var read = await Task.Run(() => session.FileSystem.TryReadAllBytesBounded(node.VirtualPath, budget),
             cancellationToken).ConfigureAwait(false);
         cancellationToken.ThrowIfCancellationRequested();
-        if (read is null || !string.Equals(read.Entry.Source, node.Source, StringComparison.Ordinal) ||
-            (xma ? !XmaWaveInput.TryRead(read.Data, out _) : !Atrac3Wave.IsAtrac3(read.Data)))
+        if (read is null || !string.Equals(read.Entry.Source, node.Source, StringComparison.Ordinal))
+        {
             return null;
+        }
 
-        // Both decoders return canonical PCM16 output. Read its format without copying the audio.
-        var wave = xma
-            ? await XmaWavConverter.DecodePcmAsync(read.Data, cancellationToken, XmaDecodedBudget).ConfigureAwait(false)
-            : await Atrac3Wave.DecodeAsync(read.Data, cancellationToken).ConfigureAwait(false);
+        byte[] wave;
+        if (xwma)
+        {
+            if (TryReadXwmaStream(read.Data, cancellationToken, out _) is not { } stream)
+            {
+                return null;
+            }
+
+            wave = await XwmaFile.DecodeAsync(stream, cancellationToken, XmaDecodedBudget).ConfigureAwait(false);
+        }
+        else if (xma)
+        {
+            if (!XmaWaveInput.TryRead(read.Data, out _))
+            {
+                return null;
+            }
+
+            wave = await XmaWavConverter.DecodePcmAsync(read.Data, cancellationToken, XmaDecodedBudget)
+                .ConfigureAwait(false);
+        }
+        else
+        {
+            if (!Atrac3Wave.IsAtrac3(read.Data))
+            {
+                return null;
+            }
+
+            wave = await Atrac3Wave.DecodeAsync(read.Data, cancellationToken).ConfigureAwait(false);
+        }
+
+        // Every decoder returns canonical PCM16 output. Read its format without copying the audio.
         var channels = BinaryPrimitives.ReadUInt16LittleEndian(wave.AsSpan(22));
         var rate = BinaryPrimitives.ReadInt32LittleEndian(wave.AsSpan(24));
         return new PlayableAudio(wave, rate, 16, channels);
+    }
+
+    /// <summary>
+    ///     The XWMA stream a member holds: an <c>.xwm</c> file itself, or the RIFF audio of a FUZ voice container.
+    ///     <paramref name="lip" /> receives a FUZ's lip data (null when it has none). Null when the bytes hold no
+    ///     XWMA stream or the FUZ container is damaged; a damaged RIFF inside is left to the decoder to refuse.
+    /// </summary>
+    internal static byte[]? TryReadXwmaStream(byte[] data, CancellationToken cancellationToken, out byte[]? lip)
+    {
+        ArgumentNullException.ThrowIfNull(data);
+        lip = null;
+        var stream = data;
+        if (data.AsSpan().StartsWith("FUZE"u8))
+        {
+            try
+            {
+                var document = FuzReader.Read(data, cancellationToken);
+                stream = document.Audio.ToArray();
+                lip = document.HasLip ? document.Lip.ToArray() : null;
+            }
+            catch (Exception e) when (e is InvalidDataException or NotSupportedException)
+            {
+                return null;
+            }
+        }
+
+        if (XwmaFile.HasSignature(stream))
+        {
+            return stream;
+        }
+
+        lip = null;
+        return null;
+    }
+
+    /// <summary>The largest member each FFmpeg route reads for a preview.</summary>
+    private static int PreviewBudget(string name)
+    {
+        if (IsXma(name))
+        {
+            return XmaPreviewBudget;
+        }
+
+        if (IsFuz(name))
+        {
+            return FuzReader.MaximumEncodedBytes;
+        }
+
+        return IsXwma(name) ? XwmaPreviewBudget : RwsPreviewBudget;
     }
 
     /// <summary>
@@ -134,7 +242,8 @@ internal static class AssetAudioSource
         ArgumentNullException.ThrowIfNull(session);
         ArgumentNullException.ThrowIfNull(node);
 
-        if (!CanPlay(node) || IsRws(node.Name) || IsXma(node.Name) || AssetMusicSource.IsSong(node))
+        if (!CanPlay(node) || IsRws(node.Name) || IsXma(node.Name) || IsXwma(node.Name) || IsFuz(node.Name) ||
+            AssetMusicSource.IsSong(node))
         {
             return null;
         }

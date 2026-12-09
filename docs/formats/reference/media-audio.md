@@ -23,3 +23,26 @@ another reference file (the table in CLAUDE.md lists them).
 The six PSP prototypes store ATRAC3 tracks under `PSP_GAME/USRDIR/DATA/MUSIC`, including the April 2007 build's BATTLE, DUNGEON, EXPLORE, PUBLIC and SPECIAL subfolders. Each music file uses a RIFF/WAVE container with format tag `0x0270`. The name ends in `.RWS`, an extension also used by RenderWare asset streams.
 
 Select a music track in Explore > Assets to play it, or run `audio decode "<path to MUSTITLE.RWS>" -o "<output directory>"` to write a 16-bit PCM WAV. Both require a discoverable FFmpeg executable. The application reports a missing FFmpeg installation when opening a track. On the 2006-11-21 title track the WAVE fact chunk specifies 110.942 seconds. FFmpeg 9.1 emitted 4,893,696 stereo frames at 44,100 Hz, or 110.968 seconds.
+
+## Skyrim XWMA music and FUZ voice lines in Explore > Assets
+
+Skyrim's music (`.xwm`) and voice lines (`.fuz`) are RIFF/XWMA, WMA v2 packets with a `dpds` table of decoded
+positions. A FUZ is "FUZE", version 1, the LIP length L, L LIP bytes, then the RIFF stream (`FuzReader`). Explore >
+Assets lists both as sound, plays them, and exports them through FFmpeg in the chosen audio format (`AssetAudioSource`,
+`AssetExtractionMedia`), as it does the Xbox 360 XMA effects; a voice line's LIP bytes are written beside its sound as
+`<name>.lip`. A preview reads at most 64 MiB of `.xwm`, a `.fuz` at most `FuzReader.MaximumEncodedBytes`, and refuses a
+decode whose `dpds` positions declare more than 256 MiB of PCM before FFmpeg starts. A FUZ whose stream is not XWMA, or
+whose container does not tile exactly, does not play and does not export. The decoded length must equal the last `dpds`
+position, for previews and exports alike, less only the part of a WMA frame after the last whole one: FFmpeg's decode
+ends at the last whole frame, 2,048 samples from 22,051 to 48,000 Hz (`XwmaFile.WholeFramePcmBytes`; elsewhere the
+stored length stands). The later Creation Engine games' `.xwm` and `.fuz` take the same route; none of them was
+measured.
+
+Measured 2026-12-09 on the Xbox 360 release (2011-9-27) and the Steam release (2026-6-16): the members compared are
+byte-identical across the two (`music\explore\snow\palette\day\a\mus_palette_snowy_day_a_01.xwm`, 32,000 Hz
+stereo, 929,792 frames; `sound\voice\skyrim.esm\maleslycynical\mq101__000bd157_1.fuz`, 10,030 LIP bytes, 44,100 Hz
+mono, 266,240 frames). 70 of the 159 MQ101 voice lines in the Xbox 360 Voices.bsa carry LIP bytes, and every one of the
+159 plays (`SkyrimXwmaAssetAudioRetailTests`). 157 end on a whole frame and decode to their stored length; two
+(`mq101__00026330_1.fuz`, `mq101__000cd670_1.fuz`) end 512 samples into a frame and decode 512 samples short with
+FFmpeg 9.1, whose ffprobe gives the stored length (84,480 samples for the first, decoded 83,968). The game's own decoder
+was not read. The largest `.xwm` in the Xbox 360 Sounds.bsa is 3.1 MB.
