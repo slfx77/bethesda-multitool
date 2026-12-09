@@ -485,6 +485,8 @@ public sealed partial class SingleFileTab
             var browserSourcePath = _session.FilePath;
             var classicInstallRoot = _exploreHost && _session.FileType == AnalysisFileType.ClassicGameData
                 ? _session.AnalysisResult?.FilePath : null;
+            // A plugin game's saves sit under My Games, found from the install that holds the opened master.
+            var pluginSaveSource = _exploreHost ? primaryFilePath : null;
             var placementSources = new List<PlacementBrowserSource>();
             if (_session.AnalysisResult is { EsmRecords: not null } primaryAnalysis && _session.FilePath is { } sourcePath)
             {
@@ -543,7 +545,10 @@ public sealed partial class SingleFileTab
 
                     ((IProgress<string>)progress).Report("Status_BuildingCategoryTree");
                     Core.Diagnostics.Logger.Instance.Debug("[Records] step: buildTree");
-                    var builtTree = EsmBrowserTreeBuilder.BuildTree(merged, resolver, classicInstallRoot);
+                    var saveRoot = classicInstallRoot ?? (pluginSaveSource is null ? null
+                        : Core.Formats.SaveGame.PluginSaveHeaderFields.FindSaveFolder(merged.Game, pluginSaveSource,
+                            Environment.GetFolderPath(Environment.SpecialFolder.MyDocuments)));
+                    var builtTree = EsmBrowserTreeBuilder.BuildTree(merged, resolver, saveRoot);
                     EsmBrowserTreeBuilder.AppendPlacements(builtTree,
                         PlacementBrowserCatalog.Create(placementSources, selectedView), browserSourcePath);
                     EsmBrowserTreeBuilder.AppendRecoverableGapCategory(builtTree, recoverableGaps);

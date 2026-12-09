@@ -10,15 +10,23 @@ namespace BethesdaMultitool.Core.EsmView;
 /// </summary>
 internal sealed record ClassicSaveSlotRecord(BethesdaGame Game, string SavePath)
 {
+    // In Skyrim and Fallout 4, 0x7C is also a load-order slot; a save row could share an identifier with a record
+    // only with 125 or more full plugins loaded, and the navigation index keeps the first entry it meets.
     private const byte SaveDomain = 0x7C;
 
-    /// <summary>The row's identifier, unique among the install's saves.</summary>
+    /// <summary>The row's identifier, unique among the listed saves.</summary>
     public uint FormId { get; init; }
 
-    /// <summary>The save's path relative to the install, with forward slashes.</summary>
+    /// <summary>
+    ///     The save's path relative to the folder searched (the install; for Skyrim and Fallout 4 the Saves folder),
+    ///     with forward slashes.
+    /// </summary>
     public string? EditorId { get; init; }
 
-    /// <summary>The save's path relative to the install, with forward slashes: the row's name.</summary>
+    /// <summary>
+    ///     The save's path relative to the folder searched (the install; for Skyrim and Fallout 4 the Saves folder),
+    ///     with forward slashes: the row's name.
+    /// </summary>
     public string? FullName { get; init; }
 
     /// <summary>Tree filtering can create a new row for the same game and physical save.</summary>

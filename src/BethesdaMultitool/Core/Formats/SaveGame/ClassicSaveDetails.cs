@@ -5,7 +5,10 @@ namespace BethesdaMultitool.Core.Formats.SaveGame;
 /// <summary>A field the original save reader could decode, grouped for both reports and Explore.</summary>
 internal sealed record ClassicSaveField(string Section, string Name, string Value, bool IsSourceName = false);
 
-/// <summary>Fields from one classic save slot, identified by its primary file.</summary>
+/// <summary>
+///     Fields from one save slot, identified by its primary file: a classic game's slot, or the header and plugin
+///     lists of a Skyrim or Fallout 4 save (<see cref="PluginSaveHeaderFields" />).
+/// </summary>
 internal sealed record ClassicSaveDetails(BethesdaGame Game, string SourcePath, IReadOnlyList<ClassicSaveField> Fields)
 {
     public static string DisplayFieldName(ClassicSaveField field, Func<string, string> localize) =>
@@ -24,9 +27,14 @@ internal sealed record ClassicSaveDetails(BethesdaGame Game, string SourcePath, 
         if (File.Exists(path))
         {
             using var input = File.OpenRead(path);
-            Span<byte> prefix = stackalloc byte[11];
+            Span<byte> prefix = stackalloc byte[PluginSaveHeaderFields.SignatureLength];
             var count = input.ReadAtLeast(prefix, prefix.Length, throwOnEndOfStream: false);
             var signature = prefix[..count];
+            if (PluginSaveHeaderFields.HasSignature(signature))
+            {
+                return PluginSaveHeaderFields.TryRead(path);
+            }
+
             if (signature.StartsWith("FO3SAVEGAME"u8) || signature.StartsWith("CON "u8) ||
                 signature.StartsWith("LIVE"u8) || signature.StartsWith("PIRS"u8))
             {
@@ -43,6 +51,8 @@ internal sealed record ClassicSaveDetails(BethesdaGame Game, string SourcePath, 
             ClassicTesSaveFields.EnumeratePaths(game, installRoot),
         BethesdaGame.Fallout1 or BethesdaGame.Fallout2 or BethesdaGame.FalloutTactics =>
             ClassicFalloutSaveFields.EnumeratePaths(game, installRoot),
+        // A plugin game keeps its saves outside the install: the caller passes the Saves folder itself.
+        BethesdaGame.Skyrim or BethesdaGame.Fallout4 => PluginSaveHeaderFields.EnumeratePaths(game, installRoot),
         _ => []
     };
 }

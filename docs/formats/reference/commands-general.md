@@ -329,3 +329,32 @@ Apply after qualification. Append this section; no CLAUDE.md or stable README ch
 ## Repacker exit codes
 
 `repack <source> <output>` returns `0` for successful conversion and `1` when source validation rejects the input or a conversion phase fails. `--help` returns `0`. Paths containing square brackets are displayed literally, including in failure messages. Disabling all six selectable phases still runs the normal INI conversion; service cancellation and partial-output handling are unchanged; an unsuccessful service result now returns `1`.
+
+## Skyrim and Fallout 4 save headers: `save decode`, `save report` and Explore's Saves group (2026-12-09, PLUGIN-SAVES)
+
+`PluginSaveHeaderFields` reads the header and plugin lists of a `TESV_SAVEGAME` save (original Skyrim writes version
+9, Special Edition version 12) and an `FO4_SAVEGAME` save (version 15); `ClassicSaveDetails.TryRead` routes both by
+signature, so `save decode`, `save report` and the Records tree's Saves group show them with the classic saves' fields.
+Little-endian; a string is a uint16 length and Windows-1252 bytes. Measured on 218 saves on this machine (15 original,
+146 in Special Edition's folder: 112 version 12, 34 version 9 carried over; 57 Fallout 4): every header ends at its
+declared size, every LZ4 body ends at the file's last byte and decodes to exactly its declared length, and every
+plugin block ends at its declared size.
+
+- Header: version, save number, name, level, location, played time (text), race EditorID, uint16 sex, two floats of
+  experience, a FILETIME, screenshot width and height; Skyrim version 12 adds a uint16 compression type (only 2, LZ4,
+  was seen: another type is named "(not read)" and the plugin lists are not read).
+- The screenshot follows the header: RGB on version 9, RGBA on version 12 and on Fallout 4.
+- Then the form version (74 on version 9, 78 on version 12, 68 on Fallout 4, which adds its game version string), a
+  uint32 plugin-info size, a uint8 count of plugins and, when the size leaves room, a uint16 count of light plugins
+  (shown as FE 000 onward). On version 12 these sit inside the body: uint32 uncompressed and compressed lengths and
+  one raw LZ4 BLOCK, not a frame (`Lz4BlockDecoder.DecodeBlock`).
+- The played-time text matches the hours and minutes in the game's own file names (`008.12.35` beside `_000812_`).
+  Fallout 4 stores it in a doubled form, `0d.6h.24m.0 days.6 hours.24 minutes`, on all 57 saves; it is shown as stored.
+- The FILETIME is UTC: on all 218 saves it lies within 52 seconds of the file's modification time taken as UTC (it
+  also equals the clock time in the file name). It is shown as stored, labeled "UTC", not converted.
+- The Saves group lists the plugin game's saves only in Explore, from `My Games\<folder>\Saves`, the folder that the
+  opened master's install names: SkyrimSE.exe "Skyrim Special Edition", TESV.exe "Skyrim", Fallout4.exe "Fallout4"
+  (Steam names; other stores' folders were not measured). Co-saves (.skse, .f4se) are not listed. Oblivion
+  (`TES4SAVEGAME`) has no reader: no Oblivion save is on this machine. Oblivion Remastered's 61 saves here are Unreal
+  GVAS files holding a compressed archive whose first block opens `8C 06` (an Oodle block header), beside an index
+  (`saves_meta.sav`) and a settings file; they are not read.
