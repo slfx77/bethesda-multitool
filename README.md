@@ -393,7 +393,7 @@ Columns: **Records**: record views, formatting and scripts; **Dialogue**: conver
 - **Xbox 360:** Xbox 360 2011-9-27 (open the extracted `Data` folder).
   - Records (✓): Split INFO merged; Skyrim's views, log text seen
   - Dialogue (◐): Split responses merged (code); speaker lines not yet seen
-  - Audio (◐): XMA effects play in Assets; XWMA voices untried
+  - Audio (◐): XMA effects play in Assets; XWMA music in the CLI; voices untried
   - Video (◐): Logo Bink as PC; video only, unopened
   - Mesh (◐): Packed models and DDX textures convert (tests); unseen
   - World (?): Untested; at best Partial expected
