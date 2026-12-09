@@ -2,6 +2,8 @@ using System.Globalization;
 using BethesdaMultitool.Core.AssetBrowse;
 using BethesdaMultitool.Core.Concurrency;
 using BethesdaMultitool.Core.Formats.Classic;
+using BethesdaMultitool.Core.Formats.Esm.Presentation;
+using BethesdaMultitool.Core.Games;
 using BethesdaMultitool.Core.Formats.Fallout.Scripts;
 using BethesdaMultitool.Core.Localization;
 using BethesdaMultitool.Localization;
@@ -15,7 +17,7 @@ using Windows.UI.ViewManagement;
 namespace BethesdaMultitool;
 
 /// <summary>
-///     The preview pane's two Fallout text surfaces (F12-TEXT). A <c>.MSG</c> message file
+///     The preview pane's message table and script listing. Oblivion mobile scripts use the listing from Records. A <c>.MSG</c> message file
 ///     (<see cref="AssetPreviewSurface.Messages" />) is a table of its entries, its label, speech file and text in file
 ///     order (<see cref="FalloutMessagePreviewSource" />), with a "Filter lines" box that keeps the rows whose label,
 ///     speech file or text holds what is typed, and a count of the rows shown; the box is emptied for each file shown.
@@ -48,7 +50,14 @@ public sealed partial class AssetBrowserTab
         }
         else if (surface == AssetPreviewSurface.ScriptListing)
         {
-            ShowFalloutScriptListing(node);
+            if (_session is { Profile.Game: BethesdaGame.OblivionMobile } session)
+            {
+                ShowOblivionMobileScript(session, node);
+            }
+            else
+            {
+                ShowFalloutScriptListing(node);
+            }
         }
     }
 
@@ -63,6 +72,33 @@ public sealed partial class AssetBrowserTab
         FalloutScriptListingText.TextHighlighters.Clear();
         FalloutScriptListingText.Text = string.Empty;
         FalloutScriptListingScroll.Visibility = Visibility.Collapsed;
+    }
+
+    /// <summary>Shows the same contextual byte-code listing as the selected Oblivion mobile script record.</summary>
+    private void ShowOblivionMobileScript(AssetBrowseSession session, AssetNode node)
+    {
+        var strings = FalloutTextStrings();
+        RuntimeLocalization.SetText(AssetPreviewStatusText, "AssetPreview_Decoding", node.Name);
+        _ = RunPreviewAsync(_falloutTextLoad,
+            token => OblivionMobileRecordSource.TryReadScriptListing(session.FileSystem, node.VirtualPath, token),
+            listing =>
+            {
+                if (_disposed || !ReferenceEquals(_previewNode, node) || !ReferenceEquals(_session, session))
+                {
+                    return;
+                }
+
+                if (listing is null)
+                {
+                    SetPreviewStatus(string.Empty);
+                    ShowNoPreview(node);
+                    return;
+                }
+
+                FalloutScriptListingText.Text = FalloutRecordDetailBuilder.Cut(listing, FalloutRecordDetailBuilder.ListingLines, strings);
+                FalloutScriptListingScroll.Visibility = Visibility.Visible;
+                SetPreviewStatus(string.Empty);
+            });
     }
 
     /// <summary>Reads a message file's lines off the window's thread and shows them, unfiltered.</summary>
