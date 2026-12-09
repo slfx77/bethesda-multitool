@@ -1,8 +1,12 @@
+using System.Globalization;
 using System.Numerics;
+using System.Runtime.InteropServices;
 using System.Security.Cryptography;
+using System.Text;
 using BethesdaMultitool.Core.Actors;
 using BethesdaMultitool.Core.Actors.Dialogue;
 using BethesdaMultitool.Core.Analysis;
+using BethesdaMultitool.Core.Assets;
 using BethesdaMultitool.Core.Formats.Esm.Records;
 using BethesdaMultitool.Core.Formats.Esm.Runtime;
 using BethesdaMultitool.Core.Formats.FaceGen.Tri;
@@ -418,6 +422,122 @@ public sealed class ActorSpeechScenePreparationRetailTests(ITestOutputHelper out
             Assert.True(following.Any(entry => entry.Part.Submesh.SourceNifPath?.Contains(name,
                 StringComparison.OrdinalIgnoreCase) == true), $"{name} does not follow Bip01 Head.");
         }
+    }
+
+    /// <summary>
+    ///     The Dialogue tab keeps one actor service per selected load order for every response of a row
+    ///     (DialogueSpeakerActorSource), as the Actors tab keeps one for every NPC it shows. Arcade Gannon's speech
+    ///     scene from a service that has already composed Arcade and then Boone equals, part for part and pixel for
+    ///     pixel, the scene from a service built for him alone. The service is built as the speaker preview builds it:
+    ///     the selected view's appearance index, and the asset sources of the selected load order with loose files.
+    ///     Near miss: a cache of an earlier composition (FaceGen texture, morphed head, equipment) leaking into the
+    ///     next picture.
+    /// </summary>
+    [Fact]
+    public async Task SelectedArcadeFromAReusedServiceEqualsAFreshService()
+    {
+        BucketBTestGuard.SkipUnlessEnabled();
+        var token = TestContext.Current.CancellationToken;
+        var master = RealAssetPaths.Masters.FalloutNv();
+        Assert.SkipWhen(master is null, RealAssetPaths.SkipMessage("Installed FalloutNV.esm"));
+        var loaded = await RealAssetEsmCache.LoadAsync(master!, token);
+        var scan = Assert.IsType<EsmRecordScanResult>(loaded.RawResult.EsmRecords);
+        // As the Dialogue tab asks for it: a standalone Fallout master has a selection view only for Dialogue.
+        using var session = new SessionLoadOrder();
+        var selected = Assert.IsType<LoadOrderSelectionView>(await session.GetSelectedViewAsync(master!,
+            AnalysisFileType.EsmFile, loaded.Records, scan, forDialogue: true));
+        var assets = AssetSourceDiscovery.Discover(master!, selected.Order.Entries.Select(entry => entry.Path),
+            includeLooseFiles: true, cancellationToken: token);
+        Assert.SkipWhen(!assets.HasMeshes, RealAssetPaths.SkipMessage("Installed FNV meshes archive"));
+        const uint arcade = 0x0010C767;
+        const uint boone = 0x00092BD2;
+
+        NpcBrowserService CreateService() => Assert.IsType<NpcBrowserService>(NpcBrowserService.TryCreateFromResolver(
+            NpcAppearanceResolver.Build(selected.Order, selected.Index, token), master!, assets,
+            cancellationToken: token, selectedSources: selected));
+        string Compose(NpcBrowserService service, uint npc, long epoch) =>
+            SceneDigest(Assert.IsType<ActorSpeechScenePreparation>(service.BuildSpeechViewerScene(npc, epoch,
+                FaceGenMorphNamePolicy.Fallout3NewVegasEeCompatibility, cancellationToken: token,
+                selectedSources: selected)));
+
+        string fresh;
+        using (var service = CreateService())
+        {
+            fresh = Compose(service, arcade, 1);
+        }
+
+        using (var service = CreateService())
+        {
+            Assert.Equal(fresh, Compose(service, arcade, 1));
+            Assert.NotEqual(fresh, Compose(service, boone, 2));
+            Assert.Equal(fresh, Compose(service, arcade, 3));
+        }
+
+        output.WriteLine($"Arcade {arcade:X8} speech scene digest, fresh and after Boone {boone:X8}: {fresh}");
+    }
+
+    /// <summary>
+    ///     What the renderer reads from a speech scene, in order: nodes, every part's geometry, texture paths, node and
+    ///     skin, the generated textures' pixels, and the speech bindings. The preparation's source generation is left
+    ///     out: each response has its own.
+    /// </summary>
+    private static string SceneDigest(ActorSpeechScenePreparation prepared)
+    {
+        using var hash = IncrementalHash.CreateHash(HashAlgorithmName.SHA256);
+        void Text(string? value) => hash.AppendData(Encoding.UTF8.GetBytes((value ?? "\0") + "\n"));
+        void Data<T>(T[]? values) where T : unmanaged
+        {
+            Text(values?.Length.ToString(CultureInfo.InvariantCulture));
+            if (values is not null) hash.AppendData(MemoryMarshal.AsBytes(values.AsSpan()));
+        }
+
+        var scene = prepared.Scene;
+        foreach (var node in scene.Nodes)
+        {
+            Text(node.Name);
+            Text(node.ParentIndex?.ToString(CultureInfo.InvariantCulture));
+            Data(new[] { node.LocalTransform, node.WorldTransform });
+        }
+
+        foreach (var part in scene.MeshParts)
+        {
+            var mesh = part.Submesh;
+            Text(part.Name);
+            Text(part.NodeIndex?.ToString(CultureInfo.InvariantCulture));
+            Text(part.FollowBoneName);
+            Text(mesh.SourceNifPath);
+            Text(mesh.ShapeName);
+            Text(mesh.DiffuseTexturePath);
+            Text(mesh.NormalMapTexturePath);
+            Data(mesh.Positions);
+            Data(mesh.Normals);
+            Data(mesh.UVs);
+            Data(mesh.Triangles);
+            Data(mesh.VertexColors);
+            Text(part.Skin is null ? "rigid" : "skinned");
+            if (part.Skin is { } skin)
+            {
+                Data(skin.JointNodeIndices);
+                Data(skin.InverseBindMatrices);
+            }
+        }
+
+        foreach (var (path, texture) in scene.GeneratedTextures.OrderBy(pair => pair.Key, StringComparer.Ordinal))
+        {
+            Text(path);
+            foreach (var level in texture.MipLevels)
+            {
+                Text(string.Create(CultureInfo.InvariantCulture, $"{level.Width}x{level.Height}"));
+                Data(level.Pixels);
+            }
+        }
+
+        foreach (var (index, binding) in prepared.Bindings.OrderBy(pair => pair.Key))
+        {
+            Text(string.Create(CultureInfo.InvariantCulture, $"{index}:{binding.Kind}:{binding.ShapeBlockIndex}"));
+        }
+
+        return Convert.ToHexStringLower(hash.GetHashAndReset());
     }
 
     /// <summary>
