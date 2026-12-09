@@ -15,6 +15,17 @@ public sealed class AssetModelTileDiagnosticTests
 {
     private static readonly EnglishResourceCatalog Catalog = new(CultureInfo.InvariantCulture);
 
+    /// <summary>The app catalog resolves the waiting tile's accessibility text after the gallery replaces the shared catalog.</summary>
+    [Fact]
+    public void WaitingTileUsesTheSharedEnglishLabel()
+    {
+        const string key = "Thumbnail.Waiting";
+        var culture = CultureInfo.GetCultureInfo("en-US");
+        var shared = Slfx77.Multitool.Core.Localization.SharedStrings.Create(culture).GetString(key);
+        Assert.NotEqual(key, shared);
+        Assert.Equal(shared, ApplicationStrings.Create(culture).GetString(key));
+    }
+
     /// <summary>Near miss: labeling a transparent tile that has no warning.</summary>
     [Fact]
     public void NoBackdropNoWarningIsNull()

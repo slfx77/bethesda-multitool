@@ -2209,6 +2209,7 @@ Type: {2}
   <data name="AssetPreview_PaletteFailed" xml:space="preserve"><value>Could not apply {0}. Previous preview retained. {1}</value></data>
   <data name="AssetPreview_PaletteUnavailable" xml:space="preserve"><value>{0} unavailable or over the preview limit. Previous preview retained.</value></data>
   <data name="AssetGallery_NoPreview" xml:space="preserve"><value>No preview is available for this asset.</value></data>
+  <data name="Thumbnail.Waiting" xml:space="preserve"><value>Thumbnail waiting to be drawn.</value></data>
   <data name="Shadowkey_NativeUnavailable" xml:space="preserve"><value>The native preview could not present this slot. See the diagnostic log.</value></data>
   <data name="LoadOrder_AddFiles" xml:space="preserve"><value>Add Files...</value></data>
   <data name="AssetKind_Audio" xml:space="preserve"><value>Audio</value></data>
