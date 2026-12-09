@@ -30,6 +30,13 @@ public sealed partial class DialogueAudioControl
     private ScrollViewer CreatePlaybackLayout()
     {
         InitializeSpeechControls();
+        // The playback rows start at the Speaker preview row's left edge. The SDK's compact transport keeps 12 px
+        // on each side (MediaTransportControlsMargin) and a least width of 296 (MediaTransportControlsMinWidth), so
+        // in this panel it sat 12 px in and its Stop button was cut off at the right; the shared waveform insets
+        // itself by the same 12 px to match it. The 12 px above and below stay: the audio strip's 72 px count them.
+        _preview.TransportControls.Margin = new Thickness(0, 12, 0, 12);
+        _preview.TransportControls.MinWidth = 0;
+        _preview.AudioWaveform.Margin = new Thickness(-12, 0, -12, 0);
         var body = new StackPanel { Spacing = 8 };
         body.Children.Add(_picturePresenter.View);
         body.Children.Add(_speechHost);

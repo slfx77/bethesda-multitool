@@ -430,6 +430,9 @@ public sealed partial class DialogueAudioControl
             if (_speechViewer is null)
             {
                 _speechViewer = new BethesdaSceneViewerControl { UsesDialogueTransport = true };
+                // As in the Actors tab: no frame is shown until the actor's textures are in, so the speaker never
+                // appears first in the white stand-in textures (BethesdaNativeViewportRenderer).
+                _speechViewer.IsActorBrowserPreview = true;
                 _speechViewer.AttachRenderSession(new BethesdaViewerRenderSession12());
                 _speechHost.Content = _speechViewer;
             }
@@ -533,6 +536,9 @@ public sealed partial class DialogueAudioControl
             if (_speechViewer is null)
             {
                 _speechViewer = new BethesdaSceneViewerControl { UsesDialogueTransport = true };
+                // As in the Actors tab: no frame is shown until the actor's textures are in, so the speaker never
+                // appears first in the white stand-in textures (BethesdaNativeViewportRenderer).
+                _speechViewer.IsActorBrowserPreview = true;
                 _speechViewer.AttachRenderSession(new BethesdaViewerRenderSession12());
                 _speechHost.Content = _speechViewer;
             }

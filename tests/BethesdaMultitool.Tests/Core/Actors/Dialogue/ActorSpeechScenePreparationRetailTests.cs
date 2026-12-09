@@ -1,3 +1,4 @@
+using System.Numerics;
 using System.Security.Cryptography;
 using BethesdaMultitool.Core.Actors;
 using BethesdaMultitool.Core.Actors.Dialogue;
@@ -8,6 +9,7 @@ using BethesdaMultitool.Core.Formats.FaceGen.Tri;
 using BethesdaMultitool.Core.Formats.Nif.Rendering.Npc;
 using BethesdaMultitool.Core.Formats.Nif.Rendering.NpcAssembly;
 using BethesdaMultitool.Core.Formats.Nif.Rendering.Npc.Appearance;
+using BethesdaMultitool.Core.Formats.Nif.Rendering.Viewer;
 using BethesdaMultitool.Core.Media.Audio.Dialogue;
 using BethesdaMultitool.Core.Media.Audio.Lip;
 using BethesdaMultitool.Core.Semantic.LoadOrder;
@@ -349,6 +351,72 @@ public sealed class ActorSpeechScenePreparationRetailTests(ITestOutputHelper out
             {
                 Assert.False(rest.AsSpan().SequenceEqual(pose), $"{binding.Kind} did not move under BigAah.");
             }
+        }
+    }
+
+    /// <summary>
+    ///     Arcade Gannon (NPC_ 0x0010C767): New Vegas speech turns Bip01 Head, so every rigid part the assembler
+    ///     hangs on that bone (both eyes, mouth, both sets of teeth, tongue, hair, glasses) is its child in the speech
+    ///     scene with an unchanged static world. Left at the root, they stay still while the skinned head and its
+    ///     lids turn, and the lower eye shows below the lid.
+    /// </summary>
+    [Fact]
+    public async Task SelectedArcadeHangsEveryRigidHeadPartUnderTheSpeechHeadBone()
+    {
+        BucketBTestGuard.SkipUnlessEnabled();
+        var token = TestContext.Current.CancellationToken;
+        var master = RealAssetPaths.Masters.FalloutNv();
+        Assert.SkipWhen(master is null, RealAssetPaths.SkipMessage("Installed FalloutNV.esm"));
+        var archives = BsaDiscovery.Discover(master!);
+        Assert.SkipWhen(!archives.HasMeshes, RealAssetPaths.SkipMessage("Installed FNV meshes archive"));
+        var loaded = await RealAssetEsmCache.LoadAsync(master!, token);
+        Assert.NotNull(loaded.Accessor);
+        var scan = Assert.IsType<EsmRecordScanResult>(loaded.RawResult.EsmRecords);
+        var resolver = NpcAppearanceResolver.Build(new MmfMemoryAccessor(loaded.Accessor), loaded.RawResult.FileSize,
+            scan.MainRecords, scan.BigEndianRecords > 0, scan.Game, cancellationToken: token);
+        const uint arcade = 0x0010C767;
+        var inspection = Assert.IsType<ActorInspection>(new ActorInspector(loaded.Records).Inspect(arcade, false, 5, 7, token));
+        var inventory = Assert.IsType<ActorInventoryGeneration>(inspection.Generation);
+        using var service = NpcBrowserService.TryCreateFromResolver(resolver, master!, archives,
+            cancellationToken: token);
+        Assert.NotNull(service);
+        var prepared = Assert.IsType<ActorSpeechScenePreparation>(service.BuildSpeechViewerScene(arcade, 75,
+            FaceGenMorphNamePolicy.Fallout3NewVegasEeCompatibility, generation: inventory, cancellationToken: token));
+        var scene = prepared.Scene;
+        Assert.True(scene.TryFindUniqueSkeletonBone(BethesdaViewerActorIdleAnimation.HeadFollowBoneName, out var head));
+        var headWorld = scene.Nodes[head].WorldTransform;
+        var following = scene.MeshParts.Select((part, index) => (Part: part, Index: index)).Where(entry =>
+            entry.Part.Skin is null && entry.Part.Submesh.Triangles.Length > 0 &&
+            string.Equals(entry.Part.FollowBoneName, BethesdaViewerActorIdleAnimation.HeadFollowBoneName,
+                StringComparison.OrdinalIgnoreCase)).ToArray();
+        Assert.NotEmpty(following);
+        foreach (var (part, index) in following)
+        {
+            var nodeIndex = part.NodeIndex ?? -1;
+            Assert.True(nodeIndex > head, $"Part {index} ({part.Submesh.SourceNifPath}) has no node after Bip01 Head.");
+            var node = scene.Nodes[nodeIndex];
+            Assert.True(node.ParentIndex == head,
+                $"Part {index} ({part.Submesh.SourceNifPath}) hangs from node {node.ParentIndex}, not Bip01 Head {head}.");
+            Assert.Equal(Matrix4x4.Identity, node.WorldTransform);
+            Assert.True(MatrixAssert.NearlyEqual(Matrix4x4.Identity, node.LocalTransform * headWorld, 0.0001f),
+                $"Part {index} ({part.Submesh.SourceNifPath}) moved in the static picture.");
+        }
+
+        var hung = following.Select(entry => entry.Index).ToHashSet();
+        foreach (var kind in new[]
+                 {
+                     ActorSpeechPartKind.EyeLeft, ActorSpeechPartKind.EyeRight, ActorSpeechPartKind.Mouth,
+                     ActorSpeechPartKind.TeethLower, ActorSpeechPartKind.TeethUpper, ActorSpeechPartKind.Tongue
+                 })
+        {
+            Assert.True(prepared.Bindings.Any(binding => binding.Value.Kind == kind && hung.Contains(binding.Key)),
+                $"{kind} does not follow Bip01 Head: {string.Join("; ", prepared.Issues)}");
+        }
+
+        foreach (var name in new[] { "hairwavy", "glassesblackrimmed" })
+        {
+            Assert.True(following.Any(entry => entry.Part.Submesh.SourceNifPath?.Contains(name,
+                StringComparison.OrdinalIgnoreCase) == true), $"{name} does not follow Bip01 Head.");
         }
     }
 
