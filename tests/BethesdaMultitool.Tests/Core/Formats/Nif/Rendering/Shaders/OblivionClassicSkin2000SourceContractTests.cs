@@ -57,7 +57,7 @@ public sealed class OblivionClassicSkin2000SourceContractTests
 
         Assert.Contains("new ShaderMacro(\"CLASSIC_SKIN2000\", \"1\")", gpu,
             StringComparison.Ordinal);
-        Assert.Contains("sub.IsDoubleSided,\n                sub.IsFaceGen);", gpu,
+        Assert.Contains("sub.IsDoubleSided,\n                sub.IsFaceGen,\n                FalloutHairAlphaPolicy.WritesDepth(", gpu,
             StringComparison.Ordinal);
         Assert.Contains(
             "PixelShader = key.ClassicSkin ? _classicSkinPsBytecode : _psBytecode",
