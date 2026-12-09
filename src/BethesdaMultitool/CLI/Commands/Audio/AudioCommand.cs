@@ -4,6 +4,7 @@ using System.Runtime.InteropServices;
 using BethesdaMultitool.CLI.Shared;
 using BethesdaMultitool.Core.AssetBrowse;
 using BethesdaMultitool.Core.Formats.Audio;
+using BethesdaMultitool.Core.Formats.Travels.OblivionPsp;
 using BethesdaMultitool.Core.Formats.Xma;
 using BethesdaMultitool.Core.Formats.BrotherhoodOfSteel;
 using BethesdaMultitool.Core.Formats.Bsa.Index;
@@ -107,6 +108,8 @@ public static class AudioCommand
 
         command.Arguments.Add(inputArg);
         command.Options.Add(entryOption);
+        var waveOption = new Option<string?>("--wave") { Description = CliText.Get("Cli_AudioCommand_PspWave_Help") };
+        command.Options.Add(waveOption);
         command.Options.Add(allOption);
         command.Options.Add(outputOption);
         command.Options.Add(deviceOption);
@@ -127,7 +130,7 @@ public static class AudioCommand
                 {
                     await RunDecodeAsync(
                         parseResult.GetValue(inputArg)!,
-                        parseResult.GetValue(entryOption),
+                        parseResult.GetValue(entryOption), parseResult.GetValue(waveOption),
                         parseResult.GetValue(allOption),
                         parseResult.GetValue(outputOption)!,
                         ParseDevice(parseResult.GetValue(deviceOption)),
@@ -164,10 +167,12 @@ public static class AudioCommand
         var deviceOption = CreateDeviceOption();
         command.Arguments.Add(inputArg);
         command.Options.Add(entryOption);
+        var waveOption = new Option<string?>("--wave") { Description = CliText.Get("Cli_AudioCommand_PspWave_Help") };
+        command.Options.Add(waveOption);
         command.Options.Add(deviceOption);
         command.SetAction((parseResult, _) => Guarded(() => RunInfo(
             parseResult.GetValue(inputArg)!,
-            parseResult.GetValue(entryOption),
+            parseResult.GetValue(entryOption), parseResult.GetValue(waveOption),
             ParseDevice(parseResult.GetValue(deviceOption)))));
         return command;
     }
@@ -296,7 +301,70 @@ public static class AudioCommand
         return index;
     }
 
-    private static async Task RunDecodeAsync(string input, string? entryName, bool all, string outputDir, ushort device,
+    private static IReadOnlyList<OblivionPspWave> SelectPspWaves(byte[] bytes, string? name)
+    {
+        var waves = OblivionPspWaveDictionary.Read(bytes);
+        if (name is null)
+        {
+            return waves;
+        }
+
+        var matches = waves.Where(sound => sound.Name.Equals(name, StringComparison.OrdinalIgnoreCase) ||
+            $"{sound.Bank}/{sound.Name}".Equals(name, StringComparison.OrdinalIgnoreCase)).ToArray();
+        return matches.Length == 1 ? matches : throw new InvalidOperationException($"Expected one PSP wave named '{name}', found {matches.Length}.");
+    }
+
+    private static async Task<bool> WritePspWavesAsync(byte[] bytes, string? name, string outputDir, string input, CancellationToken token)
+    {
+        var waves = SelectPspWaves(bytes, name);
+        if (waves.Count == 0)
+        {
+            return false;
+        }
+
+        await ExportPspWavesAsync(bytes, waves, outputDir, input, token);
+        return true;
+    }
+
+    private static async Task ExportPspWavesAsync(byte[] bytes, IReadOnlyList<OblivionPspWave> waves, string folder, string input, CancellationToken token)
+    {
+        var paths = new HashSet<string>(StringComparer.OrdinalIgnoreCase);
+        var outputs = new List<(OblivionPspWave Sound, string Path)>();
+        foreach (var sound in waves)
+        {
+            if (sound.Bank.Length == 0 || sound.Name.Length == 0 || sound.Bank.IndexOfAny(['/', '\\']) >= 0 ||
+                sound.Name.IndexOfAny(['/', '\\']) >= 0)
+            {
+                throw new InvalidDataException("Invalid PSP bank or wave name.");
+            }
+
+            var path = AssetExportService.ResolveDestination(folder, $"{sound.Bank}/{sound.Name}.wav");
+            var comparison = OperatingSystem.IsWindows() ? StringComparison.OrdinalIgnoreCase : StringComparison.Ordinal;
+            if (string.Equals(Path.GetFullPath(input), path, comparison))
+            {
+                throw new InvalidOperationException("A PSP wave would overwrite its input. Choose another output directory.");
+            }
+
+            if (!paths.Add(path))
+            {
+                throw new InvalidDataException("Duplicate PSP output name: " + path);
+            }
+
+            outputs.Add((sound, path));
+        }
+
+        foreach (var (sound, path) in outputs)
+        {
+            token.ThrowIfCancellationRequested();
+            var wav = WavWriter.BuildPcm(MemoryMarshal.AsBytes(sound.Decode(bytes).AsSpan()), sound.Rate, 16, 1);
+            await StagedStreamExport.WriteGeneratedAsync(path, (stream, ct) => stream.WriteAsync(wav, ct).AsTask(),
+                overwrite: true, cancellationToken: token);
+        }
+
+        AnsiConsole.MarkupLine("[green]Wrote {0} PSP wave(s)[/]", outputs.Count);
+    }
+
+    private static async Task RunDecodeAsync(string input, string? entryName, string? wave, bool all, string outputDir, ushort device,
         XmidiLoopExport loop, HmiExports exports, DecodeSourceOwner source,
         Func<byte[], CancellationToken, Task<byte[]>> decodeAtrac3, Lazy<SoundFont> midiBank, CancellationToken cancellationToken)
     {
@@ -305,21 +373,26 @@ public static class AudioCommand
             throw new FileNotFoundException($"Input not found: {input}", input);
         }
 
+        if (wave is not null && all)
+        {
+            throw new InvalidOperationException("Choose one PSP wave or decode the whole archive.");
+        }
+
         Directory.CreateDirectory(outputDir);
 
-        if (IsDaggerfallSoundArchive(input))
+        if (wave is null && IsDaggerfallSoundArchive(input))
         {
             DecodeDaggerfallSounds(input, entryName, all, outputDir);
             return;
         }
 
-        if (IsRedguardSfxBank(input))
+        if (wave is null && IsRedguardSfxBank(input))
         {
             DecodeRedguardSfx(input, entryName, all, outputDir);
             return;
         }
 
-        if (IsRedguardRtx(input))
+        if (wave is null && IsRedguardRtx(input))
         {
             DecodeRedguardRtx(input, entryName, all, outputDir);
             return;
@@ -328,6 +401,11 @@ public static class AudioCommand
         if (!all && entryName is null)
         {
             var bytes = await File.ReadAllBytesAsync(input, cancellationToken);
+            if (await WritePspWavesAsync(bytes, wave, outputDir, input, cancellationToken))
+            {
+                return;
+            }
+
             if (XmidiFile.IsXmidi(bytes))
             {
                 WriteMidi(XmidiFile.Parse(bytes, Path.GetFileName(input)), outputDir, loop);
@@ -375,6 +453,11 @@ public static class AudioCommand
                             $"Entry '{entryName}' not found in {Path.GetFileName(input)} " +
                             $"({archive.FormatName}, {archive.TotalFiles} files).");
             var logicalName = Path.GetFileName(entryName.Replace('\\', '/'));
+            if (await WritePspWavesAsync(bytes, wave, outputDir, input, cancellationToken))
+            {
+                return;
+            }
+
             if (XmidiFile.IsXmidi(bytes))
             {
                 WriteMidi(XmidiFile.Parse(bytes, logicalName), outputDir, loop);
@@ -460,6 +543,15 @@ public static class AudioCommand
                 AnsiConsole.MarkupLine("  [yellow]skipped[/] {0}: Windows Media Audio (ASF); the CLI decodes no WMA",
                     Markup.Escape(entry.Name));
                 skipped++;
+                continue;
+            }
+
+            var pspWaves = OblivionPspWaveDictionary.Read(bytes);
+            if (pspWaves.Count > 0)
+            {
+                var folder = AssetExportService.ResolveDestination(outputDir, entry.FullPath.Replace('\\', '/') + ".waves");
+                await ExportPspWavesAsync(bytes, pspWaves, folder, input, cancellationToken);
+                written++;
                 continue;
             }
 
@@ -1650,26 +1742,26 @@ public static class AudioCommand
         }
     }
 
-    private static void RunInfo(string input, string? entryName, ushort device)
+    private static void RunInfo(string input, string? entryName, string? wave, ushort device)
     {
         if (!File.Exists(input))
         {
             throw new FileNotFoundException($"Input not found: {input}", input);
         }
 
-        if (IsDaggerfallSoundArchive(input))
+        if (wave is null && IsDaggerfallSoundArchive(input))
         {
             ShowDaggerfallSounds(input, entryName);
             return;
         }
 
-        if (IsRedguardSfxBank(input))
+        if (wave is null && IsRedguardSfxBank(input))
         {
             ShowRedguardSfx(input, entryName);
             return;
         }
 
-        if (IsRedguardRtx(input))
+        if (wave is null && IsRedguardRtx(input))
         {
             ShowRedguardRtx(input, entryName);
             return;
@@ -1688,6 +1780,18 @@ public static class AudioCommand
             bytes = archive.ReadFile(entryName)
                     ?? throw new FileNotFoundException($"Entry '{entryName}' not found in {Path.GetFileName(input)}.");
             name = Path.GetFileName(entryName.Replace('/', '\\'));
+        }
+
+        var waves = SelectPspWaves(bytes, wave);
+        if (waves.Count > 0)
+        {
+            foreach (var sound in waves)
+            {
+                AnsiConsole.MarkupLine("{0}/{1}: {2} Hz, mono, {3} frames", Markup.Escape(sound.Bank),
+                    Markup.Escape(sound.Name), sound.Rate, sound.Frames);
+            }
+
+            return;
         }
 
         // Content first, as decode routes it: an XMIDI file is no VOC whatever its name says.
