@@ -45,7 +45,7 @@ public class SaveFileParserTests
         Assert.Contains("screenshot", error.Message, StringComparison.OrdinalIgnoreCase);
     }
 
-    private static byte[] BuildCompletePayload(string? language, uint width = 1, uint height = 1)
+    internal static byte[] BuildCompletePayload(string? language, uint width = 1, uint height = 1)
     {
         using var header = new MemoryStream();
         using (var writer = new BinaryWriter(header, Encoding.ASCII, leaveOpen: true))

@@ -4421,7 +4421,65 @@ Creature type: {3}</value></data>
   <data name="Cli_RuntimeLiveCommand_AddTo_send_Help" xml:space="preserve"><value>Send JSON to a running live session</value></data>
   <data name="Cli_RuntimeLiveCommand_AddTo_request_Help" xml:space="preserve"><value>JSON request file; .gek file paths are relative to this file</value></data>
   <data name="Cli_RuntimeLiveCommand_AddTo_wait_Help" xml:space="preserve"><value>Print the initial result and wait for a long job's terminal result</value></data>
-  <data name="Cli_SaveCommand_Create_command_Help" xml:space="preserve"><value>Inspect Fallout 3/NV save files (.fxs / .fos)</value></data>
+  <data name="ClassicSave_Field_Age" xml:space="preserve"><value>Age</value></data>
+  <data name="ClassicSave_Field_Agility" xml:space="preserve"><value>Agility</value></data>
+  <data name="ClassicSave_Field_Campaign" xml:space="preserve"><value>Campaign</value></data>
+  <data name="ClassicSave_Field_Campaignroster" xml:space="preserve"><value>Campaign roster</value></data>
+  <data name="ClassicSave_Field_Campaignvariables" xml:space="preserve"><value>Campaign variables</value></data>
+  <data name="ClassicSave_Field_Character" xml:space="preserve"><value>Character</value></data>
+  <data name="ClassicSave_Field_Charisma" xml:space="preserve"><value>Charisma</value></data>
+  <data name="ClassicSave_Field_Class" xml:space="preserve"><value>Class</value></data>
+  <data name="ClassicSave_Field_CurrentlocationID" xml:space="preserve"><value>Current location ID</value></data>
+  <data name="ClassicSave_Field_Currentmap" xml:space="preserve"><value>Current map</value></data>
+  <data name="ClassicSave_Field_Date" xml:space="preserve"><value>Date</value></data>
+  <data name="ClassicSave_Field_Dungeonindex" xml:space="preserve"><value>Dungeon index</value></data>
+  <data name="ClassicSave_Field_Endurance" xml:space="preserve"><value>Endurance</value></data>
+  <data name="ClassicSave_Field_Engine" xml:space="preserve"><value>Engine</value></data>
+  <data name="ClassicSave_Field_Environment" xml:space="preserve"><value>Environment</value></data>
+  <data name="ClassicSave_Field_Gameclock" xml:space="preserve"><value>Game clock</value></data>
+  <data name="ClassicSave_Field_Gameclockraw" xml:space="preserve"><value>Game clock (raw)</value></data>
+  <data name="ClassicSave_Field_Gamedate" xml:space="preserve"><value>Game date</value></data>
+  <data name="ClassicSave_Field_Gameminutes" xml:space="preserve"><value>Game minutes</value></data>
+  <data name="ClassicSave_Field_Gametime" xml:space="preserve"><value>Game time</value></data>
+  <data name="ClassicSave_Field_Gametimestamp" xml:space="preserve"><value>Game timestamp</value></data>
+  <data name="ClassicSave_Field_Gamevariables" xml:space="preserve"><value>Game variables</value></data>
+  <data name="ClassicSave_Field_Globalquestvariables" xml:space="preserve"><value>Global quest variables</value></data>
+  <data name="ClassicSave_Field_Globalvariables" xml:space="preserve"><value>Global variables</value></data>
+  <data name="ClassicSave_Field_Gold" xml:space="preserve"><value>Gold</value></data>
+  <data name="ClassicSave_Field_Health" xml:space="preserve"><value>Health</value></data>
+  <data name="ClassicSave_Field_Informationfile" xml:space="preserve"><value>Information file</value></data>
+  <data name="ClassicSave_Field_Intelligence" xml:space="preserve"><value>Intelligence</value></data>
+  <data name="ClassicSave_Field_Level" xml:space="preserve"><value>Level</value></data>
+  <data name="ClassicSave_Field_Localvariables" xml:space="preserve"><value>Local variables</value></data>
+  <data name="ClassicSave_Field_Location" xml:space="preserve"><value>Location</value></data>
+  <data name="ClassicSave_Field_LocationID" xml:space="preserve"><value>Location ID</value></data>
+  <data name="ClassicSave_Field_Luck" xml:space="preserve"><value>Luck</value></data>
+  <data name="ClassicSave_Field_Map" xml:space="preserve"><value>Map</value></data>
+  <data name="ClassicSave_Field_Mapdimensions" xml:space="preserve"><value>Map dimensions</value></data>
+  <data name="ClassicSave_Field_Maplevels" xml:space="preserve"><value>Map levels</value></data>
+  <data name="ClassicSave_Field_Maxactionpoints" xml:space="preserve"><value>Max action points</value></data>
+  <data name="ClassicSave_Field_Maxhitpoints" xml:space="preserve"><value>Max hit points</value></data>
+  <data name="ClassicSave_Field_Mission" xml:space="preserve"><value>Mission</value></data>
+  <data name="ClassicSave_Field_Missionpath" xml:space="preserve"><value>Mission path</value></data>
+  <data name="ClassicSave_Field_Missionsnapshot" xml:space="preserve"><value>Mission snapshot</value></data>
+  <data name="ClassicSave_Field_Name" xml:space="preserve"><value>Name</value></data>
+  <data name="ClassicSave_Field_Perception" xml:space="preserve"><value>Perception</value></data>
+  <data name="ClassicSave_Field_Populatedrecords" xml:space="preserve"><value>Populated records</value></data>
+  <data name="ClassicSave_Field_PositionXYZ" xml:space="preserve"><value>Position (X, Y, Z)</value></data>
+  <data name="ClassicSave_Field_Race" xml:space="preserve"><value>Race</value></data>
+  <data name="ClassicSave_Field_Reader" xml:space="preserve"><value>Reader</value></data>
+  <data name="ClassicSave_Field_Regionindex" xml:space="preserve"><value>Region index</value></data>
+  <data name="ClassicSave_Field_Rumorquestreferences" xml:space="preserve"><value>Rumor quest references</value></data>
+  <data name="ClassicSave_Field_Save" xml:space="preserve"><value>Save</value></data>
+  <data name="ClassicSave_Field_Slot" xml:space="preserve"><value>Slot</value></data>
+  <data name="ClassicSave_Field_Source" xml:space="preserve"><value>Source</value></data>
+  <data name="ClassicSave_Field_Spellpoints" xml:space="preserve"><value>Spell points</value></data>
+  <data name="ClassicSave_Field_Strength" xml:space="preserve"><value>Strength</value></data>
+  <data name="ClassicSave_Field_Time" xml:space="preserve"><value>Time</value></data>
+  <data name="ClassicSave_Field_Title" xml:space="preserve"><value>Title</value></data>
+  <data name="ClassicSave_Field_Visitedmap" xml:space="preserve"><value>Visited map</value></data>
+  <data name="ClassicSave_Field_Wounds" xml:space="preserve"><value>Wounds</value></data>
+  <data name="Cli_SaveCommand_Create_command_Help" xml:space="preserve"><value>Inspect classic game saves and Fallout 3/New Vegas saves</value></data>
   <data name="Cli_SaveCommand_Create_infoCommand_Help" xml:space="preserve"><value>Show save file header, statistics, and metadata</value></data>
   <data name="Cli_SaveCommand_Create_Description_Help" xml:space="preserve"><value>Path to save file</value></data>
   <data name="Cli_SaveCommand_Create_changesCommand_Help" xml:space="preserve"><value>Show changed form summary</value></data>
@@ -4434,8 +4492,8 @@ Creature type: {3}</value></data>
   <data name="Cli_SaveCommand_Create_Description_Help_4" xml:space="preserve"><value>Path to directory of .fxs files</value></data>
   <data name="Cli_SaveCommand_Create_statsCommand_Help" xml:space="preserve"><value>Show gameplay statistics from Misc Stats (Global Data Type 0)</value></data>
   <data name="Cli_SaveCommand_Create_Description_Help_5" xml:space="preserve"><value>Path to save file</value></data>
-  <data name="Cli_SaveDecodeCommand_CreateDecodeCommand_decodeCommand_Help" xml:space="preserve"><value>Decode every changed form and report decode coverage statistics</value></data>
-  <data name="Cli_SaveDecodeCommand_CreateDecodeCommand_Description_Help" xml:space="preserve"><value>Path to save file</value></data>
+  <data name="Cli_SaveDecodeCommand_CreateDecodeCommand_decodeCommand_Help" xml:space="preserve"><value>Show classic save fields or report Fallout 3/New Vegas changed-form decode coverage</value></data>
+  <data name="Cli_SaveDecodeCommand_CreateDecodeCommand_Description_Help" xml:space="preserve"><value>Path to a save file or a classic save slot</value></data>
   <data name="Cli_SaveDecodeCommand_CreateStfsInfoCommand_stfsInfoCommand_Help" xml:space="preserve"><value>Show STFS container structure and extraction diagnostics</value></data>
   <data name="Cli_SaveDecodeCommand_CreateStfsInfoCommand_Description_Help" xml:space="preserve"><value>Path to .fxs save file</value></data>
   <data name="Cli_SaveReportCommand_CreateHexdumpCommand_hexdumpCommand_Help" xml:space="preserve"><value>Hex-dump global data or changed form raw bytes</value></data>
@@ -4444,7 +4502,7 @@ Creature type: {3}</value></data>
   <data name="Cli_SaveReportCommand_CreateHexdumpCommand_formOpt_Help" xml:space="preserve"><value>Changed form RefID to dump (e.g., 0x000014 for player)</value></data>
   <data name="Cli_SaveReportCommand_CreateHexdumpCommand_decodeOpt_Help" xml:space="preserve"><value>Also show decoded fields</value></data>
   <data name="Cli_SaveReportCommand_CreateReportsCommand_reportsCommand_Help" xml:space="preserve"><value>Generate save file reports (CSV + TXT) for reconciliation</value></data>
-  <data name="Cli_SaveReportCommand_CreateReportsCommand_Description_Help" xml:space="preserve"><value>Path to save file</value></data>
+  <data name="Cli_SaveReportCommand_CreateReportsCommand_Description_Help" xml:space="preserve"><value>Path to a save file or a classic save slot</value></data>
   <data name="Cli_SaveReportCommand_CreateReportsCommand_esmOpt_Help" xml:space="preserve"><value>ESM/DMP file for name resolution enrichment</value></data>
   <data name="Cli_SaveReportCommand_CreateReportsCommand_outputOpt_Help" xml:space="preserve"><value>Output directory (default: ./save_reports/)</value></data>
   <data name="Cli_SceneCommand_Create_command_Help" xml:space="preserve"><value>Inspect and convert 3D scenes (placed meshes) through the shared model workflow</value></data>
@@ -4954,4 +5012,9 @@ Creature type: {3}</value></data>
   <data name="Records_AssetUnavailable" xml:space="preserve"><value>This file could not be found in the current source or load order.</value></data>
   <data name="Records_ShowPicture" xml:space="preserve"><value>Show picture of {0}</value></data>
   <data name="Records_HidePicture" xml:space="preserve"><value>Hide picture of {0}</value></data>
+  <data name="Cli_SaveClassic_SelectSlot" xml:space="preserve"><value>Select a save file or a populated save slot.</value></data>
+  <data name="ClassicSave_BrowserGroup" xml:space="preserve"><value>Saved games</value></data>
+  <data name="ClassicSave_BrowserKind" xml:space="preserve"><value>Saved game</value></data>
+  <data name="ClassicSave_BrowserUnreadable" xml:space="preserve"><value>This saved game could not be read.</value></data>
+  <data name="Cli_SaveClassic_OutputCollision" xml:space="preserve"><value>The output would replace a copy of the input save. Choose another report directory.</value></data>
 </root>

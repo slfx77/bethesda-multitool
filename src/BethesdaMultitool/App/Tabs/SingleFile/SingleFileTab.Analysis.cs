@@ -483,6 +483,8 @@ public sealed partial class SingleFileTab
             var resolver = _session.EffectiveResolver ?? _session.Resolver;
             var recoverableGaps = _session.AnalysisResult?.RecoverableGapCandidates;
             var browserSourcePath = _session.FilePath;
+            var classicInstallRoot = _exploreHost && _session.FileType == AnalysisFileType.ClassicGameData
+                ? _session.AnalysisResult?.FilePath : null;
             var placementSources = new List<PlacementBrowserSource>();
             if (_session.AnalysisResult is { EsmRecords: not null } primaryAnalysis && _session.FilePath is { } sourcePath)
             {
@@ -541,7 +543,7 @@ public sealed partial class SingleFileTab
 
                     ((IProgress<string>)progress).Report("Status_BuildingCategoryTree");
                     Core.Diagnostics.Logger.Instance.Debug("[Records] step: buildTree");
-                    var builtTree = EsmBrowserTreeBuilder.BuildTree(merged, resolver);
+                    var builtTree = EsmBrowserTreeBuilder.BuildTree(merged, resolver, classicInstallRoot);
                     EsmBrowserTreeBuilder.AppendPlacements(builtTree,
                         PlacementBrowserCatalog.Create(placementSources, selectedView), browserSourcePath);
                     EsmBrowserTreeBuilder.AppendRecoverableGapCategory(builtTree, recoverableGaps);

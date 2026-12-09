@@ -1,6 +1,8 @@
 using System.CommandLine;
 using System.Text;
+using BethesdaMultitool.Core.Formats.SaveGame;
 using BethesdaMultitool.Core.Formats.SaveGame.Decoding;
+using BethesdaMultitool.Core.Formats.SaveGame.Export;
 using BethesdaMultitool.Core.Formats.SaveGame.Reading;
 using BethesdaMultitool.Core.Formats.SaveGame.Stfs;
 using Spectre.Console;
@@ -30,7 +32,7 @@ internal static class SaveDecodeCommand
 
     private static int ExecuteDecodeStats(string path)
     {
-        if (!File.Exists(path))
+        if (!File.Exists(path) && !Directory.Exists(path))
         {
             AnsiConsole.MarkupLine($"[red]Error:[/] File not found: {Markup.Escape(path)}");
             return 1;
@@ -38,6 +40,18 @@ internal static class SaveDecodeCommand
 
         try
         {
+            if (ClassicSaveDetails.TryRead(path) is { } classic)
+            {
+                AnsiConsole.Write(new Text(ClassicSaveReport.Summary(classic, CliText.Get)));
+                return 0;
+            }
+
+            if (Directory.Exists(path))
+            {
+                AnsiConsole.MarkupLine(CliText.Get("Cli_SaveClassic_SelectSlot"));
+                return 1;
+            }
+
             var save = SaveCommand.ParseFile(path);
             var formIdArray = save.FormIdArray.ToArray();
 
