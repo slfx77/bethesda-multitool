@@ -4,6 +4,7 @@ using BethesdaMultitool.Core.Formats.Esm.Analysis.Geometry;
 using BethesdaMultitool.Core.Formats.Png;
 using BethesdaMultitool.Core.Imaging;
 using BethesdaMultitool.Core.Media.Sprite;
+using BethesdaMultitool.Tests.Core.Formats.Travels;
 using Xunit;
 
 namespace BethesdaMultitool.Tests.Core.Media.Sprite;
@@ -30,6 +31,29 @@ public sealed class SpriteRenderPreservationTests
 
         Assert.Equal(OriginalPng, await File.ReadAllBytesAsync(input, TestContext.Current.CancellationToken));
         Assert.Equal([input], Directory.GetFiles(folder.Root));
+    }
+
+    /// <summary>Original raster names can coincide or resemble paths; ordinal PNG names preserve both images.</summary>
+    [Fact]
+    public async Task PspDictionaryUsesOrdinalsForDuplicateOrPathLikeNames()
+    {
+        using var folder = new TemporaryFolder();
+        var input = Path.Combine(folder.Root, "world.txd");
+        var output = Path.Combine(folder.Root, "pictures");
+        var dictionary = OblivionPspFixtures.ClutDictionary(("../same", 0xC0306000U), ("../same", 0xF0403000U));
+        await File.WriteAllBytesAsync(input, dictionary, TestContext.Current.CancellationToken);
+
+        var result = await SpriteRenderPipeline.RenderAsync(input, null, output, null,
+            cancellationToken: TestContext.Current.CancellationToken);
+        Assert.Collection(result.Frames,
+            first => Assert.Equal(Path.Combine(output, "world_f00.png"), first.Path),
+            second => Assert.Equal(Path.Combine(output, "world_f01.png"), second.Path));
+        var firstPixels = PngImageDecoder.Decode(await File.ReadAllBytesAsync(result.Frames[0].Path,
+            TestContext.Current.CancellationToken)).Pixels;
+        var secondPixels = PngImageDecoder.Decode(await File.ReadAllBytesAsync(result.Frames[1].Path,
+            TestContext.Current.CancellationToken)).Pixels;
+        Assert.NotEqual(firstPixels, secondPixels);
+        Assert.Equal(dictionary, await File.ReadAllBytesAsync(input, TestContext.Current.CancellationToken));
     }
 
     /// <summary>A complete PNG replaces an explicitly distinct output while retaining the source bytes.</summary>
