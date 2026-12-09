@@ -50,6 +50,10 @@ namespace BethesdaMultitool.CLI.Commands.Export;
 ///         before the install is loaded; see <see cref="OblivionMobileScriptListingWriter" /> for the writer's refusals.
 ///     </para>
 ///     <para>
+///         A Shadowkey application directory, install marker or ZIP exports the original Simkin bytes in
+///         install-relative paths. Use the SSIM record's FormID or EditorID to select an individual script.
+///     </para>
+///     <para>
 ///         A Fallout (1997) or Fallout 2 (1998) install, or its data directory, is taken too: each compiled script
 ///         (<c>SCRIPTS\*.INT</c>) goes to its listing, the install's game choosing the opcode table, new files only;
 ///         a lone <c>.INT</c> is refused, because it does not say which game it is. See
@@ -70,7 +74,7 @@ namespace BethesdaMultitool.CLI.Commands.Export;
 ///         to stdout with every data-derived value escaped.
 ///     </para>
 /// </summary>
-internal static class ExportScriptsCommand
+internal static partial class ExportScriptsCommand
 {
     /// <summary>The <c>--decompiled</c> default.</summary>
     internal const string DefaultDecompiledPolicy = "missing";
@@ -185,7 +189,13 @@ internal static class ExportScriptsCommand
 
         if (Directory.Exists(request.InputPath))
         {
-            if (IsOblivionMobileInstall(request.InputPath))
+            var classicGame = ClassicGameLocator.DetectFromDirectory(request.InputPath)?.Game;
+            if (classicGame == BethesdaGame.Shadowkey)
+            {
+                return await ExportShadowkeyAsync(Path.GetFullPath(request.InputPath), false, request, validated, output, error, cancellationToken);
+            }
+
+            if (classicGame == BethesdaGame.OblivionMobile)
             {
                 return await ExportOblivionMobileAsync(
                     Path.GetFullPath(request.InputPath), request, validated, output, error, cancellationToken);
@@ -227,11 +237,21 @@ internal static class ExportScriptsCommand
             return 1;
         }
 
-        // A J2ME JAR, or an install marker file of an unpacked install, is classic game data; only Oblivion mobile
-        // has listings.
-        if (fileType == AnalysisFileType.ClassicGameData && IsOblivionMobileInstall(inputPath))
+        if (fileType == AnalysisFileType.ClassicGameData)
         {
-            return await ExportOblivionMobileAsync(inputPath, request, validated, output, error, cancellationToken);
+            var archiveGame = ClassicGameLocator.DetectFromArchive(inputPath)?.Game;
+            var marker = archiveGame is null ? ClassicGameLocator.DetectRootForFile(inputPath) : null;
+            var game = archiveGame ?? marker?.Profile.Game;
+            if (game == BethesdaGame.Shadowkey)
+            {
+                return await ExportShadowkeyAsync(marker?.Root ?? inputPath, archiveGame is not null, request,
+                    validated, output, error, cancellationToken);
+            }
+
+            if (game == BethesdaGame.OblivionMobile)
+            {
+                return await ExportOblivionMobileAsync(inputPath, request, validated, output, error, cancellationToken);
+            }
         }
 
         if (!IsSupportedInput(fileType))
@@ -492,20 +512,6 @@ internal static class ExportScriptsCommand
         }
 
         return (selected, unmatched);
-    }
-
-    /// <summary>
-    ///     Whether <paramref name="path" /> is an Oblivion mobile install by the locator's marker rule: a folder whose
-    ///     files carry the markers, a JAR whose entry names do, or one of such a folder's marker files (eso.ver,
-    ///     startup.scr, lang_0.txt, lang_0.dat or lang.dat: the only loose files the classic detector admits for this
-    ///     game; any other file never reaches this check, it is refused as an unrecognized format).
-    /// </summary>
-    private static bool IsOblivionMobileInstall(string path)
-    {
-        var profile = Directory.Exists(path)
-            ? ClassicGameLocator.DetectFromDirectory(path)
-            : ClassicGameLocator.DetectFromArchive(path) ?? ClassicGameLocator.DetectRootForFile(path)?.Profile;
-        return profile?.Game == BethesdaGame.OblivionMobile;
     }
 
     /// <summary>
