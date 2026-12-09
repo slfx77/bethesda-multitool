@@ -1,6 +1,7 @@
 using System.Numerics;
 using System.Text.Json;
 using BethesdaMultitool.Core.Games;
+using BethesdaMultitool.Tests.Helpers;
 using BethesdaRendererProfiler;
 using Xunit;
 
@@ -56,6 +57,33 @@ public sealed class RendererProfilerPoseListTests
         var skipped = Assert.Single(read.Skipped);
         Assert.Equal("fnv-i", skipped.PoseId);
         Assert.Contains("--capture-interior", skipped.Reason, StringComparison.Ordinal);
+    }
+
+    /// <summary>
+    ///     The checked-in gate A list reads for every profile route: two exterior poses in one worldspace at three hours
+    ///     each, with weather pinned, and the game's interior, if it has one, left to --capture-interior launches.
+    /// </summary>
+    /// <param name="game">The profile route key.</param>
+    /// <param name="interiors">How many of the game's poses are interiors.</param>
+    [Theory]
+    [InlineData("mw", 1)]
+    [InlineData("ob", 1)]
+    [InlineData("fo3", 1)]
+    [InlineData("fnv", 1)]
+    [InlineData("dmp", 0)]
+    [InlineData("sk", 1)]
+    [InlineData("sse", 1)]
+    [InlineData("fo4", 1)]
+    [InlineData("fo76", 1)]
+    [InlineData("sf", 1)]
+    public void TheCheckedInGateListReadsForEveryGame(string game, int interiors)
+    {
+        var read = RendererProfilerPoseList.Read(Path.Combine(SourceContract.RepoRoot, "src", "BethesdaRendererProfiler",
+            "Fixtures", "gate-a-poses.json"), game);
+
+        Assert.Equal(6, read.Plan.Steps.Count);
+        Assert.All(read.Plan.Steps, static step => Assert.False(string.IsNullOrEmpty(step.WeatherEditorId)));
+        Assert.Equal(interiors, read.Skipped.Count);
     }
 
     /// <summary>Exterior poses in two worldspaces need a choice; the other worldspace is listed as skipped.</summary>
