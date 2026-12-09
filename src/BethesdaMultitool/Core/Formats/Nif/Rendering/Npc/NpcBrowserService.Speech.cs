@@ -96,6 +96,13 @@ internal sealed partial class NpcBrowserService
             CaptureReferencedGeneratedTextures(scene, appearance);
             NpcBoundaryVertexStitcher.PopulateViewerSceneBoundaryGroups(scene);
             VerifySpeechReads(sources, meshReads.Receipts, meshObservations.Observations);
+            // Fallout 3 and New Vegas speech turns Bip01 Head and its node descendants (BethesdaViewerSpeechPose12).
+            // The assembler hangs hair, eyes, mouth parts and head gear rigidly at the root with that follow bone, so
+            // they are re-hung under it here as the Actors idle does; the static picture is unchanged.
+            if (BethesdaViewerActorIdleAnimation.AppliesTo(_game))
+            {
+                BethesdaViewerActorIdleAnimation.ApplyRigidFollow(scene);
+            }
             ActorSpeechHeadTarget? headTarget = null;
             if (selectedSources is not null)
             {
