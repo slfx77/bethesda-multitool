@@ -60,7 +60,10 @@ internal enum ClassicSpriteGame
     ///     TES Travels: Oblivion mobile (J2ME), whose <c>.cml</c> atlases cut sprite frames out of PNG sheets
     ///     (<see cref="OblivionMobileAtlasSprites" />). Decided by the extension; no <c>--game</c> value names it.
     /// </summary>
-    OblivionMobile
+    OblivionMobile,
+
+    /// <summary>The Oblivion PSP prototype's RenderWare texture dictionaries.</summary>
+    OblivionPsp
 }
 
 /// <summary>
@@ -120,6 +123,9 @@ internal static class SpriteRenderPipeline
         ClassicSpriteGame game = ClassicSpriteGame.Auto,
         string? animation = null)
     {
+        if (OblivionPspDictionarySprites.IsDictionary(input, entryName))
+            return OblivionPspDictionarySprites.Decode(input, entryName);
+
         var (bytes, logicalName, sourceDir, archivePath) = LoadSource(input, entryName);
         var demoSpectral = archivePath is null && Is1995DemoSpectralSource(logicalName, game,
             () => DaggerfallWorldInstall.Is1995DemoActorSource(sourceDir));
@@ -530,6 +536,14 @@ internal static class SpriteRenderPipeline
         out ClassicSpriteGame resolvedGame,
         out string summary)
     {
+        if (OblivionPspDictionarySprites.IsDictionary(input, entryName))
+        {
+            logicalName = Path.GetFileName(entryName?.Replace('\\', '/') ?? input);
+            resolvedGame = ClassicSpriteGame.OblivionPsp;
+            summary = "One base-level image per authored raster, in dictionary order.";
+            return OblivionPspDictionarySprites.Describe(input, entryName);
+        }
+
         var (bytes, name, sourceDir, archivePath) = LoadSource(input, entryName);
         logicalName = name;
         resolvedGame = ResolveGame(game, sourceDir, name);
