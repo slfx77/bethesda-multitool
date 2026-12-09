@@ -25,9 +25,9 @@ public sealed class PersistentThumbnailKeyTests
 
     /// <summary>
     ///     The encoding is byte-for-byte the one the DDS producer has always stored under: the v1 recipe's identity keeps
-    ///     its stored digest. The live recipe (v2 since the 2026-10-21 thumbnail wave) is pinned the same way, by the digest
-    ///     an independent script computes from the documented layout
-    ///     (<c>TestOutput/thumbnails-wave1-20261021/receipts/review_key_digests.py</c>, which reproduces the v1 pins).
+    ///     its stored digest. The live recipe (v3 since the shared BC2 decode of 2026-12-09) is pinned the same way, by
+    ///     the digest an independent script computes from the documented layout
+    ///     (<c>TestOutput/bethesda-builds-20261116/b91/thumb_key_digests.py</c>, which reproduces the v1 and v2 pins).
     /// </summary>
     [Fact]
     public void DdsIdentityKeepsItsStoredDigest()
@@ -43,8 +43,8 @@ public sealed class PersistentThumbnailKeyTests
                 : "36b823050960ea553885011433cc5104128151eaa4a850fe31be0a85517fa641",
             v1.Digest);
         Assert.Equal(OperatingSystem.IsWindows()
-                ? "a299a803d8b2356024bd9267b3249b02554d44126e3f1d63168c9693fa019509"
-                : "50b895e6473fab43c0740732953c8dddb0287a35005e81dd5f6d2797d5c34943",
+                ? "1bf96ba754b6d66e82393d68574d94d3f78160a99f16994bbefa3db157af5296"
+                : "ff2dd26b6615c7bbcff521a208ab80b4402851a25f50f54ce133de82d7bd7d6f",
             live.Digest);
     }
 
