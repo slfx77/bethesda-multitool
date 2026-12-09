@@ -197,7 +197,8 @@ public sealed partial class DialogueAudioControl
         {
             _actorSource.Request(source, selection, plugin, dataDirectory, TrackSourceWorkAsync, _lifetime.Token);
         }
-        RuntimeLocalization.Set(_speechStatus, TextBlock.TextProperty, "DialogueSpeech_ChooseSpeaker");
+        // The speaker box's placeholder already asks for an actor: the status line stays empty until it has news.
+        RuntimeLocalization.SetRaw(_speechStatus, TextBlock.TextProperty, string.Empty);
     }
 
     /// <summary>Retires only candidate-dependent Fallout (and Oblivion) filtering while retaining a possible compatible manual choice.</summary>
@@ -233,8 +234,8 @@ public sealed partial class DialogueAudioControl
             _speechDeclaredSpeaker = choices.DeclaredSpeaker;
             _falloutSpeakersGeneration = generation;
             _speakers.IsEnabled = choices.Speakers.Count != 0;
-            RuntimeLocalization.Set(_speechStatus, TextBlock.TextProperty, _speakers.IsEnabled
-                ? "DialogueSpeech_ChooseSpeaker" : "DialogueSpeech_NoCompatibleSpeaker");
+            if (_speakers.IsEnabled) RuntimeLocalization.SetRaw(_speechStatus, TextBlock.TextProperty, string.Empty);
+            else RuntimeLocalization.Set(_speechStatus, TextBlock.TextProperty, "DialogueSpeech_NoCompatibleSpeaker");
         }
         finally
         {
@@ -268,8 +269,8 @@ public sealed partial class DialogueAudioControl
             _speechDeclaredSpeaker = choices.DeclaredSpeaker;
             _falloutSpeakersGeneration = generation;
             _speakers.IsEnabled = choices.Speakers.Count != 0;
-            RuntimeLocalization.Set(_speechStatus, TextBlock.TextProperty, _speakers.IsEnabled
-                ? "DialogueSpeech_ChooseSpeaker" : "DialogueSpeech_NoCompatibleSpeaker");
+            if (_speakers.IsEnabled) RuntimeLocalization.SetRaw(_speechStatus, TextBlock.TextProperty, string.Empty);
+            else RuntimeLocalization.Set(_speechStatus, TextBlock.TextProperty, "DialogueSpeech_NoCompatibleSpeaker");
         }
         finally
         {
@@ -294,7 +295,7 @@ public sealed partial class DialogueAudioControl
                 .OrderBy(speaker => speaker.DisplayName, StringComparer.CurrentCultureIgnoreCase).ToArray();
             _speakers.ItemsSource = speakers;
             _speakers.IsEnabled = true;
-            RuntimeLocalization.Set(_speechStatus, TextBlock.TextProperty, "DialogueSpeech_ChooseSpeaker");
+            RuntimeLocalization.SetRaw(_speechStatus, TextBlock.TextProperty, string.Empty);
             _speakers.SelectedItem = speakers.FirstOrDefault(speaker => speaker.FormId == selectedSpeaker);
             // No declared speaker: nothing is drawn until one is chosen (Speaker_Changed holds the place again then).
             if (_speakers.SelectedItem is null) ReleaseSpeechPicture();
