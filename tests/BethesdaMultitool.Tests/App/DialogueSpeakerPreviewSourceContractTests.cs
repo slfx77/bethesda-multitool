@@ -232,4 +232,17 @@ public sealed class DialogueSpeakerPreviewSourceContractTests
                 "await Task.WhenAll(_sourceWork.ToArray());"), "ClearSpeechContext();",
             "_actorSource.Retire(TrackSourceWorkAsync);");
     }
+
+    [Fact]
+    public void TheStatusLineDoesNotRepeatTheSpeakerPlaceholder()
+    {
+        // "Choose the actor to preview with this response." is the speaker box's placeholder; the Source details
+        // status under Find audio repeated it (December 8 look). Only the placeholder uses it now.
+        var speech = SourceContract.ReadAppSource("DialogueAudioControl.Speech.cs");
+        Assert.Equal(1, SourceContract.CountOccurrences(speech, "\"DialogueSpeech_ChooseSpeaker\""));
+        Assert.Contains("RuntimeLocalization.Set(_speakers, ComboBox.PlaceholderTextProperty, \"DialogueSpeech_ChooseSpeaker\");",
+            speech, StringComparison.Ordinal);
+        Assert.Equal(2, SourceContract.CountOccurrences(speech,
+            "else RuntimeLocalization.Set(_speechStatus, TextBlock.TextProperty, \"DialogueSpeech_NoCompatibleSpeaker\");"));
+    }
 }
