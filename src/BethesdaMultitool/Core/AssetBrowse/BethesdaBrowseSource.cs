@@ -111,20 +111,17 @@ internal sealed class BethesdaBrowseSource : IAssetSource, IClassicContainerFact
     }
 
     /// <summary>
-    ///     Enumerates virtual entries without decoding their payloads. A compressed XnGine entry or a compressed
-    ///     member of an installer's nested Oblivion BSA gets a null length when its directory holds only the stored size.
+    ///     Enumerates virtual entries without reading payloads. Returns a null length when a directory
+    ///     gives only the stored size, including embedded filenames or compressed data.
     /// </summary>
     public async IAsyncEnumerable<AssetEntry> EnumerateAsync(string? prefix = null,
         [EnumeratorCancellation] CancellationToken cancellationToken = default)
     {
-        // One reader lookup per source label per enumeration: the label is the layer's archive path, so a
-        // whole archive's entries share it and the layer walk runs once for them.
-        var readers = new Dictionary<string, ArchiveHandle?>(StringComparer.OrdinalIgnoreCase);
         if (Session.FileSystem is DumpAssetFileSystem dump) dump.Prepare(cancellationToken);
         foreach (var entry in Session.FileSystem.EnumerateFiles(prefix))
         {
             cancellationToken.ThrowIfCancellationRequested();
-            yield return new AssetEntry(new AssetReference(Id, entry.Path), DecodedLength(entry, readers),
+            yield return new AssetEntry(new AssetReference(Id, entry.Path), DecodedLength(entry),
                 Provenance: entry.Source);
         }
         await Task.CompletedTask;
@@ -170,20 +167,16 @@ internal sealed class BethesdaBrowseSource : IAssetSource, IClassicContainerFact
     }
 
     /// <summary>
-    ///     The decoder size advertised by the shared asset interface. The nested installer and XnGine directory flags
-    ///     identify compressed entries whose decoded length is unavailable without a payload read.
+    ///     The decoder size advertised by the shared asset interface. An archive entry whose directory holds only the
+    ///     stored size (compressed, or with an embedded name) and a compressed member of an installer's nested Oblivion
+    ///     BSA have no decoded length until a payload read.
     /// </summary>
-    private long? DecodedLength(GameFileEntry entry, Dictionary<string, ArchiveHandle?> readers)
+    private long? DecodedLength(GameFileEntry entry)
     {
-        if (Session.FileSystem is MorrowindInstallerFileSystem installer && installer.HasUnknownDecodedLength(entry))
+        if (entry.HasStoredSizeOnly ||
+            Session.FileSystem is MorrowindInstallerFileSystem installer && installer.HasUnknownDecodedLength(entry))
             return null;
 
-        if (!readers.TryGetValue(entry.Source, out var reader))
-        {
-            reader = ClassicContainerFacts.FindXnGineBsaReader(Session.FileSystem, entry.Source);
-            readers[entry.Source] = reader;
-        }
-
-        return reader?.FindEntry(entry.Path) is { Compressed: true } ? null : entry.Size;
+        return entry.Size;
     }
 }
