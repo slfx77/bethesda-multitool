@@ -2457,10 +2457,7 @@ Creature type: {3}</value></data>
   <data name="ClassicMapGameScreen_South" xml:space="preserve"><value>south</value></data>
   <data name="ClassicMapGameScreen_West" xml:space="preserve"><value>west</value></data>
   <!-- ===== Explore > Maps, Stormhold and Dawnstar Faithful walk (ClassicTravelsViewChoice; ClassicFaithfulWalkView) ===== -->
-  <data name="ClassicMapFaithful_Choice" xml:space="preserve"><value>View</value></data>
-  <data name="ClassicMapFaithful_ChoiceHelp" xml:space="preserve"><value>Original Art shows the game's screen as its written rules draw it and walks the map by the game's own steps. 3D is this app's derived 3D view, with fly, orbit and walk.</value></data>
   <data name="ClassicMapFaithful_Faithful" xml:space="preserve"><value>Original Art</value></data>
-  <data name="ClassicMapFaithful_ThreeD" xml:space="preserve"><value>3D</value></data>
   <data name="ClassicMapFaithful_Moves" xml:space="preserve"><value>Moves</value></data>
   <data name="ClassicMapFaithful_Forward" xml:space="preserve"><value>Forward</value></data>
   <data name="ClassicMapFaithful_Back" xml:space="preserve"><value>Back</value></data>

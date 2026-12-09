@@ -26,11 +26,11 @@ public sealed class TravelsFogSwitchSourceContractTests
     private const string HiddenCall = "presenter.SetLayerSetVisibleAsync(TravelsSceneFog.HiddenSet(fogged), false)";
 
     /// <summary>
-    ///     The choice builds the switch before <c>SetFaithful</c> (which shows or hides it), hooks and unhooks it, shows it
-    ///     with the Game's frame switch only, fills its texts from <c>ClassicMapFog_Toggle</c> and <c>ClassicMapFog_Help</c>
-    ///     and reports a user's toggle alone. Controls that must fail: the switch never hidden in Faithful (its visibility
-    ///     line missing); a wrong resource key; the switch created after <c>SetFaithful</c> (a null reference at
-    ///     construction); a toggle reported while the state is set in code.
+    ///     The choice builds the switch on, hooks and unhooks it, hides it with the Game's frame switch while Original Art
+    ///     covers the 3D view (<c>SetCovered</c>), fills its texts from <c>ClassicMapFog_Toggle</c> and
+    ///     <c>ClassicMapFog_Help</c> and reports a user's toggle alone. Controls that must fail: the switch never hidden
+    ///     under Original Art (its visibility line missing); a wrong resource key; a toggle reported while the state is set
+    ///     in code.
     /// </summary>
     [Fact]
     public void FogSwitch_IsBuiltLabeledAndWired()
@@ -42,12 +42,12 @@ public sealed class TravelsFogSwitchSourceContractTests
         SourceContract.AssertContainsIgnoringWhitespace("_fog.Toggled -= FogToggled;", choice);
         SourceContract.AssertOrderIgnoringWhitespace(
             SourceContract.Extract(choice, "internal ClassicTravelsViewChoice(", "\n    }\n"),
-            "_fog = new ToggleSwitch { IsOn = true };", "SetFaithful(faithful);", "_fog.Toggled += FogToggled;",
+            "_fog = new ToggleSwitch { IsOn = true };", "_fog.Toggled += FogToggled;",
             "body.Children.Add(_frame);", "body.Children.Add(_fog);");
         SourceContract.AssertOrderIgnoringWhitespace(
-            SourceContract.Extract(choice, "private void ShowFrame(bool faithful)", "\n    }\n"),
-            "_frame.Visibility = faithful ? Visibility.Collapsed : Visibility.Visible;",
-            "_fog.Visibility = faithful ? Visibility.Collapsed : Visibility.Visible;");
+            SourceContract.Extract(choice, "internal void SetCovered(bool covered)", "\n    }\n"),
+            "var shown = covered ? Visibility.Collapsed : Visibility.Visible;", "_frame.Visibility = shown;",
+            "_fog.Visibility = shown;");
         SourceContract.AssertOrderIgnoringWhitespace(
             SourceContract.Extract(choice, "private void RefreshTexts()", "\n    }\n"),
             "var fog = Strings.Get(\"ClassicMapFog_Toggle\");", "_fog.Header = fog;",
@@ -78,7 +78,7 @@ public sealed class TravelsFogSwitchSourceContractTests
         SourceContract.AssertContainsIgnoringWhitespace("private bool _fogged = FogsByDefault;", pane);
         SourceContract.AssertOrderIgnoringWhitespace(
             SourceContract.Extract(pane, "private StackPanel TravelsSettings()", "\n    }\n"),
-            "_viewChoice = new ClassicTravelsViewChoice(_faithful, ViewChosen, _framed, FrameChosen);",
+            "_viewChoice = new ClassicTravelsViewChoice(_framed, FrameChosen);",
             "_viewChoice.SetFogChosen(FogChosen);",
             "if (_host?.Scene is NativeWorldScenePresenter native)",
             "_fogged = !native.HiddenLayerSets.Contains(TravelsSceneFog.FadedSet);",
