@@ -16,6 +16,30 @@ public sealed class ExploreSourcePlannerTests : IDisposable
 
     public ExploreSourcePlannerTests() => Directory.CreateDirectory(_directory);
 
+    /// <summary>The explicitly opened Dawnstar container and the loose installation can hold different bytes with the same name.</summary>
+    [Fact]
+    public async Task DawnstarLumpKeepsItsOwnAssetBytesAndTheInstallRecordSource()
+    {
+        File.WriteAllBytes(Path.Combine(_directory, "ESGame.class"), []);
+        byte[] lump = [.. "-tile-"u8, 0, 0, 0, 12, 0, 1, 7];
+        var imageLump = Path.Combine(_directory, "imgfiles.lmp");
+        await File.WriteAllBytesAsync(imageLump, lump, TestContext.Current.CancellationToken);
+        await File.WriteAllBytesAsync(Path.Combine(_directory, "datfiles.lmp"), lump, TestContext.Current.CancellationToken);
+        File.WriteAllBytes(Path.Combine(_directory, "tile"), [9]);
+
+        var token = TestContext.Current.CancellationToken;
+        var plan = ExploreSourcePlanner.Create(imageLump, token);
+        Assert.Equal(ExploreAssetSourceKind.Archive, plan.AssetKind);
+        Assert.Equal(imageLump, plan.AnalysisPath);
+        Assert.Equal(BethesdaGame.Dawnstar, plan.Resolution?.Game);
+        await using var selected = BethesdaBrowseSource.Open(plan, cancellationToken: token);
+        Assert.Equal((byte)7, Assert.Single(selected.Session.FileSystem.TryReadAllBytes("tile")!));
+
+        var root = ExploreSourcePlanner.Create(_directory, token);
+        await using var install = BethesdaBrowseSource.Open(root, cancellationToken: token);
+        Assert.Equal((byte)9, Assert.Single(install.Session.FileSystem.TryReadAllBytes("tile")!));
+    }
+
     /// <summary>A sole immediate plugin can populate Data without a second picker.</summary>
     [Fact]
     public void FolderWithOnePlugin_SelectsItAndMountsDataDirectory()
