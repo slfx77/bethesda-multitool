@@ -23,18 +23,20 @@ public sealed class DialogueSpeakerPreviewSourceContractTests
     public void TheSpeakerViewerUsesTheActorsTabsPresentGate()
     {
         var speech = SourceContract.ReadAppSource("DialogueAudioControl.Speech.cs");
-        Assert.Equal(2, SourceContract.CountOccurrences(speech, "new BethesdaSceneViewerControl"));
-        Assert.Equal(2, SourceContract.CountOccurrences(speech, "_speechViewer.IsActorBrowserPreview = true;"));
+        Assert.Equal(1, SourceContract.CountOccurrences(speech, "new BethesdaSceneViewerControl"));
+        Assert.Equal(1, SourceContract.CountOccurrences(speech, "_speechViewer.IsActorBrowserPreview = true;"));
+        var ensure = SourceContract.Extract(speech, "private void EnsureSpeechViewer()",
+            "private void ReleaseSpeechPicture()");
+        SourceContract.AssertOrder(ensure, "if (_speechViewer is not null) return;",
+            "_speechViewer = new BethesdaSceneViewerControl { UsesDialogueTransport = true };",
+            "_speechViewer.IsActorBrowserPreview = true;", "_speechViewer.AttachRenderSession(");
         foreach (var route in new[]
                  {
                      "private async Task PrepareSpeechAsync(", "private async Task PrepareOblivionSpeakerAsync("
                  })
         {
             var body = SourceContract.Extract(speech, route, "catch (OperationCanceledException)");
-            SourceContract.AssertOrder(body,
-                "_speechViewer = new BethesdaSceneViewerControl { UsesDialogueTransport = true };",
-                "_speechViewer.IsActorBrowserPreview = true;", "_speechViewer.AttachRenderSession(",
-                "_speechViewer.SetScene(");
+            SourceContract.AssertOrder(body, "EnsureSpeechViewer();", "_speechViewer.SetScene(");
         }
 
         Assert.Contains("var presentFrame = !owner.IsActorBrowserPreview || session.AppearanceTexturesSettled;",
@@ -117,19 +119,20 @@ public sealed class DialogueSpeakerPreviewSourceContractTests
     public void TheViewerAppearsWithItsFirstPresentedFrame()
     {
         var speech = SourceContract.ReadAppSource("DialogueAudioControl.Speech.cs");
-        Assert.Equal(2, SourceContract.CountOccurrences(speech,
+        Assert.Equal(1, SourceContract.CountOccurrences(speech,
             "_speechViewer.RenderStateChanged += SpeechViewer_RenderStateChanged;"));
-        foreach (var route in new[]
-                 {
-                     "private async Task PrepareSpeechAsync(", "private async Task PrepareOblivionSpeakerAsync("
-                 })
-        {
-            var body = SourceContract.Extract(speech, route, "catch (OperationCanceledException)");
-            SourceContract.AssertOrder(body, "_speechViewer.IsActorBrowserPreview = true;",
-                "_speechViewer.RenderStateChanged += SpeechViewer_RenderStateChanged;", "ShowSpeechViewer(false);",
-                "_speechViewer.AttachRenderSession(", "_speechHost.Content = _speechViewer;",
-                "_speechViewer.SetScene(");
-        }
+        var ensure = SourceContract.Extract(speech, "private void EnsureSpeechViewer()",
+            "private void ReleaseSpeechPicture()");
+        SourceContract.AssertOrder(ensure, "_speechViewer.IsActorBrowserPreview = true;",
+            "_speechViewer.RenderStateChanged += SpeechViewer_RenderStateChanged;", "ShowSpeechViewer(false);",
+            "_speechViewer.AttachRenderSession(", "_speechHost.Content = _speechViewer;");
+        // Mounted, hidden, when the picture's place is first held (the row's selection), so the device and the
+        // surface are made beside the actor's preparation; each route only sets its scene on it.
+        SourceContract.AssertOrder(SourceContract.Extract(speech, "private void ReserveSpeechPicture()",
+                "private void EnsureSpeechViewer()"), "EnsureSpeechViewer();",
+            "_speechHost.Visibility = Visibility.Visible;");
+        Assert.DoesNotContain("_speechHost.Visibility = Visibility.Collapsed;", SourceContract.Extract(speech,
+            "private void EnsureSpeechViewer()", "private void ReleaseSpeechPicture()"), StringComparison.Ordinal);
 
         var show = SourceContract.Extract(speech, "private void ShowSpeechViewer(bool shown)",
             "private void SpeechViewer_RenderStateChanged(");

@@ -1,3 +1,4 @@
+using System.Diagnostics.CodeAnalysis;
 using BethesdaMultitool.Core.Actors.Dialogue;
 using BethesdaMultitool.Core.AssetBrowse;
 using BethesdaMultitool.Core.Diagnostics;
@@ -467,18 +468,7 @@ public sealed partial class DialogueAudioControl
             token.ThrowIfCancellationRequested();
             if (!IsSpeechCurrent(snapshot, generation, epoch)) return;
 
-            if (_speechViewer is null)
-            {
-                _speechViewer = new BethesdaSceneViewerControl { UsesDialogueTransport = true };
-                // As in the Actors tab: no frame is shown until the actor's textures are in, so the speaker never
-                // appears first in the white stand-in textures (BethesdaNativeViewportRenderer).
-                _speechViewer.IsActorBrowserPreview = true;
-                // Until that first frame the held place shows the panel's background, not the viewer's status.
-                _speechViewer.RenderStateChanged += SpeechViewer_RenderStateChanged;
-                ShowSpeechViewer(false);
-                _speechViewer.AttachRenderSession(new BethesdaViewerRenderSession12());
-                _speechHost.Content = _speechViewer;
-            }
+            EnsureSpeechViewer();
             _speechHost.Visibility = Visibility.Visible;
             _speechViewer.SetScene(prepared.Scene);
             var lastAudioPosition = TimeSpan.Zero;
@@ -560,18 +550,7 @@ public sealed partial class DialogueAudioControl
             token.ThrowIfCancellationRequested();
             if (!IsSpeechCurrent(snapshot, generation, epoch)) return;
             var scene = composed.Scene ?? throw new InvalidOperationException(Strings.Get("DialogueSpeech_NoActorSource"));
-            if (_speechViewer is null)
-            {
-                _speechViewer = new BethesdaSceneViewerControl { UsesDialogueTransport = true };
-                // As in the Actors tab: no frame is shown until the actor's textures are in, so the speaker never
-                // appears first in the white stand-in textures (BethesdaNativeViewportRenderer).
-                _speechViewer.IsActorBrowserPreview = true;
-                // Until that first frame the held place shows the panel's background, not the viewer's status.
-                _speechViewer.RenderStateChanged += SpeechViewer_RenderStateChanged;
-                ShowSpeechViewer(false);
-                _speechViewer.AttachRenderSession(new BethesdaViewerRenderSession12());
-                _speechHost.Content = _speechViewer;
-            }
+            EnsureSpeechViewer();
             _speechHost.Visibility = Visibility.Visible;
             _speechViewer.SetScene(scene);
             UpdateSpeechPresentation();
@@ -654,8 +633,30 @@ public sealed partial class DialogueAudioControl
     /// </summary>
     private void ReserveSpeechPicture()
     {
+        EnsureSpeechViewer();
         _speechHost.Visibility = Visibility.Visible;
         UpdateSpeechPresentation();
+    }
+
+    /// <summary>
+    ///     Creates the speaker viewer once and mounts it in the picture's place, hidden. It is mounted when the place is
+    ///     first held, at the row's selection, not when the actor is ready: the Direct3D device is created on mount and
+    ///     the surface on its first size, so that cold start (about 4 s of the 8.5 s before the first speaker of a run
+    ///     was drawn, host log of 2026-12-09) runs beside the appearance and actor preparation.
+    /// </summary>
+    [MemberNotNull(nameof(_speechViewer))]
+    private void EnsureSpeechViewer()
+    {
+        if (_speechViewer is not null) return;
+        _speechViewer = new BethesdaSceneViewerControl { UsesDialogueTransport = true };
+        // As in the Actors tab: no frame is shown until the actor's textures are in, so the speaker never appears first
+        // in the white stand-in textures (BethesdaNativeViewportRenderer).
+        _speechViewer.IsActorBrowserPreview = true;
+        // Until that first frame the held place shows the panel's background, not the viewer's status.
+        _speechViewer.RenderStateChanged += SpeechViewer_RenderStateChanged;
+        ShowSpeechViewer(false);
+        _speechViewer.AttachRenderSession(new BethesdaViewerRenderSession12());
+        _speechHost.Content = _speechViewer;
     }
 
     /// <summary>
