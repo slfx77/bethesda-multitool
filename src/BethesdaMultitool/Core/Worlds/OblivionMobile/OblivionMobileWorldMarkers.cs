@@ -30,8 +30,8 @@ internal sealed record OblivionMobileWorldMarkerSet(
 ///         is also drawn and ranked later.
 ///     </para>
 ///     <para>
-///         <b>Half-cell blockers.</b> Every cell of passability 2 to 5, at its center, labeled with its value; which half of
-///         the cell each value blocks is not established (the passability raster colors them as blocked).
+///         <b>Half-cell blockers.</b> Every cell of passability 2 to 5, at its center, labeled with its value. The passability raster
+///         shows the blocked half to the left for 2 and 3 and to the right for 4 and 5.
 ///     </para>
 ///     <para>
 ///         <b>Script placements.</b> What the scripts that load the level place when it starts (actors, trigger regions,

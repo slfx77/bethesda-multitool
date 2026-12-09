@@ -331,9 +331,8 @@ internal sealed class OblivionMobileLevel2DSource : ILevel2DSource
         foreach (var (i, j) in OblivionMobileIsometric.DrawOrder(_map.Width, _map.Height))
         {
             var value = _map.Passability[j * _map.Width + i];
-            var (r, g, b) = value == 0 ? ((byte)44, (byte)46, (byte)56) : ((byte)96, (byte)176, (byte)120);
             var (cellX, cellY) = OblivionMobileIsometric.CellOrigin(i, j);
-            FillDiamond(rgba, width, height, cellX + originX, cellY, r, g, b);
+            FillDiamond(rgba, width, height, cellX + originX, cellY, value);
         }
 
         return new OblivionMobilePlacedRender(new Level2DRender(width, height, rgba), -originX, 0);
@@ -341,7 +340,7 @@ internal sealed class OblivionMobileLevel2DSource : ILevel2DSource
 
     /// <summary>Fills one 2:1 diamond whose bounding box starts at (x, y).</summary>
     private static void FillDiamond(
-        byte[] canvas, int canvasWidth, int canvasHeight, int x, int y, byte r, byte g, byte b)
+        byte[] canvas, int canvasWidth, int canvasHeight, int x, int y, byte passability)
     {
         for (var row = 0; row < OblivionMobileIsometric.TileHeight; row++)
         {
@@ -363,9 +362,18 @@ internal sealed class OblivionMobileLevel2DSource : ILevel2DSource
                 }
 
                 var offset = (py * canvasWidth + px) * 4;
-                canvas[offset] = r;
-                canvas[offset + 1] = g;
-                canvas[offset + 2] = b;
+                // Screen x is proportional to local world x minus local world y.
+                // The game's two diagonal comparisons both include the center column.
+                var blocked = passability switch
+                {
+                    0 => false,
+                    2 or 3 => column <= 0,
+                    4 or 5 => column >= 0,
+                    _ => true
+                };
+                canvas[offset] = blocked ? (byte)96 : (byte)44;
+                canvas[offset + 1] = blocked ? (byte)176 : (byte)46;
+                canvas[offset + 2] = blocked ? (byte)120 : (byte)56;
                 canvas[offset + 3] = 255;
             }
         }

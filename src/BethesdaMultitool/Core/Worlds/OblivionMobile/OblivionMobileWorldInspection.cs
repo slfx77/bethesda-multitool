@@ -89,20 +89,14 @@ internal static class OblivionMobileWorldInspection
     /// <returns>The meaning.</returns>
     public static string Passability(byte value)
     {
-        if (value == 0)
+        return value switch
         {
-            return "0 (open)";
-        }
-
-        if (value == 1)
-        {
-            return "1 (blocked)";
-        }
-
-        return OblivionMobileWorldLevel.IsHalfBlocker(value)
-            ? string.Create(CultureInfo.InvariantCulture,
-                $"{value} (half-cell blocker; which half it blocks is not established)")
-            : string.Create(CultureInfo.InvariantCulture, $"{value} (a value retail never uses)");
+            0 => "0 (open)",
+            1 => "1 (blocked)",
+            2 or 3 => string.Create(CultureInfo.InvariantCulture, $"{value} (screen-left half blocked, including center)"),
+            4 or 5 => string.Create(CultureInfo.InvariantCulture, $"{value} (screen-right half blocked, including center)"),
+            _ => string.Create(CultureInfo.InvariantCulture, $"{value} (a value retail never uses)")
+        };
     }
 
     /// <summary>Describes a map occurrence through the presentation's bridge.</summary>

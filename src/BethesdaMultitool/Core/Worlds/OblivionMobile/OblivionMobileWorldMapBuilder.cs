@@ -34,7 +34,7 @@ internal sealed record OblivionMobileWorldMapResult(
 ///         ART: the atlas's PNG sheets cut and composited in the engine's i-outer, j-inner walk, the background layers in
 ///         one picture, one whole layer after another as the game pre-renders them, and the live object layer in
 ///         another drawn over it. The third is DIAGNOSTIC: the passability
-///         diamonds, open cells slate and blocked or half-blocked cells green (values 1 to 5 alike). The background art and
+///         diamonds, with open areas slate and blocked areas green, including the center of a half-blocker. The background art and
 ///         the passability form one exclusive group, the art shown first; a level without background art (no atlas, or a
 ///         2-layer map whose only tile layer is the live one) shows its passability instead.
 ///     </para>
@@ -85,7 +85,7 @@ internal static class OblivionMobileWorldMapBuilder
 
     /// <summary>The passability layer's label.</summary>
     public const string PassabilityLabel =
-        "Passability (diagnostic colors: green blocked or half-blocked, values 1 to 5; slate open, value 0)";
+        "Passability (green blocked, slate open; 2 and 3 block the left half, 4 and 5 the right)";
 
     /// <summary>The live object art layer's label.</summary>
     public const string LiveArtLabel = "Tile art: live object layer (the last .jtm layer, drawn over the background)";

@@ -9,8 +9,8 @@ namespace BethesdaMultitool.Core.Worlds.OblivionMobile;
 ///     <para>
 ///         Categories, in legend order (their ordinals are the constants below): the tiles of the live object layer (the
 ///         last <c>.jtm</c> layer, which the scripts change at run time, so its tiles are the level's objects as the engine
-///         treats them) and the half-cell blockers (cells of passability 2 to 5; which half each value blocks is not
-///         established), the latter hidden by default. Swatches follow the World tab's category palette: OKLCH lightness
+///         treats them) and the half-cell blockers (values 2 and 3 block the screen-left half, 4 and 5 the
+///         screen-right half), the latter hidden by default. Swatches follow the World tab's category palette: OKLCH lightness
 ///         0.72 and chroma 0.22 on spaced hues (<see cref="FormatRegistry.OklchToArgb" />).
 ///     </para>
 ///     <para>

@@ -29,8 +29,8 @@ namespace BethesdaMultitool.Core.Formats.Travels.OblivionMobile;
 ///     </para>
 ///     <para>
 ///         The layer count is <b>not stored</b>: whole layers are decoded until EOF. Layer 0 is the
-///         passability map (0 open, 1 blocked, 2..5 the engine's diagonal half-cell blockers — which
-///         half each of 2..5 solidifies is an open question and is deliberately not modelled here).
+///         passability map (0 open, 1 blocked, 2 and 3 block the screen-left half of the diamond,
+///         4 and 5 the screen-right half; both comparisons include its vertical axis).
 ///         Layers 1..k-2 are background tile layers painted once into an off-screen buffer, in
 ///         order; the last layer is the live object/foreground layer the scripts poke at run time
 ///         (chest ids flipping 0xD3 &lt;-&gt; 0xD4 and so on). A tile value of 0 means "nothing here";

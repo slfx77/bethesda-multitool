@@ -25,6 +25,17 @@ public sealed class OblivionMobileWorldMapDocumentTests
         OblivionMobileWorldMapBuilder.HalfBlockersLayerId, OblivionMobileWorldMapBuilder.LiveTilesLayerId
     ];
 
+    /// <summary>The inspector gives the side of each retail half-blocker and retains the stored value.</summary>
+    [Theory]
+    [InlineData(2, "2 (screen-left half blocked, including center)")]
+    [InlineData(3, "3 (screen-left half blocked, including center)")]
+    [InlineData(4, "4 (screen-right half blocked, including center)")]
+    [InlineData(5, "5 (screen-right half blocked, including center)")]
+    public void InspectionNamesTheBlockedSide(byte value, string expected)
+    {
+        Assert.Equal(expected, OblivionMobileWorldInspection.Passability(value));
+    }
+
     /// <summary>The element of tile 7 at cell (2, 0): family 1, cell index 0 * 3 + 2.</summary>
     private const ulong WallElement = (1UL << 56) | 2;
 
@@ -163,7 +174,7 @@ public sealed class OblivionMobileWorldMapDocumentTests
         Assert.True(elements.TryGetTarget(UndefinedTileElement, out var undefinedTarget));
         var undefined = presentation.Describe(undefinedTarget);
         Assert.Contains(Property("Atlas frame", "none: alpha.cml defines no tile 9"), undefined.Properties);
-        Assert.Contains(Property("Passability", "3 (half-cell blocker; which half it blocks is not established)"),
+        Assert.Contains(Property("Passability", "3 (screen-left half blocked, including center)"),
             undefined.Properties);
         Assert.Contains(Property("Tiles at the cell (layers 1 to 2)", "1, 9"), undefined.Properties);
 
