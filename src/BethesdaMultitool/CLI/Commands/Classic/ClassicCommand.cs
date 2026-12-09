@@ -16,6 +16,7 @@ using BethesdaMultitool.Core.Formats.Granny;
 using BethesdaMultitool.Core.Formats.Redguard;
 using BethesdaMultitool.Core.Formats.Tactics;
 using BethesdaMultitool.Core.Formats.Travels.OblivionPsp;
+using BethesdaMultitool.Core.Formats.Travels.Shadowkey;
 using BethesdaMultitool.Core.Formats.VanBuren;
 using BethesdaMultitool.Core.Formats.Xngine.Mesh;
 using BethesdaMultitool.Core.Games;
@@ -42,6 +43,9 @@ public static class ClassicCommand
     private static readonly string[] BattlespireMeshArchives = ["3D.BSA", "3D.BS6"];
 
     private static readonly string[] TextSources = ["all", "template", "inf", "text", "books", "quests"];
+
+    private static readonly string[] ShadowkeyTables = [ShadowkeyStringRecords.EnglishTableName,
+        .. ShadowkeyStringRecords.OtherLanguages.Select(static language => "stringtable." + language)];
 
     /// <summary>The <c>--colors</c> value that writes the textured top view.</summary>
     private const string TexturesColors = "textures";
@@ -3278,6 +3282,25 @@ public static class ClassicCommand
                 }
 
                 break;
+            case BethesdaGame.Shadowkey:
+                if (source is "all" or "text")
+                {
+                    using IGameFileSystem install = isFile ? new ArchiveFileSystem(root) : new LooseFileSystem(root);
+                    foreach (var table in ShadowkeyTables)
+                    {
+                        if (limit > 0 && printed >= limit)
+                        {
+                            break;
+                        }
+
+                        if (install.Exists(table))
+                        {
+                            PrintShadowkeyTable(install, table, filter, limit, ref printed);
+                        }
+                    }
+                }
+
+                break;
             case BethesdaGame.Fallout1 or BethesdaGame.Fallout2:
                 // The install's message files are its text: every source that takes text prints them.
                 if (source is "all" or "text")
@@ -3289,7 +3312,7 @@ public static class ClassicCommand
             default:
                 throw new NotSupportedException(
                     $"'classic text' does not read {profile.Game} yet: its text formats land with its game vertical. " +
-                    "Arena, Daggerfall, Redguard, Oblivion PSP, Fallout and Fallout 2 are supported today.");
+                    "Arena, Daggerfall, Redguard, Shadowkey, Oblivion PSP, Fallout and Fallout 2 are supported today.");
         }
 
         WriteFooter(printed);
@@ -3332,7 +3355,8 @@ public static class ClassicCommand
         return ClassicGameLocator.DetectFromArchive(file) ??
                throw new NotSupportedException(
                    $"'classic text' does not read '{Path.GetFileName(file)}'. It reads a classic install directory " +
-                   "(Arena, Daggerfall, Redguard, Oblivion PSP, Fallout, Fallout 2), an Oblivion PSP UMD image " +
+                   "(Arena, Daggerfall, Redguard, Shadowkey, Oblivion PSP, Fallout, Fallout 2), a Shadowkey " +
+                   "string table, an Oblivion PSP UMD image " +
                    "(.iso, .chd), a single TEMPLATE.DAT, CITYTXT, .INF, TEXT.RSC, BOKnnnnn.TXT, .QRC or .QBN file, " +
                    "an Oblivion PSP GR.ARC, .sdb or String.db, or a Redguard .RTX text database (found by its " +
                    "content under any name). An Arena string table is read under those two names only.");
@@ -3344,7 +3368,8 @@ public static class ClassicCommand
     ///     <c>TEXT.RSC</c>, <c>BOKnnnnn.TXT</c>, <c>.QRC</c> or <c>.QBN</c>; an Oblivion PSP <c>GR.ARC</c> (its string
     ///     databases, named from the pack only) or one string database (<c>.sdb</c>, <c>String.db</c>; no names), each
     ///     only when its first bytes are Oblivion PSP's (a pack, or the version word 2), so another game's file under
-    ///     those names keeps the refusal by name. Otherwise the name decides and the content is never
+    ///     those names keeps the refusal by name. Shadowkey takes its six named localized string tables.
+    ///     Otherwise the name decides and the content is never
     ///     sniffed: a string table under another name is not read, because reading every unknown name as one is what
     ///     printed a JAR's compressed bytes as text.
     /// </summary>
@@ -3352,7 +3377,12 @@ public static class ClassicCommand
     private static bool TryPrintFile(string input, string? filter, int limit, ref int printed)
     {
         var name = Path.GetFileName(input);
-        if (name.EndsWith(".INF", StringComparison.OrdinalIgnoreCase))
+        if (ShadowkeyTables.Contains(name, StringComparer.OrdinalIgnoreCase))
+        {
+            using var directory = new LooseFileSystem(Path.GetDirectoryName(Path.GetFullPath(input))!);
+            PrintShadowkeyTable(directory, name, filter, limit, ref printed);
+        }
+        else if (name.EndsWith(".INF", StringComparison.OrdinalIgnoreCase))
         {
             // A loose .INF is plaintext, but one the user extracted from GLOBAL.BSA is not.
             var bytes = File.ReadAllBytes(input);
@@ -4033,6 +4063,26 @@ public static class ClassicCommand
             }
 
             printed++;
+        }
+    }
+
+    /// <summary>Prints each matching string with the language filename and its zero-based Records lookup key.</summary>
+    private static void PrintShadowkeyTable(IGameFileSystem install, string name, string? filter, int limit, ref int printed)
+    {
+        var read = install.TryReadAllBytesBounded(name, ShadowkeyStringRecords.MaximumTableBytes)
+            ?? throw new InvalidDataException($"'{name}' could not be read within the {ShadowkeyStringRecords.MaximumTableBytes}-byte string-table limit.");
+        var table = ShadowkeyStringTable.Parse(read.Data, name);
+        var matchesTable = Matches(name, filter);
+        for (var id = 0; id < table.Strings.Count && (limit <= 0 || printed < limit); id++)
+        {
+            var key = ShadowkeyStringRecords.EditorIdOf(id);
+            var value = table.Strings[id];
+            if (matchesTable || Matches(key, filter) || Matches(value, filter))
+            {
+                AnsiConsole.MarkupLine("[grey]{0}[/] [cyan]{1}[/]  {2}", Markup.Escape(name), key,
+                    Markup.Escape(OblivionPspStringDatabase.Escape(value)));
+                printed++;
+            }
         }
     }
 

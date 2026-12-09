@@ -101,7 +101,7 @@ public sealed class ClassicTextCommandRouteTests : IDisposable
             foreach (var text in new[] { jarText, directoryText })
             {
                 Assert.Contains($"'classic text' does not read {game} yet", text, StringComparison.Ordinal);
-                Assert.Contains("Arena, Daggerfall, Redguard, Oblivion PSP, Fallout and Fallout 2 are supported today.",
+                Assert.Contains("Arena, Daggerfall, Redguard, Shadowkey, Oblivion PSP, Fallout and Fallout 2 are supported today.",
                     text, StringComparison.Ordinal);
             }
 
