@@ -81,7 +81,7 @@ A standalone companion app for transcribing Fallout: New Vegas voice files using
 
 <!-- compat-matrix:begin (generated from the matrix data; edit the data and re-render, not this table) -->
 
-Verified as of 2026-12-04 (the main branch, including the original-release Skyrim actor, voice and Havok work and two Special Edition actor stills).
+Verified as of 2026-12-09 (the main branch, including the original-release Skyrim actor, voice and Havok work and two Special Edition actor stills).
 
 The releases below that are not marked Unsupported can be browsed in the app, but no build has every feature yet. Fallout: New Vegas on PC and Xbox 360 comes closest: it draws the full world with placed actors, plays model animations in Model Tools, assembles actors with FaceGen heads and worn gear, steps through dialogue with Back and Forward, with voice on PC (the Xbox 360 voices are XMA, which the Dialogue tab does not play), and shows curated record views with script source. Fallout 3 and Oblivion on PC follow, with the gaps listed under their tables. The classic games are strongest on maps: Arena, Battlespire, Redguard, every Oblivion PSP prototype and (2D by design) the Steam releases of Fallout, Fallout 2 and Fallout Tactics and the original Fallout and Fallout 2 CDs are Yes.
 
@@ -89,7 +89,7 @@ The biggest gaps are ranked below the tables. In brief: Explore > Assets preview
 
 Most console releases of the plugin games that the app covers are only partly tested in the app: beside New Vegas on Xbox 360, Fallout 3 on Xbox 360 has its Records, Dialogue and Mesh cells accepted, New Vegas on PS3 its Records and Dialogue, the two Morrowind Xbox releases their Records and Dialogue, Skyrim on Xbox 360 its Records and Oblivion on Xbox 360 its World cell. Ten PC installer discs keep their data in installer cabinets; since November 16 the app reads the cabinets of nine of them (the Knights of the Nine disc's self-extracting installers are not read). Extracting them with `archive extract`, or installing the game, and opening the folder is expected to work like the Steam release, but is untested.
 
-Of 352 cells over 44 rows: 52 Yes, 179 Partial, 11 CLI only, 61 No, 35 N/A, 14 Unknown. A further 23 releases are marked Unsupported. Where a cell's text in the list under its table starts with "Untested", it gives the expected result for a feature not yet tried on that build in the app, not a tested result; the cell's symbol is a rating when the build's data or a tested sibling release is enough evidence for one, and **?** (Unknown) otherwise.
+Of 352 cells over 44 rows: 54 Yes, 180 Partial, 11 CLI only, 60 No, 35 N/A, 12 Unknown. A further 23 releases are marked Unsupported. Where a cell's text in the list under its table starts with "Untested", it gives the expected result for a feature not yet tried on that build in the app, not a tested result; the cell's symbol is a rating when the build's data or a tested sibling release is enough evidence for one, and **?** (Unknown) otherwise.
 
 Each game or edition has a table with a row per platform. Symbols: **✓** (Yes) works in the app; **◐** (Partial) works, with the gaps listed under the table; **✗** (No) not available; **CLI** the command line has it and the GUI does not yet; **?** (Unknown) not enough evidence yet to rate it, usually because it has not been tried on that build; **n/a** (N/A) the build has no such content; **⊘** (Unsupported) a release that is out of scope: no support is planned.
 
@@ -180,10 +180,10 @@ Columns: **Records**: record views, formatting and scripts; **Dialogue**: conver
 
 | Platform | Records | Dialogue | Audio | Video | Mesh | World | NPC construction | Saves |
 | -------- | ------- | -------- | ----- | ----- | ---- | ----- | ---------------- | ----- |
-| PC       | ◐       | ✓        | ◐     | ◐     | ✓    | ✓     | ◐                | ✗     |
+| PC       | ✓       | ✓        | ◐     | ◐     | ✓    | ✓     | ◐                | ✗     |
 
 - **PC:** Steam (2026-8-31 update); CD 1997-11-13 (open `batspire`).
-  - Records (◐): Labeled views with links; talk rows as the game reads them
+  - Records (✓): Labeled views with links; talk rows as the game reads them
   - Dialogue (✓): Dialogue tab steps talk tables as GAME.EXE does
   - Audio (◐): Talk voices play; SPIRE.SND effects CLI only
   - Video (◐): Smacker movies, talk clips play; not yet accepted
@@ -310,7 +310,7 @@ Columns: **Records**: record views, formatting and scripts; **Dialogue**: conver
 - **Xbox 360:** Xbox 360 2006-2-13.
   - Records (◐): As Steam; exterior cells in their worlds (code)
   - Dialogue (◐): Split responses and scripts merged (code); not yet seen
-  - Audio (◐): Extraction converts archived XMA; nothing plays; untried
+  - Audio (◐): XMA effects play in Assets; not looked at
   - Video (◐): 10 Bink movies; video only, not yet opened
   - Mesh (?): Untested; textures and static models read (code)
   - World (✓): Worlds, terrain, land textures and static models drawn
@@ -378,7 +378,7 @@ Columns: **Records**: record views, formatting and scripts; **Dialogue**: conver
 | Platform | Records | Dialogue | Audio | Video | Mesh | World | NPC construction | Saves |
 | -------- | ------- | -------- | ----- | ----- | ---- | ----- | ---------------- | ----- |
 | PC       | ✓       | ◐        | ◐     | ◐     | ◐    | ◐     | ◐                | ✗     |
-| Xbox 360 | ✓       | ◐        | ?     | ◐     | ?    | ?     | ✗                | ✗     |
+| Xbox 360 | ✓       | ◐        | ◐     | ◐     | ?    | ?     | ✗                | ✗     |
 | PS3      | ⊘       | ⊘        | ⊘     | ⊘     | ⊘    | ⊘     | ⊘                | ⊘     |
 
 - **PC:** Original release on Steam (2026-6-16 update) with Dawnguard, Hearthfire and Dragonborn; Steam retail disc 2011-10-6.
@@ -393,7 +393,7 @@ Columns: **Records**: record views, formatting and scripts; **Dialogue**: conver
 - **Xbox 360:** Xbox 360 2011-9-27 (open the extracted `Data` folder).
   - Records (✓): Split INFO merged; Skyrim's views, log text seen
   - Dialogue (◐): Split responses merged (code); speaker lines not yet seen
-  - Audio (?): Voices untried (XWMA FUZ); effects, music unplayable
+  - Audio (◐): XMA effects play in Assets; XWMA voices untried
   - Video (◐): Logo Bink as PC; video only, unopened
   - Mesh (?): Untested; expected mostly No, DDX v5 fails
   - World (?): Untested; at best Partial expected
@@ -583,7 +583,7 @@ Columns: **Records**: record views, formatting and scripts; **Dialogue**: conver
 | Platform | Records | Dialogue | Audio | Video | Mesh | World | NPC construction | Saves |
 | -------- | ------- | -------- | ----- | ----- | ---- | ----- | ---------------- | ----- |
 | PC       | ✓       | ✓        | ◐     | ◐     | ✓    | ◐     | ◐                | ?     |
-| Xbox 360 | ✓       | ✓        | ✗     | ◐     | ✓    | ◐     | ?                | ?     |
+| Xbox 360 | ✓       | ✓        | ◐     | ◐     | ✓    | ◐     | ?                | ?     |
 | PS3      | ⊘       | ⊘        | ⊘     | ⊘     | ⊘    | ⊘     | ⊘                | ⊘     |
 
 - **PC:** Steam (2026-2-15 update; the Game of the Year Edition too); PC DVD 2008-9-26 (open `Game\Data`).
@@ -598,7 +598,7 @@ Columns: **Records**: record views, formatting and scripts; **Dialogue**: conver
 - **Xbox 360:** Xbox 360 2008-8-22.
   - Records (✓): Browsable like PC: quests, scripts, links
   - Dialogue (✓): Every INFO one record, lines seen
-  - Audio (✗): XMA neither plays nor decodes; format chunk last
+  - Audio (◐): XMA sounds play in Assets; voices untried
   - Video (◐): Untested; Bink movies should play silent
   - Mesh (✓): Previews, thumbnails, animation; two models seen
   - World (◐): Wasteland seen, drawn and lit as PC; sky open
@@ -629,7 +629,7 @@ Columns: **Records**: record views, formatting and scripts; **Dialogue**: conver
 - **Xbox 360:** Xbox 360 final 2010-8-22; prototypes 2010-7-21, 2010-8-22, 2011-2-15.
   - Records (✓): Browsable like PC; three prototypes opened
   - Dialogue (✓): Split lines merged, seen; XMA silent
-  - Audio (◐): Converts XMA; only the Audio Transcriber plays voices
+  - Audio (◐): XMA plays in Assets; voices via the Transcriber
   - Video (◐): Bink intro and logos play silent; untested
   - Mesh (✓): Preview, thumbnail, animation; one model seen
   - World (✓): As PC; small DDX texture losses
@@ -669,7 +669,7 @@ Columns: **Records**: record views, formatting and scripts; **Dialogue**: conver
 
 | Platform                                | Records | Dialogue | Audio | Video | Mesh | World | NPC construction | Saves |
 | --------------------------------------- | ------- | -------- | ----- | ----- | ---- | ----- | ---------------- | ----- |
-| PC                                      | ◐       | ◐        | ◐     | ✗     | ◐    | ◐     | ✗                | ✗     |
+| PC                                      | ✓       | ◐        | ◐     | ✗     | ◐    | ◐     | ✗                | ✗     |
 | Xbox One                                | ⊘       | ⊘        | ⊘     | ⊘     | ⊘    | ⊘     | ⊘                | ⊘     |
 | PS4                                     | ⊘       | ⊘        | ⊘     | ⊘     | ⊘    | ⊘     | ⊘                | ⊘     |
 | Xbox Series X\|S                        | ⊘       | ⊘        | ⊘     | ⊘     | ⊘    | ⊘     | ⊘                | ⊘     |
@@ -677,7 +677,7 @@ Columns: **Records**: record views, formatting and scripts; **Dialogue**: conver
 | Nintendo Switch 2 (Anniversary Edition) | ⊘       | ⊘        | ⊘     | ⊘     | ⊘    | ⊘     | ⊘                | ⊘     |
 
 - **PC:** Steam install.
-  - Records (◐): Views, log text, Papyrus seen; name fix untried
+  - Records (✓): Views, log text, Papyrus and own names seen
   - Dialogue (◐): Topics and responses by quest; no choice tree
   - Audio (◐): PCM WAV effects only; XWM, FUZ not played
   - Video (✗): 14 Bink 2 movies declined; no decoder
@@ -723,13 +723,13 @@ Columns: **Records**: record views, formatting and scripts; **Dialogue**: conver
 
 | Platform         | Records | Dialogue | Audio | Video | Mesh | World | NPC construction | Saves |
 | ---------------- | ------- | -------- | ----- | ----- | ---- | ----- | ---------------- | ----- |
-| PC               | ◐       | ?        | ✗     | ✗     | ◐    | ◐     | ✗                | ✗     |
+| PC               | ◐       | ◐        | ✗     | ✗     | ◐    | ◐     | ✗                | ✗     |
 | Xbox Series X\|S | ⊘       | ⊘        | ⊘     | ⊘     | ⊘    | ⊘     | ⊘                | ⊘     |
 | PS5              | ⊘       | ⊘        | ⊘     | ⊘     | ⊘    | ⊘     | ⊘                | ⊘     |
 
 - **PC:** Steam install.
   - Records (◐): Starfield layouts decode 115 types; others names only
-  - Dialogue (?): Untested; reader built for New Vegas layouts
+  - Dialogue (◐): Quest and topic trees, localized lines; no voice
   - Audio (✗): Wwise .wem audio unread
   - Video (✗): 36 Bink 2 movies declined; no decoder
   - Mesh (◐): Standalone .mesh previews and thumbnails, no .af
