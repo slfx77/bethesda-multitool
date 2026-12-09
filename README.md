@@ -384,7 +384,7 @@ Columns: **Records**: record views, formatting and scripts; **Dialogue**: conver
 - **PC:** Original release on Steam (2026-6-16 update) with Dawnguard, Hearthfire and Dragonborn; Steam retail disc 2011-10-6.
   - Records (✓): Skyrim's own views, log text and Papyrus
   - Dialogue (◐): Story order seen; voice playback not yet seen
-  - Audio (◐): Voices and effects route to player; music unlisted
+  - Audio (◐): Music and voice lines play in Assets (tests)
   - Video (◐): Logo Bink movie; video only, not yet opened
   - Mesh (◐): NIFs in Model Tools; Assets not yet tried
   - World (◐): Full world; no NPCs drawn
@@ -393,9 +393,9 @@ Columns: **Records**: record views, formatting and scripts; **Dialogue**: conver
 - **Xbox 360:** Xbox 360 2011-9-27 (open the extracted `Data` folder).
   - Records (✓): Split INFO merged; Skyrim's views, log text seen
   - Dialogue (◐): Split responses merged (code); speaker lines not yet seen
-  - Audio (◐): XMA effects play in Assets; XWMA music in the CLI; voices untried
+  - Audio (◐): Effects, music, voice lines play in Assets (tests)
   - Video (◐): Logo Bink as PC; video only, unopened
-  - Mesh (◐): Packed models and DDX textures convert (tests); unseen
+  - Mesh (◐): Packed models and DDX textures convert; seen in Assets
   - World (?): Untested; at best Partial expected
   - NPC construction (✗): PC gaps plus console formats
   - Saves (✗): No Skyrim save reader
@@ -418,7 +418,7 @@ Columns: **Records**: record views, formatting and scripts; **Dialogue**: conver
 - **PC:** Steam (2026-8-31 update).
   - Records (◐): Original release's views; tested, not yet accepted
   - Dialogue (◐): Stored line order seen; lip sync in tests
-  - Audio (◐): FUZ voices, WAV effects routed; XWM music unplayable
+  - Audio (◐): Voices, effects, music routed to player (code)
   - Video (◐): 1080p logo Bink; video only, not yet opened
   - Mesh (◐): Model Tools; no hkx in Assets
   - World (◐): Renderer draws the world; not yet opened
