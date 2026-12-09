@@ -239,37 +239,6 @@ internal sealed class ClassicContainerFacts
     }
 
     /// <summary>
-    ///     The reader of the XnGine BSA layer labeled <paramref name="sourceLabel" /> (the label an enumerated entry
-    ///     carries as its source), or null when that layer is not an XnGine BSA. Used to null the declared length of an
-    ///     LZSS entry, whose decoded length the archive does not store.
-    /// </summary>
-    internal static ArchiveHandle? FindXnGineBsaReader(IGameFileSystem fileSystem, string sourceLabel)
-    {
-        ArgumentNullException.ThrowIfNull(fileSystem);
-        ArgumentNullException.ThrowIfNull(sourceLabel);
-        switch (fileSystem)
-        {
-            case ArchiveFileSystem archive:
-                return string.Equals(archive.Label, sourceLabel, StringComparison.OrdinalIgnoreCase) &&
-                       archive.Reader.Backend is XnGineBsaBackend
-                    ? archive.Reader
-                    : null;
-            case LayeredGameFileSystem layered:
-                foreach (var layer in layered.Layers)
-                {
-                    if (FindXnGineBsaReader(layer, sourceLabel) is { } reader)
-                    {
-                        return reader;
-                    }
-                }
-
-                return null;
-            default:
-                return null;
-        }
-    }
-
-    /// <summary>
     ///     The archive layer that wins <paramref name="path" /> under the file system's own precedence, or null when the
     ///     winner is a loose layer (a loose copy shadows the archive copy, so there is no container) or a prefixed mount
     ///     (never a mesh archive), or when no layer has the path.

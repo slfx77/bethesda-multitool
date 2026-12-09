@@ -1,4 +1,5 @@
 using BethesdaMultitool.Core.Diagnostics;
+using BethesdaMultitool.Core.Formats.Archives;
 using BethesdaMultitool.Core.Formats.DiscImage;
 using BethesdaMultitool.Core.Formats.Bsa.Index;
 using ArchiveEntry = BethesdaMultitool.Core.Formats.Archives.ArchiveEntry;
@@ -100,7 +101,8 @@ public sealed class ArchiveFileSystem : IGameFileSystem
 
     public GameFileEntry? TryStat(string path)
     {
-        return TryGetReader()?.FindEntry(path) is { } entry ? ToEntry(entry) : null;
+        var reader = TryGetReader();
+        return reader?.FindEntry(path) is { } entry ? ToEntry(reader, entry) : null;
     }
 
     public byte[]? TryReadAllBytes(string path)
@@ -147,10 +149,10 @@ public sealed class ArchiveFileSystem : IGameFileSystem
         try
         {
             if (reader.AsBsaExtractor is { } bsa && entry.Record is Formats.Bsa.Models.BsaFileRecord record)
-                return new GameFileReadResult(ToEntry(entry), bsa.ReadPrefix(record, count));
+                return new GameFileReadResult(ToEntry(reader, entry), bsa.ReadPrefix(record, count));
             if (reader.Backend is not DiscImageBackend image) return null;
             using var stream = image.TryOpenFileWindow(entry);
-            return stream is null ? null : GameFileReadResult.ReadPrefix(ToEntry(entry), stream, count);
+            return stream is null ? null : GameFileReadResult.ReadPrefix(ToEntry(reader, entry), stream, count);
         }
         catch (Exception error) when (IsExtractionFailure(error))
         {
@@ -172,7 +174,7 @@ public sealed class ArchiveFileSystem : IGameFileSystem
         try
         {
             var data = reader.ExtractBounded(entry, maximumBytes);
-            return new GameFileReadResult(ToEntry(entry), data);
+            return new GameFileReadResult(ToEntry(reader, entry), data);
         }
         catch (Exception ex) when (IsExtractionFailure(ex))
         {
@@ -380,7 +382,10 @@ public sealed class ArchiveFileSystem : IGameFileSystem
         {
             foreach (var file in bsa.AllFiles)
             {
-                yield return new GameFileEntry(file.FullPath, file.Size, Label);
+                yield return new GameFileEntry(file.FullPath, file.Size, Label)
+                {
+                    HasStoredSizeOnly = bsa.Header.EmbedFileNames || bsa.Header.DefaultCompressed != file.CompressionToggle
+                };
             }
 
             yield break;
@@ -398,12 +403,17 @@ public sealed class ArchiveFileSystem : IGameFileSystem
 
         foreach (var entry in reader.ListFiles())
         {
-            yield return new GameFileEntry(entry.FullPath, entry.Size, Label);
+            yield return ToEntry(reader, entry);
         }
     }
 
-    private GameFileEntry ToEntry(ArchiveEntry entry)
+    private GameFileEntry ToEntry(ArchiveHandle reader, ArchiveEntry entry)
     {
-        return new GameFileEntry(VfsPath.Normalize(entry.FullPath), entry.Size, Label);
+        return new GameFileEntry(VfsPath.Normalize(entry.FullPath), entry.Size, Label)
+        {
+            HasStoredSizeOnly = reader.Bsa is { } bsa
+                ? bsa.Header.EmbedFileNames || entry.Compressed
+                : reader.Backend is XnGineBsaBackend && entry.Compressed
+        };
     }
 }

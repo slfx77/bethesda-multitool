@@ -11,6 +11,46 @@ namespace BethesdaMultitool.Tests.Core.AssetBrowse;
 /// <summary>Checks archive ownership at the shared browser adapter boundary.</summary>
 public sealed class BethesdaBrowseSourceTests
 {
+    /// <summary>Archive framing and compressed data cannot supply the shared browser's decoded byte count.</summary>
+    [Theory]
+    [InlineData(false, false)]
+    [InlineData(false, true)]
+    [InlineData(true, false)]
+    [InlineData(true, true)]
+    public async Task NamedBsa_OnlyReportsKnownDecodedLength(bool compressed, bool embeddedNames)
+    {
+        const string member = @"textures\pattern.dds";
+        var path = Path.Combine(Path.GetTempPath(), $"browse-length-{Guid.NewGuid():N}.bsa");
+        var token = TestContext.Current.CancellationToken;
+        byte[] bytes = new byte[512];
+        try
+        {
+            using (var writer = new BsaWriter(compressed, embedFileNames: embeddedNames))
+            {
+                writer.AddFile(member, bytes);
+                writer.Write(path, token);
+            }
+            using var session = AssetBrowseSession.OpenArchive(path, false, token);
+            await using var source = new BethesdaBrowseSource(session);
+            var entries = new List<AssetEntry>();
+            await foreach (var item in source.EnumerateAsync(cancellationToken: token))
+            {
+                entries.Add(item);
+            }
+            var entry = Assert.Single(entries);
+            var native = Assert.IsType<GameFileEntry>(source.Session.FileSystem.TryStat(member));
+            Assert.Equal(compressed || embeddedNames, native.HasStoredSizeOnly);
+            long? expected = compressed || embeddedNames ? null : bytes.LongLength;
+            Assert.Equal(expected, entry.Length);
+            await using var opened = await source.OpenReadAsync(entry.Reference, token);
+            Assert.Equal(bytes.LongLength, opened.Length);
+        }
+        finally
+        {
+            File.Delete(path);
+        }
+    }
+
     /// <summary>The actual Data mount can defer its tree without changing loose/archive precedence or leaf kinds.</summary>
     [Theory]
     [InlineData(false)]

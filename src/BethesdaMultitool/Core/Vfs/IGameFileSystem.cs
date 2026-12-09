@@ -18,6 +18,9 @@ public sealed record GameFileEntry(string Path, long Size, string Source)
     ///     the listing.
     /// </summary>
     public DateTime? LastWriteTimeUtc { get; init; }
+
+    /// <summary>True when Size includes archive framing or compression and cannot describe the decoded stream.</summary>
+    public bool HasStoredSizeOnly { get; init; }
 }
 
 /// <summary>
