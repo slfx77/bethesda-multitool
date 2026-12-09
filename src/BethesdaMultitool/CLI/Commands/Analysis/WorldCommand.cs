@@ -2,12 +2,14 @@ using System.CommandLine;
 using BethesdaMultitool.Core.Analysis;
 using BethesdaMultitool.Core.Formats.Esm.Analysis.Geometry;
 using BethesdaMultitool.Core.Formats.Esm.Export.Csv;
+using BethesdaMultitool.Core.Formats.Esm.Export.Map;
 using BethesdaMultitool.Core.Formats.Esm.Export.ModelExport;
 using BethesdaMultitool.Core.Formats.Esm.Export.Support;
 using BethesdaMultitool.Core.Formats.Esm.Models;
 using BethesdaMultitool.Core.Formats.Esm.Models.Records.World;
 using BethesdaMultitool.Core.Formats.Esm.Models.World;
 using BethesdaMultitool.Core.Semantic;
+using BethesdaMultitool.Core.WorldData;
 using Spectre.Console;
 
 namespace BethesdaMultitool.CLI.Commands.Analysis;
@@ -156,6 +158,7 @@ public static class WorldCommand
                 wsMarkers.AddRange(cell.PlacedObjects.Where(o => o.IsMapMarker));
             }
 
+            wsMarkers.AddRange(WorldspaceMarkerGrouping.MorrowindPlaces(ws, result.Game, result.MapMarkers));
             if (wsMarkers.Count == 0)
             {
                 continue;
@@ -178,9 +181,11 @@ public static class WorldCommand
             foreach (var marker in wsMarkers.OrderBy(m => m.MarkerName ?? ""))
             {
                 var name = marker.MarkerName ?? "(unnamed)";
-                var type = marker.MarkerType?.ToString() ?? "Unknown";
+                var type = marker.MarkerType is { } markerType
+                    ? MapMarkerCatalog.Resolve(result.Game, (int)markerType).DisplayName
+                    : "Unknown";
                 var pos = $"({marker.X:F0}, {marker.Y:F0}, {marker.Z:F0})";
-                table.AddRow($"0x{marker.FormId:X8}", Markup.Escape(name), type, pos);
+                table.AddRow($"0x{marker.FormId:X8}", Markup.Escape(name), Markup.Escape(type), pos);
             }
 
             AnsiConsole.Write(table);

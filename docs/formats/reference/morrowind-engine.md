@@ -261,3 +261,15 @@ another reference file (the table in CLAUDE.md lists them).
   which the loader reports corrupt and makes an interior; the sea's light (BMT's shader keeps its labelled stand-in, the
   lights affecting the Water Node not read); SurfaceTexture and SurfaceFrameCount (BMT loads water00 to water31);
   Vivec's canal water, a NIF shape with its own material that BMT still draws with the sea's look.
+- **Morrowind places on the 2D map** (2026-12-09, MW-MAP-LABELS; measured on the stored bytes, Morrowind.exe's own
+  world map not read). Morrowind has no map-marker records. BMT names one place per distinct exterior cell NAME
+  (ignoring case; unnamed cells and interiors give none) at the mean of its cells' centers (`Tes3LocationMarkers`).
+  The places belong to the one synthetic exterior worldspace (`WorldspaceMarkerGrouping.MorrowindPlaces`), where
+  the 2D overview draws them as "Place" markers with the settlement glyph (`MapMarkerCatalog`) and `world markers`
+  lists them; inspecting one shows no base record, since a place is no record. Morrowind.esm holds 82 names over
+  106 named exterior cells (Steam and the 2002 Xbox master alike; Balmora and "Vivec, Temple" 4 cells each), the
+  three Steam masters merged and the GOTY Xbox master 95; no name equals a region's id or name. Labels follow the
+  renderer's general rule (zoom above 0.05, at most 250 a draw), so the fitted overview shows the places as dots
+  with their names on hover. Two names place off their own cells: the mean of Vos's two cells falls in cell
+  [12, 14] and that of Vivec's three cells (a 4 x 2 box) in cell [3, -10], neither cell carrying the name. Pinned
+  by `MorrowindPlaceMarkerTests` and `MorrowindPlaceMarkerRetailTests`.

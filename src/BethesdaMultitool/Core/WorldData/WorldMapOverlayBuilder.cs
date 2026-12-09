@@ -93,7 +93,7 @@ internal static class WorldMapOverlayBuilder
             ? waterCatalog.Get(defaultWorld.FormId).Height : null;
 
         // Group map markers by worldspace using cell ownership (GRUP-based, not coordinates)
-        var markersByWorldspace = GroupMarkersByWorldspace(semantic.Worldspaces, game);
+        var markersByWorldspace = GroupMarkersByWorldspace(semantic.Worldspaces, game, semantic.MapMarkers);
 
         // Find exterior cells with grid coords but no worldspace linkage (common in DMP files)
         var linkedCellFormIds = CollectLinkedCellFormIds(semantic.Worldspaces);
@@ -338,7 +338,7 @@ internal static class WorldMapOverlayBuilder
         var defaultWaterHeight = defaultWorld is { Cells.Count: > 0 }
             ? waterCatalog.Get(defaultWorld.FormId).Height : null;
 
-        var markersByWorldspace = GroupMarkersByWorldspace(suppRecords.Worldspaces, game);
+        var markersByWorldspace = GroupMarkersByWorldspace(suppRecords.Worldspaces, game, suppRecords.MapMarkers);
         var linkedCellFormIds = CollectLinkedCellFormIds(suppRecords.Worldspaces);
 
         var unlinkedExterior = suppRecords.Cells
@@ -852,13 +852,13 @@ internal static class WorldMapOverlayBuilder
     // -- Shared helpers for both ESM and save+ESM paths --
 
     // Group map markers by owning worldspace, folding in markers inherited from child worldspaces
-    // (FO3+ "Use Map Data" flag, or the bare WNAM chain on TES4-era games). Pure record computation,
-    // so it lives in Core (WorldspaceMarkerGrouping) where it is headless-unit-testable; this WinUI
-    // builder just delegates.
+    // (FO3+ "Use Map Data" flag, or the bare WNAM chain on TES4-era games), and Morrowind's places, which
+    // no cell holds. Pure record computation, so it lives in Core (WorldspaceMarkerGrouping) where it is
+    // headless-unit-testable; this builder just delegates.
     private static Dictionary<uint, List<PlacedReference>> GroupMarkersByWorldspace(
-        List<WorldspaceRecord> worldspaces, BethesdaGame game)
+        List<WorldspaceRecord> worldspaces, BethesdaGame game, List<PlacedReference> mapMarkers)
     {
-        return WorldspaceMarkerGrouping.GroupByWorldspace(worldspaces, game);
+        return WorldspaceMarkerGrouping.GroupByWorldspace(worldspaces, game, mapMarkers);
     }
 
     private static HashSet<uint> CollectLinkedCellFormIds(List<WorldspaceRecord> worldspaces)

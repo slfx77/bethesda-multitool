@@ -27,7 +27,8 @@ public readonly record struct MapMarkerFallback(string Glyph, byte R, byte G, by
 ///     <c>EsmWorldExtractor</c>), but the same number means different things per game — so the FO3/FNV
 ///     <see cref="MapMarkerType" /> enum cannot be used as a cross-game lookup. Each game owns a dense
 ///     table (index == raw value); unknown values / games without a table degrade to a deterministic,
-///     type-distinct fallback rather than a wrong icon. Pure data — no XAML/GPU dependency, fully unit
+///     type-distinct fallback rather than a wrong icon, except Morrowind, which has no marker records: every
+///     value resolves to its one "Place" entry. Pure data: no XAML/GPU dependency, fully unit
 ///     testable. Authentic per-game icon art is layered on top by <c>IMapMarkerIconSet</c>.
 /// </summary>
 public static class MapMarkerCatalog
@@ -42,7 +43,8 @@ public static class MapMarkerCatalog
     /// <summary>
     ///     The full dense marker table for <paramref name="game" /> (index == raw value), or an
     ///     empty list for games whose table isn't wired yet (Starfield/Unknown) or that have no markers
-    ///     (Morrowind).
+    ///     (Morrowind: the places BMT names from its exterior cells resolve to one entry, see
+    ///     <see cref="Resolve(BethesdaGame, int)" />).
     /// </summary>
     public static IReadOnlyList<MapMarkerEntry> For(BethesdaGame game)
     {
@@ -59,6 +61,10 @@ public static class MapMarkerCatalog
 
     private static readonly MapMarkerEntry MissingType = new(-1, "Unknown", "", new MapMarkerFallback("\uE81D", 200, 200, 200));
 
+    // Morrowind has no marker records: every marker is a place BMT names from its exterior cells
+    // (Tes3LocationMarkers), drawn with the settlement glyph and color.
+    private static readonly MapMarkerEntry MorrowindPlace = BuildMorrowindPlace();
+
     /// <summary>A missing TNAM has no per-game icon. An explicit zero can name a real marker such as Cave.</summary>
     public static MapMarkerEntry Resolve(BethesdaGame game, int? rawValue) =>
         rawValue is { } value ? Resolve(game, value) : MissingType;
@@ -71,12 +77,25 @@ public static class MapMarkerCatalog
 
     /// <summary>
     ///     Resolves <paramref name="rawValue" /> for <paramref name="game" />; never null. Out-of-range
-    ///     values and games without a table return a deterministic type-distinct fallback entry.
+    ///     values and games without a table return a deterministic type-distinct fallback entry; every
+    ///     Morrowind value is its one "Place" entry (the game has no marker records).
     /// </summary>
     public static MapMarkerEntry Resolve(BethesdaGame game, int rawValue)
     {
+        if (game == BethesdaGame.Morrowind)
+        {
+            return MorrowindPlace;
+        }
+
         var table = For(game);
         return rawValue >= 0 && rawValue < table.Count ? table[rawValue] : UnknownEntry(rawValue);
+    }
+
+    private static MapMarkerEntry BuildMorrowindPlace()
+    {
+        var (r, g, b) = MapExportLayoutEngine.GetMarkerColor(MapMarkerType.Settlement);
+        return new MapMarkerEntry((int)MapMarkerType.Settlement, "Place", "",
+            new MapMarkerFallback(MapExportLayoutEngine.GetMarkerGlyph(MapMarkerType.Settlement), r, g, b));
     }
 
     // FO3 / FNV (0..14). Reuses the existing glyph/color source so the drawn dot is identical to today.

@@ -51,6 +51,13 @@ label. Printed with build 39's program on the installed Morrowind.esm
                                        #   then).
 ```
 
+## `world markers` and the World inspection panel: marker types (2026-12-09, MW-MAP-LABELS)
+
+Both name a marker's type from its own game's table (`MapMarkerCatalog`), as the 2D map's hover does: the same
+stored number names different types per game. Both had used the Fallout 3 / New Vegas names for every game, so an
+Oblivion cave (2) read "Settlement". Morrowind's places, which no cell holds, are listed under its one exterior
+world (morrowind-engine.md, "Morrowind places on the 2D map").
+
 ## `esm dump` exact selectors (`00ffd40a4`)
 
 `esm dump <file> <type>` finds records by a signature scan of the whole file, not a GRUP walk

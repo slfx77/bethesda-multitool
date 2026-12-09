@@ -1,6 +1,7 @@
 using BethesdaMultitool.Core.Formats.Esm.Enums;
 using BethesdaMultitool.Core.Formats.Esm.Models.Records.World;
 using BethesdaMultitool.Core.Formats.Esm.Models.World;
+using BethesdaMultitool.Core.Games;
 
 namespace BethesdaMultitool.Core.Formats.Tes3;
 
@@ -45,6 +46,15 @@ internal static class Tes3LocationMarkers
         }
 
         return markers;
+    }
+
+    /// <summary>
+    ///     Whether <paramref name="reference" /> is one of these places: a Morrowind map marker with no base record.
+    ///     No TES3 record is a map marker, so a place has no record of its own to show.
+    /// </summary>
+    internal static bool IsPlace(PlacedReference reference, BethesdaGame game)
+    {
+        return game == BethesdaGame.Morrowind && reference.IsMapMarker && reference.BaseFormId == 0;
     }
 
     /// <summary>
