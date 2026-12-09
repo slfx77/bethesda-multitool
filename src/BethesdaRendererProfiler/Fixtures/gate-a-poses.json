@@ -1,0 +1,1541 @@
+{
+  "version": 1,
+  "hours": {
+    "noon": 12,
+    "night": 0
+  },
+  "games": {
+    "mw": {
+      "hours": {
+        "dusk": 19.0
+      }
+    },
+    "ob": {
+      "hours": {
+        "dusk": 18.0
+      }
+    },
+    "fo3": {
+      "hours": {
+        "dusk": 18.0
+      }
+    },
+    "fnv": {
+      "hours": {
+        "dusk": 19.0
+      }
+    },
+    "dmp": {
+      "hours": {
+        "dusk": 19.0
+      },
+      "dump": "Sample/MemoryDumps/Fallout_Release_Beta.xex44.dmp"
+    },
+    "sk": {
+      "hours": {
+        "dusk": 18.25
+      }
+    },
+    "sse": {
+      "hours": {
+        "dusk": 18.25
+      }
+    },
+    "fo4": {
+      "hours": {
+        "dusk": 19.0
+      },
+      "settleTimeoutSeconds": 1200
+    },
+    "fo76": {
+      "hours": {
+        "dusk": 21.5
+      },
+      "radiusCells": 61.03515625,
+      "commitHeadroomGiB": 12
+    },
+    "sf": {
+      "hours": {
+        "dusk": 19.0
+      },
+      "commitHeadroomGiB": 12
+    }
+  },
+  "poses": [
+    {
+      "id": "mw-e",
+      "game": "mw",
+      "pose": "exterior-water",
+      "worldspace": "Wilderness",
+      "interiorCell": null,
+      "x": -13184.0,
+      "y": -73856.0,
+      "z": 436.0,
+      "pitch": -8.0,
+      "yaw": 206.01,
+      "weather": "Clear",
+      "captures": [
+        "noon",
+        "dusk",
+        "night"
+      ],
+      "families": [
+        1,
+        2,
+        3,
+        4
+      ],
+      "reproducible": null,
+      "note": "Shore in cell [-2, -10] Seyda Neen, looking south-west over water at -1.0; terrain-only estimate sky 0.37, water 0.31, terrain 0.32."
+    },
+    {
+      "id": "mw-s",
+      "game": "mw",
+      "pose": "settlement",
+      "worldspace": "Wilderness",
+      "interiorCell": null,
+      "x": -25016.0,
+      "y": -14848.0,
+      "z": 1574.8,
+      "pitch": -17.62,
+      "yaw": 90.0,
+      "weather": "Clear",
+      "captures": [
+        "noon",
+        "dusk",
+        "night"
+      ],
+      "families": [
+        1,
+        4
+      ],
+      "reproducible": null,
+      "note": "Dense settlement Balmora from 3000 units west of its densest point, 636 drawn references in the frustum; terrain-only estimate sky 0.15, water 0.03, terrain 0.82."
+    },
+    {
+      "id": "mw-i",
+      "game": "mw",
+      "pose": "interior",
+      "worldspace": null,
+      "interiorCell": "Balmora, Ra'Virr: Trader",
+      "x": -256.0,
+      "y": -64.0,
+      "z": 205.02,
+      "pitch": -5.0,
+      "yaw": 90.0,
+      "weather": "Clear",
+      "captures": [
+        "noon",
+        "dusk",
+        "night"
+      ],
+      "families": [
+        1,
+        4
+      ],
+      "reproducible": null,
+      "note": "Interior Balmora, Ra'Virr: Trader from a door arrival point at eye height, 60 of its 152 drawn references in the frustum."
+    },
+    {
+      "id": "ob-e",
+      "game": "ob",
+      "pose": "exterior-water",
+      "worldspace": "Tamriel",
+      "interiorCell": null,
+      "x": 17792.0,
+      "y": 43136.0,
+      "z": 636.0,
+      "pitch": -8.0,
+      "yaw": 206.87,
+      "weather": "Clear",
+      "captures": [
+        "noon",
+        "dusk",
+        "night"
+      ],
+      "families": [
+        1,
+        2,
+        3,
+        4
+      ],
+      "reproducible": null,
+      "note": "Shore in cell [4, 10] ICWaterfront03, looking south-west over water at 0.0; terrain-only estimate sky 0.32, water 0.33, terrain 0.35."
+    },
+    {
+      "id": "ob-s",
+      "game": "ob",
+      "pose": "settlement",
+      "worldspace": "Tamriel",
+      "interiorCell": null,
+      "x": 24531.6,
+      "y": 43900.1,
+      "z": 495.8,
+      "pitch": 0.12,
+      "yaw": 247.5,
+      "weather": "Clear",
+      "captures": [
+        "noon",
+        "dusk",
+        "night"
+      ],
+      "families": [
+        1,
+        4
+      ],
+      "reproducible": null,
+      "note": "Dense settlement ICWaterfront06 from 3000 units east of its densest point, 437 drawn references in the frustum; terrain-only estimate sky 0.45, water 0.01, terrain 0.55."
+    },
+    {
+      "id": "ob-i",
+      "game": "ob",
+      "pose": "interior",
+      "worldspace": null,
+      "interiorCell": "FortHomestead01",
+      "x": 768.0,
+      "y": -224.0,
+      "z": -32.0,
+      "pitch": -5.0,
+      "yaw": 90.0,
+      "weather": "Clear",
+      "captures": [
+        "noon",
+        "dusk",
+        "night"
+      ],
+      "families": [
+        1,
+        4
+      ],
+      "reproducible": null,
+      "note": "Interior FortHomestead01 from a door arrival point at eye height, 117 of its 192 drawn references in the frustum."
+    },
+    {
+      "id": "fo3-e",
+      "game": "fo3",
+      "pose": "exterior-water",
+      "worldspace": "Wasteland",
+      "interiorCell": null,
+      "x": 11136.0,
+      "y": -6528.0,
+      "z": 11580.0,
+      "pitch": -8.0,
+      "yaw": 79.14,
+      "weather": "WastelandClear",
+      "captures": [
+        "noon",
+        "dusk",
+        "night"
+      ],
+      "families": [
+        1,
+        2,
+        3,
+        4
+      ],
+      "reproducible": null,
+      "note": "Shore in cell [2, -2], looking east over water at 10750.0; terrain-only estimate sky 0.33, water 0.33, terrain 0.34."
+    },
+    {
+      "id": "fo3-s",
+      "game": "fo3",
+      "pose": "settlement",
+      "worldspace": "Wasteland",
+      "interiorCell": null,
+      "x": -7036.1,
+      "y": -9772.4,
+      "z": 13039.0,
+      "pitch": -13.22,
+      "yaw": 157.5,
+      "weather": "WastelandClear",
+      "captures": [
+        "noon",
+        "dusk",
+        "night"
+      ],
+      "families": [
+        1,
+        4
+      ],
+      "reproducible": null,
+      "note": "Dense settlement Springvale from 3000 units north of its densest point, 1204 drawn references in the frustum; terrain-only estimate sky 0.24, water 0.00, terrain 0.76."
+    },
+    {
+      "id": "fo3-i",
+      "game": "fo3",
+      "pose": "interior",
+      "worldspace": null,
+      "interiorCell": "SpringvaleSchool01",
+      "x": -4137.36,
+      "y": -2931.89,
+      "z": 400.0,
+      "pitch": -5.0,
+      "yaw": 90.0,
+      "weather": "WastelandClear",
+      "captures": [
+        "noon",
+        "dusk",
+        "night"
+      ],
+      "families": [
+        1,
+        4
+      ],
+      "reproducible": null,
+      "note": "Interior SpringvaleSchool01 from a door arrival point at eye height, 1206 of its 1495 drawn references in the frustum."
+    },
+    {
+      "id": "fnv-e",
+      "game": "fnv",
+      "pose": "exterior-water",
+      "worldspace": "WastelandNV",
+      "interiorCell": null,
+      "x": 78320.0,
+      "y": 51000.0,
+      "z": 3000.0,
+      "pitch": -8.0,
+      "yaw": 0.0,
+      "weather": "NVWastelandClear",
+      "captures": [
+        "noon",
+        "dusk",
+        "night"
+      ],
+      "families": [
+        1,
+        2,
+        3,
+        4
+      ],
+      "reproducible": null,
+      "note": "The fnv-water-night-matrix camera x, y and yaw (RendererProfilerScenarioCatalog.cs; its z 2600 is on the water plane) at the 3000 height of fnv-cloud-motion and fnv-celestial, looking north over the water at 2600 in cell (19, 12); terrain-only estimate sky 0.29, water 0.58, terrain 0.13."
+    },
+    {
+      "id": "fnv-s",
+      "game": "fnv",
+      "pose": "settlement",
+      "worldspace": "WastelandNV",
+      "interiorCell": null,
+      "x": -68739.9,
+      "y": 6611.6,
+      "z": 9095.9,
+      "pitch": -11.05,
+      "yaw": 202.5,
+      "weather": "NVWastelandClear",
+      "captures": [
+        "noon",
+        "dusk",
+        "night"
+      ],
+      "families": [
+        1,
+        4
+      ],
+      "reproducible": null,
+      "note": "Dense settlement Goodsprings from 3000 units north of its densest point, 753 drawn references in the frustum; terrain-only estimate sky 0.27, water 0.00, terrain 0.72, beyond 0.01."
+    },
+    {
+      "id": "fnv-i",
+      "game": "fnv",
+      "pose": "interior",
+      "worldspace": null,
+      "interiorCell": "GSDocMitchellHouse",
+      "x": 2353.82,
+      "y": 1601.91,
+      "z": 7472.0,
+      "pitch": -5.0,
+      "yaw": 270.0,
+      "weather": "NVWastelandClear",
+      "captures": [
+        "noon",
+        "dusk",
+        "night"
+      ],
+      "families": [
+        1,
+        4
+      ],
+      "reproducible": null,
+      "note": "Interior GSDocMitchellHouse from a door arrival point at eye height, 232 of its 380 drawn references in the frustum."
+    },
+    {
+      "id": "dmp-e",
+      "game": "dmp",
+      "pose": "exterior",
+      "worldspace": "WastelandNV",
+      "interiorCell": null,
+      "x": -67247.29,
+      "y": 1281.63,
+      "z": 8468.0,
+      "pitch": -8.0,
+      "yaw": 180.0,
+      "weather": "NVWastelandGS",
+      "captures": [
+        "noon",
+        "dusk",
+        "night"
+      ],
+      "families": [
+        1,
+        3,
+        4
+      ],
+      "reproducible": null,
+      "note": "Loaded cell [-17, 0] of the dump, looking south over terrain; the dump holds no water; terrain-only estimate sky 0.39, water 0.00, terrain 0.60, beyond 0.01."
+    },
+    {
+      "id": "dmp-s",
+      "game": "dmp",
+      "pose": "settlement",
+      "worldspace": "WastelandNV",
+      "interiorCell": null,
+      "x": -68739.9,
+      "y": 6611.6,
+      "z": 9095.9,
+      "pitch": -11.05,
+      "yaw": 202.5,
+      "weather": "NVWastelandGS",
+      "captures": [
+        "noon",
+        "dusk",
+        "night"
+      ],
+      "families": [
+        1,
+        4
+      ],
+      "reproducible": null,
+      "note": "Dense settlement Goodsprings from 3000 units north of its densest point, 753 drawn references in the frustum; terrain-only estimate sky 0.27, water 0.00, terrain 0.72, beyond 0.01."
+    },
+    {
+      "id": "sk-e",
+      "game": "sk",
+      "pose": "exterior-water",
+      "worldspace": "Tamriel",
+      "interiorCell": null,
+      "x": 40576.0,
+      "y": -4992.0,
+      "z": -4684.0,
+      "pitch": -4.0,
+      "yaw": 35.62,
+      "weather": "SkyrimClear",
+      "captures": [
+        "noon",
+        "dusk",
+        "night"
+      ],
+      "families": [
+        1,
+        2,
+        3,
+        4
+      ],
+      "reproducible": null,
+      "note": "Shore in cell [9, -2], looking north-east over water at -5050.0; terrain-only estimate sky 0.28, water 0.24, terrain 0.47."
+    },
+    {
+      "id": "sk-s",
+      "game": "sk",
+      "pose": "settlement",
+      "worldspace": "Tamriel",
+      "interiorCell": null,
+      "x": 13128.0,
+      "y": -11008.0,
+      "z": -4129.0,
+      "pitch": -6.71,
+      "yaw": 90.0,
+      "weather": "SkyrimClear",
+      "captures": [
+        "noon",
+        "dusk",
+        "night"
+      ],
+      "families": [
+        1,
+        4
+      ],
+      "reproducible": null,
+      "note": "Dense settlement WhiterunExterior14 from 3000 units west of its densest point, 733 drawn references in the frustum; terrain-only estimate sky 0.18, water 0.00, terrain 0.82."
+    },
+    {
+      "id": "sk-i",
+      "game": "sk",
+      "pose": "interior",
+      "worldspace": null,
+      "interiorCell": "WhiterunStables",
+      "x": -191.62,
+      "y": -319.59,
+      "z": 180.0,
+      "pitch": -5.0,
+      "yaw": 5.25,
+      "weather": "SkyrimClear",
+      "captures": [
+        "noon",
+        "dusk",
+        "night"
+      ],
+      "families": [
+        1,
+        4
+      ],
+      "reproducible": null,
+      "note": "Interior WhiterunStables from a door arrival point at eye height, 118 of its 198 drawn references in the frustum."
+    },
+    {
+      "id": "sse-e",
+      "game": "sse",
+      "pose": "exterior-water",
+      "worldspace": "Tamriel",
+      "interiorCell": null,
+      "x": 40576.0,
+      "y": -4992.0,
+      "z": -4684.0,
+      "pitch": -4.0,
+      "yaw": 35.62,
+      "weather": "SkyrimClear",
+      "captures": [
+        "noon",
+        "dusk",
+        "night"
+      ],
+      "families": [
+        1,
+        2,
+        3,
+        4
+      ],
+      "reproducible": null,
+      "note": "Shore in cell [9, -2], looking north-east over water at -5050.0; terrain-only estimate sky 0.28, water 0.24, terrain 0.47."
+    },
+    {
+      "id": "sse-s",
+      "game": "sse",
+      "pose": "settlement",
+      "worldspace": "Tamriel",
+      "interiorCell": null,
+      "x": 13128.0,
+      "y": -11008.0,
+      "z": -4129.0,
+      "pitch": -6.71,
+      "yaw": 90.0,
+      "weather": "SkyrimClear",
+      "captures": [
+        "noon",
+        "dusk",
+        "night"
+      ],
+      "families": [
+        1,
+        4
+      ],
+      "reproducible": null,
+      "note": "Dense settlement WhiterunExterior14 from 3000 units west of its densest point, 733 drawn references in the frustum; terrain-only estimate sky 0.18, water 0.00, terrain 0.82."
+    },
+    {
+      "id": "sse-i",
+      "game": "sse",
+      "pose": "interior",
+      "worldspace": null,
+      "interiorCell": "WhiterunStables",
+      "x": -191.62,
+      "y": -319.59,
+      "z": 180.0,
+      "pitch": -5.0,
+      "yaw": 5.25,
+      "weather": "SkyrimClear",
+      "captures": [
+        "noon",
+        "dusk",
+        "night"
+      ],
+      "families": [
+        1,
+        4
+      ],
+      "reproducible": null,
+      "note": "Interior WhiterunStables from a door arrival point at eye height, 118 of its 198 drawn references in the frustum."
+    },
+    {
+      "id": "fo4-e",
+      "game": "fo4",
+      "pose": "exterior-water",
+      "worldspace": "Commonwealth",
+      "interiorCell": null,
+      "x": 33920.0,
+      "y": -4992.0,
+      "z": 900.0,
+      "pitch": -8.0,
+      "yaw": 51.31,
+      "weather": "CommonwealthClear",
+      "captures": [
+        "noon",
+        "dusk",
+        "night"
+      ],
+      "families": [
+        1,
+        2,
+        3,
+        4
+      ],
+      "reproducible": null,
+      "note": "Shore in cell [8, -2] WaterfrontExtN, looking north-east over water at 450.0; terrain-only estimate sky 0.37, water 0.29, terrain 0.34."
+    },
+    {
+      "id": "fo4-s",
+      "game": "fo4",
+      "pose": "settlement",
+      "worldspace": "Commonwealth",
+      "interiorCell": null,
+      "x": 28291.9,
+      "y": -14803.6,
+      "z": 3477.0,
+      "pitch": -20.0,
+      "yaw": 22.5,
+      "weather": "CommonwealthClear",
+      "captures": [
+        "noon",
+        "dusk",
+        "night"
+      ],
+      "families": [
+        1,
+        4
+      ],
+      "reproducible": null,
+      "note": "Dense settlement Financial21Ext from 3000 units south-west of its densest point, 10714 drawn references in the frustum; terrain-only estimate sky 0.22, water 0.09, terrain 0.65, beyond 0.04."
+    },
+    {
+      "id": "fo4-i",
+      "game": "fo4",
+      "pose": "interior",
+      "worldspace": null,
+      "interiorCell": "Financial21",
+      "x": 3073.27,
+      "y": -544.46,
+      "z": 112.7,
+      "pitch": -5.0,
+      "yaw": 0.0,
+      "weather": "CommonwealthClear",
+      "captures": [
+        "noon",
+        "dusk",
+        "night"
+      ],
+      "families": [
+        1,
+        4
+      ],
+      "reproducible": null,
+      "note": "Interior Financial21 from a door arrival point at eye height, 136 of its 420 drawn references in the frustum."
+    },
+    {
+      "id": "fo76-e",
+      "game": "fo76",
+      "pose": "exterior-water",
+      "worldspace": "Appalachia",
+      "interiorCell": null,
+      "x": -26752.0,
+      "y": 16768.0,
+      "z": 9242.2,
+      "pitch": -4.0,
+      "yaw": 329.63,
+      "weather": "NewWeatherClear_i",
+      "captures": [
+        "noon",
+        "dusk",
+        "night"
+      ],
+      "families": [
+        1,
+        2,
+        3,
+        4
+      ],
+      "reproducible": null,
+      "radiusCells": 61.03515625,
+      "note": "Shore in cell [-7, 4], looking north-west over water at 8750.0; terrain-only estimate sky 0.24, water 0.28, terrain 0.48."
+    },
+    {
+      "id": "fo76-s",
+      "game": "fo76",
+      "pose": "settlement",
+      "worldspace": "Appalachia",
+      "interiorCell": null,
+      "x": -42678.7,
+      "y": -22345.3,
+      "z": 10336.6,
+      "pitch": -13.26,
+      "yaw": 315.0,
+      "weather": "NewWeatherClear_i",
+      "captures": [
+        "noon",
+        "dusk",
+        "night"
+      ],
+      "families": [
+        1,
+        4
+      ],
+      "reproducible": null,
+      "radiusCells": 61.03515625,
+      "note": "Dense settlement SummersvilleExt03 from 3000 units south-east of its densest point, 3740 drawn references in the frustum; terrain-only estimate sky 0.12, water 0.00, terrain 0.88."
+    },
+    {
+      "id": "fo76-i",
+      "game": "fo76",
+      "pose": "interior",
+      "worldspace": null,
+      "interiorCell": "DuncanDuncanRobotics01",
+      "x": -1961.13,
+      "y": 576.98,
+      "z": -16.0,
+      "pitch": -5.0,
+      "yaw": 270.0,
+      "weather": "NewWeatherClear_i",
+      "captures": [
+        "noon",
+        "dusk",
+        "night"
+      ],
+      "families": [
+        1,
+        4
+      ],
+      "reproducible": null,
+      "note": "Interior DuncanDuncanRobotics01 from a door arrival point at eye height, 839 of its 1213 drawn references in the frustum."
+    },
+    {
+      "id": "sf-e",
+      "game": "sf",
+      "pose": "exterior-water",
+      "worldspace": "NewAtlantis",
+      "interiorCell": null,
+      "x": 38.4,
+      "y": 134.74,
+      "z": 50.36,
+      "pitch": -4.0,
+      "yaw": 123.64,
+      "weather": "NewAtlantisWeather50",
+      "captures": [
+        "noon",
+        "dusk",
+        "night"
+      ],
+      "families": [
+        1,
+        2,
+        3,
+        4
+      ],
+      "reproducible": null,
+      "note": "Shore in cell [0, 1], looking south-east over water at 41.0; terrain-only estimate sky 0.26, water 0.50, terrain 0.24."
+    },
+    {
+      "id": "sf-s",
+      "game": "sf",
+      "pose": "settlement",
+      "worldspace": "NewAtlantis",
+      "interiorCell": null,
+      "x": 320.84,
+      "y": 177.35,
+      "z": 261.84,
+      "pitch": -20.0,
+      "yaw": 292.5,
+      "weather": "NewAtlantisWeather50",
+      "captures": [
+        "noon",
+        "dusk",
+        "night"
+      ],
+      "families": [
+        1,
+        4
+      ],
+      "reproducible": null,
+      "note": "Dense settlement NAResidentialStart from 42.9 units south-east of its densest point, 2344 drawn references in the frustum; terrain-only estimate sky 0.22, water 0.03, terrain 0.68, beyond 0.07."
+    },
+    {
+      "id": "sf-i",
+      "game": "sf",
+      "pose": "interior",
+      "worldspace": null,
+      "interiorCell": "CityNewAtlantisStoreCentaurianArsenal",
+      "x": 2.15,
+      "y": -25.7,
+      "z": 11.0,
+      "pitch": -5.0,
+      "yaw": 90.0,
+      "weather": "NewAtlantisWeather50",
+      "captures": [
+        "noon",
+        "dusk",
+        "night"
+      ],
+      "families": [
+        1,
+        4
+      ],
+      "reproducible": null,
+      "note": "Interior CityNewAtlantisStoreCentaurianArsenal from a door arrival point at eye height, 87 of its 160 drawn references in the frustum."
+    }
+  ],
+  "projections": [
+    {
+      "game": "mw",
+      "pose": "mw-e",
+      "projections": [
+        "orthographic",
+        "isometric",
+        "trimetric"
+      ],
+      "captures": [
+        "noon"
+      ],
+      "families": [
+        1,
+        2,
+        3,
+        4
+      ],
+      "reproducible": null,
+      "note": "the three further projections at E (design v3 5.4 row P)"
+    },
+    {
+      "game": "ob",
+      "pose": "ob-e",
+      "projections": [
+        "orthographic",
+        "isometric",
+        "trimetric"
+      ],
+      "captures": [
+        "noon"
+      ],
+      "families": [
+        1,
+        2,
+        3,
+        4
+      ],
+      "reproducible": null,
+      "note": "the three further projections at E (design v3 5.4 row P)"
+    },
+    {
+      "game": "fo3",
+      "pose": "fo3-e",
+      "projections": [
+        "orthographic",
+        "isometric",
+        "trimetric"
+      ],
+      "captures": [
+        "noon"
+      ],
+      "families": [
+        1,
+        2,
+        3,
+        4
+      ],
+      "reproducible": null,
+      "note": "the three further projections at E (design v3 5.4 row P)"
+    },
+    {
+      "game": "fnv",
+      "pose": "fnv-e",
+      "projections": [
+        "orthographic",
+        "isometric",
+        "trimetric"
+      ],
+      "captures": [
+        "noon"
+      ],
+      "families": [
+        1,
+        2,
+        3,
+        4
+      ],
+      "reproducible": null,
+      "note": "the three further projections at E (design v3 5.4 row P)"
+    },
+    {
+      "game": "dmp",
+      "pose": "dmp-e",
+      "projections": [
+        "orthographic",
+        "isometric",
+        "trimetric"
+      ],
+      "captures": [
+        "noon"
+      ],
+      "families": [
+        1,
+        3,
+        4
+      ],
+      "reproducible": null,
+      "note": "the three further projections at E (design v3 5.4 row P)"
+    },
+    {
+      "game": "sk",
+      "pose": "sk-e",
+      "projections": [
+        "orthographic",
+        "isometric",
+        "trimetric"
+      ],
+      "captures": [
+        "noon"
+      ],
+      "families": [
+        1,
+        2,
+        3,
+        4
+      ],
+      "reproducible": null,
+      "note": "the three further projections at E (design v3 5.4 row P)"
+    },
+    {
+      "game": "sse",
+      "pose": "sse-e",
+      "projections": [
+        "orthographic",
+        "isometric",
+        "trimetric"
+      ],
+      "captures": [
+        "noon"
+      ],
+      "families": [
+        1,
+        2,
+        3,
+        4
+      ],
+      "reproducible": null,
+      "note": "the three further projections at E (design v3 5.4 row P)"
+    },
+    {
+      "game": "fo4",
+      "pose": "fo4-e",
+      "projections": [
+        "orthographic",
+        "isometric",
+        "trimetric"
+      ],
+      "captures": [
+        "noon"
+      ],
+      "families": [
+        1,
+        2,
+        3,
+        4
+      ],
+      "reproducible": null,
+      "note": "the three further projections at E (design v3 5.4 row P)"
+    },
+    {
+      "game": "fo76",
+      "pose": "fo76-e",
+      "projections": [
+        "orthographic",
+        "isometric",
+        "trimetric"
+      ],
+      "captures": [
+        "noon"
+      ],
+      "families": [
+        1,
+        2,
+        3,
+        4
+      ],
+      "reproducible": null,
+      "note": "the three further projections at E (design v3 5.4 row P)"
+    },
+    {
+      "game": "sf",
+      "pose": "sf-e",
+      "projections": [
+        "orthographic",
+        "isometric",
+        "trimetric"
+      ],
+      "captures": [
+        "noon"
+      ],
+      "families": [
+        1,
+        2,
+        3,
+        4
+      ],
+      "reproducible": null,
+      "note": "the three further projections at E (design v3 5.4 row P)"
+    }
+  ],
+  "motion": [
+    {
+      "game": "mw",
+      "pose": "mw-e",
+      "mode": "orbit",
+      "captures": [
+        "noon"
+      ],
+      "families": [
+        1,
+        2,
+        3,
+        4
+      ],
+      "cameraSpeed": 2048.0,
+      "durationSeconds": 30,
+      "reproducible": null,
+      "orbitDegrees": 214.86,
+      "note": "orbit motion from E for 30 s at the route speed 2048 units/s (run-profile.ps1)"
+    },
+    {
+      "game": "mw",
+      "pose": "mw-e",
+      "mode": "forward",
+      "captures": [
+        "noon"
+      ],
+      "families": [
+        1,
+        2,
+        3,
+        4
+      ],
+      "cameraSpeed": 2048.0,
+      "durationSeconds": 30,
+      "reproducible": null,
+      "note": "forward motion from E for 30 s at the route speed 2048 units/s (run-profile.ps1)"
+    },
+    {
+      "game": "ob",
+      "pose": "ob-e",
+      "mode": "orbit",
+      "captures": [
+        "noon"
+      ],
+      "families": [
+        1,
+        2,
+        3,
+        4
+      ],
+      "cameraSpeed": 1024.0,
+      "durationSeconds": 30,
+      "z": 2261.0,
+      "reproducible": null,
+      "orbitDegrees": 107.43,
+      "note": "orbit motion from E for 30 s at the route speed 1024 units/s (run-profile.ps1); z 2261 = the highest land on the 30 s path + 300 (verify motion-ob.json), since the run holds z constant"
+    },
+    {
+      "game": "ob",
+      "pose": "ob-e",
+      "mode": "forward",
+      "captures": [
+        "noon"
+      ],
+      "families": [
+        1,
+        2,
+        3,
+        4
+      ],
+      "cameraSpeed": 1024.0,
+      "durationSeconds": 30,
+      "z": 1008.0,
+      "reproducible": null,
+      "note": "forward motion from E for 30 s at the route speed 1024 units/s (run-profile.ps1); z 1008 = the highest land on the 30 s path + 300 (verify motion-ob.json), since the run holds z constant"
+    },
+    {
+      "game": "fo3",
+      "pose": "fo3-e",
+      "mode": "orbit",
+      "captures": [
+        "noon"
+      ],
+      "families": [
+        1,
+        2,
+        3,
+        4
+      ],
+      "cameraSpeed": 1024.0,
+      "durationSeconds": 30,
+      "z": 12166.0,
+      "reproducible": null,
+      "orbitDegrees": 107.43,
+      "note": "orbit motion from E for 30 s at the route speed 1024 units/s (run-profile.ps1); z 12166 = the highest land on the 30 s path + 300 (verify motion-fo3.json), since the run holds z constant"
+    },
+    {
+      "game": "fo3",
+      "pose": "fo3-e",
+      "mode": "forward",
+      "captures": [
+        "noon"
+      ],
+      "families": [
+        1,
+        2,
+        3,
+        4
+      ],
+      "cameraSpeed": 1024.0,
+      "durationSeconds": 30,
+      "z": 13380.0,
+      "reproducible": null,
+      "note": "forward motion from E for 30 s at the route speed 1024 units/s (run-profile.ps1); z 13380 = the highest land on the 30 s path + 300 (verify motion-fo3.json), since the run holds z constant"
+    },
+    {
+      "game": "fnv",
+      "pose": "fnv-e",
+      "mode": "orbit",
+      "captures": [
+        "noon"
+      ],
+      "families": [
+        1,
+        2,
+        3,
+        4
+      ],
+      "cameraSpeed": 1024.0,
+      "durationSeconds": 30,
+      "z": 6361.0,
+      "reproducible": null,
+      "orbitDegrees": 107.43,
+      "note": "orbit motion from E for 30 s at the route speed 1024 units/s (run-profile.ps1); z 6361 = the highest land on the 30 s path + 300 (verify motion-fnv.json), since the run holds z constant"
+    },
+    {
+      "game": "fnv",
+      "pose": "fnv-e",
+      "mode": "forward",
+      "captures": [
+        "noon"
+      ],
+      "families": [
+        1,
+        2,
+        3,
+        4
+      ],
+      "cameraSpeed": 1024.0,
+      "durationSeconds": 30,
+      "z": 5706.0,
+      "reproducible": null,
+      "note": "forward motion from E for 30 s at the route speed 1024 units/s (run-profile.ps1); z 5706 = the highest land on the 30 s path + 300 (verify motion-fnv.json), since the run holds z constant"
+    },
+    {
+      "game": "dmp",
+      "pose": "dmp-e",
+      "mode": "orbit",
+      "captures": [
+        "noon"
+      ],
+      "families": [
+        1,
+        3,
+        4
+      ],
+      "cameraSpeed": null,
+      "durationSeconds": 30,
+      "reproducible": null,
+      "orbitDegrees": null,
+      "note": "orbit motion from E; no route speed exists for this key (run-profile.ps1 has no dmp route): open"
+    },
+    {
+      "game": "dmp",
+      "pose": "dmp-e",
+      "mode": "forward",
+      "captures": [
+        "noon"
+      ],
+      "families": [
+        1,
+        3,
+        4
+      ],
+      "cameraSpeed": null,
+      "durationSeconds": 30,
+      "reproducible": null,
+      "note": "forward motion from E; no route speed exists for this key (run-profile.ps1 has no dmp route): open"
+    },
+    {
+      "game": "sk",
+      "pose": "sk-e",
+      "mode": "orbit",
+      "captures": [
+        "noon"
+      ],
+      "families": [
+        1,
+        2,
+        3,
+        4
+      ],
+      "cameraSpeed": 1024.0,
+      "durationSeconds": 30,
+      "z": -1314.0,
+      "reproducible": null,
+      "orbitDegrees": 107.43,
+      "note": "orbit motion from E for 30 s at the route speed 1024 units/s (run-profile.ps1); z -1314 = the highest land on the 30 s path + 300 (verify motion-sk.json), since the run holds z constant"
+    },
+    {
+      "game": "sk",
+      "pose": "sk-e",
+      "mode": "forward",
+      "captures": [
+        "noon"
+      ],
+      "families": [
+        1,
+        2,
+        3,
+        4
+      ],
+      "cameraSpeed": 1024.0,
+      "durationSeconds": 30,
+      "z": 321.0,
+      "reproducible": null,
+      "note": "forward motion from E for 30 s at the route speed 1024 units/s (run-profile.ps1); z 321 = the highest land on the 30 s path + 300 (verify motion-sk.json), since the run holds z constant"
+    },
+    {
+      "game": "sse",
+      "pose": "sse-e",
+      "mode": "orbit",
+      "captures": [
+        "noon"
+      ],
+      "families": [
+        1,
+        2,
+        3,
+        4
+      ],
+      "cameraSpeed": 1024.0,
+      "durationSeconds": 30,
+      "z": -1314.0,
+      "reproducible": null,
+      "orbitDegrees": 107.43,
+      "note": "orbit motion from E for 30 s at the route speed 1024 units/s (run-profile.ps1); z -1314 = the highest land on the 30 s path + 300 (verify motion-sse.json), since the run holds z constant"
+    },
+    {
+      "game": "sse",
+      "pose": "sse-e",
+      "mode": "forward",
+      "captures": [
+        "noon"
+      ],
+      "families": [
+        1,
+        2,
+        3,
+        4
+      ],
+      "cameraSpeed": 1024.0,
+      "durationSeconds": 30,
+      "z": 321.0,
+      "reproducible": null,
+      "note": "forward motion from E for 30 s at the route speed 1024 units/s (run-profile.ps1); z 321 = the highest land on the 30 s path + 300 (verify motion-sse.json), since the run holds z constant"
+    },
+    {
+      "game": "fo4",
+      "pose": "fo4-e",
+      "mode": "orbit",
+      "captures": [
+        "noon"
+      ],
+      "families": [
+        1,
+        2,
+        3,
+        4
+      ],
+      "cameraSpeed": 1024.0,
+      "durationSeconds": 30,
+      "reproducible": null,
+      "orbitDegrees": 107.43,
+      "note": "orbit motion from E for 30 s at the route speed 1024 units/s (run-profile.ps1)"
+    },
+    {
+      "game": "fo4",
+      "pose": "fo4-e",
+      "mode": "forward",
+      "captures": [
+        "noon"
+      ],
+      "families": [
+        1,
+        2,
+        3,
+        4
+      ],
+      "cameraSpeed": 1024.0,
+      "durationSeconds": 30,
+      "z": 1285.0,
+      "reproducible": null,
+      "note": "forward motion from E for 30 s at the route speed 1024 units/s (run-profile.ps1); z 1285 = the highest land on the 30 s path + 300 (verify motion-fo4.json), since the run holds z constant"
+    },
+    {
+      "game": "fo76",
+      "pose": "fo76-e",
+      "mode": "orbit",
+      "captures": [
+        "noon"
+      ],
+      "families": [
+        1,
+        2,
+        3,
+        4
+      ],
+      "cameraSpeed": 2048.0,
+      "durationSeconds": 30,
+      "z": 16467.0,
+      "reproducible": null,
+      "orbitDegrees": 214.86,
+      "radiusCells": 61.03515625,
+      "note": "orbit motion from E for 30 s at the route speed 2048 units/s (run-profile.ps1); z 16467 = the highest land on the 30 s path + 300 (verify motion-fo76.json), since the run holds z constant"
+    },
+    {
+      "game": "fo76",
+      "pose": "fo76-e",
+      "mode": "forward",
+      "captures": [
+        "noon"
+      ],
+      "families": [
+        1,
+        2,
+        3,
+        4
+      ],
+      "cameraSpeed": 2048.0,
+      "durationSeconds": 30,
+      "z": 14390.0,
+      "reproducible": null,
+      "radiusCells": 61.03515625,
+      "note": "forward motion from E for 30 s at the route speed 2048 units/s (run-profile.ps1); z 14390 = the highest land on the 30 s path + 300 (verify motion-fo76.json), since the run holds z constant"
+    },
+    {
+      "game": "sf",
+      "pose": "sf-e",
+      "mode": "orbit",
+      "captures": [
+        "noon"
+      ],
+      "families": [
+        1,
+        2,
+        3,
+        4
+      ],
+      "cameraSpeed": null,
+      "durationSeconds": 30,
+      "reproducible": null,
+      "orbitDegrees": null,
+      "note": "orbit motion from E; no route speed exists for this key (run-profile.ps1 has no sf route): open"
+    },
+    {
+      "game": "sf",
+      "pose": "sf-e",
+      "mode": "forward",
+      "captures": [
+        "noon"
+      ],
+      "families": [
+        1,
+        2,
+        3,
+        4
+      ],
+      "cameraSpeed": null,
+      "durationSeconds": 30,
+      "reproducible": null,
+      "note": "forward motion from E; no route speed exists for this key (run-profile.ps1 has no sf route): open"
+    }
+  ],
+  "renders": [
+    {
+      "id": "ob-npc-d",
+      "game": "ob",
+      "command": "viewer-npc",
+      "plugin": "Oblivion.esm",
+      "formId": "0x000222A8",
+      "archive": "Oblivion - Meshes.bsa",
+      "size": 512,
+      "families": [
+        1,
+        4
+      ],
+      "reproducible": null,
+      "note": "Gate D's Oblivion NPC in the native viewer (design v3 owner 3.6 'Five viewer comparisons', 5.4 R0). The design names no NPC: Reynald Jemane (NPC_ 000222A8 ReynaldJemane, Breton male with FaceGen FGGS, FGGA and FGTS, eyes eyeGreen, hair HighElfClassic) is the stock Oblivion NPC of BMT's actor tests (NpcAppearancePathDeriverTests, NpcEquipmentResolverTests RetailOblivion_ReynaldComposition, OblivionClassicSkinIndependentAlbedoTests), so this picture and those tests name one actor. Family 1: the classic skin pair (reference.vert REFERENCE_OBLIVION_CLASSIC_SKIN with reference_classic_skin.frag) and the reference programs; family 4: the tonemap composite every native capture ends with. On the command line the viewer's NPC is reached only by render npc --gpu (NpcNativeCapture12 on BethesdaViewerRenderSession12): OPEN renders-viewer-npc-route."
+    },
+    {
+      "id": "ob-npc-sprite",
+      "game": "ob",
+      "command": "render-npc",
+      "plugin": "Oblivion.esm",
+      "formId": "0x000222A8",
+      "archive": "Oblivion - Meshes.bsa",
+      "gpu": false,
+      "size": 512,
+      "families": [
+        4
+      ],
+      "reproducible": null,
+      "note": "The sprite pair (GpuSpriteRenderer12: skin.vert with skin.frag and its CLASSIC_SKIN2000 variant, family 4 'sprite 3', design v3 owner 3.6) on ob-npc-d's NPC, so the two routes draw one actor; CLASSIC_SKIN2000 is the Oblivion SKIN2000 FaceGen specialization, so an Oblivion FaceGen NPC is the subject that reaches all three sprite entries. gpu false, not true: since 184e5364e (2026-10-25) render npc --gpu sends Oblivion, Skyrim, Fallout 3, New Vegas, Fallout 4 and 76 actors to the native viewer capture (NpcNativeCapturePolicy.ShouldUseNativeCapture), ob-npc-d's route; without --gpu the command creates the D3D12 device and the sprite renderer (SpriteRenderBackendSelector) and takes the CPU renderer only when no device exists: OPEN renders-sprite-pair-gpu."
+    },
+    {
+      "id": "mw-model",
+      "game": "mw",
+      "command": "render-model",
+      "model": "meshes/x/ex_hlaalu_pole_01.nif",
+      "archive": "Morrowind.bsa",
+      "size": 512,
+      "families": [
+        1,
+        4
+      ],
+      "reproducible": null,
+      "note": "Morrowind: STAT ex_hlaalu_pole_01, the most-placed drawn static within 2048 units of the mw-s densest point (17 of the 196 live references there; runner-up ex_hlaalu_dsteps_03 12), so this render and the S captures draw one mesh; the design leaves the model to choose. Member of Morrowind.bsa. Family 1 (the viewer's static renderer: reference programs) and 4 (the tonemap composite)."
+    },
+    {
+      "id": "ob-model",
+      "game": "ob",
+      "command": "render-model",
+      "model": "meshes/rocks/greatforest/rockgreatforest050.nif",
+      "archive": "Oblivion - Meshes.bsa",
+      "size": 512,
+      "families": [
+        1,
+        4
+      ],
+      "reproducible": null,
+      "note": "Oblivion: STAT 000250C5 RockGreatForest050, the most-placed drawn static within 2048 units of the ob-s densest point (29 of the 135 live references there; runner-up RockGreatForest070 14), so this render and the S captures draw one mesh; the design leaves the model to choose. Member of Oblivion - Meshes.bsa. Family 1 (the viewer's static renderer: reference programs) and 4 (the tonemap composite)."
+    },
+    {
+      "id": "fo3-model",
+      "game": "fo3",
+      "command": "render-model",
+      "model": "meshes/landscape/rocks/rockcanyon06.nif",
+      "archive": "Fallout - Meshes.bsa",
+      "size": 512,
+      "families": [
+        1,
+        4
+      ],
+      "reproducible": null,
+      "note": "Fallout 3: STAT 000464C3 RockCanyon06rad70, the most-placed drawn static within 2048 units of the fo3-s densest point (43 of the 274 live references there; runner-up RockCanyon12rad68 29), so this render and the S captures draw one mesh; the design leaves the model to choose. Member of Fallout - Meshes.bsa. Family 1 (the viewer's static renderer: reference programs) and 4 (the tonemap composite)."
+    },
+    {
+      "id": "fnv-model",
+      "game": "fnv",
+      "command": "render-model",
+      "model": "meshes/clutter/creosotebush/creosotebushsm.nif",
+      "archive": "Fallout - Meshes.bsa",
+      "size": 512,
+      "families": [
+        1,
+        4
+      ],
+      "reproducible": null,
+      "note": "New Vegas: STAT 000EC8D3 CreosoteBushSm, the most-placed drawn static within 2048 units of the fnv-s densest point (10 of the 155 live references there; runner-up CrateGenericNV 5), so this render and the S captures draw one mesh; the design leaves the model to choose. Member of Fallout - Meshes.bsa. Family 1 (the viewer's static renderer: reference programs) and 4 (the tonemap composite). NVStain02 (12 there) was left out: a stain decal plane (NiAlphaProperty, 1,001-byte NIF), which a model render frames alone."
+    },
+    {
+      "id": "sk-model",
+      "game": "sk",
+      "command": "render-model",
+      "model": "meshes/architecture/farmhouse/fencewoven01.nif",
+      "archive": "Skyrim - Meshes.bsa",
+      "size": 512,
+      "families": [
+        1,
+        4
+      ],
+      "reproducible": null,
+      "note": "Skyrim LE: STAT 000008A6 FenceWoven01, the most-placed drawn static within 2048 units of the sk-s densest point (9 of the 205 live references there; runner-up WRFenceBase64ShiftL01 7), so this render and the S captures draw one mesh; the design leaves the model to choose. Member of Skyrim - Meshes.bsa. Family 1 (the viewer's static renderer: reference programs) and 4 (the tonemap composite)."
+    },
+    {
+      "id": "sse-model",
+      "game": "sse",
+      "command": "render-model",
+      "model": "meshes/architecture/farmhouse/fencewoven01.nif",
+      "archive": "Skyrim - Meshes0.bsa",
+      "size": 512,
+      "families": [
+        1,
+        4
+      ],
+      "reproducible": null,
+      "note": "Skyrim SE: STAT 000008A6 FenceWoven01, the most-placed drawn static within 2048 units of the sse-s densest point (9 of the 205 live references there; runner-up WRFenceBase64ShiftL01 7), so this render and the S captures draw one mesh; the design leaves the model to choose. Member of Skyrim - Meshes0.bsa. Family 1 (the viewer's static renderer: reference programs) and 4 (the tonemap composite)."
+    },
+    {
+      "id": "fo4-model",
+      "game": "fo4",
+      "command": "render-model",
+      "model": "meshes/architecture/buildings/hightech/structure/hitextstructurecolumnatall01.nif",
+      "archive": "Fallout4 - Meshes.ba2",
+      "size": 512,
+      "families": [
+        1,
+        4
+      ],
+      "reproducible": null,
+      "note": "Fallout 4: STAT 0009505A HitExtStructureColumnATall01, the most-placed drawn static within 2048 units of the fo4-s densest point (62 of the 2620 live references there; runner-up HitFloorThruFullEdge02 51), so this render and the S captures draw one mesh; the design leaves the model to choose. Member of Fallout4 - Meshes.ba2. Family 1 (the viewer's static renderer: reference programs) and 4 (the tonemap composite)."
+    },
+    {
+      "id": "fo76-model",
+      "game": "fo76",
+      "command": "render-model",
+      "model": "meshes/interiors/vault/floors/vltfloor01.nif",
+      "archive": "SeventySix - Meshes.ba2",
+      "size": 512,
+      "families": [
+        1,
+        4
+      ],
+      "reproducible": null,
+      "note": "Fallout 76: STAT 00049224 VltFloor01, the most-placed drawn static within 2048 units of the fo76-s densest point (21 of the 1310 live references there; runner-up BldWoodBSmFlrOnly01 21, tie broken by the lower form ID), so this render and the S captures draw one mesh; the design leaves the model to choose. Member of SeventySix - Meshes.ba2. Family 1 (the viewer's static renderer: reference programs) and 4 (the tonemap composite)."
+    },
+    {
+      "id": "sf-model",
+      "game": "sf",
+      "command": "render-model",
+      "model": "meshes/architecture/generic/commercial/interiors/addons/comintaddonrmsmmidceiling01.nif",
+      "archive": "Starfield - MeshesPatch.ba2",
+      "size": 512,
+      "families": [
+        1,
+        4
+      ],
+      "reproducible": null,
+      "note": "Starfield: STAT 0020BDEA ComIntAddonRmSmMidCeiling01, the most-placed drawn static within 29.26 units of the sf-s densest point (111 of the 1489 live references there; runner-up BldgExt_RailingA_04_01 59), so this render and the S captures draw one mesh; the design leaves the model to choose. Member of Starfield - Meshes01.ba2, Starfield - MeshesPatch.ba2. Family 1 (the viewer's static renderer: reference programs) and 4 (the tonemap composite). In Starfield family 1 carries the specialized reference variants, 1b (design v3 of November 24, line 414: render model draws port 1b's direct pipelines; OPEN sf-family-1b). The NIF names one external geometry, geometries/d0fb7debd9deeca062d4/f2f6df56745b4e7bfcb5.mesh, in Meshes01 and MeshesPatch; the NIF itself differs between Meshes01 and MeshesPatch, and the entry names the patch copy: OPEN renders-archive-key."
+    },
+    {
+      "id": "ob-model-preview",
+      "game": "ob",
+      "command": "model-preview",
+      "model": "meshes/rocks/greatforest/rockgreatforest050.nif",
+      "archive": "Oblivion - Meshes.bsa",
+      "size": 512,
+      "families": [
+        1,
+        4
+      ],
+      "reproducible": null,
+      "note": "A model preview with its backdrop (design v3 owner 5.4 R0; family 4 'viewer backdrop 2', 3.6). The design names no model: ob-model's mesh, so the two pictures differ by the backdrop and the live frame only; an Oblivion raw NIF takes GammaAces, so the pass draws its inverse-GammaAces path. No command line draws this pass: BethesdaViewerBackdropPass12 runs only in the live viewer frame (BethesdaSceneViewerControl) when Settings, Viewer background holds a picture, and no capture context makes it. The entry needs a window, a fixed viewport of size x size and a backdrop picture: OPEN renders-model-preview-route."
+    }
+  ]
+}
