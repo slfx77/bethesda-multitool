@@ -213,6 +213,10 @@ public sealed class ShadowkeyWorldRetailTests
         // The zone geometry, then ffarena's 41 .ent rows less its two id-1 rows (the player start, not entities), each
         // its own instance; 10 (slot, skin) keys and the zone's.
         Assert.Equal(40, scene.Document.Instances.Count);
+        var terrain = scene.DescribeElement!(ShadowkeyWorldLegend.GeometryElement);
+        Assert.NotNull(terrain);
+        Assert.Contains(Property("Ambient requests (Init)", "battle2.ogg | PlayAmbient(69, 100) | ffarena.s:10"),
+            terrain.Properties);
         Assert.Equal(11, scene.Document.Instances.Select(static instance => instance.ModelKey).Distinct().Count());
         var crystal = scene.DescribeElement!(ShadowkeyWorldLegend.Element(ShadowkeyWorldLegend.PlacementFamily, 0));
         Assert.NotNull(crystal);

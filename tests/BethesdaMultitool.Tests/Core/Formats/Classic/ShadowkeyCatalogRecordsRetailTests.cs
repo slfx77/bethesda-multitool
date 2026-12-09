@@ -373,6 +373,14 @@ public sealed class ShadowkeyCatalogRecordsRetailTests
             StringComparer.OrdinalIgnoreCase);
         Assert.Equal(21, zones.Count);
         Assert.All(MusicByZone, pair => Assert.Equal(pair.Value, zones[pair.Key].Fields["Music"]));
+        var ambient = zones.ToDictionary(static pair => pair.Key,
+            static pair => Assert.IsType<string>(pair.Value.Fields["InitAmbient"]), StringComparer.OrdinalIgnoreCase);
+        Assert.Equal(19, ambient.Count(pair => pair.Value.StartsWith(MusicByZone[pair.Key] + " |", StringComparison.Ordinal)));
+        Assert.Equal("NULL.wav (empty slot) | PlayAmbient(74, 100) | crypt3.s:19\nListed Ogg: battle3.ogg (slot 70)",
+            ambient["crypt3"]);
+        Assert.Equal("NULL.wav (empty slot) | PlayAmbient(78, 100) | drgnfld.s:6\nListed Ogg: explore2.ogg (slot 72)",
+            ambient["drgnfld"]);
+        Assert.Equal("battle2.ogg | PlayAmbient(69, 100) | ffarena.s:10", ambient["ffarena"]);
         Assert.Equal(680, zones.Values.Sum(static z => (int)z.Fields["SoundSlotsNamed"]!));
         Assert.Equal(41, zones["lothcav"].Fields["SoundSlotsNamed"]);
         Assert.Equal(27, zones["crypt2"].Fields["SoundSlotsNamed"]);

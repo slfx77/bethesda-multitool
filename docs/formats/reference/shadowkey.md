@@ -515,6 +515,11 @@ part, 2 refuted, 1 not reached); the retail numbers are measured through the tre
   `DefinitionRecord` field when its stored entity id resolves. In the map and scene inspectors, **Definition record**
   shows both lookup keys. For example, azra placement 0 is `SENT 0x499B2000`, and its gryphon definition is
   `SDEF 0x79000055 (Entity0085)`.
+- **Zone ambient requests.** The zone record’s `InitAmbient` field and the 3D terrain inspector’s **Ambient requests
+  (Init)** row pair each authored `PlayAmbient`, `self.PlayAmbient` or `Level.PlayAmbient` call in the first exact `Init` with its own
+  zone list. Each line gives the selected filename, call, and script location. Conditional calls and computed slots
+  keep their uncertainty. In the retail application 19 zones select the listed Ogg. Crypt3 requests empty slot 74 while
+  its list puts `battle3.ogg` at 70. Drgnfld requests empty slot 78 while `explore2.ogg` is at 72.
 - **Shop products.** One `SPRD` per record of `products.dat` (LITTLE-endian; read only by ShadowkeyProductTable.Parse,
   given the English table's entry count, so a misaligned record stops the load): FormID domain 0x7A, index the
   product's id, which is the `entities.txt` id of what it sells; EditorID `Product` and the id in at least four digits

@@ -378,6 +378,20 @@ internal static class ShadowkeyRecordSource
         var scriptRecords = ShadowkeyScriptRecords.Build(
             install, scripts, tables.ScriptRows, ShadowkeyScriptInventory.MaximumScriptBytes,
             ShadowkeyScriptRecords.MaximumSourceBytes, parsed, cancellationToken);
+        var zoneScripts = parsed.Where(static script => !script.Key.Contains('\\'))
+            .ToDictionary(static script => script.Key, StringComparer.Ordinal);
+        foreach (var zone in tables.NoiseZones)
+        {
+            cancellationToken.ThrowIfCancellationRequested();
+            if (zoneScripts.TryGetValue(ShadowkeyScriptFiles.Normalize(zone.Stem + ".s"), out var script) &&
+                ShadowkeyZoneAmbient.Describe(script.Script, script.RelativePath, zone.SoundList) is { } ambient)
+            {
+                var record = records.GenericRecords[zone.ZoneRecord];
+                var fields = new Dictionary<string, object?>(record.Fields, StringComparer.Ordinal) { ["InitAmbient"] = ambient };
+                records.GenericRecords[zone.ZoneRecord] = record with { Fields = fields };
+            }
+        }
+
         var sounds = new ShadowkeySoundCatalog(tables.SoundLists, tables.Files);
         var soundCalls = ShadowkeySoundRecords.PlaySoundCalls(parsed, cancellationToken);
         var setters = ShadowkeyCreatureNoises.SetterCalls(parsed, cancellationToken);

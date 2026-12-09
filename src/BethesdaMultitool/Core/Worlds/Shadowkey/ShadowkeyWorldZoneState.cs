@@ -57,6 +57,9 @@ internal sealed record ShadowkeyWorldZoneState(
     /// <summary>The rows the scene places as instances: created and resolved.</summary>
     public int CreatedResolved => Placements.Count(static state => state.IsComposed);
 
+    /// <summary>The zone's authored Init ambient requests and the rows of its sound list that they select.</summary>
+    public string? InitAmbient { get; init; }
+
     /// <summary>
     ///     Builds a zone's state: each row through <see cref="ShadowkeyPlacementState.Resolve(int, ShadowkeyEntity, int?, bool, ShadowkeyModelTable?, ShadowkeyModelPack?, ShadowkeyScriptStatus, string?, ShadowkeyInitState?, ShadowkeyStringTable?)" />
     ///     over the zone's own chain (the residency test is the zone reader's: resident, in the pack, not empty), the start,
@@ -151,7 +154,10 @@ internal sealed record ShadowkeyWorldZoneState(
         var start = ShadowkeyWorldSceneBuilder.Start(zone, map, prototypes);
         return new ShadowkeyWorldZoneState(states.AsReadOnly(), bounds.AsReadOnly(), start,
             scripts.ArrivalsInto(zone.Key, cancellationToken), exits.AsReadOnly(),
-            level is null ? null : scripts.Spelling(levelKey), notes, effects, billboards);
+            level is null ? null : scripts.Spelling(levelKey), notes, effects, billboards)
+        {
+            InitAmbient = scripts.Ambient(level, zone.Stem, scripts.Spelling(levelKey), cancellationToken)
+        };
     }
 
     /// <summary>The loads trigger <paramref name="trigger" />'s label reaches.</summary>
