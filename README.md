@@ -329,7 +329,7 @@ Columns: **Records**: record views, formatting and scripts; **Dialogue**: conver
 - **J2ME (Travels, China):** 2007-9-10; 2007-9-20 (the JAR or its unpacked folder).
   - Records (◐): 1,261 and 1,307 records; every definition block named
   - Dialogue (◐): One record per conversation; speakers named
-  - Audio (◐): WAV effects play; MIDI music does not
+  - Audio (◐): WAV effects play; MIDI renders via audio decode
   - Video (n/a): Ships no movie files
   - Mesh (n/a): 2D game; no 3D models
   - World (✓): 16 of 17 and all 18 levels drawn
@@ -338,7 +338,7 @@ Columns: **Records**: record views, formatting and scripts; **Dialogue**: conver
 - **PSP (Travels prototypes):** 2007-1-31, 2007-2-1, 2007-1-11, 2006-11-21, 2006-6-9, 2007-4-27 (folder or UMD image).
   - Records (◐): Pack entries, strings, actors, items, conversations and quests
   - Dialogue (◐): Records show lines, choices, quest tasks and rules
-  - Audio (◐): Music plays via FFmpeg; effects, movie sound missing
+  - Audio (◐): Music plays; effects and movie sound via audio decode
   - Video (◐): Four April 2007 Bink movies; video only
   - Mesh (CLI): Zones export to GLB and Blender (scene convert)
   - World (✓): Every zone, 2D and 3D, objects pickable
@@ -347,7 +347,7 @@ Columns: **Records**: record views, formatting and scripts; **Dialogue**: conver
 - Note: The J2ME and PSP rows are The Elder Scrolls Travels: Oblivion, handheld games of their own that share the name (the PSP game was canceled; its prototypes are what exists), not ports of The Elder Scrolls IV.
 - Note: Dialogue steps through choices; since November 16 the Quest picker lists a shared topic under each of its quests (not yet looked at in the app). On Xbox 360 the World cell is Yes since December 2, when its 3D view drew a city's static models in the app; the other Xbox 360 cells are not yet checked in the app. The PC discs' cabinets are read since November 16 (the Knights of the Nine disc's self-extracting installers are not); extracting them is expected to give the Steam tree, not yet tried.
 - Note on The Elder Scrolls Travels: Oblivion (PSP prototypes): Records lists pack entries and text strings in all six prototypes. Five also contain conversations and quests. In the January 31 and April 27, 2007 builds, Records and the command line show conversation lines, choices and stored actions. In April, DyingMan has four states and four choices. A Hero's Delivery shows the quest start message, both tasks and their goals. The app also lists actors and their templates, items, rules, icons and the April journal. Speaker identity, task-text timing and interactive dialogue remain open.
-- Note on The Elder Scrolls Travels: Oblivion (J2ME, China): The 2007-9-10 build recolors some sheets through palette pairs in its atlases; the app applies them to the level art (wall tiles on five levels) and to the frames each atlas cuts, so the ten recolored actor sets show the game's colors as sprite sets in Assets and in sprite render; a sheet PNG on its own still shows its stored colors. Neither build has been looked at in the GUI yet.
+- Note on The Elder Scrolls Travels: Oblivion (J2ME, China): The 2007-9-10 build recolors some sheets through palette pairs in its atlases; the app applies them to the level art (wall tiles on five levels) and to the frames each atlas cuts, so the ten recolored actor sets show the game's colors as sprite sets in Assets and in sprite render; a sheet PNG on its own still shows its stored colors. Explore > Maps showed l01_1 in both builds on December 4, 2026. The September 10 walls were green and the September 20 walls blue-gray. The other levels and the actor sprite palettes still await a GUI look.
 
 ### The Elder Scrolls IV: Oblivion Remastered
 
@@ -474,7 +474,7 @@ Columns: **Records**: record views, formatting and scripts; **Dialogue**: conver
 - **N-Gage:** N-Gage 2004-10-27 (open `system\apps\6r51`).
   - Records (◐): 16,562 records: scripts, strings, menus, entities, products, sounds
   - Dialogue (✗): Menu scripts as records; no flow view
-  - Audio (◐): WAV effects and Ogg music pass through Assets
+  - Audio (◐): Effects and Ogg music in Assets; audio decode writes WAV
   - Video (n/a): Ships no movie files
   - Mesh (◐): Models preview; animation frames stepped by hand
   - World (◐): 21 zones lit, fogged; scripted placements, starts, arrivals
