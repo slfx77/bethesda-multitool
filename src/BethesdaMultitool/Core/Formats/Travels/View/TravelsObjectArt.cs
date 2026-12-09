@@ -107,6 +107,27 @@ internal sealed class TravelsObjectArt
         (0, 0), (10, 38), (62, 38), (112, 38), (10, 44), (44, 44), (79, 44), (112, 44), (146, 44)
     ];
 
+    private static readonly TravelsObjectPart StormholdWardenHead = new(StormholdPictures[29]!, 2, 3, 60, 10, false, false);
+
+    /// <summary>Returns the portrait count supplied by the Stormhold character layout for this sheet.</summary>
+    internal static int StormholdPortraitCount(string fileName)
+    {
+        if (string.Equals(fileName, StormholdWardenHead.Picture, StringComparison.OrdinalIgnoreCase))
+        {
+            return StormholdWardenHead.FrameCount;
+        }
+
+        foreach (var layout in StormholdNear)
+        {
+            if (layout.Head >= 0 && string.Equals(fileName, StormholdPictures[layout.Head], StringComparison.OrdinalIgnoreCase))
+            {
+                return layout.HeadFrames;
+            }
+        }
+
+        return 1;
+    }
+
     // S6-slots-dawnstar 6.3: the near rows; 0 types 1-5, 1 types 6-10, 2 types 26-40, 3 types 11-25. Each part is the
     // body point plus the stored offset, written here as its resulting point; parts in the order A, B, C.
     private static readonly ImmutableArray<NearLayout> DawnstarNear =
@@ -322,7 +343,7 @@ internal sealed class TravelsObjectArt
             [
                 new TravelsObjectPart(body, 0, 1, 15, 32, false, false),
                 new TravelsObjectPart(body, 0, 1, 15, 32, true, true),
-                new TravelsObjectPart(StormholdPictures[29]!, 2, 3, 60, 10, false, false)
+                StormholdWardenHead
             ];
         }
 

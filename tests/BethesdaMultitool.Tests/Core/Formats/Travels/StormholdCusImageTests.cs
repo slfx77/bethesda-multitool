@@ -1,5 +1,6 @@
 using System.Buffers.Binary;
 using BethesdaMultitool.Core.Formats.Travels.Stormhold;
+using BethesdaMultitool.Core.Media.Sprite;
 using Xunit;
 
 namespace BethesdaMultitool.Tests.Core.Formats.Travels;
@@ -311,6 +312,28 @@ public sealed class StormholdCusImageTests
 
         Assert.Equal(2, frame.Width);
         Assert.Equal(new byte[] { 0, 1, 2, 3 }, frame.Indices);
+    }
+
+    [Theory]
+    [InlineData("trainer_male_heads.cus", 4)]
+    [InlineData("trainerfemheads.cus", 4)]
+    [InlineData("WARDENHEADS4BIT.CUS", 3)]
+    [InlineData("other.cus", 1)]
+    public void SpritePreviewUsesTheCharacterLayoutForPortraitFrames(string name, int count)
+    {
+        var bytes = BuildCus(8, 1, 0, 0,
+            [0x0000, 0x0111, 0x0222, 0x0333, 0x0444, 0x0555, 0x0666, 0x0777], [0, 1, 2, 3, 4, 5, 6, 7]);
+        var decoded = SpriteRenderPipeline.DecodeBytes(bytes, name, _ => null);
+
+        Assert.Null(decoded.Animation);
+        Assert.Equal(count, decoded.Frames.Count);
+        var frameWidth = 8 / count;
+        for (var index = 0; index < count; index++)
+        {
+            var frame = decoded.Frames[index].Texture;
+            Assert.Equal((frameWidth, 1), (frame.Width, frame.Height));
+            Assert.Equal(index * frameWidth * 17, frame.Pixels[0]);
+        }
     }
 
     /// <summary>
