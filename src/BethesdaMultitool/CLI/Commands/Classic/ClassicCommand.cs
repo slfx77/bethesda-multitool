@@ -3295,6 +3295,11 @@ public static class ClassicCommand
                             break;
                         }
                     }
+
+                    if ((limit <= 0 || printed < limit) && install.TryReadAllBytes("start.txt") is { } bootText)
+                    {
+                        PrintOblivionMobileBootText(bootText, filter, limit, ref printed);
+                    }
                 }
 
                 break;
@@ -3394,7 +3399,11 @@ public static class ClassicCommand
     private static bool TryPrintFile(string input, string? filter, int limit, ref int printed)
     {
         var name = Path.GetFileName(input);
-        if (OblivionMobileLang.IsTableFileName(name))
+        if (name.Equals("start.txt", StringComparison.OrdinalIgnoreCase))
+        {
+            PrintOblivionMobileBootText(File.ReadAllBytes(input), filter, limit, ref printed);
+        }
+        else if (OblivionMobileLang.IsTableFileName(name))
         {
             var bytes = File.ReadAllBytes(input);
             OblivionMobileLang table;
@@ -4098,6 +4107,24 @@ public static class ClassicCommand
             }
 
             printed++;
+        }
+    }
+
+    /// <summary>Prints each matching boot prompt with its zero-based position in start.txt.</summary>
+    private static void PrintOblivionMobileBootText(byte[] bytes, string? filter, int limit, ref int printed)
+    {
+        const string name = "start.txt";
+        var strings = OblivionMobileLang.ParseStartText(bytes, name);
+        for (var index = 0; index < strings.Count && (limit <= 0 || printed < limit); index++)
+        {
+            var key = $"BOOT_{index:D2}";
+            var text = strings[index];
+            if (Matches(name, filter) || Matches(key, filter) || Matches(text, filter))
+            {
+                AnsiConsole.MarkupLine("[grey]{0}[/] [cyan]{1}[/]  {2}", name, key,
+                    Markup.Escape(OblivionPspStringDatabase.Escape(text)));
+                printed++;
+            }
         }
     }
 
