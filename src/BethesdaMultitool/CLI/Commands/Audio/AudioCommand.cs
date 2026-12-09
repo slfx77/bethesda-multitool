@@ -851,9 +851,10 @@ public static class AudioCommand
     }
 
     private static bool IsWaveOutput(byte[] bytes) =>
-        RiffWaveFile.IsRiffWave(bytes) || OggVorbisAudio.HasOggHeader(bytes) || BinkFile.IsBink(bytes);
+        RiffWaveFile.IsRiffWave(bytes) || XwmaFile.HasSignature(bytes) || OggVorbisAudio.HasOggHeader(bytes) ||
+        BinkFile.IsBink(bytes);
 
-    /// <summary>Writes supported RIFF and Vorbis streams to WAV, decoding compressed audio to PCM.</summary>
+    /// <summary>Writes supported RIFF, XWMA and Vorbis streams to WAV, decoding compressed audio to PCM.</summary>
     private static async Task WriteWaveAsync(byte[] bytes, string input, string name, string outputDir,
         Func<byte[], CancellationToken, Task<byte[]>> decodeAtrac3, CancellationToken cancellationToken,
         bool quiet = false, string? archiveMember = null)
@@ -861,10 +862,11 @@ public static class AudioCommand
         var isXma = XmaWaveInput.TryRead(bytes, out _);
         var isOgg = OggVorbisAudio.HasOggHeader(bytes);
         var isBink = BinkFile.IsBink(bytes);
-        if (isOgg || isBink || isXma || Atrac3Wave.IsAtrac3(bytes))
+        var isXwma = XwmaFile.HasSignature(bytes);
+        if (isOgg || isBink || isXma || isXwma || Atrac3Wave.IsAtrac3(bytes))
         {
             // Sound archives repeat basenames across speakers and effects. Preserve the member folders in batch exports.
-            var path = (isOgg || isBink || isXma) && archiveMember is not null
+            var path = (isOgg || isBink || isXma || isXwma) && archiveMember is not null
                 ? AssetExportService.ResolveDestination(Path.GetFullPath(outputDir),
                     Path.ChangeExtension(archiveMember.Replace('\\', '/'), ".wav"))
                 : Path.Combine(outputDir, OutputStem(name) + ".wav");
@@ -874,6 +876,7 @@ public static class AudioCommand
             {
                 (true, _) => (await OggVorbisAudio.DecodeAsync(bytes, cancellationToken), "Ogg Vorbis"),
                 (_, true) => (await XmaWavConverter.DecodePcmAsync(bytes, cancellationToken), "XMA"),
+                _ when isXwma => (await XwmaFile.DecodeAsync(bytes, cancellationToken), "XWMA"),
                 _ when isBink => (await BinkSoundtrack.DecodeAsync(bytes, name, cancellationToken), "Bink audio"),
                 _ => (await decodeAtrac3(bytes, cancellationToken), "ATRAC3")
             };
@@ -1848,6 +1851,19 @@ public static class AudioCommand
         if (RiffWaveFile.IsXboxAdpcm(bytes))
         {
             ShowXboxAdpcm(XboxAdpcmWave.Read(bytes, name));
+            return;
+        }
+
+        if (XwmaFile.HasSignature(bytes))
+        {
+            var (channels, rate, decodedBytes) = XwmaFile.ReadLayout(bytes);
+            AnsiConsole.MarkupLine("[bold]{0}[/]: XWMA, {1} Hz, {2} ch", Markup.Escape(name), rate, channels);
+            if (decodedBytes is { } length)
+            {
+                var frames = length / (channels * 2);
+                AnsiConsole.MarkupLine("  {0} decoded frames, {1:F3} seconds", frames, (double)frames / rate);
+            }
+
             return;
         }
 
