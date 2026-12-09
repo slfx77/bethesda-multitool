@@ -389,7 +389,7 @@ Columns: **Records**: record views, formatting and scripts; **Dialogue**: conver
   - Mesh (◐): NIFs in Model Tools; Assets not yet tried
   - World (◐): Full world; no NPCs drawn
   - NPC construction (◐): Actors posed and dressed; checked in the app
-  - Saves (◐): Save header, character and plugins read (tests)
+  - Saves (◐): Saves open in Explore and the CLI: header, character, plugins
 - **Xbox 360:** Xbox 360 2011-9-27 (open the extracted `Data` folder).
   - Records (✓): Split INFO merged; Skyrim's views, log text seen
   - Dialogue (◐): Split responses merged (code); speaker lines not yet seen
@@ -423,7 +423,7 @@ Columns: **Records**: record views, formatting and scripts; **Dialogue**: conver
   - Mesh (◐): Model Tools; no hkx in Assets
   - World (◐): Renderer draws the world; not yet opened
   - NPC construction (◐): Two still portraits from the command line
-  - Saves (◐): Header, character, plugins; LZ4 body read (tests)
+  - Saves (◐): Saves open in Explore and the CLI: header, character, plugins
 - **Xbox One:** Released 2016-10-28; Anniversary Edition 2021-11-11. Unsupported.
 - **PS4:** Released 2016-10-28; Skyrim VR (PS VR) 2017-11-17; Anniversary Edition 2021-11-11. Unsupported.
 - **Nintendo Switch:** Released 2017-11-17; Anniversary Edition 2022-9-29. Unsupported.
@@ -684,7 +684,7 @@ Columns: **Records**: record views, formatting and scripts; **Dialogue**: conver
   - Mesh (◐): Model Tools (BA2); Assets previews untested; no Havok
   - World (◐): World draws; gaps in materials, collision, speed
   - NPC construction (✗): Bind-pose actors in code; not looked at
-  - Saves (◐): Save header, character and plugins read (tests)
+  - Saves (◐): Saves open in Explore and the CLI: header, character, plugins
 - **Xbox One:** Released 2015-11-10; Anniversary Edition 2025-11-10. Unsupported.
 - **PS4:** Released 2015-11-10; Anniversary Edition 2025-11-10. Unsupported.
 - **Xbox Series X|S:** Next-generation update, released 2024-4-25; Anniversary Edition 2025-11-10. Unsupported.
