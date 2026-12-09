@@ -1,7 +1,9 @@
 using System.Numerics;
+using System.Runtime.InteropServices;
 using System.Text;
 using BCnEncoder.Decoder;
 using BCnEncoder.Shared;
+using Slfx77.Multitool.Media.Images;
 
 namespace BethesdaMultitool.Core.Formats.Dds;
 
@@ -703,30 +705,21 @@ internal static class DdsTextureDecoder
 
     private static byte[]? DecodeDxt3Level(byte[] data, int offset, int width, int height)
     {
-        var requiredSize = offset + GetCompressedLevelSize(width, height, 16);
-        if (data.Length < requiredSize)
+        var length = S3tcDecoder.GetEncodedLength(width, height, S3tcFormat.Bc2);
+        if (length > data.Length - (long)offset)
         {
             return null;
         }
 
-        var blocksWide = (width + 3) / 4;
-        var blocksHigh = (height + 3) / 4;
-        var pixels = new byte[width * height * 4];
-        var pos = offset;
-
-        for (var by = 0; by < blocksHigh; by++)
+        var decoded = S3tcDecoder.Decode(data.AsSpan(offset, (int)length), width, height, S3tcFormat.Bc2);
+        // The shared decoder owns this mip's pixels. Give the whole array to the texture when possible.
+        if (MemoryMarshal.TryGetArray(decoded.Pixels, out var pixels) &&
+            pixels.Array is { } array && pixels.Offset == 0 && pixels.Count == array.Length)
         {
-            for (var bx = 0; bx < blocksWide; bx++)
-            {
-                // Explicit alpha block (8 bytes): 4 bits per texel, 16 texels
-                DecodeDxt3AlphaBlock(data, pos, pixels, bx * 4, by * 4, width, height);
-                // Color block (8 bytes) — always 4-color mode for DXT3
-                DecodeDxt1Block(data, pos + 8, pixels, bx * 4, by * 4, width, height, true);
-                pos += 16;
-            }
+            return array;
         }
 
-        return pixels;
+        return decoded.Pixels.ToArray();
     }
 
     private static byte[]? DecodeDxt5Level(byte[] data, int offset, int width, int height)
@@ -833,33 +826,6 @@ internal static class DdsTextureDecoder
                 {
                     pixels[pIdx + 3] = a[idx];
                 }
-            }
-        }
-    }
-
-    private static void DecodeDxt3AlphaBlock(byte[] data, int pos, byte[] pixels,
-        int blockX, int blockY, int width, int height)
-    {
-        // DXT3: 4 bits per texel explicit alpha, 8 bytes = 16 texels (4x4)
-        // Stored as 16 4-bit values packed LE: each byte holds 2 texels (low nibble first)
-        for (var py = 0; py < 4; py++)
-        {
-            var pixelY = blockY + py;
-            if (pixelY >= height) break;
-
-            // Each row is 2 bytes (4 texels × 4 bits = 16 bits)
-            var rowWord = (ushort)(data[pos + py * 2] | (data[pos + py * 2 + 1] << 8));
-
-            for (var px = 0; px < 4; px++)
-            {
-                var pixelX = blockX + px;
-                if (pixelX >= width) break;
-
-                var alpha4 = (rowWord >> (px * 4)) & 0xF;
-                var alpha8 = (byte)(alpha4 | (alpha4 << 4)); // Expand 4-bit to 8-bit
-
-                var pIdx = (pixelY * width + pixelX) * 4;
-                pixels[pIdx + 3] = alpha8;
             }
         }
     }

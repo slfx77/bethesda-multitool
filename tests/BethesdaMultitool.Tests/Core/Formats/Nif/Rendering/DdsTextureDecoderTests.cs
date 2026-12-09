@@ -35,6 +35,27 @@ public sealed class DdsTextureDecoderTests
     }
 
     [Fact]
+    public void PartialDxt3BlockKeepsFourSelectorColumnsPerEncodedRow()
+    {
+        var data = CreateCompressedDds(2, 2, "DXT3", 1, 16);
+        var block = data.AsSpan(128, 16);
+        block.Clear();
+        block[..8].Fill(0xFF);
+        BinaryPrimitives.WriteUInt16LittleEndian(block[8..], 0xF800);
+        BinaryPrimitives.WriteUInt16LittleEndian(block[10..], 0x07E0);
+        block[13] = 0x55; // Every stored column of the second row selects green.
+
+        var texture = DdsTextureDecoder.Decode(data);
+        Assert.NotNull(texture);
+
+        Assert.Equal(new byte[]
+        {
+            255, 0, 0, 255, 255, 0, 0, 255,
+            0, 255, 0, 255, 0, 255, 0, 255
+        }, texture.Pixels);
+    }
+
+    [Fact]
     public void FromBaseLevel_GeneratesDownsampledMipChain()
     {
         var pixels = new byte[]
