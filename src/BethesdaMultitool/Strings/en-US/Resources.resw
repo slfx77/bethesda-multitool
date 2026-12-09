@@ -2307,6 +2307,7 @@ Type: {2}
   <data name="Cli_DdxBatch_ArchiveTwinKept" xml:space="preserve"><value>Kept {0} and {1} as the archive holds them: the PS3 .ddx is not converted, because the archive has its own .dds of that name.</value></data>
   <data name="BsaExtractor_ArchiveTwinKept" xml:space="preserve"><value>Kept {0} and {1} as the archive holds them: the PS3 .ddx is not converted, because the archive has its own .dds of that name.</value></data>
   <data name="AssetGallery_AtlasSheetMissing" xml:space="preserve"><value>No preview: this atlas names the sheet {0}, which is not in this source.</value></data>
+  <data name="AssetPreview_PspDictionaryRaster" xml:space="preserve"><value>{0} ({1:N0} × {2:N0} pixels, raster index {3:N0}, total {4:N0})</value></data>
   <data name="AssetGallery_PspDictionaryOverBound" xml:space="preserve"><value>No preview: the member is larger than the dictionary bound of {0:N0} bytes.</value></data>
   <data name="AssetGallery_PspDictionaryUnread" xml:space="preserve"><value>No preview: this texture dictionary does not read ({0}).</value></data>
   <data name="AssetGallery_PspDictionaryEmpty" xml:space="preserve"><value>No preview: this texture dictionary holds no raster.</value></data>
