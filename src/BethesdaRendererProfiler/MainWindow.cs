@@ -1671,7 +1671,7 @@ internal sealed partial class MainWindow : Window, IDisposable, IAsyncDisposable
             _worldView.Profiler_SetCameraFov(_profileEndCaptureFovDegrees);
             var capturePose = _worldView.Profiler_CameraPose;
 
-            var readback = _worldView.Profiler_ReadBackNextPresentedFrameAsync();
+            var readback = _worldView.Profiler_ReadBackNextPresentedFrameAsync(_options.ProfileEndBackBufferClockSeconds);
             _profileEndReadbackTask = readback;
             var finished = await Task.WhenAny(readback, Task.Delay(ProfileEndBackBufferTimeout, _shutdownCancellation.Token));
             if (!ReferenceEquals(finished, readback))
@@ -1720,7 +1720,7 @@ internal sealed partial class MainWindow : Window, IDisposable, IAsyncDisposable
             fields["frame"] = frame.FrameNumber;
             fields["fenceValue"] = frame.FenceValue;
             fields["scoringEndFrame"] = scoringEndFrame;
-            fields["animationClockPinned"] = false;
+            fields["animationClockPinned"] = _options.ProfileEndBackBufferClockSeconds is not null;
             fields["cameraFovDegrees"] = _profileEndCaptureFovDegrees;
             fields["durationSeconds"] = _options.DurationSeconds;
             fields["worldspace"] = _worldView.Profiler_SelectedWorldspaceEditorId;

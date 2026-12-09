@@ -5,7 +5,8 @@ namespace BethesdaMultitool.Tests.Profiler;
 
 /// <summary>
 ///     The --profile-end-backbuffer contract: a live-profile epilogue with the same scored-state requirements as
-///     --profile-end-capture except the animation pin, since the frame read back runs the live clocks.
+///     --profile-end-capture except the animation pin, since the frame read back runs the live clocks unless
+///     --profile-end-backbuffer-clock pins them (renderer design v3, R0 instrument 5).
 /// </summary>
 public sealed class ProfileEndBackBufferOptionsTests
 {
@@ -13,6 +14,7 @@ public sealed class ProfileEndBackBufferOptionsTests
     public void Usage_DocumentsTheBackBufferEpilogue()
     {
         Assert.Contains("--profile-end-backbuffer", RendererProfilerOptions.Usage, StringComparison.Ordinal);
+        Assert.Contains("--profile-end-backbuffer-clock <s>", RendererProfilerOptions.Usage, StringComparison.Ordinal);
     }
 
     [Fact]
@@ -23,6 +25,7 @@ public sealed class ProfileEndBackBufferOptionsTests
             Assert.True(RendererProfilerOptions.TryParse(["--input", input], out var options, out var error));
             Assert.Null(error);
             Assert.Null(options.ProfileEndBackBufferPath);
+            Assert.Null(options.ProfileEndBackBufferClockSeconds);
         });
     }
 
@@ -46,6 +49,71 @@ public sealed class ProfileEndBackBufferOptionsTests
             Assert.Equal(Path.GetFullPath(path), options.ProfileEndBackBufferPath);
             Assert.Null(options.ProfileEndCapturePath);
             Assert.Null(options.CaptureAnimationTimeSeconds);
+            Assert.Null(options.ProfileEndBackBufferClockSeconds);
+        });
+    }
+
+    [Fact]
+    public void TryParse_PinsTheReadBackFramesClock()
+    {
+        WithInput(input =>
+        {
+            Assert.True(RendererProfilerOptions.TryParse(
+                [
+                    "--input", input,
+                    "--duration-seconds", "30",
+                    "--profile-settle-timeout-seconds", "120",
+                    "--profile-end-backbuffer", "profile-backbuffer.png",
+                    "--profile-end-backbuffer-clock", "12.5"
+                ],
+                out var options,
+                out var error));
+
+            Assert.Null(error);
+            Assert.Equal(12.5f, options.ProfileEndBackBufferClockSeconds);
+            Assert.Null(options.CaptureAnimationTimeSeconds);
+        });
+    }
+
+    [Fact]
+    public void TryParse_RejectsTheClockWithoutTheBackBuffer()
+    {
+        WithInput(input =>
+        {
+            Assert.False(RendererProfilerOptions.TryParse(
+                [
+                    "--input", input,
+                    "--duration-seconds", "30",
+                    "--profile-settle-timeout-seconds", "120",
+                    "--profile-end-backbuffer-clock", "0"
+                ],
+                out _,
+                out var error));
+
+            Assert.Equal("--profile-end-backbuffer-clock requires --profile-end-backbuffer.", error);
+        });
+    }
+
+    [Theory]
+    [InlineData("-1")]
+    [InlineData("NaN")]
+    [InlineData("Infinity")]
+    public void TryParse_RejectsAClockThatIsNotAFiniteNonNegativeTime(string seconds)
+    {
+        WithInput(input =>
+        {
+            Assert.False(RendererProfilerOptions.TryParse(
+                [
+                    "--input", input,
+                    "--duration-seconds", "30",
+                    "--profile-settle-timeout-seconds", "120",
+                    "--profile-end-backbuffer", "profile-backbuffer.png",
+                    "--profile-end-backbuffer-clock", seconds
+                ],
+                out _,
+                out var error));
+
+            Assert.Equal("--profile-end-backbuffer-clock must be a finite non-negative number.", error);
         });
     }
 

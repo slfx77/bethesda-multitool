@@ -42,6 +42,11 @@ namespace BethesdaMultitool;
 /// <param name="GameHour">The time-of-day slider's hour.</param>
 /// <param name="WindStrength">The manual wind override; null follows the weather.</param>
 /// <param name="WindClockSeconds">The SpeedTree wind clock, advanced by <c>OnRendering</c> before the body.</param>
+/// <param name="PinnedAnimationSeconds">
+///     The profiler's pinned animation clock for the frame it reads back (--profile-end-backbuffer-clock): the
+///     reference animation and wind, the sky and clouds and the water are drawn at this time instead of the live
+///     clocks, as a pinned capture draws them. Null on every other frame.
+/// </param>
 /// <param name="HiddenCategories">
 ///     The view's hidden placed-object categories: the control's live set, which the body does not change.
 /// </param>
@@ -81,6 +86,7 @@ internal readonly record struct LiveFrameInputs(
     float GameHour,
     float? WindStrength,
     float WindClockSeconds,
+    float? PinnedAnimationSeconds,
     IReadOnlyCollection<PlacedObjectCategory> HiddenCategories,
     float CompositionScaleX,
     float CompositionScaleY,
