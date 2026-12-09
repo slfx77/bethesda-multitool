@@ -33,6 +33,14 @@ internal sealed class PluginLoadOrder
     public IReadOnlyList<string> MissingMasters { get; }
 
     internal static PluginLoadOrder Open(IReadOnlyList<string> paths, bool allowMissingMasters = false)
+        => OpenForInspection(paths, allowMissingMasters, forActorDetails: false);
+
+    /// <summary>Opens full plugins for actor inspection with the game's selected physical records.</summary>
+    internal static PluginLoadOrder OpenForActorDetails(IReadOnlyList<string> paths, bool allowMissingMasters)
+        => OpenForInspection(paths, allowMissingMasters, forActorDetails: true);
+
+    private static PluginLoadOrder OpenForInspection(IReadOnlyList<string> paths, bool allowMissingMasters,
+        bool forActorDetails)
     {
         var order = Create(paths, allowMissingMasters, ReadMasters);
         var games = paths.Select(path => GameDetector.DetectFromFile(path).Game).Distinct().ToList();
@@ -40,11 +48,14 @@ internal sealed class PluginLoadOrder
         {
             throw new ArgumentException("Explicit load order cannot mix plugins from different games.");
         }
-        if (games[0] is not (BethesdaGame.Fallout3 or BethesdaGame.FalloutNewVegas))
+        if (games[0] is BethesdaGame.Fallout3 or BethesdaGame.FalloutNewVegas ||
+            forActorDetails && games[0] is (BethesdaGame.Oblivion or BethesdaGame.Skyrim))
         {
-            throw new NotSupportedException("Explicit load-order inspection currently supports Fallout 3 and New Vegas full plugins.");
+            return order;
         }
-        return order;
+        throw new NotSupportedException(forActorDetails
+            ? "Actor load-order inspection supports Oblivion, Fallout 3, New Vegas and Skyrim full plugins."
+            : "Explicit load-order inspection currently supports Fallout 3 and New Vegas full plugins.");
     }
 
     internal static PluginLoadOrder Create(IReadOnlyList<string> paths, bool allowMissingMasters,
