@@ -13,6 +13,7 @@ internal static class ClassicSaveReport
             BethesdaGame.Fallout1 => "Fallout",
             BethesdaGame.Fallout2 => "Fallout 2",
             BethesdaGame.FalloutTactics => "Fallout Tactics",
+            BethesdaGame.Fallout4 => "Fallout 4",
             _ => save.Game.ToString()
         };
         var text = new StringBuilder().AppendLine(title).AppendLine(save.SourcePath);
