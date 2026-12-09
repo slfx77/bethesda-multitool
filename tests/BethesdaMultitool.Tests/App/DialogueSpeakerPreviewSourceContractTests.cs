@@ -156,17 +156,21 @@ public sealed class DialogueSpeakerPreviewSourceContractTests
     }
 
     /// <summary>
-    ///     Fallout 3 and New Vegas build the speaker's actor source (asset sources and the Actors tab's service) once
-    ///     per selected load order, from the row's selection, beside the voice-file search and the audio read, and
-    ///     every response of that selection borrows it. Retiring it cancels the build and waits for every borrower
+    ///     Fallout 3, New Vegas and original Skyrim build the speaker's actor source (asset sources, the appearance
+    ///     resolver and the Actors tab's service) once per selected load order, from the row's selection, beside the
+    ///     voice-file search and the audio read, and every row and response of that selection reuses it: Skyrim's
+    ///     speaker list and voice check read its resolver. Retiring it cancels the build and waits for every borrower
     ///     before the service is disposed. Near misses: the service built inside the preparation after the audio is
-    ///     open, as it was for every response; disposal while a preparation still composes with it.
+    ///     open, as it was for every response; Skyrim's resolver built again for every row; disposal while a
+    ///     preparation still composes with it.
     /// </summary>
     [Fact]
-    public void FalloutsActorSourceIsBuiltOncePerSelection()
+    public void SpeakerActorSourceIsBuiltOncePerSelection()
     {
         var speech = SourceContract.ReadAppSource("DialogueAudioControl.Speech.cs");
         Assert.DoesNotContain("CreateFromSelectedViewAsync", speech, StringComparison.Ordinal);
+        Assert.DoesNotContain("NpcAppearanceResolver.Build(", speech, StringComparison.Ordinal);
+        Assert.DoesNotContain("NpcBrowserService.TryCreateFromResolver(", speech, StringComparison.Ordinal);
         Assert.Contains("private readonly DialogueSpeakerActorSource _actorSource = new();", speech,
             StringComparison.Ordinal);
         var context = SourceContract.Extract(speech, "private void SetSpeechContext(",
@@ -174,10 +178,18 @@ public sealed class DialogueSpeakerPreviewSourceContractTests
         SourceContract.AssertOrderIgnoringWhitespace(context, "ReserveSpeechPicture();",
             "selection is { Records.Game: BethesdaGame.Fallout3 or BethesdaGame.FalloutNewVegas }",
             "_actorSource.Request(source, selection, plugin, dataDirectory, TrackSourceWorkAsync, _lifetime.Token);");
+        SourceContract.AssertOrderIgnoringWhitespace(context, "ReserveSpeechPicture();",
+            "if (selection is { Records.Game: BethesdaGame.Skyrim })",
+            "_actorSource.ResolverFor(snapshot, selection, skyrimPlugin, dataDirectory, TrackSourceWorkAsync, _lifetime.Token);",
+            "_speechResolver = resolverTask;", "PublishSkyrimSpeakersAsync(resolverTask,");
+        Assert.Contains("await resolverTask.WaitAsync(request.Token);", SourceContract.Extract(speech,
+            "private async Task PublishSkyrimSpeakersAsync(", "private void Speaker_Changed("), StringComparison.Ordinal);
         var prepare = SourceContract.Extract(speech, "private async Task PrepareSpeechAsync(",
             "private async Task PrepareOblivionSpeakerAsync(");
-        SourceContract.AssertOrder(prepare, "borrowed = await _actorSource.BorrowAsync(",
+        SourceContract.AssertOrder(prepare, "await resolverTask.WaitAsync(token)",
+            "ActorSpeechScenePreparation.ValidateOriginalSkyrimVoice(", "borrowed = await _actorSource.BorrowAsync(",
             "DialogueActorPreview.Prepare(actors,", "borrowed?.Dispose();", "finally", "borrowed?.Dispose();");
+        Assert.DoesNotContain("_speechRetirements.Add(", prepare, StringComparison.Ordinal);
 
         var source = SourceContract.ReadAppSource("DialogueSpeakerActorSource.cs");
         Assert.Contains("internal sealed class DialogueSpeakerActorSource", source, StringComparison.Ordinal);
@@ -185,7 +197,17 @@ public sealed class DialogueSpeakerPreviewSourceContractTests
         var build = SourceContract.Extract(source, "private static async Task<(BsaDiscoveryResult Assets",
             "private static async Task ObserveAsync(");
         SourceContract.AssertOrder(build, "build.Snapshot.AcquireLease()", "AssetSourceDiscovery.Discover(",
-            "includeLooseFiles: true", "NpcBrowserWorkflowService.CreateFromSelectedViewAsync(build.Selection");
+            "includeLooseFiles: true", "await build.Resolver.WaitAsync(token);",
+            "NpcBrowserService.TryCreateFromResolver(resolver, build.PrimaryPath",
+            "selectedSources: build.Selection");
+        // The Actors tab's own steps (NpcBrowserWorkflowService.CreateFromSelectedViewAsync), the resolver kept.
+        var resolve = SourceContract.Extract(source, "private static async Task<NpcAppearanceResolver> ResolveAsync(",
+            "private static async Task<(BsaDiscoveryResult Assets");
+        SourceContract.AssertOrder(resolve, "build.Snapshot.AcquireLease()",
+            "NpcAppearanceResolver.Build(build.Selection.Order, build.Selection.Index, token)");
+        var request = SourceContract.Extract(source, "internal void Request(", "internal Task<NpcAppearanceResolver> ResolverFor(");
+        SourceContract.AssertOrder(request, "!current.Failed", "Retire(track);", "build.Resolver = ResolveAsync(build);",
+            "build.Work = BuildAsync(build);", "ObserveAsync(build.Resolver)", "ObserveAsync(build.Work)");
         var retire = SourceContract.Extract(source, "private async Task RetireAsync(Build build)",
             "private sealed class Build");
         SourceContract.AssertOrder(retire, "await build.Cancellation.CancelAsync();",
