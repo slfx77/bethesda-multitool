@@ -394,12 +394,19 @@ internal static class OblivionMobileRecordSource
     }
 
     private static List<(string Name, int Size, OblivionMobileScript Script)> ReadScripts(
-        IGameFileSystem install, Dictionary<string, string> assets, CancellationToken cancellationToken)
+        IGameFileSystem install, Dictionary<string, string> assets, CancellationToken cancellationToken, long? maximumBytes = null)
     {
         var scripts = new List<(string, int, OblivionMobileScript)>();
-        foreach (var (name, bytes) in ReadFamily(install, assets, ".scr", cancellationToken))
+        foreach (var (name, bytes) in ReadFamily(install, assets, ".scr", cancellationToken, maximumBytes))
         {
-            scripts.Add((name, bytes.Length, OblivionMobileScript.Parse(bytes, name)));
+            try
+            {
+                scripts.Add((name, bytes.Length, OblivionMobileScript.Parse(bytes, name)));
+            }
+            catch (InvalidDataException) when (maximumBytes.HasValue)
+            {
+                // A damaged sibling cannot supply context for the preview of another selected file.
+            }
         }
 
         return scripts;
@@ -418,17 +425,17 @@ internal static class OblivionMobileRecordSource
     }
 
     private static List<OblivionMobileLang> ReadLangTables(
-        IGameFileSystem install, Dictionary<string, string> assets, CancellationToken cancellationToken)
+        IGameFileSystem install, Dictionary<string, string> assets, CancellationToken cancellationToken, long? maximumBytes = null)
     {
-        var tables = ReadNumberedLangTables(install, assets, ".txt", false, cancellationToken);
+        var tables = ReadNumberedLangTables(install, assets, ".txt", false, cancellationToken, maximumBytes);
         if (tables.Count == 0)
         {
-            tables = ReadNumberedLangTables(install, assets, ".dat", true, cancellationToken);
+            tables = ReadNumberedLangTables(install, assets, ".dat", true, cancellationToken, maximumBytes);
         }
 
         if (tables.Count == 0
             && assets.TryGetValue(OblivionMobileLang.SingleTableFileName, out var path)
-            && install.TryReadAllBytes(path) is { } bytes)
+            && ReadFile(install, path, maximumBytes) is { } bytes)
         {
             tables.Add(OblivionMobileLang.ParseBinary(bytes, FileNameOf(path)));
         }
@@ -443,7 +450,7 @@ internal static class OblivionMobileRecordSource
     /// </summary>
     private static List<OblivionMobileLang> ReadNumberedLangTables(
         IGameFileSystem install, Dictionary<string, string> assets, string extension, bool binary,
-        CancellationToken cancellationToken)
+        CancellationToken cancellationToken, long? maximumBytes = null)
     {
         var tables = new List<OblivionMobileLang>();
         foreach (var (name, path) in assets.OrderBy(entry => entry.Key, StringComparer.OrdinalIgnoreCase))
@@ -451,7 +458,7 @@ internal static class OblivionMobileRecordSource
             cancellationToken.ThrowIfCancellationRequested();
             if (name.StartsWith("lang_", StringComparison.OrdinalIgnoreCase) &&
                 name.EndsWith(extension, StringComparison.OrdinalIgnoreCase) && OblivionMobileLang.IsTableFileName(name) &&
-                install.TryReadAllBytes(path) is { } bytes)
+                ReadFile(install, path, maximumBytes) is { } bytes)
             {
                 tables.Add(binary ? OblivionMobileLang.ParseBinary(bytes, name) : OblivionMobileLang.Parse(bytes, name));
             }
@@ -460,17 +467,20 @@ internal static class OblivionMobileRecordSource
         return [.. tables.OrderBy(t => t.Index)];
     }
 
+    private static byte[]? ReadFile(IGameFileSystem install, string path, long? maximumBytes) =>
+        maximumBytes is { } limit ? install.TryReadAllBytesBounded(path, limit)?.Data : install.TryReadAllBytes(path);
+
     /// <summary>Reads every asset whose bare name ends in <paramref name="extension" />, name-ordered.</summary>
     private static IEnumerable<(string Name, byte[] Bytes)> ReadFamily(
         IGameFileSystem install, Dictionary<string, string> assets, string extension,
-        CancellationToken cancellationToken)
+        CancellationToken cancellationToken, long? maximumBytes = null)
     {
         foreach (var name in assets.Keys
                      .Where(n => n.EndsWith(extension, StringComparison.OrdinalIgnoreCase))
                      .OrderBy(n => n, StringComparer.OrdinalIgnoreCase))
         {
             cancellationToken.ThrowIfCancellationRequested();
-            if (install.TryReadAllBytes(assets[name]) is { } bytes)
+            if (ReadFile(install, assets[name], maximumBytes) is { } bytes)
             {
                 yield return (name, bytes);
             }
@@ -760,10 +770,53 @@ internal static class OblivionMobileRecordSource
         return size;
     }
 
-    private static IEnumerable<GenericEsmRecord> BuildScriptRecords(
-        List<(string Name, int Size, OblivionMobileScript Script)> scripts,
-        List<OblivionMobileLang> langs,
-        int maximumScriptLinesCharacters)
+    /// <summary>Lists the selected script with its own directory's text overlays, templates and conversations.</summary>
+    internal static string? TryReadScriptListing(IGameFileSystem install, string virtualPath, CancellationToken cancellationToken)
+    {
+        ArgumentNullException.ThrowIfNull(install);
+        ArgumentException.ThrowIfNullOrWhiteSpace(virtualPath);
+        cancellationToken.ThrowIfCancellationRequested();
+        var path = VfsPath.Normalize(virtualPath);
+        var name = FileNameOf(path);
+        var directory = path[..^name.Length];
+        var assets = new Dictionary<string, string>(StringComparer.OrdinalIgnoreCase);
+        foreach (var entry in install.EnumerateFiles(directory))
+        {
+            cancellationToken.ThrowIfCancellationRequested();
+            var candidate = VfsPath.Normalize(entry.Path);
+            var leaf = FileNameOf(candidate);
+            if (candidate.Length == directory.Length + leaf.Length &&
+                (leaf.EndsWith(".scr", StringComparison.OrdinalIgnoreCase) ||
+                 leaf.StartsWith("lang_", StringComparison.OrdinalIgnoreCase) ||
+                 leaf.Equals(OblivionMobileLang.SingleTableFileName, StringComparison.OrdinalIgnoreCase)))
+            {
+                assets.TryAdd(leaf, entry.Path);
+            }
+        }
+
+        var scripts = ReadScripts(install, assets, cancellationToken, OblivionMobileScriptListing.MaximumScriptBytes);
+        var selected = scripts.FindIndex(s => s.Name.Equals(name, StringComparison.OrdinalIgnoreCase));
+        if (selected < 0)
+        {
+            return null;
+        }
+
+        try
+        {
+            var langs = ReadLangTables(install, assets, cancellationToken, OblivionMobileScriptListing.MaximumScriptBytes);
+            var contextFor = CreateScriptContext(scripts, langs);
+            cancellationToken.ThrowIfCancellationRequested();
+            return OblivionMobileScriptListing.Format(scripts[selected].Script, contextFor(name).Context);
+        }
+        catch (InvalidDataException)
+        {
+            // A malformed text table cannot resolve this install's dialogue.
+            return null;
+        }
+    }
+
+    private static Func<string, (int? Overlay, OblivionMobileListingContext Context)> CreateScriptContext(
+        List<(string Name, int Size, OblivionMobileScript Script)> scripts, List<OblivionMobileLang> langs)
     {
         var overlays = ResolveOverlays(scripts);
         var byIndex = langs.ToDictionary(t => t.Index);
@@ -790,7 +843,7 @@ internal static class OblivionMobileRecordSource
         // (docs/formats/reference/travels-mobile.md, "Oblivion mobile: conversations").
         var playerName = NewGamePlayerName(scripts, lookup);
 
-        foreach (var (name, size, script) in scripts)
+        return name =>
         {
             int? inForce = null;
             if (!singleTable)
@@ -807,13 +860,26 @@ internal static class OblivionMobileRecordSource
             {
                 PlayerName = playerName
             };
+            return (inForce, context);
+        };
+    }
+
+    private static IEnumerable<GenericEsmRecord> BuildScriptRecords(
+        List<(string Name, int Size, OblivionMobileScript Script)> scripts,
+        List<OblivionMobileLang> langs,
+        int maximumScriptLinesCharacters)
+    {
+        var contextFor = CreateScriptContext(scripts, langs);
+        foreach (var (name, size, script) in scripts)
+        {
+            var (inForce, context) = contextFor(name);
             // One reading of the script's conversations serves its listing's speaker notes, its own conversation fields
             // and its OMCV records; the records are built first, so that the script record names the starts whose Lines
             // text the budget did not keep.
             var talk = OblivionMobileConversations.Read(script, context);
             var cut = new List<string>();
-            var conversations = BuildConversationRecords(name, talk, interpreter, maximumScriptLinesCharacters, cut);
-            yield return BuildScriptRecord(name, size, script, inForce, text, context, talk, cut);
+            var conversations = BuildConversationRecords(name, talk, context.Interpreter, maximumScriptLinesCharacters, cut);
+            yield return BuildScriptRecord(name, size, script, inForce, context.Text, context, talk, cut);
             foreach (var record in BuildBlockRecords(name, script, context))
             {
                 yield return record;

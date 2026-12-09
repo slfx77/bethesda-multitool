@@ -1,3 +1,4 @@
+using BethesdaMultitool.Core.Games;
 using BethesdaMultitool.Core.Utils;
 using Slfx77.Multitool.Core.Browsing;
 
@@ -94,13 +95,15 @@ internal static class AssetPreviewRouting
             return AssetPreviewSurface.Quest;
         }
 
-        // A Fallout message file is its table and a Fallout script its listing; another game's keep the routes below.
+        // Fallout message tables and both games' script listings precede the fallback for text assets.
         if (FalloutMessagePreviewSource.IsCandidate(snapshot, node))
         {
             return AssetPreviewSurface.Messages;
         }
 
-        if (FalloutScriptPreviewSource.IsCandidate(snapshot, node))
+        if (FalloutScriptPreviewSource.IsCandidate(snapshot, node) ||
+            (snapshot?.Source is BethesdaBrowseSource { Session.Profile.Game: BethesdaGame.OblivionMobile } &&
+             node.Kind == AssetNodeKind.Text && FalloutMessagePreviewSource.HasExtension(node, ".scr")))
         {
             return AssetPreviewSurface.ScriptListing;
         }
