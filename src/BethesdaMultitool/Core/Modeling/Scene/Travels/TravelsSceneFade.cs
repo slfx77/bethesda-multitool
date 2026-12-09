@@ -348,7 +348,7 @@ internal sealed class TravelsSceneFade
         var direction = tile.NearColumn >= tile.PointX ? 1f : -1f;
         return new ScenePaletteLightArtMap(imageDigest, TravelsViewTable.Width / 2f, TravelsViewTable.Height / 2f, a,
             b, tile.PointX, tile.PointY, direction, tile.DNear, (float)tile.PeriodLog, (float)tile.S0, (float)tile.S1,
-            mirrorX);
+            mirrorX, TravelsViewTable.Width, TravelsViewTable.Height);
     }
 
     /// <summary>One sheet's surfaces before the environment id is known.</summary>

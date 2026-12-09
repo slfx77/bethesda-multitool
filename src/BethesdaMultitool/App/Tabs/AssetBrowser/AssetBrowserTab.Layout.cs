@@ -6,6 +6,7 @@ using Microsoft.UI.Xaml.Input;
 using Slfx77.Multitool.Core.Settings;
 using Slfx77.Multitool.WinUI.Layout;
 using Slfx77.Multitool.WinUI.Localization;
+using AssetPaneLayout = BethesdaMultitool.Core.Ui.AssetPaneLayout;
 
 namespace BethesdaMultitool;
 
