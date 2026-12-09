@@ -198,6 +198,7 @@ public sealed class ShadowkeyWorldRetailTests
         Assert.Contains(Property("Raw position (24.8)", "15142, 30960, -6008"), row.Properties);
         Assert.Contains(Property("Record", "SENT 0x499B2000"), row.Properties);
         Assert.Contains(Property("Entity", "id 85: !gryphon (kind 1, static prop)"), row.Properties);
+        Assert.Contains(Property("Definition record", "SDEF 0x79000055 (Entity0085)"), row.Properties);
         Assert.True(elements.TryGetTarget(ShadowkeyWorldLegend.Element(ShadowkeyWorldLegend.TriggerFamily, 0),
             out var triggerTarget));
         var trigger = map.Describe(triggerTarget);
@@ -213,6 +214,10 @@ public sealed class ShadowkeyWorldRetailTests
         // its own instance; 10 (slot, skin) keys and the zone's.
         Assert.Equal(40, scene.Document.Instances.Count);
         Assert.Equal(11, scene.Document.Instances.Select(static instance => instance.ModelKey).Distinct().Count());
+        var crystal = scene.DescribeElement!(ShadowkeyWorldLegend.Element(ShadowkeyWorldLegend.PlacementFamily, 0));
+        Assert.NotNull(crystal);
+        Assert.Contains(Property("Record", "SENT 0x49E89000"), crystal.Properties);
+        Assert.Contains(Property("Definition record", "SDEF 0x79000421 (Entity1057)"), crystal.Properties);
         var model = await scene.Document.Content!.LoadModelAsync(scene.Document.Instances[0].ModelKey, token);
         Assert.NotNull(model);
         Assert.DoesNotContain(model.Nodes, static node => node.Name.StartsWith("ent:", StringComparison.Ordinal));

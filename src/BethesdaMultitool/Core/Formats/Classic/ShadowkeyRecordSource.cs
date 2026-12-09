@@ -860,6 +860,7 @@ internal static class ShadowkeyRecordSource
             return;
         }
 
+        fields["DefinitionRecord"] = DefinitionFormId(definition.Id);
         fields["EntityName"] = definition.Name;
         fields["EntityKind"] = definition.Kind;
         fields["ModelIndex"] = definition.ModelIndex;

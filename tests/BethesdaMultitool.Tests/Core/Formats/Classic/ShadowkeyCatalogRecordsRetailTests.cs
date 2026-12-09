@@ -241,6 +241,15 @@ public sealed class ShadowkeyCatalogRecordsRetailTests
 
         // Every .ent row names an id the table holds (8,258 of 8,258), so the definitions account for all of them.
         Assert.Equal(8258, definitions.Sum(static d => (int)d.Fields["PlacementCount"]!));
+        var definitionsByFormId = definitions.ToDictionary(static d => d.FormId);
+        var placements = Of(records, "SENT");
+        Assert.Equal(8258, placements.Count);
+        foreach (var placement in placements)
+        {
+            var definition = definitionsByFormId[Assert.IsType<uint>(placement.Fields["DefinitionRecord"])];
+            Assert.Equal(placement.Fields["EntityId"], definition.Fields["Id"]);
+        }
+
         foreach (var kind in RowsByKind.Keys)
         {
             Assert.Equal(PlacementsByKind.GetValueOrDefault(kind),

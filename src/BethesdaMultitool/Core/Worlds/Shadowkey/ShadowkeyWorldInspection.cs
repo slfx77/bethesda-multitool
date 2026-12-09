@@ -19,9 +19,10 @@ namespace BethesdaMultitool.Core.Worlds.Shadowkey;
 ///         category, the position in tiles and as the file stores it (24.8 fixed point, so mesh units), the grid cell and
 ///         whether it is solid, the source row and the record Explore's records list shows for it (<c>SENT</c>,
 ///         <c>STRG</c>, <see cref="ShadowkeyRecordSource" />), what the row names (instance name, script, the
-///         <c>entities.txt</c> row and its kind, the model slot and whether the zone loads it, the yaw, the angles the zone
-///         reader does not apply, the scale, the <c>.stn</c> lock conditions joined by instance name; a trigger's label and
-///         tiles; a path's name and point) and the element identity. Property names are English, as the World tab's are.
+///         <c>entities.txt</c> row, its kind and its <c>SDEF</c> record, the model slot and whether the zone loads it,
+///         the yaw, the angles the zone reader does not apply, the scale, the <c>.stn</c> lock conditions joined by
+///         instance name; a trigger's label and tiles; a path's name and point) and the element identity. Property names
+///         are English, as the World tab's are.
 ///         Since 2026-10-28 a placement also shows its script state (<see cref="ShadowkeyPlacementState" />: whether its
 ///         script loads, its in-game name, skin, scale, model, frame, whether Init hides it, the Init calls read but not
 ///         applied, or for an id-1 row the player start), a trigger the cells the game tests and the loads its label reaches,
@@ -339,6 +340,14 @@ internal static class ShadowkeyWorldInspection
         properties.Add(Property("Entity", Entity(resolution.EntityId, resolution.Entity)));
         if (resolution.Entity is { } definition)
         {
+            if (definition.Id <= ClassicFormIdScheme.MaxIndex)
+            {
+                var formId = ShadowkeyRecordSource.DefinitionFormId(definition.Id);
+                var editorId = ShadowkeyDefinitionRecords.DefinitionEditorIdOf(definition.Id);
+                properties.Add(Property("Definition record", string.Create(culture,
+                    $"{ShadowkeyRecordSource.DefinitionRecordType} 0x{formId:X8} ({editorId})")));
+            }
+
             var model = Model(definition.ModelIndex, resolution);
             if (state?.Init?.Model is { } set)
             {
