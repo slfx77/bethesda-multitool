@@ -395,13 +395,15 @@ public static class VideoCommand
         }
         else
         {
-            // Audio DECODING is out of scope: the tracks are described and their packets skipped.
+            var audioStatus = BinkSoundtrack.SupportsLayout(bink)
+                ? "audio decode exports WAV; video playback is silent"
+                : "not decoded";
             for (var t = 0; t < bink.AudioTracks.Count; t++)
             {
                 var track = bink.AudioTracks[t];
                 table.AddRow($"Audio track {t}",
                     $"{track.SampleRate} Hz, {(track.Channels == 2 ? "stereo" : "mono")}, " +
-                    $"{track.BitsPerSample}-bit, id {track.Id} (descriptor 0x{track.Descriptor:X8}) — not decoded");
+                    $"{track.BitsPerSample}-bit, id {track.Id} (descriptor 0x{track.Descriptor:X8}) — {audioStatus}");
             }
         }
 
