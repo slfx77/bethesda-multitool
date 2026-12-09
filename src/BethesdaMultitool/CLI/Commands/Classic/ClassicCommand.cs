@@ -15,6 +15,7 @@ using BethesdaMultitool.Core.Formats.Fallout.Scripts;
 using BethesdaMultitool.Core.Formats.Granny;
 using BethesdaMultitool.Core.Formats.Redguard;
 using BethesdaMultitool.Core.Formats.Tactics;
+using BethesdaMultitool.Core.Formats.Travels.OblivionMobile;
 using BethesdaMultitool.Core.Formats.Travels.OblivionPsp;
 using BethesdaMultitool.Core.Formats.Travels.Shadowkey;
 using BethesdaMultitool.Core.Formats.VanBuren;
@@ -3282,6 +3283,21 @@ public static class ClassicCommand
                 }
 
                 break;
+            case BethesdaGame.OblivionMobile:
+                if (source is "all" or "text")
+                {
+                    using IGameFileSystem install = isFile ? new ArchiveFileSystem(root) : new LooseFileSystem(root);
+                    foreach (var table in OblivionMobileRecordSource.ReadLangTables(install))
+                    {
+                        PrintOblivionMobileTable(table, filter, limit, ref printed);
+                        if (limit > 0 && printed >= limit)
+                        {
+                            break;
+                        }
+                    }
+                }
+
+                break;
             case BethesdaGame.Shadowkey:
                 if (source is "all" or "text")
                 {
@@ -3312,7 +3328,7 @@ public static class ClassicCommand
             default:
                 throw new NotSupportedException(
                     $"'classic text' does not read {profile.Game} yet: its text formats land with its game vertical. " +
-                    "Arena, Daggerfall, Redguard, Shadowkey, Oblivion PSP, Fallout and Fallout 2 are supported today.");
+                    "Arena, Daggerfall, Redguard, Shadowkey, Oblivion mobile, Oblivion PSP, Fallout and Fallout 2 are supported today.");
         }
 
         WriteFooter(printed);
@@ -3355,8 +3371,8 @@ public static class ClassicCommand
         return ClassicGameLocator.DetectFromArchive(file) ??
                throw new NotSupportedException(
                    $"'classic text' does not read '{Path.GetFileName(file)}'. It reads a classic install directory " +
-                   "(Arena, Daggerfall, Redguard, Shadowkey, Oblivion PSP, Fallout, Fallout 2), a Shadowkey " +
-                   "string table, an Oblivion PSP UMD image " +
+                   "(Arena, Daggerfall, Redguard, Shadowkey, Oblivion mobile, Oblivion PSP, Fallout, Fallout 2), " +
+                   "an Oblivion mobile JAR or language table, a Shadowkey string table, an Oblivion PSP UMD image " +
                    "(.iso, .chd), a single TEMPLATE.DAT, CITYTXT, .INF, TEXT.RSC, BOKnnnnn.TXT, .QRC or .QBN file, " +
                    "an Oblivion PSP GR.ARC, .sdb or String.db, or a Redguard .RTX text database (found by its " +
                    "content under any name). An Arena string table is read under those two names only.");
@@ -3368,7 +3384,8 @@ public static class ClassicCommand
     ///     <c>TEXT.RSC</c>, <c>BOKnnnnn.TXT</c>, <c>.QRC</c> or <c>.QBN</c>; an Oblivion PSP <c>GR.ARC</c> (its string
     ///     databases, named from the pack only) or one string database (<c>.sdb</c>, <c>String.db</c>; no names), each
     ///     only when its first bytes are Oblivion PSP's (a pack, or the version word 2), so another game's file under
-    ///     those names keeps the refusal by name. Shadowkey takes its six named localized string tables.
+    ///     those names keeps the refusal by name. Shadowkey takes its six named localized string tables. Oblivion
+    ///     mobile takes its chapter tables or a structurally valid positional lang.dat.
     ///     Otherwise the name decides and the content is never
     ///     sniffed: a string table under another name is not read, because reading every unknown name as one is what
     ///     printed a JAR's compressed bytes as text.
@@ -3377,7 +3394,25 @@ public static class ClassicCommand
     private static bool TryPrintFile(string input, string? filter, int limit, ref int printed)
     {
         var name = Path.GetFileName(input);
-        if (ShadowkeyTables.Contains(name, StringComparer.OrdinalIgnoreCase))
+        if (OblivionMobileLang.IsTableFileName(name))
+        {
+            var bytes = File.ReadAllBytes(input);
+            OblivionMobileLang table;
+            try
+            {
+                table = name.EndsWith(".txt", StringComparison.OrdinalIgnoreCase)
+                    ? OblivionMobileLang.Parse(bytes, name)
+                    : OblivionMobileLang.ParseBinary(bytes, name);
+            }
+            catch (InvalidDataException) when (name.Equals(OblivionMobileLang.SingleTableFileName, StringComparison.OrdinalIgnoreCase))
+            {
+                // Redguard and Fallout Tactics also ship an unrelated lang.dat.
+                return false;
+            }
+
+            PrintOblivionMobileTable(table, filter, limit, ref printed);
+        }
+        else if (ShadowkeyTables.Contains(name, StringComparer.OrdinalIgnoreCase))
         {
             using var directory = new LooseFileSystem(Path.GetDirectoryName(Path.GetFullPath(input))!);
             PrintShadowkeyTable(directory, name, filter, limit, ref printed);
@@ -4067,6 +4102,26 @@ public static class ClassicCommand
     }
 
     /// <summary>Prints each matching string with the language filename and its zero-based Records lookup key.</summary>
+    private static void PrintOblivionMobileTable(OblivionMobileLang table, string? filter, int limit, ref int printed)
+    {
+        var matchesTable = Matches(table.Name, filter);
+        foreach (var entry in table.Strings)
+        {
+            if (limit > 0 && printed >= limit)
+            {
+                break;
+            }
+
+            var key = OblivionMobileRecordSource.TextEditorId(table.Index, entry.Id);
+            if (matchesTable || Matches(key, filter) || Matches(entry.Text, filter))
+            {
+                AnsiConsole.MarkupLine("[grey]{0}[/] [cyan]{1}[/]  {2}", Markup.Escape(table.Name), key,
+                    Markup.Escape(OblivionPspStringDatabase.Escape(entry.Text)));
+                printed++;
+            }
+        }
+    }
+
     private static void PrintShadowkeyTable(IGameFileSystem install, string name, string? filter, int limit, ref int printed)
     {
         var read = install.TryReadAllBytesBounded(name, ShadowkeyStringRecords.MaximumTableBytes)
