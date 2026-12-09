@@ -1,6 +1,8 @@
+using System.Diagnostics;
 using BethesdaMultitool.Core.Assets;
 using BethesdaMultitool.Core.Diagnostics;
 using BethesdaMultitool.Core.Formats.Nif.Rendering.Npc;
+using BethesdaMultitool.Core.Formats.Nif.Rendering.NpcAssembly;
 using BethesdaMultitool.Core.Orchestration;
 using BethesdaMultitool.Core.Semantic.LoadOrder;
 using BethesdaMultitool.Localization;
@@ -10,12 +12,14 @@ using Slfx77.Multitool.Core.Lifetime;
 namespace BethesdaMultitool;
 
 /// <summary>
-///     The Fallout 3 and New Vegas speaker preview's actor source for one selected load order: the asset sources and
-///     the actor service the Actors tab builds from the same selection (AssetSourceDiscovery.Discover, then
-///     NpcBrowserWorkflowService.CreateFromSelectedViewAsync). It starts when a response row is selected, beside the
-///     voice-file search and the audio read, and every later response of the same selection reuses it. Before it, every
-///     response built its own after the audio was open and disposed it after one scene: New Vegas, Arcade Gannon, host
-///     log of 2026-12-09, the appearance index alone took 2.9 s of the 11.3 s before the speaker was drawn.
+///     The speaker preview's actor source for one selected load order of Fallout 3, New Vegas or original Skyrim: the
+///     asset sources, the appearance resolver and the actor service the Actors tab builds from the same selection
+///     (NpcBrowserWorkflowService.CreateFromSelectedViewAsync: NpcAppearanceResolver.Build, then
+///     NpcBrowserService.TryCreateFromResolver with the selection). It starts when a response row is selected, beside
+///     the voice-file search and the audio read, and every later row and response of the same selection reuses it.
+///     Before it, every response built its own after the audio was open and disposed it after one scene: New Vegas,
+///     Arcade Gannon, host log of 2026-12-09, the appearance index alone took 2.9 s of the 11.3 s before the speaker was
+///     drawn. Original Skyrim also built its resolver again for every row, for its speaker list.
 ///     <para>
 ///         Owned on the UI thread. A preparation borrows the service through <see cref="Lease" /> and returns it when
 ///         its scene is composed. Another source, selection, plugin or data folder, or the control's disposal, retires
@@ -47,9 +51,23 @@ internal sealed class DialogueSpeakerActorSource
         Retire(track);
         var build = new Build(snapshot, selection, primaryPath, dataDirectory, lifetime);
         _current = build;
+        build.Resolver = ResolveAsync(build);
         build.Work = BuildAsync(build);
         // Observed here as well, so a build no response waited for never faults unobserved.
+        _ = track(() => ObserveAsync(build.Resolver));
         _ = track(() => ObserveAsync(build.Work));
+    }
+
+    /// <summary>
+    ///     This selection's appearance resolver, the one its service is built from: original Skyrim lists its
+    ///     speakers and checks a response's voice with it. Starts the build unless the current one serves the selection.
+    /// </summary>
+    /// <returns>The resolver's task; it is canceled when the build retires.</returns>
+    internal Task<NpcAppearanceResolver> ResolverFor(BrowserSnapshot snapshot, LoadOrderSelectionView selection,
+        string primaryPath, string? dataDirectory, Func<Func<Task>, Task> track, CancellationToken lifetime)
+    {
+        Request(snapshot, selection, primaryPath, dataDirectory, track, lifetime);
+        return _current!.Resolver;
     }
 
     /// <summary>
@@ -102,7 +120,28 @@ internal sealed class DialogueSpeakerActorSource
         _ = track(() => RetireAsync(build));
     }
 
-    /// <summary>Reads the same asset sources and builds the same service as the Actors tab, under a lease.</summary>
+    /// <summary>
+    ///     Builds the selection's appearance resolver under a lease, as the Actors tab's
+    ///     NpcBrowserWorkflowService.CreateFromSelectedViewAsync does.
+    /// </summary>
+    private static async Task<NpcAppearanceResolver> ResolveAsync(Build build)
+    {
+        var token = build.Cancellation.Token;
+        await using var lease = build.Snapshot.AcquireLease();
+        return await Task.Run(() =>
+        {
+            var timer = Stopwatch.StartNew();
+            var resolver = NpcAppearanceResolver.Build(build.Selection.Order, build.Selection.Index, token);
+            Logger.Instance.Info("NPC Browser selected appearance preparation completed elapsed={0:N2} ms.",
+                timer.Elapsed.TotalMilliseconds);
+            return resolver;
+        }, token);
+    }
+
+    /// <summary>
+    ///     Reads the same asset sources and builds the same service as the Actors tab, under a lease: the asset sources
+    ///     are read while the resolver is built, then the service is made from both.
+    /// </summary>
     private static async Task<(BsaDiscoveryResult Assets, NpcBrowserService? Service)> BuildAsync(Build build)
     {
         var token = build.Cancellation.Token;
@@ -113,8 +152,9 @@ internal sealed class DialogueSpeakerActorSource
                 : Path.Combine(build.DataDirectory, Path.GetFileName(build.PrimaryPath)),
             build.Selection.Order.Entries.Select(entry => entry.Path), includeLooseFiles: true,
             cancellationToken: token), token);
-        var service = await NpcBrowserWorkflowService.CreateFromSelectedViewAsync(build.Selection, build.PrimaryPath,
-            assets, cancellationToken: token);
+        var resolver = await build.Resolver.WaitAsync(token);
+        var service = await Task.Run(() => NpcBrowserService.TryCreateFromResolver(resolver, build.PrimaryPath,
+            assets, cancellationToken: token, selectedSources: build.Selection), token);
         return (assets, service);
     }
 
@@ -184,6 +224,7 @@ internal sealed class DialogueSpeakerActorSource
         internal string? DataDirectory { get; }
         internal CancellationTokenSource Cancellation { get; }
         internal UserDrain Users { get; } = new();
+        internal Task<NpcAppearanceResolver> Resolver { get; set; } = null!;
         internal Task<(BsaDiscoveryResult Assets, NpcBrowserService? Service)> Work { get; set; } = null!;
 
         /// <summary>A build that failed, was canceled or found no actors is replaced by the next request.</summary>

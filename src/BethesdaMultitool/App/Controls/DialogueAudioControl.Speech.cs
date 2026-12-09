@@ -1,6 +1,5 @@
 using BethesdaMultitool.Core.Actors.Dialogue;
 using BethesdaMultitool.Core.AssetBrowse;
-using BethesdaMultitool.Core.Assets;
 using BethesdaMultitool.Core.Diagnostics;
 using BethesdaMultitool.Core.Formats.Esm.Models.Records.Quest;
 using BethesdaMultitool.Core.Formats.Nif.Rendering.Npc;
@@ -44,7 +43,8 @@ public sealed partial class DialogueAudioControl
     private string? _speechDataDirectory;
     private CancellationTokenSource? _speechRequest;
     private readonly RetiredResourceDisposal _speechRetirements = new();
-    // Fallout 3 and New Vegas: one actor service per selected load order, started with the row and kept for the next.
+    // Fallout 3, New Vegas and original Skyrim: one appearance resolver and actor service per selected load order,
+    // started with the row and kept for the next.
     private readonly DialogueSpeakerActorSource _actorSource = new();
     private BethesdaSceneViewerControl? _speechViewer;
     private long _speechEpoch;
@@ -176,14 +176,13 @@ public sealed partial class DialogueAudioControl
         if (selection is { Records.Game: BethesdaGame.Skyrim })
         {
             _speakers.IsEnabled = false;
-            if (_snapshot is not { } snapshot) return;
+            if (_snapshot is not { } snapshot || primaryPath is not { } skyrimPlugin) return;
             var request = CancellationTokenSource.CreateLinkedTokenSource(_lifetime.Token, snapshot.CancellationToken);
             _speechContextRequest = request;
-            var resolverTask = TrackMetadataAsync(async () =>
-            {
-                await using var lease = snapshot.AcquireLease();
-                return await Task.Run(() => NpcAppearanceResolver.Build(selection.Order, selection.Index, request.Token), request.Token);
-            });
+            // The selection's resolver, built once and kept with its actor service for every later row and response
+            // (DialogueSpeakerActorSource); before, every row built it again for the speaker list.
+            var resolverTask = _actorSource.ResolverFor(snapshot, selection, skyrimPlugin, dataDirectory,
+                TrackSourceWorkAsync, _lifetime.Token);
             _speechResolver = resolverTask;
             _ = TrackSourceWorkAsync(() => PublishSkyrimSpeakersAsync(resolverTask, selection, snapshot,
                 contextEpoch, speakerFormId, request));
@@ -285,7 +284,7 @@ public sealed partial class DialogueAudioControl
     {
         try
         {
-            var resolver = await resolverTask;
+            var resolver = await resolverTask.WaitAsync(request.Token);
             request.Token.ThrowIfCancellationRequested();
             if (_disposed || contextEpoch != _speechContextEpoch || !ReferenceEquals(selection, _speechSelection) ||
                 !ReferenceEquals(snapshot, _snapshot)) return;
@@ -423,8 +422,7 @@ public sealed partial class DialogueAudioControl
         CancellationTokenSource request)
     {
         var token = request.Token;
-        // Owned and disposed here: original Skyrim's service. Borrowed: Fallout's, kept for the next response.
-        NpcBrowserService? service = null;
+        // Borrowed for this scene only: the selection's actor service, kept for the next response.
         DialogueSpeakerActorSource.Lease? borrowed = null;
         try
         {
@@ -433,7 +431,7 @@ public sealed partial class DialogueAudioControl
             await using var lease = snapshot.AcquireLease();
             var source = (BethesdaBrowseSource)snapshot.Source;
             var originalSkyrim = selection.Records.Game == BethesdaGame.Skyrim;
-            var resolver = originalSkyrim && resolverTask is not null ? await resolverTask : null;
+            var resolver = originalSkyrim && resolverTask is not null ? await resolverTask.WaitAsync(token) : null;
             if (DialogueAudioPayload.IsFuz(candidate.Audio.Path) != originalSkyrim)
                 throw new NotSupportedException(Strings.Get("DialogueSpeech_SkyrimUnsupported"));
             if (originalSkyrim)
@@ -456,26 +454,12 @@ public sealed partial class DialogueAudioControl
                     facialIssue = Strings.GetFormat("DialogueLip_ReadFailed", failure.Message);
                 }
             }
-            BsaDiscoveryResult assets;
-            NpcBrowserService actors;
-            if (originalSkyrim)
-            {
-                assets = await Task.Run(() => AssetSourceDiscovery.Discover(
-                    dataDirectory is null ? primaryPath : Path.Combine(dataDirectory, Path.GetFileName(primaryPath)),
-                    selection.Order.Entries.Select(entry => entry.Path), includeLooseFiles: true,
-                    cancellationToken: token), token);
-                service = await Task.Run(() => NpcBrowserService.TryCreateFromResolver(resolver!, primaryPath, assets,
-                    cancellationToken: token, selectedSources: selection), token);
-                actors = service ?? throw new InvalidOperationException(Strings.Get("DialogueSpeech_NoActorSource"));
-            }
-            else
-            {
-                // Started when the row was selected (SetSpeechContext) and kept for every response of this selection.
-                borrowed = await _actorSource.BorrowAsync(snapshot, selection, primaryPath, dataDirectory,
-                    TrackSourceWorkAsync, _lifetime.Token, token);
-                assets = borrowed.Assets;
-                actors = borrowed.Service;
-            }
+            // Fallout 3, New Vegas and original Skyrim: started when the row was selected (SetSpeechContext) and kept
+            // for every response of this selection.
+            borrowed = await _actorSource.BorrowAsync(snapshot, selection, primaryPath, dataDirectory,
+                TrackSourceWorkAsync, _lifetime.Token, token);
+            var assets = borrowed.Assets;
+            var actors = borrowed.Service;
             var prepared = await Task.Run(() => DialogueActorPreview.Prepare(actors, selection, assets.MeshPlan,
                 speakerFormId, epoch, timeline, responseSpeakerIdle, SpeechPreviewUpdatesPerSecond, facialIssue, token), token);
             borrowed?.Dispose();
@@ -553,23 +537,6 @@ public sealed partial class DialogueAudioControl
         finally
         {
             borrowed?.Dispose();
-            if (service is not null)
-            {
-                _speechRetirements.Add(service, "Dialogue actor preparation");
-                try { _speechRetirements.Dispose(); }
-                catch (Exception exception)
-                {
-                    // Keep the exact failed service reachable for a later preparation or pane shutdown retry.
-                    Logger.Instance.Warn("[DialogueAudio] Actor source cleanup remains pending: {0}", exception);
-                    if (IsSpeechCurrent(snapshot, generation, epoch))
-                    {
-                        ReleaseSpeechPicture();
-                        RuntimeLocalization.Set(_speechStatus, TextBlock.TextProperty,
-                            "DialogueSpeech_CleanupFailed", exception.Message);
-                        ShowSourceDetails();
-                    }
-                }
-            }
             if (ReferenceEquals(_speechRequest, request)) _speechRequest = null;
             request.Dispose();
         }
