@@ -13,6 +13,7 @@ using BethesdaMultitool.Core.Games;
 using BethesdaMultitool.Core.Formats.Travels.OblivionMobile;
 using BethesdaMultitool.Core.Formats.Travels.Shadowkey;
 using BethesdaMultitool.Core.Formats.Travels.Stormhold;
+using BethesdaMultitool.Core.Formats.Travels.View;
 using BethesdaMultitool.Core.Imaging;
 using BethesdaMultitool.Core.Worlds.Daggerfall;
 using Slfx77.Multitool.Core.Operations;
@@ -1526,20 +1527,24 @@ internal static class SpriteRenderPipeline
     }
 
     /// <summary>
-    ///     Stormhold <c>.cus</c> sprites: one 8-bit indexed image with an embedded 0RGB 4:4:4
-    ///     palette. The reader has already resolved the transparent slot (the first entry equal to
-    ///     the header's key colour, which is NOT always slot 0) and zeroed its alpha, so the
-    ///     pipeline's own index-0 rule must stay off.
-    ///     <para>
-    ///         Multi-pose art is a horizontal strip whose frame count lives in the game's monster
-    ///         descriptor tables rather than in the file, so a render emits the whole strip as one
-    ///         image — slicing it needs a count no caller can honestly supply yet.
-    ///     </para>
+    ///     Stormhold .cus images carry an embedded palette. The character layouts supply the pose count
+    ///     for their portrait sheets. Other images keep their original size.
     /// </summary>
     private static Decoded DecodeCus(byte[] bytes, string logicalName)
     {
         var image = StormholdCusImage.Parse(bytes, logicalName);
-        return new Decoded([image.Bitmap], null, image.Palette, null, false);
+        var count = TravelsObjectArt.StormholdPortraitCount(Path.GetFileName(logicalName));
+        if (count == 1 || count > image.Width)
+        {
+            return new Decoded([image.Bitmap], null, image.Palette, null, false);
+        }
+
+        var frames = new IndexedBitmap[count];
+        for (var i = 0; i < frames.Length; i++)
+        {
+            frames[i] = image.Frame(i, count);
+        }
+        return new Decoded(frames, null, image.Palette, null, false);
     }
 
     /// <summary>
