@@ -11,6 +11,7 @@ using BethesdaMultitool.Core.Formats.Daggerfall;
 using BethesdaMultitool.Core.Formats.Interplay;
 using BethesdaMultitool.Core.Formats.Redguard;
 using BethesdaMultitool.Core.Media.Music;
+using MeltySynth;
 using Slfx77.Multitool.Core.Operations;
 using Spectre.Console;
 
@@ -131,7 +132,8 @@ public static class AudioCommand
                         parseResult.GetValue(outputOption)!,
                         ParseDevice(parseResult.GetValue(deviceOption)),
                         XmidiLoopExport.Parse(parseResult.GetValue(loopOption)),
-                        exports, source, decodeAtrac3, cancellationToken);
+                        exports, source, decodeAtrac3,
+                        new Lazy<SoundFont>(() => StandardMidiSong.LoadSoundFont(loadBank())), cancellationToken);
                     exports.ReportUnused(parseResult.GetValue(inputArg)!);
                     return 0;
                 }
@@ -296,7 +298,7 @@ public static class AudioCommand
 
     private static async Task RunDecodeAsync(string input, string? entryName, bool all, string outputDir, ushort device,
         XmidiLoopExport loop, HmiExports exports, DecodeSourceOwner source,
-        Func<byte[], CancellationToken, Task<byte[]>> decodeAtrac3, CancellationToken cancellationToken)
+        Func<byte[], CancellationToken, Task<byte[]>> decodeAtrac3, Lazy<SoundFont> midiBank, CancellationToken cancellationToken)
     {
         if (!File.Exists(input))
         {
@@ -343,6 +345,12 @@ public static class AudioCommand
             // Every route below writes <stem>.wav, which is the input itself when -o names the input's folder.
             RefuseOverwritingInput(input, outputDir);
 
+            if (StandardMidiSong.IsMidi(bytes))
+            {
+                await WriteStandardMidiAsync(bytes, Path.GetFileName(input), input, outputDir, midiBank, cancellationToken);
+                return;
+            }
+
             if (RiffWaveFile.IsRiffWave(bytes))
             {
                 await WriteWaveAsync(bytes, Path.GetFileName(input), outputDir, decodeAtrac3, cancellationToken);
@@ -384,6 +392,12 @@ public static class AudioCommand
             if (RiffWaveFile.IsRiffWave(bytes))
             {
                 await WriteWaveAsync(bytes, logicalName, outputDir, decodeAtrac3, cancellationToken);
+                return;
+            }
+
+            if (StandardMidiSong.IsMidi(bytes))
+            {
+                await WriteStandardMidiAsync(bytes, logicalName, input, outputDir, midiBank, cancellationToken);
                 return;
             }
 
@@ -440,6 +454,7 @@ public static class AudioCommand
 
             var isRiff = RiffWaveFile.IsRiffWave(bytes);
             var isAiff = AiffFile.IsAiff(bytes);
+            var isMidi = StandardMidiSong.IsMidi(bytes);
             if (AsfAudioHeader.IsAsf(bytes))
             {
                 AnsiConsole.MarkupLine("  [yellow]skipped[/] {0}: Windows Media Audio (ASF); the CLI decodes no WMA",
@@ -448,14 +463,18 @@ public static class AudioCommand
                 continue;
             }
 
-            if (!isVoc && !isXmidi && !isRiff && !isAcm && !isHmi && !isAiff)
+            if (!isVoc && !isXmidi && !isRiff && !isAcm && !isHmi && !isAiff && !isMidi)
             {
                 continue;
             }
 
             try
             {
-                if (isVoc)
+                if (isMidi)
+                {
+                    await WriteStandardMidiAsync(bytes, entry.FullPath, input, outputDir, midiBank, cancellationToken, batch: true);
+                }
+                else if (isVoc)
                 {
                     WriteWav(VocFile.Parse(bytes, entry.Name), outputDir, true);
                 }
@@ -702,6 +721,23 @@ public static class AudioCommand
     {
         var stem = Path.GetFileNameWithoutExtension(name);
         return string.IsNullOrEmpty(stem) ? name : stem;
+    }
+
+    private static async Task WriteStandardMidiAsync(byte[] bytes, string name, string input, string outputDir,
+        Lazy<SoundFont> bank, CancellationToken token, bool batch = false)
+    {
+        var song = StandardMidiSong.Read(bytes);
+        var path = batch
+            ? AssetExportService.ResolveDestination(Path.GetFullPath(outputDir), Path.ChangeExtension(name.Replace('\\', '/'), ".wav"))
+            : Path.Combine(outputDir, OutputStem(Path.GetFileName(name.Replace('\\', '/'))) + ".wav");
+        HmiMusicExport.RefuseInputReplacement(Path.GetFullPath(input), path);
+        await StagedStreamExport.WriteGeneratedAsync(path, (stream, cancellationToken) =>
+        {
+            song.WriteWave(stream, bank, cancellationToken);
+            return Task.CompletedTask;
+        }, overwrite: true, cancellationToken: token);
+        if (!batch)
+            AnsiConsole.MarkupLine("[green]Wrote[/] {0} [grey](General MIDI, 44,100 Hz stereo PCM16)[/]", Markup.Escape(path));
     }
 
     /// <summary>
@@ -1655,6 +1691,15 @@ public static class AudioCommand
         }
 
         // Content first, as decode routes it: an XMIDI file is no VOC whatever its name says.
+        if (StandardMidiSong.IsMidi(bytes))
+        {
+            var song = StandardMidiSong.Read(bytes);
+            AnsiConsole.MarkupLine("Standard MIDI: [cyan]{0}[/]", Markup.Escape(name));
+            AnsiConsole.MarkupLine("  Format {0}, tracks: {1}, ticks per quarter note: {2}", song.Format, song.Tracks, song.TicksPerQuarterNote);
+            AnsiConsole.MarkupLine("  Sequence duration: {0:F3} s", song.Duration.TotalSeconds);
+            return;
+        }
+
         if (XmidiFile.IsXmidi(bytes))
         {
             ShowXmidi(XmidiFile.Parse(bytes, name));
