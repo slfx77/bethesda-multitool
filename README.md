@@ -113,7 +113,7 @@ Columns: **Records**: record views, formatting and scripts; **Dialogue**: conver
   - Records (◐): About 1,186 records, labeled with links; no scripts
   - Dialogue (◐): Template strings as flat records; no tree
   - Audio (◐): VOC effects, speech play; MIDI music CLI only
-  - Video (◐): 20 FLC/CEL movies play; not yet accepted
+  - Video (◐): FLC movies play in Assets; seen, not yet accepted
   - Mesh (n/a): No 3D models; sprites get thumbnails
   - World (✓): Textured 2D and 3D, cities, sky, light
   - NPC construction (◐): Creature sprites in Assets; no actor list
@@ -142,13 +142,13 @@ Columns: **Records**: record views, formatting and scripts; **Dialogue**: conver
   - Records (✓): 29,241 records; quest page, labeled views
   - Dialogue (◐): Quest pages with faces and sounds; talk menu is procedural
   - Audio (◐): Sounds and songs play; not yet listened to
-  - Video (◐): 17 VIDs, 19 FLC/CEL play; not yet accepted
+  - Video (◐): VID and FLC movies play in Assets; seen, not yet accepted
   - Mesh (✓): Textured mesh preview; thumbnails seen in app
   - World (◐): Towns, wilderness and dungeons with sky; textured 2D
   - NPC construction (◐): Billboards in Assets; no actor list
   - Saves (◐): Saves open in Explore and the CLI: character, clock, quests
 - **PC (CD 1.0):** CD 1.0, 1996-9-6 (Build #165).
-  - Records (◐): 29,230 records; quest page, labeled views
+  - Records (◐): 29,230 records; quest page, labeled views; seen
   - Dialogue (◐): Quest pages with faces and sounds; faces not yet seen
   - Audio (◐): SOUND19 played from PACKED.DAT; songs not opened
   - Video (◐): Same 36 movies as Steam; untried on CD
@@ -157,7 +157,7 @@ Columns: **Records**: record views, formatting and scripts; **Dialogue**: conver
   - NPC construction (◐): Loose billboards in Assets; no actor list
   - Saves (✗): No 1.0 save to read; the save view reads 1.07
 - **PC demos (1996):** Demos 1996-10-21 (Betony) and 1996-11-27 (DAGLITE).
-  - Records (◐): 12,713 and 2,285 records; quest page, labeled views
+  - Records (◐): 12,713 and 2,285 records; quest page, labeled views; seen
   - Dialogue (◐): Betony quest pages; faces untried; DAGLITE text only
   - Audio (◐): Tested via Steam files; none played in app
   - Video (◐): Steam's movies, byte identical; untried in demos
@@ -186,7 +186,7 @@ Columns: **Records**: record views, formatting and scripts; **Dialogue**: conver
   - Records (✓): Labeled views with links; talk rows as the game reads them
   - Dialogue (✓): Dialogue tab steps talk tables as GAME.EXE does
   - Audio (◐): Talk voices play; SPIRE.SND effects CLI only
-  - Video (◐): Smacker movies, talk clips play; not yet accepted
+  - Video (◐): Smacker movies play from videos/; seen, not yet accepted
   - Mesh (✓): Textured previews; thumbnails in view all drawn
   - World (✓): 48 lit, hazed levels, sky and water
   - NPC construction (◐): BSI art in Assets; no actor list
@@ -204,7 +204,7 @@ Columns: **Records**: record views, formatting and scripts; **Dialogue**: conver
   - Records (◐): Summary fields; scripts not decoded
   - Dialogue (◐): 4,866 text records; 142 conversation menus
   - Audio (◐): Voice lines play; effects CLI; Steam music unreachable
-  - Video (◐): Eleven Smacker cutscenes play; fixes not yet accepted
+  - Video (◐): Smacker cutscenes play, interlaced; seen, not yet accepted
   - Mesh (◐): Textured meshes and .3DC stacks
   - World (✓): 27 maps: shaded terrain, sky, textured actors
   - NPC construction (◐): Placed actors textured at their rest frame
@@ -240,8 +240,8 @@ Columns: **Records**: record views, formatting and scripts; **Dialogue**: conver
   - NPC construction (◐): Built from body parts; seen, not yet accepted
   - Saves (◐): Records listed as a plugin; no save view
 - **PC (install CDs):** PC CDs 2002-4-26, 2003-9-10, 2004-8-11.
-  - Records (◐): Disc master read in place; records tested
-  - Dialogue (◐): Disc master read in place; dialogue tested
+  - Records (◐): Disc master read in place; records seen
+  - Dialogue (◐): Disc master read in place; dialogue seen
   - Audio (◐): Sound and Music listed from cabinets; unplayed
   - Video (◐): Loose Bink movies on disc; video only, unopened
   - Mesh (✓): Installer models previewed and tiled (seen)
@@ -299,8 +299,8 @@ Columns: **Records**: record views, formatting and scripts; **Dialogue**: conver
   - NPC construction (◐): FaceGen, gear, thumbnails; wrist seam, colors unverified
   - Saves (✗): No Oblivion save reader
 - **PC (install discs):** PC DVD 2006-5-4; Game of the Year Edition 2007-8-21; Shivering Isles 2007-3-5; Knights of the Nine 2006-9-26.
-  - Records (◐): 2006 DVD master read in place; records tested
-  - Dialogue (◐): 2006 DVD master read in place; dialogue tested
+  - Records (◐): 2006 DVD master read in place; records seen
+  - Dialogue (◐): 2006 DVD master read in place; dialogue seen
   - Audio (◐): Music should play (code); voices, effects cannot
   - Video (◐): Cabinet Bink movies; video only, not yet opened
   - Mesh (✗): Cabinets read; extract, then as Steam (untried)
@@ -386,7 +386,7 @@ Columns: **Records**: record views, formatting and scripts; **Dialogue**: conver
   - Dialogue (◐): Story order seen; voice playback not yet seen
   - Audio (◐): Music and voice lines play in Assets (tests)
   - Video (◐): Logo Bink movie; video only, not yet opened
-  - Mesh (◐): NIFs in Model Tools; Assets not yet tried
+  - Mesh (◐): Models preview textured in Assets; seen, not yet accepted
   - World (◐): Full world; no NPCs drawn
   - NPC construction (◐): Actors posed and dressed; checked in the app
   - Saves (◐): Saves open in Explore and the CLI: header, character, plugins
@@ -416,12 +416,12 @@ Columns: **Records**: record views, formatting and scripts; **Dialogue**: conver
 | Nintendo Switch 2 (Anniversary Edition) | ⊘       | ⊘        | ⊘     | ⊘     | ⊘    | ⊘     | ⊘                | ⊘     |
 
 - **PC:** Steam (2026-8-31 update).
-  - Records (◐): Original release's views; tested, not yet accepted
+  - Records (◐): Special Edition seen in the app; not yet accepted
   - Dialogue (◐): Stored line order seen; lip sync in tests
   - Audio (◐): Voices, effects, music routed to player (code)
   - Video (◐): 1080p logo Bink; video only, not yet opened
   - Mesh (◐): Model Tools; no hkx in Assets
-  - World (◐): Renderer draws the world; not yet opened
+  - World (◐): World seen in 2D; the 3D view stalled in the app
   - NPC construction (◐): Two still portraits from the command line
   - Saves (◐): Saves open in Explore and the CLI: header, character, plugins
 - **Xbox One:** Released 2016-10-28; Anniversary Edition 2021-11-11. Unsupported.
@@ -492,7 +492,7 @@ Columns: **Records**: record views, formatting and scripts; **Dialogue**: conver
   - Records (◐): Prototypes, scripts and message files as records (code); stats missing
   - Dialogue (◐): Script conversations in the Dialogue view; not yet seen
   - Audio (◐): Assets plays ACM sounds; not yet listened to
-  - Video (◐): MVE movies with sound, tested; not yet seen
+  - Video (◐): MVE movies play in Assets; seen, not yet accepted
   - Mesh (n/a): 2D games; FRM sprites get thumbnails
   - World (✓): 2D by design: game art, objects
   - NPC construction (◐): Critter list and sprite portraits
@@ -519,7 +519,7 @@ Columns: **Records**: record views, formatting and scripts; **Dialogue**: conver
   - Records (✓): 116 missions, 1,331 triggers, 1,537 templates
   - Dialogue (◐): Mission speech in the Dialogue tab as BOS.exe plays it
   - Audio (◐): Speaker box plays voices; not yet listened to
-  - Video (◐): Bink movies play silent; all 20 tested
+  - Video (◐): Bink movies play silent; seen, not yet accepted
   - Mesh (n/a): 2D game; sprites decode
   - World (✓): 128 missions in 2D, by design
   - NPC construction (◐): Character sprites in Assets; no list
@@ -625,7 +625,7 @@ Columns: **Records**: record views, formatting and scripts; **Dialogue**: conver
   - Mesh (✓): Previews, thumbnails, KF animation
   - World (✓): Full world with actors, water, sky, walk
   - NPC construction (◐): FaceGen, gear, alternate textures, thumbnails
-  - Saves (◐): Opens .fos saves; no real PC save tried
+  - Saves (◐): A PC .fos save opens in the app; not yet accepted
 - **Xbox 360:** Xbox 360 final 2010-8-22; prototypes 2010-7-21, 2010-8-22, 2011-2-15.
   - Records (✓): Browsable like PC; three prototypes opened
   - Dialogue (✓): Split lines merged, seen; XMA silent
@@ -641,7 +641,7 @@ Columns: **Records**: record views, formatting and scripts; **Dialogue**: conver
   - Audio (◐): MP3 music should play (code); ADPCM voices cannot
   - Video (◐): Bink intro plays silent; untested
   - Mesh (◐): Models, KF seen; PS3 textures not yet judged
-  - World (◐): Mojave seen in 2D with its own markers; 3D not looked at
+  - World (◐): Mojave seen in 2D and 3D with its own markers
   - NPC construction (?): Untested; PS3 color order unresolved
   - Saves (?): PS3 save folders not read; none to test
 - **Xbox 360 (leaked prototypes):** Xbox 360 prototype 2010-4-17; undated textures-only prototype.
@@ -681,7 +681,7 @@ Columns: **Records**: record views, formatting and scripts; **Dialogue**: conver
   - Dialogue (◐): Topics and responses by quest; no choice tree
   - Audio (◐): PCM WAV effects only; XWM, FUZ not played
   - Video (✗): 14 Bink 2 movies declined; no decoder
-  - Mesh (◐): Model Tools (BA2); Assets previews untested; no Havok
+  - Mesh (◐): Models preview textured in Assets (BA2); no Havok
   - World (◐): World draws; gaps in materials, collision, speed
   - NPC construction (✗): Bind-pose actors in code; not looked at
   - Saves (◐): Saves open in Explore and the CLI: header, character, plugins
