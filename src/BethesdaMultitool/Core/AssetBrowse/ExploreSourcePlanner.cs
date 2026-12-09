@@ -2,6 +2,7 @@ using BethesdaMultitool.Core.Analysis;
 using BethesdaMultitool.Core.FileFormat;
 using BethesdaMultitool.Core.Formats.Arena;
 using BethesdaMultitool.Core.Formats.DiscImage;
+using BethesdaMultitool.Core.Formats.Travels.Dawnstar;
 using BethesdaMultitool.Core.Games;
 using BethesdaMultitool.Core.Games.Sources;
 using BethesdaMultitool.Core.Modeling.Scene;
@@ -61,8 +62,16 @@ internal static class ExploreSourcePlanner
         if (type == AnalysisFileType.ClassicGameData)
         {
             if (!isDirectory && ClassicGameLocator.DetectRootForFile(fullPath) is { } install)
-                return new ExploreSourcePlan(fullPath, install.Root, ExploreAssetSourceKind.Folder,
-                    fullPath, type, [], GameSourceResolver.DescribeClassic(fullPath, install.Profile, install.Root));
+            {
+                // A selected Dawnstar lump has its own directory, including names also present loose in the install.
+                // Keep its game identity and record analysis while Assets lists the selected container.
+                var lump = install.Profile.Game == BethesdaGame.Dawnstar &&
+                           Path.GetExtension(fullPath).Equals(".lmp", StringComparison.OrdinalIgnoreCase) &&
+                           DawnstarLumpArchive.TryProbe(fullPath);
+                return new ExploreSourcePlan(fullPath, lump ? fullPath : install.Root,
+                    lump ? ExploreAssetSourceKind.Archive : ExploreAssetSourceKind.Folder, fullPath, type, [],
+                    GameSourceResolver.DescribeClassic(fullPath, install.Profile, install.Root));
+            }
             if (isDirectory)
                 return new ExploreSourcePlan(fullPath, fullPath, ExploreAssetSourceKind.Folder, fullPath, type, [],
                     ClassicGameLocator.DetectFromDirectory(fullPath) is { } profile
