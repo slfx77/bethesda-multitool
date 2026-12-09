@@ -185,6 +185,10 @@ internal static class TravelsWorldSceneBuilder
     /// <param name="background">
     ///     The screen background in place of the black clear (the game's own background under its depth scale), or null.
     /// </param>
+    /// <param name="lens">
+    ///     The scene's game spot (design d20 3.7), set as the document's palette-light lens control so every draw eases the
+    ///     game's depth scale away from the spots the game puts the player in; null keeps the authored depth scale.
+    /// </param>
     /// <returns>The scene.</returns>
     /// <exception cref="ArgumentNullException">An argument, a part, or its neighbor or grid is null.</exception>
     /// <exception cref="ArgumentException">
@@ -198,7 +202,7 @@ internal static class TravelsWorldSceneBuilder
     public static TravelsWorldSceneResult Build(BethesdaGame game, TravelsPlacedMap map, TravelsInteriorGrid grid,
         TravelsDungeonLayout layout, TravelsSceneArt art, IWorldSceneContentProvider content,
         IReadOnlyList<TravelsScenePart> neighbors, bool gameLens = false,
-        IScreenBackgroundSource? background = null)
+        IScreenBackgroundSource? background = null, TravelsGameSpot? lens = null)
     {
         ArgumentNullException.ThrowIfNull(map);
         ArgumentNullException.ThrowIfNull(grid);
@@ -280,7 +284,8 @@ internal static class TravelsWorldSceneBuilder
             MotionOptions = TravelsWalkMotion.Options(probe, art.EyeHeight),
             VerticalFieldOfViewRadians = TravelsSceneCamera.VerticalFieldOfViewRadians,
             PreferredAspectRatio = TravelsSceneCamera.PreferredAspectRatio,
-            ScreenBackground = background ?? FrameClear
+            ScreenBackground = background ?? FrameClear,
+            PaletteLightLens = lens
         };
         return new TravelsWorldSceneResult(document, map.Id, grid.Size, art, start)
         {

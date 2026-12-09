@@ -594,13 +594,9 @@ internal sealed class ClassicWorldMapPane : IAsyncDisposable, IWorldViewerPanelP
         if (source.HiddenLayerSets.Count > 0 && host.Scene is NativeWorldScenePresenter presenter)
         {
             // D9: a Travels source's plain copy is hidden while the Fog switch is on, its faded copy while it is off.
-            // Under the Game lens the source hides the floor and ceiling too (TravelsGameBackground.ReplacedLayerSets);
-            // without it they are shown again, since the presenter kept the sets the lens source turned off.
+            // The floor and ceiling stay drawn under the Game lens too (design d20 3.7): its lens doors open them as the
+            // view eases away from the game's spots.
             _ = HideLayerSetsAsync(presenter, TravelsSceneFog.HiddenSets(source.HiddenLayerSets, _fogged));
-            if (TravelsSceneFog.IsOfferedFor(source.Profile.Game) && !_gameLens)
-            {
-                _ = ShowLayerSetsAsync(presenter, TravelsGameBackground.ReplacedLayerSets);
-            }
         }
 
         if (_pending?.LensFocus is { } focus)
@@ -637,7 +633,7 @@ internal sealed class ClassicWorldMapPane : IAsyncDisposable, IWorldViewerPanelP
             HiddenLayerSets = source.HiddenLayerSets,
             FilterDistantTextures = FiltersDistantTextures(source),
             UsePreferredAspectRatio = framed,
-            DrawRouteFactory = ScenePaletteLightRouteFactory.Create(paletteLights.Resolve),
+            SceneDrawRouteFactory = ScenePaletteLightRouteFactory.CreateForScenes(paletteLights.Resolve),
             DisplayBlendsFactory = ClassicWorldDisplayBlends.Create,
             BackgroundFactory = ShadowkeyDisplayBlends.FrameClear
         };
@@ -670,24 +666,6 @@ internal sealed class ClassicWorldMapPane : IAsyncDisposable, IWorldViewerPanelP
         catch (Exception failure) when (failure is not OutOfMemoryException)
         {
             Logger.Instance.Warn("[Maps] The world viewer could not turn a default-off layer set off: {0}", failure.Message);
-        }
-    }
-
-    /// <summary>Turns layer sets back on, on the presenter an earlier source created.</summary>
-    /// <param name="presenter">The host's presenter.</param>
-    /// <param name="setIds">The sets to turn on.</param>
-    private static async Task ShowLayerSetsAsync(NativeWorldScenePresenter presenter, IReadOnlyList<string> setIds)
-    {
-        try
-        {
-            foreach (var setId in setIds)
-            {
-                await presenter.SetLayerSetVisibleAsync(setId, true);
-            }
-        }
-        catch (Exception failure) when (failure is not OutOfMemoryException)
-        {
-            Logger.Instance.Warn("[Maps] The world viewer could not turn a layer set back on: {0}", failure.Message);
         }
     }
 

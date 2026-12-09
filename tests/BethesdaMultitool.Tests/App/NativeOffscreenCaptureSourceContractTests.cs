@@ -90,7 +90,8 @@ public sealed class NativeOffscreenCaptureSourceContractTests
         Assert.DoesNotContain("models[model] = source.Document", source, StringComparison.Ordinal);
         SourceContract.AssertOrderIgnoringWhitespace(source,
             "var blends = ClassicWorldDisplayBlends.Create(composed);",
-            "ScenePaletteLightRouteFactory.ForDocument(composed, source.PaletteLights.Resolve)",
+            "ScenePaletteLightRouteFactory.ForDocument(composed, source.PaletteLights.Resolve, " +
+            "presentation.Document.PaletteLightLens)",
             "NativeOffscreenCapture.AdoptInSourceCoordinatesAsync(composed, null, routes, blends)");
         SourceContract.AssertContainsIgnoringWhitespace("IgnoreOutputAlpha = true", source);
         // The appearance carries the document's screen background (a Redguard world's sky), as the presenter's does:
@@ -238,13 +239,17 @@ public sealed class NativeOffscreenCaptureSourceContractTests
             "writer.WriteString(\"digest\", environment.Digest);",
             "writer.WriteString(\"state\", environment.States[environment.SelectState(eye)].Id);");
         var pane = CodeLines(SourceContract.ReadAppSource("ClassicWorldMapPane.cs"));
+        // Design d20 3.7: one scene-aware factory serves every source, each scene bringing its own lens control.
         SourceContract.AssertContainsIgnoringWhitespace(
-            "DrawRouteFactory = ScenePaletteLightRouteFactory.Create(paletteLights.Resolve)", pane);
+            "SceneDrawRouteFactory = ScenePaletteLightRouteFactory.CreateForScenes(paletteLights.Resolve)", pane);
         SourceContract.AssertContainsIgnoringWhitespace(
             "ClassicWorldAdapters.TryOpen(session.Profile, session.SourcePath, ++_generation, _paletteLights)", pane);
         Assert.Equal(1, SourceContract.CountOccurrences(pane, "ClassicPaletteLightRegistry _paletteLights = new()"));
         Assert.Equal(0, SourceContract.CountOccurrences(pane, "new ClassicPaletteLightRegistry("));
-        Assert.Equal(1, SourceContract.CountOccurrences(pane, "DrawRouteFactory ="));
+        Assert.Equal(1, SourceContract.CountOccurrences(pane, "SceneDrawRouteFactory ="));
+        Assert.Equal(SourceContract.CountOccurrences(pane, "SceneDrawRouteFactory ="),
+            SourceContract.CountOccurrences(pane, "DrawRouteFactory ="));
+        Assert.Equal(0, SourceContract.CountOccurrences(pane, "ScenePaletteLightRouteFactory.Create("));
         Assert.DoesNotContain("if (source.OffersPaletteLights", pane, StringComparison.Ordinal);
     }
 

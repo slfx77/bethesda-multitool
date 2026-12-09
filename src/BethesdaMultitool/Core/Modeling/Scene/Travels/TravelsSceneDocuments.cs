@@ -59,12 +59,6 @@ internal sealed record TravelsSceneInputs(
     ///     depth scale; false, the default, keeps one quad a face.
     /// </summary>
     public bool Sliced { get; init; }
-
-    /// <summary>
-    ///     Whether the floor and ceiling start switched off because the scene shows the game's own background behind the
-    ///     walls instead (the game's depth scale, Core/Worlds/Travels/TravelsGameBackground); false, the default, shows them.
-    /// </summary>
-    public bool GameBackground { get; init; }
 }
 
 /// <summary>
@@ -428,7 +422,7 @@ internal static class TravelsSceneDocuments
         var sets = new List<SceneLayerSet>();
         foreach (var set in SceneLayerKinds.CreateLayerSets(kind => LayerMembers(kind, cardNodes, fadedGroup)))
         {
-            sets.Add(Relabel(set, carded, inputs.GameBackground));
+            sets.Add(Relabel(set, carded));
         }
 
         if (fadedGroup is { } fogGroup)
@@ -557,13 +551,13 @@ internal static class TravelsSceneDocuments
     /// <summary>
     ///     A conventional layer set with its display label replaced for the terrain and ceilings sets, and for the
     ///     markers set when it holds cards; the identity, the order, the default and the source kind stay the
-    ///     convention's.
+    ///     convention's. Under the game's depth scale the floor and ceiling stay on too: they are lens doors, shut at the
+    ///     game's spots, where its own background shows (design d20 3.7).
     /// </summary>
     /// <param name="set">The conventional set.</param>
     /// <param name="carded">Whether a card stands in the map.</param>
-    /// <param name="gameBackground">Whether the floor and ceiling start off (the game's own background shows instead).</param>
     /// <returns>The set to declare.</returns>
-    private static SceneLayerSet Relabel(SceneLayerSet set, bool carded, bool gameBackground)
+    private static SceneLayerSet Relabel(SceneLayerSet set, bool carded)
     {
         if (carded &&
             string.Equals(set.Id, SceneLayerKinds.LayerId(SceneLayerKinds.Markers), StringComparison.Ordinal))
@@ -574,14 +568,12 @@ internal static class TravelsSceneDocuments
 
         if (string.Equals(set.Id, SceneLayerKinds.LayerId(SceneLayerKinds.Terrain), StringComparison.Ordinal))
         {
-            return new SceneLayerSet(set.Id, FloorLayerLabel, set.Members, set.DefaultOn && !gameBackground,
-                set.SourceKind);
+            return new SceneLayerSet(set.Id, FloorLayerLabel, set.Members, set.DefaultOn, set.SourceKind);
         }
 
         if (string.Equals(set.Id, SceneLayerKinds.LayerId(SceneLayerKinds.Ceilings), StringComparison.Ordinal))
         {
-            return new SceneLayerSet(set.Id, CeilingLayerLabel, set.Members, set.DefaultOn && !gameBackground,
-                set.SourceKind);
+            return new SceneLayerSet(set.Id, CeilingLayerLabel, set.Members, set.DefaultOn, set.SourceKind);
         }
 
         return set;

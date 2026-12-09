@@ -300,8 +300,12 @@ internal sealed class TravelsWorldSource : IWorldCatalogSource, IAsyncDisposable
                 };
                 var fade = FadeOf(pictures, catalog, layout, interiors, cancellationToken);
                 var sheet = fade?.Sheet(art);
+
+                // Design d20 3.7: the one spot of the scene, made before Build because the background is handed into
+                // it, turns and darkens the background and is the scene's lens control for every draw.
+                var spot = GameLens > 0 ? TravelsGameSpot.For(snapshot) : null;
                 var result = TravelsWorldSceneBuilder.Build(Game.Game, placed, grid, layout, art, Content, parts,
-                    GameLens > 0, GameLens > 0 ? TravelsGameBackground.For(pictures, mapId) : null) with
+                    GameLens > 0, spot is null ? null : TravelsGameBackground.For(pictures, mapId, spot), spot) with
                 {
                     Shade = sheet?.Shade,
                     FadeRefusal = _fadeRefusal,
@@ -421,8 +425,7 @@ internal sealed class TravelsWorldSource : IWorldCatalogSource, IAsyncDisposable
                     Openings = openings,
                     Fade = FadeOf(pictures, catalog, layout, interiors, cancellationToken)?.Sheet(art),
                     FadeRefusal = _fadeRefusal,
-                    Sliced = GameLens > 0,
-                    GameBackground = GameLens > 0
+                    Sliced = GameLens > 0
                 };
                 return TravelsSceneDocuments.Build(inputs, cancellationToken);
             }, cancellationToken).ConfigureAwait(false);

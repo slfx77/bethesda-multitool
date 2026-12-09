@@ -150,15 +150,16 @@ public sealed class TravelsLensSwitchSourceContractTests
     /// <summary>
     ///     While the lens is on, the Fog and Game's frame switches are on and locked (the scale draws through the fog's
     ///     faded copy only, as <c>render classic-world</c> refuses <c>--game-lens</c> with <c>--no-fog</c>, and its
-    ///     background is the game's 176 x 156 view), and a source opened without the lens on a presenter an earlier lens
-    ///     source left shows the floor and ceiling again (the lens source hid them: <c>TravelsGameBackground.ReplacedLayerSets</c>,
-    ///     whose rule is tested for real in <c>TravelsGameLensLayerSetsTests</c>). Controls that must fail: the lens
-    ///     turned on with the fog left off; the switches left enabled under the lens; the floor and ceiling never shown
-    ///     again after the lens is turned off; the user's own Fog and frame choices not recorded when the lens turns on,
-    ///     or not restored when it turns off (this app's reading of the owner's "just a toggle", 2026-11-30).
+    ///     background is the game's 176 x 156 view). No source hides the floor and ceiling under the lens any more (design
+    ///     d20 3.7: they are lens doors; the rule is tested for real in <c>TravelsGameLensLayerSetsTests</c>), so a source
+    ///     opened on a presenter an earlier lens source left has nothing to show again, and the pane turns only its own
+    ///     default-off sets off. Controls that must fail: the lens turned on with the fog left off; the switches left
+    ///     enabled under the lens; a pane that still turns the floor and ceiling back on (the retired branch); the user's
+    ///     own Fog and frame choices not recorded when the lens turns on, or not restored when it turns off (this app's
+    ///     reading of the owner's "just a toggle", 2026-11-30).
     /// </summary>
     [Fact]
-    public void LensSwitch_LocksFogAndFrameAndRestoresTheFloor()
+    public void LensSwitch_LocksFogAndFrame()
     {
         var choice = CodeLines(SourceContract.ReadAppSource("ClassicTravelsViewChoice.cs"));
         SourceContract.AssertOrderIgnoringWhitespace(
@@ -176,11 +177,10 @@ public sealed class TravelsLensSwitchSourceContractTests
         SourceContract.AssertOrderIgnoringWhitespace(
             SourceContract.Extract(pane, "private void Open(ClassicWorldSource source)", "\n    }\n"),
             "_ = HideLayerSetsAsync(presenter, TravelsSceneFog.HiddenSets(source.HiddenLayerSets, _fogged));",
-            "if (TravelsSceneFog.IsOfferedFor(source.Profile.Game) && !_gameLens)",
-            "_ = ShowLayerSetsAsync(presenter, TravelsGameBackground.ReplacedLayerSets);");
-        SourceContract.AssertOrderIgnoringWhitespace(
-            SourceContract.Extract(pane, "private static async Task ShowLayerSetsAsync(", "\n    }\n"),
-            "foreach (var setId in setIds)", "await presenter.SetLayerSetVisibleAsync(setId, true);");
+            "if (_pending?.LensFocus is { } focus)");
+        Assert.Equal(0, SourceContract.CountOccurrences(pane, "ShowLayerSetsAsync"));
+        Assert.Equal(0, SourceContract.CountOccurrences(pane, "ReplacedLayerSets"));
+        Assert.Equal(0, SourceContract.CountOccurrences(pane, "SetLayerSetVisibleAsync(setId, true)"));
     }
 
     /// <summary>

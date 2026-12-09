@@ -202,15 +202,19 @@ internal static class TravelsSceneFadeTable
     /// <param name="image">The palettized picture.</param>
     /// <param name="tableId">The picture's row table id.</param>
     /// <param name="evaluation">Pixel, or Instance for a card.</param>
+    /// <param name="lensDoor">
+    ///     Whether the surface opens with the scene's lens fade (Shared's lens door): the floor and ceiling under the
+    ///     game's depth scale only (design d20 3.7).
+    /// </param>
     /// <returns>The program.</returns>
     /// <exception cref="ArgumentNullException">The image is null.</exception>
     public static ScenePaletteLightProgram Program(string environmentId, TravelsSceneFadeImage image, string tableId,
-        ScenePaletteLightEvaluation evaluation)
+        ScenePaletteLightEvaluation evaluation, bool lensDoor = false)
     {
         ArgumentNullException.ThrowIfNull(image);
         return new ScenePaletteLightProgram(MaterialRule, environmentId, image.Sha256, Row(evaluation),
             new ScenePaletteLightOutput(ScenePaletteLightOutputKind.X555Replicated, rule: MaterialRule),
-            rowTable: tableId, transparentIndex: image.TransparentIndex);
+            rowTable: tableId, transparentIndex: image.TransparentIndex, lensDoor: lensDoor);
     }
 
     /// <summary>Palettizes a picture (see the type remarks).</summary>

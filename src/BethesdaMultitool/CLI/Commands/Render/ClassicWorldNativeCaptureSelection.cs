@@ -240,8 +240,8 @@ internal static class ClassicWorldNativeCaptureSelection
             }
         }
 
-        // Under --game-lens the source's own sets carry the floor and ceiling (TravelsGameBackground.ReplacedLayerSets),
-        // as they do for Explore > Maps: one rule for the view and the capture.
+        // Under --game-lens the floor and ceiling stay drawn as lens doors (design d20 3.7), as in Explore > Maps: the
+        // source's own sets are the one rule for the view and the capture.
         // D9: --no-fog shows the plain copy the Travels adapter hides and hides the faded copy.
         return options.NoFog ? TravelsSceneFog.HiddenSets(sets, false) : sets.AsReadOnly();
     }

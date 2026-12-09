@@ -102,6 +102,14 @@ internal sealed class ClassicCaptureReceiptBuilder
     /// </summary>
     internal double? GameLens { get; set; }
 
+    /// <summary>
+    ///     The palette light lens state written as paletteLight.lens after the environments (design d20 3.7): the fade,
+    ///     the three axes of the direction and the art fade, each written as given; null (the default) leaves the member
+    ///     out, as a capture without a lens control does. Written for any schema, so the refusal of an older receipt that
+    ///     records it can be tested, and with any number of axes, so a malformed direction can be.
+    /// </summary>
+    internal (double Fade, double[] Ahead, double ArtFade)? LensState { get; set; }
+
     /// <summary>The published width.</summary>
     internal int OutputWidth { get; set; } = 32;
 
@@ -246,6 +254,21 @@ internal sealed class ClassicCaptureReceiptBuilder
         }
 
         writer.WriteEndArray();
+        if (LensState is { } lens)
+        {
+            writer.WriteStartObject("lens");
+            writer.WriteNumber("fade", lens.Fade);
+            writer.WriteStartArray("ahead");
+            foreach (var axis in lens.Ahead)
+            {
+                writer.WriteNumberValue(axis);
+            }
+
+            writer.WriteEndArray();
+            writer.WriteNumber("artFade", lens.ArtFade);
+            writer.WriteEndObject();
+        }
+
         writer.WriteEndObject();
     }
 

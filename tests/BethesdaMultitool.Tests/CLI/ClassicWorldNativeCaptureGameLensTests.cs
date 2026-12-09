@@ -8,15 +8,17 @@ namespace BethesdaMultitool.Tests.CLI;
 /// <summary>
 ///     <c>render classic-world --game-lens</c>'s checks (<see cref="ClassicWorldNativeCaptureSelection.ApplyGameLens" />),
 ///     which the Windows capture calls before any scene loads: a strength of 0 sets nothing; a strength above 0 and at most
-///     1 sets Stormhold's or Dawnstar's game depth scale on the source (its floor and ceiling sets then turned off, the
-///     world source's own rule); any other strength, and the lens beside <c>--no-fog</c>, are refused before the source is
+///     1 sets Stormhold's or Dawnstar's game depth scale on the source (its floor and ceiling sets stay on: lens doors,
+///     design d20 3.7); any other strength, and the lens beside <c>--no-fog</c>, are refused before the source is
 ///     touched.
 /// </summary>
 public sealed class ClassicWorldNativeCaptureGameLensTests
 {
     /// <summary>
-    ///     0 leaves a Stormhold source as it was; 1 and 0.5 set the scale (the source then hides the floor and ceiling).
-    ///     Controls that must fail: a strength of 0 that sets the scale; a valid strength that sets nothing.
+    ///     0 leaves a Stormhold source as it was; 1 and 0.5 set the scale at that strength, and the source hides neither
+    ///     the floor nor the ceiling (lens doors since design d20 3.7). Controls that must fail: a strength of 0 that sets
+    ///     the scale; a valid strength that sets nothing or another strength; the lens hiding the floor or ceiling (the
+    ///     rule before P3).
     /// </summary>
     /// <param name="strength">The --game-lens strength.</param>
     /// <param name="set">Whether the scale is set.</param>
@@ -35,8 +37,9 @@ public sealed class ClassicWorldNativeCaptureGameLensTests
 
             ClassicWorldNativeCaptureSelection.ApplyGameLens(Options(strength, false), source);
 
-            Assert.Equal(set, source.HiddenLayerSets.Contains("scene.terrain", StringComparer.Ordinal));
-            Assert.Equal(set, source.HiddenLayerSets.Contains("scene.ceilings", StringComparer.Ordinal));
+            Assert.Equal(set ? strength : 0, source.TravelsGameLens);
+            Assert.DoesNotContain("scene.terrain", source.HiddenLayerSets);
+            Assert.DoesNotContain("scene.ceilings", source.HiddenLayerSets);
         }
         finally
         {
@@ -70,7 +73,7 @@ public sealed class ClassicWorldNativeCaptureGameLensTests
                 ClassicWorldNativeCaptureSelection.ApplyGameLens(Options(strength, noFog), source));
 
             Assert.StartsWith(message, refusal.Message, StringComparison.Ordinal);
-            Assert.DoesNotContain("scene.terrain", source.HiddenLayerSets);
+            Assert.Equal(0, source.TravelsGameLens);
         }
         finally
         {
@@ -99,7 +102,7 @@ public sealed class ClassicWorldNativeCaptureGameLensTests
 
             Assert.StartsWith("--game-lens draws the game's 176 x 156 view in its own frame: drop --fill-view.",
                 refusal.Message, StringComparison.Ordinal);
-            Assert.DoesNotContain("scene.terrain", source.HiddenLayerSets);
+            Assert.Equal(0, source.TravelsGameLens);
         }
         finally
         {

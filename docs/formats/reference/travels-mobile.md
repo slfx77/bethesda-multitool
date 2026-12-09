@@ -595,10 +595,17 @@ pictures. No file of either game holds 3D data: the mesh is not evidence that th
   view is a true perspective for free roaming, opened again at the exact camera the lens had. The switch keeps the
   camera's motion mode and the 2D + 3D split view (the carry, read before the switch changes Fog or frame, waits for the
   reopened source's scene on the same entry and is dropped when another entry is chosen or its scene becomes ready
-  first). Under the lens the game's own background (`TravelsGameBackground`) is drawn in place of the floor and ceiling,
-  whose layer sets the world source then turns off itself (`TravelsGameBackground.ReplacedLayerSets`, in
-  `ClassicWorldSource.HiddenLayerSets`), for Explore > Maps and `render classic-world` alike; turning the lens off shows
-  them again. While the lens is on, Fog and Game's frame are on and cannot be changed (the scale draws through the fog's
+  first). ⚑ The lens EASES with the pose (design d20, Shared's palette light lens control; Mobile's P3, 2026-12-09): the
+  lens scene carries its spot (`TravelsGameSpot`, rule bmt.travels.game-spot/1) as `WorldSceneDocument.PaletteLightLens`,
+  and Shared's route evaluates it each frame at the camera's eye into a fade, an ahead axis and an art fade. At a spot
+  the game puts the player the scale is full; it eases to a true perspective by a 15-degree turn, a 10-degree look up or
+  down, 36 units to the side or 25% of the eye height up or down (plateaus 0.5 degree, 0.5 degree, 2 units, 2 units).
+  The game's own background (`TravelsGameBackground`) shows behind the walls at the spots; the floor and ceiling stay
+  on (only the plain fog set is hidden, `ClassicWorldSource.HiddenLayerSets`; the floor and ceiling layer sets are no
+  longer turned off) and are the route's lens doors (`ScenePaletteLightProgram.LensDoor`, their faded parts only): they
+  show through a 4 x 4 dot pattern as the lens eases, and fully where it has eased away. The side art dissolves the same
+  way, gone by 24 units along the facing or 8 to the side or up or down. Explore > Maps and `render classic-world`
+  alike; a capture records the state it drew with as `paletteLight.lens` (render-and-capture.md). While the lens is on, Fog and Game's frame are on and cannot be changed (the scale draws through the fog's
   faded copy only, and the background is the game's 176 x 156 view); turning the lens off gives back the user's own Fog
   and frame choices (since 2026-11-30, this app's reading of the owner's "just a toggle"). The Inspection panel gains a
   Game lens row, and under the lens its Camera row gives the game's level view and its Floor and ceiling row the game's

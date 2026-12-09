@@ -135,8 +135,9 @@ internal static class TravelsWorldInspection
             Property("Fog", FogText(scene)),
             Property("Floor and ceiling", scene.GameLens
                 ? string.Create(culture,
-                    $"the game's own background, drawn behind the walls in their place; the floor and ceiling tiles " +
-                    $"are cut by the game's rows ({TravelsGameLensTiles.Rule}) and turned off")
+                    $"at the game's spots, the game's own background behind the walls; moving away, the floor and " +
+                    $"ceiling tiles (cut by the game's rows: {TravelsGameLensTiles.Rule}) show through a 4 x 4 dot " +
+                    $"pattern as the lens eases, and fully where it has eased to a true perspective")
                 : TilesText(art)),
             Property("Beyond its passages",
                 TravelsSceneNeighbors.Describe(scene.Neighbors, scene.MapId == TravelsDungeonLayout.HubId)),
@@ -144,10 +145,13 @@ internal static class TravelsWorldInspection
         ]);
     }
 
-    /// <summary>The camera under the game's depth scale: level, unturned, at the start cell's spot.</summary>
+    /// <summary>
+    ///     The camera under the game's depth scale: it opens level and unturned at the start cell's spot, and the depth
+    ///     eases away from the game's spots (design d20 3.7).
+    /// </summary>
     private const string LensCameraText =
-        "the game's view: level, facing the start's side, the eye where the game puts the player in the start cell; " +
-        "its depth is the game's own scale, not a lens";
+        "opens at the game's view of the start cell (level, facing the start's side, the eye where the game puts the " +
+        "player); the depth there is the game's own scale, and away from the game's spots it eases to a true perspective";
 
     /// <summary>
     ///     The Floor and ceiling row without the game's depth scale: the derived tiles' copy recipe, and the evening recipe
@@ -173,12 +177,23 @@ internal static class TravelsWorldInspection
             return "off: a true perspective for roaming";
         }
 
-        var text = "on: walls shrink by the game's fixed step a cell, as the game draws them, seen from a spot the " +
-                   "game puts the player (" + TravelsGameLens.Rule + ")";
+        // Design d20 3.7: the thresholds are TravelsGameSpot's, so a tuning changes the text with them.
+        var culture = CultureInfo.InvariantCulture;
+        var text = string.Create(culture,
+            $"on: at a spot the game puts the player (a cell's back, level, facing a side, at the eye height) walls " +
+            $"shrink by the game's fixed step a cell, as the game draws them ({TravelsGameLens.Rule}); moving away, " +
+            $"the view eases to a true perspective, fully by a {TravelsGameSpot.YawGoneDegrees:0.###}-degree turn, " +
+            $"a {TravelsGameSpot.PitchGoneDegrees:0.###}-degree look up or down, " +
+            $"{TravelsGameSpot.SideGoneUnits:0.###} units to the side or " +
+            $"{TravelsGameSpot.HeightGoneShare * 100:0.###}% of the eye height up or down");
         if (scene.ReadsSideArt)
         {
-            text += "; the side walls within four cells read the game's own screen pictures, unfaded (" +
-                    TravelsSceneLensArt.Recipe + ")";
+            text += string.Create(culture,
+                $"; at the game's spots the side walls within four cells read the game's own screen pictures, " +
+                $"unfaded ({TravelsSceneLensArt.Recipe}); moving away they dissolve through a 4 x 4 dot pattern, " +
+                $"gone by {TravelsGameSpot.ArtAlongGoneUnits:0.###} units along the facing, " +
+                $"{TravelsGameSpot.ArtOffsetGoneUnits:0.###} to the side or up or down, or where the walls have " +
+                $"eased to a true perspective");
         }
         else if (scene.Art.WallFace.LensArt is not null)
         {
