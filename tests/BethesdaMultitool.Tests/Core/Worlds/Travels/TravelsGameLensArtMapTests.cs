@@ -12,7 +12,7 @@ public sealed class TravelsGameLensArtMapTests
     ///     long, slopes -0.5 to 1.
     /// </summary>
     private static readonly ScenePaletteLightArtMap Map =
-        new("digest", 88f, 78f, -36f, 1f, 58f, 41f, 1f, 86f, 0.5f, -0.5f, 1f, 90f);
+        new("digest", 88f, 78f, -36f, 1f, 58f, 41f, 1f, 86f, 0.5f, -0.5f, 1f, 90f, 176f, 156f);
 
     /// <summary>
     ///     The right edge's last pixel (x = 175.5) reads sheet column 139.5, 81.5 from the point: u = ln(86 / 81.5) / 0.5

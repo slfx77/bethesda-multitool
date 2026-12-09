@@ -391,4 +391,7 @@
           CopyToPublishDirectory="PreserveNewest"
           ExcludeFromSingleFile="true" />
   </ItemGroup>
+  <!-- Shared draws its scenes only from its shader packs (renderer RC1): this writes neutral.shaderpack beside the
+       output and publishes it with the executable. -->
+  <Import Project="../../shared/Multitool.Shared/build/Multitool.ShaderPack.targets" />
 </Project>

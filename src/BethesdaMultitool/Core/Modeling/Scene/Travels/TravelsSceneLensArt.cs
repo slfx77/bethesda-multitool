@@ -1,4 +1,5 @@
 using System.Globalization;
+using BethesdaMultitool.Core.Formats.Travels.View;
 using Slfx77.Multitool.Core.Models;
 
 namespace BethesdaMultitool.Core.Modeling.Scene.Travels;
@@ -197,6 +198,6 @@ internal sealed record TravelsSceneLensArt(
     public ScenePaletteLightArtMap ArtMap(string imageDigest, float centerX, float centerY)
     {
         return new ScenePaletteLightArtMap(imageDigest, centerX, centerY, 0f, 1f, PointX, PointY, 1f, DistanceNear,
-            PeriodLog, SlopeLow, SlopeHigh, MirrorX);
+            PeriodLog, SlopeLow, SlopeHigh, MirrorX, TravelsViewTable.Width, TravelsViewTable.Height);
     }
 }
