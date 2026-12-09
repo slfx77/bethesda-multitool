@@ -273,6 +273,11 @@ internal static class ShadowkeyWorldInspection
             Property("Background", ShadowkeyWorldSceneBuilder.BackgroundText(scene.Document)),
             Property("Opens at", scene.Start.Describe())
         };
+        if (state.InitAmbient is { } ambient)
+        {
+            properties.Add(Property("Ambient requests (Init)", ambient));
+        }
+
         if (ShadowkeyDisplayBlends.NotDeclaredText(state.Billboards) is { } notMixed)
         {
             properties.Add(Property(ShadowkeyDisplayBlends.NotDeclaredRow, notMixed));
