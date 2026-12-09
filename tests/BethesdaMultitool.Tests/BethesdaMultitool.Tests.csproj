@@ -81,6 +81,8 @@
              Link="Profiler\ProfileSceneLoadTimeline.cs" />
     <Compile Include="..\..\src\BethesdaRendererProfiler\RendererProfilerScenarioCatalog.cs"
              Link="Profiler\RendererProfilerScenarioCatalog.cs" />
+    <Compile Include="..\..\src\BethesdaRendererProfiler\RendererProfilerPoseList.cs"
+             Link="Profiler\RendererProfilerPoseList.cs" />
     <Compile Include="..\..\src\BethesdaRendererProfiler\RendererProfilerScenarioContracts.cs"
              Link="Profiler\RendererProfilerScenarioContracts.cs" />
     <Compile Include="..\..\src\BethesdaRendererProfiler\RendererProfilerScenarioAssertions.cs"

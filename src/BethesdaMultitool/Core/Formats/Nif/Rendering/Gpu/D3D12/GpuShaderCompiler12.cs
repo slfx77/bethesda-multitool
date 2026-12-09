@@ -269,6 +269,16 @@ internal static class GpuShaderCompiler12
         }
     }
 
+    /// <summary>Requested keys the shipped pack did not hold, each compiled from source once.</summary>
+    internal static int MissingShippedKeyCount => MissingShippedKeys.Count;
+
+    /// <summary>
+    ///     The permutation keys this process has asked for so far, ordinally sorted: renderer design v3, R0 instrument
+    ///     4, written by the profiler at exit so a gate run names the shaders its pictures used.
+    /// </summary>
+    /// <returns>A snapshot of the process cache's keys.</returns>
+    internal static string[] KeysInUse() => BytecodeCache.Keys.Order(StringComparer.Ordinal).ToArray();
+
     /// <summary>Builds the stable shader permutation identity used by both runtime caching and shipped packs.</summary>
     /// <param name="fileName">Embedded shader name.</param>
     /// <param name="entryPoint">HLSL entry point.</param>

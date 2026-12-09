@@ -902,6 +902,7 @@ internal sealed class GpuDevice12 : IDisposable
                     Log.Info("GpuDevice12: created Direct3D 12 device at {0} ({1}{2}); scene MSAA = {3}x",
                         minLevel, deviceName, isSoftwareAdapter ? ", WARP software rasterizer" : "",
                         sceneSampleCount);
+                    Log.Info("GpuDevice12: device capabilities {0}", GpuDeviceCapabilities12.Describe(device));
                     return new GpuDevice12(device, queue, fence, deviceName, minLevel, infoQueue, enableDred,
                         sceneSampleCount, isSoftwareAdapter);
                 }

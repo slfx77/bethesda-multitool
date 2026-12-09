@@ -13,7 +13,22 @@ internal sealed partial class MainWindow
     private async Task<RendererProfilerScenarioRunResult> RunAcceptanceScenarioAsync(
         CancellationToken cancellationToken)
     {
-        if (!RendererProfilerScenarioCatalog.TryCreate(_options.ScenarioName, out var plan) || plan is null)
+        RendererProfilerScenarioPlan? plan;
+        if (_options.PoseListPath is { } poseList)
+        {
+            var read = RendererProfilerPoseList.Read(poseList, _options.PoseListGame!, _options.PoseListWorldspace);
+            plan = read.Plan;
+            RendererProfilerTrace.Event("pose-list", new Dictionary<string, object?>
+            {
+                ["path"] = poseList,
+                ["game"] = _options.PoseListGame,
+                ["scenario"] = plan.Name,
+                ["worldspace"] = plan.WorldspaceEditorId,
+                ["steps"] = plan.Steps.Select(static step => step.Id).ToArray(),
+                ["skipped"] = read.Skipped.Select(static pose => $"{pose.PoseId}: {pose.Reason}").ToArray()
+            });
+        }
+        else if (!RendererProfilerScenarioCatalog.TryCreate(_options.ScenarioName, out plan) || plan is null)
         {
             throw new InvalidOperationException(
                 $"Scenario '{_options.ScenarioName}' passed parsing but is not registered.");
