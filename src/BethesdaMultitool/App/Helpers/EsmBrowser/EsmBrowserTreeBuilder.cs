@@ -33,7 +33,8 @@ internal static class EsmBrowserTreeBuilder
 {
     public static ObservableCollection<EsmBrowserNode> BuildTree(
         RecordCollection result,
-        FormIdResolver? _resolver = null)
+        FormIdResolver? _resolver = null,
+        string? classicInstallRoot = null)
     {
         var root = new ObservableCollection<EsmBrowserNode>();
 
@@ -167,7 +168,9 @@ internal static class EsmBrowserTreeBuilder
             ("Challenges", result.Challenges),
             ("Reputations", result.Reputations),
             ("Projectiles", result.Projectiles),
-            ("Explosions", result.Explosions)
+            ("Explosions", result.Explosions),
+            (Words().GetString("ClassicSave_BrowserGroup"), classicInstallRoot is not null && Directory.Exists(classicInstallRoot)
+                ? ClassicSaveSlotRecord.Find(result.Game, classicInstallRoot) : Array.Empty<ClassicSaveSlotRecord>())
         ]);
 
         // Graphics + other specialized records (byType built at the top; Pick() above has already

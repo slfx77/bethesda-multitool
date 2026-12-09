@@ -17,6 +17,7 @@
 
 using System.Buffers.Binary;
 using System.Text;
+using BethesdaMultitool.Core.Utils;
 using BethesdaMultitool.Core.Formats.Esm.Analysis.Geometry;
 using BethesdaMultitool.Core.Imaging;
 
@@ -184,7 +185,7 @@ internal sealed class DaggerfallSaveSlot
     public static bool IsSaveSlot(string directory)
     {
         ArgumentNullException.ThrowIfNull(directory);
-        return File.Exists(Path.Combine(directory, TreeFileName));
+        return HostPath.FileExists(directory, TreeFileName);
     }
 
     /// <summary>
@@ -195,34 +196,34 @@ internal sealed class DaggerfallSaveSlot
     public static DaggerfallSaveSlot Load(string directory)
     {
         ArgumentNullException.ThrowIfNull(directory);
-        var treePath = Path.Combine(directory, TreeFileName);
+        var treePath = HostPath.TryResolveExisting(directory, TreeFileName);
         if (!File.Exists(treePath))
         {
             throw new FileNotFoundException($"{directory} holds no {TreeFileName}; it is not a Daggerfall save slot.",
-                treePath);
+                Path.Combine(directory, TreeFileName));
         }
 
         var tree = DaggerfallSaveTree.Parse(File.ReadAllBytes(treePath), TreeFileName);
 
-        var varsPath = Path.Combine(directory, VarsFileName);
+        var varsPath = HostPath.TryResolveExisting(directory, VarsFileName);
         var vars = File.Exists(varsPath) ? DaggerfallSaveVars.Parse(File.ReadAllBytes(varsPath), VarsFileName) : null;
 
-        var rumorPath = Path.Combine(directory, RumorFileName);
+        var rumorPath = HostPath.TryResolveExisting(directory, RumorFileName);
         var rumors = File.Exists(rumorPath)
             ? DaggerfallSaveRumorFile.Parse(File.ReadAllBytes(rumorPath), RumorFileName)
             : null;
 
-        var namePath = Path.Combine(directory, NameFileName);
+        var namePath = HostPath.TryResolveExisting(directory, NameFileName);
         var saveName = File.Exists(namePath) ? ReadSaveName(File.ReadAllBytes(namePath), NameFileName) : null;
 
-        var bioPath = Path.Combine(directory, BiographyFileName);
+        var bioPath = HostPath.TryResolveExisting(directory, BiographyFileName);
         var biography = File.Exists(bioPath) ? ReadBiography(File.ReadAllBytes(bioPath)) : [];
 
-        var imagePath = Path.Combine(directory, ImageFileName);
+        var imagePath = HostPath.TryResolveExisting(directory, ImageFileName);
         var image = File.Exists(imagePath) ? ReadImage(File.ReadAllBytes(imagePath), ImageFileName) : null;
 
         var automaps = new List<DaggerfallSaveAutomapFile>();
-        foreach (var path in System.IO.Directory.EnumerateFiles(directory, "AT*.AMF")
+        foreach (var path in HostPath.EnumerateFiles(directory, "AT*.AMF")
                      .Order(StringComparer.OrdinalIgnoreCase))
         {
             automaps.Add(DaggerfallSaveAutomapFile.Parse(File.ReadAllBytes(path), Path.GetFileName(path)));

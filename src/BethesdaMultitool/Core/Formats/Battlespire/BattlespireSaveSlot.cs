@@ -1,4 +1,5 @@
 using System.Text;
+using BethesdaMultitool.Core.Utils;
 
 namespace BethesdaMultitool.Core.Formats.Battlespire;
 
@@ -50,7 +51,7 @@ internal sealed class BattlespireSaveSlot
     public static bool IsSaveSlot(string directory)
     {
         ArgumentNullException.ThrowIfNull(directory);
-        return File.Exists(Path.Combine(directory, TreeFileName));
+        return HostPath.FileExists(directory, TreeFileName);
     }
 
     /// <summary>
@@ -61,24 +62,24 @@ internal sealed class BattlespireSaveSlot
     public static BattlespireSaveSlot Load(string directory)
     {
         ArgumentNullException.ThrowIfNull(directory);
-        var treePath = Path.Combine(directory, TreeFileName);
+        var treePath = HostPath.TryResolveExisting(directory, TreeFileName);
         if (!File.Exists(treePath))
         {
             throw new FileNotFoundException($"{directory} holds no {TreeFileName}; it is not a Battlespire save slot.",
-                treePath);
+                Path.Combine(directory, TreeFileName));
         }
 
         var tree = BattlespireSaveTree.Parse(File.ReadAllBytes(treePath), TreeFileName);
 
-        var varsPath = Path.Combine(directory, VarsFileName);
+        var varsPath = HostPath.TryResolveExisting(directory, VarsFileName);
         var vars = File.Exists(varsPath) ? BattlespireSaveVars.Parse(File.ReadAllBytes(varsPath), VarsFileName) : null;
 
-        var imagePath = Path.Combine(directory, ImageFileName);
+        var imagePath = HostPath.TryResolveExisting(directory, ImageFileName);
         var image = File.Exists(imagePath)
             ? BattlespireSaveImage.Parse(File.ReadAllBytes(imagePath), ImageFileName)
             : null;
 
-        var namePath = Path.Combine(directory, NameFileName);
+        var namePath = HostPath.TryResolveExisting(directory, NameFileName);
         var saveName = File.Exists(namePath) ? ReadSaveName(File.ReadAllBytes(namePath), NameFileName) : null;
 
         return new BattlespireSaveSlot(directory, tree, vars, image, saveName);

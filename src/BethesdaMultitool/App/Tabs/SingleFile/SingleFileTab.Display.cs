@@ -354,6 +354,11 @@ public sealed partial class SingleFileTab
         var signature = RecordSignatureOf(record.DataObject);
         // A Morrowind plugin loads with its game Morrowind and IsTes3 set: RecordNamesGame answers Morrowind for it.
         var kind = RecordNamesGame.KindOf(signature, _session.EffectiveRecords);
+        if (record.DataObject is ClassicSaveSlotRecord)
+        {
+            kind = EsmBrowserTreeBuilder.Words().GetString("ClassicSave_BrowserKind");
+        }
+
         var editorId = record.EditorId;
         var title = record.DisplayName;
         var line = PanelRowRules.KindLine(kind, editorId, title, EsmBrowserTreeBuilder.Words());
@@ -771,9 +776,22 @@ public sealed partial class SingleFileTab
             ShowRecordHeader(browserNode);
             // Go to Offset sits in the panel's Advanced area, for a record with a file offset (as the header button).
             // Identity rows the header already shows (the name, the editor ID) go to Advanced (PanelRowRules).
-            BuildPropertyPanel(
-                PanelRowRules.MoveHeaderFacts(browserNode.Properties, browserNode.DisplayName, browserNode.EditorId),
-                CanViewDumpOffset(browserNode));
+            if (browserNode.DataObject is ClassicSaveSlotRecord slot)
+            {
+                var status = new TextBlock { TextWrapping = TextWrapping.Wrap };
+                RuntimeLocalization.SetText(status, "Status_LoadingFile");
+                PropertyPanel.Children.Clear();
+                PropertyPanel.Children.Add(status);
+                var sourceGeneration = _navAuthority.SourceGeneration;
+                _tasks.Post($"read-classic-save:{sourceGeneration}:{slot.Game}:{slot.SavePath}",
+                    token => ShowClassicSaveAsync(slot, sourceGeneration, token));
+            }
+            else
+            {
+                BuildPropertyPanel(
+                    PanelRowRules.MoveHeaderFacts(browserNode.Properties, browserNode.DisplayName, browserNode.EditorId),
+                    CanViewDumpOffset(browserNode));
+            }
 
             ViewWorldspaceButton.Visibility = browserNode.DataObject is WorldspaceRecord
                 ? Visibility.Visible
@@ -813,6 +831,38 @@ public sealed partial class SingleFileTab
             _questDetails?.Leave();
             MusicRecordPanel.Leave();
         }
+    }
+
+    private async Task ShowClassicSaveAsync(ClassicSaveSlotRecord slot, long sourceGeneration, CancellationToken token)
+    {
+        List<EsmPropertyEntry>? rows = null;
+        try
+        {
+            var catalog = Strings.Display.Catalog;
+            rows = await Task.Run(() => slot.ReadRows(catalog.GetString), token);
+        }
+        catch (Exception error) when (error is IOException or InvalidDataException or UnauthorizedAccessException
+                                          or ArgumentException or OverflowException or NotSupportedException)
+        {
+            Core.Diagnostics.Logger.Instance.Warn("Could not read save {0}: {1}", slot.SavePath, error.Message);
+        }
+
+        if (token.IsCancellationRequested || _navAuthority.SourceGeneration != sourceGeneration ||
+            !slot.MatchesSelection(_selectedBrowserNode?.DataObject as ClassicSaveSlotRecord))
+        {
+            return;
+        }
+
+        if (rows is not null)
+        {
+            BuildPropertyPanel(rows, false);
+            return;
+        }
+
+        PropertyPanel.Children.Clear();
+        var unavailable = new TextBlock { TextWrapping = TextWrapping.Wrap };
+        RuntimeLocalization.SetText(unavailable, "ClassicSave_BrowserUnreadable");
+        PropertyPanel.Children.Add(unavailable);
     }
 
     private HashSet<(Type Type, uint Form, long Offset)>? _dumpRecordOffsets;

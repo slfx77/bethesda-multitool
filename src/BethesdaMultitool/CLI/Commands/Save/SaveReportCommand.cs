@@ -1,8 +1,10 @@
 using System.CommandLine;
+using System.Security.Cryptography;
 using System.Text;
 using BethesdaMultitool.Core.Analysis;
 using BethesdaMultitool.Core.FileFormat;
 using BethesdaMultitool.Core.Formats.Esm.Export.Support;
+using BethesdaMultitool.Core.Formats.SaveGame;
 using BethesdaMultitool.Core.Formats.SaveGame.Decoding;
 using BethesdaMultitool.Core.Formats.SaveGame.Export;
 using BethesdaMultitool.Core.Formats.SaveGame.Models;
@@ -46,6 +48,7 @@ internal static class SaveReportCommand
     public static Command CreateReportsCommand()
     {
         var reportsCommand = new Command("reports", CliText.Get("Cli_SaveReportCommand_CreateReportsCommand_reportsCommand_Help"));
+        reportsCommand.Aliases.Add("report");
         reportsCommand.Arguments.Add(new Argument<string>(InputArgName) { Description = CliText.Get("Cli_SaveReportCommand_CreateReportsCommand_Description_Help") });
         var esmOpt = new Option<string?>("--esm") { Description = CliText.Get("Cli_SaveReportCommand_CreateReportsCommand_esmOpt_Help") };
         var outputOpt = new Option<string?>("-o", "--output")
@@ -160,7 +163,7 @@ internal static class SaveReportCommand
 
     private static int ExecuteReports(string path, string? esmPath, string outputDir)
     {
-        if (!File.Exists(path))
+        if (!File.Exists(path) && !Directory.Exists(path))
         {
             AnsiConsole.MarkupLine($"[red]Error:[/] File not found: {Markup.Escape(path)}");
             return 1;
@@ -169,6 +172,17 @@ internal static class SaveReportCommand
         try
         {
             AnsiConsole.MarkupLine("[bold green]Generating save reports...[/]");
+            if (ClassicSaveDetails.TryRead(path) is { } classic)
+            {
+                return WriteReports(ClassicSaveReport.Generate(classic), outputDir, classic.SourcePath);
+            }
+
+            if (Directory.Exists(path))
+            {
+                AnsiConsole.MarkupLine(CliText.Get("Cli_SaveClassic_SelectSlot"));
+                return 1;
+            }
+
             var save = SaveCommand.ParseFile(path);
             var formIdArray = save.FormIdArray.ToArray();
 
@@ -204,22 +218,7 @@ internal static class SaveReportCommand
             AnsiConsole.MarkupLine("  Generating reports...");
             var reports = SaveReportGenerator.GenerateAllReports(save, decodedForms, resolver);
 
-            // Write to output directory
-            Directory.CreateDirectory(outputDir);
-            foreach (var (filename, content) in reports)
-            {
-                var filePath = Path.Combine(outputDir, filename);
-                File.WriteAllText(filePath, content);
-            }
-
-            AnsiConsole.MarkupLine(
-                $"\n[bold green]Generated {reports.Count} reports to {Markup.Escape(outputDir)}:[/]");
-            foreach (var (filename, content) in reports.OrderBy(kvp => kvp.Key))
-            {
-                AnsiConsole.MarkupLine($"  {filename} ({content.Length:N0} bytes)");
-            }
-
-            return 0;
+            return WriteReports(reports, outputDir, path);
         }
         catch (Exception ex)
         {
@@ -227,6 +226,45 @@ internal static class SaveReportCommand
             AnsiConsole.WriteException(ex);
             return 1;
         }
+    }
+
+    private static int WriteReports(IReadOnlyDictionary<string, string> reports, string outputDir, string sourcePath)
+    {
+        // A content-recognized input may itself be named save_fields.csv. Check every destination
+        // before writing anything. Comparing equal-size files also covers symlinks and hard links.
+        var source = new FileInfo(sourcePath);
+        foreach (var name in reports.Keys)
+        {
+            var target = new FileInfo(Path.Combine(outputDir, name));
+            if (!target.Exists || target.Length != source.Length)
+            {
+                continue;
+            }
+
+            using var original = source.OpenRead();
+            using var existing = target.OpenRead();
+            if (SHA256.HashData(original).AsSpan().SequenceEqual(SHA256.HashData(existing)))
+            {
+                AnsiConsole.WriteLine(CliText.Get("Cli_SaveClassic_OutputCollision"));
+                return 1;
+            }
+        }
+
+        Directory.CreateDirectory(outputDir);
+        foreach (var (filename, content) in reports)
+        {
+            var filePath = Path.Combine(outputDir, filename);
+            File.WriteAllText(filePath, content);
+        }
+
+        AnsiConsole.MarkupLine(
+            $"\n[bold green]Generated {reports.Count} reports to {Markup.Escape(outputDir)}:[/]");
+        foreach (var (filename, content) in reports.OrderBy(kvp => kvp.Key))
+        {
+            AnsiConsole.MarkupLine($"  {filename} ({Encoding.UTF8.GetByteCount(content):N0} bytes)");
+        }
+
+        return 0;
     }
 
     private static FormIdResolver? LoadResolverFromFile(string path)
