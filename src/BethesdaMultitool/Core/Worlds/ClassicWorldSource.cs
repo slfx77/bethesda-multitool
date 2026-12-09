@@ -48,9 +48,6 @@ internal sealed class ClassicWorldSource : IWorldDocumentSource, IClassicWorldTh
     private Task? _disposal;
     private IClassicWorldDocumentSource? _inner;
 
-    /// <summary>The strength <see cref="TrySetTravelsGameLens" /> set, 0 for none (every game but Stormhold and Dawnstar).</summary>
-    private double _travelsGameLens;
-
     /// <summary>Pairs an install with its game's adapter; reads nothing.</summary>
     /// <param name="profile">The install's game profile.</param>
     /// <param name="adapter">The adapter registered for that game.</param>
@@ -101,13 +98,11 @@ internal sealed class ClassicWorldSource : IWorldDocumentSource, IClassicWorldTh
     /// <summary>
     ///     The layer sets the source's scenes open with turned off (<see cref="ClassicWorldAdapter.HiddenLayerSets" />):
     ///     the 3D presenter is told to turn them off when the source is shown, and a capture turns them off as well. Under
-    ///     Stormhold's or Dawnstar's game depth scale (<see cref="TrySetTravelsGameLens" />) the floor and ceiling sets
-    ///     follow them (<see cref="Travels.TravelsGameBackground.ReplacedLayerSets" />): the game's own background is
-    ///     drawn in their place.
+    ///     Stormhold's or Dawnstar's game depth scale (<see cref="TrySetTravelsGameLens" />) the floor and ceiling stay
+    ///     on (design d20 3.7): they are lens doors, shut at the game's spots, where the game's own background shows, and
+    ///     opening as the view eases away from them.
     /// </summary>
-    public IReadOnlyList<string> HiddenLayerSets => _travelsGameLens > 0
-        ? Travels.TravelsGameBackground.WithReplacedSets(_adapter.HiddenLayerSets)
-        : _adapter.HiddenLayerSets;
+    public IReadOnlyList<string> HiddenLayerSets => _adapter.HiddenLayerSets;
 
     /// <inheritdoc />
     /// <exception cref="InvalidDataException">A two-dimensional game's catalog offers a 3D view.</exception>
@@ -224,8 +219,22 @@ internal sealed class ClassicWorldSource : IWorldDocumentSource, IClassicWorldTh
         }
 
         travels.Source.GameLens = strength;
-        _travelsGameLens = strength;
         return true;
+    }
+
+    /// <summary>
+    ///     The strength of Stormhold's or Dawnstar's game depth scale (<see cref="TrySetTravelsGameLens" />), read from the
+    ///     adapter: 0 for none, for any other game and while the adapter is not open. Never opens the adapter.
+    /// </summary>
+    internal double TravelsGameLens
+    {
+        get
+        {
+            lock (_sync)
+            {
+                return _inner is Travels.TravelsWorldDocumentSource travels ? travels.Source.GameLens : 0;
+            }
+        }
     }
 
     /// <summary>

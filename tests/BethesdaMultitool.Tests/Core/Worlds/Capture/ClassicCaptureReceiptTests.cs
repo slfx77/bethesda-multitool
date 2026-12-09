@@ -136,7 +136,7 @@ public sealed class ClassicCaptureReceiptTests
             "captureState", ClassicCaptureReceipt.HiddenLayerSetsPath, ClassicCaptureReceipt.FramingPolicyPath,
             ClassicCaptureReceipt.PreferredAspectRatioPath, ClassicCaptureReceipt.AspectRatioPath,
             ClassicCaptureReceipt.DistanceFadePath, ClassicCaptureReceipt.DisplayBlendsDigestPath,
-            ClassicCaptureReceipt.GameLensPath
+            ClassicCaptureReceipt.GameLensPath, ClassicCaptureReceipt.LensStatePath
         ];
         Assert.DoesNotContain(context.Keys, key => Array.Exists(excluded, prefix =>
             key == prefix || key.StartsWith(prefix + ".", StringComparison.Ordinal) ||
@@ -530,6 +530,58 @@ public sealed class ClassicCaptureReceiptTests
         }
 
         Assert.Equal("1", Facts(new ClassicCaptureReceiptBuilder { GameLens = 1 })[ClassicCaptureReceipt.GameLensPath]);
+    }
+
+    /// <summary>
+    ///     Design d20 3.7: the palette light lens state the route used at the capture's camera is one lighting fact, never
+    ///     context: a receipt without the member reads as (none), as every receipt before it does; a v4 receipt that
+    ///     records one reads its fade, direction and art fade. Controls that must fail: the state read as context (the
+    ///     comparer would report it and never refuse); an absent member read as anything but (none); two poses' states
+    ///     read alike.
+    /// </summary>
+    [Fact]
+    public void LensState_IsALightingFact()
+    {
+        var without = ClassicCaptureReceipt.Parse(new ClassicCaptureReceiptBuilder().Build());
+        var lensed = new ClassicCaptureReceiptBuilder { LensState = (0.25, [0, 0, -1], 1) };
+        var with = ClassicCaptureReceipt.Parse(lensed.Build());
+
+        var absent = Assert.Single(without.Facts, static fact => fact.Path == ClassicCaptureReceipt.LensStatePath);
+        Assert.Equal(ClassicCaptureFactKind.Lighting, absent.Kind);
+        Assert.Equal(ClassicCaptureReceipt.None, absent.Value);
+        var present = Assert.Single(with.Facts, static fact => fact.Path == ClassicCaptureReceipt.LensStatePath);
+        Assert.Equal(ClassicCaptureFactKind.Lighting, present.Kind);
+        Assert.Equal("fade=0.25;ahead=0,0,-1;artFade=1", present.Value);
+        var turned = new ClassicCaptureReceiptBuilder { LensState = (0, [1, 0, 0], 0.5) };
+        Assert.Equal("fade=0;ahead=1,0,0;artFade=0.5", Facts(turned)[ClassicCaptureReceipt.LensStatePath]);
+        Assert.DoesNotContain(with.Context, static leaf => leaf.Key.StartsWith(ClassicCaptureReceipt.LensStatePath,
+            StringComparison.Ordinal));
+    }
+
+    /// <summary>
+    ///     A fade above 1, an art fade below 0, a direction of two axes, and a v3 receipt that records a state are
+    ///     malformed; each refusal names the member. Control that must fail: the same v4 state well formed is read.
+    /// </summary>
+    [Fact]
+    public void MalformedLensState_IsRefused()
+    {
+        var receipts = new[]
+        {
+            new ClassicCaptureReceiptBuilder { LensState = (1.5, [0, 0, -1], 1) }.Build(),
+            new ClassicCaptureReceiptBuilder { LensState = (0, [0, 0, -1], -0.1) }.Build(),
+            new ClassicCaptureReceiptBuilder { LensState = (0, [0, -1], 1) }.Build(),
+            new ClassicCaptureReceiptBuilder { Schema = ClassicCaptureReceipt.SchemaV3, LensState = (0, [0, 0, -1], 1) }
+                .Build()
+        };
+
+        foreach (var bytes in receipts)
+        {
+            var error = Assert.Throws<InvalidDataException>(() => ClassicCaptureReceipt.Parse(bytes));
+            Assert.Contains("'paletteLight.lens", error.Message, StringComparison.Ordinal);
+        }
+
+        var wellFormed = new ClassicCaptureReceiptBuilder { LensState = (0, [0, 0, -1], 1) };
+        Assert.Equal("fade=0;ahead=0,0,-1;artFade=1", Facts(wellFormed)[ClassicCaptureReceipt.LensStatePath]);
     }
 
     private static Dictionary<string, string> Facts(ClassicCaptureReceiptBuilder builder)

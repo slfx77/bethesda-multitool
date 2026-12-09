@@ -47,9 +47,12 @@ namespace BethesdaMultitool;
 ///         as the presenter options acquire it (linear light, no schedule, the default depth, no application textures, the
 ///         declaration of <see cref="ClassicWorldDisplayBlends.Create" />) with Shared's palette light route over the
 ///         source's registry
-///         (<see cref="ScenePaletteLightRouteFactory.ForDocument" />, <see cref="ClassicWorldSource.PaletteLights" />), as
-///         Explore &gt; Maps' presenter draws every source through its route factory (a document without programs gets an
-///         empty route); the camera comes from
+///         (<see
+///             cref="ScenePaletteLightRouteFactory.ForDocument(ModelDocument, Func{string, ScenePaletteLightEnvironment}, IScenePaletteLightLensControl)" />,
+///         <see cref="ClassicWorldSource.PaletteLights" />), as Explore &gt; Maps' presenter draws every source through its
+///         route factory (a document without programs gets an empty route), with the scene's palette light lens control
+///         (<c>WorldSceneDocument.PaletteLightLens</c>) as the presenter's scene factory binds it, so a Game lens capture
+///         eases at any pose as the live view does; the camera comes from
 ///         <see cref="WorldSceneCameraPlan.CreateStartCamera" /> at the aspect of the picture as the presenter frames it
 ///         by default (the output's, or the centered rectangle a scene's stated view shape takes in it unless
 ///         <c>--fill-view</c>: <see cref="ClassicWorldNativeCaptureSelection.CameraAspect" />), with the world up the
@@ -233,8 +236,10 @@ internal static class ClassicWorldNativeCapture
         phase.Restart();
         // The presenter's exact acquisition: the composed document's default scene in its own coordinates, no lease, drawn
         // through the palette light route over the registry the source's models registered their environments in, as the
-        // presenter draws every source through its route factory, with the same display-blend declaration.
-        var routes = ScenePaletteLightRouteFactory.ForDocument(composed, source.PaletteLights.Resolve);
+        // presenter draws every source through its route factory, with the same display-blend declaration, and with
+        // the scene's own lens control as the presenter's scene factory binds it (design d20 3.7).
+        var routes = ScenePaletteLightRouteFactory.ForDocument(composed, source.PaletteLights.Resolve,
+            presentation.Document.PaletteLightLens);
         var image = await NativeOffscreenCapture.CaptureAsync(
             _ => NativeOffscreenCapture.AdoptInSourceCoordinatesAsync(composed, null, routes, blends), request, token)
             .ConfigureAwait(false);
@@ -585,7 +590,8 @@ internal static class ClassicWorldNativeCapture
                 ClassicWorldNativeCaptureSelection.HiddenLayerSets(input.Options, source));
             WriteComposed(writer, input.Composition.Map.Document);
             WritePaletteLight(writer, input.Composition.Map.Document, source.PaletteLights,
-                input.Camera.Camera.Pose.Position);
+                input.Camera.Camera.Pose.Position, input.Camera.Camera.Pose.Forward,
+                input.Camera.Camera.Lens.IsPerspective, input.Presentation.Document.PaletteLightLens);
             WriteCamera(writer, input.Camera, input.Options.Pose);
             WriteAppearance(writer, input.Request);
             WriteRequest(writer, input.Request, ClassicWorldNativeCaptureSelection.DistanceFade(input.Options, source),
@@ -839,8 +845,16 @@ internal static class ClassicWorldNativeCapture
     /// <param name="composed">The composed document.</param>
     /// <param name="registry">The registry the route resolves through.</param>
     /// <param name="eye">The capture camera's position in the composed document's coordinates.</param>
+    /// <param name="forward">The capture camera's forward direction.</param>
+    /// <param name="isPerspective">Whether the capture camera's projection is a perspective one.</param>
+    /// <param name="lens">
+    ///     The scene's palette light lens control, or null: with one, the state the route reads at this camera is
+    ///     written as <c>lens</c> (design d20 3.7), evaluated as the route evaluates it (the forward normalized by
+    ///     division, -Z for a zero forward; each fade clamped to 0 to 1, a NaN fade 1; a non-finite direction zero).
+    /// </param>
     private static void WritePaletteLight(Utf8JsonWriter writer, ModelDocument composed,
-        ClassicPaletteLightRegistry registry, Vector3 eye)
+        ClassicPaletteLightRegistry registry, Vector3 eye, Vector3 forward, bool isPerspective,
+        IScenePaletteLightLensControl? lens)
     {
         var programs = composed.Materials.Select(static material => material.Source?.PaletteLight)
             .OfType<ScenePaletteLightProgram>().ToArray();
@@ -872,7 +886,34 @@ internal static class ClassicWorldNativeCapture
         }
 
         writer.WriteEndArray();
+        if (lens is not null)
+        {
+            var length = forward.Length();
+            var direction = length > 0 ? forward / length : -Vector3.UnitZ;
+            var environmentId = programs.Select(static program => program.Environment).Order(StringComparer.Ordinal)
+                .FirstOrDefault() ?? string.Empty;
+            var state = lens.Evaluate(new ScenePaletteLightLensFrame(environmentId, eye, direction, isPerspective));
+            var ahead = float.IsFinite(state.Ahead.X) && float.IsFinite(state.Ahead.Y) && float.IsFinite(state.Ahead.Z)
+                ? state.Ahead
+                : Vector3.Zero;
+            writer.WriteStartObject("lens");
+            writer.WriteNumber("fade", LensFade(state.Fade));
+            writer.WriteStartArray("ahead");
+            writer.WriteNumberValue(ahead.X);
+            writer.WriteNumberValue(ahead.Y);
+            writer.WriteNumberValue(ahead.Z);
+            writer.WriteEndArray();
+            writer.WriteNumber("artFade", LensFade(state.ArtFade));
+            writer.WriteEndObject();
+        }
+
         writer.WriteEndObject();
+    }
+
+    /// <summary>A lens fade as the route reads it: clamped to 0 to 1, a NaN fade 1.</summary>
+    private static float LensFade(float value)
+    {
+        return float.IsNaN(value) ? 1f : Math.Clamp(value, 0f, 1f);
     }
 
     /// <summary>Writes the camera, how it was chosen, and the motion constants it derives from.</summary>

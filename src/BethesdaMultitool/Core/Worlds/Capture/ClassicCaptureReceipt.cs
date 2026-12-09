@@ -91,6 +91,14 @@ internal sealed record ClassicCaptureFact(ClassicCaptureFactKind Kind, string Pa
 ///         capture at strength 0 and every other game); a v4 receipt may record it, a finite number above 0 and at most
 ///         1; an older receipt that records it is malformed.
 ///     </para>
+///     <para>
+///         <see cref="LensStatePath" /> records the palette light lens state the route used at the capture's camera
+///         (design d20 3.7): Stormhold's or Dawnstar's Game lens eases with the pose, so two captures at different poses
+///         under the lens are not taken under equal conditions. A receipt without the member reads as
+///         <see cref="None" /> (no lens control: every receipt before it, every capture without the lens, every other
+///         game); a v4 receipt may record it, an object with a <c>fade</c> and an <c>artFade</c> from 0 to 1 and a
+///         finite three-number <c>ahead</c>; an older receipt that records it is malformed.
+///     </para>
 /// </remarks>
 internal sealed class ClassicCaptureReceipt
 {
@@ -166,6 +174,9 @@ internal sealed class ClassicCaptureReceipt
     /// <summary>The fact recording the palette light environments and the states drawn.</summary>
     internal const string EnvironmentsPath = "paletteLight.environments";
 
+    /// <summary>The fact recording the lens state the route used at the capture's camera, or <see cref="None" />.</summary>
+    internal const string LensStatePath = "paletteLight.lens";
+
     private const string PaletteLightMember = "paletteLight";
 
     private const string EntryMember = "entry";
@@ -190,7 +201,7 @@ internal sealed class ClassicCaptureReceipt
         ExcludedStatesPath, PointSampledPath, HiddenLayerSetsPath, ExplicitPosePath, AdapterPath, "elapsedMilliseconds",
         "captureState", OutputMember, "nativeDisposalSucceeded", "inputHashesUnchanged", ProgramRevisionPath,
         EnvironmentsPath, FramingPolicyPath, PreferredAspectRatioPath, AspectRatioPath, DistanceFadePath,
-        DisplayBlendsDigestPath, GameLensPath
+        DisplayBlendsDigestPath, GameLensPath, LensStatePath
     ];
 
     /// <summary>Reads every member the comparison needs from a parsed receipt.</summary>
@@ -220,6 +231,7 @@ internal sealed class ClassicCaptureReceipt
         ReadDisplayBlends(request, schema, facts);
         ReadGameLens(request, schema, facts);
         ReadPaletteLight(root, schema, facts);
+        ReadLensState(root, schema, facts);
         Facts = facts.AsReadOnly();
         Context = ReadContext(root).AsReadOnly();
     }
@@ -544,6 +556,63 @@ internal sealed class ClassicCaptureReceipt
 
         facts.Add(new ClassicCaptureFact(ClassicCaptureFactKind.Lighting, ProgramRevisionPath, revision));
         facts.Add(new ClassicCaptureFact(ClassicCaptureFactKind.Lighting, EnvironmentsPath, environments));
+    }
+
+    /// <summary>
+    ///     Adds the lens state fact (see the type remarks): <see cref="None" /> without the member, else
+    ///     <c>fade=F;ahead=X,Y,Z;artFade=A</c>, each number as the shortest round-trip invariant text.
+    /// </summary>
+    /// <param name="root">The receipt.</param>
+    /// <param name="schema">Its schema.</param>
+    /// <param name="facts">The facts to add to.</param>
+    /// <exception cref="InvalidDataException">
+    ///     The member is malformed, or a receipt older than v4 records it.
+    /// </exception>
+    private static void ReadLensState(JsonElement root, string schema, List<ClassicCaptureFact> facts)
+    {
+        var state = None;
+        if (root.TryGetProperty(PaletteLightMember, out var light) && light.ValueKind == JsonValueKind.Object &&
+            light.TryGetProperty("lens", out var lens))
+        {
+            if (!string.Equals(schema, Schema, StringComparison.Ordinal))
+            {
+                throw new InvalidDataException("Capture receipt member '" + LensStatePath + "' is recorded only by " +
+                                               Schema + " receipts.");
+            }
+
+            if (lens.ValueKind != JsonValueKind.Object)
+            {
+                throw Malformed(LensStatePath, "an object");
+            }
+
+            var fade = LensNumber(lens, "fade");
+            var artFade = LensNumber(lens, "artFade");
+            if (!lens.TryGetProperty("ahead", out var ahead) || ahead.ValueKind != JsonValueKind.Array ||
+                ahead.GetArrayLength() != 3)
+            {
+                throw Malformed(LensStatePath + ".ahead", "an array of three finite numbers");
+            }
+
+            var axes = ahead.EnumerateArray().Select(static axis =>
+                axis.ValueKind == JsonValueKind.Number && axis.TryGetDouble(out var value) && double.IsFinite(value)
+                    ? value.ToString("R", CultureInfo.InvariantCulture)
+                    : throw Malformed(LensStatePath + ".ahead", "an array of three finite numbers")).ToArray();
+            state = "fade=" + fade + ";ahead=" + string.Join(",", axes) + ";artFade=" + artFade;
+        }
+
+        facts.Add(new ClassicCaptureFact(ClassicCaptureFactKind.Lighting, LensStatePath, state));
+    }
+
+    /// <summary>One of the lens state's two fades, a finite number from 0 to 1, as round-trip invariant text.</summary>
+    private static string LensNumber(JsonElement lens, string name)
+    {
+        if (!lens.TryGetProperty(name, out var member) || member.ValueKind != JsonValueKind.Number ||
+            !member.TryGetDouble(out var value) || !double.IsFinite(value) || value < 0 || value > 1)
+        {
+            throw Malformed(LensStatePath + "." + name, "a finite number from 0 to 1");
+        }
+
+        return value.ToString("R", CultureInfo.InvariantCulture);
     }
 
     /// <summary>Reads the inputs: their count, then each one's relative path, length, digest and note.</summary>

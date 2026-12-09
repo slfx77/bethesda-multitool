@@ -11,8 +11,9 @@ namespace BethesdaMultitool.Tests.Core.Worlds.Travels;
 ///     over a synthetic Stormhold install whose wall sheet carries the synthetic side wall
 ///     (<see cref="TravelsSceneTestPictures.SideWall" />), so the source can measure the game's depth rule on its own art:
 ///     the scene draws the game's own background (<see cref="TravelsGameBackground" />) instead of the black clear, starts
-///     level and unturned at the spot the game puts the player, and its model starts with the floor and ceiling sets
-///     switched off; the same install without the lens is the control.
+///     level and unturned at the spot the game puts the player, carries the scene's game spot as its palette light lens
+///     control, and its model keeps the floor and ceiling sets' defaults, as lens doors (design d20 3.7); the same
+///     install without the lens is the control.
 /// </summary>
 public sealed class TravelsGameLensSceneTests
 {
@@ -20,10 +21,13 @@ public sealed class TravelsGameLensSceneTests
 
     /// <summary>
     ///     Map 2's scene with the lens: GameLens set on the result, the game's background as the screen background, the
-    ///     start forward exactly north and level, the same eye as without the lens; the model's floor and ceiling sets
-    ///     start off. Without the lens (the control): the black frame clear, a start turned left and tilted down, and the
-    ///     ceiling set on. Controls that must fail: the lens scene left on the black clear; a lens start that keeps the
-    ///     free-roam turn or tilt; a lens model that starts with its ceiling drawn over the game's background.
+    ///     start forward exactly north and level, the same eye as without the lens, the scene's spot as both the
+    ///     background's and the document's lens control; the model's floor and ceiling sets keep the defaults the scene
+    ///     has without the lens (lens doors: the floor set off by the layer convention in both, the ceiling set on).
+    ///     Without the lens (the control): the black frame clear, a start turned left and tilted down, no lens control.
+    ///     Controls that must fail: the lens scene left on the black clear; a lens start that keeps the free-roam turn or
+    ///     tilt; a lens scene without its control, or with a second spot; the ceiling set switched off under the lens (the
+    ///     rule before P3, which would never open it as the lens eases).
     /// </summary>
     [Fact]
     public async Task UnderTheLens_TheSceneDrawsTheGamesBackgroundFromALevelGameSpot()
@@ -57,13 +61,59 @@ public sealed class TravelsGameLensSceneTests
         Assert.True(plainPose.Forward.Y < 0, "The free-roam start looks down.");
         Assert.True(plainPose.Forward.X < 0, "The free-roam start turns left.");
 
+        // Design d20 3.7: the one spot is the background's and the scene's lens control; none without the lens.
+        var spot = Assert.IsType<TravelsGameSpot>(lensScene.Document.PaletteLightLens);
+        Assert.Same(spot, ((TravelsGameBackground)lensScene.Document.ScreenBackground!).Spot);
+        Assert.Null(plainScene.Document.PaletteLightLens);
+
         var plainModel = await plain.LoadModelAsync(MapTwo, token);
         var lensModel = await lens.LoadModelAsync(MapTwo, token);
         Assert.NotNull(plainModel);
         Assert.NotNull(lensModel);
+        Assert.Equal(plainModel.LayerSets.Single(static set => set.Id == "scene.terrain").DefaultOn,
+            lensModel.LayerSets.Single(static set => set.Id == "scene.terrain").DefaultOn);
         Assert.True(plainModel.LayerSets.Single(static set => set.Id == "scene.ceilings").DefaultOn);
-        Assert.False(lensModel.LayerSets.Single(static set => set.Id == "scene.terrain").DefaultOn);
-        Assert.False(lensModel.LayerSets.Single(static set => set.Id == "scene.ceilings").DefaultOn);
+        Assert.True(lensModel.LayerSets.Single(static set => set.Id == "scene.ceilings").DefaultOn);
+    }
+
+    /// <summary>
+    ///     Design d20 3.7: under the lens the faded floor and ceiling are lens doors (Shared's
+    ///     <c>ScenePaletteLightProgram.LensDoor</c>), shut at the game's spots so its own background shows, and nothing
+    ///     else is; without the lens no material is a door. Controls that must fail: the doors left off (the floor drawn
+    ///     over the game's background at a spot); the walls or the closing face made doors; a lens-off scene with doors.
+    /// </summary>
+    [Fact]
+    public async Task UnderTheLens_OnlyTheFloorAndCeilingAreLensDoors()
+    {
+        var token = TestContext.Current.CancellationToken;
+        using var install = TravelsWorldTestData.WriteDirectory(StormholdFilesWithSideWall());
+        await using var plain = TravelsWorldSource.Open(TravelsWorldGame.Stormhold, install.Root);
+        await using var lens = TravelsWorldSource.Open(TravelsWorldGame.Stormhold, install.Root);
+        lens.GameLens = 1;
+        plain.AttachPaletteLights(static _ => { });
+        lens.AttachPaletteLights(static _ => { });
+        Assert.NotNull(await plain.LoadSceneResultAsync(
+            TravelsWorldFadeSourceTests.Entry((await plain.LoadCatalogResultAsync(token)).Catalog, MapTwo), token));
+        Assert.NotNull(await lens.LoadSceneResultAsync(
+            TravelsWorldFadeSourceTests.Entry((await lens.LoadCatalogResultAsync(token)).Catalog, MapTwo), token));
+
+        var plainModel = await plain.LoadModelAsync(MapTwo, token);
+        var lensModel = await lens.LoadModelAsync(MapTwo, token);
+        Assert.NotNull(plainModel);
+        Assert.NotNull(lensModel);
+        Assert.Contains(plainModel.Materials, static material => material.Source?.PaletteLight is not null);
+        Assert.DoesNotContain(plainModel.Materials,
+            static material => material.Source?.PaletteLight is { LensDoor: true });
+        var doors = lensModel.Materials.Where(static material => material.Source?.PaletteLight is { LensDoor: true })
+            .Select(static material => material.Name).Order(StringComparer.Ordinal).ToArray();
+        string[] expected =
+        [
+            lensModel.Images[BethesdaMultitool.Core.Modeling.Scene.Travels.TravelsSceneDocuments.FloorImage].Name +
+            " (fog)",
+            lensModel.Images[BethesdaMultitool.Core.Modeling.Scene.Travels.TravelsSceneDocuments.CeilingImage].Name +
+            " (fog)"
+        ];
+        Assert.Equal(expected.Order(StringComparer.Ordinal), doors);
     }
 
     /// <summary>
@@ -147,9 +197,11 @@ public sealed class TravelsGameLensSceneTests
         Assert.NotNull(unattachedDetails);
         var attachedRow = Assert.Single(attachedDetails.Properties, static row => row.Key == "Game lens").Value;
         var unattachedRow = Assert.Single(unattachedDetails.Properties, static row => row.Key == "Game lens").Value;
-        Assert.Contains("read the game's own screen pictures, unfaded (" +
-            BethesdaMultitool.Core.Modeling.Scene.Travels.TravelsSceneLensArt.Recipe + ")", attachedRow,
-            StringComparison.Ordinal);
+        // Design d20 3.7: the whole clause, the dissolve sentence included (D4's art thresholds written out).
+        Assert.Contains("; at the game's spots the side walls within four cells read the game's own screen pictures, " +
+            "unfaded (" + BethesdaMultitool.Core.Modeling.Scene.Travels.TravelsSceneLensArt.Recipe + "); moving away " +
+            "they dissolve through a 4 x 4 dot pattern, gone by 24 units along the facing, 8 to the side or up or " +
+            "down, or where the walls have eased to a true perspective", attachedRow, StringComparison.Ordinal);
         Assert.Contains("but not read", unattachedRow, StringComparison.Ordinal);
         Assert.DoesNotContain("read the game's own screen pictures, unfaded", unattachedRow, StringComparison.Ordinal);
     }

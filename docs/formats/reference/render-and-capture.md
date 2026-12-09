@@ -294,9 +294,11 @@ render classic-world <data-root> -e <id> -o <new.png>   # Headless capture of on
                                             #   changes nothing; --list --no-fog is not refused), --game-lens
                                             #   <strength> (since `92d4b7f3d`: a Stormhold or Dawnstar scene through
                                             #   the game's own depth scale, above 0 and at most 1, as Explore > Maps'
-                                            #   Game lens switch draws it at 1; the floor and ceiling sets are turned
-                                            #   off by the world source itself, the game's background drawn in their
-                                            #   place; at 1 the side walls of the dungeons' sheet read the game's
+                                            #   Game lens switch draws it at 1; the floor and ceiling stay drawn as
+                                            #   the route's lens doors, shut at the game's spots where its own
+                                            #   background shows and opening as the lens eases away (since Mobile's
+                                            #   P3, 2026-12-09; before, the world source turned them off); at 1 the
+                                            #   side walls of the dungeons' sheet read the game's
                                             #   own screen pictures, below 1 they read as before (Stormhold's
                                             #   brick-lines tile through its art map); refused with --no-fog
                                             #   or --fill-view, exit 1, and for any other game, exit 2;
@@ -436,6 +438,14 @@ render classic-world-compare <accepted.png> <candidate.png> [--report <new.json>
                                             #   (0, 1], a string, or the member in an older receipt is malformed
                                             #   (ClassicCaptureReceipt.ReadGameLens). Replay: the gate passes
                                             #   --game-lens with the recorded strength (Bethesda's part of T95).
+                                            #   ⚑ Lens state (design d20, Mobile's P3, 2026-12-09): the lens eases
+                                            #   with the pose, so a v4 receipt may record paletteLight.lens, the state
+                                            #   the route drew with at the capture's eye: {fade, ahead: [x, y, z],
+                                            #   artFade}, both fades finite from 0 to 1, ahead three finite numbers.
+                                            #   A lighting fact (fade=F;ahead=X,Y,Z;artFade=A, or "(none)" without
+                                            #   the member): two captures at poses whose states differ refuse in
+                                            #   category lighting. Any other shape, or the member in an older
+                                            #   receipt, is malformed (ClassicCaptureReceipt.ReadLensState).
                                             #   then exact, or luma deltas within the stated tolerance (exit 0), else exit 4.
                                             #   ⚠ The control: the accepted image against its own horizontal MIRROR must
                                             #   exceed the tolerance, else nothing passes (a chirality regression must show).

@@ -33,15 +33,16 @@ public sealed class TravelsGameBackgroundTests
 {
     /// <summary>
     ///     The background without a spot never moves: <c>For(pictures, 2)</c> at a request yawed 5 degrees describes the
-    ///     frame's own 176 x 156 and key and fills the frame, and holds no spot. The lens scene the source builds today
-    ///     (over the side-wall install every lens scene test loads) draws that background: its spot is null, and at its
-    ///     start pose turned 5 degrees right it describes and fills the install's frame (the plain floor (90, band, 90)
-    ///     on every column). Control that must fail: the same frame WITH the scene's spot describes a 704 x 624 warp
-    ///     under the key XOR 0x8000041B4C0000EB at that request (the start is a canonical pose of a usable cell: fade
-    ///     0.229161 -&gt; qFade 235, qPsi 873).
+    ///     frame's own 176 x 156 and key and fills the frame, and holds no spot. The lens scene the source builds (over the
+    ///     side-wall install every lens scene test loads) draws the background WITH the scene's spot since design d20 3.7
+    ///     (P3): its spot is the scene's lens control, and at its start pose turned 5 degrees right it describes a
+    ///     704 x 624 warp under the install frame's key XOR 0x8000041B4C0000EB (the start is a canonical pose of a usable
+    ///     cell: fade 0.229161 -&gt; qFade 235, qPsi 873). Control that must fail: the same frame without a spot (the
+    ///     source before P3) describes and fills the install's own frame there (the plain floor (90, band, 90) on every
+    ///     column).
     /// </summary>
     [Fact]
-    public async Task TodaysOverloadAndTheSourcesLensScene_NeverMove()
+    public async Task TodaysOverloadNeverMoves_AndTheSourcesLensSceneWarps()
     {
         var (columnPixels, columnKey) = ColumnFrame();
         var still = TravelsGameBackground.For(ColumnPictures(), ShownMap);
@@ -68,16 +69,18 @@ public sealed class TravelsGameBackgroundTests
         var (plainPixels, plainKey) = PlainFrame();
         var turned = Request(start.Position, Yawed(TravelsScreenPlaces.Facing(start.Forward), Degrees(5)));
 
-        Assert.Null(lensBackground.Spot);
-        var lensImage = lensBackground.Describe(turned);
-        Assert.Equal(new ScreenBackgroundImage(176, 156, plainKey), lensImage);
-        Assert.Equal(plainPixels, Fill(lensBackground, turned, lensImage));
-
-        var spotted = TravelsGameBackground.For(SideWallPictures(), ShownMap, TravelsGameSpot.For(scene.Snapshot));
-        Assert.Equal(plainKey, spotted.ContentKey);
-        var warped = spotted.Describe(turned);
+        Assert.NotNull(lensBackground.Spot);
+        Assert.Same(scene.Document.PaletteLightLens, lensBackground.Spot);
+        Assert.Equal(plainKey, lensBackground.ContentKey);
+        var warped = lensBackground.Describe(turned);
         Assert.Equal((704, 624), (warped.Width, warped.Height));
         Assert.Equal(0x8000041B4C0000EBUL, warped.ContentKey ^ plainKey);
+
+        var unspotted = TravelsGameBackground.For(SideWallPictures(), ShownMap);
+        Assert.Equal(plainKey, unspotted.ContentKey);
+        var unspottedImage = unspotted.Describe(turned);
+        Assert.Equal(new ScreenBackgroundImage(176, 156, plainKey), unspottedImage);
+        Assert.Equal(plainPixels, Fill(unspotted, turned, unspottedImage));
     }
 
     /// <summary>

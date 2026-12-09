@@ -172,15 +172,21 @@ public sealed class TravelsWorldFadeSourceTests
         Assert.Contains(new KeyValuePair<string, string>("Floor and ceiling",
             "derived tiles (" + TravelsSceneLook.TileRecipe + ", evened: " + TravelsSceneLook.EvenedTileRecipe + ")"),
             off.Properties);
+        // Design d20 3.7: the eased lens, its thresholds written out here (D4's starting values) so a change to the
+        // spot's constants is seen.
         Assert.Contains(new KeyValuePair<string, string>("Game lens",
-            "on: walls shrink by the game's fixed step a cell, as the game draws them, seen from a spot the game puts " +
-            "the player (" + TravelsGameLens.Rule + ")"), on.Properties);
+            "on: at a spot the game puts the player (a cell's back, level, facing a side, at the eye height) walls " +
+            "shrink by the game's fixed step a cell, as the game draws them (" + TravelsGameLens.Rule + "); moving " +
+            "away, the view eases to a true perspective, fully by a 15-degree turn, a 10-degree look up or down, 36 " +
+            "units to the side or 25% of the eye height up or down"), on.Properties);
         Assert.Contains(new KeyValuePair<string, string>("Camera",
-            "the game's view: level, facing the start's side, the eye where the game puts the player in the start " +
-            "cell; its depth is the game's own scale, not a lens"), on.Properties);
+            "opens at the game's view of the start cell (level, facing the start's side, the eye where the game puts " +
+            "the player); the depth there is the game's own scale, and away from the game's spots it eases to a true " +
+            "perspective"), on.Properties);
         Assert.Contains(new KeyValuePair<string, string>("Floor and ceiling",
-            "the game's own background, drawn behind the walls in their place; the floor and ceiling tiles are cut " +
-            "by the game's rows (" + TravelsGameLensTiles.Rule + ") and turned off"), on.Properties);
+            "at the game's spots, the game's own background behind the walls; moving away, the floor and ceiling " +
+            "tiles (cut by the game's rows: " + TravelsGameLensTiles.Rule + ") show through a 4 x 4 dot pattern as " +
+            "the lens eases, and fully where it has eased to a true perspective"), on.Properties);
         Assert.DoesNotContain(on.Properties, static row => row.Key == "Camera" && row.Value.Contains("turned",
             StringComparison.Ordinal));
     }

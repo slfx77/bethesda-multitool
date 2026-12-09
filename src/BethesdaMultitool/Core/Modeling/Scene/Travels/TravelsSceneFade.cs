@@ -323,7 +323,8 @@ internal sealed class TravelsSceneFade
         for (var index = 0; index < drafts.Count; index++)
         {
             cancellationToken.ThrowIfCancellationRequested();
-            sheets.Add(drafts[index].Finish(id, string.Equals(order[index], sideArtSheet, StringComparison.Ordinal)));
+            sheets.Add(drafts[index].Finish(id, string.Equals(order[index], sideArtSheet, StringComparison.Ordinal),
+                depthScale is not null));
         }
 
         return new TravelsSceneFade(id, environment, sheets);
@@ -449,10 +450,12 @@ internal sealed class TravelsSceneFade
         ScenePaletteLightEvaluation Evaluation)
     {
         /// <summary>The faded material's parts under an environment id.</summary>
-        public TravelsSceneFadeMaterial Finish(string environmentId)
+        /// <param name="environmentId">The environment id.</param>
+        /// <param name="lensDoor">Whether the surface is a lens door (design d20 3.7: the floor and ceiling under the lens).</param>
+        public TravelsSceneFadeMaterial Finish(string environmentId, bool lensDoor = false)
         {
             return new TravelsSceneFadeMaterial(Image, TableId,
-                TravelsSceneFadeTable.Program(environmentId, Image, TableId, Evaluation));
+                TravelsSceneFadeTable.Program(environmentId, Image, TableId, Evaluation, lensDoor));
         }
     }
 
@@ -469,9 +472,11 @@ internal sealed class TravelsSceneFade
         }
 
         /// <summary>
-        ///     The sheet's faded materials under an environment id, and whether the art map reads its side art.
+        ///     The sheet's faded materials under an environment id, whether the art map reads its side art, and whether
+        ///     the environment carries the game's depth scale, under which the floor and ceiling are lens doors: shut at
+        ///     the game's spots, where its own background shows, and opening as the lens eases (design d20 3.7).
         /// </summary>
-        public TravelsSceneFadeSheet Finish(string environmentId, bool readsSideArt)
+        public TravelsSceneFadeSheet Finish(string environmentId, bool readsSideArt, bool lensDoors)
         {
             var cards = new Dictionary<string, TravelsSceneFadeMaterial?>(StringComparer.Ordinal);
             foreach (var (name, part) in Cards)
@@ -480,7 +485,8 @@ internal sealed class TravelsSceneFade
             }
 
             return new TravelsSceneFadeSheet(environmentId, Shade, WallFace?.Finish(environmentId),
-                Closing?.Finish(environmentId), Floor?.Finish(environmentId), Ceiling?.Finish(environmentId),
+                Closing?.Finish(environmentId), Floor?.Finish(environmentId, lensDoors),
+                Ceiling?.Finish(environmentId, lensDoors),
                 Gate?.Finish(environmentId), cards, [.. Unfaded])
             {
                 ReadsSideArt = readsSideArt

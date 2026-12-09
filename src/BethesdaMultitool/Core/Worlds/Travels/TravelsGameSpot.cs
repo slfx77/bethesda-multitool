@@ -2,13 +2,14 @@ using System.Globalization;
 using System.Numerics;
 using BethesdaMultitool.Core.Formats.Travels.Generation;
 using BethesdaMultitool.Core.Modeling.Scene.Travels;
+using Slfx77.Multitool.Core.Models;
 
 namespace BethesdaMultitool.Core.Worlds.Travels;
 
 /// <summary>
 ///     What the Game lens reads of the camera that draws one frame (design d20 3.6 j): the environment, the eye, the
-///     forward direction and the projection kind. BMT's own mirror of the frame Shared's lens control is to take
-///     (REQUEST-LENS, step P2); until then <see cref="TravelsGameSpot.Evaluate" /> takes this one.
+///     forward direction and the projection kind. BMT's own mirror of Shared's <see cref="ScenePaletteLightLensFrame" />,
+///     which the spot's lens control maps to this one (REQUEST-LENS).
 /// </summary>
 /// <param name="EnvironmentId">
 ///     The environment being drawn: carried for the shape of Shared's frame and not read, since the lens is a function
@@ -24,8 +25,8 @@ internal readonly record struct TravelsLensFrame(
     bool IsPerspective);
 
 /// <summary>
-///     The Game lens's state for one frame (design d20 D4, 3.6 j), BMT's own mirror of Shared's lens state until
-///     REQUEST-LENS (step P2): how far the game's depth scale has eased toward a true perspective, the facing its bend
+///     The Game lens's state for one frame (design d20 D4, 3.6 j), BMT's own mirror of Shared's
+///     <see cref="ScenePaletteLightLensState" />, which the spot's lens control returns: how far the game's depth scale has eased toward a true perspective, the facing its bend
 ///     follows, and how far the game's side-wall pictures have eased out.
 /// </summary>
 /// <param name="Fade">0 at a game spot (the game's depth scale in full) to 1 (a true perspective).</param>
@@ -108,7 +109,7 @@ internal readonly record struct TravelsGameSpotReading(
 ///         is transliterated.
 ///     </para>
 /// </remarks>
-internal sealed class TravelsGameSpot
+internal sealed class TravelsGameSpot : IScenePaletteLightLensControl
 {
     /// <summary>The rule of the spot and its ease.</summary>
     public const string Rule = "bmt.travels.game-spot/1";
@@ -355,6 +356,18 @@ internal sealed class TravelsGameSpot
         return Read(frame.Eye, frame.Forward, frame.IsPerspective) is { } reading
             ? reading.State
             : TravelsLensState.None;
+    }
+
+    /// <summary>
+    ///     The lens state Shared's palette-light draw reads at its camera (REQUEST-LENS): the state of
+    ///     <see cref="Evaluate(in TravelsLensFrame)" /> for the same eye, direction and projection, as Shared's type.
+    /// </summary>
+    /// <param name="frame">The draw's environment and uncorrected camera.</param>
+    /// <returns>The state.</returns>
+    ScenePaletteLightLensState IScenePaletteLightLensControl.Evaluate(in ScenePaletteLightLensFrame frame)
+    {
+        var state = Evaluate(new TravelsLensFrame(frame.EnvironmentId, frame.Eye, frame.Forward, frame.IsPerspective));
+        return new ScenePaletteLightLensState(state.Fade, state.Ahead, state.ArtFade);
     }
 
     /// <summary>The spot of a camera and the quantities the ease reads there (see the type remarks), or null.</summary>
