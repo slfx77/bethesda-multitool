@@ -126,7 +126,7 @@ Columns: **Records**: record views, formatting and scripts; **Dialogue**: conver
   - Mesh (n/a): No 3D models
   - World (◐): Loose levels untextured; no world viewer
   - NPC construction (✗): Sprites sealed in GLOBAL.BSA; extract first
-  - Saves (✗): No save command or view for Arena
+  - Saves (✗): No v1.04 save to read; the save view reads v1.07
 - Note: The CD generates cities, wilderness and random dungeons. The v1.04 floppy release is an installer; since November 23 it also opens as an install without extracting, from ARENA.H1 or from Disk 1's image with the other seven images beside it, its records and maps read through the installer (in code and tests; not yet opened in the app). `archive extract ARENA.H1 -o <folder>` still writes the installed files.
 
 ### The Elder Scrolls II: Daggerfall
@@ -155,7 +155,7 @@ Columns: **Records**: record views, formatting and scripts; **Dialogue**: conver
   - Mesh (✓): Models from PACKED.DAT; animated textures play
   - World (◐): As Steam; Maps view not yet opened
   - NPC construction (◐): Loose billboards in Assets; no actor list
-  - Saves (✗): No save view; reader built on 1.07 saves
+  - Saves (✗): No 1.0 save to read; the save view reads 1.07
 - **PC demos (1996):** Demos 1996-10-21 (Betony) and 1996-11-27 (DAGLITE).
   - Records (◐): 12,713 and 2,285 records; quest page, labeled views
   - Dialogue (◐): Betony quest pages; faces untried; DAGLITE text only
@@ -505,7 +505,7 @@ Columns: **Records**: record views, formatting and scripts; **Dialogue**: conver
   - Mesh (n/a): 2D games
   - World (✓): 2D maps from each CD's own art
   - NPC construction (◐): Critter list; one portrait verified per CD
-  - Saves (✗): As Steam: reader tested; no command or view
+  - Saves (✗): As Steam: discs hold no save to read
 - Note: Since November 16 the original CDs are detected as installs by the executables they store uninstalled; on November 16 each was opened in the app, its records listed and its first map drawn. Their World cells are Yes since November 23: maps of both CDs were opened and draw in 2D from the game's own art.
 
 ### Fallout Tactics: Brotherhood of Steel
@@ -532,7 +532,7 @@ Columns: **Records**: record views, formatting and scripts; **Dialogue**: conver
   - Mesh (n/a): 2D game
   - World (✗): Installer discs; not detected
   - NPC construction (◐): Sprites via the loose .bos archives
-  - Saves (✗): As Steam: reader tested; no command or view
+  - Saves (✗): As Steam: discs hold no save to read
 
 ### Fallout: Brotherhood of Steel
 
