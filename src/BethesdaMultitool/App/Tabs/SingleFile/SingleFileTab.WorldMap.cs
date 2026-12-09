@@ -15,6 +15,7 @@ using BethesdaMultitool.Core.Formats.Esm.Models.Records.World;
 using BethesdaMultitool.Core.Formats.Esm.Models.World;
 using BethesdaMultitool.Core.Formats.Esm.Parsing.Handlers;
 using BethesdaMultitool.Core.Formats.Esm.Records;
+using BethesdaMultitool.Core.Formats.Tes3;
 using BethesdaMultitool.Core.Ui;
 using BethesdaMultitool.Core.WorldData;
 using BethesdaMultitool.Core.Formats.Nif.Rendering.NpcAssembly;
@@ -437,8 +438,9 @@ public sealed partial class SingleFileTab
             : null;
         _worldExportPane?.SelectionChanged();
 
-        // Show "View in Records" for the base record, hide cell button
-        ViewBaseInBrowserButton.Visibility = Visibility.Visible;
+        // Show "View in Records" for the base record, hide cell button. A Morrowind place has no record: no button.
+        var place = Tes3LocationMarkers.IsPlace(obj, _session.WorldViewData?.Game ?? BethesdaGame.Unknown);
+        ViewBaseInBrowserButton.Visibility = place ? Visibility.Collapsed : Visibility.Visible;
         ViewCellInDetailButton.Visibility = Visibility.Collapsed;
         var navigable = obj.BaseFormId > 0 && IsFormIdNavigable(obj.BaseFormId);
         ViewBaseInBrowserButton.IsEnabled = navigable;

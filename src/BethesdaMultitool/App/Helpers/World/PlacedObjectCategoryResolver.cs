@@ -2,8 +2,10 @@ using BethesdaMultitool.Core.EsmView;
 using BethesdaMultitool.Core.Assets;
 using BethesdaMultitool.Core.Formats.Esm.Export.Support;
 using BethesdaMultitool.Core.Formats.Esm.Export;
+using BethesdaMultitool.Core.Formats.Esm.Export.Map;
 using BethesdaMultitool.Core.Formats.Esm.Models;
 using BethesdaMultitool.Core.Formats.Esm.Models.World;
+using BethesdaMultitool.Core.Formats.Tes3;
 using BethesdaMultitool.Core.Formats.Nif.Rendering.Scene;
 using BethesdaMultitool.Core.Games;
 using BethesdaMultitool.Core.WorldData;
@@ -90,29 +92,22 @@ internal static class PlacedObjectCategoryResolver
                 { Name = "Reference Editor ID", Value = referenceEditorId, Category = "Identity" });
         }
 
-        properties.Add(new EsmPropertyEntry
+        var objectGame = worldViewData?.Game ?? BethesdaGame.Unknown;
+        var place = Tes3LocationMarkers.IsPlace(obj, objectGame);
+        if (place)
         {
-            Name = "Base Form ID",
-            Value = $"0x{obj.BaseFormId:X8}",
-            Category = "Identity",
-            LinkedFormId = obj.BaseFormId
-        });
-        var baseEditorId = obj.BaseEditorId ?? effectiveResolver?.GetEditorId(obj.BaseFormId);
-        if (!string.IsNullOrEmpty(baseEditorId))
-        {
+            // A Morrowind place is no record: BMT names it from exterior cells, so it has no base to show.
             properties.Add(new EsmPropertyEntry
-                { Name = "Base Editor ID", Value = baseEditorId, Category = "Identity" });
+            {
+                Name = "Record Type",
+                Value = "None (a place named from its exterior cells)",
+                Category = "Identity"
+            });
         }
-
-        var baseFullName = effectiveResolver?.GetDisplayName(obj.BaseFormId);
-        if (!string.IsNullOrEmpty(baseFullName))
+        else
         {
-            properties.Add(new EsmPropertyEntry
-                { Name = "Base Name", Value = baseFullName, Category = "Identity" });
+            AddBaseIdentity(properties, obj, effectiveResolver);
         }
-
-        properties.Add(new EsmPropertyEntry
-            { Name = "Record Type", Value = obj.RecordType, Category = "Identity" });
 
         // Category (from ObjectBoundsIndex or record type)
         if (worldViewData?.CategoryIndex.TryGetValue(obj.BaseFormId, out var objCategory) == true)
@@ -163,7 +158,7 @@ internal static class PlacedObjectCategoryResolver
                 { Name = "Model", Value = modelPath, Category = "Identity" });
         }
 
-        if (worldViewData is not null)
+        if (worldViewData is not null && !place)
         {
             var catalog = worldViewData.AssetRecords;
             properties.Add(new EsmPropertyEntry { Name = "Record View", Value = catalog.Mode, Category = "Asset Provenance" });
@@ -366,16 +361,27 @@ internal static class PlacedObjectCategoryResolver
                     { Name = "Marker Name", Value = obj.MarkerName, Category = "Map Marker" });
             }
 
-            if (obj.MarkerType.HasValue)
+            if (obj.MarkerType is { } markerType)
             {
+                // The game's own name for the stored value: the same number names different types per game.
                 properties.Add(new EsmPropertyEntry
-                    { Name = "Marker Type", Value = obj.MarkerType.Value.ToString(), Category = "Map Marker" });
+                {
+                    Name = "Marker Type",
+                    Value = MapMarkerCatalog.Resolve(objectGame, (int)markerType).DisplayName,
+                    Category = "Map Marker"
+                });
             }
         }
 
         // Spawn Info (for ACHR/ACRE placing leveled lists or direct actors)
         AddSpawnInfo(properties, obj, worldViewData, effectiveResolver);
         AddUsageInfo(properties, obj, worldViewData?.UsageIndex, effectiveResolver);
+
+        // A place has no stored record: no record provenance (above), file offset or byte order.
+        if (place)
+        {
+            return properties;
+        }
 
         // Metadata
         properties.Add(new EsmPropertyEntry
@@ -484,6 +490,46 @@ internal static class PlacedObjectCategoryResolver
     }
 
     // -- Private helpers --
+
+    private static void AddBaseIdentity(
+        List<EsmPropertyEntry> properties, PlacedReference obj, FormIdResolver? resolver)
+    {
+        properties.Add(new EsmPropertyEntry
+        {
+            Name = "Base Form ID",
+            Value = $"0x{obj.BaseFormId:X8}",
+            Category = "Identity",
+            LinkedFormId = obj.BaseFormId
+        });
+        var baseEditorId = obj.BaseEditorId ?? resolver?.GetEditorId(obj.BaseFormId);
+        if (!string.IsNullOrEmpty(baseEditorId))
+        {
+            properties.Add(new EsmPropertyEntry
+            {
+                Name = "Base Editor ID",
+                Value = baseEditorId,
+                Category = "Identity"
+            });
+        }
+
+        var baseFullName = resolver?.GetDisplayName(obj.BaseFormId);
+        if (!string.IsNullOrEmpty(baseFullName))
+        {
+            properties.Add(new EsmPropertyEntry
+            {
+                Name = "Base Name",
+                Value = baseFullName,
+                Category = "Identity"
+            });
+        }
+
+        properties.Add(new EsmPropertyEntry
+        {
+            Name = "Record Type",
+            Value = obj.RecordType,
+            Category = "Identity"
+        });
+    }
 
     private static void AddFormIdProperty(
         List<EsmPropertyEntry> properties, string name, uint? formId, string category)

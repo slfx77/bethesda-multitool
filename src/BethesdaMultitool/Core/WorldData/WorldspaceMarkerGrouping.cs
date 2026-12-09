@@ -53,6 +53,56 @@ internal static class WorldspaceMarkerGrouping
         return markersByWorldspace;
     }
 
+    /// <summary>
+    ///     <see cref="GroupByWorldspace(List{WorldspaceRecord}, BethesdaGame)" />, plus Morrowind's places
+    ///     (<see cref="MorrowindPlaces" />), each once: a place the cell walk already found is not added again. Any
+    ///     other game's marker list is not read here.
+    /// </summary>
+    public static Dictionary<uint, List<PlacedReference>> GroupByWorldspace(
+        List<WorldspaceRecord> worldspaces, BethesdaGame game, IReadOnlyList<PlacedReference> mapMarkers)
+    {
+        var markersByWorldspace = GroupByWorldspace(worldspaces, game);
+        var world = worldspaces.Find(ws => ws.FormId == WorldspaceRecord.Tes3SyntheticExteriorFormId);
+        if (world is null)
+        {
+            return markersByWorldspace;
+        }
+
+        var places = MorrowindPlaces(world, game, mapMarkers).ToList();
+        if (places.Count == 0)
+        {
+            return markersByWorldspace;
+        }
+
+        if (!markersByWorldspace.TryGetValue(world.FormId, out var held))
+        {
+            held = [];
+            markersByWorldspace[world.FormId] = held;
+        }
+
+        var present = held.Select(marker => marker.FormId).ToHashSet();
+        held.AddRange(places.Where(marker => present.Add(marker.FormId)));
+        return markersByWorldspace;
+    }
+
+    /// <summary>
+    ///     Morrowind's places of <paramref name="worldspace" />. TES3 has no map-marker records: the places BMT names
+    ///     from exterior cells (<c>Tes3LocationMarkers</c>) are kept in the collection's map markers, never among a
+    ///     cell's placed objects, so a cell walk finds none. They all belong to the one exterior worldspace every TES3
+    ///     exterior cell belongs to (<see cref="WorldspaceRecord.Tes3SyntheticExteriorFormId" />); any other
+    ///     worldspace, and any other game, takes none from the list.
+    /// </summary>
+    public static IEnumerable<PlacedReference> MorrowindPlaces(
+        WorldspaceRecord worldspace, BethesdaGame game, IReadOnlyList<PlacedReference> mapMarkers)
+    {
+        if (game != BethesdaGame.Morrowind || worldspace.FormId != WorldspaceRecord.Tes3SyntheticExteriorFormId)
+        {
+            return [];
+        }
+
+        return mapMarkers.Where(marker => marker.IsMapMarker);
+    }
+
     // TES4 WRLD carries no PNAM parent-use flags — the WNAM link IS the whole contract, and child
     // worldspaces share the parent's coordinate space (ICMarketDistrict's cell (7,17) sits at
     // Tamriel grid (7,17) world coordinates), so the engine surfaces city/district markers on the

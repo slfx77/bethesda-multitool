@@ -1,0 +1,58 @@
+using BethesdaMultitool.Core.Formats.Esm.Models.Records.World;
+using BethesdaMultitool.Tests.Helpers;
+using Xunit;
+
+namespace BethesdaMultitool.Tests.Core.WorldData;
+
+/// <summary>
+///     Morrowind's places on the 2D map, measured over the stored bytes on December 9, 2026
+///     (TestOutput/matrix-plan-20261116/MW-MAP-LABELS/mw_names.py and its .out.txt): Morrowind.esm of Steam and of the
+///     2002 Xbox build holds 82 distinct exterior cell names over 106 named cells, the Game of the Year Xbox master
+///     (Tribunal and Bloodmoon merged in) 95. Every place joins the exterior world; none is left unassigned. Near miss:
+///     before MW-MAP-LABELS the world had no marker entry at all and every place was unassigned.
+/// </summary>
+[Trait("Category", TestCategories.BucketB)]
+[Collection(SequentialIntegrationGroup.Name)]
+public sealed class MorrowindPlaceMarkerRetailTests
+{
+    [Fact]
+    public async Task TheSteamMasterPlacesItsTownsOnTheExteriorWorld()
+    {
+        BucketBTestGuard.SkipUnlessEnabled();
+        var esm = RealAssetPaths.Masters.Morrowind();
+        Assert.SkipWhen(esm is null, RealAssetPaths.SkipMessage("Morrowind.esm"));
+        await AssertPlacesAsync(esm, 82);
+    }
+
+    [Fact]
+    public async Task TheXboxMasterPlacesTheSameTowns()
+    {
+        BucketBTestGuard.SkipUnlessEnabled();
+        var root = RealAssetPaths.Consoles.MorrowindXboxBuild();
+        Assert.SkipWhen(root is null, RealAssetPaths.SkipMessage("The Morrowind Xbox build"));
+        await AssertPlacesAsync(Path.Combine(root, "Data Files", "Morrowind.esm"), 82);
+    }
+
+    [Fact]
+    public async Task TheGameOfTheYearXboxMasterAddsTheExpansionsPlaces()
+    {
+        BucketBTestGuard.SkipUnlessEnabled();
+        var root = RealAssetPaths.Consoles.MorrowindXboxGotyBuild();
+        Assert.SkipWhen(root is null, RealAssetPaths.SkipMessage("The Morrowind Game of the Year Xbox build"));
+        await AssertPlacesAsync(Path.Combine(root, "Data Files", "Morrowind.esm"), 95);
+    }
+
+    private static async Task AssertPlacesAsync(string path, int expected)
+    {
+        var loaded = await RealAssetEsmCache.LoadAsync(path, TestContext.Current.CancellationToken);
+
+        var world = WorldMapOverlayBuilder.BuildFromRecords(loaded.Records, path);
+
+        Assert.True(world.MarkersByWorldspace.TryGetValue(WorldspaceRecord.Tes3SyntheticExteriorFormId, out var places),
+            "the exterior world holds no marker");
+        Assert.Equal(expected, places.Count);
+        Assert.Empty(world.UnlinkedMapMarkers);
+        Assert.Single(places, place => place.MarkerName == "Balmora");
+        Assert.Single(places, place => place.MarkerName == "Vivec, Temple");
+    }
+}

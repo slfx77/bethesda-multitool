@@ -55,8 +55,8 @@ public class MapMarkerCatalogTests
         Assert.Equal("None", MapMarkerCatalog.Resolve(BethesdaGame.Oblivion, 0).DisplayName);
     }
 
+    // Morrowind is no unwired game: every value is its one "Place" entry (MorrowindPlaceMarkerTests).
     [Theory]
-    [InlineData(BethesdaGame.Morrowind)]
     [InlineData(BethesdaGame.Unknown)]
     public void Resolve_UnwiredGame_FallsBackToTypeDistinctEntry(BethesdaGame game)
     {
