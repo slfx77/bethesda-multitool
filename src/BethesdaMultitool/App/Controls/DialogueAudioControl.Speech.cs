@@ -30,6 +30,8 @@ public sealed partial class DialogueAudioControl
         DisplayMemberPath = nameof(DialogueSpeakerOption.DisplayName)
     };
     private readonly TextBlock _speechStatus = new() { TextWrapping = TextWrapping.Wrap };
+    // The speaker picture's place: held at its 320 DIP from the row's selection (ReserveSpeechPicture) and given back
+    // only when no picture will follow (ReleaseSpeechPicture), so the waveform and transport never move under it.
     private readonly ContentControl _speechHost = new()
     {
         Height = 320, Visibility = Visibility.Collapsed,
@@ -42,6 +44,8 @@ public sealed partial class DialogueAudioControl
     private string? _speechDataDirectory;
     private CancellationTokenSource? _speechRequest;
     private readonly RetiredResourceDisposal _speechRetirements = new();
+    // Fallout 3 and New Vegas: one actor service per selected load order, started with the row and kept for the next.
+    private readonly DialogueSpeakerActorSource _actorSource = new();
     private BethesdaSceneViewerControl? _speechViewer;
     private long _speechEpoch;
     private long _speechContextEpoch;
@@ -166,6 +170,9 @@ public sealed partial class DialogueAudioControl
             return;
         }
 
+        // A speaker preview follows this row: its picture's place is held from now on (look of 2026-12-09: the
+        // waveform and transport sat at the top and jumped down by the picture's height when it was drawn).
+        ReserveSpeechPicture();
         if (selection is { Records.Game: BethesdaGame.Skyrim })
         {
             _speakers.IsEnabled = false;
@@ -183,6 +190,13 @@ public sealed partial class DialogueAudioControl
             return;
         }
         _speakers.IsEnabled = false;
+        // The actor service needs neither the voice file nor the speaker: it is built beside the voice-file search and
+        // the audio read, once per selection (DialogueSpeakerActorSource).
+        if (selection is { Records.Game: BethesdaGame.Fallout3 or BethesdaGame.FalloutNewVegas } &&
+            primaryPath is { } plugin && _snapshot is { } source)
+        {
+            _actorSource.Request(source, selection, plugin, dataDirectory, TrackSourceWorkAsync, _lifetime.Token);
+        }
         RuntimeLocalization.Set(_speechStatus, TextBlock.TextProperty, "DialogueSpeech_ChooseSpeaker");
     }
 
@@ -282,12 +296,15 @@ public sealed partial class DialogueAudioControl
             _speakers.IsEnabled = true;
             RuntimeLocalization.Set(_speechStatus, TextBlock.TextProperty, "DialogueSpeech_ChooseSpeaker");
             _speakers.SelectedItem = speakers.FirstOrDefault(speaker => speaker.FormId == selectedSpeaker);
+            // No declared speaker: nothing is drawn until one is chosen (Speaker_Changed holds the place again then).
+            if (_speakers.SelectedItem is null) ReleaseSpeechPicture();
         }
         catch (OperationCanceledException) { }
         catch (Exception exception)
         {
             if (!_disposed && contextEpoch == _speechContextEpoch && ReferenceEquals(snapshot, _snapshot))
             {
+                ReleaseSpeechPicture();
                 RuntimeLocalization.Set(_speechStatus, TextBlock.TextProperty, "DialogueSpeech_Failed", exception.Message);
                 ShowSourceDetails();
             }
@@ -317,42 +334,66 @@ public sealed partial class DialogueAudioControl
         if (_oblivionSpeech is { } oblivion)
         {
             // No LIP companion is read: Oblivion shows the chosen actor and moves nothing on the face.
-            if (_falloutSpeakersGeneration != generation ||
-                _speakers.SelectedItem is not DialogueSpeakerOption chosen) { return; }
+            if (_falloutSpeakersGeneration != generation) { return; }
+            if (_speakers.SelectedItem is not DialogueSpeakerOption chosen)
+            {
+                ReleaseSpeechPicture();
+                return;
+            }
             var oblivionRequest = CancellationTokenSource.CreateLinkedTokenSource(_lifetime.Token, snapshot.CancellationToken);
             _speechRequest = oblivionRequest;
             var oblivionEpoch = _speechEpoch;
+            ReserveSpeechPicture();
             RuntimeLocalization.Set(_speechStatus, TextBlock.TextProperty, "DialogueSpeech_OblivionPreparing");
             _ = TrackSourceWorkAsync(() => PrepareOblivionSpeakerAsync(snapshot, generation, oblivionEpoch, oblivion,
                 chosen.FormId, oblivionRequest));
             return;
         }
         if (_speechSelection?.Records.Game is BethesdaGame.Fallout3 or BethesdaGame.FalloutNewVegas &&
-            _falloutSpeakersGeneration != generation) { return; }
+            _falloutSpeakersGeneration != generation)
+        {
+            // No speaker list was published for this response (PrepareFalloutSpeakersAsync had no INFO to filter
+            // by): no picture follows.
+            ReleaseSpeechPicture();
+            return;
+        }
         var fallout = _speechSelection?.Records.Game is BethesdaGame.Fallout3 or BethesdaGame.FalloutNewVegas;
         string? facialIssue = null;
         var isFuz = DialogueAudioPayload.IsFuz(candidate.Audio.Path);
         var embeddedTimeline = _preparedEmbeddedLipGeneration == generation ? _preparedEmbeddedLip : null;
         if (isFuz && _preparedEmbeddedLipGeneration == generation && _preparedEmbeddedLipError is { } error)
         {
+            ReleaseSpeechPicture();
             RuntimeLocalization.Set(_speechStatus, TextBlock.TextProperty, "DialogueLip_ReadFailed", error);
             ShowSourceDetails();
             return;
         }
         if (isFuz && embeddedTimeline is null)
         {
+            ReleaseSpeechPicture();
             RuntimeLocalization.Set(_speechStatus, TextBlock.TextProperty, "DialogueLip_FuzEmpty");
             ShowSourceDetails();
             return;
         }
-        if (_speechSelection is not { } selection || _speechPrimaryPath is not { } primaryPath ||
-            _speakers.SelectedItem is not DialogueSpeakerOption speaker) return;
+        if (_speechSelection is not { } selection || _speechPrimaryPath is not { } primaryPath)
+        {
+            ReleaseSpeechPicture();
+            return;
+        }
+        if (_speakers.SelectedItem is not DialogueSpeakerOption speaker)
+        {
+            // Nothing is drawn until a speaker is chosen. Skyrim's list may still be on its way: its publication
+            // decides then (PublishSkyrimSpeakersAsync); Fallout's list is final for this generation here.
+            if (fallout || _speakers.IsEnabled) ReleaseSpeechPicture();
+            return;
+        }
         if (!isFuz && candidate.LipCompanions.Count != 1)
         {
             var message = candidate.LipCompanions.Count == 0 ? Strings.Get("DialogueLip_Missing")
                 : Strings.GetFormat("DialogueLip_Ambiguous", candidate.LipCompanions.Count);
             if (!fallout)
             {
+                ReleaseSpeechPicture();
                 _speechStatus.Text = message;
                 ShowSourceDetails();
                 return;
@@ -363,6 +404,7 @@ public sealed partial class DialogueAudioControl
         var request = CancellationTokenSource.CreateLinkedTokenSource(_lifetime.Token, snapshot.CancellationToken);
         _speechRequest = request;
         var epoch = _speechEpoch;
+        ReserveSpeechPicture();
         RuntimeLocalization.Set(_speechStatus, TextBlock.TextProperty, "DialogueSpeech_Preparing");
         _ = TrackSourceWorkAsync(() => PrepareSpeechAsync(snapshot, candidate, generation, epoch,
             selection, primaryPath, _speechDataDirectory, speaker.FormId, _speechDeclaredSpeaker,
@@ -381,7 +423,9 @@ public sealed partial class DialogueAudioControl
         CancellationTokenSource request)
     {
         var token = request.Token;
+        // Owned and disposed here: original Skyrim's service. Borrowed: Fallout's, kept for the next response.
         NpcBrowserService? service = null;
+        DialogueSpeakerActorSource.Lease? borrowed = null;
         try
         {
             var transport = _speechTransport ?? throw new InvalidOperationException("The speech audio opening has retired.");
@@ -412,18 +456,30 @@ public sealed partial class DialogueAudioControl
                     facialIssue = Strings.GetFormat("DialogueLip_ReadFailed", failure.Message);
                 }
             }
-            var assets = await Task.Run(() => AssetSourceDiscovery.Discover(
-                dataDirectory is null ? primaryPath : Path.Combine(dataDirectory, Path.GetFileName(primaryPath)),
-                selection.Order.Entries.Select(entry => entry.Path), includeLooseFiles: true,
-                cancellationToken: token), token);
-            service = originalSkyrim
-                ? await Task.Run(() => NpcBrowserService.TryCreateFromResolver(resolver!, primaryPath, assets,
-                    cancellationToken: token, selectedSources: selection), token)
-                : await NpcBrowserWorkflowService.CreateFromSelectedViewAsync(
-                    selection, primaryPath, assets, cancellationToken: token);
-            if (service is null) throw new InvalidOperationException(Strings.Get("DialogueSpeech_NoActorSource"));
-            var prepared = await Task.Run(() => DialogueActorPreview.Prepare(service, selection, assets.MeshPlan,
+            BsaDiscoveryResult assets;
+            NpcBrowserService actors;
+            if (originalSkyrim)
+            {
+                assets = await Task.Run(() => AssetSourceDiscovery.Discover(
+                    dataDirectory is null ? primaryPath : Path.Combine(dataDirectory, Path.GetFileName(primaryPath)),
+                    selection.Order.Entries.Select(entry => entry.Path), includeLooseFiles: true,
+                    cancellationToken: token), token);
+                service = await Task.Run(() => NpcBrowserService.TryCreateFromResolver(resolver!, primaryPath, assets,
+                    cancellationToken: token, selectedSources: selection), token);
+                actors = service ?? throw new InvalidOperationException(Strings.Get("DialogueSpeech_NoActorSource"));
+            }
+            else
+            {
+                // Started when the row was selected (SetSpeechContext) and kept for every response of this selection.
+                borrowed = await _actorSource.BorrowAsync(snapshot, selection, primaryPath, dataDirectory,
+                    TrackSourceWorkAsync, _lifetime.Token, token);
+                assets = borrowed.Assets;
+                actors = borrowed.Service;
+            }
+            var prepared = await Task.Run(() => DialogueActorPreview.Prepare(actors, selection, assets.MeshPlan,
                 speakerFormId, epoch, timeline, responseSpeakerIdle, SpeechPreviewUpdatesPerSecond, facialIssue, token), token);
+            borrowed?.Dispose();
+            borrowed = null;
             token.ThrowIfCancellationRequested();
             if (!IsSpeechCurrent(snapshot, generation, epoch)) return;
 
@@ -433,6 +489,9 @@ public sealed partial class DialogueAudioControl
                 // As in the Actors tab: no frame is shown until the actor's textures are in, so the speaker never
                 // appears first in the white stand-in textures (BethesdaNativeViewportRenderer).
                 _speechViewer.IsActorBrowserPreview = true;
+                // Until that first frame the held place shows the panel's background, not the viewer's status.
+                _speechViewer.RenderStateChanged += SpeechViewer_RenderStateChanged;
+                ShowSpeechViewer(false);
                 _speechViewer.AttachRenderSession(new BethesdaViewerRenderSession12());
                 _speechHost.Content = _speechViewer;
             }
@@ -486,13 +545,14 @@ public sealed partial class DialogueAudioControl
         {
             if (IsSpeechCurrent(snapshot, generation, epoch))
             {
-                RetireSpeech();
+                ReleaseSpeechPicture();
                 RuntimeLocalization.Set(_speechStatus, TextBlock.TextProperty, "DialogueSpeech_Failed", exception.Message);
                 ShowSourceDetails();
             }
         }
         finally
         {
+            borrowed?.Dispose();
             if (service is not null)
             {
                 _speechRetirements.Add(service, "Dialogue actor preparation");
@@ -503,7 +563,7 @@ public sealed partial class DialogueAudioControl
                     Logger.Instance.Warn("[DialogueAudio] Actor source cleanup remains pending: {0}", exception);
                     if (IsSpeechCurrent(snapshot, generation, epoch))
                     {
-                        RetireSpeech();
+                        ReleaseSpeechPicture();
                         RuntimeLocalization.Set(_speechStatus, TextBlock.TextProperty,
                             "DialogueSpeech_CleanupFailed", exception.Message);
                         ShowSourceDetails();
@@ -539,6 +599,9 @@ public sealed partial class DialogueAudioControl
                 // As in the Actors tab: no frame is shown until the actor's textures are in, so the speaker never
                 // appears first in the white stand-in textures (BethesdaNativeViewportRenderer).
                 _speechViewer.IsActorBrowserPreview = true;
+                // Until that first frame the held place shows the panel's background, not the viewer's status.
+                _speechViewer.RenderStateChanged += SpeechViewer_RenderStateChanged;
+                ShowSpeechViewer(false);
                 _speechViewer.AttachRenderSession(new BethesdaViewerRenderSession12());
                 _speechHost.Content = _speechViewer;
             }
@@ -555,7 +618,7 @@ public sealed partial class DialogueAudioControl
         {
             if (IsSpeechCurrent(snapshot, generation, epoch))
             {
-                RetireSpeech();
+                ReleaseSpeechPicture();
                 RuntimeLocalization.Set(_speechStatus, TextBlock.TextProperty, "DialogueSpeech_Failed", exception.Message);
                 ShowSourceDetails();
             }
@@ -572,7 +635,7 @@ public sealed partial class DialogueAudioControl
                     Logger.Instance.Warn("[DialogueAudio] Actor source cleanup remains pending: {0}", exception);
                     if (IsSpeechCurrent(snapshot, generation, epoch))
                     {
-                        RetireSpeech();
+                        ReleaseSpeechPicture();
                         RuntimeLocalization.Set(_speechStatus, TextBlock.TextProperty,
                             "DialogueSpeech_CleanupFailed", exception.Message);
                         ShowSourceDetails();
@@ -601,7 +664,11 @@ public sealed partial class DialogueAudioControl
         _preparedEmbeddedLipGeneration = -1;
     }
 
-    /// <summary>Detaches deformation before retiring the voice input or replacing the source.</summary>
+    /// <summary>
+    ///     Detaches deformation before retiring the voice input or replacing the source. The picture's place stays as
+    ///     it is: the steps between a row's selection and its speaker's scene retire the previous one many times, and
+    ///     collapsing the place there moved the waveform up and back down (ReleaseSpeechPicture gives it back).
+    /// </summary>
     private void RetireSpeech()
     {
         _speechEpoch++;
@@ -610,13 +677,57 @@ public sealed partial class DialogueAudioControl
         request?.Cancel(); // Its tracked operation owns disposal after all readers have returned.
         _speechViewer?.DetachSpeechPlayback();
         _speechViewer?.SetScene(null);
+        ShowSpeechViewer(false);
+    }
+
+    /// <summary>
+    ///     Holds the speaker picture's place, its full 320 DIP, while a speaker preview is on its way. The place shows
+    ///     the panel's background until the viewer presents its first frame of the actor with settled textures
+    ///     (SpeechViewer_RenderStateChanged).
+    /// </summary>
+    private void ReserveSpeechPicture()
+    {
+        _speechHost.Visibility = Visibility.Visible;
+        UpdateSpeechPresentation();
+    }
+
+    /// <summary>
+    ///     Gives the picture's place back once no speaker picture will follow for this response: no voice file, no
+    ///     speaker chosen, an unreadable LIP grid, a failed preparation or audio, or another kind of line.
+    /// </summary>
+    private void ReleaseSpeechPicture()
+    {
+        RetireSpeech();
         _speechHost.Visibility = Visibility.Collapsed;
+        UpdateSpeechPresentation();
+    }
+
+    /// <summary>Shows the viewer only with a presented frame (or its fault); otherwise its place stays empty.</summary>
+    private void ShowSpeechViewer(bool shown)
+    {
+        if (_speechViewer is not { } viewer) return;
+        // Opacity, not Visibility: a collapsed viewer stops presenting and would never reach its first frame.
+        viewer.Opacity = shown ? 1 : 0;
+        viewer.IsHitTestVisible = shown;
+    }
+
+    /// <summary>
+    ///     The viewer reports Ready only after the current scene's first Present, which the Actors tab's gate holds
+    ///     until the appearance textures have settled (BethesdaSceneViewerControl.NotifyObservableRenderStateChanged);
+    ///     a fault shows the viewer's own message.
+    /// </summary>
+    private void SpeechViewer_RenderStateChanged(object? sender, BethesdaSceneViewerRenderStateChangedEventArgs args)
+    {
+        if (_disposed || sender is not BethesdaSceneViewerControl viewer ||
+            !ReferenceEquals(viewer, _speechViewer)) return;
+        ShowSpeechViewer(args.State == BethesdaSceneViewerRenderState.Faulted ||
+                         (args.State == BethesdaSceneViewerRenderState.Ready && viewer.Scene is not null));
     }
 
     /// <summary>Releases the old record selection and speaker choice as well as active rendering.</summary>
     private void ClearSpeechContext()
     {
-        RetireSpeech();
+        ReleaseSpeechPicture();
         _cancelPictureRequest?.Invoke();
         _cancelPictureRequest = null;
         _picturePresenter.Set(null);
@@ -659,6 +770,7 @@ public sealed partial class DialogueAudioControl
     {
         _speakers.SelectionChanged -= Speaker_Changed;
         _expander.UnregisterPropertyChangedCallback(Expander.IsExpandedProperty, _speechExpansionCallback);
+        if (_speechViewer is not null) _speechViewer.RenderStateChanged -= SpeechViewer_RenderStateChanged;
         _speechViewer?.Dispose();
         _speechViewer = null;
         _speechHost.Content = null;

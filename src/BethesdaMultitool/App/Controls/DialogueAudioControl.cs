@@ -63,7 +63,10 @@ public sealed partial class DialogueAudioControl : UserControl, IDisposable, IAs
         _expander = new Expander
         {
             Content = CreatePlaybackLayout(),
-            HorizontalAlignment = HorizontalAlignment.Stretch, HorizontalContentAlignment = HorizontalAlignment.Stretch
+            HorizontalAlignment = HorizontalAlignment.Stretch, HorizontalContentAlignment = HorizontalAlignment.Stretch,
+            // The stock Expander style leaves its content at Control's Center, so a box that fills its pane showed the
+            // speaker, waveform and transport mid-box (look of 2026-12-09, maximized: 235 px empty above and below).
+            VerticalContentAlignment = VerticalAlignment.Stretch
         };
         _speechExpansionCallback = _expander.RegisterPropertyChangedCallback(Expander.IsExpandedProperty,
             (_, _) => UpdateSpeechPresentation());
@@ -78,9 +81,10 @@ public sealed partial class DialogueAudioControl : UserControl, IDisposable, IAs
         if (_disposed) return;
         ResetResponse();
         if (ReferenceEquals(_snapshot, snapshot)) return;
-        // A new source offers its plugins all checked again.
+        // A new source offers its plugins all checked again, and builds its own speaker actor source.
         _plugins.Set([]);
         _indexPlugins = [];
+        _actorSource.Retire(TrackSourceWorkAsync);
         _snapshot = snapshot;
         _index = null;
     }
@@ -247,10 +251,12 @@ public sealed partial class DialogueAudioControl : UserControl, IDisposable, IAs
         {
             if (generation == _generation && !_disposed)
             {
-                // Without the owner, Find audio still searches the load order's folders for any voice.
+                // Without the owner, Find audio still searches the load order's folders for any voice. Nothing searches
+                // until it is clicked, so no speaker picture follows yet.
                 var choices = DialogueAudioSearch.PluginChoices(loadOrderPlugins, null);
                 _plugins.Set(choices.Count > 0 ? choices : _indexPlugins);
                 _resolve.IsEnabled = true;
+                ReleaseSpeechPicture();
                 RuntimeLocalization.SetRaw(_status, TextBlock.TextProperty, exception.Message);
                 ShowSourceDetails();
             }
@@ -407,6 +413,7 @@ public sealed partial class DialogueAudioControl : UserControl, IDisposable, IAs
         RetireSpeech();
         if (_snapshot is null)
         {
+            ReleaseSpeechPicture();
             RuntimeLocalization.Set(_status, TextBlock.TextProperty, "DialogueAudio_SourceRequired");
             ShowSourceDetails();
             return;
@@ -427,6 +434,7 @@ public sealed partial class DialogueAudioControl : UserControl, IDisposable, IAs
             var plugins = _plugins.Checked;
             if (plugins.Count == 0)
             {
+                ReleaseSpeechPicture();
                 RuntimeLocalization.Set(_status, TextBlock.TextProperty,
                     _plugins.Count == 0 ? "DialogueAudio_Missing" : "DialogueAudio_NoPluginChecked");
                 ShowSourceDetails();
@@ -445,7 +453,12 @@ public sealed partial class DialogueAudioControl : UserControl, IDisposable, IAs
             RuntimeLocalization.Set(_status, TextBlock.TextProperty, result.StatusKey, result.Candidates.Count,
                 owner ?? string.Empty, string.Join(", ", voiceTypes));
             if (result.Selected >= 0) _matches.SelectedIndex = result.Selected;
-            else ShowSourceDetails();
+            else
+            {
+                // No single voice file: no speaker picture until one is picked from the list.
+                ReleaseSpeechPicture();
+                ShowSourceDetails();
+            }
         }
         catch (OperationCanceledException)
         {
@@ -456,6 +469,7 @@ public sealed partial class DialogueAudioControl : UserControl, IDisposable, IAs
             if (generation == _generation && !_disposed)
             {
                 _index = null;
+                ReleaseSpeechPicture();
                 RuntimeLocalization.SetRaw(_status, TextBlock.TextProperty, exception.Message);
                 ShowSourceDetails();
             }
@@ -517,6 +531,7 @@ public sealed partial class DialogueAudioControl : UserControl, IDisposable, IAs
         if (Path.GetExtension(candidate.Audio.Path).Equals(".xma", StringComparison.OrdinalIgnoreCase))
         {
             _ = ClearAudioAsync();
+            ReleaseSpeechPicture();
             RuntimeLocalization.Set(_status, TextBlock.TextProperty, "DialogueAudio_UnsupportedContainer");
             ShowSourceDetails();
             return;
@@ -597,6 +612,7 @@ public sealed partial class DialogueAudioControl : UserControl, IDisposable, IAs
         {
             if (generation == _generation && !_disposed)
             {
+                ReleaseSpeechPicture();
                 RuntimeLocalization.SetRaw(_status, TextBlock.TextProperty, exception.Message);
                 ShowSourceDetails();
             }
@@ -617,6 +633,7 @@ public sealed partial class DialogueAudioControl : UserControl, IDisposable, IAs
     internal async ValueTask ClearAsync()
     {
         ResetResponse();
+        _actorSource.Retire(TrackSourceWorkAsync);
         _snapshot = null;
         _index = null;
         await _nativeSession.ClearAsync();
@@ -627,7 +644,7 @@ public sealed partial class DialogueAudioControl : UserControl, IDisposable, IAs
     {
         if (_disposed) return;
         _audioFailureGeneration = _generation;
-        RetireSpeech();
+        ReleaseSpeechPicture();
         RuntimeLocalization.SetRaw(_status, TextBlock.TextProperty, message);
         _status.Visibility = Visibility.Visible;
         ShowSourceDetails();
@@ -678,6 +695,8 @@ public sealed partial class DialogueAudioControl : UserControl, IDisposable, IAs
         _generation++;
         ClearEmbeddedSpeech();
         ClearSpeechContext();
+        // Tracked, so the drain below waits for its borrowers to leave and for the service's disposal.
+        _actorSource.Retire(TrackSourceWorkAsync);
         _matches.SelectionChanged -= Match_Changed;
         _nativeSession.Failed -= Player_Failed;
         _nativeSession.PlayerReplaced -= SpeechPlayerReplaced;

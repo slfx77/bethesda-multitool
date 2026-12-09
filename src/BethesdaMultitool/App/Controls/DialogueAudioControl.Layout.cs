@@ -14,6 +14,12 @@ public sealed partial class DialogueAudioControl
     /// </summary>
     internal const double StackedMaxHeight = 440;
 
+    /// <summary>
+    ///     The shared waveform's height for a sound of one to three channels: its 96 DIP plot, 4 DIP spacing and one
+    ///     caption line (116 DIP measured on the host, look of 2026-12-09).
+    /// </summary>
+    private const double WaveformPlace = 116;
+
     private readonly Expander _sourceDetails = new()
     {
         HorizontalAlignment = HorizontalAlignment.Stretch,
@@ -37,6 +43,13 @@ public sealed partial class DialogueAudioControl
         _preview.TransportControls.Margin = new Thickness(0, 12, 0, 12);
         _preview.TransportControls.MinWidth = 0;
         _preview.AudioWaveform.Margin = new Thickness(-12, 0, -12, 0);
+        // The waveform's place above the transport is held from the row's selection. The shared control collapses the
+        // waveform until a player opens and then shows only its caption until the sound is decoded, so the transport
+        // moved down twice, the second time by 82 px together with the speaker picture (look of 2026-12-09).
+        _preview.AudioWaveform.MinHeight = WaveformPlace;
+        _preview.AudioWaveform.RegisterPropertyChangedCallback(UIElement.VisibilityProperty,
+            (_, _) => HoldWaveformPlace());
+        HoldWaveformPlace();
         var body = new StackPanel { Spacing = 8 };
         body.Children.Add(_picturePresenter.View);
         body.Children.Add(_speechHost);
@@ -63,6 +76,10 @@ public sealed partial class DialogueAudioControl
         return _playbackScroller;
     }
 
+    /// <summary>Stands in for the waveform's height above the transport while the shared control has it collapsed.</summary>
+    private void HoldWaveformPlace() => _preview.Margin = new Thickness(0,
+        _preview.AudioWaveform.Visibility == Visibility.Visible ? 0 : WaveformPlace, 0, 0);
+
     /// <summary>
     ///     Bounds the surface's height only where its host does not. Beside the conversation the speech pane has the
     ///     tab's height and bounds the surface itself, and the fixed 440 DIP cut the expanded source details off at
@@ -78,7 +95,8 @@ public sealed partial class DialogueAudioControl
 
     /// <summary>
     ///     Shows the fields the line's voice source has, as Core's <see cref="Core.Ui.DialogueAudioFields" /> lists
-    ///     them for every game, and anchors a classic line's box at the top.
+    ///     them for every game, anchors a classic line's box at the top and lets a plugin voice line's box fill its
+    ///     pane.
     /// </summary>
     /// <param name="source">How the selected line's voice is found.</param>
     private void SetLineLayout(Core.Ui.DialogueVoiceSource source)
@@ -90,7 +108,9 @@ public sealed partial class DialogueAudioControl
         }
         else
         {
-            _expander.ClearValue(FrameworkElement.VerticalAlignmentProperty);
+            // Filling is Stretch, set here. Clearing the value restored the stock Expander style's Center, so in a
+            // maximized window the box floated mid-pane (look of 2026-12-09 at 2560 x 1392: 228 px above, 227 below).
+            _expander.VerticalAlignment = VerticalAlignment.Stretch;
         }
 
         var pluginLookup = ShownWhen(fields.PluginLookup);

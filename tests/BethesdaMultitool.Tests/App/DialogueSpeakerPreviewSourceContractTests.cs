@@ -6,7 +6,9 @@ namespace BethesdaMultitool.Tests.App;
 /// <summary>
 ///     The Dialogue tab's speaker preview and its playback rows (New Vegas, Arcade Gannon Dialogue, 2026-12-08): the
 ///     speaker was shown in the white stand-in textures before his own were in, as the Actors tab once was, and the
-///     transport sat 12 px right of the Speaker preview row, its Stop button cut off at the panel's right edge.
+///     transport sat 12 px right of the Speaker preview row, its Stop button cut off at the panel's right edge. On
+///     2026-12-09 (same line, response 3) the picture came 11.3 s after the row's selection, the waveform and transport
+///     jumped down by its height when it did, and each response built the appearance index again (2.9 s of it).
 ///     App/** is compiled by no test, so these pin the source.
 /// </summary>
 public sealed class DialogueSpeakerPreviewSourceContractTests
@@ -64,5 +66,145 @@ public sealed class DialogueSpeakerPreviewSourceContractTests
             "Playback", "NativeAudioWaveform.cs");
         Assert.Contains("var panel = new StackPanel { Spacing = 4, Margin = new Thickness(12, 0, 12, 0) };", waveform,
             StringComparison.Ordinal);
+    }
+
+    /// <summary>
+    ///     The picture's place (320 DIP) is held from the row's selection, before the voice file is searched, and given
+    ///     back only where no picture will follow, so the waveform and transport stay where they are when it is drawn.
+    ///     The steps between selection and scene retire the previous speech many times; none of them gives the place
+    ///     back. Near miss: the collapse left in RetireSpeech, which every one of those steps calls.
+    /// </summary>
+    [Fact]
+    public void ThePicturesPlaceIsHeldFromTheRowsSelection()
+    {
+        var speech = SourceContract.ReadAppSource("DialogueAudioControl.Speech.cs");
+        Assert.Equal(1, SourceContract.CountOccurrences(speech, "_speechHost.Visibility = Visibility.Collapsed;"));
+        var release = SourceContract.Extract(speech, "private void ReleaseSpeechPicture()",
+            "private void ShowSpeechViewer(bool shown)");
+        SourceContract.AssertOrder(release, "RetireSpeech();", "_speechHost.Visibility = Visibility.Collapsed;",
+            "UpdateSpeechPresentation();");
+        var retire = SourceContract.Extract(speech, "private void RetireSpeech()",
+            "private void ReserveSpeechPicture()");
+        Assert.DoesNotContain("_speechHost.Visibility", retire, StringComparison.Ordinal);
+        SourceContract.AssertOrder(retire, "_speechViewer?.SetScene(null);", "ShowSpeechViewer(false);");
+
+        var context = SourceContract.Extract(speech, "private void SetSpeechContext(",
+            "private void InvalidateFalloutSpeakers()");
+        SourceContract.AssertOrder(context, "if (!_speakers.IsEnabled)", "return;", "ReserveSpeechPicture();",
+            "if (selection is { Records.Game: BethesdaGame.Skyrim })");
+        var start = SourceContract.Extract(speech, "private void StartSpeechPreparation(",
+            "private async Task PrepareSpeechAsync(");
+        SourceContract.AssertOrder(start, "ReserveSpeechPicture();", "\"DialogueSpeech_OblivionPreparing\"",
+            "ReleaseSpeechPicture();", "ReserveSpeechPicture();", "\"DialogueSpeech_Preparing\"");
+        Assert.Contains("ReleaseSpeechPicture();", SourceContract.Extract(speech,
+            "private void ClearSpeechContext()", "internal void SetPresentationActive("), StringComparison.Ordinal);
+
+        // The control itself never hides the place: only the speech part reserves and releases it.
+        var control = SourceContract.ReadAppSource("DialogueAudioControl.cs");
+        Assert.DoesNotContain("_speechHost", control, StringComparison.Ordinal);
+        var failed = SourceContract.Extract(control, "private void Player_Failed(",
+            "RuntimeLocalization.SetRaw(_status,");
+        Assert.Contains("ReleaseSpeechPicture();", failed, StringComparison.Ordinal);
+    }
+
+    /// <summary>
+    ///     Until the viewer presents its first frame of the actor, which the Actors tab's gate holds until the textures
+    ///     settle, the held place shows the panel's background, not the viewer's initializing status. The viewer is
+    ///     hidden by Opacity: a collapsed viewer stops presenting and would never reach that frame. Near miss: shown
+    ///     on a Ready raised for the cleared scene of the previous response.
+    /// </summary>
+    [Fact]
+    public void TheViewerAppearsWithItsFirstPresentedFrame()
+    {
+        var speech = SourceContract.ReadAppSource("DialogueAudioControl.Speech.cs");
+        Assert.Equal(2, SourceContract.CountOccurrences(speech,
+            "_speechViewer.RenderStateChanged += SpeechViewer_RenderStateChanged;"));
+        foreach (var route in new[]
+                 {
+                     "private async Task PrepareSpeechAsync(", "private async Task PrepareOblivionSpeakerAsync("
+                 })
+        {
+            var body = SourceContract.Extract(speech, route, "catch (OperationCanceledException)");
+            SourceContract.AssertOrder(body, "_speechViewer.IsActorBrowserPreview = true;",
+                "_speechViewer.RenderStateChanged += SpeechViewer_RenderStateChanged;", "ShowSpeechViewer(false);",
+                "_speechViewer.AttachRenderSession(", "_speechHost.Content = _speechViewer;",
+                "_speechViewer.SetScene(");
+        }
+
+        var show = SourceContract.Extract(speech, "private void ShowSpeechViewer(bool shown)",
+            "private void SpeechViewer_RenderStateChanged(");
+        SourceContract.AssertOrder(show, "viewer.Opacity = shown ? 1 : 0;", "viewer.IsHitTestVisible = shown;");
+        Assert.DoesNotContain("viewer.Visibility", show, StringComparison.Ordinal);
+        var handler = SourceContract.Extract(speech, "private void SpeechViewer_RenderStateChanged(",
+            "private void ClearSpeechContext()");
+        SourceContract.AssertOrderIgnoringWhitespace(handler, "!ReferenceEquals(viewer, _speechViewer)) return;",
+            "ShowSpeechViewer(args.State == BethesdaSceneViewerRenderState.Faulted ||",
+            "(args.State == BethesdaSceneViewerRenderState.Ready && viewer.Scene is not null));");
+        var dispose = SourceContract.Extract(speech, "private void DisposeSpeechControls()",
+            "_speechRetirements.Dispose();");
+        SourceContract.AssertOrder(dispose, "_speechViewer.RenderStateChanged -= SpeechViewer_RenderStateChanged;",
+            "_speechViewer?.Dispose();");
+
+        // Ready is raised for a scene only after its first Present, and each SetScene opens that gate again.
+        var lifecycle = SourceContract.ReadAppSource("BethesdaSceneViewerControl.Lifecycle.cs");
+        SourceContract.AssertContainsIgnoringWhitespace(
+            "if (_renderState == BethesdaSceneViewerRenderState.Ready && _scene is not null && " +
+            "(_surface is null || !_hasPresentedFrame)) { return; }", lifecycle);
+        var setScene = SourceContract.Extract(SourceContract.ReadAppSource("BethesdaSceneViewerControl.xaml.cs"),
+            "internal void SetScene(", "SynchronizeRenderState();");
+        Assert.Contains("ResetPresentedFrameGate();", setScene, StringComparison.Ordinal);
+    }
+
+    /// <summary>
+    ///     Fallout 3 and New Vegas build the speaker's actor source (asset sources and the Actors tab's service) once
+    ///     per selected load order, from the row's selection, beside the voice-file search and the audio read, and
+    ///     every response of that selection borrows it. Retiring it cancels the build and waits for every borrower
+    ///     before the service is disposed. Near misses: the service built inside the preparation after the audio is
+    ///     open, as it was for every response; disposal while a preparation still composes with it.
+    /// </summary>
+    [Fact]
+    public void FalloutsActorSourceIsBuiltOncePerSelection()
+    {
+        var speech = SourceContract.ReadAppSource("DialogueAudioControl.Speech.cs");
+        Assert.DoesNotContain("CreateFromSelectedViewAsync", speech, StringComparison.Ordinal);
+        Assert.Contains("private readonly DialogueSpeakerActorSource _actorSource = new();", speech,
+            StringComparison.Ordinal);
+        var context = SourceContract.Extract(speech, "private void SetSpeechContext(",
+            "private void InvalidateFalloutSpeakers()");
+        SourceContract.AssertOrderIgnoringWhitespace(context, "ReserveSpeechPicture();",
+            "selection is { Records.Game: BethesdaGame.Fallout3 or BethesdaGame.FalloutNewVegas }",
+            "_actorSource.Request(source, selection, plugin, dataDirectory, TrackSourceWorkAsync, _lifetime.Token);");
+        var prepare = SourceContract.Extract(speech, "private async Task PrepareSpeechAsync(",
+            "private async Task PrepareOblivionSpeakerAsync(");
+        SourceContract.AssertOrder(prepare, "borrowed = await _actorSource.BorrowAsync(",
+            "DialogueActorPreview.Prepare(actors,", "borrowed?.Dispose();", "finally", "borrowed?.Dispose();");
+
+        var source = SourceContract.ReadAppSource("DialogueSpeakerActorSource.cs");
+        Assert.Contains("internal sealed class DialogueSpeakerActorSource", source, StringComparison.Ordinal);
+        Assert.DoesNotContain("partial", source, StringComparison.Ordinal);
+        var build = SourceContract.Extract(source, "private static async Task<(BsaDiscoveryResult Assets",
+            "private static async Task ObserveAsync(");
+        SourceContract.AssertOrder(build, "build.Snapshot.AcquireLease()", "AssetSourceDiscovery.Discover(",
+            "includeLooseFiles: true", "NpcBrowserWorkflowService.CreateFromSelectedViewAsync(build.Selection");
+        var retire = SourceContract.Extract(source, "private async Task RetireAsync(Build build)",
+            "private sealed class Build");
+        SourceContract.AssertOrder(retire, "await build.Cancellation.CancelAsync();",
+            "await build.Users.RetireAsync();", "await build.Work", "_retirements.Add(service,",
+            "_retirements.Dispose();");
+        var borrow = SourceContract.Extract(source, "internal async Task<Lease> BorrowAsync(",
+            "internal void Retire(");
+        SourceContract.AssertOrder(borrow, "cancellationToken.ThrowIfCancellationRequested();", "Request(",
+            "build.Users.TryEnter()", "build.Work.WaitAsync(cancellationToken)", "new Lease(build.Users,", "catch",
+            "build.Users.Exit();");
+
+        // Another source, a cleared pane or the control's disposal retires it under the tracked source work.
+        var control = SourceContract.ReadAppSource("DialogueAudioControl.cs");
+        Assert.Equal(3, SourceContract.CountOccurrences(control, "_actorSource.Retire(TrackSourceWorkAsync);"));
+        Assert.Contains("_actorSource.Retire(TrackSourceWorkAsync);",
+            SourceContract.Extract(control, "internal void SetSource(", "internal void ResetResponse()"),
+            StringComparison.Ordinal);
+        SourceContract.AssertOrder(SourceContract.Extract(control, "private async Task DisposeCoreAsync()",
+                "await Task.WhenAll(_sourceWork.ToArray());"), "ClearSpeechContext();",
+            "_actorSource.Retire(TrackSourceWorkAsync);");
     }
 }

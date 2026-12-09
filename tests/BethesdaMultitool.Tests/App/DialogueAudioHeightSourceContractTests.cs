@@ -41,7 +41,9 @@ public sealed class DialogueAudioHeightSourceContractTests
     ///     The classic expander takes its top anchor before loading and releases it on every response reset, and each
     ///     route names its voice source, so the fields shown are those of Core's table (DialogueAudioFieldsTests) and
     ///     no route hides or empties a field by itself. Near miss: the Morrowind route left on the plugin layout, with
-    ///     an empty Original plugin and Voice type (both replaced by the Plugins list on 2026-12-08).
+    ///     an empty Original plugin and Voice type (both replaced by the Plugins list on 2026-12-08). A plugin voice
+    ///     line's box fills its pane by an explicit Stretch. Near miss: the value cleared, which restores the stock
+    ///     Expander style's Center, so a maximized window showed the box mid-pane (look of 2026-12-09).
     /// </summary>
     [Fact]
     public void TheClassicAnchorFollowsTheSelectedLine()
@@ -61,10 +63,35 @@ public sealed class DialogueAudioHeightSourceContractTests
             "private void ShowSourceDetails(");
         SourceContract.AssertOrderIgnoringWhitespace(mode, "var fields = Core.Ui.DialogueAudioFields.For(source);",
             "if (fields.AnchoredTop)", "_expander.VerticalAlignment = VerticalAlignment.Top;",
-            "else", "_expander.ClearValue(FrameworkElement.VerticalAlignmentProperty);",
+            "else", "_expander.VerticalAlignment = VerticalAlignment.Stretch;",
             "var pluginLookup = ShownWhen(fields.PluginLookup);", "_plugins.View.Visibility = pluginLookup;",
             "_resolve.Visibility = pluginLookup;", "_speakers.Visibility = ShownWhen(fields.SpeakerChoice);");
         Assert.DoesNotContain("BethesdaGame.", mode, StringComparison.Ordinal);
+        Assert.DoesNotContain("ClearValue(", mode, StringComparison.Ordinal);
+        Assert.Equal(2, SourceContract.CountOccurrences(layout + control, "_expander.VerticalAlignment ="));
+        // The box's content fills it, so a box that fills a maximized pane starts at its top. Near miss: Control's
+        // default Center content alignment, which the stock Expander style keeps (look of 2026-12-09).
+        var expander = SourceContract.Extract(control, "_expander = new Expander", "};");
+        SourceContract.AssertContainsIgnoringWhitespace("VerticalContentAlignment = VerticalAlignment.Stretch", expander);
+    }
+
+    /// <summary>
+    ///     The waveform's place above the transport is held while the shared control collapses the waveform (no player
+    ///     yet) and while it shows only its caption (the sound not yet decoded), so the transport stays put when the
+    ///     waveform is drawn. Near miss: the transport moving down 82 px with the speaker picture (look of 2026-12-09).
+    /// </summary>
+    [Fact]
+    public void TheWaveformPlaceIsHeldAboveTheTransport()
+    {
+        var layout = SourceContract.ReadAppSource("DialogueAudioControl.Layout.cs");
+        SourceContract.AssertContainsIgnoringWhitespace("private const double WaveformPlace = 116;", layout);
+        var create = SourceContract.Extract(layout, "private ScrollViewer CreatePlaybackLayout()", "var body =");
+        SourceContract.AssertOrderIgnoringWhitespace(create, "_preview.AudioWaveform.MinHeight = WaveformPlace;",
+            "_preview.AudioWaveform.RegisterPropertyChangedCallback(UIElement.VisibilityProperty,",
+            "HoldWaveformPlace();");
+        var hold = SourceContract.Extract(layout, "private void HoldWaveformPlace()", ";");
+        SourceContract.AssertContainsIgnoringWhitespace(
+            "_preview.AudioWaveform.Visibility == Visibility.Visible ? 0 : WaveformPlace", hold + ";");
     }
 
     /// <summary>A failed first bitmap retires its presenter and exposes its own status before voice preparation.</summary>
