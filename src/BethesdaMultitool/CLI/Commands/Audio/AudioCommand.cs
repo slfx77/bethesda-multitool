@@ -4,6 +4,7 @@ using System.Runtime.InteropServices;
 using BethesdaMultitool.CLI.Shared;
 using BethesdaMultitool.Core.AssetBrowse;
 using BethesdaMultitool.Core.Formats.Audio;
+using BethesdaMultitool.Core.Formats.Bink;
 using BethesdaMultitool.Core.Formats.Travels.OblivionPsp;
 using BethesdaMultitool.Core.Formats.Xma;
 using BethesdaMultitool.Core.Formats.BrotherhoodOfSteel;
@@ -24,7 +25,7 @@ namespace BethesdaMultitool.CLI.Commands.Audio;
 ///     <c>MAIN.SFX</c> to WAV, XMIDI (<c>.XMI</c>/<c>.XFM</c>) and Daggerfall's HMI songs (<c>.HMI</c>,
 ///     MIDI.BSA) to standard MIDI; a RIFF/WAVE sound (Battlespire's SPIRE.SND) passes through as it is, and one in
 ///     Xbox IMA ADPCM (the Morrowind Xbox discs' effects and voices) decodes to 16-bit PCM through Shared's decoder
-///     (<see cref="XboxAdpcmWave" />); Oblivion PSP ATRAC3 music decodes to PCM WAV with FFmpeg. An AIFF sound
+///     (<see cref="XboxAdpcmWave" />); Oblivion PSP ATRAC3 and Shadowkey Ogg Vorbis music decode to PCM WAV with FFmpeg. An AIFF sound
 ///     (<see cref="AiffFile" />) converts to WAV. A Windows Media Audio
 ///     file (ASF, the Morrowind Xbox music) is reported by <c>info</c> and refused by <c>decode</c>: the cross-platform
 ///     CLI has no WMA decoder. <c>info</c>
@@ -429,9 +430,9 @@ public static class AudioCommand
                 return;
             }
 
-            if (RiffWaveFile.IsRiffWave(bytes))
+            if (IsWaveOutput(bytes))
             {
-                await WriteWaveAsync(bytes, Path.GetFileName(input), outputDir, decodeAtrac3, cancellationToken);
+                await WriteWaveAsync(bytes, input, Path.GetFileName(input), outputDir, decodeAtrac3, cancellationToken);
                 return;
             }
 
@@ -472,9 +473,9 @@ public static class AudioCommand
                 return;
             }
 
-            if (RiffWaveFile.IsRiffWave(bytes))
+            if (IsWaveOutput(bytes))
             {
-                await WriteWaveAsync(bytes, logicalName, outputDir, decodeAtrac3, cancellationToken);
+                await WriteWaveAsync(bytes, input, logicalName, outputDir, decodeAtrac3, cancellationToken);
                 return;
             }
 
@@ -535,7 +536,7 @@ public static class AudioCommand
                 continue;
             }
 
-            var isRiff = RiffWaveFile.IsRiffWave(bytes);
+            var isWave = IsWaveOutput(bytes);
             var isAiff = AiffFile.IsAiff(bytes);
             var isMidi = StandardMidiSong.IsMidi(bytes);
             if (AsfAudioHeader.IsAsf(bytes))
@@ -555,7 +556,7 @@ public static class AudioCommand
                 continue;
             }
 
-            if (!isVoc && !isXmidi && !isRiff && !isAcm && !isHmi && !isAiff && !isMidi)
+            if (!isVoc && !isXmidi && !isWave && !isAcm && !isHmi && !isAiff && !isMidi)
             {
                 continue;
             }
@@ -602,9 +603,9 @@ public static class AudioCommand
                         hmiLoopsApplied++;
                     }
                 }
-                else if (isRiff)
+                else if (isWave)
                 {
-                    await WriteWaveAsync(bytes, entry.Name, outputDir, decodeAtrac3, cancellationToken,
+                    await WriteWaveAsync(bytes, input, entry.Name, outputDir, decodeAtrac3, cancellationToken,
                         quiet: true, archiveMember: entry.FullPath);
                 }
                 else if (isAiff)
@@ -849,32 +850,39 @@ public static class AudioCommand
         }
     }
 
-    /// <summary>
-    ///     Writes a RIFF/WAVE sound: Xbox IMA ADPCM decoded to 16-bit PCM through Shared's decoder
-    ///     (<see cref="XboxAdpcmWave" />), ATRAC3 through FFmpeg, and remaining formats through <see cref="RiffWaveFile" />, which passes PCM through and
-    ///     refuses other compressed formats.
-    /// </summary>
-    private static async Task WriteWaveAsync(byte[] bytes, string name, string outputDir,
+    private static bool IsWaveOutput(byte[] bytes) =>
+        RiffWaveFile.IsRiffWave(bytes) || OggVorbisAudio.HasOggHeader(bytes) || BinkFile.IsBink(bytes);
+
+    /// <summary>Writes supported RIFF and Vorbis streams to WAV, decoding compressed audio to PCM.</summary>
+    private static async Task WriteWaveAsync(byte[] bytes, string input, string name, string outputDir,
         Func<byte[], CancellationToken, Task<byte[]>> decodeAtrac3, CancellationToken cancellationToken,
         bool quiet = false, string? archiveMember = null)
     {
         var isXma = XmaWaveInput.TryRead(bytes, out _);
-        if (isXma || Atrac3Wave.IsAtrac3(bytes))
+        var isOgg = OggVorbisAudio.HasOggHeader(bytes);
+        var isBink = BinkFile.IsBink(bytes);
+        if (isOgg || isBink || isXma || Atrac3Wave.IsAtrac3(bytes))
         {
             // Sound archives repeat basenames across speakers and effects. Preserve the member folders in batch exports.
-            var path = isXma && archiveMember is not null
+            var path = (isOgg || isBink || isXma) && archiveMember is not null
                 ? AssetExportService.ResolveDestination(Path.GetFullPath(outputDir),
                     Path.ChangeExtension(archiveMember.Replace('\\', '/'), ".wav"))
                 : Path.Combine(outputDir, OutputStem(name) + ".wav");
-            var wave = isXma
-                ? await XmaWavConverter.DecodePcmAsync(bytes, cancellationToken)
-                : await decodeAtrac3(bytes, cancellationToken);
+            if (isBink)
+                HmiMusicExport.RefuseInputReplacement(Path.GetFullPath(input), path);
+            var (wave, codec) = (isOgg, isXma) switch
+            {
+                (true, _) => (await OggVorbisAudio.DecodeAsync(bytes, cancellationToken), "Ogg Vorbis"),
+                (_, true) => (await XmaWavConverter.DecodePcmAsync(bytes, cancellationToken), "XMA"),
+                _ when isBink => (await BinkSoundtrack.DecodeAsync(bytes, name, cancellationToken), "Bink audio"),
+                _ => (await decodeAtrac3(bytes, cancellationToken), "ATRAC3")
+            };
             await StagedStreamExport.WriteGeneratedAsync(path, (stream, token) => stream.WriteAsync(wave, token).AsTask(),
                 overwrite: true, cancellationToken: cancellationToken);
             if (!quiet)
             {
                 AnsiConsole.MarkupLine("[green]Wrote[/] {0} [grey]({1} to 16-bit PCM)[/]", Markup.Escape(path),
-                    isXma ? "XMA" : "ATRAC3");
+                    codec);
             }
             return;
         }
@@ -1794,6 +1802,25 @@ public static class AudioCommand
             return;
         }
 
+        if (BinkFile.IsBink(bytes))
+        {
+            var movie = BinkFile.Parse(bytes, name);
+            if (movie.AudioTracks.Count == 0)
+            {
+                AnsiConsole.MarkupLine("[bold]{0}[/]: Bink {1}, no audio tracks", Markup.Escape(name), movie.Magic);
+            }
+            else
+            {
+                foreach (var track in movie.AudioTracks)
+                {
+                    AnsiConsole.MarkupLine("[bold]{0}[/]: Bink {1}, audio track {2}, {3} Hz, {4} ch",
+                        Markup.Escape(name), movie.Magic, track.Id, track.SampleRate, track.Channels);
+                }
+            }
+
+            return;
+        }
+
         // Content first, as decode routes it: an XMIDI file is no VOC whatever its name says.
         if (StandardMidiSong.IsMidi(bytes))
         {
@@ -1821,6 +1848,14 @@ public static class AudioCommand
         if (RiffWaveFile.IsXboxAdpcm(bytes))
         {
             ShowXboxAdpcm(XboxAdpcmWave.Read(bytes, name));
+            return;
+        }
+
+        if (OggVorbisAudio.HasOggHeader(bytes))
+        {
+            var info = OggVorbisAudio.Read(bytes);
+            AnsiConsole.MarkupLine("[bold]{0}[/]: Ogg Vorbis, {1} Hz, {2} ch", Markup.Escape(name), info.SampleRate, info.Channels);
+            AnsiConsole.MarkupLine("  {0} declared frames, {1:F3} seconds", info.SampleFrames, info.DurationSeconds);
             return;
         }
 
