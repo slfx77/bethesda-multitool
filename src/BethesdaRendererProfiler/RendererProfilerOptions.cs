@@ -414,6 +414,18 @@ internal sealed record RendererProfilerOptions
     /// <summary>Artifact directory for a named scenario. Contains its PNG matrix and, by default, logs.</summary>
     internal string? ScenarioOutputDirectory { get; init; }
 
+    /// <summary>
+    ///     The gate A pose list whose exterior captures of <see cref="PoseListGame" /> this launch takes as one
+    ///     scenario (<see cref="RendererProfilerPoseList" />), or null.
+    /// </summary>
+    internal string? PoseListPath { get; init; }
+
+    /// <summary>The pose list's game key (mw, ob, fo3, fnv, sk, sse, fo4, fo76, sf or dmp).</summary>
+    internal string? PoseListGame { get; init; }
+
+    /// <summary>The worldspace to take when the game's exterior poses span more than one, or null.</summary>
+    internal string? PoseListWorldspace { get; init; }
+
     internal static string Usage =>
         """
         BethesdaRendererProfiler
@@ -496,6 +508,11 @@ internal sealed record RendererProfilerOptions
                                       fnv-cloud-motion, fnv-celestial, fnv-prospector-neon-bloom, fnv-sunlight-dimmer,
                                       fnv-adaptation-history, fnv-weather-imagespace-bands, fnv-active-adt-base.
           --scenario-output <dir>     Scenario artifact directory. Defaults beside the timestamped profile log.
+          --pose-list <json>          Take every exterior capture of one game's gate A pose list as one scenario
+                                      (pose x hour, weather pinned per pose) and exit; interior poses are listed
+                                      as skipped (take them with --capture-interior). Needs --pose-game.
+          --pose-game <key>           The pose list's game: mw, ob, fo3, fnv, sk, sse, fo4, fo76, sf or dmp.
+          --pose-worldspace <name>    The worldspace to take when the game's exterior poses span more than one.
           --stress-scene <name>       Sets FALLOUT_VIEWER_STRESS_SCENE. Default without --worldspace: WastelandNV; use none to disable.
           --worldspace <name>         Select this worldspace at load (EditorID/FullName; in-process FALLOUT_VIEWER_WORLDSPACE).
           --camera-motion <mode>      static, forward, orbit, or sweep. Default: static.
@@ -657,6 +674,9 @@ internal sealed record RendererProfilerOptions
         var captureSettleTimeoutSeconds = 60;
         string? scenarioName = null;
         string? scenarioOutput = null;
+        string? poseList = null;
+        string? poseGame = null;
+        string? poseWorldspace = null;
 
         for (var i = 0; i < args.Length; i++)
         {
@@ -821,6 +841,21 @@ internal sealed record RendererProfilerOptions
 
                 case "--scenario-output":
                     scenarioOutput = RequireValue(args, ref i, arg, out error);
+                    if (error != null) return Fail(out options);
+                    break;
+
+                case "--pose-list":
+                    poseList = RequireValue(args, ref i, arg, out error);
+                    if (error != null) return Fail(out options);
+                    break;
+
+                case "--pose-game":
+                    poseGame = RequireValue(args, ref i, arg, out error);
+                    if (error != null) return Fail(out options);
+                    break;
+
+                case "--pose-worldspace":
+                    poseWorldspace = RequireValue(args, ref i, arg, out error);
                     if (error != null) return Fail(out options);
                     break;
 
@@ -1315,9 +1350,41 @@ internal sealed record RendererProfilerOptions
             return Fail(out options);
         }
 
+        if (!string.IsNullOrWhiteSpace(poseList))
+        {
+            if (normalizedScenarioName is not null)
+            {
+                error = "--pose-list is its own scenario and cannot be combined with --scenario.";
+                return Fail(out options);
+            }
+
+            if (string.IsNullOrWhiteSpace(poseGame))
+            {
+                error = "--pose-list requires --pose-game (mw, ob, fo3, fnv, sk, sse, fo4, fo76, sf or dmp).";
+                return Fail(out options);
+            }
+
+            // Read the list now, so a malformed list or a game without captures fails before any data loads.
+            try
+            {
+                normalizedScenarioName = RendererProfilerPoseList.Read(poseList, poseGame, poseWorldspace).Plan.Name;
+            }
+            catch (Exception exception) when (exception is IOException or UnauthorizedAccessException or
+                                                  InvalidDataException or System.Text.Json.JsonException)
+            {
+                error = $"--pose-list '{poseList}': {exception.Message}";
+                return Fail(out options);
+            }
+        }
+        else if (!string.IsNullOrWhiteSpace(poseGame) || !string.IsNullOrWhiteSpace(poseWorldspace))
+        {
+            error = "--pose-game and --pose-worldspace require --pose-list.";
+            return Fail(out options);
+        }
+
         if (!string.IsNullOrWhiteSpace(scenarioOutput) && normalizedScenarioName is null)
         {
-            error = "--scenario-output requires --scenario.";
+            error = "--scenario-output requires --scenario or --pose-list.";
             return Fail(out options);
         }
 
@@ -1729,7 +1796,10 @@ internal sealed record RendererProfilerOptions
             CaptureTopDownTerrainColor = captureTopDownTerrainColor,
             CaptureSettleTimeoutSeconds = captureSettleTimeoutSeconds,
             ScenarioName = normalizedScenarioName,
-            ScenarioOutputDirectory = resolvedScenarioOutput
+            ScenarioOutputDirectory = resolvedScenarioOutput,
+            PoseListPath = string.IsNullOrWhiteSpace(poseList) ? null : Path.GetFullPath(poseList),
+            PoseListGame = string.IsNullOrWhiteSpace(poseList) ? null : poseGame!.Trim(),
+            PoseListWorldspace = string.IsNullOrWhiteSpace(poseWorldspace) ? null : poseWorldspace.Trim()
         };
         error = null;
         return true;

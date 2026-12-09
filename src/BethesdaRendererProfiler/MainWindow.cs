@@ -17,6 +17,7 @@ using Microsoft.UI.Xaml;
 using Microsoft.UI.Xaml.Controls;
 using Microsoft.UI.Xaml.Media;
 using Slfx77.Multitool.WinUI.Shell;
+using GpuShaderCompiler12 = BethesdaMultitool.Core.Formats.Nif.Rendering.Gpu.D3D12.GpuShaderCompiler12;
 
 namespace BethesdaRendererProfiler;
 
@@ -2087,6 +2088,16 @@ internal sealed partial class MainWindow : Window, IDisposable, IAsyncDisposable
         _traceClosed = true;
         try
         {
+            // Renderer design v3, R0 instrument 4: the shader permutations this launch drew with.
+            var shaderKeys = GpuShaderCompiler12.KeysInUse();
+            RendererProfilerTrace.Event("shader-keys", new Dictionary<string, object?>
+            {
+                ["count"] = shaderKeys.Length,
+                ["shippedPackHits"] = GpuShaderCompiler12.PrecompiledHitCount,
+                ["sourceCompiles"] = GpuShaderCompiler12.CompileCount,
+                ["missingFromShippedPack"] = GpuShaderCompiler12.MissingShippedKeyCount,
+                ["keys"] = shaderKeys
+            });
             RendererProfilerTrace.Event("shutdown", new Dictionary<string, object?>
             {
                 ["reason"] = reason,

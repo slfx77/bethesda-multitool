@@ -105,6 +105,7 @@ tools/scripts/*
 !tools/scripts/coverage.ps1
 !tools/scripts/test-runtime-bridges.ps1
 !tools/scripts/Compare-RendererProfiles.ps1
+!tools/scripts/Compare-RendererPictures.ps1
 !tools/scripts/Invoke-ClassicCaptureGate.ps1
 !tools/scripts/esm_asset_path_audit.py
 !tools/scripts/esm_bsa_crosscheck.py
