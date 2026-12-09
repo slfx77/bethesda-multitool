@@ -495,6 +495,11 @@ public sealed partial class AssetBrowserTab
             RuntimeLocalization.Bind(AssetPreviewStatusText, TextBlock.TextProperty, catalog =>
                 SpritePlaybackText.Status(catalog, width, height, index, count, playing, sequence, position));
         }
+        else if (_previewNode is { } node && OblivionPspDictionaryImages.IsCandidate(node))
+        {
+            RuntimeLocalization.SetText(AssetPreviewStatusText, "AssetPreview_PspDictionaryRaster",
+                frame.Label, frame.Width, frame.Height, index, frames.Length);
+        }
         else if (placed is { } stepped && preview.Animation is { } placing)
         {
             // A stepped frame shown on its sequence's canvas says so: the stored size, the canvas's and the placement.
