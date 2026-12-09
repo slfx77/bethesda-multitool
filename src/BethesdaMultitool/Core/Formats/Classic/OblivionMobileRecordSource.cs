@@ -411,6 +411,12 @@ internal static class OblivionMobileRecordSource
     ///     the <c>lang_N.dat</c> tables (China 2007-9-20), else the single <c>lang.dat</c> (China
     ///     2007-9-10). An install with any <c>lang_N.txt</c> reads exactly as before.
     /// </summary>
+    internal static List<OblivionMobileLang> ReadLangTables(IGameFileSystem install)
+    {
+        ArgumentNullException.ThrowIfNull(install);
+        return ReadLangTables(install, IndexAssets(install), CancellationToken.None);
+    }
+
     private static List<OblivionMobileLang> ReadLangTables(
         IGameFileSystem install, Dictionary<string, string> assets, CancellationToken cancellationToken)
     {
@@ -440,17 +446,14 @@ internal static class OblivionMobileRecordSource
         CancellationToken cancellationToken)
     {
         var tables = new List<OblivionMobileLang>();
-        foreach (var (name, bytes) in ReadFamily(install, assets, extension, cancellationToken))
+        foreach (var (name, path) in assets.OrderBy(entry => entry.Key, StringComparer.OrdinalIgnoreCase))
         {
-            if (!name.StartsWith("lang_", StringComparison.OrdinalIgnoreCase))
+            cancellationToken.ThrowIfCancellationRequested();
+            if (name.StartsWith("lang_", StringComparison.OrdinalIgnoreCase) &&
+                name.EndsWith(extension, StringComparison.OrdinalIgnoreCase) && OblivionMobileLang.IsTableFileName(name) &&
+                install.TryReadAllBytes(path) is { } bytes)
             {
-                continue;
-            }
-
-            var table = binary ? OblivionMobileLang.ParseBinary(bytes, name) : OblivionMobileLang.Parse(bytes, name);
-            if (table.Index >= 0)
-            {
-                tables.Add(table);
+                tables.Add(binary ? OblivionMobileLang.ParseBinary(bytes, name) : OblivionMobileLang.Parse(bytes, name));
             }
         }
 
@@ -1527,11 +1530,13 @@ internal static class OblivionMobileRecordSource
         {
             FormId = ClassicFormIdScheme.Compose(TextDomain, index),
             RecordType = TextRecordType,
-            EditorId = ClassicRecordNaming.ToEditorId($"Lang{table.Index}_{entry.Id}"),
+            EditorId = TextEditorId(table.Index, entry.Id),
             FullName = ClassicRecordNaming.Summarize(entry.Text),
             Fields = fields
         };
     }
+
+    internal static string TextEditorId(int overlay, int id) => ClassicRecordNaming.ToEditorId($"Lang{overlay}_{id}");
 
     /// <summary>The last path segment; the scripts write resource paths as <c>/name.ext</c>.</summary>
     private static string FileNameOf(string path)
