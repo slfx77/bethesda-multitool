@@ -89,7 +89,7 @@ The biggest gaps are ranked below the tables. In brief: Explore > Assets preview
 
 Most console releases of the plugin games that the app covers are only partly tested in the app: beside New Vegas on Xbox 360, Fallout 3 on Xbox 360 has its Records, Dialogue and Mesh cells accepted, New Vegas on PS3 its Records and Dialogue, the two Morrowind Xbox releases their Records and Dialogue, Skyrim on Xbox 360 its Records and Oblivion on Xbox 360 its World cell. Ten PC installer discs keep their data in installer cabinets; since November 16 the app reads the cabinets of nine of them (the Knights of the Nine disc's self-extracting installers are not read). Extracting them with `archive extract`, or installing the game, and opening the folder is expected to work like the Steam release, but is untested.
 
-Of 352 cells over 44 rows: 54 Yes, 180 Partial, 11 CLI only, 60 No, 35 N/A, 12 Unknown. A further 23 releases are marked Unsupported. Where a cell's text in the list under its table starts with "Untested", it gives the expected result for a feature not yet tried on that build in the app, not a tested result; the cell's symbol is a rating when the build's data or a tested sibling release is enough evidence for one, and **?** (Unknown) otherwise.
+Of 352 cells over 44 rows: 54 Yes, 181 Partial, 11 CLI only, 60 No, 35 N/A, 11 Unknown. A further 23 releases are marked Unsupported. Where a cell's text in the list under its table starts with "Untested", it gives the expected result for a feature not yet tried on that build in the app, not a tested result; the cell's symbol is a rating when the build's data or a tested sibling release is enough evidence for one, and **?** (Unknown) otherwise.
 
 Each game or edition has a table with a row per platform. Symbols: **✓** (Yes) works in the app; **◐** (Partial) works, with the gaps listed under the table; **✗** (No) not available; **CLI** the command line has it and the GUI does not yet; **?** (Unknown) not enough evidence yet to rate it, usually because it has not been tried on that build; **n/a** (N/A) the build has no such content; **⊘** (Unsupported) a release that is out of scope: no support is planned.
 
@@ -378,7 +378,7 @@ Columns: **Records**: record views, formatting and scripts; **Dialogue**: conver
 | Platform | Records | Dialogue | Audio | Video | Mesh | World | NPC construction | Saves |
 | -------- | ------- | -------- | ----- | ----- | ---- | ----- | ---------------- | ----- |
 | PC       | ✓       | ◐        | ◐     | ◐     | ◐    | ◐     | ◐                | ✗     |
-| Xbox 360 | ✓       | ◐        | ◐     | ◐     | ?    | ?     | ✗                | ✗     |
+| Xbox 360 | ✓       | ◐        | ◐     | ◐     | ◐    | ?     | ✗                | ✗     |
 | PS3      | ⊘       | ⊘        | ⊘     | ⊘     | ⊘    | ⊘     | ⊘                | ⊘     |
 
 - **PC:** Original release on Steam (2026-6-16 update) with Dawnguard, Hearthfire and Dragonborn; Steam retail disc 2011-10-6.
@@ -395,7 +395,7 @@ Columns: **Records**: record views, formatting and scripts; **Dialogue**: conver
   - Dialogue (◐): Split responses merged (code); speaker lines not yet seen
   - Audio (◐): XMA effects play in Assets; XWMA voices untried
   - Video (◐): Logo Bink as PC; video only, unopened
-  - Mesh (?): Untested; expected mostly No, DDX v5 fails
+  - Mesh (◐): Packed models and DDX textures convert (tests); unseen
   - World (?): Untested; at best Partial expected
   - NPC construction (✗): PC gaps plus console formats
   - Saves (✗): No Skyrim save reader
