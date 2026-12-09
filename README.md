@@ -393,7 +393,7 @@ Columns: **Records**: record views, formatting and scripts; **Dialogue**: conver
 - **Xbox 360:** Xbox 360 2011-9-27 (open the extracted `Data` folder).
   - Records (✓): Split INFO merged; Skyrim's views, log text seen
   - Dialogue (◐): Split responses merged (code); speaker lines not yet seen
-  - Audio (◐): Effects, music, voice lines play in Assets (tests)
+  - Audio (◐): Music and voice seen in Assets; effects tested
   - Video (◐): Logo Bink as PC; video only, unopened
   - Mesh (◐): Packed models and DDX textures convert; seen in Assets
   - World (◐): Tamriel seen in 2D and 3D, land textured; objects not seen close
