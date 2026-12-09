@@ -89,7 +89,7 @@ The biggest gaps are ranked below the tables. In brief: Explore > Assets preview
 
 Most console releases of the plugin games that the app covers are only partly tested in the app: beside New Vegas on Xbox 360, Fallout 3 on Xbox 360 has its Records, Dialogue and Mesh cells accepted, New Vegas on PS3 its Records and Dialogue, the two Morrowind Xbox releases their Records and Dialogue, Skyrim on Xbox 360 its Records and Oblivion on Xbox 360 its World cell. Ten PC installer discs keep their data in installer cabinets; since November 16 the app reads the cabinets of nine of them (the Knights of the Nine disc's self-extracting installers are not read). Extracting them with `archive extract`, or installing the game, and opening the folder is expected to work like the Steam release, but is untested.
 
-Of 352 cells over 44 rows: 54 Yes, 189 Partial, 11 CLI only, 55 No, 35 N/A, 8 Unknown. A further 23 releases are marked Unsupported. Where a cell's text in the list under its table starts with "Untested", it gives the expected result for a feature not yet tried on that build in the app, not a tested result; the cell's symbol is a rating when the build's data or a tested sibling release is enough evidence for one, and **?** (Unknown) otherwise.
+Of 352 cells over 44 rows: 54 Yes, 192 Partial, 11 CLI only, 52 No, 35 N/A, 8 Unknown. A further 23 releases are marked Unsupported. Where a cell's text in the list under its table starts with "Untested", it gives the expected result for a feature not yet tried on that build in the app, not a tested result; the cell's symbol is a rating when the build's data or a tested sibling release is enough evidence for one, and **?** (Unknown) otherwise.
 
 Each game or edition has a table with a row per platform. Symbols: **✓** (Yes) works in the app; **◐** (Partial) works, with the gaps listed under the table; **✗** (No) not available; **CLI** the command line has it and the GUI does not yet; **?** (Unknown) not enough evidence yet to rate it, usually because it has not been tried on that build; **n/a** (N/A) the build has no such content; **⊘** (Unsupported) a release that is out of scope: no support is planned.
 
@@ -377,7 +377,7 @@ Columns: **Records**: record views, formatting and scripts; **Dialogue**: conver
 
 | Platform | Records | Dialogue | Audio | Video | Mesh | World | NPC construction | Saves |
 | -------- | ------- | -------- | ----- | ----- | ---- | ----- | ---------------- | ----- |
-| PC       | ✓       | ◐        | ◐     | ◐     | ◐    | ◐     | ◐                | ✗     |
+| PC       | ✓       | ◐        | ◐     | ◐     | ◐    | ◐     | ◐                | ◐     |
 | Xbox 360 | ✓       | ◐        | ◐     | ◐     | ◐    | ◐     | ✗                | ✗     |
 | PS3      | ⊘       | ⊘        | ⊘     | ⊘     | ⊘    | ⊘     | ⊘                | ⊘     |
 
@@ -389,7 +389,7 @@ Columns: **Records**: record views, formatting and scripts; **Dialogue**: conver
   - Mesh (◐): NIFs in Model Tools; Assets not yet tried
   - World (◐): Full world; no NPCs drawn
   - NPC construction (◐): Actors posed and dressed; checked in the app
-  - Saves (✗): No Skyrim save reader
+  - Saves (◐): Save header, character and plugins read (tests)
 - **Xbox 360:** Xbox 360 2011-9-27 (open the extracted `Data` folder).
   - Records (✓): Split INFO merged; Skyrim's views, log text seen
   - Dialogue (◐): Split responses merged (code); speaker lines not yet seen
@@ -407,7 +407,7 @@ Columns: **Records**: record views, formatting and scripts; **Dialogue**: conver
 
 | Platform                                | Records | Dialogue | Audio | Video | Mesh | World | NPC construction | Saves |
 | --------------------------------------- | ------- | -------- | ----- | ----- | ---- | ----- | ---------------- | ----- |
-| PC                                      | ◐       | ◐        | ◐     | ◐     | ◐    | ◐     | ◐                | ✗     |
+| PC                                      | ◐       | ◐        | ◐     | ◐     | ◐    | ◐     | ◐                | ◐     |
 | Xbox One                                | ⊘       | ⊘        | ⊘     | ⊘     | ⊘    | ⊘     | ⊘                | ⊘     |
 | PS4                                     | ⊘       | ⊘        | ⊘     | ⊘     | ⊘    | ⊘     | ⊘                | ⊘     |
 | Nintendo Switch                         | ⊘       | ⊘        | ⊘     | ⊘     | ⊘    | ⊘     | ⊘                | ⊘     |
@@ -423,7 +423,7 @@ Columns: **Records**: record views, formatting and scripts; **Dialogue**: conver
   - Mesh (◐): Model Tools; no hkx in Assets
   - World (◐): Renderer draws the world; not yet opened
   - NPC construction (◐): Two still portraits from the command line
-  - Saves (✗): No Skyrim save reader
+  - Saves (◐): Header, character, plugins; LZ4 body read (tests)
 - **Xbox One:** Released 2016-10-28; Anniversary Edition 2021-11-11. Unsupported.
 - **PS4:** Released 2016-10-28; Skyrim VR (PS VR) 2017-11-17; Anniversary Edition 2021-11-11. Unsupported.
 - **Nintendo Switch:** Released 2017-11-17; Anniversary Edition 2022-9-29. Unsupported.
@@ -669,7 +669,7 @@ Columns: **Records**: record views, formatting and scripts; **Dialogue**: conver
 
 | Platform                                | Records | Dialogue | Audio | Video | Mesh | World | NPC construction | Saves |
 | --------------------------------------- | ------- | -------- | ----- | ----- | ---- | ----- | ---------------- | ----- |
-| PC                                      | ✓       | ◐        | ◐     | ✗     | ◐    | ◐     | ✗                | ✗     |
+| PC                                      | ✓       | ◐        | ◐     | ✗     | ◐    | ◐     | ✗                | ◐     |
 | Xbox One                                | ⊘       | ⊘        | ⊘     | ⊘     | ⊘    | ⊘     | ⊘                | ⊘     |
 | PS4                                     | ⊘       | ⊘        | ⊘     | ⊘     | ⊘    | ⊘     | ⊘                | ⊘     |
 | Xbox Series X\|S                        | ⊘       | ⊘        | ⊘     | ⊘     | ⊘    | ⊘     | ⊘                | ⊘     |
@@ -684,7 +684,7 @@ Columns: **Records**: record views, formatting and scripts; **Dialogue**: conver
   - Mesh (◐): Model Tools (BA2); Assets previews untested; no Havok
   - World (◐): World draws; gaps in materials, collision, speed
   - NPC construction (✗): Bind-pose actors in code; not looked at
-  - Saves (✗): FO4 saves unread; reader takes FO3SAVEGAME only
+  - Saves (◐): Save header, character and plugins read (tests)
 - **Xbox One:** Released 2015-11-10; Anniversary Edition 2025-11-10. Unsupported.
 - **PS4:** Released 2015-11-10; Anniversary Edition 2025-11-10. Unsupported.
 - **Xbox Series X|S:** Next-generation update, released 2024-4-25; Anniversary Edition 2025-11-10. Unsupported.
