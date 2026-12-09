@@ -426,8 +426,10 @@ public static class AssetTreeBuilder
             "nif" or "glb" or "gltf" or "3d" or "3dc" or "huge" => AssetNodeKind.Model,
             // .SND is a numbered XnGine BSA of samples (DAGGER.SND, SPIRE.SND); HMI/XMI/MID are
             // sequenced music; WMA is the Morrowind Xbox discs' music (ASF, which Media Foundation plays).
+            // XWM is XWMA music and FUZ a voice line (lip data, then an XWMA stream): Skyrim on PC and Xbox 360,
+            // measured; the later Creation Engine games use the same extensions (not measured).
             "wav" or "mp3" or "ogg" or "xma" or "voc" or "acm" or "snd" or "hmi" or "xmi" or "mid" or "wma"
-                => AssetNodeKind.Audio,
+                or "xwm" or "fuz" => AssetNodeKind.Audio,
             // BK2 is Bink 2, which this build lists but cannot decode: its tile states so (AssetThumbnailSource).
             "bik" or "mve" or "flc" or "vid" or "smk" or "cel" or "bk2" => AssetNodeKind.Video,
             // IMG/MNU/SET are Arena's image families; BSI is Battlespire's; GXA is Redguard's. FRM and its

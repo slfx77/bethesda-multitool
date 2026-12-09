@@ -75,6 +75,19 @@ internal static class AssetExtractionMedia
             var result = await XmaWavConverter.ConvertAsync(data, token);
             data = result.OutputData ?? throw new InvalidDataException(result.Notes);
         }
+        else if (AssetAudioSource.IsXwma(node.Name) || AssetAudioSource.IsFuz(node.Name))
+        {
+            // Unlike the preview, an export reads the whole member: only the decoded length is bounded, and a FUZ
+            // keeps FuzReader's own size bound. A voice line's lip data is written beside its sound, as the loose
+            // .lip the game's voice files are made from.
+            var stream = AssetAudioSource.TryReadXwmaStream(data, token, out var lip)
+                         ?? throw new InvalidDataException($"{node.Name} holds no complete XWMA audio stream.");
+            data = await XwmaFile.DecodeAsync(stream, token);
+            if (lip is not null)
+            {
+                await File.WriteAllBytesAsync(Path.Combine(output, stem + ".lip"), lip, token);
+            }
+        }
         else if (await AssetAudioSource.LoadAsync(session, node, token) is { } playable) data = playable.Riff;
         var input = Path.Combine(temp, "sound");
         await File.WriteAllBytesAsync(input, data, token);

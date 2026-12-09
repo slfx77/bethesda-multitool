@@ -1,5 +1,6 @@
 using System.Buffers.Binary;
 using System.Diagnostics;
+using System.Globalization;
 using BethesdaMultitool.Core.Media;
 using BethesdaMultitool.Core.Utils;
 
@@ -7,24 +8,40 @@ namespace BethesdaMultitool.Core.Formats.Audio;
 
 /// <summary>
 ///     RIFF/XWMA audio (WMA v2 or WMA Pro packets), including Skyrim's Xbox 360 music. FFmpeg decodes the packets; the
-///     dpds table's last position, counted at the stored sample depth, fixes the PCM16 length the decode must give.
+///     dpds table's last position, counted at the stored sample depth, fixes the PCM16 length the decode must give,
+///     less only the part of a WMA frame after the last whole one (<see cref="WholeFramePcmBytes" />).
 /// </summary>
 internal static class XwmaFile
 {
+    /// <summary>FFmpeg's WMA frame length from 22,051 to 48,000 Hz, in samples.</summary>
+    private const int WmaFrameSamples = 2048;
+
     internal static bool HasSignature(ReadOnlySpan<byte> bytes) =>
         bytes.Length >= 12 && bytes.StartsWith("RIFF"u8) && bytes.Slice(8, 4).SequenceEqual("XWMA"u8);
 
-    internal static async Task<byte[]> DecodeAsync(byte[] bytes, CancellationToken token)
+    /// <summary>
+    ///     Decodes to RIFF PCM16. With <paramref name="maximumPcmBytes" />, a file whose packet positions declare more
+    ///     PCM is refused before FFmpeg starts, and one that declares none fails once FFmpeg's output passes that length.
+    ///     A bounded (preview) decode looks for FFmpeg again when none was found, as the XMA preview does.
+    /// </summary>
+    internal static async Task<byte[]> DecodeAsync(byte[] bytes, CancellationToken token, int? maximumPcmBytes = null)
     {
         token.ThrowIfCancellationRequested();
         var (channels, rate, decodedBytes) = ReadLayout(bytes);
-        var executable = FfmpegLocator.FfmpegPath ?? throw new InvalidDataException(FfmpegRunner.MissingFfmpegMessage);
+        var limit = maximumPcmBytes ?? Array.MaxLength - WavWriter.HeaderLength;
+        if (decodedBytes > limit)
+        {
+            throw new NotSupportedException(string.Create(CultureInfo.InvariantCulture,
+                $"The decoded XWMA audio ({decodedBytes} bytes) exceeds the {limit}-byte limit."));
+        }
+
+        var executable = FfmpegLocator.FfmpegPath ?? (maximumPcmBytes.HasValue ? FfmpegLocator.Rescan() : null)
+                         ?? throw new InvalidDataException(FfmpegRunner.MissingFfmpegMessage);
         var command = new ProcessStartInfo(executable)
         {
             Arguments = "-hide_banner -loglevel error -xerror -f xwma -i pipe:0 -map 0:a:0 -c:a pcm_s16le -f s16le pipe:1"
         };
-        var result = await FfmpegPipeRunner.RunAsync(command, bytes, token,
-                maximumOutputBytes: decodedBytes ?? Array.MaxLength - WavWriter.HeaderLength)
+        var result = await FfmpegPipeRunner.RunAsync(command, bytes, token, maximumOutputBytes: decodedBytes ?? limit)
             .ConfigureAwait(false);
         token.ThrowIfCancellationRequested();
         if (!result.Success)
@@ -33,12 +50,32 @@ internal static class XwmaFile
         }
 
         if (result.Output.Length == 0 || result.Output.Length % (channels * 2) != 0 ||
-            (decodedBytes.HasValue && result.Output.Length != decodedBytes.Value))
+            (decodedBytes is { } declared && result.Output.Length != declared &&
+             result.Output.Length != WholeFramePcmBytes(declared, channels, rate)))
         {
             throw new InvalidDataException("XWMA PCM length differs from its decoded packet positions.");
         }
 
         return WavWriter.BuildPcm(result.Output, rate, 16, channels);
+    }
+
+    /// <summary>
+    ///     The PCM16 bytes FFmpeg gives for <paramref name="decodedBytes" /> declared ones: its decode ends at the last
+    ///     whole WMA frame, 2,048 samples from 22,051 to 48,000 Hz, so a stream whose packet positions end inside a frame
+    ///     decodes that remainder short. Measured 2026-12-09 on Skyrim's Xbox 360 MQ101 voice lines (44,100 Hz mono,
+    ///     FFmpeg 9.1): 157 of 159 end on a whole frame; two end 512 samples into one and decode 512 samples short,
+    ///     where ffprobe gives the stored length. The game's own decoder was not read. Outside those rates the
+    ///     declared length stands.
+    /// </summary>
+    internal static int WholeFramePcmBytes(int decodedBytes, int channels, int rate)
+    {
+        if (rate is <= 22_050 or > 48_000)
+        {
+            return decodedBytes;
+        }
+
+        var frameBytes = WmaFrameSamples * channels * 2;
+        return decodedBytes - decodedBytes % frameBytes;
     }
 
     internal static (int Channels, int Rate, int? DecodedBytes) ReadLayout(ReadOnlySpan<byte> bytes)

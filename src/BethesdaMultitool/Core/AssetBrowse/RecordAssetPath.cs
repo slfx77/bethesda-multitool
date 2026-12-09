@@ -42,7 +42,7 @@ internal sealed record RecordAssetPath(AssetNodeKind Kind, IReadOnlyList<string>
             _ when extension is ".bgsm" or ".bgem" => "materials",
             _ when extension == ".pex" => "scripts",
             _ when extension == ".psc" => @"scripts\source",
-            _ when extension is ".lip" or ".fuz" => "sound",
+            _ when extension == ".lip" => "sound",
             _ => null
         };
         if (kind == AssetNodeKind.Raw && directory is null) return null;
