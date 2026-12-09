@@ -445,7 +445,7 @@ Columns: **Records**: record views, formatting and scripts; **Dialogue**: conver
   - Audio (n/a): Ships no sounds and no audio code
   - Video (n/a): Ships no movie files
   - Mesh (◐): GLB and Blender export from Explore > Maps
-  - World (◐): Floor plans, 3D maps, Game lens, fog, objects
+  - World (◐): Floor plans, 3D maps, Original Art, Game lens, fog, objects
   - NPC construction (◐): 41 monsters, 6 camp people; the game's figures
   - Saves (✗): Phone record store saves; no reader
 
@@ -461,7 +461,7 @@ Columns: **Records**: record views, formatting and scripts; **Dialogue**: conver
   - Audio (n/a): Ships no sounds and no audio code
   - Video (n/a): Ships no movie files
   - Mesh (◐): GLB and Blender export from Explore > Maps
-  - World (◐): Floor plans, 3D maps, Game lens, fog, objects
+  - World (◐): Floor plans, 3D maps, Original Art, Game lens, fog, objects
   - NPC construction (◐): 42 monsters, 5 people, 4 champions; game's figures
   - Saves (✗): Phone record store saves; no reader
 
