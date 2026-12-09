@@ -20,19 +20,23 @@ internal sealed record ActorSourceIdentity
     /// <summary>Uses the same physical-winner index as the selected typed record collection.</summary>
     /// <param name="selected">The completed selected view whose records the inspector receives.</param>
     /// <returns>Independent defining and winning callbacks, without file-local owner guesses.</returns>
-    internal static ActorSourceIdentity FromSelectedView(LoadOrderSelectionView selected) => new()
+    internal static ActorSourceIdentity FromSelectedView(LoadOrderSelectionView selected)
+        => FromSelectedRecords(selected.Order, selected.Index);
+
+    /// <summary>Resolves actor and schema references from the winning records in the supplied load order.</summary>
+    internal static ActorSourceIdentity FromSelectedRecords(PluginLoadOrder order, LoadOrderRecordIndex index) => new()
     {
-        ResolveDefiningPlugin = selected.Order.GetOwner,
-        ResolveWinningPlugin = id => selected.Index.Records.GetValueOrDefault(id)?.Winner.Plugin,
-        ResolveWinningRecord = id => selected.Index.Records.TryGetValue(id, out var record) &&
+        ResolveDefiningPlugin = order.GetOwner,
+        ResolveWinningPlugin = id => index.Records.GetValueOrDefault(id)?.Winner.Plugin,
+        ResolveWinningRecord = id => index.Records.TryGetValue(id, out var record) &&
             !record.DeletedByWinner && !record.TypeConflict && !record.HasAmbiguousWinningRecords &&
             !record.Winner.WasClamped ? record.Winner : null,
         MapSchemaReference = (actorId, fileLocalId) =>
         {
-            if (!selected.Index.Records.TryGetValue(actorId, out var actor) || actor.DeletedByWinner ||
+            if (!index.Records.TryGetValue(actorId, out var actor) || actor.DeletedByWinner ||
                 actor.TypeConflict || actor.HasAmbiguousWinningRecords || actor.Winner.WasClamped ||
                 actor.Winner.Signature is not ("NPC_" or "LVLI" or "GLOB" or "FACT" or "OTFT")) return null;
-            var mapped = selected.Order.Map(actor.Winner.FilePath, fileLocalId);
+            var mapped = order.Map(actor.Winner.FilePath, fileLocalId);
             return mapped.WasClamped ? null : mapped.LoadOrderFormId;
         }
     };

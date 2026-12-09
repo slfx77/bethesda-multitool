@@ -39,6 +39,12 @@ esm actor-details <source> <form-id> [--level N [--seed S]] [--output <new.json>
                                   #   DNAM), each only while the generated framing matches exactly.
                                   #   A Morrowind (TES3) plugin (`6ce4d90c2`): the actor's body-part plan, the
                                   #   program's rules since `675e7c3d2`; section "Morrowind records and dialogue".
+                                  #   --load-order takes Oblivion, Fallout 3, New Vegas or Skyrim full plugins
+                                  #   (PluginLoadOrder.OpenForActorDetails), the winners resolved as the GUI's
+                                  #   selected-record view resolves them (ActorSourceIdentity.FromSelectedRecords);
+                                  #   every other --load-order stays Fallout 3 and New Vegas. The GUI view admits
+                                  #   Fallout 3, New Vegas and Skyrim, plugins added in the load order dialog
+                                  #   included; an Oblivion plugin's GUI inventory is open work.
 ```
 
 ## Notes that followed `export scripts` in the command list

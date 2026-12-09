@@ -1145,6 +1145,7 @@
                         Spacing="12" MaxWidth="600">
               <TextBlock x:Name="NpcBrowserStatusText"
                          Text="Open a plugin or memory dump to browse NPCs."
+                         TextWrapping="Wrap"
                          Style="{StaticResource EmptyTabPlaceholderStyle}" />
               <ProgressBar x:Name="NpcBrowserProgressBar"
                            Width="300" Visibility="Collapsed"
@@ -1560,7 +1561,8 @@
                                 </HyperlinkButton>
                                 <TextBlock Grid.Column="1" Text="{x:Bind Count, Mode=OneTime}" VerticalAlignment="Center" />
                                 <TextBlock Grid.Column="2" Text="{x:Bind Plugin, Mode=OneTime}" VerticalAlignment="Center"
-                                           TextTrimming="CharacterEllipsis" IsTextSelectionEnabled="True" />
+                                           TextTrimming="CharacterEllipsis" IsTextSelectionEnabled="True"
+                                           ToolTipService.ToolTip="{x:Bind Plugin, Mode=OneTime}" />
                               </Grid>
                             </DataTemplate></ListView.ItemTemplate>
                           </ListView>

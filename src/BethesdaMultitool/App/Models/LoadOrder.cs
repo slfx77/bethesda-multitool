@@ -31,6 +31,24 @@ internal sealed class LoadOrder : IDisposable
     private RecordCollection? _selectionPrimary;
     internal LoadOrderSelectionView? SelectedView => _selectionTask is { IsCompletedSuccessfully: true } ? _selectionTask.Result : null;
 
+    /// <summary>
+    ///     Games whose physical plugin winners can supply the selected-record view. Oblivion is not one yet: its
+    ///     explicit order opens for the actor-details command only.
+    /// </summary>
+    private static bool SupportsSelectedRecords(BethesdaGame game) =>
+        game is BethesdaGame.Fallout3 or BethesdaGame.FalloutNewVegas or BethesdaGame.Skyrim;
+
+    /// <summary>Keeps the physical headers and group evidence used to select records once a supplementary parse finishes.</summary>
+    internal static EsmRecordScanResult? CaptureSelectionEvidence(BethesdaGame game, EsmRecordScanResult? scan) =>
+        scan is null || !SupportsSelectedRecords(game) ? null : new EsmRecordScanResult
+        {
+            Game = scan.Game,
+            MainRecords = scan.MainRecords,
+            EditorIds = scan.EditorIds,
+            PlacementGroups = scan.PlacementGroups,
+            LandRecords = scan.LandRecords
+        };
+
     /// <summary>Called on the UI thread; parse snapshots are selected once off-thread for every consumer.</summary>
     /// <remarks>Dialogue explicitly requests standalone Fallout source ownership when opened. Other Fallout
     /// consumers keep their existing lightweight default until that selection or supplementary files are requested.
@@ -39,7 +57,7 @@ internal sealed class LoadOrder : IDisposable
         RecordCollection? primaryRecords, EsmRecordScanResult? primaryScan, bool forDialogue = false)
     {
         if (primaryType != AnalysisFileType.EsmFile || primaryPath == null || primaryRecords == null ||
-            primaryRecords.Game is not (BethesdaGame.Fallout3 or BethesdaGame.FalloutNewVegas or BethesdaGame.Skyrim))
+            !SupportsSelectedRecords(primaryRecords.Game))
         {
             return Task.FromResult<LoadOrderSelectionView?>(null);
         }
