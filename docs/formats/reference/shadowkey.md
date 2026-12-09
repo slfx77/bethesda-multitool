@@ -511,7 +511,10 @@ part, 2 refuted, 1 not reached); the retail numbers are measured through the tre
   `entities.txt` name, so this says only that the file exists); PlacementCount, the `.ent` rows of every zone naming
   the id (the id-1 start rows included); ZonesPlacing, `<stem> <rows>` per zone in visit order, when placed;
   ProductListed, when `products.dat` was read. FULL: the English name of the product of the same id, one line cut at
-  60 characters, else Name.
+  60 characters, else Name. A placement's `SENT` record carries the matching `SDEF` FormID in the unsigned
+  `DefinitionRecord` field when its stored entity id resolves. In the map and scene inspectors, **Definition record**
+  shows both lookup keys. For example, azra placement 0 is `SENT 0x499B2000`, and its gryphon definition is
+  `SDEF 0x79000055 (Entity0085)`.
 - **Shop products.** One `SPRD` per record of `products.dat` (LITTLE-endian; read only by ShadowkeyProductTable.Parse,
   given the English table's entry count, so a misaligned record stops the load): FormID domain 0x7A, index the
   product's id, which is the `entities.txt` id of what it sells; EditorID `Product` and the id in at least four digits
