@@ -583,6 +583,7 @@ public sealed partial class WorldView3DControl
             GameHour: _gameHour,
             WindStrength: _windStrength,
             WindClockSeconds: _windClockSeconds,
+            PinnedAnimationSeconds: _profilerBackBufferClock.ForNextFrame(_profilerBackBufferReadback),
             HiddenCategories: _hiddenCategories,
             CompositionScaleX: RenderPanel.CompositionScaleX,
             CompositionScaleY: RenderPanel.CompositionScaleY,
@@ -1419,11 +1420,24 @@ public sealed partial class WorldView3DControl
         }
 
         _references?.SetWindProfile(Core.Formats.SpeedTree.SpeedTreeWindProfile.For(inputs.Game));
-        _references?.SetWind(
-            splineWeatherWind.Direction,
-            effectiveWind,
-            inputs.WindClockSeconds,
-            splineWeatherWind.NormalizedTurbulence);
+        // The frame the profiler reads back with a pinned clock draws the reference animation and wind as a pinned
+        // capture does (the capture rig replayed from rest to that time); every other frame runs the live clock.
+        if (inputs.PinnedAnimationSeconds is { } pinnedWind)
+        {
+            _references?.SetWindForCapture(
+                splineWeatherWind.Direction,
+                effectiveWind,
+                pinnedWind,
+                splineWeatherWind.NormalizedTurbulence);
+        }
+        else
+        {
+            _references?.SetWind(
+                splineWeatherWind.Direction,
+                effectiveWind,
+                inputs.WindClockSeconds,
+                splineWeatherWind.NormalizedTurbulence);
+        }
 
         // Sun shadows: arm the reference renderer's shadow-draw capture BEFORE its render pass so
         // this frame's instanced draws are recorded for the frame-end shadow replay. The CB bound
@@ -1505,6 +1519,7 @@ public sealed partial class WorldView3DControl
             _gpuTimestampProfiler12?.Write(cmd, GpuTimestampRegion.SkyStart);
             RenderSky(viewProjSky, Vector3.Zero, inputs.World,
                 projectionActive ? ProjectionCameraBasis() : null,
+                animationTimeSeconds: inputs.PinnedAnimationSeconds,
                 skyColorTransform: sceneSkyTransform);
             _gpuTimestampProfiler12?.Write(cmd, GpuTimestampRegion.SkyEnd);
         }
@@ -1575,6 +1590,7 @@ public sealed partial class WorldView3DControl
                 // reflection — no plane height enters, and the dome's CullMode.None makes the
                 // reversed winding a non-issue.
                 RenderSky(Matrix4x4.CreateScale(1f, 1f, -1f) * viewProjSky, Vector3.Zero, inputs.World,
+                    animationTimeSeconds: inputs.PinnedAnimationSeconds,
                     skyColorTransform: sceneSkyTransform,
                     // The cloud scroll integrates once per Render call. This is the frame's SECOND
                     // sky draw, so it must not advance it again — that would drift the clouds at 2x
@@ -1769,6 +1785,7 @@ public sealed partial class WorldView3DControl
                 // Z flip is the same reflection as the water plane's — directions are unaffected
                 // by the translation difference. Cloud scroll must not advance twice per frame.
                 RenderSky(Matrix4x4.CreateScale(1f, 1f, -1f) * viewProjSky, Vector3.Zero, inputs.World,
+                    animationTimeSeconds: inputs.PinnedAnimationSeconds,
                     skyColorTransform: sceneSkyTransform, advanceCloudScroll: false, waterReflection: true);
                 if (clipmapDrawn)
                 {
@@ -1913,7 +1930,8 @@ public sealed partial class WorldView3DControl
                 }
 
                 visibleWater = _water.PrepareTransparencyStream(
-                    viewProjScene, cylinder, referenceRenderOrigin, isPerspectiveProjection: true);
+                    viewProjScene, cylinder, referenceRenderOrigin, isPerspectiveProjection: true,
+                    animationTimeSeconds: inputs.PinnedAnimationSeconds);
                 _gpuTimestampProfiler12?.Write(cmd, GpuTimestampRegion.BlendedStart);
                 if (_waterStreamInterleave?.Water != _water)
                 {
@@ -2085,12 +2103,20 @@ public sealed partial class WorldView3DControl
 #pragma warning restore S1854
                 }
 
+                // A pinned readback frame draws the water at the pinned time; every other frame at the live clock.
                 visibleWater = inputs.ShowWater
-                    ? _water?.Render(
-                        viewProjScene,
-                        cylinder,
-                        referenceRenderOrigin,
-                        isPerspectiveProjection: !projectionActive) ?? 0
+                    ? (inputs.PinnedAnimationSeconds is { } pinnedWater
+                        ? _water?.RenderAtTime(
+                            viewProjScene,
+                            cylinder,
+                            referenceRenderOrigin,
+                            pinnedWater,
+                            isPerspectiveProjection: !projectionActive)
+                        : _water?.Render(
+                            viewProjScene,
+                            cylinder,
+                            referenceRenderOrigin,
+                            isPerspectiveProjection: !projectionActive)) ?? 0
                     : 0;
 
                 // Render consumes the descriptor up front; clear it again defensively and return the

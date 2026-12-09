@@ -45,9 +45,18 @@ internal sealed record RendererProfilerOptions
     ///     <see cref="DurationSeconds" /> elapses, at the retained scored camera and viewport. Every other gate image is
     ///     an offscreen capture; this one is the presented frame, so the steps only the live body runs (projection
     ///     modes, the leaf basis and hidden categories the live frame re-asserts, the cell grid, the LDR overlays, the
-    ///     multisampled-depth water path) can be compared byte for byte. The live animation clocks are not pinned.
+    ///     multisampled-depth water path) can be compared byte for byte. The live animation clocks run unless
+    ///     <see cref="ProfileEndBackBufferClockSeconds" /> pins them.
     /// </summary>
     internal string? ProfileEndBackBufferPath { get; init; }
+
+    /// <summary>
+    ///     Optional pinned animation clock, in seconds, for the frame <see cref="ProfileEndBackBufferPath" /> reads back
+    ///     (renderer design v3, R0 instrument 5): that frame draws the reference animation and wind, the sky and clouds
+    ///     and the water at this time, as <see cref="CaptureAnimationTimeSeconds" /> pins a capture, so two launches can
+    ///     present the same frame. Eye adaptation keeps its live history. Null runs the live clocks.
+    /// </summary>
+    internal float? ProfileEndBackBufferClockSeconds { get; init; }
 
     /// <summary>
     ///     Optional one-shot export-tile route. After the live loop settles the scene at the requested pose
@@ -488,7 +497,13 @@ internal sealed record RendererProfilerOptions
                                       the next presented LIVE frame at the retained camera and viewport,
                                       then exit (runs before --profile-end-capture when both are given).
                                       Requires static camera motion, --duration-seconds and
-                                      --profile-settle-timeout-seconds. Live clocks are not pinned.
+                                      --profile-settle-timeout-seconds. Live clocks run unless
+                                      --profile-end-backbuffer-clock pins them.
+          --profile-end-backbuffer-clock <s>
+                                      Pin the read-back frame's animation clock (reference animation and wind,
+                                      sky and clouds, water) to s seconds, as --capture-animation-time pins a
+                                      capture, so two launches can present the same frame. Eye adaptation keeps
+                                      its live history. Requires --profile-end-backbuffer.
           --capture-export-tile <png> One-shot: once --profile-settle-timeout-seconds has settled the live
                                       scene at the pose, run the World tab's 3D export (the Export tab's
                                       own pipeline, include options and tiled output) over the cells
@@ -620,6 +635,7 @@ internal sealed record RendererProfilerOptions
         var profileEndCaptureSpecified = false;
         string? profileEndBackBuffer = null;
         var profileEndBackBufferSpecified = false;
+        float? profileEndBackBufferClockSeconds = null;
         string? captureExportTile = null;
         var captureExportTileSpecified = false;
         var captureExportSettingSpecified = false;
@@ -745,6 +761,15 @@ internal sealed record RendererProfilerOptions
                     profileEndBackBufferSpecified = true;
                     profileEndBackBuffer = RequireValue(args, ref i, arg, out error);
                     if (error != null) return Fail(out options);
+                    break;
+
+                case "--profile-end-backbuffer-clock":
+                    if (!TryReadNonNegativeFloat(args, ref i, arg, out var pinnedBackBufferClock, out error))
+                    {
+                        return Fail(out options);
+                    }
+
+                    profileEndBackBufferClockSeconds = pinnedBackBufferClock;
                     break;
 
                 case "--capture-export-tile":
@@ -1504,6 +1529,12 @@ internal sealed record RendererProfilerOptions
             return Fail(out options);
         }
 
+        if (profileEndBackBufferClockSeconds is not null && !profileEndBackBufferSpecified)
+        {
+            error = "--profile-end-backbuffer-clock requires --profile-end-backbuffer.";
+            return Fail(out options);
+        }
+
         // The export-tile route is a one-shot mode of its own: the live loop settles the scene at the pose exactly as
         // before a live profile, then the Export tab's pipeline runs and the process exits.
         if (captureExportTileSpecified && string.IsNullOrWhiteSpace(captureExportTile))
@@ -1722,6 +1753,7 @@ internal sealed record RendererProfilerOptions
             ProfileEndBackBufferPath = profileEndBackBufferSpecified
                 ? Path.GetFullPath(profileEndBackBuffer!)
                 : null,
+            ProfileEndBackBufferClockSeconds = profileEndBackBufferClockSeconds,
             CaptureExportTilePath = captureExportTileSpecified
                 ? Path.GetFullPath(captureExportTile!)
                 : null,

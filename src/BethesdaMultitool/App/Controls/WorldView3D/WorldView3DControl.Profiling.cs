@@ -51,6 +51,12 @@ public sealed partial class WorldView3DControl
     private GpuBackBufferReadback12? _profilerBackBufferReadback;
 
     /// <summary>
+    ///     The pinned animation clock of the armed readback (<c>--profile-end-backbuffer-clock</c>); unarmed, every frame
+    ///     runs the live clocks.
+    /// </summary>
+    private readonly ProfilerBackBufferClock _profilerBackBufferClock = new();
+
+    /// <summary>
     ///     The live frame's entry snapshot for the inherited-state trace, held until the frame's exit snapshot is read.
     /// </summary>
     private InheritedStateSnapshot _liveInheritedStateOnEnter;
@@ -831,7 +837,8 @@ public sealed partial class WorldView3DControl
     ///     LDR overlay, so the bytes are the presented image; a worker waits for the frame's fence. Ordinary frames see
     ///     a null request and record exactly what they always did. UI thread only; one request at a time.
     /// </summary>
-    internal Task<GpuBackBufferReadbackResult> Profiler_ReadBackNextPresentedFrameAsync()
+    internal Task<GpuBackBufferReadbackResult> Profiler_ReadBackNextPresentedFrameAsync(
+        float? pinnedAnimationSeconds = null)
     {
         if (_profilerBackBufferReadback is not null)
         {
@@ -839,6 +846,11 @@ public sealed partial class WorldView3DControl
         }
 
         var request = new GpuBackBufferReadback12();
+        if (pinnedAnimationSeconds is { } pinned)
+        {
+            _profilerBackBufferClock.Arm(request, pinned);
+        }
+
         _renderRetirement.RetainReadback(request.Completion, request);
         _profilerBackBufferReadback = request;
         return request.Completion;
@@ -871,8 +883,9 @@ public sealed partial class WorldView3DControl
         GpuSwapChainSurface12 surface,
         long frameNumber)
     {
-        // Facts that explain a live frame's bytes. The live clocks are not pinned, so two runs agree byte for byte
-        // only where nothing on screen animates; these say how far the clocks had run.
+        // Facts that explain a live frame's bytes. Unless the profiler pinned the animation clock, the live clocks run,
+        // so two runs agree byte for byte only where nothing on screen animates; these say how far the clocks had run.
+        // Eye adaptation is never pinned: it keeps the live history, as a pinned capture does.
         var annotations = new Dictionary<string, object?>(StringComparer.Ordinal)
         {
             ["backBufferFormat"] = GpuSwapChainSurface12.BackBufferFormat.ToString(),
@@ -883,6 +896,7 @@ public sealed partial class WorldView3DControl
             ["adaptiveRenderDistance"] = _memoryDistanceAdaptationEnabled,
             ["liveDeltaSeconds"] = FiniteOrNull(_lastDeltaSeconds),
             ["liveWindClockSeconds"] = FiniteOrNull(_windClockSeconds),
+            ["pinnedAnimationSeconds"] = _profilerBackBufferClock.PinnedSeconds,
             ["liveWaterAnimationSeconds"] = _showWater && _water is not null
                 ? FiniteOrNull(_water.LastStats.WaterAnimationSeconds)
                 : null
