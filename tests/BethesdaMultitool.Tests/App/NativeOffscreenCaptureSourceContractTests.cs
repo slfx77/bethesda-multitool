@@ -259,13 +259,13 @@ public sealed class NativeOffscreenCaptureSourceContractTests
     ///     the start camera, the thumbnail request takes the same default, the appearance carries the aspect, and the
     ///     receipt records it beside the framed <c>aspectRatio</c>, as a number or null; the command hands --fill-view to
     ///     the request; the pane creates its presenter with the switch's state, and its Settings and the switch read the
-    ///     presenter's choice back; the choice shows the switch with 3D only (from <c>SetFaithful</c> and
-    ///     <c>ChoiceChanged</c>), fills its texts from its two keys, has its automation id and is unhooked. Controls that
+    ///     presenter's choice back; the choice hides the switch while Original Art covers the 3D view
+    ///     (<c>SetCovered</c>), fills its texts from its two keys, has its automation id and is unhooked. Controls that
     ///     must fail: the capture's appearance without the framing; the camera at the output's aspect
     ///     (<c>width / (float)height</c>), or the framed aspect computed and not handed to the start camera; the fill
     ///     option parsed and never handed to the request; a pane presenter created with the constant instead of the
-    ///     switch's state, or left at Shared's default (unframed); the switch never hidden in Faithful mode, or its
-    ///     visibility inverted, or not set from one of the two; a wrong resource key; the Settings without the read-back.
+    ///     switch's state, or left at Shared's default (unframed); the switch never hidden under Original Art, or its
+    ///     visibility inverted; a wrong resource key; the Settings without the read-back.
     /// </summary>
     [Fact]
     public void ClassicCapture_FramesAsTheViewDoes()
@@ -302,7 +302,7 @@ public sealed class NativeOffscreenCaptureSourceContractTests
         SourceContract.AssertContainsIgnoringWhitespace("UsePreferredAspectRatio = framed,", options);
         var settings = SourceContract.Extract(pane, "private StackPanel TravelsSettings()", "\n    }\n");
         SourceContract.AssertOrderIgnoringWhitespace(settings,
-            "_viewChoice = new ClassicTravelsViewChoice(_faithful, ViewChosen, _framed, FrameChosen);",
+            "_viewChoice = new ClassicTravelsViewChoice(_framed, FrameChosen);",
             "if (_host?.Scene is NativeWorldScenePresenter native)",
             "_framed = native.UsePreferredAspectRatio;",
             "_viewChoice?.SetFramed(_framed);",
@@ -316,14 +316,9 @@ public sealed class NativeOffscreenCaptureSourceContractTests
             "AutomationProperties.SetAutomationId(_frame, \"Explore.Maps.View.Frame\");", choice);
         SourceContract.AssertContainsIgnoringWhitespace("_frame.Toggled += FrameToggled;", choice);
         SourceContract.AssertContainsIgnoringWhitespace("_frame.Toggled -= FrameToggled;", choice);
-        SourceContract.AssertContainsIgnoringWhitespace(
-            "_frame.Visibility = faithful ? Visibility.Collapsed : Visibility.Visible;", choice);
         SourceContract.AssertOrderIgnoringWhitespace(
-            SourceContract.Extract(choice, "internal void SetFaithful(bool faithful)", "\n    }\n"),
-            "_choice.SelectedIndex = faithful ? FaithfulIndex : ThreeDIndex;", "ShowFrame(faithful);");
-        SourceContract.AssertOrderIgnoringWhitespace(
-            SourceContract.Extract(choice, "private void ChoiceChanged(", "\n    }\n"),
-            "var faithful = _choice.SelectedIndex == FaithfulIndex;", "ShowFrame(faithful);", "_chosen(faithful);");
+            SourceContract.Extract(choice, "internal void SetCovered(bool covered)", "\n    }\n"),
+            "var shown = covered ? Visibility.Collapsed : Visibility.Visible;", "_frame.Visibility = shown;");
         SourceContract.AssertOrderIgnoringWhitespace(
             SourceContract.Extract(choice, "private void RefreshTexts()", "\n    }\n"),
             "var frame = Strings.Get(\"ClassicMapFrame_Toggle\");", "_frame.Header = frame;",

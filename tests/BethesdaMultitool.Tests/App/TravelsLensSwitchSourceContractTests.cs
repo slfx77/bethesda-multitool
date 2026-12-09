@@ -21,11 +21,11 @@ namespace BethesdaMultitool.Tests.App;
 public sealed class TravelsLensSwitchSourceContractTests
 {
     /// <summary>
-    ///     The choice builds the switch off before <c>SetFaithful</c> (which shows or hides it), hooks and unhooks it, adds
-    ///     it after the Fog switch, shows it with the Fog switch only, fills its texts from <c>ClassicMapLens_Toggle</c> and
-    ///     <c>ClassicMapLens_Help</c> and reports a user's toggle alone. Controls that must fail: the switch never hidden
-    ///     in Faithful; a wrong resource key; the switch created after <c>SetFaithful</c>; a toggle reported while the
-    ///     state is set in code.
+    ///     The choice builds the switch off, hooks and unhooks it, adds it after the Fog switch, hides it with the Fog
+    ///     switch while Original Art covers the 3D view (<c>SetCovered</c>, which the pane calls on every settled cover
+    ///     change), fills its texts from <c>ClassicMapLens_Toggle</c> and <c>ClassicMapLens_Help</c> and reports a user's
+    ///     toggle alone. Controls that must fail: the switch never hidden under Original Art (a lens reopen there would
+    ///     drop the cover); a wrong resource key; a toggle reported while the state is set in code.
     /// </summary>
     [Fact]
     public void LensSwitch_IsBuiltLabeledAndWired()
@@ -36,12 +36,20 @@ public sealed class TravelsLensSwitchSourceContractTests
         SourceContract.AssertContainsIgnoringWhitespace("_lens.Toggled -= LensToggled;", choice);
         SourceContract.AssertOrderIgnoringWhitespace(
             SourceContract.Extract(choice, "internal ClassicTravelsViewChoice(", "\n    }\n"),
-            "_lens = new ToggleSwitch { IsOn = false };", "SetFaithful(faithful);", "_lens.Toggled += LensToggled;",
+            "_lens = new ToggleSwitch { IsOn = false };", "_lens.Toggled += LensToggled;",
             "body.Children.Add(_fog);", "body.Children.Add(_lens);");
         SourceContract.AssertOrderIgnoringWhitespace(
-            SourceContract.Extract(choice, "private void ShowFrame(bool faithful)", "\n    }\n"),
-            "_fog.Visibility = faithful ? Visibility.Collapsed : Visibility.Visible;",
-            "_lens.Visibility = faithful ? Visibility.Collapsed : Visibility.Visible;");
+            SourceContract.Extract(choice, "internal void SetCovered(bool covered)", "\n    }\n"),
+            "var shown = covered ? Visibility.Collapsed : Visibility.Visible;", "_fog.Visibility = shown;",
+            "_lens.Visibility = shown;");
+        var pane = CodeLines(SourceContract.ReadAppSource("ClassicWorldMapPane.cs"));
+        SourceContract.AssertOrderIgnoringWhitespace(
+            SourceContract.Extract(pane, "private void UpdateTravelsSettings()", "\n    }\n"),
+            "var covered = OriginalArtShown;", "_viewChoice?.SetCovered(covered);");
+        SourceContract.AssertOrderIgnoringWhitespace(
+            SourceContract.Extract(pane, "private void HostCoverModeChanged(", "\n    }\n"),
+            "_cover.CoverChanged(host.IsSceneCoverShown, host.CurrentEntry?.Id, _closingSource)",
+            "UpdateTravelsSettings();");
         SourceContract.AssertOrderIgnoringWhitespace(
             SourceContract.Extract(choice, "private void RefreshTexts()", "\n    }\n"),
             "var lens = Strings.Get(\"ClassicMapLens_Toggle\");", "_lens.Header = lens;",

@@ -577,7 +577,7 @@ pictures. No file of either game holds 3D data: the mesh is not evidence that th
   model's fog diagnostic (`bmt.travels.distance-fade`) and payload (`fog`) state the curve; the scene's Inspection gains
   a Fog row.
 - **The Fog switch** (`38de625dc`): Explore > Maps' side panel (Settings) shows "Fog" under "Game's
-  frame", on by default and shown exactly when that switch is (3D chosen; hidden in Original Art), its tooltip "A fade
+  frame", on by default and shown exactly when that switch is (hidden while Original Art shows), its tooltip "A fade
   to black with distance, fitted to how the game darkens its far walls; off shows the pictures unshaded." Off shows the
   plain copy and hides the faded one (two layer set calls, the camera kept, nothing read again); the state lasts for
   the app's run. The Inspection panel's Fog row gives the sheet's curve, "(derived, bmt.travels.distance-fade/1; not
@@ -717,9 +717,13 @@ pictures. No file of either game holds 3D data: the mesh is not evidence that th
   2026-11-30 it took the cell the eye stood in and showed the export's refusal there.
   `classic screen export` computes through the same Core type (`TravelsScreenWorld`), its output unchanged. Nobody
   has looked at the panel: no window or capture of it has been run.
-- Original Art / 3D (named Faithful until 2026-11-30; `f3efe96ab`, `TravelsWalker`, `TravelsFaithfulWalk`,
-  `ClassicFaithfulWalkView`): for a Stormhold or Dawnstar map in 3D, Explore > Maps' side panel (Settings; the panel
-  starts collapsed, so it is expanded first) offers View: Original Art or 3D (3D first). Original Art covers the 3D view
+- Original Art (named Faithful until 2026-11-30; `f3efe96ab`, `TravelsWalker`, `TravelsFaithfulWalk`,
+  `ClassicFaithfulWalkView`): for a Stormhold or Dawnstar map with a 3D scene, Explore > Maps' view selector offers
+  "Original Art" and "2D + Original Art" beside "2D map", "3D scene" and "2D + 3D" (since Mobile's P5, 2026-12-09:
+  Shared's scene cover mode, design d20 4.2, `TravelsCoverSwitch`; refused while a doorway hand-off is pending; before,
+  the side panel's Settings offered View: Original Art or 3D, and the choice lasted for the app's run). The host keeps
+  the cover across an entry the walk opens, or one opened in 3D, and drops it for an entry opened in 2D and when the
+  source closes or reopens (the Game lens switch). Original Art covers the 3D view
   with the picture `classic screen export` writes, the game's screen as its written rules draw it (section "Stormhold
   and Dawnstar: the game's screen": its walls, floor and gates equal the running games at 41 positions of the town or
   camp and map 2; the objects it draws were not compared; the status panel, the overlays and the in-game maps are not
@@ -741,12 +745,19 @@ pictures. No file of either game holds 3D data: the mesh is not evidence that th
   2026-11-30, `TravelsGameSnap`: among the cells that refuse no step under the Object cards' state, in the shown map and
   the maps beyond its passages, the one whose canonical eye for the eye's nearest facing is nearest the eye in the level
   plane; it says so when the eye's own cell refused), or where the scene starts when no cell of those maps lets a player
-  stand; the 3D camera follows it, so the 2D map's focus does too, and back in 3D (since 2026-12-01,
-  `TravelsOriginalArtReturn`): where the walk began and facing as it began, in the scene it began in (or with a walk
+  stand; the 3D camera follows it, so the 2D map's focus does too. Chosen from the solo 2D map (since P5, design d20
+  P0.3), the walk starts at the snap of the place the map carries into 3D, Shared's own capture (the view's center
+  clamped into the entry's frame, once the view has moved off its home framing or an element is selected; with neither,
+  the walk keeps its place), and nothing is recorded. Leaving Original Art on the entry it was last shown on, by any view
+  (since 2026-12-01, `TravelsOriginalArtReturn`; "2D map" and "2D + 3D" too since P5; a cover dropped with its entry or
+  source returns nothing): where the walk began and facing as it began, in the scene it began in (or with a walk
   that never began), the 3D camera exactly as it was; otherwise the camera stands in the walk's cell by the camera's
-  start rule, in the walk's own map's entry (in the 2D + 3D split view again when it was shown); either way in the
+  start rule, in the walk's own map's entry, opened one dispatcher turn later and never when "2D map" was chosen (in
+  the 2D + 3D split view again when it was shown); either way in the
   motion mode the 3D view had when Original Art was chosen (it used to switch to walk mode; with nothing recorded, the
-  mode stays as it is). The game screen panel leaves the Settings in Original Art mode; it shows the game position
+  mode stays as it is). The host moves the keyboard focus into the Original Art view when it is chosen and into the 3D
+  viewport when it is left. The game screen panel and the Game's frame, Fog and Game lens switches leave the Settings
+  while Original Art shows; the panel shows the game position
   nearest the 3D eye by the same snap with the game's full refusal (rock, a person or a monster, whatever the Object
   cards show), so with the cards shown it shows the place Original Art would open at, and its export never refuses that
   place for what the cell holds. Shared's viewer shows the Original Art view over the 3D view, which keeps drawing under

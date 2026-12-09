@@ -61,7 +61,7 @@ public sealed class TravelsDoorwayHandOffSourceContractTests
             "input.State is not { } camera",
             "(host.Mode == WorldViewerMode.Scene3D || host.IsSplitView)", "input.Mode == CameraMotionMode.Walk",
             "var busy = _lensCarry is not null || _handOffInFlight;",
-            "_handOff.Next(table, camera.Pose.Position, walking, _faithful, busy)",
+            "_handOff.Next(table, camera.Pose.Position, walking, OriginalArtShown, busy)",
             "_ = HandOffAsync(host, source, presentation.Entry.Id, camera, input.Mode, next);");
         // The table is read once per presentation: the one snapshot lookup sits inside the presentation's change.
         SourceContract.AssertContainsIgnoringWhitespace(
@@ -193,14 +193,13 @@ public sealed class TravelsDoorwayHandOffSourceContractTests
         Assert.Equal(2, SourceContract.CountOccurrences(apply, "(native.SceneView.Content as Control)?.Focus("));
         Assert.DoesNotContain("View.Focus(", apply, StringComparison.Ordinal);
 
-        // D25's "outside Original Art, one at a time" holds for the whole hand-off: Original Art is refused while a
-        // doorway carry (the forward one, or the fall back's) waits, so the two focus calls above never run under the
-        // cover.
+        // D25's "outside Original Art, one at a time" holds for the whole hand-off: the host's cover mode refuses
+        // Original Art while a doorway carry (the forward one, or the fall back's) waits (its veto), so the two focus
+        // calls above never run under the cover.
         SourceContract.AssertOrderIgnoringWhitespace(
-            SourceContract.Extract(pane, "private void ViewChosen(bool faithful)", "\n    }\n"),
-            "if (!FaithfulOffered(out var sceneMapId) || _walkView is not { } view || _source is not { } source || " +
-            "_lensCarry is { LeftEntryId: not null })",
-            "_viewChoice?.SetFaithful(false);", "return;", "_faithful = true;");
+            SourceContract.Extract(pane, "private WorldViewerHost EnsureHost()", "\n    }\n"),
+            "host.SetSceneCoverMode(new WorldSceneCoverMode(",
+            "CoverOffered, true, _ => _lensCarry is not { LeftEntryId: not null }));");
 
         SourceContract.AssertOrderIgnoringWhitespace(
             SourceContract.Extract(pane, "private async Task FallBackAfterFaultAsync(", "\n    }\n"),

@@ -53,7 +53,7 @@ public sealed class TravelsLensCarrySourceContractTests
             "string.Equals(native.Presentation?.Entry.Id, entryId, StringComparison.Ordinal)",
             "camera = native.CaptureCamera();", "mode = ModeOf(native);",
             "return new TravelsLensCarry(entryId, source.CurrentGeneration, _gameLens, camera, mode, " +
-            "_host?.IsSplitView == true, _faithful, _lastState);");
+            "_host?.IsSplitView == true, OriginalArtShown, _lastState);");
         SourceContract.AssertOrderIgnoringWhitespace(
             SourceContract.Extract(pane, "private void ApplyLensCarry()", "\n    }\n"),
             "_ = source.TryGetTravelsSnapshot(entry.Id, out snapshot);",
@@ -77,48 +77,68 @@ public sealed class TravelsLensCarrySourceContractTests
             SourceContract.Extract(pane, "private void HostEntryChanged(", "\n    }\n"),
             "if (_pending is null && _host?.CurrentEntry?.Id is { } shown)",
             "!string.Equals(carry.EntryId, shown, StringComparison.Ordinal)", "_lensCarry = null;",
-            "!string.Equals(split.EntryId, shown, StringComparison.Ordinal)", "_pendingSplit = null;", "SyncFaithful();");
+            "!string.Equals(split.EntryId, shown, StringComparison.Ordinal)", "_pendingSplit = null;",
+            "var offered = CoverOffered(args.Entry);",
+            "_cover.EntryChanged(args.Entry?.Id, offered, args.Mode == WorldViewerMode.Scene3D);", "AttachCover();",
+            "SyncFaithful();");
         SourceContract.AssertOrderIgnoringWhitespace(
             SourceContract.Extract(pane, "private void HostModeChanged(", "\n    }\n"),
-            "if (_host is { Mode: WorldViewerMode.Map2D, IsSplitView: false })", "_pendingSplit = null;",
-            "SyncFaithful();");
+            "if (host is { Mode: WorldViewerMode.Map2D, IsSplitView: false })", "_pendingSplit = null;",
+            "var place = CarriedPlace(host);",
+            "_cover.ModeChanged(host.Mode == WorldViewerMode.Scene3D, host.IsSplitView, " +
+            "host.LastSwitchTransfersFocus, host.IsSceneCoverShown, place is not null);",
+            "EnterFromMap(place);", "return;", "SyncFaithful();");
     }
 
     /// <summary>
-    ///     Original Art records the 3D camera, its mode and the scene before the walk begins, and the walk's first
-    ///     place; the return plans by <c>TravelsOriginalArtReturn.Plan</c>, puts the recorded camera back exactly (on
-    ///     the walk's scene, ready, no walk pose left pending) with its mode, else carries the planned mode to the
-    ///     walk's pose, and names Walk in the pane's code only where it asks it of a scene that can walk and where the
-    ///     doorway trigger (design d20 D25) compares the camera's mode with it, never in a mode it sets. Controls that
-    ///     must fail: the old forced <c>SetMode(CameraMotionMode.Walk)</c> (a third occurrence, and a set Walk); the
-    ///     entry recorded after the walk began (its camera would be the walk's); the plan's mode dropped on the
-    ///     walk-pose path.
+    ///     Original Art chosen while the 3D view shows records the 3D camera, its mode and the scene before the walk
+    ///     begins there, and the walk's first place; chosen from the solo 2D map it records nothing and the walk takes
+    ///     the place the map carried; the return plans by <c>TravelsOriginalArtReturn.Plan</c>, puts the recorded
+    ///     camera back exactly (on the walk's scene, ready, no walk pose left pending) with its mode, else carries the
+    ///     planned mode to the walk's pose, opening the walk's map one dispatcher turn later, and names Walk in the
+    ///     pane's code only where it asks it of a scene that can walk and where the doorway trigger (design d20 D25)
+    ///     compares the camera's mode with it, never in a mode it sets. Controls that must fail: the old forced
+    ///     <c>SetMode(CameraMotionMode.Walk)</c> (a third occurrence, and a set Walk); the entry recorded after the walk
+    ///     began (its camera would be the walk's); a record kept from an earlier entry into Original Art when it is
+    ///     entered from 2D; the plan's mode dropped on the walk-pose path; the walk's map opened inside the host's own
+    ///     notification.
     /// </summary>
     [Fact]
     public void OriginalArt_ReturnKeepsTheModeAndTheExactCamera()
     {
         var pane = CodeLines(SourceContract.ReadAppSource("ClassicWorldMapPane.cs"));
-        var chosen = SourceContract.Extract(pane, "private void ViewChosen(bool faithful)", "\n    }\n");
-        SourceContract.AssertOrderIgnoringWhitespace(chosen,
-            "var camera = _host?.Scene?.CaptureCamera();",
-            "new TravelsOriginalArtEntry(camera, ModeOf(_coveredPresenter), sceneMapId, null);",
-            "BeginWalk(view, source, sceneMapId, camera?.Pose.Position, camera?.Pose.Forward ?? -Vector3.UnitZ);",
+        SourceContract.AssertOrderIgnoringWhitespace(
+            SourceContract.Extract(pane, "private void EnterFromScene()", "\n    }\n"),
+            "if (SceneCamera(sceneMapId) is not { } camera)", "_originalArtEntry = null;",
+            "KeepWalk(view, source, sceneMapId);", "return;",
+            "_originalArtEntry = new TravelsOriginalArtEntry(camera, ModeOf(_coveredPresenter), sceneMapId, null);",
+            "BeginWalk(view, source, sceneMapId, camera.Pose.Position, camera.Pose.Forward);");
+        SourceContract.AssertOrderIgnoringWhitespace(
+            SourceContract.Extract(pane, "private void EnterFromMap(Vector3? place)", "\n    }\n"),
+            "_originalArtEntry = null;", "KeepWalk(view, source, sceneMapId);", "return;",
+            "BeginWalk(view, source, sceneMapId, eye, SceneCamera(sceneMapId)?.Pose.Forward ?? -Vector3.UnitZ);");
+        var leaving = SourceContract.Extract(pane, "private void ReturnFromOriginalArt()", "\n    }\n");
+        SourceContract.AssertOrderIgnoringWhitespace(leaving,
             "var plan = TravelsOriginalArtReturn.Plan(_originalArtEntry, _lastState, _walkSceneMap);",
             "_originalArtEntry = null;",
             "string.Equals(native.Presentation?.Entry.Id, TravelsWorldIds.Map(shownMap), StringComparison.Ordinal)",
             "native.TryApplyCamera(recorded)", "_pendingPose = null;", "_returnOnNextPose = false;",
             "_returnMode = null;",
             "ApplyMode(native, plan.Mode);", "return;",
-            "_returnMode = plan.Mode;", "_returnOnNextPose = true;",
-            "_ = SelectAsync(host, TravelsWorldIds.Map(state.MapId), WorldViewerMode.Scene3D);",
+            "_returnMode = plan.Mode;", "_returnOnNextPose = true;", "_ = OpenWalkMapAsync(host, state.MapId);",
             "ApplyWalkCamera(pose, true);");
+        SourceContract.AssertOrderIgnoringWhitespace(
+            SourceContract.Extract(pane, "private async Task OpenWalkMapAsync(", "\n    }\n"),
+            "await Task.Yield();", "!ReferenceEquals(host, _host) || !_returnOnNextPose", "_walkOpenedMap != mapId",
+            "await SelectAsync(host, TravelsWorldIds.Map(mapId), WorldViewerMode.Scene3D);");
         Assert.Equal(2, SourceContract.CountOccurrences(pane, "CameraMotionMode.Walk"));
         Assert.Equal(0, SourceContract.CountOccurrences(pane, "SetMode(CameraMotionMode.Walk)"));
         SourceContract.AssertContainsIgnoringWhitespace("input.Mode == CameraMotionMode.Walk",
             SourceContract.Extract(pane, "private void CameraInputChanged(", "\n    }\n"));
         SourceContract.AssertOrderIgnoringWhitespace(
             SourceContract.Extract(pane, "private void WalkPresented(", "\n    }\n"),
-            "_lastState = state;", "if (_faithful && _originalArtEntry is { Start: null } entry)",
+            "_lastState = state;", "var covered = OriginalArtShown;",
+            "if (covered && _originalArtEntry is { Start: null } entry)",
             "_originalArtEntry = entry with { Start = state };");
         SourceContract.AssertOrderIgnoringWhitespace(
             SourceContract.Extract(pane, "private void ApplyWalkCamera(CameraPose pose, bool returning)", "\n    }\n"),
@@ -145,9 +165,9 @@ public sealed class TravelsLensCarrySourceContractTests
             "_pendingSplit = host.IsSplitView ? new TravelsSplitView(TravelsWorldIds.Map(state.MapId)) : null;",
             "_ = SelectAsync(host, TravelsWorldIds.Map(state.MapId), WorldViewerMode.Scene3D);");
         SourceContract.AssertOrderIgnoringWhitespace(
-            SourceContract.Extract(pane, "private void ViewChosen(bool faithful)", "\n    }\n"),
+            SourceContract.Extract(pane, "private void ReturnFromOriginalArt()", "\n    }\n"),
             "_pendingSplit = host.IsSplitView ? new TravelsSplitView(TravelsWorldIds.Map(state.MapId)) : null;",
-            "_ = SelectAsync(host, TravelsWorldIds.Map(state.MapId), WorldViewerMode.Scene3D);");
+            "_ = OpenWalkMapAsync(host, state.MapId);");
         SourceContract.AssertOrderIgnoringWhitespace(
             SourceContract.Extract(pane, "private void Resplit()", "\n    }\n"),
             "host.Scene is not NativeWorldScenePresenter { IsReady: true } native",

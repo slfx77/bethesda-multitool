@@ -96,11 +96,15 @@ public sealed class ClassicFaithfulWalkSourceContractTests
     }
 
     /// <summary>
-    ///     The pane builds one Faithful view and hands it to the host only through
-    ///     <c>WorldViewerHost.SetSceneCover</c>, never into a panel of the presenter, takes it back before disposing it
-    ///     and before the host goes, unhooks the host's entry and mode events on disposal, and opens 3D first.
-    ///     Controls: a second view per entry; a cover added to the presenter's root panel; a view disposed while the
-    ///     host still holds it.
+    ///     The pane builds one Original Art view and hands it to the host only through
+    ///     <c>WorldViewerHost.SetSceneCover</c>, shown, for every entry the cover mode offers, never into a panel of the
+    ///     presenter; registers Original Art as the host's scene cover mode (design d20 4.2) with its caption, offer and
+    ///     veto after hooking the cover's settled event; takes the view back before disposing it and before the host
+    ///     goes; unhooks the host's entry, mode and cover events on disposal; and never focuses the presenter's view
+    ///     itself (the host moves the focus into the cover and back into the 3D viewport). Controls: a second view per
+    ///     entry; a cover added to the presenter's root panel; a view disposed while the host still holds it; the view
+    ///     handed over collapsed (the host's focus would fail on it); the cover event left hooked; the old focus call on
+    ///     the presenter's root (<c>_coveredPresenter?.View.Focus</c>).
     /// </summary>
     [Fact]
     public void ThePaneCoversTheSceneThroughTheHost()
@@ -116,6 +120,14 @@ public sealed class ClassicFaithfulWalkSourceContractTests
         SourceContract.AssertOrder(disposal, "DetachCover();", "_walkView?.Dispose();", "await host.DisposeAsync();");
         Assert.Contains("host.EntryChanged -= HostEntryChanged;", pane, StringComparison.Ordinal);
         Assert.Contains("host.ModeChanged -= HostModeChanged;", pane, StringComparison.Ordinal);
-        Assert.Contains("private const bool FaithfulFirst = false;", pane, StringComparison.Ordinal);
+        Assert.Contains("host.CoverModeChanged -= HostCoverModeChanged;", pane, StringComparison.Ordinal);
+        SourceContract.AssertOrder(SourceContract.Extract(pane, "private WorldViewerHost EnsureHost()", "\n    }\n"),
+            "host.CoverModeChanged += HostCoverModeChanged;", "host.SetSceneCoverMode(new WorldSceneCoverMode(",
+            "Strings.Get(\"ClassicMapFaithful_Faithful\")", "CoverOffered, true,",
+            "_ => _lensCarry is not { LeftEntryId: not null }");
+        SourceContract.AssertOrder(SourceContract.Extract(pane, "private void AttachCover()", "\n    }\n"),
+            "var view = EnsureWalkView();", "view.Visibility = Visibility.Visible;", "host.SetSceneCover(view);");
+        Assert.DoesNotContain("View.Focus(", pane, StringComparison.Ordinal);
+        Assert.DoesNotContain("FaithfulFirst", pane, StringComparison.Ordinal);
     }
 }
