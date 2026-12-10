@@ -14,6 +14,8 @@ public sealed class AssetPapyrusPreviewSourceContractTests
 {
     private static readonly XNamespace Xaml = "http://schemas.microsoft.com/winfx/2006/xaml";
 
+    private readonly XDocument _markup = XDocument.Parse(SourceContract.ReadAppSource("AssetBrowserTab.xaml"));
+
     /// <summary>
     ///     The surface shares the preview's first row with the other full surfaces, collapsed until a .pex is previewed:
     ///     its stated line, the source in a read-only box in the app's code face, and Open Papyrus view, each with its
@@ -162,8 +164,8 @@ public sealed class AssetPapyrusPreviewSourceContractTests
     }
 
     /// <summary>The one element of the given x:Name in the Assets markup.</summary>
-    private static XElement Named(string name) =>
-        Assert.Single(XDocument.Parse(SourceContract.ReadAppSource("AssetBrowserTab.xaml")).Descendants(),
+    private XElement Named(string name) =>
+        Assert.Single(_markup.Descendants(),
             element => (string?)element.Attribute(Xaml + "Name") == name);
 
     /// <summary>An attribute's value by local name, whatever XML namespace its prefix maps to, or null.</summary>

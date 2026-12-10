@@ -131,7 +131,9 @@ public sealed class AssetNifSpritePicturesTests : IDisposable
     private string Source()
     {
         var folder = Directory.CreateDirectory(Path.Combine(_root, "meshes")).FullName;
-        File.WriteAllBytes(Path.Combine(folder, "triangle.nif"), AssetNifPreviewSourceTests.Triangle(false));
+        // A declared texture exercises the sprite renderer's flat fallback when its file is missing.
+        File.WriteAllBytes(Path.Combine(folder, "triangle.nif"),
+            AssetNifPreviewSourceTests.Triangle(false, @"textures\triangle.dds"));
         return folder;
     }
 
