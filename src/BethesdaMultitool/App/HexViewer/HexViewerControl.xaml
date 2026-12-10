@@ -4,7 +4,8 @@
   x:Class="BethesdaMultitool.HexViewerControl"
   xmlns="http://schemas.microsoft.com/winfx/2006/xaml/presentation"
   xmlns:x="http://schemas.microsoft.com/winfx/2006/xaml"
-  xmlns:ctk="using:CommunityToolkit.WinUI.Controls">
+  xmlns:ctk="using:CommunityToolkit.WinUI.Controls"
+  xmlns:live="using:BethesdaMultitool.Localization">
 
   <!--  Every color of this view follows the theme. The markup's brushes are App.xaml's theme resources; the parts
         drawn in code (the legend's swatches, the region colors of the hex column, a search match, the minimap's
@@ -64,9 +65,7 @@
             BorderThickness="0"
             Click="SearchToggleButton_Click"
             Padding="6,4"
-            AutomationProperties.Name="Search"
-            AutomationProperties.HelpText="Open search bar (Ctrl+F)"
-            ToolTipService.ToolTip="Search (Ctrl+F)">
+            live:RuntimeLocalization.Uid="HexViewerControl_SearchToggleButton">
             <Button.KeyboardAccelerators>
               <KeyboardAccelerator Key="F" Modifiers="Control" />
             </Button.KeyboardAccelerators>
@@ -143,7 +142,7 @@
                     <MenuFlyoutItem
                       x:Name="HexCopyMenuItem"
                       Click="CopyHexMenuItem_Click"
-                      Text="Copy">
+                      live:RuntimeLocalization.Uid="HexViewerControl_HexCopyMenuItem">
                       <MenuFlyoutItem.KeyboardAccelerators>
                         <KeyboardAccelerator
                           Key="C"
@@ -170,7 +169,7 @@
                     <MenuFlyoutItem
                       x:Name="AsciiCopyMenuItem"
                       Click="CopyAsciiMenuItem_Click"
-                      Text="Copy">
+                      live:RuntimeLocalization.Uid="HexViewerControl_AsciiCopyMenuItem">
                       <MenuFlyoutItem.KeyboardAccelerators>
                         <KeyboardAccelerator
                           Key="C"
@@ -192,7 +191,7 @@
             Margin="4,0,0,0"
             IsDirectionReversed="True"
             IsThumbToolTipEnabled="False"
-            AutomationProperties.Name="Hex view scroll position"
+            live:RuntimeLocalization.Uid="HexViewerControl_VirtualScrollBar"
             Maximum="100"
             Minimum="0"
             Orientation="Vertical"
@@ -241,10 +240,8 @@
                     Background="Transparent"
                     BorderThickness="0"
                     FontSize="13"
-                    AutomationProperties.Name="Search query"
-                    AutomationProperties.HelpText="Enter text to search in the hex view; Enter finds next, Shift+Enter finds previous"
-                    KeyDown="SearchTextBox_KeyDown"
-                    PlaceholderText="Search..." />
+                    live:RuntimeLocalization.Uid="HexViewerControl_SearchTextBox"
+                    KeyDown="SearchTextBox_KeyDown" />
                   <Border
                     Width="1"
                     Margin="0,4"
@@ -257,9 +254,7 @@
                     Background="Transparent"
                     BorderThickness="0"
                     Click="SearchPrevButton_Click"
-                    AutomationProperties.Name="Find previous"
-                    AutomationProperties.HelpText="Find previous match (Shift+F3)"
-                    ToolTipService.ToolTip="Previous (Shift+F3)">
+                    live:RuntimeLocalization.Uid="HexViewerControl_SearchPrevButton">
                     <Button.KeyboardAccelerators>
                       <KeyboardAccelerator Key="F3" Modifiers="Shift" />
                     </Button.KeyboardAccelerators>
@@ -276,9 +271,7 @@
                     Background="Transparent"
                     BorderThickness="0"
                     Click="SearchNextButton_Click"
-                    AutomationProperties.Name="Find next"
-                    AutomationProperties.HelpText="Find next match (F3)"
-                    ToolTipService.ToolTip="Next (F3)">
+                    live:RuntimeLocalization.Uid="HexViewerControl_SearchNextButton">
                     <Button.KeyboardAccelerators>
                       <KeyboardAccelerator Key="F3" />
                     </Button.KeyboardAccelerators>
@@ -300,7 +293,7 @@
                 Padding="12,0"
                 VerticalAlignment="Center"
                 Click="SearchButton_Click"
-                Content="Search"
+                live:RuntimeLocalization.Uid="HexViewerControl_SearchButton"
                 Style="{StaticResource AccentButtonStyle}" />
 
               <!--  Row 1, Col 2: Results text  -->
@@ -328,7 +321,7 @@
                   Padding="4,0"
                   VerticalAlignment="Center"
                   VerticalContentAlignment="Center"
-                  Content="Text"
+                  live:RuntimeLocalization.Uid="HexViewerControl_SearchModeText"
                   FontSize="12"
                   GroupName="SearchMode"
                   IsChecked="True" />
@@ -339,7 +332,7 @@
                   Padding="4,0"
                   VerticalAlignment="Center"
                   VerticalContentAlignment="Center"
-                  Content="Hex"
+                  live:RuntimeLocalization.Uid="HexViewerControl_SearchModeHex"
                   FontSize="12"
                   GroupName="SearchMode" />
                 <CheckBox
@@ -349,7 +342,7 @@
                   Padding="4,0"
                   VerticalAlignment="Center"
                   VerticalContentAlignment="Center"
-                  Content="Match case"
+                  live:RuntimeLocalization.Uid="HexViewerControl_SearchCaseSensitive"
                   FontSize="12" />
               </StackPanel>
             </Grid>
@@ -369,7 +362,7 @@
               FontFamily="Consolas"
               FontSize="10"
               Foreground="{ThemeResource HexPositionForegroundBrush}"
-              Text="Offset: 0x00000000" />
+              live:RuntimeLocalization.Uid="HexViewerControl_PositionIndicator" />
           </Border>
         </Grid>
       </Border>
@@ -394,7 +387,7 @@
           HorizontalAlignment="Center"
           FontSize="10"
           Foreground="{ThemeResource HexSecondaryForegroundBrush}"
-          Text="Minimap" />
+          live:RuntimeLocalization.Uid="HexViewerControl_Minimap" />
 
         <!--  Zoom controls with proper height  -->
         <Grid
@@ -425,7 +418,7 @@
             IsThumbToolTipEnabled="False"
             Maximum="10"
             Minimum="1"
-            AutomationProperties.Name="Minimap zoom"
+            live:RuntimeLocalization.Uid="HexViewerControl_MinimapZoomSlider"
             ValueChanged="MinimapZoomSlider_ValueChanged"
             Value="1" />
           <TextBlock

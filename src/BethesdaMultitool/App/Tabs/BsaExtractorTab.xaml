@@ -22,7 +22,7 @@
         <StackPanel Spacing="16">
           <TextBlock live:RuntimeLocalization.Uid="Workflow_Options" Style="{StaticResource SubtitleTextBlockStyle}" />
           <StackPanel Spacing="4">
-            <TextBlock Text="Extraction" FontWeight="SemiBold" FontSize="13"
+            <TextBlock live:RuntimeLocalization.Uid="BsaExtractorTab_Extraction" FontWeight="SemiBold" FontSize="13"
                        Foreground="{ThemeResource TextFillColorSecondaryBrush}" />
             <CheckBox
               x:Name="ConvertFilesCheckbox"
@@ -214,7 +214,7 @@
               <Button
                 Grid.Column="1"
                 Style="{StaticResource SortableColumnHeaderButtonStyle}"
-                AutomationProperties.Name="Sort by filename"
+                live:RuntimeLocalization.Uid="BsaExtractorTab_SortByFilename"
                 Click="SortByPath_Click">
                 <StackPanel Orientation="Horizontal"
                             Spacing="4">
@@ -227,7 +227,7 @@
               <Button
                 Grid.Column="2"
                 Style="{StaticResource SortableColumnHeaderButtonStyle}"
-                AutomationProperties.Name="Sort by folder"
+                live:RuntimeLocalization.Uid="BsaExtractorTab_SortByFolder"
                 Click="SortByFolder_Click">
                 <StackPanel Orientation="Horizontal"
                             Spacing="4">
@@ -240,7 +240,7 @@
               <Button
                 Grid.Column="3"
                 Style="{StaticResource SortableColumnHeaderButtonStyle}"
-                AutomationProperties.Name="Sort by size"
+                live:RuntimeLocalization.Uid="BsaExtractorTab_SortBySize"
                 Click="SortBySize_Click">
                 <StackPanel Orientation="Horizontal"
                             Spacing="4">
@@ -253,7 +253,7 @@
               <Button
                 Grid.Column="4"
                 Style="{StaticResource SortableColumnHeaderButtonStyle}"
-                AutomationProperties.Name="Sort by compressed size"
+                live:RuntimeLocalization.Uid="BsaExtractorTab_SortByCompressedSize"
                 Click="SortByCompressed_Click">
                 <StackPanel Orientation="Horizontal"
                             Spacing="4">
@@ -266,7 +266,7 @@
               <Button
                 Grid.Column="5"
                 Style="{StaticResource SortableColumnHeaderButtonStyle}"
-                AutomationProperties.Name="Sort by status"
+                live:RuntimeLocalization.Uid="BsaExtractorTab_SortByStatus"
                 Click="SortByStatus_Click">
                 <StackPanel Orientation="Horizontal"
                             Spacing="4">
@@ -282,7 +282,7 @@
             <ListView
               x:Name="FilesListView"
               Grid.Row="1"
-              AutomationProperties.Name="Files in archive"
+              live:RuntimeLocalization.Uid="BsaExtractorTab_FilesListView"
               SelectionChanged="FilesListView_SelectionChanged"
               SelectionMode="Single"
               Style="{StaticResource FileListViewStyle}">
@@ -402,12 +402,12 @@
           <TextBlock x:Name="FilterStatusText"
                      Grid.Column="0"
                      VerticalAlignment="Center"
-                     Text="Showing all files" />
+                     live:RuntimeLocalization.Uid="BsaExtractorTab_FilterStatusText" />
           <TextBlock x:Name="SelectedCountText"
                      Grid.Column="1"
                      VerticalAlignment="Center"
                      Margin="16,0"
-                     Text="0 selected" />
+                     live:RuntimeLocalization.Uid="BsaExtractorTab_SelectedCountText" />
           <TextBlock x:Name="SelectedSizeText"
                      Grid.Column="2"
                      VerticalAlignment="Center"
@@ -439,8 +439,7 @@
           Visibility="Collapsed" />
         <Button
           x:Name="ViewPapyrusButton"
-          AutomationProperties.Name="View selected Papyrus script"
-          Content="View Papyrus"
+          live:RuntimeLocalization.Uid="BsaExtractorTab_ViewPapyrusButton"
           Click="ViewPapyrusButton_Click"
           IsEnabled="False"
           MinWidth="120" />

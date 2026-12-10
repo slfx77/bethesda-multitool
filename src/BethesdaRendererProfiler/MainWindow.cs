@@ -11,11 +11,13 @@ using BethesdaMultitool.Core.Formats.Esm.Models;
 using BethesdaMultitool.Core.Formats.Nif.Rendering.Camera;
 using BethesdaMultitool.Core.Formats.Nif.Rendering.Profiling;
 using BethesdaMultitool.Core.WorldData;
+using BethesdaMultitool.Localization;
 using Microsoft.UI.Dispatching;
 using Microsoft.UI.Windowing;
 using Microsoft.UI.Xaml;
 using Microsoft.UI.Xaml.Controls;
 using Microsoft.UI.Xaml.Media;
+using Slfx77.Multitool.WinUI.Localization;
 using Slfx77.Multitool.WinUI.Shell;
 using GpuShaderCompiler12 = BethesdaMultitool.Core.Formats.Nif.Rendering.Gpu.D3D12.GpuShaderCompiler12;
 
@@ -29,6 +31,7 @@ internal sealed partial class MainWindow : Window, IDisposable, IAsyncDisposable
     private static readonly TimeSpan ProfileEndBackBufferTimeout = TimeSpan.FromSeconds(10);
 
     private readonly RendererProfilerOptions _options;
+    private readonly LocalizationController _localization = RuntimeLocalization.CreateProfilerOwner();
     private readonly ProgressBar _progressBar;
 
     /// <summary>The scene-load milestones of this run, on the clock whose origin <c>Program.Main</c> captured.</summary>
@@ -66,7 +69,7 @@ internal sealed partial class MainWindow : Window, IDisposable, IAsyncDisposable
         _sceneLoad = new ProfileSceneLoadTimeline(clockOrigin);
         Title = "Fallout Renderer Profiler";
 
-        _worldView = new WorldView3DControl();
+        _worldView = RuntimeLocalization.CreateProfilerControl(_localization, static () => new WorldView3DControl());
         _worldView.Profiler_SetAdaptiveRenderDistance(false);
         if (_options.ProfileSettleTimeoutSeconds is not null)
         {
@@ -150,6 +153,7 @@ internal sealed partial class MainWindow : Window, IDisposable, IAsyncDisposable
         {
             Attempt(() => { _acceptanceScenarioCancellation?.Dispose(); _acceptanceScenarioCancellation = null; });
             Attempt(_shutdownCancellation.Dispose);
+            Attempt(_localization.Dispose);
         }
         GC.SuppressFinalize(this);
         if (failures.Count > 0)

@@ -914,7 +914,7 @@
                         <StackPanel Spacing="6">
                           <CheckBox x:Name="ConvertTextures" Checked="ImageConversion_Changed" Unchecked="ImageConversion_Changed" IsChecked="False" live:RuntimeLocalization.Uid="AssetExtract_ConvertTextures"/>
                           <ComboBox x:Name="TextureOutput" SelectedIndex="0" HorizontalAlignment="Stretch" IsEnabled="{Binding IsChecked, ElementName=ConvertTextures}" live:RuntimeLocalization.Uid="AssetExtract_TextureOutput">
-                            <ComboBoxItem Content="DDS"/>
+                            <ComboBoxItem live:RuntimeLocalization.Uid="AssetBrowserTab_DDS"/>
                             <ComboBoxItem live:RuntimeLocalization.Uid="AssetExtract_PNGhighestmiponly"/>
                           </ComboBox>
                           <CheckBox x:Name="SaveAtlas" IsEnabled="{Binding IsChecked, ElementName=ConvertTextures}" IsChecked="False" live:RuntimeLocalization.Uid="AssetExtract_SaveAtlas"/>
@@ -925,8 +925,8 @@
                         <StackPanel Spacing="6">
                           <CheckBox x:Name="ConvertBitmaps" IsChecked="False" live:RuntimeLocalization.Uid="AssetExtract_ConvertBitmaps"/>
                           <ComboBox x:Name="BitmapOutput" SelectedIndex="0" HorizontalAlignment="Stretch" IsEnabled="{Binding IsChecked, ElementName=ConvertBitmaps}" live:RuntimeLocalization.Uid="AssetExtract_BitmapOutput">
-                            <ComboBoxItem Content="PNG"/>
-                            <ComboBoxItem Content="DDS"/>
+                            <ComboBoxItem live:RuntimeLocalization.Uid="AssetBrowserTab_PNG"/>
+                            <ComboBoxItem live:RuntimeLocalization.Uid="AssetBrowserTab_DDS_2"/>
                           </ComboBox>
                           <ComboBox x:Name="BitmapFrames" SelectedIndex="0" HorizontalAlignment="Stretch" IsEnabled="{Binding IsChecked, ElementName=ConvertBitmaps}" live:RuntimeLocalization.Uid="AssetExtract_BitmapFrames">
                             <ComboBoxItem live:RuntimeLocalization.Uid="AssetExtract_Individualimages"/>
@@ -942,9 +942,9 @@
                         <StackPanel Spacing="6">
                           <CheckBox x:Name="ConvertAudio" IsChecked="False" live:RuntimeLocalization.Uid="AssetExtract_ConvertAudio"/>
                           <ComboBox x:Name="AudioOutput" SelectedIndex="0" HorizontalAlignment="Stretch" IsEnabled="{Binding IsChecked, ElementName=ConvertAudio}" live:RuntimeLocalization.Uid="AssetExtract_AudioOutput">
-                            <ComboBoxItem Content="WAV"/>
-                            <ComboBoxItem Content="MP3"/>
-                            <ComboBoxItem Content="FLAC"/>
+                            <ComboBoxItem live:RuntimeLocalization.Uid="AssetBrowserTab_WAV"/>
+                            <ComboBoxItem live:RuntimeLocalization.Uid="AssetBrowserTab_MP3"/>
+                            <ComboBoxItem live:RuntimeLocalization.Uid="AssetBrowserTab_FLAC"/>
                           </ComboBox>
                           <CheckBox x:Name="SequenceMidi" IsEnabled="{Binding IsChecked, ElementName=ConvertAudio}" IsChecked="False" live:RuntimeLocalization.Uid="AssetExtract_SequenceMidi"/>
                         </StackPanel>
@@ -953,7 +953,7 @@
                         <StackPanel Spacing="6">
                           <CheckBox x:Name="ConvertVideo" IsChecked="False" live:RuntimeLocalization.Uid="AssetExtract_ConvertVideo"/>
                           <ComboBox x:Name="VideoOutput" SelectedIndex="0" HorizontalAlignment="Stretch" IsEnabled="{Binding IsChecked, ElementName=ConvertVideo}" live:RuntimeLocalization.Uid="AssetExtract_VideoOutput">
-                            <ComboBoxItem Content="MP4"/>
+                            <ComboBoxItem live:RuntimeLocalization.Uid="AssetBrowserTab_MP4"/>
                           </ComboBox>
                           <CheckBox x:Name="FlicGif" IsEnabled="{Binding IsChecked, ElementName=ConvertVideo}" IsChecked="False" live:RuntimeLocalization.Uid="AssetExtract_FlicGif"/>
                           <StackPanel x:Name="ClipRange" Spacing="2" Visibility="Collapsed">
@@ -980,8 +980,8 @@
                         <StackPanel Spacing="6">
                           <CheckBox x:Name="ConvertMeshes" Checked="MeshConversion_Changed" Unchecked="MeshConversion_Changed" IsChecked="False" live:RuntimeLocalization.Uid="AssetExtract_ConvertMeshes"/>
                           <ComboBox x:Name="MeshOutput" SelectedIndex="0" HorizontalAlignment="Stretch" IsEnabled="{Binding IsChecked, ElementName=ConvertMeshes}" live:RuntimeLocalization.Uid="AssetExtract_MeshOutput">
-                            <ComboBoxItem Content="glTF (.glb)"/>
-                            <ComboBoxItem Content="Blender (.blend)"/>
+                            <ComboBoxItem live:RuntimeLocalization.Uid="AssetBrowserTab_GlTFGlb"/>
+                            <ComboBoxItem live:RuntimeLocalization.Uid="AssetBrowserTab_BlenderBlend"/>
                           </ComboBox>
                           <CheckBox x:Name="PcMeshes" IsChecked="False" live:RuntimeLocalization.Uid="AssetExtract_PcMeshes"/>
                         </StackPanel>

@@ -32,11 +32,10 @@
             BorderBrush="{ThemeResource ControlStrokeColorDefaultBrush}"
             BorderThickness="1">
       <TextBlock x:Name="StatusText"
-                 Text="Preparing native Bethesda renderer…"
+                 l10n:RuntimeLocalization.Uid="BethesdaSceneViewerControl_StatusText"
                  TextAlignment="Center"
                  TextWrapping="Wrap"
-                 Foreground="{ThemeResource TextFillColorPrimaryBrush}"
-                 AutomationProperties.Name="Native viewer status" />
+                 Foreground="{ThemeResource TextFillColorPrimaryBrush}" />
     </Border>
 
     <Border x:Name="AnimationPanel"
