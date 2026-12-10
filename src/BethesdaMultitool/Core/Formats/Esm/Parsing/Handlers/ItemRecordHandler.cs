@@ -127,7 +127,7 @@ internal sealed class ItemRecordHandler(RecordParserContext context) : RecordHan
         };
     }
 
-    private static bool IsModernArmorAddonReference(BethesdaGame game, ReadOnlySpan<byte> data)
+    internal static bool IsModernArmorAddonReference(BethesdaGame game, ReadOnlySpan<byte> data)
     {
         // A real NIF path cannot fit in four bytes. Restrict the overload to formats whose generated
         // schemas define ARMO.MODL as an ARMA reference, keeping legacy TES4/Fallout MODL strings intact.
