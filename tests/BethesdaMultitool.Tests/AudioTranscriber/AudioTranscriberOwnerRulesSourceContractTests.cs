@@ -69,9 +69,7 @@ public sealed class AudioTranscriberOwnerRulesSourceContractTests
         Assert.Contains("ModelName,ModelSha256,ModelBytes", exports, StringComparison.Ordinal);
         Assert.DoesNotContain("ModelPath", exports, StringComparison.Ordinal);
         Assert.DoesNotContain("path: {", exports, StringComparison.Ordinal);
-        var textExport = SourceContract.Extract(exports, "public static async Task ExportTextAsync(", "
-    }
-");
+        var textExport = SourceContract.Extract(exports, "public static async Task ExportTextAsync(", "\n    }\n");
         Assert.DoesNotContain("project.DataDirectory", textExport, StringComparison.Ordinal);
     }
 
