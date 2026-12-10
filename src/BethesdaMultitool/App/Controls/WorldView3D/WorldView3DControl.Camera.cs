@@ -452,7 +452,7 @@ public sealed partial class WorldView3DControl
 
         if (!IsWastelandNvHeavyStressScene())
         {
-            return 0;
+            return data.DefaultWorldspaceIndex;
         }
 
         // Prefer the exact "WastelandNV" worldspace (FNV's full Mojave). The loose
