@@ -53,14 +53,16 @@ internal static class SaveReportCommand
         var esmOpt = new Option<string?>("--esm") { Description = CliText.Get("Cli_SaveReportCommand_CreateReportsCommand_esmOpt_Help") };
         var outputOpt = new Option<string?>("-o", "--output")
             { Description = CliText.Get("Cli_SaveReportCommand_CreateReportsCommand_outputOpt_Help") };
+        var gameOpt = new Option<string?>("--game") { Description = CliText.Get("Cli_SaveCommand_GameOpt_Help") };
         reportsCommand.Options.Add(esmOpt);
         reportsCommand.Options.Add(outputOpt);
+        reportsCommand.Options.Add(gameOpt);
         reportsCommand.SetAction((parseResult, _) =>
         {
             var input = parseResult.GetValue<string>(InputArgName)!;
             var esm = parseResult.GetValue(esmOpt);
             var output = parseResult.GetValue(outputOpt) ?? "./save_reports";
-            return Task.FromResult(ExecuteReports(input, esm, output));
+            return Task.FromResult(ExecuteReports(input, esm, output, parseResult.GetValue(gameOpt)));
         });
 
         return reportsCommand;
@@ -161,7 +163,7 @@ internal static class SaveReportCommand
         }
     }
 
-    private static int ExecuteReports(string path, string? esmPath, string outputDir)
+    private static int ExecuteReports(string path, string? esmPath, string outputDir, string? gameRoot = null)
     {
         if (!File.Exists(path) && !Directory.Exists(path))
         {
@@ -169,10 +171,16 @@ internal static class SaveReportCommand
             return 1;
         }
 
+        if (gameRoot is not null && !File.Exists(gameRoot) && !Directory.Exists(gameRoot))
+        {
+            AnsiConsole.MarkupLine("[red]" + Markup.Escape(CliText.Format("Cli_SaveClassic_GameNotFound", gameRoot)) + "[/]");
+            return 1;
+        }
+
         try
         {
             AnsiConsole.MarkupLine("[bold green]Generating save reports...[/]");
-            if (ClassicSaveDetails.TryRead(path) is { } classic)
+            if (ClassicSaveDetails.TryRead(path, gameRoot) is { } classic)
             {
                 return WriteReports(ClassicSaveReport.Generate(classic), outputDir, classic.SourcePath);
             }
@@ -232,11 +240,12 @@ internal static class SaveReportCommand
     {
         // A content-recognized input may itself be named save_fields.csv. Check every destination
         // before writing anything. Comparing equal-size files also covers symlinks and hard links.
+        // A source that is a folder (a J2ME numbered record folder) cannot be overwritten by a report.
         var source = new FileInfo(sourcePath);
         foreach (var name in reports.Keys)
         {
             var target = new FileInfo(Path.Combine(outputDir, name));
-            if (!target.Exists || target.Length != source.Length)
+            if (!source.Exists || !target.Exists || target.Length != source.Length)
             {
                 continue;
             }

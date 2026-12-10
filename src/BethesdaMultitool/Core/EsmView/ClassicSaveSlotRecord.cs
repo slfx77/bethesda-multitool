@@ -29,6 +29,12 @@ internal sealed record ClassicSaveSlotRecord(BethesdaGame Game, string SavePath)
     /// </summary>
     public string? FullName { get; init; }
 
+    /// <summary>
+    ///     The install the row was listed from. A J2ME game's saves read the game's own names from it. It takes no part
+    ///     in <see cref="MatchesSelection" />.
+    /// </summary>
+    public string? InstallRoot { get; init; }
+
     /// <summary>Tree filtering can create a new row for the same game and physical save.</summary>
     internal bool MatchesSelection(ClassicSaveSlotRecord? selected) =>
         selected is not null && selected.Game == Game && string.Equals(SavePath, selected.SavePath,
@@ -36,12 +42,22 @@ internal sealed record ClassicSaveSlotRecord(BethesdaGame Game, string SavePath)
 
     internal static List<ClassicSaveSlotRecord> Find(BethesdaGame game, string installRoot)
     {
+        // Only a J2ME game is installed as one file (its JAR); its saves sit under the JAR's folder.
+        var isTravels = game is BethesdaGame.Stormhold or BethesdaGame.Dawnstar;
+        if (File.Exists(installRoot) && !isTravels)
+        {
+            return [];
+        }
+
+        var relativeTo = isTravels && File.Exists(installRoot)
+            ? Path.GetDirectoryName(Path.GetFullPath(installRoot))!
+            : installRoot;
         var paths = new Dictionary<string, string>(StringComparer.OrdinalIgnoreCase);
         try
         {
             foreach (var path in ClassicSaveDetails.EnumeratePaths(game, installRoot))
             {
-                var relative = Path.GetRelativePath(installRoot, path).Replace('\\', '/');
+                var relative = Path.GetRelativePath(relativeTo, path).Replace('\\', '/');
                 paths.TryAdd(relative, path);
             }
         }
@@ -57,13 +73,14 @@ internal sealed record ClassicSaveSlotRecord(BethesdaGame Game, string SavePath)
             {
                 FormId = ids.Ids[entry.Key],
                 FullName = entry.Key,
-                EditorId = entry.Key
+                EditorId = entry.Key,
+                InstallRoot = installRoot
             }).ToList();
     }
 
     internal List<EsmPropertyEntry>? ReadRows(Func<string, string> localize)
     {
-        var details = ClassicSaveDetails.TryRead(SavePath);
+        var details = ClassicSaveDetails.TryRead(SavePath, InstallRoot);
         return details is not null && details.Game == Game ? ToRows(details.Fields, localize) : null;
     }
 

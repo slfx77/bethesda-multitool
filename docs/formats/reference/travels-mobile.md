@@ -944,6 +944,38 @@ workflow. No file holds a map: the entry's bytes are its generated cells (`bmt.t
   (Measured by the opt-in TravelsRecordSourceRetailTests.TheLargestWeaponAndArmorPowerByteIsMeasured on both builds: 51
   such items each, the largest stored byte 51), so no weapon or armor value shows negative.
 
+## Stormhold saved games
+
+Stormhold writes each save as one MIDP record store with 111 big-endian records.
+Record 1 contains the character, inventory, spells and location. Records 2 through
+37 contain the monster tables for maps 2 through 37, records 38 through 73
+contain the chest tables, records 74 through 110 contain the dropped-item lists
+for maps 1 through 37, and record 111 contains the camp state. The character name
+uses Java's length-prefixed modified UTF-8. Its encoded length determines the
+offsets of the fields that follow. The dungeon layouts are generated again on
+load. The save stores the objects and their state.
+
+`save decode <store>` prints the decoded fields. `save report <store> -o <folder>`
+writes the same fields as text and CSV. FreeJ2ME-Plus stores the JSON index
+(`<base>.rms`) and a file for each record (`<base>.<id>`) under
+`save/rms/<suite>/`. Pass the index, one of its record files with the other files
+alongside it, or the suite folder. The commands also accept a folder whose files
+are named `1` through `111`. Use `--game <JAR or folder>` to name the install whose
+tables supply readable item, monster and location names. When the reader finds
+the JAR alongside the emulator's save tree, it uses those tables automatically.
+Without the game tables, it shows the stored IDs.
+
+In Explore, open the Stormhold JAR or install folder and go to **Data > Records >
+Game Data > Saved games**. The browser looks under `save/rms/<suite>/` next to the
+JAR or inside the install folder. FreeJ2ME-Plus names the suite after the first
+entry in `MIDlet-1` from the manifest.
+
+The reader requires all 111 records for a complete save. It recognizes Dawnstar
+from its shorter last record and reports that its save fields are unsupported.
+In the FreeJ2ME-Plus 1.52 runs used to obtain the Stormhold sample, the game's
+cleanup deleted each freshly written store. The decoder was checked with a copy
+of a store taken before that cleanup.
+
 ## Oblivion mobile: classic map info and classic map export
 
 - **`classic map export <JAR|folder> --world-entry oblivion-mobile/level/STEM -o <dir>`** (`8ceb7e939`) writes what the

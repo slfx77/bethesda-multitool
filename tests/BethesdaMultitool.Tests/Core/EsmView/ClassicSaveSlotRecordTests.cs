@@ -64,6 +64,31 @@ public sealed class ClassicSaveSlotRecordTests
     }
 
     [Fact]
+    public void AFileRootListsNoSavesForAGameInstalledAsAFolder()
+    {
+        // Only a J2ME game is installed as one file (its JAR). For any other game a file is not an install, so a
+        // slot folder beside it is not listed; the folder root, the control, lists it.
+        var install = Directory.CreateTempSubdirectory();
+        try
+        {
+            var bytes = new byte[0x756B];
+            "FALLOUT SAVE FILE\0"u8.CopyTo(bytes);
+            BinaryPrimitives.WriteUInt32BigEndian(bytes.AsSpan(0x18), 0x00010002);
+            var slot = Directory.CreateDirectory(Path.Combine(install.FullName, "DATA", "SAVEGAME", "SLOT01")).FullName;
+            File.WriteAllBytes(Path.Combine(slot, "SAVE.DAT"), bytes);
+            var executable = Path.Combine(install.FullName, "FALLOUT2.EXE");
+            File.WriteAllBytes(executable, [0x4D, 0x5A]);
+
+            Assert.Single(ClassicSaveSlotRecord.Find(BethesdaGame.Fallout2, install.FullName));
+            Assert.Empty(ClassicSaveSlotRecord.Find(BethesdaGame.Fallout2, executable));
+        }
+        finally
+        {
+            install.Delete(recursive: true);
+        }
+    }
+
+    [Fact]
     public void LongSectionsRemainCollapsedAndKeepAllValuesIncludingRepeatedNames()
     {
         var fields = Enumerable.Range(0, 1_205)

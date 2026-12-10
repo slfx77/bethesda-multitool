@@ -21,16 +21,18 @@ internal static class SaveDecodeCommand
         var decodeCommand = new Command("decode",
             CliText.Get("Cli_SaveDecodeCommand_CreateDecodeCommand_decodeCommand_Help"));
         decodeCommand.Arguments.Add(new Argument<string>(InputArgName) { Description = CliText.Get("Cli_SaveDecodeCommand_CreateDecodeCommand_Description_Help") });
+        var gameOpt = new Option<string?>("--game") { Description = CliText.Get("Cli_SaveCommand_GameOpt_Help") };
+        decodeCommand.Options.Add(gameOpt);
         decodeCommand.SetAction((parseResult, _) =>
         {
             var input = parseResult.GetValue<string>(InputArgName)!;
-            return Task.FromResult(ExecuteDecodeStats(input));
+            return Task.FromResult(ExecuteDecodeStats(input, parseResult.GetValue(gameOpt)));
         });
 
         return decodeCommand;
     }
 
-    private static int ExecuteDecodeStats(string path)
+    private static int ExecuteDecodeStats(string path, string? gameRoot = null)
     {
         if (!File.Exists(path) && !Directory.Exists(path))
         {
@@ -38,9 +40,15 @@ internal static class SaveDecodeCommand
             return 1;
         }
 
+        if (gameRoot is not null && !File.Exists(gameRoot) && !Directory.Exists(gameRoot))
+        {
+            AnsiConsole.MarkupLine("[red]" + Markup.Escape(CliText.Format("Cli_SaveClassic_GameNotFound", gameRoot)) + "[/]");
+            return 1;
+        }
+
         try
         {
-            if (ClassicSaveDetails.TryRead(path) is { } classic)
+            if (ClassicSaveDetails.TryRead(path, gameRoot) is { } classic)
             {
                 AnsiConsole.Write(new Text(ClassicSaveReport.Summary(classic, CliText.Get)));
                 return 0;
