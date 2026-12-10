@@ -654,7 +654,7 @@ public sealed class DetailCardTests
             var world = WorldOf(game);
             var settings = ViewerDetailPresets.Settings(preset);
 
-            Assert.Equal(new DetailRowAmount(drawCells, drawUnits),
+            Assert.Equal(new DetailRowAmount(drawCells, drawUnits, ApproximateCells: drawUnits.HasValue),
                 DetailCard.Amount(DetailCard.DrawDistance(settings, world), world));
             var lodAmount = DetailCard.Amount(DetailCard.LodDistance(settings, world), world);
             if (preset == DetailPreset.Quality)
@@ -666,6 +666,11 @@ public sealed class DetailCardTests
                 Assert.Equal(new DetailRowAmount(16f, null), lodAmount);
             }
         }
+
+        var exactWorld = new DetailWorld(BethesdaGame.FalloutNewVegas, 62_500f, 800_000f);
+        var faithful = ViewerDetailPresets.Settings(DetailPreset.Faithful);
+        Assert.Equal(new DetailRowAmount(2f, 125_000f),
+            DetailCard.Amount(DetailCard.DrawDistance(faithful, exactWorld), exactWorld));
     }
 
     /// <summary>

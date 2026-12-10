@@ -30,7 +30,8 @@ internal enum GameValueLabel
 /// <param name="Units">The value in game units.</param>
 /// <param name="Label">Where the value comes from.</param>
 /// <param name="Source">The file, the section and the key the value was taken from.</param>
-internal sealed record GameDetailValue(float Units, GameValueLabel Label, string Source);
+/// <param name="IsCellCount">Whether the source stores a cell count instead of game units.</param>
+internal sealed record GameDetailValue(float Units, GameValueLabel Label, string Source, bool IsCellCount = false);
 
 /// <summary>
 ///     The games' own values of the View rows (design PERF-P3A 5.2; the numbers are the preset files measured by
@@ -77,7 +78,8 @@ internal static class GameDetailValues
 
     // 25 is the file's; reading it as a radius in cells of 4096 units is ours (25 x 4096 = 102400).
     private static readonly GameDetailValue OblivionValue = new(102_400f, GameValueLabel.Inferred,
-        "Oblivion_default.ini [General] uGridDistantCount = 25, read as a radius in cells of 4096 units");
+        "Oblivion_default.ini [General] uGridDistantCount = 25, read as a radius in cells of 4096 units",
+        IsCellCount: true);
 
     /// <summary>
     ///     The game's draw distance in its Low (<see cref="DetailValueKind.GameLow" />) or best
