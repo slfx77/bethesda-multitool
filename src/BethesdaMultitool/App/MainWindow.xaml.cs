@@ -210,6 +210,7 @@ public sealed partial class MainWindow : Window
             // default 3 GB) + aggressive trims under real GC pressure. No-op when
             // FALLOUT_MEMORY_DISABLE=1.
             BethesdaMultitool.Core.Diagnostics.MemoryBudgetCoordinator.Instance.Start();
+            BethesdaViewerGraphicsWarmup.Start();
 
             // Set minimum window size
             var appWindow = AppWindow;
@@ -307,6 +308,9 @@ public sealed partial class MainWindow : Window
     private async Task DisposeWindowOwnersAsync()
     {
         List<Exception> failures = [];
+        // Started first (its synchronous part releases an unused device before any other owner can fail), awaited
+        // last, so its bounded wait overlaps the other owners' teardown.
+        var warmRetire = BethesdaViewerGraphicsWarmup.RetireAsync();
         try { await SettingsTabContent.DisposeAsync(); }
         catch (Exception exception) { failures.Add(exception); }
         try { await ExploreTabContent.DisposeAsync(); }
@@ -344,6 +348,7 @@ public sealed partial class MainWindow : Window
         catch (Exception exception) { failures.Add(exception); }
         try { Localization.Dispose(); }
         catch (Exception exception) { failures.Add(exception); }
+        await warmRetire;
         foreach (var exception in failures)
         {
             Logger.Instance.Warn("[MainWindow] Teardown failed: {0}", exception);

@@ -88,14 +88,24 @@ internal sealed class BethesdaSceneViewerGraphicsContext12 : IDisposable
     ///     Acquires the process-wide native-viewer graphics stack. Creation and every heap mutation
     ///     occur on the calling WinUI thread; the returned lease keeps the stack alive across tab
     ///     unload/reload while panel-bound swap chains remain per-control.
+    ///     The first call adopts the device <see cref="BethesdaViewerGraphicsWarmup" /> made at app start, when there
+    ///     is one; the context's children are still built here, on the calling thread.
     /// </summary>
     internal static BethesdaSceneViewerGraphicsLease12? TryAcquire(out string? error)
     {
+        // Claimed before SharedGate, so the warm-up's short non-pumping wait never holds the gate. The first call
+        // ends the warm-up whatever it holds; later calls, and processes that never start it, get null at once.
+        var warmed = BethesdaViewerGraphicsWarmup.TakeDevice();
         lock (SharedGate)
         {
             try
             {
-                _shared ??= Create();
+                if (_shared is null)
+                {
+                    var adopted = warmed;
+                    warmed = null;
+                    _shared = adopted is null ? Create() : CreateOnAdoptedDevice(adopted);
+                }
                 _sharedLeaseCount++;
                 error = null;
                 return new BethesdaSceneViewerGraphicsLease12(_shared);
@@ -105,6 +115,15 @@ internal sealed class BethesdaSceneViewerGraphicsContext12 : IDisposable
                 Log.Error("BethesdaSceneViewer: shared D3D12 initialization failed: {0}", ex);
                 error = ex.Message;
                 return null;
+            }
+            finally
+            {
+                // Another acquisition published the context first. One viewer device per process: release this one.
+                if (warmed is not null)
+                {
+                    BethesdaViewerGraphicsWarmup.Release(
+                        warmed, "another acquisition created the shared context first");
+                }
             }
         }
     }
@@ -289,7 +308,45 @@ internal sealed class BethesdaSceneViewerGraphicsContext12 : IDisposable
 
     private static BethesdaSceneViewerGraphicsContext12 Create()
     {
-        GpuDevice12? gpu = null;
+        var gpu = CreateSharedDevice()
+                  ?? throw new InvalidOperationException(
+                      "No Direct3D 12 device could be created (feature level 12_0 or WARP required).");
+        return Create(gpu);
+    }
+
+    /// <summary>
+    ///     Creates the device every viewer context is made on, with the debug layer and adapter policy this context
+    ///     has always used. The app-start warm-up calls this same method, so an adopted device equals an on-demand one.
+    /// </summary>
+    /// <returns>The device, or null when no Direct3D 12 device (hardware feature level 12_0, or WARP) exists.</returns>
+    internal static GpuDevice12? CreateSharedDevice()
+    {
+        var debugLayer = EnvironmentVariables.IsEnabled(EnvironmentVariables.Viewer.D3D12Debug);
+        return GpuDevice12.Create(debugLayer, GpuAdapterPolicy.PreferHardwareThenWarp);
+    }
+
+    /// <summary>Builds the shared context on the app-start device, or on demand as before when that fails.</summary>
+    /// <param name="adopted">
+    ///     The warm-up's device, now owned here; <see cref="Create(GpuDevice12)" /> releases it on failure.
+    /// </param>
+    private static BethesdaSceneViewerGraphicsContext12 CreateOnAdoptedDevice(GpuDevice12 adopted)
+    {
+        try
+        {
+            return Create(adopted);
+        }
+        catch (Exception exception)
+        {
+            Log.Warn("BethesdaSceneViewer: the app-start device could not be adopted ({0}); creating it on demand.",
+                exception.Message);
+            return Create();
+        }
+    }
+
+    /// <summary>Builds the context's children over a device it now owns, on the calling thread they bind to.</summary>
+    /// <param name="gpu">A device from <see cref="CreateSharedDevice" />; released here if construction fails.</param>
+    private static BethesdaSceneViewerGraphicsContext12 Create(GpuDevice12 gpu)
+    {
         GpuCommandRecorder12? recorder = null;
         GpuRingBuffer12? ringBuffer = null;
         GpuDescriptorHeapAllocator12? descriptorHeap = null;
@@ -298,10 +355,6 @@ internal sealed class BethesdaSceneViewerGraphicsContext12 : IDisposable
 
         try
         {
-            var debugLayer = EnvironmentVariables.IsEnabled(EnvironmentVariables.Viewer.D3D12Debug);
-            gpu = GpuDevice12.Create(debugLayer, GpuAdapterPolicy.PreferHardwareThenWarp)
-                  ?? throw new InvalidOperationException(
-                      "No Direct3D 12 device could be created (feature level 12_0 or WARP required).");
             recorder = new GpuCommandRecorder12(gpu);
             ringBuffer = new GpuRingBuffer12(gpu, GpuCommandRecorder12.FramesInFlight, RingBytesPerFrame);
             descriptorHeap = new GpuDescriptorHeapAllocator12(
@@ -330,7 +383,7 @@ internal sealed class BethesdaSceneViewerGraphicsContext12 : IDisposable
             descriptorHeap?.Dispose();
             ringBuffer?.Dispose();
             recorder?.Dispose();
-            gpu?.Dispose();
+            gpu.Dispose();
             throw;
         }
     }

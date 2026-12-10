@@ -55,6 +55,9 @@
     <!-- The actor capture owner has no UI or GPU dependencies; test its actual thread/drain lifecycle. -->
     <Compile Include="..\..\src\BethesdaMultitool\App\NativeCaptureWorker.cs"
              Link="App\NativeCaptureWorker.cs" />
+    <!-- The viewer warm-up's hand-over slot holds no GPU or UI API; test its one-owner transitions headlessly. -->
+    <Compile Include="..\..\src\BethesdaMultitool\App\Controls\BethesdaSceneViewer\BethesdaViewerWarmupSlot.cs"
+             Link="App\BethesdaViewerWarmupSlot.cs" />
   </ItemGroup>
 
   <!-- The profiler is a WinUI executable and cannot be referenced from this platform-neutral test
