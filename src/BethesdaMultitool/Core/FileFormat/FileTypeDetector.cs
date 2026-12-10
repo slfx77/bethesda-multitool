@@ -1,4 +1,5 @@
 using BethesdaMultitool.Core.Analysis;
+using BethesdaMultitool.Core.Formats.SaveGame;
 using BethesdaMultitool.Core.Games;
 
 namespace BethesdaMultitool.Core.FileFormat;
@@ -44,6 +45,12 @@ public static class FileTypeDetector
                  filePath.EndsWith(".fos", StringComparison.OrdinalIgnoreCase)))
             {
                 return AnalysisFileType.SaveFile;
+            }
+
+            if (result == AnalysisFileType.Unknown &&
+                ClassicTravelsSaveFields.TryDescribeFreeJ2meSaveFile(filePath) is not null)
+            {
+                return AnalysisFileType.ClassicGameData;
             }
 
             // A J2ME JAR (TES Travels) IS a classic install: one PKZIP whose entry names carry a

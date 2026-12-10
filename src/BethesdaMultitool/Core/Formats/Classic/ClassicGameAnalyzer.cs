@@ -1,6 +1,8 @@
 using BethesdaMultitool.Core.Analysis;
 using BethesdaMultitool.Core.FileFormat;
 using BethesdaMultitool.Core.Formats.Esm.Models;
+using BethesdaMultitool.Core.Formats.SaveGame;
+using BethesdaMultitool.Core.Formats.Travels.Saves;
 using BethesdaMultitool.Core.Games;
 using BethesdaMultitool.Core.Utils;
 using BethesdaMultitool.Core.Vfs;
@@ -42,6 +44,13 @@ internal static class ClassicGameAnalyzer
     public static Task<UnifiedAnalysisResult> LoadAsync(string filePath, CancellationToken cancellationToken = default)
     {
         cancellationToken.ThrowIfCancellationRequested();
+
+        if (ClassicTravelsSaveFields.TryDescribeFreeJ2meSaveFile(filePath) is { } store)
+        {
+            var save = TravelsSaveGame.Parse(J2meRecordStoreFiles.Load(store));
+            cancellationToken.ThrowIfCancellationRequested();
+            return Task.FromResult(CreateResult(store.PrimaryPath, filePath, new RecordCollection { Game = save.Game }));
+        }
 
         (GameProfile Profile, string Root)? located;
         string? discRefusal = null;
@@ -152,24 +161,19 @@ internal static class ClassicGameAnalyzer
             }
         }
 
-        var rawResult = new AnalysisResult
-        {
-            // The source is either an install DIRECTORY (nothing to size or map) or the single
-            // JAR that IS a J2ME install. Downstream display and session code reads FilePath, so
-            // stamp the resolved root here rather than leaving it at its empty default.
-            FilePath = root,
-            FileSize = AnalysisSourcePath.SizeOf(filePath)
-        };
+        return Task.FromResult(CreateResult(root, filePath, records));
+    }
 
-        var result = new UnifiedAnalysisResult
+    private static UnifiedAnalysisResult CreateResult(string source, string filePath, RecordCollection records)
+    {
+        return new UnifiedAnalysisResult
         {
-            FileType = AnalysisFileType.ClassicGameData,
             Records = records,
             Resolver = records.CreateResolver(),
-            RawResult = rawResult,
-            FilePath = root
+            FileType = AnalysisFileType.ClassicGameData,
+            FilePath = source,
+            RawResult = new AnalysisResult { FilePath = source, FileSize = AnalysisSourcePath.SizeOf(filePath) }
         };
-        return Task.FromResult(result);
     }
 
     /// <summary>
