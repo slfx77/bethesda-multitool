@@ -66,7 +66,7 @@
             </Grid.KeyboardAccelerators>
             <Grid.ColumnDefinitions>
               <ColumnDefinition x:Name="TreeColumn" Width="280" MinWidth="180" />
-              <ColumnDefinition Width="8" />
+              <ColumnDefinition x:Name="TreeGapColumn" Width="8" />
               <ColumnDefinition x:Name="GalleryColumn" Width="*" MinWidth="240" />
               <ColumnDefinition Width="8" />
               <ColumnDefinition x:Name="PreviewColumn" Width="420" MinWidth="320" />
@@ -80,7 +80,7 @@
             <!--  Column 0: the asset tree, inside a Shared collapsible panel that supplies the card.  -->
             <layout:CollapsiblePanel x:Name="TreePanel" Grid.Row="0" Grid.Column="0">
               <layout:CollapsiblePanel.PanelContent>
-                <Grid>
+                <Grid x:Name="AssetTreeContent">
                   <Grid.RowDefinitions>
                     <RowDefinition Height="*" />
                     <RowDefinition Height="Auto" />
@@ -176,10 +176,17 @@
                 </Grid.RowDefinitions>
                 <Grid ColumnSpacing="8">
                   <Grid.ColumnDefinitions>
+                    <ColumnDefinition Width="Auto" />
                     <ColumnDefinition Width="*" />
                     <ColumnDefinition Width="Auto" />
                   </Grid.ColumnDefinitions>
-                  <browsing:BrowserFilterToolbar x:Name="AssetGalleryFilter" Grid.Row="0"
+                  <Button x:Name="FileTreeToggle" VerticalAlignment="Bottom" Height="32"
+                          MinWidth="0" Padding="8,0" Click="FileTreeToggle_Click"
+                          live:RuntimeLocalization.Uid="AssetGallery_ToggleTree"
+                          AutomationProperties.AutomationId="Assets.Tree.Toggle">
+                    <FontIcon Glyph="&#xE8B7;" FontSize="16" />
+                  </Button>
+                  <browsing:BrowserFilterToolbar x:Name="AssetGalleryFilter" Grid.Column="1"
                       AutomationProperties.AutomationId="Assets.Images.Filter">
                     <browsing:BrowserFilterToolbar.Filters>
                       <StackPanel Spacing="8" MinWidth="208" MaxWidth="400">
@@ -202,7 +209,7 @@
                       </StackPanel>
                     </browsing:BrowserFilterToolbar.Filters>
                   </browsing:BrowserFilterToolbar>
-                  <DropDownButton Grid.Column="1" VerticalAlignment="Bottom" Height="32" MinHeight="0" MinWidth="0" Padding="8,0"
+                  <DropDownButton Grid.Column="2" VerticalAlignment="Bottom" Height="32" MinHeight="0" MinWidth="0" Padding="8,0"
                                   live:RuntimeLocalization.Uid="AssetGallery_Sort"
                                   AutomationProperties.AutomationId="Assets.Gallery.Sort">
                     <FontIcon Glyph="&#xE8CB;" FontSize="16" />
