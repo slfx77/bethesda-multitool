@@ -26,6 +26,8 @@ namespace BethesdaMultitool;
 /// </summary>
 public sealed partial class SingleFileTab
 {
+    private DialogueLinesView? _dialogueLines;
+
     #region Dialogue Reset
 
     private void ResetDialogueViewer()
@@ -1283,6 +1285,7 @@ public sealed partial class SingleFileTab
         var generation = ++_dialoguePlanGeneration;
         _dialogueProvenance?.Cancel();
         _dialogueAnswer = null;
+        _dialogueLines?.Clear();
 
         // The selection to restore is the step's, captured before the list lets go of its rows (M1).
         var selectedInfo = _selectedResponseNode?.Info.FormId;
@@ -1472,6 +1475,7 @@ public sealed partial class SingleFileTab
         RebuildDialogueFooter();
         ShowDialogueChoices();
         ShowClassicSpeaker();
+        RefreshDialogueLines();
 
         if (target is null && !focusList)
         {
@@ -2230,7 +2234,7 @@ public sealed partial class SingleFileTab
     /// </summary>
     private void ShowDialogueChoices()
     {
-        ChoicesView.Show(_currentDialogueTopic is null
+        ChoicesView.Show(_currentDialogueTopic is null || ReferenceEquals(DialogueReadMode.SelectedItem, DialogueReadLines)
             ? DialogueChoiceList.Empty
             : DialogueChoices.For(_dialogueChain, _selectedResponseNode,
                 new DialogueChoiceInputs(DialogueGame, _dialogueShowEditorIds, DialogueStrings)));
@@ -2675,6 +2679,7 @@ public sealed partial class SingleFileTab
         ApplyAnswer(null);
         DialogueConversationList.ItemsSource = null;
         _dialoguePlanRows = [];
+        _dialogueLines?.Clear();
         ClearClassicSpeaker();
         ResetDialogueFooter();
         _dialogueChoicesView?.Clear();
@@ -2690,13 +2695,60 @@ public sealed partial class SingleFileTab
     private void SetDialoguePaneState(PaneContent state)
     {
         var content = state == PaneContent.Content;
+        var showsLines = content && ReferenceEquals(DialogueReadMode.SelectedItem, DialogueReadLines);
         DialogueHeaderPanel.Visibility = content ? Visibility.Visible : Visibility.Collapsed;
-        DialogueConversationList.Visibility = content ? Visibility.Visible : Visibility.Collapsed;
+        DialogueConversationList.Visibility = content && !showsLines ? Visibility.Visible : Visibility.Collapsed;
+        DialogueLinesHost.Visibility = showsLines ? Visibility.Visible : Visibility.Collapsed;
         DialogueEmptyText.Visibility = content ? Visibility.Collapsed : Visibility.Visible;
         if (!content)
         {
             RuntimeLocalization.SetText(DialogueEmptyText, "Empty_SelectDialogueTopic");
             AnnounceLiveChange(DialogueEmptyText);
+        }
+    }
+
+    private void DialogueReadMode_SelectionChanged(SelectorBar sender, SelectorBarSelectionChangedEventArgs args)
+    {
+        if (DialogueLinesHost is null || _currentDialogueTopic is null) return;
+        SetDialoguePaneState(PaneContent.Content);
+        ShowDialogueChoices();
+        if (!ReferenceEquals(sender.SelectedItem, DialogueReadLines))
+        {
+            _dialogueLines?.Clear();
+            PreviewDialogueSelection(_selectedResponseNode?.Info);
+            return;
+        }
+
+        RefreshDialogueLines();
+    }
+
+    private async void RefreshDialogueLines()
+    {
+        if (!ReferenceEquals(DialogueReadMode.SelectedItem, DialogueReadLines) || _currentDialogueTopic is not { } topic ||
+            _dialoguePlanRows.Count == 0 || _dialoguePlanRows.Count != _dialogueChain.Count || MainWindow.Instance is not { } window)
+        {
+            return;
+        }
+
+        var generation = _dialoguePlanGeneration;
+        var shared = _dialogueSharedLines;
+        var answer = _dialogueAnswer;
+        try
+        {
+            _dialogueLines ??= new DialogueLinesView();
+            if (!ReferenceEquals(DialogueLinesHost.Content, _dialogueLines.View)) DialogueLinesHost.Content = _dialogueLines.View;
+            await _dialogueLines.ShowAsync(TopicTitle(topic), _dialoguePlanRows, _dialogueChain, window.Localization,
+                DialogueStrings, (row, node) =>
+                {
+                    PreviewDialogueSelection(node.Info);
+                    return RowDetailsContent(row, node, shared, answer);
+                });
+        }
+        catch (Exception failure)
+        {
+            if (generation != _dialoguePlanGeneration || !ReferenceEquals(DialogueReadMode.SelectedItem, DialogueReadLines)) return;
+            ShowDialogueError(DialogueStrings.Format("Dialogue_NavigationFailed", TopicTitle(topic), failure.Message));
+            DialogueReadMode.SelectedItem = DialogueReadPlay;
         }
     }
 
