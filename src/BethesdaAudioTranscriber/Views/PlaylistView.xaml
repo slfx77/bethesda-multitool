@@ -38,6 +38,7 @@
           <ColumnDefinition Width="Auto" />
           <ColumnDefinition Width="Auto" />
           <ColumnDefinition Width="Auto" />
+          <ColumnDefinition Width="Auto" />
         </Grid.ColumnDefinitions>
 
         <AutoSuggestBox
@@ -88,9 +89,23 @@
           </StackPanel>
         </Button>
 
+        <!-- The app never downloads a model: the person puts ggml-base.en.bin in the models
+             folder or chooses a model file here, and the choice is kept across runs. -->
+        <Button
+          x:Name="ChooseModelButton"
+          Grid.Column="4"
+          Click="ChooseModelFile_Click"
+          AutomationProperties.Name="Choose Whisper model file"
+          ToolTipService.ToolTip="Choose the Whisper model file (.bin) to transcribe with">
+          <StackPanel Orientation="Horizontal" Spacing="6">
+            <FontIcon Glyph="&#xE8E5;" FontSize="14" />
+            <TextBlock Text="Choose model file" />
+          </StackPanel>
+        </Button>
+
         <TextBlock
           x:Name="CountText"
-          Grid.Column="4"
+          Grid.Column="5"
           VerticalAlignment="Center"
           FontSize="12"
           Foreground="{ThemeResource TextFillColorSecondaryBrush}" />
@@ -140,6 +155,21 @@
           Width="160"
           SelectionChanged="Filter_Changed" />
       </StackPanel>
+
+      <!-- Open while the Whisper model could not be loaded: the reason, and the way on. -->
+      <InfoBar
+        x:Name="WhisperModelBar"
+        IsOpen="False"
+        Severity="Error"
+        Title="Whisper model not loaded"
+        AutomationProperties.Name="Whisper model not loaded">
+        <InfoBar.ActionButton>
+          <Button
+            Content="Choose model file"
+            Click="ChooseModelFile_Click"
+            AutomationProperties.Name="Choose Whisper model file" />
+        </InfoBar.ActionButton>
+      </InfoBar>
     </StackPanel>
 
     <!-- Row 1: List with column headers (left column) -->
