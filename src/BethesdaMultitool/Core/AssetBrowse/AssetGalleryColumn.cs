@@ -19,6 +19,12 @@ internal enum AssetGalleryColumn
     /// <summary>The kind caption the gallery tile shows, such as Texture or Sprite.</summary>
     Type,
 
+    /// <summary>
+    ///     A NIF model's console or PC form, or a DDX texture's kind, read from the file's first bytes by the header census
+    ///     (<see cref="AssetConsoleFormatCensus" />).
+    /// </summary>
+    Format,
+
     /// <summary>The size the source reports: on disk for a loose file, the stored size for an archive entry.</summary>
     Size,
 

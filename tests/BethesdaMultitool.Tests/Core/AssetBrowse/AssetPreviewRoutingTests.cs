@@ -1,6 +1,7 @@
 using BethesdaMultitool.Core.AssetBrowse;
 using BethesdaMultitool.Core.Formats.Arena;
 using BethesdaMultitool.Core.Formats.Arena.Generation;
+using BethesdaMultitool.Core.Formats.Bsa;
 using BethesdaMultitool.Core.Games;
 using BethesdaMultitool.Core.Vfs;
 using BethesdaMultitool.Tests.Helpers;
@@ -594,6 +595,85 @@ public sealed class AssetPreviewRoutingTests
         Assert.Equal(0, daggerfall.FileSystem.ReadCount + fallout.FileSystem.ReadCount);
     }
 
+    /// <summary>
+    ///     A compiled Papyrus script (<c>.pex</c>, in any case) is its source text in any source, decided by its name with
+    ///     no read; a Papyrus source file (<c>.psc</c>) and a backup whose name only holds <c>.pex</c> keep their routes, and
+    ///     a folder named like a script is no candidate. Rivals: matching the extension by its start, reading the file to
+    ///     decide, or a folder taken for a file.
+    /// </summary>
+    [Fact]
+    public async Task CompiledPapyrusScriptsRoutePapyrusByNameAlone()
+    {
+        await using var mounted = await MountAsync(null, "scripts\\qf_x.pex", "scripts\\UPPER.PEX",
+            "scripts\\source\\qf_x.psc", "scripts\\qf_x.pex.bak", "scripts\\named.pex\\inner.txt");
+        var folder = mounted.Leaf("scripts\\named.pex\\inner.txt").Parent!;
+
+        Assert.Equal(AssetPreviewSurface.Papyrus,
+            AssetPreviewRouting.Select(mounted.Snapshot, mounted.Leaf("scripts\\qf_x.pex"), nativeDocumentAvailable: true));
+        Assert.Equal(AssetPreviewSurface.Papyrus,
+            AssetPreviewRouting.Select(mounted.Snapshot, mounted.Leaf("scripts\\UPPER.PEX"), nativeDocumentAvailable: false));
+        Assert.NotEqual(AssetPreviewSurface.Papyrus, AssetPreviewRouting.Select(mounted.Snapshot,
+            mounted.Leaf("scripts\\source\\qf_x.psc"), nativeDocumentAvailable: true));
+        Assert.NotEqual(AssetPreviewSurface.Papyrus, AssetPreviewRouting.Select(mounted.Snapshot,
+            mounted.Leaf("scripts\\qf_x.pex.bak"), nativeDocumentAvailable: true));
+        Assert.Equal(AssetNodeKind.Folder, folder.Kind);
+        Assert.False(AssetPapyrusPreviewSource.IsCandidate(folder));
+        Assert.Equal(0, mounted.FileSystem.ReadCount);
+    }
+
+    /// <summary>
+    ///     The same rule in a real archive and a real loose folder: the script routes to the Papyrus surface, its
+    ///     <c>.psc</c> source and its <c>.pex.bak</c> backup do not. Rival: a rule that held only for a synthetic tree.
+    /// </summary>
+    /// <param name="archived">Whether the files are packed in a BSA or lie in a loose folder.</param>
+    [Theory]
+    [InlineData(true)]
+    [InlineData(false)]
+    public void CompiledPapyrusScriptsRoutePapyrusInAnArchiveAndALooseFolder(bool archived)
+    {
+        var root = Directory.CreateTempSubdirectory("bmt-routing-pex-");
+        try
+        {
+            string[] names = [@"scripts\qf_x.pex", @"scripts\source\qf_x.psc", @"scripts\qf_x.pex.bak"];
+            byte[] payload = [0xFA, 0x57, 0xC0, 0xDE];
+            string source;
+            if (archived)
+            {
+                source = Path.Combine(root.FullName, "Misc.bsa");
+                using var writer = new BsaWriter();
+                foreach (var name in names)
+                {
+                    writer.AddFile(name, payload);
+                }
+
+                writer.Write(source);
+            }
+            else
+            {
+                source = root.CreateSubdirectory("Data").FullName;
+                foreach (var name in names)
+                {
+                    var path = Path.Combine(source, name);
+                    Directory.CreateDirectory(Path.GetDirectoryName(path)!);
+                    File.WriteAllBytes(path, payload);
+                }
+            }
+
+            using var session = archived ? AssetBrowseSession.OpenArchive(source) : AssetBrowseSession.OpenFolder(source);
+
+            Assert.Equal(AssetPreviewSurface.Papyrus,
+                AssetPreviewRouting.Select(null, LeafOf(session.Root, names[0]), nativeDocumentAvailable: true));
+            Assert.NotEqual(AssetPreviewSurface.Papyrus,
+                AssetPreviewRouting.Select(null, LeafOf(session.Root, names[1]), nativeDocumentAvailable: true));
+            Assert.NotEqual(AssetPreviewSurface.Papyrus,
+                AssetPreviewRouting.Select(null, LeafOf(session.Root, names[2]), nativeDocumentAvailable: true));
+        }
+        finally
+        {
+            root.Delete(true);
+        }
+    }
+
     /// <summary>A null node is rejected before any predicate runs.</summary>
     [Fact]
     public void NullNodeIsRejected()
@@ -615,6 +695,21 @@ public sealed class AssetPreviewRoutingTests
     private static AssetMapTarget Classic2D(bool provisional)
     {
         return new AssetMapTarget(AssetMapTargetKind.Classic2D, null, true, null, provisional);
+    }
+
+    /// <summary>Finds the leaf for a backslash-separated virtual path by walking a tree from its root.</summary>
+    /// <param name="root">The source's tree root.</param>
+    /// <param name="path">The virtual path of the leaf.</param>
+    private static AssetNode LeafOf(AssetNode root, string path)
+    {
+        var node = root;
+        foreach (var segment in path.Split('\\'))
+        {
+            node = Assert.Single(node.Children, child => child.Name.Equals(segment, StringComparison.OrdinalIgnoreCase));
+        }
+
+        Assert.NotEqual(AssetNodeKind.Folder, node.Kind);
+        return node;
     }
 
     /// <summary>Opens one synthetic source through the real Shared source-retirement boundary.</summary>

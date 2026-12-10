@@ -36,6 +36,11 @@ namespace BethesdaMultitool.Core.AssetBrowse;
 ///         profile, whose surface decides after its read): two more byte-free routes beside the quest's, so another
 ///         game's install keeps its routes for the same extensions.
 ///     </para>
+///     <para>
+///         A compiled Papyrus script (<c>.pex</c>) is its source text (<see cref="AssetPreviewSurface.Papyrus" />, decided
+///         by <see cref="AssetPapyrusPreviewSource.IsCandidate" /> from the name alone), after the Fallout routes and before
+///         the kind switch, so it is never sent to the mesh and level probes.
+///     </para>
 /// </summary>
 internal static class AssetPreviewRouting
 {
@@ -106,6 +111,12 @@ internal static class AssetPreviewRouting
              node.Kind == AssetNodeKind.Text && FalloutMessagePreviewSource.HasExtension(node, ".scr")))
         {
             return AssetPreviewSurface.ScriptListing;
+        }
+
+        // A compiled Papyrus script is its source text; it is a Raw file to the tree, so it never reaches the probes.
+        if (AssetPapyrusPreviewSource.IsCandidate(node))
+        {
+            return AssetPreviewSurface.Papyrus;
         }
 
         var surface = node.Kind switch

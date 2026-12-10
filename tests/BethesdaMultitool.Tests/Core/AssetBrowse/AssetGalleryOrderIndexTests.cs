@@ -64,6 +64,14 @@ public sealed class AssetGalleryOrderIndexTests
     private static readonly string?[] Folders =
         ["", @"meshes\a2", @"meshes\a10", @"Meshes\A2", "textures", null];
 
+    /// <summary>Format cells: the census's captions with a case variant, the DDX kinds, and unknown ones (empty, null).</summary>
+    private static readonly string?[] Formats =
+        ["Console (big-endian)", "console (BIG-endian)", "PlayStation 3", "PC form (little-endian)", "3XDO", "3xdo",
+            "3XDR", "", null];
+
+    /// <summary>The Format ascending order of the census listing: 3XDO, 3XDR, the console NIF, the PC NIF, then the unread rows.</summary>
+    private static readonly int[] CensusFormatAscending = [3, 2, 0, 1, 4];
+
     /// <summary>Decoded sizes: three of the same area (width, then height, break the tie) and frame counts.</summary>
     private static readonly AssetImageInfo[] Images =
     [
@@ -312,6 +320,51 @@ public sealed class AssetGalleryOrderIndexTests
         }
     }
 
+    /// <summary>
+    ///     The census's Format texts reach the index through ForNodes' lookup, which the unloaded values read too: every
+    ///     sort orders the listing as the comparison sort of the same values, and the Format sort is the hand walk's (the
+    ///     DDX kinds, then the models' captions, the unread rows last). Near miss: the lookup left out of the index, which
+    ///     leaves every Format cell empty and the listing in name order.
+    /// </summary>
+    [Fact]
+    public void ForNodes_RanksTheCensusFormatTexts()
+    {
+        AssetNode[] listing =
+        [
+            new("rock.nif", @"meshes\rock.nif", AssetNodeKind.Model, 40),
+            new("chair.nif", @"meshes\chair.nif", AssetNodeKind.Model, 40),
+            new("wall.ddx", @"textures\wall.ddx", AssetNodeKind.Texture, 40),
+            new("floor.ddx", @"textures\floor.ddx", AssetNodeKind.Texture, 40),
+            new("broken.nif", @"meshes\broken.nif", AssetNodeKind.Model, 40)
+        ];
+        var texts = new Dictionary<AssetNode, string>(ReferenceEqualityComparer.Instance)
+        {
+            [listing[0]] = "Console (big-endian)",
+            [listing[1]] = "PC form (little-endian)",
+            [listing[2]] = "3XDR",
+            [listing[3]] = "3XDO"
+        };
+        Func<AssetNode, string> formatText = node => texts.TryGetValue(node, out var text) ? text : string.Empty;
+        var captions = Enum.GetValues<AssetNodeKind>().ToDictionary(kind => kind, kind => kind.ToString());
+        var unloaded = new AssetGalleryUnloadedValues(kind => kind.ToString(), formatText);
+        var index = AssetGalleryOrderIndex.ForNodes(listing, captions, TestContext.Current.CancellationToken, formatText);
+        var all = Enumerable.Range(0, listing.Length).ToList();
+
+        foreach (var sort in EverySort())
+        {
+            var present = sort.Order(listing, unloaded.For);
+            var ordered = index.Order(sort, all, null, TestContext.Current.CancellationToken)
+                .Select(row => listing[row]);
+            Assert.True(present.SequenceEqual(ordered), $"The {sort} order of the census listing differs.");
+        }
+
+        var format = new AssetGallerySort(AssetGalleryColumn.Format, true);
+        Assert.Equal(CensusFormatAscending, index.Order(format, all, null, TestContext.Current.CancellationToken));
+        var withoutLookup = AssetGalleryOrderIndex.ForNodes(listing, captions, TestContext.Current.CancellationToken);
+        Assert.NotEqual(CensusFormatAscending,
+            withoutLookup.Order(format, all, null, TestContext.Current.CancellationToken));
+    }
+
     /// <summary>A cancelled token stops the build and a sorted order, with the token's exception.</summary>
     [Fact]
     public void BuildAndOrder_StopOnTheToken()
@@ -358,7 +411,9 @@ public sealed class AssetGalleryOrderIndexTests
             TimeSpan? duration = random.Next(3) == 0 ? null : TimeSpan.FromSeconds(random.Next(0, 4));
             var source = Sources[random.Next(Sources.Length)];
             var folder = Folders[random.Next(Folders.Length)];
-            rows[row] = new AssetGalleryRowValues(name!, type!, size, modified, image, duration, source!, folder!);
+            var format = Formats[random.Next(Formats.Length)];
+            rows[row] = new AssetGalleryRowValues(name!, type!, size, modified, image, duration, source!, folder!,
+                format!);
         }
 
         return rows;
