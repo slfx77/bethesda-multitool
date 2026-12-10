@@ -973,9 +973,9 @@
                 </ComboBox>
               </StackPanel>
 
-              <Grid Grid.Row="1">
+              <Grid x:Name="WorldMapBody" Grid.Row="1">
                 <Grid.ColumnDefinitions>
-                  <ColumnDefinition Width="*" MinWidth="400" />
+                  <ColumnDefinition x:Name="WorldMapViewportColumn" Width="*" MinWidth="400" />
                   <ColumnDefinition Width="8" />
                   <ColumnDefinition x:Name="WorldRightPanelColumn" Width="520" MinWidth="380" />
                   <ColumnDefinition Width="Auto" />

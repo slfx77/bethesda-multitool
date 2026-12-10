@@ -5,6 +5,7 @@ using Microsoft.UI.Xaml.Controls;
 using Microsoft.UI.Xaml.Controls.Primitives;
 using Microsoft.UI.Xaml.Input;
 using Microsoft.UI.Xaml.Media;
+using Slfx77.Multitool.WinUI.Controls;
 
 namespace BethesdaMultitool;
 
@@ -12,9 +13,8 @@ namespace BethesdaMultitool;
 ///     Drives the Explore &gt; Maps right pane from its icon rail (owner design of December 2, 2026, target 1). The
 ///     rule is <see cref="WorldPanelRailState" />'s; this collaborator applies it to the borrowed layout: it shows the
 ///     chosen section's host and title, checks only the open section's toggle, and collapses the pane to the rail by
-///     hiding the content and the splitter and closing the content column, whose width, minimum and maximum come back
-///     exactly on reopen. The rail keeps its own column, so it is never squeezed away. Nothing is persisted, as with
-///     the collapse controller this replaces.
+///     hiding the content and the splitter. The rail keeps its own column. The pane remembers its preferred width
+///     and fits alongside the map as the window changes size.
 /// </summary>
 /// <remarks>Construct, change state and dispose on the elements' owning UI thread.</remarks>
 internal sealed class WorldPanelRailController : IDisposable
@@ -30,10 +30,16 @@ internal sealed class WorldPanelRailController : IDisposable
     private readonly UIElement _performanceHost;
     private readonly UIElement _inspectionHost;
     private readonly UIElement _exportHost;
+    private readonly WorldPanelRail _rail;
+    private readonly Grid _layout;
+    private readonly ColumnDefinition _viewportColumn;
+    private readonly Grid _documentLayout;
+    private readonly double _preferredViewportMinimum;
+    private readonly double _preferredPaneMinimum;
+    private readonly double _preferredPaneMaximum;
     private GridLength _expandedWidth;
-    private double _expandedMinWidth;
-    private double _expandedMaxWidth;
     private Visibility _expandedSplitterVisibility;
+    private XamlRoot? _root;
     private bool _disposed;
 
     /// <summary>Connects the rail to the pane and shows the starting section (Settings, open).</summary>
@@ -47,10 +53,14 @@ internal sealed class WorldPanelRailController : IDisposable
     /// <param name="performanceHost">The Performance section.</param>
     /// <param name="inspectionHost">The Inspection section's host.</param>
     /// <param name="exportHost">The Export section's host.</param>
+    /// <param name="layout">The map, splitter, pane and rail grid.</param>
+    /// <param name="viewportColumn">The map viewport column.</param>
+    /// <param name="documentLayout">The document container that supplies the map's surrounding padding.</param>
     /// <exception cref="ArgumentNullException">A layout element or command is null.</exception>
     public WorldPanelRailController(WorldPanelRail rail, ColumnDefinition column, UIElement splitter,
         UIElement content, ButtonBase collapseButton, TextBlock title, UIElement settingsHost,
-        UIElement inspectionHost, UIElement exportHost, UIElement performanceHost)
+        UIElement inspectionHost, UIElement exportHost, UIElement performanceHost,
+        Grid layout, ColumnDefinition viewportColumn, Grid documentLayout)
     {
         ArgumentNullException.ThrowIfNull(rail);
         ArgumentNullException.ThrowIfNull(column);
@@ -61,6 +71,10 @@ internal sealed class WorldPanelRailController : IDisposable
         ArgumentNullException.ThrowIfNull(settingsHost);
         ArgumentNullException.ThrowIfNull(inspectionHost);
         ArgumentNullException.ThrowIfNull(exportHost);
+        ArgumentNullException.ThrowIfNull(performanceHost);
+        ArgumentNullException.ThrowIfNull(layout);
+        ArgumentNullException.ThrowIfNull(viewportColumn);
+        ArgumentNullException.ThrowIfNull(documentLayout);
         _toggles =
         [
             (WorldPanelSection.Settings, rail.SettingsToggle),
@@ -77,6 +91,13 @@ internal sealed class WorldPanelRailController : IDisposable
         _inspectionHost = inspectionHost;
         _exportHost = exportHost;
         _performanceHost = performanceHost;
+        _rail = rail;
+        _layout = layout;
+        _viewportColumn = viewportColumn;
+        _documentLayout = documentLayout;
+        _preferredViewportMinimum = viewportColumn.MinWidth;
+        _preferredPaneMinimum = column.MinWidth;
+        _preferredPaneMaximum = column.MaxWidth;
         foreach (var (_, toggle) in _toggles)
         {
             toggle.Checked += OnToggleChanged;
@@ -84,6 +105,9 @@ internal sealed class WorldPanelRailController : IDisposable
         }
 
         collapseButton.Click += OnCollapseClick;
+        _layout.Loaded += OnLayoutLoaded;
+        _layout.Unloaded += OnLayoutUnloaded;
+        _layout.SizeChanged += OnLayoutSizeChanged;
         ShowSection();
     }
 
@@ -143,6 +167,10 @@ internal sealed class WorldPanelRailController : IDisposable
         }
 
         _collapseButton.Click -= OnCollapseClick;
+        _layout.Loaded -= OnLayoutLoaded;
+        _layout.Unloaded -= OnLayoutUnloaded;
+        _layout.SizeChanged -= OnLayoutSizeChanged;
+        SetRoot(null);
         Changed = null;
     }
 
@@ -205,14 +233,13 @@ internal sealed class WorldPanelRailController : IDisposable
             // Focus inside the pane (the collapse arrow included) would vanish with it: hand it to the rail.
             var focusInPane = IsWithin(FocusedElement(), _content);
             _expandedWidth = _column.Width;
-            _expandedMinWidth = _column.MinWidth;
-            _expandedMaxWidth = _column.MaxWidth;
             _expandedSplitterVisibility = _splitter.Visibility;
             _column.MinWidth = 0;
             _column.MaxWidth = 0;
             _column.Width = new GridLength(0);
             _splitter.Visibility = Visibility.Collapsed;
             _content.Visibility = Visibility.Collapsed;
+            FitLayout();
             if (focusInPane)
             {
                 ToggleFor(_state.Section).Focus(FocusState.Programmatic);
@@ -221,11 +248,85 @@ internal sealed class WorldPanelRailController : IDisposable
             return;
         }
 
-        _column.MaxWidth = _expandedMaxWidth;
-        _column.MinWidth = _expandedMinWidth;
+        FitLayout();
         _column.Width = _expandedWidth;
         _splitter.Visibility = _expandedSplitterVisibility;
         _content.Visibility = Visibility.Visible;
+    }
+
+    private void OnLayoutSizeChanged(object sender, SizeChangedEventArgs args) => FitLayout();
+
+    private void OnLayoutLoaded(object sender, RoutedEventArgs args)
+    {
+        SetRoot(_layout.XamlRoot);
+        FitLayout();
+    }
+
+    private void OnLayoutUnloaded(object sender, RoutedEventArgs args) => SetRoot(null);
+
+    private void OnRootChanged(XamlRoot sender, XamlRootChangedEventArgs args) => FitLayout();
+
+    private void SetRoot(XamlRoot? root)
+    {
+        if (_root is not null)
+        {
+            _root.Changed -= OnRootChanged;
+        }
+        _root = root;
+        if (_root is not null)
+        {
+            _root.Changed += OnRootChanged;
+        }
+    }
+
+    private double VisibleWidth()
+    {
+        var measuredWidth = _layout.ActualWidth;
+        var root = _root;
+        if (root?.Content is not { } content)
+        {
+            return measuredWidth;
+        }
+
+        // A child can keep a wider measured size when a narrow workspace clips it.
+        var rightInset = _documentLayout.Padding.Right;
+        for (var parent = VisualTreeHelper.GetParent(_layout); parent is not null; parent = VisualTreeHelper.GetParent(parent))
+        {
+            if (parent is ExploreShell shell)
+            {
+                rightInset += shell.Margin.Right;
+                break;
+            }
+        }
+
+        var left = _layout.TransformToVisual(content).TransformPoint(default).X;
+        return Math.Min(measuredWidth, root.Size.Width - left - rightInset);
+    }
+
+    private void FitLayout()
+    {
+        var available = VisibleWidth() - _rail.Width - _layout.ColumnDefinitions[1].Width.Value;
+        if (available <= 0)
+        {
+            if (!_state.IsCollapsed)
+            {
+                _column.MaxWidth = _preferredPaneMaximum;
+                _column.MinWidth = _preferredPaneMinimum;
+            }
+            return;
+        }
+
+        var viewportMinimum = _state.IsCollapsed ? available : available / 2;
+        _viewportColumn.MinWidth = Math.Min(_preferredViewportMinimum, viewportMinimum);
+        if (_state.IsCollapsed)
+        {
+            return;
+        }
+
+        // Clamp the measured pane width while keeping the user's preferred splitter position for wider layouts.
+        var limit = Math.Min(_preferredPaneMaximum, available - _viewportColumn.MinWidth);
+        _column.MinWidth = Math.Min(_preferredPaneMinimum, limit);
+        _column.MaxWidth = limit;
     }
 
     /// <summary>Shows the chosen section's host and title and checks only the toggle of the section on screen.</summary>
