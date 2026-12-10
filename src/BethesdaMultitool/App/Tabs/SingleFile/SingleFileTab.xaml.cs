@@ -78,6 +78,7 @@ public sealed partial class SingleFileTab : UserControl, IDisposable, IAsyncDisp
         SingleFileRetirement.RetainAttempt(() => RetireSynchronous(() => _npcSidePanelCollapse?.Dispose())),
         SingleFileRetirement.RetainAttempt(() => RetireSynchronous(ClassicActorPanel.Dispose)),
         SingleFileRetirement.RetainAttempt(() => DialogueAudioPanel.DisposeAsync().AsTask()),
+        SingleFileRetirement.RetainAttempt(() => RetireSynchronous(() => _dialogueLines?.Dispose())),
         SingleFileRetirement.RetainAttempt(RetireClassicSpeakerAsync),
         SingleFileRetirement.RetainAttempt(() => _questDetails is { } quest ? quest.DisposeAsync().AsTask() : Task.CompletedTask),
         SingleFileRetirement.RetainAttempt(() => MusicRecordPanel.DisposeAsync().AsTask()),
@@ -286,6 +287,7 @@ public sealed partial class SingleFileTab : UserControl, IDisposable, IAsyncDisp
     public SingleFileTab()
     {
         InitializeComponent();
+        DialogueReadMode.SelectedItem = DialogueReadPlay;
         ToolOptionsPanel.Initialize(ToolOptionsColumn, ToolOptionsSplitter, MainWindow.Instance!.Localization,
             "Recovery_FilterTitle", "Recovery.SingleFileTab.Options", collapseToRight: true);
         // Nothing is loaded yet, so the full surface shows; the type-specific pass runs once the

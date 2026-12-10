@@ -779,6 +779,13 @@
                                  Style="{StaticResource SubtitleTextBlockStyle}"
                                  TextWrapping="Wrap" MaxLines="2"
                                  TextTrimming="CharacterEllipsis" />
+                      <SelectorBar x:Name="DialogueReadMode" SelectionChanged="DialogueReadMode_SelectionChanged"
+                                   AutomationProperties.AutomationId="Dialogue.Mode">
+                        <SelectorBarItem x:Name="DialogueReadPlay" live:RuntimeLocalization.Uid="Dialogue_ReadPlay"
+                                         AutomationProperties.AutomationId="Dialogue.Mode.Play" />
+                        <SelectorBarItem x:Name="DialogueReadLines" live:RuntimeLocalization.Uid="Dialogue_ReadLines"
+                                         AutomationProperties.AutomationId="Dialogue.Mode.Lines" />
+                      </SelectorBar>
                       <TextBlock x:Name="DialoguePlayerLine"
                                  Style="{StaticResource BodyTextBlockStyle}"
                                  TextWrapping="Wrap" Visibility="Collapsed"
@@ -857,6 +864,9 @@
                                     AutomationProperties.AutomationId="Dialogue.Footer" />
                       </ListView.Footer>
                     </ListView>
+
+                    <ContentPresenter x:Name="DialogueLinesHost" Grid.Row="2" Visibility="Collapsed"
+                                      HorizontalContentAlignment="Stretch" VerticalContentAlignment="Stretch" />
 
                     <!--  Nothing selected, and a stale step: the list area says what to pick (design 5.2)  -->
                     <TextBlock x:Name="DialogueEmptyText"
