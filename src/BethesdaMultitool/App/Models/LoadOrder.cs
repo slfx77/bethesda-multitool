@@ -32,11 +32,10 @@ internal sealed class LoadOrder : IDisposable
     internal LoadOrderSelectionView? SelectedView => _selectionTask is { IsCompletedSuccessfully: true } ? _selectionTask.Result : null;
 
     /// <summary>
-    ///     Games whose physical plugin winners can supply the selected-record view. Oblivion is not one yet: its
-    ///     explicit order opens for the actor-details command only.
+    ///     Games whose physical plugin winners can supply the selected-record view.
     /// </summary>
     private static bool SupportsSelectedRecords(BethesdaGame game) =>
-        game is BethesdaGame.Fallout3 or BethesdaGame.FalloutNewVegas or BethesdaGame.Skyrim;
+        game is BethesdaGame.Oblivion or BethesdaGame.Fallout3 or BethesdaGame.FalloutNewVegas or BethesdaGame.Skyrim;
 
     /// <summary>Keeps the physical headers and group evidence used to select records once a supplementary parse finishes.</summary>
     internal static EsmRecordScanResult? CaptureSelectionEvidence(BethesdaGame game, EsmRecordScanResult? scan) =>
@@ -62,7 +61,16 @@ internal sealed class LoadOrder : IDisposable
             return Task.FromResult<LoadOrderSelectionView?>(null);
         }
         if (_selectionTask != null && ReferenceEquals(primaryRecords, _selectionPrimary)) { return _selectionTask; }
-        if (Entries.Count == 0 && primaryRecords.Game != BethesdaGame.Skyrim && !forDialogue)
+        var game = primaryRecords.Game;
+        if (Entries.Count == 0 && game != BethesdaGame.Skyrim &&
+            !(forDialogue && game is BethesdaGame.Fallout3 or BethesdaGame.FalloutNewVegas))
+        {
+            return Task.FromResult<LoadOrderSelectionView?>(null);
+        }
+        // The physical winner view opens standalone full plugins. Keep the merged view for other Oblivion sources.
+        if (game == BethesdaGame.Oblivion && (!File.Exists(primaryPath) ||
+            Entries.Any(entry => entry.MountedSource is not null || entry.FileType != AnalysisFileType.EsmFile ||
+                entry.Records?.Game != BethesdaGame.Oblivion)))
         {
             return Task.FromResult<LoadOrderSelectionView?>(null);
         }
