@@ -300,13 +300,13 @@ public sealed class AssetBrowseSession : IDisposable
         ArgumentNullException.ThrowIfNull(directory);
 
         var fullPath = Path.GetFullPath(directory);
-        if (ClassicGameLocator.DetectFromDirectory(fullPath) is not { } profile)
+        if (ClassicGameLocator.DetectDirectoryRoot(fullPath) is not { } located)
         {
             return null;
         }
 
-        return Create(GameFileSystem.OpenGameRoot(profile, fullPath), fullPath, profile, sniffContent,
-            cancellationToken);
+        return Create(GameFileSystem.OpenGameRoot(located.Profile, located.Root), located.Root, located.Profile,
+            sniffContent, cancellationToken);
     }
 
     /// <summary>

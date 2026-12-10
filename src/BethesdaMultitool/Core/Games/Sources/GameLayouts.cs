@@ -151,6 +151,7 @@ internal static class GameLayouts
         // Fallout Tactics. Read: the 2023-6-13 Steam build (BOS.exe, BOS_HR.exe).
         Classic(BethesdaGame.FalloutTactics, "BOS.exe", ExecutableFormat.Mz, ""),
         Classic(BethesdaGame.FalloutTactics, "BOS_HR.exe", ExecutableFormat.Mz, ""),
+        Classic(BethesdaGame.FalloutTactics, @"Disc 1\FalloutTacticsLauncher.exe", ExecutableFormat.Mz, "Disc 1"),
 
         // Van Buren. Read: the 2003-12-9 PC prototype (F3.exe, MZ, beside English.stf, resource.rht and data\).
         Classic(BethesdaGame.VanBuren, "F3.exe", ExecutableFormat.Mz, ""),

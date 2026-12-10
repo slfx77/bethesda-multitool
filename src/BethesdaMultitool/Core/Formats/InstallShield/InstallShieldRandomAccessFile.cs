@@ -3,32 +3,32 @@ namespace BethesdaMultitool.Core.Formats.InstallShield;
 /// <summary>
 /// One immutable compressed-chunk index shared by independent readers of a nested archive.
 /// Indexing reads only length words; each reader owns its position and one decoded chunk.
-/// The containing set must outlive this object and all streams it opens.
+/// The containing cabinet or set must outlive this object and all streams it opens.
 /// </summary>
 internal sealed class InstallShieldRandomAccessFile
 {
-    private readonly InstallShieldSet.StoredReader _stored;
+    private readonly IInstallShieldEntryReader _stored;
     private readonly Lazy<long[]>? _starts;
 
-    internal InstallShieldRandomAccessFile(InstallShieldSet.StoredReader stored)
+    internal InstallShieldRandomAccessFile(IInstallShieldEntryReader stored)
     {
         ArgumentNullException.ThrowIfNull(stored);
         _stored = stored;
-        // Named TES3 and v103 BSAs use 32-bit member offsets.
-        if (stored.File.ExpandedSize > uint.MaxValue)
+        // Named TES3 and v103 BSAs and plain ZIPs use 32-bit member offsets.
+        if (stored.ExpandedSize > uint.MaxValue)
         {
             throw new InvalidDataException("A nested installer archive exceeds its 32-bit offset domain.");
         }
-        if (stored.File.IsCompressed)
+        if (stored.IsCompressed)
         {
             _starts = new Lazy<long[]>(() => IndexChunks(stored));
         }
     }
 
-    internal static long[] IndexChunks(InstallShieldSet.StoredReader stored)
+    internal static long[] IndexChunks(IInstallShieldEntryReader stored)
     {
-        var count = checked((int)((stored.File.ExpandedSize + InstallShieldSet.ChunkSize - 1) /
-                                  InstallShieldSet.ChunkSize));
+        var count = checked((int)((stored.ExpandedSize + stored.ChunkSize - 1) /
+                                  stored.ChunkSize));
         var starts = new long[count + 1];
         for (var index = 0; index < count; index++)
         {

@@ -1,5 +1,7 @@
 using BethesdaMultitool.Core.AssetBrowse;
+using BethesdaMultitool.Core.Formats.Tactics;
 using BethesdaMultitool.Core.Games;
+using BethesdaMultitool.Core.Vfs;
 using BethesdaMultitool.Core.Worlds;
 using BethesdaMultitool.Core.Worlds.Tactics;
 using BethesdaMultitool.Tests.Helpers;
@@ -220,6 +222,58 @@ public sealed class TacticsWorldRetailTests
         Assert.Contains(Property("Frame rotation (rows, as stored)", "identity"), details.Properties);
         Assert.Contains(Property("Region (column, row)", "1, 1"), details.Properties);
         Assert.Contains(Property("Property bag", "39 properties"), details.Properties);
+    }
+
+    [Fact]
+    public async Task OriginalCdSet_MountsCabinetAndSiblingArchivesInTheAppWorkflows()
+    {
+        BucketBTestGuard.SkipUnlessEnabled();
+        const string Build = "Fallout Tactics - Brotherhood of Steel (2001-3-7, PC - Final)";
+        var root = RealAssetPaths.SampleDirectory(Path.Combine("Builds", Build));
+        Assert.SkipWhen(root is null, RealAssetPaths.SkipMessage(Build));
+        var disc1 = Path.GetFullPath(Path.Combine(root, "Disc 1"));
+        var token = TestContext.Current.CancellationToken;
+
+        Assert.Null(AssetBrowseSession.TryOpenGameRoot(Path.Combine(root, "Disc 2")));
+        Assert.Null(AssetBrowseSession.TryOpenGameRoot(Path.Combine(root, "Disc 3")));
+        Assert.Equal(disc1, TacticsDiscFileSystem.TryFindAnchorForContent(
+            Path.Combine(root, "Disc 2", "cd2", "core", "mis-core_A.bos")));
+        Assert.Equal(disc1, TacticsDiscFileSystem.TryFindAnchorForContent(
+            Path.Combine(root, "Disc 3", "cd3", "core", "mis-core_E.bos")));
+        Assert.Null(TacticsDiscFileSystem.TryFindAnchorForContent(Path.Combine(root, "Disc 2", "setup.exe")));
+        using var session = AssetBrowseSession.TryOpenGameRoot(root);
+        Assert.NotNull(session);
+        Assert.Equal(BethesdaGame.FalloutTactics, session.Profile?.Game);
+        Assert.Equal(disc1, session.SourcePath);
+        var mount = Assert.IsType<LayeredGameFileSystem>(session.FileSystem);
+        var bosLayers = mount.Layers.Where(static layer => layer.Label.EndsWith(".bos", StringComparison.OrdinalIgnoreCase))
+            .Select(static layer => Path.GetFileName(layer.Label)).ToArray();
+        Assert.Equal(40, bosLayers.Length);
+        Assert.Equal(bosLayers.Length, bosLayers.Distinct(StringComparer.OrdinalIgnoreCase).Count());
+
+        const string Mission = @"campaigns\missions\core\mission01.mis";
+        var campaign = mount.TryStat(Mission);
+        Assert.EndsWith("mis-core_A.bos", campaign?.Source, StringComparison.OrdinalIgnoreCase);
+        const string Skirmish = @"missions\Skirmish\High Noon.mis";
+        Assert.EndsWith("data1.hdr|core", mount.TryStat(Skirmish)?.Source, StringComparison.OrdinalIgnoreCase);
+        Assert.NotEmpty(Assert.IsType<byte[]>(mount.TryReadAllBytes(Skirmish)));
+        var generic = mount.TryReadAllBytesBounded(TacticsSpeechDictionary.GenericFile, 200_000);
+        Assert.NotNull(generic);
+        Assert.EndsWith("locale_0.bos", generic.Entry.Source, StringComparison.OrdinalIgnoreCase);
+        Assert.NotEmpty(generic.Data);
+        Assert.Equal(29_959, mount.EnumerateFiles("tiles/").Count());
+        Assert.Equal(disc1, TacticsSpeechInstall.InstallRootOf(root));
+
+        await using var source = ClassicWorldAdapters.TryOpen(session.Profile, session.SourcePath, 1);
+        Assert.NotNull(source);
+        var catalog = await source.LoadCatalogAsync(token);
+        Assert.Equal(115, catalog.Entries.Count);
+        Assert.True(catalog.TryGetEntry(Mission01Id, out var mission));
+        var map = await source.LoadMapAsync(mission, token);
+        Assert.NotNull(map);
+        var raster = Assert.Single(map.Document.Layers.Single(static layer =>
+            layer.Id == TacticsWorldMapBuilder.TilesLayerId).Rasters);
+        Assert.True(raster.Image.Width > 0 && raster.Image.Height > 0);
     }
 
     private static string RequireInstallRoot()

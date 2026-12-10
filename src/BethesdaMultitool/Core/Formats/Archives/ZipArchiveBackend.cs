@@ -6,7 +6,7 @@ namespace BethesdaMultitool.Core.Formats.Archives;
 ///     Plain PKZIP behind the backend seam: the TES Travels J2ME JARs (Stormhold, Dawnstar,
 ///     Oblivion mobile) and Fallout Tactics' <c>.bos</c> archives. Immutable after open — the
 ///     directory is parsed once by <see cref="PkZipParser" /> and every extraction opens its own
-///     <c>FileStream</c> + <c>DeflateStream</c>, so members are safe for unsynchronised concurrent
+///     source stream and inflater, so members are safe for unsynchronised concurrent
 ///     use (the <c>Core/Vfs</c> contract; <c>System.IO.Compression.ZipArchive</c> is not).
 ///     <para>
 ///         Directory placeholder entries are not surfaced: the facade lists files, and folder
@@ -16,11 +16,13 @@ namespace BethesdaMultitool.Core.Formats.Archives;
 internal sealed class ZipArchiveBackend : IArchiveBackend
 {
     private readonly PkZipArchive _archive;
+    private readonly IDisposable? _source;
     private readonly List<PkZipEntry> _files;
 
-    public ZipArchiveBackend(PkZipArchive archive)
+    public ZipArchiveBackend(PkZipArchive archive, IDisposable? source = null)
     {
         _archive = archive;
+        _source = source;
         _files = archive.Entries.Where(static e => !e.IsDirectory).ToList();
     }
 
@@ -74,6 +76,6 @@ internal sealed class ZipArchiveBackend : IArchiveBackend
 
     public void Dispose()
     {
-        // Nothing is held open between calls.
+        _source?.Dispose();
     }
 }

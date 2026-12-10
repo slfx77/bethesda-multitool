@@ -533,7 +533,8 @@ public static class GameProfiles
                 // Root = the install dir (BOS.exe + core\). BOS archives are plain PKZIP; the 1.27
                 // patch ships loose core\ overrides that shadow same-path archive entries. game.pck
                 // holds the pen-and-paper PDF supplements — real data, but not game content to mount.
-                InstallMarkers = [@"core\game.pck", @"core\bos.cfg"],
+                InstallMarkers = [@"core\game.pck|BOS.ex_", @"core\bos.cfg|data1.hdr"],
+                ClassicMarkerOnlyFiles = ["BOS.ex_", "data1.hdr"],
                 ClassicLooseRoot = "core",
                 ClassicArchiveGlobs = [@"core\*.bos"],
                 Units = ClassicViewerUnits(

@@ -60,8 +60,7 @@ public static class PkZipParser
     {
         try
         {
-            using var stream = new FileStream(path, FileMode.Open, FileAccess.Read, FileShare.Read);
-            return TryReadDirectory(stream, path, out _) is not null;
+            return TryReadDirectory(path, () => File.OpenRead(path), out _) is not null;
         }
         catch (IOException)
         {
@@ -74,10 +73,12 @@ public static class PkZipParser
     }
 
     /// <summary>Parses the central directory, throwing <see cref="InvalidDataException" /> with the reason on failure.</summary>
-    public static PkZipArchive Parse(string path)
+    public static PkZipArchive Parse(string path) => Parse(path, () => File.OpenRead(path));
+
+    /// <summary>Parses a ZIP whose opener returns a fresh read-only seekable stream on each call.</summary>
+    internal static PkZipArchive Parse(string path, Func<Stream> openStream)
     {
-        using var stream = new FileStream(path, FileMode.Open, FileAccess.Read, FileShare.Read);
-        return TryReadDirectory(stream, path, out var reason) ??
+        return TryReadDirectory(path, openStream, out var reason) ??
                throw new InvalidDataException($"'{Path.GetFileName(path)}' is not a plain PKZIP archive: {reason}");
     }
 
@@ -108,7 +109,7 @@ public static class PkZipParser
                 $"Zip entry '{entry.Name}' uses compression method {entry.Method}; only stored (0) and deflate (8) are read.");
         }
 
-        using var stream = new FileStream(archive.FilePath, FileMode.Open, FileAccess.Read, FileShare.Read);
+        using var stream = archive.OpenRead();
 
         if (entry.LocalHeaderOffset + (long)LocalHeaderLength > archive.CentralDirectoryOffset)
         {
@@ -195,8 +196,9 @@ public static class PkZipParser
         return crc ^ 0xFFFFFFFFu;
     }
 
-    private static PkZipArchive? TryReadDirectory(FileStream stream, string path, out string reason)
+    private static PkZipArchive? TryReadDirectory(string path, Func<Stream> openStream, out string reason)
     {
+        using var stream = openStream();
         var length = stream.Length;
         if (length < LocalHeaderLength + EndRecordLength)
         {
@@ -363,7 +365,7 @@ public static class PkZipParser
 
         var comment = Encoding.Latin1.GetString(commentBytes);
         reason = string.Empty;
-        return new PkZipArchive(path, entries, directoryOffset, endOffset, comment);
+        return new PkZipArchive(path, entries, directoryOffset, endOffset, comment, openStream);
     }
 
     private static uint[] BuildCrcTable()

@@ -1,7 +1,10 @@
 using System.Buffers.Binary;
+using System.IO.Compression;
 using System.Text;
+using BethesdaMultitool.Core.Formats.Archives;
 using BethesdaMultitool.Core.Formats.Bsa.Index;
 using BethesdaMultitool.Core.Formats.InstallShield;
+using BethesdaMultitool.Core.Formats.Zip;
 using BethesdaMultitool.Tests.Helpers;
 using Xunit;
 
@@ -13,7 +16,7 @@ namespace BethesdaMultitool.Tests.Core.Formats.InstallShield;
 ///     Redguard's Disc 1 with the Steam install as the ORACLE (the same game data, shipped loose).
 ///     The synthetic cases here cover the probe, whose job is to refuse everything that is not a
 ///     cabinet, plus one minimal hand-built cabinet (one directory, two file descriptors, no groups
-///     or components) for the invalid-placeholder rule.
+///     or components) for the invalid-placeholder and split-header rules.
 /// </summary>
 public sealed class InstallShieldCabinetTests : IDisposable
 {
@@ -104,6 +107,107 @@ public sealed class InstallShieldCabinetTests : IDisposable
         var error = Assert.Throws<InvalidDataException>(() => InstallShieldCabinet.Parse(path));
 
         Assert.Contains("lies outside the header region", error.Message, StringComparison.Ordinal);
+    }
+
+    [Theory]
+    [InlineData("data1.hdr")]
+    [InlineData("data1.cab")]
+    public void Parse_SplitHeaderReadsTheMatchingVolumeFromEitherPath(string openedFile)
+    {
+        using var folder = CliExeRunner.CreateTempDirectory();
+        WriteSplitCabinet(folder.Path, lastFileIndex: 1);
+        using var reader = ArchiveReader.Open(Path.Combine(folder.Path, openedFile));
+
+        var entry = Assert.Single(reader.ListFiles());
+        Assert.Equal("A.TXT", entry.FullPath);
+        Assert.Equal("HELLO", Encoding.ASCII.GetString(reader.Extract(entry)));
+    }
+
+    [Fact]
+    public void Parse_SplitHeaderRefusesAVolumeMissingAnIndex()
+    {
+        using var folder = CliExeRunner.CreateTempDirectory();
+        WriteSplitCabinet(folder.Path, lastFileIndex: 0);
+
+        var error = Assert.Throws<InvalidDataException>(
+            () => InstallShieldCabinet.Parse(Path.Combine(folder.Path, "data1.hdr")));
+
+        Assert.Contains("does not contain all 2 descriptors", error.Message, StringComparison.Ordinal);
+    }
+
+    [Fact]
+    public async Task SplitCabinet_OpensIndependentStreamsForNestedZipReads()
+    {
+        using var folder = CliExeRunner.CreateTempDirectory();
+        var mission = new byte[24 * 1024];
+        new Random(7).NextBytes(mission);
+        var locale = Encoding.UTF8.GetBytes("Brotherhood of Steel");
+        using var zip = new MemoryStream();
+        using (var writer = new ZipArchive(zip, ZipArchiveMode.Create, leaveOpen: true))
+        {
+            using (var entry = writer.CreateEntry("campaigns/mission.mis", CompressionLevel.NoCompression).Open())
+            {
+                entry.Write(mission);
+            }
+
+            using var text = writer.CreateEntry("locale/mission.txt", CompressionLevel.Optimal).Open();
+            text.Write(locale);
+        }
+        var expected = zip.ToArray();
+        WriteSplitCabinet(folder.Path, lastFileIndex: 1, compressedPayload: expected);
+
+        using var reader = ArchiveReader.Open(Path.Combine(folder.Path, "data1.hdr"));
+        var backend = Assert.IsType<InstallShieldBackend>(reader.Backend);
+        var member = backend.OpenTacticsMember(Assert.Single(reader.ListFiles()));
+        using (var stream = member.OpenRead())
+        {
+            stream.Position = 10_237;
+            var crossBoundary = new byte[11];
+            stream.ReadExactly(crossBoundary);
+            Assert.Equal(expected.AsSpan(10_237, 11).ToArray(), crossBoundary);
+        }
+
+        var archive = PkZipParser.Parse("installer.bos", member.OpenRead);
+        Assert.Equal(2, archive.Entries.Count);
+        var missionRead = Task.Run(() => PkZipParser.Extract(archive, archive.Entries[0]));
+        var localeRead = Task.Run(() => PkZipParser.Extract(archive, archive.Entries[1]));
+        await Task.WhenAll(missionRead, localeRead);
+        Assert.Equal(mission, await missionRead);
+        Assert.Equal(locale, await localeRead);
+    }
+
+    private static void WriteSplitCabinet(string folder, uint lastFileIndex, byte[]? compressedPayload = null)
+    {
+        const int dataOffset = 0x600;
+        var bytes = MinimalCabinet(InstallShieldCabinet.FlagInvalid | InstallShieldCabinet.FlagCompressed);
+        if (compressedPayload is not null)
+        {
+            const int descriptor = 0x510;
+            using var stored = new MemoryStream();
+            using var writer = new BinaryWriter(stored);
+            foreach (var chunk in compressedPayload.Chunk(10 * 1024))
+            {
+                using var compressed = new MemoryStream();
+                using (var deflate = new DeflateStream(compressed, CompressionLevel.Fastest, leaveOpen: true))
+                {
+                    deflate.Write(chunk);
+                }
+                writer.Write(checked((ushort)compressed.Length));
+                writer.Write(compressed.ToArray());
+            }
+
+            Array.Resize(ref bytes, dataOffset + (int)stored.Length);
+            stored.ToArray().CopyTo(bytes, dataOffset);
+            BinaryPrimitives.WriteUInt16LittleEndian(bytes.AsSpan(descriptor + 8), InstallShieldCabinet.FlagCompressed);
+            BinaryPrimitives.WriteUInt32LittleEndian(bytes.AsSpan(descriptor + 0x0a), (uint)compressedPayload.Length);
+            BinaryPrimitives.WriteUInt32LittleEndian(bytes.AsSpan(descriptor + 0x0e), (uint)stored.Length);
+        }
+        File.WriteAllBytes(Path.Combine(folder, "data1.hdr"), bytes[..dataOffset]);
+        BinaryPrimitives.WriteUInt32LittleEndian(bytes.AsSpan(12), 0);
+        BinaryPrimitives.WriteUInt32LittleEndian(bytes.AsSpan(16), 0);
+        BinaryPrimitives.WriteUInt32LittleEndian(bytes.AsSpan(InstallShieldCabinet.CommonHeaderSize), dataOffset);
+        BinaryPrimitives.WriteUInt32LittleEndian(bytes.AsSpan(InstallShieldCabinet.CommonHeaderSize + 12), lastFileIndex);
+        File.WriteAllBytes(Path.Combine(folder, "data1.cab"), bytes);
     }
 
     /// <summary>
