@@ -889,7 +889,7 @@ The **Bethesda Audio Transcriber** is a standalone WinUI 3 application for brows
 
 ### What it does
 
-- Loads voice audio files (XMA, WAV) from Bethesda BSA and BA2 archives
+- Loads WAV, Ogg Vorbis and XMA voice files from Bethesda BSA and BA2 archives
 - Plays back voice lines with an integrated audio player
 - Transcribes speech to text using [Whisper.net](https://github.com/sandrohanea/whisper.net) (OpenAI Whisper, runs locally), one line at a time or as a multi-threaded batch run with live progress
 - Cross-references voice files against the ESM to display speaker names, quest context, and existing subtitle text
@@ -916,8 +916,8 @@ The **Bethesda Audio Transcriber** is a standalone WinUI 3 application for brows
 ### Requirements
 
 - Windows 10 (build 17763+) or later
-- No .NET runtime needed — self-contained build with the Whisper runtime included
-- **FFmpeg is required for Xbox 360 `.xma` voice files**, which need decoding before playback or transcription. Install it on PATH or at `C:\ffmpeg\bin\` (see [External Dependencies](#ffmpeg-xma-audio-conversion)); the app warns on load if a build contains XMA and FFmpeg is missing. PC builds ship WAV and do not need it.
+- The self-contained build includes .NET and Whisper. Whisper requires the Microsoft Visual C++ v14 Redistributable for x64. [Microsoft downloads](https://learn.microsoft.com/en-us/cpp/windows/latest-supported-vc-redist/)
+- FFmpeg decodes Xbox 360 `.xma` and PC Ogg Vorbis voices before playback or transcription. Put `ffmpeg.exe` on PATH or in `C:\ffmpeg\bin\`. WAV playback works without FFmpeg. [External dependencies](#ffmpeg-xma-audio-conversion)
 - A Whisper GGML model file on this computer: `ggml-base.en.bin` in `%LocalAppData%\BethesdaAudioTranscriber\models\`, or another model file chosen in the app
 
 ## ESM Conversion
