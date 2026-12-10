@@ -175,12 +175,10 @@ public static class GameFileSystem
                 layers.Add(new PrefixedFileSystem(new LooseFileSystem(fxArt), RedguardFxArtDirectory.DirectoryName));
             }
 
-            // Asset directories that sit OUTSIDE the loose root (the Battlespire CD's videos\
-            // beside GAME.EXE) mount under their own name; an install without them is unaffected.
+            // Supplementary loose directories keep their own virtual paths.
             foreach (var extra in profile.ClassicExtraLooseDirectories)
             {
-                var directory = HostPath.ResolveDirectory(installRoot, extra);
-                if (Directory.Exists(directory))
+                if (FindClassicExtraLooseDirectory(profile, installRoot, extra) is { } directory)
                 {
                     layers.Add(new PrefixedFileSystem(new LooseFileSystem(directory), extra));
                 }
@@ -206,6 +204,28 @@ public static class GameFileSystem
         }
 
         return new LayeredGameFileSystem(layers);
+    }
+
+    private static string? FindClassicExtraLooseDirectory(GameProfile profile, string installRoot, string extra)
+    {
+        var directory = HostPath.ResolveDirectory(installRoot, extra);
+        if (Directory.Exists(directory))
+        {
+            return directory;
+        }
+
+        // The CD puts videos beside batspire. Restrict the parent probe to that executable layout.
+        var root = Path.TrimEndingDirectorySeparator(Path.GetFullPath(installRoot));
+        if (profile.Game != BethesdaGame.Battlespire ||
+            !Path.GetFileName(root).Equals("batspire", StringComparison.OrdinalIgnoreCase) ||
+            !HostPath.FileExists(root, "GAME.EXE") ||
+            Path.GetDirectoryName(root) is not { } discRoot)
+        {
+            return null;
+        }
+
+        directory = HostPath.ResolveDirectory(discRoot, extra);
+        return Directory.Exists(directory) ? directory : null;
     }
 
     /// <summary>

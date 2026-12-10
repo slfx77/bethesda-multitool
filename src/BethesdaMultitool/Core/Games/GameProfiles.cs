@@ -453,6 +453,7 @@ public static class GameProfiles
                 // and deliberately not mounted. SPIRE.SND is a number-record BSA of RIFF WAVs.
                 InstallMarkers = [@"GAMEDATA\3D.BS6", @"GAMEDATA\BSI.BSA"],
                 ClassicLooseRoot = "GAMEDATA",
+                ClassicExtraLooseDirectories = ["videos"],
                 ClassicArchiveGlobs = [@"GAMEDATA\*.BSA", @"GAMEDATA\3D.BS6", @"GAMEDATA\SPIRE.SND"],
                 Units = ClassicViewerUnits(
                     "Native unit: about 1/64 m per world unit, meshes at 1/256 world unit (weak; " +

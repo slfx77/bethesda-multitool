@@ -16,6 +16,32 @@ public sealed class ExploreSourcePlannerTests : IDisposable
 
     public ExploreSourcePlannerTests() => Directory.CreateDirectory(_directory);
 
+    [Fact]
+    public async Task BattlespireDiscRootMountsVideosAlongsideTheInstallAssets()
+    {
+        var install = Path.Combine(_directory, "BATSpire");
+        var data = Directory.CreateDirectory(Path.Combine(install, "GameData"));
+        FakeInstall.Program(install, "GAME.EXE", ExecutableFormat.Mz);
+        File.WriteAllBytes(Path.Combine(data.FullName, "3D.BS6"), [1]);
+        File.WriteAllBytes(Path.Combine(data.FullName, "bsi.bsa"), [2]);
+        File.WriteAllBytes(Path.Combine(data.FullName, "armor.3d"), [3]);
+        var movies = Directory.CreateDirectory(Path.Combine(_directory, "ViDeOs"));
+        File.WriteAllBytes(Path.Combine(movies.FullName, "ANCHORS.SMK"), [4]);
+        File.WriteAllBytes(Path.Combine(_directory, "unrelated.txt"), [5]);
+
+        var token = TestContext.Current.CancellationToken;
+        var plan = ExploreSourcePlanner.Create(_directory, token);
+        Assert.Equal(install, plan.AssetPath, ExploreSourcePlan.PathComparer);
+        Assert.Equal(install, plan.AnalysisPath, ExploreSourcePlan.PathComparer);
+        await using var source = BethesdaBrowseSource.Open(plan, cancellationToken: token);
+        Assert.Equal(BethesdaGame.Battlespire, source.Session.Profile?.Game);
+        Assert.Equal([3], source.Session.FileSystem.TryReadAllBytes("armor.3d"));
+        Assert.Equal([4], source.Session.FileSystem.TryReadAllBytes(@"videos\ANCHORS.SMK"));
+        Assert.False(source.Session.FileSystem.Exists("unrelated.txt"));
+        var folder = Assert.Single(source.Session.Root.Children, node => node.Name == "videos");
+        Assert.Equal(AssetNodeKind.Video, Assert.Single(folder.Children).Kind);
+    }
+
     /// <summary>The explicitly opened Dawnstar container and the loose installation can hold different bytes with the same name.</summary>
     [Fact]
     public async Task DawnstarLumpKeepsItsOwnAssetBytesAndTheInstallRecordSource()
