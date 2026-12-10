@@ -90,11 +90,9 @@ public sealed record GameProfile
 
     /// <summary>
     ///     Root-relative directories OUTSIDE <see cref="ClassicLooseRoot" /> that still hold game
-    ///     assets and are mounted as further loose layers below it — the Battlespire CD's
-    ///     <c>videos</c> (its six Smacker movies sit beside <c>GAME.EXE</c>, not under
-    ///     <c>GAMEDATA</c>). Each is mounted under its own name so its files keep a distinct path.
-    ///     A directory that does not exist is skipped, so the Steam install (which ships no such
-    ///     directory) is unaffected.
+    ///     assets and are mounted as further loose layers. Each is mounted under its own name.
+    ///     The Battlespire CD keeps <c>videos</c> beside its <c>batspire</c> install directory.
+    ///     Missing directories are skipped.
     /// </summary>
     public IReadOnlyList<string> ClassicExtraLooseDirectories { get; init; } = [];
 
