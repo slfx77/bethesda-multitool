@@ -971,6 +971,10 @@ Game Data > Saved games**. The browser looks under `save/rms/<suite>/` next to t
 JAR or inside the install folder. FreeJ2ME-Plus names the suite after the first
 entry in `MIDlet-1` from the manifest.
 
+Choose **Open file or archive** in Explore to open a played save directly.
+Select the `.rms` index or one of its numbered record files and keep the
+companions together. The saved game appears in the same Records group.
+
 The reader requires all 111 records for a complete save. Dawnstar writes a
 38-byte last record with the serial counters, nine greeting flags, four
 champions' state and a pending death response. Its character record adds clue
@@ -979,8 +983,11 @@ same bit extraction as the game's loader. Stormhold writes a 57-byte last record
 with its camp people and Warden state. Dawnstar's first-run marker is excluded
 from the save listing.
 
-In the FreeJ2ME-Plus 1.52 runs used to obtain the save samples, each game's
-cleanup deleted its freshly written store. The samples were copied before that
+The supplied FreeJ2ME-Plus 1.52 builds write a millisecond timestamp but reopen
+the store with zero. Both games then delete the new store during cleanup.
+Isolated copies that restore the 64-bit timestamp passed Continue Game and
+retained a replacement save in both titles on Windows and in the windowless
+runner. The saved samples from the unmodified emulator were copied before
 cleanup.
 
 ## Oblivion mobile: classic map info and classic map export
