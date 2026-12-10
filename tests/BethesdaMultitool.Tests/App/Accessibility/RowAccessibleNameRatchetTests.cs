@@ -157,11 +157,6 @@ public sealed class RowAccessibleNameRatchetTests
         new("Controls/Actors/ClassicActorView.xaml", "StatisticsList", "ActorStatisticRow",
             RowNameMeans.ToStringHelper, "ActorStatisticRow.cs", "RowAccessibleName.Columns(Key, Value)",
             RowTemplate.Xaml),
-        // The Layouts tab's list (title, then the record's identifier), tested for real in
-        // LayoutCatalogTests.A_row_is_named_by_what_it_shows.
-        new("Controls/Layouts/LayoutsView.xaml", "EntryList", "LayoutEntry", RowNameMeans.ToStringHelper,
-            "src/BethesdaMultitool/Core/Layouts/LayoutEntry.cs", "RowAccessibleName.Columns(Title, Detail)",
-            RowTemplate.Xaml),
         new("Tabs/SingleFile/SingleFileTab.xaml", "NpcListView", "NpcListItem", RowNameMeans.OwnToString,
             "src/BethesdaMultitool/Core/Formats/Nif/Rendering/Npc/NpcListItem.cs",
             "public override string ToString() { return DisplayName; }", RowTemplate.Xaml),

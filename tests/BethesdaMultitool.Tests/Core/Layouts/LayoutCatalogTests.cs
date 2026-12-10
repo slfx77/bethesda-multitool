@@ -1,10 +1,13 @@
 using System.Globalization;
+using BethesdaMultitool.Core.AssetBrowse;
 using BethesdaMultitool.Core.Formats.Classic;
 using BethesdaMultitool.Core.Formats.Esm.Models;
 using BethesdaMultitool.Core.Formats.Esm.Models.Records.Misc;
 using BethesdaMultitool.Core.Games;
 using BethesdaMultitool.Core.Layouts;
 using BethesdaMultitool.Core.Vfs;
+using Slfx77.Multitool.Core.Assets;
+using Slfx77.Multitool.Core.Layouts;
 using Xunit;
 
 namespace BethesdaMultitool.Tests.Core.Layouts;
@@ -24,10 +27,9 @@ public sealed class LayoutCatalogTests
     [Fact]
     public void A_daggerfall_source_with_a_book_offers_layouts()
     {
-        var catalog = LayoutCatalog.For(Daggerfall(Book(103, "King Edward, Part IV")));
+        var catalog = DaggerfallBookLayouts.CreateCatalog(Daggerfall(Book(103, "King Edward, Part IV")));
 
-        Assert.True(catalog.Offers);
-        Assert.Equal(new LayoutEntry("daggerfall-book", 0x13000067, "King Edward, Part IV", "BOK00103"),
+        Assert.Equal(new LayoutEntry("daggerfall-book", "13000067", "King Edward, Part IV", "BOK00103", "13000067"),
             Assert.Single(catalog.Entries));
     }
 
@@ -41,12 +43,11 @@ public sealed class LayoutCatalogTests
     public void A_daggerfall_source_without_books_offers_none()
     {
         var book = Book(103, "King Edward, Part IV");
-        var catalog = LayoutCatalog.For(Daggerfall(
+        var catalog = DaggerfallBookLayouts.CreateCatalog(Daggerfall(
             book with { RecordType = "DTXT" },
             book with { FormId = 103 },
             book with { FormId = ClassicFormIdScheme.Compose(DaggerfallRecordSource.BookDomain, 100000) }));
 
-        Assert.False(catalog.Offers);
         Assert.Empty(catalog.Entries);
     }
 
@@ -62,7 +63,7 @@ public sealed class LayoutCatalogTests
     {
         var records = new RecordCollection { Game = game, GenericRecords = [Book(103, "King Edward, Part IV")] };
 
-        Assert.False(LayoutCatalog.For(records).Offers);
+        Assert.Empty(DaggerfallBookLayouts.CreateCatalog(records).Entries);
     }
 
     /// <summary>
@@ -72,12 +73,11 @@ public sealed class LayoutCatalogTests
     [Fact]
     public void No_records_offer_none()
     {
-        var catalog = LayoutCatalog.For(null);
+        var catalog = DaggerfallBookLayouts.CreateCatalog(null);
 
         Assert.Same(LayoutCatalog.Empty, catalog);
-        Assert.False(catalog.Offers);
         Assert.Empty(catalog.Entries);
-        Assert.Null(catalog.Find(0x13000067));
+        Assert.Null(catalog.FindForRecord("13000067"));
     }
 
     /// <summary>
@@ -94,11 +94,11 @@ public sealed class LayoutCatalogTests
         Assert.Equal(
             new[]
             {
-                new LayoutEntry("daggerfall-book", 0x13000002, "A Tale", "BOK00002"),
-                new LayoutEntry("daggerfall-book", 0x13000007, "A Tale", "BOK00007"),
-                new LayoutEntry("daggerfall-book", 0x13000003, "an Overview", "BOK00003"),
-                new LayoutEntry("daggerfall-book", 0x13000009, "BOK00009", null),
-                new LayoutEntry("daggerfall-book", 0x13000001, "Brief History of the Empire", "BOK00001")
+                new LayoutEntry("daggerfall-book", "13000002", "A Tale", "BOK00002", "13000002"),
+                new LayoutEntry("daggerfall-book", "13000007", "A Tale", "BOK00007", "13000007"),
+                new LayoutEntry("daggerfall-book", "13000003", "an Overview", "BOK00003", "13000003"),
+                new LayoutEntry("daggerfall-book", "13000009", "BOK00009", null, "13000009"),
+                new LayoutEntry("daggerfall-book", "13000001", "Brief History of the Empire", "BOK00001", "13000001")
             },
             catalog.Entries);
     }
@@ -114,8 +114,8 @@ public sealed class LayoutCatalogTests
     {
         var catalog = Shelf();
 
-        Assert.Equal(new uint[] { 0x13000002, 0x13000007 }, catalog.Search("tale").Select(entry => entry.FormId));
-        Assert.Equal(new uint[] { 0x13000007 }, catalog.Search("  bok00007 ").Select(entry => entry.FormId));
+        Assert.Equal(new[] { "13000002", "13000007" }, catalog.Search("tale").Select(entry => entry.RecordId));
+        Assert.Equal(new[] { "13000007" }, catalog.Search("  bok00007 ").Select(entry => entry.RecordId));
         Assert.Equal(catalog.Entries, catalog.Search("BOK0000"));
         Assert.Empty(catalog.Search("Barenziah"));
     }
@@ -146,9 +146,9 @@ public sealed class LayoutCatalogTests
     {
         var catalog = Shelf();
 
-        Assert.Equal(new LayoutEntry("daggerfall-book", 0x13000007, "A Tale", "BOK00007"), catalog.Find(0x13000007));
-        Assert.Null(catalog.Find(0x13000008));
-        Assert.Null(catalog.Find(7));
+        Assert.Equal(new LayoutEntry("daggerfall-book", "13000007", "A Tale", "BOK00007", "13000007"), catalog.FindForRecord("13000007"));
+        Assert.Null(catalog.FindForRecord("13000008"));
+        Assert.Null(catalog.FindForRecord("00000007"));
     }
 
     /// <summary>
@@ -159,8 +159,8 @@ public sealed class LayoutCatalogTests
     public void A_row_is_named_by_what_it_shows()
     {
         Assert.Equal("King Edward, Part IV, BOK00103",
-            new LayoutEntry("daggerfall-book", 0x13000067, "King Edward, Part IV", "BOK00103").ToString());
-        Assert.Equal("BOK00009", new LayoutEntry("daggerfall-book", 0x13000009, "BOK00009", null).ToString());
+            new LayoutEntry("daggerfall-book", "13000067", "King Edward, Part IV", "BOK00103", "13000067").ToString());
+        Assert.Equal("BOK00009", new LayoutEntry("daggerfall-book", "13000009", "BOK00009", null, "13000009").ToString());
     }
 
     /// <summary>
@@ -169,13 +169,15 @@ public sealed class LayoutCatalogTests
     ///     Near miss: a provider that builds the path from the editor ID or the title asks for "../unrelated".
     /// </summary>
     [Fact]
-    public void Opening_a_book_reads_the_file_its_number_names()
+    public async Task Opening_a_book_reads_the_file_its_number_names()
     {
-        using var files = new MissingFiles();
-        var catalog = LayoutCatalog.For(Daggerfall(Book(103, "King Edward, Part IV", "../unrelated")));
+        var files = new MissingFiles();
+        await using var source = new BethesdaBrowseSource(
+            new AssetBrowseSession(files, "fixture", "fixture", sniffContent: false));
+        var catalog = DaggerfallBookLayouts.CreateCatalog(Daggerfall(Book(103, "King Edward, Part IV", "../unrelated")));
 
         var error = Assert.Throws<InvalidDataException>(() =>
-            catalog.Open(Assert.Single(catalog.Entries), files, CancellationToken.None));
+            catalog.Open(Assert.Single(catalog.Entries), source, CancellationToken.None));
 
         Assert.Contains(@"BOOKS\BOK00103.TXT", error.Message, StringComparison.Ordinal);
         Assert.Equal(new[] { @"BOOKS\BOK00103.TXT" }, files.Asked);
@@ -188,27 +190,28 @@ public sealed class LayoutCatalogTests
     ///     the first provider only never reaches the second kind.
     /// </summary>
     [Fact]
-    public void A_second_kind_is_listed_and_opened_by_its_own_provider()
+    public async Task A_second_kind_is_listed_and_opened_by_its_own_provider()
     {
-        using var files = new MissingFiles();
+        var files = new MissingFiles();
+        await using var source = new BethesdaBrowseSource(
+            new AssetBrowseSession(files, "fixture", "fixture", sniffContent: false));
         var notes = new NoteProvider();
-        var catalog = LayoutCatalog.For(Daggerfall(Book(103, "King Edward, Part IV")),
-            [new DaggerfallBookLayouts(), notes]);
+        var catalog = new LayoutCatalog([new DaggerfallBookLayouts(Daggerfall(Book(103, "King Edward, Part IV"))), notes]);
 
         Assert.Equal(new[] { "Holotape", "King Edward, Part IV" }, catalog.Entries.Select(entry => entry.Title));
 
-        var document = catalog.Open(catalog.Entries[0], files, CancellationToken.None);
+        var document = catalog.Open(catalog.Entries[0], source, CancellationToken.None);
 
         Assert.Equal(1, document.PageCount);
         Assert.Equal(new[] { "Holotape" }, notes.Opened);
         Assert.Empty(files.Asked);
         Assert.Throws<ArgumentException>(() =>
-            catalog.Open(new LayoutEntry("test-note", 0x00009999, "Unlisted", null), files, CancellationToken.None));
+            catalog.Open(new LayoutEntry("test-note", "00009999", "Unlisted"), source, CancellationToken.None));
         Assert.Throws<ArgumentException>(() =>
-            LayoutCatalog.Empty.Open(catalog.Entries[0], files, CancellationToken.None));
+            LayoutCatalog.Empty.Open(catalog.Entries[0], source, CancellationToken.None));
     }
 
-    private static LayoutCatalog Shelf() => LayoutCatalog.For(Daggerfall(
+    private static LayoutCatalog Shelf() => DaggerfallBookLayouts.CreateCatalog(Daggerfall(
         Book(3, "an Overview"),
         Book(1, "Brief History of the Empire"),
         Book(7, "A Tale"),
@@ -235,11 +238,11 @@ public sealed class LayoutCatalogTests
         public string Kind => "test-note";
 
         /// <inheritdoc />
-        public IReadOnlyList<LayoutEntry> List(RecordCollection records) =>
-            [new LayoutEntry(Kind, 0x00001234, "Holotape", "Note01")];
+        public IReadOnlyList<LayoutEntry> Entries { get; } =
+            [new LayoutEntry("test-note", "00001234", "Holotape", "Note01")];
 
         /// <inheritdoc />
-        public ILayoutDocument Open(LayoutEntry entry, RecordCollection records, IGameFileSystem files,
+        public ILayoutDocument Open(LayoutEntry entry, IAssetSource source,
             CancellationToken token)
         {
             Opened.Add(entry.Title);
@@ -259,7 +262,7 @@ public sealed class LayoutCatalogTests
         public int Height => 1;
 
         /// <inheritdoc />
-        public byte[] Draw(int pageIndex) => new byte[8];
+        public byte[] Draw(int pageIndex, CancellationToken cancellationToken) => new byte[8];
     }
 
     /// <summary>A source that holds no file and notes each full read it is asked for.</summary>

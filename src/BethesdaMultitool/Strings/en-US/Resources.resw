@@ -2780,15 +2780,6 @@ Creature type: {3}</value></data>
   <data name="Tab_Layouts.Header" xml:space="preserve"><value>Layouts</value></data>
   <data name="Tab_Layouts.[using:Microsoft.UI.Xaml.Automation]AutomationProperties.Name" xml:space="preserve"><value>Layouts</value></data>
   <data name="Records_ViewLayout.Content" xml:space="preserve"><value>View in Layouts</value></data>
-  <data name="Layouts_Search.PlaceholderText" xml:space="preserve"><value>Search layouts...</value></data>
-  <data name="Layouts_Search.[using:Microsoft.UI.Xaml.Automation]AutomationProperties.Name" xml:space="preserve"><value>Search layouts</value></data>
-  <data name="Layouts_List.[using:Microsoft.UI.Xaml.Automation]AutomationProperties.Name" xml:space="preserve"><value>Layouts</value></data>
-  <data name="Layouts_PagePicture" xml:space="preserve"><value>In-game page</value></data>
-  <data name="Layouts_PreviousPage.Content" xml:space="preserve"><value>Previous page</value></data>
-  <data name="Layouts_NextPage.Content" xml:space="preserve"><value>Next page</value></data>
-  <data name="Layouts_PageNumber" xml:space="preserve"><value>Page {0} of {1}</value></data>
-  <data name="Layouts_NoPages" xml:space="preserve"><value>No pages.</value></data>
-  <data name="Layouts_Unavailable" xml:space="preserve"><value>The page could not be drawn from this source.</value></data>
   <data name="Records_QuestMode.[using:Microsoft.UI.Xaml.Automation]AutomationProperties.Name" xml:space="preserve"><value>Quest page or record fields</value></data>
   <data name="Records_QuestModeQuest.Text" xml:space="preserve"><value>Quest</value></data>
   <data name="Records_QuestModeFields.Text" xml:space="preserve"><value>Fields</value></data>

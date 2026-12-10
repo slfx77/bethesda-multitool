@@ -81,6 +81,7 @@ public sealed partial class SingleFileTab : UserControl, IDisposable, IAsyncDisp
         SingleFileRetirement.RetainAttempt(RetireClassicSpeakerAsync),
         SingleFileRetirement.RetainAttempt(() => _questDetails is { } quest ? quest.DisposeAsync().AsTask() : Task.CompletedTask),
         SingleFileRetirement.RetainAttempt(() => MusicRecordPanel.DisposeAsync().AsTask()),
+        SingleFileRetirement.RetainAttempt(() => LayoutsPanel.DisposeAsync().AsTask()),
         SingleFileRetirement.RetainAttempt(() => RecordAssets?.DisposeAsync() ?? Task.CompletedTask),
         SingleFileRetirement.RetainAttempt(() => WorldPerformance.RetireAsync().AsTask()),
         RetireWorldViewerAsync,
@@ -306,6 +307,7 @@ public sealed partial class SingleFileTab : UserControl, IDisposable, IAsyncDisp
         UpdatePresentationActivity();
         WorldMapControl.BeforeNavigate += WorldMap_BeforeNavigate;
         // Choosing another row in Layouts leaves the entry shown: record it, as a record click does in Records.
+        LayoutsPanel.Initialize(MainWindow.Instance!.Localization);
         LayoutsPanel.EntryChanging += (_, _) => PushUnifiedNav();
         // World-map right panel: seed the Settings section with the default (2D) viewer's panel; the Export
         // section lists that view's export types (an inspected object's cell is not a selected cell); its icon
@@ -374,7 +376,7 @@ public sealed partial class SingleFileTab : UserControl, IDisposable, IAsyncDisp
         if (fileType != AnalysisFileType.Unknown && !SupportsDialogueViews(_session.AnalysisResult?.EsmRecords))
             visibleTabs = visibleTabs.Where(tab => tab != AnalysisSubTab.DialogueViews).ToArray();
         // Layouts is in the strip only while the loaded records offer something to lay out (RefreshLayouts).
-        visibleTabs = AnalysisSubTabPolicy.WithLayouts(visibleTabs, LayoutsPanel.HasEntries);
+        visibleTabs = AnalysisSubTabPolicy.WithLayouts(visibleTabs, _layoutsCatalog.Entries.Count > 0);
         var visibleItems = visibleTabs.Select(SubTabItem).ToArray();
         var selectedItem = SubTabView.SelectedItem as Microsoft.UI.Xaml.Controls.TabViewItem;
         var retainSelected = selectedItem is not null &&
@@ -448,22 +450,6 @@ public sealed partial class SingleFileTab : UserControl, IDisposable, IAsyncDisp
         if (ReferenceEquals(item, RawViewTab)) return AnalysisSubTab.RawView;
         if (ReferenceEquals(item, CoverageTab)) return AnalysisSubTab.Coverage;
         return null;
-    }
-
-    /// <summary>
-    ///     Gives the Layouts tab the records now loaded (<see cref="LayoutsView.SetRecords" />) and rebuilds the strip
-    ///     when what they offer changed, so the tab appears for a source with something to lay out and for no other.
-    ///     Called once the analyze pass has adopted its records: the strip's first pass for the file type runs before
-    ///     they exist.
-    /// </summary>
-    private void RefreshLayouts()
-    {
-        var offered = LayoutsPanel.HasEntries;
-        LayoutsPanel.SetRecords(_session.EffectiveRecords);
-        if (LayoutsPanel.HasEntries != offered)
-        {
-            ConfigureSubTabsForFileType(_session.FileType);
-        }
     }
 
     /// <summary>
