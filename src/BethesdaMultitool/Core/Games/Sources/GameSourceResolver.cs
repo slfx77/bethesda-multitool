@@ -390,6 +390,23 @@ internal static class GameSourceResolver
         return files;
     }
 
+    /// <summary>Names an explicitly opened plugin and uses a confirmed installation to identify its platform.</summary>
+    internal static GameSourceResolution? DescribePluginFile(string path, string dataDirectory,
+        IReadOnlyList<string> candidates)
+    {
+        var game = GameDetector.DetectFromFile(path).Game;
+        if (game == BethesdaGame.Unknown)
+        {
+            return null;
+        }
+
+        var master = candidates.FirstOrDefault(candidate =>
+            GameLayouts.IsMasterFileName(game, Path.GetFileName(candidate)) &&
+            GameDetector.DetectFromFile(candidate).Game == game);
+        return PluginInstall(path, GameSourceInput.File, game, master ?? path, dataDirectory, candidates)
+            with { PrimaryPath = path };
+    }
+
     /// <summary>
     ///     Plugins found at a folder: the master of exactly one game (by its name AND by
     ///     <see cref="GameDetector" />) is the primary; no master keeps today's choice; masters of several games are

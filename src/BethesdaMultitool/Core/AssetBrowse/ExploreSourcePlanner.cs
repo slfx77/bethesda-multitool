@@ -106,8 +106,11 @@ internal static class ExploreSourcePlanner
             if (type == AnalysisFileType.Minidump)
                 return new ExploreSourcePlan(fullPath, fullPath, ExploreAssetSourceKind.MemoryDump, fullPath, type, []);
             var directory = Path.GetDirectoryName(fullPath)!;
-            return new ExploreSourcePlan(fullPath, directory, ExploreAssetSourceKind.DataDirectory,
-                fullPath, type, GameSourceResolver.FindPlugins(directory, cancellationToken));
+            var candidates = GameSourceResolver.FindPlugins(directory, cancellationToken);
+            return new ExploreSourcePlan(fullPath, directory, ExploreAssetSourceKind.DataDirectory, fullPath, type,
+                candidates, type == AnalysisFileType.EsmFile
+                    ? GameSourceResolver.DescribePluginFile(fullPath, directory, candidates)
+                    : null);
         }
 
         // A folder: plugins at it or at its Data child (a game's master is the primary when it is the one game's master
