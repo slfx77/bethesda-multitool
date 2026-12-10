@@ -507,7 +507,7 @@ internal sealed class InstallShieldSet : IDisposable
             {
                 var length = ReadChunkLength(stored, position, index);
                 stored.Read(position + sizeof(ushort), storedChunk.AsSpan(0, length));
-                var count = InflateChunk(storedChunk, length, chunk, file, index);
+                var count = InflateChunk(storedChunk, length, chunk, stored, index);
                 destination.Write(chunk, 0, count);
                 md5.TransformBlock(chunk, 0, count, null, 0);
                 produced += count;
@@ -549,13 +549,13 @@ internal sealed class InstallShieldSet : IDisposable
     ///     length that overruns what is left. The one place the chunk-walk rule lives (the sequential copy and the
     ///     stream both call it).
     /// </summary>
-    internal static int ReadChunkLength(StoredReader stored, long position, int chunkIndex)
+    internal static int ReadChunkLength(IInstallShieldEntryReader stored, long position, int chunkIndex)
     {
         ArgumentNullException.ThrowIfNull(stored);
         var left = stored.Length - position;
         if (left < sizeof(ushort))
         {
-            throw Corrupt(stored.File, "a chunk length straddles the end of the compressed data");
+            throw stored.Corrupt("a chunk length straddles the end of the compressed data");
         }
 
         Span<byte> word = stackalloc byte[sizeof(ushort)];
@@ -563,13 +563,13 @@ internal sealed class InstallShieldSet : IDisposable
         int length = BinaryPrimitives.ReadUInt16LittleEndian(word);
         if (length == 0)
         {
-            throw Corrupt(stored.File, $"chunk {chunkIndex} declares a length of zero");
+            throw stored.Corrupt($"chunk {chunkIndex} declares a length of zero");
         }
 
         left -= sizeof(ushort);
         if (length > left)
         {
-            throw Corrupt(stored.File,
+            throw stored.Corrupt(
                 $"chunk {chunkIndex} of {length} bytes overruns the {left} compressed bytes left");
         }
 
@@ -579,17 +579,17 @@ internal sealed class InstallShieldSet : IDisposable
     /// <summary>
     ///     Inflates chunk <paramref name="chunkIndex" /> (one complete raw-deflate stream, the first
     ///     <paramref name="storedLength" /> bytes of <paramref name="stored" />) into <paramref name="destination" />
-    ///     and returns the count, which must be 32,768 for every chunk but the last and the remainder of the expanded
-    ///     size for the last. The one place the inflate rule lives.
+    ///     and returns the count. It must equal the reader's chunk size, or the remaining expanded bytes for the final chunk.
     /// </summary>
     internal static int InflateChunk(
-        byte[] stored, int storedLength, Span<byte> destination, InstallShieldSetFile file, int chunkIndex)
+        byte[] stored, int storedLength, Span<byte> destination, IInstallShieldEntryReader entry, int chunkIndex)
     {
         ArgumentNullException.ThrowIfNull(stored);
-        ArgumentNullException.ThrowIfNull(file);
-        ArgumentOutOfRangeException.ThrowIfLessThan(destination.Length, ChunkSize);
-        var expected = (int)Math.Clamp(file.ExpandedSize - ((long)chunkIndex * ChunkSize), 0, ChunkSize);
-        var target = destination[..ChunkSize];
+        ArgumentNullException.ThrowIfNull(entry);
+        var chunkSize = entry.ChunkSize;
+        ArgumentOutOfRangeException.ThrowIfLessThan(destination.Length, chunkSize);
+        var expected = (int)Math.Clamp(entry.ExpandedSize - ((long)chunkIndex * chunkSize), 0, chunkSize);
+        var target = destination[..chunkSize];
 
         var count = 0;
         bool more;
@@ -612,17 +612,17 @@ internal sealed class InstallShieldSet : IDisposable
         }
         catch (InvalidDataException e)
         {
-            throw Corrupt(file, $"chunk {chunkIndex} is malformed ({e.Message})");
+            throw entry.Corrupt($"chunk {chunkIndex} is malformed ({e.Message})");
         }
 
         if (more)
         {
-            throw Corrupt(file, $"chunk {chunkIndex} expands past 32,768 bytes");
+            throw entry.Corrupt($"chunk {chunkIndex} expands past {chunkSize.ToString("N0", CultureInfo.InvariantCulture)} bytes");
         }
 
         if (count != expected)
         {
-            throw Corrupt(file, $"chunk {chunkIndex} expanded to {count} bytes, not {expected}");
+            throw entry.Corrupt($"chunk {chunkIndex} expanded to {count} bytes, not {expected}");
         }
 
         return count;
@@ -1171,7 +1171,7 @@ internal sealed class InstallShieldSet : IDisposable
     ///     The stored bytes of one file, as one stream over its volume slices. Positioned reads only and no state
     ///     beyond the plan, so concurrent callers share the set's handles.
     /// </summary>
-    internal sealed class StoredReader
+    internal sealed class StoredReader : IInstallShieldEntryReader
     {
         private readonly InstallShieldSet _set;
         private readonly IReadOnlyList<Slice> _slices;
@@ -1187,6 +1187,14 @@ internal sealed class InstallShieldSet : IDisposable
         /// <summary>The stored size of <see cref="File" />.</summary>
         public long Length { get; }
 
+        public long ExpandedSize => File.ExpandedSize;
+
+        public bool IsCompressed => File.IsCompressed;
+
+        public int ChunkSize => InstallShieldSet.ChunkSize;
+
+        public InvalidDataException Corrupt(string reason) => InstallShieldSet.Corrupt(File, reason);
+
         internal IEnumerable<int> VolumeNumbers => _slices.Select(slice => slice.Volume);
 
         /// <summary>The file these bytes belong to.</summary>
@@ -1197,7 +1205,7 @@ internal sealed class InstallShieldSet : IDisposable
         {
             if (position < 0 || position > Length - destination.Length)
             {
-                throw Corrupt(File,
+                throw Corrupt(
                     $"a read of {destination.Length} bytes at {position} runs past its {Length} stored bytes");
             }
 
@@ -1223,7 +1231,7 @@ internal sealed class InstallShieldSet : IDisposable
 
             if (filled != destination.Length)
             {
-                throw Corrupt(File, $"its slices end {destination.Length - filled} bytes before a read does");
+                throw Corrupt($"its slices end {destination.Length - filled} bytes before a read does");
             }
         }
     }

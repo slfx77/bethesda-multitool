@@ -82,9 +82,15 @@ internal sealed class InstallShieldCabinet
     /// <summary>Upper bound on offset-list walks, so a cyclic list cannot spin forever.</summary>
     private const int MaxListWalk = 4096;
 
+    // Measured across all compressed entries of the original Fallout Tactics Disc 1 volume.
+    private const int TacticsChunkSize = 10 * 1024;
+
+    private readonly bool _hasSeparateHeader;
+
     private InstallShieldCabinet(
         string filePath,
         long fileLength,
+        bool hasSeparateHeader,
         uint version,
         int majorVersion,
         uint volumeInfo,
@@ -96,6 +102,7 @@ internal sealed class InstallShieldCabinet
     {
         FilePath = filePath;
         FileLength = fileLength;
+        _hasSeparateHeader = hasSeparateHeader;
         Version = version;
         MajorVersion = majorVersion;
         VolumeInfo = volumeInfo;
@@ -297,8 +304,19 @@ internal sealed class InstallShieldCabinet
         var components = ReadComponents(region, fixedFields);
 
         return new InstallShieldCabinet(
-            volumePath ?? path, dataLength, version, majorVersion, volumeInfo, volume,
+            volumePath ?? path, dataLength, volumePath is not null, version, majorVersion, volumeInfo, volume,
             directories, files, fileGroups, components);
+    }
+
+    // The caller is mounting a member of the Tactics Disc 1 data volume.
+    internal InstallShieldRandomAccessFile OpenTacticsMember(SafeFileHandle handle, InstallShieldFileDescriptor file)
+    {
+        if (!_hasSeparateHeader || !file.IsValid || file.IsSplit || file.IsObfuscated)
+        {
+            throw Corrupt(file, "it cannot be opened as a seekable entry in the Tactics data volume");
+        }
+
+        return new InstallShieldRandomAccessFile(new TacticsStoredReader(handle, file, FileLength));
     }
 
     private static (InstallShieldVolumeHeader Header, long Length)? TryReadSplitVolume(string path, uint version)
@@ -738,24 +756,54 @@ internal sealed class InstallShieldCabinet
                     $"a read of {destination.Length} bytes at 0x{_position:X} runs past its stored data");
             }
 
-            var filled = 0;
-            while (filled < destination.Length)
-            {
-                var read = RandomAccess.Read(_handle, destination[filled..], _position + filled);
-                if (read <= 0)
-                {
-                    throw Corrupt(_file, $"the cabinet ended at 0x{_position + filled:X}");
-                }
-
-                filled += read;
-            }
-
+            ReadStoredBytes(_handle, _file, _position, destination);
             _position += destination.Length;
 
             if (_file.IsObfuscated)
             {
                 Deobfuscate(destination, ref _seed);
             }
+        }
+    }
+
+    private sealed class TacticsStoredReader(
+        SafeFileHandle handle, InstallShieldFileDescriptor file, long fileLength) : IInstallShieldEntryReader
+    {
+        public long Length => file.StoredSize;
+
+        public long ExpandedSize => file.ExpandedSize;
+
+        public bool IsCompressed => file.IsCompressed;
+
+        public int ChunkSize => TacticsChunkSize;
+
+        public InvalidDataException Corrupt(string reason) => InstallShieldCabinet.Corrupt(file, reason);
+
+        public void Read(long position, Span<byte> destination)
+        {
+            var absolute = file.DataOffset + position;
+            if (position < 0 || position > Length - destination.Length || absolute > fileLength - destination.Length)
+            {
+                throw Corrupt($"a read of {destination.Length} bytes at 0x{absolute:X} runs past its stored data");
+            }
+
+            ReadStoredBytes(handle, file, absolute, destination);
+        }
+    }
+
+    private static void ReadStoredBytes(
+        SafeFileHandle handle, InstallShieldFileDescriptor file, long position, Span<byte> destination)
+    {
+        while (!destination.IsEmpty)
+        {
+            var read = RandomAccess.Read(handle, destination, position);
+            if (read <= 0)
+            {
+                throw Corrupt(file, $"the cabinet ended at 0x{position:X}");
+            }
+
+            position += read;
+            destination = destination[read..];
         }
     }
 }

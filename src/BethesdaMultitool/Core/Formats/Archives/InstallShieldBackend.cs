@@ -68,14 +68,15 @@ internal sealed class InstallShieldBackend : IArchiveBackend
         }
     }
 
-    public byte[] Extract(ArchiveEntry entry)
-    {
-        if (entry.Record is not InstallShieldFileDescriptor file)
-        {
-            throw new InvalidOperationException("ArchiveReader entry has an unrecognized record type.");
-        }
+    public byte[] Extract(ArchiveEntry entry) => _cabinet.Extract(_handle, RecordOf(entry));
 
-        return _cabinet.Extract(_handle, file);
+    internal InstallShieldRandomAccessFile OpenTacticsMember(ArchiveEntry entry) =>
+        _cabinet.OpenTacticsMember(_handle, RecordOf(entry));
+
+    private static InstallShieldFileDescriptor RecordOf(ArchiveEntry entry)
+    {
+        return entry.Record as InstallShieldFileDescriptor ??
+               throw new InvalidOperationException("ArchiveReader entry has an unrecognized record type.");
     }
 
     public void Dispose()
