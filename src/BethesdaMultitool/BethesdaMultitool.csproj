@@ -176,6 +176,7 @@
   <!-- Keep exact Microsoft package texts readable beside Windows outputs and single-file publishes. -->
   <ItemGroup Condition="$(TargetFramework.Contains('windows'))">
     <None Include="../../LICENSES/nuget/**/*"
+          Exclude="../../LICENSES/nuget/sixlabors.imagesharp/3.1.12/LICENSE"
           Link="LICENSES/nuget/%(RecursiveDir)%(Filename)%(Extension)"
           CopyToOutputDirectory="PreserveNewest"
           CopyToPublishDirectory="PreserveNewest"
@@ -184,6 +185,11 @@
 
   <!-- Keep distribution notices readable beside both CLI and GUI single-file publishes. -->
   <ItemGroup>
+    <None Include="../../LICENSES/nuget/sixlabors.imagesharp/3.1.12/LICENSE"
+          Link="LICENSES/nuget/sixlabors.imagesharp/3.1.12/LICENSE"
+          TargetPath="LICENSES/nuget/sixlabors.imagesharp/3.1.12/LICENSE"
+          CopyToOutputDirectory="PreserveNewest"
+          CopyToPublishDirectory="PreserveNewest" ExcludeFromSingleFile="true" />
     <None Include="../../LICENSE" Link="LICENSE" TargetPath="LICENSE"
           CopyToPublishDirectory="PreserveNewest" ExcludeFromSingleFile="true" />
     <None Include="../../THIRD_PARTY_LICENSES" Link="THIRD_PARTY_LICENSES" TargetPath="THIRD_PARTY_LICENSES"
