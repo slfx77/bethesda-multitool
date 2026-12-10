@@ -211,7 +211,6 @@ public static class TranscriptionFileService
 
         var sb = new StringBuilder();
         sb.AppendLine($"# {project.GameName} Transcriptions");
-        sb.AppendLine($"# Data: {project.DataDirectory}");
         sb.AppendLine($"# Exported: {DateTimeOffset.Now:yyyy-MM-dd HH:mm}");
         foreach (var model in rows.Select(row => row.WhisperModel).OfType<WhisperModelIdentity>().Distinct())
         {
