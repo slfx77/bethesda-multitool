@@ -1,4 +1,5 @@
 using System.Collections.Immutable;
+using BethesdaMultitool.Core.Games;
 
 namespace BethesdaMultitool.Core.Formats.Travels.Saves;
 
@@ -63,6 +64,8 @@ internal sealed record TravelsSaveCharacter(
     short TargetSerial,
     ImmutableArray<TravelsSaveOpenValue> Open)
 {
+    public DawnstarSaveProgress? Dawnstar { get; init; }
+
     /// <summary>Stats in record 1.</summary>
     public const int StatCount = 10;
 
@@ -93,9 +96,9 @@ internal sealed record TravelsSaveCharacter(
     /// <summary>Stormhold's record 1 length past the name's UTF form (with its 2-byte length).</summary>
     public const int StormholdFixedBytes = 340;
 
-    /// <summary>Reads Stormhold's record 1. Trailing bytes are left to the caller, as the game ignores them.</summary>
+    /// <summary>Reads record 1. Trailing bytes are left to the caller, as the game ignores them.</summary>
     /// <exception cref="InvalidDataException">The record ends before its last field.</exception>
-    public static TravelsSaveCharacter ReadStormhold(ref TravelsDataReader reader)
+    public static TravelsSaveCharacter Read(ref TravelsDataReader reader, BethesdaGame game)
     {
         const int record = 1;
         var open = ImmutableArray.CreateBuilder<TravelsSaveOpenValue>();
@@ -104,8 +107,14 @@ internal sealed record TravelsSaveCharacter(
         var classIndex = reader.ReadInt16();
         var race = reader.ReadInt16();
         var stats = ReadShorts(ref reader, StatCount);
-        open.Add(new TravelsSaveOpenValue(record, reader.Position - afterName, reader.ReadInt8()));
-        open.Add(new TravelsSaveOpenValue(record, reader.Position - afterName, reader.ReadInt32()));
+        var eligibilityOffset = reader.Position - afterName;
+        var eligible = reader.ReadUInt8();
+        var gold = reader.ReadInt32();
+        if (game == BethesdaGame.Stormhold)
+        {
+            open.Add(new TravelsSaveOpenValue(record, eligibilityOffset, unchecked((sbyte)eligible)));
+            open.Add(new TravelsSaveOpenValue(record, eligibilityOffset + 1, gold));
+        }
         var attributes = ReadShorts(ref reader, 2 * AttributeCount);
         var magickaMultiplier = reader.ReadInt16();
         open.Add(new TravelsSaveOpenValue(record, reader.Position - afterName, reader.ReadInt16())); // class column 11
@@ -123,8 +132,14 @@ internal sealed record TravelsSaveCharacter(
         var spellMask = reader.ReadInt32();
         var readiedSpell = reader.ReadInt8();
         var giftPoints = reader.ReadInt16();
-        open.Add(new TravelsSaveOpenValue(record, reader.Position - afterName, reader.ReadInt16()));
-        var announced = reader.ReadInt16();
+        var rumorOffset = reader.Position - afterName;
+        var rumorStage = reader.ReadInt16();
+        short announced = 0;
+        if (game == BethesdaGame.Stormhold)
+        {
+            open.Add(new TravelsSaveOpenValue(record, rumorOffset, rumorStage));
+            announced = reader.ReadInt16();
+        }
         var ailments = reader.ReadUInt8();
         var ailmentTimes = ReadShorts(ref reader, TimedAilments.Length);
         open.Add(new TravelsSaveOpenValue(record, reader.Position - afterName, reader.ReadInt8()));
@@ -132,19 +147,31 @@ internal sealed record TravelsSaveCharacter(
         var remembered = ReadPlace(ref reader);
         var spellBytes = ReadSignedBytes(ref reader, SpellCount);
         var target = reader.ReadInt16();
-        open.Add(new TravelsSaveOpenValue(record, reader.Position - afterName, reader.ReadInt16()));
-        open.Add(new TravelsSaveOpenValue(record, reader.Position - afterName, reader.ReadInt8()));
-        open.Add(new TravelsSaveOpenValue(record, reader.Position - afterName, reader.ReadInt8()));
-        open.Add(new TravelsSaveOpenValue(record, reader.Position - afterName, reader.ReadInt8()));
+        DawnstarSaveProgress? dawnstar = null;
+        if (game == BethesdaGame.Dawnstar)
+        {
+            dawnstar = new(eligible, gold, rumorStage, reader.ReadInt16(), reader.ReadUInt8() != 0,
+                reader.ReadUInt8() != 0, reader.ReadUInt8() != 0, reader.ReadUInt8(),
+                [.. reader.ReadBytes(12)]);
+        }
+        else
+        {
+            open.Add(new TravelsSaveOpenValue(record, reader.Position - afterName, reader.ReadInt16()));
+            for (var flag = 0; flag < 3; flag++)
+            {
+                open.Add(new TravelsSaveOpenValue(record, reader.Position - afterName, reader.ReadInt8()));
+            }
+        }
+
         return new TravelsSaveCharacter(name, classIndex, race, stats, attributes, magickaMultiplier, skills,
             inventoryCount, items, values.MoveToImmutable(), equipment, spellMask, readiedSpell, giftPoints, announced,
-            ailments, ailmentTimes, place, remembered, spellBytes, target, open.ToImmutable());
+            ailments, ailmentTimes, place, remembered, spellBytes, target, open.ToImmutable()) { Dawnstar = dawnstar };
     }
 
     private static TravelsSavePlace ReadPlace(ref TravelsDataReader reader) =>
         new(reader.ReadInt8(), reader.ReadInt8(), reader.ReadInt8(), reader.ReadInt8());
 
-    private static ImmutableArray<short> ReadShorts(ref TravelsDataReader reader, int count)
+    internal static ImmutableArray<short> ReadShorts(ref TravelsDataReader reader, int count)
     {
         var values = ImmutableArray.CreateBuilder<short>(count);
         for (var i = 0; i < count; i++)

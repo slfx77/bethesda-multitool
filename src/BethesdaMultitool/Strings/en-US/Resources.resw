@@ -4422,20 +4422,26 @@ Creature type: {3}</value></data>
   <data name="ClassicSave_Field_Agility" xml:space="preserve"><value>Agility</value></data>
   <data name="ClassicSave_Field_Ailments" xml:space="preserve"><value>Ailments</value></data>
   <data name="ClassicSave_Field_Alteration" xml:space="preserve"><value>Alteration</value></data>
+  <data name="ClassicSave_Field_Ambushesover" xml:space="preserve"><value>Ambushes over</value></data>
   <data name="ClassicSave_Field_Attributes" xml:space="preserve"><value>Attributes</value></data>
   <data name="ClassicSave_Field_Axe" xml:space="preserve"><value>Axe</value></data>
+  <data name="ClassicSave_Field_BlizzardRune" xml:space="preserve"><value>Blizzard Rune</value></data>
   <data name="ClassicSave_Field_BluntWeapon" xml:space="preserve"><value>Blunt Weapon</value></data>
   <data name="ClassicSave_Field_Bodyarmor" xml:space="preserve"><value>Body armor</value></data>
   <data name="ClassicSave_Field_Boots" xml:space="preserve"><value>Boots</value></data>
   <data name="ClassicSave_Field_Camp" xml:space="preserve"><value>Camp</value></data>
+  <data name="ClassicSave_Field_CampWard" xml:space="preserve"><value>Camp Ward</value></data>
   <data name="ClassicSave_Field_Campaign" xml:space="preserve"><value>Campaign</value></data>
   <data name="ClassicSave_Field_Campaignroster" xml:space="preserve"><value>Campaign roster</value></data>
   <data name="ClassicSave_Field_Campaignvariables" xml:space="preserve"><value>Campaign variables</value></data>
   <data name="ClassicSave_Field_Cell" xml:space="preserve"><value>Cell</value></data>
+  <data name="ClassicSave_Field_Champions" xml:space="preserve"><value>Champions</value></data>
   <data name="ClassicSave_Field_Character" xml:space="preserve"><value>Character</value></data>
   <data name="ClassicSave_Field_Charisma" xml:space="preserve"><value>Charisma</value></data>
   <data name="ClassicSave_Field_Chests" xml:space="preserve"><value>Chests</value></data>
   <data name="ClassicSave_Field_Class" xml:space="preserve"><value>Class</value></data>
+  <data name="ClassicSave_Field_Clueflags" xml:space="preserve"><value>Clue flags</value></data>
+  <data name="ClassicSave_Field_Clues" xml:space="preserve"><value>Clues</value></data>
   <data name="ClassicSave_Field_Compression" xml:space="preserve"><value>Compression</value></data>
   <data name="ClassicSave_Field_Conjuration" xml:space="preserve"><value>Conjuration</value></data>
   <data name="ClassicSave_Field_Container" xml:space="preserve"><value>Container</value></data>
@@ -4444,13 +4450,16 @@ Creature type: {3}</value></data>
   <data name="ClassicSave_Field_CurrentlocationID" xml:space="preserve"><value>Current location ID</value></data>
   <data name="ClassicSave_Field_Currentmap" xml:space="preserve"><value>Current map</value></data>
   <data name="ClassicSave_Field_Date" xml:space="preserve"><value>Date</value></data>
+  <data name="ClassicSave_Field_Deathresponsepending" xml:space="preserve"><value>Death response pending</value></data>
   <data name="ClassicSave_Field_Destruction" xml:space="preserve"><value>Destruction</value></data>
   <data name="ClassicSave_Field_Droppeditems" xml:space="preserve"><value>Dropped items</value></data>
   <data name="ClassicSave_Field_Dungeonindex" xml:space="preserve"><value>Dungeon index</value></data>
+  <data name="ClassicSave_Field_Eligibleattributes" xml:space="preserve"><value>Eligible attributes</value></data>
   <data name="ClassicSave_Field_Endurance" xml:space="preserve"><value>Endurance</value></data>
   <data name="ClassicSave_Field_Engine" xml:space="preserve"><value>Engine</value></data>
   <data name="ClassicSave_Field_Environment" xml:space="preserve"><value>Environment</value></data>
   <data name="ClassicSave_Field_Equipment" xml:space="preserve"><value>Equipment</value></data>
+  <data name="ClassicSave_Field_Eustaciasrumorstage" xml:space="preserve"><value>Eustacia's rumor stage</value></data>
   <data name="ClassicSave_Field_Experience" xml:space="preserve"><value>Experience</value></data>
   <data name="ClassicSave_Field_Facing" xml:space="preserve"><value>Facing</value></data>
   <data name="ClassicSave_Field_Fatigue" xml:space="preserve"><value>Fatigue</value></data>
@@ -4464,11 +4473,13 @@ Creature type: {3}</value></data>
   <data name="ClassicSave_Field_Gametimestamp" xml:space="preserve"><value>Game timestamp</value></data>
   <data name="ClassicSave_Field_Gamevariables" xml:space="preserve"><value>Game variables</value></data>
   <data name="ClassicSave_Field_Gameversion" xml:space="preserve"><value>Game version</value></data>
+  <data name="ClassicSave_Field_Gehenothroaming" xml:space="preserve"><value>Gehenoth roaming</value></data>
   <data name="ClassicSave_Field_Giftpoints" xml:space="preserve"><value>Gift points</value></data>
   <data name="ClassicSave_Field_Globalquestvariables" xml:space="preserve"><value>Global quest variables</value></data>
   <data name="ClassicSave_Field_Globalvariables" xml:space="preserve"><value>Global variables</value></data>
   <data name="ClassicSave_Field_Gloves" xml:space="preserve"><value>Gloves</value></data>
   <data name="ClassicSave_Field_Gold" xml:space="preserve"><value>Gold</value></data>
+  <data name="ClassicSave_Field_GuardianRune" xml:space="preserve"><value>Guardian Rune</value></data>
   <data name="ClassicSave_Field_Health" xml:space="preserve"><value>Health</value></data>
   <data name="ClassicSave_Field_HeavyArmor" xml:space="preserve"><value>Heavy Armor</value></data>
   <data name="ClassicSave_Field_Helmet" xml:space="preserve"><value>Helmet</value></data>
@@ -4493,6 +4504,7 @@ Creature type: {3}</value></data>
   <data name="ClassicSave_Field_Magickamultiplier" xml:space="preserve"><value>Magicka multiplier</value></data>
   <data name="ClassicSave_Field_Map" xml:space="preserve"><value>Map</value></data>
   <data name="ClassicSave_Field_Mapdimensions" xml:space="preserve"><value>Map dimensions</value></data>
+  <data name="ClassicSave_Field_Maplevel" xml:space="preserve"><value>Map level</value></data>
   <data name="ClassicSave_Field_Maplevels" xml:space="preserve"><value>Map levels</value></data>
   <data name="ClassicSave_Field_Maxactionpoints" xml:space="preserve"><value>Max action points</value></data>
   <data name="ClassicSave_Field_Maxhitpoints" xml:space="preserve"><value>Max hit points</value></data>
@@ -4519,6 +4531,7 @@ Creature type: {3}</value></data>
   <data name="ClassicSave_Field_Restoration" xml:space="preserve"><value>Restoration</value></data>
   <data name="ClassicSave_Field_Returnplace" xml:space="preserve"><value>Return place</value></data>
   <data name="ClassicSave_Field_Rumorquestreferences" xml:space="preserve"><value>Rumor quest references</value></data>
+  <data name="ClassicSave_Field_Sanctuaryarmorbonus" xml:space="preserve"><value>Sanctuary armor bonus</value></data>
   <data name="ClassicSave_Field_Save" xml:space="preserve"><value>Save</value></data>
   <data name="ClassicSave_Field_Saved" xml:space="preserve"><value>Saved</value></data>
   <data name="ClassicSave_Field_Screenshot" xml:space="preserve"><value>Screenshot</value></data>
@@ -4540,6 +4553,10 @@ Creature type: {3}</value></data>
   <data name="ClassicSave_Field_Targetedmonsterserial" xml:space="preserve"><value>Targeted monster serial</value></data>
   <data name="ClassicSave_Field_Time" xml:space="preserve"><value>Time</value></data>
   <data name="ClassicSave_Field_Title" xml:space="preserve"><value>Title</value></data>
+  <data name="ClassicSave_Field_Town" xml:space="preserve"><value>Town</value></data>
+  <data name="ClassicSave_Field_Traitor" xml:space="preserve"><value>Traitor</value></data>
+  <data name="ClassicSave_Field_Traitoranswers" xml:space="preserve"><value>Traitor answers</value></data>
+  <data name="ClassicSave_Field_Traitorstate" xml:space="preserve"><value>Traitor state</value></data>
   <data name="ClassicSave_Field_Visitedmap" xml:space="preserve"><value>Visited map</value></data>
   <data name="ClassicSave_Field_Wardeninthecamp" xml:space="preserve"><value>Warden in the camp</value></data>
   <data name="ClassicSave_Field_Wardenvisits" xml:space="preserve"><value>Warden visits</value></data>
@@ -5085,6 +5102,6 @@ Creature type: {3}</value></data>
   <data name="ClassicSave_BrowserKind" xml:space="preserve"><value>Saved game</value></data>
   <data name="ClassicSave_BrowserUnreadable" xml:space="preserve"><value>This saved game could not be read.</value></data>
   <data name="Cli_SaveClassic_OutputCollision" xml:space="preserve"><value>The output would replace a copy of the input save. Choose another report directory.</value></data>
-  <data name="Cli_SaveCommand_GameOpt_Help" xml:space="preserve"><value>The game's JAR, or the folder it was unpacked into, whose own names a Stormhold save shows. Without it, a JAR beside the emulator's save folder is used when there is one.</value></data>
+  <data name="Cli_SaveCommand_GameOpt_Help" xml:space="preserve"><value>The game's JAR, or the folder it was unpacked into, whose own names a Stormhold or Dawnstar save shows. Without it, a JAR beside the emulator's save folder is used when there is one.</value></data>
   <data name="Cli_SaveClassic_GameNotFound" xml:space="preserve"><value>Game install not found: {0}</value></data>
 </root>

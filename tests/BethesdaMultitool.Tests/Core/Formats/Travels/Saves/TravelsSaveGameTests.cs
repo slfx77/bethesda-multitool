@@ -69,7 +69,7 @@ public sealed class TravelsSaveGameTests
         Assert.Empty(save.Maps[0].Monsters);
         Assert.Empty(save.Maps[0].Chests);
 
-        var camp = save.Camp;
+        var camp = Assert.IsType<TravelsSaveCamp>(save.Camp);
         Assert.Equal((90, 80), ((int)camp.ItemSerialCounter, (int)camp.MonsterSerialCounter));
         Assert.Equal(new[] { true, true, false, true, true, true, false }, camp.Present.ToArray());
         Assert.Equal(new short[] { 10, 20, 30, 40 }, camp.ShownNumbers.ToArray());
@@ -131,12 +131,14 @@ public sealed class TravelsSaveGameTests
     [Fact]
     public void TheLastRecordsLengthTellsTheGame()
     {
-        var dawnstar = TravelsSaveFixture.StormholdRecords(last: new byte[TravelsSaveGame.DawnstarLastRecordLength]);
-        Assert.Throws<NotSupportedException>(() => TravelsSaveGame.Parse(Store(dawnstar)));
+        var dawnstar = TravelsSaveFixture.DawnstarRecords();
+        Assert.Equal(BethesdaGame.Dawnstar, TravelsSaveGame.Parse(Store(dawnstar)).Game);
 
-        // Between the two lengths: Dawnstar's record with extra bytes, never Stormhold's.
-        var longDawnstar = TravelsSaveFixture.StormholdRecords(last: new byte[TravelsSaveCamp.StormholdLength - 1]);
-        Assert.Throws<NotSupportedException>(() => TravelsSaveGame.Parse(Store(longDawnstar)));
+        // Between the two lengths: Dawnstar's record with extra bytes.
+        var longDawnstar = TravelsSaveFixture.DawnstarRecords(last: [.. TravelsSaveFixture.DawnstarTown(), 0x7E]);
+        var dawnstarWithTrailing = TravelsSaveGame.Parse(Store(longDawnstar));
+        Assert.Equal(BethesdaGame.Dawnstar, dawnstarWithTrailing.Game);
+        Assert.Equal(new[] { (111, 1) }, dawnstarWithTrailing.Trailing.ToArray());
 
         // Longer than Stormhold's: Stormhold's record, its extra byte reported as the game ignores it.
         var longer = TravelsSaveFixture.StormholdRecords(last: [.. TravelsSaveFixture.StormholdCamp(), 0x7E]);
@@ -147,6 +149,34 @@ public sealed class TravelsSaveGameTests
         var neither = TravelsSaveFixture.StormholdRecords(last: new byte[TravelsSaveGame.DawnstarLastRecordLength - 1]);
         var error = Assert.Throws<InvalidDataException>(() => TravelsSaveGame.Parse(Store(neither)));
         Assert.Contains("37 bytes", error.Message, StringComparison.Ordinal);
+    }
+
+    [Fact]
+    public void DawnstarReadsTheDistinctCharacterAndTownFields()
+    {
+        var save = TravelsSaveGame.Parse(Store(TravelsSaveFixture.DawnstarRecords()));
+        var progress = Assert.IsType<DawnstarSaveProgress>(save.Character.Dawnstar);
+        var town = Assert.IsType<DawnstarSaveTown>(save.Town);
+        Assert.Null(save.Camp);
+        Assert.Empty(save.Trailing);
+        Assert.Equal((0x11, 0x01020304, 4, 123, 0x38),
+            ((int)progress.EligibleAttributes, progress.Gold, (int)progress.RumorStage,
+                (int)progress.SanctuaryArmorBonus, (int)progress.TraitorState));
+        Assert.Equal((2, 0, true, true),
+            (progress.TraitorIndex, progress.TraitorAnswerCount, progress.AmbushesOver, progress.GehenothRoaming));
+        Assert.Equal((true, false, true), (progress.BlizzardRune, progress.GuardianRune, progress.CampWard));
+        Assert.Equal("800000000000000000000001", Convert.ToHexString(progress.ClueFlags.AsSpan()));
+        Assert.Equal((123, 456, true), ((int)town.ItemSerialCounter, (int)town.MonsterSerialCounter, town.DeathResponsePending));
+        Assert.Equal(new DawnstarSaveChampion(3, 11, true, 2), town.Champions[2]);
+        Assert.Equal((3, 12, 7, 2),
+            ((int)save.Character.Place.Map, (int)save.Character.Place.X, (int)save.Character.Place.Y, (int)save.Character.Place.Facing));
+
+        var fields = ClassicTravelsSaveFields.Fields(save, Names());
+        Assert.Equal("Chung", Value(fields, "Clues", "Traitor"));
+        Assert.Equal("0x38", Value(fields, "Clues", "Traitor state"));
+        Assert.Equal("Attempts 3, points 11, Befriend used yes, Threaten failed", Value(fields, "Champions", "Chung"));
+        Assert.Equal(2, fields.Count(field => field.Section == "Inventory"));
+        Assert.Equal("first greeting pending", Value(fields, "Town", "Weapon Peddler"));
     }
 
     [Fact]

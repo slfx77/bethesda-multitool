@@ -24,9 +24,11 @@ internal sealed record TravelsSaveGame(
     J2meRecordStoreInfo Store,
     TravelsSaveCharacter Character,
     ImmutableArray<TravelsSaveMap> Maps,
-    TravelsSaveCamp Camp,
+    TravelsSaveCamp? Camp,
     ImmutableArray<(int Record, int Bytes)> Trailing)
 {
+    public DawnstarSaveTown? Town { get; init; }
+
     /// <summary>Records in a save store.</summary>
     public const int RecordCount = 111;
 
@@ -54,7 +56,6 @@ internal sealed record TravelsSaveGame(
     ///     Decodes a save store. The game is told by the last record: 57 bytes or more Stormhold, 38 to 56 Dawnstar.
     /// </summary>
     /// <exception cref="InvalidDataException">The store is cut short, or a record ends before its fields.</exception>
-    /// <exception cref="NotSupportedException">A Dawnstar save (its record 1 tail and record 111 are read separately).</exception>
     public static TravelsSaveGame Parse(J2meRecordStore store)
     {
         ArgumentNullException.ThrowIfNull(store);
@@ -78,14 +79,9 @@ internal sealed record TravelsSaveGame(
                 $"(Dawnstar {DawnstarLastRecordLength}, Stormhold {TravelsSaveCamp.StormholdLength}). The game would " +
                 "fail to load it.")
         };
-        if (game == BethesdaGame.Dawnstar)
-        {
-            throw new NotSupportedException($"Store '{info.Name}' is a Dawnstar save, which this reader does not read yet.");
-        }
-
         var trailing = ImmutableArray.CreateBuilder<(int Record, int Bytes)>();
         var characterReader = new TravelsDataReader(store.Records[1], RecordName(info, 1));
-        var character = TravelsSaveCharacter.ReadStormhold(ref characterReader);
+        var character = TravelsSaveCharacter.Read(ref characterReader, game);
         NoteTrailing(trailing, 1, characterReader.Remaining);
 
         var maps = ImmutableArray.CreateBuilder<TravelsSaveMap>(LastMap);
@@ -102,9 +98,19 @@ internal sealed record TravelsSaveGame(
         }
 
         var campReader = new TravelsDataReader(last, RecordName(info, LastRecord));
-        var camp = TravelsSaveCamp.ReadStormhold(ref campReader, LastRecord);
+        TravelsSaveCamp? camp = null;
+        DawnstarSaveTown? town = null;
+        if (game == BethesdaGame.Stormhold)
+        {
+            camp = TravelsSaveCamp.ReadStormhold(ref campReader, LastRecord);
+        }
+        else
+        {
+            town = DawnstarSaveTown.Read(ref campReader);
+        }
+
         NoteTrailing(trailing, LastRecord, campReader.Remaining);
-        return new TravelsSaveGame(game, info, character, maps.MoveToImmutable(), camp, trailing.ToImmutable());
+        return new TravelsSaveGame(game, info, character, maps.MoveToImmutable(), camp, trailing.ToImmutable()) { Town = town };
     }
 
     private delegate T EntryReader<out T>(ReadOnlySpan<byte> entry);

@@ -31,8 +31,7 @@ public sealed class TravelsSaveInstallTests
 
         Assert.Equal(new[] { save, other }, ClassicSaveDetails.EnumeratePaths(BethesdaGame.Stormhold, install).Order());
         Assert.Equal(new[] { save }, ClassicTravelsSaveFields.EnumeratePaths(BethesdaGame.Dawnstar, install));
-        // Dawnstar's saves are not listed in Explore until its reader lands.
-        Assert.Empty(ClassicSaveDetails.EnumeratePaths(BethesdaGame.Dawnstar, install));
+        Assert.Equal(new[] { save }, ClassicSaveDetails.EnumeratePaths(BethesdaGame.Dawnstar, install));
     }
 
     [Fact]

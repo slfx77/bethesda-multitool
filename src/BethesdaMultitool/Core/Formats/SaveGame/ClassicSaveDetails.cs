@@ -60,8 +60,7 @@ internal sealed record ClassicSaveDetails(BethesdaGame Game, string SourcePath, 
             ClassicFalloutSaveFields.EnumeratePaths(game, installRoot),
         // A plugin game keeps its saves outside the install: the caller passes the Saves folder itself.
         BethesdaGame.Skyrim or BethesdaGame.Fallout4 => PluginSaveHeaderFields.EnumeratePaths(game, installRoot),
-        // The CLI recognizes Dawnstar saves, and Explore lists Stormhold saves.
-        BethesdaGame.Stormhold => ClassicTravelsSaveFields.EnumeratePaths(game, installRoot),
+        BethesdaGame.Stormhold or BethesdaGame.Dawnstar => ClassicTravelsSaveFields.EnumeratePaths(game, installRoot),
         _ => []
     };
 }
