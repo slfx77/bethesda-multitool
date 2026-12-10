@@ -56,6 +56,10 @@ public sealed class AssetNifSpritePicturesTests : IDisposable
         AssetNifSpritePictures.DeleteMultiViewPlaceholder(chosen, 4);
         Assert.False(File.Exists(chosen));
         AssetNifSpritePictures.DeleteMultiViewPlaceholder(chosen, 4);
+
+        File.WriteAllBytes(chosen, PngSignature);
+        AssetNifSpritePictures.DeleteMultiViewPlaceholder(chosen, 4);
+        Assert.Equal(PngSignature, File.ReadAllBytes(chosen));
     }
 
     /// <summary>
