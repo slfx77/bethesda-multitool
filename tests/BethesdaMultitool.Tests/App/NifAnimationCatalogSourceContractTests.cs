@@ -1,3 +1,4 @@
+using BethesdaMultitool.Core.Localization;
 using BethesdaMultitool.Tests.Helpers;
 using System.Xml.Linq;
 using Xunit;
@@ -41,7 +42,10 @@ public sealed class NifAnimationCatalogSourceContractTests
         var animationTab = Assert.Single(XDocument.Parse(tabXaml).Descendants(), element =>
             (string?)element.Attribute(xaml + "Name") == "NifViewerAnimationTab");
         Assert.Equal("TabViewItem", animationTab.Name.LocalName);
-        Assert.Equal("Animation", (string?)animationTab.Attribute("Header"));
+        XNamespace localization = "using:BethesdaMultitool.Localization";
+        var uid = (string?)animationTab.Attribute(localization + "RuntimeLocalization.Uid");
+        Assert.Equal("NifConverterTab_NifViewerAnimationTab", uid);
+        Assert.Equal("Animation", EnglishResources.All[uid + ".Header"]);
         Assert.Contains("x:Name=\"NifViewerAnimationList\"", tabXaml, StringComparison.Ordinal);
         Assert.Contains("<ItemsStackPanel CacheLength=\"2.0\"", tabXaml, StringComparison.Ordinal);
         Assert.Contains("x:Name=\"NifViewerLoadSelectedAnimationButton\"", tabXaml,
