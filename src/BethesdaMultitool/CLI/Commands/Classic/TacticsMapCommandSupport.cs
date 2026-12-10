@@ -3,6 +3,7 @@ using BethesdaMultitool.Core.Formats.Esm.Analysis.Geometry;
 using BethesdaMultitool.Core.Formats.Tactics;
 using BethesdaMultitool.Core.Games;
 using BethesdaMultitool.Core.Rendering.Level2D;
+using BethesdaMultitool.Core.Utils;
 using BethesdaMultitool.Core.Vfs;
 using Spectre.Console;
 
@@ -114,7 +115,7 @@ internal static class TacticsMapCommandSupport
         var source = new TacticsMissionLevel2DSource(
             loaded.World,
             path => files?.TryReadAllBytes(path),
-            Path.GetFileNameWithoutExtension(loaded.Mission.Name),
+            EnginePath.FileNameWithoutExtension(loaded.Mission.Name),
             maxEdge);
 
         var layers = new List<ArenaMapRenderer.RenderedLayer>();
