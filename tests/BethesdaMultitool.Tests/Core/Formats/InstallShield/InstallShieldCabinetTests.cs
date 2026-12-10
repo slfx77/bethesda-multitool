@@ -13,7 +13,7 @@ namespace BethesdaMultitool.Tests.Core.Formats.InstallShield;
 ///     Redguard's Disc 1 with the Steam install as the ORACLE (the same game data, shipped loose).
 ///     The synthetic cases here cover the probe, whose job is to refuse everything that is not a
 ///     cabinet, plus one minimal hand-built cabinet (one directory, two file descriptors, no groups
-///     or components) for the invalid-placeholder rule.
+///     or components) for the invalid-placeholder and split-header rules.
 /// </summary>
 public sealed class InstallShieldCabinetTests : IDisposable
 {
@@ -104,6 +104,44 @@ public sealed class InstallShieldCabinetTests : IDisposable
         var error = Assert.Throws<InvalidDataException>(() => InstallShieldCabinet.Parse(path));
 
         Assert.Contains("lies outside the header region", error.Message, StringComparison.Ordinal);
+    }
+
+    [Theory]
+    [InlineData("data1.hdr")]
+    [InlineData("data1.cab")]
+    public void Parse_SplitHeaderReadsTheMatchingVolumeFromEitherPath(string openedFile)
+    {
+        using var folder = CliExeRunner.CreateTempDirectory();
+        WriteSplitCabinet(folder.Path, lastFileIndex: 1);
+        using var reader = ArchiveReader.Open(Path.Combine(folder.Path, openedFile));
+
+        var entry = Assert.Single(reader.ListFiles());
+        Assert.Equal("A.TXT", entry.FullPath);
+        Assert.Equal("HELLO", Encoding.ASCII.GetString(reader.Extract(entry)));
+    }
+
+    [Fact]
+    public void Parse_SplitHeaderRefusesAVolumeMissingAnIndex()
+    {
+        using var folder = CliExeRunner.CreateTempDirectory();
+        WriteSplitCabinet(folder.Path, lastFileIndex: 0);
+
+        var error = Assert.Throws<InvalidDataException>(
+            () => InstallShieldCabinet.Parse(Path.Combine(folder.Path, "data1.hdr")));
+
+        Assert.Contains("does not contain all 2 descriptors", error.Message, StringComparison.Ordinal);
+    }
+
+    private static void WriteSplitCabinet(string folder, uint lastFileIndex)
+    {
+        const int dataOffset = 0x600;
+        var bytes = MinimalCabinet(InstallShieldCabinet.FlagInvalid | InstallShieldCabinet.FlagCompressed);
+        File.WriteAllBytes(Path.Combine(folder, "data1.hdr"), bytes[..dataOffset]);
+        BinaryPrimitives.WriteUInt32LittleEndian(bytes.AsSpan(12), 0);
+        BinaryPrimitives.WriteUInt32LittleEndian(bytes.AsSpan(16), 0);
+        BinaryPrimitives.WriteUInt32LittleEndian(bytes.AsSpan(InstallShieldCabinet.CommonHeaderSize), dataOffset);
+        BinaryPrimitives.WriteUInt32LittleEndian(bytes.AsSpan(InstallShieldCabinet.CommonHeaderSize + 12), lastFileIndex);
+        File.WriteAllBytes(Path.Combine(folder, "data1.cab"), bytes);
     }
 
     /// <summary>

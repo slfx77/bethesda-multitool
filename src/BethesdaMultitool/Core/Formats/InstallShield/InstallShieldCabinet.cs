@@ -8,6 +8,7 @@
 using System.Buffers.Binary;
 using System.IO.Compression;
 using System.Text;
+using BethesdaMultitool.Core.Utils;
 using Microsoft.Win32.SafeHandles;
 
 namespace BethesdaMultitool.Core.Formats.InstallShield;
@@ -33,8 +34,8 @@ namespace BethesdaMultitool.Core.Formats.InstallShield;
 ///     </para>
 ///     <para>
 ///         Scope: the InstallShield 5 layout (major version 0 or 5 by unshield's decoding of the
-///         version dword) in a single volume. The InstallShield 6 and 9 sets (a data1.hdr header and
-///         dataN.cab volumes) are InstallShieldSet's; ArchiveProbe sends them there by version.
+///         version dword) in a single volume, either self-contained or paired with a separate
+///         descriptor header. ArchiveProbe routes InstallShield 6 and 9 sets to InstallShieldSet.
 ///         Multi-volume IS5 spans are rejected explicitly rather than guessed at.
 ///         unshield's "old" fallback (scanning for end-of-chunk markers) is not ported:
 ///         no retail cabinet here needs it.
@@ -163,7 +164,9 @@ internal sealed class InstallShieldCabinet
     ///     signature is wrong, the version is not an IS5 layout, or any table, string or descriptor
     ///     lies outside the file.
     /// </summary>
-    public static InstallShieldCabinet Parse(string path)
+    public static InstallShieldCabinet Parse(string path) => Parse(path, volumePath: null);
+
+    private static InstallShieldCabinet Parse(string path, string? volumePath)
     {
         using var stream = new FileStream(path, FileMode.Open, FileAccess.Read, FileShare.Read);
         var fileName = Path.GetFileName(path);
@@ -197,10 +200,29 @@ internal sealed class InstallShieldCabinet
 
         if (descriptorSize == 0)
         {
+            if (volumePath is null && fileName.Equals("data1.cab", StringComparison.OrdinalIgnoreCase) &&
+                HostPath.TryResolveExisting(Path.GetDirectoryName(Path.GetFullPath(path))!, "data1.hdr") is { } headerPath)
+            {
+                return Parse(headerPath, path);
+            }
+
             throw Invalid(fileName, "it has no cabinet descriptor");
         }
 
         var volume = ReadVolumeHeader(head[CommonHeaderSize..]);
+        long dataLength = fileLength;
+        if (volumePath is null && fileName.Equals("data1.hdr", StringComparison.OrdinalIgnoreCase) &&
+            HostPath.TryResolveExisting(Path.GetDirectoryName(Path.GetFullPath(path))!, "data1.cab") is { } sibling &&
+            TryReadSplitVolume(sibling, version) is { } split)
+        {
+            volumePath = sibling;
+            (volume, dataLength) = split;
+        }
+        else if (volumePath is not null)
+        {
+            (volume, dataLength) = TryReadSplitVolume(volumePath, version) ??
+                                   throw Invalid(fileName, $"'{Path.GetFileName(volumePath)}' is not a matching IS5 data volume");
+        }
 
         // The descriptor's fixed fields must be present before anything can be located.
         if (descriptorSize < CabDescriptorFixedSize ||
@@ -217,6 +239,11 @@ internal sealed class InstallShieldCabinet
         var fileTableSize = BinaryPrimitives.ReadUInt32LittleEndian(fixedFields[0x14..]);
         var directoryCount = BinaryPrimitives.ReadUInt32LittleEndian(fixedFields[0x1c..]);
         var fileCount = BinaryPrimitives.ReadUInt32LittleEndian(fixedFields[0x28..]);
+        if (volumePath is not null && fileCount > 0 &&
+            (volume.FirstFileIndex != 0 || volume.LastFileIndex != fileCount - 1))
+        {
+            throw Invalid(fileName, $"'{Path.GetFileName(volumePath)}' does not contain all {fileCount} descriptors");
+        }
 
         // Header region: everything the descriptor and the file table can reach. Both must be
         // inside the file — a cabinet cut short anywhere in here is rejected, never guessed at.
@@ -257,15 +284,41 @@ internal sealed class InstallShieldCabinet
         var files = new InstallShieldFileDescriptor[fileCount];
         for (var i = 0; i < files.Length; i++)
         {
-            files[i] = ReadFileDescriptor(region, fileTable[directoryCount + i], i, directories.Length, fileLength);
+            var file = ReadFileDescriptor(region, fileTable[directoryCount + i], i, directories.Length, dataLength);
+            if (volumePath is not null && file.IsValid && (file.IsSplit || file.DataOffset < volume.DataOffset))
+            {
+                throw Invalid(fileName, $"file descriptor {i} ('{file.Name}') is outside the single data volume");
+            }
+
+            files[i] = file;
         }
 
         var fileGroups = ReadFileGroups(region, fixedFields);
         var components = ReadComponents(region, fixedFields);
 
         return new InstallShieldCabinet(
-            path, fileLength, version, majorVersion, volumeInfo, volume,
+            volumePath ?? path, dataLength, version, majorVersion, volumeInfo, volume,
             directories, files, fileGroups, components);
+    }
+
+    private static (InstallShieldVolumeHeader Header, long Length)? TryReadSplitVolume(string path, uint version)
+    {
+        using var stream = new FileStream(path, FileMode.Open, FileAccess.Read, FileShare.Read);
+        Span<byte> header = stackalloc byte[CommonHeaderSize + VolumeHeaderSize];
+        if (stream.Length < header.Length)
+        {
+            return null;
+        }
+
+        stream.ReadExactly(header);
+        if (BinaryPrimitives.ReadUInt32LittleEndian(header) != Signature ||
+            BinaryPrimitives.ReadUInt32LittleEndian(header[4..]) != version ||
+            BinaryPrimitives.ReadUInt32LittleEndian(header[16..]) != 0)
+        {
+            return null;
+        }
+
+        return (ReadVolumeHeader(header[CommonHeaderSize..]), stream.Length);
     }
 
     /// <summary>Extracts one file through a fresh handle; see the handle overload for the mechanics.</summary>
