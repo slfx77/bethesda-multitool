@@ -2,6 +2,7 @@
 
 <UserControl
   x:Class="BethesdaMultitool.WorldPanelRail"
+  Width="38"
   xmlns="http://schemas.microsoft.com/winfx/2006/xaml/presentation"
   xmlns:x="http://schemas.microsoft.com/winfx/2006/xaml"
   xmlns:live="using:BethesdaMultitool.Localization">
@@ -12,7 +13,7 @@
         WorldPanelRailController sets every IsChecked and answers every flip. Each toggle is a tab stop that Space or
         Enter operates (Up and Down also move between them), reports its state through the UI Automation Toggle
         pattern, and takes its name, tooltip and help text from Resources.resw through its Uid.  -->
-  <Border Width="38" Style="{StaticResource CollapsedPanelStripStyle}" Padding="0,4,0,0" CornerRadius="0,8,8,0">
+  <Border Style="{StaticResource CollapsedPanelStripStyle}" Padding="0,4,0,0" CornerRadius="0,8,8,0">
     <StackPanel Spacing="4" XYFocusKeyboardNavigation="Enabled"
                 live:RuntimeLocalization.Uid="WorldPanel_Rail">
       <ToggleButton x:Name="SettingsToggle" x:FieldModifier="internal"
