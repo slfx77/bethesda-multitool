@@ -122,7 +122,10 @@ internal static class AssetNifSpritePictures
 
         try
         {
-            File.Delete(outputPath);
+            if (new FileInfo(outputPath) is { Exists: true, Length: 0 })
+            {
+                File.Delete(outputPath);
+            }
         }
         catch (IOException)
         {
