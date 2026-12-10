@@ -13,10 +13,13 @@ using BethesdaMultitool.Core.Formats.Fallout.Dialogue;
 using BethesdaMultitool.Core.Formats.Tes3;
 using BethesdaMultitool.Core.Games;
 using BethesdaMultitool.Core.Localization;
+using BethesdaMultitool.Core.Media.Audio.Dialogue;
 using BethesdaMultitool.Core.Ui;
 using BethesdaMultitool.Localization;
 using Microsoft.UI.Xaml;
+using Microsoft.UI.Xaml.Automation;
 using Microsoft.UI.Xaml.Controls;
+using Slfx77.Multitool.Core.Dialogue;
 using Slfx77.Multitool.Core.Localization;
 
 namespace BethesdaMultitool;
@@ -27,6 +30,7 @@ namespace BethesdaMultitool;
 public sealed partial class SingleFileTab
 {
     private DialogueLinesView? _dialogueLines;
+    private bool _dialogueHasStoryOrder;
 
     #region Dialogue Reset
 
@@ -1439,6 +1443,7 @@ public sealed partial class SingleFileTab
         // A newer step bumped the generation and its own plan assigns its rows: this result is dropped whole, the
         // rows and the chain together, so the list's indexes and _dialogueChain's are never out of step.
         _dialogueChain = [.. story.Nodes];
+        _dialogueHasStoryOrder = story.Arranged;
         Core.Diagnostics.Logger.Instance.Debug(string.Create(CultureInfo.InvariantCulture,
             $"[Dialogue] Plan shown: {plan.Rows.Count} rows in {clock.ElapsedMilliseconds} ms"));
         _dialogueAnswer = answer;
@@ -2735,13 +2740,32 @@ public sealed partial class SingleFileTab
         var answer = _dialogueAnswer;
         try
         {
-            _dialogueLines ??= new DialogueLinesView();
+            _dialogueLines ??= new DialogueLinesView(window.Localization);
             if (!ReferenceEquals(DialogueLinesHost.Content, _dialogueLines.View)) DialogueLinesHost.Content = _dialogueLines.View;
-            await _dialogueLines.ShowAsync(TopicTitle(topic), _dialoguePlanRows, _dialogueChain, window.Localization,
-                DialogueStrings, (row, node) =>
+            var title = TopicTitle(topic);
+            var sourceName = Path.GetFileName(_session.FilePath);
+            var sourceKind = _dialogueChain[0].Info.Classic is not null ? ConversationSourceKind.Install
+                : _session.IsEsmFile ? ConversationSourceKind.File : ConversationSourceKind.MemoryDump;
+            var source = new ConversationSource(sourceKind, string.IsNullOrWhiteSpace(sourceName) ? title : sourceName);
+            await _dialogueLines.ShowAsync(title, source, _dialoguePlanRows, _dialogueChain, _dialogueHasStoryOrder,
+                window.Localization, DialogueStrings, (row, node) =>
                 {
                     PreviewDialogueSelection(node.Info);
-                    return RowDetailsContent(row, node, shared, answer);
+                    var details = RowDetailsContent(row, node, shared, answer);
+                    if (row.SpeakerFormId is > 0 and var speaker && IsFormIdNavigable(speaker))
+                    {
+                        var link = CreateFormIdLink(DialogueStrings.Format("Dialogue_Lines_SpeakerRecord", row.Speaker),
+                            speaker, 14);
+                        AutomationProperties.SetAutomationId(link, "Dialogue.Lines.SpeakerRecord");
+                        details.Children.Insert(0, link);
+                    }
+                    if (MorrowindVoiceLine.StoredPath(node.Info) is { } voice && RecordAssets?.Create(
+                            string.Empty, MorrowindVoiceLine.DataFilesPath(voice), DialogueGame) is { } asset)
+                    {
+                        AutomationProperties.SetAutomationId(asset, "Dialogue.Lines.VoiceAsset");
+                        details.Children.Add(asset);
+                    }
+                    return details;
                 });
         }
         catch (Exception failure)
