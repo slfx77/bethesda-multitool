@@ -392,8 +392,6 @@
           ExcludeFromSingleFile="true" />
   </ItemGroup>
   <!-- Shared draws its scenes only from its shader packs (renderer RC1): this writes neutral.shaderpack beside the
-       output and publishes it with the executable. Only the per-framework builds import it: the outer build of the
-       two frameworks has no output folder, and the pack tool refuses an empty one (MTSP0002). -->
-  <Import Project="../../shared/Multitool.Shared/build/Multitool.ShaderPack.targets"
-          Condition="'$(TargetFramework)' != ''" />
+       output and publishes it with the executable. -->
+  <Import Project="../../shared/Multitool.Shared/build/Multitool.ShaderPack.targets" />
 </Project>
