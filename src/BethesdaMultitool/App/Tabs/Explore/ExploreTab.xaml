@@ -15,7 +15,18 @@
           <!--  8 px between the source line and the status bar while both show; a closed bar is collapsed, so
                 it adds no gap under the source line (review update 141: the bar sat close to the text above).  -->
           <StackPanel Spacing="8">
-            <TextBlock x:Name="RecordSourceSummary" TextWrapping="Wrap" Visibility="Collapsed" />
+            <Grid x:Name="RecordSourceIdentity" ColumnSpacing="8" HorizontalAlignment="Left" Visibility="Collapsed">
+              <Grid.ColumnDefinitions>
+                <ColumnDefinition Width="*" />
+                <ColumnDefinition Width="Auto" />
+              </Grid.ColumnDefinitions>
+              <TextBlock x:Name="RecordSourceSummary" Style="{StaticResource BodyStrongTextBlockStyle}"
+                         TextTrimming="CharacterEllipsis" />
+              <Border x:Name="RecordSourcePlatformBadge" Grid.Column="1" CornerRadius="4" Padding="6,1" VerticalAlignment="Center"
+                      Background="{ThemeResource ControlFillColorDefaultBrush}" Visibility="Collapsed">
+                <TextBlock x:Name="RecordSourcePlatform" />
+              </Border>
+            </Grid>
             <InfoBar x:Name="WorkspaceStatus" IsClosable="True"
               Visibility="{x:Bind WorkspaceStatus.IsOpen, Mode=OneWay}" />
           </StackPanel>

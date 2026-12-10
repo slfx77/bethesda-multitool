@@ -13,6 +13,8 @@ namespace BethesdaMultitool;
 public sealed partial class SingleFileTab
 {
     private ActorInspector? _actorInspector;
+    private RecordCollection? _actorUseCountSource;
+    private Task<Dictionary<uint, int>>? _actorUseCounts;
     private ActorInspector? _actorGeneratedInspector;
     private ActorInspection? _actorGeneratedInspection;
     private ActorInspection? _actorDisplayedInspection;
@@ -91,8 +93,42 @@ public sealed partial class SingleFileTab
     {
         if (!ActorInspectorBinding.NeedsBinding(_actorInspector, _session.EffectiveRecords)) return;
         _actorInspector = CreateActorInspector(_session.EffectiveRecords!);
+        _ = RefreshActorUseCountAsync(NpcListView.SelectedItem as NpcListItem);
         UpdateActorDetails();
         RefreshNpcInteractionState();
+    }
+
+    /// <summary>Counts authored actor placements once per parsed plugin selection.</summary>
+    private async Task RefreshActorUseCountAsync(NpcListItem? actor)
+    {
+        NpcUseCount.Visibility = Visibility.Collapsed;
+        var records = _session.FileType == AnalysisFileType.EsmFile &&
+            (_session.LoadOrder.Entries.Count == 0 || _session.LoadOrder.SelectedView is not null)
+            ? _session.EffectiveRecords : null;
+        if (actor is null || records is not { IsTes3: false, Cells.Count: > 0 })
+        {
+            if (records is null)
+            {
+                _actorUseCountSource = null;
+                _actorUseCounts = null;
+            }
+            return;
+        }
+
+        if (!ReferenceEquals(records, _actorUseCountSource) || _actorUseCounts is null)
+        {
+            _actorUseCountSource = records;
+            _actorUseCounts = Task.Run(() => records.Cells.SelectMany(cell => cell.PlacedObjects)
+                .Where(placed => placed.RecordType is "ACHR" or "ACRE")
+                .CountBy(placed => placed.BaseFormId).ToDictionary());
+        }
+
+        var count = (await _actorUseCounts).GetValueOrDefault(actor.FormId);
+        if (!_npcViewerDisposed && ReferenceEquals(records, _session.EffectiveRecords) && IsCurrentNpcSelection(actor))
+        {
+            RuntimeLocalization.SetText(NpcUseCount, "ActorDetails_UseCount", count);
+            NpcUseCount.Visibility = Visibility.Visible;
+        }
     }
 
     /// <summary>Publishes parsed actor rows when the selected source has no usable mesh archives.</summary>

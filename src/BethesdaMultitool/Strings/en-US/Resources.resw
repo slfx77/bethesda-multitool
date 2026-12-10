@@ -1049,6 +1049,7 @@
   <data name="Weather_ColorCategory_FogFarHigh" xml:space="preserve"><value>Fog Far High</value></data>
   <data name="Records_KindLine" xml:space="preserve"><value>{0} · {1}</value></data>
   <data name="Records_Advanced" xml:space="preserve"><value>Advanced</value></data>
+  <data name="Records_Source" xml:space="preserve"><value>Source</value></data>
   <data name="Records_OpenInDialogue" xml:space="preserve"><value>Open all {0} in the Dialogue tab</value></data>
   <data name="Records_ResultScriptSource" xml:space="preserve"><value>Result script source</value></data>
   <data name="Records_ScriptSource" xml:space="preserve"><value>Script Source</value></data>
@@ -1734,6 +1735,7 @@
   <data name="ActorDetails_Statistics.Header" xml:space="preserve"><value>Statistics</value></data>
   <data name="ActorDetails_Inventory.Header" xml:space="preserve"><value>Inventory</value></data>
   <data name="ActorDetails_AuthoredHelp.Text" xml:space="preserve"><value>Stored values</value></data>
+  <data name="ActorDetails_UseCount" xml:space="preserve"><value>Use count ({0} placed)</value></data>
   <data name="ActorList_Search.PlaceholderText" xml:space="preserve"><value>Search actors...</value></data>
   <data name="ActorList_Search.[using:Microsoft.UI.Xaml.Automation]AutomationProperties.Name" xml:space="preserve"><value>Search actors</value></data>
   <data name="ActorList_Collapse.[using:Microsoft.UI.Xaml.Automation]AutomationProperties.Name" xml:space="preserve"><value>Collapse actor list panel</value></data>

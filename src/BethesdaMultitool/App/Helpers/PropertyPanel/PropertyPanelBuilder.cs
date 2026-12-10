@@ -36,10 +36,9 @@ internal static class PropertyPanelBuilder
 
     /// <summary>
     ///     Builds the main property panel Grid from a list of property entries: the sections in their order, then the
-    ///     one Advanced area (an Expander, collapsed) with the developer facts and, when
+    ///     Source section with the stored metadata and, when
     ///     <paramref name="showGoToOffset" />, the Go to Offset button. Values are in the type ramp's Body; only the
-    ///     Advanced values (Consolas) and code blocks (CodeBlockView, the app's code face) are fixed-width (design P3
-    ///     4.1, 4.3; R2-1).
+    ///     Source values and code blocks use a fixed-width font.
     /// </summary>
     internal static Grid BuildGrid(List<EsmPropertyEntry> properties, Callbacks callbacks, bool showGoToOffset,
         TriggerListExpansion? triggers = null)
@@ -63,7 +62,7 @@ internal static class PropertyPanelBuilder
         {
             if (section.IsAdvanced)
             {
-                // PropertySectionLayout puts the Advanced section last: it is drawn after the loop.
+                // Source metadata is drawn after the authored property sections.
                 advanced = section;
                 continue;
             }
@@ -97,28 +96,28 @@ internal static class PropertyPanelBuilder
 
         if (advanced is not null || showGoToOffset)
         {
-            AddAdvancedSection(mainGrid, advanced?.Rows ?? Array.Empty<EsmPropertyEntry>(), currentRow,
-                showGoToOffset, altRowBrush, callbacks);
+            AddSourceSection(mainGrid, advanced?.Rows ?? Array.Empty<EsmPropertyEntry>(), currentRow,
+                showGoToOffset, foregroundBrush, altRowBrush, callbacks);
         }
 
         return mainGrid;
     }
 
     /// <summary>
-    ///     The one Advanced area, last (design P3 4.3): an Expander (AutomationId Records.Advanced, collapsed) holding
-    ///     the developer facts in a two-column grid (labels Body secondary, values Body in Consolas, banded as every
-    ///     panel row) and the Go to Offset button, created here with the same click rule the header button had.
-    ///     Platform pattern: winapp find-ui "collapsible advanced section in a details pane", gallery-expander-1.
+    ///     Shows record metadata and offset navigation under a direct Source heading.
     /// </summary>
-    private static void AddAdvancedSection(
+    private static void AddSourceSection(
         Grid mainGrid, IReadOnlyList<EsmPropertyEntry> rows, int row, bool showGoToOffset,
+        Microsoft.UI.Xaml.Media.SolidColorBrush foregroundBrush,
         Microsoft.UI.Xaml.Media.SolidColorBrush altRowBrush, Callbacks callbacks)
     {
+        AddCategoryHeader(mainGrid, Strings.Get("Records_Source"), row, 5, foregroundBrush);
+        row++;
         var content = new StackPanel { Spacing = 8 };
         if (rows.Count > 0)
         {
-            // Three columns: a spacer sized after layout to the panel's own glyph column, so Advanced's labels line up
-            // with every other row's labels; the label column, at least the panel's name column (AlignAdvancedColumns)
+            // Three columns: a spacer sized after layout to the panel's own glyph column, so Source labels line up
+            // with every other row's labels; the label column is at least as wide as the panel's name column
             // and never narrower than its own longest label; the value.
             var grid = new Grid();
             grid.ColumnDefinitions.Add(new ColumnDefinition { Width = new GridLength(0) });
@@ -158,8 +157,8 @@ internal static class PropertyPanelBuilder
 
             bands.Apply();
             content.Children.Add(grid);
-            grid.SizeChanged += (_, _) => AlignAdvancedColumns(mainGrid, grid);
-            mainGrid.SizeChanged += (_, _) => AlignAdvancedColumns(mainGrid, grid);
+            grid.SizeChanged += (_, _) => AlignSourceColumns(mainGrid, grid);
+            mainGrid.SizeChanged += (_, _) => AlignSourceColumns(mainGrid, grid);
         }
 
         if (showGoToOffset)
@@ -172,34 +171,22 @@ internal static class PropertyPanelBuilder
             content.Children.Add(goToOffset);
         }
 
-        var header = Strings.Get("Records_Advanced");
-        var expander = new Expander
-        {
-            Header = header,
-            IsExpanded = false,
-            Content = content,
-            HorizontalAlignment = HorizontalAlignment.Stretch,
-            HorizontalContentAlignment = HorizontalAlignment.Stretch,
-            Margin = new Thickness(0, 8, 0, 0)
-        };
-        Microsoft.UI.Xaml.Automation.AutomationProperties.SetAutomationId(expander, "Records.Advanced");
-        Microsoft.UI.Xaml.Automation.AutomationProperties.SetName(expander, header);
-
+        Microsoft.UI.Xaml.Automation.AutomationProperties.SetAutomationId(content, "Records.Source");
         mainGrid.RowDefinitions.Add(new RowDefinition { Height = GridLength.Auto });
-        Grid.SetRow(expander, row);
-        Grid.SetColumnSpan(expander, 5);
-        mainGrid.Children.Add(expander);
+        Grid.SetRow(content, row);
+        Grid.SetColumnSpan(content, 5);
+        mainGrid.Children.Add(content);
     }
 
     /// <summary>
-    ///     Sizes the Advanced grid's spacer and label columns after layout so its labels start where the panel's names
+    ///     Sizes the Source grid's spacer and label columns after layout so its labels start where the panel's names
     ///     start (after the glyph column 0) and its values where the panel's values start (after the name column 1),
-    ///     whatever the Expander's own content padding is. Runs while both grids are in the tree. The label column
+    ///     even when the source rows need a wider label column. Runs while both grids are in the tree. The label column
     ///     stays Auto with the name column's width as its minimum, so a label longer than every name above it ("Record
     ///     Type" under a text record's "Size" and "Note") widens it instead of breaking mid-word (looks 114 and 118,
     ///     tickets B2 and N4: "Reco / rd / Type"); its values then start further right than the panel's.
     /// </summary>
-    private static void AlignAdvancedColumns(Grid mainGrid, Grid advancedGrid)
+    private static void AlignSourceColumns(Grid mainGrid, Grid advancedGrid)
     {
         if (advancedGrid.XamlRoot is null || mainGrid.ColumnDefinitions.Count < 2 ||
             advancedGrid.ColumnDefinitions.Count < 3)

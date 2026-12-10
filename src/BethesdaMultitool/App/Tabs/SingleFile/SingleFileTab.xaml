@@ -1379,6 +1379,9 @@
                       <TextBlock x:Name="NpcDetailInfo" FontSize="12"
                                  Foreground="{ThemeResource TextFillColorSecondaryBrush}"
                                  TextWrapping="Wrap" />
+                      <TextBlock x:Name="NpcUseCount" FontSize="12"
+                                 Foreground="{ThemeResource TextFillColorSecondaryBrush}"
+                                 Visibility="Collapsed" AutomationProperties.AutomationId="Actors.UseCount" />
 
                   </StackPanel>
                   <Grid Grid.Row="2">
