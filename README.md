@@ -906,9 +906,11 @@ The **Bethesda Audio Transcriber** is a standalone WinUI 3 application for brows
 
 ### Transcription
 
-- On first use, the Whisper model (`ggml-base.en`, ~148 MB) is automatically downloaded to `%LocalAppData%\BethesdaAudioTranscriber\models\`
+- The app never downloads anything. By default it loads whisper.cpp's `ggml-base.en.bin` (147,964,211 bytes, from the Hugging Face repository `ggerganov/whisper.cpp`) from `%LocalAppData%\BethesdaAudioTranscriber\models\`; put the file there, or use **Choose model file** in the Voice Files view to load another GGML model file. The choice is kept across runs
+- A file named `ggml-base.en.bin` must be the published file: one whose size or SHA-256 (`a03779c86df3323075f5e796cb2ce5029f00ec8869eee3fdfb897afe36c6d002`) differs is refused, and nothing is loaded in its place. A model file with another name is identified by its own SHA-256
+- Each Whisper transcription records the model's file name, SHA-256 and size, never its location on disk; transcripts and CSV/text exports carry no local model path
 - Audio is resampled to 16kHz mono before transcription
-- Transcriptions persist across sessions as `.fnvtranscript.json`, saved outside the game: nothing is ever written into the Data directory. By default they go under `%LOCALAPPDATA%\BethesdaAudioTranscriber\Transcripts\`, mirroring the Data directory's full path (drive letter first); set `BETHESDA_TRANSCRIPT_STORE` to use another root. A file that an earlier version left in a Data directory is still read, and is never changed or deleted — move it to the new location to keep using it
+- Transcriptions persist across sessions as `.fnvtranscript.json`, saved outside the game: nothing is ever written into the Data directory. By default they go under `%LOCALAPPDATA%\BethesdaAudioTranscriber\Transcripts\`, mirroring the Data directory's full path (drive letter first). A file that an earlier version left in a Data directory is still read, and is never changed or deleted — move it to the new location to keep using it
 - Voice files with existing ESM subtitles (NAM1) are shown alongside Whisper transcriptions for comparison
 
 ### Requirements
@@ -916,7 +918,7 @@ The **Bethesda Audio Transcriber** is a standalone WinUI 3 application for brows
 - Windows 10 (build 17763+) or later
 - No .NET runtime needed — self-contained build with the Whisper runtime included
 - **FFmpeg is required for Xbox 360 `.xma` voice files**, which need decoding before playback or transcription. Install it on PATH or at `C:\ffmpeg\bin\` (see [External Dependencies](#ffmpeg-xma-audio-conversion)); the app warns on load if a build contains XMA and FFmpeg is missing. PC builds ship WAV and do not need it.
-- An internet connection on first run, to download the Whisper model
+- A Whisper GGML model file on this computer: `ggml-base.en.bin` in `%LocalAppData%\BethesdaAudioTranscriber\models\`, or another model file chosen in the app
 
 ## ESM Conversion
 

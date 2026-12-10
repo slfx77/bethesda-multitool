@@ -1,35 +1,38 @@
-using System.Security.Cryptography;
 using BethesdaAudioTranscriber.Models;
 using NAudio.Wave;
 using NAudio.Wave.SampleProviders;
 using Whisper.net;
-using Whisper.net.Ggml;
 
 namespace BethesdaAudioTranscriber.Services;
 
 /// <summary>
 ///     Provides speech-to-text transcription using Whisper.net.
-///     Downloads the GGML model on first use, resamples audio to 16kHz mono,
+///     Loads a GGML model file that is already on this computer (the app never downloads one),
+///     checks it with <see cref="WhisperModelCheck" />, resamples audio to 16kHz mono,
 ///     and returns transcribed text.
 /// </summary>
 public sealed class WhisperTranscriptionService : IDisposable
 {
+    /// <summary>The folder searched for ggml-base.en.bin when no model file was chosen.</summary>
     private static readonly string ModelDirectory = Path.Combine(
         Environment.GetFolderPath(Environment.SpecialFolder.LocalApplicationData),
         "BethesdaAudioTranscriber", "models");
 
-    public const string ModelPathEnvironmentVariable = "BMT_WHISPER_MODEL_PATH";
-
     private readonly string _modelPath;
-    private readonly bool _explicitModel;
+    private readonly bool _chosenModel;
     private readonly SemaphoreSlim _initializeGate = new(1, 1);
     private bool _disposed;
 
-    public WhisperTranscriptionService()
+    /// <summary>
+    ///     Use the model file the person chose, or ggml-base.en.bin in <see cref="ModelDirectory" />
+    ///     when <paramref name="chosenModelPath" /> is null or blank.
+    /// </summary>
+    public WhisperTranscriptionService(string? chosenModelPath)
     {
-        var configured = Environment.GetEnvironmentVariable(ModelPathEnvironmentVariable);
-        _explicitModel = !string.IsNullOrWhiteSpace(configured);
-        _modelPath = _explicitModel ? configured!.Trim() : Path.Combine(ModelDirectory, "ggml-base.en.bin");
+        _chosenModel = !string.IsNullOrWhiteSpace(chosenModelPath);
+        _modelPath = _chosenModel
+            ? chosenModelPath!.Trim()
+            : Path.Combine(ModelDirectory, WhisperModelCheck.PublishedBaseEn.Name);
     }
 
     public string ModelName => Path.GetFileName(_modelPath);
@@ -52,7 +55,8 @@ public sealed class WhisperTranscriptionService : IDisposable
     }
 
     /// <summary>
-    ///     Download the model (if needed) and initialize the Whisper processor.
+    ///     Check the model file and initialize the Whisper processor. A missing file or one that
+    ///     <see cref="WhisperModelCheck" /> refuses fails with a message; nothing else is loaded.
     /// </summary>
     public async Task InitializeAsync(
         IProgress<(string message, double percent)>? progress = null,
@@ -76,46 +80,36 @@ public sealed class WhisperTranscriptionService : IDisposable
             return;
         }
 
-        // Download model if not present
+        // The model is a file already on this computer: the transcriber never downloads one.
         if (!File.Exists(_modelPath))
         {
-            if (_explicitModel)
+            if (_chosenModel)
             {
-                throw new FileNotFoundException($"Explicit Whisper model from {ModelPathEnvironmentVariable} was not found. No fallback model was loaded.", _modelPath);
-            }
-            Directory.CreateDirectory(ModelDirectory);
-            progress?.Report(("Downloading Whisper model (ggml-base.en, ~148 MB)...", 0));
-
-#pragma warning disable CA2016 // GetGgmlModelAsync doesn't accept CancellationToken
-            using var modelStream = await WhisperGgmlDownloader.Default
-                .GetGgmlModelAsync(GgmlType.BaseEn);
-#pragma warning restore CA2016
-
-            await using var fileStream = File.Create(_modelPath);
-            var buffer = new byte[81920];
-            int bytesRead;
-            long totalRead = 0;
-
-            while ((bytesRead = await modelStream.ReadAsync(buffer, ct)) > 0)
-            {
-                await fileStream.WriteAsync(buffer.AsMemory(0, bytesRead), ct);
-                totalRead += bytesRead;
-                // Estimate progress (model is ~148 MB)
-                var pct = Math.Min(90.0, totalRead / (148.0 * 1024 * 1024) * 90);
-                progress?.Report(($"Downloading model... {totalRead / (1024 * 1024):F0} MB", pct));
+                throw new FileNotFoundException(WhisperModelCheck.MissingChosenModelMessage(_modelPath), _modelPath);
             }
 
-            progress?.Report(("Model downloaded.", 90));
+            // Create the folder the message names, so the file can be put straight into it. The message
+            // names the folder either way, so a folder that cannot be created does not replace it.
+            try
+            {
+                Directory.CreateDirectory(ModelDirectory);
+            }
+            catch (Exception ex) when (ex is IOException or UnauthorizedAccessException)
+            {
+                Console.WriteLine($"[Whisper] Could not create the models folder: {ex.Message}");
+            }
+
+            throw new FileNotFoundException(WhisperModelCheck.MissingModelMessage(ModelDirectory), _modelPath);
         }
 
         // Load model
-        progress?.Report(($"Verifying Whisper model: {ModelName}...", 91));
+        progress?.Report(($"Verifying Whisper model: {ModelName}...", 0));
         // Holding a read-only handle prevents replacement/write while hashing and loading the same file.
         await using var modelFile = new FileStream(_modelPath, FileMode.Open, FileAccess.Read,
             FileShare.Read, 1024 * 1024, FileOptions.Asynchronous | FileOptions.SequentialScan);
-        var hash = Convert.ToHexString(await SHA256.HashDataAsync(modelFile, ct)).ToLowerInvariant();
-        var identity = new WhisperModelIdentity(ModelName, Path.GetFullPath(_modelPath), hash, modelFile.Length);
-        progress?.Report(($"Loading Whisper model: {ModelName} ({identity.Bytes / (1024 * 1024)} MB)...", 92));
+        // A file named ggml-base.en.bin that is not the published file is refused here, before any load.
+        var identity = await WhisperModelCheck.IdentifyAsync(modelFile, ModelName, ct);
+        progress?.Report(($"Loading Whisper model: {ModelName} ({identity.Bytes / (1024 * 1024)} MB)...", 50));
         var factory = await Task.Run(() => WhisperFactory.FromPath(_modelPath), ct);
         try
         {
@@ -135,7 +129,7 @@ public sealed class WhisperTranscriptionService : IDisposable
             factory.Dispose();
             throw;
         }
-        progress?.Report(($"Whisper ready: {ModelName} (SHA-256 {hash[..12]}).", 100));
+        progress?.Report(($"Whisper ready: {ModelName} (SHA-256 {identity.Sha256[..12]}).", 100));
     }
 
     /// <summary>

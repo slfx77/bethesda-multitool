@@ -184,13 +184,14 @@ public static class TranscriptionFileService
         var rows = BuildExportRows(project, entries, includeEsm);
 
         var sb = new StringBuilder();
-        sb.AppendLine("File,FormID,VoiceType,Speaker,Quest,Source,Text,ModelName,ModelSha256,ModelPath,ModelBytes");
+        // The model columns identify the model by name, hash and size; no local path is exported.
+        sb.AppendLine("File,FormID,VoiceType,Speaker,Quest,Source,Text,ModelName,ModelSha256,ModelBytes");
 
         foreach (var r in rows)
         {
             sb.AppendLine(
                 $"{Escape(r.FilePath)},{r.FormId},{Escape(r.VoiceType)},{Escape(r.Speaker)},{Escape(r.Quest)},{r.Source},{Escape(r.Text)}," +
-                $"{Escape(r.WhisperModel?.Name)},{r.WhisperModel?.Sha256},{Escape(r.WhisperModel?.Path)},{r.WhisperModel?.Bytes}");
+                $"{Escape(r.WhisperModel?.Name)},{r.WhisperModel?.Sha256},{r.WhisperModel?.Bytes}");
         }
 
         await File.WriteAllTextAsync(outputPath, sb.ToString(), ct);
@@ -214,7 +215,7 @@ public static class TranscriptionFileService
         sb.AppendLine($"# Exported: {DateTimeOffset.Now:yyyy-MM-dd HH:mm}");
         foreach (var model in rows.Select(row => row.WhisperModel).OfType<WhisperModelIdentity>().Distinct())
         {
-            sb.AppendLine($"# Whisper model: {model.Name}; SHA-256: {model.Sha256}; bytes: {model.Bytes}; path: {model.Path}");
+            sb.AppendLine($"# Whisper model: {model.Name}; SHA-256: {model.Sha256}; bytes: {model.Bytes}");
         }
         sb.AppendLine();
 

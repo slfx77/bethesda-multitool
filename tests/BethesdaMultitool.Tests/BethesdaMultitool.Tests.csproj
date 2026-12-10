@@ -96,4 +96,28 @@
              Link="Profiler\RendererProfilerScenarioTraceSink.cs" />
   </ItemGroup>
 
+  <!-- The audio transcriber is a WinUI executable as well. Its model check, its settings store and the
+       models its transcript JSON reads hold no UI API, so compile those exact sources here and test the
+       published-model rule, the settings file and the reading of older transcripts for real. -->
+  <ItemGroup>
+    <Compile Include="..\..\src\BethesdaAudioTranscriber\Services\WhisperModelCheck.cs"
+             Link="AudioTranscriber\WhisperModelCheck.cs" />
+    <Compile Include="..\..\src\BethesdaAudioTranscriber\Services\TranscriberSettingsStore.cs"
+             Link="AudioTranscriber\TranscriberSettingsStore.cs" />
+    <Compile Include="..\..\src\BethesdaAudioTranscriber\Models\WhisperModelIdentity.cs"
+             Link="AudioTranscriber\WhisperModelIdentity.cs" />
+    <Compile Include="..\..\src\BethesdaAudioTranscriber\Models\TranscriberSettings.cs"
+             Link="AudioTranscriber\TranscriberSettings.cs" />
+    <Compile Include="..\..\src\BethesdaAudioTranscriber\Models\TranscriptionJsonContext.cs"
+             Link="AudioTranscriber\TranscriptionJsonContext.cs" />
+    <Compile Include="..\..\src\BethesdaAudioTranscriber\Models\TranscriptionProject.cs"
+             Link="AudioTranscriber\TranscriptionProject.cs" />
+    <Compile Include="..\..\src\BethesdaAudioTranscriber\Models\TranscriptionEntry.cs"
+             Link="AudioTranscriber\TranscriptionEntry.cs" />
+    <Compile Include="..\..\src\BethesdaAudioTranscriber\Models\ReviewFile.cs"
+             Link="AudioTranscriber\ReviewFile.cs" />
+    <Compile Include="..\..\src\BethesdaAudioTranscriber\Models\ReviewSuggestion.cs"
+             Link="AudioTranscriber\ReviewSuggestion.cs" />
+  </ItemGroup>
+
 </Project>

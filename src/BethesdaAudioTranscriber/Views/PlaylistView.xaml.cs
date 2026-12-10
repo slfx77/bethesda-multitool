@@ -26,7 +26,10 @@ public sealed partial class PlaylistView : UserControl
 
     private readonly object _projectLock = new();
     private readonly SemaphoreSlim _saveGate = new(1, 1);
-    private readonly WhisperTranscriptionService _whisperService = new();
+    private readonly TranscriberSettingsStore _settingsStore = new();
+
+    // Replaced only by ChooseModelFile_Click, while no transcription or initialization uses it.
+    private WhisperTranscriptionService _whisperService;
     private List<VoiceFileEntry> _allEntries = [];
     private bool _autoSaveInProgress;
     private bool _batchInProgress;
@@ -37,6 +40,7 @@ public sealed partial class PlaylistView : UserControl
     private bool _exportInProgress;
     private bool _filtersInitialized;
     private bool _hasUnsavedChanges;
+    private bool _modelChoiceInProgress;
     private int _projectGeneration;
     private bool _singleTranscriptionInProgress;
     private bool _switchingProject;
@@ -62,6 +66,8 @@ public sealed partial class PlaylistView : UserControl
     public PlaylistView()
     {
         InitializeComponent();
+        // The model file chosen in an earlier run, or ggml-base.en.bin in the models folder.
+        _whisperService = new WhisperTranscriptionService(_settingsStore.Load().WhisperModelPath);
         FileListView.ItemsSource = _displayedEntries;
         AudioPlayer.SetPlaybackService(_playbackService);
 
@@ -243,6 +249,7 @@ public sealed partial class PlaylistView : UserControl
     private async Task InitializeWhisperAsync()
     {
         var acceptingProgress = 1;
+        var service = _whisperService;
         void Publish(string message)
         {
             if (_disposed) return;
@@ -251,8 +258,9 @@ public sealed partial class PlaylistView : UserControl
         }
         try
         {
+            WhisperModelBar.IsOpen = false;
             Publish("Initializing Whisper model...");
-            await _whisperService.InitializeAsync(
+            await service.InitializeAsync(
                 new Progress<(string message, double percent)>(p =>
                     DispatcherQueue.TryEnqueue(() =>
                     {
@@ -263,7 +271,7 @@ public sealed partial class PlaylistView : UserControl
                     })));
             Interlocked.Exchange(ref acceptingProgress, 0);
             _whisperInitialized = true;
-            Publish($"Whisper ready: {_whisperService.ModelName}");
+            Publish($"Whisper ready: {service.ModelName}");
             if (!_switchingProject && !_disposed)
             {
                 DetailPanel.SetWhisperAvailable(true);
@@ -273,8 +281,107 @@ public sealed partial class PlaylistView : UserControl
         {
             Interlocked.Exchange(ref acceptingProgress, 0);
             Publish($"Whisper init failed: {ex.Message}");
+            if (!_disposed)
+            {
+                // The status bar is overwritten by later messages; the bar keeps the reason and the way on.
+                WhisperModelBar.Message = ex.Message;
+                WhisperModelBar.IsOpen = true;
+            }
         }
         finally { Interlocked.Exchange(ref acceptingProgress, 0); }
+    }
+
+    // ────────────────────────────────────────────────────
+    // Whisper model file
+    // ────────────────────────────────────────────────────
+
+    private const string ModelChangeBlockedMessage =
+        "Finish or cancel the current transcription before choosing another Whisper model file.";
+
+    /// <summary>
+    ///     The loaded model may be replaced only while nothing transcribes with it and no
+    ///     initialization is running.
+    /// </summary>
+    private bool CanChangeWhisperModel()
+    {
+        return !_disposed && !_switchingProject && !_batchInProgress && !_singleTranscriptionInProgress &&
+               !_clearInProgress && _whisperInitializationTask?.IsCompleted != false;
+    }
+
+    private async void ChooseModelFile_Click(object sender, RoutedEventArgs e)
+    {
+        if (_modelChoiceInProgress)
+        {
+            return;
+        }
+
+        if (!CanChangeWhisperModel())
+        {
+            if (!_disposed)
+            {
+                MainWindow.Instance?.SetStatus(ModelChangeBlockedMessage);
+            }
+
+            return;
+        }
+
+        _modelChoiceInProgress = true;
+        try
+        {
+            var hwnd = WindowNative.GetWindowHandle(MainWindow.Instance!);
+            var windowId = Win32Interop.GetWindowIdFromWindow(hwnd);
+            var picker = new FileOpenPicker(windowId)
+            {
+                SuggestedStartLocation = PickerLocationId.ComputerFolder
+            };
+            picker.FileTypeFilter.Add(".bin");
+
+            var result = await picker.PickSingleFileAsync();
+            if (result == null)
+            {
+                return;
+            }
+
+            // Work can start while the picker is open: check again before replacing the model.
+            if (!CanChangeWhisperModel())
+            {
+                if (!_disposed)
+                {
+                    MainWindow.Instance?.SetStatus(ModelChangeBlockedMessage);
+                }
+
+                return;
+            }
+
+            var previous = _whisperService;
+            _whisperInitialized = false;
+            DetailPanel.SetWhisperAvailable(false);
+            var chosen = new WhisperTranscriptionService(result.Path);
+            _whisperService = chosen;
+            previous.Dispose();
+
+            _whisperInitializationTask = InitializeWhisperAsync();
+            await _whisperInitializationTask;
+
+            // Keep the choice for the next run only once the file passed the check and loaded.
+            if (_whisperInitialized && ReferenceEquals(_whisperService, chosen))
+            {
+                await _settingsStore.SaveAsync(
+                    new TranscriberSettings { WhisperModelPath = result.Path },
+                    CancellationToken.None);
+            }
+        }
+        catch (Exception ex)
+        {
+            if (!_disposed)
+            {
+                MainWindow.Instance?.SetStatus($"Could not use the chosen Whisper model file: {ex.Message}");
+            }
+        }
+        finally
+        {
+            _modelChoiceInProgress = false;
+        }
     }
 
     // ────────────────────────────────────────────────────
