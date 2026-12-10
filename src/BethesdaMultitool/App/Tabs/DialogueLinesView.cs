@@ -59,9 +59,11 @@ internal sealed class DialogueLinesView : IDisposable
                 NumberText = row.StoredPosition > 0 ? row.StoredPosition.ToString(CultureInfo.CurrentCulture) : row.NumberText,
                 Speaker = string.IsNullOrWhiteSpace(row.Speaker) ? null : new ConversationSpeakerRef(row.Speaker),
                 Parts = string.IsNullOrWhiteSpace(row.LineText) ? [] : [new ConversationPart(1, row.LineText)],
-                Conditions = row.ShortText is { Length: > 0 } condition
+                Conditions = row.Short?.Text is { Length: > 0 } condition
                     ? [new ConversationCondition(ConversationConditionKind.Test, [new ConversationPhrase(condition)])] : [],
+                Flags = node.Info.IsGoodbye ? ConversationLineFlags.EndsConversation : ConversationLineFlags.None,
                 Effects = node.Info.ResultScripts.Select(script => script.SourceText ?? script.DecompiledText)
+                    .Prepend(node.Info.Tes3?.ResultText)
                     .Where(static text => !string.IsNullOrWhiteSpace(text))
                     .Select(static text => new ConversationEffect(text!, IsCode: true)).ToArray()
             });
