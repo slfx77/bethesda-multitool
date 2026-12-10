@@ -23,6 +23,7 @@ public sealed class Tes3RecordCategoriesRetailTests
     private const string Dialogue = "Quests & Dialogue";
     private const int TopicCount = 2358;
     private const int ResponseCount = 23693;
+    private const int CellCount = 2538;
     private const int PathGridCount = 1194;
     private const int TribunalStartScripts = 3;
 
@@ -49,6 +50,7 @@ public sealed class Tes3RecordCategoriesRetailTests
 
     private static readonly (string Name, int Count)[] ExpectedWorld =
     [
+        ("Cells", CellCount),
         ("Path Grids", PathGridCount)
     ];
 
@@ -88,12 +90,11 @@ public sealed class Tes3RecordCategoriesRetailTests
     }
 
     /// <summary>
-    ///     The record tree: Topics and Responses under Quests &amp; Dialogue, Path Grids under World Objects, nothing
-    ///     in Graphics or Audio, and the builder's by-type map, which ends as Other Records once its Pick calls have
-    ///     run, smaller by exactly those 27,245 records. Build 28 showed none of the three groups.
+    ///     Quests &amp; Dialogue receives Topics and Responses. World Objects receives typed Cells and Path Grids.
+    ///     Other Records loses the 27,245 generic rows moved into the named groups.
     /// </summary>
     [Fact]
-    public async Task Tree_TakesTopicsResponsesAndPathGridsOutOfOtherRecords()
+    public async Task Tree_GroupsCellsTopicsResponsesAndPathGrids()
     {
         var records = await MasterAsync();
         var byType = records.GenericRecords
@@ -109,6 +110,7 @@ public sealed class Tes3RecordCategoriesRetailTests
 
         Assert.Equal(ExpectedDialogue, Project(groups[Dialogue]));
         Assert.Equal(ExpectedWorld, Project(groups["World Objects"]));
+        Assert.Same(records.Cells, groups["World Objects"][0].Records);
         Assert.Empty(groups["Graphics"]);
         Assert.Empty(groups["Audio"]);
         Assert.Equal(before - TopicCount - ResponseCount - PathGridCount, byType.Values.Sum(list => list.Count));

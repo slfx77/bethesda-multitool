@@ -9,9 +9,8 @@ namespace BethesdaMultitool.Core.Formats.Tes3;
 ///     <see cref="ClassicRecordCategories.TakeTreeGroups" />, with the label of its node and its <c>stats</c> heading.
 ///     Topics, responses and start scripts under Quests &amp; Dialogue; cells, landscape and path grids under World
 ///     Objects (<c>stats</c>: World). The grouping and the labels are ours, in a modder's words; Morrowind.exe has no
-///     record categories. The TES3 parser keeps CELL and LAND out of the generic records (Tes3RecordParser builds
-///     typed cells and terrain from them), so their two rows place nothing today; they are listed so that every
-///     Morrowind type has a category and a label.
+///     record categories. The record tree gets CELL from the parser's typed cells. LAND supplies terrain to those
+///     cells and has a category and label for collections that expose it as a generic record.
 /// </summary>
 internal static class Tes3RecordCategories
 {

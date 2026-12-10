@@ -76,7 +76,13 @@ internal static class ClassicRecordCategories
                 continue;
             }
 
-            if (byType.Remove(row.RecordType, out var typeRecords) && typeRecords.Count > 0)
+            byType.Remove(row.RecordType, out var typeRecords);
+            if (records.IsTes3 && row.RecordType == "CELL" && records.Cells.Count > 0)
+            {
+                typeRecords = records.Cells;
+            }
+
+            if (typeRecords is { Count: > 0 })
             {
                 groups.Add((row.TypeName, typeRecords));
             }
