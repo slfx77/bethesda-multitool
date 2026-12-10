@@ -62,6 +62,23 @@ internal static class ClassicTravelsSaveFields
         }
     }
 
+    /// <summary>Identifies a directly selected FreeJ2ME-Plus save index or one of its record files.</summary>
+    internal static J2meRecordStoreInfo? TryDescribeFreeJ2meSaveFile(string path)
+    {
+        var extension = Path.GetExtension(path);
+        if (!extension.Equals(J2meRecordStoreFiles.FreeJ2meExtension, StringComparison.OrdinalIgnoreCase) &&
+            !(extension.Length > 1 &&
+              int.TryParse(extension.AsSpan(1), NumberStyles.None, CultureInfo.InvariantCulture, out var id) && id > 0))
+        {
+            return null;
+        }
+
+        return J2meRecordStoreFiles.TryDescribeFile(path) is { Container: J2meStoreContainer.FreeJ2mePlus } store &&
+               store.Name.StartsWith(J2meRecordStoreFiles.SaveStorePrefix, StringComparison.Ordinal)
+            ? store
+            : null;
+    }
+
     /// <summary>
     ///     The fields of a Travels save: a FreeJ2ME-Plus <c>.rms</c> or record file, a suite folder (the store the game
     ///     loads), or a numbered record folder. Null for a path that holds no save store.

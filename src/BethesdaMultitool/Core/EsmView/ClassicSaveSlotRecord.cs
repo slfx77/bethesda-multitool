@@ -42,8 +42,19 @@ internal sealed record ClassicSaveSlotRecord(BethesdaGame Game, string SavePath)
 
     internal static List<ClassicSaveSlotRecord> Find(BethesdaGame game, string installRoot)
     {
-        // Only a J2ME game is installed as one file (its JAR); its saves sit under the JAR's folder.
+        // A J2ME source may be a JAR with neighboring saves or a selected save file.
         var isTravels = game is BethesdaGame.Stormhold or BethesdaGame.Dawnstar;
+        if (isTravels && ClassicTravelsSaveFields.TryDescribeFreeJ2meSaveFile(installRoot) is { } save)
+        {
+            var name = Path.GetFileName(save.PrimaryPath);
+            return [new ClassicSaveSlotRecord(game, save.PrimaryPath)
+            {
+                FormId = TacticsRecordIds.Assign(SaveDomain, [name]).Ids[name],
+                FullName = name,
+                EditorId = name
+            }];
+        }
+
         if (File.Exists(installRoot) && !isTravels)
         {
             return [];
