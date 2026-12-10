@@ -105,7 +105,11 @@ public sealed class AssetNativeDocumentPreviewSourceContractTests
         Assert.NotEmpty(identities);
         Assert.DoesNotContain(identities, identity => identity.Contains("Notes", StringComparison.Ordinal));
         Assert.Equal(
-            new[] { "ArchiveSettings", "TextureSettings", "BitmapSettings", "AudioSettings", "VideoSettings", "MeshSettings" },
+            new[]
+            {
+                "ModelDetails", "RenderPictures", "ArchiveSettings", "TextureSettings", "BitmapSettings", "AudioSettings",
+                "VideoSettings", "MeshSettings"
+            },
             markup.Descendants().Where(element => element.Name.LocalName is "Expander")
                 .Select(element => (string?)element.Attribute(xaml + "Name") ?? string.Empty)
                 .ToArray());

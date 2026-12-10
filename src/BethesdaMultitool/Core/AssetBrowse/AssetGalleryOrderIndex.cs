@@ -5,9 +5,9 @@ namespace BethesdaMultitool.Core.AssetBrowse;
 /// <summary>
 ///     The Details sort's keys of one listing, read once per listing, so that every later sort of it compares integers.
 ///     <para>
-///         Each text a sort compares (the name, the folder, the type caption, the extension, the source) becomes a
-///         dense rank: the place of its value among the listing's distinct values in natural order ignoring case
-///         (<see cref="NaturalStringComparer" />), where values that compare equal (case variants) share one rank.
+///         Each text a sort compares (the name, the folder, the type caption, the extension, the format, the source)
+///         becomes a dense rank: the place of its value among the listing's distinct values in natural order ignoring
+///         case (<see cref="NaturalStringComparer" />), where values that compare equal (case variants) share one rank.
 ///         So comparing two ranks gives what comparing the two texts gives. The ranks are found without comparing
 ///         texts with that comparer: each distinct text is folded once into a natural key (<see cref="NaturalKey" />)
 ///         whose ordinal order is the comparer's order up to its final tie-breaks, the keys are sorted ordinally, and
@@ -27,8 +27,8 @@ namespace BethesdaMultitool.Core.AssetBrowse;
 ///         two keys are equal and the result does not depend on whether the sort algorithm is stable.
 ///     </para>
 ///     <para>
-///         Immutable once built, so <see cref="Order" /> may run on any thread. It holds six ints, a size and a date
-///         per row: 40 bytes, about 20 MB at Fallout 4's root (505,630 rows).
+///         Immutable once built, so <see cref="Order" /> may run on any thread. It holds seven ints, a size and a date
+///         per row: 44 bytes, about 22 MB at Fallout 4's root (505,630 rows).
 ///     </para>
 /// </summary>
 internal sealed class AssetGalleryOrderIndex
@@ -45,6 +45,7 @@ internal sealed class AssetGalleryOrderIndex
     private readonly int[] _byName;
     private readonly int[] _extensions;
     private readonly int[] _folders;
+    private readonly int[] _formats;
     private readonly Dictionary<int, AssetGalleryLoadedValues> _loaded;
     private readonly long[] _modified;
     private readonly int[] _names;
@@ -54,12 +55,13 @@ internal sealed class AssetGalleryOrderIndex
 
     /// <summary>Adopts the per-row keys a build made and puts the rows in name order.</summary>
     private AssetGalleryOrderIndex(int[] names, int nameRanks, int[] folders, int[] types, int[] extensions,
-        int[] sources, long[] sizes, long[] modified, Dictionary<int, AssetGalleryLoadedValues> loaded)
+        int[] formats, int[] sources, long[] sizes, long[] modified, Dictionary<int, AssetGalleryLoadedValues> loaded)
     {
         _names = names;
         _folders = folders;
         _types = types;
         _extensions = extensions;
+        _formats = formats;
         _sources = sources;
         _sizes = sizes;
         _modified = modified;
@@ -88,14 +90,20 @@ internal sealed class AssetGalleryOrderIndex
     /// <param name="listing">The projection's listed nodes in listing order.</param>
     /// <param name="typeTexts">Each kind's Type caption in the display language, read on the UI thread.</param>
     /// <param name="token">Stops the build.</param>
+    /// <param name="formatText">
+    ///     A node's Format text from the header census, safe to call off the UI thread; null when no census has been
+    ///     published, which gives every row an empty Format text.
+    /// </param>
     /// <returns>The index.</returns>
     /// <exception cref="OperationCanceledException">The token was cancelled.</exception>
     internal static AssetGalleryOrderIndex ForNodes(IReadOnlyList<AssetNode> listing,
-        Dictionary<AssetNodeKind, string> typeTexts, CancellationToken token)
+        Dictionary<AssetNodeKind, string> typeTexts, CancellationToken token,
+        Func<AssetNode, string>? formatText = null)
     {
         ArgumentNullException.ThrowIfNull(listing);
         ArgumentNullException.ThrowIfNull(typeTexts);
-        var unloaded = new AssetGalleryUnloadedValues(kind => typeTexts.GetValueOrDefault(kind, string.Empty));
+        var unloaded = new AssetGalleryUnloadedValues(kind => typeTexts.GetValueOrDefault(kind, string.Empty),
+            formatText);
         return Build(listing.Count, row => unloaded.For(listing[row]), token);
     }
 
@@ -117,6 +125,7 @@ internal sealed class AssetGalleryOrderIndex
         var folders = new TextRanks(count, false);
         var types = new TextRanks(count, true);
         var extensions = new TextRanks(count, false);
+        var formats = new TextRanks(count, true);
         var sources = new TextRanks(count, true);
         var sizes = new long[count];
         var modified = new long[count];
@@ -133,6 +142,7 @@ internal sealed class AssetGalleryOrderIndex
             folders.Add(row, values.FolderText);
             types.Add(row, values.TypeText);
             extensions.Add(row, ExtensionOf(values.Name));
+            formats.Add(row, values.FormatText);
             sources.Add(row, values.SourceText);
             sizes[row] = values.Size;
             modified[row] = values.ModifiedUtc?.Ticks ?? UnknownTicks;
@@ -144,7 +154,7 @@ internal sealed class AssetGalleryOrderIndex
 
         var nameRanks = names.Finish(token);
         return new AssetGalleryOrderIndex(nameRanks, names.RankCount, folders.Finish(token), types.Finish(token),
-            extensions.Finish(token), sources.Finish(token), sizes, modified, loaded);
+            extensions.Finish(token), formats.Finish(token), sources.Finish(token), sizes, modified, loaded);
     }
 
     /// <summary>
@@ -319,6 +329,7 @@ internal sealed class AssetGalleryOrderIndex
                 ? unknown
                 : known with { First = _modified[row] },
             AssetGalleryColumn.Type => TypeKey(row, known, unknown),
+            AssetGalleryColumn.Format => _formats[row] == UnknownRank ? unknown : known with { First = _formats[row] },
             AssetGalleryColumn.Size => known with { First = _sizes[row] },
             AssetGalleryColumn.Dimensions => Loaded(row, loaded).Image is { } image
                 ? known with { First = (long)image.Width * image.Height, Second = image.Width, Third = image.Height }

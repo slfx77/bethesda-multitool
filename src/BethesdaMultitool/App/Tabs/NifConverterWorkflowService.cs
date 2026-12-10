@@ -388,7 +388,7 @@ internal static class NifConverterWorkflowService
             }
         }
 
-        DeleteMultiViewPlaceholder(outputPath, views.Length);
+        Core.AssetBrowse.AssetNifSpritePictures.DeleteMultiViewPlaceholder(outputPath, views.Length);
         return views.Length;
     }
 
@@ -423,27 +423,6 @@ internal static class NifConverterWorkflowService
         var outputPath = Path.Combine(options.OutputDirectory, relativePath);
         Directory.CreateDirectory(Path.GetDirectoryName(outputPath)!);
         return outputPath;
-    }
-
-    internal static void DeleteMultiViewPlaceholder(string outputPath, int viewCount)
-    {
-        if (viewCount <= 1)
-        {
-            return;
-        }
-
-        try
-        {
-            File.Delete(outputPath);
-        }
-        catch (IOException)
-        {
-            // Best-effort cleanup only; export already wrote the suffixed views.
-        }
-        catch (UnauthorizedAccessException)
-        {
-            // Best-effort cleanup only; export already wrote the suffixed views.
-        }
     }
 }
 

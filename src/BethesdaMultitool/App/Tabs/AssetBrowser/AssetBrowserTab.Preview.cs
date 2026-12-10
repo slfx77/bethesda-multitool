@@ -51,12 +51,25 @@ namespace BethesdaMultitool;
 ///         listing, or with no install around it the sentence that the file does not say its game
 ///         (AssetBrowserTab.FalloutText.cs).
 ///     </para>
+///     <para>
+///         A compiled Papyrus script (<see cref="AssetPreviewSurface.Papyrus" />) shows its source with Open Papyrus view
+///         (<see cref="AssetPapyrusPreview" />), and a NIF's published scene the Model details expander under it
+///         (<see cref="AssetModelDetailsPanel" />), whose texture sources of the person's choosing reload the preview
+///         (<see cref="ReloadModelPreview" />). Any scene the 3D viewer shows has the Save pictures expander under it
+///         (<see cref="AssetViewCapture" />): Save view as PNG, and a NIF's sprite pictures in the pane's export slot
+///         (<see cref="RunPreviewExportAsync" />).
+///     </para>
 /// </summary>
 public sealed partial class AssetBrowserTab
 {
     /// <summary>Transparent source pixels between sprite-sheet cells.</summary>
     private const int ImageSheetGutter = 1;
 
+    // The Papyrus surface, the Model details expander and the Save pictures expander: collaborators the constructor
+    // creates over their named controls (CreatePapyrusPreview, CreateModelDetailsPanel, CreateViewCapture).
+    private readonly AssetPapyrusPreview _papyrus;
+    private readonly AssetModelDetailsPanel _modelDetails;
+    private readonly AssetViewCapture _viewCapture;
     private readonly LatestOnlyJob _imageLoad = new();
     private AssetImagePreview? _imagePreview;
     private byte[][]? _imageFramesBgra;
@@ -126,8 +139,103 @@ public sealed partial class AssetBrowserTab
         else HideImage();
         ShowQuest(node, surface);
         ShowFalloutText(node, surface);
+        if (!_papyrus.Show(_session, node, surface)) ShowNoPreview(node);
         if (surface == AssetPreviewSurface.None) ShowNoPreview(node);
     }
+
+    /// <summary>
+    ///     Creates the Papyrus surface's owner (<see cref="AssetPapyrusPreview" />) over this pane's named controls; the
+    ///     constructor calls it once the markup is loaded. Its reads go through <see cref="RunPreviewAsync{T}" /> under
+    ///     the source's lease, and a result is shown only while its node of the same source is still previewed.
+    /// </summary>
+    /// <returns>The surface, collapsed.</returns>
+    private AssetPapyrusPreview CreatePapyrusPreview()
+    {
+        return new AssetPapyrusPreview((job, work, apply) => RunPreviewAsync(job, work, apply),
+            (node, session) => !_disposed && ReferenceEquals(_previewNode, node) && ReferenceEquals(_session, session))
+        {
+            PapyrusPanel = PapyrusPanel,
+            PapyrusStatusText = PapyrusStatusText,
+            PapyrusSourceText = PapyrusSourceText,
+            OpenPapyrusButton = OpenPapyrusButton
+        };
+    }
+
+    /// <summary>
+    ///     Creates the Model details expander's owner (<see cref="AssetModelDetailsPanel" />) over this pane's named
+    ///     controls; the constructor calls it once the markup is loaded. It reads the source's path and header census
+    ///     when it is filled, and its Apply reloads the previewed model (<see cref="ReloadModelPreview" />).
+    /// </summary>
+    /// <returns>The panel, collapsed, with no texture source of the person's choosing.</returns>
+    private AssetModelDetailsPanel CreateModelDetailsPanel()
+    {
+        return new AssetModelDetailsPanel(() => _session?.SourcePath,
+            node => _consoleFormats?.FormatOf(node) ?? AssetConsoleFormat.None, ReloadModelPreview, PickFolderAsync)
+        {
+            ModelDetails = ModelDetails,
+            ModelInfoText = ModelInfoText,
+            ModelBlockTypesText = ModelBlockTypesText,
+            ModelTextureSourcesText = ModelTextureSourcesText,
+            TextureOverrideBox = TextureOverrideBox,
+            ModelStatusText = ModelStatusText
+        };
+    }
+
+    /// <summary>
+    ///     Creates the Save pictures expander's owner (<see cref="AssetViewCapture" />) over this pane's named controls;
+    ///     the constructor calls it once the markup is loaded. Its sprite pictures take the texture sources Model details
+    ///     applied and run in the pane's export slot (<see cref="RunPreviewExportAsync" />); the 3D viewer is attached
+    ///     when it is realized (<see cref="RealizeMeshViewer" />).
+    /// </summary>
+    /// <returns>The expander's owner, collapsed.</returns>
+    private AssetViewCapture CreateViewCapture()
+    {
+        var capture = new AssetViewCapture(() => _session, () => _modelDetails.AppliedOverride, RunPreviewExportAsync,
+            () => _disposed)
+        {
+            RenderPictures = RenderPictures,
+            AssetRenderPane = AssetRenderPane,
+            SaveViewButton = SaveViewButton,
+            AssetPreviewStatusText = AssetPreviewStatusText,
+            SpritePictures = SpritePictures,
+            SpriteViews = SpriteViews,
+            SpriteElevationLabel = SpriteElevationLabel,
+            SpriteElevation = SpriteElevation,
+            SpriteElevationText = SpriteElevationText,
+            SpriteSize = SpriteSize,
+            SaveSpritesButton = SaveSpritesButton,
+            SpriteStatusText = SpriteStatusText
+        };
+        capture.ShowLabels();
+        return capture;
+    }
+
+    /// <summary>
+    ///     Model details' Apply or Use automatic textures: loads the previewed NIF again with the texture sources now
+    ///     applied. The shown scene stays until the new one is published, or the failure line replaces it.
+    /// </summary>
+    private void ReloadModelPreview()
+    {
+        if (_disposed || _sourceClosing || _previewNode is not { } node || !IsCurrentAssetNode(node) ||
+            !AssetNifPreviewSource.IsCandidate(node) || node.IsRecoveredRuntimeMesh)
+        {
+            return;
+        }
+
+        ShowMeshOrLevel(node);
+    }
+
+    // The Papyrus surface's, Model details' and Save pictures' XAML handlers; their behavior is the collaborators'.
+    // The slider can raise its change while InitializeComponent still runs, before Save pictures' owner exists.
+    private async void OpenPapyrus_Click(object sender, RoutedEventArgs args) => await _papyrus.OpenAsync();
+    private async void TextureArchive_Click(object sender, RoutedEventArgs args) => await _modelDetails.AddArchiveAsync();
+    private async void TextureFolder_Click(object sender, RoutedEventArgs args) => await _modelDetails.AddFolderAsync();
+    private void TextureApply_Click(object sender, RoutedEventArgs args) => _modelDetails.Apply();
+    private void TextureClear_Click(object sender, RoutedEventArgs args) => _modelDetails.UseAutomatic();
+    private async void SaveView_Click(object sender, RoutedEventArgs args) => await _viewCapture.SaveViewAsync();
+    private async void SaveSprites_Click(object sender, RoutedEventArgs args) => await _viewCapture.SaveSpritesAsync();
+    private void SpriteElevation_ValueChanged(object sender,
+        Microsoft.UI.Xaml.Controls.Primitives.RangeBaseValueChangedEventArgs args) => _viewCapture?.ShowElevation();
 
     /// <summary>
     ///     The extraction page's preview of the single checked clip or image, as its trim or palette source: the file's
@@ -845,13 +953,18 @@ public sealed partial class AssetBrowserTab
         ImageFramePanel.Visibility = Visibility.Collapsed;
     }
 
-    /// <summary>Cancels a pending mesh load and collapses the realized viewer, if any, without touching the gallery.</summary>
+    /// <summary>
+    ///     Cancels a pending mesh load and collapses the realized viewer, if any, and Model details and Save pictures with
+    ///     it, without touching the gallery.
+    /// </summary>
     private void HideMesh()
     {
         _meshLoad.Cancel();
         _meshNifSource = null;
         _meshViewer?.ClearScene();
         if (_meshViewer is not null) _meshViewer.Visibility = Visibility.Collapsed;
+        _modelDetails.Hide();
+        _viewCapture.Hide();
     }
 
     /// <summary>
@@ -997,6 +1110,7 @@ public sealed partial class AssetBrowserTab
         AssetPreviewOpenInMapsButton.Visibility = Visibility.Collapsed;
         HideImage();
         HideFalloutText();
+        _papyrus.Hide();
         AssetPreviewPlaceholder.Visibility = Visibility.Visible;
         RuntimeLocalization.SetText(AssetPreviewPlaceholder, "AssetPreview_Empty.Text");
         SetPreviewStatus(string.Empty);

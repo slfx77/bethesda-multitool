@@ -19,7 +19,9 @@ public sealed class AssetFailurePathSourceContractTests
     [
         "AssetBrowserTab.xaml.cs", "AssetBrowserTab.Preview.cs", "AssetBrowserTab.Export.cs",
         "AssetBrowserTab.Shadowkey.cs", "AssetBrowserTab.Explore.cs", "AssetModelThumbnailProducer.cs",
-        "NifConverterTab.xaml.cs", "NifConverterWorkflowService.cs"
+        "NifConverterTab.xaml.cs", "NifConverterWorkflowService.cs", "AssetConsoleChecks.cs",
+        "AssetConsoleFormatPresenter.cs", "AssetExtractionRunView.cs", "AssetPapyrusPreview.cs",
+        "AssetModelDetailsPanel.cs", "AssetViewCapture.cs"
     ];
 
     /// <summary>The calls and assignments that put text in front of a person in those files.</summary>
@@ -29,7 +31,10 @@ public sealed class AssetFailurePathSourceContractTests
         "RuntimeLocalization.SetText(NativeDocumentStatus,", "RuntimeLocalization.SetText(AssetPreviewStatusText,",
         "RuntimeLocalization.SetText(ImagePaletteSourceText,", "DocumentText.Raw(", "errors.Add(",
         "\"AssetGallery_ModelRenderFailed\"", "StatusTextBlock.Text =", "NifViewerFileCount.Text =",
-        "SetNifViewerFallbackStatusAsync(", "NifViewerAnimationLoadStatusText.Text =", "file.Status ="
+        "SetNifViewerFallbackStatusAsync(", "NifViewerAnimationLoadStatusText.Text =", "file.Status =",
+        "RuntimeLocalization.SetText(ConsoleCensusText,", "\"AssetExtract_RowFailed\"", "new ExtractionRow(",
+        "ShowTexts(", "SetPapyrusStatus(", "SetModelStatus(", "\"AssetPreview_SaveViewFailed\"",
+        "\"AssetModel_SpritesFailed\""
     ];
 
     /// <summary>An exception's message handed to the rule, which is the one allowed way to show it.</summary>

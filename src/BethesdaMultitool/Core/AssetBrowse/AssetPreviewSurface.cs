@@ -58,5 +58,11 @@ internal enum AssetPreviewSurface
     ///     install the source is or lies in; a Fallout script with no install around it says that the file does not
     ///     say its game.
     /// </summary>
-    ScriptListing
+    ScriptListing,
+
+    /// <summary>
+    ///     A compiled Papyrus script (<c>.pex</c>) of any source (<see cref="AssetPapyrusPreviewSource.IsCandidate" />): its
+    ///     source text, read through the Papyrus view the Data tab uses, with the full view one button away.
+    /// </summary>
+    Papyrus
 }

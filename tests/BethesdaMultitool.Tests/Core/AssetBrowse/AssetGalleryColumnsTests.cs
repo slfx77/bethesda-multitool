@@ -30,7 +30,8 @@ public sealed class AssetGalleryColumnsTests : IDisposable
     [Fact]
     public void All_IsTheDisplayOrderAndEveryIdRoundTrips()
     {
-        Assert.Equal("name folder modified type size dimensions frames duration source", Ids(AssetGalleryColumns.All));
+        Assert.Equal("name folder modified type format size dimensions frames duration source",
+            Ids(AssetGalleryColumns.All));
         Assert.Equal("name type size", Ids(AssetGalleryColumns.Always));
         foreach (var column in AssetGalleryColumns.All)
         {
@@ -134,6 +135,35 @@ public sealed class AssetGalleryColumnsTests : IDisposable
     }
 
     /// <summary>
+    ///     A NIF model or a DDX texture brings the Format column, decided by name with nothing read: the census fills it
+    ///     later. A tree without either does not show it, nor does one whose only NIF is a mesh recovered from a memory
+    ///     dump. Near misses: a .dds texture and a .kf animation, which no census reads.
+    /// </summary>
+    [Fact]
+    public void ForSource_ANifOrADdxAddsTheFormat()
+    {
+        using var models = new FakeGameFileSystem((@"MESHES\ROCK.NIF", 60), (@"MESHES\IDLE.KF", 60));
+        Assert.Equal("name type format size", Ids(AssetGalleryColumns.ForSource(AssetTreeBuilder.Build(models, "MESHES.BSA"))));
+
+        using var textures = new FakeGameFileSystem((@"TEXTURES\ROCK.DDX", 60));
+        Assert.Contains(AssetGalleryColumn.Format,
+            AssetGalleryColumns.ForSource(AssetTreeBuilder.Build(textures, "TEXTURES.BSA")));
+
+        using var plain = new FakeGameFileSystem((@"TEXTURES\ROCK.DDS", 60), (@"MESHES\IDLE.KF", 60));
+        Assert.DoesNotContain(AssetGalleryColumn.Format,
+            AssetGalleryColumns.ForSource(AssetTreeBuilder.Build(plain, "PLAIN.BSA")));
+
+        var recovered = new AssetNode("mesh.nif", @"recovered\mesh.nif", AssetNodeKind.Model, 60)
+        {
+            IsRecoveredRuntimeMesh = true
+        };
+        Assert.False(AssetGalleryColumns.CanFill(AssetGalleryColumn.Format, recovered));
+        var dump = new AssetNode("dump", string.Empty, AssetNodeKind.Folder, 0);
+        dump.AddChild(recovered);
+        Assert.DoesNotContain(AssetGalleryColumn.Format, AssetGalleryColumns.ForSource(dump));
+    }
+
+    /// <summary>
     ///     The Folder column follows the SCOPE: shown while subfolders are included and the scope has a subfolder (the
     ///     root, and a nested folder holding a folder), not in a leaf folder, not before a scope, not with subfolders
     ///     off, and a set already holding it is returned as is. Near misses: the column chosen by the source root
@@ -186,7 +216,7 @@ public sealed class AssetGalleryColumnsTests : IDisposable
         var placement = AssetGalleryColumns.Place(
             [AssetGalleryColumn.Name, AssetGalleryColumn.Type, AssetGalleryColumn.Size, AssetGalleryColumn.Duration]);
 
-        Assert.Equal(new[] { 0, -1, -1, 1, 2, -1, -1, 3, -1 }, placement);
+        Assert.Equal(new[] { 0, -1, -1, 1, -1, 2, -1, -1, 3, -1 }, placement);
         Assert.Equal(Enumerable.Range(0, AssetGalleryColumns.All.Count), AssetGalleryColumns.Place(AssetGalleryColumns.All));
         Assert.Throws<ArgumentException>(() => AssetGalleryColumns.Place([AssetGalleryColumn.Name, AssetGalleryColumn.Name]));
         Assert.Throws<ArgumentOutOfRangeException>(() => AssetGalleryColumns.Place([(AssetGalleryColumn)99]));

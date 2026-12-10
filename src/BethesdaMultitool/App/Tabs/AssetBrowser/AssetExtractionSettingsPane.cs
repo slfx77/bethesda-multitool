@@ -155,6 +155,7 @@ internal sealed class AssetExtractionSettingsPane
     internal required CheckBox ConvertVideo { get; init; }
     internal required CheckBox FlicGif { get; init; }
     internal required ComboBox MeshOutput { get; init; }
+    internal required CheckBox ExtractIntoOneFolder { get; init; }
 
     internal void ExtractionChecksChanged(object? sender, AssetChecksChangedEventArgs<AssetNode> args)
     {
@@ -304,6 +305,34 @@ internal sealed class AssetExtractionSettingsPane
         if (PcMeshes is not null) PcMeshes.IsEnabled = ConvertMeshes.IsChecked != true;
     }
 
+    /// <summary>
+    ///     Turns on the conversion Select console files needs (<see cref="AssetConsoleChecks" />). For console models,
+    ///     Convert meshes is turned off FIRST: while it is on, PcMeshes is disabled and the extraction writes .glb or
+    ///     .blend instead of a PC NIF, and its Unchecked handler (<see cref="MeshConversion_Changed" />) enables PcMeshes
+    ///     again; then PcMeshes is ticked. For DDX textures, Convert textures is ticked, with the texture output left as
+    ///     chosen (DDS is its first item and its default).
+    /// </summary>
+    /// <param name="meshes">Whether console models are checked.</param>
+    /// <param name="textures">Whether DDX textures are checked.</param>
+    /// <returns>Whether Convert meshes was on and was turned off, so the result line can say so.</returns>
+    internal bool TurnOnConsoleConversion(bool meshes, bool textures)
+    {
+        var meshesTurnedOff = false;
+        if (meshes)
+        {
+            meshesTurnedOff = ConvertMeshes.IsChecked == true;
+            ConvertMeshes.IsChecked = false;
+            PcMeshes.IsChecked = true;
+        }
+
+        if (textures)
+        {
+            ConvertTextures.IsChecked = true;
+        }
+
+        return meshesTurnedOff;
+    }
+
     internal AssetExtractionOptions ReadExtractionOptions() => new(
         ConvertTextures.IsChecked == true ? TextureOutput.SelectedIndex == 1 ? "png" : "dds" : null,
         SaveAtlas.IsChecked == true, SaveMips.IsChecked == true,
@@ -317,6 +346,7 @@ internal sealed class AssetExtractionSettingsPane
         _rangeNode == _clipNode && _rangeNode is not null && ClipEnd.Value < ClipEnd.Maximum ? ClipEnd.Value : null)
         {
             Palette = (BitmapPalette.SelectedItem as ComboBoxItem)?.Tag as string,
-            RecursiveArchives = RecursiveArchives.IsChecked == true
+            RecursiveArchives = RecursiveArchives.IsChecked == true,
+            OneFolder = ExtractIntoOneFolder.IsChecked == true
         };
 }

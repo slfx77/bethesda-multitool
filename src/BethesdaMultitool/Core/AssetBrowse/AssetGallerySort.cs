@@ -10,9 +10,10 @@ namespace BethesdaMultitool.Core.AssetBrowse;
 ///     <para>
 ///         Names compare naturally (<c>TEXTURE.2</c> before <c>TEXTURE.10</c>). Sizes, dates, dimensions (pixel area,
 ///         then width, then height), frame counts and durations compare by value, never by their display text. Type
-///         compares by its caption, then by extension. A value that is unknown sorts after every known value in BOTH
-///         directions, so reversing a sort never fills the top of the list with rows that have not loaded yet. Every
-///         tie falls back to the name ascending and then to the source order, so the result is deterministic.
+///         compares by its caption, then by extension. Format and Source compare their text naturally. A value that is
+///         unknown sorts after every known value in BOTH directions, so reversing a sort never fills the top of the list
+///         with rows that have not loaded yet. Every tie falls back to the name ascending and then to the source order,
+///         so the result is deterministic.
 ///     </para>
 ///     <para>
 ///         The sort reads the values a row has at the moment it is applied. A dimension or duration the loader publishes
@@ -175,6 +176,7 @@ internal sealed record AssetGallerySort(AssetGalleryColumn? Column, bool Ascendi
             AssetGalleryColumn.Folder => Directed(Natural(left.FolderText, right.FolderText)),
             AssetGalleryColumn.Modified => CompareKnown(left.ModifiedUtc, right.ModifiedUtc),
             AssetGalleryColumn.Type => CompareType(in left, in right, leftExtension, rightExtension),
+            AssetGalleryColumn.Format => CompareText(left.FormatText, right.FormatText),
             AssetGalleryColumn.Size => Directed(left.Size.CompareTo(right.Size)),
             AssetGalleryColumn.Dimensions => CompareDimensions(left.Image, right.Image),
             AssetGalleryColumn.Frames => CompareKnown(left.Image?.FrameCount, right.Image?.FrameCount),

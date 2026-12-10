@@ -10,6 +10,7 @@ using BethesdaMultitool.Core.Vfs;
 using BethesdaMultitool.Core.Formats.Bsa.Index;
 using BethesdaMultitool.Core.Games;
 using BethesdaMultitool.Core.Formats.Zip;
+using Slfx77.Multitool.Core.Documents;
 
 namespace BethesdaMultitool.Core.AssetBrowse;
 
@@ -18,6 +19,10 @@ internal sealed class AssetExtractionJob(AssetExtractionOptions options, string 
     IProgress<AssetExportResult> progress, Action<Exception> captureFailure, CancellationToken token)
 {
     private readonly HashSet<string> _written = new(StringComparer.OrdinalIgnoreCase);
+
+    // Each PS3 .ddx written as stored because its .dds twin is extracted too (AssetArchiveTwins), with the twin's
+    // path as the result names it.
+    private readonly Dictionary<AssetNode, string> _keptTwins = new(ReferenceEqualityComparer.Instance);
 
     // An upper bound for one selected archive and all of its descendants. Independent selections get fresh budgets.
     private const int MaximumArchiveDepth = 16;
@@ -29,6 +34,19 @@ internal sealed class AssetExtractionJob(AssetExtractionOptions options, string 
     private IReadOnlyList<string>? _archiveModelRoots;
     private string? _archiveSource;
     private readonly Stack<IGameFileSystem> _companionSources = new();
+
+    /// <summary>
+    ///     Writes each selected PS3 .ddx whose .dds twin is selected too as stored, with a note naming both
+    ///     (<see cref="AssetArchiveTwins.Find" />); without it the two would write the same .dds.
+    /// </summary>
+    /// <param name="twins">Each .ddx to keep and its .dds twin.</param>
+    internal void KeepArchiveTwins(IReadOnlyDictionary<AssetNode, AssetNode> twins)
+    {
+        foreach (var (ddx, dds) in twins)
+        {
+            _keptTwins[ddx] = dds.VirtualPath;
+        }
+    }
 
     internal async Task ExtractAsync(AssetBrowseSession session, AssetNode node, string prefix, int depth)
     {
@@ -52,7 +70,9 @@ internal sealed class AssetExtractionJob(AssetExtractionOptions options, string 
             var folder = Path.GetDirectoryName(relative)?.Replace(Path.DirectorySeparatorChar, '/');
             string Destination(string name)
             {
-                var path = AssetExportService.ResolveDestination(root, string.IsNullOrEmpty(folder) ? name : folder + "/" + name);
+                // One folder: every file goes to the root, so a second file of the same name fails below.
+                var path = AssetExportService.ResolveDestination(root,
+                    string.IsNullOrEmpty(folder) || options.OneFolder ? name : folder + "/" + name);
                 AssetExportService.ThrowIfInputReplacement(entry, member, path);
                 if (string.Equals(path, physical, StringComparison.OrdinalIgnoreCase))
                     throw new IOException("The destination is the selected input.");
@@ -72,10 +92,14 @@ internal sealed class AssetExtractionJob(AssetExtractionOptions options, string 
                 outputs.Add(path);
             }
 
-            if (!options.Converts(node))
+            var converts = options.Converts(node);
+            var keptTwin = converts && _keptTwins.TryGetValue(node, out var twin) ? twin : null;
+            DocumentText? note = null;
+            if (!converts || keptTwin is not null)
             {
                 if (depth > 0) ReserveArchiveOutput(entry.Size);
                 await Publish(Path.GetFileName(member), (stream, ct) => AssetSelectionExtraction.CopySelectedAsync(filesystem, node, stream, ct, physical));
+                if (keptTwin is not null) note = DocumentText.Resource(AssetArchiveTwins.NoteKey, displayed, keptTwin);
             }
             else
             {
@@ -85,7 +109,7 @@ internal sealed class AssetExtractionJob(AssetExtractionOptions options, string 
                     var staged = temp.CreateSubdirectory("output").FullName;
                     var stem = Path.GetFileNameWithoutExtension(member);
                     _ = AssetExportService.ResolveDestination(staged, Path.GetFileName(member));
-                    await ConvertAsync(session, node, physical, temp.FullName, staged, stem, depth > 0);
+                    note = await ConvertAsync(session, node, physical, temp.FullName, staged, stem, depth > 0);
                     var files = Directory.GetFiles(staged);
                     if (files.Length == 0) throw new IOException("The converter produced no output.");
                     if (depth > 0) ReserveArchiveOutput(files.Sum(file => new FileInfo(file).Length));
@@ -99,7 +123,7 @@ internal sealed class AssetExtractionJob(AssetExtractionOptions options, string 
                 }
                 finally { temp.Delete(true); }
             }
-            progress.Report(new(displayed, string.Join(Environment.NewLine, outputs), true, null));
+            progress.Report(new(displayed, string.Join(Environment.NewLine, outputs), true, null, note));
         }
         catch (Exception error) when (error is not OperationCanceledException)
         {
@@ -109,7 +133,9 @@ internal sealed class AssetExtractionJob(AssetExtractionOptions options, string 
         }
     }
 
-    private async Task ConvertAsync(AssetBrowseSession session, AssetNode node, string? physical,
+    /// <summary>Writes the node's conversion into <paramref name="output" />.</summary>
+    /// <returns>What the person should know about the written file (a NIF converted in part), or null.</returns>
+    private async Task<DocumentText?> ConvertAsync(AssetBrowseSession session, AssetNode node, string? physical,
         string temp, string output, string stem, bool inArchive)
     {
         var category = AssetExtractionOptions.Category(node);
@@ -119,13 +145,13 @@ internal sealed class AssetExtractionJob(AssetExtractionOptions options, string 
             case ExtractionCategory.Bitmap:
             case ExtractionCategory.Texture:
                 await AssetExtractionImages.WriteImagesAsync(session, node, options, ReadInput(), temp, output, stem, _companionSources, token);
-                return;
+                return null;
             case ExtractionCategory.Audio:
                 await AssetExtractionMedia.WriteAudioAsync(session, node, options, ReadInput(), temp, output, stem, token);
-                return;
+                return null;
             case ExtractionCategory.Video:
                 await AssetExtractionMedia.WriteVideoAsync(session, node, options, physical, temp, output, stem, token);
-                return;
+                return null;
         }
         var extension = Path.GetExtension(node.Name);
         var packedPlatform = NifPackedPlatformSources.ForSource(inArchive ? _archiveSource : node.Source);
@@ -134,7 +160,8 @@ internal sealed class AssetExtractionJob(AssetExtractionOptions options, string 
             var result = NifConverter.Convert(ReadInput(), packedPlatform);
             if (!result.Success || result.OutputData is null) throw new InvalidDataException(result.ErrorMessage);
             await File.WriteAllBytesAsync(Path.Combine(output, stem + ".nif"), result.OutputData, token);
-            return;
+            // What the conversion left out (Model Tools' batch showed "Converted (partial). <notes>").
+            return result.IsPartial && !string.IsNullOrWhiteSpace(result.Notes) ? DocumentText.Raw(result.Notes) : null;
         }
         var destination = Path.Combine(output, stem + "." + options.Mesh);
         var conversion = new ModelConvertOptions(options.Mesh);
@@ -161,7 +188,7 @@ internal sealed class AssetExtractionJob(AssetExtractionOptions options, string 
                 var result = await writers.WriteAsync(new ModelWriteRequest(plan, destination), token);
                 if (result.Outcome != ModelItemOutcome.Converted) throw new InvalidDataException(result.Reason);
             }
-            return;
+            return null;
         }
 
         var dump = session.FileSystem as DumpAssetFileSystem;
@@ -191,6 +218,7 @@ internal sealed class AssetExtractionJob(AssetExtractionOptions options, string 
             throw new InvalidDataException(product.Plan.Errors.FirstOrDefault()?.Message ?? item?.Reason ??
                 "Mesh conversion produced no file.");
         File.Move(modelPath, destination);
+        return null;
     }
 
     private async Task ExpandArchiveAsync(AssetBrowseSession source, AssetNode node, string relative, string? physical, int depth)
@@ -206,8 +234,10 @@ internal sealed class AssetExtractionJob(AssetExtractionOptions options, string 
                 (Directory.Exists(node.Source) ? [node.Source] : null);
         }
         if (depth >= MaximumArchiveDepth) throw new InvalidDataException($"Archive nesting exceeds {MaximumArchiveDepth} levels.");
-        var directory = AssetExportService.ResolveDestination(root, relative);
-        if (File.Exists(directory)) throw new IOException("A file already occupies the archive's output directory: " + directory);
+        // One folder: the members go to the root, and no folder is named after the archive.
+        var directory = options.OneFolder ? null : AssetExportService.ResolveDestination(root, relative);
+        if (directory is not null && File.Exists(directory))
+            throw new IOException("A file already occupies the archive's output directory: " + directory);
         DirectoryInfo? temp = null;
         _companionSources.Push(filesystem);
         try
@@ -262,9 +292,15 @@ internal sealed class AssetExtractionJob(AssetExtractionOptions options, string 
             var head = AssetTreeBuilder.HeadReader(members.FileSystem);
             if (entries.Count == 0)
             {
-                Directory.CreateDirectory(AssetExportService.ResolveDestination(root, relative));
+                if (directory is not null) Directory.CreateDirectory(directory);
                 progress.Report(new(relative, directory, true, null));
             }
+            // The members' PS3 archive twins, by the selection's rule; only a .ddx with a .dds twin has its head read.
+            var memberTwins = options.Texture is null
+                ? new Dictionary<string, string>()
+                : AssetArchiveTwins.FindMembers(
+                    unique.Where(pair => pair.Value is not null && !invalidAliases.Contains(pair.Key)).Select(pair => pair.Key),
+                    MemberHeadReader(unique, members.FileSystem));
             foreach (var (member, occurrence) in unique)
             {
                 token.ThrowIfCancellationRequested();
@@ -274,7 +310,15 @@ internal sealed class AssetExtractionJob(AssetExtractionOptions options, string 
                     continue;
                 }
                 var asset = AssetTreeBuilder.CreateLeaf(occurrence, occurrence.Path, head, token, starfieldGeometry: starfield);
-                await ExtractAsync(members, asset, relative, depth + 1);
+                if (memberTwins.TryGetValue(member, out var memberTwin)) _keptTwins[asset] = relative + "/" + memberTwin;
+                try
+                {
+                    await ExtractAsync(members, asset, relative, depth + 1);
+                }
+                finally
+                {
+                    _keptTwins.Remove(asset);
+                }
             }
         }
         finally
@@ -282,6 +326,13 @@ internal sealed class AssetExtractionJob(AssetExtractionOptions options, string 
             _companionSources.Pop();
             temp?.Delete(true);
         }
+    }
+
+    /// <summary>Reads a member's 4-byte head by its listed occurrence (<see cref="AssetArchiveTwins.PathHeadReader" />).</summary>
+    private static Func<string, bool> MemberHeadReader(Dictionary<string, GameFileEntry?> unique, IGameFileSystem members)
+    {
+        var read = AssetArchiveTwins.PathHeadReader(members);
+        return member => unique.TryGetValue(member, out var occurrence) && occurrence is not null && read(occurrence.Path);
     }
 
     private void ReserveArchiveOutput(long size)

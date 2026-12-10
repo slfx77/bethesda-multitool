@@ -66,6 +66,15 @@ public sealed partial class AssetBrowserTab : UserControl, IDisposable, IAsyncDi
         InitializeComponent();
         // The extraction page's owner takes the named controls, before the pane layout's collapse handler asks it.
         _extraction = CreateExtractionSettingsPane();
+        // The Destination folder row and the results table with its progress bar, owned beside the page; the row's
+        // kept folder is restored with the gallery's settings (InitializeGallery).
+        _extractionDestination = CreateExtractionDestinationRow();
+        _extractionRun = CreateExtractionRunView();
+        // The Papyrus surface, the Model details expander and the Save pictures expander, owned beside the preview
+        // (AssetBrowserTab.Preview.cs).
+        _papyrus = CreatePapyrusPreview();
+        _modelDetails = CreateModelDetailsPanel();
+        _viewCapture = CreateViewCapture();
         _assetExports = AssetExportWorkflow.Create(() => _exportCancellation?.Cancel(), ReportAssetExportFailure);
         _worldMaps = new ClassicWorldMapPane(WorldViewerSlot);
         _mapCommand = new AssetMapCommand(_worldMaps, () => CurrentAssetSelection, () => _sourceSnapshot, ShowLevel2D,
@@ -917,6 +926,9 @@ public sealed partial class AssetBrowserTab : UserControl, IDisposable, IAsyncDi
 
         RuntimeLocalization.SetText(AssetPreviewStatusText,
             isLevel ? "AssetPreview_AssemblingModel" : "AssetPreview_LoadingModel", node.Name);
+        // The texture sources Model details applied, read here on the window's thread: the load below runs off it and
+        // never reads the panel's box.
+        var textureOverride = _modelDetails.AppliedOverride;
         _ = RunPreviewAsync(_meshLoad,
             token =>
             {
@@ -924,33 +936,39 @@ public sealed partial class AssetBrowserTab : UserControl, IDisposable, IAsyncDi
                 {
                     if (isNif)
                     {
-                        var prepared = AssetNifPreviewSource.Load(session, node, token, out _, out var winningSource);
+                        var preview = AssetNifPreviewSource.LoadWithDetails(session, node, token, out _,
+                            out var winningSource, textureOverride);
+                        var prepared = preview.Build;
                         return (Scene: prepared.Scene, Warning: prepared.ExternalGeometry.IncompleteWarningMessage ?? prepared.ConversionWarning,
-                            Source: (string?)winningSource, Placement: (ClassicMeshPlacementNote?)null);
+                            Source: (string?)winningSource, Placement: (ClassicMeshPlacementNote?)null,
+                            Details: (AssetNifPreview?)preview);
                     }
                     if (isGeometry)
                     {
                         return (Scene: StarfieldMeshPreviewSource.Load(session, node, token),
-                            Warning: (string?)null, Source: (string?)null, Placement: (ClassicMeshPlacementNote?)null);
+                            Warning: (string?)null, Source: (string?)null, Placement: (ClassicMeshPlacementNote?)null,
+                            Details: (AssetNifPreview?)null);
                     }
 
                     if (isLevel)
                     {
                         return (Scene: ClassicLevelPreviewSource.TryLoad(session, node, token), Warning: (string?)null,
-                            Source: (string?)null, Placement: (ClassicMeshPlacementNote?)null);
+                            Source: (string?)null, Placement: (ClassicMeshPlacementNote?)null,
+                            Details: (AssetNifPreview?)null);
                     }
 
                     // A Daggerfall model's placement note reads BLOCKS.BSA once per install, here, off the window's
                     // thread; a tile never asks for it.
                     var mesh = ClassicMeshPreviewSource.TryLoad(session, node, token);
                     return (Scene: mesh, Warning: (string?)null, Source: (string?)null,
-                        Placement: mesh is null ? null : ClassicMeshPlacementNote.TryDescribe(session, node));
+                        Placement: mesh is null ? null : ClassicMeshPlacementNote.TryDescribe(session, node),
+                        Details: (AssetNifPreview?)null);
                 }
                 catch (Exception failure) when (failure is IOException or InvalidDataException or UnauthorizedAccessException or
                     ArgumentException or NotSupportedException or InvalidOperationException)
                 {
                     return (Scene: (BethesdaViewerScene?)null, Warning: failure.Message, Source: (string?)null,
-                        Placement: (ClassicMeshPlacementNote?)null);
+                        Placement: (ClassicMeshPlacementNote?)null, Details: (AssetNifPreview?)null);
                 }
             },
             prepared =>
@@ -997,6 +1015,10 @@ public sealed partial class AssetBrowserTab : UserControl, IDisposable, IAsyncDi
                 viewer.Visibility = Visibility.Visible;
                 _meshNifSource = prepared.Source;
                 viewer.SetScene(scene);
+                // Model details only for the published scene, and only a NIF's (the other routes have none); Save
+                // pictures for every published scene, its sprite pictures a NIF's only.
+                _modelDetails.Show(node, prepared.Details);
+                _viewCapture.Show(node);
 
                 // The scene's notes go to the log as one entry, never to the pane.
                 if (NativeDocumentDiagnosticLog.FormatSceneNotes(node.Name, scene.SourceNotes) is { } notes)
@@ -1059,6 +1081,8 @@ public sealed partial class AssetBrowserTab : UserControl, IDisposable, IAsyncDi
         viewer.EnableWireframeControl();
         viewer.ModelFamilyAnimationLoader = LoadModelFamilyAnimationAsync;
         viewer.ModelFamilyCatalogLoader = DiscoverModelFamilyAnimationsAsync;
+        // Save view follows the viewer's render state (AssetViewCapture).
+        _viewCapture.Attach(viewer);
         _meshViewer = viewer;
         return viewer;
     }
@@ -1301,6 +1325,8 @@ public sealed partial class AssetBrowserTab : UserControl, IDisposable, IAsyncDi
         try { _imageLoad.Dispose(); }
         catch (Exception failure) { failures.Add(failure); }
         try { _falloutTextLoad.Dispose(); }
+        catch (Exception failure) { failures.Add(failure); }
+        try { _papyrus.Dispose(); }
         catch (Exception failure) { failures.Add(failure); }
         try { DisposeTypeFilter(); }
         catch (Exception failure) { failures.Add(failure); }

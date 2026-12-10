@@ -490,6 +490,7 @@ public sealed class Ps3TexturePathTests
     [InlineData(AssetTextureDecoding.Ps3UndecodedKey, 0)]
     [InlineData("Cli_DdxBatch_ArchiveTwinKept", 2)]
     [InlineData("BsaExtractor_ArchiveTwinKept", 2)]
+    [InlineData("AssetExtract_ArchiveTwinKept", 2)]
     public void Strings_ExistAndTakeTheirArguments(string key, int arguments)
     {
         var culture = CultureInfo.GetCultureInfo("en-US");

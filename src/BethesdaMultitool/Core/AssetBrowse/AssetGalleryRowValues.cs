@@ -14,6 +14,10 @@ namespace BethesdaMultitool.Core.AssetBrowse;
 /// <param name="Duration">A movie's running time from the loader, or null before or without one.</param>
 /// <param name="SourceText">The Source column's text; empty when the node carries no source label.</param>
 /// <param name="FolderText">The Folder column's text; empty at the source root.</param>
+/// <param name="FormatText">
+///     The Format column's text (<see cref="AssetConsoleFormats.Text" />); empty when the header census has not read the
+///     file yet or cannot read it from its first bytes.
+/// </param>
 internal readonly record struct AssetGalleryRowValues(
     string Name,
     string TypeText,
@@ -22,7 +26,8 @@ internal readonly record struct AssetGalleryRowValues(
     AssetImageInfo? Image,
     TimeSpan? Duration,
     string SourceText,
-    string FolderText = "")
+    string FolderText = "",
+    string FormatText = "")
 {
     /// <summary>
     ///     The name's extension without its dot, the Type column's tie-break; empty when the name has none. Each read

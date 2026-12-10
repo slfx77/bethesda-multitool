@@ -1706,11 +1706,21 @@
   <data name="AssetExport_Original.Content" xml:space="preserve"><value>Extract selected</value></data>
   <data name="AssetExport_SelectAll.Content" xml:space="preserve"><value>Select all</value></data>
   <data name="AssetExport_SelectNone.Content" xml:space="preserve"><value>Clear selection</value></data>
+  <data name="AssetExport_SelectConsole.Content" xml:space="preserve"><value>Select console files</value></data>
+  <data name="AssetExport_SelectConsole.[using:Microsoft.UI.Xaml.Controls]ToolTipService.ToolTip" xml:space="preserve"><value>Check only the console models and the DDX textures among the files shown, and turn on their conversion</value></data>
   <data name="AssetExport_Cancel.Content" xml:space="preserve"><value>Cancel export</value></data>
-  <data name="AssetExport_Progress" xml:space="preserve"><value>{0:N0} exported, {1:N0} failed. Source: {2}</value></data>
+  <data name="AssetExport_ProgressPercent" xml:space="preserve"><value>{0:P0} done: {1:N0} of {2:N0} files, {3:N0} failed. Source: {4}</value></data>
   <data name="AssetExport_Canceled" xml:space="preserve"><value>Export canceled. Completed outputs were retained.</value></data>
   <data name="AssetExport_ConfirmOverwrite.Content" xml:space="preserve"><value>Replace existing outputs</value></data>
   <data name="AssetExport_Status.[using:Microsoft.UI.Xaml.Automation]AutomationProperties.Name" xml:space="preserve"><value>Asset export status</value></data>
+  <data name="AssetConsole_Reading" xml:space="preserve"><value>Reading model and texture headers: {0:N0} of {1:N0}</value></data>
+  <data name="AssetConsole_Summary" xml:space="preserve"><value>{0:N0} models, {1:N0} of them in console form. {2:N0} DDX textures: {3:N0} 3XDO, {4:N0} 3XDR, {5:N0} 3PZO.</value></data>
+  <data name="AssetConsole_NotRead" xml:space="preserve"><value>{0:N0} files could not be read from their first bytes (a BA2 or a Skyrim Special Edition archive entry, or a damaged file); their Format cell is blank.</value></data>
+  <data name="AssetConsole_Checked" xml:space="preserve"><value>Checked {0:N0} console files to convert.</value></data>
+  <data name="AssetConsole_MeshesToPc" xml:space="preserve"><value>Convert meshes is turned off, so the console models are written as PC NIF files.</value></data>
+  <data name="AssetConsole_NoneShown" xml:space="preserve"><value>No console models or DDX textures among the files shown.</value></data>
+  <data name="AssetConsole_Failed" xml:space="preserve"><value>The model and texture headers could not be read: {0}</value></data>
+  <data name="AssetConsole_DefaultChecked" xml:space="preserve"><value>Checked the {0:N0} console files of this source for conversion.</value></data>
   <data name="ActorDetails_StatisticsList.[using:Microsoft.UI.Xaml.Automation]AutomationProperties.Name" xml:space="preserve"><value>Actor statistics</value></data>
   <data name="ActorDetails_InventoryList.[using:Microsoft.UI.Xaml.Automation]AutomationProperties.Name" xml:space="preserve"><value>Actor inventory</value></data>
   <data name="ActorDetails_Display.Header" xml:space="preserve"><value>Display</value></data>
@@ -2329,6 +2339,11 @@ Type: {2}
   <data name="AssetPreview_ScriptListing.[using:Microsoft.UI.Xaml.Automation]AutomationProperties.Name" xml:space="preserve"><value>Statement listing of the script</value></data>
   <data name="AssetPreview_ScriptListing_NoGame" xml:space="preserve"><value>This file does not say its game. Open it inside its install.</value></data>
   <data name="AssetPreview_FalloutTextUnread" xml:space="preserve"><value>{0}: no layer of this source holds a readable copy within {1:N0} bytes</value></data>
+  <data name="AssetPreview_PapyrusSource.[using:Microsoft.UI.Xaml.Automation]AutomationProperties.Name" xml:space="preserve"><value>Papyrus source</value></data>
+  <data name="AssetPreview_OpenPapyrus.Content" xml:space="preserve"><value>Open Papyrus view</value></data>
+  <data name="AssetPreview_OpenPapyrus.[using:Microsoft.UI.Xaml.Controls]ToolTipService.ToolTip" xml:space="preserve"><value>Show the source and the VM listing in a window</value></data>
+  <data name="AssetPreview_ReadingPapyrus" xml:space="preserve"><value>Reading {0}…</value></data>
+  <data name="AssetPreview_PapyrusUnread" xml:space="preserve"><value>no layer of this source holds a readable copy within {0:N0} bytes</value></data>
   <data name="AssetGallery_Sort.[using:Microsoft.UI.Xaml.Automation]AutomationProperties.Name" xml:space="preserve"><value>Sort assets</value></data>
   <data name="AssetGallery_Sort.[using:Microsoft.UI.Xaml.Controls]ToolTipService.ToolTip" xml:space="preserve"><value>Sort assets</value></data>
   <data name="AssetGallery_Ascending" xml:space="preserve"><value>Ascending</value></data>
@@ -2342,6 +2357,9 @@ Type: {2}
   <data name="AssetDetails_Type.Text" xml:space="preserve"><value>Type</value></data>
   <data name="AssetDetails_SortType.[using:Microsoft.UI.Xaml.Automation]AutomationProperties.Name" xml:space="preserve"><value>Type</value></data>
   <data name="AssetDetails_SortType.[using:Microsoft.UI.Xaml.Controls]ToolTipService.ToolTip" xml:space="preserve"><value>Sort by type</value></data>
+  <data name="AssetDetails_Format.Text" xml:space="preserve"><value>Format</value></data>
+  <data name="AssetDetails_SortFormat.[using:Microsoft.UI.Xaml.Automation]AutomationProperties.Name" xml:space="preserve"><value>Format</value></data>
+  <data name="AssetDetails_SortFormat.[using:Microsoft.UI.Xaml.Controls]ToolTipService.ToolTip" xml:space="preserve"><value>Sort by format: a model's console or PC form, a DDX texture's kind</value></data>
   <data name="AssetDetails_Size.Text" xml:space="preserve"><value>Size</value></data>
   <data name="AssetDetails_SortSize.[using:Microsoft.UI.Xaml.Automation]AutomationProperties.Name" xml:space="preserve"><value>Size</value></data>
   <data name="AssetDetails_SortSize.[using:Microsoft.UI.Xaml.Controls]ToolTipService.ToolTip" xml:space="preserve"><value>Sort by size</value></data>
@@ -2368,6 +2386,10 @@ Type: {2}
   <data name="AssetDetails_SizeMegabytes" xml:space="preserve"><value>{0:N1} MB</value></data>
   <data name="AssetDetails_SizeGigabytes" xml:space="preserve"><value>{0:N1} GB</value></data>
   <data name="AssetDetails_DimensionsValue" xml:space="preserve"><value>{0:N0} × {1:N0}</value></data>
+  <data name="AssetFormat_ConsoleBigEndian" xml:space="preserve"><value>Console (big-endian)</value></data>
+  <data name="AssetFormat_Ps3" xml:space="preserve"><value>PlayStation 3</value></data>
+  <data name="AssetFormat_PcForm" xml:space="preserve"><value>PC form (little-endian)</value></data>
+  <data name="AssetFormat_Unrecognized" xml:space="preserve"><value>Not recognized</value></data>
   <data name="ActorGallery_Toggle.[using:Microsoft.UI.Xaml.Automation]AutomationProperties.Name" xml:space="preserve"><value>Show actor thumbnails</value></data>
   <data name="ActorGallery_Toggle.[using:Microsoft.UI.Xaml.Controls]ToolTipService.ToolTip" xml:space="preserve"><value>Show NPC head and creature thumbnails.</value></data>
   <data name="ActorGallery_View.[using:Microsoft.UI.Xaml.Automation]AutomationProperties.Name" xml:space="preserve"><value>Actor thumbnails</value></data>
@@ -2401,6 +2423,38 @@ Creature type: {3}</value></data>
   <data name="AssetPreview_StarfieldMeshGeometryOnly" xml:space="preserve"><value>Geometry only</value></data>
   <data name="AssetPreview_MeshFormatNoWind" xml:space="preserve"><value>{0} · {1:N0} nodes · no wind drawn</value></data>
   <data name="AssetPreview_MeshFormatPlacement" xml:space="preserve"><value>{0} · {1:N0} nodes · {2}</value></data>
+  <data name="AssetModel_Details.Header" xml:space="preserve"><value>Model details</value></data>
+  <data name="AssetModel_Format" xml:space="preserve"><value>Format: {0}</value></data>
+  <data name="AssetModel_Blocks" xml:space="preserve"><value>Blocks: {0:N0}</value></data>
+  <data name="AssetModel_Versions" xml:space="preserve"><value>BS version {0}, user version {1}</value></data>
+  <data name="AssetModel_Size" xml:space="preserve"><value>Size: {0}</value></data>
+  <data name="AssetModel_BlockTypes.Text" xml:space="preserve"><value>Block types</value></data>
+  <data name="AssetModel_TextureSources" xml:space="preserve"><value>Texture sources: {0}</value></data>
+  <data name="AssetModel_TextureSourcesNone" xml:space="preserve"><value>Texture sources: none found</value></data>
+  <data name="AssetModel_TextureOverride.Header" xml:space="preserve"><value>Texture source of your choice</value></data>
+  <data name="AssetModel_TextureOverride.PlaceholderText" xml:space="preserve"><value>Archives or folders, separated by semicolons</value></data>
+  <data name="AssetModel_TextureArchive.Content" xml:space="preserve"><value>Archive…</value></data>
+  <data name="AssetModel_TextureFolder.Content" xml:space="preserve"><value>Folder…</value></data>
+  <data name="AssetModel_TextureApply.Content" xml:space="preserve"><value>Apply</value></data>
+  <data name="AssetModel_TextureClear.Content" xml:space="preserve"><value>Use automatic textures</value></data>
+  <data name="AssetModel_TextureOverrideRefused" xml:space="preserve"><value>A model read inside a disc or installer image takes its textures from that image only.</value></data>
+  <data name="AssetPreview_RenderPictures.Header" xml:space="preserve"><value>Save pictures</value></data>
+  <data name="AssetPreview_SaveView.Content" xml:space="preserve"><value>Save view as PNG</value></data>
+  <data name="AssetPreview_SaveView.[using:Microsoft.UI.Xaml.Controls]ToolTipService.ToolTip" xml:space="preserve"><value>Save the 3D view as a PNG picture</value></data>
+  <data name="AssetPreview_SaveViewUnavailable" xml:space="preserve"><value>The view can be saved once the model is drawn.</value></data>
+  <data name="AssetPreview_PngFileType" xml:space="preserve"><value>PNG picture</value></data>
+  <data name="AssetPreview_SavedView" xml:space="preserve"><value>Saved {0}</value></data>
+  <data name="AssetPreview_SaveViewFailed" xml:space="preserve"><value>The view could not be saved: {0}</value></data>
+  <data name="AssetModel_SpriteViews.Header" xml:space="preserve"><value>Views</value></data>
+  <data name="AssetModel_SpriteFront.Content" xml:space="preserve"><value>Front</value></data>
+  <data name="AssetModel_SpriteSides.Content" xml:space="preserve"><value>Front, back, left and right</value></data>
+  <data name="AssetModel_SpriteIsometric.Content" xml:space="preserve"><value>Four isometric</value></data>
+  <data name="AssetModel_SpriteTrimetric.Content" xml:space="preserve"><value>Four trimetric</value></data>
+  <data name="AssetModel_SpriteElevation.Header" xml:space="preserve"><value>Elevation (degrees)</value></data>
+  <data name="AssetModel_SpriteSize.Header" xml:space="preserve"><value>Size (pixels)</value></data>
+  <data name="AssetModel_SpriteSave.Content" xml:space="preserve"><value>Save sprite pictures…</value></data>
+  <data name="AssetModel_SavedSprites" xml:space="preserve"><value>Saved {0:N0} pictures: {1}</value></data>
+  <data name="AssetModel_SpritesFailed" xml:space="preserve"><value>The pictures could not be saved: {0}</value></data>
   <data name="ModelPlacement_Never" xml:space="preserve"><value>Never placed by the game's blocks.</value></data>
   <data name="ModelPlacement_NeverLoadedOnly" xml:space="preserve"><value>Never placed by the game's blocks ({0:N0} in dungeon lists the game never loads).</value></data>
   <data name="ModelPlacement_PlacedOnce" xml:space="preserve"><value>Placed by the game's blocks once ({0}).</value></data>
@@ -5072,8 +5126,19 @@ Creature type: {3}</value></data>
   <data name="AssetExtract_PcMeshes.Content" xml:space="preserve"><value>Convert console meshes to PC format</value></data>
   <data name="AssetExtract_MeshSettings.Header" xml:space="preserve"><value>Mesh Settings</value></data>
   <data name="AssetExtract_VerboseExtraction.Content" xml:space="preserve"><value>Verbose output</value></data>
-  <data name="AssetExtract_StartExtraction.Content" xml:space="preserve"><value>Choose destination and extract</value></data>
+  <data name="AssetExtract_StartExtraction.Content" xml:space="preserve"><value>Extract</value></data>
   <data name="AssetExtract_ExtractionProgressTable.[using:Microsoft.UI.Xaml.Automation]AutomationProperties.Name" xml:space="preserve"><value>Extraction results</value></data>
+  <data name="AssetExtract_Destination.Text" xml:space="preserve"><value>Destination folder</value></data>
+  <data name="AssetExtract_DestinationNone" xml:space="preserve"><value>Not chosen yet. You choose it when the extraction starts.</value></data>
+  <data name="AssetExtract_ChangeDestination.Content" xml:space="preserve"><value>Change…</value></data>
+  <data name="AssetExtract_OneFolder.Content" xml:space="preserve"><value>Put every file in the destination folder itself</value></data>
+  <data name="AssetExtract_OneFolder.[using:Microsoft.UI.Xaml.Controls]ToolTipService.ToolTip" xml:space="preserve"><value>Leaves out the folders the files are stored in. When two files have the same name, the second one fails.</value></data>
+  <data name="AssetExtract_Progress.[using:Microsoft.UI.Xaml.Automation]AutomationProperties.Name" xml:space="preserve"><value>Extraction progress</value></data>
+  <data name="AssetExtract_RowWaiting" xml:space="preserve"><value>Waiting</value></data>
+  <data name="AssetExtract_RowWorking" xml:space="preserve"><value>Working</value></data>
+  <data name="AssetExtract_RowFailed" xml:space="preserve"><value>Failed: {0}</value></data>
+  <data name="AssetExtract_RowNotes" xml:space="preserve"><value>{0}, with notes: {1}</value></data>
+  <data name="AssetExtract_ArchiveTwinKept" xml:space="preserve"><value>Kept {0} and {1} as the archive holds them: the PS3 .ddx is not converted, because the archive has its own .dds of that name.</value></data>
   <data name="Recovery_FileTypes.Text" xml:space="preserve"><value>File types</value></data>
   <data name="Recovery_DumpPath.PlaceholderText" xml:space="preserve"><value>Select or enter a .dmp file...</value></data>
   <data name="Recovery_DumpPath.AutomationProperties.Name" xml:space="preserve"><value>Memory dump source</value></data>

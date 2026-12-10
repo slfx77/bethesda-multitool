@@ -18,8 +18,8 @@ namespace BethesdaMultitool;
 ///     other kind shows its kind glyph and never asks the worker for artwork.
 ///     <para>
 ///         The Details view's row template binds one cell per <see cref="AssetGalleryColumn" /> to the <c>*Text</c>
-///         properties and sorts by <see cref="RowValues" />; both read only the node and what the loader already
-///         published for this tile.
+///         properties and sorts by <see cref="RowValues" />; both read only the node, what the loader already
+///         published for this tile and, for the format cell, what the source's header census published.
 ///     </para>
 ///     <para>
 ///         A plugin's actor (plan slice A9) is captioned and described as the Actors tab's tile is
@@ -33,8 +33,8 @@ internal sealed class AssetGalleryItem : ThumbnailItem<AssetNode>, IDisposable
     /// <summary>The Details cells whose text depends on the display catalog or its culture.</summary>
     private static readonly string[] CatalogColumns =
     [
-        nameof(ModifiedText), nameof(TypeText), nameof(SizeText), nameof(DimensionsText), nameof(FramesText),
-        nameof(DurationText)
+        nameof(ModifiedText), nameof(TypeText), nameof(FormatText), nameof(SizeText), nameof(DimensionsText),
+        nameof(FramesText), nameof(DurationText)
     ];
 
     /// <summary>The Details cells whose text follows what the loader has published for this tile.</summary>
@@ -45,6 +45,7 @@ internal sealed class AssetGalleryItem : ThumbnailItem<AssetNode>, IDisposable
     private IStringCatalog _catalog;
     private Action<AssetNode, bool>? _setChecked;
     private AssetImageInfo? _imageInfo;
+    private AssetConsoleFormat _format;
 
     /// <summary>Borrows one exact node and a current-source command gate, observing its existing check mirror.</summary>
     /// <param name="node">The immutable source occurrence; its label is never an identity.</param>
@@ -152,6 +153,11 @@ internal sealed class AssetGalleryItem : ThumbnailItem<AssetNode>, IDisposable
     public string ModifiedText => AssetGalleryCells.Modified(Node.LastWriteTimeUtc, _catalog.Culture, TimeZoneInfo.Local);
     /// <summary>The Details type cell: the same kind caption the tile shows.</summary>
     public string TypeText => KindLabel;
+    /// <summary>
+    ///     The Details format cell: what the source's header census found for this file (<see cref="SetFormat" />), or
+    ///     empty while the census has not read it or could not read it from its first bytes.
+    /// </summary>
+    public string FormatText => AssetConsoleFormats.Text(_format, _catalog);
     /// <summary>The Details size cell, in binary units; empty for an actor, which is a record, not a file.</summary>
     public string SizeText => Node.Kind is AssetNodeKind.Actor or AssetNodeKind.Folder ? string.Empty : AssetGalleryCells.Size(Node.Size, _catalog);
     /// <summary>The Details dimensions cell: the decoded first frame's stored size, or empty until the loader publishes it.</summary>
@@ -177,7 +183,7 @@ internal sealed class AssetGalleryItem : ThumbnailItem<AssetNode>, IDisposable
     ///     the loader so far, unknown until then.
     /// </summary>
     internal AssetGalleryRowValues RowValues => new(Node.Name, TypeText, Node.Size, Node.LastWriteTimeUtc,
-        ColumnImageInfo, MediaMetadata?.Duration, SourceText, FolderText);
+        ColumnImageInfo, MediaMetadata?.Duration, SourceText, FolderText, FormatText);
     /// <summary>
     ///     What the dimensions and frame cells describe: the size the caption uses once artwork arrived, or, for a movie
     ///     whose metadata arrived without a poster, what the worker published beside that metadata.
@@ -191,6 +197,15 @@ internal sealed class AssetGalleryItem : ThumbnailItem<AssetNode>, IDisposable
         _catalog = catalog;
         RefreshMetadata(catalog);
         NotifyColumns(CatalogColumns);
+    }
+
+    /// <summary>Shows what the source's header census found for this file; the UI thread's census presenter calls it.</summary>
+    /// <param name="format">The census value, <see cref="AssetConsoleFormat.None" /> when the census did not read it.</param>
+    internal void SetFormat(AssetConsoleFormat format)
+    {
+        if (_format == format) return;
+        _format = format;
+        OnPropertyChanged(nameof(FormatText));
     }
 
     /// <summary>Forwards the source-wide check owner's committed mirror change to both shared native templates.</summary>

@@ -78,8 +78,11 @@ public sealed class RowAccessibleNameRatchetTests
         new("Dialogs/KeyboardShortcutsDialog.xaml", "ShortcutsList", "KeyboardShortcut", RowNameMeans.ToStringHelper,
             "src/BethesdaMultitool/Core/Ui/KeyboardShortcutRegistry.cs", "RowAccessibleName.Columns(Keys, Action)",
             RowTemplate.Xaml),
-        new("Tabs/AssetBrowser/AssetBrowserTab.xaml", "ExtractionProgressTable", "ExtractionRow", RowNameMeans.ToStringHelper,
-            "AssetBrowserTab.Export.cs", "RowAccessibleName.Columns(VirtualPath, Detail)", RowTemplate.Xaml),
+        // The extraction's rows change in place (Waiting, Working, then the outcome), so the template's root binds
+        // ExtractionRow.AccessibleName one way; what that name joins is pinned in
+        // AssetExtractionProgressSourceContractTests.
+        new("Tabs/AssetBrowser/AssetBrowserTab.xaml", "ExtractionProgressTable", "ExtractionRow",
+            RowNameMeans.TemplateText, "", "{x:Bind AccessibleName, Mode=OneWay}", RowTemplate.Xaml),
         new("Tabs/AssetBrowser/AssetBrowserTab.xaml", "AssetTreeView", "AssetNode", RowNameMeans.TemplateText,
             "", "{Binding Content.Name}", RowTemplate.Xaml),
         new("Tabs/AssetBrowser/AssetBrowserTab.xaml", "ShadowkeySlots", "ShadowkeyModelPackEntry",

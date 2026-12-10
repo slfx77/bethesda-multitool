@@ -1,13 +1,19 @@
 using BethesdaMultitool.Core.Analysis;
 using System.Buffers.Binary;
+using System.Globalization;
 using BethesdaMultitool.Core.AssetBrowse;
 using BethesdaMultitool.Core.Formats.Bsa;
 using BethesdaMultitool.Core.Formats.Dds;
 using BethesdaMultitool.Core.Formats.Esm.Models;
 using BethesdaMultitool.Core.Formats.Nif.Parser;
 using BethesdaMultitool.Core.Formats.Png;
+using BethesdaMultitool.Core.Localization;
 using BethesdaMultitool.Core.Modeling;
 using BethesdaMultitool.Tests.Core.Formats.Arena;
+using BethesdaMultitool.Tests.Core.Formats.Nif.Conversion;
+using BethesdaMultitool.Tests.Helpers;
+using Slfx77.Multitool.Core.Documents;
+using Slfx77.Multitool.Core.Localization;
 using Slfx77.Multitool.Core.Models.Export;
 using Xunit;
 
@@ -17,6 +23,7 @@ public sealed class AssetSelectionExtractionTests : IDisposable
 {
     private static readonly AssetExtractionOptions Original = new(null, false, false, null, false, false,
         null, false, false, false, null, false, null, 0, null);
+    private static readonly IStringCatalog English = ApplicationStrings.Create(CultureInfo.GetCultureInfo("en-US"));
     private readonly DirectoryInfo _root = Directory.CreateTempSubdirectory("bmt-checked-export-");
     private string Input => _root.CreateSubdirectory("source").FullName;
     private string Output => Path.Combine(_root.FullName, "out");
@@ -252,6 +259,138 @@ public sealed class AssetSelectionExtractionTests : IDisposable
         Assert.Equal("A captured triangle names a vertex the mesh does not have.", blend.Error);
     }
 
+    /// <summary>
+    ///     Put every file in the destination folder itself: files from two folders land in the root, and nothing
+    ///     else is made there. Near miss: the stored folders kept.
+    /// </summary>
+    [Fact]
+    public async Task OneFolderWritesEveryFileInTheRoot()
+    {
+        Directory.CreateDirectory(Path.Combine(Input, "meshes", "a"));
+        Directory.CreateDirectory(Path.Combine(Input, "textures", "b"));
+        File.WriteAllBytes(Path.Combine(Input, "meshes", "a", "x.nif"), [1, 2, 3]);
+        File.WriteAllBytes(Path.Combine(Input, "textures", "b", "y.dds"), [4, 5]);
+        using var session = AssetBrowseSession.OpenFolder(Input);
+        var nodes = AssetTreeWalk.Leaves(session.Root).ToArray();
+        var results = new Results();
+
+        await AssetSelectionExtraction.RunAsync(session, nodes, Original with { OneFolder = true }, Output, false,
+            results, _ => { }, TestContext.Current.CancellationToken);
+
+        Assert.Equal(2, results.Count);
+        Assert.All(results, result => Assert.True(result.Success, result.Error));
+        Assert.Equal(new byte[] { 1, 2, 3 }, File.ReadAllBytes(Path.Combine(Output, "x.nif")));
+        Assert.Equal(new byte[] { 4, 5 }, File.ReadAllBytes(Path.Combine(Output, "y.dds")));
+        Assert.Empty(Directory.GetDirectories(Output));
+    }
+
+    /// <summary>
+    ///     With one folder, a second file of the same name fails through the existing rule and never replaces the
+    ///     first, even with Replace existing outputs on. Near miss: the second silently overwriting the first.
+    /// </summary>
+    [Fact]
+    public async Task OneFolderFailsTheSecondFileOfAName()
+    {
+        Directory.CreateDirectory(Path.Combine(Input, "meshes", "a"));
+        Directory.CreateDirectory(Path.Combine(Input, "meshes", "b"));
+        File.WriteAllBytes(Path.Combine(Input, "meshes", "a", "x.nif"), [1]);
+        File.WriteAllBytes(Path.Combine(Input, "meshes", "b", "x.nif"), [2]);
+        using var session = AssetBrowseSession.OpenFolder(Input);
+        var leaves = AssetTreeWalk.Leaves(session.Root).ToArray();
+        var first = Assert.Single(leaves, node => node.VirtualPath.Replace('\\', '/').EndsWith("a/x.nif", StringComparison.Ordinal));
+        var second = Assert.Single(leaves, node => node.VirtualPath.Replace('\\', '/').EndsWith("b/x.nif", StringComparison.Ordinal));
+        var results = new Results();
+
+        await AssetSelectionExtraction.RunAsync(session, [first, second], Original with { OneFolder = true }, Output,
+            true, results, _ => { }, TestContext.Current.CancellationToken);
+
+        Assert.Equal(2, results.Count);
+        Assert.True(results[0].Success, results[0].Error);
+        Assert.False(results[1].Success);
+        Assert.StartsWith("Another checked asset already wrote", results[1].Error, StringComparison.Ordinal);
+        Assert.Equal(new byte[] { 1 }, File.ReadAllBytes(Path.Combine(Output, "x.nif")));
+        Assert.Single(Directory.GetFiles(Output, "*", SearchOption.AllDirectories));
+    }
+
+    /// <summary>Each selection's index is reported before any of its results, in the selection's order.</summary>
+    [Fact]
+    public async Task StartedComesBeforeEachSelectionsResult()
+    {
+        File.WriteAllBytes(Path.Combine(Input, "one.bin"), [1]);
+        File.WriteAllBytes(Path.Combine(Input, "two.bin"), [2]);
+        using var session = AssetBrowseSession.OpenFolder(Input);
+        var one = Assert.Single(session.Root.Children, node => node.Name == "one.bin");
+        var two = Assert.Single(session.Root.Children, node => node.Name == "two.bin");
+        var events = new Events();
+
+        await AssetSelectionExtraction.RunAsync(session, [two, one], Original, Output, false, events, _ => { },
+            TestContext.Current.CancellationToken, events);
+
+        Assert.Equal(["start 0", two.VirtualPath, "start 1", one.VirtualPath], events);
+    }
+
+    /// <summary>
+    ///     A PC NIF written from a console NIF that lost something carries the converter's notes (Model Tools' batch
+    ///     showed "Converted (partial). notes"); a whole conversion carries none. Near miss: the notes dropped.
+    /// </summary>
+    [Fact]
+    public async Task APartialNifConversionCarriesItsNotes()
+    {
+        var payload = NifSkyrimXboxGeometryProfilesTests.Payload(0x276, "PncUt", 3);
+        var firstRow = payload.Length - 8 - 3 * 24;
+        BinaryPrimitives.WriteUInt16BigEndian(payload.AsSpan(firstRow + 16), 0x7e00); // NaN in U
+        BinaryPrimitives.WriteUInt16BigEndian(payload.AsSpan(firstRow + 24 + 18), 0xfc00); // -infinity in V
+        File.WriteAllBytes(Path.Combine(Input, "partial.nif"),
+            NifSkyrimXboxGeometryProfilesTests.StaticFile("NiTriShape", payload: payload));
+        File.WriteAllBytes(Path.Combine(Input, "whole.nif"), AssetNifPreviewSourceTests.Triangle(bigEndian: true, null));
+        using var session = AssetBrowseSession.OpenFolder(Input);
+
+        var partial = await Extract(session, Assert.Single(session.Root.Children, node => node.Name == "partial.nif"),
+            Original with { PcMeshes = true });
+        var whole = await Extract(session, Assert.Single(session.Root.Children, node => node.Name == "whole.nif"),
+            Original with { PcMeshes = true });
+
+        Assert.True(partial.Success, partial.Error);
+        var note = Assert.IsType<DocumentText>(partial.Note).Resolve(English);
+        Assert.Contains("block 2", note, StringComparison.Ordinal);
+        Assert.Contains("2 nonfinite UV component(s) replaced with zero", note, StringComparison.Ordinal);
+        Assert.True(whole.Success, whole.Error);
+        Assert.Null(whole.Note);
+    }
+
+    /// <summary>
+    ///     With Convert textures on, a PS3 .ddx (3PZO) whose .dds twin is checked too is written as stored with a note
+    ///     naming both, and the .dds is written as well. Near miss: the converted .ddx and the .dds both writing
+    ///     pipboyarm01.dds, so one fails.
+    /// </summary>
+    [Fact]
+    public async Task APs3ArchiveTwinIsKeptAsStored()
+    {
+        var folder = Directory.CreateDirectory(Path.Combine(Input, "textures", "pipboy3000")).FullName;
+        byte[] container = [.. "3PZO"u8, 9, 8, 7, 6];
+        var dds = TwoLevelDds();
+        File.WriteAllBytes(Path.Combine(folder, "pipboyarm01.ddx"), container);
+        File.WriteAllBytes(Path.Combine(folder, "pipboyarm01.dds"), dds);
+        using var session = AssetBrowseSession.OpenFolder(Input);
+        var leaves = AssetTreeWalk.Leaves(session.Root).ToArray();
+        var ddxNode = Assert.Single(leaves, node => node.Name == "pipboyarm01.ddx");
+        var ddsNode = Assert.Single(leaves, node => node.Name == "pipboyarm01.dds");
+        var results = new Results();
+
+        await AssetSelectionExtraction.RunAsync(session, [ddxNode, ddsNode], Original with { Texture = "dds" }, Output,
+            false, results, _ => { }, TestContext.Current.CancellationToken);
+
+        var kept = Assert.Single(results, result => result.VirtualPath == ddxNode.VirtualPath);
+        Assert.True(kept.Success, kept.Error);
+        Assert.Equal(container, File.ReadAllBytes(kept.OutputPath!));
+        Assert.Equal(English.Format(AssetArchiveTwins.NoteKey, ddxNode.VirtualPath, ddsNode.VirtualPath),
+            Assert.IsType<DocumentText>(kept.Note).Resolve(English));
+        var twin = Assert.Single(results, result => result.VirtualPath == ddsNode.VirtualPath);
+        Assert.True(twin.Success, twin.Error);
+        Assert.Equal(dds, File.ReadAllBytes(twin.OutputPath!));
+        Assert.Null(twin.Note);
+    }
+
     private BethesdaBrowseSource OpenCapture(ExtractedMesh captured)
     {
         var dump = Path.Combine(Input, "capture.dmp");
@@ -272,6 +411,14 @@ public sealed class AssetSelectionExtractionTests : IDisposable
     private sealed class Results : List<AssetExportResult>, IProgress<AssetExportResult>
     {
         public void Report(AssetExportResult result) => Add(result);
+    }
+
+    /// <summary>The starts ("start" and the index) and the results' paths, in the order they were reported.</summary>
+    private sealed class Events : List<string>, IProgress<AssetExportResult>, IProgress<int>
+    {
+        public void Report(AssetExportResult value) => Add(value.VirtualPath);
+
+        public void Report(int value) => Add("start " + value.ToString(CultureInfo.InvariantCulture));
     }
 
     private static byte[] TwoLevelDds()
