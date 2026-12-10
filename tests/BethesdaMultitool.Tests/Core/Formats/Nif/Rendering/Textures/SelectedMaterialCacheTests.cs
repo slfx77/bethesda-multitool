@@ -191,29 +191,42 @@ public sealed class SelectedMaterialCacheTests
         Assert.Equal(@"textures\test\other.dds", resolver.TryGetMaterial(MaterialPath)!.Diffuse);
     }
 
-    [Fact]
-    public async Task ConcurrentFirstLookupsShareOneReadButEachScopeKeepsItsReceipt()
+    [Theory]
+    [InlineData(1)]
+    [InlineData(8)]
+    public async Task ConcurrentFirstLookupsShareOneReadPerPathAndEachScopeKeepsItsReceipt(int pathCount)
     {
         using var files = new Files();
-        files.Write(0, MaterialPath, Material(DiffusePath));
+        for (var index = 0; index < pathCount; index++)
+            files.Write(0, PathFor(index), Material($@"textures\test\parallel-{index}.dds"));
         using var resolver = files.Resolver();
         var start = new TaskCompletionSource(TaskCreationOptions.RunContinuationsAsynchronously);
-        var tasks = Enumerable.Range(0, 32).Select(_ => Task.Run(async () =>
+        var tasks = Enumerable.Range(0, 32).Select(index => Task.Run(async () =>
         {
             await start.Task;
+            var pathIndex = index % pathCount;
+            var path = PathFor(pathIndex);
             using var reads = resolver.AssetSelection!.CaptureReads();
-            var material = Assert.IsType<BgsmMaterial>(resolver.TryGetMaterial(MaterialPath));
-            return (Material: material, Receipt: Assert.Single(reads.Receipts));
+            var material = Assert.IsType<BgsmMaterial>(resolver.TryGetMaterial(path));
+            var receipt = Assert.Single(reads.Receipts);
+            Assert.Equal($@"textures\test\parallel-{pathIndex}.dds", material.Diffuse);
+            Assert.Equal(path, receipt.RequestedPath);
+            return (Path: path, Material: material, Receipt: receipt);
         })).ToArray();
         start.SetResult();
         var values = await Task.WhenAll(tasks);
-        Assert.All(values, value =>
+        foreach (var group in values.GroupBy(value => value.Path))
         {
-            Assert.Same(values[0].Material, value.Material);
-            Assert.Same(values[0].Receipt, value.Receipt);
-        });
-        Assert.Equal(1, resolver.AssetSelection!.Sequence);
-        Assert.Equal(1, resolver.SelectedMaterialCacheEntryCount);
+            var first = group.First();
+            Assert.All(group, value =>
+            {
+                Assert.Same(first.Material, value.Material);
+                Assert.Same(first.Receipt, value.Receipt);
+            });
+        }
+
+        Assert.Equal(pathCount, resolver.AssetSelection!.Sequence);
+        Assert.Equal(pathCount, resolver.SelectedMaterialCacheEntryCount);
         Assert.False(resolver.AssetSelection.ReceiptsTruncated);
     }
 
