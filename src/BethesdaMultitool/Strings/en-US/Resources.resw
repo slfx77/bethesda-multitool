@@ -2355,6 +2355,8 @@ Type: {2}
   <data name="AssetPreview_PapyrusUnread" xml:space="preserve"><value>no layer of this source holds a readable copy within {0:N0} bytes</value></data>
   <data name="AssetGallery_Sort.[using:Microsoft.UI.Xaml.Automation]AutomationProperties.Name" xml:space="preserve"><value>Sort assets</value></data>
   <data name="AssetGallery_Sort.[using:Microsoft.UI.Xaml.Controls]ToolTipService.ToolTip" xml:space="preserve"><value>Sort assets</value></data>
+  <data name="AssetGallery_ToggleTree.[using:Microsoft.UI.Xaml.Automation]AutomationProperties.Name" xml:space="preserve"><value>Toggle file tree</value></data>
+  <data name="AssetGallery_ToggleTree.[using:Microsoft.UI.Xaml.Controls]ToolTipService.ToolTip" xml:space="preserve"><value>Toggle file tree</value></data>
   <data name="AssetGallery_Ascending" xml:space="preserve"><value>Ascending</value></data>
   <data name="AssetGallery_Descending" xml:space="preserve"><value>Descending</value></data>
   <data name="AssetDetails_Name.Text" xml:space="preserve"><value>Name</value></data>
