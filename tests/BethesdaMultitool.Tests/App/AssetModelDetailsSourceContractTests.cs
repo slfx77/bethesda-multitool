@@ -14,6 +14,8 @@ public sealed class AssetModelDetailsSourceContractTests
 {
     private static readonly XNamespace Xaml = "http://schemas.microsoft.com/winfx/2006/xaml";
 
+    private readonly XDocument _markup = XDocument.Parse(SourceContract.ReadAppSource("AssetBrowserTab.xaml"));
+
     /// <summary>
     ///     The expander sits in the preview's second row under the 3D view, hidden and closed until a NIF's scene is
     ///     published, with its lines and their automation ids; the block types wrap inside a 160 pixel scroll. Near miss:
@@ -250,8 +252,8 @@ public sealed class AssetModelDetailsSourceContractTests
             "private void ShowMeshOrLevel(AssetNode node)", "\n    }\n");
 
     /// <summary>The one element of the given x:Name in the Assets markup.</summary>
-    private static XElement Named(string name) =>
-        Assert.Single(XDocument.Parse(SourceContract.ReadAppSource("AssetBrowserTab.xaml")).Descendants(),
+    private XElement Named(string name) =>
+        Assert.Single(_markup.Descendants(),
             element => (string?)element.Attribute(Xaml + "Name") == name);
 
     /// <summary>An attribute's value by local name, whatever XML namespace its prefix maps to, or null.</summary>
