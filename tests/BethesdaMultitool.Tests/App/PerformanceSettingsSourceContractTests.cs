@@ -801,8 +801,8 @@ public sealed class PerformanceSettingsSourceContractTests
             "DetailCard.DrawDistance(settings, world)",
             "DetailCard.LodDistance(settings, world)",
             "DetailCard.ViewLimitKey(drawDistance, lodDistance)",
-            "FormatCells((float)maximum),",
-            "world.MaxDrawnUnits.ToString(\"N0\", CultureInfo.CurrentCulture)");
+            "world.MaxDrawnUnits.ToString(\"0\", CultureInfo.CurrentCulture),",
+            "FormatCells((float)maximum)");
         var row = SourceContract.Extract(code, "private static void ShowRow(", "private static string FormatCells(");
         SourceContract.AssertOrderIgnoringWhitespace(row,
             "DetailCard.Choices(row.Row)",
