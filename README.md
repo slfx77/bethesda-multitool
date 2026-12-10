@@ -81,7 +81,7 @@ A standalone companion app for transcribing Fallout: New Vegas voice files using
 
 <!-- compat-matrix:begin (generated from the matrix data; edit the data and re-render, not this table) -->
 
-Verified as of 2026-12-09 (the main branch, including the original-release Skyrim actor, voice and Havok work and two Special Edition actor stills).
+Verified as of 2026-12-10 (the main branch, including the original-release Skyrim actor, voice and Havok work and two Special Edition actor stills).
 
 The releases below that are not marked Unsupported can be browsed in the app, but no build has every feature yet. Fallout: New Vegas on PC and Xbox 360 comes closest: it draws the full world with placed actors, plays model animations in Model Tools, assembles actors with FaceGen heads and worn gear, steps through dialogue with Back and Forward, with voice on PC (the Xbox 360 voices are XMA, which the Dialogue tab does not play), and shows curated record views with script source. Fallout 3 and Oblivion on PC follow, with the gaps listed under their tables. The classic games are strongest on maps: Arena, Battlespire, Redguard, every Oblivion PSP prototype and (2D by design) the Steam releases of Fallout, Fallout 2 and Fallout Tactics and the original Fallout and Fallout 2 CDs are Yes.
 
@@ -421,7 +421,7 @@ Columns: **Records**: record views, formatting and scripts; **Dialogue**: conver
   - Audio (◐): Voices, effects, music routed to player (code)
   - Video (◐): 1080p logo Bink; video only, not yet opened
   - Mesh (◐): Model Tools; no hkx in Assets
-  - World (◐): World seen in 2D; the 3D view stalled in the app
+  - World (◐): Tamriel seen in 2D and 3D after the armor model-path fix
   - NPC construction (◐): Two still portraits from the command line
   - Saves (◐): Saves open in Explore and the CLI: header, character, plugins
 - **Xbox One:** Released 2016-10-28; Anniversary Edition 2021-11-11. Unsupported.
@@ -625,7 +625,7 @@ Columns: **Records**: record views, formatting and scripts; **Dialogue**: conver
   - Mesh (✓): Previews, thumbnails, KF animation
   - World (✓): Full world with actors, water, sky, walk
   - NPC construction (◐): FaceGen, gear, alternate textures, thumbnails
-  - Saves (◐): A PC .fos save opens in the app; not yet accepted
+  - Saves (◐): Played .fos opens in Explore with a Fallout save Overview
 - **Xbox 360:** Xbox 360 final 2010-8-22; prototypes 2010-7-21, 2010-8-22, 2011-2-15.
   - Records (✓): Browsable like PC; three prototypes opened
   - Dialogue (✓): Split lines merged, seen; XMA silent
@@ -634,14 +634,14 @@ Columns: **Records**: record views, formatting and scripts; **Dialogue**: conver
   - Mesh (✓): Preview, thumbnail, animation; one model seen
   - World (✓): As PC; small DDX texture losses
   - NPC construction (◐): As PC; final build not tested in GUI
-  - Saves (◐): Prototype save opened in app; not yet accepted
+  - Saves (◐): Prototype save opens in Explore with its STFS wrapper identified
 - **PS3:** PS3 2010-9-5 (open `PS3_GAME\USRDIR\DATA`).
   - Records (✓): Browsable like PC: quests, conditions, links
   - Dialogue (✓): Xbox 360 layout; lines seen
   - Audio (◐): MP3 music should play (code); ADPCM voices cannot
   - Video (◐): Bink intro plays silent; untested
   - Mesh (◐): Models, KF seen; PS3 textures not yet judged
-  - World (◐): Mojave seen in 2D and 3D with its own markers
+  - World (◐): Mojave opens in 2D by default and carries into 3D
   - NPC construction (?): Untested; PS3 color order unresolved
   - Saves (?): PS3 save folders not read; none to test
 - **Xbox 360 (leaked prototypes):** Xbox 360 prototype 2010-4-17; undated textures-only prototype.
