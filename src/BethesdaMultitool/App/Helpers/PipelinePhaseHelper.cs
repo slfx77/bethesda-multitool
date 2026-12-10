@@ -1,5 +1,7 @@
 using BethesdaMultitool.Core.Analysis;
 using BethesdaMultitool.Core;
+using BethesdaMultitool.Core.Formats.SaveGame.Models;
+using BethesdaMultitool.Localization;
 
 namespace BethesdaMultitool;
 
@@ -32,7 +34,8 @@ internal static class PipelinePhaseHelper
     ///     Computes the file info card display values from an analysis result.
     /// </summary>
     internal static FileInfoDisplay? ComputeFileInfoDisplay(
-        Core.Analysis.AnalysisResult? result, AnalysisFileType fileType, Func<long, string> formatSize)
+        Core.Analysis.AnalysisResult? result, AnalysisFileType fileType, SaveFile? save,
+        Func<long, string> formatSize)
     {
         if (result == null)
         {
@@ -71,6 +74,21 @@ internal static class PipelinePhaseHelper
                 FileSize = sizeText,
                 Format = "ESM (Elder Scrolls Master)",
                 Endianness = isBE ? "Big-Endian (Xbox 360)" : "Little-Endian (PC)",
+                ShowBuildPanel = false
+            };
+        }
+
+        if (fileType == AnalysisFileType.SaveFile)
+        {
+            var isStfs = save?.StfsExtractionMethod is not null;
+            return new FileInfoDisplay
+            {
+                FileName = name,
+                FileSize = sizeText,
+                Format = isStfs ? "FO3SAVEGAME (Xbox 360 STFS)" : "FO3SAVEGAME",
+                Endianness = Strings.Get(isStfs
+                    ? "Overview_SaveStfsEndianness"
+                    : "Overview_SaveEndianness"),
                 ShowBuildPanel = false
             };
         }

@@ -538,6 +538,13 @@
     <value>Coverage Gaps</value>
   </data>
 
+  <data name="Overview_SaveEndianness" xml:space="preserve">
+    <value>Little-endian save header</value>
+  </data>
+  <data name="Overview_SaveStfsEndianness" xml:space="preserve">
+    <value>Little-endian save header, big-endian STFS header</value>
+  </data>
+
   <!-- ===== SingleFileTab: Column Headers (x:Uid) ===== -->
   <data name="Col_Offset.Text" xml:space="preserve">
     <value>Offset</value>
