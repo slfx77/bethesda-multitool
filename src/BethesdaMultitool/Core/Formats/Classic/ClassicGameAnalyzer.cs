@@ -56,9 +56,7 @@ internal static class ClassicGameAnalyzer
         string? discRefusal = null;
         if (Directory.Exists(filePath))
         {
-            located = ClassicGameLocator.DetectFromDirectory(filePath) is { } profile
-                ? (profile, Path.GetFullPath(filePath))
-                : null;
+            located = ClassicGameLocator.DetectDirectoryRoot(filePath);
         }
         else if (ClassicGameLocator.DetectFromArchive(filePath) is { } packaged)
         {

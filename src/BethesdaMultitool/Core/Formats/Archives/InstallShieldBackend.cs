@@ -22,14 +22,32 @@ internal sealed class InstallShieldBackend : IArchiveBackend
     private readonly List<string> _folders;
     private readonly SafeFileHandle _handle;
 
-    public InstallShieldBackend(InstallShieldCabinet cabinet)
+    public InstallShieldBackend(InstallShieldCabinet cabinet, bool mountTacticsCore = false)
     {
         ArgumentNullException.ThrowIfNull(cabinet);
         _cabinet = cabinet;
-        _files = cabinet.Files.Where(static f => f.IsValid).ToList();
         _folders = cabinet.Directories
             .Select(static d => d.Replace('\\', '/').Trim('/'))
             .ToList();
+        _files = mountTacticsCore
+            ? cabinet.Files.Where(file => file.IsValid && IsTacticsCoreLooseFile(file, _folders[file.DirectoryIndex])).ToList()
+            : cabinet.Files.Where(static file => file.IsValid).ToList();
+
+        if (mountTacticsCore)
+        {
+            for (var index = 0; index < _folders.Count; index++)
+            {
+                var folder = _folders[index];
+                if (folder.Equals("core", StringComparison.OrdinalIgnoreCase))
+                {
+                    _folders[index] = string.Empty;
+                }
+                else if (folder.StartsWith("core/", StringComparison.OrdinalIgnoreCase))
+                {
+                    _folders[index] = folder["core/".Length..];
+                }
+            }
+        }
         _handle = File.OpenHandle(cabinet.FilePath);
     }
 
@@ -68,19 +86,30 @@ internal sealed class InstallShieldBackend : IArchiveBackend
         }
     }
 
-    public byte[] Extract(ArchiveEntry entry)
-    {
-        if (entry.Record is not InstallShieldFileDescriptor file)
-        {
-            throw new InvalidOperationException("ArchiveReader entry has an unrecognized record type.");
-        }
+    public byte[] Extract(ArchiveEntry entry) => _cabinet.Extract(_handle, RecordOf(entry));
 
-        return _cabinet.Extract(_handle, file);
+    internal InstallShieldRandomAccessFile OpenTacticsMember(ArchiveEntry entry) =>
+        _cabinet.OpenTacticsMember(_handle, RecordOf(entry));
+
+    private static InstallShieldFileDescriptor RecordOf(ArchiveEntry entry)
+    {
+        return entry.Record as InstallShieldFileDescriptor ??
+               throw new InvalidOperationException("ArchiveReader entry has an unrecognized record type.");
     }
 
     public void Dispose()
     {
         _handle.Dispose();
+    }
+
+    private static bool IsTacticsCoreLooseFile(InstallShieldFileDescriptor file, string folder)
+    {
+        if (folder.Equals("core", StringComparison.OrdinalIgnoreCase))
+        {
+            return !file.Name.EndsWith(".bos", StringComparison.OrdinalIgnoreCase);
+        }
+
+        return folder.StartsWith("core/", StringComparison.OrdinalIgnoreCase);
     }
 
     private static string FullPathOf(string folder, string name)

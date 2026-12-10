@@ -22,7 +22,7 @@ public static class FileTypeDetector
         {
             // A classic game "file" can be a whole install directory — those games have no single
             // plugin to point at, so the install root is the analyzable unit.
-            return Directory.Exists(filePath) && ClassicGameLocator.DetectFromDirectory(filePath) is not null
+            return ClassicGameLocator.DetectDirectoryRoot(filePath) is not null
                 ? AnalysisFileType.ClassicGameData
                 : AnalysisFileType.Unknown;
         }

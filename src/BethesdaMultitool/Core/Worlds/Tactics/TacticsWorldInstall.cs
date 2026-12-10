@@ -84,7 +84,7 @@ internal sealed class TacticsWorldInstall : IDisposable
         ArgumentException.ThrowIfNullOrWhiteSpace(root);
         var profile = GameProfiles.For(BethesdaGame.FalloutTactics);
         var core = HostPath.ResolveDirectory(root, profile.ClassicLooseRoot);
-        if (!Directory.Exists(core))
+        if (!Directory.Exists(core) && !TacticsDiscFileSystem.IsDiscRoot(root))
         {
             throw new DirectoryNotFoundException("The Fallout Tactics install has no core directory: " + core);
         }
@@ -116,7 +116,7 @@ internal sealed class TacticsWorldInstall : IDisposable
             cancellationToken.ThrowIfCancellationRequested();
             var layer = _files.Layers[index];
             string? archive = null;
-            if (layer is ArchiveFileSystem archiveLayer)
+            if (layer is ArchiveFileSystem archiveLayer && !TacticsDiscFileSystem.IsCabinetLooseLayer(layer))
             {
                 archive = Path.GetFileName(archiveLayer.Label);
                 if (!Opens(archiveLayer))
@@ -192,7 +192,17 @@ internal sealed class TacticsWorldInstall : IDisposable
     /// <summary>The loose layer's root relative to the install root, with a trailing slash (<c>core/</c>).</summary>
     private string LooseDisplayRoot(IGameFileSystem layer)
     {
+        if (TacticsDiscFileSystem.IsCabinetLooseLayer(layer))
+        {
+            return "data1.hdr: core/";
+        }
+
         var relative = Path.GetRelativePath(Root, layer.Label).Replace('\\', '/');
+        if (relative.StartsWith("../", StringComparison.Ordinal) && Path.GetDirectoryName(Root) is { } parent)
+        {
+            relative = Path.GetRelativePath(parent, layer.Label).Replace('\\', '/');
+        }
+
         return relative is "." or "" ? string.Empty : relative.TrimEnd('/') + "/";
     }
 }

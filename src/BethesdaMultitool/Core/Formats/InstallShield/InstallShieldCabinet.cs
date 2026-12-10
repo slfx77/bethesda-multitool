@@ -8,6 +8,7 @@
 using System.Buffers.Binary;
 using System.IO.Compression;
 using System.Text;
+using BethesdaMultitool.Core.Utils;
 using Microsoft.Win32.SafeHandles;
 
 namespace BethesdaMultitool.Core.Formats.InstallShield;
@@ -33,8 +34,8 @@ namespace BethesdaMultitool.Core.Formats.InstallShield;
 ///     </para>
 ///     <para>
 ///         Scope: the InstallShield 5 layout (major version 0 or 5 by unshield's decoding of the
-///         version dword) in a single volume. The InstallShield 6 and 9 sets (a data1.hdr header and
-///         dataN.cab volumes) are InstallShieldSet's; ArchiveProbe sends them there by version.
+///         version dword) in a single volume, either self-contained or paired with a separate
+///         descriptor header. ArchiveProbe routes InstallShield 6 and 9 sets to InstallShieldSet.
 ///         Multi-volume IS5 spans are rejected explicitly rather than guessed at.
 ///         unshield's "old" fallback (scanning for end-of-chunk markers) is not ported:
 ///         no retail cabinet here needs it.
@@ -81,9 +82,15 @@ internal sealed class InstallShieldCabinet
     /// <summary>Upper bound on offset-list walks, so a cyclic list cannot spin forever.</summary>
     private const int MaxListWalk = 4096;
 
+    // Measured across all compressed entries of the original Fallout Tactics Disc 1 volume.
+    private const int TacticsChunkSize = 10 * 1024;
+
+    private readonly bool _hasSeparateHeader;
+
     private InstallShieldCabinet(
         string filePath,
         long fileLength,
+        bool hasSeparateHeader,
         uint version,
         int majorVersion,
         uint volumeInfo,
@@ -95,6 +102,7 @@ internal sealed class InstallShieldCabinet
     {
         FilePath = filePath;
         FileLength = fileLength;
+        _hasSeparateHeader = hasSeparateHeader;
         Version = version;
         MajorVersion = majorVersion;
         VolumeInfo = volumeInfo;
@@ -163,7 +171,9 @@ internal sealed class InstallShieldCabinet
     ///     signature is wrong, the version is not an IS5 layout, or any table, string or descriptor
     ///     lies outside the file.
     /// </summary>
-    public static InstallShieldCabinet Parse(string path)
+    public static InstallShieldCabinet Parse(string path) => Parse(path, volumePath: null);
+
+    private static InstallShieldCabinet Parse(string path, string? volumePath)
     {
         using var stream = new FileStream(path, FileMode.Open, FileAccess.Read, FileShare.Read);
         var fileName = Path.GetFileName(path);
@@ -197,10 +207,29 @@ internal sealed class InstallShieldCabinet
 
         if (descriptorSize == 0)
         {
+            if (volumePath is null && fileName.Equals("data1.cab", StringComparison.OrdinalIgnoreCase) &&
+                HostPath.TryResolveExisting(Path.GetDirectoryName(Path.GetFullPath(path))!, "data1.hdr") is { } headerPath)
+            {
+                return Parse(headerPath, path);
+            }
+
             throw Invalid(fileName, "it has no cabinet descriptor");
         }
 
         var volume = ReadVolumeHeader(head[CommonHeaderSize..]);
+        long dataLength = fileLength;
+        if (volumePath is null && fileName.Equals("data1.hdr", StringComparison.OrdinalIgnoreCase) &&
+            HostPath.TryResolveExisting(Path.GetDirectoryName(Path.GetFullPath(path))!, "data1.cab") is { } sibling &&
+            TryReadSplitVolume(sibling, version) is { } split)
+        {
+            volumePath = sibling;
+            (volume, dataLength) = split;
+        }
+        else if (volumePath is not null)
+        {
+            (volume, dataLength) = TryReadSplitVolume(volumePath, version) ??
+                                   throw Invalid(fileName, $"'{Path.GetFileName(volumePath)}' is not a matching IS5 data volume");
+        }
 
         // The descriptor's fixed fields must be present before anything can be located.
         if (descriptorSize < CabDescriptorFixedSize ||
@@ -217,6 +246,11 @@ internal sealed class InstallShieldCabinet
         var fileTableSize = BinaryPrimitives.ReadUInt32LittleEndian(fixedFields[0x14..]);
         var directoryCount = BinaryPrimitives.ReadUInt32LittleEndian(fixedFields[0x1c..]);
         var fileCount = BinaryPrimitives.ReadUInt32LittleEndian(fixedFields[0x28..]);
+        if (volumePath is not null && fileCount > 0 &&
+            (volume.FirstFileIndex != 0 || volume.LastFileIndex != fileCount - 1))
+        {
+            throw Invalid(fileName, $"'{Path.GetFileName(volumePath)}' does not contain all {fileCount} descriptors");
+        }
 
         // Header region: everything the descriptor and the file table can reach. Both must be
         // inside the file — a cabinet cut short anywhere in here is rejected, never guessed at.
@@ -257,15 +291,52 @@ internal sealed class InstallShieldCabinet
         var files = new InstallShieldFileDescriptor[fileCount];
         for (var i = 0; i < files.Length; i++)
         {
-            files[i] = ReadFileDescriptor(region, fileTable[directoryCount + i], i, directories.Length, fileLength);
+            var file = ReadFileDescriptor(region, fileTable[directoryCount + i], i, directories.Length, dataLength);
+            if (volumePath is not null && file.IsValid && (file.IsSplit || file.DataOffset < volume.DataOffset))
+            {
+                throw Invalid(fileName, $"file descriptor {i} ('{file.Name}') is outside the single data volume");
+            }
+
+            files[i] = file;
         }
 
         var fileGroups = ReadFileGroups(region, fixedFields);
         var components = ReadComponents(region, fixedFields);
 
         return new InstallShieldCabinet(
-            path, fileLength, version, majorVersion, volumeInfo, volume,
+            volumePath ?? path, dataLength, volumePath is not null, version, majorVersion, volumeInfo, volume,
             directories, files, fileGroups, components);
+    }
+
+    // The caller is mounting a member of the Tactics Disc 1 data volume.
+    internal InstallShieldRandomAccessFile OpenTacticsMember(SafeFileHandle handle, InstallShieldFileDescriptor file)
+    {
+        if (!_hasSeparateHeader || !file.IsValid || file.IsSplit || file.IsObfuscated)
+        {
+            throw Corrupt(file, "it cannot be opened as a seekable entry in the Tactics data volume");
+        }
+
+        return new InstallShieldRandomAccessFile(new TacticsStoredReader(handle, file, FileLength));
+    }
+
+    private static (InstallShieldVolumeHeader Header, long Length)? TryReadSplitVolume(string path, uint version)
+    {
+        using var stream = new FileStream(path, FileMode.Open, FileAccess.Read, FileShare.Read);
+        Span<byte> header = stackalloc byte[CommonHeaderSize + VolumeHeaderSize];
+        if (stream.Length < header.Length)
+        {
+            return null;
+        }
+
+        stream.ReadExactly(header);
+        if (BinaryPrimitives.ReadUInt32LittleEndian(header) != Signature ||
+            BinaryPrimitives.ReadUInt32LittleEndian(header[4..]) != version ||
+            BinaryPrimitives.ReadUInt32LittleEndian(header[16..]) != 0)
+        {
+            return null;
+        }
+
+        return (ReadVolumeHeader(header[CommonHeaderSize..]), stream.Length);
     }
 
     /// <summary>Extracts one file through a fresh handle; see the handle overload for the mechanics.</summary>
@@ -685,24 +756,54 @@ internal sealed class InstallShieldCabinet
                     $"a read of {destination.Length} bytes at 0x{_position:X} runs past its stored data");
             }
 
-            var filled = 0;
-            while (filled < destination.Length)
-            {
-                var read = RandomAccess.Read(_handle, destination[filled..], _position + filled);
-                if (read <= 0)
-                {
-                    throw Corrupt(_file, $"the cabinet ended at 0x{_position + filled:X}");
-                }
-
-                filled += read;
-            }
-
+            ReadStoredBytes(_handle, _file, _position, destination);
             _position += destination.Length;
 
             if (_file.IsObfuscated)
             {
                 Deobfuscate(destination, ref _seed);
             }
+        }
+    }
+
+    private sealed class TacticsStoredReader(
+        SafeFileHandle handle, InstallShieldFileDescriptor file, long fileLength) : IInstallShieldEntryReader
+    {
+        public long Length => file.StoredSize;
+
+        public long ExpandedSize => file.ExpandedSize;
+
+        public bool IsCompressed => file.IsCompressed;
+
+        public int ChunkSize => TacticsChunkSize;
+
+        public InvalidDataException Corrupt(string reason) => InstallShieldCabinet.Corrupt(file, reason);
+
+        public void Read(long position, Span<byte> destination)
+        {
+            var absolute = file.DataOffset + position;
+            if (position < 0 || position > Length - destination.Length || absolute > fileLength - destination.Length)
+            {
+                throw Corrupt($"a read of {destination.Length} bytes at 0x{absolute:X} runs past its stored data");
+            }
+
+            ReadStoredBytes(handle, file, absolute, destination);
+        }
+    }
+
+    private static void ReadStoredBytes(
+        SafeFileHandle handle, InstallShieldFileDescriptor file, long position, Span<byte> destination)
+    {
+        while (!destination.IsEmpty)
+        {
+            var read = RandomAccess.Read(handle, destination, position);
+            if (read <= 0)
+            {
+                throw Corrupt(file, $"the cabinet ended at 0x{position:X}");
+            }
+
+            position += read;
+            destination = destination[read..];
         }
     }
 }

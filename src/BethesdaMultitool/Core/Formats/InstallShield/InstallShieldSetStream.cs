@@ -1,9 +1,9 @@
 namespace BethesdaMultitool.Core.Formats.InstallShield;
 
 /// <summary>
-///     A read-only, seekable view of one file of an InstallShield 6/9 set. A compressed file is located by chunk:
-///     every chunk but the last inflates to 32,768 bytes (measured on the Morrowind and Oblivion discs), so byte p
-///     lies in chunk p / 32,768. The chunk index (each chunk's stored position) is walked lazily, one 2-byte read per
+///     A read-only, seekable view of an InstallShield entry with fixed-size expanded chunks.
+///     Every chunk except the last expands to the reader's chunk size (32 KiB on the Morrowind and Oblivion
+///     discs, 10 KiB in the Fallout Tactics split cabinet). The chunk index is walked lazily, one 2-byte read per
 ///     chunk, up to the chunk a read needs; one decoded chunk is cached. The MD5 cannot be checked under random
 ///     access; each chunk's size is. A read returns at most the rest of one chunk. Not thread-safe: one stream per
 ///     caller, as <c>IArchiveBackend.OpenRead</c> documents.
@@ -13,7 +13,7 @@ internal sealed class InstallShieldSetStream : Stream
     private readonly byte[] _chunk;
     private readonly List<long> _chunkStarts = [];
     private readonly long[]? _indexedStarts;
-    private readonly InstallShieldSet.StoredReader _stored;
+    private readonly IInstallShieldEntryReader _stored;
     private readonly byte[] _storedChunk;
     private int _chunkIndex = -1;
     private bool _disposed;
@@ -22,16 +22,16 @@ internal sealed class InstallShieldSetStream : Stream
     private long _nextChunkStart;
     private long _position;
 
-    internal InstallShieldSetStream(InstallShieldSet.StoredReader stored, long[]? indexedStarts = null, IDisposable? owner = null)
+    internal InstallShieldSetStream(IInstallShieldEntryReader stored, long[]? indexedStarts = null, IDisposable? owner = null)
     {
         ArgumentNullException.ThrowIfNull(stored);
         _stored = stored;
         _owner = owner;
         _indexedStarts = indexedStarts;
-        Length = stored.File.ExpandedSize;
-        var compressed = stored.File.IsCompressed;
+        Length = stored.ExpandedSize;
+        var compressed = stored.IsCompressed;
         _storedChunk = compressed ? new byte[ushort.MaxValue] : Array.Empty<byte>();
-        _chunk = compressed ? new byte[InstallShieldSet.ChunkSize] : Array.Empty<byte>();
+        _chunk = compressed ? new byte[stored.ChunkSize] : Array.Empty<byte>();
     }
 
     public override bool CanRead => !_disposed;
@@ -68,7 +68,7 @@ internal sealed class InstallShieldSetStream : Stream
             return 0;
         }
 
-        if (!_stored.File.IsCompressed)
+        if (!_stored.IsCompressed)
         {
             var stored = (int)Math.Min(buffer.Length, Length - _position);
             _stored.Read(_position, buffer[..stored]);
@@ -76,9 +76,9 @@ internal sealed class InstallShieldSetStream : Stream
             return stored;
         }
 
-        var index = (int)(_position / InstallShieldSet.ChunkSize);
+        var index = (int)(_position / _stored.ChunkSize);
         LoadChunk(index);
-        var within = (int)(_position - ((long)index * InstallShieldSet.ChunkSize));
+        var within = (int)(_position - ((long)index * _stored.ChunkSize));
         var count = Math.Min(buffer.Length, _chunkLength - within);
         _chunk.AsSpan(within, count).CopyTo(buffer);
         _position += count;
@@ -156,7 +156,7 @@ internal sealed class InstallShieldSetStream : Stream
         // A failure below leaves no chunk cached, never a half-written one under the old index.
         _chunkIndex = -1;
         _stored.Read(start + sizeof(ushort), _storedChunk.AsSpan(0, storedLength));
-        _chunkLength = InstallShieldSet.InflateChunk(_storedChunk, storedLength, _chunk, _stored.File, index);
+        _chunkLength = InstallShieldSet.InflateChunk(_storedChunk, storedLength, _chunk, _stored, index);
         _chunkIndex = index;
     }
 }

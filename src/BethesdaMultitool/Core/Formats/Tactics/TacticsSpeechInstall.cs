@@ -165,15 +165,7 @@ internal sealed class TacticsSpeechInstall
             return null;
         }
 
-        (GameProfile Profile, string Root)? located;
-        if (Directory.Exists(full) && ClassicGameLocator.DetectFromDirectory(full) is { } profile)
-        {
-            located = (profile, full);
-        }
-        else
-        {
-            located = ClassicGameLocator.DetectRootForFile(full);
-        }
+        var located = ClassicGameLocator.DetectDirectoryRoot(full) ?? ClassicGameLocator.DetectRootForFile(full);
 
         return located is { } hit && hit.Profile.Game == BethesdaGame.FalloutTactics ? hit.Root : null;
     }

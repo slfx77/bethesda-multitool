@@ -36,11 +36,14 @@ public sealed record PkZipEntry(
 /// </summary>
 public sealed class PkZipArchive
 {
+    private readonly Func<Stream> _openStream;
+
     internal PkZipArchive(
         string filePath, IReadOnlyList<PkZipEntry> entries, long centralDirectoryOffset,
-        long endOfCentralDirectoryOffset, string comment)
+        long endOfCentralDirectoryOffset, string comment, Func<Stream> openStream)
     {
         FilePath = filePath;
+        _openStream = openStream;
         Entries = entries;
         CentralDirectoryOffset = centralDirectoryOffset;
         EndOfCentralDirectoryOffset = endOfCentralDirectoryOffset;
@@ -48,6 +51,8 @@ public sealed class PkZipArchive
     }
 
     public string FilePath { get; }
+
+    internal Stream OpenRead() => _openStream();
 
     /// <summary>Every central-directory entry, directories included, in directory order.</summary>
     public IReadOnlyList<PkZipEntry> Entries { get; }

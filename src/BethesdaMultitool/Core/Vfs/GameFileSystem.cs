@@ -155,6 +155,11 @@ public static class GameFileSystem
         ArgumentNullException.ThrowIfNull(profile);
         ArgumentNullException.ThrowIfNull(installRoot);
 
+        if (profile.Game == BethesdaGame.FalloutTactics && TacticsDiscFileSystem.IsDiscRoot(installRoot))
+        {
+            return TacticsDiscFileSystem.Open(installRoot, includeLooseFiles, registry);
+        }
+
         var layers = new List<IGameFileSystem>();
         if (includeLooseFiles)
         {
