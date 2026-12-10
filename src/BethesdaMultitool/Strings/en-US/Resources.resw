@@ -50,8 +50,8 @@
   <data name="NavHeader_Explore.Content" xml:space="preserve">
     <value>Explore</value>
   </data>
-  <data name="NavHeader_Assets.Content" xml:space="preserve">
-    <value>Assets</value>
+  <data name="NavHeader_Tools.Content" xml:space="preserve">
+    <value>Tools</value>
   </data>
   <data name="NavHeader_Recovery.Content" xml:space="preserve">
     <value>Recovery</value>
