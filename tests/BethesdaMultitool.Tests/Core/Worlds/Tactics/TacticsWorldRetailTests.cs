@@ -236,6 +236,11 @@ public sealed class TacticsWorldRetailTests
 
         Assert.Null(AssetBrowseSession.TryOpenGameRoot(Path.Combine(root, "Disc 2")));
         Assert.Null(AssetBrowseSession.TryOpenGameRoot(Path.Combine(root, "Disc 3")));
+        Assert.Equal(disc1, TacticsDiscFileSystem.TryFindAnchorForContent(
+            Path.Combine(root, "Disc 2", "cd2", "core", "mis-core_A.bos")));
+        Assert.Equal(disc1, TacticsDiscFileSystem.TryFindAnchorForContent(
+            Path.Combine(root, "Disc 3", "cd3", "core", "mis-core_E.bos")));
+        Assert.Null(TacticsDiscFileSystem.TryFindAnchorForContent(Path.Combine(root, "Disc 2", "setup.exe")));
         using var session = AssetBrowseSession.TryOpenGameRoot(root);
         Assert.NotNull(session);
         Assert.Equal(BethesdaGame.FalloutTactics, session.Profile?.Game);

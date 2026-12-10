@@ -33,7 +33,9 @@ internal static class TacticsMapCommandSupport
         var mission = TacticsMissionFile.Parse(bytes, name);
         var world = TacticsMissionWorld.Parse(mission);
         var located = ClassicGameLocator.DetectRootForFile(Path.GetFullPath(inputPath));
-        var root = located is { Profile.Game: BethesdaGame.FalloutTactics } ? located.Value.Root : null;
+        var root = located is { Profile.Game: BethesdaGame.FalloutTactics }
+            ? located.Value.Root
+            : TacticsDiscFileSystem.TryFindAnchorForContent(inputPath);
         return new Loaded(mission, world, root);
     }
 
