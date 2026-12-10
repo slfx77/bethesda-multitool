@@ -64,16 +64,37 @@ internal static class AssetNifModelSource
         return AssetNifModelSourceKind.Unavailable;
     }
 
+    /// <summary>
+    ///     Whether the route of <paramref name="winningSource" /> takes texture sources of the person's choosing: every
+    ///     route but a member read in place inside a container, whose reader resolves textures through the container's
+    ///     own mount and has no texture path to put them before.
+    /// </summary>
+    /// <param name="winningSource">The winning layer's label.</param>
+    /// <returns>False only for <see cref="AssetNifModelSourceKind.MountedContainer" />.</returns>
+    internal static bool TakesTextureOverride(string winningSource) =>
+        Classify(winningSource, out _) != AssetNifModelSourceKind.MountedContainer;
+
     /// <summary>Opens the reader the route names; the caller owns and disposes it.</summary>
     /// <param name="winningSource">The winning layer's label.</param>
+    /// <param name="texturePaths">
+    ///     Texture sources of the person's choosing, looked in before the automatic ones
+    ///     (<see cref="NifBrowserService.CreateFromDirectory" />, <see cref="NifBrowserService.CreateFromBsa" />); null or
+    ///     empty for the automatic sources alone.
+    /// </param>
     /// <returns>The companion reader.</returns>
     /// <exception cref="InvalidDataException">The layer names nothing that exists any more.</exception>
-    internal static NifBrowserService Open(string winningSource)
+    /// <exception cref="NotSupportedException">
+    ///     Texture sources were given for a member read in place inside a container (<see cref="TakesTextureOverride" />).
+    /// </exception>
+    internal static NifBrowserService Open(string winningSource, IReadOnlyList<string>? texturePaths = null)
     {
+        string[]? chosen = texturePaths is { Count: > 0 } ? [.. texturePaths] : null;
         return Classify(winningSource, out var container) switch
         {
-            AssetNifModelSourceKind.LooseRoot => NifBrowserService.CreateFromDirectory(winningSource),
-            AssetNifModelSourceKind.Archive => NifBrowserService.CreateFromBsa(winningSource),
+            AssetNifModelSourceKind.LooseRoot => NifBrowserService.CreateFromDirectory(winningSource, chosen),
+            AssetNifModelSourceKind.Archive => NifBrowserService.CreateFromBsa(winningSource, chosen),
+            AssetNifModelSourceKind.MountedContainer when chosen is not null => throw new NotSupportedException(
+                "A model read inside a container takes its textures from that container only."),
             AssetNifModelSourceKind.MountedContainer => NifBrowserService.CreateFromMountedContainer(container!),
             _ => throw new InvalidDataException("The NIF's winning physical source is unavailable.")
         };

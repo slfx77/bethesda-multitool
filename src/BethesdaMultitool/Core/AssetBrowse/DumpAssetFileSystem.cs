@@ -118,8 +118,13 @@ internal sealed class DumpAssetFileSystem : IGameFileSystem
     /// <summary>Model export resolves recovered materials before the retained load-order data directories.</summary>
     internal IReadOnlyList<string> ModelDataRoots => [_texturePaths[0], .. _donors];
 
-    internal NifBrowserService OpenRecoveredModel() =>
-        NifBrowserService.CreateFromDirectory(_texturePaths[0], _texturePaths);
+    /// <summary>
+    ///     The reader of a model the dump's own layer serves, its textures read from the recovered files and the load
+    ///     order's data folders; texture sources of the person's choosing (the Assets preview's Model details) come first.
+    /// </summary>
+    internal NifBrowserService OpenRecoveredModel(IReadOnlyList<string>? texturePaths = null) =>
+        NifBrowserService.CreateFromDirectory(_texturePaths[0],
+            texturePaths is { Count: > 0 } ? [.. texturePaths, .. _texturePaths] : _texturePaths);
 
     internal static bool IsRuntimeMesh(string path) =>
         path.StartsWith(@"Recovered\Runtime meshes\", StringComparison.OrdinalIgnoreCase) &&

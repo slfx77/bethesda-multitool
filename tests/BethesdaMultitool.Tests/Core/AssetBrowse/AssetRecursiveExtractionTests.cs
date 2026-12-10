@@ -132,6 +132,26 @@ public sealed class AssetRecursiveExtractionTests : IDisposable
         Assert.False(Directory.Exists(Output));
     }
 
+    /// <summary>
+    ///     Put every file in the destination folder itself: a recursive archive's members land in the root, with no
+    ///     folder named after the archive or its stored folders. Near miss: the members under "outer.zip".
+    /// </summary>
+    [Fact]
+    public async Task OneFolderPutsTheMembersInTheRoot()
+    {
+        File.WriteAllBytes(Path.Combine(Input, "outer.zip"), Zip(("assets/deep/a.txt", [1]), ("b.txt", [2])));
+        using var session = AssetBrowseSession.OpenFolder(Input);
+        var rows = await Extract(session, Assert.Single(session.Root.Children),
+            Original with { RecursiveArchives = true, OneFolder = true }, Output);
+
+        Assert.Equal(2, rows.Count);
+        Assert.All(rows, row => Assert.True(row.Success, row.Error));
+        Assert.Contains(rows, row => row.VirtualPath == "outer.zip/assets/deep/a.txt");
+        Assert.Equal(new byte[] { 1 }, File.ReadAllBytes(Path.Combine(Output, "a.txt")));
+        Assert.Equal(new byte[] { 2 }, File.ReadAllBytes(Path.Combine(Output, "b.txt")));
+        Assert.Empty(Directory.GetDirectories(Output));
+    }
+
     private static async Task<Results> Extract(AssetBrowseSession session, AssetNode node, AssetExtractionOptions options, string output)
     {
         var rows = new Results();

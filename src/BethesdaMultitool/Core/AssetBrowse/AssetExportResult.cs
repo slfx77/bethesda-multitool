@@ -1,3 +1,5 @@
+using Slfx77.Multitool.Core.Documents;
+
 namespace BethesdaMultitool.Core.AssetBrowse;
 
 /// <summary>The result of exporting one selected virtual asset.</summary>
@@ -5,4 +7,9 @@ namespace BethesdaMultitool.Core.AssetBrowse;
 /// <param name="OutputPath">The destination path when planned, otherwise null.</param>
 /// <param name="Success">Whether the output was published.</param>
 /// <param name="Error">The failure reason, or null on success.</param>
-public sealed record AssetExportResult(string VirtualPath, string? OutputPath, bool Success, string? Error);
+/// <param name="Note">
+///     What the person should know about a written output, or null: the notes of a NIF converted in part, or why a PS3
+///     .ddx was kept as stored (<see cref="AssetArchiveTwins" />).
+/// </param>
+public sealed record AssetExportResult(string VirtualPath, string? OutputPath, bool Success, string? Error,
+    DocumentText? Note = null);

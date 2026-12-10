@@ -68,7 +68,8 @@ public sealed class ExploreShellMarkupSourceContractTests
         foreach (var name in new[] { "WorkspaceMapPane", "Level2dMap", "AssetColumns", "AssetTreeView",
                      "AssetGalleryView", "ImagePreview", "NativeAudioPreview", "NativeVideoPreview",
                      "NativeDocumentView", "MeshSceneViewer", "ClearThumbnailCacheButton", "OpenSelectedArchiveButton",
-                     "ExtractionSettings", "ArchiveSettings", "RecursiveArchives", "AssetExportOverwrite", "ExtractionProgressTable", "ClipTimeline" })
+                     "ExtractionSettings", "ArchiveSettings", "RecursiveArchives", "AssetExportOverwrite", "ExtractionProgressTable", "ClipTimeline",
+                     "ExtractionDestinationText", "ExtractIntoOneFolder" })
         {
             Assert.Contains(name, names);
         }
