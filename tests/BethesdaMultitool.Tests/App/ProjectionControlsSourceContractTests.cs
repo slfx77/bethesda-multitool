@@ -1,4 +1,5 @@
 using BethesdaMultitool.Core.Ui;
+using BethesdaMultitool.Core.Localization;
 using BethesdaMultitool.Tests.Helpers;
 using Xunit;
 
@@ -22,7 +23,11 @@ public sealed class ProjectionControlsSourceContractTests
     public void ProjectionRotationGestureIsDiscoverable()
     {
         var settings = SourceContract.ReadAppSource("WorldView3DSettingsPanel.xaml");
-        Assert.Contains("Shift+drag to rotate", settings, StringComparison.Ordinal);
+        Assert.Contains("live:RuntimeLocalization.Uid=\"WorldView3DSettingsPanel_ProjectionModeRadios\"",
+            settings, StringComparison.Ordinal);
+        Assert.Contains("Shift+drag to rotate",
+            EnglishResources.All["WorldView3DSettingsPanel_ProjectionModeRadios.ToolTipService.ToolTip"],
+            StringComparison.Ordinal);
 
         var hud = SourceContract.ReadAppSource("WorldView3DControl.Hud.cs");
         Assert.Contains("? \"Drag pan · Shift+drag rotate\"", hud, StringComparison.Ordinal);
