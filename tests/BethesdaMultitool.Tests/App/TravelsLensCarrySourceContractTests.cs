@@ -161,9 +161,11 @@ public sealed class TravelsLensCarrySourceContractTests
         var pane = CodeLines(SourceContract.ReadAppSource("ClassicWorldMapPane.cs"));
         SourceContract.AssertOrderIgnoringWhitespace(
             SourceContract.Extract(pane, "private void WalkPresented(", "\n    }\n"),
-            "_walkOpenedMap = state.MapId;",
-            "_pendingSplit = host.IsSplitView ? new TravelsSplitView(TravelsWorldIds.Map(state.MapId)) : null;",
-            "_ = SelectAsync(host, TravelsWorldIds.Map(state.MapId), WorldViewerMode.Scene3D);");
+            "if (covered && update.MapToOpen(_walkSceneMap, previousState) is { } mapId && _host is { } host)",
+            "_walkOpenedMap = mapId;",
+            "var entryId = TravelsWorldIds.Map(mapId);",
+            "_pendingSplit = host.IsSplitView ? new TravelsSplitView(entryId) : null;",
+            "_ = SelectAsync(host, entryId, WorldViewerMode.Scene3D);");
         SourceContract.AssertOrderIgnoringWhitespace(
             SourceContract.Extract(pane, "private void ReturnFromOriginalArt()", "\n    }\n"),
             "_pendingSplit = host.IsSplitView ? new TravelsSplitView(TravelsWorldIds.Map(state.MapId)) : null;",
