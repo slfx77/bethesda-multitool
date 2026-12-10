@@ -1,4 +1,5 @@
 using System.IO.Compression;
+using BethesdaMultitool.Core.Games.Sources;
 using BethesdaMultitool.Core.Utils;
 
 namespace BethesdaMultitool.Core.Games;
@@ -68,6 +69,38 @@ public static class ClassicGameLocator
             if (MarkersSatisfied(directory, profile.InstallMarkers))
             {
                 return profile;
+            }
+        }
+
+        return null;
+    }
+
+    /// <summary>Resolves a classic directory input, including the original Tactics build folder around Disc 1.</summary>
+    internal static (GameProfile Profile, string Root)? DetectDirectoryRoot(string directory)
+    {
+        if (DetectFromDirectory(directory) is { } direct)
+        {
+            return (direct, Path.GetFullPath(directory));
+        }
+
+        if (!Directory.Exists(directory))
+        {
+            return null;
+        }
+
+        foreach (var layout in GameLayouts.All)
+        {
+            if (layout.Game != BethesdaGame.FalloutTactics || layout.RootPath.Length == 0)
+            {
+                continue;
+            }
+
+            var anchor = HostPath.ResolveDirectory(directory, layout.RootPath);
+            var profile = GameProfiles.For(layout.Game);
+            if (HostPath.FileExists(anchor, "BOS.ex_") && HostPath.FileExists(anchor, "data1.hdr") &&
+                MarkersSatisfied(anchor, profile.InstallMarkers))
+            {
+                return (profile, Path.GetFullPath(anchor));
             }
         }
 

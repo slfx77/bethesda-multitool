@@ -10,7 +10,7 @@ namespace BethesdaMultitool.Tests.Core.Games.Sources;
 /// <summary>
 ///     Opt-in checks (<c>RUN_BUCKET_B=1</c>) of the layout table on the corpus builds and the installed games: each
 ///     build the table names, opened by its program and by its folder, gives its game and platform; each installed
-///     game's folder gives its game; the program no profile confirms (the Tactics CD's launcher) gives the sentence.
+///     game's folder gives its game; a program without a matching install gives the sentence.
 ///     Only headers are read (a master's first 64 KB, a program's first 4 bytes), so no master is loaded through
 ///     <c>RealAssetEsmCache</c>. The near misses: a row whose program or master path is spelled wrong on the real disc
 ///     (the build would resolve to nothing), Fallout 3's DVD launcher taken for Fallout's (the same file name), and a
@@ -70,6 +70,10 @@ public sealed class GameSourceResolverRetailTests
     [InlineData("Fallout 2 (2022-7-1, Steam - Final)", "fallout2.exe", "",
         BethesdaGame.Fallout2, GameSourcePlatform.Pc)]
     [InlineData("Fallout Tactics - Brotherhood of Steel (2023-6-13, Steam - Final)", "BOS.exe", "",
+        BethesdaGame.FalloutTactics, GameSourcePlatform.Pc)]
+    [InlineData("Fallout Tactics - Brotherhood of Steel (2001-3-7, PC - Final)", @"Disc 1\FalloutTacticsLauncher.exe", "",
+        BethesdaGame.FalloutTactics, GameSourcePlatform.Pc)]
+    [InlineData("Fallout Tactics - Brotherhood of Steel (2001-3-7, PC - Final)", @"Disc 1\FalloutTacticsLauncher.exe", "Disc 1",
         BethesdaGame.FalloutTactics, GameSourcePlatform.Pc)]
     [InlineData("Fallout - Brotherhood of Steel (2003-10-4, Xbox - Final)", @"extracted\default.xbe", "extracted",
         BethesdaGame.FalloutBrotherhoodOfSteel, GameSourcePlatform.Xbox)]
@@ -194,29 +198,17 @@ public sealed class GameSourceResolverRetailTests
         Assert.Equal(GameSourcePlatform.Pc, resolution.Platform);
     }
 
-    /// <summary>
-    ///     The program no profile confirms (its detection item stays open) gives the plain sentence: nothing was looked
-    ///     for, since no row has its name. The Redguard demo's Rgfx.exe was the second row until the demo's build
-    ///     folder resolved to its game folder (RG-DEMO-DETECT): it now resolves there as a renamed program, a row of
-    ///     <see cref="CorpusBuild_ResolvesByProgramAndByFolder" />.
-    /// </summary>
-    /// <param name="build">The build folder under Sample/Builds.</param>
-    /// <param name="program">The program's path in the build.</param>
-    [Theory]
-    [InlineData("Fallout Tactics - Brotherhood of Steel (2001-3-7, PC - Final)", @"Disc 1\FalloutTacticsLauncher.exe")]
-    internal void UnconfirmedProgram_GivesThePlainSentence(string build, string program)
+    [Fact]
+    internal void UnconfirmedProgram_GivesThePlainSentence()
     {
-        BucketBTestGuard.SkipUnlessEnabled();
-        var root = RealAssetPaths.SampleDirectory(Path.Combine("Builds", build));
-        Assert.SkipWhen(root is null, RealAssetPaths.SkipMessage(build));
-        var programPath = FakeInstall.PathOf(root, program);
-
-        var resolution = GameSourceResolver.ResolveExecutable(programPath, ExecutableFormats.Detect(programPath),
+        using var folder = CliExeRunner.CreateTempDirectory();
+        var programPath = Path.Combine(folder.Path, "UnknownProgram.exe");
+        var resolution = GameSourceResolver.ResolveExecutable(programPath, ExecutableFormat.Mz,
             TestContext.Current.CancellationToken);
 
         Assert.Equal(GameSourceKind.Unknown, resolution.Kind);
         Assert.Empty(resolution.LookedFor);
-        Assert.Equal("No game data was found beside " + Path.GetFileName(programPath) + ".",
+        Assert.Equal("No game data was found beside UnknownProgram.exe.",
             GameSourceText.Sentence(resolution, ApplicationStrings.Create(CultureInfo.GetCultureInfo("en-US"))));
     }
 }
