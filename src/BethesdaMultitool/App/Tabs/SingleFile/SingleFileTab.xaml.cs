@@ -1029,7 +1029,6 @@ public sealed partial class SingleFileTab : UserControl, IDisposable, IAsyncDisp
             // The outer Explore navigation is usable during the scan. Start early actor work only
             // if Actors is still the requested tab after the source type has been resolved.
             if (_exploreHost) selectedTabForAutoPopulate = SubTabView.SelectedItem;
-            UpdateFileInfoCard();
 
             _session.RuntimeMeshes = _analysisResult.RuntimeMeshes;
             _session.RuntimeTextures = _analysisResult.RuntimeTextures;
@@ -1042,6 +1041,8 @@ public sealed partial class SingleFileTab : UserControl, IDisposable, IAsyncDisp
                 _pendingSaveData = null;
                 _pendingDecodedForms = null;
             }
+
+            UpdateFileInfoCard();
 
             // Known non-Skyrim Actors browsers need only immutable structural MainRecords descriptors
             // and the session mapping. Original Skyrim also needs selected GMST evidence, Morrowind's
