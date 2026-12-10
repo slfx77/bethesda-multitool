@@ -89,7 +89,7 @@ The biggest gaps are ranked below the tables. In brief: Explore > Assets preview
 
 Most console releases of the plugin games that the app covers are only partly tested in the app: beside New Vegas on Xbox 360, Fallout 3 on Xbox 360 has its Records, Dialogue and Mesh cells accepted, New Vegas on PS3 its Records and Dialogue, the two Morrowind Xbox releases their Records and Dialogue, Skyrim on Xbox 360 its Records and Oblivion on Xbox 360 its World cell. Ten PC installer discs keep their data in installer cabinets; since November 16 the app reads the cabinets of nine of them (the Knights of the Nine disc's self-extracting installers are not read). Extracting them with `archive extract`, or installing the game, and opening the folder is expected to work like the Steam release, but is untested.
 
-Of 352 cells over 44 rows: 54 Yes, 192 Partial, 11 CLI only, 52 No, 35 N/A, 8 Unknown. A further 23 releases are marked Unsupported. Where a cell's text in the list under its table starts with "Untested", it gives the expected result for a feature not yet tried on that build in the app, not a tested result; the cell's symbol is a rating when the build's data or a tested sibling release is enough evidence for one, and **?** (Unknown) otherwise.
+Of 352 cells over 44 rows: 54 Yes, 193 Partial, 11 CLI only, 51 No, 35 N/A, 8 Unknown. A further 23 releases are marked Unsupported. Where a cell's text in the list under its table starts with "Untested", it gives the expected result for a feature not yet tried on that build in the app, not a tested result; the cell's symbol is a rating when the build's data or a tested sibling release is enough evidence for one, and **?** (Unknown) otherwise.
 
 Each game or edition has a table with a row per platform. Symbols: **✓** (Yes) works in the app; **◐** (Partial) works, with the gaps listed under the table; **✗** (No) not available; **CLI** the command line has it and the GUI does not yet; **?** (Unknown) not enough evidence yet to rate it, usually because it has not been tried on that build; **n/a** (N/A) the build has no such content; **⊘** (Unsupported) a release that is out of scope: no support is planned.
 
@@ -437,7 +437,7 @@ Columns: **Records**: record views, formatting and scripts; **Dialogue**: conver
 
 | Platform | Records | Dialogue | Audio | Video | Mesh | World | NPC construction | Saves |
 | -------- | ------- | -------- | ----- | ----- | ---- | ----- | ---------------- | ----- |
-| J2ME     | ◐       | ◐        | n/a   | n/a   | ◐    | ◐     | ◐                | ✗     |
+| J2ME     | ◐       | ◐        | n/a   | n/a   | ◐    | ◐     | ◐                | ◐     |
 
 - **J2ME:** Final J2ME release (the JAR or its unpacked folder).
   - Records (◐): 440 records; columns named from the game's code
@@ -447,7 +447,7 @@ Columns: **Records**: record views, formatting and scripts; **Dialogue**: conver
   - Mesh (◐): GLB and Blender export from Explore > Maps
   - World (◐): Floor plans, 3D maps, Original Art, Game lens, fog, objects
   - NPC construction (◐): 41 monsters, 6 camp people; the game's figures
-  - Saves (✗): Phone record store saves; no reader
+  - Saves (◐): FreeJ2ME-Plus stores open in Explore and CLI
 
 ### The Elder Scrolls Travels: Dawnstar
 
