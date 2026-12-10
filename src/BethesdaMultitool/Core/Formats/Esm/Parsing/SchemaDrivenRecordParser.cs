@@ -170,6 +170,9 @@ internal sealed class SchemaDrivenRecordParser(RecordParserContext context, IRea
         string? editorId = null;
         string? fullName = null;
         string? modelPath = null;
+        string? maleWorldModelPath = null;
+        string? femaleWorldModelPath = null;
+        var isArmor = record.RecordType == "ARMO";
         ObjectBounds? bounds = null;
         // True from an OBTE to the STOP that closes it (Fallout 4, Fallout 76, Starfield): those subrecords are the
         // record's object templates, and a FULL there names one template, never the record. The record's own FULL
@@ -208,8 +211,17 @@ internal sealed class SchemaDrivenRecordParser(RecordParserContext context, IRea
                 case "FULL" when !inObjectTemplates:
                     fullName = _context.ReadFullName(subData);
                     break;
+                case "MODL" when isArmor && ItemRecordHandler.IsModernArmorAddonReference(_context.Game, subData):
+                    break;
                 case "MODL" when modelPath == null:
                     modelPath = EsmStringUtils.ReadNullTermString(subData);
+                    break;
+                // Placed armor uses the dropped model. The generic fallback must agree with the typed world index.
+                case "MOD2" when isArmor:
+                    maleWorldModelPath = EsmStringUtils.ReadNullTermString(subData);
+                    break;
+                case "MOD4" when isArmor:
+                    femaleWorldModelPath = EsmStringUtils.ReadNullTermString(subData);
                     break;
                 case "OBND" when sub.DataLength == 12:
                     bounds = RecordParserContext.ReadObjectBounds(subData, record.IsBigEndian);
@@ -247,7 +259,7 @@ internal sealed class SchemaDrivenRecordParser(RecordParserContext context, IRea
             RecordType = record.RecordType,
             EditorId = editorId ?? _context.GetEditorId(record.FormId),
             FullName = fullName,
-            ModelPath = modelPath,
+            ModelPath = maleWorldModelPath ?? femaleWorldModelPath ?? modelPath,
             Bounds = bounds,
             DecodedTree = tree,
             TreeSource = _treeSource,
