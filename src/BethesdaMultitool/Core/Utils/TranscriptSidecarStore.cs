@@ -8,11 +8,6 @@ namespace BethesdaMultitool.Core.Utils;
 ///     <list type="number">
 ///         <item>
 ///             <description>
-///                 under <see cref="RootVariable" /> when that environment variable is set;
-///             </description>
-///         </item>
-///         <item>
-///             <description>
 ///                 for a directory inside a corpus sample tree,
 ///                 <c>…/Sample/Builds/&lt;build&gt;/&lt;rest&gt;</c>, the sibling
 ///                 <c>…/Sample/Transcripts/&lt;build&gt;/&lt;rest&gt;</c>, so the work travels with the corpus
@@ -25,10 +20,11 @@ namespace BethesdaMultitool.Core.Utils;
 ///             </description>
 ///         </item>
 ///     </list>
-///     Rules 1 and 3 mirror the Data directory's full path beneath the root (drive letter first), so
-///     the location is predictable by hand and by <c>tools/scripts/transcript_typo_check.py</c>, which
-///     implements the same mapping. Sidecars written into a Data directory by earlier versions are
-///     still read, as a fallback, and are never modified or deleted.
+///     Rule 2 mirrors the Data directory's full path beneath that root (drive letter first), so the
+///     location is predictable by hand and by <c>tools/scripts/transcript_typo_check.py</c>, which
+///     implements the same mapping. No environment variable moves the store. Sidecars written into a
+///     Data directory by earlier versions are still read, as a fallback, and are never modified or
+///     deleted.
 /// </summary>
 public static class TranscriptSidecarStore
 {
@@ -37,9 +33,6 @@ public static class TranscriptSidecarStore
 
     /// <summary>The suspected-typo review sidecar.</summary>
     public const string ReviewFileName = ".fnvreview.json";
-
-    /// <summary>Environment variable naming an explicit store root.</summary>
-    public const string RootVariable = "BETHESDA_TRANSCRIPT_STORE";
 
     private const string CorpusSampleDirectory = "Sample";
     private const string CorpusBuildsDirectory = "Builds";
@@ -50,7 +43,6 @@ public static class TranscriptSidecarStore
     {
         return ResolveDirectory(
             dataDirectory,
-            Environment.GetEnvironmentVariable(RootVariable),
             Environment.GetFolderPath(Environment.SpecialFolder.LocalApplicationData));
     }
 
@@ -76,15 +68,10 @@ public static class TranscriptSidecarStore
         return File.Exists(legacy) ? legacy : null;
     }
 
-    internal static string ResolveDirectory(string dataDirectory, string? overrideRoot, string localApplicationData)
+    internal static string ResolveDirectory(string dataDirectory, string localApplicationData)
     {
         ArgumentException.ThrowIfNullOrWhiteSpace(dataDirectory);
         var full = Path.TrimEndingDirectorySeparator(Path.GetFullPath(dataDirectory));
-
-        if (!string.IsNullOrWhiteSpace(overrideRoot))
-        {
-            return Path.Combine(Path.GetFullPath(overrideRoot), MirrorKey(full));
-        }
 
         return TryResolveInCorpus(full) ??
                Path.Combine(localApplicationData, "BethesdaAudioTranscriber", "Transcripts", MirrorKey(full));
