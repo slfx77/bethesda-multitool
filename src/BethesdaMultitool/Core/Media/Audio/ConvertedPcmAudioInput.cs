@@ -18,10 +18,6 @@ internal static class ConvertedPcmAudioInput
     /// <summary>The error-data key retaining the prerequisite-safe owner for a cleanup retry.</summary>
     internal const string RetirementDataKey = "ConvertedPcmAudioInput.Retirement";
 
-    /// <summary>Includes the actual adapter and PCM producer revisions without paths, source generations or display text.</summary>
-    internal static string CacheRecipe =>
-        $"bmt.converted-pcm.v1/{typeof(ConvertedPcmAudioInput).Assembly.ManifestModule.ModuleVersionId:N}/{typeof(PcmStreamAudioSource).Assembly.ManifestModule.ModuleVersionId:N}";
-
     /// <summary>Transfers an independent source lease on entry, including cancellation and invalid-header failure.</summary>
     /// <param name="preparedPath">The exact immutable file produced by the retained preview owner.</param>
     /// <param name="inputOwner">The file/source lease to release only after this cursor drains.</param>
@@ -88,17 +84,5 @@ internal static class ConvertedPcmAudioInput
             }
             throw;
         }
-    }
-
-    /// <summary>Defers content hashing and bounded persistence; converted RIFF bytes fully determine this PCM source.</summary>
-    /// <param name="directory">Dedicated application waveform cache storage.</param>
-    /// <param name="preparedPath">The same retained bytes used by playback and waveform cursors.</param>
-    /// <param name="description">The actual decoded source description.</param>
-    /// <param name="track">The selected original single audio occurrence.</param>
-    /// <returns>A request keyed by content, actual producer revisions, track format and envelope options.</returns>
-    internal static AudioWaveformCacheRequest CreateCache(string directory, string preparedPath,
-        DecodedMediaDescription description, DecodedMediaTrack track)
-    {
-        return AudioWaveformCacheRequest.FromPreparedMediaFile(directory, preparedPath, track, description, CacheRecipe);
     }
 }
