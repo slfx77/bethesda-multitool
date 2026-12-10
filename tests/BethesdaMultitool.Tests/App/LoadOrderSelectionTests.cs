@@ -78,6 +78,28 @@ public sealed class LoadOrderSelectionTests
         Assert.Equal("Primary", primary.Records.GenericRecords[0].EditorId);
     }
 
+    [Fact]
+    public async Task OblivionInventoryAndRecordsUseTheSameSelectedPlugin()
+    {
+        using var fixture = new Sources();
+        var master = fixture.Create("Oblivion.esm", BethesdaGame.Oblivion, 0x900, "Base", 0f);
+        var patch = fixture.Create("Dlc.esp", BethesdaGame.Oblivion, 0x900, "Winner", 0f, "Oblivion.esm");
+        using var order = new SessionLoadOrder();
+
+        Assert.Null(await order.GetSelectedViewAsync(master.Path, AnalysisFileType.EsmFile,
+            master.Records, master.Scan, forDialogue: true));
+        order.Entries.Add(patch.Entry());
+
+        var view = await order.GetSelectedViewAsync(master.Path, AnalysisFileType.EsmFile, master.Records, master.Scan);
+
+        Assert.NotNull(view);
+        Assert.Equal("Winner", Assert.Single(view.Records.GenericRecords).EditorId);
+        var identity = ActorSourceIdentity.FromSelectedView(view);
+        Assert.Equal("Dlc.esp", identity.ResolveWinningPlugin!(0x900));
+        Assert.Same(view, await order.GetSelectedViewAsync(master.Path, AnalysisFileType.EsmFile,
+            master.Records, master.Scan));
+    }
+
     /// <summary>Incomplete or unrelated source snapshots cannot be published as a selected dialogue source.</summary>
     [Theory]
     [InlineData("primary-scan")]
@@ -202,7 +224,7 @@ public sealed class LoadOrderSelectionTests
 
     /// <summary>Only supported families retain the small physical scan needed to resolve overlapping inventory.</summary>
     [Theory]
-    [InlineData(BethesdaGame.Oblivion, false)]
+    [InlineData(BethesdaGame.Oblivion, true)]
     [InlineData(BethesdaGame.Skyrim, true)]
     [InlineData(BethesdaGame.Fallout3, true)]
     [InlineData(BethesdaGame.FalloutNewVegas, true)]
@@ -237,7 +259,6 @@ public sealed class LoadOrderSelectionTests
     /// <summary>Other standalone plugin families and captured sources remain outside this selected-source route.</summary>
     [Theory]
     [InlineData(AnalysisFileType.Minidump, BethesdaGame.Skyrim)]
-    [InlineData(AnalysisFileType.EsmFile, BethesdaGame.Oblivion)]
     [InlineData(AnalysisFileType.EsmFile, BethesdaGame.Fallout4)]
     public async Task UnsupportedPrimarySourcesRemainUnselected(AnalysisFileType type, BethesdaGame game)
     {
@@ -256,19 +277,26 @@ public sealed class LoadOrderSelectionTests
         internal Source Create(string name, BethesdaGame game, uint actorId, string editorId, float delay,
             params string[] masters)
         {
+            var headerSize = game == BethesdaGame.Oblivion ? 20 : 24;
+            byte[] BuildRecord(string signature, uint formId, params (string, byte[])[] fields)
+            {
+                var record = EsmTestRecordBuilder.BuildRecordWithSubrecordsLE(signature, formId, fields);
+                return headerSize == 20 ? [.. record.AsSpan(0, 20), .. record.AsSpan(24)] : record;
+            }
+
             var headerFields = new List<(string, byte[])> { ("HEDR", new byte[12]) };
-            BinaryPrimitives.WriteSingleLittleEndian(headerFields[0].Item2, 1.7f);
+            BinaryPrimitives.WriteSingleLittleEndian(headerFields[0].Item2, game == BethesdaGame.Oblivion ? 1f : 1.7f);
             foreach (var master in masters)
             {
                 headerFields.Add(("MAST", EsmTestRecordBuilder.NullTermString(master)));
                 headerFields.Add(("DATA", new byte[8]));
             }
-            var header = EsmTestRecordBuilder.BuildRecordWithSubrecordsLE("TES4", 0, headerFields.ToArray());
+            var header = BuildRecord("TES4", 0, headerFields.ToArray());
             var value = new byte[4];
             BinaryPrimitives.WriteSingleLittleEndian(value, delay);
-            var setting = EsmTestRecordBuilder.BuildRecordWithSubrecordsLE("GMST", 0x800,
+            var setting = BuildRecord("GMST", 0x800,
                 ("EDID", EsmTestRecordBuilder.NullTermString(SpeechDelayResolver.EditorId)), ("DATA", value));
-            var actor = EsmTestRecordBuilder.BuildRecordWithSubrecordsLE("NPC_", actorId,
+            var actor = BuildRecord("NPC_", actorId,
                 ("EDID", EsmTestRecordBuilder.NullTermString(editorId)));
             var path = Path.Combine(_directory, name);
             File.WriteAllBytes(path, [.. header, .. setting, .. actor]);
@@ -288,8 +316,9 @@ public sealed class LoadOrderSelectionTests
             var scan = new EsmRecordScanResult
             {
                 Game = game, MainRecords =
-                [new("GMST", (uint)(setting.Length - 24), 0, 0x800, header.Length, false) { HeaderSize = 24 },
-                    new("NPC_", (uint)(actor.Length - 24), 0, actorId, header.Length + setting.Length, false) { HeaderSize = 24 }]
+                [new("GMST", (uint)(setting.Length - headerSize), 0, 0x800, header.Length, false) { HeaderSize = headerSize },
+                    new("NPC_", (uint)(actor.Length - headerSize), 0, actorId, header.Length + setting.Length, false)
+                        { HeaderSize = headerSize }]
             };
             return new Source(path, records, scan);
         }
