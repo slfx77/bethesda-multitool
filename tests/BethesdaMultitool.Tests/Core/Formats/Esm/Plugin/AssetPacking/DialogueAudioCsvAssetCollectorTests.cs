@@ -34,6 +34,22 @@ public class DialogueAudioCsvAssetCollectorTests
         Assert.Equal((uint)0x00137139, row.FormId);
         Assert.Equal((byte)1, row.ResponseNumber);
         Assert.Equal("abc123", row.ModelSha256);
+        Assert.Equal("large-v3", row.ModelName);
+        Assert.Equal("123", row.ModelBytes);
+        var auditBase = csv.Path + ".archive";
+        var auditPath = auditBase + ".dialogue-audio.json";
+        try
+        {
+            new DialogueAudioPackingAudit(result.AuditRows!).Write(auditBase, "Complete");
+            using var audit = System.Text.Json.JsonDocument.Parse(File.ReadAllText(auditPath));
+            var identity = audit.RootElement.GetProperty("rows")[0].GetProperty("transcriptionModel");
+            Assert.Equal(System.Text.Json.JsonValueKind.Null, identity.GetProperty("path").ValueKind);
+            Assert.Equal("abc123", identity.GetProperty("sha256").GetString());
+        }
+        finally
+        {
+            File.Delete(auditPath);
+        }
         Assert.Empty(result.PackPathRenames!);
         Assert.All(row.Requests, request => Assert.Equal(request.RequestedPath, request.PackPath));
         if (includeUnboundAudio)
@@ -56,7 +72,7 @@ public class DialogueAudioCsvAssetCollectorTests
             const string request = @"sound\voice\falloutnv.esm\voice\topic_00137139_1.ogg";
             var audit = new DialogueAudioPackingAudit([
                 new DialogueAudioPackingRow(csv.Path, 1, Path.ChangeExtension(request, ".xma"),
-                    0x00137139, 1, "large-v3", "abc123", "model.bin", "123", false,
+                    0x00137139, 1, "large-v3", "abc123", "123", false,
                     "UnboundRequested", [new DialogueAudioPackingRequest(request, request)])
             ]);
             audit.Record(request, new DataFolderResolution
