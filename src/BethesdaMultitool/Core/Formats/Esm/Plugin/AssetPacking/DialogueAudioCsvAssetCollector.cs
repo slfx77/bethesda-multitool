@@ -264,7 +264,6 @@ internal static class DialogueAudioCsvAssetCollector
         var textIndex = DialogueAudioCsvReader.FindColumn(headerFields, "Text");
         var modelNameIndex = DialogueAudioCsvReader.FindColumn(headerFields, "ModelName");
         var modelShaIndex = DialogueAudioCsvReader.FindColumn(headerFields, "ModelSha256");
-        var modelPathIndex = DialogueAudioCsvReader.FindColumn(headerFields, "ModelPath");
         var modelBytesIndex = DialogueAudioCsvReader.FindColumn(headerFields, "ModelBytes");
 
         var rowsRead = 0;
@@ -455,7 +454,7 @@ internal static class DialogueAudioCsvAssetCollector
 
             DialogueAudioPackingRow CreateAuditRow(string disposition, IReadOnlyList<DialogueAudioPackingRequest> rowRequests) =>
                 new(csvPath, rowsRead, filePath, formId, sourceResponseNumber,
-                    Field(modelNameIndex), Field(modelShaIndex), Field(modelPathIndex), Field(modelBytesIndex),
+                    Field(modelNameIndex), Field(modelShaIndex), Field(modelBytesIndex),
                     isBound, disposition, rowRequests);
 
             string? Field(int index) => index >= 0 && index < fields.Count && fields[index].Length > 0

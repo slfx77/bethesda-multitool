@@ -61,7 +61,7 @@ public sealed class AudioTranscriberOwnerRulesSourceContractTests
     }
 
     [Fact]
-    public void TheTranscriptExportsNameTheModelWithoutAPath()
+    public void TranscriptExportsOmitLocalModelAndDataPaths()
     {
         var exports = SourceContract.ReadSource(
             "src", "BethesdaAudioTranscriber", "Services", "TranscriptionFileService.cs");
@@ -69,6 +69,10 @@ public sealed class AudioTranscriberOwnerRulesSourceContractTests
         Assert.Contains("ModelName,ModelSha256,ModelBytes", exports, StringComparison.Ordinal);
         Assert.DoesNotContain("ModelPath", exports, StringComparison.Ordinal);
         Assert.DoesNotContain("path: {", exports, StringComparison.Ordinal);
+        var textExport = SourceContract.Extract(exports, "public static async Task ExportTextAsync(", "
+    }
+");
+        Assert.DoesNotContain("project.DataDirectory", textExport, StringComparison.Ordinal);
     }
 
     private static void AssertReadsTheTranscriber(Dictionary<string, string> sources)

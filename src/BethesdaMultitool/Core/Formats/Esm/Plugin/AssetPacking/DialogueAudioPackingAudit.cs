@@ -15,7 +15,6 @@ internal sealed record DialogueAudioPackingRow(
     byte? ResponseNumber,
     string? ModelName,
     string? ModelSha256,
-    string? ModelPath,
     string? ModelBytes,
     bool IsBound,
     string Disposition,
@@ -90,7 +89,7 @@ internal sealed class DialogueAudioPackingAudit(IReadOnlyList<DialogueAudioPacki
             writer.WriteStartObject("transcriptionModel");
             writer.WriteString("name", row.ModelName);
             writer.WriteString("sha256", row.ModelSha256);
-            writer.WriteString("path", row.ModelPath);
+            writer.WriteNull("path"); // Preserve the audit schema without copying a legacy local model path.
             writer.WriteString("bytes", row.ModelBytes);
             writer.WriteEndObject();
             writer.WriteStartArray("assets");
