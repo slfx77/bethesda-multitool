@@ -29,12 +29,6 @@ namespace BethesdaMultitool;
 /// </summary>
 public sealed partial class SingleFileTab
 {
-    private void WorldMapViewportBounds_SizeChanged(object sender, SizeChangedEventArgs args)
-    {
-        WorldMapBody.Width = args.NewSize.Width;
-        WorldMapBody.Height = args.NewSize.Height;
-    }
-
     private CellRecord? _selectedWorldCell;
     private PlacedReference? _selectedWorldObject;
     private bool _suppressReferenceStateSelectionChanged;

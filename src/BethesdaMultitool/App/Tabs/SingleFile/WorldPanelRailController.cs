@@ -5,6 +5,7 @@ using Microsoft.UI.Xaml.Controls;
 using Microsoft.UI.Xaml.Controls.Primitives;
 using Microsoft.UI.Xaml.Input;
 using Microsoft.UI.Xaml.Media;
+using Slfx77.Multitool.WinUI.Controls;
 
 namespace BethesdaMultitool;
 
@@ -32,11 +33,13 @@ internal sealed class WorldPanelRailController : IDisposable
     private readonly WorldPanelRail _rail;
     private readonly Grid _layout;
     private readonly ColumnDefinition _viewportColumn;
+    private readonly Grid _documentLayout;
     private readonly double _preferredViewportMinimum;
     private readonly double _preferredPaneMinimum;
     private readonly double _preferredPaneMaximum;
     private GridLength _expandedWidth;
     private Visibility _expandedSplitterVisibility;
+    private XamlRoot? _root;
     private bool _disposed;
 
     /// <summary>Connects the rail to the pane and shows the starting section (Settings, open).</summary>
@@ -52,11 +55,12 @@ internal sealed class WorldPanelRailController : IDisposable
     /// <param name="exportHost">The Export section's host.</param>
     /// <param name="layout">The map, splitter, pane and rail grid.</param>
     /// <param name="viewportColumn">The map viewport column.</param>
+    /// <param name="documentLayout">The document container that supplies the map's surrounding padding.</param>
     /// <exception cref="ArgumentNullException">A layout element or command is null.</exception>
     public WorldPanelRailController(WorldPanelRail rail, ColumnDefinition column, UIElement splitter,
         UIElement content, ButtonBase collapseButton, TextBlock title, UIElement settingsHost,
         UIElement inspectionHost, UIElement exportHost, UIElement performanceHost,
-        Grid layout, ColumnDefinition viewportColumn)
+        Grid layout, ColumnDefinition viewportColumn, Grid documentLayout)
     {
         ArgumentNullException.ThrowIfNull(rail);
         ArgumentNullException.ThrowIfNull(column);
@@ -70,6 +74,7 @@ internal sealed class WorldPanelRailController : IDisposable
         ArgumentNullException.ThrowIfNull(performanceHost);
         ArgumentNullException.ThrowIfNull(layout);
         ArgumentNullException.ThrowIfNull(viewportColumn);
+        ArgumentNullException.ThrowIfNull(documentLayout);
         _toggles =
         [
             (WorldPanelSection.Settings, rail.SettingsToggle),
@@ -89,6 +94,7 @@ internal sealed class WorldPanelRailController : IDisposable
         _rail = rail;
         _layout = layout;
         _viewportColumn = viewportColumn;
+        _documentLayout = documentLayout;
         _preferredViewportMinimum = viewportColumn.MinWidth;
         _preferredPaneMinimum = column.MinWidth;
         _preferredPaneMaximum = column.MaxWidth;
@@ -99,6 +105,8 @@ internal sealed class WorldPanelRailController : IDisposable
         }
 
         collapseButton.Click += OnCollapseClick;
+        _layout.Loaded += OnLayoutLoaded;
+        _layout.Unloaded += OnLayoutUnloaded;
         _layout.SizeChanged += OnLayoutSizeChanged;
         ShowSection();
     }
@@ -159,7 +167,10 @@ internal sealed class WorldPanelRailController : IDisposable
         }
 
         _collapseButton.Click -= OnCollapseClick;
+        _layout.Loaded -= OnLayoutLoaded;
+        _layout.Unloaded -= OnLayoutUnloaded;
         _layout.SizeChanged -= OnLayoutSizeChanged;
+        SetRoot(null);
         Changed = null;
     }
 
@@ -245,9 +256,56 @@ internal sealed class WorldPanelRailController : IDisposable
 
     private void OnLayoutSizeChanged(object sender, SizeChangedEventArgs args) => FitLayout();
 
+    private void OnLayoutLoaded(object sender, RoutedEventArgs args)
+    {
+        SetRoot(_layout.XamlRoot);
+        FitLayout();
+    }
+
+    private void OnLayoutUnloaded(object sender, RoutedEventArgs args) => SetRoot(null);
+
+    private void OnRootChanged(XamlRoot sender, XamlRootChangedEventArgs args) => FitLayout();
+
+    private void SetRoot(XamlRoot? root)
+    {
+        if (_root is not null)
+        {
+            _root.Changed -= OnRootChanged;
+        }
+        _root = root;
+        if (_root is not null)
+        {
+            _root.Changed += OnRootChanged;
+        }
+    }
+
+    private double VisibleWidth()
+    {
+        var measuredWidth = _layout.ActualWidth;
+        var root = _root;
+        if (root?.Content is not { } content)
+        {
+            return measuredWidth;
+        }
+
+        // A child can keep a wider measured size when a narrow workspace clips it.
+        var rightInset = _documentLayout.Padding.Right;
+        for (var parent = VisualTreeHelper.GetParent(_layout); parent is not null; parent = VisualTreeHelper.GetParent(parent))
+        {
+            if (parent is ExploreShell shell)
+            {
+                rightInset += shell.Margin.Right;
+                break;
+            }
+        }
+
+        var left = _layout.TransformToVisual(content).TransformPoint(default).X;
+        return Math.Min(measuredWidth, root.Size.Width - left - rightInset);
+    }
+
     private void FitLayout()
     {
-        var available = _layout.ActualWidth - _rail.Width - _layout.ColumnDefinitions[1].Width.Value;
+        var available = VisibleWidth() - _rail.Width - _layout.ColumnDefinitions[1].Width.Value;
         if (available <= 0)
         {
             if (!_state.IsCollapsed)

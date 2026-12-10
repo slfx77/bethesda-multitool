@@ -331,7 +331,7 @@ public sealed partial class SingleFileTab : UserControl, IDisposable, IAsyncDisp
         _worldPanelRail = new WorldPanelRailController(WorldPanelRail, WorldRightPanelColumn, WorldRightSplitter,
             WorldRightPanelContent, CollapseWorldPanelButton, WorldPanelTitle,
             WorldSettingsHost, WorldInspectionHost, WorldExportHost, WorldPerformanceHost,
-            WorldMapBody, WorldMapViewportColumn);
+            WorldMapBody, WorldMapViewportColumn, DocumentLayout);
         _worldPanelRail.Changed += WorldPanelRail_Changed;
         WorldPanelRail.SettingsToggle.IsEnabled = WorldPanelRail.InspectionToggle.IsEnabled = WorldPanelRail.ExportToggle.IsEnabled = false;
         _worldPanelRail.Reveal(WorldPanelSection.Performance);
