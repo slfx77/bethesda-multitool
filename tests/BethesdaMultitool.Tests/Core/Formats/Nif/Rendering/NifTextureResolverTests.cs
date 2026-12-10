@@ -755,8 +755,28 @@ public sealed class NifTextureResolverTests
         return ms.ToArray();
     }
 
+    [Fact]
+    public void DisposeCanRetryAfterAnEarlierSourceFails()
+    {
+        var firstAttempts = 0;
+        var secondAttempts = 0;
+        var first = new FakeMaterialSource("first", [], () =>
+        {
+            if (++firstAttempts == 1) throw new IOException("Source still in use.");
+        });
+        var second = new FakeMaterialSource("second", [], () => secondAttempts++);
+        using var resolver = new NifTextureResolver([first, second]);
+
+        Assert.Throws<IOException>(() => resolver.Dispose());
+        Assert.Equal(0, secondAttempts);
+        resolver.Dispose();
+
+        Assert.Equal(2, firstAttempts);
+        Assert.Equal(1, secondAttempts);
+    }
+
     /// <summary>Single-entry texture source that returns fixed bytes for one path (case-insensitive).</summary>
-    private sealed class FakeMaterialSource(string key, byte[] bytes) : INifTextureSource
+    private sealed class FakeMaterialSource(string key, byte[] bytes, Action? onDispose = null) : INifTextureSource
     {
         public DecodedTexture? TryLoad(string path)
         {
@@ -781,6 +801,7 @@ public sealed class NifTextureResolverTests
 
         public void Dispose()
         {
+            onDispose?.Invoke();
         }
     }
 }
