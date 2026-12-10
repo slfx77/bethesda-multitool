@@ -118,7 +118,7 @@ public sealed class PerformanceSettingsSourceContractTests
             ["Performance_HelpGameValue"] =
                 "{0}. This is the game's value; its use is not read yet. The app draws full models to it.",
             ["Performance_HelpNever"] = "Never: full models to the draw distance.",
-            ["Performance_ViewStops"] = "The view stops at about {0} cells ({1} units)."
+            ["Performance_ViewStops"] = "The view stops at {0} units (about {1} cells)."
         };
 
     /// <summary>T45: the View rows' automation identifiers (design PERF-P3B 5.4).</summary>

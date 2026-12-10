@@ -144,9 +144,8 @@ public sealed partial class PerformanceSettingsCard : UserControl
             LodDistanceAmount);
         if (world is not null && DetailCard.ViewLimitKey(drawDistance, lodDistance) is { } limitKey)
         {
-            // The sliders' whole right end and the view's exact limit: "about 195 cells (800,000 units)".
-            RuntimeLocalization.SetText(ViewLimitLine, limitKey, FormatCells((float)maximum),
-                world.MaxDrawnUnits.ToString("N0", CultureInfo.CurrentCulture));
+            RuntimeLocalization.SetText(ViewLimitLine, limitKey,
+                world.MaxDrawnUnits.ToString("0", CultureInfo.CurrentCulture), FormatCells((float)maximum));
             ViewLimitLine.Visibility = Visibility.Visible;
         }
         else
@@ -225,8 +224,7 @@ public sealed partial class PerformanceSettingsCard : UserControl
     }
 
     /// <summary>
-    ///     A View row's number (<see cref="DetailCard.Amount" />): "About 31 cells, the game's 125,000 units" for a
-    ///     game's value that is not a whole number of cells, else as <see cref="CellsText" />.
+    ///     An authored game distance uses units first and gives the cell count in parentheses.
     /// </summary>
     /// <param name="amount">The row's number.</param>
     /// <returns>The text in a catalog.</returns>
@@ -237,8 +235,9 @@ public sealed partial class PerformanceSettingsCard : UserControl
             return CellsText(amount.Cells);
         }
 
-        return catalog => catalog.Format("Performance_ValueAboutCells", FormatCells(amount.Cells),
-            units.ToString("N0", CultureInfo.CurrentCulture));
+        var key = amount.ApproximateCells ? "Performance_ValueAboutCells" : "Performance_ValueWholeCells";
+        var cells = CellsText(amount.Cells);
+        return catalog => catalog.Format(key, units.ToString("0", catalog.Culture), cells(catalog));
     }
 
     /// <summary>"All lights", "1 light" or "N lights" for the Maximum placed lights row (0 is all).</summary>
@@ -256,7 +255,7 @@ public sealed partial class PerformanceSettingsCard : UserControl
 
     /// <summary>
     ///     Sets a row control's help text for Narrator (<see cref="DetailCard.HelpKey" />, formatted with the number
-    ///     the line under the slider shows, so Narrator says "About 31 cells, the game's 125,000 units" as the line
+    ///     the line under the slider shows, so Narrator says "125000 units (about 31 cells)" as the line
     ///     does), or clears it when the row has none (addendum of November 15, S4-2).
     /// </summary>
     /// <param name="control">The row's list or slider.</param>
