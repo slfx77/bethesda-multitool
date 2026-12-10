@@ -152,7 +152,8 @@ public sealed class WorldPanelRailSourceContractTests
         SourceContract.AssertOrderIgnoringWhitespace(code,
             "_worldPanelRail = new WorldPanelRailController(WorldPanelRail, WorldRightPanelColumn, WorldRightSplitter,",
             "WorldRightPanelContent, CollapseWorldPanelButton, WorldPanelTitle,",
-            "WorldSettingsHost, WorldInspectionHost, WorldExportHost, WorldPerformanceHost);",
+            "WorldSettingsHost, WorldInspectionHost, WorldExportHost, WorldPerformanceHost,",
+            "WorldMapBody, WorldMapViewportColumn, DocumentLayout);",
             "_worldPanelRail.Changed += WorldPanelRail_Changed;");
         SourceContract.AssertContainsIgnoringWhitespace("RetireSynchronous(() => _worldPanelRail?.Dispose())", code);
     }
