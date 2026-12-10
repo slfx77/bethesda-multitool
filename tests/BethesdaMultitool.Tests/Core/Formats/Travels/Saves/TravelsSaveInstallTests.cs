@@ -1,5 +1,9 @@
 using System.IO.Compression;
+using BethesdaMultitool.Core.Analysis;
+using BethesdaMultitool.Core.AssetBrowse;
 using BethesdaMultitool.Core.EsmView;
+using BethesdaMultitool.Core.FileFormat;
+using BethesdaMultitool.Core.Formats.Classic;
 using BethesdaMultitool.Core.Formats.SaveGame;
 using BethesdaMultitool.Core.Formats.Travels.Saves;
 using BethesdaMultitool.Core.Games;
@@ -16,6 +20,42 @@ namespace BethesdaMultitool.Tests.Core.Formats.Travels.Saves;
 public sealed class TravelsSaveInstallTests
 {
     private const string Manifest = "Manifest-Version: 1.0\r\nMIDlet-Name: Suite Label\r\nMIDlet-1: Hold, /icon.png, ESGame\r\n";
+
+    [Theory]
+    [InlineData(BethesdaGame.Stormhold, true)]
+    [InlineData(BethesdaGame.Stormhold, false)]
+    [InlineData(BethesdaGame.Dawnstar, true)]
+    [InlineData(BethesdaGame.Dawnstar, false)]
+    public async Task ExploreOpensAnIndexOrRecordFileAsOneSave(BethesdaGame game, bool selectIndex)
+    {
+        using var temp = new CliExeRunner.TempDirectory();
+        var records = game == BethesdaGame.Dawnstar ? TravelsSaveFixture.DawnstarRecords() : TravelsSaveFixture.StormholdRecords();
+        var metadata = TravelsSaveFixture.WriteFreeJ2me(temp.Path, "played", "es_gamestate1", 10, records);
+        var selected = selectIndex ? metadata : Path.ChangeExtension(metadata, ".1");
+        var token = TestContext.Current.CancellationToken;
+
+        var plan = ExploreSourcePlanner.Create(selected, token);
+        Assert.Equal(AnalysisFileType.ClassicGameData, plan.AnalysisType);
+        Assert.Equal(selected, plan.AnalysisPath);
+        Assert.Equal(temp.Path, plan.AssetPath);
+        using var result = await ClassicGameAnalyzer.LoadAsync(plan.AnalysisPath!, token);
+        Assert.Equal(game, result.Records.Game);
+        var row = Assert.Single(ClassicSaveSlotRecord.Find(result.Records.Game, result.RawResult.FilePath));
+        Assert.Equal(metadata, row.SavePath);
+        Assert.Null(row.InstallRoot);
+        Assert.NotEmpty(row.ReadRows(static label => label)!);
+    }
+
+    [Fact]
+    public void ExploreDoesNotTreatTheFirstRunMarkerAsASave()
+    {
+        using var temp = new CliExeRunner.TempDirectory();
+        var marker = TravelsSaveFixture.WriteFreeJ2me(temp.Path, "first", "elder_firsttime", 10,
+            new Dictionary<int, byte[]> { [1] = [1] });
+
+        Assert.Equal(AnalysisFileType.Unknown, FileTypeDetector.Detect(marker));
+        Assert.Null(ExploreSourcePlanner.Create(marker, TestContext.Current.CancellationToken).AnalysisPath);
+    }
 
     [Fact]
     public void AFolderInstallListsItsSuiteStoresByTheGamesOwnListing()

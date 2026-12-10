@@ -2,6 +2,7 @@ using BethesdaMultitool.Core.Analysis;
 using BethesdaMultitool.Core.FileFormat;
 using BethesdaMultitool.Core.Formats.Arena;
 using BethesdaMultitool.Core.Formats.DiscImage;
+using BethesdaMultitool.Core.Formats.SaveGame;
 using BethesdaMultitool.Core.Formats.Travels.Dawnstar;
 using BethesdaMultitool.Core.Games;
 using BethesdaMultitool.Core.Games.Sources;
@@ -61,6 +62,12 @@ internal static class ExploreSourcePlanner
         var type = FileTypeDetector.Detect(fullPath);
         if (type == AnalysisFileType.ClassicGameData)
         {
+            if (!isDirectory && ClassicTravelsSaveFields.TryDescribeFreeJ2meSaveFile(fullPath) is { } save)
+            {
+                return new ExploreSourcePlan(fullPath, Path.GetDirectoryName(save.PrimaryPath)!,
+                    ExploreAssetSourceKind.Folder, fullPath, type, []);
+            }
+
             if (!isDirectory && ClassicGameLocator.DetectRootForFile(fullPath) is { } install)
             {
                 // A selected Dawnstar lump has its own directory, including names also present loose in the install.
