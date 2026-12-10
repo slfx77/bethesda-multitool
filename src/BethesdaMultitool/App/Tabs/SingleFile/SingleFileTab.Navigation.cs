@@ -12,6 +12,7 @@ using BethesdaMultitool.Core.Ui;
 using BethesdaMultitool.Localization;
 using Microsoft.UI.Xaml;
 using Microsoft.UI.Xaml.Controls;
+using Slfx77.Multitool.Core.Layouts;
 using Slfx77.Multitool.Core.Workflows;
 
 namespace BethesdaMultitool;
@@ -48,7 +49,7 @@ internal sealed record DialogueNavLocation(
     Core.EsmView.Dialogue.DialogueTrail? Trail = null) : UnifiedNavLocation;
 
 /// <summary>A navigation history entry for the Layouts tab: the entry shown and its page, from zero.</summary>
-internal sealed record LayoutNavLocation(Core.Layouts.LayoutEntry Entry, int Page) : UnifiedNavLocation;
+internal sealed record LayoutNavLocation(LayoutEntry Entry, int Page) : UnifiedNavLocation;
 
 /// <summary>
 ///     A FormID-indexed record node plus its parent chain, captured while the index build walks the
@@ -378,7 +379,7 @@ public sealed partial class SingleFileTab
     private void ViewLayout_Click(object sender, RoutedEventArgs e)
     {
         if (_selectedBrowserNode is not { NodeType: "Record" } node ||
-            LayoutsPanel.Find(WorldRecordId(node)) is not { } entry)
+            FindRecordLayout(WorldRecordId(node)) is not { } entry)
         {
             return;
         }

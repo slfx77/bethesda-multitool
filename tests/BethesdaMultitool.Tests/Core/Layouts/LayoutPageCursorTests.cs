@@ -1,4 +1,4 @@
-using BethesdaMultitool.Core.Layouts;
+using Slfx77.Multitool.Core.Layouts;
 using Xunit;
 
 namespace BethesdaMultitool.Tests.Core.Layouts;
@@ -39,10 +39,10 @@ public sealed class LayoutPageCursorTests
         var first = LayoutPageCursor.At(0, 3);
 
         Assert.Null(first.Step(-1));
-        Assert.Equal(new LayoutPageCursor(1, 3), first.Step(1));
-        Assert.Equal(new LayoutPageCursor(2, 3), first.Step(1)?.Step(1));
+        Assert.Equal((1, 3), Coordinates(first.Step(1)));
+        Assert.Equal((2, 3), Coordinates(first.Step(1)?.Step(1)));
         Assert.Null(first.Step(1)?.Step(1)?.Step(1));
-        Assert.Equal(new LayoutPageCursor(1, 3), LayoutPageCursor.At(2, 3).Step(-1));
+        Assert.Equal((1, 3), Coordinates(LayoutPageCursor.At(2, 3).Step(-1)));
         Assert.Null(first.Step(int.MaxValue));
     }
 
@@ -58,7 +58,7 @@ public sealed class LayoutPageCursorTests
     [InlineData(5, 17, 5)]
     public void A_requested_page_lands_inside_the_document(int requested, int pageCount, int expected)
     {
-        Assert.Equal(new LayoutPageCursor(expected, pageCount), LayoutPageCursor.At(requested, pageCount));
+        Assert.Equal((expected, pageCount), Coordinates(LayoutPageCursor.At(requested, pageCount)));
     }
 
     /// <summary>
@@ -77,11 +77,14 @@ public sealed class LayoutPageCursorTests
         Assert.False(single.CanGoNext);
         Assert.Null(single.Step(1));
         Assert.Null(single.Step(-1));
-        Assert.Equal(new LayoutPageCursor(0, 0), empty);
+        Assert.Equal((0, 0), Coordinates(empty));
         Assert.False(empty.CanGoPrevious);
         Assert.False(empty.CanGoNext);
         Assert.Null(empty.Step(1));
         Assert.Null(empty.Step(-1));
-        Assert.Equal(new LayoutPageCursor(0, 0), LayoutPageCursor.At(2, -4));
+        Assert.Equal((0, 0), Coordinates(LayoutPageCursor.At(2, -4)));
     }
+
+    private static (int Page, int Count) Coordinates(LayoutPageCursor? cursor) =>
+        (cursor!.Value.Page, cursor.Value.PageCount);
 }

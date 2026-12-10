@@ -679,7 +679,7 @@ public sealed partial class SingleFileTab
         ResetCoverageTab();
         // The Layouts tab lists nothing until the next records are adopted (RefreshLayouts); it keeps Explore's
         // browse source, which this reset does not replace.
-        LayoutsPanel.SetRecords(null);
+        SetLayoutRecords(null);
         ResetNavigation();
     }
 
@@ -815,7 +815,7 @@ public sealed partial class SingleFileTab
 
             // Show "View in Layouts" for a record the Layouts tab can draw (a Daggerfall book, DBOK): the record
             // keeps its fields here and its pages are drawn there.
-            ViewLayoutButton.Visibility = LayoutsPanel.Find(WorldRecordId(browserNode)) is not null
+            ViewLayoutButton.Visibility = FindRecordLayout(WorldRecordId(browserNode)) is not null
                 ? Visibility.Visible
                 : Visibility.Collapsed;
         }

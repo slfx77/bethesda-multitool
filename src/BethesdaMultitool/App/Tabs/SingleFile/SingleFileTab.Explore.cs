@@ -5,6 +5,7 @@ using BethesdaMultitool.Core.EsmView.Dialogue;
 using BethesdaMultitool.Core.Formats.Esm.Models;
 using BethesdaMultitool.Core.Formats.Esm.Presentation;
 using BethesdaMultitool.Core.Formats.Esm.Script.Conditions;
+using BethesdaMultitool.Core.Layouts;
 using BethesdaMultitool.Core.Localization;
 using BethesdaMultitool.Core.Ui;
 using BethesdaMultitool.Localization;
@@ -12,6 +13,7 @@ using Microsoft.UI.Xaml;
 using Microsoft.UI.Xaml.Controls;
 using Microsoft.UI.Xaml.Media;
 using Slfx77.Multitool.Core.Browsing;
+using Slfx77.Multitool.Core.Layouts;
 using Slfx77.Multitool.Core.Localization;
 
 namespace BethesdaMultitool;
@@ -20,6 +22,10 @@ namespace BethesdaMultitool;
 public sealed partial class SingleFileTab
 {
     private Core.Vfs.InstallerPluginSource? _mountedPlugin;
+    private BrowserSnapshot? _layoutSource;
+    private RecordCollection? _layoutRecords;
+    private (LayoutEntry Entry, int Page)? _layoutBeforeSourceChange;
+    private LayoutCatalog _layoutsCatalog = LayoutCatalog.Empty;
     private bool _exploreHost;
     private bool _recoveryHost;
     private bool _exploreMaps;
@@ -100,7 +106,9 @@ public sealed partial class SingleFileTab
     /// </summary>
     internal async Task ClearExploreMediaAsync()
     {
-        LayoutsPanel.SetSource(null);
+        _layoutBeforeSourceChange ??= LayoutsPanel.Current;
+        _layoutSource = null;
+        LayoutsPanel.SetSource(null, null);
         RecordAssets?.SetSource(null);
         if (RecordAssets is not null) await RecordAssets.StopAudioAsync();
         await DialogueAudioPanel.ClearAsync();
@@ -377,15 +385,44 @@ public sealed partial class SingleFileTab
         SubTabView.LayoutUpdated -= ExploreSubTabView_LayoutUpdated;
     }
 
-    /// <summary>
-    ///     Shares Explore's source with the DMUS record's Play (MusicRecordControl), which reads the song from it and
-    ///     never owns it, and with the Layouts tab (LayoutsView), which reads its pages from it and never owns it.
-    /// </summary>
+    /// <summary>Shares Explore's browse source with music records and the Shared Layouts pane.</summary>
     internal void AttachMusicRecordSource(BrowserSnapshot snapshot)
     {
         MusicRecordPanel.SetSource(snapshot);
-        LayoutsPanel.SetSource(snapshot);
+        _layoutSource = snapshot;
+        LayoutsPanel.SetSource(snapshot, _layoutsCatalog);
+        if (_layoutBeforeSourceChange is { } previous)
+        {
+            _layoutBeforeSourceChange = null;
+            LayoutsPanel.Show(previous.Entry, previous.Page);
+        }
     }
+
+    private void RefreshLayouts()
+    {
+        var offered = _layoutsCatalog.Entries.Count > 0;
+        SetLayoutRecords(_session.EffectiveRecords);
+        if ((_layoutsCatalog.Entries.Count > 0) != offered)
+        {
+            ConfigureSubTabsForFileType(_session.FileType);
+        }
+    }
+
+    private void SetLayoutRecords(RecordCollection? records)
+    {
+        if (ReferenceEquals(records, _layoutRecords))
+        {
+            return;
+        }
+
+        _layoutsCatalog = DaggerfallBookLayouts.CreateCatalog(records);
+        _layoutRecords = records;
+        _layoutBeforeSourceChange = null;
+        LayoutsPanel.SetSource(_layoutSource, _layoutsCatalog);
+    }
+
+    private LayoutEntry? FindRecordLayout(uint formId) =>
+        _layoutsCatalog.FindForRecord(DaggerfallBookLayouts.RecordKey(formId));
 
     /// <summary>Quiesces derived work before clearing the previous Explore document.</summary>
     internal async Task ClearExploreSourceAsync(bool preserveLoadOrder = false)

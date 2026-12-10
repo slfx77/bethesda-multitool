@@ -1,84 +1,81 @@
+using System.Globalization;
 using BethesdaMultitool.Core.AssetBrowse;
 using BethesdaMultitool.Core.Formats.Daggerfall;
 using BethesdaMultitool.Core.Formats.Esm.Models;
 using BethesdaMultitool.Core.Games;
-using BethesdaMultitool.Core.Vfs;
+using Slfx77.Multitool.Core.Assets;
+using Slfx77.Multitool.Core.Layouts;
 
 namespace BethesdaMultitool.Core.Layouts;
 
-/// <summary>
-///     Daggerfall's books for the Layouts tab: one entry per book record (DBOK) of a Daggerfall source, each page
-///     drawn as the game draws it (320 by 200: page art, palette, fonts) by <see cref="DaggerfallBookPreviewSource" />,
-///     the drawing the Records view of a book used until the tab took it over.
-/// </summary>
+/// <summary>Lists Daggerfall book records and opens their original pages from the leased browse source.</summary>
 internal sealed class DaggerfallBookLayouts : ILayoutProvider
 {
-    /// <summary>The kind every book entry carries.</summary>
-    internal const string BookKind = "daggerfall-book";
+    private const string BookKind = "daggerfall-book";
+    private readonly Dictionary<string, string> _bookFiles = new(StringComparer.Ordinal);
 
-    /// <inheritdoc />
-    public string Kind => BookKind;
-
-    /// <inheritdoc />
-    /// <remarks>
-    ///     A record is a book when <see cref="DaggerfallBookPreviewSource.NameOf" /> names its BOK file. Another
-    ///     game's records are never asked: a record typed DBOK there is no Daggerfall book.
-    /// </remarks>
-    public IReadOnlyList<LayoutEntry> List(RecordCollection records)
+    internal DaggerfallBookLayouts(RecordCollection records)
     {
-        ArgumentNullException.ThrowIfNull(records);
-        if (records.Game != BethesdaGame.Daggerfall)
-        {
-            return [];
-        }
-
         var entries = new List<LayoutEntry>();
-        foreach (var record in records.GenericRecords)
+        if (records.Game == BethesdaGame.Daggerfall)
         {
-            if (DaggerfallBookPreviewSource.NameOf(record) is null)
+            foreach (var record in records.GenericRecords)
             {
-                continue;
+                if (DaggerfallBookPreviewSource.NameOf(record) is not { } fileName)
+                {
+                    continue;
+                }
+
+                var id = RecordKey(record.FormId);
+                if (!_bookFiles.TryAdd(id, fileName))
+                {
+                    continue;
+                }
+
+                var name = record.FullName?.Trim();
+                var editorId = string.IsNullOrWhiteSpace(record.EditorId) ? null : record.EditorId.Trim();
+                var hasTitle = !string.IsNullOrEmpty(name);
+                entries.Add(new LayoutEntry(BookKind, id, hasTitle ? name! : editorId ?? string.Empty,
+                    hasTitle ? editorId : null, id));
             }
-
-            var named = !string.IsNullOrWhiteSpace(record.FullName);
-            var editorId = string.IsNullOrWhiteSpace(record.EditorId) ? null : record.EditorId.Trim();
-            var title = named ? record.FullName!.Trim() : editorId ?? string.Empty;
-            entries.Add(new LayoutEntry(BookKind, record.FormId, title, named ? editorId : null));
         }
 
-        return entries;
+        Entries = entries;
     }
 
-    /// <inheritdoc />
-    public ILayoutDocument Open(LayoutEntry entry, RecordCollection records, IGameFileSystem files,
-        CancellationToken token)
+    internal static LayoutCatalog CreateCatalog(RecordCollection? records) =>
+        records?.Game == BethesdaGame.Daggerfall ? new LayoutCatalog([new DaggerfallBookLayouts(records)]) : LayoutCatalog.Empty;
+
+    internal static string RecordKey(uint formId) => formId.ToString("X8", CultureInfo.InvariantCulture);
+
+    public string Kind => BookKind;
+    public IReadOnlyList<LayoutEntry> Entries { get; }
+
+    public ILayoutDocument Open(LayoutEntry entry, IAssetSource source, CancellationToken cancellationToken)
     {
-        ArgumentNullException.ThrowIfNull(entry);
-        ArgumentNullException.ThrowIfNull(records);
-        ArgumentNullException.ThrowIfNull(files);
-        var record = records.GenericRecords.FirstOrDefault(candidate => candidate.FormId == entry.FormId);
-        var name = records.Game == BethesdaGame.Daggerfall ? DaggerfallBookPreviewSource.NameOf(record) : null;
-        if (name is null)
+        if (source is not BethesdaBrowseSource browseSource)
         {
-            throw new ArgumentException("The entry is not a book of these records.", nameof(entry));
+            throw new ArgumentException("Daggerfall layouts require a Bethesda browse source.", nameof(source));
         }
 
-        return new BookDocument(DaggerfallBookPreviewSource.Read(files, name, token));
+        if (entry.Kind != BookKind || !_bookFiles.TryGetValue(entry.Id, out var fileName))
+        {
+            throw new ArgumentException("The entry does not identify a book listed by this source.", nameof(entry));
+        }
+
+        return new BookDocument(DaggerfallBookPreviewSource.Read(browseSource.Session.FileSystem, fileName, cancellationToken));
     }
 
-    /// <summary>One book's pages, drawn by the reader the Records view used.</summary>
     private sealed class BookDocument(DaggerfallBookPreviewSource book) : ILayoutDocument
     {
-        /// <inheritdoc />
         public int PageCount => book.PageCount;
-
-        /// <inheritdoc />
         public int Width => DaggerfallBookPageRenderer.Width;
-
-        /// <inheritdoc />
         public int Height => DaggerfallBookPageRenderer.Height;
 
-        /// <inheritdoc />
-        public byte[] Draw(int pageIndex) => book.Draw(pageIndex);
+        public byte[] Draw(int pageIndex, CancellationToken cancellationToken)
+        {
+            cancellationToken.ThrowIfCancellationRequested();
+            return book.Draw(pageIndex);
+        }
     }
 }
