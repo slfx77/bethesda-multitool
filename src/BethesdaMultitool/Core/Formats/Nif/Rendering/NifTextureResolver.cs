@@ -26,6 +26,8 @@ internal sealed class NifTextureResolver : IDisposable
         new(StringComparer.OrdinalIgnoreCase);
 
     private readonly object _selectedMaterialGate = new();
+    private readonly ReaderWriterLockSlim _selectedMaterialAdmission = new();
+    private readonly Dictionary<string, MaterialReaders> _selectedMaterialReaders = new(StringComparer.OrdinalIgnoreCase);
     private readonly LruCache<string, MaterialEntry> _selectedMaterials = new(
         "NifSelectedMaterials", ResourceCategory.CpuCache, maxEntries: 4096, comparer: StringComparer.OrdinalIgnoreCase);
     private bool _selectedMaterialsDisposed;
@@ -96,15 +98,21 @@ internal sealed class NifTextureResolver : IDisposable
     {
         _cache.Dispose();
         _generatedInputs.Clear();
-        lock (_selectedMaterialGate)
+        _selectedMaterialAdmission.EnterWriteLock();
+        try
         {
             _selectedMaterialsDisposed = true;
-            _selectedMaterials.Dispose();
+            lock (_selectedMaterialGate)
+            {
+                _selectedMaterials.Dispose();
+            }
+
             foreach (var source in _sources)
             {
                 source.Dispose();
             }
         }
+        finally { _selectedMaterialAdmission.ExitWriteLock(); }
     }
 
     /// <summary>Resolves the diffuse texture path from a shape's shader property blocks.</summary>
@@ -347,30 +355,89 @@ internal sealed class NifTextureResolver : IDisposable
         if (AssetSelection is { } selection)
         {
             var path = NifTexturePathUtility.Normalize(materialPath);
-            // Serialize first reads and replacement with disposal; LruCache deliberately has no internal lock.
-            lock (_selectedMaterialGate)
-            {
-                ObjectDisposedException.ThrowIf(_selectedMaterialsDisposed, this);
-                var identity = AssetCacheIdentity.Qualify(selection, path, path, freshness: AssetProbeFreshness.Current);
-                if (_selectedMaterials.TryGet(path, out var cached) && cached.Identity == identity)
-                {
-                    selection.ObserveCached(cached.Receipts);
-                    return cached.Material;
-                }
-                _selectedMaterials.Remove(path);
-                using var reads = selection.CaptureReads();
-                var material = MaterialTexturePathResolver.ResolveMaterial(path, _sources);
-                var receipts = reads.Receipts;
-                if (material is not null && receipts.Count > 0 && receipts.All(selection.IsCurrent) &&
-                    identity == AssetCacheIdentity.Qualify(selection, path, path, receipts, AssetProbeFreshness.Current))
-                    _selectedMaterials.Set(path, new MaterialEntry(identity, material, receipts));
-                return material;
-            }
+            return ReadSelectedMaterial(path, selection);
         }
+
         return _materialCache.GetOrAdd(
             materialPath,
             static (path, sources) => MaterialTexturePathResolver.ResolveMaterial(path, sources),
             _sources);
+    }
+
+    private BgsmMaterial? ReadSelectedMaterial(string path, AssetSelectionSession selection)
+    {
+        // The source lifetime admits independent reads. Each path keeps its own gate until its last reader leaves.
+        _selectedMaterialAdmission.EnterReadLock();
+        try
+        {
+            ObjectDisposedException.ThrowIf(_selectedMaterialsDisposed, this);
+            MaterialReaders readers;
+            lock (_selectedMaterialGate)
+            {
+                if (!_selectedMaterialReaders.TryGetValue(path, out readers!))
+                {
+                    readers = new MaterialReaders();
+                    _selectedMaterialReaders.Add(path, readers);
+                }
+
+                readers.Count++;
+            }
+
+            try
+            {
+                lock (readers)
+                {
+                    return ResolveSelectedMaterial(path, selection);
+                }
+            }
+            finally
+            {
+                lock (_selectedMaterialGate)
+                {
+                    if (--readers.Count == 0) _selectedMaterialReaders.Remove(path);
+                }
+            }
+        }
+        finally { _selectedMaterialAdmission.ExitReadLock(); }
+    }
+
+    private BgsmMaterial? ResolveSelectedMaterial(string path, AssetSelectionSession selection)
+    {
+        var identity = AssetCacheIdentity.Qualify(selection, path, path, freshness: AssetProbeFreshness.Current);
+        MaterialEntry? cached;
+        lock (_selectedMaterialGate)
+        {
+            if (!_selectedMaterials.TryGet(path, out cached) || cached.Identity != identity)
+            {
+                _selectedMaterials.Remove(path);
+                cached = null;
+            }
+        }
+
+        if (cached is not null)
+        {
+            selection.ObserveCached(cached.Receipts);
+            return cached.Material;
+        }
+
+        using var reads = selection.CaptureReads();
+        var material = MaterialTexturePathResolver.ResolveMaterial(path, _sources);
+        var receipts = reads.Receipts;
+        if (material is not null && receipts.Count > 0 && receipts.All(selection.IsCurrent) &&
+            identity == AssetCacheIdentity.Qualify(selection, path, path, receipts, AssetProbeFreshness.Current))
+        {
+            lock (_selectedMaterialGate)
+            {
+                _selectedMaterials.Set(path, new MaterialEntry(identity, material, receipts));
+            }
+        }
+
+        return material;
+    }
+
+    private sealed class MaterialReaders
+    {
+        internal int Count { get; set; }
     }
 
     // Material-only receipts must not replace _dependencies: a texture requested by .bgsm also depends on its DDS.
