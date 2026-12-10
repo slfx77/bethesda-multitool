@@ -5,7 +5,7 @@ using System.Text;
 namespace BethesdaMultitool.Tests.Core.Formats.Travels.Saves;
 
 /// <summary>
-///     Writes a synthetic Stormhold save store from the written specification's widths (BIG-endian, Java data
+///     Writes synthetic Travels save stores from the written specification's widths (big-endian Java data
 ///     streams), with distinct values in every field so that a shifted read cannot land on the expected one.
 /// </summary>
 internal static class TravelsSaveFixture
@@ -115,6 +115,41 @@ internal static class TravelsSaveFixture
         WriteInt16(bytes, 250); // person 4's number (Beneca; people count from 0)
         WriteInt16(bytes, 75); // person 5's number (Helga)
         bytes.Add(1); // person 5's notice (Helga)
+        return [.. bytes];
+    }
+
+    public static Dictionary<int, byte[]> DawnstarRecords(byte[]? last = null)
+    {
+        var endOfName = 2 + Encoding.UTF8.GetByteCount(Name);
+        var shared = StormholdCharacter();
+        var character = new List<byte>(shared[..(endOfName + 286)]);
+        WriteInt16(character, 4); // Eustacia's rumor stage
+        character.AddRange(shared[(endOfName + 290)..(endOfName + 333)]); // ailments through target
+        WriteInt16(character, 123); // Sanctuary armor bonus
+        character.AddRange([1, 0, 1, 0x38]); // runes, ward and packed traitor byte
+        character.AddRange([0x80, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 1]);
+        return StormholdRecords([.. character], last ?? DawnstarTown());
+    }
+
+    public static byte[] DawnstarTown()
+    {
+        var bytes = new List<byte>();
+        WriteInt16(bytes, 123);
+        WriteInt16(bytes, 456);
+        bytes.AddRange([1, 0, 1, 0, 1, 0, 1, 0, 1]); // greeting flags
+        for (var index = 0; index < 4; index++)
+        {
+            WriteInt16(bytes, index + 1); // attempts
+        }
+
+        for (var index = 0; index < 4; index++)
+        {
+            WriteInt16(bytes, 7 + 2 * index); // points
+        }
+
+        bytes.AddRange([1, 0, 1, 0]); // Befriend used
+        bytes.AddRange([0, 1, 2, 0]); // Threaten result
+        bytes.Add(1); // death response pending
         return [.. bytes];
     }
 

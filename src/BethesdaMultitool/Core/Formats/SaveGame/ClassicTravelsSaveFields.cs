@@ -7,7 +7,7 @@ using BethesdaMultitool.Core.Games;
 namespace BethesdaMultitool.Core.Formats.SaveGame;
 
 /// <summary>
-///     Read-only field lists for the J2ME Travels games' saves (Stormhold; Dawnstar follows), MIDP record stores as an
+///     Read-only field lists for Stormhold and Dawnstar saves, MIDP record stores as an
 ///     emulator keeps them (<see cref="J2meRecordStoreFiles" />). Names come from the game's own tables when its
 ///     install is known (<see cref="TravelsSaveNames" />); otherwise every number shows as stored.
 /// </summary>
@@ -36,6 +36,10 @@ internal static class ClassicTravelsSaveFields
         "Axe", "Alteration", "Blunt Weapon", "Conjuration", "Destruction", "Heavy Armor", "Illusion", "Light Armor",
         "Long Blade", "Perception", "Restoration", "Security", "Short Blade", "Speechcraft"
     ];
+
+    private static readonly TravelsPersonSpec[] DawnstarPeople =
+        TravelsObjectRules.Dawnstar.HubPeople.Concat(TravelsObjectRules.Dawnstar.Champions).OrderBy(person => person.Row)
+            .ToArray();
 
     /// <summary>
     ///     The save stores of the FreeJ2ME-Plus folder beside the install, filtered by the game's own listing
@@ -95,10 +99,24 @@ internal static class ClassicTravelsSaveFields
         var fields = new List<ClassicSaveField>();
         AddSave(fields, save);
         AddCharacter(fields, save.Game, save.Character, names);
-        AddPlace(fields, save.Character, names);
-        AddInventory(fields, save.Character, names);
+        AddPlace(fields, save.Game, save.Character, names);
+        AddInventory(fields, save.Game, save.Character, names);
         AddObjects(fields, save, names);
-        AddCamp(fields, save.Camp);
+        if (save.Camp is { } camp)
+        {
+            AddCamp(fields, camp);
+        }
+
+        if (save.Town is { } town)
+        {
+            if (save.Character.Dawnstar is { } progress)
+            {
+                AddDawnstarClues(fields, progress);
+            }
+
+            AddTown(fields, town);
+        }
+
         AddOther(fields, save);
         return fields;
     }
@@ -149,6 +167,13 @@ internal static class ClassicTravelsSaveFields
         fields.Add(new("Character", "Corruption", Number(stats[8])));
         fields.Add(new("Character", "Corruption progress", Number(stats[9])));
         fields.Add(new("Character", "Gift points", Number(character.GiftPoints)));
+        if (character.Dawnstar is { } progress)
+        {
+            fields.Add(new("Character", "Gold", Number(progress.Gold)));
+            fields.Add(new("Character", "Eligible attributes", EligibleAttributes(progress.EligibleAttributes)));
+            fields.Add(new("Character", "Sanctuary armor bonus", Number(progress.SanctuaryArmorBonus)));
+        }
+
         fields.Add(new("Character", "Ailments", Ailments(game, character)));
         fields.Add(new("Character", "Magicka multiplier", Number(character.MagickaMultiplier)));
         if (character.TargetSerial != 0)
@@ -183,6 +208,50 @@ internal static class ClassicTravelsSaveFields
         fields.Add(new("Spells", "Known spells", known.Count == 0 ? "none" : string.Join(", ", known)));
         fields.Add(new("Spells", "Readied spell",
             character.ReadiedSpell == 0 ? "none" : Named(names.Spells, character.ReadiedSpell)));
+        if (game == BethesdaGame.Dawnstar)
+        {
+            for (var index = 0; index < character.SpellBytes.Length; index++)
+            {
+                var state = character.SpellBytes[index];
+                if (state != 0)
+                {
+                    var description = state switch
+                    {
+                        > 0 => $"time left {Number(state)}",
+                        -1 => "strike active",
+                        -2 when character.TargetSerial != 0 => "active on target",
+                        -4 when index == 23 => "Camp Magicka set",
+                        _ => $"stored state {Number(state)}"
+                    };
+                    fields.Add(new("Spells", Named(names.Spells, index + 1), description, IsSourceName: true));
+                }
+            }
+        }
+
+        if (character.Dawnstar is { } dawnstar)
+        {
+            fields.Add(new("Spells", "Blizzard Rune", YesNo(dawnstar.BlizzardRune)));
+            fields.Add(new("Spells", "Guardian Rune", YesNo(dawnstar.GuardianRune)));
+            fields.Add(new("Spells", "Camp Ward", YesNo(dawnstar.CampWard)));
+        }
+    }
+
+    private static string EligibleAttributes(byte flags)
+    {
+        var names = Attributes.Where((_, index) => (flags & (1 << index)) != 0);
+        var joined = string.Join(", ", names);
+        return joined.Length == 0 ? "none" : joined;
+    }
+
+    private static void AddDawnstarClues(List<ClassicSaveField> fields, DawnstarSaveProgress progress)
+    {
+        fields.Add(new("Clues", "Eustacia's rumor stage", Number(progress.RumorStage)));
+        fields.Add(new("Clues", "Traitor state", $"0x{progress.TraitorState:X2}"));
+        fields.Add(new("Clues", "Traitor", DawnstarPeople[DawnstarSaveTown.FirstChampion + progress.TraitorIndex].Name));
+        fields.Add(new("Clues", "Traitor answers", Number(progress.TraitorAnswerCount)));
+        fields.Add(new("Clues", "Ambushes over", YesNo(progress.AmbushesOver)));
+        fields.Add(new("Clues", "Gehenoth roaming", YesNo(progress.GehenothRoaming)));
+        fields.Add(new("Clues", "Clue flags", Convert.ToHexString(progress.ClueFlags.AsSpan())));
     }
 
     /// <summary>The set ailments by the game's names, each timed one with its time left.</summary>
@@ -207,9 +276,15 @@ internal static class ClassicTravelsSaveFields
         return set.Count == 0 ? "none" : string.Join("; ", set);
     }
 
-    private static void AddPlace(List<ClassicSaveField> fields, TravelsSaveCharacter character, TravelsSaveNames names)
+    private static void AddPlace(
+        List<ClassicSaveField> fields, BethesdaGame game, TravelsSaveCharacter character, TravelsSaveNames names)
     {
         fields.Add(new("Place", "Map", MapName(names, character.Place.Map)));
+        if (game == BethesdaGame.Dawnstar && character.Place.Map is >= 1 and <= 37)
+        {
+            fields.Add(new("Place", "Map level", Number(TravelsObjectRules.Level(character.Place.Map))));
+        }
+
         fields.Add(new("Place", "Cell", Cell(character.Place.X, character.Place.Y)));
         fields.Add(new("Place", "Facing", Facing(character.Place.Facing)));
         if (character.Remembered.Map > 0)
@@ -220,14 +295,15 @@ internal static class ClassicTravelsSaveFields
         }
     }
 
-    private static void AddInventory(List<ClassicSaveField> fields, TravelsSaveCharacter character, TravelsSaveNames names)
+    private static void AddInventory(
+        List<ClassicSaveField> fields, BethesdaGame game, TravelsSaveCharacter character, TravelsSaveNames names)
     {
         for (var slot = 0; slot < TravelsSaveCharacter.InventorySlots; slot++)
         {
             var item = character.InventoryItems[slot];
             var value = character.InventoryValues[slot];
             var inCount = slot < character.InventoryCount;
-            if (!inCount && item == 0 && value == 0)
+            if (!inCount && (game == BethesdaGame.Dawnstar || (item == 0 && value == 0)))
             {
                 continue;
             }
@@ -236,11 +312,17 @@ internal static class ClassicTravelsSaveFields
             var number = Math.Abs((int)item);
             var text = ItemName(names, number) + (item < 0 ? ", equipped" : string.Empty) +
                        ItemValue(names, number, (byte)(value & 0xFF));
+            if (game == BethesdaGame.Dawnstar && (uint)value >> 16 != 0)
+            {
+                text += $", serial {Number((uint)value >> 16)}";
+            }
+
             fields.Add(new("Inventory", Number(slot + 1), inCount ? text : text + " (past the stored count)",
                 IsSourceName: true));
         }
 
-        for (var slot = 0; slot < TravelsSaveCharacter.EquipmentSlots; slot++)
+        var slots = game == BethesdaGame.Dawnstar ? 6 : TravelsSaveCharacter.EquipmentSlots;
+        for (var slot = 0; slot < slots; slot++)
         {
             var item = character.Equipment[slot];
             if (item != 0)
@@ -288,6 +370,7 @@ internal static class ClassicTravelsSaveFields
                 var how = bag.Flags switch
                 {
                     3 => ", dropped by the player",
+                    1 when save.Game == BethesdaGame.Dawnstar => ", left after opening a chest or defeating a monster",
                     1 => ", left by a chest opened with a full inventory",
                     _ => $", flags 0x{bag.Flags:X2}"
                 };
@@ -309,10 +392,32 @@ internal static class ClassicTravelsSaveFields
         fields.Add(new("Camp", "Warden in the camp", camp.WardenInCamp ? "yes" : "no"));
     }
 
-    private static void AddOther(List<ClassicSaveField> fields, TravelsSaveGame save)
+    private static void AddTown(List<ClassicSaveField> fields, DawnstarSaveTown town)
     {
-        var camp = save.Camp;
-        var character = save.Character;
+        for (var person = 0; person < town.FirstGreetingPending.Length; person++)
+        {
+            var greeting = town.FirstGreetingPending[person] ? "first greeting pending" : "first greeting given";
+            var name = DawnstarPeople[person].Name;
+            fields.Add(new("Town", name, greeting, IsSourceName: true));
+            if (person < DawnstarSaveTown.FirstChampion)
+            {
+                continue;
+            }
+
+            var champion = town.Champions[person - DawnstarSaveTown.FirstChampion];
+            var threat = champion.ThreatenResult switch { 0 => "none", 1 => "succeeded", 2 => "failed", _ => Number(champion.ThreatenResult) };
+            fields.Add(new("Champions", name,
+                $"Attempts {Number(champion.Attempts)}, points {Number(champion.Points)}, " +
+                $"Befriend used {YesNo(champion.BefriendUsed)}, Threaten {threat}", IsSourceName: true));
+        }
+
+        fields.Add(new("Town", "Death response pending", YesNo(town.DeathResponsePending)));
+        fields.Add(new(OtherSection, "Item serial counter", Number(town.ItemSerialCounter)));
+        fields.Add(new(OtherSection, "Monster serial counter", Number(town.MonsterSerialCounter)));
+    }
+
+    private static void AddStormholdOther(List<ClassicSaveField> fields, TravelsSaveCharacter character, TravelsSaveCamp camp)
+    {
         fields.Add(new(OtherSection, "Item serial counter", Number(camp.ItemSerialCounter)));
         fields.Add(new(OtherSection, "Monster serial counter", Number(camp.MonsterSerialCounter)));
         fields.Add(new(OtherSection, "Warden visits announced", Number(character.WardenVisitsAnnounced)));
@@ -325,6 +430,15 @@ internal static class ClassicTravelsSaveFields
         fields.Add(new(OtherSection, $"{CampPerson(4)}, number in text", Number(camp.Person4Number), IsSourceName: true));
         fields.Add(new(OtherSection, $"{CampPerson(5)}, number in text", Number(camp.Person5Number), IsSourceName: true));
         fields.Add(new(OtherSection, $"{CampPerson(5)}, notice", camp.Person5Notice ? "yes" : "no", IsSourceName: true));
+    }
+
+    private static void AddOther(List<ClassicSaveField> fields, TravelsSaveGame save)
+    {
+        var character = save.Character;
+        if (save.Camp is { } camp)
+        {
+            AddStormholdOther(fields, character, camp);
+        }
 
         // A timer whose ailment is no longer set is still stored; the set ones show under Ailments.
         for (var i = 0; i < TravelsSaveCharacter.TimedAilments.Length; i++)
@@ -344,18 +458,21 @@ internal static class ClassicTravelsSaveFields
                 Number(value.Value), IsSourceName: true));
         }
 
-        foreach (var value in camp.Open)
+        if (save.Camp is { } stormhold)
         {
-            fields.Add(new(OtherSection, $"Record {Number(value.Record)}, byte {Number(value.Offset)}", Number(value.Value),
-                IsSourceName: true));
-        }
-
-        for (var spell = 0; spell < character.SpellBytes.Length; spell++)
-        {
-            if (character.SpellBytes[spell] != 0)
+            foreach (var value in stormhold.Open)
             {
-                fields.Add(new(OtherSection, $"Spell {Number(spell + 1)} byte", Number(character.SpellBytes[spell]),
+                fields.Add(new(OtherSection, $"Record {Number(value.Record)}, byte {Number(value.Offset)}", Number(value.Value),
                     IsSourceName: true));
+            }
+
+            for (var spell = 0; spell < character.SpellBytes.Length; spell++)
+            {
+                if (character.SpellBytes[spell] != 0)
+                {
+                    fields.Add(new(OtherSection, $"Spell {Number(spell + 1)} byte", Number(character.SpellBytes[spell]),
+                        IsSourceName: true));
+                }
             }
         }
 
@@ -425,6 +542,8 @@ internal static class ClassicTravelsSaveFields
     private static string Cell(sbyte x, sbyte y) => $"{Number(x)}, {Number(y)}";
 
     private static string Pair(short value, short maximum) => $"{Number(value)} / {Number(maximum)}";
+
+    private static string YesNo(bool value) => value ? "yes" : "no";
 
     private static string Number<T>(T value) where T : IFormattable => value.ToString(null, CultureInfo.InvariantCulture);
 }

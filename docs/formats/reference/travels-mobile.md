@@ -944,13 +944,14 @@ workflow. No file holds a map: the entry's bytes are its generated cells (`bmt.t
   (Measured by the opt-in TravelsRecordSourceRetailTests.TheLargestWeaponAndArmorPowerByteIsMeasured on both builds: 51
   such items each, the largest stored byte 51), so no weapon or armor value shows negative.
 
-## Stormhold saved games
+## Stormhold and Dawnstar saved games
 
-Stormhold writes each save as one MIDP record store with 111 big-endian records.
+Stormhold and Dawnstar write each save as one MIDP record store with 111 big-endian records.
 Record 1 contains the character, inventory, spells and location. Records 2 through
 37 contain the monster tables for maps 2 through 37, records 38 through 73
 contain the chest tables, records 74 through 110 contain the dropped-item lists
-for maps 1 through 37, and record 111 contains the camp state. The character name
+for maps 1 through 37. Record 111 holds the Stormhold camp or Dawnstar town state.
+The character name
 uses Java's length-prefixed modified UTF-8. Its encoded length determines the
 offsets of the fields that follow. The dungeon layouts are generated again on
 load. The save stores the objects and their state.
@@ -965,16 +966,22 @@ tables supply readable item, monster and location names. When the reader finds
 the JAR alongside the emulator's save tree, it uses those tables automatically.
 Without the game tables, it shows the stored IDs.
 
-In Explore, open the Stormhold JAR or install folder and go to **Data > Records >
+In Explore, open the game's JAR or install folder and go to **Data > Records >
 Game Data > Saved games**. The browser looks under `save/rms/<suite>/` next to the
 JAR or inside the install folder. FreeJ2ME-Plus names the suite after the first
 entry in `MIDlet-1` from the manifest.
 
-The reader requires all 111 records for a complete save. It recognizes Dawnstar
-from its shorter last record and reports that its save fields are unsupported.
-In the FreeJ2ME-Plus 1.52 runs used to obtain the Stormhold sample, the game's
-cleanup deleted each freshly written store. The decoder was checked with a copy
-of a store taken before that cleanup.
+The reader requires all 111 records for a complete save. Dawnstar writes a
+38-byte last record with the serial counters, nine greeting flags, four
+champions' state and a pending death response. Its character record adds clue
+flags and a packed traitor byte. The reader displays the byte and applies the
+same bit extraction as the game's loader. Stormhold writes a 57-byte last record
+with its camp people and Warden state. Dawnstar's first-run marker is excluded
+from the save listing.
+
+In the FreeJ2ME-Plus 1.52 runs used to obtain the save samples, each game's
+cleanup deleted its freshly written store. The samples were copied before that
+cleanup.
 
 ## Oblivion mobile: classic map info and classic map export
 
