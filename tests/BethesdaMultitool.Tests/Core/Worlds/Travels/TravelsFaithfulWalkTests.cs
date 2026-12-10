@@ -169,11 +169,15 @@ public sealed class TravelsFaithfulWalkTests
         var walk = new TravelsFaithfulWalk(BethesdaGame.Stormhold, install.Root, 0);
         Assert.Equal<TravelsWalkState?>(S(1, 9, 10, 1), walk.Begin(1, null, -Vector3.UnitZ, true, Token).State);
 
-        Repeat(walk, TravelsWalkAction.Forward, 10);
+        var before = Repeat(walk, TravelsWalkAction.Forward, 10);
         var crossing = walk.Step(TravelsWalkAction.Forward, 1, Token);
         Assert.Equal<TravelsWalkState?>(S(2, 17, 34, 1), crossing.State);
         Assert.NotNull(crossing.Pose);
         Assert.Equal(1127f, crossing.Pose.Position.Z);
+        Assert.Equal(2, crossing.MapToOpen(1, before.State));
+        Assert.Null(crossing.MapToOpen(2, before.State));
+        Assert.Null((crossing with { Step = null }).MapToOpen(1, before.State));
+        Assert.Equal(2, (crossing with { Step = null, Pose = null }).MapToOpen(1, before.State));
 
         Repeat(walk, TravelsWalkAction.Forward, 4);
         Repeat(walk, TravelsWalkAction.TurnRight, 2);
