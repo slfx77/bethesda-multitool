@@ -12,7 +12,6 @@ public sealed class TranscriptSidecarStoreTests
     {
         var resolved = TranscriptSidecarStore.ResolveDirectory(
             @"C:\dev\Repo\Sample\Builds\Game (2010-7-21, X360 - Prototype)\FalloutNV\Data",
-            null,
             LocalAppData);
 
         Assert.Equal(
@@ -25,7 +24,6 @@ public sealed class TranscriptSidecarStoreTests
     {
         var resolved = TranscriptSidecarStore.ResolveDirectory(
             @"C:\dev\Repo\sample\builds\Partial Data Build\",
-            null,
             LocalAppData);
 
         Assert.Equal(@"C:\dev\Repo\sample\Transcripts\Partial Data Build", resolved);
@@ -43,7 +41,7 @@ public sealed class TranscriptSidecarStoreTests
 
         foreach (var dataDirectory in dataDirectories)
         {
-            var resolved = TranscriptSidecarStore.ResolveDirectory(dataDirectory, null, LocalAppData);
+            var resolved = TranscriptSidecarStore.ResolveDirectory(dataDirectory, LocalAppData);
             var inside = resolved.Equals(dataDirectory, StringComparison.OrdinalIgnoreCase) ||
                          resolved.StartsWith(dataDirectory + @"\", StringComparison.OrdinalIgnoreCase);
             Assert.False(inside, $"{resolved} lies inside {dataDirectory}");
@@ -55,7 +53,6 @@ public sealed class TranscriptSidecarStoreTests
     {
         var resolved = TranscriptSidecarStore.ResolveDirectory(
             @"E:\SteamLibrary\steamapps\common\Fallout New Vegas\Data",
-            null,
             LocalAppData);
 
         Assert.Equal(
@@ -67,26 +64,15 @@ public sealed class TranscriptSidecarStoreTests
     [Fact]
     public void ResolveDirectory_BuildsWithoutASampleParent_IsNotACorpus()
     {
-        var resolved = TranscriptSidecarStore.ResolveDirectory(@"D:\Builds\Game\Data", null, LocalAppData);
+        var resolved = TranscriptSidecarStore.ResolveDirectory(@"D:\Builds\Game\Data", LocalAppData);
 
         Assert.Equal(LocalAppData + @"\BethesdaAudioTranscriber\Transcripts\D\Builds\Game\Data", resolved);
     }
 
     [Fact]
-    public void ResolveDirectory_AnExplicitRoot_WinsOverTheCorpusRule()
-    {
-        var resolved = TranscriptSidecarStore.ResolveDirectory(
-            @"C:\dev\Repo\Sample\Builds\Some Build\Data",
-            @"D:\Store",
-            LocalAppData);
-
-        Assert.Equal(@"D:\Store\C\dev\Repo\Sample\Builds\Some Build\Data", resolved);
-    }
-
-    [Fact]
     public void ResolveDirectory_AUncPath_KeepsHostAndShareAsSegments()
     {
-        var resolved = TranscriptSidecarStore.ResolveDirectory(@"\\nas\games\FNV\Data", null, LocalAppData);
+        var resolved = TranscriptSidecarStore.ResolveDirectory(@"\\nas\games\FNV\Data", LocalAppData);
 
         Assert.Equal(LocalAppData + @"\BethesdaAudioTranscriber\Transcripts\UNC\nas\games\FNV\Data", resolved);
     }
@@ -94,9 +80,6 @@ public sealed class TranscriptSidecarStoreTests
     [Fact]
     public void FindExisting_PrefersTheStoreAndFallsBackToALegacySidecarInTheDataDirectory()
     {
-        Assert.SkipWhen(
-            !string.IsNullOrWhiteSpace(Environment.GetEnvironmentVariable(TranscriptSidecarStore.RootVariable)),
-            $"{TranscriptSidecarStore.RootVariable} is set on this machine and redirects the store.");
         using var fixture = new TemporaryDirectory();
         var dataDirectory = Path.Combine(fixture.Path, "Sample", "Builds", "Build", "Data");
         Directory.CreateDirectory(dataDirectory);
