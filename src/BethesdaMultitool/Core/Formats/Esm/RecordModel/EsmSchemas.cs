@@ -13,7 +13,11 @@ namespace BethesdaMultitool.Core.Formats.Esm.RecordModel;
 public static class EsmSchemas
 {
     private static readonly Dictionary<string, RecordDef> Tes3ByType = Index(Tes3Schema.Records);
-    private static readonly Dictionary<string, RecordDef> OblivionByType = Index(OblivionSchema.Records);
+    private static readonly IReadOnlyList<RecordDef> OblivionRecords =
+        OblivionSchema.Records.Select(record => record.Signature == "CELL" ? AddOblivionCellOwner(record) : record)
+            .ToArray();
+
+    private static readonly Dictionary<string, RecordDef> OblivionByType = Index(OblivionRecords);
 
     private static readonly IReadOnlyList<RecordDef> SkyrimRecords =
         VerifiedRecordEnums.Apply(BethesdaGame.Skyrim,
@@ -41,7 +45,7 @@ public static class EsmSchemas
         return game switch
         {
             BethesdaGame.Morrowind => Tes3Schema.Records,
-            BethesdaGame.Oblivion => OblivionSchema.Records,
+            BethesdaGame.Oblivion => OblivionRecords,
             BethesdaGame.Skyrim => SkyrimRecords,
             BethesdaGame.Fallout3 => Fallout3Schema.Records,
             BethesdaGame.FalloutNewVegas => FalloutNvSchema.Records,
@@ -85,6 +89,18 @@ public static class EsmSchemas
         return game is
             BethesdaGame.Oblivion or BethesdaGame.Skyrim or BethesdaGame.Fallout4 or BethesdaGame.Fallout76 or
             BethesdaGame.Starfield;
+    }
+
+    private static RecordDef AddOblivionCellOwner(RecordDef cell)
+    {
+        // The generator leaves xEdit's wbOwnership helper opaque, but Oblivion CELL stores XOWN as a FormID.
+        return cell with
+        {
+            Members = cell.Members.Select(member =>
+                member is RawMemberDef { Builder: "wbOwnership", Signature: null }
+                    ? new FormIdDef { Signature = "XOWN", Name = "Owner", Targets = ["FACT", "NPC_"] }
+                    : member).ToArray()
+        };
     }
 
     private static Dictionary<string, RecordDef> Index(IReadOnlyList<RecordDef> records)
