@@ -1,4 +1,5 @@
 using BethesdaAudioTranscriber.Models;
+using BethesdaMultitool.Core.Formats.Audio;
 using BethesdaMultitool.Core.Formats.Bsa.Index;
 using NAudio.Wave;
 using ArchiveEntry = BethesdaMultitool.Core.Formats.Archives.ArchiveEntry;
@@ -7,8 +8,8 @@ namespace BethesdaAudioTranscriber.Services;
 
 /// <summary>
 ///     Handles audio extraction from an archive (BSA or BA2) and playback via NAudio.
-///     Uses <see cref="ArchiveReader" /> for on-demand extraction; XMA→WAV conversion is applied for
-///     Xbox 360 BSA voices via the underlying BSA extractor.
+    ///     Uses <see cref="ArchiveReader" /> for on-demand extraction and Bethesda's audio decoders to
+    ///     convert Xbox 360 XMA and Ogg Vorbis voices to WAV.
 /// </summary>
 public sealed class AudioPlaybackService : IDisposable
 {
@@ -150,7 +151,7 @@ public sealed class AudioPlaybackService : IDisposable
     }
 
     /// <summary>
-    ///     Extract raw audio bytes from BSA, converting XMA→WAV if needed.
+    ///     Extract audio from an archive and cache the WAV used for playback and transcription.
     /// </summary>
     public async Task<byte[]?> ExtractWavAsync(VoiceFileEntry entry, CancellationToken ct = default)
     {
@@ -171,37 +172,8 @@ public sealed class AudioPlaybackService : IDisposable
             cacheNode = cacheNode.Next;
         }
 
-        // Extract from BSA
-        if (!_fileRecords.TryGetValue(entry.ExtractionKey, out var fileRecord))
-        {
-            return null;
-        }
-
-        var reader = GetOrCreateReader(entry.BsaFilePath);
-        var rawData = reader.Extract(fileRecord);
-
-        byte[] wavData;
-
-        if (entry.Extension == "xma" && reader.AsBsaExtractor is { } bsaExtractor)
-        {
-            // Convert XMA→WAV via the BSA extractor's built-in conversion (Xbox 360 voices only).
-            var result = await bsaExtractor.ConvertXmaAsync(rawData);
-            if (!result.Success || result.OutputData == null)
-            {
-                Console.WriteLine($"[AudioPlayback] XMA conversion failed for {entry.BsaPath}: {result.Notes}");
-                return null;
-            }
-
-            wavData = result.OutputData;
-        }
-        else
-        {
-            // Already WAV/other format, or a BA2 (PC) archive with no XMA conversion.
-            wavData = rawData;
-        }
-
-        // Add to cache
-        if (_disposed)
+        var wavData = await ExtractWavNoCacheAsync(entry, ct);
+        if (_disposed || wavData is null)
         {
             return null;
         }
@@ -216,12 +188,12 @@ public sealed class AudioPlaybackService : IDisposable
     }
 
     /// <summary>
-    ///     Extract raw audio bytes from the archive without caching.
-    ///     Thread-safe for concurrent batch use (ArchiveReader.Extract is lock-free,
-    ///     ConvertXmaAsync spawns independent FFmpeg processes).
+    ///     Extract audio from the archive without caching. Archive reads and decoder processes are
+    ///     independent so a transcription batch can use this path concurrently.
     /// </summary>
     public async Task<byte[]?> ExtractWavNoCacheAsync(VoiceFileEntry entry, CancellationToken ct = default)
     {
+        ct.ThrowIfCancellationRequested();
         if (!_fileRecords.TryGetValue(entry.ExtractionKey, out var fileRecord))
         {
             return null;
@@ -238,15 +210,19 @@ public sealed class AudioPlaybackService : IDisposable
         if (entry.Extension == "xma" && reader.AsBsaExtractor is { } bsaExtractor)
         {
             var result = await bsaExtractor.ConvertXmaAsync(rawData);
+            ct.ThrowIfCancellationRequested();
             if (!result.Success || result.OutputData == null)
             {
+                Console.WriteLine($"[AudioPlayback] XMA conversion failed for {entry.BsaPath}: {result.Notes}");
                 return null;
             }
 
             return result.OutputData;
         }
 
-        return rawData;
+        return OggVorbisAudio.HasOggHeader(rawData)
+            ? await OggVorbisAudio.DecodeAsync(rawData, ct)
+            : rawData;
     }
 
     private ArchiveHandle GetOrCreateReader(string archivePath)
