@@ -231,7 +231,7 @@ public sealed class TacticsWorldRetailTests
         const string Build = "Fallout Tactics - Brotherhood of Steel (2001-3-7, PC - Final)";
         var root = RealAssetPaths.SampleDirectory(Path.Combine("Builds", Build));
         Assert.SkipWhen(root is null, RealAssetPaths.SkipMessage(Build));
-        var disc1 = Path.Combine(root, "Disc 1");
+        var disc1 = Path.GetFullPath(Path.Combine(root, "Disc 1"));
         var token = TestContext.Current.CancellationToken;
 
         Assert.Null(AssetBrowseSession.TryOpenGameRoot(Path.Combine(root, "Disc 2")));
