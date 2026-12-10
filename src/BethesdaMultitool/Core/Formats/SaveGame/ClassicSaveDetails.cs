@@ -6,8 +6,8 @@ namespace BethesdaMultitool.Core.Formats.SaveGame;
 internal sealed record ClassicSaveField(string Section, string Name, string Value, bool IsSourceName = false);
 
 /// <summary>
-///     Fields from one save slot, identified by its primary file: a classic game's slot, or the header and plugin
-///     lists of a Skyrim or Fallout 4 save (<see cref="PluginSaveHeaderFields" />).
+///     Fields from one save slot, identified by its primary file or the folder of a numbered J2ME record store.
+///     Skyrim and Fallout 4 saves supply header fields and plugin lists (<see cref="PluginSaveHeaderFields" />).
 /// </summary>
 internal sealed record ClassicSaveDetails(BethesdaGame Game, string SourcePath, IReadOnlyList<ClassicSaveField> Fields)
 {
@@ -21,7 +21,13 @@ internal sealed record ClassicSaveDetails(BethesdaGame Game, string SourcePath, 
         return display == key ? label : display;
     }
 
-    public static ClassicSaveDetails? TryRead(string path)
+    /// <summary>The fields of the save at <paramref name="path" />, or null when no classic reader claims it.</summary>
+    /// <param name="path">A save file, slot folder or record store.</param>
+    /// <param name="installRoot">
+    ///     The game's install (a J2ME game's JAR or its folder), or null. Only the Travels reader uses it, for the
+    ///     game's own names; the Fallout and TES readers never see it.
+    /// </param>
+    public static ClassicSaveDetails? TryRead(string path, string? installRoot = null)
     {
         // A direct file's signature takes precedence over a DOS slot or component name.
         if (File.Exists(path))
@@ -42,7 +48,8 @@ internal sealed record ClassicSaveDetails(BethesdaGame Game, string SourcePath, 
             }
         }
 
-        return ClassicFalloutSaveFields.TryRead(path) ?? ClassicTesSaveFields.TryRead(path);
+        return ClassicFalloutSaveFields.TryRead(path) ?? ClassicTesSaveFields.TryRead(path) ??
+               ClassicTravelsSaveFields.TryRead(path, installRoot);
     }
 
     public static IEnumerable<string> EnumeratePaths(BethesdaGame game, string installRoot) => game switch
@@ -53,6 +60,8 @@ internal sealed record ClassicSaveDetails(BethesdaGame Game, string SourcePath, 
             ClassicFalloutSaveFields.EnumeratePaths(game, installRoot),
         // A plugin game keeps its saves outside the install: the caller passes the Saves folder itself.
         BethesdaGame.Skyrim or BethesdaGame.Fallout4 => PluginSaveHeaderFields.EnumeratePaths(game, installRoot),
+        // The CLI recognizes Dawnstar saves, and Explore lists Stormhold saves.
+        BethesdaGame.Stormhold => ClassicTravelsSaveFields.EnumeratePaths(game, installRoot),
         _ => []
     };
 }

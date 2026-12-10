@@ -106,6 +106,36 @@ internal ref struct TravelsDataReader
         return value;
     }
 
+    /// <summary>Java <c>readLong</c>: a signed big-endian 64-bit value.</summary>
+    public long ReadInt64()
+    {
+        Require(8, "a signed 64-bit value");
+        var value = BinaryPrimitives.ReadInt64BigEndian(_bytes[Position..]);
+        Position += 8;
+        return value;
+    }
+
+    /// <summary>The next <paramref name="count" /> bytes, unread as values (Java <c>readFully</c>).</summary>
+    public ReadOnlySpan<byte> ReadBytes(int count)
+    {
+        ArgumentOutOfRangeException.ThrowIfNegative(count);
+        Require(count, $"{count} bytes");
+        var bytes = _bytes.Slice(Position, count);
+        Position += count;
+        return bytes;
+    }
+
+    /// <summary>
+    ///     Java <c>readUTF</c> under Java's own modified UTF-8 (<see cref="JavaModifiedUtf8" />), for text a player
+    ///     typed; the tables use <see cref="ReadUtf" />.
+    /// </summary>
+    public string ReadModifiedUtf()
+    {
+        var start = Position;
+        int length = ReadUInt16();
+        return JavaModifiedUtf8.Decode(ReadBytes(length), $"'{_name}': the {length}-byte string at byte {start}");
+    }
+
     /// <summary>
     ///     Java <c>readUTF</c>: an unsigned 16-bit byte length followed by that many UTF-8 bytes.
     ///     Throws when the length or its payload runs past the file, or when the bytes are not

@@ -169,7 +169,8 @@ internal static class EsmBrowserTreeBuilder
             ("Reputations", result.Reputations),
             ("Projectiles", result.Projectiles),
             ("Explosions", result.Explosions),
-            (Words().GetString("ClassicSave_BrowserGroup"), saveRoot is not null && Directory.Exists(saveRoot)
+            (Words().GetString("ClassicSave_BrowserGroup"), saveRoot is not null &&
+                (Directory.Exists(saveRoot) || File.Exists(saveRoot))
                 ? ClassicSaveSlotRecord.Find(result.Game, saveRoot) : Array.Empty<ClassicSaveSlotRecord>())
         ]);
 

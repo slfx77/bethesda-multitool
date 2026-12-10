@@ -102,12 +102,12 @@ internal static class TravelsRecordSynthesizer
     private const int HelpTableId = 0x09;
     private const int SpriteTableId = 0x0A;
 
-    private const string CharacterFile = "charin.dat";
+    internal const string CharacterFile = "charin.dat";
 
     /// <summary>The item table, which the object step also reads.</summary>
     public const string ItemFile = "itemsin.dat";
 
-    private const string SpellFile = "spellsin.dat";
+    internal const string SpellFile = "spellsin.dat";
 
     /// <summary>The monster table, which the object step also reads.</summary>
     public const string MonsterFile = "monstersin.dat";
@@ -258,6 +258,21 @@ internal static class TravelsRecordSynthesizer
         }
 
         return null;
+    }
+
+    /// <summary>
+    ///     The bytes of one table, the copy the mount serves when it has one, else the member of the game's table lump,
+    ///     else null. A saved game reads the game's names through it.
+    /// </summary>
+    /// <param name="install">The mounted install.</param>
+    /// <param name="lumpName">The table lump (Dawnstar's <c>datfiles.lmp</c>), or null when the tables are loose.</param>
+    /// <param name="name">The table's file name.</param>
+    /// <exception cref="InvalidDataException">The lump does not read.</exception>
+    internal static ReadOnlyMemory<byte>? ReadTableBytes(IGameFileSystem install, string? lumpName, string name)
+    {
+        ArgumentNullException.ThrowIfNull(install);
+        ArgumentException.ThrowIfNullOrWhiteSpace(name);
+        return ReadTable(install, OpenLump(install, lumpName), name);
     }
 
     /// <summary>
