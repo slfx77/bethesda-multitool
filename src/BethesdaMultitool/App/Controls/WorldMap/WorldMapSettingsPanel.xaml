@@ -4,7 +4,8 @@
   x:Class="BethesdaMultitool.WorldMapSettingsPanel"
   xmlns="http://schemas.microsoft.com/winfx/2006/xaml/presentation"
   xmlns:x="http://schemas.microsoft.com/winfx/2006/xaml"
-  xmlns:local="using:BethesdaMultitool">
+  xmlns:local="using:BethesdaMultitool"
+  xmlns:live="using:BethesdaMultitool.Localization">
 
   <!-- 2D world-map settings, shown in the host's right-panel "Settings" tab (replaces the old
        toolbar dropdowns). WorldMapControl constructs this panel, reaches the internal fields, and
@@ -24,12 +25,12 @@
       <Expander.Header>
         <StackPanel Orientation="Horizontal" Spacing="8">
           <FontIcon Glyph="&#xE706;" FontSize="14" />
-          <TextBlock Text="Lighting" FontWeight="SemiBold"
+          <TextBlock live:RuntimeLocalization.Uid="WorldMapSettingsPanel_Lighting" FontWeight="SemiBold"
                      AutomationProperties.HeadingLevel="Level2" />
         </StackPanel>
       </Expander.Header>
       <local:LightingControlsPanel x:Name="Lighting" x:FieldModifier="internal"
-                                   ToolTipService.ToolTip="On: the game's sun and ambient from the worldspace's weather at the chosen hour. Off: a fixed-sun flat shade, a diagnostic that is not the game's look."
+                                   live:RuntimeLocalization.Uid="WorldMapSettingsPanel_Lighting_2"
                                    ShowFog="False" ShowWeather="False"
                                    ShowDay="False" ShowShadows="False" ShowSkybox="False" />
     </Expander>
@@ -41,17 +42,13 @@
       <Expander.Header>
         <StackPanel Orientation="Horizontal" Spacing="8">
           <FontIcon Glyph="&#xE81E;" FontSize="14" />
-          <TextBlock Text="Layers" FontWeight="SemiBold"
+          <TextBlock live:RuntimeLocalization.Uid="WorldMapSettingsPanel_Layers" FontWeight="SemiBold"
                      AutomationProperties.HeadingLevel="Level2" />
         </StackPanel>
       </Expander.Header>
       <StackPanel Spacing="8">
-        <CheckBox x:Name="CellGridCheckBox" x:FieldModifier="internal" Content="Cell grid" IsChecked="True"
-                  AutomationProperties.Name="Cell grid"
-                  ToolTipService.ToolTip="Show the cell grid overlay" />
-        <CheckBox x:Name="NavMeshCheckBox" x:FieldModifier="internal" Content="Nav mesh" IsChecked="False"
-                  AutomationProperties.Name="Nav mesh"
-                  ToolTipService.ToolTip="Show the navmesh overlay" />
+        <CheckBox x:Name="CellGridCheckBox" x:FieldModifier="internal" live:RuntimeLocalization.Uid="WorldMapSettingsPanel_CellGridCheckBox" IsChecked="True" />
+        <CheckBox x:Name="NavMeshCheckBox" x:FieldModifier="internal" live:RuntimeLocalization.Uid="WorldMapSettingsPanel_NavMeshCheckBox" IsChecked="False" />
       </StackPanel>
     </Expander>
 
@@ -62,43 +59,32 @@
       <Expander.Header>
         <StackPanel Orientation="Horizontal" Spacing="8">
           <FontIcon Glyph="&#xE890;" FontSize="14" />
-          <TextBlock Text="Visibility" FontWeight="SemiBold"
+          <TextBlock live:RuntimeLocalization.Uid="WorldMapSettingsPanel_Visibility" FontWeight="SemiBold"
                      AutomationProperties.HeadingLevel="Level2" />
         </StackPanel>
       </Expander.Header>
       <StackPanel Spacing="8">
-        <CheckBox x:Name="WaterCheckBox" x:FieldModifier="internal" Content="Water" IsChecked="True"
-                  AutomationProperties.Name="Water"
-                  ToolTipService.ToolTip="Show water surfaces" />
-        <CheckBox x:Name="MapMarkersCheckBox" x:FieldModifier="internal" Content="Map markers" IsChecked="True"
-                  AutomationProperties.Name="Map markers"
-                  ToolTipService.ToolTip="Show map markers" />
-        <CheckBox x:Name="DisabledCheckBox" x:FieldModifier="internal" Content="Initially disabled" IsChecked="False"
-                  AutomationProperties.Name="Initially disabled"
-                  ToolTipService.ToolTip="Show objects flagged initially-disabled" />
+        <CheckBox x:Name="WaterCheckBox" x:FieldModifier="internal" live:RuntimeLocalization.Uid="WorldMapSettingsPanel_WaterCheckBox" IsChecked="True" />
+        <CheckBox x:Name="MapMarkersCheckBox" x:FieldModifier="internal" live:RuntimeLocalization.Uid="WorldMapSettingsPanel_MapMarkersCheckBox" IsChecked="True" />
+        <CheckBox x:Name="DisabledCheckBox" x:FieldModifier="internal" live:RuntimeLocalization.Uid="WorldMapSettingsPanel_DisabledCheckBox" IsChecked="False" />
         <!--  Memory dumps only (visibility gated from LoadData). Mirrors the 3D panel's checkbox of
               the same name: the terrain source is decided when the host tab builds the shared world
               data, so either checkbox flips the same tab-owned state and both are kept in sync.  -->
-        <CheckBox x:Name="MasterTerrainCheckBox" x:FieldModifier="internal" Content="Fill missing terrain from Load Order"
-                  IsChecked="False" Visibility="Collapsed"
-                  AutomationProperties.Name="Fill missing terrain from Load Order"
-                  ToolTipService.ToolTip="Fill terrain the dump lost from the Load Order's master ESMs (preview placements the way the converted plugin shows them in-game); off = only the terrain the dump itself preserved" />
-        <CheckBox x:Name="RenderedObjectsCheckBox" x:FieldModifier="internal" Content="Rendered models"
+        <CheckBox x:Name="MasterTerrainCheckBox" x:FieldModifier="internal" live:RuntimeLocalization.Uid="WorldMapSettingsPanel_MasterTerrainCheckBox"
+                  IsChecked="False" Visibility="Collapsed" />
+        <CheckBox x:Name="RenderedObjectsCheckBox" x:FieldModifier="internal" live:RuntimeLocalization.Uid="WorldMapSettingsPanel_RenderedObjectsCheckBox"
                   IsChecked="False"
-                  IsEnabled="False"
-                  AutomationProperties.Name="Render placed objects top-down via the 3D renderer"
-                  ToolTipService.ToolTip="Replace placed-object dots/boxes with a top-down rendered view of the actual models, occluded by terrain (exterior cells only; needs Meshes + Textures BSAs)" />
+                  IsEnabled="False" />
         <StackPanel Orientation="Horizontal" Spacing="8" Margin="0,4,0,0">
-          <TextBlock x:Name="DanglingRefsLabel" x:FieldModifier="internal" Text="Dangling REFRs:"
+          <TextBlock x:Name="DanglingRefsLabel" x:FieldModifier="internal" live:RuntimeLocalization.Uid="WorldMapSettingsPanel_DanglingRefsLabel"
                      VerticalAlignment="Center"
                      FontSize="12" Foreground="{ThemeResource TextFillColorSecondaryBrush}" />
           <ComboBox x:Name="DanglingRefsComboBox" x:FieldModifier="internal" MinWidth="100"
-                    AutomationProperties.Name="Dangling REFR confidence threshold"
-                    ToolTipService.ToolTip="Memory-dump (DMP) feature only — has no effect on ESM/ESP files. Shows heap-resident REFRs that the cell-traversal pipeline missed, at or above the chosen confidence level.">
-            <ComboBoxItem Content="None" />
-            <ComboBoxItem Content="High" />
-            <ComboBoxItem Content="Medium" />
-            <ComboBoxItem Content="Low" />
+                    live:RuntimeLocalization.Uid="WorldMapSettingsPanel_DanglingRefsComboBox">
+            <ComboBoxItem live:RuntimeLocalization.Uid="WorldMapSettingsPanel_None" />
+            <ComboBoxItem live:RuntimeLocalization.Uid="WorldMapSettingsPanel_High" />
+            <ComboBoxItem live:RuntimeLocalization.Uid="WorldMapSettingsPanel_Medium" />
+            <ComboBoxItem live:RuntimeLocalization.Uid="WorldMapSettingsPanel_Low" />
           </ComboBox>
         </StackPanel>
       </StackPanel>
@@ -111,16 +97,12 @@
     <Expander x:Name="ShadingExpander" x:FieldModifier="internal" Visibility="Collapsed"
               HorizontalAlignment="Stretch" HorizontalContentAlignment="Stretch">
       <Expander.Header>
-        <TextBlock Text="Shading" FontWeight="SemiBold"
+        <TextBlock live:RuntimeLocalization.Uid="WorldMapSettingsPanel_Shading" FontWeight="SemiBold"
                    AutomationProperties.HeadingLevel="Level2" />
       </Expander.Header>
       <StackPanel Spacing="8">
-        <CheckBox x:Name="ShadeVertexColorsCheckBox" x:FieldModifier="internal" Content="Vertex colors"
-                  AutomationProperties.Name="Shade by vertex colors"
-                  ToolTipService.ToolTip="Multiply terrain textures by the per-vertex VCLR colors the game draws (off is a diagnostic)" />
-        <CheckBox x:Name="ShadeHillshadeCheckBox" x:FieldModifier="internal" Content="Hill-shade (diagnostic)"
-                  AutomationProperties.Name="Shade by hillshade (diagnostic)"
-                  ToolTipService.ToolTip="Diagnostic: replace the game's light with a fixed north-west hillshade derived from the heightmap (not the game's look)" />
+        <CheckBox x:Name="ShadeVertexColorsCheckBox" x:FieldModifier="internal" live:RuntimeLocalization.Uid="WorldMapSettingsPanel_ShadeVertexColorsCheckBox" />
+        <CheckBox x:Name="ShadeHillshadeCheckBox" x:FieldModifier="internal" live:RuntimeLocalization.Uid="WorldMapSettingsPanel_ShadeHillshadeCheckBox" />
       </StackPanel>
     </Expander>
 

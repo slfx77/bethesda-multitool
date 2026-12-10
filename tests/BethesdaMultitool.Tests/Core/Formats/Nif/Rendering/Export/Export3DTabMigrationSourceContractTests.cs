@@ -1,3 +1,4 @@
+using BethesdaMultitool.Core.Localization;
 using BethesdaMultitool.Tests.Helpers;
 using Xunit;
 
@@ -79,8 +80,9 @@ public sealed class Export3DTabMigrationSourceContractTests
     {
         var xaml = SourceContract.ReadAppSource("WorldView3DExportPanel.xaml");
 
-        Assert.Contains("Content=\"Collision mesh\"", xaml, StringComparison.Ordinal);
-        Assert.Contains("AutomationProperties.Name=\"Collision mesh\"", xaml, StringComparison.Ordinal);
+        Assert.Contains("live:RuntimeLocalization.Uid=\"WorldView3DExportPanel_CollisionCheckBox\"", xaml, StringComparison.Ordinal);
+        Assert.Equal("Collision mesh", EnglishResources.All["WorldView3DExportPanel_CollisionCheckBox.Content"]);
+        Assert.Equal("Collision mesh", EnglishResources.All["WorldView3DExportPanel_CollisionCheckBox.AutomationProperties.Name"]);
         Assert.DoesNotContain("Havok collision", xaml, StringComparison.OrdinalIgnoreCase);
     }
 

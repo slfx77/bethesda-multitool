@@ -28,20 +28,20 @@ public sealed class WorldViewSettingsOrganizationSourceContractTests
 
         SourceContract.AssertOrder(
             visibility,
-            "Text=\"Terrain\"",
+            "live:RuntimeLocalization.Uid=\"WorldView3DSettingsPanel_Terrain\"",
             "x:Name=\"TerrainToggle\"",
             "x:Name=\"TerrainTexturesToggle\"",
             "x:Name=\"VertexColorsToggle\"",
             "x:Name=\"WaterCheckBox\"",
             "x:Name=\"RefsToggle\"",
-            "Text=\"Plants\"",
+            "live:RuntimeLocalization.Uid=\"WorldView3DSettingsPanel_Plants\"",
             "x:Name=\"GrassCheckBox\"",
             "x:Name=\"TreesCheckBox\"",
-            "Text=\"Effects\"",
+            "live:RuntimeLocalization.Uid=\"WorldView3DSettingsPanel_Effects\"",
             "x:Name=\"EffectsCheckBox\"",
             "x:Name=\"SkyMeshesCheckBox\"",
             "x:Name=\"AnimationsCheckBox\"",
-            "Text=\"Others\"",
+            "live:RuntimeLocalization.Uid=\"WorldView3DSettingsPanel_Others\"",
             "x:Name=\"EditorMarkersCheckBox\"",
             "x:Name=\"ActivatorsCheckBox\"",
             "x:Name=\"DisabledCheckBox\"");
@@ -62,14 +62,14 @@ public sealed class WorldViewSettingsOrganizationSourceContractTests
             xaml, "<StackPanel x:Name=\"MeshDependentControls\"", "</StackPanel>");
         SourceContract.AssertOrder(
             meshes,
-            "Text=\"Plants\"",
+            "live:RuntimeLocalization.Uid=\"WorldView3DSettingsPanel_Plants\"",
             "x:Name=\"GrassCheckBox\"",
             "x:Name=\"TreesCheckBox\"",
-            "Text=\"Effects\"",
+            "live:RuntimeLocalization.Uid=\"WorldView3DSettingsPanel_Effects\"",
             "x:Name=\"EffectsCheckBox\"",
             "x:Name=\"SkyMeshesCheckBox\"",
             "x:Name=\"AnimationsCheckBox\"",
-            "Text=\"Others\"",
+            "live:RuntimeLocalization.Uid=\"WorldView3DSettingsPanel_Others\"",
             "x:Name=\"EditorMarkersCheckBox\"",
             "x:Name=\"ActivatorsCheckBox\"",
             "x:Name=\"DisabledCheckBox\"");
@@ -186,7 +186,7 @@ public sealed class WorldViewSettingsOrganizationSourceContractTests
         SourceContract.AssertOrder(
             xaml,
             "<Expander x:Name=\"CameraExpander\"",
-            "Text=\"Projection\"",
+            "live:RuntimeLocalization.Uid=\"WorldView3DSettingsPanel_Projection\"",
             "x:Name=\"ProjectionModeRadios\"",
             "x:Name=\"FovSlider\"",
             "x:Name=\"FlyModeToggle\"",
