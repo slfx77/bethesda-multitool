@@ -5,10 +5,16 @@ namespace BethesdaMultitool.Core.AssetBrowse;
 ///     settings and resources, and places the row template's cells for a column set. Free of WinUI types so the column
 ///     set is unit-testable; the GUI applies the result to its header and rows.
 ///     <para>
-///         Every value a column shows is one the browser already has: the size, date and source label the tree builder
-///         copied from the VFS listing, and what the gallery's thumbnail loader publishes for a tile (a picture's or
-///         movie's <see cref="AssetImageInfo" />, a movie's duration). No column opens a file. A kind the loader does not
-///         inspect (audio, models, text, maps) fills only the columns every file has.
+///         Every value a column shows but one is one the browser already has: the size, date and source label the tree
+///         builder copied from the VFS listing, and what the gallery's thumbnail loader publishes for a tile (a picture's
+///         or movie's <see cref="AssetImageInfo" />, a movie's duration). A kind the loader does not inspect (audio,
+///         models, text, maps) fills only the columns every file has, plus Format for a NIF or DDX.
+///     </para>
+///     <para>
+///         <see cref="AssetGalleryColumn.Format" /> is the one column whose values come from a read: the header census
+///         (<see cref="AssetConsoleFormatCensus" />) reads each NIF's and DDX's first bytes and publishes the values,
+///         never this class or the thumbnail loader. Whether a file can fill it is decided by its name
+///         (<see cref="AssetConsoleFormats.IsCandidate" />), so <see cref="ForSource" /> still opens no file.
 ///     </para>
 ///     <para>
 ///         The set is chosen per SOURCE, not per folder: a column appears when some file in the opened source can fill
@@ -38,6 +44,7 @@ internal static class AssetGalleryColumns
         AssetGalleryColumn.Folder => "folder",
         AssetGalleryColumn.Modified => "modified",
         AssetGalleryColumn.Type => "type",
+        AssetGalleryColumn.Format => "format",
         AssetGalleryColumn.Size => "size",
         AssetGalleryColumn.Dimensions => "dimensions",
         AssetGalleryColumn.Frames => "frames",
@@ -81,8 +88,9 @@ internal static class AssetGalleryColumns
     /// <returns>
     ///     True for name, type and size; for the date when the source stated one; for dimensions and frames when the
     ///     thumbnail loader decodes the asset (a picture, or a movie this build plays); for duration when it is such a
-    ///     movie; for the source when the node carries a source label. Never for the folder column, which belongs
-    ///     to the listing, not to a file: <see cref="ForScope" /> adds it.
+    ///     movie; for the format when it is a NIF model or a DDX texture, by name; for the source when the node carries a
+    ///     source label. Never for the folder column, which belongs to the listing, not to a file:
+    ///     <see cref="ForScope" /> adds it.
     /// </returns>
     /// <exception cref="ArgumentOutOfRangeException">The column is not defined.</exception>
     internal static bool CanFill(AssetGalleryColumn column, AssetNode node)
@@ -92,6 +100,7 @@ internal static class AssetGalleryColumns
         {
             AssetGalleryColumn.Name or AssetGalleryColumn.Type or AssetGalleryColumn.Size => true,
             AssetGalleryColumn.Folder => false,
+            AssetGalleryColumn.Format => AssetConsoleFormats.IsCandidate(node),
             AssetGalleryColumn.Modified => node.LastWriteTimeUtc is not null,
             AssetGalleryColumn.Dimensions or AssetGalleryColumn.Frames => AssetThumbnailSource.CanRender(node),
             AssetGalleryColumn.Duration => AssetVideoPosterSource.CanRender(node),

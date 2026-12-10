@@ -5,15 +5,36 @@ namespace BethesdaMultitool.Core.AssetBrowse;
 /// <summary>Converts the checked occurrences against their retained browse source, then publishes complete files.</summary>
 internal static class AssetSelectionExtraction
 {
+    /// <summary>
+    ///     Extracts the checked nodes in order off the calling thread. With Convert textures on, each PS3 .ddx whose .dds
+    ///     twin is checked too is written as stored (<see cref="AssetArchiveTwins" />), decided before anything is
+    ///     written.
+    /// </summary>
+    /// <param name="session">The retained browse source.</param>
+    /// <param name="nodes">The checked nodes.</param>
+    /// <param name="options">The conversion options.</param>
+    /// <param name="root">The destination folder.</param>
+    /// <param name="overwrite">Whether an existing output may be replaced.</param>
+    /// <param name="progress">Told each result, members of an expanded archive included.</param>
+    /// <param name="captureFailure">Told each failure.</param>
+    /// <param name="token">Stops the run.</param>
+    /// <param name="started">Told a node's index before it is extracted, or null.</param>
+    /// <returns>Completion after the last node.</returns>
     internal static Task RunAsync(AssetBrowseSession session, IReadOnlyList<AssetNode> nodes,
         AssetExtractionOptions options, string root, bool overwrite, IProgress<AssetExportResult> progress,
-        Action<Exception> captureFailure, CancellationToken token) => Task.Run(async () =>
+        Action<Exception> captureFailure, CancellationToken token, IProgress<int>? started = null) => Task.Run(async () =>
     {
         var job = new AssetExtractionJob(options, root, overwrite, progress, captureFailure, token);
-        foreach (var node in nodes)
+        if (options.Texture is not null)
+        {
+            job.KeepArchiveTwins(AssetArchiveTwins.Find(nodes, AssetArchiveTwins.HeadReader(session.FileSystem)));
+        }
+
+        for (var index = 0; index < nodes.Count; index++)
         {
             token.ThrowIfCancellationRequested();
-            await job.ExtractAsync(session, node, string.Empty, 0);
+            started?.Report(index);
+            await job.ExtractAsync(session, nodes[index], string.Empty, 0);
         }
     }, token);
 

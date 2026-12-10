@@ -39,6 +39,7 @@ public sealed partial class AssetBrowserTab
     private bool _galleryRetired;
     private AssetGalleryContextMenu? _galleryContextMenu;
     private AssetGalleryTable? _galleryTable;
+    private AssetConsoleFormatPresenter? _consoleFormats;
     private AssetGalleryThumbnailViewport? _thumbnailViewport;
     private AssetGalleryProjection? _galleryProjection;
     private DisplayLanguage? _galleryLanguage;
@@ -89,6 +90,11 @@ public sealed partial class AssetBrowserTab
         _galleryTable = new AssetGalleryTable(AssetGalleryHost, AssetDetailsHeader, AssetGalleryView);
         _galleryTable.SortChanged += GallerySortChanged;
         _galleryTable.SettingsFailed += GallerySettingsFailed;
+        // The header census behind the Format column and the default console checks; AttachGallerySource and
+        // ClearGallerySource hand it each source.
+        _consoleFormats = new AssetConsoleFormatPresenter(() => _galleryTiles.Values);
+        _consoleFormats.Published += ConsoleFormatsPublished;
+        _consoleChecks = CreateConsoleChecks(_consoleFormats);
         // The menu offers Open in Map Viewer for a tile whose file has a map, without selecting or previewing the tile.
         _galleryContextMenu = new AssetGalleryContextMenu(AssetGalleryView, IsCurrentGalleryTile,
             () => _galleryLanguage?.Catalog, _mapCommand.Resolve, OpenTileInMaps,
@@ -108,7 +114,7 @@ public sealed partial class AssetBrowserTab
 
     /// <summary>
     ///     Restores only this browser's view preference, preserving Thumbnail mode for a first launch, then its Details
-    ///     sort and its Include subfolders choice from the same workflow store.
+    ///     sort, its Include subfolders choice and the extraction's kept destination folder from the same workflow store.
     /// </summary>
     /// <param name="localization">The borrowed window controller.</param>
     /// <returns>Observed initialization; persistence failure leaves browsing available.</returns>
@@ -129,6 +135,7 @@ public sealed partial class AssetBrowserTab
         {
             _recursionWrites = new LatestValueWriter<bool>(value => WriteRecursionAsync(target, value),
                 RecursionWriteFailed);
+            _extractionDestination.Connect(target);
         }
 
         try { await AssetGalleryFilter.InitializeAsync(AssetGalleryView, localization, settings); }
@@ -148,11 +155,22 @@ public sealed partial class AssetBrowserTab
         {
             GallerySettingsFailed(this, failure);
         }
+
+        try
+        {
+            await _extractionDestination.RestoreAsync(store);
+        }
+        catch (Exception failure)
+        {
+            GallerySettingsFailed(this, failure);
+        }
     }
 
     /// <summary>
     ///     Creates one source projection while retaining the native search text, the type filter, the Include
-    ///     subfolders choice and the shared check owner, and shows the Details columns this source can fill.
+    ///     subfolders choice and the shared check owner, shows the Details columns this source can fill, and hands the
+    ///     source to the header census, which starts at once for a source with a Format column (a NIF model or a DDX
+    ///     texture) and ends in the source's default console checks.
     /// </summary>
     private void AttachGallerySource()
     {
@@ -163,6 +181,28 @@ public sealed partial class AssetBrowserTab
             _galleryRecursive, deferLargeSearch: true, treeVisibility: _treeVisibility);
         _sourceColumns = selection.SourceColumns;
         ShowGalleryColumns();
+        _consoleFormats?.Attach(selection);
+    }
+
+    /// <summary>
+    ///     Brings the gallery's order to a published census: the order index ranks the Format texts it read when it was
+    ///     built, so it is released, and a Format sort is made again with the new values.
+    /// </summary>
+    /// <param name="sender">The census presenter.</param>
+    /// <param name="census">The published census.</param>
+    private void ConsoleFormatsPublished(object? sender, AssetConsoleFormatCensus census)
+    {
+        if (_disposed)
+        {
+            return;
+        }
+
+        ReleaseGalleryOrderIndex();
+        if (_galleryTable?.Sort.Column == AssetGalleryColumn.Format)
+        {
+            _galleryPublishedState = null;
+            SynchronizeGallery();
+        }
     }
 
     /// <summary>
@@ -478,14 +518,18 @@ public sealed partial class AssetBrowserTab
             typeTexts[kind] = catalog.GetString(AssetKindLabels.CaptionKey(kind));
         }
 
+        // The Format texts of the census published so far (none: every Format cell is empty); a later publication
+        // releases this index (ConsoleFormatsPublished).
+        var formatTexts = _consoleFormats?.FormatTexts(catalog);
+
         // A thread of its own, not the pool's: a request blocks a pool thread while it waits for the build, and the
         // thumbnail decoders keep the pool busy, so a build queued on the pool could wait for a thread behind them.
         // No token: the build is short (about half a second for half a million rows), so a build whose listing was
         // replaced runs to its end on its own thread and its result is dropped; a request still gives up at once
         // through its own token (WaitForIndex).
         var build = Task.Factory.StartNew(
-            () => AssetGalleryOrderIndex.ForNodes(listing, typeTexts, CancellationToken.None), CancellationToken.None,
-            TaskCreationOptions.LongRunning, TaskScheduler.Default);
+            () => AssetGalleryOrderIndex.ForNodes(listing, typeTexts, CancellationToken.None, formatTexts),
+            CancellationToken.None, TaskCreationOptions.LongRunning, TaskScheduler.Default);
         // A failed build that no request waits for (its listing was left) is observed and logged here, so it never
         // reaches the unobserved-task handler; a waiting request still receives the failure through WaitAsync.
         _ = build.ContinueWith(static failed => Logger.Instance.Warn("[AssetBrowser] Gallery order index failed: {0}",
@@ -588,7 +632,8 @@ public sealed partial class AssetBrowserTab
         }
 
         var catalog = language.Catalog;
-        var unloaded = new AssetGalleryUnloadedValues(kind => catalog.GetString(AssetKindLabels.CaptionKey(kind)));
+        var unloaded = new AssetGalleryUnloadedValues(kind => catalog.GetString(AssetKindLabels.CaptionKey(kind)),
+            _consoleFormats?.FormatTexts(catalog));
         return table.Order(visible, node => MadeGalleryTile(node) is { } tile ? tile.RowValues : unloaded.For(node));
     }
 
@@ -1068,6 +1113,10 @@ public sealed partial class AssetBrowserTab
     private void ClearGallerySource()
     {
         _thumbnailViewport?.Clear();
+        // The source's header census stops reading and publishes nothing.
+        _consoleFormats?.Clear();
+        // Texture sources chosen in Model details last while the source is open; the next source starts automatic.
+        _modelDetails.ClearOverride();
         // A request still running for this source never publishes, and its listing's index is dropped.
         _galleryRequests.Cancel();
         ReleaseGalleryOrderIndex();
@@ -1098,6 +1147,13 @@ public sealed partial class AssetBrowserTab
         AssetGalleryView.ItemsView.RemoveHandler(UIElement.DoubleTappedEvent, _galleryArchiveDoubleTap);
         AssetGalleryFilter.SearchChanged -= GallerySearchChanged;
         AssetGalleryFilter.SettingsFailed -= GallerySettingsFailed;
+        // Closing the tab stops a header census still reading; it publishes nothing.
+        if (_consoleFormats is { } consoleFormats)
+        {
+            consoleFormats.Published -= ConsoleFormatsPublished;
+            consoleFormats.Dispose();
+        }
+
         // Closing the tab cancels a search or sort still running; its result is never published.
         _galleryRequests.Dispose();
         ReleaseGalleryOrderIndex();
@@ -1109,6 +1165,9 @@ public sealed partial class AssetBrowserTab
             {
                 await writes.Tail;
             }
+
+            // The kept destination folder's last write; it never faults.
+            await _extractionDestination.Tail;
 
             await AssetGalleryFilter.DisposeAsync();
         }

@@ -10,6 +10,13 @@ internal sealed record AssetExtractionOptions(
     internal bool RecursiveArchives { get; init; }
     internal string? Palette { get; init; }
 
+    /// <summary>
+    ///     Whether every file is written in the destination folder itself, without the folders it is stored in (an
+    ///     expanded archive's members too, with no folder named after the archive). A second file of the same name
+    ///     fails; it never replaces the first.
+    /// </summary>
+    internal bool OneFolder { get; init; }
+
     internal static ExtractionCategory Category(AssetNode node) => node.Kind switch
     {
         AssetNodeKind.Texture when AssetImageDecoding.TakesTextureDecode(node) => ExtractionCategory.Texture,

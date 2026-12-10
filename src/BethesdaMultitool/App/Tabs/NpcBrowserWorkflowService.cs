@@ -317,7 +317,7 @@ internal static class NpcBrowserWorkflowService
             }
         }
 
-        NifConverterWorkflowService.DeleteMultiViewPlaceholder(outputPath, views.Length);
+        Core.AssetBrowse.AssetNifSpritePictures.DeleteMultiViewPlaceholder(outputPath, views.Length);
         return views.Length;
     }
 

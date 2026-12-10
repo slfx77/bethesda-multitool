@@ -77,6 +77,12 @@ public sealed class AssetGallerySortTests
     /// <summary>The near miss of an unknown-last comparison: the root's empty folder last ascending.</summary>
     private static readonly string[] FoldersRootLast = ["a2", "a10", "b", "root"];
 
+    /// <summary>The format rows ascending: 3XDO, 3XDR, Console, Not recognized, PC form, PlayStation 3.</summary>
+    private static readonly string[] FormatsAscending = ["e", "b", "d", "f", "a", "c"];
+
+    /// <summary>The format rows descending: PlayStation 3 first, 3XDO last.</summary>
+    private static readonly string[] FormatsDescending = ["c", "a", "f", "d", "b", "e"];
+
     /// <summary>The extensions the allocation fixture cycles through.</summary>
     private static readonly string[] FixtureExtensions = ["nif", "dds", "kf", "tga", "bsa"];
 
@@ -174,6 +180,7 @@ public sealed class AssetGallerySortTests
     [Theory]
     [InlineData("modified")]
     [InlineData("type")]
+    [InlineData("format")]
     [InlineData("dimensions")]
     [InlineData("frames")]
     [InlineData("duration")]
@@ -213,6 +220,23 @@ public sealed class AssetGallerySortTests
 
         Assert.Equal(TypesAscending, Names(new AssetGallerySort(AssetGalleryColumn.Type, true), rows));
         Assert.Equal(TypesDescending, Names(new AssetGallerySort(AssetGalleryColumn.Type, false), rows));
+    }
+
+    /// <summary>
+    ///     The Format column sorts its cell texts naturally, ignoring case, in both directions, with no catalog: the DDX
+    ///     kinds (their magic) first ascending, then the four model captions by their English text.
+    /// </summary>
+    [Fact]
+    public void Format_SortsItsTextsNaturally()
+    {
+        AssetGalleryRowValues[] rows =
+        [
+            Row("a", format: "PC form (little-endian)"), Row("b", format: "3XDR"), Row("c", format: "PlayStation 3"),
+            Row("d", format: "Console (big-endian)"), Row("e", format: "3XDO"), Row("f", format: "Not recognized")
+        ];
+
+        Assert.Equal(FormatsAscending, Names(new AssetGallerySort(AssetGalleryColumn.Format, true), rows));
+        Assert.Equal(FormatsDescending, Names(new AssetGallerySort(AssetGalleryColumn.Format, false), rows));
     }
 
     /// <summary>
@@ -385,6 +409,7 @@ public sealed class AssetGallerySortTests
             Row("d", modified: new DateTime(2020, 1, 2, 0, 0, 0, DateTimeKind.Utc))
         ],
         AssetGalleryColumn.Type => [Row("a", type: ""), Row("b", type: "Texture"), Row("c", type: ""), Row("d", type: "Sprite")],
+        AssetGalleryColumn.Format => [Row("a"), Row("b", format: "PlayStation 3"), Row("c"), Row("d", format: "3XDO")],
         AssetGalleryColumn.Dimensions =>
         [
             Row("a"), Row("b", image: new AssetImageInfo(64, 64, 1)), Row("c"), Row("d", image: new AssetImageInfo(16, 16, 1))
@@ -403,8 +428,9 @@ public sealed class AssetGallerySortTests
 
     /// <summary>One row; every value not given is unknown, except the type caption and the size.</summary>
     private static AssetGalleryRowValues Row(string name, long size = 0, string type = "Texture", DateTime? modified = null,
-        AssetImageInfo? image = null, TimeSpan? duration = null, string source = "", string folder = "") =>
-        new(name, type, size, modified, image, duration, source, folder);
+        AssetImageInfo? image = null, TimeSpan? duration = null, string source = "", string folder = "",
+        string format = "") =>
+        new(name, type, size, modified, image, duration, source, folder, format);
 
     /// <summary>The rows' names in the order a sort puts them.</summary>
     private static string[] Names(AssetGallerySort sort, AssetGalleryRowValues[] rows) =>

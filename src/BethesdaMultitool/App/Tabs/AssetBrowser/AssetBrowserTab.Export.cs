@@ -1,5 +1,4 @@
 using BethesdaMultitool.Core.AssetBrowse;
-using BethesdaMultitool.Core.Ui;
 using BethesdaMultitool.Core.Formats.Audio;
 using BethesdaMultitool.Core.Media.Music;
 using BethesdaMultitool.Localization;
@@ -18,6 +17,9 @@ public sealed partial class AssetBrowserTab
     private readonly RetainedWorkflowOperation _assetExports;
     private Task _assetExportRetirement = Task.CompletedTask;
     private readonly AssetExtractionSettingsPane _extraction;
+    private readonly AssetExtractionDestinationRow _extractionDestination;
+    private readonly AssetExtractionRunView _extractionRun;
+    private AssetConsoleChecks? _consoleChecks;
 
     /// <summary>
     ///     Creates the owner of the extraction selection and of the sidebar's extraction settings page
@@ -80,8 +82,55 @@ public sealed partial class AssetBrowserTab
             SequenceMidi = SequenceMidi,
             ConvertVideo = ConvertVideo,
             FlicGif = FlicGif,
-            MeshOutput = MeshOutput
+            MeshOutput = MeshOutput,
+            ExtractIntoOneFolder = ExtractIntoOneFolder
         };
+    }
+
+    /// <summary>
+    ///     Creates the Destination folder row of the extraction settings page (<see cref="AssetExtractionDestinationRow" />)
+    ///     over this pane's named controls; the constructor calls it once the markup is loaded, and the gallery's
+    ///     settings initialization connects it to the workflow store and restores the kept folder. A failed read or
+    ///     write is a view-setting failure.
+    /// </summary>
+    /// <returns>The row's owner, showing that no folder is chosen yet.</returns>
+    private AssetExtractionDestinationRow CreateExtractionDestinationRow()
+    {
+        var row = new AssetExtractionDestinationRow(PickFolderAsync, () => _disposed,
+            failure => GallerySettingsFailed(this, failure))
+        {
+            ExtractionDestinationText = ExtractionDestinationText,
+            ChangeDestinationButton = ChangeDestinationButton
+        };
+        row.ShowKept();
+        return row;
+    }
+
+    /// <summary>
+    ///     Creates the owner of the extraction's results table and progress bar (<see cref="AssetExtractionRunView" />)
+    ///     over this pane's named controls; the constructor calls it once the markup is loaded.
+    /// </summary>
+    /// <returns>The view.</returns>
+    private AssetExtractionRunView CreateExtractionRunView()
+    {
+        return new AssetExtractionRunView
+        {
+            ExtractionProgressTable = ExtractionProgressTable,
+            AssetExtractionProgress = AssetExtractionProgress
+        };
+    }
+
+    /// <summary>Change…: picks another destination folder and keeps it; a picker failure shows in the export status.</summary>
+    private async void ChangeDestination_Click(object sender, RoutedEventArgs args)
+    {
+        try
+        {
+            await _extractionDestination.ChangeAsync();
+        }
+        catch (Exception failure) when (failure is not OutOfMemoryException)
+        {
+            ReportAssetExportFailure(failure);
+        }
     }
 
     /// <summary>Updates feedback and its layout together, including before the text box is realized.</summary>
@@ -102,31 +151,76 @@ public sealed partial class AssetBrowserTab
     }
 
     /// <summary>
+    ///     Creates the owner of Select console files and of the census line under the commands
+    ///     (<see cref="AssetConsoleChecks" />) over this pane's named controls; InitializeGallery calls it once the census
+    ///     presenter exists.
+    /// </summary>
+    /// <param name="formats">The gallery's census presenter.</param>
+    /// <returns>The command's owner.</returns>
+    private AssetConsoleChecks CreateConsoleChecks(AssetConsoleFormatPresenter formats)
+    {
+        return new AssetConsoleChecks(formats, _extraction, () => CurrentAssetSelection)
+        {
+            SelectConsoleButton = SelectConsoleButton,
+            ConsoleCensusProgress = ConsoleCensusProgress,
+            ConsoleCensusText = ConsoleCensusText
+        };
+    }
+
+    /// <summary>
+    ///     The files Select all and Select console files act on while the search box or the type filter narrows the
+    ///     gallery: only the files it shows (the owner's choice of December 7, "Only the items the search and filters
+    ///     show"), in listing order. A shown folder is left out, since checking it would check every file inside it.
+    ///     One rule for both commands, so they cannot drift.
+    /// </summary>
+    /// <param name="selection">The current source's selection owner.</param>
+    /// <returns>The shown files, or null while neither narrows the gallery: the commands then act on the whole source.</returns>
+    private IReadOnlyList<AssetNode>? ShownAssetFiles(AssetTreeSelection selection)
+    {
+        var query = AssetGalleryFilter.Query;
+        if (_galleryProjection is not { } projection ||
+            (string.IsNullOrWhiteSpace(query) && !projection.Kinds.IsActive))
+        {
+            return null;
+        }
+
+        // A search of a listing above AssetGalleryRequest.SynchronousRows commits off the UI thread, so the shown
+        // rows can still be the unsearched listing: the box's own text is searched here then, the same search
+        // over the same rows. Blank text is no search, as in the gallery.
+        IReadOnlyList<AssetNode> rows = string.IsNullOrWhiteSpace(query) ? projection.Items
+            : string.Equals(query, projection.Query, StringComparison.Ordinal) ? projection.VisibleItems
+            : AssetGalleryProjection.Search(projection.Items, query, projection.Actors, CancellationToken.None);
+        return rows
+            .Where(node => node.Kind != AssetNodeKind.Folder && projection.Kinds.Admits(node.Kind) &&
+                           selection.Checks.ContainsNode(node))
+            .ToArray();
+    }
+
+    /// <summary>
     ///     Checks every current-source entry without changing the preview focus; while the search box or the type
-    ///     filter narrows the gallery, only the files it shows (the owner's choice of December 7, "Only the items the
-    ///     search and filters show"). A shown folder is not checked then, since checking it would check every file
-    ///     inside it.
+    ///     filter narrows the gallery, only the files it shows (<see cref="ShownAssetFiles" />).
     /// </summary>
     private void SelectAllAssets_Click(object sender, RoutedEventArgs args)
     {
         if (CurrentAssetSelection is not { } selection) return;
-        var query = AssetGalleryFilter.Query;
-        if (_galleryProjection is { } projection && (!string.IsNullOrWhiteSpace(query) || projection.Kinds.IsActive))
+        if (ShownAssetFiles(selection) is { } shown)
         {
-            // A search of a listing above AssetGalleryRequest.SynchronousRows commits off the UI thread, so the shown
-            // rows can still be the unsearched listing: the box's own text is searched here then, the same search
-            // over the same rows. Blank text is no search, as in the gallery.
-            IReadOnlyList<AssetNode> rows = string.IsNullOrWhiteSpace(query) ? projection.Items
-                : string.Equals(query, projection.Query, StringComparison.Ordinal) ? projection.VisibleItems
-                : AssetGalleryProjection.Search(projection.Items, query, projection.Actors, CancellationToken.None);
-            var shown = rows
-                .Where(node => node.Kind != AssetNodeKind.Folder && projection.Kinds.Admits(node.Kind) &&
-                               selection.Checks.ContainsNode(node))
-                .Select(node => new AssetCheckChange<AssetNode>(node, true)).ToArray();
-            if (shown.Length > 0) selection.Checks.Apply(selection.Checks.Snapshot, shown);
+            var changes = shown.Select(node => new AssetCheckChange<AssetNode>(node, true)).ToArray();
+            if (changes.Length > 0) selection.Checks.Apply(selection.Checks.Snapshot, changes);
             return;
         }
         selection.SetChecked(selection.Checks.Snapshot, selection.Session.Root, true);
+    }
+
+    /// <summary>
+    ///     Select console files: hands the files Select all would act on (<see cref="ShownAssetFiles" />) to
+    ///     <see cref="AssetConsoleChecks" />, which waits for the source's header census and then checks exactly the
+    ///     console models and DDX textures among them.
+    /// </summary>
+    private async void SelectConsoleFiles_Click(object sender, RoutedEventArgs args)
+    {
+        if (CurrentAssetSelection is not { } selection || _consoleChecks is not { } checks) return;
+        await checks.SelectConsoleFilesAsync(selection, ShownAssetFiles(selection));
     }
 
     /// <summary>Clears checked assets while leaving the current preview intact.</summary>
@@ -234,7 +328,13 @@ public sealed partial class AssetBrowserTab
         });
     }
 
-    /// <summary>Retains the source and selected identities through picking and conversion.</summary>
+    /// <summary>
+    ///     Retains the source and selected identities through picking and conversion. The kept destination folder is
+    ///     used without asking (<see cref="AssetExtractionDestinationRow" />); only while none is kept does the folder
+    ///     picker open, and its answer is kept. Every checked file waits in the results table before the run starts
+    ///     (<see cref="AssetExtractionRunView" />), and the 150 ms drain hands the view each start and result in the
+    ///     order they were reported, at most 160 a tick, with the percent in the status line.
+    /// </summary>
     private async Task ExportSelectedAsync()
     {
         if (_exportCancellation is not null || CurrentAssetSelection is not { } selection) return;
@@ -247,50 +347,85 @@ public sealed partial class AssetBrowserTab
         {
             var nodes = selection.CaptureSelected(snapshot).ToArray();
             if (nodes.Length == 0) return;
-            var output = await PickFolderAsync();
-            if (output is null || _disposed) return;
-            ExtractionProgressTable.Items.Clear();
-            ExtractionProgressTable.Visibility = Visibility.Visible;
-            SetLocalizedAssetExportStatus("AssetExport_Progress", 0, 0, source.SourceLabel);
-            var results = new ExtractionProgress();
-            var succeeded = 0;
-            var failed = 0;
+            var output = _extractionDestination.KeptFolder();
+            if (output is null)
+            {
+                output = await PickFolderAsync();
+                if (output is null || _disposed) return;
+                _extractionDestination.Keep(output);
+            }
+
+            var run = _extractionRun.Begin(nodes, verbose, source.SourcePath);
+            void ShowProgress() => SetLocalizedAssetExportStatus("AssetExport_ProgressPercent", run.Percent,
+                run.Completed, run.Total, run.Failed, source.SourceLabel);
+            ShowProgress();
+            var reports = new ExtractionProgress();
             void Drain()
             {
-                if (_disposed || results.IsEmpty) return;
-                var written = Strings.Get("AssetExtract_Written");
+                if (_disposed || reports.IsEmpty) return;
                 // A large archive may complete thousands of small entries between dispatcher ticks.
-                for (var batch = 0; batch < 160 && results.TryDequeue(out var result); batch++)
+                for (var batch = 0; batch < 160 && reports.TryDequeue(out var report); batch++)
                 {
-                    if (result.Success) succeeded++; else failed++;
-                    ExtractionProgressTable.Items.Add(new ExtractionRow(result.VirtualPath,
-                        result.Success ? (verbose ? result.OutputPath : written) : result.Error));
+                    if (report.Result is { } result) _extractionRun.Finish(result);
+                    else _extractionRun.Start(report.Started);
                 }
-                SetLocalizedAssetExportStatus("AssetExport_Progress", succeeded, failed, source.SourceLabel);
+                _extractionRun.ShowPercent();
+                ShowProgress();
             }
             var timer = DispatcherQueue.CreateTimer();
             timer.Interval = TimeSpan.FromMilliseconds(150);
             timer.Tick += (_, _) => Drain();
             timer.Start();
+            var completed = false;
             try
             {
-                await AssetSelectionExtraction.RunAsync(source, nodes, options, output, overwrite, results, captureFailure, token);
+                await AssetSelectionExtraction.RunAsync(source, nodes, options, output, overwrite, reports,
+                    captureFailure, token, reports);
+                completed = true;
             }
             finally
             {
                 timer.Stop();
-                while (!_disposed && !results.IsEmpty)
+                while (!_disposed && !reports.IsEmpty)
                 {
                     Drain();
-                    if (!results.IsEmpty) await Task.Delay(1);
+                    if (!reports.IsEmpty) await Task.Delay(1);
+                }
+
+                if (!_disposed)
+                {
+                    // A cancelled or failed run's own line replaces this one afterwards (RunAssetExportAsync).
+                    _extractionRun.End(completed);
+                    ShowProgress();
                 }
             }
         });
     }
 
-    private sealed class ExtractionProgress : System.Collections.Concurrent.ConcurrentQueue<AssetExportResult>, IProgress<AssetExportResult>
+    /// <summary>
+    ///     The run's starts and results, from the extraction's worker to the UI thread's drain, in the order they were
+    ///     reported: a start carries the checked file's index and no result.
+    /// </summary>
+    private sealed class ExtractionProgress : System.Collections.Concurrent.ConcurrentQueue<(int Started, AssetExportResult? Result)>,
+        IProgress<AssetExportResult>, IProgress<int>
     {
-        public void Report(AssetExportResult value) => Enqueue(value);
+        public void Report(AssetExportResult value) => Enqueue((-1, value));
+
+        public void Report(int value) => Enqueue((value, null));
+    }
+
+    /// <summary>
+    ///     The preview's Save pictures slot (<see cref="AssetViewCapture" />): its picker and sprite render run as one
+    ///     export under the open source's lease, as a song's export does, so Cancel export stops it and no other export
+    ///     runs beside it. The action states its own result and failure in its section; cancellation and anything it
+    ///     lets through reach this pane's export status.
+    /// </summary>
+    /// <param name="action">The picker, render and status action with its failure receiver and token.</param>
+    /// <returns>Completion after the action drains; nothing runs while another export holds the slot.</returns>
+    private Task RunPreviewExportAsync(Func<Action<Exception>, CancellationToken, Task> action)
+    {
+        var snapshot = _sourceSnapshot;
+        return RunAssetExportAsync(() => MediaInputLease.Own(snapshot?.AcquireLease()), action);
     }
 
     /// <summary>Retains one complete picker, processing and status action under the shared export owner.</summary>
@@ -347,10 +482,4 @@ public sealed partial class AssetBrowserTab
         if (!_disposed) { SetAssetExportStatus(ShownMessage(failure.Message)); }
         else { BethesdaMultitool.Core.Diagnostics.Logger.Instance.Warn("[AssetBrowser] Export retirement failed: {0}", failure); }
     }
-}
-
-/// <summary>One extraction outcome as displayed and announced in the progress table.</summary>
-public sealed record ExtractionRow(string VirtualPath, string? Detail)
-{
-    public override string ToString() => RowAccessibleName.Columns(VirtualPath, Detail);
 }

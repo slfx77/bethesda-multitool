@@ -338,10 +338,13 @@ public sealed partial class AssetBrowserTab
             return new AssetGalleryItem(node, _galleryLanguage!.Catalog, null, branch, drawsActor);
         }
 
-        return new AssetGalleryItem(node, _galleryLanguage!.Catalog, SetGalleryChecked)
+        var tile = new AssetGalleryItem(node, _galleryLanguage!.Catalog, SetGalleryChecked)
         {
             SourceRoot = _session?.SourcePath
         };
+        // A tile made after the source's header census was published shows its Format value at once.
+        tile.SetFormat(_consoleFormats?.FormatOf(node) ?? AssetConsoleFormat.None);
+        return tile;
     }
 
     /// <summary>
@@ -389,6 +392,8 @@ public sealed partial class AssetBrowserTab
             AssetPreviewPlaceholder.Visibility = Visibility.Collapsed;
             viewer.Visibility = Visibility.Visible;
             viewer.SetScene(scene);
+            // Save pictures for the composed actor too: Save view only, an actor being no NIF of its own.
+            _viewCapture.Show(node);
             RuntimeLocalization.SetText(AssetPreviewStatusText, "AssetPreview_ActorParts", node.Name,
                 scene.MeshParts.Count);
         });

@@ -244,6 +244,7 @@ internal sealed class AssetGalleryTable : IAsyncDisposable
         AssetGalleryColumn.Folder => new GridLength(200),
         AssetGalleryColumn.Modified => new GridLength(150),
         AssetGalleryColumn.Type => new GridLength(96),
+        AssetGalleryColumn.Format => new GridLength(150),
         AssetGalleryColumn.Size => new GridLength(88),
         AssetGalleryColumn.Dimensions => new GridLength(104),
         AssetGalleryColumn.Frames => new GridLength(68),
