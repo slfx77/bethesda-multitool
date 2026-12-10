@@ -180,12 +180,12 @@
                     <ColumnDefinition Width="*" />
                     <ColumnDefinition Width="Auto" />
                   </Grid.ColumnDefinitions>
-                  <Button x:Name="FileTreeToggle" VerticalAlignment="Bottom" Height="32"
-                          MinWidth="0" Padding="8,0" Click="FileTreeToggle_Click"
-                          live:RuntimeLocalization.Uid="AssetGallery_ToggleTree"
-                          AutomationProperties.AutomationId="Assets.Tree.Toggle">
+                  <ToggleButton x:Name="FileTreeToggle" VerticalAlignment="Bottom" Height="32"
+                                IsChecked="True" MinWidth="0" Padding="8,0" Click="FileTreeToggle_Click"
+                                live:RuntimeLocalization.Uid="AssetGallery_ToggleTree"
+                                AutomationProperties.AutomationId="Assets.Tree.Toggle">
                     <FontIcon Glyph="&#xE8B7;" FontSize="16" />
-                  </Button>
+                  </ToggleButton>
                   <browsing:BrowserFilterToolbar x:Name="AssetGalleryFilter" Grid.Column="1"
                       AutomationProperties.AutomationId="Assets.Images.Filter">
                     <browsing:BrowserFilterToolbar.Filters>

@@ -64,6 +64,8 @@ public sealed partial class AssetBrowserTab
             card.BorderThickness = new Thickness(1, 1, 0, 1);
         }
         TreePanel.CollapsedChanged += TreePanel_CollapsedChanged;
+        _compactFileTree.OverlayInputPassThroughElement = FileTreeToggle;
+        _compactFileTree.Closed += OnCompactFileTreeClosed;
         PreviewPanel.CollapsedChanged += PreviewPanel_CollapsedChanged;
         TreePanel.SizeChanged += Pane_SizeChanged;
         PreviewPanel.SizeChanged += Pane_SizeChanged;
@@ -181,6 +183,7 @@ public sealed partial class AssetBrowserTab
     private void TreePanel_CollapsedChanged(object? sender, EventArgs args)
     {
         if (_disposed || _treeIsOverlay) return;
+        FileTreeToggle.IsChecked = !TreePanel.IsCollapsed;
         _paneLayout = _paneLayout.WithTreeCollapsed(TreePanel.IsCollapsed);
         if (!_applyingPaneLayout) QueuePaneLayoutSave();
     }
@@ -344,9 +347,21 @@ public sealed partial class AssetBrowserTab
             return;
         }
 
+        if (_compactFileTree.IsOpen)
+        {
+            _compactFileTree.Hide();
+            return;
+        }
+
         AssetTreeContent.Width = AssetPaneLayout.DefaultTreeWidth;
         AssetTreeContent.Height = Math.Clamp(AssetColumns.ActualHeight - 85, 160, 700);
         _compactFileTree.ShowAt(FileTreeToggle);
+        FileTreeToggle.IsChecked = _compactFileTree.IsOpen;
+    }
+
+    private void OnCompactFileTreeClosed(object? sender, object args)
+    {
+        if (!_disposed && _treeIsOverlay) FileTreeToggle.IsChecked = false;
     }
 
     private void UpdateTreePlacement()
@@ -357,6 +372,7 @@ public sealed partial class AssetBrowserTab
         _treeIsOverlay = overlay;
         if (overlay)
         {
+            FileTreeToggle.IsChecked = false;
             TreePanel.SetCollapsed(true);
             TreePanel.Visibility = Visibility.Collapsed;
             TreeColumn.MinWidth = 0;
@@ -379,6 +395,7 @@ public sealed partial class AssetBrowserTab
         TreeColumn.Width = new GridLength(AssetPaneLayout.StripWidth);
         TreePanel.Visibility = Visibility.Visible;
         TreePanel.SetCollapsed(_paneLayout.TreeCollapsed);
+        FileTreeToggle.IsChecked = !TreePanel.IsCollapsed;
         if (!TreePanel.IsCollapsed)
             TreeColumn.Width = new GridLength(_paneLayout.TreeWidth);
     }
@@ -404,6 +421,7 @@ public sealed partial class AssetBrowserTab
         TreePanel.SizeChanged -= Pane_SizeChanged;
         PreviewPanel.SizeChanged -= Pane_SizeChanged;
         AssetColumns.SizeChanged -= AssetColumns_SizeChanged;
+        _compactFileTree.Closed -= OnCompactFileTreeClosed;
         _compactFileTree.Hide();
         _compactFileTree.Content = null;
         if (_layoutSaveTimer is { } timer)
