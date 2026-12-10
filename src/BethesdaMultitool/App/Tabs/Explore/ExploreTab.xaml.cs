@@ -7,6 +7,7 @@ using BethesdaMultitool.Core.AssetBrowse;
 using BethesdaMultitool.Core.Diagnostics;
 using BethesdaMultitool.Core.Formats.Classic;
 using BethesdaMultitool.Core.Formats.Redguard;
+using BethesdaMultitool.Core.Games;
 using BethesdaMultitool.Core.Games.Sources;
 using BethesdaMultitool.Localization;
 using Microsoft.UI.Xaml;
@@ -654,22 +655,32 @@ public sealed partial class ExploreTab : UserControl, IAsyncDisposable
     }
 
     /// <summary>
-    ///     Shows what the opening found (the game, its platform and its install or data folder) when the planner placed
-    ///     it, else the selected primary's file name; discovery and ordering share the Load Order dialog.
+    ///     Shows the detected game and its verified platform, with installation details available on the source title.
     /// </summary>
     private void UpdateRecordSourceSummary()
     {
-        if (_plan?.MountedPrimary is null && _plan?.Resolution is { } resolution && GameSourceText.FoundLine(resolution, Strings.Display) is not null)
+        var resolution = _plan?.Resolution;
+        if (resolution is { Game: not BethesdaGame.Unknown })
         {
-            RuntimeLocalization.Bind(RecordSourceSummary, TextBlock.TextProperty,
-                catalog => GameSourceText.FoundLine(resolution, catalog) ?? string.Empty);
-            RecordSourceSummary.Visibility = Visibility.Visible;
+            RuntimeLocalization.Set(RecordSourceSummary, TextBlock.TextProperty, GameSourceText.GameKey(resolution.Game));
+            RuntimeLocalization.Bind(RecordSourceSummary, ToolTipService.ToolTipProperty,
+                catalog => GameSourceText.FoundLine(resolution, catalog) ?? catalog.GetString(GameSourceText.GameKey(resolution.Game)));
+            var hasPlatform = resolution.Platform != GameSourcePlatform.Unknown;
+            if (hasPlatform)
+            {
+                RuntimeLocalization.Set(RecordSourcePlatform, TextBlock.TextProperty,
+                    GameSourceText.PlatformKey(resolution.Platform));
+            }
+            RecordSourcePlatformBadge.Visibility = hasPlatform ? Visibility.Visible : Visibility.Collapsed;
+            RecordSourceIdentity.Visibility = Visibility.Visible;
             return;
         }
 
         var name = _plan?.MountedPrimary?.Name ?? Path.GetFileName(_plan?.AnalysisPath) ?? string.Empty;
         RuntimeLocalization.SetRaw(RecordSourceSummary, TextBlock.TextProperty, name);
-        RecordSourceSummary.Visibility = string.IsNullOrEmpty(name) ? Visibility.Collapsed : Visibility.Visible;
+        RuntimeLocalization.SetRaw(RecordSourceSummary, ToolTipService.ToolTipProperty, name);
+        RecordSourcePlatformBadge.Visibility = Visibility.Collapsed;
+        RecordSourceIdentity.Visibility = string.IsNullOrEmpty(name) ? Visibility.Collapsed : Visibility.Visible;
     }
 
     /// <summary>Combines discovered primaries and supplementary ordering without changing the current pane.</summary>
@@ -715,8 +726,13 @@ public sealed partial class ExploreTab : UserControl, IAsyncDisposable
                 DataBrowser.RecordAssets?.SetSource(_browser.Current);
                 var mounted = sourcePlan.FindMountedCandidate(path);
                 await LoadRecordsAsync(path, autoOpen: false, mounted: mounted, cancellationToken: cancellation.Token);
+                var sourceType = DataBrowser.SourceType;
+                var resolution = mounted is null && sourceType == AnalysisFileType.EsmFile
+                    ? await Task.Run(() => GameSourceResolver.DescribePluginFile(path, Path.GetDirectoryName(path)!,
+                        sourcePlan.RecordCandidates), cancellation.Token)
+                    : null;
                 _plan = mounted is not null ? sourcePlan.SelectMountedCandidate(mounted)
-                    : sourcePlan with { AnalysisPath = path, AnalysisType = DataBrowser.SourceType };
+                    : sourcePlan with { AnalysisPath = path, AnalysisType = sourceType, Resolution = resolution };
                 UpdateRecordSourceSummary();
             }
             cancellation.Token.ThrowIfCancellationRequested();

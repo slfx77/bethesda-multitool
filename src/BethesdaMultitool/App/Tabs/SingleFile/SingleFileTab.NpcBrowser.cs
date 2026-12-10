@@ -755,6 +755,7 @@ public sealed partial class SingleFileTab
         NpcDetailHeading.Visibility = state == NpcSelectionState.Empty ? Visibility.Collapsed : Visibility.Visible;
         NpcDetailName.Text = state.Name;
         NpcDetailInfo.Text = state.DetailText;
+        _ = RefreshActorUseCountAsync(state == NpcSelectionState.Empty ? null : NpcListView.SelectedItem as NpcListItem);
         UpdateActorDetails();
         RefreshNpcInteractionState();
     }

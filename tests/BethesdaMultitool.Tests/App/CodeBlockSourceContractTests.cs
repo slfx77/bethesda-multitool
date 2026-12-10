@@ -29,7 +29,7 @@ public sealed class CodeBlockSourceContractTests
         var panel = CodeOnly(SourceContract.ReadAppSource("PropertyPanelBuilder.cs"));
         Assert.Equal(3, SourceContract.CountOccurrences(panel, "FontFamily(\"Consolas\")"));
         Assert.Equal(1, SourceContract.CountOccurrences(SourceContract.Extract(panel,
-            "private static void AddAdvancedSection(", "private static void AddListSection("),
+            "private static void AddSourceSection(", "private static void AddListSection("),
             "FontFamily(\"Consolas\")"));
         Assert.Equal(1, SourceContract.CountOccurrences(SourceContract.Extract(panel,
             "private static void AddValueOnlySubItem(", "private static void AddCodeSubItem("),

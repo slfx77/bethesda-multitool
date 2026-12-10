@@ -90,8 +90,8 @@ public sealed class PropertyPanelExpanderSourceContractTests
     }
 
     /// <summary>
-    ///     The developer facts and Go to Offset sit in one Advanced Expander, last and collapsed (design P3 4.3): the
-    ///     panel builds the Go to Offset button inside it (its resource bound live, the callback the header button's
+    ///     The metadata and Go to Offset sit under a Source heading in the record panel. The
+    ///     panel builds the Go to Offset button there (its resource bound live, the callback the header button's
     ///     handler became) and the header's XAML button is gone, so nothing else names GoToOffsetButton. The record
     ///     panel's builders are fixed-width only in the Advanced values, an unmarked value of several lines and code
     ///     blocks (two Consolas uses between BuildGrid and the Callbacks class: Advanced and the unmarked value; code
@@ -103,22 +103,23 @@ public sealed class PropertyPanelExpanderSourceContractTests
     ///     on the values, the link calling TryNavigateToDialogueRecord (no origin recorded).
     /// </summary>
     [Fact]
-    public void Go_to_offset_is_built_inside_the_advanced_expander()
+    public void Go_to_offset_and_metadata_are_visible_under_source()
     {
         var panel = SourceContract.ReadAppSource("PropertyPanelBuilder.cs");
-        var advanced = SourceContract.Extract(panel, "private static void AddAdvancedSection(",
+        var source = SourceContract.Extract(panel, "private static void AddSourceSection(",
             "private static void AddListSection(");
-        SourceContract.AssertOrderIgnoringWhitespace(advanced,
+        SourceContract.AssertOrderIgnoringWhitespace(source,
+            "AddCategoryHeader(mainGrid, Strings.Get(\"Records_Source\"),",
             "var goToOffset = new Button",
             "RuntimeLocalization.SetUid(goToOffset, \"Button_GoToOffset\");",
             "goToOffset.Click += (_, _) => callbacks.GoToRecordOffset();",
             "content.Children.Add(goToOffset);",
-            "var expander = new Expander",
-            "AutomationProperties.SetAutomationId(expander, \"Records.Advanced\");");
-        SourceContract.AssertContainsIgnoringWhitespace("IsExpanded = false,", advanced);
+            "AutomationProperties.SetAutomationId(content, \"Records.Source\");",
+            "mainGrid.Children.Add(content);");
+        Assert.DoesNotContain("new Expander", source, StringComparison.Ordinal);
         SourceContract.AssertOrderIgnoringWhitespace(SourceContract.Extract(panel,
-                "internal static Grid BuildGrid(", "private static void AddAdvancedSection("),
-            "if (section.IsAdvanced)", "AddAdvancedSection(mainGrid,");
+                "internal static Grid BuildGrid(", "private static void AddSourceSection("),
+            "if (section.IsAdvanced)", "AddSourceSection(mainGrid,");
 
         var recordPanel = SourceContract.Extract(panel, "internal static Grid BuildGrid(",
             "internal sealed class Callbacks");

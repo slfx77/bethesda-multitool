@@ -48,7 +48,9 @@ public sealed class ExploreDropSourceContractTests
 
         Assert.Equal("StackPanel", stack.Name.LocalName);
         Assert.Equal("8", (string?)stack.Attribute("Spacing"));
-        Assert.Equal("RecordSourceSummary", (string?)stack.Elements().First().Attribute(x + "Name"));
+        var identity = stack.Elements().First();
+        Assert.Equal("RecordSourceIdentity", (string?)identity.Attribute(x + "Name"));
+        Assert.Contains(identity.Elements(), child => (string?)child.Attribute(x + "Name") == "RecordSourcePlatformBadge");
         Assert.Equal("{x:Bind WorkspaceStatus.IsOpen, Mode=OneWay}", (string?)bar.Attribute("Visibility"));
     }
 
