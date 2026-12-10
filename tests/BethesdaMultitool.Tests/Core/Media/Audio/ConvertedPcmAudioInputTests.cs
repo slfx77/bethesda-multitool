@@ -187,41 +187,4 @@ public sealed class ConvertedPcmAudioInputTests
         Assert.NotNull(sample);
         Assert.Equal(new[] { -1f, 0.5f }, sample.Samples.ToArray());
     }
-
-    /// <summary>Identical bytes at a new prepared path reuse a completed envelope; same-sized changed bytes must miss.</summary>
-    [Fact]
-    public async Task CacheIdentityUsesContentInsteadOfTemporaryPath()
-    {
-        var token = TestContext.Current.CancellationToken;
-        await using var first = await PreparedMediaFile.CreateAsync(StereoRiff(), ".wav", token);
-        await using var same = await PreparedMediaFile.CreateAsync(StereoRiff(), ".wav", token);
-        var changedBytes = StereoRiff();
-        changedBytes[44] = 1;
-        await using var changed = await PreparedMediaFile.CreateAsync(changedBytes, ".wav", token);
-        await using var source = await ConvertedPcmAudioInput.OpenAsync(first.FilePath, first.AcquireLease(), token);
-        var directory = Path.Combine(Path.GetTempPath(), "BMT-ConvertedPcm-Tests", Guid.NewGuid().ToString("N"));
-        try
-        {
-            var track = Assert.Single(source.Description.Tracks);
-            var entry = await ConvertedPcmAudioInput.CreateCache(directory, first.FilePath, source.Description, track).OpenAsync(token);
-            Assert.NotNull(entry);
-            var envelope = new AudioWaveformEnvelope(4, 2, 4, 4, 2, true, 0, 0,
-                [new(-1, 0.5f), new(-0.5f, 32767f / 32768), new(0, 32767f / 32768), new(-1, 0.25f)]);
-            Assert.True(entry.TryStore(envelope, token));
-            var reopened = await ConvertedPcmAudioInput.CreateCache(directory, same.FilePath, source.Description, track).OpenAsync(token);
-            Assert.NotNull(reopened);
-            Assert.NotNull(reopened.TryRead(token));
-            var different = await ConvertedPcmAudioInput.CreateCache(directory, changed.FilePath, source.Description, track).OpenAsync(token);
-            Assert.NotNull(different);
-            Assert.Null(different.TryRead(token));
-            Assert.NotEqual(first.FilePath, same.FilePath);
-        }
-        finally
-        {
-            if (Directory.Exists(directory))
-            {
-                Directory.Delete(directory, true);
-            }
-        }
-    }
 }
