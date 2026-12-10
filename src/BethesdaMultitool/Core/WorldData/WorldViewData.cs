@@ -72,6 +72,23 @@ internal sealed partial class WorldViewData
     }
 
     public required List<WorldspaceRecord> Worldspaces { get; init; }
+
+    /// <summary>Fresh New Vegas maps open the populated Mojave instead of the first master record.</summary>
+    internal int DefaultWorldspaceIndex
+    {
+        get
+        {
+            if (Game != BethesdaGame.FalloutNewVegas)
+            {
+                return 0;
+            }
+
+            var mojave = Worldspaces.FindIndex(static world => world.Cells.Count > 0 &&
+                string.Equals(world.EditorId, "WastelandNV", StringComparison.OrdinalIgnoreCase));
+            return Math.Max(0, mojave);
+        }
+    }
+
     public required List<CellRecord> InteriorCells { get; init; }
     public required Dictionary<uint, ObjectBounds> BoundsIndex { get; init; }
 
