@@ -630,7 +630,7 @@ public sealed partial class WorldMapControl : UserControl, IDisposable
 
         if (data.Worldspaces.Count > 0)
         {
-            WorldspaceComboBox.SelectedIndex = 0;
+            WorldspaceComboBox.SelectedIndex = data.DefaultWorldspaceIndex;
         }
 
         // Seed dangling-REFR dropdown. Default to None — overlay is opt-in.
