@@ -1811,6 +1811,7 @@ internal sealed class ClassicWorldMapPane : IAsyncDisposable, IWorldViewerPanelP
             return;
         }
 
+        var previousState = _lastState;
         _lastState = state;
         _lastPose = update.Pose;
         var covered = OriginalArtShown;
@@ -1826,19 +1827,23 @@ internal sealed class ClassicWorldMapPane : IAsyncDisposable, IWorldViewerPanelP
             return;
         }
 
-        if (update.Pose is { } pose)
+        if (covered && update.MapToOpen(_walkSceneMap, previousState) is { } mapId && _host is { } host)
         {
-            ApplyWalkCamera(pose, _returnOnNextPose);
+            if (_walkOpenedMap != mapId)
+            {
+                // Select the entered map even if the old scene can draw its side of the doorway.
+                _walkOpenedMap = mapId;
+                var entryId = TravelsWorldIds.Map(mapId);
+                _pendingSplit = host.IsSplitView ? new TravelsSplitView(entryId) : null;
+                _ = SelectAsync(host, entryId, WorldViewerMode.Scene3D);
+            }
+
             return;
         }
 
-        if (covered && state.MapId != _walkSceneMap && _walkOpenedMap != state.MapId && _host is { } host)
+        if (update.Pose is { } pose)
         {
-            // The scene shown does not show the walk's map: open that map's entry, where the walk is rescened (in
-            // the split view again when it was shown).
-            _walkOpenedMap = state.MapId;
-            _pendingSplit = host.IsSplitView ? new TravelsSplitView(TravelsWorldIds.Map(state.MapId)) : null;
-            _ = SelectAsync(host, TravelsWorldIds.Map(state.MapId), WorldViewerMode.Scene3D);
+            ApplyWalkCamera(pose, _returnOnNextPose);
         }
     }
 

@@ -32,6 +32,21 @@ internal sealed record TravelsFaithfulUpdate(
     ///     while they block), so the walk began at the nearest place a player can stand (<see cref="TravelsGameSnap" />).
     /// </summary>
     public bool StartedAtNearest { get; init; }
+
+    /// <summary>
+    ///     Opens the walk's map when its scene cannot represent the pose, or when a movement actually crosses a map
+    ///     boundary. A pose in the visible part of a neighboring map can still use the current scene at startup.
+    /// </summary>
+    internal int? MapToOpen(int? sceneMapId, TravelsWalkState? previousState)
+    {
+        if (State is not { } state || state.MapId == sceneMapId)
+        {
+            return null;
+        }
+
+        var crossed = Step is not null && previousState is { } previous && previous.MapId != state.MapId;
+        return crossed || Pose is null ? state.MapId : null;
+    }
 }
 
 /// <summary>
