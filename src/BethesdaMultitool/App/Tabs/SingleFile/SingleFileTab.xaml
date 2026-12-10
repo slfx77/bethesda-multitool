@@ -973,7 +973,9 @@
                 </ComboBox>
               </StackPanel>
 
-              <Grid x:Name="WorldMapBody" Grid.Row="1">
+              <!-- The workspace allocates this viewport before the map and sidebar request their preferred widths. -->
+              <Canvas Grid.Row="1" SizeChanged="WorldMapViewportBounds_SizeChanged">
+              <Grid x:Name="WorldMapBody">
                 <Grid.ColumnDefinitions>
                   <ColumnDefinition x:Name="WorldMapViewportColumn" Width="*" MinWidth="400" />
                   <ColumnDefinition Width="8" />
@@ -1133,6 +1135,7 @@
                   </Grid>
                 </Border>
               </Grid>
+              </Canvas>
             </Grid>
           </Grid>
         </controls:TabViewItem>
