@@ -186,7 +186,7 @@ Columns: **Records**: record views, formatting and scripts; **Dialogue**: conver
   - Records (✓): Labeled views with links; talk rows as the game reads them
   - Dialogue (✓): Dialogue tab steps talk tables as GAME.EXE does
   - Audio (◐): Talk voices play; SPIRE.SND effects CLI only
-  - Video (◐): Smacker movies play from videos/; seen, not yet accepted
+  - Video (◐): Two CD-root Smacker movies seen in Explore
   - Mesh (✓): Textured previews; thumbnails in view all drawn
   - World (✓): 48 lit, hazed levels, sky and water
   - NPC construction (◐): BSI art in Assets; no actor list
