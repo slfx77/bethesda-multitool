@@ -445,9 +445,9 @@ Columns: **Records**: record views, formatting and scripts; **Dialogue**: conver
   - Audio (n/a): Ships no sounds and no audio code
   - Video (n/a): Ships no movie files
   - Mesh (◐): GLB and Blender export from Explore > Maps
-  - World (◐): Floor plans, 3D maps, Original Art, Game lens, fog, objects
+  - World (◐): Floor plans, 3D, Game lens, fog, objects, and keyboard crossing in Original Art
   - NPC construction (◐): 41 monsters, 6 camp people; the game's figures
-  - Saves (◐): FreeJ2ME-Plus stores open in Explore and CLI
+  - Saves (◐): FreeJ2ME-Plus saves open in Explore's file picker and the CLI
 
 ### The Elder Scrolls Travels: Dawnstar
 
@@ -463,7 +463,7 @@ Columns: **Records**: record views, formatting and scripts; **Dialogue**: conver
   - Mesh (◐): GLB and Blender export from Explore > Maps
   - World (◐): Floor plans, 3D maps, Original Art, Game lens, fog, objects
   - NPC construction (◐): 42 monsters, 5 people, 4 champions; game's figures
-  - Saves (◐): FreeJ2ME-Plus stores open in Explore and CLI
+  - Saves (◐): FreeJ2ME-Plus saves open in Explore's file picker and the CLI
 
 ### The Elder Scrolls Travels: Shadowkey
 
