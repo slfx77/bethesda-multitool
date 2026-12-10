@@ -82,6 +82,36 @@ public sealed class ArmorWorldModelParsingTests
             Assert.Single(ObjectBoundsIndex.BuildModelPathIndex(new RecordCollection { Armor = [armor] })).Value);
     }
 
+    [Theory]
+    [InlineData(true, true)]
+    [InlineData(false, true)]
+    [InlineData(false, false)]
+    public void ParseAll_SkyrimSchemaFallbackUsesGroundModelForPlacedArmor(bool hasMaleModel, bool hasFemaleModel)
+    {
+        const uint formId = 0x00013AB2;
+        const string maleModel = @"Armor\Imperial\ImperialShieldTrooper.nif";
+        const string femaleModel = @"Armor\Imperial\FemaleShield.nif";
+        // Skyrim.esm's Imperial Light Shield armature begins with bytes B1 3A 01. As a string
+        // that colon made the world census pass a rejected path to the archive selector.
+        var subrecords = new List<(string, byte[])> { ("MODL", FormIdBytes(0x00013AB1, false)) };
+        if (hasFemaleModel) subrecords.Add(("MOD4", NullTermString(femaleModel)));
+        if (hasMaleModel) subrecords.Add(("MOD2", NullTermString(maleModel)));
+
+        var recordBytes = BuildRecordBytes(formId, "ARMO", false, subrecords.ToArray());
+        var record = new DetectedMainRecord("ARMO", (uint)(recordBytes.Length - 24), 0, formId, 0, false);
+        var scan = MakeScanResult([record]);
+        scan.Game = BethesdaGame.Skyrim;
+        using var mapping = MemoryMappedFile.CreateNew(null, recordBytes.Length);
+        using var accessor = mapping.CreateViewAccessor(0, recordBytes.Length);
+        accessor.WriteArray(0, recordBytes, 0, recordBytes.Length);
+
+        var parsed = new RecordParser(scan, accessor: accessor, fileSize: recordBytes.Length).ParseAll();
+        var expected = hasMaleModel ? maleModel : hasFemaleModel ? femaleModel : null;
+
+        Assert.Equal(expected, Assert.Single(parsed.GenericRecords).ModelPath);
+        Assert.Equal(expected, ObjectBoundsIndex.BuildModelPathIndex(parsed).GetValueOrDefault(formId));
+    }
+
     private static ArmorRecord ParseSingleArmor(
         byte[] recordBytes,
         uint formId,
