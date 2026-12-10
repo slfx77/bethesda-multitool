@@ -227,6 +227,7 @@
                       share their column edges.  -->
                 <browsing:ThumbnailGallery x:Name="AssetGalleryView" Grid.Row="1"
                     RequestsThumbnailsInList="True"
+                    RevealUncheckedCheckForSelection="False"
                     live:RuntimeLocalization.Uid="AssetGallery_View"
                     AutomationProperties.AutomationId="Assets.Images.Gallery">
                   <browsing:ThumbnailGallery.ListHeader>
