@@ -477,7 +477,7 @@ Columns: **Records**: record views, formatting and scripts; **Dialogue**: conver
   - Audio (◐): Effects and Ogg music in Assets; audio decode writes WAV
   - Video (n/a): Ships no movie files
   - Mesh (◐): Models preview; animation frames stepped by hand
-  - World (◐): 21 zones lit, fogged; scripted placements, starts, arrivals
+  - World (◐): 21 zones; Azra seen in the 2D map and interactive 3D viewer
   - NPC construction (◐): Actor meshes previewable; no list or thumbnails
   - Saves (✗): Saves stay on the phone; no reader
 
