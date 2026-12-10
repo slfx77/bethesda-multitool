@@ -20,13 +20,19 @@ internal static class GpuShaderCompiler12
 
     private static readonly Logger Log = Logger.Instance;
 
-    private static readonly Lazy<FrozenDictionary<string, string>> Index = new(BuildIndex);
+    // PublicationOnly, for both lazies: the viewer warm-up loads them on a worker thread at app start. A UI thread
+    // that reaches .Value meanwhile computes its own copy instead of entering the Lazy's monitor wait, which pumps
+    // on the STA thread (the 0xc000027b reentrancy fail-fast). The first published value wins and every caller
+    // gets that one; a race costs one duplicate read (about 0.14 s, 2.4 MB, then collected).
+    private static readonly Lazy<FrozenDictionary<string, string>> Index = new(
+        BuildIndex,
+        LazyThreadSafetyMode.PublicationOnly);
 
     private static readonly EmbeddedShaderSourceProvider Sources = new();
 
     private static readonly Lazy<GpuShaderBytecodePack12?> ShippedBytecodePack = new(
         LoadShippedBytecodePack,
-        LazyThreadSafetyMode.ExecutionAndPublication);
+        LazyThreadSafetyMode.PublicationOnly);
 
     private static readonly ConcurrentDictionary<string, ReadOnlyMemory<byte>> BytecodeCache = new(StringComparer.Ordinal);
 
@@ -267,6 +273,16 @@ internal static class GpuShaderCompiler12
                 ex.Message);
             return null;
         }
+    }
+
+    /// <summary>Loads and publishes the shipped pack now, on the calling thread, unless it already is.</summary>
+    /// <returns>True when a compatible pack is published; false when source compilation is the fallback.</returns>
+    /// <remarks>
+    /// The viewer warm-up calls this off the UI thread; <see cref="Compile" /> then finds the pack ready.
+    /// </remarks>
+    internal static bool PreloadShippedPack()
+    {
+        return ShippedBytecodePack.Value is not null;
     }
 
     /// <summary>Requested keys the shipped pack did not hold, each compiled from source once.</summary>
