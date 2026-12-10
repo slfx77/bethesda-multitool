@@ -169,11 +169,6 @@
             <!--  Column 2: the gallery. Shared retains the native layouts, search and per-mode scrolling.  -->
             <Border Grid.Row="0" Grid.Column="2" Style="{StaticResource MultitoolCardBorderStyle}" Padding="8">
               <Grid x:Name="AssetGalleryHost" RowSpacing="4">
-                <Grid.Resources>
-                  <Style TargetType="CheckBox">
-                    <Setter Property="local:AssetGalleryCheckBehavior.RevealOnInteraction" Value="True" />
-                  </Style>
-                </Grid.Resources>
                 <Grid.RowDefinitions>
                   <RowDefinition Height="Auto" />
                   <RowDefinition Height="*" />
