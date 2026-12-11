@@ -3808,6 +3808,28 @@ Creature type: {3}</value></data>
   <data name="Dialogue_Arena_NameCode" xml:space="preserve"><value>Name code</value></data>
   <data name="Dialogue_Arena_ClassCode" xml:space="preserve"><value>Class code</value></data>
   <data name="Dialogue_Arena_ShopCode" xml:space="preserve"><value>Shop code</value></data>
+  <data name="Status_ReadingPspConversations" xml:space="preserve"><value>Reading Oblivion PSP conversations…</value></data>
+  <data name="Dialogue_Psp_NoConversations" xml:space="preserve"><value>No conversation states were found in this prototype.</value></data>
+  <data name="Dialogue_Psp_ReadFailed" xml:space="preserve"><value>Could not read Oblivion PSP conversations. {0}</value></data>
+  <data name="Dialogue_Psp_Variant" xml:space="preserve"><value>{0} (variant {1})</value></data>
+  <data name="Dialogue_Psp_StateSlot" xml:space="preserve"><value>State {0} (slot {1})</value></data>
+  <data name="Dialogue_Psp_OpeningState" xml:space="preserve"><value>Opening state</value></data>
+  <data name="Dialogue_Psp_StoredOpeningState" xml:space="preserve"><value>Stored opening state</value></data>
+  <data name="Dialogue_Psp_StoredBranch" xml:space="preserve"><value>Stored branch</value></data>
+  <data name="Dialogue_Psp_NoLines" xml:space="preserve"><value>This state has no lines or available replies.</value></data>
+  <data name="Dialogue_Psp_Choose" xml:space="preserve"><value>Choose a reply.</value></data>
+  <data name="Dialogue_Psp_Ends" xml:space="preserve"><value>This reply closes the conversation.</value></data>
+  <data name="Dialogue_Psp_NoStoredTarget" xml:space="preserve"><value>This reply has no stored destination.</value></data>
+  <data name="Dialogue_Psp_UnresolvedTarget" xml:space="preserve"><value>The stored target could not be resolved.</value></data>
+  <data name="Dialogue_Psp_MissingText" xml:space="preserve"><value>Missing text: {0}</value></data>
+  <data name="Dialogue_Psp_Member" xml:space="preserve"><value>Archive member</value></data>
+  <data name="Dialogue_Psp_TextId" xml:space="preserve"><value>Text ID</value></data>
+  <data name="Dialogue_Psp_Target" xml:space="preserve"><value>Stored target</value></data>
+  <data name="Dialogue_Psp_NextState" xml:space="preserve"><value>Stored state after closing</value></data>
+  <data name="Dialogue_Psp_Action" xml:space="preserve"><value>Stored action</value></data>
+  <data name="Dialogue_Psp_ActionArgument" xml:space="preserve"><value>Additional action text</value></data>
+  <data name="Dialogue_Psp_Tag" xml:space="preserve"><value>Stored tag</value></data>
+  <data name="Dialogue_Psp_Order" xml:space="preserve"><value>Lines are in their stored order. Actions are shown as text.</value></data>
   <data name="Dialogue_Redguard_Browse_Talker" xml:space="preserve"><value>Talker</value></data>
   <data name="Dialogue_Redguard_ActorMap" xml:space="preserve"><value>{0} ({1})</value></data>
   <data name="Dialogue_Redguard_Menu" xml:space="preserve"><value>Menu {0}</value></data>
