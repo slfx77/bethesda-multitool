@@ -105,9 +105,8 @@ public sealed class ConcurrencyPolicyTests
 
         Assert.Equal(Math.Clamp(cores, 1, 64), ConcurrencyPolicy.CoresScaled(1, 1, 64).Resolve());
         Assert.Equal(Math.Clamp(cores / 4, 4, 8), ConcurrencyPolicy.CoresScaled(4, 4, 8).Resolve());
-        // The clamp genuinely binds in both directions, not just the divide.
-        Assert.Equal(3, ConcurrencyPolicy.CoresScaled(1024, 3, 9).Resolve());
-        Assert.Equal(2, ConcurrencyPolicy.CoresScaled(1, 1, 2).Resolve());
+        Assert.Equal(3, ConcurrencyPolicy.CoresScaled(int.MaxValue, 3, 9).Resolve());
+        Assert.Equal(Math.Min(cores, 2), ConcurrencyPolicy.CoresScaled(1, 1, 2).Resolve());
     }
 
     [Fact]
