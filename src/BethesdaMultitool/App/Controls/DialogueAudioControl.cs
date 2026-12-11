@@ -9,6 +9,7 @@ using Microsoft.UI.Xaml.Automation;
 using Microsoft.UI.Xaml.Controls;
 using BethesdaMultitool.Core.Diagnostics;
 using Slfx77.Multitool.Core.Browsing;
+using Slfx77.Multitool.Media.Playback;
 using Slfx77.Multitool.WinUI.Playback;
 using DialoguePluginIdentity = BethesdaMultitool.Core.Formats.Esm.Parsing.DialoguePluginIdentity;
 
@@ -613,7 +614,15 @@ public sealed partial class DialogueAudioControl : UserControl, IDisposable, IAs
             if (generation == _generation && !_disposed)
             {
                 ReleaseSpeechPicture();
-                RuntimeLocalization.SetRaw(_status, TextBlock.TextProperty, exception.Message);
+                if (exception is MediaDecoderProvidersDeclinedException { IsFinalChainDecline: true } &&
+                    Path.GetExtension(candidate.Audio.Path).Equals(".ogg", StringComparison.OrdinalIgnoreCase))
+                {
+                    RuntimeLocalization.Set(_status, TextBlock.TextProperty, "DialogueAudio_OggDecoderUnavailable");
+                }
+                else
+                {
+                    RuntimeLocalization.SetRaw(_status, TextBlock.TextProperty, exception.Message);
+                }
                 ShowSourceDetails();
             }
         }
