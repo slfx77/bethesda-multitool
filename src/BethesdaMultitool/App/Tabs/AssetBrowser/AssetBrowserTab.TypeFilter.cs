@@ -27,10 +27,6 @@ namespace BethesdaMultitool;
 ///         Checks live in the source selection, not in the tree, so hiding and re-showing a node never loses
 ///         its export check.
 ///     </para>
-///     <para>
-///         The actors a plugin node lists (plan slice A9) are counted as Actors, filtered like any kind, and hang under
-///         the plugin's tree item, which re-projects its actor items as a folder re-projects its children.
-///     </para>
 /// </summary>
 public sealed partial class AssetBrowserTab
 {
@@ -55,7 +51,7 @@ public sealed partial class AssetBrowserTab
     /// <remarks>The caller applies the result: the tree is not attached yet, so a re-projection here would be wasted.</remarks>
     private void RefreshKindOptions(AssetTreeSelection selection)
     {
-        _presentKinds = selection.PresentKinds(_actorBranch?.Actors.Count > 0);
+        _presentKinds = selection.PresentKinds(includeActors: false);
         ReplaceKindOptions();
         _kindFilter = DeriveKindFilter();
     }
@@ -140,12 +136,12 @@ public sealed partial class AssetBrowserTab
             return;
         }
 
-        var visibility = _kindFilter.IsActive ? AssetTreeVisibility.Compute(session.Root, _kindFilter, _actorBranch) : null;
+        var visibility = _kindFilter.IsActive ? AssetTreeVisibility.Compute(session.Root, _kindFilter, actors: null) : null;
         _treeVisibility = visibility;
         var selected = AssetTreeView.SelectedNode?.Content as AssetNode;
         foreach (var (node, treeNode) in _treeNodes.ToArray())
         {
-            if (node.Kind != AssetNodeKind.Folder && !ReferenceEquals(node, _actorPlugin)) continue;
+            if (node.Kind != AssetNodeKind.Folder) continue;
             if (treeNode.IsExpanded || treeNode.Children.Count > 0) PopulateTreeChildren(treeNode, node);
             else treeNode.HasUnrealizedChildren = HasTreeChildren(node);
         }

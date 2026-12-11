@@ -168,8 +168,6 @@ public sealed partial class AssetBrowserTab : UserControl, IDisposable, IAsyncDi
         }
         UpdateTreeStatus();
         UpdateArchiveOpenCommand();
-        // The Data pane's lent actor source outlives a source tree: its plugin node, if this tree lists it, takes it up.
-        ApplyActorSource();
     }
 
     /// <summary>
@@ -1096,12 +1094,18 @@ public sealed partial class AssetBrowserTab : UserControl, IDisposable, IAsyncDi
     }
 
     private IReadOnlyList<AssetNode> TreeChildren(AssetNode node) =>
-        _treeVisibility?.VisibleChildren(node) ??
-        (_actorBranch is { } branch && ReferenceEquals(node, branch.Plugin) ? branch.Actors : node.Children);
+        _treeVisibility?.VisibleChildren(node) ?? node.Children;
 
-    private bool HasTreeChildren(AssetNode node) =>
-        (ReferenceEquals(node, _actorPlugin) && _actorBranch is null) ||
-        ((node.Children.Count > 0 || ReferenceEquals(node, _actorBranch?.Plugin)) && TreeChildren(node).Count > 0);
+    private bool HasTreeChildren(AssetNode node) => TreeChildren(node).Count > 0;
+
+    private void AssetTreeView_Expanding(TreeView sender, TreeViewExpandingEventArgs args)
+    {
+        if (!_disposed && args.Node.Content is AssetNode { Kind: AssetNodeKind.Folder } node &&
+            IsCurrentAssetNode(node))
+        {
+            PopulateTreeChildren(args.Node, node);
+        }
+    }
 
     private void PopulateTreeChildren(TreeViewNode parent, AssetNode node)
     {
@@ -1113,7 +1117,7 @@ public sealed partial class AssetBrowserTab : UserControl, IDisposable, IAsyncDi
             foreach (var child in children) parent.Children.Add(TreeNodeFor(child));
             if (expanded && children.Count > 0) parent.IsExpanded = true;
         }
-        parent.HasUnrealizedChildren = children.Count == 0 && ReferenceEquals(node, _actorPlugin) && _actorBranch is null;
+        parent.HasUnrealizedChildren = false;
     }
 
     // A gallery selection or cross-pane link can reach a file before its containing folders have opened.
@@ -1192,8 +1196,6 @@ public sealed partial class AssetBrowserTab : UserControl, IDisposable, IAsyncDi
         await RetireGalleryLoaderAsync();
         await _thumbnailScaleRefresh;
         ClearGallerySource();
-        // The listed actors belong to this source's tree; their tile loader drains before the source is released.
-        await ReleaseActorBranchAsync();
         _levelLoad.Cancel();
         await _levelPreviewWork;
         _levelPreviewWork = Task.CompletedTask;
@@ -1346,12 +1348,6 @@ public sealed partial class AssetBrowserTab : UserControl, IDisposable, IAsyncDi
         catch (Exception failure) { failures.Add(failure); }
         try { await _thumbnailScaleRefresh; }
         catch (Exception failure) { failures.Add(failure); }
-        try { await ReleaseActorBranchAsync(); }
-        catch (Exception failure) { failures.Add(failure); }
-        if (_actorSource is { } actorSource)
-        {
-            actorSource.TilesChanged -= OnActorTilesChanged;
-        }
         // The quest page drains its preparation before the source closes below (its later ClearAsync is a no-op).
         try { if (_questPreview is { } quest) await quest.DisposeAsync(); }
         catch (Exception failure) { failures.Add(failure); }

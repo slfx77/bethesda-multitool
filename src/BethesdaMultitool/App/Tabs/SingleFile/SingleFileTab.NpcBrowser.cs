@@ -41,7 +41,6 @@ public sealed partial class SingleFileTab
     private bool _npcViewerDisposed;
     private bool _npcNativeDisposalStarted;
     private bool _npcNativeResourcesRetired;
-    private Task? _npcAssetSourceRetirement;
     private readonly UserDrain _npcOperations = new();
     private UserDrain _npcAnimationReads = new();
     private CancellationTokenSource? _npcViewerLoadCts;
@@ -69,40 +68,17 @@ public sealed partial class SingleFileTab
             return;
         }
 
+        var generation = _navAuthority.SourceGeneration;
         PushUnifiedNav();
-        // Switch to NPC Browser tab
         TrySelectSubTab(AnalysisSubTab.Actors);
-
-        // Ensure the NPC browser is populated
         if (!_session.NpcBrowserPopulated)
         {
             await _tasks.RunExclusiveAsync("populate-npcs", PopulateNpcBrowserAsync);
         }
 
-        ApplyNpcActorKind(NpcActorKind.Npc);
-
-        // Select the NPC in the list
-        if (_npcBrowser.FilteredList.Count > 0)
+        if (generation == _navAuthority.SourceGeneration && ReferenceEquals(SubTabView.SelectedItem, NpcBrowserTab))
         {
-            var match = _npcBrowser.FindVisible(npc.FormId);
-            if (match == null && _npcBrowser.FullList.Count > 0)
-            {
-                // NPC may be filtered out â€” clear filters and refresh
-                NpcNamedOnlyCheckBox.IsChecked = false;
-                NpcSearchBox.Text = "";
-                RefreshNpcList();
-                match = _npcBrowser.FindVisible(npc.FormId);
-            }
-
-            if (match != null)
-            {
-                NpcListView.SelectedItem = match;
-                // Defer the scroll past layout: calling ScrollIntoView synchronously right after an
-                // ItemsSource change forces a full synchronous measure of every intervening item (the
-                // multi-second freeze). Running it on the dispatcher lets it scroll the realized viewport.
-                var target = match;
-                DispatcherQueue.TryEnqueue(DispatcherQueuePriority.Low, () => NpcListView.ScrollIntoView(target));
-            }
+            SelectActorInList(npc.FormId, NpcActorKind.Npc);
         }
     }
 
@@ -125,13 +101,38 @@ public sealed partial class SingleFileTab
         }
 
         var resolvedActor = resolution.Actor!;
-        ApplyNpcActorKind(resolvedActor.IsCreature ? NpcActorKind.Creature : NpcActorKind.Npc);
-        var visibleActor = _npcBrowser.FindVisible(resolvedActor.FormId);
+        var visibleActor = SelectActorInList(resolvedActor.FormId,
+            resolvedActor.IsCreature ? NpcActorKind.Creature : NpcActorKind.Npc);
         if (visibleActor is null)
         {
-            // An exact Editor ID may legitimately target an unnamed actor hidden by Named only, or
-            // an unattended launch may inherit a XAML-default search value. Clear those filters as
-            // one transaction, then publish the complete list once.
+            log.Warn(
+                "[AutoOpen] actor selector='{0}' outcome=failed detail=resolved FormID 0x{1:X8} was not visible after clearing filters.",
+                selector,
+                resolvedActor.FormId);
+            return;
+        }
+
+        log.Info(
+            "[AutoOpen] actor selector='{0}' outcome=selected formId=0x{1:X8} editorId='{2}' fullName='{3}'.",
+            selector,
+            visibleActor.FormId,
+            visibleActor.EditorId ?? "(none)",
+            visibleActor.FullName ?? "(none)");
+    }
+
+    private NpcListItem? SelectActorInList(uint formId, NpcActorKind kind)
+    {
+        ApplyNpcActorKind(kind);
+        var actor = _npcBrowser.FindVisible(formId);
+        if (actor is null)
+        {
+            if (!_npcBrowser.FullList.Any(candidate => candidate.FormId == formId &&
+                    candidate.IsCreature == (kind == NpcActorKind.Creature)))
+            {
+                return null;
+            }
+
+            // A search can hide every actor, including an exact record link. Refresh once after clearing both controls.
             _npcListRefreshInProgress = true;
             try
             {
@@ -143,32 +144,24 @@ public sealed partial class SingleFileTab
                 _npcListRefreshInProgress = false;
             }
 
-            ApplyNpcListState(_npcBrowser.Refresh(
-                namedOnly: false,
-                searchText: string.Empty,
+            ApplyNpcListState(_npcBrowser.Refresh(namedOnly: false, searchText: string.Empty,
                 showEditorId: NpcShowEditorIdCheckBox.IsChecked == true));
-            visibleActor = _npcBrowser.FindVisible(resolvedActor.FormId);
+            actor = _npcBrowser.FindVisible(formId);
         }
 
-        if (visibleActor is null)
+        if (actor is null) return null;
+        var generation = _navAuthority.SourceGeneration;
+        NpcListView.SelectedItem = actor;
+        // An immediate ScrollIntoView after changing ItemsSource measures every intervening row.
+        DispatcherQueue.TryEnqueue(DispatcherQueuePriority.Low, () =>
         {
-            log.Warn(
-                "[AutoOpen] actor selector='{0}' outcome=failed detail=resolved FormID 0x{1:X8} was not visible after clearing filters.",
-                selector,
-                resolvedActor.FormId);
-            return;
-        }
-
-        NpcListView.SelectedItem = visibleActor;
-        DispatcherQueue.TryEnqueue(
-            DispatcherQueuePriority.Low,
-            () => NpcListView.ScrollIntoView(visibleActor));
-        log.Info(
-            "[AutoOpen] actor selector='{0}' outcome=selected formId=0x{1:X8} editorId='{2}' fullName='{3}'.",
-            selector,
-            visibleActor.FormId,
-            visibleActor.EditorId ?? "(none)",
-            visibleActor.FullName ?? "(none)");
+            if (generation == _navAuthority.SourceGeneration && ReferenceEquals(SubTabView.SelectedItem, NpcBrowserTab) &&
+                ReferenceEquals(NpcListView.SelectedItem, actor))
+            {
+                NpcListView.ScrollIntoView(actor);
+            }
+        });
+        return actor;
     }
 
     #endregion
@@ -379,8 +372,6 @@ public sealed partial class SingleFileTab
             ApplyNpcListState(listState);
             UpdateNpcActorKindPresentation(_npcBrowser.ActorKind);
             _session.NpcBrowserPopulated = true;
-            // The Assets pane lists the same rows under the opened plugin's node (plan slice A9).
-            PublishAssetActors(actorList, service);
             var publishElapsed = Stopwatch.GetElapsedTime(publishStarted);
             Logger.Instance.Info(
                 "NPC Browser list publication completed actors={0:N0} visible={1:N0} " +
@@ -2186,16 +2177,12 @@ public sealed partial class SingleFileTab
         _npcNativeResourcesRetired = true;
     }
 
-    /// <summary>Releases the exact actor service only after its native viewer, gallery and lent scene users have retired.</summary>
+    /// <summary>Releases the exact actor service only after its native viewer, gallery and animation readers have retired.</summary>
     private async Task RetireNpcServiceAsync()
     {
         if (!_npcNativeResourcesRetired)
             throw new InvalidOperationException("Actor native retirement is incomplete; its service remains retained.");
-        // Capture the stable drain before withdrawing publication: a subscriber failure must not lose its owner.
-        _npcAssetSourceRetirement ??= _assetActorSource?.RetireAsync() ?? Task.CompletedTask;
-        _ = RetireAssetActorSource();
         await DisposeActorGalleryAsync();
-        await _npcAssetSourceRetirement;
         await _npcAnimationReads.RetireAsync();
         _npcBrowserService?.Dispose();
         _npcBrowserService = null;
@@ -2263,15 +2250,12 @@ public sealed partial class SingleFileTab
 
         var service = _npcBrowserService;
         _npcBrowserService = null;
-        // The Assets pane's scene builds through the lent source return before the service is released (plan slice A9).
-        var assetRetirement = RetireAssetActorSource();
-        // The actor-tile loader drains before its service is released, as the 3D load does; its tile route waits for the
-        // Assets pane's tiles.
+        // The actor-tile loader and viewer reads drain before their service is released.
         var tileRetirement = _actorGallery?.Detach();
         var animationReads = _npcAnimationReads.RetireAsync();
         _npcAnimationReads = new UserDrain();
         _ = DeferredDisposal.DisposeAfter(service, ReportRetainedActorService, _npcViewerLoadTask, tileRetirement,
-            assetRetirement, animationReads);
+            animationReads);
 
         _npcBrowser.Reset();
         ApplyNpcSelectionState(NpcSelectionState.Empty);

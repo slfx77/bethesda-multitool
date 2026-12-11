@@ -132,7 +132,7 @@ public sealed class DaggerfallQuestPageHostsSourceContractTests
         SourceContract.AssertOrder(close, "await ClearNativeDocumentSourceAsync();", "await ClearQuestPreviewAsync();",
             "await lease.DisposeAsync();");
         var dispose = SourceContract.Extract(tab, "private async Task DisposeCoreAsync()", "\n    }\n");
-        SourceContract.AssertOrder(dispose, "await ReleaseActorBranchAsync();", "await quest.DisposeAsync();",
+        SourceContract.AssertOrder(dispose, "await _thumbnailScaleRefresh;", "await quest.DisposeAsync();",
             "await _sourceCloseWork;");
 
         var preview = SourceContract.Extract(SourceContract.ReadAppSource("AssetBrowserTab.Preview.cs"),
