@@ -4654,7 +4654,7 @@ Creature type: {3}</value></data>
   <data name="Cli_SceneCommand_CreateInfo_verbose_Help" xml:space="preserve"><value>Include source metadata and every writer fidelity row</value></data>
   <data name="Cli_SceneCommand_CreateInfo_command_Help" xml:space="preserve"><value>Inspect a scene: dimension, structure, units, textures and each writer's fidelity plan</value></data>
   <data name="Cli_SceneCommand_CreateConvert_input_Help" xml:space="preserve"><value>A scene file, a directory of scenes, or a container ({0}) with --entry or --all (an Oblivion PSP GR.ARC, its extracted build folder or its UMD image converts its zones; a Brotherhood of Steel disc image takes --entry only)</value></data>
-  <data name="Cli_SceneCommand_CreateConvert_output_Help" xml:space="preserve"><value>An output directory, or an exact file name for one input</value></data>
+  <data name="Cli_SceneCommand_CreateConvert_output_Help" xml:space="preserve"><value>Output directory for a directory or container input, including --entry. For a standalone scene file, use an output directory or an exact file name.</value></data>
   <data name="Cli_SceneCommand_CreateConvert_all_Help" xml:space="preserve"><value>For a container input, convert every scene it holds</value></data>
   <data name="Cli_SceneCommand_CreateConvert_format_Help" xml:space="preserve"><value>Output writer</value></data>
   <data name="Cli_SceneCommand_CreateConvert_overwrite_Help" xml:space="preserve"><value>Replace existing scene outputs; reports are never overwritten</value></data>

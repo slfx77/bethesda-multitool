@@ -259,7 +259,7 @@ public static class BethesdaSceneWorkflow
     /// <param name="input">A scene file, a directory, or a container.</param>
     /// <param name="entry">For a container, one entry path.</param>
     /// <param name="all">For a container, every entry a scene reader recognizes.</param>
-    /// <param name="output">A destination directory, or an exact file name for a single input.</param>
+    /// <param name="output">A destination directory, or an exact file name for a standalone scene file.</param>
     /// <param name="options">The Shared writer, scale, overwrite and layer options.</param>
     /// <param name="game">The game whose units apply, or null.</param>
     /// <param name="dataRoots">Data folders companions resolve from, earlier first; null or empty infers them.</param>
