@@ -349,7 +349,8 @@ Columns: **Records**: record views, formatting and scripts; **Dialogue**: conver
 - Note on The Elder Scrolls Travels: Oblivion (PSP prototypes): Records lists pack entries and text strings in all six prototypes. Five also contain conversations and quests. In the January 31 and April 27, 2007 builds, Records and the command line show conversation lines, choices and stored actions. In April, DyingMan has four states and four choices. A Hero's Delivery shows the quest start message, both tasks and their goals. The app also lists actors and their templates, items, rules, icons and the April journal. Speaker identity, task-text timing and interactive dialogue remain open.
 - Note on The Elder Scrolls Travels: Oblivion (J2ME, China): The 2007-9-10 build recolors some sheets through palette pairs in its atlases; the app applies them to the level art (wall tiles on five levels) and to the frames each atlas cuts, so the ten recolored actor sets show the game's colors as sprite sets in Assets and in sprite render; a sheet PNG on its own still shows its stored colors. Explore > Maps showed l01_1 in both builds on December 4, 2026. The September 10 walls were green and the September 20 walls blue-gray. The other levels and the actor sprite palettes still await a GUI look.
 - Bethesda `b170b00c8` on Shared `654c9446` exported 86 Oblivion Mobile wall maps from five original JARs with pixel matches, including 40 maps that use half-cell blockers. In the June 9 PSP prototype, `sprite info` and `sprite render` accepted each of the five loose texture dictionaries and the corresponding members in `GR.ARC`. All 648 exported PNGs matched the original pixels.
-- The native Windows build at that revision rendered both Rhalta starting views from the original January 31 PSP disc. Both captures use the original lens and five-degree downward pitch. The corresponding PPSSPP scenes still show differences in the player’s starting viewpoint and the lighting.
+- The Windows-hosted portable CLI on Bethesda `eb8610494` and Shared `654c9446` repeated the original-data checks. All 86 wall maps and 648 texture PNGs matched again.
+- The native Windows build of Bethesda `b170b00c8` rendered both Rhalta starting views from the original January 31 PSP disc. Both captures use the original lens and five-degree downward pitch. The original Zone 2 camera briefly tilts farther downward on entry. The player’s starting height and the lighting still differ from the corresponding PPSSPP scenes.
 - In the same build, Oblivion’s Dialogue Lines view showed both original result-script statements beneath Camilla Lollia’s response in A Plot Revealed and identified the source as INFO `0008587C`, response 1.
 
 ### The Elder Scrolls IV: Oblivion Remastered
@@ -467,6 +468,8 @@ Columns: **Records**: record views, formatting and scripts; **Dialogue**: conver
   - World (◐): Floor plans, 3D maps, Original Art, Game lens, fog, objects
   - NPC construction (◐): 42 monsters, 5 people, 4 champions; game's figures
   - Saves (◐): FreeJ2ME-Plus saves open in Explore's file picker and the CLI
+
+- The Windows-hosted portable CLI on Bethesda `eb8610494` and Shared `654c9446` decoded the original Stormhold and Dawnstar saves. The complete 364-line Stormhold and 838-line Dawnstar outputs matched their earlier Windows and Ubuntu transcripts.
 
 ### The Elder Scrolls Travels: Shadowkey
 
