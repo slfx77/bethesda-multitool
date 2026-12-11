@@ -26,16 +26,25 @@ public sealed class AssetGalleryRecursionMarkupSourceContractTests
             Attribute(element, "AutomationProperties.AutomationId") == "Assets.Gallery.Sort");
         Assert.Equal("Bottom", Attribute(sort, "VerticalAlignment"));
         Assert.Equal("32", Attribute(sort, "Height"));
-        var host = Assert.Single(document.Descendants(), element => (string?)element.Attribute(Xaml + "Name") == "AssetGalleryHost");
-        Assert.Contains(host.Descendants(), element => Attribute(element, "Property") == "local:AssetGalleryCheckBehavior.RevealOnInteraction");
-        var check = SourceContract.ReadAppSource("AssetGalleryCheckBehavior.cs");
-        Assert.Contains("_hovered || focused || _item.IsSelected || _check.IsChecked != false", check);
-        Assert.DoesNotContain("IsTabStop = false", check, StringComparison.Ordinal);
-        Assert.DoesNotContain("Visibility.Collapsed", check, StringComparison.Ordinal);
+
+        var gallery = Named(document, "AssetGalleryView");
+        var location = Named(document, "GalleryLocation");
+        Assert.Same(Named(document, "AssetGalleryHost"), gallery.Parent);
+        Assert.Same(gallery.Parent, location.Parent);
+        Assert.Equal("1", Attribute(location, "Grid.Row"));
+        Assert.Equal("2", Attribute(gallery, "Grid.Row"));
+        Assert.Equal("False", Attribute(gallery, "RevealUncheckedCheckForSelection"));
+
+        var detailsCheck = Assert.Single(gallery.Descendants(), element =>
+            Attribute(element, "AutomationProperties.AutomationId") == "Assets.Details.Check");
+        Assert.Equal("CheckBox", detailsCheck.Name.LocalName);
+        Assert.Equal("0", Attribute(detailsCheck, "Grid.Column"));
+        Assert.Equal("{x:Bind ExportCheckState, Mode=OneWay}", Attribute(detailsCheck, "CheckBoxState.Value"));
+        Assert.Equal("DetailsCheck_Click", Attribute(detailsCheck, "Click"));
     }
 
     /// <summary>
-    ///     The box sits in the status row after the count: the WrapPanel at row 2 of the gallery host holds the count
+    ///     The box sits in the status row after the count: the WrapPanel at row 3 of the gallery host holds the count
     ///     first and the box second, so a narrow gallery moves the box under the count instead of squeezing the count
     ///     (build 19 look: five short lines at a 1,436-pixel window). It starts checked (the owner asked for on by
     ///     default), is named through its Uid and carries its AutomationId and Click handler; it starts collapsed until
@@ -55,7 +64,7 @@ public sealed class AssetGalleryRecursionMarkupSourceContractTests
         Assert.Equal("CheckBox", box.Name.LocalName);
         Assert.Equal("WrapPanel", row.Name.LocalName);
         Assert.Equal("Horizontal", Attribute(row, "Orientation"));
-        Assert.Equal("2", Attribute(row, "Grid.Row"));
+        Assert.Equal("3", Attribute(row, "Grid.Row"));
         Assert.Equal("AssetGalleryHost", (string?)host.Attribute(Xaml + "Name"));
         Assert.Same(row, status.Parent);
         Assert.Equal(new[] { status, box }, row.Elements().ToArray());

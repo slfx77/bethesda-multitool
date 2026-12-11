@@ -76,8 +76,9 @@ public sealed class AssetExtractionProgressSourceContractTests
         var export = SourceContract.ReadAppSource("AssetBrowserTab.Export.cs");
         var extract = SourceContract.Extract(export, "private async Task ExportSelectedAsync()", "\n    }\n");
         SourceContract.AssertOrderIgnoringWhitespace(extract,
+            "var runOptions = options with { RecursiveArchiveNodes = selection.CaptureRecursiveArchiveNodes(snapshot) };",
             "var run = _extractionRun.Begin(nodes, verbose, source.SourcePath);", "ShowProgress();",
-            "await AssetSelectionExtraction.RunAsync(source, nodes, options, output, overwrite, reports, captureFailure, token, reports);",
+            "await AssetSelectionExtraction.RunAsync(source, nodes, runOptions, output, overwrite, reports, captureFailure, token, reports);",
             "completed = true;", "_extractionRun.End(completed);", "ShowProgress();");
         Assert.Contains("SetLocalizedAssetExportStatus(\"AssetExport_ProgressPercent\", run.Percent,", extract,
             StringComparison.Ordinal);
