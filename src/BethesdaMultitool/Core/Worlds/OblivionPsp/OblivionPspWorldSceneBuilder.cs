@@ -296,13 +296,15 @@ internal static class OblivionPspWorldSceneBuilder
         var verticalFieldOfView = zone.CameraHorizontalFieldOfViewDegrees is { } horizontal
             ? (float)(2.0 * Math.Atan(Math.Tan(horizontal * Math.PI / 360.0) / WidescreenAspectRatio))
             : 0;
+        var pitch = zone.CameraStartPitchDegrees * (MathF.PI / 180f);
+        var look = start.Forward * MathF.Cos(pitch) + OblivionPspWorldFrame.WorldUp * MathF.Sin(pitch);
         var document = new WorldSceneDocument(OblivionPspWorldFrame.Coordinates(id), OblivionPspWorldFrame.WorldUp,
             OblivionPspWorldFrame.DocumentUnits, Bounds(world, start))
         {
             Instances = instances,
             StartPose = start.Kind == OblivionPspWorldStartKind.Overview
                 ? null
-                : new CameraPose(start.Eye, start.Forward, OblivionPspWorldFrame.WorldUp),
+                : new CameraPose(start.Eye, look, OblivionPspWorldFrame.WorldUp),
             VerticalFieldOfViewRadians = verticalFieldOfView > 0 ? verticalFieldOfView : null,
             Content = content,
             MotionOptions = WalkOptions(start.EyeHeight),
