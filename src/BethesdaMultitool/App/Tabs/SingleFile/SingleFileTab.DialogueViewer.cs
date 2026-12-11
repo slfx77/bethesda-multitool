@@ -2859,7 +2859,8 @@ public sealed partial class SingleFileTab
     ///     panel only for a game the tab plays voice for with the Explore source attached
     ///     (DialoguePaneLayout.HasSpeech, the gate of the Play button too). The picker and the speech pane narrow
     ///     first to preserve the conversation's 520 DIPs. Speech moves below when the minimums and dividers no longer
-    ///     fit. The columns are applied when the mode changes (beside, below, absent). Within the
+    ///     fit, and the conversation can then wrap within the available width. The columns are applied when the mode
+    ///     changes (beside, below, absent). Within the
     ///     beside mode a width change refits only the picker's and the speech column's widths
     ///     (FitDialogueBesideColumns), and within the other modes nothing changes, so the widths a person drags are
     ///     kept. While beside, the main column's least width is the picker's width now, its splitter and the
@@ -2904,6 +2905,7 @@ public sealed partial class SingleFileTab
         DialoguePickerColumn.Width = new GridLength(columns.Picker);
         DialogueMainColumn.MinWidth = columns.MainMinimum;
         var beside = columns.SpeechBeside;
+        DialogueConversationColumn.MinWidth = beside ? DialoguePaneLayout.ConversationMinimum : 0;
         DialogueSpeechSplitterColumn.Width = new GridLength(beside ? DialoguePaneLayout.SplitterWidth : 0);
         DialogueSpeechColumn.MinWidth = beside ? DialoguePaneLayout.SpeechMinimum : 0;
         DialogueSpeechColumn.MaxWidth = beside ? DialoguePaneLayout.SpeechMaximum : double.PositiveInfinity;
