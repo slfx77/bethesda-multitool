@@ -129,7 +129,11 @@ internal enum ShadowkeyMenuEntryKind
 internal sealed record ShadowkeyMenuEntry(
     int Ordinal, ShadowkeyMenuEntryKind Kind, int Line, string Source, ShadowkeyMenuText? Text,
     ShadowkeyMenuTarget? Target, IReadOnlyList<string> After, IReadOnlyList<ShadowkeyMenuHead> Within,
-    int? AfterReturnLine, bool Cleared);
+    int? AfterReturnLine, bool Cleared)
+{
+    /// <summary>A preceding return in this statement's own block or an enclosing block.</summary>
+    internal int? BlockingReturnLine { get; init; }
+}
 
 /// <summary>
 ///     A variant: its block Id; its Line, the line of its block's opening <c>{</c>, or for the body the line of its first
@@ -800,7 +804,10 @@ internal static class ShadowkeyMenuReader
                 after.AsReadOnly(),
                 Within(statement.BlockId, stop),
                 AfterReturnLine(statement, stop),
-                Cleared(statement.BlockId));
+                Cleared(statement.BlockId))
+            {
+                BlockingReturnLine = BlockingReturnLine(statement)
+            };
         }
 
         private ShadowkeyMenuEntry Effect(ShadowkeySimkinStatement statement, int stop)
@@ -815,7 +822,10 @@ internal static class ShadowkeyMenuReader
                 [],
                 Within(statement.BlockId, stop),
                 AfterReturnLine(statement, stop),
-                false);
+                false)
+            {
+                BlockingReturnLine = BlockingReturnLine(statement)
+            };
         }
 
         /// <summary>The text of an item's first argument (see the type remarks).</summary>
@@ -1339,6 +1349,24 @@ internal static class ShadowkeyMenuReader
         private string HeadSource(ShadowkeySimkinBlock block)
         {
             return block.HeadStart < 0 ? string.Empty : _context.OneLine(block.HeadStart, block.HeadLength);
+        }
+
+        private int? BlockingReturnLine(ShadowkeySimkinStatement statement)
+        {
+            foreach (var candidate in _returns)
+            {
+                if (candidate.Ordinal >= statement.Ordinal)
+                {
+                    break;
+                }
+
+                if (IsWithin(statement.BlockId, candidate.BlockId))
+                {
+                    return _context.LineOf(candidate.SourceStart);
+                }
+            }
+
+            return null;
         }
 
         /// <summary>

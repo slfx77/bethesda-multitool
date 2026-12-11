@@ -295,7 +295,7 @@ internal static class ShadowkeyMenuRecords
                 fields[NotesField] = notes;
             }
 
-            records.Add(new GenericEsmRecord
+            records.Add(new ShadowkeyMenuRecord(menu, script.RelativePath)
             {
                 FormId = FormIdOf(script.Key),
                 RecordType = ShadowkeyRecordSource.MenuRecordType,

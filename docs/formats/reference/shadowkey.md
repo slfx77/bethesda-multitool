@@ -393,6 +393,12 @@ part, 2 refuted, 1 not reached); the retail numbers are measured through the tre
 
 ## Menus as records (since `1e8fafea3`)
 
+Explore → Data → Dialogue reads the same parsed menu as the `SMNU` record. Select a script and a stored page to read
+its lines, inspect its conditions and source statements, and follow choices with an exact local callback. A callback
+with several guarded pages offers those pages for inspection. Native, dynamic and unresolved callbacks show their
+stored target. Choices are menu captions, and the viewer leaves the speaker unassigned. The view displays the
+authored conditions and actions without running the script.
+
 - **Records.** One `SMNU` per menu script (ShadowkeyMenuRecords, through ShadowkeyRecordSource.Populate, after the
   script records): a script that adds an item (a receiver-less AddStaticItem or AddMenuItem call statement, closed and
   in no head, in a kept method), that a script names in OpenMenu, CreateMenu or SetPrevMenu (any receiver, in a head or

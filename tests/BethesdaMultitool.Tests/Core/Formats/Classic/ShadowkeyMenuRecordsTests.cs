@@ -2,8 +2,10 @@ using System.Globalization;
 using System.Text;
 using BethesdaMultitool.Core.Formats.Classic;
 using BethesdaMultitool.Core.Formats.Esm.Models;
+using BethesdaMultitool.Core.Formats.Esm.Models.Dialogue;
 using BethesdaMultitool.Core.Formats.Esm.Models.Records.Misc;
 using BethesdaMultitool.Core.Formats.Travels.Shadowkey;
+using BethesdaMultitool.Core.Localization;
 using BethesdaMultitool.Core.Vfs;
 using BethesdaMultitool.Tests.Helpers;
 using Xunit;
@@ -285,6 +287,55 @@ public sealed class ShadowkeyMenuRecordsTests : IDisposable
         Assert.False(record.Fields.ContainsKey("Reading"));
         Assert.True(IsSubsequence(MenuFieldOrder, record.Fields.Keys.ToList()),
             string.Join(", ", record.Fields.Keys));
+    }
+
+    [Fact]
+    public void DialogueFollowsLocalCallbacksAndKeepsUnresolvedOptionsDistinct()
+    {
+        WriteRootMarker();
+        Write("paths.s", Encoding.Latin1.GetBytes("""
+            {
+              Init[ () {
+                AddStaticItem("Start.");
+                AddMenuItem("Inspect conditions.", "Choose");
+                AddMenuItem("Native exit.", "Quit");
+                AddMenuItem("Unresolved.", "Absent");
+                return;
+                AddMenuItem("After return.", "Init");
+              } ]
+              Choose[ () {
+                if (GetPlayer().QuestSolved(9)) {
+                  AddStaticItem("Solved.");
+                  AddMenuItem("Back.", "Init");
+                }
+                else {
+                  AddStaticItem("Unsolved.");
+                }
+              } ]
+            }
+            """));
+        var strings = ApplicationStrings.Create(CultureInfo.GetCultureInfo("en-US"));
+        var view = ShadowkeyDialogueView.Build(Populate(), strings, TestContext.Current.CancellationToken);
+        var menu = Assert.Single(view.Tree.QuestTrees).Value;
+        var start = menu.Topics[0];
+        Assert.Equal("paths.s", menu.QuestName);
+        Assert.False(start.Topic!.Classic!.PlayerSpeaks);
+        Assert.Null(start.InfoChain[0].Info.SpeakerFormId);
+        Assert.Equal("Start.", Assert.Single(start.InfoChain[0].Info.Responses).Text);
+        var choices = start.InfoChain.SelectMany(row => row.ChoiceTopics).ToArray();
+        Assert.Equal(["Inspect conditions.", "Native exit.", "Unresolved."], choices.Select(choice => choice.TopicName));
+        Assert.Contains(start.InfoChain, row => row.Info.Classic?.Note(strings)?.Contains("After return.",
+            StringComparison.Ordinal) == true);
+        var variants = Assert.Single(choices[0].InfoChain).ChoiceTopics;
+        Assert.Equal(2, variants.Count);
+        Assert.Equal("quest 9 solved", variants[0].InfoChain[0].Info.Classic!.Conditions().Lines[0].Text);
+        var loop = Assert.Single(variants[0].InfoChain.SelectMany(row => row.ChoiceTopics));
+        Assert.Equal("Start.", Assert.Single(loop.InfoChain[0].Info.Responses).Text);
+        Assert.Equal("Dialogue_Shadowkey_Close", choices[1].Topic!.Classic!.EmptyStepKey);
+        Assert.Equal("Dialogue_Shadowkey_Unresolved", choices[2].Topic!.Classic!.EmptyStepKey);
+        var index = new Dictionary<uint, TopicDialogueNode>();
+        view.AddTo(index);
+        Assert.Same(loop, index[loop.InfoChain[0].Info.FormId]);
     }
 
     /// <summary>
