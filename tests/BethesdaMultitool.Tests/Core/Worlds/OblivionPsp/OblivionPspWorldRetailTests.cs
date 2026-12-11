@@ -212,6 +212,9 @@ public sealed class OblivionPspWorldRetailTests
                 Assert.Null(scene.Zone.CameraHorizontalFieldOfViewDegrees);
                 Assert.Null(scene.Document.VerticalFieldOfViewRadians);
                 Assert.Equal(0f, scene.Document.StartPose!.Forward.Y);
+                Assert.Null(scene.Start.NominalEye);
+                Assert.Equal(scene.Start.Feet + Vector3.UnitY * scene.Start.EyeHeight,
+                    scene.Document.StartPose.Position);
             }
         }
 
@@ -317,6 +320,28 @@ public sealed class OblivionPspWorldRetailTests
         Assert.Equal(-5f, scene.Zone.CameraStartPitchDegrees);
         Assert.Equal(-0.08715574f, scene.Document.StartPose!.Forward.Y, 6);
         Assert.Equal(scene.Document.StartPose.Forward, framing.Document.StartPose!.Forward);
+        var nominal = Assert.IsType<OblivionPspNominalEye>(scene.Start.NominalEye);
+        Assert.Equal("attached collision world", nominal.FloorSource);
+        Assert.Equal(5.0561f, nominal.FloorY, 5);
+        Assert.InRange(Vector3.Distance(scene.Document.StartPose.Position,
+            new Vector3(-20.847413f, 6.895934f, 42.952898f)), 0f, 0.00001f);
+        Assert.Equal(scene.Document.StartPose.Position, framing.Document.StartPose.Position);
+        Assert.True(catalog.TryGetEntry("oblivion-psp/zone/rhalta_1", out var firstEntry));
+        var firstFraming = await source.LoadSceneFramingAsync(firstEntry, token);
+        Assert.NotNull(firstFraming);
+        var firstNominal = Assert.IsType<OblivionPspNominalEye>(firstFraming.Start.NominalEye);
+        Assert.Equal("packaged collision tree", firstNominal.FloorSource);
+        Assert.Equal(-1.0818f, firstNominal.FloorY, 5);
+        Assert.NotNull(firstFraming.Document.StartPose);
+        Assert.InRange(Vector3.Distance(firstFraming.Document.StartPose.Position,
+            new Vector3(-4.555988f, 0.7580345f, 11.776708f)), 0f, 0.00001f);
+        Assert.True(catalog.TryGetEntry("oblivion-psp/zone/rhaltaob_6", out var distantFloorEntry));
+        var distantFloorFraming = await source.LoadSceneFramingAsync(distantFloorEntry, token);
+        Assert.NotNull(distantFloorFraming);
+        Assert.Null(distantFloorFraming.Start.NominalEye);
+        Assert.NotNull(distantFloorFraming.Document.StartPose);
+        Assert.Equal(distantFloorFraming.Start.Feet + Vector3.UnitY * distantFloorFraming.Start.EyeHeight,
+            distantFloorFraming.Document.StartPose.Position);
         Assert.Equal(OblivionPspWorldStartKind.FirstEntrance, scene.Start.Kind);
         Assert.Equal(3, scene.Start.EntityOrdinal);
         Assert.Equal(-20.7338085, scene.Start.Feet.X, 3);
