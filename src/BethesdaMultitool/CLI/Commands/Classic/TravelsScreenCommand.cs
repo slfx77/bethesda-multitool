@@ -1,4 +1,5 @@
 using System.CommandLine;
+using BethesdaMultitool.Core.Worlds.Travels;
 using Spectre.Console;
 
 namespace BethesdaMultitool.CLI.Commands.Classic;
@@ -55,7 +56,7 @@ internal static class TravelsScreenCommand
         var outputOption = new Option<string>("--output", "-o")
         {
             Description = CliText.Get("Cli_TravelsScreenCommand_CreateExportCommand_outputOption_Help"),
-            DefaultValueFactory = _ => TravelsScreenExport.DefaultOutput
+            DefaultValueFactory = _ => "TestOutput/classic-screens"
         };
         var noObjectsOption = new Option<bool>("--no-objects")
         {

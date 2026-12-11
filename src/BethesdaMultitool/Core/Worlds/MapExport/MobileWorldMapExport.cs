@@ -1,21 +1,22 @@
 using System.Globalization;
-using BethesdaMultitool.CLI.Rendering.Map;
 using BethesdaMultitool.Core.Games;
 using BethesdaMultitool.Core.Worlds.Shadowkey;
 using BethesdaMultitool.Core.Worlds.Travels;
 using Slfx77.Multitool.Core.Maps;
 using Slfx77.Multitool.Core.Worlds;
 
-namespace BethesdaMultitool.CLI.Commands.Classic;
+namespace BethesdaMultitool.Core.Worlds.MapExport;
 
 /// <summary>
 ///     Exports the existing Shadowkey and Travels map documents with their catalog framing and overlays, or, for
 ///     Travels' automap, the in-game map layer alone.
 /// </summary>
-internal static class MobileWorldMapCommandSupport
+internal static class MobileWorldMapExport
 {
     private const int MaximumSide = 4096;
     private const int Margin = 32;
+    internal const string Textures = "textures";
+    private const string Automap = "automap";
     private const string Diagnostic = "diagnostic";
 
     /// <summary>
@@ -41,7 +42,7 @@ internal static class MobileWorldMapCommandSupport
     /// <returns>The complete files published, with their source-layer descriptions.</returns>
     /// <exception cref="InvalidOperationException">The input, entry, mode or scale is unavailable.</exception>
     /// <exception cref="OperationCanceledException">Cancellation was requested.</exception>
-    public static IReadOnlyList<ArenaMapRenderer.RenderedLayer> Export(string input, string entryId, string? storey,
+    public static IReadOnlyList<MobileWorldMapExportResult> Export(string input, string entryId, string? storey,
         string colors, int? scale, string outputDir, CancellationToken cancellationToken = default)
     {
         ArgumentException.ThrowIfNullOrWhiteSpace(input);
@@ -60,8 +61,8 @@ internal static class MobileWorldMapCommandSupport
             throw new InvalidOperationException("--storey is not available for a Shadowkey zone or Travels layout.");
         }
 
-        var gameMap = travels && colors == DaggerfallTopViewCommandSupport.AutomapColors;
-        if (colors != DaggerfallTopViewCommandSupport.TexturesColors && !(shadowkey && colors == Diagnostic) && !gameMap)
+        var gameMap = travels && colors == Automap;
+        if (colors != Textures && !(shadowkey && colors == Diagnostic) && !gameMap)
         {
             throw new InvalidOperationException(shadowkey
                 ? "Shadowkey --colors takes textures or diagnostic; the requested variant is not available."
@@ -134,7 +135,7 @@ internal static class MobileWorldMapCommandSupport
     ///     Plans every terrain selection and viewport before publishing each complete PNG atomically; Travels' automap
     ///     writes the one in-game map PNG instead.
     /// </summary>
-    private static List<ArenaMapRenderer.RenderedLayer> Write(MapDocument document, WorldEntry entry,
+    private static List<MobileWorldMapExportResult> Write(MapDocument document, WorldEntry entry,
         bool diagnostics, bool gameMap, int? scale, string outputDir, bool shadowkey, CancellationToken token)
     {
         var viewport = CreateViewport(entry.DefaultFrame ?? document.Bounds, scale, shadowkey,
@@ -178,7 +179,7 @@ internal static class MobileWorldMapCommandSupport
 
             return (Visible: visible, Label: label, Suffix: suffix);
         }).ToArray();
-        var results = new List<ArenaMapRenderer.RenderedLayer>(plans.Length);
+        var results = new List<MobileWorldMapExportResult>(plans.Length);
         foreach (var plan in plans)
         {
             token.ThrowIfCancellationRequested();
@@ -188,8 +189,8 @@ internal static class MobileWorldMapCommandSupport
             var density = viewport.Scale * (shadowkey ? ShadowkeyWorldFrame.UnitsPerTile : 1);
             var report = string.Create(CultureInfo.InvariantCulture,
                 $"{entry.Id}; {density:G9} px per {unit}{(scale is null ? " (automatic)" : string.Empty)}; {plan.Label}; default overlays retained");
-            results.Add(new ArenaMapRenderer.RenderedLayer(output, plan.Label, (int)viewport.ViewportWidth,
-                (int)viewport.ViewportHeight, 0, report));
+            results.Add(new MobileWorldMapExportResult(output, plan.Label, (int)viewport.ViewportWidth,
+                (int)viewport.ViewportHeight, report));
         }
 
         return results;
@@ -204,7 +205,7 @@ internal static class MobileWorldMapCommandSupport
     ///     map without a picture (its walls refused) leaves its footprint as the view's background, as the game paints
     ///     nothing there; the layer's label counts it.
     /// </summary>
-    private static ArenaMapRenderer.RenderedLayer WriteGameMap(MapDocument document, WorldEntry entry,
+    private static MobileWorldMapExportResult WriteGameMap(MapDocument document, WorldEntry entry,
         MapViewportState viewport, int? scale, string outputDir, string stem, CancellationToken token)
     {
         token.ThrowIfCancellationRequested();
@@ -212,12 +213,12 @@ internal static class MobileWorldMapCommandSupport
         var drawn = new MapDocument(document.Domain, document.Coordinates, document.Bounds, document.Layers,
             document.Legend);
         var visible = new HashSet<string>(StringComparer.Ordinal) { layer.Id };
-        var output = Path.Combine(outputDir, stem + "_" + DaggerfallTopViewCommandSupport.AutomapColors + ".png");
+        var output = Path.Combine(outputDir, stem + "_" + Automap + ".png");
         MobileMapPngExport.Write(drawn, viewport, output, visible, token);
         var report = string.Create(CultureInfo.InvariantCulture,
             $"{entry.Id}; {viewport.Scale:G9} px per cell{(scale is null ? " (automatic)" : string.Empty)}; {layer.Label}; the in-game map alone (no overlays, no grid)");
-        return new ArenaMapRenderer.RenderedLayer(output, layer.Label, (int)viewport.ViewportWidth,
-            (int)viewport.ViewportHeight, 0, report);
+        return new MobileWorldMapExportResult(output, layer.Label, (int)viewport.ViewportWidth,
+            (int)viewport.ViewportHeight, report);
     }
 
     /// <summary>Uses the GUI's first visible exclusive member and every initially visible independent layer.</summary>

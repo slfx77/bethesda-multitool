@@ -1,6 +1,6 @@
 using System.Globalization;
-using BethesdaMultitool.CLI.Rendering.Map;
 using BethesdaMultitool.Core.Formats.Travels.Generation;
+using BethesdaMultitool.Core.Worlds.MapExport;
 using BethesdaMultitool.Core.Worlds.Travels;
 using BethesdaMultitool.Tests.Core.Formats.Travels.Generation;
 using Slfx77.Multitool.Core.Maps;

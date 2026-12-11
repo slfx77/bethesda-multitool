@@ -5943,6 +5943,18 @@ Creature type: {3}</value></data>
   <data name="SingleFileTab_ExpandNpcSidePanelButton.ToolTipService.ToolTip" xml:space="preserve"><value>Expand the actor controls panel</value><comment>SingleFileTab.xaml: Button ExpandNpcSidePanelButton; tooltip</comment></data>
   <data name="SingleFileTab_ExpandNpcSidePanelButton.AutomationProperties.Name" xml:space="preserve"><value>Expand actor controls panel</value><comment>SingleFileTab.xaml: Button ExpandNpcSidePanelButton; accessible name</comment></data>
   <data name="SingleFileTab_ReportsPlaceholder.Text" xml:space="preserve"><value>Open a plugin, save, or memory dump to view reports.</value><comment>SingleFileTab.xaml: TextBlock ReportsPlaceholder; text</comment></data>
+  <data name="Reports_Preparing" xml:space="preserve"><value>Preparing reports…</value></data>
+  <data name="Reports_Generating" xml:space="preserve"><value>Generating {0}…</value><comment>{0} is the report filename.</comment></data>
+  <data name="Reports_Empty" xml:space="preserve"><value>No reports are available for this source.</value></data>
+  <data name="Reports_Available" xml:space="preserve"><value>{0} reports available.</value><comment>{0} is the number of reports.</comment></data>
+  <data name="Reports_GenerationFailed" xml:space="preserve"><value>Could not generate reports: {0}</value><comment>{0} is the error message.</comment></data>
+  <data name="Reports_GenerationFailedTitle" xml:space="preserve"><value>Report Generation Failed</value></data>
+  <data name="Reports_GenerationFailedDetail" xml:space="preserve"><value>{0}: {1}</value><comment>{0} is the exception type and {1} is its message.</comment></data>
+  <data name="Reports_Exported" xml:space="preserve"><value>Exported {0} reports to {1}</value><comment>{0} is the report count and {1} is the destination folder path.</comment></data>
+  <data name="Reports_ExportFailedTitle" xml:space="preserve"><value>Report export failed</value></data>
+  <data name="Reports_Saved" xml:space="preserve"><value>Saved: {0}</value><comment>{0} is the destination file path.</comment></data>
+  <data name="Reports_NoMatches" xml:space="preserve"><value>No matches</value></data>
+  <data name="Reports_MatchPosition" xml:space="preserve"><value>{0} of {1}</value><comment>{0} is the current search result and {1} is the total number of results.</comment></data>
   <data name="SingleFileTab_ReportListView.AutomationProperties.Name" xml:space="preserve"><value>Generated reports</value><comment>SingleFileTab.xaml: ListView ReportListView; accessible name</comment></data>
   <data name="SingleFileTab_ReportPreviewTextBox.AutomationProperties.Name" xml:space="preserve"><value>Report preview</value><comment>SingleFileTab.xaml: TextBox ReportPreviewTextBox; accessible name</comment></data>
   <data name="SingleFileTab_ReportPreviewTextBox.AutomationProperties.HelpText" xml:space="preserve"><value>Read-only preview of the selected report; use a screen reader to scan line-by-line</value><comment>SingleFileTab.xaml: TextBox ReportPreviewTextBox; accessible help text</comment></data>

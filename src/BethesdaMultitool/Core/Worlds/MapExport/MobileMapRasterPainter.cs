@@ -2,7 +2,7 @@ using System.Globalization;
 using ImageMagick;
 using Slfx77.Multitool.Core.Maps;
 
-namespace BethesdaMultitool.CLI.Rendering.Map;
+namespace BethesdaMultitool.Core.Worlds.MapExport;
 
 /// <summary>Places borrowed raster pixels without changing their orientation or declared alpha representation.</summary>
 internal static class MobileMapRasterPainter
