@@ -207,6 +207,12 @@ public sealed class OblivionPspWorldRetailTests
             {
                 Assert.Equal(1.5f, scene.Start.EyeHeight);
             }
+            else
+            {
+                Assert.Null(scene.Zone.CameraHorizontalFieldOfViewDegrees);
+                Assert.Null(scene.Document.VerticalFieldOfViewRadians);
+                Assert.Equal(0f, scene.Document.StartPose!.Forward.Y);
+            }
         }
 
         var zones = catalog.Entries.Count;
@@ -303,6 +309,14 @@ public sealed class OblivionPspWorldRetailTests
 
         var scene = await source.LoadSceneAsync(entry, token);
         Assert.NotNull(scene);
+        Assert.Equal(75f, scene.Zone.CameraHorizontalFieldOfViewDegrees);
+        Assert.Equal(0.81493133f, scene.Document.VerticalFieldOfViewRadians!.Value, 6);
+        var framing = await source.LoadSceneFramingAsync(entry, token);
+        Assert.NotNull(framing);
+        Assert.Equal(scene.Document.VerticalFieldOfViewRadians, framing.Document.VerticalFieldOfViewRadians);
+        Assert.Equal(-5f, scene.Zone.CameraStartPitchDegrees);
+        Assert.Equal(-0.08715574f, scene.Document.StartPose!.Forward.Y, 6);
+        Assert.Equal(scene.Document.StartPose.Forward, framing.Document.StartPose!.Forward);
         Assert.Equal(OblivionPspWorldStartKind.FirstEntrance, scene.Start.Kind);
         Assert.Equal(3, scene.Start.EntityOrdinal);
         Assert.Equal(-20.7338085, scene.Start.Feet.X, 3);
