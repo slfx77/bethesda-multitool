@@ -61,13 +61,10 @@ public sealed partial class AssetBrowserTab
     /// <remarks>A failed loader retains its source, gallery and observation. Native scene proof alone cannot release them.
     /// The native movie preview's flag is false until its own DisposeAsync succeeds (unlike the Shadowkey flag, which
     /// defaults to true), so this must only ever be read after the tab's DisposeAsync. The Maps world viewer's flag is
-    /// false from its host's creation until the host and its 3D presenter have retired. The actor tile loader (plan slice
-    /// A9) publishes bitmaps to this gallery's tiles as the file loader does, so it must have drained too.
+    /// false from its host's creation until the host and its 3D presenter have retired.
     /// The independent export action must also have drained and retired its output-before-source prerequisites.</remarks>
-    internal bool WindowResourcesRetired => NativeResourcesRetired && _loader is null && _actorTiles is null &&
-                                            _retiringActorTiles.Count == 0 && _thumbnailScaleRefresh.IsCompletedSuccessfully &&
-                                            _actorTileRefresh.IsCompletedSuccessfully &&
-                                            _actorTilesRetirement.IsCompletedSuccessfully &&
+    internal bool WindowResourcesRetired => NativeResourcesRetired && _loader is null &&
+                                            _thumbnailScaleRefresh.IsCompletedSuccessfully &&
                                             _levelPreviewWork.IsCompletedSuccessfully && Level2dMap.SourcesRetired &&
                                             _flic.NativeResourcesRetired && _worldMaps.NativeResourcesRetired &&
                                             _assetExportRetirement.IsCompletedSuccessfully;
@@ -176,7 +173,7 @@ public sealed partial class AssetBrowserTab
     {
         var selection = _selection!;
         RefreshKindOptions(selection);
-        _treeVisibility = _kindFilter.IsActive ? AssetTreeVisibility.Compute(selection.Session.Root, _kindFilter, _actorBranch) : null;
+        _treeVisibility = _kindFilter.IsActive ? AssetTreeVisibility.Compute(selection.Session.Root, _kindFilter, actors: null) : null;
         _galleryProjection = new AssetGalleryProjection(selection, AssetGalleryFilter.Query, _kindFilter,
             _galleryRecursive, deferLargeSearch: true, treeVisibility: _treeVisibility);
         _sourceColumns = selection.SourceColumns;
@@ -243,11 +240,8 @@ public sealed partial class AssetBrowserTab
     }
 
     /// <summary>
-    ///     Changes scope only to original current-source folders, or to the actors a plugin lists (plan slice A9): a
-    ///     folder shows its files (and its subfolders' while they are included), any other leaf the folder it is in,
-    ///     and a plugin whose actors are listed, or one of those actors, the actors. A new scope drops the previous
-    ///     scope's tiles (the new ones are made as the item view reads them), re-counts the type filter and stops the
-    ///     actor tiles the gallery stopped showing.
+    ///     Shows an original source folder and, when requested, its subfolders. A file shows its containing folder.
+    ///     A scope change drops the previous tiles and refreshes the type counts; the item view creates new tiles on demand.
     /// </summary>
     /// <param name="node">The exact selected source node.</param>
     private void ShowGallery(AssetNode node)
@@ -258,15 +252,10 @@ public sealed partial class AssetBrowserTab
         }
 
         var timer = Stopwatch.StartNew();
-        var changed = projection.TryShowScope(node, _actorBranch);
+        var changed = projection.TryShowScope(node, actors: null);
         if (changed)
         {
             ReleaseGalleryTiles();
-            if (projection.Actors is null)
-            {
-                _actorTiles?.AbandonAll();
-            }
-
             RefreshKindCounts();
             ShowGalleryColumns();
             UpdateRecursiveBox();
@@ -720,9 +709,7 @@ public sealed partial class AssetBrowserTab
 
     /// <summary>
     ///     Lists the current folder scope again with or without its subfolders and shows or hides the Folder column.
-    ///     The tree selection and the preview are untouched, the focus is kept while it is still listed, and a
-    ///     plugin's actor scope keeps its actors until a folder is shown again. The listing is logged as a scope
-    ///     change's is.
+    ///     The tree selection and preview stay in place. Focus follows the same file while it remains listed.
     /// </summary>
     /// <param name="recursive">Whether a folder lists its subfolders' files after its own.</param>
     private void SetGalleryRecursive(bool recursive)
@@ -829,11 +816,7 @@ public sealed partial class AssetBrowserTab
         if (IsCurrentAssetNode(node) && _galleryTiles.ContainsKey(node)) _galleryProjection?.TrySetChecked(node, isChecked);
     }
 
-    /// <summary>
-    ///     Queues only exact current-source tile instances after Shared has marked their containers realized: a plugin's
-    ///     actor to the actor tile loader, which draws through the Actors tab's tile route (plan slice A9), and every other
-    ///     tile to the file decoders.
-    /// </summary>
+    /// <summary>Queues exact current-source file tiles after Shared has realized their containers.</summary>
     /// <param name="item">A realized tile in the current viewport.</param>
     private void GalleryThumbnailRequested(AssetGalleryItem item)
     {
@@ -841,31 +824,19 @@ public sealed partial class AssetBrowserTab
         {
             return;
         }
-        if (item.Node.Kind == AssetNodeKind.Actor)
-        {
-            _actorTiles?.Request(item);
-        }
-        else if (_galleryLoaderRetirement.IsCompletedSuccessfully &&
-                 (_thumbnailScaleRefresh.IsCompleted || !ReferenceEquals(_sourceSnapshot, _thumbnailScaleSnapshot)))
+        if (_galleryLoaderRetirement.IsCompletedSuccessfully &&
+            (_thumbnailScaleRefresh.IsCompleted || !ReferenceEquals(_sourceSnapshot, _thumbnailScaleSnapshot)))
         {
             _loader?.Request(item);
         }
     }
 
-    /// <summary>Requests the visible scale from the shared actor producer and refreshes file artwork independently.</summary>
+    /// <summary>Refreshes file artwork for the gallery's visible scale.</summary>
     private void GalleryThumbnailScaleChanged(object? sender, EventArgs args)
     {
         if (_disposed || _sourceClosing || _sourceSnapshot is not { } snapshot || _session is not { } session)
         {
             return;
-        }
-        if (_assetsPresentationActive)
-        {
-            _actorSource?.RequestThumbnailScale(AssetGalleryView.ThumbnailScale);
-            if (_actorTiles is null && _actorSource?.Tiles is not null)
-            {
-                RebindActorTiles();
-            }
         }
         if (!_thumbnailScaleRefresh.IsCompleted || (_loader is not null && _thumbnailScale == AssetGalleryView.ThumbnailScale))
         {
@@ -896,7 +867,7 @@ public sealed partial class AssetBrowserTab
                     {
                         break;
                     }
-                    if (tile.Node.Kind == AssetNodeKind.Actor || !IsCurrentGalleryTile(tile))
+                    if (!IsCurrentGalleryTile(tile))
                     {
                         continue;
                     }
@@ -1035,7 +1006,7 @@ public sealed partial class AssetBrowserTab
 
     /// <summary>
     ///     Displays the shown, total and type-filtered counts of the listing (the folder's files, with its subfolders'
-    ///     while they are included), or a plugin's actor counts; preview messages live in the preview pane. The shown
+    ///     while they are included). Preview messages live in the preview pane. The shown
     ///     count is what the LIST shows (the published order), so the count and the list never disagree while a
     ///     request runs off the UI thread: during the empty wait after a scope change it reads 0 of the listing.
     ///     The text is a polite live region (the markup's LiveSetting): a change is announced once, when the text
@@ -1047,8 +1018,8 @@ public sealed partial class AssetBrowserTab
         var status = string.Empty;
         if (_galleryProjection is { } projection)
         {
-            var format = projection.Actors is null ? "AssetGallery_ItemCounts" : "AssetGallery_ActorCounts";
-            status = _galleryLanguage.Format(format, _gallery.Count, projection.Items.Count, projection.OtherCount);
+            status = _galleryLanguage.Format("AssetGallery_ItemCounts", _gallery.Count, projection.Items.Count,
+                projection.OtherCount);
         }
 
         if (_gallerySettingsFailed) status += " " + _galleryLanguage.GetString("AssetGallery_SettingsFailed");
@@ -1183,7 +1154,7 @@ public sealed partial class AssetBrowserTab
 
             // Shared's view is retired only after its loaders have actually drained. Failure retains
             // the source and visual owners; detaching events alone is not a retirement proof.
-            if (_loader is null && _actorTiles is null && _actorTilesRetirement.IsCompletedSuccessfully)
+            if (_loader is null)
             {
                 try
                 {
@@ -1199,5 +1170,15 @@ public sealed partial class AssetBrowserTab
             _galleryRetired = true;
             _galleryLanguage = null;
         }
+    }
+    /// <summary>Creates one tile from an original source node when the item view first reads the row.</summary>
+    private AssetGalleryItem CreateGalleryTile(AssetNode node)
+    {
+        var tile = new AssetGalleryItem(node, _galleryLanguage!.Catalog, SetGalleryChecked)
+        {
+            SourceRoot = _session?.SourcePath
+        };
+        tile.SetFormat(_consoleFormats?.FormatOf(node) ?? AssetConsoleFormat.None);
+        return tile;
     }
 }

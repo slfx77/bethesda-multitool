@@ -136,7 +136,7 @@ public sealed class AssetViewCaptureSourceContractTests
     }
 
     /// <summary>
-    ///     The expander follows the 3D viewer's scene: shown once a model's, a level's or an actor's scene is handed to the
+    ///     The expander follows the 3D viewer's scene: shown once a model or level scene is handed to the
     ///     viewer, hidden with the mesh, and its owner made beside Model details'. Near miss: Save view offered beside a
     ///     failure line with no scene drawn.
     /// </summary>
@@ -149,12 +149,6 @@ public sealed class AssetViewCaptureSourceContractTests
         SourceContract.AssertOrder(showMesh, "var viewer = RealizeMeshViewer();", "viewer.SetScene(scene);",
             "_modelDetails.Show(node, prepared.Details);", "_viewCapture.Show(node);");
         Assert.Equal(1, SourceContract.CountOccurrences(tab, "_viewCapture.Show("));
-
-        var actors = SourceContract.ReadAppSource("AssetBrowserTab.Actors.cs");
-        var showActor = SourceContract.Extract(actors, "private void ShowActor(AssetNode node)", "\n    }\n");
-        SourceContract.AssertOrder(showActor, "var viewer = RealizeMeshViewer();", "viewer.SetScene(scene);",
-            "_viewCapture.Show(node);");
-        Assert.Equal(1, SourceContract.CountOccurrences(actors, "_viewCapture.Show("));
 
         var preview = SourceContract.ReadAppSource("AssetBrowserTab.Preview.cs");
         Assert.DoesNotContain("_viewCapture.Show(", preview, StringComparison.Ordinal);

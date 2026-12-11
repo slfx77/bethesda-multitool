@@ -32,11 +32,8 @@ namespace BethesdaMultitool;
 ///         profiles remain memory-only. Persistence is disposed after the route and native producer have drained.
 ///     </para>
 ///     <para>
-///         The producer is reached through the service's <see cref="ActorTileRoute" /> (plan slice A9), which the Assets
-///         pane's actor nodes draw through as well: one in-memory tile cache in front of the producer, one composition per
-///         tile across both panes, each pane in its own lane of the scheduler (this gallery's is the scheduler's default
-///         lane). The route is retired after this worker has drained and before the persistence is disposed, so the
-///         Assets pane's compositions have returned before the service can be released.
+///         The tile route caches actor art and coordinates work with the native viewer. It retires after the worker
+///         has drained and before the persistence is disposed.
 ///     </para>
 /// </summary>
 internal sealed class ActorThumbnailLoader : IAsyncDisposable
@@ -93,12 +90,6 @@ internal sealed class ActorThumbnailLoader : IAsyncDisposable
         _observation.Attach(this, () => _loader.CacheStatistics, _loader.TrimCacheToBytes);
         _routeObservation = new ThumbnailCacheObservation(ResourceRegistry.Instance, RouteResourceName);
     }
-
-    /// <summary>
-    ///     The tile route of this loader's session, which the Assets pane's actor nodes draw through (plan slice A9); null
-    ///     before <see cref="BeginSession" />.
-    /// </summary>
-    internal ActorTileRoute? Route => _route;
 
     /// <summary>
     ///     Starts the one session this loader serves: the full-actor native producer over the actor service and its
