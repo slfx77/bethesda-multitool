@@ -344,7 +344,7 @@ public sealed partial class BsaExtractorTab : UserControl, IDisposable
         var selectedSize = selectedFiles.Sum(f => f.Size);
 
         SelectedCountText.Text = ArchiveStrings.Format("BsaExtractor_SelectedCount", selectedCount);
-        SelectedSizeText.Text = BsaExtractionEngine.FormatSize(selectedSize);
+        SelectedSizeText.Text = BsaExtractionEngine.FormatSize(selectedSize, ArchiveStrings.Culture);
         ExtractButton.IsEnabled = _cts is null && selectedCount > 0;
     }
 
@@ -510,14 +510,15 @@ public sealed partial class BsaExtractorTab : UserControl, IDisposable
         var xmaConversionAvailable = false;
         var nifConversionAvailable = false;
         var bsaExtractor = _reader.AsBsaExtractor;
+        var strings = ArchiveStrings;
         if (convertFiles && bsaExtractor != null)
         {
             ddxConversionAvailable = true; // DDXConv is compiled-in, always available
             xmaConversionAvailable = bsaExtractor.EnableXmaConversion(true);
             nifConversionAvailable = bsaExtractor.EnableNifConversion(true, FormatRegistry.ConverterResolver);
 
-            var unavailable = BsaExtractionEngine.CheckConversionAvailability(xmaConversionAvailable);
-            await ShowConversionWarningsAsync(unavailable);
+            var unavailable = BsaExtractionEngine.CheckConversionAvailability(xmaConversionAvailable, strings);
+            await ShowConversionWarningsAsync(unavailable, strings);
         }
 
         // Reset all statuses
@@ -544,7 +545,7 @@ public sealed partial class BsaExtractorTab : UserControl, IDisposable
         };
 
         var counters = new BsaExtractionEngine.ExtractionCounters();
-        var callbacks = CreateProgressCallbacks();
+        var callbacks = CreateProgressCallbacks(strings);
 
         try
         {
@@ -560,37 +561,37 @@ public sealed partial class BsaExtractorTab : UserControl, IDisposable
             }
 
             // Summary
-            var message = BsaExtractionEngine.BuildSummaryMessage(counters);
+            var message = BsaExtractionEngine.BuildSummaryMessage(counters, strings);
             var dialog = new ContentDialog
             {
-                Title = ArchiveStrings.GetString("Dialog_ExtractionComplete_Title"),
+                Title = strings.GetString("Dialog_ExtractionComplete_Title"),
                 Content = message,
-                CloseButtonText = ArchiveStrings.GetString("Button_OK.Content"),
+                CloseButtonText = strings.GetString("Button_OK.Content"),
                 XamlRoot = XamlRoot
             };
             await dialog.ShowAsync();
 
-            FilterStatusText.Text = ArchiveStrings.Format("BsaExtractor_ShowingCount", _filesView.Count);
+            FilterStatusText.Text = strings.Format("BsaExtractor_ShowingCount", _filesView.Count);
         }
         catch (OperationCanceledException)
         {
-            FilterStatusText.Text = ArchiveStrings.GetString("BsaExtractor_ExtractionCanceled");
+            FilterStatusText.Text = strings.GetString("BsaExtractor_ExtractionCanceled");
 
             // Mark remaining as skipped
             foreach (var entry in selectedEntries.Where(e =>
                          e.Status == BsaExtractionStatus.Pending || e.Status == BsaExtractionStatus.Extracting))
             {
                 entry.Status = BsaExtractionStatus.Skipped;
-                entry.StatusMessage = ArchiveStrings.GetString("BsaExtractor_EntryCanceled");
+                entry.StatusMessage = strings.GetString("BsaExtractor_EntryCanceled");
             }
         }
         catch (Exception ex)
         {
             var dialog = new ContentDialog
             {
-                Title = ArchiveStrings.GetString("Dialog_ExtractionError_Title"),
-                Content = ArchiveStrings.Format("BsaExtractor_ExtractionFailed", ex.Message),
-                CloseButtonText = ArchiveStrings.GetString("Button_OK.Content"),
+                Title = strings.GetString("Dialog_ExtractionError_Title"),
+                Content = strings.Format("BsaExtractor_ExtractionFailed", ex.Message),
+                CloseButtonText = strings.GetString("Button_OK.Content"),
                 XamlRoot = XamlRoot
             };
             await dialog.ShowAsync();
@@ -604,10 +605,11 @@ public sealed partial class BsaExtractorTab : UserControl, IDisposable
         }
     }
 
-    private BsaExtractionEngine.ProgressCallbacks CreateProgressCallbacks()
+    private BsaExtractionEngine.ProgressCallbacks CreateProgressCallbacks(IStringCatalog strings)
     {
         return new BsaExtractionEngine.ProgressCallbacks
         {
+            Strings = strings,
             OnStatusChanged = (entry, status) =>
             {
                 DispatcherQueue.TryEnqueue(() =>
@@ -623,7 +625,7 @@ public sealed partial class BsaExtractorTab : UserControl, IDisposable
                     try
                     {
                         ExtractionProgress.Value = (double)current / total * 100;
-                        FilterStatusText.Text = ArchiveStrings.Format("BsaExtractor_Extracting", fileName, current, total);
+                        FilterStatusText.Text = strings.Format("BsaExtractor_Extracting", fileName, current, total);
                     }
                     catch { /* ignore UI errors */ }
                 });
@@ -654,16 +656,16 @@ public sealed partial class BsaExtractorTab : UserControl, IDisposable
         };
     }
 
-    private async Task ShowConversionWarningsAsync(List<string> unavailable)
+    private async Task ShowConversionWarningsAsync(List<string> unavailable, IStringCatalog strings)
     {
         if (unavailable.Count == 2)
         {
             var warningDialog = new ContentDialog
             {
-                Title = ArchiveStrings.GetString("Dialog_LimitedConversionSupport_Title"),
-                Content = ArchiveStrings.Format("BsaExtractor_LimitedConversion",
+                Title = strings.GetString("Dialog_LimitedConversionSupport_Title"),
+                Content = strings.Format("BsaExtractor_LimitedConversion",
                     string.Join("\n", unavailable.Select(u => "- " + u))),
-                CloseButtonText = ArchiveStrings.GetString("BsaExtractor_Continue"),
+                CloseButtonText = strings.GetString("BsaExtractor_Continue"),
                 XamlRoot = XamlRoot
             };
             await warningDialog.ShowAsync();
@@ -672,10 +674,10 @@ public sealed partial class BsaExtractorTab : UserControl, IDisposable
         {
             var warningDialog = new ContentDialog
             {
-                Title = ArchiveStrings.GetString("Dialog_PartialConversionSupport_Title"),
-                Content = ArchiveStrings.Format("BsaExtractor_PartialConversion",
+                Title = strings.GetString("Dialog_PartialConversionSupport_Title"),
+                Content = strings.Format("BsaExtractor_PartialConversion",
                     string.Join("\n", unavailable.Select(u => "- " + u))),
-                CloseButtonText = ArchiveStrings.GetString("BsaExtractor_Continue"),
+                CloseButtonText = strings.GetString("BsaExtractor_Continue"),
                 XamlRoot = XamlRoot
             };
             await warningDialog.ShowAsync();
