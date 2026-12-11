@@ -992,6 +992,7 @@
   <data name="OpenSource_Game_Fallout3" xml:space="preserve"><value>Fallout 3</value></data>
   <data name="OpenSource_Game_FalloutNewVegas" xml:space="preserve"><value>Fallout: New Vegas</value></data>
   <data name="OpenSource_Game_Skyrim" xml:space="preserve"><value>The Elder Scrolls V: Skyrim</value></data>
+  <data name="OpenSource_Game_SkyrimSpecialEdition" xml:space="preserve"><value>The Elder Scrolls V: Skyrim Special Edition</value></data>
   <data name="OpenSource_Game_Fallout4" xml:space="preserve"><value>Fallout 4</value></data>
   <data name="OpenSource_Game_Fallout76" xml:space="preserve"><value>Fallout 76</value></data>
   <data name="OpenSource_Game_Starfield" xml:space="preserve"><value>Starfield</value></data>
