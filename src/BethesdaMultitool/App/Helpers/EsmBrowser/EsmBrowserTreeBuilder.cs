@@ -95,9 +95,13 @@ internal static class EsmBrowserTreeBuilder
             ("Combat Styles", result.CombatStyles)
         ]);
 
-        // Dialog topics and dialogue lines are in the Dialogue tab.
         AddCategory(root, "Quests & Dialogue", [
-            ("Quests", result.Quests),
+            ("Quests", result.Game == BethesdaGame.Skyrim
+                ? RecordBrowserGroups.TakeSchemaPreferred(byType, "QUST", result.Quests, quest => quest.FormId)
+                : result.Quests),
+            ("Topics", result.Game == BethesdaGame.Skyrim
+                ? RecordBrowserGroups.TakeSchemaPreferred(byType, "DIAL", result.DialogTopics, topic => topic.FormId)
+                : Array.Empty<GenericEsmRecord>()),
             ("Notes", result.Notes),
             ("Books", Pick(result.Books, "BOOK")),
             ("Terminals", result.Terminals),
