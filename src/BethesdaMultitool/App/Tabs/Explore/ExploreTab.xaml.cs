@@ -664,7 +664,7 @@ public sealed partial class ExploreTab : UserControl, IAsyncDisposable
         var resolution = _plan?.Resolution;
         if (resolution is { Game: not BethesdaGame.Unknown })
         {
-            var game = Strings.Get(GameSourceText.GameKey(resolution.Game));
+            var game = Strings.Get(GameSourceText.GameKey(resolution));
             WorkspaceSourceHeader.SourceLabel = game;
             WorkspaceSourceHeader.PlatformLabel = resolution.Platform == GameSourcePlatform.Unknown
                 ? null
