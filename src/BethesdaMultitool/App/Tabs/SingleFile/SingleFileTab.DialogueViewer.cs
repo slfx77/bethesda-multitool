@@ -2094,7 +2094,7 @@ public sealed partial class SingleFileTab
     }
 
     private StackPanel RowDetailsContent(ResponseRow row, InfoDialogueNode node, IReadOnlyList<ConditionLine> shared,
-        AnswerPlan? answer)
+        AnswerPlan? answer, bool showSelectedLine = false)
     {
         var s = DialogueStrings;
         var panel = new StackPanel { Spacing = 8 };
@@ -2126,9 +2126,16 @@ public sealed partial class SingleFileTab
 
         Func<string, uint, int, bool, FrameworkElement> link =
             (text, formId, fontSize, monospace) => CreateFormIdLink(text, formId, fontSize, monospace);
-        foreach (var section in RowSections(row, node))
+        var sections = RowSections(row, node);
+        if (showSelectedLine)
         {
-            panel.Children.Add(DialogueTreeRenderer.BuildDetailSection(section, link, s));
+            PromoteSelectedLine(panel, row.LineText, sections);
+        }
+
+        foreach (var section in sections)
+        {
+            panel.Children.Add(DialogueTreeRenderer.BuildDetailSection(section, link, s,
+                insideListRow: !showSelectedLine));
         }
 
         // A memory dump: where this response and its topic came from in the dump, read only when it is opened.
@@ -2139,6 +2146,42 @@ public sealed partial class SingleFileTab
         }
 
         return panel;
+    }
+
+    /// <summary>Places the selected Lines response and its authored code before general record metadata.</summary>
+    private static void PromoteSelectedLine(StackPanel panel, string? text, List<DialogueDetailSection> sections)
+    {
+        var response = sections[0];
+        var insertAt = 0;
+        if (!string.IsNullOrWhiteSpace(text))
+        {
+            var line = new TextBlock
+            {
+                Text = text,
+                TextWrapping = TextWrapping.Wrap,
+                IsTextSelectionEnabled = true
+            };
+            AutomationProperties.SetAutomationId(line, "Dialogue.Lines.SelectedResponse");
+            panel.Children.Insert(insertAt++, line);
+        }
+
+        var scripts = response.Stored.Where(IsScript).ToArray();
+        if (scripts.Length > 0)
+        {
+            var block = DialogueTreeRenderer.BuildDetailGrid(scripts, insideListRow: false);
+            AutomationProperties.SetAutomationId(block, "Dialogue.Lines.SelectedResultScripts");
+            panel.Children.Insert(insertAt, block);
+        }
+
+        sections[0] = response with
+        {
+            Stored = response.Stored.Where(entry => !IsScript(entry) &&
+                (string.IsNullOrWhiteSpace(text) || entry.Label != "Response" ||
+                 entry.Value != text || entry.LinkFormId is not null)).ToArray()
+        };
+
+        static bool IsScript(DialogueRecordDetailBuilder.DetailRow entry) =>
+            entry.Code == CodeRole.Block && !string.IsNullOrWhiteSpace(entry.Value);
     }
 
     /// <summary>
@@ -2751,7 +2794,7 @@ public sealed partial class SingleFileTab
                 window.Localization, DialogueStrings, (row, node) =>
                 {
                     PreviewDialogueSelection(node.Info);
-                    var details = RowDetailsContent(row, node, shared, answer);
+                    var details = RowDetailsContent(row, node, shared, answer, showSelectedLine: true);
                     if (row.SpeakerFormId is > 0 and var speaker && IsFormIdNavigable(speaker))
                     {
                         var link = CreateFormIdLink(DialogueStrings.Format("Dialogue_Lines_SpeakerRecord", row.Speaker),
