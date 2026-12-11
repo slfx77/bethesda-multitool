@@ -46,6 +46,14 @@ public sealed partial class RuntimeLocalization : DependencyObject
     internal static void InheritContext(DependencyObject panel, DependencyObject viewer)
         => Slfx77.Multitool.WinUI.Localization.Localization.SetContext(panel, Owner(viewer));
 
+    /// <summary>Adds a choice whose visible and accessible captions refresh with the owning window.</summary>
+    internal static void AddChoice(ComboBox picker, string key)
+    {
+        var item = new ComboBoxItem();
+        Owner(picker).BindChoice(item, key);
+        picker.Items.Add(item);
+    }
+
     /// <summary>The former MRT resource prefix attached to an existing object.</summary>
     public static readonly DependencyProperty UidProperty = DependencyProperty.RegisterAttached(
         "Uid", typeof(string), typeof(RuntimeLocalization), new PropertyMetadata(null, OnUidChanged));
