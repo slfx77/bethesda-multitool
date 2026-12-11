@@ -75,6 +75,9 @@ public sealed partial class AssetBrowserTab
     {
         _galleryLanguage = localization.Language;
         _galleryLanguage.Changed += GalleryLanguageChanged;
+        GalleryLocation.Initialize(localization);
+        GalleryLocation.UpRequested += (_, _) => GoUpOneLevel();
+        GalleryLocation.SelectFolderContentsRequested += (_, _) => SelectGalleryFolderContents();
         AssetGalleryView.ItemsView.ItemsSource = _gallery;
         // Shared's fit reads the source only for a header with a SortProperty (none here); the opt-out keeps it from
         // enumerating the lazy source if one is ever added.

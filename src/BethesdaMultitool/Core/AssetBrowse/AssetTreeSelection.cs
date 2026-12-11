@@ -15,6 +15,7 @@ internal sealed class AssetTreeSelection
     /// <summary>Builds the fixed check topology once, retaining a failed preparation for the same opening.</summary>
     private readonly Lazy<PreparedSelection> _prepared;
     private readonly Lazy<PreparedSelection> _index;
+    private readonly HashSet<AssetNode> _recursiveArchives = new(ReferenceEqualityComparer.Instance);
 
     /// <summary>Attaches the tree belonging to this exact retained Bethesda source opening, initially unchecked.</summary>
     /// <param name="snapshot">The existing window source snapshot, already retained by the caller.</param>
@@ -138,6 +139,28 @@ internal sealed class AssetTreeSelection
     internal void SetChecked(BrowserSnapshot currentSnapshot, AssetNode node, bool? isChecked) =>
         RequireSelection(currentSnapshot).Checks.SetChecked(currentSnapshot, node, isChecked ?? false);
 
+    /// <summary>Adds the folder's original descendants and marks its archive leaves for recursive extraction.</summary>
+    internal void SelectFolderContents(BrowserSnapshot currentSnapshot, AssetNode folder)
+    {
+        var checks = RequireSelection(currentSnapshot).Checks;
+        if (folder.Kind != AssetNodeKind.Folder || !checks.ContainsNode(folder)) return;
+        var pending = new Stack<AssetNode>();
+        pending.Push(folder);
+        while (pending.TryPop(out var node))
+        {
+            if (node.Kind == AssetNodeKind.Archive) _recursiveArchives.Add(node);
+            foreach (var child in node.Children) pending.Push(child);
+        }
+        checks.SetChecked(currentSnapshot, folder, true);
+    }
+
+    /// <summary>Freezes the exact checked archives covered by a folder selection for the active export.</summary>
+    internal IReadOnlySet<AssetNode>? CaptureRecursiveArchiveNodes(BrowserSnapshot currentSnapshot)
+    {
+        _ = RequireSelection(currentSnapshot);
+        return _recursiveArchives.Count == 0 ? null : new HashSet<AssetNode>(_recursiveArchives, ReferenceEqualityComparer.Instance);
+    }
+
     /// <summary>Captures original nodes once in tree order for export through the caller's retained source.</summary>
     /// <param name="currentSnapshot">The exact source already retained by the export caller's lease.</param>
     /// <returns>An immutable selection unaffected by later check commands or source replacement.</returns>
@@ -170,7 +193,12 @@ internal sealed class AssetTreeSelection
     /// <param name="args">The coherent committed change batch, including ancestor states.</param>
     private void OnChecksChanged(object? sender, AssetChecksChangedEventArgs<AssetNode> args)
     {
-        foreach (var change in args.Changes) change.Node.SetCheckState(change.IsChecked);
+        foreach (var change in args.Changes)
+        {
+            change.Node.SetCheckState(change.IsChecked);
+            if (change.IsChecked != true && change.Node.Kind == AssetNodeKind.Archive)
+                _recursiveArchives.Remove(change.Node);
+        }
         SelectionChanged?.Invoke(this, args);
     }
 }

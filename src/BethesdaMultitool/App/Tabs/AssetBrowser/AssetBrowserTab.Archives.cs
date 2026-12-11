@@ -18,6 +18,7 @@ public sealed partial class AssetBrowserTab
 
     /// <summary>The way back out of the current container (Explore's trail), or null outside one.</summary>
     private ExploreArchiveTrail.Step? _levelHolding;
+    private AssetNode? _chipFolder;
 
     /// <summary>Lets the workspace retain ownership of cancellation, record state and source retirement.</summary>
     internal event Action<AssetArchiveOpenRequest>? ArchiveOpenRequested;
@@ -161,6 +162,7 @@ public sealed partial class AssetBrowserTab
         }
 
         var offer = CurrentLevelOffer();
+        UpdateGalleryLocation(offer?.UpEnabled == true, offer?.UpName);
         UpOneLevelButton.Visibility = offer is null ? Visibility.Collapsed : Visibility.Visible;
         UpOneLevelButton.IsEnabled = offer is { UpEnabled: true };
         if (offer is { UpName: { } place })
@@ -179,6 +181,39 @@ public sealed partial class AssetBrowserTab
         }
 
         RuntimeLocalization.Set(UpOneLevelButton, AutomationProperties.HelpTextProperty, "Assets_UpOneLevelAtTop");
+    }
+
+    private void UpdateGalleryLocation(bool canGoUp, string? upName)
+    {
+        var folder = CurrentAssetSelection is not null && _galleryProjection?.Actors is null
+            ? _galleryProjection?.Folder
+            : null;
+        GalleryLocation.Location = folder?.VirtualPath is { Length: > 0 } path ? path : folder?.Name ?? "";
+        GalleryLocation.CanGoUp = canGoUp;
+        GalleryLocation.UpDestination = upName;
+        GalleryLocation.SelectFolderContentsVisible = folder is not null;
+        if (!ReferenceEquals(_chipFolder, folder))
+        {
+            _chipFolder = folder;
+            var children = folder?.Children.Where(node => node.Kind is AssetNodeKind.Folder or AssetNodeKind.Archive)
+                .ToArray() ?? [];
+            GalleryLocation.ShowChildLocations(children, static node => node.Name, OpenGalleryLocation);
+        }
+    }
+
+    private void OpenGalleryLocation(AssetNode node)
+    {
+        if (CurrentAssetSelection is not { } selection || !ReferenceEquals(node.Parent, _chipFolder) ||
+            !selection.ContainsCurrentNode(selection.Snapshot, node)) return;
+        if (node.Kind == AssetNodeKind.Folder)
+        {
+            _ = RevealNode(node);
+        }
+        else if (ArchiveOpenRequested is { } open &&
+            AssetArchiveOpenRequest.TryCreate(selection, selection.Snapshot, node) is { } request)
+        {
+            open(request);
+        }
     }
 
     /// <summary>

@@ -8,6 +8,7 @@ internal sealed record AssetExtractionOptions(
     string? TrimPath, double Start, double? End)
 {
     internal bool RecursiveArchives { get; init; }
+    internal IReadOnlySet<AssetNode>? RecursiveArchiveNodes { get; init; }
     internal string? Palette { get; init; }
 
     /// <summary>
