@@ -1,3 +1,4 @@
+using BethesdaMultitool.Localization;
 using Microsoft.UI.Xaml;
 using Microsoft.UI.Xaml.Controls;
 
@@ -33,11 +34,11 @@ internal static class ErrorDialogHelper
         {
             Title = title,
             Content = scrollViewer,
-            CloseButtonText = "OK",
-            PrimaryButtonText = "Copy to Clipboard",
             DefaultButton = ContentDialogButton.Close,
             XamlRoot = xamlRoot
         };
+        RuntimeLocalization.Set(dialog, ContentDialog.CloseButtonTextProperty, "Button_OK.Content");
+        RuntimeLocalization.Set(dialog, ContentDialog.PrimaryButtonTextProperty, "Button_CopyToClipboard.Content");
 
         var result = await dialog.ShowAsync();
 
@@ -53,9 +54,9 @@ internal static class ErrorDialogHelper
         {
             Title = title,
             Content = message,
-            CloseButtonText = "OK",
             XamlRoot = xamlRoot
         };
+        RuntimeLocalization.Set(dialog, ContentDialog.CloseButtonTextProperty, "Button_OK.Content");
         await dialog.ShowAsync();
     }
 }

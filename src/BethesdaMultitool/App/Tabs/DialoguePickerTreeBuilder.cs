@@ -60,7 +60,7 @@ internal static class DialoguePickerTreeBuilder
         {
             var orphanNode = new EsmBrowserNode
             {
-                DisplayName = "Unassigned Topics",
+                DisplayName = Strings.Get("Dialogue_UnassignedTopics"),
                 Count = orphanTopics.Count,
                 CountText = RecordUseWords.CountText(orphanTopics.Count, Strings.Display),
                 CountWords = RecordUseWords.CountWords(orphanTopics.Count, TreeCountNoun.Topics, Strings.Display),

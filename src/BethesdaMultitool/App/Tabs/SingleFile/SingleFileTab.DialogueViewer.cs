@@ -2722,7 +2722,7 @@ public sealed partial class SingleFileTab
 
         if (formId is null or 0)
         {
-            return "Unknown Speaker";
+            return DialogueStrings.GetString("Dialogue_UnknownSpeaker");
         }
 
         return DialogueNames?.GetBestNameWithRefChain(formId.Value) ?? $"0x{formId.Value:X8}";
