@@ -51,6 +51,14 @@
     <PackageReference Include="Whisper.net.Runtime" />
   </ItemGroup>
 
+  <ItemGroup>
+    <None Update="DistributionNotices\*"
+          TargetPath="notices/Transcriber/%(Filename)%(Extension)"
+          CopyToOutputDirectory="PreserveNewest"
+          CopyToPublishDirectory="PreserveNewest"
+          ExcludeFromSingleFile="true" />
+  </ItemGroup>
+
   <!-- Core library reference (BSA parsing, XMA conversion, ESM parsing) -->
   <ItemGroup>
     <ProjectReference Include="..\BethesdaMultitool\BethesdaMultitool.csproj" />
