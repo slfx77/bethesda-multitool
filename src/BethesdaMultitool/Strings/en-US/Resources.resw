@@ -820,6 +820,19 @@
   <data name="Button_ExtractSelected.Content" xml:space="preserve">
     <value>Extract Selected</value>
   </data>
+  <data name="BsaExtractor_AllTypes" xml:space="preserve"><value>All types</value></data>
+  <data name="BsaExtractor_LoadFailed" xml:space="preserve"><value>Failed to load archive:&#10;{0}</value><comment>{0} = error detail</comment></data>
+  <data name="BsaExtractor_ShowingAll" xml:space="preserve"><value>Showing all {0:N0} files</value><comment>{0} = visible file count</comment></data>
+  <data name="BsaExtractor_ShowingFiltered" xml:space="preserve"><value>Showing {0:N0} of {1:N0} files</value><comment>{0} = visible file count, {1} = total file count</comment></data>
+  <data name="BsaExtractor_SelectedCount" xml:space="preserve"><value>{0:N0} selected</value><comment>{0} = selected file count</comment></data>
+  <data name="BsaExtractor_ShowingCount" xml:space="preserve"><value>Showing {0:N0} files</value><comment>{0} = visible file count</comment></data>
+  <data name="BsaExtractor_ExtractionCanceled" xml:space="preserve"><value>Extraction canceled</value></data>
+  <data name="BsaExtractor_EntryCanceled" xml:space="preserve"><value>Canceled</value></data>
+  <data name="BsaExtractor_ExtractionFailed" xml:space="preserve"><value>An error occurred during extraction:&#10;{0}</value><comment>{0} = error detail</comment></data>
+  <data name="BsaExtractor_Extracting" xml:space="preserve"><value>Extracting: {0} ({1}/{2})</value><comment>{0} = file name, {1} = current file number, {2} = total file count</comment></data>
+  <data name="BsaExtractor_LimitedConversion" xml:space="preserve"><value>External conversion tools unavailable:&#10;{0}&#10;&#10;NIF conversion (Xbox 360 to PC) is available.&#10;DDX and XMA files will be extracted without conversion.</value><comment>{0} = list of unavailable tools</comment></data>
+  <data name="BsaExtractor_PartialConversion" xml:space="preserve"><value>Some external tools are unavailable:&#10;{0}&#10;&#10;NIF conversion is always available.&#10;Other available conversions will be applied.</value><comment>{0} = list of unavailable tools</comment></data>
+  <data name="BsaExtractor_Continue" xml:space="preserve"><value>Continue</value></data>
 
   <!-- ===== RepackerTab (x:Uid) ===== -->
   <data name="Header_Repacker.Text" xml:space="preserve">
