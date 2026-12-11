@@ -998,7 +998,16 @@ internal static class PropertyPanelBuilder
         Grid.SetColumnSpan(subNameText, 2);
         grid.Children.Add(subNameText);
 
-        if (sub.Swatch is { } swatch)
+        if (sub.LinkedFormId is > 0 && callbacks.IsFormIdNavigable(sub.LinkedFormId.Value))
+        {
+            var link = callbacks.CreateFormIdLink(sub.Value, sub.LinkedFormId.Value, 14, false);
+            UseBodyText(link, sub.LinkTooltip);
+            Grid.SetRow(link, row);
+            Grid.SetColumn(link, 3);
+            Grid.SetColumnSpan(link, 2);
+            grid.Children.Add(link);
+        }
+        else if (sub.Swatch is { } swatch)
         {
             AddSwatchedSubItemValue(grid, sub.Value, swatch, sub.WidestValue, row);
         }
@@ -1099,12 +1108,27 @@ internal static class PropertyPanelBuilder
                 grid.RowDefinitions.Add(new RowDefinition { Height = GridLength.Auto });
             }
 
+            if (IsValueOnlyCode(lines[index]))
+            {
+                AddCodeSubItem(grid, lines, index, row++, group);
+                continue;
+            }
+
+            if (lines[index].HeadingCount is { } count)
+            {
+                AddLineGroupHeading(grid, lines[index].Name, row++, innerBands, count);
+                continue;
+            }
+
             var band = new Border();
             Grid.SetRow(band, row);
             Grid.SetColumnSpan(band, 5);
             grid.Children.Add(band);
             innerBands.Add(band);
-            AddNameValueSubItem(grid, lines[index], row, callbacks);
+            if (index + 1 < lines.Count && IsValueOnlyCode(lines[index + 1]))
+                AddCodeLabelSubItem(grid, lines[index], lines[index + 1], row);
+            else
+                AddNameValueSubItem(grid, lines[index], row, callbacks);
             row++;
         }
 
