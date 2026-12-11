@@ -319,6 +319,9 @@ internal sealed class OblivionPspWorldZone
     /// <summary>The first-person camera's inherited <c>CBaseCamera</c> command 3, in horizontal degrees.</summary>
     public float? CameraHorizontalFieldOfViewDegrees { get; private set; }
 
+    /// <summary>The verified initial first-person tilt for this prototype, in degrees above horizontal.</summary>
+    public float CameraStartPitchDegrees { get; private set; }
+
     /// <summary>
     ///     The light layout of the zone's PACK (<see cref="OblivionPspLight.PackLayout" />, Assumed), decided once from every
     ///     zone entry's light entities and set on every zone when the catalog is built
@@ -404,6 +407,11 @@ internal sealed class OblivionPspWorldZone
         CameraHorizontalFieldOfViewDegrees = cameras
             .Select(static camera => camera.CommandSingle(BaseCameraClass, HorizontalFieldOfViewCommand))
             .FirstOrDefault(static degrees => degrees is > 0 and < 180);
+        // Both builds initialize the player tilt at 0x343D4, add it to the idle pitch at 0x37390, and apply it
+        // around the camera's X axis at 0x2927C. In the viewer's convention this tilts five degrees down.
+        CameraStartPitchDegrees = cameras.Length > 0 && persistent.List?.Build is ("2007-1-31" or "2007-2-1")
+            ? -5f
+            : 0f;
         var zones = content.OfClass(ZoneClass).ToArray();
         if (zones.Length != 1)
         {
