@@ -5432,6 +5432,17 @@ Creature type: {3}</value></data>
   <data name="WorldMapExportPanel_ExportRunButton.Content" xml:space="preserve"><value>Export…</value><comment>WorldMapExportPanel.xaml: Button ExportRunButton; caption</comment></data>
   <data name="WorldMapExportPanel_ExportRunButton.ToolTipService.ToolTip" xml:space="preserve"><value>Render and save the export to the chosen folder</value><comment>WorldMapExportPanel.xaml: Button ExportRunButton; tooltip</comment></data>
   <data name="WorldMapExportPanel_ExportRunButton.AutomationProperties.Name" xml:space="preserve"><value>Export</value><comment>WorldMapExportPanel.xaml: Button ExportRunButton; accessible name</comment></data>
+  <!-- App/Dialogs/ExportProgressController.cs -->
+  <data name="MapExportProgress_Title" xml:space="preserve"><value>Exporting map</value></data>
+  <data name="MapExportProgress_Preparing" xml:space="preserve"><value>Preparing…</value></data>
+  <data name="MapExportProgress_WithCount" xml:space="preserve"><value>{0} ({1}/{2})</value><comment>Export phase, current tile, total tiles</comment></data>
+  <data name="MapExportProgress_Rendering" xml:space="preserve"><value>Rendering</value></data>
+  <data name="MapExportProgress_RenderingTile" xml:space="preserve"><value>Rendering tile</value></data>
+  <data name="MapExportProgress_WritingManifest" xml:space="preserve"><value>Writing manifest</value></data>
+  <data name="MapExportProgress_LoadingMeshes" xml:space="preserve"><value>Loading meshes</value></data>
+  <data name="MapExportProgress_StreamingTimedOut" xml:space="preserve"><value>Streaming timed out. Exporting as-is</value></data>
+  <data name="MapExportProgress_FinalizingTiles" xml:space="preserve"><value>Finalizing tile files</value></data>
+  <data name="MapExportProgress_Saving" xml:space="preserve"><value>Saving</value></data>
   <!-- App/Controls/WorldMap/WorldMapSettingsPanel.xaml -->
   <data name="WorldMapSettingsPanel_Lighting.Text" xml:space="preserve"><value>Lighting</value><comment>WorldMapSettingsPanel.xaml: TextBlock; text</comment></data>
   <data name="WorldMapSettingsPanel_Lighting_2.ToolTipService.ToolTip" xml:space="preserve"><value>On: the game's sun and ambient from the worldspace's weather at the chosen hour. Off: a fixed-sun flat shade, a diagnostic that is not the game's look.</value><comment>WorldMapSettingsPanel.xaml: LightingControlsPanel Lighting; tooltip</comment></data>

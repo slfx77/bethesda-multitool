@@ -1,3 +1,4 @@
+using BethesdaMultitool.Localization;
 using Microsoft.UI.Xaml;
 using Microsoft.UI.Xaml.Controls;
 using Windows.Foundation;
@@ -18,14 +19,14 @@ internal sealed class ExportProgressController
 
     internal ExportProgressController(XamlRoot xamlRoot)
     {
-        _status = new TextBlock { Text = "Preparing…" };
+        _status = new TextBlock { Text = Strings.Get("MapExportProgress_Preparing"), TextWrapping = TextWrapping.Wrap };
         _bar = new ProgressBar { Minimum = 0, Maximum = 1, Value = 0, Width = 340, IsIndeterminate = true };
 
         _dialog = new ContentDialog
         {
-            Title = "Exporting map",
+            Title = Strings.Get("MapExportProgress_Title"),
             Content = new StackPanel { Spacing = 12, Children = { _status, _bar } },
-            CloseButtonText = "Cancel",
+            CloseButtonText = Strings.Get("Button_Cancel.Content"),
             XamlRoot = xamlRoot
         };
         _dialog.CloseButtonClick += (_, _) => Cts.Cancel();
@@ -38,9 +39,10 @@ internal sealed class ExportProgressController
     internal void Complete() => _dialog.Hide();
 
     /// <summary>UI-thread progress update. <paramref name="total" /> ≤ 0 shows an indeterminate bar.</summary>
-    internal void Report(string phase, int current, int total)
+    internal void Report(string phaseKey, int current, int total)
     {
-        _status.Text = total > 0 ? $"{phase} ({current}/{total})" : phase;
+        var phase = Strings.Get(phaseKey);
+        _status.Text = total > 0 ? Strings.GetFormat("MapExportProgress_WithCount", phase, current, total) : phase;
         if (total > 0)
         {
             _bar.IsIndeterminate = false;

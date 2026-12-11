@@ -153,7 +153,8 @@ public sealed partial class WorldMapControl
                     var ti = coordinate.Column;
                     var tileIndex = visitOrdinal + 1;
                     ct.ThrowIfCancellationRequested();
-                    progress.Report(tiled ? "Rendering tile" : "Rendering", tileIndex, totalTiles);
+                    progress.Report(tiled ? "MapExportProgress_RenderingTile" : "MapExportProgress_Rendering",
+                        tileIndex, totalTiles);
                     await Task.Yield(); // let the dialog paint the new status before the heavy work
 
                     var tgx0 = checked((int)((long)minGx + ((long)ti * cellsPerTile)));
@@ -372,7 +373,7 @@ public sealed partial class WorldMapControl
 
                 if (tiled)
                 {
-                    progress.Report("Writing manifest", totalTiles, totalTiles);
+                    progress.Report("MapExportProgress_WritingManifest", totalTiles, totalTiles);
                     var manifest = new
                     {
                         format = WorldMapExportManifestOwnership.FormatId,
@@ -527,13 +528,11 @@ public sealed partial class WorldMapControl
                         "({2:F0}s time box; complete={3}) — some meshes/textures may be missing.",
                         tileIndex, totalTiles,
                         StreamingQuiescence.DefaultSettleTimeout.TotalSeconds, render.IsComplete);
-                    progress.Report(
-                        $"Tile {tileIndex}/{totalTiles}: streaming timed out — exporting as-is",
-                        tileIndex, totalTiles);
+                    progress.Report("MapExportProgress_StreamingTimedOut", tileIndex, totalTiles);
                     break;
                 }
 
-                progress.Report($"Loading meshes (tile {tileIndex}/{totalTiles})", tileIndex, totalTiles);
+                progress.Report("MapExportProgress_LoadingMeshes", tileIndex, totalTiles);
                 var delayStarted = tileTrace?.StartTiming() ?? 0;
                 try
                 {

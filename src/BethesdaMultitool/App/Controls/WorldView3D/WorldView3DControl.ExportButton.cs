@@ -101,7 +101,8 @@ public sealed partial class WorldView3DControl
                     var ti = coordinate.Column;
                     var tileIndex = visitOrdinal + 1;
                     ct.ThrowIfCancellationRequested();
-                    progress.Report(totalTiles > 1 ? "Rendering tile" : "Rendering", tileIndex, totalTiles);
+                    progress.Report(totalTiles > 1 ? "MapExportProgress_RenderingTile" : "MapExportProgress_Rendering",
+                        tileIndex, totalTiles);
                     await Task.Yield();
 
                     var viewProj = OrthoViewProjBuilder.BuildViewProjTile(
@@ -171,9 +172,7 @@ public sealed partial class WorldView3DControl
                                     "({2:F0}s time box; complete={3}) — some meshes/textures may be missing.",
                                     tileIndex, totalTiles,
                                     StreamingQuiescence.DefaultSettleTimeout.TotalSeconds, result.IsComplete);
-                                progress.Report(
-                                    $"Tile {tileIndex}/{totalTiles}: streaming timed out — exporting as-is",
-                                    tileIndex, totalTiles);
+                                progress.Report("MapExportProgress_StreamingTimedOut", tileIndex, totalTiles);
                             }
 
                             break;
@@ -195,7 +194,7 @@ public sealed partial class WorldView3DControl
                             looseCompleteSince = null;
                         }
 
-                        progress.Report($"Loading meshes (tile {tileIndex}/{totalTiles})", tileIndex, totalTiles);
+                        progress.Report("MapExportProgress_LoadingMeshes", tileIndex, totalTiles);
                         await Task.Delay(50, ct);
                     }
 
@@ -247,7 +246,7 @@ public sealed partial class WorldView3DControl
 
             if (tiledSavePipeline is { HasPending: true })
             {
-                progress.Report("Finalizing tile files", totalTiles, totalTiles);
+                progress.Report("MapExportProgress_FinalizingTiles", totalTiles, totalTiles);
                 await tiledSavePipeline.DrainAsync(CommitTiledSave);
             }
 
@@ -255,7 +254,7 @@ public sealed partial class WorldView3DControl
             {
                 // One PNG at the planned size. Saving ~1 GiB of RGBA takes seconds even at the tuned
                 // encode settings; keep it off the UI thread and report it so the wait is explained.
-                progress.Report("Saving", totalTiles, totalTiles);
+                progress.Report("MapExportProgress_Saving", totalTiles, totalTiles);
                 await Task.Run(
                     () => PngWriter.SaveRgba(finalImage, plan.ImageWidth, plan.ImageHeight, basePath), ct);
                 return;
@@ -263,7 +262,7 @@ public sealed partial class WorldView3DControl
 
             if (tiledOutput)
             {
-                progress.Report("Writing manifest", totalTiles, totalTiles);
+                progress.Report("MapExportProgress_WritingManifest", totalTiles, totalTiles);
                 string projectionName;
                 if (plan.Elevation >= 89.5f)
                 {
