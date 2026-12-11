@@ -29,8 +29,9 @@ namespace BethesdaMultitool.Core.Worlds.OblivionPsp;
 ///         animations, all of type 0x1C1; <c>receipts/out/s17_uvanim_t0_detail.txt</c> there): the identity equals 258 of
 ///         them and none of the other 57. 45 of those differ in their scales and translations only; the other 12 are the
 ///         <c>Water_drip_planes</c> animation of six Rhalta zones, one node within 1e-7 of the identity and one a quarter
-///         turn (theta pi / 2) with scales (-0.316, 1.083) and a translation (0.416, -0.083). The keyframes are not
-///         evaluated: their parameter-to-matrix step (0x1BFF08) is not read.
+///         turn (theta pi / 2) with scales (-0.316, 1.083) and a translation (0.416, -0.083). The PSP scheme 0x1C1
+///         interpolates keyframes at 0x276AC4 and writes the transform at 0x2769DC. The caller passes the resulting
+///         matrix pointers to the MatFX setter at 0x1BFF08. BMT continues to use the identity instead of sampling them.
 ///     </para>
 /// </remarks>
 /// <param name="Right">The matrix's right row: (right.x, right.y).</param>
