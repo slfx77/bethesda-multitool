@@ -15,7 +15,8 @@
             Background="Transparent" BorderBrush="Transparent" BorderThickness="0">
       <FontIcon Glyph="" FontFamily="{ThemeResource SymbolThemeFontFamily}" FontSize="14"/>
     </Button>
-  <shell:ApplicationShell x:Name="ApplicationFrame" Title="Bethesda Multitool" KeyboardAcceleratorPlacementMode="Hidden">
+  <shell:ApplicationShell x:Name="ApplicationFrame" Title="Bethesda Multitool"
+                          UseAssetsNavigationThresholds="True" KeyboardAcceleratorPlacementMode="Hidden">
     <shell:ApplicationShell.Resources>
       <!-- Construction fallback; code keeps this native drag reservation equal to the overlaid help shortcut so title content never runs under it. -->
       <x:Double x:Key="TitleBarMinDragRegionWidth">48</x:Double>

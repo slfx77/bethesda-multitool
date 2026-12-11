@@ -196,20 +196,22 @@ public sealed partial class AssetBrowserTab
             .ToArray();
     }
 
-    /// <summary>
-    ///     Checks every current-source entry without changing the preview focus; while the search box or the type
-    ///     filter narrows the gallery, only the files it shows (<see cref="ShownAssetFiles" />).
-    /// </summary>
+    /// <summary>Checks the files in the current listing without changing preview focus.</summary>
     private void SelectAllAssets_Click(object sender, RoutedEventArgs args)
     {
-        if (CurrentAssetSelection is not { } selection) return;
-        if (ShownAssetFiles(selection) is { } shown)
+        if (CurrentAssetSelection is not { } selection || _galleryProjection is not { } projection) return;
+        var shown = ShownAssetFiles(selection) ?? projection.VisibleItems;
+        var changes = shown.Where(node => node.IsExtractable && selection.Checks.ContainsNode(node))
+            .Select(node => new AssetCheckChange<AssetNode>(node, true));
+        selection.Checks.Apply(selection.Snapshot, changes);
+    }
+
+    private void SelectGalleryFolderContents()
+    {
+        if (CurrentAssetSelection is { } selection && _chipFolder is { } folder)
         {
-            var changes = shown.Select(node => new AssetCheckChange<AssetNode>(node, true)).ToArray();
-            if (changes.Length > 0) selection.Checks.Apply(selection.Checks.Snapshot, changes);
-            return;
+            selection.SelectFolderContents(selection.Snapshot, folder);
         }
-        selection.SetChecked(selection.Checks.Snapshot, selection.Session.Root, true);
     }
 
     /// <summary>
@@ -347,6 +349,7 @@ public sealed partial class AssetBrowserTab
         {
             var nodes = selection.CaptureSelected(snapshot).ToArray();
             if (nodes.Length == 0) return;
+            var runOptions = options with { RecursiveArchiveNodes = selection.CaptureRecursiveArchiveNodes(snapshot) };
             var output = _extractionDestination.KeptFolder();
             if (output is null)
             {
@@ -379,7 +382,7 @@ public sealed partial class AssetBrowserTab
             var completed = false;
             try
             {
-                await AssetSelectionExtraction.RunAsync(source, nodes, options, output, overwrite, reports,
+                await AssetSelectionExtraction.RunAsync(source, nodes, runOptions, output, overwrite, reports,
                     captureFailure, token, reports);
                 completed = true;
             }

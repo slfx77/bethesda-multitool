@@ -62,7 +62,8 @@ internal sealed class AssetExtractionJob(AssetExtractionOptions options, string 
             if (entry is null || !string.Equals(entry.Source, node.Source, StringComparison.Ordinal))
                 throw new IOException("The selected source no longer supplies this file.");
             var physical = AssetArchiveOpenRequest.ResolveLooseFile(filesystem, node.VirtualPath);
-            if (options.RecursiveArchives && node.Kind == AssetNodeKind.Archive)
+            if (node.Kind == AssetNodeKind.Archive &&
+                (depth > 0 || options.RecursiveArchives || options.RecursiveArchiveNodes?.Contains(node) == true))
             {
                 await ExpandArchiveAsync(session, node, relative, physical, depth);
                 return;

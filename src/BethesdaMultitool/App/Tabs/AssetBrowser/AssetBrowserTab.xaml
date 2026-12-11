@@ -66,7 +66,7 @@
             </Grid.KeyboardAccelerators>
             <Grid.ColumnDefinitions>
               <ColumnDefinition x:Name="TreeColumn" Width="280" MinWidth="180" />
-              <ColumnDefinition Width="8" />
+              <ColumnDefinition x:Name="TreeGapColumn" Width="8" />
               <ColumnDefinition x:Name="GalleryColumn" Width="*" MinWidth="240" />
               <ColumnDefinition Width="8" />
               <ColumnDefinition x:Name="PreviewColumn" Width="420" MinWidth="320" />
@@ -80,7 +80,7 @@
             <!--  Column 0: the asset tree, inside a Shared collapsible panel that supplies the card.  -->
             <layout:CollapsiblePanel x:Name="TreePanel" Grid.Row="0" Grid.Column="0">
               <layout:CollapsiblePanel.PanelContent>
-                <Grid>
+                <Grid x:Name="AssetTreeContent">
                   <Grid.RowDefinitions>
                     <RowDefinition Height="*" />
                     <RowDefinition Height="Auto" />
@@ -169,22 +169,25 @@
             <!--  Column 2: the gallery. Shared retains the native layouts, search and per-mode scrolling.  -->
             <Border Grid.Row="0" Grid.Column="2" Style="{StaticResource MultitoolCardBorderStyle}" Padding="8">
               <Grid x:Name="AssetGalleryHost" RowSpacing="4">
-                <Grid.Resources>
-                  <Style TargetType="CheckBox">
-                    <Setter Property="local:AssetGalleryCheckBehavior.RevealOnInteraction" Value="True" />
-                  </Style>
-                </Grid.Resources>
                 <Grid.RowDefinitions>
+                  <RowDefinition Height="Auto" />
                   <RowDefinition Height="Auto" />
                   <RowDefinition Height="*" />
                   <RowDefinition Height="Auto" />
                 </Grid.RowDefinitions>
                 <Grid ColumnSpacing="8">
                   <Grid.ColumnDefinitions>
+                    <ColumnDefinition Width="Auto" />
                     <ColumnDefinition Width="*" />
                     <ColumnDefinition Width="Auto" />
                   </Grid.ColumnDefinitions>
-                  <browsing:BrowserFilterToolbar x:Name="AssetGalleryFilter" Grid.Row="0"
+                  <ToggleButton x:Name="FileTreeToggle" VerticalAlignment="Bottom" Height="32"
+                                IsChecked="True" MinWidth="0" Padding="8,0" Click="FileTreeToggle_Click"
+                                live:RuntimeLocalization.Uid="AssetGallery_ToggleTree"
+                                AutomationProperties.AutomationId="Assets.Tree.Toggle">
+                    <FontIcon Glyph="&#xE8B7;" FontSize="16" />
+                  </ToggleButton>
+                  <browsing:BrowserFilterToolbar x:Name="AssetGalleryFilter" Grid.Column="1"
                       AutomationProperties.AutomationId="Assets.Images.Filter">
                     <browsing:BrowserFilterToolbar.Filters>
                       <StackPanel Spacing="8" MinWidth="208" MaxWidth="400">
@@ -207,7 +210,7 @@
                       </StackPanel>
                     </browsing:BrowserFilterToolbar.Filters>
                   </browsing:BrowserFilterToolbar>
-                  <DropDownButton Grid.Column="1" VerticalAlignment="Bottom" Height="32" MinHeight="0" MinWidth="0" Padding="8,0"
+                  <DropDownButton Grid.Column="2" VerticalAlignment="Bottom" Height="32" MinHeight="0" MinWidth="0" Padding="8,0"
                                   live:RuntimeLocalization.Uid="AssetGallery_Sort"
                                   AutomationProperties.AutomationId="Assets.Gallery.Sort">
                     <FontIcon Glyph="&#xE8CB;" FontSize="16" />
@@ -216,6 +219,7 @@
                     </DropDownButton.Flyout>
                   </DropDownButton>
                 </Grid>
+                <browsing:BrowserLocationBar x:Name="GalleryLocation" Grid.Row="1" />
                 <!--  Details: the List mode is an Explorer-style table. The header and the row template hold one cell
                       per AssetGalleryColumn, each tagged with its column id. AssetGalleryTable places them for the
                       columns the source can fill, mounts Shared's FileTableBehavior for resizing, fitting and the
@@ -223,8 +227,9 @@
                       lets List rows load what the Dimensions, Frames and Duration cells show. The header's side
                       margins equal the item view's padding plus a row container's margin, so header and cells
                       share their column edges.  -->
-                <browsing:ThumbnailGallery x:Name="AssetGalleryView" Grid.Row="1"
+                <browsing:ThumbnailGallery x:Name="AssetGalleryView" Grid.Row="2"
                     RequestsThumbnailsInList="True"
+                    RevealUncheckedCheckForSelection="False"
                     live:RuntimeLocalization.Uid="AssetGallery_View"
                     AutomationProperties.AutomationId="Assets.Images.Gallery">
                   <browsing:ThumbnailGallery.ListHeader>
@@ -399,7 +404,7 @@
                       (on by default, remembered with the view mode; AssetGalleryProjection.Recursive). The box shows
                       only for a scope with a subfolder (AssetGalleryRecursion.AppliesTo, UpdateRecursiveBox). In a
                       narrow gallery the box moves under the count, which keeps the count on as few lines as fit.  -->
-                <ctk:WrapPanel Grid.Row="2" Margin="0,4,0,0" Orientation="Horizontal" HorizontalSpacing="12"
+                <ctk:WrapPanel Grid.Row="3" Margin="0,4,0,0" Orientation="Horizontal" HorizontalSpacing="12"
                                VerticalSpacing="4">
                   <TextBlock
                     x:Name="AssetGalleryStatusText"
