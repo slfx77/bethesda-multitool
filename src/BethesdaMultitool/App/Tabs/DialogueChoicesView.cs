@@ -25,6 +25,7 @@ namespace BethesdaMultitool;
 /// </summary>
 internal sealed class DialogueChoicesView
 {
+    private const double ReplyGap = 5;
     private readonly FrameworkElement _card;
     private readonly StackPanel _panel;
     private readonly ListView _list;
@@ -227,6 +228,7 @@ internal sealed class DialogueChoicesView
             return;
         }
 
+        root.Margin = args.ItemIndex < _rows.Count - 1 ? new Thickness(0, 0, 0, ReplyGap) : default;
         if (RowBandPlan.IsShadedOrdinal(args.ItemIndex))
         {
             var band = new Border { IsHitTestVisible = false };
@@ -249,13 +251,10 @@ internal sealed class DialogueChoicesView
         var strings = _strings();
         var button = new Button
         {
+            Style = (Style)Application.Current.Resources["ExploreDialogueChoiceStyle"],
             Content = DialogueTreeRenderer.BuildChoiceContent(choice.Text, isVisited: false, strings,
                 choice.Outcome, choice.SpeechDifficulty, words: choice.Words),
-            HorizontalAlignment = HorizontalAlignment.Stretch,
-            HorizontalContentAlignment = HorizontalAlignment.Left,
-            Padding = new Thickness(8, 6, 8, 6),
-            Background = new SolidColorBrush(Microsoft.UI.Colors.Transparent),
-            BorderThickness = new Thickness(0)
+            Background = new SolidColorBrush(Microsoft.UI.Colors.Transparent)
         };
         AutomationProperties.SetName(button, FalloutDialoguePane.ChoiceName(choice.Text, choice.Words, strings));
         AutomationProperties.SetAutomationId(button, "Dialogue.Reply");
