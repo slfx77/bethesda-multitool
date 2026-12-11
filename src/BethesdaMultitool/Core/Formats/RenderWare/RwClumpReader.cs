@@ -61,9 +61,29 @@ internal static class RwClumpReader
         }
     }
 
+    /// <summary>Reads the frame list without decoding the clump's geometry.</summary>
+    public static IReadOnlyList<RwClumpFrame>? TryReadFrames(ReadOnlySpan<byte> source)
+    {
+        try
+        {
+            return new Reader(source.ToArray(), RwClumpNormalPolicy.RequireFinite).ReadFrameList();
+        }
+        catch (InvalidDataException)
+        {
+            return null;
+        }
+    }
+
     private sealed class Reader(byte[] data, RwClumpNormalPolicy normalPolicy)
     {
         private readonly List<RwClumpDiagnostic> _diagnostics = [];
+
+        public ReadOnlyCollection<RwClumpFrame> ReadFrameList()
+        {
+            Require(RwChunk.TryRead(data, 0, data.Length, out var root) &&
+                    root.Type == RwChunk.Clump && root.End == data.Length, "Expected exactly one complete CLUMP.");
+            return ReadFrames(Single(Children(root), RwChunk.FrameList));
+        }
 
         public RwClump Read()
         {

@@ -161,6 +161,9 @@ internal static class OblivionPspWorldCatalogBuilder
         ArgumentNullException.ThrowIfNull(install);
         ArgumentNullException.ThrowIfNull(table);
         var persistent = OblivionPspPersistentDictionaries.Read(install, table, cancellationToken);
+        var playerPlacement = OblivionPspPlayerPlacement.SupportsBuild(persistent.List?.Build)
+            ? OblivionPspPlayerPlacement.Read(install, cancellationToken)
+            : null;
         var zones = new Dictionary<string, OblivionPspWorldZone>(StringComparer.Ordinal);
         foreach (var entry in install.Archive.Entries)
         {
@@ -168,7 +171,7 @@ internal static class OblivionPspWorldCatalogBuilder
             if (IsZone(install, entry))
             {
                 zones.TryAdd(OblivionPspWorldIds.Key(entry.Name), OblivionPspWorldZone.Read(install, entry, persistent,
-                    cancellationToken));
+                    cancellationToken, playerPlacement));
             }
         }
 

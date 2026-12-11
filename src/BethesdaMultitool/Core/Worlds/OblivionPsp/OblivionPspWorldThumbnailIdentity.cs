@@ -48,6 +48,16 @@ internal static class OblivionPspWorldThumbnailIdentity
         }
 
         Write(writer, zone.LooseDictionaryReceipt);
+        // The resolved eye also depends on player and armour outside the zone. Hash the resulting pose so
+        // existing tiles can still be reused when those inputs leave the actual framing unchanged.
+        if (zone.NominalEye is { Position: var eye })
+        {
+            writer.Write("nominal-player-eye");
+            writer.Write(eye.X);
+            writer.Write(eye.Y);
+            writer.Write(eye.Z);
+        }
+
         writer.Flush();
         stream.FlushFinalBlock();
         return new ThumbnailCacheKey(hash.Hash!);

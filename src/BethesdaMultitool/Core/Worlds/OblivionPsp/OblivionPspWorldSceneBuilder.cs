@@ -38,8 +38,11 @@ internal readonly record struct OblivionPspWorldStart(
     float EyeHeight,
     bool EyeFromCamera)
 {
+    /// <summary>The estimated initial eye when the selected source supplies the original placement inputs.</summary>
+    public OblivionPspNominalEye? NominalEye { get; init; }
+
     /// <summary>The eye position.</summary>
-    public Vector3 Eye => Feet + OblivionPspWorldFrame.WorldUp * EyeHeight;
+    public Vector3 Eye => NominalEye?.Position ?? (Feet + OblivionPspWorldFrame.WorldUp * EyeHeight);
 
     /// <summary>A short description for the Inspection panel.</summary>
     /// <returns>The description.</returns>
@@ -51,6 +54,12 @@ internal readonly record struct OblivionPspWorldStart(
                 $"the eye {EyeHeight:0.###} above it (the zone's CFirstPersonCamera command 0, taken as the eye height: Assumed)")
             : string.Create(culture,
                 $"the eye {EyeHeight:0.###} above it (Assumed: the zone has no CFirstPersonCamera height)");
+        if (NominalEye is { } nominal)
+        {
+            eye = string.Create(culture,
+                $"estimated eye ({Eye.X:0.###}, {Eye.Y:0.###}, {Eye.Z:0.###}) from the default player capsule, ARM_NONE head and {nominal.FloorSource} at Y {nominal.FloorY:0.###}");
+        }
+
         var where = string.Create(culture, $"({Feet.X:0.###}, {Feet.Y:0.###}, {Feet.Z:0.###})");
         return Kind switch
         {
@@ -219,14 +228,15 @@ internal static class OblivionPspWorldSceneBuilder
             if (match?.Matrix is { } matrix)
             {
                 return new OblivionPspWorldStart(kind, match.Ordinal, match.Name, matrix.Position,
-                    OblivionPspWorldFrame.Facing(matrix.At), eye, camera is not null);
+                    OblivionPspWorldFrame.Facing(matrix.At), eye, camera is not null) { NominalEye = zone.NominalEye };
             }
         }
 
         if (spawners.FirstOrDefault() is { Matrix: { } first } spawner)
         {
             return new OblivionPspWorldStart(OblivionPspWorldStartKind.FirstSpawner, spawner.Ordinal, spawner.Name,
-                first.Position, OblivionPspWorldFrame.Facing(first.At), eye, camera is not null);
+                first.Position, OblivionPspWorldFrame.Facing(first.At), eye, camera is not null)
+                { NominalEye = zone.NominalEye };
         }
 
         var center = zone.World is { } world ? (world.Inf + world.Sup) * 0.5f : Vector3.Zero;
