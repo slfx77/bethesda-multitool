@@ -1471,12 +1471,14 @@
           </Grid>
         </controls:TabViewItem>
 
-        <!--  Layouts: content drawn as its game draws it (Daggerfall's books). In the strip only while the loaded
+        <!--  Layouts: source-backed books and terminal documents. In the strip only while the loaded
               source offers some (AnalysisSubTabPolicy.WithLayouts).  -->
         <controls:TabViewItem x:Name="LayoutsTab" live:RuntimeLocalization.Uid="Tab_Layouts"
                               IsClosable="False">
           <Grid Padding="0,8,0,0">
             <layouts:LayoutsView x:Name="LayoutsPanel" />
+            <ContentPresenter x:Name="TerminalLayoutsHost" Visibility="Collapsed"
+                              HorizontalContentAlignment="Stretch" VerticalContentAlignment="Stretch" />
           </Grid>
         </controls:TabViewItem>
 

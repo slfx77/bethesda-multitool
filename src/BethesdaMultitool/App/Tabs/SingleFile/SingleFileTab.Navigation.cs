@@ -211,7 +211,7 @@ public sealed partial class SingleFileTab
 
         if (ReferenceEquals(SubTabView.SelectedItem, LayoutsTab))
         {
-            return LayoutsPanel.Current is { } shown ? new LayoutNavLocation(shown.Entry, shown.Page) : null;
+            return CurrentLayout is { } shown ? new LayoutNavLocation(shown.Entry, shown.Page) : null;
         }
 
         return null;
@@ -379,7 +379,7 @@ public sealed partial class SingleFileTab
                 PublishAsNavigation(() =>
                 {
                     TrySelectSubTab(AnalysisSubTab.Layouts);
-                    LayoutsPanel.Show(layout.Entry, layout.Page);
+                    ShowLayout(layout.Entry, layout.Page);
                 });
                 break;
         }
@@ -410,7 +410,7 @@ public sealed partial class SingleFileTab
         PublishAsNavigation(() =>
         {
             TrySelectSubTab(AnalysisSubTab.Layouts);
-            LayoutsPanel.Show(entry, 0);
+            ShowLayout(entry, 0);
         });
     }
 

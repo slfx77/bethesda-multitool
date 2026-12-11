@@ -2819,6 +2819,14 @@ Creature type: {3}</value></data>
   <data name="Tab_Layouts.Header" xml:space="preserve"><value>Layouts</value></data>
   <data name="Tab_Layouts.[using:Microsoft.UI.Xaml.Automation]AutomationProperties.Name" xml:space="preserve"><value>Layouts</value></data>
   <data name="Records_ViewLayout.Content" xml:space="preserve"><value>View in Layouts</value></data>
+  <data name="TerminalLayouts_Search" xml:space="preserve"><value>Search terminals</value></data>
+  <data name="TerminalLayouts_BrowserTitle" xml:space="preserve"><value>Terminals</value></data>
+  <data name="TerminalLayouts_InspectorTitle" xml:space="preserve"><value>Document details</value></data>
+  <data name="TerminalLayouts_EditorId" xml:space="preserve"><value>Editor ID</value></data>
+  <data name="TerminalLayouts_ViewRecord" xml:space="preserve"><value>View in Records</value></data>
+  <data name="TerminalLayouts_UntitledItem" xml:space="preserve"><value>Untitled menu item</value></data>
+  <data name="TerminalLayouts_BackToMenu" xml:space="preserve"><value>Back to terminal menu</value></data>
+  <data name="TerminalLayouts_ViewNote" xml:space="preserve"><value>View note record</value></data>
   <data name="Records_QuestMode.[using:Microsoft.UI.Xaml.Automation]AutomationProperties.Name" xml:space="preserve"><value>Quest page or record fields</value></data>
   <data name="Records_QuestModeQuest.Text" xml:space="preserve"><value>Quest</value></data>
   <data name="Records_QuestModeFields.Text" xml:space="preserve"><value>Fields</value></data>

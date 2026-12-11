@@ -26,6 +26,9 @@ public sealed partial class SingleFileTab
     private RecordCollection? _layoutRecords;
     private (LayoutEntry Entry, int Page)? _layoutBeforeSourceChange;
     private LayoutCatalog _layoutsCatalog = LayoutCatalog.Empty;
+    private FalloutTerminalLayoutsView? _terminalLayouts;
+    private bool HasLayouts => _layoutsCatalog.Entries.Count > 0 || _terminalLayouts?.HasEntries == true;
+    private (LayoutEntry Entry, int Page)? CurrentLayout => _terminalLayouts?.Current ?? LayoutsPanel.Current;
     private bool _exploreHost;
     private bool _recoveryHost;
     private bool _exploreMaps;
@@ -106,9 +109,9 @@ public sealed partial class SingleFileTab
     /// </summary>
     internal async Task ClearExploreMediaAsync()
     {
-        _layoutBeforeSourceChange ??= LayoutsPanel.Current;
+        _layoutBeforeSourceChange ??= CurrentLayout;
         _layoutSource = null;
-        LayoutsPanel.SetSource(null, null);
+        UpdateLayoutViews();
         RecordAssets?.SetSource(null);
         if (RecordAssets is not null) await RecordAssets.StopAudioAsync();
         await DialogueAudioPanel.ClearAsync();
@@ -166,6 +169,7 @@ public sealed partial class SingleFileTab
     {
         RefreshActorDetailsText();
         _ = CompatibilityViewerLocalization.RefreshAsync(NpcModelViewer, "Viewer_SelectNpc");
+        _terminalLayouts?.RefreshLocalization();
     }
 
     /// <summary>Configures this instance as an Explore document or an independent recovery document.</summary>
@@ -390,19 +394,24 @@ public sealed partial class SingleFileTab
     {
         MusicRecordPanel.SetSource(snapshot);
         _layoutSource = snapshot;
-        LayoutsPanel.SetSource(snapshot, _layoutsCatalog);
+        var offered = HasLayouts;
+        UpdateLayoutViews();
+        if (HasLayouts != offered)
+        {
+            ConfigureSubTabsForFileType(_session.FileType);
+        }
         if (_layoutBeforeSourceChange is { } previous)
         {
             _layoutBeforeSourceChange = null;
-            LayoutsPanel.Show(previous.Entry, previous.Page);
+            ShowLayout(previous.Entry, previous.Page);
         }
     }
 
     private void RefreshLayouts()
     {
-        var offered = _layoutsCatalog.Entries.Count > 0;
+        var offered = HasLayouts;
         SetLayoutRecords(_session.EffectiveRecords);
-        if ((_layoutsCatalog.Entries.Count > 0) != offered)
+        if (HasLayouts != offered)
         {
             ConfigureSubTabsForFileType(_session.FileType);
         }
@@ -418,11 +427,53 @@ public sealed partial class SingleFileTab
         _layoutsCatalog = DaggerfallBookLayouts.CreateCatalog(records);
         _layoutRecords = records;
         _layoutBeforeSourceChange = null;
+        UpdateLayoutViews();
+    }
+
+    private void UpdateLayoutViews()
+    {
         LayoutsPanel.SetSource(_layoutSource, _layoutsCatalog);
+        if (_layoutSource is not null && FalloutTerminalLayoutsView.CanShow(_layoutRecords))
+        {
+            if (_terminalLayouts is null)
+            {
+                _terminalLayouts = new FalloutTerminalLayoutsView(MainWindow.Instance!.Localization, NavigateToFormId);
+                _terminalLayouts.EntryChanging += OnTerminalLayoutChanging;
+                TerminalLayoutsHost.Content = _terminalLayouts.Workspace;
+            }
+
+            _terminalLayouts.SetRecords(_layoutRecords);
+            TerminalLayoutsHost.Visibility = Visibility.Visible;
+            LayoutsPanel.Visibility = Visibility.Collapsed;
+            return;
+        }
+
+        _terminalLayouts?.SetRecords(null);
+        TerminalLayoutsHost.Visibility = Visibility.Collapsed;
+        LayoutsPanel.Visibility = Visibility.Visible;
     }
 
     private LayoutEntry? FindRecordLayout(uint formId) =>
-        _layoutsCatalog.FindForRecord(DaggerfallBookLayouts.RecordKey(formId));
+        _terminalLayouts?.FindForRecord(formId) ?? _layoutsCatalog.FindForRecord(DaggerfallBookLayouts.RecordKey(formId));
+
+    private void ShowLayout(LayoutEntry entry, int page)
+    {
+        if (_terminalLayouts?.Show(entry, page) != true)
+        {
+            LayoutsPanel.Show(entry, page);
+        }
+    }
+
+    private void OnTerminalLayoutChanging(object? sender, EventArgs args) => PushUnifiedNav();
+
+    private void DisposeTerminalLayouts()
+    {
+        if (_terminalLayouts is { } layouts)
+        {
+            layouts.EntryChanging -= OnTerminalLayoutChanging;
+            layouts.Dispose();
+        }
+    }
 
     /// <summary>Quiesces derived work before clearing the previous Explore document.</summary>
     internal async Task ClearExploreSourceAsync(bool preserveLoadOrder = false)

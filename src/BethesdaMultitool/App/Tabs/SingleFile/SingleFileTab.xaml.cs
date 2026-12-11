@@ -78,6 +78,7 @@ public sealed partial class SingleFileTab : UserControl, IDisposable, IAsyncDisp
         SingleFileRetirement.RetainAttempt(() => _questDetails is { } quest ? quest.DisposeAsync().AsTask() : Task.CompletedTask),
         SingleFileRetirement.RetainAttempt(() => MusicRecordPanel.DisposeAsync().AsTask()),
         SingleFileRetirement.RetainAttempt(() => LayoutsPanel.DisposeAsync().AsTask()),
+        SingleFileRetirement.RetainAttempt(() => RetireSynchronous(DisposeTerminalLayouts)),
         SingleFileRetirement.RetainAttempt(() => RecordAssets?.DisposeAsync() ?? Task.CompletedTask),
         SingleFileRetirement.RetainAttempt(() => WorldPerformance.RetireAsync().AsTask()),
         RetireWorldViewerAsync,
@@ -368,7 +369,7 @@ public sealed partial class SingleFileTab : UserControl, IDisposable, IAsyncDisp
         if (fileType != AnalysisFileType.Unknown && !SupportsDialogueViews(_session.AnalysisResult?.EsmRecords))
             visibleTabs = visibleTabs.Where(tab => tab != AnalysisSubTab.DialogueViews).ToArray();
         // Layouts is in the strip only while the loaded records offer something to lay out (RefreshLayouts).
-        visibleTabs = AnalysisSubTabPolicy.WithLayouts(visibleTabs, _layoutsCatalog.Entries.Count > 0);
+        visibleTabs = AnalysisSubTabPolicy.WithLayouts(visibleTabs, HasLayouts);
         var visibleItems = visibleTabs.Select(SubTabItem).ToArray();
         var selectedItem = SubTabView.SelectedItem as Microsoft.UI.Xaml.Controls.TabViewItem;
         var retainSelected = selectedItem is not null &&
