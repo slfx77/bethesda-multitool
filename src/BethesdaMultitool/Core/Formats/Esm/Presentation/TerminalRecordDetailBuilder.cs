@@ -21,8 +21,7 @@ namespace BethesdaMultitool.Core.Formats.Esm.Presentation;
 ///         BethesdaMultitool decompilation. Text is never truncated here.
 ///     </para>
 ///     <para>
-///         Reached only through <see cref="RecordDetailPresenter.TryBuildForLookup" /> (the CLI); the GUI does not
-///         use this model.
+///         The CLI uses the complete model. Records uses the same menu item sections alongside its existing fields.
 ///     </para>
 /// </summary>
 internal static class TerminalRecordDetailBuilder
@@ -54,13 +53,16 @@ internal static class TerminalRecordDetailBuilder
             BuildLinkedFrom(terminal, records)
         };
 
-        foreach (var item in TerminalMenuItemDescriber.Describe(terminal, conditions, isMemoryDumpInput))
-        {
-            sections.Add(BuildMenuItem(item, conditions));
-        }
+        sections.AddRange(MenuItemSections(terminal, conditions, isMemoryDumpInput));
 
         return RecordDetailHelpers.Model("TERM", terminal.FormId, terminal.EditorId, terminal.FullName, sections);
     }
+
+    /// <summary>Builds menu item sections in the terminal's authored order.</summary>
+    internal static IEnumerable<RecordDetailSection> MenuItemSections(TerminalRecord terminal,
+        ConditionDisplayContext conditions, bool isMemoryDumpInput = false) =>
+        TerminalMenuItemDescriber.Describe(terminal, conditions, isMemoryDumpInput)
+            .Select(item => BuildMenuItem(item, conditions));
 
     /// <summary>The section title for a menu item: <c>Menu Item [1] Yes</c>.</summary>
     internal static string MenuItemTitle(TerminalMenuItemDescriber.ItemDescription item)
