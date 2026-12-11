@@ -31,7 +31,7 @@ public sealed partial class SingleFileTab
         var workflowStatus = CaptureStatus();
         ReportsProgressBar.Visibility = Visibility.Visible;
         ReportsProgressBar.IsIndeterminate = true;
-        ReportsPlaceholder.Text = "Preparing reports…";
+        ReportsPlaceholder.Text = Strings.Get("Reports_Preparing");
 
         try
         {
@@ -49,7 +49,7 @@ public sealed partial class SingleFileTab
                     DispatcherQueue.TryEnqueue(() =>
                     {
                         if (generation != _reportGeneration || _reportsReady || cancellationToken.IsCancellationRequested) return;
-                        ReportsPlaceholder.Text = $"Generating {name}…";
+                        ReportsPlaceholder.Text = Strings.GetFormat("Reports_Generating", name);
                         workflowStatus?.SetStatus(ReportsPlaceholder.Text);
                     });
                 }
@@ -111,15 +111,16 @@ public sealed partial class SingleFileTab
             _reportsReady = true;
             ExportAllReportsButton.IsEnabled = entries.Length > 0;
             ReportsContent.Visibility = entries.Length > 0 ? Visibility.Visible : Visibility.Collapsed;
-            ReportsPlaceholder.Text = "No reports are available for this source.";
+            ReportsPlaceholder.Text = Strings.Get("Reports_Empty");
             ReportsPlaceholder.Visibility = entries.Length > 0 ? Visibility.Collapsed : Visibility.Visible;
-            workflowStatus?.SetStatus($"{entries.Length} reports available.");
+            workflowStatus?.SetStatus(Strings.GetFormat("Reports_Available", entries.Length));
         }
         catch (Exception ex) when (ex is not OperationCanceledException)
         {
             if (cancellationToken.IsCancellationRequested || generation != _reportGeneration) return;
-            ReportsPlaceholder.Text = $"Could not generate reports: {ex.Message}";
-            await ShowDialogAsync("Report Generation Failed", $"{ex.GetType().Name}: {ex.Message}", true);
+            ReportsPlaceholder.Text = Strings.GetFormat("Reports_GenerationFailed", ex.Message);
+            await ShowDialogAsync(Strings.Get("Reports_GenerationFailedTitle"),
+                Strings.GetFormat("Reports_GenerationFailedDetail", ex.GetType().Name, ex.Message), true);
         }
         finally
         {
@@ -141,7 +142,7 @@ public sealed partial class SingleFileTab
         _reportsReady = false;
         ReportsProgressBar.Visibility = Visibility.Collapsed;
         ReportsProgressBar.IsIndeterminate = false;
-        ReportsPlaceholder.Text = "Open a plugin, save, or memory dump to view reports.";
+        ReportsPlaceholder.Text = Strings.Get("SingleFileTab_ReportsPlaceholder.Text");
         _reportEntries.Clear();
         ReportPreviewTextBox.Text = "";
         _reportIndexing?.Cancel();
@@ -183,11 +184,11 @@ public sealed partial class SingleFileTab
                 foreach (var report in reports)
                     File.Copy(report.CachePath, Path.Combine(folder.Path, report.FileName), overwrite: true);
             });
-            workflowStatus?.SetStatus($"Exported {reports.Length} reports to {folder.Path}");
+            workflowStatus?.SetStatus(Strings.GetFormat("Reports_Exported", reports.Length, folder.Path));
         }
         catch (Exception error) when (error is IOException or UnauthorizedAccessException)
         {
-            await ShowDialogAsync("Report export failed", error.Message, true);
+            await ShowDialogAsync(Strings.Get("Reports_ExportFailedTitle"), error.Message, true);
         }
     }
 
@@ -208,11 +209,11 @@ public sealed partial class SingleFileTab
             try
             {
                 await Task.Run(() => File.Copy(report.CachePath, file.Path, overwrite: true));
-                workflowStatus?.SetStatus($"Saved: {file.Path}");
+                workflowStatus?.SetStatus(Strings.GetFormat("Reports_Saved", file.Path));
             }
             catch (Exception error) when (error is IOException or UnauthorizedAccessException)
             {
-                await ShowDialogAsync("Report export failed", error.Message, true);
+                await ShowDialogAsync(Strings.Get("Reports_ExportFailedTitle"), error.Message, true);
             }
         }
     }
@@ -394,7 +395,7 @@ public sealed partial class SingleFileTab
 
         if (_reportSearchMatches.Count == 0)
         {
-            ReportSearchStatus.Text = "No matches";
+            ReportSearchStatus.Text = Strings.Get("Reports_NoMatches");
             _reportSearchIndex = 0;
             return;
         }
@@ -458,7 +459,7 @@ public sealed partial class SingleFileTab
                 ReportPreviewTextBox.Select(offset, _reportSearchMatches.Query.Length);
         }
 
-        ReportSearchStatus.Text = $"{_reportSearchIndex + 1} of {_reportSearchMatches.Count}";
+        ReportSearchStatus.Text = Strings.GetFormat("Reports_MatchPosition", _reportSearchIndex + 1, _reportSearchMatches.Count);
     }
 
     #endregion
