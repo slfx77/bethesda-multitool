@@ -29,7 +29,9 @@ public sealed class NifNeutralSkinPlacementTests
         Assert.Equal(0, Ordinal(placement));
         Assert.Null(SourceNode(placement));
         Assert.Equal(17, SourceBlock(placement));
-        Assert.Contains(document.Nodes.Count - 1, document.Nodes[0].Children);
+        Assert.Equal(new[] { GlbScene.RootNodeIndex, document.Nodes.Count - 1 },
+            Assert.Single(document.Scenes).RootNodeIndices);
+        Assert.Equal(new[] { joint }, document.Nodes[GlbScene.RootNodeIndex].Children);
         Assert.All(document.Nodes.Take(originalNodes.Length), node => Assert.Null(node.MeshIndex));
         for (var index = 0; index < originalNodes.Length; index++)
         {
@@ -75,7 +77,9 @@ public sealed class NifNeutralSkinPlacementTests
         }
         Assert.Equal(parent, source.Nodes[joint].ParentIndex);
         Assert.Equal(childWorld, source.Nodes[joint].WorldTransform);
-        Assert.Equal(new[] { parent, document.Nodes.Count - 1 }, document.Nodes[GlbScene.RootNodeIndex].Children);
+        Assert.Equal(new[] { GlbScene.RootNodeIndex, document.Nodes.Count - 1 },
+            Assert.Single(document.Scenes).RootNodeIndices);
+        Assert.Equal(new[] { parent }, document.Nodes[GlbScene.RootNodeIndex].Children);
         Assert.Equal(new[] { joint }, document.Nodes[parent].Children);
         Assert.Empty(document.Nodes[joint].Children);
         Assert.Equal(Matrix4x4.Identity, document.Nodes[^1].LocalTransform);
@@ -139,6 +143,8 @@ public sealed class NifNeutralSkinPlacementTests
         AssertNear(new Vector3(20, 0, 0), WorldPosition(document, document.Nodes.Count - 1));
         var encoded = Shared(document);
         Assert.Equal(2, encoded.LogicalSkins.Count);
+        Assert.Equal(new[] { GlbScene.RootNodeIndex, document.Nodes.Count - 2, document.Nodes.Count - 1 },
+            encoded.DefaultScene.VisualChildren.Select(node => node.LogicalIndex));
         Assert.Equal(firstJoint, encoded.LogicalSkins[0].GetJoint(0).Joint.LogicalIndex);
         Assert.Equal(secondJoint, encoded.LogicalSkins[1].GetJoint(0).Joint.LogicalIndex);
     }

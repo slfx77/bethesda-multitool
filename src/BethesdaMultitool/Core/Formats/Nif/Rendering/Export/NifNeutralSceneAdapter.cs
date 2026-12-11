@@ -181,10 +181,14 @@ internal static class NifNeutralSceneAdapter
         }
 
         var nodes = Nodes(source, meshIndexByNode, skinPlacements, cancellationToken);
+        // The joints supply the world placement. Keep the identity mesh placements independent of the
+        // source hierarchy, as the legacy exporter does, so interchange readers use the same skin transform.
+        var sceneRoots = new List<int>(1 + skinPlacements.Count) { GlbScene.RootNodeIndex };
+        sceneRoots.AddRange(Enumerable.Range(source.Nodes.Count, skinPlacements.Count));
         scene = new ModelDocument(
             "nif",
             name,
-            [new SceneDefinition(name, [GlbScene.RootNodeIndex])],
+            [new SceneDefinition(name, sceneRoots)],
             nodes,
             meshes,
             materials,
@@ -219,7 +223,7 @@ internal static class NifNeutralSceneAdapter
     /// <param name="meshIndexByNode">Existing rigid mesh attachments by original node index.</param>
     /// <param name="skinPlacements">Independent skin occurrences in original mesh-part order.</param>
     /// <param name="cancellationToken">Cancels node and placement construction.</param>
-    /// <returns>All original nodes followed by identity-transform skin nodes attached to the scene root.</returns>
+    /// <returns>All original nodes followed by identity-transform skin placements that are scene roots.</returns>
     private static SceneNode[] Nodes(
         GlbScene source,
         Dictionary<int, int> meshIndexByNode,
@@ -242,7 +246,6 @@ internal static class NifNeutralSceneAdapter
         {
             cancellationToken.ThrowIfCancellationRequested();
             var nodeIndex = source.Nodes.Count + index;
-            children[GlbScene.RootNodeIndex].Add(nodeIndex);
             nodes[nodeIndex] = skinPlacements[index].CreateNode();
         }
         for (var index = 0; index < source.Nodes.Count; index++)

@@ -185,7 +185,8 @@ public sealed class NifNeutralSceneCorpusTests
         for (var index = 0; index < expectedChildren.Length; index++) expectedChildren[index] = [];
         for (var index = 0; index < source.Nodes.Count; index++)
             if (source.Nodes[index].ParentIndex is { } parent) expectedChildren[parent].Add(index);
-        expectedChildren[GlbScene.RootNodeIndex].AddRange(Enumerable.Range(source.Nodes.Count, skinParts.Length));
+        var expectedRoots = new[] { GlbScene.RootNodeIndex }.Concat(Enumerable.Range(source.Nodes.Count, skinParts.Length));
+        Assert.Equal(expectedRoots, Assert.Single(neutral.Scenes).RootNodeIndices);
         for (var index = 0; index < source.Nodes.Count; index++)
         {
             TestContext.Current.CancellationToken.ThrowIfCancellationRequested();
