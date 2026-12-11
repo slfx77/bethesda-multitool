@@ -157,9 +157,7 @@ public sealed class RowAccessibleNameRatchetTests
         new("Controls/Actors/ClassicActorView.xaml", "StatisticsList", "ActorStatisticRow",
             RowNameMeans.ToStringHelper, "ActorStatisticRow.cs", "RowAccessibleName.Columns(Key, Value)",
             RowTemplate.Xaml),
-        new("Tabs/SingleFile/SingleFileTab.xaml", "NpcListView", "NpcListItem", RowNameMeans.OwnToString,
-            "src/BethesdaMultitool/Core/Formats/Nif/Rendering/Npc/NpcListItem.cs",
-            "public override string ToString() { return DisplayName; }", RowTemplate.Xaml),
+        // The actor roster now uses Shared's gallery templates. NpcActorTabsSourceContractTests pins its row adapter.
         new("Tabs/SingleFile/SingleFileTab.xaml", "ActorStatisticsList", "ActorStatisticRow",
             RowNameMeans.ToStringHelper, "ActorStatisticRow.cs", "RowAccessibleName.Columns(Key, Value)",
             RowTemplate.Xaml),

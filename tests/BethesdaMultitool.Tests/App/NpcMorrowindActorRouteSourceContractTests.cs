@@ -100,7 +100,7 @@ public sealed class NpcMorrowindActorRouteSourceContractTests
             "NpcDeselectAllButton.IsEnabled = npcBatchSelectionAvailable;",
             "_npcSelectionState.CanToggleHumanoidOptions && !morrowindSource;",
             "NpcIdlePoseCheckBox.IsEnabled = humanoidOptionsAvailable && !staticFalloutActor;",
-            "NpcListView.SelectedItem is NpcListItem && !morrowindSource;",
+            "SelectedNpc is NpcListItem && !morrowindSource;",
             "CanGenerateActorInventory() && !morrowindSource;",
             "HasActorInventoryPreviewIntent && !morrowindSource;",
             "_npcSelectionState.CanRenderPng && legacyRenderAvailable;",

@@ -65,11 +65,10 @@ public sealed class ActorThumbnailGallerySourceContractTests
     public void TheGalleryIsPublishedInsideTheListRefreshGuard()
     {
         var apply = SourceContract.Extract(SourceContract.ReadAppSource("SingleFileTab.NpcBrowser.cs"),
-            "private void ApplyNpcListState(", "private void NpcSearchBox_TextChanged(");
+            "private void ApplyNpcListState(", "private void OnActorSearchChanged(");
 
         SourceContract.AssertOrder(apply,
             "_npcListRefreshInProgress = true;",
-            "NpcListView.SelectedItem = state.RestoredSelection;",
             "ActorGallery?.Publish(state.Items, state.RestoredSelection);",
             "_npcListRefreshInProgress = false;");
     }

@@ -93,7 +93,7 @@ public sealed partial class SingleFileTab
     {
         if (!ActorInspectorBinding.NeedsBinding(_actorInspector, _session.EffectiveRecords)) return;
         _actorInspector = CreateActorInspector(_session.EffectiveRecords!);
-        _ = RefreshActorUseCountAsync(NpcListView.SelectedItem as NpcListItem);
+        _ = RefreshActorUseCountAsync(SelectedNpc);
         UpdateActorDetails();
         RefreshNpcInteractionState();
     }
@@ -144,7 +144,7 @@ public sealed partial class SingleFileTab
             .Concat(_actorInspector.SchemaNpcs.Select(npc => new NpcListItem(npc.FormId, npc.EditorId, npc.FullName)))
             .DistinctBy(npc => npc.FormId).ToList();
         ApplyNpcListState(_npcBrowser.LoadList(actors, NpcNamedOnlyCheckBox.IsChecked == true,
-            NpcSearchBox.Text, NpcShowEditorIdCheckBox.IsChecked == true));
+            NpcActorsWorkspace.Toolbar.Query, NpcShowEditorIdCheckBox.IsChecked == true));
         UpdateNpcActorKindPresentation(_npcBrowser.ActorKind);
         _session.NpcBrowserPopulated = true;
         NpcBrowserPlaceholder.Visibility = Visibility.Collapsed;
@@ -161,7 +161,7 @@ public sealed partial class SingleFileTab
         var oldGeneration = _actorGeneratedInspection?.Generation;
         var level = NpcPreviewPlayerLevelNumberBox.Value;
         ushort? previewLevel = double.IsFinite(level) ? (ushort)Math.Clamp(level, 1, ushort.MaxValue) : null;
-        var npc = NpcListView.SelectedItem as NpcListItem;
+        var npc = SelectedNpc;
         if (npc is { IsCreature: false } && _actorInspector?.IsSchemaNpc(npc.FormId) == true)
         {
             var exactLevel = ValidActorPreviewLevel(level);
@@ -286,7 +286,7 @@ public sealed partial class SingleFileTab
             bool IsCurrent() => !cancellation.IsCancellationRequested && !_npcViewerDisposed &&
                 generation == _actorDetailGeneration && ReferenceEquals(inspector, _actorInspector) &&
                 ReferenceEquals(records, _session.EffectiveRecords) &&
-                NpcListView.SelectedItem is NpcListItem { IsCreature: false } selected && selected.FormId == npc.FormId;
+                SelectedNpc is NpcListItem { IsCreature: false } selected && selected.FormId == npc.FormId;
         });
     }
 
@@ -393,7 +393,7 @@ public sealed partial class SingleFileTab
         if (detail?.Generation is { DefaultOutfitItems: not null } generated)
             rows.Add(new ActorStatisticRow(Strings.Get("ActorInventory_DefaultOutfit"),
                 generated.DefaultOutfitFormId is { } outfit ? $"0x{outfit:X8}" : Strings.Get("ActorInventory_NoDefaultOutfit")));
-        if (_npcViewerScene is { } scene && NpcListView.SelectedItem is NpcListItem selected &&
+        if (_npcViewerScene is { } scene && SelectedNpc is NpcListItem selected &&
             scene.AssetUses.Nodes.Any(n => (n.Component is "actor" or "creature") &&
                 (n.Owner?.LoadOrderFormId ?? n.Owner?.FileLocalFormId) == selected.FormId))
             rows.AddRange(Core.Assets.AssetUseInspection.Rows(scene.AssetUses, scene.AssetReadReceipts)
@@ -408,7 +408,7 @@ public sealed partial class SingleFileTab
     private bool CanGenerateActorInventory() => _actorInspector is not null &&
         !IsActorInventoryGenerationPending &&
         _session.FileType == Core.Analysis.AnalysisFileType.EsmFile &&
-        NpcListView?.SelectedItem is NpcListItem { IsCreature: false };
+        SelectedNpc is NpcListItem { IsCreature: false };
 
     /// <summary>Releases a retained generated result when the actor/source changes or authored mode is requested.</summary>
     private void ClearActorInventoryGeneration()
@@ -423,7 +423,7 @@ public sealed partial class SingleFileTab
     /// <param name="args">The routed activation event.</param>
     private async void ActorInventoryGenerate_Click(object sender, RoutedEventArgs args)
     {
-        if (!CanGenerateActorInventory() || NpcListView.SelectedItem is not NpcListItem npc) return;
+        if (!CanGenerateActorInventory() || SelectedNpc is not NpcListItem npc) return;
         var rawLevel = NpcPreviewPlayerLevelNumberBox.Value;
         var rawSeed = ActorInventorySeedNumberBox.Value;
         if (!double.IsFinite(rawLevel) || rawLevel < 1 || rawLevel > ushort.MaxValue || !Math.Truncate(rawLevel).Equals(rawLevel))

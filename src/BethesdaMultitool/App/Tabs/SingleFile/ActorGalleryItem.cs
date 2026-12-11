@@ -23,6 +23,7 @@ internal sealed class ActorGalleryItem : ThumbnailItem<NpcListItem>, IDisposable
     private const string PersonGlyph = "";
 
     private readonly Func<uint, string?> _raceName;
+    private readonly bool _hasThumbnailSource;
     private IStringCatalog _catalog;
     private Action? _checksChanged;
 
@@ -31,15 +32,17 @@ internal sealed class ActorGalleryItem : ThumbnailItem<NpcListItem>, IDisposable
     /// <param name="catalog">The window's live display catalog.</param>
     /// <param name="raceName">Resolves a race FormID to its display name for the caption.</param>
     /// <param name="checksChanged">Tells the Actors tab that a batch check changed, so its count text follows.</param>
+    /// <param name="hasThumbnailSource">Whether this record source can produce portrait artwork.</param>
     [SetsRequiredMembers]
     internal ActorGalleryItem(NpcListItem actor, IStringCatalog catalog, Func<uint, string?> raceName,
-        Action checksChanged)
+        Action checksChanged, bool hasThumbnailSource)
     {
         Reference = actor;
         DisplayName = actor.DisplayName;
         _catalog = catalog;
         _raceName = raceName;
         _checksChanged = checksChanged;
+        _hasThumbnailSource = hasThumbnailSource;
         actor.PropertyChanged += ActorPropertyChanged;
         RefreshMetadata(catalog);
     }
@@ -50,8 +53,8 @@ internal sealed class ActorGalleryItem : ThumbnailItem<NpcListItem>, IDisposable
     /// <summary>FormID, Editor ID and race (or creature type), in the display language.</summary>
     public override string Caption => ActorGalleryText.Caption(Actor, _raceName, _catalog);
 
-    /// <summary>Every tile asks the worker for artwork: NPCs and, since plan slice A7, creatures.</summary>
-    public override bool CanRequestThumbnail => true;
+    /// <summary>NPCs and creatures request artwork when their record source can supply it.</summary>
+    public override bool CanRequestThumbnail => _hasThumbnailSource;
 
     /// <summary>The person glyph, shown while a tile is pending or when its actor composed to nothing.</summary>
     public override string NoArtworkGlyph => PersonGlyph;
