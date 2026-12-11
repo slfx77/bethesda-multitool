@@ -560,7 +560,7 @@
                 <Grid.ColumnDefinitions>
                   <ColumnDefinition x:Name="DialoguePickerColumn" Width="340" MinWidth="280" />
                   <ColumnDefinition Width="1" />
-                  <ColumnDefinition Width="*" MinWidth="520" />
+                  <ColumnDefinition x:Name="DialogueConversationColumn" Width="*" />
                 </Grid.ColumnDefinitions>
 
                 <toolkit:GridSplitter Grid.Column="1" Style="{StaticResource ExploreColumnSplitterStyle}" />

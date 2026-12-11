@@ -63,11 +63,11 @@ internal readonly record struct DialogueBesideWidths(double WantedPicker, double
 }
 
 /// <summary>
-///     The Dialogue tab uses a 340-DIP picker, a conversation at least 520 DIPs wide, and an optional 360-DIP speech
-///     pane. One-DIP dividers separate adjacent panes. In the side-by-side layout, <see cref="Fit" /> narrows the
-///     picker and speech pane before reducing the conversation. Speech moves below the conversation when the three
-///     pane minimums and both dividers no longer fit. <see cref="DialogueBesideWidths" /> retains drag widths as the
-///     window resizes within that mode.
+///     The Dialogue tab uses a 340-DIP picker and an optional 360-DIP speech pane. One-DIP dividers separate adjacent
+///     panes. In the side-by-side layout, <see cref="Fit" /> narrows the picker and speech pane to keep a 520-DIP
+///     conversation. Speech moves below the conversation when the three pane minimums and both dividers no longer
+///     fit, and the conversation can wrap within the narrower view. <see cref="DialogueBesideWidths" /> retains drag
+///     widths as the window resizes within the side-by-side mode.
 /// </summary>
 internal static class DialoguePaneLayout
 {
