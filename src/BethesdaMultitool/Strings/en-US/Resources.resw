@@ -5432,6 +5432,11 @@ Creature type: {3}</value></data>
   <data name="WorldMapExportPanel_ExportRunButton.Content" xml:space="preserve"><value>Export…</value><comment>WorldMapExportPanel.xaml: Button ExportRunButton; caption</comment></data>
   <data name="WorldMapExportPanel_ExportRunButton.ToolTipService.ToolTip" xml:space="preserve"><value>Render and save the export to the chosen folder</value><comment>WorldMapExportPanel.xaml: Button ExportRunButton; tooltip</comment></data>
   <data name="WorldMapExportPanel_ExportRunButton.AutomationProperties.Name" xml:space="preserve"><value>Export</value><comment>WorldMapExportPanel.xaml: Button ExportRunButton; accessible name</comment></data>
+  <data name="WorldMapExportPanel_SelectWorldspace" xml:space="preserve"><value>Select a worldspace to export.</value></data>
+  <data name="WorldMapExportPanel_WorldSize" xml:space="preserve"><value>Worldspace: {0} × {1} cells</value><comment>Worldspace width and height in cells</comment></data>
+  <data name="WorldMapExportPanel_OutputSize" xml:space="preserve"><value>Output: {0} × {1} px ({2} px/cell, {3:0.##}× of {4} native)</value><comment>Pixel width and height, pixels per cell, scale and native pixels per cell</comment></data>
+  <data name="WorldMapExportPanel_OutputSizeCapped" xml:space="preserve"><value>Output: {0} × {1} px ({2} px/cell, {3:0.##}× of {4} native)  — capped to {5} px (enable Tiled for full detail)</value><comment>Pixel width and height, pixels per cell, scale, native pixels per cell and single-image limit</comment></data>
+  <data name="WorldMapExportPanel_OutputSizeTiled" xml:space="preserve"><value>Output: {0} × {1} px ({2} px/cell, {3:0.##}× of {4} native)  — tiled into {5}×{6} PNGs</value><comment>Pixel width and height, pixels per cell, scale, native pixels per cell, tile columns and rows</comment></data>
   <!-- App/Dialogs/ExportProgressController.cs -->
   <data name="MapExportProgress_Title" xml:space="preserve"><value>Exporting map</value></data>
   <data name="MapExportProgress_Preparing" xml:space="preserve"><value>Preparing…</value></data>
@@ -5568,6 +5573,10 @@ Creature type: {3}</value></data>
   <data name="WorldView3DExportPanel_ExportRunButton.Content" xml:space="preserve"><value>Export…</value><comment>WorldView3DExportPanel.xaml: Button ExportRunButton; caption</comment></data>
   <data name="WorldView3DExportPanel_ExportRunButton.ToolTipService.ToolTip" xml:space="preserve"><value>Render and save the export to the chosen folder</value><comment>WorldView3DExportPanel.xaml: Button ExportRunButton; tooltip</comment></data>
   <data name="WorldView3DExportPanel_ExportRunButton.AutomationProperties.Name" xml:space="preserve"><value>Export</value><comment>WorldView3DExportPanel.xaml: Button ExportRunButton; accessible name</comment></data>
+  <data name="WorldView3DExportPanel_OpenExterior" xml:space="preserve"><value>Open an exterior worldspace to export.</value></data>
+  <data name="WorldView3DExportPanel_OutputSize" xml:space="preserve"><value>Output: {0} × {1} px (~{2} px/cell at {3:0.##}×) — single image</value><comment>Pixel width and height, pixels per cell and scale</comment></data>
+  <data name="WorldView3DExportPanel_OutputSizeTiled" xml:space="preserve"><value>Output: {0} × {1} px (~{2} px/cell at {3:0.##}×) — {4}×{5} tiles ({6} PNGs + manifest)</value><comment>Pixel width and height, pixels per cell, scale, tile columns, rows and total</comment></data>
+  <data name="WorldView3DExportPanel_OutputSizeStitched" xml:space="preserve"><value>Output: {0} × {1} px (~{2} px/cell at {3:0.##}×) — single image (stitched from {4}×{5} tiles)</value><comment>Pixel width and height, pixels per cell, scale, tile columns and rows</comment></data>
   <!-- App/Controls/WorldView3D/WorldView3DSettingsPanel.xaml -->
   <data name="WorldView3DSettingsPanel_Lighting.Text" xml:space="preserve"><value>Lighting</value><comment>WorldView3DSettingsPanel.xaml: TextBlock; text</comment></data>
   <data name="WorldView3DSettingsPanel_PostProcessing.Text" xml:space="preserve"><value>Post-processing</value><comment>WorldView3DSettingsPanel.xaml: TextBlock; text</comment></data>

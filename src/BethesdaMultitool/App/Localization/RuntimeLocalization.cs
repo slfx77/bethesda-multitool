@@ -42,6 +42,10 @@ public sealed partial class RuntimeLocalization : DependencyObject
         }
     }
 
+    /// <summary>Assigns a detached panel the same display owner as the viewer that created it.</summary>
+    internal static void InheritContext(DependencyObject panel, DependencyObject viewer)
+        => Slfx77.Multitool.WinUI.Localization.Localization.SetContext(panel, Owner(viewer));
+
     /// <summary>The former MRT resource prefix attached to an existing object.</summary>
     public static readonly DependencyProperty UidProperty = DependencyProperty.RegisterAttached(
         "Uid", typeof(string), typeof(RuntimeLocalization), new PropertyMetadata(null, OnUidChanged));

@@ -4,6 +4,7 @@ using BethesdaMultitool.Core.Formats.Esm.Models;
 using BethesdaMultitool.Core.Formats.Esm.Models.Records.World;
 using BethesdaMultitool.Core.Formats.Nif.Rendering.Camera;
 using BethesdaMultitool.Core.Formats.Nif.Rendering.Export;
+using BethesdaMultitool.Localization;
 using Microsoft.UI.Xaml;
 using Microsoft.UI.Xaml.Controls;
 using Windows.Storage.Pickers;
@@ -81,6 +82,7 @@ public sealed partial class WorldView3DControl
     private void WireExportPanel()
     {
         var p = ExportPanel;
+        RuntimeLocalization.InheritContext(p, this);
 
         p.ProjectionComboBox.Items.Add("Orthographic (top-down)");
         p.ProjectionComboBox.Items.Add("Isometric");
@@ -174,7 +176,7 @@ public sealed partial class WorldView3DControl
         if (ExportPanel.OutputSizeText is null || ExportPanel.DirectionComboBox is null) return;
         if (!_exportBoundsValid)
         {
-            ExportPanel.OutputSizeText.Text = "Open an exterior worldspace to export.";
+            RuntimeLocalization.SetText(ExportPanel.OutputSizeText, "WorldView3DExportPanel_OpenExterior");
             return;
         }
 
@@ -186,22 +188,22 @@ public sealed partial class WorldView3DControl
 
         var pxPerCell = (int)Math.Round(MapExport3DPlanner.BaseScalePxPerUnit * _exportScale * 4096f);
         var totalTiles = (long)plan.Cols * plan.Rows;
-        string tileNote;
+        var output = ExportPanel.OutputSizeText;
         if (tiled && totalTiles > 1)
         {
-            tileNote = $" — {plan.Cols}×{plan.Rows} tiles ({totalTiles} PNGs + manifest)";
+            RuntimeLocalization.SetText(output, "WorldView3DExportPanel_OutputSizeTiled", plan.ImageWidth,
+                plan.ImageHeight, pxPerCell, _exportScale, plan.Cols, plan.Rows, totalTiles);
         }
         else if (totalTiles > 1)
         {
-            tileNote = $" — single image (stitched from {plan.Cols}×{plan.Rows} tiles)";
+            RuntimeLocalization.SetText(output, "WorldView3DExportPanel_OutputSizeStitched", plan.ImageWidth,
+                plan.ImageHeight, pxPerCell, _exportScale, plan.Cols, plan.Rows);
         }
         else
         {
-            tileNote = " — single image";
+            RuntimeLocalization.SetText(output, "WorldView3DExportPanel_OutputSize", plan.ImageWidth,
+                plan.ImageHeight, pxPerCell, _exportScale);
         }
-
-        ExportPanel.OutputSizeText.Text =
-            $"Output: {plan.ImageWidth} × {plan.ImageHeight} px (~{pxPerCell} px/cell at {_exportScale:0.##}×){tileNote}";
     }
 
     private void UpdateExportRunEnabled()

@@ -1,6 +1,7 @@
 using BethesdaMultitool.Core.Diagnostics;
 using BethesdaMultitool.Core.Formats.Esm.Models;
 using BethesdaMultitool.Core.Formats.Esm.Models.Records.World;
+using BethesdaMultitool.Localization;
 using Microsoft.UI.Xaml;
 using Microsoft.UI.Xaml.Controls;
 using Windows.Storage.Pickers;
@@ -104,6 +105,7 @@ public sealed partial class WorldMapControl
     private void WireExportPanel()
     {
         var p = ExportPanel;
+        RuntimeLocalization.InheritContext(p, this);
 
         foreach (var layer in s_exportLayers)
         {
@@ -282,19 +284,19 @@ public sealed partial class WorldMapControl
 
         if (!_exportBoundsValid)
         {
-            ExportPanel.WorldSizeText.Text = "";
-            ExportPanel.OutputSizeText.Text = "Select a worldspace to export.";
+            RuntimeLocalization.SetRaw(ExportPanel.WorldSizeText, TextBlock.TextProperty, string.Empty);
+            RuntimeLocalization.SetText(ExportPanel.OutputSizeText, "WorldMapExportPanel_SelectWorldspace");
             return;
         }
 
         var cellsWide = _exportGrid.CellsWide;
         var cellsTall = _exportGrid.CellsTall;
-        ExportPanel.WorldSizeText.Text = $"Worldspace: {cellsWide} × {cellsTall} cells";
+        RuntimeLocalization.SetText(ExportPanel.WorldSizeText, "WorldMapExportPanel_WorldSize", cellsWide, cellsTall);
 
         var longEdge = (int)Math.Round(ExportPanel.LongEdgeNumberBox.Value);
         if (longEdge < 32 || double.IsNaN(ExportPanel.LongEdgeNumberBox.Value))
         {
-            ExportPanel.OutputSizeText.Text = "";
+            RuntimeLocalization.SetRaw(ExportPanel.OutputSizeText, TextBlock.TextProperty, string.Empty);
             return;
         }
 
@@ -308,29 +310,28 @@ public sealed partial class WorldMapControl
                 _exportGrid, longEdge, MaxExportPxPerCell(layer), tiled, WorldMapExporter.ExportMaxTileDimension,
                 _cellSize, out var plan, out var tiling, out _) || plan is null)
         {
-            ExportPanel.OutputSizeText.Text = "";
+            RuntimeLocalization.SetRaw(ExportPanel.OutputSizeText, TextBlock.TextProperty, string.Empty);
             return;
         }
 
         _exportPlan = plan;
         var scaleX = (double)plan.PixelsPerCell / native;
-        string note;
+        var output = ExportPanel.OutputSizeText;
         if (tiling.SingleImageCapped)
         {
-            note = $"  — capped to {WorldMapExporter.ExportMaxTileDimension} px (enable Tiled for full detail)";
+            RuntimeLocalization.SetText(output, "WorldMapExportPanel_OutputSizeCapped", plan.ImageWidth,
+                plan.ImageHeight, plan.PixelsPerCell, scaleX, native, WorldMapExporter.ExportMaxTileDimension);
         }
         else if (plan.TotalTiles > 1)
         {
-            note = $"  — tiled into {plan.Columns}×{plan.Rows} PNGs";
+            RuntimeLocalization.SetText(output, "WorldMapExportPanel_OutputSizeTiled", plan.ImageWidth,
+                plan.ImageHeight, plan.PixelsPerCell, scaleX, native, plan.Columns, plan.Rows);
         }
         else
         {
-            note = "";
+            RuntimeLocalization.SetText(output, "WorldMapExportPanel_OutputSize", plan.ImageWidth,
+                plan.ImageHeight, plan.PixelsPerCell, scaleX, native);
         }
-
-        ExportPanel.OutputSizeText.Text =
-            $"Output: {plan.ImageWidth} × {plan.ImageHeight} px "
-            + $"({plan.PixelsPerCell} px/cell, {scaleX:0.##}× of {native} native){note}";
     }
 
     /// <summary>
