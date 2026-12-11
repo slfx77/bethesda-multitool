@@ -76,6 +76,7 @@
       <ResolvedFileToPublish Remove="@(ResolvedFileToPublish)"
                              Condition="$([System.String]::new('%(FullPath)').Contains('BethesdaMultitool')) AND
                                         '%(Filename)%(Extension)' != '$(ShaderBytecodePackFileName)' AND
+                                        '%(Filename)%(Extension)' != 'neutral.shaderpack' AND
                                         !$([System.String]::new('%(FullPath)').Contains('bin')) AND
                                         !$([System.String]::new('%(FullPath)').Contains('.nuget'))" />
     </ItemGroup>
@@ -131,5 +132,8 @@
       </ResolvedFileToPublish>
     </ItemGroup>
   </Target>
+
+  <Import Project="../../shared/Multitool.Shared/build/Multitool.ShaderPack.targets"
+          Condition="'$(BuildTestsOnly)' != 'true' and '$(DesignTimeBuild)' != 'true'" />
 
 </Project>
