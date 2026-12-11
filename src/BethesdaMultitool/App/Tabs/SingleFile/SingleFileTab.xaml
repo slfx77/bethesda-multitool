@@ -465,6 +465,7 @@
                       <Button x:Name="ViewNpcButton"
                               live:RuntimeLocalization.Uid="Records_ViewNpc"
                               Click="ViewNpc_Click"
+                              AutomationProperties.AutomationId="Records.OpenActor"
                               Visibility="Collapsed" />
                       <Button x:Name="ViewWorldspaceButton"
                               live:RuntimeLocalization.Uid="Records_ViewWorldspace"

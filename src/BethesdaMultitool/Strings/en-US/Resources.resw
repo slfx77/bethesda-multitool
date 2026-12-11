@@ -1141,8 +1141,8 @@
   <data name="Records_NavigationFailed" xml:space="preserve"><value>Record {0} is not available in Records.</value></data>
   <data name="Records_ChooseOccurrence" xml:space="preserve"><value>Choose an occurrence of {0}</value></data>
   <data name="Records_Error.[using:Microsoft.UI.Xaml.Automation]AutomationProperties.Name" xml:space="preserve"><value>Record link message</value></data>
-  <data name="Records_ViewNpc.Content" xml:space="preserve"><value>View NPC</value></data>
-  <data name="Records_ViewNpc.[using:Microsoft.UI.Xaml.Controls]ToolTipService.ToolTip" xml:space="preserve"><value>View this NPC in the NPC Browser with 3D viewer</value></data>
+  <data name="Records_ViewNpc.Content" xml:space="preserve"><value>Open in Actors</value></data>
+  <data name="Records_ViewNpc.[using:Microsoft.UI.Xaml.Controls]ToolTipService.ToolTip" xml:space="preserve"><value>Open this record in Data → Actors</value></data>
   <data name="Records_ViewWorldspace.Content" xml:space="preserve"><value>View Worldspace</value></data>
   <data name="Records_ViewWorldspace.[using:Microsoft.UI.Xaml.Controls]ToolTipService.ToolTip" xml:space="preserve"><value>View this worldspace in the World tab</value></data>
   <data name="Records_ViewInWorld.Content" xml:space="preserve"><value>View in World</value></data>

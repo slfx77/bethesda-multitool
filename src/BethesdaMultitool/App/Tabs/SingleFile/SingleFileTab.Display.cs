@@ -802,7 +802,7 @@ public sealed partial class SingleFileTab
                 ? Visibility.Visible
                 : Visibility.Collapsed;
 
-            // Show "View NPC" for NPC_ records when NPC browser is available
+            // Offer the actor view for NPC records in the current data source.
             ViewNpcButton.Visibility = browserNode.DataObject is NpcRecord && _session.HasEsmRecords
                 ? Visibility.Visible
                 : Visibility.Collapsed;

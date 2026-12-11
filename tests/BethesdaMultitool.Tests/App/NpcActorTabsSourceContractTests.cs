@@ -51,8 +51,10 @@ public sealed class NpcActorTabsSourceContractTests
         SourceContract.AssertOrder(
             selection,
             "var resolvedActor = resolution.Actor!;",
-            "ApplyNpcActorKind(resolvedActor.IsCreature ? NpcActorKind.Creature : NpcActorKind.Npc);",
-            "_npcBrowser.FindVisible(resolvedActor.FormId)");
+            "SelectActorInList(resolvedActor.FormId",
+            "resolvedActor.IsCreature ? NpcActorKind.Creature : NpcActorKind.Npc");
+        var list = SourceContract.Extract(host, "private NpcListItem? SelectActorInList(", "\n    }\n");
+        SourceContract.AssertOrder(list, "ApplyNpcActorKind(kind);", "_npcBrowser.FindVisible(formId)");
     }
 
     [Fact]

@@ -3,47 +3,48 @@ using Xunit;
 
 namespace BethesdaMultitool.Tests.App;
 
-/// <summary>
-///     Pins only the App wiring of the Assets pane's actor nodes (plan slice A9) that cannot run headless, because App/**
-///     is not compiled into the test framework: a selected actor is composed by the Actors tab's viewer route behind a tile
-///     hold and shown only through the realized 3D viewer; tiles in both panes draw through the one tile route, which the
-///     Actors tab's loader retires before its disk cache; Explore lends the Data pane's actor source and builds it when the
-///     tree asks; and the tree offers an actor no export check. The rules themselves are tested for real in
-///     AssetActorBranchTests, AssetActorBrowsingTests, AssetActorSourceTests, ActorTileRouteTests and ActorTileLaneTests.
-/// </summary>
 public sealed class AssetActorNodesSourceContractTests
 {
-    /// <summary>The Assets pane composes an actor exactly as the Actors tab's 3D view does, and shows it in its own viewer.</summary>
     [Fact]
-    public void ASelectedActorIsComposedByTheActorsTabsViewerRoute()
+    public void AssetsUsesOnlyOccurrencesFromTheMountedFileTree()
     {
-        var lend = SourceContract.Extract(SourceContract.ReadAppSource("SingleFileTab.AssetActors.cs"),
-            "private Func<CancellationToken, BethesdaViewerScene?> PrepareAssetActorScene(", "\n    }\n");
-        SourceContract.AssertOrder(lend,
-            "var options = BuildNpcRenderOptions() with { Generation = null };",
-            "using (gallery?.HoldForForeground())",
-            "NpcBrowserWorkflowService.BuildViewerScene(service, actor, options, token)");
+        var explore = SourceContract.ReadAppSource("ExploreTab.xaml.cs");
+        Assert.DoesNotContain("SetActorSource", explore, StringComparison.Ordinal);
+        Assert.DoesNotContain("ActorsRequested", explore, StringComparison.Ordinal);
 
-        var workflow = SourceContract.ReadAppSource("NpcBrowserWorkflowService.cs");
-        SourceContract.AssertOrder(workflow,
-            "return Task.Run(() => BuildViewerScene(service, npc, options, cancellationToken, includeModelFamilyAnimations),",
-            "cancellationToken);");
-
-        var show = SourceContract.Extract(SourceContract.ReadAppSource("AssetBrowserTab.Actors.cs"),
-            "private void ShowActor(AssetNode node)", "\n    }\n");
-        SourceContract.AssertOrder(show,
-            "_actorSource?.PrepareScene(actor)",
-            "RunPreviewAsync(_meshLoad, compose,",
-            "var viewer = RealizeMeshViewer();",
-            "viewer.SetScene(scene);");
-        Assert.DoesNotContain("FindName(", show, StringComparison.Ordinal);
-
-        var preview = SourceContract.ReadAppSource("AssetBrowserTab.Preview.cs");
-        Assert.Contains("else if (surface == AssetPreviewSurface.Actor) ShowActor(node);", preview,
+        var tree = SourceContract.ReadAppSource("AssetBrowserTab.xaml.cs");
+        Assert.Contains("_treeVisibility?.VisibleChildren(node) ?? node.Children", tree, StringComparison.Ordinal);
+        var admission = SourceContract.ReadAppSource("AssetBrowserTab.Selection.cs");
+        Assert.Contains("selection.ContainsCurrentNode(selection.Checks.Snapshot, node);", admission,
             StringComparison.Ordinal);
+        Assert.DoesNotContain("||", SourceContract.Extract(admission, "private bool IsCurrentAssetNode(",
+            "/// <summary>Initializes"), StringComparison.Ordinal);
+
+        var gallery = SourceContract.ReadAppSource("AssetBrowserTab.Gallery.cs");
+        Assert.Contains("projection.TryShowScope(node, actors: null)", gallery, StringComparison.Ordinal);
+        Assert.DoesNotContain("AssetNodeKind.Actor", gallery, StringComparison.Ordinal);
+        var preview = SourceContract.ReadAppSource("AssetBrowserTab.Preview.cs");
+        Assert.DoesNotContain("AssetPreviewSurface.Actor", preview, StringComparison.Ordinal);
     }
 
-    /// <summary>Both panes draw tiles through the Actors tab's route, each in its own lane, and the route retires before the disk cache.</summary>
+    [Fact]
+    public void ARecordOpensTheSameExactActorInData()
+    {
+        var markup = SourceContract.ReadAppSource("SingleFileTab.xaml");
+        var action = SourceContract.Extract(markup, "<Button x:Name=\"ViewNpcButton\"", "/>");
+        Assert.Contains("Click=\"ViewNpc_Click\"", action, StringComparison.Ordinal);
+        Assert.Contains("Records.OpenActor", action, StringComparison.Ordinal);
+
+        var actor = SourceContract.ReadAppSource("SingleFileTab.NpcBrowser.cs");
+        var open = SourceContract.Extract(actor, "private async void ViewNpc_Click(", "\n    }\n");
+        SourceContract.AssertOrder(open, "PushUnifiedNav();", "TrySelectSubTab(AnalysisSubTab.Actors);",
+            "PopulateNpcBrowserAsync);", "generation == _navAuthority.SourceGeneration",
+            "SelectActorInList(npc.FormId, NpcActorKind.Npc);");
+        var select = SourceContract.Extract(actor, "private NpcListItem? SelectActorInList(", "\n    }\n");
+        SourceContract.AssertOrder(select, "_npcBrowser.FindVisible(formId)", "NpcSearchBox.Text = string.Empty;",
+            "actor = _npcBrowser.FindVisible(formId);", "NpcListView.SelectedItem = actor;");
+    }
+
     [Fact]
     public void ActorTilesDrawThroughTheActorsTabsRoute()
     {
@@ -63,60 +64,5 @@ public sealed class AssetActorNodesSourceContractTests
             "await producer.DisposeAsync();",
             "persistence.Dispose();");
 
-        var assets = SourceContract.ReadAppSource("AssetActorThumbnailLoader.cs");
-        SourceContract.AssertOrder(assets,
-            "_lane = route.CreateLane();",
-            "route.CreateRequest(actor)",
-            "_route.Draw(request, _lane, sessionToken)");
-
-        var requested = SourceContract.Extract(SourceContract.ReadAppSource("AssetBrowserTab.Gallery.cs"),
-            "private void GalleryThumbnailRequested(", "\n    }\n");
-        SourceContract.AssertOrder(requested,
-            "item.Node.Kind == AssetNodeKind.Actor",
-            "_actorTiles?.Request(item)",
-            "_loader?.Request(item)");
-    }
-
-    /// <summary>
-    ///     Explore relays the Data pane's actor source when records load and whenever it changes, and the Actors tab's own
-    ///     populate builds it when the Assets pane expands the plugin node; both of the tab's lists publish it.
-    /// </summary>
-    [Fact]
-    public void ExploreLendsTheActorSourceAndBuildsItWhenTheTreeAsks()
-    {
-        var explore = SourceContract.ReadAppSource("ExploreTab.xaml.cs");
-        Assert.Contains("AssetsBrowser.ActorsRequested += OnAssetActorsRequested;", explore, StringComparison.Ordinal);
-        Assert.Contains("DataBrowser.AssetActorSourceChanged += OnAssetActorSourceChanged;", explore,
-            StringComparison.Ordinal);
-        Assert.Contains("AssetsBrowser.ActorsRequested -= OnAssetActorsRequested;", explore, StringComparison.Ordinal);
-        Assert.Contains("DataBrowser.AssetActorSourceChanged -= OnAssetActorSourceChanged;", explore,
-            StringComparison.Ordinal);
-        var load = SourceContract.Extract(explore, "private async Task LoadRecordsAsync(", "\n    }\n");
-        SourceContract.AssertOrder(load, "UpdateAvailability();", "SynchronizeAssetActors();");
-        var request = SourceContract.Extract(explore, "private async void OnAssetActorsRequested(", "\n    }\n");
-        SourceContract.AssertOrder(request, "await DataBrowser.RequestAssetActorsAsync();", "SynchronizeAssetActors();");
-
-        var lend = SourceContract.ReadAppSource("SingleFileTab.AssetActors.cs");
-        Assert.Contains("_tasks.RunExclusiveAsync(\"populate-npcs\", PopulateNpcBrowserAsync)", lend,
-            StringComparison.Ordinal);
-        var populate = SourceContract.Extract(SourceContract.ReadAppSource("SingleFileTab.NpcBrowser.cs"),
-            "private async Task PopulateNpcBrowserAsync(", "private async Task<NpcBrowserService?> PopulateFromDmpAsync(");
-        SourceContract.AssertOrder(populate, "_session.NpcBrowserPopulated = true;",
-            "PublishAssetActors(actorList, service);");
-        Assert.Contains("PublishAssetActors(actors, null);", SourceContract.ReadAppSource("SingleFileTab.ActorDetails.cs"),
-            StringComparison.Ordinal);
-
-        Assert.Contains("AssetTreeView.Expanding += AssetTreeView_Expanding;",
-            SourceContract.ReadAppSource("AssetBrowserTab.xaml.cs"), StringComparison.Ordinal);
-    }
-
-    /// <summary>The tree's export check is enabled only for checkable nodes, which an actor is not.</summary>
-    [Fact]
-    public void TheTreeOffersAnActorNoExportCheck()
-    {
-        var tree = SourceContract.Extract(SourceContract.ReadAppSource("AssetBrowserTab.xaml"),
-            "<TreeView.ItemTemplate>", "</TreeView.ItemTemplate>");
-
-        Assert.Contains("IsEnabled=\"{Binding Content.IsCheckable}\"", tree, StringComparison.Ordinal);
     }
 }

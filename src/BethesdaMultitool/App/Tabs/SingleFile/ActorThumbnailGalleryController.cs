@@ -130,15 +130,6 @@ internal sealed class ActorThumbnailGalleryController : IAsyncDisposable
     /// <summary>Whether thumbnails can be shown: an actor service with stated sources is attached.</summary>
     internal bool CanShow => _source is not null && _service is not null && _disposal is null;
 
-    /// <summary>
-    ///     The attached actor service's tile route (plan slice A9), which the Assets pane's actor nodes draw through, so
-    ///     both panes share one tile cache and producer; null when no tiles are drawn for the service.
-    /// </summary>
-    internal ActorTileRoute? TileRoute => _disposal is null ? _loader?.Route : null;
-
-    /// <summary>Withdraws or replaces artwork only; the lent actor catalog and preview source stay the same.</summary>
-    internal event EventHandler? TileRouteChanged;
-
     /// <summary>Holds every tile back for one foreground composition and interrupts the tile in flight.</summary>
     /// <returns>The hold; dispose it as soon as the composition has finished.</returns>
     internal IDisposable HoldForForeground()
@@ -227,7 +218,6 @@ internal sealed class ActorThumbnailGalleryController : IAsyncDisposable
         {
             _retiringLoaders.Add(loader);
         }
-        NotifyTileRouteChanged();
         if (loader is not null || (_retirement.IsCompleted && _retiringLoaders.Count > 0))
         {
             _retirement = RetirePendingAsync(_retirement);
@@ -236,7 +226,7 @@ internal sealed class ActorThumbnailGalleryController : IAsyncDisposable
         return Task.WhenAll(_retiringLoaders.Select(static pending => pending.RetirementCompleted).Append(_scaleRefresh));
     }
 
-    /// <summary>Accepts the visible gallery's scale, including Assets while the Actors gallery is unmounted.</summary>
+    /// <summary>Accepts the Actors gallery's visible scale.</summary>
     internal void RequestThumbnailScale(double scale)
     {
         if (_disposal is not null || _service is null || _source is null || _records is null ||
@@ -266,8 +256,6 @@ internal sealed class ActorThumbnailGalleryController : IAsyncDisposable
             {
                 _retiringLoaders.Add(previous);
             }
-            // Borrowers detach their workers before the producer waits for its route's users.
-            NotifyTileRouteChanged();
             _retirement = RetirePendingAsync(_retirement);
             foreach (var tile in _tiles.Values.ToArray())
             {
@@ -293,7 +281,6 @@ internal sealed class ActorThumbnailGalleryController : IAsyncDisposable
                 }
                 _loader = loader;
                 _recipe = recipe;
-                NotifyTileRouteChanged();
                 foreach (var tile in _tiles.Values.ToArray())
                 {
                     if (_disposal is not null || revision != _sourceRevision || !ReferenceEquals(loader, _loader))
@@ -322,17 +309,6 @@ internal sealed class ActorThumbnailGalleryController : IAsyncDisposable
 
     /// <summary>Observes the Shared gallery's actual rasterization changes.</summary>
     private void OnThumbnailScaleChanged(object? sender, EventArgs args) => RequestThumbnailScale(_gallery.ThumbnailScale);
-
-    /// <summary>Publishes route authority without letting a presentation observer lose retained cleanup.</summary>
-    private void NotifyTileRouteChanged()
-    {
-        try { TileRouteChanged?.Invoke(this, EventArgs.Empty); }
-        catch (Exception error)
-        {
-            try { Logger.Instance.Error("[ActorGallery] tile route observer failed: {0}", error); }
-            catch (Exception reportingFailure) { System.Diagnostics.Debug.WriteLine(reportingFailure); }
-        }
-    }
 
     /// <summary>Shows the rows the list now shows, reusing every tile already made for a row.</summary>
     /// <param name="visible">The filtered rows, in the list's order.</param>

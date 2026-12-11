@@ -103,7 +103,7 @@ public sealed class AssetConsoleFormatPresenterSourceContractTests
             "_galleryTable?.Sort.Column == AssetGalleryColumn.Format", "_galleryPublishedState = null;",
             "SynchronizeGallery();");
 
-        var create = SourceContract.Extract(SourceContract.ReadAppSource("AssetBrowserTab.Actors.cs"),
+        var create = SourceContract.Extract(SourceContract.ReadAppSource("AssetBrowserTab.Gallery.cs"),
             "private AssetGalleryItem CreateGalleryTile(AssetNode node)", "\n    }\n");
         Assert.Contains("tile.SetFormat(_consoleFormats?.FormatOf(node) ?? AssetConsoleFormat.None);", create,
             StringComparison.Ordinal);

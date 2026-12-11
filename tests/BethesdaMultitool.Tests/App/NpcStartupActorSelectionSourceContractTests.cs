@@ -203,9 +203,11 @@ public sealed class NpcStartupActorSelectionSourceContractTests
             "NpcStartupActorSelector.Resolve(_npcBrowser.FullList, selector)",
             "if (!resolution.IsResolved)",
             "outcome={1}",
-            "_npcBrowser.FindVisible(resolvedActor.FormId)",
-            "NpcListView.SelectedItem = visibleActor",
+            "SelectActorInList(resolvedActor.FormId",
             "outcome=selected");
+        var list = SourceContract.Extract(browser, "private NpcListItem? SelectActorInList(", "\n    }\n");
+        SourceContract.AssertOrder(list, "_npcBrowser.FindVisible(formId)", "NpcListView.SelectedItem = actor;",
+            "generation == _navAuthority.SourceGeneration", "NpcListView.ScrollIntoView(actor);");
         Assert.DoesNotContain("FilteredList[0]", selection, StringComparison.Ordinal);
         Assert.DoesNotContain("FullList[0]", selection, StringComparison.Ordinal);
     }
