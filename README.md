@@ -486,7 +486,7 @@ Columns: **Records**: record views, formatting and scripts; **Dialogue**: conver
   - World (◐): 21 zones; Azra seen in the 2D map and interactive 3D viewer
   - NPC construction (◐): Actor meshes previewable; no list or thumbnails
   - Saves (✗): Saves stay on the phone; no reader
-- Note: The final Ubuntu alpha archive on Bethesda `b2dde067` and Shared `654c9446` exported textured floor plans for all 21 original zones. All 21 PNGs matched the earlier Ubuntu build byte for byte. Azra's 1141 × 1141 image also matched the earlier Windows export. For whole-zone GLB, Azra exported with `--light none`. Default Azra and both tested Crypt 1 lighting modes reached the four-MiB metadata reservation before writing a GLB. A live N-Gage comparison still requires the matching device ROM and Z-drive dump.
+- Note: The final Ubuntu alpha archive on Bethesda `b2dde067` and Shared `654c9446` exported textured floor plans for all 21 original zones. All 21 PNGs matched the earlier Ubuntu build byte for byte. Azra's 1141 × 1141 image also matched the earlier Windows export. For whole-zone GLB, Azra exported with `--light none`. Default Azra and both tested Crypt 1 lighting modes reached the four-MiB metadata reservation before writing a GLB. A live N-Gage comparison still requires the matching device ROM and Z-drive dump. Candidate fb0cac82 on Shared f9fdf4b6 exported Azra and Crypt 1 with default lighting and unlit on Windows and Ubuntu. Every file stayed within the 4 MiB metadata limit. All 21 floor plans matched the released RGBA pixels on both platforms.
 
 ### Fallout and Fallout 2
 
