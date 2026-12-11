@@ -5,7 +5,7 @@ namespace BethesdaMultitool.CLI.Commands.Scene;
 ///     write, and the options the shell maps onto Shared's conversion options.
 /// </summary>
 /// <param name="Input">A scene file, a directory of scenes, or a container.</param>
-/// <param name="Output">An output directory, or an exact file name for one input.</param>
+/// <param name="Output">An output directory, or an exact file name for a standalone scene file.</param>
 /// <param name="Format">The writer: <c>glb</c> or <c>blend</c>.</param>
 internal sealed record SceneConvertRequest(string Input, string Output, string Format)
 {
