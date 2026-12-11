@@ -689,7 +689,7 @@ Columns: **Records**: record views, formatting and scripts; **Dialogue**: conver
   - Video (✗): 14 Bink 2 movies declined; no decoder
   - Mesh (◐): Models preview textured in Assets (BA2); no Havok
   - World (◐): World draws; gaps in materials, collision, speed
-  - NPC construction (◐): Native bind-pose Piper still and original placement
+  - NPC construction (◐): Original Piper placement and native bind pose. Candidate auto-discovers BA2s.
   - Saves (◐): Saves open in Explore and the CLI: header, character, plugins
 - **Xbox One:** Released 2015-11-10; Anniversary Edition 2025-11-10. Unsupported.
 - **PS4:** Released 2015-11-10; Anniversary Edition 2025-11-10. Unsupported.
@@ -710,13 +710,13 @@ Columns: **Records**: record views, formatting and scripts; **Dialogue**: conver
 | PS5              | ⊘       | ⊘        | ⊘     | ⊘     | ⊘    | ⊘     | ⊘                | ⊘     |
 
 - **PC:** Steam install.
-  - Records (◐): As Fallout 4, quest log text included; loading needs about 9 GB
+  - Records (◐): Quest log text works. Isolated CLI candidate restores objectives. Loading needs about 9 GB.
   - Dialogue (◐): As Fallout 4; latest check out of memory
   - Audio (◐): PCM WAV sounds only; xWMA and voices unplayed
   - Video (✗): Four Bink 2 movies declined; no decoder
   - Mesh (◐): Model Tools; Assets previews untested; no Havok
   - World (◐): World draws; fidelity gaps; master needs 9 GB
-  - NPC construction (◐): Native bind-pose Duchess still and original placement
+  - NPC construction (◐): Original Duchess placement and native bind pose. Candidate auto-discovers BA2s.
   - Saves (n/a): Online game; characters live on servers
 - **Xbox One:** Released 2018-11-14. Unsupported.
 - **PS4:** Released 2018-11-14. Unsupported.
