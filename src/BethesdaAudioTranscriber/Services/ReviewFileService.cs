@@ -60,8 +60,8 @@ public static class ReviewFileService
                 continue;
             }
 
-            var key = $"{entry.VoiceType}|{entry.FormId:X8}_{entry.ResponseIndex}";
-            if (review.Entries.TryGetValue(key, out var suggestion))
+            if (review.Entries.TryGetValue(entry.ProjectKey, out var suggestion) ||
+                !entry.SharesLegacyProjectKey && review.Entries.TryGetValue(entry.LegacyProjectKey, out suggestion))
             {
                 entry.Review = suggestion;
                 if (!suggestion.Resolved)
