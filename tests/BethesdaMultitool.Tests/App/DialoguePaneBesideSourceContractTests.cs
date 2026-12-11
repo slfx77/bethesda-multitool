@@ -21,7 +21,7 @@ public sealed class DialoguePaneBesideSourceContractTests
     ///     The first window's tab is beside: MainWindow sizes the window 1,450 by 900; the shell's navigation view is
     ///     Auto and open, so at that width it shows its 170 px pane. Explore contributes 12 px margins on each side.
     ///     The document has no padding or tool options column, and the Dialogue tab pads only its top. At 100 percent
-    ///     scale, the 1,240 px content width fits the full picker and speech panels and leaves 524 px for the
+    ///     scale, the 1,240 px content width fits the full picker and speech panels and leaves 538 px for the
     ///     conversation. Leaving the recovery tool options minimum in Explore would put the speech panel below it.
     /// </summary>
     [Fact]
@@ -54,7 +54,7 @@ public sealed class DialoguePaneBesideSourceContractTests
         var columns = DialoguePaneLayout.For(DialogueSpeechMode.Beside, tab);
         Assert.Equal(DialoguePaneLayout.PickerWidth, columns.Picker, 9);
         Assert.Equal(DialoguePaneLayout.SpeechWidth, columns.Speech, 9);
-        Assert.Equal(524, tab - columns.Picker - columns.Speech - 2 * DialoguePaneLayout.SplitterWidth, 9);
+        Assert.Equal(538, tab - columns.Picker - columns.Speech - 2 * DialoguePaneLayout.SplitterWidth, 9);
         Assert.Equal(DialoguePaneLayout.MainMinimum(columns.Picker), columns.MainMinimum, 9);
     }
 
@@ -65,8 +65,8 @@ public sealed class DialoguePaneBesideSourceContractTests
     ///     width changes by more than the tolerance (DialoguePaneLayout.SameWidth: WinUI reads a width back as a 32-bit
     ///     float). While beside, the main column's least width follows the picker's width, fitted or dragged
     ///     (HoldDialogueConversationMinimum, on every change of the picker's width and after each refit). Near misses:
-    ///     the old early return within a mode, which kept 340 and 360 on a tab narrowed from 1,236 to 1,186 and cut
-    ///     the conversation to 470; exact equality with the width read back, which took a fitted 314.8 for a drag and
+    ///     the old early return within a mode, which kept 340 and 360 on a tab narrowed from 1,222 to 1,186 and cut
+    ///     the conversation to 484; exact equality with the width read back, which took a fitted 321.8 for a drag and
     ///     kept it for good; the picker's least width as the main column's minimum, which let the speech splitter cut
     ///     the conversation by 35 in the first window.
     /// </summary>
@@ -126,7 +126,7 @@ public sealed class DialoguePaneBesideSourceContractTests
     ///     narrower than its columns' least widths, so its own width stays at their sum when the tab narrows past it
     ///     and its SizeChanged stops. Near miss, seen in update 141's look (2026-12-08): the root's own SizeChanged and
     ///     ActualWidth, which kept a maximized window's 340 and 360 after the window was restored, so the root stayed
-    ///     1,236 wide in a 1,186 tab and the panel's right 50 px fell outside the window.
+    ///     1,222 wide in a 1,186 tab and the panel's right 36 px fell outside the window.
     /// </summary>
     [Fact]
     public void The_layout_reads_the_hosts_width()

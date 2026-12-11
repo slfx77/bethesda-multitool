@@ -2857,10 +2857,9 @@ public sealed partial class SingleFileTab
     /// <summary>
     ///     The picker | conversation | speech columns (P3-MINIMAL C.2, C.3; Core's DialoguePaneLayout): the speech
     ///     panel only for a game the tab plays voice for with the Explore source attached
-    ///     (DialoguePaneLayout.HasSpeech, the gate of the Play button too), beside the conversation from a tab width of
-    ///     1,116, else under it. Under 1,236 the picker and the speech panel narrow first (to 280 and 300 at the least)
-    ///     so the conversation keeps its 520, and the app's first window (a tab of about 1,186) shows the panel beside
-    ///     it (owner, 2026-12-08). The columns are applied when the MODE changes (beside, below, absent); within the
+    ///     (DialoguePaneLayout.HasSpeech, the gate of the Play button too). The picker and the speech pane narrow
+    ///     first to preserve the conversation's 520 DIPs. Speech moves below when the minimums and dividers no longer
+    ///     fit. The columns are applied when the mode changes (beside, below, absent). Within the
     ///     beside mode a width change refits only the picker's and the speech column's widths
     ///     (FitDialogueBesideColumns), and within the other modes nothing changes, so the widths a person drags are
     ///     kept. While beside, the main column's least width is the picker's width now, its splitter and the
