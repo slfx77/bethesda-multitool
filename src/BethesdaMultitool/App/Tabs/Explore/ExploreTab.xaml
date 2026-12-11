@@ -6,32 +6,21 @@
   xmlns:local="using:BethesdaMultitool"
   xmlns:shared="using:Slfx77.Multitool.WinUI.Controls"
   xmlns:browsing="using:Slfx77.Multitool.WinUI.Browsing"
+  xmlns:layout="using:Slfx77.Multitool.WinUI.Layout"
   AllowDrop="True" DragOver="Workspace_DragOver" Drop="Workspace_Drop">
   <!--  A file or folder dropped anywhere on Explore opens through the same planner as Open (Workspace_Drop).  -->
   <shared:ExploreShell x:Name="WorkspaceShell" Margin="12,8,12,8">
     <shared:ExploreShell.SourceHeader>
-      <browsing:SourceToolbar x:Name="WorkspaceSourceToolbar" Margin="0,0,0,8">
-        <browsing:SourceToolbar.ContextContent>
-          <!--  8 px between the source line and the status bar while both show; a closed bar is collapsed, so
-                it adds no gap under the source line (review update 141: the bar sat close to the text above).  -->
-          <StackPanel Spacing="8">
-            <Grid x:Name="RecordSourceIdentity" ColumnSpacing="8" HorizontalAlignment="Left" Visibility="Collapsed">
-              <Grid.ColumnDefinitions>
-                <ColumnDefinition Width="*" />
-                <ColumnDefinition Width="Auto" />
-              </Grid.ColumnDefinitions>
-              <TextBlock x:Name="RecordSourceSummary" Style="{StaticResource BodyStrongTextBlockStyle}"
-                         TextTrimming="CharacterEllipsis" />
-              <Border x:Name="RecordSourcePlatformBadge" Grid.Column="1" CornerRadius="4" Padding="6,1" VerticalAlignment="Center"
-                      Background="{ThemeResource ControlFillColorDefaultBrush}" Visibility="Collapsed">
-                <TextBlock x:Name="RecordSourcePlatform" />
-              </Border>
-            </Grid>
-            <InfoBar x:Name="WorkspaceStatus" IsClosable="True"
-              Visibility="{x:Bind WorkspaceStatus.IsOpen, Mode=OneWay}" />
-          </StackPanel>
-        </browsing:SourceToolbar.ContextContent>
-      </browsing:SourceToolbar>
+      <layout:ExplorePageHeader x:Name="WorkspaceSourceHeader">
+        <layout:ExplorePageHeader.Toolbar>
+          <browsing:SourceToolbar x:Name="WorkspaceSourceToolbar">
+            <browsing:SourceToolbar.ContextContent>
+              <InfoBar x:Name="WorkspaceStatus" IsClosable="True" Margin="0,8,0,0"
+                       Visibility="{x:Bind WorkspaceStatus.IsOpen, Mode=OneWay}" />
+            </browsing:SourceToolbar.ContextContent>
+          </browsing:SourceToolbar>
+        </layout:ExplorePageHeader.Toolbar>
+      </layout:ExplorePageHeader>
     </shared:ExploreShell.SourceHeader>
     <shared:ExploreShell.WorkspaceContent>
     <Grid>

@@ -35,22 +35,26 @@ public sealed class ExploreDropSourceContractTests
     }
 
     /// <summary>
-    ///     The source line and the status bar under it are 8 px apart, and a closed bar is collapsed, so the gap shows
-    ///     only while both do. The near miss is the stack without spacing, which put the bar right under the text.
+    ///     Explore hosts one shared source header and leaves the contextual status bar beneath its source and game rows.
     /// </summary>
     [Fact]
-    public void SourceLine_AndStatusBar_AreSpaced()
+    public void SourceHeader_HostsTheRetainedToolbarAndStatus()
     {
         XNamespace x = "http://schemas.microsoft.com/winfx/2006/xaml";
         var root = XDocument.Parse(SourceContract.ReadAppSource("ExploreTab.xaml")).Root!;
-        var bar = root.Descendants().Single(e => (string?)e.Attribute(x + "Name") == "WorkspaceStatus");
-        var stack = bar.Parent!;
-
-        Assert.Equal("StackPanel", stack.Name.LocalName);
-        Assert.Equal("8", (string?)stack.Attribute("Spacing"));
-        var identity = stack.Elements().First();
-        Assert.Equal("RecordSourceIdentity", (string?)identity.Attribute(x + "Name"));
-        Assert.Contains(identity.Elements(), child => (string?)child.Attribute(x + "Name") == "RecordSourcePlatformBadge");
+        var headerSlot = root.Descendants().Single(e => e.Name.LocalName == "ExploreShell.SourceHeader");
+        var header = Assert.Single(headerSlot.Elements());
+        Assert.Equal("ExplorePageHeader", header.Name.LocalName);
+        Assert.Equal("WorkspaceSourceHeader", (string?)header.Attribute(x + "Name"));
+        var toolbarSlot = Assert.Single(header.Elements());
+        Assert.Equal("ExplorePageHeader.Toolbar", toolbarSlot.Name.LocalName);
+        var toolbar = Assert.Single(toolbarSlot.Elements());
+        Assert.Equal("WorkspaceSourceToolbar", (string?)toolbar.Attribute(x + "Name"));
+        var contextSlot = Assert.Single(toolbar.Elements());
+        Assert.Equal("SourceToolbar.ContextContent", contextSlot.Name.LocalName);
+        var bar = Assert.Single(contextSlot.Elements());
+        Assert.Equal("WorkspaceStatus", (string?)bar.Attribute(x + "Name"));
+        Assert.Equal("0,8,0,0", (string?)bar.Attribute("Margin"));
         Assert.Equal("{x:Bind WorkspaceStatus.IsOpen, Mode=OneWay}", (string?)bar.Attribute("Visibility"));
     }
 
@@ -126,6 +130,11 @@ public sealed class ExploreDropSourceContractTests
         Assert.DoesNotContain("WorkspaceStatus.IsOpen = false;", open, StringComparison.Ordinal);
         var summary = SourceContract.Extract(explore, "private void UpdateRecordSourceSummary()", "\n    }\n");
         Assert.Contains("GameSourceText.FoundLine(", summary, StringComparison.Ordinal);
+        SourceContract.AssertOrder(summary, "GameSourceText.GameKey(resolution.Game)",
+            "WorkspaceSourceHeader.SourceLabel = game;", "GameSourceText.PlatformKey(resolution.Platform)",
+            "WorkspaceSourceHeader.SourceLabel = string.Empty;", "WorkspaceSourceHeader.PlatformLabel = null;");
+        Assert.Contains("UpdateRecordSourceSummary();",
+            SourceContract.Extract(explore, "internal void RefreshLocalization()", "\n    }\n"), StringComparison.Ordinal);
         var status = SourceContract.Extract(explore, "private void ShowResolutionStatus(", "\n    }\n");
         SourceContract.AssertOrder(status, "GameSourceText.Sentence(", "InfoBarSeverity.Informational");
     }

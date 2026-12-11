@@ -138,6 +138,7 @@ public sealed partial class ExploreTab : UserControl, IAsyncDisposable
     internal void RefreshLocalization()
     {
         WorkspaceShell.RefreshLocalization(SharedStrings.Create(Strings.Display.Culture, Strings.Display.IsPseudoLocalized));
+        UpdateRecordSourceSummary();
         DataBrowser.RefreshLocalization();
     }
 
@@ -656,32 +657,25 @@ public sealed partial class ExploreTab : UserControl, IAsyncDisposable
     }
 
     /// <summary>
-    ///     Shows the detected game and its verified platform, with installation details available on the source title.
+    ///     Shows the detected game and its verified platform in the shared source header.
     /// </summary>
     private void UpdateRecordSourceSummary()
     {
         var resolution = _plan?.Resolution;
         if (resolution is { Game: not BethesdaGame.Unknown })
         {
-            RuntimeLocalization.Set(RecordSourceSummary, TextBlock.TextProperty, GameSourceText.GameKey(resolution.Game));
-            RuntimeLocalization.Bind(RecordSourceSummary, ToolTipService.ToolTipProperty,
-                catalog => GameSourceText.FoundLine(resolution, catalog) ?? catalog.GetString(GameSourceText.GameKey(resolution.Game)));
-            var hasPlatform = resolution.Platform != GameSourcePlatform.Unknown;
-            if (hasPlatform)
-            {
-                RuntimeLocalization.Set(RecordSourcePlatform, TextBlock.TextProperty,
-                    GameSourceText.PlatformKey(resolution.Platform));
-            }
-            RecordSourcePlatformBadge.Visibility = hasPlatform ? Visibility.Visible : Visibility.Collapsed;
-            RecordSourceIdentity.Visibility = Visibility.Visible;
+            var game = Strings.Get(GameSourceText.GameKey(resolution.Game));
+            WorkspaceSourceHeader.SourceLabel = game;
+            WorkspaceSourceHeader.PlatformLabel = resolution.Platform == GameSourcePlatform.Unknown
+                ? null
+                : Strings.Get(GameSourceText.PlatformKey(resolution.Platform));
+            ToolTipService.SetToolTip(WorkspaceSourceToolbar, GameSourceText.FoundLine(resolution, Strings.Display) ?? game);
             return;
         }
 
-        var name = _plan?.MountedPrimary?.Name ?? Path.GetFileName(_plan?.AnalysisPath) ?? string.Empty;
-        RuntimeLocalization.SetRaw(RecordSourceSummary, TextBlock.TextProperty, name);
-        RuntimeLocalization.SetRaw(RecordSourceSummary, ToolTipService.ToolTipProperty, name);
-        RecordSourcePlatformBadge.Visibility = Visibility.Collapsed;
-        RecordSourceIdentity.Visibility = string.IsNullOrEmpty(name) ? Visibility.Collapsed : Visibility.Visible;
+        WorkspaceSourceHeader.SourceLabel = string.Empty;
+        WorkspaceSourceHeader.PlatformLabel = null;
+        ToolTipService.SetToolTip(WorkspaceSourceToolbar, null);
     }
 
     /// <summary>Combines discovered primaries and supplementary ordering without changing the current pane.</summary>
