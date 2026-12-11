@@ -11,10 +11,7 @@ internal static class BatchOperationHelper
     /// <summary>
     ///     Build the project entry key for a voice file entry.
     /// </summary>
-    internal static string BuildProjectKey(VoiceFileEntry entry)
-    {
-        return $"{entry.VoiceType}|{entry.FormId:X8}_{entry.ResponseIndex}";
-    }
+    internal static string BuildProjectKey(VoiceFileEntry entry) => entry.ProjectKey;
 
     /// <summary>
     ///     Create a <see cref="TranscriptionEntry" /> for saving into the project.
