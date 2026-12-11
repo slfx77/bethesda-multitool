@@ -1,5 +1,6 @@
 using System.CommandLine;
 using BethesdaMultitool.CLI.Rendering.Nif;
+using BethesdaMultitool.Core.Formats.Nif.Rendering.Camera;
 using Spectre.Console;
 
 namespace BethesdaMultitool.CLI.Commands.Render;

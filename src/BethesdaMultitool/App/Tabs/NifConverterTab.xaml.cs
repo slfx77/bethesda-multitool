@@ -1,6 +1,6 @@
 using Windows.Storage.Pickers;
-using BethesdaMultitool.CLI.Rendering.Nif;
 using BethesdaMultitool.CLI;
+using BethesdaMultitool.Core.Formats.Nif.Rendering.Camera;
 using BethesdaMultitool.Core;
 using BethesdaMultitool.Core.Diagnostics;
 using BethesdaMultitool.Core.Formats.Nif.Rendering;

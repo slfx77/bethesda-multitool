@@ -1,5 +1,5 @@
-using BethesdaMultitool.CLI.Rendering.Nif;
 using BethesdaMultitool.CLI;
+using BethesdaMultitool.Core.Formats.Nif.Rendering.Camera;
 using BethesdaMultitool.Core.Formats.Nif.Rendering;
 using BethesdaMultitool.Core.Formats.Nif.Rendering.Npc;
 using BethesdaMultitool.Core.Ui;

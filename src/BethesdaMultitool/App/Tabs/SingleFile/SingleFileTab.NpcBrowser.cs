@@ -1,5 +1,5 @@
+using BethesdaMultitool.Core.Formats.Nif.Rendering.Camera;
 using BethesdaMultitool.Localization;
-using BethesdaMultitool.CLI.Rendering.Nif;
 using System.Diagnostics;
 using BethesdaMultitool.CLI;
 using BethesdaMultitool.Core.Analysis;

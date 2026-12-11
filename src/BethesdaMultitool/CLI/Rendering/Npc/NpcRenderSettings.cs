@@ -1,4 +1,5 @@
-using BethesdaMultitool.CLI.Rendering.Nif;
+
+using BethesdaMultitool.Core.Formats.Nif.Rendering.Camera;
 
 namespace BethesdaMultitool.CLI.Rendering.Npc;
 

@@ -1,6 +1,6 @@
 using System.CommandLine;
 using BethesdaMultitool.CLI.Commands.Render;
-using BethesdaMultitool.CLI.Rendering.Nif;
+using BethesdaMultitool.Core.Formats.Nif.Rendering.Camera;
 using Xunit;
 
 namespace BethesdaMultitool.Tests.Core.Formats.Nif.Rendering.Npc;
