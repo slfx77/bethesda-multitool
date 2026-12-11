@@ -41,6 +41,7 @@ public sealed class Tes3RecordCategoriesLoadTests
 
     private static readonly (string Name, int Count)[] ExpectedWorld =
     [
+        ("Cells", 1),
         ("Path Grids", Tes3CategoryPlugin.PathGrids)
     ];
 
@@ -53,7 +54,7 @@ public sealed class Tes3RecordCategoriesLoadTests
     ];
 
     /// <summary>
-    ///     Topics, Responses and Start Scripts under Quests &amp; Dialogue, Path Grids under World Objects, nothing in
+    ///     Topics, Responses and Start Scripts under Quests &amp; Dialogue, Cells and Path Grids under World Objects, nothing in
     ///     Graphics or Audio, and the rest left for the builder. Fails on the code of b2ae0291c, whose builder asked
     ///     for the table by result.Game (then Unknown for the file: no group at all, DIAL, INFO, SSCR and PGRD left for
     ///     Other Records, as the look of build 28 showed); this test's entry point takes the collection, so on that
@@ -92,6 +93,7 @@ public sealed class Tes3RecordCategoriesLoadTests
         Assert.Same(Tes3RecordCategories.Rows, ClassicRecordCategories.RowsFor(records));
         Assert.Equal(ExpectedDialogue, Project(groups["Quests & Dialogue"]));
         Assert.Equal(ExpectedWorld, Project(groups["World Objects"]));
+        Assert.Same(Assert.Single(records.Cells), Assert.Single(groups["World Objects"][0].Records.Cast<object>()));
         Assert.Empty(groups["Graphics"]);
         Assert.Empty(groups["Audio"]);
         Assert.Equal(ExpectedLeftOver, byType.Keys.Order(StringComparer.Ordinal).ToArray());
@@ -110,7 +112,8 @@ public sealed class Tes3RecordCategoriesLoadTests
         Assert.Equal(Count(merged, "DIAL"), mergedDialogue[0].Records.Count);
         Assert.Equal(Count(merged, "INFO"), mergedDialogue[1].Records.Count);
         Assert.Equal(Count(merged, "SSCR"), mergedDialogue[2].Records.Count);
-        Assert.Equal(Count(merged, "PGRD"), mergedWorld[0].Records.Count);
+        Assert.Same(merged.Cells, mergedWorld[0].Records);
+        Assert.Equal(Count(merged, "PGRD"), mergedWorld[1].Records.Count);
         Assert.Equal(ExpectedLeftOver, mergedByType.Keys.Order(StringComparer.Ordinal).ToArray());
     }
 
