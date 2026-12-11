@@ -102,6 +102,8 @@
   <ItemGroup>
     <Compile Include="..\..\src\BethesdaAudioTranscriber\Services\WhisperModelCheck.cs"
              Link="AudioTranscriber\WhisperModelCheck.cs" />
+    <Compile Include="..\..\src\BethesdaAudioTranscriber\Services\TranscriptionFileService.cs"
+             Link="AudioTranscriber\TranscriptionFileService.cs" />
     <Compile Include="..\..\src\BethesdaAudioTranscriber\Services\TranscriberSettingsStore.cs"
              Link="AudioTranscriber\TranscriberSettingsStore.cs" />
     <Compile Include="..\..\src\BethesdaAudioTranscriber\Models\WhisperModelIdentity.cs"
@@ -118,6 +120,10 @@
              Link="AudioTranscriber\ReviewFile.cs" />
     <Compile Include="..\..\src\BethesdaAudioTranscriber\Models\ReviewSuggestion.cs"
              Link="AudioTranscriber\ReviewSuggestion.cs" />
+    <Compile Include="..\..\src\BethesdaAudioTranscriber\Models\VoiceFileEntry.cs"
+             Link="AudioTranscriber\VoiceFileEntry.cs" />
+    <Compile Include="..\..\src\BethesdaAudioTranscriber\Models\TranscriptionStatus.cs"
+             Link="AudioTranscriber\TranscriptionStatus.cs" />
   </ItemGroup>
 
 </Project>
