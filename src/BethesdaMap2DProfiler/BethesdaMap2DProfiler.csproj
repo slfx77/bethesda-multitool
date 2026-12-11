@@ -72,12 +72,17 @@
        XAML lives there. The profiler app has no App.xaml of its own, so it avoids the
        duplicate Files/App.xbf collision that the audio companion strips around. -->
   <Target Name="RemoveReferencedProjectPublishContent" BeforeTargets="_ComputeFilesToBundle">
+    <PropertyGroup>
+      <_ReferencedAppProjectDirectory>$([MSBuild]::NormalizeDirectory('$(MSBuildThisFileDirectory)..\BethesdaMultitool'))</_ReferencedAppProjectDirectory>
+      <_ReferencedAppBinDirectory>$([MSBuild]::NormalizeDirectory('$(_ReferencedAppProjectDirectory)bin'))</_ReferencedAppBinDirectory>
+    </PropertyGroup>
     <ItemGroup>
       <ResolvedFileToPublish Remove="@(ResolvedFileToPublish)"
-                             Condition="$([System.String]::new('%(FullPath)').Contains('BethesdaMultitool')) AND
-                                        '%(Filename)%(Extension)' != '$(ShaderBytecodePackFileName)' AND
-                                        !$([System.String]::new('%(FullPath)').Contains('bin')) AND
-                                        !$([System.String]::new('%(FullPath)').Contains('.nuget'))" />
+                             Condition="$([System.String]::new('%(ResolvedFileToPublish.FullPath)').StartsWith('$(_ReferencedAppProjectDirectory)', System.StringComparison.OrdinalIgnoreCase)) AND
+                                        !$([System.String]::new('%(ResolvedFileToPublish.FullPath)').StartsWith('$(_ReferencedAppBinDirectory)', System.StringComparison.OrdinalIgnoreCase)) AND
+                                        '%(ResolvedFileToPublish.Filename)%(ResolvedFileToPublish.Extension)' != '$(ShaderBytecodePackFileName)' AND
+                                        '%(ResolvedFileToPublish.Filename)%(ResolvedFileToPublish.Extension)' != 'neutral.shaderpack' AND
+                                        !$([System.String]::new('%(ResolvedFileToPublish.FullPath)').Contains('.nuget'))" />
     </ItemGroup>
   </Target>
 
@@ -131,5 +136,8 @@
       </ResolvedFileToPublish>
     </ItemGroup>
   </Target>
+
+  <Import Project="../../shared/Multitool.Shared/build/Multitool.ShaderPack.targets"
+          Condition="'$(BuildTestsOnly)' != 'true' and '$(DesignTimeBuild)' != 'true'" />
 
 </Project>
