@@ -3,6 +3,8 @@ using BethesdaMultitool.Core.Formats.Classic;
 using BethesdaMultitool.Core.Formats.Esm.Models;
 using BethesdaMultitool.Core.Formats.Esm.Models.Records.Misc;
 using BethesdaMultitool.Core.Formats.Travels.Shadowkey;
+using BethesdaMultitool.Core.Games;
+using BethesdaMultitool.Core.Localization;
 using BethesdaMultitool.Core.Vfs;
 using BethesdaMultitool.Tests.Helpers;
 using Xunit;
@@ -643,6 +645,38 @@ public sealed class ShadowkeyMenuRecordsRetailTests
             ShadowkeyScriptRecords.MaximumSourceBytes, parsed, token);
         Assert.Equal(1535, parsed.Count);
         return parsed;
+    }
+
+    [Fact]
+    public async Task DialogueFollowsTheOriginalAlmatheaQuestBranches()
+    {
+        BucketBTestGuard.SkipUnlessEnabled();
+        var root = RealAssetPaths.Travels.ShadowkeyRoot();
+        Assert.SkipWhen(root is null, RealAssetPaths.SkipMessage("Shadowkey (N-Gage) application directory"));
+        var token = TestContext.Current.CancellationToken;
+        using var result = await ClassicGameAnalyzer.LoadAsync(root, token);
+        Assert.Equal(BethesdaGame.Shadowkey, result.Records.Game);
+
+        var strings = ApplicationStrings.Create(CultureInfo.GetCultureInfo("en-US"));
+        var view = ShadowkeyDialogueView.Build(result.Records.GenericRecords, strings, token);
+        var almathea = Assert.Single(view.Tree.QuestTrees.Values, menu => menu.QuestName == "almatheaconvo.s");
+        Assert.Equal(11, almathea.Topics.Count);
+
+        var solved = almathea.Topics[2];
+        var more = Assert.Single(solved.InfoChain.SelectMany(row => row.ChoiceTopics));
+        Assert.Equal("More", more.TopicName);
+        Assert.Contains(more.InfoChain.SelectMany(row => row.Info.Responses), line => line.Text == "You gain 500 gold.");
+        Assert.Contains(more.InfoChain, row => row.Info.Classic?.Note(strings)?.Contains(
+            "GetPlayer().StatModGold(500);", StringComparison.Ordinal) == true);
+
+        var assign = almathea.Topics[4];
+        var accept = Assert.Single(assign.InfoChain.SelectMany(row => row.ChoiceTopics)
+            .Where(reply => reply.TopicName == "I can try."));
+        var where = Assert.Single(accept.InfoChain.SelectMany(row => row.ChoiceTopics)
+            .Where(reply => reply.TopicName == "Where is Delfran?"));
+        Assert.Contains(where.InfoChain.SelectMany(row => row.Info.Responses),
+            line => line.Text?.StartsWith("Delfran's Hideout", StringComparison.Ordinal) == true);
+        Assert.All(where.InfoChain, row => Assert.Null(row.Info.SpeakerFormId));
     }
 
     private static List<GenericEsmRecord> Populate()

@@ -748,12 +748,33 @@ public sealed partial class SingleFileTab
                 }
             }
 
+            Core.Formats.Travels.Shadowkey.ShadowkeyDialogueView? shadowkey = null;
+            if (_session.FileType == AnalysisFileType.ClassicGameData && result is { Game: BethesdaGame.Shadowkey })
+            {
+                var strings = DialogueStrings;
+                RuntimeLocalization.SetText(DialogueViewerStatusText, "Status_BuildingDialogueViewer");
+                shadowkey = await Task.Run(() => Core.Formats.Travels.Shadowkey.ShadowkeyDialogueView.Build(
+                    result.GenericRecords, strings, cancellationToken), cancellationToken);
+                cancellationToken.ThrowIfCancellationRequested();
+                if (!ReferenceEquals(result, _session.SemanticResult))
+                {
+                    return;
+                }
+
+                if (shadowkey.Tree.QuestTrees.Count == 0)
+                {
+                    RuntimeLocalization.SetText(DialogueViewerStatusText, "Dialogue_Shadowkey_NoMenus");
+                    return;
+                }
+            }
+
             // The classic install's view the tab shows (one at a time): its rows and topics answer every pane
             // through the classic seam (ClassicDialogueLine, ClassicDialogueTopic).
             IClassicDialogueView? classic =
                 (IClassicDialogueView?)fallout ?? (IClassicDialogueView?)battlespire ??
                 (IClassicDialogueView?)tactics ?? (IClassicDialogueView?)daggerfall ??
-                (IClassicDialogueView?)vanBuren ?? (IClassicDialogueView?)arena ?? (IClassicDialogueView?)redguard ?? psp;
+                (IClassicDialogueView?)vanBuren ?? (IClassicDialogueView?)arena ?? (IClassicDialogueView?)redguard ??
+                (IClassicDialogueView?)psp ?? shadowkey;
             var shownTree = classic?.Tree ?? result?.DialogueTree;
             if (result is null || shownTree is null)
             {

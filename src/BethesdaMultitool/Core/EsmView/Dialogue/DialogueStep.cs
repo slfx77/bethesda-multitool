@@ -233,7 +233,8 @@ internal static class DialogueStepRules
             BethesdaGame.Fallout1 or BethesdaGame.Fallout2 or BethesdaGame.Battlespire
                 or BethesdaGame.FalloutTactics or BethesdaGame.Daggerfall
                 or BethesdaGame.VanBuren or BethesdaGame.Arena
-                or BethesdaGame.Redguard or BethesdaGame.OblivionPsp => topic.Topic?.Classic?.PlayerSpeaks == true,
+                or BethesdaGame.Redguard or BethesdaGame.OblivionPsp or BethesdaGame.Shadowkey =>
+                topic.Topic?.Classic?.PlayerSpeaks == true,
             _ => null
         };
     }

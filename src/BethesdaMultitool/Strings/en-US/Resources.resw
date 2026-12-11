@@ -3772,6 +3772,28 @@ Creature type: {3}</value></data>
   <data name="Dialogue_Arena_ShopCode" xml:space="preserve"><value>Shop code</value></data>
   <data name="Status_ReadingPspConversations" xml:space="preserve"><value>Reading Oblivion PSP conversations…</value></data>
   <data name="Dialogue_Psp_NoConversations" xml:space="preserve"><value>No conversation states were found in this prototype.</value></data>
+  <data name="Dialogue_Shadowkey_Browse_Menu" xml:space="preserve"><value>Menu</value></data>
+  <data name="Dialogue_Shadowkey_NoMenus" xml:space="preserve"><value>No menu pages were found in this source.</value></data>
+  <data name="Dialogue_Shadowkey_Page" xml:space="preserve"><value>{0} (line {1})</value></data>
+  <data name="Dialogue_Shadowkey_TextExpression" xml:space="preserve"><value>Text expression: {0}</value></data>
+  <data name="Dialogue_Shadowkey_Choices" xml:space="preserve"><value>Menu choices</value></data>
+  <data name="Dialogue_Shadowkey_Variants" xml:space="preserve"><value>Inspect a page in this callback. The game uses the stored conditions to decide what appears.</value></data>
+  <data name="Dialogue_Shadowkey_Close" xml:space="preserve"><value>This callback closes the menu.</value></data>
+  <data name="Dialogue_Shadowkey_Native" xml:space="preserve"><value>This callback is handled by the game engine.</value></data>
+  <data name="Dialogue_Shadowkey_Registered" xml:space="preserve"><value>This callback targets a registered screen method.</value></data>
+  <data name="Dialogue_Shadowkey_NoPage" xml:space="preserve"><value>The callback has no stored menu page.</value></data>
+  <data name="Dialogue_Shadowkey_Unresolved" xml:space="preserve"><value>The callback could not be resolved.</value></data>
+  <data name="Dialogue_Shadowkey_Script" xml:space="preserve"><value>Menu script</value></data>
+  <data name="Dialogue_Shadowkey_Member" xml:space="preserve"><value>Script member</value></data>
+  <data name="Dialogue_Shadowkey_Statement" xml:space="preserve"><value>Statement at line {0}</value></data>
+  <data name="Dialogue_Shadowkey_TextId" xml:space="preserve"><value>String table ID</value></data>
+  <data name="Dialogue_Shadowkey_Callback" xml:space="preserve"><value>Callback</value></data>
+  <data name="Dialogue_Shadowkey_Condition" xml:space="preserve"><value>Condition at line {0}</value></data>
+  <data name="Dialogue_Shadowkey_Flow" xml:space="preserve"><value>Script flow</value></data>
+  <data name="Dialogue_Shadowkey_AfterReturn" xml:space="preserve"><value>Stored after the return at line {0}.</value></data>
+  <data name="Dialogue_Shadowkey_BlockedByReturn" xml:space="preserve"><value>Unreachable after the return at line {0}.</value></data>
+  <data name="Dialogue_Shadowkey_StoredAction" xml:space="preserve"><value>Stored action: {0}</value></data>
+  <data name="Dialogue_Shadowkey_Order" xml:space="preserve"><value>Menu pages follow script order. Conditions and actions are shown as source.</value></data>
   <data name="Dialogue_Psp_ReadFailed" xml:space="preserve"><value>Could not read Oblivion PSP conversations. {0}</value></data>
   <data name="Dialogue_Psp_Variant" xml:space="preserve"><value>{0} (variant {1})</value></data>
   <data name="Dialogue_Psp_StateSlot" xml:space="preserve"><value>State {0} (slot {1})</value></data>
