@@ -431,6 +431,7 @@ Columns: **Records**: record views, formatting and scripts; **Dialogue**: conver
   - World (◐): Tamriel seen in 2D and 3D after the armor model-path fix
   - NPC construction (◐): Two still portraits from the command line
   - Saves (◐): Saves open in Explore and the CLI: header, character, plugins
+- PC quest-log check: Bethesda `268f3509` on Shared `3a54ec79` and Bethesda `c47d6014` on Shared `010a88c0` both showed the original English log text for all three entries of **Unbound** through the CLI. The interactive Records replay remains open.
 - **Xbox One:** Released 2016-10-28; Anniversary Edition 2021-11-11. Unsupported.
 - **PS4:** Released 2016-10-28; Skyrim VR (PS VR) 2017-11-17; Anniversary Edition 2021-11-11. Unsupported.
 - **Nintendo Switch:** Released 2017-11-17; Anniversary Edition 2022-9-29. Unsupported.
