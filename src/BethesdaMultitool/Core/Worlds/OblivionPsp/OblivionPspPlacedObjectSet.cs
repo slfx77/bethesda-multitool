@@ -18,6 +18,9 @@ internal sealed record OblivionPspPlacedMaterial(
 {
     /// <summary>The material's color and coefficients as the GE lighting reads them.</summary>
     public OblivionPspMaterialColor Color => OblivionPspMaterialColor.Of(Material);
+
+    /// <summary>The material's resolved animation in the owning RWS, if the source names it unambiguously.</summary>
+    public OblivionPspMatFxMotion? UvMotion { get; init; }
 }
 
 /// <summary>One atomic of a placed clump: its geometry, plugins, transform, draw class and lighting.</summary>
@@ -234,7 +237,7 @@ internal sealed class OblivionPspPlacedObjectSet
             return Refused(entity, model, placement, hidden, read.Stream, read.Refusal ?? "its model does not read");
         }
 
-        var (atomics, problem) = PlaceAtomics(clump, placement, textures, sky ? null : lights);
+        var (atomics, problem) = PlaceAtomics(clump, placement, textures, sky ? null : lights, read.Stream);
         return new OblivionPspPlacement
         {
             Entity = entity,
@@ -291,9 +294,11 @@ internal sealed class OblivionPspPlacedObjectSet
     /// <param name="placement">E: the placement (the identity for a sky dome and for a model read alone).</param>
     /// <param name="textures">The resolver the materials' names bind through.</param>
     /// <param name="lights">The lights the atomics gather, or null to draw every atomic unlit.</param>
+    /// <param name="stream">The model's own RWS resource, for material animation bindings.</param>
     /// <returns>The placed atomics, in clump order, and the problem, or null.</returns>
     public static (IReadOnlyList<OblivionPspPlacedAtomic> Atomics, string? Problem) PlaceAtomics(RwClump clump,
-        Matrix4x4 placement, OblivionPspZoneTextures textures, OblivionPspWorldLights? lights)
+        Matrix4x4 placement, OblivionPspZoneTextures textures, OblivionPspWorldLights? lights,
+        OblivionPspRwsStream? stream = null)
     {
         ArgumentNullException.ThrowIfNull(clump);
         ArgumentNullException.ThrowIfNull(textures);
@@ -309,7 +314,7 @@ internal sealed class OblivionPspPlacedObjectSet
             }
 
             atomics.Add(ReadAtomic(index, atomic, clump.Geometries[atomic.GeometryIndex], below, placement, textures,
-                lights));
+                lights, stream));
         }
 
         return (atomics.AsReadOnly(), problem);
@@ -320,7 +325,8 @@ internal sealed class OblivionPspPlacedObjectSet
     ///     alone's).
     /// </summary>
     private static OblivionPspPlacedAtomic ReadAtomic(int index, RwClumpAtomic atomic, RwClumpGeometry geometry,
-        Matrix4x4 below, Matrix4x4 placement, OblivionPspZoneTextures textures, OblivionPspWorldLights? lights)
+        Matrix4x4 below, Matrix4x4 placement, OblivionPspZoneTextures textures, OblivionPspWorldLights? lights,
+        OblivionPspRwsStream? stream)
     {
         var world = OblivionPspPlacementRules.World(below, placement);
         var plugins = OblivionPspClumpPlugins.Atomic(atomic);
@@ -330,9 +336,15 @@ internal sealed class OblivionPspPlacedObjectSet
         for (var slot = 0; slot < materials.Length; slot++)
         {
             var material = geometry.Materials[slot];
+            var materialPlugins = OblivionPspClumpPlugins.Material(material);
             alphaBelowOpaque |= (material.ColorRgba >> 24) < byte.MaxValue;
-            materials[slot] = new OblivionPspPlacedMaterial(slot, material, OblivionPspClumpPlugins.Material(material),
-                material.Texture is { } texture ? textures.Resolve(texture.Name) : null);
+            materials[slot] = new OblivionPspPlacedMaterial(slot, material, materialPlugins,
+                material.Texture is { } texture ? textures.Resolve(texture.Name) : null)
+            {
+                UvMotion = plugins.MatFx == 1 && stream is not null
+                    ? OblivionPspMatFxMotion.Resolve(stream, materialPlugins)
+                    : null
+            };
         }
 
         var drawClass = OblivionPspAtomicDrawClass.Of(plugins.Draw, plugins.EmitterIndex, geometryPlugins.Defer,

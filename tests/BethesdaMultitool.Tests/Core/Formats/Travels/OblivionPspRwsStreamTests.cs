@@ -1,3 +1,4 @@
+using System.Numerics;
 using System.Text;
 using System.Text.Json.Nodes;
 using BethesdaMultitool.Core.Formats.RenderWare;
@@ -173,15 +174,60 @@ public sealed class OblivionPspRwsStreamTests
         Assert.Equal(2, (float)row[6]![0]![5]!);
     }
 
+    [Fact]
+    public void UvBindings_UseStoredChannelsAndKeepNeighboringResourceCurvesSeparate()
+    {
+        var dual = UvAnimationWithChannels(Concat(U32(1), U32(0), new byte[24]),
+            UvKey(0, 0, 0, uint.MaxValue), UvKey(0, 0, 0, uint.MaxValue),
+            UvKey(2, 0, 4, 0), UvKey(2, 0, 2, 1));
+        var other = UvAnimation(UvKey(0, 0, 0, uint.MaxValue), UvKey(2, 0, 6, 0));
+        var material = new OblivionPspMaterialPlugins(
+            new OblivionPspMatFx(6, [5, 4], new OblivionPspMatFxDualPass(5, 2, "other")), null,
+            ["JDMaterialNode1"]) { UvAnimationMask = 1 };
+        var first = OblivionPspRwsStream.TryRead(UvDictionary(dual), out _);
+        var second = OblivionPspRwsStream.TryRead(UvDictionary(other), out _);
+        var conflict = OblivionPspRwsStream.TryRead(UvDictionary(dual, other), out _);
+        Assert.NotNull(first);
+        Assert.NotNull(second);
+        Assert.NotNull(conflict);
+
+        var motion = OblivionPspMatFxMotion.Resolve(first, material);
+        Assert.NotNull(motion);
+        Assert.Equal(1, motion.PrimaryTrack);
+        Assert.Equal(0, motion.SecondaryTrack);
+        Assert.Equal(1, motion.Animation.Sample(motion.PrimaryTrack, 1).Offset.Y);
+        Assert.Equal(2, motion.Animation.Sample(motion.SecondaryTrack!.Value, 1).Offset.Y);
+        var secondMotion = OblivionPspMatFxMotion.Resolve(second, material);
+        Assert.NotNull(secondMotion);
+        Assert.Equal(3, secondMotion.Animation.Sample(secondMotion.PrimaryTrack, 1).Offset.Y);
+        Assert.Null(secondMotion.SecondaryTrack);
+        Assert.Null(OblivionPspMatFxMotion.Resolve(conflict, material));
+        Assert.Null(OblivionPspMatFxMotion.Resolve(first, material with { UvAnimationMask = 2 }));
+    }
+
+    [Fact]
+    public void UvTransform_RotatesTheAuthoredBasisAndOffsetAboutTheNativePivot()
+    {
+        var parameters = new OblivionPspUvParameters(MathF.PI / 2, new Vector2(2, 3), .25f, new Vector2(.75f, .25f));
+
+        var transform = OblivionPspMatFxUvTransform.FromParameters(parameters);
+        var point = transform.Apply(new Vector2(.25f, .125f));
+
+        Assert.Equal(.3125f, point.X, 6);
+        Assert.Equal(1.25f, point.Y, 6);
+    }
+
     private static byte[] UvDictionary(params byte[][] clips) =>
         Chunk(0x2B, Concat(Chunk(RwChunk.Struct, U32((uint)clips.Length)), Concat(clips)));
 
-    private static byte[] UvAnimation(params byte[][] keys)
+    private static byte[] UvAnimation(params byte[][] keys) => UvAnimationWithChannels(new byte[32], keys);
+
+    private static byte[] UvAnimationWithChannels(byte[] channels, params byte[][] keys)
     {
         var name = new byte[32];
         Encoding.ASCII.GetBytes("JDMaterialNode1", name);
         return Chunk(0x1B, Concat(U32(0x100), U32(0x1C1), U32((uint)keys.Length), U32(0), F32(2), U32(0),
-            name, new byte[32], Concat(keys)));
+            name, channels, Concat(keys)));
     }
 
     private static byte[] UvKey(float time, float angle, float translationV, uint previous) =>

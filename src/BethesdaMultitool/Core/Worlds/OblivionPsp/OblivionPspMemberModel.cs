@@ -167,7 +167,7 @@ internal static class OblivionPspMemberModel
         CheckBounds(model, clump, textures.Chain, maximumTriangles, maximumDecodedTextureBytes);
         cancellationToken.ThrowIfCancellationRequested();
         var (atomics, problem) = OblivionPspPlacedObjectSet.PlaceAtomics(clump, Matrix4x4.Identity, textures.Resolver,
-            null);
+            null, read.Stream);
         var label = string.IsNullOrWhiteSpace(model.Label) ? model.RowText : model.Label;
         var rules = OblivionPspBlendTableRules.For(persistent.List);
         var tally = new OblivionPspPlacedObjectModel.Tally(rules);

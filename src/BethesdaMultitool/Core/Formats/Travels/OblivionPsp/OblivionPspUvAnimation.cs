@@ -33,11 +33,13 @@ internal readonly record struct OblivionPspUvKeyframe(float Time, OblivionPspUvP
 
 /// <summary>A named animation inside one RWS resource, with tracks in stored node order.</summary>
 internal sealed record OblivionPspUvAnimation(string Name, float Duration,
-    IReadOnlyList<IReadOnlyList<OblivionPspUvKeyframe>> Tracks)
+    IReadOnlyList<IReadOnlyList<OblivionPspUvKeyframe>> Tracks, IReadOnlyList<uint> Channels)
 {
     private const uint StreamVersion = 0x100;
     private const uint ParameterScheme = 0x1C1;
     private const int HeaderSize = 88;
+    private const int ChannelOffset = 56;
+    private const int ChannelCount = 8;
     private const int KeyframeSize = 32;
 
     /// <summary>Samples one track at an explicit time within the clip.</summary>
@@ -109,6 +111,11 @@ internal sealed record OblivionPspUvAnimation(string Name, float Duration,
             if (time == 0)
             {
                 track = tracks.Count;
+                if (track == ChannelCount)
+                {
+                    return null;
+                }
+
                 tracks.Add([]);
                 lastIndices.Add(index);
             }
@@ -137,8 +144,16 @@ internal sealed record OblivionPspUvAnimation(string Name, float Duration,
             return null;
         }
 
+        // Only words for tracks present in the animation are used. The unused words need not be zero.
+        var channels = new uint[tracks.Count];
+        for (var index = 0; index < channels.Length; index++)
+        {
+            channels[index] = ReadWord(body[(ChannelOffset + sizeof(uint) * index)..]);
+        }
+
         return new OblivionPspUvAnimation(name, duration,
-            tracks.ConvertAll<IReadOnlyList<OblivionPspUvKeyframe>>(static track => track.AsReadOnly()).AsReadOnly());
+            tracks.ConvertAll<IReadOnlyList<OblivionPspUvKeyframe>>(static track => track.AsReadOnly()).AsReadOnly(),
+            Array.AsReadOnly(channels));
     }
 
     private static uint ReadWord(ReadOnlySpan<byte> bytes) => BinaryPrimitives.ReadUInt32LittleEndian(bytes);

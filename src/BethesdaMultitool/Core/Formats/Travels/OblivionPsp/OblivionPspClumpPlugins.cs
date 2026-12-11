@@ -41,6 +41,9 @@ internal sealed record OblivionPspMatFx(uint Effect, IReadOnlyList<uint> SlotTyp
 internal sealed record OblivionPspMaterialPlugins(OblivionPspMatFx? MatFx, IReadOnlyList<uint>? Words,
     IReadOnlyList<string> UvAnimations)
 {
+    /// <summary>The original slot mask of the named UV-animation bindings.</summary>
+    public uint UvAnimationMask { get; init; }
+
     /// <summary>The 0xA01 third word, a UV-animation index (-1 none; 0x1599B8 binds it), or null without one.</summary>
     public int? UvAnimationIndex => Words is { Count: >= 3 } words ? unchecked((int)words[2]) : null;
 
@@ -164,6 +167,7 @@ internal static class OblivionPspClumpPlugins
         OblivionPspMatFx? matFx = null;
         uint[]? words = null;
         string[] animations = [];
+        uint animationMask = 0;
         foreach (var plugin in material.Extensions)
         {
             var body = plugin.Payload.Span;
@@ -177,11 +181,11 @@ internal static class OblivionPspClumpPlugins
             }
             else if (plugin.Type == UvAnimationPlugin)
             {
-                animations = UvAnimations(body);
+                animations = UvAnimations(body, out animationMask);
             }
         }
 
-        return new OblivionPspMaterialPlugins(matFx, words, animations);
+        return new OblivionPspMaterialPlugins(matFx, words, animations) { UvAnimationMask = animationMask };
     }
 
     private static OblivionPspMatFx? MatFx(ReadOnlySpan<byte> body)
@@ -267,8 +271,9 @@ internal static class OblivionPspClumpPlugins
         return words;
     }
 
-    private static string[] UvAnimations(ReadOnlySpan<byte> body)
+    private static string[] UvAnimations(ReadOnlySpan<byte> body, out uint mask)
     {
+        mask = 0;
         if (!RwChunk.TryRead(body, 0, body.Length, out var header) || header.Type != RwChunk.Struct ||
             header.Size < sizeof(uint))
         {
@@ -276,7 +281,7 @@ internal static class OblivionPspClumpPlugins
         }
 
         var content = body.Slice(header.PayloadOffset, header.Size);
-        var mask = BinaryPrimitives.ReadUInt32LittleEndian(content);
+        mask = BinaryPrimitives.ReadUInt32LittleEndian(content);
         var names = new List<string>();
         var position = sizeof(uint);
         for (var bit = 0; bit < 32 && position <= content.Length - UvAnimationNameLength; bit++)

@@ -16,7 +16,8 @@ namespace BethesdaMultitool.Core.Worlds.OblivionPsp;
 ///     are the 2007-1-31 EBOOT's. Provenance <c>ReverseEngineered</c> is a value read (or emulated) from the code,
 ///     <c>Assumed</c> one the verifier left inferred or open. The textures bind through the zone's chain
 ///     (<see cref="OblivionPspTextureChain" />, read for every corpus build; G, which only 2006-6-9 fills, as on a fresh
-///     entry); the atomic rows' payload version is 2 (the material slots' binding columns), the other rows' 1. The blend
+///     entry); the atomic rows' payload version is 3, including each material slot's resolved MatFX motion.
+///     The other rows use version 1. The blend
 ///     rows and counts follow the pack's blend table rule (<see cref="OblivionPspBlendTableRules" />, psp-zone-export:
 ///     re-blend/REPORT.txt and its binding verifier verify/VERDICT.txt).
 /// </remarks>
@@ -37,8 +38,8 @@ internal static class OblivionPspPlacedObjectNativeState
     /// <summary>The payload version of the summary and placement rows.</summary>
     public const int PayloadVersion = 1;
 
-    /// <summary>The atomic rows' payload version (2: each material slot's binding columns).</summary>
-    public const int AtomicsPayloadVersion = 2;
+    /// <summary>The atomic rows' payload version, including scoped motion binding per material slot.</summary>
+    public const int AtomicsPayloadVersion = 3;
 
     /// <summary>The rows one paged row holds.</summary>
     public const int Page = 256;
@@ -63,7 +64,7 @@ internal static class OblivionPspPlacedObjectNativeState
     private static readonly string[] MaterialColumns =
     [
         "slot", "texture", "rasterWord", "problem", "color", "matFxEffect", "uvAnimations", "uvAnimationIndex",
-        "dualTexture", "bindingRole", "bindingEntry", "bindingRaster", "outcome"
+        "dualTexture", "bindingRole", "bindingEntry", "bindingRaster", "outcome", "uvMotion"
     ];
 
     private static readonly string[] UvAnimationColumns =
@@ -191,6 +192,8 @@ internal static class OblivionPspPlacedObjectNativeState
             .SelectMany(static atomic => atomic.Materials).Count(static material => material.Plugins.MatFx is not null);
         var uvAnimated = drawn.Where(static atomic => atomic.IsMatFx).SelectMany(static atomic => atomic.Materials)
             .Count(static material => material.Plugins.MatFx is not null && material.Plugins.HasUvAnimation);
+        var uvSampled = drawn.Where(static atomic => atomic.IsMatFx).SelectMany(static atomic => atomic.Materials)
+            .Count(static material => material.UvMotion is not null);
         var dual = drawn.Where(static atomic => atomic.IsMatFx).SelectMany(static atomic => atomic.Materials)
             .Count(static material => material.Plugins.MatFx?.Dual is not null);
         var approximated = new JsonArray();
@@ -227,12 +230,10 @@ internal static class OblivionPspPlacedObjectNativeState
             "In-place and default-callback atomics draw during the world pass with depth writes on (VERDICT 5.4); those " +
             "whose material lowers to Blend (a texel, material or prelit alpha below opaque) are drawn with no depth " +
             "writes, since Shared ties the depth write to the alpha mode.");
-        AddIf(approximated, "uv/rest-transform", uvAnimated,
-            "MatFX materials with a UV animation draw at the identity, the state before an interpolator writes the MatFX " +
-            "matrix, which is not a time of the animation: every 0xA06 callback runs the UV update 0x1561B8 (-> " +
-            "0x1BFF08) before it draws, so the game draws the animation's matrix. The identity equals the time-0 " +
-            "keyframe on 258 of the 315 time-0 keyframes of the 2007-1-31 placements' dictionaries and on none of the " +
-            "other 57; the keyframes are not evaluated.");
+        AddIf(approximated, "uv/rest-transform", uvAnimated - uvSampled,
+            "An unresolved MatFX animation binding draws with the identity matrix, the state before the PSP writes it.");
+        AddIf(approximated, "uv/first-key", uvSampled,
+            "The resolved primary channel draws at its first key. The original 0xA06 callbacks update each draw.");
         AddIf(approximated, "skin/bind-pose", drawn.Count(static atomic => atomic.IsSkinned),
             "Skinned atomics draw in their stored (bind) pose; the HAnim pose (0x1CCA08) is not traced.");
         AddIf(approximated, "lighting/point-ties",
@@ -328,7 +329,7 @@ internal static class OblivionPspPlacedObjectNativeState
                                  "|C - P|^2 < (r + R)^2 (0x1F2208..0x1F225C), at most 4; the world formulas with the " +
                                  "geometry's flags (CMAT 0x08, MOD 0x40)", ReadFromCode),
             ["matFx"] = State("effect 5: u' = u right.x + v up.x + pos.x, v' = u right.y + v up.y + pos.y (TMATRIX, " +
-                              "0x1C126C), drawn at the identity (not a time of the UV animation); effect 6: the first " +
+                              "0x1C126C), drawn at the first key for verified bindings and otherwise at identity; effect 6: the first " +
                               "pass likewise, the second pass not drawn", Assumed),
             ["countsNote"] = "placement and atomic counts cover every placement whose model reads, the hidden-at-load " +
                              "ones included (they are drawn only in the default-off scene.editor set); meshAtomics are " +
@@ -523,7 +524,36 @@ internal static class OblivionPspPlacedObjectNativeState
             material.Texture?.Binding?.Role.ToString(),
             material.Texture?.Binding?.EntryName,
             material.Texture?.Binding?.RasterOrdinal,
-            material.Texture?.Outcome?.ToString());
+            material.Texture?.Outcome?.ToString(),
+            MotionRow(material.UvMotion));
+    }
+
+    private static JsonObject? MotionRow(OblivionPspMatFxMotion? motion)
+    {
+        if (motion is null)
+        {
+            return null;
+        }
+
+        var animation = motion.Animation;
+        var halfTime = animation.Duration / 2;
+        return new JsonObject
+        {
+            ["dictionaryOffset"] = motion.DictionaryOffset,
+            ["animation"] = animation.Name,
+            ["durationSeconds"] = animation.Duration,
+            ["primaryHalfTimeMatrix"] = UvMatrix(animation.Sample(motion.PrimaryTrack, halfTime)),
+            ["secondaryHalfTimeMatrix"] = motion.SecondaryTrack is { } secondary
+                ? UvMatrix(animation.Sample(secondary, halfTime))
+                : null
+        };
+    }
+
+    private static JsonArray UvMatrix(OblivionPspUvParameters parameters)
+    {
+        var transform = OblivionPspMatFxUvTransform.FromParameters(parameters);
+        return new JsonArray(Finite(transform.Right.X), Finite(transform.Right.Y), Finite(transform.Up.X),
+            Finite(transform.Up.Y), Finite(transform.Position.X), Finite(transform.Position.Y));
     }
 
     private static IEnumerable<SceneNativeState> Pages(string kind, int version, string[] columns, List<JsonNode> rows,
