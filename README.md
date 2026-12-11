@@ -468,7 +468,7 @@ Columns: **Records**: record views, formatting and scripts; **Dialogue**: conver
   - World (◐): Floor plans, 3D maps, Original Art, Game lens, fog, objects
   - NPC construction (◐): 42 monsters, 5 people, 4 champions; game's figures
   - Saves (◐): FreeJ2ME-Plus saves open in Explore's file picker and the CLI
-- Note: The Windows-hosted portable CLI on Bethesda `eb8610494` and the Windows alpha release CLI on `b2dde067`, both on Shared `654c9446`, decoded the original Stormhold and Dawnstar saves. The complete 364-line and 838-line outputs matched their earlier Windows and Ubuntu transcripts.
+- Note: The Windows and Ubuntu alpha CLIs on Bethesda `b2dde067` and Shared `654c9446` decoded the original Stormhold and Dawnstar saves. The complete 364-line Stormhold and 838-line Dawnstar transcripts matched across both platforms and matched the earlier `eb8610494` portable Windows run.
 
 ### The Elder Scrolls Travels: Shadowkey
 
