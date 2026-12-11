@@ -338,7 +338,7 @@ Columns: **Records**: record views, formatting and scripts; **Dialogue**: conver
   - Saves (✗): Phone record store saves; no reader
 - **PSP (Travels prototypes):** 2007-1-31, 2007-2-1, 2007-1-11, 2006-11-21, 2006-6-9, 2007-4-27 (folder or UMD image).
   - Records (◐): Pack entries, strings, actors, items, conversations and quests
-  - Dialogue (◐): Records show lines, choices, quest tasks and rules. The post-alpha Dialogue viewer follows stored choices. Interactive Windows qualification is open.
+  - Dialogue (◐): Post-alpha viewer follows stored choices
   - Audio (◐): Music plays; effects and movie sound via audio decode
   - Video (◐): Four April 2007 Bink movies; video only
   - Mesh (CLI): Zones export to GLB and Blender (scene convert)
@@ -347,16 +347,16 @@ Columns: **Records**: record views, formatting and scripts; **Dialogue**: conver
   - Saves (✗): Memory Stick saves; no sample, no reader
 - Note: The J2ME and PSP rows are The Elder Scrolls Travels: Oblivion, handheld games of their own that share the name (the PSP game was canceled; its prototypes are what exists), not ports of The Elder Scrolls IV.
 - Note on The Elder Scrolls Travels: Oblivion (PSP prototypes): The post-alpha `9fa71aee` Windows native offscreen replay used the same original January 31 disc and lens. Median error on shared landmarks fell from 25.34 to 2.13 pixels in Rhalta Zone 1 and from 17.84 to 3.12 in Zone 2. The original February 1 disc reproduced both January 31 candidate camera receipts and PNGs. Interactive camera alignment, lighting and the Zone 2 entry transition remain open.
-- Bethesda `f01d5c5b` on Shared `010a88c0` played the torch texture automatically in the original January Rhalta Zone 2 in Explore → Maps. Fixed-camera Direct3D captures also verified the independent additive water-drip pass. The original January 31 and February 1 archives carry matching keyframes and references for 18 MatFX animations and 21 translation tracks, scoped to their own resource dictionaries. Both zones still exported first-frame GLBs that matched byte for byte across the two discs. [Original data and Windows replay](TestOutput/mobile-20261111/row12-s2-retail-20261210/psp-rhalta-uv/RESULT.md)
 - Note: Dialogue steps through choices; since November 16 the Quest picker lists a shared topic under each of its quests (not yet looked at in the app). On Xbox 360 the World cell is Yes since December 2, when its 3D view drew a city's static models in the app; the other Xbox 360 cells are not yet checked in the app. The PC discs' cabinets are read since November 16 (the Knights of the Nine disc's self-extracting installers are not); extracting them is expected to give the Steam tree, not yet tried.
 - Note on The Elder Scrolls Travels: Oblivion (PSP prototypes): Records lists pack entries and text strings in all six prototypes. Five also contain conversations and quests. In the January 31 and April 27, 2007 builds, Records and the command line show conversation lines, choices and stored actions. In April, DyingMan has four states and four choices. A Hero's Delivery shows the quest start message, both tasks and their goals. The app also lists actors and their templates, items, rules, icons and the April journal. The Dialogue viewer displays stored actions as text. Speaker identity and task-text timing remain open.
 - Note on The Elder Scrolls Travels: Oblivion (J2ME, China): The 2007-9-10 build recolors some sheets through palette pairs in its atlases; the app applies them to the level art (wall tiles on five levels) and to the frames each atlas cuts, so the ten recolored actor sets show the game's colors as sprite sets in Assets and in sprite render; a sheet PNG on its own still shows its stored colors. Explore > Maps showed l01_1 in both builds on December 4, 2026. The September 10 walls were green and the September 20 walls blue-gray. The other levels and the actor sprite palettes still await a GUI look.
 - Note: Bethesda `b170b00c8` on Shared `654c9446` exported 86 Oblivion Mobile wall maps from five original JARs with pixel matches, including 40 maps that use half-cell blockers. In the June 9 PSP prototype, `sprite info` and `sprite render` accepted each of the five loose texture dictionaries and the corresponding members in `GR.ARC`. All 648 exported PNGs matched the original pixels.
 - Note: The delivered Windows and Ubuntu alpha CLIs on Bethesda `b2dde067` and Shared `654c9446` matched the independent references for 86 Oblivion Mobile wall maps and 648 Oblivion PSP texture exports. All 321 map PNGs and 648 texture PNGs matched across platforms byte for byte. The earlier `eb8610494` portable Windows run also matched the reference pixels. The Ubuntu alpha also produced identical Rhalta Zone 1 and 2 GLBs from the original UMD image and expanded build. Zone 2 matched the earlier Windows GLB byte for byte. The delivered Ubuntu CLI also returned the same four DyingMan conversation states and authored choice targets from the January 31 and April 27 UMDs and their expanded builds.
-- The combined Windows package `268f3509` on Shared `3a54ec79` passed the same original-data map and texture checks. Its 321 map PNGs and 648 texture PNGs matched the Windows alpha files byte for byte.
-- The Windows-built Dialogue donor `c47d6014` on Shared `010a88c0` followed DyingMan’s authored choices on all five original UMDs that contain conversations. The June 2006 UMD returned no conversation states. These checks exercised the Dialogue data source without opening the viewer.
-- The Windows alpha `b170b00c8` rendered both Rhalta starts from the original January 31 PSP disc with the original lens and a five-degree downward pitch. The original Zone 2 camera briefly tilts farther downward on entry. The offscreen comparison above measures the successor against both original scenes.
+- Note: The Windows alpha `b170b00c8` rendered both Rhalta starts from the original January 31 PSP disc with the original lens and a five-degree downward pitch. The original Zone 2 camera briefly tilts farther downward on entry. The offscreen comparison above measures the successor against both original scenes.
 - Note: In the same build, Oblivion’s Dialogue Lines view showed both original result-script statements beneath Camilla Lollia’s response in A Plot Revealed and identified the source as INFO `0008587C`, response 1.
+- Note on The Elder Scrolls Travels: Oblivion (PSP prototypes): Bethesda `f01d5c5b` on Shared `010a88c0` played the torch texture automatically in the original January Rhalta Zone 2 in Explore → Maps. Fixed-camera Direct3D captures also verified the independent additive water-drip pass. The original January 31 and February 1 archives carry matching keyframes and references for 18 MatFX animations and 21 translation tracks, scoped to their own resource dictionaries. Both zones still exported first-frame GLBs that matched byte for byte across the two discs. [Original data and Windows replay](TestOutput/mobile-20261111/row12-s2-retail-20261210/psp-rhalta-uv/RESULT.md)
+- Note: The combined Windows package `268f3509` on Shared `3a54ec79` passed the same original-data map and texture checks. Its 321 map PNGs and 648 texture PNGs matched the Windows alpha files byte for byte.
+- Note on The Elder Scrolls Travels: Oblivion (PSP prototypes): The Windows-built Dialogue donor `c47d6014` on Shared `010a88c0` followed DyingMan’s authored choices on all five original UMDs that contain conversations. The June 2006 UMD returned no conversation states. These checks exercised the Dialogue data source without opening the viewer.
 
 ### The Elder Scrolls IV: Oblivion Remastered
 
@@ -433,7 +433,6 @@ Columns: **Records**: record views, formatting and scripts; **Dialogue**: conver
   - World (◐): Tamriel seen in 2D and 3D after the armor model-path fix
   - NPC construction (◐): Two still portraits from the command line
   - Saves (◐): Saves open in Explore and the CLI: header, character, plugins
-- PC quest-log check: Bethesda `268f3509` on Shared `3a54ec79` and Bethesda `c47d6014` on Shared `010a88c0` both showed the original English log text for all three entries of **Unbound** through the CLI. The interactive Records replay remains open.
 - **Xbox One:** Released 2016-10-28; Anniversary Edition 2021-11-11. Unsupported.
 - **PS4:** Released 2016-10-28; Skyrim VR (PS VR) 2017-11-17; Anniversary Edition 2021-11-11. Unsupported.
 - **Nintendo Switch:** Released 2017-11-17; Anniversary Edition 2022-9-29. Unsupported.
@@ -442,6 +441,7 @@ Columns: **Records**: record views, formatting and scripts; **Dialogue**: conver
 - **Nintendo Switch 2 (Anniversary Edition):** Anniversary Edition, released 2025-12-9. Unsupported.
 - Note: The Anniversary Edition releases are listed here, under the Special Edition they extend. On PC the Anniversary Edition is a paid upgrade (released 2021-11-11) that no build here holds: the PC row is the Special Edition with only the four Creation Club files that the 2021 update gave all Special Edition players, so the upgrade's added content is untested. The PS4 row also covers Skyrim VR, its PS VR release.
 - Note: Records use the same reader as the original release; one Special Edition quest, DA15Return, was seen in the app on November 20, read as on the original. Papyrus scripts can be read in the Archive Browser (View Papyrus on a .pex file) and, since November 29, from the Records panel, whose script and fragment rows open the decompiled script (seen in the app on Skyrim on November 30).
+- Note: PC quest-log check: Bethesda `268f3509` on Shared `3a54ec79` and Bethesda `c47d6014` on Shared `010a88c0` both showed the original English log text for all three entries of **Unbound** through the CLI. The interactive Records replay remains open.
 
 ### The Elder Scrolls Travels: Stormhold
 
@@ -484,7 +484,7 @@ Columns: **Records**: record views, formatting and scripts; **Dialogue**: conver
 
 - **N-Gage:** N-Gage 2004-10-27 (open `system\apps\6r51`).
   - Records (◐): 16,562 records: scripts, strings, menus, entities, products, sounds
-  - Dialogue (✗): Menu scripts as records; no flow view
+  - Dialogue (✗): Rated release has menu records only
   - Audio (◐): Effects and Ogg music in Assets; audio decode writes WAV
   - Video (n/a): Ships no movie files
   - Mesh (◐): Models preview; animation frames stepped by hand
@@ -492,6 +492,7 @@ Columns: **Records**: record views, formatting and scripts; **Dialogue**: conver
   - NPC construction (◐): Actor meshes previewable; no list or thumbnails
   - Saves (✗): Saves stay on the phone; no reader
 - Note: The final Ubuntu alpha archive on Bethesda `b2dde067` and Shared `654c9446` exported textured floor plans for all 21 original zones. All 21 PNGs matched the earlier Ubuntu build byte for byte. Azra's 1141 × 1141 image also matched the earlier Windows export. For whole-zone GLB, Azra exported with `--light none`. Default Azra and both tested Crypt 1 lighting modes reached the four-MiB metadata reservation before writing a GLB. A live N-Gage comparison still requires the matching device ROM and Z-drive dump. Candidate fb0cac82 on Shared f9fdf4b6 exported Azra and Crypt 1 with default lighting and unlit on Windows and Ubuntu. Every file stayed within the 4 MiB metadata limit. All 21 floor plans matched the released RGBA pixels on both platforms.
+- Note: Post-alpha Dialogue follows local callbacks and shows guarded pages and stored actions. Cross-script transitions remain source statements. Native qualification and the owner rating are pending.
 
 ### Fallout and Fallout 2
 
@@ -618,8 +619,7 @@ Columns: **Records**: record views, formatting and scripts; **Dialogue**: conver
   - Saves (?): STFS saves read; Fallout 3 never tried
 - **PS3:** No build available to test. Unsupported.
 - Note: Records are Yes on PC since November 23 and on Xbox 360 since November 24: quests with their stage result scripts, conditions and objective targets, script records and links can be browsed, and the presentation still needs polish (terminal menu items show raw program text, and some record kinds fall back to a plain field list); terminal result scripts are in Explore > Data > Reports. On PC the NPC construction cell is Partial until it is accepted in the app; since November 16 the actor preview plays the idle its standing pose comes from, the root held, and armor alternate textures apply (neither yet looked at in the app). The PC DVD had one record opened in the app and is otherwise untested; it uses the same formats as the Steam release. The Xbox 360 release was opened in Explore > Assets and, on December 1, in Explore > Maps, whose Wasteland drew and was lit as on PC (its World cell is Partial, with the PC's gaps); its NPC construction and Saves cells are not rated yet.
-
-- PC terminal workflow: Bethesda `268f3509` on Shared `3a54ec79` opened the original Citadel Information Terminal by editor ID and followed **Enclave Tactical Assessment** to the `CitadelTerminal1` note. Back restored the selected terminal page, and Forward reopened the same note.
+- Note: PC terminal workflow: Bethesda `268f3509` on Shared `3a54ec79` opened the original Citadel Information Terminal by editor ID and followed **Enclave Tactical Assessment** to the `CitadelTerminal1` note. Back restored the selected terminal page, and Forward reopened the same note.
 
 ### Fallout: New Vegas
 
@@ -678,8 +678,7 @@ Columns: **Records**: record views, formatting and scripts; **Dialogue**: conver
   - Saves (n/a): Dumps hold the exe's save tag only
 - Note: Xbox 360 memory dumps. Explore → Assets opens on **Recovered**. With **Include subfolders** on, the gallery and its search cover the entire capture. Select **Load Order** to browse the supplementary builds. Their textures are available to recovered models in either view. Partial files are labeled. For a recovered asset with a known byte offset, View Offset in File opens the original memory dump in Hex at that byte. Hex’s Go to offset moves within the file already open there. The owner’s hands-on Xbox 360-to-PC asset conversion check covers Fallout: New Vegas.
 - Note: Records are Yes on PC, Xbox 360 and PS3 since November 23: quests with their stage result scripts, conditions and objective targets, script records and links can be browsed, and the presentation still needs polish (terminal menu items show raw program text, and some record kinds fall back to a plain field list); terminal result scripts are in Explore > Data > Reports. The memory dumps' records are Yes since November 24: what a dump shows depends on what it captured, its scripts are the app's rebuild from compiled code, and its quest stages show no text or result script. The NPC construction cells of PC, Xbox 360 and the memory dumps are Partial until they are accepted in the app; since November 16 the actor preview plays the idle its standing pose comes from, the root held, and armor alternate textures apply (neither yet looked at in the app). The Steam retail DVD had one record opened in the app and is otherwise untested; it uses the same formats as the Steam release. The PS3 release was opened in Records; its World, NPC construction and Saves cells are not rated yet.
-
-- PC terminal workflow: Bethesda `268f3509` on Shared `3a54ec79` found `HVTurretTargetingAllowedTerminal` in Layouts. The Hidden Valley menu displayed both authored choices. View in Records opened the terminal, and expanding Menu Items exposed the first choice’s stored `SetEnemy` result script. Records still shows raw CLR collection names beside that script. The original `HonestHearts.esm` remained in Load Order after Apply and reopening.
+- Note: PC terminal workflow: Bethesda `268f3509` on Shared `3a54ec79` found `HVTurretTargetingAllowedTerminal` in Layouts. The Hidden Valley menu displayed both authored choices. View in Records opened the terminal, and expanding Menu Items exposed the first choice’s stored `SetEnemy` result script. Records still shows raw CLR collection names beside that script. The original `HonestHearts.esm` remained in Load Order after Apply and reopening.
 
 ### Fallout 4
 
@@ -695,7 +694,7 @@ Columns: **Records**: record views, formatting and scripts; **Dialogue**: conver
 - **PC:** Steam install.
   - Records (✓): Views, log text, Papyrus and own names seen
   - Dialogue (◐): Topics and responses by quest; no choice tree
-  - Audio (◐): PCM WAV effects played. Bethesda `268f3509` on Shared `3a54ec79` decoded and exported an original XWM effect and original FUZ voices from the base game and Automatron. The base voice exported its original LIP bytes. In native Assets, the XWM effect played, paused and sought to 0:18, and the Automatron voice played to its end. Music remains unverified.
+  - Audio (◐): PCM, XWM and FUZ playback or export
   - Video (✗): 14 Bink 2 movies declined; no decoder
   - Mesh (◐): Models preview textured in Assets (BA2); no Havok
   - World (◐): World draws; gaps in materials, collision, speed
@@ -708,6 +707,7 @@ Columns: **Records**: record views, formatting and scripts; **Dialogue**: conver
 - **Nintendo Switch 2 (Anniversary Edition):** Anniversary Edition, released 2026-2-24. Unsupported.
 - Note: Fallout 4 was never released on the original Nintendo Switch (as of December 3, 2026).
 - Note: Since November 16 responses take their topic's quest, so the Quest picker is expected to show each topic's lines (not yet looked at in the app). Papyrus scripts can be read in the Archive Browser (View Papyrus on a .pex file) and, since November 29, from the Records panel, whose script and fragment rows open the decompiled script (seen in the app on Skyrim on November 30 and on Fallout 4 on December 2).
+- Note: PCM WAV effects played. Bethesda `268f3509` on Shared `3a54ec79` decoded and exported an original XWM effect and original FUZ voices from the base game and Automatron. The base voice exported its original LIP bytes. In native Assets, the XWM effect played, paused and sought to 0:18, and the Automatron voice played to its end. Music remains unverified.
 
 ### Fallout 76
 
