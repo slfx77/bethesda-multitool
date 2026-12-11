@@ -54,6 +54,26 @@ public static class TranscriptionFileService
     public static void ApplyToEntries(TranscriptionProject project, List<VoiceFileEntry> entries)
     {
         var legacyKeysToRemove = new HashSet<string>();
+        var unresolvedLegacyKeys = new HashSet<string>(StringComparer.OrdinalIgnoreCase);
+        foreach (var group in entries.GroupBy(static entry => entry.LegacyProjectKey, StringComparer.OrdinalIgnoreCase))
+        {
+            var sharesKey = group.Skip(1).Any();
+            foreach (var entry in group)
+            {
+                entry.SharesLegacyProjectKey = sharesKey;
+                if (!sharesKey)
+                {
+                    continue;
+                }
+
+                unresolvedLegacyKeys.Add(entry.LegacyProjectKey);
+                unresolvedLegacyKeys.Add(entry.LegacyResponseKey);
+                if (entry.ResponseIndex == 0)
+                {
+                    unresolvedLegacyKeys.Add(entry.FormId.ToString("X8"));
+                }
+            }
+        }
 
         foreach (var entry in entries)
         {
@@ -66,7 +86,15 @@ public static class TranscriptionFileService
 
             // Always check for project overrides (even for ESM entries — a whisper
             // transcription on an ESM line must persist across reload).
-            var saved = FindSavedEntry(project, entry, out var matchedKey);
+            var occurrenceKey = entry.OccurrenceProjectKey;
+            var hasOccurrence = project.Entries.TryGetValue(occurrenceKey, out var saved);
+            entry.ProjectKey = entry.SharesLegacyProjectKey || hasOccurrence ? occurrenceKey : entry.LegacyProjectKey;
+            var matchedKey = occurrenceKey;
+            if (!hasOccurrence && !entry.SharesLegacyProjectKey)
+            {
+                saved = FindLegacyEntry(project, entry, out matchedKey);
+            }
+
             if (saved != null)
             {
                 entry.SubtitleText = saved.Text;
@@ -74,7 +102,7 @@ public static class TranscriptionFileService
 
                 // Migrate: ensure new-format key exists so each voice type
                 // gets its own entry (legacy keys collapsed voice types).
-                var newKey = $"{entry.VoiceType}|{entry.FormId:X8}_{entry.ResponseIndex}";
+                var newKey = entry.ProjectKey;
                 if (matchedKey != newKey)
                 {
                     legacyKeysToRemove.Add(matchedKey);
@@ -99,22 +127,25 @@ public static class TranscriptionFileService
         // Remove legacy keys that were migrated to new format
         foreach (var key in legacyKeysToRemove)
         {
-            project.Entries.Remove(key);
+            if (!unresolvedLegacyKeys.Contains(key))
+            {
+                project.Entries.Remove(key);
+            }
         }
     }
 
-    private static TranscriptionEntry? FindSavedEntry(
+    private static TranscriptionEntry? FindLegacyEntry(
         TranscriptionProject project, VoiceFileEntry entry, out string matchedKey)
     {
         // Current key format: voicetype|FormID_ResponseIndex
-        matchedKey = $"{entry.VoiceType}|{entry.FormId:X8}_{entry.ResponseIndex}";
+        matchedKey = entry.LegacyProjectKey;
         if (project.Entries.TryGetValue(matchedKey, out var saved))
         {
             return saved;
         }
 
         // Backward compat: legacy FormID_ResponseIndex key (no voice type)
-        matchedKey = $"{entry.FormId:X8}_{entry.ResponseIndex}";
+        matchedKey = entry.LegacyResponseKey;
         if (project.Entries.TryGetValue(matchedKey, out saved))
         {
             return saved;
@@ -284,7 +315,7 @@ public static class TranscriptionFileService
                 if (e.TranscriptionSource != "esm" || e.SubtitleText == null)
                     continue;
 
-                var key = $"{e.VoiceType}|{e.FormId:X8}_{e.ResponseIndex}";
+                var key = e.ProjectKey;
                 if (projectKeys.Contains(key))
                     continue; // whisper/manual transcription takes priority
 
@@ -313,7 +344,7 @@ public static class TranscriptionFileService
 
     /// <summary>
     ///     Extract the 8-char hex FormID from a project key.
-    ///     Handles: "voicetype|AABBCCDD_0", "AABBCCDD_0", "AABBCCDD".
+    ///     Handles legacy FormID and voice keys as well as voice keys with an occurrence suffix.
     /// </summary>
     private static string ExtractFormId(string key)
     {
@@ -335,10 +366,17 @@ public static class TranscriptionFileService
             return null;
 
         var lookup = new Dictionary<string, string>(entries.Count, StringComparer.OrdinalIgnoreCase);
-        foreach (var e in entries)
+        foreach (var group in entries.GroupBy(static entry => entry.LegacyProjectKey, StringComparer.OrdinalIgnoreCase))
         {
-            var key = $"{e.VoiceType}|{e.FormId:X8}_{e.ResponseIndex}";
-            lookup.TryAdd(key, e.BsaPath);
+            foreach (var entry in group)
+            {
+                lookup.TryAdd(entry.OccurrenceProjectKey, entry.BsaPath);
+            }
+
+            if (!group.Skip(1).Any())
+            {
+                lookup.TryAdd(group.Key, group.First().BsaPath);
+            }
         }
 
         return lookup;

@@ -1,8 +1,7 @@
 namespace BethesdaAudioTranscriber.Models;
 
 /// <summary>
-///     Root model for a .fnvtranscript.json file. Contains all transcriptions
-///     for a build directory, keyed by FormID hex string (e.g., "00123456").
+///     Root model for a .fnvtranscript.json file containing a build directory's transcriptions.
 /// </summary>
 public class TranscriptionProject
 {
@@ -18,6 +17,6 @@ public class TranscriptionProject
     /// <summary>When this project was last modified.</summary>
     public DateTimeOffset ModifiedAt { get; set; }
 
-    /// <summary>Transcription entries keyed by FormID hex string (uppercase, 8 chars).</summary>
+    /// <summary>Transcriptions keyed by voice and response, with an archive occurrence suffix when needed.</summary>
     public Dictionary<string, TranscriptionEntry> Entries { get; set; } = new();
 }
