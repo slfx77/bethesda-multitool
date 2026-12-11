@@ -1186,29 +1186,11 @@
             -->
             <local:ClassicActorView x:Name="ClassicActorPanel" Visibility="Collapsed" />
 
-            <!--  Main NPC browser content  -->
             <Grid x:Name="NpcBrowserContent" Visibility="Collapsed">
-              <Grid.ColumnDefinitions>
-                <ColumnDefinition x:Name="NpcListColumn" Width="280" MinWidth="260" />
-                <ColumnDefinition Width="8" />
-                <ColumnDefinition Width="*" />
-                <ColumnDefinition Width="8" />
-                <ColumnDefinition x:Name="NpcSidePanelColumn" Width="400" MinWidth="360" />
-              </Grid.ColumnDefinitions>
-
-              <toolkit:GridSplitter x:Name="NpcLeftSplitter" Grid.Column="1"
-                                    Style="{StaticResource ResizableSplitterStyle}" />
-              <toolkit:GridSplitter x:Name="NpcRightSplitter" Grid.Column="3"
-                                    Style="{StaticResource ResizableSplitterStyle}" />
-
-              <!--  Left: NPC list with search  -->
-              <Grid x:Name="NpcListPanelContent" Grid.Column="0"
-                    AutomationProperties.AutomationId="Actors.ListPanel">
-                <Grid.RowDefinitions>
-                  <RowDefinition Height="Auto" />
-                  <RowDefinition Height="*" />
-                </Grid.RowDefinitions>
-                  <controls:TabView x:Name="NpcActorKindTabView" Grid.Row="0"
+              <browsing:ActorBrowserView x:Name="NpcActorsWorkspace" />
+              <!-- The app's existing controls and event bindings are placed into the Shared host at initialization. -->
+              <Grid x:Name="NpcActorPresentationParts" Visibility="Collapsed">
+                  <controls:TabView x:Name="NpcActorKindTabView"
                                     Height="42" Margin="0,0,0,4"
                                     IsAddTabButtonVisible="False" TabWidthMode="Equal"
                                     CanDragTabs="False" CanReorderTabs="False"
@@ -1219,46 +1201,7 @@
                     <controls:TabViewItem x:Name="NpcCreatureListTab"
                                           live:RuntimeLocalization.Uid="SingleFileTab_NpcCreatureListTab" IsClosable="False" />
                   </controls:TabView>
-
-                <Border Grid.Row="1" Style="{StaticResource MultitoolCardBorderStyle}" Padding="8">
-                <Grid>
-                  <Grid.RowDefinitions>
-                    <RowDefinition Height="Auto" />
-                    <RowDefinition Height="Auto" />
-                    <RowDefinition Height="*" />
-                    <RowDefinition Height="Auto" />
-                  </Grid.RowDefinitions>
-                  <Grid Grid.Row="0" Margin="0,0,0,4">
-                    <Grid.ColumnDefinitions>
-                      <ColumnDefinition Width="*" />
-                      <ColumnDefinition Width="Auto" />
-                      <ColumnDefinition Width="Auto" />
-                    </Grid.ColumnDefinitions>
-
-                    <TextBox x:Name="NpcSearchBox" Grid.Column="0"
-                             live:RuntimeLocalization.Uid="SingleFileTab_NpcSearchBox"
-                             TextChanged="NpcSearchBox_TextChanged" />
-                    <!--  Thumbnail view (plan slice A3): the same filtered rows as head tiles drawn on the CPU, in
-                          place of the list. Enabled once the actor meshes are loaded; ActorThumbnailGalleryController
-                          keeps IsChecked. Named, with its tooltip, through ActorGallery_Toggle.  -->
-                    <ToggleButton x:Name="NpcThumbnailsToggle" Grid.Column="1"
-                                  Margin="4,0,0,0" Padding="8,5" MinWidth="0"
-                                  VerticalAlignment="Stretch"
-                                  IsEnabled="False"
-                                  Click="NpcThumbnailsToggle_Click"
-                                  live:RuntimeLocalization.Uid="ActorGallery_Toggle"
-                                  AutomationProperties.AutomationId="Actors.ThumbnailsToggle">
-                      <FontIcon Glyph="&#xF0E2;" FontSize="14" />
-                    </ToggleButton>
-                    <Button x:Name="CollapseNpcListPanelButton" Grid.Column="2"
-                            Margin="4,0,0,0"
-                            VerticalAlignment="Center"
-                            Style="{StaticResource PanelCollapseButtonStyle}"
-                            live:RuntimeLocalization.Uid="SingleFileTab_CollapseNpcListPanelButton">
-                      <FontIcon Glyph="&#xE76B;" FontSize="12" />
-                    </Button>
-                  </Grid>
-                  <StackPanel Grid.Row="1" Orientation="Horizontal" Spacing="8" Margin="0,0,0,4">
+                  <StackPanel x:Name="NpcActorFilters" Spacing="4">
                     <CheckBox x:Name="NpcNamedOnlyCheckBox"
                               live:RuntimeLocalization.Uid="SingleFileTab_NpcNamedOnlyCheckBox" IsChecked="True"
                               Checked="NpcListOptionCheckBox_Changed"
@@ -1270,36 +1213,7 @@
                               Unchecked="NpcListOptionCheckBox_Changed"
                               MinWidth="0" />
                   </StackPanel>
-                  <ListView x:Name="NpcListView" Grid.Row="2"
-                            live:RuntimeLocalization.Uid="SingleFileTab_NpcListView"
-                            SelectionChanged="NpcListView_SelectionChanged">
-                    <ListView.ItemTemplate>
-                      <DataTemplate>
-                        <Grid>
-                          <Grid.ColumnDefinitions>
-                            <ColumnDefinition Width="Auto" />
-                            <ColumnDefinition Width="*" />
-                          </Grid.ColumnDefinitions>
-                          <CheckBox Grid.Column="0" IsChecked="{Binding IsSelected, Mode=TwoWay}"
-                                    IsEnabled="{Binding CanBatchSelect}"
-                                    AutomationProperties.Name="Select actor"
-                                    MinWidth="0" Padding="0" Margin="0,0,4,0"
-                                    VerticalAlignment="Center"
-                                    Click="NpcItemCheckBox_Click" />
-                          <TextBlock Grid.Column="1" Text="{Binding DisplayName}"
-                                     VerticalAlignment="Center" TextTrimming="CharacterEllipsis" />
-                        </Grid>
-                      </DataTemplate>
-                    </ListView.ItemTemplate>
-                  </ListView>
-                  <!--  Shares the list's cell; only one of the two is visible. NpcListView stays the selection owner,
-                        so selecting a tile selects its row (which loads the 3D view) and tile checks are the rows'
-                        batch checks. Collapsed with the rest of NpcBrowserContent for a classic install.  -->
-                  <browsing:ThumbnailGallery x:Name="ActorThumbnailGallery" Grid.Row="2"
-                                             Visibility="Collapsed"
-                                             live:RuntimeLocalization.Uid="ActorGallery_View"
-                                             AutomationProperties.AutomationId="Actors.Thumbnails" />
-                  <StackPanel Grid.Row="3" Spacing="4" Margin="0,4,0,0">
+                  <StackPanel x:Name="NpcBrowserFooter" Spacing="4" Margin="0,4,0,0">
                     <StackPanel Orientation="Horizontal" Spacing="4">
                       <Button x:Name="NpcSelectAllButton" live:RuntimeLocalization.Uid="SingleFileTab_NpcSelectAllButton"
                               Click="NpcSelectAll_Click" FontSize="11" Padding="6,2"
@@ -1312,23 +1226,8 @@
                                FontSize="11"
                                Foreground="{ThemeResource TextFillColorSecondaryBrush}" />
                   </StackPanel>
-                </Grid>
-                </Border>
-              </Grid>
-
-              <!--  Collapsed strip: shares the column with the actor list, only one is visible.  -->
-              <Border x:Name="NpcListCollapsedStrip" Grid.Column="0"
-                      Style="{StaticResource CollapsedPanelStripStyle}"
-                      Visibility="Collapsed">
-                <Button x:Name="ExpandNpcListPanelButton"
-                        Style="{StaticResource PanelExpandButtonStyle}"
-                        live:RuntimeLocalization.Uid="SingleFileTab_ExpandNpcListPanelButton">
-                  <FontIcon Glyph="&#xE76C;" FontSize="12" />
-                </Button>
-              </Border>
-
               <!--  Center: native Bethesda model viewer with a temporary pre-Ready WebView.  -->
-              <Grid Grid.Column="2"
+              <Grid x:Name="NpcActorPreview"
                     Background="{ThemeResource CardBackgroundFillColorDefaultBrush}"
                     CornerRadius="4">
                 <local:BethesdaSceneViewerControl x:Name="NpcSceneViewer" />
@@ -1352,26 +1251,17 @@
                          VerticalAlignment="Top"
                          Margin="8" />
               </Grid>
-
               <!--  Right: Controls panel  -->
-              <Border x:Name="NpcSidePanelContent" Grid.Column="4"
+              <Border x:Name="NpcSidePanelContent"
                       Style="{StaticResource MultitoolCardBorderStyle}" Padding="8"
                       AutomationProperties.AutomationId="Actors.DetailsPanel">
                 <Grid>
                   <Grid.RowDefinitions>
                     <RowDefinition Height="Auto" />
-                    <RowDefinition Height="Auto" />
                     <RowDefinition Height="*" />
                   </Grid.RowDefinitions>
 
-                  <Button x:Name="CollapseNpcSidePanelButton" Grid.Row="0"
-                          HorizontalAlignment="Right"
-                          Style="{StaticResource PanelCollapseButtonStyle}"
-                          live:RuntimeLocalization.Uid="SingleFileTab_CollapseNpcSidePanelButton">
-                    <FontIcon Glyph="&#xE76C;" FontSize="12" />
-                  </Button>
-
-                  <StackPanel x:Name="NpcDetailHeading" Grid.Row="1" Spacing="8" Visibility="Collapsed">
+                  <StackPanel x:Name="NpcDetailHeading" Grid.Row="0" Spacing="8" Visibility="Collapsed">
                       <!--  NPC info  -->
                       <TextBlock x:Name="NpcDetailName"
                                  AutomationProperties.HeadingLevel="Level2"
@@ -1385,7 +1275,7 @@
                                  Visibility="Collapsed" AutomationProperties.AutomationId="Actors.UseCount" />
 
                   </StackPanel>
-                  <Grid Grid.Row="2">
+                  <Grid Grid.Row="1">
                     <Grid.RowDefinitions>
                       <RowDefinition Height="Auto" />
                       <RowDefinition Height="*" />
@@ -1576,17 +1466,7 @@
                   </Grid>
                 </Grid>
               </Border>
-
-              <!--  Collapsed strip: shares the column with the controls panel, only one is visible.  -->
-              <Border x:Name="NpcSideCollapsedStrip" Grid.Column="4"
-                      Style="{StaticResource CollapsedPanelStripStyle}"
-                      Visibility="Collapsed">
-                <Button x:Name="ExpandNpcSidePanelButton"
-                        Style="{StaticResource PanelExpandButtonStyle}"
-                        live:RuntimeLocalization.Uid="SingleFileTab_ExpandNpcSidePanelButton">
-                  <FontIcon Glyph="&#xE76B;" FontSize="12" />
-                </Button>
-              </Border>
+              </Grid>
             </Grid>
           </Grid>
         </controls:TabViewItem>

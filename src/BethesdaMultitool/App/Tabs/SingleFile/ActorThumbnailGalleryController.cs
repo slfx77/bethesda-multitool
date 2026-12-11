@@ -5,38 +5,20 @@ using BethesdaMultitool.Core.Formats.Nif.Rendering.Npc;
 using BethesdaMultitool.Core.Formats.Nif.Rendering.Npc.Thumbnails;
 using BethesdaMultitool.Localization;
 using Microsoft.UI.Dispatching;
-using Microsoft.UI.Xaml;
 using Microsoft.UI.Xaml.Automation;
 using Microsoft.UI.Xaml.Controls;
-using Microsoft.UI.Xaml.Controls.Primitives;
+using Slfx77.Multitool.Core.Browsing;
 using Slfx77.Multitool.Core.Localization;
 using Slfx77.Multitool.WinUI.Browsing;
 using Slfx77.Multitool.WinUI.Images;
 
 namespace BethesdaMultitool;
 
-/// <summary>
-///     The Actors tab's thumbnail view (plan slice A3; owner decisions OD-1 and OD-2 as recommended): the rows NpcListView
-///     shows, in its order and under its filters, as tiles drawn on the CPU: NPC heads, and since plan slice A7 whole
-///     creatures. A collaborator of SingleFileTab rather than another partial of it.
-///     <list type="bullet">
-///         <item>
-///             NpcListView stays the selection owner: a tile selection selects the list row, which loads the 3D view
-///             through the existing path, and a list selection selects and reveals the tile. Tile checks are the rows'
-///             batch selection.
-///         </item>
-///         <item>
-///             One <see cref="ActorThumbnailLoader" /> exists per actor service. <see cref="Detach" /> cancels and drains
-///             it, and its task is what the tab waits for before disposing that service.
-///         </item>
-///         <item>
-///             The tab's 3D load, exports and batches take <see cref="HoldForForeground" />; a hidden gallery (List view,
-///             another sub-tab) pauses tiles; a tile that waits or composes after it was filtered away is abandoned at
-///             once, and one that scrolled away is abandoned once the view has settled. The rules live in
-///             <see cref="ActorTileScheduler{TRequest}" />.
-///         </item>
-///     </list>
-/// </summary>
+/// <summary>Projects actor rows into the Shared Details and Thumbnails views and owns the thumbnail load lifetime.</summary>
+/// <remarks>
+///     Both views select the same row and use its separate batch check. Scene work can hold tile jobs behind it.
+///     Detach cancels tile jobs and drains before the actor service is retired.
+/// </remarks>
 internal sealed class ActorThumbnailGalleryController : IAsyncDisposable
 {
     /// <summary>The live name of the gallery's focusable item view.</summary>
@@ -55,12 +37,10 @@ internal sealed class ActorThumbnailGalleryController : IAsyncDisposable
     private readonly ThumbnailGallery _gallery;
     private readonly BulkObservableCollection<ActorGalleryItem> _items = [];
     private readonly DisplayLanguage _language;
-    private readonly UIElement _list;
     private readonly ActorRaceNames _raceNames;
     private readonly ActorTileScheduler<ActorThumbnailRequest> _scheduler = new();
-    private readonly Action<NpcListItem> _selectActor;
+    private readonly Action _selectionChanged;
     private readonly Dictionary<NpcListItem, ActorGalleryItem> _tiles = new(ReferenceEqualityComparer.Instance);
-    private readonly ToggleButton _toggle;
     private Task? _disposal;
     [SuppressMessage("Usage", "CA2213", Justification =
         "Detach transfers this loader to _retiringLoaders; RetirePendingAsync awaits its disposal and retains failed drains for retry.")]
@@ -82,53 +62,37 @@ internal sealed class ActorThumbnailGalleryController : IAsyncDisposable
     private Task _scaleRefresh = Task.CompletedTask;
     private bool _synchronizing;
     private bool _tilesShowEditorId;
-    private bool _wantsThumbnails;
 
-    /// <summary>Connects the retained gallery once; it stays hidden and empty until an actor service is attached.</summary>
-    /// <param name="gallery">The Actors tab's Shared gallery.</param>
-    /// <param name="list">NpcListView, which the gallery replaces in place while it is shown.</param>
-    /// <param name="toggle">The thumbnail view toggle; this controller keeps its checked state.</param>
-    /// <param name="language">The window's live display language.</param>
-    /// <param name="raceNames">Race names for the captions.</param>
-    /// <param name="presentationActive">Whether the Actors sub-tab is the selected one now.</param>
-    /// <param name="selectActor">Selects a row in NpcListView.</param>
-    /// <param name="checksChanged">Refreshes the tab's batch count after a tile check.</param>
-    internal ActorThumbnailGalleryController(ThumbnailGallery gallery, UIElement list, ToggleButton toggle,
-        DisplayLanguage language, ActorRaceNames raceNames, bool presentationActive, Action<NpcListItem> selectActor,
-        Action checksChanged)
+    /// <summary>Connects a single shared gallery for both Details and Thumbnails.</summary>
+    internal ActorThumbnailGalleryController(ThumbnailGallery gallery, DisplayLanguage language,
+        ActorRaceNames raceNames, bool presentationActive, Action selectionChanged, Action checksChanged)
     {
-        ArgumentNullException.ThrowIfNull(gallery);
-        ArgumentNullException.ThrowIfNull(list);
-        ArgumentNullException.ThrowIfNull(toggle);
-        ArgumentNullException.ThrowIfNull(language);
-        ArgumentNullException.ThrowIfNull(raceNames);
-        ArgumentNullException.ThrowIfNull(selectActor);
-        ArgumentNullException.ThrowIfNull(checksChanged);
         _gallery = gallery;
-        _list = list;
-        _toggle = toggle;
         _language = language;
         _raceNames = raceNames;
         _presentationActive = presentationActive;
-        _selectActor = selectActor;
+        _selectionChanged = selectionChanged;
         _checksChanged = checksChanged;
         _gallery.ItemsView.ItemsSource = _items;
         _gallery.ThumbnailRequested += OnThumbnailRequested;
         _gallery.ThumbnailScaleChanged += OnThumbnailScaleChanged;
         _gallery.ItemsView.SelectionChanged += OnGallerySelectionChanged;
+        _gallery.ViewModeChanged += OnViewModeChanged;
         _language.Changed += OnLanguageChanged;
         _abandonCheck = _gallery.DispatcherQueue.CreateTimer();
         _abandonCheck.Interval = AbandonSettleDelay;
         _abandonCheck.IsRepeating = false;
         _abandonCheck.Tick += OnAbandonCheck;
 
-        // The control is named through ActorGallery_View in XAML; its focusable item view gets the same live name.
+        // Name the focusable item view itself so both presentations have the same accessible list name.
         RuntimeLocalization.Set(_gallery.ItemsView, AutomationProperties.NameProperty, ViewNameKey);
         UpdatePresentation();
     }
 
-    /// <summary>Whether thumbnails can be shown: an actor service with stated sources is attached.</summary>
-    internal bool CanShow => _source is not null && _service is not null && _disposal is null;
+    /// <summary>The record in the gallery's single native selection.</summary>
+    internal NpcListItem? SelectedActor => (_gallery.ItemsView.SelectedItem as ActorGalleryItem)?.Actor;
+
+    private bool IsThumbnailView => _gallery.ViewMode == BrowserViewMode.Thumbnails;
 
     /// <summary>Holds every tile back for one foreground composition and interrupts the tile in flight.</summary>
     /// <returns>The hold; dispose it as soon as the composition has finished.</returns>
@@ -287,7 +251,7 @@ internal sealed class ActorThumbnailGalleryController : IAsyncDisposable
                     {
                         break;
                     }
-                    if (tile.IsRealized && _presentationActive && _wantsThumbnails)
+                    if (tile.IsRealized && _presentationActive && IsThumbnailView)
                     {
                         loader.Request(tile);
                     }
@@ -310,9 +274,9 @@ internal sealed class ActorThumbnailGalleryController : IAsyncDisposable
     /// <summary>Observes the Shared gallery's actual rasterization changes.</summary>
     private void OnThumbnailScaleChanged(object? sender, EventArgs args) => RequestThumbnailScale(_gallery.ThumbnailScale);
 
-    /// <summary>Shows the rows the list now shows, reusing every tile already made for a row.</summary>
-    /// <param name="visible">The filtered rows, in the list's order.</param>
-    /// <param name="selected">The row the list restored as its selection, or null.</param>
+    /// <summary>Publishes the filtered actors and restores the selection without reloading the preview.</summary>
+    /// <param name="visible">The filtered rows, in display order.</param>
+    /// <param name="selected">The actor to keep selected, if still visible.</param>
     internal void Publish(IReadOnlyList<NpcListItem> visible, NpcListItem? selected)
     {
         ArgumentNullException.ThrowIfNull(visible);
@@ -323,12 +287,6 @@ internal sealed class ActorThumbnailGalleryController : IAsyncDisposable
 
         _published = visible;
         _publishedSelection = selected;
-        if (_source is null)
-        {
-            // No tile is made without a stated source; the gallery is hidden and empty until one is attached.
-            return;
-        }
-
         if (_tiles.Count > 0 && _tilesShowEditorId != NpcListItem.ShowEditorId)
         {
             // A tile's name is fixed when it is made; new tiles keep their artwork through Shared's session cache.
@@ -364,60 +322,26 @@ internal sealed class ActorThumbnailGalleryController : IAsyncDisposable
         ScheduleAbandonCheck(restart: true);
     }
 
-    /// <summary>Selects the tile of the list's selected row, and reveals it when the gallery is shown.</summary>
-    /// <param name="actor">The row NpcListView selected, or null.</param>
-    /// <param name="scrollIntoView">Whether a shown gallery scrolls to the tile.</param>
-    internal void ShowSelection(NpcListItem? actor, bool scrollIntoView)
+    /// <summary>Selects an actor through the same ItemsView selection path as a user click.</summary>
+    internal void Select(NpcListItem actor) => _gallery.ItemsView.SelectedItem = SelectedTile(actor);
+
+    /// <summary>Reveals the still-selected actor after a record link or a view-mode change.</summary>
+    internal void ScrollIntoView(NpcListItem actor)
     {
-        if (_disposal is not null)
+        if (_disposal is null && _gallery.ItemsView.SelectedItem is ActorGalleryItem tile &&
+            ReferenceEquals(tile.Actor, actor) && IsCurrent(tile))
         {
-            return;
-        }
-
-        var tile = SelectedTile(actor);
-        if (!ReferenceEquals(_gallery.ItemsView.SelectedItem, tile))
-        {
-            _synchronizing = true;
-            try
-            {
-                _gallery.ItemsView.SelectedItem = tile;
-            }
-            finally
-            {
-                _synchronizing = false;
-            }
-        }
-
-        if (scrollIntoView && tile is not null && _gallery.Visibility == Visibility.Visible)
-        {
-            // Deferred past layout, as the list's own ScrollIntoView is (a synchronous scroll right after a source change
-            // measures every intervening item).
-            _gallery.DispatcherQueue.TryEnqueue(DispatcherQueuePriority.Low, () =>
-            {
-                if (_disposal is null && IsCurrent(tile))
-                {
-                    _gallery.ItemsView.ScrollIntoView(tile);
-                }
-            });
+            _gallery.ItemsView.ScrollIntoView(tile);
         }
     }
 
-    /// <summary>Applies the toggle: the gallery replaces the list in place when an actor service is attached.</summary>
-    /// <param name="wants">Whether the user asked for thumbnails.</param>
-    /// <param name="selected">The list's selected row, revealed in the gallery.</param>
-    internal void SetWantsThumbnails(bool wants, NpcListItem? selected)
+    private void OnViewModeChanged(object? sender, EventArgs args)
     {
-        if (_disposal is not null)
-        {
-            return;
-        }
-
-        _wantsThumbnails = wants;
         UpdatePresentation();
-        if (_gallery.Visibility == Visibility.Visible)
+        if (IsThumbnailView) RequestThumbnailScale(_gallery.ThumbnailScale);
+        if (SelectedActor is { } actor)
         {
-            RequestThumbnailScale(_gallery.ThumbnailScale);
-            ShowSelection(selected, true);
+            _gallery.DispatcherQueue.TryEnqueue(DispatcherQueuePriority.Low, () => ScrollIntoView(actor));
         }
     }
 
@@ -429,7 +353,7 @@ internal sealed class ActorThumbnailGalleryController : IAsyncDisposable
         if (_disposal is null)
         {
             UpdatePresentation();
-            if (active && _wantsThumbnails)
+            if (active && IsThumbnailView)
             {
                 RequestThumbnailScale(_gallery.ThumbnailScale);
             }
@@ -455,6 +379,7 @@ internal sealed class ActorThumbnailGalleryController : IAsyncDisposable
         _gallery.ThumbnailRequested -= OnThumbnailRequested;
         _gallery.ThumbnailScaleChanged -= OnThumbnailScaleChanged;
         _gallery.ItemsView.SelectionChanged -= OnGallerySelectionChanged;
+        _gallery.ViewModeChanged -= OnViewModeChanged;
         _abandonCheck.Stop();
         _abandonCheck.Tick -= OnAbandonCheck;
         var retirement = Detach();
@@ -463,7 +388,6 @@ internal sealed class ActorThumbnailGalleryController : IAsyncDisposable
         // Report a failed attempt instead of waiting forever on the success gate that retains the source.
         await _retirement;
         await retirement;
-        _gallery.Dispose();
     }
 
     /// <summary>Retries retained loaders after the previous attempt settles, preserving every reference until success.</summary>
@@ -512,7 +436,7 @@ internal sealed class ActorThumbnailGalleryController : IAsyncDisposable
     {
         if (!_tiles.TryGetValue(actor, out var tile))
         {
-            tile = new ActorGalleryItem(actor, _language, _raceNames.Resolve, _checksChanged);
+            tile = new ActorGalleryItem(actor, _language, _raceNames.Resolve, _checksChanged, _source is not null);
             _tiles.Add(actor, tile);
         }
 
@@ -562,14 +486,10 @@ internal sealed class ActorThumbnailGalleryController : IAsyncDisposable
         }
     }
 
-    /// <summary>Shows the gallery or the list, mirrors the toggle, and pauses tiles whenever the gallery cannot be seen.</summary>
+    /// <summary>Pauses tile jobs in Details and while the Actors tab is hidden.</summary>
     private void UpdatePresentation()
     {
-        var shown = _wantsThumbnails && CanShow;
-        _gallery.Visibility = shown ? Visibility.Visible : Visibility.Collapsed;
-        _list.Visibility = shown ? Visibility.Collapsed : Visibility.Visible;
-        _toggle.IsChecked = shown;
-        if (shown && _presentationActive)
+        if (IsThumbnailView && _loader is not null && _presentationActive)
         {
             _pause?.Dispose();
             _pause = null;
@@ -644,7 +564,7 @@ internal sealed class ActorThumbnailGalleryController : IAsyncDisposable
     /// <param name="tile">The realized tile.</param>
     private void OnThumbnailRequested(object? sender, ThumbnailTile tile)
     {
-        if (_disposal is not null || _loader is not { } loader)
+        if (_disposal is not null || !IsThumbnailView || _loader is not { } loader)
         {
             return;
         }
@@ -657,18 +577,11 @@ internal sealed class ActorThumbnailGalleryController : IAsyncDisposable
         ScheduleAbandonCheck(restart: false);
     }
 
-    /// <summary>Selects the row of a tile the user selected, which loads the 3D view through the list.</summary>
-    /// <param name="sender">The gallery's item view.</param>
-    /// <param name="args">The selection change.</param>
     private void OnGallerySelectionChanged(object sender, SelectionChangedEventArgs args)
     {
-        if (_synchronizing || _disposal is not null ||
-            _gallery.ItemsView.SelectedItem is not ActorGalleryItem tile || !IsCurrent(tile))
-        {
-            return;
-        }
-
-        _selectActor(tile.Actor);
+        if (_synchronizing || _disposal is not null) return;
+        _publishedSelection = SelectedActor;
+        _selectionChanged();
     }
 
     /// <summary>Refreshes every tile's text in place after a live language change.</summary>

@@ -33,7 +33,7 @@ public sealed partial class SingleFileTab
     private async Task<BethesdaSceneViewerControl.ActorProjectClip[]> GetNpcProjectClipsAsync(BethesdaViewerScene scene,
         CancellationToken token)
     {
-        if (NpcListView.SelectedItem is not Core.Formats.Nif.Rendering.Npc.NpcListItem { IsCreature: false } npc)
+        if (SelectedNpc is not Core.Formats.Nif.Rendering.Npc.NpcListItem { IsCreature: false } npc)
             return [];
         var project = await ReadNpcAnimationAsync(scene, token, service => service.ResolveAuthoredHavokProject(npc.FormId, token));
         var names = project.Animations.CountBy(clip => Path.GetFileNameWithoutExtension(clip.BindingName),
@@ -53,7 +53,7 @@ public sealed partial class SingleFileTab
             _npcBrowserService is not { } service || _npcViewerLoadTask is { IsCompleted: false } ||
             _npcFileOperationInProgress || _npcBatchCts is not null || IsActorInventoryPreviewBlocked ||
             _npcRenderOptionDebounce is not null ||
-            NpcListView.SelectedItem is not Core.Formats.Nif.Rendering.Npc.NpcListItem { IsCreature: false } npc)
+            SelectedNpc is not Core.Formats.Nif.Rendering.Npc.NpcListItem { IsCreature: false } npc)
             return;
         var request = _npcHavokSelection.BeginSelection(service, npc.FormId, false,
             new BethesdaViewerHavokSelection(clip.Path, clip.RigPath, 0f));
@@ -100,7 +100,7 @@ public sealed partial class SingleFileTab
             _npcViewerLoadTask is { IsCompleted: false } || _npcFileOperationInProgress ||
             _npcBatchCts is not null || _npcRenderOptionDebounce is not null ||
             _npcBrowserService is not { } service || _npcViewerScene is not { } scene ||
-            NpcListView.SelectedItem is not Core.Formats.Nif.Rendering.Npc.NpcListItem npc)
+            SelectedNpc is not Core.Formats.Nif.Rendering.Npc.NpcListItem npc)
         {
             return;
         }

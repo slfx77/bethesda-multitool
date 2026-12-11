@@ -2429,7 +2429,7 @@ Type: {2}
   <data name="ActorGallery_Toggle.[using:Microsoft.UI.Xaml.Automation]AutomationProperties.Name" xml:space="preserve"><value>Show actor thumbnails</value></data>
   <data name="ActorGallery_Toggle.[using:Microsoft.UI.Xaml.Controls]ToolTipService.ToolTip" xml:space="preserve"><value>Show NPC head and creature thumbnails.</value></data>
   <data name="ActorGallery_View.[using:Microsoft.UI.Xaml.Automation]AutomationProperties.Name" xml:space="preserve"><value>Actor thumbnails</value></data>
-  <data name="ActorGallery_ViewName" xml:space="preserve"><value>Actor thumbnails</value></data>
+  <data name="ActorGallery_ViewName" xml:space="preserve"><value>Actor browser</value></data>
   <data name="ActorGallery_Caption" xml:space="preserve"><value>{0} · {1} · {2}</value></data>
   <data name="ActorGallery_NoEditorId" xml:space="preserve"><value>no Editor ID</value></data>
   <data name="ActorGallery_RaceFormId" xml:space="preserve"><value>race {0}</value></data>

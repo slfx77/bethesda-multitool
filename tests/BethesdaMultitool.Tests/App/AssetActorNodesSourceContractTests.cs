@@ -41,8 +41,8 @@ public sealed class AssetActorNodesSourceContractTests
             "PopulateNpcBrowserAsync);", "generation == _navAuthority.SourceGeneration",
             "SelectActorInList(npc.FormId, NpcActorKind.Npc);");
         var select = SourceContract.Extract(actor, "private NpcListItem? SelectActorInList(", "\n    }\n");
-        SourceContract.AssertOrder(select, "_npcBrowser.FindVisible(formId)", "NpcSearchBox.Text = string.Empty;",
-            "actor = _npcBrowser.FindVisible(formId);", "NpcListView.SelectedItem = actor;");
+        SourceContract.AssertOrder(select, "_npcBrowser.FindVisible(formId)", "NpcActorsWorkspace.Toolbar.Query = string.Empty;",
+            "actor = _npcBrowser.FindVisible(formId);", "ActorGallery?.Select(actor);");
     }
 
     [Fact]
