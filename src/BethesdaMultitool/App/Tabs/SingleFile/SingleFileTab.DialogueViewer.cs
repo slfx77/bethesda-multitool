@@ -13,10 +13,13 @@ using BethesdaMultitool.Core.Formats.Fallout.Dialogue;
 using BethesdaMultitool.Core.Formats.Tes3;
 using BethesdaMultitool.Core.Games;
 using BethesdaMultitool.Core.Localization;
+using BethesdaMultitool.Core.Media.Audio.Dialogue;
 using BethesdaMultitool.Core.Ui;
 using BethesdaMultitool.Localization;
 using Microsoft.UI.Xaml;
+using Microsoft.UI.Xaml.Automation;
 using Microsoft.UI.Xaml.Controls;
+using Slfx77.Multitool.Core.Dialogue;
 using Slfx77.Multitool.Core.Localization;
 
 namespace BethesdaMultitool;
@@ -26,6 +29,9 @@ namespace BethesdaMultitool;
 /// </summary>
 public sealed partial class SingleFileTab
 {
+    private DialogueLinesView? _dialogueLines;
+    private bool _dialogueHasStoryOrder;
+
     #region Dialogue Reset
 
     private void ResetDialogueViewer()
@@ -1283,6 +1289,7 @@ public sealed partial class SingleFileTab
         var generation = ++_dialoguePlanGeneration;
         _dialogueProvenance?.Cancel();
         _dialogueAnswer = null;
+        _dialogueLines?.Clear();
 
         // The selection to restore is the step's, captured before the list lets go of its rows (M1).
         var selectedInfo = _selectedResponseNode?.Info.FormId;
@@ -1436,6 +1443,7 @@ public sealed partial class SingleFileTab
         // A newer step bumped the generation and its own plan assigns its rows: this result is dropped whole, the
         // rows and the chain together, so the list's indexes and _dialogueChain's are never out of step.
         _dialogueChain = [.. story.Nodes];
+        _dialogueHasStoryOrder = story.Arranged;
         Core.Diagnostics.Logger.Instance.Debug(string.Create(CultureInfo.InvariantCulture,
             $"[Dialogue] Plan shown: {plan.Rows.Count} rows in {clock.ElapsedMilliseconds} ms"));
         _dialogueAnswer = answer;
@@ -1472,6 +1480,7 @@ public sealed partial class SingleFileTab
         RebuildDialogueFooter();
         ShowDialogueChoices();
         ShowClassicSpeaker();
+        RefreshDialogueLines();
 
         if (target is null && !focusList)
         {
@@ -2230,7 +2239,7 @@ public sealed partial class SingleFileTab
     /// </summary>
     private void ShowDialogueChoices()
     {
-        ChoicesView.Show(_currentDialogueTopic is null
+        ChoicesView.Show(_currentDialogueTopic is null || ReferenceEquals(DialogueReadMode.SelectedItem, DialogueReadLines)
             ? DialogueChoiceList.Empty
             : DialogueChoices.For(_dialogueChain, _selectedResponseNode,
                 new DialogueChoiceInputs(DialogueGame, _dialogueShowEditorIds, DialogueStrings)));
@@ -2675,6 +2684,7 @@ public sealed partial class SingleFileTab
         ApplyAnswer(null);
         DialogueConversationList.ItemsSource = null;
         _dialoguePlanRows = [];
+        _dialogueLines?.Clear();
         ClearClassicSpeaker();
         ResetDialogueFooter();
         _dialogueChoicesView?.Clear();
@@ -2690,13 +2700,79 @@ public sealed partial class SingleFileTab
     private void SetDialoguePaneState(PaneContent state)
     {
         var content = state == PaneContent.Content;
+        var showsLines = content && ReferenceEquals(DialogueReadMode.SelectedItem, DialogueReadLines);
         DialogueHeaderPanel.Visibility = content ? Visibility.Visible : Visibility.Collapsed;
-        DialogueConversationList.Visibility = content ? Visibility.Visible : Visibility.Collapsed;
+        DialogueConversationList.Visibility = content && !showsLines ? Visibility.Visible : Visibility.Collapsed;
+        DialogueLinesHost.Visibility = showsLines ? Visibility.Visible : Visibility.Collapsed;
         DialogueEmptyText.Visibility = content ? Visibility.Collapsed : Visibility.Visible;
         if (!content)
         {
             RuntimeLocalization.SetText(DialogueEmptyText, "Empty_SelectDialogueTopic");
             AnnounceLiveChange(DialogueEmptyText);
+        }
+    }
+
+    private void DialogueReadMode_SelectionChanged(SelectorBar sender, SelectorBarSelectionChangedEventArgs args)
+    {
+        if (DialogueLinesHost is null || _currentDialogueTopic is null) return;
+        SetDialoguePaneState(PaneContent.Content);
+        ShowDialogueChoices();
+        if (!ReferenceEquals(sender.SelectedItem, DialogueReadLines))
+        {
+            _dialogueLines?.Clear();
+            PreviewDialogueSelection(_selectedResponseNode?.Info);
+            return;
+        }
+
+        RefreshDialogueLines();
+    }
+
+    private async void RefreshDialogueLines()
+    {
+        if (!ReferenceEquals(DialogueReadMode.SelectedItem, DialogueReadLines) || _currentDialogueTopic is not { } topic ||
+            _dialoguePlanRows.Count == 0 || _dialoguePlanRows.Count != _dialogueChain.Count || MainWindow.Instance is not { } window)
+        {
+            return;
+        }
+
+        var generation = _dialoguePlanGeneration;
+        var shared = _dialogueSharedLines;
+        var answer = _dialogueAnswer;
+        try
+        {
+            _dialogueLines ??= new DialogueLinesView(window.Localization);
+            if (!ReferenceEquals(DialogueLinesHost.Content, _dialogueLines.View)) DialogueLinesHost.Content = _dialogueLines.View;
+            var title = TopicTitle(topic);
+            var sourceName = Path.GetFileName(_session.FilePath);
+            var sourceKind = _dialogueChain[0].Info.Classic is not null ? ConversationSourceKind.Install
+                : _session.IsEsmFile ? ConversationSourceKind.File : ConversationSourceKind.MemoryDump;
+            var source = new ConversationSource(sourceKind, string.IsNullOrWhiteSpace(sourceName) ? title : sourceName);
+            await _dialogueLines.ShowAsync(title, source, _dialoguePlanRows, _dialogueChain, _dialogueHasStoryOrder,
+                window.Localization, DialogueStrings, (row, node) =>
+                {
+                    PreviewDialogueSelection(node.Info);
+                    var details = RowDetailsContent(row, node, shared, answer);
+                    if (row.SpeakerFormId is > 0 and var speaker && IsFormIdNavigable(speaker))
+                    {
+                        var link = CreateFormIdLink(DialogueStrings.Format("Dialogue_Lines_SpeakerRecord", row.Speaker),
+                            speaker, 14);
+                        AutomationProperties.SetAutomationId(link, "Dialogue.Lines.SpeakerRecord");
+                        details.Children.Insert(0, link);
+                    }
+                    if (MorrowindVoiceLine.StoredPath(node.Info) is { } voice && RecordAssets?.Create(
+                            string.Empty, MorrowindVoiceLine.DataFilesPath(voice), DialogueGame) is { } asset)
+                    {
+                        AutomationProperties.SetAutomationId(asset, "Dialogue.Lines.VoiceAsset");
+                        details.Children.Add(asset);
+                    }
+                    return details;
+                });
+        }
+        catch (Exception failure)
+        {
+            if (generation != _dialoguePlanGeneration || !ReferenceEquals(DialogueReadMode.SelectedItem, DialogueReadLines)) return;
+            ShowDialogueError(DialogueStrings.Format("Dialogue_NavigationFailed", TopicTitle(topic), failure.Message));
+            DialogueReadMode.SelectedItem = DialogueReadPlay;
         }
     }
 

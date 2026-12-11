@@ -1487,6 +1487,10 @@
   <data name="Dialogue_StaleStep" xml:space="preserve"><value>This step is no longer in the loaded file.</value></data>
   <data name="Dialogue_ConversationList.[using:Microsoft.UI.Xaml.Automation]AutomationProperties.Name" xml:space="preserve"><value>Conversation</value></data>
   <data name="Dialogue_Breadcrumb.[using:Microsoft.UI.Xaml.Automation]AutomationProperties.Name" xml:space="preserve"><value>Where this topic is</value></data>
+  <data name="Dialogue_ReadPlay.Text" xml:space="preserve"><value>Play</value></data>
+  <data name="Dialogue_ReadLines.Text" xml:space="preserve"><value>Lines</value></data>
+  <data name="Dialogue_Lines_Filter" xml:space="preserve"><value>Filter lines</value></data>
+  <data name="Dialogue_Lines_SpeakerRecord" xml:space="preserve"><value>Open {0} in Records</value></data>
   <data name="Dialogue_StepBack.[using:Microsoft.UI.Xaml.Automation]AutomationProperties.Name" xml:space="preserve"><value>Step back</value></data>
   <data name="Dialogue_StepBack.[using:Microsoft.UI.Xaml.Controls]ToolTipService.ToolTip" xml:space="preserve"><value>Step back (Backspace)</value></data>
   <data name="Dialogue_StepForward.[using:Microsoft.UI.Xaml.Automation]AutomationProperties.Name" xml:space="preserve"><value>Step forward</value></data>
