@@ -1,4 +1,5 @@
 using System.Globalization;
+using System.Security.Cryptography;
 using System.Text.Json;
 using BethesdaMultitool.Core.Formats.Bsa.Index;
 using BethesdaMultitool.Core.Modeling;
@@ -6,9 +7,13 @@ using BethesdaMultitool.Core.Modeling.Scene;
 using BethesdaMultitool.Core.Modeling.Scene.Battlespire;
 using BethesdaMultitool.Core.Worlds.Battlespire;
 using BethesdaMultitool.Tests.Helpers;
+using Slfx77.Multitool.Core.Assets;
 using Slfx77.Multitool.Core.Localization;
 using Slfx77.Multitool.Core.Models;
+using Slfx77.Multitool.Core.Models.Export;
 using Slfx77.Multitool.Core.Models.Sources;
+using Slfx77.Multitool.Core.Settings;
+using Slfx77.Multitool.Media.Blender;
 using Xunit;
 
 namespace BethesdaMultitool.Tests.Core.Modeling.Scene.Battlespire;
@@ -165,6 +170,92 @@ public sealed class Bs6ExportLightRetailTests
             row.Message.Resolve(SharedStrings.Create(CultureInfo.InvariantCulture)));
         Assert.DoesNotContain(export.Materials, static material => material.Unlit);
         Assert.DoesNotContain(export.NativeStates, static state => state.Kind == Bs6SceneNativeState.LightingKind);
+    }
+
+    /// <summary>
+    ///     Counts the original L1 game-light Blender package through production preparation without creating a ZIP or
+    ///     starting Blender. This exceeds the old logical-member domain and must fit the unchanged physical carrier
+    ///     limits after lossless transport packing; successful measurement does not qualify a saved .blend file.
+    /// </summary>
+    [Fact]
+    public async Task L1_GameLight_BlenderPackageMeasurementFitsUnchangedCarrierLimits()
+    {
+        BucketBTestGuard.SkipUnlessEnabled();
+        var gameData = RealAssetPaths.SampleDirectory(
+            @"Builds\An Elder Scrolls Legend - Battlespire (2026-8-31, Steam - Final)\GAMEDATA");
+        Assert.SkipWhen(gameData is null, RealAssetPaths.SkipMessage("Battlespire 2026-8-31 original build"));
+        var archivePath = Path.Combine(gameData, "BS6.BSA");
+        Assert.SkipWhen(!File.Exists(archivePath), RealAssetPaths.SkipMessage("BS6.BSA"));
+        const string archiveSha256 = "CBC3D1513E536AB9B4235B84F12FEFF6A6E9EC6637805F1CCBCD79C9E6BD9D77";
+        await using (var archiveInput = File.OpenRead(archivePath))
+        {
+            Assert.Equal(archiveSha256, Convert.ToHexString(await SHA256.HashDataAsync(archiveInput, Token)));
+        }
+
+        await using var source = new SceneArchiveSource(archivePath);
+        AssetEntry? entry = null;
+        await foreach (var candidate in source.EnumerateAsync(cancellationToken: Token))
+        {
+            if (!string.Equals(candidate.Reference.Path, "L1.BS6", StringComparison.OrdinalIgnoreCase))
+            {
+                continue;
+            }
+
+            Assert.Null(entry);
+            entry = candidate;
+        }
+
+        Assert.NotNull(entry);
+        var item = new ModelSourceItem(source, entry);
+        await using var input = await item.OpenReadAsync(Token);
+        await using var companions = ClassicModelCompanions.OpenDataRoots([gameData], Bs6SceneMemory.MeshCompanionAllowance);
+        await using var cache = BethesdaModelRegistration.CreateCache();
+        var readOptions = new Dictionary<string, string>(StringComparer.Ordinal)
+        {
+            [ClassicExportLight.AppOption] = ClassicExportLight.GameValue
+        };
+        var context = new ModelReadContext(item, input, cache, ModelNativeDetail.Metadata, readOptions,
+            companions.ResolveAsync, ModelReadPurpose.Conversion);
+        var document = new Bs6SceneModelReader().Read(item, context, Token).Document;
+        using var lighting = Lighting(document);
+        Assert.Equal(1024, lighting.RootElement.GetProperty("a").GetInt32());
+        Assert.Equal(1, lighting.RootElement.GetProperty("line").GetInt32());
+        Assert.Equal(ClassicExportLight.BakedCode, document.Diagnostics[0].Code);
+        var lightText = document.Diagnostics[0].Message.Resolve(SharedStrings.Create(CultureInfo.InvariantCulture));
+        Assert.Contains("A 1024, not under water", lightText, StringComparison.Ordinal);
+        Assert.Contains("Outcome Degraded", lightText, StringComparison.Ordinal);
+
+        var writer = new ModelBlendWriter(new ExternalToolSettings(
+            Path.Combine(Path.GetTempPath(), "bmt-bs6-package-measurement-unused.json")));
+        var environment = ModelBlendWriter.PreflightPackage(new Dictionary<string, string>(StringComparer.Ordinal), Token);
+        var plan = writer.Plan(document, environment, new ModelConvertOptions(writer.Format), Token);
+        const int jsonCap = 4 * 1024 * 1024;
+        const int memberCap = 16384;
+        const int chunkCap = 16384;
+        const long totalCap = 128L * 1024 * 1024;
+        TestContext.Current.SendDiagnosticMessage(JsonSerializer.Serialize(new
+        {
+            schema = "bmt.bs6-package-measurement/1", source = archivePath, archiveSha256,
+            sourceIdentity = document.SourceIdentity,
+            entry = "L1.BS6", light = "game", a = 1024, underWater = false, layers = "default",
+            meshes = document.Meshes.Count, primitives = document.Meshes.Sum(static mesh => mesh.Primitives.Count),
+            images = document.Images.Count, fidelityRows = plan.Fidelity.Rows.Count,
+            caps = new { jsonBytes = jsonCap, physicalMembers = memberCap, persistentChunks = chunkCap, totalBytes = totalCap }
+        }));
+        var measured = await ModelBlendWriter.MeasurePackageAsync(plan, Token);
+        TestContext.Current.SendDiagnosticMessage(JsonSerializer.Serialize(measured));
+
+        Assert.True(measured.LogicalStreamCount > memberCap, "The original L1 must exercise the former member-count refusal.");
+        Assert.InRange(measured.ManifestBytes, 1L, jsonCap);
+        Assert.InRange(measured.RangeTableBytes, 1L, jsonCap);
+        Assert.NotEmpty(measured.MetadataPageBytes);
+        Assert.All(measured.MetadataPageBytes, static bytes => Assert.InRange(bytes, 1L, jsonCap));
+        Assert.InRange(measured.PhysicalMemberCount, 1, memberCap);
+        Assert.InRange(measured.PersistentChunkCount, 1L, chunkCap);
+        Assert.InRange(measured.SourceCarrierIndexBoundBytes, 1L, jsonCap);
+        Assert.InRange(measured.TotalOriginalBytes, 1L, totalCap);
+        Assert.True(measured.SourceSnapshotBytes > 0 && measured.PackedStreamBytes > 0 && measured.ImageBytes > 0,
+            "Count the original source, actual geometry streams, and original image payloads.");
     }
 
     private static string GameData()
