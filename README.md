@@ -485,6 +485,7 @@ Columns: **Records**: record views, formatting and scripts; **Dialogue**: conver
   - World (◐): 21 zones; Azra seen in the 2D map and interactive 3D viewer
   - NPC construction (◐): Actor meshes previewable; no list or thumbnails
   - Saves (✗): Saves stay on the phone; no reader
+- Note: The Ubuntu alpha archive on Bethesda `b2dde067` and Shared `654c9446` exported textured floor plans for all 21 original zones. Azra's 1141 × 1141 image matched every pixel in the earlier Windows and Ubuntu exports. A live N-Gage comparison still requires the matching device ROM and Z-drive dump.
 
 ### Fallout and Fallout 2
 
