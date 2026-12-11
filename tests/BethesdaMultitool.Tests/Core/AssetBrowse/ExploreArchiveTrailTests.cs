@@ -70,6 +70,26 @@ public sealed class ExploreArchiveTrailTests
         Assert.False(trail.NeedsSource(Folder));
     }
 
+    [Fact]
+    public void Back_RestoresTheChecksOfEachParentInOrder()
+    {
+        var trail = new ExploreArchiveTrail();
+        var inner = Path.Combine(Root, "inner.bsa");
+        AssetTreeSelection.ArchiveReturnCheck[] folderChecks =
+            [new("x.chd", AssetNodeKind.Archive, Folder, 21, null, false)];
+        AssetTreeSelection.ArchiveReturnCheck[] containerChecks =
+            [new("inner.bsa", AssetNodeKind.Archive, Container, 12, null, true)];
+        trail.Settle(ExploreOpeningRoute.Tree, true, Folder, Folder, "x.chd", Container, folderChecks);
+        trail.Settle(ExploreOpeningRoute.Tree, true, Container, Container, "inner.bsa", inner, containerChecks);
+
+        Assert.Null(trail.Settle(ExploreOpeningRoute.Back, false, inner, inner, null, Container).Left);
+        var backToContainer = trail.Settle(ExploreOpeningRoute.Back, true, inner, inner, null, Container);
+        Assert.Equal(containerChecks, backToContainer.Left!.CheckedAssets);
+        var backToFolder = trail.Settle(ExploreOpeningRoute.Back, true, Container, Container, null, Folder);
+        Assert.Equal(folderChecks, backToFolder.Left!.CheckedAssets);
+        Assert.Null(trail.Current);
+    }
+
     /// <summary>
     ///     Back is named for the folder the tree SHOWED, never for the file that opened it: a program (the tree is its
     ///     Data folder), a plugin opened with Open file (its folder), a classic game's declared archive (the install

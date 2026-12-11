@@ -171,6 +171,36 @@ internal sealed class AssetTreeSelection
             .Select(identity => prepared.ExportNodes[identity.Path]).ToArray());
     }
 
+    // Archive navigation retires the source tree. Keep value identities, never nodes or a source lease.
+    internal readonly record struct ArchiveReturnCheck(string VirtualPath, AssetNodeKind Kind, string Source,
+        long Size, DateTime? LastWriteTimeUtc, bool Recursive);
+
+    internal ArchiveReturnCheck[] CaptureArchiveReturnChecks(BrowserSnapshot currentSnapshot) =>
+        CaptureSelected(currentSnapshot).Select(node => new ArchiveReturnCheck(
+            node.VirtualPath, node.Kind, node.Source, node.Size, node.LastWriteTimeUtc,
+            _recursiveArchives.Contains(node))).ToArray();
+
+    internal void RestoreArchiveReturnChecks(BrowserSnapshot currentSnapshot,
+        IReadOnlyList<ArchiveReturnCheck> savedChecks)
+    {
+        var prepared = RequireSelection(currentSnapshot);
+        var changes = new List<AssetCheckChange<AssetNode>>(savedChecks.Count);
+        foreach (var saved in savedChecks)
+        {
+            if (!prepared.ExportNodes.TryGetValue(AssetPath.Normalize(saved.VirtualPath), out var node) ||
+                node.Kind != saved.Kind || node.Size != saved.Size || node.LastWriteTimeUtc != saved.LastWriteTimeUtc ||
+                !ExploreSourcePlan.PathComparer.Equals(node.Source, saved.Source))
+            {
+                continue;
+            }
+
+            changes.Add(new AssetCheckChange<AssetNode>(node, true));
+            if (saved.Recursive) _recursiveArchives.Add(node);
+        }
+
+        prepared.Checks.Apply(currentSnapshot, changes);
+    }
+
     /// <summary>Rejects a foreign or retired request before it can prepare or reset this opening's nodes.</summary>
     private PreparedSelection RequireSelection(BrowserSnapshot currentSnapshot)
     {

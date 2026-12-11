@@ -313,8 +313,11 @@ public sealed partial class ExploreTab : UserControl, IAsyncDisposable
         var decision = await OpenTrackedAsync(back.SourcePath, ExploreOpeningRoute.Back);
         if (decision is { Change: ExploreTrailChange.Leave, Left: { } left })
         {
-            // The folder is attached; wait for its tree before selecting the container we left.
-            try { await AssetsBrowser.RevealNodeAsync(left.SelectedVirtualPath); }
+            // The folder is attached; wait for its tree before restoring its checks and revealing the container.
+            var checkedAssets = ExploreArchiveTrail.SameFolder(left.AssetPath, _plan?.AssetPath)
+                ? left.CheckedAssets
+                : null;
+            try { await AssetsBrowser.RevealNodeAsync(left.SelectedVirtualPath, checkedAssets); }
             catch (OperationCanceledException) { /* A newer opening owns the selection. */ }
             catch (Exception failure) when (failure is not OutOfMemoryException)
             {
@@ -342,6 +345,7 @@ public sealed partial class ExploreTab : UserControl, IAsyncDisposable
         string? selectedVirtualPath = null, bool autoOpen = false, AssetArchiveOpenRequest? member = null)
     {
         var before = _plan;
+        var checkedAssets = route == ExploreOpeningRoute.Tree ? AssetsBrowser.CaptureArchiveReturnChecks() : [];
         LoadOrderDialogResult? leavingDump = null;
         if (route == ExploreOpeningRoute.Tree && before?.AssetKind == ExploreAssetSourceKind.MemoryDump)
         {
@@ -354,7 +358,7 @@ public sealed partial class ExploreTab : UserControl, IAsyncDisposable
             ? _dumpArchiveReturn : null;
         await OpenSourceAsync(path, autoOpen, member, restore);
         var decision = _archiveTrail.Settle(route, !ReferenceEquals(_plan, before), before?.SourcePath,
-            before?.AssetPath, selectedVirtualPath, _plan?.AssetPath);
+            before?.AssetPath, selectedVirtualPath, _plan?.AssetPath, checkedAssets);
         if (decision.Change == ExploreTrailChange.Enter && leavingDump is not null) _dumpArchiveReturn = leavingDump;
         if (_dumpArchiveReturn?.PrimaryFilePath is { } dump && !_archiveTrail.NeedsSource(dump)) _dumpArchiveReturn = null;
         ShowLevels();

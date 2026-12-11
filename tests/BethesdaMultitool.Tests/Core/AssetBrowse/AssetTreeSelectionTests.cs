@@ -264,6 +264,37 @@ public sealed class AssetTreeSelectionTests
         Assert.Throws<InvalidOperationException>(() => oldSelection.CaptureSelected(current));
     }
 
+    [Fact]
+    public async Task ArchiveReturn_RebindsChecksAndKeepsWholeAndRecursiveChoicesSeparate()
+    {
+        await using var browser = new BrowserSession();
+        await using var original = new SelectionSourceFixture(null,
+            (@"sub\nested.bsa", 12), (@"sub\changed.dds", 3), ("whole.zip", 9), ("unchecked.dds", 2));
+        await original.PublishAsync(browser);
+        var before = browser.Current!;
+        var originalSelection = new AssetTreeSelection(before);
+        var folder = original.Source.Session.Root.Children.Single(node => node.Kind == AssetNodeKind.Folder);
+        originalSelection.SelectFolderContents(before, folder);
+        originalSelection.SetChecked(before, originalSelection.ResolveRecordAsset(before, "whole.zip")!, true);
+        var saved = originalSelection.CaptureArchiveReturnChecks(before);
+
+        await using var reopened = new SelectionSourceFixture(null,
+            (@"sub\nested.bsa", 12), (@"sub\changed.dds", 4), (@"sub\new.txt", 1), ("whole.zip", 9),
+            ("unchecked.dds", 2));
+        await reopened.PublishAsync(browser);
+        var current = browser.Current!;
+        var selection = new AssetTreeSelection(current);
+        Assert.Empty(selection.CaptureSelected(current));
+        selection.RestoreArchiveReturnChecks(current, saved);
+
+        var nested = selection.ResolveRecordAsset(current, @"sub\nested.bsa")!;
+        var whole = selection.ResolveRecordAsset(current, "whole.zip")!;
+        Assert.Equal(new[] { nested, whole }, selection.CaptureSelected(current));
+        Assert.Same(nested, Assert.Single(selection.CaptureRecursiveArchiveNodes(current)!));
+        Assert.False(selection.ResolveRecordAsset(current, @"sub\changed.dds")!.IsChecked);
+        Assert.False(selection.ResolveRecordAsset(current, @"sub\new.txt")!.IsChecked);
+    }
+
     /// <summary>A captured export keeps the original filesystem leased across replacement and uses original bytes and paths.</summary>
     [Theory]
     [InlineData(false)]
