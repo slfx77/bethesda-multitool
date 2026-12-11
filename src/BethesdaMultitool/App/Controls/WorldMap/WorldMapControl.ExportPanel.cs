@@ -42,13 +42,13 @@ internal sealed record MapExportRequest(
 public sealed partial class WorldMapControl
 {
     /// <summary>Layers offered for export, in display order (matches the viewer's layer dropdown).</summary>
-    private static readonly WorldMapLayer[] s_exportLayers =
+    private static readonly (WorldMapLayer Layer, string Caption)[] s_exportLayers =
     [
-        WorldMapLayer.Heightmap,
-        WorldMapLayer.VertexColors,
-        WorldMapLayer.TerrainRegions,
-        WorldMapLayer.TerrainTextures,
-        WorldMapLayer.Slope
+        (WorldMapLayer.Heightmap, "WorldMapLayer_Heightmap"),
+        (WorldMapLayer.VertexColors, "WorldMapLayer_VertexColors"),
+        (WorldMapLayer.TerrainRegions, "WorldMapLayer_TerrainRegions"),
+        (WorldMapLayer.TerrainTextures, "WorldMapLayer_TerrainTextures"),
+        (WorldMapLayer.Slope, "WorldMapLayer_Slope")
     ];
 
     private bool _exportBoundsValid;
@@ -82,7 +82,7 @@ public sealed partial class WorldMapControl
     private WorldMapLayer SelectedExportLayer =>
         ExportPanel.LayerComboBox.SelectedIndex >= 0
         && ExportPanel.LayerComboBox.SelectedIndex < s_exportLayers.Length
-            ? s_exportLayers[ExportPanel.LayerComboBox.SelectedIndex]
+            ? s_exportLayers[ExportPanel.LayerComboBox.SelectedIndex].Layer
             : WorldMapLayer.Heightmap;
 
     /// <summary>Native source px/cell for a layer: 132 for the texture layer, 33 otherwise.</summary>
@@ -107,9 +107,9 @@ public sealed partial class WorldMapControl
         var p = ExportPanel;
         RuntimeLocalization.InheritContext(p, this);
 
-        foreach (var layer in s_exportLayers)
+        foreach (var entry in s_exportLayers)
         {
-            p.LayerComboBox.Items.Add(layer.DisplayName());
+            RuntimeLocalization.AddChoice(p.LayerComboBox, entry.Caption);
         }
 
         p.LayerComboBox.SelectionChanged += ExportLayer_SelectionChanged;
@@ -232,7 +232,7 @@ public sealed partial class WorldMapControl
         {
             _exportSeeded = true;
             ExportPanel.LayerComboBox.SelectedIndex =
-                Math.Max(0, Array.IndexOf(s_exportLayers, _currentLayer));
+                Math.Max(0, Array.FindIndex(s_exportLayers, entry => entry.Layer == _currentLayer));
             ExportPanel.MarkersCheckBox.IsChecked =
                 !_hiddenCategories.Contains(PlacedObjectCategory.MapMarker);
             ExportPanel.NavMeshCheckBox.IsChecked = _showNavMesh;
