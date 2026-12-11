@@ -1,3 +1,4 @@
+using BethesdaMultitool.Core.Localization;
 using BethesdaMultitool.Tests.Helpers;
 using Xunit;
 
@@ -29,9 +30,11 @@ public sealed class NpcActorTabsSourceContractTests
 
         Assert.Contains("x:Name=\"NpcActorKindTabView\"", xaml, StringComparison.Ordinal);
         Assert.Contains("x:Name=\"NpcNpcListTab\"", xaml, StringComparison.Ordinal);
-        Assert.Contains("Header=\"NPCs\"", xaml, StringComparison.Ordinal);
+        Assert.Contains("live:RuntimeLocalization.Uid=\"SingleFileTab_NpcNpcListTab\"", xaml, StringComparison.Ordinal);
+        Assert.Equal("NPCs", EnglishResources.All["SingleFileTab_NpcNpcListTab.Header"]);
         Assert.Contains("x:Name=\"NpcCreatureListTab\"", xaml, StringComparison.Ordinal);
-        Assert.Contains("Header=\"Creatures\"", xaml, StringComparison.Ordinal);
+        Assert.Contains("live:RuntimeLocalization.Uid=\"SingleFileTab_NpcCreatureListTab\"", xaml, StringComparison.Ordinal);
+        Assert.Equal("Creatures", EnglishResources.All["SingleFileTab_NpcCreatureListTab.Header"]);
         Assert.Contains("SelectionChanged=\"NpcActorKindTabView_SelectionChanged\"", xaml,
             StringComparison.Ordinal);
         Assert.Contains("_npcBrowser.SetActorKind(", host, StringComparison.Ordinal);

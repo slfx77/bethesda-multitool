@@ -1,4 +1,5 @@
 using System.Xml.Linq;
+using BethesdaMultitool.Core.Localization;
 using BethesdaMultitool.Tests.Helpers;
 using Xunit;
 
@@ -15,6 +16,7 @@ namespace BethesdaMultitool.Tests.App;
 public sealed class WorldMapZoomButtonsSourceContractTests
 {
     private static readonly XNamespace XamlNs = "http://schemas.microsoft.com/winfx/2006/xaml";
+    private static readonly XNamespace LocalizationNs = "using:BethesdaMultitool.Localization";
 
     /// <summary>x:Name, AutomationId, accessible name and tooltip, Click handler.</summary>
     public static TheoryData<string, string, string, string> Buttons => new()
@@ -39,8 +41,10 @@ public sealed class WorldMapZoomButtonsSourceContractTests
             (string?)element.Attribute("Click") == "ZoomFit_Click");
 
         Assert.Equal(automationId, (string?)button.Attribute("AutomationProperties.AutomationId"));
-        Assert.Equal(label, (string?)button.Attribute("AutomationProperties.Name"));
-        Assert.Equal(label, (string?)button.Attribute("ToolTipService.ToolTip"));
+        var uid = (string?)button.Attribute(LocalizationNs + "RuntimeLocalization.Uid");
+        Assert.Equal("WorldMapControl_" + name, uid);
+        Assert.Equal(label, EnglishResources.All[uid + ".AutomationProperties.Name"]);
+        Assert.Equal(label, EnglishResources.All[uid + ".ToolTipService.ToolTip"]);
         Assert.Equal(click, (string?)button.Attribute("Click"));
         Assert.Same(fit.Parent, button.Parent);
     }

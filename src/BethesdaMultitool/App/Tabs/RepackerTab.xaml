@@ -34,7 +34,7 @@
       <ScrollViewer VerticalScrollBarVisibility="Auto">
         <StackPanel Spacing="16">
           <StackPanel Spacing="4">
-            <TextBlock Text="Configuration" FontWeight="SemiBold" FontSize="13"
+            <TextBlock live:RuntimeLocalization.Uid="RepackerTab_Configuration" FontWeight="SemiBold" FontSize="13"
                        Foreground="{ThemeResource TextFillColorSecondaryBrush}" />
             <CheckBox
               x:Name="UpdateUserIniCheckbox"
@@ -43,19 +43,18 @@
           </StackPanel>
           <StackPanel Spacing="4">
             <TextBlock x:Name="PcMenuDonorLabel"
-                       Text="PC menu donor (Data folder)"
+                       live:RuntimeLocalization.Uid="RepackerTab_PcMenuDonorLabel"
                        FontWeight="SemiBold" FontSize="13"
                        Foreground="{ThemeResource TextFillColorSecondaryBrush}" />
             <TextBlock
-              Text="Choose a PC Data folder or Fallout - Misc.bsa to supply missing menus and replace HUD, Stats, Inventory, Container, Barter and Recipe."
+              live:RuntimeLocalization.Uid="RepackerTab_ChooseAPCDataFolder"
               TextWrapping="Wrap" FontSize="12"
               Foreground="{ThemeResource TextFillColorTertiaryBrush}" />
             <TextBox x:Name="PcMenuDonorTextBox"
-                     PlaceholderText="…\Fallout New Vegas\Data"
+                     live:RuntimeLocalization.Uid="RepackerTab_PcMenuDonorTextBox"
                      AutomationProperties.LabeledBy="{Binding ElementName=PcMenuDonorLabel}" />
             <Button x:Name="PcMenuDonorBrowseButton"
-                    Content="Browse…"
-                    AutomationProperties.Name="Browse for PC menu donor Data folder"
+                    live:RuntimeLocalization.Uid="RepackerTab_PcMenuDonorBrowseButton"
                     Click="SelectPcMenuDonorButton_Click" />
           </StackPanel>
         </StackPanel>
@@ -114,7 +113,7 @@
                       Foreground="Green"
                       VerticalAlignment="Center" />
             <TextBlock x:Name="ValidationText"
-                       Text="Valid Xbox 360 installation"
+                       live:RuntimeLocalization.Uid="RepackerTab_ValidationText"
                        Foreground="Green" />
           </StackPanel>
           <StackPanel Grid.Column="1"
@@ -133,7 +132,7 @@
             <TextBlock live:RuntimeLocalization.Uid="Label_FFmpeg"
                        FontWeight="SemiBold" />
             <TextBlock x:Name="FfmpegStatusText"
-                       Text="Available"
+                       live:RuntimeLocalization.Uid="RepackerTab_FfmpegStatusText"
                        Foreground="Green" />
           </StackPanel>
         </Grid>
@@ -186,7 +185,7 @@
             <ListView
               x:Name="CategoriesListView"
               Grid.Row="1"
-              AutomationProperties.Name="Repack categories"
+              live:RuntimeLocalization.Uid="RepackerTab_CategoriesListView"
               Style="{StaticResource FileListViewStyle}">
               <ListView.ItemTemplate>
                 <DataTemplate x:DataType="local:RepackCategory">
@@ -319,17 +318,17 @@
           <TextBlock x:Name="StatusText"
                      Grid.Column="0"
                      VerticalAlignment="Center"
-                     Text="Ready to convert" />
+                     live:RuntimeLocalization.Uid="RepackerTab_StatusText" />
           <TextBlock x:Name="SelectedCountText"
                      Grid.Column="1"
                      VerticalAlignment="Center"
                      Margin="16,0"
-                     Text="5 categories selected" />
+                     live:RuntimeLocalization.Uid="RepackerTab_SelectedCountText" />
           <TextBlock x:Name="SelectedFilesText"
                      Grid.Column="2"
                      VerticalAlignment="Center"
                      Margin="16,0"
-                     Text="0 files" />
+                     live:RuntimeLocalization.Uid="RepackerTab_SelectedFilesText" />
         </Grid>
       </Border>
 
@@ -394,10 +393,9 @@
                  Style="{StaticResource IoTextBoxStyle}"
                  AutomationProperties.LabeledBy="{Binding ElementName=OutputPathLabel}"
                  TextChanged="OutputPathTextBox_TextChanged" />
-        <Button live:RuntimeLocalization.Uid="Button_Browse"
+        <Button live:RuntimeLocalization.Uid="RepackerTab_BrowseForOutputFolder"
                 Grid.Row="0"
                 Grid.Column="2"
-                AutomationProperties.Name="Browse for output folder"
                 Click="SelectOutputButton_Click" />
         <Button
           x:Name="CancelButton"

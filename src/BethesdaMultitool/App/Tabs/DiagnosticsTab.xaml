@@ -48,7 +48,6 @@
           Unchecked="PauseRefresh_Changed" />
         <Button
           live:RuntimeLocalization.Uid="Button_DiagCopy"
-          AutomationProperties.Name="Copy diagnostics snapshot to clipboard"
           Click="CopySnapshot_Click" />
         <Button
           x:Name="CopyLogPathButton"
@@ -128,7 +127,7 @@
         <ListView
           x:Name="ResourceListView"
           Grid.Row="1"
-          AutomationProperties.Name="Registered resources and caches"
+          live:RuntimeLocalization.Uid="DiagnosticsTab_ResourceListView"
           IsItemClickEnabled="False"
           SelectionMode="None">
           <ListView.GroupStyle>

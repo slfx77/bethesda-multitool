@@ -34,7 +34,7 @@
       <ScrollViewer VerticalScrollBarVisibility="Auto">
         <StackPanel Spacing="16">
           <StackPanel Spacing="4">
-            <TextBlock Text="Output" FontWeight="SemiBold" FontSize="13"
+            <TextBlock live:RuntimeLocalization.Uid="DdxConverterTab_Output" FontWeight="SemiBold" FontSize="13"
                        Foreground="{ThemeResource TextFillColorSecondaryBrush}" />
             <CheckBox
               x:Name="PreserveStructureCheckBox"
@@ -122,7 +122,7 @@
             <Button
               Grid.Column="1"
               Style="{StaticResource SortableColumnHeaderButtonStyle}"
-              AutomationProperties.Name="Sort by file path"
+              live:RuntimeLocalization.Uid="DdxConverterTab_SortByFilePath"
               Click="SortByFilePath_Click">
               <StackPanel Orientation="Horizontal"
                           Spacing="4">
@@ -135,7 +135,7 @@
             <Button
               Grid.Column="2"
               Style="{StaticResource SortableColumnHeaderButtonStyle}"
-              AutomationProperties.Name="Sort by size"
+              live:RuntimeLocalization.Uid="DdxConverterTab_SortBySize"
               Click="SortBySize_Click">
               <StackPanel Orientation="Horizontal"
                           Spacing="4">
@@ -148,7 +148,7 @@
             <Button
               Grid.Column="3"
               Style="{StaticResource SortableColumnHeaderButtonStyle}"
-              AutomationProperties.Name="Sort by format"
+              live:RuntimeLocalization.Uid="DdxConverterTab_SortByFormat"
               Click="SortByFormat_Click">
               <StackPanel Orientation="Horizontal"
                           Spacing="4">
@@ -161,7 +161,7 @@
             <Button
               Grid.Column="4"
               Style="{StaticResource SortableColumnHeaderButtonStyle}"
-              AutomationProperties.Name="Sort by status"
+              live:RuntimeLocalization.Uid="DdxConverterTab_SortByStatus"
               Click="SortByStatus_Click">
               <StackPanel Orientation="Horizontal"
                           Spacing="4">
@@ -177,7 +177,7 @@
           <ListView
             x:Name="DdxFilesListView"
             Grid.Row="1"
-            AutomationProperties.Name="DDX files to convert"
+            live:RuntimeLocalization.Uid="DdxConverterTab_DdxFilesListView"
             Style="{StaticResource FileListViewStyle}">
             <ListView.ItemTemplate>
               <DataTemplate x:DataType="local:DdxFileEntry">
@@ -270,10 +270,9 @@
           AutomationProperties.LabeledBy="{Binding ElementName=DdxOutputDirectoryLabel}"
           TextChanged="OutputDirectoryTextBox_TextChanged" />
         <Button
-          live:RuntimeLocalization.Uid="Button_Browse"
+          live:RuntimeLocalization.Uid="DdxConverterTab_BrowseForOutputDirectory"
           Grid.Row="0"
           Grid.Column="2"
-          AutomationProperties.Name="Browse for output directory"
           Click="BrowseOutputButton_Click" />
         <Button
           x:Name="CancelButton"

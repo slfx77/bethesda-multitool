@@ -36,7 +36,7 @@
 
           <!--  File Type Filters  -->
           <StackPanel Spacing="4">
-            <TextBlock Text="File Types" FontWeight="SemiBold" FontSize="13"
+            <TextBlock live:RuntimeLocalization.Uid="BatchModeTab_FileTypes" FontWeight="SemiBold" FontSize="13"
                        Foreground="{ThemeResource TextFillColorSecondaryBrush}" />
             <ctk:WrapPanel
               x:Name="FileTypeCheckboxPanel"
@@ -48,7 +48,7 @@
 
           <!--  Conversion Options  -->
           <StackPanel Spacing="4">
-            <TextBlock Text="Conversion" FontWeight="SemiBold" FontSize="13"
+            <TextBlock live:RuntimeLocalization.Uid="BatchModeTab_Conversion" FontWeight="SemiBold" FontSize="13"
                        Foreground="{ThemeResource TextFillColorSecondaryBrush}" />
             <CheckBox
               x:Name="BatchConvertDdxCheckBox"
@@ -63,7 +63,7 @@
 
           <!--  Processing Options  -->
           <StackPanel Spacing="4">
-            <TextBlock Text="Processing" FontWeight="SemiBold" FontSize="13"
+            <TextBlock live:RuntimeLocalization.Uid="BatchModeTab_Processing" FontWeight="SemiBold" FontSize="13"
                        Foreground="{ThemeResource TextFillColorSecondaryBrush}" />
             <StackPanel Orientation="Horizontal" Spacing="8">
               <TextBlock
@@ -96,8 +96,7 @@
               IsChecked="True" />
             <CheckBox
               x:Name="BatchCrossDumpCompareCheckBox"
-              Content="Cross-dump comparison"
-              ToolTipService.ToolTip="After batch processing, generate comparison CSVs showing field changes across all dumps"
+              live:RuntimeLocalization.Uid="BatchModeTab_BatchCrossDumpCompareCheckBox"
               MinWidth="0"
               IsChecked="False" />
           </StackPanel>
@@ -144,7 +143,7 @@
             Foreground="{ThemeResource TextFillColorSecondaryBrush}" />
           <Button
             x:Name="LoadOrderButton"
-            Content="Load Order..."
+            live:RuntimeLocalization.Uid="BatchModeTab_LoadOrderButton"
             Click="LoadOrderButton_Click"
             VerticalAlignment="Center"
             FontSize="12"
@@ -191,7 +190,7 @@
             <Button
               Grid.Column="1"
               Style="{StaticResource SortableColumnHeaderButtonStyle}"
-              AutomationProperties.Name="Sort by filename"
+              live:RuntimeLocalization.Uid="BatchModeTab_SortByFilename"
               Click="SortByFilename_Click">
               <StackPanel Orientation="Horizontal"
                           Spacing="4">
@@ -204,7 +203,7 @@
             <Button
               Grid.Column="2"
               Style="{StaticResource SortableColumnHeaderButtonStyle}"
-              AutomationProperties.Name="Sort by size"
+              live:RuntimeLocalization.Uid="BatchModeTab_SortBySize"
               Click="SortBySize_Click">
               <StackPanel Orientation="Horizontal"
                           Spacing="4">
@@ -217,7 +216,7 @@
             <Button
               Grid.Column="3"
               Style="{StaticResource SortableColumnHeaderButtonStyle}"
-              AutomationProperties.Name="Sort by status"
+              live:RuntimeLocalization.Uid="BatchModeTab_SortByStatus"
               Click="SortByStatus_Click">
               <StackPanel Orientation="Horizontal"
                           Spacing="4">
@@ -232,7 +231,7 @@
           <ListView
             x:Name="DumpFilesListView"
             Grid.Row="1"
-            AutomationProperties.Name="Memory dumps to carve"
+            live:RuntimeLocalization.Uid="BatchModeTab_DumpFilesListView"
             Style="{StaticResource FileListViewStyle}">
             <ListView.ItemTemplate>
               <DataTemplate x:DataType="local:DumpFileEntry">

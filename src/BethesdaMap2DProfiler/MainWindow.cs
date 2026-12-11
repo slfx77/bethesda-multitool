@@ -4,11 +4,13 @@ using Windows.UI;
 using BethesdaMultitool;
 using BethesdaMultitool.Core;
 using BethesdaMultitool.Core.Diagnostics;
+using BethesdaMultitool.Localization;
 using Microsoft.UI.Dispatching;
 using Microsoft.UI.Windowing;
 using Microsoft.UI.Xaml;
 using Microsoft.UI.Xaml.Controls;
 using Microsoft.UI.Xaml.Media;
+using Slfx77.Multitool.WinUI.Localization;
 
 namespace BethesdaMap2DProfiler;
 
@@ -17,6 +19,7 @@ internal sealed class MainWindow : Window, IDisposable
     private static readonly Logger Log = Logger.Instance;
 
     private readonly Map2DProfilerOptions _options;
+    private readonly LocalizationController _localization = RuntimeLocalization.CreateProfilerOwner();
     private readonly ProgressBar _progressBar;
     private readonly TextBlock _statusText;
     private readonly WorldMapControl _worldMap;
@@ -31,7 +34,7 @@ internal sealed class MainWindow : Window, IDisposable
         _options = options;
         Title = "Fallout Map 2D Profiler";
 
-        _worldMap = new WorldMapControl();
+        _worldMap = RuntimeLocalization.CreateProfilerControl(_localization, static () => new WorldMapControl());
         _worldMap.Loaded += OnWorldMapLoaded;
 
         // FALLOUT_PROFILER_WITH_3D=1 replicates SingleFileTab's 2D+3D coupling: both controls share
@@ -41,7 +44,7 @@ internal sealed class MainWindow : Window, IDisposable
         // a true full-path perf test. Gated so the existing 2D-only scenarios are unaffected by default.
         if (EnvironmentVariables.IsEnabled(EnvironmentVariables.Profiler.With3D) || _options.RenderedModels)
         {
-            _worldView3D = new WorldView3DControl();
+            _worldView3D = RuntimeLocalization.CreateProfilerControl(_localization, static () => new WorldView3DControl());
         }
 
         _statusText = new TextBlock
@@ -81,6 +84,7 @@ internal sealed class MainWindow : Window, IDisposable
         _timedExitTimer = null;
         _worldView3D?.Dispose();
         _worldMap.Dispose();
+        _localization.Dispose();
         GC.SuppressFinalize(this);
     }
 

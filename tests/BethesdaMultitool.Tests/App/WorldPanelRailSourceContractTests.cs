@@ -1,3 +1,4 @@
+using BethesdaMultitool.Core.Localization;
 using System.Xml.Linq;
 using BethesdaMultitool.Tests.Helpers;
 using Xunit;
@@ -146,8 +147,10 @@ public sealed class WorldPanelRailSourceContractTests
         // controller over it and the rail, and retires the controller with the document.
         var arrow = SourceContract.Extract(SourceContract.ReadAppSource("SingleFileTab.xaml"),
             "<Button x:Name=\"CollapseWorldPanelButton\"", "</Button>");
-        Assert.Contains("AutomationProperties.Name=\"Collapse world settings panel\"", arrow, StringComparison.Ordinal);
-        Assert.Contains("ToolTipService.ToolTip=", arrow, StringComparison.Ordinal);
+        Assert.Equal("Collapse world settings panel", EnglishResources.All["SingleFileTab_CollapseWorldPanelButton.AutomationProperties.Name"]);
+        Assert.Contains("live:RuntimeLocalization.Uid=\"SingleFileTab_CollapseWorldPanelButton\"", arrow, StringComparison.Ordinal);
+        Assert.Equal("Collapse the world settings panel",
+            EnglishResources.All["SingleFileTab_CollapseWorldPanelButton.ToolTipService.ToolTip"]);
         var code = SourceContract.ReadAppSource("SingleFileTab.xaml.cs");
         SourceContract.AssertOrderIgnoringWhitespace(code,
             "_worldPanelRail = new WorldPanelRailController(WorldPanelRail, WorldRightPanelColumn, WorldRightSplitter,",

@@ -4,7 +4,8 @@
   x:Class="BethesdaMultitool.WorldView3DSettingsPanel"
   xmlns="http://schemas.microsoft.com/winfx/2006/xaml/presentation"
   xmlns:x="http://schemas.microsoft.com/winfx/2006/xaml"
-  xmlns:local="using:BethesdaMultitool">
+  xmlns:local="using:BethesdaMultitool"
+  xmlns:live="using:BethesdaMultitool.Localization">
 
   <UserControl.Resources>
     <local:HeatmapRangeTooltipConverter x:Key="HeatmapRangeTooltip" />
@@ -23,7 +24,7 @@
       <Expander.Header>
         <StackPanel Orientation="Horizontal" Spacing="8">
           <FontIcon Glyph="&#xE706;" FontSize="14" />
-          <TextBlock Text="Lighting" FontWeight="SemiBold"
+          <TextBlock live:RuntimeLocalization.Uid="WorldView3DSettingsPanel_Lighting" FontWeight="SemiBold"
                      AutomationProperties.HeadingLevel="Level2" />
         </StackPanel>
       </Expander.Header>
@@ -37,12 +38,10 @@
         <StackPanel x:Name="TonemapSection" x:FieldModifier="internal" Spacing="10">
           <Border Height="1" Margin="0,2,0,2"
                   Background="{ThemeResource DividerStrokeColorDefaultBrush}" />
-          <TextBlock Text="Post-processing" FontWeight="SemiBold"
+          <TextBlock live:RuntimeLocalization.Uid="WorldView3DSettingsPanel_PostProcessing" FontWeight="SemiBold"
                      AutomationProperties.HeadingLevel="Level2" />
           <ComboBox x:Name="ImagespaceComboBox" x:FieldModifier="internal"
-                    Header="Imagespace" HorizontalAlignment="Stretch"
-                    AutomationProperties.Name="Imagespace"
-                    ToolTipService.ToolTip="Automatic: cell/world color grade. None: neutral. Or select a specific imagespace." />
+                    live:RuntimeLocalization.Uid="WorldView3DSettingsPanel_ImagespaceComboBox" HorizontalAlignment="Stretch" />
         </StackPanel>
       </StackPanel>
     </Expander>
@@ -59,7 +58,7 @@
       <Expander.Header>
         <StackPanel Orientation="Horizontal" Spacing="8">
           <FontIcon Glyph="&#xE7F4;" FontSize="14" />
-          <TextBlock Text="Video" FontWeight="SemiBold"
+          <TextBlock live:RuntimeLocalization.Uid="WorldView3DSettingsPanel_Video" FontWeight="SemiBold"
                      AutomationProperties.HeadingLevel="Level2" />
         </StackPanel>
       </Expander.Header>
@@ -70,40 +69,24 @@
              control: x:Name'd children inside its ItemsRepeater break the generated XAML
              connection table at runtime (InvalidCastException in Connect). -->
         <StackPanel x:Name="TonemapModePanel" x:FieldModifier="internal" Spacing="2">
-          <TextBlock Text="Screen effects" />
-          <RadioButton x:Name="TonemapNoneRadio" x:FieldModifier="internal" Content="None"
-                       GroupName="ScreenEffects"
-                       AutomationProperties.Name="Screen effects: none"
-                       ToolTipService.ToolTip="SDR without bloom." />
-          <RadioButton x:Name="TonemapBloomRadio" x:FieldModifier="internal" Content="Bloom"
-                       GroupName="ScreenEffects"
-                       AutomationProperties.Name="Screen effects: bloom"
-                       ToolTipService.ToolTip="SDR with bright-pass bloom at neutral exposure." />
-          <RadioButton x:Name="TonemapHdrRadio" x:FieldModifier="internal" Content="HDR"
-                       GroupName="ScreenEffects" IsChecked="True"
-                       AutomationProperties.Name="Screen effects: HDR"
-                       ToolTipService.ToolTip="HDR with eye adaptation, weather exposure and bloom." />
+          <TextBlock live:RuntimeLocalization.Uid="WorldView3DSettingsPanel_ScreenEffects" />
+          <RadioButton x:Name="TonemapNoneRadio" x:FieldModifier="internal" live:RuntimeLocalization.Uid="WorldView3DSettingsPanel_TonemapNoneRadio"
+                       GroupName="ScreenEffects" />
+          <RadioButton x:Name="TonemapBloomRadio" x:FieldModifier="internal" live:RuntimeLocalization.Uid="WorldView3DSettingsPanel_TonemapBloomRadio"
+                       GroupName="ScreenEffects" />
+          <RadioButton x:Name="TonemapHdrRadio" x:FieldModifier="internal" live:RuntimeLocalization.Uid="WorldView3DSettingsPanel_TonemapHdrRadio"
+                       GroupName="ScreenEffects" IsChecked="True" />
         </StackPanel>
         <ToggleSwitch x:Name="WaterReflectionsToggle" x:FieldModifier="internal" IsOn="True"
-                      Header="Water reflections" OnContent="On" OffContent="Off"
-                      AutomationProperties.Name="Water reflections"
-                      ToolTipService.ToolTip="Reflect terrain, objects, trees and sky in water." />
+                      live:RuntimeLocalization.Uid="WorldView3DSettingsPanel_WaterReflectionsToggle" />
         <ToggleSwitch x:Name="WaterRipplesToggle" x:FieldModifier="internal" IsOn="True"
-                      Header="Water ripples" OnContent="On" OffContent="Off"
-                      AutomationProperties.Name="Water ripples"
-                      ToolTipService.ToolTip="Animate surface ripples. Turning off keeps scrolling detail and reflections." />
+                      live:RuntimeLocalization.Uid="WorldView3DSettingsPanel_WaterRipplesToggle" />
         <ToggleSwitch x:Name="WindowReflectionsToggle" x:FieldModifier="internal" IsOn="True"
-                      Header="Window reflections" OnContent="On" OffContent="Off"
-                      AutomationProperties.Name="Window reflections"
-                      ToolTipService.ToolTip="Environment-map reflections on window/glass materials (bDynamicWindowReflections)" />
+                      live:RuntimeLocalization.Uid="WorldView3DSettingsPanel_WindowReflectionsToggle" />
         <ToggleSwitch x:Name="GrassShadowsToggle" x:FieldModifier="internal" IsOn="True"
-                      Header="Shadows on grass" OnContent="On" OffContent="Off"
-                      AutomationProperties.Name="Shadows on grass"
-                      ToolTipService.ToolTip="Grass receives sun shadows; it does not cast them." />
+                      live:RuntimeLocalization.Uid="WorldView3DSettingsPanel_GrassShadowsToggle" />
         <ToggleSwitch x:Name="CanopyShadowsToggle" x:FieldModifier="internal" IsOn="True"
-                      Header="Tree canopy shadows" OnContent="On" OffContent="Off"
-                      AutomationProperties.Name="Tree canopy shadows"
-                      ToolTipService.ToolTip="Trees cast shadows." />
+                      live:RuntimeLocalization.Uid="WorldView3DSettingsPanel_CanopyShadowsToggle" />
       </StackPanel>
     </Expander>
 
@@ -113,32 +96,23 @@
       <Expander.Header>
         <StackPanel Orientation="Horizontal" Spacing="8">
           <FontIcon Glyph="&#xE81E;" FontSize="14" />
-          <TextBlock Text="Overlays" FontWeight="SemiBold"
+          <TextBlock live:RuntimeLocalization.Uid="WorldView3DSettingsPanel_Overlays" FontWeight="SemiBold"
                      AutomationProperties.HeadingLevel="Level2" />
         </StackPanel>
       </Expander.Header>
       <StackPanel Spacing="8">
-        <CheckBox x:Name="CellsCheckBox" x:FieldModifier="internal" IsChecked="False" Content="Cell grid"
-                  AutomationProperties.Name="Cell grid"
-                  ToolTipService.ToolTip="Show the cell grid overlay (press 1)" />
-        <CheckBox x:Name="NavMeshCheckBox" x:FieldModifier="internal" IsChecked="False" Content="Nav mesh"
-                  AutomationProperties.Name="Nav mesh"
-                  ToolTipService.ToolTip="Show the navmesh overlay (press 6)" />
-        <CheckBox x:Name="CollisionCheckBox" x:FieldModifier="internal" IsChecked="False" Content="Collision mesh"
-                  AutomationProperties.Name="Collision mesh"
-                  ToolTipService.ToolTip="Show collision meshes as green wireframes." />
-        <CheckBox x:Name="FormIdHeatmapCheckBox" x:FieldModifier="internal" IsChecked="False" Content="FormID heatmap"
-                  AutomationProperties.Name="FormID heatmap"
-                  ToolTipService.ToolTip="Color objects by FormID, from low to high." />
+        <CheckBox x:Name="CellsCheckBox" x:FieldModifier="internal" IsChecked="False" live:RuntimeLocalization.Uid="WorldView3DSettingsPanel_CellsCheckBox" />
+        <CheckBox x:Name="NavMeshCheckBox" x:FieldModifier="internal" IsChecked="False" live:RuntimeLocalization.Uid="WorldView3DSettingsPanel_NavMeshCheckBox" />
+        <CheckBox x:Name="CollisionCheckBox" x:FieldModifier="internal" IsChecked="False" live:RuntimeLocalization.Uid="WorldView3DSettingsPanel_CollisionCheckBox" />
+        <CheckBox x:Name="FormIdHeatmapCheckBox" x:FieldModifier="internal" IsChecked="False" live:RuntimeLocalization.Uid="WorldView3DSettingsPanel_FormIdHeatmapCheckBox" />
         <!-- Range slider bounds/default must match FormIdHeatmapRangeScale (log₂ cells; the top
              ~0.32 band = Unlimited). SetFormIdHeatmap gates IsEnabled on the checkbox above. -->
         <StackPanel Orientation="Horizontal" Spacing="8">
-          <TextBlock x:Name="HeatmapRangeLabel" x:FieldModifier="internal" Text="Range" VerticalAlignment="Center" />
+          <TextBlock x:Name="HeatmapRangeLabel" x:FieldModifier="internal" live:RuntimeLocalization.Uid="WorldView3DSettingsPanel_HeatmapRangeLabel" VerticalAlignment="Center" />
           <Slider x:Name="HeatmapRangeSlider" x:FieldModifier="internal" Width="130" VerticalAlignment="Center"
                   Minimum="1" Maximum="7.32" Value="7.32" StepFrequency="0.01" IsEnabled="False"
                   ThumbToolTipValueConverter="{StaticResource HeatmapRangeTooltip}"
-                  AutomationProperties.Name="FormID heatmap range"
-                  ToolTipService.ToolTip="Cell range around the camera. Maximum: unlimited." />
+                  live:RuntimeLocalization.Uid="WorldView3DSettingsPanel_HeatmapRangeSlider" />
           <TextBlock x:Name="HeatmapRangeValueLabel" x:FieldModifier="internal" Text="∞" VerticalAlignment="Center" />
         </StackPanel>
         <!-- Heatmap key: the gradient bar is filled in code-behind by sampling FormIdHeatmapPalette
@@ -150,12 +124,10 @@
           <Rectangle x:Name="HeatmapKeyGradientBar" x:FieldModifier="internal" Height="10"
                      RadiusX="2" RadiusY="2" HorizontalAlignment="Stretch" />
           <Grid>
-            <TextBlock x:Name="HeatmapKeyMinLabel" x:FieldModifier="internal" Text="lowest –"
-                       FontSize="11" HorizontalAlignment="Left"
-                       ToolTipService.ToolTip="Lowest FormID in range." />
-            <TextBlock x:Name="HeatmapKeyMaxLabel" x:FieldModifier="internal" Text="– highest"
-                       FontSize="11" HorizontalAlignment="Right"
-                       ToolTipService.ToolTip="Highest FormID in range." />
+            <TextBlock x:Name="HeatmapKeyMinLabel" x:FieldModifier="internal" live:RuntimeLocalization.Uid="WorldView3DSettingsPanel_HeatmapKeyMinLabel"
+                       FontSize="11" HorizontalAlignment="Left" />
+            <TextBlock x:Name="HeatmapKeyMaxLabel" x:FieldModifier="internal" live:RuntimeLocalization.Uid="WorldView3DSettingsPanel_HeatmapKeyMaxLabel"
+                       FontSize="11" HorizontalAlignment="Right" />
           </Grid>
         </StackPanel>
       </StackPanel>
@@ -167,83 +139,53 @@
       <Expander.Header>
         <StackPanel Orientation="Horizontal" Spacing="8">
           <FontIcon Glyph="&#xE890;" FontSize="14" />
-          <TextBlock Text="Visibility" FontWeight="SemiBold"
+          <TextBlock live:RuntimeLocalization.Uid="WorldView3DSettingsPanel_Visibility" FontWeight="SemiBold"
                      AutomationProperties.HeadingLevel="Level2" />
         </StackPanel>
       </Expander.Header>
       <StackPanel Spacing="8">
-        <TextBlock Text="Terrain" FontWeight="SemiBold"
+        <TextBlock live:RuntimeLocalization.Uid="WorldView3DSettingsPanel_Terrain" FontWeight="SemiBold"
                    AutomationProperties.HeadingLevel="Level3" />
-        <CheckBox x:Name="TerrainToggle" x:FieldModifier="internal" IsChecked="True" Content="Terrain"
-                  AutomationProperties.Name="Terrain"
-                  ToolTipService.ToolTip="Show terrain (press 2)" />
+        <CheckBox x:Name="TerrainToggle" x:FieldModifier="internal" IsChecked="True" live:RuntimeLocalization.Uid="WorldView3DSettingsPanel_TerrainToggle" />
         <StackPanel x:Name="TerrainDependentControls" Spacing="8">
           <CheckBox x:Name="TerrainTexturesToggle" x:FieldModifier="internal" IsChecked="True"
-                    Content="Terrain textures"
-                    AutomationProperties.Name="Terrain textures"
-                    ToolTipService.ToolTip="Show terrain diffuse textures (off = flat shaded)" />
-          <CheckBox x:Name="VertexColorsToggle" x:FieldModifier="internal" IsChecked="True" Content="Vertex colors"
-                    AutomationProperties.Name="Vertex colors"
-                    ToolTipService.ToolTip="Apply per-vertex terrain color tint (press 4)" />
+                    live:RuntimeLocalization.Uid="WorldView3DSettingsPanel_TerrainTexturesToggle" />
+          <CheckBox x:Name="VertexColorsToggle" x:FieldModifier="internal" IsChecked="True" live:RuntimeLocalization.Uid="WorldView3DSettingsPanel_VertexColorsToggle" />
         </StackPanel>
         <!--  Memory dumps only (visibility gated from LoadData). Data-source switch, not a render
               flag: it rebuilds the world data, so it deliberately sits OUTSIDE
               TerrainDependentControls — it also changes the 2D map, terrain display on or off.  -->
         <CheckBox x:Name="MasterTerrainCheckBox" x:FieldModifier="internal" IsChecked="False"
-                  Content="Fill missing terrain from Load Order" Visibility="Collapsed"
-                  AutomationProperties.Name="Fill missing terrain from Load Order"
-                  ToolTipService.ToolTip="Fill terrain the dump lost from the Load Order's master ESMs (preview placements the way the converted plugin shows them in-game); off = only the terrain the dump itself preserved" />
-        <CheckBox x:Name="WaterCheckBox" x:FieldModifier="internal" IsChecked="True" Content="Water"
-                  AutomationProperties.Name="Water"
-                  ToolTipService.ToolTip="Show water surfaces (press 3)" />
+                  live:RuntimeLocalization.Uid="WorldView3DSettingsPanel_MasterTerrainCheckBox" Visibility="Collapsed" />
+        <CheckBox x:Name="WaterCheckBox" x:FieldModifier="internal" IsChecked="True" live:RuntimeLocalization.Uid="WorldView3DSettingsPanel_WaterCheckBox" />
 
         <Border Height="1" Margin="0,2" Background="{ThemeResource DividerStrokeColorDefaultBrush}" />
-        <CheckBox x:Name="RefsToggle" x:FieldModifier="internal" IsChecked="True" Content="Meshes"
-                  AutomationProperties.Name="Placed objects"
-                  ToolTipService.ToolTip="Show placed-object meshes (press 5)" />
+        <CheckBox x:Name="RefsToggle" x:FieldModifier="internal" IsChecked="True" live:RuntimeLocalization.Uid="WorldView3DSettingsPanel_RefsToggle" />
 
         <StackPanel x:Name="MeshDependentControls" Spacing="8">
-          <TextBlock Text="Plants" FontWeight="SemiBold"
+          <TextBlock live:RuntimeLocalization.Uid="WorldView3DSettingsPanel_Plants" FontWeight="SemiBold"
                      AutomationProperties.HeadingLevel="Level3" />
-          <CheckBox x:Name="GrassCheckBox" x:FieldModifier="internal" IsChecked="True" Content="Grass"
-                    AutomationProperties.Name="Grass"
-                    ToolTipService.ToolTip="Show engine-scattered LAND/GRAS vegetation" />
-          <CheckBox x:Name="TreesCheckBox" x:FieldModifier="internal" IsChecked="True" Content="Trees"
-                    AutomationProperties.Name="Trees"
-                    ToolTipService.ToolTip="Show trees (SpeedTree .spt and NIF trees; hiding before load also skips decoding them)" />
+          <CheckBox x:Name="GrassCheckBox" x:FieldModifier="internal" IsChecked="True" live:RuntimeLocalization.Uid="WorldView3DSettingsPanel_GrassCheckBox" />
+          <CheckBox x:Name="TreesCheckBox" x:FieldModifier="internal" IsChecked="True" live:RuntimeLocalization.Uid="WorldView3DSettingsPanel_TreesCheckBox" />
 
-          <TextBlock Text="Effects" FontWeight="SemiBold"
+          <TextBlock live:RuntimeLocalization.Uid="WorldView3DSettingsPanel_Effects" FontWeight="SemiBold"
                      AutomationProperties.HeadingLevel="Level3" />
-          <CheckBox x:Name="EffectsCheckBox" x:FieldModifier="internal" IsChecked="True" Content="Effect meshes"
-                    AutomationProperties.Name="Effect meshes"
-                    ToolTipService.ToolTip="Show placed effect meshes (Effects\ folder: mist, dust, glows, ambient FX)" />
-          <CheckBox x:Name="SkyMeshesCheckBox" x:FieldModifier="internal" IsChecked="False" Content="Sky meshes"
-                    AutomationProperties.Name="Sky meshes"
-                    ToolTipService.ToolTip="Show placed sky/glow meshes (Sky\ folder, e.g. DiamondCityGlow)" />
-          <CheckBox x:Name="AnimationsCheckBox" x:FieldModifier="internal" IsChecked="True" Content="Animations"
-                    AutomationProperties.Name="Animations"
-                    ToolTipService.ToolTip="Play NIF animations (banner sway, waterfall and lava scrolling); off = static rest pose" />
+          <CheckBox x:Name="EffectsCheckBox" x:FieldModifier="internal" IsChecked="True" live:RuntimeLocalization.Uid="WorldView3DSettingsPanel_EffectsCheckBox" />
+          <CheckBox x:Name="SkyMeshesCheckBox" x:FieldModifier="internal" IsChecked="False" live:RuntimeLocalization.Uid="WorldView3DSettingsPanel_SkyMeshesCheckBox" />
+          <CheckBox x:Name="AnimationsCheckBox" x:FieldModifier="internal" IsChecked="True" live:RuntimeLocalization.Uid="WorldView3DSettingsPanel_AnimationsCheckBox" />
 
-          <TextBlock Text="Others" FontWeight="SemiBold"
+          <TextBlock live:RuntimeLocalization.Uid="WorldView3DSettingsPanel_Others" FontWeight="SemiBold"
                      AutomationProperties.HeadingLevel="Level3" />
           <CheckBox x:Name="EditorMarkersCheckBox" x:FieldModifier="internal" IsChecked="False"
-                    Content="Editor markers"
-                    AutomationProperties.Name="Editor markers"
-                    ToolTipService.ToolTip="Show editor/engine markers (XMarkers, travel/door markers)" />
-          <CheckBox x:Name="ActivatorsCheckBox" x:FieldModifier="internal" IsChecked="True" Content="Activators"
-                    AutomationProperties.Name="Activators"
-                    ToolTipService.ToolTip="Show activator objects (levers, terminals, buttons)" />
+                    live:RuntimeLocalization.Uid="WorldView3DSettingsPanel_EditorMarkersCheckBox" />
+          <CheckBox x:Name="ActivatorsCheckBox" x:FieldModifier="internal" IsChecked="True" live:RuntimeLocalization.Uid="WorldView3DSettingsPanel_ActivatorsCheckBox" />
           <CheckBox x:Name="DisabledCheckBox" x:FieldModifier="internal" IsChecked="False"
-                    Content="Initially-disabled objects"
-                    AutomationProperties.Name="Initially-disabled objects"
-                    ToolTipService.ToolTip="Show objects flagged initially-disabled (press 7)" />
+                    live:RuntimeLocalization.Uid="WorldView3DSettingsPanel_DisabledCheckBox" />
         </StackPanel>
 
         <Button x:Name="ResetReferenceOverridesButton" x:FieldModifier="internal"
-                Content="Reset per-object previews" IsEnabled="False"
-                HorizontalAlignment="Left"
-                AutomationProperties.Name="Reset all per-object visibility previews"
-                ToolTipService.ToolTip="Restore authored REFR/XESP visibility for every per-object Shown or Hidden preview in this scene" />
+                live:RuntimeLocalization.Uid="WorldView3DSettingsPanel_ResetReferenceOverridesButton" IsEnabled="False"
+                HorizontalAlignment="Left" />
       </StackPanel>
     </Expander>
 
@@ -253,16 +195,15 @@
       <Expander.Header>
         <StackPanel Orientation="Horizontal" Spacing="8">
           <FontIcon Glyph="&#xE809;" FontSize="14" />
-          <TextBlock Text="Camera" FontWeight="SemiBold"
+          <TextBlock live:RuntimeLocalization.Uid="WorldView3DSettingsPanel_Camera" FontWeight="SemiBold"
                      AutomationProperties.HeadingLevel="Level2" />
         </StackPanel>
       </Expander.Header>
       <StackPanel Spacing="10">
-        <TextBlock Text="Projection" FontWeight="SemiBold"
+        <TextBlock live:RuntimeLocalization.Uid="WorldView3DSettingsPanel_Projection" FontWeight="SemiBold"
                    AutomationProperties.HeadingLevel="Level3" />
         <RadioButtons x:Name="ProjectionModeRadios" x:FieldModifier="internal"
-                      AutomationProperties.Name="Projection mode"
-                      ToolTipService.ToolTip="In projection modes, drag to pan and Shift+drag to rotate"
+                      live:RuntimeLocalization.Uid="WorldView3DSettingsPanel_ProjectionModeRadios"
                       SelectedIndex="0">
           <x:String>Perspective (default)</x:String>
           <x:String>Orthographic (top-down)</x:String>
@@ -270,22 +211,18 @@
           <x:String>Trimetric</x:String>
         </RadioButtons>
         <StackPanel Orientation="Horizontal" Spacing="8">
-          <TextBlock x:Name="FovLabel" x:FieldModifier="internal" Text="Field of view" VerticalAlignment="Center" />
+          <TextBlock x:Name="FovLabel" x:FieldModifier="internal" live:RuntimeLocalization.Uid="WorldView3DSettingsPanel_FovLabel" VerticalAlignment="Center" />
           <Slider x:Name="FovSlider" x:FieldModifier="internal" Width="130" VerticalAlignment="Center"
                   Minimum="30" Maximum="110" Value="60" StepFrequency="1"
-                  AutomationProperties.Name="Field of view"
-                  ToolTipService.ToolTip="Perspective field of view (degrees) — perspective mode only" />
+                  live:RuntimeLocalization.Uid="WorldView3DSettingsPanel_FovSlider" />
         </StackPanel>
 
         <Border Height="1" Margin="0,2" Background="{ThemeResource DividerStrokeColorDefaultBrush}" />
         <ToggleSwitch x:Name="FlyModeToggle" x:FieldModifier="internal" IsOn="True"
-                      Header="Camera mode" OnContent="Fly" OffContent="Walk"
-                      AutomationProperties.Name="Camera mode"
-                      ToolTipService.ToolTip="Fly (free camera) or Walk (ground-locked) — press F" />
+                      live:RuntimeLocalization.Uid="WorldView3DSettingsPanel_FlyModeToggle" />
         <!-- Full detail is set in Settings, Performance (PERF-P3B S5); this read-only line shows the distance the
              view draws, memory limits included (the control sets it on every effective change). Not interactive. -->
-        <TextBlock x:Name="FullDetailValueLabel" x:FieldModifier="internal" Text="Full detail 16 c"
-                   ToolTipService.ToolTip="Set in Settings, Performance. Page Up / Page Down." />
+        <TextBlock x:Name="FullDetailValueLabel" x:FieldModifier="internal" live:RuntimeLocalization.Uid="WorldView3DSettingsPanel_FullDetailValueLabel" />
       </StackPanel>
     </Expander>
 

@@ -46,7 +46,7 @@
           CornerRadius="4">
       <local:SpriteActorPreview x:Name="SpritePreview" Visibility="Collapsed" />
       <Grid x:Name="MeshHostGrid" Visibility="Collapsed"
-            AutomationProperties.Name="Actor preview" />
+            live:RuntimeLocalization.Uid="ClassicActorView_MeshHostGrid" />
       <TextBlock x:Name="PreviewMessage"
                  HorizontalAlignment="Center" VerticalAlignment="Center"
                  MaxWidth="480" TextAlignment="Center" TextWrapping="Wrap"

@@ -1,6 +1,7 @@
 using BethesdaMultitool.Core.Formats.Esm.Models;
 using BethesdaMultitool.Core.Formats.Nif.Rendering.Camera;
 using BethesdaMultitool.Core.WorldData;
+using BethesdaMultitool.Localization;
 using Microsoft.UI.Xaml;
 using Microsoft.UI.Xaml.Controls;
 
@@ -561,7 +562,8 @@ public sealed partial class WorldView3DControl
     /// </summary>
     private void SyncDrawDistanceSlider()
     {
-        FullDetailValueLabel.Text = $"Full detail {_renderDistance / _cellSize:0.#} c";
+        RuntimeLocalization.SetText(FullDetailValueLabel, "WorldView3DSettingsPanel_FullDetailValue",
+            _renderDistance / _cellSize);
     }
 
     /// <summary>

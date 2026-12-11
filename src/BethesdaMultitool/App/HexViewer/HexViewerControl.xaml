@@ -114,8 +114,9 @@
                   <MenuFlyout>
                     <MenuFlyoutItem
                       x:Name="HexCopyMenuItem"
+                      live:RuntimeLocalization.Uid="HexViewerControl_HexCopyMenuItem"
                       Click="CopyHexMenuItem_Click"
-                      Text="Copy">
+>
                       <MenuFlyoutItem.KeyboardAccelerators>
                         <KeyboardAccelerator
                           Key="C"
@@ -141,8 +142,9 @@
                   <MenuFlyout>
                     <MenuFlyoutItem
                       x:Name="AsciiCopyMenuItem"
+                      live:RuntimeLocalization.Uid="HexViewerControl_AsciiCopyMenuItem"
                       Click="CopyAsciiMenuItem_Click"
-                      Text="Copy">
+>
                       <MenuFlyoutItem.KeyboardAccelerators>
                         <KeyboardAccelerator
                           Key="C"
@@ -158,13 +160,13 @@
           <!--  Virtual scrollbar - tooltip disabled  -->
           <Slider
             x:Name="VirtualScrollBar"
+            live:RuntimeLocalization.Uid="HexViewerControl_VirtualScrollBar"
             Grid.Row="0"
             Grid.Column="1"
             MinWidth="20"
             Margin="4,0,0,0"
             IsDirectionReversed="True"
             IsThumbToolTipEnabled="False"
-            AutomationProperties.Name="Hex view scroll position"
             Maximum="100"
             Minimum="0"
             Orientation="Vertical"
@@ -231,7 +233,6 @@
                 Grid.Row="2"
                 live:RuntimeLocalization.Uid="RawHex_SearchInput"
                 AutomationProperties.AutomationId="RawHex.SearchQuery"
-                AutomationProperties.HelpText="Enter finds the first match, Shift+Enter finds the previous match"
                 KeyDown="SearchTextBox_KeyDown" />
               <Button
                 x:Name="SearchButton"
@@ -246,34 +247,34 @@
               <ctk:WrapPanel Grid.Row="3" Grid.ColumnSpan="2" HorizontalSpacing="8">
                 <RadioButton
                   x:Name="SearchModeHex"
+                  live:RuntimeLocalization.Uid="HexViewerControl_SearchModeHex"
                   MinWidth="0"
                   Padding="4,0"
-                  Content="Hex"
                   FontSize="12"
                   GroupName="SearchMode"
                   IsChecked="True" />
                 <RadioButton
                   x:Name="SearchModeText"
+                  live:RuntimeLocalization.Uid="HexViewerControl_SearchModeText"
                   MinWidth="0"
                   Padding="4,0"
-                  Content="Text"
                   FontSize="12"
                   GroupName="SearchMode" />
                 <CheckBox
                   x:Name="SearchCaseSensitive"
+                  live:RuntimeLocalization.Uid="HexViewerControl_SearchCaseSensitive"
                   MinWidth="0"
                   Padding="4,0"
-                  Content="Match case"
                   FontSize="12" />
                 <Button
                   x:Name="SearchPrevButton"
+                  live:RuntimeLocalization.Uid="HexViewerControl_SearchPrevButton"
                   Padding="6,4"
                   Background="Transparent"
                   BorderThickness="0"
                   Click="SearchPrevButton_Click"
                   AutomationProperties.AutomationId="RawHex.PreviousMatch"
-                  AutomationProperties.Name="Find previous"
-                  ToolTipService.ToolTip="Previous match (Shift+F3)">
+>
                   <FontIcon
                     FontSize="12"
                     Foreground="{ThemeResource HexButtonIconForegroundBrush}"
@@ -281,13 +282,13 @@
                 </Button>
                 <Button
                   x:Name="SearchNextButton"
+                  live:RuntimeLocalization.Uid="HexViewerControl_SearchNextButton"
                   Padding="6,4"
                   Background="Transparent"
                   BorderThickness="0"
                   Click="SearchNextButton_Click"
                   AutomationProperties.AutomationId="RawHex.NextMatch"
-                  AutomationProperties.Name="Find next"
-                  ToolTipService.ToolTip="Next match (F3)">
+>
                   <FontIcon
                     FontSize="12"
                     Foreground="{ThemeResource HexButtonIconForegroundBrush}"
@@ -324,11 +325,12 @@
             CornerRadius="0,0,4,4">
             <TextBlock
               x:Name="PositionIndicator"
+              live:RuntimeLocalization.Uid="HexViewerControl_PositionIndicator"
               FontFamily="Consolas"
               FontSize="10"
               Foreground="{ThemeResource HexPositionForegroundBrush}"
               AutomationProperties.AutomationId="RawHex.Position"
-              Text="Offset: 0x00000000" />
+ />
           </Border>
         </Grid>
       </Border>
@@ -353,7 +355,7 @@
           HorizontalAlignment="Center"
           FontSize="10"
           Foreground="{ThemeResource HexSecondaryForegroundBrush}"
-          Text="Minimap" />
+          live:RuntimeLocalization.Uid="HexViewerControl_Minimap" />
 
         <!--  Zoom controls with proper height  -->
         <Grid
@@ -376,6 +378,7 @@
             Text="1x" />
           <Slider
             x:Name="MinimapZoomSlider"
+            live:RuntimeLocalization.Uid="HexViewerControl_MinimapZoomSlider"
             Grid.Column="1"
             Height="32"
             Margin="4,0"
@@ -384,7 +387,6 @@
             IsThumbToolTipEnabled="False"
             Maximum="10"
             Minimum="1"
-            AutomationProperties.Name="Minimap zoom"
             ValueChanged="MinimapZoomSlider_ValueChanged"
             Value="1" />
           <TextBlock

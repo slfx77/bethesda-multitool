@@ -1,3 +1,4 @@
+using BethesdaMultitool.Core.Localization;
 using BethesdaMultitool.Tests.Helpers;
 using Xunit;
 
@@ -9,16 +10,16 @@ public sealed class WorldSettingsPanelPolishSourceContractTests
     public void RestoredExpanderHeadersPairGlyphsWithAccessibleHeadings()
     {
         var world3D = SourceContract.ReadAppSource("WorldView3DSettingsPanel.xaml");
-        AssertHeader(world3D, "&#xE706;", "Lighting");
-        AssertHeader(world3D, "&#xE7F4;", "Video");
-        AssertHeader(world3D, "&#xE81E;", "Overlays");
-        AssertHeader(world3D, "&#xE890;", "Visibility");
-        AssertHeader(world3D, "&#xE809;", "Camera");
+        AssertHeader(world3D, "&#xE706;", "WorldView3DSettingsPanel_Lighting", "Lighting");
+        AssertHeader(world3D, "&#xE7F4;", "WorldView3DSettingsPanel_Video", "Video");
+        AssertHeader(world3D, "&#xE81E;", "WorldView3DSettingsPanel_Overlays", "Overlays");
+        AssertHeader(world3D, "&#xE890;", "WorldView3DSettingsPanel_Visibility", "Visibility");
+        AssertHeader(world3D, "&#xE809;", "WorldView3DSettingsPanel_Camera", "Camera");
 
         var world2D = SourceContract.ReadAppSource("WorldMapSettingsPanel.xaml");
-        AssertHeader(world2D, "&#xE706;", "Lighting");
-        AssertHeader(world2D, "&#xE81E;", "Layers");
-        AssertHeader(world2D, "&#xE890;", "Visibility");
+        AssertHeader(world2D, "&#xE706;", "WorldMapSettingsPanel_Lighting", "Lighting");
+        AssertHeader(world2D, "&#xE81E;", "WorldMapSettingsPanel_Layers", "Layers");
+        AssertHeader(world2D, "&#xE890;", "WorldMapSettingsPanel_Visibility", "Visibility");
     }
 
     [Fact]
@@ -49,12 +50,13 @@ public sealed class WorldSettingsPanelPolishSourceContractTests
         Assert.DoesNotContain("Background=\"#", panel, StringComparison.Ordinal);
     }
 
-    private static void AssertHeader(string xaml, string glyph, string heading)
+    private static void AssertHeader(string xaml, string glyph, string uid, string heading)
     {
         SourceContract.AssertOrder(xaml,
             $"<FontIcon Glyph=\"{glyph}\" FontSize=\"14\" />",
-            $"<TextBlock Text=\"{heading}\" FontWeight=\"SemiBold\"",
+            $"<TextBlock live:RuntimeLocalization.Uid=\"{uid}\" FontWeight=\"SemiBold\"",
             "AutomationProperties.HeadingLevel=\"Level2\"");
+        Assert.Equal(heading, EnglishResources.All[uid + ".Text"]);
     }
 
     private static void AssertWarmup(string source, string expectedExpanders)

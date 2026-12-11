@@ -104,13 +104,13 @@
         <StackPanel Spacing="16">
 
           <StackPanel Spacing="8">
-            <TextBlock Text="Plugin metadata" FontWeight="SemiBold" FontSize="13"
+            <TextBlock live:RuntimeLocalization.Uid="DmpToEsmConverterTab_PluginMetadata" FontWeight="SemiBold" FontSize="13"
                        Foreground="{ThemeResource TextFillColorSecondaryBrush}" />
-            <TextBlock x:Name="PluginAuthorLabel" Text="Author" />
+            <TextBlock x:Name="PluginAuthorLabel" live:RuntimeLocalization.Uid="DmpToEsmConverterTab_PluginAuthorLabel" />
             <TextBox
               x:Name="PluginAuthorTextBox"
               AutomationProperties.LabeledBy="{Binding ElementName=PluginAuthorLabel}" />
-            <TextBlock x:Name="PluginDescriptionLabel" Text="Description" />
+            <TextBlock x:Name="PluginDescriptionLabel" live:RuntimeLocalization.Uid="DmpToEsmConverterTab_PluginDescriptionLabel" />
             <TextBox
               x:Name="PluginDescriptionTextBox"
               AcceptsReturn="True"
@@ -120,66 +120,57 @@
           </StackPanel>
 
           <StackPanel Spacing="4">
-            <TextBlock Text="Record handling" FontWeight="SemiBold" FontSize="13"
+            <TextBlock live:RuntimeLocalization.Uid="DmpToEsmConverterTab_RecordHandling" FontWeight="SemiBold" FontSize="13"
                        Foreground="{ThemeResource TextFillColorSecondaryBrush}" />
             <CheckBox
               x:Name="CompressRecordsCheckBox"
-              Content="Compress records"
-              MinWidth="0"
-              ToolTipService.ToolTip="zlib-compresses each record in the output ESM, typically shrinking the file by 30-60% with no loss of data. Fully compatible with Fallout: New Vegas. Turn off only if you need to inspect or diff the raw uncompressed record bytes." />
+              live:RuntimeLocalization.Uid="DmpToEsmConverterTab_CompressRecordsCheckBox"
+              MinWidth="0" />
             <CheckBox
               x:Name="RecoverGapsCheckBox"
-              Content="Recover validated gap data (experimental)"
-              MinWidth="0"
-              ToolTipService.ToolTip="Opt-in DMP recovery pass: scans uncovered memory gaps for validated raw ESM records and runtime TESForm structs, then promotes only candidates the converter can safely parse. Off by default; browser/audit visibility is unaffected." />
+              live:RuntimeLocalization.Uid="DmpToEsmConverterTab_RecoverGapsCheckBox"
+              MinWidth="0" />
           </StackPanel>
 
           <StackPanel Spacing="4">
-            <TextBlock Text="Validation" FontWeight="SemiBold" FontSize="13"
+            <TextBlock live:RuntimeLocalization.Uid="DmpToEsmConverterTab_Validation" FontWeight="SemiBold" FontSize="13"
                        Foreground="{ThemeResource TextFillColorSecondaryBrush}" />
             <CheckBox
               x:Name="ValidateOutputCheckBox"
-              Content="Validate output by re-parsing (recommended)"
+              live:RuntimeLocalization.Uid="DmpToEsmConverterTab_ValidateOutputCheckBox"
               IsChecked="True"
-              MinWidth="0"
-              ToolTipService.ToolTip="Re-read the output ESM and report malformed records." />
+              MinWidth="0" />
             <CheckBox
               x:Name="VerboseDecisionsCheckBox"
-              Content="Verbose per-record decisions"
-              MinWidth="0"
-              ToolTipService.ToolTip="Log per-record source choices, field changes and sanitization. Produces large logs." />
+              live:RuntimeLocalization.Uid="DmpToEsmConverterTab_VerboseDecisionsCheckBox"
+              MinWidth="0" />
           </StackPanel>
 
           <StackPanel Spacing="4">
-            <TextBlock Text="Asset packing" FontWeight="SemiBold" FontSize="13"
+            <TextBlock live:RuntimeLocalization.Uid="DmpToEsmConverterTab_AssetPacking" FontWeight="SemiBold" FontSize="13"
                        Foreground="{ThemeResource TextFillColorSecondaryBrush}" />
             <CheckBox
               x:Name="WriteMissingListCheckBox"
-              Content="Write missing-assets report"
-              MinWidth="0"
-              ToolTipService.ToolTip="Writes a sidecar .missing.txt next to the output BSA listing every asset the packer couldn't find, fuzzy-matched, or failed to convert. Useful for tracking down which prototype assets you still need to source." />
+              live:RuntimeLocalization.Uid="DmpToEsmConverterTab_WriteMissingListCheckBox"
+              MinWidth="0" />
             <CheckBox
               x:Name="IncludeUnboundAudioCheckBox"
-              Content="Include audio without INFO matches"
+              live:RuntimeLocalization.Uid="DmpToEsmConverterTab_IncludeUnboundAudioCheckBox"
               AutomationProperties.AutomationId="DmpToEsm.IncludeUnboundAudio"
-              MinWidth="0"
-              ToolTipService.ToolTip="Packs selected dialogue CSV audio under its original voice path and writes a per-row audio audit." />
+              MinWidth="0" />
             <CheckBox
               x:Name="OverrideVanillaCheckBox"
-              Content="Let secondary folders override vanilla assets"
-              MinWidth="0"
-              ToolTipService.ToolTip="Prefer secondary-folder assets over PC Data copies. Off: secondary folders fill missing assets." />
+              live:RuntimeLocalization.Uid="DmpToEsmConverterTab_OverrideVanillaCheckBox"
+              MinWidth="0" />
             <CheckBox
               x:Name="RefrEditorIdRemapCheckBox"
-              Content="Remap dangling REFRs by EditorID stem (recommended)"
+              live:RuntimeLocalization.Uid="DmpToEsmConverterTab_RefrEditorIdRemapCheckBox"
               IsChecked="True"
-              MinWidth="0"
-              ToolTipService.ToolTip="When a placed reference in the dump points at a base record that no longer exists by FormID, try to bind it to a vanilla object whose EditorID shares the same stem (e.g. SCOLParkingLotChunk03 → SCOLParkingLotChunk03b). Recovers placements that would otherwise be silently dropped." />
+              MinWidth="0" />
             <CheckBox
               x:Name="ReplaceCellTemporariesCheckBox"
-              Content="Replace cell temporaries on shared cells (advanced)"
-              MinWidth="0"
-              ToolTipService.ToolTip="Remove master temporary references absent from the dump. Persistent references remain." />
+              live:RuntimeLocalization.Uid="DmpToEsmConverterTab_ReplaceCellTemporariesCheckBox"
+              MinWidth="0" />
           </StackPanel>
         </StackPanel>
       </ScrollViewer>
@@ -201,11 +192,11 @@
       <StackPanel Grid.Row="0" Style="{StaticResource TabHeaderStackPanelStyle}" Margin="0,0,0,8">
         <TextBlock
           x:Name="HeaderTextBlock"
-          Text="DMP to ESM Converter"
+          live:RuntimeLocalization.Uid="DmpToEsmConverterTab_HeaderTextBlock"
           AutomationProperties.HeadingLevel="Level1"
           Style="{StaticResource SubtitleTextBlockStyle}" />
         <TextBlock
-          Text="Reverse-engineer Xbox 360 memory dump records into a PC plugin ESM, with optional asset packing from secondary data folders."
+          live:RuntimeLocalization.Uid="DmpToEsmConverterTab_ReverseEngineerXbox360Memory"
           Style="{StaticResource TabSubtitleStyle}" />
       </StackPanel>
 
@@ -222,14 +213,14 @@
           <ScrollViewer VerticalScrollBarVisibility="Auto">
             <StackPanel Spacing="12">
               <TextBlock
-                Text="Inputs"
+                live:RuntimeLocalization.Uid="DmpToEsmConverterTab_Inputs"
                 FontWeight="SemiBold"
                 AutomationProperties.HeadingLevel="Level2"
                 Style="{StaticResource SubtitleTextBlockStyle}" />
 
 
               <StackPanel Spacing="4">
-                <TextBlock x:Name="PcDataDirLabel" Text="PC Data directory" />
+                <TextBlock x:Name="PcDataDirLabel" live:RuntimeLocalization.Uid="DmpToEsmConverterTab_PcDataDirLabel" />
                 <Grid ColumnSpacing="6">
                   <Grid.ColumnDefinitions>
                     <ColumnDefinition Width="*" />
@@ -238,14 +229,13 @@
                   <TextBox
                     x:Name="PcDataDirTextBox"
                     Grid.Column="0"
-                    PlaceholderText="C:\path\to\Fallout New Vegas\Data"
+                    live:RuntimeLocalization.Uid="DmpToEsmConverterTab_PcDataDirTextBox"
                     TextChanged="InputPathTextBox_TextChanged"
                     AutomationProperties.LabeledBy="{Binding ElementName=PcDataDirLabel}" />
                   <Button
                     Grid.Column="1"
-                    Content="Browse..."
-                    Click="BrowsePcDataButton_Click"
-                    AutomationProperties.Name="Browse for PC Data directory" />
+                    live:RuntimeLocalization.Uid="DmpToEsmConverterTab_BrowseForPCDataDirectory"
+                    Click="BrowsePcDataButton_Click" />
                 </Grid>
                 <TextBlock
                   x:Name="PcDataValidationText"
@@ -255,7 +245,7 @@
               </StackPanel>
 
               <StackPanel Spacing="4">
-                <TextBlock x:Name="OutputEsmLabel" Text="Output ESM path" />
+                <TextBlock x:Name="OutputEsmLabel" live:RuntimeLocalization.Uid="DmpToEsmConverterTab_OutputEsmLabel" />
                 <Grid ColumnSpacing="6">
                   <Grid.ColumnDefinitions>
                     <ColumnDefinition Width="*" />
@@ -264,21 +254,20 @@
                   <TextBox
                     x:Name="OutputEsmTextBox"
                     Grid.Column="0"
-                    PlaceholderText="C:\path\to\output.esm"
+                    live:RuntimeLocalization.Uid="DmpToEsmConverterTab_OutputEsmTextBox"
                     TextChanged="InputPathTextBox_TextChanged"
                     AutomationProperties.LabeledBy="{Binding ElementName=OutputEsmLabel}" />
                   <Button
                     Grid.Column="1"
-                    Content="Save..."
-                    Click="BrowseOutputButton_Click"
-                    AutomationProperties.Name="Browse for output ESM path" />
+                    live:RuntimeLocalization.Uid="DmpToEsmConverterTab_BrowseForOutputESMPath"
+                    Click="BrowseOutputButton_Click" />
                 </Grid>
               </StackPanel>
 
               <StackPanel Spacing="6" Margin="0,8,0,0">
                 <TextBlock
                   x:Name="SecondaryFoldersLabel"
-                  Text="Secondary data folders (drag to reorder; top = highest priority)"
+                  live:RuntimeLocalization.Uid="DmpToEsmConverterTab_SecondaryFoldersLabel"
                   TextWrapping="Wrap"
                   FontSize="11"
                   Foreground="{ThemeResource TextFillColorSecondaryBrush}" />
@@ -292,7 +281,7 @@
                   MaxHeight="180"
                   BorderThickness="1"
                   BorderBrush="{ThemeResource ControlStrokeColorDefaultBrush}"
-                  AutomationProperties.Name="Secondary data folders"
+                  live:RuntimeLocalization.Uid="DmpToEsmConverterTab_SecondariesListView"
                   AutomationProperties.LabeledBy="{Binding ElementName=SecondaryFoldersLabel}">
                   <ListView.ItemContainerStyle>
                     <Style TargetType="ListViewItem">
@@ -304,19 +293,18 @@
                 </ListView>
                 <TextBlock
                   x:Name="SecondariesEmptyHint"
-                  Text="No secondary folders. Click &quot;Add folder…&quot; to add one."
+                  live:RuntimeLocalization.Uid="DmpToEsmConverterTab_SecondariesEmptyHint"
                   FontStyle="Italic"
                   FontSize="11"
                   Foreground="{ThemeResource TextFillColorSecondaryBrush}" />
                 <Button
                   x:Name="AddSecondaryFolderButton"
-                  Content="Add folder…"
+                  live:RuntimeLocalization.Uid="DmpToEsmConverterTab_AddSecondaryFolderButton"
                   Click="AddSecondaryFolderButton_Click"
-                  HorizontalAlignment="Left"
-                  AutomationProperties.Name="Add secondary data folder" />
+                  HorizontalAlignment="Left" />
                 <TextBlock
                   x:Name="DialogueCsvLabel"
-                  Text="Dialogue audio CSVs (Bethesda Audio Transcriber exports; supplies voice/lip requests for INFO records)"
+                  live:RuntimeLocalization.Uid="DmpToEsmConverterTab_DialogueCsvLabel"
                   TextWrapping="Wrap"
                   FontSize="11"
                   Foreground="{ThemeResource TextFillColorSecondaryBrush}"
@@ -331,7 +319,7 @@
                   MaxHeight="140"
                   BorderThickness="1"
                   BorderBrush="{ThemeResource ControlStrokeColorDefaultBrush}"
-                  AutomationProperties.Name="Dialogue audio CSVs"
+                  live:RuntimeLocalization.Uid="DmpToEsmConverterTab_DialogueCsvListView"
                   AutomationProperties.LabeledBy="{Binding ElementName=DialogueCsvLabel}">
                   <ListView.ItemContainerStyle>
                     <Style TargetType="ListViewItem">
@@ -343,25 +331,23 @@
                 </ListView>
                 <TextBlock
                   x:Name="DialogueCsvEmptyHint"
-                  Text="No dialogue CSVs. Click &quot;Add CSV…&quot; to add one."
+                  live:RuntimeLocalization.Uid="DmpToEsmConverterTab_DialogueCsvEmptyHint"
                   FontStyle="Italic"
                   FontSize="11"
                   Foreground="{ThemeResource TextFillColorSecondaryBrush}" />
                 <Button
                   x:Name="AddDialogueCsvButton"
-                  Content="Add CSV…"
+                  live:RuntimeLocalization.Uid="DmpToEsmConverterTab_AddDialogueCsvButton"
                   Click="AddDialogueCsvButton_Click"
-                  HorizontalAlignment="Left"
-                  AutomationProperties.Name="Add dialogue audio CSV" />
+                  HorizontalAlignment="Left" />
                 <CheckBox
                   x:Name="PackAssetsCheckBox"
-                  Content="Pack missing assets into a BSA"
+                  live:RuntimeLocalization.Uid="DmpToEsmConverterTab_PackAssetsCheckBox"
                   Checked="PackAssetsCheckBox_Toggled"
                   Unchecked="PackAssetsCheckBox_Toggled"
                   MinWidth="0"
-                  Margin="0,4,0,0"
-                  ToolTipService.ToolTip="After the ESM is written, scans it for asset paths that aren't in your PC Data folder, sources them from the secondary folders above, and packs them into a BSA next to the ESM. Required to play the converted plugin without copying loose files into Data." />
-                <TextBlock x:Name="OutputBsaLabel" Text="Output BSA path" />
+                  Margin="0,4,0,0" />
+                <TextBlock x:Name="OutputBsaLabel" live:RuntimeLocalization.Uid="DmpToEsmConverterTab_OutputBsaLabel" />
                 <Grid ColumnSpacing="6">
                   <Grid.ColumnDefinitions>
                     <ColumnDefinition Width="*" />
@@ -370,34 +356,31 @@
                   <TextBox
                     x:Name="OutputBsaTextBox"
                     Grid.Column="0"
-                    PlaceholderText="C:\path\to\output.bsa"
+                    live:RuntimeLocalization.Uid="DmpToEsmConverterTab_OutputBsaTextBox"
                     AutomationProperties.LabeledBy="{Binding ElementName=OutputBsaLabel}" />
                   <Button
                     Grid.Column="1"
-                    Content="Save..."
-                    Click="BrowseOutputBsaButton_Click"
-                    AutomationProperties.Name="Browse for output BSA path" />
+                    live:RuntimeLocalization.Uid="DmpToEsmConverterTab_BrowseForOutputBSAPath"
+                    Click="BrowseOutputBsaButton_Click" />
                 </Grid>
               </StackPanel>
 
               <StackPanel Orientation="Horizontal" Spacing="8" Margin="0,8,0,0">
                 <Button
                   x:Name="ConvertButton"
-                  Content="Convert"
+                  live:RuntimeLocalization.Uid="DmpToEsmConverterTab_ConvertButton"
                   Style="{ThemeResource AccentButtonStyle}"
                   IsEnabled="False"
-                  Click="ConvertButton_Click"
-                  AutomationProperties.Name="Convert DMP to ESM">
+                  Click="ConvertButton_Click">
                   <Button.KeyboardAccelerators>
                     <KeyboardAccelerator Key="R" Modifiers="Control" Invoked="ConvertAccelerator_Invoked" />
                   </Button.KeyboardAccelerators>
                 </Button>
                 <Button
                   x:Name="CancelButton"
-                  Content="Cancel"
+                  live:RuntimeLocalization.Uid="DmpToEsmConverterTab_CancelButton"
                   IsEnabled="False"
-                  Click="CancelButton_Click"
-                  AutomationProperties.Name="Cancel conversion">
+                  Click="CancelButton_Click">
                   <Button.KeyboardAccelerators>
                     <KeyboardAccelerator Key="Escape" Invoked="CancelAccelerator_Invoked" />
                   </Button.KeyboardAccelerators>
@@ -433,7 +416,7 @@
               </Grid.ColumnDefinitions>
               <TextBlock
                 Grid.Column="0"
-                Text="Progress"
+                live:RuntimeLocalization.Uid="DmpToEsmConverterTab_Progress"
                 FontWeight="SemiBold"
                 AutomationProperties.HeadingLevel="Level2"
                 Style="{StaticResource SubtitleTextBlockStyle}"
@@ -444,23 +427,21 @@
                 MinWidth="120"
                 SelectedIndex="0"
                 SelectionChanged="FilterComboBox_SelectionChanged"
-                AutomationProperties.Name="Severity filter">
-                <ComboBoxItem Content="All" />
-                <ComboBoxItem Content="Decisions+" />
-                <ComboBoxItem Content="Warnings+" />
-                <ComboBoxItem Content="Errors only" />
+                live:RuntimeLocalization.Uid="DmpToEsmConverterTab_FilterComboBox">
+                <ComboBoxItem live:RuntimeLocalization.Uid="DmpToEsmConverterTab_All" />
+                <ComboBoxItem live:RuntimeLocalization.Uid="DmpToEsmConverterTab_Decisions" />
+                <ComboBoxItem live:RuntimeLocalization.Uid="DmpToEsmConverterTab_Warnings" />
+                <ComboBoxItem live:RuntimeLocalization.Uid="DmpToEsmConverterTab_ErrorsOnly" />
               </ComboBox>
               <Button
                 Grid.Column="2"
-                Content="Copy"
-                Click="CopyLogButton_Click"
-                AutomationProperties.Name="Copy filtered log to clipboard" />
+                live:RuntimeLocalization.Uid="DmpToEsmConverterTab_CopyFilteredLogToClipboard"
+                Click="CopyLogButton_Click" />
               <Button
                 Grid.Column="3"
                 x:Name="ClearLogButton"
-                Content="Clear"
-                Click="ClearLogButton_Click"
-                AutomationProperties.Name="Clear progress log" />
+                live:RuntimeLocalization.Uid="DmpToEsmConverterTab_ClearLogButton"
+                Click="ClearLogButton_Click" />
             </Grid>
 
             <TextBlock
@@ -468,13 +449,13 @@
               x:Name="PhaseStatusTextBlock"
               FontSize="12"
               Foreground="{ThemeResource TextFillColorSecondaryBrush}"
-              Text="Idle." />
+              live:RuntimeLocalization.Uid="DmpToEsmConverterTab_PhaseStatusTextBlock" />
 
             <ListView
               Grid.Row="2"
               x:Name="EventsListView"
               SelectionMode="None"
-              AutomationProperties.Name="Conversion progress events"
+              live:RuntimeLocalization.Uid="DmpToEsmConverterTab_EventsListView"
               ScrollViewer.HorizontalScrollMode="Auto"
               ScrollViewer.HorizontalScrollBarVisibility="Auto">
               <ListView.ItemContainerStyle>
@@ -513,7 +494,7 @@
               x:Name="LogFooterTextBlock"
               FontSize="11"
               Foreground="{ThemeResource TextFillColorSecondaryBrush}"
-              Text="0 events" />
+              live:RuntimeLocalization.Uid="DmpToEsmConverterTab_LogFooterTextBlock" />
           </Grid>
         </Border>
       </Grid>

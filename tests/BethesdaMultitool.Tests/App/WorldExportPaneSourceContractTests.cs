@@ -112,8 +112,7 @@ public sealed class WorldExportPaneSourceContractTests
     /// <summary>
     ///     Every type panel ends with the Live preview check box (seated in its slot while it is open) and then its
     ///     Export button; the 3D panel's "Show framing in view" switch is gone into it. The box belongs to the host's
-    ///     navigator, because the viewer-owned panels are also built by the profiler hosts, which have no runtime
-    ///     localization.
+    ///     navigator. The viewer-owned panels also have an explicit localization owner in each standalone profiler.
     /// </summary>
     [Fact]
     public void Every_type_panel_ends_with_live_preview_then_export()
@@ -131,10 +130,11 @@ public sealed class WorldExportPaneSourceContractTests
             Assert.DoesNotContain("ShowFramingToggle", panel.ToString(), StringComparison.Ordinal);
         }
 
-        foreach (var viewerPanel in new[] { "WorldMapExportPanel.xaml", "WorldView3DExportPanel.xaml" })
+        foreach (var app in new[] { "BethesdaMap2DProfiler", "BethesdaRendererProfiler" })
         {
-            Assert.DoesNotContain("RuntimeLocalization", SourceContract.ReadAppSource(viewerPanel),
-                StringComparison.Ordinal);
+            var source = SourceContract.ReadSource("src", app, "MainWindow.cs");
+            SourceContract.AssertOrder(source, "RuntimeLocalization.CreateProfilerOwner()",
+                "RuntimeLocalization.CreateProfilerControl(_localization,");
         }
 
         var box = Named(Navigator(), "LivePreviewCheckBox");
