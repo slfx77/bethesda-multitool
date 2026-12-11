@@ -118,7 +118,7 @@ public sealed class PerformanceSettingsSourceContractTests
             ["Performance_HelpGameValue"] =
                 "{0}. This is the game's value; its use is not read yet. The app draws full models to it.",
             ["Performance_HelpNever"] = "Never: full models to the draw distance.",
-            ["Performance_ViewStops"] = "The view stops at about {0} cells ({1} units)."
+            ["Performance_ViewStops"] = "The view stops at {0} units (about {1} cells)."
         };
 
     /// <summary>T45: the View rows' automation identifiers (design PERF-P3B 5.4).</summary>
@@ -801,8 +801,8 @@ public sealed class PerformanceSettingsSourceContractTests
             "DetailCard.DrawDistance(settings, world)",
             "DetailCard.LodDistance(settings, world)",
             "DetailCard.ViewLimitKey(drawDistance, lodDistance)",
-            "FormatCells((float)maximum),",
-            "world.MaxDrawnUnits.ToString(\"N0\", CultureInfo.CurrentCulture)");
+            "world.MaxDrawnUnits.ToString(\"0\", CultureInfo.CurrentCulture),",
+            "FormatCells((float)maximum)");
         var row = SourceContract.Extract(code, "private static void ShowRow(", "private static string FormatCells(");
         SourceContract.AssertOrderIgnoringWhitespace(row,
             "DetailCard.Choices(row.Row)",

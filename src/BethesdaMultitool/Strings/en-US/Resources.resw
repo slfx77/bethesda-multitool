@@ -2166,7 +2166,8 @@
   <data name="Performance_LabelGameValue" xml:space="preserve"><value>Game value</value></data>
   <data name="Performance_ValueOneCell" xml:space="preserve"><value>1 cell</value></data>
   <data name="Performance_ValueCells" xml:space="preserve"><value>{0} cells</value></data>
-  <data name="Performance_ValueAboutCells" xml:space="preserve"><value>About {0} cells, the game's {1} units</value></data>
+  <data name="Performance_ValueAboutCells" xml:space="preserve"><value>{0} units (about {1})</value></data>
+  <data name="Performance_ValueWholeCells" xml:space="preserve"><value>{0} units ({1})</value></data>
   <data name="Performance_ValueWithWord" xml:space="preserve"><value>{0} ({1})</value></data>
   <data name="Performance_ValueAllLights" xml:space="preserve"><value>All lights</value></data>
   <data name="Performance_ValueOneLight" xml:space="preserve"><value>1 light</value></data>
@@ -2177,7 +2178,7 @@
   <data name="Performance_HelpOurs" xml:space="preserve"><value>{0}, the app's choice.</value></data>
   <data name="Performance_HelpGameValue" xml:space="preserve"><value>{0}. This is the game's value; its use is not read yet. The app draws full models to it.</value></data>
   <data name="Performance_HelpNever" xml:space="preserve"><value>Never: full models to the draw distance.</value></data>
-  <data name="Performance_ViewStops" xml:space="preserve"><value>The view stops at about {0} cells ({1} units).</value></data>
+  <data name="Performance_ViewStops" xml:space="preserve"><value>The view stops at {0} units (about {1} cells).</value></data>
   <data name="Performance_PlacedLightingGroup.Text" xml:space="preserve"><value>Placed lighting</value></data>
   <data name="Performance_PlacedLights.Header" xml:space="preserve"><value>Placed lights</value></data>
   <data name="Performance_PlacedLights.OnContent" xml:space="preserve"><value>On</value></data>
