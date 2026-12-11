@@ -1712,7 +1712,7 @@
   <data name="PapyrusView_NoLocation" xml:space="preserve"><value>No script folder is known for {0} in this game</value></data>
   <data name="PapyrusView_NoDataFolder" xml:space="preserve"><value>The loaded file has no folder to read {0} from</value></data>
   <data name="AssetExport_Original.Content" xml:space="preserve"><value>Extract selected</value></data>
-  <data name="AssetExport_SelectAll.Content" xml:space="preserve"><value>Select all</value></data>
+  <data name="AssetExport_SelectAll.Content" xml:space="preserve"><value>Select visible</value></data>
   <data name="AssetExport_SelectNone.Content" xml:space="preserve"><value>Clear selection</value></data>
   <data name="AssetExport_SelectConsole.Content" xml:space="preserve"><value>Select console files</value></data>
   <data name="AssetExport_SelectConsole.[using:Microsoft.UI.Xaml.Controls]ToolTipService.ToolTip" xml:space="preserve"><value>Check only the console models and the DDX textures among the files shown, and turn on their conversion</value></data>
