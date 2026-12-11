@@ -1,3 +1,4 @@
+using System.Globalization;
 using System.Numerics;
 using System.Text;
 using System.Text.Json.Nodes;
@@ -5,8 +6,12 @@ using BethesdaMultitool.Core.Formats.RenderWare;
 using BethesdaMultitool.Core.Formats.Travels.OblivionPsp;
 using BethesdaMultitool.Core.Worlds.OblivionPsp;
 using BethesdaMultitool.Tests.Core.Worlds.OblivionPsp;
+using Slfx77.Multitool.Core.Models;
+using Slfx77.Multitool.Core.Models.Composition;
+using Slfx77.Multitool.Core.Worlds;
 using Xunit;
 using static BethesdaMultitool.Tests.Core.Formats.Travels.OblivionPspFixtures;
+using PlacedFixtures = BethesdaMultitool.Tests.Core.Worlds.OblivionPsp.OblivionPspPlacedObjectsTestData;
 
 namespace BethesdaMultitool.Tests.Core.Formats.Travels;
 
@@ -215,6 +220,68 @@ public sealed class OblivionPspRwsStreamTests
 
         Assert.Equal(.3125f, point.X, 6);
         Assert.Equal(1.25f, point.Y, 6);
+    }
+
+    [Fact]
+    public async Task UvPlayback_SamplesIndependentMatFxPassesInTheLoadedWorld()
+    {
+        var dual = UvAnimationWithChannels(Concat(U32(0), U32(1), new byte[24]),
+            UvKey(0, 0, 0, uint.MaxValue), UvKey(0, 0, 0, uint.MaxValue),
+            UvKey(2, 0, 2, 0), UvKey(2, 0, 4, 1));
+        var name = new byte[32];
+        Encoding.ASCII.GetBytes("JDMaterialNode1", name);
+        var matFx = Chunk(0x120, Concat(U32(6), U32(5), U32(4), U32(5), U32(2), U32(1),
+            PlacedFixtures.Texture("moss")));
+        var uvAnimation = Chunk(0x135, Chunk(RwChunk.Struct, Concat(U32(1), name)));
+        var geometry = PlacedFixtures.QuadGeometry(PlacedFixtures.ClumpMaterial(uint.MaxValue, "rock", matFx, uvAnimation));
+        var clump = PlacedFixtures.Clump([new(Matrix4x4.Identity, -1), new(Matrix4x4.Identity, 0)], [geometry],
+            [new(1, 0, [PlacedFixtures.Plugin(0x120, 1), PlacedFixtures.Plugin(0xA06, 1, 2)])]);
+        using var install = PlacedFixtures.CreateInstall(Concat(UvDictionary(dual), clump));
+        await using var source = OblivionPspWorldDocumentSource.Open(install.Root, 0);
+        var token = TestContext.Current.CancellationToken;
+        var catalog = await source.LoadCatalogAsync(token);
+        Assert.True(catalog.TryGetEntry("oblivion-psp/zone/props", out var entry));
+        var scene = await source.LoadSceneAsync(entry, token);
+        Assert.NotNull(scene);
+        var document = scene.Document;
+        var plan = WorldSceneCompositionPlan.Create(document, 0, WorldSceneCompositionPlan.DefaultMaximumPlacements, token);
+        var parts = new List<ModelDocument>();
+        var hiddenLayers = new HashSet<string>(OblivionPspWorldDocumentSource.HiddenLayerSets, StringComparer.Ordinal);
+        foreach (var key in plan.ModelKeys)
+        {
+            var part = await document.Content!.LoadModelAsync(key, token);
+            Assert.NotNull(part);
+            var lowered = WorldSceneLayerLowering.Lower(part, key, hiddenLayers, token);
+            parts.Add(WorldSceneSourceLowering.Lower(lowered.Document, key, token).Document);
+        }
+
+        var placements = plan.InstanceIndices.Select((index, ordinal) => new ModelScenePlacement(
+            ordinal.ToString(CultureInfo.InvariantCulture), parts[plan.ModelIndices[ordinal]],
+            document.Instances[index].Transform));
+        var model = ModelSceneComposer.Compose(entry.Label, placements, document.Units, cancellationToken: token).Document;
+        var timeline = OblivionPspUvPlayback.Timeline(model);
+        Assert.NotNull(timeline);
+        Assert.Equal(2, timeline.Clips.Select(clip => model.Animations[clip.ClipIndex].PropertyTracks[0].Target.Index)
+            .Select(index => model.Materials[index].Name).Distinct().Count());
+        var evaluator = new ScenePoseEvaluator(model, token);
+        var pose = evaluator.CreateWorkspace(model.DefaultSceneIndex, token);
+        var layers = new SceneAnimationLayer[timeline.Clips.Count];
+        timeline.Sample(3, layers, token);
+        evaluator.EvaluateLayers(pose, layers, 3, token);
+
+        foreach (var clip in model.Animations)
+        {
+            var target = Assert.Single(clip.PropertyTracks).Target;
+            var surface = model.Materials[target.Index];
+            var secondary = surface.Name == "moss (MatFX second pass)";
+            Assert.True(secondary || surface.Name == "rock");
+            Assert.Equal(SceneAlphaMode.Additive, surface.AlphaMode);
+            Assert.NotNull(surface.Source);
+            var summary = SceneMaterialSummary.Derive(surface.Name, surface.Source, surface.RenderState);
+            Assert.Empty(summary.Issues);
+            Assert.Equal(surface.Texture, summary.Material.Texture);
+            Assert.Equal(secondary ? 2 : 1, pose.GetTextureLayerTransform(target.Index, target.LayerIndex).Offset.Y);
+        }
     }
 
     private static byte[] UvDictionary(params byte[][] clips) =>

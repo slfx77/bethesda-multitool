@@ -175,7 +175,7 @@ internal sealed class OblivionPspZoneModelParts
 
             models.Add(instance.ModelKey, new ModelDocument(OblivionPspWorldModelBuilder.FormatId, label,
                 [new SceneDefinition(label, [emission.Root])], content.Nodes, content.Meshes, content.Materials,
-                content.Images, content.Samplers, sourceIdentity: sourceIdentity,
+                content.Images, content.Samplers, animations: content.Animations, sourceIdentity: sourceIdentity,
                 units: OblivionPspWorldFrame.DocumentUnits, sourceBasis: OblivionPspWorldFrame.DocumentBasis,
                 layerSets: OblivionPspWorldModelBuilder.LayerSets(emission.HiddenNodes,
                     instance.Ceiling ? emission.Nodes.ToArray() : null)));

@@ -196,6 +196,9 @@ internal static class OblivionPspPlacedObjectNativeState
             .Count(static material => material.UvMotion is not null);
         var dual = drawn.Where(static atomic => atomic.IsMatFx).SelectMany(static atomic => atomic.Materials)
             .Count(static material => material.Plugins.MatFx?.Dual is not null);
+        var dualReady = drawn.Where(static atomic => OblivionPspPlacedObjectModel.HasTextureCoordinates(atomic.Geometry.Geometry))
+            .SelectMany(static atomic => atomic.Materials)
+            .Count(static material => material.SecondaryTexture?.Texture is not null);
         var approximated = new JsonArray();
         var uncarried = new JsonArray();
         AddIf(approximated, "blend/additive-equation", additive,
@@ -232,8 +235,9 @@ internal static class OblivionPspPlacedObjectNativeState
             "writes, since Shared ties the depth write to the alpha mode.");
         AddIf(approximated, "uv/rest-transform", uvAnimated - uvSampled,
             "An unresolved MatFX animation binding draws with the identity matrix, the state before the PSP writes it.");
-        AddIf(approximated, "uv/first-key", uvSampled,
-            "The resolved primary channel draws at its first key. The original 0xA06 callbacks update each draw.");
+        AddIf(approximated, "uv/playback-clock", uvSampled,
+            "Resolved channels with fixed affine bases can scroll on the viewer's clip clock. Other affine motion draws " +
+            "at its first key. The PSP updates its own interpolators before the draw.");
         AddIf(approximated, "skin/bind-pose", drawn.Count(static atomic => atomic.IsSkinned),
             "Skinned atomics draw in their stored (bind) pose; the HAnim pose (0x1CCA08) is not traced.");
         AddIf(approximated, "lighting/point-ties",
@@ -253,8 +257,11 @@ internal static class OblivionPspPlacedObjectNativeState
             "' file ZoneTXD loads and the ZoneTXD textures the previous zone left, and a class or UI stream live at the " +
             "zone's read, or loaded by an entity stored before the model, holding the name would come first in the game " +
             "(which are live is not read; Assumed: none).");
-        AddIf(uncarried, "matfx/dual-pass", dual,
-            "Effect 6's second pass (0x1C1E60: its own texture, the matrix at data+0x30) is not drawn.");
+        AddIf(approximated, "matfx/dual-pass-domain", dualReady,
+            "Resolved SRCALPHA / ONE second passes are ordered with the shared linear additive draws. The PSP issues the " +
+            "byte-domain second pass immediately after its primary draw and then restores its previous state.");
+        AddIf(uncarried, "matfx/dual-pass", dual - dualReady,
+            "Effect 6's second pass requires a resolved texture and UV channel with the supported blend factors.");
         AddIf(uncarried, "emitters", atomics.Length - drawn.Length,
             "0xA07 emitter atomics draw particles (0x167874 / 0x1677BC), never their mesh; neither is drawn.");
         AddIf(uncarried, "fog/in-place", drawn.Count(static atomic => !atomic.DrawClass.IsDeferred),
@@ -329,8 +336,8 @@ internal static class OblivionPspPlacedObjectNativeState
                                  "|C - P|^2 < (r + R)^2 (0x1F2208..0x1F225C), at most 4; the world formulas with the " +
                                  "geometry's flags (CMAT 0x08, MOD 0x40)", ReadFromCode),
             ["matFx"] = State("effect 5: u' = u right.x + v up.x + pos.x, v' = u right.y + v up.y + pos.y (TMATRIX, " +
-                              "0x1C126C), drawn at the first key for verified bindings and otherwise at identity; effect 6: the first " +
-                              "pass likewise, the second pass not drawn", Assumed),
+                              "0x1C126C), sampled from verified bindings; effect 6 can add its independent second " +
+                              "texture pass with SRCALPHA / ONE", Assumed),
             ["countsNote"] = "placement and atomic counts cover every placement whose model reads, the hidden-at-load " +
                              "ones included (they are drawn only in the default-off scene.editor set); meshAtomics are " +
                              "the non-emitter atomics; deferred, additive, inPlace, defaultCallback, lit and unrendered " +

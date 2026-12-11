@@ -181,7 +181,8 @@ internal static class OblivionPspMemberModel
         diagnostics.AddRange(tally.Diagnostics());
         var document = new ModelDocument(FormatId, label, [new SceneDefinition(label, [emission.Root])],
             content.Nodes, content.Meshes, content.Materials, content.Images, content.Samplers,
-            sourceIdentity: SourceIdentity(install, entry, model.Ordinal), diagnostics: diagnostics,
+            animations: content.Animations, sourceIdentity: SourceIdentity(install, entry, model.Ordinal),
+            diagnostics: diagnostics,
             units: OblivionPspWorldFrame.DocumentUnits, sourceBasis: OblivionPspWorldFrame.DocumentBasis,
             layerSets: OblivionPspWorldModelBuilder.LayerSets(emission.HiddenNodes));
         return new OblivionPspMemberModelRead(document, model, textures, atomics, problem);

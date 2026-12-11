@@ -121,7 +121,7 @@ internal static class OblivionPspWorldModelBuilder
         return new ModelDocument(FormatId, geometry.Zone.EntryName,
             [new SceneDefinition(geometry.Zone.EntryName, objects.Roots.Prepend(WorldNode).Concat(objects.SkyRoots))],
             content.Nodes, content.Meshes, content.Materials, content.Images, content.Samplers,
-            sourceIdentity: sourceIdentity,
+            animations: content.Animations, sourceIdentity: sourceIdentity,
             diagnostics: Diagnostics(geometry, problems, objects.Diagnostics), units: OblivionPspWorldFrame.DocumentUnits,
             sourceBasis: OblivionPspWorldFrame.DocumentBasis, nativeStates: nativeStates,
             layerSets: LayerSets(objects.HiddenNodes));
@@ -167,7 +167,7 @@ internal static class OblivionPspWorldModelBuilder
         return new ModelDocument(FormatId, geometry.Zone.EntryName,
             [new SceneDefinition(geometry.Zone.EntryName, skyRoots.Prepend(WorldNode))],
             content.Nodes, content.Meshes, content.Materials, content.Images, content.Samplers,
-            sourceIdentity: sourceIdentity,
+            animations: content.Animations, sourceIdentity: sourceIdentity,
             diagnostics: Diagnostics(geometry, problems, tally.Diagnostics()),
             units: OblivionPspWorldFrame.DocumentUnits, sourceBasis: OblivionPspWorldFrame.DocumentBasis,
             nativeStates: nativeStates, layerSets: LayerSets(hidden.AsReadOnly()));

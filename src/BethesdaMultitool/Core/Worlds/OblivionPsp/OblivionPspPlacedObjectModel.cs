@@ -1,6 +1,7 @@
 using System.Globalization;
 using System.Numerics;
 using BethesdaMultitool.Core.Formats.RenderWare;
+using BethesdaMultitool.Core.Formats.Travels.OblivionPsp;
 using Slfx77.Multitool.Core.Documents;
 using Slfx77.Multitool.Core.Models;
 
@@ -92,8 +93,8 @@ internal sealed record OblivionPspPlacementEmission(
 ///         persistent ones, and no dictionary created between the zone's own and the model, holds the name), sampled by
 ///         the bound raster's +0x68 word through the world mapping
 ///         (<see cref="OblivionPspWorldSampler" />), bound only when the geometry carries texture coordinates (flags 0x84, as
-///         the immediate path binds), the coordinates through the MatFX UV transform at the first authored key for
-///         a resolved primary channel, or identity when unresolved. A name that does
+///         the immediate path binds), the coordinates through the MatFX UV transform at the first authored key and
+///         additional offset curves for a resolved channel with a fixed affine basis. A name that does
 ///         not resolve leaves the material untextured, with a diagnostic naming the problem: information
 ///         (<see cref="TextureUnboundCode" />) when no dictionary live when the zone loads holds it, as the game draws it
 ///         too, else a warning (<see cref="TextureUnresolvedCode" />); a binding past an unread part of the chain carries a
@@ -152,10 +153,10 @@ internal static class OblivionPspPlacedObjectModel
     /// <summary>The June 2006 build's subtractive atomics (table entry 3), drawn as alpha blend (warning).</summary>
     public const string SubtractiveCode = "bmt.oblivionpsp.objects.subtractive";
 
-    /// <summary>MatFX materials whose UV motion is represented by a static sample or an unresolved binding.</summary>
+    /// <summary>MatFX materials whose primary motion is represented by a static sample or an unresolved binding.</summary>
     public const string UvAnimationCode = "bmt.oblivionpsp.objects.uv-animation";
 
-    /// <summary>MatFX dual passes, not drawn.</summary>
+    /// <summary>MatFX dual passes outside the supported blend or texture binding.</summary>
     public const string DualPassCode = "bmt.oblivionpsp.objects.dual-pass";
 
     /// <summary>Skinned atomics, drawn in their stored (bind) pose.</summary>
@@ -476,9 +477,35 @@ internal static class OblivionPspPlacedObjectModel
             }
 
             var material = atomic.Materials[slot];
-            tally.CountMaterial(atomic, material);
-            var materialIndex = MaterialIndex(atomic, material, triangles, shading, content, materials, rules, tally);
-            primitives.Add(Primitive(material, triangles, shading, materialIndex));
+            var texture = shading.Textured ? material.Texture?.Texture : null;
+            var mode = MaterialMode(atomic, material, triangles, shading, texture, rules);
+            var motion = material.UvMotion;
+            var primaryPlayback = texture is not null && motion is not null
+                ? OblivionPspUvPlayback.TryCreate(motion.Animation, motion.PrimaryTrack, mode) : null;
+            var doubleSided = atomic.DrawClass.Cull == OblivionPspAtomicCull.None;
+            var name = MaterialName(material);
+            var materialIndex = MaterialIndex(name, texture, mode, doubleSided, primaryPlayback, content, materials, tally);
+            var primary = motion is not null
+                ? OblivionPspMatFxUvTransform.FromParameters(motion.Animation.Sample(motion.PrimaryTrack, 0))
+                : OblivionPspMatFxUvTransform.Rest;
+            primitives.Add(Primitive(name, material, triangles, shading, materialIndex, primary));
+
+            var secondaryDrawn = false;
+            if (shading.Textured && material.SecondaryTexture?.Texture is { } second && motion is
+                { SecondaryTrack: { } track })
+            {
+                // The original temporarily disables depth writes and binds the second texture and UV matrix.
+                // Shared's additive pass supplies the same factors in its linear blend domain.
+                var playback = OblivionPspUvPlayback.TryCreate(motion.Animation, track, SceneAlphaMode.Additive);
+                var transform = OblivionPspMatFxUvTransform.FromParameters(motion.Animation.Sample(track, 0));
+                var passName = second.Name + " (MatFX second pass)";
+                var passMaterial = MaterialIndex(passName, second, SceneAlphaMode.Additive, doubleSided, playback,
+                    content, materials, tally);
+                primitives.Add(Primitive(passName, material, triangles, shading, passMaterial, transform));
+                secondaryDrawn = true;
+            }
+
+            tally.CountMaterial(atomic, material, primaryPlayback is not null, secondaryDrawn);
         }
 
         return primitives.Count == 0
@@ -486,11 +513,26 @@ internal static class OblivionPspPlacedObjectModel
             : new SceneMesh(AtomicLabel(label, atomic), primitives);
     }
 
-    private static int MaterialIndex(OblivionPspPlacedAtomic atomic, OblivionPspPlacedMaterial material,
-        List<RwTriangle> triangles, AtomicShading shading, OblivionPspModelContent content,
-        Dictionary<MaterialKey, int> materials, OblivionPspBlendTableRules rules, Tally tally)
+    private static SceneAlphaMode MaterialMode(OblivionPspPlacedAtomic atomic, OblivionPspPlacedMaterial material,
+        List<RwTriangle> triangles, AtomicShading shading, OblivionPspDecodedTexture? texture,
+        OblivionPspBlendTableRules rules)
     {
-        var texture = shading.Textured ? material.Texture?.Texture : null;
+        var prelitBelow = shading.Prelit is { } prelit && triangles.Any(triangle =>
+            prelit[triangle.V0 * 4 + 3] < byte.MaxValue || prelit[triangle.V1 * 4 + 3] < byte.MaxValue ||
+            prelit[triangle.V2 * 4 + 3] < byte.MaxValue);
+        var applies = !atomic.Lighting.IsLit || shading.Modulate;
+        return AlphaMode(rules, atomic.DrawClass, texture?.Alpha ?? OblivionPspTexelAlpha.Opaque,
+            material.Color.Alpha, applies, prelitBelow);
+    }
+
+    /// <summary>Whether a native mesh can use the geometry's stored first coordinate set.</summary>
+    internal static bool HasTextureCoordinates(RwGeometry geometry) =>
+        (geometry.Flags & TexturedFlags) != 0 && geometry.UvSets.Length > 0;
+
+    private static int MaterialIndex(string name, OblivionPspDecodedTexture? texture, SceneAlphaMode mode,
+        bool doubleSided, OblivionPspUvPlayback? playback, OblivionPspModelContent content,
+        Dictionary<MaterialKey, int> materials, Tally tally)
+    {
         int? image = null;
         int? sampler = null;
         if (texture is not null)
@@ -504,14 +546,7 @@ internal static class OblivionPspPlacedObjectModel
             }
         }
 
-        var prelitBelow = shading.Prelit is { } prelit && triangles.Any(triangle =>
-            prelit[triangle.V0 * 4 + 3] < byte.MaxValue || prelit[triangle.V1 * 4 + 3] < byte.MaxValue ||
-            prelit[triangle.V2 * 4 + 3] < byte.MaxValue);
-        var applies = !atomic.Lighting.IsLit || shading.Modulate;
-        var mode = AlphaMode(rules, atomic.DrawClass, texture?.Alpha ?? OblivionPspTexelAlpha.Opaque,
-            material.Color.Alpha, applies, prelitBelow);
-        var name = MaterialName(material);
-        var key = new MaterialKey(name, image, sampler, mode, atomic.DrawClass.Cull == OblivionPspAtomicCull.None);
+        var key = new MaterialKey(name, image, sampler, mode, doubleSided, playback?.Animation, playback?.TrackIndex);
         if (materials.TryGetValue(key, out var index))
         {
             return index;
@@ -521,18 +556,24 @@ internal static class OblivionPspPlacedObjectModel
             ? new SceneTextureBinding(imageIndex, samplerIndex)
             : (SceneTextureBinding?)null;
         index = content.Materials.Count;
-        content.Materials.Add(new SceneMaterial(name, Vector4.One, binding, mode, OblivionPspWorldModelBuilder.AlphaCutoff,
-            key.DoubleSided, unlit: true));
+        if (playback is not null && binding is { } animatedBinding)
+        {
+            content.Materials.Add(OblivionPspUvPlayback.CreateMaterial(name, animatedBinding, mode,
+                OblivionPspWorldModelBuilder.AlphaCutoff, doubleSided));
+            content.Animations.Add(playback.CreateClip(index));
+        }
+        else
+        {
+            content.Materials.Add(new SceneMaterial(name, Vector4.One, binding, mode,
+                OblivionPspWorldModelBuilder.AlphaCutoff, doubleSided, unlit: true));
+        }
         materials.Add(key, index);
         return index;
     }
 
-    private static ScenePrimitive Primitive(OblivionPspPlacedMaterial material, List<RwTriangle> triangles,
-        AtomicShading shading, int materialIndex)
+    private static ScenePrimitive Primitive(string name, OblivionPspPlacedMaterial material, List<RwTriangle> triangles,
+        AtomicShading shading, int materialIndex, OblivionPspMatFxUvTransform uvTransform)
     {
-        var uvTransform = material.UvMotion is { } motion
-            ? OblivionPspMatFxUvTransform.FromParameters(motion.Animation.Sample(motion.PrimaryTrack, 0))
-            : OblivionPspMatFxUvTransform.Rest;
         var vertices = new List<SceneVertex>();
         var indices = new List<int>(triangles.Count * 3);
         var remap = new Dictionary<int, int>();
@@ -551,7 +592,7 @@ internal static class OblivionPspPlacedObjectModel
             }
         }
 
-        return new ScenePrimitive(MaterialName(material), vertices, indices, materialIndex,
+        return new ScenePrimitive(name, vertices, indices, materialIndex,
             normalMode: SceneNormalMode.Flat);
     }
 
@@ -568,7 +609,9 @@ internal static class OblivionPspPlacedObjectModel
         int? Image,
         int? Sampler,
         SceneAlphaMode Mode,
-        bool DoubleSided);
+        bool DoubleSided,
+        OblivionPspUvAnimation? UvAnimation,
+        int? UvTrack);
 
     /// <summary>What one atomic's vertices are shaded with.</summary>
     private sealed class AtomicShading
@@ -581,7 +624,7 @@ internal static class OblivionPspPlacedObjectModel
             _atomic = atomic;
             _geometry = atomic.Geometry.Geometry;
             var flags = _geometry.Flags;
-            Textured = (flags & TexturedFlags) != 0 && _geometry.UvSets.Length > 0;
+            Textured = HasTextureCoordinates(_geometry);
             Modulate = (flags & ModulateFlag) != 0;
             Prelit = (flags & RwGeometry.PrelitFlag) != 0 ? _geometry.Colours : null;
             Normals = atomic.Lighting.IsLit && (flags & RwGeometry.NormalsFlag) != 0 ? _geometry.Normals : null;
@@ -718,7 +761,8 @@ internal static class OblivionPspPlacedObjectModel
             }
         }
 
-        public void CountMaterial(OblivionPspPlacedAtomic atomic, OblivionPspPlacedMaterial material)
+        public void CountMaterial(OblivionPspPlacedAtomic atomic, OblivionPspPlacedMaterial material,
+            bool primaryAnimated, bool secondaryDrawn)
         {
             if (!atomic.IsMatFx || material.Plugins.MatFx is not { } matFx)
             {
@@ -726,8 +770,8 @@ internal static class OblivionPspPlacedObjectModel
             }
 
             _uvAnimated += material.Plugins.HasUvAnimation && material.UvMotion is null ? 1 : 0;
-            _uvSampled += material.UvMotion is not null ? 1 : 0;
-            _dual += matFx.Dual is not null ? 1 : 0;
+            _uvSampled += !primaryAnimated && material.UvMotion is not null ? 1 : 0;
+            _dual += !secondaryDrawn && matFx.Dual is not null ? 1 : 0;
         }
 
         public List<SceneDiagnostic> Diagnostics()

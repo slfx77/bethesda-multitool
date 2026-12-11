@@ -21,6 +21,9 @@ internal sealed record OblivionPspPlacedMaterial(
 
     /// <summary>The material's resolved animation in the owning RWS, if the source names it unambiguously.</summary>
     public OblivionPspMatFxMotion? UvMotion { get; init; }
+
+    /// <summary>The independently resolved dual-pass texture for the verified SRCALPHA / ONE draw.</summary>
+    public OblivionPspMaterialTexture? SecondaryTexture { get; init; }
 }
 
 /// <summary>One atomic of a placed clump: its geometry, plugins, transform, draw class and lighting.</summary>
@@ -337,12 +340,17 @@ internal sealed class OblivionPspPlacedObjectSet
         {
             var material = geometry.Materials[slot];
             var materialPlugins = OblivionPspClumpPlugins.Material(material);
+            var motion = plugins.MatFx == 1 && stream is not null
+                ? OblivionPspMatFxMotion.Resolve(stream, materialPlugins)
+                : null;
             alphaBelowOpaque |= (material.ColorRgba >> 24) < byte.MaxValue;
             materials[slot] = new OblivionPspPlacedMaterial(slot, material, materialPlugins,
                 material.Texture is { } texture ? textures.Resolve(texture.Name) : null)
             {
-                UvMotion = plugins.MatFx == 1 && stream is not null
-                    ? OblivionPspMatFxMotion.Resolve(stream, materialPlugins)
+                UvMotion = motion,
+                SecondaryTexture = motion?.SecondaryTrack is not null && materialPlugins.MatFx?.Dual is
+                    { SourceBlend: 5, DestinationBlend: 2, TextureName: { Length: > 0 } name }
+                    ? textures.Resolve(name)
                     : null
             };
         }
