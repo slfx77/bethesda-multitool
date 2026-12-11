@@ -29,7 +29,10 @@ public static class EsmSchemas
     private static readonly IReadOnlyList<RecordDef> Fallout4Records =
         VerifiedRecordEnums.Apply(BethesdaGame.Fallout4, Fallout4Schema.Records);
     private static readonly Dictionary<string, RecordDef> Fallout4ByType = Index(Fallout4Records);
-    private static readonly Dictionary<string, RecordDef> Fallout76ByType = Index(Fallout76Schema.Records);
+    private static readonly IReadOnlyList<RecordDef> Fallout76Records = Fallout76Schema.Records
+        .Select(record => record.Signature == "QUST" ? AddFallout76ObjectiveField(record) : record)
+        .ToArray();
+    private static readonly Dictionary<string, RecordDef> Fallout76ByType = Index(Fallout76Records);
 
     // Starfield serves only the gated types (StarfieldSchemaGate, SF-SCHEMA R-G1): every other Starfield type has no
     // RecordDef here, so it lists by EditorID and name with no field tree.
@@ -50,7 +53,7 @@ public static class EsmSchemas
             BethesdaGame.Fallout3 => Fallout3Schema.Records,
             BethesdaGame.FalloutNewVegas => FalloutNvSchema.Records,
             BethesdaGame.Fallout4 => Fallout4Records,
-            BethesdaGame.Fallout76 => Fallout76Schema.Records,
+            BethesdaGame.Fallout76 => Fallout76Records,
             BethesdaGame.Starfield => StarfieldRecords,
             _ => null
         };
@@ -101,6 +104,32 @@ public static class EsmSchemas
                     ? new FormIdDef { Signature = "XOWN", Name = "Owner", Targets = ["FACT", "NPC_"] }
                     : member).ToArray()
         };
+    }
+
+    private static RecordDef AddFallout76ObjectiveField(RecordDef quest)
+    {
+        return quest with
+        {
+            Members = quest.Members.Select(member =>
+                member is ArrayDef { Name: "Objectives", Element: StructDef objective } objectives
+                    ? objectives with { Element = KeepFallout76Qost(objective) }
+                    : member).ToArray()
+        };
+    }
+
+    private static StructDef KeepFallout76Qost(StructDef objective)
+    {
+        // Current Fallout 76 quests store QOST before the timer and localized objective fields.
+        // Keep its bytes in the objective so the reader can reach the timer, NNAM and the targets.
+        var members = objective.Members.ToList();
+        var timerIndex = members.FindIndex(member => member.Signature == "QOTM");
+        if (timerIndex < 0 || members.Any(member => member.Signature == "QOST"))
+        {
+            return objective;
+        }
+
+        members.Insert(timerIndex, new RawMemberDef("QOST") { Signature = "QOST" });
+        return objective with { Members = members };
     }
 
     private static Dictionary<string, RecordDef> Index(IReadOnlyList<RecordDef> records)
