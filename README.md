@@ -917,7 +917,7 @@ The **Bethesda Audio Transcriber** is a standalone WinUI 3 application for brows
 
 - Windows 10 (build 17763+) or later
 - The self-contained build includes .NET and Whisper. Whisper requires the Microsoft Visual C++ v14 Redistributable for x64. [Microsoft downloads](https://learn.microsoft.com/en-us/cpp/windows/latest-supported-vc-redist/)
-- FFmpeg decodes Xbox 360 `.xma` and PC Ogg Vorbis voices before playback or transcription. Put `ffmpeg.exe` on PATH or in `C:\ffmpeg\bin\`. WAV playback works without FFmpeg. [External dependencies](#ffmpeg-xma-audio-conversion)
+- FFmpeg decodes Xbox 360 `.xma` and PC Ogg Vorbis voices before playback or transcription. Put `ffmpeg.exe` on PATH or in `C:\ffmpeg\bin\`. WAV playback works without FFmpeg. [External dependencies](#ffmpeg-compressed-audio)
 - A Whisper GGML model file on this computer: `ggml-base.en.bin` in `%LocalAppData%\BethesdaAudioTranscriber\models\`, or another model file chosen in the app
 
 ## ESM Conversion
@@ -1041,9 +1041,11 @@ tools/
 
 Some features require external tools. The GUI shows a notification on startup if any are missing.
 
-### FFmpeg (XMA audio conversion)
+### FFmpeg (compressed audio)
 
-XMA to WAV conversion requires [FFmpeg](https://www.ffmpeg.org/download.html) on PATH or at `C:\ffmpeg\bin\`. Without it, XMA files are extracted but not converted to WAV. The Game Repacker also drives FFmpeg for MP3 and OGG encoding, so use a build with `libmp3lame` and `libvorbis`.
+[FFmpeg](https://www.ffmpeg.org/download.html) decodes the Ogg Vorbis dialogue voices in the PC releases of Fallout 3 and Fallout: New Vegas, including playback in Explore > Data > Dialogue. Install `ffmpeg` on PATH, or put `ffmpeg.exe` in `C:\ffmpeg\bin\` on Windows, then restart the app. Dialogue still resolves matching voice files and can export their original bytes when FFmpeg is unavailable.
+
+FFmpeg also decodes Xbox 360 XMA to WAV. The Game Repacker uses FFmpeg for MP3 and Ogg encoding and requires a build with `libmp3lame` and `libvorbis`.
 
 ### WebView2 Runtime (3D model viewer)
 
