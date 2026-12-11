@@ -3,7 +3,7 @@ using ImageMagick;
 using ImageMagick.Drawing;
 using Slfx77.Multitool.Core.Maps;
 
-namespace BethesdaMultitool.CLI.Rendering.Map;
+namespace BethesdaMultitool.Core.Worlds.MapExport;
 
 /// <summary>Paints the native map's shape and marker vocabulary at fixed screen-space widths.</summary>
 internal static class MobileMapVectorPainter

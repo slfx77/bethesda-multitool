@@ -1,7 +1,7 @@
-using BethesdaMultitool.CLI.Commands.Classic;
 using BethesdaMultitool.Core.Games;
 using BethesdaMultitool.Core.Modeling;
 using BethesdaMultitool.Core.Modeling.Scene;
+using BethesdaMultitool.Core.Worlds.MapExport;
 using Slfx77.Multitool.Core.Models.Export;
 
 namespace BethesdaMultitool.Core.Worlds.Travels;
@@ -20,7 +20,7 @@ internal sealed record TravelsExportOutcome(IReadOnlyList<string> Written, strin
 ///     "Yes, add GUI export"), each the command line's own route with the same inputs, so the app and the CLI write the
 ///     same files: the map's 3D model as GLB or as a Blender package (<c>scene convert &lt;install&gt; -e
 ///     travels/dungeon/N --include markers</c>, <see cref="BethesdaSceneWorkflow.ConvertAsync" />), its floor plan
-///     (<c>classic map export --world-entry travels/dungeon/N</c>, <see cref="MobileWorldMapCommandSupport.Export" />) and
+///     (<c>classic map export --world-entry travels/dungeon/N</c>, <see cref="MobileWorldMapExport.Export" />) and
 ///     the view area of the game's screen at a place (<c>classic screen export</c>, <see cref="TravelsScreenExport.Export" />).
 /// </summary>
 /// <remarks>
@@ -163,7 +163,7 @@ internal static class TravelsExportActions
     {
         try
         {
-            var layers = MobileWorldMapCommandSupport.Export(input, entryId, null, "textures", null, outputDir,
+            var layers = MobileWorldMapExport.Export(input, entryId, null, MobileWorldMapExport.Textures, null, outputDir,
                 cancellationToken);
             return new TravelsExportOutcome(layers.Select(static layer => layer.Path).ToArray(), null);
         }

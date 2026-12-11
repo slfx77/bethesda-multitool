@@ -29,6 +29,7 @@ using BethesdaMultitool.Core.Rendering.TopDown;
 using Spectre.Console;
 using BethesdaMultitool.Core.Utils;
 using BethesdaMultitool.Core.Vfs;
+using BethesdaMultitool.Core.Worlds.MapExport;
 
 namespace BethesdaMultitool.CLI.Commands.Classic;
 
@@ -2535,9 +2536,11 @@ public static class ClassicCommand
                     if (worldEntry.StartsWith("shadowkey/", StringComparison.Ordinal) ||
                         worldEntry.StartsWith("travels/", StringComparison.Ordinal))
                     {
-                        PrintLayers(MobileWorldMapCommandSupport.Export(parseResult.GetValue(inputArg)!, worldEntry,
+                        var layers = MobileWorldMapExport.Export(parseResult.GetValue(inputArg)!, worldEntry,
                             storey, colors, parseResult.GetValue(scaleOption), parseResult.GetValue(outputOption)!,
-                            cancellationToken));
+                            cancellationToken);
+                        PrintLayers(layers.Select(static layer => new ArenaMapRenderer.RenderedLayer(
+                            layer.Path, layer.Layer, layer.Width, layer.Height, 0, layer.Report)).ToArray());
                         return;
                     }
 

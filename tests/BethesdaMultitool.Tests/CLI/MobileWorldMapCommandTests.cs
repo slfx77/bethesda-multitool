@@ -1,6 +1,6 @@
 using BethesdaMultitool.CLI.Commands.Classic;
-using BethesdaMultitool.CLI.Rendering.Map;
 using BethesdaMultitool.Core.Formats.Png;
+using BethesdaMultitool.Core.Worlds.MapExport;
 using BethesdaMultitool.Core.Worlds.Shadowkey;
 using BethesdaMultitool.Tests.CLI.Commands.Esm;
 using BethesdaMultitool.Tests.Core.Formats.Esm.Tes3;

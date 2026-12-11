@@ -1,4 +1,3 @@
-using System.Collections.Immutable;
 using System.Globalization;
 using System.Text;
 using BethesdaMultitool.Core.Formats.Travels;
@@ -6,16 +5,9 @@ using BethesdaMultitool.Core.Formats.Travels.Generation;
 using BethesdaMultitool.Core.Formats.Travels.View;
 using BethesdaMultitool.Core.Games;
 using BethesdaMultitool.Core.Imaging;
-using BethesdaMultitool.Core.Worlds.Travels;
 using Slfx77.Multitool.Core.Operations;
 
-namespace BethesdaMultitool.CLI.Commands.Classic;
-
-/// <summary>What <c>classic screen export</c> wrote.</summary>
-/// <param name="PicturePath">The PNG of the view area.</param>
-/// <param name="ReportPath">The report beside it.</param>
-/// <param name="Report">The report's lines, as written.</param>
-internal sealed record TravelsScreenExportResult(string PicturePath, string ReportPath, ImmutableArray<string> Report);
+namespace BethesdaMultitool.Core.Worlds.Travels;
 
 /// <summary>
 ///     <c>classic screen export</c> for Stormhold and Dawnstar: the view area of the game's screen, 176 x 156 pixels, for
@@ -52,9 +44,6 @@ internal sealed record TravelsScreenExportResult(string PicturePath, string Repo
 /// </remarks>
 internal static class TravelsScreenExport
 {
-    /// <summary>The output directory when <c>-o</c> is not given.</summary>
-    public const string DefaultOutput = "TestOutput/classic-screens";
-
     /// <summary>Writes the view area of one map, cell and facing and its report (see the type remarks).</summary>
     /// <param name="input">The game's JAR, or the folder it was unpacked into.</param>
     /// <param name="entryId">The map, <c>travels/dungeon/N</c> exactly as the world catalog lists it.</param>

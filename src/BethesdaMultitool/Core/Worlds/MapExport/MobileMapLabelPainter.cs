@@ -3,7 +3,7 @@ using ImageMagick;
 using ImageMagick.Drawing;
 using Slfx77.Multitool.Core.Maps;
 
-namespace BethesdaMultitool.CLI.Rendering.Map;
+namespace BethesdaMultitool.Core.Worlds.MapExport;
 
 /// <summary>Draws explicit installed fonts; never changes ImageMagick's process-wide font configuration.</summary>
 internal sealed class MobileMapLabelPainter

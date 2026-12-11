@@ -1,5 +1,4 @@
 using System.Security.Cryptography;
-using BethesdaMultitool.CLI.Commands.Classic;
 using BethesdaMultitool.Core.Formats.Png;
 using BethesdaMultitool.Core.Formats.Travels.Generation;
 using BethesdaMultitool.Core.Formats.Travels.View;

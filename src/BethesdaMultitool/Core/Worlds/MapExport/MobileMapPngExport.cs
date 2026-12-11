@@ -4,7 +4,7 @@ using Slfx77.Multitool.Core.Maps;
 using Slfx77.Multitool.Core.Media;
 using Slfx77.Multitool.Core.Operations;
 
-namespace BethesdaMultitool.CLI.Rendering.Map;
+namespace BethesdaMultitool.Core.Worlds.MapExport;
 
 /// <summary>Exports the materialized Shadowkey and Travels map presentation without rebuilding game geometry.</summary>
 /// <remarks>
