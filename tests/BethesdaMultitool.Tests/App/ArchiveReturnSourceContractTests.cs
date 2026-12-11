@@ -95,8 +95,8 @@ public sealed class ArchiveReturnSourceContractTests
     /// <summary>
     ///     Every opening asks the trail once it has finished (ExploreArchiveTrail.Settle, tested for real in
     ///     ExploreArchiveTrailTests) and Up one level shows its answer; leaving a container reveals the container only
-    ///     when the trail says it left a step. The near misses are a trail decided in the tab, and a reveal before the
-    ///     folder is attached.
+    ///     when the trail says it left a step. Checks are captured before replacing the source and passed back only
+    ///     when the original parent source returns.
     /// </summary>
     [Fact]
     public void Explore_AsksTheTrailAfterEachOpening()
@@ -105,15 +105,19 @@ public sealed class ArchiveReturnSourceContractTests
 
         var tracked = SourceContract.Extract(explore, "private async Task<ExploreTrailDecision> OpenTrackedAsync(",
             "\n    }\n");
-        SourceContract.AssertOrder(tracked, "var before = _plan;", "await OpenSourceAsync(path, autoOpen, member, restore);",
-            "_archiveTrail.Settle(", "ShowLevels();", "ReleaseStagedArchives();");
+        SourceContract.AssertOrderIgnoringWhitespace(tracked, "var before = _plan;",
+            "var checkedAssets = route == ExploreOpeningRoute.Tree ? AssetsBrowser.CaptureArchiveReturnChecks() : [];",
+            "await OpenSourceAsync(path, autoOpen, member, restore);",
+            "_archiveTrail.Settle(route, !ReferenceEquals(_plan, before), before?.SourcePath, before?.AssetPath, "
+            + "selectedVirtualPath, _plan?.AssetPath, checkedAssets);", "ShowLevels();", "ReleaseStagedArchives();");
         var enter = SourceContract.Extract(explore, "private async void OnArchiveOpenRequested(", "\n    }\n");
         Assert.Contains("OpenTrackedAsync(request.Path, ExploreOpeningRoute.Tree, request.Node.VirtualPath, member: request)", enter,
             StringComparison.Ordinal);
         var back = SourceContract.Extract(explore, "private async void OnArchiveReturnRequested(", "\n    }\n");
-        SourceContract.AssertOrder(back, "_archiveTrail.Current",
+        SourceContract.AssertOrderIgnoringWhitespace(back, "_archiveTrail.Current",
             "await OpenTrackedAsync(back.SourcePath, ExploreOpeningRoute.Back);", "ExploreTrailChange.Leave",
-            "await AssetsBrowser.RevealNodeAsync(left.SelectedVirtualPath);");
+            "var checkedAssets = ExploreArchiveTrail.SameFolder(left.AssetPath, _plan?.AssetPath) ? left.CheckedAssets : null;",
+            "await AssetsBrowser.RevealNodeAsync(left.SelectedVirtualPath, checkedAssets);");
         var open = SourceContract.Extract(explore, "internal async Task OpenSourceAsync(", "\n    }\n");
         Assert.DoesNotContain("_archiveTrail", open, StringComparison.Ordinal);
 
