@@ -620,6 +620,33 @@
   <data name="Button_ParseRecords.Content" xml:space="preserve">
     <value>Load Records</value>
   </data>
+  <data name="RawHex_PreviousPage.Content" xml:space="preserve">
+    <value>Previous page</value>
+  </data>
+  <data name="RawHex_NextPage.Content" xml:space="preserve">
+    <value>Next page</value>
+  </data>
+  <data name="RawHex_OffsetInput.[using:Microsoft.UI.Xaml.Automation]AutomationProperties.Name" xml:space="preserve">
+    <value>File offset</value>
+  </data>
+  <data name="RawHex_OffsetInput.PlaceholderText" xml:space="preserve">
+    <value>0x0000</value>
+  </data>
+  <data name="RawHex_GoToOffset.Content" xml:space="preserve">
+    <value>Go to offset</value>
+  </data>
+  <data name="RawHex_SearchInput.[using:Microsoft.UI.Xaml.Automation]AutomationProperties.Name" xml:space="preserve">
+    <value>Search query</value>
+  </data>
+  <data name="RawHex_SearchInput.PlaceholderText" xml:space="preserve">
+    <value>4D 4F</value>
+  </data>
+  <data name="RawHex_Find.Content" xml:space="preserve">
+    <value>Find</value>
+  </data>
+  <data name="RawHex_InvalidOffset" xml:space="preserve">
+    <value>Enter a byte offset from 0 through {0:N0}.</value>
+  </data>
   <data name="Button_GoToOffset.Content" xml:space="preserve">
     <value>View Offset in File</value>
   </data>
