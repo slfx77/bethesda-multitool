@@ -1,5 +1,6 @@
 using System.Diagnostics.CodeAnalysis;
 using System.Numerics;
+using Slfx77.Multitool.Core.Documents;
 using Slfx77.Multitool.Core.Models;
 
 namespace BethesdaMultitool.Core.Formats.Nif.Rendering.Export;
@@ -63,6 +64,8 @@ internal static class NifNeutralSceneAdapter
 
         var preparedCache = new Dictionary<NifMaterialCacheKey, NifPreparedMaterial>();
         var preparedBySubmesh = new Dictionary<RenderableSubmesh, NifPreparedMaterial>(ReferenceEqualityComparer.Instance);
+        var diagnostics = new List<SceneDiagnostic>();
+        var reportedEnvironmentMaps = new HashSet<(string Cube, string Mask)>();
         foreach (var (_, part) in drawable)
         {
             cancellationToken.ThrowIfCancellationRequested();
@@ -79,6 +82,25 @@ internal static class NifNeutralSceneAdapter
                 unsupportedReason = reason;
                 return false;
             }
+
+            if (part.Submesh is { ClassicEnvironmentMapTexturePath: { } cube, ClassicEnvironmentMaskTexturePath: { } mask })
+            {
+                if (!prepared.HasResolvedEnvironmentMask ||
+                    !string.Equals(prepared.Key.EnvironmentMaskPath, mask, StringComparison.OrdinalIgnoreCase) ||
+                    prepared.MetallicRoughnessImage is null || prepared.SpecularImage is null)
+                {
+                    unsupportedReason = "A classic reflection mask without prepared roughness and specular retains the native material writer.";
+                    return false;
+                }
+
+                if (reportedEnvironmentMaps.Add((cube, mask)))
+                {
+                    diagnostics.Add(new SceneDiagnostic("bmt.nif.classic-reflection-projection", DocumentText.Raw(
+                        $"Reflection cube '{cube}' is approximated by the existing portable roughness and specular maps using '{mask}'."),
+                        SceneDiagnosticSeverity.Warning));
+                }
+            }
+
             preparedBySubmesh[part.Submesh] = prepared;
         }
 
@@ -168,7 +190,8 @@ internal static class NifNeutralSceneAdapter
             materials,
             images,
             samplers,
-            skins: skins);
+            skins: skins,
+            diagnostics: diagnostics);
         SceneValidation.Validate(scene, cancellationToken);
         return true;
     }
@@ -783,10 +806,13 @@ internal static class NifNeutralSceneAdapter
     {
         // The specular (_s) and gradient (palette) maps are not declined: neither GLB writer emits them, so both
         // writers drop them alike (owner decision of 2026-11-23).
-        if (submesh.EnvironmentMapTexturePath is not null ||
-            submesh.ClassicEnvironmentMapTexturePath is not null ||
-            submesh.ClassicEnvironmentMaskTexturePath is not null ||
-            submesh.ClassicParallaxHeightMapTexturePath is not null)
+        if (submesh.EnvironmentMapTexturePath is not null || submesh.ClassicParallaxHeightMapTexturePath is not null)
+            return "Maps beyond diffuse retain the native material writer.";
+        if ((submesh.ClassicEnvironmentMapTexturePath is not null ||
+             submesh.ClassicEnvironmentMaskTexturePath is not null) &&
+            (string.IsNullOrWhiteSpace(submesh.ClassicEnvironmentMapTexturePath) ||
+             string.IsNullOrWhiteSpace(submesh.ClassicEnvironmentMaskTexturePath) ||
+             submesh.ClassicEnvironmentMapUsesWindowReflection || submesh.ClassicEnvironmentMapIsSphereMap))
             return "Maps beyond diffuse retain the native material writer.";
         if (EmissionReason(submesh) is { } emission) return emission;
         if (submesh.IsDecal)
