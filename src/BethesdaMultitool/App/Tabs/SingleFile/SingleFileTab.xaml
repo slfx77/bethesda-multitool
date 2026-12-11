@@ -559,15 +559,15 @@
               <Grid x:Name="DialogueViewerContent" Grid.Row="0" Grid.Column="0" Visibility="Collapsed">
                 <Grid.ColumnDefinitions>
                   <ColumnDefinition x:Name="DialoguePickerColumn" Width="340" MinWidth="280" />
-                  <ColumnDefinition Width="8" />
+                  <ColumnDefinition Width="1" />
                   <ColumnDefinition Width="*" MinWidth="520" />
                 </Grid.ColumnDefinitions>
 
-                <toolkit:GridSplitter Grid.Column="1" Style="{StaticResource ResizableSplitterStyle}" />
+                <toolkit:GridSplitter Grid.Column="1" Style="{StaticResource ExploreColumnSplitterStyle}" />
 
                 <!--  LEFT PANEL: Quest/NPC picker  -->
                 <Border Grid.Column="0"
-                        Style="{StaticResource MultitoolCardBorderStyle}" Padding="8"
+                        Style="{StaticResource ExplorePaneStyle}" Padding="8"
                         AutomationProperties.AutomationId="Dialogue.TopicsPanel">
                   <Grid>
                     <Grid.RowDefinitions>
@@ -714,7 +714,7 @@
                 <!--  CONVERSATION (QUEST-DIALOGUE-UI P3-1, P3-MINIMAL): a fixed header above a list of rows  -->
                 <Border x:Name="DialogueConversationCard"
                         Grid.Column="2"
-                        Style="{StaticResource MultitoolCardBorderStyle}" Padding="8"
+                        Style="{StaticResource ExploreCanvasStyle}" Padding="8"
                         AutomationProperties.AutomationId="Dialogue.ConversationPanel">
                   <Grid>
                     <Grid.RowDefinitions>
@@ -893,10 +893,11 @@
                                 AutomationProperties.AutomationId="Dialogue.ChoicesList"
                                 SelectionMode="None"
                                 IsItemClickEnabled="True"
-                                MaxHeight="280">
+                                MaxHeight="310">
                         <ListView.ItemContainerStyle>
                           <Style TargetType="ListViewItem" BasedOn="{StaticResource DefaultListViewItemStyle}">
                             <Setter Property="HorizontalContentAlignment" Value="Stretch" />
+                            <Setter Property="VerticalContentAlignment" Value="Stretch" />
                             <Setter Property="Padding" Value="0" />
                           </Style>
                         </ListView.ItemContainerStyle>
@@ -920,17 +921,15 @@
                 </Border>
               </Grid>
 
-              <!--  SPEECH (P3-MINIMAL C): today's speech viewer; beside the conversation from a tab width of 1,116 (the
-                    picker and this panel narrow first under 1,236), under it below; absent for a game without voice
-                    (DialoguePaneLayout, applied from code)  -->
+              <!--  DialoguePaneLayout keeps speech beside the conversation when all three minimum pane widths fit.  -->
               <toolkit:GridSplitter x:Name="DialogueSpeechSplitter"
                                     Grid.Row="0" Grid.Column="1"
                                     live:RuntimeLocalization.Uid="Dialogue_SpeechSplitter"
-                                    Style="{StaticResource ResizableSplitterStyle}"
+                                    Style="{StaticResource ExploreInspectorSplitterStyle}"
                                     Visibility="Collapsed" />
               <Border x:Name="DialogueSpeechHost"
                       Grid.Row="0" Grid.Column="2"
-                      Style="{StaticResource MultitoolCardBorderStyle}" Padding="8"
+                      Style="{StaticResource ExplorePaneStyle}" Padding="8"
                       Visibility="Collapsed"
                       AutomationProperties.AutomationId="Dialogue.SpeechPanel">
                 <Grid>
