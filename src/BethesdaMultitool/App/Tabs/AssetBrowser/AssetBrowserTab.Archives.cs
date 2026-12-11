@@ -222,8 +222,10 @@ public sealed partial class AssetBrowserTab
     ///     prepared after awaiting background tree construction, so its nodes exist before the selection is set.
     /// </summary>
     /// <param name="virtualPath">The leaf's virtual path, as the tree of the same source listed it.</param>
+    /// <param name="savedChecks">Optional check state from before that source was left for an archive.</param>
     /// <returns>False when no current source lists a file there or its presentation is not available.</returns>
-    internal async Task<bool> RevealNodeAsync(string virtualPath)
+    internal async Task<bool> RevealNodeAsync(string virtualPath,
+        IReadOnlyList<AssetTreeSelection.ArchiveReturnCheck>? savedChecks = null)
     {
         ArgumentNullException.ThrowIfNull(virtualPath);
         var snapshot = _sourceSnapshot;
@@ -233,14 +235,23 @@ public sealed partial class AssetBrowserTab
             return false;
         }
         if (_disposed || _sourceClosing || generation != _sourceGeneration ||
-            !ReferenceEquals(snapshot, _sourceSnapshot) || _session is not { } session ||
-            DaggerfallQuestAssetLocator.FindLeaf(session.Root, virtualPath) is not { } node)
+            !ReferenceEquals(snapshot, _sourceSnapshot) || _session is not { } session)
         {
             return false;
         }
 
-        return RevealNode(node);
+        if (savedChecks is { Count: > 0 } && CurrentAssetSelection is { } selection)
+        {
+            selection.RestoreArchiveReturnChecks(selection.Snapshot, savedChecks);
+        }
+
+        return DaggerfallQuestAssetLocator.FindLeaf(session.Root, virtualPath) is { } node && RevealNode(node);
     }
+
+    internal AssetTreeSelection.ArchiveReturnCheck[] CaptureArchiveReturnChecks() =>
+        CurrentAssetSelection is { IsPrepared: true } selection
+            ? selection.CaptureArchiveReturnChecks(selection.Snapshot)
+            : [];
 
     /// <summary>The Up one level button.</summary>
     /// <param name="sender">The button.</param>

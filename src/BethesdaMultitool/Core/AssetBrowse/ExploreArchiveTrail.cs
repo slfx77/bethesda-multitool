@@ -56,6 +56,9 @@ internal sealed class ExploreArchiveTrail
     {
         /// <summary>The name Back shows: the name of the folder the tree showed (<see cref="FolderName" />).</summary>
         internal string BackName => FolderName(AssetPath);
+
+        /// <summary>The parent source's checked assets and recursive extraction choices.</summary>
+        internal IReadOnlyList<AssetTreeSelection.ArchiveReturnCheck> CheckedAssets { get; init; } = [];
     }
 
     /// <summary>How many ways back are kept.</summary>
@@ -84,9 +87,11 @@ internal sealed class ExploreArchiveTrail
     /// <param name="assetPathBefore">The plan's asset path before the opening, or null.</param>
     /// <param name="selectedVirtualPath">For a tree opening, the container's virtual path; else null.</param>
     /// <param name="assetPathAfter">The plan's asset path after the opening, or null.</param>
+    /// <param name="checkedAssets">Optional check state from the source about to be replaced by a container.</param>
     /// <returns>The change made and what Back shows now.</returns>
     internal ExploreTrailDecision Settle(ExploreOpeningRoute route, bool replaced, string? sourcePathBefore,
-        string? assetPathBefore, string? selectedVirtualPath, string? assetPathAfter)
+        string? assetPathBefore, string? selectedVirtualPath, string? assetPathAfter,
+        IReadOnlyList<AssetTreeSelection.ArchiveReturnCheck>? checkedAssets = null)
     {
         var change = ExploreTrailChange.Keep;
         Step? left = null;
@@ -97,7 +102,10 @@ internal sealed class ExploreArchiveTrail
                 case ExploreOpeningRoute.Tree when sourcePathBefore is not null && assetPathBefore is not null &&
                                                     selectedVirtualPath is not null &&
                                                     !SameFolder(assetPathBefore, assetPathAfter):
-                    _steps.Add(new Step(sourcePathBefore, assetPathBefore, selectedVirtualPath));
+                    _steps.Add(new Step(sourcePathBefore, assetPathBefore, selectedVirtualPath)
+                    {
+                        CheckedAssets = checkedAssets ?? []
+                    });
                     change = ExploreTrailChange.Enter;
                     break;
                 case ExploreOpeningRoute.Back when _steps.Count > 0:
