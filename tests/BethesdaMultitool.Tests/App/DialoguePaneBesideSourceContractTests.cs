@@ -19,13 +19,10 @@ public sealed class DialoguePaneBesideSourceContractTests
 
     /// <summary>
     ///     The first window's tab is beside: MainWindow sizes the window 1,450 by 900; the shell's navigation view is
-    ///     Auto and open, so at that width (over its 1,008 threshold) it shows its 224 pane; Explore's shell has 12 px
-    ///     side margins; an Explore document has no padding and no tool options column (its width and its 220 minimum
-    ///     both 0); the Dialogue tab root pads only its top. That leaves 1,450 - 16 - 224 - 24 = 1,186 at 100 percent
-    ///     scale: under the old 1,236, at least the new 1,116, with the picker 315, the speech panel 335 and the
-    ///     conversation its 520, and the main column's least width 843, so the speech splitter cannot widen the panel
-    ///     there. Near misses: any of these widths changed without the layout checked again; the tool options column's
-    ///     220 minimum left in place, which would make the tab about 966 and put the panel under the conversation.
+    ///     Auto and open, so at that width it shows its 170 px pane. Explore contributes 12 px margins on each side.
+    ///     The document has no padding or tool options column, and the Dialogue tab pads only its top. At 100 percent
+    ///     scale, the 1,240 px content width fits the full picker and speech panels and leaves 524 px for the
+    ///     conversation. Leaving the recovery tool options minimum in Explore would put the speech panel below it.
     /// </summary>
     [Fact]
     public void The_first_window_keeps_the_panel_beside()
@@ -35,7 +32,7 @@ public sealed class DialoguePaneBesideSourceContractTests
         var shell = SourceContract.ReadSource("shared", "Multitool.Shared", "src", "Slfx77.Multitool.WinUI", "Shell",
             "ApplicationShell.xaml");
         SourceContract.AssertContainsIgnoringWhitespace("PaneDisplayMode=\"Auto\" IsPaneOpen=\"True\"", shell);
-        SourceContract.AssertContainsIgnoringWhitespace("OpenPaneLength=\"224\"", shell);
+        SourceContract.AssertContainsIgnoringWhitespace("OpenPaneLength=\"170\"", shell);
         SourceContract.AssertContainsIgnoringWhitespace(
             "<shared:ExploreShell x:Name=\"WorkspaceShell\" Margin=\"12,8,12,8\">",
             SourceContract.ReadAppSource("ExploreTab.xaml"));
@@ -50,17 +47,15 @@ public sealed class DialoguePaneBesideSourceContractTests
         SourceContract.AssertContainsIgnoringWhitespace("<Grid x:Name=\"DialogueTabRoot\" Padding=\"0,16,0,0\"",
             SourceContract.ReadAppSource("SingleFileTab.xaml"));
 
-        var tab = 1450 - 2 * WindowFrame - 224 - 2 * 12;
-        Assert.Equal(1186, tab);
-        Assert.True(tab < DialoguePaneLayout.FullColumnsMinimum);
+        var tab = 1450 - 2 * WindowFrame - 170 - 2 * 12;
+        Assert.Equal(1240, tab);
+        Assert.True(tab >= DialoguePaneLayout.FullColumnsMinimum);
         Assert.Equal(DialogueSpeechMode.Beside, DialoguePaneLayout.Mode(tab, hasSpeech: true));
         var columns = DialoguePaneLayout.For(DialogueSpeechMode.Beside, tab);
-        Assert.Equal(315, columns.Picker, 9);
-        Assert.Equal(335, columns.Speech, 9);
-        Assert.Equal(DialoguePaneLayout.ConversationMinimum,
-            tab - columns.Picker - columns.Speech - 2 * DialoguePaneLayout.SplitterWidth, 9);
-        Assert.Equal(843, columns.MainMinimum, 9);
-        Assert.Equal(tab, columns.MainMinimum + DialoguePaneLayout.SplitterWidth + columns.Speech, 9);
+        Assert.Equal(DialoguePaneLayout.PickerWidth, columns.Picker, 9);
+        Assert.Equal(DialoguePaneLayout.SpeechWidth, columns.Speech, 9);
+        Assert.Equal(524, tab - columns.Picker - columns.Speech - 2 * DialoguePaneLayout.SplitterWidth, 9);
+        Assert.Equal(DialoguePaneLayout.MainMinimum(columns.Picker), columns.MainMinimum, 9);
     }
 
     /// <summary>
