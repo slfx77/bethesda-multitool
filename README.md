@@ -695,7 +695,7 @@ Columns: **Records**: record views, formatting and scripts; **Dialogue**: conver
 - **PC:** Steam install.
   - Records (✓): Views, log text, Papyrus and own names seen
   - Dialogue (◐): Topics and responses by quest; no choice tree
-  - Audio (◐): PCM WAV effects played. The Assets audio and export paths decoded an original XWM effect and original FUZ voices from the base game and Automatron in Bethesda `268f3509` on Shared `3a54ec79`. The base voice exported its original LIP bytes. In-app XWM and FUZ playback remains unverified.
+  - Audio (◐): PCM WAV effects played. Bethesda `268f3509` on Shared `3a54ec79` decoded and exported an original XWM effect and original FUZ voices from the base game and Automatron. The base voice exported its original LIP bytes. In native Assets, the XWM effect played, paused and sought to 0:18, and the Automatron voice played to its end. Music remains unverified.
   - Video (✗): 14 Bink 2 movies declined; no decoder
   - Mesh (◐): Models preview textured in Assets (BA2); no Havok
   - World (◐): World draws; gaps in materials, collision, speed
