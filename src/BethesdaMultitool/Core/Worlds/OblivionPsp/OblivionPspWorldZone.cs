@@ -191,6 +191,9 @@ internal sealed class OblivionPspWorldZone
     /// <summary>The class whose command 0 is taken as the eye height.</summary>
     public const string CameraClass = "CFirstPersonCamera";
 
+    private const string BaseCameraClass = "CBaseCamera";
+    private const uint HorizontalFieldOfViewCommand = 3;
+
     /// <summary>The <c>CZone</c> command whose four bytes R, G, B, A are the zone's frame clear color.</summary>
     public const uint ClearColorCommand = 6;
 
@@ -313,6 +316,12 @@ internal sealed class OblivionPspWorldZone
     /// <summary>The <c>CFirstPersonCamera</c> command 0, taken as the eye height (1.5 on every 2007 zone), or null.</summary>
     public float? CameraHeight { get; private set; }
 
+    /// <summary>The first-person camera's inherited <c>CBaseCamera</c> command 3, in horizontal degrees.</summary>
+    public float? CameraHorizontalFieldOfViewDegrees { get; private set; }
+
+    /// <summary>The verified initial first-person tilt for this prototype, in degrees above horizontal.</summary>
+    public float CameraStartPitchDegrees { get; private set; }
+
     /// <summary>
     ///     The light layout of the zone's PACK (<see cref="OblivionPspLight.PackLayout" />, Assumed), decided once from every
     ///     zone entry's light entities and set on every zone when the catalog is built
@@ -392,8 +401,17 @@ internal sealed class OblivionPspWorldZone
         Exits = content.OfClass(TriggerClass).Select(static trigger => new OblivionPspWorldExit(trigger.Ordinal,
             trigger.CommandText(TriggerClass, 0), trigger.CommandText(TriggerClass, 1))).ToArray();
         Entrances = content.OfClass(SpawnerClass).Select(static spawner => spawner.Name ?? string.Empty).ToArray();
-        CameraHeight = content.OfClass(CameraClass).Select(static camera => camera.CommandSingle(CameraClass, 0))
+        var cameras = content.OfClass(CameraClass).ToArray();
+        CameraHeight = cameras.Select(static camera => camera.CommandSingle(CameraClass, 0))
             .FirstOrDefault(static height => height is { } value && float.IsFinite(value) && value > 0);
+        CameraHorizontalFieldOfViewDegrees = cameras
+            .Select(static camera => camera.CommandSingle(BaseCameraClass, HorizontalFieldOfViewCommand))
+            .FirstOrDefault(static degrees => degrees is > 0 and < 180);
+        // Both builds initialize the player tilt at 0x343D4, add it to the idle pitch at 0x37390, and apply it
+        // around the camera's X axis at 0x2927C. In the viewer's convention this tilts five degrees down.
+        CameraStartPitchDegrees = cameras.Length > 0 && persistent.List?.Build is ("2007-1-31" or "2007-2-1")
+            ? -5f
+            : 0f;
         var zones = content.OfClass(ZoneClass).ToArray();
         if (zones.Length != 1)
         {
