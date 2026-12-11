@@ -704,12 +704,56 @@ public sealed partial class SingleFileTab
                 _classicSpeaker = new RedguardDialogueSpeaker(redguardPath, redguardStrings);
             }
 
+            Core.Formats.Travels.OblivionPsp.OblivionPspDialogueView? psp = null;
+            if (_session.FileType == AnalysisFileType.ClassicGameData && result is { Game: BethesdaGame.OblivionPsp } &&
+                _session.FilePath is { Length: > 0 } selectedPath)
+            {
+                var strings = DialogueStrings;
+                var pspPath = _session.AnalysisResult?.FilePath ?? selectedPath;
+                bool SourceChanged() => !ReferenceEquals(result, _session.SemanticResult) ||
+                                        !string.Equals(selectedPath, _session.FilePath, StringComparison.Ordinal);
+
+                RuntimeLocalization.SetText(DialogueViewerStatusText, "Status_ReadingPspConversations");
+                try
+                {
+                    psp = await Task.Run(
+                        () => Core.Formats.Travels.OblivionPsp.OblivionPspDialogueView.Read(pspPath, strings,
+                            cancellationToken), cancellationToken);
+                }
+                catch (Exception exception) when (exception is not OperationCanceledException)
+                {
+                    cancellationToken.ThrowIfCancellationRequested();
+                    if (SourceChanged())
+                    {
+                        return;
+                    }
+
+                    Core.Diagnostics.Logger.Instance.Warn("[Dialogue] Reading Oblivion PSP conversations failed: {0}",
+                        exception);
+                    ShowDialogueError(strings.Format("Dialogue_Psp_ReadFailed", exception.Message));
+                    RuntimeLocalization.SetText(DialogueViewerStatusText, "Status_NoDialogueData");
+                    return;
+                }
+
+                cancellationToken.ThrowIfCancellationRequested();
+                if (SourceChanged())
+                {
+                    return;
+                }
+
+                if (psp.Tree.QuestTrees.Count == 0)
+                {
+                    RuntimeLocalization.SetText(DialogueViewerStatusText, "Dialogue_Psp_NoConversations");
+                    return;
+                }
+            }
+
             // The classic install's view the tab shows (one at a time): its rows and topics answer every pane
             // through the classic seam (ClassicDialogueLine, ClassicDialogueTopic).
             IClassicDialogueView? classic =
                 (IClassicDialogueView?)fallout ?? (IClassicDialogueView?)battlespire ??
                 (IClassicDialogueView?)tactics ?? (IClassicDialogueView?)daggerfall ??
-                (IClassicDialogueView?)vanBuren ?? (IClassicDialogueView?)arena ?? redguard;
+                (IClassicDialogueView?)vanBuren ?? (IClassicDialogueView?)arena ?? (IClassicDialogueView?)redguard ?? psp;
             var shownTree = classic?.Tree ?? result?.DialogueTree;
             if (result is null || shownTree is null)
             {

@@ -96,7 +96,7 @@ public abstract class ClassicDialogueTopic
             BethesdaGame.Battlespire => strings.GetString("Dialogue_Battlespire_Browse_Talker"),
             BethesdaGame.Redguard => strings.GetString("Dialogue_Redguard_Browse_Talker"),
             BethesdaGame.FalloutTactics => strings.GetString("Dialogue_Tactics_Browse_Mission"),
-            BethesdaGame.VanBuren => strings.GetString("Dialogue_VanBuren_Browse_Conversation"),
+            BethesdaGame.VanBuren or BethesdaGame.OblivionPsp => strings.GetString("Dialogue_VanBuren_Browse_Conversation"),
             _ => FalloutDialoguePane.BrowseWord(game, strings)
         };
     }

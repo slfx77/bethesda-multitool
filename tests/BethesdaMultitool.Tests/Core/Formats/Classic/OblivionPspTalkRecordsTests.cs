@@ -1,7 +1,11 @@
+using System.Globalization;
+using BethesdaMultitool.Core.EsmView.Dialogue;
 using BethesdaMultitool.Core.Formats.Classic;
 using BethesdaMultitool.Core.Formats.Esm.Models;
+using BethesdaMultitool.Core.Formats.Esm.Models.Dialogue;
 using BethesdaMultitool.Core.Formats.Esm.Models.Records.Misc;
 using BethesdaMultitool.Core.Formats.Travels.OblivionPsp;
+using BethesdaMultitool.Core.Localization;
 using BethesdaMultitool.Tests.Core.Formats.Travels;
 using Xunit;
 using static BethesdaMultitool.Tests.Core.Formats.Travels.OblivionPspBlockFixtures;
@@ -76,6 +80,42 @@ public sealed class OblivionPspTalkRecordsTests
     private static readonly (string Identity, uint Index)[] OtherIndex = [("A", 5u), ("B", 6u)];
     private static readonly HashSet<string> NoTaken = new(StringComparer.OrdinalIgnoreCase);
     private static readonly HashSet<string> TalkTaken = new(StringComparer.OrdinalIgnoreCase) { "talk" };
+
+    [Fact]
+    public void DialogueView_FollowsDyingManChoices_AndIndexesReplyHistory()
+    {
+        using var temp = WritePack(("Quests", ConversationMember(H24, DyingManShape())), (Us, DyingManDatabase()));
+        using var pack = OblivionPspPackSource.OpenFile(temp.Path);
+        var token = TestContext.Current.CancellationToken;
+        var scan = OblivionPspBlockResourceScan.Scan(pack, token);
+        var database = OblivionPspStringDatabases.Load(pack, token);
+        var talk = OblivionPspTalkResources.Load(scan, database, token);
+        var strings = ApplicationStrings.Create(CultureInfo.GetCultureInfo("en-US"));
+        var view = OblivionPspDialogueView.Build(talk.Conversations, talk.Texts, OblivionPspTalkRules.April27Label,
+            strings, token);
+
+        var states = Assert.Single(view.Tree.QuestTrees).Value.Topics;
+        Assert.Equal(4, states.Count);
+        var opening = Assert.Single(states[0].InfoChain);
+        Assert.Null(opening.Info.SpeakerFormId);
+        Assert.Equal("Line A", Assert.Single(opening.Info.Responses).Text);
+        Assert.Collection(opening.ChoiceTopics,
+            first => Assert.Equal("Line B", Assert.Single(Assert.Single(first.InfoChain).Info.Responses).Text),
+            second => Assert.Equal("Line C", Assert.Single(Assert.Single(second.InfoChain).Info.Responses).Text));
+
+        var secondReply = opening.ChoiceTopics[1];
+        var secondReplyRow = Assert.Single(secondReply.InfoChain);
+        Assert.Equal(2, secondReplyRow.ChoiceTopics.Count);
+        Assert.All(secondReplyRow.ChoiceTopics, reply =>
+            Assert.Equal("Line D", Assert.Single(Assert.Single(reply.InfoChain).Info.Responses).Text));
+        Assert.Equal(secondReply.TopicFormId, secondReplyRow.Info.TopicFormId);
+        Assert.NotEqual(states[2].InfoChain[0].Info.FormId, secondReplyRow.Info.FormId);
+        Assert.False(DialogueStepRules.PlayerSpeaks(secondReply, BethesdaMultitool.Core.Games.BethesdaGame.OblivionPsp));
+        var index = new Dictionary<uint, TopicDialogueNode>();
+        view.AddTo(index);
+        Assert.Same(secondReply, index[secondReply.TopicFormId]);
+        Assert.Same(secondReply, index[secondReplyRow.Info.FormId]);
+    }
 
     /// <summary>
     ///     The 2007-4-27 DyingMan shape in H24 (four States numbered 0 to 3, next 255, 1, 255, 3, choice targets 1, 2, 3,
