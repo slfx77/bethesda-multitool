@@ -83,6 +83,21 @@ public sealed class GameSourceResolverTests : IDisposable
         Assert.Equal(master, Assert.Single(resolution.RecordCandidates));
     }
 
+    /// <summary>The source label follows the Skyrim executable that established the PC install.</summary>
+    [Theory]
+    [InlineData("TESV.exe", "OpenSource_Game_Skyrim")]
+    [InlineData("SkyrimSE.exe", "OpenSource_Game_SkyrimSpecialEdition")]
+    public void SkyrimPcInstall_UsesTheEditionDisplayName(string executable, string expectedKey)
+    {
+        FakeInstall.Program(_game, executable, ExecutableFormat.Mz);
+        FakeInstall.Master(_game, @"Data\Skyrim.esm", BethesdaGame.Skyrim);
+
+        var resolution = GameSourceResolver.ResolveFolder(_game, Token);
+
+        Assert.Equal(GameSourcePlatform.Pc, resolution.Platform);
+        Assert.Equal(expectedKey, GameSourceText.GameKey(resolution));
+    }
+
     /// <summary>
     ///     Morrowind on the Xbox: Default.xbe beside Data Files is Morrowind's; the same program beside Brotherhood of
     ///     Steel's markers is that game's (the data decides). Catches identity by the name Default.xbe.

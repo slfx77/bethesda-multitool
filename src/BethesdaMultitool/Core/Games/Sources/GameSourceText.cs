@@ -5,7 +5,7 @@ namespace BethesdaMultitool.Core.Games.Sources;
 /// <summary>
 ///     The visible texts of a <see cref="GameSourceResolution" />: one line naming what was found, or one sentence for
 ///     an input that opens as no game. Every text is an <c>OpenSource_*</c> resource; the names of games and platforms
-///     are resources too (<see cref="GameKey" />, <see cref="PlatformKey" />), and what was looked for stays the
+///     are resources too (<see cref="GameKey(BethesdaGame)" />, <see cref="PlatformKey" />), and what was looked for stays the
 ///     engine's own spelling.
 /// </summary>
 internal static class GameSourceText
@@ -21,7 +21,7 @@ internal static class GameSourceText
     {
         ArgumentNullException.ThrowIfNull(resolution);
         ArgumentNullException.ThrowIfNull(catalog);
-        var game = catalog.GetString(GameKey(resolution.Game));
+        var game = catalog.GetString(GameKey(resolution));
         var hasPlatform = resolution.Platform != GameSourcePlatform.Unknown;
         switch (resolution.Kind)
         {
@@ -86,6 +86,13 @@ internal static class GameSourceText
     /// <param name="game">The game.</param>
     /// <returns><c>OpenSource_Game_</c> and the member's name.</returns>
     internal static string GameKey(BethesdaGame game) => "OpenSource_Game_" + game;
+
+    /// <summary>The display name of the resolved installation, including a known Skyrim PC edition.</summary>
+    internal static string GameKey(GameSourceResolution resolution) =>
+        resolution is { Game: BethesdaGame.Skyrim, Platform: GameSourcePlatform.Pc, InstallRoot: { } root } &&
+        SkyrimDisplaySource.UsesSpecialEdition(root, [])
+            ? "OpenSource_Game_SkyrimSpecialEdition"
+            : GameKey(resolution.Game);
 
     /// <summary>The resource key of a platform's display name.</summary>
     /// <param name="platform">The platform.</param>

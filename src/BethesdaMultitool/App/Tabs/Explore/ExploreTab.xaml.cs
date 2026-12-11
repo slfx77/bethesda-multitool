@@ -662,9 +662,10 @@ public sealed partial class ExploreTab : UserControl, IAsyncDisposable
         var resolution = _plan?.Resolution;
         if (resolution is { Game: not BethesdaGame.Unknown })
         {
-            RuntimeLocalization.Set(RecordSourceSummary, TextBlock.TextProperty, GameSourceText.GameKey(resolution.Game));
+            var gameKey = GameSourceText.GameKey(resolution);
+            RuntimeLocalization.Set(RecordSourceSummary, TextBlock.TextProperty, gameKey);
             RuntimeLocalization.Bind(RecordSourceSummary, ToolTipService.ToolTipProperty,
-                catalog => GameSourceText.FoundLine(resolution, catalog) ?? catalog.GetString(GameSourceText.GameKey(resolution.Game)));
+                catalog => GameSourceText.FoundLine(resolution, catalog) ?? catalog.GetString(gameKey));
             var hasPlatform = resolution.Platform != GameSourcePlatform.Unknown;
             if (hasPlatform)
             {
