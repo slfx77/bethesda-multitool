@@ -55,9 +55,14 @@ public sealed class AssetRevealIntoViewSourceContractTests
             "AssetTreeView.UpdateLayout();", "return AssetTreeView.ContainerFromNode(treeNode) as UIElement;");
 
         var archives = SourceContract.ReadAppSource("AssetBrowserTab.Archives.cs");
-        Assert.Contains("return RevealNode(node);",
-            SourceContract.Extract(archives, "internal async Task<bool> RevealNodeAsync(string virtualPath)",
-                "\n    }\n"), StringComparison.Ordinal);
+        var revealAfterOpening = SourceContract.Extract(archives, "internal async Task<bool> RevealNodeAsync(",
+            "\n    }\n");
+        SourceContract.AssertOrderIgnoringWhitespace(revealAfterOpening, "savedChecks = null)",
+            "var snapshot = _sourceSnapshot;", "var generation = _sourceGeneration;", "await EnsureAssetsPresentationAsync()",
+            "generation != _sourceGeneration", "!ReferenceEquals(snapshot, _sourceSnapshot)",
+            "if (savedChecks is { Count: > 0 } && CurrentAssetSelection is { } selection)",
+            "selection.RestoreArchiveReturnChecks(selection.Snapshot, savedChecks);",
+            "return DaggerfallQuestAssetLocator.FindLeaf(session.Root, virtualPath) is { } node && RevealNode(node);");
         Assert.Contains("return RevealNode(parent);",
             SourceContract.Extract(archives, "private bool GoUpOneLevel()", "\n    }\n"), StringComparison.Ordinal);
         Assert.Contains("_ = RevealNodeAsync(path);", SourceContract.ReadAppSource("AssetBrowserTab.FalloutText.cs"),
