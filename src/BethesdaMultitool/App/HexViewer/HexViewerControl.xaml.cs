@@ -470,7 +470,8 @@ public sealed partial class HexViewerControl : UserControl, IDisposable, IAsyncD
         }
 
         if (e.Key == VirtualKey.Escape &&
-            (FocusManager.GetFocusedElement(XamlRoot) == SearchTextBox || SearchResultsText.Text.Length > 0))
+            (ReferenceEquals(FocusManager.GetFocusedElement(XamlRoot), SearchTextBox) ||
+             SearchResultsText.Text.Length > 0))
         {
             ClearSearchResults();
             RenderVisibleRows();
