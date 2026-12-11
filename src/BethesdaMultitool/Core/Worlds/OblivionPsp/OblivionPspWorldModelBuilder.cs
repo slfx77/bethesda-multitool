@@ -103,7 +103,7 @@ internal static class OblivionPspWorldModelBuilder
     /// <summary>The default-off layer set holding the placements the game hides at load (and any unrendered atomic).</summary>
     public const string EditorLayerSet = SceneLayerKinds.LayerIdPrefix + SceneLayerKinds.Editor;
 
-    /// <summary>The whole-zone document (the model key <see cref="OblivionPspWorldIds.Zone" />).</summary>
+    /// <summary>The first-frame export document (the whole-zone model key <see cref="OblivionPspWorldIds.Zone" />).</summary>
     /// <param name="geometry">The zone's loaded geometry.</param>
     /// <param name="sourceIdentity">The document's source identity (the pack path and entry).</param>
     /// <param name="cancellationToken">Observed per sector and per texture.</param>
@@ -153,7 +153,7 @@ internal static class OblivionPspWorldModelBuilder
         ArgumentNullException.ThrowIfNull(images);
         ArgumentNullException.ThrowIfNull(rules);
         ArgumentNullException.ThrowIfNull(tally);
-        var content = new OblivionPspModelContent(images);
+        var content = new OblivionPspModelContent(images, playMatFx: true);
         var (worldRules, problems) = AppendWorld(geometry, content, cancellationToken);
         var hidden = new List<int>();
         var skyRoots = OblivionPspPlacedObjectModel.AppendSkyDomes(geometry, content,

@@ -8,7 +8,7 @@ namespace BethesdaMultitool.Core.Modeling.Scene.OblivionPsp;
 /// <summary>
 ///     The static description of the Oblivion PSP zone scene reader, <c>bmt.oblivionpsp.world</c> (psp-zone-export): its
 ///     format id (the world document's own), its input forms and its format metadata. A zone is a pack entry of a
-///     <c>GR.ARC</c>, served by <see cref="OblivionPspZoneSource" />; its document is the one the 3D view draws.
+///     <c>GR.ARC</c>, served by <see cref="OblivionPspZoneSource" /> as a first-frame export document.
 /// </summary>
 internal static class OblivionPspZoneSceneFormat
 {
@@ -34,14 +34,13 @@ internal static class OblivionPspZoneSceneFormat
         "RenderWare world units, one meter each (Assumed, the world view's OblivionPspWorldFrame.DocumentUnits), +Y up and " +
         "right-handed as stored; the document is the 3D view's, so its units and basis are the view's";
 
-    /// <summary>The document rule: the reader returns the 3D view's document unchanged.</summary>
+    /// <summary>The document rule: the export reader uses the Maps geometry and first-frame texture coordinates.</summary>
     public static ModelStaticAdmissionRule DocumentRule { get; } = new("bmt.oblivionpsp.zone.document",
         "a zone of the pack's world catalog with a view, read through OblivionPspZoneSource",
-        "the document Explore > Maps draws for the zone (OblivionPspWorldModelBuilder.Build over the geometry the world " +
-        "source loads): world, placements and sky domes (each an identity root with the camera-centered sky " +
-        "presentation), materials as the GE draws them (table entries 2, 3 and 5 Additive), native rows and the " +
-        "default-off scene.editor set; a zone entry read outside its pack is refused, since its textures bind through " +
-        "the whole pack");
+        "the whole-zone export document builds from the Maps geometry: world, placements and sky domes (each an " +
+        "identity root with the camera-centered sky presentation), materials with their first primary MatFX sample " +
+        "and blend class (table entries 2, 3 and 5 Additive), native rows and the default-off scene.editor set. " +
+        "Live MatFX curves and second passes are drawn in Maps. The zone needs its pack to bind textures.");
 
     /// <summary>The blend rule: what the deferred table entries draw (<see cref="OblivionPspBlendTableRules" />).</summary>
     public static ModelStaticAdmissionRule BlendRule { get; } = new("bmt.oblivionpsp.zone.blend-table",

@@ -284,6 +284,17 @@ public sealed class OblivionPspRwsStreamTests
             Assert.Equal(surface.Texture, summary.Material.Texture);
             Assert.Equal(secondary ? 2 : 1, pose.GetTextureLayerTransform(target.Index, target.LayerIndex).Offset.Y);
         }
+
+        var export = await document.Content!.LoadModelAsync(entry.Id, token);
+        Assert.NotNull(export);
+        Assert.Empty(export.Animations);
+        Assert.DoesNotContain(export.Materials, material => material.Name == "moss (MatFX second pass)");
+        var exportedRock = Assert.Single(export.Meshes.SelectMany(mesh => mesh.Primitives),
+            primitive => primitive.MaterialIndex is { } index && export.Materials[index].Name == "rock");
+        var liveRock = Assert.Single(model.Meshes.SelectMany(mesh => mesh.Primitives),
+            primitive => primitive.MaterialIndex is { } index && model.Materials[index].Name == "rock");
+        Assert.Equal(liveRock.Vertices.Select(vertex => vertex.TexCoord),
+            exportedRock.Vertices.Select(vertex => vertex.TexCoord));
     }
 
     private static byte[] UvDictionary(params byte[][] clips) =>

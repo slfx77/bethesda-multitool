@@ -480,7 +480,7 @@ internal static class OblivionPspPlacedObjectModel
             var texture = shading.Textured ? material.Texture?.Texture : null;
             var mode = MaterialMode(atomic, material, triangles, shading, texture, rules);
             var motion = material.UvMotion;
-            var primaryPlayback = texture is not null && motion is not null
+            var primaryPlayback = content.PlayMatFx && texture is not null && motion is not null
                 ? OblivionPspUvPlayback.TryCreate(motion.Animation, motion.PrimaryTrack, mode) : null;
             var doubleSided = atomic.DrawClass.Cull == OblivionPspAtomicCull.None;
             var name = MaterialName(material);
@@ -491,7 +491,7 @@ internal static class OblivionPspPlacedObjectModel
             primitives.Add(Primitive(name, material, triangles, shading, materialIndex, primary));
 
             var secondaryDrawn = false;
-            if (shading.Textured && material.SecondaryTexture?.Texture is { } second && motion is
+            if (content.PlayMatFx && shading.Textured && material.SecondaryTexture?.Texture is { } second && motion is
                 { SecondaryTrack: { } track })
             {
                 // The original temporarily disables depth writes and binds the second texture and UV matrix.

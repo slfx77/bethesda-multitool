@@ -156,14 +156,14 @@ internal sealed class OblivionPspZoneModelParts
                 // document that is discarded, because the whole-zone document emits it and its meshes feed the tally and
                 // the in-place Blend count.
                 var scratch = OblivionPspPlacedObjectModel.AppendPlacement(placement, Matrix4x4.Identity,
-                    placement.Label, new OblivionPspModelContent(images),
+                    placement.Label, new OblivionPspModelContent(images, playMatFx: true),
                     new Dictionary<OblivionPspPlacedObjectModel.MaterialKey, int>(), rules, tally);
                 inPlaceBlend += scratch?.Atomics.Count(static atomic => atomic.Node.InPlaceBlend) ?? 0;
                 continue;
             }
 
             var label = PartLabel(placement, instance.ModelKey);
-            var content = new OblivionPspModelContent(images);
+            var content = new OblivionPspModelContent(images, playMatFx: true);
             var emission = OblivionPspPlacedObjectModel.AppendPlacement(placement, Matrix4x4.Identity, label, content,
                 new Dictionary<OblivionPspPlacedObjectModel.MaterialKey, int>(), rules, tally) ?? throw
                 new InvalidOperationException("A planned placement's model no longer reads.");

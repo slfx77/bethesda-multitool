@@ -13,10 +13,14 @@ namespace BethesdaMultitool.Core.Worlds.OblivionPsp;
 ///     it holds the same <see cref="SceneImage" /> object; each document still indexes its own images (one index per name).
 /// </remarks>
 /// <param name="images">The zone's image table, or null to encode this document's images itself.</param>
-internal sealed class OblivionPspModelContent(OblivionPspZoneImages? images = null)
+/// <param name="playMatFx">Whether the native Maps scene can draw independently animated MatFX passes.</param>
+internal sealed class OblivionPspModelContent(OblivionPspZoneImages? images = null, bool playMatFx = false)
 {
     private readonly Dictionary<string, int> _images = new(StringComparer.Ordinal);
     private readonly OblivionPspZoneImages _table = images ?? new OblivionPspZoneImages();
+
+    /// <summary>Maps plays the live passes. Whole-zone and archive-member exports retain the baked first primary sample.</summary>
+    public bool PlayMatFx { get; } = playMatFx;
 
     /// <summary>The nodes, in index order.</summary>
     public List<SceneNode> Nodes { get; } = [];
