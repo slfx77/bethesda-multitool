@@ -11,12 +11,13 @@ using BethesdaMultitool.Core;
 using BethesdaMultitool.Core.Coverage;
 using BethesdaMultitool.Core.Recovery;
 using BethesdaMultitool.Core.Ui;
+using BethesdaMultitool.Localization;
 using Microsoft.UI.Input;
 using Microsoft.UI.Xaml;
 using Microsoft.UI.Xaml.Controls;
 using Microsoft.UI.Xaml.Controls.Primitives;
 using Microsoft.UI.Xaml.Input;
-using Microsoft.UI.Xaml.Media;
+using HexOffsetInput = Slfx77.Multitool.Core.Documents.Hex.HexOffsetInput;
 
 namespace BethesdaMultitool;
 
@@ -65,6 +66,7 @@ public sealed partial class HexViewerControl : UserControl, IDisposable, IAsyncD
         IsTabStop = true;
         HexTextBlock.KeyDown += TextBlock_KeyDown;
         AsciiTextBlock.KeyDown += TextBlock_KeyDown;
+        TextBoxContextMenuHelper.AttachContextMenu(OffsetTextBox);
         TextBoxContextMenuHelper.AttachContextMenu(SearchTextBox);
     }
 
@@ -127,8 +129,8 @@ public sealed partial class HexViewerControl : UserControl, IDisposable, IAsyncD
 
     /// <summary>
     ///     Hands the palette of this view's own theme (HexViewTheme) to the parts drawn in code: the legend's
-    ///     swatches, the hex column's region colors and search match, the minimap's strip and viewport frame, and the
-    ///     search button's open fill. The markup's brushes are theme resources and follow the theme by themselves.
+    ///     swatches, the hex column's region colors and search match, and the minimap's strip and viewport frame.
+    ///     The markup's brushes are theme resources and follow the theme by themselves.
     /// </summary>
     private void ApplyPalette()
     {
@@ -136,7 +138,6 @@ public sealed partial class HexViewerControl : UserControl, IDisposable, IAsyncD
         PaintLegend(palette);
         if (_rowRenderer is { } rows) rows.Palette = palette;
         if (_minimapRenderer is { } minimap) minimap.Palette = palette;
-        if (SearchPanel.Visibility == Visibility.Visible) SearchToggleButton.Background = SearchOpenBrush(palette);
     }
 
     /// <summary>The view's theme changed (the app's setting or High Contrast): the code-drawn parts follow.</summary>
@@ -188,7 +189,12 @@ public sealed partial class HexViewerControl : UserControl, IDisposable, IAsyncD
         if (Math.Abs(e.NewSize.Height - e.PreviousSize.Height) > 1)
         {
             UpdateVisibleRowCount();
-            if (_hasData) RenderVisibleRows();
+            if (_hasData)
+            {
+                RenderVisibleRows();
+                UpdateMinimapViewport();
+                UpdatePositionIndicator();
+            }
         }
     }
 
@@ -196,9 +202,9 @@ public sealed partial class HexViewerControl : UserControl, IDisposable, IAsyncD
     {
         if (_rowHeight <= 0) CalculateRowHeight();
         _visibleRows = HexDisplayArea.ActualHeight - 8 > 0
-            ? (int)Math.Floor((HexDisplayArea.ActualHeight - 8) / _rowHeight)
+            ? Math.Max(1, (int)Math.Floor((HexDisplayArea.ActualHeight - 8) / _rowHeight))
             : 30;
-        VirtualScrollBar.StepFrequency = 1;
+        VirtualScrollBar.Maximum = Math.Max(0, _totalRows - _visibleRows);
     }
 
     /// <summary>Unloads the current file and resets the view to an empty state.</summary>
@@ -212,14 +218,15 @@ public sealed partial class HexViewerControl : UserControl, IDisposable, IAsyncD
         _dataManager.Clear();
         _hasData = false;
         _currentTopRow = _totalRows = 0;
-        if (_rowRenderer is { } rows)
-        {
-            rows.HighlightStart = rows.HighlightEnd = -1;
-            rows.Clear();
-        }
+        OffsetTextBox.Text = "";
+        OffsetErrorText.Visibility = Visibility.Collapsed;
+        OffsetTextBox.IsEnabled = GoToOffsetButton.IsEnabled = false;
+        ClearSearchResults();
+        _rowRenderer?.Clear();
         MinimapCanvas.Children.Clear();
         ViewportIndicator.Visibility = Visibility.Collapsed;
         VirtualScrollBar.Maximum = VirtualScrollBar.Value = 0;
+        UpdatePositionIndicator();
     }
 
     internal void ShowSourceByte(long offset)
@@ -368,8 +375,8 @@ public sealed partial class HexViewerControl : UserControl, IDisposable, IAsyncD
         if (_rowHeight <= 0) CalculateRowHeight();
         UpdateVisibleRowCount();
         VirtualScrollBar.Minimum = 0;
-        VirtualScrollBar.Maximum = Math.Max(0, _totalRows - _visibleRows);
         VirtualScrollBar.Value = 0;
+        OffsetTextBox.IsEnabled = GoToOffsetButton.IsEnabled = _totalRows > 0;
         RenderAll();
         DispatcherQueue.TryEnqueue(UpdateMinimapViewport);
     }
@@ -387,6 +394,8 @@ public sealed partial class HexViewerControl : UserControl, IDisposable, IAsyncD
         var offset = _currentTopRow * BytesPerRow;
         var endOffset = Math.Min(offset + _visibleRows * BytesPerRow, _dataManager.FileSize);
         PositionIndicator.Text = $"Offset: 0x{offset:X8} - 0x{endOffset:X8} ({offset:N0} - {endOffset:N0})";
+        PreviousPageButton.IsEnabled = _currentTopRow > 0;
+        NextPageButton.IsEnabled = _currentTopRow < Math.Max(0, _totalRows - _visibleRows);
     }
 
     private void RenderAll()
@@ -394,6 +403,7 @@ public sealed partial class HexViewerControl : UserControl, IDisposable, IAsyncD
         RenderVisibleRows();
         RenderMinimap();
         UpdateMinimapViewport();
+        UpdatePositionIndicator();
     }
 
     private void RenderVisibleRows()
@@ -413,18 +423,7 @@ public sealed partial class HexViewerControl : UserControl, IDisposable, IAsyncD
         _rowRenderer.RenderRows(buffer, _currentTopRow, endRow, startOffset, _dataManager.FileSize);
     }
 
-    private void ScrollByRows(long delta)
-    {
-        var newVal = Math.Clamp(_currentTopRow + delta, 0, (long)VirtualScrollBar.Maximum);
-        if (newVal != _currentTopRow)
-        {
-            _currentTopRow = newVal;
-            VirtualScrollBar.Value = newVal;
-            RenderVisibleRows();
-            UpdateMinimapViewport();
-            UpdatePositionIndicator();
-        }
-    }
+    private void ScrollByRows(long delta) => ScrollToRow(_currentTopRow + delta);
 
     private void ScrollToRow(long row)
     {
@@ -455,7 +454,8 @@ public sealed partial class HexViewerControl : UserControl, IDisposable, IAsyncD
             .HasFlag(CoreVirtualKeyStates.Down);
         if (isCtrl && e.Key == VirtualKey.F)
         {
-            OpenSearch();
+            SearchTextBox.Focus(FocusState.Programmatic);
+            SearchTextBox.SelectAll();
             e.Handled = true;
             return;
         }
@@ -469,9 +469,12 @@ public sealed partial class HexViewerControl : UserControl, IDisposable, IAsyncD
             return;
         }
 
-        if (e.Key == VirtualKey.Escape && SearchPanel.Visibility == Visibility.Visible)
+        if (e.Key == VirtualKey.Escape &&
+            (FocusManager.GetFocusedElement(XamlRoot) == SearchTextBox || SearchResultsText.Text.Length > 0))
         {
-            CloseSearch();
+            ClearSearchResults();
+            RenderVisibleRows();
+            Focus(FocusState.Programmatic);
             e.Handled = true;
             return;
         }
@@ -483,6 +486,8 @@ public sealed partial class HexViewerControl : UserControl, IDisposable, IAsyncD
 
     private void HexViewerControl_KeyDown(object sender, KeyRoutedEventArgs e)
     {
+        if (FocusManager.GetFocusedElement(XamlRoot) is TextBox) return;
+
         switch (e.Key)
         {
             case VirtualKey.PageUp: ScrollByRows(-_visibleRows); break;
@@ -495,6 +500,32 @@ public sealed partial class HexViewerControl : UserControl, IDisposable, IAsyncD
         }
 
         e.Handled = true;
+    }
+
+    private void PreviousPageButton_Click(object sender, RoutedEventArgs e) => ScrollByRows(-_visibleRows);
+
+    private void NextPageButton_Click(object sender, RoutedEventArgs e) => ScrollByRows(_visibleRows);
+
+    private void OffsetTextBox_KeyDown(object sender, KeyRoutedEventArgs e)
+    {
+        if (e.Key != VirtualKey.Enter) return;
+        GoToEnteredOffset();
+        e.Handled = true;
+    }
+
+    private void GoToOffsetButton_Click(object sender, RoutedEventArgs e) => GoToEnteredOffset();
+
+    private void GoToEnteredOffset()
+    {
+        if (!HexOffsetInput.TryParse(OffsetTextBox.Text, _dataManager.FileSize, out var offset))
+        {
+            RuntimeLocalization.SetText(OffsetErrorText, "RawHex_InvalidOffset", _dataManager.FileSize);
+            OffsetErrorText.Visibility = Visibility.Visible;
+            return;
+        }
+
+        OffsetErrorText.Visibility = Visibility.Collapsed;
+        NavigateToOffset(offset);
     }
 
     private void CopyHexMenuItem_Click(object _sender, RoutedEventArgs _e)
@@ -593,42 +624,16 @@ public sealed partial class HexViewerControl : UserControl, IDisposable, IAsyncD
 
     #region Search
 
-    private void SearchToggleButton_Click(object _sender, RoutedEventArgs _e)
+    private void ClearSearchResults()
     {
-        if (SearchPanel.Visibility == Visibility.Collapsed) OpenSearch();
-        else CloseSearch();
-    }
-
-    private void OpenSearch()
-    {
-        SearchPanel.Visibility = Visibility.Visible;
-        OffsetPanel.CornerRadius = new CornerRadius(0, 0, 4, 4);
-        SearchToggleButton.Background = SearchOpenBrush(HexViewTheme.For(this));
-        SearchTextBox.Focus(FocusState.Programmatic);
-        SearchTextBox.SelectAll();
-    }
-
-    private void CloseSearch()
-    {
-        SearchPanel.Visibility = Visibility.Collapsed;
-        OffsetPanel.CornerRadius = new CornerRadius(4);
-        SearchToggleButton.Background = HexViewTheme.Brush(HexViewTheme.NoFill);
         _searcher?.Clear();
         SearchResultsText.Text = "";
         if (_rowRenderer != null)
         {
             _rowRenderer.HighlightStart = -1;
             _rowRenderer.HighlightEnd = -1;
-            RenderVisibleRows();
         }
-
-        Focus(FocusState.Programmatic);
     }
-
-    /// <summary>The fill under the search button while the bar is open: the palette's, none under High Contrast.
-    /// </summary>
-    private static SolidColorBrush SearchOpenBrush(HexViewPalette palette) =>
-        HexViewTheme.Brush(palette.Colors.SearchOpenFill ?? HexViewTheme.NoFill);
 
     private void SearchTextBox_KeyDown(object sender, KeyRoutedEventArgs e)
     {
@@ -638,11 +643,6 @@ public sealed partial class HexViewerControl : UserControl, IDisposable, IAsyncD
                 .HasFlag(CoreVirtualKeyStates.Down);
             if (isShift) FindPrevious();
             else PerformSearch();
-            e.Handled = true;
-        }
-        else if (e.Key == VirtualKey.Escape)
-        {
-            CloseSearch();
             e.Handled = true;
         }
     }
@@ -665,10 +665,12 @@ public sealed partial class HexViewerControl : UserControl, IDisposable, IAsyncD
     private void PerformSearch()
     {
         if (_searcher == null) return;
+        ClearSearchResults();
         var result = _searcher.Search(SearchTextBox.Text, SearchModeHex.IsChecked == true,
             SearchCaseSensitive.IsChecked == true);
         SearchResultsText.Text = result.IsInvalidHex ? "Invalid hex" : _searcher.GetResultsText();
         if (result.HasResults && result.MatchOffset.HasValue) NavigateToSearchResult(result.MatchOffset.Value);
+        else RenderVisibleRows();
     }
 
     private void FindNext()
