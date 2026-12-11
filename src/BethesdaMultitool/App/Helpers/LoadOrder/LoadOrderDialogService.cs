@@ -21,6 +21,9 @@ internal static class LoadOrderDialogService
         public override string ToString() => Label;
     }
 
+    internal static string FormatFileCount(int count) =>
+        Strings.GetFormat(count == 1 ? "LoadOrder_FileCountSingular" : "LoadOrder_FileCountPlural", count);
+
     internal static ObservableCollection<LoadOrderEntry> CreateWorkingEntries(IEnumerable<LoadOrderEntry> entries)
     {
         return new ObservableCollection<LoadOrderEntry>(
@@ -180,18 +183,21 @@ internal static class LoadOrderDialogService
 
         listView.ContainerContentChanging += (_, args) =>
         {
-            if (args.Phase != 0)
+            if (args.InRecycleQueue || args.Phase != 0)
             {
                 return;
             }
 
             var root = args.ItemContainer.ContentTemplateRoot as Grid;
             var removeBtn = root?.Children.OfType<Button>().FirstOrDefault();
-            if (removeBtn == null)
+            if (removeBtn == null || args.Item is not LoadOrderEntry entry)
             {
                 return;
             }
 
+            var caption = Strings.GetFormat("LoadOrder_RemoveFile", entry.DisplayName);
+            AutomationProperties.SetName(removeBtn, caption);
+            ToolTipService.SetToolTip(removeBtn, caption);
             removeBtn.Click -= RemoveEntryClick;
             removeBtn.Click += RemoveEntryClick;
         };
@@ -373,6 +379,7 @@ internal static class LoadOrderDialogService
         Action<string>? updateStatus = null,
         CancellationToken cancellationToken = default)
     {
+        var strings = updateStatus is null ? null : Strings.Display.Catalog;
         var entryList = entries.ToList();
         var unloadedEntries = entryList
             .Where(entry => !entry.IsLoaded)
@@ -389,10 +396,12 @@ internal static class LoadOrderDialogService
                 }),
                 (index, total, request) => new Progress<AnalysisProgress>(progress =>
                     updateStatus?.Invoke(
-                        $"Loading {Path.GetFileName(request.FilePath)} ({index + 1}/{total}): {progress.Phase}...")),
+                        strings!.Format("LoadOrder_LoadingEntry", Path.GetFileName(request.FilePath),
+                            index + 1, total, progress.Phase))),
                 (index, total, request) => new Progress<(int percent, string phase)>(progress =>
                     updateStatus?.Invoke(
-                        $"Parsing {Path.GetFileName(request.FilePath)} ({index + 1}/{total}): {progress.phase}")),
+                        strings!.Format("LoadOrder_ParsingEntry", Path.GetFileName(request.FilePath),
+                            index + 1, total, progress.phase))),
                 cancellationToken);
 
             for (var i = 0; i < unloadedEntries.Count; i++)
@@ -410,7 +419,7 @@ internal static class LoadOrderDialogService
         SubtitleIndex? subtitles = null;
         if (hasCsv)
         {
-            updateStatus?.Invoke("Loading subtitles CSV...");
+            updateStatus?.Invoke(strings!.GetString("LoadOrder_LoadingSubtitles"));
             subtitles = await Task.Run(() => SubtitleIndex.LoadFromCsv(csvPath!), cancellationToken);
         }
 

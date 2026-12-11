@@ -1,4 +1,5 @@
 using System.Collections.ObjectModel;
+using BethesdaMultitool.Localization;
 using Microsoft.UI.Xaml;
 using Microsoft.UI.Xaml.Controls;
 
@@ -53,10 +54,8 @@ public sealed partial class SingleFileTab
             workingEntries,
             new LoadOrderDialogOptions
             {
-                Title = "Load Order",
-                IntroText = "Files later in the list override earlier files. For Fallout 3/New Vegas plugins, " +
-                    "the primary file is placed before its dependents. Missing masters stay unresolved. " +
-                    "The resulting order is shown in the status and reports.",
+                Title = Strings.Get("LoadOrder_Title"),
+                IntroText = Strings.Get("LoadOrder_LegacyIntro"),
                 AllowSubtitleCsv = true,
                 SubtitleCsvPath = _session.LoadOrder.SubtitleCsvPath,
                 PrimaryFilePath = _session.FilePath
@@ -110,7 +109,7 @@ public sealed partial class SingleFileTab
             // cancelled apply changes nothing, so history, a populate in flight and a reveal's rows stay valid.
             _navAuthority.Supersede();
             SetPipelinePhase(AnalysisPipelinePhase.Parsing);
-            workflowStatus?.SetStatus("Loading load order data...");
+            workflowStatus?.SetStatus(Strings.Get("LoadOrder_Loading"));
             AnalysisProgressBar.IsIndeterminate = true;
 
             DialogueAudioPanel.ResetResponse();
@@ -135,7 +134,7 @@ public sealed partial class SingleFileTab
             AnalysisProgressBar.IsIndeterminate = false;
 
             await OnLoadOrderChanged();
-            workflowStatus?.SetStatus("Load order data loaded.");
+            workflowStatus?.SetStatus(Strings.Get("LoadOrder_Loaded"));
         }
         catch (OperationCanceledException) when (cancellationToken.IsCancellationRequested)
         {
@@ -144,8 +143,8 @@ public sealed partial class SingleFileTab
         catch (Exception ex)
         {
             await ShowDialogAsync(
-                "Load Failed",
-                $"Failed to load load order data:\n{ex.GetType().Name}: {ex.Message}",
+                Strings.Get("LoadOrder_FailedTitle"),
+                Strings.GetFormat("LoadOrder_FailedMessage", ex.GetType().Name, ex.Message),
                 true);
         }
         finally
@@ -171,9 +170,8 @@ public sealed partial class SingleFileTab
             workingEntries,
             new LoadOrderDialogOptions
             {
-                Title = "Load Order",
-                IntroText = "Files later in the list override records from earlier files. " +
-                            "They load together with the primary file when you click Load.",
+                Title = Strings.Get("LoadOrder_Title"),
+                IntroText = Strings.Get("LoadOrder_PendingIntro"),
                 AllowSubtitleCsv = true,
                 SubtitleCsvPath = _pendingSubtitleCsvPath,
                 PrimaryFilePath = MinidumpPathTextBox.Text
@@ -212,7 +210,7 @@ public sealed partial class SingleFileTab
             return;
         }
 
-        workflowStatus?.SetStatus("Loading load order data...");
+        workflowStatus?.SetStatus(Strings.Get("LoadOrder_Loading"));
         var entries = (_pendingLoadOrderEntries ?? [])
             .Where(entry => !string.Equals(entry.FilePath, primaryFilePath, StringComparison.OrdinalIgnoreCase))
             .ToList();
@@ -293,41 +291,49 @@ public sealed partial class SingleFileTab
         var lo = _session.LoadOrder;
         if (!lo.HasData)
         {
+            ToolTipService.SetToolTip(LoadOrderStatusText, null);
             // Nothing applied to the session — surface the staged pre-analyze selection instead so
             // the footer confirms the pick before the Load run applies it.
             var pending = new List<string>();
             if (_pendingLoadOrderEntries is { Count: > 0 } p)
             {
-                pending.Add($"{p.Count} file{(p.Count == 1 ? "" : "s")}");
+                pending.Add(LoadOrderDialogService.FormatFileCount(p.Count));
             }
 
             if (_pendingSubtitleCsvPath != null)
             {
-                pending.Add("+ subtitles");
+                pending.Add(Strings.Get("LoadOrder_SubtitlesStatus"));
             }
 
-            LoadOrderStatusText.Text = pending.Count > 0 ? $"{string.Join(" ", pending)} (pending)" : "";
+            LoadOrderStatusText.Text = pending.Count > 0
+                ? Strings.GetFormat("LoadOrder_PendingStatus", string.Join(" ", pending))
+                : "";
             return;
         }
 
         if (lo.SelectedView is { } selected)
         {
-            LoadOrderStatusText.Text = $"{selected.Order.Entries.Count} plugins · static selection" +
-                (selected.Order.MissingMasters.Count > 0 ? $" · {selected.Order.MissingMasters.Count} unresolved masters" : "");
-            ToolTipService.SetToolTip(LoadOrderStatusText, string.Join(" → ", selected.Order.Entries.Select(e => e.Name)) +
-                (selected.Order.MissingMasters.Count > 0 ? "\nUnresolved: " + string.Join(", ", selected.Order.MissingMasters) : ""));
+            var pluginCount = selected.Order.Entries.Count;
+            var missingMasters = selected.Order.MissingMasters;
+            LoadOrderStatusText.Text = missingMasters.Count > 0
+                ? Strings.GetFormat("LoadOrder_StaticSelectionWithMissing", pluginCount, missingMasters.Count)
+                : Strings.GetFormat("LoadOrder_StaticSelection", pluginCount);
+            var names = string.Join(" → ", selected.Order.Entries.Select(e => e.Name));
+            ToolTipService.SetToolTip(LoadOrderStatusText, missingMasters.Count > 0
+                ? Strings.GetFormat("LoadOrder_UnresolvedMastersTooltip", names, string.Join(", ", missingMasters))
+                : names);
             return;
         }
         ToolTipService.SetToolTip(LoadOrderStatusText, null);
         var parts = new List<string>();
         if (lo.Entries.Count > 0)
         {
-            parts.Add($"{lo.Entries.Count} file{(lo.Entries.Count == 1 ? "" : "s")}");
+            parts.Add(LoadOrderDialogService.FormatFileCount(lo.Entries.Count));
         }
 
         if (lo.SubtitleCsvPath != null)
         {
-            parts.Add("+ subtitles");
+            parts.Add(Strings.Get("LoadOrder_SubtitlesStatus"));
         }
 
         LoadOrderStatusText.Text = string.Join(" ", parts);

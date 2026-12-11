@@ -201,6 +201,18 @@ public sealed class RowAccessibleNameRatchetTests
 
     public static TheoryData<string> RowKeys => [.. Rows.Select(row => row.Key)];
 
+    [Fact]
+    public void LoadOrderRemoveButtonNamesItsCurrentPlugin()
+    {
+        var source = SourceContract.ReadAppSource("LoadOrderDialogService.cs");
+        Assert.Contains("args.InRecycleQueue || args.Phase != 0", source, StringComparison.Ordinal);
+        Assert.Contains("args.Item is not LoadOrderEntry entry", source, StringComparison.Ordinal);
+        Assert.Contains("Strings.GetFormat(\"LoadOrder_RemoveFile\", entry.DisplayName)", source,
+            StringComparison.Ordinal);
+        Assert.Contains("AutomationProperties.SetName(removeBtn, caption)", source, StringComparison.Ordinal);
+        Assert.Contains("ToolTipService.SetToolTip(removeBtn, caption)", source, StringComparison.Ordinal);
+    }
+
     /// <summary>
     ///     A new list or tree with no entry, an entry whose control is gone, or a template whose x:DataType is not the
     ///     listed row type fails here, naming the file and control.
