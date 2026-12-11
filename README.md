@@ -1062,6 +1062,8 @@ Some features require external tools. The GUI shows a notification on startup if
 
 XMA to WAV conversion requires [FFmpeg](https://www.ffmpeg.org/download.html) on PATH or at `C:\ffmpeg\bin\`. Without it, XMA files are extracted but not converted to WAV. The Game Repacker also drives FFmpeg for MP3 and OGG encoding, so use a build with `libmp3lame` and `libvorbis`.
 
+For original Fallout 3 and New Vegas Ogg voices in Dialogue, put both `ffmpeg.exe` and `ffprobe.exe` on PATH. Restart Bethesda Multitool after changing PATH.
+
 ### WebView2 Runtime (3D model viewer)
 
 The Actors and Model Tools 3D model viewers host [@google/model-viewer](https://github.com/google/model-viewer) in a WebView2 control, which needs the machine-wide Microsoft Edge WebView2 Runtime. It ships with Windows 11 and current Windows 10, so this is normally already present.
