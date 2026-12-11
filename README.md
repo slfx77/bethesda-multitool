@@ -1112,7 +1112,7 @@ Zero-Clause BSD (0BSD) - See [LICENSE](LICENSE) for details.
 - [Spectre.Console](https://github.com/spectreconsole/spectre.console) - CLI output formatting (MIT)
 - [System.CommandLine](https://github.com/dotnet/command-line-api) - CLI argument parsing (MIT)
 - [Magick.NET](https://github.com/dlemstra/Magick.NET) - Image processing (Apache-2.0)
-- [SixLabors.ImageSharp](https://github.com/SixLabors/ImageSharp) - Image processing (Apache-2.0)
+- SixLabors.ImageSharp 3.1.12 provides image processing under the [Six Labors Split License](LICENSES/nuget/sixlabors.imagesharp/3.1.12/LICENSE).
 - [BCnEncoder.Net](https://github.com/Nominom/BCnEncoder.NET) - Block compression encoding (MIT)
 - [Whisper.net](https://github.com/sandrohanea/whisper.net) - Speech-to-text transcription (MIT)
 - [NAudio](https://github.com/naudio/NAudio) - Audio playback and resampling (MIT)
