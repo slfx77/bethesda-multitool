@@ -1889,6 +1889,9 @@
   <data name="DialogueAudio_ProvenanceChanged" xml:space="preserve">
     <value>The cataloged source did not supply these bytes. Refresh the source before playback.</value>
   </data>
+  <data name="DialogueAudio_OggDecoderUnavailable" xml:space="preserve">
+    <value>The matched Ogg voice could not be decoded. Make sure ffmpeg.exe and ffprobe.exe are both available on PATH, then restart Bethesda Multitool.</value>
+  </data>
   <data name="DialogueAudio_Response" xml:space="preserve">
     <value>Audio: response {0}</value>
   </data>
