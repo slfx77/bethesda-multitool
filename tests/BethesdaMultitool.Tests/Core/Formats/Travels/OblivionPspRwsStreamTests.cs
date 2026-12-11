@@ -1,5 +1,8 @@
+using System.Text;
+using System.Text.Json.Nodes;
 using BethesdaMultitool.Core.Formats.RenderWare;
 using BethesdaMultitool.Core.Formats.Travels.OblivionPsp;
+using BethesdaMultitool.Core.Worlds.OblivionPsp;
 using BethesdaMultitool.Tests.Core.Worlds.OblivionPsp;
 using Xunit;
 using static BethesdaMultitool.Tests.Core.Formats.Travels.OblivionPspFixtures;
@@ -99,4 +102,88 @@ public sealed class OblivionPspRwsStreamTests
         Assert.Empty(stream.Chunks);
         Assert.Null(stream.FirstClump);
     }
+
+    [Fact]
+    public void UvDictionaries_KeepSameNamedCurvesAndInterleavedTracksSeparate()
+    {
+        var first = UvDictionary(UvAnimation(
+            UvKey(0, 3, 0, uint.MaxValue), UvKey(0, 0, 0, uint.MaxValue),
+            UvKey(2, -3, 2, 0), UvKey(2, 0, 4, 1)));
+        var second = UvDictionary(UvAnimation(UvKey(0, 0, 0, uint.MaxValue), UvKey(2, 0, 6, 0)));
+        var stream = OblivionPspRwsStream.TryRead(Concat(first, second), out var error);
+
+        Assert.Null(error);
+        Assert.NotNull(stream);
+        Assert.Collection(stream.UvDictionaries,
+            dictionary =>
+            {
+                Assert.Equal(0, dictionary.HeaderOffset);
+                var animation = Assert.Single(dictionary.Animations);
+                Assert.Equal("JDMaterialNode1", animation.Name);
+                Assert.Equal(2, animation.Duration);
+                Assert.Equal(2, animation.Tracks.Count);
+                Assert.Equal(MathF.PI, animation.Sample(0, 1).Angle, 6);
+                Assert.Equal(1, animation.Sample(0, 1).Offset.Y);
+                Assert.Equal(2, animation.Sample(1, 1).Offset.Y);
+                Assert.Equal(-3, animation.Sample(0, 2).Angle);
+            },
+            dictionary =>
+            {
+                Assert.Equal(first.Length, dictionary.HeaderOffset);
+                var animation = Assert.Single(dictionary.Animations);
+                Assert.Equal("JDMaterialNode1", animation.Name);
+                Assert.Equal(3, animation.Sample(0, 1).Offset.Y);
+            });
+    }
+
+    [Fact]
+    public void UvDictionaries_BrokenKeyLinkDoesNotHideFollowingClumpOrValidSibling()
+    {
+        var invalid = UvAnimation(UvKey(0, 0, 0, uint.MaxValue), UvKey(2, 0, 2, 1));
+        var valid = UvAnimation(UvKey(0, 0, 0, uint.MaxValue), UvKey(2, 0, 4, 0));
+        var dictionary = UvDictionary(invalid, valid);
+        var clump = OblivionPspPlacedObjectsTestData.CrateClump();
+
+        var stream = OblivionPspRwsStream.TryRead(Concat(dictionary, clump), out var error);
+
+        Assert.Null(error);
+        Assert.NotNull(stream);
+        Assert.Equal(dictionary.Length, Assert.NotNull(stream.FirstClump).HeaderOffset);
+        Assert.Equal(2, Assert.Single(Assert.Single(stream.UvDictionaries).Animations).Sample(0, 1).Offset.Y);
+    }
+
+    [Fact]
+    public async Task UvDictionaries_EmitOneInspectionRowPerResourceCurve()
+    {
+        var dictionary = UvDictionary(UvAnimation(UvKey(0, 0, 0, uint.MaxValue), UvKey(2, 0, 4, 0)));
+        using var install = OblivionPspPlacedObjectsTestData.CreateInstall(
+            Concat(dictionary, OblivionPspPlacedObjectsTestData.FxRws()));
+        await using var source = OblivionPspWorldSource.Open(install.Root);
+        var token = TestContext.Current.CancellationToken;
+        await source.LoadCatalogAsync(token);
+
+        var model = await source.LoadModelAsync("oblivion-psp/zone/props", token);
+
+        Assert.NotNull(model);
+        var state = Assert.Single(model.NativeStates, static state =>
+            state.Kind == OblivionPspPlacedObjectNativeState.UvAnimationsKind);
+        var row = Assert.Single(JsonNode.Parse(state.PayloadJson)!["rows"]!.AsArray());
+        Assert.Equal("JDMaterialNode1", (string?)row![3]);
+        Assert.Equal(2, (int)row[5]![0]!);
+        Assert.Equal(2, (float)row[6]![0]![5]!);
+    }
+
+    private static byte[] UvDictionary(params byte[][] clips) =>
+        Chunk(0x2B, Concat(Chunk(RwChunk.Struct, U32((uint)clips.Length)), Concat(clips)));
+
+    private static byte[] UvAnimation(params byte[][] keys)
+    {
+        var name = new byte[32];
+        Encoding.ASCII.GetBytes("JDMaterialNode1", name);
+        return Chunk(0x1B, Concat(U32(0x100), U32(0x1C1), U32((uint)keys.Length), U32(0), F32(2), U32(0),
+            name, new byte[32], Concat(keys)));
+    }
+
+    private static byte[] UvKey(float time, float angle, float translationV, uint previous) =>
+        Concat(F32(time), F32(angle), F32(1), F32(1), F32(0), F32(0), F32(translationV), U32(previous));
 }

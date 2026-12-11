@@ -1,6 +1,7 @@
 using System.Globalization;
 using System.Numerics;
 using System.Text.Json.Nodes;
+using BethesdaMultitool.Core.Formats.Travels.OblivionPsp;
 using Slfx77.Multitool.Core.Models;
 
 namespace BethesdaMultitool.Core.Worlds.OblivionPsp;
@@ -29,6 +30,9 @@ internal static class OblivionPspPlacedObjectNativeState
 
     /// <summary>The atomic rows, <see cref="Page" /> each.</summary>
     public const string AtomicsKind = "bmt.oblivionpsp.objects.atomics";
+
+    /// <summary>Decoded UV-animation clips scoped to their placed RWS resource.</summary>
+    public const string UvAnimationsKind = "bmt.oblivionpsp.objects.uv-animations";
 
     /// <summary>The payload version of the summary and placement rows.</summary>
     public const int PayloadVersion = 1;
@@ -60,6 +64,11 @@ internal static class OblivionPspPlacedObjectNativeState
     [
         "slot", "texture", "rasterWord", "problem", "color", "matFxEffect", "uvAnimations", "uvAnimationIndex",
         "dualTexture", "bindingRole", "bindingEntry", "bindingRaster", "outcome"
+    ];
+
+    private static readonly string[] UvAnimationColumns =
+    [
+        "resource", "path", "dictionaryOffset", "animation", "durationSeconds", "trackKeyCounts", "halfTimeParameters"
     ];
 
     /// <summary>The rows in order: the summary, the placement pages, the atomic pages (none without objects).</summary>
@@ -101,6 +110,46 @@ internal static class OblivionPspPlacedObjectNativeState
             "(null without the plugin); drawKind, deferralReason, blendTable and cull are OblivionPspAtomicDrawClass; " +
             "sphere is the world bounding sphere (center, radius); materials list each geometry slot: " +
             string.Join(", ", MaterialColumns)));
+        rows.AddRange(Pages(UvAnimationsKind, PayloadVersion, UvAnimationColumns, UvAnimationRows(objects.Placements),
+            "dictionaryOffset is relative to the RWS resource; halfTimeParameters lists angle (radians), scale U/V, " +
+            "shear and translation U/V for each track at half of its authored duration."));
+        return rows;
+    }
+
+    private static List<JsonNode> UvAnimationRows(IReadOnlyList<OblivionPspPlacement> placements)
+    {
+        var rows = new List<JsonNode>();
+        var resources = new HashSet<OblivionPspResourceWrapper>();
+        foreach (var placement in placements)
+        {
+            if (placement.Stream is not { UvDictionaries.Count: > 0 } stream ||
+                !resources.Add(placement.Model.Resource))
+            {
+                continue;
+            }
+
+            var resource = placement.Model.Resource;
+            foreach (var dictionary in stream.UvDictionaries)
+            {
+                foreach (var animation in dictionary.Animations)
+                {
+                    var keyCounts = new JsonArray();
+                    var samples = new JsonArray();
+                    for (var trackIndex = 0; trackIndex < animation.Tracks.Count; trackIndex++)
+                    {
+                        keyCounts.Add((JsonNode?)animation.Tracks[trackIndex].Count);
+                        var sample = animation.Sample(trackIndex, animation.Duration / 2);
+                        samples.Add((JsonNode)new JsonArray(Finite(sample.Angle), Finite(sample.Scale.X),
+                            Finite(sample.Scale.Y), Finite(sample.Shear), Finite(sample.Offset.X),
+                            Finite(sample.Offset.Y)));
+                    }
+
+                    rows.Add(new JsonArray(resource.Guid.ToString(), resource.AuthoringPath, dictionary.HeaderOffset,
+                        animation.Name, animation.Duration, keyCounts, samples));
+                }
+            }
+        }
+
         return rows;
     }
 
