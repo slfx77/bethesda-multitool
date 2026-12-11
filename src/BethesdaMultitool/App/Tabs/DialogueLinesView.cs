@@ -89,8 +89,12 @@ internal sealed class DialogueLinesView : IDisposable
         var indexDocument = ConversationIndex.Create(document);
         var tableRows = new ConversationLinesRows(indexDocument, [key], null, strings);
         var columns = ConversationLinesColumns.Create(
-            showSpeaker: rows.Select(row => row.Speaker).Distinct().Skip(1).Any(),
-            showStoryOrder: hasStoryOrder).ToArray();
+                showSpeaker: rows.Select(row => row.Speaker).Distinct().Skip(1).Any(),
+                showStoryOrder: hasStoryOrder)
+            .Select(column => column.Id == ConversationLinesColumns.LineId
+                ? column with { MinWidth = 160 }
+                : column)
+            .ToArray();
         var number = columns[0];
         columns[0] = new TableColumn<ConversationLinesRow>(number.Id, number.CaptionKey, number.Kind,
             row => row.Line is { } line && originals.TryGetValue(line.Key, out var original) && original.Row.StoredPosition > 0
