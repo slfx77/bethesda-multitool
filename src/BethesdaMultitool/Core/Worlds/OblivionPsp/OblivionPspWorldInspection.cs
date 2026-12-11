@@ -55,10 +55,10 @@ internal static class OblivionPspWorldInspection
         "lights (flags & 1) when the geometry carries 0x20; 0xA06 draw classes (deferred atomics with depth writes " +
         "off; additive table entries drawn with Shared's additive blend, those through table entry 0, whose blend the " +
         "game inherits from the previous deferred draw, drawn as alpha blend, and in-place Blend atomics without depth " +
-        "writes: approximations); MatFX UVs at the identity, not a time of their animation; emitters (0xA07) draw no " +
+        "writes: approximations); supported MatFX channels can scroll with independent authored intervals; emitters (0xA07) draw no " +
         "mesh; placements the game hides at load are in the default-off scene.editor layer set; sky-dome models held " +
         "by scene objects in the default-on scene.ceilings set (the top view hides them); the sky dome as the sky path " +
-        "draws it (camera-centered, first, depth writes off, unlit); fog, particles and MatFX dual passes are not drawn";
+        "draws it (camera-centered, first, depth writes off, unlit); fog and particles are not drawn";
 
     /// <summary>How the scene is walked.</summary>
     public const string Walk =
@@ -389,7 +389,9 @@ internal static class OblivionPspWorldInspection
 
         if (atomic.IsMatFx)
         {
-            parts.Add("MatFX, UVs at rest");
+            parts.Add(atomic.Materials.Any(static material => material.UvMotion is not null)
+                ? "MatFX, authored UV channel"
+                : "MatFX, identity UV transform");
         }
 
         var slots = atomic.Materials.Select(static material => string.Create(CultureInfo.InvariantCulture,

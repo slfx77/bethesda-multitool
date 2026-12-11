@@ -73,13 +73,14 @@ internal sealed class OblivionPspRwsStream
     public const uint UvAnimationDictionaryChunk = 0x2B;
 
     private OblivionPspRwsStream(List<OblivionPspRwsChunk> chunks, List<string> groups,
-        OblivionPspRwsChunk? firstClump, int piTextures)
+        OblivionPspRwsChunk? firstClump, int piTextures, List<OblivionPspUvAnimationDictionary> uvDictionaries)
     {
         Chunks = chunks.AsReadOnly();
         Groups = groups.AsReadOnly();
         FirstClump = firstClump;
         PiTextures = piTextures;
         PiTextureDictionaries = chunks.Count(static chunk => chunk.Type == PiTextureDictionaryChunk);
+        UvDictionaries = uvDictionaries.AsReadOnly();
     }
 
     /// <summary>The top-level chunks in stored order, the group markers included.</summary>
@@ -97,6 +98,9 @@ internal sealed class OblivionPspRwsStream
     /// <summary>The textures those dictionaries declare (each one's leading u16), inspection only.</summary>
     public int PiTextures { get; }
 
+    /// <summary>UV-animation dictionaries scoped to their own chunks within this resource.</summary>
+    public IReadOnlyList<OblivionPspUvAnimationDictionary> UvDictionaries { get; }
+
     /// <summary>Reads the top level of an RWS payload (see the type remarks).</summary>
     /// <param name="payload">The <c>rwID_RWS</c> resource's payload, exactly.</param>
     /// <param name="error">Why the payload's top level does not tile, or null.</param>
@@ -105,6 +109,7 @@ internal sealed class OblivionPspRwsStream
     {
         var chunks = new List<OblivionPspRwsChunk>();
         var groups = new List<string>();
+        var uvDictionaries = new List<OblivionPspUvAnimationDictionary>();
         OblivionPspRwsChunk? firstClump = null;
         var piTextures = 0;
         var position = 0;
@@ -132,12 +137,17 @@ internal sealed class OblivionPspRwsStream
             {
                 firstClump ??= chunk;
             }
+            else if (header.Type == UvAnimationDictionaryChunk &&
+                     OblivionPspUvAnimationDictionary.TryRead(position, body) is { } dictionary)
+            {
+                uvDictionaries.Add(dictionary);
+            }
 
             position = header.End;
         }
 
         error = null;
-        return new OblivionPspRwsStream(chunks, groups, firstClump, piTextures);
+        return new OblivionPspRwsStream(chunks, groups, firstClump, piTextures, uvDictionaries);
     }
 
     /// <summary>The bytes of one of the stream's chunks, header included.</summary>

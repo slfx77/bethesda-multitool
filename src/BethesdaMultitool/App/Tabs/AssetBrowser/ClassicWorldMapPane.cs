@@ -8,11 +8,13 @@ using BethesdaMultitool.Core.Modeling.Scene.Travels;
 using BethesdaMultitool.Core.Rendering.TopDown;
 using BethesdaMultitool.Core.Worlds;
 using BethesdaMultitool.Core.Worlds.BrotherhoodOfSteel;
+using BethesdaMultitool.Core.Worlds.OblivionPsp;
 using BethesdaMultitool.Core.Worlds.Shadowkey;
 using BethesdaMultitool.Core.Worlds.Travels;
 using BethesdaMultitool.Localization;
 using Microsoft.UI.Xaml;
 using Microsoft.UI.Xaml.Controls;
+using Slfx77.Multitool.Core.Models;
 using Slfx77.Multitool.Core.Presentation;
 using Slfx77.Multitool.Core.Worlds;
 using Slfx77.Multitool.WinUI.Direct3D12;
@@ -195,6 +197,9 @@ internal sealed class ClassicWorldMapPane : IAsyncDisposable, IWorldViewerPanelP
     ///     and follow the camera input the doorway trigger listens to (<see cref="FollowCameraInput" />).
     /// </summary>
     private NativeWorldScenePresenter? _coveredPresenter;
+    private ModelDocument? _pspUvDocument;
+    private SceneAnimationTimeline? _pspUvTimeline;
+    private long _pspUvStarted;
 
     /// <summary>
     ///     The record of the host's Original Art cover (design d20 4.2, 4.3, 4.7): which change of the host's view or
@@ -715,6 +720,7 @@ internal sealed class ClassicWorldMapPane : IAsyncDisposable, IWorldViewerPanelP
 
         native.StateChanged += SceneStateChanged;
         _coveredPresenter = native;
+        _pspUvStarted = 0;
         FollowCameraInput();
     }
 
@@ -1912,6 +1918,32 @@ internal sealed class ClassicWorldMapPane : IAsyncDisposable, IWorldViewerPanelP
         {
             ApplyWalkCamera(pose, false);
         }
+
+        SyncPspUvPlayback();
+    }
+
+    private void SyncPspUvPlayback()
+    {
+        if (_source?.Profile.Game != BethesdaGame.OblivionPsp ||
+            _coveredPresenter is not { IsReady: true } presenter ||
+            presenter.SceneView.Snapshot is not { IsSourceCurrent: true, CanPlay: true, Document: { } document } snapshot)
+        {
+            _pspUvStarted = 0;
+            return;
+        }
+
+        if (!ReferenceEquals(document, _pspUvDocument))
+        {
+            _pspUvDocument = document;
+            _pspUvTimeline = OblivionPspUvPlayback.Timeline(document);
+            _pspUvStarted = 0;
+        }
+
+        if (_pspUvTimeline is { } timeline && _pspUvStarted != snapshot.RequestIdentity)
+        {
+            _pspUvStarted = snapshot.RequestIdentity;
+            presenter.SceneView.PlayTimeline(timeline);
+        }
     }
 
     /// <summary>
@@ -1948,6 +1980,7 @@ internal sealed class ClassicWorldMapPane : IAsyncDisposable, IWorldViewerPanelP
         }
 
         SyncFaithful();
+        SyncPspUvPlayback();
     }
 
     /// <summary>
@@ -2297,6 +2330,10 @@ internal sealed class ClassicWorldMapPane : IAsyncDisposable, IWorldViewerPanelP
             covered.StateChanged -= SceneStateChanged;
             _coveredPresenter = null;
         }
+
+        _pspUvDocument = null;
+        _pspUvTimeline = null;
+        _pspUvStarted = 0;
 
         _viewChoice?.Dispose();
         _viewChoice = null;

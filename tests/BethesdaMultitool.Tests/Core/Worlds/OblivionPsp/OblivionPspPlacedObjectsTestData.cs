@@ -98,11 +98,11 @@ internal static class OblivionPspPlacedObjectsTestData
 
     /// <summary>Writes the install of the zone Props (see the type remarks).</summary>
     /// <returns>The install, which the caller disposes.</returns>
-    public static OblivionPspWorldTestData.Install CreateInstall()
+    public static OblivionPspWorldTestData.Install CreateInstall(byte[]? effectResource = null)
     {
         var install = new OblivionPspWorldTestData.Install();
         install.Write("PSP_GAME/PARAM.SFO", [0x00, 0x50, 0x53, 0x46]);
-        install.Write("PSP_GAME/USRDIR/GR.ARC", Pack(("Props", Props()), ("Lamp", Lamp())));
+        install.Write("PSP_GAME/USRDIR/GR.ARC", Pack(("Props", Props(effectResource)), ("Lamp", Lamp())));
         return install;
     }
 
@@ -439,7 +439,7 @@ internal static class OblivionPspPlacedObjectsTestData
         return Concat(parts.ToArray());
     }
 
-    private static byte[] Props()
+    private static byte[] Props(byte[]? effectResource)
     {
         const string area = @"oblivion\design\work\studioprojects\zones\Test\Props\";
         var world = new Guid("50000000-0000-0000-0000-0000000000F0");
@@ -474,7 +474,7 @@ internal static class OblivionPspPlacedObjectsTestData
                 Dictionary(OblivionPspWorldTestData.Clut, "rock", "moss", "crate")),
             Resource(string.Empty, world, "rwID_WORLD", area + @"Build Output\PSP\w.bsp", TexturedWorld()),
             Resource(string.Empty, CrateGuid, "rwID_CLUMP", area + "crate.dff", CrateClump()),
-            Resource(string.Empty, FxGuid, "rwID_RWS", area + "fx.rws", FxRws()),
+            Resource(string.Empty, FxGuid, "rwID_RWS", area + "fx.rws", effectResource ?? FxRws()),
             Resource(string.Empty, Fx2Guid, "rwID_RWS", area + "fx2.rws", Fx2Rws())
         };
         parts.AddRange(entities.Select(static entity => entity.Entity));

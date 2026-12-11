@@ -6,7 +6,7 @@ using Slfx77.Multitool.Core.Models;
 
 namespace BethesdaMultitool.Core.Modeling.Scene.OblivionPsp;
 
-/// <summary>What one zone read built: the document the 3D view draws and the geometry it was built from.</summary>
+/// <summary>What one zone read built: the first-frame export document and the geometry it was built from.</summary>
 /// <param name="Document">The zone's document (<see cref="OblivionPspWorldModelBuilder.Build" />).</param>
 /// <param name="Geometry">The loaded geometry, which the coverage census classifies the entry's chunks by.</param>
 internal sealed record OblivionPspZoneRead(ModelDocument Document, OblivionPspWorldGeometry Geometry);
@@ -25,7 +25,7 @@ internal sealed record OblivionPspZoneRead(ModelDocument Document, OblivionPspWo
 ///         streams the table recognizes by the pack's directory SHA-256, then the loose <c>NAME.txd</c>, and a name only
 ///         another zone holds is drawn untextured as the game draws it (<see cref="OblivionPspTextureChain" />). So the source
 ///         builds the pack's catalog once (the same <see cref="OblivionPspWorldCatalogBuilder.Build" /> call the world
-///         source makes), and <see cref="BuildModel" /> returns exactly the document the 3D view draws:
+///         source makes), and <see cref="BuildModel" /> builds the first-frame export from the same geometry:
 ///         <see cref="OblivionPspWorldSource.LoadGeometry" /> then <see cref="OblivionPspWorldModelBuilder.Build" /> with
 ///         <see cref="OblivionPspWorldSource.SourceIdentity(OblivionPspWorldInstall, OblivionPspWorldZone)" />. A zone entry
 ///         read alone (extracted, or inside a plain archive source) would bind fewer textures; the reader refuses it.

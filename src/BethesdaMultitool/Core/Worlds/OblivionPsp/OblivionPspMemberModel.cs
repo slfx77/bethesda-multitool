@@ -167,7 +167,7 @@ internal static class OblivionPspMemberModel
         CheckBounds(model, clump, textures.Chain, maximumTriangles, maximumDecodedTextureBytes);
         cancellationToken.ThrowIfCancellationRequested();
         var (atomics, problem) = OblivionPspPlacedObjectSet.PlaceAtomics(clump, Matrix4x4.Identity, textures.Resolver,
-            null);
+            null, read.Stream);
         var label = string.IsNullOrWhiteSpace(model.Label) ? model.RowText : model.Label;
         var rules = OblivionPspBlendTableRules.For(persistent.List);
         var tally = new OblivionPspPlacedObjectModel.Tally(rules);
@@ -181,7 +181,8 @@ internal static class OblivionPspMemberModel
         diagnostics.AddRange(tally.Diagnostics());
         var document = new ModelDocument(FormatId, label, [new SceneDefinition(label, [emission.Root])],
             content.Nodes, content.Meshes, content.Materials, content.Images, content.Samplers,
-            sourceIdentity: SourceIdentity(install, entry, model.Ordinal), diagnostics: diagnostics,
+            animations: content.Animations, sourceIdentity: SourceIdentity(install, entry, model.Ordinal),
+            diagnostics: diagnostics,
             units: OblivionPspWorldFrame.DocumentUnits, sourceBasis: OblivionPspWorldFrame.DocumentBasis,
             layerSets: OblivionPspWorldModelBuilder.LayerSets(emission.HiddenNodes));
         return new OblivionPspMemberModelRead(document, model, textures, atomics, problem);
