@@ -1,6 +1,7 @@
 using System.ComponentModel;
 using BethesdaMultitool.Core.Formats.Bsa.Index;
 using BethesdaMultitool.Core.Formats.Bsa;
+using BethesdaMultitool.Localization;
 using Microsoft.UI;
 using Microsoft.UI.Xaml.Media;
 using ArchiveEntry = BethesdaMultitool.Core.Formats.Archives.ArchiveEntry;
@@ -44,7 +45,7 @@ public sealed class BsaFileEntry : INotifyPropertyChanged
         _ => $"{Size / (1024.0 * 1024.0):F2} MB"
     };
 
-    public string CompressedDisplay => IsCompressed ? "Yes" : "";
+    public string CompressedDisplay => IsCompressed ? Strings.Get("BsaExtractor_CompressedYes") : "";
     public SolidColorBrush CompressedColor => IsCompressed ? GreenBrush : GrayBrush;
 
     public string Extension => Record.Extension;
@@ -94,11 +95,11 @@ public sealed class BsaFileEntry : INotifyPropertyChanged
     public string StatusDisplay => _status switch
     {
         BsaExtractionStatus.Pending => "",
-        BsaExtractionStatus.Extracting => "Extracting...",
-        BsaExtractionStatus.Converting => "Converting...",
-        BsaExtractionStatus.Done => _statusMessage ?? "Done",
-        BsaExtractionStatus.Skipped => _statusMessage ?? "Skipped",
-        BsaExtractionStatus.Failed => _statusMessage ?? "Failed",
+        BsaExtractionStatus.Extracting => Strings.Get("BsaExtractor_EntryExtracting"),
+        BsaExtractionStatus.Converting => Strings.Get("BsaExtractor_EntryConverting"),
+        BsaExtractionStatus.Done => _statusMessage ?? Strings.Get("BsaExtractor_EntryDone"),
+        BsaExtractionStatus.Skipped => _statusMessage ?? Strings.Get("BsaExtractor_EntrySkipped"),
+        BsaExtractionStatus.Failed => _statusMessage ?? Strings.Get("BsaExtractor_EntryFailed"),
         _ => ""
     };
 

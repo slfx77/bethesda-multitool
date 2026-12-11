@@ -833,6 +833,21 @@
   <data name="BsaExtractor_LimitedConversion" xml:space="preserve"><value>External conversion tools unavailable:&#10;{0}&#10;&#10;NIF conversion (Xbox 360 to PC) is available.&#10;DDX and XMA files will be extracted without conversion.</value><comment>{0} = list of unavailable tools</comment></data>
   <data name="BsaExtractor_PartialConversion" xml:space="preserve"><value>Some external tools are unavailable:&#10;{0}&#10;&#10;NIF conversion is always available.&#10;Other available conversions will be applied.</value><comment>{0} = list of unavailable tools</comment></data>
   <data name="BsaExtractor_Continue" xml:space="preserve"><value>Continue</value></data>
+  <data name="BsaExtractor_ConvertingDdxBatch" xml:space="preserve"><value>Converting {0:N0} DDX textures (batch)...</value><comment>{0} = number of DDX textures</comment></data>
+  <data name="BsaExtractor_EntryConverted" xml:space="preserve"><value>Converted</value></data>
+  <data name="BsaExtractor_SavedOriginal" xml:space="preserve"><value>Saved as {0} ({1})</value><comment>{0} = original file format, {1} = conversion details</comment></data>
+  <data name="BsaExtractor_SummaryExtracted" xml:space="preserve"><value>Successfully extracted {0:N0} files ({1})</value><comment>{0} = file count, {1} = formatted size</comment></data>
+  <data name="BsaExtractor_SummaryChannelConverted" xml:space="preserve"><value>{0:N0} files converted (XMA-&gt;WAV, NIF endian swap).</value><comment>{0} = converted file count</comment></data>
+  <data name="BsaExtractor_SummaryDdxConverted" xml:space="preserve"><value>{0:N0} files converted ({1:N0} DDX batch).</value><comment>{0} = converted file count, {1} = batch DDX count</comment></data>
+  <data name="BsaExtractor_SummaryMixedConverted" xml:space="preserve"><value>{0:N0} files converted ({1:N0} DDX batch, {2:N0} XMA/NIF).</value><comment>{0} = converted file count, {1} = batch DDX count, {2} = XMA/NIF count</comment></data>
+  <data name="BsaExtractor_SummaryFailed" xml:space="preserve"><value>{0:N0} files failed.</value><comment>{0} = failed file count</comment></data>
+  <data name="BsaExtractor_MissingFfmpeg" xml:space="preserve"><value>XMA-&gt;WAV (FFmpeg not found)</value></data>
+  <data name="BsaExtractor_CompressedYes" xml:space="preserve"><value>Yes</value></data>
+  <data name="BsaExtractor_EntryExtracting" xml:space="preserve"><value>Extracting...</value></data>
+  <data name="BsaExtractor_EntryConverting" xml:space="preserve"><value>Converting...</value></data>
+  <data name="BsaExtractor_EntryDone" xml:space="preserve"><value>Done</value></data>
+  <data name="BsaExtractor_EntrySkipped" xml:space="preserve"><value>Skipped</value></data>
+  <data name="BsaExtractor_EntryFailed" xml:space="preserve"><value>Failed</value></data>
 
   <!-- ===== RepackerTab (x:Uid) ===== -->
   <data name="Header_Repacker.Text" xml:space="preserve">
