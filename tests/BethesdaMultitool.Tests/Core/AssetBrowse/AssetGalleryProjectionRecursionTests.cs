@@ -11,17 +11,17 @@ namespace BethesdaMultitool.Tests.Core.AssetBrowse;
 /// </summary>
 public sealed class AssetGalleryProjectionRecursionTests
 {
-    /// <summary>Immediate folders and files in a, followed by the files under b, b\c and d.</summary>
-    private static readonly string[] RecursiveListing = ["b", "d", "pack.bsa", "w.dds", "x.dds", "y.dds", "z.dds", "v.dds"];
+    /// <summary>Immediate assets in a, followed by the assets under b, b\c and d.</summary>
+    private static readonly string[] RecursiveListing = ["pack.bsa", "w.dds", "x.dds", "y.dds", "z.dds", "v.dds"];
 
-    /// <summary>Immediate folders and files in a, the recursive listing's prefix.</summary>
-    private static readonly string[] DirectListing = ["b", "d", "pack.bsa", "w.dds", "x.dds"];
+    /// <summary>Immediate assets in a, the recursive listing's prefix.</summary>
+    private static readonly string[] DirectListing = ["pack.bsa", "w.dds", "x.dds"];
 
     /// <summary>The near miss of a folders-first preorder walk (the builder's child order taken as it is).</summary>
-    private static readonly string[] FoldersFirstListing = ["b", "d", "y.dds", "z.dds", "v.dds", "pack.bsa", "w.dds", "x.dds"];
+    private static readonly string[] FoldersFirstListing = ["y.dds", "z.dds", "v.dds", "pack.bsa", "w.dds", "x.dds"];
 
     /// <summary>The near miss of a breadth-first walk.</summary>
-    private static readonly string[] BreadthFirstListing = ["b", "d", "pack.bsa", "w.dds", "x.dds", "y.dds", "v.dds", "z.dds"];
+    private static readonly string[] BreadthFirstListing = ["pack.bsa", "w.dds", "x.dds", "y.dds", "v.dds", "z.dds"];
 
     /// <summary>The search for b\c finds only the file under a\b\c.</summary>
     private static readonly string[] OnlyZ = ["z.dds"];
@@ -74,7 +74,7 @@ public sealed class AssetGalleryProjectionRecursionTests
     }
 
     /// <summary>
-    ///     Every file is listed once. Only immediate folders are navigable rows.
+    ///     Every asset is listed once, with folders held by the navigation tree.
     /// </summary>
     [Fact]
     public async Task Recursive_CountsEveryLeafOnce()
@@ -87,14 +87,14 @@ public sealed class AssetGalleryProjectionRecursionTests
         using var gallery = new AssetGalleryProjection(selection, "", AssetKindFilter.All, recursive: true);
 
         Assert.True(gallery.TryShowFolder(Folder(source, "a")));
-        Assert.Equal(8, gallery.Items.Count);
-        Assert.Equal(8, gallery.Items.Distinct(ReferenceEqualityComparer.Instance).Count());
-        Assert.DoesNotContain(Folder(source, @"a\b\c"), gallery.Items);
+        Assert.Equal(6, gallery.Items.Count);
+        Assert.Equal(6, gallery.Items.Distinct(ReferenceEqualityComparer.Instance).Count());
+        Assert.DoesNotContain(gallery.Items, node => node.Kind == AssetNodeKind.Folder);
 
         Assert.True(gallery.TryShowFolder(source.Session.Root));
-        Assert.Equal(8, gallery.Items.Count);
-        Assert.Equal(selection.FileCount, gallery.Items.Count(node => node.Kind != AssetNodeKind.Folder));
-        Assert.Equal("top.dds", gallery.Items[1].Name);
+        Assert.Equal(7, gallery.Items.Count);
+        Assert.Equal(selection.FileCount, gallery.Items.Count);
+        Assert.Equal("top.dds", gallery.Items[0].Name);
     }
 
     /// <summary>
@@ -124,7 +124,7 @@ public sealed class AssetGalleryProjectionRecursionTests
 
         Assert.True(gallery.TryShowFolder(root));
 
-        Assert.Equal(new[] { folder, pack, loose }, gallery.Items);
+        Assert.Equal(new[] { pack, loose }, gallery.Items);
         Assert.False(gallery.TryFocus(inner));
         Assert.False(gallery.TrySetChecked(inner, true));
         Assert.False(inner.IsChecked);
@@ -192,10 +192,11 @@ public sealed class AssetGalleryProjectionRecursionTests
         Assert.False(gallery.TrySetChecked(y, false));
         Assert.True(y.IsChecked);
         var b = Folder(source, @"a\b");
-        Assert.True(gallery.TryFocus(b));
-        Assert.True(gallery.TrySetChecked(b, false));
-        Assert.False(y.IsChecked);
-        Assert.False(gallery.TryFocus(Folder(source, @"a\b\c")));
+        Assert.False(gallery.TryFocus(b));
+        Assert.False(gallery.TrySetChecked(b, false));
+        Assert.True(y.IsChecked);
+        Assert.True(gallery.TryShowFolder(b));
+        Assert.Same(y, Assert.Single(gallery.Items));
 
         var (pluginRoot, plugin) = AssetActorBranchTests.PluginTree();
         var branch = AssetActorBranch.Create(plugin, AssetActorBranchTests.Rows(), AssetActorBranchTests.Races);
