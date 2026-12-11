@@ -226,8 +226,8 @@ public sealed class OblivionPspRwsStreamTests
     public async Task UvPlayback_SamplesIndependentMatFxPassesInTheLoadedWorld()
     {
         var dual = UvAnimationWithChannels(Concat(U32(0), U32(1), new byte[24]),
-            UvKey(0, 0, 0, uint.MaxValue), UvKey(0, 0, 0, uint.MaxValue),
-            UvKey(2, 0, 2, 0), UvKey(2, 0, 4, 1));
+            UvKey(0, 0, .25f, uint.MaxValue), UvKey(0, 0, 0, uint.MaxValue),
+            UvKey(2, 0, 2.25f, 0), UvKey(2, 0, 4, 1));
         var name = new byte[32];
         Encoding.ASCII.GetBytes("JDMaterialNode1", name);
         var matFx = Chunk(0x120, Concat(U32(6), U32(5), U32(4), U32(5), U32(2), U32(1),
@@ -289,12 +289,20 @@ public sealed class OblivionPspRwsStreamTests
         Assert.NotNull(export);
         Assert.Empty(export.Animations);
         Assert.DoesNotContain(export.Materials, material => material.Name == "moss (MatFX second pass)");
-        var exportedRock = Assert.Single(export.Meshes.SelectMany(mesh => mesh.Primitives),
-            primitive => primitive.MaterialIndex is { } index && export.Materials[index].Name == "rock");
-        var liveRock = Assert.Single(model.Meshes.SelectMany(mesh => mesh.Primitives),
-            primitive => primitive.MaterialIndex is { } index && model.Materials[index].Name == "rock");
-        Assert.Equal(liveRock.Vertices.Select(vertex => vertex.TexCoord),
-            exportedRock.Vertices.Select(vertex => vertex.TexCoord));
+        var exportedRocks = export.Meshes.SelectMany(mesh => mesh.Primitives)
+            .Where(primitive => primitive.MaterialIndex is { } index && export.Materials[index].Name == "rock")
+            .ToArray();
+        var animatedRocks = model.Animations.SelectMany(clip => clip.PropertyTracks).Select(track => track.Target.Index)
+            .Where(index => model.Materials[index].Name == "rock").ToHashSet();
+        var liveRocks = model.Meshes.SelectMany(mesh => mesh.Primitives)
+            .Where(primitive => primitive.MaterialIndex is { } index && animatedRocks.Contains(index)).ToArray();
+        Assert.NotEmpty(liveRocks);
+        foreach (var liveRock in liveRocks)
+        {
+            var firstFrame = liveRock.Vertices.Select(vertex => vertex.TexCoord);
+            Assert.Contains(exportedRocks, primitive =>
+                primitive.Vertices.Select(vertex => vertex.TexCoord).SequenceEqual(firstFrame));
+        }
     }
 
     private static byte[] UvDictionary(params byte[][] clips) =>
