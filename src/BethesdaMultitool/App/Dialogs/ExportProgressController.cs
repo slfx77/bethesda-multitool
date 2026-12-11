@@ -1,6 +1,8 @@
-using BethesdaMultitool.Localization;
+using System.Globalization;
+using BethesdaMultitool.Core.Localization;
 using Microsoft.UI.Xaml;
 using Microsoft.UI.Xaml.Controls;
+using Slfx77.Multitool.Core.Localization;
 using Windows.Foundation;
 
 namespace BethesdaMultitool;
@@ -14,19 +16,23 @@ namespace BethesdaMultitool;
 internal sealed class ExportProgressController
 {
     private readonly ProgressBar _bar;
+    private readonly IStringCatalog _captions;
     private readonly ContentDialog _dialog;
     private readonly TextBlock _status;
 
     internal ExportProgressController(XamlRoot xamlRoot)
     {
-        _status = new TextBlock { Text = Strings.Get("MapExportProgress_Preparing"), TextWrapping = TextWrapping.Wrap };
+        // Standalone profilers route through the same export code without a Bethesda main window.
+        _captions = MainWindow.Instance?.DisplayLanguage.Catalog
+            ?? ApplicationStrings.Create(CultureInfo.GetCultureInfo("en-US"));
+        _status = new TextBlock { Text = _captions.GetString("MapExportProgress_Preparing"), TextWrapping = TextWrapping.Wrap };
         _bar = new ProgressBar { Minimum = 0, Maximum = 1, Value = 0, Width = 340, IsIndeterminate = true };
 
         _dialog = new ContentDialog
         {
-            Title = Strings.Get("MapExportProgress_Title"),
+            Title = _captions.GetString("MapExportProgress_Title"),
             Content = new StackPanel { Spacing = 12, Children = { _status, _bar } },
-            CloseButtonText = Strings.Get("Button_Cancel.Content"),
+            CloseButtonText = _captions.GetString("Button_Cancel.Content"),
             XamlRoot = xamlRoot
         };
         _dialog.CloseButtonClick += (_, _) => Cts.Cancel();
@@ -41,8 +47,8 @@ internal sealed class ExportProgressController
     /// <summary>UI-thread progress update. <paramref name="total" /> ≤ 0 shows an indeterminate bar.</summary>
     internal void Report(string phaseKey, int current, int total)
     {
-        var phase = Strings.Get(phaseKey);
-        _status.Text = total > 0 ? Strings.GetFormat("MapExportProgress_WithCount", phase, current, total) : phase;
+        var phase = _captions.GetString(phaseKey);
+        _status.Text = total > 0 ? _captions.Format("MapExportProgress_WithCount", phase, current, total) : phase;
         if (total > 0)
         {
             _bar.IsIndeterminate = false;
