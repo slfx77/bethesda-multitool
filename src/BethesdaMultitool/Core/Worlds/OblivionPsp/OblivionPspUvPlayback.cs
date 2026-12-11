@@ -72,12 +72,10 @@ internal sealed class OblivionPspUvPlayback(OblivionPspUvAnimation animation, in
         var alphaTest = mode == SceneAlphaMode.Mask
             ? new SceneAlphaTest(SceneCompareFunction.GreaterEqual, alphaCutoff)
             : NoAlphaTest;
-        return new SceneMaterial(name, Vector4.One, binding, mode, alphaCutoff, doubleSided, unlit: true)
-        {
-            Source = new SceneMaterialSource(Vector4.One, true, SceneLightingModel.Lambert,
-                [NifModelLayerAlgebra.Modulate(SceneTextureLayerRole.BaseColor, binding)]),
-            RenderState = new SceneRenderState(blend, alphaTest)
-        };
+        var source = new SceneMaterialSource(Vector4.One, true, SceneLightingModel.Lambert,
+            [NifModelLayerAlgebra.Modulate(SceneTextureLayerRole.BaseColor, binding)]);
+        var renderState = new SceneRenderState(blend, alphaTest, cull: doubleSided ? SceneCullMode.None : null);
+        return SceneMaterial.FromSource(name, source, renderState);
     }
 
     public SceneAnimation CreateClip(int materialIndex)

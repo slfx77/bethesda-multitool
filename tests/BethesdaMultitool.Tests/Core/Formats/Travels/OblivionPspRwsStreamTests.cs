@@ -276,6 +276,8 @@ public sealed class OblivionPspRwsStreamTests
             var secondary = surface.Name == "moss (MatFX second pass)";
             Assert.True(secondary || surface.Name == "rock");
             Assert.Equal(SceneAlphaMode.Additive, surface.AlphaMode);
+            Assert.True(surface.DoubleSided);
+            Assert.Equal(SceneCullMode.None, surface.RenderState?.Cull);
             Assert.NotNull(surface.Source);
             var summary = SceneMaterialSummary.Derive(surface.Name, surface.Source, surface.RenderState);
             Assert.Empty(summary.Issues);
