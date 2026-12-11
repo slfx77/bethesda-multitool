@@ -1,4 +1,5 @@
 using System.Text;
+using BethesdaMultitool.CLI.Rendering.Npc;
 using BethesdaMultitool.Core.Formats.Bsa;
 using BethesdaMultitool.Core.Formats.Bsa.Models;
 using BethesdaMultitool.Core.Formats.Nif.Rendering;
@@ -16,6 +17,30 @@ namespace BethesdaMultitool.Tests.Core.Formats.Nif.Rendering.Npc;
 /// </summary>
 public class BsaDiscoveryClassificationTests
 {
+    [Fact]
+    public void NpcTextureDiscovery_Ba2IncludesMaterialsAndPreservesExplicitOrderAndLegacyBsa()
+    {
+        var dir = Directory.CreateTempSubdirectory("npc-texture-discovery-").FullName;
+        try
+        {
+            var meshes = WriteGeneralBa2(dir, "Game - Meshes.ba2", @"meshes\actor.nif");
+            var materials = WriteGeneralBa2(dir, "Game - Materials.ba2", @"materials\actor.bgsm");
+            var textures = WriteGeneralBa2(dir, "Game - Main.ba2", @"textures\actor.dds");
+            WriteGeneralBa2(dir, "Game - TexturesUnused.ba2", @"sound\effect.wav");
+            var legacyMeshes = WriteBsa(dir, "Classic - Meshes.bsa", @"meshes\actor.nif");
+            var legacyTextures = WriteBsa(dir, "Classic - Textures.bsa", @"textures\actor.dds");
+
+            Assert.Equal(new[] { textures, materials }, NpcTextureHelpers.ResolveTexturesBsaPaths(meshes, null));
+            Assert.Equal(new[] { materials, textures },
+                NpcTextureHelpers.ResolveTexturesBsaPaths(meshes, [materials, textures]));
+            Assert.Equal(new[] { legacyTextures }, NpcTextureHelpers.ResolveTexturesBsaPaths(legacyMeshes, null));
+        }
+        finally
+        {
+            Directory.Delete(dir, true);
+        }
+    }
+
     private static string WriteBsa(string dir, string fileName, params string[] virtualPaths)
     {
         using var writer = BsaWriter.CreateWithAutoFlags(virtualPaths);
