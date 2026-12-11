@@ -131,6 +131,8 @@ internal sealed record OblivionPspWorldSceneResult(WorldSceneDocument Document, 
 /// </remarks>
 internal static class OblivionPspWorldSceneBuilder
 {
+    private const double WidescreenAspectRatio = 16.0 / 9.0;
+
     /// <summary>The eye height used when a zone has no camera height (the 2007 zones' value).</summary>
     public const float DefaultEyeHeight = 1.5f;
 
@@ -289,6 +291,11 @@ internal static class OblivionPspWorldSceneBuilder
         };
         instances.AddRange(placements.Select(static placement => new WorldSceneInstance(placement.ElementId,
             placement.ModelKey, placement.Transform, placement.LocalBounds)));
+        // The January 31 executable takes the tangent of half the authored horizontal angle, then divides it by
+        // the selected aspect ratio. Use its widescreen setting for the PSP view.
+        var verticalFieldOfView = zone.CameraHorizontalFieldOfViewDegrees is { } horizontal
+            ? (float)(2.0 * Math.Atan(Math.Tan(horizontal * Math.PI / 360.0) / WidescreenAspectRatio))
+            : 0;
         var document = new WorldSceneDocument(OblivionPspWorldFrame.Coordinates(id), OblivionPspWorldFrame.WorldUp,
             OblivionPspWorldFrame.DocumentUnits, Bounds(world, start))
         {
@@ -296,6 +303,7 @@ internal static class OblivionPspWorldSceneBuilder
             StartPose = start.Kind == OblivionPspWorldStartKind.Overview
                 ? null
                 : new CameraPose(start.Eye, start.Forward, OblivionPspWorldFrame.WorldUp),
+            VerticalFieldOfViewRadians = verticalFieldOfView > 0 ? verticalFieldOfView : null,
             Content = content,
             MotionOptions = WalkOptions(start.EyeHeight),
             ScreenBackground = FrameClear(zone)
