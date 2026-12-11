@@ -32,16 +32,15 @@ public sealed class AssetGalleryLazySourceContractTests
     }
 
     /// <summary>
-    ///     A tile is made in one place only, GalleryTile, which refuses once the gallery has retired; ShowGallery makes
-    ///     none; CreateGalleryTile takes the shown actor branch when disposal has dropped the listed one. Near miss:
-    ///     the eager loop left in ShowGallery (a tile per listed file at every scope change), or `_actorBranch` alone.
+    ///     GalleryTile creates each file tile on demand and refuses once the gallery has retired. A scope change
+    ///     discards the old tiles without enumerating new ones.
     /// </summary>
     [Fact]
     public void TilesAreMadeOnlyByGalleryTile()
     {
         var gallery = SourceContract.ReadAppSource("AssetBrowserTab.Gallery.cs");
 
-        Assert.Equal(1, SourceContract.CountOccurrences(gallery, "CreateGalleryTile("));
+        Assert.Equal(2, SourceContract.CountOccurrences(gallery, "CreateGalleryTile("));
         var make = SourceContract.Extract(gallery, "private AssetGalleryItem GalleryTile(AssetNode node)", "\n    }\n");
         SourceContract.AssertOrder(make,
             "ObjectDisposedException.ThrowIf(_galleryRetired, this);",
@@ -55,13 +54,9 @@ public sealed class AssetGalleryLazySourceContractTests
             Assert.DoesNotContain("CreateGalleryTile(", SourceContract.ReadAppSource(part), StringComparison.Ordinal);
         }
 
-        var actors = SourceContract.ReadAppSource("AssetBrowserTab.Actors.cs");
-        Assert.Equal(1, SourceContract.CountOccurrences(actors, "CreateGalleryTile("));
-        // A row first read while disposal has dropped the branch is still the shown actor's tile (SF-1).
-        var create = SourceContract.Extract(actors, "private AssetGalleryItem CreateGalleryTile(AssetNode node)",
+        var create = SourceContract.Extract(gallery, "private AssetGalleryItem CreateGalleryTile(AssetNode node)",
             "\n    }\n");
-        SourceContract.AssertOrder(create, "var branch = _actorBranch ?? _galleryProjection?.Actors;",
-            "if (branch is not null && branch.Contains(node))");
+        Assert.Contains("new AssetGalleryItem(node,", create, StringComparison.Ordinal);
     }
 
     /// <summary>
@@ -120,7 +115,7 @@ public sealed class AssetGalleryLazySourceContractTests
         Assert.Contains("\"[AssetBrowser] Gallery tiles made ({0}): {1:N0} of {2:N0} listed; {3:N0} enumerated.\"",
             gallery, StringComparison.Ordinal);
         var status = SourceContract.Extract(gallery, "private void UpdateGalleryStatus()", "\n    }\n");
-        SourceContract.AssertOrder(status, "_galleryLanguage.Format(format, _gallery.Count, projection.Items.Count,",
+        SourceContract.AssertOrder(status, "_galleryLanguage.Format(\"AssetGallery_ItemCounts\", _gallery.Count, projection.Items.Count,",
             "peer.RaiseAutomationEvent(AutomationEvents.LiveRegionChanged);");
         SourceContract.AssertContainsIgnoringWhitespace(
             "\"[AssetBrowser] Gallery order made ({0}): {1:N0} row(s); {2:F1} ms to start, \""

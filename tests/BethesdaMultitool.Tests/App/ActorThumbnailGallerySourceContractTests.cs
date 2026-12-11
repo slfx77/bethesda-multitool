@@ -52,11 +52,10 @@ public sealed class ActorThumbnailGallerySourceContractTests
 
         SourceContract.AssertOrderIgnoringWhitespace(body,
             "_npcBrowserService = null;",
-            "var assetRetirement = RetireAssetActorSource();",
             "var tileRetirement = _actorGallery?.Detach();",
             "var animationReads = _npcAnimationReads.RetireAsync();",
             "DeferredDisposal.DisposeAfter(service, ReportRetainedActorService, _npcViewerLoadTask, tileRetirement, " +
-            "assetRetirement, animationReads);");
+            "animationReads);");
         Assert.DoesNotContain("service?.Dispose()", body, StringComparison.Ordinal);
         Assert.DoesNotContain(".ContinueWith(", body, StringComparison.Ordinal);
     }
@@ -83,10 +82,7 @@ public sealed class ActorThumbnailGallerySourceContractTests
             "private async Task RetireNpcServiceAsync()", "private void ResetNpcBrowser()");
         SourceContract.AssertOrder(body,
             "if (!_npcNativeResourcesRetired)",
-            "_npcAssetSourceRetirement ??= _assetActorSource?.RetireAsync() ?? Task.CompletedTask;",
-            "_ = RetireAssetActorSource();",
             "await DisposeActorGalleryAsync();",
-            "await _npcAssetSourceRetirement;",
             "await _npcAnimationReads.RetireAsync();",
             "_npcBrowserService?.Dispose();",
             "_npcBrowserService = null;");

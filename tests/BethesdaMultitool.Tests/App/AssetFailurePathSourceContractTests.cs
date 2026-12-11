@@ -116,7 +116,7 @@ public sealed class AssetFailurePathSourceContractTests
         var item = SourceContract.ReadAppSource("AssetGalleryItem.cs");
         Assert.Contains("public string SourcePath => SourcePathDisplay.Shorten(Node.Source, SourceRoot);", item,
             StringComparison.Ordinal);
-        var create = SourceContract.Extract(SourceContract.ReadAppSource("AssetBrowserTab.Actors.cs"),
+        var create = SourceContract.Extract(SourceContract.ReadAppSource("AssetBrowserTab.Gallery.cs"),
             "private AssetGalleryItem CreateGalleryTile(AssetNode node)", "\n    }\n");
         Assert.Contains("SourceRoot = _session?.SourcePath", create, StringComparison.Ordinal);
     }
