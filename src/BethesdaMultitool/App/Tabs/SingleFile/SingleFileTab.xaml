@@ -87,7 +87,7 @@
                        FontSize="11"
                        Foreground="{ThemeResource TextFillColorSecondaryBrush}" />
             <Button x:Name="LoadOrderButton"
-                    Content="Load Order..."
+                    live:RuntimeLocalization.Uid="SingleFileTab_LoadOrderButton"
                     Click="LoadOrderButton_Click"
                     VerticalAlignment="Center"
                     FontSize="12" Padding="8,4" />
@@ -141,7 +141,7 @@
                     </Grid.ColumnDefinitions>
                     <Button Grid.Column="0"
                             Style="{StaticResource SortableColumnHeaderButtonStyle}"
-                            AutomationProperties.Name="Sort by offset"
+                            live:RuntimeLocalization.Uid="SingleFileTab_SortByOffset"
                             Click="SortByOffset_Click">
                       <StackPanel Orientation="Horizontal" Spacing="4">
                         <TextBlock live:RuntimeLocalization.Uid="Col_Offset" FontWeight="SemiBold" />
@@ -151,7 +151,7 @@
                     </Button>
                     <Button Grid.Column="1"
                             Style="{StaticResource SortableColumnHeaderButtonStyle}"
-                            AutomationProperties.Name="Sort by size"
+                            live:RuntimeLocalization.Uid="SingleFileTab_SortBySize"
                             Click="SortByLength_Click">
                       <StackPanel Orientation="Horizontal" Spacing="4">
                         <TextBlock live:RuntimeLocalization.Uid="Col_Size" FontWeight="SemiBold" />
@@ -161,7 +161,7 @@
                     </Button>
                     <Button Grid.Column="2"
                             Style="{StaticResource SortableColumnHeaderButtonStyle}"
-                            AutomationProperties.Name="Sort by type"
+                            live:RuntimeLocalization.Uid="SingleFileTab_SortByType"
                             Click="SortByType_Click">
                       <StackPanel Orientation="Horizontal" Spacing="4">
                         <TextBlock live:RuntimeLocalization.Uid="Col_Type" FontWeight="SemiBold" />
@@ -171,7 +171,7 @@
                     </Button>
                     <Button Grid.Column="3"
                             Style="{StaticResource SortableColumnHeaderButtonStyle}"
-                            AutomationProperties.Name="Sort by filename"
+                            live:RuntimeLocalization.Uid="SingleFileTab_SortByFilename"
                             Click="SortByFilename_Click">
                       <StackPanel Orientation="Horizontal" Spacing="4">
                         <TextBlock live:RuntimeLocalization.Uid="Col_Filename" FontWeight="SemiBold" />
@@ -185,7 +185,7 @@
                   <!--  File list  -->
                   <ListView x:Name="ResultsListView"
                             Grid.Row="1"
-                            AutomationProperties.Name="Files found in the memory dump"
+                            live:RuntimeLocalization.Uid="SingleFileTab_ResultsListView"
                             RightTapped="ResultsListView_RightTapped"
                             SelectionChanged="ResultsListView_SelectionChanged"
                             SelectionMode="Single" Padding="0">
@@ -332,7 +332,7 @@
                     <ComboBox x:Name="EsmSortComboBox"
                               MinWidth="140"
                               SelectedIndex="0"
-                              AutomationProperties.Name="Record sort order"
+                              live:RuntimeLocalization.Uid="SingleFileTab_EsmSortComboBox"
                               SelectionChanged="EsmSortComboBox_SelectionChanged">
                       <ComboBoxItem live:RuntimeLocalization.Uid="Sort_ByName" />
                       <ComboBoxItem live:RuntimeLocalization.Uid="Sort_ByEditorId" />
@@ -525,7 +525,7 @@
 
         <!--  Dialogue  -->
         <controls:TabViewItem x:Name="DialogueViewerTab"
-                              Header="Dialogue"
+                              live:RuntimeLocalization.Uid="SingleFileTab_DialogueViewerTab"
                               IsClosable="False">
           <!--  The host is laid out at the width the tab gives, even when the columns' least widths hold the
                 root wider than that (the root is then clipped and its own width stays at their sum), so its
@@ -548,7 +548,7 @@
                           HorizontalAlignment="Center" VerticalAlignment="Center"
                           Spacing="12">
                 <TextBlock x:Name="DialogueViewerStatusText"
-                           Text="Open a plugin or memory dump to view dialogue."
+                           live:RuntimeLocalization.Uid="SingleFileTab_DialogueViewerStatusText"
                            Style="{StaticResource EmptyTabPlaceholderStyle}" />
                 <ProgressBar x:Name="DialogueViewerProgressBar"
                              Width="300" Visibility="Collapsed"
@@ -580,8 +580,7 @@
                     <!--  Search bar  -->
                     <TextBox x:Name="DialogueSearchBox"
                              Grid.Row="0" Margin="0,0,8,8"
-                             PlaceholderText="Search quests, topics, dialogue..."
-                             AutomationProperties.Name="Dialogue search"
+                             live:RuntimeLocalization.Uid="SingleFileTab_DialogueSearchBox"
                              TextChanged="DialogueSearchBox_TextChanged" />
 
                     <!--  The search's status under its own box (BrowserSearchStatus), recomputed from the query and
@@ -605,14 +604,14 @@
                                    Foreground="{ThemeResource TextFillColorSecondaryBrush}" />
                         <ComboBox x:Name="DialogueBrowseMode"
                                   MinWidth="120" SelectedIndex="0"
-                                  AutomationProperties.Name="Dialogue browse mode"
+                                  live:RuntimeLocalization.Uid="SingleFileTab_DialogueBrowseMode"
                                   SelectionChanged="DialogueBrowseMode_SelectionChanged">
                           <ComboBoxItem Content="Quest" />
                           <ComboBoxItem Content="NPC" />
                         </ComboBox>
                       </StackPanel>
                       <CheckBox x:Name="DialogueShowEditorIdCheckBox"
-                                Content="Show Editor ID" IsChecked="False"
+                                live:RuntimeLocalization.Uid="SingleFileTab_DialogueShowEditorIdCheckBox" IsChecked="False"
                                 Checked="DialogueShowEditorIdCheckBox_Changed"
                                 Unchecked="DialogueShowEditorIdCheckBox_Changed"
                                 MinWidth="0" VerticalAlignment="Center" />
@@ -775,7 +774,7 @@
                                  TextWrapping="Wrap" Visibility="Collapsed"
                                  AutomationProperties.AutomationId="Dialogue.QuestPlain" />
                       <TextBlock x:Name="DialogueHeaderText"
-                                 Text="Select a topic from the left panel"
+                                 live:RuntimeLocalization.Uid="SingleFileTab_DialogueHeaderText"
                                  AutomationProperties.HeadingLevel="Level2"
                                  Style="{StaticResource SubtitleTextBlockStyle}"
                                  TextWrapping="Wrap" MaxLines="2"
@@ -957,7 +956,7 @@
         </controls:TabViewItem>
 
         <!--  Tab 4: World Map  -->
-        <controls:TabViewItem x:Name="WorldMapTab" Header="World"
+        <controls:TabViewItem x:Name="WorldMapTab" live:RuntimeLocalization.Uid="SingleFileTab_WorldMapTab"
                               IsClosable="False">
           <Grid Padding="0,8,0,0">
             <!--  World map content  -->
@@ -973,14 +972,14 @@
 
               <!--  View mode toggle (2D vs 3D)  -->
               <StackPanel Grid.Row="0" Orientation="Horizontal" Spacing="8" Margin="0,0,0,8">
-                <TextBlock Text="View:" VerticalAlignment="Center"
+                <TextBlock live:RuntimeLocalization.Uid="SingleFileTab_View" VerticalAlignment="Center"
                            Foreground="{ThemeResource TextFillColorSecondaryBrush}" />
                 <ComboBox x:Name="WorldViewModeComboBox" MinWidth="120" IsEnabled="False"
-                          AutomationProperties.Name="World view mode"
+                          live:RuntimeLocalization.Uid="SingleFileTab_WorldViewModeComboBox"
                           SelectedIndex="0"
                           SelectionChanged="WorldViewMode_SelectionChanged">
-                  <ComboBoxItem Content="2D Map" />
-                  <ComboBoxItem Content="3D View" />
+                  <ComboBoxItem live:RuntimeLocalization.Uid="SingleFileTab_2DMap" />
+                  <ComboBoxItem live:RuntimeLocalization.Uid="SingleFileTab_3DView" />
                 </ComboBox>
               </StackPanel>
 
@@ -999,7 +998,7 @@
                 <StackPanel x:Name="WorldMapPlaceholder"
                             HorizontalAlignment="Center" VerticalAlignment="Center"
                             Spacing="12">
-                  <TextBlock x:Name="WorldMapStatusText" Text="Open a plugin or memory dump to view world data."
+                  <TextBlock x:Name="WorldMapStatusText" live:RuntimeLocalization.Uid="SingleFileTab_WorldMapStatusText"
                              Style="{StaticResource EmptyTabPlaceholderStyle}" />
                   <ProgressBar x:Name="WorldMapProgressBar"
                                Width="300" Visibility="Collapsed"
@@ -1051,8 +1050,7 @@
                       <Button x:Name="CollapseWorldPanelButton" Grid.Column="1"
                               Margin="4,2,0,0"
                               Style="{StaticResource PanelCollapseButtonStyle}"
-                              ToolTipService.ToolTip="Collapse the world settings panel"
-                              AutomationProperties.Name="Collapse world settings panel">
+                              live:RuntimeLocalization.Uid="SingleFileTab_CollapseWorldPanelButton">
                         <FontIcon Glyph="&#xE76C;" FontSize="12" />
                       </Button>
                     </Grid>
@@ -1078,10 +1076,10 @@
                         <Grid.ColumnDefinitions><ColumnDefinition Width="Auto"/><ColumnDefinition Width="*"/></Grid.ColumnDefinitions>
                         <Button x:Name="InspectionBackButton" Visibility="Collapsed" Click="InspectionBack_Click"
                                 Width="28" Height="28" Padding="0" VerticalAlignment="Top"
-                                AutomationProperties.Name="Inspect parent" ToolTipService.ToolTip="Inspect parent">
+                                live:RuntimeLocalization.Uid="SingleFileTab_InspectionBackButton">
                           <FontIcon Glyph="&#xE72B;" FontSize="13"/>
                         </Button>
-                        <TextBlock x:Name="WorldObjectTitle" Grid.Column="1" Text="Click an object to inspect"
+                        <TextBlock x:Name="WorldObjectTitle" Grid.Column="1" live:RuntimeLocalization.Uid="SingleFileTab_WorldObjectTitle"
                                    AutomationProperties.HeadingLevel="Level2" Style="{StaticResource SubtitleTextBlockStyle}"
                                    TextWrapping="Wrap" VerticalAlignment="Center"/>
                       </Grid>
@@ -1089,15 +1087,13 @@
                       <StackPanel Grid.Row="1" Spacing="8" Margin="0,0,0,8">
                         <StackPanel Orientation="Horizontal" Spacing="8">
                           <Button x:Name="ViewCellInDetailButton"
-                                  Content="View Cell"
+                                  live:RuntimeLocalization.Uid="SingleFileTab_ViewCellInDetailButton"
                                   Click="ViewCellInDetail_Click"
-                                  Visibility="Collapsed"
-                                  ToolTipService.ToolTip="View this cell on the map in detail mode" />
+                                  Visibility="Collapsed" />
                           <Button x:Name="ViewBaseInBrowserButton"
-                                  Content="View in Records"
+                                  live:RuntimeLocalization.Uid="SingleFileTab_ViewBaseInBrowserButton"
                                   Click="ViewBaseInBrowser_Click"
-                                  Visibility="Collapsed"
-                                  ToolTipService.ToolTip="View the base record in Records" />
+                                  Visibility="Collapsed" />
                         </StackPanel>
 
                         <!--  A per-placed-reference preview, deliberately separate from Visibility's
@@ -1109,17 +1105,16 @@
                               <ColumnDefinition Width="Auto" />
                               <ColumnDefinition Width="*" />
                             </Grid.ColumnDefinitions>
-                            <TextBlock Grid.Column="0" Text="3D visibility preview"
+                            <TextBlock Grid.Column="0" live:RuntimeLocalization.Uid="SingleFileTab_3DVisibilityPreview"
                                        VerticalAlignment="Center" />
                             <ComboBox x:Name="ReferenceStateComboBox" Grid.Column="1"
                                       MinWidth="140" HorizontalAlignment="Stretch"
                                       SelectedIndex="0"
                                       SelectionChanged="ReferenceStateComboBox_SelectionChanged"
-                                      AutomationProperties.Name="Selected reference 3D visibility preview state"
-                                      AutomationProperties.HelpText="Choose Authored, Shown, or Hidden for only this placed reference; global and category filters still apply">
-                              <ComboBoxItem Content="Authored" />
-                              <ComboBoxItem Content="Shown" />
-                              <ComboBoxItem Content="Hidden" />
+                                      live:RuntimeLocalization.Uid="SingleFileTab_ReferenceStateComboBox">
+                              <ComboBoxItem live:RuntimeLocalization.Uid="SingleFileTab_Authored" />
+                              <ComboBoxItem live:RuntimeLocalization.Uid="SingleFileTab_Shown" />
+                              <ComboBoxItem live:RuntimeLocalization.Uid="SingleFileTab_Hidden" />
                             </ComboBox>
                           </Grid>
                           <TextBlock x:Name="ReferenceStateHint" FontSize="11"
@@ -1149,21 +1144,21 @@
         </controls:TabViewItem>
 
         <!--  Tab 5: NPC / Creature Browser  -->
-        <controls:TabViewItem x:Name="NpcBrowserTab" Header="Actors" IsClosable="False">
+        <controls:TabViewItem x:Name="NpcBrowserTab" live:RuntimeLocalization.Uid="SingleFileTab_NpcBrowserTab" IsClosable="False">
           <Grid Padding="0,8,0,0">
             <!--  Placeholder (shown before NPC data is loaded)  -->
             <StackPanel x:Name="NpcBrowserPlaceholder"
                         HorizontalAlignment="Center" VerticalAlignment="Center"
                         Spacing="12" MaxWidth="600">
               <TextBlock x:Name="NpcBrowserStatusText"
-                         Text="Open a plugin or memory dump to browse NPCs."
+                         live:RuntimeLocalization.Uid="SingleFileTab_NpcBrowserStatusText"
                          TextWrapping="Wrap"
                          Style="{StaticResource EmptyTabPlaceholderStyle}" />
               <ProgressBar x:Name="NpcBrowserProgressBar"
                            Width="300" Visibility="Collapsed"
                            IsIndeterminate="True" />
               <StackPanel x:Name="NpcBsaPathPanel" Visibility="Collapsed" Spacing="8">
-                <TextBlock Text="Game Data directory (folder containing game archives):"
+                <TextBlock live:RuntimeLocalization.Uid="SingleFileTab_GameDataDirectoryFolderContaining"
                            FontSize="12"
                            Foreground="{ThemeResource TextFillColorSecondaryBrush}" />
                 <Grid>
@@ -1172,14 +1167,13 @@
                     <ColumnDefinition Width="Auto" />
                   </Grid.ColumnDefinitions>
                   <TextBox x:Name="NpcBsaPathTextBox" Grid.Column="0"
-                           PlaceholderText="e.g. Sample\Builds\...\Data"
-                           AutomationProperties.Name="Game data directory containing BSA files"
+                           live:RuntimeLocalization.Uid="SingleFileTab_NpcBsaPathTextBox"
                            KeyDown="NpcBsaPathTextBox_KeyDown" />
-                  <Button Grid.Column="1" Content="Browse..."
+                  <Button Grid.Column="1" live:RuntimeLocalization.Uid="SingleFileTab_Browse"
                           Click="NpcBrowserConfigureBsa_Click"
                           Margin="8,0,0,0" VerticalAlignment="Stretch" />
                 </Grid>
-                <Button x:Name="NpcBsaLoadButton" Content="Load NPCs"
+                <Button x:Name="NpcBsaLoadButton" live:RuntimeLocalization.Uid="SingleFileTab_NpcBsaLoadButton"
                         Click="NpcBsaLoadButton_Click"
                         HorizontalAlignment="Center" />
               </StackPanel>
@@ -1219,11 +1213,11 @@
                                     IsAddTabButtonVisible="False" TabWidthMode="Equal"
                                     CanDragTabs="False" CanReorderTabs="False"
                                     SelectionChanged="NpcActorKindTabView_SelectionChanged"
-                                    AutomationProperties.Name="Actor type">
+                                    live:RuntimeLocalization.Uid="SingleFileTab_NpcActorKindTabView">
                     <controls:TabViewItem x:Name="NpcNpcListTab"
-                                          Header="NPCs" IsClosable="False" IsSelected="True" />
+                                          live:RuntimeLocalization.Uid="SingleFileTab_NpcNpcListTab" IsClosable="False" IsSelected="True" />
                     <controls:TabViewItem x:Name="NpcCreatureListTab"
-                                          Header="Creatures" IsClosable="False" />
+                                          live:RuntimeLocalization.Uid="SingleFileTab_NpcCreatureListTab" IsClosable="False" />
                   </controls:TabView>
 
                 <Border Grid.Row="1" Style="{StaticResource MultitoolCardBorderStyle}" Padding="8">
@@ -1242,8 +1236,7 @@
                     </Grid.ColumnDefinitions>
 
                     <TextBox x:Name="NpcSearchBox" Grid.Column="0"
-                             PlaceholderText="Search NPCs..."
-                             AutomationProperties.Name="Search actors"
+                             live:RuntimeLocalization.Uid="SingleFileTab_NpcSearchBox"
                              TextChanged="NpcSearchBox_TextChanged" />
                     <!--  Thumbnail view (plan slice A3): the same filtered rows as head tiles drawn on the CPU, in
                           place of the list. Enabled once the actor meshes are loaded; ActorThumbnailGalleryController
@@ -1261,25 +1254,24 @@
                             Margin="4,0,0,0"
                             VerticalAlignment="Center"
                             Style="{StaticResource PanelCollapseButtonStyle}"
-                            ToolTipService.ToolTip="Collapse the actor list panel"
-                            AutomationProperties.Name="Collapse actor list panel">
+                            live:RuntimeLocalization.Uid="SingleFileTab_CollapseNpcListPanelButton">
                       <FontIcon Glyph="&#xE76B;" FontSize="12" />
                     </Button>
                   </Grid>
                   <StackPanel Grid.Row="1" Orientation="Horizontal" Spacing="8" Margin="0,0,0,4">
                     <CheckBox x:Name="NpcNamedOnlyCheckBox"
-                              Content="Named only" IsChecked="True"
+                              live:RuntimeLocalization.Uid="SingleFileTab_NpcNamedOnlyCheckBox" IsChecked="True"
                               Checked="NpcListOptionCheckBox_Changed"
                               Unchecked="NpcListOptionCheckBox_Changed"
                               MinWidth="0" />
                     <CheckBox x:Name="NpcShowEditorIdCheckBox"
-                              Content="Show Editor ID" IsChecked="False"
+                              live:RuntimeLocalization.Uid="SingleFileTab_NpcShowEditorIdCheckBox" IsChecked="False"
                               Checked="NpcListOptionCheckBox_Changed"
                               Unchecked="NpcListOptionCheckBox_Changed"
                               MinWidth="0" />
                   </StackPanel>
                   <ListView x:Name="NpcListView" Grid.Row="2"
-                            AutomationProperties.Name="Actor list"
+                            live:RuntimeLocalization.Uid="SingleFileTab_NpcListView"
                             SelectionChanged="NpcListView_SelectionChanged">
                     <ListView.ItemTemplate>
                       <DataTemplate>
@@ -1309,10 +1301,10 @@
                                              AutomationProperties.AutomationId="Actors.Thumbnails" />
                   <StackPanel Grid.Row="3" Spacing="4" Margin="0,4,0,0">
                     <StackPanel Orientation="Horizontal" Spacing="4">
-                      <Button x:Name="NpcSelectAllButton" Content="Select All"
+                      <Button x:Name="NpcSelectAllButton" live:RuntimeLocalization.Uid="SingleFileTab_NpcSelectAllButton"
                               Click="NpcSelectAll_Click" FontSize="11" Padding="6,2"
                               MinWidth="0" />
-                      <Button x:Name="NpcDeselectAllButton" Content="Deselect All"
+                      <Button x:Name="NpcDeselectAllButton" live:RuntimeLocalization.Uid="SingleFileTab_NpcDeselectAllButton"
                               Click="NpcDeselectAll_Click" FontSize="11" Padding="6,2"
                               MinWidth="0" />
                     </StackPanel>
@@ -1330,8 +1322,7 @@
                       Visibility="Collapsed">
                 <Button x:Name="ExpandNpcListPanelButton"
                         Style="{StaticResource PanelExpandButtonStyle}"
-                        ToolTipService.ToolTip="Expand the actor list panel"
-                        AutomationProperties.Name="Expand actor list panel">
+                        live:RuntimeLocalization.Uid="SingleFileTab_ExpandNpcListPanelButton">
                   <FontIcon Glyph="&#xE76C;" FontSize="12" />
                 </Button>
               </Border>
@@ -1376,8 +1367,7 @@
                   <Button x:Name="CollapseNpcSidePanelButton" Grid.Row="0"
                           HorizontalAlignment="Right"
                           Style="{StaticResource PanelCollapseButtonStyle}"
-                          ToolTipService.ToolTip="Collapse the actor controls panel"
-                          AutomationProperties.Name="Collapse actor controls panel">
+                          live:RuntimeLocalization.Uid="SingleFileTab_CollapseNpcSidePanelButton">
                     <FontIcon Glyph="&#xE76C;" FontSize="12" />
                   </Button>
 
@@ -1421,81 +1411,81 @@
                     <StackPanel Spacing="12">
 
                       <!--  Display mode  -->
-                      <TextBlock Text="Display" FontWeight="SemiBold" FontSize="13"
+                      <TextBlock live:RuntimeLocalization.Uid="SingleFileTab_Display" FontWeight="SemiBold" FontSize="13"
                                  Foreground="{ThemeResource TextFillColorSecondaryBrush}" />
-                      <CheckBox x:Name="NpcFullBodyCheckBox" Content="Full Body"
+                      <CheckBox x:Name="NpcFullBodyCheckBox" live:RuntimeLocalization.Uid="SingleFileTab_NpcFullBodyCheckBox"
                                 IsChecked="True" MinWidth="0"
                                 Checked="NpcRenderOption_Changed"
                                 Unchecked="NpcRenderOption_Changed" />
-                      <CheckBox x:Name="NpcArmorCheckBox" Content="Armor"
+                      <CheckBox x:Name="NpcArmorCheckBox" live:RuntimeLocalization.Uid="SingleFileTab_NpcArmorCheckBox"
                                 IsChecked="True" MinWidth="0"
                                 Checked="NpcRenderOption_Changed"
                                 Unchecked="NpcRenderOption_Changed" />
-                      <CheckBox x:Name="NpcWeaponCheckBox" Content="Weapon"
+                      <CheckBox x:Name="NpcWeaponCheckBox" live:RuntimeLocalization.Uid="SingleFileTab_NpcWeaponCheckBox"
                                 IsChecked="True" MinWidth="0"
                                 Checked="NpcRenderOption_Changed"
                                 Unchecked="NpcRenderOption_Changed" />
-                      <CheckBox x:Name="NpcIdlePoseCheckBox" Content="Idle Pose"
+                      <CheckBox x:Name="NpcIdlePoseCheckBox" live:RuntimeLocalization.Uid="SingleFileTab_NpcIdlePoseCheckBox"
                                 IsChecked="True" MinWidth="0"
                                 Checked="NpcRenderOption_Changed"
                                 Unchecked="NpcRenderOption_Changed" />
 
 
                       <!--  Export  -->
-                      <TextBlock Text="Export" FontWeight="SemiBold" FontSize="13"
+                      <TextBlock live:RuntimeLocalization.Uid="SingleFileTab_Export" FontWeight="SemiBold" FontSize="13"
                                  Foreground="{ThemeResource TextFillColorSecondaryBrush}"
                                  Margin="0,8,0,0" />
-                      <Button x:Name="NpcExportGlbButton" Content="Export as GLB..."
+                      <Button x:Name="NpcExportGlbButton" live:RuntimeLocalization.Uid="SingleFileTab_NpcExportGlbButton"
                               Click="NpcExportGlb_Click" IsEnabled="False" />
 
                       <!--  Render PNG  -->
-                      <TextBlock Text="Render PNG" FontWeight="SemiBold" FontSize="13"
+                      <TextBlock live:RuntimeLocalization.Uid="SingleFileTab_RenderPNG" FontWeight="SemiBold" FontSize="13"
                                  Foreground="{ThemeResource TextFillColorSecondaryBrush}"
                                  Margin="0,8,0,0" />
                       <Button x:Name="NpcCaptureNativePngButton"
-                              Content="Capture current native viewport..."
+                              live:RuntimeLocalization.Uid="SingleFileTab_NpcCaptureNativePngButton"
                               Click="NpcCaptureNativePng_Click" IsEnabled="False" />
-                      <TextBlock Text="Software sprite views" FontSize="11" FontStyle="Italic"
+                      <TextBlock live:RuntimeLocalization.Uid="SingleFileTab_SoftwareSpriteViews" FontSize="11" FontStyle="Italic"
                                  Foreground="{ThemeResource TextFillColorSecondaryBrush}" />
                       <ComboBox x:Name="NpcPerspectiveComboBox" MinWidth="200"
-                                AutomationProperties.Name="NPC render perspective">
-                        <ComboBoxItem Content="Front (single view)" IsSelected="True" Tag="front" />
-                        <ComboBoxItem Content="Isometric (4 views)" Tag="iso" />
-                        <ComboBoxItem Content="Side (4 views)" Tag="side" />
-                        <ComboBoxItem Content="Trimetric (4 views)" Tag="trimetric" />
+                                live:RuntimeLocalization.Uid="SingleFileTab_NpcPerspectiveComboBox">
+                        <ComboBoxItem live:RuntimeLocalization.Uid="SingleFileTab_FrontSingleView" IsSelected="True" Tag="front" />
+                        <ComboBoxItem live:RuntimeLocalization.Uid="SingleFileTab_Isometric4Views" Tag="iso" />
+                        <ComboBoxItem live:RuntimeLocalization.Uid="SingleFileTab_Side4Views" Tag="side" />
+                        <ComboBoxItem live:RuntimeLocalization.Uid="SingleFileTab_Trimetric4Views" Tag="trimetric" />
                       </ComboBox>
                       <StackPanel Orientation="Horizontal" Spacing="8">
-                        <TextBlock Text="Elevation:" VerticalAlignment="Center" FontSize="12" />
+                        <TextBlock live:RuntimeLocalization.Uid="SingleFileTab_Elevation" VerticalAlignment="Center" FontSize="12" />
                         <Slider x:Name="NpcElevationSlider" Minimum="-90" Maximum="90"
                                 Value="0" Width="120"
-                                AutomationProperties.Name="NPC render elevation angle"
+                                live:RuntimeLocalization.Uid="SingleFileTab_NpcElevationSlider"
                                 ValueChanged="NpcElevationSlider_ValueChanged" />
                         <TextBlock x:Name="NpcElevationLabel" Text="0" VerticalAlignment="Center"
                                    FontSize="12" />
                       </StackPanel>
                       <StackPanel Orientation="Horizontal" Spacing="8">
-                        <TextBlock Text="Resolution (px):" VerticalAlignment="Center" FontSize="12" />
+                        <TextBlock live:RuntimeLocalization.Uid="SingleFileTab_ResolutionPx" VerticalAlignment="Center" FontSize="12" />
                         <NumberBox x:Name="NpcSizeNumberBox"
                                    Value="512" Minimum="64" Maximum="4096"
                                    SmallChange="128" LargeChange="256"
-                                   AutomationProperties.Name="NPC render resolution in pixels"
+                                   live:RuntimeLocalization.Uid="SingleFileTab_NpcSizeNumberBox"
                                    SpinButtonPlacementMode="Inline"
                                    MinWidth="140" />
                       </StackPanel>
-                      <Button x:Name="NpcRenderPngButton" Content="Export as PNG..."
+                      <Button x:Name="NpcRenderPngButton" live:RuntimeLocalization.Uid="SingleFileTab_NpcRenderPngButton"
                               Click="NpcRenderPng_Click" IsEnabled="False" />
 
                       <!--  Batch operations  -->
-                      <TextBlock Text="Batch" FontWeight="SemiBold" FontSize="13"
+                      <TextBlock live:RuntimeLocalization.Uid="SingleFileTab_Batch" FontWeight="SemiBold" FontSize="13"
                                  Foreground="{ThemeResource TextFillColorSecondaryBrush}"
                                  Margin="0,16,0,0" />
                       <TextBlock x:Name="NpcBatchHelpText"
-                                 Text="Uses display and render settings above"
+                                 live:RuntimeLocalization.Uid="SingleFileTab_NpcBatchHelpText"
                                  FontSize="11" FontStyle="Italic"
                                  Foreground="{ThemeResource TextFillColorSecondaryBrush}" />
-                      <Button x:Name="NpcBatchExportGlbButton" Content="Export selected as GLB..."
+                      <Button x:Name="NpcBatchExportGlbButton" live:RuntimeLocalization.Uid="SingleFileTab_NpcBatchExportGlbButton"
                               Click="NpcBatchExportGlb_Click" IsEnabled="False" />
-                      <Button x:Name="NpcBatchRenderPngButton" Content="Export selected as PNG..."
+                      <Button x:Name="NpcBatchRenderPngButton" live:RuntimeLocalization.Uid="SingleFileTab_NpcBatchRenderPngButton"
                               Click="NpcBatchRenderPng_Click" IsEnabled="False" />
                       <ProgressBar x:Name="NpcBatchProgressBar" Visibility="Collapsed"
                                    Minimum="0" Maximum="100" />
@@ -1531,8 +1521,7 @@
                                    Minimum="1" Maximum="65535"
                                    SmallChange="1" SpinButtonPlacementMode="Compact"
                                    Width="88"
-                                   ValueChanged="NpcPreviewPlayerLevelNumberBox_ValueChanged"
-                                   AutomationProperties.Name="NPC preview level" />
+                                   ValueChanged="NpcPreviewPlayerLevelNumberBox_ValueChanged" />
                           </StackPanel>
                           <NumberBox x:Name="ActorInventorySeedNumberBox" live:RuntimeLocalization.Uid="ActorInventory_Seed"
                                      Value="1" Minimum="0" Maximum="4294967295" SmallChange="1"
@@ -1594,8 +1583,7 @@
                       Visibility="Collapsed">
                 <Button x:Name="ExpandNpcSidePanelButton"
                         Style="{StaticResource PanelExpandButtonStyle}"
-                        ToolTipService.ToolTip="Expand the actor controls panel"
-                        AutomationProperties.Name="Expand actor controls panel">
+                        live:RuntimeLocalization.Uid="SingleFileTab_ExpandNpcSidePanelButton">
                   <FontIcon Glyph="&#xE76B;" FontSize="12" />
                 </Button>
               </Border>
@@ -1617,7 +1605,7 @@
                               IsClosable="False">
           <Grid>
             <TextBlock x:Name="ReportsPlaceholder"
-                       Text="Open a plugin, save, or memory dump to view reports."
+                       live:RuntimeLocalization.Uid="SingleFileTab_ReportsPlaceholder"
                        Style="{StaticResource EmptyTabPlaceholderStyle}" />
             <Grid x:Name="ReportsContent" Padding="16" Visibility="Collapsed">
               <Grid.RowDefinitions>
@@ -1663,7 +1651,7 @@
 
                 <ListView x:Name="ReportListView"
                           Grid.Column="0"
-                          AutomationProperties.Name="Generated reports"
+                          live:RuntimeLocalization.Uid="SingleFileTab_ReportListView"
                           SelectionChanged="ReportListView_SelectionChanged"
                           SelectionMode="Single">
                   <ListView.ItemTemplate>
@@ -1695,8 +1683,7 @@
                            IsReadOnly="True"
                            AcceptsReturn="True"
                            TextWrapping="NoWrap"
-                           AutomationProperties.Name="Report preview"
-                           AutomationProperties.HelpText="Read-only preview of the selected report; use a screen reader to scan line-by-line"
+                           live:RuntimeLocalization.Uid="SingleFileTab_ReportPreviewTextBox"
                            ScrollViewer.VerticalScrollBarVisibility="Disabled"
                            ScrollViewer.HorizontalScrollBarVisibility="Auto"
                            SizeChanged="ReportPreviewTextBox_SizeChanged"
@@ -1720,7 +1707,7 @@
                               IsClosable="False">
           <Grid>
             <TextBlock x:Name="SummaryPlaceholder"
-                       Text="Open a plugin or memory dump to see a summary."
+                       live:RuntimeLocalization.Uid="SingleFileTab_SummaryPlaceholder"
                        Style="{StaticResource EmptyTabPlaceholderStyle}" />
             <Grid x:Name="SummaryContent" Padding="16" Visibility="Collapsed">
               <Grid.RowDefinitions>
@@ -1741,13 +1728,13 @@
                   <!--  Column 1: File identity  -->
                   <StackPanel Grid.Column="0" Spacing="4">
                     <StackPanel Orientation="Horizontal" Spacing="8">
-                      <TextBlock Text="File" FontWeight="SemiBold" />
+                      <TextBlock live:RuntimeLocalization.Uid="SingleFileTab_File" FontWeight="SemiBold" />
                       <TextBlock x:Name="InfoFileName"
                                  TextTrimming="CharacterEllipsis"
                                  MaxWidth="300" />
                     </StackPanel>
                     <StackPanel Orientation="Horizontal" Spacing="8">
-                      <TextBlock Text="Size" FontWeight="SemiBold" />
+                      <TextBlock live:RuntimeLocalization.Uid="SingleFileTab_Size" FontWeight="SemiBold" />
                       <TextBlock x:Name="InfoFileSize" />
                     </StackPanel>
                   </StackPanel>
@@ -1755,11 +1742,11 @@
                   <!--  Column 2: Format details  -->
                   <StackPanel Grid.Column="1" Spacing="4">
                     <StackPanel Orientation="Horizontal" Spacing="8">
-                      <TextBlock Text="Format" FontWeight="SemiBold" />
+                      <TextBlock live:RuntimeLocalization.Uid="SingleFileTab_Format" FontWeight="SemiBold" />
                       <TextBlock x:Name="InfoFormat" />
                     </StackPanel>
                     <StackPanel Orientation="Horizontal" Spacing="8">
-                      <TextBlock Text="Endianness" FontWeight="SemiBold" />
+                      <TextBlock live:RuntimeLocalization.Uid="SingleFileTab_Endianness" FontWeight="SemiBold" />
                       <TextBlock x:Name="InfoEndianness" />
                     </StackPanel>
                   </StackPanel>
@@ -1768,11 +1755,11 @@
                   <StackPanel x:Name="InfoBuildPanel" Grid.Column="2" Spacing="4"
                               Visibility="Collapsed">
                     <StackPanel Orientation="Horizontal" Spacing="8">
-                      <TextBlock Text="Module" FontWeight="SemiBold" />
+                      <TextBlock live:RuntimeLocalization.Uid="SingleFileTab_Module" FontWeight="SemiBold" />
                       <TextBlock x:Name="InfoModuleName" />
                     </StackPanel>
                     <StackPanel Orientation="Horizontal" Spacing="8">
-                      <TextBlock Text="Compiled" FontWeight="SemiBold" />
+                      <TextBlock live:RuntimeLocalization.Uid="SingleFileTab_Compiled" FontWeight="SemiBold" />
                       <TextBlock x:Name="InfoCompileDate" />
                     </StackPanel>
                   </StackPanel>
@@ -1841,7 +1828,7 @@
                   </Grid.ColumnDefinitions>
                   <Button Grid.Column="0"
                           Style="{StaticResource SortableColumnHeaderButtonStyle}"
-                          AutomationProperties.Name="Sort by index"
+                          live:RuntimeLocalization.Uid="SingleFileTab_SortByIndex"
                           Click="CoverageSortByIndex_Click">
                     <StackPanel Orientation="Horizontal" Spacing="4">
                       <TextBlock FontSize="11" FontWeight="SemiBold" Text="#" />
@@ -1851,7 +1838,7 @@
                   </Button>
                   <Button Grid.Column="1"
                           Style="{StaticResource SortableColumnHeaderButtonStyle}"
-                          AutomationProperties.Name="Sort by file offset"
+                          live:RuntimeLocalization.Uid="SingleFileTab_SortByFileOffset"
                           Click="CoverageSortByOffset_Click">
                     <StackPanel Orientation="Horizontal" Spacing="4">
                       <TextBlock live:RuntimeLocalization.Uid="Col_FileOffset" FontSize="11" FontWeight="SemiBold" />
@@ -1861,7 +1848,7 @@
                   </Button>
                   <Button Grid.Column="2"
                           Style="{StaticResource SortableColumnHeaderButtonStyle}"
-                          AutomationProperties.Name="Sort by size"
+                          live:RuntimeLocalization.Uid="SingleFileTab_SortBySize_2"
                           Click="CoverageSortBySize_Click">
                     <StackPanel Orientation="Horizontal" Spacing="4">
                       <TextBlock live:RuntimeLocalization.Uid="Col_Size" FontSize="11" FontWeight="SemiBold" />
@@ -1871,7 +1858,7 @@
                   </Button>
                   <Button Grid.Column="3"
                           Style="{StaticResource SortableColumnHeaderButtonStyle}"
-                          AutomationProperties.Name="Sort by classification"
+                          live:RuntimeLocalization.Uid="SingleFileTab_SortByClassification"
                           Click="CoverageSortByClassification_Click">
                     <StackPanel Orientation="Horizontal" Spacing="4">
                       <TextBlock live:RuntimeLocalization.Uid="Col_Classification" FontSize="11" FontWeight="SemiBold" />
@@ -1879,15 +1866,15 @@
                                 Style="{StaticResource SortIconStyle}" />
                     </StackPanel>
                   </Button>
-                  <TextBlock Grid.Column="4" VerticalAlignment="Center" FontSize="11" FontWeight="SemiBold" Text="Recoverable" />
-                  <TextBlock Grid.Column="5" VerticalAlignment="Center" FontSize="11" FontWeight="SemiBold" Text="Evidence" />
+                  <TextBlock Grid.Column="4" VerticalAlignment="Center" FontSize="11" FontWeight="SemiBold" live:RuntimeLocalization.Uid="SingleFileTab_Recoverable" />
+                  <TextBlock Grid.Column="5" VerticalAlignment="Center" FontSize="11" FontWeight="SemiBold" live:RuntimeLocalization.Uid="SingleFileTab_Evidence" />
                   <TextBlock live:RuntimeLocalization.Uid="Col_Context" Grid.Column="6" VerticalAlignment="Center" FontSize="11" FontWeight="SemiBold" />
                 </Grid>
 
                 <!--  Gap list  -->
                 <ListView x:Name="CoverageGapListView"
                           Grid.Row="1"
-                          AutomationProperties.Name="Coverage gaps (unknown regions)"
+                          live:RuntimeLocalization.Uid="SingleFileTab_CoverageGapListView"
                           SelectionChanged="CoverageGapListView_SelectionChanged"
                           SelectionMode="Single" Padding="0" ScrollViewer.HorizontalScrollBarVisibility="Disabled">
                   <ListView.ItemContainerStyle>

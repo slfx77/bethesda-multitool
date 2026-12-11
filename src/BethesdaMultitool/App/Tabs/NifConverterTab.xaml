@@ -22,7 +22,7 @@
         <StackPanel Spacing="16">
           <TextBlock live:RuntimeLocalization.Uid="Workflow_Options" Style="{StaticResource SubtitleTextBlockStyle}" />
           <StackPanel Spacing="4">
-            <TextBlock Text="Output" FontWeight="SemiBold" FontSize="13"
+            <TextBlock live:RuntimeLocalization.Uid="NifConverterTab_Output" FontWeight="SemiBold" FontSize="13"
                        Foreground="{ThemeResource TextFillColorSecondaryBrush}" />
             <CheckBox
               x:Name="PreserveStructureCheckBox"
@@ -122,7 +122,7 @@
                 <Button
                   Grid.Column="1"
                   Style="{StaticResource SortableColumnHeaderButtonStyle}"
-                  AutomationProperties.Name="Sort by file path"
+                  live:RuntimeLocalization.Uid="NifConverterTab_SortByFilePath"
                   Click="SortByFilePath_Click">
                   <StackPanel Orientation="Horizontal" Spacing="4">
                     <TextBlock live:RuntimeLocalization.Uid="Col_FilePath" FontWeight="SemiBold" />
@@ -133,7 +133,7 @@
                 <Button
                   Grid.Column="2"
                   Style="{StaticResource SortableColumnHeaderButtonStyle}"
-                  AutomationProperties.Name="Sort by size"
+                  live:RuntimeLocalization.Uid="NifConverterTab_SortBySize"
                   Click="SortBySize_Click">
                   <StackPanel Orientation="Horizontal" Spacing="4">
                     <TextBlock live:RuntimeLocalization.Uid="Col_Size" FontWeight="SemiBold" />
@@ -144,7 +144,7 @@
                 <Button
                   Grid.Column="3"
                   Style="{StaticResource SortableColumnHeaderButtonStyle}"
-                  AutomationProperties.Name="Sort by format"
+                  live:RuntimeLocalization.Uid="NifConverterTab_SortByFormat"
                   Click="SortByFormat_Click">
                   <StackPanel Orientation="Horizontal" Spacing="4">
                     <TextBlock live:RuntimeLocalization.Uid="Col_Format" FontWeight="SemiBold" />
@@ -155,7 +155,7 @@
                 <Button
                   Grid.Column="4"
                   Style="{StaticResource SortableColumnHeaderButtonStyle}"
-                  AutomationProperties.Name="Sort by status"
+                  live:RuntimeLocalization.Uid="NifConverterTab_SortByStatus"
                   Click="SortByStatus_Click">
                   <StackPanel Orientation="Horizontal" Spacing="4">
                     <TextBlock live:RuntimeLocalization.Uid="Col_Status" FontWeight="SemiBold" />
@@ -169,7 +169,7 @@
               <ListView
                 x:Name="NifFilesListView"
                 Grid.Row="1"
-                AutomationProperties.Name="Files to convert"
+                live:RuntimeLocalization.Uid="NifConverterTab_NifFilesListView"
                 Style="{StaticResource FileListViewStyle}">
                 <ListView.ItemTemplate>
                   <DataTemplate x:DataType="local:NifFileEntry">
@@ -232,8 +232,7 @@
                      Style="{StaticResource IoTextBoxStyle}"
                      AutomationProperties.LabeledBy="{Binding ElementName=NifInputDirectoryLabel}"
                      TextChanged="InputDirectoryTextBox_TextChanged" />
-            <Button live:RuntimeLocalization.Uid="Button_Browse" Grid.Row="0" Grid.Column="2"
-                    AutomationProperties.Name="Browse for input directory"
+            <Button live:RuntimeLocalization.Uid="NifConverterTab_BrowseForInputDirectory" Grid.Row="0" Grid.Column="2"
                     Click="BrowseInputButton_Click" />
             <Button x:Name="NifConvertButton" live:RuntimeLocalization.Uid="Button_Convert"
                     Grid.Row="0" Grid.Column="3"
@@ -249,8 +248,7 @@
                      Style="{StaticResource IoTextBoxStyle}"
                      AutomationProperties.LabeledBy="{Binding ElementName=NifOutputDirectoryLabel}"
                      TextChanged="OutputDirectoryTextBox_TextChanged" />
-            <Button live:RuntimeLocalization.Uid="Button_Browse" Grid.Row="1" Grid.Column="2"
-                    AutomationProperties.Name="Browse for output directory"
+            <Button live:RuntimeLocalization.Uid="NifConverterTab_BrowseForOutputDirectory" Grid.Row="1" Grid.Column="2"
                     Click="BrowseOutputButton_Click" />
             <Button x:Name="NifCancelButton" live:RuntimeLocalization.Uid="Button_Cancel"
                     Grid.Row="1" Grid.Column="3"
@@ -292,29 +290,26 @@
               </Grid.ColumnDefinitions>
               <TextBox
                 x:Name="NifViewerPathTextBox"
-                PlaceholderText="Directory or archive path..."
+                live:RuntimeLocalization.Uid="NifConverterTab_NifViewerPathTextBox"
                 Grid.Column="0"
-                AutomationProperties.Name="NIF source path"
-                AutomationProperties.HelpText="Path to a folder containing NIF files, or an archive"
                 FontSize="12" />
               <DropDownButton
                 x:Name="NifViewerSourceBrowseButton"
                 Grid.Column="1"
                 HorizontalAlignment="Stretch"
-                AutomationProperties.Name="Open folder or archive"
-                ToolTipService.ToolTip="Browse for a directory, BSA, or BA2 file">
+                live:RuntimeLocalization.Uid="NifConverterTab_NifViewerSourceBrowseButton">
                 <DropDownButton.KeyboardAccelerators>
                   <KeyboardAccelerator Key="O" Modifiers="Control" />
                 </DropDownButton.KeyboardAccelerators>
                 <FontIcon Glyph="&#xE838;" FontSize="14" />
                 <DropDownButton.Flyout>
                   <MenuFlyout Placement="BottomEdgeAlignedRight">
-                    <MenuFlyoutItem Text="Open Folder..." Click="NifViewerBrowseFolder_Click">
+                    <MenuFlyoutItem live:RuntimeLocalization.Uid="NifConverterTab_OpenFolder" Click="NifViewerBrowseFolder_Click">
                       <MenuFlyoutItem.Icon>
                         <FontIcon Glyph="&#xE8B7;" />
                       </MenuFlyoutItem.Icon>
                     </MenuFlyoutItem>
-                    <MenuFlyoutItem Text="Open Archive..." Click="NifViewerBrowseArchive_Click">
+                    <MenuFlyoutItem live:RuntimeLocalization.Uid="NifConverterTab_OpenArchive" Click="NifViewerBrowseArchive_Click">
                       <MenuFlyoutItem.Icon>
                         <FontIcon Glyph="&#xE8E5;" />
                       </MenuFlyoutItem.Icon>
@@ -326,11 +321,9 @@
               <!-- Texture-source override + actual sources in use -->
                 <TextBox
                   x:Name="NifViewerTextureOverrideTextBox"
-                  PlaceholderText="Optional texture-source override..."
+                  live:RuntimeLocalization.Uid="NifConverterTab_NifViewerTextureOverrideTextBox"
                   Grid.Row="1"
                   Grid.Column="0"
-                  AutomationProperties.Name="Texture-source override paths"
-                  AutomationProperties.HelpText="Optional semicolon-separated BSA, BA2, or loose-directory paths; leave empty to auto-detect"
                   FontSize="12" />
                 <Button
                   x:Name="NifViewerTextureBrowseButton"
@@ -338,15 +331,14 @@
                   Grid.Column="1"
                   HorizontalAlignment="Stretch"
                   Click="NifViewerBrowseTextureArchive_Click"
-                  AutomationProperties.Name="Browse for a texture archive"
-                  ToolTipService.ToolTip="Browse for a texture BSA or BA2">
+                  live:RuntimeLocalization.Uid="NifConverterTab_NifViewerTextureBrowseButton">
                   <FontIcon Glyph="&#xE8E5;" FontSize="14" />
                 </Button>
               <TextBlock
                 x:Name="NifViewerTextureSourcesText"
                 Grid.Row="2"
                 Grid.ColumnSpan="2"
-                Text="Texture sources: auto-detected when a source is opened"
+                live:RuntimeLocalization.Uid="NifConverterTab_NifViewerTextureSourcesText"
                 FontSize="11"
                 Foreground="{ThemeResource TextFillColorSecondaryBrush}"
                 TextTrimming="CharacterEllipsis" />
@@ -356,9 +348,7 @@
             <TextBox
               x:Name="NifViewerSearchBox"
               Grid.Row="1"
-              PlaceholderText="Filter files..."
-              AutomationProperties.Name="Filter files"
-              AutomationProperties.HelpText="Narrow the file tree to matching names"
+              live:RuntimeLocalization.Uid="NifConverterTab_NifViewerSearchBox"
               Margin="0,0,0,8"
               FontSize="12"
               TextChanged="NifViewerSearchBox_TextChanged" />
@@ -375,7 +365,7 @@
                   x:Name="NifViewerTreeView"
                   Background="Transparent"
                   SelectionMode="Single"
-                  AutomationProperties.Name="NIF files in selected source"
+                  live:RuntimeLocalization.Uid="NifConverterTab_NifViewerTreeView"
                   ItemInvoked="NifViewerTree_ItemInvoked">
                   <TreeView.ItemTemplate>
                     <DataTemplate x:DataType="local:NifTreeViewItem">
@@ -403,10 +393,10 @@
                       Minimum="0"
                       Maximum="1"
                       IsIndeterminate="True"
-                      AutomationProperties.Name="Opening NIF source" />
+                      live:RuntimeLocalization.Uid="NifConverterTab_NifViewerSourceProgressBar" />
                     <TextBlock
                       x:Name="NifViewerSourceProgressText"
-                      Text="Opening source..."
+                      live:RuntimeLocalization.Uid="NifConverterTab_NifViewerSourceProgressText"
                       TextAlignment="Center"
                       TextWrapping="Wrap"
                       Foreground="{ThemeResource TextFillColorSecondaryBrush}"
@@ -456,7 +446,7 @@
                 <!-- Placeholder text when no model loaded -->
                 <TextBlock
                   x:Name="NifViewerPlaceholderText"
-                  Text="Selected mesh will be shown here"
+                  live:RuntimeLocalization.Uid="NifConverterTab_NifViewerPlaceholderText"
                   HorizontalAlignment="Center"
                   VerticalAlignment="Center"
                   Foreground="{ThemeResource TextFillColorSecondaryBrush}"
@@ -478,12 +468,12 @@
                    CanDragTabs="False"
                    CanReorderTabs="False"
                    TabWidthMode="Equal">
-            <TabViewItem Header="Info" IsClosable="False">
+            <TabViewItem live:RuntimeLocalization.Uid="NifConverterTab_Info" IsClosable="False">
               <ScrollViewer VerticalScrollBarVisibility="Auto">
                 <StackPanel Spacing="12" Padding="0,0,0,8">
 
                   <!-- NIF Info -->
-                  <TextBlock Text="NIF Info"
+                  <TextBlock live:RuntimeLocalization.Uid="NifConverterTab_NIFInfo"
                              AutomationProperties.HeadingLevel="Level2"
                              Style="{StaticResource SubtitleTextBlockStyle}" />
                   <TextBlock
@@ -491,7 +481,7 @@
                     FontSize="12"
                     Foreground="{ThemeResource TextFillColorSecondaryBrush}"
                     TextWrapping="Wrap"
-                    Text="No file selected" />
+                    live:RuntimeLocalization.Uid="NifConverterTab_NifViewerInfoText" />
 
                   <InfoBar
                     x:Name="NifViewerGeometryWarning"
@@ -501,7 +491,7 @@
                     IsOpen="False" />
 
                   <!-- Block Types -->
-                  <TextBlock Text="Block Types"
+                  <TextBlock live:RuntimeLocalization.Uid="NifConverterTab_BlockTypes"
                              AutomationProperties.HeadingLevel="Level3"
                              FontWeight="SemiBold" FontSize="13"
                              Foreground="{ThemeResource TextFillColorSecondaryBrush}" />
@@ -512,14 +502,14 @@
                     TextWrapping="Wrap" />
 
                   <!-- Export -->
-                  <TextBlock Text="Export"
+                  <TextBlock live:RuntimeLocalization.Uid="NifConverterTab_Export"
                              AutomationProperties.HeadingLevel="Level3"
                              FontWeight="SemiBold" FontSize="13"
                              Foreground="{ThemeResource TextFillColorSecondaryBrush}"
                              Margin="0,8,0,0" />
                   <Button
                     x:Name="NifViewerExportGlbButton"
-                    Content="Export as GLB..."
+                    live:RuntimeLocalization.Uid="NifConverterTab_NifViewerExportGlbButton"
                     HorizontalAlignment="Stretch"
                     Click="NifViewerExportGlb_Click"
                     IsEnabled="False">
@@ -530,29 +520,29 @@
 
                   <!-- Render PNG -->
                   <TextBlock x:Name="NifViewerRenderSectionHeader"
-                             Text="Render PNG"
+                             live:RuntimeLocalization.Uid="NifConverterTab_NifViewerRenderSectionHeader"
                              AutomationProperties.HeadingLevel="Level3"
                              FontWeight="SemiBold" FontSize="13"
                              Foreground="{ThemeResource TextFillColorSecondaryBrush}"
                              Margin="0,8,0,0" />
                   <Button
                     x:Name="NifViewerCaptureNativePngButton"
-                    Content="Capture current native viewport..."
+                    live:RuntimeLocalization.Uid="NifConverterTab_NifViewerCaptureNativePngButton"
                     HorizontalAlignment="Stretch"
                     Click="NifViewerCaptureNativePng_Click"
                     IsEnabled="False" />
-                  <TextBlock Text="Software sprite views"
+                  <TextBlock live:RuntimeLocalization.Uid="NifConverterTab_SoftwareSpriteViews"
                              FontSize="11" FontStyle="Italic"
                              Foreground="{ThemeResource TextFillColorSecondaryBrush}" />
                   <ComboBox
                     x:Name="NifViewerPerspectiveComboBox"
                     HorizontalAlignment="Stretch"
-                    AutomationProperties.Name="Render perspective"
+                    live:RuntimeLocalization.Uid="NifConverterTab_NifViewerPerspectiveComboBox"
                     SelectedIndex="0">
-                    <ComboBoxItem Content="Front (single view)" Tag="front" />
-                    <ComboBoxItem Content="Isometric (4 views)" Tag="iso" />
-                    <ComboBoxItem Content="Side (4 views)" Tag="side" />
-                    <ComboBoxItem Content="Trimetric (4 views)" Tag="trimetric" />
+                    <ComboBoxItem live:RuntimeLocalization.Uid="NifConverterTab_FrontSingleView" Tag="front" />
+                    <ComboBoxItem live:RuntimeLocalization.Uid="NifConverterTab_Isometric4Views" Tag="iso" />
+                    <ComboBoxItem live:RuntimeLocalization.Uid="NifConverterTab_Side4Views" Tag="side" />
+                    <ComboBoxItem live:RuntimeLocalization.Uid="NifConverterTab_Trimetric4Views" Tag="trimetric" />
                   </ComboBox>
                   <Grid ColumnSpacing="8">
                     <Grid.ColumnDefinitions>
@@ -561,7 +551,7 @@
                       <ColumnDefinition Width="Auto" />
                     </Grid.ColumnDefinitions>
                     <TextBlock x:Name="NifViewerElevationSliderLabel"
-                               Text="Elevation:" VerticalAlignment="Center" FontSize="12" />
+                               live:RuntimeLocalization.Uid="NifConverterTab_NifViewerElevationSliderLabel" VerticalAlignment="Center" FontSize="12" />
                     <Slider
                       x:Name="NifViewerElevationSlider"
                       Grid.Column="1"
@@ -573,13 +563,13 @@
                       x:Name="NifViewerElevationLabel"
                       Grid.Column="2"
                       Text="0"
-                      AutomationProperties.Name="Current elevation angle"
+                      live:RuntimeLocalization.Uid="NifConverterTab_NifViewerElevationLabel"
                       AutomationProperties.LiveSetting="Polite"
                       VerticalAlignment="Center" FontSize="12" MinWidth="30" />
                   </Grid>
                   <StackPanel Spacing="4">
                     <TextBlock x:Name="NifViewerSizeNumberBoxLabel"
-                               Text="Resolution (px):" TextWrapping="Wrap" FontSize="12" />
+                               live:RuntimeLocalization.Uid="NifConverterTab_NifViewerSizeNumberBoxLabel" TextWrapping="Wrap" FontSize="12" />
                     <NumberBox
                       x:Name="NifViewerSizeNumberBox"
                       Minimum="64" Maximum="4096"
@@ -591,7 +581,7 @@
                   </StackPanel>
                   <Button
                     x:Name="NifViewerRenderPngButton"
-                    Content="Export as PNG..."
+                    live:RuntimeLocalization.Uid="NifConverterTab_NifViewerRenderPngButton"
                     HorizontalAlignment="Stretch"
                     Click="NifViewerRenderPng_Click"
                     IsEnabled="False">
@@ -603,7 +593,7 @@
               </ScrollViewer>
             </TabViewItem>
 
-            <TabViewItem x:Name="NifViewerAnimationTab" Header="Animation" IsClosable="False">
+            <TabViewItem x:Name="NifViewerAnimationTab" live:RuntimeLocalization.Uid="NifConverterTab_NifViewerAnimationTab" IsClosable="False">
               <Grid Padding="0,4,0,8" RowSpacing="8">
                 <Grid.RowDefinitions>
                   <RowDefinition Height="Auto" />
@@ -619,7 +609,7 @@
                            AutomationProperties.AutomationId="NifViewer.AnimationSearch" />
                   <TextBlock
                     x:Name="NifViewerAnimationSourcesText"
-                    Text="Select a NIF file to discover sibling animations"
+                    live:RuntimeLocalization.Uid="NifConverterTab_NifViewerAnimationSourcesText"
                     FontSize="11"
                     Foreground="{ThemeResource TextFillColorSecondaryBrush}"
                     TextWrapping="Wrap" />
@@ -631,7 +621,7 @@
                   Grid.Row="1"
                   SelectionMode="Single"
                   SelectionChanged="NifViewerAnimationList_SelectionChanged"
-                  AutomationProperties.Name="Model-family KF animations">
+                  live:RuntimeLocalization.Uid="NifConverterTab_NifViewerAnimationList">
                   <ListView.ItemsPanel>
                     <ItemsPanelTemplate>
                       <ItemsStackPanel CacheLength="2.0" />
@@ -659,7 +649,7 @@
                 <TextBlock
                   x:Name="NifViewerAnimationLoadStatusText"
                   Grid.Row="2"
-                  Text="Select a KF to inspect its provenance"
+                  live:RuntimeLocalization.Uid="NifConverterTab_NifViewerAnimationLoadStatusText"
                   FontSize="11"
                   Foreground="{ThemeResource TextFillColorSecondaryBrush}"
                   TextWrapping="Wrap"
@@ -672,11 +662,10 @@
                   </Grid.ColumnDefinitions>
                   <Button
                     x:Name="NifViewerLoadSelectedAnimationButton"
-                    Content="Load selected KF"
+                    live:RuntimeLocalization.Uid="NifConverterTab_NifViewerLoadSelectedAnimationButton"
                     HorizontalAlignment="Stretch"
                     Click="NifViewerLoadSelectedAnimation_Click"
-                    IsEnabled="False"
-                    AutomationProperties.HelpText="Read and bind only the selected model-family KF" />
+                    IsEnabled="False" />
                   <ProgressRing
                     x:Name="NifViewerAnimationLoadingRing"
                     Grid.Column="1"
@@ -684,7 +673,7 @@
                     Height="20"
                     IsActive="False"
                     Visibility="Collapsed"
-                    AutomationProperties.Name="Loading selected KF" />
+                    live:RuntimeLocalization.Uid="NifConverterTab_NifViewerAnimationLoadingRing" />
                 </Grid>
               </Grid>
             </TabViewItem>

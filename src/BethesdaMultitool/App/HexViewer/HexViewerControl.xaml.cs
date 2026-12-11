@@ -393,7 +393,7 @@ public sealed partial class HexViewerControl : UserControl, IDisposable, IAsyncD
     {
         var offset = _currentTopRow * BytesPerRow;
         var endOffset = Math.Min(offset + _visibleRows * BytesPerRow, _dataManager.FileSize);
-        PositionIndicator.Text = $"Offset: 0x{offset:X8} - 0x{endOffset:X8} ({offset:N0} - {endOffset:N0})";
+        RuntimeLocalization.SetText(PositionIndicator, "RawHex_PositionRange", offset, endOffset);
         PreviousPageButton.IsEnabled = _currentTopRow > 0;
         NextPageButton.IsEnabled = _currentTopRow < Math.Max(0, _totalRows - _visibleRows);
     }

@@ -1,4 +1,5 @@
 using System.Xml.Linq;
+using BethesdaMultitool.Core.Localization;
 using BethesdaMultitool.Tests.Helpers;
 using Xunit;
 
@@ -14,6 +15,7 @@ namespace BethesdaMultitool.Tests.App;
 public sealed class WorldspacePickerTrimmingSourceContractTests
 {
     private static readonly XNamespace XamlNs = "http://schemas.microsoft.com/winfx/2006/xaml";
+    private static readonly XNamespace LocalizationNs = "using:BethesdaMultitool.Localization";
 
     /// <summary>The 2D map's picker and the 3D view's, which mirrors it.</summary>
     public static TheoryData<string> Pickers => ["WorldMapControl.xaml", "WorldView3DControl.xaml"];
@@ -28,7 +30,11 @@ public sealed class WorldspacePickerTrimmingSourceContractTests
         foreach (var name in new[] { "WorldspacesButton", "InteriorsButton", "AllCellsButton" })
             Assert.Equal("Button", Named(name).Name.LocalName);
         foreach (var name in new[] { "WorldspaceBrowserCloseButton", "CellBrowserCloseButton" })
-            Assert.Equal("Close", (string?)Named(name).Attribute("Content"));
+        {
+            var uid = (string?)Named(name).Attribute(LocalizationNs + "RuntimeLocalization.Uid");
+            Assert.Equal(Path.GetFileNameWithoutExtension(file) + "_" + name, uid);
+            Assert.Equal("Close", EnglishResources.All[uid + ".Content"]);
+        }
     }
 
     [Fact]

@@ -6,11 +6,12 @@
   xmlns:x="http://schemas.microsoft.com/winfx/2006/xaml"
   xmlns:local="using:BethesdaMultitool"
   xmlns:ui="using:BethesdaMultitool.Core.Ui"
+  xmlns:live="using:BethesdaMultitool.Localization"
   Style="{StaticResource MultitoolContentDialogStyle}"
   Title="Keyboard shortcuts"
   CloseButtonText="Close"
   DefaultButton="Close"
-  AutomationProperties.Name="Keyboard shortcuts"
+  live:RuntimeLocalization.Uid="KeyboardShortcutsDialog_KeyboardShortcuts"
   AutomationProperties.HeadingLevel="Level1">
 
   <ScrollViewer MaxHeight="520" Padding="0,4,0,0">
@@ -18,7 +19,7 @@
       x:Name="ShortcutsList"
       SelectionMode="None"
       IsItemClickEnabled="False"
-      AutomationProperties.Name="Keyboard shortcuts list">
+      live:RuntimeLocalization.Uid="KeyboardShortcutsDialog_ShortcutsList">
       <ListView.GroupStyle>
         <GroupStyle>
           <GroupStyle.HeaderTemplate>

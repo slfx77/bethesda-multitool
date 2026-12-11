@@ -971,15 +971,15 @@ public sealed class PerformanceSettingsSourceContractTests
         var sync = SourceContract.Extract(toolbar, "private void SyncDrawDistanceSlider()",
             "private void SetCameraMode(");
         SourceContract.AssertContainsIgnoringWhitespace(
-            "FullDetailValueLabel.Text = $\"Full detail {_renderDistance / _cellSize:0.#} c\";", sync);
+            "RuntimeLocalization.SetText(FullDetailValueLabel, \"WorldView3DSettingsPanel_FullDetailValue\", _renderDistance / _cellSize);", sync);
         Assert.DoesNotContain("RenderDistanceScale", sync, StringComparison.Ordinal);
         Assert.Contains("SyncDrawDistanceSlider();", SourceContract.ReadAppSource("WorldView3DControl.MemoryPolicy.cs"),
             StringComparison.Ordinal);
         var panel = SourceContract.ReadAppSource("WorldView3DSettingsPanel.xaml");
-        Assert.Contains("x:Name=\"FullDetailValueLabel\" x:FieldModifier=\"internal\" Text=\"Full detail 16 c\"", panel,
+        Assert.Contains("live:RuntimeLocalization.Uid=\"WorldView3DSettingsPanel_FullDetailValueLabel\"", panel,
             StringComparison.Ordinal);
-        Assert.Contains("ToolTipService.ToolTip=\"Set in Settings, Performance. Page Up / Page Down.\"", panel,
-            StringComparison.Ordinal);
+        Assert.Equal("Set in Settings, Performance. Page Up / Page Down.",
+            EnglishResources.All["WorldView3DSettingsPanel_FullDetailValueLabel.ToolTipService.ToolTip"]);
         Assert.DoesNotContain("DrawDistanceSlider", panel, StringComparison.Ordinal);
         var window = toolbar + panel + SourceContract.ReadAppSource("WorldView3DControl.xaml.cs");
         foreach (var leftover in DrawDistanceSliderLeftovers)

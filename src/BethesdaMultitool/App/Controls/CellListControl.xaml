@@ -8,7 +8,8 @@
 <UserControl
   x:Class="BethesdaMultitool.CellListControl"
   xmlns="http://schemas.microsoft.com/winfx/2006/xaml/presentation"
-  xmlns:x="http://schemas.microsoft.com/winfx/2006/xaml">
+  xmlns:x="http://schemas.microsoft.com/winfx/2006/xaml"
+  xmlns:live="using:BethesdaMultitool.Localization">
 
   <Grid RowSpacing="4">
     <Grid.RowDefinitions>
@@ -17,22 +18,20 @@
       <RowDefinition Height="*" />
     </Grid.RowDefinitions>
 
-    <TextBox x:Name="SearchBox" Grid.Row="0" PlaceholderText="Search cells..."
-             AutomationProperties.Name="Search cells"
+    <TextBox x:Name="SearchBox" Grid.Row="0" live:RuntimeLocalization.Uid="CellListControl_SearchBox"
              TextChanged="SearchBox_TextChanged" />
 
     <StackPanel Grid.Row="1" Orientation="Horizontal" Spacing="12">
-      <CheckBox x:Name="FilterHasObjects" Content="Has objects"
+      <CheckBox x:Name="FilterHasObjects" live:RuntimeLocalization.Uid="CellListControl_FilterHasObjects"
                 Checked="Filter_Changed" Unchecked="Filter_Changed" />
-      <CheckBox x:Name="FilterNamedOnly" Content="Named only"
+      <CheckBox x:Name="FilterNamedOnly" live:RuntimeLocalization.Uid="CellListControl_FilterNamedOnly"
                 Checked="Filter_Changed" Unchecked="Filter_Changed" />
       <ComboBox x:Name="SortCombo" MinWidth="120" VerticalAlignment="Center"
                 SelectedIndex="0"
-                AutomationProperties.Name="Sort cells"
-                ToolTipService.ToolTip="Sort cells within each group"
+                live:RuntimeLocalization.Uid="CellListControl_SortCombo"
                 SelectionChanged="SortCombo_SelectionChanged">
-        <ComboBoxItem Content="Sort: Grid" />
-        <ComboBoxItem Content="Sort: Object count" />
+        <ComboBoxItem live:RuntimeLocalization.Uid="CellListControl_SortGrid" />
+        <ComboBoxItem live:RuntimeLocalization.Uid="CellListControl_SortObjectCount" />
       </ComboBox>
       <TextBlock x:Name="CountText" VerticalAlignment="Center" FontSize="11"
                  Foreground="{ThemeResource TextFillColorSecondaryBrush}" />
@@ -41,7 +40,7 @@
     <ListView x:Name="CellListView" Grid.Row="2"
               SelectionMode="Single"
               IsItemClickEnabled="True"
-              AutomationProperties.Name="Cells"
+              live:RuntimeLocalization.Uid="CellListControl_CellListView"
               ItemClick="CellListView_ItemClick">
       <ListView.ItemsPanel>
         <ItemsPanelTemplate>

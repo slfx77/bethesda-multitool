@@ -105,12 +105,6 @@
   <data name="Button_Browse.Content" xml:space="preserve">
     <value>Browse...</value>
   </data>
-  <data name="Button_BrowseFolder.Content" xml:space="preserve">
-    <value>Open Folder...</value>
-  </data>
-  <data name="Button_BrowseFolder.[using:Microsoft.UI.Xaml.Automation]AutomationProperties.Name" xml:space="preserve">
-    <value>Open a classic game install folder</value>
-  </data>
   <data name="Button_SelectAll.Content" xml:space="preserve">
     <value>Select All</value>
   </data>
@@ -122,9 +116,6 @@
   </data>
   <data name="Button_OK.Content" xml:space="preserve">
     <value>OK</value>
-  </data>
-  <data name="Button_Analyze.Content" xml:space="preserve">
-    <value>Load</value>
   </data>
   <data name="Button_Extract.Content" xml:space="preserve">
     <value>Extract Files</value>
@@ -583,9 +574,6 @@
   </data>
 
   <!-- ===== SingleFileTab: Labels (x:Uid) ===== -->
-  <data name="Label_MinidumpPath.Text" xml:space="preserve">
-    <value>File Path</value>
-  </data>
   <data name="Label_OutputDirectory.Text" xml:space="preserve">
     <value>Output Directory</value>
   </data>
@@ -643,6 +631,12 @@
   </data>
   <data name="RawHex_Find.Content" xml:space="preserve">
     <value>Find</value>
+  </data>
+  <data name="RawHex_SearchInput.AutomationProperties.HelpText" xml:space="preserve">
+    <value>Enter finds the first match, Shift+Enter finds the previous match</value>
+  </data>
+  <data name="RawHex_PositionRange" xml:space="preserve">
+    <value>Offset: 0x{0:X8} - 0x{1:X8} ({0:N0} - {1:N0})</value>
   </data>
   <data name="RawHex_InvalidOffset" xml:space="preserve">
     <value>Enter a byte offset from 0 through {0:N0}.</value>
@@ -1751,7 +1745,6 @@
   <data name="AssetExport_ProgressPercent" xml:space="preserve"><value>{0:P0} done: {1:N0} of {2:N0} files, {3:N0} failed. Source: {4}</value></data>
   <data name="AssetExport_Canceled" xml:space="preserve"><value>Export canceled. Completed outputs were retained.</value></data>
   <data name="AssetExport_ConfirmOverwrite.Content" xml:space="preserve"><value>Replace existing outputs</value></data>
-  <data name="AssetExport_Status.[using:Microsoft.UI.Xaml.Automation]AutomationProperties.Name" xml:space="preserve"><value>Asset export status</value></data>
   <data name="AssetConsole_Reading" xml:space="preserve"><value>Reading model and texture headers: {0:N0} of {1:N0}</value></data>
   <data name="AssetConsole_Summary" xml:space="preserve"><value>{0:N0} models, {1:N0} of them in console form. {2:N0} DDX textures: {3:N0} 3XDO, {4:N0} 3XDR, {5:N0} 3PZO.</value></data>
   <data name="AssetConsole_NotRead" xml:space="preserve"><value>{0:N0} files could not be read from their first bytes (a BA2 or a Skyrim Special Edition archive entry, or a damaged file); their Format cell is blank.</value></data>
@@ -5203,4 +5196,734 @@ Creature type: {3}</value></data>
   <data name="Cli_SaveClassic_OutputCollision" xml:space="preserve"><value>The output would replace a copy of the input save. Choose another report directory.</value></data>
   <data name="Cli_SaveCommand_GameOpt_Help" xml:space="preserve"><value>The game's JAR, or the folder it was unpacked into, whose own names a Stormhold or Dawnstar save shows. Without it, a JAR beside the emulator's save folder is used when there is one.</value></data>
   <data name="Cli_SaveClassic_GameNotFound" xml:space="preserve"><value>Game install not found: {0}</value></data>
+  <!-- ===== XAML texts moved by tools/localization/xaml_text_extract.py: one key for each place, grouped by file ===== -->
+  <!-- App/Controls/Actors/ClassicActorView.xaml -->
+  <data name="ClassicActorView_MeshHostGrid.AutomationProperties.Name" xml:space="preserve"><value>Actor preview</value><comment>ClassicActorView.xaml: Grid MeshHostGrid; accessible name</comment></data>
+  <!-- App/Controls/BethesdaSceneViewer/BethesdaSceneViewerControl.xaml -->
+  <data name="BethesdaSceneViewerControl_StatusText.Text" xml:space="preserve"><value>Preparing native Bethesda renderer…</value><comment>BethesdaSceneViewerControl.xaml: TextBlock StatusText; text</comment></data>
+  <data name="BethesdaSceneViewerControl_StatusText.AutomationProperties.Name" xml:space="preserve"><value>Native viewer status</value><comment>BethesdaSceneViewerControl.xaml: TextBlock StatusText; accessible name</comment></data>
+  <!-- App/Controls/CellListControl.xaml -->
+  <data name="CellListControl_SearchBox.PlaceholderText" xml:space="preserve"><value>Search cells...</value><comment>CellListControl.xaml: TextBox SearchBox; placeholder</comment></data>
+  <data name="CellListControl_SearchBox.AutomationProperties.Name" xml:space="preserve"><value>Search cells</value><comment>CellListControl.xaml: TextBox SearchBox; accessible name</comment></data>
+  <data name="CellListControl_FilterHasObjects.Content" xml:space="preserve"><value>Has objects</value><comment>CellListControl.xaml: CheckBox FilterHasObjects; caption</comment></data>
+  <data name="CellListControl_FilterNamedOnly.Content" xml:space="preserve"><value>Named only</value><comment>CellListControl.xaml: CheckBox FilterNamedOnly; caption</comment></data>
+  <data name="CellListControl_SortCombo.ToolTipService.ToolTip" xml:space="preserve"><value>Sort cells within each group</value><comment>CellListControl.xaml: ComboBox SortCombo; tooltip</comment></data>
+  <data name="CellListControl_SortCombo.AutomationProperties.Name" xml:space="preserve"><value>Sort cells</value><comment>CellListControl.xaml: ComboBox SortCombo; accessible name</comment></data>
+  <data name="CellListControl_SortGrid.Content" xml:space="preserve"><value>Sort: Grid</value><comment>CellListControl.xaml: ComboBoxItem; caption</comment></data>
+  <data name="CellListControl_SortObjectCount.Content" xml:space="preserve"><value>Sort: Object count</value><comment>CellListControl.xaml: ComboBoxItem; caption</comment></data>
+  <data name="CellListControl_CellListView.AutomationProperties.Name" xml:space="preserve"><value>Cells</value><comment>CellListControl.xaml: ListView CellListView; accessible name</comment></data>
+  <!-- App/Controls/LightingControlsPanel.xaml -->
+  <data name="LightingControlsPanel_LightingToggle.Header" xml:space="preserve"><value>Lighting</value><comment>LightingControlsPanel.xaml: ToggleSwitch LightingToggle; header</comment></data>
+  <data name="LightingControlsPanel_LightingToggle.OnContent" xml:space="preserve"><value>On</value><comment>LightingControlsPanel.xaml: ToggleSwitch LightingToggle; caption when on</comment></data>
+  <data name="LightingControlsPanel_LightingToggle.OffContent" xml:space="preserve"><value>Off</value><comment>LightingControlsPanel.xaml: ToggleSwitch LightingToggle; caption when off</comment></data>
+  <data name="LightingControlsPanel_LightingToggle.ToolTipService.ToolTip" xml:space="preserve"><value>Toggle scene lighting (press 8)</value><comment>LightingControlsPanel.xaml: ToggleSwitch LightingToggle; tooltip</comment></data>
+  <data name="LightingControlsPanel_LightingToggle.AutomationProperties.Name" xml:space="preserve"><value>Lighting</value><comment>LightingControlsPanel.xaml: ToggleSwitch LightingToggle; accessible name</comment></data>
+  <data name="LightingControlsPanel_FogToggle.Header" xml:space="preserve"><value>Fog</value><comment>LightingControlsPanel.xaml: ToggleSwitch FogToggle; header</comment></data>
+  <data name="LightingControlsPanel_FogToggle.OnContent" xml:space="preserve"><value>On</value><comment>LightingControlsPanel.xaml: ToggleSwitch FogToggle; caption when on</comment></data>
+  <data name="LightingControlsPanel_FogToggle.OffContent" xml:space="preserve"><value>Off</value><comment>LightingControlsPanel.xaml: ToggleSwitch FogToggle; caption when off</comment></data>
+  <data name="LightingControlsPanel_FogToggle.ToolTipService.ToolTip" xml:space="preserve"><value>Toggle distance fog (press 0)</value><comment>LightingControlsPanel.xaml: ToggleSwitch FogToggle; tooltip</comment></data>
+  <data name="LightingControlsPanel_FogToggle.AutomationProperties.Name" xml:space="preserve"><value>Fog</value><comment>LightingControlsPanel.xaml: ToggleSwitch FogToggle; accessible name</comment></data>
+  <data name="LightingControlsPanel_ShadowsToggle.Header" xml:space="preserve"><value>Sun shadows</value><comment>LightingControlsPanel.xaml: ToggleSwitch ShadowsToggle; header</comment></data>
+  <data name="LightingControlsPanel_ShadowsToggle.OnContent" xml:space="preserve"><value>On</value><comment>LightingControlsPanel.xaml: ToggleSwitch ShadowsToggle; caption when on</comment></data>
+  <data name="LightingControlsPanel_ShadowsToggle.OffContent" xml:space="preserve"><value>Off</value><comment>LightingControlsPanel.xaml: ToggleSwitch ShadowsToggle; caption when off</comment></data>
+  <data name="LightingControlsPanel_ShadowsToggle.ToolTipService.ToolTip" xml:space="preserve"><value>Toggle the directional sun shadows (cascaded — sharp near the camera, reaching the full draw distance)</value><comment>LightingControlsPanel.xaml: ToggleSwitch ShadowsToggle; tooltip</comment></data>
+  <data name="LightingControlsPanel_ShadowsToggle.AutomationProperties.Name" xml:space="preserve"><value>Sun shadows</value><comment>LightingControlsPanel.xaml: ToggleSwitch ShadowsToggle; accessible name</comment></data>
+  <data name="LightingControlsPanel_SkyboxToggle.Header" xml:space="preserve"><value>Skybox</value><comment>LightingControlsPanel.xaml: ToggleSwitch SkyboxToggle; header</comment></data>
+  <data name="LightingControlsPanel_SkyboxToggle.OnContent" xml:space="preserve"><value>On</value><comment>LightingControlsPanel.xaml: ToggleSwitch SkyboxToggle; caption when on</comment></data>
+  <data name="LightingControlsPanel_SkyboxToggle.OffContent" xml:space="preserve"><value>Off</value><comment>LightingControlsPanel.xaml: ToggleSwitch SkyboxToggle; caption when off</comment></data>
+  <data name="LightingControlsPanel_SkyboxToggle.ToolTipService.ToolTip" xml:space="preserve"><value>Show the sky (press 9)</value><comment>LightingControlsPanel.xaml: ToggleSwitch SkyboxToggle; tooltip</comment></data>
+  <data name="LightingControlsPanel_SkyboxToggle.AutomationProperties.Name" xml:space="preserve"><value>Skybox</value><comment>LightingControlsPanel.xaml: ToggleSwitch SkyboxToggle; accessible name</comment></data>
+  <data name="LightingControlsPanel_TimeOfDay.Text" xml:space="preserve"><value>Time of day</value><comment>LightingControlsPanel.xaml: TextBlock; text</comment></data>
+  <data name="LightingControlsPanel_HourSegment.ToolTipService.ToolTip" xml:space="preserve"><value>Select the hours field — the arrows then step it (wraps 0–23)</value><comment>LightingControlsPanel.xaml: Button HourSegment; tooltip</comment></data>
+  <data name="LightingControlsPanel_HourSegment.AutomationProperties.Name" xml:space="preserve"><value>Hours</value><comment>LightingControlsPanel.xaml: Button HourSegment; accessible name</comment></data>
+  <data name="LightingControlsPanel_MinuteSegment.ToolTipService.ToolTip" xml:space="preserve"><value>Select the minutes field — the arrows then step it (wraps 0–59 without changing the hour)</value><comment>LightingControlsPanel.xaml: Button MinuteSegment; tooltip</comment></data>
+  <data name="LightingControlsPanel_MinuteSegment.AutomationProperties.Name" xml:space="preserve"><value>Minutes</value><comment>LightingControlsPanel.xaml: Button MinuteSegment; accessible name</comment></data>
+  <data name="LightingControlsPanel_TimeUpButton.ToolTipService.ToolTip" xml:space="preserve"><value>Step the selected time field up (hold to repeat)</value><comment>LightingControlsPanel.xaml: RepeatButton TimeUpButton; tooltip</comment></data>
+  <data name="LightingControlsPanel_TimeUpButton.AutomationProperties.Name" xml:space="preserve"><value>Step time up</value><comment>LightingControlsPanel.xaml: RepeatButton TimeUpButton; accessible name</comment></data>
+  <data name="LightingControlsPanel_TimeDownButton.ToolTipService.ToolTip" xml:space="preserve"><value>Step the selected time field down (hold to repeat)</value><comment>LightingControlsPanel.xaml: RepeatButton TimeDownButton; tooltip</comment></data>
+  <data name="LightingControlsPanel_TimeDownButton.AutomationProperties.Name" xml:space="preserve"><value>Step time down</value><comment>LightingControlsPanel.xaml: RepeatButton TimeDownButton; accessible name</comment></data>
+  <data name="LightingControlsPanel_TimeSlider.ToolTipService.ToolTip" xml:space="preserve"><value>Time of day (0–24h) — drives lighting + sky colors</value><comment>LightingControlsPanel.xaml: Slider TimeSlider; tooltip</comment></data>
+  <data name="LightingControlsPanel_TimeSlider.AutomationProperties.Name" xml:space="preserve"><value>Time of day</value><comment>LightingControlsPanel.xaml: Slider TimeSlider; accessible name</comment></data>
+  <data name="LightingControlsPanel_Day.Text" xml:space="preserve"><value>Day</value><comment>LightingControlsPanel.xaml: TextBlock; text</comment></data>
+  <data name="LightingControlsPanel_DaySlider.ToolTipService.ToolTip" xml:space="preserve"><value>Day of the lunar cycle — drives the moon phase + sky position</value><comment>LightingControlsPanel.xaml: Slider DaySlider; tooltip</comment></data>
+  <data name="LightingControlsPanel_DaySlider.AutomationProperties.Name" xml:space="preserve"><value>Day</value><comment>LightingControlsPanel.xaml: Slider DaySlider; accessible name</comment></data>
+  <data name="LightingControlsPanel_WeatherHeader.Text" xml:space="preserve"><value>Weather</value><comment>LightingControlsPanel.xaml: TextBlock WeatherHeader; text</comment></data>
+  <data name="LightingControlsPanel_WeatherComboBox.PlaceholderText" xml:space="preserve"><value>Weather</value><comment>LightingControlsPanel.xaml: ComboBox WeatherComboBox; placeholder</comment></data>
+  <data name="LightingControlsPanel_WeatherComboBox.ToolTipService.ToolTip" xml:space="preserve"><value>Weather — drives the sky / ambient / sun / fog colors, and the wind speed</value><comment>LightingControlsPanel.xaml: ComboBox WeatherComboBox; tooltip</comment></data>
+  <data name="LightingControlsPanel_WeatherComboBox.AutomationProperties.Name" xml:space="preserve"><value>Weather</value><comment>LightingControlsPanel.xaml: ComboBox WeatherComboBox; accessible name</comment></data>
+  <data name="LightingControlsPanel_WindOverrideCheck.Content" xml:space="preserve"><value>Override wind</value><comment>LightingControlsPanel.xaml: CheckBox WindOverrideCheck; caption</comment></data>
+  <data name="LightingControlsPanel_WindOverrideCheck.ToolTipService.ToolTip" xml:space="preserve"><value>Unchecked: wind follows the selected weather (wind speed ÷ 255; 0 indoors). Checked: use the slider value.</value><comment>LightingControlsPanel.xaml: CheckBox WindOverrideCheck; tooltip</comment></data>
+  <data name="LightingControlsPanel_WindSpeedSlider.ToolTipService.ToolTip" xml:space="preserve"><value>SpeedTree wind strength on the engine scale (weather wind-speed byte ÷ 255; ~0.1 breeze, ~0.4 storm)</value><comment>LightingControlsPanel.xaml: Slider WindSpeedSlider; tooltip</comment></data>
+  <data name="LightingControlsPanel_WindSpeedSlider.AutomationProperties.Name" xml:space="preserve"><value>Wind speed</value><comment>LightingControlsPanel.xaml: Slider WindSpeedSlider; accessible name</comment></data>
+  <!-- App/Controls/WorldMap/WorldMapControl.xaml -->
+  <data name="WorldMapControl_WorldspaceComboBox.AutomationProperties.Name" xml:space="preserve"><value>Worldspace</value><comment>WorldMapControl.xaml: ComboBox WorldspaceComboBox; accessible name</comment></data>
+  <data name="WorldMapControl_WorldspacesButton.Content" xml:space="preserve"><value>Worldspaces</value><comment>WorldMapControl.xaml: Button WorldspacesButton; caption</comment></data>
+  <data name="WorldMapControl_WorldspacesButton.ToolTipService.ToolTip" xml:space="preserve"><value>Search every worldspace by editor ID or name</value><comment>WorldMapControl.xaml: Button WorldspacesButton; tooltip</comment></data>
+  <data name="WorldMapControl_InteriorsButton.Content" xml:space="preserve"><value>Interiors</value><comment>WorldMapControl.xaml: Button InteriorsButton; caption</comment></data>
+  <data name="WorldMapControl_InteriorsButton.ToolTipService.ToolTip" xml:space="preserve"><value>Browse interior cells</value><comment>WorldMapControl.xaml: Button InteriorsButton; tooltip</comment></data>
+  <data name="WorldMapControl_AllCellsButton.Content" xml:space="preserve"><value>All Cells</value><comment>WorldMapControl.xaml: Button AllCellsButton; caption</comment></data>
+  <data name="WorldMapControl_AllCellsButton.ToolTipService.ToolTip" xml:space="preserve"><value>Browse all cells</value><comment>WorldMapControl.xaml: Button AllCellsButton; tooltip</comment></data>
+  <data name="WorldMapControl_ZoomOutButton.ToolTipService.ToolTip" xml:space="preserve"><value>Zoom out</value><comment>WorldMapControl.xaml: Button ZoomOutButton; tooltip</comment></data>
+  <data name="WorldMapControl_ZoomOutButton.AutomationProperties.Name" xml:space="preserve"><value>Zoom out</value><comment>WorldMapControl.xaml: Button ZoomOutButton; accessible name</comment></data>
+  <data name="WorldMapControl_ZoomInButton.ToolTipService.ToolTip" xml:space="preserve"><value>Zoom in</value><comment>WorldMapControl.xaml: Button ZoomInButton; tooltip</comment></data>
+  <data name="WorldMapControl_ZoomInButton.AutomationProperties.Name" xml:space="preserve"><value>Zoom in</value><comment>WorldMapControl.xaml: Button ZoomInButton; accessible name</comment></data>
+  <data name="WorldMapControl_ZoomToFit.ToolTipService.ToolTip" xml:space="preserve"><value>Zoom to fit</value><comment>WorldMapControl.xaml: Button; tooltip</comment></data>
+  <data name="WorldMapControl_ZoomToFit.AutomationProperties.Name" xml:space="preserve"><value>Zoom to fit</value><comment>WorldMapControl.xaml: Button; accessible name</comment></data>
+  <data name="WorldMapControl_LayerComboBox.ToolTipService.ToolTip" xml:space="preserve"><value>Map data layer</value><comment>WorldMapControl.xaml: ComboBox LayerComboBox; tooltip</comment></data>
+  <data name="WorldMapControl_LayerComboBox.AutomationProperties.Name" xml:space="preserve"><value>Map layer</value><comment>WorldMapControl.xaml: ComboBox LayerComboBox; accessible name</comment></data>
+  <data name="WorldMapControl_ColorSchemeComboBox.ToolTipService.ToolTip" xml:space="preserve"><value>Heightmap color scheme</value><comment>WorldMapControl.xaml: ComboBox ColorSchemeComboBox; tooltip</comment></data>
+  <data name="WorldMapControl_ColorSchemeComboBox.AutomationProperties.Name" xml:space="preserve"><value>Heightmap color scheme</value><comment>WorldMapControl.xaml: ComboBox ColorSchemeComboBox; accessible name</comment></data>
+  <data name="WorldMapControl_MapCanvas.AutomationProperties.Name" xml:space="preserve"><value>World map</value><comment>WorldMapControl.xaml: CanvasControl MapCanvas; accessible name</comment></data>
+  <data name="WorldMapControl_LegendToggleButton.AutomationProperties.Name" xml:space="preserve"><value>Toggle legend</value><comment>WorldMapControl.xaml: Button LegendToggleButton; accessible name</comment></data>
+  <data name="WorldMapControl_Legend.Text" xml:space="preserve"><value>Legend</value><comment>WorldMapControl.xaml: TextBlock; text</comment></data>
+  <data name="WorldMapControl_CellBrowserHeader.Text" xml:space="preserve"><value>Interior cells</value><comment>WorldMapControl.xaml: TextBlock CellBrowserHeader; text</comment></data>
+  <data name="WorldMapControl_CellBrowserCloseButton.Content" xml:space="preserve"><value>Close</value><comment>WorldMapControl.xaml: Button CellBrowserCloseButton; caption</comment></data>
+  <data name="WorldMapControl_CellBrowserCloseButton.AutomationProperties.Name" xml:space="preserve"><value>Close cell browser</value><comment>WorldMapControl.xaml: Button CellBrowserCloseButton; accessible name</comment></data>
+  <data name="WorldMapControl_Worldspaces.Text" xml:space="preserve"><value>Worldspaces</value><comment>WorldMapControl.xaml: TextBlock; text</comment></data>
+  <data name="WorldMapControl_WorldspaceBrowserCloseButton.Content" xml:space="preserve"><value>Close</value><comment>WorldMapControl.xaml: Button WorldspaceBrowserCloseButton; caption</comment></data>
+  <data name="WorldMapControl_WorldspaceBrowserCloseButton.AutomationProperties.Name" xml:space="preserve"><value>Close worldspace browser</value><comment>WorldMapControl.xaml: Button WorldspaceBrowserCloseButton; accessible name</comment></data>
+  <!-- App/Controls/WorldMap/WorldMapExportPanel.xaml -->
+  <data name="WorldMapExportPanel_Layer.Text" xml:space="preserve"><value>Layer</value><comment>WorldMapExportPanel.xaml: TextBlock; text</comment></data>
+  <data name="WorldMapExportPanel_LayerComboBox.Header" xml:space="preserve"><value>Map data layer</value><comment>WorldMapExportPanel.xaml: ComboBox LayerComboBox; header</comment></data>
+  <data name="WorldMapExportPanel_LayerComboBox.ToolTipService.ToolTip" xml:space="preserve"><value>Which map data layer the exported PNG renders</value><comment>WorldMapExportPanel.xaml: ComboBox LayerComboBox; tooltip</comment></data>
+  <data name="WorldMapExportPanel_LayerComboBox.AutomationProperties.Name" xml:space="preserve"><value>Export layer</value><comment>WorldMapExportPanel.xaml: ComboBox LayerComboBox; accessible name</comment></data>
+  <data name="WorldMapExportPanel_Resolution.Text" xml:space="preserve"><value>Resolution</value><comment>WorldMapExportPanel.xaml: TextBlock; text</comment></data>
+  <data name="WorldMapExportPanel_Scale025Button.ToolTipService.ToolTip" xml:space="preserve"><value>A quarter of the layer's native px/cell</value><comment>WorldMapExportPanel.xaml: Button Scale025Button; tooltip</comment></data>
+  <data name="WorldMapExportPanel_Scale025Button.AutomationProperties.Name" xml:space="preserve"><value>Quarter scale</value><comment>WorldMapExportPanel.xaml: Button Scale025Button; accessible name</comment></data>
+  <data name="WorldMapExportPanel_Scale05Button.ToolTipService.ToolTip" xml:space="preserve"><value>Half the layer's native px/cell</value><comment>WorldMapExportPanel.xaml: Button Scale05Button; tooltip</comment></data>
+  <data name="WorldMapExportPanel_Scale05Button.AutomationProperties.Name" xml:space="preserve"><value>Half scale</value><comment>WorldMapExportPanel.xaml: Button Scale05Button; accessible name</comment></data>
+  <data name="WorldMapExportPanel_Scale1Button.ToolTipService.ToolTip" xml:space="preserve"><value>The layer's native source px/cell</value><comment>WorldMapExportPanel.xaml: Button Scale1Button; tooltip</comment></data>
+  <data name="WorldMapExportPanel_Scale1Button.AutomationProperties.Name" xml:space="preserve"><value>Native scale</value><comment>WorldMapExportPanel.xaml: Button Scale1Button; accessible name</comment></data>
+  <data name="WorldMapExportPanel_Scale2Button.ToolTipService.ToolTip" xml:space="preserve"><value>Twice the layer's native px/cell</value><comment>WorldMapExportPanel.xaml: Button Scale2Button; tooltip</comment></data>
+  <data name="WorldMapExportPanel_Scale2Button.AutomationProperties.Name" xml:space="preserve"><value>Double scale</value><comment>WorldMapExportPanel.xaml: Button Scale2Button; accessible name</comment></data>
+  <data name="WorldMapExportPanel_Scale4Button.ToolTipService.ToolTip" xml:space="preserve"><value>Four times the layer's native px/cell</value><comment>WorldMapExportPanel.xaml: Button Scale4Button; tooltip</comment></data>
+  <data name="WorldMapExportPanel_Scale4Button.AutomationProperties.Name" xml:space="preserve"><value>Quadruple scale</value><comment>WorldMapExportPanel.xaml: Button Scale4Button; accessible name</comment></data>
+  <data name="WorldMapExportPanel_LongEdge.Text" xml:space="preserve"><value>Long edge:</value><comment>WorldMapExportPanel.xaml: TextBlock; text</comment></data>
+  <data name="WorldMapExportPanel_LongEdgeNumberBox.AutomationProperties.Name" xml:space="preserve"><value>Long edge in pixels</value><comment>WorldMapExportPanel.xaml: NumberBox LongEdgeNumberBox; accessible name</comment></data>
+  <data name="WorldMapExportPanel_Include.Text" xml:space="preserve"><value>Include</value><comment>WorldMapExportPanel.xaml: TextBlock; text</comment></data>
+  <data name="WorldMapExportPanel_MarkersCheckBox.Content" xml:space="preserve"><value>Map markers</value><comment>WorldMapExportPanel.xaml: CheckBox MarkersCheckBox; caption</comment></data>
+  <data name="WorldMapExportPanel_MarkersCheckBox.AutomationProperties.Name" xml:space="preserve"><value>Map markers</value><comment>WorldMapExportPanel.xaml: CheckBox MarkersCheckBox; accessible name</comment></data>
+  <data name="WorldMapExportPanel_NavMeshCheckBox.Content" xml:space="preserve"><value>Nav mesh</value><comment>WorldMapExportPanel.xaml: CheckBox NavMeshCheckBox; caption</comment></data>
+  <data name="WorldMapExportPanel_NavMeshCheckBox.AutomationProperties.Name" xml:space="preserve"><value>Nav mesh</value><comment>WorldMapExportPanel.xaml: CheckBox NavMeshCheckBox; accessible name</comment></data>
+  <data name="WorldMapExportPanel_WaterCheckBox.Content" xml:space="preserve"><value>Water</value><comment>WorldMapExportPanel.xaml: CheckBox WaterCheckBox; caption</comment></data>
+  <data name="WorldMapExportPanel_WaterCheckBox.AutomationProperties.Name" xml:space="preserve"><value>Water</value><comment>WorldMapExportPanel.xaml: CheckBox WaterCheckBox; accessible name</comment></data>
+  <data name="WorldMapExportPanel_GridCheckBox.Content" xml:space="preserve"><value>Cell grid</value><comment>WorldMapExportPanel.xaml: CheckBox GridCheckBox; caption</comment></data>
+  <data name="WorldMapExportPanel_GridCheckBox.AutomationProperties.Name" xml:space="preserve"><value>Cell grid</value><comment>WorldMapExportPanel.xaml: CheckBox GridCheckBox; accessible name</comment></data>
+  <data name="WorldMapExportPanel_RenderedMeshesCheckBox.Content" xml:space="preserve"><value>Rendered meshes (3D)</value><comment>WorldMapExportPanel.xaml: CheckBox RenderedMeshesCheckBox; caption</comment></data>
+  <data name="WorldMapExportPanel_RenderedMeshesCheckBox.ToolTipService.ToolTip" xml:space="preserve"><value>Composite a top-down 3D render of the placed objects over the terrain (needs the 3D viewer ready; exterior worldspaces only)</value><comment>WorldMapExportPanel.xaml: CheckBox RenderedMeshesCheckBox; tooltip</comment></data>
+  <data name="WorldMapExportPanel_RenderedMeshesCheckBox.AutomationProperties.Name" xml:space="preserve"><value>Rendered meshes</value><comment>WorldMapExportPanel.xaml: CheckBox RenderedMeshesCheckBox; accessible name</comment></data>
+  <data name="WorldMapExportPanel_Output.Text" xml:space="preserve"><value>Output</value><comment>WorldMapExportPanel.xaml: TextBlock; text</comment></data>
+  <data name="WorldMapExportPanel_TiledCheckBox.Content" xml:space="preserve"><value>Tiled high-res (multiple PNGs + manifest)</value><comment>WorldMapExportPanel.xaml: CheckBox TiledCheckBox; caption</comment></data>
+  <data name="WorldMapExportPanel_TiledCheckBox.AutomationProperties.Name" xml:space="preserve"><value>Tiled high-res</value><comment>WorldMapExportPanel.xaml: CheckBox TiledCheckBox; accessible name</comment></data>
+  <data name="WorldMapExportPanel_Folder.Text" xml:space="preserve"><value>Folder</value><comment>WorldMapExportPanel.xaml: TextBlock; text</comment></data>
+  <data name="WorldMapExportPanel_FolderTextBox.ToolTipService.ToolTip" xml:space="preserve"><value>Destination folder for the exported PNG(s)</value><comment>WorldMapExportPanel.xaml: TextBox FolderTextBox; tooltip</comment></data>
+  <data name="WorldMapExportPanel_FolderTextBox.AutomationProperties.Name" xml:space="preserve"><value>Output folder</value><comment>WorldMapExportPanel.xaml: TextBox FolderTextBox; accessible name</comment></data>
+  <data name="WorldMapExportPanel_BrowseFolderButton.Content" xml:space="preserve"><value>Browse…</value><comment>WorldMapExportPanel.xaml: Button BrowseFolderButton; caption</comment></data>
+  <data name="WorldMapExportPanel_BrowseFolderButton.AutomationProperties.Name" xml:space="preserve"><value>Browse for output folder</value><comment>WorldMapExportPanel.xaml: Button BrowseFolderButton; accessible name</comment></data>
+  <data name="WorldMapExportPanel_FileNameTextBox.Header" xml:space="preserve"><value>File name</value><comment>WorldMapExportPanel.xaml: TextBox FileNameTextBox; header</comment></data>
+  <data name="WorldMapExportPanel_FileNameTextBox.ToolTipService.ToolTip" xml:space="preserve"><value>Base name for the PNG (tiled runs append _r{row}_c{col} + a manifest)</value><comment>WorldMapExportPanel.xaml: TextBox FileNameTextBox; tooltip</comment></data>
+  <data name="WorldMapExportPanel_FileNameTextBox.AutomationProperties.Name" xml:space="preserve"><value>Output file name</value><comment>WorldMapExportPanel.xaml: TextBox FileNameTextBox; accessible name</comment></data>
+  <data name="WorldMapExportPanel_ExportRunButton.Content" xml:space="preserve"><value>Export…</value><comment>WorldMapExportPanel.xaml: Button ExportRunButton; caption</comment></data>
+  <data name="WorldMapExportPanel_ExportRunButton.ToolTipService.ToolTip" xml:space="preserve"><value>Render and save the export to the chosen folder</value><comment>WorldMapExportPanel.xaml: Button ExportRunButton; tooltip</comment></data>
+  <data name="WorldMapExportPanel_ExportRunButton.AutomationProperties.Name" xml:space="preserve"><value>Export</value><comment>WorldMapExportPanel.xaml: Button ExportRunButton; accessible name</comment></data>
+  <!-- App/Controls/WorldMap/WorldMapSettingsPanel.xaml -->
+  <data name="WorldMapSettingsPanel_Lighting.Text" xml:space="preserve"><value>Lighting</value><comment>WorldMapSettingsPanel.xaml: TextBlock; text</comment></data>
+  <data name="WorldMapSettingsPanel_Lighting_2.ToolTipService.ToolTip" xml:space="preserve"><value>On: the game's sun and ambient from the worldspace's weather at the chosen hour. Off: a fixed-sun flat shade, a diagnostic that is not the game's look.</value><comment>WorldMapSettingsPanel.xaml: LightingControlsPanel Lighting; tooltip</comment></data>
+  <data name="WorldMapSettingsPanel_Layers.Text" xml:space="preserve"><value>Layers</value><comment>WorldMapSettingsPanel.xaml: TextBlock; text</comment></data>
+  <data name="WorldMapSettingsPanel_CellGridCheckBox.Content" xml:space="preserve"><value>Cell grid</value><comment>WorldMapSettingsPanel.xaml: CheckBox CellGridCheckBox; caption</comment></data>
+  <data name="WorldMapSettingsPanel_CellGridCheckBox.ToolTipService.ToolTip" xml:space="preserve"><value>Show the cell grid overlay</value><comment>WorldMapSettingsPanel.xaml: CheckBox CellGridCheckBox; tooltip</comment></data>
+  <data name="WorldMapSettingsPanel_CellGridCheckBox.AutomationProperties.Name" xml:space="preserve"><value>Cell grid</value><comment>WorldMapSettingsPanel.xaml: CheckBox CellGridCheckBox; accessible name</comment></data>
+  <data name="WorldMapSettingsPanel_NavMeshCheckBox.Content" xml:space="preserve"><value>Nav mesh</value><comment>WorldMapSettingsPanel.xaml: CheckBox NavMeshCheckBox; caption</comment></data>
+  <data name="WorldMapSettingsPanel_NavMeshCheckBox.ToolTipService.ToolTip" xml:space="preserve"><value>Show the navmesh overlay</value><comment>WorldMapSettingsPanel.xaml: CheckBox NavMeshCheckBox; tooltip</comment></data>
+  <data name="WorldMapSettingsPanel_NavMeshCheckBox.AutomationProperties.Name" xml:space="preserve"><value>Nav mesh</value><comment>WorldMapSettingsPanel.xaml: CheckBox NavMeshCheckBox; accessible name</comment></data>
+  <data name="WorldMapSettingsPanel_Visibility.Text" xml:space="preserve"><value>Visibility</value><comment>WorldMapSettingsPanel.xaml: TextBlock; text</comment></data>
+  <data name="WorldMapSettingsPanel_WaterCheckBox.Content" xml:space="preserve"><value>Water</value><comment>WorldMapSettingsPanel.xaml: CheckBox WaterCheckBox; caption</comment></data>
+  <data name="WorldMapSettingsPanel_WaterCheckBox.ToolTipService.ToolTip" xml:space="preserve"><value>Show water surfaces</value><comment>WorldMapSettingsPanel.xaml: CheckBox WaterCheckBox; tooltip</comment></data>
+  <data name="WorldMapSettingsPanel_WaterCheckBox.AutomationProperties.Name" xml:space="preserve"><value>Water</value><comment>WorldMapSettingsPanel.xaml: CheckBox WaterCheckBox; accessible name</comment></data>
+  <data name="WorldMapSettingsPanel_MapMarkersCheckBox.Content" xml:space="preserve"><value>Map markers</value><comment>WorldMapSettingsPanel.xaml: CheckBox MapMarkersCheckBox; caption</comment></data>
+  <data name="WorldMapSettingsPanel_MapMarkersCheckBox.ToolTipService.ToolTip" xml:space="preserve"><value>Show map markers</value><comment>WorldMapSettingsPanel.xaml: CheckBox MapMarkersCheckBox; tooltip</comment></data>
+  <data name="WorldMapSettingsPanel_MapMarkersCheckBox.AutomationProperties.Name" xml:space="preserve"><value>Map markers</value><comment>WorldMapSettingsPanel.xaml: CheckBox MapMarkersCheckBox; accessible name</comment></data>
+  <data name="WorldMapSettingsPanel_DisabledCheckBox.Content" xml:space="preserve"><value>Initially disabled</value><comment>WorldMapSettingsPanel.xaml: CheckBox DisabledCheckBox; caption</comment></data>
+  <data name="WorldMapSettingsPanel_DisabledCheckBox.ToolTipService.ToolTip" xml:space="preserve"><value>Show objects flagged initially-disabled</value><comment>WorldMapSettingsPanel.xaml: CheckBox DisabledCheckBox; tooltip</comment></data>
+  <data name="WorldMapSettingsPanel_DisabledCheckBox.AutomationProperties.Name" xml:space="preserve"><value>Initially disabled</value><comment>WorldMapSettingsPanel.xaml: CheckBox DisabledCheckBox; accessible name</comment></data>
+  <data name="WorldMapSettingsPanel_MasterTerrainCheckBox.Content" xml:space="preserve"><value>Fill missing terrain from Load Order</value><comment>WorldMapSettingsPanel.xaml: CheckBox MasterTerrainCheckBox; caption</comment></data>
+  <data name="WorldMapSettingsPanel_MasterTerrainCheckBox.ToolTipService.ToolTip" xml:space="preserve"><value>Fill terrain the dump lost from the Load Order's master ESMs (preview placements the way the converted plugin shows them in-game); off = only the terrain the dump itself preserved</value><comment>WorldMapSettingsPanel.xaml: CheckBox MasterTerrainCheckBox; tooltip</comment></data>
+  <data name="WorldMapSettingsPanel_MasterTerrainCheckBox.AutomationProperties.Name" xml:space="preserve"><value>Fill missing terrain from Load Order</value><comment>WorldMapSettingsPanel.xaml: CheckBox MasterTerrainCheckBox; accessible name</comment></data>
+  <data name="WorldMapSettingsPanel_RenderedObjectsCheckBox.Content" xml:space="preserve"><value>Rendered models</value><comment>WorldMapSettingsPanel.xaml: CheckBox RenderedObjectsCheckBox; caption</comment></data>
+  <data name="WorldMapSettingsPanel_RenderedObjectsCheckBox.ToolTipService.ToolTip" xml:space="preserve"><value>Replace placed-object dots/boxes with a top-down rendered view of the actual models, occluded by terrain (exterior cells only; needs Meshes + Textures BSAs)</value><comment>WorldMapSettingsPanel.xaml: CheckBox RenderedObjectsCheckBox; tooltip</comment></data>
+  <data name="WorldMapSettingsPanel_RenderedObjectsCheckBox.AutomationProperties.Name" xml:space="preserve"><value>Render placed objects top-down via the 3D renderer</value><comment>WorldMapSettingsPanel.xaml: CheckBox RenderedObjectsCheckBox; accessible name</comment></data>
+  <data name="WorldMapSettingsPanel_DanglingRefsLabel.Text" xml:space="preserve"><value>Dangling REFRs:</value><comment>WorldMapSettingsPanel.xaml: TextBlock DanglingRefsLabel; text</comment></data>
+  <data name="WorldMapSettingsPanel_DanglingRefsComboBox.ToolTipService.ToolTip" xml:space="preserve"><value>Memory-dump (DMP) feature only — has no effect on ESM/ESP files. Shows heap-resident REFRs that the cell-traversal pipeline missed, at or above the chosen confidence level.</value><comment>WorldMapSettingsPanel.xaml: ComboBox DanglingRefsComboBox; tooltip</comment></data>
+  <data name="WorldMapSettingsPanel_DanglingRefsComboBox.AutomationProperties.Name" xml:space="preserve"><value>Dangling REFR confidence threshold</value><comment>WorldMapSettingsPanel.xaml: ComboBox DanglingRefsComboBox; accessible name</comment></data>
+  <data name="WorldMapSettingsPanel_None.Content" xml:space="preserve"><value>None</value><comment>WorldMapSettingsPanel.xaml: ComboBoxItem; caption</comment></data>
+  <data name="WorldMapSettingsPanel_High.Content" xml:space="preserve"><value>High</value><comment>WorldMapSettingsPanel.xaml: ComboBoxItem; caption</comment></data>
+  <data name="WorldMapSettingsPanel_Medium.Content" xml:space="preserve"><value>Medium</value><comment>WorldMapSettingsPanel.xaml: ComboBoxItem; caption</comment></data>
+  <data name="WorldMapSettingsPanel_Low.Content" xml:space="preserve"><value>Low</value><comment>WorldMapSettingsPanel.xaml: ComboBoxItem; caption</comment></data>
+  <data name="WorldMapSettingsPanel_Shading.Text" xml:space="preserve"><value>Shading</value><comment>WorldMapSettingsPanel.xaml: TextBlock; text</comment></data>
+  <data name="WorldMapSettingsPanel_ShadeVertexColorsCheckBox.Content" xml:space="preserve"><value>Vertex colors</value><comment>WorldMapSettingsPanel.xaml: CheckBox ShadeVertexColorsCheckBox; caption</comment></data>
+  <data name="WorldMapSettingsPanel_ShadeVertexColorsCheckBox.ToolTipService.ToolTip" xml:space="preserve"><value>Multiply terrain textures by the per-vertex VCLR colors the game draws (off is a diagnostic)</value><comment>WorldMapSettingsPanel.xaml: CheckBox ShadeVertexColorsCheckBox; tooltip</comment></data>
+  <data name="WorldMapSettingsPanel_ShadeVertexColorsCheckBox.AutomationProperties.Name" xml:space="preserve"><value>Shade by vertex colors</value><comment>WorldMapSettingsPanel.xaml: CheckBox ShadeVertexColorsCheckBox; accessible name</comment></data>
+  <data name="WorldMapSettingsPanel_ShadeHillshadeCheckBox.Content" xml:space="preserve"><value>Hill-shade (diagnostic)</value><comment>WorldMapSettingsPanel.xaml: CheckBox ShadeHillshadeCheckBox; caption</comment></data>
+  <data name="WorldMapSettingsPanel_ShadeHillshadeCheckBox.ToolTipService.ToolTip" xml:space="preserve"><value>Diagnostic: replace the game's light with a fixed north-west hillshade derived from the heightmap (not the game's look)</value><comment>WorldMapSettingsPanel.xaml: CheckBox ShadeHillshadeCheckBox; tooltip</comment></data>
+  <data name="WorldMapSettingsPanel_ShadeHillshadeCheckBox.AutomationProperties.Name" xml:space="preserve"><value>Shade by hillshade (diagnostic)</value><comment>WorldMapSettingsPanel.xaml: CheckBox ShadeHillshadeCheckBox; accessible name</comment></data>
+  <!-- App/Controls/WorldView3D/WorldView3DControl.xaml -->
+  <data name="WorldView3DControl_WorldspaceComboBox.AutomationProperties.Name" xml:space="preserve"><value>Worldspace</value><comment>WorldView3DControl.xaml: ComboBox WorldspaceComboBox; accessible name</comment></data>
+  <data name="WorldView3DControl_WorldspacesButton.Content" xml:space="preserve"><value>Worldspaces</value><comment>WorldView3DControl.xaml: Button WorldspacesButton; caption</comment></data>
+  <data name="WorldView3DControl_WorldspacesButton.ToolTipService.ToolTip" xml:space="preserve"><value>Search every worldspace by editor ID or name</value><comment>WorldView3DControl.xaml: Button WorldspacesButton; tooltip</comment></data>
+  <data name="WorldView3DControl_InteriorsButton.Content" xml:space="preserve"><value>Interiors</value><comment>WorldView3DControl.xaml: Button InteriorsButton; caption</comment></data>
+  <data name="WorldView3DControl_InteriorsButton.ToolTipService.ToolTip" xml:space="preserve"><value>Browse interior cells</value><comment>WorldView3DControl.xaml: Button InteriorsButton; tooltip</comment></data>
+  <data name="WorldView3DControl_AllCellsButton.Content" xml:space="preserve"><value>All Cells</value><comment>WorldView3DControl.xaml: Button AllCellsButton; caption</comment></data>
+  <data name="WorldView3DControl_AllCellsButton.ToolTipService.ToolTip" xml:space="preserve"><value>Browse every cell; picking an exterior switches worldspace and centres the camera on it</value><comment>WorldView3DControl.xaml: Button AllCellsButton; tooltip</comment></data>
+  <data name="WorldView3DControl_ResolveRenamesButton.Content" xml:space="preserve"><value>Resolve Renames</value><comment>WorldView3DControl.xaml: Button ResolveRenamesButton; caption</comment></data>
+  <data name="WorldView3DControl_ResolveRenamesButton.ToolTipService.ToolTip" xml:space="preserve"><value>Resolve renamed prototype mesh paths against the donor builds (the DMP-to-ESM conversion's fuzzy pass) and save the map next to the dump</value><comment>WorldView3DControl.xaml: Button ResolveRenamesButton; tooltip</comment></data>
+  <data name="WorldView3DControl_HudToggleButton.ToolTipService.ToolTip" xml:space="preserve"><value>Show/hide the diagnostics overlay</value><comment>WorldView3DControl.xaml: ToggleButton HudToggleButton; tooltip</comment></data>
+  <data name="WorldView3DControl_HudToggleButton.AutomationProperties.Name" xml:space="preserve"><value>Show/hide diagnostics overlay</value><comment>WorldView3DControl.xaml: ToggleButton HudToggleButton; accessible name</comment></data>
+  <data name="WorldView3DControl_RenderPanel.AutomationProperties.Name" xml:space="preserve"><value>3D worldspace view</value><comment>WorldView3DControl.xaml: SwapChainPanel RenderPanel; accessible name</comment></data>
+  <data name="WorldView3DControl_StatusOverlay.AutomationProperties.Name" xml:space="preserve"><value>3D view status</value><comment>WorldView3DControl.xaml: TextBlock StatusOverlay; accessible name</comment></data>
+  <data name="WorldView3DControl_HudText.AutomationProperties.Name" xml:space="preserve"><value>3D view HUD</value><comment>WorldView3DControl.xaml: TextBlock HudText; accessible name</comment></data>
+  <data name="WorldView3DControl_RotateLeftButton.ToolTipService.ToolTip" xml:space="preserve"><value>Rotate view 90° left</value><comment>WorldView3DControl.xaml: Button RotateLeftButton; tooltip</comment></data>
+  <data name="WorldView3DControl_RotateLeftButton.AutomationProperties.Name" xml:space="preserve"><value>Rotate view 90 degrees left</value><comment>WorldView3DControl.xaml: Button RotateLeftButton; accessible name</comment></data>
+  <data name="WorldView3DControl_RotateRightButton.ToolTipService.ToolTip" xml:space="preserve"><value>Rotate view 90° right</value><comment>WorldView3DControl.xaml: Button RotateRightButton; tooltip</comment></data>
+  <data name="WorldView3DControl_RotateRightButton.AutomationProperties.Name" xml:space="preserve"><value>Rotate view 90 degrees right</value><comment>WorldView3DControl.xaml: Button RotateRightButton; accessible name</comment></data>
+  <data name="WorldView3DControl_CellBrowserHeader.Text" xml:space="preserve"><value>Interior cells</value><comment>WorldView3DControl.xaml: TextBlock CellBrowserHeader; text</comment></data>
+  <data name="WorldView3DControl_CellBrowserCloseButton.Content" xml:space="preserve"><value>Close</value><comment>WorldView3DControl.xaml: Button CellBrowserCloseButton; caption</comment></data>
+  <data name="WorldView3DControl_CellBrowserCloseButton.AutomationProperties.Name" xml:space="preserve"><value>Close cell browser</value><comment>WorldView3DControl.xaml: Button CellBrowserCloseButton; accessible name</comment></data>
+  <data name="WorldView3DControl_Worldspaces.Text" xml:space="preserve"><value>Worldspaces</value><comment>WorldView3DControl.xaml: TextBlock; text</comment></data>
+  <data name="WorldView3DControl_WorldspaceBrowserCloseButton.Content" xml:space="preserve"><value>Close</value><comment>WorldView3DControl.xaml: Button WorldspaceBrowserCloseButton; caption</comment></data>
+  <data name="WorldView3DControl_WorldspaceBrowserCloseButton.AutomationProperties.Name" xml:space="preserve"><value>Close worldspace browser</value><comment>WorldView3DControl.xaml: Button WorldspaceBrowserCloseButton; accessible name</comment></data>
+  <!-- App/Controls/WorldView3D/WorldView3DExportPanel.xaml -->
+  <data name="WorldView3DExportPanel_Projection.Text" xml:space="preserve"><value>Projection</value><comment>WorldView3DExportPanel.xaml: TextBlock; text</comment></data>
+  <data name="WorldView3DExportPanel_ProjectionComboBox.Header" xml:space="preserve"><value>Projection</value><comment>WorldView3DExportPanel.xaml: ComboBox ProjectionComboBox; header</comment></data>
+  <data name="WorldView3DExportPanel_ProjectionComboBox.ToolTipService.ToolTip" xml:space="preserve"><value>Camera projection for the export image</value><comment>WorldView3DExportPanel.xaml: ComboBox ProjectionComboBox; tooltip</comment></data>
+  <data name="WorldView3DExportPanel_ProjectionComboBox.AutomationProperties.Name" xml:space="preserve"><value>Projection</value><comment>WorldView3DExportPanel.xaml: ComboBox ProjectionComboBox; accessible name</comment></data>
+  <data name="WorldView3DExportPanel_DirectionComboBox.Header" xml:space="preserve"><value>Direction (top of image)</value><comment>WorldView3DExportPanel.xaml: ComboBox DirectionComboBox; header</comment></data>
+  <data name="WorldView3DExportPanel_DirectionComboBox.AutomationProperties.Name" xml:space="preserve"><value>Direction</value><comment>WorldView3DExportPanel.xaml: ComboBox DirectionComboBox; accessible name</comment></data>
+  <data name="WorldView3DExportPanel_Scale.Text" xml:space="preserve"><value>Scale</value><comment>WorldView3DExportPanel.xaml: TextBlock; text</comment></data>
+  <data name="WorldView3DExportPanel_1RendersAPlayerHeight.Text" xml:space="preserve"><value>1× renders a player-height object (≈128 units) 64 px tall.</value><comment>WorldView3DExportPanel.xaml: TextBlock; text</comment></data>
+  <data name="WorldView3DExportPanel_Scale025Button.ToolTipService.ToolTip" xml:space="preserve"><value>Player ≈ 16 px tall</value><comment>WorldView3DExportPanel.xaml: Button Scale025Button; tooltip</comment></data>
+  <data name="WorldView3DExportPanel_Scale025Button.AutomationProperties.Name" xml:space="preserve"><value>Quarter scale</value><comment>WorldView3DExportPanel.xaml: Button Scale025Button; accessible name</comment></data>
+  <data name="WorldView3DExportPanel_Scale05Button.ToolTipService.ToolTip" xml:space="preserve"><value>Player ≈ 32 px tall</value><comment>WorldView3DExportPanel.xaml: Button Scale05Button; tooltip</comment></data>
+  <data name="WorldView3DExportPanel_Scale05Button.AutomationProperties.Name" xml:space="preserve"><value>Half scale</value><comment>WorldView3DExportPanel.xaml: Button Scale05Button; accessible name</comment></data>
+  <data name="WorldView3DExportPanel_Scale1Button.ToolTipService.ToolTip" xml:space="preserve"><value>Player ≈ 64 px tall</value><comment>WorldView3DExportPanel.xaml: Button Scale1Button; tooltip</comment></data>
+  <data name="WorldView3DExportPanel_Scale1Button.AutomationProperties.Name" xml:space="preserve"><value>Native scale</value><comment>WorldView3DExportPanel.xaml: Button Scale1Button; accessible name</comment></data>
+  <data name="WorldView3DExportPanel_Scale2Button.ToolTipService.ToolTip" xml:space="preserve"><value>Player ≈ 128 px tall</value><comment>WorldView3DExportPanel.xaml: Button Scale2Button; tooltip</comment></data>
+  <data name="WorldView3DExportPanel_Scale2Button.AutomationProperties.Name" xml:space="preserve"><value>Double scale</value><comment>WorldView3DExportPanel.xaml: Button Scale2Button; accessible name</comment></data>
+  <data name="WorldView3DExportPanel_Scale4Button.ToolTipService.ToolTip" xml:space="preserve"><value>Player ≈ 256 px tall</value><comment>WorldView3DExportPanel.xaml: Button Scale4Button; tooltip</comment></data>
+  <data name="WorldView3DExportPanel_Scale4Button.AutomationProperties.Name" xml:space="preserve"><value>Quadruple scale</value><comment>WorldView3DExportPanel.xaml: Button Scale4Button; accessible name</comment></data>
+  <data name="WorldView3DExportPanel_Include.Text" xml:space="preserve"><value>Include</value><comment>WorldView3DExportPanel.xaml: TextBlock; text</comment></data>
+  <data name="WorldView3DExportPanel_TerrainCheckBox.Content" xml:space="preserve"><value>Terrain</value><comment>WorldView3DExportPanel.xaml: CheckBox TerrainCheckBox; caption</comment></data>
+  <data name="WorldView3DExportPanel_TerrainCheckBox.AutomationProperties.Name" xml:space="preserve"><value>Terrain</value><comment>WorldView3DExportPanel.xaml: CheckBox TerrainCheckBox; accessible name</comment></data>
+  <data name="WorldView3DExportPanel_MeshesCheckBox.Content" xml:space="preserve"><value>Meshes (placed objects)</value><comment>WorldView3DExportPanel.xaml: CheckBox MeshesCheckBox; caption</comment></data>
+  <data name="WorldView3DExportPanel_MeshesCheckBox.AutomationProperties.Name" xml:space="preserve"><value>Meshes</value><comment>WorldView3DExportPanel.xaml: CheckBox MeshesCheckBox; accessible name</comment></data>
+  <data name="WorldView3DExportPanel_WaterCheckBox.Content" xml:space="preserve"><value>Water</value><comment>WorldView3DExportPanel.xaml: CheckBox WaterCheckBox; caption</comment></data>
+  <data name="WorldView3DExportPanel_WaterCheckBox.AutomationProperties.Name" xml:space="preserve"><value>Water</value><comment>WorldView3DExportPanel.xaml: CheckBox WaterCheckBox; accessible name</comment></data>
+  <data name="WorldView3DExportPanel_TreesCheckBox.Content" xml:space="preserve"><value>Trees</value><comment>WorldView3DExportPanel.xaml: CheckBox TreesCheckBox; caption</comment></data>
+  <data name="WorldView3DExportPanel_TreesCheckBox.AutomationProperties.Name" xml:space="preserve"><value>Trees</value><comment>WorldView3DExportPanel.xaml: CheckBox TreesCheckBox; accessible name</comment></data>
+  <data name="WorldView3DExportPanel_GrassCheckBox.Content" xml:space="preserve"><value>Grass</value><comment>WorldView3DExportPanel.xaml: CheckBox GrassCheckBox; caption</comment></data>
+  <data name="WorldView3DExportPanel_GrassCheckBox.AutomationProperties.Name" xml:space="preserve"><value>Grass</value><comment>WorldView3DExportPanel.xaml: CheckBox GrassCheckBox; accessible name</comment></data>
+  <data name="WorldView3DExportPanel_ActivatorsCheckBox.Content" xml:space="preserve"><value>Activators</value><comment>WorldView3DExportPanel.xaml: CheckBox ActivatorsCheckBox; caption</comment></data>
+  <data name="WorldView3DExportPanel_ActivatorsCheckBox.AutomationProperties.Name" xml:space="preserve"><value>Activators</value><comment>WorldView3DExportPanel.xaml: CheckBox ActivatorsCheckBox; accessible name</comment></data>
+  <data name="WorldView3DExportPanel_MarkersCheckBox.Content" xml:space="preserve"><value>Editor markers</value><comment>WorldView3DExportPanel.xaml: CheckBox MarkersCheckBox; caption</comment></data>
+  <data name="WorldView3DExportPanel_MarkersCheckBox.AutomationProperties.Name" xml:space="preserve"><value>Editor markers</value><comment>WorldView3DExportPanel.xaml: CheckBox MarkersCheckBox; accessible name</comment></data>
+  <data name="WorldView3DExportPanel_DisabledCheckBox.Content" xml:space="preserve"><value>Initially-disabled objects</value><comment>WorldView3DExportPanel.xaml: CheckBox DisabledCheckBox; caption</comment></data>
+  <data name="WorldView3DExportPanel_DisabledCheckBox.AutomationProperties.Name" xml:space="preserve"><value>Initially-disabled objects</value><comment>WorldView3DExportPanel.xaml: CheckBox DisabledCheckBox; accessible name</comment></data>
+  <data name="WorldView3DExportPanel_NavMeshCheckBox.Content" xml:space="preserve"><value>Nav mesh</value><comment>WorldView3DExportPanel.xaml: CheckBox NavMeshCheckBox; caption</comment></data>
+  <data name="WorldView3DExportPanel_NavMeshCheckBox.AutomationProperties.Name" xml:space="preserve"><value>Nav mesh</value><comment>WorldView3DExportPanel.xaml: CheckBox NavMeshCheckBox; accessible name</comment></data>
+  <data name="WorldView3DExportPanel_CollisionCheckBox.Content" xml:space="preserve"><value>Collision mesh</value><comment>WorldView3DExportPanel.xaml: CheckBox CollisionCheckBox; caption</comment></data>
+  <data name="WorldView3DExportPanel_CollisionCheckBox.AutomationProperties.Name" xml:space="preserve"><value>Collision mesh</value><comment>WorldView3DExportPanel.xaml: CheckBox CollisionCheckBox; accessible name</comment></data>
+  <data name="WorldView3DExportPanel_GridCheckBox.Content" xml:space="preserve"><value>Cell grid</value><comment>WorldView3DExportPanel.xaml: CheckBox GridCheckBox; caption</comment></data>
+  <data name="WorldView3DExportPanel_GridCheckBox.AutomationProperties.Name" xml:space="preserve"><value>Cell grid</value><comment>WorldView3DExportPanel.xaml: CheckBox GridCheckBox; accessible name</comment></data>
+  <data name="WorldView3DExportPanel_LightingCheckBox.Content" xml:space="preserve"><value>Lighting</value><comment>WorldView3DExportPanel.xaml: CheckBox LightingCheckBox; caption</comment></data>
+  <data name="WorldView3DExportPanel_LightingCheckBox.AutomationProperties.Name" xml:space="preserve"><value>Lighting</value><comment>WorldView3DExportPanel.xaml: CheckBox LightingCheckBox; accessible name</comment></data>
+  <data name="WorldView3DExportPanel_FogCheckBox.Content" xml:space="preserve"><value>Fog</value><comment>WorldView3DExportPanel.xaml: CheckBox FogCheckBox; caption</comment></data>
+  <data name="WorldView3DExportPanel_FogCheckBox.AutomationProperties.Name" xml:space="preserve"><value>Fog</value><comment>WorldView3DExportPanel.xaml: CheckBox FogCheckBox; accessible name</comment></data>
+  <data name="WorldView3DExportPanel_Output.Text" xml:space="preserve"><value>Output</value><comment>WorldView3DExportPanel.xaml: TextBlock; text</comment></data>
+  <data name="WorldView3DExportPanel_TiledCheckBox.Content" xml:space="preserve"><value>Tiled high-res (multiple PNGs + manifest)</value><comment>WorldView3DExportPanel.xaml: CheckBox TiledCheckBox; caption</comment></data>
+  <data name="WorldView3DExportPanel_TiledCheckBox.AutomationProperties.Name" xml:space="preserve"><value>Tiled high-res</value><comment>WorldView3DExportPanel.xaml: CheckBox TiledCheckBox; accessible name</comment></data>
+  <data name="WorldView3DExportPanel_Folder.Text" xml:space="preserve"><value>Folder</value><comment>WorldView3DExportPanel.xaml: TextBlock; text</comment></data>
+  <data name="WorldView3DExportPanel_FolderTextBox.ToolTipService.ToolTip" xml:space="preserve"><value>Destination folder for the exported PNG(s)</value><comment>WorldView3DExportPanel.xaml: TextBox FolderTextBox; tooltip</comment></data>
+  <data name="WorldView3DExportPanel_FolderTextBox.AutomationProperties.Name" xml:space="preserve"><value>Output folder</value><comment>WorldView3DExportPanel.xaml: TextBox FolderTextBox; accessible name</comment></data>
+  <data name="WorldView3DExportPanel_BrowseFolderButton.Content" xml:space="preserve"><value>Browse…</value><comment>WorldView3DExportPanel.xaml: Button BrowseFolderButton; caption</comment></data>
+  <data name="WorldView3DExportPanel_BrowseFolderButton.AutomationProperties.Name" xml:space="preserve"><value>Browse for output folder</value><comment>WorldView3DExportPanel.xaml: Button BrowseFolderButton; accessible name</comment></data>
+  <data name="WorldView3DExportPanel_FileNameTextBox.Header" xml:space="preserve"><value>File name</value><comment>WorldView3DExportPanel.xaml: TextBox FileNameTextBox; header</comment></data>
+  <data name="WorldView3DExportPanel_FileNameTextBox.ToolTipService.ToolTip" xml:space="preserve"><value>Base name for the PNG (tiled runs append _r{row}_c{col} + a manifest)</value><comment>WorldView3DExportPanel.xaml: TextBox FileNameTextBox; tooltip</comment></data>
+  <data name="WorldView3DExportPanel_FileNameTextBox.AutomationProperties.Name" xml:space="preserve"><value>Output file name</value><comment>WorldView3DExportPanel.xaml: TextBox FileNameTextBox; accessible name</comment></data>
+  <data name="WorldView3DExportPanel_ExportRunButton.Content" xml:space="preserve"><value>Export…</value><comment>WorldView3DExportPanel.xaml: Button ExportRunButton; caption</comment></data>
+  <data name="WorldView3DExportPanel_ExportRunButton.ToolTipService.ToolTip" xml:space="preserve"><value>Render and save the export to the chosen folder</value><comment>WorldView3DExportPanel.xaml: Button ExportRunButton; tooltip</comment></data>
+  <data name="WorldView3DExportPanel_ExportRunButton.AutomationProperties.Name" xml:space="preserve"><value>Export</value><comment>WorldView3DExportPanel.xaml: Button ExportRunButton; accessible name</comment></data>
+  <!-- App/Controls/WorldView3D/WorldView3DSettingsPanel.xaml -->
+  <data name="WorldView3DSettingsPanel_Lighting.Text" xml:space="preserve"><value>Lighting</value><comment>WorldView3DSettingsPanel.xaml: TextBlock; text</comment></data>
+  <data name="WorldView3DSettingsPanel_PostProcessing.Text" xml:space="preserve"><value>Post-processing</value><comment>WorldView3DSettingsPanel.xaml: TextBlock; text</comment></data>
+  <data name="WorldView3DSettingsPanel_ImagespaceComboBox.Header" xml:space="preserve"><value>Imagespace</value><comment>WorldView3DSettingsPanel.xaml: ComboBox ImagespaceComboBox; header</comment></data>
+  <data name="WorldView3DSettingsPanel_ImagespaceComboBox.ToolTipService.ToolTip" xml:space="preserve"><value>Automatic: cell/world color grade. None: neutral. Or select a specific imagespace.</value><comment>WorldView3DSettingsPanel.xaml: ComboBox ImagespaceComboBox; tooltip</comment></data>
+  <data name="WorldView3DSettingsPanel_ImagespaceComboBox.AutomationProperties.Name" xml:space="preserve"><value>Imagespace</value><comment>WorldView3DSettingsPanel.xaml: ComboBox ImagespaceComboBox; accessible name</comment></data>
+  <data name="WorldView3DSettingsPanel_Video.Text" xml:space="preserve"><value>Video</value><comment>WorldView3DSettingsPanel.xaml: TextBlock; text</comment></data>
+  <data name="WorldView3DSettingsPanel_ScreenEffects.Text" xml:space="preserve"><value>Screen effects</value><comment>WorldView3DSettingsPanel.xaml: TextBlock; text</comment></data>
+  <data name="WorldView3DSettingsPanel_TonemapNoneRadio.Content" xml:space="preserve"><value>None</value><comment>WorldView3DSettingsPanel.xaml: RadioButton TonemapNoneRadio; caption</comment></data>
+  <data name="WorldView3DSettingsPanel_TonemapNoneRadio.ToolTipService.ToolTip" xml:space="preserve"><value>SDR without bloom.</value><comment>WorldView3DSettingsPanel.xaml: RadioButton TonemapNoneRadio; tooltip</comment></data>
+  <data name="WorldView3DSettingsPanel_TonemapNoneRadio.AutomationProperties.Name" xml:space="preserve"><value>Screen effects: none</value><comment>WorldView3DSettingsPanel.xaml: RadioButton TonemapNoneRadio; accessible name</comment></data>
+  <data name="WorldView3DSettingsPanel_TonemapBloomRadio.Content" xml:space="preserve"><value>Bloom</value><comment>WorldView3DSettingsPanel.xaml: RadioButton TonemapBloomRadio; caption</comment></data>
+  <data name="WorldView3DSettingsPanel_TonemapBloomRadio.ToolTipService.ToolTip" xml:space="preserve"><value>SDR with bright-pass bloom at neutral exposure.</value><comment>WorldView3DSettingsPanel.xaml: RadioButton TonemapBloomRadio; tooltip</comment></data>
+  <data name="WorldView3DSettingsPanel_TonemapBloomRadio.AutomationProperties.Name" xml:space="preserve"><value>Screen effects: bloom</value><comment>WorldView3DSettingsPanel.xaml: RadioButton TonemapBloomRadio; accessible name</comment></data>
+  <data name="WorldView3DSettingsPanel_TonemapHdrRadio.Content" xml:space="preserve"><value>HDR</value><comment>WorldView3DSettingsPanel.xaml: RadioButton TonemapHdrRadio; caption</comment></data>
+  <data name="WorldView3DSettingsPanel_TonemapHdrRadio.ToolTipService.ToolTip" xml:space="preserve"><value>HDR with eye adaptation, weather exposure and bloom.</value><comment>WorldView3DSettingsPanel.xaml: RadioButton TonemapHdrRadio; tooltip</comment></data>
+  <data name="WorldView3DSettingsPanel_TonemapHdrRadio.AutomationProperties.Name" xml:space="preserve"><value>Screen effects: HDR</value><comment>WorldView3DSettingsPanel.xaml: RadioButton TonemapHdrRadio; accessible name</comment></data>
+  <data name="WorldView3DSettingsPanel_WaterReflectionsToggle.Header" xml:space="preserve"><value>Water reflections</value><comment>WorldView3DSettingsPanel.xaml: ToggleSwitch WaterReflectionsToggle; header</comment></data>
+  <data name="WorldView3DSettingsPanel_WaterReflectionsToggle.OnContent" xml:space="preserve"><value>On</value><comment>WorldView3DSettingsPanel.xaml: ToggleSwitch WaterReflectionsToggle; caption when on</comment></data>
+  <data name="WorldView3DSettingsPanel_WaterReflectionsToggle.OffContent" xml:space="preserve"><value>Off</value><comment>WorldView3DSettingsPanel.xaml: ToggleSwitch WaterReflectionsToggle; caption when off</comment></data>
+  <data name="WorldView3DSettingsPanel_WaterReflectionsToggle.ToolTipService.ToolTip" xml:space="preserve"><value>Reflect terrain, objects, trees and sky in water.</value><comment>WorldView3DSettingsPanel.xaml: ToggleSwitch WaterReflectionsToggle; tooltip</comment></data>
+  <data name="WorldView3DSettingsPanel_WaterReflectionsToggle.AutomationProperties.Name" xml:space="preserve"><value>Water reflections</value><comment>WorldView3DSettingsPanel.xaml: ToggleSwitch WaterReflectionsToggle; accessible name</comment></data>
+  <data name="WorldView3DSettingsPanel_WaterRipplesToggle.Header" xml:space="preserve"><value>Water ripples</value><comment>WorldView3DSettingsPanel.xaml: ToggleSwitch WaterRipplesToggle; header</comment></data>
+  <data name="WorldView3DSettingsPanel_WaterRipplesToggle.OnContent" xml:space="preserve"><value>On</value><comment>WorldView3DSettingsPanel.xaml: ToggleSwitch WaterRipplesToggle; caption when on</comment></data>
+  <data name="WorldView3DSettingsPanel_WaterRipplesToggle.OffContent" xml:space="preserve"><value>Off</value><comment>WorldView3DSettingsPanel.xaml: ToggleSwitch WaterRipplesToggle; caption when off</comment></data>
+  <data name="WorldView3DSettingsPanel_WaterRipplesToggle.ToolTipService.ToolTip" xml:space="preserve"><value>Animate surface ripples. Turning off keeps scrolling detail and reflections.</value><comment>WorldView3DSettingsPanel.xaml: ToggleSwitch WaterRipplesToggle; tooltip</comment></data>
+  <data name="WorldView3DSettingsPanel_WaterRipplesToggle.AutomationProperties.Name" xml:space="preserve"><value>Water ripples</value><comment>WorldView3DSettingsPanel.xaml: ToggleSwitch WaterRipplesToggle; accessible name</comment></data>
+  <data name="WorldView3DSettingsPanel_WindowReflectionsToggle.Header" xml:space="preserve"><value>Window reflections</value><comment>WorldView3DSettingsPanel.xaml: ToggleSwitch WindowReflectionsToggle; header</comment></data>
+  <data name="WorldView3DSettingsPanel_WindowReflectionsToggle.OnContent" xml:space="preserve"><value>On</value><comment>WorldView3DSettingsPanel.xaml: ToggleSwitch WindowReflectionsToggle; caption when on</comment></data>
+  <data name="WorldView3DSettingsPanel_WindowReflectionsToggle.OffContent" xml:space="preserve"><value>Off</value><comment>WorldView3DSettingsPanel.xaml: ToggleSwitch WindowReflectionsToggle; caption when off</comment></data>
+  <data name="WorldView3DSettingsPanel_WindowReflectionsToggle.ToolTipService.ToolTip" xml:space="preserve"><value>Environment-map reflections on window/glass materials (bDynamicWindowReflections)</value><comment>WorldView3DSettingsPanel.xaml: ToggleSwitch WindowReflectionsToggle; tooltip</comment></data>
+  <data name="WorldView3DSettingsPanel_WindowReflectionsToggle.AutomationProperties.Name" xml:space="preserve"><value>Window reflections</value><comment>WorldView3DSettingsPanel.xaml: ToggleSwitch WindowReflectionsToggle; accessible name</comment></data>
+  <data name="WorldView3DSettingsPanel_GrassShadowsToggle.Header" xml:space="preserve"><value>Shadows on grass</value><comment>WorldView3DSettingsPanel.xaml: ToggleSwitch GrassShadowsToggle; header</comment></data>
+  <data name="WorldView3DSettingsPanel_GrassShadowsToggle.OnContent" xml:space="preserve"><value>On</value><comment>WorldView3DSettingsPanel.xaml: ToggleSwitch GrassShadowsToggle; caption when on</comment></data>
+  <data name="WorldView3DSettingsPanel_GrassShadowsToggle.OffContent" xml:space="preserve"><value>Off</value><comment>WorldView3DSettingsPanel.xaml: ToggleSwitch GrassShadowsToggle; caption when off</comment></data>
+  <data name="WorldView3DSettingsPanel_GrassShadowsToggle.ToolTipService.ToolTip" xml:space="preserve"><value>Grass receives sun shadows; it does not cast them.</value><comment>WorldView3DSettingsPanel.xaml: ToggleSwitch GrassShadowsToggle; tooltip</comment></data>
+  <data name="WorldView3DSettingsPanel_GrassShadowsToggle.AutomationProperties.Name" xml:space="preserve"><value>Shadows on grass</value><comment>WorldView3DSettingsPanel.xaml: ToggleSwitch GrassShadowsToggle; accessible name</comment></data>
+  <data name="WorldView3DSettingsPanel_CanopyShadowsToggle.Header" xml:space="preserve"><value>Tree canopy shadows</value><comment>WorldView3DSettingsPanel.xaml: ToggleSwitch CanopyShadowsToggle; header</comment></data>
+  <data name="WorldView3DSettingsPanel_CanopyShadowsToggle.OnContent" xml:space="preserve"><value>On</value><comment>WorldView3DSettingsPanel.xaml: ToggleSwitch CanopyShadowsToggle; caption when on</comment></data>
+  <data name="WorldView3DSettingsPanel_CanopyShadowsToggle.OffContent" xml:space="preserve"><value>Off</value><comment>WorldView3DSettingsPanel.xaml: ToggleSwitch CanopyShadowsToggle; caption when off</comment></data>
+  <data name="WorldView3DSettingsPanel_CanopyShadowsToggle.ToolTipService.ToolTip" xml:space="preserve"><value>Trees cast shadows.</value><comment>WorldView3DSettingsPanel.xaml: ToggleSwitch CanopyShadowsToggle; tooltip</comment></data>
+  <data name="WorldView3DSettingsPanel_CanopyShadowsToggle.AutomationProperties.Name" xml:space="preserve"><value>Tree canopy shadows</value><comment>WorldView3DSettingsPanel.xaml: ToggleSwitch CanopyShadowsToggle; accessible name</comment></data>
+  <data name="WorldView3DSettingsPanel_Overlays.Text" xml:space="preserve"><value>Overlays</value><comment>WorldView3DSettingsPanel.xaml: TextBlock; text</comment></data>
+  <data name="WorldView3DSettingsPanel_CellsCheckBox.Content" xml:space="preserve"><value>Cell grid</value><comment>WorldView3DSettingsPanel.xaml: CheckBox CellsCheckBox; caption</comment></data>
+  <data name="WorldView3DSettingsPanel_CellsCheckBox.ToolTipService.ToolTip" xml:space="preserve"><value>Show the cell grid overlay (press 1)</value><comment>WorldView3DSettingsPanel.xaml: CheckBox CellsCheckBox; tooltip</comment></data>
+  <data name="WorldView3DSettingsPanel_CellsCheckBox.AutomationProperties.Name" xml:space="preserve"><value>Cell grid</value><comment>WorldView3DSettingsPanel.xaml: CheckBox CellsCheckBox; accessible name</comment></data>
+  <data name="WorldView3DSettingsPanel_NavMeshCheckBox.Content" xml:space="preserve"><value>Nav mesh</value><comment>WorldView3DSettingsPanel.xaml: CheckBox NavMeshCheckBox; caption</comment></data>
+  <data name="WorldView3DSettingsPanel_NavMeshCheckBox.ToolTipService.ToolTip" xml:space="preserve"><value>Show the navmesh overlay (press 6)</value><comment>WorldView3DSettingsPanel.xaml: CheckBox NavMeshCheckBox; tooltip</comment></data>
+  <data name="WorldView3DSettingsPanel_NavMeshCheckBox.AutomationProperties.Name" xml:space="preserve"><value>Nav mesh</value><comment>WorldView3DSettingsPanel.xaml: CheckBox NavMeshCheckBox; accessible name</comment></data>
+  <data name="WorldView3DSettingsPanel_CollisionCheckBox.Content" xml:space="preserve"><value>Collision mesh</value><comment>WorldView3DSettingsPanel.xaml: CheckBox CollisionCheckBox; caption</comment></data>
+  <data name="WorldView3DSettingsPanel_CollisionCheckBox.ToolTipService.ToolTip" xml:space="preserve"><value>Show collision meshes as green wireframes.</value><comment>WorldView3DSettingsPanel.xaml: CheckBox CollisionCheckBox; tooltip</comment></data>
+  <data name="WorldView3DSettingsPanel_CollisionCheckBox.AutomationProperties.Name" xml:space="preserve"><value>Collision mesh</value><comment>WorldView3DSettingsPanel.xaml: CheckBox CollisionCheckBox; accessible name</comment></data>
+  <data name="WorldView3DSettingsPanel_FormIdHeatmapCheckBox.Content" xml:space="preserve"><value>FormID heatmap</value><comment>WorldView3DSettingsPanel.xaml: CheckBox FormIdHeatmapCheckBox; caption</comment></data>
+  <data name="WorldView3DSettingsPanel_FormIdHeatmapCheckBox.ToolTipService.ToolTip" xml:space="preserve"><value>Color objects by FormID, from low to high.</value><comment>WorldView3DSettingsPanel.xaml: CheckBox FormIdHeatmapCheckBox; tooltip</comment></data>
+  <data name="WorldView3DSettingsPanel_FormIdHeatmapCheckBox.AutomationProperties.Name" xml:space="preserve"><value>FormID heatmap</value><comment>WorldView3DSettingsPanel.xaml: CheckBox FormIdHeatmapCheckBox; accessible name</comment></data>
+  <data name="WorldView3DSettingsPanel_HeatmapRangeLabel.Text" xml:space="preserve"><value>Range</value><comment>WorldView3DSettingsPanel.xaml: TextBlock HeatmapRangeLabel; text</comment></data>
+  <data name="WorldView3DSettingsPanel_HeatmapRangeSlider.ToolTipService.ToolTip" xml:space="preserve"><value>Cell range around the camera. Maximum: unlimited.</value><comment>WorldView3DSettingsPanel.xaml: Slider HeatmapRangeSlider; tooltip</comment></data>
+  <data name="WorldView3DSettingsPanel_HeatmapRangeSlider.AutomationProperties.Name" xml:space="preserve"><value>FormID heatmap range</value><comment>WorldView3DSettingsPanel.xaml: Slider HeatmapRangeSlider; accessible name</comment></data>
+  <data name="WorldView3DSettingsPanel_HeatmapKeyMinLabel.Text" xml:space="preserve"><value>lowest –</value><comment>WorldView3DSettingsPanel.xaml: TextBlock HeatmapKeyMinLabel; text</comment></data>
+  <data name="WorldView3DSettingsPanel_HeatmapKeyMinLabel.ToolTipService.ToolTip" xml:space="preserve"><value>Lowest FormID in range.</value><comment>WorldView3DSettingsPanel.xaml: TextBlock HeatmapKeyMinLabel; tooltip</comment></data>
+  <data name="WorldView3DSettingsPanel_HeatmapKeyMaxLabel.Text" xml:space="preserve"><value>– highest</value><comment>WorldView3DSettingsPanel.xaml: TextBlock HeatmapKeyMaxLabel; text</comment></data>
+  <data name="WorldView3DSettingsPanel_HeatmapKeyMaxLabel.ToolTipService.ToolTip" xml:space="preserve"><value>Highest FormID in range.</value><comment>WorldView3DSettingsPanel.xaml: TextBlock HeatmapKeyMaxLabel; tooltip</comment></data>
+  <data name="WorldView3DSettingsPanel_Visibility.Text" xml:space="preserve"><value>Visibility</value><comment>WorldView3DSettingsPanel.xaml: TextBlock; text</comment></data>
+  <data name="WorldView3DSettingsPanel_Terrain.Text" xml:space="preserve"><value>Terrain</value><comment>WorldView3DSettingsPanel.xaml: TextBlock; text</comment></data>
+  <data name="WorldView3DSettingsPanel_TerrainToggle.Content" xml:space="preserve"><value>Terrain</value><comment>WorldView3DSettingsPanel.xaml: CheckBox TerrainToggle; caption</comment></data>
+  <data name="WorldView3DSettingsPanel_TerrainToggle.ToolTipService.ToolTip" xml:space="preserve"><value>Show terrain (press 2)</value><comment>WorldView3DSettingsPanel.xaml: CheckBox TerrainToggle; tooltip</comment></data>
+  <data name="WorldView3DSettingsPanel_TerrainToggle.AutomationProperties.Name" xml:space="preserve"><value>Terrain</value><comment>WorldView3DSettingsPanel.xaml: CheckBox TerrainToggle; accessible name</comment></data>
+  <data name="WorldView3DSettingsPanel_TerrainTexturesToggle.Content" xml:space="preserve"><value>Terrain textures</value><comment>WorldView3DSettingsPanel.xaml: CheckBox TerrainTexturesToggle; caption</comment></data>
+  <data name="WorldView3DSettingsPanel_TerrainTexturesToggle.ToolTipService.ToolTip" xml:space="preserve"><value>Show terrain diffuse textures (off = flat shaded)</value><comment>WorldView3DSettingsPanel.xaml: CheckBox TerrainTexturesToggle; tooltip</comment></data>
+  <data name="WorldView3DSettingsPanel_TerrainTexturesToggle.AutomationProperties.Name" xml:space="preserve"><value>Terrain textures</value><comment>WorldView3DSettingsPanel.xaml: CheckBox TerrainTexturesToggle; accessible name</comment></data>
+  <data name="WorldView3DSettingsPanel_VertexColorsToggle.Content" xml:space="preserve"><value>Vertex colors</value><comment>WorldView3DSettingsPanel.xaml: CheckBox VertexColorsToggle; caption</comment></data>
+  <data name="WorldView3DSettingsPanel_VertexColorsToggle.ToolTipService.ToolTip" xml:space="preserve"><value>Apply per-vertex terrain color tint (press 4)</value><comment>WorldView3DSettingsPanel.xaml: CheckBox VertexColorsToggle; tooltip</comment></data>
+  <data name="WorldView3DSettingsPanel_VertexColorsToggle.AutomationProperties.Name" xml:space="preserve"><value>Vertex colors</value><comment>WorldView3DSettingsPanel.xaml: CheckBox VertexColorsToggle; accessible name</comment></data>
+  <data name="WorldView3DSettingsPanel_MasterTerrainCheckBox.Content" xml:space="preserve"><value>Fill missing terrain from Load Order</value><comment>WorldView3DSettingsPanel.xaml: CheckBox MasterTerrainCheckBox; caption</comment></data>
+  <data name="WorldView3DSettingsPanel_MasterTerrainCheckBox.ToolTipService.ToolTip" xml:space="preserve"><value>Fill terrain the dump lost from the Load Order's master ESMs (preview placements the way the converted plugin shows them in-game); off = only the terrain the dump itself preserved</value><comment>WorldView3DSettingsPanel.xaml: CheckBox MasterTerrainCheckBox; tooltip</comment></data>
+  <data name="WorldView3DSettingsPanel_MasterTerrainCheckBox.AutomationProperties.Name" xml:space="preserve"><value>Fill missing terrain from Load Order</value><comment>WorldView3DSettingsPanel.xaml: CheckBox MasterTerrainCheckBox; accessible name</comment></data>
+  <data name="WorldView3DSettingsPanel_WaterCheckBox.Content" xml:space="preserve"><value>Water</value><comment>WorldView3DSettingsPanel.xaml: CheckBox WaterCheckBox; caption</comment></data>
+  <data name="WorldView3DSettingsPanel_WaterCheckBox.ToolTipService.ToolTip" xml:space="preserve"><value>Show water surfaces (press 3)</value><comment>WorldView3DSettingsPanel.xaml: CheckBox WaterCheckBox; tooltip</comment></data>
+  <data name="WorldView3DSettingsPanel_WaterCheckBox.AutomationProperties.Name" xml:space="preserve"><value>Water</value><comment>WorldView3DSettingsPanel.xaml: CheckBox WaterCheckBox; accessible name</comment></data>
+  <data name="WorldView3DSettingsPanel_RefsToggle.Content" xml:space="preserve"><value>Meshes</value><comment>WorldView3DSettingsPanel.xaml: CheckBox RefsToggle; caption</comment></data>
+  <data name="WorldView3DSettingsPanel_RefsToggle.ToolTipService.ToolTip" xml:space="preserve"><value>Show placed-object meshes (press 5)</value><comment>WorldView3DSettingsPanel.xaml: CheckBox RefsToggle; tooltip</comment></data>
+  <data name="WorldView3DSettingsPanel_RefsToggle.AutomationProperties.Name" xml:space="preserve"><value>Placed objects</value><comment>WorldView3DSettingsPanel.xaml: CheckBox RefsToggle; accessible name</comment></data>
+  <data name="WorldView3DSettingsPanel_Plants.Text" xml:space="preserve"><value>Plants</value><comment>WorldView3DSettingsPanel.xaml: TextBlock; text</comment></data>
+  <data name="WorldView3DSettingsPanel_GrassCheckBox.Content" xml:space="preserve"><value>Grass</value><comment>WorldView3DSettingsPanel.xaml: CheckBox GrassCheckBox; caption</comment></data>
+  <data name="WorldView3DSettingsPanel_GrassCheckBox.ToolTipService.ToolTip" xml:space="preserve"><value>Show engine-scattered LAND/GRAS vegetation</value><comment>WorldView3DSettingsPanel.xaml: CheckBox GrassCheckBox; tooltip</comment></data>
+  <data name="WorldView3DSettingsPanel_GrassCheckBox.AutomationProperties.Name" xml:space="preserve"><value>Grass</value><comment>WorldView3DSettingsPanel.xaml: CheckBox GrassCheckBox; accessible name</comment></data>
+  <data name="WorldView3DSettingsPanel_TreesCheckBox.Content" xml:space="preserve"><value>Trees</value><comment>WorldView3DSettingsPanel.xaml: CheckBox TreesCheckBox; caption</comment></data>
+  <data name="WorldView3DSettingsPanel_TreesCheckBox.ToolTipService.ToolTip" xml:space="preserve"><value>Show trees (SpeedTree .spt and NIF trees; hiding before load also skips decoding them)</value><comment>WorldView3DSettingsPanel.xaml: CheckBox TreesCheckBox; tooltip</comment></data>
+  <data name="WorldView3DSettingsPanel_TreesCheckBox.AutomationProperties.Name" xml:space="preserve"><value>Trees</value><comment>WorldView3DSettingsPanel.xaml: CheckBox TreesCheckBox; accessible name</comment></data>
+  <data name="WorldView3DSettingsPanel_Effects.Text" xml:space="preserve"><value>Effects</value><comment>WorldView3DSettingsPanel.xaml: TextBlock; text</comment></data>
+  <data name="WorldView3DSettingsPanel_EffectsCheckBox.Content" xml:space="preserve"><value>Effect meshes</value><comment>WorldView3DSettingsPanel.xaml: CheckBox EffectsCheckBox; caption</comment></data>
+  <data name="WorldView3DSettingsPanel_EffectsCheckBox.ToolTipService.ToolTip" xml:space="preserve"><value>Show placed effect meshes (Effects\ folder: mist, dust, glows, ambient FX)</value><comment>WorldView3DSettingsPanel.xaml: CheckBox EffectsCheckBox; tooltip</comment></data>
+  <data name="WorldView3DSettingsPanel_EffectsCheckBox.AutomationProperties.Name" xml:space="preserve"><value>Effect meshes</value><comment>WorldView3DSettingsPanel.xaml: CheckBox EffectsCheckBox; accessible name</comment></data>
+  <data name="WorldView3DSettingsPanel_SkyMeshesCheckBox.Content" xml:space="preserve"><value>Sky meshes</value><comment>WorldView3DSettingsPanel.xaml: CheckBox SkyMeshesCheckBox; caption</comment></data>
+  <data name="WorldView3DSettingsPanel_SkyMeshesCheckBox.ToolTipService.ToolTip" xml:space="preserve"><value>Show placed sky/glow meshes (Sky\ folder, e.g. DiamondCityGlow)</value><comment>WorldView3DSettingsPanel.xaml: CheckBox SkyMeshesCheckBox; tooltip</comment></data>
+  <data name="WorldView3DSettingsPanel_SkyMeshesCheckBox.AutomationProperties.Name" xml:space="preserve"><value>Sky meshes</value><comment>WorldView3DSettingsPanel.xaml: CheckBox SkyMeshesCheckBox; accessible name</comment></data>
+  <data name="WorldView3DSettingsPanel_AnimationsCheckBox.Content" xml:space="preserve"><value>Animations</value><comment>WorldView3DSettingsPanel.xaml: CheckBox AnimationsCheckBox; caption</comment></data>
+  <data name="WorldView3DSettingsPanel_AnimationsCheckBox.ToolTipService.ToolTip" xml:space="preserve"><value>Play NIF animations (banner sway, waterfall and lava scrolling); off = static rest pose</value><comment>WorldView3DSettingsPanel.xaml: CheckBox AnimationsCheckBox; tooltip</comment></data>
+  <data name="WorldView3DSettingsPanel_AnimationsCheckBox.AutomationProperties.Name" xml:space="preserve"><value>Animations</value><comment>WorldView3DSettingsPanel.xaml: CheckBox AnimationsCheckBox; accessible name</comment></data>
+  <data name="WorldView3DSettingsPanel_Others.Text" xml:space="preserve"><value>Others</value><comment>WorldView3DSettingsPanel.xaml: TextBlock; text</comment></data>
+  <data name="WorldView3DSettingsPanel_EditorMarkersCheckBox.Content" xml:space="preserve"><value>Editor markers</value><comment>WorldView3DSettingsPanel.xaml: CheckBox EditorMarkersCheckBox; caption</comment></data>
+  <data name="WorldView3DSettingsPanel_EditorMarkersCheckBox.ToolTipService.ToolTip" xml:space="preserve"><value>Show editor/engine markers (XMarkers, travel/door markers)</value><comment>WorldView3DSettingsPanel.xaml: CheckBox EditorMarkersCheckBox; tooltip</comment></data>
+  <data name="WorldView3DSettingsPanel_EditorMarkersCheckBox.AutomationProperties.Name" xml:space="preserve"><value>Editor markers</value><comment>WorldView3DSettingsPanel.xaml: CheckBox EditorMarkersCheckBox; accessible name</comment></data>
+  <data name="WorldView3DSettingsPanel_ActivatorsCheckBox.Content" xml:space="preserve"><value>Activators</value><comment>WorldView3DSettingsPanel.xaml: CheckBox ActivatorsCheckBox; caption</comment></data>
+  <data name="WorldView3DSettingsPanel_ActivatorsCheckBox.ToolTipService.ToolTip" xml:space="preserve"><value>Show activator objects (levers, terminals, buttons)</value><comment>WorldView3DSettingsPanel.xaml: CheckBox ActivatorsCheckBox; tooltip</comment></data>
+  <data name="WorldView3DSettingsPanel_ActivatorsCheckBox.AutomationProperties.Name" xml:space="preserve"><value>Activators</value><comment>WorldView3DSettingsPanel.xaml: CheckBox ActivatorsCheckBox; accessible name</comment></data>
+  <data name="WorldView3DSettingsPanel_DisabledCheckBox.Content" xml:space="preserve"><value>Initially-disabled objects</value><comment>WorldView3DSettingsPanel.xaml: CheckBox DisabledCheckBox; caption</comment></data>
+  <data name="WorldView3DSettingsPanel_DisabledCheckBox.ToolTipService.ToolTip" xml:space="preserve"><value>Show objects flagged initially-disabled (press 7)</value><comment>WorldView3DSettingsPanel.xaml: CheckBox DisabledCheckBox; tooltip</comment></data>
+  <data name="WorldView3DSettingsPanel_DisabledCheckBox.AutomationProperties.Name" xml:space="preserve"><value>Initially-disabled objects</value><comment>WorldView3DSettingsPanel.xaml: CheckBox DisabledCheckBox; accessible name</comment></data>
+  <data name="WorldView3DSettingsPanel_ResetReferenceOverridesButton.Content" xml:space="preserve"><value>Reset per-object previews</value><comment>WorldView3DSettingsPanel.xaml: Button ResetReferenceOverridesButton; caption</comment></data>
+  <data name="WorldView3DSettingsPanel_ResetReferenceOverridesButton.ToolTipService.ToolTip" xml:space="preserve"><value>Restore authored REFR/XESP visibility for every per-object Shown or Hidden preview in this scene</value><comment>WorldView3DSettingsPanel.xaml: Button ResetReferenceOverridesButton; tooltip</comment></data>
+  <data name="WorldView3DSettingsPanel_ResetReferenceOverridesButton.AutomationProperties.Name" xml:space="preserve"><value>Reset all per-object visibility previews</value><comment>WorldView3DSettingsPanel.xaml: Button ResetReferenceOverridesButton; accessible name</comment></data>
+  <data name="WorldView3DSettingsPanel_Camera.Text" xml:space="preserve"><value>Camera</value><comment>WorldView3DSettingsPanel.xaml: TextBlock; text</comment></data>
+  <data name="WorldView3DSettingsPanel_Projection.Text" xml:space="preserve"><value>Projection</value><comment>WorldView3DSettingsPanel.xaml: TextBlock; text</comment></data>
+  <data name="WorldView3DSettingsPanel_ProjectionModeRadios.ToolTipService.ToolTip" xml:space="preserve"><value>In projection modes, drag to pan and Shift+drag to rotate</value><comment>WorldView3DSettingsPanel.xaml: RadioButtons ProjectionModeRadios; tooltip</comment></data>
+  <data name="WorldView3DSettingsPanel_ProjectionModeRadios.AutomationProperties.Name" xml:space="preserve"><value>Projection mode</value><comment>WorldView3DSettingsPanel.xaml: RadioButtons ProjectionModeRadios; accessible name</comment></data>
+  <data name="WorldView3DSettingsPanel_FovLabel.Text" xml:space="preserve"><value>Field of view</value><comment>WorldView3DSettingsPanel.xaml: TextBlock FovLabel; text</comment></data>
+  <data name="WorldView3DSettingsPanel_FovSlider.ToolTipService.ToolTip" xml:space="preserve"><value>Perspective field of view (degrees) — perspective mode only</value><comment>WorldView3DSettingsPanel.xaml: Slider FovSlider; tooltip</comment></data>
+  <data name="WorldView3DSettingsPanel_FovSlider.AutomationProperties.Name" xml:space="preserve"><value>Field of view</value><comment>WorldView3DSettingsPanel.xaml: Slider FovSlider; accessible name</comment></data>
+  <data name="WorldView3DSettingsPanel_FlyModeToggle.Header" xml:space="preserve"><value>Camera mode</value><comment>WorldView3DSettingsPanel.xaml: ToggleSwitch FlyModeToggle; header</comment></data>
+  <data name="WorldView3DSettingsPanel_FlyModeToggle.OnContent" xml:space="preserve"><value>Fly</value><comment>WorldView3DSettingsPanel.xaml: ToggleSwitch FlyModeToggle; caption when on</comment></data>
+  <data name="WorldView3DSettingsPanel_FlyModeToggle.OffContent" xml:space="preserve"><value>Walk</value><comment>WorldView3DSettingsPanel.xaml: ToggleSwitch FlyModeToggle; caption when off</comment></data>
+  <data name="WorldView3DSettingsPanel_FlyModeToggle.ToolTipService.ToolTip" xml:space="preserve"><value>Fly (free camera) or Walk (ground-locked) — press F</value><comment>WorldView3DSettingsPanel.xaml: ToggleSwitch FlyModeToggle; tooltip</comment></data>
+  <data name="WorldView3DSettingsPanel_FlyModeToggle.AutomationProperties.Name" xml:space="preserve"><value>Camera mode</value><comment>WorldView3DSettingsPanel.xaml: ToggleSwitch FlyModeToggle; accessible name</comment></data>
+  <data name="WorldView3DSettingsPanel_FullDetailValueLabel.Text" xml:space="preserve"><value>Full detail 16 c</value><comment>WorldView3DSettingsPanel.xaml: TextBlock FullDetailValueLabel; text</comment></data>
+  <data name="WorldView3DSettingsPanel_FullDetailValueLabel.ToolTipService.ToolTip" xml:space="preserve"><value>Set in Settings, Performance. Page Up / Page Down.</value><comment>WorldView3DSettingsPanel.xaml: TextBlock FullDetailValueLabel; tooltip</comment></data>
+  <!-- App/Controls/WorldspaceListControl.xaml -->
+  <data name="WorldspaceListControl_SearchBox.PlaceholderText" xml:space="preserve"><value>Search worldspaces...</value><comment>WorldspaceListControl.xaml: TextBox SearchBox; placeholder</comment></data>
+  <data name="WorldspaceListControl_SearchBox.AutomationProperties.Name" xml:space="preserve"><value>Search worldspaces</value><comment>WorldspaceListControl.xaml: TextBox SearchBox; accessible name</comment></data>
+  <data name="WorldspaceListControl_FilterHasCells.Content" xml:space="preserve"><value>Has cells</value><comment>WorldspaceListControl.xaml: CheckBox FilterHasCells; caption</comment></data>
+  <data name="WorldspaceListControl_FilterHasCells.AutomationProperties.Name" xml:space="preserve"><value>Only worldspaces that have cells</value><comment>WorldspaceListControl.xaml: CheckBox FilterHasCells; accessible name</comment></data>
+  <data name="WorldspaceListControl_SortCombo.ToolTipService.ToolTip" xml:space="preserve"><value>Sort order for the worldspace list</value><comment>WorldspaceListControl.xaml: ComboBox SortCombo; tooltip</comment></data>
+  <data name="WorldspaceListControl_SortCombo.AutomationProperties.Name" xml:space="preserve"><value>Sort worldspaces</value><comment>WorldspaceListControl.xaml: ComboBox SortCombo; accessible name</comment></data>
+  <data name="WorldspaceListControl_SortName.Content" xml:space="preserve"><value>Sort: Name</value><comment>WorldspaceListControl.xaml: ComboBoxItem; caption</comment></data>
+  <data name="WorldspaceListControl_SortCellCount.Content" xml:space="preserve"><value>Sort: Cell count</value><comment>WorldspaceListControl.xaml: ComboBoxItem; caption</comment></data>
+  <data name="WorldspaceListControl_WorldspaceListView.AutomationProperties.Name" xml:space="preserve"><value>Worldspaces</value><comment>WorldspaceListControl.xaml: ListView WorldspaceListView; accessible name</comment></data>
+  <!-- App/Dialogs/KeyboardShortcutsDialog.xaml -->
+  <data name="KeyboardShortcutsDialog_KeyboardShortcuts.AutomationProperties.Name" xml:space="preserve"><value>Keyboard shortcuts</value><comment>KeyboardShortcutsDialog.xaml: ContentDialog; accessible name</comment></data>
+  <data name="KeyboardShortcutsDialog_ShortcutsList.AutomationProperties.Name" xml:space="preserve"><value>Keyboard shortcuts list</value><comment>KeyboardShortcutsDialog.xaml: ListView ShortcutsList; accessible name</comment></data>
+  <!-- App/HexViewer/HexViewerControl.xaml -->
+  <data name="HexViewerControl_SearchToggleButton.ToolTipService.ToolTip" xml:space="preserve"><value>Search (Ctrl+F)</value><comment>HexViewerControl.xaml: Button SearchToggleButton; tooltip</comment></data>
+  <data name="HexViewerControl_SearchToggleButton.AutomationProperties.Name" xml:space="preserve"><value>Search</value><comment>HexViewerControl.xaml: Button SearchToggleButton; accessible name</comment></data>
+  <data name="HexViewerControl_SearchToggleButton.AutomationProperties.HelpText" xml:space="preserve"><value>Open search bar (Ctrl+F)</value><comment>HexViewerControl.xaml: Button SearchToggleButton; accessible help text</comment></data>
+  <data name="HexViewerControl_HexCopyMenuItem.Text" xml:space="preserve"><value>Copy</value><comment>HexViewerControl.xaml: MenuFlyoutItem HexCopyMenuItem; text</comment></data>
+  <data name="HexViewerControl_AsciiCopyMenuItem.Text" xml:space="preserve"><value>Copy</value><comment>HexViewerControl.xaml: MenuFlyoutItem AsciiCopyMenuItem; text</comment></data>
+  <data name="HexViewerControl_VirtualScrollBar.AutomationProperties.Name" xml:space="preserve"><value>Hex view scroll position</value><comment>HexViewerControl.xaml: Slider VirtualScrollBar; accessible name</comment></data>
+  <data name="HexViewerControl_SearchTextBox.PlaceholderText" xml:space="preserve"><value>Search...</value><comment>HexViewerControl.xaml: TextBox SearchTextBox; placeholder</comment></data>
+  <data name="HexViewerControl_SearchTextBox.AutomationProperties.Name" xml:space="preserve"><value>Search query</value><comment>HexViewerControl.xaml: TextBox SearchTextBox; accessible name</comment></data>
+  <data name="HexViewerControl_SearchTextBox.AutomationProperties.HelpText" xml:space="preserve"><value>Enter text to search in the hex view; Enter finds next, Shift+Enter finds previous</value><comment>HexViewerControl.xaml: TextBox SearchTextBox; accessible help text</comment></data>
+  <data name="HexViewerControl_SearchPrevButton.ToolTipService.ToolTip" xml:space="preserve"><value>Previous (Shift+F3)</value><comment>HexViewerControl.xaml: Button SearchPrevButton; tooltip</comment></data>
+  <data name="HexViewerControl_SearchPrevButton.AutomationProperties.Name" xml:space="preserve"><value>Find previous</value><comment>HexViewerControl.xaml: Button SearchPrevButton; accessible name</comment></data>
+  <data name="HexViewerControl_SearchPrevButton.AutomationProperties.HelpText" xml:space="preserve"><value>Find previous match (Shift+F3)</value><comment>HexViewerControl.xaml: Button SearchPrevButton; accessible help text</comment></data>
+  <data name="HexViewerControl_SearchNextButton.ToolTipService.ToolTip" xml:space="preserve"><value>Next (F3)</value><comment>HexViewerControl.xaml: Button SearchNextButton; tooltip</comment></data>
+  <data name="HexViewerControl_SearchNextButton.AutomationProperties.Name" xml:space="preserve"><value>Find next</value><comment>HexViewerControl.xaml: Button SearchNextButton; accessible name</comment></data>
+  <data name="HexViewerControl_SearchNextButton.AutomationProperties.HelpText" xml:space="preserve"><value>Find next match (F3)</value><comment>HexViewerControl.xaml: Button SearchNextButton; accessible help text</comment></data>
+  <data name="HexViewerControl_SearchButton.Content" xml:space="preserve"><value>Search</value><comment>HexViewerControl.xaml: Button SearchButton; caption</comment></data>
+  <data name="HexViewerControl_SearchModeText.Content" xml:space="preserve"><value>Text</value><comment>HexViewerControl.xaml: RadioButton SearchModeText; caption</comment></data>
+  <data name="HexViewerControl_SearchModeHex.Content" xml:space="preserve"><value>Hex</value><comment>HexViewerControl.xaml: RadioButton SearchModeHex; caption</comment></data>
+  <data name="HexViewerControl_SearchCaseSensitive.Content" xml:space="preserve"><value>Match case</value><comment>HexViewerControl.xaml: CheckBox SearchCaseSensitive; caption</comment></data>
+  <data name="HexViewerControl_PositionIndicator.Text" xml:space="preserve"><value>Offset: 0x00000000</value><comment>HexViewerControl.xaml: TextBlock PositionIndicator; text</comment></data>
+  <data name="HexViewerControl_Minimap.Text" xml:space="preserve"><value>Minimap</value><comment>HexViewerControl.xaml: TextBlock; text</comment></data>
+  <data name="HexViewerControl_MinimapZoomSlider.AutomationProperties.Name" xml:space="preserve"><value>Minimap zoom</value><comment>HexViewerControl.xaml: Slider MinimapZoomSlider; accessible name</comment></data>
+  <!-- App/MainWindow.xaml -->
+  <data name="MainWindow_NavBackButton.ToolTipService.ToolTip" xml:space="preserve"><value>Back (Alt+Left)</value><comment>MainWindow.xaml: Button NavBackButton; tooltip</comment></data>
+  <data name="MainWindow_NavBackButton.AutomationProperties.Name" xml:space="preserve"><value>Back</value><comment>MainWindow.xaml: Button NavBackButton; accessible name</comment></data>
+  <data name="MainWindow_NavBackButton.AutomationProperties.HelpText" xml:space="preserve"><value>Go back to the previously viewed tab; on the Dialogue tab, to the conversation's previous step first (Alt+Left)</value><comment>MainWindow.xaml: Button NavBackButton; accessible help text</comment></data>
+  <data name="MainWindow_NavForwardButton.ToolTipService.ToolTip" xml:space="preserve"><value>Forward (Alt+Right)</value><comment>MainWindow.xaml: Button NavForwardButton; tooltip</comment></data>
+  <data name="MainWindow_NavForwardButton.AutomationProperties.Name" xml:space="preserve"><value>Forward</value><comment>MainWindow.xaml: Button NavForwardButton; accessible name</comment></data>
+  <data name="MainWindow_NavForwardButton.AutomationProperties.HelpText" xml:space="preserve"><value>Go forward to the next tab in navigation history; on the Dialogue tab, to the conversation's next step first (Alt+Right)</value><comment>MainWindow.xaml: Button NavForwardButton; accessible help text</comment></data>
+  <!-- App/Tabs/AssetBrowser/AssetBrowserTab.xaml -->
+  <data name="AssetBrowserTab_DDS.Content" xml:space="preserve"><value>DDS</value><comment>AssetBrowserTab.xaml: ComboBoxItem; caption</comment></data>
+  <data name="AssetBrowserTab_PNG.Content" xml:space="preserve"><value>PNG</value><comment>AssetBrowserTab.xaml: ComboBoxItem; caption</comment></data>
+  <data name="AssetBrowserTab_DDS_2.Content" xml:space="preserve"><value>DDS</value><comment>AssetBrowserTab.xaml: ComboBoxItem; caption</comment></data>
+  <data name="AssetBrowserTab_WAV.Content" xml:space="preserve"><value>WAV</value><comment>AssetBrowserTab.xaml: ComboBoxItem; caption</comment></data>
+  <data name="AssetBrowserTab_MP3.Content" xml:space="preserve"><value>MP3</value><comment>AssetBrowserTab.xaml: ComboBoxItem; caption</comment></data>
+  <data name="AssetBrowserTab_FLAC.Content" xml:space="preserve"><value>FLAC</value><comment>AssetBrowserTab.xaml: ComboBoxItem; caption</comment></data>
+  <data name="AssetBrowserTab_MP4.Content" xml:space="preserve"><value>MP4</value><comment>AssetBrowserTab.xaml: ComboBoxItem; caption</comment></data>
+  <data name="AssetBrowserTab_GlTFGlb.Content" xml:space="preserve"><value>glTF (.glb)</value><comment>AssetBrowserTab.xaml: ComboBoxItem; caption</comment></data>
+  <data name="AssetBrowserTab_BlenderBlend.Content" xml:space="preserve"><value>Blender (.blend)</value><comment>AssetBrowserTab.xaml: ComboBoxItem; caption</comment></data>
+  <!-- App/Tabs/BatchModeTab.xaml -->
+  <data name="BatchModeTab_FileTypes.Text" xml:space="preserve"><value>File Types</value><comment>BatchModeTab.xaml: TextBlock; text</comment></data>
+  <data name="BatchModeTab_Conversion.Text" xml:space="preserve"><value>Conversion</value><comment>BatchModeTab.xaml: TextBlock; text</comment></data>
+  <data name="BatchModeTab_Processing.Text" xml:space="preserve"><value>Processing</value><comment>BatchModeTab.xaml: TextBlock; text</comment></data>
+  <data name="BatchModeTab_BatchCrossDumpCompareCheckBox.Content" xml:space="preserve"><value>Cross-dump comparison</value><comment>BatchModeTab.xaml: CheckBox BatchCrossDumpCompareCheckBox; caption</comment></data>
+  <data name="BatchModeTab_BatchCrossDumpCompareCheckBox.ToolTipService.ToolTip" xml:space="preserve"><value>After batch processing, generate comparison CSVs showing field changes across all dumps</value><comment>BatchModeTab.xaml: CheckBox BatchCrossDumpCompareCheckBox; tooltip</comment></data>
+  <data name="BatchModeTab_LoadOrderButton.Content" xml:space="preserve"><value>Load Order...</value><comment>BatchModeTab.xaml: Button LoadOrderButton; caption</comment></data>
+  <data name="BatchModeTab_SortByFilename.AutomationProperties.Name" xml:space="preserve"><value>Sort by filename</value><comment>BatchModeTab.xaml: Button; accessible name</comment></data>
+  <data name="BatchModeTab_SortBySize.AutomationProperties.Name" xml:space="preserve"><value>Sort by size</value><comment>BatchModeTab.xaml: Button; accessible name</comment></data>
+  <data name="BatchModeTab_SortByStatus.AutomationProperties.Name" xml:space="preserve"><value>Sort by status</value><comment>BatchModeTab.xaml: Button; accessible name</comment></data>
+  <data name="BatchModeTab_DumpFilesListView.AutomationProperties.Name" xml:space="preserve"><value>Memory dumps to carve</value><comment>BatchModeTab.xaml: ListView DumpFilesListView; accessible name</comment></data>
+  <!-- App/Tabs/BsaExtractorTab.xaml -->
+  <data name="BsaExtractorTab_Extraction.Text" xml:space="preserve"><value>Extraction</value><comment>BsaExtractorTab.xaml: TextBlock; text</comment></data>
+  <data name="BsaExtractorTab_SortByFilename.AutomationProperties.Name" xml:space="preserve"><value>Sort by filename</value><comment>BsaExtractorTab.xaml: Button; accessible name</comment></data>
+  <data name="BsaExtractorTab_SortByFolder.AutomationProperties.Name" xml:space="preserve"><value>Sort by folder</value><comment>BsaExtractorTab.xaml: Button; accessible name</comment></data>
+  <data name="BsaExtractorTab_SortBySize.AutomationProperties.Name" xml:space="preserve"><value>Sort by size</value><comment>BsaExtractorTab.xaml: Button; accessible name</comment></data>
+  <data name="BsaExtractorTab_SortByCompressedSize.AutomationProperties.Name" xml:space="preserve"><value>Sort by compressed size</value><comment>BsaExtractorTab.xaml: Button; accessible name</comment></data>
+  <data name="BsaExtractorTab_SortByStatus.AutomationProperties.Name" xml:space="preserve"><value>Sort by status</value><comment>BsaExtractorTab.xaml: Button; accessible name</comment></data>
+  <data name="BsaExtractorTab_FilesListView.AutomationProperties.Name" xml:space="preserve"><value>Files in archive</value><comment>BsaExtractorTab.xaml: ListView FilesListView; accessible name</comment></data>
+  <data name="BsaExtractorTab_FilterStatusText.Text" xml:space="preserve"><value>Showing all files</value><comment>BsaExtractorTab.xaml: TextBlock FilterStatusText; text</comment></data>
+  <data name="BsaExtractorTab_SelectedCountText.Text" xml:space="preserve"><value>0 selected</value><comment>BsaExtractorTab.xaml: TextBlock SelectedCountText; text</comment></data>
+  <data name="BsaExtractorTab_ViewPapyrusButton.Content" xml:space="preserve"><value>View Papyrus</value><comment>BsaExtractorTab.xaml: Button ViewPapyrusButton; caption</comment></data>
+  <data name="BsaExtractorTab_ViewPapyrusButton.AutomationProperties.Name" xml:space="preserve"><value>View selected Papyrus script</value><comment>BsaExtractorTab.xaml: Button ViewPapyrusButton; accessible name</comment></data>
+  <!-- App/Tabs/DdxConverterTab.xaml -->
+  <data name="DdxConverterTab_Output.Text" xml:space="preserve"><value>Output</value><comment>DdxConverterTab.xaml: TextBlock; text</comment></data>
+  <data name="DdxConverterTab_SortByFilePath.AutomationProperties.Name" xml:space="preserve"><value>Sort by file path</value><comment>DdxConverterTab.xaml: Button; accessible name</comment></data>
+  <data name="DdxConverterTab_SortBySize.AutomationProperties.Name" xml:space="preserve"><value>Sort by size</value><comment>DdxConverterTab.xaml: Button; accessible name</comment></data>
+  <data name="DdxConverterTab_SortByFormat.AutomationProperties.Name" xml:space="preserve"><value>Sort by format</value><comment>DdxConverterTab.xaml: Button; accessible name</comment></data>
+  <data name="DdxConverterTab_SortByStatus.AutomationProperties.Name" xml:space="preserve"><value>Sort by status</value><comment>DdxConverterTab.xaml: Button; accessible name</comment></data>
+  <data name="DdxConverterTab_DdxFilesListView.AutomationProperties.Name" xml:space="preserve"><value>DDX files to convert</value><comment>DdxConverterTab.xaml: ListView DdxFilesListView; accessible name</comment></data>
+  <data name="DdxConverterTab_BrowseForOutputDirectory.Content" xml:space="preserve"><value>Browse...</value><comment>DdxConverterTab.xaml: Button; caption</comment></data>
+  <data name="DdxConverterTab_BrowseForOutputDirectory.AutomationProperties.Name" xml:space="preserve"><value>Browse for output directory</value><comment>DdxConverterTab.xaml: Button; accessible name</comment></data>
+  <!-- App/Tabs/DiagnosticsTab.xaml -->
+  <data name="Button_DiagCopy.AutomationProperties.Name" xml:space="preserve"><value>Copy diagnostics snapshot to clipboard</value><comment>DiagnosticsTab.xaml: Button; accessible name</comment></data>
+  <data name="DiagnosticsTab_ResourceListView.AutomationProperties.Name" xml:space="preserve"><value>Registered resources and caches</value><comment>DiagnosticsTab.xaml: ListView ResourceListView; accessible name</comment></data>
+  <!-- App/Tabs/DmpToEsmConverterTab.xaml -->
+  <data name="DmpToEsmConverterTab_PluginMetadata.Text" xml:space="preserve"><value>Plugin metadata</value><comment>DmpToEsmConverterTab.xaml: TextBlock; text</comment></data>
+  <data name="DmpToEsmConverterTab_PluginAuthorLabel.Text" xml:space="preserve"><value>Author</value><comment>DmpToEsmConverterTab.xaml: TextBlock PluginAuthorLabel; text</comment></data>
+  <data name="DmpToEsmConverterTab_PluginDescriptionLabel.Text" xml:space="preserve"><value>Description</value><comment>DmpToEsmConverterTab.xaml: TextBlock PluginDescriptionLabel; text</comment></data>
+  <data name="DmpToEsmConverterTab_RecordHandling.Text" xml:space="preserve"><value>Record handling</value><comment>DmpToEsmConverterTab.xaml: TextBlock; text</comment></data>
+  <data name="DmpToEsmConverterTab_CompressRecordsCheckBox.Content" xml:space="preserve"><value>Compress records</value><comment>DmpToEsmConverterTab.xaml: CheckBox CompressRecordsCheckBox; caption</comment></data>
+  <data name="DmpToEsmConverterTab_CompressRecordsCheckBox.ToolTipService.ToolTip" xml:space="preserve"><value>zlib-compresses each record in the output ESM, typically shrinking the file by 30-60% with no loss of data. Fully compatible with Fallout: New Vegas. Turn off only if you need to inspect or diff the raw uncompressed record bytes.</value><comment>DmpToEsmConverterTab.xaml: CheckBox CompressRecordsCheckBox; tooltip</comment></data>
+  <data name="DmpToEsmConverterTab_RecoverGapsCheckBox.Content" xml:space="preserve"><value>Recover validated gap data (experimental)</value><comment>DmpToEsmConverterTab.xaml: CheckBox RecoverGapsCheckBox; caption</comment></data>
+  <data name="DmpToEsmConverterTab_RecoverGapsCheckBox.ToolTipService.ToolTip" xml:space="preserve"><value>Opt-in DMP recovery pass: scans uncovered memory gaps for validated raw ESM records and runtime TESForm structs, then promotes only candidates the converter can safely parse. Off by default; browser/audit visibility is unaffected.</value><comment>DmpToEsmConverterTab.xaml: CheckBox RecoverGapsCheckBox; tooltip</comment></data>
+  <data name="DmpToEsmConverterTab_Validation.Text" xml:space="preserve"><value>Validation</value><comment>DmpToEsmConverterTab.xaml: TextBlock; text</comment></data>
+  <data name="DmpToEsmConverterTab_ValidateOutputCheckBox.Content" xml:space="preserve"><value>Validate output by re-parsing (recommended)</value><comment>DmpToEsmConverterTab.xaml: CheckBox ValidateOutputCheckBox; caption</comment></data>
+  <data name="DmpToEsmConverterTab_ValidateOutputCheckBox.ToolTipService.ToolTip" xml:space="preserve"><value>Re-read the output ESM and report malformed records.</value><comment>DmpToEsmConverterTab.xaml: CheckBox ValidateOutputCheckBox; tooltip</comment></data>
+  <data name="DmpToEsmConverterTab_VerboseDecisionsCheckBox.Content" xml:space="preserve"><value>Verbose per-record decisions</value><comment>DmpToEsmConverterTab.xaml: CheckBox VerboseDecisionsCheckBox; caption</comment></data>
+  <data name="DmpToEsmConverterTab_VerboseDecisionsCheckBox.ToolTipService.ToolTip" xml:space="preserve"><value>Log per-record source choices, field changes and sanitization. Produces large logs.</value><comment>DmpToEsmConverterTab.xaml: CheckBox VerboseDecisionsCheckBox; tooltip</comment></data>
+  <data name="DmpToEsmConverterTab_AssetPacking.Text" xml:space="preserve"><value>Asset packing</value><comment>DmpToEsmConverterTab.xaml: TextBlock; text</comment></data>
+  <data name="DmpToEsmConverterTab_WriteMissingListCheckBox.Content" xml:space="preserve"><value>Write missing-assets report</value><comment>DmpToEsmConverterTab.xaml: CheckBox WriteMissingListCheckBox; caption</comment></data>
+  <data name="DmpToEsmConverterTab_WriteMissingListCheckBox.ToolTipService.ToolTip" xml:space="preserve"><value>Writes a sidecar .missing.txt next to the output BSA listing every asset the packer couldn't find, fuzzy-matched, or failed to convert. Useful for tracking down which prototype assets you still need to source.</value><comment>DmpToEsmConverterTab.xaml: CheckBox WriteMissingListCheckBox; tooltip</comment></data>
+  <data name="DmpToEsmConverterTab_IncludeUnboundAudioCheckBox.Content" xml:space="preserve"><value>Include audio without INFO matches</value><comment>DmpToEsmConverterTab.xaml: CheckBox IncludeUnboundAudioCheckBox; caption</comment></data>
+  <data name="DmpToEsmConverterTab_IncludeUnboundAudioCheckBox.ToolTipService.ToolTip" xml:space="preserve"><value>Packs selected dialogue CSV audio under its original voice path and writes a per-row audio audit.</value><comment>DmpToEsmConverterTab.xaml: CheckBox IncludeUnboundAudioCheckBox; tooltip</comment></data>
+  <data name="DmpToEsmConverterTab_OverrideVanillaCheckBox.Content" xml:space="preserve"><value>Let secondary folders override vanilla assets</value><comment>DmpToEsmConverterTab.xaml: CheckBox OverrideVanillaCheckBox; caption</comment></data>
+  <data name="DmpToEsmConverterTab_OverrideVanillaCheckBox.ToolTipService.ToolTip" xml:space="preserve"><value>Prefer secondary-folder assets over PC Data copies. Off: secondary folders fill missing assets.</value><comment>DmpToEsmConverterTab.xaml: CheckBox OverrideVanillaCheckBox; tooltip</comment></data>
+  <data name="DmpToEsmConverterTab_RefrEditorIdRemapCheckBox.Content" xml:space="preserve"><value>Remap dangling REFRs by EditorID stem (recommended)</value><comment>DmpToEsmConverterTab.xaml: CheckBox RefrEditorIdRemapCheckBox; caption</comment></data>
+  <data name="DmpToEsmConverterTab_RefrEditorIdRemapCheckBox.ToolTipService.ToolTip" xml:space="preserve"><value>When a placed reference in the dump points at a base record that no longer exists by FormID, try to bind it to a vanilla object whose EditorID shares the same stem (e.g. SCOLParkingLotChunk03 → SCOLParkingLotChunk03b). Recovers placements that would otherwise be silently dropped.</value><comment>DmpToEsmConverterTab.xaml: CheckBox RefrEditorIdRemapCheckBox; tooltip</comment></data>
+  <data name="DmpToEsmConverterTab_ReplaceCellTemporariesCheckBox.Content" xml:space="preserve"><value>Replace cell temporaries on shared cells (advanced)</value><comment>DmpToEsmConverterTab.xaml: CheckBox ReplaceCellTemporariesCheckBox; caption</comment></data>
+  <data name="DmpToEsmConverterTab_ReplaceCellTemporariesCheckBox.ToolTipService.ToolTip" xml:space="preserve"><value>Remove master temporary references absent from the dump. Persistent references remain.</value><comment>DmpToEsmConverterTab.xaml: CheckBox ReplaceCellTemporariesCheckBox; tooltip</comment></data>
+  <data name="DmpToEsmConverterTab_HeaderTextBlock.Text" xml:space="preserve"><value>DMP to ESM Converter</value><comment>DmpToEsmConverterTab.xaml: TextBlock HeaderTextBlock; text</comment></data>
+  <data name="DmpToEsmConverterTab_ReverseEngineerXbox360Memory.Text" xml:space="preserve"><value>Reverse-engineer Xbox 360 memory dump records into a PC plugin ESM, with optional asset packing from secondary data folders.</value><comment>DmpToEsmConverterTab.xaml: TextBlock; text</comment></data>
+  <data name="DmpToEsmConverterTab_Inputs.Text" xml:space="preserve"><value>Inputs</value><comment>DmpToEsmConverterTab.xaml: TextBlock; text</comment></data>
+  <data name="DmpToEsmConverterTab_PcDataDirLabel.Text" xml:space="preserve"><value>PC Data directory</value><comment>DmpToEsmConverterTab.xaml: TextBlock PcDataDirLabel; text</comment></data>
+  <data name="DmpToEsmConverterTab_PcDataDirTextBox.PlaceholderText" xml:space="preserve"><value>C:\path\to\Fallout New Vegas\Data</value><comment>DmpToEsmConverterTab.xaml: TextBox PcDataDirTextBox; placeholder</comment></data>
+  <data name="DmpToEsmConverterTab_BrowseForPCDataDirectory.Content" xml:space="preserve"><value>Browse...</value><comment>DmpToEsmConverterTab.xaml: Button; caption</comment></data>
+  <data name="DmpToEsmConverterTab_BrowseForPCDataDirectory.AutomationProperties.Name" xml:space="preserve"><value>Browse for PC Data directory</value><comment>DmpToEsmConverterTab.xaml: Button; accessible name</comment></data>
+  <data name="DmpToEsmConverterTab_OutputEsmLabel.Text" xml:space="preserve"><value>Output ESM path</value><comment>DmpToEsmConverterTab.xaml: TextBlock OutputEsmLabel; text</comment></data>
+  <data name="DmpToEsmConverterTab_OutputEsmTextBox.PlaceholderText" xml:space="preserve"><value>C:\path\to\output.esm</value><comment>DmpToEsmConverterTab.xaml: TextBox OutputEsmTextBox; placeholder</comment></data>
+  <data name="DmpToEsmConverterTab_BrowseForOutputESMPath.Content" xml:space="preserve"><value>Save...</value><comment>DmpToEsmConverterTab.xaml: Button; caption</comment></data>
+  <data name="DmpToEsmConverterTab_BrowseForOutputESMPath.AutomationProperties.Name" xml:space="preserve"><value>Browse for output ESM path</value><comment>DmpToEsmConverterTab.xaml: Button; accessible name</comment></data>
+  <data name="DmpToEsmConverterTab_SecondaryFoldersLabel.Text" xml:space="preserve"><value>Secondary data folders (drag to reorder; top = highest priority)</value><comment>DmpToEsmConverterTab.xaml: TextBlock SecondaryFoldersLabel; text</comment></data>
+  <data name="DmpToEsmConverterTab_SecondariesListView.AutomationProperties.Name" xml:space="preserve"><value>Secondary data folders</value><comment>DmpToEsmConverterTab.xaml: ListView SecondariesListView; accessible name</comment></data>
+  <data name="DmpToEsmConverterTab_SecondariesEmptyHint.Text" xml:space="preserve"><value>No secondary folders. Click "Add folder…" to add one.</value><comment>DmpToEsmConverterTab.xaml: TextBlock SecondariesEmptyHint; text</comment></data>
+  <data name="DmpToEsmConverterTab_AddSecondaryFolderButton.Content" xml:space="preserve"><value>Add folder…</value><comment>DmpToEsmConverterTab.xaml: Button AddSecondaryFolderButton; caption</comment></data>
+  <data name="DmpToEsmConverterTab_AddSecondaryFolderButton.AutomationProperties.Name" xml:space="preserve"><value>Add secondary data folder</value><comment>DmpToEsmConverterTab.xaml: Button AddSecondaryFolderButton; accessible name</comment></data>
+  <data name="DmpToEsmConverterTab_DialogueCsvLabel.Text" xml:space="preserve"><value>Dialogue audio CSVs (Bethesda Audio Transcriber exports; supplies voice/lip requests for INFO records)</value><comment>DmpToEsmConverterTab.xaml: TextBlock DialogueCsvLabel; text</comment></data>
+  <data name="DmpToEsmConverterTab_DialogueCsvListView.AutomationProperties.Name" xml:space="preserve"><value>Dialogue audio CSVs</value><comment>DmpToEsmConverterTab.xaml: ListView DialogueCsvListView; accessible name</comment></data>
+  <data name="DmpToEsmConverterTab_DialogueCsvEmptyHint.Text" xml:space="preserve"><value>No dialogue CSVs. Click "Add CSV…" to add one.</value><comment>DmpToEsmConverterTab.xaml: TextBlock DialogueCsvEmptyHint; text</comment></data>
+  <data name="DmpToEsmConverterTab_AddDialogueCsvButton.Content" xml:space="preserve"><value>Add CSV…</value><comment>DmpToEsmConverterTab.xaml: Button AddDialogueCsvButton; caption</comment></data>
+  <data name="DmpToEsmConverterTab_AddDialogueCsvButton.AutomationProperties.Name" xml:space="preserve"><value>Add dialogue audio CSV</value><comment>DmpToEsmConverterTab.xaml: Button AddDialogueCsvButton; accessible name</comment></data>
+  <data name="DmpToEsmConverterTab_PackAssetsCheckBox.Content" xml:space="preserve"><value>Pack missing assets into a BSA</value><comment>DmpToEsmConverterTab.xaml: CheckBox PackAssetsCheckBox; caption</comment></data>
+  <data name="DmpToEsmConverterTab_PackAssetsCheckBox.ToolTipService.ToolTip" xml:space="preserve"><value>After the ESM is written, scans it for asset paths that aren't in your PC Data folder, sources them from the secondary folders above, and packs them into a BSA next to the ESM. Required to play the converted plugin without copying loose files into Data.</value><comment>DmpToEsmConverterTab.xaml: CheckBox PackAssetsCheckBox; tooltip</comment></data>
+  <data name="DmpToEsmConverterTab_OutputBsaLabel.Text" xml:space="preserve"><value>Output BSA path</value><comment>DmpToEsmConverterTab.xaml: TextBlock OutputBsaLabel; text</comment></data>
+  <data name="DmpToEsmConverterTab_OutputBsaTextBox.PlaceholderText" xml:space="preserve"><value>C:\path\to\output.bsa</value><comment>DmpToEsmConverterTab.xaml: TextBox OutputBsaTextBox; placeholder</comment></data>
+  <data name="DmpToEsmConverterTab_BrowseForOutputBSAPath.Content" xml:space="preserve"><value>Save...</value><comment>DmpToEsmConverterTab.xaml: Button; caption</comment></data>
+  <data name="DmpToEsmConverterTab_BrowseForOutputBSAPath.AutomationProperties.Name" xml:space="preserve"><value>Browse for output BSA path</value><comment>DmpToEsmConverterTab.xaml: Button; accessible name</comment></data>
+  <data name="DmpToEsmConverterTab_ConvertButton.Content" xml:space="preserve"><value>Convert</value><comment>DmpToEsmConverterTab.xaml: Button ConvertButton; caption</comment></data>
+  <data name="DmpToEsmConverterTab_ConvertButton.AutomationProperties.Name" xml:space="preserve"><value>Convert DMP to ESM</value><comment>DmpToEsmConverterTab.xaml: Button ConvertButton; accessible name</comment></data>
+  <data name="DmpToEsmConverterTab_CancelButton.Content" xml:space="preserve"><value>Cancel</value><comment>DmpToEsmConverterTab.xaml: Button CancelButton; caption</comment></data>
+  <data name="DmpToEsmConverterTab_CancelButton.AutomationProperties.Name" xml:space="preserve"><value>Cancel conversion</value><comment>DmpToEsmConverterTab.xaml: Button CancelButton; accessible name</comment></data>
+  <data name="DmpToEsmConverterTab_Progress.Text" xml:space="preserve"><value>Progress</value><comment>DmpToEsmConverterTab.xaml: TextBlock; text</comment></data>
+  <data name="DmpToEsmConverterTab_FilterComboBox.AutomationProperties.Name" xml:space="preserve"><value>Severity filter</value><comment>DmpToEsmConverterTab.xaml: ComboBox FilterComboBox; accessible name</comment></data>
+  <data name="DmpToEsmConverterTab_All.Content" xml:space="preserve"><value>All</value><comment>DmpToEsmConverterTab.xaml: ComboBoxItem; caption</comment></data>
+  <data name="DmpToEsmConverterTab_Decisions.Content" xml:space="preserve"><value>Decisions+</value><comment>DmpToEsmConverterTab.xaml: ComboBoxItem; caption</comment></data>
+  <data name="DmpToEsmConverterTab_Warnings.Content" xml:space="preserve"><value>Warnings+</value><comment>DmpToEsmConverterTab.xaml: ComboBoxItem; caption</comment></data>
+  <data name="DmpToEsmConverterTab_ErrorsOnly.Content" xml:space="preserve"><value>Errors only</value><comment>DmpToEsmConverterTab.xaml: ComboBoxItem; caption</comment></data>
+  <data name="DmpToEsmConverterTab_CopyFilteredLogToClipboard.Content" xml:space="preserve"><value>Copy</value><comment>DmpToEsmConverterTab.xaml: Button; caption</comment></data>
+  <data name="DmpToEsmConverterTab_CopyFilteredLogToClipboard.AutomationProperties.Name" xml:space="preserve"><value>Copy filtered log to clipboard</value><comment>DmpToEsmConverterTab.xaml: Button; accessible name</comment></data>
+  <data name="DmpToEsmConverterTab_ClearLogButton.Content" xml:space="preserve"><value>Clear</value><comment>DmpToEsmConverterTab.xaml: Button ClearLogButton; caption</comment></data>
+  <data name="DmpToEsmConverterTab_ClearLogButton.AutomationProperties.Name" xml:space="preserve"><value>Clear progress log</value><comment>DmpToEsmConverterTab.xaml: Button ClearLogButton; accessible name</comment></data>
+  <data name="DmpToEsmConverterTab_PhaseStatusTextBlock.Text" xml:space="preserve"><value>Idle.</value><comment>DmpToEsmConverterTab.xaml: TextBlock PhaseStatusTextBlock; text</comment></data>
+  <data name="DmpToEsmConverterTab_EventsListView.AutomationProperties.Name" xml:space="preserve"><value>Conversion progress events</value><comment>DmpToEsmConverterTab.xaml: ListView EventsListView; accessible name</comment></data>
+  <data name="DmpToEsmConverterTab_LogFooterTextBlock.Text" xml:space="preserve"><value>0 events</value><comment>DmpToEsmConverterTab.xaml: TextBlock LogFooterTextBlock; text</comment></data>
+  <!-- App/Tabs/NifConverterTab.xaml -->
+  <data name="NifConverterTab_Output.Text" xml:space="preserve"><value>Output</value><comment>NifConverterTab.xaml: TextBlock; text</comment></data>
+  <data name="NifConverterTab_SortByFilePath.AutomationProperties.Name" xml:space="preserve"><value>Sort by file path</value><comment>NifConverterTab.xaml: Button; accessible name</comment></data>
+  <data name="NifConverterTab_SortBySize.AutomationProperties.Name" xml:space="preserve"><value>Sort by size</value><comment>NifConverterTab.xaml: Button; accessible name</comment></data>
+  <data name="NifConverterTab_SortByFormat.AutomationProperties.Name" xml:space="preserve"><value>Sort by format</value><comment>NifConverterTab.xaml: Button; accessible name</comment></data>
+  <data name="NifConverterTab_SortByStatus.AutomationProperties.Name" xml:space="preserve"><value>Sort by status</value><comment>NifConverterTab.xaml: Button; accessible name</comment></data>
+  <data name="NifConverterTab_NifFilesListView.AutomationProperties.Name" xml:space="preserve"><value>Files to convert</value><comment>NifConverterTab.xaml: ListView NifFilesListView; accessible name</comment></data>
+  <data name="NifConverterTab_BrowseForInputDirectory.Content" xml:space="preserve"><value>Browse...</value><comment>NifConverterTab.xaml: Button; caption</comment></data>
+  <data name="NifConverterTab_BrowseForInputDirectory.AutomationProperties.Name" xml:space="preserve"><value>Browse for input directory</value><comment>NifConverterTab.xaml: Button; accessible name</comment></data>
+  <data name="NifConverterTab_BrowseForOutputDirectory.Content" xml:space="preserve"><value>Browse...</value><comment>NifConverterTab.xaml: Button; caption</comment></data>
+  <data name="NifConverterTab_BrowseForOutputDirectory.AutomationProperties.Name" xml:space="preserve"><value>Browse for output directory</value><comment>NifConverterTab.xaml: Button; accessible name</comment></data>
+  <data name="NifConverterTab_NifViewerPathTextBox.PlaceholderText" xml:space="preserve"><value>Directory or archive path...</value><comment>NifConverterTab.xaml: TextBox NifViewerPathTextBox; placeholder</comment></data>
+  <data name="NifConverterTab_NifViewerPathTextBox.AutomationProperties.Name" xml:space="preserve"><value>NIF source path</value><comment>NifConverterTab.xaml: TextBox NifViewerPathTextBox; accessible name</comment></data>
+  <data name="NifConverterTab_NifViewerPathTextBox.AutomationProperties.HelpText" xml:space="preserve"><value>Path to a folder containing NIF files, or an archive</value><comment>NifConverterTab.xaml: TextBox NifViewerPathTextBox; accessible help text</comment></data>
+  <data name="NifConverterTab_NifViewerSourceBrowseButton.ToolTipService.ToolTip" xml:space="preserve"><value>Browse for a directory, BSA, or BA2 file</value><comment>NifConverterTab.xaml: DropDownButton NifViewerSourceBrowseButton; tooltip</comment></data>
+  <data name="NifConverterTab_NifViewerSourceBrowseButton.AutomationProperties.Name" xml:space="preserve"><value>Open folder or archive</value><comment>NifConverterTab.xaml: DropDownButton NifViewerSourceBrowseButton; accessible name</comment></data>
+  <data name="NifConverterTab_OpenFolder.Text" xml:space="preserve"><value>Open Folder...</value><comment>NifConverterTab.xaml: MenuFlyoutItem; text</comment></data>
+  <data name="NifConverterTab_OpenArchive.Text" xml:space="preserve"><value>Open Archive...</value><comment>NifConverterTab.xaml: MenuFlyoutItem; text</comment></data>
+  <data name="NifConverterTab_NifViewerTextureOverrideTextBox.PlaceholderText" xml:space="preserve"><value>Optional texture-source override...</value><comment>NifConverterTab.xaml: TextBox NifViewerTextureOverrideTextBox; placeholder</comment></data>
+  <data name="NifConverterTab_NifViewerTextureOverrideTextBox.AutomationProperties.Name" xml:space="preserve"><value>Texture-source override paths</value><comment>NifConverterTab.xaml: TextBox NifViewerTextureOverrideTextBox; accessible name</comment></data>
+  <data name="NifConverterTab_NifViewerTextureOverrideTextBox.AutomationProperties.HelpText" xml:space="preserve"><value>Optional semicolon-separated BSA, BA2, or loose-directory paths; leave empty to auto-detect</value><comment>NifConverterTab.xaml: TextBox NifViewerTextureOverrideTextBox; accessible help text</comment></data>
+  <data name="NifConverterTab_NifViewerTextureBrowseButton.ToolTipService.ToolTip" xml:space="preserve"><value>Browse for a texture BSA or BA2</value><comment>NifConverterTab.xaml: Button NifViewerTextureBrowseButton; tooltip</comment></data>
+  <data name="NifConverterTab_NifViewerTextureBrowseButton.AutomationProperties.Name" xml:space="preserve"><value>Browse for a texture archive</value><comment>NifConverterTab.xaml: Button NifViewerTextureBrowseButton; accessible name</comment></data>
+  <data name="NifConverterTab_NifViewerTextureSourcesText.Text" xml:space="preserve"><value>Texture sources: auto-detected when a source is opened</value><comment>NifConverterTab.xaml: TextBlock NifViewerTextureSourcesText; text</comment></data>
+  <data name="NifConverterTab_NifViewerSearchBox.PlaceholderText" xml:space="preserve"><value>Filter files...</value><comment>NifConverterTab.xaml: TextBox NifViewerSearchBox; placeholder</comment></data>
+  <data name="NifConverterTab_NifViewerSearchBox.AutomationProperties.Name" xml:space="preserve"><value>Filter files</value><comment>NifConverterTab.xaml: TextBox NifViewerSearchBox; accessible name</comment></data>
+  <data name="NifConverterTab_NifViewerSearchBox.AutomationProperties.HelpText" xml:space="preserve"><value>Narrow the file tree to matching names</value><comment>NifConverterTab.xaml: TextBox NifViewerSearchBox; accessible help text</comment></data>
+  <data name="NifConverterTab_NifViewerTreeView.AutomationProperties.Name" xml:space="preserve"><value>NIF files in selected source</value><comment>NifConverterTab.xaml: TreeView NifViewerTreeView; accessible name</comment></data>
+  <data name="NifConverterTab_NifViewerSourceProgressBar.AutomationProperties.Name" xml:space="preserve"><value>Opening NIF source</value><comment>NifConverterTab.xaml: ProgressBar NifViewerSourceProgressBar; accessible name</comment></data>
+  <data name="NifConverterTab_NifViewerSourceProgressText.Text" xml:space="preserve"><value>Opening source...</value><comment>NifConverterTab.xaml: TextBlock NifViewerSourceProgressText; text</comment></data>
+  <data name="NifConverterTab_NifViewerPlaceholderText.Text" xml:space="preserve"><value>Selected mesh will be shown here</value><comment>NifConverterTab.xaml: TextBlock NifViewerPlaceholderText; text</comment></data>
+  <data name="NifConverterTab_Info.Header" xml:space="preserve"><value>Info</value><comment>NifConverterTab.xaml: TabViewItem; header</comment></data>
+  <data name="NifConverterTab_NIFInfo.Text" xml:space="preserve"><value>NIF Info</value><comment>NifConverterTab.xaml: TextBlock; text</comment></data>
+  <data name="NifConverterTab_NifViewerInfoText.Text" xml:space="preserve"><value>No file selected</value><comment>NifConverterTab.xaml: TextBlock NifViewerInfoText; text</comment></data>
+  <data name="NifConverterTab_BlockTypes.Text" xml:space="preserve"><value>Block Types</value><comment>NifConverterTab.xaml: TextBlock; text</comment></data>
+  <data name="NifConverterTab_Export.Text" xml:space="preserve"><value>Export</value><comment>NifConverterTab.xaml: TextBlock; text</comment></data>
+  <data name="NifConverterTab_NifViewerExportGlbButton.Content" xml:space="preserve"><value>Export as GLB...</value><comment>NifConverterTab.xaml: Button NifViewerExportGlbButton; caption</comment></data>
+  <data name="NifConverterTab_NifViewerRenderSectionHeader.Text" xml:space="preserve"><value>Render PNG</value><comment>NifConverterTab.xaml: TextBlock NifViewerRenderSectionHeader; text</comment></data>
+  <data name="NifConverterTab_NifViewerCaptureNativePngButton.Content" xml:space="preserve"><value>Capture current native viewport...</value><comment>NifConverterTab.xaml: Button NifViewerCaptureNativePngButton; caption</comment></data>
+  <data name="NifConverterTab_SoftwareSpriteViews.Text" xml:space="preserve"><value>Software sprite views</value><comment>NifConverterTab.xaml: TextBlock; text</comment></data>
+  <data name="NifConverterTab_NifViewerPerspectiveComboBox.AutomationProperties.Name" xml:space="preserve"><value>Render perspective</value><comment>NifConverterTab.xaml: ComboBox NifViewerPerspectiveComboBox; accessible name</comment></data>
+  <data name="NifConverterTab_FrontSingleView.Content" xml:space="preserve"><value>Front (single view)</value><comment>NifConverterTab.xaml: ComboBoxItem; caption</comment></data>
+  <data name="NifConverterTab_Isometric4Views.Content" xml:space="preserve"><value>Isometric (4 views)</value><comment>NifConverterTab.xaml: ComboBoxItem; caption</comment></data>
+  <data name="NifConverterTab_Side4Views.Content" xml:space="preserve"><value>Side (4 views)</value><comment>NifConverterTab.xaml: ComboBoxItem; caption</comment></data>
+  <data name="NifConverterTab_Trimetric4Views.Content" xml:space="preserve"><value>Trimetric (4 views)</value><comment>NifConverterTab.xaml: ComboBoxItem; caption</comment></data>
+  <data name="NifConverterTab_NifViewerElevationSliderLabel.Text" xml:space="preserve"><value>Elevation:</value><comment>NifConverterTab.xaml: TextBlock NifViewerElevationSliderLabel; text</comment></data>
+  <data name="NifConverterTab_NifViewerElevationLabel.AutomationProperties.Name" xml:space="preserve"><value>Current elevation angle</value><comment>NifConverterTab.xaml: TextBlock NifViewerElevationLabel; accessible name</comment></data>
+  <data name="NifConverterTab_NifViewerSizeNumberBoxLabel.Text" xml:space="preserve"><value>Resolution (px):</value><comment>NifConverterTab.xaml: TextBlock NifViewerSizeNumberBoxLabel; text</comment></data>
+  <data name="NifConverterTab_NifViewerRenderPngButton.Content" xml:space="preserve"><value>Export as PNG...</value><comment>NifConverterTab.xaml: Button NifViewerRenderPngButton; caption</comment></data>
+  <data name="NifConverterTab_NifViewerAnimationTab.Header" xml:space="preserve"><value>Animation</value><comment>NifConverterTab.xaml: TabViewItem NifViewerAnimationTab; header</comment></data>
+  <data name="NifConverterTab_NifViewerAnimationSourcesText.Text" xml:space="preserve"><value>Select a NIF file to discover sibling animations</value><comment>NifConverterTab.xaml: TextBlock NifViewerAnimationSourcesText; text</comment></data>
+  <data name="NifConverterTab_NifViewerAnimationList.AutomationProperties.Name" xml:space="preserve"><value>Model-family KF animations</value><comment>NifConverterTab.xaml: ListView NifViewerAnimationList; accessible name</comment></data>
+  <data name="NifConverterTab_NifViewerAnimationLoadStatusText.Text" xml:space="preserve"><value>Select a KF to inspect its provenance</value><comment>NifConverterTab.xaml: TextBlock NifViewerAnimationLoadStatusText; text</comment></data>
+  <data name="NifConverterTab_NifViewerLoadSelectedAnimationButton.Content" xml:space="preserve"><value>Load selected KF</value><comment>NifConverterTab.xaml: Button NifViewerLoadSelectedAnimationButton; caption</comment></data>
+  <data name="NifConverterTab_NifViewerLoadSelectedAnimationButton.AutomationProperties.HelpText" xml:space="preserve"><value>Read and bind only the selected model-family KF</value><comment>NifConverterTab.xaml: Button NifViewerLoadSelectedAnimationButton; accessible help text</comment></data>
+  <data name="NifConverterTab_NifViewerAnimationLoadingRing.AutomationProperties.Name" xml:space="preserve"><value>Loading selected KF</value><comment>NifConverterTab.xaml: ProgressRing NifViewerAnimationLoadingRing; accessible name</comment></data>
+  <!-- App/Tabs/RepackerTab.xaml -->
+  <data name="RepackerTab_Configuration.Text" xml:space="preserve"><value>Configuration</value><comment>RepackerTab.xaml: TextBlock; text</comment></data>
+  <data name="RepackerTab_PcMenuDonorLabel.Text" xml:space="preserve"><value>PC menu donor (Data folder)</value><comment>RepackerTab.xaml: TextBlock PcMenuDonorLabel; text</comment></data>
+  <data name="RepackerTab_ChooseAPCDataFolder.Text" xml:space="preserve"><value>Choose a PC Data folder or Fallout - Misc.bsa to supply missing menus and replace HUD, Stats, Inventory, Container, Barter and Recipe.</value><comment>RepackerTab.xaml: TextBlock; text</comment></data>
+  <data name="RepackerTab_PcMenuDonorTextBox.PlaceholderText" xml:space="preserve"><value>…\Fallout New Vegas\Data</value><comment>RepackerTab.xaml: TextBox PcMenuDonorTextBox; placeholder</comment></data>
+  <data name="RepackerTab_PcMenuDonorBrowseButton.Content" xml:space="preserve"><value>Browse…</value><comment>RepackerTab.xaml: Button PcMenuDonorBrowseButton; caption</comment></data>
+  <data name="RepackerTab_PcMenuDonorBrowseButton.AutomationProperties.Name" xml:space="preserve"><value>Browse for PC menu donor Data folder</value><comment>RepackerTab.xaml: Button PcMenuDonorBrowseButton; accessible name</comment></data>
+  <data name="RepackerTab_ValidationText.Text" xml:space="preserve"><value>Valid Xbox 360 installation</value><comment>RepackerTab.xaml: TextBlock ValidationText; text</comment></data>
+  <data name="RepackerTab_FfmpegStatusText.Text" xml:space="preserve"><value>Available</value><comment>RepackerTab.xaml: TextBlock FfmpegStatusText; text</comment></data>
+  <data name="RepackerTab_CategoriesListView.AutomationProperties.Name" xml:space="preserve"><value>Repack categories</value><comment>RepackerTab.xaml: ListView CategoriesListView; accessible name</comment></data>
+  <data name="RepackerTab_StatusText.Text" xml:space="preserve"><value>Ready to convert</value><comment>RepackerTab.xaml: TextBlock StatusText; text</comment></data>
+  <data name="RepackerTab_SelectedCountText.Text" xml:space="preserve"><value>5 categories selected</value><comment>RepackerTab.xaml: TextBlock SelectedCountText; text</comment></data>
+  <data name="RepackerTab_SelectedFilesText.Text" xml:space="preserve"><value>0 files</value><comment>RepackerTab.xaml: TextBlock SelectedFilesText; text</comment></data>
+  <data name="RepackerTab_BrowseForOutputFolder.Content" xml:space="preserve"><value>Browse...</value><comment>RepackerTab.xaml: Button; caption</comment></data>
+  <data name="RepackerTab_BrowseForOutputFolder.AutomationProperties.Name" xml:space="preserve"><value>Browse for output folder</value><comment>RepackerTab.xaml: Button; accessible name</comment></data>
+  <!-- App/Tabs/SingleFile/SingleFileTab.xaml -->
+  <data name="SingleFileTab_LoadOrderButton.Content" xml:space="preserve"><value>Load Order...</value><comment>SingleFileTab.xaml: Button LoadOrderButton; caption</comment></data>
+  <data name="SingleFileTab_SortByOffset.AutomationProperties.Name" xml:space="preserve"><value>Sort by offset</value><comment>SingleFileTab.xaml: Button; accessible name</comment></data>
+  <data name="SingleFileTab_SortBySize.AutomationProperties.Name" xml:space="preserve"><value>Sort by size</value><comment>SingleFileTab.xaml: Button; accessible name</comment></data>
+  <data name="SingleFileTab_SortByType.AutomationProperties.Name" xml:space="preserve"><value>Sort by type</value><comment>SingleFileTab.xaml: Button; accessible name</comment></data>
+  <data name="SingleFileTab_SortByFilename.AutomationProperties.Name" xml:space="preserve"><value>Sort by filename</value><comment>SingleFileTab.xaml: Button; accessible name</comment></data>
+  <data name="SingleFileTab_ResultsListView.AutomationProperties.Name" xml:space="preserve"><value>Files found in the memory dump</value><comment>SingleFileTab.xaml: ListView ResultsListView; accessible name</comment></data>
+  <data name="SingleFileTab_EsmSortComboBox.AutomationProperties.Name" xml:space="preserve"><value>Record sort order</value><comment>SingleFileTab.xaml: ComboBox EsmSortComboBox; accessible name</comment></data>
+  <data name="SingleFileTab_DialogueViewerTab.Header" xml:space="preserve"><value>Dialogue</value><comment>SingleFileTab.xaml: TabViewItem DialogueViewerTab; header</comment></data>
+  <data name="SingleFileTab_DialogueViewerStatusText.Text" xml:space="preserve"><value>Open a plugin or memory dump to view dialogue.</value><comment>SingleFileTab.xaml: TextBlock DialogueViewerStatusText; text</comment></data>
+  <data name="SingleFileTab_DialogueSearchBox.PlaceholderText" xml:space="preserve"><value>Search quests, topics, dialogue...</value><comment>SingleFileTab.xaml: TextBox DialogueSearchBox; placeholder</comment></data>
+  <data name="SingleFileTab_DialogueSearchBox.AutomationProperties.Name" xml:space="preserve"><value>Dialogue search</value><comment>SingleFileTab.xaml: TextBox DialogueSearchBox; accessible name</comment></data>
+  <data name="SingleFileTab_DialogueBrowseMode.AutomationProperties.Name" xml:space="preserve"><value>Dialogue browse mode</value><comment>SingleFileTab.xaml: ComboBox DialogueBrowseMode; accessible name</comment></data>
+  <data name="SingleFileTab_DialogueShowEditorIdCheckBox.Content" xml:space="preserve"><value>Show Editor ID</value><comment>SingleFileTab.xaml: CheckBox DialogueShowEditorIdCheckBox; caption</comment></data>
+  <data name="SingleFileTab_DialogueHeaderText.Text" xml:space="preserve"><value>Select a topic from the left panel</value><comment>SingleFileTab.xaml: TextBlock DialogueHeaderText; text</comment></data>
+  <data name="SingleFileTab_WorldMapTab.Header" xml:space="preserve"><value>World</value><comment>SingleFileTab.xaml: TabViewItem WorldMapTab; header</comment></data>
+  <data name="SingleFileTab_View.Text" xml:space="preserve"><value>View:</value><comment>SingleFileTab.xaml: TextBlock; text</comment></data>
+  <data name="SingleFileTab_WorldViewModeComboBox.AutomationProperties.Name" xml:space="preserve"><value>World view mode</value><comment>SingleFileTab.xaml: ComboBox WorldViewModeComboBox; accessible name</comment></data>
+  <data name="SingleFileTab_2DMap.Content" xml:space="preserve"><value>2D Map</value><comment>SingleFileTab.xaml: ComboBoxItem; caption</comment></data>
+  <data name="SingleFileTab_3DView.Content" xml:space="preserve"><value>3D View</value><comment>SingleFileTab.xaml: ComboBoxItem; caption</comment></data>
+  <data name="SingleFileTab_WorldMapStatusText.Text" xml:space="preserve"><value>Open a plugin or memory dump to view world data.</value><comment>SingleFileTab.xaml: TextBlock WorldMapStatusText; text</comment></data>
+  <data name="SingleFileTab_CollapseWorldPanelButton.ToolTipService.ToolTip" xml:space="preserve"><value>Collapse the world settings panel</value><comment>SingleFileTab.xaml: Button CollapseWorldPanelButton; tooltip</comment></data>
+  <data name="SingleFileTab_CollapseWorldPanelButton.AutomationProperties.Name" xml:space="preserve"><value>Collapse world settings panel</value><comment>SingleFileTab.xaml: Button CollapseWorldPanelButton; accessible name</comment></data>
+  <data name="SingleFileTab_InspectionBackButton.ToolTipService.ToolTip" xml:space="preserve"><value>Inspect parent</value><comment>SingleFileTab.xaml: Button InspectionBackButton; tooltip</comment></data>
+  <data name="SingleFileTab_InspectionBackButton.AutomationProperties.Name" xml:space="preserve"><value>Inspect parent</value><comment>SingleFileTab.xaml: Button InspectionBackButton; accessible name</comment></data>
+  <data name="SingleFileTab_WorldObjectTitle.Text" xml:space="preserve"><value>Click an object to inspect</value><comment>SingleFileTab.xaml: TextBlock WorldObjectTitle; text</comment></data>
+  <data name="SingleFileTab_ViewCellInDetailButton.Content" xml:space="preserve"><value>View Cell</value><comment>SingleFileTab.xaml: Button ViewCellInDetailButton; caption</comment></data>
+  <data name="SingleFileTab_ViewCellInDetailButton.ToolTipService.ToolTip" xml:space="preserve"><value>View this cell on the map in detail mode</value><comment>SingleFileTab.xaml: Button ViewCellInDetailButton; tooltip</comment></data>
+  <data name="SingleFileTab_ViewBaseInBrowserButton.Content" xml:space="preserve"><value>View in Records</value><comment>SingleFileTab.xaml: Button ViewBaseInBrowserButton; caption</comment></data>
+  <data name="SingleFileTab_ViewBaseInBrowserButton.ToolTipService.ToolTip" xml:space="preserve"><value>View the base record in Records</value><comment>SingleFileTab.xaml: Button ViewBaseInBrowserButton; tooltip</comment></data>
+  <data name="SingleFileTab_3DVisibilityPreview.Text" xml:space="preserve"><value>3D visibility preview</value><comment>SingleFileTab.xaml: TextBlock; text</comment></data>
+  <data name="SingleFileTab_ReferenceStateComboBox.AutomationProperties.Name" xml:space="preserve"><value>Selected reference 3D visibility preview state</value><comment>SingleFileTab.xaml: ComboBox ReferenceStateComboBox; accessible name</comment></data>
+  <data name="SingleFileTab_ReferenceStateComboBox.AutomationProperties.HelpText" xml:space="preserve"><value>Choose Authored, Shown, or Hidden for only this placed reference; global and category filters still apply</value><comment>SingleFileTab.xaml: ComboBox ReferenceStateComboBox; accessible help text</comment></data>
+  <data name="SingleFileTab_Authored.Content" xml:space="preserve"><value>Authored</value><comment>SingleFileTab.xaml: ComboBoxItem; caption</comment></data>
+  <data name="SingleFileTab_Shown.Content" xml:space="preserve"><value>Shown</value><comment>SingleFileTab.xaml: ComboBoxItem; caption</comment></data>
+  <data name="SingleFileTab_Hidden.Content" xml:space="preserve"><value>Hidden</value><comment>SingleFileTab.xaml: ComboBoxItem; caption</comment></data>
+  <data name="SingleFileTab_NpcBrowserTab.Header" xml:space="preserve"><value>Actors</value><comment>SingleFileTab.xaml: TabViewItem NpcBrowserTab; header</comment></data>
+  <data name="SingleFileTab_NpcBrowserStatusText.Text" xml:space="preserve"><value>Open a plugin or memory dump to browse NPCs.</value><comment>SingleFileTab.xaml: TextBlock NpcBrowserStatusText; text</comment></data>
+  <data name="SingleFileTab_GameDataDirectoryFolderContaining.Text" xml:space="preserve"><value>Game Data directory (folder containing game archives):</value><comment>SingleFileTab.xaml: TextBlock; text</comment></data>
+  <data name="SingleFileTab_NpcBsaPathTextBox.PlaceholderText" xml:space="preserve"><value>e.g. Sample\Builds\...\Data</value><comment>SingleFileTab.xaml: TextBox NpcBsaPathTextBox; placeholder</comment></data>
+  <data name="SingleFileTab_NpcBsaPathTextBox.AutomationProperties.Name" xml:space="preserve"><value>Game data directory containing BSA files</value><comment>SingleFileTab.xaml: TextBox NpcBsaPathTextBox; accessible name</comment></data>
+  <data name="SingleFileTab_Browse.Content" xml:space="preserve"><value>Browse...</value><comment>SingleFileTab.xaml: Button; caption</comment></data>
+  <data name="SingleFileTab_NpcBsaLoadButton.Content" xml:space="preserve"><value>Load NPCs</value><comment>SingleFileTab.xaml: Button NpcBsaLoadButton; caption</comment></data>
+  <data name="SingleFileTab_NpcActorKindTabView.AutomationProperties.Name" xml:space="preserve"><value>Actor type</value><comment>SingleFileTab.xaml: TabView NpcActorKindTabView; accessible name</comment></data>
+  <data name="SingleFileTab_NpcNpcListTab.Header" xml:space="preserve"><value>NPCs</value><comment>SingleFileTab.xaml: TabViewItem NpcNpcListTab; header</comment></data>
+  <data name="SingleFileTab_NpcCreatureListTab.Header" xml:space="preserve"><value>Creatures</value><comment>SingleFileTab.xaml: TabViewItem NpcCreatureListTab; header</comment></data>
+  <data name="SingleFileTab_NpcSearchBox.PlaceholderText" xml:space="preserve"><value>Search NPCs...</value><comment>SingleFileTab.xaml: TextBox NpcSearchBox; placeholder</comment></data>
+  <data name="SingleFileTab_NpcSearchBox.AutomationProperties.Name" xml:space="preserve"><value>Search actors</value><comment>SingleFileTab.xaml: TextBox NpcSearchBox; accessible name</comment></data>
+  <data name="SingleFileTab_CollapseNpcListPanelButton.ToolTipService.ToolTip" xml:space="preserve"><value>Collapse the actor list panel</value><comment>SingleFileTab.xaml: Button CollapseNpcListPanelButton; tooltip</comment></data>
+  <data name="SingleFileTab_CollapseNpcListPanelButton.AutomationProperties.Name" xml:space="preserve"><value>Collapse actor list panel</value><comment>SingleFileTab.xaml: Button CollapseNpcListPanelButton; accessible name</comment></data>
+  <data name="SingleFileTab_NpcNamedOnlyCheckBox.Content" xml:space="preserve"><value>Named only</value><comment>SingleFileTab.xaml: CheckBox NpcNamedOnlyCheckBox; caption</comment></data>
+  <data name="SingleFileTab_NpcShowEditorIdCheckBox.Content" xml:space="preserve"><value>Show Editor ID</value><comment>SingleFileTab.xaml: CheckBox NpcShowEditorIdCheckBox; caption</comment></data>
+  <data name="SingleFileTab_NpcListView.AutomationProperties.Name" xml:space="preserve"><value>Actor list</value><comment>SingleFileTab.xaml: ListView NpcListView; accessible name</comment></data>
+  <data name="SingleFileTab_NpcSelectAllButton.Content" xml:space="preserve"><value>Select All</value><comment>SingleFileTab.xaml: Button NpcSelectAllButton; caption</comment></data>
+  <data name="SingleFileTab_NpcDeselectAllButton.Content" xml:space="preserve"><value>Deselect All</value><comment>SingleFileTab.xaml: Button NpcDeselectAllButton; caption</comment></data>
+  <data name="SingleFileTab_ExpandNpcListPanelButton.ToolTipService.ToolTip" xml:space="preserve"><value>Expand the actor list panel</value><comment>SingleFileTab.xaml: Button ExpandNpcListPanelButton; tooltip</comment></data>
+  <data name="SingleFileTab_ExpandNpcListPanelButton.AutomationProperties.Name" xml:space="preserve"><value>Expand actor list panel</value><comment>SingleFileTab.xaml: Button ExpandNpcListPanelButton; accessible name</comment></data>
+  <data name="SingleFileTab_CollapseNpcSidePanelButton.ToolTipService.ToolTip" xml:space="preserve"><value>Collapse the actor controls panel</value><comment>SingleFileTab.xaml: Button CollapseNpcSidePanelButton; tooltip</comment></data>
+  <data name="SingleFileTab_CollapseNpcSidePanelButton.AutomationProperties.Name" xml:space="preserve"><value>Collapse actor controls panel</value><comment>SingleFileTab.xaml: Button CollapseNpcSidePanelButton; accessible name</comment></data>
+  <data name="SingleFileTab_Display.Text" xml:space="preserve"><value>Display</value><comment>SingleFileTab.xaml: TextBlock; text</comment></data>
+  <data name="SingleFileTab_NpcFullBodyCheckBox.Content" xml:space="preserve"><value>Full Body</value><comment>SingleFileTab.xaml: CheckBox NpcFullBodyCheckBox; caption</comment></data>
+  <data name="SingleFileTab_NpcArmorCheckBox.Content" xml:space="preserve"><value>Armor</value><comment>SingleFileTab.xaml: CheckBox NpcArmorCheckBox; caption</comment></data>
+  <data name="SingleFileTab_NpcWeaponCheckBox.Content" xml:space="preserve"><value>Weapon</value><comment>SingleFileTab.xaml: CheckBox NpcWeaponCheckBox; caption</comment></data>
+  <data name="SingleFileTab_NpcIdlePoseCheckBox.Content" xml:space="preserve"><value>Idle Pose</value><comment>SingleFileTab.xaml: CheckBox NpcIdlePoseCheckBox; caption</comment></data>
+  <data name="SingleFileTab_Export.Text" xml:space="preserve"><value>Export</value><comment>SingleFileTab.xaml: TextBlock; text</comment></data>
+  <data name="SingleFileTab_NpcExportGlbButton.Content" xml:space="preserve"><value>Export as GLB...</value><comment>SingleFileTab.xaml: Button NpcExportGlbButton; caption</comment></data>
+  <data name="SingleFileTab_RenderPNG.Text" xml:space="preserve"><value>Render PNG</value><comment>SingleFileTab.xaml: TextBlock; text</comment></data>
+  <data name="SingleFileTab_NpcCaptureNativePngButton.Content" xml:space="preserve"><value>Capture current native viewport...</value><comment>SingleFileTab.xaml: Button NpcCaptureNativePngButton; caption</comment></data>
+  <data name="SingleFileTab_SoftwareSpriteViews.Text" xml:space="preserve"><value>Software sprite views</value><comment>SingleFileTab.xaml: TextBlock; text</comment></data>
+  <data name="SingleFileTab_NpcPerspectiveComboBox.AutomationProperties.Name" xml:space="preserve"><value>NPC render perspective</value><comment>SingleFileTab.xaml: ComboBox NpcPerspectiveComboBox; accessible name</comment></data>
+  <data name="SingleFileTab_FrontSingleView.Content" xml:space="preserve"><value>Front (single view)</value><comment>SingleFileTab.xaml: ComboBoxItem; caption</comment></data>
+  <data name="SingleFileTab_Isometric4Views.Content" xml:space="preserve"><value>Isometric (4 views)</value><comment>SingleFileTab.xaml: ComboBoxItem; caption</comment></data>
+  <data name="SingleFileTab_Side4Views.Content" xml:space="preserve"><value>Side (4 views)</value><comment>SingleFileTab.xaml: ComboBoxItem; caption</comment></data>
+  <data name="SingleFileTab_Trimetric4Views.Content" xml:space="preserve"><value>Trimetric (4 views)</value><comment>SingleFileTab.xaml: ComboBoxItem; caption</comment></data>
+  <data name="SingleFileTab_Elevation.Text" xml:space="preserve"><value>Elevation:</value><comment>SingleFileTab.xaml: TextBlock; text</comment></data>
+  <data name="SingleFileTab_NpcElevationSlider.AutomationProperties.Name" xml:space="preserve"><value>NPC render elevation angle</value><comment>SingleFileTab.xaml: Slider NpcElevationSlider; accessible name</comment></data>
+  <data name="SingleFileTab_ResolutionPx.Text" xml:space="preserve"><value>Resolution (px):</value><comment>SingleFileTab.xaml: TextBlock; text</comment></data>
+  <data name="SingleFileTab_NpcSizeNumberBox.AutomationProperties.Name" xml:space="preserve"><value>NPC render resolution in pixels</value><comment>SingleFileTab.xaml: NumberBox NpcSizeNumberBox; accessible name</comment></data>
+  <data name="SingleFileTab_NpcRenderPngButton.Content" xml:space="preserve"><value>Export as PNG...</value><comment>SingleFileTab.xaml: Button NpcRenderPngButton; caption</comment></data>
+  <data name="SingleFileTab_Batch.Text" xml:space="preserve"><value>Batch</value><comment>SingleFileTab.xaml: TextBlock; text</comment></data>
+  <data name="SingleFileTab_NpcBatchHelpText.Text" xml:space="preserve"><value>Uses display and render settings above</value><comment>SingleFileTab.xaml: TextBlock NpcBatchHelpText; text</comment></data>
+  <data name="SingleFileTab_NpcBatchExportGlbButton.Content" xml:space="preserve"><value>Export selected as GLB...</value><comment>SingleFileTab.xaml: Button NpcBatchExportGlbButton; caption</comment></data>
+  <data name="SingleFileTab_NpcBatchRenderPngButton.Content" xml:space="preserve"><value>Export selected as PNG...</value><comment>SingleFileTab.xaml: Button NpcBatchRenderPngButton; caption</comment></data>
+  <data name="ActorInventory_PreviewLevelInput.AutomationProperties.Name" xml:space="preserve"><value>NPC preview level</value><comment>SingleFileTab.xaml: NumberBox NpcPreviewPlayerLevelNumberBox; accessible name</comment></data>
+  <data name="SingleFileTab_ExpandNpcSidePanelButton.ToolTipService.ToolTip" xml:space="preserve"><value>Expand the actor controls panel</value><comment>SingleFileTab.xaml: Button ExpandNpcSidePanelButton; tooltip</comment></data>
+  <data name="SingleFileTab_ExpandNpcSidePanelButton.AutomationProperties.Name" xml:space="preserve"><value>Expand actor controls panel</value><comment>SingleFileTab.xaml: Button ExpandNpcSidePanelButton; accessible name</comment></data>
+  <data name="SingleFileTab_ReportsPlaceholder.Text" xml:space="preserve"><value>Open a plugin, save, or memory dump to view reports.</value><comment>SingleFileTab.xaml: TextBlock ReportsPlaceholder; text</comment></data>
+  <data name="SingleFileTab_ReportListView.AutomationProperties.Name" xml:space="preserve"><value>Generated reports</value><comment>SingleFileTab.xaml: ListView ReportListView; accessible name</comment></data>
+  <data name="SingleFileTab_ReportPreviewTextBox.AutomationProperties.Name" xml:space="preserve"><value>Report preview</value><comment>SingleFileTab.xaml: TextBox ReportPreviewTextBox; accessible name</comment></data>
+  <data name="SingleFileTab_ReportPreviewTextBox.AutomationProperties.HelpText" xml:space="preserve"><value>Read-only preview of the selected report; use a screen reader to scan line-by-line</value><comment>SingleFileTab.xaml: TextBox ReportPreviewTextBox; accessible help text</comment></data>
+  <data name="SingleFileTab_SummaryPlaceholder.Text" xml:space="preserve"><value>Open a plugin or memory dump to see a summary.</value><comment>SingleFileTab.xaml: TextBlock SummaryPlaceholder; text</comment></data>
+  <data name="SingleFileTab_File.Text" xml:space="preserve"><value>File</value><comment>SingleFileTab.xaml: TextBlock; text</comment></data>
+  <data name="SingleFileTab_Size.Text" xml:space="preserve"><value>Size</value><comment>SingleFileTab.xaml: TextBlock; text</comment></data>
+  <data name="SingleFileTab_Format.Text" xml:space="preserve"><value>Format</value><comment>SingleFileTab.xaml: TextBlock; text</comment></data>
+  <data name="SingleFileTab_Endianness.Text" xml:space="preserve"><value>Endianness</value><comment>SingleFileTab.xaml: TextBlock; text</comment></data>
+  <data name="SingleFileTab_Module.Text" xml:space="preserve"><value>Module</value><comment>SingleFileTab.xaml: TextBlock; text</comment></data>
+  <data name="SingleFileTab_Compiled.Text" xml:space="preserve"><value>Compiled</value><comment>SingleFileTab.xaml: TextBlock; text</comment></data>
+  <data name="SingleFileTab_SortByIndex.AutomationProperties.Name" xml:space="preserve"><value>Sort by index</value><comment>SingleFileTab.xaml: Button; accessible name</comment></data>
+  <data name="SingleFileTab_SortByFileOffset.AutomationProperties.Name" xml:space="preserve"><value>Sort by file offset</value><comment>SingleFileTab.xaml: Button; accessible name</comment></data>
+  <data name="SingleFileTab_SortBySize_2.AutomationProperties.Name" xml:space="preserve"><value>Sort by size</value><comment>SingleFileTab.xaml: Button; accessible name</comment></data>
+  <data name="SingleFileTab_SortByClassification.AutomationProperties.Name" xml:space="preserve"><value>Sort by classification</value><comment>SingleFileTab.xaml: Button; accessible name</comment></data>
+  <data name="SingleFileTab_Recoverable.Text" xml:space="preserve"><value>Recoverable</value><comment>SingleFileTab.xaml: TextBlock; text</comment></data>
+  <data name="SingleFileTab_Evidence.Text" xml:space="preserve"><value>Evidence</value><comment>SingleFileTab.xaml: TextBlock; text</comment></data>
+  <data name="SingleFileTab_CoverageGapListView.AutomationProperties.Name" xml:space="preserve"><value>Coverage gaps (unknown regions)</value><comment>SingleFileTab.xaml: ListView CoverageGapListView; accessible name</comment></data>
+  <data name="Viewer_AnimationPlayPause.AutomationProperties.Name" xml:space="preserve"><value>Play or pause the selected animation</value></data>
+  <data name="AssetModel_TextureOverride.AutomationProperties.Name" xml:space="preserve"><value>Texture source of your choice</value></data>
+  <data name="AssetModel_SpriteViews.AutomationProperties.Name" xml:space="preserve"><value>Sprite views</value></data>
+  <data name="AssetModel_SpriteSize.AutomationProperties.Name" xml:space="preserve"><value>Sprite size (pixels)</value></data>
+  <data name="AssetExtract_TextureOutput.AutomationProperties.Name" xml:space="preserve"><value>Texture output format</value></data>
+  <data name="AssetExtract_BitmapOutput.AutomationProperties.Name" xml:space="preserve"><value>Bitmap output format</value></data>
+  <data name="AssetExtract_BitmapFrames.AutomationProperties.Name" xml:space="preserve"><value>Bitmap frames</value></data>
+  <data name="AssetExtract_BitmapPalette.AutomationProperties.Name" xml:space="preserve"><value>Bitmap palette</value></data>
+  <data name="AssetExtract_AudioOutput.AutomationProperties.Name" xml:space="preserve"><value>Audio output format</value></data>
+  <data name="AssetExtract_VideoOutput.AutomationProperties.Name" xml:space="preserve"><value>Video output format</value></data>
+  <data name="AssetExtract_ClipStart.AutomationProperties.Name" xml:space="preserve"><value>Video clip start (seconds)</value></data>
+  <data name="AssetExtract_ClipEnd.AutomationProperties.Name" xml:space="preserve"><value>Video clip end (seconds)</value></data>
+  <data name="AssetExtract_MeshOutput.AutomationProperties.Name" xml:space="preserve"><value>Mesh output format</value></data>
+  <data name="Input_DdxInputDir.AutomationProperties.Name" xml:space="preserve"><value>Folder containing Xbox 360 DDX files</value></data>
+  <data name="Input_RepackerSourcePath.AutomationProperties.Name" xml:space="preserve"><value>Folder containing Fallout.exe</value></data>
+  <data name="Input_MinidumpPath.AutomationProperties.Name" xml:space="preserve"><value>File path</value></data>
+  <data name="WorldView3DSettingsPanel_FullDetailValue" xml:space="preserve"><value>Full detail {0:0.#} c</value></data>
 </root>
