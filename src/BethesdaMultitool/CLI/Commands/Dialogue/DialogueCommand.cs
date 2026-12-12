@@ -308,17 +308,17 @@ public static class DialogueCommand
         command.Arguments.Add(inputArg);
         command.Arguments.Add(formIdArg);
 
-        command.SetAction(async (parseResult, cancellationToken) =>
+        command.SetAction((parseResult, cancellationToken) =>
         {
             var input = parseResult.GetValue(inputArg)!;
             var formIdStr = parseResult.GetValue(formIdArg)!;
-            await RunTopicAsync(input, formIdStr, cancellationToken);
+            return RunTopicAsync(input, formIdStr, cancellationToken);
         });
 
         return command;
     }
 
-    private static async Task RunTopicAsync(string input, string formIdStr, CancellationToken cancellationToken)
+    private static async Task<int> RunTopicAsync(string input, string formIdStr, CancellationToken cancellationToken)
     {
         // A line's Papyrus fragments are read from the stored INFO records while the file is still open.
         var fragmentRows = new Dictionary<uint, List<(string Label, string Value)>>();
@@ -333,7 +333,7 @@ public static class DialogueCommand
         var whenContext = whenBox.Value;
         if (loaded == null)
         {
-            return;
+            return 1;
         }
 
         var (result, formIdMap) = loaded.Value;
@@ -347,7 +347,7 @@ public static class DialogueCommand
             if (node == null)
             {
                 AnsiConsole.MarkupLine("[yellow]Topic {0} not found.[/]", Markup.Escape(formIdStr));
-                return;
+                return 1;
             }
 
             foreach (var line in Tes3DialogueTextWriter.WriteTopic(node, context))
@@ -355,21 +355,21 @@ public static class DialogueCommand
                 await Console.Out.WriteLineAsync(line);
             }
 
-            return;
+            return 0;
         }
 
         var formId = CliHelpers.ParseFormId(formIdStr) ?? 0;
         if (formId == 0)
         {
             AnsiConsole.MarkupLine("[red]Error:[/] Invalid FormID: {0}", DialogueCliMarkup.Literal(formIdStr));
-            return;
+            return 1;
         }
 
         var topic = result.DialogTopics.FirstOrDefault(t => t.FormId == formId);
         if (topic == null)
         {
             AnsiConsole.MarkupLine("[yellow]Topic 0x{0:X8} not found.[/]", formId);
-            return;
+            return 1;
         }
 
         AnsiConsole.WriteLine();
@@ -394,7 +394,7 @@ public static class DialogueCommand
         if (childInfos.Count == 0)
         {
             AnsiConsole.MarkupLine("[yellow]No INFO records linked to this topic.[/]");
-            return;
+            return 0;
         }
 
         AnsiConsole.MarkupLine($"[blue]{childInfos.Count} INFO record(s):[/]");
@@ -501,6 +501,8 @@ public static class DialogueCommand
             AnsiConsole.Write(infoTable);
             AnsiConsole.WriteLine();
         }
+
+        return 0;
     }
 
     /// <summary>
