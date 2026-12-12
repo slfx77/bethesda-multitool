@@ -334,7 +334,10 @@ internal static class NifMaterialPreparation
             materialName += AuthoredSkyGlbPreviewProjection.NameSuffix;
         }
 
-        material = new NifPreparedMaterial(key, materialName);
+        material = new NifPreparedMaterial(key, materialName)
+        {
+            HasResolvedEnvironmentMask = environmentMaskTexture is not null && hasEnvironmentMapping
+        };
         var materialExtras = new JsonObject();
         if (vertexLerpProjection.RequiresViewerShader)
         {

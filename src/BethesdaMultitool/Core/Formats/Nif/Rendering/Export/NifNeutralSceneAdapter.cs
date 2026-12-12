@@ -1,5 +1,6 @@
 using System.Diagnostics.CodeAnalysis;
 using System.Numerics;
+using Slfx77.Multitool.Core.Documents;
 using Slfx77.Multitool.Core.Models;
 
 namespace BethesdaMultitool.Core.Formats.Nif.Rendering.Export;
@@ -63,6 +64,8 @@ internal static class NifNeutralSceneAdapter
 
         var preparedCache = new Dictionary<NifMaterialCacheKey, NifPreparedMaterial>();
         var preparedBySubmesh = new Dictionary<RenderableSubmesh, NifPreparedMaterial>(ReferenceEqualityComparer.Instance);
+        var diagnostics = new List<SceneDiagnostic>();
+        var reportedEnvironmentMaps = new HashSet<(string Cube, string Mask)>();
         foreach (var (_, part) in drawable)
         {
             cancellationToken.ThrowIfCancellationRequested();
@@ -79,6 +82,25 @@ internal static class NifNeutralSceneAdapter
                 unsupportedReason = reason;
                 return false;
             }
+
+            if (part.Submesh is { ClassicEnvironmentMapTexturePath: { } cube, ClassicEnvironmentMaskTexturePath: { } mask })
+            {
+                if (!prepared.HasResolvedEnvironmentMask ||
+                    !string.Equals(prepared.Key.EnvironmentMaskPath, mask, StringComparison.OrdinalIgnoreCase) ||
+                    prepared.MetallicRoughnessImage is null || prepared.SpecularImage is null)
+                {
+                    unsupportedReason = "A classic reflection mask without prepared roughness and specular retains the native material writer.";
+                    return false;
+                }
+
+                if (reportedEnvironmentMaps.Add((cube, mask)))
+                {
+                    diagnostics.Add(new SceneDiagnostic("bmt.nif.classic-reflection-projection", DocumentText.Raw(
+                        $"Reflection cube '{cube}' is approximated by the existing portable roughness and specular maps using '{mask}'."),
+                        SceneDiagnosticSeverity.Warning));
+                }
+            }
+
             preparedBySubmesh[part.Submesh] = prepared;
         }
 
@@ -159,16 +181,21 @@ internal static class NifNeutralSceneAdapter
         }
 
         var nodes = Nodes(source, meshIndexByNode, skinPlacements, cancellationToken);
+        // The joints supply the world placement. Keep the identity mesh placements independent of the
+        // source hierarchy, as the legacy exporter does, so interchange readers use the same skin transform.
+        var sceneRoots = new List<int>(1 + skinPlacements.Count) { GlbScene.RootNodeIndex };
+        sceneRoots.AddRange(Enumerable.Range(source.Nodes.Count, skinPlacements.Count));
         scene = new ModelDocument(
             "nif",
             name,
-            [new SceneDefinition(name, [GlbScene.RootNodeIndex])],
+            [new SceneDefinition(name, sceneRoots)],
             nodes,
             meshes,
             materials,
             images,
             samplers,
-            skins: skins);
+            skins: skins,
+            diagnostics: diagnostics);
         SceneValidation.Validate(scene, cancellationToken);
         return true;
     }
@@ -196,7 +223,7 @@ internal static class NifNeutralSceneAdapter
     /// <param name="meshIndexByNode">Existing rigid mesh attachments by original node index.</param>
     /// <param name="skinPlacements">Independent skin occurrences in original mesh-part order.</param>
     /// <param name="cancellationToken">Cancels node and placement construction.</param>
-    /// <returns>All original nodes followed by identity-transform skin nodes attached to the scene root.</returns>
+    /// <returns>All original nodes followed by identity-transform skin placements that are scene roots.</returns>
     private static SceneNode[] Nodes(
         GlbScene source,
         Dictionary<int, int> meshIndexByNode,
@@ -219,7 +246,6 @@ internal static class NifNeutralSceneAdapter
         {
             cancellationToken.ThrowIfCancellationRequested();
             var nodeIndex = source.Nodes.Count + index;
-            children[GlbScene.RootNodeIndex].Add(nodeIndex);
             nodes[nodeIndex] = skinPlacements[index].CreateNode();
         }
         for (var index = 0; index < source.Nodes.Count; index++)
@@ -783,10 +809,13 @@ internal static class NifNeutralSceneAdapter
     {
         // The specular (_s) and gradient (palette) maps are not declined: neither GLB writer emits them, so both
         // writers drop them alike (owner decision of 2026-11-23).
-        if (submesh.EnvironmentMapTexturePath is not null ||
-            submesh.ClassicEnvironmentMapTexturePath is not null ||
-            submesh.ClassicEnvironmentMaskTexturePath is not null ||
-            submesh.ClassicParallaxHeightMapTexturePath is not null)
+        if (submesh.EnvironmentMapTexturePath is not null || submesh.ClassicParallaxHeightMapTexturePath is not null)
+            return "Maps beyond diffuse retain the native material writer.";
+        if ((submesh.ClassicEnvironmentMapTexturePath is not null ||
+             submesh.ClassicEnvironmentMaskTexturePath is not null) &&
+            (string.IsNullOrWhiteSpace(submesh.ClassicEnvironmentMapTexturePath) ||
+             string.IsNullOrWhiteSpace(submesh.ClassicEnvironmentMaskTexturePath) ||
+             submesh.ClassicEnvironmentMapUsesWindowReflection || submesh.ClassicEnvironmentMapIsSphereMap))
             return "Maps beyond diffuse retain the native material writer.";
         if (EmissionReason(submesh) is { } emission) return emission;
         if (submesh.IsDecal)

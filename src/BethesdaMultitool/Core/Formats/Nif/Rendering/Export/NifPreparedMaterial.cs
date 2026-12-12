@@ -13,6 +13,8 @@ internal sealed class NifPreparedMaterial(NifMaterialCacheKey key, string name)
 {
     /// <summary>The source/profile cache identity including baked diffuse tint.</summary>
     internal NifMaterialCacheKey Key { get; } = key;
+    /// <summary>Whether preparation resolved an authored reflection mask for its material packing.</summary>
+    internal bool HasResolvedEnvironmentMask { get; init; }
     /// <summary>The legacy label, including explicit approximation diagnostics.</summary>
     internal string Name { get; set; } = name;
     /// <summary>Reserved viewer metadata produced by preparation.</summary>

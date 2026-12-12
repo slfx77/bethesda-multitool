@@ -29,7 +29,8 @@ public sealed class NifNeutralSceneAdapterTests
         GlbSkinBinding? skin = null,
         Action<RenderableSubmesh>? mutate = null,
         float[]? positions = null,
-        float[]? uvs = null)
+        float[]? uvs = null,
+        NifShaderTextureMetadata? shaderMetadata = null)
     {
         var submesh = new RenderableSubmesh
         {
@@ -40,7 +41,8 @@ public sealed class NifNeutralSceneAdapterTests
             Normals = normals ?? [0f, 0f, 1f, 0f, 0f, 1f, 0f, 0f, 1f],
             UVs = uvs ?? [0f, 0f, 1f, 0f, 0f, 1f],
             Tangents = tangents,
-            Bitangents = bitangents
+            Bitangents = bitangents,
+            ShaderMetadata = shaderMetadata
         };
         mutate?.Invoke(submesh);
         return Scene(submesh, skin);
@@ -446,6 +448,43 @@ public sealed class NifNeutralSceneAdapterTests
             submesh.GradientMapTexturePath = "grad.dds";
         }));
     }
+
+    [Fact]
+    public void ClassicReflectionMask_CarriesThePreparedPortableMaps()
+    {
+        using var resolver = TexturedResolver();
+        var source = ClassicReflection();
+        var prepared = Prepare(source.MeshParts[0].Submesh, resolver);
+        Assert.True(prepared.HasResolvedEnvironmentMask);
+        Assert.True(NifNeutralSceneAdapter.TryAdapt(source, resolver, "scope", out var document, out var reason,
+            TestContext.Current.CancellationToken));
+        Assert.Null(reason);
+        var material = Assert.Single(document.Materials);
+        var roughness = Assert.IsType<SceneTextureBinding>(material.MetallicRoughnessTexture);
+        var specular = Assert.IsType<SceneTextureBinding>(material.SpecularTexture);
+        Assert.Equal(prepared.MetallicRoughnessImage!.Png, document.Images[roughness.ImageIndex].CopyContent());
+        Assert.Equal(prepared.SpecularImage!.Png, document.Images[specular.ImageIndex].CopyContent());
+        var diagnostic = Assert.Single(document.Diagnostics);
+        Assert.Equal("bmt.nif.classic-reflection-projection", diagnostic.Code);
+        Assert.Equal(SceneDiagnosticSeverity.Warning, diagnostic.Severity);
+    }
+
+    [Fact]
+    public void ClassicReflectionMask_DeclinesWhenTheMaskCannotBeRead()
+    {
+        Assert.Equal("A classic reflection mask without prepared roughness and specular retains the native material writer.",
+            Decline(ClassicReflection()));
+    }
+
+    private static GlbScene ClassicReflection() => Triangle(mutate: submesh =>
+    {
+        submesh.ClassicEnvironmentMapTexturePath = @"textures\scope_e.dds";
+        submesh.ClassicEnvironmentMaskTexturePath = @"textures\scope_m.dds";
+    }, shaderMetadata: new NifShaderTextureMetadata
+    {
+        ShaderFlags = 1u << 7,
+        TextureSlots = [null, null, null, null, @"textures\scope_e.dds", @"textures\scope_m.dds"]
+    });
 
     [Fact]
     public void DecalBehavior_Declines()
