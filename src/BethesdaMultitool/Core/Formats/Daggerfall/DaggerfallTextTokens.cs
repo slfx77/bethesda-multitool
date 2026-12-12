@@ -9,9 +9,8 @@ namespace BethesdaMultitool.Core.Formats.Daggerfall;
 
 /// <summary>
 ///     The byte grammar shared by <c>TEXT.RSC</c> records and <c>BOOKS/*.TXT</c> pages: printable
-///     bytes 0x20-0x7F are text, everything else is a control. Two controls carry a one-byte
-///     argument (font and position prefixes), so a splitter or renderer must step over the
-///     argument or it will mistake an argument byte for a separator.
+///     ASCII bytes 0x20-0x7F and DOS glyph codes are text. The font, ink and position
+///     prefixes each take a one-byte argument, which can have the same value as a separator.
 ///     <para>
 ///         Retail usage (measured 2026-09-03): TEXT.RSC uses only justify-left/-center as line
 ///         terminators (never 0x00), subrecord separators and a handful of position/cursor
@@ -30,6 +29,7 @@ internal static class DaggerfallTextTokens
     public const byte EndOfPage = 0xF6;
     public const byte InputCursor = 0xF8;
     public const byte FontPrefix = 0xF9;
+    public const byte InkPrefix = 0xFA;
     public const byte PositionPrefix = 0xFB;
     public const byte JustifyLeft = 0xFC;
     public const byte JustifyCenter = 0xFD;
@@ -57,10 +57,10 @@ internal static class DaggerfallTextTokens
         return value is >= FirstCharacter and <= LastCharacter;
     }
 
-    /// <summary>True for the two controls followed by a one-byte argument.</summary>
+    /// <summary>True for controls followed by a one-byte argument.</summary>
     public static bool TakesArgument(byte value)
     {
-        return value is FontPrefix or PositionPrefix;
+        return value is FontPrefix or InkPrefix or PositionPrefix;
     }
 
     /// <summary>
@@ -134,6 +134,7 @@ internal static class DaggerfallTextTokens
                     i = bytes.Length;
                     break;
                 case FontPrefix:
+                case InkPrefix:
                     i++;
                     break;
                 case PositionPrefix:
