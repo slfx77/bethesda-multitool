@@ -10,9 +10,9 @@
       },
       "Microsoft.Windows.SDK.BuildTools": {
         "type": "Direct",
-        "requested": "[10.0.26100.4654, )",
-        "resolved": "10.0.26100.4654",
-        "contentHash": "2mgcOlj/t2RfSyyw+pVESfO+Tk1RkfQzto9Vrq42M1lUQIfQEwbi8QLha9GXWIOj+TFzeHIEJckIoF25mgiM8A=="
+        "requested": "[10.0.28000.2705, )",
+        "resolved": "10.0.28000.2705",
+        "contentHash": "TZQ96xtu7+fyFsyJCgj6Hazru0H8G1kiE1CeZLGpsqT4xKQmkxWu9yRuxYLeHJECjqEHN7duZUTcdbt8zlQ8OQ=="
       },
       "Microsoft.WindowsAppSDK": {
         "type": "Direct",
@@ -187,8 +187,8 @@
       },
       "Spectre.Console.Ansi": {
         "type": "Transitive",
-        "resolved": "0.55.2",
-        "contentHash": "tN3KEJQQZwLW9HJnG5YTSAxfBwxsmg1wVuGvhGG2rM+pbl+NGaHU8pDcNofPlOXlgpkbpBMxI5t9o9qPfy3sHQ=="
+        "resolved": "0.57.2",
+        "contentHash": "Y1+u73shwP+JYHmrkdN6bSt2kaGBEAafhi2nrecczbXdFRey+k7J/WF9YPfcB0rqivv2S8fmif6FSBq9m/AFvw=="
       },
       "System.Numerics.Tensors": {
         "type": "Transitive",
@@ -222,7 +222,7 @@
           "MeltySynth": "[2.4.1, )",
           "Microsoft.Graphics.Win2D": "[1.4.0-multitool.source.x64.20261024.2, 1.4.0-multitool.source.x64.20261024.2]",
           "Microsoft.Web.WebView2": "[1.0.3967.48, )",
-          "Microsoft.Windows.SDK.BuildTools": "[10.0.26100.4654, )",
+          "Microsoft.Windows.SDK.BuildTools": "[10.0.28000.2705, )",
           "Microsoft.WindowsAppSDK": "[2.4.0, )",
           "SharpGLTF.Toolkit": "[1.0.6, )",
           "Slfx77.Multitool.Core": "[0.1.0-preview.20260910.1, )",
@@ -231,8 +231,8 @@
           "Slfx77.Multitool.WinUI": "[0.1.0-preview.20260910.1, )",
           "Slfx77.Multitool.WinUI.Direct3D12": "[0.1.0-preview.20260910.1, )",
           "Slfx77.Multitool.WinUI.Direct3D12.Shaders": "[0.1.0-preview.20260910.1, )",
-          "Spectre.Console": "[0.55.2, )",
-          "System.CommandLine": "[2.0.8, )",
+          "Spectre.Console": "[0.57.2, )",
+          "System.CommandLine": "[2.0.11, )",
           "Vortice.D3DCompiler": "[3.8.3, )",
           "Vortice.DXGI": "[3.8.3, )",
           "Vortice.Direct3D12": "[3.8.2, )",
@@ -251,8 +251,8 @@
           "Slfx77.Multitool.Media": "[0.1.0-preview.20260910.1, )",
           "Slfx77.Multitool.Media.Blender": "[0.1.0-preview.20260910.1, )",
           "Slfx77.Multitool.WinUI.Direct3D12.Shaders": "[0.1.0-preview.20260910.1, )",
-          "Spectre.Console": "[0.55.2, )",
-          "System.CommandLine": "[2.0.8, )",
+          "Spectre.Console": "[0.57.2, )",
+          "System.CommandLine": "[2.0.11, )",
           "Vortice.D3DCompiler": "[3.8.3, )",
           "Vortice.DXGI": "[3.8.3, )",
           "Vortice.Direct3D12": "[3.8.2, )"
@@ -409,18 +409,18 @@
       },
       "Spectre.Console": {
         "type": "CentralTransitive",
-        "requested": "[0.55.2, )",
-        "resolved": "0.55.2",
-        "contentHash": "yc0g12YJpmZHofGJLTQX02/uqfzJ6XHRx6pe9rANNjleQptXMHPxD9KI2/DWkXiJWddc+4oizEdGox15c89hhw==",
+        "requested": "[0.57.2, )",
+        "resolved": "0.57.2",
+        "contentHash": "wzsB+P9i6F9G+cFOJxRotCiQWNSzZVAMxi8YMiHlGXXU1JLMXGp7zSSqBMmROZS2bzpK5jk+Saa7Evp8HwqhKg==",
         "dependencies": {
-          "Spectre.Console.Ansi": "0.55.2"
+          "Spectre.Console.Ansi": "0.57.2"
         }
       },
       "System.CommandLine": {
         "type": "CentralTransitive",
-        "requested": "[2.0.8, )",
-        "resolved": "2.0.8",
-        "contentHash": "FbpgF8p/ClXnoXEWLjQB34kNh5rsLewEgIgLyVzLDucAOQ4cNs7ec9Cam7gdKPruSb6zp4Mx8htZGTL4/5PJPg=="
+        "requested": "[2.0.11, )",
+        "resolved": "2.0.11",
+        "contentHash": "Pmg3/T0M37ZS3ovwPHtfBNTCdqNpnxo+tnZMg8JDHVR0qD8KwcPUKlheEiZysb1En8IyH7yDoa9QDq97Ny/vhQ=="
       },
       "Vortice.D3DCompiler": {
         "type": "CentralTransitive",

@@ -9,33 +9,11 @@
   </PropertyGroup>
 
   <ItemGroup>
-    <!-- CLI / console -->
-    <PackageVersion Include="Spectre.Console" Version="0.55.2" />
-    <PackageVersion Include="System.CommandLine" Version="2.0.8" />
-
-    <!-- Image / model / GPU -->
-    <!-- Pure-managed BCn decoder (BC1-7 + BC6H) for DX10-header DDS (FO4/FO76). ImageSharp-free base
-         package; 2.2.0 matches the transitive version the DDXConv submodule's BCnEncoder.Net.ImageSharp
-         pulls in (its 1.1.2 wrapper depends on base 2.2.0). -->
-    <!-- BCnEncoder.Net uses the common version imported from Shared. -->
-    <PackageVersion Include="Vortice.Direct3D12" Version="3.8.2" />
-    <PackageVersion Include="Vortice.DXGI" Version="3.8.3" />
-    <PackageVersion Include="Vortice.D3DCompiler" Version="3.8.3" />
-    <PackageVersion Include="Vortice.WinUI" Version="3.8.3" />
-
-    <!-- WinUI 3 / Windows App SDK -->
-    <PackageVersion Include="Microsoft.Windows.SDK.BuildTools" Version="10.0.26100.4654" />
     <PackageVersion Include="Microsoft.Web.WebView2" Version="1.0.3967.48" />
 
     <!-- Audio / speech -->
-    <!-- The General MIDI renderer (Core/Media/Music/MeltySynthGmRenderer.cs): MIT, its four notices in
-         THIRD_PARTY_LICENSES and its LICENSE.txt beside each publish (licenses/MeltySynth/LICENSE.txt). -->
-    <PackageVersion Include="MeltySynth" Version="2.4.1" />
     <PackageVersion Include="NAudio" Version="2.3.0" />
     <PackageVersion Include="Whisper.net" Version="1.9.0" />
     <PackageVersion Include="Whisper.net.Runtime" Version="1.9.0" />
-
-    <!-- Testing -->
-    <PackageVersion Include="xunit.v3" Version="3.2.2" />
   </ItemGroup>
 </Project>
