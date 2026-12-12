@@ -20,7 +20,6 @@ using Microsoft.UI.Xaml;
 using Microsoft.UI.Xaml.Controls;
 using Microsoft.UI.Xaml.Input;
 using WinRT.Interop;
-using SharedPanelCollapseController = Slfx77.Multitool.WinUI.Layout.PanelCollapseController;
 
 namespace BethesdaMultitool;
 
@@ -41,8 +40,6 @@ public sealed partial class SingleFileTab : UserControl, IDisposable, IAsyncDisp
     private PaneStatusOwner? _statusOwner;
     private WorldPanelRailController? _worldPanelRail;
     private WorldExportPaneController? _worldExportPane;
-    private SharedPanelCollapseController? _npcListCollapse;
-    private SharedPanelCollapseController? _npcSidePanelCollapse;
 
     /// <summary>Connects this retained document to its own registered status slot.</summary>
     /// <param name="controller">The borrowed window controller.</param>
@@ -74,14 +71,14 @@ public sealed partial class SingleFileTab : UserControl, IDisposable, IAsyncDisp
         SingleFileRetirement.RetainAttempt(() => RetireSynchronous(ToolOptionsPanel.Dispose)),
         SingleFileRetirement.RetainAttempt(() => RetireSynchronous(() => _worldPanelRail?.Dispose())),
         SingleFileRetirement.RetainAttempt(() => RetireSynchronous(() => _worldExportPane?.Dispose())),
-        SingleFileRetirement.RetainAttempt(() => RetireSynchronous(() => _npcListCollapse?.Dispose())),
-        SingleFileRetirement.RetainAttempt(() => RetireSynchronous(() => _npcSidePanelCollapse?.Dispose())),
         SingleFileRetirement.RetainAttempt(() => RetireSynchronous(ClassicActorPanel.Dispose)),
         SingleFileRetirement.RetainAttempt(() => DialogueAudioPanel.DisposeAsync().AsTask()),
+        SingleFileRetirement.RetainAttempt(() => RetireSynchronous(() => _dialogueLines?.Dispose())),
         SingleFileRetirement.RetainAttempt(RetireClassicSpeakerAsync),
         SingleFileRetirement.RetainAttempt(() => _questDetails is { } quest ? quest.DisposeAsync().AsTask() : Task.CompletedTask),
         SingleFileRetirement.RetainAttempt(() => MusicRecordPanel.DisposeAsync().AsTask()),
         SingleFileRetirement.RetainAttempt(() => LayoutsPanel.DisposeAsync().AsTask()),
+        SingleFileRetirement.RetainAttempt(() => RetireSynchronous(DisposeTerminalLayouts)),
         SingleFileRetirement.RetainAttempt(() => RecordAssets?.DisposeAsync() ?? Task.CompletedTask),
         SingleFileRetirement.RetainAttempt(() => WorldPerformance.RetireAsync().AsTask()),
         RetireWorldViewerAsync,
@@ -286,6 +283,8 @@ public sealed partial class SingleFileTab : UserControl, IDisposable, IAsyncDisp
     public SingleFileTab()
     {
         InitializeComponent();
+        InitializeActorBrowser();
+        DialogueReadMode.SelectedItem = DialogueReadPlay;
         ToolOptionsPanel.Initialize(ToolOptionsColumn, ToolOptionsSplitter, MainWindow.Instance!.Localization,
             "Recovery_FilterTitle", "Recovery.SingleFileTab.Options", collapseToRight: true);
         // Nothing is loaded yet, so the full surface shows; the type-specific pass runs once the
@@ -322,8 +321,7 @@ public sealed partial class SingleFileTab : UserControl, IDisposable, IAsyncDisp
     }
 
     /// <summary>
-    ///     Connects the world pane to its icon rail and the actor panels to the shared width and focus
-    ///     controller. Every panel starts open; toggles and resized widths survive navigation in this
+    ///     Connects the world pane to its icon rail. Every panel starts open; toggles and resized widths survive navigation in this
     ///     document only, without reading or writing persisted application preferences.
     /// </summary>
     private void SetupCollapsiblePanels()
@@ -335,12 +333,6 @@ public sealed partial class SingleFileTab : UserControl, IDisposable, IAsyncDisp
         _worldPanelRail.Changed += WorldPanelRail_Changed;
         WorldPanelRail.SettingsToggle.IsEnabled = WorldPanelRail.InspectionToggle.IsEnabled = WorldPanelRail.ExportToggle.IsEnabled = false;
         _worldPanelRail.Reveal(WorldPanelSection.Performance);
-        _npcListCollapse = new SharedPanelCollapseController(
-            NpcListColumn, NpcLeftSplitter, NpcListPanelContent,
-            NpcListCollapsedStrip, CollapseNpcListPanelButton, ExpandNpcListPanelButton);
-        _npcSidePanelCollapse = new SharedPanelCollapseController(
-            NpcSidePanelColumn, NpcRightSplitter, NpcSidePanelContent,
-            NpcSideCollapsedStrip, CollapseNpcSidePanelButton, ExpandNpcSidePanelButton);
     }
 
     /// <summary>
@@ -377,7 +369,7 @@ public sealed partial class SingleFileTab : UserControl, IDisposable, IAsyncDisp
         if (fileType != AnalysisFileType.Unknown && !SupportsDialogueViews(_session.AnalysisResult?.EsmRecords))
             visibleTabs = visibleTabs.Where(tab => tab != AnalysisSubTab.DialogueViews).ToArray();
         // Layouts is in the strip only while the loaded records offer something to lay out (RefreshLayouts).
-        visibleTabs = AnalysisSubTabPolicy.WithLayouts(visibleTabs, _layoutsCatalog.Entries.Count > 0);
+        visibleTabs = AnalysisSubTabPolicy.WithLayouts(visibleTabs, HasLayouts);
         var visibleItems = visibleTabs.Select(SubTabItem).ToArray();
         var selectedItem = SubTabView.SelectedItem as Microsoft.UI.Xaml.Controls.TabViewItem;
         var retainSelected = selectedItem is not null &&

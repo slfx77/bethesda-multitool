@@ -2,6 +2,7 @@ using BethesdaMultitool.Core.Diagnostics;
 using BethesdaMultitool.Core.Ui;
 using Microsoft.UI.Dispatching;
 using Microsoft.UI.Xaml;
+using Microsoft.UI.Xaml.Controls;
 using Microsoft.UI.Xaml.Input;
 using Slfx77.Multitool.Core.Settings;
 using Slfx77.Multitool.WinUI.Layout;
@@ -44,6 +45,9 @@ public sealed partial class AssetBrowserTab
     private bool _paneLayoutRestored;
     private bool _applyingPaneLayout;
     private bool _previewCollapsed;
+    private const double DockTreeAtWidth = 952;
+    private readonly Flyout _compactFileTree = new();
+    private bool _treeIsOverlay;
 
     /// <summary>Connects both side panels, the clamp and the save timer, then restores the persisted layout.</summary>
     /// <param name="localization">The window's localization owner, which names the panels and their commands.</param>
@@ -60,6 +64,8 @@ public sealed partial class AssetBrowserTab
             card.BorderThickness = new Thickness(1, 1, 0, 1);
         }
         TreePanel.CollapsedChanged += TreePanel_CollapsedChanged;
+        _compactFileTree.OverlayInputPassThroughElement = FileTreeToggle;
+        _compactFileTree.Closed += OnCompactFileTreeClosed;
         PreviewPanel.CollapsedChanged += PreviewPanel_CollapsedChanged;
         TreePanel.SizeChanged += Pane_SizeChanged;
         PreviewPanel.SizeChanged += Pane_SizeChanged;
@@ -100,6 +106,7 @@ public sealed partial class AssetBrowserTab
         // A failed read keeps the default layout, whose preview width still follows the window.
         if (!_disposed)
         {
+            UpdateTreePlacement();
             ApplyDefaultPreviewWidth();
         }
     }
@@ -166,6 +173,7 @@ public sealed partial class AssetBrowserTab
             return;
         }
 
+        UpdateTreePlacement();
         ApplyDefaultPreviewWidth();
     }
 
@@ -174,7 +182,8 @@ public sealed partial class AssetBrowserTab
     /// <param name="args">The completed transition.</param>
     private void TreePanel_CollapsedChanged(object? sender, EventArgs args)
     {
-        if (_disposed) return;
+        if (_disposed || _treeIsOverlay) return;
+        FileTreeToggle.IsChecked = !TreePanel.IsCollapsed;
         _paneLayout = _paneLayout.WithTreeCollapsed(TreePanel.IsCollapsed);
         if (!_applyingPaneLayout) QueuePaneLayoutSave();
     }
@@ -226,7 +235,7 @@ public sealed partial class AssetBrowserTab
         AssetPaneLayout next;
         if (ReferenceEquals(sender, TreePanel))
         {
-            if (TreePanel.IsCollapsed) return;
+            if (TreePanel.IsCollapsed || _treeIsOverlay) return;
             next = _paneLayout.WithTreeWidth(width);
         }
         else
@@ -323,8 +332,72 @@ public sealed partial class AssetBrowserTab
     private void ToggleTreePane_Invoked(KeyboardAccelerator sender, KeyboardAcceleratorInvokedEventArgs args)
     {
         if (_disposed) return;
-        TreePanel.SetCollapsed(!TreePanel.IsCollapsed);
+        ToggleFileTree();
         args.Handled = true;
+    }
+
+    private void FileTreeToggle_Click(object sender, RoutedEventArgs args) => ToggleFileTree();
+
+    private void ToggleFileTree()
+    {
+        if (_disposed) return;
+        if (!_treeIsOverlay)
+        {
+            TreePanel.SetCollapsed(!TreePanel.IsCollapsed);
+            return;
+        }
+
+        if (_compactFileTree.IsOpen)
+        {
+            _compactFileTree.Hide();
+            return;
+        }
+
+        AssetTreeContent.Width = AssetPaneLayout.DefaultTreeWidth;
+        AssetTreeContent.Height = Math.Clamp(AssetColumns.ActualHeight - 85, 160, 700);
+        _compactFileTree.ShowAt(FileTreeToggle);
+        FileTreeToggle.IsChecked = _compactFileTree.IsOpen;
+    }
+
+    private void OnCompactFileTreeClosed(object? sender, object args)
+    {
+        if (!_disposed && _treeIsOverlay) FileTreeToggle.IsChecked = false;
+    }
+
+    private void UpdateTreePlacement()
+    {
+        if (AssetColumns.ActualWidth <= 0) return;
+        var overlay = AssetColumns.ActualWidth < DockTreeAtWidth;
+        if (_treeIsOverlay == overlay) return;
+        _treeIsOverlay = overlay;
+        if (overlay)
+        {
+            FileTreeToggle.IsChecked = false;
+            TreePanel.SetCollapsed(true);
+            TreePanel.Visibility = Visibility.Collapsed;
+            TreeColumn.MinWidth = 0;
+            TreeColumn.MaxWidth = 0;
+            TreeColumn.Width = new GridLength(0);
+            TreeGapColumn.Width = new GridLength(0);
+            TreePanel.PanelContent = null;
+            _compactFileTree.Content = AssetTreeContent;
+            return;
+        }
+
+        _compactFileTree.Hide();
+        _compactFileTree.Content = null;
+        AssetTreeContent.ClearValue(WidthProperty);
+        AssetTreeContent.ClearValue(HeightProperty);
+        TreePanel.PanelContent = AssetTreeContent;
+        TreeGapColumn.Width = new GridLength(8);
+        TreeColumn.MaxWidth = AssetPaneLayout.StripWidth;
+        TreeColumn.MinWidth = AssetPaneLayout.StripWidth;
+        TreeColumn.Width = new GridLength(AssetPaneLayout.StripWidth);
+        TreePanel.Visibility = Visibility.Visible;
+        TreePanel.SetCollapsed(_paneLayout.TreeCollapsed);
+        FileTreeToggle.IsChecked = !TreePanel.IsCollapsed;
+        if (!TreePanel.IsCollapsed)
+            TreeColumn.Width = new GridLength(_paneLayout.TreeWidth);
     }
 
     /// <summary>Ctrl+Shift+P while focus is inside the pane: shows or hides the preview panel.</summary>
@@ -348,6 +421,9 @@ public sealed partial class AssetBrowserTab
         TreePanel.SizeChanged -= Pane_SizeChanged;
         PreviewPanel.SizeChanged -= Pane_SizeChanged;
         AssetColumns.SizeChanged -= AssetColumns_SizeChanged;
+        _compactFileTree.Closed -= OnCompactFileTreeClosed;
+        _compactFileTree.Hide();
+        _compactFileTree.Content = null;
         if (_layoutSaveTimer is { } timer)
         {
             var pending = timer.IsRunning;

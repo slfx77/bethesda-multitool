@@ -157,9 +157,7 @@ public sealed class RowAccessibleNameRatchetTests
         new("Controls/Actors/ClassicActorView.xaml", "StatisticsList", "ActorStatisticRow",
             RowNameMeans.ToStringHelper, "ActorStatisticRow.cs", "RowAccessibleName.Columns(Key, Value)",
             RowTemplate.Xaml),
-        new("Tabs/SingleFile/SingleFileTab.xaml", "NpcListView", "NpcListItem", RowNameMeans.OwnToString,
-            "src/BethesdaMultitool/Core/Formats/Nif/Rendering/Npc/NpcListItem.cs",
-            "public override string ToString() { return DisplayName; }", RowTemplate.Xaml),
+        // The actor roster now uses Shared's gallery templates. NpcActorTabsSourceContractTests pins its row adapter.
         new("Tabs/SingleFile/SingleFileTab.xaml", "ActorStatisticsList", "ActorStatisticRow",
             RowNameMeans.ToStringHelper, "ActorStatisticRow.cs", "RowAccessibleName.Columns(Key, Value)",
             RowTemplate.Xaml),
@@ -202,6 +200,18 @@ public sealed class RowAccessibleNameRatchetTests
     private static string AppDirectory => SourceContract.AppRoot;
 
     public static TheoryData<string> RowKeys => [.. Rows.Select(row => row.Key)];
+
+    [Fact]
+    public void LoadOrderRemoveButtonNamesItsCurrentPlugin()
+    {
+        var source = SourceContract.ReadAppSource("LoadOrderDialogService.cs");
+        Assert.Contains("args.InRecycleQueue || args.Phase != 0", source, StringComparison.Ordinal);
+        Assert.Contains("args.Item is not LoadOrderEntry entry", source, StringComparison.Ordinal);
+        Assert.Contains("Strings.GetFormat(\"LoadOrder_RemoveFile\", entry.DisplayName)", source,
+            StringComparison.Ordinal);
+        Assert.Contains("AutomationProperties.SetName(removeBtn, caption)", source, StringComparison.Ordinal);
+        Assert.Contains("ToolTipService.SetToolTip(removeBtn, caption)", source, StringComparison.Ordinal);
+    }
 
     /// <summary>
     ///     A new list or tree with no entry, an entry whose control is gone, or a template whose x:DataType is not the

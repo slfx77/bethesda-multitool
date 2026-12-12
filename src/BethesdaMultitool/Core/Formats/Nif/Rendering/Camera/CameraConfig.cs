@@ -1,7 +1,7 @@
-namespace BethesdaMultitool.CLI.Rendering.Nif;
+namespace BethesdaMultitool.Core.Formats.Nif.Rendering.Camera;
 
 /// <summary>
-///     Shared camera configuration used by both NIF and NPC render commands.
+///     Camera configuration shared by Assets, actor previews, and render commands.
 ///     Resolves view mode (iso/side/trimetric) and elevation into concrete render views.
 /// </summary>
 internal sealed class CameraConfig

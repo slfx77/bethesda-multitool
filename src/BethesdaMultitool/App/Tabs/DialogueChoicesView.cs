@@ -227,6 +227,8 @@ internal sealed class DialogueChoicesView
             return;
         }
 
+        args.ItemContainer.Margin = args.ItemIndex < _rows.Count - 1
+            ? new Thickness(0, 0, 0, DialoguePaneLayout.ChoiceGap) : default;
         if (RowBandPlan.IsShadedOrdinal(args.ItemIndex))
         {
             var band = new Border { IsHitTestVisible = false };
@@ -249,13 +251,11 @@ internal sealed class DialogueChoicesView
         var strings = _strings();
         var button = new Button
         {
+            Style = (Style)Application.Current.Resources["ExploreDialogueChoiceStyle"],
             Content = DialogueTreeRenderer.BuildChoiceContent(choice.Text, isVisited: false, strings,
                 choice.Outcome, choice.SpeechDifficulty, words: choice.Words),
-            HorizontalAlignment = HorizontalAlignment.Stretch,
-            HorizontalContentAlignment = HorizontalAlignment.Left,
-            Padding = new Thickness(8, 6, 8, 6),
-            Background = new SolidColorBrush(Microsoft.UI.Colors.Transparent),
-            BorderThickness = new Thickness(0)
+            VerticalAlignment = VerticalAlignment.Stretch,
+            Background = new SolidColorBrush(Microsoft.UI.Colors.Transparent)
         };
         AutomationProperties.SetName(button, FalloutDialoguePane.ChoiceName(choice.Text, choice.Words, strings));
         AutomationProperties.SetAutomationId(button, "Dialogue.Reply");

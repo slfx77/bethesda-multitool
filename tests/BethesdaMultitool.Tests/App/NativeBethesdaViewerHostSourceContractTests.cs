@@ -304,17 +304,16 @@ public sealed class NativeBethesdaViewerHostSourceContractTests
         var applyList = SourceContract.Extract(
             npcBrowser,
             "private void ApplyNpcListState(",
-            "private void NpcSearchBox_TextChanged(");
+            "private void OnActorSearchChanged(");
         var selectionChanged = SourceContract.Extract(
             npcBrowser,
-            "private async void NpcListView_SelectionChanged(",
+            "private async void OnActorSelectionChanged(",
             "private void ApplyNpcSelectionState(");
 
         SourceContract.AssertOrder(
             applyList,
             "_npcListRefreshInProgress = true;",
-            "NpcListView.ItemsSource = state.Items;",
-            "NpcListView.SelectedItem = state.RestoredSelection;",
+            "ActorGallery?.Publish(state.Items, state.RestoredSelection);",
             "_npcListRefreshInProgress = false;");
         SourceContract.AssertOrder(
             selectionChanged,

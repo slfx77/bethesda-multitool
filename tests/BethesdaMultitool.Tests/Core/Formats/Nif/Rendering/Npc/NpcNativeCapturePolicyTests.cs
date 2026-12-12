@@ -1,5 +1,5 @@
-using BethesdaMultitool.CLI.Rendering.Nif;
 using BethesdaMultitool.CLI.Rendering.Npc;
+using BethesdaMultitool.Core.Formats.Nif.Rendering.Camera;
 using BethesdaMultitool.Core.Formats.Nif.Rendering.Npc.Composition;
 using BethesdaMultitool.Core.Games;
 using Xunit;

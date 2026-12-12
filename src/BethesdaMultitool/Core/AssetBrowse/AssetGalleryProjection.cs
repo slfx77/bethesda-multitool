@@ -3,11 +3,11 @@ using Slfx77.Multitool.Core.Browsing;
 namespace BethesdaMultitool.Core.AssetBrowse;
 
 /// <summary>
-///     Lists the current folder's immediate children for navigation. Include subfolders appends descendant files.
+///     Lists the current folder's assets. Include subfolders appends descendant assets.
 /// </summary>
 /// <remarks>The presentation thread owns this adapter. Its caller retains the exact source snapshot and
 /// stops admitting native events before source retirement. Filtering never opens files or acquires leases.
-/// Every immediate child is an item; picture kinds get artwork, the rest a kind glyph. A container (an archive, a
+/// Every immediate file or asset is an item. Picture kinds get artwork and the rest get a kind glyph. A container (an archive, a
 /// disc image, an installer set) and a plugin are one item each: a leaf's own children are never listed. The name
 /// search and the type filter combine as AND, and both hide rows without touching checks or the retained focus.
 /// A plugin whose actors are listed (<see cref="AssetActorBranch" />, plan slice A9) is a scope of its own: its
@@ -47,7 +47,7 @@ internal sealed class AssetGalleryProjection : IDisposable
     }
 
     /// <summary>
-    ///     The folders and files in listing order, before filtering (<see cref="Listing" />); a plugin's actors in branch
+    ///     The assets in listing order, before filtering (<see cref="Listing" />); a plugin's actors in branch
     ///     order.
     /// </summary>
     internal IReadOnlyList<AssetNode> Items { get; private set; } = Array.Empty<AssetNode>();
@@ -367,7 +367,7 @@ internal sealed class AssetGalleryProjection : IDisposable
             : Array.AsReadOnly(!Kinds.IsActive ? _matches : Array.FindAll(_matches, Admits));
 
     /// <summary>
-    ///     A folder's listing: its own folders and files in builder order, then, when <see cref="Recursive" />, each subfolder's file
+    ///     A folder's listing: its own assets in builder order, then, when <see cref="Recursive" />, each subfolder's asset
     ///     listing in builder order, depth first, so the list without subfolders is always the first rows of the list
     ///     with them. Only folders are traversed. All children belong to the folder's validated snapshot.
     /// </summary>
@@ -385,7 +385,7 @@ internal sealed class AssetGalleryProjection : IDisposable
             for (var index = 0; index < children.Count; index++)
             {
                 var child = children[index];
-                if (ReferenceEquals(current, folder) || child.Kind != AssetNodeKind.Folder)
+                if (child.Kind != AssetNodeKind.Folder)
                 {
                     listing.Add(child);
                 }
@@ -411,7 +411,7 @@ internal sealed class AssetGalleryProjection : IDisposable
 
     /// <summary>
     ///     Whether a node is listed by the current scope, without a per-item set: the same nodes
-    ///     <see cref="Listing" /> lists. An actor scope lists its actors. A folder lists its children and, with
+    ///     <see cref="Listing" /> lists. An actor scope lists its actors. A folder lists its assets and, with
     ///     <see cref="Recursive" />, files whose ancestors up to the current folder are all folders.
     /// </summary>
     /// <param name="node">Any node.</param>
@@ -423,13 +423,13 @@ internal sealed class AssetGalleryProjection : IDisposable
             return actors.Contains(node);
         }
 
-        if (Folder is not { } folder || node.Kind == AssetNodeKind.Actor ||
+        if (Folder is not { } folder || node.Kind is AssetNodeKind.Actor or AssetNodeKind.Folder ||
             !_selection.Checks.ContainsNode(node))
         {
             return false;
         }
 
-        if (!Recursive || node.Kind == AssetNodeKind.Folder)
+        if (!Recursive)
         {
             return ReferenceEquals(node.Parent, folder);
         }

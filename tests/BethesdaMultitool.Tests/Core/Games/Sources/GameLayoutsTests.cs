@@ -87,16 +87,17 @@ public sealed class GameLayoutsTests : IDisposable
     }
 
     /// <summary>
-    ///     25 plugin rows and 33 classic rows (the 31st: Game\FALL.EXE, the 1995-11-9 Daggerfall demo; the 32nd:
-    ///     F3.exe, the 2003-12-9 Van Buren prototype; the 33rd: Game\Common_Files\REDGUARD.EXE, the 1998-11-25
-    ///     Redguard demo).
+    ///     25 plugin rows and 34 classic rows, including the original Fallout Tactics Disc 1 launcher.
     /// </summary>
     [Fact]
-    public void TheTableHoldsFiftyEightRows()
+    public void TheTableIncludesTheOriginalTacticsDiscLayout()
     {
-        Assert.Equal(58, GameLayouts.All.Count);
+        Assert.Equal(59, GameLayouts.All.Count);
         Assert.Equal(25, GameLayouts.All.Count(layout => !layout.IsClassic));
-        Assert.Equal(33, GameLayouts.All.Count(layout => layout.IsClassic));
+        Assert.Equal(34, GameLayouts.All.Count(layout => layout.IsClassic));
+        Assert.Contains(GameLayouts.ForExecutableName("FalloutTacticsLauncher.exe"), layout =>
+            layout.Game == BethesdaGame.FalloutTactics &&
+            layout.ExecutablePath == @"Disc 1\FalloutTacticsLauncher.exe" && layout.RootPath == "Disc 1");
     }
 
     /// <summary>A program name finds its rows in table order, whatever its case; a master is per game.</summary>

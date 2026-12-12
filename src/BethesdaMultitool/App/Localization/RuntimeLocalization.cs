@@ -1,6 +1,8 @@
+using BethesdaMultitool.Core.Localization;
 using Microsoft.UI.Xaml;
 using Microsoft.UI.Xaml.Controls;
 using Slfx77.Multitool.Core.Localization;
+using Slfx77.Multitool.WinUI.Localization;
 
 namespace BethesdaMultitool.Localization;
 
@@ -8,6 +10,50 @@ namespace BethesdaMultitool.Localization;
 [WinRT.GeneratedWinRTExposedType]
 public sealed partial class RuntimeLocalization : DependencyObject
 {
+    [ThreadStatic]
+    private static LocalizationController? _constructionOwner;
+
+    /// <summary>Creates an English display owner for standalone profiler windows.</summary>
+    internal static LocalizationController CreateProfilerOwner()
+    {
+        var catalogs = new Dictionary<string, IReadOnlyDictionary<string, string>>(StringComparer.OrdinalIgnoreCase)
+        {
+            ["en-US"] = EnglishResources.All
+        };
+        var language = new DisplayLanguage((culture, pseudo) => new StringCatalog(catalogs, culture, pseudo),
+            language: "en-US");
+        return new LocalizationController(language, EnglishResources.All.Keys);
+    }
+
+    /// <summary>Associates a profiler's root and its synchronous XAML construction with that window's owner.</summary>
+    internal static T CreateProfilerControl<T>(LocalizationController owner, Func<T> create) where T : FrameworkElement
+    {
+        var previous = _constructionOwner;
+        _constructionOwner = owner;
+        try
+        {
+            var control = create();
+            Slfx77.Multitool.WinUI.Localization.Localization.SetContext(control, owner);
+            return control;
+        }
+        finally
+        {
+            _constructionOwner = previous;
+        }
+    }
+
+    /// <summary>Assigns a detached panel the same display owner as the viewer that created it.</summary>
+    internal static void InheritContext(DependencyObject panel, DependencyObject viewer)
+        => Slfx77.Multitool.WinUI.Localization.Localization.SetContext(panel, Owner(viewer));
+
+    /// <summary>Adds a choice whose visible and accessible captions refresh with the owning window.</summary>
+    internal static void AddChoice(ComboBox picker, string key)
+    {
+        var item = new ComboBoxItem();
+        Owner(picker).BindChoice(item, key);
+        picker.Items.Add(item);
+    }
+
     /// <summary>The former MRT resource prefix attached to an existing object.</summary>
     public static readonly DependencyProperty UidProperty = DependencyProperty.RegisterAttached(
         "Uid", typeof(string), typeof(RuntimeLocalization), new PropertyMetadata(null, OnUidChanged));
@@ -41,7 +87,9 @@ public sealed partial class RuntimeLocalization : DependencyObject
     /// <summary>Uses the target's existing window owner, falling back only during initial XAML construction.</summary>
     /// <param name="target">The existing resource target.</param>
     /// <returns>The controller associated with this target's retained window.</returns>
-    private static Slfx77.Multitool.WinUI.Localization.LocalizationController Owner(DependencyObject target)
-        => Slfx77.Multitool.WinUI.Localization.Localization.GetContext(target) ?? MainWindow.Instance!.Localization;
+    private static LocalizationController Owner(DependencyObject target)
+        => Slfx77.Multitool.WinUI.Localization.Localization.GetContext(target) ??
+           _constructionOwner ?? MainWindow.Instance?.Localization ??
+           throw new InvalidOperationException("This control requires a window display language owner.");
 
 }

@@ -1,5 +1,6 @@
 using System.Buffers.Binary;
 using BethesdaMultitool.Core.Formats.Esm.Export.Support;
+using BethesdaMultitool.Core.Formats.Esm.Localization;
 using BethesdaMultitool.Core.Formats.Esm.Presentation;
 using BethesdaMultitool.Core.Formats.Esm.Presentation.Profiles;
 using BethesdaMultitool.Core.Formats.Esm.RecordModel;
@@ -129,6 +130,52 @@ public sealed class Fallout4ProfileSyntheticTests
         Assert.Null(Row(model, "General (stored)"));
         // Near miss: the delay read at +3 or +8 is "0.00".
         Assert.NotEqual("0.00", Row(model, "Delay Time"));
+    }
+
+    [Fact]
+    public void Quest_Fallout76_KeepsDisplayTextAfterQost()
+    {
+        const BethesdaGame game = BethesdaGame.Fallout76;
+        var tables = LocalizedStringTables.Create(new Dictionary<uint, string>
+        {
+            [0x00040EFC] = "First objective",
+            [0x00040EFD] = "Second objective notes",
+            [0x00040EFE] = "Second objective",
+            [0x00040F00] = "Objective with SNAM"
+        }, new Dictionary<uint, string>(), new Dictionary<uint, string>(), false);
+        RawSubrecord[] subrecords =
+        [
+            new("QOBJ", [0x32, 0x00]),
+            new("FNAM", [0, 0, 0, 0]),
+            new("QOST", [0, 0]),
+            new("NNAM", [0xFC, 0x0E, 0x04, 0]),
+            new("QSTA", [0x27, 0, 0, 0, 0, 2, 0, 0, 0, 0, 0xD0, 7, 0, 0]),
+            new("QOBJ", [0x64, 0x00]),
+            new("FNAM", [0, 0, 0, 0]),
+            new("QOST", [0, 0]),
+            new("QOTM", [0x00, 0x10, 0, 0]),
+            new("NAM1", [0xFD, 0x0E, 0x04, 0]),
+            new("NNAM", [0xFE, 0x0E, 0x04, 0]),
+            new("QOBJ", [0x96, 0x00]),
+            new("FNAM", [0, 0, 0, 0]),
+            new("SNAM", [0, 0]),
+            new("NNAM", [0x00, 0x0F, 0x04, 0])
+        ];
+        var schema = EsmSchemas.IndexForGame(game)!["QUST"];
+        var tree = SchemaRecordDecoder.Decode(schema, subrecords, game: game, localizedStrings: tables);
+
+        Assert.Equal(["[50]|First objective|", "[100]|Second objective|", "[150]|Objective with SNAM|"],
+            Items(Quest(tree, game), "Objectives"));
+        var objectives = Assert.Single(tree, node => node.Label == "Objectives").Children;
+        var qost = Assert.Single(objectives[0].Children, node => node.Signature == "QOST");
+        Assert.True(qost.IsRaw);
+        Assert.Equal(new byte[] { 0, 0 }, Assert.IsType<byte[]>(qost.RawValue));
+        var targets = Assert.Single(objectives[0].Children, node => node.Label == "Targets");
+        Assert.Equal("QSTA", Assert.Single(Assert.Single(targets.Children).Children).Signature);
+        Assert.Equal(0x00001000u, Assert.Single(objectives[1].Children, node => node.Signature == "QOTM").FormId);
+        Assert.Equal("Second objective notes",
+            Assert.Single(objectives[1].Children, node => node.Signature == "NAM1").Value);
+        Assert.DoesNotContain(tree, node => node.Signature is "QOST" or "QOTM" or "NNAM" or "QSTA");
     }
 
     [Fact]

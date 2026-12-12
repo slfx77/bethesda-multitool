@@ -18,6 +18,7 @@ public sealed partial class AssetBrowserTab
 
     /// <summary>The way back out of the current container (Explore's trail), or null outside one.</summary>
     private ExploreArchiveTrail.Step? _levelHolding;
+    private AssetNode? _chipFolder;
 
     /// <summary>Lets the workspace retain ownership of cancellation, record state and source retirement.</summary>
     internal event Action<AssetArchiveOpenRequest>? ArchiveOpenRequested;
@@ -161,6 +162,7 @@ public sealed partial class AssetBrowserTab
         }
 
         var offer = CurrentLevelOffer();
+        UpdateGalleryLocation(offer?.UpEnabled == true, offer?.UpName);
         UpOneLevelButton.Visibility = offer is null ? Visibility.Collapsed : Visibility.Visible;
         UpOneLevelButton.IsEnabled = offer is { UpEnabled: true };
         if (offer is { UpName: { } place })
@@ -181,14 +183,49 @@ public sealed partial class AssetBrowserTab
         RuntimeLocalization.Set(UpOneLevelButton, AutomationProperties.HelpTextProperty, "Assets_UpOneLevelAtTop");
     }
 
+    private void UpdateGalleryLocation(bool canGoUp, string? upName)
+    {
+        var folder = CurrentAssetSelection is not null && _galleryProjection?.Actors is null
+            ? _galleryProjection?.Folder
+            : null;
+        GalleryLocation.Location = folder?.VirtualPath is { Length: > 0 } path ? path : folder?.Name ?? "";
+        GalleryLocation.CanGoUp = canGoUp;
+        GalleryLocation.UpDestination = upName;
+        GalleryLocation.SelectFolderContentsVisible = folder is not null;
+        if (!ReferenceEquals(_chipFolder, folder))
+        {
+            _chipFolder = folder;
+            var children = folder?.Children.Where(node => node.Kind is AssetNodeKind.Folder or AssetNodeKind.Archive)
+                .ToArray() ?? [];
+            GalleryLocation.ShowChildLocations(children, static node => node.Name, OpenGalleryLocation);
+        }
+    }
+
+    private void OpenGalleryLocation(AssetNode node)
+    {
+        if (CurrentAssetSelection is not { } selection || !ReferenceEquals(node.Parent, _chipFolder) ||
+            !selection.ContainsCurrentNode(selection.Snapshot, node)) return;
+        if (node.Kind == AssetNodeKind.Folder)
+        {
+            _ = RevealNode(node);
+        }
+        else if (ArchiveOpenRequested is { } open &&
+            AssetArchiveOpenRequest.TryCreate(selection, selection.Snapshot, node) is { } request)
+        {
+            open(request);
+        }
+    }
+
     /// <summary>
     ///     Selects and reveals the file at a virtual path of the current tree (Back's container): its folder in the
     ///     gallery, the leaf in the tree with its ancestors expanded, as a click would. The Assets presentation is
     ///     prepared after awaiting background tree construction, so its nodes exist before the selection is set.
     /// </summary>
     /// <param name="virtualPath">The leaf's virtual path, as the tree of the same source listed it.</param>
+    /// <param name="savedChecks">Optional check state from before that source was left for an archive.</param>
     /// <returns>False when no current source lists a file there or its presentation is not available.</returns>
-    internal async Task<bool> RevealNodeAsync(string virtualPath)
+    internal async Task<bool> RevealNodeAsync(string virtualPath,
+        IReadOnlyList<AssetTreeSelection.ArchiveReturnCheck>? savedChecks = null)
     {
         ArgumentNullException.ThrowIfNull(virtualPath);
         var snapshot = _sourceSnapshot;
@@ -198,14 +235,23 @@ public sealed partial class AssetBrowserTab
             return false;
         }
         if (_disposed || _sourceClosing || generation != _sourceGeneration ||
-            !ReferenceEquals(snapshot, _sourceSnapshot) || _session is not { } session ||
-            DaggerfallQuestAssetLocator.FindLeaf(session.Root, virtualPath) is not { } node)
+            !ReferenceEquals(snapshot, _sourceSnapshot) || _session is not { } session)
         {
             return false;
         }
 
-        return RevealNode(node);
+        if (savedChecks is { Count: > 0 } && CurrentAssetSelection is { } selection)
+        {
+            selection.RestoreArchiveReturnChecks(selection.Snapshot, savedChecks);
+        }
+
+        return DaggerfallQuestAssetLocator.FindLeaf(session.Root, virtualPath) is { } node && RevealNode(node);
     }
+
+    internal AssetTreeSelection.ArchiveReturnCheck[] CaptureArchiveReturnChecks() =>
+        CurrentAssetSelection is { IsPrepared: true } selection
+            ? selection.CaptureArchiveReturnChecks(selection.Snapshot)
+            : [];
 
     /// <summary>The Up one level button.</summary>
     /// <param name="sender">The button.</param>

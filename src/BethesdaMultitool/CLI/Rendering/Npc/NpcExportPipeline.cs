@@ -328,7 +328,7 @@ internal static class NpcExportPipeline
             settings.ExplicitTexturesBsaPaths);
         if (texturesBsaPaths.Length == 0 && !settings.NoTextures)
         {
-            AnsiConsole.MarkupLine("[red]Error:[/] No texture BSA files found");
+            AnsiConsole.MarkupLine("[red]Error:[/] No texture archives found");
             return false;
         }
 

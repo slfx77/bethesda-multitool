@@ -1,5 +1,5 @@
+using BethesdaMultitool.Core.Formats.Nif.Rendering.Camera;
 using BethesdaMultitool.Localization;
-using BethesdaMultitool.CLI.Rendering.Nif;
 using System.Diagnostics;
 using BethesdaMultitool.CLI;
 using BethesdaMultitool.Core.Analysis;
@@ -15,6 +15,7 @@ using BethesdaMultitool.Core.Assets;
 using BethesdaMultitool.Core.Orchestration;
 using Microsoft.UI.Dispatching;
 using Microsoft.UI.Xaml;
+using Microsoft.UI.Xaml.Automation;
 using Microsoft.UI.Xaml.Controls;
 using Microsoft.Web.WebView2.Core;
 using Windows.Storage.Pickers;
@@ -30,6 +31,8 @@ namespace BethesdaMultitool;
 public sealed partial class SingleFileTab
 {
     private ActorThumbnailGalleryController? _actorGallery;
+    private Task _actorBrowserInitialization = Task.CompletedTask;
+    private NpcListItem? SelectedNpc => _actorGallery?.SelectedActor;
     private readonly NpcBrowserController _npcBrowser = new();
     private bool _npcActorKindChangeInProgress;
     private CancellationTokenSource? _npcBatchCts;
@@ -41,7 +44,6 @@ public sealed partial class SingleFileTab
     private bool _npcViewerDisposed;
     private bool _npcNativeDisposalStarted;
     private bool _npcNativeResourcesRetired;
-    private Task? _npcAssetSourceRetirement;
     private readonly UserDrain _npcOperations = new();
     private UserDrain _npcAnimationReads = new();
     private CancellationTokenSource? _npcViewerLoadCts;
@@ -69,40 +71,17 @@ public sealed partial class SingleFileTab
             return;
         }
 
+        var generation = _navAuthority.SourceGeneration;
         PushUnifiedNav();
-        // Switch to NPC Browser tab
         TrySelectSubTab(AnalysisSubTab.Actors);
-
-        // Ensure the NPC browser is populated
         if (!_session.NpcBrowserPopulated)
         {
             await _tasks.RunExclusiveAsync("populate-npcs", PopulateNpcBrowserAsync);
         }
 
-        ApplyNpcActorKind(NpcActorKind.Npc);
-
-        // Select the NPC in the list
-        if (_npcBrowser.FilteredList.Count > 0)
+        if (generation == _navAuthority.SourceGeneration && ReferenceEquals(SubTabView.SelectedItem, NpcBrowserTab))
         {
-            var match = _npcBrowser.FindVisible(npc.FormId);
-            if (match == null && _npcBrowser.FullList.Count > 0)
-            {
-                // NPC may be filtered out â€” clear filters and refresh
-                NpcNamedOnlyCheckBox.IsChecked = false;
-                NpcSearchBox.Text = "";
-                RefreshNpcList();
-                match = _npcBrowser.FindVisible(npc.FormId);
-            }
-
-            if (match != null)
-            {
-                NpcListView.SelectedItem = match;
-                // Defer the scroll past layout: calling ScrollIntoView synchronously right after an
-                // ItemsSource change forces a full synchronous measure of every intervening item (the
-                // multi-second freeze). Running it on the dispatcher lets it scroll the realized viewport.
-                var target = match;
-                DispatcherQueue.TryEnqueue(DispatcherQueuePriority.Low, () => NpcListView.ScrollIntoView(target));
-            }
+            SelectActorInList(npc.FormId, NpcActorKind.Npc);
         }
     }
 
@@ -125,31 +104,8 @@ public sealed partial class SingleFileTab
         }
 
         var resolvedActor = resolution.Actor!;
-        ApplyNpcActorKind(resolvedActor.IsCreature ? NpcActorKind.Creature : NpcActorKind.Npc);
-        var visibleActor = _npcBrowser.FindVisible(resolvedActor.FormId);
-        if (visibleActor is null)
-        {
-            // An exact Editor ID may legitimately target an unnamed actor hidden by Named only, or
-            // an unattended launch may inherit a XAML-default search value. Clear those filters as
-            // one transaction, then publish the complete list once.
-            _npcListRefreshInProgress = true;
-            try
-            {
-                NpcNamedOnlyCheckBox.IsChecked = false;
-                NpcSearchBox.Text = string.Empty;
-            }
-            finally
-            {
-                _npcListRefreshInProgress = false;
-            }
-
-            ApplyNpcListState(_npcBrowser.Refresh(
-                namedOnly: false,
-                searchText: string.Empty,
-                showEditorId: NpcShowEditorIdCheckBox.IsChecked == true));
-            visibleActor = _npcBrowser.FindVisible(resolvedActor.FormId);
-        }
-
+        var visibleActor = SelectActorInList(resolvedActor.FormId,
+            resolvedActor.IsCreature ? NpcActorKind.Creature : NpcActorKind.Npc);
         if (visibleActor is null)
         {
             log.Warn(
@@ -159,10 +115,6 @@ public sealed partial class SingleFileTab
             return;
         }
 
-        NpcListView.SelectedItem = visibleActor;
-        DispatcherQueue.TryEnqueue(
-            DispatcherQueuePriority.Low,
-            () => NpcListView.ScrollIntoView(visibleActor));
         log.Info(
             "[AutoOpen] actor selector='{0}' outcome=selected formId=0x{1:X8} editorId='{2}' fullName='{3}'.",
             selector,
@@ -171,12 +123,57 @@ public sealed partial class SingleFileTab
             visibleActor.FullName ?? "(none)");
     }
 
+    private NpcListItem? SelectActorInList(uint formId, NpcActorKind kind)
+    {
+        ApplyNpcActorKind(kind);
+        var actor = _npcBrowser.FindVisible(formId);
+        if (actor is null)
+        {
+            if (!_npcBrowser.FullList.Any(candidate => candidate.FormId == formId &&
+                    candidate.IsCreature == (kind == NpcActorKind.Creature)))
+            {
+                return null;
+            }
+
+            // A search can hide every actor, including an exact record link. Refresh once after clearing both controls.
+            _npcListRefreshInProgress = true;
+            try
+            {
+                NpcNamedOnlyCheckBox.IsChecked = false;
+                NpcActorsWorkspace.Toolbar.Query = string.Empty;
+            }
+            finally
+            {
+                _npcListRefreshInProgress = false;
+            }
+
+            ApplyNpcListState(_npcBrowser.Refresh(namedOnly: false, searchText: string.Empty,
+                showEditorId: NpcShowEditorIdCheckBox.IsChecked == true));
+            actor = _npcBrowser.FindVisible(formId);
+        }
+
+        if (actor is null) return null;
+        var generation = _navAuthority.SourceGeneration;
+        ActorGallery?.Select(actor);
+        // An immediate ScrollIntoView after changing ItemsSource measures every intervening row.
+        DispatcherQueue.TryEnqueue(DispatcherQueuePriority.Low, () =>
+        {
+            if (generation == _navAuthority.SourceGeneration && ReferenceEquals(SubTabView.SelectedItem, NpcBrowserTab) &&
+                ReferenceEquals(SelectedNpc, actor))
+            {
+                _actorGallery?.ScrollIntoView(actor);
+            }
+        });
+        return actor;
+    }
+
     #endregion
 
     #region Initialization
 
     private async Task PopulateNpcBrowserAsync(CancellationToken cancellationToken)
     {
+        await _actorBrowserInitialization.WaitAsync(cancellationToken);
         if (_session.NpcBrowserPopulated)
         {
             BindActorInspectorToParsedRecords();
@@ -367,7 +364,7 @@ public sealed partial class SingleFileTab
             var listState = _npcBrowser.LoadList(
                 actorList,
                 NpcNamedOnlyCheckBox.IsChecked == true,
-                NpcSearchBox.Text,
+                NpcActorsWorkspace.Toolbar.Query,
                 NpcShowEditorIdCheckBox.IsChecked == true);
             var filterElapsed = Stopwatch.GetElapsedTime(filterStarted);
 
@@ -379,8 +376,6 @@ public sealed partial class SingleFileTab
             ApplyNpcListState(listState);
             UpdateNpcActorKindPresentation(_npcBrowser.ActorKind);
             _session.NpcBrowserPopulated = true;
-            // The Assets pane lists the same rows under the opened plugin's node (plan slice A9).
-            PublishAssetActors(actorList, service);
             var publishElapsed = Stopwatch.GetElapsedTime(publishStarted);
             Logger.Instance.Info(
                 "NPC Browser list publication completed actors={0:N0} visible={1:N0} " +
@@ -534,8 +529,7 @@ public sealed partial class SingleFileTab
     private async void NpcActorKindTabView_SelectionChanged(object sender, SelectionChangedEventArgs e)
     {
         if (_npcActorKindChangeInProgress ||
-            NpcSearchBox is null ||
-            NpcListView is null ||
+            NpcActorsWorkspace is null ||
             NpcBatchHelpText is null ||
             NpcBatchExportGlbButton is null ||
             NpcBatchRenderPngButton is null)
@@ -578,7 +572,7 @@ public sealed partial class SingleFileTab
             var listState = _npcBrowser.SetActorKind(
                 actorKind,
                 NpcNamedOnlyCheckBox.IsChecked == true,
-                NpcSearchBox.Text,
+                NpcActorsWorkspace.Toolbar.Query,
                 NpcShowEditorIdCheckBox.IsChecked == true);
             UpdateNpcActorKindPresentation(actorKind);
             ApplyNpcListState(listState);
@@ -598,9 +592,6 @@ public sealed partial class SingleFileTab
 
     private void UpdateNpcActorKindPresentation(NpcActorKind actorKind)
     {
-        NpcSearchBox.PlaceholderText = actorKind == NpcActorKind.Creature
-            ? "Search creatures..."
-            : "Search NPCs...";
         NpcBatchHelpText.Text = actorKind == NpcActorKind.Creature
             ? "Batch operations are currently available for NPCs only"
             : "Uses display and render settings above";
@@ -622,7 +613,7 @@ public sealed partial class SingleFileTab
 
         ApplyNpcListState(_npcBrowser.Refresh(
             NpcNamedOnlyCheckBox.IsChecked == true,
-            NpcSearchBox.Text,
+            NpcActorsWorkspace.Toolbar.Query,
             NpcShowEditorIdCheckBox.IsChecked == true));
     }
 
@@ -635,8 +626,6 @@ public sealed partial class SingleFileTab
         _npcListRefreshInProgress = true;
         try
         {
-            NpcListView.ItemsSource = state.Items;
-            NpcListView.SelectedItem = state.RestoredSelection;
             ActorGallery?.Publish(state.Items, state.RestoredSelection);
         }
         finally
@@ -648,7 +637,7 @@ public sealed partial class SingleFileTab
         RefreshNpcInteractionState();
     }
 
-    private void NpcSearchBox_TextChanged(object sender, TextChangedEventArgs e)
+    private void OnActorSearchChanged(object? sender, EventArgs args)
     {
         if (_npcListRefreshInProgress) return;
         RefreshNpcList();
@@ -664,12 +653,12 @@ public sealed partial class SingleFileTab
         RefreshNpcList();
     }
 
-    private async void NpcListView_SelectionChanged(object sender, SelectionChangedEventArgs e)
+    private async void OnActorSelectionChanged()
     {
         if (_npcListRefreshInProgress) return;
 
         var source = _npcBrowserService;
-        var actor = NpcListView.SelectedItem as NpcListItem;
+        var actor = SelectedNpc;
         try
         {
             await HandleNpcSelectionChangedAsync();
@@ -685,16 +674,15 @@ public sealed partial class SingleFileTab
     private async Task HandleNpcSelectionChangedAsync()
     {
         ClearNpcHavokSelection();
-        _actorGallery?.ShowSelection(NpcListView.SelectedItem as NpcListItem, scrollIntoView: true);
         CancelNpcRenderOptionDebounce();
 
-        if (NpcListView.SelectedItem is not NpcListItem npc ||
+        if (SelectedNpc is not NpcListItem npc ||
             !IsActorInCurrentFamily(npc))
         {
             var emptyGeneration = unchecked(++_npcViewerLoadGeneration);
             await CancelNpcViewerLoadAndDrainAsync();
             if (emptyGeneration != _npcViewerLoadGeneration ||
-                NpcListView.SelectedItem is NpcListItem)
+                SelectedNpc is NpcListItem)
             {
                 return;
             }
@@ -743,7 +731,7 @@ public sealed partial class SingleFileTab
     {
         Logger.Instance.Warn("NPC Viewer: load or retirement remains incomplete: {0}", error.Message);
         if (!_npcViewerDisposed && ReferenceEquals(source, _npcBrowserService) &&
-            (actor is null ? NpcListView.SelectedItem is null : IsCurrentNpcSelection(actor)))
+            (actor is null ? SelectedNpc is null : IsCurrentNpcSelection(actor)))
         {
             NpcBrowserStatusText.Text = $"Error: {error.Message}";
         }
@@ -755,7 +743,7 @@ public sealed partial class SingleFileTab
         NpcDetailHeading.Visibility = state == NpcSelectionState.Empty ? Visibility.Collapsed : Visibility.Visible;
         NpcDetailName.Text = state.Name;
         NpcDetailInfo.Text = state.DetailText;
-        _ = RefreshActorUseCountAsync(state == NpcSelectionState.Empty ? null : NpcListView.SelectedItem as NpcListItem);
+        _ = RefreshActorUseCountAsync(state == NpcSelectionState.Empty ? null : SelectedNpc);
         UpdateActorDetails();
         RefreshNpcInteractionState();
     }
@@ -780,12 +768,10 @@ public sealed partial class SingleFileTab
             _npcBrowser.FilteredList.Count > 0 && legacyRenderAvailable;
 
         NpcActorKindTabView.IsEnabled = interactionAvailable;
-        NpcSearchBox.IsEnabled = interactionAvailable;
+        NpcActorsWorkspace.Toolbar.IsEnabled = interactionAvailable;
         NpcNamedOnlyCheckBox.IsEnabled = interactionAvailable;
         NpcShowEditorIdCheckBox.IsEnabled = interactionAvailable;
-        NpcListView.IsEnabled = interactionAvailable;
-        ActorThumbnailGallery.IsEnabled = interactionAvailable;
-        NpcThumbnailsToggle.IsEnabled = interactionAvailable && _actorGallery is { CanShow: true };
+        NpcActorsWorkspace.Gallery.IsEnabled = interactionAvailable;
         NpcSelectAllButton.IsEnabled = npcBatchSelectionAvailable;
         NpcDeselectAllButton.IsEnabled = npcBatchSelectionAvailable;
 
@@ -796,7 +782,7 @@ public sealed partial class SingleFileTab
         NpcWeaponCheckBox.IsEnabled = humanoidOptionsAvailable && !staticFalloutActor;
         NpcIdlePoseCheckBox.IsEnabled = humanoidOptionsAvailable && !staticFalloutActor;
         NpcPreviewPlayerLevelNumberBox.IsEnabled =
-            interactionAvailable && NpcListView.SelectedItem is NpcListItem && !morrowindSource;
+            interactionAvailable && SelectedNpc is NpcListItem && !morrowindSource;
         if (ActorInventoryGenerateButton is not null)
         {
             ActorInventoryGenerateButton.IsEnabled =
@@ -828,7 +814,7 @@ public sealed partial class SingleFileTab
     private bool IsCurrentNpcSelection(NpcListItem npc)
     {
         return IsActorInCurrentFamily(npc) &&
-               NpcListView.SelectedItem is NpcListItem selected &&
+               SelectedNpc is NpcListItem selected &&
                selected.FormId == npc.FormId &&
                selected.IsCreature == npc.IsCreature;
     }
@@ -1247,7 +1233,7 @@ public sealed partial class SingleFileTab
 
     private async Task ReloadNpcAfterRenderOptionChangeAsync()
     {
-        if (NpcListView.SelectedItem is not NpcListItem npc ||
+        if (SelectedNpc is not NpcListItem npc ||
             _npcBrowserService == null ||
             IsActorInventoryPreviewBlocked ||
             !IsActorInCurrentFamily(npc))
@@ -1272,7 +1258,7 @@ public sealed partial class SingleFileTab
             await Task.Delay(300, token);
             if (!token.IsCancellationRequested &&
                 ReferenceEquals(source, _npcBrowserService) &&
-                NpcListView.SelectedItem is NpcListItem selectedNpc &&
+                SelectedNpc is NpcListItem selectedNpc &&
                 selectedNpc.FormId == npc.FormId &&
                 selectedNpc.IsCreature == npc.IsCreature)
             {
@@ -1320,7 +1306,7 @@ public sealed partial class SingleFileTab
     {
         var workflowStatus = CaptureStatus();
         var service = _npcBrowserService;
-        if (NpcListView.SelectedItem is not NpcListItem npc ||
+        if (SelectedNpc is not NpcListItem npc ||
             service == null ||
             !IsActorInCurrentFamily(npc) ||
             !TryBeginNpcFileOperation())
@@ -1378,7 +1364,7 @@ public sealed partial class SingleFileTab
     {
         var workflowStatus = CaptureStatus();
         var service = _npcBrowserService;
-        if (NpcListView.SelectedItem is not NpcListItem npc ||
+        if (SelectedNpc is not NpcListItem npc ||
             npc.IsCreature ||
             service == null ||
             !IsActorInCurrentFamily(npc) ||
@@ -1593,11 +1579,6 @@ public sealed partial class SingleFileTab
         SetAllNpcSelected(false);
     }
 
-    private void NpcItemCheckBox_Click(object sender, RoutedEventArgs e)
-    {
-        UpdateNpcSelectionCountText();
-    }
-
     private void SetAllNpcSelected(bool selected)
     {
         if (_npcBrowser.ActorKind != NpcActorKind.Npc ||
@@ -1624,6 +1605,21 @@ public sealed partial class SingleFileTab
 
     #endregion
 
+    private void InitializeActorBrowser()
+    {
+        NpcActorPresentationParts.Children.Clear();
+        NpcBrowserContent.Children.Remove(NpcActorPresentationParts);
+        NpcActorsWorkspace.Header = NpcActorKindTabView;
+        NpcActorsWorkspace.Toolbar.Filters = NpcActorFilters;
+        NpcActorsWorkspace.Toolbar.SearchChanged += OnActorSearchChanged;
+        NpcActorsWorkspace.BrowserFooter = NpcBrowserFooter;
+        NpcActorsWorkspace.Workspace.PreviewContent = NpcActorPreview;
+        NpcActorsWorkspace.Workspace.InspectorContent = NpcSidePanelContent;
+        NpcActorsWorkspace.Workspace.InspectorMinimumWidth = 270;
+        AutomationProperties.SetAutomationId(NpcActorsWorkspace.Gallery, "Actors.Thumbnails");
+        _actorBrowserInitialization = NpcActorsWorkspace.InitializeAsync(MainWindow.Instance!.Localization);
+    }
+
     #region Actor Thumbnails
 
     /// <summary>
@@ -1637,25 +1633,16 @@ public sealed partial class SingleFileTab
             if (_actorGallery is null && !_npcViewerDisposed && MainWindow.Instance is { } window)
             {
                 _actorGallery = new ActorThumbnailGalleryController(
-                    ActorThumbnailGallery,
-                    NpcListView,
-                    NpcThumbnailsToggle,
+                    NpcActorsWorkspace.Gallery,
                     window.DisplayLanguage,
                     new ActorRaceNames(() => _session.EffectiveRecords),
                     _presentationActive && ReferenceEquals(SubTabView.SelectedItem, NpcBrowserTab),
-                    actor => NpcListView.SelectedItem = actor,
+                    OnActorSelectionChanged,
                     UpdateNpcSelectionCountText);
             }
 
             return _actorGallery;
         }
-    }
-
-    private void NpcThumbnailsToggle_Click(object sender, RoutedEventArgs e)
-    {
-        ActorGallery?.SetWantsThumbnails(
-            NpcThumbnailsToggle.IsChecked == true,
-            NpcListView.SelectedItem as NpcListItem);
     }
 
     /// <summary>
@@ -1705,10 +1692,12 @@ public sealed partial class SingleFileTab
     /// <summary>Retires the thumbnail view after the tab released its actor service; awaited by tab teardown.</summary>
     private async Task DisposeActorGalleryAsync()
     {
+        NpcActorsWorkspace.Toolbar.SearchChanged -= OnActorSearchChanged;
         if (_actorGallery is { } gallery)
         {
             await gallery.DisposeAsync();
         }
+        await NpcActorsWorkspace.DisposeAsync();
     }
 
     private static void ReportRetainedActorService(Exception failure)
@@ -1845,7 +1834,7 @@ public sealed partial class SingleFileTab
                !IsActorInventoryPreviewBlocked &&
                generation == _npcViewerLoadGeneration &&
                ReferenceEquals(service, _npcBrowserService) &&
-               NpcListView.SelectedItem is NpcListItem selected &&
+               SelectedNpc is NpcListItem selected &&
                selected.FormId == npc.FormId &&
                selected.IsCreature == npc.IsCreature &&
                _npcHavokSelection.IsCurrent(request, service, selected.FormId, selected.IsCreature) &&
@@ -1870,7 +1859,7 @@ public sealed partial class SingleFileTab
     private async void NpcCaptureNativePng_Click(object sender, RoutedEventArgs e)
     {
         var workflowStatus = CaptureStatus();
-        var npc = NpcListView.SelectedItem as NpcListItem;
+        var npc = SelectedNpc;
         if (_npcViewerScene is null ||
             NpcSceneViewer.RenderState != BethesdaSceneViewerRenderState.Ready ||
             npc is null ||
@@ -2186,16 +2175,12 @@ public sealed partial class SingleFileTab
         _npcNativeResourcesRetired = true;
     }
 
-    /// <summary>Releases the exact actor service only after its native viewer, gallery and lent scene users have retired.</summary>
+    /// <summary>Releases the exact actor service only after its native viewer, gallery and animation readers have retired.</summary>
     private async Task RetireNpcServiceAsync()
     {
         if (!_npcNativeResourcesRetired)
             throw new InvalidOperationException("Actor native retirement is incomplete; its service remains retained.");
-        // Capture the stable drain before withdrawing publication: a subscriber failure must not lose its owner.
-        _npcAssetSourceRetirement ??= _assetActorSource?.RetireAsync() ?? Task.CompletedTask;
-        _ = RetireAssetActorSource();
         await DisposeActorGalleryAsync();
-        await _npcAssetSourceRetirement;
         await _npcAnimationReads.RetireAsync();
         _npcBrowserService?.Dispose();
         _npcBrowserService = null;
@@ -2263,15 +2248,12 @@ public sealed partial class SingleFileTab
 
         var service = _npcBrowserService;
         _npcBrowserService = null;
-        // The Assets pane's scene builds through the lent source return before the service is released (plan slice A9).
-        var assetRetirement = RetireAssetActorSource();
-        // The actor-tile loader drains before its service is released, as the 3D load does; its tile route waits for the
-        // Assets pane's tiles.
+        // The actor-tile loader and viewer reads drain before their service is released.
         var tileRetirement = _actorGallery?.Detach();
         var animationReads = _npcAnimationReads.RetireAsync();
         _npcAnimationReads = new UserDrain();
         _ = DeferredDisposal.DisposeAfter(service, ReportRetainedActorService, _npcViewerLoadTask, tileRetirement,
-            assetRetirement, animationReads);
+            animationReads);
 
         _npcBrowser.Reset();
         ApplyNpcSelectionState(NpcSelectionState.Empty);

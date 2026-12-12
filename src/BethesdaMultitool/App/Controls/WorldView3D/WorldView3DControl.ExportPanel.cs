@@ -4,6 +4,7 @@ using BethesdaMultitool.Core.Formats.Esm.Models;
 using BethesdaMultitool.Core.Formats.Esm.Models.Records.World;
 using BethesdaMultitool.Core.Formats.Nif.Rendering.Camera;
 using BethesdaMultitool.Core.Formats.Nif.Rendering.Export;
+using BethesdaMultitool.Localization;
 using Microsoft.UI.Xaml;
 using Microsoft.UI.Xaml.Controls;
 using Windows.Storage.Pickers;
@@ -23,14 +24,24 @@ namespace BethesdaMultitool;
 public sealed partial class WorldView3DControl
 {
     // Projection mode + per-mode direction labels (relocated from MapExport3DDialog).
-    private static readonly ProjectionMode[] s_exportModes =
-        [ProjectionMode.Orthographic, ProjectionMode.Isometric, ProjectionMode.Trimetric];
+    private static readonly (ProjectionMode Mode, string Caption)[] s_exportModes =
+    [
+        (ProjectionMode.Orthographic, "WorldView3DExportPanel_Orthographic"),
+        (ProjectionMode.Isometric, "WorldView3DExportPanel_Isometric"),
+        (ProjectionMode.Trimetric, "WorldView3DExportPanel_Trimetric")
+    ];
 
     private static readonly string[] s_exportOrthoDirections =
-        ["North at top", "East at top", "South at top", "West at top"];
+    [
+        "WorldView3DExportPanel_NorthAtTop", "WorldView3DExportPanel_EastAtTop",
+        "WorldView3DExportPanel_SouthAtTop", "WorldView3DExportPanel_WestAtTop"
+    ];
 
     private static readonly string[] s_exportIsoDirections =
-        ["From the NE", "From the SE", "From the SW", "From the NW"];
+    [
+        "WorldView3DExportPanel_FromNorthEast", "WorldView3DExportPanel_FromSouthEast",
+        "WorldView3DExportPanel_FromSouthWest", "WorldView3DExportPanel_FromNorthWest"
+    ];
 
     // Amber — distinct from the collision cage (green) and the navmesh overlay.
     private static readonly Vector4 ExportFramingColor = new(1.0f, 0.75f, 0.1f, 0.9f);
@@ -64,7 +75,7 @@ public sealed partial class WorldView3DControl
     private ProjectionMode SelectedExportMode =>
         ExportPanel.ProjectionComboBox.SelectedIndex >= 0
         && ExportPanel.ProjectionComboBox.SelectedIndex < s_exportModes.Length
-            ? s_exportModes[ExportPanel.ProjectionComboBox.SelectedIndex]
+            ? s_exportModes[ExportPanel.ProjectionComboBox.SelectedIndex].Mode
             : ProjectionMode.Orthographic;
 
     private int SelectedExportDirectionQuadrant => Math.Max(0, ExportPanel.DirectionComboBox.SelectedIndex);
@@ -81,10 +92,12 @@ public sealed partial class WorldView3DControl
     private void WireExportPanel()
     {
         var p = ExportPanel;
+        RuntimeLocalization.InheritContext(p, this);
 
-        p.ProjectionComboBox.Items.Add("Orthographic (top-down)");
-        p.ProjectionComboBox.Items.Add("Isometric");
-        p.ProjectionComboBox.Items.Add("Trimetric");
+        foreach (var entry in s_exportModes)
+        {
+            RuntimeLocalization.AddChoice(p.ProjectionComboBox, entry.Caption);
+        }
         p.ProjectionComboBox.SelectionChanged += ExportProjection_SelectionChanged;
         p.DirectionComboBox.SelectionChanged += ExportDirection_SelectionChanged;
 
@@ -161,11 +174,14 @@ public sealed partial class WorldView3DControl
     {
         // SelectionChanged can fire before DirectionComboBox is realized during XAML load.
         if (ExportPanel.DirectionComboBox is null) return;
-        var labels = SelectedExportMode == ProjectionMode.Orthographic
+        var captions = SelectedExportMode == ProjectionMode.Orthographic
             ? s_exportOrthoDirections
             : s_exportIsoDirections;
         ExportPanel.DirectionComboBox.Items.Clear();
-        foreach (var label in labels) ExportPanel.DirectionComboBox.Items.Add(label);
+        foreach (var caption in captions)
+        {
+            RuntimeLocalization.AddChoice(ExportPanel.DirectionComboBox, caption);
+        }
         ExportPanel.DirectionComboBox.SelectedIndex = 0;
     }
 
@@ -174,7 +190,7 @@ public sealed partial class WorldView3DControl
         if (ExportPanel.OutputSizeText is null || ExportPanel.DirectionComboBox is null) return;
         if (!_exportBoundsValid)
         {
-            ExportPanel.OutputSizeText.Text = "Open an exterior worldspace to export.";
+            RuntimeLocalization.SetText(ExportPanel.OutputSizeText, "WorldView3DExportPanel_OpenExterior");
             return;
         }
 
@@ -186,22 +202,22 @@ public sealed partial class WorldView3DControl
 
         var pxPerCell = (int)Math.Round(MapExport3DPlanner.BaseScalePxPerUnit * _exportScale * 4096f);
         var totalTiles = (long)plan.Cols * plan.Rows;
-        string tileNote;
+        var output = ExportPanel.OutputSizeText;
         if (tiled && totalTiles > 1)
         {
-            tileNote = $" — {plan.Cols}×{plan.Rows} tiles ({totalTiles} PNGs + manifest)";
+            RuntimeLocalization.SetText(output, "WorldView3DExportPanel_OutputSizeTiled", plan.ImageWidth,
+                plan.ImageHeight, pxPerCell, _exportScale, plan.Cols, plan.Rows, totalTiles);
         }
         else if (totalTiles > 1)
         {
-            tileNote = $" — single image (stitched from {plan.Cols}×{plan.Rows} tiles)";
+            RuntimeLocalization.SetText(output, "WorldView3DExportPanel_OutputSizeStitched", plan.ImageWidth,
+                plan.ImageHeight, pxPerCell, _exportScale, plan.Cols, plan.Rows);
         }
         else
         {
-            tileNote = " — single image";
+            RuntimeLocalization.SetText(output, "WorldView3DExportPanel_OutputSize", plan.ImageWidth,
+                plan.ImageHeight, pxPerCell, _exportScale);
         }
-
-        ExportPanel.OutputSizeText.Text =
-            $"Output: {plan.ImageWidth} × {plan.ImageHeight} px (~{pxPerCell} px/cell at {_exportScale:0.##}×){tileNote}";
     }
 
     private void UpdateExportRunEnabled()

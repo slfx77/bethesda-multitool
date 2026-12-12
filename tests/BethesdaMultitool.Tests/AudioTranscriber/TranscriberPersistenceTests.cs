@@ -72,6 +72,86 @@ public sealed class TranscriberPersistenceTests : IDisposable
     }
 
     [Fact]
+    public async Task SameVoiceAndResponseInTheSameArchive_ReloadsOnlyTheExactRecording()
+    {
+        const string firstFile = "vms47_juliefarkasjerry_0014c473_1.ogg";
+        const string otherFile = "vfreeformf_juliefarkasjerr_0014c473_1.ogg";
+        const string sharedKey = "femaleadult11|0014C473_1";
+        var project = new TranscriptionProject();
+        project.Entries[sharedKey] = new TranscriptionEntry { Text = "Earlier ambiguous text", Source = "manual" };
+        var first = Voice(firstFile, "original");
+        var other = Voice(otherFile, "original");
+
+        TranscriptionFileService.ApplyToEntries(project, [first, other]);
+
+        Assert.Null(first.SubtitleText);
+        Assert.Null(other.SubtitleText);
+        Assert.NotEqual(first.ProjectKey, other.ProjectKey);
+        var model = new WhisperModelIdentity("ggml-large-v3.bin", LargeV3Sha256, 3_095_033_483);
+        project.Entries[first.ProjectKey] = new TranscriptionEntry
+        {
+            Text = "Only this original recording",
+            Source = "whisper",
+            VoiceType = first.VoiceType,
+            WhisperModel = model
+        };
+
+        var serialized = JsonSerializer.Serialize(project, TranscriptionJsonContext.Default.TranscriptionProject);
+        var reopened = JsonSerializer.Deserialize(serialized, TranscriptionJsonContext.Default.TranscriptionProject);
+        Assert.NotNull(reopened);
+        first = Voice(firstFile, "moved");
+        other = Voice(otherFile, "moved");
+        TranscriptionFileService.ApplyToEntries(reopened, [other, first]);
+
+        Assert.Equal("Only this original recording", first.SubtitleText);
+        Assert.Null(other.SubtitleText);
+        Assert.Equal("Earlier ambiguous text", reopened.Entries[sharedKey].Text);
+        Assert.Equal(model, reopened.Entries[first.ProjectKey].WhisperModel);
+        Assert.DoesNotContain("original", first.ProjectKey, StringComparison.OrdinalIgnoreCase);
+
+        var csv = Path.Combine(_directory, "transcripts.csv");
+        await TranscriptionFileService.ExportCsvAsync(csv, reopened, [first, other],
+            ct: TestContext.Current.CancellationToken);
+        var rows = await File.ReadAllLinesAsync(csv, TestContext.Current.CancellationToken);
+        Assert.Contains(rows, row => row.StartsWith(first.BsaPath + ",0014C473,", StringComparison.Ordinal) &&
+                                     row.Contains("Only this original recording", StringComparison.Ordinal));
+        Assert.DoesNotContain(rows, row => row.StartsWith(other.BsaPath, StringComparison.Ordinal));
+        Assert.Contains(rows, row => row.StartsWith(",0014C473,", StringComparison.Ordinal) &&
+                                     row.Contains("Earlier ambiguous text", StringComparison.Ordinal));
+
+        static VoiceFileEntry Voice(string name, string folder) => new()
+        {
+            FormId = 0x0014C473,
+            ResponseIndex = 1,
+            VoiceType = "femaleadult11",
+            BsaFilePath = Path.Combine(folder, "Fallout - Voices1.bsa"),
+            BsaPath = $@"sound\voice\falloutnv.esm\femaleadult11\{name}"
+        };
+    }
+
+    [Fact]
+    public void AUniqueLegacyResponse_KeepsItsTranscriptAndMigratesToTheVoiceKey()
+    {
+        const string legacyKey = "0017511D_1";
+        var project = new TranscriptionProject();
+        project.Entries[legacyKey] = new TranscriptionEntry { Text = "Saved before voice keys", Source = "manual" };
+        var voice = new VoiceFileEntry
+        {
+            FormId = 0x0017511D,
+            ResponseIndex = 1,
+            VoiceType = "maleadult07",
+            BsaFilePath = "Fallout - Voices1.bsa",
+            BsaPath = @"sound\voice\falloutnv.esm\maleadult07\genericadult_barterexit_0017511d_1.ogg"
+        };
+
+        TranscriptionFileService.ApplyToEntries(project, [voice]);
+
+        Assert.Equal("Saved before voice keys", voice.SubtitleText);
+        Assert.Equal("maleadult07|0017511D_1", voice.ProjectKey);
+        Assert.Equal(voice.ProjectKey, Assert.Single(project.Entries).Key);
+    }
+
+    [Fact]
     public async Task SettingsStore_KeepsTheChosenModelFileForTheNextRun()
     {
         var path = Path.Combine(_directory, "BethesdaAudioTranscriber", "settings.json");

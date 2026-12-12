@@ -13,6 +13,7 @@ using Microsoft.UI;
 using Microsoft.UI.Xaml;
 using Microsoft.UI.Xaml.Controls;
 using Microsoft.UI.Xaml.Media;
+using Slfx77.Multitool.Core.Localization;
 using Slfx77.Multitool.Core.Presentation;
 using FormatRegistry = BethesdaMultitool.Core.Formats.FormatRegistry;
 
@@ -89,6 +90,9 @@ public sealed partial class BsaExtractorTab : UserControl, IDisposable
 
     /// <summary>Rejects native picker requests and their results when the pane or its window is closing.</summary>
     private bool CanUsePickers => !_disposed && !(_isClosing?.Invoke() ?? false);
+
+    private static IStringCatalog ArchiveStrings => MainWindow.Instance?.DisplayLanguage.Catalog
+        ?? ApplicationStrings.Create(CultureInfo.CurrentUICulture);
 
     /// <summary>Releases table and row subscriptions and the existing archive resources.</summary>
     /// <remarks>This synchronous cleanup does not drain archive loading or extraction jobs.</remarks>
@@ -257,7 +261,11 @@ public sealed partial class BsaExtractorTab : UserControl, IDisposable
                 .ToList();
 
             ExtensionFilterCombo.Items.Clear();
-            ExtensionFilterCombo.Items.Add(new ComboBoxItem { Content = "All types", Tag = "" });
+            ExtensionFilterCombo.Items.Add(new ComboBoxItem
+            {
+                Content = ArchiveStrings.GetString("BsaExtractor_AllTypes"),
+                Tag = ""
+            });
             foreach (var ext in extensions)
             {
                 var count = _allFiles.Count(f => f.Extension == ext);
@@ -273,9 +281,9 @@ public sealed partial class BsaExtractorTab : UserControl, IDisposable
         {
             var dialog = new ContentDialog
             {
-                Title = "Error Loading Archive",
-                Content = $"Failed to load archive:\n{ex.Message}",
-                CloseButtonText = "OK",
+                Title = ArchiveStrings.GetString("Dialog_ErrorLoadingBsa_Title"),
+                Content = ArchiveStrings.Format("BsaExtractor_LoadFailed", ex.Message),
+                CloseButtonText = ArchiveStrings.GetString("Button_OK.Content"),
                 XamlRoot = XamlRoot
             };
             await dialog.ShowAsync();
@@ -305,15 +313,9 @@ public sealed partial class BsaExtractorTab : UserControl, IDisposable
             _filesView.SetSort(GetSortProperty(_currentSortColumn), _sortAscending);
         }
 
-        // Update filter status
-        if (string.IsNullOrEmpty(extensionFilter) && string.IsNullOrEmpty(folderFilter))
-        {
-            FilterStatusText.Text = $"Showing all {_filesView.Count:N0} files";
-        }
-        else
-        {
-            FilterStatusText.Text = $"Showing {_filesView.Count:N0} of {_allFiles.Count:N0} files";
-        }
+        FilterStatusText.Text = string.IsNullOrEmpty(extensionFilter) && string.IsNullOrEmpty(folderFilter)
+            ? ArchiveStrings.Format("BsaExtractor_ShowingAll", _filesView.Count)
+            : ArchiveStrings.Format("BsaExtractor_ShowingFiltered", _filesView.Count, _allFiles.Count);
 
         UpdateSelectionStats();
     }
@@ -341,8 +343,8 @@ public sealed partial class BsaExtractorTab : UserControl, IDisposable
         var selectedCount = selectedFiles.Count;
         var selectedSize = selectedFiles.Sum(f => f.Size);
 
-        SelectedCountText.Text = $"{selectedCount:N0} selected";
-        SelectedSizeText.Text = BsaExtractionEngine.FormatSize(selectedSize);
+        SelectedCountText.Text = ArchiveStrings.Format("BsaExtractor_SelectedCount", selectedCount);
+        SelectedSizeText.Text = BsaExtractionEngine.FormatSize(selectedSize, ArchiveStrings.Culture);
         ExtractButton.IsEnabled = _cts is null && selectedCount > 0;
     }
 
@@ -399,8 +401,7 @@ public sealed partial class BsaExtractorTab : UserControl, IDisposable
         try
         {
             // The shared Papyrus view (PapyrusScriptDialog), as the records panel's script links open it.
-            var strings = MainWindow.Instance?.DisplayLanguage.Catalog
-                          ?? ApplicationStrings.Create(CultureInfo.CurrentUICulture);
+            var strings = ArchiveStrings;
             PapyrusScriptView view;
             try
             {
@@ -509,14 +510,15 @@ public sealed partial class BsaExtractorTab : UserControl, IDisposable
         var xmaConversionAvailable = false;
         var nifConversionAvailable = false;
         var bsaExtractor = _reader.AsBsaExtractor;
+        var strings = ArchiveStrings;
         if (convertFiles && bsaExtractor != null)
         {
             ddxConversionAvailable = true; // DDXConv is compiled-in, always available
             xmaConversionAvailable = bsaExtractor.EnableXmaConversion(true);
             nifConversionAvailable = bsaExtractor.EnableNifConversion(true, FormatRegistry.ConverterResolver);
 
-            var unavailable = BsaExtractionEngine.CheckConversionAvailability(xmaConversionAvailable);
-            await ShowConversionWarningsAsync(unavailable);
+            var unavailable = BsaExtractionEngine.CheckConversionAvailability(xmaConversionAvailable, strings);
+            await ShowConversionWarningsAsync(unavailable, strings);
         }
 
         // Reset all statuses
@@ -543,7 +545,7 @@ public sealed partial class BsaExtractorTab : UserControl, IDisposable
         };
 
         var counters = new BsaExtractionEngine.ExtractionCounters();
-        var callbacks = CreateProgressCallbacks();
+        var callbacks = CreateProgressCallbacks(strings);
 
         try
         {
@@ -559,37 +561,37 @@ public sealed partial class BsaExtractorTab : UserControl, IDisposable
             }
 
             // Summary
-            var message = BsaExtractionEngine.BuildSummaryMessage(counters);
+            var message = BsaExtractionEngine.BuildSummaryMessage(counters, strings);
             var dialog = new ContentDialog
             {
-                Title = "Extraction Complete",
+                Title = strings.GetString("Dialog_ExtractionComplete_Title"),
                 Content = message,
-                CloseButtonText = "OK",
+                CloseButtonText = strings.GetString("Button_OK.Content"),
                 XamlRoot = XamlRoot
             };
             await dialog.ShowAsync();
 
-            FilterStatusText.Text = $"Showing {_filesView.Count:N0} files";
+            FilterStatusText.Text = strings.Format("BsaExtractor_ShowingCount", _filesView.Count);
         }
         catch (OperationCanceledException)
         {
-            FilterStatusText.Text = "Extraction canceled";
+            FilterStatusText.Text = strings.GetString("BsaExtractor_ExtractionCanceled");
 
             // Mark remaining as skipped
             foreach (var entry in selectedEntries.Where(e =>
                          e.Status == BsaExtractionStatus.Pending || e.Status == BsaExtractionStatus.Extracting))
             {
                 entry.Status = BsaExtractionStatus.Skipped;
-                entry.StatusMessage = "Canceled";
+                entry.StatusMessage = strings.GetString("BsaExtractor_EntryCanceled");
             }
         }
         catch (Exception ex)
         {
             var dialog = new ContentDialog
             {
-                Title = "Extraction Error",
-                Content = $"An error occurred during extraction:\n{ex.Message}",
-                CloseButtonText = "OK",
+                Title = strings.GetString("Dialog_ExtractionError_Title"),
+                Content = strings.Format("BsaExtractor_ExtractionFailed", ex.Message),
+                CloseButtonText = strings.GetString("Button_OK.Content"),
                 XamlRoot = XamlRoot
             };
             await dialog.ShowAsync();
@@ -603,10 +605,11 @@ public sealed partial class BsaExtractorTab : UserControl, IDisposable
         }
     }
 
-    private BsaExtractionEngine.ProgressCallbacks CreateProgressCallbacks()
+    private BsaExtractionEngine.ProgressCallbacks CreateProgressCallbacks(IStringCatalog strings)
     {
         return new BsaExtractionEngine.ProgressCallbacks
         {
+            Strings = strings,
             OnStatusChanged = (entry, status) =>
             {
                 DispatcherQueue.TryEnqueue(() =>
@@ -622,7 +625,7 @@ public sealed partial class BsaExtractorTab : UserControl, IDisposable
                     try
                     {
                         ExtractionProgress.Value = (double)current / total * 100;
-                        FilterStatusText.Text = $"Extracting: {fileName} ({current}/{total})";
+                        FilterStatusText.Text = strings.Format("BsaExtractor_Extracting", fileName, current, total);
                     }
                     catch { /* ignore UI errors */ }
                 });
@@ -653,18 +656,16 @@ public sealed partial class BsaExtractorTab : UserControl, IDisposable
         };
     }
 
-    private async Task ShowConversionWarningsAsync(List<string> unavailable)
+    private async Task ShowConversionWarningsAsync(List<string> unavailable, IStringCatalog strings)
     {
         if (unavailable.Count == 2)
         {
             var warningDialog = new ContentDialog
             {
-                Title = "Limited Conversion Support",
-                Content = "External conversion tools unavailable:\n" +
-                          string.Join("\n", unavailable.Select(u => "- " + u)) + "\n\n" +
-                          "NIF conversion (Xbox 360 to PC) is available.\n" +
-                          "DDX and XMA files will be extracted without conversion.",
-                CloseButtonText = "Continue",
+                Title = strings.GetString("Dialog_LimitedConversionSupport_Title"),
+                Content = strings.Format("BsaExtractor_LimitedConversion",
+                    string.Join("\n", unavailable.Select(u => "- " + u))),
+                CloseButtonText = strings.GetString("BsaExtractor_Continue"),
                 XamlRoot = XamlRoot
             };
             await warningDialog.ShowAsync();
@@ -673,12 +674,10 @@ public sealed partial class BsaExtractorTab : UserControl, IDisposable
         {
             var warningDialog = new ContentDialog
             {
-                Title = "Partial Conversion Support",
-                Content = "Some external tools are unavailable:\n" +
-                          string.Join("\n", unavailable.Select(u => "- " + u)) + "\n\n" +
-                          "NIF conversion is always available.\n" +
-                          "Other available conversions will be applied.",
-                CloseButtonText = "Continue",
+                Title = strings.GetString("Dialog_PartialConversionSupport_Title"),
+                Content = strings.Format("BsaExtractor_PartialConversion",
+                    string.Join("\n", unavailable.Select(u => "- " + u))),
+                CloseButtonText = strings.GetString("BsaExtractor_Continue"),
                 XamlRoot = XamlRoot
             };
             await warningDialog.ShowAsync();

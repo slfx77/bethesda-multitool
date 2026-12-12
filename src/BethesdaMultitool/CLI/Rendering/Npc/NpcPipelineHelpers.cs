@@ -74,7 +74,7 @@ internal static class NpcPipelineHelpers
             explicitTexturesBsaPaths);
         if (texturesBsaPaths.Length == 0 && !allowEmptyTextures)
         {
-            return "No texture BSA files found";
+            return "No texture archives found";
         }
 
         if (dmpPath != null && !File.Exists(dmpPath))

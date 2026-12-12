@@ -118,7 +118,7 @@ public sealed class PerformanceSettingsSourceContractTests
             ["Performance_HelpGameValue"] =
                 "{0}. This is the game's value; its use is not read yet. The app draws full models to it.",
             ["Performance_HelpNever"] = "Never: full models to the draw distance.",
-            ["Performance_ViewStops"] = "The view stops at about {0} cells ({1} units)."
+            ["Performance_ViewStops"] = "The view stops at {0} units (about {1} cells)."
         };
 
     /// <summary>T45: the View rows' automation identifiers (design PERF-P3B 5.4).</summary>
@@ -801,8 +801,8 @@ public sealed class PerformanceSettingsSourceContractTests
             "DetailCard.DrawDistance(settings, world)",
             "DetailCard.LodDistance(settings, world)",
             "DetailCard.ViewLimitKey(drawDistance, lodDistance)",
-            "FormatCells((float)maximum),",
-            "world.MaxDrawnUnits.ToString(\"N0\", CultureInfo.CurrentCulture)");
+            "world.MaxDrawnUnits.ToString(\"0\", CultureInfo.CurrentCulture),",
+            "FormatCells((float)maximum)");
         var row = SourceContract.Extract(code, "private static void ShowRow(", "private static string FormatCells(");
         SourceContract.AssertOrderIgnoringWhitespace(row,
             "DetailCard.Choices(row.Row)",
@@ -971,15 +971,15 @@ public sealed class PerformanceSettingsSourceContractTests
         var sync = SourceContract.Extract(toolbar, "private void SyncDrawDistanceSlider()",
             "private void SetCameraMode(");
         SourceContract.AssertContainsIgnoringWhitespace(
-            "FullDetailValueLabel.Text = $\"Full detail {_renderDistance / _cellSize:0.#} c\";", sync);
+            "RuntimeLocalization.SetText(FullDetailValueLabel, \"WorldView3DSettingsPanel_FullDetailValue\", _renderDistance / _cellSize);", sync);
         Assert.DoesNotContain("RenderDistanceScale", sync, StringComparison.Ordinal);
         Assert.Contains("SyncDrawDistanceSlider();", SourceContract.ReadAppSource("WorldView3DControl.MemoryPolicy.cs"),
             StringComparison.Ordinal);
         var panel = SourceContract.ReadAppSource("WorldView3DSettingsPanel.xaml");
-        Assert.Contains("x:Name=\"FullDetailValueLabel\" x:FieldModifier=\"internal\" Text=\"Full detail 16 c\"", panel,
+        Assert.Contains("live:RuntimeLocalization.Uid=\"WorldView3DSettingsPanel_FullDetailValueLabel\"", panel,
             StringComparison.Ordinal);
-        Assert.Contains("ToolTipService.ToolTip=\"Set in Settings, Performance. Page Up / Page Down.\"", panel,
-            StringComparison.Ordinal);
+        Assert.Equal("Set in Settings, Performance. Page Up / Page Down.",
+            EnglishResources.All["WorldView3DSettingsPanel_FullDetailValueLabel.ToolTipService.ToolTip"]);
         Assert.DoesNotContain("DrawDistanceSlider", panel, StringComparison.Ordinal);
         var window = toolbar + panel + SourceContract.ReadAppSource("WorldView3DControl.xaml.cs");
         foreach (var leftover in DrawDistanceSliderLeftovers)

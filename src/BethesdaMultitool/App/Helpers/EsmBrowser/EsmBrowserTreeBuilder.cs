@@ -1054,6 +1054,14 @@ internal static class EsmBrowserTreeBuilder
                 continue;
             }
 
+            if (record is TerminalRecord { MenuItems.Count: > 0 } terminal &&
+                prop.Name == nameof(TerminalRecord.MenuItems))
+            {
+                properties.Add(EsmItemPropertyBuilder.ListRow(displayName, prop.Name,
+                    TerminalMenuItemPropertyRows.Create(terminal, allRecords, resolver)));
+                continue;
+            }
+
             // Handle flags, fields dict, lists, FormID refs, and default values
             EsmPropertyFormatter.TryAddCommonProperty(properties, prop, value, displayName, type, resolver);
         }

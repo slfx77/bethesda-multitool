@@ -5,6 +5,7 @@
     <OutputType>WinExe</OutputType>
     <RootNamespace>BethesdaAudioTranscriber</RootNamespace>
     <AssemblyName>BethesdaAudioTranscriber</AssemblyName>
+    <Version>4.0.0-alpha.1</Version>
     <Platforms>x64;AnyCPU</Platforms>
     <ImplicitUsings>enable</ImplicitUsings>
     <Nullable>enable</Nullable>
@@ -49,6 +50,14 @@
   <ItemGroup>
     <PackageReference Include="Whisper.net" />
     <PackageReference Include="Whisper.net.Runtime" />
+  </ItemGroup>
+
+  <ItemGroup>
+    <None Update="DistributionNotices\*"
+          TargetPath="notices/Transcriber/%(Filename)%(Extension)"
+          CopyToOutputDirectory="PreserveNewest"
+          CopyToPublishDirectory="PreserveNewest"
+          ExcludeFromSingleFile="true" />
   </ItemGroup>
 
   <!-- Core library reference (BSA parsing, XMA conversion, ESM parsing) -->

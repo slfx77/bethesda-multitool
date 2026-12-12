@@ -80,8 +80,6 @@ public sealed partial class ExploreTab : UserControl, IAsyncDisposable
         AssetsBrowser.ArchiveOpenRequested += OnArchiveOpenRequested;
         AssetsBrowser.MapViewRequested += OnMapViewRequested;
         AssetsBrowser.ArchiveReturnRequested += OnArchiveReturnRequested;
-        AssetsBrowser.ActorsRequested += OnAssetActorsRequested;
-        DataBrowser.AssetActorSourceChanged += OnAssetActorSourceChanged;
         DataBrowser.ExploreMapSelected += OnDataMapSelected;
         DataBrowser.ExploreSelectionChanged += OnDataSelectionChanged;
         DataBrowser.BusyChanged += OnDataBusyChanged;
@@ -140,6 +138,7 @@ public sealed partial class ExploreTab : UserControl, IAsyncDisposable
     internal void RefreshLocalization()
     {
         WorkspaceShell.RefreshLocalization(SharedStrings.Create(Strings.Display.Culture, Strings.Display.IsPseudoLocalized));
+        UpdateRecordSourceSummary();
         DataBrowser.RefreshLocalization();
     }
 
@@ -315,8 +314,11 @@ public sealed partial class ExploreTab : UserControl, IAsyncDisposable
         var decision = await OpenTrackedAsync(back.SourcePath, ExploreOpeningRoute.Back);
         if (decision is { Change: ExploreTrailChange.Leave, Left: { } left })
         {
-            // The folder is attached; wait for its tree before selecting the container we left.
-            try { await AssetsBrowser.RevealNodeAsync(left.SelectedVirtualPath); }
+            // The folder is attached; wait for its tree before restoring its checks and revealing the container.
+            var checkedAssets = ExploreArchiveTrail.SameFolder(left.AssetPath, _plan?.AssetPath)
+                ? left.CheckedAssets
+                : null;
+            try { await AssetsBrowser.RevealNodeAsync(left.SelectedVirtualPath, checkedAssets); }
             catch (OperationCanceledException) { /* A newer opening owns the selection. */ }
             catch (Exception failure) when (failure is not OutOfMemoryException)
             {
@@ -344,6 +346,7 @@ public sealed partial class ExploreTab : UserControl, IAsyncDisposable
         string? selectedVirtualPath = null, bool autoOpen = false, AssetArchiveOpenRequest? member = null)
     {
         var before = _plan;
+        var checkedAssets = route == ExploreOpeningRoute.Tree ? AssetsBrowser.CaptureArchiveReturnChecks() : [];
         LoadOrderDialogResult? leavingDump = null;
         if (route == ExploreOpeningRoute.Tree && before?.AssetKind == ExploreAssetSourceKind.MemoryDump)
         {
@@ -356,7 +359,7 @@ public sealed partial class ExploreTab : UserControl, IAsyncDisposable
             ? _dumpArchiveReturn : null;
         await OpenSourceAsync(path, autoOpen, member, restore);
         var decision = _archiveTrail.Settle(route, !ReferenceEquals(_plan, before), before?.SourcePath,
-            before?.AssetPath, selectedVirtualPath, _plan?.AssetPath);
+            before?.AssetPath, selectedVirtualPath, _plan?.AssetPath, checkedAssets);
         if (decision.Change == ExploreTrailChange.Enter && leavingDump is not null) _dumpArchiveReturn = leavingDump;
         if (_dumpArchiveReturn?.PrimaryFilePath is { } dump && !_archiveTrail.NeedsSource(dump)) _dumpArchiveReturn = null;
         ShowLevels();
@@ -589,7 +592,6 @@ public sealed partial class ExploreTab : UserControl, IAsyncDisposable
                     ((DumpAssetFileSystem)source.Session.FileSystem).SupplyAnalysis(DataBrowser.ExploreDumpAnalysis);
                     await AssetsBrowser.AttachWorkspaceSourceAsync(_browser.Current, cancellation.Token);
                     DataBrowser.RecordAssets?.SetSource(_browser.Current);
-                    SynchronizeAssetActors();
                 }
             }
             cancellation.Token.ThrowIfCancellationRequested();
@@ -655,33 +657,25 @@ public sealed partial class ExploreTab : UserControl, IAsyncDisposable
     }
 
     /// <summary>
-    ///     Shows the detected game and its verified platform, with installation details available on the source title.
+    ///     Shows the detected game and its verified platform in the shared source header.
     /// </summary>
     private void UpdateRecordSourceSummary()
     {
         var resolution = _plan?.Resolution;
         if (resolution is { Game: not BethesdaGame.Unknown })
         {
-            var gameKey = GameSourceText.GameKey(resolution);
-            RuntimeLocalization.Set(RecordSourceSummary, TextBlock.TextProperty, gameKey);
-            RuntimeLocalization.Bind(RecordSourceSummary, ToolTipService.ToolTipProperty,
-                catalog => GameSourceText.FoundLine(resolution, catalog) ?? catalog.GetString(gameKey));
-            var hasPlatform = resolution.Platform != GameSourcePlatform.Unknown;
-            if (hasPlatform)
-            {
-                RuntimeLocalization.Set(RecordSourcePlatform, TextBlock.TextProperty,
-                    GameSourceText.PlatformKey(resolution.Platform));
-            }
-            RecordSourcePlatformBadge.Visibility = hasPlatform ? Visibility.Visible : Visibility.Collapsed;
-            RecordSourceIdentity.Visibility = Visibility.Visible;
+            var game = Strings.Get(GameSourceText.GameKey(resolution));
+            WorkspaceSourceHeader.SourceLabel = game;
+            WorkspaceSourceHeader.PlatformLabel = resolution.Platform == GameSourcePlatform.Unknown
+                ? null
+                : Strings.Get(GameSourceText.PlatformKey(resolution.Platform));
+            ToolTipService.SetToolTip(WorkspaceSourceToolbar, GameSourceText.FoundLine(resolution, Strings.Display) ?? game);
             return;
         }
 
-        var name = _plan?.MountedPrimary?.Name ?? Path.GetFileName(_plan?.AnalysisPath) ?? string.Empty;
-        RuntimeLocalization.SetRaw(RecordSourceSummary, TextBlock.TextProperty, name);
-        RuntimeLocalization.SetRaw(RecordSourceSummary, ToolTipService.ToolTipProperty, name);
-        RecordSourcePlatformBadge.Visibility = Visibility.Collapsed;
-        RecordSourceIdentity.Visibility = string.IsNullOrEmpty(name) ? Visibility.Collapsed : Visibility.Visible;
+        WorkspaceSourceHeader.SourceLabel = string.Empty;
+        WorkspaceSourceHeader.PlatformLabel = null;
+        ToolTipService.SetToolTip(WorkspaceSourceToolbar, null);
     }
 
     /// <summary>Combines discovered primaries and supplementary ordering without changing the current pane.</summary>
@@ -785,7 +779,6 @@ public sealed partial class ExploreTab : UserControl, IAsyncDisposable
             DataBrowser.AttachMusicRecordSource(snapshot);
             await AssetsBrowser.AttachWorkspaceSourceAsync(snapshot, token);
             DataBrowser.RecordAssets?.SetSource(snapshot);
-            SynchronizeAssetActors();
         }
         finally
         {
@@ -810,36 +803,6 @@ public sealed partial class ExploreTab : UserControl, IAsyncDisposable
         finally { _allowLoadNavigation = false; }
         _hasRecords = DataBrowser.SourceType != AnalysisFileType.Unknown;
         UpdateAvailability();
-        SynchronizeAssetActors();
-    }
-
-    /// <summary>
-    ///     Lends the Data pane's actor record source to the Assets pane (plan slice A9): the plugin whose actors the Actors
-    ///     tab lists, and the tab's list once it exists. Runs when records load and whenever the list is published or
-    ///     retired; a dump lends nothing.
-    /// </summary>
-    private void SynchronizeAssetActors()
-    {
-        if (_disposed) return;
-        AssetsBrowser.SetActorSource(DataBrowser.AssetActorPluginPath, DataBrowser.AssetActorSource);
-    }
-
-    /// <summary>Relays a published, replaced or retired Actors-tab list to the Assets pane.</summary>
-    private void OnAssetActorSourceChanged(object? sender, EventArgs args)
-    {
-        SynchronizeAssetActors();
-    }
-
-    /// <summary>
-    ///     Builds the Actors tab's list when the Assets pane expands the opened plugin's node, through the populate the
-    ///     Actors tab itself runs; the list arrives through <see cref="OnAssetActorSourceChanged" />. The request never
-    ///     faults, and the relay afterwards also restores the Assets pane's status line when nothing was listed.
-    /// </summary>
-    private async void OnAssetActorsRequested(object? sender, EventArgs args)
-    {
-        if (_disposed) return;
-        await DataBrowser.RequestAssetActorsAsync();
-        SynchronizeAssetActors();
     }
 
     /// <summary>Keeps source controls disabled while either native record work or workspace opening is active.</summary>
@@ -1039,8 +1002,6 @@ public sealed partial class ExploreTab : UserControl, IAsyncDisposable
         AssetsBrowser.QuestReturnRequested -= OnQuestReturnRequested;
         AssetsBrowser.AssetsPresentationFailed -= OnAssetsPresentationFailed;
         _questReturn.Clear();
-        AssetsBrowser.ActorsRequested -= OnAssetActorsRequested;
-        DataBrowser.AssetActorSourceChanged -= OnAssetActorSourceChanged;
         DataBrowser.ExploreSelectionChanged -= OnDataSelectionChanged;
         List<Exception>? failures = null;
         // A failed pane deactivation callback must not skip the viewer and source retirement below.

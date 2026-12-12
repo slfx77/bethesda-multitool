@@ -7,7 +7,8 @@
 <UserControl
   x:Class="BethesdaMultitool.WorldspaceListControl"
   xmlns="http://schemas.microsoft.com/winfx/2006/xaml/presentation"
-  xmlns:x="http://schemas.microsoft.com/winfx/2006/xaml">
+  xmlns:x="http://schemas.microsoft.com/winfx/2006/xaml"
+  xmlns:live="using:BethesdaMultitool.Localization">
 
   <Grid RowSpacing="4">
     <Grid.RowDefinitions>
@@ -16,21 +17,18 @@
       <RowDefinition Height="*" />
     </Grid.RowDefinitions>
 
-    <TextBox x:Name="SearchBox" Grid.Row="0" PlaceholderText="Search worldspaces..."
-             AutomationProperties.Name="Search worldspaces"
+    <TextBox x:Name="SearchBox" Grid.Row="0" live:RuntimeLocalization.Uid="WorldspaceListControl_SearchBox"
              TextChanged="SearchBox_TextChanged" />
 
     <StackPanel Grid.Row="1" Orientation="Horizontal" Spacing="12">
-      <CheckBox x:Name="FilterHasCells" Content="Has cells"
-                AutomationProperties.Name="Only worldspaces that have cells"
+      <CheckBox x:Name="FilterHasCells" live:RuntimeLocalization.Uid="WorldspaceListControl_FilterHasCells"
                 Checked="Filter_Changed" Unchecked="Filter_Changed" />
       <ComboBox x:Name="SortCombo" MinWidth="140" VerticalAlignment="Center"
                 SelectedIndex="0"
-                AutomationProperties.Name="Sort worldspaces"
-                ToolTipService.ToolTip="Sort order for the worldspace list"
+                live:RuntimeLocalization.Uid="WorldspaceListControl_SortCombo"
                 SelectionChanged="SortCombo_SelectionChanged">
-        <ComboBoxItem Content="Sort: Name" />
-        <ComboBoxItem Content="Sort: Cell count" />
+        <ComboBoxItem live:RuntimeLocalization.Uid="WorldspaceListControl_SortName" />
+        <ComboBoxItem live:RuntimeLocalization.Uid="WorldspaceListControl_SortCellCount" />
       </ComboBox>
       <TextBlock x:Name="CountText" VerticalAlignment="Center" FontSize="11"
                  Foreground="{ThemeResource TextFillColorSecondaryBrush}" />
@@ -39,7 +37,7 @@
     <ListView x:Name="WorldspaceListView" Grid.Row="2"
               SelectionMode="Single"
               IsItemClickEnabled="True"
-              AutomationProperties.Name="Worldspaces"
+              live:RuntimeLocalization.Uid="WorldspaceListControl_WorldspaceListView"
               ItemClick="WorldspaceListView_ItemClick">
       <ListView.ItemsPanel>
         <ItemsPanelTemplate>

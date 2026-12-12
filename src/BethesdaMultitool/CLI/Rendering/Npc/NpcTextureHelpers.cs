@@ -1,5 +1,6 @@
 using System.Globalization;
 using BethesdaMultitool.Core.Formats.Nif.Rendering;
+using BethesdaMultitool.Core.Formats.Nif.Rendering.Npc;
 using BethesdaMultitool.Core.Formats.Nif.Rendering.Npc.Assets;
 using BethesdaMultitool.Core.Formats.Nif.Rendering.Npc.Composition;
 using BethesdaMultitool.Core.Formats.Nif.Rendering.NpcAssembly;
@@ -326,8 +327,9 @@ internal static class NpcTextureHelpers
     }
 
     /// <summary>
-    ///     Resolves texture source paths. Explicit paths may be BSAs or loose texture
-    ///     directories. Otherwise, auto-discovers all *Texture* BSAs in the meshes BSA directory.
+    ///     Resolves explicitly ordered archives or loose texture directories. For a BA2 mesh archive, discover sibling
+    ///     BA2 assets by content so material archives are available alongside textures. Retain the legacy BSA search
+    ///     for older games.
     /// </summary>
     internal static string[] ResolveTexturesBsaPaths(string meshesBsaPath, string[]? explicitPaths)
     {
@@ -352,15 +354,18 @@ internal static class NpcTextureHelpers
         if (dir == null || !Directory.Exists(dir))
             return [];
 
-        var found = Directory.GetFiles(dir, "*Texture*.bsa")
-            .OrderBy(p => p, StringComparer.OrdinalIgnoreCase)
-            .ToArray();
+        var found = IsBa2(meshesBsaPath)
+            ? BsaDiscovery.DiscoverInDirectory(dir).TexturesBsaPaths.Where(IsBa2).ToArray()
+            : Directory.GetFiles(dir, "*Texture*.bsa").OrderBy(path => path, StringComparer.OrdinalIgnoreCase).ToArray();
 
         if (found.Length == 0)
-            AnsiConsole.MarkupLine("[yellow]Warning:[/] No texture BSA files found in {0}", dir);
+            AnsiConsole.MarkupLine("[yellow]Warning:[/] No texture archives found in {0}", dir);
         else
-            AnsiConsole.MarkupLine("Auto-detected [green]{0}[/] texture BSA(s) in [cyan]{1}[/]", found.Length, dir);
+            AnsiConsole.MarkupLine("Auto-detected [green]{0}[/] texture archive(s) in [cyan]{1}[/]", found.Length, dir);
 
         return found;
     }
+
+    private static bool IsBa2(string path) =>
+        string.Equals(Path.GetExtension(path), ".ba2", StringComparison.OrdinalIgnoreCase);
 }

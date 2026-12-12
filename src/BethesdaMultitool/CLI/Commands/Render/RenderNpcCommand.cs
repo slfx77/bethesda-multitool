@@ -1,8 +1,8 @@
 using System.CommandLine;
-using BethesdaMultitool.CLI.Rendering.Nif;
 using BethesdaMultitool.CLI.Rendering.Npc;
 using BethesdaMultitool.CLI.Shared;
 using BethesdaMultitool.Core.Diagnostics;
+using BethesdaMultitool.Core.Formats.Nif.Rendering.Camera;
 using Spectre.Console;
 
 namespace BethesdaMultitool.CLI.Commands.Render;

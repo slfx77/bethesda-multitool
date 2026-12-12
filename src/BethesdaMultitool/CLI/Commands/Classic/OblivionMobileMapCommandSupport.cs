@@ -4,6 +4,7 @@ using BethesdaMultitool.Core.Formats.Travels.OblivionMobile;
 using BethesdaMultitool.Core.Games;
 using BethesdaMultitool.Core.Imaging;
 using BethesdaMultitool.Core.Rendering.Level2D;
+using BethesdaMultitool.Core.Worlds.MapExport;
 using BethesdaMultitool.Core.Worlds.OblivionMobile;
 using Slfx77.Multitool.Core.Maps;
 using Slfx77.Multitool.Core.Operations;
@@ -306,7 +307,7 @@ internal static class OblivionMobileMapCommandSupport
         OblivionMobileWorldInstall install, string entryId, string? scriptName, string outputDir, CancellationToken token)
     {
         var document = OblivionMobileWorldMapBuilder.Build(level, install, install, 0, token).Document;
-        var visible = MobileWorldMapCommandSupport.DefaultLayers(document);
+        var visible = MobileWorldMapExport.DefaultLayers(document);
         if (scriptName is not null)
         {
             var stem = scriptName.Trim();

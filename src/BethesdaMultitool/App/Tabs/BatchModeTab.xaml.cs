@@ -11,6 +11,7 @@ using BethesdaMultitool.Core.Formats.Esm.Export;
 using BethesdaMultitool.Core.Formats.Esm.Models;
 using BethesdaMultitool.Core.Formats.Esm.Parsing;
 using BethesdaMultitool.Core.Minidump;
+using BethesdaMultitool.Localization;
 using Microsoft.UI.Xaml;
 using Microsoft.UI.Xaml.Controls;
 using Slfx77.Multitool.Core.Workflows;
@@ -590,9 +591,8 @@ public sealed partial class BatchModeTab : UserControl, IDisposable
             workingEntries,
             new LoadOrderDialogOptions
             {
-                Title = "Load Order",
-                IntroText =
-                    "Add supplementary ESM/ESP/DMP files to enrich batch reports with NPC names, quest names, etc."
+                Title = Strings.Get("LoadOrder_Title"),
+                IntroText = Strings.Get("LoadOrder_BatchIntro")
             });
         if (!CanUpdateWindow) { return; }
 
@@ -617,7 +617,7 @@ public sealed partial class BatchModeTab : UserControl, IDisposable
         try
         {
             LoadOrderButton.IsEnabled = false;
-            SetStatus("Loading load order data...", services);
+            SetStatus(Strings.Get("LoadOrder_Loading"), services);
 
             await LoadOrderDialogService.ApplyAsync(
                 _loadOrder,
@@ -631,15 +631,15 @@ public sealed partial class BatchModeTab : UserControl, IDisposable
             if (CanUpdateWindow)
             {
                 UpdateLoadOrderStatusText();
-                SetStatus("Load order data loaded.", services);
+                SetStatus(Strings.Get("LoadOrder_Loaded"), services);
             }
         }
         catch (Exception ex)
         {
             if (CanUpdateWindow)
             {
-                await ShowDialogAsync("Load Failed",
-                    $"Failed to load load order data:\n{ex.GetType().Name}: {ex.Message}", true);
+                await ShowDialogAsync(Strings.Get("LoadOrder_FailedTitle"),
+                    Strings.GetFormat("LoadOrder_FailedMessage", ex.GetType().Name, ex.Message), true);
             }
         }
         finally
@@ -657,8 +657,7 @@ public sealed partial class BatchModeTab : UserControl, IDisposable
             return;
         }
 
-        var count = _loadOrder.Entries.Count;
-        LoadOrderStatusText.Text = $"{count} file{(count == 1 ? "" : "s")}";
+        LoadOrderStatusText.Text = LoadOrderDialogService.FormatFileCount(_loadOrder.Entries.Count);
     }
 
     #endregion

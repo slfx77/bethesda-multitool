@@ -6,7 +6,8 @@
   xmlns:x="http://schemas.microsoft.com/winfx/2006/xaml"
   xmlns:toolkit="using:CommunityToolkit.WinUI.Controls"
   xmlns:local="using:BethesdaMultitool"
-  xmlns:canvas="using:Microsoft.Graphics.Canvas.UI.Xaml">
+  xmlns:canvas="using:Microsoft.Graphics.Canvas.UI.Xaml"
+  xmlns:live="using:BethesdaMultitool.Localization">
 
   <Grid>
     <Grid.RowDefinitions>
@@ -24,17 +25,14 @@
       <!-- Internal selection for loaded data, navigation and profiling. The searchable Worldspaces
            button is the one user-facing picker. -->
       <ComboBox x:Name="WorldspaceComboBox" Visibility="Collapsed" IsTabStop="False"
-                AutomationProperties.Name="Worldspace"
+                live:RuntimeLocalization.Uid="WorldMapControl_WorldspaceComboBox"
                 SelectionChanged="WorldspaceComboBox_SelectionChanged" />
-      <Button x:Name="WorldspacesButton" Content="Worldspaces" IsEnabled="False"
-              Click="WorldspacesButton_Click"
-              ToolTipService.ToolTip="Search every worldspace by editor ID or name" />
-      <Button x:Name="InteriorsButton" Content="Interiors"
-              Click="InteriorsButton_Click"
-              ToolTipService.ToolTip="Browse interior cells" />
-      <Button x:Name="AllCellsButton" Content="All Cells"
-              Click="AllCellsButton_Click"
-              ToolTipService.ToolTip="Browse all cells" />
+      <Button x:Name="WorldspacesButton" live:RuntimeLocalization.Uid="WorldMapControl_WorldspacesButton" IsEnabled="False"
+              Click="WorldspacesButton_Click" />
+      <Button x:Name="InteriorsButton" live:RuntimeLocalization.Uid="WorldMapControl_InteriorsButton"
+              Click="InteriorsButton_Click" />
+      <Button x:Name="AllCellsButton" live:RuntimeLocalization.Uid="WorldMapControl_AllCellsButton"
+              Click="AllCellsButton_Click" />
       <TextBlock x:Name="ZoomLevelText" VerticalAlignment="Center" FontSize="11"
                Foreground="{ThemeResource TextFillColorSecondaryBrush}" />
 
@@ -45,16 +43,16 @@
            disabled until the first map draw, with no world loaded, and while the cell list replaces the canvas. -->
       <Button x:Name="ZoomOutButton" Click="ZoomOut_Click" MinWidth="0" Padding="9,6" IsEnabled="False"
               AutomationProperties.AutomationId="WorldMap.ZoomOut"
-              ToolTipService.ToolTip="Zoom out" AutomationProperties.Name="Zoom out">
+              live:RuntimeLocalization.Uid="WorldMapControl_ZoomOutButton">
         <FontIcon Glyph="&#xE71F;" FontSize="14" />
       </Button>
       <Button x:Name="ZoomInButton" Click="ZoomIn_Click" MinWidth="0" Padding="9,6" IsEnabled="False"
               AutomationProperties.AutomationId="WorldMap.ZoomIn"
-              ToolTipService.ToolTip="Zoom in" AutomationProperties.Name="Zoom in">
+              live:RuntimeLocalization.Uid="WorldMapControl_ZoomInButton">
         <FontIcon Glyph="&#xE8A3;" FontSize="14" />
       </Button>
       <Button Click="ZoomFit_Click" MinWidth="0" Padding="9,6"
-              ToolTipService.ToolTip="Zoom to fit" AutomationProperties.Name="Zoom to fit">
+              live:RuntimeLocalization.Uid="WorldMapControl_ZoomToFit">
         <FontIcon Glyph="&#xE740;" FontSize="14" />
       </Button>
       <!-- The Export button is gone: worldspace PNG export lives in the host's right-panel "Export"
@@ -62,19 +60,17 @@
       <ComboBox x:Name="LayerComboBox" MinWidth="150" MaxWidth="220"
                 VerticalAlignment="Center"
                 SelectionChanged="LayerComboBox_SelectionChanged"
-                AutomationProperties.Name="Map layer"
-                ToolTipService.ToolTip="Map data layer" />
+                live:RuntimeLocalization.Uid="WorldMapControl_LayerComboBox" />
       <ComboBox x:Name="ColorSchemeComboBox" MinWidth="100" MaxWidth="180"
                 VerticalAlignment="Center"
                 SelectionChanged="ColorSchemeComboBox_SelectionChanged"
-                AutomationProperties.Name="Heightmap color scheme"
-                ToolTipService.ToolTip="Heightmap color scheme" />
+                live:RuntimeLocalization.Uid="WorldMapControl_ColorSchemeComboBox" />
     </toolkit:WrapPanel>
 
     <!-- Win2D Canvas -->
     <canvas:CanvasControl x:Name="MapCanvas" Grid.Row="1"
                           IsTabStop="True"
-                          AutomationProperties.Name="World map"
+                          live:RuntimeLocalization.Uid="WorldMapControl_MapCanvas"
                           Draw="MapCanvas_Draw"
                           PointerPressed="MapCanvas_PointerPressed"
                           PointerMoved="MapCanvas_PointerMoved"
@@ -111,10 +107,10 @@
                 HorizontalAlignment="Left"
                 Background="Transparent" BorderThickness="0"
                 Padding="4,2" MinHeight="0" MinWidth="0"
-                AutomationProperties.Name="Toggle legend">
+                live:RuntimeLocalization.Uid="WorldMapControl_LegendToggleButton">
           <StackPanel Orientation="Horizontal" Spacing="4">
             <FontIcon x:Name="LegendToggleIcon" Glyph="&#xE70D;" FontSize="10" />
-            <TextBlock Text="Legend" FontSize="10" VerticalAlignment="Center" />
+            <TextBlock live:RuntimeLocalization.Uid="WorldMapControl_Legend" FontSize="10" VerticalAlignment="Center" />
           </StackPanel>
         </Button>
         <StackPanel x:Name="LegendPanel" Spacing="3" Margin="0,4,0,0" />
@@ -132,11 +128,10 @@
           <ColumnDefinition Width="*" />
           <ColumnDefinition Width="Auto" />
         </Grid.ColumnDefinitions>
-        <TextBlock Grid.Column="0" x:Name="CellBrowserHeader" Text="Interior cells"
+        <TextBlock Grid.Column="0" x:Name="CellBrowserHeader" live:RuntimeLocalization.Uid="WorldMapControl_CellBrowserHeader"
                    VerticalAlignment="Center" FontWeight="SemiBold" />
-        <Button Grid.Column="1" x:Name="CellBrowserCloseButton" Content="Close"
-                Click="CellBrowserCloseButton_Click"
-                AutomationProperties.Name="Close cell browser" />
+        <Button Grid.Column="1" x:Name="CellBrowserCloseButton" live:RuntimeLocalization.Uid="WorldMapControl_CellBrowserCloseButton"
+                Click="CellBrowserCloseButton_Click" />
       </Grid>
       <local:CellListControl x:Name="CellList" Grid.Row="1" />
     </Grid>
@@ -152,11 +147,10 @@
           <ColumnDefinition Width="*" />
           <ColumnDefinition Width="Auto" />
         </Grid.ColumnDefinitions>
-        <TextBlock Grid.Column="0" Text="Worldspaces"
+        <TextBlock Grid.Column="0" live:RuntimeLocalization.Uid="WorldMapControl_Worldspaces"
                    VerticalAlignment="Center" FontWeight="SemiBold" />
-        <Button Grid.Column="1" x:Name="WorldspaceBrowserCloseButton" Content="Close"
-                Click="WorldspaceBrowserCloseButton_Click"
-                AutomationProperties.Name="Close worldspace browser" />
+        <Button Grid.Column="1" x:Name="WorldspaceBrowserCloseButton" live:RuntimeLocalization.Uid="WorldMapControl_WorldspaceBrowserCloseButton"
+                Click="WorldspaceBrowserCloseButton_Click" />
       </Grid>
       <local:WorldspaceListControl x:Name="WorldspaceList" Grid.Row="1" />
     </Grid>

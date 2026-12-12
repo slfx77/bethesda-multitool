@@ -1,3 +1,4 @@
+using BethesdaMultitool.Core.Localization;
 using BethesdaMultitool.Tests.Helpers;
 using Xunit;
 
@@ -21,12 +22,13 @@ public sealed class SelectedReferenceVisibilitySourceContractTests
 
         SourceContract.AssertOrder(
             panel,
-            "Text=\"3D visibility preview\"",
+            "live:RuntimeLocalization.Uid=\"SingleFileTab_3DVisibilityPreview\"",
             "x:Name=\"ReferenceStateComboBox\"",
-            "AutomationProperties.Name=\"Selected reference 3D visibility preview state\"",
-            "<ComboBoxItem Content=\"Authored\" />",
-            "<ComboBoxItem Content=\"Shown\" />",
-            "<ComboBoxItem Content=\"Hidden\" />");
+            "live:RuntimeLocalization.Uid=\"SingleFileTab_ReferenceStateComboBox\"",
+            "live:RuntimeLocalization.Uid=\"SingleFileTab_Authored\"",
+            "live:RuntimeLocalization.Uid=\"SingleFileTab_Shown\"",
+            "live:RuntimeLocalization.Uid=\"SingleFileTab_Hidden\"");
+        Assert.Equal("Selected reference 3D visibility preview state", EnglishResources.All["SingleFileTab_ReferenceStateComboBox.AutomationProperties.Name"]);
 
         var host = SourceContract.ReadAppSource("SingleFileTab.WorldMap.cs");
         var update = SourceContract.Extract(
@@ -264,7 +266,7 @@ public sealed class SelectedReferenceVisibilitySourceContractTests
         Assert.DoesNotContain("ResetReferenceOverridesButton", meshDependents, StringComparison.Ordinal);
         Assert.Contains("x:Name=\"ResetReferenceOverridesButton\"", settings, StringComparison.Ordinal);
         Assert.Contains(
-            "AutomationProperties.Name=\"Reset all per-object visibility previews\"",
+            "live:RuntimeLocalization.Uid=\"WorldView3DSettingsPanel_ResetReferenceOverridesButton\"",
             settings,
             StringComparison.Ordinal);
 

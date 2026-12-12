@@ -1,4 +1,4 @@
-using BethesdaMultitool.CLI.Rendering.Nif;
+using BethesdaMultitool.Core.Formats.Nif.Rendering.Camera;
 using BethesdaMultitool.Core.Formats.Nif.Rendering.Npc.Thumbnails;
 using Xunit;
 

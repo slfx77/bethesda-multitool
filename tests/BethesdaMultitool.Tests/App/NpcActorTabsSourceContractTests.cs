@@ -1,3 +1,4 @@
+using BethesdaMultitool.Core.Localization;
 using BethesdaMultitool.Tests.Helpers;
 using Xunit;
 
@@ -6,16 +7,21 @@ namespace BethesdaMultitool.Tests.App;
 public sealed class NpcActorTabsSourceContractTests
 {
     [Fact]
-    public void ActorKindTabsSitOutsideTheListCardAndTheEmptyHeadingCollapses()
+    public void SharedActorHostRetainsTheTitlePreviewAndInspector()
     {
         var layout = System.Xml.Linq.XDocument.Parse(SourceContract.ReadAppSource("SingleFileTab.xaml"));
         System.Xml.Linq.XNamespace xaml = "http://schemas.microsoft.com/winfx/2006/xaml";
         System.Xml.Linq.XElement Named(string name) => layout.Descendants().Single(node => (string?)node.Attribute(xaml + "Name") == name);
-        var panel = Named("NpcListPanelContent");
-        Assert.Same(panel, Named("NpcActorKindTabView").Parent);
-        var card = Named("NpcListView").Ancestors().First(node => node.Name.LocalName == "Border");
-        Assert.Same(panel, card.Parent);
-        Assert.Equal("Center", (string?)Named("CollapseNpcListPanelButton").Attribute("VerticalAlignment"));
+        Assert.Equal("ActorBrowserView", Named("NpcActorsWorkspace").Name.LocalName);
+        var host = SourceContract.ReadAppSource("SingleFileTab.NpcBrowser.cs");
+        SourceContract.AssertOrder(host,
+            "NpcActorPresentationParts.Children.Clear();",
+            "NpcActorsWorkspace.Header = NpcActorKindTabView;",
+            "NpcActorsWorkspace.Toolbar.Filters = NpcActorFilters;",
+            "NpcActorsWorkspace.BrowserFooter = NpcBrowserFooter;",
+            "NpcActorsWorkspace.Workspace.PreviewContent = NpcActorPreview;",
+            "NpcActorsWorkspace.Workspace.InspectorContent = NpcSidePanelContent;");
+        Assert.Equal("BethesdaSceneViewerControl", Named("NpcSceneViewer").Name.LocalName);
         Assert.Equal("Collapsed", (string?)Named("NpcDetailHeading").Attribute("Visibility"));
         Assert.Contains("NpcDetailHeading.Visibility = state == NpcSelectionState.Empty ? Visibility.Collapsed : Visibility.Visible",
             SourceContract.ReadAppSource("SingleFileTab.NpcBrowser.cs"), StringComparison.Ordinal);
@@ -29,14 +35,20 @@ public sealed class NpcActorTabsSourceContractTests
 
         Assert.Contains("x:Name=\"NpcActorKindTabView\"", xaml, StringComparison.Ordinal);
         Assert.Contains("x:Name=\"NpcNpcListTab\"", xaml, StringComparison.Ordinal);
-        Assert.Contains("Header=\"NPCs\"", xaml, StringComparison.Ordinal);
+        Assert.Contains("live:RuntimeLocalization.Uid=\"SingleFileTab_NpcNpcListTab\"", xaml, StringComparison.Ordinal);
+        Assert.Equal("NPCs", EnglishResources.All["SingleFileTab_NpcNpcListTab.Header"]);
         Assert.Contains("x:Name=\"NpcCreatureListTab\"", xaml, StringComparison.Ordinal);
-        Assert.Contains("Header=\"Creatures\"", xaml, StringComparison.Ordinal);
+        Assert.Contains("live:RuntimeLocalization.Uid=\"SingleFileTab_NpcCreatureListTab\"", xaml, StringComparison.Ordinal);
+        Assert.Equal("Creatures", EnglishResources.All["SingleFileTab_NpcCreatureListTab.Header"]);
         Assert.Contains("SelectionChanged=\"NpcActorKindTabView_SelectionChanged\"", xaml,
             StringComparison.Ordinal);
         Assert.Contains("_npcBrowser.SetActorKind(", host, StringComparison.Ordinal);
-        Assert.Contains("AutomationProperties.Name=\"Select actor\"", xaml, StringComparison.Ordinal);
-        Assert.Contains("IsEnabled=\"{Binding CanBatchSelect}\"", xaml, StringComparison.Ordinal);
+        var row = SourceContract.ReadAppSource("ActorGalleryItem.cs");
+        Assert.Contains("DisplayName = actor.DisplayName;", row, StringComparison.Ordinal);
+        Assert.Contains("public override bool CanCheck => _checksChanged is not null && Actor.CanBatchSelect;",
+            row, StringComparison.Ordinal);
+        Assert.Contains("Actor.IsSelected = value;", row, StringComparison.Ordinal);
+        Assert.Contains("NotifyCheckStateChanged();", row, StringComparison.Ordinal);
     }
 
     [Fact]
@@ -51,8 +63,10 @@ public sealed class NpcActorTabsSourceContractTests
         SourceContract.AssertOrder(
             selection,
             "var resolvedActor = resolution.Actor!;",
-            "ApplyNpcActorKind(resolvedActor.IsCreature ? NpcActorKind.Creature : NpcActorKind.Npc);",
-            "_npcBrowser.FindVisible(resolvedActor.FormId)");
+            "SelectActorInList(resolvedActor.FormId",
+            "resolvedActor.IsCreature ? NpcActorKind.Creature : NpcActorKind.Npc");
+        var list = SourceContract.Extract(host, "private NpcListItem? SelectActorInList(", "\n    }\n");
+        SourceContract.AssertOrder(list, "ApplyNpcActorKind(kind);", "_npcBrowser.FindVisible(formId)");
     }
 
     [Fact]
@@ -131,7 +145,7 @@ public sealed class NpcActorTabsSourceContractTests
 
         SourceContract.AssertOrder(
             render,
-            "NpcListView.SelectedItem is not NpcListItem npc",
+            "SelectedNpc is not NpcListItem npc",
             "!TryBeginNpcFileOperation()",
             "npc.FormId",
             "EndNpcFileOperation();");

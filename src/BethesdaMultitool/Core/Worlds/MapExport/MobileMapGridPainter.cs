@@ -4,7 +4,7 @@ using ImageMagick;
 using ImageMagick.Drawing;
 using Slfx77.Multitool.Core.Maps;
 
-namespace BethesdaMultitool.CLI.Rendering.Map;
+namespace BethesdaMultitool.Core.Worlds.MapExport;
 
 /// <summary>Draws the native map's grid lines and coordinate labels, including inverted row/column numbering.</summary>
 internal static class MobileMapGridPainter

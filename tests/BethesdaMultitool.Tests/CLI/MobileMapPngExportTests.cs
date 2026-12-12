@@ -1,6 +1,6 @@
 using System.Numerics;
-using BethesdaMultitool.CLI.Rendering.Map;
 using BethesdaMultitool.Core.Formats.Png;
+using BethesdaMultitool.Core.Worlds.MapExport;
 using Slfx77.Multitool.Core.Inspection;
 using Slfx77.Multitool.Core.Maps;
 using Slfx77.Multitool.Core.Media;

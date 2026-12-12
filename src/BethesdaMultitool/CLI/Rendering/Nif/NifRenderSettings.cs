@@ -1,3 +1,5 @@
+using BethesdaMultitool.Core.Formats.Nif.Rendering.Camera;
+
 namespace BethesdaMultitool.CLI.Rendering.Nif;
 
 internal sealed class NifRenderSettings

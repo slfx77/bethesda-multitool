@@ -165,7 +165,7 @@ internal static class EsmItemPropertyBuilder
             WeatherStructRows.ColorItems(colors, game, EsmPropertyFormatter.FormatPropertyName, resolver)));
     }
 
-    private static EsmPropertyEntry ListRow(string displayName, string propertyName, List<EsmPropertyEntry> subItems)
+    internal static EsmPropertyEntry ListRow(string displayName, string propertyName, List<EsmPropertyEntry> subItems)
     {
         return new EsmPropertyEntry
         {

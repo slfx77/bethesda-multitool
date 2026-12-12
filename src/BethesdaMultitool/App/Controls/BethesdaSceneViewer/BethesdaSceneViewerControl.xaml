@@ -32,11 +32,10 @@
             BorderBrush="{ThemeResource ControlStrokeColorDefaultBrush}"
             BorderThickness="1">
       <TextBlock x:Name="StatusText"
-                 Text="Preparing native Bethesda renderer…"
+                 l10n:RuntimeLocalization.Uid="BethesdaSceneViewerControl_StatusText"
                  TextAlignment="Center"
                  TextWrapping="Wrap"
-                 Foreground="{ThemeResource TextFillColorPrimaryBrush}"
-                 AutomationProperties.Name="Native viewer status" />
+                 Foreground="{ThemeResource TextFillColorPrimaryBrush}" />
     </Border>
 
     <Border x:Name="AnimationPanel"
@@ -120,16 +119,16 @@
                       FontSize="16"
                       Glyph="&#xE769;" />
           </Button>
-          <ToggleButton x:Name="AnimationLoopButton"
-                        Grid.Column="1"
-                        MinWidth="32" Height="32"
-                        Padding="8,0"
-                        VerticalAlignment="Center"
-                        IsChecked="True"
-                        Checked="AnimationLoopButton_Changed"
-                        Unchecked="AnimationLoopButton_Changed"
-                        l10n:RuntimeLocalization.Uid="Viewer_AnimationLoop"
-                        AutomationProperties.AutomationId="ViewerAnimationLoop" />
+          <CheckBox x:Name="AnimationLoopCheckBox"
+                    Grid.Column="1"
+                    MinWidth="0" Height="32"
+                    Padding="0"
+                    VerticalAlignment="Center"
+                    IsChecked="True"
+                    Checked="AnimationLoopCheckBox_Changed"
+                    Unchecked="AnimationLoopCheckBox_Changed"
+                    l10n:RuntimeLocalization.Uid="Viewer_AnimationLoop"
+                    AutomationProperties.AutomationId="ViewerAnimationLoop" />
           <Slider x:Name="AnimationTimeline"
                   Grid.Column="2"
                   MinWidth="0"

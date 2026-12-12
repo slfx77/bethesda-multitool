@@ -5,7 +5,6 @@ using BethesdaMultitool.Core.Formats.Bsa.Index;
 using BethesdaMultitool.Core.Formats;
 using BethesdaMultitool.Core.Formats.Bsa;
 using BethesdaMultitool.Core.Formats.Ddx;
-using BethesdaMultitool.Core.Localization;
 using BethesdaMultitool.Core.Orchestration;
 using Slfx77.Multitool.Core.Localization;
 
@@ -68,6 +67,9 @@ internal sealed class BsaExtractionEngine
     /// </summary>
     internal sealed class ProgressCallbacks
     {
+        /// <summary>The display catalog selected when this extraction began.</summary>
+        public required IStringCatalog Strings { get; init; }
+
         /// <summary>Called when a file's extraction status changes (entry, newStatus).</summary>
         public required Action<BsaFileEntry, BsaExtractionStatus> OnStatusChanged { get; init; }
 
@@ -218,6 +220,7 @@ internal sealed class BsaExtractionEngine
 
         var total = selectedEntries.Count;
         var processed = 0;
+        var extracted = callbacks.Strings.GetString("AssetExtract_Written");
 
         // Track DDX files for batch conversion after extraction
         var ddxEntries = new Dictionary<string, BsaFileEntry>(StringComparer.OrdinalIgnoreCase);
@@ -240,7 +243,7 @@ internal sealed class BsaExtractionEngine
             async (entry, _) =>
             {
                 var extractionSucceeded = false;
-                var statusMessage = "Extracted";
+                var statusMessage = extracted;
                 try
                 {
                     callbacks.OnStatusChanged(entry, BsaExtractionStatus.Extracting);
@@ -291,14 +294,12 @@ internal sealed class BsaExtractionEngine
             Path.GetExtension(entry.FileName).ToLowerInvariant(), options));
         var ddxPaths = ddxEntries.Keys.Select(path => Path.Combine(options.OutputDir, path)).ToArray();
         _ = DdxBatchHelper.WithoutArchiveTwins(ddxPaths, outputs, out var twins);
-        IStringCatalog strings = MainWindow.Instance?.DisplayLanguage ??
-                                 ApplicationStrings.Create(CultureInfo.CurrentUICulture);
         foreach (var (ddx, dds) in twins)
         {
             var key = Path.GetRelativePath(options.OutputDir, ddx);
             var entry = ddxEntries[key];
             ddxEntries.Remove(key);
-            var text = strings.Format("BsaExtractor_ArchiveTwinKept", ddx, dds);
+            var text = callbacks.Strings.Format("BsaExtractor_ArchiveTwinKept", ddx, dds);
             entry.StatusMessage = text;
             counters.IncrementSucceeded();
             callbacks.OnStatusChanged(entry, BsaExtractionStatus.Done);
@@ -321,7 +322,8 @@ internal sealed class BsaExtractionEngine
             return;
         }
 
-        callbacks.OnStatusMessage($"Converting {ddxEntries.Count:N0} DDX textures (batch)...");
+        callbacks.OnStatusMessage(callbacks.Strings.Format("BsaExtractor_ConvertingDdxBatch", ddxEntries.Count));
+        var converted = callbacks.Strings.GetString("BsaExtractor_EntryConverted");
         foreach (var ddxEntry in ddxEntries.Values)
         {
             callbacks.OnStatusChanged(ddxEntry, BsaExtractionStatus.Converting);
@@ -333,7 +335,7 @@ internal sealed class BsaExtractionEngine
             if (status == "OK")
             {
                 counters.IncrementDdxBatchConverted();
-                entry.StatusMessage = "Converted";
+                entry.StatusMessage = converted;
                 callbacks.OnStatusChanged(entry, BsaExtractionStatus.Done);
             }
             else
@@ -360,6 +362,7 @@ internal sealed class BsaExtractionEngine
         // against the underlying BSA extractor. Conversion workers are only started for a BSA, so this
         // is non-null whenever this method is reached.
         var extractor = archiveReader.AsBsaExtractor!;
+        var converted = callbacks.Strings.GetString("BsaExtractor_EntryConverted");
 
         // Run multiple conversion workers in parallel
         const int workerCount = 2;
@@ -409,7 +412,7 @@ internal sealed class BsaExtractionEngine
                             await File.WriteAllBytesAsync(outputPath, result.OutputData, cancellationToken);
                             counters.IncrementConverted();
                             conversionSucceeded = true;
-                            statusMessage = "Converted";
+                            statusMessage = converted;
                         }
                         else
                         {
@@ -419,8 +422,8 @@ internal sealed class BsaExtractionEngine
                                 : Path.ChangeExtension(outputPath, originalExtension);
                             await File.WriteAllBytesAsync(fallbackPath, data, cancellationToken);
                             conversionSucceeded = true; // File was saved, just not converted
-                            statusMessage =
-                                $"Saved as {originalExtension.ToUpperInvariant().TrimStart('.')} ({result.Notes})";
+                            statusMessage = callbacks.Strings.Format("BsaExtractor_SavedOriginal",
+                                originalExtension.ToUpperInvariant().TrimStart('.'), result.Notes);
                         }
                     }
                     catch (Exception ex)
@@ -444,39 +447,26 @@ internal sealed class BsaExtractionEngine
     /// <summary>
     ///     Builds the extraction summary message.
     /// </summary>
-    internal static string BuildSummaryMessage(ExtractionCounters counters)
+    internal static string BuildSummaryMessage(ExtractionCounters counters, IStringCatalog strings)
     {
-        var succeeded = counters.TotalSucceeded;
+        var message = strings.Format("BsaExtractor_SummaryExtracted", counters.TotalSucceeded,
+            FormatSize(counters.TotalSize, strings.Culture));
         var totalConverted = counters.TotalConverted;
-        var converted = counters.Converted;
-        var ddxBatchConverted = counters.DdxBatchConverted;
-        var failed = counters.Failed;
-
-        var message = $"Successfully extracted {succeeded:N0} files ({FormatSize(counters.TotalSize)})";
         if (totalConverted > 0)
         {
-            message += $"\n{totalConverted:N0} files converted";
-            if (ddxBatchConverted > 0)
+            var conversionSummary = (counters.DdxBatchConverted, counters.Converted) switch
             {
-                message += $" ({ddxBatchConverted:N0} DDX batch";
-                if (converted > 0)
-                {
-                    message += $", {converted:N0} XMA/NIF";
-                }
-
-                message += ")";
-            }
-            else
-            {
-                message += " (XMA->WAV, NIF endian swap)";
-            }
-
-            message += ".";
+                (0, _) => strings.Format("BsaExtractor_SummaryChannelConverted", totalConverted),
+                (_, 0) => strings.Format("BsaExtractor_SummaryDdxConverted", totalConverted, counters.DdxBatchConverted),
+                _ => strings.Format("BsaExtractor_SummaryMixedConverted",
+                    totalConverted, counters.DdxBatchConverted, counters.Converted)
+            };
+            message += "\n" + conversionSummary;
         }
 
-        if (failed > 0)
+        if (counters.Failed > 0)
         {
-            message += $"\n{failed:N0} files failed.";
+            message += "\n" + strings.Format("BsaExtractor_SummaryFailed", counters.Failed);
         }
 
         return message;
@@ -485,24 +475,24 @@ internal sealed class BsaExtractionEngine
     /// <summary>
     ///     Formats a byte count as a human-readable size string.
     /// </summary>
-    internal static string FormatSize(long bytes)
+    internal static string FormatSize(long bytes, CultureInfo culture)
     {
         return bytes switch
         {
-            < 1024 => $"{bytes} B",
-            < 1024 * 1024 => $"{bytes / 1024.0:F1} KB",
-            < 1024 * 1024 * 1024 => $"{bytes / (1024.0 * 1024.0):F1} MB",
-            _ => $"{bytes / (1024.0 * 1024.0 * 1024.0):F2} GB"
+            < 1024 => string.Create(culture, $"{bytes} B"),
+            < 1024 * 1024 => string.Create(culture, $"{bytes / 1024.0:F1} KB"),
+            < 1024 * 1024 * 1024 => string.Create(culture, $"{bytes / (1024.0 * 1024.0):F1} MB"),
+            _ => string.Create(culture, $"{bytes / (1024.0 * 1024.0 * 1024.0):F2} GB")
         };
     }
 
     /// <summary>
     ///     Checks conversion tool availability and returns a list of unavailable tools.
     /// </summary>
-    internal static List<string> CheckConversionAvailability(bool xmaConversionAvailable)
+    internal static List<string> CheckConversionAvailability(bool xmaConversionAvailable, IStringCatalog strings)
     {
         var unavailable = new List<string>();
-        if (!xmaConversionAvailable) unavailable.Add("XMA->WAV (FFmpeg not found)");
+        if (!xmaConversionAvailable) unavailable.Add(strings.GetString("BsaExtractor_MissingFfmpeg"));
         return unavailable;
     }
 }

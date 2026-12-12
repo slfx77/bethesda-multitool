@@ -18,16 +18,16 @@ public sealed class PerformanceWholeCellsSourceContractTests
 {
     /// <summary>
     ///     The line under a View row's slider comes from DetailCard.Amount with the row's world, and a game's value in
-    ///     game units reads "About 31 cells, the game's 125,000 units" (the units grouped in the display culture);
-    ///     every other number keeps CellsText's "1 cell" and "16 cells". Near misses: the line built from the row's raw
-    ///     cells (30.52 cells, the number the owner asked about), the world left out (no game's units could be found),
-    ///     the units shown without grouping (125000), and the key typed differently in the code and the catalog.
+    ///     game units puts them first, with the nearest cell count in parentheses. Cell-based distances use the
+    ///     regular singular or plural cell caption.
     /// </summary>
     [Fact]
     public void TheLineUnderEachViewSliderShowsWholeCellsAndTheGamesUnits()
     {
         Assert.True(EnglishResources.All.TryGetValue("Performance_ValueAboutCells", out var about));
-        Assert.Equal("About {0} cells, the game's {1} units", about);
+        Assert.Equal("{0} units (about {1})", about);
+        Assert.True(EnglishResources.All.TryGetValue("Performance_ValueWholeCells", out var whole));
+        Assert.Equal("{0} units ({1})", whole);
 
         var code = SourceContract.ReadAppSource("PerformanceSettingsCard.xaml.cs");
         var rows = SourceContract.Extract(code, "private void ShowRows(", "private static void ShowRow(");
@@ -47,8 +47,9 @@ public sealed class PerformanceWholeCellsSourceContractTests
         SourceContract.AssertOrderIgnoringWhitespace(text,
             "if (amount.GameUnits is not { } units)",
             "return CellsText(amount.Cells);",
-            "catalog.Format(\"Performance_ValueAboutCells\", FormatCells(amount.Cells), " +
-            "units.ToString(\"N0\", CultureInfo.CurrentCulture));");
+            "var key = amount.ApproximateCells ? \"Performance_ValueAboutCells\" : \"Performance_ValueWholeCells\";",
+            "var cells = CellsText(amount.Cells);",
+            "catalog.Format(key, units.ToString(\"0\", catalog.Culture), cells(catalog));");
         Assert.Equal(1, SourceContract.CountOccurrences(code, "\"Performance_ValueAboutCells\""));
         Assert.Equal(1, SourceContract.CountOccurrences(code, "DetailCard.Amount("));
     }
@@ -58,7 +59,7 @@ public sealed class PerformanceWholeCellsSourceContractTests
     ///     line's number (AmountText of DetailCard.Amount), bound to the catalog so a language switch redraws it, and
     ///     the five help texts with a number begin with that number, not with "{0} cells". Near misses: the help text
     ///     formatted with the row's raw cells (Narrator would say 30.52 cells while the line says about 31), and
-    ///     "About 31 cells, the game's 125,000 units cells" from a help text that kept its own "cells".
+    ///     "125000 units (about 31 cells) cells" from a help text that kept its own "cells".
     /// </summary>
     [Fact]
     public void TheHelpTextSaysTheLinesNumber()
@@ -100,8 +101,8 @@ public sealed class PerformanceWholeCellsSourceContractTests
 
     /// <summary>
     ///     Both View sliders end at DetailCard.SliderMaximum, the view's limit in whole cells (195, not 195.31), and
-    ///     the limit line says the same whole number with the view's exact units: "The view stops at about 195 cells
-    ///     (800,000 units)." A Custom picked from the list still saves through DetailCard.ValueOf, which makes it
+    ///     the limit line says the same whole number with the view's exact units: "The view stops at 800000 units
+    ///     (about 195 cells)." A Custom picked from the list still saves through DetailCard.ValueOf, which makes it
     ///     whole. Near misses: the old clamp of the raw division left in place (a right end of 195.31), the limit
     ///     line's 195.31 beside the slider's 195, and a Custom rounded in the card instead of in Core (the slider's own
     ///     handler would keep decimals).
@@ -110,7 +111,7 @@ public sealed class PerformanceWholeCellsSourceContractTests
     public void TheViewSlidersAndTheLimitLineEndAtWholeCellsAndCustomSavesThroughValueOf()
     {
         Assert.True(EnglishResources.All.TryGetValue("Performance_ViewStops", out var stops));
-        Assert.Equal("The view stops at about {0} cells ({1} units).", stops);
+        Assert.Equal("The view stops at {0} units (about {1} cells).", stops);
 
         var code = SourceContract.ReadAppSource("PerformanceSettingsCard.xaml.cs");
         var rows = SourceContract.Extract(code, "private void ShowRows(", "private static void ShowRow(");
@@ -119,8 +120,8 @@ public sealed class PerformanceWholeCellsSourceContractTests
             "DrawDistanceCells.Maximum = LodDistanceCells.Maximum = maximum;",
             "ShowRow(drawDistance,",
             "DetailCard.ViewLimitKey(drawDistance, lodDistance)",
-            "RuntimeLocalization.SetText(ViewLimitLine, limitKey, FormatCells((float)maximum),",
-            "world.MaxDrawnUnits.ToString(\"N0\", CultureInfo.CurrentCulture));");
+            "RuntimeLocalization.SetText(ViewLimitLine, limitKey,",
+            "world.MaxDrawnUnits.ToString(\"0\", CultureInfo.CurrentCulture), FormatCells((float)maximum));");
         Assert.DoesNotContain("world.MaxDrawnUnits / world.CellSize", code, StringComparison.Ordinal);
         Assert.DoesNotContain("RenderDistanceScale", code, StringComparison.Ordinal);
 
@@ -131,7 +132,7 @@ public sealed class PerformanceWholeCellsSourceContractTests
     }
 
     /// <summary>
-    ///     The two View rows' lines wrap: "About 61 cells, the game's 250,000 units (Not drawn)" is wider than the
+    ///     The two View rows' lines wrap: "250000 units (about 61 cells) (Not drawn)" is wider than the
     ///     Maps rail. Near miss: a line cut off at the rail's edge.
     /// </summary>
     [Fact]

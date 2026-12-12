@@ -191,6 +191,9 @@ internal sealed class OblivionPspWorldZone
     /// <summary>The class whose command 0 is taken as the eye height.</summary>
     public const string CameraClass = "CFirstPersonCamera";
 
+    private const string BaseCameraClass = "CBaseCamera";
+    private const uint HorizontalFieldOfViewCommand = 3;
+
     /// <summary>The <c>CZone</c> command whose four bytes R, G, B, A are the zone's frame clear color.</summary>
     public const uint ClearColorCommand = 6;
 
@@ -313,6 +316,15 @@ internal sealed class OblivionPspWorldZone
     /// <summary>The <c>CFirstPersonCamera</c> command 0, taken as the eye height (1.5 on every 2007 zone), or null.</summary>
     public float? CameraHeight { get; private set; }
 
+    /// <summary>The first-person camera's inherited <c>CBaseCamera</c> command 3, in horizontal degrees.</summary>
+    public float? CameraHorizontalFieldOfViewDegrees { get; private set; }
+
+    /// <summary>The verified initial first-person tilt for this prototype, in degrees above horizontal.</summary>
+    public float CameraStartPitchDegrees { get; private set; }
+
+    /// <summary>The estimated initial eye derived from the original player and collision data.</summary>
+    public OblivionPspNominalEye? NominalEye { get; private set; }
+
     /// <summary>
     ///     The light layout of the zone's PACK (<see cref="OblivionPspLight.PackLayout" />, Assumed), decided once from every
     ///     zone entry's light entities and set on every zone when the catalog is built
@@ -331,9 +343,11 @@ internal sealed class OblivionPspWorldZone
     /// <param name="entry">The zone entry.</param>
     /// <param name="persistent">The pack's persistent dictionaries, the tail of the zone's texture chain.</param>
     /// <param name="cancellationToken">Observed between steps.</param>
+    /// <param name="playerPlacement">The original default player placement inputs, when verified for this build.</param>
     /// <returns>The zone.</returns>
     public static OblivionPspWorldZone Read(OblivionPspWorldInstall install, OblivionPspArchiveEntry entry,
-        OblivionPspPersistentDictionaries persistent, CancellationToken cancellationToken)
+        OblivionPspPersistentDictionaries persistent, CancellationToken cancellationToken,
+        OblivionPspPlayerPlacement? playerPlacement)
     {
         ArgumentNullException.ThrowIfNull(install);
         ArgumentNullException.ThrowIfNull(entry);
@@ -342,7 +356,7 @@ internal sealed class OblivionPspWorldZone
         var bytes = install.Read(entry);
         cancellationToken.ThrowIfCancellationRequested();
         zone.ContentReceipt = OblivionPspWorldContentReceipt.Read(entry, bytes);
-        zone.Refusal = zone.ReadContent(install, bytes, persistent, cancellationToken);
+        zone.Refusal = zone.ReadContent(install, bytes, persistent, playerPlacement, cancellationToken);
         if (zone.Refusal is not null)
         {
             zone.ContentReceipt = zone.ContentReceipt with { Outcome = "malformed" };
@@ -379,7 +393,8 @@ internal sealed class OblivionPspWorldZone
     }
 
     private string? ReadContent(OblivionPspWorldInstall install, byte[] bytes,
-        OblivionPspPersistentDictionaries persistent, CancellationToken cancellationToken)
+        OblivionPspPersistentDictionaries persistent, OblivionPspPlayerPlacement? playerPlacement,
+        CancellationToken cancellationToken)
     {
         var content = OblivionPspEntryContent.TryRead(bytes, out var error);
         if (content is null)
@@ -392,8 +407,18 @@ internal sealed class OblivionPspWorldZone
         Exits = content.OfClass(TriggerClass).Select(static trigger => new OblivionPspWorldExit(trigger.Ordinal,
             trigger.CommandText(TriggerClass, 0), trigger.CommandText(TriggerClass, 1))).ToArray();
         Entrances = content.OfClass(SpawnerClass).Select(static spawner => spawner.Name ?? string.Empty).ToArray();
-        CameraHeight = content.OfClass(CameraClass).Select(static camera => camera.CommandSingle(CameraClass, 0))
+        var cameras = content.OfClass(CameraClass).ToArray();
+        CameraHeight = cameras.Select(static camera => camera.CommandSingle(CameraClass, 0))
             .FirstOrDefault(static height => height is { } value && float.IsFinite(value) && value > 0);
+        CameraHorizontalFieldOfViewDegrees = cameras
+            .Select(static camera => camera.CommandSingle(BaseCameraClass, HorizontalFieldOfViewCommand))
+            .FirstOrDefault(static degrees => degrees is > 0 and < 180);
+        // Both builds initialize the player tilt at 0x343D4, add it to the idle pitch at 0x37390, and apply it
+        // around the camera's X axis at 0x2927C. In the viewer's convention this tilts five degrees down.
+        CameraStartPitchDegrees = cameras.Length > 0 &&
+                                  OblivionPspPlayerPlacement.SupportsBuild(persistent.List?.Build)
+            ? OblivionPspPlayerPlacement.IdlePitchDegrees
+            : 0f;
         var zones = content.OfClass(ZoneClass).ToArray();
         if (zones.Length != 1)
         {
@@ -417,7 +442,7 @@ internal sealed class OblivionPspWorldZone
         }
 
         World = OblivionPspWorldSummary.Of(decoded);
-        ReadCollision(content, bytes, world, cancellationToken);
+        ReadCollision(content, bytes, world, decoded, playerPlacement, cancellationToken);
         var chain = ReadDictionaries(install, content, bytes, persistent);
         Textures = Census(decoded, chain);
         return null;
@@ -481,7 +506,7 @@ internal sealed class OblivionPspWorldZone
     }
 
     private void ReadCollision(OblivionPspEntryContent content, byte[] bytes, OblivionPspResourceWrapper renderWorld,
-        CancellationToken cancellationToken)
+        RwWorld renderGeometry, OblivionPspPlayerPlacement? playerPlacement, CancellationToken cancellationToken)
     {
         var owner = content.OfClass(CollisionClass).FirstOrDefault();
         var world = owner is null ? null : FirstWorld(content, owner);
@@ -491,17 +516,48 @@ internal sealed class OblivionPspWorldZone
             return;
         }
 
+        RwWorld? collisionGeometry;
         if (ReferenceEquals(world, renderWorld))
         {
             Collision = OblivionPspCollisionSource.RenderWorld;
+            collisionGeometry = renderGeometry;
+        }
+        else
+        {
+            Collision = OblivionPspCollisionSource.Separate;
+            collisionGeometry = RwWorldReader.TryRead(bytes.AsSpan(world.PayloadOffset, world.PayloadLength),
+                out var error, cancellationToken);
+            CollisionWorld = collisionGeometry is null ? null : OblivionPspWorldSummary.Of(collisionGeometry);
+            CollisionProblem = collisionGeometry is null ? error : null;
+        }
+
+        if (playerPlacement is null || CameraStartPitchDegrees == 0)
+        {
             return;
         }
 
-        Collision = OblivionPspCollisionSource.Separate;
-        var decoded = RwWorldReader.TryRead(bytes.AsSpan(world.PayloadOffset, world.PayloadLength), out var error,
-            cancellationToken);
-        CollisionWorld = decoded is null ? null : OblivionPspWorldSummary.Of(decoded);
-        CollisionProblem = decoded is null ? error : null;
+        var start = OblivionPspWorldSceneBuilder.Start(this);
+        if (start.Kind == OblivionPspWorldStartKind.Overview || Entities[start.EntityOrdinal].Matrix is not { } spawner)
+        {
+            return;
+        }
+
+        var baked = content.Resources.Where(static item => item.TypeName == "rwID_CBSP").ToArray();
+        if (baked is [{ } tree])
+        {
+            var floor = OblivionPspPlacementFloor.FromCompiled(bytes.AsSpan(tree.PayloadOffset, tree.PayloadLength),
+                spawner.Position, cancellationToken);
+            if (floor is { } packagedFloor)
+            {
+                NominalEye = playerPlacement.Place(spawner, packagedFloor, "packaged collision tree");
+            }
+        }
+        else if (baked.Length == 0 && collisionGeometry is not null &&
+                 OblivionPspPlacementFloor.FromWorld(collisionGeometry, spawner.Position, cancellationToken)
+                     is { } worldFloor)
+        {
+            NominalEye = playerPlacement.Place(spawner, worldFloor, "attached collision world");
+        }
     }
 
     /// <summary>

@@ -38,8 +38,11 @@ internal readonly record struct OblivionPspWorldStart(
     float EyeHeight,
     bool EyeFromCamera)
 {
+    /// <summary>The estimated initial eye when the selected source supplies the original placement inputs.</summary>
+    public OblivionPspNominalEye? NominalEye { get; init; }
+
     /// <summary>The eye position.</summary>
-    public Vector3 Eye => Feet + OblivionPspWorldFrame.WorldUp * EyeHeight;
+    public Vector3 Eye => NominalEye?.Position ?? (Feet + OblivionPspWorldFrame.WorldUp * EyeHeight);
 
     /// <summary>A short description for the Inspection panel.</summary>
     /// <returns>The description.</returns>
@@ -51,6 +54,12 @@ internal readonly record struct OblivionPspWorldStart(
                 $"the eye {EyeHeight:0.###} above it (the zone's CFirstPersonCamera command 0, taken as the eye height: Assumed)")
             : string.Create(culture,
                 $"the eye {EyeHeight:0.###} above it (Assumed: the zone has no CFirstPersonCamera height)");
+        if (NominalEye is { } nominal)
+        {
+            eye = string.Create(culture,
+                $"estimated eye ({Eye.X:0.###}, {Eye.Y:0.###}, {Eye.Z:0.###}) from the default player capsule, ARM_NONE head and {nominal.FloorSource} at Y {nominal.FloorY:0.###}");
+        }
+
         var where = string.Create(culture, $"({Feet.X:0.###}, {Feet.Y:0.###}, {Feet.Z:0.###})");
         return Kind switch
         {
@@ -131,6 +140,8 @@ internal sealed record OblivionPspWorldSceneResult(WorldSceneDocument Document, 
 /// </remarks>
 internal static class OblivionPspWorldSceneBuilder
 {
+    private const double WidescreenAspectRatio = 16.0 / 9.0;
+
     /// <summary>The eye height used when a zone has no camera height (the 2007 zones' value).</summary>
     public const float DefaultEyeHeight = 1.5f;
 
@@ -217,14 +228,15 @@ internal static class OblivionPspWorldSceneBuilder
             if (match?.Matrix is { } matrix)
             {
                 return new OblivionPspWorldStart(kind, match.Ordinal, match.Name, matrix.Position,
-                    OblivionPspWorldFrame.Facing(matrix.At), eye, camera is not null);
+                    OblivionPspWorldFrame.Facing(matrix.At), eye, camera is not null) { NominalEye = zone.NominalEye };
             }
         }
 
         if (spawners.FirstOrDefault() is { Matrix: { } first } spawner)
         {
             return new OblivionPspWorldStart(OblivionPspWorldStartKind.FirstSpawner, spawner.Ordinal, spawner.Name,
-                first.Position, OblivionPspWorldFrame.Facing(first.At), eye, camera is not null);
+                first.Position, OblivionPspWorldFrame.Facing(first.At), eye, camera is not null)
+                { NominalEye = zone.NominalEye };
         }
 
         var center = zone.World is { } world ? (world.Inf + world.Sup) * 0.5f : Vector3.Zero;
@@ -289,13 +301,21 @@ internal static class OblivionPspWorldSceneBuilder
         };
         instances.AddRange(placements.Select(static placement => new WorldSceneInstance(placement.ElementId,
             placement.ModelKey, placement.Transform, placement.LocalBounds)));
+        // The January 31 executable takes the tangent of half the authored horizontal angle, then divides it by
+        // the selected aspect ratio. Use its widescreen setting for the PSP view.
+        var verticalFieldOfView = zone.CameraHorizontalFieldOfViewDegrees is { } horizontal
+            ? (float)(2.0 * Math.Atan(Math.Tan(horizontal * Math.PI / 360.0) / WidescreenAspectRatio))
+            : 0;
+        var pitch = zone.CameraStartPitchDegrees * (MathF.PI / 180f);
+        var look = start.Forward * MathF.Cos(pitch) + OblivionPspWorldFrame.WorldUp * MathF.Sin(pitch);
         var document = new WorldSceneDocument(OblivionPspWorldFrame.Coordinates(id), OblivionPspWorldFrame.WorldUp,
             OblivionPspWorldFrame.DocumentUnits, Bounds(world, start))
         {
             Instances = instances,
             StartPose = start.Kind == OblivionPspWorldStartKind.Overview
                 ? null
-                : new CameraPose(start.Eye, start.Forward, OblivionPspWorldFrame.WorldUp),
+                : new CameraPose(start.Eye, look, OblivionPspWorldFrame.WorldUp),
+            VerticalFieldOfViewRadians = verticalFieldOfView > 0 ? verticalFieldOfView : null,
             Content = content,
             MotionOptions = WalkOptions(start.EyeHeight),
             ScreenBackground = FrameClear(zone)

@@ -7,6 +7,8 @@ namespace BethesdaAudioTranscriber.Models;
 /// </summary>
 public class VoiceFileEntry
 {
+    private string? _projectKey;
+
     /// <summary>FormID parsed from the filename (8 hex chars).</summary>
     public uint FormId { get; set; }
 
@@ -79,4 +81,21 @@ public class VoiceFileEntry
 
     /// <summary>Unique key for BSA extraction lookup (BsaFilePath|BsaPath).</summary>
     public string ExtractionKey => $"{BsaFilePath}|{BsaPath}";
+
+    internal string LegacyResponseKey => $"{FormId:X8}_{ResponseIndex}";
+
+    internal string LegacyProjectKey => $"{VoiceType}|{LegacyResponseKey}";
+
+    internal string OccurrenceProjectKey =>
+        $"{VoiceType.ToLowerInvariant()}|{LegacyResponseKey}|" +
+        $"{Uri.EscapeDataString(Path.GetFileName(BsaFilePath.Replace('\\', '/')).ToLowerInvariant())}|" +
+        Uri.EscapeDataString(BsaPath.Replace('\\', '/').ToLowerInvariant());
+
+    internal string ProjectKey
+    {
+        get => _projectKey ?? LegacyProjectKey;
+        set => _projectKey = value;
+    }
+
+    internal bool SharesLegacyProjectKey { get; set; }
 }
