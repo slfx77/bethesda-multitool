@@ -7,7 +7,19 @@ namespace BethesdaMultitool.Core.EsmView.Dialogue;
 /// <param name="Row">The row's view id (its record's form id).</param>
 /// <param name="Load">Prepares the row's line off the calling thread (what DialogueAudioControl.ShowPictureLineAsync
 ///     runs with its request token).</param>
-internal readonly record struct ClassicSpeakerRow(uint Row, Func<CancellationToken, Task<DialoguePictureLine>> Load);
+/// <param name="Completed">A selected text-only row with both channel states already known.</param>
+internal readonly record struct ClassicSpeakerRow(uint Row, Func<CancellationToken, Task<DialoguePictureLine>>? Load,
+    DialoguePictureLine? Completed = null)
+{
+    public static ClassicSpeakerRow TextOnly(uint row, DialogueVoiceChannel voice) =>
+        new(row, null, new DialoguePictureLine(voice, DialoguePictureChannel.Absent(DialogueMediaAvailability.GameHasNone)));
+
+    public Task<DialoguePictureLine> PrepareAsync(CancellationToken token)
+    {
+        token.ThrowIfCancellationRequested();
+        return Completed is { } line ? Task.FromResult(line) : Load!(token);
+    }
+}
 
 /// <summary>
 ///     The speaker box of a classic install's Dialogue view (Battlespire since BS-DIALOGUE-SPRITE,

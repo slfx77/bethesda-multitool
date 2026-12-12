@@ -108,7 +108,7 @@ public sealed partial class DialogueAudioControl : UserControl, IDisposable, IAs
     }
 
     /// <summary>Prepare one classic line and its speaker. A newer selection retires this source and its audio together.</summary>
-    internal async Task ShowPictureLineAsync(Func<CancellationToken, Task<Core.Actors.Dialogue.DialoguePictureLine>> load)
+    internal async Task ShowPictureLineAsync(Func<CancellationToken, Task<DialoguePictureLine>> load)
     {
         if (_disposed) return;
         ResetResponse();
@@ -117,26 +117,20 @@ public sealed partial class DialogueAudioControl : UserControl, IDisposable, IAs
         Visibility = Visibility.Visible;
         _expander.IsExpanded = true;
         _resolve.IsEnabled = false;
-        RuntimeLocalization.Set(_status, TextBlock.TextProperty, "DialogueAudio_Loading");
+        SetClassicMediaStatus(_classicVoiceStatus, "DialogueAudio_Loading");
+        _status.Visibility = Visibility.Collapsed;
         using var request = CancellationTokenSource.CreateLinkedTokenSource(_lifetime.Token);
         Action cancel = request.Cancel;
         _cancelPictureRequest = cancel;
+        DialoguePictureLine? line = null;
         try
         {
-            var line = await TrackMetadataAsync(() => load(request.Token));
+            line = await TrackMetadataAsync(() => load(request.Token));
             if (_disposed || generation != _generation || request.IsCancellationRequested) return;
-            // The adapter supplies a filename for a playable voice, or its reason when there is no voice.
-            if (line.Voice.IsEmpty)
-            {
-                RuntimeLocalization.SetRaw(_status, TextBlock.TextProperty, line.VoiceName);
-            }
-            else
-            {
-                RuntimeLocalization.SetRaw(_identityText, TextBlock.TextProperty, line.VoiceName);
-                _identityText.Visibility = Visibility.Visible;
-                RuntimeLocalization.SetRaw(_status, TextBlock.TextProperty, string.Empty);
-                _status.Visibility = Visibility.Collapsed;
-            }
+            SetClassicMediaStatus(_classicVoiceStatus, UnavailableReason(line.Recording.State));
+            SetClassicMediaStatus(_classicPictureStatus, UnavailableReason(line.Visual.State));
+            SetClassicMediaDetails(_status, line.Recording.State, "DialogueMedia_VoiceDetail");
+            SetClassicMediaDetails(_speechStatus, line.Visual.State, "DialogueMedia_PictureDetail");
             var transport = new Core.Actors.Dialogue.ActorSpeechTransportState();
             _speechTransport = transport;
             var lastPosition = TimeSpan.Zero;
@@ -162,13 +156,14 @@ public sealed partial class DialogueAudioControl : UserControl, IDisposable, IAs
             {
                 // Set assigns the source before presenting its rest bitmap. Retire that partial picture.
                 _picturePresenter.Set(null);
-                RuntimeLocalization.Set(_speechStatus, TextBlock.TextProperty, "DialogueSpeech_Failed",
-                    pictureError.Message);
-                _speechStatus.Visibility = Visibility.Visible;
+                var pictureFailure = line.Visual.State with { Availability = DialogueMediaAvailability.Unreadable, Detail = pictureError.Message };
+                SetClassicMediaStatus(_classicPictureStatus, pictureFailure.ReasonKey);
+                SetClassicMediaDetails(_speechStatus, pictureFailure, "DialogueMedia_PictureDetail");
                 ShowSourceDetails();
             }
-            if (line.Voice.IsEmpty) return;
-            await _nativeSession.ReplaceAsync(token => AudioPreviewInput.CreateAsync(line.Voice, line.VoiceName,
+            if (line.Voice.IsEmpty || line.VoiceName is not { } voiceName) return;
+            var voice = line.Voice;
+            await _nativeSession.ReplaceAsync(token => AudioPreviewInput.CreateAsync(voice, voiceName,
                 false, new Slfx77.Multitool.Core.Media.MediaInputOwner(), token), autoPlay: false,
                 cancellationToken: request.Token);
         }
@@ -177,6 +172,12 @@ public sealed partial class DialogueAudioControl : UserControl, IDisposable, IAs
         {
             if (!_disposed && generation == _generation)
             {
+                _audioFailureGeneration = generation;
+                SetClassicMediaStatus(_classicVoiceStatus, "DialogueMedia_Voice_Unreadable");
+                if (line is null)
+                {
+                    SetClassicMediaStatus(_classicPictureStatus, "DialogueMedia_Picture_Unreadable");
+                }
                 RuntimeLocalization.SetRaw(_status, TextBlock.TextProperty, error.Message);
                 _status.Visibility = Visibility.Visible;
                 ShowSourceDetails();
@@ -186,6 +187,25 @@ public sealed partial class DialogueAudioControl : UserControl, IDisposable, IAs
         {
             if (ReferenceEquals(_cancelPictureRequest, cancel)) _cancelPictureRequest = null;
         }
+    }
+
+    private static string? UnavailableReason(DialogueMediaState state) =>
+        state.Availability == DialogueMediaAvailability.Available ? null : state.ReasonKey;
+
+    private static void SetClassicMediaStatus(TextBlock text, string? key)
+    {
+        if (key is not null) RuntimeLocalization.SetText(text, key);
+        text.Visibility = ShownWhen(key is not null);
+    }
+
+    private static void SetClassicMediaDetails(TextBlock text, DialogueMediaState state, string label)
+    {
+        var shown = state.File is not null || state.Detail is not null || state.DetailKey is not null;
+        if (shown)
+        {
+            RuntimeLocalization.Bind(text, TextBlock.TextProperty, strings => strings.Format(label, state.Describe(strings)));
+        }
+        text.Visibility = ShownWhen(shown);
     }
 
     /// <summary>
@@ -653,7 +673,14 @@ public sealed partial class DialogueAudioControl : UserControl, IDisposable, IAs
     {
         if (_disposed) return;
         _audioFailureGeneration = _generation;
-        ReleaseSpeechPicture();
+        if (_voiceSource == Core.Ui.DialogueVoiceSource.ClassicLine)
+        {
+            SetClassicMediaStatus(_classicVoiceStatus, "DialogueMedia_Voice_Unreadable");
+        }
+        else
+        {
+            ReleaseSpeechPicture();
+        }
         RuntimeLocalization.SetRaw(_status, TextBlock.TextProperty, message);
         _status.Visibility = Visibility.Visible;
         ShowSourceDetails();

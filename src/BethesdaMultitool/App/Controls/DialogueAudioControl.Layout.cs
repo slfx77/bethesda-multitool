@@ -30,6 +30,9 @@ public sealed partial class DialogueAudioControl
         MaxHeight = StackedMaxHeight,
         HorizontalScrollBarVisibility = ScrollBarVisibility.Disabled
     };
+    private readonly TextBlock _classicVoiceStatus = new() { TextWrapping = TextWrapping.Wrap, Visibility = Visibility.Collapsed };
+    private readonly TextBlock _classicPictureStatus = new() { TextWrapping = TextWrapping.Wrap, Visibility = Visibility.Collapsed };
+    private Core.Ui.DialogueVoiceSource _voiceSource;
 
     /// <summary>Arranges the existing controls without changing their owners, clocks or source selection.</summary>
     /// <returns>The bounded, keyboard-scrollable playback and details surface.</returns>
@@ -51,8 +54,12 @@ public sealed partial class DialogueAudioControl
             (_, _) => HoldWaveformPlace());
         HoldWaveformPlace();
         var body = new StackPanel { Spacing = 8 };
+        AutomationProperties.SetAutomationId(_classicVoiceStatus, "DialogueAudio.ClassicVoiceStatus");
+        AutomationProperties.SetAutomationId(_classicPictureStatus, "DialogueAudio.ClassicPictureStatus");
         body.Children.Add(_picturePresenter.View);
         body.Children.Add(_speechHost);
+        body.Children.Add(_classicVoiceStatus);
+        body.Children.Add(_classicPictureStatus);
         body.Children.Add(_preview);
         body.Children.Add(_speakers);
 
@@ -101,6 +108,9 @@ public sealed partial class DialogueAudioControl
     /// <param name="source">How the selected line's voice is found.</param>
     private void SetLineLayout(Core.Ui.DialogueVoiceSource source)
     {
+        _voiceSource = source;
+        _classicVoiceStatus.Visibility = Visibility.Collapsed;
+        _classicPictureStatus.Visibility = Visibility.Collapsed;
         var fields = Core.Ui.DialogueAudioFields.For(source);
         if (fields.AnchoredTop)
         {

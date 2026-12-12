@@ -101,15 +101,29 @@ public sealed class DialogueAudioHeightSourceContractTests
         var control = SourceContract.ReadAppSource("DialogueAudioControl.cs");
         var line = SourceContract.Extract(control, "internal async Task ShowPictureLineAsync(",
             "internal async Task ShowResponseAsync(");
+        SourceContract.AssertOrderIgnoringWhitespace(line,
+            "SetClassicMediaStatus(_classicVoiceStatus, UnavailableReason(line.Recording.State));",
+            "SetClassicMediaStatus(_classicPictureStatus, UnavailableReason(line.Visual.State));",
+            "SetClassicMediaDetails(_status, line.Recording.State,", "SetClassicMediaDetails(_speechStatus, line.Visual.State,");
         var portrait = SourceContract.Extract(line, "_picturePresenter.Set(line.Picture, ReadPicturePosition);",
-            "if (line.Voice.IsEmpty) return;");
+            "if (line.Voice.IsEmpty || line.VoiceName is not { } voiceName) return;");
         SourceContract.AssertOrderIgnoringWhitespace(portrait, "catch (Exception pictureError)", "_picturePresenter.Set(null);",
-            "RuntimeLocalization.Set(_speechStatus,", "_speechStatus.Visibility = Visibility.Visible;", "ShowSourceDetails();");
+            "SetClassicMediaStatus(_classicPictureStatus, pictureFailure.ReasonKey);",
+            "SetClassicMediaDetails(_speechStatus, pictureFailure,", "ShowSourceDetails();");
         Assert.DoesNotContain("return;", portrait, StringComparison.Ordinal);
         var audio = SourceContract.Extract(line, "await _nativeSession.ReplaceAsync(", "finally");
-        SourceContract.AssertOrderIgnoringWhitespace(audio, "catch (Exception error)", "RuntimeLocalization.SetRaw(_status,",
+        SourceContract.AssertOrderIgnoringWhitespace(audio, "catch (Exception error)",
+            "SetClassicMediaStatus(_classicVoiceStatus,", "RuntimeLocalization.SetRaw(_status,",
             "_status.Visibility = Visibility.Visible;", "ShowSourceDetails();");
         Assert.DoesNotContain("_picturePresenter.Set(", audio, StringComparison.Ordinal);
+        var playerFailure = SourceContract.Extract(control, "private void Player_Failed(", "public void Dispose()");
+        SourceContract.AssertOrderIgnoringWhitespace(playerFailure,
+            "if (_voiceSource == Core.Ui.DialogueVoiceSource.ClassicLine)",
+            "SetClassicMediaStatus(_classicVoiceStatus,", "else", "ReleaseSpeechPicture();");
+
+        var layout = SourceContract.ReadAppSource("DialogueAudioControl.Layout.cs");
+        SourceContract.AssertOrderIgnoringWhitespace(layout, "body.Children.Add(_classicVoiceStatus);",
+            "body.Children.Add(_classicPictureStatus);", "body.Children.Add(_preview);", "body.Children.Add(_sourceDetails);");
     }
 
     /// <summary>

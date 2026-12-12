@@ -103,7 +103,13 @@ internal static class RedguardVoiceSource
         ArgumentNullException.ThrowIfNull(tag);
         cancellationToken.ThrowIfCancellationRequested();
 
-        var database = DatabaseName(fileSystem);
+        return ReadDatabase(fileSystem, DatabaseName(fileSystem), tag, cancellationToken);
+    }
+
+    internal static RedguardVoiceLine ReadDatabase(IGameFileSystem fileSystem, string database, string tag,
+        CancellationToken cancellationToken)
+    {
+        cancellationToken.ThrowIfCancellationRequested();
         if (LoosePath(fileSystem, database) is not { } path)
         {
             return new RedguardVoiceLine(tag, database, RedguardVoiceRefusal.NoDatabase, null, 0);
