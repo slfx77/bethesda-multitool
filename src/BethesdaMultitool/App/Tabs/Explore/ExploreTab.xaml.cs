@@ -709,8 +709,9 @@ public sealed partial class ExploreTab : UserControl, IAsyncDisposable
             await _sourceGate.WaitAsync(cancellation.Token);
             entered = true;
             SetBusy(true);
+            bool applied;
             if (_hasRecords && string.Equals(path, currentPrimary, StringComparison.OrdinalIgnoreCase))
-                await DataBrowser.ApplyExploreLoadOrderAsync(result, cancellation.Token);
+                applied = await DataBrowser.ApplyExploreLoadOrderAsync(result, cancellation.Token);
             else
             {
                 DataBrowser.StageExploreLoadOrder(result);
@@ -729,11 +730,15 @@ public sealed partial class ExploreTab : UserControl, IAsyncDisposable
                 _plan = mounted is not null ? sourcePlan.SelectMountedCandidate(mounted)
                     : sourcePlan with { AnalysisPath = path, AnalysisType = sourceType, Resolution = resolution };
                 UpdateRecordSourceSummary();
+                applied = _hasRecords && result.Action == LoadOrderDialogAction.Apply && DataBrowser.HasAppliedLoadOrder;
             }
             cancellation.Token.ThrowIfCancellationRequested();
             if (sourcePlan.AssetKind == ExploreAssetSourceKind.MemoryDump || DataBrowser.SourceType == AnalysisFileType.Minidump)
                 await RefreshDumpAssetsAsync(path, cancellation.Token);
-            WorkspaceStatus.IsOpen = false;
+            if (applied)
+                ShowLocalizedStatus("LoadOrder_Loaded", InfoBarSeverity.Success);
+            else
+                WorkspaceStatus.IsOpen = false;
         }
         catch (OperationCanceledException) when (cancellation.IsCancellationRequested)
         {

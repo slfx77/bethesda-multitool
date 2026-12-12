@@ -68,7 +68,7 @@ public sealed class RecordNavigationAuthorityWiringSourceContractTests
         var changed = SourceContract.Extract(loadOrder, "private async Task OnLoadOrderChanged()", "\n    }\n");
         SourceContract.AssertOrder(changed, "_navAuthority.RenewSource();", "await _tasks.CancelAllAndDrainAsync();");
         var apply = SourceContract.Extract(loadOrder,
-            "internal async Task ApplyExploreLoadOrderAsync(",
+            "internal async Task<bool> ApplyExploreLoadOrderAsync(",
             "private async Task ShowPreAnalyzeLoadOrderDialogAsync(");
         SourceContract.AssertOrder(apply,
             "_navAuthority.RenewSource();", "_session.LoadOrder.Dispose();",

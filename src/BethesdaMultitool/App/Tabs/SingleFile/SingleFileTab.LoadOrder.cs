@@ -64,8 +64,12 @@ public sealed partial class SingleFileTab
         await ApplyExploreLoadOrderAsync(dialogResult);
     }
 
+    /// <summary>Whether the current source has applied supplementary files or subtitles.</summary>
+    internal bool HasAppliedLoadOrder => _session.LoadOrder.HasData;
+
     /// <summary>Applies supplementary choices to the current primary without moving the selected pane.</summary>
-    internal async Task ApplyExploreLoadOrderAsync(LoadOrderDialogResult dialogResult, CancellationToken cancellationToken = default)
+    /// <returns>Whether the requested supplementary data was applied.</returns>
+    internal async Task<bool> ApplyExploreLoadOrderAsync(LoadOrderDialogResult dialogResult, CancellationToken cancellationToken = default)
     {
         var workflowStatus = CaptureStatus();
         cancellationToken.ThrowIfCancellationRequested();
@@ -73,7 +77,7 @@ public sealed partial class SingleFileTab
         switch (dialogResult.Action)
         {
             case LoadOrderDialogAction.Cancel:
-                return;
+                return false;
             case LoadOrderDialogAction.ClearAll:
                 _navAuthority.RenewSource();
                 _pendingLoadOrderEntries = null;
@@ -83,7 +87,7 @@ public sealed partial class SingleFileTab
                 // The pane's last message may say the load order was loaded; removing it makes that false.
                 workflowStatus?.SetStatus("");
                 await OnLoadOrderChanged();
-                return;
+                return false;
         }
 
         var csvPath = dialogResult.SubtitleCsvPath?.Trim();
@@ -99,7 +103,7 @@ public sealed partial class SingleFileTab
             // As for Clear All above: an emptied selection leaves no loaded load order to report.
             workflowStatus?.SetStatus("");
             await OnLoadOrderChanged();
-            return;
+            return false;
         }
 
         try
@@ -109,7 +113,7 @@ public sealed partial class SingleFileTab
             // cancelled apply changes nothing, so history, a populate in flight and a reveal's rows stay valid.
             _navAuthority.Supersede();
             SetPipelinePhase(AnalysisPipelinePhase.Parsing);
-            workflowStatus?.SetStatus(Strings.Get("LoadOrder_Loading"));
+            workflowStatus?.SetStatusResource("LoadOrder_Loading");
             AnalysisProgressBar.IsIndeterminate = true;
 
             DialogueAudioPanel.ResetResponse();
@@ -134,7 +138,8 @@ public sealed partial class SingleFileTab
             AnalysisProgressBar.IsIndeterminate = false;
 
             await OnLoadOrderChanged();
-            workflowStatus?.SetStatus(Strings.Get("LoadOrder_Loaded"));
+            workflowStatus?.SetStatusResource("LoadOrder_Loaded");
+            return HasAppliedLoadOrder;
         }
         catch (OperationCanceledException) when (cancellationToken.IsCancellationRequested)
         {
@@ -146,6 +151,7 @@ public sealed partial class SingleFileTab
                 Strings.Get("LoadOrder_FailedTitle"),
                 Strings.GetFormat("LoadOrder_FailedMessage", ex.GetType().Name, ex.Message),
                 true);
+            return false;
         }
         finally
         {
