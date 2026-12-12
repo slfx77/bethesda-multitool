@@ -3,6 +3,7 @@ using BethesdaMultitool.Core.Formats.Nif.Conversion;
 using BethesdaMultitool.Core.Formats.Nif.Parser;
 using BethesdaMultitool.Core.Formats.Nif.Rendering;
 using BethesdaMultitool.Core.Formats.Nif.Rendering.Export;
+using BethesdaMultitool.Core.Formats.Nif.Rendering.Viewer;
 using BethesdaMultitool.Core.Vfs;
 using BethesdaMultitool.Tests.Helpers;
 using Xunit;
@@ -73,6 +74,30 @@ public sealed class NifSkyrimXboxStaticHalfRetailTests
         AssertHalfStream(reference.UVs, decoded.UVs);
         Assert.Null(decoded.Tangents);
         Assert.Null(decoded.Bitangents);
+    }
+
+    /// <summary>The original Ward effect faces the camera in the viewer on both editions.</summary>
+    [Theory]
+    [InlineData(PcData)]
+    [InlineData(XboxData)]
+    public void WardBillboardFacesCameraInPreviewAndKeepsAuthoredExport(string folder)
+    {
+        BucketBTestGuard.SkipUnlessEnabled();
+        const string path = "meshes/magic/wardfxhand01.nif";
+        var bytes = ReadMember(folder, path);
+        using var browser = NifBrowserService.CreateFromDirectory(RealAssetPaths.SampleDirectory(folder)!);
+        var preview = Assert.IsType<BethesdaViewerScene>(browser.BuildViewerSceneWithDiagnostics(bytes, path).Scene);
+        var export = Assert.IsType<BethesdaViewerScene>(browser.BuildExportSceneWithDiagnostics(bytes, path).Scene);
+
+        Assert.Equal(3, preview.MeshParts.Count);
+        Assert.All(preview.MeshParts, part =>
+        {
+            Assert.True(part.Submesh.IsBillboard);
+            Assert.Equal(NifBillboardMode.RigidFaceCamera, part.Submesh.BillboardMode);
+        });
+        Assert.Equal(preview.MeshParts.Select(part => part.Submesh.ShapeName),
+            export.MeshParts.Select(part => part.Submesh.ShapeName));
+        Assert.All(export.MeshParts, part => Assert.False(part.Submesh.IsBillboard));
     }
 
     private static byte[] ReadMember(string folder, string member)
