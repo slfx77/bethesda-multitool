@@ -243,7 +243,7 @@ Columns: **Records**: record views, formatting and scripts; **Dialogue**: conver
 - **PC (install CDs):** PC CDs 2002-4-26, 2003-9-10, 2004-8-11.
   - Records (◐): Disc master read in place; records seen
   - Dialogue (◐): Disc master read in place; dialogue seen
-  - Audio (◐): Sound and Music listed from cabinets; unplayed
+  - Audio (◐): Every sound reaches the player (tests); unheard
   - Video (◐): Loose Bink movies decode (tests); silent
   - Mesh (✓): Installer models previewed and tiled (seen)
   - World (◐): Disc read in place: land and preview (tests)
@@ -252,7 +252,7 @@ Columns: **Records**: record views, formatting and scripts; **Dialogue**: conver
 - **PC (Tribunal and Bloodmoon CDs):** Tribunal CDs 2002-10-30, 2003-9-12; Bloodmoon CD 2003-5-1.
   - Records (◐): Expansion masters read in place (tests)
   - Dialogue (◐): Expansion topics and lines read in place (tests)
-  - Audio (◐): Sound folder listed from cabinets; unplayed
+  - Audio (◐): Every sound reaches the player (tests); unheard
   - Video (◐): Bloodmoon's 10 cabinet movies decode (tests); silent
   - Mesh (◐): Installer models textured (seen); idles faint
   - World (◐): Bloodmoon's Solstheim land read in place (tests)
@@ -302,7 +302,7 @@ Columns: **Records**: record views, formatting and scripts; **Dialogue**: conver
 - **PC (install discs):** PC DVD 2006-5-4; Game of the Year Edition 2007-8-21; Shivering Isles 2007-3-5; Knights of the Nine 2006-9-26.
   - Records (◐): 2006 DVD master read in place; records seen
   - Dialogue (◐): 2006 DVD master read in place; dialogue seen
-  - Audio (◐): Music should play (code); voices, effects cannot
+  - Audio (◐): Disc sounds reach the player (tests); unheard
   - Video (◐): 18 cabinet Bink movies decode (tests); silent
   - Mesh (◐): Model previewed from the DVD cabinets (tests)
   - World (◐): 2006 DVD land read in place (tests)
