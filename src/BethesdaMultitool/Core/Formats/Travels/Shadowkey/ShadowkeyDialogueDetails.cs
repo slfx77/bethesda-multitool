@@ -7,36 +7,37 @@ using DetailRow = BethesdaMultitool.Core.EsmView.Dialogue.DialogueRecordDetailBu
 
 namespace BethesdaMultitool.Core.Formats.Travels.Shadowkey;
 
-internal sealed class ShadowkeyDialogueTopic(
-    IStringCatalog strings, string path, ShadowkeyMenuMember? member, ShadowkeyMenuVariant? page,
-    ShadowkeyMenuEntry? choice = null) : ClassicDialogueTopic
+internal sealed class ShadowkeyDialogueTopic : ClassicDialogueTopic
 {
-    internal IStringCatalog Strings => strings;
-    internal ShadowkeyMenuVariant? Page => page;
+    internal IStringCatalog Strings { get; init; } = null!;
+    internal string Path { get; init; } = string.Empty;
+    internal ShadowkeyMenuMember? Member { get; init; }
+    internal ShadowkeyMenuVariant? Page { get; init; }
+    internal ShadowkeyMenuEntry? Choice { get; init; }
     internal override bool PlayerSpeaks => false;
-    internal override string? PickerDetail() => ConditionSummary(page?.Heads);
+    internal override string? PickerDetail() => ConditionSummary(Page?.Heads);
 
     internal override List<DetailRow> StepDetails()
     {
-        List<DetailRow> rows = [new(strings.GetString("Dialogue_Shadowkey_Script"), path)];
-        if (member is not null)
+        List<DetailRow> rows = [new(Strings.GetString("Dialogue_Shadowkey_Script"), Path)];
+        if (Member is not null)
         {
-            rows.Add(new DetailRow(strings.GetString("Dialogue_Shadowkey_Member"),
-                strings.Format("Dialogue_Shadowkey_Page", member.Name, member.Line.ToString(strings.Culture))));
+            rows.Add(new DetailRow(Strings.GetString("Dialogue_Shadowkey_Member"),
+                Strings.Format("Dialogue_Shadowkey_Page", Member.Name, Member.Line.ToString(Strings.Culture))));
         }
 
-        AddConditions(rows, page?.Heads);
-        if (page is not null && member is not null)
+        AddConditions(rows, Page?.Heads);
+        if (Page is not null && Member is not null)
         {
-            foreach (var statement in member.Outside)
+            foreach (var statement in Member.Outside)
             {
                 AddEntryDetails(rows, statement);
             }
         }
 
-        if (choice is not null)
+        if (Choice is not null)
         {
-            AddEntryDetails(rows, choice);
+            AddEntryDetails(rows, Choice);
         }
 
         return rows;
@@ -45,26 +46,26 @@ internal sealed class ShadowkeyDialogueTopic(
     internal override List<DetailRow> ChoiceDetails(ClassicDialogueLine? source) => StepDetails();
 
     internal override string? ChoiceWords(TopicDialogueNode linked, InfoDialogueNode source, IStringCatalog catalog) =>
-        FlowNote(strings, choice) ?? ConditionSummary(choice?.Within ?? page?.Heads);
+        FlowNote(Strings, Choice) ?? ConditionSummary(Choice?.Within ?? Page?.Heads);
 
     internal void AddEntryDetails(List<DetailRow> rows, ShadowkeyMenuEntry entry)
     {
-        rows.Add(new DetailRow(strings.Format("Dialogue_Shadowkey_Statement", entry.Line.ToString(strings.Culture)),
+        rows.Add(new DetailRow(Strings.Format("Dialogue_Shadowkey_Statement", entry.Line.ToString(Strings.Culture)),
             entry.Source) { Code = CodeRole.Block });
         if (entry.Text?.Id is int id)
         {
-            rows.Add(new DetailRow(strings.GetString("Dialogue_Shadowkey_TextId"), id.ToString(strings.Culture)));
+            rows.Add(new DetailRow(Strings.GetString("Dialogue_Shadowkey_TextId"), id.ToString(Strings.Culture)));
         }
 
         if (entry.Target is { Written.Length: > 0 } target)
         {
-            rows.Add(new DetailRow(strings.GetString("Dialogue_Shadowkey_Callback"), target.Written));
+            rows.Add(new DetailRow(Strings.GetString("Dialogue_Shadowkey_Callback"), target.Written));
         }
 
         AddConditions(rows, entry.Within);
-        if (FlowNote(strings, entry) is { } flow)
+        if (FlowNote(Strings, entry) is { } flow)
         {
-            rows.Add(new DetailRow(strings.GetString("Dialogue_Shadowkey_Flow"), flow));
+            rows.Add(new DetailRow(Strings.GetString("Dialogue_Shadowkey_Flow"), flow));
         }
     }
 
@@ -88,7 +89,7 @@ internal sealed class ShadowkeyDialogueTopic(
 
         foreach (var head in heads)
         {
-            rows.Add(new DetailRow(strings.Format("Dialogue_Shadowkey_Condition", head.Line.ToString(strings.Culture)),
+            rows.Add(new DetailRow(Strings.Format("Dialogue_Shadowkey_Condition", head.Line.ToString(Strings.Culture)),
                 ShadowkeyMenuRecords.HeaderPart(head)) { Code = CodeRole.Phrase });
         }
     }

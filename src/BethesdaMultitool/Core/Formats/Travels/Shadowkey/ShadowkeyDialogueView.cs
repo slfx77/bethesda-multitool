@@ -3,15 +3,33 @@ using BethesdaMultitool.Core.Formats.Esm.Export.Support;
 using BethesdaMultitool.Core.Formats.Esm.Models.Dialogue;
 using BethesdaMultitool.Core.Formats.Esm.Models.Records.Misc;
 using BethesdaMultitool.Core.Formats.Esm.Models.Records.Quest;
+using System.Diagnostics.CodeAnalysis;
+using System.Runtime.CompilerServices;
 using Slfx77.Multitool.Core.Localization;
 
 namespace BethesdaMultitool.Core.Formats.Travels.Shadowkey;
 
-/// <summary>A menu record retains the source reading used to produce its existing Records fields.</summary>
-internal sealed record ShadowkeyMenuRecord(ShadowkeyMenuScript menu, string path) : GenericEsmRecord
+/// <summary>The source reading a menu record's Records fields were made from, and the script's path.</summary>
+internal sealed record ShadowkeyMenuSource(ShadowkeyMenuScript Menu, string Path);
+
+/// <summary>
+///     Keeps each menu record's source reading beside the record, not in a record subtype: the record model is a closed
+///     union, which refuses a derived record and would hand it the model's trimming marker. The table is weak, so a
+///     reading lives exactly as long as its record.
+/// </summary>
+internal static class ShadowkeyMenuSources
 {
-    internal ShadowkeyMenuScript Menu { get; } = menu;
-    internal string Path { get; } = path;
+    private static readonly ConditionalWeakTable<GenericEsmRecord, ShadowkeyMenuSource> Sources = new();
+
+    internal static void Attach(GenericEsmRecord record, ShadowkeyMenuScript menu, string path)
+    {
+        Sources.AddOrUpdate(record, new ShadowkeyMenuSource(menu, path));
+    }
+
+    internal static bool TryGet(GenericEsmRecord record, [NotNullWhen(true)] out ShadowkeyMenuSource? source)
+    {
+        return Sources.TryGetValue(record, out source);
+    }
 }
 
 /// <summary>Browses the menu statements and the callbacks that resolve to a kept script member.</summary>
@@ -40,28 +58,31 @@ internal sealed class ShadowkeyDialogueView(IStringCatalog strings) : IClassicDi
         CancellationToken token)
     {
         var view = new ShadowkeyDialogueView(strings);
-        foreach (var record in records.OfType<ShadowkeyMenuRecord>())
+        foreach (var record in records)
         {
             token.ThrowIfCancellationRequested();
-            view.AddMenu(record, token);
+            if (ShadowkeyMenuSources.TryGet(record, out var source))
+            {
+                view.AddMenu(record, source, token);
+            }
         }
 
         return view;
     }
 
-    private void AddMenu(ShadowkeyMenuRecord record, CancellationToken token)
+    private void AddMenu(GenericEsmRecord record, ShadowkeyMenuSource source, CancellationToken token)
     {
-        var menu = record.Menu;
+        var menu = source.Menu;
         if (!menu.Members.Any(static member => member.Variants.Count > 0))
         {
             return;
         }
 
         var id = _ids.Next();
-        var group = new QuestDialogueNode { QuestFormId = id, QuestName = record.Path };
+        var group = new QuestDialogueNode { QuestFormId = id, QuestName = source.Path };
         Tree.QuestTrees.Add(id, group);
         Names.EditorIds[id] = record.EditorId ?? menu.Key;
-        Names.DisplayNames[id] = record.Path;
+        Names.DisplayNames[id] = source.Path;
 
         var members = new Dictionary<(string Name, int Line), ShadowkeyMenuMember>();
         var pages = new Dictionary<(string Name, int Line), TopicDialogueNode[]>();
@@ -80,8 +101,12 @@ internal sealed class ShadowkeyDialogueView(IStringCatalog strings) : IClassicDi
                 var title = topics.Length == 1 ? member.Name :
                     strings.Format("Dialogue_Shadowkey_Page", member.Name, variant.Line.ToString(strings.Culture));
                 topics[index] = CreateTopic(id, title, member.Name,
-                    new ShadowkeyDialogueTopic(strings, record.Path, member, variant)
+                    new ShadowkeyDialogueTopic
                     {
+                        Strings = strings,
+                        Path = source.Path,
+                        Member = member,
+                        Page = variant,
                         Order = group.Topics.Count + 1
                     });
                 group.Topics.Add(topics[index]);
@@ -106,8 +131,12 @@ internal sealed class ShadowkeyDialogueView(IStringCatalog strings) : IClassicDi
                     var destination = target?.Kind == ShadowkeyMenuTargetKind.Member
                         ? members.GetValueOrDefault(key) : null;
                     var reply = CreateTopic(id, ItemText(entry), target?.Written,
-                        new ShadowkeyDialogueTopic(strings, record.Path, destination, null, entry)
+                        new ShadowkeyDialogueTopic
                         {
+                            Strings = strings,
+                            Path = source.Path,
+                            Member = destination,
+                            Choice = entry,
                             EmptyStepKey = EndKey(target, destination)
                         });
                     _replies.Add(reply);

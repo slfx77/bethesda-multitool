@@ -295,14 +295,16 @@ internal static class ShadowkeyMenuRecords
                 fields[NotesField] = notes;
             }
 
-            records.Add(new ShadowkeyMenuRecord(menu, script.RelativePath)
+            var record = new GenericEsmRecord
             {
                 FormId = FormIdOf(script.Key),
                 RecordType = ShadowkeyRecordSource.MenuRecordType,
                 EditorId = EditorIdOf(script.Key),
                 FullName = FullNameOf(menu, context.English) ?? script.RelativePath,
                 Fields = fields
-            });
+            };
+            ShadowkeyMenuSources.Attach(record, menu, script.RelativePath);
+            records.Add(record);
         }
 
         return records;
