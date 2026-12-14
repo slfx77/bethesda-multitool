@@ -117,7 +117,7 @@ Columns: **Records**: record views, formatting and scripts; **Dialogue**: conver
   - Video (◐): FLC movies play in Assets; seen, not yet accepted
   - Mesh (n/a): No 3D models; sprites get thumbnails
   - World (✓): Textured 2D and 3D, cities, sky, light
-  - NPC construction (◐): Creature sprites in Assets; no actor list
+  - NPC construction (◐): Creature sprites in Assets (tests); no actor list
   - Saves (◐): Arena's four played Steam slots read: level, map, engine state (tests)
 - **PC (floppy v1.04):** Floppy v1.04, 1994-3-9.
   - Records (◐): Installer read as an install: records (tests)
@@ -190,7 +190,7 @@ Columns: **Records**: record views, formatting and scripts; **Dialogue**: conver
   - Video (◐): Two CD-root Smacker movies seen in Explore
   - Mesh (✓): Textured previews; thumbnails in view all drawn
   - World (✓): 48 lit, hazed levels, sky and water
-  - NPC construction (◐): BSI art in Assets; no actor list
+  - NPC construction (◐): BSI art in Assets (tests); no actor list
   - Saves (◐): Saves read in CLI and Explore: player, level, variables (tests)
 - Note: The CD release is untested (the Mesh cell is Yes since November 24, from checks in the app on the Steam release); it ships the same model and texture archives as the Steam release, an unpatched level archive and no loose deathmatch levels.
 
@@ -509,7 +509,7 @@ Columns: **Records**: record views, formatting and scripts; **Dialogue**: conver
   - Video (◐): MVE movies play in Assets; seen, not yet accepted
   - Mesh (n/a): 2D games; FRM sprites get thumbnails
   - World (✓): 2D by design: game art, objects
-  - NPC construction (◐): Critter list and sprite portraits
+  - NPC construction (◐): Every critter listed; portraits draw (tests)
   - Saves (◐): SAVE.DAT read in CLI and Explore: player, map, date (tests)
 - **PC (original CDs):** Original CDs 1997-9-30 and 1998-10-22.
   - Records (◐): Prototypes, scripts and message files as records (code); stats missing
@@ -518,7 +518,7 @@ Columns: **Records**: record views, formatting and scripts; **Dialogue**: conver
   - Video (◐): MVE movies identical to Steam's; tested
   - Mesh (n/a): 2D games
   - World (✓): 2D maps from each CD's own art
-  - NPC construction (◐): Critter list; one portrait verified per CD
+  - NPC construction (◐): Every critter listed; all portraits draw (tests)
   - Saves (✗): As Steam: discs hold no save to read
 - Note: Since November 16 the original CDs are detected as installs by the executables they store uninstalled; on November 16 each was opened in the app, its records listed and its first map drawn. Their World cells are Yes since November 23: maps of both CDs were opened and draw in 2D from the game's own art.
 
