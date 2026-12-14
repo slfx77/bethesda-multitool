@@ -101,7 +101,8 @@ function Read-ConversionEvents {
         if ($available -notcontains 'SchemaVersion' -or $available -notcontains 'Kind') {
             throw "Conversion event line $lineNumber has no schema envelope: $Path"
         }
-        if ([int]$event.SchemaVersion -ne 1) {
+        # Schema 2 dropped RecordsConsidered and RecordsFailed, which no stage ever set.
+        if ([int]$event.SchemaVersion -notin 1, 2) {
             throw "Conversion event line $lineNumber uses unsupported schema version " +
                 "'$($event.SchemaVersion)': $Path"
         }
@@ -110,11 +111,11 @@ function Read-ConversionEvents {
             'PhaseStart' { @('Phase', 'TotalItems') }
             'Event' { @('Timestamp', 'Severity', 'Phase', 'FormType', 'FormId', 'Code', 'Message') }
             'PhaseEnd' {
-                @('Phase', 'RecordsConsidered', 'RecordsEmitted', 'RecordsSkipped', 'RecordsFailed')
+                @('Phase', 'RecordsEmitted', 'RecordsSkipped')
             }
             'Complete' {
                 @(
-                    'RecordsConsidered', 'RecordsEmitted', 'RecordsSkipped', 'RecordsFailed',
+                    'RecordsEmitted', 'RecordsSkipped',
                     'OverridesEmitted', 'NewRecordsEmitted', 'CellsMerged', 'Warnings', 'Errors',
                     'OutputBytes', 'ElapsedMilliseconds', 'EmittedByType', 'SkippedByType',
                     'DropReasonCounts'
@@ -949,7 +950,6 @@ $results = foreach ($row in $manifest) {
     $completeEvents = @($events | Where-Object Kind -eq 'Complete')
     $eventLogOk =
         $completeEvents.Count -eq 1 -and
-        [int]$completeEvents[0].RecordsFailed -eq 0 -and
         [int]$completeEvents[0].Errors -eq 0 -and
         (Test-SuppressionTelemetry $events)
 

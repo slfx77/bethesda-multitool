@@ -32,10 +32,8 @@ public sealed class JsonlConversionProgressSinkTests
                 });
                 sink.OnComplete(new ConversionPipelineStats
                 {
-                    RecordsConsidered = 4,
                     RecordsEmitted = 3,
                     RecordsSkipped = 1,
-                    RecordsFailed = 0,
                     OutputBytes = 123
                 });
             }
@@ -45,7 +43,7 @@ public sealed class JsonlConversionProgressSinkTests
 
             using var eventJson = JsonDocument.Parse(lines[0]);
             var evt = eventJson.RootElement;
-            Assert.Equal(1, evt.GetProperty("SchemaVersion").GetInt32());
+            Assert.Equal(2, evt.GetProperty("SchemaVersion").GetInt32());
             Assert.Equal("Event", evt.GetProperty("Kind").GetString());
             Assert.Equal("SCPT", evt.GetProperty("FormType").GetString());
             Assert.Equal("0x0012ABCD", evt.GetProperty("FormId").GetString());
@@ -60,7 +58,11 @@ public sealed class JsonlConversionProgressSinkTests
             using var completeJson = JsonDocument.Parse(lines[1]);
             var complete = completeJson.RootElement;
             Assert.Equal("Complete", complete.GetProperty("Kind").GetString());
-            Assert.Equal(0, complete.GetProperty("RecordsFailed").GetInt32());
+            Assert.Equal(2, complete.GetProperty("SchemaVersion").GetInt32());
+            Assert.Equal((3, 1), (complete.GetProperty("RecordsEmitted").GetInt32(),
+                complete.GetProperty("RecordsSkipped").GetInt32()));
+            Assert.False(complete.TryGetProperty("RecordsConsidered", out _));
+            Assert.False(complete.TryGetProperty("RecordsFailed", out _));
             Assert.Equal(123, complete.GetProperty("OutputBytes").GetInt64());
         }
         finally

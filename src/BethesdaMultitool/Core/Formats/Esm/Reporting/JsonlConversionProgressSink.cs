@@ -7,6 +7,10 @@ namespace BethesdaMultitool.Core.Formats.Esm.Reporting;
 ///     Writes the conversion event stream as one stable JSON object per line. This is the
 ///     machine-readable authority for corpus gates; console text remains human-facing and
 ///     may wrap, localize numeric separators, or change wording.
+///     <para>
+///         Schema 2 (December 14, 2026) dropped RecordsConsidered and RecordsFailed from the PhaseEnd and
+///         Complete objects: no stage of the pipeline ever set either, so both always read 0.
+///     </para>
 /// </summary>
 public sealed class JsonlConversionProgressSink : IConversionProgressSink, IDisposable
 {
@@ -141,16 +145,14 @@ public sealed class JsonlConversionProgressSink : IConversionProgressSink, IDisp
 
     private static void WriteEnvelope(Utf8JsonWriter json, string kind)
     {
-        json.WriteNumber("SchemaVersion", 1);
+        json.WriteNumber("SchemaVersion", 2);
         json.WriteString("Kind", kind);
     }
 
     private static void WriteRecordCounts(Utf8JsonWriter json, ConversionPipelineStats stats)
     {
-        json.WriteNumber("RecordsConsidered", stats.RecordsConsidered);
         json.WriteNumber("RecordsEmitted", stats.RecordsEmitted);
         json.WriteNumber("RecordsSkipped", stats.RecordsSkipped);
-        json.WriteNumber("RecordsFailed", stats.RecordsFailed);
     }
 
     private static void WriteNullableString(Utf8JsonWriter json, string propertyName, string? value)

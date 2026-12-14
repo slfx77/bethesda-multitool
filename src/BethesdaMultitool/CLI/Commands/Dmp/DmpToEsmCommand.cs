@@ -432,8 +432,7 @@ public static class DmpToEsmCommand
             var s = result.Stats;
             AnsiConsole.MarkupLine("[green]✓ Conversion succeeded.[/]");
             AnsiConsole.MarkupLine(
-                $"  Records: considered={s.RecordsConsidered:N0}, emitted={s.RecordsEmitted:N0}, " +
-                $"skipped={s.RecordsSkipped:N0}, failed={s.RecordsFailed:N0}");
+                $"  Records: emitted={s.RecordsEmitted:N0}, skipped={s.RecordsSkipped:N0}");
             AnsiConsole.MarkupLine($"  Overrides={s.OverridesEmitted:N0}, new={s.NewRecordsEmitted:N0}, " +
                                    $"cells={s.CellsMerged:N0}");
             var xespDistinctByStatus = Enum.GetValues<PlannerXespParentStatus>()

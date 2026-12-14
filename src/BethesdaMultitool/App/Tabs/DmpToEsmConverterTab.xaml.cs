@@ -706,7 +706,7 @@ public sealed partial class DmpToEsmConverterTab : UserControl, IDisposable
         }
         var summary =
             $"{outcome} " +
-            $"\nRecords considered: {s.RecordsConsidered:N0}; emitted: {s.RecordsEmitted:N0}; skipped: {s.RecordsSkipped:N0}; failed: {s.RecordsFailed:N0}." +
+            $"\nRecords emitted: {s.RecordsEmitted:N0}; skipped: {s.RecordsSkipped:N0}." +
             $"\nElapsed: {s.Elapsed.TotalSeconds:F2}s. Output bytes: {s.OutputBytes:N0}.";
 
         if (!string.IsNullOrEmpty(_lastResult.ValidationReport))

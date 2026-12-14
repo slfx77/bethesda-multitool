@@ -816,7 +816,8 @@ function Read-ConversionEventLog {
             if (-not (Test-JsonObjectProperties $event @('SchemaVersion', 'Kind'))) {
                 throw "line $lineNumber is not a conversion-event object"
             }
-            if ([int]$event.SchemaVersion -ne 1) {
+            # Schema 2 dropped RecordsConsidered and RecordsFailed, which no stage ever set.
+            if ([int]$event.SchemaVersion -notin 1, 2) {
                 throw "line $lineNumber uses unsupported schema version '$($event.SchemaVersion)'"
             }
 
@@ -824,11 +825,11 @@ function Read-ConversionEventLog {
                 'PhaseStart' { @('Phase', 'TotalItems') }
                 'Event' { @('Timestamp', 'Severity', 'Phase', 'FormType', 'FormId', 'Code', 'Message') }
                 'PhaseEnd' {
-                    @('Phase', 'RecordsConsidered', 'RecordsEmitted', 'RecordsSkipped', 'RecordsFailed')
+                    @('Phase', 'RecordsEmitted', 'RecordsSkipped')
                 }
                 'Complete' {
                     @(
-                        'RecordsConsidered', 'RecordsEmitted', 'RecordsSkipped', 'RecordsFailed',
+                        'RecordsEmitted', 'RecordsSkipped',
                         'OverridesEmitted', 'NewRecordsEmitted', 'CellsMerged', 'Warnings', 'Errors',
                         'OutputBytes', 'ElapsedMilliseconds', 'EmittedByType', 'SkippedByType',
                         'DropReasonCounts'
@@ -1222,7 +1223,6 @@ foreach ($dump in $dumps) {
     $eventLogPass =
         $eventLogRead.IsValid -and
         $completeEvents.Count -eq 1 -and
-        [int]$completeEvents[0].RecordsFailed -eq 0 -and
         [int]$completeEvents[0].Errors -eq 0
     $failedZero = $eventLogPass
     $suppressionTelemetryPass = Test-SuppressionEvents $conversionEvents

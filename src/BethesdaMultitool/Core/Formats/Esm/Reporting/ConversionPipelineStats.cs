@@ -36,10 +36,8 @@ public sealed record PlannerXespObservation(
 /// </summary>
 public sealed class ConversionPipelineStats
 {
-    public int RecordsConsidered { get; set; }
     public int RecordsEmitted { get; set; }
     public int RecordsSkipped { get; set; }
-    public int RecordsFailed { get; set; }
     public int OverridesEmitted { get; set; }
     public int NewRecordsEmitted { get; set; }
     public int CellsMerged { get; set; }
