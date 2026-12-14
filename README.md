@@ -146,7 +146,7 @@ Columns: **Records**: record views, formatting and scripts; **Dialogue**: conver
   - Video (◐): VID and FLC movies play in Assets; seen, not yet accepted
   - Mesh (✓): Textured mesh preview; thumbnails seen in app
   - World (◐): Towns, wilderness and dungeons with sky; textured 2D
-  - NPC construction (◐): Billboards in Assets; no actor list
+  - NPC construction (◐): 42 creatures listed; all billboards draw (tests)
   - Saves (◐): Saves open in Explore and the CLI: character, clock, quests
 - **PC (CD 1.0):** CD 1.0, 1996-9-6 (Build #165).
   - Records (◐): 29,230 records; quest page, labeled views; seen
@@ -155,7 +155,7 @@ Columns: **Records**: record views, formatting and scripts; **Dialogue**: conver
   - Video (◐): Same 36 movies as Steam; untried on CD
   - Mesh (✓): Models from PACKED.DAT; animated textures play
   - World (◐): CD's own maps open (tests); unseen
-  - NPC construction (◐): Loose billboards in Assets; no actor list
+  - NPC construction (◐): 42 creatures listed; all billboards draw (tests)
   - Saves (✗): No 1.0 save to read; the save view reads 1.07
 - **PC demos (1996):** Demos 1996-10-21 (Betony) and 1996-11-27 (DAGLITE).
   - Records (◐): 12,713 and 2,285 records; quest page, labeled views; seen
@@ -536,7 +536,7 @@ Columns: **Records**: record views, formatting and scripts; **Dialogue**: conver
   - Video (◐): Bink movies play silent; seen, not yet accepted
   - Mesh (n/a): 2D game; sprites decode
   - World (✓): 128 missions in 2D, by design
-  - NPC construction (◐): Character sprites in Assets; no list
+  - NPC construction (◐): All 918 sprites offered, samples draw (tests)
   - Saves (◐): Saves read in CLI and Explore: mission, roster, date (tests)
 - **PC (install CDs):** CD 2001-3-7 (three installer discs).
   - Records (◐): CD missions and triggers, broader browsing open
@@ -545,7 +545,7 @@ Columns: **Records**: record views, formatting and scripts; **Dialogue**: conver
   - Video (◐): One Disc 2 Bink plays in Assets
   - Mesh (n/a): 2D game
   - World (◐): CD mission01 2D map opens, comparison pending
-  - NPC construction (◐): Sprites via the loose .bos archives
+  - NPC construction (◐): All 918 sprites offered, samples draw (tests)
   - Saves (✗): As Steam: discs hold no save to read
 
 ### Fallout: Brotherhood of Steel
