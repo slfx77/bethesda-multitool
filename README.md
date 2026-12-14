@@ -662,7 +662,7 @@ Columns: **Records**: record views, formatting and scripts; **Dialogue**: conver
 - **Xbox 360 (leaked prototypes):** Xbox 360 prototype 2010-4-17; undated textures-only prototype.
   - Records (n/a): No plugin
   - Dialogue (n/a): No plugin
-  - Audio (◐): Audio Transcriber plays voices; others decode on extraction
+  - Audio (◐): All 19,795 XMA offered, samples decode (tests)
   - Video (n/a): Data-only leaks; no movie files
   - Mesh (n/a): No meshes; DDX texture thumbnails only
   - World (n/a): No master or meshes
