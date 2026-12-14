@@ -50,7 +50,8 @@ NifSkope nif.xml - NIF format schema
 ================================================================================
 
 Source: https://github.com/fo76utils/nifskope (build/nif.xml)
-License: BSD-3-Clause (NifSkope's LICENSE.md, quoted in full below)
+License: BSD-3-Clause (the license and NOTICE parts of NifSkope's LICENSE.md, quoted below; its CREDITS,
+which list libraries NifSkope's own program uses, are not quoted)
 
 Core/Formats/Nif/nif.xml, embedded as BethesdaMultitool.nif.xml, is a reformatted and edited
 copy of build/nif.xml in the fo76utils fork of NifSkope: compared with that fork's commit
@@ -83,6 +84,12 @@ DATA, OR PROFITS; OR BUSINESS INTERRUPTION) HOWEVER CAUSED AND ON ANY
 THEORY OF LIABILITY, WHETHER IN CONTRACT, STRICT LIABILITY, OR TORT
 (INCLUDING NEGLIGENCE OR OTHERWISE) ARISING IN ANY WAY OUT OF THE USE OF
 THIS SOFTWARE, EVEN IF ADVISED OF THE POSSIBILITY OF SUCH DAMAGE.
+
+NOTICE
+
+Parts of NifSkope (i.e. included libraries) might be subject to
+other licenses. This license only applies to original NifSkope
+sources.
 
 ================================================================================
 Xenia - Xbox 360 texture tiling code
