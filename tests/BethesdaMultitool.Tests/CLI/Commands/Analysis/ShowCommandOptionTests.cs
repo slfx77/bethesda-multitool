@@ -96,6 +96,95 @@ public sealed class ShowCommandOptionTests
         Assert.Equal(FromPanel(full.StandardOutput), FromPanel(noTruncate.StandardOutput));
     }
 
+    /// <summary>
+    ///     <c>show</c> takes several ids, typed or from an <c>@file</c> with one per line, so a list of panels
+    ///     costs one analysis instead of one per id.
+    /// </summary>
+    [Fact]
+    public void Show_ParsesSeveralIdsTypedOrFromAResponseFile()
+    {
+        var show = ShowCommand.Create();
+        var root = new RootCommand("test");
+        root.Subcommands.Add(show);
+        string[] expected = ["0x00104E6C", "000000C8", "BooneSCRIPT"];
+
+        var typed = root.Parse(["show", "x.esm", .. expected, "--full"]);
+        Assert.Empty(typed.Errors);
+        Assert.Equal(expected, typed.GetValue(IdArgument(show)));
+        Assert.True(typed.GetValue(FullOption(show)));
+
+        using var directory = CliExeRunner.CreateTempDirectory();
+        var list = Path.Combine(directory.Path, "ids.txt");
+        File.WriteAllText(list, string.Join("\r\n", expected) + "\r\n");
+        var fromFile = root.Parse(["show", "x.esm", "@" + list, "--full"]);
+        Assert.Empty(fromFile.Errors);
+        Assert.Equal(expected, fromFile.GetValue(IdArgument(show)));
+    }
+
+    /// <summary>
+    ///     Through the SHIPPED exe: one call with several ids prints, after each id's own header, exactly the
+    ///     panel a call with that id alone prints. A missing id fails only itself (the ids after it still
+    ///     print) and the exit code is the highest status. <c>--offset</c> names one placement, so it refuses a
+    ///     second id before anything is read.
+    /// </summary>
+    [Fact]
+    public async Task Show_SeveralIds_ThroughShippedExe_PrintEachPanelAsItsOwnCallDoes()
+    {
+        const string first = "FirstSmokeMessage";
+        const string second = "SecondSmokeMessage";
+        const string missing = "NoSuchSmokeRecord";
+        using var directory = CliExeRunner.CreateTempDirectory();
+        var plugin = CliExeRunner.WriteFalloutNvEsm(directory, new EsmTestFileBuilder()
+            .AddTopLevelGrup("MESG",
+                EsmTestFileBuilder.BuildRecord("MESG", SmokeMessageFormId + 1, 0,
+                    ("EDID", NullTerminated(first)), ("DESC", NullTerminated("First body.")),
+                    ("FULL", NullTerminated("First Title"))),
+                EsmTestFileBuilder.BuildRecord("MESG", SmokeMessageFormId + 2, 0,
+                    ("EDID", NullTerminated(second)), ("DESC", NullTerminated("Second body.")),
+                    ("FULL", NullTerminated("Second Title")))));
+        var cancellationToken = TestContext.Current.CancellationToken;
+        var secondHex = $"0x{SmokeMessageFormId + 2:X8}";
+
+        var alone = await CliExeRunner.RunAsync(["--plain", "show", plugin, secondHex, "--full"], cancellationToken,
+            workingDirectory: directory.Path);
+        var together = await CliExeRunner.RunAsync(["--plain", "show", plugin, first, missing, secondHex, "--full"],
+            cancellationToken, workingDirectory: directory.Path);
+        var withOffset = await CliExeRunner.RunAsync(["--plain", "show", plugin, first, second, "--offset", "0x10"],
+            cancellationToken, workingDirectory: directory.Path);
+
+        Assert.True(alone.ExitCode == 0, alone.Describe());
+        Assert.True(together.ExitCode == 1, together.Describe());
+        var sections = SplitAtHeaders(together.StandardOutput);
+        Assert.Equal(3, sections.Count);
+        Assert.EndsWith(first, sections[0][..sections[0].IndexOf('\n')].TrimEnd('\r'), StringComparison.Ordinal);
+        Assert.Contains("First Title", sections[0], StringComparison.Ordinal);
+        Assert.Contains($"No record found matching \"{missing}\"", sections[1], StringComparison.Ordinal);
+        Assert.Equal(FromPanel(alone.StandardOutput), FromPanel(sections[2]));
+
+        Assert.True(withOffset.ExitCode == 2, withOffset.Describe());
+        Assert.Contains("--offset and --load-order take a single id.", withOffset.StandardOutput,
+            StringComparison.Ordinal);
+    }
+
+    /// <summary>The stdout cut at each line that starts with <c>Show: </c>, each part from its header on.</summary>
+    private static List<string> SplitAtHeaders(string stdout)
+    {
+        var starts = new List<int>();
+        for (var at = stdout.IndexOf("Show: ", StringComparison.Ordinal); at >= 0;
+             at = stdout.IndexOf("Show: ", at + 1, StringComparison.Ordinal))
+        {
+            if (at == 0 || stdout[at - 1] == '\n') { starts.Add(at); }
+        }
+
+        return starts.Select((start, i) => stdout[start..(i + 1 < starts.Count ? starts[i + 1] : stdout.Length)])
+            .ToList();
+    }
+
+    private static Argument<string[]> IdArgument(Command show)
+    {
+        return Assert.IsType<Argument<string[]>>(Assert.Single(show.Arguments, argument => argument.Name == "id"));
+    }
+
     private static Option<bool> FullOption(Command show)
     {
         return Assert.IsType<Option<bool>>(Assert.Single(show.Options, option => option.Name == "--full"));

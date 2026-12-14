@@ -72,7 +72,13 @@ public static class ShowCommand
         var command = new Command("show", CliText.Get("Cli_ShowCommand_Create_command_Help"));
 
         var fileArg = new Argument<string>("file") { Description = CliText.Get("Cli_ShowCommand_Create_fileArg_Help") };
-        var idArg = new Argument<string>("id") { Description = CliText.Get("Cli_ShowCommand_Create_idArg_Help") };
+        // One or more ids: the plugin is analyzed once and each id prints the panel it prints alone. An @file
+        // argument (System.CommandLine's response file) supplies many ids, one per line.
+        var idArg = new Argument<string[]>("id")
+        {
+            Description = CliText.Get("Cli_ShowCommand_Create_idArg_Help"),
+            Arity = ArgumentArity.OneOrMore
+        };
         var fullOption = new Option<bool>(ShowHelpers.FullTextOptionName, "--no-truncate")
         {
             Description = CliText.Get("Cli_ShowCommand_Create_fullOption_Help")
@@ -94,7 +100,7 @@ public static class ShowCommand
         command.SetAction(async (parseResult, cancellationToken) =>
         {
             var filePath = parseResult.GetValue(fileArg)!;
-            var id = parseResult.GetValue(idArg)!;
+            var ids = parseResult.GetValue(idArg)!;
             var fullText = parseResult.GetValue(fullOption);
             long? offset = null;
             if (parseResult.GetValue(offsetOption) is { } offsetText)
@@ -107,13 +113,20 @@ public static class ShowCommand
                 offset = parsedOffset;
             }
 
-            if (parseResult.GetValue(loadOrderOption) is { Length: > 0 } loadOrder)
+            var loadOrder = parseResult.GetValue(loadOrderOption);
+            if (ids.Length > 1 && (offset.HasValue || loadOrder is { Length: > 0 }))
             {
-                return await RunLoadOrderShowAsync(filePath, id, fullText, loadOrder,
+                AnsiConsole.WriteLine("--offset and --load-order take a single id.");
+                return 2;
+            }
+
+            if (loadOrder is { Length: > 0 })
+            {
+                return await RunLoadOrderShowAsync(filePath, ids[0], fullText, loadOrder,
                     parseResult.GetValue(allowMissingOption), offset, cancellationToken);
             }
 
-            return await RunShowAsync(filePath, id, fullText, offset, cancellationToken);
+            return await RunShowAsync(filePath, ids, fullText, offset, cancellationToken);
         });
 
         return command;
@@ -153,7 +166,7 @@ public static class ShowCommand
                     return 2;
                 }
                 context.Console.WriteLine("Physical placement inspection: all identifiers below are file-local to the winning plugin; offsets are not load-order IDs.");
-                return await RunShowAsync(identity.Winner.FilePath, $"0x{identity.Winner.FileLocalFormId:X8}",
+                return await RunShowAsync(identity.Winner.FilePath, [$"0x{identity.Winner.FileLocalFormId:X8}"],
                     fullText, offset, cancellationToken);
             }
             if (identity.DeletedByWinner || identity.TypeConflict || identity.HasAmbiguousWinningRecords)
@@ -178,7 +191,7 @@ public static class ShowCommand
         }
     }
 
-    private static async Task<int> RunShowAsync(string filePath, string id, bool fullText,
+    private static async Task<int> RunShowAsync(string filePath, string[] ids, bool fullText,
         long? offset, CancellationToken cancellationToken)
     {
         var console = AnsiConsole.Console;
@@ -191,13 +204,41 @@ public static class ShowCommand
 
             var context = new ShowRenderContext(
                 console, fullText, fileType == AnalysisFileType.Minidump);
-            console.MarkupLine(BuildHeaderMarkup(filePath, fileType, id));
+            // The first header precedes the analysis, as a single-id show has always printed it.
+            console.MarkupLine(BuildHeaderMarkup(filePath, fileType, ids[0]));
 
             using var result = await CliProgressRunner.RunWithProgressAsync(
                 "Analyzing...",
                 (progress, ct) => UnifiedAnalyzer.AnalyzeAsync(analysisPath, progress, ct),
                 cancellationToken);
 
+            // Each id prints what it prints alone, after its own header; the exit code is the highest status.
+            List<RecordFlattener.FlatRecord>? flat = null;
+            var status = 0;
+            for (var index = 0; index < ids.Length; index++)
+            {
+                cancellationToken.ThrowIfCancellationRequested();
+                if (index > 0) { console.MarkupLine(BuildHeaderMarkup(filePath, fileType, ids[index])); }
+                status = Math.Max(status, ShowOne(result, ids[index], offset, context, ref flat, cancellationToken));
+            }
+
+            return status;
+        }
+        catch (OperationCanceledException) { return 130; }
+        catch (Exception ex)
+        {
+            console.MarkupLine(BuildErrorMarkup(ex.Message));
+            return 1;
+        }
+    }
+
+    /// <summary>One id's panel from an analysis already made. An exception fails this id only.</summary>
+    private static int ShowOne(UnifiedAnalysisResult result, string id, long? offset, ShowRenderContext context,
+        ref List<RecordFlattener.FlatRecord>? flat, CancellationToken cancellationToken)
+    {
+        var console = context.Console;
+        try
+        {
             if (RenderPlacementLookup(result, id, offset, context, cancellationToken) is int placementStatus)
             {
                 return placementStatus;
@@ -229,7 +270,7 @@ public static class ShowCommand
                 console.MarkupLine($"[yellow]No record found matching \"{Markup.Escape(id)}\"[/]");
 
                 // Suggest close matches
-                var flat = RecordFlattener.Flatten(records);
+                flat ??= RecordFlattener.Flatten(records);
                 var suggestions = flat
                     .Where(r => (r.EditorId?.Contains(id, StringComparison.OrdinalIgnoreCase) ?? false) ||
                                 (r.DisplayName?.Contains(id, StringComparison.OrdinalIgnoreCase) ?? false))
@@ -251,7 +292,7 @@ public static class ShowCommand
 
             return 0;
         }
-        catch (OperationCanceledException) { return 130; }
+        catch (OperationCanceledException) { throw; }
         catch (Exception ex)
         {
             console.MarkupLine(BuildErrorMarkup(ex.Message));

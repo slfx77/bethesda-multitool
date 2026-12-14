@@ -3197,7 +3197,7 @@ Creature type: {3}</value></data>
   <data name="Cli_SearchCommand_CreateHexCommand_countOnlyOpt_Help" xml:space="preserve"><value>Show only match counts, no hex context</value></data>
   <data name="Cli_ShowCommand_Create_command_Help" xml:space="preserve"><value>Inspect a specific record from any supported file</value></data>
   <data name="Cli_ShowCommand_Create_fileArg_Help" xml:space="preserve"><value>Plugin, dump, game program, install folder or disc image</value></data>
-  <data name="Cli_ShowCommand_Create_idArg_Help" xml:space="preserve"><value>FormID (hex, e.g., 0x000F0629) or EditorID (text)</value></data>
+  <data name="Cli_ShowCommand_Create_idArg_Help" xml:space="preserve"><value>FormID (hex, e.g., 0x000F0629) or EditorID (text). Give several, or @file with one per line, to print them all from one analysis</value></data>
   <data name="Cli_ShowCommand_Create_fullOption_Help" xml:space="preserve"><value>Print long text completely (script source and decompiled text, message and book text, multi-line record values such as dialogue and terminal scripts) as verbatim BEGIN/END blocks after the panel: no truncation, no wrapping, TABs and CRLF kept</value></data>
   <data name="Cli_ShowCommand_Create_offsetOption_Help" xml:space="preserve"><value>Select a physical REFR/ACHR/ACRE occurrence by file offset (decimal or 0x hex); with a load order, offset is in the winning plugin</value></data>
   <data name="Cli_StatsCommand_Create_command_Help" xml:space="preserve"><value>Show record type statistics for any supported file</value></data>
