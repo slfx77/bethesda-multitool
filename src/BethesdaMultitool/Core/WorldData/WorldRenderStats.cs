@@ -138,6 +138,14 @@ internal sealed class WorldRenderStats
     internal int ReferenceCandidates { get; set; } // sum of PlacedObjects across visited cells
     internal int ReferenceCulled { get; set; } // dropped by per-REFR cylinder test
 
+    // ReferenceCulled by the test that made each rejection: the visibility key, the non-frustum reach
+    // (square footprint, grass hard end, small-prop distance LOD), and the frustum. Frustum rejections
+    // inside a shadow caster ring are counted apart, as they still cast.
+    internal int ReferenceCulledHidden { get; set; }
+    internal int ReferenceCulledReach { get; set; }
+    internal int ReferenceCulledFrustum { get; set; }
+    internal int ReferenceShadowOnlyCasters { get; set; }
+
     // Whether this frame REUSED the cached cull survivor set instead of re-testing every candidate.
     // The single most motion-sensitive state in the renderer, and previously unreported: the hit rate
     // could only be inferred from ReferenceCullMilliseconds == 0, which is fragile. A rotating camera
@@ -382,6 +390,13 @@ internal sealed class WorldRenderStats
     internal int ReferenceTallGrassDirectInstances { get; set; }
     internal int ReferenceTallGrassShadowDraws { get; set; }
     internal int ReferenceTallGrassShadowInstances { get; set; }
+
+    // Triangles the reference replay submitted to each sun-shadow cascade this frame (index count / 3
+    // times the cascade's instance prefix); zero for a cascade that was not refit or refreshed.
+    internal long ReferenceShadowTrianglesC0 { get; set; }
+    internal long ReferenceShadowTrianglesC1 { get; set; }
+    internal long ReferenceShadowTrianglesC2 { get; set; }
+    internal long ReferenceShadowTrianglesC3 { get; set; }
     internal float ReferenceTallGrassWaveMultiplierMinimum { get; set; }
     internal float ReferenceTallGrassWaveMultiplierMaximum { get; set; }
     internal int ReferenceTallGrassWaveMultiplierDistinctCount { get; set; }
@@ -537,6 +552,26 @@ internal sealed class WorldRenderStats
     /// </summary>
     internal double ReferenceUnattributedMilliseconds { get; set; }
 
+    /// <summary>Adds triangles submitted to one sun-shadow cascade (0 to 3).</summary>
+    internal void AddReferenceShadowTriangles(int cascade, long triangles)
+    {
+        switch (cascade)
+        {
+            case 0:
+                ReferenceShadowTrianglesC0 += triangles;
+                break;
+            case 1:
+                ReferenceShadowTrianglesC1 += triangles;
+                break;
+            case 2:
+                ReferenceShadowTrianglesC2 += triangles;
+                break;
+            case 3:
+                ReferenceShadowTrianglesC3 += triangles;
+                break;
+        }
+    }
+
     internal void Reset()
     {
         VisibleCandidates = 0;
@@ -590,6 +625,10 @@ internal sealed class WorldRenderStats
         ReferenceCellsVisited = 0;
         ReferenceCandidates = 0;
         ReferenceCulled = 0;
+        ReferenceCulledHidden = 0;
+        ReferenceCulledReach = 0;
+        ReferenceCulledFrustum = 0;
+        ReferenceShadowOnlyCasters = 0;
         ReferenceCullCacheHit = false;
         ReferenceCullCacheVeto = 0;
         ReferenceBatchesReused = false;
@@ -754,6 +793,10 @@ internal sealed class WorldRenderStats
         ReferenceTallGrassDirectInstances = 0;
         ReferenceTallGrassShadowDraws = 0;
         ReferenceTallGrassShadowInstances = 0;
+        ReferenceShadowTrianglesC0 = 0;
+        ReferenceShadowTrianglesC1 = 0;
+        ReferenceShadowTrianglesC2 = 0;
+        ReferenceShadowTrianglesC3 = 0;
         ReferenceTallGrassWaveMultiplierMinimum = 0f;
         ReferenceTallGrassWaveMultiplierMaximum = 0f;
         ReferenceTallGrassWaveMultiplierDistinctCount = 0;
@@ -894,6 +937,10 @@ internal sealed class WorldRenderStats
             ReferenceCellsVisited = ReferenceCellsVisited,
             ReferenceCandidates = ReferenceCandidates,
             ReferenceCulled = ReferenceCulled,
+            ReferenceCulledHidden = ReferenceCulledHidden,
+            ReferenceCulledReach = ReferenceCulledReach,
+            ReferenceCulledFrustum = ReferenceCulledFrustum,
+            ReferenceShadowOnlyCasters = ReferenceShadowOnlyCasters,
             ReferenceCullCacheHit = ReferenceCullCacheHit,
             ReferenceCullCacheVeto = ReferenceCullCacheVeto,
             ReferenceBatchesReused = ReferenceBatchesReused,
@@ -1058,6 +1105,10 @@ internal sealed class WorldRenderStats
             ReferenceTallGrassDirectInstances = ReferenceTallGrassDirectInstances,
             ReferenceTallGrassShadowDraws = ReferenceTallGrassShadowDraws,
             ReferenceTallGrassShadowInstances = ReferenceTallGrassShadowInstances,
+            ReferenceShadowTrianglesC0 = ReferenceShadowTrianglesC0,
+            ReferenceShadowTrianglesC1 = ReferenceShadowTrianglesC1,
+            ReferenceShadowTrianglesC2 = ReferenceShadowTrianglesC2,
+            ReferenceShadowTrianglesC3 = ReferenceShadowTrianglesC3,
             ReferenceTallGrassWaveMultiplierMinimum = ReferenceTallGrassWaveMultiplierMinimum,
             ReferenceTallGrassWaveMultiplierMaximum = ReferenceTallGrassWaveMultiplierMaximum,
             ReferenceTallGrassWaveMultiplierDistinctCount = ReferenceTallGrassWaveMultiplierDistinctCount,

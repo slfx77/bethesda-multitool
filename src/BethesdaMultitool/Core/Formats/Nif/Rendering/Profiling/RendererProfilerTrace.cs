@@ -244,6 +244,14 @@ internal static class RendererProfilerTrace
         Add("refCellsVisited", stats.ReferenceCellsVisited);
         Add("refCandidates", stats.ReferenceCandidates);
         Add("refCulled", stats.ReferenceCulled);
+        Add("refCulledHidden", stats.ReferenceCulledHidden);
+        Add("refCulledReach", stats.ReferenceCulledReach);
+        Add("refCulledFrustum", stats.ReferenceCulledFrustum);
+        Add("refShadowOnlyCasters", stats.ReferenceShadowOnlyCasters);
+        Add("refShadowTrianglesC0", stats.ReferenceShadowTrianglesC0);
+        Add("refShadowTrianglesC1", stats.ReferenceShadowTrianglesC1);
+        Add("refShadowTrianglesC2", stats.ReferenceShadowTrianglesC2);
+        Add("refShadowTrianglesC3", stats.ReferenceShadowTrianglesC3);
         Add("refCullCacheHit", stats.ReferenceCullCacheHit);
         Add("refCullCacheVeto", stats.ReferenceCullCacheVeto);
         Add("refBatchesReused", stats.ReferenceBatchesReused);

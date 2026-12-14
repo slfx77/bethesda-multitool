@@ -112,6 +112,14 @@ internal sealed class FrameProfileAccumulator
     private double _refCull;
     private int _refCullCacheHits;
     private double _refCulled;
+    private double _refCulledFrustum;
+    private double _refCulledHidden;
+    private double _refCulledReach;
+    private double _refShadowOnlyCasters;
+    private double _refShadowTrianglesC0;
+    private double _refShadowTrianglesC1;
+    private double _refShadowTrianglesC2;
+    private double _refShadowTrianglesC3;
     private double _refCullFlips;
     private bool _refCullRefreshPending;
     private double _refDecodeRequests;
@@ -376,6 +384,14 @@ internal sealed class FrameProfileAccumulator
             _refCellsVisited += references.ReferenceCellsVisited;
             _refCandidates += references.ReferenceCandidates;
             _refCulled += references.ReferenceCulled;
+            _refCulledHidden += references.ReferenceCulledHidden;
+            _refCulledReach += references.ReferenceCulledReach;
+            _refCulledFrustum += references.ReferenceCulledFrustum;
+            _refShadowOnlyCasters += references.ReferenceShadowOnlyCasters;
+            _refShadowTrianglesC0 += references.ReferenceShadowTrianglesC0;
+            _refShadowTrianglesC1 += references.ReferenceShadowTrianglesC1;
+            _refShadowTrianglesC2 += references.ReferenceShadowTrianglesC2;
+            _refShadowTrianglesC3 += references.ReferenceShadowTrianglesC3;
             _refCullRefreshPending |= references.ReferenceCullRefreshPending;
             _refMeshMissing += references.ReferenceMeshMissing;
             _refMeshMaterializationPending = Math.Max(
@@ -706,6 +722,16 @@ internal sealed class FrameProfileAccumulator
             ["refsCbDrawTimingScope"] = "legacy-partial; use refsOpaqueSubmitAvgMs/refsBlendedSubmitAvgMs",
             ["refsTexturePendingAvg"] = Avg(_refTexturePending),
             ["refsShadowMeshMissingAvg"] = Avg(_refShadowMeshMissing),
+            ["refsCandidatesAvg"] = Avg(_refCandidates),
+            ["refsCulledAvg"] = Avg(_refCulled),
+            ["refsCulledHiddenAvg"] = Avg(_refCulledHidden),
+            ["refsCulledReachAvg"] = Avg(_refCulledReach),
+            ["refsCulledFrustumAvg"] = Avg(_refCulledFrustum),
+            ["refsShadowOnlyCastersAvg"] = Avg(_refShadowOnlyCasters),
+            ["refsShadowTrianglesC0Avg"] = Avg(_refShadowTrianglesC0),
+            ["refsShadowTrianglesC1Avg"] = Avg(_refShadowTrianglesC1),
+            ["refsShadowTrianglesC2Avg"] = Avg(_refShadowTrianglesC2),
+            ["refsShadowTrianglesC3Avg"] = Avg(_refShadowTrianglesC3),
             ["refsDrawnAvg"] = Avg(_refDrawn),
             ["refsSubmeshAvg"] = Avg(_refSubmeshDraws),
             ["refsBatchesAvg"] = Avg(_refBatches),
@@ -948,6 +974,14 @@ internal sealed class FrameProfileAccumulator
         _refCellsVisited = 0;
         _refCandidates = 0;
         _refCulled = 0;
+        _refCulledHidden = 0;
+        _refCulledReach = 0;
+        _refCulledFrustum = 0;
+        _refShadowOnlyCasters = 0;
+        _refShadowTrianglesC0 = 0;
+        _refShadowTrianglesC1 = 0;
+        _refShadowTrianglesC2 = 0;
+        _refShadowTrianglesC3 = 0;
         _refCullRefreshPending = false;
         _refMeshMissing = 0;
         _refMeshMaterializationPending = 0;

@@ -15,11 +15,10 @@ public sealed class SunShadowTelemetrySourceContractTests
         var source = SourceContract.ReadSource(
             "src", "BethesdaMultitool", "Core", "Formats", "Nif", "Rendering", "D3D12",
             "ReferenceRenderer12.cs");
-        // Window ends at the water-reflection mirror replay that now follows the shadow replay
-        // (RenderMirrorColor legitimately ends in `return true;` — it is not a shadow path).
+        // Window ends at the caster census that follows the shadow replay (HasShadowCasters legitimately
+        // returns true on its first caster: it answers a question, it submits nothing).
         var method = SourceContract.Extract(
-            source, "public bool RenderShadowDepth(in SunShadowMath.LightFrustum frustum",
-            "public bool RenderMirrorColor(");
+            source, "public bool RenderShadowDepth(", "public bool HasShadowCasters(");
 
         SourceContract.AssertOrder(method,
             "LastShadowSubmittedDrawCount = 0;",
@@ -55,14 +54,16 @@ public sealed class SunShadowTelemetrySourceContractTests
         Assert.True(SourceContract.CountOccurrences(frame, "ResetShadowPassTelemetry();") >= 2,
             "Both the live-frame gate and RecordSunShadowPass must clear stale telemetry.");
 
+        // A near cascade replays twice (static cache, moving casters), so each replay adds its counts.
         Assert.Contains(
-            "_lastShadowReferenceDrawsByCascade[i] = _references.LastShadowSubmittedDrawCount;",
-            method, StringComparison.Ordinal);
+            "_lastShadowReferenceDrawsByCascade[i] += _references!.LastShadowSubmittedDrawCount;",
+            frame, StringComparison.Ordinal);
         Assert.Contains(
-            "_lastShadowReferenceInstancesByCascade[i] = _references.LastShadowSubmittedInstanceCount;",
-            method, StringComparison.Ordinal);
+            "_lastShadowReferenceInstancesByCascade[i] += _references.LastShadowSubmittedInstanceCount;",
+            frame, StringComparison.Ordinal);
+        Assert.Contains("AddShadowReplayTelemetry(i);", method, StringComparison.Ordinal);
         Assert.Contains(
-            "var referenceReplayCompleted = _references.LastShadowReplayCompleted;",
+            "referenceReplayCompleted = _references.LastShadowReplayCompleted;",
             method, StringComparison.Ordinal);
         Assert.Contains("_lastShadowTerrainCellDrawsByCascade[i] = terrainCellDraws;",
             method, StringComparison.Ordinal);
@@ -73,9 +74,10 @@ public sealed class SunShadowTelemetrySourceContractTests
 
     /// <summary>
     ///     A cascade's PUBLISHED availability must stay a function of what was actually SUBMITTED:
-    ///     <c>drewCascade</c> is the sole carrier, produced by the reference replay's post-filter draw
-    ///     count, widened only by resident terrain cells, and consumed unmodified by all three
-    ///     publication calls. A future edit that publishes a literal, or re-derives availability from
+    ///     <c>drewCascade</c> is the sole carrier, produced from the replays' post-filter draw counts
+    ///     widened only by resident terrain cells (a whole replay's <c>drewStatic</c>, a static cache's
+    ///     recorded fill plus the moving casters drawn over its copy, or a spread refit's finished slices),
+    ///     and consumed unmodified by all three publication calls. A future edit that publishes a literal, or re-derives availability from
     ///     the captured batch list, reintroduces the 2026-08-13 defect where a cleared cascade was
     ///     advertised as populated.
     ///     <para>
@@ -97,18 +99,33 @@ public sealed class SunShadowTelemetrySourceContractTests
             frame, "private void RecordSunShadowPass(", "private void RenderFrameD3D12(");
 
         SourceContract.AssertOrder(method,
-            "var drewCascade = _references.RenderShadowDepth(frustums[i], i);",
+            "var drewCascade = false;",
+            "var drewStatic = _references.RenderShadowDepth(frustums[i], i, ShadowRefitCasterSet(i));",
             "terrainCellDraws = _terrain!.RenderShadowDepth(",
-            "drewCascade |= terrainCellDraws > 0;",
+            "drewStatic |= terrainCellDraws > 0;",
+            "_shadowMap.EndStaticCache(cmd, i, drewStatic,",
+            "drewCascade = drewStatic;",
+            "drewDynamic = _references.RenderShadowDepth(",
+            "drewCascade = _shadowMap.StaticCacheHasDraws(i) || drewDynamic;",
+            "drewCascade = build.Drew;",
             "cascadeHasDraws[i] = drewCascade;",
             "_shadowMap.SetCascadeAvailability(i, drewCascade);",
             "_shadowMap.PublishCascade(i, frustums[i], renderOrigin, drewCascade);",
             "_shadowMap.Publish(frustums, renderOrigin, cascadeHasDraws);");
 
-        // Exactly one producer and one contributor: no later statement may re-point the flag.
-        // ("drewCascade |=" does not contain "drewCascade =", so these count distinct sites.)
-        Assert.Equal(1, SourceContract.CountOccurrences(method, "drewCascade ="));
-        Assert.Equal(1, SourceContract.CountOccurrences(method, "drewCascade |="));
+        // The three producers above and the initial false, nothing else: no literal true, no other variable.
+        Assert.Equal(4, SourceContract.CountOccurrences(method, "drewCascade ="));
+        Assert.Equal(0, SourceContract.CountOccurrences(method, "drewCascade |="));
+        Assert.DoesNotContain("drewCascade = true", method, StringComparison.Ordinal);
+
+        // A spread refit's availability accumulates its slices' submitted draws and terrain cells.
+        var slice = SourceContract.Extract(
+            frame, "private bool RecordShadowRefitSlice(", "private void RecordSunShadowPass(");
+        SourceContract.AssertOrder(slice,
+            "var drew = _references!.RenderShadowDepth(build.Frustum, i, ShadowRefitCasterSet(i), slice);",
+            "drew |= cells > 0;",
+            "if (!build.Advance(drew, completed))",
+            "_shadowMap.CompleteBackIntoStaticCache(cmd, i, build.Drew);");
 
         // Every availability publication passes that flag — never a literal or a second variable.
         Assert.Equal(

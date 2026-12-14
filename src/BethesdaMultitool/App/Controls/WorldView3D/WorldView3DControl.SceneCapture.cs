@@ -1413,6 +1413,15 @@ public sealed partial class WorldView3DControl
         fenceValue = recorder.LastSubmittedFenceValue;
         _gpu12!.PumpDebugMessages();
 
+        // The real pass recorded one more shadow pass on the ordinary schedule. With the animation clock pinned and
+        // a moving caster present it is an animated refresh: each near cascade copies its static cache and redraws
+        // only the moving casters. Its maps must therefore hash equal to the post-prime ones.
+        if (captureShadows && fingerprintShadows)
+        {
+            EmitCaptureShadowSampleTelemetry("post-real", primeAttempts, captureRenderOrigin,
+                _shadowMap!.GetSampleConstants(captureRenderOrigin), ReadCaptureShadowFingerprints());
+        }
+
         // Shadow-map diagnostics: env FALLOUT_VIEWER_SHADOW_DUMP=1 → read each cascade back after
         // the capture and log its occupancy (nonzero texels, depth range, bounding box).
         // Distinguishes "replay wrote nothing" from "sampling misses the content" without a GPU

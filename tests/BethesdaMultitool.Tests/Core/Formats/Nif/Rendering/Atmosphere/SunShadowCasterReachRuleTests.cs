@@ -277,6 +277,6 @@ public sealed class SunShadowCasterReachRuleTests
             renderer, "case CascadeBatchSortPhase.ShadowClassify:", "case CascadeBatchSortPhase.ShadowScatter:");
         SourceContract.AssertOrder(shadowClassify,
             "ShadowCasterReachRule.ShadowOnlyCasterRadius(",
-            "new Vector4(center, radius), fit, casterReaches, cursor.Slack);");
+            "new Vector4(center, radius), fit, lateralBasis, casterReaches, cursor.Slack);");
     }
 }

@@ -35,7 +35,9 @@ public sealed class Fo4SplineShadowDiagnosticSourceContractTests
             "Fo4SplineShadowDiagnosticPolicy.ShouldOmit(_omitFo4SplineShadows, draw.IsFo4BendableSpline)";
         Assert.Contains("private readonly bool _omitFo4SplineShadows =", renderer, StringComparison.Ordinal);
         Assert.Equal(1, SourceContract.CountOccurrences(renderer, "_omitFo4SplineShadows ="));
-        Assert.Equal(2, SourceContract.CountOccurrences(renderer, predicate));
+        // The replay's preflight and draw loops, and the caster census (SubmitsShadowCaster) behind
+        // HasShadowCasters and CountShadowCasterDraws.
+        Assert.Equal(3, SourceContract.CountOccurrences(renderer, predicate));
         Assert.Equal(2, SourceContract.CountOccurrences(replay, predicate));
         SourceContract.AssertOrder(replay, "var hasCascadeInstances = false;", predicate,
             "if (!hasCascadeInstances)", "_ringBuffer.TryAllocate(", predicate, "cmd.SetPipelineState(pso);");
@@ -76,7 +78,7 @@ public sealed class Fo4SplineShadowDiagnosticSourceContractTests
                      { "OmittedSplineDraw", "OmittedSplineInstance", "SubmittedSplineDraw", "SubmittedSplineInstance" })
         {
             Assert.Contains($"Array.Clear(_lastShadow{name}sByCascade);", frame, StringComparison.Ordinal);
-            Assert.Contains($"_lastShadow{name}sByCascade[i] = _references.LastShadow{name}Count;",
+            Assert.Contains($"_lastShadow{name}sByCascade[i] += _references.LastShadow{name}Count;",
                 frame, StringComparison.Ordinal);
             Assert.Contains($"[\"shadow{name}sByCascade\"] = _lastShadow{name}sByCascade.ToArray()",
                 capture, StringComparison.Ordinal);
@@ -97,6 +99,6 @@ public sealed class Fo4SplineShadowDiagnosticSourceContractTests
     private static string Replay(string renderer)
     {
         return SourceContract.Extract(renderer,
-            "public bool RenderShadowDepth(", "public bool RenderMirrorColor(");
+            "public bool RenderShadowDepth(", "public bool HasShadowCasters(");
     }
 }

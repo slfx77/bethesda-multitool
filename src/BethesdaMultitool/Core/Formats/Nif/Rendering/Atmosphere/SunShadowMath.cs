@@ -43,6 +43,11 @@ internal static class SunShadowMath
     ///     rotation-invariant about the light axis and strictly contains the square, so classification
     ///     can never exclude something the box would have covered. It over-includes by ~57% of area,
     ///     which is a trivial price for not depending on a basis convention.
+    ///     <para>
+    ///         Since December 14, 2026 the cascade test itself uses the square, through <see cref="LateralBasis" />,
+    ///         which takes LookAt's own basis. The circle stays in <see cref="CascadeCasterReach" /> (so the box's
+    ///         depth range and every stored depth are unchanged) and in the cascade test near the up-vector switch.
+    ///     </para>
     /// </summary>
     public const float CascadeLateralReachFactor = 1.41422f;
 
@@ -73,6 +78,36 @@ internal static class SunShadowMath
     ///     </para>
     /// </summary>
     public const float CascadeCasterReachRadiiCeiling = 8f;
+
+    /// <summary>
+    ///     |dir.Z| at which <see cref="BuildLightFrustum" /> stops using world Z as the light view's up vector and
+    ///     takes world Y instead (FO4's noon apex is ~86-90 degrees, where a Z up vector degenerates in LookAt).
+    /// </summary>
+    public const float LightUpVectorSwitch = 0.9f;
+
+    /// <summary>
+    ///     Half-width of the band about <see cref="LightUpVectorSwitch" /> in which <see cref="CascadeContains" />
+    ///     keeps the circle. A replayed PUBLISHED frustum can hold a sun direction a few key quanta (0.001 per
+    ///     component) away from the classifier's, so inside this band the two could pick different up vectors and
+    ///     therefore different lateral axes. 0.02 is twenty quanta of |dir.Z|.
+    /// </summary>
+    public const float SquareBasisSwitchBand = 0.02f;
+
+    /// <summary>
+    ///     Extra half-width of the square test, as a fraction of the cascade radius. It covers the texel snap of the
+    ///     frustum's translation (at most half a texel, r / resolution) and an in-plane turn of the published basis
+    ///     against the classifier's: a square turned by theta fits in one of half-width r (cos theta + sin theta).
+    ///     Near the up-vector switch one key quantum turns the basis by about 0.004 radians; 1/64 holds about four
+    ///     times that.
+    /// </summary>
+    public const float SquareFootprintPad = 1f / 64f;
+
+    /// <summary>
+    ///     Extra corner reach of the square test per unit of axial distance: a published light axis tilted by theta
+    ///     against the classifier's moves a caster's lateral position by its axial distance times theta. One key
+    ///     quantum tilts the axis by at most about 0.0017 radians; 1/64 holds about nine quanta.
+    /// </summary>
+    public const float SquareAxisTiltPad = 1f / 64f;
 
     /// <summary>
     ///     Builds the light view-projection for a directional light over the visible scene.
@@ -106,7 +141,7 @@ internal static class SunShadowMath
 
         // Up axis for the light view: world Z (Bethesda up) unless the sun is near the zenith
         // (FO4's noon apex is ~86-90°, where a Z up vector degenerates in LookAt).
-        var up = MathF.Abs(dir.Z) < 0.9f ? new Vector3(0f, 0f, 1f) : new Vector3(0f, 1f, 0f);
+        var up = MathF.Abs(dir.Z) < LightUpVectorSwitch ? new Vector3(0f, 0f, 1f) : new Vector3(0f, 1f, 0f);
 
         // Depth extents. DOWN-sun (the far plane) only has to hold RECEIVERS, so the cascade's own
         // 1.25*radius is right. UP-sun (the near plane) has to hold CASTERS, and a caster is always
@@ -222,21 +257,91 @@ internal static class SunShadowMath
         Vector3 delta, Vector3 sunDirection, float radius, float sphereRadius, float slack,
         float casterReach = 0f)
     {
-        var reach = sphereRadius + slack;
+        return CascadeContains(
+            delta, sunDirection, LateralBasis(sunDirection), radius, sphereRadius, slack, 0f, casterReach);
+    }
+
+    /// <summary>
+    ///     The lateral axes of the ortho box <see cref="BuildLightFrustum" /> builds for this light direction:
+    ///     <see cref="Matrix4x4.CreateLookAt" />'s own x and y axes (its z axis is eye - target, the light
+    ///     direction), with the same up-vector choice. <see cref="CascadeLateralBasis.Square" /> is false inside
+    ///     <see cref="SquareBasisSwitchBand" /> of the switch, where the cascade test keeps the circle.
+    /// </summary>
+    public static CascadeLateralBasis LateralBasis(Vector3 sunDirection)
+    {
+        var dir = Vector3.Normalize(sunDirection);
+        var vertical = MathF.Abs(dir.Z);
+        var up = vertical < LightUpVectorSwitch ? new Vector3(0f, 0f, 1f) : new Vector3(0f, 1f, 0f);
+        var right = Vector3.Normalize(Vector3.Cross(up, dir));
+        var lateralUp = Vector3.Cross(dir, right);
+        var square = MathF.Abs(vertical - LightUpVectorSwitch) > SquareBasisSwitchBand
+                     && float.IsFinite(right.X) && float.IsFinite(right.Y) && float.IsFinite(right.Z);
+        return new CascadeLateralBasis(
+            right, lateralUp, square,
+            MathF.Abs(right.X) + MathF.Abs(right.Y) + MathF.Abs(right.Z),
+            MathF.Abs(lateralUp.X) + MathF.Abs(lateralUp.Y) + MathF.Abs(lateralUp.Z),
+            MathF.Abs(dir.X) + MathF.Abs(dir.Y) + MathF.Abs(dir.Z));
+    }
+
+    /// <summary>
+    ///     The cascade test with the light's lateral basis computed once by the caller (<see cref="LateralBasis" />
+    ///     of the same direction).
+    ///     <para>
+    ///         With a usable basis the lateral test is the footprint the box actually rasterizes, not the
+    ///         circumscribed circle: the square of half-width <c>radius</c>, widened by everything that can move the
+    ///         drawn box against the classification anchor, and the sphere must reach it. A sphere that reaches no
+    ///         point of that widened square cannot draw into the map. Squares share anchor and axes and grow with the
+    ///         radius (and the lag with the snap), so the volumes stay nested and the prefix scheme of the cascade
+    ///         scatter holds.
+    ///     </para>
+    ///     <para>
+    ///         <paramref name="anchorLag" /> is the PER-AXIS lag a replayed published frustum's anchor may have
+    ///         against the classification anchor (the cascade's pose-key quantum: the key rounds each world axis on
+    ///         its own, so the lag is a cube, not a ball). The depth test and the square take the cube's exact
+    ///         extent along the light and along each lateral axis (the axis's L1 norm times the lag), so a caster at
+    ///         the edge of a lagging box is never dropped, at the corners included, where one radius of lag falls
+    ///         short of the cube's diagonal. The circle near the up-vector switch keeps one radius, as before.
+    ///     </para>
+    /// </summary>
+    public static bool CascadeContains(
+        Vector3 delta, Vector3 sunDirection, in CascadeLateralBasis basis, float radius, float sphereRadius,
+        float slack, float anchorLag, float casterReach)
+    {
+        var reach = sphereRadius + (slack + anchorLag);
+        var axialReach = sphereRadius + (slack + anchorLag * basis.LightL1);
         var axial = Vector3.Dot(delta, sunDirection);
         var backReach = radius * CascadeDepthExtentFactor;
         // ASYMMETRIC, and deliberately so — see CascadeCasterReach. Positive axial is UP-SUN, where
         // casters live; negative is down-sun, where only receivers do.
-        if (axial > MathF.Max(casterReach, backReach) + reach || axial < -backReach - reach)
+        if (axial > MathF.Max(casterReach, backReach) + axialReach || axial < -backReach - axialReach)
         {
             return false;
         }
 
         // Perpendicular distance from the light axis, via Pythagoras on the projection.
         var lateralSquared = MathF.Max(delta.LengthSquared() - axial * axial, 0f);
-        var lateralLimit = radius * CascadeLateralReachFactor + reach;
-        return lateralSquared <= lateralLimit * lateralLimit;
+        if (!basis.Square)
+        {
+            var lateralLimit = radius * CascadeLateralReachFactor + reach;
+            return lateralSquared <= lateralLimit * lateralLimit;
+        }
+
+        var halfWidth = radius * (1f + SquareFootprintPad);
+        var outsideRight = MathF.Max(
+            MathF.Abs(Vector3.Dot(delta, basis.Right)) - (halfWidth + anchorLag * basis.RightL1), 0f);
+        var outsideUp = MathF.Max(
+            MathF.Abs(Vector3.Dot(delta, basis.Up)) - (halfWidth + anchorLag * basis.UpL1), 0f);
+        var cornerReach = sphereRadius + slack + MathF.Abs(axial) * SquareAxisTiltPad;
+        return outsideRight * outsideRight + outsideUp * outsideUp <= cornerReach * cornerReach;
     }
+
+    /// <summary>
+    ///     A light's lateral axes as <see cref="LateralBasis" /> returns them, with the L1 norm of each and of the
+    ///     light direction (the extent of a unit cube along it). <see cref="Square" /> false keeps the cascade test
+    ///     on the circle alone.
+    /// </summary>
+    internal readonly record struct CascadeLateralBasis(
+        Vector3 Right, Vector3 Up, bool Square, float RightL1, float UpL1, float LightL1);
 
     /// <summary>
     ///     A reference visibility/population change can invalidate the survivor-derived scene Z span

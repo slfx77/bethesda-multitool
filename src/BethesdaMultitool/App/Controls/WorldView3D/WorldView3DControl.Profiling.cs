@@ -231,6 +231,9 @@ public sealed partial class WorldView3DControl
                 var cascade = timings.Cascade(i);
                 fields[$"gpuShadowC{i}RefMs"] = cascade.ReferencesMilliseconds;
                 fields[$"gpuShadowC{i}TerrainMs"] = cascade.TerrainMilliseconds;
+                // Near cascades only: the static-cache copy and the moving casters drawn over it.
+                fields[$"gpuShadowC{i}CopyMs"] = cascade.CopyMilliseconds;
+                fields[$"gpuShadowC{i}DynamicRefMs"] = cascade.DynamicReferencesMilliseconds;
             }
 
             RendererProfilerTrace.Event("gpu-frame", fields);
@@ -345,6 +348,16 @@ public sealed partial class WorldView3DControl
         fields["deltaSeconds"] = sample.DeltaSeconds;
         fields["shadowMode"] = _lastShadowMode.ToString();
         fields["shadowCascadeMask"] = _lastShadowCascadeMask;
+        // Near cascades whose static cache was refilled, and animated refreshes left untouched because nothing
+        // in the cascade moved and its map already equalled the cache.
+        fields["shadowStaticFillMask"] = _lastShadowStaticFillMask;
+        fields["shadowUnchangedRefreshMask"] = _lastShadowUnchangedRefreshMask;
+        // Refits spread over several frames: the cascades that drew a slice, those whose build finished, and the slice
+        // drawn as [cascade, slice number from 1, slices in its build] ([-1, 0, 0] when none).
+        fields["shadowSliceMask"] = _lastShadowSliceMask;
+        fields["shadowSliceCompletedMask"] = _lastShadowSliceCompletedMask;
+        fields["shadowSlice"] = new[] { _lastShadowSliceCascade, _lastShadowSliceNumber, _lastShadowSliceCount };
+        fields["shadowDynamicDrawsByCascade"] = _lastShadowDynamicDrawsByCascade;
         fields["shadowCapturedBatchCount"] = _lastShadowDrawCount;
         // Compatibility alias retained for existing trace consumers. This is captured work before
         // cascade filtering, not a count of issued DrawIndexedInstanced calls.

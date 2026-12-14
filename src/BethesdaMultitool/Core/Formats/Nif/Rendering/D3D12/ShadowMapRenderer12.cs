@@ -40,6 +40,20 @@ internal sealed class ShadowMapRenderer12 : IDisposable
     /// bound where geometry (and therefore any shadow) exists at all.</summary>
     public const int CascadeCount = 4;
 
+    /// <summary>
+    ///     Near cascades (0 .. this count - 1) that keep a static cache beside their live map. These are the
+    ///     cascades an animated scene refreshes every frame: the static casters and terrain are drawn into the
+    ///     cache when the cascade refits or its content changes, and each refresh copies the cache into the live
+    ///     map and draws only the moving casters over it (see <see cref="ShadowCasterMotionPolicy" />).
+    /// </summary>
+    public const int StaticCacheCount = 2;
+
+    /// <summary>
+    ///     Back maps: one for each cascade a refit may be spread over (<see cref="ShadowRefitSlicePolicy" />), filled a
+    ///     slice a frame while the cascade keeps sampling its published map.
+    /// </summary>
+    public const int BackMapCount = CascadeCount - ShadowRefitSlicePolicy.FirstSlicedCascade;
+
     private readonly GpuDevice12 _gpu;
     private readonly ID3D12Resource[] _depthTex = new ID3D12Resource[CascadeCount];
     private readonly ID3D12DescriptorHeap _dsvHeap;
@@ -56,6 +70,21 @@ internal sealed class ShadowMapRenderer12 : IDisposable
     // wrong translation into the older cascades' sampling matrices and slide their shadows.
     private readonly Vector3[] _renderedOrigins = new Vector3[CascadeCount];
     private readonly bool[] _cascadePublished = new bool[CascadeCount];
+
+    // Static caches: DEPTH_WRITE while being filled, COPY_SOURCE between fills. Valid only after a fill whose
+    // replay completed; the host keys their content (content version, render origin) and refills on a change.
+    private readonly ID3D12Resource[] _staticTex = new ID3D12Resource[StaticCacheCount];
+    private readonly CpuDescriptorHandle[] _staticDsvHandles = new CpuDescriptorHandle[StaticCacheCount];
+    private readonly bool[] _staticInCopySource = new bool[StaticCacheCount];
+    private readonly bool[] _staticValid = new bool[StaticCacheCount];
+    private readonly bool[] _staticHasDraws = new bool[StaticCacheCount];
+
+    // Back maps of the cascades a refit may be spread over (ShadowRefitBuild), indexed by cascade (none for cascade 0):
+    // DEPTH_WRITE while a build fills them, COPY_SOURCE once finished. A near cascade's finished back map becomes its
+    // static cache (the two swap); a far cascade's is copied into its live map.
+    private readonly ID3D12Resource?[] _backTex = new ID3D12Resource?[CascadeCount];
+    private readonly CpuDescriptorHandle[] _backDsvHandles = new CpuDescriptorHandle[CascadeCount];
+    private readonly bool[] _backInCopySource = new bool[CascadeCount];
     private readonly IDisposable _footprint;
     private bool _disposed;
 
@@ -77,7 +106,7 @@ internal sealed class ShadowMapRenderer12 : IDisposable
         _dsvHeap = gpu.Device.CreateDescriptorHeap<ID3D12DescriptorHeap>(new DescriptorHeapDescription
         {
             Type = DescriptorHeapType.DepthStencilView,
-            DescriptorCount = CascadeCount,
+            DescriptorCount = CascadeCount + StaticCacheCount + BackMapCount,
             Flags = DescriptorHeapFlags.None,
         });
         var dsvStride = gpu.Device.GetDescriptorHandleIncrementSize(DescriptorHeapType.DepthStencilView);
@@ -109,10 +138,46 @@ internal sealed class ShadowMapRenderer12 : IDisposable
             gpu.Device.CreateShaderResourceView(_depthTex[i], srvDesc, _srvs[i].Cpu);
         }
 
-        // 4 × res² × 4 B of D32 targets — 256 MB at the 4096 tier. Device-local and fixed for the
-        // renderer's life, so it belongs in the fixed-footprint row rather than any cache's.
+        for (var i = 0; i < StaticCacheCount; i++)
+        {
+            // Same format, size and clear value as the live map: a refresh copies it whole into that map.
+            _staticTex[i] = gpu.Device.CreateCommittedResource<ID3D12Resource>(
+                HeapProperties.DefaultHeapProperties, HeapFlags.None,
+                ResourceDescription.Texture2D(Format.D32_Float, (uint)Resolution, (uint)Resolution,
+                    arraySize: 1, mipLevels: 1, sampleCount: 1, sampleQuality: 0,
+                    ResourceFlags.AllowDepthStencil | ResourceFlags.DenyShaderResource),
+                ResourceStates.DepthWrite,
+                new ClearValue(Format.D32_Float, new DepthStencilValue(0.0f, 0)));
+            _staticDsvHandles[i] = new CpuDescriptorHandle
+            {
+                Ptr = dsvStart.Ptr + (nuint)((CascadeCount + i) * dsvStride)
+            };
+            gpu.Device.CreateDepthStencilView(_staticTex[i], null, _staticDsvHandles[i]);
+        }
+
+        for (var i = ShadowRefitSlicePolicy.FirstSlicedCascade; i < CascadeCount; i++)
+        {
+            // Same format, size and clear value as the live map and the static cache it may swap with.
+            _backTex[i] = gpu.Device.CreateCommittedResource<ID3D12Resource>(
+                HeapProperties.DefaultHeapProperties, HeapFlags.None,
+                ResourceDescription.Texture2D(Format.D32_Float, (uint)Resolution, (uint)Resolution,
+                    arraySize: 1, mipLevels: 1, sampleCount: 1, sampleQuality: 0,
+                    ResourceFlags.AllowDepthStencil | ResourceFlags.DenyShaderResource),
+                ResourceStates.DepthWrite,
+                new ClearValue(Format.D32_Float, new DepthStencilValue(0.0f, 0)));
+            _backDsvHandles[i] = new CpuDescriptorHandle
+            {
+                Ptr = dsvStart.Ptr + (nuint)((CascadeCount + StaticCacheCount + i -
+                                              ShadowRefitSlicePolicy.FirstSlicedCascade) * dsvStride)
+            };
+            gpu.Device.CreateDepthStencilView(_backTex[i], null, _backDsvHandles[i]);
+        }
+
+        // (4 live + 2 static + 3 back) × res² × 4 B of D32 targets — 576 MB at the 4096 tier. Device-local and
+        // fixed for the renderer's life, so it belongs in the fixed-footprint row rather than any cache's.
         _footprint = GpuFixedFootprintTracker12.LocalInstance.Add(
-            "shadow-cascades", (long)CascadeCount * Resolution * Resolution * 4);
+            "shadow-cascades",
+            (long)(CascadeCount + StaticCacheCount + BackMapCount) * Resolution * Resolution * 4);
     }
 
     /// <summary>
@@ -181,6 +246,150 @@ internal sealed class ShadowMapRenderer12 : IDisposable
         cmd.ResourceBarrierTransition(_depthTex[index],
             ResourceStates.DepthWrite, ResourceStates.PixelShaderResource);
         _inSrvState[index] = true;
+    }
+
+    /// <summary>
+    ///     Clears near cascade <paramref name="index" />'s static cache to the reversed-Z far plane and binds it
+    ///     as the depth-only target, exactly as <see cref="BeginCascade" /> does for the live map. The caller
+    ///     replays the static casters and terrain, then calls <see cref="EndStaticCache" />.
+    /// </summary>
+    public void BeginStaticCache(ID3D12GraphicsCommandList cmd, int index)
+    {
+        if ((uint)index >= StaticCacheCount)
+            throw new ArgumentOutOfRangeException(nameof(index));
+
+        if (_staticInCopySource[index])
+        {
+            cmd.ResourceBarrierTransition(_staticTex[index],
+                ResourceStates.CopySource, ResourceStates.DepthWrite);
+            _staticInCopySource[index] = false;
+        }
+
+        _staticValid[index] = false;
+        cmd.ClearDepthStencilView(_staticDsvHandles[index], ClearFlags.Depth, 0f, 0); // reversed-Z far
+        cmd.OMSetRenderTargets(Array.Empty<CpuDescriptorHandle>(), _staticDsvHandles[index]);
+        cmd.RSSetViewport(new Viewport(0, 0, Resolution, Resolution, 0f, 1f));
+        cmd.RSSetScissorRect(Resolution, Resolution);
+    }
+
+    /// <summary>
+    ///     Ends a static-cache fill: moves the cache to COPY_SOURCE and records whether anything was drawn and
+    ///     whether the fill is authoritative. An incomplete fill (a replay that could not run) leaves the cache
+    ///     invalid, so the host fills it again on its next render of this cascade.
+    /// </summary>
+    public void EndStaticCache(ID3D12GraphicsCommandList cmd, int index, bool hasDraws, bool complete)
+    {
+        if ((uint)index >= StaticCacheCount)
+            throw new ArgumentOutOfRangeException(nameof(index));
+
+        cmd.ResourceBarrierTransition(_staticTex[index],
+            ResourceStates.DepthWrite, ResourceStates.CopySource);
+        _staticInCopySource[index] = true;
+        _staticHasDraws[index] = hasDraws;
+        _staticValid[index] = complete;
+    }
+
+    /// <summary>True when near cascade <paramref name="index" />'s static cache holds a completed fill.</summary>
+    public bool IsStaticCacheValid(int index) =>
+        (uint)index < StaticCacheCount && _staticValid[index];
+
+    /// <summary>True when the static cache's last fill drew at least one caster or terrain cell.</summary>
+    public bool StaticCacheHasDraws(int index) =>
+        (uint)index < StaticCacheCount && _staticHasDraws[index];
+
+    /// <summary>
+    ///     Copies near cascade <paramref name="index" />'s static cache into its live map, then binds the live map
+    ///     as the depth target WITHOUT clearing it, so the caller draws the moving casters over the static depth.
+    ///     Finish with <see cref="EndCascade" />. The cache must have been filled (it is in COPY_SOURCE).
+    /// </summary>
+    public void BeginCascadeFromStaticCache(ID3D12GraphicsCommandList cmd, int index)
+    {
+        if ((uint)index >= StaticCacheCount)
+            throw new ArgumentOutOfRangeException(nameof(index));
+        if (!_staticInCopySource[index])
+            throw new InvalidOperationException($"Shadow static cache {index} has not been filled.");
+
+        cmd.ResourceBarrierTransition(_depthTex[index],
+            _inSrvState[index] ? ResourceStates.PixelShaderResource : ResourceStates.DepthWrite,
+            ResourceStates.CopyDest);
+        _inSrvState[index] = false;
+        cmd.CopyResource(_depthTex[index], _staticTex[index]);
+        cmd.ResourceBarrierTransition(_depthTex[index], ResourceStates.CopyDest, ResourceStates.DepthWrite);
+        cmd.OMSetRenderTargets(Array.Empty<CpuDescriptorHandle>(), _dsvHandles[index]);
+        cmd.RSSetViewport(new Viewport(0, 0, Resolution, Resolution, 0f, 1f));
+        cmd.RSSetScissorRect(Resolution, Resolution);
+    }
+
+    /// <summary>
+    ///     Binds cascade <paramref name="index" />'s back map as the depth-only target for one slice of a refit spread
+    ///     over several frames, clearing it to the reversed-Z far plane on the build's first slice only.
+    /// </summary>
+    public void BeginBackSlice(ID3D12GraphicsCommandList cmd, int index, bool clear)
+    {
+        var back = _backTex[index] ?? throw new ArgumentOutOfRangeException(nameof(index));
+        if (_backInCopySource[index])
+        {
+            cmd.ResourceBarrierTransition(back, ResourceStates.CopySource, ResourceStates.DepthWrite);
+            _backInCopySource[index] = false;
+        }
+
+        if (clear)
+        {
+            cmd.ClearDepthStencilView(_backDsvHandles[index], ClearFlags.Depth, 0f, 0); // reversed-Z far
+        }
+
+        cmd.OMSetRenderTargets(Array.Empty<CpuDescriptorHandle>(), _backDsvHandles[index]);
+        cmd.RSSetViewport(new Viewport(0, 0, Resolution, Resolution, 0f, 1f));
+        cmd.RSSetScissorRect(Resolution, Resolution);
+    }
+
+    /// <summary>
+    ///     Finishes a near cascade's spread refit: its back map, now holding the whole static content through the
+    ///     build's frustum, becomes the static cache, and the old cache becomes the back map. Follow with
+    ///     <see cref="BeginCascadeFromStaticCache" />.
+    /// </summary>
+    public void CompleteBackIntoStaticCache(ID3D12GraphicsCommandList cmd, int index, bool hasDraws)
+    {
+        if ((uint)index >= StaticCacheCount || _backTex[index] is null)
+            throw new ArgumentOutOfRangeException(nameof(index));
+
+        var back = _backTex[index]!;
+        if (!_backInCopySource[index])
+        {
+            cmd.ResourceBarrierTransition(back, ResourceStates.DepthWrite, ResourceStates.CopySource);
+        }
+
+        var oldStaticInCopySource = _staticInCopySource[index];
+        (_staticTex[index], _backTex[index]) = (back, _staticTex[index]);
+        (_staticDsvHandles[index], _backDsvHandles[index]) = (_backDsvHandles[index], _staticDsvHandles[index]);
+        _staticInCopySource[index] = true;
+        _backInCopySource[index] = oldStaticInCopySource;
+        _staticHasDraws[index] = hasDraws;
+        _staticValid[index] = true;
+    }
+
+    /// <summary>
+    ///     Finishes a far cascade's spread refit: copies its back map into the live map and binds the live map as the
+    ///     depth target without clearing it. Finish with <see cref="EndCascade" />.
+    /// </summary>
+    public void BeginCascadeFromBack(ID3D12GraphicsCommandList cmd, int index)
+    {
+        var back = _backTex[index] ?? throw new ArgumentOutOfRangeException(nameof(index));
+        if (!_backInCopySource[index])
+        {
+            cmd.ResourceBarrierTransition(back, ResourceStates.DepthWrite, ResourceStates.CopySource);
+            _backInCopySource[index] = true;
+        }
+
+        cmd.ResourceBarrierTransition(_depthTex[index],
+            _inSrvState[index] ? ResourceStates.PixelShaderResource : ResourceStates.DepthWrite,
+            ResourceStates.CopyDest);
+        _inSrvState[index] = false;
+        cmd.CopyResource(_depthTex[index], back);
+        cmd.ResourceBarrierTransition(_depthTex[index], ResourceStates.CopyDest, ResourceStates.DepthWrite);
+        cmd.OMSetRenderTargets(Array.Empty<CpuDescriptorHandle>(), _dsvHandles[index]);
+        cmd.RSSetViewport(new Viewport(0, 0, Resolution, Resolution, 0f, 1f));
+        cmd.RSSetScissorRect(Resolution, Resolution);
     }
 
     /// <summary>
@@ -255,6 +464,8 @@ internal sealed class ShadowMapRenderer12 : IDisposable
         HasContent = false;
         Array.Clear(_cascadePublished);
         Array.Clear(_renderedParams);
+        Array.Clear(_staticValid);
+        Array.Clear(_staticHasDraws);
     }
 
     /// <summary>
@@ -342,6 +553,16 @@ internal sealed class ShadowMapRenderer12 : IDisposable
         foreach (var tex in _depthTex)
         {
             tex.Dispose();
+        }
+
+        foreach (var tex in _staticTex)
+        {
+            tex.Dispose();
+        }
+
+        foreach (var tex in _backTex)
+        {
+            tex?.Dispose();
         }
     }
 }

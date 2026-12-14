@@ -51,15 +51,29 @@ internal enum GpuTimestampRegion
     ShadowCascade3End = 27,
 
     ResolveStart = 28,
-    ResolveEnd = 29
+    ResolveEnd = 29,
+
+    // Near cascades with a static cache (0 and 1): Copy -> Dynamic brackets the cache-to-map copy, Dynamic -> End
+    // the moving casters drawn over it. When the cache is refilled the same cascade also writes Start and Refs,
+    // and Refs -> Copy is then its terrain gather; a refresh that reuses the cache writes Copy, Dynamic and End only.
+    ShadowCascade0Copy = 30,
+    ShadowCascade0Dynamic = 31,
+    ShadowCascade1Copy = 32,
+    ShadowCascade1Dynamic = 33
 }
 
-/// <summary>Reference-replay and terrain-gather GPU time for one shadow cascade.</summary>
+/// <summary>
+///     GPU time for one shadow cascade: the reference replay and terrain gather (into the static cache on a near
+///     cascade), then, on a near cascade, the cache-to-map copy and the moving casters drawn over it.
+/// </summary>
 internal readonly record struct GpuShadowCascadeTimings(
     double ReferencesMilliseconds,
-    double TerrainMilliseconds)
+    double TerrainMilliseconds,
+    double CopyMilliseconds = 0,
+    double DynamicReferencesMilliseconds = 0)
 {
-    public double TotalMilliseconds => ReferencesMilliseconds + TerrainMilliseconds;
+    public double TotalMilliseconds =>
+        ReferencesMilliseconds + TerrainMilliseconds + CopyMilliseconds + DynamicReferencesMilliseconds;
 }
 
 /// <summary>Resolved per-pass GPU timings (in milliseconds) for a completed frame.</summary>
@@ -125,7 +139,7 @@ internal static class GpuTimestampMath
 /// </summary>
 internal sealed unsafe class GpuTimestampProfiler12 : IDisposable
 {
-    internal const int QueryCountPerFrame = 30;
+    internal const int QueryCountPerFrame = 34;
 
     /// <summary>Per-cascade slot triples, indexed by cascade. Lets the render loop stay a loop.</summary>
     internal static readonly GpuTimestampRegion[] ShadowCascadeStart =
@@ -146,6 +160,17 @@ internal sealed unsafe class GpuTimestampProfiler12 : IDisposable
         GpuTimestampRegion.ShadowCascade2End, GpuTimestampRegion.ShadowCascade3End
     ];
 
+    /// <summary>Copy and moving-caster slots, indexed by the near cascades that keep a static cache.</summary>
+    internal static readonly GpuTimestampRegion[] ShadowCascadeCopy =
+    [
+        GpuTimestampRegion.ShadowCascade0Copy, GpuTimestampRegion.ShadowCascade1Copy
+    ];
+
+    internal static readonly GpuTimestampRegion[] ShadowCascadeDynamic =
+    [
+        GpuTimestampRegion.ShadowCascade0Dynamic, GpuTimestampRegion.ShadowCascade1Dynamic
+    ];
+
     private readonly GpuDevice12 _gpu;
     private readonly PendingFrame[] _pendingFrames = new PendingFrame[GpuCommandRecorder12.FramesInFlight];
     private readonly ID3D12QueryHeap _queryHeap;
@@ -159,7 +184,7 @@ internal sealed unsafe class GpuTimestampProfiler12 : IDisposable
     // cascades). ResolveQueryData copies the whole slot range regardless, so an unwritten slot still
     // holds whatever the same frame-index slot held two frames ago — reading it yields a plausible but
     // entirely fictional duration. Every region pair is gated on both its bits being set.
-    private uint _writtenMask;
+    private ulong _writtenMask;
 
     public GpuTimestampProfiler12(GpuDevice12 gpu)
     {
@@ -240,7 +265,7 @@ internal sealed unsafe class GpuTimestampProfiler12 : IDisposable
         }
 
         commandList.EndQuery(_queryHeap, QueryType.Timestamp, QueryIndex(_activeFrameIndex, region));
-        _writtenMask |= 1u << (int)region;
+        _writtenMask |= 1UL << (int)region;
     }
 
     /// <summary>Copies the active frame's resolved timestamp queries into the readback buffer.</summary>
@@ -280,7 +305,7 @@ internal sealed unsafe class GpuTimestampProfiler12 : IDisposable
         _writtenMask = 0;
     }
 
-    private GpuFrameTimings ReadFrame(int frameIndex, long frameNumber, uint writtenMask)
+    private GpuFrameTimings ReadFrame(int frameIndex, long frameNumber, ulong writtenMask)
     {
         var baseQuery = frameIndex * QueryCountPerFrame;
         var readRange = new Range(
@@ -296,17 +321,30 @@ internal sealed unsafe class GpuTimestampProfiler12 : IDisposable
             // readback holds a stale tick from an earlier frame in the same slot set.
             double Span(GpuTimestampRegion start, GpuTimestampRegion end)
             {
-                var bits = (1u << (int)start) | (1u << (int)end);
+                var bits = (1UL << (int)start) | (1UL << (int)end);
                 return (writtenMask & bits) != bits
                     ? 0
                     : GpuTimestampMath.TicksToMilliseconds(values[(int)start], values[(int)end], _timestampFrequency);
             }
 
+            bool Written(GpuTimestampRegion region) => (writtenMask & (1UL << (int)region)) != 0;
+
             GpuShadowCascadeTimings Cascade(int i)
             {
+                if (i >= ShadowCascadeCopy.Length || !Written(ShadowCascadeCopy[i]))
+                {
+                    return new GpuShadowCascadeTimings(
+                        Span(ShadowCascadeStart[i], ShadowCascadeRefs[i]),
+                        Span(ShadowCascadeRefs[i], ShadowCascadeEnd[i]));
+                }
+
+                // A near cascade that went through its static cache. The cache fill (Start -> Refs -> Copy) is
+                // present only when it was refilled this frame; Span returns 0 for the unwritten pairs.
                 return new GpuShadowCascadeTimings(
                     Span(ShadowCascadeStart[i], ShadowCascadeRefs[i]),
-                    Span(ShadowCascadeRefs[i], ShadowCascadeEnd[i]));
+                    Span(ShadowCascadeRefs[i], ShadowCascadeCopy[i]),
+                    Span(ShadowCascadeCopy[i], ShadowCascadeDynamic[i]),
+                    Span(ShadowCascadeDynamic[i], ShadowCascadeEnd[i]));
             }
 
             return new GpuFrameTimings(
@@ -341,7 +379,7 @@ internal sealed unsafe class GpuTimestampProfiler12 : IDisposable
         ObjectDisposedException.ThrowIf(_disposed, this);
     }
 
-    private readonly record struct PendingFrame(long FrameNumber, ulong FenceValue, uint WrittenMask)
+    private readonly record struct PendingFrame(long FrameNumber, ulong FenceValue, ulong WrittenMask)
     {
         public bool HasValue => FenceValue != 0;
     }

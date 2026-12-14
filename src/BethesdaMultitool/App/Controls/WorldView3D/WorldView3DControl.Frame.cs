@@ -27,7 +27,9 @@ public sealed partial class WorldView3DControl
     // On wind-animated frames only the cascades up to this index re-render (the swaying canopy
     // lives in the near field; the far cascades' full-distance terrain gathers are the expensive
     // part and their coarse texels can't resolve leaf sway anyway).
-    private const int ShadowAnimatedCascadeCount = 2;
+    // The near cascades an animated scene refreshes every frame are exactly the ones with a static cache.
+    private const int ShadowAnimatedCascadeCount =
+        Core.Formats.Nif.Rendering.D3D12.ShadowMapRenderer12.StaticCacheCount;
 
     // Content-only re-renders (geometry streamed in; pose unchanged) are throttled to once per
     // this many frames: streaming bumps the content version almost every frame while moving, and
@@ -184,6 +186,35 @@ public sealed partial class WorldView3DControl
 
     private readonly Vector3[] _shadowPublishedOrigins =
         new Vector3[Core.Formats.Nif.Rendering.D3D12.ShadowMapRenderer12.CascadeCount];
+
+    // Near-cascade static caches (see RecordSunShadowPass): the render origin each cache was last filled under — a
+    // change refills it; changed content waits for the cascade's own throttled refit, like every cascade's — and
+    // whether the live map holds moving-caster depth over the copied cache, which the next refresh must replace even
+    // when nothing moves any more.
+    private readonly Vector3[] _shadowStaticOrigins =
+        new Vector3[Core.Formats.Nif.Rendering.D3D12.ShadowMapRenderer12.StaticCacheCount];
+
+    private readonly bool[] _shadowLiveHoldsDynamic =
+        new bool[Core.Formats.Nif.Rendering.D3D12.ShadowMapRenderer12.StaticCacheCount];
+
+    private readonly int[] _lastShadowDynamicDrawsByCascade =
+        new int[Core.Formats.Nif.Rendering.D3D12.ShadowMapRenderer12.CascadeCount];
+
+    private int _lastShadowStaticFillMask;
+    private int _lastShadowUnchangedRefreshMask;
+
+    // Refits spread over several frames (ShadowRefitBuild), one per cascade; cascade 0 never slices. The telemetry
+    // names the cascades that drew a slice and those whose build finished this frame, and the slice drawn.
+    private readonly Core.Formats.Nif.Rendering.D3D12.ShadowRefitBuild<ShadowContentKey>[] _shadowRefitBuilds =
+        Enumerable.Range(0, Core.Formats.Nif.Rendering.D3D12.ShadowMapRenderer12.CascadeCount)
+            .Select(_ => new Core.Formats.Nif.Rendering.D3D12.ShadowRefitBuild<ShadowContentKey>())
+            .ToArray();
+
+    private int _lastShadowSliceMask;
+    private int _lastShadowSliceCompletedMask;
+    private int _lastShadowSliceCascade = -1;
+    private int _lastShadowSliceNumber;
+    private int _lastShadowSliceCount;
 
     private int _consecutiveRenderFailures;
 
@@ -858,6 +889,102 @@ public sealed partial class WorldView3DControl
         Array.Clear(_lastShadowSubmittedSplineDrawsByCascade);
         Array.Clear(_lastShadowSubmittedSplineInstancesByCascade);
         Array.Clear(_lastShadowTerrainCellDrawsByCascade);
+        Array.Clear(_lastShadowDynamicDrawsByCascade);
+        _lastShadowStaticFillMask = 0;
+        _lastShadowUnchangedRefreshMask = 0;
+        _lastShadowSliceMask = 0;
+        _lastShadowSliceCompletedMask = 0;
+        _lastShadowSliceCascade = -1;
+        _lastShadowSliceNumber = 0;
+        _lastShadowSliceCount = 0;
+    }
+
+    /// <summary>
+    ///     Fits cascade <paramref name="i" />'s light frustum around <paramref name="anchor" />. Same rule, same inputs as
+    ///     the arm-time instance classification (ReferenceRenderer12.ClassifyCascade): the renderer holds the one rule,
+    ///     chosen once from its game, so the two sides cannot take different reaches. Do not inline a different number.
+    /// </summary>
+    private SunShadowMath.LightFrustum FitShadowCascade(int i, Vector3 anchor, Vector3 renderOrigin, float lastRadius)
+    {
+        Debug.Assert(_shadowMap is not null && _references is not null);
+        var radius = MathF.Min(_shadowCascadeRadiiScaled[i], lastRadius);
+        return SunShadowMath.BuildLightFrustum(
+            _lastResolvedSunDirection, anchor, renderOrigin, radius, _shadowMap.Resolution,
+            _references.ShadowCasterReachRule.Reach(_lastResolvedSunDirection, radius, _shadowFrameSceneZSpan));
+    }
+
+    /// <summary>The casters a refit of cascade <paramref name="i" /> draws: a near cascade's static cache holds only the static set.</summary>
+    private static Core.Formats.Nif.Rendering.D3D12.ShadowCasterSet ShadowRefitCasterSet(int i) =>
+        i < Core.Formats.Nif.Rendering.D3D12.ShadowMapRenderer12.StaticCacheCount
+            ? Core.Formats.Nif.Rendering.D3D12.ShadowCasterSet.Static
+            : Core.Formats.Nif.Rendering.D3D12.ShadowCasterSet.All;
+
+    /// <summary>
+    ///     Draws this frame's slice of cascade <paramref name="i" />'s spread refit into its back map, the terrain with
+    ///     the last slice. Returns true when the build finished: a near cascade's back map has then become its static
+    ///     cache, and a far cascade's waits to be copied into its live map.
+    /// </summary>
+    private bool RecordShadowRefitSlice(
+        Vortice.Direct3D12.ID3D12GraphicsCommandList cmd, int i, bool terrainCasts, bool drawsClipmap, float lastRadius)
+    {
+        var build = _shadowRefitBuilds[i];
+        var slice = build.CurrentSlice;
+        _gpuTimestampProfiler12?.Write(cmd, GpuTimestampProfiler12.ShadowCascadeStart[i]);
+        _shadowMap!.BeginBackSlice(cmd, i, clear: slice.Index == 0);
+        var drew = _references!.RenderShadowDepth(build.Frustum, i, ShadowRefitCasterSet(i), slice);
+        var completed = _references.LastShadowReplayCompleted;
+        AddShadowReplayTelemetry(i);
+        _gpuTimestampProfiler12?.Write(cmd, GpuTimestampProfiler12.ShadowCascadeRefs[i]);
+        if (slice.IsLast && terrainCasts)
+        {
+            int cells;
+            if (drawsClipmap)
+            {
+                cells = _terrainClipmap!.RenderShadowDepth(build.Frustum.ViewProj, build.Origin);
+                completed &= _terrainClipmap.LastShadowReplayCompleted;
+            }
+            else
+            {
+                var terrainRadius = MathF.Min(MathF.Min(_shadowCascadeRadiiScaled[i], lastRadius), _renderDistance);
+                cells = _terrain!.RenderShadowDepth(
+                    build.Frustum.ViewProj, new VisibilityCylinder(build.SceneCenter, terrainRadius));
+                completed &= _terrain.LastShadowReplayCompleted;
+            }
+
+            _lastShadowTerrainCellDrawsByCascade[i] += cells;
+            _lastShadowTerrainCellDraws += cells;
+            drew |= cells > 0;
+        }
+
+        _lastShadowSliceMask |= 1 << i;
+        _lastShadowSliceCascade = i;
+        _lastShadowSliceNumber = slice.Index + 1;
+        _lastShadowSliceCount = slice.Count;
+        if (!build.Advance(drew, completed))
+        {
+            return false;
+        }
+
+        if (i < Core.Formats.Nif.Rendering.D3D12.ShadowMapRenderer12.StaticCacheCount)
+        {
+            _shadowMap.CompleteBackIntoStaticCache(cmd, i, build.Drew);
+            _shadowStaticOrigins[i] = build.Origin;
+            _lastShadowStaticFillMask |= 1 << i;
+        }
+
+        _lastShadowSliceCompletedMask |= 1 << i;
+        return true;
+    }
+
+    /// <summary>Adds the latest reference replay's submitted work to cascade <paramref name="i" />'s telemetry.</summary>
+    private void AddShadowReplayTelemetry(int i)
+    {
+        _lastShadowReferenceDrawsByCascade[i] += _references!.LastShadowSubmittedDrawCount;
+        _lastShadowReferenceInstancesByCascade[i] += _references.LastShadowSubmittedInstanceCount;
+        _lastShadowOmittedSplineDrawsByCascade[i] += _references.LastShadowOmittedSplineDrawCount;
+        _lastShadowOmittedSplineInstancesByCascade[i] += _references.LastShadowOmittedSplineInstanceCount;
+        _lastShadowSubmittedSplineDrawsByCascade[i] += _references.LastShadowSubmittedSplineDrawCount;
+        _lastShadowSubmittedSplineInstancesByCascade[i] += _references.LastShadowSubmittedSplineInstanceCount;
     }
 
     private void RecordSunShadowPass(
@@ -1005,10 +1132,59 @@ public sealed partial class WorldView3DControl
             return;
         }
 
+        // === Refits spread over several frames (cascades 1 to 3) ===
+        // A refit whose casters exceed one frame's draw budget is drawn a slice a frame into the cascade's back map,
+        // through a frustum frozen when it started, and publishes only when the map is finished (ShadowRefitBuild);
+        // the cascade keeps its published map meanwhile. A build the camera outran (its pose key or the render origin
+        // moved) is dropped, and a capture, the first publish or a visibility action replaces it with a whole refit.
+        var slicedCascade = -1;
+        for (var i = 0; i < cascadeCount; i++)
+        {
+            var build = _shadowRefitBuilds[i];
+            if (build.Active && (forceCurrentLadder || firstPublish || visibilityPending[i]))
+            {
+                build.Abandon(lostCoverage: false);
+            }
+            else if (build.Active && !build.StillHolds(poseKeys[i], renderOrigin))
+            {
+                build.Abandon(lostCoverage: true);
+            }
+
+            if (!build.Active && cascadeDue[i] &&
+                Core.Formats.Nif.Rendering.D3D12.ShadowRefitSlicePolicy.MaySlice(
+                    i, forceCurrentLadder, firstPublish, visibilityPending[i], build.Restarts))
+            {
+                var slices = Core.Formats.Nif.Rendering.D3D12.ShadowRefitSlicePolicy.SliceCount(
+                    _references.CountShadowCasterDraws(i, ShadowRefitCasterSet(i)));
+                if (slices > 1)
+                {
+                    build.Start(FitShadowCascade(i, anchor, renderOrigin, lastRadius), renderOrigin, anchor,
+                        sceneCenter, poseKeys[i], contentKey, slices);
+                }
+            }
+
+            if (!build.Active)
+            {
+                continue;
+            }
+
+            // The build owns this cascade's refit; one slice a frame, for the nearest building cascade.
+            if (cascadeDue[i])
+            {
+                cascadeDue[i] = false;
+                dueCount--;
+            }
+
+            if (slicedCascade < 0)
+            {
+                slicedCascade = i;
+            }
+        }
+
         // Animated foliage/skinning refreshes the near cascades in place every frame; that path needs
         // a prior publish to replay against.
         var animatedRefresh = animated && !firstPublish;
-        if (dueCount == 0 && !animatedRefresh)
+        if (dueCount == 0 && !animatedRefresh && slicedCascade < 0)
         {
             _lastShadowMode = ShadowPassMode.Skipped;
             _lastShadowCascadeMask = 0;
@@ -1042,14 +1218,7 @@ public sealed partial class WorldView3DControl
         {
             if (cascadeDue[i])
             {
-                var radius = MathF.Min(_shadowCascadeRadiiScaled[i], lastRadius);
-                // Same rule, same inputs as the arm-time instance classification
-                // (ReferenceRenderer12.ClassifyCascade): the renderer holds the one rule, chosen once from its
-                // game, so the two sides cannot take different reaches. Do not inline a different number here.
-                frustums[i] = SunShadowMath.BuildLightFrustum(
-                    _lastResolvedSunDirection, anchor, renderOrigin, radius, _shadowMap.Resolution,
-                    _references.ShadowCasterReachRule.Reach(
-                        _lastResolvedSunDirection, radius, _shadowFrameSceneZSpan));
+                frustums[i] = FitShadowCascade(i, anchor, renderOrigin, lastRadius);
             }
             else if (_shadowMap.IsCascadePublished(i))
             {
@@ -1094,13 +1263,31 @@ public sealed partial class WorldView3DControl
         // A cascade renders when it is due (re-fitted, then published) or when animated content needs
         // its in-place refresh (near cascades only — sway lives in the near field, and the far
         // cascades' full-distance gathers are the expensive part).
-        _lastShadowMode = dueCount > 0 ? ShadowPassMode.Full : ShadowPassMode.Animated;
+        _lastShadowMode = ShadowPassMode.Animated;
+        if (dueCount > 0)
+        {
+            _lastShadowMode = ShadowPassMode.Full;
+        }
+        else if (slicedCascade >= 0)
+        {
+            _lastShadowMode = ShadowPassMode.Sliced;
+        }
         _lastShadowCascadeMask = 0;
         _lastShadowDrawCount = _references.ShadowDrawCount;
         Span<bool> cascadeHasDraws = stackalloc bool[cascadeCount];
         for (var i = 0; i < cascadeCount; i++)
         {
-            var refit = cascadeDue[i];
+            // A spread refit draws its slice first. On the frame its build finishes, the cascade publishes the build's
+            // frozen frustum with the finished map instead of fitting a new one.
+            var completing = i == slicedCascade &&
+                             RecordShadowRefitSlice(cmd, i, terrainCasts, drawsClipmap, lastRadius);
+            var build = _shadowRefitBuilds[i];
+            if (completing)
+            {
+                frustums[i] = build.Frustum;
+            }
+
+            var refit = cascadeDue[i] || completing;
             var refresh = animatedRefresh && i < ShadowAnimatedCascadeCount &&
                           _shadowMap.IsCascadePublished(i);
             if (!refit && !refresh)
@@ -1108,46 +1295,107 @@ public sealed partial class WorldView3DControl
                 continue;
             }
 
-            _lastShadowCascadeMask |= 1 << i;
-            _gpuTimestampProfiler12?.Write(cmd, GpuTimestampProfiler12.ShadowCascadeStart[i]);
-            _shadowMap.BeginCascade(cmd, i);
-            var drewCascade = _references.RenderShadowDepth(frustums[i], i);
-            var referenceReplayCompleted = _references.LastShadowReplayCompleted;
-            _lastShadowReferenceDrawsByCascade[i] = _references.LastShadowSubmittedDrawCount;
-            _lastShadowReferenceInstancesByCascade[i] = _references.LastShadowSubmittedInstanceCount;
-            _lastShadowOmittedSplineDrawsByCascade[i] = _references.LastShadowOmittedSplineDrawCount;
-            _lastShadowOmittedSplineInstancesByCascade[i] = _references.LastShadowOmittedSplineInstanceCount;
-            _lastShadowSubmittedSplineDrawsByCascade[i] = _references.LastShadowSubmittedSplineDrawCount;
-            _lastShadowSubmittedSplineInstancesByCascade[i] = _references.LastShadowSubmittedSplineInstanceCount;
-            _gpuTimestampProfiler12?.Write(cmd, GpuTimestampProfiler12.ShadowCascadeRefs[i]);
-            var terrainCellDraws = 0;
-            // Meaningful only when terrainCasts — ShouldCommitCascadeState gates it on that flag,
-            // exactly as the reference side is gated on its own completion.
-            var terrainReplayCompleted = false;
-            if (terrainCasts)
+            // A near cascade draws its static casters and terrain into a static cache when it refits or its render
+            // origin moves; every other refresh copies that cache into the live map and draws
+            // only the moving casters (ShadowCasterMotionPolicy) over it. Reversed-Z depth keeps the nearest
+            // fragment in any order, so the copy plus the moving casters equals one replay of every caster.
+            // A finished spread refit has already filled the cascade's static cache (near) or back map (far).
+            var cached = i < Core.Formats.Nif.Rendering.D3D12.ShadowMapRenderer12.StaticCacheCount;
+            var fillStatic = !completing && (!cached || refit || !_shadowMap.IsStaticCacheValid(i) ||
+                                             _shadowStaticOrigins[i] != renderOrigin);
+            var hasDynamic = cached && _references.HasShadowCasters(
+                i, Core.Formats.Nif.Rendering.D3D12.ShadowCasterSet.Dynamic);
+            if (cached && !refit && !fillStatic && !hasDynamic && !_shadowLiveHoldsDynamic[i])
             {
-                // Same cylinder footprint the main pass streamed, clamped to this cascade's
-                // coverage — draws only RESIDENT cells (the designed RenderInternal double-call).
-                // An in-place refresh centers it on THIS CASCADE'S published anchor so the whole
-                // cleared footprint is redrawn (a current-camera cylinder leaves a trailing-edge
-                // strip of terrain depth un-redrawn).
-                var terrainCenter = refit ? sceneCenter : _shadowPublishedCylinderCenters[i];
-                var terrainRadius = MathF.Min(MathF.Min(_shadowCascadeRadiiScaled[i], lastRadius), _renderDistance);
-                if (drawsClipmap)
+                // Nothing in this cascade moves, and its live map already equals the static cache.
+                _lastShadowUnchangedRefreshMask |= 1 << i;
+                continue;
+            }
+
+            _lastShadowCascadeMask |= 1 << i;
+            var drewCascade = false;
+            var referenceReplayCompleted = true;
+            // Meaningful only when terrainCasts — ShouldCommitCascadeState gates it on that flag,
+            // exactly as the reference side is gated on its own completion. A refresh that reuses the
+            // static cache gathers no terrain: the cache already holds it.
+            var terrainReplayCompleted = !fillStatic;
+            if (fillStatic)
+            {
+                _gpuTimestampProfiler12?.Write(cmd, GpuTimestampProfiler12.ShadowCascadeStart[i]);
+                if (cached)
                 {
-                    // The set the color pass chose, from the one shadow list of this recording (design D10).
-                    terrainCellDraws = _terrainClipmap!.RenderShadowDepth(frustums[i].ViewProj, renderOrigin);
-                    terrainReplayCompleted = _terrainClipmap!.LastShadowReplayCompleted;
+                    _shadowMap.BeginStaticCache(cmd, i);
                 }
                 else
                 {
-                    terrainCellDraws = _terrain!.RenderShadowDepth(
-                        frustums[i].ViewProj, new VisibilityCylinder(terrainCenter, terrainRadius));
-                    terrainReplayCompleted = _terrain!.LastShadowReplayCompleted;
+                    _shadowMap.BeginCascade(cmd, i);
                 }
-                _lastShadowTerrainCellDrawsByCascade[i] = terrainCellDraws;
-                _lastShadowTerrainCellDraws += terrainCellDraws;
-                drewCascade |= terrainCellDraws > 0;
+
+                var drewStatic = _references.RenderShadowDepth(frustums[i], i, ShadowRefitCasterSet(i));
+                referenceReplayCompleted = _references.LastShadowReplayCompleted;
+                AddShadowReplayTelemetry(i);
+                _gpuTimestampProfiler12?.Write(cmd, GpuTimestampProfiler12.ShadowCascadeRefs[i]);
+                var terrainCellDraws = 0;
+                if (terrainCasts)
+                {
+                    // Same cylinder footprint the main pass streamed, clamped to this cascade's
+                    // coverage — draws only RESIDENT cells (the designed RenderInternal double-call).
+                    // An in-place refresh centers it on THIS CASCADE'S published anchor so the whole
+                    // cleared footprint is redrawn (a current-camera cylinder leaves a trailing-edge
+                    // strip of terrain depth un-redrawn).
+                    var terrainCenter = refit ? sceneCenter : _shadowPublishedCylinderCenters[i];
+                    var terrainRadius = MathF.Min(MathF.Min(_shadowCascadeRadiiScaled[i], lastRadius), _renderDistance);
+                    if (drawsClipmap)
+                    {
+                        // The set the color pass chose, from the one shadow list of this recording (design D10).
+                        terrainCellDraws = _terrainClipmap!.RenderShadowDepth(frustums[i].ViewProj, renderOrigin);
+                        terrainReplayCompleted = _terrainClipmap!.LastShadowReplayCompleted;
+                    }
+                    else
+                    {
+                        terrainCellDraws = _terrain!.RenderShadowDepth(
+                            frustums[i].ViewProj, new VisibilityCylinder(terrainCenter, terrainRadius));
+                        terrainReplayCompleted = _terrain!.LastShadowReplayCompleted;
+                    }
+                    _lastShadowTerrainCellDrawsByCascade[i] = terrainCellDraws;
+                    _lastShadowTerrainCellDraws += terrainCellDraws;
+                    drewStatic |= terrainCellDraws > 0;
+                }
+
+                if (cached)
+                {
+                    _shadowMap.EndStaticCache(cmd, i, drewStatic, SunShadowMath.ShouldCommitCascadeState(
+                        referenceReplayCompleted, terrainCasts, terrainReplayCompleted));
+                    _shadowStaticOrigins[i] = renderOrigin;
+                    _lastShadowStaticFillMask |= 1 << i;
+                }
+
+                drewCascade = drewStatic;
+            }
+
+            if (cached)
+            {
+                _gpuTimestampProfiler12?.Write(cmd, GpuTimestampProfiler12.ShadowCascadeCopy[i]);
+                _shadowMap.BeginCascadeFromStaticCache(cmd, i);
+                _gpuTimestampProfiler12?.Write(cmd, GpuTimestampProfiler12.ShadowCascadeDynamic[i]);
+                var drewDynamic = false;
+                if (hasDynamic)
+                {
+                    drewDynamic = _references.RenderShadowDepth(
+                        frustums[i], i, Core.Formats.Nif.Rendering.D3D12.ShadowCasterSet.Dynamic);
+                    referenceReplayCompleted &= _references.LastShadowReplayCompleted;
+                    AddShadowReplayTelemetry(i);
+                    _lastShadowDynamicDrawsByCascade[i] = _references.LastShadowSubmittedDrawCount;
+                }
+
+                _shadowLiveHoldsDynamic[i] = drewDynamic;
+                drewCascade = _shadowMap.StaticCacheHasDraws(i) || drewDynamic;
+            }
+            else if (completing)
+            {
+                // A far cascade's finished back map becomes its live map.
+                _shadowMap.BeginCascadeFromBack(cmd, i);
+                drewCascade = build.Drew;
             }
 
             _shadowMap.EndCascade(cmd, i);
@@ -1182,7 +1430,7 @@ public sealed partial class WorldView3DControl
             // matrix does not expect, and re-enabling the cascade paints whole regions as shadowed.
             _shadowPublishedFrustums[i] = frustums[i];
             _shadowPublishedOrigins[i] = renderOrigin;
-            _shadowPublishedCylinderCenters[i] = sceneCenter;
+            _shadowPublishedCylinderCenters[i] = completing ? build.SceneCenter : sceneCenter;
 
             // Commit only when BOTH sub-passes were authoritative, and commit whenever they were —
             // including the EMPTY case. Keying this on "something drew" instead left an
@@ -1192,10 +1440,13 @@ public sealed partial class WorldView3DControl
             // TerrainRenderer12's own "the host ... retries" comment always promised but never got.
             if (replayCompleted)
             {
+                // A finished spread refit commits the keys it started from (its pose key is this frame's): content
+                // that changed while it was being drawn is caught by a later refit.
                 _shadowPoseKeys[i] = poseKeys[i];
-                _shadowContentKeys[i] = contentKey;
+                _shadowContentKeys[i] = completing ? build.ContentKey : contentKey;
                 _shadowContentThrottles[i] = 0;
-                _shadowPublishedAnchors[i] = anchor;
+                _shadowPublishedAnchors[i] = completing ? build.Anchor : anchor;
+                build.RefitCompleted();
             }
         }
 
@@ -2509,7 +2760,10 @@ public sealed partial class WorldView3DControl
         Animated = 1,
 
         /// <summary>Pose/content-driven refit path. The cascade mask says which subset rendered.</summary>
-        Full = 2
+        Full = 2,
+
+        /// <summary>No one-frame refit, but a slice of a refit spread over several frames (and any refresh).</summary>
+        Sliced = 3
     }
 
     /// <summary>

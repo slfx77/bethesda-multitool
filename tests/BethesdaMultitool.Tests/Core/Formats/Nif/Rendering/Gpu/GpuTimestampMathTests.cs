@@ -46,12 +46,12 @@ public sealed class GpuTimestampMathTests
     public void RegionSlots_FitTheWrittenMaskAndTheReservedQueryCount()
     {
         // Every region must address a distinct slot inside QueryCountPerFrame, and the written-slot
-        // mask (a uint) must be able to hold one bit per region — a silent overflow there would
+        // mask (a ulong) must be able to hold one bit per region — a silent overflow there would
         // report stale ticks as real durations.
         var regions = Enum.GetValues<GpuTimestampRegion>();
         Assert.Equal(regions.Length, regions.Distinct().Count());
         Assert.All(regions, r => Assert.InRange((int)r, 0, GpuTimestampProfiler12.QueryCountPerFrame - 1));
-        Assert.True(GpuTimestampProfiler12.QueryCountPerFrame <= 32);
+        Assert.True(GpuTimestampProfiler12.QueryCountPerFrame <= 64);
     }
 
     [Fact]
@@ -72,5 +72,22 @@ public sealed class GpuTimestampMathTests
             Assert.True((int)GpuTimestampProfiler12.ShadowCascadeRefs[i] <
                         (int)GpuTimestampProfiler12.ShadowCascadeEnd[i]);
         }
+    }
+
+    [Fact]
+    public void ShadowStaticCacheSlotTables_CoverTheTwoNearCascades()
+    {
+        // ShadowMapRenderer12.StaticCacheCount is WINDOWS_GUI-only, so it is asserted literally, like the
+        // cascade count above. Each near cascade owns its own copy and moving-caster slots.
+        const int staticCaches = 2;
+        Assert.Equal(staticCaches, GpuTimestampProfiler12.ShadowCascadeCopy.Length);
+        Assert.Equal(staticCaches, GpuTimestampProfiler12.ShadowCascadeDynamic.Length);
+        var slots = GpuTimestampProfiler12.ShadowCascadeCopy
+            .Concat(GpuTimestampProfiler12.ShadowCascadeDynamic)
+            .Concat(GpuTimestampProfiler12.ShadowCascadeStart)
+            .Concat(GpuTimestampProfiler12.ShadowCascadeRefs)
+            .Concat(GpuTimestampProfiler12.ShadowCascadeEnd)
+            .ToArray();
+        Assert.Equal(slots.Length, slots.Distinct().Count());
     }
 }

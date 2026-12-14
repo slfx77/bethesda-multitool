@@ -265,7 +265,29 @@ internal sealed partial class ReferenceRenderer12 : Abstractions.IReferenceRende
         CascadeCounts Cascades,
         bool UsesTallGrassWind,
         bool IsFo4BendableSpline,
-        CachedNifMesh12? OwnerMesh);
+        CachedNifMesh12? OwnerMesh,
+        bool IsDynamic);
+
+    /// <summary>
+    ///     Whether a captured caster belongs to the dynamic set a near cascade redraws on every animated refresh
+    ///     (see <see cref="ShadowCasterMotionPolicy" />). Reads structural submesh facts only, so the answer for one
+    ///     caster cannot change between the frame that filled a static cache and a refresh that copies it.
+    /// </summary>
+    private static bool IsDynamicShadowCaster(CachedSubmesh12 sub, bool usesTallGrassWind) =>
+        ShadowCasterMotionPolicy.IsDynamic(new ShadowCasterMotionFacts(
+            IsLeafBillboard: sub.IsLeafBillboard,
+            HasSpeedTree: sub.IsSpeedTreeBranch || sub.SpeedTreeLod is not null,
+            HasSkinOrCpuPose: sub.Skin is not null || sub.AnimatedVertexBufferView is not null,
+            HasKeyframeAnimation: sub.OwnerMesh?.Animation is not null,
+            HasPhysicsLiteSway: sub.PhysicsLiteSway is not null,
+            HasRigidNodeAnimation: sub.RigidNodeAnimation is not null,
+            UsesTallGrassWind: usesTallGrassWind || sub.IsTallGrass,
+            UsesBendableSplineWind: sub.IsBendableSplineWind,
+            HasLiveParticles: sub.LiveParticles is not null || sub.ParticleCenters is not null,
+            AlphaTested: sub.AlphaTest,
+            HasUvScroll: sub.UvScrollVelocity != Vector2.Zero,
+            HasFlipbook: sub.Flipbook is not null,
+            HasMaterialAlphaController: sub.MaterialAlphaController is not null));
 
     /// <summary>
     ///     One captured instanced-opaque COLOR draw for the water-reflection mirror replay: the
@@ -624,11 +646,58 @@ internal sealed partial class ReferenceRenderer12 : Abstractions.IReferenceRende
     /// <summary>Outcome of one candidate's establishment test (see the cull's TestCandidate).</summary>
     private enum CullVerdict
     {
-        Culled,
         Survivor,
 
         /// <summary>Frustum-rejected but inside the sun-shadow caster ring: casts, never drawn.</summary>
         ShadowOnlyCaster,
+
+        /// <summary>Hidden by the visibility key (category, override, marker, grass or day/night state).</summary>
+        CulledHidden,
+
+        /// <summary>Outside the square footprint, the grass hard end or the small-prop distance LOD.</summary>
+        CulledReach,
+
+        /// <summary>Outside the view frustum and outside both shadow caster rings.</summary>
+        CulledFrustum,
+    }
+
+    /// <summary>
+    ///     Rejections of one establishment cull by the test that made them, so a profile shows which
+    ///     test does the culling. Their sum plus <see cref="ShadowOnly" /> is the HUD's culled count.
+    /// </summary>
+    private struct CullReasonCounts
+    {
+        public int Hidden;
+        public int Reach;
+        public int Frustum;
+        public int ShadowOnly;
+
+        public void Count(CullVerdict verdict)
+        {
+            switch (verdict)
+            {
+                case CullVerdict.CulledHidden:
+                    Hidden++;
+                    break;
+                case CullVerdict.CulledReach:
+                    Reach++;
+                    break;
+                case CullVerdict.CulledFrustum:
+                    Frustum++;
+                    break;
+                case CullVerdict.ShadowOnlyCaster:
+                    ShadowOnly++;
+                    break;
+            }
+        }
+
+        public void Add(in CullReasonCounts other)
+        {
+            Hidden += other.Hidden;
+            Reach += other.Reach;
+            Frustum += other.Frustum;
+            ShadowOnly += other.ShadowOnly;
+        }
     }
 
     /// <summary>Per-partition scratch for the parallel establishment cull. Reused across frames —
@@ -642,6 +711,7 @@ internal sealed partial class ReferenceRenderer12 : Abstractions.IReferenceRende
         public int CellsVisited;
         public int CandidateCount;
         public int Culled;
+        public CullReasonCounts Reasons;
 
         public void Reset()
         {
@@ -651,6 +721,7 @@ internal sealed partial class ReferenceRenderer12 : Abstractions.IReferenceRende
             CellsVisited = 0;
             CandidateCount = 0;
             Culled = 0;
+            Reasons = default;
         }
     }
 
@@ -753,6 +824,7 @@ internal sealed partial class ReferenceRenderer12 : Abstractions.IReferenceRende
     private int _cullCacheCellsVisited;
     private int _cullCacheCandidates;
     private int _cullCacheCulled;
+    private CullReasonCounts _cullCacheCullReasons;
 
     // MeshId → the mesh's local bounding-sphere radius (around the NIF origin), recorded the first
     // time a mesh resolves. Lets the per-REFR cull use the ACTUAL geometry extent (conservative)
@@ -2445,6 +2517,7 @@ internal sealed partial class ReferenceRenderer12 : Abstractions.IReferenceRende
         int cellsVisited = 0;
         int candidates = 0;
         int culled = 0;
+        var cullReasons = default(CullReasonCounts);
         int missingMeshes = 0;
         int shadowMissingMeshes = 0;
         int texturePending = 0;
@@ -2758,6 +2831,7 @@ internal sealed partial class ReferenceRenderer12 : Abstractions.IReferenceRende
             cellsVisited = _cullCacheCellsVisited;
             candidates = _cullCacheCandidates;
             culled = _cullCacheCulled;
+            cullReasons = _cullCacheCullReasons;
         }
         else
         {
@@ -2797,7 +2871,7 @@ internal sealed partial class ReferenceRenderer12 : Abstractions.IReferenceRende
                     // Authored/per-instance, category, grass, marker, and imposter decisions share
                     // the exact policy used by retained placed-water and shadow content. Count any
                     // hidden state as culled so the HUD still reflects the aggregate filter.
-                    if (!visibilityKey.IsVisible(r, _enabledOverrides, DayNightStates)) return CullVerdict.Culled;
+                    if (!visibilityKey.IsVisible(r, _enabledOverrides, DayNightStates)) return CullVerdict.CulledHidden;
                     // Cull bounds: once a mesh is resident, use its ACTUAL local bounding sphere (radius
                     // around the NIF origin, scaled into world) instead of the OBND-or-cell-sized fallback
                     // baked at LoadData. The mesh sphere is conservative (contains all geometry) and centered at
@@ -2862,10 +2936,10 @@ internal sealed partial class ReferenceRenderer12 : Abstractions.IReferenceRende
                             }
                         }
 
-                        rejected = true;
+                        return CullVerdict.CulledFrustum;
                     }
 
-                    return rejected ? CullVerdict.Culled : CullVerdict.Survivor;
+                    return rejected ? CullVerdict.CulledReach : CullVerdict.Survivor;
             }
 
             _cullCellScratch.Clear();
@@ -2902,7 +2976,8 @@ internal sealed partial class ReferenceRenderer12 : Abstractions.IReferenceRende
                     candidates += _cullCandidateScratch.Count;
                     foreach (var r in _cullCandidateScratch)
                     {
-                        switch (TestCandidate(in r))
+                        var verdict = TestCandidate(in r);
+                        switch (verdict)
                         {
                             case CullVerdict.Survivor:
                                 _cachedCullSurvivors.Add(r);
@@ -2915,6 +2990,8 @@ internal sealed partial class ReferenceRenderer12 : Abstractions.IReferenceRende
                                 culled++;
                                 break;
                         }
+
+                        cullReasons.Count(verdict);
                     }
                 }
             }
@@ -2949,7 +3026,8 @@ internal sealed partial class ReferenceRenderer12 : Abstractions.IReferenceRende
                         state.CandidateCount += state.Candidates.Count;
                         foreach (var r in state.Candidates)
                         {
-                            switch (TestCandidate(in r))
+                            var verdict = TestCandidate(in r);
+                            switch (verdict)
                             {
                                 case CullVerdict.Survivor:
                                     state.Survivors.Add(r);
@@ -2962,6 +3040,8 @@ internal sealed partial class ReferenceRenderer12 : Abstractions.IReferenceRende
                                     state.Culled++;
                                     break;
                             }
+
+                            state.Reasons.Count(verdict);
                         }
                     }
                 });
@@ -2974,6 +3054,7 @@ internal sealed partial class ReferenceRenderer12 : Abstractions.IReferenceRende
                     cellsVisited += state.CellsVisited;
                     candidates += state.CandidateCount;
                     culled += state.Culled;
+                    cullReasons.Add(in state.Reasons);
                     _cullQueryCounters.ResolvedChecks += state.QueryCounters.ResolvedChecks;
                     _cullQueryCounters.ResolvedAdmissions += state.QueryCounters.ResolvedAdmissions;
                 }
@@ -3012,6 +3093,7 @@ internal sealed partial class ReferenceRenderer12 : Abstractions.IReferenceRende
             _cullCacheCellsVisited = cellsVisited;
             _cullCacheCandidates = candidates;
             _cullCacheCulled = culled;
+            _cullCacheCullReasons = cullReasons;
         }
 
         // === Resolve + batch pass (time-sliced behind the published set for refresh-only blockers) ===
@@ -3345,6 +3427,10 @@ internal sealed partial class ReferenceRenderer12 : Abstractions.IReferenceRende
         LastStats.ReferenceCellsVisited = cellsVisited;
         LastStats.ReferenceCandidates = candidates;
         LastStats.ReferenceCulled = culled;
+        LastStats.ReferenceCulledHidden = cullReasons.Hidden;
+        LastStats.ReferenceCulledReach = cullReasons.Reach;
+        LastStats.ReferenceCulledFrustum = cullReasons.Frustum;
+        LastStats.ReferenceShadowOnlyCasters = cullReasons.ShadowOnly;
         LastStats.ReferenceMeshMissing = missingMeshes;
         LastStats.ReferenceShadowMeshMissing = shadowMissingMeshes;
         LastStats.ReferenceTexturePending = texturePending;
@@ -4885,7 +4971,17 @@ internal sealed partial class ReferenceRenderer12 : Abstractions.IReferenceRende
     ///     prefix into its cascade-ordered block), so a near cascade submits only the casters that can
     ///     actually reach it instead of the whole scene.
     /// </param>
-    public bool RenderShadowDepth(in SunShadowMath.LightFrustum frustum, int cascadeIndex = 0)
+    /// <param name="casters">
+    ///     Which side of <see cref="ShadowCasterMotionPolicy" /> to submit: a near cascade with a static cache
+    ///     replays the static set into the cache and the dynamic set over its copy.
+    /// </param>
+    /// <param name="slice">
+    ///     For a refit spread over several frames, the share of the casters this frame draws (by owner mesh); the
+    ///     default is every caster.
+    /// </param>
+    public bool RenderShadowDepth(
+        in SunShadowMath.LightFrustum frustum, int cascadeIndex = 0, ShadowCasterSet casters = ShadowCasterSet.All,
+        ShadowSlice slice = default)
     {
         _shadowCaptureArmed = false;
         LastShadowSubmittedDrawCount = 0;
@@ -4909,6 +5005,8 @@ internal sealed partial class ReferenceRenderer12 : Abstractions.IReferenceRende
         foreach (var draw in _shadowDraws)
         {
             if (draw.OwnerMesh is { IsDisposed: true }) { continue; }
+            if (!ShadowCasterMotionPolicy.Includes(casters, draw.IsDynamic)) { continue; }
+            if (!slice.Includes(draw.OwnerMesh)) { continue; }
             var cascadeInstances = ShadowCascadeSubmissionPolicy.ClampInstanceCount(
                 draw.DrawCount, draw.Cascades[cascadeIndex]);
             if (cascadeInstances <= 0) continue;
@@ -4968,58 +5066,111 @@ internal sealed partial class ReferenceRenderer12 : Abstractions.IReferenceRende
 
         ID3D12PipelineState? currentPso = null;
         ulong currentInstanceAddress = 0;
-        foreach (var draw in _shadowDraws)
+        // Opaque casters first, then the alpha-tested ones: early depth then rejects hidden alpha-tested fragments and
+        // the pipeline changes once. Reversed-Z depth keeps the nearest fragment in any order, so the map is the same.
+        for (var pass = 0; pass < 2; pass++)
         {
-            if (draw.OwnerMesh is { IsDisposed: true }) { continue; }
-            // Tested BEFORE any state binding: a batch that cannot reach this cascade should cost
-            // nothing at all, not a PSO/SRV/CB/IA setup followed by a zero-instance draw.
-            var cascadeInstances = ShadowCascadeSubmissionPolicy.ClampInstanceCount(
-                draw.DrawCount, draw.Cascades[cascadeIndex]);
-            if (cascadeInstances <= 0)
+            var alphaTestedPass = pass == 1;
+            foreach (var draw in _shadowDraws)
             {
-                continue;
-            }
+                if (draw.AlphaTested != alphaTestedPass) { continue; }
+                if (draw.OwnerMesh is { IsDisposed: true }) { continue; }
+                if (!ShadowCasterMotionPolicy.Includes(casters, draw.IsDynamic)) { continue; }
+                if (!slice.Includes(draw.OwnerMesh)) { continue; }
+                // Tested BEFORE any state binding: a batch that cannot reach this cascade should cost
+                // nothing at all, not a PSO/SRV/CB/IA setup followed by a zero-instance draw.
+                var cascadeInstances = ShadowCascadeSubmissionPolicy.ClampInstanceCount(
+                    draw.DrawCount, draw.Cascades[cascadeIndex]);
+                if (cascadeInstances <= 0)
+                {
+                    continue;
+                }
 
-            if (Fo4SplineShadowDiagnosticPolicy.ShouldOmit(_omitFo4SplineShadows, draw.IsFo4BendableSpline))
-            {
-                continue;
-            }
+                if (Fo4SplineShadowDiagnosticPolicy.ShouldOmit(_omitFo4SplineShadows, draw.IsFo4BendableSpline))
+                {
+                    continue;
+                }
 
-            var pso = draw.AlphaTested ? _pipelines.ShadowAlphaTestPso : _pipelines.ShadowOpaquePso;
-            if (!ReferenceEquals(currentPso, pso))
-            {
-                cmd.SetPipelineState(pso);
-                currentPso = pso;
-            }
+                var pso = draw.AlphaTested ? _pipelines.ShadowAlphaTestPso : _pipelines.ShadowOpaquePso;
+                if (!ReferenceEquals(currentPso, pso))
+                {
+                    cmd.SetPipelineState(pso);
+                    currentPso = pso;
+                }
 
-            if (draw.InstanceSrvAddress != currentInstanceAddress)
-            {
-                cmd.SetGraphicsRootShaderResourceView(
-                    (uint)GpuRootSignature12.Slots.ReferenceInstanceSrv, draw.InstanceSrvAddress);
-                currentInstanceAddress = draw.InstanceSrvAddress;
-            }
+                if (draw.InstanceSrvAddress != currentInstanceAddress)
+                {
+                    cmd.SetGraphicsRootShaderResourceView(
+                        (uint)GpuRootSignature12.Slots.ReferenceInstanceSrv, draw.InstanceSrvAddress);
+                    currentInstanceAddress = draw.InstanceSrvAddress;
+                }
 
-            cmd.SetGraphicsRootConstantBufferView(GpuRootSignature12.Slots.PerDrawCbv, draw.PerDrawCbAddress);
-            cmd.IASetVertexBuffers(0, draw.VertexBufferView);
-            cmd.IASetIndexBuffer(draw.IndexBufferView);
-            cmd.DrawIndexedInstanced((uint)draw.IndexCount, (uint)cascadeInstances, 0, 0, 0);
-            LastShadowSubmittedDrawCount++;
-            LastShadowSubmittedInstanceCount += cascadeInstances;
-            if (draw.IsFo4BendableSpline)
-            {
-                LastShadowSubmittedSplineDrawCount++;
-                LastShadowSubmittedSplineInstanceCount += cascadeInstances;
-            }
-            if (draw.UsesTallGrassWind)
-            {
-                LastStats.ReferenceTallGrassShadowDraws++;
-                LastStats.ReferenceTallGrassShadowInstances += cascadeInstances;
+                cmd.SetGraphicsRootConstantBufferView(GpuRootSignature12.Slots.PerDrawCbv, draw.PerDrawCbAddress);
+                cmd.IASetVertexBuffers(0, draw.VertexBufferView);
+                cmd.IASetIndexBuffer(draw.IndexBufferView);
+                cmd.DrawIndexedInstanced((uint)draw.IndexCount, (uint)cascadeInstances, 0, 0, 0);
+                LastShadowSubmittedDrawCount++;
+                LastShadowSubmittedInstanceCount += cascadeInstances;
+                LastStats.AddReferenceShadowTriangles(cascadeIndex, (long)(draw.IndexCount / 3) * cascadeInstances);
+                if (draw.IsFo4BendableSpline)
+                {
+                    LastShadowSubmittedSplineDrawCount++;
+                    LastShadowSubmittedSplineInstanceCount += cascadeInstances;
+                }
+                if (draw.UsesTallGrassWind)
+                {
+                    LastStats.ReferenceTallGrassShadowDraws++;
+                    LastStats.ReferenceTallGrassShadowInstances += cascadeInstances;
+                }
             }
         }
 
         LastShadowReplayCompleted = true;
         return LastShadowSubmittedDrawCount > 0;
     }
+
+    /// <summary>
+    ///     True when this frame's captured casters of <paramref name="casters" /> put at least one instance into
+    ///     cascade <paramref name="cascadeIndex" /> that <see cref="RenderShadowDepth" /> would submit. Lets the host
+    ///     leave a near cascade untouched when nothing in it moves and its map already equals its static cache.
+    /// </summary>
+    public bool HasShadowCasters(int cascadeIndex, ShadowCasterSet casters)
+    {
+        foreach (var draw in _shadowDraws)
+        {
+            if (SubmitsShadowCaster(draw, cascadeIndex, casters))
+            {
+                return true;
+            }
+        }
+
+        return false;
+    }
+
+    /// <summary>
+    ///     How many of this frame's captured draws of <paramref name="casters" /> a whole replay of cascade
+    ///     <paramref name="cascadeIndex" /> would submit: the measure a refit is sliced by
+    ///     (<see cref="ShadowRefitSlicePolicy" />).
+    /// </summary>
+    public int CountShadowCasterDraws(int cascadeIndex, ShadowCasterSet casters)
+    {
+        var count = 0;
+        foreach (var draw in _shadowDraws)
+        {
+            if (SubmitsShadowCaster(draw, cascadeIndex, casters))
+            {
+                count++;
+            }
+        }
+
+        return count;
+    }
+
+    private bool SubmitsShadowCaster(in ShadowDraw draw, int cascadeIndex, ShadowCasterSet casters) =>
+        draw.OwnerMesh is not { IsDisposed: true } &&
+        ShadowCasterMotionPolicy.Includes(casters, draw.IsDynamic) &&
+        ShadowCascadeSubmissionPolicy.ClampInstanceCount(draw.DrawCount, draw.Cascades[cascadeIndex]) > 0 &&
+        !Fo4SplineShadowDiagnosticPolicy.ShouldOmit(_omitFo4SplineShadows, draw.IsFo4BendableSpline);
 
     /// <summary>
     ///     Water-reflection mirror COLOR replay: re-issues this frame's captured instanced-opaque
@@ -6771,7 +6922,8 @@ internal sealed partial class ReferenceRenderer12 : Abstractions.IReferenceRende
                             UsesTallGrassWind: false,
                             IsFo4BendableSpline: Fo4SplineShadowDiagnosticPolicy.IsCaster(
                                 _renderCache?.Game ?? BethesdaGame.Unknown, packetSub.IsBendableSplineWind),
-                            OwnerMesh: packetSub.OwnerMesh));
+                            OwnerMesh: packetSub.OwnerMesh,
+                            IsDynamic: IsDynamicShadowCaster(packetSub, usesTallGrassWind: false)));
                     }
 
                     if (packetDraw.TailCount > 0)
@@ -6793,7 +6945,8 @@ internal sealed partial class ReferenceRenderer12 : Abstractions.IReferenceRende
                             UsesTallGrassWind: false,
                             IsFo4BendableSpline: Fo4SplineShadowDiagnosticPolicy.IsCaster(
                                 _renderCache?.Game ?? BethesdaGame.Unknown, packetSub.IsBendableSplineWind),
-                            OwnerMesh: packetSub.OwnerMesh));
+                            OwnerMesh: packetSub.OwnerMesh,
+                            IsDynamic: IsDynamicShadowCaster(packetSub, usesTallGrassWind: false)));
                     }
                 }
 
@@ -7243,7 +7396,8 @@ internal sealed partial class ReferenceRenderer12 : Abstractions.IReferenceRende
                         batchState.UsesTallGrassWind,
                         IsFo4BendableSpline: Fo4SplineShadowDiagnosticPolicy.IsCaster(
                             _renderCache?.Game ?? BethesdaGame.Unknown, sub.IsBendableSplineWind),
-                        OwnerMesh: sub.OwnerMesh));
+                        OwnerMesh: sub.OwnerMesh,
+                        IsDynamic: IsDynamicShadowCaster(sub, batchState.UsesTallGrassWind)));
                 }
                 else
                 {
@@ -7255,7 +7409,8 @@ internal sealed partial class ReferenceRenderer12 : Abstractions.IReferenceRende
                             sub.AlphaTest, mainCascades, batchState.UsesTallGrassWind,
                             IsFo4BendableSpline: Fo4SplineShadowDiagnosticPolicy.IsCaster(
                                 _renderCache?.Game ?? BethesdaGame.Unknown, sub.IsBendableSplineWind),
-                        OwnerMesh: sub.OwnerMesh));
+                        OwnerMesh: sub.OwnerMesh,
+                        IsDynamic: IsDynamicShadowCaster(sub, batchState.UsesTallGrassWind)));
                     }
 
                     if (tailHasCascadeInstances)
@@ -7270,7 +7425,8 @@ internal sealed partial class ReferenceRenderer12 : Abstractions.IReferenceRende
                             UsesTallGrassWind: false,
                             IsFo4BendableSpline: Fo4SplineShadowDiagnosticPolicy.IsCaster(
                                 _renderCache?.Game ?? BethesdaGame.Unknown, sub.IsBendableSplineWind),
-                        OwnerMesh: sub.OwnerMesh));
+                        OwnerMesh: sub.OwnerMesh,
+                        IsDynamic: IsDynamicShadowCaster(sub, batchState.UsesTallGrassWind)));
                     }
                 }
                 if (batchState.UsesTallGrassWind)
@@ -8747,12 +8903,13 @@ internal sealed partial class ReferenceRenderer12 : Abstractions.IReferenceRende
             {
                 var fit = build.CascadeFit!.Value;
                 var casterReaches = build.Target.CascadeCasterReaches.AsSpan(0, cursor.Cascades);
+                var lateralBasis = SunShadowMath.LateralBasis(fit.SunDirection);
                 var stop = Math.Min(cursor.Index + sortWorkChunk, cursor.Count);
                 var bounds = CollectionsMarshal.AsSpan(batch.InstanceBounds);
                 while (cursor.Index < stop)
                 {
                     var bucket = ClassifyCascade(
-                        bounds[cursor.Index], fit, casterReaches, cursor.Slack);
+                        bounds[cursor.Index], fit, lateralBasis, casterReaches, cursor.Slack);
                     _cascadeBucketScratch.Add(bucket);
                     cursor.BucketCounts[bucket]++;
                     cursor.Index++;
@@ -8853,6 +9010,7 @@ internal sealed partial class ReferenceRenderer12 : Abstractions.IReferenceRende
             {
                 var fit = build.CascadeFit!.Value;
                 var casterReaches = build.Target.CascadeCasterReaches.AsSpan(0, cursor.Cascades);
+                var lateralBasis = SunShadowMath.LateralBasis(fit.SunDirection);
                 var stop = Math.Min(cursor.Index + sortWorkChunk, cursor.Count);
                 var instances = CollectionsMarshal.AsSpan(batch.ShadowOnlyInstances);
                 var submesh = batch.Submesh;
@@ -8865,7 +9023,7 @@ internal sealed partial class ReferenceRenderer12 : Abstractions.IReferenceRende
                     var radius = ShadowCasterReachRule.ShadowOnlyCasterRadius(
                         submesh.LocalBoundsCenter, submesh.LocalBoundsRadius, in instances[cursor.Index]);
                     var bucket = ClassifyCascade(
-                        new Vector4(center, radius), fit, casterReaches, cursor.Slack);
+                        new Vector4(center, radius), fit, lateralBasis, casterReaches, cursor.Slack);
                     _cascadeBucketScratch.Add(bucket);
                     cursor.BucketCounts[bucket]++;
                     cursor.Index++;
@@ -8961,6 +9119,7 @@ internal sealed partial class ReferenceRenderer12 : Abstractions.IReferenceRende
     private static int ClassifyCascade(
         Vector4 bounds,
         (Vector3 Anchor, Vector3 SunDirection, float[] Radii, float[] Snaps, float SceneZSpan) fit,
+        in SunShadowMath.CascadeLateralBasis lateralBasis,
         ReadOnlySpan<float> casterReaches,
         float slack)
     {
@@ -8977,7 +9136,7 @@ internal sealed partial class ReferenceRenderer12 : Abstractions.IReferenceRende
             // what is submitted, that decides what is rasterized, and a mismatch is a silent hole in the near
             // cascade.
             if (SunShadowMath.CascadeContains(
-                    delta, fit.SunDirection, fit.Radii[c], bounds.W, slack + snap, casterReaches[c]))
+                    delta, fit.SunDirection, lateralBasis, fit.Radii[c], bounds.W, slack, snap, casterReaches[c]))
             {
                 return c;
             }
