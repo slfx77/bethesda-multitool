@@ -183,6 +183,56 @@ public sealed class AssetSelectionRevalidationEpochTests
     }
 
     /// <summary>
+    ///     Each folder under a loose directory is checked once per epoch: a path first probed later in the epoch, under a
+    ///     folder the epoch saw missing, is reported missing from the loose mount without a stat of its own, even though
+    ///     the file now exists. A Current probe sees the file at once, and the first recent probe after the epoch does.
+    /// </summary>
+    [Fact]
+    public void RecentProbesCheckEachLooseFolderOncePerEpoch()
+    {
+        var token = TestContext.Current.CancellationToken;
+        using var files = new Files();
+        var archive = files.Archive("packed", BothPaths, PackedPayload, token);
+        var clock = new ManualClock();
+        using var session = new AssetSelectionSession(LooseThenArchive(files.Root, archive), clock, token);
+        Assert.Equal(archive, session.Probe(AssetPath, AssetProbeFreshness.Recent, token).Selected?.SourcePath);
+        var loose = files.Loose(OtherPath, LooseOverride);
+
+        var unseen = session.Probe(OtherPath, AssetProbeFreshness.Recent, token);
+        Assert.Equal(archive, unseen.Selected?.SourcePath);
+        Assert.Single(unseen.Candidates);
+        Assert.Equal(loose, session.Probe(OtherPath, token).Selected?.SourcePath);
+
+        clock.Advance(AssetSelectionSession.RevalidationEpochLength);
+        var seen = session.Probe(OtherPath, AssetProbeFreshness.Recent, token);
+        Assert.Equal(loose, seen.Selected?.SourcePath);
+        Assert.Equal(session.Probe(OtherPath, token).Candidates.ToArray(), seen.Candidates.ToArray());
+        Assert.Equal(session.StatIdentity(OtherPath), session.StatIdentity(OtherPath, AssetProbeFreshness.Recent));
+    }
+
+    /// <summary>
+    ///     A read that finds a loose file under a folder the epoch saw missing records the folder, so a recent probe of
+    ///     the same path in that epoch agrees with the read instead of with the earlier folder check.
+    /// </summary>
+    [Fact]
+    public void FinishedReadOfALooseFileOutranksTheEpochsMissingFolder()
+    {
+        var token = TestContext.Current.CancellationToken;
+        using var files = new Files();
+        var archive = files.Archive("packed", BothPaths, PackedPayload, token);
+        using var session = new AssetSelectionSession(LooseThenArchive(files.Root, archive), new ManualClock(), token);
+        Assert.Equal(archive, session.Probe(AssetPath, AssetProbeFreshness.Recent, token).Selected?.SourcePath);
+        var loose = files.Loose(AssetPath, LooseOverride);
+
+        var read = session.Read(AssetPath, cancellationToken: token);
+        Assert.Equal(loose, read.Receipt.Selected?.SourcePath);
+
+        var after = session.Probe(AssetPath, AssetProbeFreshness.Recent, token);
+        Assert.Equal(read.Receipt.Selected, after.Selected);
+        Assert.Equal(read.Receipt.Candidates.ToArray(), after.Candidates.ToArray());
+    }
+
+    /// <summary>
     ///     A read stats every mount itself, so it drops the recent probe of its own path and the next recent probe agrees
     ///     with it inside the same epoch. Other paths keep their probes until the epoch ends.
     /// </summary>

@@ -16,8 +16,12 @@ namespace BethesdaMultitool.Core.Assets;
 ///     during the call. <see cref="AssetProbeFreshness.Recent" /> probes, for admission keys rebuilt on every
 ///     render-thread lookup, share a revalidation epoch instead: a window of at most
 ///     <see cref="RevalidationEpochLength" /> in which each archive stat and each loose directory is checked once and
-///     a repeated probe of one path is answered without a stat. A finished read of a path drops that path's recent
-///     probe, and a failed check of a mount the epoch believed valid ends the epoch.
+///     a repeated probe of one path is answered without a stat. Each folder under a loose directory is also checked
+///     once in the epoch, and a missing folder answers for every file under it without a stat of its own: a game's
+///     data folder seldom holds loose meshes, and a stat per missing file per epoch cost the render thread tens of
+///     milliseconds whenever thousands of mesh keys were rebuilt. A finished read of a path drops that path's recent
+///     probe and records the folders of any loose file it found, and a failed check of a mount the epoch believed
+///     valid ends the epoch.
 ///     </para>
 ///     <para>
 ///     A <see cref="AssetMountKind.MountedContainer" /> mount is read through the file system its container mounts
@@ -276,6 +280,15 @@ internal sealed class AssetSelectionSession : IDisposable
             if (_revalidation.IsLive(epoch))
             {
                 epoch.Probes[path] = new RecentProbe(null, receipt.Sequence);
+                // A loose file the read found proves its folders exist, so no recent probe of this path in the epoch
+                // can be answered by a missing-folder verdict taken before the read.
+                foreach (var candidate in candidates)
+                {
+                    if (_layers[candidate.MountIndex].Snapshot.Kind == AssetMountKind.LooseDirectory)
+                    {
+                        epoch.ObserveLooseFolders(candidate.MountIndex, path);
+                    }
+                }
             }
 
             _scope.Value?.Add(receipt);
@@ -368,6 +381,10 @@ internal sealed class AssetSelectionSession : IDisposable
         private const int ValidLayer = 1;
         private const int InvalidLayer = 2;
         private readonly int[] _layerStates = new int[layerCount];
+        // Per loose mount: folder (normalized, no trailing separator) to whether it existed when first checked in the
+        // epoch, or true once a read found a file under it.
+        private readonly ConcurrentDictionary<string, bool>?[] _looseFolders =
+            new ConcurrentDictionary<string, bool>?[layerCount];
         private bool _ended;
 
         /// <summary>When the epoch started, in its clock's timestamp units.</summary>
@@ -398,6 +415,54 @@ internal sealed class AssetSelectionSession : IDisposable
                 Volatile.Write(ref _ended, true);
             }
         }
+
+        /// <summary>
+        ///     Whether every folder of <paramref name="path" /> exists under the loose mount at <paramref name="root" />,
+        ///     each folder checked once in this epoch, from the top down. False proves the file missing without a stat.
+        /// </summary>
+        /// <param name="layer">The loose mount's index.</param>
+        /// <param name="root">The loose mount's directory.</param>
+        /// <param name="path">The normalized asset path.</param>
+        /// <returns>False when a folder of the path is missing.</returns>
+        internal bool LooseFoldersExist(int layer, string root, string path)
+        {
+            var folders = Folders(layer);
+            var lookup = folders.GetAlternateLookup<ReadOnlySpan<char>>();
+            for (var end = path.IndexOf('\\'); end > 0; end = path.IndexOf('\\', end + 1))
+            {
+                if (!lookup.TryGetValue(path.AsSpan(0, end), out var exists))
+                {
+                    var folder = path[..end];
+                    exists = Directory.Exists(System.IO.Path.Combine(root,
+                        folder.Replace('\\', System.IO.Path.DirectorySeparatorChar)));
+                    // A read that found a file under the folder meanwhile wins over this earlier check.
+                    exists = folders.GetOrAdd(folder, exists);
+                }
+
+                if (!exists)
+                {
+                    return false;
+                }
+            }
+
+            return true;
+        }
+
+        /// <summary>Records that a read found a file at <paramref name="path" /> in the loose mount, so its folders exist.</summary>
+        /// <param name="layer">The loose mount's index.</param>
+        /// <param name="path">The normalized asset path.</param>
+        internal void ObserveLooseFolders(int layer, string path)
+        {
+            var folders = Folders(layer);
+            for (var end = path.IndexOf('\\'); end > 0; end = path.IndexOf('\\', end + 1))
+            {
+                folders[path[..end]] = true;
+            }
+        }
+
+        private ConcurrentDictionary<string, bool> Folders(int layer) =>
+            LazyInitializer.EnsureInitialized(ref _looseFolders[layer],
+                static () => new ConcurrentDictionary<string, bool>(StringComparer.Ordinal));
 
         /// <summary>Remembers <paramref name="probe" /> unless an entry recorded at a later receipt sequence is present.</summary>
         internal void Remember(string path, RecentProbe probe) =>
@@ -579,6 +644,11 @@ internal sealed class AssetSelectionSession : IDisposable
             if (mount.Kind == AssetMountKind.LooseDirectory)
             {
                 CheckDirectory(rank, recent);
+                if (recent is not null && !recent.LooseFoldersExist(rank, mount.Path, path))
+                {
+                    return;
+                }
+
                 var file = new FileInfo(System.IO.Path.Combine(mount.Path, path.Replace('\\', System.IO.Path.DirectorySeparatorChar)));
                 if (file.Exists)
                 {
