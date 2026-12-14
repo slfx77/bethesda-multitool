@@ -81,15 +81,15 @@ A standalone companion app for transcribing Fallout: New Vegas voice files using
 
 <!-- compat-matrix:begin (generated from the matrix data; edit the data and re-render, not this table) -->
 
-Verified as of 2026-12-11 (the main branch, including the original-release Skyrim actor, voice and Havok work and two Special Edition actor stills).
+Verified as of 2026-12-14 (the main branch, including the original-release Skyrim actor, voice and Havok work and two Special Edition actor stills).
 
 The releases below that are not marked Unsupported can be browsed in the app, but no build has every feature yet. Fallout: New Vegas on PC and Xbox 360 comes closest: it draws the full world with placed actors, plays model animations in Model Tools, assembles actors with FaceGen heads and worn gear, steps through dialogue with Back and Forward, with voice on PC (the Xbox 360 voices are XMA, which the Dialogue tab does not play), and shows curated record views with script source. Fallout 3 and Oblivion on PC follow, with the gaps listed under their tables. The classic games are strongest on maps: Arena, Battlespire, Redguard, every Oblivion PSP prototype and (2D by design) the Steam releases of Fallout, Fallout 2 and Fallout Tactics and the original Fallout and Fallout 2 CDs are Yes. The original Fallout Tactics CDs open in place through Disc 1. Records, Dialogue and the mission01 2D map are Partial.
 
 The biggest gaps are ranked below the tables. In brief: Explore > Assets previews NIF models, draws their thumbnails and plays their animations since October 27; fourteen Mesh cells are Yes: seven accepted on November 23 (Morrowind, Oblivion, Fallout 3 and New Vegas on PC, Fallout 3 and New Vegas on Xbox 360, and the Daggerfall 1.0 CD), three on November 24 (the original data of Oblivion Remastered, the 1996 Daggerfall demos and Battlespire), one on November 29 (the 1995 Daggerfall demos) and three on December 1 (Daggerfall on Steam, the Morrowind install CDs and the Morrowind Construction Set discs), each from a few models checked in the app, and the other builds are not accepted yet; among the plugin games, actors assemble only for Morrowind, Oblivion, Fallout 3, New Vegas and Skyrim (Special Edition checked on two actors only) and, since November 23, for Fallout 4 and Fallout 76 in their stored bind pose, while Fallout 3 and New Vegas draw placed NPCs on the map, as does, since November 23, the Maps 3D view of a Fallout 4 or Fallout 76 master opened alone (neither yet looked at in the app for Fallout 4 or Fallout 76); and fourteen Records cells are Yes: seven since November 23 (Morrowind, Oblivion and the original data of Oblivion Remastered, Fallout 3 on PC, and New Vegas on PC, Xbox 360 and PS3), three since November 24 (Morrowind on Xbox, Fallout 3 on Xbox 360 and the New Vegas memory dumps), one since December 1 (Fallout Tactics on Steam) and three since December 2 (Daggerfall on Steam and the original release of Skyrim on PC and Xbox 360): their records can be browsed, with the quest stage result scripts of Oblivion, Fallout 3 and New Vegas shown since November 16 (not in the memory dumps), and their presentation still needs polish.
 
-Most console releases of the plugin games that the app covers are only partly tested in the app: beside New Vegas on Xbox 360, Fallout 3 on Xbox 360 has its Records, Dialogue and Mesh cells accepted, New Vegas on PS3 its Records and Dialogue, the two Morrowind Xbox releases their Records and Dialogue, Skyrim on Xbox 360 its Records and Oblivion on Xbox 360 its World cell. Ten PC installer discs keep their data in installer cabinets; since November 16 the app reads the cabinets of nine of them (the Knights of the Nine disc's self-extracting installers are not read). Extracting them with `archive extract`, or installing the game, and opening the folder is expected to work like the Steam release, but is untested.
+Most console releases of the plugin games that the app covers are only partly tested in the app: beside New Vegas on Xbox 360, Fallout 3 on Xbox 360 has its Records, Dialogue and Mesh cells accepted, New Vegas on PS3 its Records and Dialogue, the two Morrowind Xbox releases their Records and Dialogue, Skyrim on Xbox 360 its Records and Oblivion on Xbox 360 its World cell. Ten PC installer discs keep their data in installer cabinets; since November 16 the app reads the cabinets of nine of them (the Knights of the Nine disc's self-extracting installers are not read). Since December 3 the Morrowind CDs and the 2006 Oblivion DVD are also read in place as game sources: records and dialogue were seen in the app, and their maps and actors are tested (December 14) but not yet opened in the app.
 
-Of 352 cells over 44 rows: 54 Yes, 202 Partial, 11 CLI only, 45 No, 35 N/A, 5 Unknown. A further 23 releases are marked Unsupported. Where a cell's text in the list under its table starts with "Untested", it gives the expected result for a feature not yet tried on that build in the app, not a tested result; the cell's symbol is a rating when the build's data or a tested sibling release is enough evidence for one, and **?** (Unknown) otherwise.
+Of 352 cells over 44 rows: 54 Yes, 214 Partial, 8 CLI only, 36 No, 35 N/A, 5 Unknown. A further 23 releases are marked Unsupported. Where a cell's text in the list under its table starts with "Untested", it gives the expected result for a feature not yet tried on that build in the app, not a tested result; the cell's symbol is a rating when the build's data or a tested sibling release is enough evidence for one, and **?** (Unknown) otherwise.
 
 Each game or edition has a table with a row per platform. Symbols: **✓** (Yes) works in the app; **◐** (Partial) works, with the gaps listed under the table; **✗** (No) not available; **CLI** the command line has it and the GUI does not yet; **?** (Unknown) not enough evidence yet to rate it, usually because it has not been tried on that build; **n/a** (N/A) the build has no such content; **⊘** (Unsupported) a release that is out of scope: no support is planned.
 
@@ -108,7 +108,7 @@ Columns: **Records**: record views, formatting and scripts; **Dialogue**: conver
 | Platform                  | Records | Dialogue | Audio | Video | Mesh | World | NPC construction | Saves |
 | ------------------------- | ------- | -------- | ----- | ----- | ---- | ----- | ---------------- | ----- |
 | PC (CD v1.07; also Steam) | ◐       | ◐        | ◐     | ◐     | n/a  | ✓     | ◐                | ◐     |
-| PC (floppy v1.04)         | ✗       | CLI      | CLI   | ◐     | n/a  | ◐     | ✗                | ✗     |
+| PC (floppy v1.04)         | ◐       | CLI      | CLI   | ◐     | n/a  | ◐     | ✗                | ✗     |
 
 - **PC (CD v1.07; also Steam):** CD v1.07, 1994-10-18 (also the Steam release).
   - Records (◐): About 1,186 records, labeled with links; no scripts
@@ -120,7 +120,7 @@ Columns: **Records**: record views, formatting and scripts; **Dialogue**: conver
   - NPC construction (◐): Creature sprites in Assets; no actor list
   - Saves (◐): Arena's four played Steam slots read: level, map, engine state (tests)
 - **PC (floppy v1.04):** Floppy v1.04, 1994-3-9.
-  - Records (✗): Installer opens as an install; records not yet seen
+  - Records (◐): Installer read as an install: records (tests)
   - Dialogue (CLI): Extract installer, then the classic text command
   - Audio (CLI): Extract installer, then audio decode; WINGAME.XFM direct
   - Video (◐): 14 movies reach player, not Arena's fill; untested
@@ -137,7 +137,7 @@ Columns: **Records**: record views, formatting and scripts; **Dialogue**: conver
 | PC              | ✓       | ◐        | ◐     | ◐     | ✓    | ◐     | ◐                | ◐     |
 | PC (CD 1.0)     | ◐       | ◐        | ◐     | ◐     | ✓    | ◐     | ◐                | ✗     |
 | PC demos (1996) | ◐       | ◐        | ◐     | ◐     | ✓    | ◐     | ◐                | ✗     |
-| PC demos (1995) | ◐       | ◐        | CLI   | ◐     | ✓    | ◐     | ◐                | n/a   |
+| PC demos (1995) | ◐       | ◐        | ◐     | ◐     | ✓    | ◐     | ◐                | n/a   |
 
 - **PC:** Steam (2026-8-31 update, open `DF\DAGGER`); CD re-press 1997-6-26.
   - Records (✓): 29,241 records; quest page, labeled views
@@ -169,7 +169,7 @@ Columns: **Records**: record views, formatting and scripts; **Dialogue**: conver
 - **PC demos (1995):** Demos 1995-10 and 1995-11-9.
   - Records (◐): Untested; 2,121 and 2,204 records; labeled views
   - Dialogue (◐): Dialogue tab: October question, guild topics; QBN programs decoded
-  - Audio (CLI): CLI decodes sounds and XMI; GUI refuses them
+  - Audio (◐): DAGGER.SND sounds play from records (tests)
   - Video (◐): Nine BEASTY FLCs untested; CELs as Steam
   - Mesh (✓): Both demos: models textured through PAL.RAW
   - World (◐): Untested; overlays; region 58; Jagadha in 2D and 3D
@@ -199,7 +199,7 @@ Columns: **Records**: record views, formatting and scripts; **Dialogue**: conver
 | Platform | Records | Dialogue | Audio | Video | Mesh | World | NPC construction | Saves |
 | -------- | ------- | -------- | ----- | ----- | ---- | ----- | ---------------- | ----- |
 | PC       | ◐       | ◐        | ◐     | ◐     | ◐    | ✓     | ◐                | ✗     |
-| PC demo  | ✗       | ◐        | ◐     | n/a   | ✗    | ✗     | ✗                | ✗     |
+| PC demo  | ◐       | ◐        | ◐     | n/a   | ◐    | ◐     | ✗                | ✗     |
 
 - **PC:** Steam (2026-8-31 update, open `Redguard`); CD 1998-7-24 (extract DATA1.CAB from Disc 1 first).
   - Records (◐): Summary fields; scripts not decoded
@@ -211,12 +211,12 @@ Columns: **Records**: record views, formatting and scripts; **Dialogue**: conver
   - NPC construction (◐): Placed actors textured at their rest frame
   - Saves (✗): No Redguard save reader
 - **PC demo:** Demo 1998-11-25.
-  - Records (✗): Detected; RWLD 2, RMAP 1, ROBJ 268, RTXT 4,866
+  - Records (◐): Records as on Steam: RWLD, RMAP, ROBJ, RTXT (tests)
   - Dialogue (◐): 172 voiced records; 43 conversation menus
   - Audio (◐): 172 voice lines play; effects CLI only
   - Video (n/a): Demo ships no movies
-  - Mesh (✗): 3dfx meshes refused
-  - World (✗): Detected; ISLAND in 2D, 3dfx art not read
+  - Mesh (◐): 3dfx meshes preview textured (tests)
+  - World (◐): ISLAND in 2D, diagnostic hues (tests)
   - NPC construction (✗): 3dfx meshes refused
   - Saves (✗): Demo saves; no Redguard save reader
 - Note: Placed actors are drawn textured as a still of the frame the game first shows them in; they do not animate. The CD release is untested (904 of its 909 shared files match the Steam release). The demo is detected as an install: its records, voiced lines and ISLAND's 2D map read as on Steam (in code and tests; not yet opened in the app), but its 3dfx-only art is not read, so the map's surface shows diagnostic hues.
@@ -226,7 +226,7 @@ Columns: **Records**: record views, formatting and scripts; **Dialogue**: conver
 | Platform                        | Records | Dialogue | Audio | Video | Mesh | World | NPC construction | Saves |
 | ------------------------------- | ------- | -------- | ----- | ----- | ---- | ----- | ---------------- | ----- |
 | PC                              | ✓       | ✓        | ◐     | ◐     | ✓    | ◐     | ◐                | ◐     |
-| PC (install CDs)                | ◐       | ◐        | ◐     | ◐     | ✓    | ✗     | ✗                | ◐     |
+| PC (install CDs)                | ◐       | ◐        | ◐     | ◐     | ✓    | ◐     | ◐                | ◐     |
 | PC (Tribunal and Bloodmoon CDs) | ✗       | ✗        | ◐     | ◐     | ◐    | ✗     | ✗                | ◐     |
 | Xbox                            | ✓       | ✓        | ◐     | ◐     | ◐    | ◐     | ✗                | ?     |
 | Construction Set (PC)           | n/a     | n/a      | n/a   | n/a   | ✓    | n/a   | n/a              | n/a   |
@@ -246,8 +246,8 @@ Columns: **Records**: record views, formatting and scripts; **Dialogue**: conver
   - Audio (◐): Sound and Music listed from cabinets; unplayed
   - Video (◐): Loose Bink movies on disc; video only, unopened
   - Mesh (✓): Installer models previewed and tiled (seen)
-  - World (✗): Cabinets read; extract, then as Steam (untried)
-  - NPC construction (✗): Cabinets read; extract, then as Steam (untried)
+  - World (◐): Disc read in place: land and preview (tests)
+  - NPC construction (◐): Actors built from the disc in place (tests)
   - Saves (◐): As Steam: records listed, no save view
 - **PC (Tribunal and Bloodmoon CDs):** Tribunal CDs 2002-10-30, 2003-9-12; Bloodmoon CD 2003-5-1.
   - Records (✗): Cabinets read; extract, then as Steam (untried)
@@ -283,7 +283,7 @@ Columns: **Records**: record views, formatting and scripts; **Dialogue**: conver
 | Platform                 | Records | Dialogue | Audio | Video | Mesh | World | NPC construction | Saves |
 | ------------------------ | ------- | -------- | ----- | ----- | ---- | ----- | ---------------- | ----- |
 | PC                       | ✓       | ◐        | ◐     | ◐     | ✓    | ✓     | ◐                | ✗     |
-| PC (install discs)       | ◐       | ◐        | ◐     | ◐     | ✗    | ✗     | ✗                | ✗     |
+| PC (install discs)       | ◐       | ◐        | ◐     | ◐     | ◐    | ◐     | ◐                | ✗     |
 | Xbox 360                 | ◐       | ◐        | ◐     | ◐     | ◐    | ✓     | ◐                | ✗     |
 | PS3                      | ⊘       | ⊘        | ⊘     | ⊘     | ⊘    | ⊘     | ⊘                | ⊘     |
 | J2ME (Travels)           | ◐       | ◐        | n/a   | n/a   | n/a  | ✓     | ◐                | ✗     |
@@ -304,9 +304,9 @@ Columns: **Records**: record views, formatting and scripts; **Dialogue**: conver
   - Dialogue (◐): 2006 DVD master read in place; dialogue seen
   - Audio (◐): Music should play (code); voices, effects cannot
   - Video (◐): Cabinet Bink movies; video only, not yet opened
-  - Mesh (✗): Cabinets read; extract, then as Steam (untried)
-  - World (✗): Cabinets read; extract, then as Steam (untried)
-  - NPC construction (✗): Cabinets read; extract, then as Steam (untried)
+  - Mesh (◐): Model previewed from the DVD cabinets (tests)
+  - World (◐): 2006 DVD land read in place (tests)
+  - NPC construction (◐): 2006 DVD actors built in place (tests)
   - Saves (✗): No Oblivion save reader
 - **Xbox 360:** Xbox 360 2006-2-13.
   - Records (◐): As Steam; exterior cells in their worlds (code)
@@ -553,7 +553,7 @@ Columns: **Records**: record views, formatting and scripts; **Dialogue**: conver
 | Platform | Records | Dialogue | Audio | Video | Mesh | World | NPC construction | Saves |
 | -------- | ------- | -------- | ----- | ----- | ---- | ----- | ---------------- | ----- |
 | PS2      | ◐       | ◐        | CLI   | ✗     | CLI  | ◐     | ◐                | ✗     |
-| Xbox     | ◐       | ◐        | CLI   | ◐     | CLI  | ◐     | ◐                | ✗     |
+| Xbox     | ◐       | ◐        | ◐     | ◐     | CLI  | ◐     | ◐                | ✗     |
 
 - **PS2:** PS2 2003-10-1 (game folder or disc image).
   - Records (◐): Raw definition records; no scripts
@@ -567,7 +567,7 @@ Columns: **Records**: record views, formatting and scripts; **Dialogue**: conver
 - **Xbox:** Xbox 2003-10-4 (extracted folder or disc image).
   - Records (◐): Raw definition records; no scripts
   - Dialogue (◐): 3,857 strings; no speakers or flow
-  - Audio (CLI): CLI decodes loose clump WAVs; GUI cannot play
+  - Audio (◐): Clump sounds play in Assets (tests)
   - Video (◐): 39 Bink movies play silent; tested
   - Mesh (CLI): Meshes and textures via CLI
   - World (◐): 52 of 54 levels in 3D; gamma in 2D only
@@ -579,12 +579,12 @@ Columns: **Records**: record views, formatting and scripts; **Dialogue**: conver
 
 | Platform       | Records | Dialogue | Audio | Video | Mesh | World | NPC construction | Saves |
 | -------------- | ------- | -------- | ----- | ----- | ---- | ----- | ---------------- | ----- |
-| PC (prototype) | ◐       | ◐        | CLI   | ◐     | CLI  | ◐     | CLI              | ?     |
+| PC (prototype) | ◐       | ◐        | ◐     | ◐     | CLI  | ◐     | CLI              | ?     |
 
 - **PC (prototype):** PC prototype 2003-12-9.
   - Records (◐): 285 templates and 119 scripts; chunk fields raw
   - Dialogue (◐): 36 conversations stepped from their compiled scripts
-  - Audio (CLI): CLI decodes Sounds.grp WAVs; GUI lists them raw
+  - Audio (◐): Sounds.grp's 113 sounds play in Assets (tests)
   - Video (◐): Two Bink logos play silent; tested
   - Mesh (CLI): B3D and Granny export to GLB
   - World (◐): Level layouts in 2D, placeholder colors; no 3D
