@@ -271,6 +271,7 @@ public sealed partial class RepackerTab : UserControl, IDisposable
                     RepackPhase.Video => sourceInfo.VideoFiles,
                     RepackPhase.Music => sourceInfo.MusicFiles,
                     RepackPhase.Bsa => sourceInfo.BsaFiles,
+                    RepackPhase.Menus => sourceInfo.MenuFiles,
                     RepackPhase.Esm => sourceInfo.EsmFiles,
                     RepackPhase.Esp => sourceInfo.EspFiles,
                     RepackPhase.Ini => hasIni,
@@ -455,6 +456,11 @@ public sealed partial class RepackerTab : UserControl, IDisposable
             var progress = new Progress<RepackerProgress>(update => OnProgressUpdate(update, job, services, scope));
             var result = await RepackerService.RepackAsync(options, progress, job.Token);
             if (!IsCurrentJob(job)) { return; }
+            if (result.Canceled)
+            {
+                SetStatus("Conversion canceled", services);
+                return;
+            }
 
             // Show result
             var message = result.Success
@@ -462,6 +468,7 @@ public sealed partial class RepackerTab : UserControl, IDisposable
                   $"Video files: {result.VideoFilesProcessed}\n" +
                   $"Music files: {result.MusicFilesProcessed}\n" +
                   $"BSA files: {result.BsaFilesProcessed}\n" +
+                  $"Menu files: {result.MenuFilesProcessed}\n" +
                   $"ESM files: {result.EsmFilesProcessed}\n" +
                   $"ESP files: {result.EspFilesProcessed}\n" +
                   $"INI files: {result.IniFilesProcessed}\n\n" +

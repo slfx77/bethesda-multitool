@@ -75,15 +75,29 @@ public static class RepackCommand
         {
             var source = parseResult.GetValue(sourceArg)!;
             var output = parseResult.GetValue(outputArg)!;
-            var processVideo = parseResult.GetValue(videoOpt);
-            var processMusic = parseResult.GetValue(musicOpt);
-            var processBsa = parseResult.GetValue(bsaOpt);
             var bsaFiles = parseResult.GetValue(bsaFilesOpt) ?? [];
-            var processMenus = parseResult.GetValue(menusOpt);
             var pcMenuDonor = parseResult.GetValue(pcMenuDonorOpt);
-            var processEsm = parseResult.GetValue(esmOpt);
-            var processEsp = parseResult.GetValue(espOpt);
             var verbose = parseResult.GetValue(verboseOpt);
+
+            // Every category runs unless one is named on the command line. Naming categories true
+            // (--bsa, --esm true; --bsa-files names --bsa) runs only those; naming one false skips it.
+            Option<bool>[] categories = [videoOpt, musicOpt, bsaOpt, menusOpt, esmOpt, espOpt];
+            var named = categories.Where(option => parseResult.GetResult(option) is { Implicit: false })
+                .ToDictionary(option => option, option => parseResult.GetValue(option));
+            if (bsaFiles.Length > 0)
+            {
+                named.TryAdd(bsaOpt, true);
+            }
+
+            var onlyNamed = named.ContainsValue(true);
+            bool Runs(Option<bool> option) => named.TryGetValue(option, out var value) ? value : !onlyNamed;
+
+            var processVideo = Runs(videoOpt);
+            var processMusic = Runs(musicOpt);
+            var processBsa = Runs(bsaOpt);
+            var processMenus = Runs(menusOpt);
+            var processEsm = Runs(esmOpt);
+            var processEsp = Runs(espOpt);
 
             return await ExecuteAsync(source, output, processVideo, processMusic, processBsa, bsaFiles, processMenus,
                 pcMenuDonor, processEsm, processEsp, verbose, cancellationToken);
@@ -139,6 +153,7 @@ public static class RepackCommand
         AnsiConsole.MarkupLine("  Video files:  {0}", sourceInfo.VideoFiles);
         AnsiConsole.MarkupLine("  Music files:  {0}", sourceInfo.MusicFiles);
         AnsiConsole.MarkupLine("  BSA files:    {0}", sourceInfo.BsaFiles);
+        AnsiConsole.MarkupLine("  Menu files:   {0}", sourceInfo.MenuFiles);
         AnsiConsole.MarkupLine("  ESM files:    {0}", sourceInfo.EsmFiles);
         AnsiConsole.MarkupLine("  ESP files:    {0}", sourceInfo.EspFiles);
         AnsiConsole.MarkupLine("  [bold]Total:        {0}[/]", sourceInfo.TotalFiles);
@@ -229,6 +244,12 @@ public static class RepackCommand
                     AnsiConsole.MarkupLine("  [bold green]Total:                  {0}[/]", result.TotalFilesProcessed);
                     AnsiConsole.MarkupLine("");
                     AnsiConsole.MarkupLine("[green]Output folder:[/] {0}", Markup.Escape(output));
+                }
+                else if (result.Canceled)
+                {
+                    AnsiConsole.MarkupLine(
+                        "[yellow]Conversion canceled.[/] Phases that finished keep their output in {0}",
+                        Markup.Escape(output));
                 }
                 else
                 {

@@ -4543,7 +4543,7 @@ Creature type: {3}</value></data>
   <data name="Cli_ShadowkeyNativeCaptureCommand_Create_slot_Help" xml:space="preserve"><value>Original zero-based pack slot</value></data>
   <data name="Cli_ShadowkeyNativeCaptureCommand_Create_frame_Help" xml:space="preserve"><value>Static frame, default 0</value></data>
   <data name="Cli_ShadowkeyNativeCaptureCommand_Create_skin_Help" xml:space="preserve"><value>Skin, default 0</value></data>
-  <data name="Cli_RepackCommand_Create_command_Help" xml:space="preserve"><value>Convert Xbox 360 Fallout: New Vegas installation to PC format</value></data>
+  <data name="Cli_RepackCommand_Create_command_Help" xml:space="preserve"><value>Convert an Xbox 360 Fallout: New Vegas installation to PC format. Every category runs unless one is named: naming categories (--bsa, --esm true, --bsa-files) runs only those, and naming one false (--music false) skips it.</value></data>
   <data name="Cli_RepackCommand_Create_sourceArg_Help" xml:space="preserve"><value>Path to Xbox 360 game folder</value></data>
   <data name="Cli_RepackCommand_Create_outputArg_Help" xml:space="preserve"><value>Path to output folder</value></data>
   <data name="Cli_RepackCommand_Create_videoOpt_Help" xml:space="preserve"><value>Process video files (BIK)</value></data>

@@ -59,7 +59,8 @@ public static class RepackerService
                 : 0,
             EspFiles = Directory.Exists(dataPath)
                 ? Directory.GetFiles(dataPath, "*.esp", SearchOption.TopDirectoryOnly).Length
-                : 0
+                : 0,
+            MenuFiles = File.Exists(Path.Combine(dataPath, MenuProcessor.ContainerFileName)) ? 1 : 0
         };
     }
 
@@ -176,6 +177,7 @@ public static class RepackerService
         catch (OperationCanceledException)
         {
             result.Success = false;
+            result.Canceled = true;
             result.Error = "Operation canceled";
 
             progress.Report(new RepackerProgress

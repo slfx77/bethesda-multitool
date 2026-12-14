@@ -220,6 +220,7 @@ public sealed class RepackerCancellationTests
             TestContext.Current.CancellationToken);
 
         Assert.True(result.Success, result.Error);
+        Assert.False(result.Canceled);
         Assert.Null(result.Error);
         Assert.Equal(5, result.TotalFilesProcessed);
         Assert.Equal(1, result.VideoFilesProcessed);
@@ -258,6 +259,7 @@ public sealed class RepackerCancellationTests
     private static void AssertCancelled(RepackResult result, Reports reports)
     {
         Assert.False(result.Success);
+        Assert.True(result.Canceled);
         Assert.Equal("Operation canceled", result.Error);
         var terminal = Assert.Single(reports.Items, static report => report.Phase == RepackPhase.Complete);
         Assert.True(terminal.IsComplete);

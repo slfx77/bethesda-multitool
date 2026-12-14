@@ -31,8 +31,8 @@ public sealed class RepackerOptions
     public bool ProcessBsa { get; init; } = true;
 
     /// <summary>
-    ///     Specific BSA files to process. If null or empty, all BSAs are processed.
-    ///     Contains just the BSA filenames (not full paths).
+    ///     Specific BSA files to process, by file name (not full path). Null processes every BSA in the
+    ///     source Data folder; a set processes only the archives it names, so an empty set processes none.
     /// </summary>
     public HashSet<string>? SelectedBsaFiles { get; init; }
 

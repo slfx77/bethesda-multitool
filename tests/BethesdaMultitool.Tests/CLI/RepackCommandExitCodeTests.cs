@@ -81,6 +81,60 @@ public sealed class RepackCommandExitCodeTests : IDisposable
             TestContext.Current.CancellationToken), StringComparison.Ordinal);
     }
 
+    /// <summary>
+    ///     Naming one category runs only that category: the video copy, and not the empty master, which the ESM phase
+    ///     would try to convert.
+    /// </summary>
+    [Fact]
+    public async Task NamingOneCategory_RunsOnlyThatCategory()
+    {
+        var source = await CreateSourceAsync();
+        await AddVideoAsync(source);
+        var output = Path.Combine(_directory.Path, "output");
+
+        var result = await InvokeAsync([source, output, "--video"]);
+
+        Assert.Equal(0, result.ExitCode);
+        Assert.Contains("Menu files:   0", result.Output, StringComparison.Ordinal);
+        Assert.Contains("Conversion Complete", result.Output, StringComparison.Ordinal);
+        Assert.True(File.Exists(Path.Combine(output, "Data", "Video", "intro.bik")));
+        Assert.False(File.Exists(Path.Combine(output, "Data", "FalloutNV.esm")));
+        Assert.True(File.Exists(Path.Combine(output, "Fallout_default.ini")));
+    }
+
+    /// <summary>Naming a category false skips only it; the categories left unnamed still run.</summary>
+    [Fact]
+    public async Task NamingOneCategoryFalse_SkipsOnlyThatCategory()
+    {
+        var source = await CreateSourceAsync();
+        await AddVideoAsync(source);
+        var output = Path.Combine(_directory.Path, "output");
+
+        var result = await InvokeAsync([source, output, "--esm", "false"]);
+
+        Assert.Equal(0, result.ExitCode);
+        Assert.True(File.Exists(Path.Combine(output, "Data", "Video", "intro.bik")));
+        Assert.False(File.Exists(Path.Combine(output, "Data", "FalloutNV.esm")));
+    }
+
+    /// <summary>
+    ///     --bsa-files names the BSA category, so nothing else runs (here no archive matches, which succeeds).
+    /// </summary>
+    [Fact]
+    public async Task BsaFilesAlone_RunsOnlyTheBsaCategory()
+    {
+        var source = await CreateSourceAsync();
+        await AddVideoAsync(source);
+        var output = Path.Combine(_directory.Path, "output");
+
+        var result = await InvokeAsync([source, output, "--bsa-files", "Fallout - Sound.bsa"]);
+
+        Assert.Equal(0, result.ExitCode);
+        Assert.Contains("Conversion Complete", result.Output, StringComparison.Ordinal);
+        Assert.False(Directory.Exists(Path.Combine(output, "Data", "Video")));
+        Assert.False(File.Exists(Path.Combine(output, "Data", "FalloutNV.esm")));
+    }
+
     /// <summary>A destination file collision reaches the service failure result and is not overwritten.</summary>
     [Fact]
     public async Task OutputIsFile_ExitsOneAndPreservesFile()
@@ -133,6 +187,16 @@ public sealed class RepackCommandExitCodeTests : IDisposable
         await File.WriteAllTextAsync(Path.Combine(source, "Fallout.ini"), "[General]\nsTestTexture=test.ddx\n",
             TestContext.Current.CancellationToken);
         return source;
+    }
+
+    /// <summary>Adds one loose movie, which the video phase copies as it is.</summary>
+    /// <param name="source">The owned source folder.</param>
+    /// <returns>A task that completes when the movie is written.</returns>
+    private static async Task AddVideoAsync(string source)
+    {
+        var video = Directory.CreateDirectory(Path.Combine(source, "Data", "Video")).FullName;
+        await File.WriteAllBytesAsync(Path.Combine(video, "intro.bik"), "synthetic BIK copy payload"u8.ToArray(),
+            TestContext.Current.CancellationToken);
     }
 
     /// <summary>Disables only selectable phases so each invocation exercises the unchanged INI default.</summary>

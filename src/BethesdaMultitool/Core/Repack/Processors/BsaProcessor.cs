@@ -46,15 +46,22 @@ public sealed class BsaProcessor : IRepackProcessor
             return 0;
         }
 
-        // Find all BSA files
+        // Every BSA in Data, or only the selected ones: a selection, empty included, is a filter.
         var bsaFiles = Directory.GetFiles(sourceDataDir, "*.bsa", SearchOption.TopDirectoryOnly);
+        if (options.SelectedBsaFiles is { } selected)
+        {
+            bsaFiles =
+            [
+                .. bsaFiles.Where(path => selected.Contains(Path.GetFileName(path), StringComparer.OrdinalIgnoreCase))
+            ];
+        }
 
         if (bsaFiles.Length == 0)
         {
             progress.Report(new RepackerProgress
             {
                 Phase = RepackPhase.Bsa,
-                Message = "No BSA files found",
+                Message = options.SelectedBsaFiles is null ? "No BSA files found" : "No selected BSA files found",
                 IsComplete = true,
                 Success = true
             });
@@ -71,14 +78,6 @@ public sealed class BsaProcessor : IRepackProcessor
             cancellationToken.ThrowIfCancellationRequested();
 
             var bsaName = Path.GetFileName(sourceBsa);
-
-            // Skip if specific BSAs are selected and this one isn't in the list
-            if (options.SelectedBsaFiles is { Count: > 0 } &&
-                !options.SelectedBsaFiles.Contains(bsaName, StringComparer.OrdinalIgnoreCase))
-            {
-                continue;
-            }
-
             var destBsa = Path.Combine(outputDataDir, bsaName);
 
             progress.Report(new RepackerProgress

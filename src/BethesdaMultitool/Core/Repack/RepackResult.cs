@@ -6,6 +6,13 @@ namespace BethesdaMultitool.Core.Repack;
 public sealed record RepackResult
 {
     public bool Success { get; set; }
+
+    /// <summary>
+    ///     True when the run stopped at its cancellation token. <see cref="Success" /> is then false and
+    ///     <see cref="Error" /> reads "Operation canceled"; a caller shows a cancel, not a failure.
+    /// </summary>
+    public bool Canceled { get; set; }
+
     public string? Error { get; set; }
     public int VideoFilesProcessed { get; set; }
     public int MusicFilesProcessed { get; set; }

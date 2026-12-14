@@ -11,5 +11,11 @@ public sealed record SourceInfo
     public int EsmFiles { get; init; }
     public int EspFiles { get; init; }
 
-    public int TotalFiles => VideoFiles + MusicFiles + BsaFiles + EsmFiles + EspFiles;
+    /// <summary>
+    ///     1 when <c>Data\final_master_xml.dat</c> exists, else 0: the one container the menus phase
+    ///     unpacks (it writes one loose document per entry, a count known only after the run).
+    /// </summary>
+    public int MenuFiles { get; init; }
+
+    public int TotalFiles => VideoFiles + MusicFiles + BsaFiles + MenuFiles + EsmFiles + EspFiles;
 }
