@@ -61,6 +61,13 @@ internal readonly record struct PlayableAudio(byte[] Riff, int SampleRate, int B
 ///         same route without having been measured.
 ///     </para>
 ///     <para>
+///         The New Vegas PlayStation 3 disc stores every sound as RIFF WAVE in Microsoft IMA ADPCM (format 0x0011): its
+///         voice lines as <c>.adp</c>, its effects as <c>.wav</c>. <see cref="TryLoad" /> hands them over as stored, and
+///         <see cref="LoadAsync" /> decodes them through FFmpeg (<see cref="ImaAdpcmWave" />) to the canonical PCM the
+///         converted route plays, cut to each file's <c>fact</c> frames. Without FFmpeg they stay as stored, for the
+///         platform player to try.
+///     </para>
+///     <para>
 ///         Two containers hold PCM RIFF WAVE sounds under names no extension table reads: the Van Buren prototype's
 ///         Sounds.grp (113 members listed <c>NNNNN.RIFF</c>) and the Brotherhood of Steel Xbox clumps (3,521 sections
 ///         listed by tag or by a PS2 <c>.vag</c> name). The tree's content sniff marks the ones the player reads
@@ -85,6 +92,9 @@ internal static class AssetAudioSource
     // previews share the XMA bound.
     internal const int XwmaPreviewBudget = 64 * 1024 * 1024;
 
+    // The largest New Vegas PS3 sound is 1,770,668 bytes stored (about 7 MB decoded); the bound is the XMA preview's.
+    private const int ImaAdpcmDecodedBudget = XmaDecodedBudget;
+
     internal static bool IsXma(string path) =>
         Path.GetExtension(path).Equals(".xma", StringComparison.OrdinalIgnoreCase);
 
@@ -97,6 +107,9 @@ internal static class AssetAudioSource
         Path.GetExtension(path).Equals(".fuz", StringComparison.OrdinalIgnoreCase);
 
     internal static bool IsRws(string path) => Path.GetExtension(path).Equals(".rws", StringComparison.OrdinalIgnoreCase);
+
+    /// <summary>A New Vegas PlayStation 3 voice line: RIFF WAVE in Microsoft IMA ADPCM (<see cref="ImaAdpcmWave" />).</summary>
+    internal static bool IsAdp(string path) => Path.GetExtension(path).Equals(".adp", StringComparison.OrdinalIgnoreCase);
 
     /// <summary>Containers the platform player opens directly, so no conversion is needed.</summary>
     private static readonly string[] PassThroughExtensions = [".wav", ".mp3", ".ogg", ".flac", ".m4a", ".wma"];
@@ -122,14 +135,14 @@ internal static class AssetAudioSource
         var extension = Path.GetExtension(node.Name);
         return extension.Equals(".voc", StringComparison.OrdinalIgnoreCase)
                || extension.Equals(".acm", StringComparison.OrdinalIgnoreCase)
-               || IsRws(node.Name) || IsXma(node.Name) || IsXwma(node.Name) || IsFuz(node.Name)
+               || IsRws(node.Name) || IsXma(node.Name) || IsXwma(node.Name) || IsFuz(node.Name) || IsAdp(node.Name)
                || PassThroughExtensions.Contains(extension, StringComparer.OrdinalIgnoreCase)
                || AssetMusicSource.IsSong(node);
     }
 
     /// <summary>
     ///     Prepares a native-playable sound off the UI thread, including Xbox 360 XMA, Skyrim's XWMA music and FUZ voice
-    ///     lines, and PSP ATRAC3 via FFmpeg.
+    ///     lines, PSP ATRAC3 and the New Vegas PlayStation 3 IMA ADPCM sounds via FFmpeg.
     /// </summary>
     internal static async Task<PlayableAudio?> LoadAsync(AssetBrowseSession session, AssetNode node,
         CancellationToken cancellationToken)
@@ -141,7 +154,18 @@ internal static class AssetAudioSource
         var xwma = IsXwma(node.Name) || IsFuz(node.Name);
         if (!xma && !xwma && !IsRws(node.Name))
         {
-            return await Task.Run(() => TryLoad(session, node, cancellationToken), cancellationToken).ConfigureAwait(false);
+            var loaded = await Task.Run(() => TryLoad(session, node, cancellationToken), cancellationToken)
+                .ConfigureAwait(false);
+            if (loaded is not { SampleRate: 0 } stored || !RiffWaveFile.IsImaAdpcm(stored.Riff) ||
+                !ImaAdpcmWave.IsDecoderAvailable)
+            {
+                return loaded;
+            }
+
+            var pcm = await ImaAdpcmWave.DecodeAsync(stored.Riff, cancellationToken, ImaAdpcmDecodedBudget)
+                .ConfigureAwait(false);
+            return new PlayableAudio(pcm, BinaryPrimitives.ReadInt32LittleEndian(pcm.AsSpan(24)), 16,
+                BinaryPrimitives.ReadUInt16LittleEndian(pcm.AsSpan(22)));
         }
 
         if (!CanPlay(node))
@@ -328,7 +352,8 @@ internal static class AssetAudioSource
             if (!Path.GetExtension(node.Name).Equals(".voc", StringComparison.OrdinalIgnoreCase))
             {
                 // Already a container the player understands; the rate fields are unknown here and
-                // the player reads them itself.
+                // the player reads them itself. IMA ADPCM (an .adp, or a .wav of the New Vegas PS3 disc) passes
+                // here too: LoadAsync decodes it through FFmpeg.
                 return new PlayableAudio(bytes, 0, 0, 0);
             }
 

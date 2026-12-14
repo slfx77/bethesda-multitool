@@ -111,11 +111,14 @@ public sealed class DialogueAudioIndex
             .ThenBy(candidate => candidate.Audio.Source, StringComparer.Ordinal).ToArray() ?? []);
     }
 
-    /// <summary>Recognizes Bethesda voice audio and FUZ filenames independently of installed codec support.</summary>
+    /// <summary>
+    ///     Recognizes Bethesda voice audio and FUZ filenames independently of installed codec support; <c>.adp</c> is the
+    ///     New Vegas PlayStation 3 voice line (RIFF WAVE in IMA ADPCM).
+    /// </summary>
     internal static bool IsAudioExtension(string extension)
         => extension.Equals(".wav", StringComparison.OrdinalIgnoreCase) || extension.Equals(".mp3", StringComparison.OrdinalIgnoreCase) ||
            extension.Equals(".ogg", StringComparison.OrdinalIgnoreCase) || extension.Equals(".xma", StringComparison.OrdinalIgnoreCase) ||
-           extension.Equals(".fuz", StringComparison.OrdinalIgnoreCase);
+           extension.Equals(".fuz", StringComparison.OrdinalIgnoreCase) || extension.Equals(".adp", StringComparison.OrdinalIgnoreCase);
 
     /// <summary>Uses the plugin-local 24-bit identity, matching the existing engine voice path builder.</summary>
     private static string Key(string plugin, uint formId, byte response)

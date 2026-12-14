@@ -164,6 +164,26 @@ public sealed class DialogueAudioIndexTests
         Assert.Throws<OperationCanceledException>(() => DialogueAudioIndex.Create([], new CancellationToken(true)));
     }
 
+    /// <summary>
+    ///     A New Vegas PlayStation 3 voice line (<c>.adp</c>, IMA ADPCM) is a voice file like the PC's <c>.ogg</c>: it
+    ///     resolves by plugin, INFO and response, and its same-stem <c>.lip</c> is its companion.
+    /// </summary>
+    [Fact]
+    public void ANewVegasPlayStation3VoiceLineResolvesWithItsLip()
+    {
+        const string stem = "ves34vault_greeting_0015a207_1";
+        var lip = Entry("falloutnv.esm", "femaleadult04", stem + ".lip", "FALLOUT - VOICES1.BSA");
+        var index = DialogueAudioIndex.Create([
+            Entry("falloutnv.esm", "femaleadult04", stem + ".adp", "FALLOUT - VOICES1.BSA"), lip
+        ], TestContext.Current.CancellationToken);
+
+        var resolution = index.Resolve(new DialogueAudioIdentity("FalloutNV.esm", 0x0015A207, 1));
+        Assert.Equal(DialogueAudioMatchState.Resolved, resolution.State);
+        var candidate = Assert.Single(resolution.Candidates);
+        Assert.EndsWith(".adp", candidate.Audio.Path, StringComparison.Ordinal);
+        Assert.Same(lip, Assert.Single(candidate.LipCompanions));
+    }
+
     /// <summary>Constructs a source-relative synthetic voice entry without reading private payloads.</summary>
     private static GameFileEntry Entry(string plugin, string voice, string file, string source)
         => new($"sound/voice/{plugin}/{voice}/{file}", 12, source);

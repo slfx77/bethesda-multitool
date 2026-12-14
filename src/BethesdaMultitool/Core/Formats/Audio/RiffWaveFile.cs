@@ -30,7 +30,9 @@ namespace BethesdaMultitool.Core.Formats.Audio;
 ///     <para>
 ///         Xbox IMA ADPCM (format 0x0069, the Morrowind Xbox discs' effects and voices) is decoded, never passed through:
 ///         <see cref="IsXboxAdpcm" /> sends it to <see cref="XboxAdpcmWave" />, Shared's decoder, before this reader is
-///         asked, and <see cref="Parse" /> refuses it like any other compressed format.
+///         asked, and <see cref="Parse" /> refuses it like any other compressed format. So is Microsoft IMA ADPCM
+///         (format 0x0011, every sound of the New Vegas PlayStation 3 disc): <see cref="IsImaAdpcm" /> sends it to
+///         <see cref="ImaAdpcmWave" />, which FFmpeg decodes.
 ///     </para>
 /// </summary>
 internal sealed class RiffWaveFile
@@ -43,6 +45,9 @@ internal sealed class RiffWaveFile
 
     /// <summary>The Xbox IMA ADPCM format tag, Shared's <see cref="XboxImaAdpcm.FormatTag" />: decoded, not passed through.</summary>
     public const int XboxAdpcmFormatTag = XboxImaAdpcm.FormatTag;
+
+    /// <summary>The Microsoft IMA ADPCM format tag: decoded through FFmpeg (<see cref="ImaAdpcmWave" />), not passed through.</summary>
+    public const int ImaAdpcmFormatTag = 0x0011;
 
     private RiffWaveFile(string name, Layout layout, uint declaredLength, byte[] riff)
     {
@@ -113,6 +118,16 @@ internal sealed class RiffWaveFile
     public static bool IsXboxAdpcm(ReadOnlySpan<byte> bytes)
     {
         return IsRiffWave(bytes) && FirstFormatTag(bytes) == XboxAdpcmFormatTag;
+    }
+
+    /// <summary>
+    ///     True when the bytes are RIFF/WAVE and their first <c>fmt </c> chunk declares Microsoft IMA ADPCM: the route
+    ///     <c>audio decode</c>, <c>audio info</c> and the Assets pane take to <see cref="ImaAdpcmWave" />. Bytes whose
+    ///     first fmt chunk cannot be reached are not claimed.
+    /// </summary>
+    public static bool IsImaAdpcm(ReadOnlySpan<byte> bytes)
+    {
+        return IsRiffWave(bytes) && FirstFormatTag(bytes) == ImaAdpcmFormatTag;
     }
 
     /// <summary>

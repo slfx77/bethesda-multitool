@@ -46,3 +46,24 @@ mono, 266,240 frames). 70 of the 159 MQ101 voice lines in the Xbox 360 Voices.bs
 (`mq101__00026330_1.fuz`, `mq101__000cd670_1.fuz`) end 512 samples into a frame and decode 512 samples short with
 FFmpeg 9.1, whose ffprobe gives the stored length (84,480 samples for the first, decoded 83,968). The game's own decoder
 was not read. The largest `.xwm` in the Xbox 360 Sounds.bsa is 3.1 MB.
+
+## New Vegas PS3 voices and effects: IMA ADPCM
+
+Every sound in the Fallout: New Vegas PlayStation 3 archives is RIFF/WAVE in Microsoft IMA ADPCM, format tag `0x0011`
+(`ImaAdpcmWave`): the voice lines are named `.adp` (FALLOUT - VOICES1.BSA to VOICES4.BSA) and the effects `.wav`
+(FALLOUT - SOUND.BSA). Explore > Assets lists both as sound and decodes them through FFmpeg to 16-bit PCM for the player
+and for export; the Dialogue tab's voice index takes `.adp`; `audio decode` writes them as PCM WAV (an archive batch
+keeps the member folders, since voice types repeat file names) and `audio info` reports the layout. Without FFmpeg,
+Explore hands the stored bytes to the platform player. The 154 loose MP3 music tracks under `MUSIC` and the 96 radio
+songs in FALLOUT - SOUND.BSA pass through as on PC.
+
+Measured 2026-12-14 over the whole disc (2010-9-5): 59,337 sounds, 52,920 voice lines and 6,417 effects, every one
+4-bit with a 20-byte `fmt ` chunk (extra size 2, then the frames per block), a `fact` chunk and one `data` chunk. A
+block is 256, 512, 1,024 or 2,048 bytes and decodes to (block - 4 x channels) x 2 / channels + 1 frames (505, 1,017 or
+2,041). Voice lines: 52,306 mono and 614 stereo, all 48,000 Hz. Effects: 5,311 mono and 1,106 stereo, 8,000 to
+48,000 Hz. FALLOUT - VOICES4.BSA's 274 voice lines and their lip files are byte-identical copies of FALLOUT -
+VOICES1.BSA's, so the data folder holds 52,646 distinct voice paths. FFmpeg (`adpcm_ima_wav`) decodes the last block as
+far as its whole 4-byte words go, 0 to 7 frames past the `fact` count on this disc; the decode is cut to the `fact`
+count. 315 effects (282 of them loops) carry one more block after the RIFF's declared length: it lies outside the
+chunks and is not decoded. On every 250th sound in path order (242 files) FFmpeg's samples equal those of an
+independent decoder built on the standard IMA ADPCM step and index tables. The PS3 game's own decoder was not read.

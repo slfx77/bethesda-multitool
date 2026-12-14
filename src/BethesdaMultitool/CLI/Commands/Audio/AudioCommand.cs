@@ -25,7 +25,8 @@ namespace BethesdaMultitool.CLI.Commands.Audio;
 ///     <c>MAIN.SFX</c> to WAV, XMIDI (<c>.XMI</c>/<c>.XFM</c>) and Daggerfall's HMI songs (<c>.HMI</c>,
 ///     MIDI.BSA) to standard MIDI; a RIFF/WAVE sound (Battlespire's SPIRE.SND) passes through as it is, and one in
 ///     Xbox IMA ADPCM (the Morrowind Xbox discs' effects and voices) decodes to 16-bit PCM through Shared's decoder
-///     (<see cref="XboxAdpcmWave" />); Oblivion PSP ATRAC3 and Shadowkey Ogg Vorbis music decode to PCM WAV with FFmpeg. An AIFF sound
+///     (<see cref="XboxAdpcmWave" />); Oblivion PSP ATRAC3, Shadowkey Ogg Vorbis music and the New Vegas PS3 sounds
+///     (IMA ADPCM, <see cref="ImaAdpcmWave" />) decode to PCM WAV with FFmpeg. An AIFF sound
 ///     (<see cref="AiffFile" />) converts to WAV. A Windows Media Audio
 ///     file (ASF, the Morrowind Xbox music) is reported by <c>info</c> and refused by <c>decode</c>: the cross-platform
 ///     CLI has no WMA decoder. <c>info</c>
@@ -863,10 +864,11 @@ public static class AudioCommand
         var isOgg = OggVorbisAudio.HasOggHeader(bytes);
         var isBink = BinkFile.IsBink(bytes);
         var isXwma = XwmaFile.HasSignature(bytes);
-        if (isOgg || isBink || isXma || isXwma || Atrac3Wave.IsAtrac3(bytes))
+        var isIma = RiffWaveFile.IsImaAdpcm(bytes);
+        if (isOgg || isBink || isXma || isXwma || isIma || Atrac3Wave.IsAtrac3(bytes))
         {
             // Sound archives repeat basenames across speakers and effects. Preserve the member folders in batch exports.
-            var path = (isOgg || isBink || isXma || isXwma) && archiveMember is not null
+            var path = (isOgg || isBink || isXma || isXwma || isIma) && archiveMember is not null
                 ? AssetExportService.ResolveDestination(Path.GetFullPath(outputDir),
                     Path.ChangeExtension(archiveMember.Replace('\\', '/'), ".wav"))
                 : Path.Combine(outputDir, OutputStem(name) + ".wav");
@@ -877,6 +879,7 @@ public static class AudioCommand
                 (true, _) => (await OggVorbisAudio.DecodeAsync(bytes, cancellationToken), "Ogg Vorbis"),
                 (_, true) => (await XmaWavConverter.DecodePcmAsync(bytes, cancellationToken), "XMA"),
                 _ when isXwma => (await XwmaFile.DecodeAsync(bytes, cancellationToken), "XWMA"),
+                _ when isIma => (await ImaAdpcmWave.DecodeAsync(bytes, cancellationToken), "IMA ADPCM"),
                 _ when isBink => (await BinkSoundtrack.DecodeAsync(bytes, name, cancellationToken), "Bink audio"),
                 _ => (await decodeAtrac3(bytes, cancellationToken), "ATRAC3")
             };
@@ -1011,6 +1014,40 @@ public static class AudioCommand
             : string.Create(culture, $"{wave.BlockCount:N0}, then {wave.DroppedPartialBlockBytes:N0} byte(s) not decoded"));
         table.AddRow("Frames", wave.FrameCount.ToString("N0", culture));
         table.AddRow("Duration", $"{wave.DurationSeconds.ToString("F3", culture)} s");
+        AnsiConsole.Write(table);
+    }
+
+    /// <summary>
+    ///     Reports a Microsoft IMA ADPCM sound (the New Vegas PS3 voice lines and effects) through the reader
+    ///     <c>audio decode</c> decodes it with (<see cref="ImaAdpcmWave" />): its format and block, the frames its blocks
+    ///     decode to beside the <c>fact</c> count the decode is cut to, and any bytes after the RIFF's declared end.
+    /// </summary>
+    private static void ShowImaAdpcm(string name, ImaAdpcmWave.Layout layout)
+    {
+        var culture = CultureInfo.InvariantCulture;
+        AnsiConsole.MarkupLine("[bold cyan]{0}[/] [grey]RIFF/WAVE, IMA ADPCM (decode writes a 16-bit PCM .wav)[/]",
+            Markup.Escape(name));
+
+        var table = new Table { Border = TableBorder.Rounded };
+        table.AddColumn("Property");
+        table.AddColumn("Value");
+        table.AddRow("Format", string.Create(culture, $"IMA ADPCM (0x{RiffWaveFile.ImaAdpcmFormatTag:X4}), 4-bit"));
+        table.AddRow("Sample rate", $"{layout.SampleRate.ToString(culture)} Hz");
+        table.AddRow("Channels", layout.Channels.ToString(culture));
+        table.AddRow("Block", string.Create(culture, $"{layout.BlockAlign} bytes, {layout.FramesPerBlock} frames"));
+        table.AddRow("Data bytes", layout.DataLength.ToString("N0", culture));
+        table.AddRow("Blocks", layout.PartialBlockBytes == 0
+            ? layout.WholeBlocks.ToString("N0", culture)
+            : string.Create(culture, $"{layout.WholeBlocks:N0}, then {layout.PartialBlockBytes:N0} byte(s) of one more"));
+        table.AddRow("Frames", layout.FactFrames is { } fact && fact != layout.DecodedFrames
+            ? string.Create(culture, $"{layout.Frames:N0} (fact; the blocks decode to {layout.DecodedFrames:N0})")
+            : layout.Frames.ToString("N0", culture));
+        table.AddRow("Duration", $"{layout.DurationSeconds.ToString("F3", culture)} s");
+        if (layout.TrailingBytes > 0)
+        {
+            table.AddRow("After the RIFF", string.Create(culture, $"{layout.TrailingBytes:N0} byte(s), not decoded"));
+        }
+
         AnsiConsole.Write(table);
     }
 
@@ -1851,6 +1888,12 @@ public static class AudioCommand
         if (RiffWaveFile.IsXboxAdpcm(bytes))
         {
             ShowXboxAdpcm(XboxAdpcmWave.Read(bytes, name));
+            return;
+        }
+
+        if (RiffWaveFile.IsImaAdpcm(bytes))
+        {
+            ShowImaAdpcm(name, ImaAdpcmWave.Read(bytes, name));
             return;
         }
 
