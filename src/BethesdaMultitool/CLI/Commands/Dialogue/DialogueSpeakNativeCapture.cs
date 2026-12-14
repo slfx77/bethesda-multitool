@@ -9,7 +9,10 @@ using BethesdaMultitool.Core.Vfs;
 
 namespace BethesdaMultitool.CLI.Commands.Dialogue;
 
-/// <summary>The single-time native branch of the existing speech probe; the CPU contract remains independent.</summary>
+/// <summary>
+///     The native branch of the existing speech probe: one sample at one --time, or a frame sequence at several
+///     --time values or every --interval step; the CPU contract remains independent.
+/// </summary>
 internal static class DialogueSpeakNativeCapture
 {
     /// <summary>Refuses combinations that cannot describe one complete source-bound native actor.</summary>
@@ -41,13 +44,18 @@ internal static class DialogueSpeakNativeCapture
         {
             return "--gpu composes the selected full actor; --part, --human-parts and --meshes are unsupported.";
         }
-        if (request.Times.Count != 1 || request.Interval.HasValue || !double.IsFinite(request.Times[0]) || request.Times[0] < 0)
+        // One --time keeps the single sample; several --time values or an --interval render a frame sequence of the
+        // same prepared actor, each posed at its own exact audio time. The general checks below require one of them.
+        if (request.Times.Any(static time => !double.IsFinite(time) || time < 0))
         {
-            return "--gpu requires exactly one finite, nonnegative --time and no --interval.";
+            return "--gpu requires finite, nonnegative --time values.";
         }
         try
         {
-            _ = TimeSpan.FromSeconds(request.Times[0]);
+            foreach (var time in request.Times)
+            {
+                _ = TimeSpan.FromSeconds(time);
+            }
         }
         catch (OverflowException)
         {

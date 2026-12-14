@@ -418,9 +418,9 @@ public sealed class DialogueSpeakCommandTests : IDisposable
     [InlineData("explicit-delay")]
     [InlineData("raw-parts")]
     [InlineData("meshes")]
-    [InlineData("multiple-times")]
-    [InlineData("interval")]
     [InlineData("negative-time")]
+    [InlineData("negative-time-in-sequence")]
+    [InlineData("nonpositive-interval")]
     [InlineData("overflow-time")]
     [InlineData("missing-output")]
     public async Task NativeRequestsRefuseUnsupportedCombinationsBeforeOpeningSources(string variant)
@@ -434,9 +434,9 @@ public sealed class DialogueSpeakCommandTests : IDisposable
             "explicit-delay" => request with { SpeechDelaySeconds = 0, Masters = [] },
             "raw-parts" => request with { Parts = [(ActorSpeechPartKind.Head, "head.nif")] },
             "meshes" => request with { Meshes = "other" },
-            "multiple-times" => request with { Times = [0d, 1d] },
-            "interval" => request with { Interval = 0.1 },
             "negative-time" => request with { Times = [-1d] },
+            "negative-time-in-sequence" => request with { Times = [0d, -1d] },
+            "nonpositive-interval" => request with { Times = [], Interval = 0d },
             "overflow-time" => request with { Times = [double.MaxValue] },
             "missing-output" => request with { Output = null },
             _ => throw new ArgumentException(variant, nameof(variant))
@@ -452,6 +452,25 @@ public sealed class DialogueSpeakCommandTests : IDisposable
         Assert.Empty(result.Stdout);
         Assert.NotEmpty(result.Stderr);
         Assert.Empty(Directory.EnumerateFileSystemEntries(_directory));
+    }
+
+    /// <summary>A native frame sequence takes several --time values or an --interval, alone or together.</summary>
+    [Theory]
+    [InlineData("several-times")]
+    [InlineData("interval")]
+    [InlineData("times-and-interval")]
+    public void NativeSequencesValidateWithSeveralTimesOrAnInterval(string variant)
+    {
+        var request = Request([0d], delay: null, masters: ["FalloutNV.esm"], output: _directory)
+            with { Gpu = true, NpcFormId = 0x92BD2 };
+        request = variant switch
+        {
+            "several-times" => request with { Times = [0d, 0.5d, 1d] },
+            "interval" => request with { Times = [], Interval = 1d / 30d },
+            "times-and-interval" => request with { Times = [0.25d], Interval = 0.1d },
+            _ => throw new ArgumentException(variant, nameof(variant))
+        };
+        Assert.Null(DialogueSpeakCommand.Validate(request));
     }
 
     /// <summary>Skyrim uses the same command grammar with an exact FUZ response and explicit selected actor.</summary>

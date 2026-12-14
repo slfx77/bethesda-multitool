@@ -157,8 +157,13 @@ dialogue speak <lip> (--speech-delay S | --master P...) [--time T,...] [--interv
                                 #   --gpu --npc <hex> (`228780b2c`, Windows build): ONE complete New Vegas or (since
                                 #   `9d4eef496`) Fallout 3 PC actor at
                                 #   ONE --time, ordered --master, a FRESH -o (speech-native.png + speech-frames.json;
-                                #   parts, --meshes, --interval and --speech-delay refused), portrait-framed (no bounds
+                                #   parts, --meshes and --speech-delay refused), portrait-framed (no bounds
                                 #   = refused, no full-body fallback), the head moving as below.
+                                #   Sequence (2026-12-14): several --time values or --interval S (step * S to the end
+                                #   of the queue, the CPU rule, never accumulated) render the same prepared actor once
+                                #   per time as speech-native-00000.png..., each a complete capture at its own audio
+                                #   time; speech-frames.json then lists frames[] {png, audioSeconds, weights} instead
+                                #   of the single audioSeconds/png/weights. One --time output is unchanged.
                                 #   ⚑ Original Skyrim (`b4cbe9e20`): <lip> may instead be a .fuz path inside --source (a
                                 #   FUZ needs --gpu and --source), exactly one cataloged sound\voice entry, read with
                                 #   its own embedded LIP; every --master a Skyrim plugin, none missing; the FUZ's

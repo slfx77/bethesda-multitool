@@ -24,6 +24,15 @@ namespace BethesdaMultitool.CLI.Commands.Dialogue;
 /// </summary>
 internal static class DialogueSpeakNativeRunner
 {
+    /// <summary>The PNG of a single --time capture.</summary>
+    private const string SinglePng = "speech-native.png";
+
+    /// <summary>The prefix of a sequence's numbered PNGs, speech-native-00000.png onward in sample order.</summary>
+    private const string SequencePngPrefix = "speech-native-";
+
+    /// <summary>One captured sample: its audio position, the channel weights it was posed with, and its PNG.</summary>
+    private sealed record NativeSpeechSample(TimeSpan Position, float[] Weights, string Png);
+
     /// <summary>Reuses selected-source preparation and the existing native owner without opening a window.</summary>
     internal static async Task<int> RunAsync(DialogueSpeakRequest request, (byte[] Bytes, string Locator) lip,
         LipTimeline timeline, TextWriter output, TextWriter error, CancellationToken cancellationToken,
@@ -33,9 +42,11 @@ internal static class DialogueSpeakNativeRunner
         {
             cancellationToken.ThrowIfCancellationRequested();
             var directory = Path.GetFullPath(request.Output!);
-            var pngPath = Path.Combine(directory, "speech-native.png");
+            var sequence = request.Interval.HasValue || request.Times.Count > 1;
+            var pngPath = Path.Combine(directory, SinglePng);
             var jsonPath = Path.Combine(directory, DialogueSpeakCommand.JsonFileName);
-            if (File.Exists(pngPath) || File.Exists(jsonPath))
+            if (File.Exists(pngPath) || File.Exists(jsonPath) ||
+                Directory.Exists(directory) && Directory.EnumerateFiles(directory, SequencePngPrefix + "*.png").Any())
             {
                 throw new IOException("Native speech output already exists; choose a fresh output directory.");
             }
@@ -74,24 +85,51 @@ internal static class DialogueSpeakNativeRunner
             {
                 throw new InvalidDataException("The selected actor has no admitted witnessed FO3/FNV head target/profile.");
             }
-            var position = TimeSpan.FromSeconds(request.Times[0]);
-            var frame = playback.Sample(generation, position, cancellationToken);
-            // The prepared scene owns its geometry, generated pixels and source plan; native texture reads own
-            // their leases. Capture retains that graph through the existing same-thread retirement path.
-            var sprite = NpcNativeCapture12.CapturePreparedSpeech(prepared, playback, position, request.Size, cancellationToken);
-            cancellationToken.ThrowIfCancellationRequested();
-            Directory.CreateDirectory(directory);
-            using (var png = new FileStream(pngPath, FileMode.CreateNew, FileAccess.Write, FileShare.None))
+            // Every time is computed from the request alone (explicit values, or step * interval to the end of the
+            // queue, the CPU probe's rule), never accumulated from the previous frame.
+            double[] times = sequence
+                ? DialogueSpeakCommand.SampleTimes(request, playback.Schedule)
+                : [request.Times[0]];
+            if (times.Length > DialogueSpeakCommand.MaximumSamples)
             {
-                PngWriter.WriteRgba(sprite.Pixels, sprite.Width, sprite.Height, png);
+                throw new NotSupportedException(string.Create(CultureInfo.InvariantCulture,
+                    $"{times.Length} samples exceed the {DialogueSpeakCommand.MaximumSamples}-sample bound."));
             }
+
+            var samples = new List<NativeSpeechSample>(times.Length);
+            for (var index = 0; index < times.Length; index++)
+            {
+                var position = TimeSpan.FromSeconds(times[index]);
+                var frame = playback.Sample(generation, position, cancellationToken);
+                // The prepared scene owns its geometry, generated pixels and source plan; native texture reads own
+                // their leases. Capture retains that graph through the existing same-thread retirement path. Each
+                // frame is one complete capture at its own audio time, exactly as a single --time capture would be.
+                var sprite = NpcNativeCapture12.CapturePreparedSpeech(prepared, playback, position, request.Size,
+                    cancellationToken);
+                cancellationToken.ThrowIfCancellationRequested();
+                Directory.CreateDirectory(directory);
+                var png = sequence
+                    ? SequencePngPrefix + index.ToString("D5", CultureInfo.InvariantCulture) + ".png"
+                    : SinglePng;
+                using (var file = new FileStream(Path.Combine(directory, png), FileMode.CreateNew, FileAccess.Write,
+                           FileShare.None))
+                {
+                    PngWriter.WriteRgba(sprite.Pixels, sprite.Width, sprite.Height, file);
+                }
+
+                samples.Add(new NativeSpeechSample(position, frame.Weights.ToArray(), png));
+            }
+
             using (var report = new FileStream(jsonPath, FileMode.CreateNew, FileAccess.Write, FileShare.None))
             using (var writer = new Utf8JsonWriter(report, new JsonWriterOptions { Indented = true }))
             {
-                WriteReport(writer, request, lip, prepared, playback, frame, position,
+                WriteReport(writer, request, lip, prepared, playback, samples, sequence,
                     resolver.Sources[request.NpcFormId.Value], infoSource, fuz);
             }
-            await output.WriteLineAsync("1 native full-actor sample; JSON " + jsonPath + "; PNG " + pngPath).ConfigureAwait(false);
+            await output.WriteLineAsync(sequence
+                ? string.Create(CultureInfo.InvariantCulture,
+                    $"{samples.Count} native full-actor samples; JSON {jsonPath}; PNGs {Path.Combine(directory, SequencePngPrefix)}*.png")
+                : "1 native full-actor sample; JSON " + jsonPath + "; PNG " + pngPath).ConfigureAwait(false);
             return 0;
         }
         catch (OperationCanceledException)
@@ -108,7 +146,7 @@ internal static class DialogueSpeakNativeRunner
     /// <summary>Records only a successfully uploaded, fenced and retired native sample, with explicit profile limits.</summary>
     private static void WriteReport(Utf8JsonWriter writer, DialogueSpeakRequest request,
         (byte[] Bytes, string Locator) lip, ActorSpeechScenePreparation prepared, ActorSpeechPlayback playback,
-        ActorSpeechFrame frame, TimeSpan position, LoadOrderRecordVersion npcSource,
+        IReadOnlyList<NativeSpeechSample> samples, bool sequence, LoadOrderRecordVersion npcSource,
         LoadOrderRecordVersion? infoSource, (DialogueAudioCandidate Candidate, byte[] Bytes)? fuz)
     {
         writer.WriteStartObject();
@@ -146,14 +184,38 @@ internal static class DialogueSpeakNativeRunner
         writer.WriteString("scene", prepared.Scene.SourceLabel);
         writer.WriteString("policy", prepared.Rig.Policy.Name);
         writer.WriteNumber("updatesPerSecond", request.UpdatesPerSecond);
-        writer.WriteNumber("audioSeconds", position.TotalSeconds);
+        if (!sequence)
+        {
+            writer.WriteNumber("audioSeconds", samples[0].Position.TotalSeconds);
+        }
         writer.WriteNumber("speechDelaySeconds", playback.SpeechDelay.Value!.Value);
         writer.WriteString("speechDelaySource", playback.SpeechDelay.Winner!.SourceName);
-        writer.WriteString("png", "speech-native.png");
-        writer.WriteNumber("size", request.Size);
-        writer.WriteStartArray("weights");
-        foreach (var weight in frame.Weights.Span) { writer.WriteNumberValue(weight); }
-        writer.WriteEndArray();
+        if (sequence)
+        {
+            // Each frame's own audio time, so a clip muxes the PNGs against the voice without guessing.
+            writer.WriteNumber("size", request.Size);
+            if (request.Interval is { } interval) writer.WriteNumber("intervalSeconds", interval);
+            writer.WriteStartArray("frames");
+            foreach (var sample in samples)
+            {
+                writer.WriteStartObject();
+                writer.WriteString("png", sample.Png);
+                writer.WriteNumber("audioSeconds", sample.Position.TotalSeconds);
+                writer.WriteStartArray("weights");
+                foreach (var weight in sample.Weights) { writer.WriteNumberValue(weight); }
+                writer.WriteEndArray();
+                writer.WriteEndObject();
+            }
+            writer.WriteEndArray();
+        }
+        else
+        {
+            writer.WriteString("png", samples[0].Png);
+            writer.WriteNumber("size", request.Size);
+            writer.WriteStartArray("weights");
+            foreach (var weight in samples[0].Weights) { writer.WriteNumberValue(weight); }
+            writer.WriteEndArray();
+        }
         writer.WriteStartObject("headTransforms");
         writer.WriteBoolean("applied", prepared.HeadTarget is not null);
         writer.WriteBoolean("requestedPoseUploaded", true);

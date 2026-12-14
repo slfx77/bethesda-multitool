@@ -4986,8 +4986,8 @@ Creature type: {3}</value></data>
   <data name="Cli_RenderNpc_MorrowindRefused" xml:space="preserve"><value>{0}: not drawn. {1}</value></data>
   <data name="Cli_RenderNpc_MorrowindWritten" xml:space="preserve"><value>{0}: written {1}</value></data>
   <data name="Cli_ExportNpc_MorrowindUnsupported" xml:space="preserve"><value>export npc does not compose Morrowind actors; draw them with render npc --gpu, or open the plugin's Actors tab and use Export GLB.</value></data>
-  <data name="Cli_DialogueSpeak_GpuHelp" xml:space="preserve"><value>Capture one complete selected FNV or original Skyrim LE actor at one explicit --time using witnessed defaults; Skyrim requires its cataloged FUZ in --source. Requires Windows, --npc, ordered --master and --output</value></data>
-  <data name="Cli_DialogueSpeak_NpcHelp" xml:space="preserve"><value>Exact hexadecimal load-order NPC FormID for --gpu; raw face-part and interval options are not supported</value></data>
+  <data name="Cli_DialogueSpeak_GpuHelp" xml:space="preserve"><value>Capture one complete selected FNV or original Skyrim LE actor using witnessed defaults: one explicit --time writes one PNG; several --time values or an --interval write a numbered PNG for each, posed at its own audio time. Skyrim requires its cataloged FUZ in --source. Requires Windows, --npc, ordered --master and --output</value></data>
+  <data name="Cli_DialogueSpeak_NpcHelp" xml:space="preserve"><value>Exact hexadecimal load-order NPC FormID for --gpu; raw face-part options are not supported</value></data>
   <data name="Cli_WorldPreview_Help" xml:space="preserve"><value>Render a bounded 2D terrain PNG without a window or GPU, including engine-default planes; transparent gaps, no objects or 3D material capture</value></data>
   <data name="Cli_WorldPreview_Output" xml:space="preserve"><value>New PNG path; existing files are never overwritten</value></data>
   <data name="Cli_WorldPreview_World" xml:space="preserve"><value>Exact world EditorID or hexadecimal FormID; load orders also accept plugin:FormID</value></data>

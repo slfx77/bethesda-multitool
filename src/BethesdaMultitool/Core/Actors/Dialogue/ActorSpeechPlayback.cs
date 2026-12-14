@@ -56,9 +56,13 @@ internal sealed class ActorSpeechPlayback
             : originalSkyrim
                 ? LipSpeechSchedule.CreateOriginalSkyrim(timeline, delay, cancellationToken)
                 : LipSpeechSchedule.Create(timeline, delay, cancellationToken);
+        Schedule = schedule;
         HeadTrackProfileId = schedule.HeadTrackProfileId;
         _cursor = new LipSpeechCursor(schedule, updatesPerSecond);
     }
+
+    /// <summary>The deterministic speech queue this playback replays, for callers that sample its whole length.</summary>
+    internal LipSpeechSchedule Schedule { get; }
 
     /// <summary>The exact source generation this playback was prepared for.</summary>
     internal long SourceGeneration { get; }
