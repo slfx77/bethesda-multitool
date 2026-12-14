@@ -1,5 +1,9 @@
 using System.CommandLine;
+using System.Text.Encodings.Web;
+using System.Text.Json;
 using BethesdaMultitool.Core.Analysis;
+using BethesdaMultitool.Core.Diagnostics;
+using BethesdaMultitool.Core.EsmView;
 using BethesdaMultitool.Core.Formats.Classic;
 using BethesdaMultitool.Core.Formats.Esm.Models;
 using Spectre.Console;
@@ -17,12 +21,31 @@ public static class StatsCommand
         var command = new Command("stats", CliText.Get("Cli_StatsCommand_Create_command_Help"));
 
         var fileArg = new Argument<string>("file") { Description = CliText.Get("Cli_StatsCommand_Create_fileArg_Help") };
+        var jsonOpt = new Option<bool>("--json") { Description = CliText.Get("Cli_StatsCommand_Create_json_Help") };
+        var outputOpt = new Option<string?>("-o", "--output")
+        {
+            Description = CliText.Get("Cli_StatsCommand_Create_output_Help")
+        };
 
         command.Arguments.Add(fileArg);
+        command.Options.Add(jsonOpt);
+        command.Options.Add(outputOpt);
 
         command.SetAction(async (parseResult, cancellationToken) =>
         {
             var filePath = parseResult.GetValue(fileArg)!;
+            var output = parseResult.GetValue(outputOpt);
+            if (parseResult.GetValue(jsonOpt))
+            {
+                return await RunJsonAsync(filePath, output, cancellationToken);
+            }
+
+            if (output != null)
+            {
+                await Console.Error.WriteLineAsync(CliText.Get("Cli_Stats_OutputNeedsJson"));
+                return 1;
+            }
+
             return await RunStatsAsync(filePath, cancellationToken);
         });
 
@@ -229,6 +252,129 @@ public static class StatsCommand
         }
 
         return categories;
+    }
+
+    /// <summary>
+    ///     <c>stats --json</c>: the Overview's record breakdown as the app shows it (RecordBreakdown: the totals line,
+    ///     the cards and rows that count more than 0, the card of unparsed types) and the text table's rows, as one JSON
+    ///     document on stdout or in a new file. The resolver's lines and the log go to stderr.
+    /// </summary>
+    private static async Task<int> RunJsonAsync(string filePath, string? outputPath, CancellationToken cancellationToken)
+    {
+        Logger.SetOutput(Console.Error);
+        try
+        {
+            if (outputPath != null && File.Exists(outputPath))
+            {
+                throw new IOException(CliText.Format("Cli_Stats_OutputExists", outputPath));
+            }
+
+            var errors = AnsiConsole.Create(new AnsiConsoleSettings { Out = new AnsiConsoleOutput(Console.Error) });
+            if (CliHelpers.ResolveAnalysisInputOn(filePath, out var analysisPath, errors, cancellationToken) is null)
+            {
+                return 1;
+            }
+
+            using var result = await UnifiedAnalyzer.AnalyzeAsync(analysisPath, null, cancellationToken);
+            using var document = new MemoryStream();
+            WriteJson(document, result);
+            document.Position = 0;
+            using var stream = outputPath is null
+                ? Console.OpenStandardOutput()
+                : new FileStream(outputPath, FileMode.CreateNew, FileAccess.Write);
+            await document.CopyToAsync(stream, cancellationToken);
+            return 0;
+        }
+        catch (OperationCanceledException) when (cancellationToken.IsCancellationRequested)
+        {
+            return 130;
+        }
+        catch (Exception exception)
+        {
+            await Console.Error.WriteLineAsync(exception.Message);
+            return 1;
+        }
+    }
+
+    internal static void WriteJson(Stream stream, UnifiedAnalysisResult result)
+    {
+        ArgumentNullException.ThrowIfNull(result);
+        var records = result.Records;
+        using var writer = new Utf8JsonWriter(stream, new JsonWriterOptions
+        {
+            Indented = true,
+            Encoder = JavaScriptEncoder.UnsafeRelaxedJsonEscaping
+        });
+        writer.WriteStartObject();
+        writer.WriteString("source", result.FilePath);
+        writer.WriteString("fileType", result.FileType.ToString());
+        writer.WriteString("game", records.Game.ToString());
+        writer.WriteStartObject("overview");
+        writer.WriteString("totals", RecordBreakdown.TotalsText(records, result.FileType));
+        writer.WriteNumber("processed", records.TotalRecordsProcessed);
+        writer.WriteNumber("parsed", records.TotalRecordsParsed);
+        writer.WriteStartArray("cards");
+        foreach (var (name, rows) in RecordBreakdown.Categories(records))
+        {
+            if (rows.All(row => row.Count == 0))
+            {
+                continue;
+            }
+
+            writer.WriteStartObject();
+            writer.WriteString("title", name);
+            WriteRows(writer, "rows", "label", rows);
+            writer.WriteEndObject();
+        }
+
+        writer.WriteEndArray();
+        if (records.UnparsedTypeCounts.Count > 0)
+        {
+            writer.WriteStartObject("unparsed");
+            writer.WriteString("title", RecordBreakdown.UnparsedTitle(result.FileType == AnalysisFileType.EsmFile));
+            WriteRows(writer, "rows", "type", RecordBreakdown.Unparsed(records.UnparsedTypeCounts));
+            writer.WriteEndObject();
+        }
+        else
+        {
+            writer.WriteNull("unparsed");
+        }
+
+        writer.WriteEndObject();
+        writer.WriteStartArray("stats");
+        foreach (var (category, type, count) in BuildCategories(records))
+        {
+            writer.WriteStartObject();
+            writer.WriteString("category", category);
+            writer.WriteString("type", type);
+            writer.WriteNumber("count", count);
+            writer.WriteEndObject();
+        }
+
+        writer.WriteEndArray();
+        writer.WriteNumber("totalParsed", records.TotalRecordsParsed);
+        writer.WriteNumber("totalProcessed", records.TotalRecordsProcessed);
+        writer.WriteEndObject();
+    }
+
+    private static void WriteRows(Utf8JsonWriter writer, string name, string labelName,
+        IEnumerable<(string Label, int Count)> rows)
+    {
+        writer.WriteStartArray(name);
+        foreach (var (label, count) in rows)
+        {
+            if (count == 0)
+            {
+                continue;
+            }
+
+            writer.WriteStartObject();
+            writer.WriteString(labelName, label);
+            writer.WriteNumber("count", count);
+            writer.WriteEndObject();
+        }
+
+        writer.WriteEndArray();
     }
 
     private static void DisplayStats(RecordCollection records)

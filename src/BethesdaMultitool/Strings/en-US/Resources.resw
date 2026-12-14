@@ -3202,6 +3202,10 @@ Creature type: {3}</value></data>
   <data name="Cli_ShowCommand_Create_offsetOption_Help" xml:space="preserve"><value>Select a physical REFR/ACHR/ACRE occurrence by file offset (decimal or 0x hex); with a load order, offset is in the winning plugin</value></data>
   <data name="Cli_StatsCommand_Create_command_Help" xml:space="preserve"><value>Show record type statistics for any supported file</value></data>
   <data name="Cli_StatsCommand_Create_fileArg_Help" xml:space="preserve"><value>Plugin, dump, game program, install folder or disc image</value></data>
+  <data name="Cli_StatsCommand_Create_json_Help" xml:space="preserve"><value>Write JSON: the Overview's record breakdown as the app shows it (totals line, cards, unparsed types) and the table's rows</value></data>
+  <data name="Cli_StatsCommand_Create_output_Help" xml:space="preserve"><value>With --json: new file to write (an existing file is refused); default: stdout</value></data>
+  <data name="Cli_Stats_OutputExists" xml:space="preserve"><value>The output file '{0}' already exists; name a new file.</value></data>
+  <data name="Cli_Stats_OutputNeedsJson" xml:space="preserve"><value>-o/--output writes the JSON document: add --json.</value></data>
   <data name="Cli_WorldCommand_Create_command_Help" xml:space="preserve"><value>World map diagnostics</value></data>
   <data name="Cli_WorldCommand_CreateHeightmapCommand_command_Help" xml:space="preserve"><value>Render a worldspace terrain heightmap to a grayscale PNG from parsed cell heights (includes Fallout 76 BTD-injected terrain)</value></data>
   <data name="Cli_WorldCommand_CreateHeightmapCommand_inputArg_Help" xml:space="preserve"><value>Path to ESM file</value></data>
@@ -4049,6 +4053,7 @@ Creature type: {3}</value></data>
   <data name="Cli_CoverageCommand_Create_outputOpt_Help" xml:space="preserve"><value>Save report to file</value></data>
   <data name="Cli_CoverageCommand_Create_verboseOpt_Help" xml:space="preserve"><value>Show all gaps (not just top 20)</value></data>
   <data name="Cli_CoverageCommand_Create_pdbOpt_Help" xml:space="preserve"><value>Path to PDB globals file for module data analysis</value></data>
+  <data name="Cli_CoverageCommand_Create_formatOpt_Help" xml:space="preserve"><value>Output format: text (the report) or json (the Coverage tab's tables and every gap)</value></data>
   <data name="Cli_DmpAnalyzeCommand_Create_command_Help" xml:space="preserve"><value>Analyze DMP files via the unified semantic pipeline (cells, persistent refs, map markers, worldspaces)</value></data>
   <data name="Cli_DmpAnalyzeCommand_Create_pathArg_Help" xml:space="preserve"><value>Path to a .dmp file or a directory containing .dmp files</value></data>
   <data name="Cli_DmpCandidateOverlayCommand_Create_command_Help" xml:space="preserve"><value>Build a VIEW-ONLY overlay ESP that places reviewed dangling-ref candidates into synthetic interior cells (with their dump base/position) so you can inspect the clusters WITH MODELS in the 3D viewer. Load FalloutNV.esm + this ESP via the GUI Load Order.</value></data>

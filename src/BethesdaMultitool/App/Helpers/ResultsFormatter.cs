@@ -1,5 +1,6 @@
 using System.Text;
 using BethesdaMultitool.Core.Coverage;
+using BethesdaMultitool.Core.EsmView;
 using BethesdaMultitool.Core.Recovery;
 
 namespace BethesdaMultitool;
@@ -10,49 +11,13 @@ namespace BethesdaMultitool;
 /// </summary>
 internal static class ResultsFormatter
 {
-    internal static List<string[]> BuildCoverageSummaryRows(CoverageResult coverage)
-    {
-        List<string[]> rows =
-        [
-            ["Coverage", "Bytes", "Share"],
-            ["File size", $"{coverage.FileSize:N0}", ""],
-            [$"Memory regions ({coverage.TotalMemoryRegions:N0})", $"{coverage.TotalRegionBytes:N0}", ""],
-            ["Minidump overhead", $"{coverage.MinidumpOverhead:N0}", ""],
-            ["Recognized data", $"{coverage.TotalRecognizedBytes:N0}", $"{coverage.RecognizedPercent:F1}%"]
-        ];
-        foreach (var (category, bytes) in coverage.CategoryBytes.OrderByDescending(pair => pair.Value))
-        {
-            var name = category switch
-            {
-                CoverageCategory.Header => "Minidump header",
-                CoverageCategory.Module => "Modules",
-                CoverageCategory.CarvedFile => "Carved files",
-                CoverageCategory.EsmRecord => "ESM records",
-                _ => category.ToString()
-            };
-            var percent = coverage.TotalRegionBytes > 0 ? 100.0 * bytes / coverage.TotalRegionBytes : 0;
-            rows.Add([name, $"{bytes:N0}", $"{percent:F1}%"]);
-        }
-        rows.Add(["Uncovered", $"{coverage.TotalGapBytes:N0}", $"{coverage.GapPercent:F1}%"]);
-        return rows;
-    }
+    /// <summary>The Coverage tab's summary table (CoverageTables, which <c>dmp coverage -f json</c> writes too).</summary>
+    internal static List<string[]> BuildCoverageSummaryRows(CoverageResult coverage) =>
+        CoverageTables.SummaryRows(coverage);
 
-    internal static List<string[]> BuildCoverageClassificationRows(CoverageResult coverage)
-    {
-        List<string[]> rows = [["Classification", "Bytes", "Share", "Regions"]];
-        var totalGapBytes = coverage.TotalGapBytes;
-        var groups = coverage.Gaps.GroupBy(gap => gap.Classification)
-            .Select(group => (group.Key, Bytes: group.Sum(gap => gap.Size), Count: group.Count()))
-            .OrderByDescending(group => group.Bytes);
-        foreach (var (classification, bytes, count) in groups)
-        {
-            var name = FileTypeColors.GapDisplayNames.GetValueOrDefault(classification, classification.ToString());
-            var percent = totalGapBytes > 0 ? 100.0 * bytes / totalGapBytes : 0;
-            rows.Add([name, $"{bytes:N0}", $"{percent:F1}%", $"{count:N0}"]);
-        }
-        if (rows.Count == 1) rows.Add(["No gaps", "0", "0%", "0"]);
-        return rows;
-    }
+    /// <summary>The Coverage tab's classification table (CoverageTables).</summary>
+    internal static List<string[]> BuildCoverageClassificationRows(CoverageResult coverage) =>
+        CoverageTables.ClassificationRows(coverage);
 
     /// <summary>
     ///     Builds the list of <see cref="CoverageGapEntry" /> view models from coverage gaps.
@@ -62,26 +27,22 @@ internal static class ResultsFormatter
         Func<long, string> formatSize,
         IReadOnlyList<DmpGapRecoveryCandidate>? recoverableCandidates = null, CancellationToken cancellationToken = default)
     {
-        var candidatesByGap = recoverableCandidates?
-                                  .GroupBy(c => (c.GapFileOffset, c.GapSize))
-                                  .ToDictionary(g => g.Key, g => g.ToList()) ??
-                              new Dictionary<(long GapFileOffset, long GapSize), List<DmpGapRecoveryCandidate>>();
+        var candidatesByGap = CoverageTables.CandidatesByGap(recoverableCandidates);
         var entries = new List<CoverageGapEntry>(coverage.Gaps.Count);
         for (var i = 0; i < coverage.Gaps.Count; i++)
         {
             cancellationToken.ThrowIfCancellationRequested();
             var gap = coverage.Gaps[i];
             candidatesByGap.TryGetValue((gap.FileOffset, gap.Size), out var candidates);
-            var gapDisplayName = FileTypeColors.GapDisplayNames.GetValueOrDefault(
-                gap.Classification, gap.Classification.ToString());
+            var gapDisplayName = CoverageTables.GapDisplayName(gap.Classification);
             entries.Add(new CoverageGapEntry
             {
                 Index = i + 1,
                 FileOffset = $"0x{gap.FileOffset:X8}",
                 Size = formatSize(gap.Size),
                 Classification = gapDisplayName,
-                Recoverable = FormatRecoverableSummary(candidates),
-                Evidence = FormatRecoverableEvidence(candidates),
+                Recoverable = CoverageTables.RecoverableSummary(candidates),
+                Evidence = CoverageTables.RecoverableEvidence(candidates),
                 Context = gap.Context,
                 RawFileOffset = gap.FileOffset,
                 RawSize = gap.Size
@@ -89,35 +50,6 @@ internal static class ResultsFormatter
         }
 
         return entries;
-    }
-
-    private static string FormatRecoverableSummary(List<DmpGapRecoveryCandidate>? candidates)
-    {
-        if (candidates is not { Count: > 0 })
-        {
-            return "";
-        }
-
-        var promoted = candidates.Count(c => c.Disposition != DmpGapRecoveryDisposition.AuditOnly);
-        return promoted > 0
-            ? $"{candidates.Count:N0} ({promoted:N0} eligible)"
-            : $"{candidates.Count:N0}";
-    }
-
-    private static string FormatRecoverableEvidence(IReadOnlyList<DmpGapRecoveryCandidate>? candidates)
-    {
-        if (candidates is not { Count: > 0 })
-        {
-            return "";
-        }
-
-        return string.Join(", ",
-            candidates
-                .GroupBy(c => c.DisplayFamily)
-                .OrderByDescending(g => g.Count())
-                .ThenBy(g => g.Key, StringComparer.Ordinal)
-                .Take(4)
-                .Select(g => $"{g.Key} x{g.Count():N0}"));
     }
 
     /// <summary>
@@ -168,130 +100,14 @@ internal static class ResultsFormatter
     ///     Returns an array of (category name, record label/count pairs).
     /// </summary>
     internal static (string Name, (string Label, int Count)[] Records)[] BuildRecordBreakdownCategories(
-        Core.Formats.Esm.Models.RecordCollection r)
-    {
-        // Games whose records have no typed list (Morrowind/TES3) land in GenericRecords. Count by
-        // type and prefer the typed-list count, falling back to the generic group — so the breakdown
-        // shows the same categories for every game. Consumed types are tracked for the catch-all.
-        var byType = r.GenericRecords
-            .GroupBy(x => x.RecordType, StringComparer.Ordinal)
-            .ToDictionary(g => g.Key, g => g.Count(), StringComparer.Ordinal);
-        var consumed = new HashSet<string>(StringComparer.Ordinal);
-
-        int C(int typed, params string[] types)
-        {
-            if (typed > 0)
-            {
-                return typed;
-            }
-
-            var sum = 0;
-            foreach (var t in types)
-            {
-                if (byType.TryGetValue(t, out var n))
-                {
-                    sum += n;
-                    consumed.Add(t);
-                }
-            }
-
-            return sum;
-        }
-
-        var categories = new List<(string Name, (string Label, int Count)[] Records)>
-        {
-            ("Characters",
-            [
-                ("NPCs", C(r.Npcs.Count, "NPC_")), ("Creatures", C(r.Creatures.Count, "CREA")),
-                ("Races", C(r.Races.Count, "RACE")), ("Factions", C(r.Factions.Count, "FACT")),
-                ("Birthsigns", C(0, "BSGN")), ("Skills", C(0, "SKIL")), ("Body Parts", C(0, "BODY"))
-            ]),
-            ("Character Appearance",
-            [
-                ("Eyes", r.Eyes.Count), ("Hair", r.Hair.Count), ("Head Parts", r.HeadParts.Count),
-                ("Voice Types", r.VoiceTypes.Count)
-            ]),
-            ("AI",
-            [
-                ("AI Packages", r.Packages.Count)
-            ]),
-            ("Quests & Dialogue",
-            [
-                ("Quests", r.Quests.Count), ("Dialog Topics", C(r.DialogTopics.Count, "DIAL")),
-                ("Dialogue", C(r.Dialogues.Count, "INFO")),
-                ("Notes", r.Notes.Count), ("Books", C(r.Books.Count, "BOOK")), ("Terminals", r.Terminals.Count),
-                ("Scripts", C(r.Scripts.Count, "SCPT"))
-            ]),
-            ("Items",
-            [
-                ("Weapons", C(r.Weapons.Count, "WEAP")), ("Armor", C(r.Armor.Count, "ARMO")),
-                ("Clothing", C(0, "CLOT")), ("Ammo", r.Ammo.Count), ("Consumables", r.Consumables.Count),
-                ("Potions", C(0, "ALCH")), ("Ingredients", C(r.Ingredients.Count, "INGR")),
-                ("Apparatus", C(0, "APPA")), ("Tools", C(0, "REPA", "PROB", "LOCK")),
-                ("Misc Items", C(r.MiscItems.Count, "MISC")), ("Keys", r.Keys.Count),
-                ("Containers", C(r.Containers.Count, "CONT")),
-                ("Leveled Lists", C(r.LeveledLists.Count, "LEVI", "LEVC"))
-            ]),
-            ("Abilities",
-            [
-                ("Perks", r.Perks.Count), ("Spells", C(r.Spells.Count, "SPEL")),
-                ("Enchantments", C(r.Enchantments.Count, "ENCH")), ("Magic Effects", C(0, "MGEF")),
-                ("Base Effects", r.BaseEffects.Count)
-            ]),
-            ("World",
-            [
-                ("Cells", r.Cells.Count), ("Worldspaces", r.Worldspaces.Count),
-                ("Map Markers", r.MapMarkers.Count), ("Land Textures", C(r.LandTextures.Count, "LTEX")),
-                ("Regions", C(r.Regions.Count, "REGN")),
-                ("Statics", C(r.Statics.Count, "STAT")), ("Doors", C(r.Doors.Count, "DOOR")),
-                ("Lights", C(r.Lights.Count, "LIGH")),
-                ("Furniture", r.Furniture.Count), ("Activators", C(r.Activators.Count, "ACTI"))
-            ]),
-            ("Gameplay",
-            [
-                ("Globals", C(r.Globals.Count, "GLOB")), ("Game Settings", C(r.GameSettings.Count, "GMST")),
-                ("Classes", C(r.Classes.Count, "CLAS")),
-                ("Challenges", r.Challenges.Count), ("Reputations", r.Reputations.Count),
-                ("Messages", r.Messages.Count), ("Form Lists", r.FormLists.Count)
-            ]),
-            ("Audio",
-            [
-                ("Sounds", C(r.Sounds.Count, "SOUN")), ("Sound Generators", C(0, "SNDG"))
-            ]),
-            ("Crafting & Combat",
-            [
-                ("Weapon Mods", r.WeaponMods.Count), ("Recipes", r.Recipes.Count),
-                ("Recipe Categories", r.RecipeCategories.Count),
-                ("Constructible Objects", r.ConstructibleObjects.Count),
-                ("Projectiles", r.Projectiles.Count),
-                ("Explosions", r.Explosions.Count)
-            ])
-        };
-
-        // Any generic types not mapped above (e.g. PGRD/SSCR) — surface them so the breakdown is complete.
-        var other = byType
-            .Where(kv => !consumed.Contains(kv.Key) && kv.Value > 0)
-            .OrderByDescending(kv => kv.Value)
-            .Select(kv => (kv.Key, kv.Value))
-            .ToArray();
-        if (other.Length > 0)
-        {
-            categories.Add(("Other Records", other));
-        }
-
-        return categories.ToArray();
-    }
+        Core.Formats.Esm.Models.RecordCollection r) =>
+        RecordBreakdown.Categories(r);
 
     /// <summary>
     ///     Returns unparsed record types sorted by count descending,
     ///     as (type name, count) tuples suitable for UI display.
     /// </summary>
     internal static (string Label, int Count)[] GetUnparsedRecords(
-        Dictionary<string, int> unparsedTypeCounts)
-    {
-        return unparsedTypeCounts
-            .OrderByDescending(x => x.Value)
-            .Select(x => (x.Key, x.Value))
-            .ToArray();
-    }
+        Dictionary<string, int> unparsedTypeCounts) =>
+        RecordBreakdown.Unparsed(unparsedTypeCounts);
 }

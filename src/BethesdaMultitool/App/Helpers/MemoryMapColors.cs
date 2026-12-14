@@ -35,16 +35,7 @@ public static class MemoryMapColors
     ///     Human-readable display names for gap classifications (used by coverage tab).
     /// </summary>
     public static readonly FrozenDictionary<GapClassification, string> GapDisplayNames =
-        new Dictionary<GapClassification, string>
-        {
-            [GapClassification.AsciiText] = "ASCII Text",
-            [GapClassification.StringPool] = "String Pool",
-            [GapClassification.PointerDense] = "Pointer Dense",
-            [GapClassification.AssetManagement] = "Asset Mgmt",
-            [GapClassification.RecordSignature] = "Record Signatures",
-            [GapClassification.BinaryData] = "Binary Data",
-            [GapClassification.ZeroFill] = "Zero Fill"
-        }.ToFrozenDictionary();
+        CoverageTables.GapDisplayNames;
 
     /// <summary>
     ///     Legend categories for UI display.

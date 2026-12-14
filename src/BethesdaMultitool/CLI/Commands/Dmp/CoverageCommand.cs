@@ -1,10 +1,16 @@
 using System.CommandLine;
+using System.Globalization;
 using System.IO.MemoryMappedFiles;
+using System.Text.Encodings.Web;
+using System.Text.Json;
 using BethesdaMultitool.Core.Analysis;
 using BethesdaMultitool.Core.Coverage;
+using BethesdaMultitool.Core.Diagnostics;
 using BethesdaMultitool.Core.Minidump;
 using BethesdaMultitool.Core.Pdb;
+using BethesdaMultitool.Core.Recovery;
 using BethesdaMultitool.Core.RuntimeBuffer;
+using BethesdaMultitool.Core.Semantic;
 using Spectre.Console;
 
 namespace BethesdaMultitool.CLI.Commands.Dmp;
@@ -22,19 +28,32 @@ public static class CoverageCommand
         var outputOpt = new Option<string?>("-o", "--output") { Description = CliText.Get("Cli_CoverageCommand_Create_outputOpt_Help") };
         var verboseOpt = new Option<bool>("-v", "--verbose") { Description = CliText.Get("Cli_CoverageCommand_Create_verboseOpt_Help") };
         var pdbOpt = new Option<string?>("--pdb") { Description = CliText.Get("Cli_CoverageCommand_Create_pdbOpt_Help") };
+        var formatOpt = new Option<string>("-f", "--format")
+        {
+            Description = CliText.Get("Cli_CoverageCommand_Create_formatOpt_Help"),
+            DefaultValueFactory = _ => "text"
+        };
+        formatOpt.AcceptOnlyFromAmong("text", "json");
 
         command.Arguments.Add(inputArg);
         command.Options.Add(outputOpt);
         command.Options.Add(verboseOpt);
         command.Options.Add(pdbOpt);
+        command.Options.Add(formatOpt);
 
-        command.SetAction(async (parseResult, _) =>
+        command.SetAction(async (parseResult, cancellationToken) =>
         {
             var input = parseResult.GetValue(inputArg)!;
             var output = parseResult.GetValue(outputOpt);
             var verbose = parseResult.GetValue(verboseOpt);
             var pdb = parseResult.GetValue(pdbOpt);
+            if (parseResult.GetValue(formatOpt) == "json")
+            {
+                return await ExecuteJsonAsync(input, output, pdb, cancellationToken);
+            }
+
             await ExecuteAsync(input, output, verbose, pdb);
+            return 0;
         });
 
         return command;
@@ -129,6 +148,169 @@ public static class CoverageCommand
         {
             RenderToConsole(AnsiConsole.Console, coverage, Path.GetFileName(input), verbose);
         }
+    }
+
+    /// <summary>
+    ///     <c>dmp coverage -f json</c>: the Coverage tab's tables as the app builds them. The dump is analyzed as the
+    ///     app analyzes it (recoverable gap candidates discovered, never promoted), so each gap carries the tab's
+    ///     Recoverable and Evidence columns (CoverageTables); every gap is listed. The document goes to stdout, or to
+    ///     <paramref name="outputPath" /> (replaced, as the text report is); progress and the log go to stderr.
+    /// </summary>
+    private static async Task<int> ExecuteJsonAsync(string input, string? outputPath, string? pdbPath,
+        CancellationToken cancellationToken)
+    {
+        Logger.SetOutput(Console.Error);
+        try
+        {
+            if (!File.Exists(input))
+            {
+                throw new FileNotFoundException(CliText.Format("Cli_Common_FileNotFound", input), input);
+            }
+
+            if (pdbPath != null && !File.Exists(pdbPath))
+            {
+                throw new FileNotFoundException(CliText.Format("Cli_Common_FileNotFound", pdbPath), pdbPath);
+            }
+
+            var analysis = await SemanticFileLoader.AnalyzeOnlyAsync(input, new SemanticFileLoadOptions
+            {
+                FileType = AnalysisFileType.Minidump,
+                GapRecovery = DmpGapRecoveryOptions.DiscoverOnly
+            }, cancellationToken);
+            CoverageResult coverage;
+            using (var mapping = MemoryMappedFile.CreateFromFile(input, FileMode.Open, null, 0,
+                       MemoryMappedFileAccess.Read))
+            using (var accessor = mapping.CreateViewAccessor(0, 0, MemoryMappedFileAccess.Read))
+            {
+                coverage = CoverageAnalyzer.Analyze(analysis, accessor, cancellationToken);
+                if (pdbPath != null && coverage.Error == null)
+                {
+                    coverage.PdbAnalysis = CoverageAnalyzer.AnalyzePdbGlobals(analysis, accessor, pdbPath);
+                }
+            }
+
+            using var document = new MemoryStream();
+            WriteJson(document, input, coverage, analysis.RecoverableGapCandidates, cancellationToken);
+            document.Position = 0;
+            if (string.IsNullOrEmpty(outputPath))
+            {
+                await using var stdout = Console.OpenStandardOutput();
+                await document.CopyToAsync(stdout, cancellationToken);
+            }
+            else
+            {
+                var outputDir = Path.GetDirectoryName(outputPath);
+                if (!string.IsNullOrEmpty(outputDir))
+                {
+                    Directory.CreateDirectory(outputDir);
+                }
+
+                await File.WriteAllBytesAsync(outputPath, document.ToArray(), cancellationToken);
+            }
+
+            return coverage.Error == null ? 0 : 1;
+        }
+        catch (OperationCanceledException) when (cancellationToken.IsCancellationRequested)
+        {
+            return 130;
+        }
+        catch (Exception exception)
+        {
+            await Console.Error.WriteLineAsync(exception.Message);
+            return 1;
+        }
+    }
+
+    internal static void WriteJson(Stream stream, string input, CoverageResult coverage,
+        IReadOnlyList<DmpGapRecoveryCandidate>? candidates, CancellationToken cancellationToken = default)
+    {
+        ArgumentNullException.ThrowIfNull(coverage);
+        using var writer = new Utf8JsonWriter(stream, new JsonWriterOptions
+        {
+            Indented = true,
+            Encoder = JavaScriptEncoder.UnsafeRelaxedJsonEscaping
+        });
+        writer.WriteStartObject();
+        writer.WriteString("source", Path.GetFullPath(input));
+        if (coverage.Error != null)
+        {
+            writer.WriteString("error", coverage.Error);
+            writer.WriteEndObject();
+            return;
+        }
+
+        writer.WriteNumber("fileSize", coverage.FileSize);
+        writer.WriteNumber("recognizedPercent", coverage.RecognizedPercent);
+        writer.WriteNumber("gapPercent", coverage.GapPercent);
+        WriteTable(writer, "summary", CoverageTables.SummaryRows(coverage));
+        WriteTable(writer, "classification", CoverageTables.ClassificationRows(coverage));
+        var byGap = CoverageTables.CandidatesByGap(candidates);
+        writer.WriteNumber("recoverableCandidates", candidates?.Count ?? 0);
+        writer.WriteStartArray("gaps");
+        for (var i = 0; i < coverage.Gaps.Count; i++)
+        {
+            cancellationToken.ThrowIfCancellationRequested();
+            var gap = coverage.Gaps[i];
+            byGap.TryGetValue((gap.FileOffset, gap.Size), out var found);
+            writer.WriteStartObject();
+            writer.WriteNumber("index", i + 1);
+            writer.WriteNumber("fileOffset", gap.FileOffset);
+            writer.WriteString("fileOffsetText", "0x" + gap.FileOffset.ToString("X8", CultureInfo.InvariantCulture));
+            writer.WriteNumber("size", gap.Size);
+            writer.WriteString("classification", CoverageTables.GapDisplayName(gap.Classification));
+            writer.WriteString("recoverable", CoverageTables.RecoverableSummary(found));
+            writer.WriteString("evidence", CoverageTables.RecoverableEvidence(found));
+            if (!string.IsNullOrEmpty(gap.Context))
+            {
+                writer.WriteString("context", gap.Context);
+            }
+
+            writer.WriteEndObject();
+        }
+
+        writer.WriteEndArray();
+        if (coverage.PdbAnalysis is { } pdb)
+        {
+            writer.WriteStartObject("pdbGlobals");
+            writer.WriteNumber("parsed", pdb.TotalParsed);
+            writer.WriteNumber("dataSection", pdb.DataSectionGlobals);
+            writer.WriteNumber("resolved", pdb.ResolvedGlobals.Count);
+            writer.WriteNumber("unresolvable", pdb.UnresolvableCount);
+            writer.WriteNumber("heapPointers", pdb.HeapCount);
+            writer.WriteNumber("moduleRange", pdb.ModuleRangeCount);
+            writer.WriteNumber("nullOrZero", pdb.NullCount);
+            writer.WriteNumber("unmapped", pdb.UnmappedCount);
+            writer.WriteEndObject();
+        }
+
+        writer.WriteEndObject();
+    }
+
+    /// <summary>A table as the tab draws it: its first row the column names, then one object per row.</summary>
+    private static void WriteTable(Utf8JsonWriter writer, string name, List<string[]> rows)
+    {
+        writer.WriteStartObject(name);
+        writer.WriteStartArray("columns");
+        foreach (var column in rows[0])
+        {
+            writer.WriteStringValue(column);
+        }
+
+        writer.WriteEndArray();
+        writer.WriteStartArray("rows");
+        foreach (var row in rows.Skip(1))
+        {
+            writer.WriteStartArray();
+            foreach (var cell in row)
+            {
+                writer.WriteStringValue(cell);
+            }
+
+            writer.WriteEndArray();
+        }
+
+        writer.WriteEndArray();
+        writer.WriteEndObject();
     }
 
     private static void RenderToConsole(

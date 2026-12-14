@@ -100,7 +100,7 @@ public sealed class CarvedFileEntry : INotifyPropertyChanged
         ExtractionStatus.Partial => "\uE7BA", // Warning - extracted but not fully resident
         ExtractionStatus.Failed => "\uE711", // X
         ExtractionStatus.Skipped => "\uE738", // Emdash - ESM record not in report
-        _ => "\uE8FB" // More (horizontal dots) - pending/not extracted
+        _ => "\uE712" // More (horizontal dots) - pending/not extracted
     };
 
     /// <summary>Status indicator color (green extracted, amber partial, red failed, gray pending/skipped).</summary>

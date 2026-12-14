@@ -136,7 +136,7 @@ dotnet run --project src/BethesdaMultitool -f net10.0 -- <command> <args>
 # Format-agnostic commands (auto-detect file type: ESM, DMP, ESP)
 search text <file-or-dir> <pattern>    # Text search in any binary file
 search hex <file-or-dir> <hex-pattern> # Hex byte search (e.g., "6B F8 11 00")
-stats <file>                           # Record type statistics (categorized table)
+stats <file> [--json [-o <new>]]       # Record type statistics (categorized table); --json: the Overview's cards
 list <file> [-t TYPE] [-f FILTER]      # Browse reconstructed records
 show <file> <formid-or-editorid>       # Inspect record detail (NPC, quest, etc.)
 diff <fileA> <fileB> [-t TYPE] [-f ID] # Compare records between any two files, folders or disc images
@@ -235,7 +235,7 @@ dmp va2offset <file> <address>  # Convert VA to file offset
 dmp hexdump <file> <address>    # Hex dump at address
 dmp analyze <directory>          # Unified DMP analysis (persistent refs, map markers, runtime structs)
 dmp buffers <file>              # Memory buffer analysis
-dmp coverage <file>             # Runtime structure coverage analysis
+dmp coverage <file> [-f json]   # Runtime structure coverage analysis; json: the Coverage tab's tables and gaps
 dmp compare <f1> <f2>           # Cross-build HTML/JSON/CSV diff (weapons, NPCs, map markers, …)
 dmp formtype-census <file>      # FormType distribution analysis
 dmp game-time <file-or-dir>     # In-game date/time (game-clock GLOBs) per dump, sorted by build date

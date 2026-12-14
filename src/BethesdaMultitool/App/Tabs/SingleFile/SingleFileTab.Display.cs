@@ -230,7 +230,7 @@ public sealed partial class SingleFileTab
         // Unparsed record types
         if (r.UnparsedTypeCounts.Count > 0)
         {
-            var otherLabel = _session.IsEsmFile ? "Other (not parsed)" : "Other (not reconstructed)";
+            var otherLabel = Core.EsmView.RecordBreakdown.UnparsedTitle(_session.IsEsmFile);
             var otherRecords = ResultsFormatter.GetUnparsedRecords(r.UnparsedTypeCounts);
             RecordBreakdownPanel.Children.Add(PropertyPanelBuilder.BuildCategoryCard(otherLabel, otherRecords));
         }

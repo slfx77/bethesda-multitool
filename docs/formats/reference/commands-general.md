@@ -323,6 +323,22 @@ StatsCommandMorrowindTests (a TES3 plugin the test writes, default suite) and Te
 (Morrowind.esm, RUN_BUCKET_B: DIAL 2,358, INFO 23,693, PGRD 1,194); Daggerfall's output is pinned unchanged by
 StatsCommandClassicCategoryTests. The record tree's side: records-actors-dialogue.md.
 
+## `stats --json` and `dmp coverage -f json`: the Overview and Coverage tables (2026-12-14, CARVER-CLI-2)
+
+`stats <file> --json [-o <new>]` writes the Overview's record breakdown as the app shows it, for a plugin, a dump or
+a classic install: `overview.totals` (the line above the cards: parsed, reconstructed or synthesized),
+`overview.cards` (each card with its rows that count more than 0, as the Overview draws them) and `overview.unparsed`
+(the card of unparsed types and its title, or null), then the text table's rows (`stats`) and the totals. Both read
+`Core/EsmView/RecordBreakdown.cs`, which the app's `ResultsFormatter` and `PipelinePhaseHelper` now call. `-o` needs
+`--json` and names a new file.
+
+`dmp coverage <dump> -f json [-o <file>] [--pdb <globals>]` writes the Coverage tab's tables from
+`Core/Coverage/CoverageTables.cs` (the app's `ResultsFormatter` calls the same): `summary` and `classification` as
+`columns` plus `rows`, then every gap with its `index`, `fileOffset`, `fileOffsetText`, `size`, `classification` (the
+tab's name), `recoverable` and `evidence` (the dump analyzed as the app analyzes it: candidates discovered, never
+promoted) and its `context` where it has one; `pdbGlobals` counts with `--pdb`. `-o` replaces a file, as the text
+report does. DmpCoverageJsonTests and StatsJsonCommandTests (default suite).
+
 ## Notes that followed `dmp to-esm` in the command list
 
 ```text
