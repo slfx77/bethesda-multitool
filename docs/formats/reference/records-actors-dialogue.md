@@ -866,6 +866,29 @@ where the rows would be ("No topics match "zzz". Check the spelling or try fewer
 neither. F1 lists a "Record and dialogue trees" group: Ctrl+C copies the selected row's name, letters go to the next row
 whose name starts with them, Shift+F10 opens the row's menu.
 
+**The actors offered for a Fallout 3 or New Vegas line** (`81bb29d26`; FalloutDialogueSpeakers, DialogueVoiceTypes).
+The speech column chooses an actor for a line only among the actors the INFO itself declares, and only when the line's
+voice file leaves exactly one of them: the subject of its mandatory GetIsID (a group of that one member, read
+positively, not in an OR group) and, when its local ANAM names another actor, that actor too. A shared voice alone
+never chooses: without a declaration the box offers every actor of the voice. A declared spawn point whose traits,
+inventory and model all come from one leveled NPC list (nested lists followed, every hop a physical winner) stands for
+that list's actors; one that keeps its own inventory or model stands for itself. The voice search adds the ANAM actor's
+voice beside the INFO's own speaker test (DialogueVoiceTypes.Anam): the game's line chooser never tests ANAM, but files
+the line under the ANAM actor's voice. Measured on FalloutNV.esm and Fallout - Voices1.bsa (December 14, 2026): of the
+lines whose one required GetIsID character and differing ANAM actor have different voices, 192 hold their files in the
+ANAM actor's voice only, none in the GetIsID actor's only, and 2 have none; 167 of the 192 are ending slides the
+narrator reads (GetIsID Narrator), filed under the slide subject's voice, so the ANAM actor is not always the voice
+heard. The box chooses the named speaker on 171 of them (146 ending slides) and offers no actor on the 21 ending slides
+that name a creature. 67 New Vegas lines require one spawn point drawn from a leveled list, directly or through a
+template actor (vGOMCashier 00160802 reaches LVLN vGOMEncMuscle 0011D9D7 through vGOMVarMuscleGen 0011E52D); before,
+60 of them offered no actor and the other 7 every actor of the line's voice. Examples: the Tops Promoter (INFO
+0x001258B7, GetIsID spawn point 0x0012512A drawn from LVLN 0x00125131; the file is in maleadult08 only, so
+VStreetTopsPromoter03 0x00125127 is chosen, though its ANAM VStreetTopsPromoter02 is MaleAdult01Default) and the Tops
+goon (INFO 0x00129838, GetIsID VTopsBodyguardGoon2 MaleAdult08, ANAM VTopsAmbushGoon1 MaleAdult03, the file in
+maleadult03 only). Near misses: ANAM against GetIsID read as ambiguous chose no actor; GetIsID overruling ANAM searched
+MaleAdult08 alone and found no file. Tests: FalloutDialogueSpeakersTests and DialogueVoiceTypesTests (default suite,
+synthetic), FalloutDialogueSpeakersRetailTests (opt-in, the Steam New Vegas master).
+
 **Fallout 4's shared lines and button texts** (`74d14a717`). Since then the Fallout 4 extractor reads DNAM and RNAM
 (fallout4-fallout76.md, "Fallout 4 scenes as data"), so the Fallout 4 topic view changes in three ways without any
 window code changing. An INFO with DNAM and no NAM1 reads the shared note ("Its lines are stored in another response
