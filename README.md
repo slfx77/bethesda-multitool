@@ -89,7 +89,7 @@ The biggest gaps are ranked below the tables. In brief: Explore > Assets preview
 
 Most console releases of the plugin games that the app covers are only partly tested in the app: beside New Vegas on Xbox 360, Fallout 3 on Xbox 360 has its Records, Dialogue and Mesh cells accepted, New Vegas on PS3 its Records and Dialogue, the two Morrowind Xbox releases their Records and Dialogue, Skyrim on Xbox 360 its Records and Oblivion on Xbox 360 its World cell. Ten PC installer discs keep their data in installer cabinets; since November 16 the app reads the cabinets of nine of them (the Knights of the Nine disc's self-extracting installers are not read). Since December 3 the Morrowind CDs and the 2006 Oblivion DVD are also read in place as game sources: records and dialogue were seen in the app, and their maps and actors are tested (December 14) but not yet opened in the app.
 
-Of 352 cells over 44 rows: 54 Yes, 221 Partial, 6 CLI only, 31 No, 35 N/A, 5 Unknown. A further 23 releases are marked Unsupported. Where a cell's text in the list under its table starts with "Untested", it gives the expected result for a feature not yet tried on that build in the app, not a tested result; the cell's symbol is a rating when the build's data or a tested sibling release is enough evidence for one, and **?** (Unknown) otherwise.
+Of 352 cells over 44 rows: 54 Yes, 222 Partial, 6 CLI only, 30 No, 35 N/A, 5 Unknown. A further 23 releases are marked Unsupported. Where a cell's text in the list under its table starts with "Untested", it gives the expected result for a feature not yet tried on that build in the app, not a tested result; the cell's symbol is a rating when the build's data or a tested sibling release is enough evidence for one, and **?** (Unknown) otherwise.
 
 Each game or edition has a table with a row per platform. Symbols: **✓** (Yes) works in the app; **◐** (Partial) works, with the gaps listed under the table; **✗** (No) not available; **CLI** the command line has it and the GUI does not yet; **?** (Unknown) not enough evidence yet to rate it, usually because it has not been tried on that build; **n/a** (N/A) the build has no such content; **⊘** (Unsupported) a release that is out of scope: no support is planned.
 
@@ -198,7 +198,7 @@ Columns: **Records**: record views, formatting and scripts; **Dialogue**: conver
 
 | Platform | Records | Dialogue | Audio | Video | Mesh | World | NPC construction | Saves |
 | -------- | ------- | -------- | ----- | ----- | ---- | ----- | ---------------- | ----- |
-| PC       | ◐       | ◐        | ◐     | ◐     | ◐    | ✓     | ◐                | ✗     |
+| PC       | ◐       | ◐        | ◐     | ◐     | ◐    | ✓     | ◐                | ◐     |
 | PC demo  | ◐       | ◐        | ◐     | n/a   | ◐    | ◐     | ✗                | ✗     |
 
 - **PC:** Steam (2026-8-31 update, open `Redguard`); CD 1998-7-24 (extract DATA1.CAB from Disc 1 first).
@@ -209,7 +209,7 @@ Columns: **Records**: record views, formatting and scripts; **Dialogue**: conver
   - Mesh (◐): Textured meshes and .3DC stacks
   - World (✓): 27 maps: shaded terrain, sky, textured actors
   - NPC construction (◐): Placed actors textured at their rest frame
-  - Saves (✗): No Redguard save reader
+  - Saves (◐): Saves read in CLI, Explore: items, flags (tests)
 - **PC demo:** Demo 1998-11-25.
   - Records (◐): Records as on Steam: RWLD, RMAP, ROBJ, RTXT (tests)
   - Dialogue (◐): 172 voiced records; 43 conversation menus
@@ -218,7 +218,7 @@ Columns: **Records**: record views, formatting and scripts; **Dialogue**: conver
   - Mesh (◐): 3dfx meshes preview textured (tests)
   - World (◐): ISLAND in 2D, diagnostic hues (tests)
   - NPC construction (✗): 3dfx meshes refused
-  - Saves (✗): Demo saves; no Redguard save reader
+  - Saves (✗): Demo ships no save to read
 - Note: Placed actors are drawn textured as a still of the frame the game first shows them in; they do not animate. The CD release is untested (904 of its 909 shared files match the Steam release). The demo is detected as an install: its records, voiced lines and ISLAND's 2D map read as on Steam (in code and tests; not yet opened in the app), but its 3dfx-only art is not read, so the map's surface shows diagnostic hues.
 
 ### The Elder Scrolls III: Morrowind
