@@ -24,25 +24,91 @@ namespace BethesdaMultitool.Tests.Core.AssetBrowse;
 ///     and the Actors tab's services take their meshes and textures from <see cref="AssetSourceDiscovery.FromInstaller" />,
 ///     as SingleFileTab.NpcBrowser does for a mounted plugin. Nothing is extracted and the disc folder is unchanged.
 /// </summary>
+/// <remarks>
+///     One theory row per disc: its master is analyzed once for the row and released after it, so a run holds one
+///     analysis at a time. The three Morrowind CDs and the two Oblivion discs carry these masters (MD5 of the files
+///     <c>archive extract</c> wrote, December 14, 2026): the 2002-4-26 CD its own Morrowind.esm (79,821,084 bytes),
+///     the 2003-9-10 and 2004-8-11 CDs the Steam release's (79,837,557 bytes), which holds the same 1,390 LAND,
+///     2,675 NPC_ and 260 CREA records (counted by a separate record walker); their Morrowind.bsa is one file that
+///     differs from both the 2002 CD's and Steam's. The 2006-5-4 DVD and Game of the Year Disc 1 carry one
+///     Oblivion.esm (247,388,812 bytes, not Steam's).
+/// </remarks>
 [Collection(SequentialIntegrationGroup.Name)]
 [Trait("Category", BucketBTestGuard.Category)]
 public sealed class InstallerWorldAndActorsRetailTests
 {
-    private const string Morrowind = "The Elder Scrolls III - Morrowind (2002-4-26, PC - Final)";
-    private const string Oblivion = "The Elder Scrolls IV - Oblivion (2006-5-4, PC - Final)";
-
-    private static readonly Dictionary<string, Task<Opened>> Cache = new(StringComparer.Ordinal);
-    private static readonly Lock CacheGate = new();
+    private const string Morrowind2002 = "The Elder Scrolls III - Morrowind (2002-4-26, PC - Final)";
+    private const string Morrowind2003 = "The Elder Scrolls III - Morrowind (2003-9-10, PC - Final)";
+    private const string Morrowind2004 = "The Elder Scrolls III - Morrowind (2004-8-11, PC - Final)";
+    private const string Oblivion2006 = "The Elder Scrolls IV - Oblivion (2006-5-4, PC - Final)";
+    private const string OblivionGoty =
+        "The Elder Scrolls IV - Oblivion - Game of the Year Edition (2007-8-21, PC - Final)";
 
     /// <summary>
-    ///     Every actor of the 2002 CD's master is counted and every tenth, in record order, is built from the installer
-    ///     mount's meshes (building all 2,935 took 9 min 47 s; the Steam master's MorrowindActorSceneRetailTests builds
-    ///     them all from an install).
+    ///     A Morrowind CD read in place. The Maps view indexes the Wilderness world's 1,390 land squares and the CPU
+    ///     world preview draws a 4 x 4 cell square of them. Every actor of the master is counted and every tenth, in
+    ///     record order, is built from the installer mount's meshes (building all 2,935 took 9 min 47 s on the 2002 CD;
+    ///     the Steam master's MorrowindActorSceneRetailTests builds them all from an install). The ordinator and
+    ///     Huleeya load every texture they name through the Actors tab's service.
     /// </summary>
-    [Fact]
-    public async Task EveryTenthMorrowindActorOnThe2002CdBuildsFromTheInstallerMount()
+    /// <param name="build">The corpus build holding the CD.</param>
+    /// <returns>A task that completes when the CD was checked.</returns>
+    [Theory]
+    [InlineData(Morrowind2002)]
+    [InlineData(Morrowind2003)]
+    [InlineData(Morrowind2004)]
+    public async Task AMorrowindCdDrawsItsLandAndBuildsItsActorsFromTheInstallerMount(string build)
     {
-        var opened = await OpenAsync(Morrowind);
+        var opened = await OpenAsync(build, "");
+        var token = TestContext.Current.CancellationToken;
+
+        AssertLandAndPreview(opened, -3, -3, 1, 1_390, "Wilderness", token);
+        AssertEveryTenthMorrowindActorBuilds(opened, token);
+        AssertMorrowindActorTextures(opened, "ordinator wander", 26, token);
+        AssertMorrowindActorTextures(opened, "huleeya", 19, token);
+        opened.AssertDiscUnchanged();
+    }
+
+    /// <summary>
+    ///     An Oblivion disc read in place. The Maps view indexes 57 worlds' 28,489 land squares and the CPU world
+    ///     preview draws a 4 x 4 cell square of Tamriel; the Actors tab's service lists 1,978 NPCs and 574 creatures
+    ///     and builds Baurus with every texture he names loaded from the disc; and the Assets pane previews a model
+    ///     stored in a BSA inside the cabinets (cathedralcloisterrec01.nif), its geometry complete and all 14 of its
+    ///     textures loaded.
+    /// </summary>
+    /// <param name="build">The corpus build holding the disc.</param>
+    /// <param name="set">The set's folder in the build; empty for the build's root.</param>
+    /// <returns>A task that completes when the disc was checked.</returns>
+    [Theory]
+    [InlineData(Oblivion2006, "")]
+    [InlineData(OblivionGoty, "Disc 1")]
+    public async Task AnOblivionDiscDrawsItsLandBuildsBaurusAndPreviewsAModelFromItsCabinets(string build, string set)
+    {
+        var opened = await OpenAsync(build, set);
+        var token = TestContext.Current.CancellationToken;
+
+        AssertLandAndPreview(opened, 0, 0, 57, 28_489, "Tamriel", token);
+        AssertBaurusBuilds(opened, token);
+        await AssertTheAssetsPanePreviewsACabinetModelAsync(opened, token);
+        opened.AssertDiscUnchanged();
+    }
+
+    private static void AssertLandAndPreview(Opened opened, int x, int y, int worldCount, int landCount,
+        string largest, CancellationToken token)
+    {
+        var records = opened.Result.Records;
+        var worlds = records.Worldspaces.Where(world => world.Cells.Count > 0).ToList();
+        var index = WorldRenderCache.BuildExteriorCellIndex(worlds);
+        var world = worlds.MaxBy(candidate => candidate.Cells.Count)!;
+
+        var preview = WorldPreviewCommand.Render(records, world, x, y, 4, HeightmapColorScheme.Green, true, token);
+
+        Assert.Equal((worldCount, landCount, largest, 16), (worlds.Count,
+            index.Count(pair => pair.Value.Heightmap is not null), world.EditorId ?? "", preview.CellCount));
+    }
+
+    private static void AssertEveryTenthMorrowindActorBuilds(Opened opened, CancellationToken token)
+    {
         var records = opened.Result.Records;
         var discovery = AssetSourceDiscovery.FromInstaller(opened.Source);
         Assert.True(discovery.HasMeshes, "The installer mount offers no mesh source.");
@@ -54,7 +120,7 @@ public sealed class InstallerWorldAndActorsRetailTests
         var actors = records.GenericRecords.Where(record => record.Tes3 is { Deleted: false, Actor: not null }).ToList();
         for (var i = 0; i < actors.Count; i++)
         {
-            TestContext.Current.CancellationToken.ThrowIfCancellationRequested();
+            token.ThrowIfCancellationRequested();
             var plan = MorrowindActorComposer.Compose(records, actors[i].FormId);
             if (plan.IsCreature) { creatures++; }
             else { npcs++; }
@@ -76,17 +142,12 @@ public sealed class InstallerWorldAndActorsRetailTests
 
         Assert.Equal((2_675, 260, 294), (npcs, creatures, built));
         Assert.True(problems.Count == 0, string.Join(Environment.NewLine, problems.Take(20)));
-        opened.AssertDiscUnchanged();
     }
 
-    [Theory]
-    [InlineData("ordinator wander", 26)]
-    [InlineData("huleeya", 19)]
-    public async Task AMorrowindActorFromThe2002CdLoadsEveryTextureItNames(string actorId, int textureCount)
+    private static void AssertMorrowindActorTextures(Opened opened, string actorId, int textureCount,
+        CancellationToken token)
     {
-        var opened = await OpenAsync(Morrowind);
         var records = opened.Result.Records;
-        var token = TestContext.Current.CancellationToken;
         var discovery = AssetSourceDiscovery.FromInstaller(opened.Source);
         using var service = NpcBrowserService.TryCreateMorrowind(records, opened.Source.Identity, discovery,
             cancellationToken: token);
@@ -99,15 +160,11 @@ public sealed class InstallerWorldAndActorsRetailTests
         Assert.NotNull(scene);
         Assert.Equal(BethesdaGame.Morrowind, scene.Game);
         Assert.Null(service.MorrowindRefusal(formId));
-        AssertTexturesLoad(scene, discovery, textureCount);
-        opened.AssertDiscUnchanged();
+        AssertTexturesLoad(actorId, scene, discovery, textureCount);
     }
 
-    [Fact]
-    public async Task AnOblivionActorOnThe2006DvdBuildsWithItsTexturesThroughTheActorsTabsRoute()
+    private static void AssertBaurusBuilds(Opened opened, CancellationToken token)
     {
-        var opened = await OpenAsync(Oblivion);
-        var token = TestContext.Current.CancellationToken;
         var bytes = Assert.IsType<byte[]>(opened.Result.RawResult.MountedPluginBytes);
         var scan = Assert.IsType<EsmRecordScanResult>(opened.Result.RawResult.EsmRecords);
         var discovery = AssetSourceDiscovery.FromInstaller(opened.Source);
@@ -125,35 +182,11 @@ public sealed class InstallerWorldAndActorsRetailTests
         Assert.Equal((1_978, 574), (service.NpcCount, service.CreatureCount));
         Assert.NotNull(scene);
         Assert.Equal(BethesdaGame.Oblivion, scene.Game);
-        AssertTexturesLoad(scene, discovery, null);
-        opened.AssertDiscUnchanged();
+        AssertTexturesLoad("Baurus", scene, discovery, null);
     }
 
-    [Theory]
-    [InlineData(Morrowind, -3, -3, 1, 1_390, "Wilderness")]
-    [InlineData(Oblivion, 0, 0, 57, 28_489, "Tamriel")]
-    public async Task TheMapsViewReadsTheDiscsLandAndTheWorldPreviewDrawsIt(string build, int x, int y, int worldCount,
-        int landCount, string largest)
+    private static async Task AssertTheAssetsPanePreviewsACabinetModelAsync(Opened opened, CancellationToken token)
     {
-        var opened = await OpenAsync(build);
-        var records = opened.Result.Records;
-        var token = TestContext.Current.CancellationToken;
-        var worlds = records.Worldspaces.Where(world => world.Cells.Count > 0).ToList();
-        var index = WorldRenderCache.BuildExteriorCellIndex(worlds);
-        var world = worlds.MaxBy(candidate => candidate.Cells.Count)!;
-
-        var preview = WorldPreviewCommand.Render(records, world, x, y, 4, HeightmapColorScheme.Green, true, token);
-
-        Assert.Equal((worldCount, landCount, largest, 16), (worlds.Count,
-            index.Count(pair => pair.Value.Heightmap is not null), world.EditorId ?? "", preview.CellCount));
-        opened.AssertDiscUnchanged();
-    }
-
-    [Fact]
-    public async Task TheAssetsPanePreviewsAModelFromInsideThe2006DvdsCabinets()
-    {
-        var opened = await OpenAsync(Oblivion);
-        var token = TestContext.Current.CancellationToken;
         const string model = @"meshes\architecture\cathedral\cathedralcloisterrec01.nif";
         await using var source = BethesdaBrowseSource.Open(ExploreSourcePlanner.Create(opened.Header, token),
             cancellationToken: token);
@@ -171,7 +204,6 @@ public sealed class InstallerWorldAndActorsRetailTests
             .Where(path => !string.IsNullOrEmpty(path)).Select(path => path!)
             .Distinct(StringComparer.OrdinalIgnoreCase).ToList();
         Assert.Equal((14, 0), (named.Count, named.Count(path => textures.GetTexture(path) is null)));
-        opened.AssertDiscUnchanged();
     }
 
     private static IEnumerable<AssetNode> Descendants(AssetNode node)
@@ -191,7 +223,8 @@ public sealed class InstallerWorldAndActorsRetailTests
     ///     memory (FaceGen face and body composites) from <see cref="BethesdaViewerScene.GeneratedTextures" />,
     ///     every other one through the source's texture plan (a count, when pinned).
     /// </summary>
-    private static void AssertTexturesLoad(BethesdaViewerScene scene, BsaDiscoveryResult discovery, int? expectedCount)
+    private static void AssertTexturesLoad(string actor, BethesdaViewerScene scene, BsaDiscoveryResult discovery,
+        int? expectedCount)
     {
         using var textures = new NifTextureResolver(Assert.IsType<AssetSourcePlan>(discovery.TexturePlan));
         var named = scene.MeshParts.Select(part => part.Submesh.DiffuseTexturePath)
@@ -200,28 +233,19 @@ public sealed class InstallerWorldAndActorsRetailTests
         var missing = named.Where(path => !scene.GeneratedTextures.ContainsKey(NifTexturePathUtility.Normalize(path))
             && textures.GetTexture(path) is null).ToList();
         Assert.NotEmpty(named);
-        Assert.True(missing.Count == 0, "Not loaded: " + string.Join("; ", missing.Take(10)));
-        if (expectedCount is { } count) { Assert.Equal(count, named.Count); }
+        Assert.True(missing.Count == 0, $"{actor}: not loaded: " + string.Join("; ", missing.Take(10)));
+        if (expectedCount is { } count) { Assert.Equal((actor, count), (actor, named.Count)); }
     }
 
-    private static Task<Opened> OpenAsync(string build)
+    private static async Task<Opened> OpenAsync(string build, string set)
     {
         BucketBTestGuard.SkipUnlessEnabled();
-        var header = RealAssetPaths.SampleFile(Path.Combine("Builds", build, "data1.hdr"));
-        Assert.SkipWhen(header is null, RealAssetPaths.SkipMessage(build));
-        lock (CacheGate)
-        {
-            if (!Cache.TryGetValue(build, out var task))
-            {
-                task = Opened.CreateAsync(header);
-                Cache[build] = task;
-            }
-
-            return task;
-        }
+        var header = RealAssetPaths.SampleFile(Path.Combine("Builds", build, set, "data1.hdr"));
+        Assert.SkipWhen(header is null, RealAssetPaths.SkipMessage(Path.Combine(build, set)));
+        return await Opened.CreateAsync(header);
     }
 
-    /// <summary>One disc's mounted master, analyzed once for the class (the cache owns it; never disposed).</summary>
+    /// <summary>One disc's mounted master, analyzed for one theory row.</summary>
     private sealed class Opened
     {
         private Opened(string header, InstallerPluginSource source, UnifiedAnalysisResult result, string root,
