@@ -30,28 +30,17 @@ public sealed class ChdCorpusRetailTests
     private const string SweepVariable = "RUN_CHD_SWEEP";
     private const int CopyBufferSize = 1 << 20;
 
-    private static string RepositoryRoot()
-    {
-        var directory = new DirectoryInfo(AppContext.BaseDirectory);
-        while (directory is not null && !File.Exists(Path.Combine(directory.FullName, "BethesdaMultitool.slnx")))
-        {
-            directory = directory.Parent;
-        }
-
-        return directory?.FullName ?? string.Empty;
-    }
-
     private static IReadOnlyList<string> StoredChds()
     {
-        var repository = RepositoryRoot();
-        var builds = Path.Combine(repository, "Sample", "Builds");
-        if (repository.Length == 0 || !Directory.Exists(builds))
+        // Both resolve through RealAssetPaths, so the data-root override applies.
+        var builds = RealAssetPaths.SampleDirectory("Builds");
+        var media = RealAssetPaths.SampleDirectory("Media");
+        if (builds is null || media is null)
         {
             return [];
         }
 
         // Media is shared with the other tools; sweep only this project's generated builds.
-        var media = Path.GetFullPath(Path.Combine(repository, "..", "Media"));
         return Directory.EnumerateDirectories(builds)
             .Select(build => Path.Combine(media, Path.GetFileName(build)))
             .Where(Directory.Exists)

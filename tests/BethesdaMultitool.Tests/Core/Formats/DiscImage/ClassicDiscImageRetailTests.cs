@@ -35,10 +35,10 @@ public sealed class ClassicDiscImageRetailTests
         var directory = SampleCorpus.Candidates(Path.Combine("Full_Builds", stagedDirectory))
             .SelectMany(relative => new[]
             {
-                Path.GetFullPath(Path.Combine(RepositoryRoot(), "..", MediaRelative(relative))),
-                Path.Combine(RepositoryRoot(), "Sample", relative)
+                RealAssetPaths.SampleDirectory(MediaRelative(relative)),
+                RealAssetPaths.SampleDirectory(relative)
             })
-            .FirstOrDefault(candidate => Directory.Exists(candidate) &&
+            .FirstOrDefault(candidate => candidate is not null &&
                                          (Directory.GetFiles(candidate, "*.chd").Length > 0 ||
                                           Directory.GetFiles(candidate, "*.cue").Length > 0));
         var image = directory is null
@@ -59,19 +59,6 @@ public sealed class ClassicDiscImageRetailTests
         return buildRelative.StartsWith(@"Builds\", StringComparison.OrdinalIgnoreCase)
             ? @"Media\" + buildRelative[@"Builds\".Length..]
             : buildRelative;
-    }
-
-    /// <summary>The checkout root: the nearest ancestor of the test binary holding the solution file.</summary>
-    private static string RepositoryRoot()
-    {
-        var directory = new DirectoryInfo(AppContext.BaseDirectory);
-        while (directory is not null && !File.Exists(Path.Combine(directory.FullName, "BethesdaMultitool.slnx")))
-        {
-            directory = directory.Parent;
-        }
-
-        return directory?.FullName ??
-               throw new InvalidOperationException("BethesdaMultitool.slnx not found above the test binary.");
     }
 
     [Fact]

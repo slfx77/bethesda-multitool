@@ -18,20 +18,18 @@ namespace BethesdaMultitool.Tests.Core.Formats.Classic;
 [Trait("Category", BucketBTestGuard.Category)]
 public sealed class VanBurenRetailTests
 {
-    /// <summary>The prototype's <c>data</c> directory, wherever it has been unpacked.</summary>
+    /// <summary>
+    ///     The prototype's <c>data</c> directory in its staged build, resolved through
+    ///     <see cref="RealAssetPaths.Classics.VanBuren" /> so the data-root override applies.
+    /// </summary>
     private static string RequireDataDirectory()
     {
         BucketBTestGuard.SkipUnlessEnabled();
 
-        var root = RepositoryRoot();
-        var candidates = new[]
-        {
-            Path.Combine(root, "Sample", "Builds", "Van Buren (2003-12-9, PC - Prototype)", "data"),
-            Path.Combine(root, "Sample", "Builds", "F3_Demo", "data")
-        };
-
-        var found = candidates.FirstOrDefault(Directory.Exists);
-        Assert.SkipWhen(found is null, RealAssetPaths.SkipMessage("Van Buren prototype data"));
+        var root = RealAssetPaths.Classics.VanBuren();
+        var found = root is null ? null : Path.Combine(root, "data");
+        Assert.SkipWhen(found is null || !Directory.Exists(found),
+            RealAssetPaths.SkipMessage("Van Buren prototype data"));
         return found;
     }
 
@@ -435,19 +433,6 @@ public sealed class VanBurenRetailTests
         Assert.Contains("CR_Bat", names);
         Assert.Contains("CR_Cougar", names);
         Assert.Contains("CR_DesertStalker", names);
-    }
-
-    /// <summary>The checkout root: the nearest ancestor of the test binary holding the solution file.</summary>
-    private static string RepositoryRoot()
-    {
-        var directory = new DirectoryInfo(AppContext.BaseDirectory);
-        while (directory is not null && !File.Exists(Path.Combine(directory.FullName, "BethesdaMultitool.slnx")))
-        {
-            directory = directory.Parent;
-        }
-
-        return directory?.FullName ??
-               throw new InvalidOperationException("BethesdaMultitool.slnx not found above the test binary.");
     }
 
     [Fact]

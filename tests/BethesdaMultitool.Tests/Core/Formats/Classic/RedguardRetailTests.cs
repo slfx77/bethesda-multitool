@@ -570,10 +570,8 @@ public sealed class RedguardRetailTests
         // fxart lives only on the original Disc 1, inside its InstallShield cabinet; this runs
         // against the extracted tree.
         BucketBTestGuard.SkipUnlessEnabled();
-        var fxart = Path.Combine(RepositoryRoot(), "Sample", "Builds",
-            "The Elder Scrolls Adventures - Redguard (1998-7-24, PC - Final)", "Disc 1 (Install)", "extracted",
-            "fxart");
-        Assert.SkipWhen(!Directory.Exists(fxart), RealAssetPaths.SkipMessage("Redguard Disc 1 fxart"));
+        var fxart = RealAssetPaths.Classics.RedguardDisc1FxArt();
+        Assert.SkipWhen(fxart is null, RealAssetPaths.SkipMessage("Redguard Disc 1 fxart"));
 
         var files = Directory.GetFiles(fxart, "TEXBSI.*");
         Assert.Equal(415, files.Length);
@@ -602,19 +600,6 @@ public sealed class RedguardRetailTests
         // external palette. 56 rather than 55 because one CMAP image declares a single frame.
         Assert.Equal(56, withPalette);
         Assert.True(frames > images, $"{frames} frames across {images} images");
-    }
-
-    /// <summary>The checkout root: the nearest ancestor of the test binary holding the solution file.</summary>
-    private static string RepositoryRoot()
-    {
-        var directory = new DirectoryInfo(AppContext.BaseDirectory);
-        while (directory is not null && !File.Exists(Path.Combine(directory.FullName, "BethesdaMultitool.slnx")))
-        {
-            directory = directory.Parent;
-        }
-
-        return directory?.FullName ??
-               throw new InvalidOperationException("BethesdaMultitool.slnx not found above the test binary.");
     }
 
     [Fact]
