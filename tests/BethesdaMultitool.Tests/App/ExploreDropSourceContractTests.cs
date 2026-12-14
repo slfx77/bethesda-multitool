@@ -130,7 +130,7 @@ public sealed class ExploreDropSourceContractTests
         Assert.DoesNotContain("WorkspaceStatus.IsOpen = false;", open, StringComparison.Ordinal);
         var summary = SourceContract.Extract(explore, "private void UpdateRecordSourceSummary()", "\n    }\n");
         Assert.Contains("GameSourceText.FoundLine(", summary, StringComparison.Ordinal);
-        SourceContract.AssertOrder(summary, "GameSourceText.GameKey(resolution.Game)",
+        SourceContract.AssertOrder(summary, "GameSourceText.GameKey(resolution)",
             "WorkspaceSourceHeader.SourceLabel = game;", "GameSourceText.PlatformKey(resolution.Platform)",
             "WorkspaceSourceHeader.SourceLabel = string.Empty;", "WorkspaceSourceHeader.PlatformLabel = null;");
         Assert.Contains("UpdateRecordSourceSummary();",

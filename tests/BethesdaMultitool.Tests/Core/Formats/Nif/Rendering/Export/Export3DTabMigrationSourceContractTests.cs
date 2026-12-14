@@ -121,7 +121,7 @@ public sealed class Export3DTabMigrationSourceContractTests
             source,
             "await tiledSavePipeline!.EnqueueAsync(",
             "await tiledSavePipeline.DrainAsync(CommitTiledSave);",
-            "progress.Report(\"Writing manifest\"");
+            "progress.Report(\"MapExportProgress_WritingManifest\"");
         Assert.Contains("await tiledSavePipeline.DrainAndRethrowAsync(", source, StringComparison.Ordinal);
         Assert.Contains("primaryException,", source, StringComparison.Ordinal);
         Assert.DoesNotContain("File.Delete(basePath)", source, StringComparison.Ordinal);
@@ -139,7 +139,7 @@ public sealed class Export3DTabMigrationSourceContractTests
             "var ti = coordinate.Column;",
             "var tileIndex = visitOrdinal + 1;");
         Assert.Contains(
-            "progress.Report(totalTiles > 1 ? \"Rendering tile\" : \"Rendering\", tileIndex, totalTiles);",
+            "progress.Report(totalTiles > 1 ? \"MapExportProgress_RenderingTile\" : \"MapExportProgress_Rendering\",",
             source,
             StringComparison.Ordinal);
         Assert.Contains("ti, tj, plan.Cols, plan.Rows);", source, StringComparison.Ordinal);

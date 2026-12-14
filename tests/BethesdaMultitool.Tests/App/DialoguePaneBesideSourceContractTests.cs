@@ -151,7 +151,8 @@ public sealed class DialoguePaneBesideSourceContractTests
 
     /// <summary>
     ///     The XAML's picker and conversation columns carry the layout's widths: the picker 340 with its least 280 (the
-    ///     width a drag and the beside layout both stop at), the conversation its least 520. Near miss: a XAML
+    ///     width a drag and the beside layout both stop at); the conversation's least 520 is set from code in the
+    ///     beside layout only, so the conversation can wrap in a narrower view. Near miss: a XAML
     ///     MinWidth above PickerMinimum, which would hold the picker wider than the layout fitted it and cut the
     ///     conversation again.
     /// </summary>
@@ -166,7 +167,9 @@ public sealed class DialoguePaneBesideSourceContractTests
                 $"<ColumnDefinition x:Name=\"DialoguePickerColumn\" Width=\"{DialoguePaneLayout.PickerWidth}\"") +
             FormattableString.Invariant($" MinWidth=\"{DialoguePaneLayout.PickerMinimum}\" />"),
             FormattableString.Invariant($"<ColumnDefinition Width=\"{DialoguePaneLayout.SplitterWidth}\" />"),
-            FormattableString.Invariant(
-                $"<ColumnDefinition Width=\"*\" MinWidth=\"{DialoguePaneLayout.ConversationMinimum}\" />"));
+            "<ColumnDefinition x:Name=\"DialogueConversationColumn\" Width=\"*\" />");
+        SourceContract.AssertContainsIgnoringWhitespace(
+            "DialogueConversationColumn.MinWidth = beside ? DialoguePaneLayout.ConversationMinimum : 0;",
+            SourceContract.ReadAppSource("SingleFileTab.DialogueViewer.cs"));
     }
 }

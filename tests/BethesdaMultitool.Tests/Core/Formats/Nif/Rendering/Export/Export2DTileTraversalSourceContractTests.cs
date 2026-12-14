@@ -54,7 +54,7 @@ public sealed class Export2DTileTraversalSourceContractTests
             "var tj = coordinate.Row;",
             "var ti = coordinate.Column;",
             "var tileIndex = visitOrdinal + 1;",
-            "progress.Report(tiled ? \"Rendering tile\" : \"Rendering\", tileIndex, totalTiles);");
+            "progress.Report(tiled ? \"MapExportProgress_RenderingTile\" : \"MapExportProgress_Rendering\",");
 
         Assert.Contains("((long)minGx + ((long)ti * cellsPerTile))", loop, StringComparison.Ordinal);
         Assert.Contains("((long)minGy + ((long)tj * cellsPerTile))", loop, StringComparison.Ordinal);

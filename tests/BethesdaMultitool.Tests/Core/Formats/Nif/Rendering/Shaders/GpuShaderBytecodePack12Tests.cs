@@ -408,7 +408,7 @@ public sealed class GpuShaderBytecodePack12Tests
             project,
             StringComparison.Ordinal);
         Assert.Contains(
-            "'%(Filename)%(Extension)' != '$(ShaderBytecodePackFileName)'",
+            "'%(ResolvedFileToPublish.Filename)%(ResolvedFileToPublish.Extension)' != '$(ShaderBytecodePackFileName)'",
             project,
             StringComparison.Ordinal);
         Assert.Contains("<ExcludeFromSingleFile>true</ExcludeFromSingleFile>", project,
@@ -454,7 +454,7 @@ public sealed class GpuShaderBytecodePack12Tests
             project,
             StringComparison.Ordinal);
         Assert.Contains(
-            "'%(Filename)%(Extension)' != '$(ShaderBytecodePackFileName)'",
+            "'%(ResolvedFileToPublish.Filename)%(ResolvedFileToPublish.Extension)' != '$(ShaderBytecodePackFileName)'",
             project,
             StringComparison.Ordinal);
         Assert.Contains("<ExcludeFromSingleFile>true</ExcludeFromSingleFile>", project,

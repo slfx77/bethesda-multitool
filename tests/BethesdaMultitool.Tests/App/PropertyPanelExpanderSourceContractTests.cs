@@ -36,7 +36,7 @@ public sealed class PropertyPanelExpanderSourceContractTests
         var subItems = SourceContract.Extract(panel, "private static Grid BuildSubItemsGrid(",
             "private static void AddMultiColumnSubItem(");
         SourceContract.AssertOrderIgnoringWhitespace(subItems,
-            "if (sub.LinkedFormId is > 0 && sub.IsExpandable && sub.SubItems is { Count: > 0 })",
+            "if (sub.IsExpandable && sub.SubItems is { Count: > 0 })",
             "AddExpandableRow(subItemsGrid, sub, ref subRow, bands, callbacks, innerBands);", "continue;",
             "if (IsValueOnlyCode(sub))");
 
