@@ -463,7 +463,7 @@ internal sealed class ReferenceMeshDecoder12
                         : null;
                     if (animation is null && animationSignature.HasControllerSequenceTracks)
                     {
-                        animation = NifControllerSequenceTrackCollector.CollectWorldIdle(nifData, nif, lookupPath);
+                        animation = NifControllerSequenceTrackCollector.Collect(nifData, nif);
                     }
 
                     if (animation is not null)
@@ -491,7 +491,7 @@ internal sealed class ReferenceMeshDecoder12
                         : null;
                     if (rigidRig is null && animationSignature.HasControllerSequenceTracks)
                     {
-                        rigidRig = NifControllerSequenceTrackCollector.CollectWorldIdle(nifData, nif, lookupPath);
+                        rigidRig = NifControllerSequenceTrackCollector.Collect(nifData, nif);
                     }
 
                     if (rigidRig is not null)

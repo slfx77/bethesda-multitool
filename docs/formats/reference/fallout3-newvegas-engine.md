@@ -177,7 +177,11 @@ another reference file (the table in CLAUDE.md lists them).
   found, `Idle` only when its cycle type is loop (else it logs "Idle animation must be looping"). That function
   exempts no model, and the casino scripts only call ShowSlotMachineMenuParams when the player activates a machine.
   In `slot_machine01tops.nif` that Idle pulls the Handle and turns Reel01 to Reel03; in `slot_machine01.nif` the
-  Handle keys are constant and only the reels turn. Not yet seen in the running game: until it is (owner's choice of
-  2026-12-07), Maps keeps the Handle and Reel nodes of the casino machines at rest (CollectWorldIdle, 2026-12-03).
+  Handle keys are constant and only the reels turn. Seen in the running game on 2026-12-14 (Mod Organizer 2 debug
+  instance, Tops casino; recordings in `TestOutput/takeover-20261207/slot-game-run/`): the vTopsSlot01 activators play
+  that Idle with no one at them, reels and lights changing, while the static machines beside them do not move: their
+  models (Slot_Machine01StaticTOPS, Slot_Machine04B, Slot_Machine05B and the others) carry no controller; of the 29
+  slot machine models in `Fallout - Meshes.bsa` only four do (slot_machine01, 01b, 01gomorrah and 01tops). Since then
+  Maps plays the whole Idle; the slot machine special case of 2026-12-03 (CollectWorldIdle) is gone.
   Known gap: BMT plays the first sequence whose name contains "idle" (NifControllerSequenceTrackCollector), not the
   engine's two exact names.

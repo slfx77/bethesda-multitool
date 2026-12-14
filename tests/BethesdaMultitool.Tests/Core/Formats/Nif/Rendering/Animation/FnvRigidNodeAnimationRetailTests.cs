@@ -30,8 +30,13 @@ public sealed class FnvRigidNodeAnimationRetailTests
         BucketBTestGuard.SkipUnlessEnabled();
     }
 
+    /// <summary>
+    ///     The Tops slot machine plays its whole Idle, as the engine starts it on every placed object and as the
+    ///     running game shows: the handle and the three reels move. Near miss: the December 3 special case that kept
+    ///     them still in Maps.
+    /// </summary>
     [Fact]
-    public void TopsSlotMachineWorldPreviewLeavesTheHandleAndReelsAtRest()
+    public void TopsSlotMachinePlaysItsWholeIdle()
     {
         var archive = SampleFileFixture.FindSamplePath(MeshesBsaRelative);
         Assert.SkipWhen(archive is null, "FNV PC final meshes BSA not available");
@@ -40,16 +45,12 @@ public sealed class FnvRigidNodeAnimationRetailTests
         var nif = Assert.IsType<NifInfo>(NifParser.Parse(data));
         var idle = Assert.IsType<NifMeshAnimation>(NifControllerSequenceTrackCollector.Collect(data, nif));
         Assert.Equal(21.6333f, idle.ClipStop, 3);
-        Assert.Contains(idle.Bones.Zip(idle.Tracks), pair => pair.First.Name == "Handle" && pair.Second is not null);
-        // A dump can request slot_machine03 while a donor supplies a different mesh variant.
-        foreach (var path in new[] { @"meshes\clutter\casino\slot_machine01tops.nif",
-                     @"meshes\clutter\casino\Slot_Machine03.NIF", @"meshes\clutter\casino\ultra_slotmachine05.nif" })
-        {
-            var preview = NifControllerSequenceTrackCollector.CollectWorldIdle(data, nif, path);
-            if (preview is not null)
-                Assert.DoesNotContain(preview.Bones.Zip(preview.Tracks), pair => pair.Second is not null &&
-                    (pair.First.Name == "Handle" || pair.First.Name.StartsWith("Reel", StringComparison.OrdinalIgnoreCase)));
-        }
+        var moving = idle.Bones.Zip(idle.Tracks).Where(pair => pair.Second is not null)
+            .Select(pair => pair.First.Name).ToHashSet(StringComparer.OrdinalIgnoreCase);
+        Assert.Contains("Handle", moving);
+        Assert.Contains("Reel01", moving);
+        Assert.Contains("Reel02", moving);
+        Assert.Contains("Reel03", moving);
     }
 
     [Fact]
