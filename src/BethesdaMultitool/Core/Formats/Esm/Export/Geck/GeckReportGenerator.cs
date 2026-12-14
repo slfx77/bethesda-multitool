@@ -309,7 +309,9 @@ public static class GeckReportGenerator
 
         starting("summary.txt");
         var summarySb = new StringBuilder();
-        GeckReportHelpers.AppendHeader(summarySb, "ESM Memory Dump - Summary");
+        // A plugin, a load order or a classic install is no memory dump: its summary says Records (dialogue-claude, d899).
+        GeckReportHelpers.AppendHeader(summarySb,
+            sources.IsMemoryDump || isMemoryDumpInput ? "ESM Memory Dump - Summary" : "Records - Summary");
         summarySb.AppendLine();
         GeckReportHelpers.AppendSummary(summarySb, result);
 

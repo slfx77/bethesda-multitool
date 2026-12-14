@@ -156,6 +156,22 @@ public class ReportGeneratorTests
         Assert.Contains("Summary:", files["summary.txt"]);
     }
 
+    /// <summary>
+    ///     summary.txt is titled for its source: a plugin's records "Records - Summary", a memory dump's (the dump
+    ///     callers state it) "ESM Memory Dump - Summary". Before, a plugin's summary said "ESM Memory Dump" too.
+    /// </summary>
+    [Fact]
+    public void GenerateAllReports_TitlesTheSummaryForItsSource()
+    {
+        var plugin = GeckReportGenerator.GenerateAllReports(new ReportDataSources(MinimalRecords()))["summary.txt"];
+        var dump = GeckReportGenerator.GenerateAllReports(
+            new ReportDataSources(MinimalRecords(), IsMemoryDump: true))["summary.txt"];
+
+        Assert.Contains("Records - Summary", plugin, StringComparison.Ordinal);
+        Assert.DoesNotContain("Memory Dump", plugin, StringComparison.Ordinal);
+        Assert.Contains("ESM Memory Dump - Summary", dump, StringComparison.Ordinal);
+    }
+
     [Fact]
     public void GenerateAllReports_WithNpc_ContainsNpcFiles()
     {

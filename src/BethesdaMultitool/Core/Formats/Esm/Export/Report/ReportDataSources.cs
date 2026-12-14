@@ -15,7 +15,10 @@ public record ReportDataSources(
     List<DetectedAssetString>? AssetStrings = null,
     List<RuntimeEditorIdEntry>? RuntimeEditorIds = null,
     StringPoolSummary? StringPool = null,
-    RuntimeStringOwnershipAnalysis? StringOwnership = null)
+    RuntimeStringOwnershipAnalysis? StringOwnership = null,
+    // The records were read from a memory dump: summary.txt is titled "ESM Memory Dump - Summary". Left false, the
+    // title follows the records' own dump traces (runtime editor IDs, runtime scripts), else "Records - Summary".
+    bool IsMemoryDump = false)
 {
     private FormIdResolver? _resolver;
 

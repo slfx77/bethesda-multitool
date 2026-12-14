@@ -98,7 +98,8 @@ internal static class MinidumpExtractionReporter
                 analysisResult.EsmRecords.AssetStrings,
                 analysisResult.EsmRecords.RuntimeEditorIds,
                 stringData?.StringPool,
-                stringData?.OwnershipAnalysis);
+                stringData?.OwnershipAnalysis,
+                IsMemoryDump: true);
             var allReports = GeckReportGenerator.GenerateAllReports(sources);
             var esmDir = Path.Combine(extractDir, "esm_data");
             Directory.CreateDirectory(esmDir);

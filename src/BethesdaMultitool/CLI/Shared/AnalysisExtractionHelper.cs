@@ -76,7 +76,8 @@ internal static class AnalysisExtractionHelper
             result.EsmRecords!.AssetStrings,
             result.EsmRecords.RuntimeEditorIds,
             stringPool,
-            stringOwnership);
+            stringOwnership,
+            IsMemoryDump: true);
         var splitReports = stages.Run("report generation", _ => GeckReportGenerator.GenerateAllReports(sources));
         foreach (var (filename, content) in splitReports)
         {

@@ -93,7 +93,8 @@ public sealed partial class SingleFileTab
                     }
                     cancellationToken.ThrowIfCancellationRequested();
                     var sources = new ReportDataSources(records, analysis?.FormIdMap, analysis?.EsmRecords?.AssetStrings,
-                        analysis?.EsmRecords?.RuntimeEditorIds, stringPool, ownership);
+                        analysis?.EsmRecords?.RuntimeEditorIds, stringPool, ownership,
+                        IsMemoryDump: analysis?.MinidumpInfo != null);
                     GeckReportGenerator.WriteReports(sources, Starting, Store);
                 }, cancellationToken);
             }, cancellationToken);
