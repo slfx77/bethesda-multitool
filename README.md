@@ -123,7 +123,7 @@ Columns: **Records**: record views, formatting and scripts; **Dialogue**: conver
   - Records (◐): Installer read as an install: records (tests)
   - Dialogue (◐): Shop and informant talk from Disk 1 (tests)
   - Audio (◐): Effects play in Assets (tests); songs CLI only
-  - Video (◐): 14 movies at the install's root; untested
+  - Video (◐): 14 movies play with Arena's fill (tests); unseen
   - Mesh (n/a): No 3D models
   - World (◐): Installer opens as an install: world (tests)
   - NPC construction (◐): Creature sprites in Assets (tests); no actor list
@@ -170,7 +170,7 @@ Columns: **Records**: record views, formatting and scripts; **Dialogue**: conver
   - Records (◐): Untested; 2,121 and 2,204 records; labeled views
   - Dialogue (◐): Dialogue tab: October question, guild topics; QBN programs decoded
   - Audio (◐): DAGGER.SND sounds play from records (tests)
-  - Video (◐): Nine BEASTY FLCs untested; CELs as Steam
+  - Video (◐): 13 movies decode as FFmpeg does (tests); unseen
   - Mesh (✓): Both demos: models textured through PAL.RAW
   - World (◐): Untested; overlays; region 58; Jagadha in 2D and 3D
   - NPC construction (◐): Creatures drawn through PAL.RAW; spectral table measured
@@ -696,7 +696,7 @@ Columns: **Records**: record views, formatting and scripts; **Dialogue**: conver
 - **PC:** Steam install.
   - Records (✓): Views, log text, Papyrus and own names seen
   - Dialogue (◐): Topics and responses by quest; no choice tree
-  - Audio (◐): PCM, XWM and FUZ playback or export
+  - Audio (◐): All sounds offered; sample decodes (tests)
   - Video (✗): 14 Bink 2 movies declined; no decoder
   - Mesh (◐): Models preview textured in Assets (BA2); no Havok
   - World (◐): World draws; gaps in materials, collision, speed
