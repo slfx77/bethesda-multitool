@@ -883,7 +883,11 @@ classic map export <DF root> --world-entry <id> -o <dir>  # Daggerfall: an exter
 #   (1,833) and Daggerfall (1,331) list over the panel's 1,000-item cap, the rest stated in a footer; 43 regions over
 #   8 open collapsed; Betony 27. No record links Maps or Assets yet.
 #   DSND records play in Explore > Data > Records, read from DAGGER.SND (loose or PACKED.DAT) by directory index,
-#   11,025 Hz 8-bit mono as stored; the quest page's sound row opens them.
+#   11,025 Hz 8-bit mono as stored; the quest page's sound row opens them. ⚠ The 1995 demos' DAGGER.SND (both
+#   demos byte-identical, sha256 6d3b19c8...) is ARENA'S container, not XnGine's: 103 uncompressed records named
+#   by decimal id 1 to 103, stored out of id order (97 of 103 positions differ from id - 1; 019 is stored last).
+#   DaggerfallSoundSource reads it by STORED index, the index its DSND records are built over, under
+#   DaggerfallSoundFile.Open's rule (every entry flag 0 and a decimal id, else the whole archive is refused).
 #   Quest faces (DF-QUEST-PORTRAITS): op 55 (add npc face) and op 63 (add foe face) draw from FACE00I0, FACE01I0,
 #   FACE10I0 or FACE11I0 (set 2f + r) or KIDS00I0 (record f + 2r); daggerfall-qbn-20261013.md section 4a holds the
 #   read. The quest page never claims one face: DaggerfallQuestFaces offers every candidate, narrowed by what the

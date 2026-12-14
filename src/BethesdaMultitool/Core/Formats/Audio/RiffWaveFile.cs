@@ -51,6 +51,7 @@ internal sealed class RiffWaveFile
         BitsPerSample = layout.BitsPerSample;
         Channels = layout.Channels;
         BlockAlign = layout.BlockAlign;
+        DataOffset = layout.DataOffset;
         DataLength = layout.DataLength;
         ChunkTags = layout.ChunkTags;
         DeclaredLength = declaredLength;
@@ -68,6 +69,12 @@ internal sealed class RiffWaveFile
 
     /// <summary>Bytes per sample frame, as the <c>fmt </c> chunk states it.</summary>
     public int BlockAlign { get; }
+
+    /// <summary>
+    ///     Where the audio of the first <c>data</c> chunk begins in <see cref="Riff" />: byte 44 after a 16-byte
+    ///     <c>fmt </c> chunk, 46 after an 18-byte one, later when other chunks come first; 0 without a data chunk.
+    /// </summary>
+    public int DataOffset { get; }
 
     /// <summary>
     ///     Bytes of audio: the <c>data</c> chunk's declared length, or what the file holds of it when that is less; 0
@@ -108,6 +115,16 @@ internal sealed class RiffWaveFile
         return IsRiffWave(bytes) && FirstFormatTag(bytes) == XboxAdpcmFormatTag;
     }
 
+    /// <summary>
+    ///     True when the bytes are RIFF/WAVE and their first <c>fmt </c> chunk, reached within them, declares PCM: the
+    ///     format <see cref="Parse" /> accepts, judged from a head as short as the asset tree's 80-byte sniff. Bytes whose
+    ///     first fmt chunk cannot be reached are not claimed.
+    /// </summary>
+    public static bool IsPcm(ReadOnlySpan<byte> bytes)
+    {
+        return IsRiffWave(bytes) && FirstFormatTag(bytes) == PcmFormatTag;
+    }
+
     /// <summary>Reads the format and data chunks and normalises the declared length.</summary>
     public static RiffWaveFile Parse(ReadOnlySpan<byte> bytes, string name)
     {
@@ -146,6 +163,7 @@ internal sealed class RiffWaveFile
     {
         var format = default((int FormatTag, int Channels, int SampleRate, int BlockAlign, int BitsPerSample));
         var hasFormat = false;
+        var dataOffset = 0;
         int? dataLength = null;
         var tags = new List<string>();
         long position = 12;
@@ -174,6 +192,7 @@ internal sealed class RiffWaveFile
             }
             else if (dataLength is null && tag.SequenceEqual("data"u8))
             {
+                dataOffset = body;
                 dataLength = (int)Math.Min(length, (uint)(bytes.Length - body));
             }
 
@@ -187,7 +206,7 @@ internal sealed class RiffWaveFile
         }
 
         return new Layout(format.FormatTag, format.Channels, format.SampleRate, format.BlockAlign, format.BitsPerSample,
-            dataLength ?? 0, tags);
+            dataOffset, dataLength ?? 0, tags);
     }
 
     /// <summary>The format tag of the first <c>fmt </c> chunk, walking as <see cref="ReadLayout" /> does; null without one.</summary>
@@ -209,13 +228,17 @@ internal sealed class RiffWaveFile
         return null;
     }
 
-    /// <summary>What the chunk walk read: the <c>fmt </c> fields, the data chunk's length and every chunk's tag.</summary>
+    /// <summary>
+    ///     What the chunk walk read: the <c>fmt </c> fields, where the data chunk's audio begins and its length, and every
+    ///     chunk's tag.
+    /// </summary>
     private readonly record struct Layout(
         int FormatTag,
         int Channels,
         int SampleRate,
         int BlockAlign,
         int BitsPerSample,
+        int DataOffset,
         int DataLength,
         IReadOnlyList<string> ChunkTags);
 }

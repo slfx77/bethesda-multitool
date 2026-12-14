@@ -187,8 +187,11 @@ internal sealed class DaggerfallSoundFile
         return WavWriter.BuildPcm(Samples(index).Span, SampleRate, BitsPerSample, Channels);
     }
 
-    /// <summary>The sound id an Arena-form entry name spells: the whole name in decimal digits, else null.</summary>
-    private static uint? SoundIdOf(string name)
+    /// <summary>
+    ///     The sound id an Arena-form entry name spells: the whole name in decimal digits, else null. Explore's record
+    ///     player reads the 1995 demos' archive by the same rule (<c>DaggerfallSoundSource</c>).
+    /// </summary>
+    internal static uint? SoundIdOf(string name)
     {
         foreach (var c in name)
         {

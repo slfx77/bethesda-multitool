@@ -60,6 +60,17 @@ internal readonly record struct PlayableAudio(byte[] Riff, int SampleRate, int B
 ///         playback and written beside the sound on export. The later Creation Engine games' .xwm and .fuz take the
 ///         same route without having been measured.
 ///     </para>
+///     <para>
+///         Two containers hold PCM RIFF WAVE sounds under names no extension table reads: the Van Buren prototype's
+///         Sounds.grp (113 members listed <c>NNNNN.RIFF</c>) and the Brotherhood of Steel Xbox clumps (3,521 sections
+///         listed by tag or by a PS2 <c>.vag</c> name). The tree's content sniff marks the ones the player reads
+///         (<see cref="AssetNode.IsPlayableRiffWave" />), and each plays as the canonical WAV of its first data chunk's
+///         whole frames at its fmt chunk's rate, depth and channels (<see cref="RiffWaveFile" />): Van Buren's carry
+///         <c>fact</c>, <c>DISP</c> and <c>LIST</c> chunks and an 18-byte <c>fmt </c> on some, which the canonical
+///         file leaves behind. A clump section is offered only with the header the Xbox loader reads at fixed offsets,
+///         and for every such section the canonical WAV is the section byte for byte; the three Pro Tools leftovers,
+///         which the game plays as silence, are listed and not offered.
+///     </para>
 /// </summary>
 internal static class AssetAudioSource
 {
@@ -91,8 +102,9 @@ internal static class AssetAudioSource
     private static readonly string[] PassThroughExtensions = [".wav", ".mp3", ".ogg", ".flac", ".m4a", ".wma"];
 
     /// <summary>
-    ///     True when this build can hand the node's bytes to a player: a sound it converts or passes through, or a
-    ///     Daggerfall song (<see cref="AssetMusicSource.IsSong" />), whose preparation is the song's own.
+    ///     True when this build can hand the node's bytes to a player: a sound it converts or passes through, a RIFF
+    ///     WAVE the tree's content sniff marked playable (<see cref="AssetNode.IsPlayableRiffWave" />), or a Daggerfall
+    ///     song (<see cref="AssetMusicSource.IsSong" />), whose preparation is the song's own.
     /// </summary>
     public static bool CanPlay(AssetNode node)
     {
@@ -100,6 +112,11 @@ internal static class AssetAudioSource
         if (node.Kind != AssetNodeKind.Audio)
         {
             return false;
+        }
+
+        if (node.IsPlayableRiffWave)
+        {
+            return true;
         }
 
         var extension = Path.GetExtension(node.Name);
@@ -258,6 +275,12 @@ internal static class AssetAudioSource
                 return null;
             }
 
+            if (node.IsPlayableRiffWave)
+            {
+                // Parse refuses anything but PCM (NotSupportedException) and a file without a fmt chunk.
+                return CanonicalPcm(RiffWaveFile.Parse(bytes, node.Name));
+            }
+
             if (Path.GetExtension(node.Name).Equals(".acm", StringComparison.OrdinalIgnoreCase))
             {
                 // Fallout's Interplay ACM: decoded through the libacm port to interleaved s16 at the
@@ -326,5 +349,25 @@ internal static class AssetAudioSource
         {
             return null;
         }
+    }
+
+    /// <summary>
+    ///     A parsed PCM RIFF WAVE as the canonical 44-byte-header WAV the player's converted-PCM route reads
+    ///     (<see cref="WavWriter.BuildPcm" />): the first data chunk's whole frames at the fmt chunk's rate, depth and
+    ///     channels; every other chunk is left behind. Null when the format is not one a canonical WAV states (a rate or a
+    ///     channel count of 0, a depth other than 8, 16, 24 or 32 bits, a block size other than channels times depth) or
+    ///     the data chunk holds no whole frame.
+    /// </summary>
+    private static PlayableAudio? CanonicalPcm(RiffWaveFile wave)
+    {
+        if (wave.SampleRate <= 0 || wave.Channels <= 0 || wave.BitsPerSample is not (8 or 16 or 24 or 32) ||
+            wave.BlockAlign != wave.Channels * (wave.BitsPerSample / 8) || wave.FrameCount == 0)
+        {
+            return null;
+        }
+
+        var samples = wave.Riff.AsSpan(wave.DataOffset, wave.FrameCount * wave.BlockAlign);
+        return new PlayableAudio(WavWriter.BuildPcm(samples, wave.SampleRate, wave.BitsPerSample, wave.Channels),
+            wave.SampleRate, wave.BitsPerSample, wave.Channels);
     }
 }

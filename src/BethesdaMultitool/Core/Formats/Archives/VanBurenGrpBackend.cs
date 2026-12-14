@@ -11,8 +11,12 @@ namespace BethesdaMultitool.Core.Formats.Archives;
 ///         are synthetic (<c>NNNNN.&lt;TAG&gt;</c>, from the payload's own leading tag). They are
 ///         stable because entry ORDER is stable, which is the only identity the format offers.
 ///     </para>
+///     <para>
+///         A head is copied out of the held bytes alone (<see cref="ReadPrefix" />), so the asset tree's content sniff
+///         reads 80 bytes of a sound listed <c>NNNNN.RIFF</c> however large it is.
+///     </para>
 /// </summary>
-internal sealed class VanBurenGrpBackend : IArchiveBackend
+internal sealed class VanBurenGrpBackend : IPrefixArchiveBackend
 {
     private readonly VanBurenGrpArchive _archive;
     private readonly byte[] _bytes;
@@ -51,13 +55,28 @@ internal sealed class VanBurenGrpBackend : IArchiveBackend
 
     public byte[] Extract(ArchiveEntry entry)
     {
+        return VanBurenGrpArchive.Read(_bytes, RecordOf(entry));
+    }
+
+    /// <inheritdoc />
+    public byte[] ReadPrefix(ArchiveEntry entry, int count)
+    {
+        ArgumentOutOfRangeException.ThrowIfNegative(count);
+        var record = RecordOf(entry);
+
+        // The parser's tiling gate put every member inside the bytes, so its offset fits an int.
+        return _bytes.AsSpan(checked((int)record.Offset), Math.Min(count, record.Size)).ToArray();
+    }
+
+    private static VanBurenGrpEntry RecordOf(ArchiveEntry entry)
+    {
         ArgumentNullException.ThrowIfNull(entry);
         if (entry.Record is not VanBurenGrpEntry record)
         {
             throw new InvalidOperationException("ArchiveReader entry has an unrecognized record type.");
         }
 
-        return VanBurenGrpArchive.Read(_bytes, record);
+        return record;
     }
 
     public void Dispose()

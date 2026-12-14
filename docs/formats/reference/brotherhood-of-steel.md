@@ -57,6 +57,14 @@ another reference file (the table in CLAUDE.md lists them).
 #   of 28. `audio info` prints the census with each sound's SPU2 pitch ((rate << 12) / 48000, the
 #   engine's own formula at 0x0019AA18). ⚠ A .CLP that is not a resident bank reports the clump
 #   parser's reason, never falls through to the VOC reader.
+#   Xbox clump sounds in Explore > Assets (CLASSIC-AUDIO-PLAY, measured 2026-12-14): 230 Xbox .clp open (movies.clp
+#   is empty), 21,905 sections, 3,521 of them RIFF WAVE (3,508 nameless, 12 .vag, 1 .vag~1; the PS2 clumps hold none).
+#   Every clump section's head is sniffed whatever its name. 3,518 have the header the Xbox loader reads at fixed
+#   offsets (BosXboxSound.IsCanonicalHead: a 16-byte PCM fmt at 12, 16 bits, data at 36) and play as the section
+#   itself, byte for byte. ⚠ The 3 Pro Tools leftovers (`bext` first), which the game plays as silence, are listed as
+#   Audio and NOT offered, though their fmt is PCM. ⚠ 10 sections above 30,000 Hz play at their stored rate; the
+#   game's loader halves the rate and averages adjacent samples (BosXboxSound remarks; the loop itself is not
+#   traced), which keeps pitch and length and loses treble.
 ```
 
 ## Notes that followed `classic map` in the command list

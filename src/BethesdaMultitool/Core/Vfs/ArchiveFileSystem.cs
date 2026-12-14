@@ -141,6 +141,12 @@ public sealed class ArchiveFileSystem : IGameFileSystem
         };
     }
 
+    /// <summary>
+    ///     Up to <paramref name="count" /> leading bytes of a member where its backend can read them without the rest: a
+    ///     classic BSA record, a disc image's file window, and a backend with its own prefix read
+    ///     (<see cref="IPrefixArchiveBackend" />: the Van Buren <c>.grp</c> and the Brotherhood of Steel clump). Null for
+    ///     every other backend, an absent member and one that fails to read.
+    /// </summary>
     public GameFileReadResult? TryReadPrefix(string path, int count)
     {
         ArgumentOutOfRangeException.ThrowIfNegative(count);
@@ -150,6 +156,8 @@ public sealed class ArchiveFileSystem : IGameFileSystem
         {
             if (reader.AsBsaExtractor is { } bsa && entry.Record is Formats.Bsa.Models.BsaFileRecord record)
                 return new GameFileReadResult(ToEntry(reader, entry), bsa.ReadPrefix(record, count));
+            if (reader.Backend is IPrefixArchiveBackend prefixed)
+                return new GameFileReadResult(ToEntry(reader, entry), prefixed.ReadPrefix(entry, count));
             if (reader.Backend is not DiscImageBackend image) return null;
             using var stream = image.TryOpenFileWindow(entry);
             return stream is null ? null : GameFileReadResult.ReadPrefix(ToEntry(reader, entry), stream, count);

@@ -20,6 +20,12 @@ it (`VanBurenMapFile`).
   install; `stats`, `list`, `show` load it). What stays an archive: every `data\*.grp`.
 - The tree: `English.stf` 254,846 bytes, `resource.rht` 346,410, `data\` 24 `.grp` holding 7,044 entries (six are
   12-byte empty archives), plus a second `Sounds.grp` under `data\Demo\data\`.
+- Sounds in Explore > Assets (CLASSIC-AUDIO-PLAY, measured 2026-12-14 over all 24 `.grp`): RIFF lives only in
+  `data\Sounds.grp`, 113 `NNNNN.RIFF` members, every one RIFF WAVE PCM (104 `fmt `/`data`, 5 with `LIST`, 4 with
+  `fact`/`DISP`/`DISP`/`LIST`; 59 with an 18-byte fmt chunk; 54 with their data at 44). A `.riff`-named leaf is
+  sniffed from its first 80 bytes through the backend's prefix read, so the 4 members over 4 MiB are named too, and
+  plays as a canonical 44-byte-header WAV of its first data chunk's whole frames; a member that is not RIFF WAVE stays
+  Raw.
 
 ## The .grp container
 

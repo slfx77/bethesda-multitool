@@ -15,8 +15,10 @@ namespace BethesdaMultitool.Tests.Core.AssetBrowse;
 /// <summary>
 ///     Daggerfall's sounds play from their DSND records in Explore &gt; Data &gt; Records (DF-AUDIO-1): the record
 ///     player asks <see cref="DaggerfallSoundSource.IndexOf" /> for the record's DAGGER.SND directory index and reads
-///     the record from Explore's classic mount with <see cref="DaggerfallSoundSource.Read" />, loose or out of the 1.0
-///     CD's PACKED.DAT. The near miss is a read by the record's listed name through the layered file system: ARCH3D.BSA
+///     the record from Explore's classic mount with <see cref="DaggerfallSoundSource.Read" />, loose, out of the 1.0
+///     CD's PACKED.DAT, or from the 1995 demos' Arena-form archive
+///     (<see cref="DaggerfallSoundFileTests.ArenaFormArchive" />, each record named by its id). The near miss is a read
+///     by the record's listed name through the layered file system: ARCH3D.BSA
 ///     sorts ahead of DAGGER.SND and lists bare ids too, so "19" there is ARCH3D.BSA's record (0x99 here), and the
 ///     second copy of a repeated id is listed under another name. Archives are synthetic
 ///     (<see cref="DaggerfallSoundFileTests.Archive" />); every RIFF field is pinned by its value, not by
@@ -80,6 +82,26 @@ public sealed class DaggerfallSoundSourceTests : IDisposable
             [("ARCH3D.BSA", Arch3D()), (DaggerfallSoundFile.FileName, Sounds())]));
         File.WriteAllBytes(Path.Combine(arena2, "MAPS.BSA"), DaggerfallSoundFileTests.Archive((3, [0x33])));
         File.WriteAllBytes(Path.Combine(arena2, "BLOCKS.BSA"), DaggerfallSoundFileTests.Archive((7, [0xBB])));
+        return root;
+    }
+
+    /// <summary>
+    ///     The 1995 demos' shape under <paramref name="name" />: FALL.EXE beside an ARENA2 holding TEXT.RSC and the
+    ///     Arena-form ARCH3D.BSA and DAGGER.SND, and no MAPS.BSA. ARCH3D.BSA lists a record named 019, as the demo's
+    ///     DAGGER.SND names sound 19, so a lookup by name through the mount finds ARCH3D.BSA's.
+    /// </summary>
+    private string ArenaFormInstall(string name, params (string Name, byte[] Payload, ushort Flag)[] sounds)
+    {
+        var root = Path.Combine(_folder, name);
+        var arena2 = Path.Combine(root, "ARENA2");
+        Directory.CreateDirectory(arena2);
+        File.WriteAllBytes(Path.Combine(root, "FALL.EXE"), "MZ"u8.ToArray());
+        File.WriteAllBytes(Path.Combine(arena2, "TEXT.RSC"),
+            DaggerfallTextFixture.TextRsc((0, DaggerfallTextFixture.Bytes("zero"))));
+        File.WriteAllBytes(Path.Combine(arena2, "ARCH3D.BSA"),
+            DaggerfallSoundFileTests.ArenaFormArchive(("019", Arch3DRecord19, 0)));
+        File.WriteAllBytes(Path.Combine(arena2, DaggerfallSoundFile.FileName),
+            DaggerfallSoundFileTests.ArenaFormArchive(sounds));
         return root;
     }
 
@@ -221,6 +243,67 @@ public sealed class DaggerfallSoundSourceTests : IDisposable
         {
             Assert.Equal(DaggerfallSoundRefusal.NoArchive, DaggerfallSoundSource.Read(fileSystem, 1, token).Refusal);
         }
+    }
+
+    /// <summary>
+    ///     The 1995 demos store DAGGER.SND in Arena's container, each record named by its sound id and stored in an order
+    ///     of their own (the demos store 019 last). The DSND record the records analysis builds for index 1 (SOUND19)
+    ///     plays that record: the 8-bit unsigned mono WAV at 11,025 Hz of its five stored samples, the status line the
+    ///     same as retail's. Near misses: the refusal every demo record got before (the archive is not a numbered XnGine
+    ///     one), a read by name through the mount ("019" is ARCH3D.BSA's record), and sound id = index + 1 (index 1 here
+    ///     is sound 19).
+    /// </summary>
+    [Fact]
+    public void ArenaFormDaggerSnd_PlaysTheRecordAtItsStoredIndex()
+    {
+        var root = ArenaFormInstall("DEMO", ("001", [0x7F, 0x7F, 0x80, 0x80], 0), ("019", Sound19, 0),
+            ("002", [0x81], 0));
+        var sounds = DaggerfallSoundFile.Open(Path.Combine(root, "ARENA2", DaggerfallSoundFile.FileName));
+        var record = DaggerfallRecordSource.BuildSoundRecord(sounds, 1);
+        using var fileSystem = Mount(root);
+
+        Assert.Equal("SOUND19", record.EditorId);
+        Assert.Equal(1, DaggerfallSoundSource.IndexOf(record));
+        Assert.Equal(Arch3DRecord19, fileSystem.TryReadAllBytes("019"));
+
+        var clip = DaggerfallSoundSource.Read(fileSystem, 1, TestContext.Current.CancellationToken);
+        var last = DaggerfallSoundSource.Read(fileSystem, 2, TestContext.Current.CancellationToken);
+
+        Assert.Equal((1, (uint?)19, DaggerfallSoundRefusal.None), (clip.Index, clip.SoundId, clip.Refusal));
+        var audio = Assert.NotNull(clip.Audio);
+        Assert.Equal(("RIFFWAVEdata", 1, 1, 11025, 11025, 1, 8, 5), Fields(audio.Riff));
+        Assert.Equal(Sound19, audio.Riff[44..]);
+        Assert.Equal("DAGGER.SND record 1, sound 19: 11,025 Hz, 8-bit unsigned mono, 0.00 s", English(clip));
+        Assert.Equal((uint?)2, last.SoundId);
+        Assert.Equal(new byte[] { 0x81 }, Assert.NotNull(last.Audio).Riff[44..]);
+        Assert.Equal("DAGGER.SND holds no record at index 3.",
+            English(DaggerfallSoundSource.Read(fileSystem, 3, TestContext.Current.CancellationToken)));
+    }
+
+    /// <summary>
+    ///     An Arena-form DAGGER.SND is taken only as <see cref="DaggerfallSoundFile.Open" /> takes it: one entry named
+    ///     other than a decimal id, or one with a compression flag, refuses the whole archive, so a record whose own
+    ///     entry is well formed (index 0 here) is refused too, in the words retail's refusal uses. Near miss: a read by
+    ///     position that ignores the rule, which would play index 0 from an archive no DSND record is built over.
+    /// </summary>
+    [Theory]
+    [InlineData("FOO.VOC", 0)]
+    [InlineData("002", 0x0100)]
+    public void ArenaFormDaggerSnd_WithAnEntryOutsideTheRule_IsNoArchive(string secondName, int secondFlag)
+    {
+        var root = ArenaFormInstall("DEMO-" + secondName + "-" + secondFlag.ToString(CultureInfo.InvariantCulture),
+            ("001", [0x7F, 0x80], 0), (secondName, [0x81], (ushort)secondFlag));
+        Assert.Throws<InvalidDataException>(() =>
+            DaggerfallSoundFile.Open(Path.Combine(root, "ARENA2", DaggerfallSoundFile.FileName)));
+        using var fileSystem = Mount(root);
+        Assert.Equal(new byte[] { 0x7F, 0x80 }, fileSystem.TryReadAllBytes("001"));
+
+        var clip = DaggerfallSoundSource.Read(fileSystem, 0, TestContext.Current.CancellationToken);
+
+        Assert.Equal((DaggerfallSoundRefusal.NoArchive, (uint?)null, false),
+            (clip.Refusal, clip.SoundId, clip.Audio.HasValue));
+        Assert.Equal("This source holds no DAGGER.SND that opens as a numbered sound archive, so the sound " +
+                     "cannot be read.", English(clip));
     }
 
     /// <summary>

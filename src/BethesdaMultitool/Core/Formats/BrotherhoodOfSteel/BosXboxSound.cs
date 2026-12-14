@@ -154,6 +154,29 @@ internal sealed class BosXboxSound
         Chunks[0].Id == "fmt " && Chunks[0].Length == 16 && Chunks[0].Offset == 20 &&
         Chunks[1].Id == "data" && Chunks[1].Offset == CanonicalHeaderLength;
 
+    /// <summary>
+    ///     True when a section's first <see cref="CanonicalHeaderLength" /> bytes are the header the Xbox loader reads at
+    ///     its fixed offsets: RIFF/WAVE, a 16-byte <c>fmt </c> chunk at 12 declaring PCM at 16 bits (the loader compares
+    ///     <c>+0x22</c> against 16), and the <c>data</c> chunk at 36, so the samples begin at <c>+0x2C</c>. Judged from a
+    ///     head, so the asset tree's 80-byte sniff can tell what the game plays before the section is read: measured
+    ///     2026-12-14 (CLASSIC-AUDIO-PLAY tools/measure_playback_pins.py), 3,518 of the 3,521 retail sound sections, and
+    ///     for each of them the canonical WAV of its samples is the section byte for byte. The other three are the Pro
+    ///     Tools leftovers (<c>bext</c> first), which the game plays as silence.
+    /// </summary>
+    /// <param name="head">The section's leading bytes.</param>
+    /// <returns>Whether the head is the canonical header.</returns>
+    public static bool IsCanonicalHead(ReadOnlySpan<byte> head)
+    {
+        return head.Length >= CanonicalHeaderLength &&
+               head[..4].SequenceEqual("RIFF"u8) &&
+               head.Slice(8, 4).SequenceEqual("WAVE"u8) &&
+               head.Slice(12, 4).SequenceEqual("fmt "u8) &&
+               BinaryPrimitives.ReadUInt32LittleEndian(head[16..]) == 16 &&
+               BinaryPrimitives.ReadUInt16LittleEndian(head[20..]) == PcmFormatTag &&
+               BinaryPrimitives.ReadUInt16LittleEndian(head[34..]) == 16 &&
+               head.Slice(36, 4).SequenceEqual("data"u8);
+    }
+
     /// <summary>Content probe: the RIFF/WAVE magic and a size that matches the section.</summary>
     public static bool IsSound(ReadOnlySpan<byte> bytes)
     {

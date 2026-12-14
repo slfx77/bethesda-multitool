@@ -30,9 +30,11 @@ namespace BethesdaMultitool.Core.Formats.Archives;
 ///     <para>
 ///         Nothing is compressed. Immutable after open; every extraction is a positioned
 ///         <see cref="RandomAccess" /> read on one shared handle, so members are safe for unsynchronised concurrent use.
+///         A head is the same read cut short (<see cref="ReadPrefix" />): the asset tree's content sniff tests the first
+///         80 bytes of every section for an Xbox sound, and reads no more of it.
 ///     </para>
 /// </summary>
-internal sealed class BosClumpBackend : IArchiveBackend
+internal sealed class BosClumpBackend : IPrefixArchiveBackend
 {
     /// <summary>The prefix of a section listed by its tag.</summary>
     public const string TagPrefix = "#";
@@ -145,13 +147,39 @@ internal sealed class BosClumpBackend : IArchiveBackend
     /// <inheritdoc />
     public byte[] Extract(ArchiveEntry entry)
     {
+        var section = SectionOf(entry);
+        return ReadSection(section, section.Size);
+    }
+
+    /// <inheritdoc />
+    public byte[] ReadPrefix(ArchiveEntry entry, int count)
+    {
+        ArgumentOutOfRangeException.ThrowIfNegative(count);
+        var section = SectionOf(entry);
+        return ReadSection(section, Math.Min(count, section.Size));
+    }
+
+    /// <inheritdoc />
+    public void Dispose()
+    {
+        _handle.Dispose();
+    }
+
+    private static BosClumpSection SectionOf(ArchiveEntry entry)
+    {
         ArgumentNullException.ThrowIfNull(entry);
         if (entry.Record is not BosClumpSection section)
         {
             throw new InvalidOperationException("ArchiveReader entry has an unrecognized record type.");
         }
 
-        var payload = new byte[section.Size];
+        return section;
+    }
+
+    /// <summary>The first <paramref name="length" /> bytes of <paramref name="section" />, by positioned reads.</summary>
+    private byte[] ReadSection(BosClumpSection section, int length)
+    {
+        var payload = new byte[length];
         var done = 0;
         while (done < payload.Length)
         {
@@ -166,12 +194,6 @@ internal sealed class BosClumpBackend : IArchiveBackend
         }
 
         return payload;
-    }
-
-    /// <inheritdoc />
-    public void Dispose()
-    {
-        _handle.Dispose();
     }
 
     /// <summary>One entry per section, in file order, named by <see cref="EntryName" /> with the duplicate rule.</summary>

@@ -218,4 +218,41 @@ public sealed class RiffWaveFileTests
         Assert.Equal(16, wave.DataLength);
         Assert.Equal(["fmt ", "data", "junk"], wave.ChunkTags);
     }
+
+    /// <summary>
+    ///     The audio begins where the walk found the data chunk: byte 44 after a 16-byte fmt chunk, 46 after an 18-byte
+    ///     one (59 of Van Buren's 113 Sounds.grp sounds, measured 2026-12-14), 62 behind a 10-byte LIST chunk placed
+    ///     before it; 0 without a data chunk. Near miss: a fixed 44, which after an 18-byte fmt chunk hands the player two
+    ///     bytes of the data chunk's length field as audio and drops the last two bytes of samples.
+    /// </summary>
+    [Fact]
+    public void DataOffset_IsWhereTheDataChunksAudioBegins()
+    {
+        var plain = WaveOf(0, ("fmt ", FmtBody(8, 8, 1)), ("data", new byte[4]));
+        var extended = WaveOf(0, ("fmt ", FmtBody(8, 8, 1, extended: true)), ("data", new byte[4]));
+        var listFirst = WaveOf(0, ("fmt ", FmtBody(8, 8, 1)), ("LIST", new byte[10]), ("data", new byte[4]));
+        var noData = WaveOf(0, ("fmt ", FmtBody(8, 8, 1)));
+
+        Assert.Equal((44, 46, 62, 0), (RiffWaveFile.Parse(plain, "a").DataOffset,
+            RiffWaveFile.Parse(extended, "b").DataOffset, RiffWaveFile.Parse(listFirst, "c").DataOffset,
+            RiffWaveFile.Parse(noData, "d").DataOffset));
+        Assert.Equal("data", Encoding.ASCII.GetString(listFirst, 54, 4));
+    }
+
+    /// <summary>
+    ///     A head names PCM when its first fmt chunk, reached within the head, declares format 1: the asset tree's 80-byte
+    ///     sniff head of a plain wave does. A compressed format does not, nor a RIFF that is not WAVE, nor a fmt chunk
+    ///     behind a chunk that carries it past the head's end, though the whole file is PCM.
+    /// </summary>
+    [Fact]
+    public void IsPcm_ReadsTheFirstFmtChunkWithinTheHead()
+    {
+        var late = WaveOf(0, ("bext", new byte[96]), ("fmt ", FmtBody(8, 8, 1)), ("data", new byte[4]));
+
+        Assert.True(RiffWaveFile.IsPcm(Wave()));
+        Assert.False(RiffWaveFile.IsPcm(Wave(formatTag: 0x11)));
+        Assert.False(RiffWaveFile.IsPcm(Encoding.ASCII.GetBytes("RIFF\0\0\0\0AVI fmt \u0010\0\0\0\u0001\0")));
+        Assert.False(RiffWaveFile.IsPcm(late.AsSpan(0, 80)));
+        Assert.True(RiffWaveFile.IsPcm(late));
+    }
 }

@@ -1,5 +1,6 @@
 using System.Buffers.Binary;
 using BethesdaMultitool.Core.Formats.Audio;
+using BethesdaMultitool.Core.Formats.BrotherhoodOfSteel;
 using BethesdaMultitool.Core.Formats.Fallout;
 using BethesdaMultitool.Core.Rendering.Level2D;
 using BethesdaMultitool.Core.Vfs;
@@ -9,8 +10,9 @@ namespace BethesdaMultitool.Core.AssetBrowse;
 /// <summary>
 ///     Builds the asset-browser tree over an <see cref="IGameFileSystem" />: one full enumeration,
 ///     virtual paths split into a synthesized folder hierarchy, leaves classified by extension, and a
-///     nameless archive entry or an ambiguous .RWS by its first bytes when the caller gives a head reader. Each
-///     leaf keeps its entry's size, source label and stated last write time.
+///     nameless archive entry, an ambiguous .RWS or a sound no name announces (<see cref="IsContentNamedRiff" />) by
+///     its first bytes when the caller gives a head reader. Each leaf keeps its entry's size, source label and stated
+///     last write time.
 ///     Iterative throughout (dictionary-keyed folder creation, one explicit sort pass per folder),
 ///     so 100k+ entry mounts stay O(n log n) with no recursion-depth exposure.
 /// </summary>
@@ -64,7 +66,9 @@ public static class AssetTreeBuilder
     ///     their entries by number, so no name says what they hold. Morrowind's Xbox BSA, which stores only hashes,
     ///     lists its entries under names with an extension (derived from the build, else the hash and the extension
     ///     the payload implies), so the sniff reads none of them. A .RWS file also needs a header to distinguish
-    ///     Oblivion PSP ATRAC3 music from a RenderWare resource.
+    ///     Oblivion PSP ATRAC3 music from a RenderWare resource. A Van Buren <c>.grp</c> member listed <c>NNNNN.RIFF</c>
+    ///     and every Brotherhood of Steel clump section are sounds only their first bytes can name
+    ///     (<see cref="IsContentNamedRiff" />).
     /// </param>
     /// <param name="cancellationToken">Observed while enumerating, sorting, sniffing and before returning the tree.</param>
     /// <param name="starfieldGeometry">The opened source qualifies Starfield geometry entries for model browsing.</param>
@@ -118,6 +122,7 @@ public static class AssetTreeBuilder
     {
         var name = path[(path.LastIndexOf('\\') + 1)..];
         var kind = ClassifyExtension(name);
+        var playableRiffWave = false;
         if (starfieldGeometry && StarfieldMeshPreviewSource.IsGeometryPath(path))
             kind = AssetNodeKind.Model;
         if (headReader is not null && AssetAudioSource.IsRws(name))
@@ -127,6 +132,11 @@ public static class AssetTreeBuilder
             {
                 kind = AssetNodeKind.Audio;
             }
+        }
+        else if (kind == AssetNodeKind.Raw && headReader is not null && IsContentNamedRiff(name, entry.Source))
+        {
+            cancellationToken.ThrowIfCancellationRequested();
+            (kind, playableRiffWave) = ClassifyContentRiff(headReader(entry).Span, entry.Source);
         }
         else if (kind == AssetNodeKind.Raw && headReader is not null && Path.GetExtension(name).Length == 0)
         {
@@ -141,8 +151,66 @@ public static class AssetTreeBuilder
         }
         return new AssetNode(name, path, kind, entry.Size, entry.Source, entry.LastWriteTimeUtc)
         {
-            IsRecoveredRuntimeMesh = recoveredMesh
+            IsRecoveredRuntimeMesh = recoveredMesh,
+            IsPlayableRiffWave = playableRiffWave
         };
+    }
+
+    /// <summary>
+    ///     Whether a leaf that its name leaves unclassified may be a sound only its first bytes can name, so the sniff
+    ///     reads its head (<see cref="ClassifyContentRiff" />). Two containers list sounds so: the Van Buren <c>.grp</c>,
+    ///     whose backend names a member by its leading tag (Sounds.grp lists its 113 RIFF WAVEs as <c>NNNNN.RIFF</c>, an
+    ///     extension no table knows), and the Brotherhood of Steel clump (<c>.clp</c>), whose sections carry a hash or an
+    ///     authored name: on the Xbox disc 3,508 of the 3,521 RIFF WAVE sections are listed by their tag, with no
+    ///     extension, and 13 under a PS2 <c>.vag</c> name. Measured 2026-12-14 (CLASSIC-AUDIO-PLAY
+    ///     tools/measure_vanburen_grp.py, measure_bos_clumps.py). A clump is asked about every section, since no name
+    ///     there says which hold sound; nothing else is asked.
+    /// </summary>
+    /// <param name="name">The leaf's name, or its path: only the extension is read.</param>
+    /// <param name="source">The label of the layer that lists it: the archive's path for an archive entry.</param>
+    /// <returns>Whether the head is read.</returns>
+    internal static bool IsContentNamedRiff(string name, string source)
+    {
+        return Path.GetExtension(name).Equals(".riff", StringComparison.OrdinalIgnoreCase) || IsClumpSource(source);
+    }
+
+    /// <summary>
+    ///     What a content-named leaf's head (<see cref="IsContentNamedRiff" />) says: a RIFF WAVE is audio, anything else
+    ///     stays Raw. Audio the player reads is marked playable (<see cref="AssetNode.IsPlayableRiffWave" />): in a clump,
+    ///     the canonical header the Xbox loader reads at fixed offsets (<see cref="BosXboxSound.IsCanonicalHead" />), so
+    ///     the three Pro Tools sections the game plays as silence are listed as audio and not offered; anywhere else, a
+    ///     first <c>fmt </c> chunk that declares PCM (<see cref="RiffWaveFile.IsPcm" />). A RIFF WAVE in another format
+    ///     is listed as audio and not offered either.
+    /// </summary>
+    private static (AssetNodeKind Kind, bool Playable) ClassifyContentRiff(ReadOnlySpan<byte> head, string source)
+    {
+        if (!RiffWaveFile.IsRiffWave(head))
+        {
+            return (AssetNodeKind.Raw, false);
+        }
+
+        return (AssetNodeKind.Audio, IsClumpSource(source) ? BosXboxSound.IsCanonicalHead(head) : RiffWaveFile.IsPcm(head));
+    }
+
+    /// <summary>
+    ///     The bytes a non-RWS leaf is sniffed from: a content-named leaf (<see cref="IsContentNamedRiff" />) through the
+    ///     file system's prefix read where its source has one, else whole under <see cref="MaximumSniffEntryBytes" />.
+    /// </summary>
+    private static GameFileReadResult? ReadSniffHead(IGameFileSystem fs, GameFileEntry entry)
+    {
+        if (IsContentNamedRiff(entry.Path, entry.Source))
+        {
+            return fs.TryReadPrefix(entry.Path, SniffHeadBytes) ??
+                   fs.TryReadAllBytesBounded(entry.Path, MaximumSniffEntryBytes);
+        }
+
+        return fs.TryReadAllBytesBounded(entry.Path, MaximumSniffEntryBytes);
+    }
+
+    /// <summary>Whether a layer label names a Brotherhood of Steel clump (<c>.clp</c>).</summary>
+    private static bool IsClumpSource(string source)
+    {
+        return Path.GetExtension(source).Equals(".clp", StringComparison.OrdinalIgnoreCase);
     }
 
     /// <summary>
@@ -151,7 +219,10 @@ public static class AssetTreeBuilder
     ///     with the ordinary sniff limit for full reads on other sources. Nameless entries return empty above
     ///     <see cref="MaximumSniffEntryBytes" />, one that cannot be read, and one whose bytes came from another layer than
     ///     the one that lists it (the merged system falls through to a lower copy when the listed one is over the ceiling
-    ///     or unreadable, and that copy's head would name another file).
+    ///     or unreadable, and that copy's head would name another file). A content-named leaf
+    ///     (<see cref="IsContentNamedRiff" />) is read through the file system's prefix read where its source has one (the
+    ///     Van Buren and clump backends do, <c>IPrefixArchiveBackend</c>), so a sound larger than the ceiling is named
+    ///     too, and whole under the same ceiling where it has none.
     /// </summary>
     /// <param name="fs">The filesystem the tree is built over.</param>
     /// <returns>The reader.</returns>
@@ -163,7 +234,7 @@ public static class AssetTreeBuilder
             try
             {
                 var rws = AssetAudioSource.IsRws(entry.Path);
-                var read = rws ? ReadRwsHead(fs, entry) : fs.TryReadAllBytesBounded(entry.Path, MaximumSniffEntryBytes);
+                var read = rws ? ReadRwsHead(fs, entry) : ReadSniffHead(fs, entry);
                 if (read is null || !string.Equals(read.Entry.Source, entry.Source, StringComparison.Ordinal))
                     return ReadOnlyMemory<byte>.Empty;
                 int maximum = rws ? RwsExtendedHeaderBytes : SniffHeadBytes;

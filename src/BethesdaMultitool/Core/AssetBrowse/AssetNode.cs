@@ -62,6 +62,15 @@ public sealed class AssetNode : INotifyPropertyChanged
     /// <summary>This GLB represents geometry reconstructed from runtime arrays in the open dump.</summary>
     internal bool IsRecoveredRuntimeMesh { get; init; }
 
+    /// <summary>
+    ///     A sound no name announces, which the tree's content sniff found to be a RIFF WAVE the player reads
+    ///     (<see cref="AssetTreeBuilder.CreateLeaf" />): a member listed <c>NNNNN.RIFF</c> (the Van Buren <c>.grp</c>
+    ///     backend's name) whose first <c>fmt </c> chunk declares PCM, or a Brotherhood of Steel clump section with the
+    ///     canonical header the Xbox loader reads. Only <see cref="AssetNodeKind.Audio" /> leaves carry it;
+    ///     <see cref="AssetAudioSource.CanPlay" /> offers them, and no other entry of those containers.
+    /// </summary>
+    internal bool IsPlayableRiffWave { get; init; }
+
     /// <summary>Leaf size as reported by the VFS (see <see cref="Vfs.GameFileEntry.Size" />); 0 for folders.</summary>
     public long Size { get; }
 
