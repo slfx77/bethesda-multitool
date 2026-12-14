@@ -154,7 +154,7 @@ Columns: **Records**: record views, formatting and scripts; **Dialogue**: conver
   - Audio (◐): SOUND19 played from PACKED.DAT; songs not opened
   - Video (◐): Same 36 movies as Steam; untried on CD
   - Mesh (✓): Models from PACKED.DAT; animated textures play
-  - World (◐): As Steam; Maps view not yet opened
+  - World (◐): CD's own maps open (tests); unseen
   - NPC construction (◐): Loose billboards in Assets; no actor list
   - Saves (✗): No 1.0 save to read; the save view reads 1.07
 - **PC demos (1996):** Demos 1996-10-21 (Betony) and 1996-11-27 (DAGLITE).
@@ -541,7 +541,7 @@ Columns: **Records**: record views, formatting and scripts; **Dialogue**: conver
 - **PC (install CDs):** CD 2001-3-7 (three installer discs).
   - Records (◐): CD missions and triggers, broader browsing open
   - Dialogue (◐): CD dialogue loads, native voice transport open
-  - Audio (◐): CD speech loads in the Windows player
+  - Audio (◐): All 2,805 sounds offered as stored (tests)
   - Video (◐): One Disc 2 Bink plays in Assets
   - Mesh (n/a): 2D game
   - World (◐): CD mission01 2D map opens, comparison pending
