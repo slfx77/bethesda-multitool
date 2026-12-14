@@ -69,7 +69,7 @@ public sealed class MobileWorldMapCommandTests : IDisposable
         var map = await source.LoadMapAsync(entry, Token);
         Assert.NotNull(map);
         Assert.Equal(new MapRectangle(-256, -1024, 1536, 1280), entry.DefaultFrame);
-        var visible = MobileWorldMapCommandSupport.DefaultLayers(map.Document);
+        var visible = MobileWorldMapExport.DefaultLayers(map.Document);
         Assert.Equal(new[]
         {
             ShadowkeyWorldMapBuilder.FloorPlanLayerId, ShadowkeyWorldMapBuilder.TriggersLayerId,
@@ -289,16 +289,16 @@ public sealed class MobileWorldMapCommandTests : IDisposable
     public void ViewportUsesTileUnitsAndOnlyReducesAutomaticScale()
     {
         var frame = new MapRectangle(-256, -1024, 1536, 1280);
-        var exact = MobileWorldMapCommandSupport.CreateViewport(frame, 2, true);
+        var exact = MobileWorldMapExport.CreateViewport(frame, 2, true);
         Assert.Equal(new MapPoint(512, -384), exact.Center);
         Assert.Equal(2d / 256, exact.Scale);
         Assert.Equal((44d, 42d), (exact.ViewportWidth, exact.ViewportHeight));
         var large = new MapRectangle(0, -10000, 20000, 10000);
-        var automatic = MobileWorldMapCommandSupport.CreateViewport(large, null, false);
+        var automatic = MobileWorldMapExport.CreateViewport(large, null, false);
         Assert.InRange(automatic.Scale, MapViewportState.MinScale, 1d);
         Assert.InRange(automatic.ViewportWidth, 1, 4096);
         Assert.InRange(automatic.ViewportHeight, 1, 4096);
-        Assert.Throws<InvalidOperationException>(() => MobileWorldMapCommandSupport.CreateViewport(large, 1, false));
+        Assert.Throws<InvalidOperationException>(() => MobileWorldMapExport.CreateViewport(large, 1, false));
     }
 
     /// <summary>Pre-cancellation leaves an old PNG intact; a subsequent command can load and publish normally.</summary>
@@ -311,7 +311,7 @@ public sealed class MobileWorldMapCommandTests : IDisposable
         await File.WriteAllBytesAsync(destination, old, Token);
         using var canceled = new CancellationTokenSource();
         await canceled.CancelAsync();
-        Assert.Throws<OperationCanceledException>(() => MobileWorldMapCommandSupport.Export(install.Root,
+        Assert.Throws<OperationCanceledException>(() => MobileWorldMapExport.Export(install.Root,
             "travels/dungeon/2", null, "textures", null, _work, canceled.Token));
         Assert.Equal(old, await File.ReadAllBytesAsync(destination, Token));
         Assert.Single(Directory.GetFiles(_work));
