@@ -653,7 +653,7 @@ Columns: **Records**: record views, formatting and scripts; **Dialogue**: conver
 - **PS3:** PS3 2010-9-5 (open `PS3_GAME\USRDIR\DATA`).
   - Records (✓): Browsable like PC: quests, conditions, links
   - Dialogue (✓): Xbox 360 layout; lines seen
-  - Audio (◐): MP3 music should play (code); ADPCM voices cannot
+  - Audio (◐): All sounds reach the player (tests); unheard
   - Video (◐): Bink intro decodes (tests); silent
   - Mesh (◐): Models, KF seen; PS3 textures not yet judged
   - World (◐): Mojave opens in 2D by default and carries into 3D
