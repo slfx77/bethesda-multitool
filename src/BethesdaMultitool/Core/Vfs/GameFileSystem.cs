@@ -17,7 +17,9 @@ public static class GameFileSystem
     /// <summary>
     ///     Opens a single archive (BSA or BA2, dispatched by file magic) — via a shared
     ///     <paramref name="registry" /> handle when given, else a privately owned open.
-    ///     A verified Morrowind or Oblivion InstallShield set exposes its Data assets and named sibling BSAs in place.
+    ///     A verified Morrowind or Oblivion InstallShield set exposes its Data assets and named sibling BSAs in place;
+    ///     the Arena v1.04 floppy installer, the directory it installs with GLOBAL.BSA's entries under its loose files
+    ///     (<see cref="ArenaInstallerFileSystem" />).
     ///     Use ArchiveReader for the unmodified installer listing and extraction paths.
     /// </summary>
     public static IGameFileSystem OpenArchive(string archivePath, ArchiveHandleRegistry? registry = null)
@@ -27,7 +29,8 @@ public static class GameFileSystem
             : new ArchiveFileSystem(registry.Acquire(archivePath));
         try
         {
-            return (IGameFileSystem?)MorrowindInstallerFileSystem.TryOpen(archive) ?? archive;
+            return (IGameFileSystem?)MorrowindInstallerFileSystem.TryOpen(archive) ??
+                   (IGameFileSystem?)ArenaInstallerFileSystem.TryOpen(archive) ?? archive;
         }
         catch
         {

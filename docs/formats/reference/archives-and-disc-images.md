@@ -87,6 +87,19 @@ In Explore, open the mounted disc folder, its data1.hdr, or a numbered data cabi
 #     Disk 8 finds A.EXE; `archive extract` on Disk 2 writes its 2 files; each with the "[!]" name printed and exit 0.
 #     `stats` on an image is unchanged (exit 1, the semantic loader's refusal). Nobody has looked at a floppy image in
 #     the app.
+#   Arena installer Assets (ArenaInstallerFileSystem, GameFileSystem.OpenArchive): an Arena installer (Disk 1's image
+#     or ARENA.H1) whose ARENA directory record holds GLOBAL.BSA mounts as the directory it installs: the installer's
+#     files at the root (the first of a repeated name, read from that record, as ArenaLevelLibrary reads it), then
+#     GLOBAL.BSA's entries, the archive read whole within ImageDataRoot's 64 MiB and opened in memory on first touch. A
+#     loose file shadows an archived one of its name, the order the game opens them in (RANDOM1.MIF, arena.md) and
+#     the Steam install's. Explore, and every command that opens the file through AssetBrowseSession (`assets`,
+#     `mesh --entry`, `render classic-model --asset`), see root names (PAL.COL, GOBLIN1.CFA); the `archive` commands
+#     keep the installer's paths, so ARENA/START.MIF names the file there and START.MIF in the others. Sprites decode
+#     with the installed PAL.COL and sounds play as from the Steam install. Root FLICs take Arena's fill (the v1.04
+#     A.EXE has v1.06's fill bytes, media-video.md); `video info/export -e ARENA/<name>.FLC` on the installer still
+#     takes the format's, since that path is not at the root. An installer without GLOBAL.BSA keeps the raw view.
+#     Qualified by ArenaInstallerFileSystemTests and the opt-in ArenaFloppyAssetsRetailTests (Disk 1 against the Steam
+#     install); no GUI run is implied.
 #   InstallShield 6 and 9 SETS (since `071c1038c`; InstallShieldSet, InstallShieldSetBackend): a data1.hdr header plus
 #     data1.cab..dataN.cab volumes, opened from the header or any volume as one archive ("InstallShield 6 CAB" or
 #     "InstallShield 9 CAB"). The "ISc(" probe step sends a major 6 or 9 version dword to this reader; every other

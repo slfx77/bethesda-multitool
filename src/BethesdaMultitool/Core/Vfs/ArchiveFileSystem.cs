@@ -371,7 +371,8 @@ public sealed class ArchiveFileSystem : IGameFileSystem
         }
     }
 
-    private static bool IsExtractionFailure(Exception ex)
+    /// <summary>The failures a stored payload can raise on extraction, which every read here treats as absent.</summary>
+    internal static bool IsExtractionFailure(Exception ex)
     {
         return ex is IOException or InvalidDataException or NotSupportedException or EndOfStreamException
             or ArgumentException or OverflowException;
