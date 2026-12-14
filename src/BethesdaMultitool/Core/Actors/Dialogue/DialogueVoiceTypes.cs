@@ -13,9 +13,8 @@ namespace BethesdaMultitool.Core.Actors.Dialogue;
 ///     automatically."). Each is a VTYP EditorID, the name of a voice folder under sound/voice/&lt;plugin&gt;/. An
 ///     empty list establishes none, and Find audio then keeps every voice folder's file.
 ///     <para>
-///         Fallout 3 and New Vegas: the INFO's own ANAM speaker, only when the INFO has no GetIsID or GetIsVoiceType
-///         condition (parsed or not): the game never tests ANAM, so a speaker test overrules it. Otherwise the
-///         condition groups (<see cref="ConditionGroups.Split" />: OR joins an item to the next, the groups are joined
+///         Fallout 3 and New Vegas: the INFO's own ANAM speaker when the INFO has no GetIsID or GetIsVoiceType
+///         condition (parsed or not). Otherwise the condition groups (<see cref="ConditionGroups.Split" />: OR joins an item to the next, the groups are joined
 ///         by AND) whose every member is GetIsID or GetIsVoiceType, run on the Subject (the speaker, by
 ///         <see cref="ConditionRunOn.Of" />) and read positively: such a group allows the voices of its actors and its
 ///         voice types, and the line allows the voices every such group allows. A group with any other member allows
@@ -25,7 +24,8 @@ namespace BethesdaMultitool.Core.Actors.Dialogue;
 ///         ours), and an NPC_ that stores none takes its race's default voice for its sex, as
 ///         <see cref="FalloutDialogueSpeakers" /> chooses actors for a voice. An actor or voice type whose name cannot
 ///         be read (a leveled or missing template, a missing record or VTYP), or groups that allow no voice in common,
-///         establish nothing.
+///         establish nothing. When the groups establish voices, a differing ANAM speaker's voice joins them (see
+///         <see cref="Anam" />).
 ///     </para>
 ///     <para>
 ///         The rule is ours and is not checked against the engine, so Find audio lists every voice of the line when
@@ -61,9 +61,12 @@ internal static class DialogueVoiceTypes
     {
         var table = ConditionFunctionTable.For(records.Game);
         var actors = new FalloutActorVoices(records);
-        if (Anam(info, table) is { } speaker && actors.Voice(speaker) is { } spoken)
+        var named = Anam(info, table) is { } speaker ? actors.Voice(speaker) : null;
+        var testsSpeaker = info.Conditions.Select(condition => condition.FunctionIndex).Concat(info.ConditionFunctions)
+            .Any(function => table.GetName(function) is "GetIsID" or "GetIsVoiceType");
+        if (!testsSpeaker)
         {
-            return [spoken];
+            return named is { } spoken ? [spoken] : [];
         }
 
         HashSet<string>? allowed = null;
@@ -85,15 +88,26 @@ internal static class DialogueVoiceTypes
             }
         }
 
-        return allowed is { Count: > 0 } ? allowed.Order(StringComparer.OrdinalIgnoreCase).ToArray() : [];
+        if (allowed is not { Count: > 0 })
+        {
+            // The conditions establish no voice: any voice, not the ANAM's alone (New Vegas's Tops Promoter line:
+            // GetIsID of a spawn point drawn from a leveled list, its file in another voice than its ANAM's).
+            return [];
+        }
+        if (named is { } joined)
+        {
+            allowed.Add(joined);
+        }
+        return allowed.Order(StringComparer.OrdinalIgnoreCase).ToArray();
     }
 
     /// <summary>
-    ///     The ANAM speaker, read only when the INFO tests no speaker itself: no GetIsID or GetIsVoiceType condition,
-    ///     parsed or not. The game never tests ANAM (NewVegasNewGameConditionRules), so a condition naming another
-    ///     actor or voice overrules it (FalloutNV.esm INFO 001258B7: ANAM 00125126, GetIsID 0012512A). With no such
-    ///     condition the record-local speaker can only be the ANAM (the parse fills that field with the ANAM, else with
-    ///     the first positive Subject GetIsID). Null without one.
+    ///     The ANAM speaker: the record-local speaker when no GetIsID condition names it (the parse fills that field with
+    ///     the ANAM, else with the first GetIsID's actor). The game's line chooser never tests ANAM
+    ///     (NewVegasNewGameConditionRules), but the ANAM actor is the one heard: of New Vegas's lines whose one required
+    ///     GetIsID actor and differing ANAM actor have different voices, 171 hold their files in the ANAM actor's voice
+    ///     only and none in the GetIsID actor's only (FalloutNV.esm and BMT's audio catalog, December 14, 2026). So
+    ///     beside the INFO's own speaker test its voice is one more voice the line can be heard in. Null without one.
     /// </summary>
     private static uint? Anam(DialogueRecord info, ConditionFunctionTable table)
     {
@@ -102,9 +116,8 @@ internal static class DialogueVoiceTypes
             return null;
         }
 
-        var testsSpeaker = info.Conditions.Select(condition => condition.FunctionIndex).Concat(info.ConditionFunctions)
-            .Any(function => table.GetName(function) is "GetIsID" or "GetIsVoiceType");
-        return testsSpeaker ? null : local;
+        return info.Conditions.Any(condition => condition.Parameter1 == local &&
+            table.GetName(condition.FunctionIndex) is "GetIsID") ? null : local;
     }
 
     /// <summary>The voices one OR group allows, or null when it allows any voice or names one that cannot be read.</summary>

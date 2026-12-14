@@ -154,6 +154,10 @@ public sealed class FalloutDialogueSpeakersTests
         Assert.Equal(0x900u, Assert.Single(result.Candidates).FormId);
     }
 
+    /// <summary>
+    ///     A local label conflicting with GetIsID adds a possible speaker and cannot override it: both share the line's
+    ///     voice here, so both are offered and neither is chosen. An unparsed GetIsID leaves the speaker unproved.
+    /// </summary>
     [Theory]
     [InlineData(false)]
     [InlineData(true)]
@@ -168,6 +172,31 @@ public sealed class FalloutDialogueSpeakersTests
         var result = Resolve(View(records));
         Assert.Null(result.DeclaredSpeaker);
         Assert.Equal(2, result.Candidates.Count);
+    }
+
+    /// <summary>
+    ///     A local ANAM naming another actor than the mandatory GetIsID makes that actor a possible speaker too, and the
+    ///     line's voice decides (Records(): 0x900 and 0x901 speak with SharedVoice, 0x902 with OtherVoice). New Vegas's
+    ///     Tops goon line (INFO 0x00129838) is the second case: GetIsID VTopsBodyguardGoon2 (MaleAdult08), ANAM
+    ///     VTopsAmbushGoon1 (MaleAdult03), its file in MaleAdult03. Near miss (before): any disagreement offered every
+    ///     actor of the voice and chose none.
+    /// </summary>
+    [Theory]
+    [InlineData(0x900u, 0x902u, 0x900u)]
+    [InlineData(0x902u, 0x900u, 0x900u)]
+    [InlineData(0x900u, 0x901u, null)]
+    public void AnamNamingAnotherActorThanGetIsIdLetsTheVoiceDecide(uint subject, uint anam, uint? expected)
+    {
+        var records = Records();
+        records.Dialogues[0] = records.Dialogues[0] with
+        {
+            Conditions = [IsActor(subject)],
+            LocalAttribution = new() { SpeakerFormId = anam }
+        };
+        uint[] offered = expected is { } one ? [one] : [0x900u, 0x901u];
+        var result = Resolve(View(records));
+        Assert.Equal(expected, result.DeclaredSpeaker);
+        Assert.Equal(offered, result.Candidates.Select(npc => npc.FormId));
     }
 
     [Fact]
@@ -290,6 +319,79 @@ public sealed class FalloutDialogueSpeakersTests
         Assert.DoesNotContain(Resolve(View(records, scan)).Candidates, npc => npc.FormId == 0x900);
     }
 
+    /// <summary>
+    ///     New Vegas's Tops Promoter (INFO 0x001258B7): GetIsID names a spawn point whose traits, inventory and model come
+    ///     from a leveled list of two actors with different voices. The list's actor with the line's voice is chosen;
+    ///     the spawn point itself, whose face the game picks at spawn, is not offered. Near miss (before): no choice.
+    /// </summary>
+    [Theory]
+    [InlineData(0x141)]
+    [InlineData(0x16B)]
+    public void DeclaredSpawnPointDrawnFromALeveledListChoosesItsActorWithTheLinesVoice(ushort templateFlags)
+    {
+        var records = SpawnPoint(templateFlags, 0x902, 0x900);
+        var result = Resolve(View(records));
+        Assert.Equal(0x900u, result.DeclaredSpeaker);
+        Assert.Equal(0x900u, Assert.Single(result.Candidates).FormId);
+    }
+
+    /// <summary>
+    ///     The Tops Promoter line also keeps ANAM VStreetTopsPromoter02, an actor whose voice holds no file of the line: the
+    ///     list's actor with the line's voice is still the one chosen. Near miss (the retail master before): read as
+    ///     ambiguous, every actor of the voice offered and none chosen.
+    /// </summary>
+    [Fact]
+    public void SpawnPointWithADifferingAnamSpeakerStillChoosesTheListActorWithTheLinesVoice()
+    {
+        var records = SpawnPoint(0x16B, 0x902, 0x900);
+        records.Npcs.Add(new() { FormId = 0x904, Offset = 132, VoiceType = 0xA01 });
+        records.Dialogues[0] = records.Dialogues[0] with { LocalAttribution = new() { SpeakerFormId = 0x904 } };
+        var result = Resolve(View(records));
+        Assert.Equal(0x900u, result.DeclaredSpeaker);
+        Assert.Equal(0x900u, Assert.Single(result.Candidates).FormId);
+    }
+
+    [Fact]
+    public void SpawnPointWithTwoActorsOfTheLinesVoiceOffersBothAndChoosesNone()
+    {
+        var result = Resolve(View(SpawnPoint(0x141, 0x900, 0x901, 0x902)));
+        Assert.Null(result.DeclaredSpeaker);
+        Assert.Equal([0x900u, 0x901u], result.Candidates.Select(npc => npc.FormId));
+    }
+
+    [Fact]
+    public void NestedLeveledListsAreFollowed()
+    {
+        var records = SpawnPoint(0x141, 0xC01);
+        records.LeveledLists.Add(new() { FormId = 0xC01, Offset = 420, ListType = "LVLN", Entries = [new(1, 0x900, 1)] });
+        Assert.Equal(0x900u, Resolve(View(records)).DeclaredSpeaker);
+    }
+
+    /// <summary>
+    ///     A spawn point that takes its traits from the list but keeps its own inventory or skeleton is not drawn as
+    ///     any one of the list's actors, so nothing is offered, as before.
+    /// </summary>
+    [Theory]
+    [InlineData(0x001)]
+    [InlineData(0x041)]
+    [InlineData(0x101)]
+    public void SpawnPointKeepingItsOwnInventoryOrModelOffersNoListActor(ushort templateFlags)
+    {
+        var result = Resolve(View(SpawnPoint(templateFlags, 0x902, 0x900)));
+        Assert.Null(result.DeclaredSpeaker);
+        Assert.Empty(result.Candidates);
+    }
+
+    [Fact]
+    public void LeveledListWithoutAPhysicalWinnerOffersNoListActor()
+    {
+        var records = SpawnPoint(0x141, 0x902, 0x900);
+        var scan = Scan(records);
+        var list = scan.MainRecords.FindIndex(header => header.FormId == 0xC00);
+        scan.MainRecords[list] = scan.MainRecords[list] with { Offset = 999 };
+        Assert.Empty(Resolve(View(records, scan)).Candidates);
+    }
+
     [Fact]
     public void CancellationPropagatesBeforeMetadataWork()
     {
@@ -327,6 +429,32 @@ public sealed class FalloutDialogueSpeakersTests
             new() { FormId = 0xA01, Offset = 144, EditorId = "OtherVoice" }]
     };
 
+    /// <summary>
+    ///     Records() with spawn point 0x903 (GetIsID of the INFO), templated on leveled list 0xC00 with the given flags,
+    ///     the list holding the given entries.
+    /// </summary>
+    private static RecordCollection SpawnPoint(ushort templateFlags, params uint[] entries)
+    {
+        var records = Records();
+        records.Npcs.Add(new()
+        {
+            FormId = 0x903,
+            Offset = 108,
+            VoiceType = 0xA01,
+            Template = 0xC00,
+            Stats = Stats(template: templateFlags)
+        });
+        records.LeveledLists.Add(new()
+        {
+            FormId = 0xC00,
+            Offset = 400,
+            ListType = "LVLN",
+            Entries = [.. entries.Select(id => new LeveledEntry(1, id, 1))]
+        });
+        records.Dialogues[0] = records.Dialogues[0] with { Conditions = [IsActor(0x903)] };
+        return records;
+    }
+
     private static LoadOrderSelectionView View(RecordCollection records, EsmRecordScanResult? scan = null)
     {
         var order = PluginLoadOrder.Create(["Master.esm"], false, _ => []);
@@ -340,6 +468,10 @@ public sealed class FalloutDialogueSpeakersTests
         foreach (var npc in records.Npcs) { scan.MainRecords.Add(new("NPC_", 0, 0, npc.FormId, npc.Offset, false)); }
         foreach (var voice in records.VoiceTypes) { scan.MainRecords.Add(new("VTYP", 0, 0, voice.FormId, voice.Offset, false)); }
         foreach (var race in records.Races) { scan.MainRecords.Add(new("RACE", 0, 0, race.FormId, race.Offset, false)); }
+        foreach (var list in records.LeveledLists)
+        {
+            scan.MainRecords.Add(new(list.ListType, 0, 0, list.FormId, list.Offset, false));
+        }
         return scan;
     }
 }

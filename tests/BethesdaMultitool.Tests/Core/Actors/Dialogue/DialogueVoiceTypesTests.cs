@@ -12,7 +12,8 @@ namespace BethesdaMultitool.Tests.Core.Actors.Dialogue;
 ///     The voice types a response is heard in, read from who can say it (owner, 2026-12-08: "The voice types should be
 ///     detected automatically."): the Dialogue audio box's Find audio keeps only the voice folders these name. Synthetic
 ///     records only. Near misses walked: an OR of two speakers read as the first speaker's voice alone; the ANAM
-///     preferred over the INFO's own GetIsID or GetIsVoiceType naming someone else; a template's leftover local voice
+///     preferred over the INFO's own GetIsID or GetIsVoiceType naming someone else, and then (December 14) the ANAM
+///     dropped beside them, which left 171 New Vegas lines without their file's voice; a template's leftover local voice
 ///     used under Use Traits; a Target (Run On 1, or type bit 0x02 of the 20-byte layout), global, negative or string
 ///     condition read as the speaker's; a group with another test read as a restriction; Oblivion's race and sex
 ///     folders read as voice types.
@@ -53,19 +54,21 @@ public sealed class DialogueVoiceTypesTests
     }
 
     /// <summary>
-    ///     The game never tests ANAM, so the INFO's own GetIsID or GetIsVoiceType overrules it (FalloutNV.esm INFO
-    ///     001258B7: ANAM 00125126, GetIsID 0012512A, its only file in another voice than the ANAM's): the condition's
-    ///     voice is read, and a condition whose voice cannot be read establishes nothing instead of the ANAM's.
+    ///     Beside the INFO's own GetIsID or GetIsVoiceType, a differing ANAM speaker's voice is one more voice of the line
+    ///     (New Vegas's Tops goon line, INFO 00129838: GetIsID VTopsBodyguardGoon2, MaleAdult08; ANAM VTopsAmbushGoon1,
+    ///     MaleAdult03; its file in MaleAdult03). A condition whose voice cannot be read establishes nothing, and the
+    ///     ANAM's voice does not stand in for it (the Tops Promoter line, INFO 001258B7: GetIsID of a leveled spawn
+    ///     point, its file in another voice than its ANAM's).
     /// </summary>
     [Theory]
     [InlineData(BethesdaGame.Fallout3)]
     [InlineData(BethesdaGame.FalloutNewVegas)]
-    public void TheInfosOwnSpeakerTestOverrulesTheAnam(BethesdaGame game)
+    public void TheAnamVoiceJoinsTheInfosOwnSpeakerTest(BethesdaGame game)
     {
         var records = Records() with { Game = game };
 
-        Assert.Equal(["FemaleAdult01"], Resolve(records, WithAnam(Info([IsActor(0x901)]), 0x900)));
-        Assert.Equal(["MaleOld"], Resolve(records, WithAnam(Info([IsVoice(0xA02)]), 0x900)));
+        Assert.Equal(["FemaleAdult01", "MaleAdult01"], Resolve(records, WithAnam(Info([IsActor(0x901)]), 0x900)));
+        Assert.Equal(["MaleAdult01", "MaleOld"], Resolve(records, WithAnam(Info([IsVoice(0xA02)]), 0x900)));
         Assert.Empty(Resolve(records, WithAnam(Info([IsActor(0x999)]), 0x900)));
     }
 
