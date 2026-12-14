@@ -13,7 +13,7 @@ namespace BethesdaMultitool.Tests.Core.Actors.Dialogue;
 ///     detected automatically."): the Dialogue audio box's Find audio keeps only the voice folders these name. Synthetic
 ///     records only. Near misses walked: an OR of two speakers read as the first speaker's voice alone; the ANAM
 ///     preferred over the INFO's own GetIsID or GetIsVoiceType naming someone else, and then (December 14) the ANAM
-///     dropped beside them, which left 171 New Vegas lines without their file's voice; a template's leftover local voice
+///     dropped beside them, which left 192 New Vegas lines without their file's voice; a template's leftover local voice
 ///     used under Use Traits; a Target (Run On 1, or type bit 0x02 of the 20-byte layout), global, negative or string
 ///     condition read as the speaker's; a group with another test read as a restriction; Oblivion's race and sex
 ///     folders read as voice types.

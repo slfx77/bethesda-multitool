@@ -21,11 +21,12 @@ namespace BethesdaMultitool.Tests.Core.Actors.Dialogue;
 ///     14, 2026 with the BMT CLI (show, refs, archive find and inspect). Near miss: ANAM against GetIsID read as
 ///     ambiguous chose no actor and offered every MaleAdult08 actor (the first run of this class, and the app before).
 ///     <para>
-///         The Tops goon line (INFO 0x00129838, "Don't get too close to Mr. Benny") is the usual case of a differing
+///         The Tops goon line (INFO 0x00129838, "Don't get too close to Mr. Benny") is an ordinary case of a differing
 ///         ANAM: its mandatory GetIsID names VTopsBodyguardGoon2 (0x0012901E, MaleAdult08), its ANAM VTopsAmbushGoon1
 ///         (0x0011750C, MaleAdult03), and Voices1 holds it in maleadult03 only (vmqtops_hello_00129838_1.ogg, 13,021
-///         bytes), as 171 such New Vegas lines hold theirs in the ANAM actor's voice and none in the GetIsID actor's
-///         only. Near miss: GetIsID overruling ANAM searched MaleAdult08 alone and chose no file.
+///         bytes), as 192 such New Vegas lines hold theirs in the ANAM actor's voice and none in the GetIsID actor's
+///         only (167 of them ending slides the narrator reads, filed under the slide subject's voice). Near miss:
+///         GetIsID overruling ANAM searched MaleAdult08 alone and chose no file.
 ///     </para>
 /// </summary>
 [Collection(SequentialIntegrationGroup.Name)]

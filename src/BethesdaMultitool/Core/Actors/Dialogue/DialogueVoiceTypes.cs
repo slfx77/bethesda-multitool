@@ -104,10 +104,11 @@ internal static class DialogueVoiceTypes
     /// <summary>
     ///     The ANAM speaker: the record-local speaker when no GetIsID condition names it (the parse fills that field with
     ///     the ANAM, else with the first GetIsID's actor). The game's line chooser never tests ANAM
-    ///     (NewVegasNewGameConditionRules), but the ANAM actor is the one heard: of New Vegas's lines whose one required
-    ///     GetIsID actor and differing ANAM actor have different voices, 171 hold their files in the ANAM actor's voice
-    ///     only and none in the GetIsID actor's only (FalloutNV.esm and BMT's audio catalog, December 14, 2026). So
-    ///     beside the INFO's own speaker test its voice is one more voice the line can be heard in. Null without one.
+    ///     (NewVegasNewGameConditionRules), but a line's file is filed under the ANAM actor's voice: of New Vegas's lines
+    ///     whose one required GetIsID character and differing ANAM actor have different voices, 192 hold their files in
+    ///     the ANAM actor's voice only and none in the GetIsID actor's only (FalloutNV.esm and Voices1, December 14,
+    ///     2026; 167 of them are ending slides the narrator reads). So beside the INFO's own speaker test its voice is one
+    ///     more voice the line's file can be in. Null without one.
     /// </summary>
     private static uint? Anam(DialogueRecord info, ConditionFunctionTable table)
     {

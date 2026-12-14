@@ -190,11 +190,13 @@ internal sealed record FalloutDialogueSpeakers(IReadOnlyList<NpcRecord> Candidat
 
     /// <summary>
     ///     The actors the INFO itself declares: the subject of its mandatory GetIsID and, when its local ANAM names another
-    ///     actor, that actor too. The game's line chooser never tests ANAM, but the ANAM actor is the one heard: of New
-    ///     Vegas's lines whose one required GetIsID actor and differing ANAM actor have different voices, 171 hold their
-    ///     files in the ANAM actor's voice only and none in the GetIsID actor's only (FalloutNV.esm and BMT's audio
-    ///     catalog, December 14, 2026). The Tops Promoter line is the other way round (ANAM VStreetTopsPromoter02, its
-    ///     file in its spawn point's list actor's voice), so the line's voice file tells the declared actors apart.
+    ///     actor, that actor too. The game's line chooser never tests ANAM, but a line's file is filed under the ANAM
+    ///     actor's voice: of New Vegas's lines whose one required GetIsID character and differing ANAM actor have
+    ///     different voices, 192 hold their files in the ANAM actor's voice only, none in the GetIsID actor's only, and 2
+    ///     have none (FalloutNV.esm and Voices1, December 14, 2026). 167 of the 192 are ending slides the narrator reads,
+    ///     filed under the slide subject's voice, so the ANAM actor is not always the voice heard. The Tops Promoter line
+    ///     is the other way round (ANAM VStreetTopsPromoter02, its file in its spawn point's list actor's voice), so the
+    ///     line's voice file tells the declared actors apart.
     ///     Ignores inherited topic/capture labels and both ends of every OR chain; null when nothing is declared.
     /// </summary>
     private static uint[]? DeclaredActors(DialogueRecord info)
