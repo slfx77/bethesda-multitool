@@ -9,12 +9,27 @@ namespace BethesdaMultitool;
 /// </summary>
 public sealed class DumpFileEntry : INotifyPropertyChanged
 {
+    private bool _isEditable = true;
     private bool _isSelected;
-    private string _status = "Pending";
+    private string _status = BatchDumpStatus.Pending;
 
     public string FilePath { get; set; } = "";
     public string FileName { get; set; } = "";
     public long Size { get; set; }
+
+    /// <summary>Whether the row's check box takes a click: false while a batch runs, whose selection is fixed.</summary>
+    public bool IsEditable
+    {
+        get => _isEditable;
+        set
+        {
+            if (_isEditable != value)
+            {
+                _isEditable = value;
+                PropertyChanged?.Invoke(this, new PropertyChangedEventArgs(nameof(IsEditable)));
+            }
+        }
+    }
 
     public bool IsSelected
     {
@@ -51,13 +66,15 @@ public sealed class DumpFileEntry : INotifyPropertyChanged
         _ => $"{Size} B"
     };
 
-    /// <summary>Color reflecting the textual processing status (green complete, blue processing, red error).</summary>
-    public Brush StatusColor => Status switch
+    /// <summary>
+    ///     Color reflecting the status's kind (BatchDumpStatus): green complete, blue analyzing or extracting, red
+    ///     error, gray otherwise.
+    /// </summary>
+    public Brush StatusColor => BatchDumpStatus.KindOf(Status) switch
     {
-        "Complete" => new SolidColorBrush(Colors.Green),
-        "Skipped" => new SolidColorBrush(Colors.Gray),
-        "Processing..." => new SolidColorBrush(Colors.Blue),
-        _ when Status.StartsWith("Error", StringComparison.Ordinal) => new SolidColorBrush(Colors.Red),
+        BatchDumpStatusKind.Complete => new SolidColorBrush(Colors.Green),
+        BatchDumpStatusKind.Working => new SolidColorBrush(Colors.Blue),
+        BatchDumpStatusKind.Failed => new SolidColorBrush(Colors.Red),
         _ => new SolidColorBrush(Colors.Gray)
     };
 

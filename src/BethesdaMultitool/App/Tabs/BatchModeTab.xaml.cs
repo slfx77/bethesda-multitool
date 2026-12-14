@@ -196,7 +196,9 @@ public sealed partial class BatchModeTab : UserControl, IDisposable
     private void UpdateButtonStates()
     {
         if (!CanUpdateWindow) { return; }
-        ExtractButton.IsEnabled = !string.IsNullOrEmpty(OutputDirectoryTextBox.Text)
+        // A running batch keeps Extract off: a row's check box or a typed path must not offer a second run.
+        ExtractButton.IsEnabled = _cts is null
+                                  && !string.IsNullOrEmpty(OutputDirectoryTextBox.Text)
                                   && _dumpFiles.Any(f => f.IsSelected);
     }
 
@@ -362,6 +364,9 @@ public sealed partial class BatchModeTab : UserControl, IDisposable
 
             await Task.WhenAll(tasks);
             extractionActive = false;
+            // Rows that were analyzing or extracting finish and report themselves; the batch then reports the
+            // cancel instead of completion, and the comparison does not start.
+            token.ThrowIfCancellationRequested();
             if (IsCurrentJob(job))
             {
                 scope.Report(processed, total);
@@ -478,13 +483,25 @@ public sealed partial class BatchModeTab : UserControl, IDisposable
         SemaphoreSlim semaphore, Action onComplete,
         RecordCollection? supplementaryRecords, long jobRevision, CancellationToken token)
     {
-        await semaphore.WaitAsync(token);
         try
         {
-            var outputSubdir = Path.Combine(options.OutputPath, Path.GetFileNameWithoutExtension(entry.FileName));
+            await semaphore.WaitAsync(token);
+        }
+        catch (OperationCanceledException)
+        {
+            // A dump still waiting for its turn when the batch is canceled never starts.
+            QueueEntryStatus(entry, BatchDumpStatus.Canceled, jobRevision);
+            throw;
+        }
+
+        try
+        {
+            // The extractor writes the dump's files to its own folder under the batch's output folder (as the CLI's
+            // carve does); Skip existing looks for that folder.
+            var outputSubdir = MinidumpExtractor.OutputFolderFor(options.OutputPath, entry.FilePath);
             if (skipExisting && Directory.Exists(outputSubdir))
             {
-                QueueEntryStatus(entry, "Skipped", jobRevision);
+                QueueEntryStatus(entry, BatchDumpStatus.Skipped, jobRevision);
                 return;
             }
 
@@ -492,7 +509,7 @@ public sealed partial class BatchModeTab : UserControl, IDisposable
             AnalysisResult? analysisResult = null;
             if (options.GenerateEsmReports)
             {
-                QueueEntryStatus(entry, "Analyzing...", jobRevision);
+                QueueEntryStatus(entry, BatchDumpStatus.Analyzing, jobRevision);
                 analysisResult = await Task.Run(async () =>
                 {
                     var analyzer = new MinidumpAnalyzer();
@@ -502,21 +519,26 @@ public sealed partial class BatchModeTab : UserControl, IDisposable
             }
 
             // Then: extract files (and generate reports if analysis was run)
-            QueueEntryStatus(entry, "Extracting...", jobRevision);
+            QueueEntryStatus(entry, BatchDumpStatus.Extracting, jobRevision);
             await Task.Run(
                 async () => await MinidumpExtractor.Extract(
                     entry.FilePath,
-                    options with { OutputPath = outputSubdir },
+                    options,
                     null,
                     analysisResult,
                     supplementaryRecords),
                 token);
 
-            QueueEntryStatus(entry, "Complete", jobRevision);
+            QueueEntryStatus(entry, BatchDumpStatus.Complete, jobRevision);
+        }
+        catch (OperationCanceledException) when (token.IsCancellationRequested)
+        {
+            // Canceled between its analysis and its extraction: no error, the batch was canceled.
+            QueueEntryStatus(entry, BatchDumpStatus.Canceled, jobRevision);
         }
         catch (Exception ex)
         {
-            QueueEntryStatus(entry, $"Error: {ex.Message}", jobRevision);
+            QueueEntryStatus(entry, BatchDumpStatus.Error(ex.Message), jobRevision);
         }
         finally
         {
@@ -537,6 +559,18 @@ public sealed partial class BatchModeTab : UserControl, IDisposable
     {
         ExtractButton.IsEnabled = !extracting;
         CancelButton.IsEnabled = extracting;
+        // The run's dumps, folders and options are fixed when it starts: while it runs nothing that would change
+        // them takes input (a typed input folder used to rescan and empty the list under the running batch).
+        foreach (var control in RunInputs())
+        {
+            control.IsEnabled = !extracting;
+        }
+
+        foreach (var entry in _dumpFiles)
+        {
+            entry.IsEditable = !extracting;
+        }
+
         BatchProgressBar.Visibility = extracting ? Visibility.Visible : Visibility.Collapsed;
         ProgressTextBlock.Visibility = extracting ? Visibility.Visible : Visibility.Collapsed;
         if (extracting)
@@ -550,6 +584,15 @@ public sealed partial class BatchModeTab : UserControl, IDisposable
             UpdateButtonStates();
         }
     }
+
+    /// <summary>The controls a running batch locks: its folders, its selection, its options and its load order.</summary>
+    private IEnumerable<Control> RunInputs() =>
+    [
+        InputDirectoryTextBox, BrowseInputButton, OutputDirectoryTextBox, BrowseOutputButton, SelectAllButton,
+        SelectNoneButton, LoadOrderButton, BatchConvertDdxCheckBox, BatchSaveAtlasCheckBox, ParallelCountBox,
+        SkipExistingCheckBox, BatchVerboseCheckBox, BatchGenerateReportsCheckBox, BatchCrossDumpCompareCheckBox,
+        .. _fileTypeCheckboxes.Values
+    ];
 
     /// <summary>Displays extraction counts only while that phase of the admitted job remains active.</summary>
     /// <param name="current">The completed extraction count.</param>
@@ -596,20 +639,19 @@ public sealed partial class BatchModeTab : UserControl, IDisposable
             });
         if (!CanUpdateWindow) { return; }
 
-        switch (dialogResult.Action)
+        if (dialogResult.Action == LoadOrderDialogAction.Cancel)
         {
-            case LoadOrderDialogAction.Cancel:
-                return;
-            case LoadOrderDialogAction.ClearAll:
-                _loadOrder.Dispose();
-                UpdateLoadOrderStatusText();
-                // The status bar may still say the load order was loaded; removing it makes that false.
-                SetStatus(string.Empty, services);
-                return;
+            return;
         }
 
-        if (dialogResult.Entries.Count == 0)
+        // Apply with every file removed clears the load order, as Clear All does (and as the Single File tab treats
+        // the same answer); it used to keep the old load order.
+        if (dialogResult.Action == LoadOrderDialogAction.ClearAll || dialogResult.Entries.Count == 0)
         {
+            _loadOrder.Dispose();
+            UpdateLoadOrderStatusText();
+            // The status bar may still say the load order was loaded; removing it makes that false.
+            SetStatus(string.Empty, services);
             return;
         }
 

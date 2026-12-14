@@ -16,6 +16,14 @@ namespace BethesdaMultitool.Core.Minidump;
 public static class MinidumpExtractor
 {
     /// <summary>
+    ///     The folder <see cref="Extract" /> writes a dump's files to: the dump's sanitized name under
+    ///     <paramref name="outputPath" />. A caller that extracts several dumps passes the one output folder and finds
+    ///     each dump's files here (the Batch tab's Skip existing looks for this folder).
+    /// </summary>
+    public static string OutputFolderFor(string outputPath, string dumpPath) =>
+        Path.Combine(outputPath, BinaryUtils.SanitizeFilename(Path.GetFileNameWithoutExtension(dumpPath)));
+
+    /// <summary>
     ///     Extract files from a memory dump based on prior analysis.
     /// </summary>
     /// <param name="filePath">Path to the memory dump file.</param>
@@ -34,9 +42,7 @@ public static class MinidumpExtractor
 
         Directory.CreateDirectory(options.OutputPath);
 
-        var dumpName = Path.GetFileNameWithoutExtension(filePath);
-        var sanitizedName = BinaryUtils.SanitizeFilename(dumpName);
-        var extractDir = Path.Combine(options.OutputPath, sanitizedName);
+        var extractDir = OutputFolderFor(options.OutputPath, filePath);
 
         // Extract modules from minidump first
         var (moduleCount, moduleOffsets) = await ExtractModulesAsync(filePath, options, progress);
@@ -239,9 +245,7 @@ public static class MinidumpExtractor
 
         // Create modules output directory matching the MemoryCarver pattern:
         // {output_dir}/{dmp_filename}/modules/
-        var dumpName = Path.GetFileNameWithoutExtension(filePath);
-        var sanitizedName = BinaryUtils.SanitizeFilename(dumpName);
-        var modulesDir = Path.Combine(options.OutputPath, sanitizedName, "modules");
+        var modulesDir = Path.Combine(OutputFolderFor(options.OutputPath, filePath), "modules");
         Directory.CreateDirectory(modulesDir);
 
         var extractedCount = 0;

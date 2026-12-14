@@ -26,7 +26,7 @@
                  TextChanged="InputDirectoryTextBox_TextChanged" />
       </local:RecoverySourceBar.PathInput>
       <local:RecoverySourceBar.Commands>
-        <AppBarButton Width="40" Icon="OpenLocal" Tag="Recovery_OpenFolder" Click="BrowseInputButton_Click" />
+        <AppBarButton x:Name="BrowseInputButton" Width="40" Icon="OpenLocal" Tag="Recovery_OpenFolder" Click="BrowseInputButton_Click" />
       </local:RecoverySourceBar.Commands>
     </local:RecoverySourceBar>
     <layout:CollapsiblePanel x:Name="ToolOptionsPanel" Grid.Row="1" Grid.Column="2">
@@ -153,9 +153,11 @@
           Grid.Column="2"
           Style="{StaticResource SelectButtonsPanelStyle}">
           <Button
+            x:Name="SelectAllButton"
             live:RuntimeLocalization.Uid="Button_SelectAll"
             Click="SelectAllButton_Click" />
           <Button
+            x:Name="SelectNoneButton"
             live:RuntimeLocalization.Uid="Button_SelectNone"
             Click="SelectNoneButton_Click" />
         </StackPanel>
@@ -247,6 +249,7 @@
                     Grid.Column="0"
                     MinWidth="0"
                     IsChecked="{x:Bind IsSelected, Mode=TwoWay}"
+                    IsEnabled="{x:Bind IsEditable, Mode=OneWay}"
                     AutomationProperties.Name="{x:Bind FileName}" />
                   <TextBlock
                     Grid.Column="1"
@@ -322,6 +325,7 @@
           Style="{StaticResource IoTextBoxStyle}"
           TextChanged="OutputDirectoryTextBox_TextChanged" />
         <Button
+          x:Name="BrowseOutputButton"
           live:RuntimeLocalization.Uid="Button_Browse"
           Grid.Row="0"
           Grid.Column="2"
