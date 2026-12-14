@@ -1,6 +1,7 @@
 using System.CommandLine;
 using BethesdaMultitool.CLI.Shared;
 using BethesdaMultitool.Core.Analysis;
+using BethesdaMultitool.Core.FileFormat;
 using BethesdaMultitool.Core.Formats.Esm.Export.Geck;
 using BethesdaMultitool.Core.Formats.Esm.Export.Report;
 using BethesdaMultitool.Core.Semantic;
@@ -30,6 +31,14 @@ internal static class EsmReportsCommand
             try
             {
                 var sourcePath = Path.GetFullPath(parse.GetValue(input)!);
+                if (File.Exists(sourcePath) && FileTypeDetector.Detect(sourcePath) == AnalysisFileType.Minidump)
+                {
+                    // Read as a plugin, a dump gives no records and two empty reports. Its reports need the
+                    // dump's string pool and runtime EditorIDs, which only the dump path reads.
+                    throw new ArgumentException(
+                        "esm reports reads plugins. For a memory dump's reports use: analyze <dump> -e <directory>");
+                }
+
                 var outputDirectory = Path.GetFullPath(parse.GetValue(output) ?? "./esm_reports");
                 var specifications = parse.GetValue(loadOrder) ?? [];
                 Dictionary<string, string> reports;

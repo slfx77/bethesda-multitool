@@ -298,7 +298,7 @@ public static class AnalyzeCommand
     /// <summary>
     ///     Serialize analysis result to JSON using source-generated serializer.
     /// </summary>
-    private static string SerializeResultToJson(AnalysisResult result)
+    internal static string SerializeResultToJson(AnalysisResult result)
     {
         // Convert to the trim-compatible JSON types
         var jsonResult = new JsonAnalysisResult
@@ -314,8 +314,21 @@ public static class AnalyzeCommand
                 FileType = cf.FileType,
                 Offset = cf.Offset,
                 Length = cf.Length,
-                FileName = cf.FileName
+                FileName = cf.FileName,
+                Category = cf.Category.ToString(),
+                IsTruncated = cf.IsTruncated
             }).ToList(),
+            EsmMainRecords = result.EsmRecords?.MainRecords
+                .OrderBy(record => record.Offset)
+                .Select(record => new JsonEsmMainRecord
+                {
+                    Offset = record.Offset,
+                    Length = record.DataSize + (long)record.HeaderSize,
+                    RecordType = record.RecordType,
+                    FormId = record.FormId,
+                    Name = result.FormIdMap.GetValueOrDefault(record.FormId),
+                    IsBigEndian = record.IsBigEndian
+                }).ToList() ?? [],
             EsmRecords = result.EsmRecords != null
                 ? new JsonEsmRecordSummary
                 {

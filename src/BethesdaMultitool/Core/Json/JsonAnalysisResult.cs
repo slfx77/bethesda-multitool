@@ -14,5 +14,10 @@ public sealed class JsonAnalysisResult
     public int MemoryRegionCount { get; set; }
     public List<JsonCarvedFileInfo> CarvedFiles { get; set; } = [];
     public JsonEsmRecordSummary? EsmRecords { get; set; }
+
+    /// <summary>
+    ///     Every main record the scan found, by offset: the ESM rows the recovery tab lists beside the carved files.
+    /// </summary>
+    public List<JsonEsmMainRecord> EsmMainRecords { get; set; } = [];
     public Dictionary<uint, string> FormIdMap { get; set; } = [];
 }
