@@ -89,7 +89,7 @@ The biggest gaps are ranked below the tables. In brief: Explore > Assets preview
 
 Most console releases of the plugin games that the app covers are only partly tested in the app: beside New Vegas on Xbox 360, Fallout 3 on Xbox 360 has its Records, Dialogue and Mesh cells accepted, New Vegas on PS3 its Records and Dialogue, the two Morrowind Xbox releases their Records and Dialogue, Skyrim on Xbox 360 its Records and Oblivion on Xbox 360 its World cell. Ten PC installer discs keep their data in installer cabinets; since November 16 the app reads the cabinets of nine of them (the Knights of the Nine disc's self-extracting installers are not read). Since December 3 the Morrowind CDs and the 2006 Oblivion DVD are also read in place as game sources: records and dialogue were seen in the app, and their maps and actors are tested (December 14) but not yet opened in the app.
 
-Of 352 cells over 44 rows: 54 Yes, 214 Partial, 8 CLI only, 36 No, 35 N/A, 5 Unknown. A further 23 releases are marked Unsupported. Where a cell's text in the list under its table starts with "Untested", it gives the expected result for a feature not yet tried on that build in the app, not a tested result; the cell's symbol is a rating when the build's data or a tested sibling release is enough evidence for one, and **?** (Unknown) otherwise.
+Of 352 cells over 44 rows: 54 Yes, 218 Partial, 7 CLI only, 33 No, 35 N/A, 5 Unknown. A further 23 releases are marked Unsupported. Where a cell's text in the list under its table starts with "Untested", it gives the expected result for a feature not yet tried on that build in the app, not a tested result; the cell's symbol is a rating when the build's data or a tested sibling release is enough evidence for one, and **?** (Unknown) otherwise.
 
 Each game or edition has a table with a row per platform. Symbols: **✓** (Yes) works in the app; **◐** (Partial) works, with the gaps listed under the table; **✗** (No) not available; **CLI** the command line has it and the GUI does not yet; **?** (Unknown) not enough evidence yet to rate it, usually because it has not been tried on that build; **n/a** (N/A) the build has no such content; **⊘** (Unsupported) a release that is out of scope: no support is planned.
 
@@ -108,7 +108,7 @@ Columns: **Records**: record views, formatting and scripts; **Dialogue**: conver
 | Platform                  | Records | Dialogue | Audio | Video | Mesh | World | NPC construction | Saves |
 | ------------------------- | ------- | -------- | ----- | ----- | ---- | ----- | ---------------- | ----- |
 | PC (CD v1.07; also Steam) | ◐       | ◐        | ◐     | ◐     | n/a  | ✓     | ◐                | ◐     |
-| PC (floppy v1.04)         | ◐       | CLI      | CLI   | ◐     | n/a  | ◐     | ✗                | ✗     |
+| PC (floppy v1.04)         | ◐       | ◐        | CLI   | ◐     | n/a  | ◐     | ✗                | ✗     |
 
 - **PC (CD v1.07; also Steam):** CD v1.07, 1994-10-18 (also the Steam release).
   - Records (◐): About 1,186 records, labeled with links; no scripts
@@ -121,7 +121,7 @@ Columns: **Records**: record views, formatting and scripts; **Dialogue**: conver
   - Saves (◐): Arena's four played Steam slots read: level, map, engine state (tests)
 - **PC (floppy v1.04):** Floppy v1.04, 1994-3-9.
   - Records (◐): Installer read as an install: records (tests)
-  - Dialogue (CLI): Extract installer, then the classic text command
+  - Dialogue (◐): Shop and informant talk from Disk 1 (tests)
   - Audio (CLI): Extract installer, then audio decode; WINGAME.XFM direct
   - Video (◐): 14 movies reach player, not Arena's fill; untested
   - Mesh (n/a): No 3D models
@@ -227,7 +227,7 @@ Columns: **Records**: record views, formatting and scripts; **Dialogue**: conver
 | ------------------------------- | ------- | -------- | ----- | ----- | ---- | ----- | ---------------- | ----- |
 | PC                              | ✓       | ✓        | ◐     | ◐     | ✓    | ◐     | ◐                | ◐     |
 | PC (install CDs)                | ◐       | ◐        | ◐     | ◐     | ✓    | ◐     | ◐                | ◐     |
-| PC (Tribunal and Bloodmoon CDs) | ✗       | ✗        | ◐     | ◐     | ◐    | ✗     | ✗                | ◐     |
+| PC (Tribunal and Bloodmoon CDs) | ◐       | ◐        | ◐     | ◐     | ◐    | ◐     | ✗                | ◐     |
 | Xbox                            | ✓       | ✓        | ◐     | ◐     | ◐    | ◐     | ✗                | ?     |
 | Construction Set (PC)           | n/a     | n/a      | n/a   | n/a   | ✓    | n/a   | n/a              | n/a   |
 
@@ -250,12 +250,12 @@ Columns: **Records**: record views, formatting and scripts; **Dialogue**: conver
   - NPC construction (◐): Actors built from the disc in place (tests)
   - Saves (◐): As Steam: records listed, no save view
 - **PC (Tribunal and Bloodmoon CDs):** Tribunal CDs 2002-10-30, 2003-9-12; Bloodmoon CD 2003-5-1.
-  - Records (✗): Cabinets read; extract, then as Steam (untried)
-  - Dialogue (✗): Cabinets read; extract, then as Steam (untried)
+  - Records (◐): Expansion masters read in place (tests)
+  - Dialogue (◐): Expansion topics and lines read in place (tests)
   - Audio (◐): Sound folder listed from cabinets; unplayed
   - Video (◐): Bloodmoon's 10 cabinet movies, video only; Tribunal none
   - Mesh (◐): Installer models textured (seen); idles faint
-  - World (✗): Cabinets read; extract, then as Steam (untried)
+  - World (◐): Bloodmoon's Solstheim land read in place (tests)
   - NPC construction (✗): Cabinets read; extract, then as Steam (untried)
   - Saves (◐): As Morrowind: records listed, no save view
 - **Xbox:** Xbox 2002-5-18; Game of the Year Edition Xbox 2003-10-21 (open `Data Files`).
