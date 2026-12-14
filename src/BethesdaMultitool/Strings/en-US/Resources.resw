@@ -4695,6 +4695,7 @@ Creature type: {3}</value></data>
   <data name="ClassicSave_Field_Gameversion" xml:space="preserve"><value>Game version</value></data>
   <data name="ClassicSave_Field_Gehenothroaming" xml:space="preserve"><value>Gehenoth roaming</value></data>
   <data name="ClassicSave_Field_Giftpoints" xml:space="preserve"><value>Gift points</value></data>
+  <data name="ClassicSave_Field_Globalflags" xml:space="preserve"><value>Global flags</value></data>
   <data name="ClassicSave_Field_Globalquestvariables" xml:space="preserve"><value>Global quest variables</value></data>
   <data name="ClassicSave_Field_Globalvariables" xml:space="preserve"><value>Global variables</value></data>
   <data name="ClassicSave_Field_Gloves" xml:space="preserve"><value>Gloves</value></data>
@@ -4726,6 +4727,7 @@ Creature type: {3}</value></data>
   <data name="ClassicSave_Field_Mapdimensions" xml:space="preserve"><value>Map dimensions</value></data>
   <data name="ClassicSave_Field_Maplevel" xml:space="preserve"><value>Map level</value></data>
   <data name="ClassicSave_Field_Maplevels" xml:space="preserve"><value>Map levels</value></data>
+  <data name="ClassicSave_Field_Mapversion" xml:space="preserve"><value>Map version</value></data>
   <data name="ClassicSave_Field_Maxactionpoints" xml:space="preserve"><value>Max action points</value></data>
   <data name="ClassicSave_Field_Maxhitpoints" xml:space="preserve"><value>Max hit points</value></data>
   <data name="ClassicSave_Field_Mission" xml:space="preserve"><value>Mission</value></data>
@@ -4756,6 +4758,7 @@ Creature type: {3}</value></data>
   <data name="ClassicSave_Field_Saved" xml:space="preserve"><value>Saved</value></data>
   <data name="ClassicSave_Field_Screenshot" xml:space="preserve"><value>Screenshot</value></data>
   <data name="ClassicSave_Field_Security" xml:space="preserve"><value>Security</value></data>
+  <data name="ClassicSave_Field_Selecteditem" xml:space="preserve"><value>Selected item</value></data>
   <data name="ClassicSave_Field_Sex" xml:space="preserve"><value>Sex</value></data>
   <data name="ClassicSave_Field_Shield" xml:space="preserve"><value>Shield</value></data>
   <data name="ClassicSave_Field_ShortBlade" xml:space="preserve"><value>Short Blade</value></data>
@@ -4783,6 +4786,7 @@ Creature type: {3}</value></data>
   <data name="ClassicSave_Field_Wardenvisitsannounced" xml:space="preserve"><value>Warden visits announced</value></data>
   <data name="ClassicSave_Field_Weapon" xml:space="preserve"><value>Weapon</value></data>
   <data name="ClassicSave_Field_Willpower" xml:space="preserve"><value>Willpower</value></data>
+  <data name="ClassicSave_Field_World" xml:space="preserve"><value>World</value></data>
   <data name="ClassicSave_Field_Wounds" xml:space="preserve"><value>Wounds</value></data>
   <data name="Cli_SaveCommand_Create_command_Help" xml:space="preserve"><value>Inspect classic game saves, Fallout 3/New Vegas saves and Skyrim and Fallout 4 save headers</value></data>
   <data name="Cli_SaveCommand_Create_infoCommand_Help" xml:space="preserve"><value>Show save file header, statistics, and metadata</value></data>

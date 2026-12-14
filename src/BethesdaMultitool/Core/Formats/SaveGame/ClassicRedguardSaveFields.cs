@@ -1,0 +1,257 @@
+using System.Globalization;
+using System.Text;
+using BethesdaMultitool.Core.Formats.Redguard;
+using BethesdaMultitool.Core.Games;
+using BethesdaMultitool.Core.Games.Sources;
+using BethesdaMultitool.Core.Utils;
+
+namespace BethesdaMultitool.Core.Formats.SaveGame;
+
+/// <summary>
+///     The fields of a Redguard save (<see cref="RedguardSaveGame" />) for the CLI's <c>save decode</c> and
+///     <c>save report</c> and Explore's save slots. The names come from the install the save sits in, read as RG.EXE
+///     reads them: the world's map from <c>WORLD.INI</c>, a flag's name from its line of <c>SOUP386.DEF</c>'s
+///     <c>[flags]</c> section (<see cref="RedguardTalkScript.ReadFlagNames" />), an item's name from its
+///     <c>ITEM.INI</c> <c>name[x]</c> label in the text database. A save outside an install shows numbers.
+/// </summary>
+internal static class ClassicRedguardSaveFields
+{
+    /// <summary>The folder RG.EXE keeps its slots in, under the data root.</summary>
+    public const string SaveFolderName = "SAVEGAME";
+
+    /// <summary>
+    ///     The saves of a Redguard install: <c>SAVEGAME\SAVEGAME.nnn\SAVEGAME.SAV</c> for every slot folder RG.EXE can
+    ///     name (0x9B7AE formats the slot as three digits, 000 to 999), in slot order.
+    /// </summary>
+    /// <param name="installRoot">The data root (holding <c>WORLD.INI</c>) or a folder that resolves to one.</param>
+    /// <returns>The save files.</returns>
+    public static IEnumerable<string> EnumeratePaths(string installRoot)
+    {
+        if (!Directory.Exists(installRoot))
+        {
+            return [];
+        }
+
+        var root = Path.TrimEndingDirectorySeparator(Path.GetFullPath(installRoot));
+        var resolution = GameSourceResolver.ResolveFolder(root, CancellationToken.None);
+        if (resolution.InstallRoot is { } resolved)
+        {
+            if (resolution.Game != BethesdaGame.Redguard)
+            {
+                return [];
+            }
+
+            root = resolved;
+        }
+
+        if (HostPath.TryResolveExisting(root, SaveFolderName) is not { } folder || !Directory.Exists(folder))
+        {
+            return [];
+        }
+
+        var saves = new SortedDictionary<int, string>();
+        foreach (var slot in Directory.EnumerateDirectories(folder))
+        {
+            var name = Path.GetFileName(slot);
+            if (name.Length == 12 && name.StartsWith("SAVEGAME.", StringComparison.OrdinalIgnoreCase) &&
+                int.TryParse(name.AsSpan(9), NumberStyles.None, CultureInfo.InvariantCulture, out var number) &&
+                HostPath.TryResolveExisting(slot, RedguardSaveGame.FileName) is { } save && File.Exists(save))
+            {
+                saves.TryAdd(number, save);
+            }
+        }
+
+        return saves.Values;
+    }
+
+    /// <summary>The fields of a Redguard save file or slot folder, or null when it is not one.</summary>
+    /// <param name="path">A <c>SAVEGAME.SAV</c> or the slot folder holding it.</param>
+    /// <returns>The fields, or null.</returns>
+    /// <exception cref="InvalidDataException">The file begins as a Redguard save but breaks the format.</exception>
+    public static ClassicSaveDetails? TryRead(string path)
+    {
+        if (Directory.Exists(path))
+        {
+            path = HostPath.TryResolveExisting(path, RedguardSaveGame.FileName) ?? string.Empty;
+        }
+
+        if (!File.Exists(path))
+        {
+            return null;
+        }
+
+        path = Path.GetFullPath(path);
+        byte[] bytes;
+        using (var stream = File.OpenRead(path))
+        {
+            Span<byte> prefix = stackalloc byte[4];
+            if (stream.ReadAtLeast(prefix, prefix.Length, throwOnEndOfStream: false) < prefix.Length ||
+                !RedguardSaveGame.HasSignature(prefix))
+            {
+                return null;
+            }
+
+            bytes = new byte[checked((int)stream.Length)];
+            stream.Position = 0;
+            stream.ReadExactly(bytes);
+        }
+
+        var save = RedguardSaveGame.Parse(bytes, Path.GetFileName(path));
+        return new ClassicSaveDetails(BethesdaGame.Redguard, path, Fields(save, DataRootOf(path)));
+    }
+
+    /// <summary>The fields of a read save, named through the install at <paramref name="dataRoot" />.</summary>
+    /// <param name="save">The save.</param>
+    /// <param name="dataRoot">The data root holding WORLD.INI, or null.</param>
+    /// <returns>The fields.</returns>
+    internal static List<ClassicSaveField> Fields(RedguardSaveGame save, string? dataRoot)
+    {
+        var fields = new List<ClassicSaveField>
+        {
+            new("Save", "Name", save.Name),
+            new("Save", "Game version", save.Version),
+            new("Save", "Map version",
+                FormattableString.Invariant($"{save.MapVersionMajor}.{save.MapVersionMinor}")),
+            new("Location", "World", Number(save.World))
+        };
+
+        if (dataRoot is not null && MapOf(dataRoot, save.World) is { } map)
+        {
+            fields.Add(new("Location", "Map", map));
+        }
+
+        if (save.Items is { } items)
+        {
+            var labels = dataRoot is null ? null : ItemLabels(dataRoot);
+            using var names = dataRoot is null ? null : ItemNames.Open(dataRoot);
+            string NameOf(int index)
+            {
+                var label = labels?.GetValueOrDefault(index);
+                return (label is null ? null : names?.Find(label)) ?? label ??
+                       string.Create(CultureInfo.InvariantCulture, $"Item {index}");
+            }
+
+            foreach (var item in items.Where(static item => item.PlayerTotal != 0))
+            {
+                fields.Add(new("Inventory", NameOf(item.Index), Number(item.PlayerTotal), IsSourceName: true));
+            }
+
+            if (save.SelectedItem is { } selected && selected >= 0)
+            {
+                fields.Add(new("Inventory", "Selected item", NameOf(selected)));
+            }
+        }
+
+        if (save.FlagValues.Count > 0)
+        {
+            var flagNames = dataRoot is null ? null : FlagNames(dataRoot);
+            for (var i = 0; i < save.FlagValues.Count; i++)
+            {
+                if (save.FlagValues[i] == 0)
+                {
+                    continue;
+                }
+
+                var name = flagNames is not null && i < flagNames.Count
+                    ? flagNames[i]
+                    : string.Create(CultureInfo.InvariantCulture, $"Flag {i}");
+                fields.Add(new("Global flags", name, Number(save.FlagValues[i]), IsSourceName: true));
+            }
+        }
+
+        return fields;
+    }
+
+    /// <summary>
+    ///     The data root a save belongs to: the folder above its slot's <c>SAVEGAME</c> folder, when it holds
+    ///     <c>WORLD.INI</c>.
+    /// </summary>
+    /// <param name="savePath">The save file.</param>
+    /// <returns>The data root, or null.</returns>
+    internal static string? DataRootOf(string savePath)
+    {
+        var slot = Path.GetDirectoryName(savePath);
+        var folder = slot is null ? null : Path.GetDirectoryName(slot);
+        var root = folder is null ? null : Path.GetDirectoryName(folder);
+        return root is not null && HostPath.TryResolveExisting(root, RedguardWorldIni.FileName) is { } registry &&
+               File.Exists(registry)
+            ? root
+            : null;
+    }
+
+    private static string? MapOf(string dataRoot, int world)
+    {
+        var registry = HostPath.TryResolveExisting(dataRoot, RedguardWorldIni.FileName);
+        return registry is null
+            ? null
+            : RedguardWorldIni.Parse(File.ReadAllText(registry, Encoding.Latin1)).Worlds
+                .FirstOrDefault(entry => entry.Index == world)?.MapPath;
+    }
+
+    private static List<string>? FlagNames(string dataRoot) =>
+        HostPath.TryResolveExisting(dataRoot, @"soup386\SOUP386.DEF") is { } definitions && File.Exists(definitions)
+            ? RedguardTalkScript.ReadFlagNames(File.ReadAllLines(definitions, Encoding.Latin1))
+            : null;
+
+    /// <summary>
+    ///     Each item's <c>name[x]</c> label in <c>ITEM.INI</c>'s <c>[items]</c> section: RG.EXE packs the value's
+    ///     first four characters into the item (0x5EA68..0x5EAC8) and looks the text up by them.
+    /// </summary>
+    private static Dictionary<int, string>? ItemLabels(string dataRoot)
+    {
+        if (HostPath.TryResolveExisting(dataRoot, "ITEM.INI") is not { } file || !File.Exists(file))
+        {
+            return null;
+        }
+
+        var labels = new Dictionary<int, string>();
+        var inItems = false;
+        foreach (var raw in File.ReadLines(file, Encoding.Latin1))
+        {
+            var line = raw.Split(';', 2)[0].Trim();
+            if (line.StartsWith('['))
+            {
+                inItems = line.Equals("[items]", StringComparison.OrdinalIgnoreCase);
+                continue;
+            }
+
+            if (inItems && RedguardWorldIni.IndexedKey().Match(line) is { Success: true } match &&
+                match.Groups[1].Value.Equals("name", StringComparison.OrdinalIgnoreCase) &&
+                int.TryParse(match.Groups[2].Value, NumberStyles.None, CultureInfo.InvariantCulture, out var id) &&
+                match.Groups[3].Value.Length >= 4)
+            {
+                labels[id] = match.Groups[3].Value[..4];
+            }
+        }
+
+        return labels;
+    }
+
+    private static string Number(int value) => value.ToString(CultureInfo.InvariantCulture);
+
+    /// <summary>The install's text database, read one label at a time through its index.</summary>
+    private sealed class ItemNames : IDisposable
+    {
+        private readonly string _name;
+        private readonly FileStream _stream;
+
+        private ItemNames(string name, FileStream stream)
+        {
+            _name = name;
+            _stream = stream;
+        }
+
+        public void Dispose() => _stream.Dispose();
+
+        public static ItemNames? Open(string dataRoot)
+        {
+            var name = RedguardSystemIni.TextDatabaseName(dataRoot);
+            return HostPath.TryResolveExisting(dataRoot, name) is { } path && File.Exists(path)
+                ? new ItemNames(name, new FileStream(path, FileMode.Open, FileAccess.Read, FileShare.Read))
+                : null;
+        }
+
+        public string? Find(string label) =>
+            RedguardRtxFile.ReadLine(_stream, _name, label)?.Entry.Text is { Length: > 0 } text ? text : null;
+    }
+}

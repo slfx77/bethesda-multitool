@@ -261,3 +261,37 @@ The v4.0 and v5.0 headers store the frame-table offset at +20, reference points 
 A textured face stores a six-character base-40 name at face +2. For example, `C64013` selects the image named `C64013` in `TEXBSI.264`. It is the thirteenth physical entry, at ordinal 12. The preview reads the first image frame. A registered ROB uses its world's palette from WORLD.INI. RGFX uploads its six-bit channels in the high bits of each byte and clears entry zero. Loose meshes have no world identity in the gallery and use the startup `fxart/REDGUARD.COL` as a fallback. Indexed flat faces use bits 8 to 15 of the face key in the same palette. All 12 faces of the shipped `BEAMA001.3DC` select entry 85 this way. Direct-color keys supply their own RGB. The gallery draws the base image opaquely. RGFX can change palette and chromakey state while playing. Non-power-of-two images use their logical dimensions, so edge sampling can differ from the game's padded texture. The scene notes identify missing companions.
 
 Checks against the extracted media covered all 659 nonempty demo meshes and 4,114 CD meshes, including ROB members. The opt-in `Redguard3dfxPreviewRetailTests` select loose and archived assets through the browser and check triangle counts, X bounds, texture names, image dimensions and RGB samples. Level assembly and terrain use separate readers.
+
+## Saves
+
+Read in the 2026-8-31 Steam RG.EXE on December 14, 2026 (SaveGameINT at 0x992A0, the loader at 0x99AB7 to 0x99C25;
+our own LE loader applies its 51,570 fixups, then capstone). `RedguardSaveGame` reads a save and
+`ClassicRedguardSaveFields` turns it into fields for `save decode`, `save report` and Explore's Saved games.
+
+- **Slots.** 0x9B7AE names a slot `SAVEGAME\SAVEGAME.nnn` (three digits; the slot is clamped to 0 to 999) and its
+  file `SAVEGAME.SAV`. Steam's data root holds SAVEGAME.001 ("Redguard AutoSave") and SAVEGAME.002 ("INTRO"),
+  442,695 bytes each; the CD ships none. The 1998 demo's Rgfx.exe carries the same savegame.c messages, section tags
+  and version string "1.31", but its code and slot folder are unread and no demo save exists.
+- **Layout.** A run of sections, each a four-character tag and a BIG-endian u32 payload length (0xB2B74 writes the
+  length over a placeholder after the payload); the values inside are LITTLE-endian (0xB2EC4). A bare `END ` with no
+  length closes the file. Order: SVGM, THMB (0xC000 bytes), SCRN (0x4B000, "voodoo screen data"), SVGF, then the
+  objects and map (SMGR, SMOB, SMRP, SMCO, SMSH, SVCM, SMFM; 0x9C566), SVRG, SVGV, SVG2, SVIT (0x9ACAF), SVCB, SVMV,
+  SVMD.
+- **SVGM**, 272 bytes: +0 the EXE's four-byte version "1.31" (the loader refuses another), +4 and +8 the map
+  version's major and minor ("Map V%d.%d" on a mismatch), +12 the 128-byte save name, +140 the world (WORLD.INI's
+  `[n]`; the loader logs it "from savegame"), +144 128 bytes of `system\powerup.gxa`, not read back.
+- **SVGF**: a u32 count n, n i32 values, then n type bytes (5n + 4 bytes). Flag i is the i-th line of
+  `soup386\SOUP386.DEF`'s `[flags]` section (flags.c, 0x48B30): the first word sets the type (bool 0, flipflop 1,
+  counter 2, number 3; any other word is fatal), the third the start value. Steam: 369 flags (282 bool, 52 flipflop,
+  35 number); both saves' type bytes match their lines, and every value is still its start value.
+- **SVIT**: 22 bytes an item (the hide byte at item +0x18, a byte at +0x89, then i32 total +0x19, player_max +0x1D,
+  player_total +0x21, +0x36 and +0x8A), then the selected item's index or -1. The item count (0x5DD9A) is the HIGHEST
+  `[n]` in ITEM.INI's `[items]` and the writer stores that many from index 0: ITEM.INI holds 0 to 86, so the save
+  holds 86 records and item 86 is never written. An item's name is the text record whose tag is the first four
+  characters of its `name[x]` value.
+- **SVRG**: the map's RGM locals, four bytes each (382 in both Steam saves).
+- **Not read:** SMOB (the player's position, 0x9D101), SVGV and SVG2's variables, the THMB and SCRN pictures, SVCB,
+  SVMV and SVMD.
+- Tests: RedguardSaveGameTests (default suite) and RedguardSaveGameRetailTests (opt-in: both Steam saves against an
+  independent Python reader; the flag types against SOUP386.DEF, where one line off matches 311 of 369, and the item
+  totals against ITEM.INI, where one item off matches 68 of 86). Not yet looked at in the app window.

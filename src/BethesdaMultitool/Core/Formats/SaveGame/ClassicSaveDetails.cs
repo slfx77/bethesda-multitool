@@ -48,8 +48,8 @@ internal sealed record ClassicSaveDetails(BethesdaGame Game, string SourcePath, 
             }
         }
 
-        return ClassicFalloutSaveFields.TryRead(path) ?? ClassicTesSaveFields.TryRead(path) ??
-               ClassicTravelsSaveFields.TryRead(path, installRoot);
+        return ClassicFalloutSaveFields.TryRead(path) ?? ClassicRedguardSaveFields.TryRead(path) ??
+               ClassicTesSaveFields.TryRead(path) ?? ClassicTravelsSaveFields.TryRead(path, installRoot);
     }
 
     public static IEnumerable<string> EnumeratePaths(BethesdaGame game, string installRoot) => game switch
@@ -58,6 +58,7 @@ internal sealed record ClassicSaveDetails(BethesdaGame Game, string SourcePath, 
             ClassicTesSaveFields.EnumeratePaths(game, installRoot),
         BethesdaGame.Fallout1 or BethesdaGame.Fallout2 or BethesdaGame.FalloutTactics =>
             ClassicFalloutSaveFields.EnumeratePaths(game, installRoot),
+        BethesdaGame.Redguard => ClassicRedguardSaveFields.EnumeratePaths(installRoot),
         // A plugin game keeps its saves outside the install: the caller passes the Saves folder itself.
         BethesdaGame.Skyrim or BethesdaGame.Fallout4 => PluginSaveHeaderFields.EnumeratePaths(game, installRoot),
         BethesdaGame.Stormhold or BethesdaGame.Dawnstar => ClassicTravelsSaveFields.EnumeratePaths(game, installRoot),
