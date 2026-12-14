@@ -4,7 +4,7 @@ using Xunit;
 namespace BethesdaMultitool.Tests.Core.Formats.Nif.Rendering.D3D12;
 
 /// <summary>
-///     Wiring pins for the device-local reference-geometry experiment. The live cache needs a D3D12
+///     Wiring pins for device-local reference geometry (mesh plan A6). The live cache needs a D3D12
 ///     device, so these contracts complement the pure mode/ring tests by protecting the command-list
 ///     and collision-only boundaries in production source.
 /// </summary>
@@ -32,14 +32,16 @@ public sealed class DefaultReferenceGeometrySourceContractTests
     }
 
     [Fact]
-    public void Effective_mode_is_fail_closed_and_recorded_for_unattended_captures()
+    public void Reference_geometry_is_device_local_unless_cpu_hashing_validation_needs_upload()
     {
         var source = CacheSource();
 
-        Assert.Contains("GpuGeometryArenaBackingModePolicy.Parse(requestedGeometryBacking)",
-            source, StringComparison.Ordinal);
-        Assert.Contains("GeometryArenaDiagnostics.ValidateLevel >= 2", source,
-            StringComparison.Ordinal);
+        SourceContract.AssertOrder(
+            source,
+            "var geometryBackingMode = GpuGeometryArenaBackingMode.DefaultHeap;",
+            "if (GeometryArenaDiagnostics.ValidateLevel >= 2)",
+            "geometryBackingMode = GpuGeometryArenaBackingMode.UploadHeap;");
+        Assert.DoesNotContain("EnvironmentVariables.Viewer.ReferenceGeometryHeap", source, StringComparison.Ordinal);
         Assert.Contains("RendererProfilerTrace.Event(\"reference-geometry-backing\"", source,
             StringComparison.Ordinal);
         Assert.Contains("[\"effective\"] = geometryBackingMode.ToString()", source,

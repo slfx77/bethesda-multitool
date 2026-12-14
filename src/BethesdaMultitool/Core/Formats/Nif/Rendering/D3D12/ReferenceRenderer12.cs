@@ -266,7 +266,8 @@ internal sealed partial class ReferenceRenderer12 : Abstractions.IReferenceRende
         bool UsesTallGrassWind,
         bool IsFo4BendableSpline,
         CachedNifMesh12? OwnerMesh,
-        bool IsDynamic);
+        bool IsDynamic,
+        bool PositionOnly);
 
     /// <summary>
     ///     Whether a captured caster belongs to the dynamic set a near cascade redraws on every animated refresh
@@ -288,6 +289,15 @@ internal sealed partial class ReferenceRenderer12 : Abstractions.IReferenceRende
             HasUvScroll: sub.UvScrollVelocity != Vector2.Zero,
             HasFlipbook: sub.Flipbook is not null,
             HasMaterialAlphaController: sub.MaterialAlphaController is not null));
+
+    /// <summary>
+    ///     Whether a captured caster draws through the position-only shadow pipeline (see
+    ///     <see cref="ShadowPositionOnlyPolicy" />). Reads the stored texture state: the per-draw resolve changes only
+    ///     z bits 10 to 13, which the shadow shader never reads.
+    /// </summary>
+    private static bool IsPositionOnlyShadowCaster(CachedSubmesh12 sub, bool usesTallGrassWind) =>
+        ShadowPositionOnlyPolicy.Qualifies(sub.AlphaTest, IsDynamicShadowCaster(sub, usesTallGrassWind),
+            sub.TextureState);
 
     /// <summary>
     ///     One captured instanced-opaque COLOR draw for the water-reflection mirror replay: the
@@ -5066,14 +5076,14 @@ internal sealed partial class ReferenceRenderer12 : Abstractions.IReferenceRende
 
         ID3D12PipelineState? currentPso = null;
         ulong currentInstanceAddress = 0;
-        // Opaque casters first, then the alpha-tested ones: early depth then rejects hidden alpha-tested fragments and
-        // the pipeline changes once. Reversed-Z depth keeps the nearest fragment in any order, so the map is the same.
-        for (var pass = 0; pass < 2; pass++)
+        // Position-only casters first, then the other opaque ones, then the alpha-tested ones: early depth then rejects
+        // hidden alpha-tested fragments and the pipeline changes twice. Reversed-Z depth keeps the nearest fragment in
+        // any order, and every pipeline shares one rasterizer and bias, so the map is the same.
+        for (var pass = 0; pass < 3; pass++)
         {
-            var alphaTestedPass = pass == 1;
             foreach (var draw in _shadowDraws)
             {
-                if (draw.AlphaTested != alphaTestedPass) { continue; }
+                if (ShadowDrawPass(in draw) != pass) { continue; }
                 if (draw.OwnerMesh is { IsDisposed: true }) { continue; }
                 if (!ShadowCasterMotionPolicy.Includes(casters, draw.IsDynamic)) { continue; }
                 if (!slice.Includes(draw.OwnerMesh)) { continue; }
@@ -5091,7 +5101,7 @@ internal sealed partial class ReferenceRenderer12 : Abstractions.IReferenceRende
                     continue;
                 }
 
-                var pso = draw.AlphaTested ? _pipelines.ShadowAlphaTestPso : _pipelines.ShadowOpaquePso;
+                var pso = ShadowPipelineFor(in draw);
                 if (!ReferenceEquals(currentPso, pso))
                 {
                     cmd.SetPipelineState(pso);
@@ -5171,6 +5181,28 @@ internal sealed partial class ReferenceRenderer12 : Abstractions.IReferenceRende
         ShadowCasterMotionPolicy.Includes(casters, draw.IsDynamic) &&
         ShadowCascadeSubmissionPolicy.ClampInstanceCount(draw.DrawCount, draw.Cascades[cascadeIndex]) > 0 &&
         !Fo4SplineShadowDiagnosticPolicy.ShouldOmit(_omitFo4SplineShadows, draw.IsFo4BendableSpline);
+
+    /// <summary>The replay pass a caster draws in: 0 position-only, 1 other opaque, 2 alpha-tested.</summary>
+    private static int ShadowDrawPass(in ShadowDraw draw)
+    {
+        if (draw.PositionOnly)
+        {
+            return 0;
+        }
+
+        return draw.AlphaTested ? 2 : 1;
+    }
+
+    /// <summary>The shadow pipeline a caster draws with; the position-only casters are never alpha-tested.</summary>
+    private ID3D12PipelineState ShadowPipelineFor(in ShadowDraw draw)
+    {
+        if (draw.PositionOnly)
+        {
+            return _pipelines.ShadowPositionPso;
+        }
+
+        return draw.AlphaTested ? _pipelines.ShadowAlphaTestPso : _pipelines.ShadowOpaquePso;
+    }
 
     /// <summary>
     ///     Water-reflection mirror COLOR replay: re-issues this frame's captured instanced-opaque
@@ -6923,7 +6955,8 @@ internal sealed partial class ReferenceRenderer12 : Abstractions.IReferenceRende
                             IsFo4BendableSpline: Fo4SplineShadowDiagnosticPolicy.IsCaster(
                                 _renderCache?.Game ?? BethesdaGame.Unknown, packetSub.IsBendableSplineWind),
                             OwnerMesh: packetSub.OwnerMesh,
-                            IsDynamic: IsDynamicShadowCaster(packetSub, usesTallGrassWind: false)));
+                            IsDynamic: IsDynamicShadowCaster(packetSub, usesTallGrassWind: false),
+                            PositionOnly: IsPositionOnlyShadowCaster(packetSub, usesTallGrassWind: false)));
                     }
 
                     if (packetDraw.TailCount > 0)
@@ -6946,7 +6979,8 @@ internal sealed partial class ReferenceRenderer12 : Abstractions.IReferenceRende
                             IsFo4BendableSpline: Fo4SplineShadowDiagnosticPolicy.IsCaster(
                                 _renderCache?.Game ?? BethesdaGame.Unknown, packetSub.IsBendableSplineWind),
                             OwnerMesh: packetSub.OwnerMesh,
-                            IsDynamic: IsDynamicShadowCaster(packetSub, usesTallGrassWind: false)));
+                            IsDynamic: IsDynamicShadowCaster(packetSub, usesTallGrassWind: false),
+                            PositionOnly: IsPositionOnlyShadowCaster(packetSub, usesTallGrassWind: false)));
                     }
                 }
 
@@ -7397,7 +7431,8 @@ internal sealed partial class ReferenceRenderer12 : Abstractions.IReferenceRende
                         IsFo4BendableSpline: Fo4SplineShadowDiagnosticPolicy.IsCaster(
                             _renderCache?.Game ?? BethesdaGame.Unknown, sub.IsBendableSplineWind),
                         OwnerMesh: sub.OwnerMesh,
-                        IsDynamic: IsDynamicShadowCaster(sub, batchState.UsesTallGrassWind)));
+                        IsDynamic: IsDynamicShadowCaster(sub, batchState.UsesTallGrassWind),
+                        PositionOnly: IsPositionOnlyShadowCaster(sub, batchState.UsesTallGrassWind)));
                 }
                 else
                 {
@@ -7410,7 +7445,8 @@ internal sealed partial class ReferenceRenderer12 : Abstractions.IReferenceRende
                             IsFo4BendableSpline: Fo4SplineShadowDiagnosticPolicy.IsCaster(
                                 _renderCache?.Game ?? BethesdaGame.Unknown, sub.IsBendableSplineWind),
                         OwnerMesh: sub.OwnerMesh,
-                        IsDynamic: IsDynamicShadowCaster(sub, batchState.UsesTallGrassWind)));
+                        IsDynamic: IsDynamicShadowCaster(sub, batchState.UsesTallGrassWind),
+                        PositionOnly: IsPositionOnlyShadowCaster(sub, batchState.UsesTallGrassWind)));
                     }
 
                     if (tailHasCascadeInstances)
@@ -7426,7 +7462,8 @@ internal sealed partial class ReferenceRenderer12 : Abstractions.IReferenceRende
                             IsFo4BendableSpline: Fo4SplineShadowDiagnosticPolicy.IsCaster(
                                 _renderCache?.Game ?? BethesdaGame.Unknown, sub.IsBendableSplineWind),
                         OwnerMesh: sub.OwnerMesh,
-                        IsDynamic: IsDynamicShadowCaster(sub, batchState.UsesTallGrassWind)));
+                        IsDynamic: IsDynamicShadowCaster(sub, batchState.UsesTallGrassWind),
+                        PositionOnly: IsPositionOnlyShadowCaster(sub, batchState.UsesTallGrassWind)));
                     }
                 }
                 if (batchState.UsesTallGrassWind)

@@ -8,32 +8,9 @@ public sealed class GpuGeometryStagingRingCapacityTests
     private const long Mib = 1024 * 1024;
 
     [Fact]
-    public void Default_backing_mode_preserves_the_existing_upload_heap_path()
+    public void Zero_backing_mode_is_the_upload_heap()
     {
         Assert.Equal(GpuGeometryArenaBackingMode.UploadHeap, default);
-    }
-
-    [Theory]
-    [InlineData("default")]
-    [InlineData(" DEFAULT ")]
-    [InlineData("Default")]
-    public void Only_the_explicit_default_token_selects_device_local_backing(string value)
-    {
-        Assert.Equal(GpuGeometryArenaBackingMode.DefaultHeap,
-            GpuGeometryArenaBackingModePolicy.Parse(value));
-    }
-
-    [Theory]
-    [InlineData(null)]
-    [InlineData("")]
-    [InlineData("upload")]
-    [InlineData("1")]
-    [InlineData("enabled")]
-    [InlineData("default-heap")]
-    public void Unset_upload_and_unknown_tokens_fail_closed_to_upload_backing(string? value)
-    {
-        Assert.Equal(GpuGeometryArenaBackingMode.UploadHeap,
-            GpuGeometryArenaBackingModePolicy.Parse(value));
     }
 
     [Theory]

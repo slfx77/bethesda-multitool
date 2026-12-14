@@ -129,6 +129,7 @@ internal static class ShaderPermutations
             ],
             "Starfield diffuse-lit material: double-sided GREATER cutout"),
         new("shadow.frag.hlsl", "main", "ps_5_1", None, "shadow cutout discard"),
+        new("shadow_position.vert.hlsl", "main", "vs_5_1", None, "shadow-map replay: static opaque casters, position only"),
         // First per-game shader. Retail GRASS2020.vso / GRASS2002.pso light grass from the TERRAIN
         // normal with no surface normal at all, and compose ambient ADDITIVELY — neither expressible
         // as a uniform on the shared path. Selected by GrassShaderProfile.ForGame(Oblivion).

@@ -194,8 +194,6 @@ public static class Program
                     ["placedLightTiles"] = EnvironmentVariables.Get(EnvironmentVariables.Viewer.PlacedLightTiles),
                     ["tolerantCull"] = EnvironmentVariables.Get(EnvironmentVariables.Viewer.TolerantCull),
                     ["shadows"] = EnvironmentVariables.Get(EnvironmentVariables.Viewer.Shadows),
-                    ["referenceGeometryHeap"] =
-                        EnvironmentVariables.Get(EnvironmentVariables.Viewer.ReferenceGeometryHeap),
                     ["referenceOpaqueIndirect"] =
                         EnvironmentVariables.Get(EnvironmentVariables.Viewer.ReferenceOpaqueIndirect),
                     ["referenceModernStandardShader"] =

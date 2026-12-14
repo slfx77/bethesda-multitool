@@ -234,12 +234,12 @@ internal sealed class ReferenceMeshCache12 : IDisposable, ISubmissionParticipant
         _textureCache = textureCache;
         _deletionQueue = deletionQueue;
         _recorder = recorder;
-        var requestedGeometryBacking =
-            EnvironmentVariables.Get(EnvironmentVariables.Viewer.ReferenceGeometryHeap);
-        var geometryBackingMode = GpuGeometryArenaBackingModePolicy.Parse(requestedGeometryBacking);
+        // Reference geometry lives in video memory (mesh plan A6): decoded once, copied once through the staging ring,
+        // never read across PCIe at draw time. Only geometry validation level 2, which hashes the bytes on the CPU,
+        // keeps the host-visible UPLOAD heap.
+        var geometryBackingMode = GpuGeometryArenaBackingMode.DefaultHeap;
         string? geometryBackingFallback = null;
-        if (geometryBackingMode == GpuGeometryArenaBackingMode.DefaultHeap &&
-            GeometryArenaDiagnostics.ValidateLevel >= 2)
+        if (GeometryArenaDiagnostics.ValidateLevel >= 2)
         {
             geometryBackingFallback = "geometry-validation-level-2";
             Log.Warn(
@@ -252,7 +252,6 @@ internal sealed class ReferenceMeshCache12 : IDisposable, ISubmissionParticipant
         Log.Info("ReferenceMeshCache12: reference geometry backing = {0}.", geometryBackingMode);
         RendererProfilerTrace.Event("reference-geometry-backing", new Dictionary<string, object?>
         {
-            ["requested"] = requestedGeometryBacking,
             ["effective"] = geometryBackingMode.ToString(),
             ["fallback"] = geometryBackingFallback,
             ["geometryValidationLevel"] = GeometryArenaDiagnostics.ValidateLevel

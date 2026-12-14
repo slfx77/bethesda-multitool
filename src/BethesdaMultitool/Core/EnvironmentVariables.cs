@@ -188,14 +188,6 @@ internal static class EnvironmentVariables
         public const string ReferenceBatchBuildMillisecondsPerFrame =
             "FALLOUT_VIEWER_REFERENCE_BATCH_BUILD_MS_PER_FRAME";
 
-        /// <summary>
-        ///     Static placed-reference geometry backing. "upload" preserves the established
-        ///     host-visible arena; "default" stages immutable payloads into device-local memory.
-        ///     Read once when the reference mesh cache is constructed so a live toggle cannot
-        ///     invalidate already-published vertex/index views.
-        /// </summary>
-        public const string ReferenceGeometryHeap = "FALLOUT_VIEWER_REFERENCE_GEOMETRY_HEAP";
-
         public const string PlacedLightTiles = "FALLOUT_VIEWER_LIGHT_TILES";
 
         /// <summary>

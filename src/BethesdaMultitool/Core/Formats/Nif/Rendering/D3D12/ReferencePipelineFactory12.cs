@@ -132,7 +132,7 @@ internal sealed class ReferencePipelineFactory12 : IDisposable
             rootSignature.CreatePipelineCache<(bool DoubleSided, bool Decal, bool DepthTestOff)>());
         _captureBlendPipelines = TrackConstructionResource(
             rootSignature.CreatePipelineCache<(ReferenceBlendPipelineKey Blend, bool DepthWrite)>());
-        var fixedPipelineResources = RetainPipelineFamily(26);
+        var fixedPipelineResources = RetainPipelineFamily(27);
         var shaderOverride =
             EnvironmentVariables.Get(EnvironmentVariables.Viewer.ReferenceModernStandardShader);
         var shaderActivation = ModernStandardShaderActivationPolicy.Resolve(game, shaderOverride);
@@ -295,6 +295,11 @@ internal sealed class ReferencePipelineFactory12 : IDisposable
         var shadowPsoGroup = BeginPsoGroup("shadow", game);
         ShadowOpaquePso = CreateShadowPipelineState(fixedPipelineResources, 22, shadowVsBytecode, psBytecode: null);
         ShadowAlphaTestPso = CreateShadowPipelineState(fixedPipelineResources, 23, shadowVsBytecode, shadowPsBytecode);
+        // Static opaque casters whose general shadow VS reduces to the plain transform: position in, SV_Position out
+        // (shadow_position.vert.hlsl; ShadowPositionOnlyPolicy decides which casters). Same rasterizer and depth state.
+        var shadowPositionVsBytecode = CompileEmbeddedShader("shadow_position.vert.hlsl", "main", "vs_5_1");
+        ShadowPositionPso = CreateShadowPipelineState(fixedPipelineResources, 26, shadowPositionVsBytecode,
+            psBytecode: null, ShadowPositionInputElements);
         CompletePsoGroup("shadow", game, shadowPsoGroup);
 
         // Mirror-winding twins for the water-reflection color replay: only the BACK-CULLED opaque
@@ -775,6 +780,16 @@ internal sealed class ReferencePipelineFactory12 : IDisposable
 
     /// <summary>Depth-only shadow-pass PSO for alpha-tested batches (cutout discard PS).</summary>
     public ID3D12PipelineState ShadowAlphaTestPso { get; }
+
+    /// <summary>
+    ///     Depth-only shadow-pass PSO for static opaque casters: the position-only VS reading the first element of the
+    ///     shared vertex stride, no pixel shader.
+    /// </summary>
+    public ID3D12PipelineState ShadowPositionPso { get; }
+
+    /// <summary>The position element of <see cref="GpuMeshBufferFactory12.InputElements" /> alone, at the same offset.</summary>
+    private static readonly InputElementDescription[] ShadowPositionInputElements =
+        [GpuMeshBufferFactory12.InputElements[0]];
 
     /// <summary>
     ///     Selects the per-game grass shader pair for the loaded game, compiling it on first use.
@@ -1376,10 +1391,12 @@ internal sealed class ReferencePipelineFactory12 : IDisposable
     /// <param name="slot">Distinct mandatory-family slot for this shadow pipeline.</param>
     /// <param name="vsBytecode">Instanced shadow-card vertex bytecode.</param>
     /// <param name="psBytecode">Alpha-test pixel bytecode, or null for opaque depth-only output.</param>
+    /// <param name="inputElements">Vertex input layout; the full shared layout when null.</param>
     /// <returns>A borrowed single-sampled depth pipeline with the established reversed-Z bias.</returns>
     private ID3D12PipelineState CreateShadowPipelineState(
         ShaderPipelineResources pipelineResources, int slot,
-        ReadOnlyMemory<byte> vsBytecode, ReadOnlyMemory<byte>? psBytecode)
+        ReadOnlyMemory<byte> vsBytecode, ReadOnlyMemory<byte>? psBytecode,
+        InputElementDescription[]? inputElements = null)
     {
         var rasterizer = new D12.RasterizerDescription
         {
@@ -1408,7 +1425,7 @@ internal sealed class ReferencePipelineFactory12 : IDisposable
             BlendState = D12.BlendDescription.Opaque,
             RasterizerState = rasterizer,
             DepthStencilState = depth,
-            InputLayout = new InputLayoutDescription(GpuMeshBufferFactory12.InputElements),
+            InputLayout = new InputLayoutDescription(inputElements ?? GpuMeshBufferFactory12.InputElements),
             PrimitiveTopologyType = PrimitiveTopologyType.Triangle,
             RenderTargetFormats = Array.Empty<Format>(),
             DepthStencilFormat = Format.D32_Float,

@@ -27,7 +27,7 @@ public sealed class ReferenceFixedPipelineGpuTests
             Assert.Equal(samples, fixture.SampleCount);
             var factory = fixture.CreateFactory(BethesdaGame.Unknown);
             var pipelines = CollectMandatory(factory, samples);
-            Assert.Equal(samples == 1 ? 15 : 26, pipelines.Count);
+            Assert.Equal(samples == 1 ? 16 : 27, pipelines.Count);
             AssertAliveAndDistinct(pipelines);
             Assert.False(factory.DirectClassicSkinAvailable);
             Assert.False(factory.ModernStandardOpaqueAvailable);
@@ -101,9 +101,9 @@ public sealed class ReferenceFixedPipelineGpuTests
 
             Assert.Equal(game switch
             {
-                BethesdaGame.Oblivion => 24, // Mandatory 15, ordinary skin 2, diagnostic 2, independent 4, eye 1.
-                BethesdaGame.Starfield => 23, // Mandatory 15 plus four instanced and four direct variants.
-                _ => 21 // Mandatory 15 plus three instanced and three direct Fallout variants.
+                BethesdaGame.Oblivion => 25, // Mandatory 16, ordinary skin 2, diagnostic 2, independent 4, eye 1.
+                BethesdaGame.Starfield => 24, // Mandatory 16 plus four instanced and four direct variants.
+                _ => 22 // Mandatory 16 plus three instanced and three direct Fallout variants.
             }, pipelines.Count);
             AssertAliveAndDistinct(pipelines);
             fixture.DisposeFactory(factory);
@@ -148,6 +148,7 @@ public sealed class ReferenceFixedPipelineGpuTests
         {
             factory.OpaqueBackPso, factory.OpaqueDoublePso, factory.OpaqueBackDecalPso, factory.OpaqueDoubleDecalPso,
             factory.OpaqueBackA2CPso, factory.OpaqueDoubleA2CPso, factory.ShadowOpaquePso, factory.ShadowAlphaTestPso,
+            factory.ShadowPositionPso,
             factory.GetMirrorPso(factory.OpaqueBackPso), factory.GetMirrorPso(factory.OpaqueBackA2CPso)
         };
         Assert.Equal(samples > 1, factory.AlphaToCoverageAvailable);
@@ -182,6 +183,7 @@ public sealed class ReferenceFixedPipelineGpuTests
         Assert.Same(factory.OpaqueDoublePso, factory.GetMirrorPso(factory.OpaqueDoublePso));
         Assert.Same(factory.OpaqueDoubleA2CPso, factory.GetMirrorPso(factory.OpaqueDoubleA2CPso));
         Assert.NotSame(factory.ShadowOpaquePso, factory.ShadowAlphaTestPso);
+        Assert.NotSame(factory.ShadowOpaquePso, factory.ShadowPositionPso);
         return result;
     }
 
