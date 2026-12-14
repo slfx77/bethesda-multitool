@@ -371,7 +371,7 @@ Columns: **Records**: record views, formatting and scripts; **Dialogue**: conver
 - **PC:** Steam install (open `Content\Dev\ObvData\Data`, pick Oblivion.esm).
   - Records (✓): Original Oblivion.esm; remaster plugins not applied
   - Dialogue (✓): Original dialogue; remaster plugins not applied
-  - Audio (◐): Untested; voice archives differ from Steam; Unreal unread
+  - Audio (◐): Data sounds reach the player (tests); Unreal unread
   - Video (✗): Bink 2 movies declined; no decoder
   - Mesh (✓): Original models; Unreal Engine assets unread
   - World (✓): Original world data; Unreal Engine content unread
@@ -724,7 +724,7 @@ Columns: **Records**: record views, formatting and scripts; **Dialogue**: conver
 - **PC:** Steam install.
   - Records (◐): Quest log text works. Isolated CLI candidate restores objectives. Loading needs about 9 GB.
   - Dialogue (◐): As Fallout 4; latest check out of memory
-  - Audio (◐): PCM WAV sounds only; xWMA and voices unplayed
+  - Audio (◐): All sounds offered; sample decodes (tests); unheard
   - Video (✗): Four Bink 2 movies declined; no decoder
   - Mesh (◐): Model Tools; Assets previews untested; no Havok
   - World (◐): World draws; fidelity gaps; master needs 9 GB
