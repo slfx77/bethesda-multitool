@@ -16,8 +16,8 @@ public sealed class RecordsPolishPanelSourceContractTests
     [Fact]
     public void The_panel_asks_the_magic_effect_rows_and_the_Oblivion_script_view()
     {
-        var formatter = SourceContract.ReadAppSource("EsmPropertyFormatter.cs");
-        var treeBuilder = SourceContract.ReadAppSource("EsmBrowserTreeBuilder.cs");
+        var formatter = SourceContract.ReadSource("src", "BethesdaMultitool", "Core", "EsmView", "PropertyPanel", "EsmPropertyFormatter.cs");
+        var treeBuilder = SourceContract.ReadSource("src", "BethesdaMultitool", "Core", "EsmView", "EsmBrowserTreeBuilder.cs");
         var buildProperties = SourceContract.Extract(treeBuilder,
             "public static List<EsmPropertyEntry> BuildProperties(", "private static void AddCountAndUse(");
 

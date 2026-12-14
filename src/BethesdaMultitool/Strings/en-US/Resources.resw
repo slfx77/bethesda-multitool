@@ -4296,6 +4296,15 @@ Creature type: {3}</value></data>
   <data name="Cli_EsmReportsCommand_Create_command_Help" xml:space="preserve"><value>Generate GECK-style reports from a plugin or explicit load order</value></data>
   <data name="Cli_EsmReportsCommand_Create_input_Help" xml:space="preserve"><value>Path to ESM/ESP file</value></data>
   <data name="Cli_EsmReportsCommand_Create_output_Help" xml:space="preserve"><value>Output directory (default: ./esm_reports/); load-order reports require an empty directory</value></data>
+  <data name="Cli_EsmRecordsCommand_Create_command_Help" xml:space="preserve"><value>Print the Records tree of one file as the app builds it (categories, types and rows in its order, with the words each row shows), and the panel of each record asked for; one file, no load order, saves not read</value></data>
+  <data name="Cli_EsmRecordsCommand_Create_input_Help" xml:space="preserve"><value>ESM/ESP, DMP, classic install or game folder</value></data>
+  <data name="Cli_EsmRecordsCommand_Create_json_Help" xml:space="preserve"><value>Write JSON (default: plain text)</value></data>
+  <data name="Cli_EsmRecordsCommand_Create_output_Help" xml:space="preserve"><value>New file to write (an existing file is refused); default: stdout</value></data>
+  <data name="Cli_EsmRecordsCommand_Create_record_Help" xml:space="preserve"><value>A record's panel: its sections and rows and which buttons show, by 0x FormID or editor ID (repeatable)</value></data>
+  <data name="Cli_EsmRecordsCommand_Create_rows_Help" xml:space="preserve"><value>At most this many record rows under each type (default: all; 0 prints categories and types only)</value></data>
+  <data name="Cli_EsmRecords_RowsNegative" xml:space="preserve"><value>--rows must be 0 or more.</value></data>
+  <data name="Cli_EsmRecords_OutputExists" xml:space="preserve"><value>The output file '{0}' already exists; name a new file.</value></data>
+  <data name="Cli_EsmRecords_RecordNotFound" xml:space="preserve"><value>No record row of the Records tree matches '{0}' (a 0x FormID or an editor ID).</value></data>
   <data name="Cli_EsmSemdiffCommand_CreateSemanticDiffCommand_command_Help" xml:space="preserve"><value>Semantic diff - shows human-readable field differences (like TES5Edit)</value></data>
   <data name="Cli_EsmSemdiffCommand_CreateSemanticDiffCommand_fileAArg_Help" xml:space="preserve"><value>First ESM file</value></data>
   <data name="Cli_EsmSemdiffCommand_CreateSemanticDiffCommand_fileBArg_Help" xml:space="preserve"><value>Second ESM file</value></data>

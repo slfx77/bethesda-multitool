@@ -157,6 +157,7 @@ esm diff --xbox <f> --converted <f> --pc <f>  # Unified 2/3-way diff
 esm cell objects <file> <cell>  # List placed objects in a cell
 esm cell npc-trace <file> <id>  # Trace NPC from FormID to cell
 esm actor-details <source> <form-id> [--level N [--seed S]] [--output <new.json>] [--load-order <plugins...>]  # The Actor details of the GUI as JSON, from a plugin or a dump (Morrowind: its body-part plan)
+esm records <file> [--json] [-o <new>] [--record <formid-or-editorid>]... [--rows N]  # The Records tree and record panels as the app builds them
 
 # Archive commands
 archive list <file>                 # List files in an archive
@@ -405,7 +406,7 @@ src/BethesdaMultitool/
 └── App/                    # WinUI 3 GUI (net10.0-windows TFM only)
     ├── Controls/           # XAML user controls (WorldMapControl, etc.)
     ├── Tabs/               # GUI tabs (SingleFileTab, BatchModeTab)
-    ├── Helpers/            # EsmBrowserTreeBuilder, EsmPropertyFormatter
+    ├── Helpers/            # Property panel rendering, save tree, dialogs (the Records tree builder: Core/EsmView)
     └── HexViewer/          # Virtual-scrolling hex editor
 
 src/BethesdaMultitool/Core/Formats/Esm/Conversion/

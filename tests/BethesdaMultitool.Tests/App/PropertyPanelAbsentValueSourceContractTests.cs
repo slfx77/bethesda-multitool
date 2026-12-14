@@ -16,8 +16,8 @@ public sealed class PropertyPanelAbsentValueSourceContractTests
     [Fact]
     public void Panel_lists_no_row_for_a_null_member()
     {
-        var formatter = SourceContract.ReadAppSource("EsmPropertyFormatter.cs");
-        var treeBuilder = SourceContract.ReadAppSource("EsmBrowserTreeBuilder.cs");
+        var formatter = SourceContract.ReadSource("src", "BethesdaMultitool", "Core", "EsmView", "PropertyPanel", "EsmPropertyFormatter.cs");
+        var treeBuilder = SourceContract.ReadSource("src", "BethesdaMultitool", "Core", "EsmView", "EsmBrowserTreeBuilder.cs");
 
         var formatValue = SourceContract.Extract(formatter, "internal static string? FormatPropertyValue(",
             "if (value is float f)");

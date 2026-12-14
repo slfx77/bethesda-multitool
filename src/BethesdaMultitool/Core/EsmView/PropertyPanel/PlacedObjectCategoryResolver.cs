@@ -115,7 +115,7 @@ internal static class PlacedObjectCategoryResolver
             properties.Add(new EsmPropertyEntry
             {
                 Name = "Category",
-                Value = WorldMapColors.GetCategoryDisplayName(objCategory),
+                Value = PlacedObjectCategoryNames.DisplayName(objCategory),
                 Category = "Identity"
             });
         }
@@ -424,7 +424,7 @@ internal static class PlacedObjectCategoryResolver
         }
         else if (worldViewData?.CategoryIndex.TryGetValue(obj.BaseFormId, out var titleCat) == true)
         {
-            prefix = WorldMapColors.GetCategoryDisplayName(titleCat);
+            prefix = PlacedObjectCategoryNames.DisplayName(titleCat);
         }
         else
         {

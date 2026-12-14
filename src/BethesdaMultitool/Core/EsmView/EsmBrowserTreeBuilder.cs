@@ -569,8 +569,7 @@ internal static class EsmBrowserTreeBuilder
                 PropertyFactory = () => PapyrusScriptPropertyRows.AppendTo(
                     BuildProperties(record, allRecords, resolver, placementIndex, usageIndex, raceLookup,
                         factionMembersIndex),
-                    record, formId, allRecords, resolver,
-                    MainWindow.Instance?.DisplayLanguage ?? ApplicationStrings.Create(CultureInfo.CurrentUICulture))
+                    record, formId, allRecords, resolver, Words())
             };
 
             recordNodes.Add(recordNode);
@@ -598,13 +597,59 @@ internal static class EsmBrowserTreeBuilder
     }
 
     /// <summary>
+    ///     The FormID a record row stands for in the world views (View in World, View in Layouts): its FormID text,
+    ///     else the FormID of its NPC or creature record; 0 when it has none.
+    /// </summary>
+    internal static uint WorldRecordId(EsmBrowserNode node)
+    {
+        ArgumentNullException.ThrowIfNull(node);
+        var text = node.FormIdHex.AsSpan();
+        if (text.StartsWith("0x", StringComparison.OrdinalIgnoreCase))
+        {
+            text = text[2..];
+        }
+
+        if (uint.TryParse(text, NumberStyles.HexNumber, CultureInfo.InvariantCulture, out var id))
+        {
+            return id;
+        }
+
+        return node.DataObject switch
+        {
+            NpcRecord npc => npc.FormId,
+            CreatureRecord creature => creature.FormId,
+            _ => 0u
+        };
+    }
+
+    /// <summary>
+    ///     The four-letter signature of a record row's data, when it is known: a generic record's own type, a placed
+    ///     reference's type, else the typed record's (EsmPropertyFormatter.RecordTypeSignatures). The record header's
+    ///     kind reads it (RecordNamesGame.KindOf).
+    /// </summary>
+    internal static string? RecordSignatureOf(object? record) => record switch
+    {
+        null => null,
+        GenericEsmRecord generic => generic.RecordType,
+        PlacementBrowserEntry placement => placement.RecordType,
+        _ => EsmPropertyFormatter.RecordTypeSignatures.GetValueOrDefault(record.GetType())
+    };
+
+    /// <summary>
+    ///     The window's current catalog, set once by the app (MainWindow) so the tree's words are the language the window
+    ///     shows; unset in the CLI (<c>esm records</c>) and the tests, whose words are the UI culture's.
+    /// </summary>
+    internal static Func<IStringCatalog?>? DisplayCatalog { get; set; }
+
+    /// <summary>
     ///     The display language the tree's words are made in when no caller resolved it: the window's current catalog
-    ///     (DisplayLanguage.Catalog, an immutable snapshot, so a worker may read it), else the UI culture's. Used by
-    ///     BuildTree, whose caller (SingleFileTab.Analysis) runs it on a worker, and by SaveBrowserTreeBuilder.
+    ///     (<see cref="DisplayCatalog" />: DisplayLanguage.Catalog, an immutable snapshot, so a worker may read it), else
+    ///     the UI culture's. Used by BuildTree, whose caller (SingleFileTab.Analysis) runs it on a worker, by a record's
+    ///     Papyrus rows and by SaveBrowserTreeBuilder.
     /// </summary>
     internal static IStringCatalog Words()
     {
-        return MainWindow.Instance?.DisplayLanguage.Catalog ?? ApplicationStrings.Create(CultureInfo.CurrentUICulture);
+        return DisplayCatalog?.Invoke() ?? ApplicationStrings.Create(CultureInfo.CurrentUICulture);
     }
 
     /// <summary>

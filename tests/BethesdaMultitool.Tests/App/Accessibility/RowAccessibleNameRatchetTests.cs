@@ -132,11 +132,11 @@ public sealed class RowAccessibleNameRatchetTests
             "RowAccessibleName.Columns(OffsetHex, LengthFormatted, DisplayType, FileNameDisplay, StatusDescription)",
             RowTemplate.Xaml),
         new("Tabs/SingleFile/SingleFileTab.xaml", "EsmTreeView", "EsmBrowserNode", RowNameMeans.ToStringHelper,
-            "EsmBrowserNode.cs",
+            "src/BethesdaMultitool/Core/EsmView/EsmBrowserNode.cs",
             "RowAccessibleName.Columns(DisplayName, Detail ?? SpokenDetail, CountWords ?? CountText)",
             RowTemplate.Xaml),
         new("Tabs/SingleFile/SingleFileTab.xaml", "DialoguePickerTree", "EsmBrowserNode", RowNameMeans.ToStringHelper,
-            "EsmBrowserNode.cs",
+            "src/BethesdaMultitool/Core/EsmView/EsmBrowserNode.cs",
             "RowAccessibleName.Columns(DisplayName, Detail ?? SpokenDetail, CountWords ?? CountText)",
             RowTemplate.Xaml),
         // QUEST-DIALOGUE-UI P3-1: the response list's rows are filled in code per realized container (their template

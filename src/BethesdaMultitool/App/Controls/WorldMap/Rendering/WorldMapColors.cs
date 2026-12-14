@@ -15,19 +15,8 @@ internal static class WorldMapColors
     internal static readonly FrozenDictionary<PlacedObjectCategory, Color> CategoryColors =
         BuildWorldCategoryColors();
 
-    internal static string GetCategoryDisplayName(PlacedObjectCategory category) => category switch
-    {
-        PlacedObjectCategory.Npc => "NPC",
-        PlacedObjectCategory.MapMarker => "Map Marker",
-        PlacedObjectCategory.Landscape => "Landscape",
-        PlacedObjectCategory.Plants => "Plants",
-        PlacedObjectCategory.Effects => "Effects",
-        PlacedObjectCategory.Vehicles => "Vehicles",
-        PlacedObjectCategory.Traps => "Traps",
-        PlacedObjectCategory.Sky => "Sky",
-        PlacedObjectCategory.Tree => "Trees",
-        _ => category.ToString()
-    };
+    internal static string GetCategoryDisplayName(PlacedObjectCategory category) =>
+        PlacedObjectCategoryNames.DisplayName(category);
 
     internal static Color GetCategoryColor(PlacedObjectCategory category) =>
         CategoryColors.GetValueOrDefault(category, Color.FromArgb(255, 80, 80, 80));

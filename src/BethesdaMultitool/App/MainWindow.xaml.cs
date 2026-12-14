@@ -128,6 +128,8 @@ public sealed partial class MainWindow : Window
     public MainWindow()
     {
         Instance = this;
+        // The Records tree (Core) makes its words in the language this window shows.
+        EsmBrowserTreeBuilder.DisplayCatalog = () => Instance?.DisplayLanguage.Catalog;
         Localization = new LocalizationController(DisplayLanguage, BethesdaMultitool.Core.Localization.EnglishResources.All.Keys);
         // Read once, off the UI thread, before any world view builds its first pipeline (it waits for this load).
         _ = ViewerDetail.LoadAsync();

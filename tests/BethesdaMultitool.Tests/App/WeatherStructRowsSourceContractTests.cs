@@ -17,8 +17,8 @@ public sealed class WeatherStructRowsSourceContractTests
     [Fact]
     public void The_panel_asks_WeatherStructRows_before_it_prints_a_value_as_text()
     {
-        var formatter = SourceContract.ReadAppSource("EsmPropertyFormatter.cs");
-        var itemBuilder = SourceContract.ReadAppSource("EsmItemPropertyBuilder.cs");
+        var formatter = SourceContract.ReadSource("src", "BethesdaMultitool", "Core", "EsmView", "PropertyPanel", "EsmPropertyFormatter.cs");
+        var itemBuilder = SourceContract.ReadSource("src", "BethesdaMultitool", "Core", "EsmView", "PropertyPanel", "EsmItemPropertyBuilder.cs");
 
         // Only the calls and their place before the text fall-through: argument lists and statements may change.
         SourceContract.AssertOrderIgnoringWhitespace(formatter,
@@ -99,7 +99,7 @@ public sealed class WeatherStructRowsSourceContractTests
     [Fact]
     public void The_panel_names_a_weather_color_group_by_its_category_for_the_game()
     {
-        var treeBuilder = SourceContract.ReadAppSource("EsmBrowserTreeBuilder.cs");
+        var treeBuilder = SourceContract.ReadSource("src", "BethesdaMultitool", "Core", "EsmView", "EsmBrowserTreeBuilder.cs");
         var buildProperties = SourceContract.Extract(treeBuilder,
             "public static List<EsmPropertyEntry> BuildProperties(", "private static void AddCountAndUse(");
         SourceContract.AssertOrderIgnoringWhitespace(buildProperties,
@@ -109,7 +109,7 @@ public sealed class WeatherStructRowsSourceContractTests
             "allRecords?.Game ?? BethesdaGame.Unknown, resolver);", "continue;",
             "EsmPropertyFormatter.TryAddCommonProperty(properties, prop, value, displayName, type, resolver);");
 
-        var itemBuilder = SourceContract.ReadAppSource("EsmItemPropertyBuilder.cs");
+        var itemBuilder = SourceContract.ReadSource("src", "BethesdaMultitool", "Core", "EsmView", "PropertyPanel", "EsmItemPropertyBuilder.cs");
         SourceContract.AssertOrderIgnoringWhitespace(itemBuilder, "internal static void AddWeatherColors(",
             "WeatherStructRows.ColorItems(colors, game, EsmPropertyFormatter.FormatPropertyName, resolver)");
 

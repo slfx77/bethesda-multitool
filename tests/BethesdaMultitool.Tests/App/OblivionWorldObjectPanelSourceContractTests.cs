@@ -18,7 +18,7 @@ public sealed class OblivionWorldObjectPanelSourceContractTests
     [Fact]
     public void Panel_takes_the_Oblivion_world_object_view_before_the_other_routes()
     {
-        var treeBuilder = SourceContract.ReadAppSource("EsmBrowserTreeBuilder.cs");
+        var treeBuilder = SourceContract.ReadSource("src", "BethesdaMultitool", "Core", "EsmView", "EsmBrowserTreeBuilder.cs");
         var buildProperties = SourceContract.Extract(treeBuilder,
             "public static List<EsmPropertyEntry> BuildProperties(", "private static void AddCountAndUse(");
 

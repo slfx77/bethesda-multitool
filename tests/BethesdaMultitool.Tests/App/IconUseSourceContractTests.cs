@@ -32,7 +32,7 @@ public sealed class IconUseSourceContractTests
     [Fact]
     public void Only_the_records_trees_categories_carry_a_glyph()
     {
-        var builder = SourceContract.ReadAppSource("EsmBrowserTreeBuilder.cs");
+        var builder = SourceContract.ReadSource("src", "BethesdaMultitool", "Core", "EsmView", "EsmBrowserTreeBuilder.cs");
         var names = CategoryCall.Matches(builder).Select(match => match.Groups[1].Value)
             .Order(StringComparer.Ordinal).ToList();
         Assert.Equal(RecordTreeGlyphs.Categories.Keys.Order(StringComparer.Ordinal), names);
@@ -50,9 +50,9 @@ public sealed class IconUseSourceContractTests
             Assert.DoesNotMatch(@"\bIconGlyph =", SourceContract.Extract(builder, start, end));
         }
 
-        Assert.DoesNotContain("SubCategoryIcons", SourceContract.ReadAppSource("EsmPropertyFormatter.cs"),
+        Assert.DoesNotContain("SubCategoryIcons", SourceContract.ReadSource("src", "BethesdaMultitool", "Core", "EsmView", "PropertyPanel", "EsmPropertyFormatter.cs"),
             StringComparison.Ordinal);
-        Assert.DoesNotContain("= \"", SourceContract.Extract(SourceContract.ReadAppSource("EsmBrowserNode.cs"),
+        Assert.DoesNotContain("= \"", SourceContract.Extract(SourceContract.ReadSource("src", "BethesdaMultitool", "Core", "EsmView", "EsmBrowserNode.cs"),
             "public string? IconGlyph", "\n"), StringComparison.Ordinal);
     }
 

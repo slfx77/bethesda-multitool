@@ -58,6 +58,7 @@ public static class EsmCommand
         command.Subcommands.Add(PackagesCommand.Create());
         command.Subcommands.Add(NpcInventoryCommand.CreateEsmCommand());
         command.Subcommands.Add(EsmActorDetailsCommand.Create());
+        command.Subcommands.Add(EsmRecordsCommand.Create());
         command.Subcommands.Add(EsmTerminalGraphCommand.Create());
         command.Subcommands.Add(EsmReportsCommand.Create());
         command.Subcommands.Add(EsmStatsCommand.CreateStatsCommand());

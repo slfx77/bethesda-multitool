@@ -86,6 +86,23 @@ EsmDiffRecordsCommandTests was not run, and no peak memory was recorded). Its li
 whole-file census; the 100,000-result cap on a broad query, the synchronous scan without cancellation and the whole-file
 load stay as they were; the record holds no Windows run.
 
+## `esm records`: the Records tree and record panels (2026-12-14, RECORDS-TREE-JSON)
+
+`esm records <file> --json` prints Explore > Data > Records as the app builds it for a single file: the tree builder
+(`EsmBrowserTreeBuilder`), its node and the property panel builders moved from `App/` to `Core/EsmView/` unchanged, so
+the command runs the app's own code. The tree is built, given its Placed References (the file's own scan) and a dump's
+Recoverable Gaps, then every category and type is realized and sorted by name, as SingleFileTab.Analysis does. Each
+node carries its label, the Details text, Count, CountText, CountWords and type tooltip the row shows, and its
+accessible name; a category its icon (the RecordTreeGlyphs key and the glyph's code point); a record row its FormID and
+editor ID. `--record` (repeatable; a 0x FormID or an editor ID, else bare hex digits) adds the record's header (title,
+kind line), its rows after PanelRowRules.MoveHeaderFacts in PropertySectionLayout's sections (each row with its columns,
+link targets, code, swatch and sub-rows) and its buttons: View Worldspace, View in World (the placement index), View
+NPC and the Quest or Fields mode exactly as the app decides them. Not stated: View in Layouts (`"not computed"`: its
+rule reads the Layouts tab's state) and Go to Offset. ⚠ One file only: no load order is merged, and the Saves category
+(the app's, from My Games) is not read (`"saves": "not read"`). The words are the UI culture's (the app's come from its
+language setting through `EsmBrowserTreeBuilder.DisplayCatalog`, which the CLI leaves unset). `--rows N` keeps at most N
+record rows under each type and counts the rest (`rowsOmitted`); `-o` writes a new file only.
+
 ## Notes that followed `esm reports` in the command list
 
 ```text

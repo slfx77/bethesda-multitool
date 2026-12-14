@@ -368,13 +368,7 @@ public sealed partial class SingleFileTab
     }
 
     /// <summary>The four-letter signature of a record node's data, when the app knows it.</summary>
-    private static string? RecordSignatureOf(object? record) => record switch
-    {
-        null => null,
-        GenericEsmRecord generic => generic.RecordType,
-        PlacementBrowserEntry placement => placement.RecordType,
-        _ => EsmPropertyFormatter.RecordTypeSignatures.GetValueOrDefault(record.GetType())
-    };
+    private static string? RecordSignatureOf(object? record) => EsmBrowserTreeBuilder.RecordSignatureOf(record);
 
     /// <summary>
     ///     A record link that found no record in Records says so in the pane's InfoBar (Records.Error,
@@ -905,13 +899,7 @@ public sealed partial class SingleFileTab
     private bool HasWorldPlacements(EsmBrowserNode node) =>
         _placementIndex is not null && _placementIndex.ContainsKey(WorldRecordId(node));
 
-    private static uint WorldRecordId(EsmBrowserNode node)
-    {
-        var text = node.FormIdHex.AsSpan();
-        if (text.StartsWith("0x", StringComparison.OrdinalIgnoreCase)) text = text[2..];
-        if (uint.TryParse(text, System.Globalization.NumberStyles.HexNumber, null, out var id)) return id;
-        return node.DataObject switch { NpcRecord npc => npc.FormId, CreatureRecord creature => creature.FormId, _ => 0u };
-    }
+    private static uint WorldRecordId(EsmBrowserNode node) => EsmBrowserTreeBuilder.WorldRecordId(node);
 
     #endregion
 }

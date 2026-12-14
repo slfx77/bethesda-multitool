@@ -13,6 +13,13 @@ namespace BethesdaMultitool.CLI.Shared;
 internal static class CliHelpers
 {
     /// <summary>
+    ///     <see cref="ResolveAnalysisInputOn" />, printing to the standard console.
+    /// </summary>
+    internal static AnalysisFileType? ResolveAnalysisInput(string path, out string analysisPath,
+        CancellationToken cancellationToken = default) =>
+        ResolveAnalysisInputOn(path, out analysisPath, AnsiConsole.Console, cancellationToken);
+
+    /// <summary>
     ///     Resolves an analysis input for the format-agnostic commands (stats/list/show). Returns
     ///     the detected type, or null after printing an error when the path names nothing analyzable.
     ///     <para>
@@ -30,11 +37,16 @@ internal static class CliHelpers
     /// <param name="analysisPath">
     ///     The reader input; unchanged except for an accepted wrapper, program or install folder.
     /// </param>
+    /// <param name="console">
+    ///     Where the found line and the errors are printed: a command whose standard output is a document
+    ///     (<c>esm records</c>) passes one that writes to standard error.
+    /// </param>
     /// <param name="cancellationToken">Cancels the existing bounded source-planner discovery.</param>
     /// <returns>The detected type, or null after reporting an unsupported directory, program or missing file.</returns>
-    internal static AnalysisFileType? ResolveAnalysisInput(string path, out string analysisPath,
-        CancellationToken cancellationToken = default)
+    internal static AnalysisFileType? ResolveAnalysisInputOn(string path, out string analysisPath,
+        IAnsiConsole console, CancellationToken cancellationToken = default)
     {
+        ArgumentNullException.ThrowIfNull(console);
         analysisPath = path;
         var fileType = FileTypeDetector.Detect(path);
         if (fileType == AnalysisFileType.ClassicGameData)
@@ -53,11 +65,11 @@ internal static class CliHelpers
             if (PlacedAnalysisPath(program) is { } target)
             {
                 analysisPath = target;
-                ReportFound(program.Resolution);
+                ReportFound(program.Resolution, console);
                 return program.AnalysisType;
             }
 
-            ReportNotFound(program.Resolution, path);
+            ReportNotFound(program.Resolution, path, console);
             return null;
         }
 
@@ -75,16 +87,16 @@ internal static class CliHelpers
                 plan.AnalysisPath is { } master)
             {
                 analysisPath = master;
-                ReportFound(plan.Resolution);
+                ReportFound(plan.Resolution, console);
                 return AnalysisFileType.EsmFile;
             }
 
-            AnsiConsole.MarkupLine($"[red]{Markup.Escape(CliText.Get("Cli_Common_ErrorPrefix"))}[/] " +
+            console.MarkupLine($"[red]{Markup.Escape(CliText.Get("Cli_Common_ErrorPrefix"))}[/] " +
                 Markup.Escape(CliText.Format("Cli_Common_UnsupportedAnalysisDirectory", path)));
             return null;
         }
 
-        AnsiConsole.MarkupLine($"[red]{Markup.Escape(CliText.Get("Cli_Common_ErrorPrefix"))}[/] " +
+        console.MarkupLine($"[red]{Markup.Escape(CliText.Get("Cli_Common_ErrorPrefix"))}[/] " +
             Markup.Escape(CliText.Format("Cli_Common_FileNotFound", path)));
         return null;
     }
@@ -126,21 +138,23 @@ internal static class CliHelpers
 
     /// <summary>Prints the one line naming the game a program or install folder resolved to, if any.</summary>
     /// <param name="resolution">The planner's resolution, or null.</param>
-    private static void ReportFound(GameSourceResolution? resolution)
+    /// <param name="console">Where the line is printed; the standard console when null.</param>
+    private static void ReportFound(GameSourceResolution? resolution, IAnsiConsole? console = null)
     {
         if (resolution is not null && GameSourceText.FoundLine(resolution, CliText.Catalog) is { } line)
         {
-            AnsiConsole.MarkupLine(Markup.Escape(line));
+            (console ?? AnsiConsole.Console).MarkupLine(Markup.Escape(line));
         }
     }
 
     /// <summary>Prints, as an error, the one sentence saying what a program's data was looked for as.</summary>
     /// <param name="resolution">The planner's resolution, or null.</param>
     /// <param name="path">The program, named when no sentence applies.</param>
-    private static void ReportNotFound(GameSourceResolution? resolution, string path)
+    /// <param name="console">Where the sentence is printed; the standard console when null.</param>
+    private static void ReportNotFound(GameSourceResolution? resolution, string path, IAnsiConsole? console = null)
     {
         var sentence = resolution is null ? null : GameSourceText.Sentence(resolution, CliText.Catalog);
-        AnsiConsole.MarkupLine($"[red]{Markup.Escape(CliText.Get("Cli_Common_ErrorPrefix"))}[/] " +
+        (console ?? AnsiConsole.Console).MarkupLine($"[red]{Markup.Escape(CliText.Get("Cli_Common_ErrorPrefix"))}[/] " +
             Markup.Escape(sentence ?? path));
     }
 

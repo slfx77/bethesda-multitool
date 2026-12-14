@@ -13,8 +13,8 @@ public sealed class PropertyPanelReferenceFieldSourceContractTests
     [Fact]
     public void Panel_uses_the_core_reference_rule()
     {
-        var formatter = SourceContract.ReadAppSource("EsmPropertyFormatter.cs");
-        var itemBuilder = SourceContract.ReadAppSource("EsmItemPropertyBuilder.cs");
+        var formatter = SourceContract.ReadSource("src", "BethesdaMultitool", "Core", "EsmView", "PropertyPanel", "EsmPropertyFormatter.cs");
+        var itemBuilder = SourceContract.ReadSource("src", "BethesdaMultitool", "Core", "EsmView", "PropertyPanel", "EsmItemPropertyBuilder.cs");
 
         Assert.DoesNotContain("KnownFormIdFields", formatter, StringComparison.Ordinal);
         Assert.DoesNotContain("KnownFormIdFields", itemBuilder, StringComparison.Ordinal);
