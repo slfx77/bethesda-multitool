@@ -174,10 +174,16 @@
     <Compile Include="@(BmtWindowsGuiSource)" />
   </ItemGroup>
 
+  <!-- Package texts both the CLI and the GUI need (the packages they share); every other text in LICENSES/nuget
+       belongs to a Windows-only package and ships beside Windows outputs only. -->
+  <PropertyGroup>
+    <BmtSharedPackageNotices>../../LICENSES/nuget/sixlabors.imagesharp/3.1.12/LICENSE;../../LICENSES/nuget/spectre.console/0.57.2/LICENSE.md;../../LICENSES/nuget/spectre.console.ansi/0.57.2/LICENSE.md;../../LICENSES/nuget/system.commandline/2.0.11/LICENSE.md;../../LICENSES/nuget/communitytoolkit.highperformance/8.4.0/License.md;../../LICENSES/nuget/communitytoolkit.highperformance/8.4.0/ThirdPartyNotices.txt</BmtSharedPackageNotices>
+  </PropertyGroup>
+
   <!-- Keep exact Microsoft package texts readable beside Windows outputs and single-file publishes. -->
   <ItemGroup Condition="$(TargetFramework.Contains('windows'))">
     <None Include="../../LICENSES/nuget/**/*"
-          Exclude="../../LICENSES/nuget/sixlabors.imagesharp/3.1.12/LICENSE"
+          Exclude="$(BmtSharedPackageNotices)"
           Link="LICENSES/nuget/%(RecursiveDir)%(Filename)%(Extension)"
           CopyToOutputDirectory="PreserveNewest"
           CopyToPublishDirectory="PreserveNewest"
@@ -186,9 +192,9 @@
 
   <!-- Keep distribution notices readable beside both CLI and GUI single-file publishes. -->
   <ItemGroup>
-    <None Include="../../LICENSES/nuget/sixlabors.imagesharp/3.1.12/LICENSE"
-          Link="LICENSES/nuget/sixlabors.imagesharp/3.1.12/LICENSE"
-          TargetPath="LICENSES/nuget/sixlabors.imagesharp/3.1.12/LICENSE"
+    <None Include="$(BmtSharedPackageNotices)"
+          Link="LICENSES/nuget/$([System.String]::Copy('%(Identity)').Replace('../../LICENSES/nuget/', ''))"
+          TargetPath="LICENSES/nuget/$([System.String]::Copy('%(Identity)').Replace('../../LICENSES/nuget/', ''))"
           CopyToOutputDirectory="PreserveNewest"
           CopyToPublishDirectory="PreserveNewest" ExcludeFromSingleFile="true" />
     <None Include="../../LICENSE" Link="LICENSE" TargetPath="LICENSE"
