@@ -255,7 +255,7 @@ dialogue npc <file> [<npc>] [--list]  # Browse dialogue by NPC
 dialogue player-lines <file> <npc> [-o <out>] [--include-promptless]  # Lines the player can say to an NPC
 dialogue provenance <dmp> <formid> [--hex]  # Where a dump's INFO/DIAL came from (runtime struct, ESM bytes, scripts)
 dialogue views <xml|DialogueViews dir|Scripts.zip> [--json]  # Creation Kit DialogueViews sidecars, never records
-dialogue audio <source> --plugin P --info 0xID --response N [--voice V] [--json] [-o <dir> [--force]]  # One voice file by original plugin, INFO and response
+dialogue audio <source> --plugin P (--info 0xID --response N | --media 0xID) [--voice V] [--json] [-o <dir> [--force]]  # One voice file by original plugin, INFO and response; Starfield by its WEM File ID
 dialogue audio-catalog <source> [--plugin-file P...] [--format json|csv] [-o <new>]  # Voice files x INFO, orphans
 dialogue speak <lip> (--speech-delay S | --master P...) [--time T,...] [--interval S] [-o <dir>]  # Headless speech probe
 dialogue scene <plugin> <scene>  # One Fallout 4 scene: its phases, lines, four options and where each leads

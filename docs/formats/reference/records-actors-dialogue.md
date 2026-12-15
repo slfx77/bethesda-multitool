@@ -126,6 +126,13 @@ resolves that original entry. Mod-plugin ownership uses Oblivion's 20-byte TES4 
 games' 24-byte header. Oblivion uses the existing audio transport; its facial animation is not implemented.
 The source/index checks are headless; this does not claim an observed Oblivion GUI playback run.
 
+Starfield names a voice file by a media number, not by INFO and response: `--media 0x005F6E59` takes the place of
+`--info` and `--response` and finds `sound/voice/starfield.esm/genericfemale02/005f6e59.wem`. The number is the WEM File
+ID in the response's TRDA. Its low 24 bits are the file's eight hexadecimal digits, and its high byte is a master slot,
+as a FormID's is: 0 is the first master, the next is the plugin itself, and 0xFD (medium) and 0xFE (small) are the plugin
+too. ⚠ The slot picks the voice folder: the low 24 bits alone repeat between plugins. ⚠ Starfield's responses state no
+response number, so it cannot help.
+
 ## Notes that followed `dialogue audio-catalog` in the command list
 
 ```text
@@ -143,6 +150,13 @@ of 61,330 rows).
 The other catalog states in those runs: `unavailable-plugin` is a voice file of a plugin that was not supplied (the
 five Fallout 3 add-ons, 14,106 files; the four New Vegas add-ons, 8,384), and `unmatched-info` is a file whose INFO
 record the supplied plugin does not hold (116 for Fallout3.esm, 20 for FalloutNV.esm).
+
+Starfield's rows are joined by the media number, and the JSON names it (`mediaId`; the CSV columns are unchanged). A file
+of a supplied plugin that no response names is `unmatched-media`. Measured 2026-12-15 on the Steam install, 308,704
+voice files, 1,252 of them named by words (`client_added_line_01.wem`) and so `unparsed-name`. With Starfield.esm alone:
+229,551 `matched`, 14,735 `unmatched-media` and 63,166 `unavailable-plugin`. Counted outside the app with all six voiced
+plugins, 292,248 files have one line and 17 have several. 109,382 of the master's 130,284 lines have a file. The Dialogue
+tab does not play them yet.
 
 ## Notes that followed `dialogue speak` in the command list
 

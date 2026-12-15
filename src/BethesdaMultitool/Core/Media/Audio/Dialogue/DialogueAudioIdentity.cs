@@ -7,4 +7,11 @@ namespace BethesdaMultitool.Core.Media.Audio.Dialogue;
 /// <param name="VoiceType">An exact voice-type directory or Oblivion race/sex pair, or null to retain all candidates.</param>
 /// <param name="Provenance">An exact source-layer identity, or null to retain available source layers.</param>
 public sealed record DialogueAudioIdentity(string Plugin, uint OriginalInfoFormId, byte ResponseNumber,
-    string? VoiceType = null, string? Provenance = null);
+    string? VoiceType = null, string? Provenance = null)
+{
+    /// <summary>
+    ///     The response's media number (Starfield's TRDA WEM File ID), which then names the voice file in place of the
+    ///     INFO and the response number; null for every other game.
+    /// </summary>
+    public uint? MediaId { get; init; }
+}

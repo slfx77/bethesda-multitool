@@ -42,13 +42,7 @@ internal static class DialogueAudioCatalogCommand
                         ?? throw new InvalidDataException($"Incomplete original plugin header: {path}");
                     supplied.Add(Path.GetFileName(path));
                     using var loaded = await SemanticFileLoader.LoadAsync(path, cancellationToken: token);
-                    foreach (var info in loaded.Records.Dialogues)
-                    {
-                        var slot = info.FormId >> 24;
-                        if (slot >= owners.Count) continue;
-                        records.Add(new(owners[(int)slot], info.FormId, Path.GetFullPath(path), info.Offset,
-                            info.Responses.Select(response => new AudioCatalogResponse(response.ResponseNumber, response.Text)).ToArray()));
-                    }
+                    records.AddRange(DialogueAudioCatalog.Records(path, owners, loaded.Records.Dialogues));
                 }
                 var plan = ExploreSourcePlanner.Create(result.GetValue(source)!, token);
                 if (CliHelpers.ReportUnplacedProgram(plan)) { return 1; }
@@ -152,6 +146,8 @@ internal static class DialogueAudioCatalogCommand
             writer.WriteString("originalInfoFormId", row.OriginalInfoFormId?.ToString("X8", CultureInfo.InvariantCulture));
             if (row.ResponseNumber.HasValue) writer.WriteNumber("responseNumber", row.ResponseNumber.Value);
             else writer.WriteNull("responseNumber");
+            if (row.MediaId is { } mediaId)
+                writer.WriteString("mediaId", mediaId.ToString("X8", CultureInfo.InvariantCulture));
             writer.WriteString("state", row.State);
             writer.WriteBoolean("ambiguousAudio", row.AmbiguousAudio);
             writer.WriteString("listeningReview", "Pending");

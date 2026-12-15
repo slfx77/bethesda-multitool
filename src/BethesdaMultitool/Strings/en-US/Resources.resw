@@ -3405,11 +3405,12 @@ Creature type: {3}</value></data>
   <data name="Cli_DialogueAudioCatalogCommand_Create_command_Help" xml:space="preserve"><value>Catalog voice assets, original INFO matches, and orphan audio</value></data>
   <data name="Cli_DialogueAudioCatalogCommand_Create_source_Help" xml:space="preserve"><value>Archive or game data directory</value></data>
   <data name="Cli_DialogueAudioCatalogCommand_Create_plugins_Help" xml:space="preserve"><value>Original ESM/ESP files to join (repeat for multiple files)</value></data>
-  <data name="Cli_DialogueAudioCommand_Create_command_Help" xml:space="preserve"><value>Resolve Fallout 3/New Vegas voice audio by original plugin/INFO/response identity</value></data>
+  <data name="Cli_DialogueAudioCommand_Create_command_Help" xml:space="preserve"><value>Resolve voice audio by original plugin/INFO/response identity, or by media number for Starfield</value></data>
   <data name="Cli_DialogueAudioCommand_Create_source_Help" xml:space="preserve"><value>Folder, game data folder, or archive</value></data>
   <data name="Cli_DialogueAudioCommand_Create_plugin_Help" xml:space="preserve"><value>Original plugin filename, including extension</value></data>
-  <data name="Cli_DialogueAudioCommand_Create_info_Help" xml:space="preserve"><value>Original INFO FormID in hexadecimal</value></data>
-  <data name="Cli_DialogueAudioCommand_Create_response_Help" xml:space="preserve"><value>Original TRDT response number</value></data>
+  <data name="Cli_DialogueAudioCommand_Create_info_Help" xml:space="preserve"><value>Original INFO FormID in hexadecimal (with --response)</value></data>
+  <data name="Cli_DialogueAudioCommand_Create_media_Help" xml:space="preserve"><value>Starfield: the response's WEM File ID in hexadecimal, instead of --info and --response</value></data>
+  <data name="Cli_DialogueAudioCommand_Create_response_Help" xml:space="preserve"><value>Original TRDT response number (with --info)</value></data>
   <data name="Cli_DialogueAudioCommand_Create_voice_Help" xml:space="preserve"><value>Exact voice-type EditorID; omitted leaves all voices visible</value></data>
   <data name="Cli_DialogueAudioCommand_Create_provenance_Help" xml:space="preserve"><value>Exact source-layer identity from the catalog</value></data>
   <data name="Cli_DialogueAudioCommand_Create_json_Help" xml:space="preserve"><value>Write invariant JSON</value></data>
