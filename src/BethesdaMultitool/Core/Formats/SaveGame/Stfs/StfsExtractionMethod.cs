@@ -8,6 +8,9 @@ internal enum StfsExtractionMethod
     /// <summary>Standard STFS file table extraction.</summary>
     Standard,
 
+    /// <summary>Put together by the container's checksums, because blocks were out of place or missing.</summary>
+    Checksums,
+
     /// <summary>Found via scanning blocks for file table entry.</summary>
     RecoveryScan,
 

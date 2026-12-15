@@ -35,7 +35,7 @@ internal static class StfsContainer
     private const int VdTotalAllocated = 28; // 4 bytes BE
 
     // File table entry (0x40 bytes)
-    private const int FileEntrySize = 0x40;
+    internal const int FileEntrySize = 0x40;
     private const int FileEntryNameLength = 0x28;
     private const int FileEntryFlags = 0x28;
     private const int FileEntryValidBlocks = 0x29; // 3 bytes LE
@@ -47,7 +47,8 @@ internal static class StfsContainer
     private static readonly byte[] SavegameDatName = "Savegame.dat"u8.ToArray();
 
     /// <summary>
-    ///     Try to extract the FO3SAVEGAME payload from an STFS container.
+    ///     Try to extract the FO3SAVEGAME payload from an STFS container. The container's checksums decide
+    ///     (<see cref="StfsChecksumReader" />); only when they say nothing is it read by position.
     ///     Returns an extraction result with diagnostics even on failure.
     /// </summary>
     public static StfsExtractionResult TryExtract(ReadOnlySpan<byte> data)
@@ -70,6 +71,10 @@ internal static class StfsContainer
 
         // Parse header info
         var header = ParseHeader(data, diagnostics);
+        if (StfsChecksumReader.TryRead(data, header, diagnostics) is { } proven)
+        {
+            return proven;
+        }
 
         // Try primary extraction path: file table at expected block
         var fileEntry = TryReadFileTable(data, header, diagnostics);
@@ -113,8 +118,8 @@ internal static class StfsContainer
                 StfsExtractionMethod.BruteForce);
         }
 
-        return StfsExtractionResult.Fail("All extraction methods failed — data blocks appear corrupted", diagnostics,
-            header);
+        return StfsExtractionResult.Fail("This save is damaged: the tables that say which block belongs where are " +
+                                         "missing from the file, and no saved game was found in it.", diagnostics, header);
     }
 
     /// <summary>
@@ -252,7 +257,7 @@ internal static class StfsContainer
     ///     Try to parse an STFS file table entry at the given offset.
     ///     Returns null if the entry appears invalid (empty filename, etc.).
     /// </summary>
-    private static StfsFileEntry? TryParseFileEntry(ReadOnlySpan<byte> data, int offset)
+    internal static StfsFileEntry? TryParseFileEntry(ReadOnlySpan<byte> data, int offset)
     {
         // Read filename (null-terminated, padded with zeros)
         var nameBytes = data.Slice(offset, FileEntryNameLength);

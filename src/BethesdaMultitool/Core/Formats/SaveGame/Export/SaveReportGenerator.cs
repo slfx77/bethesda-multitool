@@ -104,6 +104,15 @@ public static class SaveReportGenerator
         sb.AppendLine($"  Screenshot:     {h.ScreenshotWidth}x{h.ScreenshotHeight} ({h.ScreenshotDataSize:N0} bytes)");
         sb.AppendLine();
 
+        if (save.Damage is { } damage)
+        {
+            sb.AppendLine("Damaged save:");
+            sb.AppendLine($"  {damage.Describe()}");
+            sb.AppendLine("  Each section is listed up to its first missing byte.");
+            sb.AppendLine($"  Changed forms read: {save.ChangedForms.Count} of {save.LocationTable.ChangedFormsCount}");
+            sb.AppendLine();
+        }
+
         // Plugins
         sb.AppendLine($"Plugins ({h.Plugins.Count}):");
         for (var i = 0; i < h.Plugins.Count; i++)

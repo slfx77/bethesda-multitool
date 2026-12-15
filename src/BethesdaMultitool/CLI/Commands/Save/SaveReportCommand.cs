@@ -287,7 +287,8 @@ internal static class SaveReportCommand
 
         if (screenshot != null)
         {
-            AnsiConsole.MarkupLine($"  {ScreenshotName} ({screenshot.Width} x {screenshot.Height})");
+            var rows = screenshot.IntactRows == screenshot.Height ? "" : $", {screenshot.IntactRows} rows intact";
+            AnsiConsole.MarkupLine($"  {ScreenshotName} ({screenshot.Width} x {screenshot.Height}{rows})");
         }
 
         return 0;

@@ -117,6 +117,11 @@ public static class SaveCommand
                 AnsiConsole.MarkupLine($"[grey]STFS payload at offset 0x{save.StfsPayloadOffset:X}[/]");
             }
 
+            if (save.Damage is { } damage)
+            {
+                AnsiConsole.MarkupLine($"[yellow]Damaged save:[/] {Markup.Escape(damage.Describe())}");
+            }
+
             AnsiConsole.WriteLine();
 
             // Header table

@@ -37,37 +37,43 @@ public static class SaveFileParser
             if (stfsResult.Success)
             {
                 payload = stfsResult.Payload;
-                stfsPayloadOffset = stfsResult.FileEntry?.StartBlock > 0
+                stfsPayloadOffset = stfsResult.PayloadOffset ?? (stfsResult.FileEntry?.StartBlock > 0
                     ? StfsContainer.DataBlockToRawOffset(stfsResult.FileEntry.StartBlock)
-                    : -1;
+                    : -1);
                 exactPayloadSize = stfsResult.FileEntry?.FileSize;
             }
             else
             {
-                throw new InvalidDataException(
-                    $"Not a valid save file. {stfsResult.DiagnosticSummary}");
+                throw new InvalidDataException(stfsResult is { Header: not null, Failure: { } failure }
+                    ? failure
+                    : $"Not a valid save file. {stfsResult.DiagnosticSummary}");
             }
         }
 
-        var header = ParseHeader(payload, out var headerEnd, exactPayloadSize);
-        var locationTable = ParseFileLocationTable(payload, ref headerEnd);
+        var damage = stfsResult is { Gaps.Count: > 0 } ? new SaveDamage(payload.Length, stfsResult.Gaps) : null;
+        var header = ParseHeader(payload, out var headerEnd, exactPayloadSize, damage != null);
+        var locationTable = headerEnd < 0
+            ? new FileLocationTable()
+            : ParseFileLocationTable(payload, ref headerEnd);
 
         // FLT offsets are absolute from save payload start
         var bodyBase = 0;
 
-        var globalData1 = ParseGlobalDataEntries(payload, bodyBase, locationTable.GlobalDataTable1Offset,
-            locationTable.GlobalDataTable1Count);
-        var changedForms = ParseChangedForms(payload, bodyBase, locationTable.ChangedFormsOffset,
-            locationTable.ChangedFormsCount);
-        var globalData2 = ParseGlobalDataEntries(payload, bodyBase, locationTable.GlobalDataTable2Offset,
-            locationTable.GlobalDataTable2Count);
+        // Each section is read up to the first gap after its start.
+        var globalData1 = ParseGlobalDataEntries(Intact(payload, damage, locationTable.GlobalDataTable1Offset), bodyBase,
+            locationTable.GlobalDataTable1Offset, locationTable.GlobalDataTable1Count);
+        var changedForms = ParseChangedForms(Intact(payload, damage, locationTable.ChangedFormsOffset), bodyBase,
+            locationTable.ChangedFormsOffset, locationTable.ChangedFormsCount);
+        var globalData2 = ParseGlobalDataEntries(Intact(payload, damage, locationTable.GlobalDataTable2Offset), bodyBase,
+            locationTable.GlobalDataTable2Offset, locationTable.GlobalDataTable2Count);
 
         // Parse FormID array
+        var lists = Intact(payload, damage, locationTable.RefIdArrayCountOffset);
         var formIdArrayOffset = bodyBase + (int)locationTable.RefIdArrayCountOffset;
-        var formIdArray = ParseFormIdArray(payload, formIdArrayOffset, out var afterFormIds);
+        var formIdArray = ParseFormIdArray(lists, formIdArrayOffset, out var afterFormIds);
 
         // Parse visited worldspaces
-        var visitedWorldspaces = ParseFormIdArray(payload, afterFormIds, out _);
+        var visitedWorldspaces = ParseFormIdArray(lists, afterFormIds, out _);
 
         // Decode global data types
         PlayerLocation? playerLocation = null;
@@ -92,7 +98,7 @@ public static class SaveFileParser
         return new SaveFile
         {
             Header = header,
-            Screenshot = SaveScreenshot.Read(payload, header),
+            Screenshot = SaveScreenshot.Read(payload, header, damage),
             Statistics = statistics,
             LocationTable = locationTable,
             GlobalData1 = globalData1,
@@ -103,8 +109,17 @@ public static class SaveFileParser
             PlayerLocation = playerLocation,
             GlobalVariables = globalVariables,
             StfsPayloadOffset = stfsPayloadOffset,
+            Damage = damage,
             StfsExtractionMethod = stfsResult?.Method.ToString()
         };
+    }
+
+    /// <summary>The payload up to the first gap after a section's start; the whole payload of an undamaged save.</summary>
+    private static ReadOnlySpan<byte> Intact(ReadOnlySpan<byte> payload, SaveDamage? damage, uint sectionOffset)
+    {
+        return damage == null || sectionOffset >= (uint)payload.Length
+            ? payload
+            : payload[..damage.IntactEnd((int)sectionOffset)];
     }
 
     /// <summary>
@@ -123,7 +138,7 @@ public static class SaveFileParser
         var stfs = StfsContainer.TryExtract(data);
         if (stfs.Success && stfs.FileEntry != null)
         {
-            return StfsContainer.DataBlockToRawOffset(stfs.FileEntry.StartBlock);
+            return stfs.PayloadOffset ?? StfsContainer.DataBlockToRawOffset(stfs.FileEntry.StartBlock);
         }
 
         // Fallback: search for FO3SAVEGAME magic at block boundaries
@@ -172,9 +187,11 @@ public static class SaveFileParser
     ///     The File Location Table immediately follows the plugin list (no stats section in between).
     /// </summary>
     /// <param name="data">The save payload starting from FO3SAVEGAME magic.</param>
-    /// <param name="position">Set to the position after the FLT on return.</param>
+    /// <param name="position">Set to the position of the FLT on return, or to -1 when a damaged save lacks it.</param>
     /// <param name="payloadSize">Exact payload size from STFS file entry (bounds formVersion search).</param>
-    private static SaveFileHeader ParseHeader(ReadOnlySpan<byte> data, out int position, int? payloadSize = null)
+    /// <param name="damaged">The save has gaps, so it may lack the plugin list and the FLT.</param>
+    private static SaveFileHeader ParseHeader(ReadOnlySpan<byte> data, out int position, int? payloadSize = null,
+        bool damaged = false)
     {
         // Magic: "FO3SAVEGAME" (11 bytes, no null terminator in these prototype builds)
         position = Magic.Length;
@@ -326,7 +343,7 @@ public static class SaveFileParser
             }
         }
 
-        if (!found)
+        if (!found && !damaged)
         {
             throw new InvalidDataException(
                 "Unable to locate formVersion in save header. " +
@@ -337,7 +354,7 @@ public static class SaveFileParser
         // Plugin count (uint8) followed by pipe-separated length-prefixed plugin names
         var plugins = new List<string>();
         var pluginsEnd = position + (int)pluginInfoSize;
-        if (position < data.Length)
+        if (found && position < data.Length)
         {
             var pluginCount = data[position];
             position++;
@@ -355,7 +372,7 @@ public static class SaveFileParser
         }
 
         // FLT immediately follows plugins (no stats section in prototype builds)
-        position = pluginsEnd;
+        position = found ? pluginsEnd : -1;
 
         return new SaveFileHeader
         {

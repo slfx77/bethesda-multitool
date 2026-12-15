@@ -1,3 +1,5 @@
+using BethesdaMultitool.Core.Formats.SaveGame.Models;
+
 namespace BethesdaMultitool.Core.Formats.SaveGame.Stfs;
 
 /// <summary>
@@ -22,6 +24,15 @@ internal sealed class StfsExtractionResult
     public IReadOnlyList<string> Diagnostics { get; }
     public StfsExtractionMethod Method { get; }
 
+    /// <summary>The stretches of the payload that the file does not hold; they are zero in the payload.</summary>
+    public IReadOnlyList<SaveGap> Gaps { get; init; } = [];
+
+    /// <summary>Where the payload's first block lies in the file, when the checksums located it.</summary>
+    public int? PayloadOffset { get; init; }
+
+    /// <summary>Why there is no payload.</summary>
+    public string? Failure { get; private init; }
+
     /// <summary>Whether extraction succeeded (payload is available).</summary>
     public bool Success => Payload != null;
 
@@ -32,6 +43,9 @@ internal sealed class StfsExtractionResult
         StfsHeaderInfo? header = null)
     {
         diagnostics.Add(reason);
-        return new StfsExtractionResult(null, header, null, diagnostics, StfsExtractionMethod.Failed);
+        return new StfsExtractionResult(null, header, null, diagnostics, StfsExtractionMethod.Failed)
+        {
+            Failure = reason
+        };
     }
 }
