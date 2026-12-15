@@ -263,7 +263,8 @@ internal static class ReferenceSubmeshDecoder12
             // FO4-MATERIALS R6: constant 1 (smoothness, specular scale, backlight, rolloff) of the read light pass.
             Fallout4Lighting: fallout4 is null
                 ? null
-                : new Vector4(fallout4.Smoothness, fallout4.SpecularScale, fallout4.Backlight, fallout4.Rolloff));
+                : new Vector4(fallout4.Smoothness, fallout4.SpecularScale, fallout4.Backlight, fallout4.Rolloff),
+            Fallout4SkinTint: fallout4 is null ? null : submesh.Fallout4SkinTint);
 
         return submesh.StarfieldLayers switch
         {

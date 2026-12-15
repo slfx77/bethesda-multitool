@@ -69,6 +69,18 @@ public sealed class Fallout4LightingWarpTests
         new("S4 back light only", new(0.9f, 0.8f, 0.1f), 128, 128, 255, 255, 0.5f, 1.0f, 2.5f, 0.0f, new(0.6f, 0.0f, -0.8f), new(0.0f, 0.0f, 1.0f), new(1.61521038f, 1.276215609f, 0.019940869f), new(1.61521038f, 1.276215609f, 0.019940869f), new(1.994086889f, 1.994086889f, 1.994086889f), new(1.61521038f, 1.276215609f, 0.019940869f)),
     ];
 
+    private static readonly SkinTintRow[] SkinTintRows =
+    [
+        new(new(148, 101, 76), new(247, 238, 237), 255, new(0.752356875f, 0.603509534f, 0.519686968f)),
+        new(new(148, 101, 76), new(128, 128, 128), 255, new(0.581120293f, 0.397034853f, 0.299076339f)),
+        new(new(148, 101, 76), new(90, 60, 50), 255, new(0.507213298f, 0.261802735f, 0.158016986f)),
+        new(new(210, 170, 150), new(127, 128, 40), 255, new(0.822957997f, 0.667264055f, 0.417191113f)),
+        new(new(20, 8, 3), new(247, 60, 128), 255, new(0.305573894f, 0.00697561356f, 0.0121653587f)),
+        new(new(148, 101, 76), new(247, 238, 237), 0, new(0.580392157f, 0.396078431f, 0.298039216f)),
+        new(new(148, 101, 76), new(247, 238, 237), 128, new(0.673830006f, 0.513526117f, 0.427297414f)),
+        new(new(255, 0, 128), new(255, 0, 0), 255, new(1f, 0f, 0.23903385f))
+    ];
+
     private static readonly EnvironmentRow[] EnvironmentRows =
     [
         new(0.0f, 1.0f, 1.0f, 0.0f, 0.0f, 6.0f, 1.0f),
@@ -170,6 +182,43 @@ public sealed class Fallout4LightingWarpTests
         Assert.NotEqual(EnvironmentRows[1].NearMissHeadWeight, values[1 * 4]);
     }
 
+    /// <summary>
+    ///     R19: the body color of Shaders011.fxp group 8 PS 0x1040002. The expected values come from a float64 model
+    ///     written from the disassembly, with sRGB decoding and encoding around it. Near miss: multiplying the texture by
+    ///     the color, which darkens the first row where the game lightens it.
+    /// </summary>
+    [Fact]
+    public void SkinTintFollowsTheBodyColorProgram()
+    {
+        GpuTestGuard.SkipUnlessEnabled();
+        var source = new StringBuilder();
+        source.AppendLine("#include \"fo4_lighting.hlsli\"");
+        source.AppendLine("RWStructuredBuffer<float4> Output : register(u0);");
+        source.AppendLine("[numthreads(1, 1, 1)]");
+        source.AppendLine("void main(uint3 id : SV_DispatchThreadID)");
+        source.AppendLine("{");
+        for (var i = 0; i < SkinTintRows.Length; i++)
+        {
+            var row = SkinTintRows[i];
+            source.AppendLine(string.Create(CultureInfo.InvariantCulture,
+                $"    Output[{i}] = float4(Fo4SkinTint({V3(row.Texel / 255f)}, float4({V3(row.Color / 255f)}, " +
+                $"{F(row.Weight / 255f)})), 0.0);"));
+        }
+
+        source.AppendLine("}");
+        using var probe = new Fallout4LightingWarpProbe(source.ToString(), SkinTintRows.Length);
+        var values = probe.Capture();
+
+        for (var i = 0; i < SkinTintRows.Length; i++)
+        {
+            var actual = new Vector3(values[i * 4], values[i * 4 + 1], values[i * 4 + 2]);
+            Assert.True(MaxDifference(SkinTintRows[i].Expected, actual) <= 1e-3f,
+                $"Skin row {i}: expected {SkinTintRows[i].Expected}, WARP {actual}.");
+        }
+
+        Assert.True(values[0] > SkinTintRows[0].Texel.X / 255f);
+    }
+
     private static Vector3[] RunLightRows(IReadOnlyList<SyntheticRow> rows)
     {
         var source = new StringBuilder();
@@ -230,6 +279,8 @@ public sealed class Fallout4LightingWarpTests
     private sealed record SyntheticRow(string Label, Vector3 Albedo, int NormalR, int NormalG, int SmoothSpecR,
         int SmoothSpecG, float Smoothness, float SpecScale, float Backlight, float Rolloff, Vector3 L, Vector3 V,
         Vector3 Expected, Vector3 NearMissRolloff, Vector3 NearMissBacklight, Vector3 NearMissBackscatter);
+
+    private sealed record SkinTintRow(Vector3 Texel, Vector3 Color, float Weight, Vector3 Expected);
 
     private sealed record EnvironmentRow(float S, float Mask, float EnvScale, float ViewDepth, float Weight, float Lod,
         float NearMissHeadWeight);

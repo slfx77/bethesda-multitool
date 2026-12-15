@@ -106,6 +106,22 @@ design D7).
 non-gradient Fallout 4 map is 0x0000000F7F24F610 (string 3 read and discarded). Retail: ConcreteRoadHW01.BGSM, 183
 shapes (design D8). BMT keeps its gradient gate (file byte 62) for the palette lookup (Inferred).
 
+**R19, body color (read December 15, 2026, 1.10.155; Read).** The game ships one body texture per sex and race and colors
+it for each actor. A surface takes the SkinTint material (feature 5) when its .bgsm sets SkinTint and none of the kinds
+tested before it (0x1427be720: eye bit 17, environment mapping bit 7, glow map bit 38, Facegen bit 10, then SkinTint
+bit 21, hair, multi-layer); without a .bgsm the block's stored shader type decides (LoadBinary 0x1427cc380). The bytes sit
+28 (Facegen) and 27 (SkinTint) before the end of a version-2 file. BSFaceGenUtils::DoUpdateBodyTint 0x1406936e0 writes
+the actor's color to material +0xc0 of every feature-5 shape of the actor. TESNPC::CalculateBodyTintColor 0x1405b58d0
+gives, for an actor with a baked face, the four QNAM floats of its NPC_ record, which TESNPC::Load 0x1405b0158 multiplied
+by 255 and truncated to bytes (none stored: 0, so the weight is 0 and the texture stays as it is); for any other actor the
+tint entry of the template slot type 0xC. The G-buffer program DFPrePass PS 0x1040002 works per channel in gamma 2.2 with
+the texture s and the stored color t: t < 0.5 gives 2 s t + s^2 (1 - 2 t), else sqrt(s) (2 t - 1) + 2 s (1 - t); the
+result goes back to linear and is mixed with the texture by the color's alpha. BMT: `BgsmMaterial.StoredSkinTint`,
+`Fallout4ResolvedLightingMaterial.IsSkinTinted`, `NpcAppearance.Fallout4BodyTint`, `Fallout4ActorSkinTint` and, in the
+shader, `Fo4SkinTint` under bits 22 and 23 with the color in the EffectFalloff lane. Not covered: the tint-entry route (BMT
+draws only actors with a baked face), Fallout 76 (its program was not read), and the CPU sprite and GLB routes, which keep
+the plain texture.
+
 ## BMT
 
 - `Fallout4MaterialName.Prepare` (R1); `Fallout4MaterialPrecedence.Resolve` / `ResolveAlpha` / `AlphaTestThreshold`
@@ -202,9 +218,10 @@ shapes (design D8). BMT keeps its gradient gate (file byte 62) for the palette l
   (the smooth/spec map, constant 1 and the float t), ReferenceDecodedMeshDiskCache12Tests (v105 round trip),
   NifK6MaterialTests (GreaterEqual t with and without a material file, Double_Sided replaced, a removed property, a
   kept blending property tested at t of reference 4, one kept on its stored blend bit with an undefined factor),
-  Fallout4LightingShaderSourceContractTests.
+  Fallout4LightingShaderSourceContractTests, Fallout4ActorSkinTintTests (R19).
 - RUN_GPU_TESTS: Fallout4LightingWarpTests runs fo4_lighting.hlsli on WARP against the verifier's model (32 retail rows,
-  4 synthetic rows for the back light, the rolloff wrap and the backscatter, 6 environment rows).
+  4 synthetic rows for the back light, the rolloff wrap and the backscatter, 6 environment rows) and R19's body color
+  against a float64 model of its program (8 rows).
 - RUN_BUCKET_B: Fallout4MaterialPrecedenceRetailTests (meshes A and B, treeblasted01, hwsinglestr01, rwbridgerive01) and
   Fallout4MaterialPrecedenceCensusRetailTests (95,826 lighting shapes; every count above).
 

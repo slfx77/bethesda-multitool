@@ -156,6 +156,12 @@ internal sealed record Fallout4ResolvedLightingMaterial
 
     public bool SpecularEnabled => (Flags1 & Fallout4MaterialPrecedence.SpecularFlag1) != 0;
 
+    /// <summary>
+    ///     True when the game gives this surface its SkinTint material, whose color every actor sets for its own body
+    ///     (R19). A shape without a material file takes the kind its block stores.
+    /// </summary>
+    public bool IsSkinTinted { get; init; }
+
     /// <summary>True only for the empty slot-zero binding; an authored but missing image is not this default.</summary>
     public bool UsesDefaultDiffuse => string.IsNullOrEmpty(Slot(0)) && EngineDefaults.Count > 0 &&
                                       EngineDefaults[0] == Fallout4EngineTextureDefault.Diffuse;
@@ -215,10 +221,17 @@ internal static class Fallout4MaterialPrecedence
 {
     public const uint SpecularFlag1 = 1u << 0;
     public const uint EnvironmentMappingFlag1 = 1u << 7;
+    public const uint FacegenFlag1 = 1u << 10;
+    public const uint EyeEnvironmentFlag1 = 1u << 17;
+    public const uint SkinTintFlag1 = 1u << 21;
     public const uint DecalFlag1 = 1u << 26;
     public const uint DynamicDecalFlag1 = 1u << 27;
     public const uint LodLandscapeFlag2 = 1u << 1;
     public const uint DoubleSidedFlag2 = 1u << 4;
+    public const uint GlowmapFlag2 = 1u << 6;
+
+    /// <summary>The BSLightingShaderProperty shader type of the SkinTint material.</summary>
+    public const uint SkinTintShaderType = 5;
 
     /// <summary>The default environment cube, as a textures-relative path (C14 correction K3).</summary>
     public const string EyeCubeMapPath = @"shared\cubemaps\eyecubemap.dds";
@@ -279,7 +292,10 @@ internal static class Fallout4MaterialPrecedence
             flags1 = Set(flags1, EnvironmentMappingFlag1, file.StoredEnvironmentEnabled);
             flags1 = Set(flags1, DecalFlag1, file.Decal);
             flags1 = Set(flags1, DynamicDecalFlag1, file.Decal);
+            flags1 = Set(flags1, FacegenFlag1, file.StoredFacegen);
+            flags1 = Set(flags1, SkinTintFlag1, file.StoredSkinTint);
             flags2 = Set(flags2, DoubleSidedFlag2, file.TwoSided);
+            flags2 = Set(flags2, GlowmapFlag2, file.StoredGlowmap == true);
         }
 
         var specularOn = (flags1 & SpecularFlag1) != 0;
@@ -333,6 +349,10 @@ internal static class Fallout4MaterialPrecedence
             Opacity = Finite(file?.StoredAlpha ?? block.Alpha),
             Flags1 = flags1,
             Flags2 = flags2,
+            IsSkinTinted = file is null
+                ? block.ShaderType == SkinTintShaderType
+                : (flags1 & (EyeEnvironmentFlag1 | EnvironmentMappingFlag1 | FacegenFlag1 | SkinTintFlag1)) == SkinTintFlag1 &&
+                  (flags2 & GlowmapFlag2) == 0,
             Smoothness = smoothness,
             SpecularScale = scale,
             Backlight = backlight,

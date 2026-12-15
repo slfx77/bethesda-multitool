@@ -100,6 +100,13 @@ internal sealed class NpcAppearance
     public uint? DefaultOutfitFormId { get; init; }
     public float? Weight { get; init; }
     public Vector3? BodyTint { get; init; }
+
+    /// <summary>
+    ///     Fallout 4's stored body tint: the color (rgb) and weight (alpha) the game gives every SkinTint surface of an
+    ///     actor with a baked face. Null when the record stores none, which leaves those surfaces untinted.
+    /// </summary>
+    public Vector4? Fallout4BodyTint { get; init; }
+
     public IReadOnlyList<EquippedItem> SkinParts { get; init; } = [];
 
     // Hair color tint (packed 0x00BBGGRR from HCLR subrecord)
@@ -193,6 +200,7 @@ internal sealed class NpcAppearance
             DefaultOutfitFormId = DefaultOutfitFormId,
             Weight = Weight,
             BodyTint = BodyTint,
+            Fallout4BodyTint = Fallout4BodyTint,
             SkinParts = SkinParts,
             HairColor = HairColor,
             Fallout4HairColor = Fallout4HairColor,

@@ -47,7 +47,7 @@ internal static class NifK6MaterialFiles
     public static byte[] Bgsm(NifK6MaterialHeader header, string[]? textures = null, bool specular = true,
         (float R, float G, float B) specularColor = default, float specularMult = 3f, float smoothness = 0.75f,
         bool emit = false, (float R, float G, float B) emitColor = default, float emitMult = 0f, bool glowmap = false,
-        bool modelSpace = false)
+        bool modelSpace = false, bool facegen = false, bool skinTint = false)
     {
         textures ??= [Diffuse, Normal, SmoothSpec, "", "", "", "", "", ""];
         var bytes = new List<byte>();
@@ -75,7 +75,7 @@ internal static class NifK6MaterialFiles
         bytes.Add(glowmap ? (byte)1 : (byte)0);
         bytes.AddRange(new byte[3]);
         Floats(bytes, 1f, 1f, 1f);
-        bytes.AddRange(new byte[4]);
+        bytes.AddRange([0, facegen ? (byte)1 : (byte)0, skinTint ? (byte)1 : (byte)0, 0]);
         Floats(bytes, 0f, 0f, 0f, 0f, 0f);
         Floats(bytes, 1f);
         bytes.Add(0);

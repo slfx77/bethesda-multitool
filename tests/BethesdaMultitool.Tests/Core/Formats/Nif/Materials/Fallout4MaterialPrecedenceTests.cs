@@ -378,6 +378,42 @@ public sealed class Fallout4MaterialPrecedenceTests
         Assert.Equal(1f, resolved.Opacity);
     }
 
+    /// <summary>
+    ///     R19: the material file's bytes choose the SkinTint material, and the eye, environment, glow and face kinds come
+    ///     before it. Near miss: the block's own skin-tint bit and shader type, which the file replaces.
+    /// </summary>
+    [Theory]
+    [InlineData(true, false, false, false, true)]
+    [InlineData(false, false, false, false, false)]
+    [InlineData(true, true, false, false, false)]
+    [InlineData(true, false, true, false, false)]
+    [InlineData(true, false, false, true, false)]
+    public void SkinTint_IsTheFilesLastChoice(bool skinTint, bool facegen, bool glowmap, bool environment, bool expected)
+    {
+        var file = Parse(NifK6MaterialFiles.Bgsm(new NifK6MaterialHeader { EnvironmentMapping = environment },
+            glowmap: glowmap, facegen: facegen, skinTint: skinTint));
+        var block = Block() with
+        {
+            ShaderType = Fallout4MaterialPrecedence.SkinTintShaderType,
+            Flags1 = Fallout4MaterialPrecedence.SkinTintFlag1
+        };
+
+        Assert.Equal(skinTint, file.StoredSkinTint);
+        Assert.Equal(facegen, file.StoredFacegen);
+        Assert.Equal(glowmap, file.StoredGlowmap);
+        Assert.Equal(expected, Fallout4MaterialPrecedence.Resolve(block, file).IsSkinTinted);
+    }
+
+    /// <summary>R19: without a material file the block's shader type is the material kind, whatever its flag bits say.</summary>
+    [Fact]
+    public void SkinTint_WithoutAFileFollowsTheShaderType()
+    {
+        Assert.True(Fallout4MaterialPrecedence.Resolve(
+            Block() with { ShaderType = Fallout4MaterialPrecedence.SkinTintShaderType }, null).IsSkinTinted);
+        Assert.False(Fallout4MaterialPrecedence.Resolve(
+            Block() with { ShaderType = 4, Flags1 = Fallout4MaterialPrecedence.SkinTintFlag1 }, null).IsSkinTinted);
+    }
+
     private static Fallout4LightingBlockFacts Block() => new()
     {
         MaterialName = @"materials\block\wall.bgsm",

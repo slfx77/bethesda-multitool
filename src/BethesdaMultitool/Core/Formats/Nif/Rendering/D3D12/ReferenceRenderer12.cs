@@ -6097,6 +6097,11 @@ internal sealed partial class ReferenceRenderer12 : Abstractions.IReferenceRende
                 submesh.BgsmGlowMap is { } glowMap ? glowMap.BindlessIndex + 1f : 0f);
         }
 
+        if (submesh.Fallout4SkinTint is { } skinTint)
+        {
+            return skinTint;
+        }
+
         if (submesh.HasEffectFalloff)
         {
             return submesh.EffectFalloffParams;

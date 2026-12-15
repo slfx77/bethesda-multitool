@@ -174,8 +174,23 @@ public sealed class BgsmMaterial
     public bool ModelSpaceNormals { get; private set; }
 
     /// <summary>
-    ///     The glowmap byte of a Fallout 76 version-22 lighting file, located by the file's own layout (cut-2 package K7;
-    ///     <see cref="ReadFallout76Tail" />): null for any other file or a tail that does not tile. The renderer-facing
+    ///     The Facegen byte of a Fallout 4 (version 2) lighting file, 28 bytes before its end: the tail after Glowmap is
+    ///     the environment window and eye bytes, Hair, Hair Tint Color, Tree, Facegen, SkinTint, Tessellate, five
+    ///     tessellation floats, the palette scale and SkewSpecularAlpha. False for every other file.
+    /// </summary>
+    public bool StoredFacegen { get; private set; }
+
+    /// <summary>
+    ///     The SkinTint byte of a Fallout 4 (version 2) lighting file, 27 bytes before its end (see
+    ///     <see cref="StoredFacegen" />): the game colors this surface with the actor's body tint. False for every other
+    ///     file.
+    /// </summary>
+    public bool StoredSkinTint { get; private set; }
+
+    /// <summary>
+    ///     The glowmap byte of a lighting file: for Fallout 4 (version 2) 45 bytes before the end, for a Fallout 76
+    ///     version-22 file located by the file's own layout (cut-2 package K7; <see cref="ReadFallout76Tail" />). Null for
+    ///     any other file, a file too short to hold it, or a tail that does not tile. The renderer-facing
     ///     gate of <see cref="EmissiveEnabled" /> reads the byte 24 bytes before the end instead, which a terrain file
     ///     (whose three terrain floats follow) does not keep there.
     /// </summary>
@@ -453,6 +468,13 @@ public sealed class BgsmMaterial
             // Keep it bounds-checked so a truncated tail can never enable emissive rendering.
             var glowFlagOffset = data.Length - (isFallout4 ? 45 : 24);
             var glowFlag = glowFlagOffset >= 0 && data[glowFlagOffset] != 0;
+            if (isFallout4 && glowFlagOffset >= endPos)
+            {
+                material.StoredGlowmap = glowFlag;
+                material.StoredFacegen = data[^28] != 0;
+                material.StoredSkinTint = data[^27] != 0;
+            }
+
             material.ReadLightingParams(data, endPos, version, envScale, glowFlag);
 
             // Grayscale-to-palette row: an EOF-relative float (fo76utils loadBGSMFile), meaningful

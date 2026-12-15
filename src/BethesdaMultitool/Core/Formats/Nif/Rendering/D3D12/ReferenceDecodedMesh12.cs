@@ -234,4 +234,6 @@ internal sealed record DecodedSubmesh12(
     // Ordinary desktop Fallout 3 / New Vegas BSShaderNoLighting has no scene-depth input.
     bool HasClassicFalloutNoLightingPixels = false,
     // Fallout 3 / New Vegas material emission that plays over time (NifMaterialGlowCollector). Null = static emission.
-    NifMaterialGlowAnimation? MaterialGlow = null);
+    NifMaterialGlowAnimation? MaterialGlow = null,
+    // Actor-composed Fallout 4 only: the body color and its weight for a SkinTint surface (texture-state bit 22).
+    Vector4? Fallout4SkinTint = null);

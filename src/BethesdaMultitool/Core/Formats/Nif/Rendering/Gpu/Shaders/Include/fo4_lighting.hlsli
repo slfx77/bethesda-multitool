@@ -8,6 +8,7 @@
 //        The diffuse buffer is stored divided by 3; the composite multiplies it by 3, so the pair cancels here.
 //   C28  group 10 DFComposite PS 0x28: color = albedo x 3 x diffuse buffer + the light specular + emission + env, with
 //        env = cube at lod 6 (1 - s) + z / 512 x 3 x mask x min(1, sqrt(sat(s - 0.3))) x envScale x 3 x diffuse buffer.
+//   R19  group 8 DFPrePass PS 0x1040002 (SkinTint): the actor's body color laid over the body texture.
 // Every literal is the disassembler's printed value. The two guarded divisions (max(NL, NV) and the G term's vh and
 // nv) only avoid a NaN where the GPU would divide by exactly zero; every finite input keeps the engine's value.
 
@@ -71,6 +72,38 @@ void Fo4DirectionalLight(float3 N, float3 L, float3 V, float3 lightColor, float3
         lightColor * albedo * (backlight * saturate(-NL)) +
         lightColor * albedo * wrap;
     spec += lightColor * specular;
+}
+
+float3 Fo4SrgbToLinear(float3 c)
+{
+    c = saturate(c);
+    float3 high = pow((c + 0.055) / 1.055, 2.4);
+    return float3(c.r <= 0.04045 ? c.r / 12.92 : high.r, c.g <= 0.04045 ? c.g / 12.92 : high.g,
+        c.b <= 0.04045 ? c.b / 12.92 : high.b);
+}
+
+float3 Fo4LinearToSrgb(float3 c)
+{
+    c = saturate(c);
+    float3 high = 1.055 * pow(c, 1.0 / 2.4) - 0.055;
+    return float3(c.r <= 0.0031308 ? c.r * 12.92 : high.r, c.g <= 0.0031308 ? c.g * 12.92 : high.g,
+        c.b <= 0.0031308 ? c.b * 12.92 : high.b);
+}
+
+// The SkinTint material's color (R19). The program works in gamma 2.2: s is the texture there and t the stored body
+// color (SetupMaterial raises it to 2.2 and the program undoes that), each channel takes the dark or the light half of the
+// overlay by t, and the weight mixes the result with the texture in linear light. texel is the sRGB-encoded
+// texture value this renderer works with, and so is the result.
+float3 Fo4SkinTint(float3 texel, float4 bodyTint)
+{
+    float3 base = Fo4SrgbToLinear(texel);
+    float3 s = pow(base, 0.454545);
+    float3 t = bodyTint.rgb;
+    float3 dark = 2.0 * s * t + s * s * (1.0 - 2.0 * t);
+    float3 light = sqrt(s) * (2.0 * t - 1.0) + 2.0 * s * (1.0 - t);
+    float3 toned = pow(max(float3(t.r < 0.5 ? dark.r : light.r, t.g < 0.5 ? dark.g : light.g,
+        t.b < 0.5 ? dark.b : light.b), 0.0), 2.2);
+    return Fo4LinearToSrgb(lerp(base, toned, bodyTint.a));
 }
 
 // The composite's environment weight (C28): 3 x mask x min(1, sqrt(sat(s - 0.3))) x envScale. The caller multiplies

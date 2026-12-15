@@ -1152,6 +1152,11 @@ internal sealed class BethesdaViewerStaticRenderer12
                 submesh.BgsmGlowMap is { } glowMap ? glowMap.BindlessIndex + 1f : 0f);
         }
 
+        if (submesh.Fallout4SkinTint is { } skinTint)
+        {
+            return skinTint;
+        }
+
         return submesh.HasEffectFalloff
             ? submesh.EffectFalloffParams
             : MaterialGlowConstants12.Lighting30Emission(submesh, elapsedSeconds, animationsEnabled: true);

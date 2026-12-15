@@ -233,7 +233,7 @@ internal static class NpcAssetUseFactory
             Add(textureOwner, "skin-subsurface", "TX03", NpcAppearancePathDeriver.AsTexturePath(textures.GlowTexture), "record-field", selection);
             Add(textureOwner, "skin-specular", "TX07", NpcAppearancePathDeriver.AsTexturePath(textures.Texture07), "record-field", selection);
         }
-        if (npc.Game == BethesdaGame.Skyrim && npc.BodyTint is not null)
+        if (npc.Game == BethesdaGame.Skyrim && npc.BodyTint is not null || npc.Fallout4BodyTint is not null)
             graph.Add(npcOwner, "body-tint", "QNAM", null, "record-data", [actor]);
         if (npc.Ammunition is { } ammunition)
         {

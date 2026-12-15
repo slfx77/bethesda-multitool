@@ -319,6 +319,12 @@ internal sealed class RenderableSubmesh
     public Fallout4ResolvedLightingMaterial? Fallout4Material { get; set; }
 
     /// <summary>
+    ///     The actor's body color (rgb) and its weight (alpha) on a Fallout 4 SkinTint surface, or null. Set only on an
+    ///     assembled actor (<see cref="NpcAssembly.Fallout4ActorSkinTint" />), never by the mesh itself.
+    /// </summary>
+    public Vector4? Fallout4SkinTint { get; set; }
+
+    /// <summary>
     ///     True when the vertex-color alpha channel is authored opacity. False keeps the raw channel
     ///     available as non-opacity shader data while render/export consumers substitute opaque alpha.
     ///     FO3/FNV <c>TallGrassShaderProperty</c> uses this channel as wind amplitude, not coverage.

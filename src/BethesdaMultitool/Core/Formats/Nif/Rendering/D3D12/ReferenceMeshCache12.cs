@@ -2756,6 +2756,7 @@ internal sealed class ReferenceMeshCache12 : IDisposable, ISubmissionParticipant
                     Specular = BuildSpecular(sub),
                     UsesOblivionOrdinarySpecularPolicy = sub.UsesOblivionOrdinarySpecularPolicy,
                     Fallout4Lighting = sub.Fallout4Lighting,
+                    Fallout4SkinTint = sub.Fallout4SkinTint,
                     HasBump = normalBinding.HasBump,
                     AlphaRenderMode = sub.AlphaRenderMode,
                     AlphaBlend = sub.AlphaBlend,

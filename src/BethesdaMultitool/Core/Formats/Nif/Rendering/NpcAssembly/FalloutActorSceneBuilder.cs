@@ -63,6 +63,10 @@ internal static class FalloutActorSceneBuilder
                 AddAsset(scene, part.MeshPath, part, byName, meshArchives, textures, null, appearance.Game, token);
             }
         }
+        foreach (var part in scene.MeshParts)
+        {
+            Fallout4ActorSkinTint.Apply(part.Submesh, appearance);
+        }
         scene.AssetUses = SceneAssetUses.WithMeshes(appearance.AssetUses, scene.MeshParts.Select(static part => part.Submesh));
         scene.AssetUses = SceneAssetUses.WithGeneratedInputs(scene.AssetUses, textures);
         return scene.MeshParts.Count == 0 ? null : BethesdaViewerSceneGlbAdapter.FromGlbScene(

@@ -43,6 +43,25 @@ public sealed class Fallout4LightingShaderSourceContractTests
     }
 
     /// <summary>
+    ///     R19: an actor's SkinTint surface (bits 22 and 23 together) takes its body color before the light pass. Near
+    ///     miss: bit 22 alone, which marks an original Skyrim Facegen head.
+    /// </summary>
+    [Fact]
+    public void UberShaderColorsASkinTintSurfaceBeforeTheLight()
+    {
+        var reference = SourceContract.ReadShaderSource("reference.frag.hlsl");
+        Assert.Contains("(MaterialTextureFlags(packedState) & 12582912u) == 12582912u", reference, StringComparison.Ordinal);
+        var uber = SourceContract.Extract(reference, "float4 main(PSInput input) : SV_Target",
+            "ReferenceCaptureOutput main(PSInput input)");
+
+        SourceContract.AssertOrder(uber,
+            "if (originalSkyrimSkin)",
+            "else if (IsFallout4SkinTint(input.vTextureState.z))",
+            "sample.rgb = Fo4SkinTint(sample.rgb, input.vEffectFalloff);",
+            "float3 fallout4Albedo = sample.rgb * vertexRgb;");
+    }
+
+    /// <summary>
     ///     The opt-in modern specialization never draws a Fallout 4 lighting surface (its policy fails closed on bit 23:
     ///     design review FM-13), so it carries no Fallout 4 light.
     /// </summary>

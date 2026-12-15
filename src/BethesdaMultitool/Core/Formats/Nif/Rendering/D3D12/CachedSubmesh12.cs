@@ -42,6 +42,13 @@ internal sealed class CachedSubmesh12
     /// </summary>
     internal const uint Fallout4LightingTextureFlag = 1u << 23;
 
+    /// <summary>
+    ///     Texture-state bit 22 beside bit 23: the EffectFalloff lane holds an actor's body color and its weight for a
+    ///     Fallout 4 SkinTint surface (reference.frag.hlsl, Fo4SkinTint). Without bit 23 the bit marks an original Skyrim
+    ///     Facegen head, which bit 20 admits.
+    /// </summary>
+    internal const uint Fallout4SkinTintTextureFlag = 1u << 22;
+
     private Vector4 _textureState;
     private bool _textureStateCached;
 
@@ -343,6 +350,9 @@ internal sealed class CachedSubmesh12
     /// </summary>
     public Vector4? Fallout4Lighting { get; init; }
 
+    /// <summary>An actor's body color (rgb) and its weight (alpha) on a Fallout 4 SkinTint surface, or null.</summary>
+    public Vector4? Fallout4SkinTint { get; init; }
+
     /// <summary>Reevaluated after texture promotion; pinned fallback pixels are not loaded normals.</summary>
     public Vector4 EffectiveSpecular => OblivionOrdinarySpecularPolicy.Resolve(
         Specular, UsesOblivionOrdinarySpecularPolicy, HasBump,
@@ -389,6 +399,9 @@ internal sealed class CachedSubmesh12
                  !HasEffectFalloff &&
                  !SoftParticle.Enabled),
                 "Regular BGSM emission requires its mutually-exclusive lit-material union lane.");
+            System.Diagnostics.Debug.Assert(
+                Fallout4SkinTint is null || (Fallout4Lighting is not null && !HasBgsmEmission && !HasEffectFalloff),
+                "A Fallout 4 skin tint needs the read light pass and the EffectFalloff lane to itself.");
 
             // .y > 0.5 routes the instanced VS to the leaf-billboard branch; 2 additionally marks
             // an ALPHA-TESTED leaf card (SPT leaves — the PS boosts test alpha by texture LOD to
@@ -463,7 +476,8 @@ internal sealed class CachedSubmesh12
                 (IsTreeAnimation ? (float)TreeAnimationTextureFlag : 0f) +
                 (IsBendableSplineWind ? (float)BendableSplineWindTextureFlag : 0f) +
                 (UsesModelSpaceNormals ? (float)(1u << 21) : 0f) +
-                (Fallout4Lighting is not null ? (float)Fallout4LightingTextureFlag : 0f),
+                (Fallout4Lighting is not null ? (float)Fallout4LightingTextureFlag : 0f) +
+                (Fallout4SkinTint is not null ? (float)Fallout4SkinTintTextureFlag : 0f),
                 textureStateW); // .w >= 0 = palette row; -2/-3 = Starfield constant/vertex Lerp; -5/-6 Multiply
             if (TexturesReady)
             {

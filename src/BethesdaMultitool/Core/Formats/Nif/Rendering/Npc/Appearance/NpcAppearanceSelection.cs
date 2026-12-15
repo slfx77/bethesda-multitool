@@ -209,6 +209,7 @@ internal static class NpcAppearanceSelection
         DefaultOutfitFormId = MapOptional(value.DefaultOutfitFormId, map),
         Weight = value.Weight,
         BodyTint = value.BodyTint,
+        Fallout4BodyTint = value.Fallout4BodyTint,
         IsFemale = value.IsFemale,
         AcbsFlags = value.AcbsFlags,
         UsesOppositeGenderAnimations = value.UsesOppositeGenderAnimations,
