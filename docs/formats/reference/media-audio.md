@@ -47,6 +47,19 @@ mono, 266,240 frames). 70 of the 159 MQ101 voice lines in the Xbox 360 Voices.bs
 FFmpeg 9.1, whose ffprobe gives the stored length (84,480 samples for the first, decoded 83,968). The game's own decoder
 was not read. The largest `.xwm` in the Xbox 360 Sounds.bsa is 3.1 MB.
 
+## Repacked Xbox 360 voices: Vorbis quality 2, the PC release's setting
+
+`repack` writes each Xbox 360 New Vegas voice line (XMA2) as Ogg Vorbis with FFmpeg's libvorbis at `-q:a 2`
+(`XmaOggConverter`), keeping the line's sample rate and channels. That is what the PC release ships (measured 2026-12-15
+over the installed `Fallout - Voices1.bsa`): all 52,896 `.ogg` lines carry the vendor string
+`Xiph.Org libVorbis I 20070622` and, per sample rate and channel count, one nominal bitrate and one setup header.
+Encoding noise at thirteen quality settings from 0 to 10, the nominal bitrate equals the PC file's at quality 2 only, for
+each of the nine rate and channel pairs in that archive and the DLC archives (24,000 Hz mono: 35,333 bit/s; 1.9 gives
+34,836 and 2.1 gives 35,789). The setup header alone does not settle it: at 24,000 Hz it is the same from quality 1 to 4.
+All 52,647 lines of the Xbox 360 Voices1.bsa pair by path with a PC line of the same sample rate and channels (51,300 at
+24,000 Hz mono). A repacked line is encoded from the decoded Xbox 360 sound, so equal settings do not mean equal
+samples.
+
 ## New Vegas PS3 voices and effects: IMA ADPCM
 
 Every sound in the Fallout: New Vegas PlayStation 3 archives is RIFF/WAVE in Microsoft IMA ADPCM, format tag `0x0011`

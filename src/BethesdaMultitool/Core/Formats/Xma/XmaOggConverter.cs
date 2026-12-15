@@ -48,7 +48,8 @@ internal static class XmaOggConverter
         }
         else
         {
-            // Use quality-based VBR (quality 2-3 matches typical dialogue quality)
+            // Quality 2, the PC release's own setting: every one of the 52,896 voice files in its Voices1.bsa carries
+            // quality 2's nominal bitrate for its sample rate and channels (docs/formats/reference/media-audio.md).
             audioArgs += " -q:a 2";
         }
 
