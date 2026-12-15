@@ -54,15 +54,18 @@ internal static class FalloutActorAppearanceRecordScanner
         {
             case "NPC_":
                 CheckUnique(fields, "ACBS", 20, issues, required: true);
-                foreach (var signature in new[] { "RNAM", "WNAM", "DOFT", "TPLT", "VTCK", "HCLF" })
+                foreach (var signature in new[] { "RNAM", "WNAM", "DOFT", "TPLT", "VTCK", "HCLF", "BCLF" })
                 {
                     CheckUnique(fields, signature, 4, issues);
                 }
-                if (index.Game == BethesdaGame.Fallout76 && Form(fields, "HCLF", bigEndian) is > 0)
-                {
-                    issues.Add("Fallout 76 explicit HCLF hair-color overrides are not prepared.");
-                }
                 var npc = NpcRecordScanner.Process(data, bigEndian, record, index.Game, strings, localized);
+                // Every stored head of Fallout 76 has the palette row of its person's hair color (HCLF) in each
+                // surface already, the beard's too, so only a beard color of its own is missing.
+                if (index.Game == BethesdaGame.Fallout76 && npc?.IsFemale == false &&
+                    Form(fields, "BCLF", bigEndian) is > 0 and var beard && beard != Form(fields, "HCLF", bigEndian))
+                {
+                    issues.Add("Fallout 76 beard color (BCLF) differs from the hair color and is not applied.");
+                }
                 if (index.Game == BethesdaGame.Fallout4 && fields.Count(field => field.Signature == "HCLF") == 1 &&
                     Form(fields, "HCLF", bigEndian) is { } hairColorId && hairColorId > 0)
                 {

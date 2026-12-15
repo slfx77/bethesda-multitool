@@ -730,6 +730,11 @@ another reference file (the table in CLAUDE.md lists them).
   FormIDs, men then women) where the record names none (TESNPC::GetHairColor, 1.10.155, Read; no NPC_ of Fallout4.esm
   stores the separate beard color, BCLF, that the game also knows). BMT keeps these parts apart
   (NpcHeadPartSource.IsRaceDefaultOnly), because a head holds them only where the record names none of that kind.
+- **Fallout 76 hair color** (2026-12-15; Measured on all 2,068 stored heads of people in SeventySix.esm). Each surface
+  that names a palette row has the row of the person's HCLF (CLFM CNAM, a remapping index), the beard too; where the
+  record names none it has the race's for that sex, as in Fallout 4. The one other value is the Fisherman, whose race
+  names a color for women only. So a preview draws the head as stored. ⚠ 62 men name a beard color (BCLF) other than
+  their hair color; the stored beard does not have it, so a preview refuses them.
 - **Fallout 4 scenes as data** (2026-11-17, `74d14a717`; "rule n" is a checked Fallout 4 rule of
   DIALOGUE-SYSTEM-RE/L4-F4, scout-verify section 4, rules 1 to 18, and round2-verify section 6, rules 19 to 42; the
   layout is xEdit's wbDefinitionsFO4; counts measured on the installed Fallout4.esm, 330,776,576 bytes, SHA-256

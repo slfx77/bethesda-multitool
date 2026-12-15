@@ -120,7 +120,7 @@ public sealed class Fallout76AppearanceSourceTests
     }
 
     [Fact]
-    public void TemplateAndUnpreparedExplicitHairColorCannotBecomeAuthoredPreview()
+    public void APersonWithATemplateCannotBecomeAuthoredPreview()
     {
         var index = Actor(BethesdaGame.Fallout76);
         var acbs = new byte[20];
@@ -129,8 +129,29 @@ public sealed class Fallout76AppearanceSourceTests
         Read(index, "NPC_", 1, ("ACBS", acbs), ("RNAM", U32(2)), ("HCLF", U32(9)));
         var appearance = Build(index);
         Assert.Contains(appearance.SourcePreparationIssues, issue => issue.Contains("template", StringComparison.Ordinal));
-        Assert.Contains(appearance.SourcePreparationIssues, issue => issue.Contains("HCLF", StringComparison.Ordinal));
         Assert.False(NpcAppearanceIndexBuilder.IsAppearanceRecord("CLFM", BethesdaGame.Fallout76));
+    }
+
+    /// <summary>The stored head has the hair color; only a man's beard color that is another one is not applied.</summary>
+    /// <param name="female">Whether the person is a woman.</param>
+    /// <param name="hair">The hair color, or zero.</param>
+    /// <param name="beard">The beard color, or zero.</param>
+    /// <param name="refused">Whether the preview must refuse the person.</param>
+    [Theory]
+    [InlineData(false, 9u, 0u, false)]
+    [InlineData(false, 9u, 9u, false)]
+    [InlineData(false, 9u, 8u, true)]
+    [InlineData(false, 0u, 8u, true)]
+    [InlineData(true, 9u, 8u, false)]
+    public void OnlyABeardColorOfItsOwnIsRefused(bool female, uint hair, uint beard, bool refused)
+    {
+        var index = Actor(BethesdaGame.Fallout76);
+        var acbs = new byte[20];
+        acbs[0] = female ? (byte)1 : (byte)0;
+        Read(index, "NPC_", 1, ("ACBS", acbs), ("RNAM", U32(2)), ("DOFT", U32(4)), ("HCLF", U32(hair)), ("BCLF", U32(beard)));
+        Assert.Equal(refused, index.FalloutActorIssues.TryGetValue(1, out var issues) &&
+                              issues.Any(static issue => issue.Contains("BCLF", StringComparison.Ordinal)));
+        Assert.DoesNotContain(Build(index).SourcePreparationIssues, static issue => issue.Contains("HCLF", StringComparison.Ordinal));
     }
 
     [Fact]
