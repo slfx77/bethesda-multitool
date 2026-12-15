@@ -40,9 +40,9 @@ internal sealed class NifTextureResolver : IDisposable
     internal GeneratedAssetDependency? GeneratedInput(string path) => _generatedInputs.GetValueOrDefault(NifTexturePathUtility.Normalize(path));
     internal IReadOnlyList<AssetSelectionReceipt> ObservedReads(string path) => _dependencies.Recall(NifTexturePathUtility.Normalize(path));
 
-    internal NifTextureResolver(AssetSourcePlan plan)
+    internal NifTextureResolver(AssetSourcePlan plan, TimeProvider? clock = null)
     {
-        var source = new SelectedAssetTextureSource(plan);
+        var source = new SelectedAssetTextureSource(plan, clock);
         AssetSelection = source.Selection;
         _sources = [source];
         StarfieldMaterialDatabaseCacheIdentity =

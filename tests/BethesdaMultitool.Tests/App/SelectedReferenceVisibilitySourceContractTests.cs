@@ -182,7 +182,7 @@ public sealed class SelectedReferenceVisibilitySourceContractTests
             frame,
             StringComparison.Ordinal);
         Assert.Contains(
-            "_shadowContentKeys[i] = contentKey;",
+            "_shadowContentKeys[i] = completing ? build.ContentKey : contentKey;",
             frame,
             StringComparison.Ordinal);
         Assert.Contains(

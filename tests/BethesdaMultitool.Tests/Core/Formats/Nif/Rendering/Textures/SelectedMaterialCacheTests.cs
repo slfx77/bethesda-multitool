@@ -67,6 +67,7 @@ public sealed class SelectedMaterialCacheTests
         var previous = selection.LastReceipt(MaterialPath)!;
         var replacement = Material(@"textures\test\other.dds"); // Same encoded length, different stat and payload.
         var winner = files.Write(0, MaterialPath, replacement);
+        files.EndRevalidationEpoch();
 
         using var reads = selection.CaptureReads();
         var current = Assert.IsType<BgsmMaterial>(resolver.TryGetMaterial(MaterialPath));
@@ -180,6 +181,7 @@ public sealed class SelectedMaterialCacheTests
         var first = resolver.TryGetMaterial(MaterialPath);
         var before = resolver.AssetSelection!.LastReceipt(MaterialPath)!;
         files.RemoveEmptySource(0);
+        files.EndRevalidationEpoch();
 
         using var reads = resolver.AssetSelection.CaptureReads();
         Assert.NotSame(first, resolver.TryGetMaterial(MaterialPath));
@@ -325,10 +327,23 @@ public sealed class SelectedMaterialCacheTests
         void Word(int offset, uint value) => BinaryPrimitives.WriteUInt32LittleEndian(bytes.AsSpan(offset, 4), value);
     }
 
+    /// <summary>A clock that moves only when the test advances it.</summary>
+    private sealed class ManualClock : TimeProvider
+    {
+        private long _timestamp = TimeSpan.TicksPerDay;
+
+        public override long TimestampFrequency => TimeSpan.TicksPerSecond;
+
+        public override long GetTimestamp() => Interlocked.Read(ref _timestamp);
+
+        internal void Advance(TimeSpan elapsed) => Interlocked.Add(ref _timestamp, elapsed.Ticks);
+    }
+
     private sealed class Files : IDisposable
     {
         private readonly string _root = Path.Combine(Path.GetTempPath(), $"BmtSelectedMaterialCache-{Guid.NewGuid():N}");
         private readonly string[] _sources;
+        private readonly ManualClock _clock = new();
         private int _writes;
 
         internal Files()
@@ -347,7 +362,11 @@ public sealed class SelectedMaterialCacheTests
         }
 
         internal void RemoveEmptySource(int source) => Directory.Delete(_sources[source]);
-        internal NifTextureResolver Resolver() => new(AssetSourcePlan.FromPaths(_sources));
+        internal NifTextureResolver Resolver() => new(AssetSourcePlan.FromPaths(_sources), _clock);
+
+        /// <summary>A lookup may rely on what it saw earlier in the epoch; after it, every change on disk is seen.</summary>
+        internal void EndRevalidationEpoch() => _clock.Advance(AssetSelectionSession.RevalidationEpochLength);
+
         public void Dispose() => Directory.Delete(_root, recursive: true);
     }
 }

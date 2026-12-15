@@ -47,6 +47,9 @@ internal sealed class PluginRecordSource
         return null;
     }
 
+    /// <summary>Lets go of the plugin after a load that handed out no records.</summary>
+    internal void Close() => _file.Dispose();
+
     /// <summary>Reads one record's subrecords, inflated when the plugin stores them compressed.</summary>
     /// <exception cref="IOException">The plugin was changed in place since it was loaded.</exception>
     internal byte[] Read(DetectedMainRecord record)

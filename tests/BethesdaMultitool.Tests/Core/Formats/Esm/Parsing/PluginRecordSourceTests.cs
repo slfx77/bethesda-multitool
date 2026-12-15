@@ -5,6 +5,7 @@ using BethesdaMultitool.Core.Formats.Esm.Analysis.FileAnalysis;
 using BethesdaMultitool.Core.Formats.Esm.Models.Records.World;
 using BethesdaMultitool.Core.Formats.Esm.Runtime;
 using BethesdaMultitool.Core.Semantic;
+using BethesdaMultitool.Tests.Core.Formats.Esm.Tes3;
 using BethesdaMultitool.Tests.Helpers;
 using Xunit;
 
@@ -62,6 +63,21 @@ public sealed class PluginRecordSourceTests : IDisposable
             StringComparison.Ordinal);
     }
 
+    [Fact]
+    public async Task ACanceledLoadLetsGoOfThePlugin()
+    {
+        await File.WriteAllBytesAsync(Plugin, PluginBytes(), TestContext.Current.CancellationToken);
+        var analysis = await EsmFileAnalyzer.AnalyzeAsync(Plugin, cancellationToken: TestContext.Current.CancellationToken);
+        using var canceled = new CancellationTokenSource();
+        var options = new SemanticFileLoadOptions { ParseProgress = new SemanticParseProgressProbe(canceled.Cancel) };
+
+        Assert.ThrowsAny<OperationCanceledException>(() => SemanticFileLoader.LoadFromAnalysisResult(Plugin, analysis,
+            AnalysisFileType.EsmFile, options, canceled.Token));
+
+        using var exclusive = new FileStream(Plugin, FileMode.Open, FileAccess.ReadWrite, FileShare.None);
+        Assert.Equal(analysis.FileSize, exclusive.Length);
+    }
+
     private static void AssertSame(List<NavMeshRecord> expected, List<NavMeshRecord> actual) => Assert.Equal(
         expected.Select(static navMesh => navMesh.RawSubrecords.Select(static sub =>
             (sub.Signature, Convert.ToHexString(sub.Bytes))).ToList()),
@@ -71,10 +87,7 @@ public sealed class PluginRecordSourceTests : IDisposable
     /// <summary>The same plugin loaded from memory, where its bytes are kept, and from disk, with that load closed.</summary>
     private async Task<(List<NavMeshRecord> Kept, List<NavMeshRecord> Read)> LoadBothAsync()
     {
-        const uint compressed = 0x00040000;
-        var bytes = new EsmTestFileBuilder().AddTopLevelGrup("NAVM",
-            EsmTestFileBuilder.BuildRecord("NAVM", 0x00006000, 0, NavMesh(0x00001000)),
-            Compressed(EsmTestFileBuilder.BuildRecord("NAVM", 0x00006001, compressed, NavMesh(0x00001001)))).Build();
+        var bytes = PluginBytes();
         await File.WriteAllBytesAsync(Plugin, bytes, TestContext.Current.CancellationToken);
         var analysis = await EsmFileAnalyzer.AnalyzeAsync(Plugin, cancellationToken: TestContext.Current.CancellationToken);
         using var inMemory = SemanticFileLoader.LoadFromAnalysisResult(Path.Combine(_folder, "Absent.esm"), analysis,
@@ -82,6 +95,14 @@ public sealed class PluginRecordSourceTests : IDisposable
         using var onDisk = SemanticFileLoader.LoadFromAnalysisResult(Plugin, analysis, AnalysisFileType.EsmFile,
             (SemanticFileLoadOptions?)null);
         return (inMemory.Records.NavMeshes, onDisk.Records.NavMeshes);
+    }
+
+    private static byte[] PluginBytes()
+    {
+        const uint compressed = 0x00040000;
+        return new EsmTestFileBuilder().AddTopLevelGrup("NAVM",
+            EsmTestFileBuilder.BuildRecord("NAVM", 0x00006000, 0, NavMesh(0x00001000)),
+            Compressed(EsmTestFileBuilder.BuildRecord("NAVM", 0x00006001, compressed, NavMesh(0x00001001)))).Build();
     }
 
     private static (string, byte[])[] NavMesh(uint cell)

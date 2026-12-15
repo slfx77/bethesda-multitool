@@ -4,9 +4,11 @@ using BethesdaMultitool.Core.Formats.Dds;
 namespace BethesdaMultitool.Core.Formats.Nif.Rendering.Textures;
 
 /// <summary>CPU/GPU adapter over the same physical selection and bounded read contract.</summary>
-internal sealed class SelectedAssetTextureSource(AssetSourcePlan plan) : INifTextureSource
+/// <param name="plan">The declared mounts in priority order.</param>
+/// <param name="clock">Times the selection's revalidation epoch; null is the system clock.</param>
+internal sealed class SelectedAssetTextureSource(AssetSourcePlan plan, TimeProvider? clock = null) : INifTextureSource
 {
-    internal AssetSelectionSession Selection { get; } = new(plan);
+    internal AssetSelectionSession Selection { get; } = new(plan, clock ?? TimeProvider.System);
     public DecodedTexture? TryLoad(string path) => Selection.Read(path, NifTextureLoader.DecodeTextureData).Value;
     public byte[]? TryLoadRaw(string path) => Selection.Read(path).Value;
     internal SelectedAssetRead<T> ReadDecoded<T>(string path, Func<byte[], T?> decode) where T : class =>

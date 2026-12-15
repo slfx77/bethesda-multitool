@@ -3,6 +3,7 @@ using System.Collections.Concurrent;
 using System.Text;
 using System.Security.Cryptography;
 using BethesdaMultitool.Core.Assets;
+using BethesdaMultitool.Core.Diagnostics;
 using BethesdaMultitool.Core.Formats.Bsa.Ba2;
 using BethesdaMultitool.Core.Formats.Nif.Rendering.Npc;
 using BethesdaMultitool.Core.Vfs;
@@ -55,6 +56,10 @@ internal sealed class MeshArchiveSet : IDisposable
     // extension or a bounded read. It lists every archive's files again, 50 MB of names for Fallout 4.
     private readonly Lazy<DataFolderResolver> _resolver;
     private readonly AssetSelectionSession _selection;
+
+    // The selection reads through the same shared readers. Holding them from the start keeps the work of opening
+    // every archive in the load, instead of in the first model a view asks for.
+    private readonly ArchiveLease[] _openArchives;
     private MeshAdmissionKeys? _meshAdmissionKeys;
 
     // BMT's guard 2 for Fallout 4 precombined art (FO4-HIDE-ABSENT rule row 10), not an engine rule: a names-only
@@ -111,6 +116,7 @@ internal sealed class MeshArchiveSet : IDisposable
         }
 
         ArchiveSetIdentity = string.Join("|", idParts);
+        _openArchives = OpenArchives(archivePaths);
     }
 
     public string PrimaryPath => ArchivePaths.FirstOrDefault() ?? _selection.Plan.Mounts.FirstOrDefault()?.Path ?? string.Empty;
@@ -152,6 +158,11 @@ internal sealed class MeshArchiveSet : IDisposable
     {
         _selection.Dispose();
         _emptyBaseline.Dispose();
+        foreach (var archive in _openArchives)
+        {
+            archive.Dispose();
+        }
+
         DataFolderIndex? built;
         DataFolderIndex? index;
         lock (_unmountedGate)
@@ -761,6 +772,25 @@ internal sealed class MeshArchiveSet : IDisposable
 
             return set._resolver.Value.Resolve(path);
         }, this);
+    }
+
+    /// <summary>Opens every archive that can be read; a lookup reports the others as unavailable.</summary>
+    private static ArchiveLease[] OpenArchives(IReadOnlyList<string> archivePaths)
+    {
+        var opened = new List<ArchiveLease>(archivePaths.Count);
+        foreach (var path in archivePaths)
+        {
+            try
+            {
+                opened.Add(ArchiveHandleRegistry.Shared.Acquire(path));
+            }
+            catch (Exception ex)
+            {
+                Logger.Instance.Debug($"[Meshes] {Path.GetFileName(path)} was not opened: {ex.Message}");
+            }
+        }
+
+        return [.. opened];
     }
 
     private DataFolderResolver BuildResolver(bool includeLooseFiles)

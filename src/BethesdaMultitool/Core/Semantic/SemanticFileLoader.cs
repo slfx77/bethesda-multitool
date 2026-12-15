@@ -207,13 +207,35 @@ internal static class SemanticFileLoader
             analysisResult.MinidumpInfo,
             localizedStrings)
         {
-            PluginRecords = fileType == AnalysisFileType.EsmFile && analysisResult.MountedPluginBytes is null
+            PluginRecords = fileType == AnalysisFileType.EsmFile && analysisResult.MountedPluginBytes is null &&
+                            !analysisResult.EsmRecords.IsTes3
                 ? PluginRecordSource.TryOpen(filePath, fileSize)
                 : null
         };
+
+        try
+        {
+            return LoadRecords(context, filePath, analysisResult, fileType, options, cancellationToken);
+        }
+        catch
+        {
+            context.PluginRecords?.Close();
+            throw;
+        }
+    }
+
+    /// <summary>Parses the scanned records and attaches the terrain a game keeps in files of its own.</summary>
+    private static UnifiedAnalysisResult LoadRecords(
+        RecordParserContext context,
+        string filePath,
+        AnalysisResult analysisResult,
+        AnalysisFileType fileType,
+        SemanticFileLoadOptions options,
+        CancellationToken cancellationToken)
+    {
         var records = ParseRecords(context, options.ParseProgress, options.ResidentRecoveryMasterFormIds,
             cancellationToken, options.Tes3DefinitionTypes);
-        ApplyCellWorldspaceAuthorityIfNeeded(records, analysisResult.EsmRecords, fileType, options);
+        ApplyCellWorldspaceAuthorityIfNeeded(records, context.ScanResult, fileType, options);
 
         // Fallout 76 and Starfield store terrain heights in external .btd files, not in-record VHGT
         // (Starfield has no LAND record at all). Attach them to exterior cells so the 2D/3D terrain
@@ -224,10 +246,10 @@ internal static class SemanticFileLoader
         BtdTerrainInjection? terrain = null;
         if (fileType == AnalysisFileType.EsmFile)
         {
-            ReleaseEsmScanIntermediates(analysisResult.EsmRecords);
-            if (context.PluginRecords is { } plugin && !analysisResult.EsmRecords.IsTes3)
+            ReleaseEsmScanIntermediates(context.ScanResult);
+            if (context.PluginRecords is { } plugin)
             {
-                LandVisualReader.Release(analysisResult.EsmRecords.LandRecords, plugin);
+                LandVisualReader.Release(context.ScanResult.LandRecords, plugin);
             }
 
             if (analysisResult.MountedPluginBytes is null)
