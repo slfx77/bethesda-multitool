@@ -528,6 +528,40 @@ internal sealed class CachedSubmesh12
         return false;
     }
 
+    /// <summary>The file textures this part draws with, each once. Starfield layer stacks are not listed.</summary>
+    internal GpuTextureCache12.Entry[] StreamedTextures => _streamedTextures ??= CollectStreamedTextures();
+
+    private GpuTextureCache12.Entry[]? _streamedTextures;
+    private int _levelRound;
+    private int _roundLevel;
+
+    /// <summary>Records one placement's texture level in a distance round.</summary>
+    /// <returns>False when a placement at least as near was already recorded in this round.</returns>
+    internal bool LowerRoundLevel(int round, int level)
+    {
+        if (_levelRound == round && level >= _roundLevel)
+        {
+            return false;
+        }
+
+        _levelRound = round;
+        _roundLevel = level;
+        return true;
+    }
+
+    private GpuTextureCache12.Entry[] CollectStreamedTextures()
+    {
+        GpuTextureCache12.Entry?[] slots =
+        [
+            Diffuse, Normal, SpecularMap, GradientMap, OblivionHairLayer, FalloutHairLayer, FalloutHairAniso,
+            OriginalSkyrimSubsurface, OriginalSkyrimSpecular, OriginalSkyrimFacegenDetail, OriginalSkyrimFacegenTint,
+            Lighting30GlowMap, BgsmGlowMap, EnvMap, ClassicEnvMap, ClassicEnvMask, ClassicParallaxHeightMap,
+            StarfieldOpacity, .. FlipFrames ?? []
+        ];
+        // Shared fallbacks and generated textures have no cache key: there is no file to read again.
+        return slots.OfType<GpuTextureCache12.Entry>().Where(static entry => entry.CacheKey is not null).Distinct().ToArray();
+    }
+
     public bool TexturesReady => Diffuse.IsReady && Normal.IsReady &&
                                   SpecularMap is not { IsReady: false } && GradientMap is not { IsReady: false } &&
                                   OblivionHairLayer is not { IsReady: false } &&

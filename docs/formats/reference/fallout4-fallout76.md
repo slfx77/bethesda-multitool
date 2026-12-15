@@ -779,3 +779,21 @@ another reference file (the table in CLAUDE.md lists them).
   Fallout4PromptReachTests and Fallout4SceneRebaseTests (default suite); the opt-in Fallout4SceneRetailTests. Nobody has
   read the command's output against the master by eye. In the app window on November 20, 2026 a UI Automation look saw a
   Fallout 4 row's shared note and its "Lines stored in" Details row; the button texts were not looked at.
+- **Fallout 4 texture detail by distance** (2026-12-15; Read in Fallout4.exe 1.10.163 with its PDB, not verified
+  independently). TextureUpdateStage gives every shape a level, the number of {800, 1500} its distance exceeds, where the
+  distance is |shape center - viewer| less the shape's radius (GetDesiredDegradeLevel 0x140D6A5A0). Level L leaves out
+  the texture's L largest mips (CreateDeferredTextureCopyRequested 0x141D4AA90). Only a texture with a side of 512 or
+  more and more than one mip takes part (CanTextureDegrade 0x141D36390). A round runs every 1.5 s (fUpdateTextureTime);
+  of several users the nearest decides (0x140D6B390); at a viewer speed of 600 or more nothing regains detail
+  (fTextureUpgradeDisabledMinSpeed). ⛔ Not 600 and 1200 on the way back: iTextureUpgradeDistance0/1 are registered and
+  copied (0x145AC65B0), but nothing reads the copies, so both directions use 800 and 1500. The distances are the exe's
+  defaults; the game's inis do not set them. BMT: Fallout4TextureDegradePolicy (the rule), ReferenceTextureLevels12 (the
+  rounds) and GpuTextureCache12.RequestLevel (the swap: the file is read again in the background and the old texture
+  draws until then). The live 3D view alone follows it; the map overlay, 3D export and CLI captures ask for level 0 and
+  wait for it. ⚠ BMT's own limits: cube maps, texture arrays and a block-compressed texture whose next level is not a
+  multiple of four texels keep their size. ⚠ Not carried over: the player flag at +0xE00 that forces level 2, and the
+  forced update that sends *_n.dds and *_s.dds straight to the last level. Other games are Open: the rule was read in
+  Fallout 4 only. Measured in Boston on 2026-12-15 (hour 7, 2 cells): streamed textures 4.39 to 0.64 GB, graphics memory
+  peak 6,301 to 2,736 MB, process peak 11.7 to 7.9 GB; against the picture with every texture at full size 0.02% of the
+  pixels differ by more than 8 of 255. Tests: Fallout4TextureDegradePolicyTests, StreamingQuiescenceTests (default
+  suite); the opt-in GpuTextureCacheLevelIntegrationTests.

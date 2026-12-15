@@ -95,6 +95,7 @@ internal sealed partial class ReferenceRenderer12 : Abstractions.IReferenceRende
     private readonly BlendedIndirectSubmission12? _blendedIndirect;
     private readonly BlendedStaticConstants12? _blendedStatic;
     private readonly BlendedMaterialPass12 _blendedMaterials = new();
+    private readonly ReferenceTextureLevels12? _textureLevels;
     // The published set is immutable between batch publications. Refresh-only rebuilds populate the
     // other set over several render-thread slices, then swap the aggregate in one assignment so no
     // draw pass can observe a partial opaque/blended/shadow snapshot.
@@ -1164,6 +1165,7 @@ internal sealed partial class ReferenceRenderer12 : Abstractions.IReferenceRende
 
         _pipelines = new ReferencePipelineFactory12(gpu, rootSignature, game);
         ShadowCasterReachRule = SunShadowCasterReachRule.For(game);
+        _textureLevels = game == BethesdaGame.Fallout4 ? new ReferenceTextureLevels12(meshCache.TextureCache) : null;
 
         var blendedIndirectRequested = BlendedIndirectSubmissionPolicy.IsEnabled(game, BlendedIndirectOverride);
         if (OpaqueIndirectRequested || StaticOpaquePacketRequested || blendedIndirectRequested)
@@ -3466,6 +3468,9 @@ internal sealed partial class ReferenceRenderer12 : Abstractions.IReferenceRende
         LastStats.ReferenceTextureActiveResolves = _meshCache.FrameActiveTextureResolves;
         LastStats.ReferenceTexturePendingResolves = _meshCache.PendingTextureResolves;
         LastStats.ReferenceTexturePendingUploads = _meshCache.PendingTextureUploads;
+        _textureLevels?.Advance(
+            _publishedBatchSet, _publishedBatchIdentity, frameCameraPosition, fullDetail: !_streamingThrottled);
+        LastStats.ReferenceTextureLevelsPending = _textureLevels is { IsSettled: false };
         // The collision sampler's refusals happen before Render; the cache keeps them apart from its frame
         // counters (zeroed by ResetFrameStats), and a live frame takes them (BEH-9); an exact pass leaves them
         // for the next live frame's log (FB-7).
@@ -3714,6 +3719,7 @@ internal sealed partial class ReferenceRenderer12 : Abstractions.IReferenceRende
                                 _cachedShadowOnlyCasters[state.ShadowIndex++],
                                 cylinderX,
                                 cylinderY,
+                                cameraPosition,
                                 ref uploadBudget,
                                 ref meshResolveMs);
                             if (state.UploadDeferred)
@@ -3963,6 +3969,7 @@ internal sealed partial class ReferenceRenderer12 : Abstractions.IReferenceRende
             AccumulateNifWaterPlanes(r, mesh.WaterPlanesLocal);
         }
 
+        FollowTextureLevels(state, mesh, snapshot.TexturesReady, r.WorldMatrix, cameraPosition);
         if (!snapshot.TexturesReady)
         {
             state.TexturePending++;
@@ -4096,6 +4103,22 @@ internal sealed partial class ReferenceRenderer12 : Abstractions.IReferenceRende
 
     }
 
+    /// <summary>Enters a placement into the distance rounds, and picks the first level of textures still loading.</summary>
+    private void FollowTextureLevels(
+        BatchBuildState state, CachedNifMesh12 mesh, bool texturesReady, in Matrix4x4 world, Vector3 cameraPosition)
+    {
+        if (_textureLevels is null)
+        {
+            return;
+        }
+
+        state.Target.TexturePlacements.Add(new ReferenceTexturePlacement(mesh, world));
+        if (!texturesReady)
+        {
+            _textureLevels.StageLoading(mesh, world, cameraPosition, fullDetail: !_streamingThrottled);
+        }
+    }
+
     private void TraceReferenceTextureOverrides(
         in RenderableReference reference,
         CachedNifMesh12 mesh)
@@ -4191,6 +4214,7 @@ internal sealed partial class ReferenceRenderer12 : Abstractions.IReferenceRende
         in RenderableReference r,
         float cylinderX,
         float cylinderY,
+        Vector3 cameraPosition,
         ref int uploadBudget,
         ref double meshResolveMs)
     {
@@ -4213,6 +4237,7 @@ internal sealed partial class ReferenceRenderer12 : Abstractions.IReferenceRende
             return;
         }
 
+        FollowTextureLevels(state, mesh, snapshot.TexturesReady, r.WorldMatrix, cameraPosition);
         var relWorldMatrix = r.WorldMatrix;
         relWorldMatrix.Translation -= state.RenderOrigin;
         foreach (var sub in mesh.Submeshes)

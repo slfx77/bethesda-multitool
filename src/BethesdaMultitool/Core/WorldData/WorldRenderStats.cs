@@ -239,6 +239,9 @@ internal sealed class WorldRenderStats
     internal int ReferenceTextureActiveResolves { get; set; }
     internal int ReferenceTexturePendingResolves { get; set; }
     internal int ReferenceTexturePendingUploads { get; set; }
+
+    /// <summary>The drawn objects' textures do not all have the level of this viewpoint yet (Fallout 4).</summary>
+    internal bool ReferenceTextureLevelsPending { get; set; }
     internal int ReferenceBatches { get; set; }
     internal int ReferenceInstances { get; set; }
     internal int ReferenceInstancedDraws { get; set; }
@@ -678,6 +681,7 @@ internal sealed class WorldRenderStats
         ReferenceTextureActiveResolves = 0;
         ReferenceTexturePendingResolves = 0;
         ReferenceTexturePendingUploads = 0;
+        ReferenceTextureLevelsPending = false;
         ReferenceBatches = 0;
         ReferenceInstances = 0;
         ReferenceInstancedDraws = 0;
@@ -990,6 +994,7 @@ internal sealed class WorldRenderStats
             ReferenceTextureActiveResolves = ReferenceTextureActiveResolves,
             ReferenceTexturePendingResolves = ReferenceTexturePendingResolves,
             ReferenceTexturePendingUploads = ReferenceTexturePendingUploads,
+            ReferenceTextureLevelsPending = ReferenceTextureLevelsPending,
             ReferenceBatches = ReferenceBatches,
             ReferenceInstances = ReferenceInstances,
             ReferenceInstancedDraws = ReferenceInstancedDraws,

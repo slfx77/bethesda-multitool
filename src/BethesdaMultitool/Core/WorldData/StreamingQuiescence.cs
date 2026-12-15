@@ -73,7 +73,8 @@ internal static class StreamingQuiescence
                 || references.ReferenceQueuedDecodes != 0
                 || references.ReferenceActiveDecodes != 0
                 || references.ReferenceTexturePendingResolves != 0
-                || references.ReferenceTexturePendingUploads != 0)
+                || references.ReferenceTexturePendingUploads != 0
+                || references.ReferenceTextureLevelsPending)
             {
                 return false;
             }

@@ -19,6 +19,8 @@ internal sealed class ReferenceBatchSet : IDisposable
     public Vector3 BlendedRenderOrigin { get; set; }
     // MeshId includes the case-insensitive model path and alternate-texture variant.
     public Dictionary<uint, BatchMeshSnapshot> MeshSnapshots { get; } = new(512);
+    /// <summary>The placements whose textures follow the viewer's distance; borrowed with the mesh snapshots.</summary>
+    public List<ReferenceTexturePlacement> TexturePlacements { get; } = [];
     public List<string> MissingPaths { get; } = new(32);
     public HashSet<string> MissingPathSet { get; } = new(StringComparer.OrdinalIgnoreCase);
     public (Vector3 Anchor, Vector3 SunDirection, float[] Radii, float[] Snaps, float SceneZSpan)? CascadeFit { get; set; }
@@ -122,6 +124,7 @@ internal sealed class ReferenceBatchSet : IDisposable
     /// <summary>Releases independent borrows and retains failed returns before clearing their lookup.</summary>
     public void ReleaseMeshSnapshots()
     {
+        TexturePlacements.Clear();
         _cohort?.Dispose();
         _snapshots.Dispose();
         MeshSnapshots.Clear();

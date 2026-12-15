@@ -42,6 +42,7 @@
     <BmtWindowsGuiSource Include="$(BmtWindowsGuiRendering)D3D12\ReferenceMeshDecoder12.cs" />
     <BmtWindowsGuiSource Include="$(BmtWindowsGuiRendering)D3D12\ReferenceRenderer12.FnvDiagnostics.cs" />
     <BmtWindowsGuiSource Include="$(BmtWindowsGuiRendering)D3D12\ReferenceRenderer12.cs" />
+    <BmtWindowsGuiSource Include="$(BmtWindowsGuiRendering)D3D12\ReferenceTextureLevels12.cs" />
     <BmtWindowsGuiSource Include="$(BmtWindowsGuiRendering)D3D12\SelectionHighlightRenderer12.cs" />
     <BmtWindowsGuiSource Include="$(BmtWindowsGuiRendering)D3D12\ShadowMapRenderer12.cs" />
     <BmtWindowsGuiSource Include="$(BmtWindowsGuiRendering)D3D12\SkyBillboardRenderer12.cs" />

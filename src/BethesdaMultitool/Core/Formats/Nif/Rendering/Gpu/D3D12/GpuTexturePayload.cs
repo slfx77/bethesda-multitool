@@ -66,6 +66,16 @@ internal sealed record GpuTexturePayload(
 
     public long ByteSize => MipLevels.Sum(static level => (long)level.Bytes.Length);
 
+    /// <summary>The same single texture without its <paramref name="count" /> largest mips, sharing the remaining bytes.</summary>
+    internal GpuTexturePayload WithoutLargestMips(int count) => count <= 0
+        ? this
+        : this with
+        {
+            Width = MipLevels[count].Width,
+            Height = MipLevels[count].Height,
+            MipLevels = MipLevels.Skip(count).ToArray()
+        };
+
     /// <summary>
     ///     Managed storage retained by this payload, counting a shared encoded DDS only once.
     ///     Unlike upload bytes, this includes headers and any unused bytes in a retained array.

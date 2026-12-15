@@ -34,6 +34,7 @@ public sealed class StreamingQuiescenceTests
     [InlineData("activeDecodes")]
     [InlineData("pendingResolves")]
     [InlineData("pendingUploads")]
+    [InlineData("textureLevels")]
     public void AnyActiveReferenceWork_BreaksBothModes(string counter)
     {
         var r = Quiet();
@@ -48,6 +49,7 @@ public sealed class StreamingQuiescenceTests
             case "activeDecodes": r.ReferenceActiveDecodes = 1; break;
             case "pendingResolves": r.ReferenceTexturePendingResolves = 1; break;
             case "pendingUploads": r.ReferenceTexturePendingUploads = 1; break;
+            case "textureLevels": r.ReferenceTextureLevelsPending = true; break;
         }
 
         Assert.False(StreamingQuiescence.IsQuiesced(r, null, false));

@@ -213,6 +213,9 @@ internal sealed unsafe class GpuTextureCache12 : ITrackableResource, IDisposable
 
     public int PendingResolveCount => _resolveQueue.QueuedCount;
 
+    /// <summary>Resident textures being replaced by the same texture with more or fewer mips.</summary>
+    internal int PendingLevelChangeCount { get; private set; }
+
     /// <summary>Gets streamed DEFAULT reservations through actual native disposal, excluding pinned/synthetic textures.</summary>
     internal long StreamedDefaultAllocationBytes => _streamedMemory.DefaultBytes;
 
@@ -389,6 +392,7 @@ internal sealed unsafe class GpuTextureCache12 : ITrackableResource, IDisposable
         _flatNormal = null;
         _waterSurface = null;
         PendingUploadCount = 0;
+        PendingLevelChangeCount = 0;
     }
 
     /// <summary>Reports a retained cleanup failure without claiming the failed owner was released.</summary>
@@ -579,6 +583,77 @@ internal sealed unsafe class GpuTextureCache12 : ITrackableResource, IDisposable
     }
 
     /// <summary>
+    ///     Sets how many of its largest mips a still loading texture leaves out (render thread only). Of several
+    ///     requests the lowest, the one with the most detail, wins.
+    /// </summary>
+    internal void StageLevel(Entry entry, int level)
+    {
+        if (!entry.IsReady)
+        {
+            entry.DesiredLevel = entry.HasDesiredLevel ? Math.Min(entry.DesiredLevel, level) : level;
+            entry.HasDesiredLevel = true;
+        }
+    }
+
+    /// <summary>
+    ///     Asks for a texture without its <paramref name="level" /> largest mips (render thread only). A resident
+    ///     texture is read and uploaded again in the background; until then it keeps drawing as it is.
+    /// </summary>
+    /// <returns>False only when more detail was asked for while <paramref name="allowUpgrade" /> is false.</returns>
+    internal bool RequestLevel(Entry entry, int level, bool allowUpgrade)
+    {
+        if (!entry.IsResident)
+        {
+            entry.DesiredLevel = level;
+            entry.HasDesiredLevel = true;
+            return true;
+        }
+
+        if (level < entry.DesiredLevel && !allowUpgrade)
+        {
+            return false;
+        }
+
+        entry.DesiredLevel = level;
+        entry.HasDesiredLevel = true;
+        if (entry.ApplicableLevel != entry.Level && entry.CacheKey is { } key &&
+            _cache.TryGetValue(key, out var node) && ReferenceEquals(node.Entry, entry))
+        {
+            StartLevelChange(node);
+        }
+
+        return true;
+    }
+
+    /// <summary>Reads a resident texture again if it does not have the level last asked for.</summary>
+    private void StartLevelChange(TextureUploadNode node)
+    {
+        if (node.ChangingLevel || node.LevelFixed || node.Entry.ApplicableLevel == node.Entry.Level)
+        {
+            return;
+        }
+
+        node.ChangingLevel = true;
+        PendingLevelChangeCount++;
+        _resolveQueue.Enqueue(node);
+    }
+
+    /// <summary>Ends a level change; after a failed one the texture stays as it is for the rest of its life.</summary>
+    private void EndLevelChange(TextureUploadNode node, bool failed)
+    {
+        if (!node.ChangingLevel)
+        {
+            return;
+        }
+
+        node.ChangingLevel = false;
+        node.LevelFixed |= failed;
+        node.Dispatched = false;
+        node.Payload = null;
+        PendingLevelChangeCount--;
+    }
+
+    /// <summary>
     ///     Canonicalizes the GPU-residency key exactly like the backing resolver. Retail assets mix
     ///     archive-relative paths (for example <c>SetDressing\Foo_d.dds</c>) with explicit
     ///     <c>textures\</c>-rooted paths for the same DDS. Keeping the raw spelling here created two
@@ -665,6 +740,7 @@ internal sealed unsafe class GpuTextureCache12 : ITrackableResource, IDisposable
         _pendingEntryRetirements.Add(retirement);
         entry.Retirement = retirement;
         entry.RefCount = 0;
+        EndLevelChange(node, failed: false);
         Volatile.Write(ref node.Retired, true);
         _cache.Remove(key);
 
@@ -729,14 +805,14 @@ internal sealed unsafe class GpuTextureCache12 : ITrackableResource, IDisposable
     /// <summary>
     ///     Render-thread step: enqueue a resolved-but-not-resident node onto the dispatch queue so
     ///     <see cref="DispatchQueuedUploads" /> can hand it to the uploader thread. Idempotent — a
-    ///     node already queued, dispatched, resident or failed is left alone.
+    ///     node already queued, dispatched, failed, or resident at the wanted level is left alone.
     ///     <paramref
     ///         name="newlyPending" />
     ///     increments the pending counter exactly once, at first resolution.
     /// </summary>
     private void EnqueueForDispatch(TextureUploadNode node, bool newlyPending)
     {
-        if (node.Payload is null || node.Entry.IsResident || node.Failed || node.InDispatchQueue || node.Dispatched)
+        if (node.Payload is null || !node.WantsUpload || node.InDispatchQueue || node.Dispatched)
         {
             return;
         }
@@ -785,8 +861,16 @@ internal sealed unsafe class GpuTextureCache12 : ITrackableResource, IDisposable
             node.InDispatchQueue = false;
 
             var payload = node.Payload;
-            if (payload is null || node.Entry.IsResident || node.Failed || !IsCurrentNode(node))
+            if (payload is null || !node.WantsUpload || !IsCurrentNode(node))
             {
+                continue;
+            }
+            var level = node.Entry.ApplicableLevel;
+            if (node.ChangingLevel && level == node.Entry.Level)
+            {
+                // The viewer came back before the upload started: the resident texture is the wanted one again.
+                EndLevelChange(node, failed: false);
+                _resolver?.Release(node.Path);
                 continue;
             }
             if (node.DeniedRevision == revision)
@@ -797,6 +881,7 @@ internal sealed unsafe class GpuTextureCache12 : ITrackableResource, IDisposable
                 continue;
             }
 
+            payload = payload.WithoutLargestMips(level);
             var byteSize = Math.Max(1L, payload.ByteSize);
             if (!budget.CanStart(byteSize))
             {
@@ -813,7 +898,7 @@ internal sealed unsafe class GpuTextureCache12 : ITrackableResource, IDisposable
             {
                 queued = _uploadDispatcher.TryEnqueue(() =>
                 {
-                    try { RunUploadOnUploaderThread(node, payload); }
+                    try { RunUploadOnUploaderThread(node, payload, level); }
                     finally { Interlocked.Decrement(ref _uploadsInFlight); }
                 });
             }
@@ -889,6 +974,11 @@ internal sealed unsafe class GpuTextureCache12 : ITrackableResource, IDisposable
 
             if (payload is null || payload.Width <= 0 || payload.Height <= 0 || payload.MipCount <= 0)
             {
+                if (node.ChangingLevel)
+                {
+                    EndLevelChange(node, failed: true);
+                    continue;
+                }
                 if (node.ResolvedMissing)
                 {
                     NoteResolveFailure(node.Path);
@@ -899,7 +989,8 @@ internal sealed unsafe class GpuTextureCache12 : ITrackableResource, IDisposable
             }
 
             node.Payload = payload;
-            EnqueueForDispatch(node, true);
+            node.Entry.SetSource(payload);
+            EnqueueForDispatch(node, newlyPending: !node.ChangingLevel);
         }
     }
 
@@ -928,7 +1019,11 @@ internal sealed unsafe class GpuTextureCache12 : ITrackableResource, IDisposable
             if (completed.Texture is null)
             {
                 var failedNode = completed.Node;
-                if (IsCurrentNode(failedNode) && !failedNode.Entry.IsResident && !failedNode.Failed)
+                if (failedNode.ChangingLevel)
+                {
+                    EndLevelChange(failedNode, failed: true); // The resident texture still draws.
+                }
+                else if (IsCurrentNode(failedNode) && !failedNode.Entry.IsResident && !failedNode.Failed)
                 {
                     HasUploadFailure = true;
                     failedNode.Failed = true;
@@ -969,7 +1064,7 @@ internal sealed unsafe class GpuTextureCache12 : ITrackableResource, IDisposable
                 }
 
                 var node = c.Node;
-                if (!IsCurrentNode(node) || node.Entry.IsResident || node.Failed)
+                if (!IsCurrentNode(node) || !node.WantsUpload)
                 {
                     // Node evicted/cleared or already satisfied → the uploaded texture is orphaned.
                     DisposeResource(c.Ownership!);
@@ -979,6 +1074,15 @@ internal sealed unsafe class GpuTextureCache12 : ITrackableResource, IDisposable
                 // Admission must precede publication: a growing ownership list cannot orphan a
                 // texture whose entry has already become resident.
                 _ownedTextures.EnsureCapacity(checked(_ownedTextures.Count + 1));
+                var changesLevel = node.ChangingLevel;
+                var replacedBytes = changesLevel ? node.Entry.ByteSize : 0;
+                if (changesLevel && _ownedTextures.TryGetValue(node.Entry.Texture, out var replaced))
+                {
+                    // Frames already submitted may still sample the old texture; the deletion queue outlives them.
+                    DisposeResource(replaced);
+                    _ownedTextures.Remove(node.Entry.Texture);
+                }
+
                 // Water-noise compute and ordinary pixel sampling share these resident resources.
                 cmd.ResourceBarrierTransition(
                     c.Texture!,
@@ -988,12 +1092,22 @@ internal sealed unsafe class GpuTextureCache12 : ITrackableResource, IDisposable
                 // Cache charges use allocation footprint; frame pacing uses compressed payload size.
                 node.Entry.ReplaceTexture(c.Texture!, c.SrvDesc, c.Format, c.NormalDecodeMode, c.AllocationBytes,
                     c.StoredSrgb);
-                _residentBytes += c.AllocationBytes;
+                node.Entry.Level = c.Level;
+                _residentBytes += c.AllocationBytes - replacedBytes;
                 node.Dispatched = false;
                 // The resolver relinquished its payload after upload; remove the last node reference.
                 node.Payload = null;
                 _ownedTextures.Add(c.Texture!, c.Ownership!);
-                PendingUploadCount--;
+                if (changesLevel)
+                {
+                    EndLevelChange(node, failed: false);
+                }
+                else
+                {
+                    PendingUploadCount--;
+                }
+
+                StartLevelChange(node); // The wanted level may have moved on while this upload ran.
 
                 if (c.IsCompressed)
                 {
@@ -1119,7 +1233,8 @@ internal sealed unsafe class GpuTextureCache12 : ITrackableResource, IDisposable
     /// </summary>
     /// <param name="node">Exact entry identity whose upload completion is published.</param>
     /// <param name="payload">Decoded mip payload borrowed for this synchronous upload operation.</param>
-    private void RunUploadOnUploaderThread(TextureUploadNode node, GpuTexturePayload payload)
+    /// <param name="droppedMips">How many of the file's largest mips the payload leaves out.</param>
+    private void RunUploadOnUploaderThread(TextureUploadNode node, GpuTexturePayload payload, int droppedMips)
     {
         if (Volatile.Read(ref node.Retired))
         {
@@ -1246,14 +1361,14 @@ internal sealed unsafe class GpuTextureCache12 : ITrackableResource, IDisposable
             _completedUploads.Enqueue(new CompletedUpload(
                 node, texture, textureOwner, srvDesc, payload.Format, payload.NormalDecodeMode,
                 payload.ByteSize, allocationBytes, payload.IsCompressed, copyFenceValue, payload.StoredSrgb,
-                Deferred: false, DeniedRevision: -1));
+                Deferred: false, DeniedRevision: -1, droppedMips));
             completionPublished = true;
             texture = null; // The completion owns the destination before fallible resolver/trace calls.
             textureOwner = null;
             // The decoded CPU payload is now in the GPU staging buffer — release its mip bytes from
             // the resolver cache so they don't accumulate in managed memory (the dominant heap /
-            // GC-stall source under heavy streaming). The path is never re-requested (the Entry is
-            // cached), so this costs nothing.
+            // GC-stall source under heavy streaming). The Entry is cached, so only a level change
+            // ever asks for the path again, and it reads the file again.
             if (ReleaseTexturePayloadsAfterUpload)
             {
                 _resolver?.Release(cacheKey);
@@ -1271,6 +1386,7 @@ internal sealed unsafe class GpuTextureCache12 : ITrackableResource, IDisposable
                     ["width"] = payload.Width,
                     ["height"] = payload.Height,
                     ["mipCount"] = payload.MipCount,
+                    ["level"] = droppedMips,
                     ["compressed"] = payload.IsCompressed,
                     ["bytes"] = payload.ByteSize,
                     ["elapsedMs"] = Stopwatch.GetElapsedTime(started).TotalMilliseconds
@@ -1535,6 +1651,15 @@ internal sealed unsafe class GpuTextureCache12 : ITrackableResource, IDisposable
         internal bool Dispatched { get; set; }
 
         internal bool Failed { get; set; }
+
+        /// <summary>A resident texture is being replaced by itself at another level.</summary>
+        internal bool ChangingLevel { get; set; }
+
+        /// <summary>A level change failed once; it is not tried again for this node.</summary>
+        internal bool LevelFixed { get; set; }
+
+        /// <summary>Whether an upload for this node still has a purpose: a first one, or a level change.</summary>
+        internal bool WantsUpload => !Failed && (ChangingLevel || !Entry.IsResident);
     }
 
     /// <summary>
@@ -1601,20 +1726,21 @@ internal sealed unsafe class GpuTextureCache12 : ITrackableResource, IDisposable
         ulong CopyFenceValue,
         bool StoredSrgb,
         bool Deferred,
-        long DeniedRevision)
+        long DeniedRevision,
+        int Level)
     {
         /// <summary>Reports a genuine upload failure for its original entry only.</summary>
         /// <param name="node">Failed job's exact source identity.</param>
         /// <returns>A failed completion without transferred resources.</returns>
         internal static CompletedUpload Failure(TextureUploadNode node) =>
-            new(node, null, null, default, default, default, 0, 0, false, 0, false, false, -1);
+            new(node, null, null, default, default, default, 0, 0, false, 0, false, false, -1, 0);
 
         /// <summary>Returns held work to the same entry without declaring its pixels missing or ready.</summary>
         /// <param name="node">Deferred job's exact source identity.</param>
         /// <param name="revision">Admission revision that denied the allocation.</param>
         /// <returns>A deferred completion without allocated resources.</returns>
         internal static CompletedUpload Defer(TextureUploadNode node, long revision) =>
-            new(node, null, null, default, default, default, 0, 0, false, 0, false, true, revision);
+            new(node, null, null, default, default, default, 0, 0, false, 0, false, true, revision, 0);
     }
 
     /// <summary>
@@ -1703,6 +1829,52 @@ internal sealed unsafe class GpuTextureCache12 : ITrackableResource, IDisposable
         ///     do not hide the owning geometry forever.
         /// </summary>
         public bool IsReady { get; private set; }
+
+        /// <summary>How many of the file's largest mips the resident texture leaves out.</summary>
+        internal int Level { get; set; }
+
+        /// <summary>The level last asked for; 0, the whole texture, until something asks.</summary>
+        internal int DesiredLevel { get; set; }
+
+        /// <summary>Whether anything asked for a level yet.</summary>
+        internal bool HasDesiredLevel { get; set; }
+
+        /// <summary>The level of <see cref="DesiredLevel" /> this file can take; 0 while its size is unknown.</summary>
+        internal int ApplicableLevel => Fallout4TextureDegradePolicy.ApplicableLevel(
+            DesiredLevel, _sourceWidth, _sourceHeight, _sourceMips, _sourceCompressed);
+
+        /// <summary>The lowest level its visitors asked for in the current distance round.</summary>
+        internal int RoundLevel { get; private set; }
+
+        private int _round;
+        private int _sourceWidth;
+        private int _sourceHeight;
+        private int _sourceMips;
+        private bool _sourceCompressed;
+
+        /// <summary>Records one visitor of a distance round.</summary>
+        /// <returns>Whether this is the round's first visit to this texture.</returns>
+        internal bool VisitInRound(int round, int level)
+        {
+            if (_round == round)
+            {
+                RoundLevel = Math.Min(RoundLevel, level);
+                return false;
+            }
+
+            _round = round;
+            RoundLevel = level;
+            return true;
+        }
+
+        /// <summary>Records the file's own size, which decides how many mips it can drop. Cube maps and arrays drop none.</summary>
+        internal void SetSource(GpuTexturePayload payload)
+        {
+            _sourceWidth = payload.Width;
+            _sourceHeight = payload.Height;
+            _sourceMips = payload.ArraySize > 1 ? 1 : payload.MipCount;
+            _sourceCompressed = payload.IsCompressed;
+        }
 
         internal void ReplaceTexture(
             ID3D12Resource texture,

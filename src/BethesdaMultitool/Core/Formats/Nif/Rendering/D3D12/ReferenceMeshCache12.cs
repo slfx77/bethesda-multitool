@@ -932,6 +932,7 @@ internal sealed class ReferenceMeshCache12 : IDisposable, ISubmissionParticipant
     public int FrameActiveTextureResolves => _textureCache.FrameActiveResolves;
     public int PendingTextureResolves => _textureCache.PendingResolveCount;
     public int PendingTextureUploads => _textureCache.PendingUploadCount;
+    internal GpuTextureCache12 TextureCache => _textureCache;
     public int TotalMissingModelPaths => _decoder.TotalMissingModelPaths;
     public int TotalSkinnedModelPaths => _decoder.TotalSkinnedModelPaths;
     public int TotalParseFailedModelPaths => _decoder.TotalParseFailedModelPaths;
