@@ -87,6 +87,53 @@ public class XmaFormatTests
         Assert.Equal(5008, result.EstimatedSize);
     }
 
+    [Fact]
+    public void Parse_ChunksAfterTheAudio_BelongToTheFile()
+    {
+        // XMA1 keeps its seek chunk after the audio; a carve that stops at the audio's end loses it.
+        var file = CreateXma1File();
+
+        var result = _parser.Parse([.. file, .. new byte[256]]);
+
+        Assert.NotNull(result);
+        Assert.Equal(file.Length, result.EstimatedSize);
+    }
+
+    [Fact]
+    public void Parse_AnotherFileInsideTheDeclaredSize_EndsAtTheAudio()
+    {
+        var file = CreateXma1File();
+        "DDS "u8.CopyTo(file.AsSpan(Xma1AudioEnd));
+
+        var result = _parser.Parse(file);
+
+        Assert.NotNull(result);
+        Assert.Equal(Xma1AudioEnd, result.EstimatedSize);
+    }
+
+    [Fact]
+    public void Parse_DeclaredSizePastTheBytesInView_EndsAtTheAudio()
+    {
+        var file = CreateXma1File();
+
+        var result = _parser.Parse(file.AsSpan(0, file.Length - 1));
+
+        Assert.NotNull(result);
+        Assert.Equal(Xma1AudioEnd, result.EstimatedSize);
+    }
+
+    [Fact]
+    public void Parse_DamagedAudioSize_EndsWhereTheRiffDoes()
+    {
+        var file = CreateXma1File();
+        WriteUInt32Le(file, Xma1DataChunk + 4, 0x46000800); // one damaged byte: 0x00000800 was stored
+
+        var result = _parser.Parse([.. file, .. new byte[256]]);
+
+        Assert.NotNull(result);
+        Assert.Equal(file.Length, result.EstimatedSize);
+    }
+
     [Theory]
     [InlineData(20u)] // size < 44 is invalid
     [InlineData(150u * 1024 * 1024)] // size > 100MB is invalid
@@ -134,6 +181,25 @@ public class XmaFormatTests
     #endregion
 
     #region Helper Methods
+
+    private const int Xma1DataChunk = 12 + 8 + 32;
+    private const int Xma1AudioEnd = Xma1DataChunk + 8 + 2048;
+
+    /// <summary>One packet of XMA1 as the New Vegas dumps hold it: fmt, data, then a 12-byte seek chunk.</summary>
+    private static byte[] CreateXma1File()
+    {
+        var file = new byte[Xma1AudioEnd + 8 + 12];
+        "RIFF"u8.CopyTo(file);
+        WriteUInt32Le(file, 4, (uint)file.Length - 8);
+        "WAVEfmt "u8.CopyTo(file.AsSpan(8));
+        WriteUInt32Le(file, 16, 32);
+        WriteUInt16Le(file, 20, 0x0165);
+        "data"u8.CopyTo(file.AsSpan(Xma1DataChunk));
+        WriteUInt32Le(file, Xma1DataChunk + 4, 2048);
+        "seek"u8.CopyTo(file.AsSpan(Xma1AudioEnd));
+        WriteUInt32Le(file, Xma1AudioEnd + 4, 12);
+        return file;
+    }
 
     private static byte[] CreateXmaHeader(
         bool useXma2Chunk = true,

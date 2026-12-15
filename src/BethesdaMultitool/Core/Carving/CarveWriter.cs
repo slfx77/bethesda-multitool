@@ -112,6 +112,11 @@ internal sealed class CarveWriter(
 
         var writtenPath = await WriteFileWithRetryAsync(convertedOutputFile, result.OutputData);
 
+        // The extractor reserved the carved file's own name with an empty file (CarveExtractor.BuildOutputPath). The
+        // converted copy lives in its converter's folder, so the reservation would stay behind, an empty file that no
+        // manifest entry names (a dump's carve left one for every XMA converted to WAV).
+        RemoveReservation(p.OutputFile, writtenPath);
+
         // Save atlas if available
         if (result.AtlasData != null && _saveAtlas)
         {
@@ -242,6 +247,31 @@ internal sealed class CarveWriter(
     ///         to name files that do not exist on disk.
     ///     </para>
     /// </summary>
+    /// <summary>
+    ///     Deletes the empty file that reserved <paramref name="reserved" /> when the bytes went to another path. A
+    ///     file with content is never deleted, and one that cannot be deleted stays.
+    /// </summary>
+    private static void RemoveReservation(string reserved, string written)
+    {
+        if (string.Equals(Path.GetFullPath(reserved), Path.GetFullPath(written), StringComparison.OrdinalIgnoreCase))
+        {
+            return;
+        }
+
+        try
+        {
+            var placeholder = new FileInfo(reserved);
+            if (placeholder.Exists && placeholder.Length == 0)
+            {
+                placeholder.Delete();
+            }
+        }
+        catch (Exception ex) when (ex is IOException or UnauthorizedAccessException)
+        {
+            // Held by another process: the empty file stays, and the manifest still names the converted file.
+        }
+    }
+
     private static async Task<string> WriteFileWithRetryAsync(string outputFile, byte[] data, int maxRetries = 3)
     {
         var currentPath = outputFile;

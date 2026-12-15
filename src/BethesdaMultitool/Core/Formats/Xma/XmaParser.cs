@@ -115,6 +115,13 @@ internal static class XmaParser
             {
                 state.NeedsRepair = true;
             }
+
+            // XMA1 keeps its seek chunk after the audio, so the audio's end is not the file's. The RIFF size is,
+            // once the whole RIFF is in view and no other file starts inside it.
+            if (boundarySize == reportedSize && reportedSize <= data.Length - offset)
+            {
+                actualSize = reportedSize;
+            }
         }
         else
         {

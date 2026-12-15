@@ -80,3 +80,29 @@ far as its whole 4-byte words go, 0 to 7 frames past the `fact` count on this di
 count. 315 effects (282 of them loops) carry one more block after the RIFF's declared length: it lies outside the
 chunks and is not decoded. On every 250th sound in path order (242 files) FFmpeg's samples equal those of an
 independent decoder built on the standard IMA ADPCM step and index tables. The PS3 game's own decoder was not read.
+
+## XMA in the New Vegas memory dumps (2026-12-14, DUMP-XMA)
+
+The 50 dumps under Sample/MemoryDumps hold 3,437 RIFF/WAVE XMA streams (1,013 XMA1, fmt tag 0x0165; 2,424 XMA2, 0x0166),
+counted by a Python walk written without the app's code (TestOutput/matrix-plan-20261116/DUMP-XMA/oracle). Every dump
+holds 20 to 22 XMA1 streams; the XMA2 count follows what was playing (0 to 342). An XMA1 fmt is not a WAVEFORMATEX: it
+lists its streams from +12, 20 bytes each (rate at +4, channels at +17). ⚠ An XMA1 stream keeps its `seek` chunk AFTER
+the audio: a carve that ends at the data chunk loses it, the RIFF size then runs past the bytes, and Explore refuses the
+file. Until December 15, 2026 no XMA1 stream of any dump played for that reason; `XmaParser` now takes the RIFF size
+when the whole RIFF is in the parse window and no other file's signature lies inside it. ⚠ 116 streams run past the end
+of their memory region into addresses the dump does not hold. Read a stream by virtual address with zeros for the
+missing bytes, as `CarveExtractor` does: the next file bytes belong to other memory. Explore > Assets lists each stream
+under Recovered (Files or Partial files, then Audio) as its raw carved bytes and plays it through FFmpeg with -xerror:
+1,844 play (1,002 XMA1, 842 XMA2; five of them with missing bytes), 1,521 stop at a bad packet, and 63 XMA2 streams have
+no data chunk (the memory after their fmt chunk holds something else). Nine more decode but are refused as damaged:
+eight XMA1 streams hold zeros where the `seek` chunk was, and one XMA2 data chunk declares 1.1 GB. ⚠ The streams are not
+copies of the final build's files: apart from two one-packet streams, no 2,048-byte packet equals one of the Xbox 360
+final's Fallout - Sound.bsa, Fallout - Voices1.bsa or Music files, even with the four packet header bytes left out, so
+no shipped file says whether a failing stream is damaged. A carve with conversion on (the CLI root command's default,
+the Batch tab's Convert box) converts to WAV, through FFmpeg without -xerror, every stream the parser rates under half
+usable (130 of 191 in Fallout_Release_Beta.xex2.dmp; the rating counts runs of 0x00 and 0xFF bytes, not decode errors)
+and writes the rest as .xma, repaired (XMA1 to XMA2, a seek table). ⚠ Before December 15, 2026 every file converted
+while carving (XMA to WAV, DDX to DDS, a NIF's conversion) left its name reservation behind as an empty file in the
+format's own folder (130 empty .xma in that carve); CarveWriter now deletes the reservation when it is still empty.
+Tests: DumpXmaAudioRetailTests (opt-in: every dump through Explore's route, the full analysis against the light one, a
+real carve) and CarveWriterReservationTests (default suite).
