@@ -2964,6 +2964,9 @@ internal sealed partial class ReferenceRenderer12 : Abstractions.IReferenceRende
                 _cullCellScratch.Add(cell);
             }
 
+            // Cells seen for the first time, before the partitions below, which hand out cells in fixed runs.
+            _renderCache.BuildMissingPlacementIndexes(_cullCellScratch, ParallelCullEnabled ? MaxCullPartitions : 1);
+
             // The establishment is the turn-stutter spike: it re-tests every candidate in the visible
             // square (~217k at 16 cells) whenever the pose leaves the cached tolerance, and it is the
             // dominant term on slow frames while orbiting. The per-cell work is independent — the

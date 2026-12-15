@@ -13,6 +13,7 @@ using BethesdaMultitool.Core.Formats.Nif.Rendering.Scene;
 using BethesdaMultitool.Core.Formats.Nif.Rendering.Textures;
 using BethesdaMultitool.Core.Formats.Nif.Rendering.Vegetation;
 using BethesdaMultitool.Core.Games;
+using BethesdaMultitool.Core.Orchestration;
 using BethesdaMultitool.Core.Resources;
 
 namespace BethesdaMultitool.Core.WorldData;
@@ -714,30 +715,71 @@ internal sealed class WorldRenderCache : ITrackableResource
         float maxResolvedLocalRadius = 0f,
         ReferencePlacementQueryCounters? counters = null)
     {
-        if (!_placementSpatialIndexes.TryGetValue(cell, out var index) && IsCombinedArtCell(cell))
-        {
-            // A Fallout 4 cell with XCRI: installed under the art source's generation, as its list is.
-            index = GetCombinedArtSpatialIndex(cell);
-        }
-        else if (index is null)
-        {
-            // Every other cell, as before.
-            var mine = ReferencePlacementSpatialIndex.Build(GetPlacementList(cell));
-            if (_placementSpatialIndexes.TryAdd(cell, mine))
-            {
-                TrackInstalled(mine.EstimatedBytes);
-                MergeMeshBoundsTerms(mine);
-                index = mine;
-            }
-            else
-            {
-                index = _placementSpatialIndexes[cell];
-            }
-        }
-
+        var index = GetPlacementIndex(cell);
         index.Query(centerX, centerY, radius, frustum, frustumMargin, destination, ringRadius, resolvedLocalRadius,
             maxResolvedLocalRadius, counters);
         return index.Count;
+    }
+
+    /// <summary>
+    ///     Builds the placement list and spatial index of every cell here that has none, handing the cells out one at a
+    ///     time. Building a dense cell takes many times longer than testing it: at a camera jump in Fallout 4's Boston 49
+    ///     unvisited cells took 446 ms of one frame when the cull's two partitions built them as they reached them.
+    ///     A cell's result does not depend on which thread builds it or in which order. The calling thread takes part,
+    ///     and its join does not pump messages.
+    /// </summary>
+    /// <param name="cells">The cells about to be queried.</param>
+    /// <param name="maxWorkers">The most threads to use, the caller's included.</param>
+    /// <returns>How many cells had no index.</returns>
+    internal int BuildMissingPlacementIndexes(IReadOnlyList<CellRecord> cells, int maxWorkers)
+    {
+        List<CellRecord>? missing = null;
+        for (var i = 0; i < cells.Count; i++)
+        {
+            if (!HasPlacementIndex(cells[i]))
+            {
+                (missing ??= []).Add(cells[i]);
+            }
+        }
+
+        if (missing is null)
+        {
+            return 0;
+        }
+
+        var next = -1;
+        NonPumpingParallel.For(0, Math.Clamp(maxWorkers, 1, missing.Count), _ =>
+        {
+            for (var i = Interlocked.Increment(ref next); i < missing.Count; i = Interlocked.Increment(ref next))
+            {
+                GetPlacementIndex(missing[i]);
+            }
+        });
+        return missing.Count;
+    }
+
+    private ReferencePlacementSpatialIndex GetPlacementIndex(CellRecord cell)
+    {
+        if (_placementSpatialIndexes.TryGetValue(cell, out var index))
+        {
+            return index;
+        }
+
+        if (IsCombinedArtCell(cell))
+        {
+            // A Fallout 4 cell with XCRI: installed under the art source's generation, as its list is.
+            return GetCombinedArtSpatialIndex(cell);
+        }
+
+        var mine = ReferencePlacementSpatialIndex.Build(GetPlacementList(cell));
+        if (!_placementSpatialIndexes.TryAdd(cell, mine))
+        {
+            return _placementSpatialIndexes[cell];
+        }
+
+        TrackInstalled(mine.EstimatedBytes);
+        MergeMeshBoundsTerms(mine);
+        return mine;
     }
 
     /// <summary>
