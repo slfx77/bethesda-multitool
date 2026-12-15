@@ -39,8 +39,85 @@ public sealed class RuntimeNpcAutoDetectTests : RuntimeStructReaderTestBase
         Assert.Equal(30, npc.FaceGenGeometryAsymmetric!.Length);
         Assert.Equal(50, npc.FaceGenTextureSymmetric!.Length);
         Assert.Equal(0x0000000Cu, npc.Race);
+        Assert.Equal(0x00000007u, npc.Class);
         Assert.Equal(0x0000000Au, npc.HairFormId);
         Assert.Equal(0x0000000Bu, npc.EyesFormId);
+    }
+
+    /// <summary>
+    ///     Values the New Vegas master stores and the reader once took for damage: a level of 1.5 times the player's,
+    ///     an attribute over 15, an inventory entry of count 0 and a leveled list as the template.
+    /// </summary>
+    [Fact]
+    public void ReadRuntimeNpc_KeepsTheStoredValuesOfAnUnusualPerson()
+    {
+        const int npcOffset = 0x100;
+        const int leveledListOffset = 0x5E0;
+        const int itemOffset = 0x600;
+        const int inventoryEntryOffset = 0x620;
+        var data = new byte[TotalSize];
+        var entry = WriteNpcRecord(data, npcOffset, 0x00122B99, 16, 16);
+        WriteUInt32BE(data, npcOffset + 68, 0x80);
+        WriteUInt16BE(data, npcOffset + 76, 1500);
+        data[npcOffset + 204 + 3] = 29;
+        WriteTesFormHeader(data, leveledListOffset, 0x82010000, 0x2D, 0x0000002D);
+        WriteUInt32BE(data, npcOffset + 100, FileOffsetToVa(leveledListOffset));
+        WriteTesFormHeader(data, itemOffset, 0x82010000, 0x1F, 0x0000001F);
+        WriteUInt32BE(data, inventoryEntryOffset + 4, FileOffsetToVa(itemOffset));
+        WriteUInt32BE(data, npcOffset + 120, FileOffsetToVa(inventoryEntryOffset));
+
+        var reader = RuntimeStructReader.CreateWithAutoDetect(MapSyntheticBytes(data), data.Length,
+            TwoRegionMinidumpInfo(), Array.Empty<RuntimeEditorIdEntry>(), [entry]);
+
+        var npc = reader.ReadRuntimeNpc(entry);
+
+        Assert.NotNull(npc);
+        Assert.Equal((short)1500, npc.Stats?.Level);
+        Assert.Equal(new byte[] { 5, 5, 5, 29, 5, 5, 5 }, npc.SpecialStats);
+        Assert.Equal(0x0000002Du, npc.Template);
+        var item = Assert.Single(npc.Inventory);
+        Assert.Equal((0x0000001Fu, 0), (item.ItemFormId, item.Count));
+    }
+
+    /// <summary>
+    ///     A creature is read with the two lists it shares with people, and with a level of twice the player's.
+    /// </summary>
+    [Fact]
+    public void ReadRuntimeCreature_ReadsTheInventoryTheSpellsAndALevelMultiplier()
+    {
+        const int creatureOffset = 0x100;
+        const int itemOffset = 0x600;
+        const int inventoryEntryOffset = 0x620;
+        const int spellOffset = 0x640;
+        var data = new byte[TotalSize];
+        WriteTesFormHeader(data, creatureOffset, 0x82010000, 0x2B, 0x0007DD14);
+        WriteAcbs(data, creatureOffset + 68);
+        WriteUInt32BE(data, creatureOffset + 68, 0x80);
+        WriteUInt16BE(data, creatureOffset + 76, 2000);
+        WriteTesFormHeader(data, itemOffset, 0x82010000, 0x1F, 0x0000001F);
+        WriteUInt32BE(data, inventoryEntryOffset, 2);
+        WriteUInt32BE(data, inventoryEntryOffset + 4, FileOffsetToVa(itemOffset));
+        WriteUInt32BE(data, creatureOffset + 120, FileOffsetToVa(inventoryEntryOffset));
+        WriteTesFormHeader(data, spellOffset, 0x82010000, 0x14, 0x00000014);
+        WriteUInt32BE(data, creatureOffset + 144, FileOffsetToVa(spellOffset));
+        var entry = new RuntimeEditorIdEntry
+        {
+            EditorId = "Rex",
+            FormId = 0x0007DD14,
+            FormType = 0x2B,
+            TesFormOffset = creatureOffset,
+            TesFormPointer = Xbox360MemoryUtils.VaToLong(FileOffsetToVa(creatureOffset))
+        };
+        var reader = RuntimeStructReader.CreateWithAutoDetect(MapSyntheticBytes(data), data.Length,
+            TwoRegionMinidumpInfo(), Array.Empty<RuntimeEditorIdEntry>(), []);
+
+        var creature = reader.ReadRuntimeCreature(entry);
+
+        Assert.NotNull(creature);
+        Assert.Equal((short)2000, creature.Stats?.Level);
+        var item = Assert.Single(creature.Inventory);
+        Assert.Equal((0x0000001Fu, 2), (item.ItemFormId, item.Count));
+        Assert.Equal([0x00000014u], creature.Spells);
     }
 
     [Fact]

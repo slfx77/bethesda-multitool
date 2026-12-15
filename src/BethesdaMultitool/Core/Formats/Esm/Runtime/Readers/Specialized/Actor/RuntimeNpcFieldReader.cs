@@ -525,6 +525,9 @@ internal sealed class RuntimeNpcFieldReader
         return BinaryUtils.ReadUInt16BE(view.Buffer, o);
     }
 
+    /// <summary>The most entries read of one inventory; the dumps' longest, TestQAFodder's, has 72.</summary>
+    private const int MaxInventoryEntries = 1000;
+
     /// <summary>
     ///     Read NPC inventory items from TESContainer tList at PDB
     ///     <c>TESContainer::objectList</c>. The head is 8 bytes: first node data
@@ -556,7 +559,7 @@ internal sealed class RuntimeNpcFieldReader
         // Follow chain of _Node (8 bytes each: data ptr + next ptr)
         var nextVA = firstNextPtr;
         var visited = new HashSet<uint>();
-        while (nextVA != 0 && items.Count < RuntimeMemoryContext.MaxListItems && !visited.Contains(nextVA))
+        while (nextVA != 0 && items.Count < MaxInventoryEntries && !visited.Contains(nextVA))
         {
             visited.Add(nextVA);
             var nodeFileOffset = _context.VaToFileOffset(nextVA);
@@ -631,7 +634,8 @@ internal sealed class RuntimeNpcFieldReader
 
     /// <summary>
     ///     Read S.P.E.C.I.A.L. stats from TESAttributes at dump offset +204.
-    ///     Returns 7 bytes (ST, PE, EN, CH, IN, AG, LK) or null if values look invalid.
+    ///     Returns 7 bytes (ST, PE, EN, CH, IN, AG, LK) as stored, or null when all are zero. New Vegas stores values
+    ///     over 10: 113 people of its master have one, up to 224.
     ///     Empirically verified via GSSunnySmiles (6,5,4,4,4,6,4) and CraigBoone (4,9,5,3,4,7,8).
     /// </summary>
     public byte[]? ReadNpcSpecial(byte[] buffer)
@@ -644,17 +648,7 @@ internal sealed class RuntimeNpcFieldReader
         var special = new byte[NpcSpecialSize];
         Array.Copy(buffer, NpcSpecialOffset, special, 0, NpcSpecialSize);
 
-        // Validate: each stat should be 1-10 for base values (some NPCs may exceed via perks)
-        // Allow 0-15 range to account for modified/capped values
-        for (var i = 0; i < NpcSpecialSize; i++)
-        {
-            if (special[i] > 15)
-            {
-                return null;
-            }
-        }
-
-        // Additional validation: at least one stat should be non-zero
+        // Validation: at least one stat should be non-zero
         var sum = 0;
         for (var i = 0; i < NpcSpecialSize; i++)
         {
@@ -769,10 +763,10 @@ internal sealed class RuntimeNpcFieldReader
         var count = RuntimeMemoryContext.ReadInt32BE(buf, 0);
         var pItem = BinaryUtils.ReadUInt32BE(buf, 4);
 
-        // Validate count (reasonable range for inventory)
-        if (count <= 0 || count > 100000)
+        // Validate count (reasonable range for inventory; the New Vegas master holds 105 entries of count 0)
+        if (count is < 0 or > 100000)
         {
-            Logger.Instance.Debug("[NPC] Rejected inventory item: count={0} (range 1-100000)", count);
+            Logger.Instance.Debug("[NPC] Rejected inventory item: count={0} (range 0-100000)", count);
             return null;
         }
 

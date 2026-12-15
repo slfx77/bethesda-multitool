@@ -116,7 +116,8 @@ public sealed class RuntimeStructReader
         ProbeResults = probeResults;
         _context = new RuntimeMemoryContext(accessor, fileSize, minidumpInfo)
         {
-            EditorIdsByFormId = probeResults?.EditorIdsByFormId
+            EditorIdsByFormId = probeResults?.EditorIdsByFormId,
+            FormTypeRemap = probeResults?.FormTypeRemap
         };
         _actors = new RuntimeActorReader(_context, npcLayoutProbe);
         _generic = new RuntimeGenericReader(_context, probeResults?.GenericTypeShifts);
@@ -238,7 +239,8 @@ public sealed class RuntimeStructReader
         IReadOnlyList<RuntimeEditorIdEntry>? allEntries = null,
         IReadOnlyList<RuntimeEditorIdEntry>? landEntries = null)
     {
-        var context = new RuntimeMemoryContext(accessor, fileSize, minidumpInfo);
+        var formTypeRemap = allEntries != null ? RuntimeBuildOffsets.ReadRemap(allEntries) : null;
+        var context = new RuntimeMemoryContext(accessor, fileSize, minidumpInfo) { FormTypeRemap = formTypeRemap };
         if (landEntries is { Count: > 0 })
         {
             // Correlation-resolved LAND byte for evidence-gating the cell→LAND pointer follow
@@ -303,7 +305,8 @@ public sealed class RuntimeStructReader
                 // the QUST brute-force scan would pick the first arbitrary Script* pointer
                 // it finds in struct memory — for a TESQuest captured mid-tutorial-execution
                 // that's a runtime-cached unrelated script (CGTutorialSCRIPT bound to VMS01).
-                EditorIdsByFormId = editorIdsByFormId
+                EditorIdsByFormId = editorIdsByFormId,
+                FormTypeRemap = formTypeRemap
             };
         }
         else if (npcLayoutProbe != null || worldCellLayoutProbe != null)

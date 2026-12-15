@@ -2467,3 +2467,33 @@ cluttermonkey "not drawn: weapons at rest (Clutterbane);" and
 (TestOutput/evidence-20261116/19-evening-cli/out-b20/mw-actors.out.txt; the opt-in view group passed 5 of 5). Gallery
 tiles stay refused (Morrowind is not a reviewed game for tiles). Nobody has looked at it in the app. The opt-in
 Morrowind actor group passed 8 of 8 on the Bethesda session's build 16.
+
+## New Vegas people and creatures in a memory dump
+
+Measured December 15, 2026 over the 50 dumps under `Sample/MemoryDumps` with a reader outside the app
+(`TestOutput/matrix-plan-20261116/DUMP-ACTORS/oracle`: people.py, creatures.py), which uses no symbol file: a dump
+keeps its run-time type information, so `.?AVTESNPC@@` leads to the type descriptor, the class's table and every object
+that carries it, and the class hierarchy there gives the offsets of the base classes. `DumpActorsRetailTests` (opt-in)
+holds the app to it.
+
+- **Names.** An editor id is the key under which the game's own map holds the object. Such a key can be one to three
+  letters long (the faction NCR, the creature Rex, the item Jet, the topic p): a key that leads to a form is an id
+  however short, a key that leads nowhere still needs four letters (`EsmEditorIdValidator.IsMapKey`).
+- **Two layouts of TESNPC.** Hair, eyes, combat style and head parts lie at 440, 448, 468 and 476 in the three
+  `Fallout_Debug` dumps and at 456, 464, 484 and 492 in the others. The CLASS lies before them, at 320 in both: the
+  appearance shift must not reach it, and while it did no person of any dump had a class.
+- **Stored values that look like damage and are not.** A level with the flag 0x80 is a multiplier in THOUSANDTHS of the
+  player's level (500 to 2000 in the masters, so 2000 is twice the level). An attribute can be over 10: 113 people of
+  the 2022 master have one, up to 224. An inventory entry can have count 0 (105 entries of that master). A template can
+  be a leveled list (TESLevCharacter, TESLevCreature) instead of an actor. An inventory can be longer than 50 entries
+  (TestQAFodder has 72).
+- **Display names** (TESFullName) belong to every class that has that base: creatures (778 of the 1,004 of
+  Jacobstown.dmp have one) and terminals (310) as well as items. `EsmEditorIdConstants.FullNameOffsetByFormType` takes
+  the offsets from `PdbStructLayouts`; the list typed by hand before it lacked both and about 25 other types.
+- **One dump numbers its types otherwise.** In `Fallout_Release_Beta.xex.dmp` every type from WRLD on has the final
+  number plus one (WRLD 0x42, VTYP 0x5E). `RuntimeBuildOffsets.ApplyDriftCorrection` corrects the ENTRIES; the bytes in
+  memory stay, so a pointer target's type goes through `RuntimeMemoryContext.FormTypeRemap` before it is compared.
+  Measured over every class the editor id maps name: the other 49 dumps have the final numbers.
+- **Not listed by the app.** Every dump taken in play also holds 294 to 1,049 people without an editor id and with a
+  form id of 0xFF......: the game made them from leveled lists while it ran.
+- Dumps taken before the game data was loaded (about 146 MB each) hold no people.

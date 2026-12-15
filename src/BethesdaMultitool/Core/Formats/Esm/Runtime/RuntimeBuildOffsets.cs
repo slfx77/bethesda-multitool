@@ -387,6 +387,28 @@ internal static class RuntimeBuildOffsets
         return remap;
     }
 
+    /// <summary>
+    ///     The remap (type byte in memory → the final build's number) that <see cref="ApplyDriftCorrection" /> left on
+    ///     the entries as <see cref="RuntimeEditorIdEntry.OriginalFormType" />, or null when it changed none. The
+    ///     bytes in the dump stay as they are, so whoever reads one there needs this.
+    /// </summary>
+    internal static Dictionary<byte, byte>? ReadRemap(IEnumerable<RuntimeEditorIdEntry> entries)
+    {
+        Dictionary<byte, byte>? remap = null;
+        foreach (var entry in entries)
+        {
+            if (entry.OriginalFormType is not { } original || original == entry.FormType)
+            {
+                continue;
+            }
+
+            remap ??= [];
+            remap.TryAdd(original, entry.FormType);
+        }
+
+        return remap;
+    }
+
     private static void ApplyRemap(IEnumerable<RuntimeEditorIdEntry> entries, Dictionary<byte, byte> remap)
     {
         foreach (var entry in entries)

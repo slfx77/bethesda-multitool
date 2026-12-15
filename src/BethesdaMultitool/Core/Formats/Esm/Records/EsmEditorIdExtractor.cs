@@ -432,7 +432,7 @@ internal static class EsmEditorIdExtractor
                 ? ReadDisplayName(memoryContext, formType, tesFormVa.Value)
                 : null;
 
-            if (editorId != null && editorId.Length >= 4 && EsmEditorIdValidator.IsValidEditorId(editorId))
+            if (editorId != null && EsmEditorIdValidator.IsMapKey(editorId, formId != 0))
             {
                 var entry = new RuntimeEditorIdEntry
                 {

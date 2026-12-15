@@ -24,6 +24,23 @@ public sealed class EsmEditorIdExtractorTests
         Assert.Equal(expected, PdbStructLayouts.GetTesFormInteriorOffset(layout));
     }
 
+    /// <summary>
+    ///     A creature, a terminal and a class have a name as a weapon has; a static and a script have none.
+    /// </summary>
+    [Theory]
+    [InlineData((byte)0x07, 44)]
+    [InlineData((byte)0x17, 68)]
+    [InlineData((byte)0x22, 4)]
+    [InlineData((byte)0x28, 68)]
+    [InlineData((byte)0x2B, 228)]
+    [InlineData((byte)0x11, null)]
+    [InlineData((byte)0x20, null)]
+    public void FullNameOffset_IsKnownForEveryClassWithAName(byte formType, int? expected)
+    {
+        Assert.Equal(expected,
+            EsmEditorIdConstants.FullNameOffsetByFormType.TryGetValue(formType, out var offset) ? offset : null);
+    }
+
     [Fact]
     public void ReadDisplayName_MsttRebasesTesFormPointerToObjectFullName()
     {

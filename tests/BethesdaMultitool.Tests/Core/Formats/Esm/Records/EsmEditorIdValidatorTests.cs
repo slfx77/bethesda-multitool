@@ -29,6 +29,23 @@ public class EsmEditorIdValidatorTests
 
     #endregion
 
+    #region IsMapKey
+
+    [Theory]
+    [InlineData("NCR", true, true)]
+    [InlineData("p", true, true)]
+    [InlineData("NCR", false, false)] // Three letters that lead to no form say nothing
+    [InlineData("N?R", true, false)]
+    [InlineData("", true, false)]
+    [InlineData("MS01", false, true)]
+    [InlineData("katSkatSkatS", true, false)]
+    public void IsMapKey_TakesAShortKeyOnlyWhenItLeadsToAForm(string key, bool leadsToForm, bool expected)
+    {
+        Assert.Equal(expected, EsmEditorIdValidator.IsMapKey(key, leadsToForm));
+    }
+
+    #endregion
+
     #region IsValidEditorId — Invalid Cases
 
     [Fact]

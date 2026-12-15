@@ -14,6 +14,12 @@ namespace BethesdaMultitool.Core.Formats.Esm.Runtime.Readers.Specialized.Actor;
 /// </summary>
 internal sealed class RuntimeActorReader
 {
+    /// <summary>
+    ///     The highest player-level multiplier taken for one, in the stored thousandths (ten times the player's level).
+    ///     The New Vegas masters go up to 2000.
+    /// </summary>
+    private const int MaxLevelMultiplier = 10_000;
+
     private readonly RuntimeMemoryContext _context;
     private readonly RuntimeNpcLayoutProbeResult _npcLayoutProbe;
     private readonly RuntimePdbFieldAccessor _pdbFields;
@@ -92,6 +98,9 @@ internal sealed class RuntimeActorReader
             return null;
         }
 
+        // The class lies before the face data whose shift is registered below, so it is read at its own PDB offset.
+        var classFormId = view.FormIdPointer("pCl", "TESNPC", 0x07);
+
         var appearanceShift = _npcLayoutProbe.Layout.AppearanceShift;
         var lateAppearanceShift = _npcLayoutProbe.Layout.LateAppearanceShift;
         view.WithShift("TESNPC", 16 + appearanceShift);
@@ -135,10 +144,10 @@ internal sealed class RuntimeActorReader
 
         // Follow pointer fields to get FormIDs (all PDB-aligned in core region)
         var race = view.FormIdPointer("pFormRace", "TESRaceForm", 0x0C);
-        var classFormId = view.FormIdPointer("pCl", "TESNPC", 0x07);
         var deathItem = view.FormIdPointer("pDeathItem", "TESActorBaseData");
         var voiceType = view.FormIdPointer("pVoiceType", "TESActorBaseData", 0x5D);
-        var template = view.FormIdPointer("pTemplateForm", "TESActorBaseData", 0x2A);
+        // A template is an actor or a leveled list of them.
+        var template = view.FormIdPointer("pTemplateForm", "TESActorBaseData");
 
         // Read sub-item lists (container inventory, faction memberships) — list-head
         // offsets come from PDB via the view; the walker chases heap nodes externally.
@@ -309,6 +318,10 @@ internal sealed class RuntimeActorReader
         var packages = NpcFields.ReadPackageList(creaView);
         var factions = NpcFields.ReadNpcFactions(creaView);
 
+        // TESContainer and TESSpellList are bases of TESActorBase, so both lists are read as a person's are.
+        var inventory = NpcFields.ReadNpcInventory(creaView);
+        var spells = NpcFields.ReadSpellList(creaView);
+
         // Read OBND bounding box from BoundData (TESBoundObject base — first 12 bytes are
         // X1,Y1,Z1,X2,Y2,Z2 as int16). Zero-bounds collapse to null so engine doesn't get
         // a degenerate bbox.
@@ -325,7 +338,7 @@ internal sealed class RuntimeActorReader
         }
 
         var voiceType = creaView.FormIdPointer("pVoiceType", "TESActorBaseData", 0x5D);
-        var template = creaView.FormIdPointer("pTemplateForm", "TESActorBaseData", 0x2A);
+        var template = creaView.FormIdPointer("pTemplateForm", "TESActorBaseData");
         var combatStyle = creaView.FormIdPointer("pCombatStyle", "TESCreature", 0x4A);
         var bodyPartData = creaView.FormIdPointer("pBodyPartData", "TESCreature");
         var impactDataSet = creaView.FormIdPointer("pImpactDataSet", "TESCreature");
@@ -362,6 +375,8 @@ internal sealed class RuntimeActorReader
             AttackDamage = attackDamage,
             Packages = packages,
             Factions = factions,
+            Inventory = inventory,
+            Spells = spells,
             Script = scriptFormId,
             ModelPath = modelPath,
             Offset = offset,
@@ -513,11 +528,10 @@ internal sealed class RuntimeActorReader
             return null;
         }
 
-        // Level: when PC Level Mult flag (bit 7) is set, level is a multiplier × 100
-        // (e.g., 800 = 8.00× player level), so allow up to 1000.
-        // Otherwise, fixed level: -128 to 100.
+        // Level: when PC Level Mult flag (bit 7) is set, level is a multiplier in thousandths
+        // (e.g., 1100 = 1.1 times the player's level). Otherwise, fixed level: -128 to 100.
         var isPcLevelMult = (flags & 0x80) != 0;
-        var maxLevel = isPcLevelMult ? 1000 : 100;
+        var maxLevel = isPcLevelMult ? MaxLevelMultiplier : 100;
         if (level < -128 || level > maxLevel)
         {
             Logger.Instance.Debug("[ACBS] Rejected at offset 0x{0:X}: level={1} (max={2})", structOffset + acbsStart,
@@ -584,8 +598,8 @@ internal sealed class RuntimeActorReader
             return null;
         }
 
-        // Level should be reasonable (-127 to 255 for creatures/NPCs)
-        if (level < -127 || level > 255)
+        // Level should be reasonable (-127 to 255), or a multiplier in thousandths when the PC Level Mult flag is set
+        if (level < -127 || level > ((flags & 0x80) != 0 ? MaxLevelMultiplier : 255))
         {
             return null;
         }

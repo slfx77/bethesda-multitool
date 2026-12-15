@@ -45,6 +45,9 @@ internal sealed class RuntimeProbeResults
     /// </summary>
     public IReadOnlyDictionary<byte, int>? GenericTypeShifts { get; init; }
 
+    /// <summary>See <see cref="RuntimeMemoryContext.FormTypeRemap" />.</summary>
+    public IReadOnlyDictionary<byte, byte>? FormTypeRemap { get; init; }
+
     /// <summary>
     ///     FormID → enumerated runtime entry lookup. Surfaced on <see cref="RuntimeMemoryContext" />
     ///     so specialized readers can resolve candidate pointers to their EditorIds — primarily

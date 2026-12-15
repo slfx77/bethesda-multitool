@@ -80,6 +80,40 @@ public sealed class RuntimeMemoryContextTests
         Assert.Equal(2, score.MaxPoints);
     }
 
+    /// <summary>
+    ///     A dump of a build that numbered its types one higher from WRLD on: a voice type (0x5D) carries 0x5E there,
+    ///     and an impact (0x5E) 0x5F. The entries carry the final numbers, the memory keeps its own.
+    /// </summary>
+    [Fact]
+    public void FollowPointerToFormId_TakesTheTypeByItsFinalNumber()
+    {
+        const uint voiceVa = RuntimeReaderTestFixture.HeapBaseVa + 0x100;
+        const uint voiceId = 0x0013579B;
+        var form = new byte[24];
+        form[4] = 0x5E;
+        BinaryPrimitives.WriteUInt32BigEndian(form.AsSpan(12), voiceId);
+        var plain = RuntimeReaderTestFixture.Default().WithStruct(form, voiceVa).BuildContext();
+        var renumbered = new RuntimeMemoryContext(plain.Accessor, plain.FileSize, plain.MinidumpInfo)
+        {
+            FormTypeRemap = RuntimeBuildOffsets.ReadRemap(
+            [
+                new RuntimeEditorIdEntry
+                {
+                    EditorId = "MaleAdult01", FormId = voiceId, FormType = 0x5D, OriginalFormType = 0x5E
+                },
+                new RuntimeEditorIdEntry { EditorId = "NVBrahmin", FormId = 1, FormType = 0x2B }
+            ])
+        };
+        var pointer = new byte[4];
+        BinaryPrimitives.WriteUInt32BigEndian(pointer, voiceVa);
+
+        Assert.Equal(voiceId, renumbered.FollowPointerToFormId(pointer, 0, 0x5D));
+        Assert.Equal(voiceId, renumbered.FollowPointerVaToFormId(voiceVa, 0x5D));
+        Assert.Null(renumbered.FollowPointerToFormId(pointer, 0, 0x5E));
+        Assert.Null(plain.FollowPointerToFormId(pointer, 0, 0x5D));
+        Assert.Equal(voiceId, plain.FollowPointerToFormId(pointer, 0, 0x5E));
+    }
+
     [Fact]
     public void ReadBytesAtVa_StitchesVaContiguousRegionsWithNonContiguousFileOffsets()
     {

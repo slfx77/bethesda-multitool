@@ -191,8 +191,9 @@ internal static class RuntimeNpcLayoutProbe
             details.Append("AI, ");
         }
 
+        // Nearly every person has attributes of 15 or less, so larger ones say nothing for this layout.
         var special = fields.ReadNpcSpecial(buffer);
-        if (special != null)
+        if (special != null && special.All(static value => value <= 15))
         {
             score += SecondarySignalScore;
             details.Append("SPECIAL, ");

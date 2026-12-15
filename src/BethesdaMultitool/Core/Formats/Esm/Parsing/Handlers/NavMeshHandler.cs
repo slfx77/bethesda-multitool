@@ -4,6 +4,7 @@ using BethesdaMultitool.Core.Formats.Esm.Conversion.Processing;
 using BethesdaMultitool.Core.Formats.Esm.Models;
 using BethesdaMultitool.Core.Formats.Esm.Models.Records.World;
 using BethesdaMultitool.Core.Formats.Esm.Records;
+using BethesdaMultitool.Core.Formats.Esm.Runtime;
 using BethesdaMultitool.Core.Utils;
 
 namespace BethesdaMultitool.Core.Formats.Esm.Parsing.Handlers;
@@ -175,7 +176,7 @@ internal sealed class NavMeshHandler(RecordParserContext context) : RecordHandle
         // to every raw byte it reads in the pAllForms walk and heap-scan validation so
         // the canonical 0x39/0x41/0x43 constants work across early-build drift (e.g. Nov 2009
         // +1 shift at 0x46). Identity (null) when no drift was detected.
-        var driftRemap = BuildDriftRemap(Context.ScanResult.RuntimeEditorIds);
+        var driftRemap = RuntimeBuildOffsets.ReadRemap(Context.ScanResult.RuntimeEditorIds);
 
         // Multi-source cell enumeration. Falls back to editor-id-only enumeration
         // (Path 0 inline) when the upstream pointer-triple scan didn't expose pAllForms.
@@ -338,33 +339,6 @@ internal sealed class NavMeshHandler(RecordParserContext context) : RecordHandle
         }
 
         return (added, rejected);
-    }
-
-    /// <summary>
-    ///     Reconstructs the drift remap (raw-byte → canonical-byte) from
-    ///     <see cref="RuntimeEditorIdEntry.OriginalFormType" /> fields. These are populated
-    ///     upstream by <c>RuntimeBuildOffsets.ApplyDriftCorrection</c> only when an entry's
-    ///     FormType byte was changed; absence means identity. The reconstructed dictionary
-    ///     is passed into <see cref="RuntimeCellEnumerator" /> so its raw-heap reads
-    ///     (pAllForms and heap-scan readers) use the same canonical FormType
-    ///     space as the editor-id entries it shares with Path 0.
-    /// </summary>
-    private static Dictionary<byte, byte>? BuildDriftRemap(
-        IReadOnlyList<RuntimeEditorIdEntry> editorIdEntries)
-    {
-        Dictionary<byte, byte>? remap = null;
-        foreach (var entry in editorIdEntries)
-        {
-            if (entry.OriginalFormType is not { } original || original == entry.FormType)
-            {
-                continue;
-            }
-
-            remap ??= [];
-            remap.TryAdd(original, entry.FormType);
-        }
-
-        return remap;
     }
 
     private static RuntimeCellEnumeration FallbackEnumerateEditorIdCellsOnly(

@@ -41,6 +41,20 @@ internal static class EsmEditorIdValidator
     }
 
     /// <summary>
+    ///     Whether a key of the game's own editor ID map is an editor ID. A key that leads to a form is one however
+    ///     short it is: New Vegas names a faction "NCR", a creature "Rex", an item "Jet" and a topic "p". A key
+    ///     without a readable form has only its text to go by.
+    /// </summary>
+    /// <param name="key">The map item's key.</param>
+    /// <param name="leadsToForm">Whether the map item's value is a form with a valid header.</param>
+    internal static bool IsMapKey(string key, bool leadsToForm)
+    {
+        return leadsToForm && key.Length is > 0 and < 4
+            ? key.All(static c => char.IsAsciiLetterOrDigit(c) || c == '_')
+            : key.Length >= 4 && IsValidEditorId(key);
+    }
+
+    /// <summary>
     ///     Detect repeated substring patterns (e.g., "katSkatSkatS" repeats "katS").
     /// </summary>
     internal static bool HasRepeatedPattern(string s)

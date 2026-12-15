@@ -35,6 +35,13 @@ internal sealed class RuntimeMemoryContext(
     public byte? ResolvedLandFormType { get; set; }
 
     /// <summary>
+    ///     Type byte in this dump's memory → the final build's number for that type, for the types an earlier
+    ///     build numbered otherwise; null when the dump numbers every type as the final build does. One dump of the
+    ///     New Vegas set has such numbers: its types are one higher from WRLD on.
+    /// </summary>
+    public IReadOnlyDictionary<byte, byte>? FormTypeRemap { get; init; }
+
+    /// <summary>
     ///     FormID → enumerated runtime entry (editor id, form type, base offset). Populated
     ///     by
     ///     <see
@@ -458,6 +465,11 @@ internal sealed class RuntimeMemoryContext(
             : FollowPointerToFormIdCore(buffer, pointerOffset, acceptableFormTypes.Contains);
     }
 
+    private byte ToFinalFormType(byte stored)
+    {
+        return FormTypeRemap != null && FormTypeRemap.TryGetValue(stored, out var final) ? final : stored;
+    }
+
     private uint? FollowPointerToFormIdCore(byte[] buffer, int pointerOffset, Func<byte, bool>? isAcceptableFormType)
     {
         if (pointerOffset + 4 > buffer.Length)
@@ -482,7 +494,7 @@ internal sealed class RuntimeMemoryContext(
             return null;
         }
 
-        var formType = tesFormBuffer[4];
+        var formType = ToFinalFormType(tesFormBuffer[4]);
         if (isAcceptableFormType != null)
         {
             if (!isAcceptableFormType(formType))
@@ -535,7 +547,7 @@ internal sealed class RuntimeMemoryContext(
             return null;
         }
 
-        var formType = formBuf[4];
+        var formType = ToFinalFormType(formBuf[4]);
         if (expectedFormType.HasValue)
         {
             if (formType != expectedFormType.Value)
