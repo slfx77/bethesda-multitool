@@ -141,6 +141,44 @@ public class Tes3LoadOrderMergeTests
         Assert.Equal(0x000010u, placed.BaseFormId); // and its FormId resolved too
     }
 
+    /// <summary>
+    ///     An expansion's reference to a creature or a person of its master learns only in the merge which one it
+    ///     places (64 references of Tribunal.esm, 4 of Bloodmoon.esm). The topic of the same id is never its base.
+    /// </summary>
+    [Theory]
+    [InlineData("CREA", @"r\rat.nif", "ACRE")]
+    [InlineData("NPC_", null, "ACHR")]
+    public void ResolvePlacedModels_GivesAnExpansionsReferenceItsMastersActor(string baseType, string? model,
+        string placedType)
+    {
+        var master = new RecordCollection
+        {
+            IsTes3 = true,
+            GenericRecords =
+            [
+                new GenericEsmRecord { FormId = 0x10, RecordType = baseType, EditorId = "Rat", ModelPath = model },
+                new GenericEsmRecord { FormId = 0x11, RecordType = "DIAL", EditorId = "rat" }
+            ]
+        };
+        var overlay = new RecordCollection
+        {
+            IsTes3 = true,
+            Cells =
+            [
+                new CellRecord
+                {
+                    FormId = 0x20,
+                    PlacedObjects = [new PlacedReference { FormId = 0x30, RecordType = "REFR", BaseEditorId = "rat" }]
+                }
+            ]
+        };
+
+        var merged = master.MergeWith(overlay).ResolvePlacedModels();
+
+        var placed = Assert.Single(Assert.Single(merged.Cells).PlacedObjects);
+        Assert.Equal((placedType, 0x10u, model), (placed.RecordType, placed.BaseFormId, placed.ModelPath));
+    }
+
     [Fact]
     public void ResolvePlacedModels_BackfillsByFormIdFromMergedIndex()
     {

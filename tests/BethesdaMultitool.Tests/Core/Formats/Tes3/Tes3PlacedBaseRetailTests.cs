@@ -1,3 +1,6 @@
+using BethesdaMultitool.Core.Analysis;
+using BethesdaMultitool.Core.Formats.Esm.Models;
+using BethesdaMultitool.Core.Semantic;
 using BethesdaMultitool.Core.WorldData;
 using BethesdaMultitool.Tests.Helpers;
 using Xunit;
@@ -66,6 +69,50 @@ public sealed class Tes3PlacedBaseRetailTests
         Assert.Equal(creatures, placedActors.Count(placed => drawn.Contains(placed.FormId)));
         Assert.DoesNotContain(placedActors, placed => placed.RecordType == "ACHR" && drawn.Contains(placed.FormId));
         Assert.Equal(scaled, placedActors.Count(static placed => placed.BaseScale is { } own && own != 1f));
+    }
+
+    /// <summary>
+    ///     The three Steam masters merged place the 1,357 creatures and 3,441 people their files name
+    ///     (oracle/cross.py): 60 creatures and 8 people are placed by an expansion but defined by Morrowind.esm, so
+    ///     each is an actor only after the merge. Bethesda's own merge, the Game of the Year disc, places 3,441 people.
+    /// </summary>
+    [Fact]
+    public async Task TheMergedMastersPlaceTheActorsOfAllThree()
+    {
+        BucketBTestGuard.SkipUnlessEnabled();
+        var folder = Path.GetDirectoryName(RealAssetPaths.Masters.Morrowind());
+        Assert.SkipWhen(folder is null, RealAssetPaths.SkipMessage("Morrowind.esm"));
+        var sources = new List<SemanticSource>();
+        foreach (var name in new[] { "Morrowind.esm", "Tribunal.esm", "Bloodmoon.esm" })
+        {
+            var path = Path.Combine(folder, name);
+            Assert.SkipUnless(File.Exists(path), RealAssetPaths.SkipMessage(name));
+            var loaded = await RealAssetEsmCache.LoadAsync(path, TestContext.Current.CancellationToken);
+            sources.Add(new SemanticSource
+            {
+                FilePath = path,
+                FileType = AnalysisFileType.EsmFile,
+                Records = loaded.Records,
+                Resolver = loaded.Resolver
+            });
+        }
+
+        var merged = new SemanticSourceSet(sources).BuildMergedRecords();
+        Assert.NotNull(merged);
+        Assert.Equal((1_297, 3_433), Actors(merged));
+        // The pass writes into each cell's list, which the cached masters still hold.
+        var own = merged with
+        {
+            Cells = [.. merged.Cells.Select(static cell => cell with { PlacedObjects = [.. cell.PlacedObjects] })]
+        };
+        Assert.Equal((1_357, 3_441), Actors(own.ResolvePlacedModels()));
+    }
+
+    private static (int Creatures, int People) Actors(RecordCollection records)
+    {
+        var types = records.Cells.SelectMany(static cell => cell.PlacedObjects)
+            .CountBy(static placed => placed.RecordType).ToDictionary(StringComparer.Ordinal);
+        return (types["ACRE"], types["ACHR"]);
     }
 
     private static string? DataFiles(string? build)

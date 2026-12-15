@@ -792,7 +792,8 @@ public record RecordCollection : IReflectedEsmModel
     ///         <item>
     ///             by <see cref="PlacedReference.BaseEditorId" /> for refs whose cross-plugin FormID is
     ///             unresolved — TES3 references are editor-id strings, so a master-defined base leaves
-    ///             <c>BaseFormId == 0</c> — which also backfills the FormID.
+    ///             <c>BaseFormId == 0</c> — which also backfills the FormID, and the creature or person the
+    ///             reference could not know it places.
     ///         </item>
     ///     </list>
     ///     Call after <see cref="MergeWith" />; mutates each cell's <see cref="CellRecord.PlacedObjects" />
@@ -805,10 +806,10 @@ public record RecordCollection : IReflectedEsmModel
             return this;
         }
 
-        // editor-id → (FormId, model) over the merged base set, for string-keyed refs whose per-plugin
+        // editor-id → base record over the merged base set, for string-keyed refs whose per-plugin
         // FormID didn't resolve cross-plugin (TES3). Built lazily: TES4+ refs resolve by FormID first and
         // never need it. TES3 routes every base into GenericRecords, which carry both the id and the MODL.
-        Dictionary<string, (uint FormId, string Model)>? byEditorId = null;
+        Dictionary<string, GenericEsmRecord>? byEditorId = null;
 
         foreach (var cell in Cells)
         {
@@ -834,13 +835,20 @@ public record RecordCollection : IReflectedEsmModel
                     continue;
                 }
 
-                byEditorId ??= BuildGenericEditorIdModelMap();
+                byEditorId ??= BuildGenericEditorIdBaseMap();
                 if (byEditorId.TryGetValue(p.BaseEditorId, out var found))
                 {
                     refs[i] = p with
                     {
-                        ModelPath = found.Model,
-                        BaseFormId = p.BaseFormId == 0 ? found.FormId : p.BaseFormId
+                        ModelPath = found.ModelPath,
+                        BaseFormId = p.BaseFormId == 0 ? found.FormId : p.BaseFormId,
+                        RecordType = found.RecordType switch
+                        {
+                            "CREA" => "ACRE",
+                            "NPC_" => "ACHR",
+                            _ => p.RecordType
+                        },
+                        BaseScale = p.BaseScale ?? found.Tes3?.Actor?.Scale
                     };
                 }
             }
@@ -849,16 +857,19 @@ public record RecordCollection : IReflectedEsmModel
         return this;
     }
 
-    // editor-id → (FormId, model) from the generic base records, last-wins so a higher-priority plugin's
-    // override of a base's mesh takes effect. Used by ResolvePlacedModels for TES3 string-keyed refs.
-    private Dictionary<string, (uint FormId, string Model)> BuildGenericEditorIdModelMap()
+    // editor-id → base record from the generic base records, last-wins so a higher-priority plugin's
+    // override of a base's mesh takes effect. Used by ResolvePlacedModels for TES3 string-keyed refs. Only a
+    // record with a model counts, since a topic or a script can have an object's id; a Morrowind person is built
+    // from body parts and mostly names no model.
+    private Dictionary<string, GenericEsmRecord> BuildGenericEditorIdBaseMap()
     {
-        var map = new Dictionary<string, (uint, string)>(StringComparer.OrdinalIgnoreCase);
+        var map = new Dictionary<string, GenericEsmRecord>(StringComparer.OrdinalIgnoreCase);
         foreach (var rec in GenericRecords)
         {
-            if (!string.IsNullOrEmpty(rec.EditorId) && !string.IsNullOrEmpty(rec.ModelPath))
+            if (!string.IsNullOrEmpty(rec.EditorId) &&
+                (!string.IsNullOrEmpty(rec.ModelPath) || rec.RecordType == "NPC_"))
             {
-                map[rec.EditorId] = (rec.FormId, rec.ModelPath);
+                map[rec.EditorId] = rec;
             }
         }
 
