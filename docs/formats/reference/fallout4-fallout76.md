@@ -716,6 +716,13 @@ another reference file (the table in CLAUDE.md lists them).
   to the equal-priority rule (the earlier ARMA has a skin swap list, NAM2 / NAM3) is left out: only three arms of the
   synth armor have such a list. Fallout 76's program is not read; it keeps BMT's older rule (whole skin material,
   overlapping clothes refused).
+- **Fallout 4 standard head parts** (2026-12-15; Read in the files, Measured on five stored heads). A RACE holds one
+  list of standard head parts per sex: NAM0, then MNAM or FNAM, then pairs of INDX and HEAD. A person whose record
+  names no hair (Nat, most children, Sylvia Cooper) has the standard hair of the race in the stored head, as a shape
+  with that HDPT's EditorID. It takes the person's hair color like any own part: HCLF of the NPC_, or the race's (two
+  FormIDs, men then women) where the record names none (TESNPC::GetHairColor, 1.10.155, Read; no NPC_ of Fallout4.esm
+  stores the separate beard color, BCLF, that the game also knows). BMT keeps these parts apart
+  (NpcHeadPartSource.IsRaceDefaultOnly), because a head holds them only where the record names none of that kind.
 - **Fallout 4 scenes as data** (2026-11-17, `74d14a717`; "rule n" is a checked Fallout 4 rule of
   DIALOGUE-SYSTEM-RE/L4-F4, scout-verify section 4, rules 1 to 18, and round2-verify section 6, rules 19 to 42; the
   layout is xEdit's wbDefinitionsFO4; counts measured on the installed Fallout4.esm, 330,776,576 bytes, SHA-256

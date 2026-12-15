@@ -182,15 +182,31 @@ internal static class FalloutActorAppearanceRecordScanner
         CheckUnique(fields, "WNAM", 4, issues);
         bool? female = null;
         string? maleSkeleton = null, femaleSkeleton = null;
+        var (maleHead, femaleHead) = (new List<RaceHeadPartReference>(), new List<RaceHeadPartReference>());
+        List<RaceHeadPartReference>? head = null;
+        uint? headIndex = null;
         var inSkeleton = true;
         foreach (var field in fields)
         {
             if (field.Signature is "NAM0" or "NAM1" or "NAM3")
             {
                 inSkeleton = false;
+                head = null;
             }
             if (!inSkeleton)
             {
+                // The head section holds one list per sex: NAM0, MNAM or FNAM, then pairs of INDX and HEAD.
+                if (field.Signature is "MNAM" or "FNAM" && field.Data.Length == 0)
+                {
+                    head = field.Signature == "FNAM" ? femaleHead : maleHead;
+                }
+                else if (field.Signature == "HEAD" && headIndex is { } index && field.Data.Length == 4)
+                {
+                    head?.Add(new RaceHeadPartReference(index, BinaryUtils.ReadUInt32(field.Data, 0, bigEndian)));
+                }
+                headIndex = field.Signature == "INDX" && field.Data.Length == 4
+                    ? BinaryUtils.ReadUInt32(field.Data, 0, bigEndian)
+                    : null;
                 continue;
             }
             if (field.Signature is "MNAM" or "FNAM" && field.Data.Length == 0)
@@ -216,13 +232,18 @@ internal static class FalloutActorAppearanceRecordScanner
             }
         }
         var slots = fields.FirstOrDefault(static field => field.Signature == "DATA" && field.Data.Length >= 68)?.Data;
+        var hair = fields.FirstOrDefault(static field => field.Signature == "HCLF" && field.Data.Length == 8)?.Data;
         return new RaceScanEntry
         {
+            MaleHairColorFormId = hair is null ? null : BinaryUtils.ReadUInt32(hair, 0, bigEndian),
+            FemaleHairColorFormId = hair is null ? null : BinaryUtils.ReadUInt32(hair, 4, bigEndian),
             Fallout4HeadSlots = slots is null ? null : new Fallout4HeadSlots(
                 BinaryUtils.ReadInt32(slots, 48, bigEndian), BinaryUtils.ReadInt32(slots, 52, bigEndian),
                 BinaryUtils.ReadInt32(slots, 64, bigEndian)),
             EditorId = Text(fields, "EDID"), SkinFormId = Form(fields, "WNAM", bigEndian),
             ArmorRaceFormId = Form(fields, "RNAM", bigEndian),
+            MaleHeadParts = maleHead,
+            FemaleHeadParts = femaleHead,
             MaleSkeletonModelPath = maleSkeleton, FemaleSkeletonModelPath = femaleSkeleton
         };
     }

@@ -9,7 +9,7 @@ internal static class Fallout4ActorHair
     internal static bool Apply(RenderableSubmesh mesh, NpcAppearance appearance)
     {
         if (appearance.Fallout4HairColor is not { } color ||
-            mesh.ShapeName is null || !appearance.HeadParts.Any(part => !part.IsRaceDefaultOnly &&
+            mesh.ShapeName is null || !appearance.HeadParts.Any(part =>
                 string.Equals(part.Definition.EditorId, mesh.ShapeName, StringComparison.Ordinal)))
         {
             return false;
@@ -36,10 +36,14 @@ internal static class Fallout4ActorHair
     }
 
     /// <summary>The shapes of the hair, or of another kind of head part, with the extra parts they bring.</summary>
+    /// <param name="appearance">The person.</param>
+    /// <param name="type">The kind of head part.</param>
+    /// <param name="ownOnly">Leaves out the race's standard parts, which a head holds only where the person's record
+    ///     names none of that kind.</param>
     internal static HashSet<string> PartNames(NpcAppearance appearance,
-        SkyrimHeadPartType type = SkyrimHeadPartType.Hair)
+        SkyrimHeadPartType type = SkyrimHeadPartType.Hair, bool ownOnly = false)
     {
-        var active = appearance.HeadParts.Where(static part => !part.IsRaceDefaultOnly)
+        var active = appearance.HeadParts.Where(part => !ownOnly || !part.IsRaceDefaultOnly)
             .ToDictionary(static part => part.FormId);
         var pending = new Stack<uint>(active.Values.Where(part =>
             part.Definition.PartType == type).Select(static part => part.FormId));

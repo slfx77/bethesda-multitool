@@ -40,14 +40,19 @@ internal static class FalloutActorNpcAppearanceFactory
         {
             issues.Add("Fallout 4 RACE has no authored skeleton for the selected sex.");
         }
+        var standard = index.Game == BethesdaGame.Fallout4
+            ? (look.IsFemale ? race?.FemaleHeadParts : race?.MaleHeadParts)?.Select(static part => part.FormId).ToArray()
+            : null;
         var headParts = new NpcHeadPartPathResolver(index.HeadParts).ResolveSources(look.HeadPartFormIds,
-            index, pluginName, issues);
-        foreach (var headPart in headParts)
+            index, pluginName, issues, standard);
+        foreach (var headPart in headParts.Where(static part => !part.IsRaceDefaultOnly))
         {
             AddIssues(index, headPart.FormId, issues);
         }
         Fallout4HairColorSource? hairColor = null;
-        if (index.Fallout4NpcHairColorIds.TryGetValue(lookId, out var hairColorId))
+        var standardColor = look.IsFemale ? race?.FemaleHairColorFormId : race?.MaleHairColorFormId;
+        if (index.Fallout4NpcHairColorIds.TryGetValue(lookId, out var hairColorId) ||
+            (index.Game == BethesdaGame.Fallout4 && (hairColorId = standardColor ?? 0) != 0))
         {
             AddIssues(index, hairColorId, issues);
             hairColor = index.Fallout4HairColors.GetValueOrDefault(hairColorId);

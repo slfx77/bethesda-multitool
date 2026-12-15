@@ -18,6 +18,9 @@ internal sealed class RaceScanEntry
 
     /// <summary>Fallout 4: the race whose clothes this one wears where an armature does not name it (RNAM).</summary>
     public uint? ArmorRaceFormId { get; init; }
+    /// <summary>Fallout 4: the hair color of a person whose record names none, for men and women (HCLF).</summary>
+    public uint? MaleHairColorFormId { get; init; }
+    public uint? FemaleHairColorFormId { get; init; }
     public IReadOnlyList<RaceHeadPartReference> MaleHeadParts { get; init; } = [];
     public IReadOnlyList<RaceHeadPartReference> FemaleHeadParts { get; init; } = [];
     public bool HasMalformedHeadPartReferences { get; init; }

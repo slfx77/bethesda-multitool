@@ -35,10 +35,9 @@ public sealed class Fallout4ActorHairTests
         Assert.Null(mesh.TintColor);
     }
 
-    [Theory]
-    [InlineData("UnselectedHair", false)]
-    [InlineData("HairFemale01", true)]
-    public void NonSelectedPartsKeepTheirAuthoredMaterial(string editorId, bool raceOnly)
+    /// <summary>Nat's record names no hair, so her head holds the standard hair of her race.</summary>
+    [Fact]
+    public void TheStandardHairOfTheRaceTakesTheColorToo()
     {
         var mesh = new RenderableSubmesh
         {
@@ -48,7 +47,25 @@ public sealed class Fallout4ActorHairTests
             GradientMapV = .5f,
             GradientMapTexturePath = "hairpalette.dds"
         };
-        Fallout4ActorHair.Apply(mesh, Appearance(editorId, SkyrimHeadPartType.Hair, raceOnly));
+        var appearance = Appearance("HairFemale01", SkyrimHeadPartType.Hair, raceOnly: true);
+        Assert.True(Fallout4ActorHair.Apply(mesh, appearance));
+        Assert.Equal(.675f, mesh.GradientMapV);
+        Assert.Equal(["HairFemale01"], Fallout4ActorHair.PartNames(appearance));
+        Assert.Empty(Fallout4ActorHair.PartNames(appearance, ownOnly: true));
+    }
+
+    [Fact]
+    public void NonSelectedPartsKeepTheirAuthoredMaterial()
+    {
+        var mesh = new RenderableSubmesh
+        {
+            ShapeName = "HairFemale01",
+            Positions = [0, 0, 0],
+            Triangles = [],
+            GradientMapV = .5f,
+            GradientMapTexturePath = "hairpalette.dds"
+        };
+        Fallout4ActorHair.Apply(mesh, Appearance("UnselectedHair", SkyrimHeadPartType.Hair));
         Assert.Equal(.5f, mesh.GradientMapV);
     }
 

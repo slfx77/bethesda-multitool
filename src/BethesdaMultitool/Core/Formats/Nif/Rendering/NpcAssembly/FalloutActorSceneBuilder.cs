@@ -47,12 +47,18 @@ internal static class FalloutActorSceneBuilder
         {
             throw new NotSupportedException("The Fallout race skeleton has no named bones.");
         }
-        var excludedHeadShapes = options.IncludeHair ? null : Fallout4ActorHair.PartNames(appearance);
+        var excludedHeadShapes = options.IncludeHair ? null : Fallout4ActorHair.PartNames(appearance, ownOnly: true);
         var headwear = options.HeadOnly || !options.IncludeEquipment ? null : Fallout4ActorHeadwear.Create(appearance);
         if (headwear?.HidesHead != true)
         {
             AddAsset(scene, appearance.FaceGenNifPath, null, byName, meshArchives, textures, excludedHeadShapes,
                 appearance.Game, token, headwear);
+        }
+        if (!options.IncludeHair)
+        {
+            // The head need not hold the race's standard hair, so its absence is no fault.
+            var standard = Fallout4ActorHair.PartNames(appearance);
+            scene.MeshParts.RemoveAll(part => part.Name is not null && standard.Contains(part.Name));
         }
         foreach (var part in scene.MeshParts)
         {

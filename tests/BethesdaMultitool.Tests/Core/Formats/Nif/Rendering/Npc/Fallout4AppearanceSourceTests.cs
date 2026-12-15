@@ -393,6 +393,34 @@ public sealed class Fallout4AppearanceSourceTests
         Assert.Null(appearance.HeadPartNifPaths); // The composer uses the complete baked head only.
     }
 
+    /// <summary>Nat's record names no hair: the head holds the standard hair of her race for her sex.</summary>
+    [Fact]
+    public void AnAppearanceKnowsTheStandardHeadPartsOfItsRace()
+    {
+        var index = Actor();
+        Read(index, "HDPT", 0x40, ("EDID", Text("OwnEyes")), ("PNAM", U32(2)));
+        Read(index, "HDPT", 0x41, ("EDID", Text("MaleHair")), ("PNAM", U32(3)));
+        Read(index, "HDPT", 0x42, ("EDID", Text("FemaleHair")), ("PNAM", U32(3)), ("HNAM", U32(0x43)));
+        Read(index, "HDPT", 0x43, ("EDID", Text("FemaleHairline")), ("PNAM", U32(0)));
+        Read(index, "CLFM", 0x50, ("EDID", Text("Black")), ("CNAM", U32(BitConverter.SingleToUInt32Bits(0.25f))), ("FNAM", U32(3)));
+        Read(index, "CLFM", 0x51, ("EDID", Text("Brown")), ("CNAM", U32(BitConverter.SingleToUInt32Bits(0.75f))), ("FNAM", U32(3)));
+        Read(index, "RACE", 2, ("WNAM", U32(3)), ("MNAM", []), ("ANAM", Text("male-skeleton.nif")),
+            ("FNAM", []), ("ANAM", Text("female-skeleton.nif")), ("HCLF", [.. U32(0x50), .. U32(0x51)]),
+            ("NAM1", []), ("MNAM", []), ("INDX", U32(0)),
+            ("NAM0", []), ("MNAM", []), ("INDX", U32(0)), ("HEAD", U32(0x41)),
+            ("NAM0", []), ("FNAM", []), ("INDX", U32(0)), ("HEAD", U32(0x42)));
+        Read(index, "NPC_", 1, ("ACBS", Acbs(0, 1)), ("RNAM", U32(2)), ("DOFT", U32(4)), ("PNAM", U32(0x40)));
+        var appearance = new NpcAppearanceFactory(index).Build(1, index.Npcs[1], "Fallout4.esm");
+        Assert.Empty(appearance.SourcePreparationIssues);
+        Assert.Equal([("OwnEyes", false), ("FemaleHair", true), ("FemaleHairline", true)],
+            appearance.HeadParts.Select(static part => (part.Definition.EditorId, part.IsRaceDefaultOnly)));
+        Assert.Equal(["FemaleHair", "FemaleHairline"], Fallout4ActorHair.PartNames(appearance));
+        Assert.Equal(0.75f, appearance.Fallout4HairColor!.RemappingIndex);
+
+        Read(index, "NPC_", 1, ("ACBS", Acbs(0, 1)), ("RNAM", U32(2)), ("DOFT", U32(4)), ("HCLF", U32(0x50)));
+        Assert.Equal(0.25f, new NpcAppearanceFactory(index).Build(1, index.Npcs[1], "Fallout4.esm").Fallout4HairColor!.RemappingIndex);
+    }
+
     [Fact]
     public void SelectedSourcePreservesMappedLinksButUsesFileLocalFaceGenIdentity()
     {
