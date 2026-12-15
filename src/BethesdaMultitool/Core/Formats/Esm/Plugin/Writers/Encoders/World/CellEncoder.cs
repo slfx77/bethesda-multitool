@@ -25,6 +25,9 @@ public sealed class CellEncoder : IRecordEncoder
         ["LandFlags"] = m => m.LandHideFlags
     };
 
+    /// <summary>The bit the running game sets in a cell's flags once its LAND is loaded. No plugin stores it.</summary>
+    private const int LandLoadedFlag = 0x10;
+
     public string RecordType => "CELL";
     public Type ModelType => typeof(CellRecord);
 
@@ -68,13 +71,11 @@ public sealed class CellEncoder : IRecordEncoder
         // existing target format remains U8 until modern plugin emission is implemented.
         var rawFlags = (byte)cell.Flags;
         var emitWater = ShouldEmitCellWater(cell, warnings);
+        // An exterior cell's water bit in memory is the result of the game's land test, which a load repeats; every
+        // exterior cell of the masters stores the bit (30,109 of FalloutNV.esm).
         var dataFlags = cell.IsInterior
             ? (byte)(rawFlags | 0x01)
-            : (byte)(rawFlags & ~0x01);
-        if (!emitWater)
-        {
-            dataFlags = (byte)(dataFlags & ~0x02);
-        }
+            : (byte)((rawFlags & ~(0x01 | LandLoadedFlag)) | 0x02);
 
         subs.Add(new EncodedSubrecord("DATA", [dataFlags]));
 
@@ -190,69 +191,24 @@ public sealed class CellEncoder : IRecordEncoder
 
     private static bool ShouldEmitCellWater(CellRecord cell, List<string> warnings)
     {
-        if (!cell.WaterHeight.HasValue)
+        // The level is the plugin's, in a New Vegas memory dump too (measured over 32 dumps): neither its height nor
+        // the land under it says otherwise. 155 of the 437 levels of FalloutNV.esm's exterior cells lie more than 256
+        // above the top of their land, the deep parts of its lakes.
+        if (cell.WaterHeight is not { } level || !WorldHeightNormalizer.IsReportableHeight(level))
         {
             return false;
         }
 
-        // XCLW is only meaningful for cells marked as water-bearing. Runtime CELL captures
-        // often expose a stale fWaterHeight while the DATA water flag is clear; emitting
-        // that value makes dry cells render as flooded.
-        if (!cell.HasWater)
+        // XCLW is only meaningful for cells marked as water-bearing: the retail masters also keep a level in a few
+        // interiors whose flag is clear, and those are dry.
+        if (cell.IsInterior && !cell.HasWater)
         {
             warnings.Add(
-                $"CELL 0x{cell.FormId:X8} XCLW {cell.WaterHeight.Value:F1} ignored because DATA has no water flag.");
-            return false;
-        }
-
-        if (!IsPlausibleCellWater(cell.WaterHeight.Value, cell.Heightmap, cell.IsInterior))
-        {
-            warnings.Add(
-                $"CELL 0x{cell.FormId:X8} XCLW {cell.WaterHeight.Value:F1} would submerge the " +
-                $"captured terrain — suppressed so the cell inherits the worldspace default.");
+                $"CELL 0x{cell.FormId:X8} XCLW {level:F1} ignored because DATA has no water flag.");
             return false;
         }
 
         return true;
-    }
-
-    /// <summary>
-    ///     Decide whether the captured XCLW water height is plausible for the cell. Uses
-    ///     the heightmap (when present) to compute the cell's max terrain elevation and
-    ///     rejects any water level more than <c>WaterAboveTerrainTolerance</c> above it.
-    ///     Exterior cells without captured terrain are rejected because inheriting the
-    ///     worldspace default is safer than trusting a runtime-only water-height float.
-    /// </summary>
-    private static bool IsPlausibleCellWater(
-        float waterHeight,
-        LandHeightmap? heightmap,
-        bool isInterior)
-    {
-        // Allow water a bit above the highest terrain vertex (shorelines, lake-edges,
-        // and rounding slack). Cells where water is plainly above the whole landform get
-        // rejected so the engine inherits the worldspace default instead.
-        const float WaterAboveTerrainTolerance = 256.0f;
-        const float UnknownTerrainAbsCeiling = 10_000.0f;
-
-        if (heightmap is not null)
-        {
-            var heights = heightmap.CalculateHeights();
-            var maxTerrain = float.NegativeInfinity;
-            for (var y = 0; y < heights.GetLength(0); y++)
-            {
-                for (var x = 0; x < heights.GetLength(1); x++)
-                {
-                    if (heights[y, x] > maxTerrain)
-                    {
-                        maxTerrain = heights[y, x];
-                    }
-                }
-            }
-
-            return waterHeight <= maxTerrain + WaterAboveTerrainTolerance;
-        }
-
-        return isInterior && MathF.Abs(waterHeight) <= UnknownTerrainAbsCeiling;
     }
 
     private static EncodedSubrecord EncodeStringSubrecord(string signature, string value)

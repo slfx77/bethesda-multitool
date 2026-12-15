@@ -31,7 +31,9 @@ public class CellEncoderExteriorTests
 
         var data = Assert.Single(encoded.Subrecords, s => s.Signature == "DATA");
         Assert.Single(data.Bytes);
-        Assert.Equal(0x20, data.Bytes[0]); // public-place preserved, interior bit clear
+        // Public-place preserved and the interior bit clear. The water bit is set whatever the model holds: every
+        // exterior cell of FalloutNV.esm stores it.
+        Assert.Equal(0x22, data.Bytes[0]);
     }
 
     [Fact]

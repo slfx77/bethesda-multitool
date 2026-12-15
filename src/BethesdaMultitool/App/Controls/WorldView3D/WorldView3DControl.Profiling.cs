@@ -719,7 +719,7 @@ public sealed partial class WorldView3DControl
     ///     degenerate (zero-width) rectangle the ortho projection cannot build. Null when the
     ///     cell has no positioned objects.
     /// </summary>
-    private TopDownCaptureSubject? TryFrameInterior(CellRecord cell)
+    private static TopDownCaptureSubject? TryFrameInterior(CellRecord cell)
     {
         // Percentile box, not min/max. Dump-recovered interiors carry orphan refs attributed to the
         // cell whose coordinates are nowhere near it (HooverDamIntPowerPlant04 holds hundreds of
@@ -759,10 +759,9 @@ public sealed partial class WorldView3DControl
             TopDownSubjectKind.Interior, cell.FormId,
             cell.EditorId ?? cell.FullName ?? $"0x{cell.FormId:X8}",
             minX, maxX, minY, maxY, minZ, maxZ, 1, count,
-            // Same credibility test the spatial index applies to the quad itself, so the
-            // showWater switch and the quad's existence cannot disagree. On dumps the raw flag
-            // byte alone flooded most interiors (stale runtime bytes read as "has water").
-            HasWater: WorldSpatialIndex.HasCredibleInteriorWater(cell, _data?.IsMemoryDump == true),
+            // The flag WorldSpatialIndex.BuildInterior gives the quad by, so the showWater switch and the quad
+            // cannot disagree.
+            HasWater: cell.HasWater,
             NonPersistentCount: nonPersistent);
     }
 

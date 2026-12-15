@@ -61,6 +61,33 @@ public class CellEncoderTests
     }
 
     [Fact]
+    public void Encode_WritesAnInteriorsLevelHoweverHigh()
+    {
+        // SecuritronVault, as the memory dumps and FalloutNV.esm have its level. Near miss: a ceiling of 10,000 units.
+        var cell = new CellRecord { FormId = 0x42, EditorId = "High", Flags = 0x03, WaterHeight = 14_095.9f };
+
+        var encoded = new CellEncoder().Encode(cell);
+
+        var xclw = Assert.Single(encoded.Subrecords, s => s.Signature == "XCLW");
+        Assert.Equal(14_095.9f, BinaryPrimitives.ReadSingleLittleEndian(xclw.Bytes));
+        Assert.Empty(encoded.Warnings);
+    }
+
+    [Theory]
+    [InlineData(float.MaxValue)]
+    [InlineData(null)]
+    public void Encode_KeepsAnInteriorsWaterFlagWithoutALevel(float? level)
+    {
+        var cell = new CellRecord { FormId = 0x42, EditorId = "NoLevel", Flags = 0x03, WaterHeight = level };
+
+        var encoded = new CellEncoder().Encode(cell);
+
+        var data = Assert.Single(encoded.Subrecords, s => s.Signature == "DATA");
+        Assert.Equal(0x03, data.Bytes[0]);
+        Assert.DoesNotContain(encoded.Subrecords, s => s.Signature == "XCLW");
+    }
+
+    [Fact]
     public void Encode_OmitsXclwWhenWaterFlagIsClear()
     {
         var cell = new CellRecord { FormId = 0x42, EditorId = "Dry", Flags = 0x01, WaterHeight = 2048f };
@@ -71,26 +98,33 @@ public class CellEncoderTests
         Assert.Contains(encoded.Warnings, w => w.Contains("no water flag"));
     }
 
-    [Fact]
-    public void Encode_ClearsWaterFlagWhenXclwIsSuppressed()
+    [Theory]
+    [InlineData(0x02, 0x02)]
+    [InlineData(0x10, 0x02)]
+    [InlineData(0x12, 0x02)]
+    [InlineData(0x50, 0x42)]
+    public void Encode_WritesAnExteriorsFlagsAsAPluginStoresThem(byte inMemory, byte expected)
     {
-        var cell = new CellRecord { FormId = 0x42, EditorId = "DryExterior", Flags = 0x02, WaterHeight = 2048f };
+        // The running game clears the water bit where the land hides the water, and sets 0x10 with the LAND.
+        var cell = new CellRecord { FormId = 0x42, Flags = inMemory, WaterHeight = float.MaxValue };
 
         var encoded = new CellEncoder().Encode(cell);
 
         var data = Assert.Single(encoded.Subrecords, s => s.Signature == "DATA");
-        Assert.Equal(0, data.Bytes[0] & 0x02);
+        Assert.Equal(expected, data.Bytes[0]);
         Assert.DoesNotContain(encoded.Subrecords, s => s.Signature == "XCLW");
     }
 
     [Fact]
-    public void Encode_OmitsExteriorXclwWithoutTerrainEvidence()
+    public void Encode_WritesAnExteriorsOwnLevelWithoutLookingAtItsLand()
     {
-        var cell = new CellRecord { FormId = 0x42, EditorId = "Exterior", Flags = 0x02, WaterHeight = 2048f };
+        // Jacobstown's lake (0x000DAF09). Near miss: the rule that a level needs captured land near it.
+        var cell = new CellRecord { FormId = 0xDAF09, Flags = 0x12, WaterHeight = 11_850f };
 
         var encoded = new CellEncoder().Encode(cell);
 
-        Assert.DoesNotContain(encoded.Subrecords, s => s.Signature == "XCLW");
+        var xclw = Assert.Single(encoded.Subrecords, s => s.Signature == "XCLW");
+        Assert.Equal(11_850f, BinaryPrimitives.ReadSingleLittleEndian(xclw.Bytes));
     }
 
     [Fact]

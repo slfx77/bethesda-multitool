@@ -139,14 +139,6 @@ internal sealed class RuntimeCellObjectEnumerator
             ? buffer[flagsOffset.Value]
             : (byte)0;
 
-        // The engine's own water corroboration: TESObjectCELL::bAutoWaterLoaded is set when the
-        // cell actually created its auto-water. Read strictly — a bool byte holds 0 or 1, so any
-        // other value means the slot is garbage and carries no evidence either way (null).
-        var autoWaterOffset = view.Offset("bAutoWaterLoaded", "TESObjectCELL");
-        bool? autoWaterLoaded = autoWaterOffset.HasValue && autoWaterOffset.Value < buffer.Length
-            ? buffer[autoWaterOffset.Value] switch { 0 => false, 1 => true, _ => null }
-            : null;
-
         // iLightingTemplateInheritanceFlags (uint32)
         var inheritFlagsOffset = view.Offset("iLightingTemplateInheritanceFlags", "TESObjectCELL");
         uint? lightingInheritanceFlags = inheritFlagsOffset.HasValue && inheritFlagsOffset.Value + 4 <= buffer.Length
@@ -192,7 +184,6 @@ internal sealed class RuntimeCellObjectEnumerator
             cellExtras.MusicTypeFormId,
             cellExtras.AcousticSpaceFormId,
             cellExtras.ImageSpaceFormId,
-            autoWaterLoaded,
             rawLandFormId);
     }
 
@@ -214,7 +205,6 @@ internal sealed class RuntimeCellObjectEnumerator
             FullName = snapshot.FullName ?? NormalizeString(displayName),
             Flags = snapshot.Flags,
             WaterHeight = snapshot.WaterHeight,
-            AutoWaterLoaded = snapshot.AutoWaterLoaded,
             WorldspaceFormId = snapshot.WorldspaceFormId,
             LightingTemplateFormId = snapshot.LightingTemplateFormId,
             LightingTemplateInheritanceFlags = snapshot.LightingTemplateInheritanceFlags,
@@ -402,7 +392,6 @@ internal sealed class RuntimeCellObjectEnumerator
         uint? MusicTypeFormId = null,
         uint? AcousticSpaceFormId = null,
         uint? ImageSpaceFormId = null,
-        bool? AutoWaterLoaded = null,
         // Ungated pCellLand follow — a struct-shift plausibility signal for the WRLD/CELL layout
         // probe ONLY. Consumers that report a LAND link read the gated LandFormId.
         uint? RawLandFormId = null);

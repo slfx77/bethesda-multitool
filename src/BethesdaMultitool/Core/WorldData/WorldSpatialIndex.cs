@@ -17,13 +17,6 @@ internal sealed class WorldSpatialIndex
     internal const int ChunkCellSize = 8;
 
     /// <summary>
-    ///     Widest plausible interior water level, in absolute world units. Mirrors the bound
-    ///     CellEncoder.IsPlausibleCellWater applies on the plugin-export path: no room is 100k
-    ///     units deep, so a height beyond this is a stale runtime float, not authored water.
-    /// </summary>
-    private const float MaxPlausibleInteriorWaterAbsHeight = 10_000f;
-
-    /// <summary>
     ///     Smallest side an interior water quad is given, in world units. Enough to read as a water
     ///     surface in a small room, and far below the one-CELL floor this replaced.
     /// </summary>
@@ -206,61 +199,26 @@ internal sealed class WorldSpatialIndex
             }
         }
 
-        var worldspacesById = new Dictionary<uint, WorldspaceRecord>();
-        foreach (var ws in data.Worldspaces)
-        {
-            if (ws.FormId != 0) worldspacesById.TryAdd(ws.FormId, ws);
-        }
-
         foreach (var (key, cell) in index._cellsByGrid)
         {
             var chunk = index.GetOrCreateChunk(key.gx, key.gy);
             chunk.Cells.Add(new WorldSpatialCell(key, cell, index.CellCenterCanvas(key.gx, key.gy)));
 
             var waterSelection = data.WaterCatalog.Get(cell.WorldspaceFormId);
-            var cellDefaultWaterHeight = cell.WorldspaceFormId.HasValue ? waterSelection.Height : defaultWaterHeight;
-            var cellDefaultRequiresWater = cell.WorldspaceFormId.HasValue
-                ? waterSelection.RequiresCellHasWater : defaultWaterRequiresCellHasWater;
             var waterHeight = data.WaterCatalog.ResolveHeight(cell, defaultWaterHeight, defaultWaterRequiresCellHasWater);
 
-            // Memory dumps: exterior water exists only where TERRAIN exists to occlude it, and a
-            // per-cell override must be plausible against that terrain. This is the engine's own
-            // model made explicit — retail city worldspaces run the default plane under EVERY cell
-            // and hide it below the ground (TheStripWorldNew: land 1000, water 0, and 0 of 4096
-            // cells carry an in-range XCLW), so on a dump with partial terrain a quad in a
-            // terrain-less cell can only ever render as a bare floating sheet. The previous gate
-            // also admitted quads on the CELL water flag or an in-range WaterHeight — precisely the
-            // two runtime fields that are routinely stale on captured cells (xex21's Strip carried
-            // 27 garbage in-range overrides at heights from 6 to 18,070, the "blue quads floating
-            // at random levels" render). ESM/ESP views take the engines' has-water rule from
-            // WorldWaterCatalog.ResolveHeight above (EngineCellWater), which drops a quad whose land minimum is not
-            // below it; the dump gates below add the runtime-field checks.
+            // Memory dumps: exterior water exists only where TERRAIN exists to occlude it. This is the engine's own
+            // model made explicit: retail city worldspaces run the default plane under EVERY cell and hide it below
+            // the ground (TheStripWorldNew: land 1000, water 0, and 0 of 4096 cells carry an in-range XCLW), so on a
+            // dump with partial terrain a quad in a terrain-less cell can only ever render as a bare floating sheet.
+            // A cell's own level needs no check of its own: in a New Vegas dump it is the plugin's (measured over 32
+            // dumps). ESM/ESP views take the engines' has-water rule from WorldWaterCatalog.ResolveHeight above
+            // (EngineCellWater), which drops a quad whose land minimum is not below it.
             if (data.IsMemoryDump)
             {
                 if (cell.Heightmap is null && cell.RuntimeTerrainMesh is null)
                 {
                     waterHeight = null;
-                }
-                else if (cell.WaterHeight is > -1e6f and < 1e6f &&
-                         (!WorldspaceAuthorsCellWater(worldspacesById, cell, cellDefaultWaterHeight) ||
-                          !IsPlausibleDumpCellWaterOverride(cell.WaterHeight.Value, cell.Heightmap)))
-                {
-                    // Corrupt per-cell override — fall back to the worldspace default, exactly what
-                    // the engine does for a cell without an authored XCLW.
-                    if (cellDefaultRequiresWater && !cell.HasWater)
-                    {
-                        waterHeight = null;
-                    }
-                    else if (cellDefaultWaterHeight is { } dflt &&
-                             WorldHeightNormalizer.IsReportableHeight(dflt) &&
-                             !WorldHeightNormalizer.IsNoWaterSentinel(dflt))
-                    {
-                        waterHeight = dflt;
-                    }
-                    else
-                    {
-                        waterHeight = null;
-                    }
                 }
 
                 // Emit only where the plane would actually SURFACE through the cell's captured
@@ -349,11 +307,12 @@ internal sealed class WorldSpatialIndex
         chunk.Cells.Add(new WorldSpatialCell(key, interior, index.CellCenterCanvas(key.gx, key.gy)));
 
         // Interior water height comes from XCLW directly (no worldspace DNAM fallback); Morrowind's from INTV or WHGT,
-        // 0.0 without either or in a behave-like-exterior cell, as Morrowind.exe places it.
+        // 0.0 without either or in a behave-like-exterior cell, as Morrowind.exe places it. A memory dump's interior
+        // holds the flag and the level its plugin has (New Vegas, measured over 32 dumps), so it takes the same rule.
         var waterHeight = data.Game == BethesdaGame.Morrowind
             ? Tes3CellWater.InteriorLevel(interior)
             : WorldRenderCache.ResolveEffectiveWaterHeight(interior, null);
-        if (waterHeight is > -1e6f and < 1e6f && HasCredibleInteriorWater(interior, data.IsMemoryDump))
+        if (waterHeight is > -1e6f and < 1e6f && interior.HasWater)
         {
             var (originXY, footprint) = ComputeInteriorWaterFootprint(interior);
             var water = new WorldWaterCell(key, interior, waterHeight.Value, originXY, footprint);
@@ -367,54 +326,6 @@ internal sealed class WorldSpatialIndex
         }
 
         return index;
-    }
-
-    /// <summary>
-    ///     Whether a dump exterior cell's own water override is credible: at or below the cell's
-    ///     captured terrain crest plus shoreline slack — the same test the plugin encoder applies
-    ///     (CellEncoder.IsPlausibleCellWater). Without an authored heightmap the override is
-    ///     rejected outright: retail city worldspaces carry NO in-range per-cell water at all
-    ///     (measured on TheStripWorldNew: 0 of 4096 cells), so a runtime float with no terrain to
-    ///     justify it is noise, and the cell falls back to the worldspace default.
-    /// </summary>
-    /// <summary>
-    ///     Whether a dump cell's parent worldspace plausibly authors per-cell water at all.
-    ///     City-pattern worldspaces — default water BELOW default land, so the default plane never
-    ///     surfaces — author none in retail (TheStripWorldNew: 0 of 4096 cells; measured), while
-    ///     basin worldspaces (WastelandNV: water −2300 over land −2500) author hundreds of lake
-    ///     overrides. A runtime per-cell float in a city worldspace is therefore noise even when it
-    ///     happens to land near ground level, where terrain plausibility alone cannot reject it.
-    /// </summary>
-    private static bool WorldspaceAuthorsCellWater(
-        Dictionary<uint, WorldspaceRecord> worldspacesById, CellRecord cell, float? selectedWaterHeight)
-    {
-        if (cell.WorldspaceFormId is not { } wsId ||
-            !worldspacesById.TryGetValue(wsId, out var ws) ||
-            selectedWaterHeight is not { } water ||
-            WorldHeightNormalizer.IsNoWaterSentinel(water) ||
-            ws.DefaultLandHeight is not { } land)
-        {
-            return true; // unknown pattern — the terrain-plausibility test stays the only guard
-        }
-
-        return water >= land;
-    }
-
-    private static bool IsPlausibleDumpCellWaterOverride(float waterHeight, LandHeightmap? heightmap)
-    {
-        if (heightmap is null) return false;
-
-        var heights = heightmap.CalculateHeights();
-        var maxTerrain = float.NegativeInfinity;
-        for (var y = 0; y < heights.GetLength(0); y++)
-        {
-            for (var x = 0; x < heights.GetLength(1); x++)
-            {
-                if (heights[y, x] > maxTerrain) maxTerrain = heights[y, x];
-            }
-        }
-
-        return waterHeight <= maxTerrain + 256f;
     }
 
     /// <summary>
@@ -442,36 +353,6 @@ internal sealed class WorldSpatialIndex
         }
 
         return null;
-    }
-
-    /// <summary>
-    ///     Whether an interior cell's water claim is credible enough to render. ESM/ESP data is
-    ///     authored, so the CELL DATA flag is the engine's own truth and is used as-is. Memory-dump
-    ///     cells are different: the runtime flags byte and fWaterHeight are routinely stale or
-    ///     garbage on captured cells (CellEncoder.ShouldEmitCellWater learned this first, on the
-    ///     export path — dry cells rendered flooded), so a dump interior must tell a coherent
-    ///     story: water flag set, the engine's own bAutoWaterLoaded not vetoing, and a level
-    ///     plausible for a room.
-    /// </summary>
-    public static bool HasCredibleInteriorWater(CellRecord interior, bool isMemoryDump)
-    {
-        if (!isMemoryDump) return interior.HasWater;
-        if (!interior.HasWater) return false;
-        if (interior.AutoWaterLoaded == false) return false;
-        if (interior.WaterHeight is not { } height ||
-            !WorldHeightNormalizer.IsReportableHeight(height) ||
-            MathF.Abs(height) > MaxPlausibleInteriorWaterAbsHeight)
-        {
-            return false;
-        }
-
-        // Bit-exact +0.0 is the TESObjectCELL stale-slot value, not an authored level. Measured
-        // across three dumps: ALL 463 water-flagged interiors read exactly 0x00000000 (and their
-        // retail counterparts are often not even water-flagged — NellisGenerator authors 0x21),
-        // while ZERO retail interiors author XCLW as 0.0 (minimum authored |h| is 204; the rest
-        // use the FLT_MAX sentinel). A cell genuinely flooded at the engine-default level would
-        // carry bAutoWaterLoaded == 1, which the corroboration clause preserves.
-        return BitConverter.SingleToUInt32Bits(height) != 0u || interior.AutoWaterLoaded == true;
     }
 
     /// <summary>

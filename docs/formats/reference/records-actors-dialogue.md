@@ -2519,6 +2519,10 @@ Measured December 15, 2026 over the 32 dumps that hold cells, with a reader outs
   later. `bAutoWaterLoaded` is 0 in every one with a level: it says nothing about water.
 - **An exterior cell's own level** is as sound: only 0x000DAF09 and 0x000DAF0A have one (11,850, in 4 dumps), as in the
   Xbox 360 masters of July and August 2010; the later releases store none there.
+- **What the app does with them.** The views draw a dump's water by the rules for a plugin, and only where the dump
+  holds the cell's land. An exported plugin takes an interior's flag and level as they are; an exterior cell gets the
+  has-water bit back, which every exterior cell of the masters stores, and loses 0x10, which none does. A level far
+  above its land is no error: 155 of the 437 exterior levels of the 2022 master lie more than 256 over the land's top.
 - **Placed types.** Besides REFR, ACHR and ACRE a cell's list holds placed mines, PGRE (REFR's type byte + 4; 584). The
   missile, beam and flame types between and after them are only made by a fired weapon.
 - **A place near the origin is a place.** Reference 0x00064C70 lies at (0.74, 0.37) in IsolatedCamp04Interior. Unset

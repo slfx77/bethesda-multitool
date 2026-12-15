@@ -119,6 +119,70 @@ public sealed class WorldSpatialIndex3DTests
         Assert.Empty(refs);
     }
 
+    [Theory]
+    [InlineData(0x03u, 14_095.9f, true)]
+    [InlineData(0x21u, 14_095.9f, false)]
+    [InlineData(0x03u, float.MaxValue, false)]
+    public void ADumpsInterior_HasWaterByItsOwnFlagAndLevel(uint flags, float level, bool expected)
+    {
+        // As a plugin's interior does. Near miss: a ceiling of 10,000 units, which left SecuritronVault dry.
+        var interior = new CellRecord { FormId = 0x103, Flags = flags, WaterHeight = level };
+        var data = CreateData([interior]);
+        data.IsMemoryDump = true;
+
+        var index = WorldSpatialIndex.BuildInterior(data, interior);
+
+        float[] levels = expected ? [level] : [];
+        Assert.Equal(levels, index.WaterCells.Select(static water => water.Height));
+    }
+
+    [Theory]
+    [InlineData(-2_500f, -2_300f, 11_720f, 11_850f, true)]
+    [InlineData(-2_500f, -2_300f, 11_400f, 11_850f, true)]
+    [InlineData(1_000f, 0f, 1_000f, float.MaxValue, false)]
+    [InlineData(1_000f, 0f, 1_000f, 1_050f, true)]
+    public void ADumpsExterior_HasWaterByItsOwnLevelAndLand(float worldLand, float worldWater, float land, float level,
+        bool expected)
+    {
+        // Jacobstown's lake (0x000DAF09 and 0x000DAF0A of the WastelandNV world, 11,850 in the dumps and in the Xbox
+        // 360 masters of July and August 2010; the 2022 master stores no level there) and an ordinary cell of the
+        // Strip. Near misses: a level must lie within 256 units of the land's top (the second row), and a world whose
+        // own water lies under its land takes no level of a cell (the fourth).
+        var heights = new float[33, 33];
+        for (var y = 0; y < 33; y++)
+        {
+            for (var x = 0; x < 33; x++)
+            {
+                heights[y, x] = land;
+            }
+        }
+
+        var cell = new CellRecord
+        {
+            FormId = 0x101,
+            GridX = 0,
+            GridY = 0,
+            Flags = expected ? 0x12u : 0x10u,
+            WaterHeight = level,
+            WorldspaceFormId = 0x3C,
+            Heightmap = new LandHeightmap { HeightDeltas = new sbyte[33 * 33], ExactHeights = heights }
+        };
+        var world = new WorldspaceRecord
+        {
+            FormId = 0x3C,
+            DefaultLandHeight = worldLand,
+            DefaultWaterHeight = worldWater,
+            Cells = [cell]
+        };
+        var data = CreateData([cell], BethesdaMultitool.Core.Games.BethesdaGame.FalloutNewVegas, [world]);
+        data.IsMemoryDump = true;
+
+        var index = WorldSpatialIndex.BuildFor3D(data, [cell], worldWater);
+
+        float[] levels = expected ? [level] : [];
+        Assert.Equal(levels, index.WaterCells.Select(static water => water.Height));
+    }
+
     [Fact]
     public void AMorrowindExteriorCellReportsTheSeaButAddsNoWaterQuad()
     {

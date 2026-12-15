@@ -1056,7 +1056,6 @@ internal sealed class CellRecordHandler(RecordParserContext context) : RecordHan
                 ? esm.DataFlagSemantics
                 : runtime.DataFlagSemantics,
             WaterHeight = WorldHeightNormalizer.PreserveSentinelOrNormalize(esm.WaterHeight ?? runtime.WaterHeight),
-            AutoWaterLoaded = esm.AutoWaterLoaded ?? runtime.AutoWaterLoaded,
             WaterFormId = esm.WaterFormId ?? runtime.WaterFormId,
             StarfieldWaterType = esm.StarfieldWaterType ?? runtime.StarfieldWaterType,
             EncounterZoneFormId = esm.EncounterZoneFormId ?? runtime.EncounterZoneFormId,
