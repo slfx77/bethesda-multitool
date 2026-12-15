@@ -27,12 +27,13 @@ namespace BethesdaMultitool.CLI.Commands.Audio;
 ///     Xbox IMA ADPCM (the Morrowind Xbox discs' effects and voices) decodes to 16-bit PCM through Shared's decoder
 ///     (<see cref="XboxAdpcmWave" />); Oblivion PSP ATRAC3, Shadowkey Ogg Vorbis music and the New Vegas PS3 sounds
 ///     (IMA ADPCM, <see cref="ImaAdpcmWave" />) decode to PCM WAV with FFmpeg. An AIFF sound
-///     (<see cref="AiffFile" />) converts to WAV. A Windows Media Audio
-///     file (ASF, the Morrowind Xbox music) is reported by <c>info</c> and refused by <c>decode</c>: the cross-platform
-///     CLI has no WMA decoder. <c>info</c>
-///     reports each format through the same reader <c>decode</c> converts it with. An HMI song also renders on the
-///     General MIDI device with <c>--render gm</c> (<see cref="HmiMusicExport" />: <c>&lt;stem&gt;.gm.wav</c> and its
-///     receipt <c>&lt;stem&gt;.render.json</c>), at the master volume <c>--master-volume</c> names.
+///     (<see cref="AiffFile" />) converts to WAV. A Brotherhood of Steel clump sound with no RIFF header, a PS2
+///     <c>VAGp</c> file or a headerless PS2 or Xbox stream (<see cref="BosClumpSound" />), decodes to 16-bit PCM. A
+///     Windows Media Audio file (ASF, the Morrowind Xbox music) is reported by <c>info</c> and refused by
+///     <c>decode</c>: the cross-platform CLI has no WMA decoder. <c>info</c> reports each format through the same
+///     reader <c>decode</c> converts it with. An HMI song also renders on the General MIDI device with <c>--render
+///     gm</c> (<see cref="HmiMusicExport" />: <c>&lt;stem&gt;.gm.wav</c> and its receipt
+///     <c>&lt;stem&gt;.render.json</c>), at the master volume <c>--master-volume</c> names.
 /// </summary>
 public static class AudioCommand
 {
@@ -540,6 +541,10 @@ public static class AudioCommand
             var isWave = IsWaveOutput(bytes);
             var isAiff = AiffFile.IsAiff(bytes);
             var isMidi = StandardMidiSong.IsMidi(bytes);
+            var clumpSound = !isVoc && !isXmidi && !isAcm && !isHmi && !isWave && !isAiff && !isMidi
+                ? BosClumpSound.TryRead(bytes, entry.Name)
+                : null;
+
             if (AsfAudioHeader.IsAsf(bytes))
             {
                 AnsiConsole.MarkupLine("  [yellow]skipped[/] {0}: Windows Media Audio (ASF); the CLI decodes no WMA",
@@ -557,7 +562,7 @@ public static class AudioCommand
                 continue;
             }
 
-            if (!isVoc && !isXmidi && !isWave && !isAcm && !isHmi && !isAiff && !isMidi)
+            if (!isVoc && !isXmidi && !isWave && !isAcm && !isHmi && !isAiff && !isMidi && clumpSound is null)
             {
                 continue;
             }
@@ -612,6 +617,10 @@ public static class AudioCommand
                 else if (isAiff)
                 {
                     WriteAiff(AiffFile.Parse(bytes, entry.Name), outputDir, true);
+                }
+                else if (clumpSound is not null)
+                {
+                    WriteClumpSound(clumpSound, outputDir, true);
                 }
                 else
                 {
@@ -797,7 +806,7 @@ public static class AudioCommand
     /// </summary>
     private static void WriteRiff(RiffWaveFile wave, string outputDir, bool quiet = false)
     {
-        var path = Path.Combine(outputDir, OutputStem(wave.Name) + ".wav");
+        var path = Path.Combine(outputDir, AssetExportService.OutputStem(wave.Name) + ".wav");
         File.WriteAllBytes(path, wave.Riff);
         if (!quiet)
         {
@@ -807,23 +816,14 @@ public static class AudioCommand
         }
     }
 
-    /// <summary>
-    ///     A sound's output stem: its name without the extension, or the whole name when that leaves nothing, as for a
-    ///     numbered archive entry.
-    /// </summary>
-    private static string OutputStem(string name)
-    {
-        var stem = Path.GetFileNameWithoutExtension(name);
-        return string.IsNullOrEmpty(stem) ? name : stem;
-    }
-
     private static async Task WriteStandardMidiAsync(byte[] bytes, string name, string input, string outputDir,
         Lazy<SoundFont> bank, CancellationToken token, bool batch = false)
     {
         var song = StandardMidiSong.Read(bytes);
         var path = batch
             ? AssetExportService.ResolveDestination(Path.GetFullPath(outputDir), Path.ChangeExtension(name.Replace('\\', '/'), ".wav"))
-            : Path.Combine(outputDir, OutputStem(Path.GetFileName(name.Replace('\\', '/'))) + ".wav");
+            : Path.Combine(outputDir,
+                AssetExportService.OutputStem(Path.GetFileName(name.Replace('\\', '/'))) + ".wav");
         HmiMusicExport.RefuseInputReplacement(Path.GetFullPath(input), path);
         await StagedStreamExport.WriteGeneratedAsync(path, (stream, cancellationToken) =>
         {
@@ -842,7 +842,8 @@ public static class AudioCommand
     private static void RefuseOverwritingInput(string input, string outputDir)
     {
         var source = Path.GetFullPath(input);
-        var target = Path.GetFullPath(Path.Combine(outputDir, OutputStem(Path.GetFileName(input)) + ".wav"));
+        var target = Path.GetFullPath(Path.Combine(outputDir,
+            AssetExportService.OutputStem(Path.GetFileName(input)) + ".wav"));
         var comparison = OperatingSystem.IsWindows() ? StringComparison.OrdinalIgnoreCase : StringComparison.Ordinal;
         if (string.Equals(source, target, comparison))
         {
@@ -871,7 +872,7 @@ public static class AudioCommand
             var path = (isOgg || isBink || isXma || isXwma || isIma) && archiveMember is not null
                 ? AssetExportService.ResolveDestination(Path.GetFullPath(outputDir),
                     Path.ChangeExtension(archiveMember.Replace('\\', '/'), ".wav"))
-                : Path.Combine(outputDir, OutputStem(name) + ".wav");
+                : Path.Combine(outputDir, AssetExportService.OutputStem(name) + ".wav");
             if (isBink)
                 HmiMusicExport.RefuseInputReplacement(Path.GetFullPath(input), path);
             var (wave, codec) = (isOgg, isXma) switch
@@ -907,7 +908,7 @@ public static class AudioCommand
     /// </summary>
     private static void WriteXboxAdpcm(XboxAdpcmWave wave, string outputDir, bool quiet = false)
     {
-        var path = Path.Combine(outputDir, OutputStem(wave.Name) + ".wav");
+        var path = Path.Combine(outputDir, AssetExportService.OutputStem(wave.Name) + ".wav");
         File.WriteAllBytes(path, wave.DecodeToPcmWave());
         if (!quiet)
         {
@@ -924,7 +925,7 @@ public static class AudioCommand
     /// </summary>
     private static void WriteAiff(AiffFile aiff, string outputDir, bool quiet = false)
     {
-        var path = Path.Combine(outputDir, OutputStem(aiff.Name) + ".wav");
+        var path = Path.Combine(outputDir, AssetExportService.OutputStem(aiff.Name) + ".wav");
         WavWriter.SavePcm(aiff.Samples, aiff.SampleRate, aiff.BitsPerSample, aiff.Channels, path);
         if (!quiet)
         {
@@ -935,15 +936,62 @@ public static class AudioCommand
     }
 
     /// <summary>
-    ///     The last content routes of a single-file decode, in order: AIFF converts to a PCM WAV; Windows Media Audio
-    ///     (ASF) is refused by name, since the cross-platform CLI has no WMA decoder; anything else is read as a Creative
-    ///     Voice File.
+    ///     Writes a Brotherhood of Steel clump sound as 16-bit PCM WAV (<see cref="BosClumpSound" />). A PS2 stream's
+    ///     23,976.5625 Hz is written as 23,977, the whole number a WAV header holds.
+    /// </summary>
+    private static void WriteClumpSound(BosClumpSound sound, string outputDir, bool quiet = false)
+    {
+        var path = Path.Combine(outputDir, AssetExportService.OutputStem(sound.Name) + ".wav");
+        WavWriter.SavePcm(MemoryMarshal.AsBytes(sound.Decode().AsSpan()), sound.SampleRate, 16, sound.Channels, path);
+        if (!quiet)
+        {
+            AnsiConsole.MarkupLine("[green]Wrote[/] {0} [grey]({1}: {2} Hz, {3} ch, {4} s)[/]", Markup.Escape(path),
+                sound.Form, sound.SampleRate.ToString(CultureInfo.InvariantCulture), sound.Channels,
+                sound.DurationSeconds.ToString("F2", CultureInfo.InvariantCulture));
+        }
+    }
+
+    /// <summary>Reports a Brotherhood of Steel clump sound: form, rate, channels, length, loop.</summary>
+    private static void ShowClumpSound(BosClumpSound sound)
+    {
+        var culture = CultureInfo.InvariantCulture;
+        AnsiConsole.MarkupLine("[bold cyan]{0}[/] [grey]{1} (decode writes a PCM .wav)[/]", Markup.Escape(sound.Name),
+            sound.Form);
+
+        var table = new Table { Border = TableBorder.Rounded };
+        table.AddColumn("Property");
+        table.AddColumn("Value");
+        table.AddRow("Sample rate", double.IsInteger(sound.ExactSampleRate)
+            ? $"{sound.SampleRate.ToString(culture)} Hz"
+            : string.Create(culture, $"{sound.SampleRate} Hz ({sound.ExactSampleRate:R} Hz on the console)"));
+        table.AddRow("Channels", sound.Channels.ToString(culture));
+        table.AddRow("Frames", sound.FrameCount.ToString(culture));
+        table.AddRow("Duration", $"{sound.DurationSeconds.ToString("F3", culture)} s");
+        table.AddRow("Loops", sound.Loops switch
+        {
+            true => "yes (decoded once)",
+            false => "no",
+            null => "not stated in the stream"
+        });
+        AnsiConsole.Write(table);
+    }
+
+    /// <summary>
+    ///     The last content routes of a single-file decode, in order: AIFF converts to a PCM WAV; a Brotherhood of
+    ///     Steel clump sound decodes; Windows Media Audio (ASF) is refused by name, since the cross-platform CLI has no
+    ///     WMA decoder; anything else is read as a Creative Voice File.
     /// </summary>
     private static void WriteAiffOrVoc(byte[] bytes, string name, string outputDir)
     {
         if (AiffFile.IsAiff(bytes))
         {
             WriteAiff(AiffFile.Parse(bytes, name), outputDir);
+            return;
+        }
+
+        if (BosClumpSound.TryRead(bytes, name) is { } clumpSound)
+        {
+            WriteClumpSound(clumpSound, outputDir);
             return;
         }
 
@@ -1947,6 +1995,12 @@ public static class AudioCommand
         if (AsfAudioHeader.IsAsf(bytes))
         {
             ShowAsf(AsfAudioHeader.Read(bytes, name));
+            return;
+        }
+
+        if (BosClumpSound.TryRead(bytes, name) is { } clumpSound)
+        {
+            ShowClumpSound(clumpSound);
             return;
         }
 

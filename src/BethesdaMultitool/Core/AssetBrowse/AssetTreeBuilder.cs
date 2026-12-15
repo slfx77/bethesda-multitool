@@ -25,6 +25,12 @@ public static class AssetTreeBuilder
     /// </summary>
     internal const int SniffHeadBytes = 80;
 
+    /// <summary>
+    ///     The leading bytes read of a Brotherhood of Steel clump section, where a headerless stream needs more to be
+    ///     told from other data (<see cref="BosClumpSound.HeadLength" />).
+    /// </summary>
+    internal const int ClumpHeadBytes = BosClumpSound.HeadLength;
+
     // A RIFF file may carry metadata chunks before fmt. Keep unrecognized RIFF probes bounded.
     private const int RwsExtendedHeaderBytes = 64 * 1024;
 
@@ -124,6 +130,7 @@ public static class AssetTreeBuilder
         var name = path[(path.LastIndexOf('\\') + 1)..];
         var kind = ClassifyExtension(name);
         var playableRiffWave = false;
+        var clumpSound = false;
         if (starfieldGeometry && StarfieldMeshPreviewSource.IsGeometryPath(path))
             kind = AssetNodeKind.Model;
         if (headReader is not null && AssetAudioSource.IsRws(name))
@@ -137,7 +144,7 @@ public static class AssetTreeBuilder
         else if (kind == AssetNodeKind.Raw && headReader is not null && IsContentNamedRiff(name, entry.Source))
         {
             cancellationToken.ThrowIfCancellationRequested();
-            (kind, playableRiffWave) = ClassifyContentNamed(headReader(entry).Span, entry.Source);
+            (kind, playableRiffWave, clumpSound) = ClassifyContentNamed(headReader(entry).Span, entry);
         }
         else if (kind == AssetNodeKind.Raw && headReader is not null && Path.GetExtension(name).Length == 0)
         {
@@ -153,7 +160,8 @@ public static class AssetTreeBuilder
         return new AssetNode(name, path, kind, entry.Size, entry.Source, entry.LastWriteTimeUtc)
         {
             IsRecoveredRuntimeMesh = recoveredMesh,
-            IsPlayableRiffWave = playableRiffWave
+            IsPlayableRiffWave = playableRiffWave,
+            IsClumpSound = clumpSound
         };
     }
 
@@ -164,7 +172,9 @@ public static class AssetTreeBuilder
     ///     <c>NNNNN.RIFF</c>, an extension no table knows), and the Brotherhood of Steel clump (<c>.clp</c>), whose
     ///     sections carry a hash or an authored name: on the Xbox disc 3,508 of the 3,521 RIFF WAVE sections are listed
     ///     by their tag, with no extension, and 13 under a PS2 <c>.vag</c> name. Measured 2026-12-14
-    ///     (CLASSIC-AUDIO-PLAY tools/measure_vanburen_grp.py, measure_bos_clumps.py). A clump is asked about every
+    ///     (CLASSIC-AUDIO-PLAY tools/measure_vanburen_grp.py, measure_bos_clumps.py). The sounds with no RIFF
+    ///     header, 6,859 on the PS2 disc and 3,328 on the Xbox one, are listed the same two ways
+    ///     (<see cref="BosClumpSound" />). A clump is asked about every
     ///     section, since no name there says which hold sound; nothing else is asked.
     /// </summary>
     /// <param name="name">The leaf's name, or its path: only the extension is read.</param>
@@ -177,27 +187,31 @@ public static class AssetTreeBuilder
 
     /// <summary>
     ///     What a content-named leaf's head (<see cref="IsContentNamedRiff" />) says: a RIFF WAVE is audio, an MPEG-2
-    ///     video stream in a clump is a movie (the PS2 disc's MOVIES.CLP holds one whose name nothing gives), anything
-    ///     else stays Raw. Audio the player reads is marked playable (<see cref="AssetNode.IsPlayableRiffWave" />): in
-    ///     a clump, the canonical header the Xbox loader reads at fixed offsets
-    ///     (<see cref="BosXboxSound.IsCanonicalHead" />), so the three Pro Tools sections the game plays as silence are
-    ///     listed as audio and not offered; anywhere else, a first <c>fmt </c> chunk that declares PCM
-    ///     (<see cref="RiffWaveFile.IsPcm" />). A RIFF WAVE in another format is listed as audio and not offered
-    ///     either.
+    ///     video stream in a clump is a movie (the PS2 disc's MOVIES.CLP holds one whose name nothing gives), a sound
+    ///     with no RIFF header in a clump is audio (<see cref="AssetNode.IsClumpSound" />), anything else stays Raw. A
+    ///     RIFF WAVE the player reads is marked playable (<see cref="AssetNode.IsPlayableRiffWave" />): in a clump, the
+    ///     canonical header the Xbox loader reads at fixed offsets (<see cref="BosXboxSound.IsCanonicalHead" />), so
+    ///     the three Pro Tools sections the game plays as silence are listed as audio and not offered; anywhere else, a
+    ///     first <c>fmt </c> chunk that declares PCM (<see cref="RiffWaveFile.IsPcm" />). A RIFF WAVE in another format
+    ///     is listed as audio and not offered either.
     /// </summary>
-    private static (AssetNodeKind Kind, bool Playable) ClassifyContentNamed(ReadOnlySpan<byte> head, string source)
+    private static (AssetNodeKind Kind, bool PlayableRiffWave, bool ClumpSound) ClassifyContentNamed(
+        ReadOnlySpan<byte> head, GameFileEntry entry)
     {
-        if (!RiffWaveFile.IsRiffWave(head))
+        var clump = IsClumpSource(entry.Source);
+        if (RiffWaveFile.IsRiffWave(head))
         {
-            if (IsClumpSource(source) && Mpeg2VideoFile.IsMpeg2Video(head))
-            {
-                return (AssetNodeKind.Video, false);
-            }
-
-            return (AssetNodeKind.Raw, false);
+            return (AssetNodeKind.Audio, clump ? BosXboxSound.IsCanonicalHead(head) : RiffWaveFile.IsPcm(head), false);
         }
 
-        return (AssetNodeKind.Audio, IsClumpSource(source) ? BosXboxSound.IsCanonicalHead(head) : RiffWaveFile.IsPcm(head));
+        if (clump && Mpeg2VideoFile.IsMpeg2Video(head))
+        {
+            return (AssetNodeKind.Video, false, false);
+        }
+
+        return clump && BosClumpSound.IsHead(head, entry.Size, entry.Path)
+            ? (AssetNodeKind.Audio, false, true)
+            : (AssetNodeKind.Raw, false, false);
     }
 
     /// <summary>
@@ -208,11 +222,17 @@ public static class AssetTreeBuilder
     {
         if (IsContentNamedRiff(entry.Path, entry.Source))
         {
-            return fs.TryReadPrefix(entry.Path, SniffHeadBytes) ??
+            return fs.TryReadPrefix(entry.Path, HeadBytes(entry.Source)) ??
                    fs.TryReadAllBytesBounded(entry.Path, MaximumSniffEntryBytes);
         }
 
         return fs.TryReadAllBytesBounded(entry.Path, MaximumSniffEntryBytes);
+    }
+
+    /// <summary>How many leading bytes of an entry the sniff tests, by the layer that lists it.</summary>
+    private static int HeadBytes(string source)
+    {
+        return IsClumpSource(source) ? ClumpHeadBytes : SniffHeadBytes;
     }
 
     /// <summary>Whether a layer label names a Brotherhood of Steel clump (<c>.clp</c>).</summary>
@@ -225,12 +245,13 @@ public static class AssetTreeBuilder
     ///     The head reader the browser's tree uses over <paramref name="fs" />: the first <see cref="SniffHeadBytes" />
     ///     bytes of a listed entry, read through the merged file system. A .RWS uses a loose or disc window,
     ///     with the ordinary sniff limit for full reads on other sources. Nameless entries return empty above
-    ///     <see cref="MaximumSniffEntryBytes" />, one that cannot be read, and one whose bytes came from another layer than
-    ///     the one that lists it (the merged system falls through to a lower copy when the listed one is over the ceiling
-    ///     or unreadable, and that copy's head would name another file). A content-named leaf
-    ///     (<see cref="IsContentNamedRiff" />) is read through the file system's prefix read where its source has one (the
-    ///     Van Buren and clump backends do, <c>IPrefixArchiveBackend</c>), so a sound larger than the ceiling is named
-    ///     too, and whole under the same ceiling where it has none.
+    ///     <see cref="MaximumSniffEntryBytes" />, one that cannot be read, and one whose bytes came from another layer
+    ///     than the one that lists it (the merged system falls through to a lower copy when the listed one is over the
+    ///     ceiling or unreadable, and that copy's head would name another file). A content-named leaf
+    ///     (<see cref="IsContentNamedRiff" />) is read through the file system's prefix read where its source has one
+    ///     (the Van Buren and clump backends do, <c>IPrefixArchiveBackend</c>), so a sound larger than the ceiling is
+    ///     named too, and whole under the same ceiling where it has none. A clump section's head is
+    ///     <see cref="ClumpHeadBytes" /> bytes.
     /// </summary>
     /// <param name="fs">The filesystem the tree is built over.</param>
     /// <returns>The reader.</returns>
@@ -245,7 +266,7 @@ public static class AssetTreeBuilder
                 var read = rws ? ReadRwsHead(fs, entry) : ReadSniffHead(fs, entry);
                 if (read is null || !string.Equals(read.Entry.Source, entry.Source, StringComparison.Ordinal))
                     return ReadOnlyMemory<byte>.Empty;
-                int maximum = rws ? RwsExtendedHeaderBytes : SniffHeadBytes;
+                int maximum = rws ? RwsExtendedHeaderBytes : HeadBytes(entry.Source);
                 return read.Data.Length <= maximum ? read.Data : read.Data.AsSpan(0, maximum).ToArray();
             }
             catch (Exception error) when (error is not OperationCanceledException and not OutOfMemoryException)

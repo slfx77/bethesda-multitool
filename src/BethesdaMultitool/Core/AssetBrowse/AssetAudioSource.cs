@@ -1,6 +1,7 @@
 using System.Buffers.Binary;
 using System.Runtime.InteropServices;
 using BethesdaMultitool.Core.Formats.Audio;
+using BethesdaMultitool.Core.Formats.BrotherhoodOfSteel;
 using BethesdaMultitool.Core.Formats.Interplay;
 using BethesdaMultitool.Core.Formats.Xma;
 using BethesdaMultitool.Core.Media.Audio.Fuz;
@@ -78,6 +79,12 @@ internal readonly record struct PlayableAudio(byte[] Riff, int SampleRate, int B
 ///         and for every such section the canonical WAV is the section byte for byte; the three Pro Tools leftovers,
 ///         which the game plays as silence, are listed and not offered.
 ///     </para>
+///     <para>
+///         The rest of that game's clump sounds have no RIFF header: Sony ADPCM on the PS2 disc, <c>VAGp</c> files and
+///         headerless streams, and Xbox ADPCM streams on the Xbox one. The content sniff marks them
+///         (<see cref="AssetNode.IsClumpSound" />) and <see cref="BosClumpSound" /> decodes them, a stream at the rate
+///         of the slot the game plays it in, a loop once.
+///     </para>
 /// </summary>
 internal static class AssetAudioSource
 {
@@ -116,7 +123,8 @@ internal static class AssetAudioSource
 
     /// <summary>
     ///     True when this build can hand the node's bytes to a player: a sound it converts or passes through, a RIFF
-    ///     WAVE the tree's content sniff marked playable (<see cref="AssetNode.IsPlayableRiffWave" />), or a Daggerfall
+    ///     WAVE or clump sound the tree's content sniff marked (<see cref="AssetNode.IsPlayableRiffWave" />,
+    ///     <see cref="AssetNode.IsClumpSound" />), or a Daggerfall
     ///     song (<see cref="AssetMusicSource.IsSong" />), whose preparation is the song's own.
     /// </summary>
     public static bool CanPlay(AssetNode node)
@@ -127,7 +135,7 @@ internal static class AssetAudioSource
             return false;
         }
 
-        if (node.IsPlayableRiffWave)
+        if (node.IsPlayableRiffWave || node.IsClumpSound)
         {
             return true;
         }
@@ -303,6 +311,13 @@ internal static class AssetAudioSource
             {
                 // Parse refuses anything but PCM (NotSupportedException) and a file without a fmt chunk.
                 return CanonicalPcm(RiffWaveFile.Parse(bytes, node.Name));
+            }
+
+            if (node.IsClumpSound)
+            {
+                return BosClumpSound.TryRead(bytes, node.Name) is { FrameCount: > 0 } sound
+                    ? new PlayableAudio(sound.ToWave(cancellationToken), sound.SampleRate, 16, sound.Channels)
+                    : null;
             }
 
             if (Path.GetExtension(node.Name).Equals(".acm", StringComparison.OrdinalIgnoreCase))

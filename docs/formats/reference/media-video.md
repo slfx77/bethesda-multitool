@@ -90,13 +90,9 @@ Measured 2026-12-15 over the 2003-10-1 disc's `DATA/MOVIES.CLP` (1,101,510,656 B
   picture; that is not applied.
 - 58 of the 59 have a name (`BosKnownAssetNames`, MOVIES.CLP's paragraph). Tag 4A0E867B has none: the Assets tree lists
   it as a movie because a clump's nameless sections are asked for their first bytes.
-- The sound is a separate `.va1` section, not decoded yet: six lie in MOVIES.CLP and the rest in SFX.CLP. The program
+- The sound is a separate `.va1` section, six in MOVIES.CLP and the rest in SFX.CLP: a stereo stream at 48,000 Hz that
+  plays on its own (`BosPs2Sound`; `brotherhood-of-steel.md`, Clump sounds), not yet with its movie. The program
   pairs piece, movie, piece table and sound in a table at file offset 0xDED48 of `SLUS_205.39` (17 records of four
   64-byte names). The `.bin` sections are the piece tables: 72-byte records of a 68-byte piece name and a size.
-- A `.va1` is headerless SPU2 ADPCM, read in `0MOD/HELLO.IRX` (its symbols are in the file). ⚠ The rate is the SLOT's,
-  not the file's: pitch 0x1000 (48,000 Hz) in slot 0, where the movies and music play, 0x7FE (23,977 Hz) in slots 1 and 2.
-  Slots 0 and 2 are stereo, each 2,048 bytes holding 1,024 of one side and 1,024 of the other, and slot 1 is mono.
-  ⚠ The FIRST 1,024 bytes go to the RIGHT speaker. The module overwrites every block's flag byte, so an end flag inside
-  a section stops nothing.
 - A `.clp` inside a disc image does not expand in the Assets tree; open the game folder or the `.clp`.
   `video info` and `video export` take `MOVIES.CLP -e <name>`.

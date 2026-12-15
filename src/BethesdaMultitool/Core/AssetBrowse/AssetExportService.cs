@@ -184,6 +184,29 @@ public static class AssetExportService
         return destination;
     }
 
+    /// <summary>
+    ///     The stem of the file a converted member is written to: its name without the extension, or the whole name when
+    ///     that leaves nothing, as for a numbered archive entry. Where an archive repeats a name, the ordinal stands
+    ///     after the extension (a clump's <c>name.vag~1</c>) and is kept, so no copy takes another one's file name.
+    /// </summary>
+    /// <param name="name">The member's file name.</param>
+    /// <returns>The stem.</returns>
+    internal static string OutputStem(string name)
+    {
+        var stem = Path.GetFileNameWithoutExtension(name);
+        if (stem.Length == 0)
+        {
+            return name;
+        }
+
+        var extension = Path.GetExtension(name);
+        var ordinal = extension.LastIndexOf('~');
+        return ordinal > 0 && ordinal + 1 < extension.Length &&
+               extension.AsSpan(ordinal + 1).IndexOfAnyExceptInRange('0', '9') < 0
+            ? stem + extension[ordinal..]
+            : stem;
+    }
+
     internal static void ValidateRelativePath(string relative)
     {
         foreach (var segment in relative.Split('/')) ValidateSegment(segment);

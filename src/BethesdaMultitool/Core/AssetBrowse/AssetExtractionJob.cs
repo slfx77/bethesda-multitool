@@ -108,7 +108,7 @@ internal sealed class AssetExtractionJob(AssetExtractionOptions options, string 
                 try
                 {
                     var staged = temp.CreateSubdirectory("output").FullName;
-                    var stem = Path.GetFileNameWithoutExtension(member);
+                    var stem = AssetExportService.OutputStem(Path.GetFileName(member));
                     _ = AssetExportService.ResolveDestination(staged, Path.GetFileName(member));
                     note = await ConvertAsync(session, node, physical, temp.FullName, staged, stem, depth > 0);
                     var files = Directory.GetFiles(staged);

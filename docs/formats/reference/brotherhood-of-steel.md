@@ -67,6 +67,53 @@ another reference file (the table in CLAUDE.md lists them).
 #   traced), which keeps pitch and length and loses treble.
 ```
 
+## Clump sounds with no RIFF header: the PS2 disc (`BosPs2Sound`)
+
+Measured 2026-12-15 over the 227 PS2 clumps (21,092 sections); scripts and outputs in
+`TestOutput/matrix-plan-20261116/BOS-PS2-AUDIO/oracle`. `audio decode <clump> --all -o <dir>` writes them, `-e <name>`
+one, and Explore > Assets plays them. 6,859 sections are sounds:
+
+- 3,521 `VAGp` files: the 3,430 of the `_S` banks, 33 in SFX.CLP, 58 in the characters' and menu clumps.
+- 3,338 headerless SPU2 ADPCM streams, the `.va1` files: SFX.CLP 2,925, VA1.CLP 407, MOVIES.CLP 6. 124 are stereo.
+- ⚠ A stream states neither rate nor channels. The sound module (`0MOD/HELLO.IRX`, symbols kept) plays three slots:
+  pitch 0x1000 (48,000 Hz) in slot 0, 0x7FE (23,976.5625 Hz) in slots 1 and 2; slots 0 and 2 are stereo, slot 1 mono.
+  The level scripts put all 56 stereo streams they name in slot 0 and all 406 mono ones in slot 1, so stereo means
+  48,000 Hz. Streams no script names follow the same rule by inference.
+- A stereo stream alternates 1,024 bytes a side. ⚠ The FIRST 1,024 bytes are the RIGHT side.
+- Channels are told by the encoder's marks: a mono stream has one block of flag 7 (or 3, a loop), a stereo stream two,
+  exactly 1,024 bytes apart; no section fits neither. Flag 7's block is not audio, flag 3's is. ⚠ The module overwrites
+  the flag bytes as it streams, so on the console a mark stops nothing: the script's loop argument does.
+- ⚠ Telling a nameless stream from other data needs its first 16,384 bytes (every block a valid filter, shift and flag,
+  after a zero block): no section of the Xbox disc passes, and shorter heads take up to 2,239. One PS2 voice bank
+  passes (`lab_bossa.vat`), so a `.vat` name is refused. Voice banks need their directory (`BosVoiceBank`) and are not
+  played.
+- FFmpeg's `adpcm_psx` gives the same samples within 63 of 32,768. ⚠ Hand it a `VAGp` header of version 0x20: with
+  version 4 and an empty header it reads two channels.
+- 462 of the names come from the level scripts' `startStream(name, slot, loop)`. The Xbox disc uses the same names.
+
+## Clump sounds with no RIFF header: the Xbox disc (`BosXboxStream`)
+
+Measured 2026-12-15 over the 21,905 sections of the Xbox disc's 230 clumps (scripts in the same folder; `default.xbe`
+read with capstone). Assets and `audio` read them as they do the PS2 ones.
+
+- 3,328 streams: SFX.CLP 2,918 and VA1.CLP 410. Headerless Xbox IMA ADPCM, 36 bytes a channel a block for 64 samples.
+  3,217 are mono, 111 stereo. Whole files: no stream holds a bad block header anywhere.
+- ⚠ Mono plays at 24,000 Hz, NOT at the 22,050 its slot is created with. `0x81C20` creates slot 0 at 48,000 Hz stereo,
+  slot 1 at 22,050 mono and slot 2 at 22,050 stereo, then calls SetPitch with 0, -4,096 and -4,096. That replaces the
+  pitch the rate gave (4,096 x log2(rate / 48,000), `0xBD6F1`), so slots 1 and 2 play an octave below 48,000. The same
+  406 mono streams of the two discs agree in length at 24,000 (median difference 7 ms, trailing silence left out) and
+  not at 22,050 (258 ms).
+- Channels are told by the block headers in the first 16,384 bytes (a step index of at most 88, then a zero byte): every
+  stream fits exactly one of the mono and stereo readings. ⚠ 4,096 bytes are too few: three streams with quiet openings
+  fit both for longer, `fallout_trailer_final.va1` for 8,820 bytes and `#F658F934` for 12,168. ⚠ 107 sections
+  of zeros and small numbers fit both and are no sounds. Five voice banks fit too (`bar.vat`, `carb_1a.vat`,
+  `carb_1b.vat`, `mill_1.vat`, `lab_bossa.vat`) and are refused by name.
+- The left side is first, as in any Xbox ADPCM. ⚠ The PS2 disc's streams are the other way round: checked on
+  `amb_lab1_pl2.va1`, whose two copies agree at 0.9999 left to left and at 0.55 crossed.
+- The game plays the whole section, rounded down to 72 bytes (`0x812F0`), trailing silence included. Nothing in the
+  stream says whether it loops: the level script does, so `audio info` reports "not stated in the stream".
+- FFmpeg's `adpcm_ima_xbox` and Shared's `XboxImaAdpcm` give the same samples.
+
 ## Notes that followed `classic map` in the command list
 
 ```text

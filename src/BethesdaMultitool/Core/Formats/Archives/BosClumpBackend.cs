@@ -23,15 +23,15 @@ namespace BethesdaMultitool.Core.Formats.Archives;
 ///         digits (<c>#2DB0C18B</c>). A tag that occurs more than once in one clump (18 PS2 and 17 Xbox pairs, each pair
 ///         byte-identical) keeps the bare name on its first section in file order, which is the one
 ///         <see cref="BosClumpFile.TryFind(uint, out BosClumpSection)" /> returns, and <c>~1</c> on the second (the
-///         XnGine backend's duplicate rule). Retail: 396 PS2 and 334 Xbox sections carry a known name, the rest the tag.
-///         ⚠ In a shell, quote a <c>#</c> name: PowerShell and POSIX shells start a comment at a word's leading
+///         XnGine backend's duplicate rule). Retail: 913 PS2 and 802 Xbox sections carry a known name, the rest the
+///         tag. ⚠ In a shell, quote a <c>#</c> name: PowerShell and POSIX shells start a comment at a word's leading
 ///         <c>#</c>.
 ///     </para>
 ///     <para>
 ///         Nothing is compressed. Immutable after open; every extraction is a positioned
-///         <see cref="RandomAccess" /> read on one shared handle, so members are safe for unsynchronised concurrent use.
-///         A head is the same read cut short (<see cref="ReadPrefix" />): the asset tree's content sniff tests the first
-///         80 bytes of every section for an Xbox sound, and reads no more of it.
+///         <see cref="RandomAccess" /> read on one shared handle, so members are safe for unsynchronised concurrent
+///         use. A head is the same read cut short (<see cref="ReadPrefix" />): the asset tree's content sniff tests the
+///         first 16,384 bytes of every section for a sound or a movie, and reads no more of it.
 ///     </para>
 /// </summary>
 internal sealed class BosClumpBackend : IPrefixArchiveBackend

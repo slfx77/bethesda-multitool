@@ -1,4 +1,5 @@
 using System.ComponentModel;
+using BethesdaMultitool.Core.Formats.BrotherhoodOfSteel;
 
 namespace BethesdaMultitool.Core.AssetBrowse;
 
@@ -70,6 +71,14 @@ public sealed class AssetNode : INotifyPropertyChanged
     ///     <see cref="AssetAudioSource.CanPlay" /> offers them, and no other entry of those containers.
     /// </summary>
     internal bool IsPlayableRiffWave { get; init; }
+
+    /// <summary>
+    ///     A section of a Brotherhood of Steel clump whose opening is that of a sound with no RIFF header
+    ///     (<see cref="BosClumpSound.IsHead" />): the PS2 disc's <c>VAGp</c> files and streams and the Xbox disc's
+    ///     streams, whatever the section is listed as. Only <see cref="AssetNodeKind.Audio" /> leaves carry it;
+    ///     <see cref="AssetAudioSource.CanPlay" /> offers them.
+    /// </summary>
+    internal bool IsClumpSound { get; init; }
 
     /// <summary>Leaf size as reported by the VFS (see <see cref="Vfs.GameFileEntry.Size" />); 0 for folders.</summary>
     public long Size { get; }

@@ -92,6 +92,7 @@ public sealed class ContentNamedRiffAudioRetailTests
     ///     global_s.clp; the three Pro Tools sections (a <c>bext</c> chunk first) are listed and not offered. Ten play at
     ///     their stored rate above 30,000 Hz, which the loader halves: the stated difference this pins. Near misses: the
     ///     extension table (all 3,521 Raw), and the generic PCM rule, which would offer the three Pro Tools sections.
+    ///     The disc's streams without a RIFF header are left out here; <c>BosClumpSoundRetailTests</c> counts them.
     /// </summary>
     [Fact]
     public void BosXboxClumps_PlayEverySoundWithTheLoadersHeader()
@@ -122,7 +123,7 @@ public sealed class ContentNamedRiffAudioRetailTests
             foreach (var node in Leaves(session.Root))
             {
                 leaves++;
-                if (node.Kind != AssetNodeKind.Audio)
+                if (node.Kind != AssetNodeKind.Audio || node.IsClumpSound)
                 {
                     continue;
                 }
@@ -168,29 +169,30 @@ public sealed class ContentNamedRiffAudioRetailTests
 
     /// <summary>
     ///     The control: the PS2 disc's 227 clumps (21,092 sections) are asked the same question about every section and
-    ///     hold no RIFF WAVE, so nothing in them is listed as audio or marked playable; its sounds are VAG voice banks.
+    ///     hold no RIFF WAVE, so none is marked as one; what they list as audio is the console's own ADPCM sounds
+    ///     (<c>BosClumpSoundRetailTests</c>).
     /// </summary>
     [Fact]
-    public void BosPs2Clumps_ListNoSectionAsAudio()
+    public void BosPs2Clumps_HoldNoRiffWave()
     {
         var data = BosMeshRetailCorpus.RequirePs2Data();
         var token = TestContext.Current.CancellationToken;
         var clumps = BosMeshRetailCorpus.ClumpFiles(data).Where(BosClumpBackend.TryProbe).ToList();
 
-        var (leaves, audio, marked) = (0, 0, 0);
+        var (leaves, otherAudio, marked) = (0, 0, 0);
         foreach (var path in clumps)
         {
             using var session = AssetBrowseSession.OpenArchive(path, sniffContent: true, cancellationToken: token);
             foreach (var node in Leaves(session.Root))
             {
                 leaves++;
-                audio += node.Kind == AssetNodeKind.Audio ? 1 : 0;
+                otherAudio += node is { Kind: AssetNodeKind.Audio, IsClumpSound: false } ? 1 : 0;
                 marked += node.IsPlayableRiffWave ? 1 : 0;
             }
         }
 
         Assert.Equal((227, 21_092), (clumps.Count, leaves));
-        Assert.Equal((0, 0), (audio, marked));
+        Assert.Equal((0, 0), (otherAudio, marked));
     }
 
     /// <summary>
