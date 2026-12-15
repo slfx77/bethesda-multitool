@@ -737,7 +737,10 @@ public record RuntimeTerrainMesh : IReflectedEsmModel
             samples.Add(new TerrainVertexSample(i, x, y, z));
         }
 
-        return TerrainGridReconstructor.FilterZOutliers(samples);
+        // A source mask means every sample was read at its own place in the game's four vertex arrays, so its height
+        // is the game's. A height far from most of the cell's is then a ridge over a flat valley, not a stray buffer:
+        // the filter took 889 such heights out of 41 cells of the New Vegas dumps.
+        return hasSourceMask ? samples : TerrainGridReconstructor.FilterZOutliers(samples);
     }
 
     private float[,] ExtractDenseHeightsForDiagnostics()

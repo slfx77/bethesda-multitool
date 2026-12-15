@@ -2523,6 +2523,11 @@ Measured December 15, 2026 over the 32 dumps that hold cells, with a reader outs
   holds the cell's land. An exported plugin takes an interior's flag and level as they are; an exterior cell gets the
   has-water bit back, which every exterior cell of the masters stores, and loses 0x10, which none does. A level far
   above its land is no error: 155 of the 437 exterior levels of the 2022 master lie more than 256 over the land's top.
+- **Loaded terrain is exact.** The 742 loaded cells of 25 dumps hold all four 17 x 17 vertex arrays with every vertex
+  on the 128-unit grid, and in 707 of them the height extents beside the arrays equal the lowest and highest vertex
+  (`DUMP-TERRAIN/oracle/terrain.py`). Heights are relative to the middle of the cell's range. So nothing in such a mesh
+  is an outlier: a filter by quartiles took 889 heights out of 41 cells (a ridge over a flat valley floor) and filled
+  them from their neighbors, and the exporter then left out those cells' LAND as incomplete.
 - **Placed types.** Besides REFR, ACHR and ACRE a cell's list holds placed mines, PGRE (REFR's type byte + 4; 584). The
   missile, beam and flame types between and after them are only made by a fired weapon.
 - **A place near the origin is a place.** Reference 0x00064C70 lies at (0.74, 0.37) in IsolatedCamp04Interior. Unset

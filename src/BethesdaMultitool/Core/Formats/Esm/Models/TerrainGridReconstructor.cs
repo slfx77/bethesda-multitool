@@ -12,6 +12,11 @@ internal static class TerrainGridReconstructor
     private const int GridSize = RuntimeTerrainMesh.GridSize;
     private const int VertexCount = RuntimeTerrainMesh.VertexCount;
 
+    /// <summary>
+    ///     Drops the heights far outside the middle half of the samples. A GUESS, for buffers whose layout is not known
+    ///     and which can hold stray values; never for a mesh with a <see cref="RuntimeTerrainMesh.SourceVertexMask" />,
+    ///     whose samples are the game's own.
+    /// </summary>
     internal static List<TerrainVertexSample> FilterZOutliers(List<TerrainVertexSample> samples)
     {
         if (samples.Count < 64)

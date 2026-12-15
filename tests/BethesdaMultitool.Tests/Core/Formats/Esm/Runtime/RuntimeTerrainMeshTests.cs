@@ -86,6 +86,50 @@ public class RuntimeTerrainMeshTests
         Assert.DoesNotContain(Flatten(heights), height => height > 2_500f);
     }
 
+    /// <summary>A ridge over a flat valley floor, as in Jacobstown: a known source keeps every height.</summary>
+    [Fact]
+    public void ToLandHeightmap_SteepCellWithAKnownSource_KeepsEveryHeight()
+    {
+        var vertices = new float[RuntimeTerrainMesh.VertexCount * 3];
+        var colors = new float[RuntimeTerrainMesh.VertexCount * 4];
+        for (var i = 0; i < RuntimeTerrainMesh.VertexCount; i++)
+        {
+            var (x, y) = (i % RuntimeTerrainMesh.GridSize, i / RuntimeTerrainMesh.GridSize);
+            vertices[i * 3] = -2048f + x * 128f;
+            vertices[i * 3 + 1] = -2048f + y * 128f;
+            vertices[i * 3 + 2] = SteepHeight(x, y);
+            colors[i * 4] = y < 4 && x > 24 ? 1f : 0f;
+        }
+
+        var known = new RuntimeTerrainMesh
+        {
+            Vertices = vertices,
+            Colors = colors,
+            SourceVertexMask = Enumerable.Repeat(true, RuntimeTerrainMesh.VertexCount).ToArray()
+        };
+        var heights = known.ToLandHeightmap(13_064f).CalculateHeights();
+        for (var y = 0; y < RuntimeTerrainMesh.GridSize; y++)
+        {
+            for (var x = 0; x < RuntimeTerrainMesh.GridSize; x++)
+            {
+                Assert.Equal(13_064f + SteepHeight(x, y), heights[y, x]);
+            }
+        }
+
+        Assert.Equal(100f, known.DiagnoseQuality().SourceCoveragePercent);
+        var red = known.ToLandVertexColorBytes()!.Where(static (_, i) => i % 3 == 0).ToArray();
+        Assert.Equal(colors.Where(static (_, i) => i % 4 == 0).Select(static value => (byte)(value * 255f)), red);
+
+        // Without the mask the same heights look like strays, and the filter takes the ridge away.
+        var unknown = (known with { SourceVertexMask = null }).ToLandHeightmap().CalculateHeights();
+        Assert.True(Flatten(unknown).Max() < 1_000f);
+    }
+
+    private static float SteepHeight(int x, int y)
+    {
+        return y < 4 && x > 24 ? 1_168f - y * 100f : -1_168f + x;
+    }
+
     [Fact]
     public void ToLandHeightmap_SanitizedLowerLodWithZeroTrailingSlots_Reconstructs()
     {
