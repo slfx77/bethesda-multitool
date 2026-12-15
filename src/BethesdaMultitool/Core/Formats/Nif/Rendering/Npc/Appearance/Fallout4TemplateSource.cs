@@ -3,10 +3,14 @@ using BethesdaMultitool.Core.Formats.Nif.Rendering.NpcAssembly;
 namespace BethesdaMultitool.Core.Formats.Nif.Rendering.Npc.Appearance;
 
 /// <summary>
-///     Finds the NPC_ record that supplies a group of a Fallout 4 person's data. Every flagged group has a template of
-///     its own (TPTA), or else the common one (TPLT), and a template may take the same group from another
-///     (TESActorBaseData::GetTemplateForm and TESNPC::CopyFromTemplateForms, 1.10.155).
+///     Finds the NPC_ record that supplies a group of a Fallout 4 or 76 person's data. Every flagged group has a template
+///     of its own (TPTA), or else the common one (TPLT), and a template may take the same group from another
+///     (TESActorBaseData::GetTemplateForm and TESNPC::CopyFromTemplateForms, Fallout 4 1.10.155).
 /// </summary>
+/// <remarks>
+///     Fallout 76's program is not read. Its records have the same thirteen groups and one more behind them, and its
+///     files agree: of 3,331 people, the 1,374 that take the first group from a template have no stored head.
+/// </remarks>
 internal static class Fallout4TemplateSource
 {
     /// <summary>Race, sex, body skin, head parts, hair color, body color and the stored head.</summary>

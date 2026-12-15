@@ -181,7 +181,7 @@ internal static class NpcRecordScanner
                         0,
                         bigEndian);
                     break;
-                case "TPTA" when game == BethesdaGame.Fallout4 && subrecord.Data.Length % 4 == 0:
+                case "TPTA" when game is BethesdaGame.Fallout4 or BethesdaGame.Fallout76 && subrecord.Data.Length % 4 == 0:
                     templateGroupFormIds = new uint[subrecord.Data.Length / 4];
                     for (var group = 0; group < templateGroupFormIds.Length; group++)
                     {

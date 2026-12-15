@@ -17,15 +17,10 @@ internal static class FalloutActorNpcAppearanceFactory
     {
         var issues = new List<string>();
         AddIssues(index, formId, issues);
-        var (lookId, look) = (formId, npc);
-        var gear = npc;
-        if (index.Game == BethesdaGame.Fallout4)
-        {
-            (lookId, look) = Fallout4TemplateSource.Find(index, formId, npc, Fallout4TemplateSource.Traits, issues);
-            (var gearId, gear) = Fallout4TemplateSource.Find(index, formId, npc, Fallout4TemplateSource.Inventory, issues);
-            AddIssues(index, lookId, issues);
-            AddIssues(index, gearId, issues);
-        }
+        var (lookId, look) = Fallout4TemplateSource.Find(index, formId, npc, Fallout4TemplateSource.Traits, issues);
+        var (gearId, gear) = Fallout4TemplateSource.Find(index, formId, npc, Fallout4TemplateSource.Inventory, issues);
+        AddIssues(index, lookId, issues);
+        AddIssues(index, gearId, issues);
         var race = look.RaceFormId is { } raceId ? index.Races.GetValueOrDefault(raceId) : null;
         if (race is null)
         {

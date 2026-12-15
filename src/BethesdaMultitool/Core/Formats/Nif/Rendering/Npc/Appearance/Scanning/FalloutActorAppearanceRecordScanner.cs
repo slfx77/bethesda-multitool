@@ -74,11 +74,6 @@ internal static class FalloutActorAppearanceRecordScanner
                 if (npc is not null)
                 {
                     index.Npcs[record.FormId] = npc;
-                    // Fallout4TemplateSource follows Fallout 4's groups; Fallout 76's program is not read.
-                    if (npc.TemplateFlags != 0 && index.Game == BethesdaGame.Fallout76)
-                    {
-                        issues.Add("Fallout 76 appearance template groups are not resolved for this preview.");
-                    }
                 }
                 break;
             case "CLFM":

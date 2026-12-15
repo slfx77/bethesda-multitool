@@ -120,16 +120,30 @@ public sealed class Fallout76AppearanceSourceTests
     }
 
     [Fact]
-    public void APersonWithATemplateCannotBecomeAuthoredPreview()
+    public void APersonTakesLooksAndOutfitFromTheTemplatesOfTheRecord()
     {
         var index = Actor(BethesdaGame.Fallout76);
         var acbs = new byte[20];
-        acbs[0] = 1;
+        BinaryPrimitives.WriteUInt16LittleEndian(acbs.AsSpan(14), 0x101);
+        var groups = new byte[56];
+        BinaryPrimitives.WriteUInt32LittleEndian(groups.AsSpan(8 * 4), 1);
+        Read(index, "NPC_", 10, ("ACBS", acbs), ("RNAM", U32(98)), ("TPLT", U32(1)), ("TPTA", groups));
+        var appearance = new NpcAppearanceFactory(index).Build(10, index.Npcs[10], "SeventySix.esm");
+        Assert.Empty(appearance.SourcePreparationIssues);
+        Assert.True(appearance.IsFemale);
+        Assert.Equal(@"meshes\actors\character\facegendata\facegeom\SeventySix.esm\00000001.nif", appearance.FaceGenNifPath);
+        Assert.Equal(4u, appearance.DefaultOutfitFormId);
+    }
+
+    [Fact]
+    public void APersonWhoseTemplateIsMissingIsRefused()
+    {
+        var index = Actor(BethesdaGame.Fallout76);
+        var acbs = new byte[20];
         BinaryPrimitives.WriteUInt16LittleEndian(acbs.AsSpan(14), 1);
-        Read(index, "NPC_", 1, ("ACBS", acbs), ("RNAM", U32(2)), ("HCLF", U32(9)));
-        var appearance = Build(index);
-        Assert.Contains(appearance.SourcePreparationIssues, issue => issue.Contains("template", StringComparison.Ordinal));
-        Assert.False(NpcAppearanceIndexBuilder.IsAppearanceRecord("CLFM", BethesdaGame.Fallout76));
+        Read(index, "NPC_", 1, ("ACBS", acbs), ("RNAM", U32(2)), ("TPLT", U32(77)));
+        Assert.Contains(Build(index).SourcePreparationIssues,
+            static issue => issue.StartsWith("Fallout 76 template 0000004D", StringComparison.Ordinal));
     }
 
     [Fact]
