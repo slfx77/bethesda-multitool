@@ -67,6 +67,14 @@ public record EsmRecordScanResult
     /// </summary>
     internal IReadOnlyList<Parsing.GrupHeaderInfo> ConsoleWorldRegions { get; set; } = [];
 
+    /// <summary>
+    ///     Offsets of compressed records whose inflated payload the scan found to hold no FULL bytes (in either byte
+    ///     order) and to frame cleanly. The record parser's display-name pass would inflate each again to learn
+    ///     nothing and report nothing, so it skips them: on FalloutNV.esm these are most of its terrain and
+    ///     navmeshes. Cleared with the other scan intermediates once the parse is done.
+    /// </summary>
+    internal HashSet<long> CompressedRecordsWithoutFullName { get; } = [];
+
     // Extended subrecord detections (new)
     public List<NameSubrecord> NameReferences { get; init; } = [];
     public List<PositionSubrecord> Positions { get; init; } = [];

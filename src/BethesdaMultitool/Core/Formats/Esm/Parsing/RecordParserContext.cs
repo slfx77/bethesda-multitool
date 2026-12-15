@@ -828,7 +828,8 @@ public sealed class RecordParserContext
             foreach (var record in ScanResult.MainRecords)
             {
                 CancellationToken.ThrowIfCancellationRequested();
-                if (FormIdToFullName.ContainsKey(record.FormId))
+                if (FormIdToFullName.ContainsKey(record.FormId) ||
+                    (record.IsCompressed && ScanResult.CompressedRecordsWithoutFullName.Contains(record.Offset)))
                 {
                     continue;
                 }

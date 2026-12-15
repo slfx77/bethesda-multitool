@@ -12,35 +12,45 @@ namespace BethesdaMultitool.Core.Formats.Esm.RecordModel;
 /// </summary>
 public static class EsmSchemas
 {
-    private static readonly Dictionary<string, RecordDef> Tes3ByType = Index(Tes3Schema.Records);
-    private static readonly IReadOnlyList<RecordDef> OblivionRecords =
+    // Each game's schema is built on its first use: a plugin of one game never pays for the other seven (the
+    // Fallout 76, Starfield and Fallout 4 tables alone took most of a second when they were built together).
+    private static readonly Lazy<Dictionary<string, RecordDef>> Tes3ByType = new(() => Index(Tes3Schema.Records));
+    private static readonly Lazy<IReadOnlyList<RecordDef>> OblivionRecords = new(() =>
         OblivionSchema.Records.Select(record => record.Signature == "CELL" ? AddOblivionCellOwner(record) : record)
-            .ToArray();
+            .ToArray());
 
-    private static readonly Dictionary<string, RecordDef> OblivionByType = Index(OblivionRecords);
+    private static readonly Lazy<Dictionary<string, RecordDef>> OblivionByType =
+        new(() => Index(OblivionRecords.Value));
 
-    private static readonly IReadOnlyList<RecordDef> SkyrimRecords =
+    private static readonly Lazy<IReadOnlyList<RecordDef>> SkyrimRecords = new(() =>
         VerifiedRecordEnums.Apply(BethesdaGame.Skyrim,
-            SkyrimNpcSchema.CompleteKnownSkillCounts(SkyrimWaterSchema.CompleteKnownFloatWidths(SkyrimSchema.Records)));
+            SkyrimNpcSchema.CompleteKnownSkillCounts(
+                SkyrimWaterSchema.CompleteKnownFloatWidths(SkyrimSchema.Records))));
 
-    private static readonly Dictionary<string, RecordDef> SkyrimByType = Index(SkyrimRecords);
-    private static readonly Dictionary<string, RecordDef> Fallout3ByType = Index(Fallout3Schema.Records);
-    private static readonly Dictionary<string, RecordDef> FalloutNvByType = Index(FalloutNvSchema.Records);
-    private static readonly IReadOnlyList<RecordDef> Fallout4Records =
-        VerifiedRecordEnums.Apply(BethesdaGame.Fallout4, Fallout4Schema.Records);
-    private static readonly Dictionary<string, RecordDef> Fallout4ByType = Index(Fallout4Records);
-    private static readonly IReadOnlyList<RecordDef> Fallout76Records = Fallout76Schema.Records
+    private static readonly Lazy<Dictionary<string, RecordDef>> SkyrimByType =
+        new(() => Index(SkyrimRecords.Value));
+    private static readonly Lazy<Dictionary<string, RecordDef>> Fallout3ByType =
+        new(() => Index(Fallout3Schema.Records));
+    private static readonly Lazy<Dictionary<string, RecordDef>> FalloutNvByType =
+        new(() => Index(FalloutNvSchema.Records));
+    private static readonly Lazy<IReadOnlyList<RecordDef>> Fallout4Records = new(() =>
+        VerifiedRecordEnums.Apply(BethesdaGame.Fallout4, Fallout4Schema.Records));
+    private static readonly Lazy<Dictionary<string, RecordDef>> Fallout4ByType =
+        new(() => Index(Fallout4Records.Value));
+    private static readonly Lazy<IReadOnlyList<RecordDef>> Fallout76Records = new(() => Fallout76Schema.Records
         .Select(record => record.Signature == "QUST" ? AddFallout76ObjectiveField(record) : record)
-        .ToArray();
-    private static readonly Dictionary<string, RecordDef> Fallout76ByType = Index(Fallout76Records);
+        .ToArray());
+    private static readonly Lazy<Dictionary<string, RecordDef>> Fallout76ByType =
+        new(() => Index(Fallout76Records.Value));
 
     // Starfield serves only the gated types (StarfieldSchemaGate, SF-SCHEMA R-G1): every other Starfield type has no
     // RecordDef here, so it lists by EditorID and name with no field tree.
-    private static readonly IReadOnlyList<RecordDef> StarfieldRecords =
+    private static readonly Lazy<IReadOnlyList<RecordDef>> StarfieldRecords = new(() =>
         VerifiedRecordEnums.Apply(BethesdaGame.Starfield,
-            StarfieldSchema.Records.Where(record => StarfieldSchemaGate.Types.Contains(record.Signature)).ToList());
+            StarfieldSchema.Records.Where(record => StarfieldSchemaGate.Types.Contains(record.Signature)).ToList()));
 
-    private static readonly Dictionary<string, RecordDef> StarfieldByType = Index(StarfieldRecords);
+    private static readonly Lazy<Dictionary<string, RecordDef>> StarfieldByType =
+        new(() => Index(StarfieldRecords.Value));
 
     /// <summary>The schema record set for the game, or null when no generated schema exists yet.</summary>
     public static IReadOnlyList<RecordDef>? ForGame(BethesdaGame game)
@@ -48,13 +58,13 @@ public static class EsmSchemas
         return game switch
         {
             BethesdaGame.Morrowind => Tes3Schema.Records,
-            BethesdaGame.Oblivion => OblivionRecords,
-            BethesdaGame.Skyrim => SkyrimRecords,
+            BethesdaGame.Oblivion => OblivionRecords.Value,
+            BethesdaGame.Skyrim => SkyrimRecords.Value,
             BethesdaGame.Fallout3 => Fallout3Schema.Records,
             BethesdaGame.FalloutNewVegas => FalloutNvSchema.Records,
-            BethesdaGame.Fallout4 => Fallout4Records,
-            BethesdaGame.Fallout76 => Fallout76Records,
-            BethesdaGame.Starfield => StarfieldRecords,
+            BethesdaGame.Fallout4 => Fallout4Records.Value,
+            BethesdaGame.Fallout76 => Fallout76Records.Value,
+            BethesdaGame.Starfield => StarfieldRecords.Value,
             _ => null
         };
     }
@@ -64,14 +74,14 @@ public static class EsmSchemas
     {
         return game switch
         {
-            BethesdaGame.Morrowind => Tes3ByType,
-            BethesdaGame.Oblivion => OblivionByType,
-            BethesdaGame.Skyrim => SkyrimByType,
-            BethesdaGame.Fallout3 => Fallout3ByType,
-            BethesdaGame.FalloutNewVegas => FalloutNvByType,
-            BethesdaGame.Fallout4 => Fallout4ByType,
-            BethesdaGame.Fallout76 => Fallout76ByType,
-            BethesdaGame.Starfield => StarfieldByType,
+            BethesdaGame.Morrowind => Tes3ByType.Value,
+            BethesdaGame.Oblivion => OblivionByType.Value,
+            BethesdaGame.Skyrim => SkyrimByType.Value,
+            BethesdaGame.Fallout3 => Fallout3ByType.Value,
+            BethesdaGame.FalloutNewVegas => FalloutNvByType.Value,
+            BethesdaGame.Fallout4 => Fallout4ByType.Value,
+            BethesdaGame.Fallout76 => Fallout76ByType.Value,
+            BethesdaGame.Starfield => StarfieldByType.Value,
             _ => null
         };
     }

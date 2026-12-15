@@ -606,6 +606,20 @@ internal static class EsmWorldExtractor
             ArrayPool<byte>.Shared.Return(buffer);
         }
 
+        PublishLandRecords(lands, scanResult, cancellationToken);
+    }
+
+    /// <summary>
+    ///     Ties extracted LAND records to their cells and worlds and publishes them as
+    ///     <see cref="EsmRecordScanResult.LandRecords" />: the second half of <c>ExtractLandRecords</c>, called alone
+    ///     for the LAND records <see cref="EsmDescriptorScanner" /> parsed while it held their payloads.
+    /// </summary>
+    /// <param name="lands">The extracted LAND records in record order, published as given or enriched.</param>
+    internal static void PublishLandRecords(
+        List<ExtractedLandRecord> lands,
+        EsmRecordScanResult scanResult,
+        CancellationToken cancellationToken = default)
+    {
         // Associate LAND records with their parent CELL (for cell coordinates and worldspace).
         // PREFERRED: the structural LAND->CELL map built from the GRUP hierarchy (LandToCellMap) —
         // exact and immune to record density. FALLBACK (memory dumps, which have no GRUP headers, so

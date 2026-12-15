@@ -496,7 +496,7 @@ public static class EsmParser
             // analysis path uses. Without the fallback we silently returned truncated payloads
             // for compressed records whose ZLibStream stops short of the declared size — cell
             // quadrant texture layers went missing because their subrecords sat past the cut.
-            return EsmHelpers.DecompressZlib(compressedData[4..].ToArray(), (int)decompressedSize);
+            return EsmHelpers.DecompressZlib(compressedData[4..], (int)decompressedSize);
         }
         catch
         {

@@ -13,7 +13,7 @@ namespace BethesdaMultitool.Core.Formats.Esm.Conversion;
 public static class EsmHelpers
 {
     /// <summary>
-    ///     Lenient sibling of <see cref="DecompressZlib" /> for salvaging truncated streams (memory-dump
+    ///     Lenient sibling of <see cref="DecompressZlib(byte[], int)" /> for salvaging truncated streams (memory-dump
     ///     data preservation). Inflates as much as possible and returns whatever bytes came out together
     ///     with whether the full declared size was reached, instead of throwing on a short result. A
     ///     complete stream returns the full payload with <c>IsComplete=true</c>; a stream cut short in the
@@ -82,14 +82,7 @@ public static class EsmHelpers
         {
             using var inputStream = new MemoryStream(compressedData);
             using var zlibStream = new ZLibStream(inputStream, CompressionMode.Decompress);
-            using var outputStream = new MemoryStream(decompressedSize);
-            zlibStream.CopyTo(outputStream);
-            var result = outputStream.ToArray();
-
-            return result.Length != decompressedSize
-                ? throw new InvalidDataException(
-                    $"Decompression produced {result.Length} bytes, expected {decompressedSize}")
-                : result;
+            return InflateExactly(zlibStream, decompressedSize);
         }
         catch (InvalidDataException ex)
         {
@@ -127,6 +120,65 @@ public static class EsmHelpers
                 $"compressedLen={compressedData.Length}, expectedLen={decompressedSize})",
                 ex);
         }
+    }
+
+    /// <summary>
+    ///     <see cref="DecompressZlib(byte[], int)" /> over a span, without copying the compressed bytes. A
+    ///     stream the strict path rejects takes the array overload, so the raw-DEFLATE fallback and its error
+    ///     are exactly that overload's.
+    /// </summary>
+    internal static unsafe byte[] DecompressZlib(ReadOnlySpan<byte> compressedData, int decompressedSize)
+    {
+        if (compressedData.IsEmpty)
+        {
+            return DecompressZlib(compressedData.ToArray(), decompressedSize);
+        }
+
+        try
+        {
+            fixed (byte* start = compressedData)
+            {
+                using var inputStream = new UnmanagedMemoryStream(start, compressedData.Length);
+                using var zlibStream = new ZLibStream(inputStream, CompressionMode.Decompress);
+                return InflateExactly(zlibStream, decompressedSize);
+            }
+        }
+        catch (InvalidDataException)
+        {
+            return DecompressZlib(compressedData.ToArray(), decompressedSize);
+        }
+    }
+
+    /// <summary>
+    ///     Reads a decompressing stream to its end straight into one array of <paramref name="size" /> bytes.
+    ///     It reads to the end as <c>CopyTo</c> did, so zlib still checks the trailing Adler-32, and a stream of
+    ///     any other length throws the same <see cref="InvalidDataException" /> as the MemoryStream and
+    ///     <c>ToArray</c> copy it replaces, which held every payload twice.
+    /// </summary>
+    private static byte[] InflateExactly(Stream decompressor, int size)
+    {
+        ArgumentOutOfRangeException.ThrowIfNegative(size);
+        var result = GC.AllocateUninitializedArray<byte>(size);
+        var filled = 0;
+        int read;
+        while (filled < size && (read = decompressor.Read(result, filled, size - filled)) > 0)
+        {
+            filled += read;
+        }
+
+        long produced = filled;
+        if (filled == size)
+        {
+            Span<byte> rest = stackalloc byte[256];
+            while ((read = decompressor.Read(rest)) > 0)
+            {
+                produced += read;
+            }
+        }
+
+        return produced != size
+            ? throw new InvalidDataException($"Decompression produced {produced} bytes, expected {size}")
+            : result;
     }
 
     /// <summary>

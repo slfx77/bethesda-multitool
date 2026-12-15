@@ -4,6 +4,7 @@ using System.IO.MemoryMappedFiles;
 using System.Text;
 using BethesdaMultitool.Core.Formats.Esm.Analysis.Coverage;
 using BethesdaMultitool.Core.Formats.Esm.Analysis.FileAnalysis;
+using BethesdaMultitool.Core.Formats.Esm.Models.World;
 using BethesdaMultitool.Core.Formats.Esm.Parsing;
 using BethesdaMultitool.Core.Formats.Esm.Records;
 using BethesdaMultitool.Core.Formats.Esm.Runtime;
@@ -184,6 +185,62 @@ public sealed class EsmDescriptorScannerTests
         Assert.Equal(0.84f, refr.Scale);
     }
 
+    [Fact]
+    public void Scan_ReadsLandAsTheWorldPassDoes_AndSparesTheNamePassOnlyUnnamedCleanCompressedRecords()
+    {
+        var heights = new byte[1096];
+        BinaryPrimitives.WriteSingleLittleEndian(heights, 12f);
+        for (var i = 4; i < 4 + 33 * 33; i++)
+        {
+            heights[i] = (byte)(i % 7);
+        }
+
+        // A DATA declared past the payload's end: the record parser reports it, so the name pass must still read it.
+        var torn = BuildSubrecordPayload(("NVER", new byte[4]), ("DATA", new byte[2]));
+        BinaryPrimitives.WriteUInt16LittleEndian(torn.AsSpan(14), 100);
+        var fileData = new EsmTestFileBuilder()
+            .AddTopLevelGrup("BOOK", BuildCompressedRecordLe("BOOK", 0x00001002, ("EDID", NullTerm("CompressedBook")),
+                ("FULL", NullTerm("Compressed Book"))))
+            .AddTopLevelGrup("LAND", BuildCompressedRecordLe("LAND", 0x00002002, ("DATA", new byte[4]),
+                ("VHGT", heights)), EsmTestFileBuilder.BuildRecord("LAND", 0x00002003, 0, ("VHGT", heights)))
+            .AddTopLevelGrup("NAVM", BuildCompressedRecordLe("NAVM", 0x00007001, ("NVER", new byte[4])),
+                BuildCompressedPayloadLe("NAVM", 0x00007002, torn))
+            .Build();
+        var token = TestContext.Current.CancellationToken;
+
+        var scan = EsmDescriptorScanner.Scan(fileData, null, extractLandRecords: true, token);
+        EsmWorldExtractor.PublishLandRecords(scan.LandRecords!, scan.ScanResult, token);
+        var reference = EsmDescriptorScanner.Scan(fileData, null, token);
+        Assert.Null(reference.LandRecords);
+        EsmWorldExtractor.ExtractLandRecords(new ByteArrayMemoryAccessor(fileData), fileData.Length,
+            reference.ScanResult, token);
+        Assert.Equal(2, reference.ScanResult.LandRecords.Count);
+        Assert.Equal(reference.ScanResult.LandRecords.Select(Describe), scan.ScanResult.LandRecords.Select(Describe));
+
+        var offsets = scan.ScanResult.MainRecords.ToDictionary(record => record.FormId, record => record.Offset);
+        Assert.Equal(new[] { offsets[0x00002002], offsets[0x00007001] },
+            scan.ScanResult.CompressedRecordsWithoutFullName.Order());
+
+        // The name pass with the skips ends as the one that reads every record does: same names, same reports.
+        reference.ScanResult.CompressedRecordsWithoutFullName.Clear();
+        var skipping = new RecordParserContext(scan.ScanResult, null, new ByteArrayMemoryAccessor(fileData),
+            fileData.Length, null);
+        var reading = new RecordParserContext(reference.ScanResult, null, new ByteArrayMemoryAccessor(fileData),
+            fileData.Length, null);
+        skipping.CaptureAllFullNames();
+        reading.CaptureAllFullNames();
+        Assert.Equal("Compressed Book", reading.FormIdToFullName[0x00001002]);
+        Assert.Equal(reading.FormIdToFullName.OrderBy(pair => pair.Key),
+            skipping.FormIdToFullName.OrderBy(pair => pair.Key));
+        Assert.Contains(reading.RecordReadDiagnostics, diagnostic => diagnostic.FormId == 0x00007002);
+        Assert.Equal(reading.RecordReadDiagnostics.Select(diagnostic => diagnostic.ToString()),
+            skipping.RecordReadDiagnostics.Select(diagnostic => diagnostic.ToString()));
+
+        static string Describe(ExtractedLandRecord land) => string.Join(",", land.Header.Offset, land.Header.FormId,
+            land.Heightmap?.HeightOffset, string.Join(" ", land.Heightmap?.HeightDeltas ?? []), land.CellX,
+            land.CellY, land.ParentCellFormId, land.WorldspaceFormId, land.TextureLayers.Count, land.VclrByteCount);
+    }
+
     private static byte[] BuildSyntheticEsm()
     {
         var weapon = EsmTestFileBuilder.BuildRecord(
@@ -270,7 +327,11 @@ public sealed class EsmDescriptorScannerTests
         uint formId,
         params (string Signature, byte[] Data)[] subrecords)
     {
-        var payload = BuildSubrecordPayload(subrecords);
+        return BuildCompressedPayloadLe(signature, formId, BuildSubrecordPayload(subrecords));
+    }
+
+    private static byte[] BuildCompressedPayloadLe(string signature, uint formId, byte[] payload)
+    {
         using var compressedStream = new MemoryStream();
         using (var zlib = new ZLibStream(compressedStream, CompressionLevel.Optimal, true))
         {

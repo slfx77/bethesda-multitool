@@ -205,7 +205,7 @@ public static class EsmFileAnalyzer
                     BytesProcessed = bytesScanned,
                     TotalBytes = scanTotal
                 });
-            }, cancellationToken);
+            }, extractLandRecords: true, cancellationToken);
             var grupHeaders = descriptorScan.GrupHeaders;
             var mainRecords = descriptorScan.ScanResult.MainRecords;
 
@@ -275,9 +275,17 @@ public static class EsmFileAnalyzer
                     grupHeaders, cancellationToken)
             };
 
-            // Extract LAND records for heightmap rendering in World tab
-            EsmWorldExtractor.ExtractLandRecords(new ByteArrayMemoryAccessor(fileData), result.FileSize,
-                result.EsmRecords, cancellationToken);
+            // Extract LAND records for heightmap rendering in World tab. A TES4 scan parsed them while it had each
+            // payload inflated; only TES3 framing still reads them here.
+            if (descriptorScan.LandRecords is { } scannedLands)
+            {
+                EsmWorldExtractor.PublishLandRecords(scannedLands, result.EsmRecords, cancellationToken);
+            }
+            else
+            {
+                EsmWorldExtractor.ExtractLandRecords(new ByteArrayMemoryAccessor(fileData), result.FileSize,
+                    result.EsmRecords, cancellationToken);
+            }
 
             // Log record counts for debugging
             if (verbose)

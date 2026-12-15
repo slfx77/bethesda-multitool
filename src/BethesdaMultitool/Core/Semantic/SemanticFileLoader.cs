@@ -293,7 +293,8 @@ internal static class SemanticFileLoader
     /// <summary>
     ///     Releases ESM scan-time intermediates the record parser has fully consumed into the semantic
     ///     <c>RecordCollection</c>: <c>RefrRecords</c> (the per-REFR <c>ExtractedRefrRecord</c>s plus
-    ///     the <c>PositionSubrecord</c>s they uniquely own) and <c>NameReferences</c>. Neither has any
+    ///     the <c>PositionSubrecord</c>s they uniquely own) and <c>NameReferences</c>, plus the display-name pass's
+    ///     <c>CompressedRecordsWithoutFullName</c>, whose last reader is <c>CaptureAllFullNames</c>. Neither list has any
     ///     reader after <c>RecordParser.ParseAll</c> returns on a plain ESM load — the last in-parse
     ///     reader is <c>WorldRecordHandler.ExtractMapMarkers</c>, so this must run AFTER ParseAll, never
     ///     inside it. For Fallout 76's SeventySix.esm (5.1M REFRs) this frees ~2 GB / ~10M objects and
@@ -308,6 +309,8 @@ internal static class SemanticFileLoader
         scan.RefrRecords.TrimExcess();
         scan.NameReferences.Clear();
         scan.NameReferences.TrimExcess();
+        scan.CompressedRecordsWithoutFullName.Clear();
+        scan.CompressedRecordsWithoutFullName.TrimExcess();
     }
 
     private static async Task<AnalysisResult> AnalyzeAsync(

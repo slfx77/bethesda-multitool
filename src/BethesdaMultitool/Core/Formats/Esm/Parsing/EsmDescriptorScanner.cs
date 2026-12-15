@@ -24,10 +24,20 @@ internal readonly record struct EsmSubrecordDescriptor(
     int DataOffset,
     int DataLength);
 
+/// <summary>What <see cref="EsmDescriptorScanner" /> found in one plugin.</summary>
+/// <param name="ScanResult">The records, their descriptor lists and the GRUP framing.</param>
+/// <param name="GrupHeaders">Every group header in file order.</param>
+/// <param name="FormIdMap">FormID to EditorID.</param>
+/// <param name="LandRecords">
+///     Each LAND the scan parsed while it had the payload inflated, in record order; null when the caller did not
+///     ask (the extractLandRecords overload of <c>Scan</c>) and for TES3 framing. They still need their cells and
+///     worlds: <see cref="EsmWorldExtractor.PublishLandRecords" />.
+/// </param>
 internal sealed record EsmDescriptorScanResult(
     EsmRecordScanResult ScanResult,
     List<GrupHeaderInfo> GrupHeaders,
-    Dictionary<uint, string> FormIdMap);
+    Dictionary<uint, string> FormIdMap,
+    List<ExtractedLandRecord>? LandRecords = null);
 
 internal static class EsmDescriptorScanner
 {
@@ -41,6 +51,18 @@ internal static class EsmDescriptorScanner
     /// </param>
     internal static EsmDescriptorScanResult Scan(
         ReadOnlySpan<byte> data, Action<long>? onBytesScanned = null, CancellationToken cancellationToken = default)
+    {
+        return Scan(data, onBytesScanned, false, cancellationToken);
+    }
+
+    /// <inheritdoc cref="Scan(ReadOnlySpan{byte}, Action{long}, CancellationToken)" />
+    /// <param name="extractLandRecords">
+    ///     Parse each TES4 LAND's terrain from the payload the scan already holds, so a caller that needs the
+    ///     terrain does not inflate every LAND a second time (<see cref="EsmDescriptorScanResult.LandRecords" />).
+    /// </param>
+    internal static EsmDescriptorScanResult Scan(
+        ReadOnlySpan<byte> data, Action<long>? onBytesScanned, bool extractLandRecords,
+        CancellationToken cancellationToken)
     {
         cancellationToken.ThrowIfCancellationRequested();
         var scanResult = new EsmRecordScanResult();
@@ -61,12 +83,13 @@ internal static class EsmDescriptorScanner
 
         var walker = new EsmTes4RecordWalker(data, format, bigEndian);
         var toftMarkers = new List<ToftMarker>();
+        var lands = extractLandRecords ? new List<ExtractedLandRecord>() : null;
         walker.Walk((bytes, offset, header) => ProcessRecord(bytes, offset, header, bigEndian, format, scanResult,
-            formIdMap, refrStates), grupHeaders, toftMarkers, onBytesScanned, cancellationToken);
+            formIdMap, refrStates, lands), grupHeaders, toftMarkers, onBytesScanned, cancellationToken);
         FinalizeRefrRecords(scanResult, refrStates);
         // The Oblivion Xbox 360 master's moved exterior blocks, tied to their worlds by its empty TOFT records.
         scanResult.ConsoleWorldRegions = OblivionConsoleWorldRegions.Build(toftMarkers, grupHeaders, format.Game);
-        return new EsmDescriptorScanResult(scanResult, grupHeaders, formIdMap);
+        return new EsmDescriptorScanResult(scanResult, grupHeaders, formIdMap, lands);
     }
 
     /// <summary>Collects matching TES4 record headers from a mapping without reading unrelated record payloads.</summary>
@@ -206,7 +229,8 @@ internal static class EsmDescriptorScanner
         PluginFormat format,
         EsmRecordScanResult scanResult,
         Dictionary<uint, string> formIdMap,
-        Dictionary<long, RefrState> refrStates)
+        Dictionary<long, RefrState> refrStates,
+        List<ExtractedLandRecord>? lands)
     {
         var record = Describe(header, offset, bigEndian, format);
         scanResult.MainRecords.Add(record);
@@ -226,10 +250,34 @@ internal static class EsmDescriptorScanner
             }
 
             ProcessSubrecords(decompressed, record, scanResult, formIdMap, refrStates);
+            AddLand(lands, decompressed, record);
+            // The display-name pass reads this same payload through the same inflate. Without FULL bytes it
+            // finds no name, and with clean bounds it reports no issue, so it can skip the second inflate.
+            var payload = decompressed.AsSpan();
+            if (payload.IndexOf("FULL"u8) < 0 && payload.IndexOf("LLUF"u8) < 0 &&
+                EsmSubrecordUtils.FindBoundsIssue(payload, bigEndian) is null)
+            {
+                scanResult.CompressedRecordsWithoutFullName.Add(offset);
+            }
+
             return;
         }
 
         ProcessSubrecords(recordData, record, scanResult, formIdMap, refrStates);
+        if (lands is not null && record.RecordType == "LAND")
+        {
+            AddLand(lands, recordData.ToArray(), record);
+        }
+    }
+
+    /// <summary>Parses a LAND's terrain from its payload, as the world extractor's own LAND pass does.</summary>
+    private static void AddLand(List<ExtractedLandRecord>? lands, byte[] payload, DetectedMainRecord record)
+    {
+        if (lands is not null && record.RecordType == "LAND" &&
+            EsmWorldExtractor.ExtractLandFromBuffer(payload, payload.Length, record) is { } land)
+        {
+            lands.Add(land);
+        }
     }
 
     private static void ProcessSubrecords(
