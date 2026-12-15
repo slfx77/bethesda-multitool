@@ -1,15 +1,14 @@
 namespace BethesdaMultitool.Core.Formats.SaveGame.Models;
 
 /// <summary>
-///     Initial data parsed from a reference-type changed form.
-///     Contains position and cell information.
+///     The place block a changed reference starts with, when it was created, moved or changed its cell.
 /// </summary>
 public sealed class InitialData
 {
-    /// <summary>Initial data type (4, 5, or 6).</summary>
+    /// <summary>The engine's type of the block: 4 moved, 5 created, 6 cell changed.</summary>
     public int DataType { get; init; }
 
-    /// <summary>Cell or worldspace RefID.</summary>
+    /// <summary>The worldspace the reference is in now, or its cell where there is none.</summary>
     public SaveRefId CellRefId { get; init; }
 
     /// <summary>World position X.</summary>
@@ -30,14 +29,14 @@ public sealed class InitialData
     /// <summary>Rotation Z (radians).</summary>
     public float RotZ { get; init; }
 
-    /// <summary>New cell RefID (for type 6 = cell changed).</summary>
-    public SaveRefId? NewCellRefId { get; init; }
+    /// <summary>The worldspace or cell the master file put the reference in (type 6).</summary>
+    public SaveRefId? OriginalCellRefId { get; init; }
 
-    /// <summary>New cell grid coordinate X (for type 6).</summary>
-    public short? NewCoordX { get; init; }
+    /// <summary>X of the exterior cell the master file put the reference in (type 6).</summary>
+    public short? OriginalGridX { get; init; }
 
-    /// <summary>New cell grid coordinate Y (for type 6).</summary>
-    public short? NewCoordY { get; init; }
+    /// <summary>Y of the exterior cell the master file put the reference in (type 6).</summary>
+    public short? OriginalGridY { get; init; }
 
     /// <summary>Base form RefID (for type 5 = created forms).</summary>
     public SaveRefId? BaseFormRefId { get; init; }

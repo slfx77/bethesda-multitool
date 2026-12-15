@@ -406,21 +406,24 @@ internal static class SaveBrowserTreeBuilder
                 Name = "Rotation", Value = $"({init.RotX:F4}, {init.RotY:F4}, {init.RotZ:F4})", Category = "Position"
             });
 
-            if (init.NewCellRefId.HasValue)
+            if (init.OriginalCellRefId.HasValue)
             {
-                var newCellFormId = init.NewCellRefId.Value.ResolveFormId(formIdArray);
-                var newCellDisplay = ResolveFormIdDisplay(newCellFormId, resolver);
+                var originalFormId = init.OriginalCellRefId.Value.ResolveFormId(formIdArray);
+                var originalDisplay = ResolveFormIdDisplay(originalFormId, resolver);
                 props.Add(new()
                 {
-                    Name = "New Cell", Value = newCellDisplay, Category = "Position",
-                    LinkedFormId = newCellFormId != 0 ? newCellFormId : null
+                    Name = "Original Cell", Value = originalDisplay, Category = "Position",
+                    LinkedFormId = originalFormId != 0 ? originalFormId : null
                 });
             }
 
-            if (init.NewCoordX.HasValue)
+            if (init.OriginalGridX.HasValue)
             {
                 props.Add(new()
-                    { Name = "New Grid", Value = $"({init.NewCoordX}, {init.NewCoordY})", Category = "Position" });
+                {
+                    Name = "Original Grid", Value = $"({init.OriginalGridX}, {init.OriginalGridY})",
+                    Category = "Position"
+                });
             }
         }
 

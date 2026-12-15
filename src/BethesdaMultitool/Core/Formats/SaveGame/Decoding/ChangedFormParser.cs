@@ -14,6 +14,9 @@ internal static class ChangedFormParser
 {
     private const byte PipeTerminator = 0x7C;
 
+    private const uint MovedFlags = 0x06; // CHANGE_REFR_MOVE and CHANGE_REFR_HAVOK_MOVE
+    private const uint CellChangedFlag = 0x08; // CHANGE_REFR_CELL_CHANGED
+
     /// <summary>
     ///     Parse Global Data entries from a section.
     /// </summary>
@@ -109,7 +112,7 @@ internal static class ChangedFormParser
             InitialData? initialData = null;
             if (IsReferenceType(changeType) && formData.Length > 0)
             {
-                initialData = TryParseInitialData(formData, changeType, changeFlags, refId);
+                initialData = ReadInitialData(formData, changeFlags, refId);
             }
 
             forms.Add(new ChangedForm
@@ -129,132 +132,37 @@ internal static class ChangedFormParser
     }
 
     /// <summary>
-    ///     Try to parse initial data (position/cell) from a reference-type changed form.
+    ///     Reads the place block a reference's record starts with. The engine (X360 MemDebug 2010-8-22,
+    ///     BGSSaveLoadInitialData::GetInitialDataType, 0x826771D0) picks the first that holds: created (type 5, 31
+    ///     bytes), cell changed (6, 34 bytes), moved by a script or by physics (4, 27 bytes). SaveInitialData
+    ///     (0x82677F90) writes the present place first; for a changed cell, the master file's cell and grid follow.
     /// </summary>
-#pragma warning disable S1172 // changeType reserved for future per-type parsing
-    private static InitialData? TryParseInitialData(ReadOnlySpan<byte> formData, byte _changeType, uint changeFlags,
-        SaveRefId refId)
-#pragma warning restore S1172
+    private static InitialData? ReadInitialData(ReadOnlySpan<byte> formData, uint changeFlags, SaveRefId refId)
     {
-        try
-        {
-            var pos = 0;
-            var isCreated = refId.Type == SaveRefIdType.Created;
-            var hasMoved = (changeFlags & 0x02) != 0; // CHANGE_REFR_MOVE
-            var hasCellChanged = (changeFlags & 0x08) != 0; // CHANGE_REFR_CELL_CHANGED
-
-            if (isCreated)
-            {
-                // Type 5: Created form
-                if (formData.Length < 30)
-                {
-                    return null;
-                }
-
-                var cellRef = SaveRefId.Read(formData, pos);
-                pos += 3;
-                var posX = BinaryUtils.ReadFloatLE(formData, pos);
-                pos += 4;
-                var posY = BinaryUtils.ReadFloatLE(formData, pos);
-                pos += 4;
-                var posZ = BinaryUtils.ReadFloatLE(formData, pos);
-                pos += 4;
-                var rotX = BinaryUtils.ReadFloatLE(formData, pos);
-                pos += 4;
-                var rotY = BinaryUtils.ReadFloatLE(formData, pos);
-                pos += 4;
-                var rotZ = BinaryUtils.ReadFloatLE(formData, pos);
-                pos += 4;
-                pos++; // flags uint8
-                var baseFormRef = SaveRefId.Read(formData, pos);
-
-                return new InitialData
-                {
-                    DataType = 5,
-                    CellRefId = cellRef,
-                    PosX = posX, PosY = posY, PosZ = posZ,
-                    RotX = rotX, RotY = rotY, RotZ = rotZ,
-                    BaseFormRefId = baseFormRef
-                };
-            }
-
-            if (hasCellChanged)
-            {
-                // Type 6: Cell changed
-                if (formData.Length < 31)
-                {
-                    return null;
-                }
-
-                var cellRef = SaveRefId.Read(formData, pos);
-                pos += 3;
-                var posX = BinaryUtils.ReadFloatLE(formData, pos);
-                pos += 4;
-                var posY = BinaryUtils.ReadFloatLE(formData, pos);
-                pos += 4;
-                var posZ = BinaryUtils.ReadFloatLE(formData, pos);
-                pos += 4;
-                var rotX = BinaryUtils.ReadFloatLE(formData, pos);
-                pos += 4;
-                var rotY = BinaryUtils.ReadFloatLE(formData, pos);
-                pos += 4;
-                var rotZ = BinaryUtils.ReadFloatLE(formData, pos);
-                pos += 4;
-                var newCellRef = SaveRefId.Read(formData, pos);
-                pos += 3;
-                var newCoordX = BinaryPrimitives.ReadInt16LittleEndian(formData[pos..]);
-                pos += 2;
-                var newCoordY = BinaryPrimitives.ReadInt16LittleEndian(formData[pos..]);
-
-                return new InitialData
-                {
-                    DataType = 6,
-                    CellRefId = cellRef,
-                    PosX = posX, PosY = posY, PosZ = posZ,
-                    RotX = rotX, RotY = rotY, RotZ = rotZ,
-                    NewCellRefId = newCellRef,
-                    NewCoordX = newCoordX,
-                    NewCoordY = newCoordY
-                };
-            }
-
-            if (hasMoved)
-            {
-                // Type 4: Moved
-                if (formData.Length < 27)
-                {
-                    return null;
-                }
-
-                var cellRef = SaveRefId.Read(formData, pos);
-                pos += 3;
-                var posX = BinaryUtils.ReadFloatLE(formData, pos);
-                pos += 4;
-                var posY = BinaryUtils.ReadFloatLE(formData, pos);
-                pos += 4;
-                var posZ = BinaryUtils.ReadFloatLE(formData, pos);
-                pos += 4;
-                var rotX = BinaryUtils.ReadFloatLE(formData, pos);
-                pos += 4;
-                var rotY = BinaryUtils.ReadFloatLE(formData, pos);
-                pos += 4;
-                var rotZ = BinaryUtils.ReadFloatLE(formData, pos);
-
-                return new InitialData
-                {
-                    DataType = 4,
-                    CellRefId = cellRef,
-                    PosX = posX, PosY = posY, PosZ = posZ,
-                    RotX = rotX, RotY = rotY, RotZ = rotZ
-                };
-            }
-
-            return null;
-        }
-        catch
+        var (type, length) = refId.Type == SaveRefIdType.Created ? (5, 31)
+            : (changeFlags & CellChangedFlag) != 0 ? (6, 34)
+            : (changeFlags & MovedFlags) != 0 ? (4, 27)
+            : (0, 0);
+        if (type == 0 || formData.Length < length)
         {
             return null;
         }
+
+        return new InitialData
+        {
+            DataType = type,
+            CellRefId = SaveRefId.Read(formData, 0),
+            PosX = BinaryUtils.ReadFloatLE(formData, 3),
+            PosY = BinaryUtils.ReadFloatLE(formData, 7),
+            PosZ = BinaryUtils.ReadFloatLE(formData, 11),
+            RotX = BinaryUtils.ReadFloatLE(formData, 15),
+            RotY = BinaryUtils.ReadFloatLE(formData, 19),
+            RotZ = BinaryUtils.ReadFloatLE(formData, 23),
+            BaseFormRefId = type == 5 ? SaveRefId.Read(formData, 28) : null, // after a byte of flags
+            OriginalCellRefId = type == 6 ? SaveRefId.Read(formData, 27) : null,
+            OriginalGridX = type == 6 ? BinaryPrimitives.ReadInt16LittleEndian(formData[30..]) : null,
+            OriginalGridY = type == 6 ? BinaryPrimitives.ReadInt16LittleEndian(formData[32..]) : null
+        };
     }
 
     private static bool IsReferenceType(byte changeType)

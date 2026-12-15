@@ -226,7 +226,8 @@ internal static class SaveReportCommand
 
             // Generate reports
             AnsiConsole.MarkupLine("  Generating reports...");
-            var reports = SaveReportGenerator.GenerateAllReports(save, decodedForms, resolver);
+            var reports = SaveReportGenerator.GenerateAllReports(save, decodedForms, resolver,
+                SaveKinds.FromFileName(path));
 
             return WriteReports(reports, outputDir, path, save.Screenshot);
         }

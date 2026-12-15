@@ -97,11 +97,11 @@ internal static class RefrDecoder
         // via a single func_0x82689be0 call. Pipe only at the end.
         // Type 4 (MOVE/HAVOK): RefID(3B) + 6 floats(24B) = 27B (0x1B)
         // Type 5 (Created): + flags(1B) + baseFormRefId(3B) = 31B (0x1F)
-        // Type 6 (Cell Changed): + newCellRefId(3B) + gridX(2B) + gridY(2B) = 34B (0x22)
+        // Type 6 (Cell Changed): + the master file's cell(3B) + gridX(2B) + gridY(2B) = 34B (0x22)
         var hasMove = FormFieldWriter.HasFlag(flags, 0x00000002);
         var hasHavok = FormFieldWriter.HasFlag(flags, 0x00000004);
         var hasCellChanged = FormFieldWriter.HasFlag(flags, 0x00000008);
-        var needsPositionBlock = hasMove || hasHavok || hasCellChanged;
+        var needsPositionBlock = hasMove || hasHavok || hasCellChanged || initialDataType == 5;
 
         if (needsPositionBlock && r.HasData(27))
         {
@@ -123,18 +123,18 @@ internal static class RefrDecoder
                 extraInfo = $", CreatedFlags=0x{createdFlags:X2}, BaseForm={baseFormRef}";
             }
 
-            // Type 6 extras (Cell Changed): newCell(3B) + gridX(2B) + gridY(2B) — still in the flat struct
+            // Type 6 extras (Cell Changed): the master file's cell(3B) + gridX(2B) + gridY(2B)
             if (initialDataType == 6 && r.HasData(7))
             {
-                var newCellRef = r.ReadRefId();
+                var originalCell = r.ReadRefId();
                 var gridX = r.ReadInt16();
                 var gridY = r.ReadInt16();
-                extraInfo = $", NewCell={newCellRef}, Grid=({gridX}, {gridY})";
+                extraInfo = $", OriginalCell={originalCell}, OriginalGrid=({gridX}, {gridY})";
             }
 
             r.TrySkipPipe(); // single pipe after the entire flat struct
 
-            var name = hasMove ? "REFR_MOVE" : "REFR_HAVOK_MOVE";
+            var name = hasMove ? "REFR_MOVE" : hasHavok ? "REFR_HAVOK_MOVE" : "REFR_PLACE";
             result.Fields.Add(new DecodedField
             {
                 Name = name,

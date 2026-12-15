@@ -17,19 +17,21 @@ public static class SaveReportGenerator
     public static Dictionary<string, string> GenerateAllReports(
         SaveFile save,
         Dictionary<int, DecodedFormData>? decodedForms,
-        FormIdResolver? resolver)
+        FormIdResolver? resolver,
+        SaveKind kind = SaveKind.NotStated)
     {
         var files = new Dictionary<string, string>();
-        WriteReports(save, decodedForms, resolver, _ => { }, (name, content) => files[name] = content);
+        WriteReports(save, decodedForms, resolver, _ => { }, (name, content) => files[name] = content, kind);
         return files;
     }
 
     internal static void WriteReports(SaveFile save, Dictionary<int, DecodedFormData>? decodedForms,
-        FormIdResolver? resolver, Action<string> starting, Action<string, string> store)
+        FormIdResolver? resolver, Action<string> starting, Action<string, string> store,
+        SaveKind kind = SaveKind.NotStated)
     {
         var formIdArray = save.FormIdArray.ToArray();
 
-        Write("save_summary.txt", () => GenerateSummary(save, decodedForms, formIdArray, resolver));
+        Write("save_summary.txt", () => GenerateSummary(save, decodedForms, formIdArray, resolver, kind));
         Write("changed_forms.csv", () => GenerateChangedFormsCsv(save, decodedForms, formIdArray, resolver));
         Write("changed_fields.csv", () => SaveChangedFieldsReport.Generate(save, decodedForms, formIdArray, resolver));
         Write("decode_coverage.txt", () => GenerateDecodeCoverage(save, decodedForms));
@@ -70,7 +72,8 @@ public static class SaveReportGenerator
         SaveFile save,
         Dictionary<int, DecodedFormData>? decodedForms,
         uint[] formIdArray,
-        FormIdResolver? resolver)
+        FormIdResolver? resolver,
+        SaveKind kind)
     {
         var sb = new StringBuilder();
         var h = save.Header;
@@ -83,6 +86,7 @@ public static class SaveReportGenerator
         // Header info
         sb.AppendLine("Header:");
         sb.AppendLine($"  Game:           {h.Game ?? "(not stated)"}");
+        sb.AppendLine($"  Kind:           {(kind == SaveKind.NotStated ? "(not stated)" : kind.ToString())}");
         sb.AppendLine($"  Version:        0x{h.Version:X}");
         sb.AppendLine($"  Save Number:    {h.SaveNumber}");
         sb.AppendLine($"  Player Name:    {(string.IsNullOrEmpty(h.PlayerName) ? "(empty)" : h.PlayerName)}");
@@ -184,7 +188,9 @@ public static class SaveReportGenerator
     {
         var sb = new StringBuilder();
         sb.AppendLine(
-            "FormID,Type,EditorID,DisplayName,Flags,FlagNames,DataSize,DecodeStatus,BytesConsumed,BytesRemaining,CellFormID,CellName,PosX,PosY,PosZ,RotX,RotY,RotZ,BaseFormID,BaseName");
+            "FormID,Type,EditorID,DisplayName,Flags,FlagNames,DataSize,DecodeStatus,BytesConsumed,BytesRemaining," +
+            "CellFormID,CellName,PosX,PosY,PosZ,RotX,RotY,RotZ,BaseFormID,BaseName," +
+            "OriginalCellFormID,OriginalGridX,OriginalGridY");
 
         for (var i = 0; i < save.ChangedForms.Count; i++)
         {
@@ -204,7 +210,7 @@ public static class SaveReportGenerator
             // Position/cell data from InitialData (reference types only)
             var init = form.Initial;
             string cellFormId = "", cellName = "", posX = "", posY = "", posZ = "";
-            string rotX = "", rotY = "", rotZ = "", baseFormId = "", baseName = "";
+            string rotX = "", rotY = "", rotZ = "", baseFormId = "", baseName = "", originalCell = "";
             if (init != null)
             {
                 var cellResolved = init.CellRefId.ResolveFormId(formIdArray);
@@ -218,6 +224,9 @@ public static class SaveReportGenerator
                 rotX = FormatRotation(init.RotX);
                 rotY = FormatRotation(init.RotY);
                 rotZ = FormatRotation(init.RotZ);
+                originalCell = init.OriginalCellRefId is { } original
+                    ? Fmt.FId(original.ResolveFormId(formIdArray))
+                    : "";
                 if (init.BaseFormRefId != null)
                 {
                     var baseResolved = init.BaseFormRefId.Value.ResolveFormId(formIdArray);
@@ -244,7 +253,10 @@ public static class SaveReportGenerator
                 posX, posY, posZ,
                 rotX, rotY, rotZ,
                 baseFormId,
-                baseName));
+                baseName,
+                originalCell,
+                init?.OriginalGridX,
+                init?.OriginalGridY));
         }
 
         return sb.ToString();
