@@ -67,6 +67,8 @@ internal sealed class NpcAppearanceIndex
     internal Dictionary<uint, IReadOnlyList<string>> FalloutActorIssues { get; } = new();
     internal Dictionary<uint, uint> Fallout4NpcHairColorIds { get; } = new();
     internal Dictionary<uint, Fallout4HairColorSource?> Fallout4HairColors { get; } = new();
+    /// <summary>Fallout 4 and 76 material swap records; null for one that changes nothing.</summary>
+    internal Dictionary<uint, MaterialSwapTable?> MaterialSwaps { get; } = new();
     public Dictionary<uint, OriginalSkyrimEquipSlot> EquipSlots { get; } = new();
     public Dictionary<uint, OriginalSkyrimDefaultObjects> DefaultObjects { get; } = new();
     internal bool HasUnresolvedDefaultObjects { get; set; }

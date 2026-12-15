@@ -103,7 +103,73 @@ public sealed class Fallout4AppearanceSourceTests
         Read(index, "ARMA", 5, ("BOD2", U32(8)), ("RNAM", U32(2)), ("DNAM", new byte[12]),
             ("MOD2", Text("male.nif")), ("MOD3", Text("female.nif")), ("MO3S", U32(0x1234)));
         Assert.Empty(index.ArmorAddons[5].FemaleAlternateTextures);
-        Assert.Contains(index.FalloutActorIssues[5], issue => issue.Contains("MO3S", StringComparison.Ordinal));
+        Assert.Equal(0x1234u, index.ArmorAddons[5].FemaleMaterialSwapFormId);
+        Assert.Null(index.ArmorAddons[5].MaleMaterialSwapFormId);
+        Assert.Empty(index.FalloutActorIssues);
+    }
+
+    [Fact]
+    public void WornClothesTakeTheMaterialSwapAndPaletteRowOfTheSelectedSex()
+    {
+        var index = Actor();
+        ReadSwappedClothes(index);
+        Read(index, "MSWP", 0x50, ("BNAM", Text("clothes/male.bgsm")), ("SNAM", Text("clothes/wrong.bgsm")));
+        Read(index, "MSWP", 0x51, ("BNAM", Text("Clothes\\Suit111.BGSM")), ("SNAM", Text("Clothes\\Suit81.BGSM")),
+            ("CNAM", U32(BitConverter.SingleToUInt32Bits(0.25f))));
+        var appearance = new NpcAppearanceFactory(index).Build(1, index.Npcs[1], "Fallout4.esm");
+        Assert.Empty(appearance.SourcePreparationIssues);
+        var clothes = Assert.Single(appearance.EquippedItems!).FalloutArmature!;
+        Assert.Equal(0x51u, clothes.MaterialSwapFormId);
+        Assert.Equal(@"materials\clothes\suit81.bgsm", clothes.MaterialSwap!.Replace(@"materials\clothes\suit111.bgsm"));
+        Assert.Equal(0.25f, clothes.MaterialSwap.ColorRemappingIndex(@"materials\clothes\suit111.bgsm"));
+        Assert.Equal(0.75f, clothes.ColorRemappingIndex);
+        Assert.Contains(appearance.AssetUses.Nodes, node => node.Component == "material-swap-pairs" &&
+            node.Owner is { Signature: "MSWP", LoadOrderFormId: 0x51 });
+    }
+
+    [Fact]
+    public void AMissingSwapRecordStaysExplicitAndASwapMayStandBesideASkinTexture()
+    {
+        var index = Actor();
+        ReadSwappedClothes(index);
+        var missing = new NpcAppearanceFactory(index).Build(1, index.Npcs[1], "Fallout4.esm");
+        Assert.Contains("00000051", Assert.Single(missing.SourcePreparationIssues), StringComparison.Ordinal);
+
+        Read(index, "MSWP", 0x51, ("BNAM", Text("a.bgsm")), ("SNAM", Text("b.bgsm")));
+        ReadSwappedClothes(index, ("NAM1", U32(0x20)));
+        var both = new NpcAppearanceFactory(index).Build(1, index.Npcs[1], "Fallout4.esm");
+        Assert.Empty(both.SourcePreparationIssues);
+        var clothes = Assert.Single(both.EquippedItems!).FalloutArmature!;
+        Assert.Equal(0x51u, clothes.MaterialSwapFormId);
+        Assert.Equal(0x20u, clothes.TextureSetFormId);
+    }
+
+    [Fact]
+    public void ASwapKeepsItsPairsThroughTheLoadOrder()
+    {
+        var source = Actor();
+        ReadSwappedClothes(source);
+        Read(source, "MSWP", 0x51, ("BNAM", Text("a.bgsm")), ("SNAM", Text("b.bgsm")));
+        var target = CreateIndex();
+        static uint Map(uint value) => value == 0 ? 0 : value | 0x03000000;
+        NpcAppearanceSelection.Append(target, source, Map);
+        var appearance = new NpcAppearanceFactory(target).Build(Map(1), target.Npcs[Map(1)], "Other.esp");
+        Assert.Empty(appearance.SourcePreparationIssues);
+        var clothes = Assert.Single(appearance.EquippedItems!).FalloutArmature!;
+        Assert.Equal(Map(0x51), clothes.MaterialSwapFormId);
+        Assert.Equal(@"materials\b.bgsm", clothes.MaterialSwap!.Replace(@"materials\a.bgsm"));
+        Assert.Equal(0.75f, clothes.ColorRemappingIndex);
+    }
+
+    /// <summary>The fixture's clothes with a swap per sex and a palette row for the female model.</summary>
+    private static void ReadSwappedClothes(NpcAppearanceIndex index, params (string Signature, byte[] Data)[] more)
+    {
+        Read(index, "ARMA", 6,
+        [
+            ("BOD2", U32(8)), ("RNAM", U32(2)), ("DNAM", new byte[12]),
+            ("MOD2", Text("male-clothes.nif")), ("MO2S", U32(0x50)), ("MOD3", Text("female-clothes.nif")),
+            ("MO3S", U32(0x51)), ("MO3C", U32(BitConverter.SingleToUInt32Bits(0.75f))), .. more
+        ]);
     }
 
     [Fact]

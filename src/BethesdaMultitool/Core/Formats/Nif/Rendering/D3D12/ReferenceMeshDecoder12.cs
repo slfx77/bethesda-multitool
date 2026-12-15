@@ -4,6 +4,7 @@ using System.Diagnostics;
 using System.Numerics;
 using System.Threading;
 using BethesdaMultitool.Core.Formats.Bsa.Extraction;
+using BethesdaMultitool.Core.Formats.Esm.Models.Records.Misc;
 using BethesdaMultitool.Core.Formats.Esm.Plugin.AssetPacking;
 using BethesdaMultitool.Core.Formats.Fallout4.Precombined;
 using BethesdaMultitool.Core.Formats.Nif.Collision;
@@ -158,7 +159,7 @@ internal sealed class ReferenceMeshDecoder12
     ///     mesh cache on a variant of the model path so each override set is its own cached mesh.
     /// </param>
     /// <param name="materialSwaps">
-    ///     Optional FO4/FO76 MSWP material swaps (normalized original → replacement <c>.bgsm</c> path).
+    ///     Optional FO4/FO76 MSWP material swaps (original → replacement <c>.bgsm</c> path and palette row).
     ///     Applied inside <see cref="NifGeometryExtractor" /> at material-resolution time — before the
     ///     material's render state is read — so alpha/two-sided/specular/gradient all come from the
     ///     REPLACEMENT material. Same variant-keyed caching contract as <paramref name="overrides" />.
@@ -184,7 +185,7 @@ internal sealed class ReferenceMeshDecoder12
     public DecodedNifMesh12? DecodeMesh(
         string modelPath,
         IReadOnlyDictionary<string, ShapeTextureOverride>? overrides = null,
-        IReadOnlyDictionary<string, string>? materialSwaps = null,
+        MaterialSwapTable? materialSwaps = null,
         float? gradientMapVOverride = null,
         Vector3? externalEmittanceColor = null,
         OblivionFlameMode flameMode = OblivionFlameMode.Attach,

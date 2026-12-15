@@ -1,4 +1,5 @@
 #if WINDOWS_GUI
+using BethesdaMultitool.Core.Formats.Esm.Models.Records.Misc;
 using BethesdaMultitool.Core.Formats.Nif.Materials;
 using System.Diagnostics;
 using System.Numerics;
@@ -3132,11 +3133,11 @@ internal sealed class ReferenceMeshCache12 : IDisposable, ISubmissionParticipant
         /// decoded submeshes, or null when this is the mesh's default (non-re-skinned) variant.</summary>
         public IReadOnlyDictionary<string, ShapeTextureOverride>? Overrides { get; init; }
 
-        /// <summary>FO4/FO76 MSWP material swaps (normalized original → replacement <c>.bgsm</c> path)
+        /// <summary>FO4/FO76 MSWP material swaps (original → replacement <c>.bgsm</c> path and palette row)
         /// to apply during material resolution at decode time, or null when the placement has none.
         /// Rides the same '#variant' cache key as <see cref="Overrides" /> (via the merged
         /// <see cref="AlternateTextureSet.VariantKey" />), so each swap decodes as its own mesh.</summary>
-        public IReadOnlyDictionary<string, string>? MaterialSwaps { get; init; }
+        public MaterialSwapTable? MaterialSwaps { get; init; }
 
         /// <summary>FO4-family MODC gradient-palette row override (0–1) applied at decode to
         /// grayscale-to-palette materials, or null. Rides the same variant cache key.</summary>

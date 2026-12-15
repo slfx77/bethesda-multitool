@@ -15,4 +15,13 @@ internal sealed record FalloutActorArmature(
 {
     /// <summary>The armature's priority for the selected physical sex.</summary>
     internal byte Priority { get; init; }
+
+    /// <summary>The selected sex's material swap record (MO2S or MO3S), if authored.</summary>
+    internal uint? MaterialSwapFormId { get; init; }
+
+    /// <summary>That record's substitutions; null when it has none or changes nothing.</summary>
+    internal MaterialSwapTable? MaterialSwap { get; init; }
+
+    /// <summary>The palette row of the worn model's palette materials, where the swap stores none of its own.</summary>
+    internal float? ColorRemappingIndex { get; init; }
 }

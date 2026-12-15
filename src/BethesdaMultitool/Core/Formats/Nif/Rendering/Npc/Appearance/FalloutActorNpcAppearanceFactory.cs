@@ -1,4 +1,5 @@
 using BethesdaMultitool.Core.Actors;
+using BethesdaMultitool.Core.Formats.Esm.Models.Records.Misc;
 using BethesdaMultitool.Core.Formats.Nif.Rendering.NpcAssembly;
 using BethesdaMultitool.Core.Games;
 
@@ -149,12 +150,25 @@ internal static class FalloutActorNpcAppearanceFactory
                     issues.Add($"Fallout 4 armature {addonId:X8} references unavailable skin texture {textureId:X8}.");
                 }
             }
+            var swapId = npc.IsFemale ? addon.FemaleMaterialSwapFormId : addon.MaleMaterialSwapFormId;
+            MaterialSwapTable? swap = null;
+            if (swapId is > 0)
+            {
+                AddIssues(index, swapId.Value, issues);
+                if (!index.MaterialSwaps.TryGetValue(swapId.Value, out swap))
+                {
+                    issues.Add($"Fallout 4 armature {addonId:X8} references unavailable material swap {swapId:X8}.");
+                }
+            }
             var item = new EquippedItem
             {
                 MeshPath = model, BipedFlags = addon.BipedFlags,
                 FalloutArmature = new FalloutActorArmature(armorId, addonId, textureId, texture)
                 {
-                    Priority = npc.IsFemale ? addon.FemalePriority : addon.MalePriority
+                    Priority = npc.IsFemale ? addon.FemalePriority : addon.MalePriority,
+                    MaterialSwapFormId = swapId,
+                    MaterialSwap = swap,
+                    ColorRemappingIndex = npc.IsFemale ? addon.FemaleColorRemappingIndex : addon.MaleColorRemappingIndex
                 }
             };
             item.AssetOwners.Add(new EquipmentAssetOwner(armorId, addonId, npc.IsFemale ? "MOD3" : "MOD2"));

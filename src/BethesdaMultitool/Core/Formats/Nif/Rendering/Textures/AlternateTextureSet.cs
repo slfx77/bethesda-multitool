@@ -1,4 +1,5 @@
 using System.Numerics;
+using BethesdaMultitool.Core.Formats.Esm.Models.Records.Misc;
 
 namespace BethesdaMultitool.Core.Formats.Nif.Rendering.Textures;
 
@@ -39,7 +40,7 @@ public sealed class AlternateTextureSet
 {
     private AlternateTextureSet(
         IReadOnlyDictionary<string, ShapeTextureOverride> overrides,
-        IReadOnlyDictionary<string, string>? materialSwaps,
+        MaterialSwapTable? materialSwaps,
         float? gradientMapVOverride,
         Vector3? externalEmittanceColor,
         string variantKey)
@@ -55,18 +56,18 @@ public sealed class AlternateTextureSet
     public IReadOnlyDictionary<string, ShapeTextureOverride> Overrides { get; }
 
     /// <summary>
-    ///     Normalized original material path → replacement path (MSWP BNAM → SNAM), or null when this
-    ///     set carries only shape overrides. Keys/values are pre-normalized to the exact form
-    ///     <c>NifTexturePathUtility.Normalize</c> yields for a NIF's shader material path, so the
-    ///     decode-time lookup is a single dictionary hit.
+    ///     The placement's material substitutions (MSWP), or null when this set carries only shape
+    ///     overrides. Its paths have the form <c>NifTexturePathUtility.Normalize</c> yields for a NIF's
+    ///     shader material path.
     /// </summary>
-    public IReadOnlyDictionary<string, string>? MaterialSwaps { get; }
+    public MaterialSwapTable? MaterialSwaps { get; }
 
     /// <summary>
     ///     FO4-family <c>MODC</c> "Color Remapping Index" (0–1): overrides a grayscale-to-palette
     ///     material's <c>GradientMapV</c> palette row at decode time (fo76utils render.cpp) — the
-    ///     engine's mechanism for coloring shared-mesh variants (shipping-crate colorways). Null =
-    ///     no override (the material's baked row applies).
+    ///     engine's mechanism for coloring shared-mesh variants (shipping-crate colorways). A row that
+    ///     <see cref="MaterialSwaps" /> stores for the material wins over this one. Null = no override
+    ///     (the material's baked row applies).
     /// </summary>
     public float? GradientMapVOverride { get; }
 
@@ -93,7 +94,7 @@ public sealed class AlternateTextureSet
     /// </summary>
     public static AlternateTextureSet? Create(
         IEnumerable<KeyValuePair<string, ShapeTextureOverride>> entries,
-        IReadOnlyDictionary<string, string>? materialSwaps = null,
+        MaterialSwapTable? materialSwaps = null,
         float? gradientMapVOverride = null,
         Vector3? externalEmittanceColor = null)
     {
@@ -108,8 +109,7 @@ public sealed class AlternateTextureSet
             map[shape] = ov;
         }
 
-        var swaps = materialSwaps is { Count: > 0 } ? materialSwaps : null;
-        if (map.Count == 0 && swaps is null && gradientMapVOverride is null && externalEmittanceColor is null)
+        if (map.Count == 0 && materialSwaps is null && gradientMapVOverride is null && externalEmittanceColor is null)
         {
             return null;
         }
@@ -127,16 +127,22 @@ public sealed class AlternateTextureSet
             hash = FnvAppend(hash, ";");
         }
 
-        if (swaps is not null)
+        if (materialSwaps is not null)
         {
             // Literal salt keeps a swap-only set from ever colliding with a shape-override-only set,
             // and the '>' pair separator is distinct from the override run's '|' for the same reason.
             hash = FnvAppend(hash, "mswp");
-            foreach (var original in swaps.Keys.OrderBy(static k => k, StringComparer.Ordinal))
+            foreach (var pair in materialSwaps.Pairs.OrderBy(static pair => pair.Original, StringComparer.Ordinal))
             {
-                hash = FnvAppend(hash, original);
+                hash = FnvAppend(hash, pair.Original);
                 hash = FnvAppend(hash, ">");
-                hash = FnvAppend(hash, swaps[original]);
+                hash = FnvAppend(hash, pair.Replacement ?? "");
+                if (pair.ColorRemappingIndex is { } row)
+                {
+                    hash = FnvAppend(hash, "@");
+                    hash = FnvAppend(hash, BitConverter.SingleToUInt32Bits(row).ToString("x8"));
+                }
+
                 hash = FnvAppend(hash, ";");
             }
         }
@@ -159,7 +165,7 @@ public sealed class AlternateTextureSet
         }
 
         return new AlternateTextureSet(
-            map, swaps, gradientMapVOverride, externalEmittanceColor, hash.ToString("x16"));
+            map, materialSwaps, gradientMapVOverride, externalEmittanceColor, hash.ToString("x16"));
     }
 
     private static ulong FnvAppend(ulong hash, string s)

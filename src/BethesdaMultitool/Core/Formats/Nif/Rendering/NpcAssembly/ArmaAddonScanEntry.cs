@@ -25,6 +25,14 @@ internal sealed class ArmaAddonScanEntry
     public IReadOnlyList<string> WeaponAdjustmentIssues { get; init; } = [];
     public uint? MaleTextureSetFormId { get; init; }
     public uint? FemaleTextureSetFormId { get; init; }
+    /// <summary>Fallout 4 and 76: the material swap record (MO2S) of the male worn model.</summary>
+    public uint? MaleMaterialSwapFormId { get; init; }
+    /// <summary>Fallout 4 and 76: the material swap record (MO3S) of the female worn model.</summary>
+    public uint? FemaleMaterialSwapFormId { get; init; }
+    /// <summary>Fallout 4 and 76: the palette row (MO2C) of the male worn model's palette materials.</summary>
+    public float? MaleColorRemappingIndex { get; init; }
+    /// <summary>Fallout 4 and 76: the palette row (MO3C) of the female worn model's palette materials.</summary>
+    public float? FemaleColorRemappingIndex { get; init; }
     /// <summary>
     ///     Complete male declarations in authored order. Skyrim: MO2S, whose indices identify native geometry
     ///     traversal positions. Fallout 3 and New Vegas: MODS on MODL.

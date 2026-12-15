@@ -167,6 +167,12 @@ internal sealed class RenderableSubmesh
     public float GradientMapV { get; set; }
 
     /// <summary>
+    ///     Whether <see cref="GradientMapV" /> is the row a material swap stores for this material. It wins over the
+    ///     row of the base record (<c>BGSModelMaterialSwap::Apply</c>, 1.10.155).
+    /// </summary>
+    public bool HasSwapGradientMapV { get; set; }
+
+    /// <summary>
     ///     FO4/FO76 regular-BGSM glow texture (material slot 2), when the material's emissive term
     ///     is active. This is distinct from classic Lighting30's similarly numbered glow-map lane.
     /// </summary>

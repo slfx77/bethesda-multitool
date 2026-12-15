@@ -1,4 +1,5 @@
 using System.Numerics;
+using BethesdaMultitool.Core.Formats.Esm.Models.Records.Misc;
 using BethesdaMultitool.Core.Formats.Fallout4.Precombined;
 using BethesdaMultitool.Core.Formats.Nif.Materials;
 using BethesdaMultitool.Core.Formats.Nif.Parser;
@@ -198,7 +199,7 @@ internal static class NifGeometryExtractor
         bool treatRootsAsIdentity = false,
         bool collectBillboards = false,
         bool dropBoneAttachedShapes = false,
-        IReadOnlyDictionary<string, string>? materialSwaps = null,
+        MaterialSwapTable? materialSwaps = null,
         Vector3? externalEmittanceColor = null,
         bool preserveEmptyModel = false,
         Func<string, byte[]?>? externalMeshLoader = null,
@@ -463,6 +464,7 @@ internal static class NifGeometryExtractor
             string? specularMapPath = null;
             string? gradientMapPath = null;
             var gradientMapV = 0.5f;
+            float? swapGradientMapV = null;
             string? bgsmGlowMapTexturePath = null;
             var bgsmEmissionColor = Vector3.Zero;
             string? environmentMapPath = null;
@@ -811,18 +813,23 @@ internal static class NifGeometryExtractor
                           : null);
                 BgsmMaterial? externalMaterial = null;
 
-                // FO4/FO76 MSWP material swap (REFR XMSP): substitute the placement's replacement
-                // material BEFORE reading render state, so alpha/two-sided/specular/gradient and the
-                // texture-slot expansion below all come from the swap target. Normalizing here makes
-                // the lookup match the swap table's pre-normalized keys regardless of the NIF's baked
-                // casing/absolute-build-path form. Covers both the shader-declared MaterialPath and
-                // the raw-.bgsm-in-diffuse fallback, since both merge into this one local.
+                // FO4/FO76 material swap (MSWP): substitute the replacement material BEFORE reading render
+                // state, so alpha/two-sided/specular/gradient and the texture-slot expansion below all come
+                // from the swap target. Normalizing here makes the lookup match the swap table's
+                // pre-normalized paths regardless of the NIF's baked casing/absolute-build-path form.
+                // Covers both the shader-declared MaterialPath and the raw-.bgsm-in-diffuse fallback,
+                // since both merge into this one local. The palette row belongs to the original's name,
+                // so a swap may change only the row.
                 string? originalSwapMaterialPath = null;
-                if (materialPath is not null && materialSwaps is not null &&
-                    materialSwaps.TryGetValue(NifTexturePathUtility.Normalize(materialPath), out var swapped))
+                if (materialPath is not null && materialSwaps is not null)
                 {
-                    originalSwapMaterialPath = materialPath;
-                    materialPath = swapped;
+                    var swapKey = NifTexturePathUtility.Normalize(materialPath);
+                    swapGradientMapV = materialSwaps.ColorRemappingIndex(swapKey);
+                    if (materialSwaps.Replace(swapKey) is { } swapped)
+                    {
+                        originalSwapMaterialPath = materialPath;
+                        materialPath = swapped;
+                    }
                 }
 
                 // Starfield's external .mesh colour stream is shader data whose base-surface use is
@@ -880,10 +887,11 @@ internal static class NifGeometryExtractor
                 }
 
                 var resolvedMaterial = materialPath is not null ? textureResolver?.TryGetMaterial(materialPath) : null;
-                // FO76 swaps that resolve to no material must retain the original whole BGSM/BGEM state,
-                // not just its later diffuse lookup. Null is the resolver's existing absent/unparseable
-                // result; exceptions and cancellation still propagate. FO4 precedence and CE2 .mat stay separate.
-                if (resolvedMaterial is null && textureResolver is not null && nif.BsVersion == 155 &&
+                // A swap that resolves to no material leaves the original whole BGSM/BGEM state in place, not just
+                // its later diffuse lookup (BGSModelMaterialSwap::Apply skips the shape when BSMaterialDB::Demand
+                // fails). Null is the resolver's existing absent/unparseable result; exceptions and cancellation
+                // still propagate. CE2 .mat stays separate.
+                if (resolvedMaterial is null && textureResolver is not null && nif.BsVersion is >= 130 and <= 155 &&
                     originalSwapMaterialPath is not null &&
                     (originalSwapMaterialPath.EndsWith(".bgsm", StringComparison.OrdinalIgnoreCase) ||
                      originalSwapMaterialPath.EndsWith(".bgem", StringComparison.OrdinalIgnoreCase)))
@@ -1251,7 +1259,8 @@ internal static class NifGeometryExtractor
                 submesh.FalloutHair = FalloutHairMaterialPolicy.Resolve(nif, shaderMetadata);
                 submesh.SpecularMapTexturePath = specularMapPath;
                 submesh.GradientMapTexturePath = gradientMapPath;
-                submesh.GradientMapV = gradientMapV;
+                submesh.GradientMapV = swapGradientMapV ?? gradientMapV;
+                submesh.HasSwapGradientMapV = swapGradientMapV is not null;
                 submesh.BgsmGlowMapTexturePath = bgsmGlowMapTexturePath;
                 submesh.BgsmEmissionColor = bgsmEmissionColor;
                 submesh.EnvironmentMapTexturePath = environmentMapPath;

@@ -107,6 +107,7 @@ internal static class RenderableSubmeshCloner
             SpecularMapTexturePath = renderState.SpecularMapTexturePath,
             GradientMapTexturePath = renderState.GradientMapTexturePath,
             GradientMapV = renderState.GradientMapV,
+            HasSwapGradientMapV = renderState.HasSwapGradientMapV,
             BgsmGlowMapTexturePath = renderState.BgsmGlowMapTexturePath,
             BgsmEmissionColor = renderState.BgsmEmissionColor,
             EnvironmentMapTexturePath = renderState.EnvironmentMapTexturePath,

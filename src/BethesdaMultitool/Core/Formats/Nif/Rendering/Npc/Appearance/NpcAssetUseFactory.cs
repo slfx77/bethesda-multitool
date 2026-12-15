@@ -219,6 +219,17 @@ internal static class NpcAssetUseFactory
         }
         foreach (var item in npc.SkinParts.Concat(npc.EquippedItems ?? []))
         {
+            if (item.FalloutArmature is not { MaterialSwapFormId: > 0 } armature)
+            {
+                continue;
+            }
+            var selection = graph.Add(Owner(armature.AddonFormId, "ARMA"), "material-swap",
+                npc.IsFemale ? "MO3S" : "MO2S", null, "record-reference", [actor]);
+            graph.Add(Owner(armature.MaterialSwapFormId, "MSWP"), "material-swap-pairs", "BNAM/SNAM/CNAM", null,
+                "record-data", [selection]);
+        }
+        foreach (var item in npc.SkinParts.Concat(npc.EquippedItems ?? []))
+        {
             if (item.SkyrimArmature is not { } armature) continue;
             var addonOwner = Owner(armature.AddonFormId, "ARMA");
             if (armature.RequiredCompanionPath is { } companion)

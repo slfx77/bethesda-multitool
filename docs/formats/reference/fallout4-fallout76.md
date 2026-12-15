@@ -664,24 +664,28 @@ another reference file (the table in CLAUDE.md lists them).
   memory step takes under real pressure. Open: the game's far plane, its row rounding, the walk freeze, the seams'
   agreement and filter, the game's layer blend and normal build, the look of the plain past the file, the tint, far
   water.
-- **Fallout 76 material swaps** (`973031435`; BMT's code Read; the suffix list is fo76utils'
-  (c52da18cbe0b7529673bb1c373a89ee5efa37260, src/rndrbase.cpp:212-253), Inferred for the game (fo76utils, not
-  Fallout76.exe, which is not read); the integrator's record
-  docs/complexity/fo76-material-swap-callable-cost-20261113.json). An MSWP holds BNAM (original material) then SNAM
+- **Fallout 4 and 76 material swaps** (`973031435`, then the game's own rule; BMT's code Read; Fallout 4's rule Read in
+  Fallout4.exe 1.10.155 with its PDB: BGSMaterialSwap::Load, GetSwapMaterial and GetColorRemappingIndex,
+  WildCard::Match, BGSModelMaterialSwap::Apply; Inferred for Fallout 76, whose program is not read; the integrator's
+  first record docs/complexity/fo76-material-swap-callable-cost-20261113.json). An MSWP holds BNAM (original material) then SNAM
   (replacement) pairs, both read as paths below `materials\` (MaterialSwapRecord.NormalizeMaterialPath). A placement
   takes its REFR's XMSP (read only as a 4-byte MSWP FormID), else its base object's MODS (in Fallout 4, 76 and Starfield
   a bare MSWP FormID: RecordCollection.BaseMaterialSwapFormIds); a present XMSP always wins, a zero one included
-  (WorldRenderCache, shared by the 3D world view and `render world`). Only placed references take swaps
-  (ReferenceMeshDecoder12 is the one caller that passes them): Model Tools, Assets and `render model` draw a NIF's own
-  materials. A BNAM with a star expands its FIRST star into 13 concrete keys
-  (TerrainTextureRecordHandler.AddMaterialSwapPair): the empty suffix, 01, 01decal, 02, _2sided, _8bit, alpha,
-  alpha_2sided, _decal, decal, decal_8bit, noalpha, wet; the SNAM's first star takes the same suffix, and a SNAM without
-  a star is the target of all 13. Later stars stay literal, a star in a SNAM whose BNAM has none stays literal, and a
-  later pair overwrites an earlier concrete key in either order (MaterialSwapTests). ⛔ No generic glob:
-  temp_groundtexture0103.bgsm and the starred key itself are not keys. ⚠ BMT does not check that an expanded original
-  exists in the archives (fo76utils does), so an unavailable original may still select an available target (the record's
-  limit). A Fallout 76 (BS 155) shape whose original material is a .bgsm or .bgem and whose swapped material resolves to
-  nothing (missing, unparseable or an ambiguous selected source) keeps its ORIGINAL material whole: path, textures,
+  (WorldRenderCache, shared by the 3D world view and `render world`). Placed references take swaps, and the worn
+  clothes of an actor preview take the one of their ARMA (MO2S male, MO3S female); Model Tools, Assets and `render model`
+  draw a NIF's own materials. MaterialSwapTable looks a name up as the game does: the exact name first; then every pair
+  whose BNAM holds a wildcard (`*` any run, `?` one character, no case). What each star matched goes to the star at the
+  same place of the SNAM; a SNAM without a star is taken as it is; a name that matches but does not split at the first
+  occurrence of each written piece (a?b*.bgsm on a1b2.bgsm) is left to the next pair. A later pair with the same BNAM replaces
+  the earlier one. ⚠ When two wildcards match one name, the game takes the first in the order of its hash table, BMT the
+  first in the record. CNAM is the palette row of that material (exact name only; the largest float means none): it wins
+  over the model's own row (MODC for a base object, MO2C / MO3C for worn clothes), and a pair may carry a row alone
+  (BNAM equal to SNAM). Counted in Fallout 4's seven master files: 3,937 records, 9,065 pairs, 127 of them with a star
+  in BNAM and 950 with a row; no star in any swap that clothes use. Five ARMA hold both a skin texture set (NAM0 / NAM1) and a
+  swap for one sex (SynthGen2HandsDirty, SynthGen2BodyDirty, AAArmorBoSKnightUnderarmorOfficer, NakedTorsoDirty,
+  NakedHandsDirty): a preview applies the swap first, then the skin textures. A shape of either game (BS 130
+  to 155) whose original material is a .bgsm or .bgem and whose swapped material resolves to nothing (missing,
+  unparseable or an ambiguous selected source) keeps its ORIGINAL material whole, as the game does: path, textures,
   alpha, two-sided, specular, emission and glow (NifGeometryExtractor; Fallout76MaterialSwapFallbackTests cover .bgsm
   only, the .bgem case is the code's); a read that throws, or a cancellation, still propagates, and an original that
   also resolves to nothing stays an unresolved material. Retail (the integrator's, in SeventySix.esm): CELL 002635CE's
@@ -692,10 +696,7 @@ another reference file (the table in CLAUDE.md lists them).
   identification named, holds the same pair and is the parser tests' source). In the integrator's one-cell
   `render world` capture of Appalachia (-16, -64) at `973031435` the output lists ForestGrass01.bgsm and its diffuse,
   normal and specular DDS read from the original install, and no TEMP_GroundTexture01 read: BMT's selection, not the
-  game's activation; not the game's look, not checked in the GUI or in exports. Fallout 4: the expansion has no game
-  gate, so a Fallout 4 pair with a star expands too (before, it was stored with its star, so it matched only a material
-  path holding that star: Inferred; no Fallout 4 pair with a star was looked for, and no test covers Fallout 4); the
-  missing-target fallback is BS 155 only, so Fallout 4 and Starfield keep their earlier behavior there. Skyrim and the
+  game's activation; not the game's look, not checked in the GUI or in exports. Skyrim and the
   earlier games have no MSWP.
 - **Fallout 4 scenes as data** (2026-11-17, `74d14a717`; "rule n" is a checked Fallout 4 rule of
   DIALOGUE-SYSTEM-RE/L4-F4, scout-verify section 4, rules 1 to 18, and round2-verify section 6, rules 19 to 42; the

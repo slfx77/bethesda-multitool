@@ -1,5 +1,6 @@
 using System.Numerics;
 using BethesdaMultitool.Core.Formats.Dds;
+using BethesdaMultitool.Core.Formats.Esm.Models.Records.Misc;
 using BethesdaMultitool.Core.Formats.Nif.Parser;
 using BethesdaMultitool.Core.Formats.Nif.Rendering;
 using BethesdaMultitool.Core.Formats.Nif.Rendering.Textures;
@@ -78,7 +79,7 @@ public sealed class Fallout76MaterialSwapFallbackTests
         var bytes = NifK7Fallout76Fixtures.Scene(shader: new NifK7Lighting { Name = AuthoredOriginal });
         var nif = Assert.IsType<NifInfo>(NifParser.Parse(bytes));
         var model = NifGeometryExtractor.Extract(bytes, nif, resolver,
-            materialSwaps: new Dictionary<string, string> { [Original] = Target });
+            materialSwaps: MaterialSwapTable.Create([new MaterialSwapPair(Original, Target)]));
         Assert.NotNull(model);
         return Assert.Single(model.Submeshes);
     }

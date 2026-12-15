@@ -314,6 +314,7 @@ internal static class NpcAppearanceIndexBuilder
             "FLST" or "LVLI" or "LVLN" or "CSTY" or "OTFT" ||
             (game == BethesdaGame.Skyrim && signature is "TXST" or "EQUP" or "DOBJ" or "AMMO" or "GMST") ||
             (game is BethesdaGame.Fallout3 or BethesdaGame.FalloutNewVegas or BethesdaGame.Fallout4 or BethesdaGame.Fallout76 && signature == "TXST") ||
+            (game is BethesdaGame.Fallout4 or BethesdaGame.Fallout76 && signature == "MSWP") ||
             (game == BethesdaGame.Fallout4 && signature == "CLFM");
     }
 

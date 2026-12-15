@@ -116,7 +116,8 @@ internal static class NpcAppearanceSelection
         foreach (var (id, value) in source.Outfits) target.Outfits[map(id)] = value.Select(map).ToList();
         foreach (var id in source.Npcs.Keys.Concat(source.Races.Keys).Concat(source.HeadParts.Keys)
                      .Concat(source.Armors.Keys).Concat(source.ArmorAddons.Keys).Concat(source.Outfits.Keys)
-                     .Concat(source.TextureSets.Keys).Concat(source.Fallout4HairColors.Keys))
+                     .Concat(source.TextureSets.Keys).Concat(source.Fallout4HairColors.Keys)
+                     .Concat(source.MaterialSwaps.Keys))
         {
             target.FalloutActorIssues.Remove(map(id));
         }
@@ -140,6 +141,10 @@ internal static class NpcAppearanceSelection
         foreach (var (id, value) in source.Fallout4HairColors)
         {
             target.Fallout4HairColors[map(id)] = value is null ? null : value with { FormId = map(id) };
+        }
+        foreach (var (id, value) in source.MaterialSwaps)
+        {
+            target.MaterialSwaps[map(id)] = value;
         }
         foreach (var (id, value) in source.EquipSlots)
             target.EquipSlots[map(id)] = value with
@@ -398,6 +403,10 @@ internal static class NpcAppearanceSelection
         WeaponAdjustmentIssues = value.WeaponAdjustmentIssues,
         MaleTextureSetFormId = MapOptional(value.MaleTextureSetFormId, map),
         FemaleTextureSetFormId = MapOptional(value.FemaleTextureSetFormId, map),
+        MaleMaterialSwapFormId = MapOptional(value.MaleMaterialSwapFormId, map),
+        FemaleMaterialSwapFormId = MapOptional(value.FemaleMaterialSwapFormId, map),
+        MaleColorRemappingIndex = value.MaleColorRemappingIndex,
+        FemaleColorRemappingIndex = value.FemaleColorRemappingIndex,
         // Zero is ignored by the loader; 00000028 is TESV's built-in null-texture sentinel, not a plugin-owned record.
         MaleAlternateTextures = value.MaleAlternateTextures.Select(entry => entry with { TextureSetFormId = entry.TextureSetFormId is 0 or 0x28 ? entry.TextureSetFormId : map(entry.TextureSetFormId) }).ToArray(),
         FemaleAlternateTextures = value.FemaleAlternateTextures.Select(entry => entry with { TextureSetFormId = entry.TextureSetFormId is 0 or 0x28 ? entry.TextureSetFormId : map(entry.TextureSetFormId) }).ToArray(),

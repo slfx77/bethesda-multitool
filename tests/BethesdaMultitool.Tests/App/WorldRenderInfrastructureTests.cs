@@ -1,5 +1,6 @@
 using System.Numerics;
 using BethesdaMultitool.Core.Formats.Esm.Export.Support;
+using BethesdaMultitool.Core.Formats.Esm.Models.Records.Misc;
 using BethesdaMultitool.Core.Formats.Esm.Models;
 using BethesdaMultitool.Core.Formats.Esm.Models.Records.World;
 using BethesdaMultitool.Core.Formats.Esm.Models.World;
@@ -457,12 +458,10 @@ public sealed class WorldRenderInfrastructureTests
         var cache = new WorldRenderCache
         {
             BaseMaterialSwapIndex = new Dictionary<uint, uint> { [placement.BaseFormId] = 0x500 },
-            MaterialSwapIndex = new Dictionary<uint, IReadOnlyDictionary<string, string>>
+            MaterialSwapIndex = new Dictionary<uint, MaterialSwapTable>
             {
-                [0x500] = new Dictionary<string, string>
-                {
-                    ["materials\\x\\a.bgsm"] = "materials\\x\\red.bgsm"
-                }
+                [0x500] = MaterialSwapTable.Create(
+                    [new MaterialSwapPair("materials\\x\\a.bgsm", "materials\\x\\red.bgsm")])!
             }
         };
         var candidates = new List<RenderableReference>();
@@ -471,7 +470,7 @@ public sealed class WorldRenderInfrastructureTests
 
         var reference = Assert.Single(candidates);
         Assert.NotNull(reference.AlternateTextures?.MaterialSwaps);
-        Assert.Equal("materials\\x\\red.bgsm", reference.AlternateTextures!.MaterialSwaps!["materials\\x\\a.bgsm"]);
+        Assert.Equal("materials\\x\\red.bgsm", reference.AlternateTextures!.MaterialSwaps!.Replace("materials\\x\\a.bgsm"));
     }
 
     [Fact]
@@ -490,16 +489,12 @@ public sealed class WorldRenderInfrastructureTests
         var cache = new WorldRenderCache
         {
             BaseMaterialSwapIndex = new Dictionary<uint, uint> { [placement.BaseFormId] = 0x500 },
-            MaterialSwapIndex = new Dictionary<uint, IReadOnlyDictionary<string, string>>
+            MaterialSwapIndex = new Dictionary<uint, MaterialSwapTable>
             {
-                [0x500] = new Dictionary<string, string>
-                {
-                    ["materials\\x\\a.bgsm"] = "materials\\x\\red.bgsm"
-                },
-                [0x501] = new Dictionary<string, string>
-                {
-                    ["materials\\x\\a.bgsm"] = "materials\\x\\blue.bgsm"
-                }
+                [0x500] = MaterialSwapTable.Create(
+                    [new MaterialSwapPair("materials\\x\\a.bgsm", "materials\\x\\red.bgsm")])!,
+                [0x501] = MaterialSwapTable.Create(
+                    [new MaterialSwapPair("materials\\x\\a.bgsm", "materials\\x\\blue.bgsm")])!
             }
         };
         var candidates = new List<RenderableReference>();
@@ -508,7 +503,7 @@ public sealed class WorldRenderInfrastructureTests
 
         var reference = Assert.Single(candidates);
         Assert.NotNull(reference.AlternateTextures?.MaterialSwaps);
-        Assert.Equal("materials\\x\\blue.bgsm", reference.AlternateTextures!.MaterialSwaps!["materials\\x\\a.bgsm"]);
+        Assert.Equal("materials\\x\\blue.bgsm", reference.AlternateTextures!.MaterialSwaps!.Replace("materials\\x\\a.bgsm"));
     }
 
     [Fact]

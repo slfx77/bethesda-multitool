@@ -587,19 +587,19 @@ internal static class WorldMapOverlayBuilder
     }
 
     /// <summary>
-    ///     Indexes each MSWP record's already-normalized swap table by its FormID for the placement
+    ///     Indexes each MSWP record's swap table by its FormID for the placement
     ///     bake (REFR <c>XMSP</c> → swaps). Records with no effective pairs are omitted so the bake's
     ///     "has a swap" check stays a plain dictionary hit.
     /// </summary>
-    private static Dictionary<uint, IReadOnlyDictionary<string, string>> BuildMaterialSwapIndex(
+    private static Dictionary<uint, MaterialSwapTable> BuildMaterialSwapIndex(
         List<MaterialSwapRecord> records)
     {
-        var dict = new Dictionary<uint, IReadOnlyDictionary<string, string>>(records.Count);
+        var dict = new Dictionary<uint, MaterialSwapTable>(records.Count);
         foreach (var r in records)
         {
-            if (r.Swaps.Count > 0)
+            if (!dict.ContainsKey(r.FormId) && r.CreateTable() is { } table)
             {
-                dict.TryAdd(r.FormId, r.Swaps);
+                dict.Add(r.FormId, table);
             }
         }
 

@@ -16,8 +16,8 @@ namespace BethesdaMultitool.Tests.Core.Formats.Nif.Rendering.Textures;
 ///     <see cref="AlternateTextureSet.VariantKey" /> (so a swapped placement gets its own mesh-cache
 ///     variant, and can never collide with a shape-override-only re-skin), and the MSWP record's path
 ///     normalization must land on EXACTLY the form <c>NifTexturePathUtility.Normalize</c> produces for
-///     a NIF's baked material path — the decode-time lookup is a single dictionary hit, so any
-///     mismatch silently disables every swap.
+///     a NIF's baked material path, or a mismatch silently disables every swap. The lookup itself follows
+///     Fallout 4's program: exact name first, then wildcards.
 /// </summary>
 public sealed class MaterialSwapTests
 {
@@ -26,15 +26,9 @@ public sealed class MaterialSwapTests
         return new KeyValuePair<string, ShapeTextureOverride>(shape, new ShapeTextureOverride(diffuse, null));
     }
 
-    private static Dictionary<string, string> Swaps(params (string From, string To)[] pairs)
+    private static MaterialSwapTable Swaps(params (string From, string To)[] pairs)
     {
-        var dict = new Dictionary<string, string>(StringComparer.Ordinal);
-        foreach (var (from, to) in pairs)
-        {
-            dict[from] = to;
-        }
-
-        return dict;
+        return MaterialSwapTable.Create(pairs.Select(static pair => new MaterialSwapPair(pair.From, pair.To)))!;
     }
 
     [Fact]
@@ -47,7 +41,7 @@ public sealed class MaterialSwapTests
         Assert.NotNull(set);
         Assert.Empty(set.Overrides);
         Assert.NotNull(set.MaterialSwaps);
-        Assert.Equal("materials\\architecture\\b.bgsm", set.MaterialSwaps!["materials\\architecture\\a.bgsm"]);
+        Assert.Equal("materials\\architecture\\b.bgsm", set.MaterialSwaps!.Replace("materials\\architecture\\a.bgsm"));
     }
 
     [Fact]
@@ -103,7 +97,8 @@ public sealed class MaterialSwapTests
     [Fact]
     public void Create_EmptySwapsAndNoOverrides_ReturnsNull()
     {
-        Assert.Null(AlternateTextureSet.Create([], new Dictionary<string, string>()));
+        Assert.Null(MaterialSwapTable.Create([]));
+        Assert.Null(AlternateTextureSet.Create([], MaterialSwapTable.Create([new MaterialSwapPair("materials\\a.bgsm", null)])));
     }
 
     [Fact]
@@ -122,80 +117,108 @@ public sealed class MaterialSwapTests
         Assert.Equal(fromNifShader, fromPrefixedEntry);
     }
 
-    [Theory]
-    [InlineData("")]
-    [InlineData("01")]
-    [InlineData("_decal")]
-    [InlineData("decal_8bit")]
-    public void ParseMaterialSwaps_ExpandsCapturedForestPairWithFiniteSameSuffix(string suffix)
+    [Fact]
+    public void ParseMaterialSwaps_KeepsTheAuthoredPairsAndPaletteRows()
     {
-        // Synthetic BNAM/SNAM bytes reproduce the original SeventySix.esm MSWP 002568AD pair.
+        // Synthetic bytes in the shape of SeventySix.esm's MSWP 002568AD, with a palette row on the second pair.
         var record = ParseMaterialSwaps(
-            (@"Landscape\Ground\TEMP_GroundTexture01*.bgsm", @"Landscape\Ground\ForestGrass01*.BGSM"));
+            (@"Landscape\Ground\TEMP_GroundTexture01*.bgsm", @"Landscape\Ground\ForestGrass01*.BGSM", null),
+            (@"landscape/ground/Dirt.BGSM", @"Landscape\Ground\Dirt.BGSM", 0.875f));
 
-        Assert.Equal(13, record.Swaps.Count);
-        Assert.Equal($@"materials\landscape\ground\forestgrass01{suffix}.bgsm",
-            record.Swaps[$@"materials\landscape\ground\temp_groundtexture01{suffix}.bgsm"]);
-        Assert.False(record.Swaps.ContainsKey(@"materials\landscape\ground\temp_groundtexture0103.bgsm"));
-        Assert.False(record.Swaps.ContainsKey(@"materials\landscape\ground\temp_groundtexture01*.bgsm"));
+        Assert.Equal(2, record.Swaps.Count);
+        Assert.Equal(@"materials\landscape\ground\forestgrass01*.bgsm",
+            record.Swaps[@"materials\landscape\ground\temp_groundtexture01*.bgsm"]);
+        var row = Assert.Single(record.ColorRemappingIndices);
+        Assert.Equal(@"materials\landscape\ground\dirt.bgsm", row.Key);
+        Assert.Equal(0.875f, row.Value);
+    }
+
+    [Fact]
+    public void ParseMaterialSwaps_ALaterPairReplacesAnEarlierOneWhole()
+    {
+        var record = ParseMaterialSwaps(
+            (@"Ground\A.bgsm", @"Ground\Old.bgsm", 0.5f), (@"ground/a.BGSM", @"Ground\New.bgsm", null));
+
+        Assert.Equal(@"materials\ground\new.bgsm", Assert.Single(record.Swaps).Value);
+        Assert.Empty(record.ColorRemappingIndices);
+    }
+
+    [Fact]
+    public void ParseMaterialSwaps_TheLargestFloatMeansNoPaletteRow()
+    {
+        var record = ParseMaterialSwaps((@"Ground\A.bgsm", @"Ground\B.bgsm", float.MaxValue));
+
+        Assert.Empty(record.ColorRemappingIndices);
+    }
+
+    /// <summary>
+    ///     Pairs from the Fallout 4 masters (BNAM, SNAM) with names their models use, and the answer read from
+    ///     BGSMaterialSwap::GetSwapMaterial: what each star matched goes to the star at the same place.
+    /// </summary>
+    [Theory]
+    [InlineData(@"lod\rockslab*lod.bgsm", @"lod\coastcliff01lod.bgsm", @"lod\rockslab01_nf_lod.bgsm", @"lod\coastcliff01lod.bgsm")]
+    [InlineData(@"landscape\ground\driedgrass01*.bgsm", @"landscape\ground\forestfloor01*.bgsm",
+        @"landscape\ground\driedgrass01_8bitdecal.bgsm", @"landscape\ground\forestfloor01_8bitdecal.bgsm")]
+    [InlineData(@"landscape\ground\driedgrass01*.bgsm", @"landscape\ground\forestfloor01*.bgsm",
+        @"landscape\ground\driedgrass01.bgsm", @"landscape\ground\forestfloor01.bgsm")]
+    [InlineData(@"*landscape\ground\coastgrasssand.bgsm", @"*dlc04\landscape\ground\valleygrass.bgsm",
+        @"landscape\ground\coastgrasssand.bgsm", @"dlc04\landscape\ground\valleygrass.bgsm")]
+    [InlineData(@"a*b*c.bgsm", @"x*y*z.bgsm", @"a1b2c.bgsm", @"x1y2z.bgsm")]
+    [InlineData(@"a?.bgsm", @"b.bgsm", @"a7.bgsm", @"b.bgsm")]
+    [InlineData(@"lod\rockslab*lod.bgsm", @"lod\coastcliff01lod.bgsm", @"lod\rockslab01.bgsm", null)]
+    [InlineData(@"a?.bgsm", @"b.bgsm", @"a.bgsm", null)]
+    [InlineData(@"a*b.bgsm", @"x*y.bgsm", @"a1b2b.bgsm", @"x1b2y.bgsm")]
+    // The name matches, but the text between the stars is compared as it is written: the game leaves the material.
+    [InlineData(@"a?b*.bgsm", @"x*.bgsm", @"a1b2.bgsm", null)]
+    public void Replace_WildcardsFollowTheGame(string original, string replacement, string name, string? expected)
+    {
+        var table = Swaps(("materials\\" + original, "materials\\" + replacement));
+
+        Assert.Equal(expected is null ? null : "materials\\" + expected, table.Replace("materials\\" + name));
     }
 
     [Theory]
     [InlineData(false)]
     [InlineData(true)]
-    public void ParseMaterialSwaps_LaterConcretePairWinsExpandedCollision(bool wildcardLast)
+    public void Replace_TheExactNameWinsOverAWildcard(bool wildcardFirst)
     {
-        var wildcard = (From: @"Landscape\Ground\TEMP_GroundTexture01*.bgsm",
-            To: @"Landscape\Ground\ForestGrass01*.BGSM");
-        var exact = (From: @"Landscape\Ground\TEMP_GroundTexture01_decal.bgsm",
-            To: @"Landscape\Ground\DirtGravel01Decal.BGSM");
-        var record = wildcardLast ? ParseMaterialSwaps(exact, wildcard) : ParseMaterialSwaps(wildcard, exact);
+        var wildcard = (@"materials\a*.bgsm", @"materials\wild.bgsm");
+        var exact = (@"materials\a1.bgsm", @"materials\exact.bgsm");
+        var table = wildcardFirst ? Swaps(wildcard, exact) : Swaps(exact, wildcard);
 
-        Assert.Equal(13, record.Swaps.Count);
-        Assert.Equal(wildcardLast
-                ? @"materials\landscape\ground\forestgrass01_decal.bgsm"
-                : @"materials\landscape\ground\dirtgravel01decal.bgsm",
-            record.Swaps[@"materials\landscape\ground\temp_groundtexture01_decal.bgsm"]);
-        Assert.Equal(@"materials\landscape\ground\forestgrass01.bgsm",
-            record.Swaps[@"materials\landscape\ground\temp_groundtexture01.bgsm"]);
+        Assert.Equal(@"materials\exact.bgsm", table.Replace(@"materials\a1.bgsm"));
+        Assert.Equal(@"materials\wild.bgsm", table.Replace(@"materials\a2.bgsm"));
     }
 
     [Fact]
-    public void ParseMaterialSwaps_ExpandsOnlyFirstStarInEachPath()
+    public void ColorRemappingIndex_IsReadByExactNameAndCanStandAlone()
     {
-        var record = ParseMaterialSwaps((@"Landscape\Ground\TEMP*_*.bgsm", @"Landscape\Ground\Forest*_*.bgsm"));
+        var table = MaterialSwapTable.Create(
+        [
+            new MaterialSwapPair(@"materials\a.bgsm", @"materials\a.bgsm", 0.25f),
+            new MaterialSwapPair(@"materials\b*.bgsm", @"materials\c.bgsm", 0.5f)
+        ]);
 
-        Assert.Equal(13, record.Swaps.Count);
-        Assert.Equal(@"materials\landscape\ground\forest_*.bgsm",
-            record.Swaps[@"materials\landscape\ground\temp_*.bgsm"]);
-        Assert.Equal(@"materials\landscape\ground\forest01_*.bgsm",
-            record.Swaps[@"materials\landscape\ground\temp01_*.bgsm"]);
-        Assert.False(record.Swaps.ContainsKey(@"materials\landscape\ground\temp_01.bgsm"));
+        Assert.NotNull(table);
+        Assert.Null(table.Replace(@"materials\a.bgsm"));
+        Assert.Equal(0.25f, table.ColorRemappingIndex(@"materials\a.bgsm"));
+        Assert.Equal(@"materials\c.bgsm", table.Replace(@"materials\b1.bgsm"));
+        Assert.Null(table.ColorRemappingIndex(@"materials\b1.bgsm"));
     }
 
     [Fact]
-    public void ParseMaterialSwaps_StarredSourceCanUseOneLiteralTarget()
+    public void Create_ThePaletteRowOfAPairSplitsTheVariant()
     {
-        var record = ParseMaterialSwaps((@"Landscape\Ground\TEMP*.bgsm", @"Landscape\Ground\Forest.bgsm"));
+        static AlternateTextureSet? Variant(float? row) => AlternateTextureSet.Create([],
+            MaterialSwapTable.Create([new MaterialSwapPair(@"materials\a.bgsm", @"materials\b.bgsm", row)]));
 
-        Assert.Equal(13, record.Swaps.Count);
-        Assert.All(record.Swaps.Values, target => Assert.Equal(@"materials\landscape\ground\forest.bgsm", target));
-    }
-
-    [Fact]
-    public void ParseMaterialSwaps_UnstarredSourceKeepsLiteralReplacementAndLaterOverwrite()
-    {
-        var record = ParseMaterialSwaps(
-            (@"Landscape\Ground\TEMP.bgsm", @"Landscape\Ground\Old.bgsm"),
-            (@"landscape/ground/temp.BGSM", @"Landscape\Ground\Forest*.bgsm"));
-
-        var pair = Assert.Single(record.Swaps);
-        Assert.Equal(@"materials\landscape\ground\temp.bgsm", pair.Key);
-        Assert.Equal(@"materials\landscape\ground\forest*.bgsm", pair.Value);
+        Assert.NotEqual(Variant(0.25f)!.VariantKey, Variant(0.5f)!.VariantKey);
+        Assert.NotEqual(Variant(0.25f)!.VariantKey, Variant(null)!.VariantKey);
+        Assert.Equal(Variant(0.25f)!.VariantKey, Variant(0.25f)!.VariantKey);
     }
 
     /// <summary>Runs synthetic MSWP subrecords through the production record handler.</summary>
-    private static MaterialSwapRecord ParseMaterialSwaps(params (string From, string To)[] pairs)
+    private static MaterialSwapRecord ParseMaterialSwaps(params (string From, string To, float? Row)[] pairs)
     {
         const uint formId = 0x002568AD;
         var fields = new List<(string sig, byte[] data)>
@@ -206,6 +229,10 @@ public sealed class MaterialSwapTests
         {
             fields.Add(("BNAM", NullTermString(pair.From)));
             fields.Add(("SNAM", NullTermString(pair.To)));
+            if (pair.Row is { } row)
+            {
+                fields.Add(("CNAM", BitConverter.GetBytes(row)));
+            }
         }
 
         var bytes = BuildRecordBytes(formId, "MSWP", false, fields.ToArray());

@@ -115,7 +115,7 @@ internal sealed class WorldRenderCache : ITrackableResource
     ///     so its mesh decodes as a distinct variant with the replacement <c>.bgsm</c> render state.
     ///     Null → no material swaps applied (every game before FO4).
     /// </summary>
-    internal IReadOnlyDictionary<uint, IReadOnlyDictionary<string, string>>? MaterialSwapIndex { get; set; }
+    internal IReadOnlyDictionary<uint, MaterialSwapTable>? MaterialSwapIndex { get; set; }
 
     /// <summary>
     ///     Base-FormID → default MSWP FormID (the owning
@@ -915,7 +915,7 @@ internal sealed class WorldRenderCache : ITrackableResource
                 effectiveSwapFormId = baseSwapFormId;
             }
 
-            IReadOnlyDictionary<string, string>? swaps = null;
+            MaterialSwapTable? swaps = null;
             if (materialSwapIndex is not null && effectiveSwapFormId is { } swapFormId)
             {
                 materialSwapIndex.TryGetValue(swapFormId, out swaps);

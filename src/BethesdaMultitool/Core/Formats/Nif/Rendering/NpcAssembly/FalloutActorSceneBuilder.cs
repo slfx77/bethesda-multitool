@@ -1,4 +1,5 @@
 using BethesdaMultitool.CLI.Rendering.Npc;
+using BethesdaMultitool.Core.Formats.Esm.Models.Records.Misc;
 using BethesdaMultitool.Core.Formats.Esm.Plugin.AssetPacking;
 using BethesdaMultitool.Core.Formats.Nif.Parser;
 using BethesdaMultitool.Core.Formats.Nif.Rendering.Export;
@@ -89,19 +90,19 @@ internal static class FalloutActorSceneBuilder
         {
             throw new NotSupportedException("The baked Fallout head does not expose every selected hair part by its original identity.");
         }
-        var materialModel = NifGeometryExtractor.Extract(raw.Data, raw.Info, textures, skipSkinning: true)
+        var materialModel = NifGeometryExtractor.Extract(raw.Data, raw.Info, textures, skipSkinning: true,
+                materialSwaps: source?.FalloutArmature?.MaterialSwap)
             ?? throw new InvalidDataException($"Fallout actor mesh has no renderable material geometry: {path}");
         var texture = source?.FalloutArmature?.TextureSet;
         if (!string.IsNullOrWhiteSpace(texture?.MaterialPath))
         {
             // Reuse the normal material reader before it produces draw state; replacing texture
             // strings alone would retain the old material's alpha, culling and lighting settings.
-            var swaps = materialModel.Submeshes.Select(static mesh => mesh.ShaderMetadata?.MaterialPath)
+            var swaps = MaterialSwapTable.Create(materialModel.Submeshes
+                .Select(static mesh => mesh.ShaderMetadata?.MaterialPath)
                 .Where(static material => !string.IsNullOrWhiteSpace(material))
-                .Distinct(StringComparer.OrdinalIgnoreCase)
-                .ToDictionary(material => NifTexturePathUtility.Normalize(material!),
-                    _ => texture.MaterialPath!, StringComparer.OrdinalIgnoreCase);
-            if (swaps.Count == 0 || textures.TryGetMaterial(texture.MaterialPath) is null)
+                .Select(material => new MaterialSwapPair(NifTexturePathUtility.Normalize(material!), texture.MaterialPath)));
+            if (swaps is null || textures.TryGetMaterial(texture.MaterialPath) is null)
             {
                 throw new NotSupportedException($"Cannot apply Fallout skin material '{texture.MaterialPath}'.");
             }
@@ -139,6 +140,10 @@ internal static class FalloutActorSceneBuilder
         if (asset.MeshParts.Count == 0)
         {
             throw new InvalidDataException($"Fallout actor source has no supported geometry: {path}");
+        }
+        foreach (var mesh in materialModel.Submeshes.Where(static mesh => !mesh.HasSwapGradientMapV))
+        {
+            mesh.GradientMapV = source?.FalloutArmature?.ColorRemappingIndex ?? mesh.GradientMapV;
         }
         // Material indices are scoped to one NIF. Applying this after merging would collide with
         // identical block numbers in the head, body and outfit files.

@@ -163,7 +163,8 @@ internal static class ReferenceSubmeshDecoder12
             alphaState.DepthWritingBlend,
             specularEnabled || hasEnvironmentMap ? submesh.SpecularMapTexturePath : null,
             submesh.GradientMapTexturePath,
-            options.GradientMapVOverride is { } remapV && submesh.GradientMapTexturePath is not null
+            options.GradientMapVOverride is { } remapV && submesh.GradientMapTexturePath is not null &&
+            !submesh.HasSwapGradientMapV
                 ? remapV
                 : submesh.GradientMapV,
             submesh.IsDecal,

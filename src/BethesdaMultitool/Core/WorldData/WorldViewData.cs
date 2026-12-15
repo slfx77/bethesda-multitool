@@ -111,13 +111,13 @@ internal sealed partial class WorldViewData
         new Dictionary<uint, AlternateTextureSet>();
 
     /// <summary>
-    ///     MSWP FormID → its normalized material-swap table (original <c>.bgsm</c> path → replacement).
+    ///     MSWP FormID → its material-swap table (original <c>.bgsm</c> path → replacement and palette row).
     ///     FO4/FO76 per-PLACEMENT re-skins: a placement whose REFR carries <c>XMSP</c> resolves through
     ///     here at bake time and gets its own mesh-cache variant with the swapped materials' render
     ///     state applied. Empty for earlier games and save-overlay builders.
     /// </summary>
-    public IReadOnlyDictionary<uint, IReadOnlyDictionary<string, string>> MaterialSwapsByFormId { get; init; } =
-        new Dictionary<uint, IReadOnlyDictionary<string, string>>();
+    public IReadOnlyDictionary<uint, MaterialSwapTable> MaterialSwapsByFormId { get; init; } =
+        new Dictionary<uint, MaterialSwapTable>();
 
     /// <summary>
     ///     Base-object FormID → its default MSWP FormID (the FO4-family <c>MODS</c> subrecord — a

@@ -1,6 +1,8 @@
 using BethesdaMultitool.Core.Formats.Esm.Conversion.Models;
 using BethesdaMultitool.Core.Formats.Esm.Conversion.Processing;
 using BethesdaMultitool.Core.Formats.Esm.Localization;
+using BethesdaMultitool.Core.Formats.Esm.Models.Records.Misc;
+using BethesdaMultitool.Core.Formats.Esm.Parsing.Handlers;
 using BethesdaMultitool.Core.Formats.Nif.Rendering.NpcAssembly;
 using BethesdaMultitool.Core.Games;
 using BethesdaMultitool.Core.Utils;
@@ -19,7 +21,8 @@ internal static class FalloutActorAppearanceRecordScanner
     {
         if (index.Game is not (BethesdaGame.Fallout4 or BethesdaGame.Fallout76) ||
             record.Signature == "CLFM" && index.Game != BethesdaGame.Fallout4 ||
-            record.Signature is not ("NPC_" or "RACE" or "ARMO" or "ARMA" or "OTFT" or "TXST" or "HDPT" or "CLFM"))
+            record.Signature is not ("NPC_" or "RACE" or "ARMO" or "ARMA" or "OTFT" or "TXST" or "HDPT" or "CLFM" or
+                "MSWP"))
         {
             return false;
         }
@@ -126,6 +129,15 @@ internal static class FalloutActorAppearanceRecordScanner
                     index.TextureSets[record.FormId] = texture;
                 }
                 break;
+        }
+        if (record.Signature == "MSWP")
+        {
+            var swaps = new MaterialSwapPairReader();
+            foreach (var field in fields)
+            {
+                swaps.Add(field.Signature, field.Data, bigEndian);
+            }
+            index.MaterialSwaps[record.FormId] = MaterialSwapTable.Create(swaps.Pairs);
         }
         if (issues.Count != 0)
         {
@@ -273,16 +285,15 @@ internal static class FalloutActorAppearanceRecordScanner
             CheckUnique(fields, signature, 4, issues, required: true);
         }
         CheckUnique(fields, "DNAM", 12, issues, required: true);
-        foreach (var signature in new[] { "NAM0", "NAM1", "NAM2", "NAM3", "MO2S", "MO3S" })
+        foreach (var signature in new[] { "NAM0", "NAM1", "NAM2", "NAM3", "MO2S", "MO3S", "MO2C", "MO3C" })
         {
             CheckUnique(fields, signature, 4, issues);
         }
-        // FO4 MO2S/MO3S are MSWP FormIDs, not Skyrim's alternate texture arrays.
-        foreach (var signature in new[] { "NAM2", "NAM3", "MO2S", "MO3S" })
+        foreach (var signature in new[] { "NAM2", "NAM3" })
         {
             if (Form(fields, signature, bigEndian) is > 0)
             {
-                issues.Add($"Fallout 4 ARMA {signature} requires an unresolved material/skin swap.");
+                issues.Add($"Fallout 4 ARMA {signature} requires an unresolved skin swap list.");
             }
         }
         var additionalRaces = new List<uint>();
@@ -304,7 +315,12 @@ internal static class FalloutActorAppearanceRecordScanner
             RaceFormId = Form(fields, "RNAM", bigEndian), AdditionalRaceFormIds = additionalRaces.AsReadOnly(),
             MaleModelPath = Model(fields, "MOD2", issues), FemaleModelPath = Model(fields, "MOD3", issues),
             MalePriority = dnam?.Data[0] ?? 0, FemalePriority = dnam?.Data[1] ?? 0,
-            MaleTextureSetFormId = Form(fields, "NAM0", bigEndian), FemaleTextureSetFormId = Form(fields, "NAM1", bigEndian)
+            MaleTextureSetFormId = Form(fields, "NAM0", bigEndian), FemaleTextureSetFormId = Form(fields, "NAM1", bigEndian),
+            // Material swap records here, where Skyrim stores alternate texture arrays under the same names.
+            MaleMaterialSwapFormId = Form(fields, "MO2S", bigEndian),
+            FemaleMaterialSwapFormId = Form(fields, "MO3S", bigEndian),
+            MaleColorRemappingIndex = PaletteRow(fields, "MO2C", bigEndian),
+            FemaleColorRemappingIndex = PaletteRow(fields, "MO3C", bigEndian)
         };
     }
 
@@ -322,6 +338,13 @@ internal static class FalloutActorAppearanceRecordScanner
     {
         var field = fields.FirstOrDefault(field => field.Signature == signature && field.Data.Length == 4);
         return field is null ? null : BinaryUtils.ReadUInt32(field.Data, 0, bigEndian);
+    }
+
+    /// <summary>A model's palette row; the game takes the largest float for none (<c>BGSModelMaterialSwap::Apply</c>).</summary>
+    private static float? PaletteRow(IReadOnlyList<AnalyzerSubrecordInfo> fields, string signature, bool bigEndian)
+    {
+        var row = Form(fields, signature, bigEndian) is { } bits ? BitConverter.UInt32BitsToSingle(bits) : float.MaxValue;
+        return float.IsFinite(row) && row < float.MaxValue ? row : null;
     }
 
     private static string? Text(IReadOnlyList<AnalyzerSubrecordInfo> fields, string signature) =>
