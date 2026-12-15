@@ -756,6 +756,37 @@ classic dungeon export <ARENA2|dir> -e NAME -o <dir>  # Assemble a WHOLE dungeon
 #     and PREFERS THE WRONG ANSWER (79 -> 12.62 vs 80 -> 13.98) — do not re-try it.
 #     `AT<LocationId>.AMF` = u32 game-time + 10,240 B, equal to the type-0x33 DungeonAutomap record's
 #     first 10,240 bytes except root bytes 39-41 and 67-69, which it zeroes.
+#   THE PLAYER'S SIDE OF A SAVE (2026-12-15, DF-SAVE-DETAILS; `Core/Formats/SaveGame/DaggerfallSaveCharacterFields`,
+#     shown by Explore's Saved games, `save decode` and `save report`): statistics, skills, reputations, status
+#     effects, guilds, equipment, spells, belongings by container and quests. Rules read in the Steam FALL.EXE (sha256
+#     0c89487d...) with our own LE loader and capstone; the addresses below are linear.
+#     ⚠⚠ Only records under the Character record are the player's: Container records (type 0x34, kind = root sprite
+#     index) own the Item records, and the player's Spell records hang off the Spellbook item (group 27, index 0). The
+#     corpus SAVE0 holds 15 items and 6 spells, of which 9 items and no spell are the player's: 3 items and 4 spells
+#     belong to a corpse, 3 parchments to a quest that keeps them outside the inventory (parent 0x2BC), and 2 spells
+#     to a parent the tree does not hold.
+#     Container kinds: 0 weapons and armor, 1 magic items, 2 clothing and miscellaneous, 3 ingredients, 4 wagon, 5
+#     house, 6 ship, 7 tavern rooms, 8 items left for repair.
+#     Fatigue (+0x9B) counts 64ths of a point; the most is current strength + endurance.
+#     ITEM TEXT: the chooser at 0x954E0 takes TEXT.RSC 1000 to 1015 by group. Armor and weapons state material,
+#     condition and weight; arrows (3, 18) weight alone; books (7) and (27, 2) worth and weight; the rest condition,
+#     worth and weight. Condition = current x 100 / max (0 when max is 0), the first limit not exceeded of 1, 5, 15,
+#     40, 60, 75, 91, 101: Broken, Useless, Battered, Worn, Used, Slightly Used, Almost New, New. Weight is in QUARTER
+#     kilograms; arrows multiply it by the count byte (+49). Material word (+54): weapons use the low byte (Iron,
+#     Steel, Silver, Elven, Dwarven, Mithril, Adamantium, Ebony, Orcish, Daedric); armor's high byte is 0 Leather, 1
+#     Chain, 2 plate (then the metal of the low byte), 3 Cloth, 4 Crystal, 5 Glass; helms (index 5) and shields (7 and
+#     up) name none, nor does an item with flag 0x800.
+#     STATUS EFFECTS: 32 bits at Character +0x89, set by the handler table at 0xCAF40. ⚠ The reference swaps Climbing
+#     and Free Action: in the game bit 15 is Free Action and bit 17 Climbing. Types 32, 42, 45 and 46 have a bit and
+#     no name in the game's table (0x182686), so they show as "effect N".
+#     Condition records (type 0x0B, 47-byte body): +0 id (0 to 16 a disease, 128 + n a poison), +25 the most damage,
+#     +27 days left (0xFF or 0xFFFF: it does not end). ⚠ Wizard Fever's template stores Chrondiasis's id 15; its most
+#     damage is 4, not 10. Guild records (type 0x0A, 13-byte body): +0 rank, +2 type, +3 faction id, +5 time of the
+#     last rank change; the name comes from the save's own faction table. A Quest record's name is at +6 of its body.
+#     None of the corpus and installed saves holds a disease, a poison, a guild or an active effect: those rest on
+#     FALL.EXE and on synthetic tests. Tests: DaggerfallSaveCharacterFieldsTests (default suite),
+#     DaggerfallSaveCharacterFieldsRetailTests (opt-in: the corpus SAVE0 against a Python reader's values; every
+#     installed save against a second tree walk).
 ```
 
 ## Notes that followed `classic map` in the command list

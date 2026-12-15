@@ -194,6 +194,7 @@ internal static class ClassicTesSaveFields
             fields.Add(new("Character", "Level", Number(player.Level)));
             fields.Add(new("Character", "Health", FormattableString.Invariant($"{player.CurrentHealth} / {player.MaxHealth}")));
             fields.Add(new("Character", "Gold", Number(player.Gold)));
+            DaggerfallSaveCharacterFields.AddTo(fields, slot.Tree, slot.Vars);
         }
 
         var header = slot.Tree.Header;
@@ -208,6 +209,11 @@ internal static class ClassicTesSaveFields
         {
             fields.Add(new("Time", "Game clock", vars.GameTime.ToString()));
             fields.Add(new("Time", "Game minutes", Number(vars.GameTimeMinutes)));
+            if (DaggerfallMapsFile.RegionNames.ElementAtOrDefault(vars.CurrentRegionIndex) is { } region)
+            {
+                fields.Add(new("Location", "Region", region));
+            }
+
             fields.Add(new("Location", "Region index", Number(vars.CurrentRegionIndex)));
             fields.Add(new("Location", "Location ID", Number(vars.CurrentLocationId)));
             for (var i = 0; i < vars.GlobalQuestVars.Length; i++)
