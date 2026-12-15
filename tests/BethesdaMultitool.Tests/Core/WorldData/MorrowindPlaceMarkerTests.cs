@@ -46,6 +46,27 @@ public sealed class MorrowindPlaceMarkerTests
     }
 
     /// <summary>
+    ///     The cells the game's own map marks: every named exterior cell under its place, the first spelling kept, and
+    ///     neither an unnamed cell (its "[x,y]" id) nor an interior.
+    /// </summary>
+    [Fact]
+    public void ANamedPlaceKeepsEveryCellTheGameMarks()
+    {
+        var places = Tes3LocationMarkers.NamedCells(
+        [
+            new CellRecord { FormId = 1, EditorId = "Balmora", GridX = -3, GridY = -2 },
+            new CellRecord { FormId = 2, EditorId = "Vos", GridX = 11, GridY = 14 },
+            new CellRecord { FormId = 3, EditorId = "BALMORA", GridX = -4, GridY = -2 },
+            new CellRecord { FormId = 4, EditorId = "[0,0]", GridX = 0, GridY = 0 },
+            new CellRecord { FormId = 5, EditorId = "Balmora, Guild of Mages", Flags = 1 }
+        ]);
+
+        Assert.Equal(["Balmora", "Vos"], places.Select(place => place.Name));
+        Assert.Equal([(-3, -2), (-4, -2)], places[0].Cells);
+        Assert.Equal([(11, 14)], places[1].Cells);
+    }
+
+    /// <summary>
     ///     Only Morrowind reads the marker list: the same place handed to a New Vegas grouping stays out of every
     ///     worldspace (its markers come from its cells), and a Morrowind grouping without the exterior world keeps
     ///     none.

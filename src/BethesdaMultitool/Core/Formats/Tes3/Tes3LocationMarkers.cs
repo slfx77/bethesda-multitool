@@ -9,7 +9,12 @@ namespace BethesdaMultitool.Core.Formats.Tes3;
 ///     The map markers BMT synthesizes for Morrowind (TES3), which has no map-marker records: one per distinct named
 ///     exterior location (a town or landmark, its cells' NAME; an unnamed exterior cell's "[x,y]" id names none), at
 ///     the mean of the centers of the cells that carry the name, so the world map labels Balmora or Vivec as later
-///     games' XMRK markers label their towns. Ours: the game draws no such marker.
+///     games' XMRK markers label their towns.
+///     <para>
+///         The game marks the cells themselves (<see cref="NamedCells" />): Morrowind.exe 0x4C8540 paints a hollow
+///         square, 5 pixels wide and color (202, 165, 96), in the 9-pixel block of every named exterior cell of its
+///         512-pixel world map, so a town of several cells has several squares and no marker at its middle.
+///     </para>
 ///     <para>
 ///         A load order derives them again from the merged cells (<see cref="Merge" />). Each plugin synthesizes its
 ///         own from its own cells, so Morrowind.esm, Tribunal.esm and Bloodmoon.esm together held 100 markers for 95
@@ -91,8 +96,20 @@ internal static class Tes3LocationMarkers
     /// </summary>
     internal static List<(string Name, float X, float Y)> Locations(List<CellRecord> cells)
     {
-        var groups = new Dictionary<string, (double SumX, double SumY, int Count)>(StringComparer.OrdinalIgnoreCase);
-        var order = new List<string>();
+        return [.. NamedCells(cells).Select(place => (place.Name,
+            (float)place.Cells.Average(cell => CellCenter(cell.X)),
+            (float)place.Cells.Average(cell => CellCenter(cell.Y))))];
+    }
+
+    /// <summary>
+    ///     The grid cells of each distinct NAME of an exterior cell (ignoring case; the first spelling kept), in the
+    ///     order the names first appear: the cells the game's own world map marks.
+    /// </summary>
+    internal static IReadOnlyList<(string Name, IReadOnlyList<(int X, int Y)> Cells)> NamedCells(
+        IEnumerable<CellRecord> cells)
+    {
+        var groups = new Dictionary<string, List<(int X, int Y)>>(StringComparer.OrdinalIgnoreCase);
+        var places = new List<(string Name, IReadOnlyList<(int X, int Y)> Cells)>();
         foreach (var c in cells)
         {
             if (c.IsInterior || c.GridX is not { } gx || c.GridY is not { } gy)
@@ -107,28 +124,19 @@ internal static class Tes3LocationMarkers
                 continue;
             }
 
-            var centerX = gx * MorrowindCellWorldSize + MorrowindCellWorldSize / 2f;
-            var centerY = gy * MorrowindCellWorldSize + MorrowindCellWorldSize / 2f;
-            if (groups.TryGetValue(name, out var prev))
+            if (!groups.TryGetValue(name, out var named))
             {
-                groups[name] = (prev.SumX + centerX, prev.SumY + centerY, prev.Count + 1);
+                groups.Add(name, named = []);
+                places.Add((name, named));
             }
-            else
-            {
-                groups.Add(name, (centerX, centerY, 1));
-                order.Add(name);
-            }
+
+            named.Add((gx, gy));
         }
 
-        var locations = new List<(string Name, float X, float Y)>(order.Count);
-        foreach (var name in order)
-        {
-            var agg = groups[name];
-            locations.Add((name, (float)(agg.SumX / agg.Count), (float)(agg.SumY / agg.Count)));
-        }
-
-        return locations;
+        return places;
     }
+
+    private static double CellCenter(int grid) => (grid + 0.5) * MorrowindCellWorldSize;
 
     private static void Collect(List<PlacedReference> markers, Dictionary<string, PlacedReference> byName)
     {

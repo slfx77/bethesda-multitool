@@ -261,8 +261,13 @@ another reference file (the table in CLAUDE.md lists them).
   which the loader reports corrupt and makes an interior; the sea's light (BMT's shader keeps its labelled stand-in, the
   lights affecting the Water Node not read); SurfaceTexture and SurfaceFrameCount (BMT loads water00 to water31);
   Vivec's canal water, a NIF shape with its own material that BMT still draws with the sea's look.
-- **Morrowind places on the 2D map** (2026-12-09, MW-MAP-LABELS; measured on the stored bytes, Morrowind.exe's own
-  world map not read). Morrowind has no map-marker records. BMT names one place per distinct exterior cell NAME
+- **Morrowind places on the 2D map** (2026-12-09, MW-MAP-LABELS; measured on the stored bytes). Morrowind has no
+  map-marker records, but the game DOES mark its places (2026-12-15, MW-MAP-MARKERS, read in the Steam Morrowind.exe):
+  the world map is a 512 x 512 picture of 9-pixel cells (left = 256 + 9 x grid X, top = 256 - 9 x grid Y; 0x4C81C0), and
+  0x4C8540 paints in EVERY named exterior cell a hollow square, pixels 2 to 6, one pixel thick, color (202, 165, 96).
+  One per cell, not per town: 126 squares for the 95 names of the merged masters (`Tes3LocationMarkers.NamedCells`,
+  listed by `world markers`; the 2D overview does not draw them yet). `door_icon.dds` is the LOCAL map's door,
+  `compass.dds` the player's arrow. BMT names one place per distinct exterior cell NAME
   (ignoring case; unnamed cells and interiors give none) at the mean of its cells' centers (`Tes3LocationMarkers`).
   The places belong to the one synthetic exterior worldspace (`WorldspaceMarkerGrouping.MorrowindPlaces`), where
   the 2D overview draws them as "Place" markers with the settlement glyph (`MapMarkerCatalog`) and `world markers`

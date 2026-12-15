@@ -1,4 +1,5 @@
 using BethesdaMultitool.Core.Formats.Esm.Models.Records.World;
+using BethesdaMultitool.Core.Formats.Tes3;
 using BethesdaMultitool.Tests.Helpers;
 using Xunit;
 
@@ -21,7 +22,7 @@ public sealed class MorrowindPlaceMarkerRetailTests
         BucketBTestGuard.SkipUnlessEnabled();
         var esm = RealAssetPaths.Masters.Morrowind();
         Assert.SkipWhen(esm is null, RealAssetPaths.SkipMessage("Morrowind.esm"));
-        await AssertPlacesAsync(esm, 82);
+        await AssertPlacesAsync(esm, 82, 106);
     }
 
     [Fact]
@@ -30,7 +31,7 @@ public sealed class MorrowindPlaceMarkerRetailTests
         BucketBTestGuard.SkipUnlessEnabled();
         var root = RealAssetPaths.Consoles.MorrowindXboxBuild();
         Assert.SkipWhen(root is null, RealAssetPaths.SkipMessage("The Morrowind Xbox build"));
-        await AssertPlacesAsync(Path.Combine(root, "Data Files", "Morrowind.esm"), 82);
+        await AssertPlacesAsync(Path.Combine(root, "Data Files", "Morrowind.esm"), 82, 106);
     }
 
     [Fact]
@@ -39,10 +40,10 @@ public sealed class MorrowindPlaceMarkerRetailTests
         BucketBTestGuard.SkipUnlessEnabled();
         var root = RealAssetPaths.Consoles.MorrowindXboxGotyBuild();
         Assert.SkipWhen(root is null, RealAssetPaths.SkipMessage("The Morrowind Game of the Year Xbox build"));
-        await AssertPlacesAsync(Path.Combine(root, "Data Files", "Morrowind.esm"), 95);
+        await AssertPlacesAsync(Path.Combine(root, "Data Files", "Morrowind.esm"), 95, 126);
     }
 
-    private static async Task AssertPlacesAsync(string path, int expected)
+    private static async Task AssertPlacesAsync(string path, int expected, int namedCells)
     {
         var loaded = await RealAssetEsmCache.LoadAsync(path, TestContext.Current.CancellationToken);
 
@@ -54,5 +55,12 @@ public sealed class MorrowindPlaceMarkerRetailTests
         Assert.Empty(world.UnlinkedMapMarkers);
         Assert.Single(places, place => place.MarkerName == "Balmora");
         Assert.Single(places, place => place.MarkerName == "Vivec, Temple");
+
+        // The cells the game's own map marks (MW-MAP-MARKERS/oracle/named_cells.py, over the stored bytes).
+        var marked = Tes3LocationMarkers.NamedCells(loaded.Records.Cells);
+        Assert.Equal(expected, marked.Count);
+        Assert.Equal(namedCells, marked.Sum(place => place.Cells.Count));
+        Assert.Equal([(-4, -2), (-3, -3), (-3, -2), (-2, -2)],
+            marked.Single(place => place.Name == "Balmora").Cells.Order());
     }
 }

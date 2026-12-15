@@ -8,6 +8,8 @@ using BethesdaMultitool.Core.Formats.Esm.Export.Support;
 using BethesdaMultitool.Core.Formats.Esm.Models;
 using BethesdaMultitool.Core.Formats.Esm.Models.Records.World;
 using BethesdaMultitool.Core.Formats.Esm.Models.World;
+using BethesdaMultitool.Core.Formats.Tes3;
+using BethesdaMultitool.Core.Games;
 using BethesdaMultitool.Core.Semantic;
 using BethesdaMultitool.Core.WorldData;
 using Spectre.Console;
@@ -164,6 +166,12 @@ public static class WorldCommand
                 continue;
             }
 
+            // Morrowind's own map marks every cell of a place, so its places list them.
+            var placeCells = result.Game == BethesdaGame.Morrowind
+                ? Tes3LocationMarkers.NamedCells(ws.Cells)
+                    .ToDictionary(place => place.Name, place => place.Cells, StringComparer.OrdinalIgnoreCase)
+                : null;
+
             worldspaceCount++;
             var wsName = ws.FullName ?? ws.EditorId ?? $"0x{ws.FormId:X8}";
 
@@ -177,6 +185,10 @@ public static class WorldCommand
             table.AddColumn("Name");
             table.AddColumn("Type");
             table.AddColumn(new TableColumn("Position").RightAligned());
+            if (placeCells is not null)
+            {
+                table.AddColumn("Cells");
+            }
 
             foreach (var marker in wsMarkers.OrderBy(m => m.MarkerName ?? ""))
             {
@@ -185,7 +197,10 @@ public static class WorldCommand
                     ? MapMarkerCatalog.Resolve(result.Game, (int)markerType).DisplayName
                     : "Unknown";
                 var pos = $"({marker.X:F0}, {marker.Y:F0}, {marker.Z:F0})";
-                table.AddRow($"0x{marker.FormId:X8}", Markup.Escape(name), Markup.Escape(type), pos);
+                string[] row = [$"0x{marker.FormId:X8}", Markup.Escape(name), Markup.Escape(type), pos];
+                table.AddRow(placeCells is null
+                    ? row
+                    : [.. row, string.Join("  ", placeCells.GetValueOrDefault(name, []).Select(c => $"{c.X}, {c.Y}"))]);
             }
 
             AnsiConsole.Write(table);
