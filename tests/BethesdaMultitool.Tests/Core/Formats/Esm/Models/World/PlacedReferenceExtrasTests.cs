@@ -71,6 +71,7 @@ public sealed class PlacedReferenceExtrasTests
             Offset = 123456L,
             IsBigEndian = true,
             Radius = 9.5f,
+            BaseScale = 1.5f,
             Count = 7,
             RadioData = new RadioData { Radius = 3f, RangeType = 1, StaticPercentage = 0.5f },
             OwnerFormId = 0x11111111,

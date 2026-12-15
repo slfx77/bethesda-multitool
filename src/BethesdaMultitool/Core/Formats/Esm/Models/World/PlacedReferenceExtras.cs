@@ -42,6 +42,9 @@ public sealed record PlacedReferenceExtras : IReflectedEsmModel
     /// <summary>Signed radius adjustment from XRDS/ExtraRadius.</summary>
     public float? Radius { get; init; }
 
+    /// <summary>The base record's own scale (a Morrowind creature's XSCL).</summary>
+    public float? BaseScale { get; init; }
+
     /// <summary>Item stack count from XCNT subrecord / ExtraCount.</summary>
     public short? Count { get; init; }
 

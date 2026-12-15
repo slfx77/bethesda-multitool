@@ -191,7 +191,7 @@ public sealed partial class WorldView3DControl
             var mesh = _referenceMeshCache12?.ResolveCollisionMesh(placement.ModelPath, category).Mesh;
             if (mesh is null) continue;
             var transform = PlacedReferenceTransform.ComposeWorldMatrix(placement.X, placement.Y, placement.Z,
-                placement.RotX, placement.RotY, placement.RotZ, placement.Scale);
+                placement.RotX, placement.RotY, placement.RotZ, placement.DrawnScale);
             if (Matrix4x4.Invert(transform, out var inverse) &&
                 mesh.RaycastNearest(Vector3.Transform(eye, inverse), Vector3.TransformNormal(direction, inverse), out var t)
                 && t >= 0 && t < nearest)

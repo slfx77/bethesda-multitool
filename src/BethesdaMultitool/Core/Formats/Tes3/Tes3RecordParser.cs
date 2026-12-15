@@ -1,4 +1,5 @@
 using System.Buffers;
+using System.Collections.Frozen;
 using BethesdaMultitool.Core.Formats.Esm.Models;
 using BethesdaMultitool.Core.Formats.Esm.Models.Records.Misc;
 using BethesdaMultitool.Core.Formats.Esm.Models.Records.Quest;
@@ -26,8 +27,14 @@ internal sealed class Tes3RecordParser(RecordParserContext context)
     /// <summary>The exterior sea's world Z: Morrowind.exe 0x51ba20 writes -1.0f (0xbf800000) at 0x51ba5d.</summary>
     internal const float MorrowindExteriorSeaHeight = -1f;
 
-    /// <summary>The script record type: its id comes from SCHD and resolves no placed reference.</summary>
-    private const string ScriptRecordType = "SCPT";
+    /// <summary>
+    ///     The record types a cell can place. A reference names its base by id alone, and a record of another type can
+    ///     hold the same id: a script, and in Morrowind.esm the dialogue topics of 229 placed creatures, people and
+    ///     weapons ("mudcrab"). Every reference of the Morrowind masters finds its base among these types.
+    /// </summary>
+    private static readonly FrozenSet<string> PlacedRecordTypes = FrozenSet.Create(StringComparer.Ordinal,
+        "ACTI", "ALCH", "APPA", "ARMO", "BOOK", "CLOT", "CONT", "CREA", "DOOR", "INGR", "LEVC", "LIGH", "LOCK",
+        "MISC", "NPC_", "PROB", "REPA", "STAT", "WEAP");
 
     private readonly RecordParserContext _context = context;
     private readonly List<Tes3DialogueExtractor.Tes3InfoDraft> _infoDrafts = [];
@@ -54,6 +61,7 @@ internal sealed class Tes3RecordParser(RecordParserContext context)
         var idToFormId = new Dictionary<string, uint>(StringComparer.OrdinalIgnoreCase);
         var idToModel = new Dictionary<string, string>(StringComparer.OrdinalIgnoreCase);
         var idToType = new Dictionary<string, string>(StringComparer.OrdinalIgnoreCase);
+        var idToScale = new Dictionary<string, float>(StringComparer.OrdinalIgnoreCase);
         // The same ids by record type, so a dialogue speaker resolves in NPC_ / CREA and never to a topic of the
         // same name (Tes3DialogueExtractor.ToRecord). idToFormId keeps feeding the cell references unchanged.
         var idsByType = new Dictionary<string, Dictionary<string, uint>>(StringComparer.Ordinal);
@@ -114,14 +122,18 @@ internal sealed class Tes3RecordParser(RecordParserContext context)
                 {
                     formIdToEditorId[parsed.FormId] = parsed.EditorId;
 
-                    // A script's id (its SCHD name) stays out of the id-only maps that resolve a placed
-                    // reference's base, type and model (BuildCells): a script is never placed, and a plugin's
-                    // script named like another plugin's object would otherwise capture that object's references.
-                    var resolvesPlacements = parsed.RecordType != ScriptRecordType;
+                    // Only what a cell can place enters the id-only maps that resolve a placed reference's base,
+                    // type and model (BuildCells): a topic or a script named like an object, in this plugin or in
+                    // its master, would otherwise capture that object's references.
+                    var resolvesPlacements = PlacedRecordTypes.Contains(parsed.RecordType);
                     if (resolvesPlacements)
                     {
                         idToFormId[parsed.EditorId] = parsed.FormId;
                         idToType[parsed.EditorId] = parsed.RecordType;
+                        if (parsed.Tes3?.Actor?.Scale is { } ownScale)
+                        {
+                            idToScale[parsed.EditorId] = ownScale;
+                        }
                     }
 
                     if (!idsByType.TryGetValue(parsed.RecordType, out var byId))
@@ -181,7 +193,7 @@ internal sealed class Tes3RecordParser(RecordParserContext context)
         var landByGrid = landDrafts
             .GroupBy(l => (l.GridX, l.GridY))
             .ToDictionary(g => g.Key, g => g.First());
-        var cells = BuildCells(cellDrafts, idToFormId, idToModel, idToType, worldspaceFormId,
+        var cells = BuildCells(cellDrafts, idToFormId, idToModel, idToType, idToScale, worldspaceFormId,
             ref nextFormId, modelPathIndex, landByGrid, ltexIndexToFormId);
         var worldspaces = BuildWorldspaces(cells, worldspaceFormId);
         // Morrowind has no map-marker records: one synthesized marker per named exterior location
@@ -284,6 +296,7 @@ internal sealed class Tes3RecordParser(RecordParserContext context)
         Dictionary<string, uint> idToFormId,
         Dictionary<string, string> idToModel,
         Dictionary<string, string> idToType,
+        Dictionary<string, float> idToScale,
         uint worldspaceFormId,
         ref uint nextFormId,
         Dictionary<uint, string> modelPathIndex,
@@ -345,6 +358,7 @@ internal sealed class Tes3RecordParser(RecordParserContext context)
                     RotY = r.RotY,
                     RotZ = r.RotZ,
                     Scale = r.Scale,
+                    BaseScale = idToScale.TryGetValue(r.BaseId, out var baseScale) ? baseScale : null,
                     DestinationCellFormId = ResolveTeleportDestination(
                         r, interiorCellsByName, exteriorCellsByGrid),
                     // DODT arrival pose feeds the viewer's door warp (same shape as TES4 XTEL:

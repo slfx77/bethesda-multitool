@@ -259,8 +259,9 @@ internal readonly record struct RenderableReference(
 
     /// <summary>
     ///     Builds a <see cref="RenderableReference" /> from a <see cref="PlacedReference" />.
-    ///     Returns <c>null</c> for actors without a selected appearance catalog, refs without a
-    ///     resolved model path, or refs the renderer cannot place (e.g. NaN coordinates).
+    ///     Returns <c>null</c> for actors without a selected appearance catalog (but see
+    ///     <see cref="DrawsOwnModel" />), refs without a resolved model path, or refs the renderer
+    ///     cannot place (e.g. NaN coordinates).
     ///     <paramref name="category" /> is the base object's <see cref="PlacedObjectCategory" />
     ///     (resolved by the caller from the category index) so the renderer can apply per-category
     ///     visibility filtering — for example, activators hidden by the user.
@@ -275,9 +276,12 @@ internal readonly record struct RenderableReference(
     {
         // Actors require an explicitly selected composition, never the base's skeleton MODL alone.
         if (placement.RecordType is "ACHR" or "ACRE")
-            return actorCatalog?.Resolve(placement) is { } actor
-                ? TryBuildActor(placement, actor, category, xespDisabled, game)
-                : null;
+        {
+            if (actorCatalog?.Resolve(placement) is { } actor)
+                return TryBuildActor(placement, actor, category, xespDisabled, game);
+            if (!DrawsOwnModel(placement, game)) return null;
+        }
+
         if (string.IsNullOrEmpty(placement.ModelPath)) return null;
 
         // Pathological NaN/Inf coords sometimes appear in DMP-only loads where parser fell back
@@ -327,6 +331,16 @@ internal readonly record struct RenderableReference(
             BaseFormId: placement.BaseFormId,
             ExternalEmittanceFormId: placement.EmittanceFormId,
             FlamesOff: flamesOff);
+    }
+
+    /// <summary>
+    ///     True for an actor whose base names the whole model it is drawn with, so it needs no composition: a Morrowind
+    ///     creature (Morrowind.exe 0x4f0400 loads its MODL as it loads an activator's). A Morrowind person is built
+    ///     from body parts and stays out, as does every later game's actor, whose MODL is a skeleton.
+    /// </summary>
+    public static bool DrawsOwnModel(PlacedReference placement, BethesdaGame game)
+    {
+        return game == BethesdaGame.Morrowind && placement.RecordType == "ACRE";
     }
 
     /// <summary>Admits a selected NPC/creature composition through the ordinary placed-mesh transform.</summary>
@@ -451,7 +465,7 @@ internal readonly record struct RenderableReference(
     // a REFR replaces the scene root's transform with this placement.
     private static Matrix4x4 ComposeWorldMatrix(PlacedReference p)
     {
-        return PlacedReferenceTransform.ComposeWorldMatrix(p.X, p.Y, p.Z, p.RotX, p.RotY, p.RotZ, p.Scale);
+        return PlacedReferenceTransform.ComposeWorldMatrix(p.X, p.Y, p.Z, p.RotX, p.RotY, p.RotZ, p.DrawnScale);
     }
 
     /// <summary>
@@ -492,7 +506,7 @@ internal readonly record struct RenderableReference(
             (bounds.Z2 - bounds.Z1) * 0.5f);
 
         var worldCenter = Vector3.Transform(localCenter, world);
-        var scale = p.Scale > 0f ? p.Scale : 1f;
+        var scale = p.DrawnScale > 0f ? p.DrawnScale : 1f;
         // Diagonal of the AABB is the tightest sphere that contains the rotated box.
         var radius = localExtents.Length() * scale;
         // Safety floor — vanishingly small OBNDs (sometimes 0/0/0/0/0/0 in DMP captures) would

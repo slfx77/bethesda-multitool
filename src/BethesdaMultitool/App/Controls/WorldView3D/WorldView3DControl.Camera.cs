@@ -132,7 +132,7 @@ public sealed partial class WorldView3DControl
             !float.IsFinite(obj.Scale)) return;
 
         var center = new Vector3(obj.X, obj.Y, obj.Z);
-        var scale = obj.Scale > 0f ? obj.Scale : 1f;
+        var scale = obj.DrawnScale > 0f ? obj.DrawnScale : 1f;
         var radius = RenderableReference.SelectionFallbackRadiusFor(_cellSize) * scale;
         Vector3? localMin = null;
         Vector3? localMax = null;
@@ -153,7 +153,7 @@ public sealed partial class WorldView3DControl
         if (localMin is { } min && localMax is { } max)
         {
             var world = PlacedReferenceTransform.ComposeWorldMatrix(
-                obj.X, obj.Y, obj.Z, obj.RotX, obj.RotY, obj.RotZ, obj.Scale);
+                obj.X, obj.Y, obj.Z, obj.RotX, obj.RotY, obj.RotZ, obj.DrawnScale);
             center = Vector3.Transform((min + max) * 0.5f, world);
             radius = (max - min).Length() * 0.5f * scale;
         }

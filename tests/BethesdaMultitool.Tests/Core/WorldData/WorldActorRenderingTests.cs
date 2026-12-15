@@ -10,6 +10,7 @@ using BethesdaMultitool.Core.Formats.Nif.Rendering.D3D12;
 using BethesdaMultitool.Core.Formats.Nif.Rendering.NpcAssembly;
 using BethesdaMultitool.Core.Formats.Nif.Rendering.Scene;
 using BethesdaMultitool.Core.Formats.Nif.Rendering.Viewer;
+using BethesdaMultitool.Core.Games;
 using BethesdaMultitool.Core.Semantic.LoadOrder;
 using BethesdaMultitool.Core.WorldData;
 using BethesdaMultitool.Tests.Helpers;
@@ -45,6 +46,10 @@ public sealed class WorldActorRenderingTests
         var cache = WorldMapOverlayBuilder.BuildCaptureCache(records, world, catalog);
         var rendered = Assert.Single(cache.GetPlacementList(cell));
         Assert.Equal(actor.CacheKey, rendered.ModelPath);
+        // A catalog entry also wins over the model a Morrowind creature draws without one.
+        var morrowind = WorldMapOverlayBuilder.BuildCaptureCache(records with { Game = BethesdaGame.Morrowind }, world,
+            catalog);
+        Assert.Equal(actor.CacheKey, Assert.Single(morrowind.GetPlacementList(cell)).ModelPath);
         Assert.Equal(placement.FormId, rendered.FormId);
         Assert.Equal(placement.BaseFormId, rendered.BaseFormId);
         AssertClose(new Vector3(100, 198, 300), Vector3.Transform(Vector3.UnitX, rendered.WorldMatrix));

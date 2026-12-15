@@ -851,10 +851,16 @@ internal sealed class WorldRenderCache : ITrackableResource
 
             if (p.RecordType is "ACHR" or "ACRE")
             {
-                if (ActorCatalog?.Resolve(p) is { } actor &&
-                    RenderableReference.TryBuildActor(p, actor, category, xespDisabled, Game) is { } actorReference)
-                    built.Add(actorReference);
-                continue;
+                if (ActorCatalog?.Resolve(p) is { } actor)
+                {
+                    if (RenderableReference.TryBuildActor(p, actor, category, xespDisabled, Game) is
+                        { } actorReference)
+                        built.Add(actorReference);
+                    continue;
+                }
+
+                // A Morrowind creature is its one model and takes the ordinary path below.
+                if (!RenderableReference.DrawsOwnModel(p, Game)) continue;
             }
 
             // A reference the engine draws through its cell's precombined art (R6), whether or not its art exists

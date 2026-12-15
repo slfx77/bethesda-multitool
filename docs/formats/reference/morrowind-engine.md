@@ -155,6 +155,16 @@ another reference file (the table in CLAUDE.md lists them).
   cell's object list (at its old and its new place, or not deleted), where the 3D view, one cell a grid, drew one
   file's copy before (the 2D overview drew every copy before too). The three masters hold none of them. The
   follow-up: keep FRMR on each reference and key references by (content file, index).
+  What a reference places is found by id among the 19 record types a cell can hold, and no other (2026-12-15,
+  TES3-PLACED-BASES; TestOutput/matrix-plan-20261116/TES3-PLACED-BASES/oracle): ids are unique only within a type, and
+  229 ids that Morrowind.esm places are dialogue topics too. Until then the topic, the later record, was the base of
+  428 placed creatures, 245 people and 20 weapons there (794 objects on the GOTY Xbox master), and those actors
+  counted as plain objects. A placed creature draws its one model in the 3D view (863 of Morrowind.esm, where 435 were
+  missing; RenderableReference.DrawsOwnModel) at the product of the record's XSCL and the reference's, as the game
+  places it (Morrowind.exe 0x4c6915, 0x4dc920, 0x4f0f88); its loader also rounds a stored scale to two decimals and
+  keeps it within 0.5 to 2.0 (0x4f0ea0), which no scale of the masters needs. A placed person is not drawn. Open: an
+  expansion's reference to an actor of Morrowind.esm keeps the plain type after the load-order merge (60 creatures and
+  4 people of Tribunal, 4 people of Bloodmoon).
 - **Morrowind land texture blending** (2026-12-01; Morrowind.exe Steam, SHA-256
   `eac72e1b3524ee0012d080d3c2e2e00e401464e41ee54f9afd6aaaadf2c221f5`, read with REA and Ghidra 12.1.4 by an investigator,
   reconciled by a second reading, and the C# checked against the assembly instruction by instruction by a third,

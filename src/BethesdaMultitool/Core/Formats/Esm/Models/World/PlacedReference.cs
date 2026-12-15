@@ -102,6 +102,22 @@ public record PlacedReference : IReflectedEsmModel
         }
     }
 
+    /// <summary>
+    ///     The base record's own scale: the XSCL of a Morrowind creature. The game multiplies it with
+    ///     <see cref="Scale" /> wherever it places the model (Morrowind.exe 0x4c6915, 0x4dc920, 0x4f0f88).
+    /// </summary>
+    public float? BaseScale
+    {
+        get => _extras?.BaseScale;
+        init
+        {
+            if (value is not null || _extras is not null) _extras = Seed with { BaseScale = value };
+        }
+    }
+
+    /// <summary>The scale the model is drawn at: <see cref="Scale" /> times <see cref="BaseScale" />.</summary>
+    public float DrawnScale => Scale * (BaseScale ?? 1f);
+
     /// <summary>Item stack count from XCNT subrecord / ExtraCount.</summary>
     public short? Count
     {

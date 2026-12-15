@@ -405,7 +405,7 @@ public sealed partial class WorldView3DControl
                     if (_references is not null
                         && _references.TryGetMeshLocalRadius(r.MeshId, out var meshRadius) && meshRadius > 0f)
                     {
-                        var s = placement.Scale > 0f ? placement.Scale : 1f;
+                        var s = placement.DrawnScale > 0f ? placement.DrawnScale : 1f;
                         sphereRadius = meshRadius * s;
                     }
                     else
