@@ -25,18 +25,20 @@ public sealed class BosClumpBackendRetailTests
     public void EveryPs2ClumpOpensThroughTheProbeChainWithKnownNamesAndRepeatedTags()
     {
         var data = BosMeshRetailCorpus.RequirePs2Data();
-        var (clumps, sections, known, repeated) = Census(data);
+        var (clumps, sections, known, repeated, lines) = Census(data);
 
         Assert.Equal((227, 21092, 913, 18), (clumps, sections, known, repeated));
+        Assert.Equal((26, 1118, 268, 19), lines);
     }
 
     [Fact]
     public void EveryXboxClumpButTheEmptyMoviesClpOpensThroughTheProbeChain()
     {
         var resx = BosMeshRetailCorpus.RequireXboxResx();
-        var (clumps, sections, known, repeated) = Census(resx);
+        var (clumps, sections, known, repeated, lines) = Census(resx);
 
         Assert.Equal((230, 21905, 802, 17), (clumps, sections, known, repeated));
+        Assert.Equal((26, 1106, 256, 25), lines);
 
         // ⛔ The one refusal: movies.clp is an empty file, so it is not an archive and the probe chain does not claim it.
         var movies = Path.Combine(resx, "movies.clp");
@@ -67,9 +69,14 @@ public sealed class BosClumpBackendRetailTests
         }
     }
 
-    /// <summary>Opens every clump under a root through <see cref="ArchiveReader" /> and counts what it lists.</summary>
-    private static (int Clumps, int Sections, int Known, int Repeated) Census(string root)
+    /// <summary>
+    ///     Opens every clump under a root through <see cref="ArchiveReader" /> and counts what it lists: its sections,
+    ///     and, for a level's streamed clump, the entries of its voice bank.
+    /// </summary>
+    private static (int Clumps, int Sections, int Known, int Repeated,
+        (int Banks, int Entries, int Repeated, int Empty) Lines) Census(string root)
     {
+        var (banks, entries, again, empty) = (0, 0, 0, 0);
         var clumps = 0;
         var sections = 0;
         var known = 0;
@@ -79,14 +86,25 @@ public sealed class BosClumpBackendRetailTests
             using var reader = ArchiveReader.Open(path);
             Assert.Equal("CLP (Brotherhood of Steel clump)", reader.FormatName);
             clumps++;
+            var before = entries;
             foreach (var entry in reader.ListFiles())
             {
+                if (entry.FolderPath == BosClumpBackend.VoiceFolder)
+                {
+                    entries++;
+                    again += entry.Name.Contains(BosClumpBackend.DuplicateSeparator, StringComparison.Ordinal) ? 1 : 0;
+                    empty += entry.Size == 0 ? 1 : 0;
+                    continue;
+                }
+
                 sections++;
                 repeated += entry.Name.Contains(BosClumpBackend.DuplicateSeparator, StringComparison.Ordinal) ? 1 : 0;
                 known += entry.FullPath.StartsWith(BosClumpBackend.TagPrefix, StringComparison.Ordinal) ? 0 : 1;
             }
+
+            banks += entries > before ? 1 : 0;
         }
 
-        return (clumps, sections, known, repeated);
+        return (clumps, sections, known, repeated, (banks, entries, again, empty));
     }
 }

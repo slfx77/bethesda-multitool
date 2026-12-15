@@ -5,8 +5,9 @@ namespace BethesdaMultitool.Core.Formats.BrotherhoodOfSteel;
 
 /// <summary>
 ///     One sound of a Fallout: Brotherhood of Steel clump that is no RIFF WAVE: a Sony ADPCM sound of the PS2 disc
-///     (<see cref="BosPs2Sound" />) or an ADPCM stream of the Xbox disc (<see cref="BosXboxStream" />). Neither form
-///     names itself, and a clump lists most sections by a hash, so the section's first bytes decide.
+///     (<see cref="BosPs2Sound" />), an ADPCM stream of the Xbox disc (<see cref="BosXboxStream" />), or a spoken line
+///     of either disc's voice banks (<see cref="BosVoiceLineSound" />). None of them names itself, and a clump lists
+///     most sections by a hash, so the section's first bytes decide.
 /// </summary>
 internal abstract class BosClumpSound
 {
@@ -63,7 +64,8 @@ internal abstract class BosClumpSound
     /// <param name="name">The section's listed name.</param>
     public static bool IsHead(ReadOnlySpan<byte> head, long sectionLength, string name)
     {
-        return BosPs2Sound.IsHead(head, sectionLength, name) || BosXboxStream.IsHead(head, sectionLength, name);
+        return BosVoiceLineSound.IsHead(head, sectionLength, name) || BosPs2Sound.IsHead(head, sectionLength, name) ||
+               BosXboxStream.IsHead(head, sectionLength, name);
     }
 
     /// <summary>Reads a whole section as one sound, or returns null when it is none.</summary>
@@ -71,6 +73,11 @@ internal abstract class BosClumpSound
     /// <param name="name">The section's listed name.</param>
     public static BosClumpSound? TryRead(byte[] section, string name)
     {
+        if (BosVoiceLineSound.TryRead(section, name, out var line, out _))
+        {
+            return line;
+        }
+
         if (BosPs2Sound.TryRead(section, name, out var ps2, out _))
         {
             return ps2;

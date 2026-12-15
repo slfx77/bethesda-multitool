@@ -92,7 +92,8 @@ public sealed class ContentNamedRiffAudioRetailTests
     ///     global_s.clp; the three Pro Tools sections (a <c>bext</c> chunk first) are listed and not offered. Ten play at
     ///     their stored rate above 30,000 Hz, which the loader halves: the stated difference this pins. Near misses: the
     ///     extension table (all 3,521 Raw), and the generic PCM rule, which would offer the three Pro Tools sections.
-    ///     The disc's streams without a RIFF header are left out here; <c>BosClumpSoundRetailTests</c> counts them.
+    ///     The disc's streams without a RIFF header and the 1,106 entries of its voice banks are left out here;
+    ///     <c>BosClumpSoundRetailTests</c> and <c>BosVoiceLineRetailTests</c> count them.
     /// </summary>
     [Fact]
     public void BosXboxClumps_PlayEverySoundWithTheLoadersHeader()
@@ -156,7 +157,7 @@ public sealed class ContentNamedRiffAudioRetailTests
         }
 
         Assert.Equal((231, 230), (all.Count, clumps.Count));
-        Assert.Equal(21_905, leaves);
+        Assert.Equal(21_905 + 1_106, leaves);
         Assert.Equal((3521, 3518, 3518), (audio, playable, identical));
         Assert.Equal(58_791_424, frames);
         Assert.Equal(10, aboveThirtyKilohertz);
@@ -168,7 +169,7 @@ public sealed class ContentNamedRiffAudioRetailTests
     }
 
     /// <summary>
-    ///     The control: the PS2 disc's 227 clumps (21,092 sections) are asked the same question about every section and
+    ///     The control: the PS2 disc's 227 clumps (21,092 sections, 1,118 voice bank entries) are asked the same and
     ///     hold no RIFF WAVE, so none is marked as one; what they list as audio is the console's own ADPCM sounds
     ///     (<c>BosClumpSoundRetailTests</c>).
     /// </summary>
@@ -191,7 +192,7 @@ public sealed class ContentNamedRiffAudioRetailTests
             }
         }
 
-        Assert.Equal((227, 21_092), (clumps.Count, leaves));
+        Assert.Equal((227, 21_092 + 1_118), (clumps.Count, leaves));
         Assert.Equal((0, 0), (otherAudio, marked));
     }
 

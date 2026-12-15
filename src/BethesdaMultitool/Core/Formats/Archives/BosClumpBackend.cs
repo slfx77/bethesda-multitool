@@ -28,6 +28,13 @@ namespace BethesdaMultitool.Core.Formats.Archives;
 ///         <c>#</c>.
 ///     </para>
 ///     <para>
+///         <b>Voice lines:</b> a level's <c>&lt;level&gt;_T.CLP</c> holds its spoken lines in one <c>.vat</c> section
+///         whose directory lies in the <c>&lt;level&gt;.CLP</c> beside it (<see cref="BosVoiceBank" />). With that file
+///         there, every line is listed too, after the sections: <c>voices/Ruby_02.vag</c>, and the <c>.anm</c> that
+///         moves the speaker's face. A name the directory repeats takes the ordinal before its extension
+///         (<c>voices/ruby_24a~1.vag</c>). 19 PS2 and 25 Xbox entries are empty, as their directories say.
+///     </para>
+///     <para>
 ///         Nothing is compressed. Immutable after open; every extraction is a positioned
 ///         <see cref="RandomAccess" /> read on one shared handle, so members are safe for unsynchronised concurrent
 ///         use. A head is the same read cut short (<see cref="ReadPrefix" />): the asset tree's content sniff tests the
@@ -42,14 +49,17 @@ internal sealed class BosClumpBackend : IPrefixArchiveBackend
     /// <summary>The separator between a repeated name and its occurrence ordinal: <c>#E9075A76~1</c>.</summary>
     public const char DuplicateSeparator = '~';
 
+    /// <summary>The folder a level's voice lines are listed in.</summary>
+    public const string VoiceFolder = "voices";
+
     private readonly SafeFileHandle _handle;
     private readonly List<ArchiveEntry> _entries;
 
-    private BosClumpBackend(SafeFileHandle handle, BosClumpFile clump)
+    private BosClumpBackend(SafeFileHandle handle, BosClumpFile clump, List<ArchiveEntry> entries)
     {
         _handle = handle;
         Clump = clump;
-        _entries = BuildEntries(clump);
+        _entries = entries;
     }
 
     /// <summary>The parsed container.</summary>
@@ -126,10 +136,16 @@ internal sealed class BosClumpBackend : IPrefixArchiveBackend
             clump = BosClumpFile.Open(stream, Path.GetFileName(path));
         }
 
+        var entries = BuildEntries(clump);
+        if (BosVoiceBank.TryReadLinesBeside(path, clump, out var bank, out var lines))
+        {
+            AddVoiceLines(entries, bank, lines);
+        }
+
         var handle = File.OpenHandle(path);
         try
         {
-            return new BosClumpBackend(handle, clump);
+            return new BosClumpBackend(handle, clump, entries);
         }
         catch
         {
@@ -147,16 +163,16 @@ internal sealed class BosClumpBackend : IPrefixArchiveBackend
     /// <inheritdoc />
     public byte[] Extract(ArchiveEntry entry)
     {
-        var section = SectionOf(entry);
-        return ReadSection(section, section.Size);
+        var range = RangeOf(entry);
+        return ReadRange(range, range.Length);
     }
 
     /// <inheritdoc />
     public byte[] ReadPrefix(ArchiveEntry entry, int count)
     {
         ArgumentOutOfRangeException.ThrowIfNegative(count);
-        var section = SectionOf(entry);
-        return ReadSection(section, Math.Min(count, section.Size));
+        var range = RangeOf(entry);
+        return ReadRange(range, Math.Min(count, range.Length));
     }
 
     /// <inheritdoc />
@@ -165,29 +181,30 @@ internal sealed class BosClumpBackend : IPrefixArchiveBackend
         _handle.Dispose();
     }
 
-    private static BosClumpSection SectionOf(ArchiveEntry entry)
+    /// <summary>Where an entry's bytes lie in the file: a section's payload, or a voice line's part of one.</summary>
+    private static EntryRange RangeOf(ArchiveEntry entry)
     {
         ArgumentNullException.ThrowIfNull(entry);
-        if (entry.Record is not BosClumpSection section)
+        return entry.Record switch
         {
-            throw new InvalidOperationException("ArchiveReader entry has an unrecognized record type.");
-        }
-
-        return section;
+            BosClumpSection section => new EntryRange($"section {TagName(section.Tag)}", section.Offset, section.Size),
+            EntryRange line => line,
+            _ => throw new InvalidOperationException("ArchiveReader entry has an unrecognized record type.")
+        };
     }
 
-    /// <summary>The first <paramref name="length" /> bytes of <paramref name="section" />, by positioned reads.</summary>
-    private byte[] ReadSection(BosClumpSection section, int length)
+    /// <summary>The first <paramref name="length" /> bytes of <paramref name="range" />, by positioned reads.</summary>
+    private byte[] ReadRange(EntryRange range, int length)
     {
         var payload = new byte[length];
         var done = 0;
         while (done < payload.Length)
         {
-            var read = RandomAccess.Read(_handle, payload.AsSpan(done), section.Offset + (long)done);
+            var read = RandomAccess.Read(_handle, payload.AsSpan(done), range.Offset + done);
             if (read <= 0)
             {
                 throw new InvalidDataException(string.Create(CultureInfo.InvariantCulture,
-                    $"The clump ended {payload.Length - done} bytes into section {TagName(section.Tag)} ({section.Size} bytes at {section.Offset})."));
+                    $"The clump ended {payload.Length - done} bytes into {range.What} ({range.Length} bytes at {range.Offset})."));
             }
 
             done += read;
@@ -225,4 +242,37 @@ internal sealed class BosClumpBackend : IPrefixArchiveBackend
 
         return entries;
     }
+
+    /// <summary>One entry per voice line, in directory order, under <see cref="VoiceFolder" />.</summary>
+    private static void AddVoiceLines(List<ArchiveEntry> entries, BosClumpSection bank,
+        IReadOnlyList<BosVoiceLine> lines)
+    {
+        var seen = new Dictionary<string, int>(StringComparer.OrdinalIgnoreCase);
+        foreach (var line in lines)
+        {
+            // The directory allows any printable name; one that would leave the folder is not one the discs hold.
+            var file = line.Name.Replace('/', '_').Replace('\\', '_').Replace(':', '_');
+            var extension = Path.GetExtension(file);
+            if (seen.TryGetValue(file, out var occurrences))
+            {
+                seen[file] = occurrences + 1;
+                file = string.Create(CultureInfo.InvariantCulture,
+                    $"{Path.GetFileNameWithoutExtension(file)}{DuplicateSeparator}{occurrences}{extension}");
+            }
+            else
+            {
+                seen.Add(file, 1);
+            }
+
+            var range = new EntryRange($"voice line {line.Name}", bank.Offset + (long)line.Offset, line.Length);
+            entries.Add(new ArchiveEntry($"{VoiceFolder}/{file}", VoiceFolder, file, extension.ToLowerInvariant(),
+                range.Length, range.Offset, false, range));
+        }
+    }
+
+    /// <summary>An entry's bytes in the clump's file.</summary>
+    /// <param name="What">What they are, for a message.</param>
+    /// <param name="Offset">Where they start.</param>
+    /// <param name="Length">How many there are.</param>
+    private sealed record EntryRange(string What, long Offset, int Length);
 }

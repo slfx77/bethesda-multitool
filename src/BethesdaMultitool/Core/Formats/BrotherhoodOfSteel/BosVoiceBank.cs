@@ -1,5 +1,6 @@
 using System.Buffers.Binary;
 using System.Text;
+using BethesdaMultitool.Core.Utils;
 
 namespace BethesdaMultitool.Core.Formats.BrotherhoodOfSteel;
 
@@ -99,6 +100,9 @@ internal sealed class BosVoiceBank
     /// <summary>The playback rate that pitch means: <c>2046 × 48000 / 4096</c>.</summary>
     public const double SampleRate = StreamPitch * (double)BosSoundBank.SpuClockHz / BosSoundBank.PitchUnit;
 
+    /// <summary>What a level's streamed clump adds to the level's file name.</summary>
+    private const string StreamedSuffix = "_T";
+
     private BosVoiceBank(string name, BosClumpSection section, BosClumpSection directory,
         IReadOnlyList<BosVoiceLine> lines)
     {
@@ -194,6 +198,64 @@ internal sealed class BosVoiceBank
         }
 
         error = $"{name}: no resident entry is a line directory ending exactly at the {section.Size}-byte .vat.";
+        return false;
+    }
+
+    /// <summary>
+    ///     The voice lines of a streamed clump that stands on disk as <c>&lt;level&gt;_T.CLP</c>, read from the directory
+    ///     in the <c>&lt;level&gt;.CLP</c> beside it. Only that clump's table and the sections whose length a directory
+    ///     can have are read. Both discs lay it out alike: 26 banks each, 1,118 entries on the PS2 one and 1,106 on the
+    ///     Xbox one (measured December 15, 2026).
+    /// </summary>
+    /// <param name="streamedPath">The streamed clump's file.</param>
+    /// <param name="streamed">That clump, opened.</param>
+    /// <param name="section">The <c>.vat</c> section the lines lie in.</param>
+    /// <param name="lines">The directory's entries, in its order.</param>
+    /// <returns>False when the clump has no voice bank, or no directory beside it ends exactly at its length.</returns>
+    public static bool TryReadLinesBeside(string streamedPath, BosClumpFile streamed, out BosClumpSection section,
+        out IReadOnlyList<BosVoiceLine> lines)
+    {
+        ArgumentNullException.ThrowIfNull(streamedPath);
+        lines = [];
+        section = default;
+        var name = Path.GetFileNameWithoutExtension(streamedPath);
+        if (!name.EndsWith(StreamedSuffix, StringComparison.OrdinalIgnoreCase) ||
+            !TryFindSection(streamed, out section) ||
+            Path.GetDirectoryName(Path.GetFullPath(streamedPath)) is not { } folder ||
+            HostPath.TryResolveExisting(folder,
+                name[..^StreamedSuffix.Length] + Path.GetExtension(streamedPath)) is not { } residentPath ||
+            !File.Exists(residentPath))
+        {
+            return false;
+        }
+
+        try
+        {
+            using var stream = new FileStream(residentPath, FileMode.Open, FileAccess.Read, FileShare.Read);
+            if (!BosClumpFile.TryOpen(stream, Path.GetFileName(residentPath), out var resident, out _))
+            {
+                return false;
+            }
+
+            foreach (var candidate in resident.Sections)
+            {
+                if (candidate.Size >= 2 * RecordLength && candidate.Size % RecordLength == 0 &&
+                    TryReadDirectory(BosClumpFile.ReadSection(stream, candidate), section.Size, out lines))
+                {
+                    return true;
+                }
+            }
+        }
+        catch (IOException)
+        {
+            // The streamed clump still lists without its lines.
+        }
+        catch (UnauthorizedAccessException)
+        {
+            // As above.
+        }
+
+        lines = [];
         return false;
     }
 

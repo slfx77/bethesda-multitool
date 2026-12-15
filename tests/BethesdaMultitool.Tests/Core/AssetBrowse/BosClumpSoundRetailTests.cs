@@ -73,6 +73,12 @@ public sealed class BosClumpSoundRetailTests
             using var session = AssetBrowseSession.OpenArchive(path, sniffContent: true, cancellationToken: token);
             foreach (var node in Leaves(session.Root))
             {
+                if (node.VirtualPath.StartsWith(BosClumpBackend.VoiceFolder, StringComparison.OrdinalIgnoreCase))
+                {
+                    // The voice banks' lines, which BosVoiceLineRetailTests counts.
+                    continue;
+                }
+
                 sections++;
                 Assert.False(node.IsPlayableRiffWave);
                 Assert.Equal(node.IsClumpSound, node.Kind == AssetNodeKind.Audio);
@@ -183,6 +189,12 @@ public sealed class BosClumpSoundRetailTests
             using var session = AssetBrowseSession.OpenArchive(path, sniffContent: true, cancellationToken: token);
             foreach (var node in Leaves(session.Root))
             {
+                if (node.VirtualPath.StartsWith(BosClumpBackend.VoiceFolder, StringComparison.OrdinalIgnoreCase))
+                {
+                    // The voice banks' lines, which BosVoiceLineRetailTests counts.
+                    continue;
+                }
+
                 sections++;
                 var named = node.Name.Contains(".va1", StringComparison.Ordinal);
                 streamNames += named ? 1 : 0;

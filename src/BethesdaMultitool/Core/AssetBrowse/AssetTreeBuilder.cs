@@ -191,7 +191,8 @@ public static class AssetTreeBuilder
     ///     with no RIFF header in a clump is audio (<see cref="AssetNode.IsClumpSound" />), anything else stays Raw. A
     ///     RIFF WAVE the player reads is marked playable (<see cref="AssetNode.IsPlayableRiffWave" />): in a clump, the
     ///     canonical header the Xbox loader reads at fixed offsets (<see cref="BosXboxSound.IsCanonicalHead" />), so
-    ///     the three Pro Tools sections the game plays as silence are listed as audio and not offered; anywhere else, a
+    ///     the three Pro Tools sections the game plays as silence are listed as audio and not offered, and 19 of the
+    ///     Xbox disc's voice lines, RIFF WAVE in Xbox ADPCM, go with the other lines as clump sounds; anywhere else, a
     ///     first <c>fmt </c> chunk that declares PCM (<see cref="RiffWaveFile.IsPcm" />). A RIFF WAVE in another format
     ///     is listed as audio and not offered either.
     /// </summary>
@@ -201,7 +202,8 @@ public static class AssetTreeBuilder
         var clump = IsClumpSource(entry.Source);
         if (RiffWaveFile.IsRiffWave(head))
         {
-            return (AssetNodeKind.Audio, clump ? BosXboxSound.IsCanonicalHead(head) : RiffWaveFile.IsPcm(head), false);
+            return (AssetNodeKind.Audio, clump ? BosXboxSound.IsCanonicalHead(head) : RiffWaveFile.IsPcm(head),
+                clump && BosClumpSound.IsHead(head, entry.Size, entry.Path));
         }
 
         if (clump && Mpeg2VideoFile.IsMpeg2Video(head))

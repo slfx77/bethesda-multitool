@@ -85,8 +85,7 @@ one, and Explore > Assets plays them. 6,859 sections are sounds:
   the flag bytes as it streams, so on the console a mark stops nothing: the script's loop argument does.
 - ⚠ Telling a nameless stream from other data needs its first 16,384 bytes (every block a valid filter, shift and flag,
   after a zero block): no section of the Xbox disc passes, and shorter heads take up to 2,239. One PS2 voice bank
-  passes (`lab_bossa.vat`), so a `.vat` name is refused. Voice banks need their directory (`BosVoiceBank`) and are not
-  played.
+  passes (`lab_bossa.vat`), so a `.vat` name is refused. A voice bank's lines are listed one by one: see Voice lines.
 - FFmpeg's `adpcm_psx` gives the same samples within 63 of 32,768. ⚠ Hand it a `VAGp` header of version 0x20: with
   version 4 and an empty header it reads two channels.
 - 462 of the names come from the level scripts' `startStream(name, slot, loop)`. The Xbox disc uses the same names.
@@ -113,6 +112,26 @@ read with capstone). Assets and `audio` read them as they do the PS2 ones.
 - The game plays the whole section, rounded down to 72 bytes (`0x812F0`), trailing silence included. Nothing in the
   stream says whether it loops: the level script does, so `audio info` reports "not stated in the stream".
 - FFmpeg's `adpcm_ima_xbox` and Shared's `XboxImaAdpcm` give the same samples.
+
+## Voice lines, both discs (`BosVoiceBank`, `BosVoiceLineSound`)
+
+Measured 2026-12-15 over both discs; scripts and outputs in `TestOutput/matrix-plan-20261116/BOS-VOICE-LINES/oracle`.
+
+- A level's spoken lines are one `.vat` section of `<level>_T.CLP`. ⚠ Its directory is NOT in that file: it is a section
+  of `<level>.CLP` beside it, 68-byte records (a 64-byte name, a u32 offset) whose last, nameless record holds the
+  `.vat` section's exact length. A line ends where the next one starts. 26 levels of each disc have a bank.
+- The clump lists them as `voices/<name>` when the file beside it is there (`BosClumpBackend`); a clump opened alone,
+  or inside a disc image, lists the `.vat` section only. A repeated name (268 on the PS2 disc, 256 on the Xbox one)
+  becomes `name~1.vag`; its bytes are always the same as the first's.
+- PS2: 1,118 entries, 633 `.vag` and 485 `.anm` (the speaker's face). 19 `.vag` are empty. 611 are bare SPU2 ADPCM up to
+  one flag 7 block, mono at 23,976.5625 Hz. `Ruby_24a.vag` (three copies) is not: its first block's flag byte is
+  0x90, which the format lacks, and no Xbox reading fits. It is refused.
+- Xbox: 1,106 entries, 627 `.vag` and 479 `.anm`. 25 `.vag` are empty. 583 are bare mono Xbox ADPCM at 24,000 Hz; 19
+  (`gpsycho_idle_04b.vag`, `gpsycho_death_05xd.vag`) are RIFF WAVE in that codec at 22,050 Hz and are read by their
+  header. How the game plays those two was not read.
+- ⚠ Test the PS2 form first (valid blocks up to a flag 7). No Xbox line passes it, but 14 PS2 lines pass as Xbox blocks.
+- The two discs confirm the rates: 311 lines they share end within 9 ms of each other (median) at 23,976.5625 and 24,000
+  Hz, and 905 ms apart at 22,050.
 
 ## Notes that followed `classic map` in the command list
 
