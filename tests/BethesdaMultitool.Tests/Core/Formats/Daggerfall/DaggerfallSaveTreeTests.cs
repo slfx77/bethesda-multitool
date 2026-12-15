@@ -238,14 +238,34 @@ public class DaggerfallSaveTreeTests
         Assert.False(DaggerfallSaveTree.IsSaveTree(new byte[8]));
     }
 
-    [Fact]
-    public void Parse_RejectsAVersionThatIsNotRetail()
+    [Theory]
+    [InlineData(0x125)]
+    [InlineData(0x126)]
+    [InlineData(0x300)]
+    public void Parse_ReadsTheVersionOfEveryRelease(int version)
     {
         var bytes = TwoRecordFile();
-        BinaryPrimitives.WriteInt32LittleEndian(bytes, 0x125);
+        BinaryPrimitives.WriteInt32LittleEndian(bytes, version);
 
+        Assert.True(DaggerfallSaveTree.IsSaveTree(bytes));
+        var tree = DaggerfallSaveTree.Parse(bytes, "SAVETREE.DAT");
+        Assert.Equal(version, tree.Header.Version);
+        Assert.Equal(2, tree.Records.Count);
+    }
+
+    [Theory]
+    [InlineData(0x100)]
+    [InlineData(0x124)]
+    [InlineData(0x127)]
+    [InlineData(0x301)]
+    public void Parse_RejectsAVersionNoReleaseWrites(int version)
+    {
+        var bytes = TwoRecordFile();
+        BinaryPrimitives.WriteInt32LittleEndian(bytes, version);
+
+        Assert.False(DaggerfallSaveTree.IsSaveTree(bytes));
         var error = Assert.Throws<InvalidDataException>(() => DaggerfallSaveTree.Parse(bytes, "SAVETREE.DAT"));
-        Assert.Contains("0x125", error.Message, StringComparison.Ordinal);
+        Assert.Contains($"0x{version:X} is none", error.Message, StringComparison.Ordinal);
     }
 
     [Fact]

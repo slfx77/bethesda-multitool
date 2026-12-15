@@ -706,7 +706,7 @@ classic dungeon export <ARENA2|dir> -e NAME -o <dir>  # Assemble a WHOLE dungeon
 #   of 3 passed when `574b5fb8f` was built). Not yet looked at in the app window.
 #   Daggerfall SAVEn slots (`Core/Formats/Daggerfall/DaggerfallSaveSlot`, Bucket-B only — Steam ships
 #     SAVE0..SAVE5 as autocloud stubs, so a slot is recognised by SAVETREE.DAT, never by the directory).
-#     `SAVETREE.DAT` tiles EXACTLY: 19-B header (i32 version 0x126, i32 X/Y/Z, u16 index of the current
+#     `SAVETREE.DAT` tiles EXACTLY: 19-B header (i32 version, i32 X/Y/Z, u16 index of the current
 #     dungeon in its region's MAPDITEM table, u8 environment 1 outside / 2 building / 3 dungeon), an
 #     i32-prefixed building block of 26-B records, then {i32 len; len bytes} records (len 0 = separator)
 #     of a 71-B root + data, and a TRAILER the DFU reference never sees: u32 count, count x 39-B entries
@@ -756,6 +756,21 @@ classic dungeon export <ARENA2|dir> -e NAME -o <dir>  # Assemble a WHOLE dungeon
 #     and PREFERS THE WRONG ANSWER (79 -> 12.62 vs 80 -> 13.98) — do not re-try it.
 #     `AT<LocationId>.AMF` = u32 game-time + 10,240 B, equal to the type-0x33 DungeonAutomap record's
 #     first 10,240 bytes except root bytes 39-41 and 67-69, which it zeroes.
+#   THREE SAVE VERSIONS (2026-12-15, DF-DEMO-SAVES; read in four FALL.EXE with our own LE loader and capstone): the
+#     tree's version word is 0x125 for the 1.0 CD (it refuses any other), 0x126 for the patched release and Steam
+#     (accepts 0x125 and 0x126), and 0x300 in the October 1996 demo's six prepared saves (both 1996 demos accept 0x125
+#     to 0x300). SAVETREE.DAT has one layout in all three.
+#     ⚠ SAVEVARS.DAT has no version word and moves its faction table: every release reads the same 57 fields up to
+#     0x17C0, then the 1.0 CD the count (table at 0x17C4), the patched release three more u32 (skipped for a 0x125
+#     save; table at 0x17D0) and the demos those three and 36 bytes (table at 0x17F4). The reader takes the one place
+#     whose count reaches EOF.
+#     The demo's SAVE3 holds a nested SAVE3\SAVE1, outside the six slots: a played save of the full game (0x125, region
+#     Daggerfall, quest _BRISIEN), the corpus's only save of that version. The 1.0 CD itself ships no save.
+#     ⚑ The 26-byte building block is MAPS.BSA's building table of the place the player is in: the demo's 166 records
+#     equal location 50002's in order and in every field but the faction: the 138 the map leaves at 0 hold 520.
+#     ⚑ Six of the seven characters' career blocks equal a CLASS??.CFG of the demo's own ARENA2 byte for byte; SAVE2's
+#     Protector is a custom class. Tests: DaggerfallSaveTreeTests and DaggerfallSaveVarsTests (default suite),
+#     DaggerfallSaveVersionsRetailTests (opt-in: the seven demo saves against a Python reader's values).
 #   THE PLAYER'S SIDE OF A SAVE (2026-12-15, DF-SAVE-DETAILS; `Core/Formats/SaveGame/DaggerfallSaveCharacterFields`,
 #     shown by Explore's Saved games, `save decode` and `save report`): statistics, skills, reputations, status
 #     effects, guilds, equipment, spells, belongings by container and quests. Rules read in the Steam FALL.EXE (sha256

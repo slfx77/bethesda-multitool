@@ -185,6 +185,7 @@ internal sealed class DaggerfallSaveFaction
 ///         0x3DA + 62 x 80 and end at 0x173A; the u32 at 0x17CC STATES 366 factions and
 ///         (39,768 - 0x17D0) / 92 is 366 exactly, so the table ends on EOF. Both readings are
 ///         required to agree — a file whose stated count does not reach EOF is refused.
+///         The 1.0 CD's and the 1996 demos' files put the count elsewhere (<see cref="FactionCountOffsets" />).
 ///     </para>
 ///     <para>
 ///         ⚑ Oracles from OUTSIDE the file: 366 of the 366 factions match <c>FACTION.TXT</c>'s
@@ -253,11 +254,22 @@ internal sealed class DaggerfallSaveVars
     /// <summary>Regions in the game.</summary>
     public const int RegionCount = 62;
 
-    /// <summary>u32 stating how many faction records follow at <see cref="FactionTableOffset" />.</summary>
+    /// <summary>
+    ///     u32 stating how many faction records follow at <see cref="FactionTableOffset" />, in the patched release's
+    ///     file. <see cref="FactionCountOffsets" /> holds the other two versions' places.
+    /// </summary>
     public const int FactionCountOffset = 0x17CC;
 
-    /// <summary>First faction record; the table runs to EOF.</summary>
+    /// <summary>First faction record in the patched release's file; the table runs to EOF.</summary>
     public const int FactionTableOffset = 0x17D0;
+
+    /// <summary>
+    ///     Where the faction count stands: in the patched release (save version 0x126), the 1.0 CD (0x125) and the
+    ///     1996 demos (0x300). Each FALL.EXE reads the same fields of the same sizes up to 0x17C0. The 1.0 CD then
+    ///     reads the count, the patched release three more u32 first (which it skips for a 0x125 save), and the demos
+    ///     those three and 36 bytes.
+    /// </summary>
+    public static readonly IReadOnlyList<int> FactionCountOffsets = [FactionCountOffset, 0x17C0, 0x17F0];
 
     /// <summary>Six bytes of per-climate weather, duplicated at 0x17A2.</summary>
     public const int ClimateWeatherCount = 6;
@@ -364,7 +376,7 @@ internal sealed class DaggerfallSaveVars
     /// <summary>The exterior LocationId the current location is filed under (50,049 on SAVE0).</summary>
     public ushort CurrentLocationId => (ushort)(CurrentWorldRecordId >> 16);
 
-    /// <summary>The count the FILE states at 0x17CC.</summary>
+    /// <summary>The count the FILE states, at one of <see cref="FactionCountOffsets" />.</summary>
     public required int DeclaredFactionCount { get; init; }
 
     /// <summary>The faction table, <see cref="DeclaredFactionCount" /> records long.</summary>
@@ -379,14 +391,27 @@ internal sealed class DaggerfallSaveVars
     /// <summary>Content probe: long enough to hold a stated faction table that reaches EOF exactly.</summary>
     public static bool IsSaveVars(ReadOnlySpan<byte> bytes)
     {
-        if (bytes.Length < FactionTableOffset)
+        return FindFactionTable(bytes) >= 0;
+    }
+
+    /// <summary>
+    ///     The first faction record, or -1. The file holds no version, so the stated count decides: it must reach EOF
+    ///     exactly, and two versions' places never both do, since they lie 12, 36 or 48 bytes apart and a record is 92.
+    /// </summary>
+    private static int FindFactionTable(ReadOnlySpan<byte> bytes)
+    {
+        foreach (var countOffset in FactionCountOffsets)
         {
-            return false;
+            var table = countOffset + sizeof(uint);
+            if (bytes.Length >= table &&
+                (long)BinaryPrimitives.ReadUInt32LittleEndian(bytes[countOffset..]) *
+                DaggerfallSaveFaction.RecordLength == bytes.Length - table)
+            {
+                return table;
+            }
         }
 
-        var declared = BinaryPrimitives.ReadUInt32LittleEndian(bytes[FactionCountOffset..]);
-        return declared <= int.MaxValue / DaggerfallSaveFaction.RecordLength
-               && (long)declared * DaggerfallSaveFaction.RecordLength == bytes.Length - FactionTableOffset;
+        return -1;
     }
 
     /// <summary>Loads and parses a file.</summary>
@@ -402,23 +427,25 @@ internal sealed class DaggerfallSaveVars
         ArgumentNullException.ThrowIfNull(bytes);
         ArgumentNullException.ThrowIfNull(name);
 
-        if (bytes.Length < FactionTableOffset)
+        var span = bytes.AsSpan();
+        var factionTable = FindFactionTable(span);
+        if (factionTable < 0)
         {
+            if (bytes.Length < FactionTableOffset)
+            {
+                throw new InvalidDataException(
+                    $"{name}: {bytes.Length} bytes stops short of the faction table at 0x{FactionTableOffset:X}.");
+            }
+
+            var stated = BinaryPrimitives.ReadUInt32LittleEndian(span[FactionCountOffset..]);
             throw new InvalidDataException(
-                $"{name}: {bytes.Length} bytes stops short of the faction table at 0x{FactionTableOffset:X}.");
+                $"{name}: the file states {stated} factions at 0x{FactionCountOffset:X}, which is "
+                + $"{(long)stated * DaggerfallSaveFaction.RecordLength} bytes, but "
+                + $"{bytes.Length - FactionTableOffset} follow 0x{FactionTableOffset:X}; nor does a count where "
+                + "the 1.0 CD or the 1996 demos keep it reach the end.");
         }
 
-        var span = bytes.AsSpan();
-        var declared = BinaryPrimitives.ReadUInt32LittleEndian(span[FactionCountOffset..]);
-        var tableBytes = bytes.Length - FactionTableOffset;
-        if (declared > int.MaxValue / DaggerfallSaveFaction.RecordLength
-            || (long)declared * DaggerfallSaveFaction.RecordLength != tableBytes)
-        {
-            throw new InvalidDataException(
-                $"{name}: the file states {declared} factions at 0x{FactionCountOffset:X}, which is "
-                + $"{(long)declared * DaggerfallSaveFaction.RecordLength} bytes, but {tableBytes} follow "
-                + $"0x{FactionTableOffset:X}.");
-        }
+        var declared = (bytes.Length - factionTable) / DaggerfallSaveFaction.RecordLength;
 
         var biography = new int[BiographyModifierCount];
         for (var i = 0; i < BiographyModifierCount; i++)
@@ -440,11 +467,11 @@ internal sealed class DaggerfallSaveVars
                 i);
         }
 
-        var factions = new DaggerfallSaveFaction[(int)declared];
+        var factions = new DaggerfallSaveFaction[declared];
         for (var i = 0; i < factions.Length; i++)
         {
             factions[i] = DaggerfallSaveFaction.Parse(
-                span.Slice(FactionTableOffset + i * DaggerfallSaveFaction.RecordLength,
+                span.Slice(factionTable + i * DaggerfallSaveFaction.RecordLength,
                     DaggerfallSaveFaction.RecordLength), i);
         }
 
@@ -483,7 +510,7 @@ internal sealed class DaggerfallSaveVars
             LastSkillCheckTime = BinaryPrimitives.ReadUInt32LittleEndian(span[0x179A..]),
             DungeonWaterLevel = BinaryPrimitives.ReadUInt32LittleEndian(span[0x17A8..]),
             CurrentWorldRecordId = BinaryPrimitives.ReadUInt32LittleEndian(span[0x17AC..]),
-            DeclaredFactionCount = (int)declared,
+            DeclaredFactionCount = declared,
             Factions = factions
         };
     }

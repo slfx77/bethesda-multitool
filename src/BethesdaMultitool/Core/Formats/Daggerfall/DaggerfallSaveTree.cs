@@ -22,10 +22,10 @@ namespace BethesdaMultitool.Core.Formats.Daggerfall;
 ///     A Daggerfall <c>SAVETREE.DAT</c>: the object tree of a saved game. ALL LITTLE-ENDIAN.
 ///     <para>
 ///         Layout, tiled exactly on the 64,836-byte retail SAVE0 (2026-09-07): a 19-byte header
-///         (i32 version 0x126, i32 X/Y/Z of the player in world units, u16 index of the current
+///         (i32 version, <see cref="Version" />, i32 X/Y/Z of the player in world units, u16 index of the current
 ///         dungeon in its region's MAPDITEM table — 30 = Privateer's Hold in MAPDITEM.017 — and a
 ///         u8 environment 1 outside / 2 building / 3 dungeon); an i32-prefixed BUILDING BLOCK of
-///         26-byte records (0 bytes in a dungeon save, so that block is UNTESTED on retail); then
+///         26-byte records (none in a dungeon save); then
 ///         a RECORD STREAM of <c>{i32 length; length bytes}</c> where a zero length is a
 ///         separator (two on SAVE0), ending in the TRAILER described in the file header. SAVE0:
 ///         19 + 4 + 158 records (63,900 bytes with their prefixes) + 2 x 4 separator bytes = 63,931,
@@ -62,7 +62,21 @@ internal sealed class DaggerfallSaveTree
     public const int HeaderLength = 19;
 
     /// <summary>The version every retail save declares.</summary>
+    /// <summary>The save version of the patched release, which the Steam build is.</summary>
     public const int Version = 0x126;
+
+    /// <summary>
+    ///     The save version of the 1.0 CD, whose FALL.EXE refuses any other; the patched release reads it too. The
+    ///     tree is the same, and SAVEVARS.DAT is 12 bytes shorter
+    ///     (<see cref="DaggerfallSaveVars.FactionCountOffsets" />).
+    /// </summary>
+    public const int FirstReleaseVersion = 0x125;
+
+    /// <summary>
+    ///     The save version of the six saves the October 1996 demo ships. Both 1996 demos' FALL.EXE accept 0x125 to
+    ///     0x300. The tree is the same, and SAVEVARS.DAT is 36 bytes longer than the patched release's.
+    /// </summary>
+    public const int DemoVersion = 0x300;
 
     /// <summary>Bytes in a building-block record.</summary>
     public const int BuildingRecordLength = 26;
@@ -211,11 +225,17 @@ internal sealed class DaggerfallSaveTree
         return _byId.GetValueOrDefault(id);
     }
 
+    /// <summary>True for the three versions a Daggerfall release or demo writes; all share this layout.</summary>
+    public static bool IsKnownVersion(int version)
+    {
+        return version is Version or FirstReleaseVersion or DemoVersion;
+    }
+
     /// <summary>Content probe: the version word.</summary>
     public static bool IsSaveTree(ReadOnlySpan<byte> bytes)
     {
         return bytes.Length >= HeaderLength + 4
-               && BinaryPrimitives.ReadInt32LittleEndian(bytes) == Version;
+               && IsKnownVersion(BinaryPrimitives.ReadInt32LittleEndian(bytes));
     }
 
     /// <summary>Loads and parses a file.</summary>
@@ -239,9 +259,11 @@ internal sealed class DaggerfallSaveTree
 
         var span = bytes.AsSpan();
         var version = BinaryPrimitives.ReadInt32LittleEndian(span);
-        if (version != Version)
+        if (!IsKnownVersion(version))
         {
-            throw new InvalidDataException($"{name}: version 0x{version:X} is not the retail 0x{Version:X}.");
+            throw new InvalidDataException(
+                $"{name}: version 0x{version:X} is none of Daggerfall's "
+                + $"(0x{FirstReleaseVersion:X}, 0x{Version:X}, 0x{DemoVersion:X}).");
         }
 
         var header = new DaggerfallSaveTreeHeader(
@@ -417,7 +439,7 @@ internal sealed class DaggerfallSaveTreeHeader
         Environment = environment;
     }
 
-    /// <summary>Always 0x126 on retail.</summary>
+    /// <summary>One of the three <see cref="DaggerfallSaveTree.IsKnownVersion" /> accepts.</summary>
     public int Version { get; }
 
     /// <summary>Player X in world units — byte-identical to the Move (type 4) record's root on SAVE0.</summary>
@@ -444,8 +466,9 @@ internal sealed class DaggerfallSaveTreeHeader
 }
 
 /// <summary>
-///     One 26-byte building-block record, in the reference's field order. ⚠ UNTESTED on retail:
-///     the only fixture is a dungeon save whose block is empty.
+///     One 26-byte building-block record, in the reference's field order. A dungeon save's block is empty. The
+///     October 1996 demo's six saves hold 166 records each, equal to MAPS.BSA's building table of location 50002 in
+///     order and in every field but the faction: the 138 the map leaves at 0 hold 520 (measured December 15, 2026).
 /// </summary>
 internal readonly record struct DaggerfallSaveBuildingRecord(
     ushort NameSeed,

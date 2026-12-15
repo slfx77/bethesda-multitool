@@ -120,16 +120,6 @@ public sealed class ClassicTesSaveFieldsRetailTests
         }
     }
 
-    [Fact]
-    public void DaggerfallDemoTreeReportsItsUnsupportedVersion()
-    {
-        var root = Corpus("The Elder Scrolls II - Daggerfall (1996-10-21, PC - Demo)");
-        var tree = Path.Combine(root, "Dag", "DAGDEMO", "SAVE0", "SAVETREE.DAT");
-        Assert.SkipWhen(!File.Exists(tree), RealAssetPaths.SkipMessage("Daggerfall demo save"));
-        var error = Assert.Throws<InvalidDataException>(() => ClassicSaveDetails.TryRead(tree));
-        Assert.Contains("0x300", error.Message, StringComparison.Ordinal);
-    }
-
     [Theory]
     [InlineData(BethesdaGame.Daggerfall, "The Elder Scrolls II - Daggerfall (2026-8-31, Steam - Final)")]
     [InlineData(BethesdaGame.Battlespire, "An Elder Scrolls Legend - Battlespire (2026-8-31, Steam - Final)")]

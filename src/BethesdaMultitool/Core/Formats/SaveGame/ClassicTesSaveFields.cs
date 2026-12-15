@@ -109,7 +109,8 @@ internal static class ClassicTesSaveFields
         var version = BinaryPrimitives.ReadUInt32LittleEndian(header);
         return version switch
         {
-            DaggerfallSaveTree.Version => ReadDaggerfall(treePath, DaggerfallSaveSlot.Load(directory)),
+            DaggerfallSaveTree.Version or DaggerfallSaveTree.FirstReleaseVersion or DaggerfallSaveTree.DemoVersion =>
+                ReadDaggerfall(treePath, DaggerfallSaveSlot.Load(directory)),
             BattlespireSaveTree.ExpectedVersion => ReadBattlespire(treePath, BattlespireSaveSlot.Load(directory)),
             _ => throw new InvalidDataException($"Unsupported SAVETREE.DAT version 0x{version:X} in '{treePath}'.")
         };
@@ -215,7 +216,11 @@ internal static class ClassicTesSaveFields
             }
 
             fields.Add(new("Location", "Region index", Number(vars.CurrentRegionIndex)));
-            fields.Add(new("Location", "Location ID", Number(vars.CurrentLocationId)));
+            if (vars.CurrentLocationId != ushort.MaxValue)
+            {
+                fields.Add(new("Location", "Location ID", Number(vars.CurrentLocationId)));
+            }
+
             for (var i = 0; i < vars.GlobalQuestVars.Length; i++)
             {
                 fields.Add(new("Global quest variables", Number(i), Number(vars.GlobalQuestVars.Span[i]), IsSourceName: true));

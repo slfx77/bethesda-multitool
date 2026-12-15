@@ -255,6 +255,50 @@ public class DaggerfallSaveVarsTests
         Assert.False(DaggerfallSaveVars.IsSaveVars(bytes));
     }
 
+    /// <summary>
+    ///     The 1.0 CD's file lacks the last three words before the faction count, and the 1996 demos' file has 36
+    ///     bytes more there; every field before them keeps its place.
+    /// </summary>
+    [Theory]
+    [InlineData(-12)]
+    [InlineData(36)]
+    public void Parse_FindsTheFactionTableOfTheOtherTwoVersions(int change)
+    {
+        var retail = Vars();
+        var count = DaggerfallSaveVars.FactionCountOffset;
+        byte[] bytes = change < 0
+            ? [.. retail[..(count + change)], .. retail[count..]]
+            : [.. retail[..count], .. new byte[change], .. retail[count..]];
+        Assert.Contains(count + change, DaggerfallSaveVars.FactionCountOffsets);
+
+        Assert.True(DaggerfallSaveVars.IsSaveVars(bytes));
+        var expected = DaggerfallSaveVars.Parse(retail, "SAVEVARS.DAT");
+        var vars = DaggerfallSaveVars.Parse(bytes, "SAVEVARS.DAT");
+
+        Assert.Equal(["Clavicus Vile", "Northmoor"], vars.Factions.Select(faction => faction.Name));
+        Assert.Equal(2, vars.DeclaredFactionCount);
+        Assert.NotEqual(0u, vars.GameTimeMinutes);
+        Assert.Equal(expected.GameTimeMinutes, vars.GameTimeMinutes);
+        Assert.NotEqual(0u, vars.CurrentWorldRecordId);
+        Assert.Equal(expected.CurrentWorldRecordId, vars.CurrentWorldRecordId);
+    }
+
+    [Theory]
+    [InlineData(-8)]
+    [InlineData(4)]
+    [InlineData(32)]
+    public void Parse_RefusesATableAtAPlaceNoVersionUses(int change)
+    {
+        var retail = Vars();
+        var count = DaggerfallSaveVars.FactionCountOffset;
+        byte[] bytes = change < 0
+            ? [.. retail[..(count + change)], .. retail[count..]]
+            : [.. retail[..count], .. new byte[change], .. retail[count..]];
+
+        Assert.False(DaggerfallSaveVars.IsSaveVars(bytes));
+        Assert.Throws<InvalidDataException>(() => DaggerfallSaveVars.Parse(bytes, "SAVEVARS.DAT"));
+    }
+
     [Fact]
     public void Parse_RefusesAFileTooShortForTheFactionTable()
     {
