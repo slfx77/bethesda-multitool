@@ -8,6 +8,9 @@ public sealed class SaveFile
     /// <summary>Header with metadata, screenshot info, and plugin list.</summary>
     public required SaveFileHeader Header { get; init; }
 
+    /// <summary>The picture taken when the game was saved, if the file holds a whole one.</summary>
+    public SaveScreenshot? Screenshot { get; init; }
+
     /// <summary>Gameplay statistics.</summary>
     public required SaveStatistics Statistics { get; init; }
 

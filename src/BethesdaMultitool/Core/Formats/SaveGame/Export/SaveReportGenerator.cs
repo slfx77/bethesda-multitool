@@ -31,6 +31,7 @@ public static class SaveReportGenerator
 
         Write("save_summary.txt", () => GenerateSummary(save, decodedForms, formIdArray, resolver));
         Write("changed_forms.csv", () => GenerateChangedFormsCsv(save, decodedForms, formIdArray, resolver));
+        Write("changed_fields.csv", () => SaveChangedFieldsReport.Generate(save, decodedForms, formIdArray, resolver));
         Write("decode_coverage.txt", () => GenerateDecodeCoverage(save, decodedForms));
         Write("player_data.txt", () => GeneratePlayerData(save, decodedForms, formIdArray, resolver));
         Write("gameplay_stats.csv", () => GenerateStatsCsv(save));
@@ -81,6 +82,7 @@ public static class SaveReportGenerator
 
         // Header info
         sb.AppendLine("Header:");
+        sb.AppendLine($"  Game:           {h.Game ?? "(not stated)"}");
         sb.AppendLine($"  Version:        0x{h.Version:X}");
         sb.AppendLine($"  Save Number:    {h.SaveNumber}");
         sb.AppendLine($"  Player Name:    {(string.IsNullOrEmpty(h.PlayerName) ? "(empty)" : h.PlayerName)}");
@@ -151,30 +153,23 @@ public static class SaveReportGenerator
         // Decode coverage overview
         if (decodedForms != null)
         {
-            long totalBytes = 0, decodedBytes = 0;
-            int full = 0, partial = 0, failed = 0;
-            foreach (var (idx, decoded) in decodedForms)
+            var coverage = new SaveDecodeCoverage();
+            for (var i = 0; i < save.ChangedForms.Count; i++)
             {
-                if (idx < save.ChangedForms.Count)
-                {
-                    totalBytes += save.ChangedForms[idx].Data.Length;
-                }
-
-                decodedBytes += decoded.BytesConsumed;
-                if (decoded.FullyDecoded) full++;
-                else if (decoded.BytesConsumed > 0) partial++;
-                else failed++;
+                coverage.Add(save.ChangedForms[i], decodedForms.GetValueOrDefault(i));
             }
 
             sb.AppendLine("Decode Coverage:");
-            sb.AppendLine($"  Decoded forms:   {decodedForms.Count} / {save.ChangedForms.Count}");
-            sb.AppendLine($"  Fully decoded:   {full}");
-            sb.AppendLine($"  Partial:         {partial}");
-            sb.AppendLine($"  Failed:          {failed}");
-            if (totalBytes > 0)
+            sb.AppendLine($"  Changed forms:   {coverage.Total}");
+            sb.AppendLine($"  Fully decoded:   {coverage.Full}");
+            sb.AppendLine($"  Partial:         {coverage.Partial}");
+            sb.AppendLine($"  Failed:          {coverage.Failed}");
+            sb.AppendLine($"  No data:         {coverage.NoData}");
+            sb.AppendLine($"  No reader:       {coverage.Unsupported}");
+            if (coverage.TotalBytes > 0)
             {
                 sb.AppendLine(
-                    $"  Byte coverage:   {100.0 * decodedBytes / totalBytes:F1}% ({decodedBytes:N0} / {totalBytes:N0})");
+                    $"  Byte coverage:   {coverage.Percent} ({coverage.DecodedBytes:N0} / {coverage.TotalBytes:N0})");
             }
         }
 
@@ -201,16 +196,10 @@ public static class SaveReportGenerator
             var flagNames = ChangeFlagRegistry.DescribeFlags(form.ChangeType, form.ChangeFlags);
             var flagStr = flagNames.Count > 0 ? string.Join("|", flagNames) : "";
 
-            var status = "NotDecoded";
-            int consumed = 0, remaining = form.Data.Length;
-            if (decodedForms != null && decodedForms.TryGetValue(i, out var decoded))
-            {
-                consumed = decoded.BytesConsumed;
-                remaining = decoded.UndecodedBytes;
-                if (decoded.FullyDecoded) status = "Full";
-                else if (decoded.BytesConsumed > 0) status = "Partial";
-                else status = "Failed";
-            }
+            var decoded = decodedForms?.GetValueOrDefault(i);
+            var status = SaveDecodeCoverage.Status(form, decoded);
+            var consumed = decoded?.BytesConsumed ?? 0;
+            var remaining = decoded?.UndecodedBytes ?? form.Data.Length;
 
             // Position/cell data from InitialData (reference types only)
             var init = form.Initial;
@@ -278,63 +267,41 @@ public static class SaveReportGenerator
         }
 
         // Per-type breakdown
-        var typeStats =
-            new Dictionary<string, (int Total, int Full, int Partial, int Fail, long TotalBytes, long DecodedBytes)>();
-
+        var total = new SaveDecodeCoverage();
+        var byType = new Dictionary<string, SaveDecodeCoverage>();
         for (var i = 0; i < save.ChangedForms.Count; i++)
         {
             var form = save.ChangedForms[i];
-            if (form.Data.Length == 0) continue;
-
-            var typeName = form.TypeName;
-            if (!typeStats.TryGetValue(typeName, out var s))
+            var decoded = decodedForms.GetValueOrDefault(i);
+            if (!byType.TryGetValue(form.TypeName, out var coverage))
             {
-                s = (0, 0, 0, 0, 0, 0);
+                byType[form.TypeName] = coverage = new SaveDecodeCoverage();
             }
 
-            s.Total++;
-            s.TotalBytes += form.Data.Length;
-
-            if (decodedForms.TryGetValue(i, out var decoded))
-            {
-                s.DecodedBytes += decoded.BytesConsumed;
-                if (decoded.FullyDecoded) s.Full++;
-                else if (decoded.BytesConsumed > 0) s.Partial++;
-                else s.Fail++;
-            }
-
-            typeStats[typeName] = s;
+            coverage.Add(form, decoded);
+            total.Add(form, decoded);
         }
 
-        sb.AppendLine($"  {"Type",-12} {"Total",6} {"Full",6} {"Partial",8} {"Fail",6} {"Coverage",10}");
+        var rule = $"  {new string('-', 12)} {new string('-', 6)} {new string('-', 6)} {new string('-', 8)} " +
+                   $"{new string('-', 6)} {new string('-', 8)} {new string('-', 10)} {new string('-', 10)}";
         sb.AppendLine(
-            $"  {new string('-', 12)} {new string('-', 6)} {new string('-', 6)} {new string('-', 8)} {new string('-', 6)} {new string('-', 10)}");
-
-        foreach (var (type, stats) in typeStats.OrderByDescending(x => x.Value.Total))
+            $"  {"Type",-12} {"Total",6} {"Full",6} {"Partial",8} {"Fail",6} " +
+            $"{"No data",8} {"No reader",10} {"Coverage",10}");
+        sb.AppendLine(rule);
+        foreach (var (type, coverage) in byType.OrderByDescending(entry => entry.Value.Total))
         {
-            var coverage = stats.TotalBytes > 0
-                ? $"{100.0 * stats.DecodedBytes / stats.TotalBytes:F1}%"
-                : "N/A";
-            sb.AppendLine(
-                $"  {type,-12} {stats.Total,6} {stats.Full,6} {stats.Partial,8} {stats.Fail,6} {coverage,10}");
+            sb.AppendLine(Row(type, coverage));
         }
 
-        // Totals
-        var totals = typeStats.Values.Aggregate(
-            (Total: 0, Full: 0, Partial: 0, Fail: 0, TotalBytes: 0L, DecodedBytes: 0L),
-            (acc, s) => (acc.Total + s.Total, acc.Full + s.Full, acc.Partial + s.Partial,
-                acc.Fail + s.Fail, acc.TotalBytes + s.TotalBytes, acc.DecodedBytes + s.DecodedBytes));
-
-        sb.AppendLine(
-            $"  {new string('-', 12)} {new string('-', 6)} {new string('-', 6)} {new string('-', 8)} {new string('-', 6)} {new string('-', 10)}");
-        var totalCoverage = totals.TotalBytes > 0
-            ? $"{100.0 * totals.DecodedBytes / totals.TotalBytes:F1}%"
-            : "N/A";
-        sb.AppendLine(
-            $"  {"TOTAL",-12} {totals.Total,6} {totals.Full,6} {totals.Partial,8} {totals.Fail,6} {totalCoverage,10}");
+        sb.AppendLine(rule);
+        sb.AppendLine(Row("TOTAL", total));
 
         return sb.ToString();
     }
+
+    private static string Row(string name, SaveDecodeCoverage coverage) =>
+        $"  {name,-12} {coverage.Total,6} {coverage.Full,6} {coverage.Partial,8} {coverage.Failed,6} " +
+        $"{coverage.NoData,8} {coverage.Unsupported,10} {coverage.Percent,10}";
 
     private static string GeneratePlayerData(
         SaveFile save,
@@ -403,14 +370,14 @@ public static class SaveReportGenerator
 
                     foreach (var field in decoded.Fields)
                     {
-                        var displayVal = EnrichFieldDisplay(field, formIdArray, resolver);
+                        var displayVal = SaveChangedFieldsReport.Describe(field, formIdArray, resolver);
                         sb.AppendLine($"  {field.Name}: {displayVal}");
 
                         if (field.Children is { Count: > 0 })
                         {
                             foreach (var child in field.Children)
                             {
-                                var childVal = EnrichFieldDisplay(child, formIdArray, resolver);
+                                var childVal = SaveChangedFieldsReport.Describe(child, formIdArray, resolver);
                                 sb.AppendLine($"    {child.Name}: {childVal}");
                             }
                         }
@@ -422,26 +389,6 @@ public static class SaveReportGenerator
         }
 
         return sb.ToString();
-    }
-
-    /// <summary>
-    ///     Enrich a decoded field's display value with resolved FormID names.
-    /// </summary>
-    private static string EnrichFieldDisplay(DecodedField field, uint[] formIdArray, FormIdResolver? resolver)
-    {
-        if (field.Value is SaveRefId refId && !refId.IsNull)
-        {
-            var resolved = refId.ResolveFormId(formIdArray);
-            if (resolved != 0)
-            {
-                var name = resolver?.GetBestNameWithRefChain(resolved);
-                return name != null
-                    ? $"{name} (0x{resolved:X8})"
-                    : $"0x{resolved:X8}";
-            }
-        }
-
-        return field.DisplayValue;
     }
 
     private static string GenerateStatsCsv(SaveFile save)

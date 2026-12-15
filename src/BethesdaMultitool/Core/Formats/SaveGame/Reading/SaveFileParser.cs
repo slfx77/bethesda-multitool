@@ -92,6 +92,7 @@ public static class SaveFileParser
         return new SaveFile
         {
             Header = header,
+            Screenshot = SaveScreenshot.Read(payload, header),
             Statistics = statistics,
             LocationTable = locationTable,
             GlobalData1 = globalData1,

@@ -142,6 +142,7 @@ internal static class SharedFieldDecoder
             items.Add(new DecodedField
             {
                 Name = $"Item[{i}]",
+                Value = SaveCarriedItem.Create(itemRef, count, children),
                 DisplayValue = $"Form={itemRef}, Count={count}, Extras={extraCount}",
                 DataOffset = itemStart,
                 DataLength = r.Position - itemStart,

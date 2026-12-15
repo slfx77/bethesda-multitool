@@ -32,6 +32,7 @@ internal static class ExtraDataDecoder
             var type = r.ReadByte();
             r.TrySkipPipe();
             var displayValue = "";
+            object? value = null;
 
             switch (type)
             {
@@ -52,6 +53,7 @@ internal static class ExtraDataDecoder
 
                     var refId = r.ReadRefId();
                     r.TrySkipPipe();
+                    value = refId;
                     displayValue = $"{ExtraDataTypeHandlers.ExtraTypeName(type)}: {refId}";
                     break;
                 }
@@ -82,6 +84,7 @@ internal static class ExtraDataDecoder
 
                     var val = r.ReadFloat();
                     r.TrySkipPipe();
+                    value = val;
                     displayValue = $"{ExtraDataTypeHandlers.ExtraTypeName(type)}: {FormFieldWriter.FormatFloat(val)}";
                     break;
                 }
@@ -326,6 +329,7 @@ internal static class ExtraDataDecoder
             entries.Add(new DecodedField
             {
                 Name = $"Extra[{i}]",
+                Value = new SaveExtra(type, value),
                 DisplayValue = displayValue,
                 DataOffset = entryStart,
                 DataLength = r.Position - entryStart

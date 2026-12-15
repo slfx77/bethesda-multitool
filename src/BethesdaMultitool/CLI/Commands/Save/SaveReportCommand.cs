@@ -3,6 +3,7 @@ using System.Security.Cryptography;
 using System.Text;
 using BethesdaMultitool.Core.Analysis;
 using BethesdaMultitool.Core.FileFormat;
+using BethesdaMultitool.Core.Formats.Esm.Analysis.Geometry;
 using BethesdaMultitool.Core.Formats.Esm.Export.Support;
 using BethesdaMultitool.Core.Formats.SaveGame;
 using BethesdaMultitool.Core.Formats.SaveGame.Decoding;
@@ -19,6 +20,7 @@ namespace BethesdaMultitool.CLI.Commands.Save;
 internal static class SaveReportCommand
 {
     private const string InputArgName = "input";
+    private const string ScreenshotName = "screenshot.png";
 
     public static Command CreateHexdumpCommand()
     {
@@ -226,7 +228,7 @@ internal static class SaveReportCommand
             AnsiConsole.MarkupLine("  Generating reports...");
             var reports = SaveReportGenerator.GenerateAllReports(save, decodedForms, resolver);
 
-            return WriteReports(reports, outputDir, path);
+            return WriteReports(reports, outputDir, path, save.Screenshot);
         }
         catch (Exception ex)
         {
@@ -236,13 +238,14 @@ internal static class SaveReportCommand
         }
     }
 
-    private static int WriteReports(IReadOnlyDictionary<string, string> reports, string outputDir, string sourcePath)
+    private static int WriteReports(IReadOnlyDictionary<string, string> reports, string outputDir, string sourcePath,
+        SaveScreenshot? screenshot = null)
     {
         // A content-recognized input may itself be named save_fields.csv. Check every destination
         // before writing anything. Comparing equal-size files also covers symlinks and hard links.
         // A source that is a folder (a J2ME numbered record folder) cannot be overwritten by a report.
         var source = new FileInfo(sourcePath);
-        foreach (var name in reports.Keys)
+        foreach (var name in screenshot == null ? reports.Keys : reports.Keys.Append(ScreenshotName))
         {
             var target = new FileInfo(Path.Combine(outputDir, name));
             if (!source.Exists || !target.Exists || target.Length != source.Length)
@@ -266,11 +269,22 @@ internal static class SaveReportCommand
             File.WriteAllText(filePath, content);
         }
 
+        if (screenshot != null)
+        {
+            PngWriter.SaveRgb(screenshot.Rgb, screenshot.Width, screenshot.Height,
+                Path.Combine(outputDir, ScreenshotName));
+        }
+
         AnsiConsole.MarkupLine(
             $"\n[bold green]Generated {reports.Count} reports to {Markup.Escape(outputDir)}:[/]");
         foreach (var (filename, content) in reports.OrderBy(kvp => kvp.Key))
         {
             AnsiConsole.MarkupLine($"  {filename} ({Encoding.UTF8.GetByteCount(content):N0} bytes)");
+        }
+
+        if (screenshot != null)
+        {
+            AnsiConsole.MarkupLine($"  {ScreenshotName} ({screenshot.Width} x {screenshot.Height})");
         }
 
         return 0;
