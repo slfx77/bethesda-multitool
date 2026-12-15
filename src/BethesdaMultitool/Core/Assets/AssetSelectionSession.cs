@@ -680,11 +680,11 @@ internal sealed class AssetSelectionSession : IDisposable
             for (var i = 0; i < entries.Count; i++)
             {
                 var entry = entries[i];
-                candidates.Add(new(rank, mount.Path, path, entry.Occurrence, entry.Entry.Offset, entry.Entry.Size,
+                candidates.Add(new(rank, mount.Path, path, entry.Occurrence, entry.Offset, entry.Size,
                     mount.Role, sourceLength, sourceWriteTicks,
-                    entry.Entry.Record is BsaFileRecord bsa ? bsa.NameHash :
-                        entry.Entry.Record is Ba2FileRecord ba2 ? ba2.NameHash : null,
-                    entry.Entry.Record is BsaFileRecord bsaSize ? bsaSize.RawSize : null));
+                    entry.Record is BsaFileRecord bsa ? bsa.NameHash :
+                        entry.Record is Ba2FileRecord ba2 ? ba2.NameHash : null,
+                    entry.Record is BsaFileRecord bsaSize ? bsaSize.RawSize : null));
             }
         }
 
@@ -716,9 +716,10 @@ internal sealed class AssetSelectionSession : IDisposable
             var reader = Reader(index, null);
             var physical = reader.FindPhysicalEntries(candidate.VirtualPath)
                 .Single(entry => entry.Occurrence == candidate.Occurrence);
+            var listed = reader.EntryOf(physical);
             var data = omission is null
-                ? new TextureFileRead(reader.ExtractBounded(physical.Entry, maximum))
-                : reader.ExtractTextureBounded(physical.Entry, maximum, omission);
+                ? new TextureFileRead(reader.ExtractBounded(listed, maximum))
+                : reader.ExtractTextureBounded(listed, maximum, omission);
             Check(index, null);
             return data;
         }

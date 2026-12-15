@@ -77,30 +77,13 @@ internal sealed record Ba2AssetSource : AssetSource
 /// </summary>
 internal sealed class DataFolderIndex : IDisposable
 {
-    private readonly Dictionary<string, List<AssetSource>> _byBasename =
-        new(StringComparer.OrdinalIgnoreCase);
-
-    /// <summary>
-    ///     Entries keyed by last directory token (lowercase). Used by the resolver's
-    ///     substring-suffix pass to cheaply gather "candidates in the same folder as the
-    ///     request" without walking every indexed entry per query. Catches the common
-    ///     case where a final-build mesh got a prefix added in its filename but stayed
-    ///     in the same folder — e.g. <c>rubble\ibeam02.nif</c> ↔ <c>rubble\c_ibeam02.nif</c>.
-    /// </summary>
-    private readonly Dictionary<string, List<AssetSource>> _byLastDirectory =
-        new(StringComparer.Ordinal);
-
-    /// <summary>
-    ///     Filename-without-extension reduced to lowercase letters/digits only — every
-    ///     space, underscore, dash, and apostrophe is dropped. Lets the resolver catch
-    ///     renames between the prototype and final FNV that only changed separator style
-    ///     (e.g. <c>monorailplatform.nif</c> ↔ <c>monorail_platform.nif</c>, or
-    ///     <c>Lucky38Sign.nif</c> ↔ <c>lucky_38_sign.nif</c>).
-    /// </summary>
-    private readonly Dictionary<string, List<AssetSource>> _byLooseBasename =
-        new(StringComparer.Ordinal);
-
     private readonly Dictionary<string, AssetSource> _byPath = new(StringComparer.OrdinalIgnoreCase);
+
+    // Every indexed source in order, those a path's first one hides included: what the name lists are made from.
+    private readonly List<AssetSource> _sources = [];
+
+    // Made at the first search by name. Only the search for renamed assets reads them.
+    private Lazy<AssetNameLists> _names;
 
     // What Dispose/Clear releases per indexed archive: the extractor itself for a private open,
     // or the registry lease when the extractor is a shared handle.
@@ -121,7 +104,11 @@ internal sealed class DataFolderIndex : IDisposable
         DataFolderPath = dataFolderPath;
         Xbox360FormatHint = xbox360FormatHint;
         _registry = registry;
+        _names = new Lazy<AssetNameLists>(() => new AssetNameLists(_sources));
     }
+
+    /// <summary>Whether a search by name has been made, and its lists with it.</summary>
+    internal bool HasNameLists => _names.IsValueCreated;
 
     /// <summary>Absolute path of the data folder this index was built from.</summary>
     public string DataFolderPath { get; }
@@ -151,11 +138,7 @@ internal sealed class DataFolderIndex : IDisposable
             return;
         }
 
-        DisposeExtractors();
-        _byPath.Clear();
-        _byBasename.Clear();
-        _byLooseBasename.Clear();
-        _byLastDirectory.Clear();
+        Release();
         _disposed = true;
     }
 
@@ -357,7 +340,7 @@ internal sealed class DataFolderIndex : IDisposable
     /// </summary>
     public IReadOnlyList<AssetSource> EnumerateByBasename(string basename)
     {
-        return _byBasename.TryGetValue(basename, out var list) ? list : [];
+        return _names.Value.ByBasename(basename);
     }
 
     /// <summary>
@@ -368,7 +351,7 @@ internal sealed class DataFolderIndex : IDisposable
     /// </summary>
     public IReadOnlyList<AssetSource> EnumerateByLooseBasename(string looseBasename)
     {
-        return _byLooseBasename.TryGetValue(looseBasename, out var list) ? list : [];
+        return _names.Value.ByLooseBasename(looseBasename);
     }
 
     /// <summary>
@@ -379,7 +362,7 @@ internal sealed class DataFolderIndex : IDisposable
     /// </summary>
     public IReadOnlyList<AssetSource> EnumerateByLastDirectory(string lastDirectory)
     {
-        return _byLastDirectory.TryGetValue(lastDirectory, out var list) ? list : [];
+        return _names.Value.ByLastDirectory(lastDirectory);
     }
 
     /// <summary>
@@ -661,85 +644,20 @@ internal sealed class DataFolderIndex : IDisposable
         // Within BSAs, alphabetical order; first BSA wins. Mirrors FNV's load order semantics.
         _byPath.TryAdd(normalizedPath, source);
 
-        // Basename index always accumulates: every candidate is visible to the fuzzy resolver.
-        var basename = AssetPathRules.GetVirtualFileName(normalizedPath);
-        if (string.IsNullOrEmpty(basename))
-        {
-            return;
-        }
-
-        if (!_byBasename.TryGetValue(basename, out var list))
-        {
-            list = [];
-            _byBasename[basename] = list;
-        }
-
-        list.Add(source);
-
-        // Loose-basename index — same accumulation strategy. Skip when normalization
-        // leaves nothing (e.g. a filename consisting purely of separators).
-        var loose = ComputeLooseBasename(basename);
-        if (loose.Length == 0)
-        {
-            return;
-        }
-
-        if (!_byLooseBasename.TryGetValue(loose, out var looseList))
-        {
-            looseList = [];
-            _byLooseBasename[loose] = looseList;
-        }
-
-        looseList.Add(source);
-
-        // When the basename carries a leading/trailing 'nv' token (the FNV namespace
-        // affix), ALSO index the asset under the stripped form so lookups for the
-        // un-namespaced variant can find it (e.g. request `slot.nif` finds candidate
-        // `nv_slot.nif` indexed under both `nvslot` and `slot`). The request side has its
-        // own nv-strip pass in DataFolderResolver — together they cover both directions.
-        var looseNoNv = ComputeLooseBasenameWithoutNvAffix(basename);
-        if (looseNoNv.Length > 0 && !string.Equals(looseNoNv, loose, StringComparison.Ordinal))
-        {
-            if (!_byLooseBasename.TryGetValue(looseNoNv, out var looseNoNvList))
-            {
-                looseNoNvList = [];
-                _byLooseBasename[looseNoNv] = looseNoNvList;
-            }
-
-            looseNoNvList.Add(source);
-        }
-
-        // Last-directory index: bucket by the immediate parent folder (lowercased).
-        var lastSep = normalizedPath.LastIndexOf('\\');
-        if (lastSep <= 0)
-        {
-            return;
-        }
-
-        var dirEnd = lastSep;
-        var dirStart = normalizedPath.LastIndexOf('\\', dirEnd - 1) + 1;
-        var lastDir = normalizedPath.Substring(dirStart, dirEnd - dirStart);
-        if (lastDir.Length == 0)
-        {
-            return;
-        }
-
-        if (!_byLastDirectory.TryGetValue(lastDir, out var dirList))
-        {
-            dirList = [];
-            _byLastDirectory[lastDir] = dirList;
-        }
-
-        dirList.Add(source);
+        _sources.Add(source);
     }
 
     private void Clear()
     {
+        Release();
+        TruncatedEntrySkipCount = 0;
+    }
+
+    private void Release()
+    {
         DisposeExtractors();
         _byPath.Clear();
-        _byBasename.Clear();
-        _byLooseBasename.Clear();
-        _byLastDirectory.Clear();
-        TruncatedEntrySkipCount = 0;
+        _sources.Clear();
+        _names = new Lazy<AssetNameLists>(() => new AssetNameLists(_sources));
     }
 }

@@ -32,11 +32,16 @@ public sealed class NifSourceOpenLatencyTests
             Assert.False(backend.HasMaterializedEntryProjection);
             Assert.Empty(Assert.IsType<byte[]>(reader.ReadFile(@"meshes/a/one.nif")));
             Assert.False(backend.HasMaterializedEntryProjection);
+            var found = Assert.Single(reader.FindPhysicalEntries(@"SOUND/fx/two.wav"));
+            Assert.False(backend.HasMaterializedEntryProjection);
 
             var materialized = reader.ListFiles();
             Assert.True(backend.HasMaterializedEntryProjection);
             Assert.Same(materialized, reader.ListFiles());
             Assert.Equal(reader.EnumerateFilePaths(), materialized.Select(static entry => entry.FullPath));
+            Assert.Equal(materialized[1], reader.EntryOf(found));
+            Assert.Equal((materialized[1].Offset, materialized[1].Size, materialized[1].Record),
+                (found.Offset, found.Size, found.Record));
         }
         finally
         {

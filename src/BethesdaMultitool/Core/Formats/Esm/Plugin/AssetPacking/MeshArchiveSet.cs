@@ -34,7 +34,7 @@ internal sealed class MeshArchiveSet : IDisposable
     // Full archive path → (length, last-write-utc-ticks), for the decoded-mesh disk-cache key.
     private readonly Dictionary<string, (long Length, long Ticks)> _archiveStats;
     private readonly DataFolderIndex _emptyBaseline;
-    private readonly DataFolderIndex _index;
+    private readonly bool _enableFuzzy;
 
     // Persisted DMP rename map (MeshRenameMapService sidecar): normalized request → resolved donor
     // path. Consulted ahead of the live fuzzy fallback so a resolution pass the user ran once (the
@@ -51,7 +51,9 @@ internal sealed class MeshArchiveSet : IDisposable
     // plan slice A4); recording never changes a lookup's result.
     private readonly AsyncLocal<MeshArchiveObservationScope?> _observations = new();
 
-    private readonly DataFolderResolver _resolver;
+    // Built by the first lookup that the plan's selection cannot answer alone: a rename, a similar name, another
+    // extension or a bounded read. It lists every archive's files again, 50 MB of names for Fallout 4.
+    private readonly Lazy<DataFolderResolver> _resolver;
     private readonly AssetSelectionSession _selection;
     private MeshAdmissionKeys? _meshAdmissionKeys;
 
@@ -74,6 +76,7 @@ internal sealed class MeshArchiveSet : IDisposable
     // was disposed first, so an index built during or after Dispose keeps no shared-registry lease.
     private readonly Lock _unmountedGate = new();
     private DataFolderIndex? _builtUnmountedIndex;
+    private DataFolderIndex? _builtIndex;
     private bool _disposed;
 
     private MeshArchiveSet(
@@ -92,15 +95,9 @@ internal sealed class MeshArchiveSet : IDisposable
         _unmountedLooseRoots = UnmountedLooseRoots(plan);
         _unmountedIndex = new Lazy<DataFolderIndex?>(BuildUnmountedIndex, LazyThreadSafetyMode.ExecutionAndPublication);
         _emptyBaseline = DataFolderIndex.FromArchivePaths([]);
-        // Shared handles: the 3D viewer, NPC browser, and headless profiler open overlapping
-        // archive sets in one process — the registry dedups the parse + memory map per archive.
-        // ArchiveSetIdentity/GetLookupMetadata keep their own FileInfo stats (cache keys unchanged).
-        _index = DataFolderIndex.FromArchivePaths(
-            archivePaths, includeLooseFiles, ArchiveHandleRegistry.Shared);
-        // Empty baseline + the real index as the SOLE secondary: the baseline-exact strategy returns
-        // AlreadyInBaseline with a null Source (unusable for extraction), so routing everything through
-        // the secondary guarantees every hit carries a readable Source (and a ResolvedPath when fuzzy).
-        _resolver = new DataFolderResolver(_emptyBaseline, [_index], false, enableFuzzy);
+        _enableFuzzy = enableFuzzy;
+        _resolver = new Lazy<DataFolderResolver>(() => BuildResolver(includeLooseFiles),
+            LazyThreadSafetyMode.ExecutionAndPublication);
 
         _archiveStats = new Dictionary<string, (long, long)>(StringComparer.OrdinalIgnoreCase);
         var idParts = new List<string>(archivePaths.Count);
@@ -119,6 +116,9 @@ internal sealed class MeshArchiveSet : IDisposable
     public string PrimaryPath => ArchivePaths.FirstOrDefault() ?? _selection.Plan.Mounts.FirstOrDefault()?.Path ?? string.Empty;
 
     public IReadOnlyList<string> ArchivePaths { get; }
+
+    /// <summary>Whether a lookup has needed the conversion resolver, and its index with it.</summary>
+    internal bool HasResolver => _resolver.IsValueCreated;
 
     internal string ArchiveSetIdentity { get; }
     internal AssetSelectionSession Selection => _selection;
@@ -151,17 +151,20 @@ internal sealed class MeshArchiveSet : IDisposable
     public void Dispose()
     {
         _selection.Dispose();
-        _index.Dispose();
         _emptyBaseline.Dispose();
         DataFolderIndex? built;
+        DataFolderIndex? index;
         lock (_unmountedGate)
         {
             _disposed = true;
             built = _builtUnmountedIndex;
             _builtUnmountedIndex = null;
+            index = _builtIndex;
+            _builtIndex = null;
         }
 
         built?.Dispose();
+        index?.Dispose();
     }
 
     /// <summary>Exact-only resolution (no fuzzy, no loose files) — the historical default.</summary>
@@ -728,6 +731,8 @@ internal sealed class MeshArchiveSet : IDisposable
         }
         probe = _selection.Probe(path, freshness);
         if (probe.Status != AssetSelectionStatus.Missing) return path;
+        // An exact search answers a missing path with the path itself, unless the file may have another extension.
+        if (!_enableFuzzy && !AssetPathRules.ExtensionSwaps.ContainsKey(Path.GetExtension(path))) return path;
         var resolved = Resolve(path).ResolvedPath ?? path;
         if (resolved != path) probe = null;
         return resolved;
@@ -744,7 +749,7 @@ internal sealed class MeshArchiveSet : IDisposable
             if (set._pathRenames is not null && set._pathRenames.TryGetValue(path, out var mapped))
             {
                 var mappedNormalized = Normalize(mapped);
-                var viaMap = set._resolver.Resolve(mappedNormalized);
+                var viaMap = set._resolver.Value.Resolve(mappedNormalized);
                 if (viaMap.Kind != AssetResolutionKind.Missing)
                 {
                     // An exact hit on the MAPPED path reports no ResolvedPath ("you got what you
@@ -754,8 +759,30 @@ internal sealed class MeshArchiveSet : IDisposable
                 }
             }
 
-            return set._resolver.Resolve(path);
+            return set._resolver.Value.Resolve(path);
         }, this);
+    }
+
+    private DataFolderResolver BuildResolver(bool includeLooseFiles)
+    {
+        // Shared handles: the 3D viewer, NPC browser, and headless profiler open overlapping
+        // archive sets in one process — the registry dedups the parse + memory map per archive.
+        // ArchiveSetIdentity/GetLookupMetadata keep their own FileInfo stats (cache keys unchanged).
+        var index = DataFolderIndex.FromArchivePaths(ArchivePaths, includeLooseFiles, ArchiveHandleRegistry.Shared);
+        lock (_unmountedGate)
+        {
+            if (!_disposed)
+            {
+                _builtIndex = index;
+                // Empty baseline + the real index as the SOLE secondary: the baseline-exact strategy returns
+                // AlreadyInBaseline with a null Source (unusable for extraction), so routing everything through
+                // the secondary guarantees every hit carries a readable Source (and a ResolvedPath when fuzzy).
+                return new DataFolderResolver(_emptyBaseline, [index], false, _enableFuzzy);
+            }
+        }
+
+        index.Dispose();
+        throw new ObjectDisposedException(nameof(MeshArchiveSet));
     }
 
     private static string Normalize(string virtualPath)

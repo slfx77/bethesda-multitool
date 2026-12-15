@@ -37,6 +37,11 @@ public sealed class MeshArchiveSetTests
         Assert.Empty(missing);
         Assert.Equal(string.Empty, missingArchive);
         Assert.False(archives.TryExtractFile("meshes/clutter/missing.nif", out _, out _));
+
+        // None of these needed the second index; a file that may have another extension does.
+        Assert.False(archives.HasResolver);
+        Assert.False(archives.TryExtractFile("textures/clutter/missing.dds", out _, out _));
+        Assert.True(archives.HasResolver);
     }
 
     [Fact]

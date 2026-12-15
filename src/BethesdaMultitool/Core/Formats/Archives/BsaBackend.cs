@@ -138,7 +138,7 @@ internal sealed class BsaBackend : IArchiveBackend, IBsaExtractorSource
             record);
     }
 
-    private static ArchiveEntry ToEntry(BsaFileRecord f, bool defaultCompressed)
+    internal static ArchiveEntry ToEntry(BsaFileRecord f, bool defaultCompressed)
     {
         return new ArchiveEntry(
             f.FullPath,

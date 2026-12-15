@@ -253,23 +253,45 @@ public sealed class ArchiveHandle : IDisposable
         if (IsNameless)
         {
             // Stored hashes ascend strictly, so a request reaches at most one entry.
-            return FindEntry(path) is { } entry ? [new PhysicalArchiveEntry(entry, 0)] : [];
+            return FindEntry(path) is { } entry ? [Physical(entry, 0)] : [];
         }
 
         var key = Normalize(path);
         var index = _physicalEntries.Value;
-        if (index.Duplicates.TryGetValue(key, out var multiple)) return multiple;
-        return index.First.TryGetValue(key, out var first) ? [first] : [];
+        if (index.Duplicates.TryGetValue(key, out var multiple)) return multiple.Select(Physical).ToArray();
+        return index.First.TryGetValue(key, out var first) ? [Physical(first, 0)] : [];
+    }
+
+    /// <summary>The listing entry of a <see cref="FindPhysicalEntries" /> answer.</summary>
+    internal ArchiveEntry EntryOf(PhysicalArchiveEntry physical)
+    {
+        return physical.Stored switch
+        {
+            Ba2FileRecord record => Ba2Backend.ToEntry(record),
+            BsaFileRecord record => BsaBackend.ToEntry(record, Bsa!.Header.DefaultCompressed),
+            var listed => (ArchiveEntry)listed
+        };
+    }
+
+    private static PhysicalArchiveEntry Physical(object stored, int occurrence)
+    {
+        return stored switch
+        {
+            Ba2FileRecord record => new PhysicalArchiveEntry(record, (long)record.Offset, record.RealSize, occurrence),
+            BsaFileRecord record => new PhysicalArchiveEntry(record, record.Offset, record.Size, occurrence),
+            _ => new PhysicalArchiveEntry(stored, ((ArchiveEntry)stored).Offset, ((ArchiveEntry)stored).Size,
+                occurrence)
+        };
     }
 
     private PhysicalEntryIndex BuildPhysicalIndex()
     {
-        var first = new Dictionary<string, PhysicalArchiveEntry>(StringComparer.OrdinalIgnoreCase);
-        var duplicates = new Dictionary<string, List<PhysicalArchiveEntry>>(StringComparer.OrdinalIgnoreCase);
-        foreach (var entry in ListFiles())
+        var first = new Dictionary<string, object>(TotalFiles, StringComparer.OrdinalIgnoreCase);
+        var duplicates = new Dictionary<string, List<object>>(StringComparer.OrdinalIgnoreCase);
+        foreach (var (path, stored) in StoredFiles())
         {
-            var key = Normalize(entry.FullPath);
-            if (!first.TryGetValue(key, out var original)) first.Add(key, new(entry, 0));
+            var key = Normalize(path);
+            if (!first.TryGetValue(key, out var original)) first.Add(key, stored);
             else
             {
                 if (!duplicates.TryGetValue(key, out var group))
@@ -278,15 +300,37 @@ public sealed class ArchiveHandle : IDisposable
                     duplicates.Add(key, group);
                 }
 
-                group.Add(new(entry, group.Count));
+                group.Add(stored);
             }
         }
         return new(first, duplicates);
     }
 
-    internal sealed record PhysicalArchiveEntry(ArchiveEntry Entry, int Occurrence);
-    private sealed record PhysicalEntryIndex(Dictionary<string, PhysicalArchiveEntry> First,
-        Dictionary<string, List<PhysicalArchiveEntry>> Duplicates);
+    /// <summary>
+    ///     Every file in listing order. BA2 and BSA give their parsed records, which already hold the path: the
+    ///     listing entries of Fallout 4's 341,000 files, with the three strings each adds, take 105 MB.
+    /// </summary>
+    private IEnumerable<(string Path, object Stored)> StoredFiles()
+    {
+        return AsBa2Extractor is { } ba2 ? ba2.Archive.Files.Select(static file => (file.FullPath, (object)file))
+            : Bsa is { } bsa ? bsa.Folders.SelectMany(static folder => folder.Files)
+                .Select(static file => (file.FullPath, (object)file))
+            : ListFiles().Select(static entry => (entry.FullPath, (object)entry));
+    }
+
+    /// <summary>One of an archive's files at a path.</summary>
+    /// <param name="Stored">The parsed BA2 or BSA record; the listing entry in any other format.</param>
+    /// <param name="Offset">As <see cref="ArchiveEntry.Offset" />.</param>
+    /// <param name="Size">As <see cref="ArchiveEntry.Size" />.</param>
+    /// <param name="Occurrence">Its place among the archive's files of the same path.</param>
+    internal sealed record PhysicalArchiveEntry(object Stored, long Offset, long Size, int Occurrence)
+    {
+        /// <summary>As <see cref="ArchiveEntry.Record" />.</summary>
+        internal object Record => Stored is ArchiveEntry listed ? listed.Record : Stored;
+    }
+
+    private sealed record PhysicalEntryIndex(Dictionary<string, object> First,
+        Dictionary<string, List<object>> Duplicates);
 
     /// <summary>
     ///     Shared, immutable path index over the parsed BSA records. The dictionary is built at

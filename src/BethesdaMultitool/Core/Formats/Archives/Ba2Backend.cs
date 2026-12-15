@@ -74,7 +74,7 @@ internal sealed class Ba2Backend : IArchiveBackend, IBa2ExtractorSource
         Extractor.Dispose();
     }
 
-    private static ArchiveEntry ToEntry(Ba2FileRecord f)
+    internal static ArchiveEntry ToEntry(Ba2FileRecord f)
     {
         var fullPath = f.FullPath;
         return new ArchiveEntry(
