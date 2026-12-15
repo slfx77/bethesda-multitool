@@ -192,9 +192,9 @@ internal static class RecordValidator
 
     /// <summary>
     ///     True when the bytes immediately after a candidate record header begin with a recognized
-    ///     subrecord signature (or the XXXX extended-size marker). Compressed records carry a zlib
-    ///     payload rather than a plain signature, so they are accepted without the probe; a truncated
-    ///     tail with no room to read is likewise accepted (it cannot be disproven). Rejecting a header
+    ///     subrecord signature (or the XXXX extended-size marker), or, for a compressed record, with a
+    ///     size and a zlib stream header. A truncated tail with no room to read is accepted (it cannot
+    ///     be disproven). Rejecting a header
     ///     whose data does NOT start with a known subrecord filters heap garbage that satisfies the
     ///     scalar header gates (signature/size/flags/FormID) but is not a real record.
     /// </summary>
@@ -203,17 +203,17 @@ internal static class RecordValidator
     /// <param name="headerSize">Record header size (20 for Oblivion TES4, 24 for FO3/FNV/Skyrim+).</param>
     /// <param name="dataLength">Length of valid bytes in <paramref name="data" /> (bounds guard).</param>
     /// <param name="isBigEndian">True for Xbox 360 big-endian records (signature byte-reversed).</param>
-    /// <param name="flags">Record flags (the compressed flag exempts the record from the probe).</param>
+    /// <param name="flags">Record flags (the compressed flag selects the zlib probe).</param>
     internal static bool HasPlausibleFirstSubrecord(
         byte[] data, int i, int headerSize, int dataLength, bool isBigEndian, uint flags)
     {
         const uint compressedFlag = 0x00040000;
+        var subOffset = i + headerSize;
         if ((flags & compressedFlag) != 0)
         {
-            return true;
+            return subOffset + 6 > dataLength || HasZlibHeader(data, subOffset + 4);
         }
 
-        var subOffset = i + headerSize;
         if (subOffset + 4 > dataLength)
         {
             return true;
@@ -261,21 +261,34 @@ internal static class RecordValidator
         var payloadStart = i + headerSize;
         if ((flags & compressedFlag) != 0)
         {
-            // Compressed payload = 4-byte decompressed size, then a zlib stream. RFC 1950:
-            // CMF low nibble 8 (deflate) and (CMF<<8 | FLG) divisible by 31. A large
+            // Compressed payload = 4-byte decompressed size, then a zlib stream. A large
             // compressed claim whose payload lacks the stream header is a torn fragment.
-            if (payloadStart + 6 > dataLength)
-            {
-                return false;
-            }
-
-            var cmf = data[payloadStart + 4];
-            var flg = data[payloadStart + 5];
-            return (cmf & 0x0F) == 8 && ((cmf << 8) | flg) % 31 == 0;
+            return payloadStart + 6 <= dataLength && HasZlibHeader(data, payloadStart + 4);
         }
 
         // Uncompressed: the subrecord chain must tile the payload. Garbage after a torn
         // header misaligns within a few steps; a genuine NAVI/WRLD walks clean.
+        return FieldsFill(data, payloadStart, dataSize, dataLength, isBigEndian);
+    }
+
+    /// <summary>RFC 1950: CMF low nibble 8 (deflate) and (CMF &lt;&lt; 8 | FLG) divisible by 31.</summary>
+    private static bool HasZlibHeader(byte[] data, int offset)
+    {
+        var (cmf, flg) = (data[offset], data[offset + 1]);
+        return (cmf & 0x0F) == 8 && ((cmf << 8) | flg) % 31 == 0;
+    }
+
+    /// <summary>
+    ///     True when subrecords with plain signatures fill a payload exactly (XXXX extended sizes honored).
+    ///     Of a payload that goes on past the buffer, the visible part is checked.
+    /// </summary>
+    /// <param name="data">Buffer containing the payload.</param>
+    /// <param name="payloadStart">Offset of the payload.</param>
+    /// <param name="dataSize">The payload's length.</param>
+    /// <param name="dataLength">Length of valid bytes in <paramref name="data" />.</param>
+    /// <param name="isBigEndian">The record's byte order.</param>
+    internal static bool FieldsFill(byte[] data, int payloadStart, uint dataSize, int dataLength, bool isBigEndian)
+    {
         var end = payloadStart + dataSize;
         var verifiableEnd = Math.Min(end, dataLength);
         long pos = payloadStart;

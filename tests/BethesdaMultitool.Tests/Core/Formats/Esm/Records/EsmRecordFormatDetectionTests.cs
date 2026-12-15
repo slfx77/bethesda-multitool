@@ -106,8 +106,9 @@ public class EsmRecordFormatDetectionTests(ITestOutputHelper output)
     [Fact]
     public void ScanForRecords_CompressedFlag_IsAccepted()
     {
-        // A compressed record (flag 0x00040000) with upper bits set should still be valid
+        // A compressed record (flag 0x00040000): a size and a zlib stream follow its header.
         var buf = BuildRecordWithEdid("WEAP", 30, 0x00040000, 0x00010001, "CompressedWeap");
+        (buf[28], buf[29]) = (0x78, 0x9C);
 
         var result = EsmRecordScanner.ScanForRecords(buf);
 

@@ -2528,6 +2528,15 @@ Measured December 15, 2026 over the 32 dumps that hold cells, with a reader outs
   (`DUMP-TERRAIN/oracle/terrain.py`). Heights are relative to the middle of the cell's range. So nothing in such a mesh
   is an outlier: a filter by quartiles took 889 heights out of 41 cells (a ridge over a flat valley floor) and filled
   them from their neighbors, and the exporter then left out those cells' LAND as incomplete.
+- **Plugin records in a dump.** The game reads plugin records into buffers it uses again, so a dump holds records as
+  they lie in the file, little-endian or big-endian, and headers whose body is another record's by now (torn). A found
+  record's extent is skipped only when its fields fill it exactly or its stream inflates; else a torn LAND or NAVM of
+  20 KB hides what lies behind its header (1,070 whole records in the 50 dumps, most of them REFR). A header with the
+  compressed bit counts only with a zlib header behind its 4-byte size: without that rule the end of the editor id
+  `FollowersCharonShotgunENCH` was a record in 32 dumps. The scan looks for every type Fallout 3 and New Vegas store
+  (`RecordScannerDispatch.RuntimeRecordTypes`): most dumps hold 120 to 150 TXST, and single ones all LGTM, RGDL, ECZN,
+  ARMA, BPTD or ADDN that the game had just read (6,643 whole records of types it once left out). The outside search is
+  `DUMP-SCAN/oracle/whole.py`.
 - **Placed types.** Besides REFR, ACHR and ACRE a cell's list holds placed mines, PGRE (REFR's type byte + 4; 584). The
   missile, beam and flame types between and after them are only made by a fired weapon.
 - **A place near the origin is a place.** Reference 0x00064C70 lies at (0.74, 0.37) in IsolatedCamp04Interior. Unset

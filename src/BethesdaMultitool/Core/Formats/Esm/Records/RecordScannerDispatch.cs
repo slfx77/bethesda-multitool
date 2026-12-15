@@ -129,7 +129,61 @@ internal static class RecordScannerDispatch
         "MESG", // Message
 
         // Perks (already parsed, ensure scanned)
-        "PERK" // Perk
+        "PERK", // Perk
+
+        // The rest of the types a Fallout 3 or New Vegas plugin stores. The New Vegas dumps hold whole texture sets,
+        // encounter zones, armor addons, ragdolls and lighting templates.
+        "TXST", // Texture Set
+        "LTEX", // Landscape Texture
+        "MICN", // Menu Icon
+        "HDPT", // Head Part
+        "HAIR", // Hair
+        "EYES", // Eyes
+        "ASPC", // Acoustic Space
+        "ACTI", // Activator
+        "TACT", // Talking Activator
+        "INGR", // Ingredient
+        "MSTT", // Movable Static
+        "PWAT", // Placeable Water
+        "TREE", // Tree
+        "IDLM", // Idle Marker
+        "COBJ", // Constructible Object
+        "PBEA", // Placed Beam
+        "IDLE", // Idle Animation
+        "CSTY", // Combat Style
+        "LSCR", // Load Screen
+        "LSCT", // Load Screen Type
+        "ANIO", // Animated Object
+        "WATR", // Water
+        "EFSH", // Effect Shader
+        "DEBR", // Debris
+        "FLST", // FormID List
+        "BPTD", // Body Part Data
+        "ADDN", // Addon Node
+        "AVIF", // Actor Value Information
+        "RADS", // Radiation Stage
+        "DEHY", // Dehydration Stage
+        "HUNG", // Hunger Stage
+        "SLPD", // Sleep Deprivation Stage
+        "CAMS", // Camera Shot
+        "CPTH", // Camera Path
+        "VTYP", // Voice Type
+        "IPCT", // Impact
+        "IPDS", // Impact Data Set
+        "ARMA", // Armor Addon
+        "ECZN", // Encounter Zone
+        "RGDL", // Ragdoll
+        "DOBJ", // Default Object Manager
+        "LGTM", // Lighting Template
+        "RCCT", // Recipe Category
+        "AMEF", // Ammo Effect
+        "MSET", // Media Set
+        "ALOC", // Media Location Controller
+        "CHIP", // Casino Chip
+        "CSNO", // Casino
+        "CCRD", // Caravan Card
+        "CDCK", // Caravan Deck
+        "CMNY" // Caravan Money
     ];
 
     internal static readonly string[] KnownFalsePositivePatterns =

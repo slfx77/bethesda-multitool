@@ -236,7 +236,9 @@ internal static class EsmRecordScanner
 
                 if (recordSize > 24)
                 {
-                    var skipAmount = Math.Min(recordSize - 1, searchLimit - i);
+                    var skipAmount = Math.Min(
+                        LengthToNextWholeRecord(buffer, i, toRead, headerSize, result.MainRecords[^1]) - 1,
+                        searchLimit - i);
                     if (skipAmount > 0)
                     {
                         i += skipAmount;
@@ -366,6 +368,53 @@ internal static class EsmRecordScanner
         }
 
         return header with { Offset = baseOffset + i };
+    }
+
+    /// <summary>
+    ///     How far from a found record's first byte the scan goes on: behind the record when its fields fill it
+    ///     exactly, else at the first whole record inside it. The game reads a plugin through buffers it uses again,
+    ///     so a record can be torn: its header is left, and other records lie over its body.
+    /// </summary>
+    private static int LengthToNextWholeRecord(byte[] data, int i, int dataLength, int headerSize,
+        DetectedMainRecord record)
+    {
+        var length = headerSize + (int)record.DataSize;
+        if (!record.IsCompressed &&
+            RecordValidator.FieldsFill(data, i + headerSize, record.DataSize, dataLength, record.IsBigEndian))
+        {
+            return length;
+        }
+
+        var end = Math.Min(i + length, dataLength - headerSize);
+        for (var inside = i + headerSize; inside < end; inside++)
+        {
+            if (IsWholeRecord(data, inside, dataLength, headerSize))
+            {
+                return inside - i;
+            }
+        }
+
+        return length;
+    }
+
+    /// <summary>True for a record header whose fields fill the record exactly, inflated if it is compressed.</summary>
+    private static bool IsWholeRecord(byte[] data, int i, int dataLength, int headerSize)
+    {
+        const int mainRecord = RecordScannerDispatch.ActionMainRecordLE | RecordScannerDispatch.ActionMainRecordBE;
+        if (data[i] is not (>= (byte)'0' and <= (byte)'9' or >= (byte)'A' and <= (byte)'Z' or (byte)'_') ||
+            !RecordScannerDispatch.UnifiedDispatch.TryGetValue(BinaryUtils.ReadUInt32LE(data, i), out var action) ||
+            (action & mainRecord) == 0 || RecordValidator.IsKnownFalsePositive(data, i) ||
+            TryParseMainRecordHeader(data, i, dataLength, (action & RecordScannerDispatch.ActionMainRecordBE) != 0,
+                headerSize) is not { } record)
+        {
+            return false;
+        }
+
+        var payload = i + headerSize;
+        return record.IsCompressed
+            ? record.DataSize <= dataLength - payload && EsmParser.DecompressRecordData(
+                data.AsSpan(payload, (int)record.DataSize), record.IsBigEndian) is not null
+            : RecordValidator.FieldsFill(data, payload, record.DataSize, dataLength, record.IsBigEndian);
     }
 
     /// <summary>
