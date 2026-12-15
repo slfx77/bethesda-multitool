@@ -5993,7 +5993,7 @@ internal sealed partial class ReferenceRenderer12 : Abstractions.IReferenceRende
                 _wind.W * sub.SpeedTreeWindSpeeds.Y);
         }
 
-        var effectiveSpecular = sub.EffectiveSpecular;
+        var effectiveSpecular = MaterialGlowConstants12.Specular(sub, _animationClockSeconds, AnimationsEnabled);
         return new InstanceDrawConstants(
             sub.AlphaState,
             sub.RenderState,
@@ -6102,7 +6102,8 @@ internal sealed partial class ReferenceRenderer12 : Abstractions.IReferenceRende
             return submesh.EffectFalloffParams;
         }
 
-        var lighting30Emission = submesh.Lighting30Emission;
+        var lighting30Emission = MaterialGlowConstants12.Lighting30Emission(
+            submesh, _animationClockSeconds, AnimationsEnabled);
         if (submesh.IsLighting30 && submesh.UsesExternalEmittance &&
             TryResolveExternalEmittanceColor(externalEmittanceFormId, out var externalColor))
         {
@@ -8353,7 +8354,7 @@ internal sealed partial class ReferenceRenderer12 : Abstractions.IReferenceRende
         return new BlendedMaterialPass12.Material
         {
             TextureState = textureState,
-            Specular = draw.Submesh.EffectiveSpecular,
+            Specular = MaterialGlowConstants12.Specular(draw.Submesh, _animationClockSeconds, AnimationsEnabled),
             EffectTint = new Vector4(ResolveEffectTint(draw.Submesh, draw.ExternalEmittanceFormId),
                 draw.Submesh.HasEffectFalloff ? 1f : 0f),
             EffectFalloff = ResolveEffectFalloffConstants(draw.Submesh, draw.ExternalEmittanceFormId),

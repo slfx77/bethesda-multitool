@@ -464,6 +464,12 @@ internal sealed class RenderableSubmesh
     public (float R, float G, float B)? AnimatedEmissiveColor { get; set; }
 
     /// <summary>
+    ///     The material emission that plays by itself on a placed Fallout 3 / New Vegas object, sampled from the shared
+    ///     animation clock. Null keeps the static emission.
+    /// </summary>
+    public NifMaterialGlowAnimation? MaterialGlow { get; set; }
+
+    /// <summary>
     ///     Static material emissive glow color (NiMaterialProperty Emissive Color × Emissive Mult),
     ///     read for self-illuminated (SHADER_NOLIGHTING / effect) shapes. This IS the engine's glow
     ///     color — the diffuse of such shapes is typically a white gradient sheet the emissive tints

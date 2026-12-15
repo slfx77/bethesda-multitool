@@ -9,6 +9,7 @@ namespace BethesdaMultitool.Core.Formats.Nif.Rendering.D3D12;
 /// </summary>
 internal readonly record struct BlendedStaticDrawFacts(
     bool IsBillboard, bool HasRigidNodeAnimation, bool HasPhysicsLiteSway, bool HasMaterialAlphaController,
+    bool HasMaterialGlow,
     bool IsGrass, bool IsTallGrass, bool HasLiveParticles, bool HasParticleCenters, bool HasFlipbook,
     bool IsLeafBillboard, bool SoftParticleEnabled, bool HasSkin);
 
@@ -29,7 +30,8 @@ internal static class BlendedStaticConstantsPolicy
     /// <summary>A draw is static-class only when none of the facts that animate its constants is set.</summary>
     internal static bool IsStaticClass(in BlendedStaticDrawFacts facts) =>
         !(facts.IsBillboard || facts.HasRigidNodeAnimation || facts.HasPhysicsLiteSway
-            || facts.HasMaterialAlphaController || facts.IsGrass || facts.IsTallGrass || facts.HasLiveParticles
+            || facts.HasMaterialAlphaController || facts.HasMaterialGlow
+            || facts.IsGrass || facts.IsTallGrass || facts.HasLiveParticles
             || facts.HasParticleCenters || facts.HasFlipbook || facts.IsLeafBillboard || facts.SoftParticleEnabled
             || facts.HasSkin);
 

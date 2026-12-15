@@ -1,6 +1,7 @@
 using System.Numerics;
 using BethesdaMultitool.Core.Formats.Nif.Parser;
 using BethesdaMultitool.Core.Formats.Nif.Rendering;
+using BethesdaMultitool.Core.Formats.Nif.Rendering.Animation;
 using BethesdaMultitool.Core.Formats.Nif.Rendering.Materials;
 using BethesdaMultitool.Tests.Helpers;
 using Xunit;
@@ -72,6 +73,16 @@ public sealed class FnvClassicBasicShaderPolicyTests
             FnvClassicBasicShaderPolicy.Resolve(ClassicNif(), Submesh(isParticle: true)));
         Assert.Equal(FnvClassicBasicShaderMode.None,
             FnvClassicBasicShaderPolicy.Resolve(ClassicNif(), Submesh(isSkinned: true)));
+    }
+
+    [Fact]
+    public void Resolve_LeavesOutAMaterialWhoseGlowPlaysEvenWhenItStartsBlack()
+    {
+        var submesh = Submesh(emission: (0f, 0f, 0f));
+        Assert.Equal(FnvClassicBasicShaderMode.Sls1009, FnvClassicBasicShaderPolicy.Resolve(ClassicNif(), submesh));
+
+        submesh.MaterialGlow = new NifMaterialGlowAnimation(Vector3.Zero, 1f, null, null);
+        Assert.Equal(FnvClassicBasicShaderMode.None, FnvClassicBasicShaderPolicy.Resolve(ClassicNif(), submesh));
     }
 
     [Fact]

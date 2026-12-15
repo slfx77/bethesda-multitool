@@ -664,6 +664,12 @@ internal sealed class CachedSubmesh12
     public Vector4 Lighting30Emission { get; init; } = new(0f, 0f, 0f, 1f);
 
     /// <summary>
+    ///     Material emission that plays over time, or null. Sampled while constants are written
+    ///     (<see cref="MaterialGlowConstants12" />), once for all placements of a batch, so copies glow in step.
+    /// </summary>
+    public NifMaterialGlowAnimation? MaterialGlow { get; init; }
+
+    /// <summary>
     ///     Stable block index of the source shape in the decoded NIF. This remains CPU-only and is
     ///     not part of the shared mesh or GPU instance identity; -1 means unavailable.
     /// </summary>

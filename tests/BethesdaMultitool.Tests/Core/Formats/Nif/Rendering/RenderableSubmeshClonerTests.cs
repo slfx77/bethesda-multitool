@@ -103,6 +103,7 @@ public sealed class RenderableSubmeshClonerTests
         nameof(RenderableSubmesh.DstBlendMode),
         nameof(RenderableSubmesh.MaterialAlpha),
         nameof(RenderableSubmesh.MaterialAlphaController),
+        nameof(RenderableSubmesh.MaterialGlow),
         nameof(RenderableSubmesh.Flipbook),
         nameof(RenderableSubmesh.MaterialGlossiness),
         nameof(RenderableSubmesh.SpecularColor),
@@ -158,6 +159,7 @@ public sealed class RenderableSubmeshClonerTests
         AssertEquivalent(source, clone, true);
         Assert.Same(source.ShaderMetadata, clone.ShaderMetadata);
         Assert.Same(source.MaterialAlphaController, clone.MaterialAlphaController);
+        Assert.Same(source.MaterialGlow, clone.MaterialGlow);
         Assert.Same(source.ParticleRuntime, clone.ParticleRuntime);
         // SF-LAYERS Part B: the stack source and the raw .mesh COLOR it holds stay one shared array.
         var cloneLayers = Assert.IsType<StarfieldLayerStackSource>(clone.StarfieldLayers);
@@ -212,6 +214,7 @@ public sealed class RenderableSubmeshClonerTests
 
         Assert.Same(renderState.ShaderMetadata, clone.ShaderMetadata);
         Assert.Same(renderState.MaterialAlphaController, clone.MaterialAlphaController);
+        Assert.Same(renderState.MaterialGlow, clone.MaterialGlow);
         Assert.Same(renderState.ParticleRuntime, clone.ParticleRuntime);
         // SF-LAYERS Part B: both Starfield members are render state (the geometry input has neither).
         Assert.Null(geometry.StarfieldLayers);
@@ -489,6 +492,7 @@ public sealed class RenderableSubmeshClonerTests
             DstBlendMode = 5,
             MaterialAlpha = 0.48f,
             MaterialAlphaController = alphaController,
+            MaterialGlow = new NifMaterialGlowAnimation(new Vector3(0.1f, 0.2f, 0.3f), 2f, null, null),
             Flipbook = CreateFlipbook(tag),
             MaterialGlossiness = 49f,
             SpecularColor = (0.50f, 0.51f, 0.52f),

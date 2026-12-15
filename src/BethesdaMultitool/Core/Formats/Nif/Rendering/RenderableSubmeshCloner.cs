@@ -170,6 +170,7 @@ internal static class RenderableSubmeshCloner
             AuthoredSkinAlbedo = renderState.AuthoredSkinAlbedo,
             SubsurfaceColor = renderState.SubsurfaceColor,
             AnimatedEmissiveColor = renderState.AnimatedEmissiveColor,
+            MaterialGlow = renderState.MaterialGlow,
             EmissiveColor = renderState.EmissiveColor,
             Lighting30EmissionColor = renderState.Lighting30EmissionColor,
             IsLighting30 = renderState.IsLighting30,

@@ -2796,6 +2796,7 @@ internal sealed class ReferenceMeshCache12 : IDisposable, ISubmissionParticipant
                     Lighting30Emission = new Vector4(
                         sub.Lighting30EmissionColor,
                         sub.Lighting30EmissionMultiplier),
+                    MaterialGlow = sub.MaterialGlow,
                     SourceBlockIndex = sub.SourceBlockIndex,
                     MaterializationSourceIndex = i,
                     LocalBoundsCenter = sub.LocalBoundsCenter,

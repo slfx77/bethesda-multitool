@@ -423,6 +423,7 @@ internal static class NifGeometryExtractor
         var alphaControllersByProperty = NifMaterialAlphaControllerCollector.Collect(data, nif)
             .GroupBy(static controller => controller.MaterialPropertyRef)
             .ToDictionary(static group => group.Key, static group => group.First());
+        var glowByMaterial = NifMaterialGlowCollector.Collect(data, nif);
 
         // TES3/TES4-era scene-graph NiTextureEffect environment sphere maps (glass-armor chrome,
         // authored window reflections). Null for the overwhelmingly common NIF with no effects —
@@ -1436,6 +1437,21 @@ internal static class NifGeometryExtractor
                 if (propRefs != null && submesh.IsEmissive && !externalEmittance)
                 {
                     submesh.EmissiveColor = NifBlockParsers.ReadMaterialEmissive(data, nif, propRefs);
+                }
+
+                // The same emission while it plays (signs, consoles, slot machine lights). A Lighting30 shape keeps its
+                // multiplier's curve under External_Emittance; a full-bright one takes the external color alone.
+                if (propRefs != null && glowByMaterial.Count > 0 &&
+                    (isLighting30 || (submesh.IsEmissive && !externalEmittance)))
+                {
+                    foreach (var propertyRef in propRefs)
+                    {
+                        if (glowByMaterial.TryGetValue(propertyRef, out var glow))
+                        {
+                            submesh.MaterialGlow = glow;
+                            break;
+                        }
+                    }
                 }
 
                 // Morrowind predates WaterShaderProperty. Its placed Vivec surface is an ordinary

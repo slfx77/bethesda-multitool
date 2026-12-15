@@ -255,6 +255,7 @@ internal sealed class BethesdaViewerStaticRenderer12
         _requiresContinuousFrames = routedDraws.Any(static draw =>
             draw.Submesh.UvScrollVelocity != Vector2.Zero ||
             draw.Submesh.MaterialAlphaController is not null ||
+            draw.Submesh.MaterialGlow is not null ||
             draw.Submesh.Flipbook is not null);
     }
 
@@ -815,7 +816,8 @@ internal sealed class BethesdaViewerStaticRenderer12
             submesh.IsDecal ||
             submesh.DepthTestOff ||
             draw.NativeSemantics.NativeAlphaRenderMode == NifAlphaRenderMode.AlphaToCoverage ||
-            submesh.MaterialAlphaController is not null)
+            submesh.MaterialAlphaController is not null ||
+            submesh.MaterialGlow is not null)
         {
             return default;
         }
@@ -1047,11 +1049,11 @@ internal sealed class BethesdaViewerStaticRenderer12
                 submesh.GradientMap?.BindlessIndex ??
                 submesh.FalloutHairAniso?.BindlessIndex ??
                 submesh.Lighting30GlowMap?.BindlessIndex ?? _neutralTextureIndex),
-            Specular = submesh.EffectiveSpecular,
+            Specular = MaterialGlowConstants12.Specular(submesh, elapsedSeconds, animationsEnabled: true),
             CameraRight = new Vector4(cameraRight, 0f),
             CameraUp = new Vector4(cameraUp, 0f),
             EffectTint = new Vector4(submesh.EffectTint, submesh.HasEffectFalloff ? 1f : 0f),
-            EffectFalloff = ResolveEffectFalloff(submesh),
+            EffectFalloff = ResolveEffectFalloff(submesh, elapsedSeconds),
             EnvMap = submesh.EnvMapState,
             UvScroll = new Vector4(
                 WrapUv(submesh.UvScrollVelocity.X, elapsedSeconds),
@@ -1129,7 +1131,7 @@ internal sealed class BethesdaViewerStaticRenderer12
         return rotation;
     }
 
-    private static Vector4 ResolveEffectFalloff(CachedSubmesh12 submesh)
+    private static Vector4 ResolveEffectFalloff(CachedSubmesh12 submesh, float elapsedSeconds)
     {
         // SF-LAYERS Part B (item 19): the constant Lerp and the layer stack's constant Multiply fallback (B17) share
         // the EffectFalloff lane.
@@ -1152,7 +1154,7 @@ internal sealed class BethesdaViewerStaticRenderer12
 
         return submesh.HasEffectFalloff
             ? submesh.EffectFalloffParams
-            : submesh.Lighting30Emission;
+            : MaterialGlowConstants12.Lighting30Emission(submesh, elapsedSeconds, animationsEnabled: true);
     }
 
     private static float WrapUv(float velocity, float elapsedSeconds)

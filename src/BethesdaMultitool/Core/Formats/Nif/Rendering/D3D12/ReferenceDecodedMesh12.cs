@@ -232,4 +232,6 @@ internal sealed record DecodedSubmesh12(
     bool UsesModelSpaceNormals = false,
     Quaternion? MorrowindSphereRotation = null,
     // Ordinary desktop Fallout 3 / New Vegas BSShaderNoLighting has no scene-depth input.
-    bool HasClassicFalloutNoLightingPixels = false);
+    bool HasClassicFalloutNoLightingPixels = false,
+    // Fallout 3 / New Vegas material emission that plays over time (NifMaterialGlowCollector). Null = static emission.
+    NifMaterialGlowAnimation? MaterialGlow = null);

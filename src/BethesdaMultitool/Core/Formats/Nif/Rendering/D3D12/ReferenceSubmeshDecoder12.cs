@@ -246,6 +246,7 @@ internal static class ReferenceSubmeshDecoder12
                 : null,
             OriginalSkyrimSkin: skinMaterial,
             UsesModelSpaceNormals: options.UseModelSpaceNormals && hasBump,
+            MaterialGlow: submesh.MaterialGlow,
             // Only a billboard of a node-frame mode carries the frame.
             BillboardNodeFrame: submesh.IsBillboard && NifBillboardFacing.UsesNodeFrame(submesh.BillboardMode)
                 ? submesh.BillboardNodeFrame

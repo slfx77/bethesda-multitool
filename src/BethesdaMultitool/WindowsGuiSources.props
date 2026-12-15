@@ -31,6 +31,7 @@
     <BmtWindowsGuiSource Include="$(BmtWindowsGuiRendering)D3D12\ExportFramingOverlay.cs" />
     <BmtWindowsGuiSource Include="$(BmtWindowsGuiRendering)D3D12\GeometryDrawValidator12.cs" />
     <BmtWindowsGuiSource Include="$(BmtWindowsGuiRendering)D3D12\LiveParticleOwner12.cs" />
+    <BmtWindowsGuiSource Include="$(BmtWindowsGuiRendering)D3D12\MaterialGlowConstants12.cs" />
     <BmtWindowsGuiSource Include="$(BmtWindowsGuiRendering)D3D12\MeshMaterializationResult.cs" />
     <BmtWindowsGuiSource Include="$(BmtWindowsGuiRendering)D3D12\ModernWaterResources12.cs" />
     <BmtWindowsGuiSource Include="$(BmtWindowsGuiRendering)D3D12\NavMeshRenderer12.cs" />

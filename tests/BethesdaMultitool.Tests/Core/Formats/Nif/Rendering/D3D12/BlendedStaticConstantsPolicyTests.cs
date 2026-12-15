@@ -34,6 +34,7 @@ public sealed class BlendedStaticConstantsPolicyTests
             none with { HasRigidNodeAnimation = true },
             none with { HasPhysicsLiteSway = true },
             none with { HasMaterialAlphaController = true },
+            none with { HasMaterialGlow = true },
             none with { IsGrass = true },
             none with { IsTallGrass = true },
             none with { HasLiveParticles = true },
@@ -44,7 +45,7 @@ public sealed class BlendedStaticConstantsPolicyTests
             none with { HasSkin = true },
         };
 
-        Assert.Equal(12, single.Distinct().Count());
+        Assert.Equal(13, single.Distinct().Count());
         foreach (var facts in single)
         {
             Assert.False(BlendedStaticConstantsPolicy.IsStaticClass(facts));

@@ -175,6 +175,8 @@ public sealed class NifNeutralFidelityCensusTests
         [nameof(RenderableSubmesh.IsLighting30)] = NifNeutralFidelity.NotReadByGlbWriter,
         [nameof(RenderableSubmesh.Lighting30EmissionMultiplier)] = NifNeutralFidelity.NotReadByGlbWriter,
         [nameof(RenderableSubmesh.Lighting30GlowMapTexturePath)] = NifNeutralFidelity.NotReadByGlbWriter,
+        // Playing FO3/FNV emission is drawn in the D3D12 views only; no export writes it.
+        [nameof(RenderableSubmesh.MaterialGlow)] = NifNeutralFidelity.NotReadByGlbWriter,
         [nameof(RenderableSubmesh.UvScrollVelocity)] = NifNeutralFidelity.NotReadByGlbWriter,
         // SF-LAYERS Part B: the layer stack draws in the D3D12 views only; GLB and Blender exports keep the base layer.
         [nameof(RenderableSubmesh.StarfieldMeshVertexColors)] = NifNeutralFidelity.NotReadByGlbWriter,

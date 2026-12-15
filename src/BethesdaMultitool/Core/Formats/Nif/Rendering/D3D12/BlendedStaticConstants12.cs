@@ -355,6 +355,7 @@ internal sealed class BlendedStaticConstants12(
             HasRigidNodeAnimation: submesh.RigidNodeAnimation is not null,
             HasPhysicsLiteSway: submesh.PhysicsLiteSway is not null,
             HasMaterialAlphaController: submesh.MaterialAlphaController is not null,
+            HasMaterialGlow: submesh.MaterialGlow is not null,
             IsGrass: draw.IsGrass,
             IsTallGrass: submesh.IsTallGrass,
             HasLiveParticles: submesh.LiveParticles is not null,

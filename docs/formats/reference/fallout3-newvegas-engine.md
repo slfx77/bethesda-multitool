@@ -185,3 +185,16 @@ another reference file (the table in CLAUDE.md lists them).
   Maps plays the whole Idle; the slot machine special case of 2026-12-03 (CollectWorldIdle) is gone.
   Known gap: BMT plays the first sequence whose name contains "idle" (NifControllerSequenceTrackCollector), not the
   engine's two exact names.
+- **New Vegas material glow over time** (2026-12-15; read in the X360 MemDebug 2010-8-22 with `ppc_dump.py`; censuses
+  in `TestOutput/takeover-20261207/evidence/animated-glow/`): `NiMaterialColorController::Update` (0x82DB90F8) limits
+  each color component to 0..1 and writes it over the material's emission (target 3) or specular color (target 2);
+  targets 0 and 1 do nothing. `BSMaterialEmittanceMultController::Update` (0x82AB7158) writes the sampled value over
+  the emission multiplier, without a limit. Both replace the stored value. Under a controller manager both skip
+  `NiTimeController::ComputeScaledTime` (0x82E47950): the sequence's clock alone counts, not the controller's own
+  window, cycle or active flag. Outside a manager a controller plays only while its active flag is set (0x82A06570).
+  After the cycle is folded in, the time is limited to the stop time, so a play-once controller holds its last moment.
+  On a placed object the material glow therefore plays by itself in two cases: driven by the Idle or SpecialIdle of
+  the item above, or by an active controller of its own. In the PC `Fallout - Meshes.bsa` that is up to 218 of 325 New
+  Vegas models with a changing glow and up to 110 of 158 in Fallout 3; the rest wait for a script or a switch. BMT
+  follows this since 2026-12-15 (`NifMaterialGlowCollector`). Not seen in the running game: signs that play once and
+  hold a dark last key (`nv_acessign.nif`, `nv_tops_cashier_sign.nif`, `nv_tops_diner_sign.nif`).

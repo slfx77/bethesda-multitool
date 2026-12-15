@@ -81,6 +81,8 @@ internal static class FnvClassicBasicShaderPolicy
             submesh.BindPosePositions is not null ||
             !string.IsNullOrWhiteSpace(submesh.Lighting30GlowMapTexturePath) ||
             HasEmission(submesh.Lighting30EmissionColor) ||
+            // A glow that plays may start at black; the basic route would never draw it.
+            submesh.MaterialGlow is not null ||
             !string.IsNullOrWhiteSpace(submesh.ClassicEnvironmentMapTexturePath) ||
             !string.IsNullOrWhiteSpace(submesh.ClassicParallaxHeightMapTexturePath) ||
             string.IsNullOrWhiteSpace(effectiveDiffuseTexturePath) ||

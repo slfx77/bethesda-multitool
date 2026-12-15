@@ -422,7 +422,7 @@ public sealed class BethesdaViewerRenderSession12SourceContractTests
         var textureIndices = SourceContract.Extract(
             renderer,
             "TexIndices = new TexIndexQuad(",
-            "Specular = submesh.EffectiveSpecular,");
+            "Specular = MaterialGlowConstants12.Specular(");
 
         Assert.Contains("uint neutralTextureIndex", renderer, StringComparison.Ordinal);
         Assert.Contains("_neutralTextureIndex = neutralTextureIndex;", renderer, StringComparison.Ordinal);
