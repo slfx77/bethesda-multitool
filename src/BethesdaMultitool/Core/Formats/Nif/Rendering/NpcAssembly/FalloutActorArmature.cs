@@ -16,6 +16,9 @@ internal sealed record FalloutActorArmature(
     /// <summary>The armature's priority for the selected physical sex.</summary>
     internal byte Priority { get; init; }
 
+    /// <summary>The armor record's own slots, which decide what it hides; its meshes may store fewer.</summary>
+    internal uint ArmorBipedFlags { get; init; }
+
     /// <summary>The selected sex's material swap record (MO2S or MO3S), if authored.</summary>
     internal uint? MaterialSwapFormId { get; init; }
 

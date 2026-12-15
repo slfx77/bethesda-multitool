@@ -48,7 +48,12 @@ internal static class FalloutActorSceneBuilder
             throw new NotSupportedException("The Fallout race skeleton has no named bones.");
         }
         var excludedHeadShapes = options.IncludeHair ? null : Fallout4ActorHair.PartNames(appearance);
-        AddAsset(scene, appearance.FaceGenNifPath, null, byName, meshArchives, textures, excludedHeadShapes, appearance.Game, token);
+        var headwear = options.HeadOnly || !options.IncludeEquipment ? null : Fallout4ActorHeadwear.Create(appearance);
+        if (headwear?.HidesHead != true)
+        {
+            AddAsset(scene, appearance.FaceGenNifPath, null, byName, meshArchives, textures, excludedHeadShapes,
+                appearance.Game, token, headwear);
+        }
         foreach (var part in scene.MeshParts)
         {
             if (appearance.Game == BethesdaGame.Fallout4)
@@ -78,7 +83,8 @@ internal static class FalloutActorSceneBuilder
 
     private static void AddAsset(GlbScene scene, string path, EquippedItem? source,
         IReadOnlyDictionary<string, int> canonical, MeshArchiveSet meshes,
-        NifTextureResolver textures, HashSet<string>? excludedShapes, BethesdaGame game, CancellationToken token)
+        NifTextureResolver textures, HashSet<string>? excludedShapes, BethesdaGame game, CancellationToken token,
+        Fallout4ActorHeadwear? headwear = null)
     {
         token.ThrowIfCancellationRequested();
         var raw = Load(path, game, meshes);
@@ -160,7 +166,22 @@ internal static class FalloutActorSceneBuilder
                 });
                 continue;
             }
-            scene.MeshParts.Add(part);
+            if (headwear is null)
+            {
+                scene.MeshParts.Add(part);
+            }
+            else if (headwear.Show(part.Submesh, part.Name, raw.Data, raw.Info) is { } visible)
+            {
+                // Only now: the material model above finds its shapes by their full triangle count.
+                scene.MeshParts.Add(new GlbMeshPart
+                {
+                    Name = part.Name,
+                    NodeIndex = part.NodeIndex,
+                    Submesh = visible,
+                    Skin = part.Skin,
+                    FollowBoneName = part.FollowBoneName
+                });
+            }
         }
     }
 

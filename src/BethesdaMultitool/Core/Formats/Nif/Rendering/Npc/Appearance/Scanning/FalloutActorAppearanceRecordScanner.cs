@@ -215,8 +215,12 @@ internal static class FalloutActorAppearanceRecordScanner
                 female = null;
             }
         }
+        var slots = fields.FirstOrDefault(static field => field.Signature == "DATA" && field.Data.Length >= 68)?.Data;
         return new RaceScanEntry
         {
+            Fallout4HeadSlots = slots is null ? null : new Fallout4HeadSlots(
+                BinaryUtils.ReadInt32(slots, 48, bigEndian), BinaryUtils.ReadInt32(slots, 52, bigEndian),
+                BinaryUtils.ReadInt32(slots, 64, bigEndian)),
             EditorId = Text(fields, "EDID"), SkinFormId = Form(fields, "WNAM", bigEndian),
             MaleSkeletonModelPath = maleSkeleton, FemaleSkeletonModelPath = femaleSkeleton
         };

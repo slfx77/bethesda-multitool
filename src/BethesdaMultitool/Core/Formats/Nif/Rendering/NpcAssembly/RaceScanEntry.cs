@@ -65,6 +65,9 @@ internal sealed class RaceScanEntry
     /// <summary>The female tongue texture, RACE head part INDX 5 ICON (Fallout 3 and New Vegas).</summary>
     public string? FemaleTongueTexturePath { get; init; }
 
+    /// <summary>Fallout 4 and 76: the slots at which headwear hides the head, the hair and the beard (DATA).</summary>
+    public Fallout4HeadSlots? Fallout4HeadSlots { get; init; }
+
     public string? MaleEyeLeftModelPath { get; init; }
     public string? FemaleEyeLeftModelPath { get; init; }
     public string? MaleEyeRightModelPath { get; init; }

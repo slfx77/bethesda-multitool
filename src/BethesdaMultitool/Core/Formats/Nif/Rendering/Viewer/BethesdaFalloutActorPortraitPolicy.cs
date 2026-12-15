@@ -7,11 +7,10 @@ namespace BethesdaMultitool.Core.Formats.Nif.Rendering.Viewer;
 internal static class BethesdaFalloutActorPortraitPolicy
 {
     private const string HumanSkeleton = @"actors\character\characterassets\skeleton.nif";
-    private const uint CapSlot = 1;
+    // Hair top and long, head, headband, eyes, beard and mouth (30 to 32 and 46 to 49), with the neck beside them.
+    private const uint HeadSlots = 0b111 | (0b1111 << 16);
+    private const uint NeckSlot = 1 << 20;
     private const uint BodySlot = 1 << 3;
-    private const uint HandSlots = (1 << 4) | (1 << 5);
-    // Piper's original gloves ARMA owns both hands plus bit 21: 0x00200030.
-    private const uint HandAccessorySlot = 1 << 21;
     private static readonly string[] Names =
         ["HEAD", "Neck", "Chest", "LArm_Collarbone", "LArm_UpperArm", "RArm_Collarbone", "RArm_UpperArm"];
     private static readonly int[] Parents = [1, 2, -1, 2, 3, 2, 5];
@@ -62,12 +61,13 @@ internal static class BethesdaFalloutActorPortraitPolicy
                 {
                     continue;
                 }
+                var headwear = (item.BipedFlags & HeadSlots) != 0;
                 if (item.IsPowerArmor || item.FalloutArmature is null || headParts.Contains(index) ||
-                    (item.BipedFlags & CapSlot) != 0 && item.BipedFlags != CapSlot)
+                    headwear && (item.BipedFlags & ~(HeadSlots | NeckSlot)) != 0)
                 {
                     return null;
                 }
-                if (item.BipedFlags == CapSlot)
+                if (headwear)
                 {
                     if (torsoParts.Contains(index))
                     {
@@ -75,17 +75,15 @@ internal static class BethesdaFalloutActorPortraitPolicy
                     }
                     headParts.Add(index);
                 }
-                else if ((item.BipedFlags & BodySlot) != 0 && (item.BipedFlags & 7) == 0)
+                else if ((item.BipedFlags & BodySlot) != 0)
                 {
                     torsoParts.Add(index);
                 }
-                else if ((item.BipedFlags & ~(HandSlots | HandAccessorySlot)) != 0 ||
-                         (item.BipedFlags & HandSlots) == 0)
+                else if (item.BipedFlags == 0)
                 {
-                    // The current verified assembly admits a cap, body and hands. An
-                    // unfamiliar headwear/attachment slot retains complete-model framing.
                     return null;
                 }
+                // Anything else is worn below the head (gloves, armor pieces) and leaves the crop alone.
                 ownedParts.Add(index);
             }
         }

@@ -95,6 +95,7 @@ internal static class FalloutActorNpcAppearanceFactory
             Game = index.Game, NpcFormId = formId, EditorId = npc.EditorId, FullName = npc.FullName,
             IsFemale = npc.IsFemale, SkeletonNifPath = skeleton, SkinFormId = skinId,
             HeadParts = headParts, Fallout4HairColor = hairColor, Fallout4BodyTint = npc.Fallout4BodyTint,
+            Fallout4HeadSlots = race?.Fallout4HeadSlots,
             DefaultOutfitFormId = npc.DefaultOutfitFormId, SkinParts = skin.AsReadOnly(), EquippedItems = outfit,
             FaceGenNifPath = NpcAppearancePathDeriver.BuildFaceGenNifPath(origin?.Plugin ?? pluginName,
                 origin?.FileLocalFormId ?? formId, index.Game),
@@ -166,6 +167,7 @@ internal static class FalloutActorNpcAppearanceFactory
                 FalloutArmature = new FalloutActorArmature(armorId, addonId, textureId, texture)
                 {
                     Priority = npc.IsFemale ? addon.FemalePriority : addon.MalePriority,
+                    ArmorBipedFlags = armor.BipedFlags,
                     MaterialSwapFormId = swapId,
                     MaterialSwap = swap,
                     ColorRemappingIndex = npc.IsFemale ? addon.FemaleColorRemappingIndex : addon.MaleColorRemappingIndex

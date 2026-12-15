@@ -107,6 +107,9 @@ internal sealed class NpcAppearance
     /// </summary>
     public Vector4? Fallout4BodyTint { get; init; }
 
+    /// <summary>Where the race of a Fallout 4 or 76 actor wears headwear; null for another game.</summary>
+    public Fallout4HeadSlots? Fallout4HeadSlots { get; init; }
+
     public IReadOnlyList<EquippedItem> SkinParts { get; init; } = [];
 
     // Hair color tint (packed 0x00BBGGRR from HCLR subrecord)
@@ -201,6 +204,7 @@ internal sealed class NpcAppearance
             Weight = Weight,
             BodyTint = BodyTint,
             Fallout4BodyTint = Fallout4BodyTint,
+            Fallout4HeadSlots = Fallout4HeadSlots,
             SkinParts = SkinParts,
             HairColor = HairColor,
             Fallout4HairColor = Fallout4HairColor,

@@ -169,14 +169,32 @@ public sealed class BethesdaFalloutActorPortraitTests
     [InlineData(0u)]
     [InlineData(9u)]
     [InlineData(10u)]
-    [InlineData(0x200u)]
-    [InlineData(0x00200000u)]
+    [InlineData(0x00010200u)]
     public void UnknownOrMixedEquipmentSlotsRetainFullFrame(uint flags)
     {
         var (scene, appearance) = Fixture();
         scene.MeshParts.Add(Part("unknown.nif", [0, 0, 0, 1, 0, 0, 0, 0, 1]));
         appearance.EquippedItems!.Add(Item("unknown.nif", flags));
         Assert.Null(BethesdaActorPortraitPolicy.Bind(scene, appearance));
+    }
+
+    /// <summary>A hood, glasses or a mask belongs to the head; a scarf or an armor piece leaves the crop alone.</summary>
+    /// <param name="flags">The slots of the worn mesh.</param>
+    /// <param name="head">Whether it widens the head region.</param>
+    [Theory]
+    [InlineData(0x3u, true)]
+    [InlineData(0x00020000u, true)]
+    [InlineData(0x00180000u, true)]
+    [InlineData(0x00100000u, false)]
+    [InlineData(0x200u, false)]
+    public void EveryPartOfTheHeadGivesThePortraitItsFrame(uint flags, bool head)
+    {
+        var (scene, appearance) = Fixture();
+        scene.MeshParts.Add(Part("worn.nif", [0, 0, 125, 1, 0, 125, 0, 0, 130]));
+        appearance.EquippedItems!.Add(Item("worn.nif", flags));
+        var binding = Assert.IsType<BethesdaActorPortraitBinding>(BethesdaActorPortraitPolicy.Bind(scene, appearance));
+        Assert.Equal(head, binding.HeadParts.Contains(3));
+        Assert.DoesNotContain(3, binding.TorsoParts);
     }
 
     /// <summary>Slot metadata alone cannot qualify a missing ARMA identity or power-armor frame.</summary>

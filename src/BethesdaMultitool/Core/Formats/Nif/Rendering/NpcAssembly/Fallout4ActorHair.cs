@@ -35,13 +35,14 @@ internal static class Fallout4ActorHair
         return true;
     }
 
-    /// <summary>The shapes of the hair itself, for a picture without it.</summary>
-    internal static HashSet<string> PartNames(NpcAppearance appearance)
+    /// <summary>The shapes of the hair, or of another kind of head part, with the extra parts they bring.</summary>
+    internal static HashSet<string> PartNames(NpcAppearance appearance,
+        SkyrimHeadPartType type = SkyrimHeadPartType.Hair)
     {
         var active = appearance.HeadParts.Where(static part => !part.IsRaceDefaultOnly)
             .ToDictionary(static part => part.FormId);
-        var pending = new Stack<uint>(active.Values.Where(static part =>
-            part.Definition.PartType == SkyrimHeadPartType.Hair).Select(static part => part.FormId));
+        var pending = new Stack<uint>(active.Values.Where(part =>
+            part.Definition.PartType == type).Select(static part => part.FormId));
         var visited = new HashSet<uint>();
         var names = new HashSet<string>(StringComparer.Ordinal);
         while (pending.TryPop(out var id))
