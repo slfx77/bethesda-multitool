@@ -80,10 +80,11 @@ another reference file (the table in CLAUDE.md lists them).
 #     The X file rule, by record type (Read in PC Morrowind.exe 2026-12-15: the vtables whose load, slot +0x134, is
 #     0x4F0400 and whose test, slot +0x148, is 0x4F0790): ACTI, CONT, DOOR, LEVC, NPC_ and CREA; LIGH through its own
 #     load 0x4D2440, which calls 0x4F0400 when the record names a model. A static (load 0x4F1380) loads the plain file
-#     alone. ⚠ Known gap: the app's world view asks for a placed object's plain file only, so on the Xbox discs the
-#     objects that have none are not drawn: 159 activators on the 2002 disc; 201 activators, two doors and a light on
-#     GOTY (shop and tavern signs, banners, the nine silt striders, Sotha Sil's levers and doors). No placed static is
-#     among them. Steam has both files for each (MW-XBOX-NAMES-X/oracle/placed.py).
+#     alone. The world view asks for a placed object's plain file, and MeshArchiveSet answers with the X file when the
+#     plain one is missing and both X files are there: 159 activators on the 2002 disc; 201 activators, two doors and a
+#     light on GOTY (shop and tavern signs, banners, the nine silt striders, Sotha Sil's levers and doors). No placed
+#     static is among them, and Steam has both files for each (MW-XBOX-NAMES-X/oracle/placed.py). ⚠ Known gap: an X
+#     file holds no motion (its KF does) and the world view does not bind the KF, so these stand still.
 ```
 
 ## Notes that followed `audio info` in the command list

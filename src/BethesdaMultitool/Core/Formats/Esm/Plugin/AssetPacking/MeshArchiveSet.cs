@@ -60,6 +60,9 @@ internal sealed class MeshArchiveSet : IDisposable
     // The selection reads through the same shared readers. Holding them from the start keeps the work of opening
     // every archive in the load, instead of in the first model a view asks for.
     private readonly ArchiveLease[] _openArchives;
+
+    // Every open archive is Morrowind's (version 0x100): XFileOf applies.
+    private readonly bool _isMorrowind;
     private MeshAdmissionKeys? _meshAdmissionKeys;
 
     // BMT's guard 2 for Fallout 4 precombined art (FO4-HIDE-ABSENT rule row 10), not an engine rule: a names-only
@@ -117,6 +120,8 @@ internal sealed class MeshArchiveSet : IDisposable
 
         ArchiveSetIdentity = string.Join("|", idParts);
         _openArchives = OpenArchives(archivePaths);
+        _isMorrowind = _openArchives.Length > 0 && Array.TrueForAll(_openArchives,
+            static lease => lease.Reader.Bsa is { Header.IsMorrowind: true });
     }
 
     public string PrimaryPath => ArchivePaths.FirstOrDefault() ?? _selection.Plan.Mounts.FirstOrDefault()?.Path ?? string.Empty;
@@ -307,7 +312,8 @@ internal sealed class MeshArchiveSet : IDisposable
     /// <summary>
     ///     Extracts a mesh by virtual path. <paramref name="resolvedPath" /> reports the path the
     ///     bytes actually came from — equal to the request for an exact hit, or the substituted path
-    ///     when a fuzzy fallback matched a renamed asset (used to surface "Fallback Mesh" in the UI).
+    ///     when a fuzzy fallback matched a renamed asset (used to surface "Fallback Mesh" in the UI) or a
+    ///     Morrowind model is stored as its X files alone (<see cref="XFileOf" />).
     /// </summary>
     public bool TryExtractFile(string virtualPath, out byte[] data, out string archivePath, out string resolvedPath)
     {
@@ -742,11 +748,51 @@ internal sealed class MeshArchiveSet : IDisposable
         }
         probe = _selection.Probe(path, freshness);
         if (probe.Status != AssetSelectionStatus.Missing) return path;
+        if (XFileOf(path, freshness) is { } xFile)
+        {
+            probe = xFile;
+            return xFile.RequestedPath;
+        }
+
         // An exact search answers a missing path with the path itself, unless the file may have another extension.
         if (!_enableFuzzy && !AssetPathRules.ExtensionSwaps.ContainsKey(Path.GetExtension(path))) return path;
         var resolved = Resolve(path).ResolvedPath ?? path;
         if (resolved != path) probe = null;
         return resolved;
+    }
+
+    /// <summary>
+    ///     The X file Morrowind.exe loads for a model the archives do not hold under its own name:
+    ///     X&lt;stem&gt;.nif in the same folder, when X&lt;stem&gt;.kf is there too. The Xbox discs store most
+    ///     animated models that way alone: the silt striders, the banners, the creatures.
+    /// </summary>
+    /// <remarks>
+    ///     Read in PC Morrowind.exe on December 15, 2026: the load at 0x4F0400 asks the test at 0x4F0790 for the KF,
+    ///     and activators, containers, doors, creatures, NPCs and lights (through 0x4D2440) load that way; a static
+    ///     (0x4F1380) loads its plain file alone. A path does not say which record asks for it, so this answers for
+    ///     every model, and only once the plain file is missing: no static placed on either Xbox disc names such a
+    ///     model. The program prefers the X file even where the plain one is stored. The plain one carries its own
+    ///     motion and draws the same model at rest (compared on the PC's silt strider), so it stays the first choice.
+    /// </remarks>
+    /// <param name="path">A normalized path whose own probe answered missing.</param>
+    /// <param name="freshness">The freshness of that probe, so a cache key and the read it stands for agree.</param>
+    /// <returns>The X file's probe, or null when the rule does not apply.</returns>
+    private AssetSelectionReceipt? XFileOf(string path, AssetProbeFreshness freshness)
+    {
+        if (!_isMorrowind || !path.StartsWith(@"meshes\", StringComparison.Ordinal) ||
+            !path.EndsWith(".nif", StringComparison.Ordinal))
+        {
+            return null;
+        }
+
+        var cut = path.LastIndexOf('\\') + 1;
+        var model = string.Concat(path.AsSpan(0, cut), "x", path.AsSpan(cut));
+        var probe = _selection.Probe(model, freshness);
+        return probe.Status == AssetSelectionStatus.Selected &&
+               _selection.Probe(string.Concat(model.AsSpan(0, model.Length - 4), ".kf"), freshness).Status ==
+               AssetSelectionStatus.Selected
+            ? probe
+            : null;
     }
 
     private DataFolderResolution Resolve(string normalizedPath)
