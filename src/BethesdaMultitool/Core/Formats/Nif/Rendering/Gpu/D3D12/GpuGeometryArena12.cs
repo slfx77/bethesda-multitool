@@ -249,6 +249,14 @@ internal sealed unsafe class GpuGeometryArena12 : ITrackableResource, IDisposabl
         ReadOnlySpan<byte> vertexBytes, ReadOnlySpan<byte> indexBytes, string? debugTag = null,
         Action<GeometryAllocation12>? retainAllocation = null)
     {
+        return Upload(new PackedStreams(vertexBytes, indexBytes), debugTag, retainAllocation);
+    }
+
+    /// <summary>The mapped upload above, with the streams written in place instead of copied from packed ones.</summary>
+    public GeometryAllocation12 Upload<TStreams>(
+        TStreams streams, string? debugTag = null, Action<GeometryAllocation12>? retainAllocation = null)
+        where TStreams : IGeometryStreams12, allows ref struct
+    {
         VerifyAccess();
         ObjectDisposedException.ThrowIf(_disposed, this);
         if (BackingMode != GpuGeometryArenaBackingMode.UploadHeap)
@@ -257,13 +265,15 @@ internal sealed unsafe class GpuGeometryArena12 : ITrackableResource, IDisposabl
                 "DEFAULT-heap geometry must be uploaded through the command-list overload.");
         }
 
-        if (vertexBytes.Length == 0)
-            throw new ArgumentException("Refusing to upload zero vertices.", nameof(vertexBytes));
+        var vertexBytes = streams.VertexBytes;
+        var indexBytes = streams.IndexBytes;
+        if (vertexBytes == 0)
+            throw new ArgumentException("Refusing to upload zero vertices.", nameof(streams));
 
-        var allocationBytes = CalculateAllocationBytes(vertexBytes.Length, indexBytes.Length);
-        var alignedVertexBytes = AlignUp(vertexBytes.Length, RegionAlignment);
-        var totalBytes = checked(alignedVertexBytes + indexBytes.Length);
-        if (!CanUpload(vertexBytes.Length, indexBytes.Length))
+        var allocationBytes = CalculateAllocationBytes(vertexBytes, indexBytes);
+        var alignedVertexBytes = AlignUp(vertexBytes, RegionAlignment);
+        var totalBytes = checked(alignedVertexBytes + indexBytes);
+        if (!CanUpload(vertexBytes, indexBytes))
         {
             throw new GpuGeometryMemoryHeldException();
         }
@@ -274,19 +284,17 @@ internal sealed unsafe class GpuGeometryArena12 : ITrackableResource, IDisposabl
         {
             var allocation = _allocator.Allocate(totalBytes);
             rollback.OwnAllocation(allocation);
-            RetainAllocation(retainAllocation, rollback, allocation, vertexBytes.Length, indexBytes.Length, debugTag);
+            RetainAllocation(retainAllocation, rollback, allocation, vertexBytes, indexBytes, debugTag);
             VerifyAllocationCharge(allocation, allocationBytes);
             var backing = EnsureBlocksThrough(allocation.BlockIndex);
 
             var cpuBase = (byte*)backing.MappedPointer + allocation.Offset;
-            vertexBytes.CopyTo(new Span<byte>(cpuBase, vertexBytes.Length));
-            if (indexBytes.Length > 0)
-                indexBytes.CopyTo(new Span<byte>(cpuBase + alignedVertexBytes, indexBytes.Length));
+            WriteStreams(cpuBase, streams, alignedVertexBytes);
             EmitAudit("alloc", allocation, debugTag);
             var block = backing.Resource;
             var gpuBase = block.GPUVirtualAddress + (ulong)allocation.Offset;
             var result = new GeometryAllocation12(allocation, gpuBase, gpuBase + (ulong)alignedVertexBytes,
-                (uint)vertexBytes.Length, (uint)indexBytes.Length, debugTag);
+                (uint)vertexBytes, (uint)indexBytes, debugTag);
             rollback.TransferAllocation();
             _failedMappedUploads.Remove(rollback);
             return result;
@@ -340,24 +348,38 @@ internal sealed unsafe class GpuGeometryArena12 : ITrackableResource, IDisposabl
         string? debugTag = null,
         Action<GeometryAllocation12>? retainAllocation = null)
     {
+        return Upload(cmd, deletionQueue, new PackedStreams(vertexBytes, indexBytes), debugTag, retainAllocation);
+    }
+
+    /// <summary>The render-frame upload above, with the streams written in place instead of copied from packed ones.</summary>
+    public GeometryAllocation12 Upload<TStreams>(
+        ID3D12GraphicsCommandList cmd,
+        GpuDeletionQueue12 deletionQueue,
+        TStreams streams,
+        string? debugTag = null,
+        Action<GeometryAllocation12>? retainAllocation = null)
+        where TStreams : IGeometryStreams12, allows ref struct
+    {
         VerifyAccess();
         if (BackingMode == GpuGeometryArenaBackingMode.UploadHeap)
         {
-            return Upload(vertexBytes, indexBytes, debugTag, retainAllocation);
+            return Upload(streams, debugTag, retainAllocation);
         }
 
         ObjectDisposedException.ThrowIf(_disposed, this);
         ArgumentNullException.ThrowIfNull(cmd);
         ArgumentNullException.ThrowIfNull(deletionQueue);
-        if (vertexBytes.Length == 0)
+        var vertexBytes = streams.VertexBytes;
+        var indexBytes = streams.IndexBytes;
+        if (vertexBytes == 0)
         {
-            throw new ArgumentException("Refusing to upload zero vertices.", nameof(vertexBytes));
+            throw new ArgumentException("Refusing to upload zero vertices.", nameof(streams));
         }
 
-        var allocationBytes = CalculateAllocationBytes(vertexBytes.Length, indexBytes.Length);
-        var alignedVertexBytes = AlignUp(vertexBytes.Length, RegionAlignment);
-        var totalBytes = checked(alignedVertexBytes + indexBytes.Length);
-        if (!CanUpload(vertexBytes.Length, indexBytes.Length))
+        var allocationBytes = CalculateAllocationBytes(vertexBytes, indexBytes);
+        var alignedVertexBytes = AlignUp(vertexBytes, RegionAlignment);
+        var totalBytes = checked(alignedVertexBytes + indexBytes);
+        if (!CanUpload(vertexBytes, indexBytes))
         {
             throw new GpuGeometryMemoryHeldException();
         }
@@ -369,7 +391,7 @@ internal sealed unsafe class GpuGeometryArena12 : ITrackableResource, IDisposabl
         {
             var allocation = _allocator.Allocate(totalBytes);
             rollback.OwnAllocation(allocation);
-            RetainAllocation(retainAllocation, rollback, allocation, vertexBytes.Length, indexBytes.Length, debugTag);
+            RetainAllocation(retainAllocation, rollback, allocation, vertexBytes, indexBytes, debugTag);
             VerifyAllocationCharge(allocation, allocationBytes);
             var backing = EnsureBlocksThrough(allocation.BlockIndex);
             ID3D12Resource stagingResource;
@@ -379,7 +401,7 @@ internal sealed unsafe class GpuGeometryArena12 : ITrackableResource, IDisposabl
                 stagingResource = region.Resource;
                 stagingOffset = region.Offset;
                 rollback.OwnStaging(region.Release);
-                WriteStreams((byte*)region.CpuPtr, vertexBytes, alignedVertexBytes, indexBytes);
+                WriteStreams((byte*)region.CpuPtr, streams, alignedVertexBytes);
             }
             else
             {
@@ -403,7 +425,7 @@ internal sealed unsafe class GpuGeometryArena12 : ITrackableResource, IDisposabl
                 transientStaging.Map(0, &cpuPtr).CheckError();
                 try
                 {
-                    WriteStreams((byte*)cpuPtr, vertexBytes, alignedVertexBytes, indexBytes);
+                    WriteStreams((byte*)cpuPtr, streams, alignedVertexBytes);
                 }
                 finally
                 {
@@ -422,7 +444,7 @@ internal sealed unsafe class GpuGeometryArena12 : ITrackableResource, IDisposabl
             EmitAudit("alloc", allocation, debugTag);
             var gpuBase = block.GPUVirtualAddress + (ulong)allocation.Offset;
             var result = new GeometryAllocation12(allocation, gpuBase, gpuBase + (ulong)alignedVertexBytes,
-                (uint)vertexBytes.Length, (uint)indexBytes.Length, debugTag);
+                (uint)vertexBytes, (uint)indexBytes, debugTag);
             rollback.TransferAllocation();
             return result;
         }
@@ -635,17 +657,14 @@ internal sealed unsafe class GpuGeometryArena12 : ITrackableResource, IDisposabl
         }
     }
 
-    /// <summary>Writes the two packed streams into either mapped ring or transient staging memory.</summary>
-    private static void WriteStreams(
-        byte* destination,
-        ReadOnlySpan<byte> vertexBytes,
-        long alignedVertexBytes,
-        ReadOnlySpan<byte> indexBytes)
+    /// <summary>Writes the two streams into a mapped block, the mapped ring or transient staging memory.</summary>
+    private static void WriteStreams<TStreams>(byte* destination, TStreams streams, long alignedVertexBytes)
+        where TStreams : IGeometryStreams12, allows ref struct
     {
-        vertexBytes.CopyTo(new Span<byte>(destination, vertexBytes.Length));
-        if (indexBytes.Length > 0)
+        streams.WriteVertices(new Span<byte>(destination, streams.VertexBytes));
+        if (streams.IndexBytes > 0)
         {
-            indexBytes.CopyTo(new Span<byte>(destination + alignedVertexBytes, indexBytes.Length));
+            streams.WriteIndices(new Span<byte>(destination + alignedVertexBytes, streams.IndexBytes));
         }
     }
 
@@ -759,6 +778,32 @@ internal sealed unsafe class GpuGeometryArena12 : ITrackableResource, IDisposabl
         }
     }
 
+    /// <summary>Two streams that are already packed.</summary>
+    private readonly ref struct PackedStreams : IGeometryStreams12
+    {
+        private readonly ReadOnlySpan<byte> _vertices;
+        private readonly ReadOnlySpan<byte> _indices;
+
+        internal PackedStreams(ReadOnlySpan<byte> vertices, ReadOnlySpan<byte> indices)
+        {
+            _vertices = vertices;
+            _indices = indices;
+        }
+
+        public int VertexBytes => _vertices.Length;
+
+        public int IndexBytes => _indices.Length;
+
+        public void WriteVertices(Span<byte> destination)
+        {
+            _vertices.CopyTo(destination);
+        }
+
+        public void WriteIndices(Span<byte> destination)
+        {
+            _indices.CopyTo(destination);
+        }
+    }
 }
 
 /// <summary>

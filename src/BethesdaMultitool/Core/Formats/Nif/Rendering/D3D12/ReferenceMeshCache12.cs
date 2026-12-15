@@ -1,6 +1,5 @@
 #if WINDOWS_GUI
 using BethesdaMultitool.Core.Formats.Nif.Materials;
-using System.Buffers;
 using System.Diagnostics;
 using System.Numerics;
 using System.Threading;
@@ -127,9 +126,6 @@ internal sealed class ReferenceMeshCache12 : IDisposable, ISubmissionParticipant
     // is serialized by _decodedCacheLock (decode pool threads store, render thread reads).
     // Eviction is a plain drop (no onEvicted) — decoded payloads are GC-reclaimed.
     private readonly LruCache<string, DecodedCacheValue> _decodedLru;
-    // The large vertex arrays of decoded models, reused once a model is on the GPU (ReleaseDecodedPayload).
-    private readonly DecodedVertexPool12 _decodedVertexPool = new();
-    private readonly ResourceRegistration _decodedVertexPoolRegistration;
     // Placed-reference collision geometry (positions + indices only), keyed by normalized model path.
     // Built inside UploadDecodedMesh and read by walk, selection, and overlay queries on the render
     // thread, so it shares the LruCache single-threaded contract with _meshLru. Positions-only is a
@@ -310,7 +306,6 @@ internal sealed class ReferenceMeshCache12 : IDisposable, ISubmissionParticipant
         _starfieldLayerDiagnosticsRegistration = ResourceRegistry.Instance.Register(
             _starfieldLayerDiagnostics,
             StarfieldLayerStackDiagnostics.WorldInstanceTag);
-        _decodedVertexPoolRegistration = ResourceRegistry.Instance.Register(_decodedVertexPool, "reference-decoded");
     }
 
     /// <summary>Retains an evicted mesh before clearing its node and invalidates every cached draw snapshot.</summary>
@@ -1326,7 +1321,6 @@ internal sealed class ReferenceMeshCache12 : IDisposable, ISubmissionParticipant
             shutdown.Add(DisposeDecodedLru, "decoded mesh LRU", 1);
             shutdown.Add(_collisionLru, "collision mesh LRU", 1);
             shutdown.Add(_starfieldLayerDiagnosticsRegistration, "Starfield layer-stack diagnostics row", 1);
-            shutdown.Add(_decodedVertexPoolRegistration, "decoded vertex pool diagnostics row", 1);
             // After the decode workers stop. Asked when the stage runs, so the geometry set is disposed when any
             // decode or bake created it and the mesh directories are never enumerated just to be shut down.
             shutdown.Add(DisposeCombinedGeometry, "precombined geometry files", 1);
@@ -1617,6 +1611,8 @@ internal sealed class ReferenceMeshCache12 : IDisposable, ISubmissionParticipant
             entry.Attach(resources);
             var materialization = UploadDecodedMesh(commandList, node.DecodePath, decoded.Mesh,
                 _geometryArena, _deletionQueue, _textureCache, resources, _starfieldLayerDiagnostics);
+            // The upload read spans over native memory that a model nobody references any more would free.
+            GC.KeepAlive(decoded.Mesh);
             var uploadMs = Stopwatch.GetElapsedTime(uploadStarted).TotalMilliseconds;
             _frameUploadMsConsumed += uploadMs;
             RecordUploadThroughput(decoded.ByteSize, uploadMs);
@@ -2064,14 +2060,14 @@ internal sealed class ReferenceMeshCache12 : IDisposable, ISubmissionParticipant
                 {
                     var combinedMesh = _decoder.DecodeMesh(
                         decodePath, overrides, materialSwaps, gradientMapVOverride, externalEmittanceColor, flameMode,
-                        combinedOrigin, _combinedGeometry.Value, _decodedVertexPool);
+                        combinedOrigin, _combinedGeometry.Value, new DecodedVertexLease12());
                     StoreDecodedCache(cacheKey, combinedMesh);
                     return combinedMesh;
                 }
 
                 var decoded = _decoder.DecodeMesh(
                     decodePath, overrides, materialSwaps, gradientMapVOverride, externalEmittanceColor, flameMode,
-                    vertexPool: _decodedVertexPool);
+                    vertexLease: new DecodedVertexLease12());
                 StoreDecodedCache(cacheKey, decoded);
                 return decoded;
             }
@@ -2106,7 +2102,7 @@ internal sealed class ReferenceMeshCache12 : IDisposable, ISubmissionParticipant
     ///     Drops a decoded payload once its mesh is on the GPU: drawing needs only the GPU copy and collision keeps
     ///     its own. If the GPU mesh is evicted or its submission abandoned, the missing payload sends the node
     ///     through the decode queue again. Failed and deferred uploads never reach this, so their retry keeps the payload.
-    ///     The vertex arrays the model had on loan go back for later decodes.
+    ///     The memory of the model's large vertex blocks is freed.
     /// </summary>
     private void ReleaseDecodedPayload(string modelPath, Node node, DecodedNifMesh12 uploaded)
     {
@@ -2194,11 +2190,6 @@ internal sealed class ReferenceMeshCache12 : IDisposable, ISubmissionParticipant
             return MeshMaterializationResult.LiveMemoryHeld;
         }
 
-        // The combined copies are read only during this call, so their arrays are reused.
-        using var vertexOwner = MemoryPool<GpuMeshUploader.GpuVertex>.Shared.Rent(totalVertexCount);
-        using var indexOwner = MemoryPool<ushort>.Shared.Rent(totalIndexCount);
-        var vertices = vertexOwner.Memory[..totalVertexCount];
-        var indices = indexOwner.Memory[..totalIndexCount];
         var vertexStarts = new int[decoded.Submeshes.Count];
         var indexStarts = new int[decoded.Submeshes.Count];
 
@@ -2209,8 +2200,6 @@ internal sealed class ReferenceMeshCache12 : IDisposable, ISubmissionParticipant
             var sub = decoded.Submeshes[i];
             vertexStarts[i] = vertexCursor;
             indexStarts[i] = indexCursor;
-            sub.Vertices.AsSpan().CopyTo(vertices.Span[vertexCursor..]);
-            sub.Indices.AsSpan().CopyTo(indices.Span[indexCursor..]);
             vertexCursor += sub.Vertices.Length;
             indexCursor += sub.Indices.Length;
         }
@@ -2224,17 +2213,14 @@ internal sealed class ReferenceMeshCache12 : IDisposable, ISubmissionParticipant
             // list. Either mode publishes identical VBV/IBV addresses into the cached submeshes.
             geometry = resources.AcquireGeometry(retainAllocation =>
             {
-                var vertexBytes =
-                    System.Runtime.InteropServices.MemoryMarshal.AsBytes<GpuMeshUploader.GpuVertex>(vertices.Span);
-                var indexBytes = System.Runtime.InteropServices.MemoryMarshal.AsBytes<ushort>(indices.Span);
+                var streams = new DecodedMeshStreams12(decoded.Submeshes, totalVertexCount, totalIndexCount);
                 return geometryArena.BackingMode == GpuGeometryArenaBackingMode.UploadHeap
-                    ? geometryArena.Upload(vertexBytes, indexBytes, debugTag: modelPath, retainAllocation: retainAllocation)
+                    ? geometryArena.Upload(streams, debugTag: modelPath, retainAllocation: retainAllocation)
                     : geometryArena.Upload(
                         commandList ?? throw new InvalidOperationException(
                             "DEFAULT-heap decoded mesh materialization requires an open command list."),
                         deletionQueue,
-                        vertexBytes,
-                        indexBytes,
+                        streams,
                         debugTag: modelPath,
                         retainAllocation: retainAllocation);
             });
@@ -2254,20 +2240,23 @@ internal sealed class ReferenceMeshCache12 : IDisposable, ISubmissionParticipant
         }
 
         // Conservative whole-mesh bounding radius around the NIF origin (max vertex distance from
-        // local 0,0,0) AND the mesh-local AABB (min/max XYZ). One pass over the combined vertex array;
+        // local 0,0,0) AND the mesh-local AABB (min/max XYZ). One pass over every submesh's vertices;
         // the radius sizes the reference cull's sphere from real geometry rather than the OBND estimate,
         // and the AABB gives the selection highlight a tight box for refs with no OBND (every Oblivion
         // ref — see WorldView3DControl.UpdateHighlightFromSelection / OBLIV-1).
         var meshLocalRadiusSq = 0f;
         var aabbMin = new Vector3(float.PositiveInfinity);
         var aabbMax = new Vector3(float.NegativeInfinity);
-        foreach (ref readonly var v in vertices.Span)
+        foreach (var sub in decoded.Submeshes)
         {
-            var p = v.Position;
-            var lenSq = p.LengthSquared();
-            if (lenSq > meshLocalRadiusSq) meshLocalRadiusSq = lenSq;
-            aabbMin = Vector3.Min(aabbMin, p);
-            aabbMax = Vector3.Max(aabbMax, p);
+            foreach (ref readonly var v in sub.Vertices.AsSpan())
+            {
+                var p = v.Position;
+                var lenSq = p.LengthSquared();
+                if (lenSq > meshLocalRadiusSq) meshLocalRadiusSq = lenSq;
+                aabbMin = Vector3.Min(aabbMin, p);
+                aabbMax = Vector3.Max(aabbMax, p);
+            }
         }
 
         // A routed physics-lite submesh rotates around an off-origin root-local hinge. Preserve the
@@ -2868,10 +2857,10 @@ internal sealed class ReferenceMeshCache12 : IDisposable, ISubmissionParticipant
                     var added = submeshes[^1];
                     added.DebugVertexHash = GeometryArenaDiagnostics.Fnv1a64(
                         System.Runtime.InteropServices.MemoryMarshal.AsBytes(
-                            vertices.Span.Slice(vertexStarts[i], sub.Vertices.Length)));
+                            sub.Vertices.AsSpan()));
                     added.DebugIndexHash = GeometryArenaDiagnostics.Fnv1a64(
                         System.Runtime.InteropServices.MemoryMarshal.AsBytes(
-                            indices.Span.Slice(indexStarts[i], sub.Indices.Length)));
+                            sub.Indices.AsSpan()));
                 }
             }
             catch (Exception ex)
@@ -2996,30 +2985,39 @@ internal sealed class ReferenceMeshCache12 : IDisposable, ISubmissionParticipant
 
         CollisionMesh? BuildVisualFallback()
         {
-            var positions = new List<Vector3>();
-            var triangles = new List<int>();
+            // Counted first: this runs on the window thread for every uploaded model.
+            var vertexCount = 0;
+            var indexCount = 0;
             foreach (var sub in decoded.Submeshes)
             {
-                if (sub.AlphaBlend || sub.IsEmissive) continue;
-                // An attached flame is a visual effect, never a walkable surface (design OB-FIRE2 R5).
-                if (sub.FlameAttachmentOrdinal >= 0) continue;
-                if (string.Equals(
-                        sub.DiffuseTexturePath,
-                        RenderableSubmesh.WaterSurfaceTexturePath,
-                        StringComparison.Ordinal))
-                {
-                    continue;
-                }
-                if (sub.Vertices.Length == 0 || sub.Indices.Length == 0) continue;
-
-                var baseIndex = positions.Count;
-                foreach (var v in sub.Vertices) positions.Add(v.Position);
-                foreach (var idx in sub.Indices) triangles.Add(baseIndex + idx);
+                if (!IsSolidSurface(sub)) continue;
+                vertexCount += sub.Vertices.Length;
+                indexCount += sub.Indices.Length;
             }
 
-            return triangles.Count < 3
-                ? null
-                : new CollisionMesh(positions.ToArray(), triangles.ToArray(), frozen: true);
+            if (indexCount < 3) return null;
+
+            var positions = new Vector3[vertexCount];
+            var triangles = new int[indexCount];
+            var nextVertex = 0;
+            var nextIndex = 0;
+            foreach (var sub in decoded.Submeshes)
+            {
+                if (!IsSolidSurface(sub)) continue;
+                var baseIndex = nextVertex;
+                foreach (var v in sub.Vertices) positions[nextVertex++] = v.Position;
+                foreach (var idx in sub.Indices) triangles[nextIndex++] = baseIndex + idx;
+            }
+
+            return new CollisionMesh(positions, triangles, frozen: true);
+        }
+
+        static bool IsSolidSurface(DecodedSubmesh12 sub)
+        {
+            // An attached flame is a visual effect, never a walkable surface (design OB-FIRE2 R5).
+            return !sub.AlphaBlend && !sub.IsEmissive && sub.FlameAttachmentOrdinal < 0 &&
+                   !string.Equals(sub.DiffuseTexturePath, RenderableSubmesh.WaterSurfaceTexturePath, StringComparison.Ordinal) &&
+                   sub.Vertices.Length != 0 && sub.Indices.Length != 0;
         }
     }
 

@@ -5,24 +5,31 @@ namespace BethesdaMultitool.Core.Formats.Nif.Rendering.D3D12;
 
 /// <summary>
 ///     One decoded submesh's packed vertices. They are either an array of their own, kept as long as anything uses it,
-///     or the first part of an array on loan from a <see cref="DecodedVertexPool12" /> that goes back once the model is
-///     on the GPU. Reading lent vertices after that throws, so a late reader never sees another model's vertices.
+///     or native memory of a <see cref="DecodedVertexLease12" /> that is freed once the model is on the GPU. Reading lent
+///     vertices after that throws. A span over them is good only as long as the decoded model is referenced.
 /// </summary>
-internal readonly record struct DecodedVertices12 : IReadOnlyList<GpuMeshUploader.GpuVertex>
+internal readonly unsafe record struct DecodedVertices12 : IReadOnlyList<GpuMeshUploader.GpuVertex>
 {
     private readonly GpuMeshUploader.GpuVertex[]? _array;
+    private readonly nint _block;
     private readonly DecodedVertexLease12? _lease;
 
-    /// <summary>Describes the first <paramref name="length" /> vertices of an array.</summary>
-    /// <param name="array">The array, which can be longer when it is on loan.</param>
-    /// <param name="length">Vertices that belong to the submesh.</param>
-    /// <param name="lease">The loan the array belongs to, or null for an array of the submesh's own.</param>
-    internal DecodedVertices12(GpuMeshUploader.GpuVertex[] array, int length, DecodedVertexLease12? lease)
+    private DecodedVertices12(GpuMeshUploader.GpuVertex[] array)
     {
-        ArgumentNullException.ThrowIfNull(array);
-        ArgumentOutOfRangeException.ThrowIfNegative(length);
-        ArgumentOutOfRangeException.ThrowIfGreaterThan(length, array.Length);
         _array = array;
+        Length = array.Length;
+    }
+
+    /// <summary>Describes vertices on loan.</summary>
+    /// <param name="block">Their native memory.</param>
+    /// <param name="length">How many there are.</param>
+    /// <param name="lease">The loan that owns the memory.</param>
+    internal DecodedVertices12(nint block, int length, DecodedVertexLease12 lease)
+    {
+        ArgumentOutOfRangeException.ThrowIfZero(block);
+        ArgumentOutOfRangeException.ThrowIfNegative(length);
+        ArgumentNullException.ThrowIfNull(lease);
+        _block = block;
         _lease = lease;
         Length = length;
     }
@@ -39,11 +46,11 @@ internal readonly record struct DecodedVertices12 : IReadOnlyList<GpuMeshUploade
 
     /// <summary>One vertex, without copying it.</summary>
     /// <param name="index">Vertex index below <see cref="Length" />.</param>
-    /// <exception cref="ObjectDisposedException">The array went back to its pool.</exception>
+    /// <exception cref="ObjectDisposedException">The lent memory is freed.</exception>
     public ref readonly GpuMeshUploader.GpuVertex this[int index] => ref AsSpan()[index];
 
     /// <summary>The array itself, for a holder that keeps the vertices after the upload.</summary>
-    /// <exception cref="InvalidOperationException">The array is on loan, so nobody may keep it.</exception>
+    /// <exception cref="InvalidOperationException">The vertices are on loan, so nobody may keep them.</exception>
     internal GpuMeshUploader.GpuVertex[] OwnArray => _lease is null
         ? _array ?? []
         : throw new InvalidOperationException("These vertices are on loan and cannot be kept after the upload.");
@@ -51,23 +58,28 @@ internal readonly record struct DecodedVertices12 : IReadOnlyList<GpuMeshUploade
     public static implicit operator DecodedVertices12(GpuMeshUploader.GpuVertex[] array)
     {
         ArgumentNullException.ThrowIfNull(array);
-        return new DecodedVertices12(array, array.Length, null);
+        return new DecodedVertices12(array);
     }
 
     public static implicit operator ReadOnlySpan<GpuMeshUploader.GpuVertex>(DecodedVertices12 vertices) =>
         vertices.AsSpan();
 
     /// <summary>The submesh's vertices.</summary>
-    /// <exception cref="ObjectDisposedException">The array went back to its pool.</exception>
+    /// <exception cref="ObjectDisposedException">The lent memory is freed.</exception>
     internal ReadOnlySpan<GpuMeshUploader.GpuVertex> AsSpan()
     {
-        if (_lease is { IsReleased: true })
+        if (_lease is null)
         {
-            throw new ObjectDisposedException(
-                nameof(DecodedVertices12), "These vertices went back to their pool after the model's upload.");
+            return _array;
         }
 
-        return new ReadOnlySpan<GpuMeshUploader.GpuVertex>(_array, 0, Length);
+        if (_lease.IsReleased)
+        {
+            throw new ObjectDisposedException(
+                nameof(DecodedVertices12), "The memory of these vertices was freed after the model's upload.");
+        }
+
+        return new ReadOnlySpan<GpuMeshUploader.GpuVertex>((void*)_block, Length);
     }
 
     /// <summary>Copies the vertices into a new array, for a caller that changes or keeps them.</summary>

@@ -177,6 +177,10 @@ internal sealed class ReferenceMeshDecoder12
     ///     The <c>* - Geometry.csg</c> records the precombined shapes read (R9); ignored without
     ///     <paramref name="combinedGeometryOrigin" />.
     /// </param>
+    /// <param name="vertexLease">
+    ///     A new lease when the caller releases the model after its upload: large vertex blocks go into its native
+    ///     memory. Null makes arrays.
+    /// </param>
     public DecodedNifMesh12? DecodeMesh(
         string modelPath,
         IReadOnlyDictionary<string, ShapeTextureOverride>? overrides = null,
@@ -186,7 +190,7 @@ internal sealed class ReferenceMeshDecoder12
         OblivionFlameMode flameMode = OblivionFlameMode.Attach,
         Vector3? combinedGeometryOrigin = null,
         ICombinedGeometryRecordSource? combinedGeometry = null,
-        DecodedVertexPool12? vertexPool = null)
+        DecodedVertexLease12? vertexLease = null)
     {
         var started = RendererProfilerTrace.IsEnabled ? Stopwatch.GetTimestamp() : 0;
         var lookupPath = NormalizeModelPath(modelPath);
@@ -515,7 +519,6 @@ internal sealed class ReferenceMeshDecoder12
             {
                 Interlocked.Increment(ref _totalSkinnedModelPaths);
             }
-            var vertexLease = vertexPool is null ? null : new DecodedVertexLease12(vertexPool);
             var submeshes = new List<DecodedSubmesh12>(model.Submeshes.Count);
             foreach (var sub in model.Submeshes)
             {

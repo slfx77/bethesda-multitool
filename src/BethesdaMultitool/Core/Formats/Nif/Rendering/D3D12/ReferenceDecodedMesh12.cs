@@ -28,7 +28,7 @@ internal sealed record DecodedNifMesh12(
     // Actor-generated pixels share this payload's byte-bounded lifetime; never cached as an archive NIF.
     IReadOnlyDictionary<string, DecodedTexture>? GeneratedTextures = null,
     WorldActorMeshProvenance? ActorProvenance = null,
-    // The vertex arrays this model has on loan, given back when it is on the GPU; null when every array is its own.
+    // The native memory of this model's large vertex blocks, freed when it is on the GPU; null when every one is an array.
     DecodedVertexLease12? VertexLease = null);
 
 internal sealed record DecodedSubmesh12(
