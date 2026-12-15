@@ -28,6 +28,7 @@ internal sealed class ExternalScriptVariableResolver
         var links = records.Cells.SelectMany(c => c.PlacedObjects).Concat(records.MapMarkers)
             .Where(r => r.RecordType is "REFR" or "ACHR" or "ACRE")
             .Select(r => new ScriptOwnerLink(r.FormId, r.BaseFormId))
+            .Concat(records.PlacementBases.Select(r => new ScriptOwnerLink(r.FormId, r.BaseFormId)))
             .Concat(records.Npcs.Select(r => new ScriptOwnerLink(r.FormId, r.Script ?? 0)))
             .Concat(records.Creatures.Select(r => new ScriptOwnerLink(r.FormId, r.Script ?? 0)))
             .Concat(records.Activators.Select(r => new ScriptOwnerLink(r.FormId, r.Script ?? 0)))

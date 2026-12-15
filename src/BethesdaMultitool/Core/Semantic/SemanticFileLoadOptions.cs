@@ -1,4 +1,5 @@
 using BethesdaMultitool.Core.Analysis;
+using BethesdaMultitool.Core.Formats.Esm.Parsing;
 using BethesdaMultitool.Core.Recovery;
 
 namespace BethesdaMultitool.Core.Semantic;
@@ -34,6 +35,14 @@ internal sealed record SemanticFileLoadOptions
 
     /// <summary>Optional TES3 object types to load as typed definitions without world, dialogue or display trees.</summary>
     public IReadOnlySet<string>? Tes3DefinitionTypes { get; init; }
+
+    /// <summary>
+    ///     The FormIDs or editor IDs the caller looks up, when it reads nothing else of the result. If each one names
+    ///     definitions only, the plugin loads without its placed world (<see cref="EsmDefinitionScanner" />): those
+    ///     records, every name and every script link are the full load's, and there are no cells, placements or
+    ///     landscape. If any of them does not, or the source is not such a plugin, the load is the full one.
+    /// </summary>
+    public IReadOnlyList<string>? DefinitionIds { get; init; }
 
     /// <summary>
     ///     Whether minidump analysis should include metadata extraction.

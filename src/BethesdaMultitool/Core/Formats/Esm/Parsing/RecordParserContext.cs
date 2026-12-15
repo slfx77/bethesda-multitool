@@ -147,6 +147,7 @@ public sealed class RecordParserContext
         // Pre-populate FormIdToFullName from scan results so that CaptureAllFullNames()
         // can skip already-known records instead of re-reading them from the accessor.
         PrePopulateFullNames(scanResult);
+        AddLeftOutNames(scanResult);
 
         // Merge runtime display names into FormIdToFullName so they're available during parsing.
         // These come from BSStringT reads on the TESFullName field during EditorID extraction.
@@ -1005,6 +1006,27 @@ public sealed class RecordParserContext
         }
     }
 
+    /// <summary>
+    ///     Adds the names of the records a definitions-only scan left out. The full load of a localized plugin takes
+    ///     its names from the schema reader, which reads no placement: a map marker is nameless there, and so it is here.
+    /// </summary>
+    private void AddLeftOutNames(EsmRecordScanResult scanResult)
+    {
+        foreach (var (formId, recordType, fullName) in scanResult.LeftOutNames)
+        {
+            if (LocalizedStrings is not null && recordType is not ("CELL" or "WRLD"))
+            {
+                continue;
+            }
+
+            var name = ReadFullName(fullName);
+            if (!string.IsNullOrEmpty(name))
+            {
+                FormIdToFullName.TryAdd(formId, name);
+            }
+        }
+    }
+
     private Dictionary<uint, uint> BuildRefToBase()
     {
         var map = new Dictionary<uint, uint>();
@@ -1014,6 +1036,11 @@ public sealed class RecordParserContext
             {
                 map.TryAdd(refr.Header.FormId, refr.BaseFormId);
             }
+        }
+
+        foreach (var placement in ScanResult.PlacementBases)
+        {
+            map.TryAdd(placement.FormId, placement.BaseFormId);
         }
 
         return map;

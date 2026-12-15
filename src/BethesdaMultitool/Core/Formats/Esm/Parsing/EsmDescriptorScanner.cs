@@ -212,7 +212,8 @@ internal static class EsmDescriptorScanner
         }
     }
 
-    private static DetectedMainRecord Describe(MainRecordHeader header, long offset, bool bigEndian, PluginFormat format)
+    /// <summary>The record list's entry for one record header.</summary>
+    internal static DetectedMainRecord Describe(MainRecordHeader header, long offset, bool bigEndian, PluginFormat format)
     {
         return new DetectedMainRecord(header.Signature, header.DataSize, header.Flags, header.FormId, offset, bigEndian)
         {

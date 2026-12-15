@@ -557,6 +557,8 @@ internal static class ScriptRuntimeMerger
         foreach (var refr in context.ScanResult.RefrRecords)
             if (refr.Header.FormId != 0)
                 objectToScript.Add(new ScriptOwnerLink(refr.Header.FormId, refr.BaseFormId));
+        foreach (var placement in context.ScanResult.PlacementBases)
+            objectToScript.Add(new ScriptOwnerLink(placement.FormId, placement.BaseFormId));
     }
 
     private static void TryExtractScriFormId(

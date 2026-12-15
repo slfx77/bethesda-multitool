@@ -10,6 +10,7 @@ using BethesdaMultitool.Core.Formats.Esm.Models.Records.Quest;
 using BethesdaMultitool.Core.Formats.Esm.Models.Records.World;
 using BethesdaMultitool.Core.Formats.Esm.Models.World;
 using BethesdaMultitool.Core.Formats.Esm.RecordModel.Decoding;
+using BethesdaMultitool.Core.Formats.Esm.Records;
 using BethesdaMultitool.Core.Formats.Esm.Runtime;
 using BethesdaMultitool.Core.Formats.Tes3;
 using BethesdaMultitool.Core.Games;
@@ -443,6 +444,13 @@ public record RecordCollection : IReflectedEsmModel
 
     /// <summary>Total records processed.</summary>
     public int TotalRecordsProcessed { get; init; }
+
+    /// <summary>
+    ///     The object each placed reference, actor and creature places, in a definitions-only load, whose
+    ///     <see cref="Cells" /> are empty (<see cref="EsmRecordScanResult.PlacementBases" />). Empty for every other
+    ///     load.
+    /// </summary>
+    internal IReadOnlyList<PlacementBase> PlacementBases { get; set; } = [];
 
     /// <summary>
     ///     True when this collection was parsed from a Morrowind (TES3) plugin. TES3 carries no real
@@ -1135,6 +1143,11 @@ public record RecordCollection : IReflectedEsmModel
             {
                 map.TryAdd(marker.FormId, marker.BaseFormId);
             }
+        }
+
+        foreach (var placement in PlacementBases)
+        {
+            map.TryAdd(placement.FormId, placement.BaseFormId);
         }
 
         return map;

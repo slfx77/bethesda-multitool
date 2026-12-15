@@ -7,6 +7,7 @@ using BethesdaMultitool.Core.Formats.Esm.Export.Support;
 using BethesdaMultitool.Core.Formats.Esm.Inspection;
 using BethesdaMultitool.Core.Formats.Esm.Models;
 using BethesdaMultitool.Core.Formats.Esm.Presentation;
+using BethesdaMultitool.Core.Semantic;
 using BethesdaMultitool.Core.Semantic.LoadOrder;
 using Spectre.Console;
 
@@ -209,7 +210,12 @@ public static class ShowCommand
 
             using var result = await CliProgressRunner.RunWithProgressAsync(
                 "Analyzing...",
-                (progress, ct) => UnifiedAnalyzer.AnalyzeAsync(analysisPath, progress, ct),
+                (progress, ct) => SemanticFileLoader.LoadAsync(analysisPath, new SemanticFileLoadOptions
+                {
+                    AnalysisProgress = progress,
+                    // An --offset names one placed reference, which only the full load reads.
+                    DefinitionIds = offset is null ? ids : null
+                }, ct),
                 cancellationToken);
 
             // Each id prints what it prints alone, after its own header; the exit code is the highest status.

@@ -235,6 +235,8 @@ internal static class SemanticFileLoader
     {
         var records = ParseRecords(context, options.ParseProgress, options.ResidentRecoveryMasterFormIds,
             cancellationToken, options.Tes3DefinitionTypes);
+        // The cells of a full load hold no placed grenade, so its links are not among these either.
+        records.PlacementBases = context.ScanResult.PlacementBases.Where(static p => p.RecordType != "PGRE").ToList();
         ApplyCellWorldspaceAuthorityIfNeeded(records, context.ScanResult, fileType, options);
 
         // Fallout 76 and Starfield store terrain heights in external .btd files, not in-record VHGT
@@ -351,6 +353,16 @@ internal static class SemanticFileLoader
         SemanticFileLoadOptions options,
         CancellationToken cancellationToken)
     {
+        if (fileType == AnalysisFileType.EsmFile && options is { DefinitionIds.Count: > 0, MountedPluginOpenRead: null })
+        {
+            var definitions = await Task.Run(() => EsmDefinitionScanner.TryAnalyze(filePath, options.DefinitionIds,
+                options.AnalysisProgress, cancellationToken), cancellationToken);
+            if (definitions is not null)
+            {
+                return definitions;
+            }
+        }
+
         var result = fileType switch
         {
             AnalysisFileType.EsmFile when options.MountedPluginOpenRead is { } openRead =>

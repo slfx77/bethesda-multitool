@@ -116,6 +116,19 @@ public record EsmRecordScanResult
     public List<ExtractedLandRecord> LandRecords { get; set; } = [];
     public List<ExtractedRefrRecord> RefrRecords { get; init; } = [];
 
+    /// <summary>
+    ///     The object each placed reference places, from a definitions-only scan
+    ///     (<see cref="Parsing.EsmDefinitionScanner" />), which lists no placement in <see cref="MainRecords" /> or
+    ///     <see cref="RefrRecords" />. One entry per physical record, in file order. Empty for a full scan.
+    /// </summary>
+    internal IReadOnlyList<PlacementBase> PlacementBases { get; init; } = [];
+
+    /// <summary>
+    ///     The stored display name of each record a definitions-only scan left out of <see cref="MainRecords" />, in
+    ///     file order. Empty for a full scan.
+    /// </summary>
+    internal IReadOnlyList<LeftOutName> LeftOutNames { get; init; } = [];
+
     // Runtime asset string pool detections
     public List<DetectedAssetString> AssetStrings { get; init; } = [];
 
