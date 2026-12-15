@@ -13,7 +13,7 @@ namespace BethesdaMultitool.Core.Formats.Nif.Rendering.D3D12;
 ///         thread when the model is on the GPU. A model dropped without an upload frees them when it is collected.
 ///     </para>
 /// </summary>
-internal sealed unsafe class DecodedVertexLease12
+internal sealed unsafe class DecodedVertexLease12 : IDisposable
 {
     /// <summary>The runtime puts an object of this many bytes or more on the large object heap.</summary>
     private const int LargeObjectBytes = 85_000;
@@ -61,7 +61,7 @@ internal sealed unsafe class DecodedVertexLease12
     /// <summary>
     ///     Frees every block. Only the first call does anything. Nothing may be reading the vertices; a later read throws.
     /// </summary>
-    internal void Release()
+    public void Dispose()
     {
         if (Interlocked.Exchange(ref _released, 1) != 0)
         {

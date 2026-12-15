@@ -400,7 +400,7 @@ internal sealed class CachedSubmesh12
                  !SoftParticle.Enabled),
                 "Regular BGSM emission requires its mutually-exclusive lit-material union lane.");
             System.Diagnostics.Debug.Assert(
-                Fallout4SkinTint is null || (Fallout4Lighting is not null && !HasBgsmEmission && !HasEffectFalloff),
+                !Fallout4SkinTint.HasValue || (Fallout4Lighting is not null && !HasBgsmEmission && !HasEffectFalloff),
                 "A Fallout 4 skin tint needs the read light pass and the EffectFalloff lane to itself.");
 
             // .y > 0.5 routes the instanced VS to the leaf-billboard branch; 2 additionally marks
@@ -477,7 +477,7 @@ internal sealed class CachedSubmesh12
                 (IsBendableSplineWind ? (float)BendableSplineWindTextureFlag : 0f) +
                 (UsesModelSpaceNormals ? (float)(1u << 21) : 0f) +
                 (Fallout4Lighting is not null ? (float)Fallout4LightingTextureFlag : 0f) +
-                (Fallout4SkinTint is not null ? (float)Fallout4SkinTintTextureFlag : 0f),
+                (Fallout4SkinTint.HasValue ? (float)Fallout4SkinTintTextureFlag : 0f),
                 textureStateW); // .w >= 0 = palette row; -2/-3 = Starfield constant/vertex Lerp; -5/-6 Multiply
             if (TexturesReady)
             {

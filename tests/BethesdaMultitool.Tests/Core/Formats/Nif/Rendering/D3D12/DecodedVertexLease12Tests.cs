@@ -28,8 +28,8 @@ public sealed class DecodedVertexLease12Tests
         Assert.Throws<IndexOutOfRangeException>(() => first[Large].Position);
         Assert.Throws<InvalidOperationException>(() => first.OwnArray);
 
-        lease.Release();
-        lease.Release();
+        lease.Dispose();
+        lease.Dispose();
 
         Assert.True(lease.IsReleased);
         Assert.Equal(Large, first.Length);
@@ -45,7 +45,7 @@ public sealed class DecodedVertexLease12Tests
         var vertices = lease.Rent(Large - 1, out var memory);
         memory[0].Position = Vector3.UnitX;
 
-        lease.Release();
+        lease.Dispose();
 
         Assert.Equal(Vector3.UnitX, vertices[0].Position);
         Assert.Equal(Large - 1, vertices.OwnArray.Length);
@@ -63,7 +63,7 @@ public sealed class DecodedVertexLease12Tests
 
         Assert.Throws<InvalidOperationException>(() => lent.Vertices.OwnArray);
         Assert.Equal(own.Vertices.OwnArray, lent.Vertices.ToArray());
-        lease.Release();
+        lease.Dispose();
     }
 
     /// <summary>New native memory holds anything, so a field the model does not have must be written as zero.</summary>
@@ -129,7 +129,7 @@ public sealed class DecodedVertexLease12Tests
         Assert.Equal(submeshes.SelectMany(static submesh => submesh.Vertices.ToArray()), vertices);
         Assert.Equal(submeshes.SelectMany(static submesh => submesh.Indices), indices);
         Assert.Equal([100f, 200f, 300f], new[] { vertices[0], vertices[4], vertices[4 + Large] }.Select(static v => v.Position.X));
-        lease.Release();
+        lease.Dispose();
     }
 
     private static RenderableSubmesh Submesh(int vertices, float start) => new()

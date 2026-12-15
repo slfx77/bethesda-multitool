@@ -26,6 +26,9 @@ internal sealed class DecodedMeshStreams12(IReadOnlyList<DecodedSubmesh12> subme
             bytes.CopyTo(destination);
             destination = destination[bytes.Length..];
         }
+
+        // A lent block is freed when nothing refers to its model any more, and a span does not count.
+        GC.KeepAlive(submeshes);
     }
 
     /// <inheritdoc />

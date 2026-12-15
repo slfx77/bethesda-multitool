@@ -2113,7 +2113,7 @@ internal sealed class ReferenceMeshCache12 : IDisposable, ISubmissionParticipant
             _decodedLru.Remove(modelPath);
         }
 
-        uploaded.VertexLease?.Release();
+        uploaded.VertexLease?.Dispose();
     }
 
     private void StoreDecodedCache(string modelPath, DecodedNifMesh12? decoded)
