@@ -508,7 +508,7 @@ internal static class RecordFieldFlattener
         return new Dictionary<string, string>
         {
             ["Threshold"] = ss.Threshold.ToString(),
-            ["Modifier"] = ss.Modifier.ToString()
+            ["ActorEffect"] = Fmt.FIdN(ss.ActorEffectFormId)
         };
     }
 

@@ -77,6 +77,17 @@ internal static class EsmBrowserTreeBuilder
             return ClassicRecordCategories.TakeTreeGroups(result, category, byType);
         }
 
+        // A typed list the tree would otherwise show nowhere (Fallout 3 and New Vegas read these types only as typed
+        // records, a dump only from its runtime structures): its records under the type's own name. A load whose
+        // schema rows of the signature exist keeps them where they are (Other Records, by signature), so no record is
+        // listed twice and the schema games' trees are unchanged.
+        IList Unlisted(IList typed, string signature)
+        {
+            return typed.Count == 0 || byType.ContainsKey(signature)
+                ? Array.Empty<object>()
+                : new SignedRecordList(signature, typed);
+        }
+
         AddCategory(root, "Characters", [
             ("NPCs", Pick(result.Npcs, "NPC_")),
             ("Creatures", Pick(result.Creatures, "CREA")),
@@ -86,13 +97,18 @@ internal static class EsmBrowserTreeBuilder
             ("Birthsigns", Pick(Array.Empty<GenericEsmRecord>(), "BSGN")),
             ("Skills", Pick(Array.Empty<GenericEsmRecord>(), "SKIL")),
             ("Body Parts", Pick(result.BodyPartData, "BODY")),
+            ("Eyes", Unlisted(result.Eyes, "EYES")),
+            ("Hair", Unlisted(result.Hair, "HAIR")),
+            ("Head Parts", Unlisted(result.HeadParts, "HDPT")),
+            ("Voice Types", Unlisted(result.VoiceTypes, "VTYP")),
             ("Actor Value Info", result.ActorValueInfos),
             .. Synthesized("Characters")
         ]);
 
         AddCategory(root, "AI", [
             ("AI Packages", result.Packages),
-            ("Combat Styles", result.CombatStyles)
+            ("Combat Styles", result.CombatStyles),
+            ("Idle Animations", Unlisted(result.IdleAnimations, "IDLE"))
         ]);
 
         AddCategory(root, "Quests & Dialogue", [
@@ -142,17 +158,22 @@ internal static class EsmBrowserTreeBuilder
             ("Lights", Pick(result.Lights, "LIGH")),
             ("Doors", Pick(result.Doors, "DOOR")),
             ("Statics", Pick(result.Statics, "STAT")),
+            ("Static Collections", Unlisted(result.StaticCollections, "SCOL")),
             // Typed since the PWAT (2026-08-06) / TREE (2026-08-07) migrations out of
             // GenericRecords. Pick() also keeps bare schema-driven collections and fixtures
             // working when they carry only the generic representation.
             ("Trees", Pick(result.Trees, "TREE")),
+            ("Grass", Unlisted(result.Grasses, "GRAS")),
             ("Placeable Water", Pick(result.PlaceableWaters, "PWAT")),
             ("Furniture", result.Furniture),
             ("Land Textures", Pick(result.LandTextures, "LTEX")),
             ("Regions", Pick(result.Regions, "REGN")),
+            ("Encounter Zones", Unlisted(result.EncounterZones, "ECZN")),
             ("Water", result.Water),
             ("Weather", result.Weather),
+            ("Climates", Unlisted(result.Climate, "CLMT")),
             ("Nav Meshes", result.NavMeshes),
+            ("Nav Mesh Info Maps", Unlisted(result.NavMeshInfoMaps, "NAVI")),
             ("Lighting Templates", result.LightingTemplates),
             .. Synthesized("World Objects")
         ]);
@@ -169,8 +190,14 @@ internal static class EsmBrowserTreeBuilder
             ("Form Lists", result.FormLists),
             ("Weapon Mods", result.WeaponMods),
             ("Recipes", result.Recipes),
+            ("Recipe Categories", Unlisted(result.RecipeCategories, "RCCT")),
+            ("Constructible Objects", Unlisted(result.ConstructibleObjects, "COBJ")),
             ("Challenges", result.Challenges),
             ("Reputations", result.Reputations),
+            ("Radiation Stages", Unlisted(result.RadiationStages, "RADS")),
+            ("Dehydration Stages", Unlisted(result.DehydrationStages, "DEHY")),
+            ("Hunger Stages", Unlisted(result.HungerStages, "HUNG")),
+            ("Sleep Deprivation Stages", Unlisted(result.SleepDeprivationStages, "SLPD")),
             ("Projectiles", result.Projectiles),
             ("Explosions", result.Explosions),
             (Words().GetString("ClassicSave_BrowserGroup"), saveRoot is not null &&
@@ -182,13 +209,15 @@ internal static class EsmBrowserTreeBuilder
         // consumed the types it routed into named categories).
         var graphicsSubs = new List<(string Name, IList Records)>();
         if (result.TextureSets.Count > 0) graphicsSubs.Add(("Texture Sets", result.TextureSets));
+        graphicsSubs.Add(("Image Spaces", Unlisted(result.ImageSpaces, "IMGS")));
         var imageModifiers = Pick(result.ImageSpaceModifiers, "IMAD");
         if (imageModifiers.Count > 0) graphicsSubs.Add(("Image Space Modifiers", imageModifiers));
         // FO4/FO76 only — empty (and hidden) for every earlier game.
         if (result.MaterialSwaps.Count > 0) graphicsSubs.Add(("Material Swaps", result.MaterialSwaps));
-        graphicsSubs.AddRange(BuildGenericSubcategories(byType,
-            ("Camera Shots", "CAMS"),
-            ("Effect Shaders", "EFSH")));
+        graphicsSubs.AddRange(BuildGenericSubcategories(byType, ("Camera Shots", "CAMS")));
+        graphicsSubs.Add(("Camera Paths", Unlisted(result.CameraPaths, "CPTH")));
+        graphicsSubs.AddRange(BuildGenericSubcategories(byType, ("Effect Shaders", "EFSH")));
+        graphicsSubs.Add(("Menu Icons", Unlisted(result.MenuIcons, "MICN")));
         graphicsSubs.AddRange(Synthesized("Graphics"));
         AddCategory(root, "Graphics", graphicsSubs.ToArray());
 
@@ -200,20 +229,31 @@ internal static class EsmBrowserTreeBuilder
             ("Sound Generators", "SNDG"),
             ("Acoustic Spaces", "ASPC"),
             ("Media Sets", "MSET")));
+        audioSubs.Add(("Audio Location Controllers", Unlisted(result.AudioLocationControllers, "ALOC")));
         audioSubs.AddRange(Synthesized("Audio"));
         AddCategory(root, "Audio", audioSubs.ToArray());
 
-        AddCategory(root, "Misc Data", BuildGenericSubcategories(byType,
-            ("Movable Statics", "MSTT"),
-            ("Talking Activators", "TACT"),
-            ("Addon Nodes", "ADDN"),
-            ("Animated Objects", "ANIO"),
-            ("Impact Data Sets", "IPDS"),
-            ("Ragdolls", "RGDL"),
-            ("Load Screens", "LSCR"),
-            ("Casino Chips", "CHIP"),
-            ("Casinos", "CSNO"),
-            ("Default Objects", "DOBJ")));
+        AddCategory(root, "Misc Data", [
+            .. BuildGenericSubcategories(byType,
+                ("Movable Statics", "MSTT"),
+                ("Talking Activators", "TACT"),
+                ("Addon Nodes", "ADDN"),
+                ("Animated Objects", "ANIO")),
+            ("Impacts", Unlisted(result.ImpactData, "IPCT")),
+            .. BuildGenericSubcategories(byType, ("Impact Data Sets", "IPDS")),
+            ("Debris", Unlisted(result.Debris, "DEBR")),
+            .. BuildGenericSubcategories(byType,
+                ("Ragdolls", "RGDL"),
+                ("Load Screens", "LSCR")),
+            ("Load Screen Types", Unlisted(result.LoadScreenTypes, "LSCT")),
+            .. BuildGenericSubcategories(byType,
+                ("Casino Chips", "CHIP"),
+                ("Casinos", "CSNO")),
+            ("Caravan Cards", Unlisted(result.CaravanCards, "CCRD")),
+            ("Caravan Decks", Unlisted(result.CaravanDecks, "CDCK")),
+            ("Caravan Money", Unlisted(result.CaravanMoney, "CMNY")),
+            .. BuildGenericSubcategories(byType, ("Default Objects", "DOBJ"))
+        ]);
 
         // Any remaining generic record types not mapped to a named subcategory above — surface them
         // by type so nothing is hidden (every Morrowind/TES3 record type lands here, decoded but
@@ -287,6 +327,15 @@ internal static class EsmBrowserTreeBuilder
     }
 
     private sealed record PlacementNodeSource(PlacementBrowserEntry Entry, bool IsPrimarySource);
+
+    /// <summary>
+    ///     A typed list taken by its signature, which the type row's tooltip names: one record class can stand for
+    ///     several signatures (SurvivalStageRecord: RADS, DEHY, HUNG and SLPD), so the list, not its records, knows it.
+    /// </summary>
+    private sealed class SignedRecordList(string signature, IList records) : List<object>(records.Cast<object>())
+    {
+        internal string Signature { get; } = signature;
+    }
 
     private static EsmBrowserNode BuildPlacementNode(PlacementNodeSource source, EsmBrowserNode typeNode,
         FormIdResolver? resolver)
@@ -653,11 +702,17 @@ internal static class EsmBrowserTreeBuilder
     }
 
     /// <summary>
-    ///     The record signatures under a type node, for its tooltip: every generic record's own type (the builder's
-    ///     "Tools" holds three), a placed reference group's type, else the typed list's signature; none when unknown.
+    ///     The record signatures under a type node, for its tooltip: the signature a typed list was taken by
+    ///     (Unlisted), every generic record's own type (the builder's "Tools" holds three), a placed reference group's
+    ///     type, else the typed list's signature; none when unknown.
     /// </summary>
     private static string[] SignaturesOf(IList records)
     {
+        if (records is SignedRecordList signed)
+        {
+            return [signed.Signature];
+        }
+
         if (records.Count == 0 || records[0] is not { } first)
         {
             return [];

@@ -18,7 +18,7 @@ public sealed class SurvivalStageEncoder : IRecordEncoder
         new(StringComparer.Ordinal)
         {
             ["TriggerThreshold"] = m => m.Threshold,
-            ["ActorEffect"] = m => m.Modifier
+            ["ActorEffect"] = m => m.ActorEffectFormId
         };
 
     public string RecordType => "RADS";

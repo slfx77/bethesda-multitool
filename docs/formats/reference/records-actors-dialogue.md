@@ -1565,6 +1565,35 @@ Chris Haversam's GREETING the third response ends with "Ends the conversation (G
 top of its Details, the fourth shows "Say once" there, and neither word stands in the row's own line; Fallout 3 was not
 looked at, and the owner has not seen it.
 
+## Typed record lists in the Records tree (2026-12-14, TREE-TYPED-LISTS)
+
+Fallout 3 and New Vegas read some record types only as typed records (a memory dump reads them from its runtime
+structures), and the Records tree's type table named none of them, so their records showed nowhere (reported by
+dialogue-claude: no CMNY rows). Measured with `esm records` against `stats`: New Vegas (FalloutNV.esm, 2022 Steam) 23
+types, 2,954 records: IDLE 1,597, CPTH 418, CCRD 270, IPCT 125, VTYP 100, SCOL 98, ALOC 89, HAIR 67, HDPT 61, CLMT 31,
+ECZN 17, CDCK 13, EYES 12, MICN 12, RCCT 10, CMNY 6, DEBR 6, RADS, DEHY, HUNG and SLPD 5 each, NAVI 1, LSCT 1; Fallout 3
+(Fallout3.esm, 2026 Steam) 14 types, 2,082 records; the dump Fallout_Release_Beta.xex26.dmp gains Static Collections,
+139 records. EsmBrowserTreeBuilder's `Unlisted` gives each typed list its group:
+Eyes, Hair, Head Parts and Voice Types under Characters; Idle Animations under AI; Static Collections, Grass, Encounter
+Zones, Climates and Nav Mesh Info Maps under World Objects; Recipe Categories, Constructible Objects and the Radiation,
+Dehydration, Hunger and Sleep Deprivation Stages under Game Data; Image Spaces, Camera Paths and Menu Icons under
+Graphics; Audio Location Controllers under Audio; Impacts, Debris, Load Screen Types and Caravan Cards, Decks and Money
+(after Casinos) under Misc Data. ⚠ A load holding schema rows of the signature keeps them under Other Records, by
+signature, and takes no typed group, so no record is listed twice: Oblivion, both Skyrims, Fallout 4, Fallout 76 and
+Starfield read every one of these types they hold that way, and New Vegas and Fallout 3 their GRAS and IMGS; the trees
+of those six masters are unchanged (type rows and counts diffed before and after). The kind line takes each new
+type's singular (RecordKindNames) in every game, so a Skyrim HDPT under Other Records now reads "Head Part", not
+"HDPT".
+SurvivalStageRecord stands for four signatures: its list carries the signature (the type row's tooltip) and its rows
+have no kind line. A survival stage's DATA is the trigger threshold and the actor effect, a SPEL FormID (xEdit's
+wbDefinitions; Rad1 stores 200 and 0x00032DEE): the typed record called it Modifier and showed a number; it is now
+ActorEffectFormId, a link, and the report column is ActorEffect. Left out on purpose: CELL (World Objects lists base
+definitions; the World tab owns cells), New Vegas and Fallout 3 DIAL and INFO (the Dialogue tab), and the Starfield and
+Fallout 76 typed lists (always schema rows). Open: PGRE (New Vegas 174, Fallout 3 350) is in no group, since Placed
+References lists REFR, ACHR and ACRE only; a CMNY row shows what the parser reads (editor ID and value, no FULL name).
+Tests: RecordTreeTypedListsTests (default suite: one record in every typed list, each shown or left out with its reason;
+Caravan Money's place and kind; the four stage signatures; schema rows never doubled; the actor effect's link).
+
 ## Record navigation
 
 Record navigation (`5c7e40d83`): links, Back and Forward, the quest page's way back and Dialogue Views

@@ -31,11 +31,16 @@ internal static class RecordKindNames
         ["SKIL"] = "Skill",
         ["BODY"] = "Body Part",
         ["BPTD"] = "Body Part Data",
+        ["EYES"] = "Eyes",
+        ["HAIR"] = "Hair",
+        ["HDPT"] = "Head Part",
+        ["VTYP"] = "Voice Type",
         ["AVIF"] = "Actor Value Info",
 
         // AI
         ["PACK"] = "AI Package",
         ["CSTY"] = "Combat Style",
+        ["IDLE"] = "Idle Animation",
 
         // Quests & Dialogue
         ["QUST"] = "Quest",
@@ -84,14 +89,19 @@ internal static class RecordKindNames
         ["LIGH"] = "Light",
         ["DOOR"] = "Door",
         ["STAT"] = "Static",
+        ["SCOL"] = "Static Collection",
         ["TREE"] = "Tree",
+        ["GRAS"] = "Grass",
         ["PWAT"] = "Placeable Water",
         ["FURN"] = "Furniture",
         ["LTEX"] = "Land Texture",
         ["REGN"] = "Region",
+        ["ECZN"] = "Encounter Zone",
         ["WATR"] = "Water",
         ["WTHR"] = "Weather",
+        ["CLMT"] = "Climate",
         ["NAVM"] = "Nav Mesh",
+        ["NAVI"] = "Nav Mesh Info Map",
         ["LGTM"] = "Lighting Template",
 
         // Game Data
@@ -100,17 +110,26 @@ internal static class RecordKindNames
         ["FLST"] = "Form List",
         ["IMOD"] = "Weapon Mod",
         ["RCPE"] = "Recipe",
+        ["RCCT"] = "Recipe Category",
+        ["COBJ"] = "Constructible Object",
         ["CHAL"] = "Challenge",
         ["REPU"] = "Reputation",
+        ["RADS"] = "Radiation Stage",
+        ["DEHY"] = "Dehydration Stage",
+        ["HUNG"] = "Hunger Stage",
+        ["SLPD"] = "Sleep Deprivation Stage",
         ["PROJ"] = "Projectile",
         ["EXPL"] = "Explosion",
 
         // Graphics
         ["TXST"] = "Texture Set",
+        ["IMGS"] = "Image Space",
         ["IMAD"] = "Image Space Modifier",
         ["MSWP"] = "Material Swap",
         ["CAMS"] = "Camera Shot",
+        ["CPTH"] = "Camera Path",
         ["EFSH"] = "Effect Shader",
+        ["MICN"] = "Menu Icon",
 
         // Audio
         ["SOUN"] = "Sound",
@@ -118,17 +137,24 @@ internal static class RecordKindNames
         ["SNDG"] = "Sound Generator",
         ["ASPC"] = "Acoustic Space",
         ["MSET"] = "Media Set",
+        ["ALOC"] = "Audio Location Controller",
 
         // Misc Data
         ["MSTT"] = "Movable Static",
         ["TACT"] = "Talking Activator",
         ["ADDN"] = "Addon Node",
         ["ANIO"] = "Animated Object",
+        ["IPCT"] = "Impact",
         ["IPDS"] = "Impact Data Set",
+        ["DEBR"] = "Debris",
         ["RGDL"] = "Ragdoll",
         ["LSCR"] = "Load Screen",
+        ["LSCT"] = "Load Screen Type",
         ["CHIP"] = "Casino Chip",
         ["CSNO"] = "Casino",
+        ["CCRD"] = "Caravan Card",
+        ["CDCK"] = "Caravan Deck",
+        ["CMNY"] = "Caravan Money",
         ["DOBJ"] = "Default Object"
     }.ToFrozenDictionary(StringComparer.Ordinal);
 

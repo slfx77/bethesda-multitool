@@ -572,7 +572,7 @@ internal sealed class MiscGameSystemHandler(RecordParserContext context) : Recor
         var (data, dataSize) = recordData.Value;
 
         string? editorId = null;
-        uint threshold = 0, modifier = 0;
+        uint threshold = 0, actorEffect = 0;
 
         foreach (var sub in EsmSubrecordUtils.IterateSubrecords(data, dataSize, record.IsBigEndian))
         {
@@ -589,7 +589,7 @@ internal sealed class MiscGameSystemHandler(RecordParserContext context) : Recor
                     break;
                 case "DATA" when sub.DataLength >= 8:
                     threshold = BinaryUtils.ReadUInt32(data, sub.DataOffset, record.IsBigEndian);
-                    modifier = BinaryUtils.ReadUInt32(data, sub.DataOffset + 4, record.IsBigEndian);
+                    actorEffect = BinaryUtils.ReadUInt32(data, sub.DataOffset + 4, record.IsBigEndian);
                     break;
             }
         }
@@ -599,7 +599,7 @@ internal sealed class MiscGameSystemHandler(RecordParserContext context) : Recor
             FormId = record.FormId,
             EditorId = editorId ?? Context.GetEditorId(record.FormId),
             Threshold = threshold,
-            Modifier = modifier,
+            ActorEffectFormId = actorEffect,
             Offset = record.Offset,
             IsBigEndian = record.IsBigEndian
         };

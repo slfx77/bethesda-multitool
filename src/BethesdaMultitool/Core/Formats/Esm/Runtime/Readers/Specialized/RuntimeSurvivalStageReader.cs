@@ -42,7 +42,7 @@ internal sealed class RuntimeSurvivalStageReader(RuntimeMemoryContext context)
             FormId = entry.FormId,
             EditorId = entry.EditorId,
             Threshold = BinaryUtils.ReadUInt32BE(view.Buffer, o),
-            Modifier = BinaryUtils.ReadUInt32BE(view.Buffer, o + 4),
+            ActorEffectFormId = BinaryUtils.ReadUInt32BE(view.Buffer, o + 4),
             Offset = view.FileOffset,
             IsBigEndian = true
         };

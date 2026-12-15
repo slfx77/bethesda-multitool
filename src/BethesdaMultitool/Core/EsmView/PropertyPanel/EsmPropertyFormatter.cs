@@ -135,7 +135,31 @@ internal static class EsmPropertyFormatter
         [typeof(CombatStyleRecord)] = "CSTY",
         [typeof(LightingTemplateRecord)] = "LGTM",
         [typeof(NavMeshRecord)] = "NAVM",
-        [typeof(WeatherRecord)] = "WTHR"
+        [typeof(WeatherRecord)] = "WTHR",
+        // The typed lists the Records tree takes by signature (EsmBrowserTreeBuilder's Unlisted); SurvivalStageRecord
+        // stands for four signatures, so only its list names one.
+        [typeof(EyesRecord)] = "EYES",
+        [typeof(HairRecord)] = "HAIR",
+        [typeof(HeadPartRecord)] = "HDPT",
+        [typeof(VoiceTypeRecord)] = "VTYP",
+        [typeof(IdleAnimationRecord)] = "IDLE",
+        [typeof(StaticCollectionRecord)] = "SCOL",
+        [typeof(GrassRecord)] = "GRAS",
+        [typeof(ImageSpaceRecord)] = "IMGS",
+        [typeof(EncounterZoneRecord)] = "ECZN",
+        [typeof(ClimateRecord)] = "CLMT",
+        [typeof(NavMeshInfoMapRecord)] = "NAVI",
+        [typeof(RecipeCategoryRecord)] = "RCCT",
+        [typeof(ConstructibleObjectRecord)] = "COBJ",
+        [typeof(CameraPathRecord)] = "CPTH",
+        [typeof(MenuIconRecord)] = "MICN",
+        [typeof(AudioLocationControllerRecord)] = "ALOC",
+        [typeof(ImpactDataRecord)] = "IPCT",
+        [typeof(DebrisRecord)] = "DEBR",
+        [typeof(LoadScreenTypeRecord)] = "LSCT",
+        [typeof(CaravanCardRecord)] = "CCRD",
+        [typeof(CaravanDeckRecord)] = "CDCK",
+        [typeof(CaravanMoneyRecord)] = "CMNY"
     };
 
     /// <summary>

@@ -82,9 +82,9 @@ public sealed class RecordKindNamesTests
 
     /// <summary>
     ///     Arena's and Daggerfall's synthesized records take the kind their record view names (ClassicRecordViews,
-    ///     CLASSIC-RECORD-VIEWS), by game: an Arena ALOC is a "Location", while a New Vegas ALOC (another record) and
-    ///     a signature of the other classic game keep the signature. Near misses: the kind keyed by signature alone,
-    ///     the signature on the kind line.
+    ///     CLASSIC-RECORD-VIEWS), by game: an Arena ALOC is a "Location", while a New Vegas ALOC (another record) takes
+    ///     the plugin games' word and a signature of the other classic game keeps the signature. Near misses: the kind
+    ///     keyed by signature alone, the signature on the kind line.
     /// </summary>
     [Theory]
     [InlineData(BethesdaGame.Arena, "ALOC", "Location")]
@@ -95,8 +95,8 @@ public sealed class RecordKindNamesTests
     [InlineData(BethesdaGame.Daggerfall, "DLOC", "Location")]
     [InlineData(BethesdaGame.Daggerfall, "DMUS", "Song")]
     [InlineData(BethesdaGame.Daggerfall, "DVID", "Movie")]
-    [InlineData(BethesdaGame.FalloutNewVegas, "ALOC", "ALOC")]
-    [InlineData(BethesdaGame.Daggerfall, "ALOC", "ALOC")]
+    [InlineData(BethesdaGame.FalloutNewVegas, "ALOC", "Audio Location Controller")]
+    [InlineData(BethesdaGame.Daggerfall, "APRV", "APRV")]
     [InlineData(BethesdaGame.Arena, "DLOC", "DLOC")]
     public void ClassicRecords_TakeTheKindTheirViewNames(BethesdaGame game, string signature, string kind)
     {
