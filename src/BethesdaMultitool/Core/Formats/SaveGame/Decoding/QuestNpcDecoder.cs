@@ -142,34 +142,7 @@ internal static class QuestNpcDecoder
 
     internal static void DecodeNpc(ref FormDataReader r, uint flags, DecodedFormData result)
     {
-        // FORM_FLAGS (0x01) — no body data
-
-        if (FormFieldWriter.HasFlag(flags, 0x00000002)) // ACTOR_BASE_DATA
-        {
-            SharedFieldDecoder.DecodeActorBaseData(ref r, result);
-        }
-
-        if (FormFieldWriter.HasFlag(flags, 0x00000004)) // ACTOR_BASE_ATTRIBUTES
-        {
-            SharedFieldDecoder.DecodeActorBaseAttributes(ref r, result);
-        }
-
-        if (FormFieldWriter.HasFlag(flags, 0x00000008)) // ACTOR_BASE_AIDATA
-        {
-            SharedFieldDecoder.DecodeActorBaseAiData(ref r, result);
-        }
-
-        if (FormFieldWriter.HasFlag(flags, 0x00000010)) // ACTOR_BASE_SPELLLIST
-        {
-            // TESSpellList::SaveGame writes two vsval-counted lists:
-            // [vsval spellCount] pipe [RefID pipe × N] [vsval leveledCount] pipe [RefID pipe × N]
-            SharedFieldDecoder.DecodeSpellList(ref r, result);
-        }
-
-        if (FormFieldWriter.HasFlag(flags, 0x00000020)) // ACTOR_BASE_FULLNAME
-        {
-            FormFieldWriter.AddLenStringField(ref r, result, "ACTOR_BASE_FULLNAME");
-        }
+        ActorBaseDecoder.Decode(ref r, flags, result);
 
         if (FormFieldWriter.HasFlag(flags, 0x00000200)) // NPC_SKILLS
         {
@@ -213,89 +186,16 @@ internal static class QuestNpcDecoder
             FormFieldWriter.AddRefIdField(ref r, result, "NPC_CLASS");
         }
 
+        // TESNPC::SaveGame writes the race before the face, and the sex last.
+        if (FormFieldWriter.HasFlag(flags, 0x02000000)) // NPC_RACE
+        {
+            FormFieldWriter.AddRefIdField(ref r, result, "NPC_RACE");
+            FormFieldWriter.AddRefIdField(ref r, result, "NPC_ORIGINAL_RACE");
+        }
+
         if (FormFieldWriter.HasFlag(flags, 0x00000800)) // NPC_FACE
         {
-            // NPC_FACE: FaceGen morph floats + hair/eyes/headparts data.
-            // Variable-length. Calculate size by reserving space for subsequent fields.
-            var trailingSize = 0;
-            if (FormFieldWriter.HasFlag(flags, 0x01000000))
-            {
-                trailingSize += 2; // NPC_GENDER: byte + pipe
-            }
-
-            if (FormFieldWriter.HasFlag(flags, 0x02000000))
-            {
-                trailingSize += 4; // NPC_RACE: RefID + pipe
-            }
-
-            var faceDataSize = r.Remaining - trailingSize;
-            if (faceDataSize > 0)
-            {
-                var startPos = r.Position;
-                // Decode the initial morph floats (pipe-terminated)
-                // Structure: byte(flags)+pipe, then sets of float+pipe morph coefficients,
-                // followed by hair/eyes/headparts data.
-                var faceFlags = r.ReadByte();
-                r.TrySkipPipe();
-                var morphSets = new List<DecodedField>();
-                var floatCount = 0;
-                var setStart = r.Position;
-                while (r.Position - startPos < faceDataSize && r.HasData(4))
-                {
-                    // Check if next 5 bytes look like a float + pipe pattern
-                    if (r.HasData(5) && r.Position + 5 - startPos <= faceDataSize)
-                    {
-                        var beforeFloat = r.Position;
-                        _ = r.ReadFloat();
-                        if (r.HasData(1) && r.PeekByte() == 0x7C)
-                        {
-                            r.TrySkipPipe();
-                            floatCount++;
-                            continue;
-                        }
-
-                        // Not a float+pipe pattern — rewind and stop float reading
-                        r.Seek(beforeFloat);
-                    }
-
-                    break;
-                }
-
-                if (floatCount > 0)
-                {
-                    morphSets.Add(new DecodedField
-                    {
-                        Name = "FaceGenMorphs",
-                        DisplayValue = $"{floatCount} morph coefficient(s)",
-                        DataOffset = setStart,
-                        DataLength = r.Position - setStart
-                    });
-                }
-
-                // Read remaining face data (hair, eyes, color, headparts) as blob
-                var remaining = faceDataSize - (r.Position - startPos);
-                if (remaining > 0)
-                {
-                    var blobStart = r.Position;
-                    r.ReadBytes(remaining);
-                    morphSets.Add(new DecodedField
-                    {
-                        Name = "FaceAttribs",
-                        DisplayValue = $"Hair/eyes/headparts ({remaining} bytes)",
-                        DataOffset = blobStart,
-                        DataLength = remaining
-                    });
-                }
-
-                result.Fields.Add(new DecodedField
-                {
-                    Name = "NPC_FACE",
-                    DisplayValue = $"Flags=0x{faceFlags:X2}, {floatCount} morph(s), {faceDataSize} bytes total",
-                    DataOffset = startPos,
-                    DataLength = r.Position - startPos,
-                    Children = morphSets.Count > 0 ? morphSets : null
-                });
-            }
+            NpcFaceDecoder.Decode(ref r, result);
         }
 
         if (FormFieldWriter.HasFlag(flags, 0x01000000)) // NPC_GENDER
@@ -315,43 +215,11 @@ internal static class QuestNpcDecoder
                 });
             }
         }
-
-        if (FormFieldWriter.HasFlag(flags, 0x02000000)) // NPC_RACE
-        {
-            FormFieldWriter.AddRefIdField(ref r, result, "NPC_RACE");
-        }
     }
 
     internal static void DecodeCreature(ref FormDataReader r, uint flags, DecodedFormData result)
     {
-        // FORM_FLAGS (0x01) — no body data
-
-        if (FormFieldWriter.HasFlag(flags, 0x00000002)) // ACTOR_BASE_DATA
-        {
-            SharedFieldDecoder.DecodeActorBaseData(ref r, result);
-        }
-
-        if (FormFieldWriter.HasFlag(flags, 0x00000004)) // ACTOR_BASE_ATTRIBUTES
-        {
-            SharedFieldDecoder.DecodeActorBaseAttributes(ref r, result);
-        }
-
-        if (FormFieldWriter.HasFlag(flags, 0x00000008)) // ACTOR_BASE_AIDATA
-        {
-            SharedFieldDecoder.DecodeActorBaseAiData(ref r, result);
-        }
-
-        if (FormFieldWriter.HasFlag(flags, 0x00000010)) // ACTOR_BASE_SPELLLIST
-        {
-            // TESSpellList::SaveGame writes two vsval-counted lists:
-            // [vsval spellCount] pipe [RefID pipe × N] [vsval leveledCount] pipe [RefID pipe × N]
-            SharedFieldDecoder.DecodeSpellList(ref r, result);
-        }
-
-        if (FormFieldWriter.HasFlag(flags, 0x00000020)) // ACTOR_BASE_FULLNAME
-        {
-            FormFieldWriter.AddLenStringField(ref r, result, "ACTOR_BASE_FULLNAME");
-        }
+        ActorBaseDecoder.Decode(ref r, flags, result);
 
         if (FormFieldWriter.HasFlag(flags, 0x00000200)) // CREATURE_SKILLS
         {

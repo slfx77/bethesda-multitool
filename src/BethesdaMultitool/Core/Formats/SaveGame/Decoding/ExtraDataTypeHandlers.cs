@@ -1,3 +1,4 @@
+using BethesdaMultitool.Core.Formats.SaveGame.Models;
 using BethesdaMultitool.Core.Formats.SaveGame.Reading;
 
 namespace BethesdaMultitool.Core.Formats.SaveGame.Decoding;
@@ -11,19 +12,34 @@ internal static class ExtraDataTypeHandlers
 {
     // ── Multi-field structured types ──────────────────────────────────
 
-    internal static string? DecodeLockData(ref FormDataReader r)
+    internal static string? DecodeInfoGeneralTopic(ref FormDataReader r)
     {
-        if (!r.HasData(1)) return null;
-        var lockLevel = r.ReadByte();
+        // Written by the topic itself (0x82667250): its text, five bytes and four records.
+        if (!r.HasData(2)) return null;
+        var length = r.ReadUInt16();
         r.TrySkipPipe();
-        var keyRef = r.HasData(3) ? r.ReadRefId() : default;
-        r.TrySkipPipe();
-        var lockFlags = r.HasData(1) ? r.ReadByte() : (byte)0;
-        r.TrySkipPipe();
-        return $"LockData: Level={lockLevel}, Key={keyRef}, Flags=0x{lockFlags:X2}";
+        if (!r.HasData(length)) return null;
+        var text = length > 0 ? r.ReadString(length) : "";
+        if (length > 0) r.TrySkipPipe();
+        for (var index = 0; index < 5; index++)
+        {
+            if (!r.HasData(1)) return null;
+            r.ReadByte();
+            r.TrySkipPipe();
+        }
+
+        var records = new SaveRefId[4];
+        for (var index = 0; index < records.Length; index++)
+        {
+            if (!r.HasData(3)) return null;
+            records[index] = r.ReadRefId();
+            r.TrySkipPipe();
+        }
+
+        return $"InfoGeneralTopic: \"{text}\", {string.Join(", ", records)}";
     }
 
-    internal static string? DecodeOwnership(ref FormDataReader r)
+    internal static string? DecodePackageStartLocation(ref FormDataReader r)
     {
         if (!r.HasData(3)) return null;
         var ownerRef = r.ReadRefId();
@@ -39,10 +55,10 @@ internal static class ExtraDataTypeHandlers
 
         var extra = r.HasData(4) ? r.ReadUInt32() : 0;
         r.TrySkipPipe();
-        return $"Ownership: {ownerRef}, ({x:F1},{y:F1},{z:F1}), 0x{extra:X8}";
+        return $"PackageStartLocation: {ownerRef}, ({x:F1},{y:F1},{z:F1}), 0x{extra:X8}";
     }
 
-    internal static string? DecodeRank(ref FormDataReader r)
+    internal static string? DecodePackage(ref FormDataReader r)
     {
         if (!r.HasData(3)) return null;
         var ownerRef = r.ReadRefId();
@@ -57,10 +73,10 @@ internal static class ExtraDataTypeHandlers
         r.TrySkipPipe();
         var b3 = r.HasData(1) ? r.ReadByte() : (byte)0;
         r.TrySkipPipe();
-        return $"Rank: Owner={ownerRef}, Rank={rankRef}, Data=0x{data:X8}, {b1}/{b2}/{b3}";
+        return $"Package: {ownerRef}, {rankRef}, Data=0x{data:X8}, {b1}/{b2}/{b3}";
     }
 
-    internal static string? DecodeRefPointerList(ref FormDataReader r)
+    internal static string? DecodeLock(ref FormDataReader r)
     {
         if (!r.HasData(1)) return null;
         var b1 = r.ReadByte();
@@ -73,10 +89,10 @@ internal static class ExtraDataTypeHandlers
         r.TrySkipPipe();
         var v2 = r.HasData(4) ? r.ReadUInt32() : 0;
         r.TrySkipPipe();
-        return $"RefPointer: {b1}/{b2}, {refId}, 0x{v1:X8}, 0x{v2:X8}";
+        return $"Lock: Level={b1}, Flags=0x{b2:X2}, Key={refId}, 0x{v1:X8}, 0x{v2:X8}";
     }
 
-    internal static string? DecodeTwoStrings(ref FormDataReader r)
+    internal static string? DecodeSecuritronFace(ref FormDataReader r)
     {
         if (!r.HasData(2)) return null;
         var len1 = r.ReadUInt16();
@@ -87,10 +103,10 @@ internal static class ExtraDataTypeHandlers
         r.TrySkipPipe();
         var s2 = len2 > 0 && r.HasData(len2) ? r.ReadString(len2) : "";
         r.TrySkipPipe();
-        return $"Strings: \"{s1}\", \"{s2}\"";
+        return $"SecuritronFace: \"{s1}\", \"{s2}\"";
     }
 
-    internal static string? DecodeThreeRefIds(ref FormDataReader r)
+    internal static string? DecodeMagicCaster(ref FormDataReader r)
     {
         if (!r.HasData(3)) return null;
         var ref1 = r.ReadRefId();
@@ -99,7 +115,7 @@ internal static class ExtraDataTypeHandlers
         r.TrySkipPipe();
         var ref3 = r.HasData(3) ? r.ReadRefId() : default;
         r.TrySkipPipe();
-        return $"StartingWorldOrCell: {ref1}, {ref2}, {ref3}";
+        return $"MagicCaster: {ref1}, {ref2}, {ref3}";
     }
 
     internal static string? DecodeRefIdUInt32(ref FormDataReader r, string label)
@@ -112,7 +128,7 @@ internal static class ExtraDataTypeHandlers
         return $"{label}: {refId}, 0x{val:X8}";
     }
 
-    internal static string? DecodeRefIdRefIdByte(ref FormDataReader r)
+    internal static string? DecodeSayToTopicInfo(ref FormDataReader r)
     {
         if (!r.HasData(3)) return null;
         var ref1 = r.ReadRefId();
@@ -121,32 +137,32 @@ internal static class ExtraDataTypeHandlers
         r.TrySkipPipe();
         var b = r.HasData(1) ? r.ReadByte() : (byte)0;
         r.TrySkipPipe();
-        return $"Extra0x75: {ref1}, {ref2}, {b}";
+        return $"SayToTopicInfo: {ref1}, {ref2}, {b}";
     }
 
-    internal static string? DecodeUInt32Byte(ref FormDataReader r)
+    internal static string? DecodeLeveledItem(ref FormDataReader r)
     {
         if (!r.HasData(4)) return null;
         var val = r.ReadUInt32();
         r.TrySkipPipe();
         var b = r.HasData(1) ? r.ReadByte() : (byte)0;
         r.TrySkipPipe();
-        return $"Extra0x2F: 0x{val:X8}, {b}";
+        return $"LeveledItem: 0x{val:X8}, {b}";
     }
 
-    internal static string? DecodeTwoBytes(ref FormDataReader r)
+    internal static string? DecodeTerminalState(ref FormDataReader r)
     {
         if (!r.HasData(1)) return null;
         var b1 = r.ReadByte();
         r.TrySkipPipe();
         var b2 = r.HasData(1) ? r.ReadByte() : (byte)0;
         r.TrySkipPipe();
-        return $"Extra0x50: {b1}, {b2}";
+        return $"TerminalState: {b1}, {b2}";
     }
 
     // ── List types (vsval count + repeated entries) ──────────────────
 
-    internal static string? DecodeContainerChanges(ref FormDataReader r)
+    internal static string? DecodeRunOncePackages(ref FormDataReader r)
     {
         if (!r.HasData(1)) return null;
         var listCount = r.ReadVsval();
@@ -162,10 +178,10 @@ internal static class ExtraDataTypeHandlers
             }
         }
 
-        return $"ContainerChanges: {listCount} entries";
+        return $"RunOncePackages: {listCount} entries";
     }
 
-    internal static string? DecodeLevCreature(ref FormDataReader r)
+    internal static string? DecodeFollowers(ref FormDataReader r)
     {
         if (!r.HasData(1)) return null;
         var listCount = r.ReadVsval();
@@ -176,10 +192,10 @@ internal static class ExtraDataTypeHandlers
             r.TrySkipPipe();
         }
 
-        return $"LevCrpc: {listCount} entries";
+        return $"Follower: {listCount} entries";
     }
 
-    internal static string? DecodeRefIdBytePairList(ref FormDataReader r)
+    internal static string? DecodeFactionChanges(ref FormDataReader r)
     {
         if (!r.HasData(1)) return null;
         var listCount = r.ReadVsval();
@@ -195,10 +211,10 @@ internal static class ExtraDataTypeHandlers
             }
         }
 
-        return $"Extra0x5E: {listCount} entries";
+        return $"FactionChanges: {listCount} entries";
     }
 
-    internal static string? DecodeUInt32PairList(ref FormDataReader r)
+    internal static string? DecodePlayerCrimeList(ref FormDataReader r)
     {
         if (!r.HasData(1)) return null;
         var listCount = r.ReadVsval();
@@ -211,10 +227,10 @@ internal static class ExtraDataTypeHandlers
             r.TrySkipPipe();
         }
 
-        return $"Extra0x35: {listCount} entries";
+        return $"PlayerCrimeList: {listCount} entries";
     }
 
-    internal static string? DecodeRefIdUInt32UInt32List(ref FormDataReader r)
+    internal static string? DecodeSayOnceADayTopics(ref FormDataReader r)
     {
         if (!r.HasData(1)) return null;
         var listCount = r.ReadVsval();
@@ -229,10 +245,10 @@ internal static class ExtraDataTypeHandlers
             r.TrySkipPipe();
         }
 
-        return $"Extra0x73: {listCount} entries";
+        return $"SayOnceADayTopicInfo: {listCount} entries";
     }
 
-    internal static string? DecodeOwnerFormIds(ref FormDataReader r)
+    internal static string? DecodeGuardedRefs(ref FormDataReader r)
     {
         if (!r.HasData(1)) return null;
         var listCount = r.ReadVsval();
@@ -243,12 +259,12 @@ internal static class ExtraDataTypeHandlers
             r.TrySkipPipe();
         }
 
-        return $"OwnerFormIDs: {listCount} entries";
+        return $"GuardedRefData: {listCount} entries";
     }
 
     // ── Complex structured types ──────────────────────────────────────
 
-    internal static string? DecodeAnimNotes(ref FormDataReader r)
+    internal static string? DecodeDismemberedLimbs(ref FormDataReader r)
     {
         if (!r.HasData(14)) return null;
         var anU16 = r.ReadUInt16();
@@ -292,10 +308,10 @@ internal static class ExtraDataTypeHandlers
         }
 
         return
-            $"AnimNotes: u16={anU16}, u32=0x{anU32A:X8}/0x{anU32B:X8}, b={anByte}, ref={anRef}, {outerCount} outer entries";
+            $"DismemberedLimbs: {anU16}, 0x{anU32A:X8}/0x{anU32B:X8}, {anByte}, {anRef}, {outerCount} limb(s)";
     }
 
-    internal static string? DecodeActivateRef(ref FormDataReader r)
+    internal static string? DecodeScript(ref FormDataReader r)
     {
         // ExtraDataList::SaveGame_v2 line 6497: RefID + ScriptLocals::SaveGame
         if (!r.HasData(3)) return null;
@@ -304,7 +320,7 @@ internal static class ExtraDataTypeHandlers
         r.TrySkipPipe();
         if (!r.HasData(1))
         {
-            return $"ActivateRef: {refId}";
+            return $"Script: {refId}";
         }
 
         var slVarCount = r.ReadVsval();
@@ -349,14 +365,14 @@ internal static class ExtraDataTypeHandlers
             r.TrySkipPipe();
         }
 
-        return $"ActivateRef: {refId}, {slVarCount} script var(s)";
+        return $"Script: {refId}, {slVarCount} script var(s)";
     }
 
     /// <summary>
-    ///     Decodes MagicCaster extra: 2 RefIDs + nested flags.
+    ///     Decodes LeveledCreature extra: 2 RefIDs + nested flags.
     ///     Returns (displayValue, shouldAbort). Non-zero nested flags trigger virtual dispatch.
     /// </summary>
-    internal static (string display, bool abort) DecodeMagicCaster(ref FormDataReader r)
+    internal static (string display, bool abort) DecodeLeveledCreature(ref FormDataReader r)
     {
         if (!r.HasData(3)) return ("", true);
 
@@ -368,109 +384,111 @@ internal static class ExtraDataTypeHandlers
         r.TrySkipPipe();
         if (nestedFlags != 0)
         {
-            return ($"MagicCaster: {ref1}, {ref2}, nestedFlags=0x{nestedFlags:X8} (virtual dispatch follows)",
+            return (
+                $"LeveledCreature: {ref1}, {ref2}, nestedFlags=0x{nestedFlags:X8} (virtual dispatch follows)",
                 true);
         }
 
-        return ($"MagicCaster: {ref1}, {ref2}, nestedFlags=0 (no nested data)", false);
+        return ($"LeveledCreature: {ref1}, {ref2}, nestedFlags=0 (no nested data)", false);
     }
 
     // ── Partial-decode types (always abort after reading known prefix) ──
 
-    internal static string? DecodePackagePartial(ref FormDataReader r)
+    internal static string? DecodeMagicTargetPartial(ref FormDataReader r)
     {
         if (!r.HasData(3)) return null;
         var refId = r.ReadRefId();
         r.TrySkipPipe();
-        return $"Package: {refId} (partial — sub-function data follows)";
+        return $"MagicTarget: {refId} (partial — sub-function data follows)";
     }
 
-    internal static string? DecodeActionPartial(ref FormDataReader r)
+    internal static string? DecodeTrespassPackagePartial(ref FormDataReader r)
     {
         if (!r.HasData(3)) return null;
         var refId = r.ReadRefId();
         r.TrySkipPipe();
-        return $"Action: {refId} (partial — virtual dispatch follows)";
+        return $"TrespassPackage: {refId} (partial — virtual dispatch follows)";
     }
 
-    internal static string? DecodeBoundBodyPartial(ref FormDataReader r)
+    internal static string? DecodePackageDataPartial(ref FormDataReader r)
     {
         if (!r.HasData(1)) return null;
         var val = r.ReadByte();
         r.TrySkipPipe();
-        return $"BoundBody: {val} (partial — virtual dispatch follows)";
+        return $"PackageData: {val} (partial — virtual dispatch follows)";
     }
 
     // ── Type name lookup ──────────────────────────────────────────────
 
     /// <summary>
-    ///     Returns a human-readable name for common ExtraDataList type codes.
+    ///     Returns a readable name for an ExtraDataList type code. The names follow the EXTRA_* constants in the
+    ///     symbols of the 2010-8-22 and 2011-2-15 executables. An item with <c>Worn</c> is equipped.
     /// </summary>
     internal static string ExtraTypeName(byte type)
     {
         return type switch
         {
-            0x0D => "ActivateRef",
-            0x16 => "Playable",
-            0x18 => "Ownership",
-            0x19 => "Rank",
-            0x1A => "Action",
-            0x1B => "ContainerChanges",
-            0x1C => "Creature",
-            0x1D => "LevCreature",
-            0x1E => "Count",
-            0x1F => "Teleport",
-            0x21 => "FactionChanges",
-            0x22 => "Script",
-            0x23 => "Extra0x23",
-            0x24 => "Extra0x24",
-            0x25 => "Extra0x25",
-            0x26 => "Extra0x26",
-            0x27 => "Lock",
-            0x28 => "TeleportRef",
-            0x2A => "RefPointerList",
-            0x2B => "HavokMoved",
-            0x2C => "ActivateRefChildren",
-            0x2E => "MagicCaster",
-            0x2F => "Extra0x2F",
-            0x30 => "Extra0x30",
-            0x32 => "StartingWorldOrCell",
-            0x33 => "Package",
-            0x35 => "LeveledEntry",
-            0x39 => "Ref0x39",
-            0x3C => "Extra0x3C",
-            0x3E => "Extra0x3E",
-            0x3F => "SpellData",
-            0x45 => "LeveledCreature",
-            0x46 => "Patrol",
-            0x49 => "Extra0x49",
-            0x4A => "Extra0x4A",
-            0x4D => "LockData",
-            0x4E => "OutfitItem",
-            0x50 => "ActivateLoopSound",
-            0x54 => "Extra0x54",
-            0x55 => "Extra0x55",
-            0x56 => "Extra0x56",
-            0x5B => "WornLeft",
-            0x5C => "Extra0x5C",
-            0x5D => "Extra0x5D",
-            0x5E => "Extra0x5E",
-            0x5F => "AnimNotes",
-            0x60 => "EditorRef",
-            0x6C => "Extra0x6C",
-            0x6E => "Extra0x6E",
-            0x70 => "BoundBody",
-            0x73 => "Extra0x73",
+            0x0D => "Script",
+            0x16 => "Worn",
+            0x18 => "PackageStartLocation",
+            0x19 => "Package",
+            0x1A => "TrespassPackage",
+            0x1B => "RunOncePackages",
+            0x1C => "ReferencePointer",
+            0x1D => "Follower",
+            0x1E => "LeveledCreatureModifier",
+            0x1F => "Ghost",
+            0x21 => "Ownership",
+            0x22 => "Global",
+            0x23 => "Rank",
+            0x24 => "Count",
+            0x25 => "Health",
+            0x26 => "Uses",
+            0x27 => "TimeLeft",
+            0x28 => "Charge",
+            0x2A => "Lock",
+            0x2B => "Teleport",
+            0x2C => "MapMarker",
+            0x2E => "LeveledCreature",
+            0x2F => "LeveledItem",
+            0x30 => "Scale",
+            0x32 => "MagicCaster",
+            0x33 => "MagicTarget",
+            0x35 => "PlayerCrimeList",
+            0x39 => "ItemDropper",
+            0x3C => "MerchantContainer",
+            0x3E => "CannotWear",
+            0x3F => "Poison",
+            0x45 => "FriendHits",
+            0x46 => "HeadTrackTarget",
+            0x49 => "StartingWorldOrCell",
+            0x4A => "HotKey",
+            0x4D => "InfoGeneralTopic",
+            0x4E => "NoRumors",
+            0x50 => "TerminalState",
+            0x54 => "ActivateRefChildren",
+            0x55 => "TalkingActor",
+            0x56 => "ObjectHealth",
+            0x5B => "ModelSwap",
+            0x5C => "Radius",
+            0x5D => "Radiation",
+            0x5E => "FactionChanges",
+            0x5F => "DismemberedLimbs",
+            0x60 => "ActorCause",
+            0x6C => "OpenCloseActivateRef",
+            0x6E => "Ammo",
+            0x70 => "PackageData",
+            0x73 => "SayOnceADayTopicInfo",
             0x74 => "EncounterZone",
-            0x75 => "Extra0x75",
-            0x7C => "OwnerFormIDs",
-            0x89 => "Extra0x89",
-            0x8B => "Water",
-            0x8D => "Extra0x8D",
-            0x8F => "TextDisplay",
-            0x90 => "Extra0x90",
-            0x91 => "Extra0x91",
-            0x92 => "Extra0x92",
+            0x75 => "SayToTopicInfo",
+            0x7C => "GuardedRefData",
+            0x89 => "AshPileRef",
+            0x8B => "FollowerSwimBreadcrumbs",
+            0x8D => "WeaponModSlots",
+            0x8F => "SecuritronFace",
+            0x90 => "AudioMarker",
+            0x91 => "AudioBuoyMarker",
+            0x92 => "SpecialRenderFlags",
             _ => $"Extra0x{type:X2}"
         };
     }

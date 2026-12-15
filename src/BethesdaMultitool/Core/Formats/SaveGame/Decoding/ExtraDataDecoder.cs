@@ -57,8 +57,7 @@ internal static class ExtraDataDecoder
                 }
 
                 // Single uint32 types (LE via SaveDataEndian)
-                case 0x1E or 0x23 or 0x25 or 0x27 or 0x28 or 0x30
-                    or 0x56 or 0x5C or 0x5D:
+                case 0x1E or 0x23:
                 {
                     if (!r.HasData(4))
                     {
@@ -69,6 +68,21 @@ internal static class ExtraDataDecoder
                     var val = r.ReadUInt32();
                     r.TrySkipPipe();
                     displayValue = $"{ExtraDataTypeHandlers.ExtraTypeName(type)}: 0x{val:X8}";
+                    break;
+                }
+
+                // Single decimal types: health, time left, charge, scale, object health, radius and radiation
+                case 0x25 or 0x27 or 0x28 or 0x30 or 0x56 or 0x5C or 0x5D:
+                {
+                    if (!r.HasData(4))
+                    {
+                        aborted = true;
+                        break;
+                    }
+
+                    var val = r.ReadFloat();
+                    r.TrySkipPipe();
+                    displayValue = $"{ExtraDataTypeHandlers.ExtraTypeName(type)}: {FormFieldWriter.FormatFloat(val)}";
                     break;
                 }
 
@@ -130,7 +144,7 @@ internal static class ExtraDataDecoder
 
                     var val = r.ReadUInt32();
                     r.TrySkipPipe();
-                    displayValue = $"Extra0x54: 0x{val:X8}";
+                    displayValue = $"ActivateRefChildren: 0x{val:X8}";
                     break;
                 }
 
@@ -144,11 +158,11 @@ internal static class ExtraDataDecoder
 
                     var val = r.ReadUInt32();
                     r.TrySkipPipe();
-                    displayValue = $"EditorRef: 0x{val:X8}";
+                    displayValue = $"ActorCause: 0x{val:X8}";
                     break;
                 }
 
-                // Single byte (activate ref children)
+                // Single byte (map marker flags)
                 case 0x2C:
                 {
                     if (!r.HasData(1))
@@ -159,114 +173,114 @@ internal static class ExtraDataDecoder
 
                     var val = r.ReadByte();
                     r.TrySkipPipe();
-                    displayValue = $"ActivateRefChildren: {val}";
+                    displayValue = $"MapMarker: {val}";
                     break;
                 }
 
                 // ── Multi-field structured types (delegated) ──
 
                 case 0x4D:
-                    displayValue = ExtraDataTypeHandlers.DecodeLockData(ref r) ?? "";
+                    displayValue = ExtraDataTypeHandlers.DecodeInfoGeneralTopic(ref r) ?? "";
                     aborted = displayValue == "";
                     break;
 
                 case 0x18:
-                    displayValue = ExtraDataTypeHandlers.DecodeOwnership(ref r) ?? "";
+                    displayValue = ExtraDataTypeHandlers.DecodePackageStartLocation(ref r) ?? "";
                     aborted = displayValue == "";
                     break;
 
                 case 0x19:
-                    displayValue = ExtraDataTypeHandlers.DecodeRank(ref r) ?? "";
+                    displayValue = ExtraDataTypeHandlers.DecodePackage(ref r) ?? "";
                     aborted = displayValue == "";
                     break;
 
                 case 0x2A:
-                    displayValue = ExtraDataTypeHandlers.DecodeRefPointerList(ref r) ?? "";
+                    displayValue = ExtraDataTypeHandlers.DecodeLock(ref r) ?? "";
                     aborted = displayValue == "";
                     break;
 
                 case 0x2F:
-                    displayValue = ExtraDataTypeHandlers.DecodeUInt32Byte(ref r) ?? "";
+                    displayValue = ExtraDataTypeHandlers.DecodeLeveledItem(ref r) ?? "";
                     aborted = displayValue == "";
                     break;
 
                 case 0x50:
-                    displayValue = ExtraDataTypeHandlers.DecodeTwoBytes(ref r) ?? "";
+                    displayValue = ExtraDataTypeHandlers.DecodeTerminalState(ref r) ?? "";
                     aborted = displayValue == "";
                     break;
 
                 case 0x6E:
-                    displayValue = ExtraDataTypeHandlers.DecodeRefIdUInt32(ref r, "Extra0x6E") ?? "";
+                    displayValue = ExtraDataTypeHandlers.DecodeRefIdUInt32(ref r, "Ammo") ?? "";
                     aborted = displayValue == "";
                     break;
 
                 case 0x75:
-                    displayValue = ExtraDataTypeHandlers.DecodeRefIdRefIdByte(ref r) ?? "";
+                    displayValue = ExtraDataTypeHandlers.DecodeSayToTopicInfo(ref r) ?? "";
                     aborted = displayValue == "";
                     break;
 
                 case 0x8F:
-                    displayValue = ExtraDataTypeHandlers.DecodeTwoStrings(ref r) ?? "";
+                    displayValue = ExtraDataTypeHandlers.DecodeSecuritronFace(ref r) ?? "";
                     aborted = displayValue == "";
                     break;
 
                 case 0x32:
-                    displayValue = ExtraDataTypeHandlers.DecodeThreeRefIds(ref r) ?? "";
+                    displayValue = ExtraDataTypeHandlers.DecodeMagicCaster(ref r) ?? "";
                     aborted = displayValue == "";
                     break;
 
                 case 0x5B:
-                    displayValue = ExtraDataTypeHandlers.DecodeRefIdUInt32(ref r, "Extra0x5B") ?? "";
+                    displayValue = ExtraDataTypeHandlers.DecodeRefIdUInt32(ref r, "ModelSwap") ?? "";
                     aborted = displayValue == "";
                     break;
 
                 // ── List types (delegated) ──
 
                 case 0x1B:
-                    displayValue = ExtraDataTypeHandlers.DecodeContainerChanges(ref r) ?? "";
+                    displayValue = ExtraDataTypeHandlers.DecodeRunOncePackages(ref r) ?? "";
                     aborted = displayValue == "";
                     break;
 
                 case 0x1D:
-                    displayValue = ExtraDataTypeHandlers.DecodeLevCreature(ref r) ?? "";
+                    displayValue = ExtraDataTypeHandlers.DecodeFollowers(ref r) ?? "";
                     aborted = displayValue == "";
                     break;
 
                 case 0x5E:
-                    displayValue = ExtraDataTypeHandlers.DecodeRefIdBytePairList(ref r) ?? "";
+                    displayValue = ExtraDataTypeHandlers.DecodeFactionChanges(ref r) ?? "";
                     aborted = displayValue == "";
                     break;
 
                 case 0x35:
-                    displayValue = ExtraDataTypeHandlers.DecodeUInt32PairList(ref r) ?? "";
+                    displayValue = ExtraDataTypeHandlers.DecodePlayerCrimeList(ref r) ?? "";
                     aborted = displayValue == "";
                     break;
 
                 case 0x73:
-                    displayValue = ExtraDataTypeHandlers.DecodeRefIdUInt32UInt32List(ref r) ?? "";
+                    displayValue = ExtraDataTypeHandlers.DecodeSayOnceADayTopics(ref r) ?? "";
                     aborted = displayValue == "";
                     break;
 
                 case 0x7C:
-                    displayValue = ExtraDataTypeHandlers.DecodeOwnerFormIds(ref r) ?? "";
+                    displayValue = ExtraDataTypeHandlers.DecodeGuardedRefs(ref r) ?? "";
                     aborted = displayValue == "";
                     break;
 
                 // ── Complex structured types (delegated) ──
 
                 case 0x5F:
-                    displayValue = ExtraDataTypeHandlers.DecodeAnimNotes(ref r) ?? "";
+                    displayValue = ExtraDataTypeHandlers.DecodeDismemberedLimbs(ref r) ?? "";
                     aborted = displayValue == "";
                     break;
 
                 case 0x0D:
-                    displayValue = ExtraDataTypeHandlers.DecodeActivateRef(ref r) ?? "";
+                    displayValue = ExtraDataTypeHandlers.DecodeScript(ref r) ?? "";
                     aborted = displayValue == "";
                     break;
 
                 case 0x2E:
                 {
-                    var (display, shouldAbort) = ExtraDataTypeHandlers.DecodeMagicCaster(ref r);
+                    var (display, shouldAbort) = ExtraDataTypeHandlers.DecodeLeveledCreature(ref r);
                     displayValue = display;
                     aborted = shouldAbort;
                     break;
@@ -275,17 +289,17 @@ internal static class ExtraDataDecoder
                 // ── Partial-decode types (always abort after prefix) ──
 
                 case 0x33:
-                    displayValue = ExtraDataTypeHandlers.DecodePackagePartial(ref r) ?? "";
+                    displayValue = ExtraDataTypeHandlers.DecodeMagicTargetPartial(ref r) ?? "";
                     aborted = true;
                     break;
 
                 case 0x1A:
-                    displayValue = ExtraDataTypeHandlers.DecodeActionPartial(ref r) ?? "";
+                    displayValue = ExtraDataTypeHandlers.DecodeTrespassPackagePartial(ref r) ?? "";
                     aborted = true;
                     break;
 
                 case 0x70:
-                    displayValue = ExtraDataTypeHandlers.DecodeBoundBodyPartial(ref r) ?? "";
+                    displayValue = ExtraDataTypeHandlers.DecodePackageDataPartial(ref r) ?? "";
                     aborted = true;
                     break;
 
