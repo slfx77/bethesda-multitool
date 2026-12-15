@@ -199,12 +199,18 @@ public sealed class ShadowkeyNeutralSceneAdapterTests
     }
 
     [Fact]
-    public void KeyframeAnimationDeclinesRatherThanInventingAFrameRate()
+    public void AnAnimatedRecordShowsTheChosenFrame_WithoutInventingAFrameRate()
     {
-        var reason = Decline(Mesh(frames: 4, sequences: 1));
+        var mesh = Mesh(frames: 4, sequences: 1);
 
-        Assert.NotNull(reason);
-        Assert.Contains("unrecorded units", reason);
+        for (var frame = 0; frame < 4; frame++)
+        {
+            var document = Adapt(mesh, frame);
+            // The fixture moves every vertex of frame f to z = 11 f.
+            var vertices = document.Meshes[0].Primitives[0].Vertices;
+            Assert.All(vertices, vertex => Assert.Equal(11f * frame, vertex.Position.Z));
+            Assert.Empty(document.Animations);
+        }
     }
 
     [Fact]
@@ -559,17 +565,12 @@ public sealed class ShadowkeyNeutralSceneAdapterTests
 
     [Trait("Category", BucketBTestGuard.Category)]
     [Fact]
-    public void RealShadowkeyRecords_AdaptOrDeclineWithAKnownReason()
+    public void RealShadowkeyRecords_AllAdapt()
     {
         var pack = ReadRetailPack();
-        const string animationReason =
-            "Keyframe animation retains its native handling: the pack's sequence rates are in " +
-            "unrecorded units, so a clip cannot be timed without inventing a frame duration.";
-
-        var carried = 0;
-        var declined = 0;
+        var still = 0;
+        var animated = 0;
         var empty = 0;
-        var reasons = new SortedDictionary<string, int>(StringComparer.Ordinal);
 
         for (var index = 0; index < pack.Count; index++)
         {
@@ -581,32 +582,20 @@ public sealed class ShadowkeyNeutralSceneAdapterTests
                 empty++;
                 continue;
             }
-            if (ShadowkeyNeutralSceneAdapter.TryAdapt(record, 0, 0, out var document, out var reason,
-                    TestContext.Current.CancellationToken))
+            Assert.Empty(Adapt(record).Animations);
+            if (record.FrameCount > 1)
             {
-                Assert.NotNull(document);
-                carried++;
+                animated++;
             }
             else
             {
-                Assert.Null(document);
-                Assert.False(string.IsNullOrWhiteSpace(reason));
-                Assert.Equal(animationReason, reason);
-                reasons[reason!] = reasons.GetValueOrDefault(reason!) + 1;
-                declined++;
+                still++;
             }
         }
 
         Assert.Equal(237, pack.Count);
         Assert.Equal(11, empty);
-        Assert.Equal(193, carried);
-        Assert.Equal(33, declined);
-        Assert.Equal(pack.Count, carried + declined + empty);
-        TestContext.Current.TestOutputHelper?.WriteLine(
-            $"slots {pack.Count}, records {carried + declined}, carried {carried}, declined {declined}, empty {empty}");
-        foreach (var entry in reasons)
-        {
-            TestContext.Current.TestOutputHelper?.WriteLine($"  {entry.Value}x {entry.Key}");
-        }
+        Assert.Equal(193, still);
+        Assert.Equal(33, animated);
     }
 }

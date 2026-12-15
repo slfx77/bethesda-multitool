@@ -210,20 +210,33 @@ public sealed class ShadowkeyPackPreviewSourceTests
         Assert.NotNull(other.Prepare(other.CreateSelection(0), TestContext.Current.CancellationToken).Scene);
     }
 
-    [Theory]
-    [InlineData(false)]
-    [InlineData(true)]
-    public async Task EmptyAndAnimatedSlotsRetainExplicitDeclines(bool animated)
+    [Fact]
+    public async Task AnEmptySlotRetainsAnExplicitDecline()
     {
-        var record = animated ? Mesh(frames: 2, animated: true) : Array.Empty<byte>();
-        await using var mounted = await MountAsync(new MemoryFileSystem(Files([record])));
+        await using var mounted = await MountSlotsAsync([[]]);
         var source = await OpenAsync(mounted);
         var selection = source.CreateSelection(0);
         var result = source.Prepare(selection, TestContext.Current.CancellationToken);
         Assert.Same(selection, result.Selection);
         Assert.Null(result.Scene);
-        Assert.Contains(animated ? "unrecorded units" : "slot is empty", result.UnsupportedReason!);
-        Assert.Equal(animated ? 2 : 0, result.FrameCount);
+        Assert.Contains("slot is empty", result.UnsupportedReason!);
+        Assert.Equal(0, result.FrameCount);
+    }
+
+    /// <summary>A record with a sequence table shows the frame the pane's Frame box names, and holds no clip.</summary>
+    [Theory]
+    [InlineData(0, 0f)]
+    [InlineData(1, 3f)]
+    public async Task AnAnimatedSlotShowsTheSelectedFrame(int frame, float depth)
+    {
+        await using var mounted = await MountSlotsAsync([Mesh(frames: 2, animated: true)]);
+        var source = await OpenAsync(mounted);
+        var result = source.Prepare(source.CreateSelection(0, frame), TestContext.Current.CancellationToken);
+        Assert.Null(result.UnsupportedReason);
+        Assert.Equal(2, result.FrameCount);
+        var scene = Assert.IsType<ModelDocument>(result.Scene);
+        Assert.All(scene.Meshes[0].Primitives[0].Vertices, vertex => Assert.Equal(depth, vertex.Position.Z));
+        Assert.Empty(scene.Animations);
     }
 
     /// <summary>
@@ -304,6 +317,9 @@ public sealed class ShadowkeyPackPreviewSourceTests
 
     private static Task<ShadowkeyPackPreviewSource> OpenAsync(Mounted mounted) =>
         ShadowkeyPackPreviewSource.OpenAsync(mounted.Snapshot, mounted.Node, TestContext.Current.CancellationToken);
+
+    private static Task<Mounted> MountSlotsAsync(byte[][] records) =>
+        MountAsync(new MemoryFileSystem(Files(records)));
 
     private static async Task<Mounted> MountAsync(IGameFileSystem filesystem)
     {

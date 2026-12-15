@@ -39,7 +39,9 @@ namespace BethesdaMultitool.Core.Formats.Travels.Shadowkey;
 ///     <para>
 ///         Keyframe animation is <b>not</b> carried. The pack stores whole-frame copies and its sequence rates are
 ///         in unrecorded units, so a time-based clip cannot be produced without inventing a frame duration. One
-///         frame is snapshotted per call and the animation declines, rather than a guessed rate being baked in.
+///         frame is snapshotted per call and the document holds no clip, rather than a guessed rate being baked in.
+///         A chosen frame needs no rate, so an animated record shows like any other: every creature and merchant of the
+///         game is one.
 ///     </para>
 ///     <para>
 ///         The skin is the game's: <see cref="ShadowkeyMesh.DecodeSkin" /> decodes the texels the engine displays (the
@@ -199,9 +201,6 @@ internal static class ShadowkeyNeutralSceneAdapter
             return "A skin outside the record's set retains its native handling.";
         if (mesh.Textures.Width <= 0 || mesh.Textures.Height <= 0)
             return "A skin with no dimensions cannot normalise its texel coordinates.";
-        if (mesh.Sequences.Count > 0 && mesh.FrameCount > 1)
-            return "Keyframe animation retains its native handling: the pack's sequence rates are in " +
-                   "unrecorded units, so a clip cannot be timed without inventing a frame duration.";
         return null;
     }
 }

@@ -700,3 +700,15 @@ authored conditions and actions without running the script.
 **Read in the retail handlers.** Quest assignment, completion and solution are separate states. The journal needs an assigned, incomplete quest and an objective string. Keypad markup expands using the current binding where a script calls ParseActionText. SetUseText supplies a HUD interaction label for the targeted entity. An ordinary close can return to later script statements. Which close routes notify an entity through MenuClosed, and which key reaches OnRightSoftKey, remain unknown.
 
 **Read in the retail Simkin parser and measured against the scripts.** A failed outer parse can discard the whole member tree. A trailing error can leave a complete method prefix available. BMT also displays the source it can read, including in scripts where the game obtains no root.
+
+## The model pack in Explore > Assets (2026-12-15)
+
+- `models.huge` is one file with a list of slots beside the preview; the Frame and Skin boxes choose what one slot
+  shows. The picture is one frame, with no clip: the pack's sequence rates have no proven unit.
+- 33 of the 226 records hold more than one frame (3,381 frames, 126 skins together), and every one of the 23 models
+  that the 176 creature rows (kind 2) and the 9 merchant rows (kind 7) of `entities.txt` name is among them. Until
+  2026-12-15 the preview refused a record with more than one frame, so it showed no creature and no merchant at all.
+- Checked by ShadowkeyAnimatedPreviewRetailTests: the positions of every frame and the pixels of every skin against a
+  script of its own over the pack bytes; frame 0 in place of the chosen frame fails on all 33.
+- The slots name models, not creatures: which skin a creature wears is set by its script (SetSkin, see the script
+  state above), and a body is shown without the sword, mace, dagger, bow and ax records that share its frame table.

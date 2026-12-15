@@ -110,7 +110,8 @@ internal sealed class ShadowkeyPackPreviewSource
 
     /// <summary>Parses only the selected record and snapshots it through the existing fidelity adapter.</summary>
     /// <remarks>Call off the UI thread. Corrupt records throw without invalidating other catalog slots.
-    /// Empty/unsupported records retain a reason and selection identity; animation admission is unchanged.</remarks>
+    /// Empty/unsupported records retain a reason and selection identity. An animated record shows the selected frame
+    /// and no clip.</remarks>
     internal ShadowkeyPackPreview Prepare(ShadowkeyPackSelection selection,
         CancellationToken cancellationToken = default)
     {
