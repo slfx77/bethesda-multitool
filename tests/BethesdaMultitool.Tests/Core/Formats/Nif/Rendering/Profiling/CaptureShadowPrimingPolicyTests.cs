@@ -1,5 +1,6 @@
 using System.Globalization;
 using System.Runtime.InteropServices;
+using BethesdaMultitool.Core.Formats.Nif.Rendering.D3D12;
 using BethesdaMultitool.Core.Formats.Nif.Rendering.Gpu.D3D12;
 using BethesdaMultitool.Core.Formats.Nif.Rendering.Profiling;
 using BethesdaMultitool.Tests.Helpers;
@@ -126,14 +127,13 @@ public sealed class CaptureShadowPrimingPolicyTests
     public void RingReservationCoversProductionAllocationsAfterEveryInitialAlignment()
     {
         var sizes = ReadProductionShadowAllocationSizes();
-        var alignedCascadeBytes = sizes.Sum(size =>
+        var requiredBytes = GpuRingBuffer12.CbAlignment + sizes.Sum(size =>
             (long)((size + GpuRingBuffer12.CbAlignment - 1) / GpuRingBuffer12.CbAlignment)
             * GpuRingBuffer12.CbAlignment);
-        var requiredBytes = 4 * alignedCascadeBytes + GpuRingBuffer12.CbAlignment;
 
-        Assert.Equal(4352u, CaptureShadowPrimingPolicy.RingReservationBytes);
+        Assert.Equal(12_800u, CaptureShadowPrimingPolicy.RingReservationBytes);
         Assert.True(CaptureShadowPrimingPolicy.RingReservationBytes >= requiredBytes,
-            $"The four shadow cascades and initial alignment need {requiredBytes} bytes.");
+            $"One frame's shadow replays and the initial alignment need {requiredBytes} bytes.");
 
         for (uint sceneEnd = 0; sceneEnd < GpuRingBuffer12.CbAlignment; sceneEnd++)
         {
@@ -142,21 +142,27 @@ public sealed class CaptureShadowPrimingPolicyTests
                 sceneEnd, total, 0, CaptureShadowPrimingPolicy.RingReservationBytes, out _));
 
             var offset = sceneEnd;
-            for (var cascade = 0; cascade < 4; cascade++)
+            foreach (var size in sizes)
             {
-                foreach (var size in sizes)
-                {
-                    Assert.True(GpuRingBuffer12.TryPlanAllocation(
-                            offset, total, 0, size, GpuRingBuffer12.CbAlignment, out _, out var nextOffset),
-                        $"sceneEnd={sceneEnd}, cascade={cascade}, size={size}, offset={offset}");
-                    offset = nextOffset;
-                }
+                Assert.True(GpuRingBuffer12.TryPlanAllocation(
+                        offset, total, 0, size, GpuRingBuffer12.CbAlignment, out _, out var nextOffset),
+                    $"sceneEnd={sceneEnd}, size={size}, offset={offset}");
+                offset = nextOffset;
             }
         }
     }
 
+    /// <summary>Every shadow allocation of the fullest frame: four refits, a spread refit's slice and the moving casters.</summary>
     private static uint[] ReadProductionShadowAllocationSizes()
     {
+        // The host has one replay call for a slice, one for a refit and one for the moving casters. A further call needs
+        // its own room in the reservation.
+        var frame = SourceContract.ReadAppSource("WorldView3DControl.Frame.cs");
+        Assert.Equal(1, SourceContract.CountOccurrences(frame, "_references!.RenderShadowDepth("));
+        Assert.Equal(2, SourceContract.CountOccurrences(frame, "_references.RenderShadowDepth("));
+        Assert.Contains("public const int StaticCacheCount = 2;",
+            RendererSource("ShadowMapRenderer12.cs"), StringComparison.Ordinal);
+
         // Read the compiled constant and exact blittable layout, not a copy of its arithmetic
         // expression. The old 96-byte fixture missed the actual 352-byte shadow b0 allocation.
         Assert.Equal(InstancedShadowPerFrameConstants.ByteSize,
@@ -185,12 +191,21 @@ public sealed class CaptureShadowPrimingPolicyTests
         Assert.DoesNotContain("_ringBuffer.TryAllocate(",
             terrain[terrain.IndexOf("foreach (var key", StringComparison.Ordinal)..], StringComparison.Ordinal);
 
-        return
+        // The clipmap's draw block is the larger of the two terrains' second constants.
+        var clipmap = RendererSource("TerrainClipmapRenderer12.cs");
+        Assert.Contains("private const uint DrawBlockBytes = TerrainPipelineFactory12.ClipmapDrawConstantsBytes;",
+            clipmap, StringComparison.Ordinal);
+        Assert.Equal(ReadTerrainConstant(terrainSource, "PerFrameByteSize"), ReadTerrainConstant(clipmap, "PerFrameByteSize"));
+        Assert.True(ReadTerrainConstant(terrainSource, "PerModeByteSize") <= TerrainPipelineFactory12.ClipmapDrawConstantsBytes);
+
+        uint[] refit =
         [
             InstancedShadowPerFrameConstants.ByteSize,
-            ReadTerrainConstant(terrainSource, "PerFrameByteSize"),
-            ReadTerrainConstant(terrainSource, "PerModeByteSize")
+            ReadTerrainConstant(clipmap, "PerFrameByteSize"),
+            TerrainPipelineFactory12.ClipmapDrawConstantsBytes
         ];
+        uint[] movingCasters = [InstancedShadowPerFrameConstants.ByteSize];
+        return [.. refit, .. refit, .. refit, .. refit, .. refit, .. movingCasters, .. movingCasters];
     }
 
     private static uint ReadTerrainConstant(string source, string name)
@@ -203,7 +218,7 @@ public sealed class CaptureShadowPrimingPolicyTests
     {
         return SourceContract.Extract(
             RendererSource("ReferenceRenderer12.cs"),
-            "public bool RenderShadowDepth(in SunShadowMath.LightFrustum frustum", "public bool RenderMirrorColor(");
+            "public bool RenderShadowDepth(", "public bool RenderMirrorColor(");
     }
 
     private static string TerrainShadowReplaySource()

@@ -45,9 +45,8 @@ public sealed partial class WorldView3DControl
 
     // The shadow pass runs after every screen-space draw. Protect its worst-case ring footprint at
     // frame start so a dense scene cannot clear a near cascade and then fail to allocate the three
-    // constants needed to repopulate it (reference b0 + terrain b0/b2). Reference b0 is 352 bytes
-    // and occupies two 256-byte alignment blocks; terrain b0/b2 each need one. Share capture's
-    // tested four-cascade budget, including the worst-case initial alignment padding.
+    // constants needed to repopulate it. Share capture's tested budget, which counts every replay a
+    // frame can make and the worst-case initial alignment padding.
     private const uint ShadowPassRingReservationBytes =
         Core.Formats.Nif.Rendering.Profiling.CaptureShadowPrimingPolicy.RingReservationBytes;
 

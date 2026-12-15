@@ -161,8 +161,8 @@ public sealed class GpuRingTailReservationTests
     [Fact]
     public void ShadowConstantSequence_FitsAfterEveryPossibleSceneEndOffset()
     {
-        const uint totalBytes = 10_003; // deliberately not CB-aligned
         const uint reservedBytes = ShadowPassRingReservationBytes;
+        const uint totalBytes = reservedBytes + 5_651; // deliberately not CB-aligned
         Assert.Equal(InstancedShadowPerFrameConstants.ByteSize,
             (uint)Marshal.SizeOf<InstancedShadowPerFrameConstants>());
         var ordinaryLimit = totalBytes - reservedBytes;
