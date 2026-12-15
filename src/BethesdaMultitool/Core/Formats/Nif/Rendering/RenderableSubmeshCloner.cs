@@ -133,6 +133,7 @@ internal static class RenderableSubmeshCloner
             Tes3ZBufferFlags = renderState.Tes3ZBufferFlags,
             EngineSpecularOff = renderState.EngineSpecularOff,
             Fallout4Material = renderState.Fallout4Material,
+            IsFallout76Skin = renderState.IsFallout76Skin,
             Fallout4SkinTint = renderState.Fallout4SkinTint,
             UseVertexAlphaForOpacity = renderState.UseVertexAlphaForOpacity,
             IsTreeAnimation = renderState.IsTreeAnimation,

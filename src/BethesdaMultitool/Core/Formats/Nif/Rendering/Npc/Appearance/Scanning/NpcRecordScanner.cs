@@ -102,7 +102,7 @@ internal static class NpcRecordScanner
                         BinaryUtils.ReadFloat(subrecord.Data, 4, bigEndian),
                         BinaryUtils.ReadFloat(subrecord.Data, 8, bigEndian));
                     break;
-                case "QNAM" when game == BethesdaGame.Fallout4 && subrecord.Data.Length == 16:
+                case "QNAM" when game is BethesdaGame.Fallout4 or BethesdaGame.Fallout76 && subrecord.Data.Length == 16:
                     fallout4BodyTint = Fallout4ActorSkinTint.FromRecord(new Vector4(
                         BinaryUtils.ReadFloat(subrecord.Data, 0, bigEndian),
                         BinaryUtils.ReadFloat(subrecord.Data, 4, bigEndian),

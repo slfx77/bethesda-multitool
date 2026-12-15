@@ -56,6 +56,32 @@ public sealed class Fallout4ActorSkinTintTests
         Assert.Null(Decode(skin).Fallout4SkinTint);
     }
 
+    /// <summary>Fallout 76 skin has no read light pass, and gives the color up where the surface glows or fades.</summary>
+    /// <param name="skin">Whether the material file marks the surface as skin.</param>
+    /// <param name="glows">Whether the surface glows.</param>
+    /// <param name="colored">Whether it must take the color.</param>
+    [Theory]
+    [InlineData(true, false, true)]
+    [InlineData(true, true, false)]
+    [InlineData(false, false, false)]
+    public void Fallout76SkinTakesTheActorsColorToo(bool skin, bool glows, bool colored)
+    {
+        var mesh = new RenderableSubmesh
+        {
+            Positions = [0, 0, 0],
+            Triangles = [0, 0, 0],
+            DiffuseTexturePath = "body_d.dds",
+            IsFallout76Skin = skin,
+            BgsmEmissionColor = glows ? Vector3.One : Vector3.Zero
+        };
+
+        Assert.Equal(colored, Fallout4ActorSkinTint.Apply(mesh, new NpcAppearance { Fallout4BodyTint = Tint }));
+
+        var decoded = Decode(RenderableSubmeshCloner.DeepClone(mesh));
+        Assert.Equal(colored ? Tint : null, decoded.Fallout4SkinTint);
+        Assert.Null(decoded.Fallout4Lighting);
+    }
+
     [Fact]
     public void AnAppearanceVariantKeepsTheColor()
     {

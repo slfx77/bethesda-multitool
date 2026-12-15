@@ -102,7 +102,7 @@ internal sealed class NpcAppearance
     public Vector3? BodyTint { get; init; }
 
     /// <summary>
-    ///     Fallout 4's stored body tint: the color (rgb) and weight (alpha) the game gives every SkinTint surface of an
+    ///     The stored body tint of Fallout 4 and 76: the color (rgb) and weight (alpha) the game gives every SkinTint surface of an
     ///     actor with a baked face. Null when the record stores none, which leaves those surfaces untinted.
     /// </summary>
     public Vector4? Fallout4BodyTint { get; init; }

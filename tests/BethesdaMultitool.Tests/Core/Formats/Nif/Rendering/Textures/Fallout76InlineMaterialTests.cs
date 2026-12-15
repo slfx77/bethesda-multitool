@@ -127,6 +127,22 @@ public sealed class Fallout76InlineMaterialTests
         Assert.True(mesh.UseVertexAlphaForOpacity);
     }
 
+    /// <summary>The back of a stored head is marked as skin in the mesh itself; the face beside it has its color baked.</summary>
+    /// <param name="marked">Whether the shape sets SkinTint.</param>
+    [Theory]
+    [InlineData(true)]
+    [InlineData(false)]
+    public void StoredSkinMarkReachesTheSurface(bool marked)
+    {
+        var mesh = Extract(NifK7Fallout76Fixtures.Scene(shader: new NifK7Lighting
+        {
+            Flags2 = marked ? [NifFallout76ShaderFlags.SkinTint] : [],
+            Slots = [FaceDiffuse, FaceNormal, "", "", "", "", "", "", "", Reflectance, "", "", "", "", ""]
+        }));
+
+        Assert.Equal(marked, mesh.IsFallout76Skin);
+    }
+
     [Fact]
     public void MaterialTransferPreservesBakedGeometryAndTheRecoveredFaceSource()
     {

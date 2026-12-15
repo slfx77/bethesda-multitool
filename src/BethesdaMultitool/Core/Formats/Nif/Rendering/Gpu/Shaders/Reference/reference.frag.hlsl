@@ -358,7 +358,7 @@ bool PassAlphaTest(float alpha, float threshold, float functionId)
 // bits 20/21/22 = original TESV skin / model-space normal / authored Facegen head,
 // bit 23 = a Fallout 4 BSLightingShaderProperty surface drawn with the read Fallout4.exe light pass (FO4-MATERIALS;
 // vSpecular then carries constant 1 = smoothness, specular scale, backlight, rolloff, and vEnvMap.y the env scale).
-// With bit 23, bit 22 marks an actor's SkinTint surface and EffectFalloff is the body color and its weight.
+// Without bit 20, bit 22 marks a Fallout 4 or 76 actor's skin and EffectFalloff is the body color and its weight.
 // Facegen head uses EffectFalloff.z/w for detail/tint descriptor indices; x/y retain SSS parameters.
 // (bit 8 is classic parallax).
 uint MaterialTextureFlags(float packedState)
@@ -458,10 +458,10 @@ bool IsFallout4Lighting(float packedState)
     return (MaterialTextureFlags(packedState) & 8388608u) != 0u;
 }
 
-// bits 22 and 23 together = a Fallout 4 actor's SkinTint surface (fo4_lighting.hlsli, Fo4SkinTint).
+// bit 22 without bit 20 = a Fallout 4 or 76 actor's skin (fo4_lighting.hlsli, Fo4SkinTint).
 bool IsFallout4SkinTint(float packedState)
 {
-    return (MaterialTextureFlags(packedState) & 12582912u) == 12582912u;
+    return (MaterialTextureFlags(packedState) & 5242880u) == 4194304u;
 }
 
 float4 SampleMaterialTexture(uint slot, float2 uv, float packedState)

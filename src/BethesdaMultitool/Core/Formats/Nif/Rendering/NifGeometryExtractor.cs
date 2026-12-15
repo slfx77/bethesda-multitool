@@ -505,6 +505,7 @@ internal static class NifGeometryExtractor
             ushort? tes3ZBufferFlags = null;
             List<int>? propRefs = null;
             Fallout4ResolvedLightingMaterial? fallout4Material = null;
+            var isFallout76Skin = false;
             if (shapePropertyMap.TryGetValue(shapeIndex, out propRefs))
             {
                 // Shader metadata drives vertex color modulation, emissive, and eye envmap flags
@@ -767,6 +768,7 @@ internal static class NifGeometryExtractor
                         {
                             normalMapPath = null; // Do not bind a model-space source as a tangent-space normal map.
                         }
+                        isFallout76Skin = inline76.Has(Fo76Flags.SkinTint);
                         if (inline76.Has(Fo76Flags.GrayscaleToPaletteColor))
                         {
                             gradientMapPath = shaderMetadata.GetTextureSlot(3);
@@ -970,6 +972,7 @@ internal static class NifGeometryExtractor
                 else if (resolvedMaterial is { } bgsm)
                 {
                     externalMaterial = bgsm;
+                    isFallout76Skin = nif.BsVersion == 155 && bgsm is { IsEffect: false, StoredSkinTint: true };
                     if (bgsm.IsEffect)
                     {
                         if (nif is { BsVersion: 130, IsBigEndian: false } && bgsm.Version == 2)
@@ -1234,6 +1237,7 @@ internal static class NifGeometryExtractor
                 submesh.Tes3ZBufferFlags = tes3ZBufferFlags;
                 submesh.EngineSpecularOff = NifTes3FixedFunctionPolicy.Applies(nif.BinaryVersion);
                 submesh.Fallout4Material = fallout4Material;
+                submesh.IsFallout76Skin = isFallout76Skin;
                 if (billboardShapes?.TryGetValue(shapeIndex, out var billboardMode) == true)
                 {
                     submesh.IsBillboard = true;

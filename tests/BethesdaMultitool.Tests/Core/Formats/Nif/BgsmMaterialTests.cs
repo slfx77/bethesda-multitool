@@ -97,6 +97,27 @@ public class BgsmMaterialTests
         Assert.Equal(0f, parsed.EmissiveScale);
     }
 
+    /// <summary>The tail of a Fallout 76 file: glow 24 bytes before the end, skin 8, terrain 1.</summary>
+    /// <param name="skin">The skin byte.</param>
+    /// <param name="terrain">The terrain byte; a set one means a longer tail.</param>
+    /// <param name="expected">Whether the file is read as skin.</param>
+    [Theory]
+    [InlineData(1, 0, true)]
+    [InlineData(0, 0, false)]
+    [InlineData(1, 1, false)]
+    [InlineData(171, 0, false)]
+    public void Parse_Fallout76Bgsm_ReadsTheSkinByte(byte skin, byte terrain, bool expected)
+    {
+        var paths = new string[10];
+        Array.Fill(paths, string.Empty);
+        var data = BuildBgsm(22, false, 60, paths);
+        Array.Resize(ref data, data.Length + 160);
+        data[^8] = skin;
+        data[^1] = terrain;
+
+        Assert.Equal(expected, BgsmMaterial.Parse(data)!.StoredSkinTint);
+    }
+
     [Fact]
     public void Parse_Fallout4Bgsm_ReadsAlphaBlockAndTwoSided()
     {

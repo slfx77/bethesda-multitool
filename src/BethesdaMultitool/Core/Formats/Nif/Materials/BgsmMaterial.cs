@@ -181,9 +181,10 @@ public sealed class BgsmMaterial
     public bool StoredFacegen { get; private set; }
 
     /// <summary>
-    ///     The SkinTint byte of a Fallout 4 (version 2) lighting file, 27 bytes before its end (see
-    ///     <see cref="StoredFacegen" />): the game colors this surface with the actor's body tint. False for every other
-    ///     file.
+    ///     The SkinTint byte of a lighting file: the game colors this surface with the actor's body tint. It stands 27
+    ///     bytes before the end of a Fallout 4 file (version 2, see <see cref="StoredFacegen" />) and 8 before the end of
+    ///     a Fallout 76 file (20 to 23), whose tail has no tessellation floats but a terrain byte. False for every other
+    ///     file, and for a terrain file, whose tail is longer.
     /// </summary>
     public bool StoredSkinTint { get; private set; }
 
@@ -473,6 +474,10 @@ public sealed class BgsmMaterial
                 material.StoredGlowmap = glowFlag;
                 material.StoredFacegen = data[^28] != 0;
                 material.StoredSkinTint = data[^27] != 0;
+            }
+            else if (!isFallout4 && glowFlagOffset >= endPos)
+            {
+                material.StoredSkinTint = data[^1] == 0 && data[^8] == 1;
             }
 
             material.ReadLightingParams(data, endPos, version, envScale, glowFlag);

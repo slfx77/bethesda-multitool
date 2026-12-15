@@ -325,7 +325,13 @@ internal sealed class RenderableSubmesh
     public Fallout4ResolvedLightingMaterial? Fallout4Material { get; set; }
 
     /// <summary>
-    ///     The actor's body color (rgb) and its weight (alpha) on a Fallout 4 SkinTint surface, or null. Set only on an
+    ///     True for a Fallout 76 surface whose material sets SkinTint, in a material file or in a stored head: skin that
+    ///     takes an actor's body color.
+    /// </summary>
+    public bool IsFallout76Skin { get; set; }
+
+    /// <summary>
+    ///     The actor's body color (rgb) and its weight (alpha) on a Fallout 4 or 76 skin surface, or null. Set only on an
     ///     assembled actor (<see cref="NpcAssembly.Fallout4ActorSkinTint" />), never by the mesh itself.
     /// </summary>
     public Vector4? Fallout4SkinTint { get; set; }

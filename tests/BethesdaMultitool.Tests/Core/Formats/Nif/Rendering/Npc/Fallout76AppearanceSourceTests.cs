@@ -132,6 +132,19 @@ public sealed class Fallout76AppearanceSourceTests
         Assert.False(NpcAppearanceIndexBuilder.IsAppearanceRecord("CLFM", BethesdaGame.Fallout76));
     }
 
+    [Fact]
+    public void ThePersonKeepsTheStoredBodyColor()
+    {
+        var index = Actor(BethesdaGame.Fallout76);
+        var acbs = new byte[20];
+        acbs[0] = 1;
+        var color = new byte[16];
+        BinaryPrimitives.WriteSingleLittleEndian(color, 0.5f);
+        BinaryPrimitives.WriteSingleLittleEndian(color.AsSpan(12), 1f);
+        Read(index, "NPC_", 1, ("ACBS", acbs), ("RNAM", U32(2)), ("DOFT", U32(4)), ("QNAM", color));
+        Assert.Equal(new System.Numerics.Vector4(127f / 255f, 0f, 0f, 1f), Build(index).Fallout4BodyTint);
+    }
+
     /// <summary>The stored head has the hair color; only a man's beard color that is another one is not applied.</summary>
     /// <param name="female">Whether the person is a woman.</param>
     /// <param name="hair">The hair color, or zero.</param>

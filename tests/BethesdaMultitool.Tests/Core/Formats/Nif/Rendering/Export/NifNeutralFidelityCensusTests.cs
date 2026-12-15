@@ -136,7 +136,8 @@ public sealed class NifNeutralFidelityCensusTests
         // The original-Skyrim carrier feeds ReferenceSubmeshDecoder12; the GLB material preparation reads only
         // the generic diffuse/tangent-normal paths projected by OriginalSkyrimSkinMaterialPolicy.Apply.
         [nameof(RenderableSubmesh.OriginalSkyrimSkin)] = NifNeutralFidelity.NotReadByGlbWriter,
-        // The D3D12 views lay the Fallout 4 body color over the skin; an exported body keeps the untinted texture.
+        // The D3D12 views lay the Fallout 4 and 76 body color over the skin; an exported body keeps the untinted texture.
+        [nameof(RenderableSubmesh.IsFallout76Skin)] = NifNeutralFidelity.NotReadByGlbWriter,
         [nameof(RenderableSubmesh.Fallout4SkinTint)] = NifNeutralFidelity.NotReadByGlbWriter,
         [nameof(RenderableSubmesh.LegacyMaterialName)] = NifNeutralFidelity.NotReadByGlbWriter,
         [nameof(RenderableSubmesh.AuthoredOblivionBodySkinDiffusePath)] = NifNeutralFidelity.NotReadByGlbWriter,

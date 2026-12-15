@@ -43,9 +43,9 @@ internal sealed class CachedSubmesh12
     internal const uint Fallout4LightingTextureFlag = 1u << 23;
 
     /// <summary>
-    ///     Texture-state bit 22 beside bit 23: the EffectFalloff lane holds an actor's body color and its weight for a
-    ///     Fallout 4 SkinTint surface (reference.frag.hlsl, Fo4SkinTint). Without bit 23 the bit marks an original Skyrim
-    ///     Facegen head, which bit 20 admits.
+    ///     Texture-state bit 22 without bit 20: the EffectFalloff lane holds an actor's body color and its weight for a
+    ///     Fallout 4 (bit 23) or Fallout 76 skin surface (reference.frag.hlsl, Fo4SkinTint). With bit 20 the bit marks an
+    ///     original Skyrim Facegen head.
     /// </summary>
     internal const uint Fallout4SkinTintTextureFlag = 1u << 22;
 
@@ -350,7 +350,7 @@ internal sealed class CachedSubmesh12
     /// </summary>
     public Vector4? Fallout4Lighting { get; init; }
 
-    /// <summary>An actor's body color (rgb) and its weight (alpha) on a Fallout 4 SkinTint surface, or null.</summary>
+    /// <summary>An actor's body color (rgb) and its weight (alpha) on a Fallout 4 or 76 skin surface, or null.</summary>
     public Vector4? Fallout4SkinTint { get; init; }
 
     /// <summary>Reevaluated after texture promotion; pinned fallback pixels are not loaded normals.</summary>
@@ -400,8 +400,8 @@ internal sealed class CachedSubmesh12
                  !SoftParticle.Enabled),
                 "Regular BGSM emission requires its mutually-exclusive lit-material union lane.");
             System.Diagnostics.Debug.Assert(
-                !Fallout4SkinTint.HasValue || (Fallout4Lighting is not null && !HasBgsmEmission && !HasEffectFalloff),
-                "A Fallout 4 skin tint needs the read light pass and the EffectFalloff lane to itself.");
+                !Fallout4SkinTint.HasValue || (!HasBgsmEmission && !HasEffectFalloff),
+                "A Fallout 4 or 76 skin tint needs the EffectFalloff lane to itself.");
 
             // .y > 0.5 routes the instanced VS to the leaf-billboard branch; 2 additionally marks
             // an ALPHA-TESTED leaf card (SPT leaves — the PS boosts test alpha by texture LOD to

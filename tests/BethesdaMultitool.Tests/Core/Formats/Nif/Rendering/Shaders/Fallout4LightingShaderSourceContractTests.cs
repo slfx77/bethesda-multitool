@@ -43,14 +43,14 @@ public sealed class Fallout4LightingShaderSourceContractTests
     }
 
     /// <summary>
-    ///     R19: an actor's SkinTint surface (bits 22 and 23 together) takes its body color before the light pass. Near
-    ///     miss: bit 22 alone, which marks an original Skyrim Facegen head.
+    ///     R19: an actor's skin (bit 22 without bit 20) takes its body color before the light pass. Near miss: bits 20
+    ///     and 22 together, which mark an original Skyrim Facegen head.
     /// </summary>
     [Fact]
     public void UberShaderColorsASkinTintSurfaceBeforeTheLight()
     {
         var reference = SourceContract.ReadShaderSource("reference.frag.hlsl");
-        Assert.Contains("(MaterialTextureFlags(packedState) & 12582912u) == 12582912u", reference, StringComparison.Ordinal);
+        Assert.Contains("(MaterialTextureFlags(packedState) & 5242880u) == 4194304u", reference, StringComparison.Ordinal);
         var uber = SourceContract.Extract(reference, "float4 main(PSInput input) : SV_Target",
             "ReferenceCaptureOutput main(PSInput input)");
 
