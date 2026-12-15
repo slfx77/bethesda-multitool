@@ -69,8 +69,9 @@ internal sealed record Ba2AssetSource : AssetSource
 ///     memory-mapped extractors (or, when opened through an <see cref="ArchiveHandleRegistry" />,
 ///     its leases on the shared handles).
 ///     Loose files take priority over BSA entries (mirrors FNV's runtime override rules).
-///     BSAs are scanned in alphabetical filename order; later entries with the same
-///     normalized path are ignored. A folder with no top-level BSA indexes the archives its
+///     BSAs are scanned in filename order, a plugin's patch archives before its others
+///     (<see cref="ArchiveNameOrder" />); later entries with the same normalized path are
+///     ignored. A folder with no top-level BSA indexes the archives its
 ///     build's <c>Oblivion.ini</c> names instead, in list order (<see cref="ConsoleArchiveList" />:
 ///     the Xbox 360 Oblivion disc keeps them one folder below <c>data</c> and <c>Data2</c>), after
 ///     the loose files of the folders that ini pairs with it (<c>Data2</c>, Inferred).
@@ -201,7 +202,7 @@ internal sealed class DataFolderIndex : IDisposable
             IndexLooseFiles(alternate);
         }
 
-        // 2) BSAs in alphabetical order (mirrors FNV's SArchiveList convention)
+        // 2) BSAs by name, patches first (ArchiveNameOrder)
         IndexBsas(effectiveDataFolderPath, listed);
 
         // 3) BA2s (FO4/76) when requested.
@@ -447,19 +448,27 @@ internal sealed class DataFolderIndex : IDisposable
         }
     }
 
+    /// <summary>The folder's own archives in the order they are searched.</summary>
+    private static string[] ListArchives(string dataRoot, string pattern)
+    {
+        return
+        [
+            .. Directory.GetFiles(dataRoot, pattern, SearchOption.TopDirectoryOnly)
+                .OrderBy(static path => Path.GetFileName(path), ArchiveNameOrder.Instance)
+        ];
+    }
+
     private void IndexBsas(string dataRoot, ConsoleArchiveList? listed)
     {
         string[] bsaPaths;
         try
         {
-            bsaPaths = Directory.GetFiles(dataRoot, "*.bsa", SearchOption.TopDirectoryOnly);
+            bsaPaths = ListArchives(dataRoot, "*.bsa");
         }
         catch
         {
             return;
         }
-
-        Array.Sort(bsaPaths, StringComparer.OrdinalIgnoreCase);
 
         // No BSA at the top level: an Xbox 360 Oblivion Data folder, whose archives sit one folder below it and are
         // named only by Oblivion.ini's sArchiveList (ConsoleArchiveList). Indexed in list order, first write wins.
@@ -557,14 +566,12 @@ internal sealed class DataFolderIndex : IDisposable
         string[] ba2Paths;
         try
         {
-            ba2Paths = Directory.GetFiles(dataRoot, "*.ba2", SearchOption.TopDirectoryOnly);
+            ba2Paths = ListArchives(dataRoot, "*.ba2");
         }
         catch
         {
             return;
         }
-
-        Array.Sort(ba2Paths, StringComparer.OrdinalIgnoreCase);
 
         foreach (var ba2Path in ba2Paths)
         {
@@ -641,7 +648,7 @@ internal sealed class DataFolderIndex : IDisposable
     private void AddSource(string normalizedPath, AssetSource source)
     {
         // Path-level priority: first-write wins. Loose files index first, so they beat BSAs.
-        // Within BSAs, alphabetical order; first BSA wins. Mirrors FNV's load order semantics.
+        // Within BSAs, the order of ArchiveNameOrder; the first BSA wins.
         _byPath.TryAdd(normalizedPath, source);
 
         _sources.Add(source);

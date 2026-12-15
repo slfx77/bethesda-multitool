@@ -41,6 +41,33 @@ public class BsaDiscoveryClassificationTests
         }
     }
 
+    /// <summary>
+    ///     A plugin's patch archive is searched before the archives it patches, in both containers. Near miss: it stays
+    ///     behind the archives of a plugin that sorts ahead.
+    /// </summary>
+    [Fact]
+    public void DiscoverInDirectory_ListsAPluginsPatchArchivesFirst()
+    {
+        var dir = Directory.CreateTempSubdirectory("bsadisc_patch_").FullName;
+        try
+        {
+            var bsa = WriteBsa(dir, "Game - Meshes01.bsa", @"meshes\a.nif");
+            var bsaPatch = WriteBsa(dir, "Game - MeshesPatch.bsa", @"meshes\a.nif");
+            var other = WriteBsa(dir, "Creation - Meshes.bsa", @"meshes\a.nif");
+            var ba2 = WriteGeneralBa2(dir, "Game - Textures01.ba2", @"textures\a.dds");
+            var ba2Patch = WriteGeneralBa2(dir, "Game - TexturesPatch02.ba2", @"textures\a.dds");
+
+            var result = BsaDiscovery.DiscoverInDirectory(dir);
+
+            Assert.Equal([other, bsaPatch, bsa], result.MeshesBsaPaths);
+            Assert.Equal([ba2Patch, ba2], result.TexturesBsaPaths);
+        }
+        finally
+        {
+            Directory.Delete(dir, true);
+        }
+    }
+
     private static string WriteBsa(string dir, string fileName, params string[] virtualPaths)
     {
         using var writer = BsaWriter.CreateWithAutoFlags(virtualPaths);

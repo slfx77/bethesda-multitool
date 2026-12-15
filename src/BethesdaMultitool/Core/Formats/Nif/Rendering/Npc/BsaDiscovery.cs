@@ -15,7 +15,8 @@ namespace BethesdaMultitool.Core.Formats.Nif.Rendering.Npc;
 ///     by its <see cref="BsaFileFlags" /> content bits — the same mechanism the engine uses — rather
 ///     than by filename, so a mod that packs everything into one <c>&lt;Mod&gt; - Main.bsa</c> (which
 ///     matches neither <c>*Meshes*.bsa</c> nor <c>*Texture*.bsa</c>) is still found and contributes to
-///     both the mesh set and the texture set.
+///     both the mesh set and the texture set. Both sets are in search order (<see cref="ArchiveNameOrder" />): by
+///     name, but a plugin's patch archives before its others, because readers take the first copy they find.
 ///     <para>
 ///         A directory with no archive at its top level and no <c>Data</c> child below it falls back to
 ///         the list its build's <c>Oblivion.ini</c> names (<see cref="ConsoleArchiveList" />), in list order:
@@ -122,10 +123,10 @@ internal static class BsaDiscovery
 
         dir = Path.GetFullPath(dir);
         var listedBsaPaths = Directory.GetFiles(dir, "*.bsa")
-            .OrderBy(p => p, StringComparer.OrdinalIgnoreCase)
+            .OrderBy(static path => Path.GetFileName(path), ArchiveNameOrder.Instance)
             .ToArray();
         var listedBa2Paths = Directory.GetFiles(dir, "*.ba2")
-            .OrderBy(p => p, StringComparer.OrdinalIgnoreCase)
+            .OrderBy(static path => Path.GetFileName(path), ArchiveNameOrder.Instance)
             .ToArray();
         return DiscoverFromListing(dir, listedBsaPaths, listedBa2Paths, knownArchive);
     }
