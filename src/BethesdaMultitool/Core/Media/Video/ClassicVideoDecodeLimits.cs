@@ -1,8 +1,9 @@
 namespace BethesdaMultitool.Core.Media.Video;
 
 /// <summary>
-///     Admission limits for the strict classic movie adapters (Daggerfall VID, Smacker, Bink and Interplay MVE). An
-///     input over any limit is declined with <see cref="NotSupportedException" /> before the adapter allocates for it.
+///     Admission limits for the strict classic movie adapters (Daggerfall VID, Smacker, Bink, Interplay MVE and
+///     MPEG-2). An input over any limit is declined with <see cref="NotSupportedException" /> before the adapter
+///     allocates for it.
 /// </summary>
 /// <remarks>
 ///     These bound what an adapter adds to the caller's encoded bytes: the produced RGBA frame, materialized frames,
@@ -12,7 +13,10 @@ namespace BethesdaMultitool.Core.Media.Video;
 /// </remarks>
 internal sealed record ClassicVideoDecodeLimits
 {
-    /// <summary>Maximum encoded input bytes. Redguard's Intro.smk (184,615,680 bytes) is the largest retail classic movie.</summary>
+    /// <summary>
+    ///     Maximum encoded input bytes. Brotherhood of Steel's skin.smg (193,812,480 bytes) is the largest retail
+    ///     classic movie.
+    /// </summary>
     internal int MaximumEncodedBytes { get; init; } = 512 * 1024 * 1024;
 
     /// <summary>Maximum pixels in one produced frame, the stored width times the produced height.</summary>

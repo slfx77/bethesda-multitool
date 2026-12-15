@@ -8,15 +8,15 @@ internal enum ClassicVideoRoute
     /// <summary>Not a movie leaf of a source opening: every video surface is hidden.</summary>
     None,
 
-    /// <summary>A movie leaf of a Bethesda source (FLC/CEL, Daggerfall VID, Smacker, Bink or Interplay MVE), prepared for
-    /// the retained decoded session and the native player. A strict decline is stated with its reason; nothing else
-    /// plays it.</summary>
+    /// <summary>A movie leaf of a Bethesda source (FLC/CEL, Daggerfall VID, Smacker, Bink, Interplay MVE or MPEG-2),
+    /// prepared for the retained decoded session and the native player. A strict decline is stated with its reason;
+    /// nothing else plays it.</summary>
     Native
 }
 
 /// <summary>Chooses, once per selection, which video preview a node goes to.</summary>
 /// <remarks>This is the only routing decision the browser makes for movies. Native admission is exactly
-/// <see cref="FlicPreviewPreparation.IsCandidate" />: a leaf of a Bethesda source whose extension a movie adapter claims,
+/// <see cref="FlicPreviewPreparation.IsCandidate" />: a leaf of a Bethesda source a movie adapter claims,
 /// whatever its game profile. There is no second route: the frame-timer preview that once played a movie outside a
 /// source opening, or a strict decline, is retired. Routing itself reads nothing.</remarks>
 internal static class ClassicVideoRouting

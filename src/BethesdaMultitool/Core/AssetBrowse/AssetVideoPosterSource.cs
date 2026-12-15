@@ -83,12 +83,12 @@ internal sealed class AssetVideoPosterSource : IDisposable
     /// <summary>The browse metadata a gallery tile keeps beside the poster: one video track, its size and duration.</summary>
     internal MediaFileMetadata Metadata => Description.Metadata;
 
-    /// <summary>True for a movie this build plays, judged by kind and name without reading a byte.</summary>
+    /// <summary>True for a movie this build plays, judged by the tree's kind and name without reading a byte.</summary>
     internal static bool CanRender(AssetNode node)
     {
         ArgumentNullException.ThrowIfNull(node);
 
-        return node.Kind == AssetNodeKind.Video && ClassicDecodedMediaDecoders.IsMovieName(node.Name);
+        return node.Kind == AssetNodeKind.Video && ClassicDecodedMediaDecoders.IsMovie(node);
     }
 
     /// <summary>
@@ -154,7 +154,8 @@ internal sealed class AssetVideoPosterSource : IDisposable
         ArgumentNullException.ThrowIfNull(smackerPlayback);
         cancellationToken.ThrowIfCancellationRequested();
         declineReason = null;
-        if (bytes.Length == 0 || !ClassicDecodedMediaDecoders.IsMovieName(fileName))
+        if (bytes.Length == 0 || !(ClassicDecodedMediaDecoders.IsMovieName(fileName) ||
+                                   ClassicDecodedMediaDecoders.IsNamelessMovie(fileName, bytes)))
         {
             return null;
         }

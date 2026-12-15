@@ -1,6 +1,7 @@
 using BethesdaMultitool.Core.Formats.Bink;
 using BethesdaMultitool.Core.Formats.Daggerfall;
 using BethesdaMultitool.Core.Formats.Interplay;
+using BethesdaMultitool.Core.Formats.Mpeg2;
 using BethesdaMultitool.Core.Formats.Smacker;
 using BethesdaMultitool.Core.Formats.Xngine.Flic;
 using BethesdaMultitool.Core.Media.Video;
@@ -26,6 +27,10 @@ namespace BethesdaMultitool.Core.AssetBrowse;
 ///             <c>.mve</c>: Bink when the Bink probe accepts the bytes (Van Buren's two movies are Bink under that name),
 ///             else Interplay MVE.
 ///         </item>
+///         <item>
+///             <c>.m2v</c> and <c>.smg</c>: an MPEG-2 video stream (Brotherhood of Steel's PlayStation 2 movies),
+///             decoded by FFmpeg. A clump section without a name is one when its bytes say so.
+///         </item>
 ///     </list>
 ///     A strict decline is an <see cref="InvalidDataException" /> (the bytes are not the format) or a
 ///     <see cref="NotSupportedException" /> (the movie is outside the adapter's strict profile), and its message is the
@@ -38,13 +43,41 @@ internal static class ClassicDecodedMediaDecoders
 {
     /// <summary>True for a name whose extension one of these adapters claims, compared without case.</summary>
     /// <param name="name">A leaf name; only its extension is read.</param>
-    /// <returns>True for <c>.flc</c>, <c>.cel</c>, <c>.vid</c>, <c>.smk</c>, <c>.bik</c> and <c>.mve</c>.</returns>
+    /// <returns>
+    ///     True for <c>.flc</c>, <c>.cel</c>, <c>.vid</c>, <c>.smk</c>, <c>.bik</c>, <c>.mve</c>, <c>.m2v</c> and
+    ///     <c>.smg</c>.
+    /// </returns>
     internal static bool IsMovieName(string name)
     {
         ArgumentNullException.ThrowIfNull(name);
         var extension = Path.GetExtension(name);
         return Is(extension, ".flc") || Is(extension, ".cel") || Is(extension, ".vid") || Is(extension, ".smk") ||
-               Is(extension, ".bik") || Is(extension, ".mve");
+               Is(extension, ".bik") || Is(extension, ".mve") || IsMpeg2Extension(extension);
+    }
+
+    /// <summary>
+    ///     True for a tree leaf one of these adapters claims: by its name, or because the tree listed a leaf without an
+    ///     extension as a movie, which it does only after reading its first bytes.
+    /// </summary>
+    /// <param name="node">A leaf of the browse tree; nothing is read.</param>
+    /// <returns>True for a movie leaf.</returns>
+    internal static bool IsMovie(AssetNode node)
+    {
+        ArgumentNullException.ThrowIfNull(node);
+        return IsMovieName(node.Name) ||
+               (node.Kind == AssetNodeKind.Video && Path.GetExtension(node.Name).Length == 0);
+    }
+
+    /// <summary>
+    ///     True for a leaf without an extension whose bytes open a movie this route recognizes by content.
+    /// </summary>
+    /// <param name="name">The leaf name.</param>
+    /// <param name="encoded">The leaf's bytes, or at least their head.</param>
+    /// <returns>True for an MPEG-2 video stream under a name without an extension.</returns>
+    internal static bool IsNamelessMovie(string name, ReadOnlySpan<byte> encoded)
+    {
+        ArgumentNullException.ThrowIfNull(name);
+        return Path.GetExtension(name).Length == 0 && Mpeg2VideoFile.IsMpeg2Video(encoded);
     }
 
     /// <summary>
@@ -148,8 +181,17 @@ internal static class ClassicDecodedMediaDecoders
                 cancellationToken: cancellationToken);
         }
 
+        if (IsMpeg2Extension(extension) || IsNamelessMovie(name, encoded))
+        {
+            return new Mpeg2DecodedMediaDecoder(encoded, name, occurrenceId, retainedInput: retainedInput,
+                cancellationToken: cancellationToken);
+        }
+
         throw new NotSupportedException($"'{name}' is not a movie this build plays.");
     }
+
+    /// <summary>Whether an extension names an MPEG-2 video stream.</summary>
+    private static bool IsMpeg2Extension(string extension) => Is(extension, ".m2v") || Is(extension, ".smg");
 
     /// <summary>Compares an extension without case.</summary>
     private static bool Is(string extension, string expected) =>

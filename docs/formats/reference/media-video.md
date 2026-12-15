@@ -64,3 +64,39 @@ another reference file (the table in CLAUDE.md lists them).
 #   (.bk2: Fallout 4 14, Starfield 36) is declined unread, "no Bink 2 decoder", on the tile and in the pane
 #   (thumbnails wave 1, 2026-10-21).
 ```
+
+## MPEG-2 video streams (Brotherhood of Steel, PlayStation 2)
+
+Measured 2026-12-15 over the 2003-10-1 disc's `DATA/MOVIES.CLP` (1,101,510,656 B, 104 sections); scripts and outputs in
+`TestOutput/matrix-plan-20261116/BOS-PS2-MOVIES/oracle`. `SLUS_205.39` links Sony's `PsIIlibmpeg` and `PsIIlibipu`.
+
+- 59 sections are bare MPEG-2 video elementary streams (ISO/IEC 13818-2), with no container, sound or timestamps:
+  `.m2v` a menu loop or a movie's opening piece, `.smg` the rest of that movie. 39,240 pictures, each stored 640 x 448
+  with aspect code 2 (4:3), 4:2:0. ⚠ The rate differs by movie: 30000/1001 on 50 streams, 30/1 on 9.
+- ⚠ A `.smg` starts about two seconds INTO its movie: the piece of the same name (58 to 91 pictures) comes before it. A
+  piece's last picture is the movie's first one or its neighbor (mean gray difference 0.17 to 1.7 on 13 of 16 pairs,
+  where the piece's own first picture is 3.8 to 108 away; the other three, 6.2 to 10.2, do not settle it).
+- A long movie is a run of complete streams, each closed by a sequence end code: 628 in all. Every one opens with a
+  closed group, so a decoder can start at any of them. Zero padding follows the last end code.
+- `Mpeg2VideoFile` indexes a stream by its start codes and refuses what no measured stream does: a change of size,
+  aspect or rate, chroma other than 4:2:0, a field picture, a repeated field, an open first group. A frame's time is its
+  index over the header's rate.
+- FFmpeg decodes (`Mpeg2FrameReader`, one process per run of frames, read through pipes); without FFmpeg the movie is
+  declined with the sentence every FFmpeg-backed feature states. ⚠ `-fps_mode passthrough` matters: FFmpeg's own
+  pacing may repeat or drop a picture.
+- Color: BT.601 at studio range, chroma repeated over 2 x 2 pixels. 1,605 of the 1,811 sequence headers have a display
+  extension and all of those declare that matrix (`matrix_coefficients` 5); the other 206 declare none. Unverified: the
+  console's own rounding. The picture is shown at 640 x 480. 11 extensions name a 720 x 480 display around the same
+  picture; that is not applied.
+- 58 of the 59 have a name (`BosKnownAssetNames`, MOVIES.CLP's paragraph). Tag 4A0E867B has none: the Assets tree lists
+  it as a movie because a clump's nameless sections are asked for their first bytes.
+- The sound is a separate `.va1` section, not decoded yet: six lie in MOVIES.CLP and the rest in SFX.CLP. The program
+  pairs piece, movie, piece table and sound in a table at file offset 0xDED48 of `SLUS_205.39` (17 records of four
+  64-byte names). The `.bin` sections are the piece tables: 72-byte records of a 68-byte piece name and a size.
+- A `.va1` is headerless SPU2 ADPCM, read in `0MOD/HELLO.IRX` (its symbols are in the file). ⚠ The rate is the SLOT's,
+  not the file's: pitch 0x1000 (48,000 Hz) in slot 0, where the movies and music play, 0x7FE (23,977 Hz) in slots 1 and 2.
+  Slots 0 and 2 are stereo, each 2,048 bytes holding 1,024 of one side and 1,024 of the other, and slot 1 is mono.
+  ⚠ The FIRST 1,024 bytes go to the RIGHT speaker. The module overwrites every block's flag byte, so an end flag inside
+  a section stops nothing.
+- A `.clp` inside a disc image does not expand in the Assets tree; open the game folder or the `.clp`.
+  `video info` and `video export` take `MOVIES.CLP -e <name>`.

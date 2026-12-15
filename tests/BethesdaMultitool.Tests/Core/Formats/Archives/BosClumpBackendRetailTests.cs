@@ -13,7 +13,8 @@ namespace BethesdaMultitool.Tests.Core.Formats.Archives;
 /// <summary>
 ///     Opt-in checks (<c>RUN_BUCKET_B=1</c>) of the <c>.CLP</c> archive backend on both discs (BoS level plan, slice S8):
 ///     every clump opens through the probe chain with the names the backend gives, and <c>mesh info --entry</c> reaches a
-///     mesh section of a level clump on each console. Numbers measured by scripts/census_entry_names.py (2026-10-12).
+///     mesh section of a level clump on each console. Numbers measured by scripts/census_entry_names.py (2026-10-12);
+///     the PS2 disc's named sections went from 396 to 445 with MOVIES.CLP's names (BOS-PS2-MOVIES oracle/newnames.py).
 /// </summary>
 [Collection(SequentialIntegrationGroup.Name)]
 [Trait("Category", TestCategories.BucketB)]
@@ -25,7 +26,7 @@ public sealed class BosClumpBackendRetailTests
         var data = BosMeshRetailCorpus.RequirePs2Data();
         var (clumps, sections, known, repeated) = Census(data);
 
-        Assert.Equal((227, 21092, 396, 18), (clumps, sections, known, repeated));
+        Assert.Equal((227, 21092, 445, 18), (clumps, sections, known, repeated));
     }
 
     [Fact]

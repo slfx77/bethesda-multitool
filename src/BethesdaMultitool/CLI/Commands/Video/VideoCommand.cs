@@ -8,6 +8,7 @@ using BethesdaMultitool.Core.Formats.Classic;
 using BethesdaMultitool.Core.Formats.Daggerfall;
 using BethesdaMultitool.Core.Formats.Esm.Analysis.Geometry;
 using BethesdaMultitool.Core.Formats.Interplay;
+using BethesdaMultitool.Core.Formats.Mpeg2;
 using BethesdaMultitool.Core.Formats.Smacker;
 using BethesdaMultitool.Core.Formats.Xngine.Flic;
 using BethesdaMultitool.Core.Games;
@@ -315,6 +316,12 @@ public static class VideoCommand
         if (DaggerfallVidFile.IsVid(bytes))
         {
             ShowVid(DaggerfallVidFile.Parse(bytes, name));
+            return;
+        }
+
+        if (Mpeg2VideoFile.IsMpeg2Video(bytes))
+        {
+            ShowMpeg2(Mpeg2VideoFile.Parse(bytes, name));
             return;
         }
 
@@ -663,6 +670,50 @@ public static class VideoCommand
             wrote.Count > 0 ? $" [grey]+ {string.Join(", ", wrote)}[/]" : string.Empty);
     }
 
+    private static void ShowMpeg2(Mpeg2VideoFile movie)
+    {
+        AnsiConsole.MarkupLine("[bold cyan]{0}[/]", Markup.Escape(movie.Name));
+        var (displayWidth, displayHeight) = Mpeg2DecodedMediaDecoder.DisplaySize(movie);
+        var table = new Table { Border = TableBorder.Rounded };
+        table.AddColumn("Property");
+        table.AddColumn("Value");
+        table.AddRow("Container", "none (MPEG-2 video elementary stream)");
+        table.AddRow("Size", $"{movie.Width}x{movie.Height}");
+        table.AddRow("Displayed size", $"{displayWidth}x{displayHeight}");
+        table.AddRow("Frames", $"{movie.FrameCount:N0} in {movie.Segments.Count:N0} sequence(s)");
+        var rate = (double)movie.FrameRateNumerator / movie.FrameRateDenominator;
+        table.AddRow("Frame rate",
+            $"{rate:F3} fps ({movie.FrameRateNumerator}/{movie.FrameRateDenominator})");
+        table.AddRow("Duration", $"{movie.DurationSeconds:F2} s");
+        table.AddRow("Audio", "none in this stream");
+        AnsiConsole.Write(table);
+    }
+
+    /// <summary>
+    ///     Writes the stored pictures, as every other format's export does; a 4:3 movie shows them wider or taller.
+    /// </summary>
+    private static void ExportMpeg2(Mpeg2VideoFile movie, ExportRange range)
+    {
+        using var decoder = new Mpeg2VideoDecoder(movie);
+        Directory.CreateDirectory(range.OutputDirectory);
+        var baseName = Path.GetFileNameWithoutExtension(movie.Name);
+        var written = 0;
+        var last = range.End < 0 ? movie.FrameCount - 1 : Math.Min(range.End, movie.FrameCount - 1);
+        for (var i = range.Start; i <= last; i += range.Every)
+        {
+            var rgba = decoder.DecodeFrameRgba(i, CancellationToken.None);
+            PngWriter.SaveRgba(rgba.ToArray(), movie.Width, movie.Height,
+                Path.Combine(range.OutputDirectory, $"{baseName}_f{i:D5}.png"));
+            written++;
+        }
+
+        var (displayWidth, displayHeight) = Mpeg2DecodedMediaDecoder.DisplaySize(movie);
+        AnsiConsole.MarkupLine(
+            "[green]Wrote {0} of {1} frame(s)[/] to {2}  [grey]{3}x{4} stored, shown at {5}x{6}, {7:F2}s total[/]",
+            written, movie.FrameCount, Markup.Escape(range.OutputDirectory), movie.Width, movie.Height, displayWidth,
+            displayHeight, movie.DurationSeconds);
+    }
+
     private static void ShowVid(DaggerfallVidFile vid)
     {
         AnsiConsole.MarkupLine("[bold cyan]{0}[/]", Markup.Escape(vid.Name));
@@ -756,6 +807,12 @@ public static class VideoCommand
         if (DaggerfallVidFile.IsVid(bytes))
         {
             ExportVid(DaggerfallVidFile.Parse(bytes, name), outputDir, every, start, end);
+            return;
+        }
+
+        if (Mpeg2VideoFile.IsMpeg2Video(bytes))
+        {
+            ExportMpeg2(Mpeg2VideoFile.Parse(bytes, name), range);
             return;
         }
 

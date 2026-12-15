@@ -2,6 +2,7 @@ using System.Buffers.Binary;
 using BethesdaMultitool.Core.Formats.Audio;
 using BethesdaMultitool.Core.Formats.BrotherhoodOfSteel;
 using BethesdaMultitool.Core.Formats.Fallout;
+using BethesdaMultitool.Core.Formats.Mpeg2;
 using BethesdaMultitool.Core.Rendering.Level2D;
 using BethesdaMultitool.Core.Vfs;
 
@@ -136,7 +137,7 @@ public static class AssetTreeBuilder
         else if (kind == AssetNodeKind.Raw && headReader is not null && IsContentNamedRiff(name, entry.Source))
         {
             cancellationToken.ThrowIfCancellationRequested();
-            (kind, playableRiffWave) = ClassifyContentRiff(headReader(entry).Span, entry.Source);
+            (kind, playableRiffWave) = ClassifyContentNamed(headReader(entry).Span, entry.Source);
         }
         else if (kind == AssetNodeKind.Raw && headReader is not null && Path.GetExtension(name).Length == 0)
         {
@@ -158,13 +159,13 @@ public static class AssetTreeBuilder
 
     /// <summary>
     ///     Whether a leaf that its name leaves unclassified may be a sound only its first bytes can name, so the sniff
-    ///     reads its head (<see cref="ClassifyContentRiff" />). Two containers list sounds so: the Van Buren <c>.grp</c>,
-    ///     whose backend names a member by its leading tag (Sounds.grp lists its 113 RIFF WAVEs as <c>NNNNN.RIFF</c>, an
-    ///     extension no table knows), and the Brotherhood of Steel clump (<c>.clp</c>), whose sections carry a hash or an
-    ///     authored name: on the Xbox disc 3,508 of the 3,521 RIFF WAVE sections are listed by their tag, with no
-    ///     extension, and 13 under a PS2 <c>.vag</c> name. Measured 2026-12-14 (CLASSIC-AUDIO-PLAY
-    ///     tools/measure_vanburen_grp.py, measure_bos_clumps.py). A clump is asked about every section, since no name
-    ///     there says which hold sound; nothing else is asked.
+    ///     reads its head (<see cref="ClassifyContentNamed" />). Two containers list sounds so: the Van Buren
+    ///     <c>.grp</c>, whose backend names a member by its leading tag (Sounds.grp lists its 113 RIFF WAVEs as
+    ///     <c>NNNNN.RIFF</c>, an extension no table knows), and the Brotherhood of Steel clump (<c>.clp</c>), whose
+    ///     sections carry a hash or an authored name: on the Xbox disc 3,508 of the 3,521 RIFF WAVE sections are listed
+    ///     by their tag, with no extension, and 13 under a PS2 <c>.vag</c> name. Measured 2026-12-14
+    ///     (CLASSIC-AUDIO-PLAY tools/measure_vanburen_grp.py, measure_bos_clumps.py). A clump is asked about every
+    ///     section, since no name there says which hold sound; nothing else is asked.
     /// </summary>
     /// <param name="name">The leaf's name, or its path: only the extension is read.</param>
     /// <param name="source">The label of the layer that lists it: the archive's path for an archive entry.</param>
@@ -175,17 +176,24 @@ public static class AssetTreeBuilder
     }
 
     /// <summary>
-    ///     What a content-named leaf's head (<see cref="IsContentNamedRiff" />) says: a RIFF WAVE is audio, anything else
-    ///     stays Raw. Audio the player reads is marked playable (<see cref="AssetNode.IsPlayableRiffWave" />): in a clump,
-    ///     the canonical header the Xbox loader reads at fixed offsets (<see cref="BosXboxSound.IsCanonicalHead" />), so
-    ///     the three Pro Tools sections the game plays as silence are listed as audio and not offered; anywhere else, a
-    ///     first <c>fmt </c> chunk that declares PCM (<see cref="RiffWaveFile.IsPcm" />). A RIFF WAVE in another format
-    ///     is listed as audio and not offered either.
+    ///     What a content-named leaf's head (<see cref="IsContentNamedRiff" />) says: a RIFF WAVE is audio, an MPEG-2
+    ///     video stream in a clump is a movie (the PS2 disc's MOVIES.CLP holds one whose name nothing gives), anything
+    ///     else stays Raw. Audio the player reads is marked playable (<see cref="AssetNode.IsPlayableRiffWave" />): in
+    ///     a clump, the canonical header the Xbox loader reads at fixed offsets
+    ///     (<see cref="BosXboxSound.IsCanonicalHead" />), so the three Pro Tools sections the game plays as silence are
+    ///     listed as audio and not offered; anywhere else, a first <c>fmt </c> chunk that declares PCM
+    ///     (<see cref="RiffWaveFile.IsPcm" />). A RIFF WAVE in another format is listed as audio and not offered
+    ///     either.
     /// </summary>
-    private static (AssetNodeKind Kind, bool Playable) ClassifyContentRiff(ReadOnlySpan<byte> head, string source)
+    private static (AssetNodeKind Kind, bool Playable) ClassifyContentNamed(ReadOnlySpan<byte> head, string source)
     {
         if (!RiffWaveFile.IsRiffWave(head))
         {
+            if (IsClumpSource(source) && Mpeg2VideoFile.IsMpeg2Video(head))
+            {
+                return (AssetNodeKind.Video, false);
+            }
+
             return (AssetNodeKind.Raw, false);
         }
 
@@ -504,7 +512,8 @@ public static class AssetTreeBuilder
             "wav" or "mp3" or "ogg" or "xma" or "voc" or "acm" or "snd" or "hmi" or "xmi" or "mid" or "wma"
                 or "xwm" or "fuz" or "adp" => AssetNodeKind.Audio,
             // BK2 is Bink 2, which this build lists but cannot decode: its tile states so (AssetThumbnailSource).
-            "bik" or "mve" or "flc" or "vid" or "smk" or "cel" or "bk2" => AssetNodeKind.Video,
+            // M2V and SMG are MPEG-2 video streams: Brotherhood of Steel's PlayStation 2 movies.
+            "bik" or "mve" or "flc" or "vid" or "smk" or "cel" or "bk2" or "m2v" or "smg" => AssetNodeKind.Video,
             // IMG/MNU/SET are Arena's image families; BSI is Battlespire's; GXA is Redguard's. FRM and its
             // direction files take the name rule above.
             "cif" or "cfa" or "dfa" or "zar" or "til" or "spr" or "rci"

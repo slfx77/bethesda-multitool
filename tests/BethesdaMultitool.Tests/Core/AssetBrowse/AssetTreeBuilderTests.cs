@@ -94,6 +94,8 @@ public sealed class AssetTreeBuilderTests
     [InlineData("f.flc", AssetNodeKind.Video)]
     [InlineData("f.vid", AssetNodeKind.Video)]
     [InlineData("f.smk", AssetNodeKind.Video)]
+    [InlineData("f.m2v", AssetNodeKind.Video)]
+    [InlineData("f.smg", AssetNodeKind.Video)]
     [InlineData("f.frm", AssetNodeKind.Sprite)]
     [InlineData("f.cif", AssetNodeKind.Sprite)]
     [InlineData("f.cfa", AssetNodeKind.Sprite)]

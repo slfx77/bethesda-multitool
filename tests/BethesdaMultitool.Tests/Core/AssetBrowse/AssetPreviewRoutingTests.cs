@@ -49,6 +49,8 @@ public sealed class AssetPreviewRoutingTests
     [InlineData("movies\\cutscene.smk", AssetPreviewSurface.NativeVideo)]
     [InlineData("movies\\DAG1.VID", AssetPreviewSurface.NativeVideo)]
     [InlineData("movies\\iplogo.mve", AssetPreviewSurface.NativeVideo)]
+    [InlineData("fointro.m2v", AssetPreviewSurface.NativeVideo)]
+    [InlineData("fointro.smg", AssetPreviewSurface.NativeVideo)]
     internal async Task MoviesFollowTheVideoRoute(string path, AssetPreviewSurface expected)
     {
         await using var mounted = await MountAsync(null, path);
