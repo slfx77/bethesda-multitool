@@ -287,6 +287,7 @@ internal sealed partial class MainWindow : Window, IDisposable, IAsyncDisposable
             EmitSceneLoad(_sceneLoad.MarkDataLoadStart(Stopwatch.GetTimestamp()));
             var data = await Task.Run(async () =>
                 await RendererProfilerDataLoader.LoadAsync(_options, progress));
+            await Task.Run(WorldLoadMemory.ReleaseLeftovers);
             if (_exiting || _disposed)
             {
                 return;

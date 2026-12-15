@@ -1,6 +1,7 @@
 using System.Reflection;
 using System.Runtime.CompilerServices;
 using System.Runtime.InteropServices;
+using BethesdaMultitool.Core.Diagnostics;
 using Microsoft.UI.Xaml.Media;
 using WinRT;
 
@@ -11,7 +12,8 @@ namespace BethesdaMultitool;
 ///     working set has grown by more than 50 MB over 50 redraws of its controls (<c>CCoreServices::TrackMemory</c>), and
 ///     .NET answers with a full blocking <see cref="GC.Collect()" />: with a game world in memory, a freeze of a third
 ///     of a second, again and again while the world streams in. Only that answer is replaced; .NET's own host
-///     (<c>IReferenceTrackerHost</c>) keeps every other duty.
+///     (<c>IReferenceTrackerHost</c>) keeps every other duty. Even a background collection stops the window, because
+///     WinUI locks its references until the collection ends, so a request is granted at most once a minute.
 /// </summary>
 internal static unsafe class XamlCollectionRequests
 {
@@ -21,6 +23,9 @@ internal static unsafe class XamlCollectionRequests
     private const int GetManagerSlot = 6;
 
     private static readonly Guid ReferenceTracker = new("11d3b13a-180e-4789-a8be-7712882893e6");
+
+    private static readonly FullCollectionSpacing Spacing = new(
+        TimeProvider.System, static () => GC.CollectionCount(GC.MaxGeneration), TimeSpan.FromMinutes(1));
 
     private static delegate* unmanaged[MemberFunction]<nint, uint, int> _runtimeAnswer;
 
@@ -100,8 +105,12 @@ internal static unsafe class XamlCollectionRequests
             return _runtimeAnswer(host, options);
         }
 
-        // The collector decides whether one is due, as it does without WinUI.
-        GC.Collect(GC.MaxGeneration, GCCollectionMode.Optimized, blocking: false);
+        if (Spacing.Grant())
+        {
+            // The collector decides whether one is due, as it does without WinUI.
+            GC.Collect(GC.MaxGeneration, GCCollectionMode.Optimized, blocking: false);
+        }
+
         return 0;
     }
 }

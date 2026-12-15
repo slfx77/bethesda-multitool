@@ -188,6 +188,7 @@ public sealed partial class SingleFileTab
                     world.ActorCatalog = StandaloneFalloutWorldActors.TryCreate(filePath!, primaryScan, cancellationToken);
                 return world;
             });
+            await Task.Run(WorldLoadMemory.ReleaseLeftovers);
             cancellationToken.ThrowIfCancellationRequested();
             if (!IsCurrentWorldMapLoad(loadGeneration))
             {
