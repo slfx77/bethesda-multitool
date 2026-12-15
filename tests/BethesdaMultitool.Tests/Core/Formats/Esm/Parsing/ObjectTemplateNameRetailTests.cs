@@ -95,16 +95,19 @@ public class ObjectTemplateNameRetailTests
         BucketBTestGuard.SkipUnlessEnabled();
         Assert.SkipUnless(esm is not null, RealAssetPaths.SkipMessage("NW.esm"));
 
+        // Steam updates the game, and with it the counts below: these are of the file of December 11, 2026.
+        Assert.SkipUnless(new FileInfo(esm).Length == 28_614_294, "The installed NW.esm is not the one measured.");
+
         // Never disposed: RealAssetEsmCache owns the result.
         var result = await RealAssetEsmCache.LoadAloneAsync(esm, TestContext.Current.CancellationToken);
         var records = result.Records;
         Assert.True(records.Game == BethesdaGame.Fallout76,
-            $"NW.esm loaded alone detected as {records.Game}; these pins assume Fallout 76 (its HEDR is 280.0).");
+            $"NW.esm loaded alone detected as {records.Game}; these pins assume Fallout 76 (its HEDR is 294.0).");
 
         AssertNames(records, NwPins);
 
-        // The reading before the fix gives 1,903 (and 12: its 8 changed weapons stay named).
-        Assert.Equal(1902, Named(records, "ARMO"));
+        // The reading before the fix gives 1,940 (and 12: its 8 changed weapons stay named).
+        Assert.Equal(1939, Named(records, "ARMO"));
         Assert.Equal(12, Named(records, "WEAP"));
     }
 

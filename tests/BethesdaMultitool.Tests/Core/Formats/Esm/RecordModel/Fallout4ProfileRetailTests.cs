@@ -27,7 +27,7 @@ namespace BethesdaMultitool.Tests.Core.Formats.Esm.RecordModel;
 ///         Each fact loads its master through <see cref="RealAssetEsmCache.LoadAloneAsync" />, so it is the only
 ///         parse resident (FalloutNV.esm, Fallout4.esm and NW.esm together fit the cache budget, about 6 GB by the
 ///         cache's 10x rule). SeventySix.esm (925,744,924 bytes) is never loaded: Fallout 76 is pinned on NW.esm
-///         (28,319,305 bytes). The NW.esm path goes through <see cref="RealAssetPaths.SteamGameFile" /> here until a
+///         (28,614,294 bytes). The NW.esm path goes through <see cref="RealAssetPaths.SteamGameFile" /> here until a
 ///         <c>Masters</c> member can be added (RealAssetPaths.cs is held by another staged package).
 ///     </para>
 /// </summary>
@@ -184,10 +184,13 @@ public class Fallout4ProfileRetailTests
         BucketBTestGuard.SkipUnlessEnabled();
         Assert.SkipUnless(esm is not null, RealAssetPaths.SkipMessage("NW.esm"));
 
+        // Steam updates the game, and with it the counts below: these are of the file of December 11, 2026.
+        Assert.SkipUnless(new FileInfo(esm).Length == 28_614_294, "The installed NW.esm is not the one measured.");
+
         var result = await RealAssetEsmCache.LoadAloneAsync(esm, TestContext.Current.CancellationToken);
         var records = result.Records;
         Assert.True(records.Game == BethesdaGame.Fallout76,
-            $"NW.esm loaded alone detected as {records.Game}; these pins assume Fallout 76 (its HEDR is 280.0).");
+            $"NW.esm loaded alone detected as {records.Game}; these pins assume Fallout 76 (its HEDR is 294.0).");
         var resolver = new FormIdResolver(records.FormIdToEditorId, records.FormIdToDisplayName);
 
         // QUST: every one is a 20-byte DATA, shown as stored; no field is decoded.
@@ -213,11 +216,11 @@ public class Fallout4ProfileRetailTests
             Assert.Null(Row(w.Model, "Damage"));
         });
 
-        // ARMO: DATA and FNAM keep Fallout 4's layout (FNAM 12 bytes, bytes 8..11 zero on all 2,001).
+        // ARMO: DATA and FNAM keep Fallout 4's layout (FNAM 12 bytes, bytes 8..11 zero on all 2,038).
         var armor = Build(records, resolver, new ArmorProfile());
-        Assert.Equal(2001, armor.Count);
+        Assert.Equal(2038, armor.Count);
         Assert.Equal(7, armor.Count(a => Row(a.Model, "Armor Rating") is { } rating && rating != "0"));
-        AssertDigest("a76c7872e8abd740972505a84bfce113ebf6805d3dd4b4d19d46a8b956bdedb1",
+        AssertDigest("396203e9b9b201ddb43e6569bd84b6f9eea04c74dea30b1af30f28c2f9f91bcd",
             armor.Select(a => $"{a.FormId:X8}|{Row(a.Model, "Armor Rating")}").ToList(), "NW.esm ARMO");
     }
 
