@@ -1656,6 +1656,7 @@ internal sealed class ReferenceMeshCache12 : IDisposable, ISubmissionParticipant
             // Shared's actual submission outcome decides publication; uncertainty never becomes resident.
             _meshLru.UpdateSize(modelPath, entry.AllocationBytes);
             ClearMaterializationRetry(node);
+            ReleaseDecodedPayload(modelPath, node);
             return true;
         }
         catch (Exception ex)
@@ -2081,6 +2082,20 @@ internal sealed class ReferenceMeshCache12 : IDisposable, ISubmissionParticipant
         {
             // TryGet bumps the hit to MRU — same recency semantics as the hand-rolled cache.
             return _decodedLru.TryGet(modelPath, out value);
+        }
+    }
+
+    /// <summary>
+    ///     Drops a decoded payload once its mesh is on the GPU: drawing needs only the GPU copy and collision keeps
+    ///     its own. If the GPU mesh is evicted or its submission abandoned, the missing payload sends the node
+    ///     through the decode queue again. Failed and deferred uploads never reach this, so their retry keeps the payload.
+    /// </summary>
+    private void ReleaseDecodedPayload(string modelPath, Node node)
+    {
+        node.DecodedCacheAvailable = false;
+        lock (_decodedCacheLock)
+        {
+            _decodedLru.Remove(modelPath);
         }
     }
 

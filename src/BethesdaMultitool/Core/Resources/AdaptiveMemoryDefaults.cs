@@ -35,8 +35,8 @@ internal static class AdaptiveMemoryDefaults
     }
 
     /// <summary>
-    ///     Decoded CPU mesh payload cache, in MB (NIF decode results awaiting/backing GPU
-    ///     residency — a bigger cache means fewer re-decodes when the camera revisits areas).
+    ///     Decoded CPU mesh payload cache, in MB: NIF decode results waiting for their GPU upload, which
+    ///     drops them. A bigger cache means fewer payloads are evicted and decoded again before they upload.
     ///     256 is the long-shipped default (kept for the mid tier).
     /// </summary>
     public static int DecodedMeshCacheMegabytes(long systemMemoryMb)
