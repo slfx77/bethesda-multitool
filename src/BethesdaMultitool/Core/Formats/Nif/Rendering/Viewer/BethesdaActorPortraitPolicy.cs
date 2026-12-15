@@ -14,9 +14,14 @@ namespace BethesdaMultitool.Core.Formats.Nif.Rendering.Viewer;
 /// <param name="RightShoulderNode">Authored right upper-arm origin.</param>
 /// <param name="HeadParts">Exact composed head, hair, face and admitted headwear part indices.</param>
 /// <param name="TorsoParts">Composed chest-bound skins or source-qualified Fallout body parts.</param>
+/// <param name="SuitParts">Body parts that also cover the head: their hood or cap counts, above the head joint.</param>
 internal sealed record BethesdaActorPortraitBinding(
     int HeadNode, int ChestNode, int LeftShoulderNode, int RightShoulderNode,
-    IReadOnlySet<int> HeadParts, IReadOnlySet<int> TorsoParts);
+    IReadOnlySet<int> HeadParts, IReadOnlySet<int> TorsoParts, IReadOnlySet<int>? SuitParts = null)
+{
+    /// <summary>Where the head ends below when a suit stands in for the skull or the chin, as on an old synth.</summary>
+    internal int? NeckNode { get; init; }
+}
 
 /// <summary>Source-bound humanoid framing; unresolved rigs retain their complete-actor frame.</summary>
 internal static class BethesdaActorPortraitPolicy
@@ -199,12 +204,15 @@ internal static class BethesdaActorPortraitPolicy
         {
             return false;
         }
-        var minimum = head;
+        var minimum = binding.SuitParts?.Count > 0 && binding.NeckNode is { } neck
+            ? Vector3.Min(head, posedNodeWorld(neck).Translation)
+            : head;
         var maximum = head;
         var headCount = 0;
         foreach (var (part, position) in posedVertices)
         {
-            if (!binding.HeadParts.Contains(part))
+            if (!binding.HeadParts.Contains(part) &&
+                !(position.Z > head.Z && binding.SuitParts?.Contains(part) == true))
             {
                 continue;
             }

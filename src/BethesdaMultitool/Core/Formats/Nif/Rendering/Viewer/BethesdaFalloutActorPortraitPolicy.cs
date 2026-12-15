@@ -1,4 +1,5 @@
 // SPDX-License-Identifier: 0BSD
+using System.Numerics;
 using BethesdaMultitool.Core.Formats.Nif.Rendering.NpcAssembly;
 
 namespace BethesdaMultitool.Core.Formats.Nif.Rendering.Viewer;
@@ -37,12 +38,14 @@ internal static class BethesdaFalloutActorPortraitPolicy
         }
         var headParts = new HashSet<int>();
         var torsoParts = new HashSet<int>();
+        var suitParts = new HashSet<int>();
         var ownedParts = new HashSet<int>();
         for (var index = 0; index < scene.MeshParts.Count; index++)
         {
             if (SamePath(scene.MeshParts[index].Submesh.SourceNifPath, appearance.FaceGenNifPath))
             {
-                headParts.Add(index);
+                // Nick Valentine's stored head also holds his open chest and his bare metal hand.
+                (ReachesBelow(scene, index, scene.Nodes[nodes[2]].WorldTransform.M43) ? torsoParts : headParts).Add(index);
                 ownedParts.Add(index);
             }
         }
@@ -62,12 +65,18 @@ internal static class BethesdaFalloutActorPortraitPolicy
                     continue;
                 }
                 var headwear = (item.BipedFlags & HeadSlots) != 0;
+                var suit = headwear && (item.BipedFlags & BodySlot) != 0;
                 if (item.IsPowerArmor || item.FalloutArmature is null || headParts.Contains(index) ||
-                    headwear && (item.BipedFlags & ~(HeadSlots | NeckSlot)) != 0)
+                    headwear && !suit && (item.BipedFlags & ~(HeadSlots | NeckSlot)) != 0)
                 {
                     return null;
                 }
-                if (headwear)
+                if (suit)
+                {
+                    torsoParts.Add(index);
+                    suitParts.Add(index);
+                }
+                else if (headwear)
                 {
                     if (torsoParts.Contains(index))
                     {
@@ -95,7 +104,30 @@ internal static class BethesdaFalloutActorPortraitPolicy
         {
             return null;
         }
-        return new BethesdaActorPortraitBinding(nodes[0], nodes[2], nodes[4], nodes[6], headParts, torsoParts);
+        return new BethesdaActorPortraitBinding(nodes[0], nodes[2], nodes[4], nodes[6], headParts, torsoParts, suitParts)
+        {
+            NeckNode = nodes[1]
+        };
+    }
+
+    /// <summary>Tells a body shape of a stored head file from the face, hair and neck beside it.</summary>
+    /// <param name="scene">The composed scene in its bind pose.</param>
+    /// <param name="index">The mesh part to measure.</param>
+    /// <param name="height">The height of the chest joint, in the scene.</param>
+    /// <returns>True when a vertex of the part lies below that height.</returns>
+    private static bool ReachesBelow(BethesdaViewerScene scene, int index, float height)
+    {
+        var part = scene.MeshParts[index];
+        var world = part.NodeIndex is { } node ? scene.Nodes[node].WorldTransform : Matrix4x4.Identity;
+        var positions = part.Submesh.Positions;
+        for (var i = 0; i + 2 < positions.Length; i += 3)
+        {
+            if (Vector3.Transform(new Vector3(positions[i], positions[i + 1], positions[i + 2]), world).Z < height)
+            {
+                return true;
+            }
+        }
+        return false;
     }
 
     /// <summary>Requires unique source names and the actual immediate-parent chain.</summary>

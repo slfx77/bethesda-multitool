@@ -167,8 +167,7 @@ public sealed class BethesdaFalloutActorPortraitTests
     /// <param name="flags">The non-admitted equipment slot mask.</param>
     [Theory]
     [InlineData(0u)]
-    [InlineData(9u)]
-    [InlineData(10u)]
+    [InlineData(0x11u)]
     [InlineData(0x00010200u)]
     public void UnknownOrMixedEquipmentSlotsRetainFullFrame(uint flags)
     {
@@ -195,6 +194,54 @@ public sealed class BethesdaFalloutActorPortraitTests
         var binding = Assert.IsType<BethesdaActorPortraitBinding>(BethesdaActorPortraitPolicy.Bind(scene, appearance));
         Assert.Equal(head, binding.HeadParts.Contains(3));
         Assert.DoesNotContain(3, binding.TorsoParts);
+    }
+
+    /// <summary>A suit with its own cap is a body part; only what sits above the head joint widens the frame.</summary>
+    /// <param name="flags">The slots of a squire's uniform, or of a body with a hood.</param>
+    [Theory]
+    [InlineData(0x9u)]
+    [InlineData(0xAu)]
+    public void ASuitAddsOnlyItsCapToTheFrame(uint flags)
+    {
+        var (scene, appearance) = Fixture();
+        scene.MeshParts.Add(Part("suit.nif", [-60, 0, 100, 60, 0, 0, 0, 2, 140]));
+        appearance.EquippedItems!.Add(Item("suit.nif", flags));
+        var binding = Assert.IsType<BethesdaActorPortraitBinding>(BethesdaActorPortraitPolicy.Bind(scene, appearance));
+        Assert.Equal([0, 1], binding.HeadParts.Order().ToArray());
+        Assert.Equal([2, 3], binding.TorsoParts.Order().ToArray());
+
+        Assert.True(Resolve(scene, binding, out var bounds));
+        Assert.Equal(new Vector3(-10, -10, 108), bounds.Minimum);
+        Assert.Equal(new Vector3(8, 9, 140), bounds.Maximum);
+    }
+
+    /// <summary>The stored head of an old synth is only its eyes; the frame still reaches from the neck to the skull.</summary>
+    [Fact]
+    public void ASuitWithTheSkullFramesTheHeadDownToTheNeck()
+    {
+        var (scene, appearance) = Fixture(bodyFlags: 0xF83F);
+        scene.MeshParts[0] = Part(HeadPath, [-3, 8, 122, 3, 8, 122, 0, 8, 124]);
+        scene.MeshParts[1] = Part(HeadPath, [-2, 8, 122, 2, 8, 122, 0, 8, 123]);
+        scene.MeshParts[2] = Part(BodyPath, [-30, 0, 0, 30, 0, 108, 0, 5, 131]);
+        var binding = Assert.IsType<BethesdaActorPortraitBinding>(BethesdaActorPortraitPolicy.Bind(scene, appearance));
+
+        Assert.True(Resolve(scene, binding, out var bounds));
+        Assert.Equal(113.22651f, bounds.Minimum.Z);
+        Assert.Equal(131f, bounds.Maximum.Z);
+    }
+
+    /// <summary>A stored head file may hold a hand and a chest too, as Nick Valentine's does.</summary>
+    [Fact]
+    public void ABodyShapeOfTheStoredHeadLeavesTheFrameAlone()
+    {
+        var (scene, appearance) = Fixture();
+        scene.MeshParts.Add(Part(HeadPath, [-12, 0, 124, 45, 0, 70, 0, 10, 110]));
+        var binding = Assert.IsType<BethesdaActorPortraitBinding>(BethesdaActorPortraitPolicy.Bind(scene, appearance));
+        Assert.Equal([0, 1], binding.HeadParts.Order().ToArray());
+
+        Assert.True(Resolve(scene, binding, out var bounds));
+        Assert.Equal(new Vector3(-10, -10, 108), bounds.Minimum);
+        Assert.Equal(new Vector3(8, 9, 132), bounds.Maximum);
     }
 
     /// <summary>Slot metadata alone cannot qualify a missing ARMA identity or power-armor frame.</summary>
@@ -238,6 +285,20 @@ public sealed class BethesdaFalloutActorPortraitTests
         Assert.Equal(15f, camera.AzimuthDegrees);
         Assert.InRange(Vector3.Dot(towardCamera, Vector3.UnitY), 0.965f, 0.967f);
         Assert.InRange(Vector3.Dot(towardCamera, Vector3.UnitX), 0.258f, 0.260f);
+    }
+
+    /// <summary>Measures the frame from the decoded scene in its bind pose.</summary>
+    /// <param name="scene">The composed scene.</param>
+    /// <param name="binding">The parts and joints that own the frame.</param>
+    /// <param name="bounds">The measured head region.</param>
+    /// <returns>Whether the region is usable.</returns>
+    private static bool Resolve(BethesdaViewerScene scene, BethesdaActorPortraitBinding binding,
+        out BethesdaViewerBounds bounds)
+    {
+        var posed = BethesdaViewerScenePoseMaterializer12.Materialize(BethesdaViewerSceneDecoder12.Decode(scene));
+        return BethesdaActorPortraitPolicy.TryResolveBounds(binding, index => posed.Source.Nodes[index].WorldTransform,
+            posed.Mesh.Submeshes.SelectMany((part, index) => part.Vertices.Select(vertex => (index, vertex.Position))),
+            out bounds);
     }
 
     /// <summary>Creates baked meshes with original human names, topology and representative source coordinates.</summary>
