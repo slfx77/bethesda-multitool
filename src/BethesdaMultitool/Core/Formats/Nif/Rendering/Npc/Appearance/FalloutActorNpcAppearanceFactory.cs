@@ -187,6 +187,15 @@ internal static class FalloutActorNpcAppearanceFactory
                     issues.Add($"Fallout 4 armature {addonId:X8} references unavailable material swap {swapId:X8}.");
                 }
             }
+            foreach (var armorSwapId in armor.MaterialSwapFormIds)
+            {
+                AddIssues(index, armorSwapId, issues);
+                if (!index.MaterialSwaps.TryGetValue(armorSwapId, out var armorSwap))
+                {
+                    issues.Add($"Fallout 4 armor {armorId:X8} references unavailable material swap {armorSwapId:X8}.");
+                }
+                swap = armorSwap?.Over(swap) ?? swap;
+            }
             var item = new EquippedItem
             {
                 MeshPath = model, BipedFlags = addon.BipedFlags,
@@ -196,6 +205,7 @@ internal static class FalloutActorNpcAppearanceFactory
                     Priority = npc.IsFemale ? addon.FemalePriority : addon.MalePriority,
                     ArmorBipedFlags = armor.BipedFlags,
                     MaterialSwapFormId = swapId,
+                    ArmorMaterialSwapFormIds = armor.MaterialSwapFormIds,
                     MaterialSwap = swap,
                     ColorRemappingIndex = female ? addon.FemaleColorRemappingIndex : addon.MaleColorRemappingIndex
                 }

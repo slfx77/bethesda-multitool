@@ -16,6 +16,7 @@ public sealed class MaterialSwapTable : IReflectedEsmModel
 {
     private readonly Dictionary<string, MaterialSwapPair> _byOriginal = new(StringComparer.Ordinal);
     private readonly List<MaterialSwapPair> _wildcards = [];
+    private MaterialSwapTable? _below;
 
     private MaterialSwapTable(IEnumerable<MaterialSwapPair> pairs)
     {
@@ -40,8 +41,24 @@ public sealed class MaterialSwapTable : IReflectedEsmModel
             : null;
     }
 
+    /// <summary>
+    ///     The same substitutions laid over those of another record, as an armor's own set lies over its clothes model
+    ///     (<c>BGSModelMaterialSwap::SwapMaterials</c>). Both look at the name the model stores, so the last one wins.
+    /// </summary>
+    /// <param name="below">The table applied before this one, if any.</param>
+    /// <returns>A table that answers with this record first; <see cref="Pairs" /> stay those of this record.</returns>
+    public MaterialSwapTable Over(MaterialSwapTable? below)
+    {
+        return below is null ? this : new MaterialSwapTable(Pairs) { _below = _below?.Over(below) ?? below };
+    }
+
     /// <summary>The material that takes the place of <paramref name="material" /> (a normalized path), if any.</summary>
     public string? Replace(string material)
+    {
+        return ReplaceHere(material) ?? _below?.Replace(material);
+    }
+
+    private string? ReplaceHere(string material)
     {
         if (_byOriginal.TryGetValue(material, out var exact))
         {
@@ -63,7 +80,9 @@ public sealed class MaterialSwapTable : IReflectedEsmModel
     /// <summary>The palette row the record stores for <paramref name="material" />; the game reads it by exact name only.</summary>
     public float? ColorRemappingIndex(string material)
     {
-        return _byOriginal.TryGetValue(material, out var pair) ? pair.ColorRemappingIndex : null;
+        return _byOriginal.TryGetValue(material, out var pair) && pair.ColorRemappingIndex is { } row
+            ? row
+            : _below?.ColorRemappingIndex(material);
     }
 
     /// <summary>Whether a name fits a pattern: <c>*</c> stands for any run of characters, <c>?</c> for one.</summary>

@@ -299,7 +299,10 @@ internal static class FalloutActorAppearanceRecordScanner
         return new ArmoScanEntry
         {
             EditorId = Text(fields, "EDID"), BipedFlags = Form(fields, "BOD2", bigEndian) ?? 0,
-            AddonFormIds = addons.AsReadOnly()
+            AddonFormIds = addons.AsReadOnly(),
+            MaterialSwapFormIds = game == BethesdaGame.Fallout4
+                ? Fallout4ArmorSetReader.ReadMaterialSwaps(fields, bigEndian)
+                : []
         };
     }
 

@@ -128,6 +128,61 @@ public sealed class Fallout4AppearanceSourceTests
     }
 
     [Fact]
+    public void TheSetOfAnArmorGoesOverTheSwapOfItsClothesModel()
+    {
+        var index = Actor();
+        ReadSwappedClothes(index);
+        Read(index, "MSWP", 0x51, ("BNAM", Text("suit111.bgsm")), ("SNAM", Text("suit81.bgsm")),
+            ("BNAM", Text("belt.bgsm")), ("SNAM", Text("belt81.bgsm")));
+        Read(index, "MSWP", 0x52, ("BNAM", Text("suit111.bgsm")), ("SNAM", Text("suit75.bgsm")));
+        Read(index, "ARMO", 7, ("BOD2", U32(0xFFF8)), ("FNAM", new byte[8]), ("INDX", new byte[2]), ("MODL", U32(6)),
+            ("OBTS", Set(isDefault: true, (2, 0x52))));
+        var appearance = new NpcAppearanceFactory(index).Build(1, index.Npcs[1], "Fallout4.esm");
+
+        Assert.Empty(appearance.SourcePreparationIssues);
+        var clothes = Assert.Single(appearance.EquippedItems!).FalloutArmature!;
+        Assert.Equal([0x52u], clothes.ArmorMaterialSwapFormIds);
+        Assert.Equal(@"materials\suit75.bgsm", clothes.MaterialSwap!.Replace(@"materials\suit111.bgsm"));
+        Assert.Equal(@"materials\belt81.bgsm", clothes.MaterialSwap.Replace(@"materials\belt.bgsm"));
+        Assert.Contains(appearance.AssetUses.Nodes, node => node.Component == "material-swap-pairs" &&
+            node.Owner is { Signature: "MSWP", LoadOrderFormId: 0x52 });
+    }
+
+    [Fact]
+    public void ASetThatIsNotTheDefaultComesFirstAndItsOperationsRunInOrder()
+    {
+        static IReadOnlyList<uint> Swaps(params byte[][] sets) => Fallout4ArmorSetReader.ReadMaterialSwaps(
+            [.. sets.Select(static set => new AnalyzerSubrecordInfo { Signature = "OBTS", Data = set, Offset = 0 })], false);
+
+        Assert.Empty(Swaps());
+        Assert.Equal([0x11u], Swaps(Set(true, (2, 0x10)), Set(false, (2, 0x11)), Set(false, (2, 0x12))));
+        Assert.Equal([0x12u, 0x13u], Swaps(Set(true, (2, 0x10), (0, 0x11), (2, 0x12), (1, 0x11), (2, 0x13))));
+        var variant = Set(true, (2, 0x10));
+        variant[12] = 3;
+        variant[13] = 0;
+        Assert.Empty(Swaps(variant));
+        Assert.Empty(Swaps(Set(true, (2, 0x10))[..^1]));
+    }
+
+    /// <summary>One object template set (OBTS) with a keyword, a mod and material swap properties.</summary>
+    /// <param name="isDefault">Whether the set is marked as the default.</param>
+    /// <param name="swaps">Operation (0 replaces, 1 removes, 2 adds) and MSWP form id.</param>
+    /// <returns>The stored bytes.</returns>
+    private static byte[] Set(bool isDefault, params (byte Operation, uint Swap)[] swaps)
+    {
+        List<byte> data =
+        [
+            .. U32(1), .. U32((uint)swaps.Length), 0, 0, 0, 0, 0xFF, 0xFF, isDefault ? (byte)1 : (byte)0, 1,
+            .. U32(0x99), 0, 0, .. U32(0x98), 0, 0, 1
+        ];
+        foreach (var (operation, swap) in swaps)
+        {
+            data.AddRange([.. U32(4), .. U32(operation), .. U32(13), .. U32(swap), .. U32(1), .. U32(0)]);
+        }
+        return [.. data];
+    }
+
+    [Fact]
     public void AMissingSwapRecordStaysExplicitAndASwapMayStandBesideASkinTexture()
     {
         var index = Actor();

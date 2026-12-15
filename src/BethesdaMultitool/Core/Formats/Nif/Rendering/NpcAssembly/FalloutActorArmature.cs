@@ -25,7 +25,10 @@ internal sealed record FalloutActorArmature(
     /// <summary>The selected sex's material swap record (MO2S or MO3S), if authored.</summary>
     internal uint? MaterialSwapFormId { get; init; }
 
-    /// <summary>That record's substitutions; null when it has none or changes nothing.</summary>
+    /// <summary>The material swap records of the armor's own set, which go over that one.</summary>
+    internal IReadOnlyList<uint> ArmorMaterialSwapFormIds { get; init; } = [];
+
+    /// <summary>The substitutions of all these records; null when there is none or nothing changes.</summary>
     internal MaterialSwapTable? MaterialSwap { get; init; }
 
     /// <summary>The palette row of the worn model's palette materials, where the swap stores none of its own.</summary>

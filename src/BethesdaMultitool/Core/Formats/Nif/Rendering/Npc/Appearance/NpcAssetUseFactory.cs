@@ -220,6 +220,12 @@ internal static class NpcAssetUseFactory
         }
         foreach (var item in npc.SkinParts.Concat(npc.EquippedItems ?? []))
         {
+            foreach (var swap in item.FalloutArmature?.ArmorMaterialSwapFormIds ?? [])
+            {
+                var set = graph.Add(Owner(item.FalloutArmature!.ArmorFormId, "ARMO"), "material-swap", "OBTS", null,
+                    "record-reference", [actor]);
+                graph.Add(Owner(swap, "MSWP"), "material-swap-pairs", "BNAM/SNAM/CNAM", null, "record-data", [set]);
+            }
             if (item.FalloutArmature is not { MaterialSwapFormId: > 0 } armature)
             {
                 continue;

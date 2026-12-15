@@ -680,7 +680,14 @@ another reference file (the table in CLAUDE.md lists them).
   the earlier one. ⚠ When two wildcards match one name, the game takes the first in the order of its hash table, BMT the
   first in the record. CNAM is the palette row of that material (exact name only; the largest float means none): it wins
   over the model's own row (MODC for a base object, MO2C / MO3C for worn clothes), and a pair may carry a row alone
-  (BNAM equal to SNAM). Counted in Fallout 4's seven master files: 3,937 records, 9,065 pairs, 127 of them with a star
+  (BNAM equal to SNAM). An armor's own set (object template, OBTS) may add swaps (property 13; operation 0 replaces,
+  1 removes, 2 adds): they go on after the one of the ARMA, and every swap looks at the name the NIF stores, so the last
+  that names a material wins (BGSModelMaterialSwap::SwapMaterials and Apply). The game picks one set at random among
+  those not marked as default, else among the defaults (BGSMod::Template::Items::CreateInstanceDataForObjectAndExtra;
+  Read; that outfits go through it is Inferred); BMT takes the first. Of 250 armors with sets in Fallout4.esm, 133 change
+  the look and 75 of those have one answer; 36 of the people drawn wear one (ClothesPreWarDressBlue, Captain Kells).
+  ⚠ Not read: swaps and models that the set's mods (OMOD) add, such as the miner's helmet, whose ARMA model is an empty
+  frame with a connect point, and armature indices above 0. Counted in Fallout 4's seven master files: 3,937 records, 9,065 pairs, 127 of them with a star
   in BNAM and 950 with a row; no star in any swap that clothes use. Five ARMA hold both a skin texture set (NAM0 / NAM1) and a
   swap for one sex (SynthGen2HandsDirty, SynthGen2BodyDirty, AAArmorBoSKnightUnderarmorOfficer, NakedTorsoDirty,
   NakedHandsDirty): the swap goes first, then the skin textures (next item). A shape of either game (BS 130

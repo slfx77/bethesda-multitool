@@ -23,6 +23,8 @@ internal sealed class ArmoScanEntry
     public uint? BipedModelListFormId { get; init; }
     public IReadOnlyList<uint> AddonFormIds { get; init; } = [];
     public uint? TemplateArmorFormId { get; init; }
+    /// <summary>Fallout 4: the material swaps of the armor's own set, put on after those of its armatures.</summary>
+    public IReadOnlyList<uint> MaterialSwapFormIds { get; init; } = [];
     /// <summary>Original Skyrim ETYP proof; null means this source was not qualified.</summary>
     public OriginalSkyrimEquipmentType? EquipmentType { get; init; }
     /// <summary>Fallout 3 / New Vegas: the male biped model's (MODL) complete MODS list, stored order.</summary>
