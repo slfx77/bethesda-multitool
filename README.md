@@ -135,8 +135,8 @@ Columns: **Records**: record views, formatting and scripts; **Dialogue**: conver
 | Platform        | Records | Dialogue | Audio | Video | Mesh | World | NPC construction | Saves |
 | --------------- | ------- | -------- | ----- | ----- | ---- | ----- | ---------------- | ----- |
 | PC              | ✓       | ◐        | ◐     | ◐     | ✓    | ◐     | ◐                | ◐     |
-| PC (CD 1.0)     | ◐       | ◐        | ◐     | ◐     | ✓    | ◐     | ◐                | ✗     |
-| PC demos (1996) | ◐       | ◐        | ◐     | ◐     | ✓    | ◐     | ◐                | ✗     |
+| PC (CD 1.0)     | ◐       | ◐        | ◐     | ◐     | ✓    | ◐     | ◐                | ◐     |
+| PC demos (1996) | ◐       | ◐        | ◐     | ◐     | ✓    | ◐     | ◐                | ◐     |
 | PC demos (1995) | ◐       | ◐        | ◐     | ◐     | ✓    | ◐     | ◐                | n/a   |
 
 - **PC:** Steam (2026-8-31 update, open `DF\DAGGER`); CD re-press 1997-6-26.
@@ -156,23 +156,23 @@ Columns: **Records**: record views, formatting and scripts; **Dialogue**: conver
   - Mesh (✓): Models from PACKED.DAT; animated textures play
   - World (◐): CD's own maps open (tests); unseen
   - NPC construction (◐): 42 creatures listed; all billboards draw (tests)
-  - Saves (✗): No 1.0 save to read; the save view reads 1.07
+  - Saves (◐): Saves show stats, spells, inventory (one save tested)
 - **PC demos (1996):** Demos 1996-10-21 (Betony) and 1996-11-27 (DAGLITE).
   - Records (◐): 12,713 and 2,285 records; quest page, labeled views; seen
   - Dialogue (◐): Betony quest pages; faces untried; DAGLITE text only
   - Audio (◐): Tested via Steam files; none played in app
   - Video (◐): Steam's movies, byte identical; untried in demos
   - Mesh (✓): Both demos: textured models, thumbnails, animated texture
-  - World (◐): Untested; 28 x 25 world, places; wilderness refused
-  - NPC construction (◐): Untested; billboards expected in Assets
-  - Saves (✗): Betony's saves refused by reader; no view
+  - World (◐): 28 x 25 world, places; wilderness refused
+  - NPC construction (◐): 42 and 6 creatures listed; all billboards draw (tests)
+  - Saves (◐): October: six saves show stats, items (tests); November ships none
 - **PC demos (1995):** Demos 1995-10 and 1995-11-9.
-  - Records (◐): Untested; 2,121 and 2,204 records; labeled views
+  - Records (◐): 2,121 and 2,204 records; labeled views
   - Dialogue (◐): Dialogue tab: October question, guild topics; QBN programs decoded
   - Audio (◐): DAGGER.SND sounds play from records (tests)
   - Video (◐): 13 movies decode as FFmpeg does (tests); unseen
   - Mesh (✓): Both demos: models textured through PAL.RAW
-  - World (◐): Untested; overlays; region 58; Jagadha in 2D and 3D
+  - World (◐): Overlays; region 58; Jagadha in 2D and 3D
   - NPC construction (◐): Creatures drawn through PAL.RAW; spectral table measured
   - Saves (n/a): Demos cannot save; no slots ship
 - Note: The 1997 CD re-press is untested; its core data files are identical to the Steam release. Since November 16 the 1.0 CD opens as an install directly (its packed ARCH3D.BSA and DAGGER.SND are read in memory); it was opened in the app on November 16 and one of its records previewed, and its Mesh cell is Yes since November 23 (models read out of PACKED.DAT, their thumbnails, and an animated texture playing). The 1996 demos' Mesh cell is Yes since November 24 (each demo opened as an install in Explore > Assets: textured model previews and thumbnails, and an animated texture playing), and their record lists, with Betony's quest pages, were opened in the app too. The 1995 demos' Mesh cell is Yes since November 29 (both demos' models previewed and tiled in the app on November 25, textured through the PAL.RAW their FALL.EXE loads); they open as installs (detected by TEXT.RSC beside FALL.EXE, as they ship no MAPS.BSA; not yet opened as installs in the app). Their region 58 tables are read as FALL.EXE reads them (its own layout, not MAPS.BSA's): their six places are records and catalog entries, and the dungeon Jagadha opens in 2D and 3D from the five loose RDB blocks (in code and tests; not yet opened in the app); the places stay off the world map, whose PAKs do not match the 10 x 10 world the tables were authored on. The other demo cells are expectations.
@@ -199,7 +199,7 @@ Columns: **Records**: record views, formatting and scripts; **Dialogue**: conver
 | Platform | Records | Dialogue | Audio | Video | Mesh | World | NPC construction | Saves |
 | -------- | ------- | -------- | ----- | ----- | ---- | ----- | ---------------- | ----- |
 | PC       | ◐       | ◐        | ◐     | ◐     | ◐    | ✓     | ◐                | ◐     |
-| PC demo  | ◐       | ◐        | ◐     | n/a   | ◐    | ◐     | ✗                | ✗     |
+| PC demo  | ◐       | ◐        | ◐     | n/a   | ◐    | ◐     | ◐                | ✗     |
 
 - **PC:** Steam (2026-8-31 update, open `Redguard`); CD 1998-7-24 (extract DATA1.CAB from Disc 1 first).
   - Records (◐): Summary fields; scripts not decoded
@@ -216,8 +216,8 @@ Columns: **Records**: record views, formatting and scripts; **Dialogue**: conver
   - Audio (◐): 172 voice lines play; effects CLI only
   - Video (n/a): Demo ships no movies
   - Mesh (◐): 3dfx meshes preview textured (tests)
-  - World (◐): ISLAND in 2D, diagnostic hues (tests)
-  - NPC construction (✗): 3dfx meshes refused
+  - World (◐): ISLAND in 2D (diagnostic hues) and in 3D with its 3dfx art (tests)
+  - NPC construction (◐): Placed actors textured at their rest frame; not yet seen
   - Saves (✗): Demo ships no save to read
 - Note: Placed actors are drawn textured as a still of the frame the game first shows them in; they do not animate. The CD release is untested (904 of its 909 shared files match the Steam release). The demo is detected as an install: its records, voiced lines and ISLAND's 2D map read as on Steam (in code and tests; not yet opened in the app), but its 3dfx-only art is not read, so the map's surface shows diagnostic hues.
 
@@ -228,7 +228,7 @@ Columns: **Records**: record views, formatting and scripts; **Dialogue**: conver
 | PC                              | ✓       | ✓        | ◐     | ◐     | ✓    | ◐     | ◐                | ◐     |
 | PC (install CDs)                | ◐       | ◐        | ◐     | ◐     | ✓    | ◐     | ◐                | ◐     |
 | PC (Tribunal and Bloodmoon CDs) | ◐       | ◐        | ◐     | ◐     | ◐    | ◐     | ◐                | ◐     |
-| Xbox                            | ✓       | ✓        | ◐     | ◐     | ◐    | ◐     | ✗                | ?     |
+| Xbox                            | ✓       | ✓        | ◐     | ◐     | ◐    | ◐     | ◐                | ?     |
 | Construction Set (PC)           | n/a     | n/a      | n/a   | n/a   | ✓    | n/a   | n/a              | n/a   |
 
 - **PC:** Steam (2026-6-15 update) with Tribunal and Bloodmoon (open `Data Files`).
@@ -265,7 +265,7 @@ Columns: **Records**: record views, formatting and scripts; **Dialogue**: conver
   - Video (◐): 8 and 18 Bink movies decode (tests); silent
   - Mesh (◐): Tiles, previews, dynamo clip seen
   - World (◐): Seen in the app; no NPCs drawn
-  - NPC construction (✗): No Morrowind actor assembly
+  - NPC construction (◐): NPCs and creatures built from the disc; not yet seen
   - Saves (?): No Xbox save available to test
 - **Construction Set (PC):** Discs 2002-4-18 and 2002-9-9.
   - Records (n/a): No master
@@ -310,7 +310,7 @@ Columns: **Records**: record views, formatting and scripts; **Dialogue**: conver
   - Saves (✗): No Oblivion save reader
 - **Xbox 360:** Xbox 360 2006-2-13.
   - Records (◐): As Steam; exterior cells in their worlds (code)
-  - Dialogue (◐): Split responses and scripts merged (code); not yet seen
+  - Dialogue (◐): Split responses and scripts merged (tests); not yet seen
   - Audio (◐): XMA effects play in Assets; not looked at
   - Video (◐): 10 Bink movies decode (tests); silent
   - Mesh (◐): Static models drawn textured; skinned models refused
@@ -504,7 +504,7 @@ Columns: **Records**: record views, formatting and scripts; **Dialogue**: conver
 
 - **PC:** Steam (2023-6-13 and 2022-7-1 updates).
   - Records (◐): Prototypes, scripts and message files as records (code); stats missing
-  - Dialogue (◐): Script conversations in the Dialogue view; not yet seen
+  - Dialogue (◐): Script conversations, checked by tests; not yet seen
   - Audio (◐): Assets plays ACM sounds; not yet listened to
   - Video (◐): MVE movies play in Assets; seen, not yet accepted
   - Mesh (n/a): 2D games; FRM sprites get thumbnails
@@ -513,7 +513,7 @@ Columns: **Records**: record views, formatting and scripts; **Dialogue**: conver
   - Saves (◐): SAVE.DAT read in CLI and Explore: player, map, date (tests)
 - **PC (original CDs):** Original CDs 1997-9-30 and 1998-10-22.
   - Records (◐): Prototypes, scripts and message files as records (code); stats missing
-  - Dialogue (◐): Dialogue view steps script conversations; seen in app
+  - Dialogue (◐): Dialogue view steps script conversations; seen, and tested
   - Audio (◐): Assets played ACM speech; not yet listened to
   - Video (◐): MVE movies identical to Steam's; tested
   - Mesh (n/a): 2D games
@@ -552,24 +552,24 @@ Columns: **Records**: record views, formatting and scripts; **Dialogue**: conver
 
 | Platform | Records | Dialogue | Audio | Video | Mesh | World | NPC construction | Saves |
 | -------- | ------- | -------- | ----- | ----- | ---- | ----- | ---------------- | ----- |
-| PS2      | ◐       | ◐        | CLI   | ◐     | CLI  | ◐     | ◐                | ✗     |
-| Xbox     | ◐       | ◐        | ◐     | ◐     | CLI  | ◐     | ◐                | ✗     |
+| PS2      | ◐       | ◐        | ◐     | ◐     | ◐    | ◐     | ◐                | ✗     |
+| Xbox     | ◐       | ◐        | ◐     | ◐     | ◐    | ◐     | ◐                | ✗     |
 
 - **PS2:** PS2 2003-10-1 (game folder or disc image).
   - Records (◐): Raw definition records; no scripts
   - Dialogue (◐): 3,933 strings; no speakers or flow
-  - Audio (CLI): Effect banks decode via CLI; voices, music unread
-  - Video (◐): 59 MPEG-2 movies play silent; tested
-  - Mesh (CLI): Meshes and textures via CLI
+  - Audio (◐): Effects, music and speech play in Assets (tests)
+  - Video (◐): 59 MPEG-2 movies play, 32 with sound (tests)
+  - Mesh (◐): Clump models and textures open (tests); not inside a disc image
   - World (◐): 52 of 54 in 3D; textured 2D layers
   - NPC construction (◐): Posed in levels; no list or thumbnails
   - Saves (✗): Memory card saves; no reader
 - **Xbox:** Xbox 2003-10-4 (extracted folder or disc image).
   - Records (◐): Raw definition records; no scripts
   - Dialogue (◐): 3,857 strings; no speakers or flow
-  - Audio (◐): Clump sounds play in Assets (tests)
+  - Audio (◐): Effects, music and speech play in Assets (tests)
   - Video (◐): 39 Bink movies play silent; tested
-  - Mesh (CLI): Meshes and textures via CLI
+  - Mesh (◐): Clump models and textures open (tests); not inside a disc image
   - World (◐): 52 of 54 levels in 3D; gamma in 2D only
   - NPC construction (◐): Posed in levels; no list or thumbnails
   - Saves (✗): Xbox hard disk saves; no reader
@@ -741,14 +741,14 @@ Columns: **Records**: record views, formatting and scripts; **Dialogue**: conver
 
 | Platform         | Records | Dialogue | Audio | Video | Mesh | World | NPC construction | Saves |
 | ---------------- | ------- | -------- | ----- | ----- | ---- | ----- | ---------------- | ----- |
-| PC               | ◐       | ◐        | ✗     | ✗     | ◐    | ◐     | ✗                | ✗     |
+| PC               | ◐       | ◐        | ◐     | ✗     | ◐    | ◐     | ✗                | ✗     |
 | Xbox Series X\|S | ⊘       | ⊘        | ⊘     | ⊘     | ⊘    | ⊘     | ⊘                | ⊘     |
 | PS5              | ⊘       | ⊘        | ⊘     | ⊘     | ⊘    | ⊘     | ⊘                | ⊘     |
 
 - **PC:** Steam install.
   - Records (◐): Starfield layouts decode 115 types; others names only
-  - Dialogue (◐): Quest and topic trees, localized lines; no voice
-  - Audio (✗): Wwise .wem audio unread
+  - Dialogue (◐): Quest and topic trees, localized lines; voices by command line
+  - Audio (◐): Sounds play with FFmpeg; not yet from Dialogue
   - Video (✗): 36 Bink 2 movies declined; no decoder
   - Mesh (◐): Standalone .mesh previews and thumbnails, no .af
   - World (◐): Terrain and meshes; atmosphere, materials unfinished
