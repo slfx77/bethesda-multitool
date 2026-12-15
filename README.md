@@ -89,7 +89,7 @@ The biggest gaps are ranked below the tables. In brief: Explore > Assets preview
 
 Most console releases of the plugin games that the app covers are only partly tested in the app: beside New Vegas on Xbox 360, Fallout 3 on Xbox 360 has its Records, Dialogue and Mesh cells accepted, New Vegas on PS3 its Records and Dialogue, the two Morrowind Xbox releases their Records and Dialogue, Skyrim on Xbox 360 its Records and Oblivion on Xbox 360 its World cell. Ten PC installer discs keep their data in installer cabinets; since November 16 the app reads the cabinets of nine of them (the Knights of the Nine disc's self-extracting installers are not read). Since December 3 the Morrowind CDs and the 2006 Oblivion DVD are also read in place as game sources: records and dialogue were seen in the app, and their maps and actors are tested (December 14) but not yet opened in the app.
 
-Of 352 cells over 44 rows: 54 Yes, 231 Partial, 3 CLI only, 24 No, 35 N/A, 5 Unknown. A further 23 releases are marked Unsupported. Where a cell's text in the list under its table starts with "Untested", it gives the expected result for a feature not yet tried on that build in the app, not a tested result; the cell's symbol is a rating when the build's data or a tested sibling release is enough evidence for one, and **?** (Unknown) otherwise.
+Of 352 cells over 44 rows: 54 Yes, 233 Partial, 1 CLI only, 25 No, 35 N/A, 4 Unknown. A further 23 releases are marked Unsupported. Where a cell's text in the list under its table starts with "Untested", it gives the expected result for a feature not yet tried on that build in the app, not a tested result; the cell's symbol is a rating when the build's data or a tested sibling release is enough evidence for one, and **?** (Unknown) otherwise.
 
 Each game or edition has a table with a row per platform. Symbols: **✓** (Yes) works in the app; **◐** (Partial) works, with the gaps listed under the table; **✗** (No) not available; **CLI** the command line has it and the GUI does not yet; **?** (Unknown) not enough evidence yet to rate it, usually because it has not been tried on that build; **n/a** (N/A) the build has no such content; **⊘** (Unsupported) a release that is out of scope: no support is planned.
 
@@ -237,7 +237,7 @@ Columns: **Records**: record views, formatting and scripts; **Dialogue**: conver
   - Audio (◐): Voices, effects, music reach player; not yet played
   - Video (◐): 17 Bink movies decode (tests); silent
   - Mesh (✓): Previews, thumbnails, built-in idles
-  - World (◐): Terrain, objects, weather; no NPCs drawn
+  - World (◐): Terrain, objects, weather; creatures in 3D; no people drawn
   - NPC construction (◐): Built from body parts; seen, not yet accepted
   - Saves (◐): Records listed as a plugin; no save view
 - **PC (install CDs):** PC CDs 2002-4-26, 2003-9-10, 2004-8-11.
@@ -264,7 +264,7 @@ Columns: **Records**: record views, formatting and scripts; **Dialogue**: conver
   - Audio (◐): Voices decode and load; not yet played
   - Video (◐): 8 and 18 Bink movies decode (tests); silent
   - Mesh (◐): Tiles, previews, dynamo clip seen
-  - World (◐): Seen in the app; no NPCs drawn
+  - World (◐): Seen in the app; creatures in 3D; no people drawn
   - NPC construction (◐): NPCs and creatures built from the disc; not yet seen
   - Saves (?): No Xbox save available to test
 - **Construction Set (PC):** Discs 2002-4-18 and 2002-9-9.
@@ -490,7 +490,7 @@ Columns: **Records**: record views, formatting and scripts; **Dialogue**: conver
   - Video (n/a): Ships no movie files
   - Mesh (◐): Models preview; animation frames stepped by hand
   - World (◐): 21 zones; Azra seen in the 2D map and interactive 3D viewer
-  - NPC construction (◐): Actor meshes previewable; no list or thumbnails
+  - NPC construction (◐): Creature models show one frame at a time; no list or thumbnails
   - Saves (✗): Saves stay on the phone; no reader
 - Note: The final Ubuntu alpha archive on Bethesda `b2dde067` and Shared `654c9446` exported textured floor plans for all 21 original zones. All 21 PNGs matched the earlier Ubuntu build byte for byte. Azra's 1141 × 1141 image also matched the earlier Windows export. For whole-zone GLB, Azra exported with `--light none`. Default Azra and both tested Crypt 1 lighting modes reached the four-MiB metadata reservation before writing a GLB. A live N-Gage comparison still requires the matching device ROM and Z-drive dump. Candidate fb0cac82 on Shared f9fdf4b6 exported Azra and Crypt 1 with default lighting and unlit on Windows and Ubuntu. Every file stayed within the 4 MiB metadata limit. All 21 floor plans matched the released RGBA pixels on both platforms. The exact Windows package `92036b4a` on Shared `009448eb` reproduced all four prior Windows GLBs and all 21 released floor-plan PNGs byte for byte. [Exact combined export replay](TestOutput/mobile-20261111/row12-s2-retail-20261210/shadowkey-release-linux-alpha/combined-92036b4a/RESULT.md).
 - Note: Post-alpha Dialogue follows local callbacks and shows guarded pages and stored actions. The original Almathea reward and assignment branches passed in the portable suite and Windows viewer. Cross-script transitions remain source statements. The owner rating is pending.
@@ -579,17 +579,17 @@ Columns: **Records**: record views, formatting and scripts; **Dialogue**: conver
 
 | Platform       | Records | Dialogue | Audio | Video | Mesh | World | NPC construction | Saves |
 | -------------- | ------- | -------- | ----- | ----- | ---- | ----- | ---------------- | ----- |
-| PC (prototype) | ◐       | ◐        | ◐     | ◐     | CLI  | ◐     | CLI              | ?     |
+| PC (prototype) | ◐       | ◐        | ◐     | ◐     | ◐    | ◐     | ◐                | ✗     |
 
 - **PC (prototype):** PC prototype 2003-12-9.
   - Records (◐): 285 templates and 119 scripts; chunk fields raw
   - Dialogue (◐): 36 conversations stepped from their compiled scripts
   - Audio (◐): Sounds.grp's 113 sounds play in Assets (tests)
   - Video (◐): Two Bink logos play silent; tested
-  - Mesh (CLI): B3D and Granny export to GLB
+  - Mesh (◐): Textured B3D models in Assets; Granny to GLB only
   - World (◐): Level layouts in 2D, placeholder colors; no 3D
-  - NPC construction (CLI): Creature mesh, skeleton, clips to GLB
-  - Saves (?): Unknown if the demo saves; no reader
+  - NPC construction (◐): Creature models in Assets at rest; clips to GLB only
+  - Saves (✗): Demo keeps no saves; its character files unread
 - Note: Models and creatures export from the command line (`classic mesh export <grp> -e <entry>`); the GUI lists .grp entries as raw files.
 
 ### Fallout 3
@@ -674,7 +674,7 @@ Columns: **Records**: record views, formatting and scripts; **Dialogue**: conver
   - Audio (◐): Assets plays 1,844 of 3,437 XMA (tests)
   - Video (n/a): Memory images; movies stream, not resident
   - Mesh (◐): Explore previews carved NIFs and reconstructed runtime meshes. A NIF can use textures supplied by the Load Order. Runtime meshes without material paths display as geometry.
-  - World (◐): Captured cells over master terrain; no actors
+  - World (◐): Captured cells over master terrain (cells tested); no actors
   - NPC construction (◐): Runtime NPCs; worn gear CLI only
   - Saves (n/a): Dumps hold the exe's save tag only
 - Note: Xbox 360 memory dumps. Explore → Assets opens on **Recovered**. With **Include subfolders** on, the gallery and its search cover the entire capture. Select **Load Order** to browse the supplementary builds. Their textures are available to recovered models in either view. Partial files are labeled. For a recovered asset with a known byte offset, View Offset in File opens the original memory dump in Hex at that byte. Hex’s Go to offset moves within the file already open there. The owner’s hands-on Xbox 360-to-PC asset conversion check covers Fallout: New Vegas.
