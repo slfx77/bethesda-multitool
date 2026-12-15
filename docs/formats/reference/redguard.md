@@ -248,7 +248,15 @@ TestOutput/matrix-plan-20261116/RG-DEMO-DETECT/tools/measure_demo.py (raw bytes,
   time-varying animation, lighting and fog remain outside this view. World 99 names a map missing from the demo.
   RedguardFxWorldTests cover software precedence and hardware art selection. The retail island tests use the
   split demo install and a hardware-only layout assembled from original Disc 1 files.
-- Tests: RedguardDemoInstallDetectionTests, RedguardFxArtDirectoryTests, RedguardDemoInstallTests,
+- **Actors** (Explore > Data > Actors, the Dialogue tab's portrait, `generate-actor-thumbnails`). The list always read:
+  ISLAND places 44 actors, as on Steam. Their pictures did not, since the demo has no software ROB. An actor now takes
+  its map's software ROB when the install has one, else the 3dfx one in `fxart` (the level scene's order): its rest
+  frame (40 of the 44 rest on a frame other than 0), textures from the TEXBSI sets in the world's palette, and every
+  group's playback. All 44 meshes are there: 43 actors name a compiled `.3DC`, one a ROB segment. The oracle
+  (TestOutput/matrix-plan-20261116/RG-DEMO-ACTORS/oracle/actors.py) reads the actors, frames and corners without the
+  app.
+- Tests: RedguardFxActorMeshesTests (default suite), RedguardDemoActorsRetailTests (opt-in); and
+  RedguardDemoInstallDetectionTests, RedguardFxArtDirectoryTests, RedguardDemoInstallTests,
   ClassicTextCommandRouteTests (default suite); RedguardDemoInstallRetailTests and two rows of
   GameSourceResolverRetailTests (opt-in). Not yet looked at in the app window.
 

@@ -109,7 +109,7 @@ internal sealed class RedguardDialogueSpeaker : IClassicDialogueSpeaker
     private DialoguePictureChannel DrawPortrait(string map, string actor, CancellationToken token)
     {
         var archive = map + ".ROB";
-        if (RedguardMeshLibrary.FindArchive(_root, map) is null)
+        if (RedguardActorPreviewSource.FindArchive(_root, map) is null)
             return DialoguePictureChannel.Absent(DialogueMediaAvailability.MissingFromSource, archive, actor);
         if (WindowsNativeCapture.Backend is null || _actors is { CanContinue: false })
             return DialoguePictureChannel.Absent(DialogueMediaAvailability.NoRoute, archive, actor);

@@ -709,6 +709,19 @@ internal static class ClassicMeshPreviewSource
         return Finish(decomposed, name, textureFor, generated, notes);
     }
 
+    /// <summary>
+    ///     The scene of a decomposed 3dfx mesh, with the textures beside its ROB
+    ///     (<see cref="Redguard3dfxPreviewTextures.ResolveArchive" />).
+    /// </summary>
+    internal static BethesdaViewerScene CreateRedguardFxScene(XnGineTriangleMesh decomposed, string name,
+        string archive, List<string> notes, CancellationToken cancellationToken)
+    {
+        var generated = new Dictionary<string, DecodedTexture>(StringComparer.OrdinalIgnoreCase);
+        var textureFor = Redguard3dfxPreviewTextures.ResolveArchive(archive, [decomposed], generated, notes,
+            cancellationToken);
+        return Finish(decomposed, name, textureFor, generated, notes);
+    }
+
     /// <summary>The note a Redguard mesh carries for the palette it was drawn in.</summary>
     internal static string PaletteNote(RedguardPaletteChoice palette)
     {

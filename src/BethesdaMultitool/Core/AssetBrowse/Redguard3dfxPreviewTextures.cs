@@ -25,18 +25,34 @@ internal static class Redguard3dfxPreviewTextures
         if (archive is null)
         {
             return ResolveMaterials(session.FileSystem, EnginePath.DirectoryName(node.VirtualPath), source, null,
-                mesh, generated, notes, cancellationToken);
+                [mesh], generated, notes, cancellationToken);
         }
 
+        return ResolveArchive(archive, [mesh], generated, notes, cancellationToken);
+    }
+
+    /// <summary>Prepares the first texture frame for each named material of some meshes of one ROB.</summary>
+    /// <param name="archive">The ROB's path: the sets and palettes are read from its folder.</param>
+    /// <param name="meshes">The meshes.</param>
+    /// <param name="generated">Receives the decoded textures by path.</param>
+    /// <param name="notes">Receives the palette's origin and what did not decode.</param>
+    /// <param name="cancellationToken">Observed between the sets and their images.</param>
+    /// <returns>The texture of a part's archive and record.</returns>
+    internal static Func<int, int, XnGineViewerTexture?> ResolveArchive(string archive,
+        IEnumerable<XnGineTriangleMesh> meshes, Dictionary<string, DecodedTexture> generated, List<string> notes,
+        CancellationToken cancellationToken)
+    {
         using var adjacent = new LooseFileSystem(Path.GetDirectoryName(archive)!);
-        return ResolveMaterials(adjacent, string.Empty, adjacent.Label, archive, mesh, generated, notes, cancellationToken);
+        return ResolveMaterials(adjacent, string.Empty, adjacent.Label, archive, meshes, generated, notes,
+            cancellationToken);
     }
 
     private static Func<int, int, XnGineViewerTexture?> ResolveMaterials(IGameFileSystem files, string folder,
-        string? sourceLabel, string? archive, XnGineTriangleMesh mesh, Dictionary<string, DecodedTexture> generated,
-        List<string> notes, CancellationToken cancellationToken)
+        string? sourceLabel, string? archive, IEnumerable<XnGineTriangleMesh> meshes,
+        Dictionary<string, DecodedTexture> generated, List<string> notes, CancellationToken cancellationToken)
     {
-        var materials = mesh.SubMeshes.Select(part => (part.TextureArchive, part.TextureRecord)).Distinct().ToArray();
+        var materials = meshes.SelectMany(static mesh => mesh.SubMeshes)
+            .Select(static part => (part.TextureArchive, part.TextureRecord)).Distinct().ToArray();
         var needsPalette = materials.Any(pair => pair.TextureArchive >= 0 ||
             (pair.TextureArchive == Redguard3dfxMeshReader.FlatMaterialArchive &&
              !RedguardFxPalette.HasDirectColor(unchecked((uint)pair.TextureRecord))));
