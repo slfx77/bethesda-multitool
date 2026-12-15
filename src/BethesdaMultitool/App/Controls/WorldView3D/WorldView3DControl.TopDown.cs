@@ -255,7 +255,7 @@ public sealed partial class WorldView3DControl
                 // OFF to fill cells in bulk, so it is where residency climbs fastest and where a
                 // signal that stopped updating would be most misleading.
                 _gpu12!.VideoMemory.Tick();
-                _ringBuffer12!.ResetFrame();
+                _ringBuffer12!.ResetFrame(recorder.FrameIndex);
                 _cbvSrvUavHeap12!.BeginFrame(recorder.FrameIndex);
                 _gpu12!.PumpDebugMessages();
 

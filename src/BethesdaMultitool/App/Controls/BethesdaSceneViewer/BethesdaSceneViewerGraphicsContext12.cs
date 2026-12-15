@@ -153,7 +153,7 @@ internal sealed class BethesdaSceneViewerGraphicsContext12 : IDisposable
             Recorder.WaitForFrameSlot();
             Recorder.BeginFrame();
             DeletionQueue.Tick();
-            RingBuffer.ResetFrame();
+            RingBuffer.ResetFrame(Recorder.FrameIndex);
             DescriptorHeap.BeginFrame(Recorder.FrameIndex);
             Gpu.PumpDebugMessages();
 

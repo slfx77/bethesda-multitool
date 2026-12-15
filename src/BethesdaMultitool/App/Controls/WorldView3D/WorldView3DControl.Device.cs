@@ -107,7 +107,8 @@ public sealed partial class WorldView3DControl
             // of the worldspace visible) genuinely fills 64 MB — user-reported frame-slot
             // exhaustion — and every consumer soft-fails (TryAllocate: stops adding draws,
             // presents what fit) rather than abandoning the frame, so big-RAM machines buy
-            // headroom instead of dropped draws.
+            // headroom instead of dropped draws. This is the most a slot may grow to; it commits only
+            // what the frames have needed so far.
             var ringMegabytes = EnvironmentVariables.GetClampedInt(
                 EnvironmentVariables.Viewer.RingBufferMegabytes,
                 defaultValue: BethesdaMultitool.Core.Resources.AdaptiveMemoryDefaults.RingBufferMegabytes(

@@ -1497,7 +1497,7 @@ public sealed partial class WorldView3DControl
         // any shadow, reflection or main pass can dispatch uploads; this does not evict resources.
         _gpu12!.VideoMemory.Tick();
         UpdateTextureMemoryAdmission();
-        _ringBuffer12!.ResetFrame();
+        _ringBuffer12!.ResetFrame(recorder.FrameIndex);
         _cbvSrvUavHeap12!.BeginFrame(recorder.FrameIndex);
         // Drain D3D12 debug layer messages from the prior frame (no-op unless
         // FALLOUT_VIEWER_D3D12_DEBUG=1 enabled the layer).

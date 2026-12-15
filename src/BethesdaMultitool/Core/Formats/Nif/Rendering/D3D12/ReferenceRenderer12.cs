@@ -7592,7 +7592,7 @@ internal sealed partial class ReferenceRenderer12 : Abstractions.IReferenceRende
         cmd.ExecuteIndirect(
             commandSignature: commandSignature,
             maxCommandCount: (uint)pendingCount,
-            argumentBuffer: _ringBuffer.GetFrameBuffer(frameIndex),
+            argumentBuffer: argumentAllocation.Buffer!,
             argumentBufferOffset: argumentAllocation.ByteOffset
                                   + ((ulong)pendingStart * OpaqueIndirectCommand12.ByteStride),
             countBuffer: null,

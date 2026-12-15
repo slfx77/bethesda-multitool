@@ -382,7 +382,7 @@ internal static class NifHeadlessRenderer
                 recorder.BeginFrame();
                 var cmd = recorder.CommandList;
                 deletion.Tick();
-                ring.ResetFrame();
+                ring.ResetFrame(recorder.FrameIndex);
                 heap.BeginFrame(recorder.FrameIndex);
                 cmd.SetDescriptorHeaps(1, new[] { heap.Heap });
                 cmd.SetGraphicsRootSignature(rootSig.RootSignature);
@@ -698,7 +698,7 @@ internal static class NifHeadlessRenderer
                     recorder.BeginFrame();
                     var cmd = recorder.CommandList;
                     deletion.Tick();
-                    ring.ResetFrame();
+                    ring.ResetFrame(recorder.FrameIndex);
                     heap.BeginFrame(recorder.FrameIndex);
                     cmd.SetDescriptorHeaps(1, new[] { heap.Heap });
                     cmd.SetGraphicsRootSignature(rootSig.RootSignature);

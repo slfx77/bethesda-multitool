@@ -297,7 +297,7 @@ internal sealed class CellGridDebugRenderer12
         cmd.ExecuteIndirect(
             commandSignature: _drawIndirectSignature,
             maxCommandCount: 1,
-            argumentBuffer: _ringBuffer.GetFrameBuffer(frameIndex),
+            argumentBuffer: argAlloc.Buffer!,
             argumentBufferOffset: argAlloc.ByteOffset,
             countBuffer: null,
             countBufferOffset: 0);

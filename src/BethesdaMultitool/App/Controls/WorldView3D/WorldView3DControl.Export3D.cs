@@ -152,7 +152,7 @@ public sealed partial class WorldView3DControl
                 var cmd = recorder.CommandList;
                 _deletionQueue12!.Tick();
                 _gpu12!.VideoMemory.Tick();
-                _ringBuffer12!.ResetFrame();
+                _ringBuffer12!.ResetFrame(recorder.FrameIndex);
                 _cbvSrvUavHeap12!.BeginFrame(recorder.FrameIndex);
                 _gpu12!.PumpDebugMessages();
 
