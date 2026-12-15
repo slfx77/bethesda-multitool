@@ -43,7 +43,7 @@ public sealed class BgsmMaterial
     /// <summary>Glow / emissive texture slot.</summary>
     public const int SlotGlow = 2;
 
-    private const int SlotCount = 10;
+    private const int SlotCount = 11;
 
     private readonly string?[] _paths = new string?[SlotCount];
 
@@ -187,6 +187,18 @@ public sealed class BgsmMaterial
     ///     file, and for a terrain file, whose tail is longer.
     /// </summary>
     public bool StoredSkinTint { get; private set; }
+
+    /// <summary>
+    ///     The Hair byte of a lighting file, 42 bytes before the end of a Fallout 4 file and 23 before the end of a
+    ///     Fallout 76 file: the game lights this surface as hair. False for every other file and for a terrain file.
+    /// </summary>
+    public bool StoredHair { get; private set; }
+
+    /// <summary>
+    ///     String 8 of a Fallout 76 lighting file, the direction of the strands (<c>_f.dds</c>), or null. A Fallout 4
+    ///     file names the same kind of texture in its glow slot.
+    /// </summary>
+    public string? StrandMap => GetTexturePath(10);
 
     /// <summary>
     ///     The glowmap byte of a lighting file: for Fallout 4 (version 2) 45 bytes before the end, for a Fallout 76
@@ -418,7 +430,7 @@ public sealed class BgsmMaterial
             }
             else
             {
-                texturePathMap = gradient ? 0x000000FF98723F10UL : 0x000000FF9872FF10UL;
+                texturePathMap = gradient ? 0x000000FA98723F10UL : 0x000000FA9872FF10UL;
             }
 
             pos = 60;
@@ -474,10 +486,12 @@ public sealed class BgsmMaterial
                 material.StoredGlowmap = glowFlag;
                 material.StoredFacegen = data[^28] != 0;
                 material.StoredSkinTint = data[^27] != 0;
+                material.StoredHair = data[^42] != 0;
             }
             else if (!isFallout4 && glowFlagOffset >= endPos)
             {
                 material.StoredSkinTint = data[^1] == 0 && data[^8] == 1;
+                material.StoredHair = data[^1] == 0 && data[^23] == 1;
             }
 
             material.ReadLightingParams(data, endPos, version, envScale, glowFlag);
@@ -771,7 +785,7 @@ public sealed class BgsmMaterial
     ///     <paramref
     ///         name="texturePathMap" />
     ///     packs the destination slot numbers four bits at a time (low nibble
-    ///     first); a nibble ≥ 10 means "present but unused" — its string is read and discarded. Each entry
+    ///     first); a nibble ≥ 11 means "present but unused" — its string is read and discarded. Each entry
     ///     is a u32 length followed by the path bytes.
     /// </summary>
     private int ReadTexturePaths(byte[] data, int pos, ulong texturePathMap)

@@ -185,6 +185,14 @@ internal sealed class RenderableSubmesh
     public Vector3 BgsmEmissionColor { get; set; }
 
     /// <summary>
+    ///     True for Fallout 4 and 76 hair: the sun lights it along the strands of <see cref="HairStrandTexturePath" />.
+    /// </summary>
+    public bool HasHairLight { get; set; }
+
+    /// <summary>The strand direction texture (<c>_f.dds</c>) of a <see cref="HasHairLight" /> surface, or null.</summary>
+    public string? HairStrandTexturePath { get; set; }
+
+    /// <summary>
     ///     FO4 environment/cubemap texture (BGSM slot 4 — typically
     ///     <c>shared\cubemaps\mipblur_defaultoutside1.dds</c>), or null. The shader adds
     ///     <c>cube(reflect(V,N)) × EnvironmentMapScale × _s.R × g(N·V)</c> — the dominant FO4

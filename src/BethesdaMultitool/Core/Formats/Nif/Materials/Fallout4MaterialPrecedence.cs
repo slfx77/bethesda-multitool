@@ -223,6 +223,7 @@ internal static class Fallout4MaterialPrecedence
     public const uint EnvironmentMappingFlag1 = 1u << 7;
     public const uint FacegenFlag1 = 1u << 10;
     public const uint EyeEnvironmentFlag1 = 1u << 17;
+    public const uint HairFlag1 = 1u << 18;
     public const uint SkinTintFlag1 = 1u << 21;
     public const uint DecalFlag1 = 1u << 26;
     public const uint DynamicDecalFlag1 = 1u << 27;
@@ -294,6 +295,7 @@ internal static class Fallout4MaterialPrecedence
             flags1 = Set(flags1, DynamicDecalFlag1, file.Decal);
             flags1 = Set(flags1, FacegenFlag1, file.StoredFacegen);
             flags1 = Set(flags1, SkinTintFlag1, file.StoredSkinTint);
+            flags1 = Set(flags1, HairFlag1, file.StoredHair);
             flags2 = Set(flags2, DoubleSidedFlag2, file.TwoSided);
             flags2 = Set(flags2, GlowmapFlag2, file.StoredGlowmap == true);
         }

@@ -118,6 +118,31 @@ public class BgsmMaterialTests
         Assert.Equal(expected, BgsmMaterial.Parse(data)!.StoredSkinTint);
     }
 
+    /// <summary>Fallout 76 names the strand direction in string 8 and marks hair 23 bytes before the end.</summary>
+    /// <param name="hair">The hair byte.</param>
+    /// <param name="terrain">The terrain byte; a set one means a longer tail.</param>
+    /// <param name="expected">Whether the file is read as hair.</param>
+    [Theory]
+    [InlineData(1, 0, true)]
+    [InlineData(0, 0, false)]
+    [InlineData(1, 1, false)]
+    [InlineData(63, 0, false)]
+    public void Parse_Fallout76Bgsm_ReadsTheHairByteAndTheStrandTexture(byte hair, byte terrain, bool expected)
+    {
+        var paths = new string[10];
+        Array.Fill(paths, string.Empty);
+        paths[8] = "hair/hairlong01_f.dds";
+        var data = BuildBgsm(22, false, 60, paths);
+        Array.Resize(ref data, data.Length + 160);
+        data[^23] = hair;
+        data[^1] = terrain;
+
+        var material = BgsmMaterial.Parse(data)!;
+
+        Assert.Equal(expected, material.StoredHair);
+        Assert.Equal("hair/hairlong01_f.dds", material.StrandMap);
+    }
+
     [Fact]
     public void Parse_Fallout4Bgsm_ReadsAlphaBlockAndTwoSided()
     {

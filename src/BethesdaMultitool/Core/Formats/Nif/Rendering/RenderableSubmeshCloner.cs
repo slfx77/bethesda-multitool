@@ -110,6 +110,8 @@ internal static class RenderableSubmeshCloner
             HasSwapGradientMapV = renderState.HasSwapGradientMapV,
             BgsmGlowMapTexturePath = renderState.BgsmGlowMapTexturePath,
             BgsmEmissionColor = renderState.BgsmEmissionColor,
+            HasHairLight = renderState.HasHairLight,
+            HairStrandTexturePath = renderState.HairStrandTexturePath,
             EnvironmentMapTexturePath = renderState.EnvironmentMapTexturePath,
             EnvironmentMapScale = renderState.EnvironmentMapScale,
             EnvironmentMapSmoothness = renderState.EnvironmentMapSmoothness,

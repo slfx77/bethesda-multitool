@@ -506,6 +506,8 @@ internal static class NifGeometryExtractor
             List<int>? propRefs = null;
             Fallout4ResolvedLightingMaterial? fallout4Material = null;
             var isFallout76Skin = false;
+            var hasHairLight = false;
+            string? hairStrandTexturePath = null;
             if (shapePropertyMap.TryGetValue(shapeIndex, out propRefs))
             {
                 // Shader metadata drives vertex color modulation, emissive, and eye envmap flags
@@ -774,6 +776,11 @@ internal static class NifGeometryExtractor
                             gradientMapPath = shaderMetadata.GetTextureSlot(3);
                             gradientMapV = inline76.GrayscaleToPaletteScale;
                         }
+                        if (inline76.Has(Fo76Flags.HairTint))
+                        {
+                            hasHairLight = true;
+                            hairStrandTexturePath = shaderMetadata.GetTextureSlot(11);
+                        }
                         if (inline76.Has(Fo76Flags.EmitEnabled))
                         {
                             bgsmEmissionColor = inline76.EmissiveColor * inline76.EmissiveMultiple;
@@ -941,6 +948,8 @@ internal static class NifGeometryExtractor
                         environmentMapSmoothness = fallout4.Smoothness;
                     }
 
+                    hasHairLight = (fallout4.Flags1 & Fallout4MaterialPrecedence.HairFlag1) != 0;
+                    hairStrandTexturePath = hasHairLight ? fallout4.Slot(2) : null;
                     staticUvOffset = fallout4.UvOffset;
                     staticUvScale = fallout4.UvScale;
                     if (fallout4.WrapU is { } wrapU)
@@ -973,6 +982,8 @@ internal static class NifGeometryExtractor
                 {
                     externalMaterial = bgsm;
                     isFallout76Skin = nif.BsVersion == 155 && bgsm is { IsEffect: false, StoredSkinTint: true };
+                    hasHairLight = nif.BsVersion == 155 && bgsm is { IsEffect: false, StoredHair: true };
+                    hairStrandTexturePath = hasHairLight ? bgsm.StrandMap : null;
                     if (bgsm.IsEffect)
                     {
                         if (nif is { BsVersion: 130, IsBigEndian: false } && bgsm.Version == 2)
@@ -1238,6 +1249,8 @@ internal static class NifGeometryExtractor
                 submesh.EngineSpecularOff = NifTes3FixedFunctionPolicy.Applies(nif.BinaryVersion);
                 submesh.Fallout4Material = fallout4Material;
                 submesh.IsFallout76Skin = isFallout76Skin;
+                submesh.HasHairLight = hasHairLight;
+                submesh.HairStrandTexturePath = hairStrandTexturePath;
                 if (billboardShapes?.TryGetValue(shapeIndex, out var billboardMode) == true)
                 {
                     submesh.IsBillboard = true;

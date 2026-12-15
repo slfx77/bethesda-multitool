@@ -81,6 +81,15 @@ public sealed class Fallout4LightingWarpTests
         new(new(255, 0, 128), new(255, 0, 0), 255, new(1f, 0f, 0.23903385f))
     ];
 
+    private static readonly HairRow[] HairRows =
+    [
+        new(1.0f, 0.0f, 0.03f, 0.41f, 0.962778826f, 0f, 0f),
+        new(0.6f, 0.1f, 0.03f, 0.41f, 0.6f, 0f, 0f),
+        new(0.3f, 0.5f, -0.17f, -0.13f, 0.3f, 0.00805554372f, 0f),
+        new(0.6f, 0.1f, 0.77f, -0.84f, 0.1f, 5.02989862e-05f, 0.721298153f),
+        new(0.6f, 0.1f, 0.3f, 0.9f, 0.1f, 0f, 0f)
+    ];
+
     private static readonly EnvironmentRow[] EnvironmentRows =
     [
         new(0.0f, 1.0f, 1.0f, 0.0f, 0.0f, 6.0f, 1.0f),
@@ -219,6 +228,41 @@ public sealed class Fallout4LightingWarpTests
         Assert.True(values[0] > SkinTintRows[0].Texel.X / 255f);
     }
 
+    /// <summary>
+    ///     R20: the strand light of both games, against the closed form max(-cos(|acos TL - shift| + acos TV), 0)^power,
+    ///     which the programs' square roots spell out. The first row is lit by the strand alone, the second is cut at the
+    ///     gray texel. Near miss: an unsigned shift, which moves the first highlight away (its light would be 0).
+    /// </summary>
+    [Fact]
+    public void HairLightFollowsTheStrands()
+    {
+        GpuTestGuard.SkipUnlessEnabled();
+        var source = new StringBuilder();
+        source.AppendLine("#include \"fo4_lighting.hlsli\"");
+        source.AppendLine("RWStructuredBuffer<float4> Output : register(u0);");
+        source.AppendLine("[numthreads(1, 1, 1)]");
+        source.AppendLine("void main(uint3 id : SV_DispatchThreadID)");
+        source.AppendLine("{");
+        for (var i = 0; i < HairRows.Length; i++)
+        {
+            var row = HairRows[i];
+            source.AppendLine(string.Create(CultureInfo.InvariantCulture,
+                $"    Output[{i}] = float4(Fo4HairDiffuse({F(row.Source)}, {F(row.Lit)}, {F(row.TL)}, {F(row.TV)}), " +
+                $"Fo4HairHighlight({F(row.Lit)}, {F(row.TL)}, {F(row.TV)}), Fo76HairDiffuse({F(row.TL)}, {F(row.TV)}), 0.0);"));
+        }
+
+        source.AppendLine("}");
+        using var probe = new Fallout4LightingWarpProbe(source.ToString(), HairRows.Length);
+        var values = probe.Capture();
+
+        for (var i = 0; i < HairRows.Length; i++)
+        {
+            var row = HairRows[i];
+            var actual = new Vector3(values[i * 4], values[i * 4 + 1], values[i * 4 + 2]);
+            AssertClose($"Hair row {i}", new Vector3(row.Diffuse, row.Highlight, row.Fallout76), actual);
+        }
+    }
+
     private static Vector3[] RunLightRows(IReadOnlyList<SyntheticRow> rows)
     {
         var source = new StringBuilder();
@@ -281,6 +325,9 @@ public sealed class Fallout4LightingWarpTests
         Vector3 Expected, Vector3 NearMissRolloff, Vector3 NearMissBacklight, Vector3 NearMissBackscatter);
 
     private sealed record SkinTintRow(Vector3 Texel, Vector3 Color, float Weight, Vector3 Expected);
+
+    private sealed record HairRow(float Source, float Lit, float TL, float TV, float Diffuse, float Highlight,
+        float Fallout76);
 
     private sealed record EnvironmentRow(float S, float Mask, float EnvScale, float ViewDepth, float Weight, float Lod,
         float NearMissHeadWeight);

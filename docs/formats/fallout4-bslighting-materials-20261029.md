@@ -118,9 +118,31 @@ tint entry of the template slot type 0xC. The G-buffer program DFPrePass PS 0x10
 the texture s and the stored color t: t < 0.5 gives 2 s t + s^2 (1 - 2 t), else sqrt(s) (2 t - 1) + 2 s (1 - t); the
 result goes back to linear and is mixed with the texture by the color's alpha. BMT: `BgsmMaterial.StoredSkinTint`,
 `Fallout4ResolvedLightingMaterial.IsSkinTinted`, `NpcAppearance.Fallout4BodyTint`, `Fallout4ActorSkinTint` and, in the
-shader, `Fo4SkinTint` under bits 22 and 23 with the color in the EffectFalloff lane. Not covered: the tint-entry route (BMT
-draws only actors with a baked face), Fallout 76 (its program was not read), and the CPU sprite and GLB routes, which keep
-the plain texture.
+shader, `Fo4SkinTint` under bit 22 without bit 20, with the color in the EffectFalloff lane. Fallout 76 stores the same four
+QNAM floats on every person and the SkinTint byte 8 before the end of its .bgsm (a terrain file's tail is longer); its
+body textures are as untinted as Fallout 4's, and its skin programs (`shaders012.fxp`, DFPrePass, e.g. the 416th) hold the
+same formula step for step (Read). Not covered: the tint-entry route (BMT draws only actors with a baked face), and the
+CPU sprite and GLB routes, which keep the plain texture.
+
+**R20, hair (read December 15, 2026, 1.10.155 and `Shaders011.fxp`; Read).** Shader flag 18 (Hair, 42 bytes before the
+end of a version-2 file) puts bit 0x20000 on the G-buffer technique (GetRenderPasses 0x1427cd780). Such a surface has no
+smoothness and no mask: its third target holds the direction of the strands instead, from the texture in slot 2 (`_f.dds`;
+the engine's flat normal without one) through the tangent frame to view space, with the class mark 1/255. That target is
+R8G8B8A8_UNORM (BSShaderRenderTargets::Create 0x142896670, target 30, bound by DrawWorld::MainRenderSetup), so a negative
+view axis is stored as 0. The albedo's alpha holds the gray texel the palette color came from, 0 without a palette. The
+light (DFLight PS 0x201, class branch), with T the stored direction, a = T.L, b = T.V:
+strand(shift, p) = max(s b + sqrt(1 - b^2) sqrt(1 - s^2), 0)^p with s = -a cos(shift) - sqrt(1 - a^2) sin(shift);
+diffuse = min(gray, sat(1.2 strand(-0.40, 160) + max(NL, 0))), added highlight = 0.02 strand(0.36, 125) sat(NL) in the
+light's color; the backscatter and back light of R8 stay, with roughness 1 - T.x and the gray texel as back light. The six
+numbers are `[HairLighting]` of Fallout4_Default.ini, equal to the program's defaults. Only three shipped materials name a
+strand texture (the long, the short and the wig hair with a cutout), in their glow slot.
+Fallout 76 (`shaders012.fxp`, programs 0288 and 0332 for the surface, 0003 for the light; Read) keeps smoothness and
+highlight and adds the strand light: the texture (inline slot 11, .bgsm string 8; hair mark CRC 1264105798 or the byte 23
+before the end) holds x and y of the direction and a mask in blue, z is -1, and the direction is turned away from the eye.
+Where the sun arrives, light += mask 0.89 strand(1.2, 98), and the ordinary highlight is scaled by 1 - mask. The numbers are
+those of the shipped Fallout76.ini. BMT: `BgsmMaterial.StoredHair` and `StrandMap`, `RenderableSubmesh.HasHairLight` and
+`HairStrandTexturePath`, `HairStrand` / `Fo4HairDiffuse` / `Fo4HairHighlight` / `Fo76HairDiffuse` in the include, EffectTint.w
+-1 and the texture in EffectFalloff.w. A surface that also emits or fades by the view angle keeps the ordinary light.
 
 ## BMT
 
@@ -181,7 +203,8 @@ the plain texture.
   the rolloff x 0.01 store are not quantized.
 - SA-10: the view-z clamp of the pre-pass normal is not applied.
 - SA-11: BMT normalizes T and B; the engine normalizes the tangent-to-view rows (equal for an orthonormal basis).
-- SA-12: dry: the wetness lerps and the hair branch are not modeled.
+- SA-12: dry: the wetness lerps are not modeled. Hair (R20): BMT adds lights as encoded values, so the gray texel caps
+  the encoded light, and the strand terms, which are linear amounts, are added in linear light and encoded back.
 - SA-13: the test is GEQUAL against t; the engine's `a - t < 0` discard keeps the same set (a residual difference can
   only come from a flushed denormal in the subtraction, Inferred). The native GLB writer's cutoff is (T' + 1) / 255 for
   the byte form T' (exact on stored bytes; a filtered alpha between two bytes is compared against that cutoff, at most
@@ -218,10 +241,10 @@ the plain texture.
   (the smooth/spec map, constant 1 and the float t), ReferenceDecodedMeshDiskCache12Tests (v105 round trip),
   NifK6MaterialTests (GreaterEqual t with and without a material file, Double_Sided replaced, a removed property, a
   kept blending property tested at t of reference 4, one kept on its stored blend bit with an undefined factor),
-  Fallout4LightingShaderSourceContractTests, Fallout4ActorSkinTintTests (R19).
+  Fallout4LightingShaderSourceContractTests (R20's place in the shader), Fallout4ActorSkinTintTests (R19).
 - RUN_GPU_TESTS: Fallout4LightingWarpTests runs fo4_lighting.hlsli on WARP against the verifier's model (32 retail rows,
   4 synthetic rows for the back light, the rolloff wrap and the backscatter, 6 environment rows) and R19's body color
-  against a float64 model of its program (8 rows).
+  against a float64 model of its program (8 rows), and R20's strand light against its closed form (5 rows).
 - RUN_BUCKET_B: Fallout4MaterialPrecedenceRetailTests (meshes A and B, treeblasted01, hwsinglestr01, rwbridgerive01) and
   Fallout4MaterialPrecedenceCensusRetailTests (95,826 lighting shapes; every count above).
 

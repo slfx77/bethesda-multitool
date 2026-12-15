@@ -265,7 +265,9 @@ internal static class ReferenceSubmeshDecoder12
             Fallout4Lighting: fallout4 is null
                 ? null
                 : new Vector4(fallout4.Smoothness, fallout4.SpecularScale, fallout4.Backlight, fallout4.Rolloff),
-            Fallout4SkinTint: fallout4 is null && !submesh.IsFallout76Skin ? null : submesh.Fallout4SkinTint);
+            Fallout4SkinTint: fallout4 is null && !submesh.IsFallout76Skin ? null : submesh.Fallout4SkinTint,
+            HasHairLight: submesh.HasHairLight,
+            HairStrandTexturePath: submesh.HairStrandTexturePath);
 
         return submesh.StarfieldLayers switch
         {

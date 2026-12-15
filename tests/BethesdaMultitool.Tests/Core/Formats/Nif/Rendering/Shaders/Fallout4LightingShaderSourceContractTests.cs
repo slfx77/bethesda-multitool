@@ -62,6 +62,34 @@ public sealed class Fallout4LightingShaderSourceContractTests
     }
 
     /// <summary>
+    ///     R20: a Fallout 4 hair draw reads the strand direction, cuts its negative view axes as the game's 8-bit target
+    ///     does, and takes the hair light in place of the surface light. Fallout 76 hair keeps the surface light and adds
+    ///     the strand light to it, before the ordinary highlight that gives way by the mask.
+    /// </summary>
+    [Fact]
+    public void UberShaderLightsHairAlongTheStrands()
+    {
+        var reference = SourceContract.ReadShaderSource("reference.frag.hlsl");
+        Assert.Contains("return effectTint.w < -0.5;", reference, StringComparison.Ordinal);
+        var uber = SourceContract.Extract(reference, "float4 main(PSInput input) : SV_Target",
+            "ReferenceCaptureOutput main(PSInput input)");
+
+        SourceContract.AssertOrder(uber,
+            "hairSource = sample.r;",
+            "SampleLevel(sPalette, gradUv, 0).rgb;",
+            "bool hairLit = HasHairLight(input.vEffectTint) && !fullBright && uSunColorLighting.w >= 0.5;",
+            "hairViewX = max(dot(hairStrand, cameraRight), 0.0);",
+            "if (fallout4Lit && hairLit)",
+            "Fo4HairDiffuse(HairToLinear(hairSource.xxx).x, hairLight, hairTL, hairTV)",
+            "else if (fallout4Lit)",
+            "Fo4DirectionalLight(normal,",
+            "if (hairLit && !fallout4Lighting && hairMask > 0.0)",
+            "Fo76HairDiffuse(",
+            "specMask *= 1.0 - hairMask;",
+            "float specTerm = pow(saturate(dot(normal, H)), exponent);");
+    }
+
+    /// <summary>
     ///     The opt-in modern specialization never draws a Fallout 4 lighting surface (its policy fails closed on bit 23:
     ///     design review FM-13), so it carries no Fallout 4 light.
     /// </summary>

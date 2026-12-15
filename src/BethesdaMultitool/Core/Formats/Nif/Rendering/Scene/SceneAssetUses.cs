@@ -146,6 +146,7 @@ internal static class SceneAssetUses
                 ("SpecularMapTexturePath", mesh.SpecularMapTexturePath),
                 ("GradientMapTexturePath", mesh.GradientMapTexturePath),
                 ("BgsmGlowMapTexturePath", mesh.BgsmGlowMapTexturePath),
+                ("HairStrandTexturePath", mesh.HairStrandTexturePath),
                 ("EnvironmentMapTexturePath", mesh.EnvironmentMapTexturePath),
                 ("ClassicEnvironmentMapTexturePath", mesh.ClassicEnvironmentMapTexturePath),
                 ("ClassicEnvironmentMaskTexturePath", mesh.ClassicEnvironmentMaskTexturePath),

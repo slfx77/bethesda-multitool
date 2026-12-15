@@ -464,6 +464,16 @@ bool IsFallout4SkinTint(float packedState)
     return (MaterialTextureFlags(packedState) & 5242880u) == 4194304u;
 }
 
+// EffectTint.w -1 = Fallout 4 (bit 23) or 76 hair; EffectFalloff.w is its strand texture's index + 1, or 0.
+bool HasHairLight(float4 effectTint)
+{
+    return effectTint.w < -0.5;
+}
+
+// The light arithmetic of this renderer works on encoded values; the hair terms are linear amounts.
+float3 HairToLinear(float3 encoded) { return pow(max(encoded, 0.0), 2.2); }
+float3 HairToEncoded(float3 amount) { return pow(max(amount, 0.0), 1.0 / 2.2); }
+
 float4 SampleMaterialTexture(uint slot, float2 uv, float packedState)
 {
     uint addressing = (MaterialTextureFlags(packedState) >> 1u) & 3u;
@@ -830,8 +840,10 @@ float4 main(PSInput input) : SV_Target
     // getDiffuseColor_sRGB_G); the vertex RGB must then NOT re-modulate (red was consumed as the
     // row selector), so it is neutralized here. Alpha is untouched (still drives the cutout).
     float3 vertexRgb = input.vVertexColor.rgb;
+    float hairSource = 0.0;
     if (input.vTextureState.w >= 0.0)
     {
+        hairSource = sample.r;
         // CLAMP sampler + explicit mip 0 (fo76utils getPixelBC_Inline(u, v, 0)): GradientMapV is
         // commonly exactly 1.0 (bottom palette row) — a wrap sampler wraps v=1.0 back to row 0,
         // which shipped palettes fill with a rainbow hue strip. And the dependent UV (u = diffuse
@@ -1312,7 +1324,69 @@ float4 main(PSInput input) : SV_Target
     float fallout4S = 0.0;
     float fallout4Mask = 0.0;
     float3 fallout4View = float3(0.0, 0.0, 1.0);
-    if (fallout4Lit)
+
+    // R20, hair: the strand direction through the authored tangent frame, read against the camera's axes.
+    bool hairLit = HasHairLight(input.vEffectTint) && !fullBright && uSunColorLighting.w >= 0.5;
+    float hairMask = 0.0;
+    float3 hairStrand = normalize(input.vWorldNormal);
+    float hairViewX = 0.0;
+    float3 hairEye = float3(0.0, 0.0, 1.0);
+    if (hairLit)
+    {
+        hairEye = normalize(uCameraPosFogPower.xyz - input.vWorldPos);
+        float3 cameraRight = normalize(uViewProj[0].xyz);
+        float3 cameraUp = normalize(uViewProj[1].xyz);
+        float3 cameraForward = normalize(cross(cameraRight, cameraUp));
+        cameraForward = dot(cameraForward, hairEye) > 0.0 ? -cameraForward : cameraForward;
+        float hairTLenSq = dot(input.vTangent, input.vTangent);
+        float hairBLenSq = dot(input.vBitangent, input.vBitangent);
+        if (input.vEffectFalloff.w > 0.5)
+        {
+            float3 strandTexel = SampleMaterialTexture(
+                (uint)(input.vEffectFalloff.w - 0.5), materialUv, input.vTextureState.z).rgb;
+            if (hairTLenSq > 1e-6 && hairBLenSq > 1e-6)
+            {
+                float3 strand = normalize(fallout4Lighting
+                    ? strandTexel * 2.0 - 1.0
+                    : float3(strandTexel.rg * 2.0 - 1.0, -1.0));
+                hairStrand = normalize(strand.x * input.vTangent * rsqrt(hairTLenSq) +
+                    strand.y * input.vBitangent * rsqrt(hairBLenSq) + strand.z * hairStrand);
+                hairMask = strandTexel.b;
+            }
+        }
+
+        if (fallout4Lighting)
+        {
+            // Fallout 4 keeps the direction in an 8-bit target without negative values, so each view axis is cut at 0.
+            hairViewX = max(dot(hairStrand, cameraRight), 0.0);
+            hairStrand = hairViewX * cameraRight + max(dot(hairStrand, cameraUp), 0.0) * cameraUp +
+                max(dot(hairStrand, cameraForward), 0.0) * cameraForward;
+        }
+        else if (dot(hairStrand, cameraForward) < 0.0)
+        {
+            hairStrand = -hairStrand;
+        }
+    }
+
+    if (fallout4Lit && hairLit)
+    {
+        // Fallout 4: no smoothness or mask (their target holds the direction) and no rolloff; the light that reaches the
+        // palette color is capped by the gray texel, which gives the strands their depth.
+        float3 hairAlbedo = sample.rgb * vertexRgb;
+        float3 hairSun = uSunColorLighting.rgb * sunShadow;
+        float hairNL = dot(normal, uSunDirIntensity.xyz);
+        float hairLight = HairToLinear(max(hairNL, 0.0).xxx).x;
+        float hairTL = dot(hairStrand, uSunDirIntensity.xyz);
+        float hairTV = dot(hairStrand, hairEye);
+        float hairDiffuse = HairToEncoded(Fo4HairDiffuse(HairToLinear(hairSource.xxx).x, hairLight, hairTL, hairTV).xxx).x;
+        float hairBack = pow(saturate(1.0 - saturate(dot(hairEye, normal))), 0.01) *
+            saturate(dot(hairEye, -uSunDirIntensity.xyz)) * saturate(hairNL) * (1.0 - hairViewX);
+        lit = hairAlbedo * (shade + hairSun * (hairDiffuse + hairBack) +
+            hairSun * hairAlbedo * (hairSource * saturate(-hairNL)));
+        lit = HairToEncoded(HairToLinear(lit) +
+            HairToLinear(hairSun) * Fo4HairHighlight(hairLight, hairTL, hairTV));
+    }
+    else if (fallout4Lit)
     {
         float3 fallout4Albedo = sample.rgb * vertexRgb;
         fallout4S = saturate(input.vSpecular.x * fallout4SmoothSpec.g);
@@ -1322,6 +1396,19 @@ float4 main(PSInput input) : SV_Target
         Fo4DirectionalLight(normal, uSunDirIntensity.xyz, fallout4View, uSunColorLighting.rgb * sunShadow,
             fallout4Albedo, fallout4S, fallout4Mask, input.vSpecular.z, input.vSpecular.w, fallout4Acc, fallout4Spec);
         lit = fallout4Albedo * (shade + fallout4Acc) + fallout4Spec;
+    }
+
+    if (hairLit && !fallout4Lighting && hairMask > 0.0)
+    {
+        // Fallout 76: the strand light adds to the diffuse light of every pixel the sun reaches, and the ordinary highlight
+        // gives way to it by the mask.
+        if (dot(normal, uSunDirIntensity.xyz) * sunShadow > 0.0001)
+        {
+            float3 hairReached = HairToLinear(sample.rgb * vertexRgb * uSunColorLighting.rgb * sunShadow);
+            lit = HairToEncoded(HairToLinear(lit) + hairReached * hairMask *
+                Fo76HairDiffuse(dot(hairStrand, uSunDirIntensity.xyz), dot(hairStrand, hairEye)));
+        }
+        specMask *= 1.0 - hairMask;
     }
 
     // FO3/FNV hair sun specular, SM3003 (TextureState.w -8, demoted to -7 while the AnisoMap is not resident). It has

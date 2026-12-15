@@ -236,4 +236,8 @@ internal sealed record DecodedSubmesh12(
     // Fallout 3 / New Vegas material emission that plays over time (NifMaterialGlowCollector). Null = static emission.
     NifMaterialGlowAnimation? MaterialGlow = null,
     // Actor-composed Fallout 4 and 76 only: the body color and its weight for a SkinTint surface (texture-state bit 22).
-    Vector4? Fallout4SkinTint = null);
+    Vector4? Fallout4SkinTint = null,
+    // Fallout 4 and 76 hair (RenderableSubmesh.HasHairLight) and its strand direction texture, which the mesh cache binds
+    // through the EffectFalloff lane.
+    bool HasHairLight = false,
+    string? HairStrandTexturePath = null);

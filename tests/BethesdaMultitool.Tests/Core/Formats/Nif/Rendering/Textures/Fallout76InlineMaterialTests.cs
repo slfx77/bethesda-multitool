@@ -57,7 +57,7 @@ public sealed class Fallout76InlineMaterialTests
         var mesh = Extract(NifK7Fallout76Fixtures.Scene(shader: new NifK7Lighting
         {
             ShaderType = 5, TypeFloats = [1f, 1f, 1f],
-            Flags1 = [NifFallout76ShaderFlags.GrayscaleToPaletteColor], Flags2 = [],
+            Flags1 = [NifFallout76ShaderFlags.GrayscaleToPaletteColor, NifFallout76ShaderFlags.HairTint], Flags2 = [],
             GrayscaleToPaletteScale = 0.988f,
             Slots = ["HairLong01Grayscale_d.dds", "hair_n.dds", "", palette, "", "", "", "", "", "hair_r.dds", "hair_l.dds", "hair_f.dds", "", "", ""]
         }));
@@ -65,6 +65,8 @@ public sealed class Fallout76InlineMaterialTests
         Assert.Equal("HairLong01Grayscale_d.dds", mesh.DiffuseTexturePath);
         Assert.Equal(palette, mesh.GradientMapTexturePath);
         Assert.Equal(0.988f, mesh.GradientMapV);
+        Assert.True(mesh.HasHairLight);
+        Assert.Equal("hair_f.dds", mesh.HairStrandTexturePath);
         Assert.Null(mesh.ShaderMetadata!.OriginalSkyrimHairTint);
         Assert.Null(mesh.Fallout4Material);
     }
@@ -80,6 +82,7 @@ public sealed class Fallout76InlineMaterialTests
 
         Assert.Null(mesh.NormalMapTexturePath);
         Assert.Null(mesh.GradientMapTexturePath);
+        Assert.False(mesh.HasHairLight);
         Assert.Equal("model_n.dds", mesh.ShaderMetadata!.NormalMapPath);
         Assert.Equal("unselected.dds", mesh.ShaderMetadata.GetTextureSlot(3));
     }

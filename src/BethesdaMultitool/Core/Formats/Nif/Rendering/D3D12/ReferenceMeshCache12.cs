@@ -2645,6 +2645,13 @@ internal sealed class ReferenceMeshCache12 : IDisposable, ISubmissionParticipant
                                   !string.IsNullOrEmpty(sub.BgsmGlowMapTexturePath)
                     ? resources.AcquireTexture(() => ResolveTexture(sub.BgsmGlowMapTexturePath!))
                     : null;
+                // Emission, skin color and view-angle falloff own the same constant, so a surface with one of them
+                // keeps the ordinary light.
+                var hasHairLight = sub.HasHairLight && !hasBgsmEmission && sub.Fallout4SkinTint is null &&
+                                   !sub.HasEffectFalloff;
+                var hairStrand = hasHairLight && !string.IsNullOrEmpty(sub.HairStrandTexturePath)
+                    ? resources.AcquireTexture(() => ResolveTexture(sub.HairStrandTexturePath!))
+                    : null;
                 // FO4 environment cubemap (nearly always the shared mipblur_defaultoutside1.dds —
                 // one texture serving thousands of materials). The env shader term stays off until
                 // the entry promotes to a real TextureCube (see CachedSubmesh12.EnvMapState).
@@ -2737,6 +2744,8 @@ internal sealed class ReferenceMeshCache12 : IDisposable, ISubmissionParticipant
                     GradientMap = gradientMap,
                     Lighting30GlowMap = lighting30GlowMap,
                     BgsmGlowMap = bgsmGlowMap,
+                    HasHairLight = hasHairLight,
+                    HairStrand = hairStrand,
                     BgsmEmissionColor = hasBgsmEmission ? sub.BgsmEmissionColor : Vector3.Zero,
                     GradientMapV = sub.GradientMapV,
                     EnvMap = envMap,

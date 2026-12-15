@@ -1052,7 +1052,7 @@ internal sealed class BethesdaViewerStaticRenderer12
             Specular = MaterialGlowConstants12.Specular(submesh, elapsedSeconds, animationsEnabled: true),
             CameraRight = new Vector4(cameraRight, 0f),
             CameraUp = new Vector4(cameraUp, 0f),
-            EffectTint = new Vector4(submesh.EffectTint, submesh.HasEffectFalloff ? 1f : 0f),
+            EffectTint = new Vector4(submesh.EffectTint, submesh.EffectMode),
             EffectFalloff = ResolveEffectFalloff(submesh, elapsedSeconds),
             EnvMap = submesh.EnvMapState,
             UvScroll = new Vector4(
@@ -1155,6 +1155,11 @@ internal sealed class BethesdaViewerStaticRenderer12
         if (submesh.Fallout4SkinTint is { } skinTint)
         {
             return skinTint;
+        }
+
+        if (submesh.HasHairLight)
+        {
+            return submesh.HairLightParams;
         }
 
         return submesh.HasEffectFalloff

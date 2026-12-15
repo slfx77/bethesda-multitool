@@ -74,6 +74,32 @@ void Fo4DirectionalLight(float3 N, float3 L, float3 V, float3 lightColor, float3
     spec += lightColor * specular;
 }
 
+// Hair (R20: DFLight PS 0x201's class-1 branch; Fallout 76's shaders012.fxp, program 0003, has the same function). TL and
+// TV are the strand direction against the light and the eye, shift in radians. Every amount here is linear light.
+float HairStrand(float TL, float TV, float shift, float power)
+{
+    float s = -TL * cos(shift) - sqrt(1.0 - min(TL * TL, 1.0)) * sin(shift);
+    return pow(max(s * TV + sqrt(1.0 - min(TV * TV, 1.0)) * sqrt(saturate(1.0 - s * s)), 0.0), power);
+}
+
+// Fallout 4: the light a hair surface takes, never more than source, the gray texel its palette color came from.
+float Fo4HairDiffuse(float source, float lit, float TL, float TV)
+{
+    return min(source, saturate(1.2 * HairStrand(TL, TV, -0.4, 160.0) + lit));
+}
+
+// Fallout 4: the sharp highlight on top, in the light's own color.
+float Fo4HairHighlight(float lit, float TL, float TV)
+{
+    return 0.02 * HairStrand(TL, TV, 0.36, 125.0) * min(lit, 1.0);
+}
+
+// Fallout 76: the light added to the ordinary diffuse light, before the mask (the strand texture's blue).
+float Fo76HairDiffuse(float TL, float TV)
+{
+    return 0.89 * HairStrand(TL, TV, 1.2, 98.0);
+}
+
 float3 Fo4SrgbToLinear(float3 c)
 {
     c = saturate(c);

@@ -234,6 +234,26 @@ internal sealed class CachedSubmesh12
     /// </summary>
     public Vector3 BgsmEmissionColor { get; init; }
 
+    /// <summary>
+    ///     Fallout 4 or 76 hair: EffectTint.w is -1 and EffectFalloff.w names <see cref="HairStrand" /> (its index + 1,
+    ///     0 without one). Never together with emission, a skin color or the view-angle falloff.
+    /// </summary>
+    public bool HasHairLight { get; init; }
+
+    /// <summary>The strand direction texture of a <see cref="HasHairLight" /> surface, or null.</summary>
+    public GpuTextureCache12.Entry? HairStrand { get; init; }
+
+    /// <summary>EffectTint.w: 1 = fades by the view angle, -1 = hair light, 0 = neither.</summary>
+    public float EffectMode => (HasEffectFalloff, HasHairLight) switch
+    {
+        (true, _) => 1f,
+        (_, true) => -1f,
+        _ => 0f
+    };
+
+    /// <summary>The EffectFalloff lane of a <see cref="HasHairLight" /> surface.</summary>
+    public Vector4 HairLightParams => new(0f, 0f, 0f, HairStrand is { IsResident: true } ? HairStrand.BindlessIndex + 1f : 0f);
+
     public bool HasBgsmEmission =>
         BgsmEmissionColor.X > 0f || BgsmEmissionColor.Y > 0f || BgsmEmissionColor.Z > 0f;
 
@@ -402,6 +422,9 @@ internal sealed class CachedSubmesh12
             System.Diagnostics.Debug.Assert(
                 !Fallout4SkinTint.HasValue || (!HasBgsmEmission && !HasEffectFalloff),
                 "A Fallout 4 or 76 skin tint needs the EffectFalloff lane to itself.");
+            System.Diagnostics.Debug.Assert(
+                !HasHairLight || (!Fallout4SkinTint.HasValue && !HasBgsmEmission && !HasEffectFalloff),
+                "Fallout 4 or 76 hair needs the EffectFalloff lane to itself.");
 
             // .y > 0.5 routes the instanced VS to the leaf-billboard branch; 2 additionally marks
             // an ALPHA-TESTED leaf card (SPT leaves — the PS boosts test alpha by texture LOD to
@@ -518,7 +541,8 @@ internal sealed class CachedSubmesh12
             cache.IsLiveAdmissionHeld(OblivionHairLayer) || cache.IsLiveAdmissionHeld(OriginalSkyrimSubsurface) ||
             cache.IsLiveAdmissionHeld(OriginalSkyrimSpecular) || cache.IsLiveAdmissionHeld(OriginalSkyrimFacegenDetail) ||
             cache.IsLiveAdmissionHeld(OriginalSkyrimFacegenTint) || cache.IsLiveAdmissionHeld(Lighting30GlowMap) ||
-            cache.IsLiveAdmissionHeld(BgsmGlowMap) || cache.IsLiveAdmissionHeld(EnvMap) ||
+            cache.IsLiveAdmissionHeld(BgsmGlowMap) || cache.IsLiveAdmissionHeld(HairStrand) ||
+            cache.IsLiveAdmissionHeld(EnvMap) ||
             cache.IsLiveAdmissionHeld(ClassicEnvMap) || cache.IsLiveAdmissionHeld(ClassicEnvMask) ||
             cache.IsLiveAdmissionHeld(ClassicParallaxHeightMap) || cache.IsLiveAdmissionHeld(StarfieldOpacity) ||
             cache.IsLiveAdmissionHeld(FalloutHairLayer) || cache.IsLiveAdmissionHeld(FalloutHairAniso))
@@ -569,7 +593,7 @@ internal sealed class CachedSubmesh12
         [
             Diffuse, Normal, SpecularMap, GradientMap, OblivionHairLayer, FalloutHairLayer, FalloutHairAniso,
             OriginalSkyrimSubsurface, OriginalSkyrimSpecular, OriginalSkyrimFacegenDetail, OriginalSkyrimFacegenTint,
-            Lighting30GlowMap, BgsmGlowMap, EnvMap, ClassicEnvMap, ClassicEnvMask, ClassicParallaxHeightMap,
+            Lighting30GlowMap, BgsmGlowMap, HairStrand, EnvMap, ClassicEnvMap, ClassicEnvMask, ClassicParallaxHeightMap,
             StarfieldOpacity, .. FlipFrames ?? []
         ];
         // Shared fallbacks and generated textures have no cache key: there is no file to read again.
@@ -587,6 +611,7 @@ internal sealed class CachedSubmesh12
                                   OriginalSkyrimFacegenTint is not { IsReady: false } &&
                                   Lighting30GlowMap is not { IsReady: false } &&
                                   BgsmGlowMap is not { IsReady: false } &&
+                                  HairStrand is not { IsReady: false } &&
                                   EnvMap is not { IsReady: false } &&
                                   ClassicEnvMap is not { IsReady: false } &&
                                   ClassicEnvMask is not { IsReady: false } &&

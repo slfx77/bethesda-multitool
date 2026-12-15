@@ -4339,7 +4339,7 @@ internal sealed partial class ReferenceRenderer12 : Abstractions.IReferenceRende
             IsEmissive: sub.IsEmissive,
             IsLighting30: sub.IsLighting30,
             HasLighting30GlowMap: sub.Lighting30GlowMap is not null,
-            HasEffectFalloff: sub.HasEffectFalloff,
+            HasEffectFalloff: sub.HasEffectFalloff || sub.HasHairLight,
             IsEffectTintNeutral: sub.EffectTint == Vector3.One &&
                                  (!sub.UsesExternalEmittance || externalEmittanceFormId == 0),
             HasSoftParticle: sub.SoftParticle.Enabled,
@@ -6015,7 +6015,7 @@ internal sealed partial class ReferenceRenderer12 : Abstractions.IReferenceRende
             Wind: wind,
             EffectTint: new Vector4(
                 ResolveEffectTint(sub, batchState.ExternalEmittanceFormId),
-                sub.HasEffectFalloff ? 1f : 0f),
+                sub.EffectMode),
             EffectFalloff: ResolveEffectFalloffConstants(
                 sub, batchState.ExternalEmittanceFormId),
             EnvMap: ResolveEnvMapState(sub),
@@ -6100,6 +6100,11 @@ internal sealed partial class ReferenceRenderer12 : Abstractions.IReferenceRende
         if (submesh.Fallout4SkinTint is { } skinTint)
         {
             return skinTint;
+        }
+
+        if (submesh.HasHairLight)
+        {
+            return submesh.HairLightParams;
         }
 
         if (submesh.HasEffectFalloff)
@@ -8361,7 +8366,7 @@ internal sealed partial class ReferenceRenderer12 : Abstractions.IReferenceRende
             TextureState = textureState,
             Specular = MaterialGlowConstants12.Specular(draw.Submesh, _animationClockSeconds, AnimationsEnabled),
             EffectTint = new Vector4(ResolveEffectTint(draw.Submesh, draw.ExternalEmittanceFormId),
-                draw.Submesh.HasEffectFalloff ? 1f : 0f),
+                draw.Submesh.EffectMode),
             EffectFalloff = ResolveEffectFalloffConstants(draw.Submesh, draw.ExternalEmittanceFormId),
             EnvMap = ResolveEnvMapState(draw.Submesh),
             UvOffset = new Vector2(WrapUv(draw.Submesh.UvScrollVelocity.X, UvScrollClock),
