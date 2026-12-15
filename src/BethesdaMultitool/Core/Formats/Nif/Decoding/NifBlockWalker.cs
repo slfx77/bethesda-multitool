@@ -132,7 +132,7 @@ internal sealed class NifBlockWalker
                 result.Add(new NifField(field.Name, ordinal, i, value));
                 if (_spanSuppression == 0)
                 {
-                    _spans.Add(new NifFieldSpan(CurrentPath(), start, _cursor.AbsolutePosition - start));
+                    _spans.Add(new NifFieldSpan(SpanPath(), start, _cursor.AbsolutePosition - start));
                 }
             }
             catch (NifDecodeFault fault) when (!fault.IsLocated)
@@ -756,6 +756,23 @@ internal sealed class NifBlockWalker
         }
 
         _problems.Add(new NifDecodeFailure(_blockIndex, _blockType, kind, CurrentPath(), offset, reason));
+    }
+
+    /// <summary>The current path as text, shared between blocks; a path through an array element is written out.</summary>
+    private string SpanPath()
+    {
+        var text = string.Empty;
+        foreach (var segment in _path)
+        {
+            if (segment.Name is not { } name)
+            {
+                return CurrentPath();
+            }
+
+            text = NifFieldPathText.Append(text, name, segment.Index);
+        }
+
+        return text;
     }
 
     private string CurrentPath()

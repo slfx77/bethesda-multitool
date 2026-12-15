@@ -25,6 +25,8 @@ internal static class NifStrictExpressions
     private static readonly ConcurrentDictionary<string, (Func<NifVersionContext, bool>? Evaluator, string? Error)>
         VersionConditionCache = new(StringComparer.Ordinal);
 
+    private static readonly ConcurrentDictionary<string, uint?> VersionBoundCache = new(StringComparer.Ordinal);
+
     /// <summary>Compiles (or fetches) a <c>cond</c> expression strictly.</summary>
     public static bool TryGetCondition(
         string expression,
@@ -67,16 +69,21 @@ internal static class NifStrictExpressions
     ///     zero) or a version id (<c>V20_2_0_7</c>, <c>V3_3_0_13</c>; any <c>__</c> user suffix is ignored). Every part
     ///     must be a byte. <c>3.03</c> is nif.xml's <c>V3_03</c> (nif.xml:342), listed between 3.0 and 3.1; a
     ///     part-wise reading would put it at 3.3.0.0, above 3.1, so it is read as 0x03000300, which keeps nif.xml's own
-    ///     order. No decision at 20.x depends on it.
+    ///     order. No decision at 20.x depends on it. Each distinct text is parsed once.
     /// </summary>
     public static bool TryParseVersion(string text, out uint version)
     {
-        version = 0;
+        var known = VersionBoundCache.GetOrAdd(text, ParseVersion);
+        version = known.GetValueOrDefault();
+        return known.HasValue;
+    }
+
+    private static uint? ParseVersion(string text)
+    {
         var trimmed = text.Trim();
         if (string.Equals(trimmed, "3.03", StringComparison.Ordinal))
         {
-            version = 0x03000300;
-            return true;
+            return 0x03000300;
         }
 
         string[] parts;
@@ -98,7 +105,7 @@ internal static class NifStrictExpressions
 
         if (parts.Length is < 1 or > 4)
         {
-            return false;
+            return null;
         }
 
         uint result = 0;
@@ -108,14 +115,13 @@ internal static class NifStrictExpressions
             if (i < parts.Length &&
                 !byte.TryParse(parts[i], NumberStyles.None, CultureInfo.InvariantCulture, out part))
             {
-                return false;
+                return null;
             }
 
             result = (result << 8) | part;
         }
 
-        version = result;
-        return true;
+        return result;
     }
 
     private static bool TryGet(
