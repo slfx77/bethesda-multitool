@@ -36,18 +36,37 @@ public sealed class Fallout4ActorHairTests
     }
 
     [Theory]
-    [InlineData("HairFemale01", 1, false)]
-    [InlineData("UnselectedHair", 3, false)]
-    [InlineData("HairFemale01", 3, true)]
-    public void NonSelectedOrNonHairPartsKeepTheirAuthoredMaterial(
-        string editorId, int role, bool raceOnly)
+    [InlineData("UnselectedHair", false)]
+    [InlineData("HairFemale01", true)]
+    public void NonSelectedPartsKeepTheirAuthoredMaterial(string editorId, bool raceOnly)
     {
         var mesh = new RenderableSubmesh
         {
-            ShapeName = "HairFemale01", Positions = [0, 0, 0], Triangles = [], GradientMapV = .5f
+            ShapeName = "HairFemale01",
+            Positions = [0, 0, 0],
+            Triangles = [],
+            GradientMapV = .5f,
+            GradientMapTexturePath = "hairpalette.dds"
         };
-        Fallout4ActorHair.Apply(mesh, Appearance(editorId, (SkyrimHeadPartType)role, raceOnly));
+        Fallout4ActorHair.Apply(mesh, Appearance(editorId, SkyrimHeadPartType.Hair, raceOnly));
         Assert.Equal(.5f, mesh.GradientMapV);
+    }
+
+    [Fact]
+    public void ABeardTakesTheHairColorButIsNotHidden()
+    {
+        var mesh = new RenderableSubmesh
+        {
+            ShapeName = "Beard22",
+            Positions = [0, 0, 0],
+            Triangles = [],
+            GradientMapV = .5f,
+            GradientMapTexturePath = "hairpalette.dds"
+        };
+        var appearance = Appearance("Beard22", SkyrimHeadPartType.FacialHair);
+        Assert.True(Fallout4ActorHair.Apply(mesh, appearance));
+        Assert.Equal(.675f, mesh.GradientMapV);
+        Assert.Empty(Fallout4ActorHair.PartNames(appearance));
     }
 
     [Fact]

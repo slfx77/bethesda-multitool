@@ -1,12 +1,16 @@
 namespace BethesdaMultitool.Core.Formats.Nif.Rendering.NpcAssembly;
 
-/// <summary>Binds the selected actor's color to its original baked hair material.</summary>
+/// <summary>
+///     Binds the selected actor's hair color to the palette materials of its baked head. The game gives it to
+///     every head part, so a beard follows the hair (BSFaceGenUtils::PrepareHeadPartForShaders, 1.10.155).
+/// </summary>
 internal static class Fallout4ActorHair
 {
     internal static bool Apply(RenderableSubmesh mesh, NpcAppearance appearance)
     {
         if (appearance.Fallout4HairColor is not { } color ||
-            mesh.ShapeName is null || !PartNames(appearance).Contains(mesh.ShapeName))
+            mesh.ShapeName is null || !appearance.HeadParts.Any(part => !part.IsRaceDefaultOnly &&
+                string.Equals(part.Definition.EditorId, mesh.ShapeName, StringComparison.Ordinal)))
         {
             return false;
         }
@@ -31,6 +35,7 @@ internal static class Fallout4ActorHair
         return true;
     }
 
+    /// <summary>The shapes of the hair itself, for a picture without it.</summary>
     internal static HashSet<string> PartNames(NpcAppearance appearance)
     {
         var active = appearance.HeadParts.Where(static part => !part.IsRaceDefaultOnly)
