@@ -2537,6 +2537,14 @@ Measured December 15, 2026 over the 32 dumps that hold cells, with a reader outs
   (`RecordScannerDispatch.RuntimeRecordTypes`): most dumps hold 120 to 150 TXST, and single ones all LGTM, RGDL, ECZN,
   ARMA, BPTD or ADDN that the game had just read (6,643 whole records of types it once left out). The outside search is
   `DUMP-SCAN/oracle/whole.py`.
+- **One record, several copies.** A dump can hold a record twice or more: in the file's page as read and in the buffer
+  the game parses (some dumps have all 588 GMST twice). Copies of one record have one size and one set of flags, and
+  whole copies the same fields, in either byte order; the halves of a split INFO differ in size or fields and are two
+  records. `DumpRecordCopies` gives the parsers the first whole copy, or the first where none is whole. The cell the
+  game read last is typically the damaged case: in 27 dumps the first copy of one or two cells is torn and a later one
+  whole. What lies behind ANY copy of a CELL belongs to that cell, so references are collected behind each. The lists of
+  all copies stay in the scan result (`ScanResult.MainRecords`). Records with only torn copies are still listed with
+  what is left of them (265 REFR, 198 LAND, 41 MESG and fewer of others).
 - **Placed types.** Besides REFR, ACHR and ACRE a cell's list holds placed mines, PGRE (REFR's type byte + 4; 584). The
   missile, beam and flame types between and after them are only made by a fired weapon.
 - **A place near the origin is a place.** Reference 0x00064C70 lies at (0.74, 0.37) in IsolatedCamp04Interior. Unset

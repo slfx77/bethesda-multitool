@@ -44,7 +44,7 @@ internal static class SchemaTreeEnricher
         var buffer = ArrayPool<byte>.Shared.Rent(64 * 1024);
         try
         {
-            foreach (var record in context.ScanResult.MainRecords)
+            foreach (var record in context.DistinctRecords)
             {
                 if (!recordTypes.Contains(record.RecordType) ||
                     !schema.TryGetValue(record.RecordType, out var def))

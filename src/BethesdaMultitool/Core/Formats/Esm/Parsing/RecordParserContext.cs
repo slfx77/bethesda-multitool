@@ -24,6 +24,7 @@ namespace BethesdaMultitool.Core.Formats.Esm.Parsing;
 /// </summary>
 public sealed class RecordParserContext
 {
+    private readonly DumpRecordCopies? _copies;
     private readonly Dictionary<string, List<DetectedMainRecord>> _recordsByType;
     private readonly bool _recoverPartialCompressed;
     private Action<DetectedMainRecord>? _recordReadObserver;
@@ -107,8 +108,12 @@ public sealed class RecordParserContext
                 scanResult.RuntimeLandFormEntries);
         }
 
+        _copies = accessor is null || minidumpInfo is null
+            ? null
+            : DumpRecordCopies.Find(scanResult.MainRecords, StoredFields);
+
         // Build FormID lookup from main records
-        RecordsByFormId = scanResult.MainRecords
+        RecordsByFormId = DistinctRecords
             .GroupBy(r => r.FormId)
             .ToDictionary(g => g.Key, g => g.First());
 
@@ -117,7 +122,7 @@ public sealed class RecordParserContext
         // two halves with the same FormID, and DialogueConditionParser relies on iterating
         // both halves through this index. Per-type dedup is the responsibility of each
         // record handler (see NpcRecordHandler.ParseNpcs which dedups its accessor results).
-        _recordsByType = scanResult.MainRecords
+        _recordsByType = DistinctRecords
             .GroupBy(r => r.RecordType)
             .ToDictionary(g => g.Key, g => g.ToList(), StringComparer.Ordinal);
 
@@ -515,6 +520,18 @@ public sealed class RecordParserContext
         return RecordsByFormId.GetValueOrDefault(formId);
     }
 
+    /// <summary>
+    ///     The records the parsers read: every record of a plugin, one copy of each record of a memory dump.
+    ///     <see cref="EsmRecordScanResult.MainRecords" /> keeps every copy, since each is bytes the dump holds.
+    /// </summary>
+    internal IReadOnlyList<DetectedMainRecord> DistinctRecords => _copies?.Kept ?? ScanResult.MainRecords;
+
+    /// <summary>Where every copy of one of the <see cref="DistinctRecords" /> starts, itself included.</summary>
+    internal IReadOnlyList<long> CopyOffsets(DetectedMainRecord record)
+    {
+        return _copies?.Offsets(record) ?? [record.Offset];
+    }
+
     /// <summary>Enumerates all detected main records of the given 4-character type.</summary>
     public IEnumerable<DetectedMainRecord> GetRecordsByType(string recordType)
     {
@@ -677,6 +694,31 @@ public sealed class RecordParserContext
             "  [ReadRecordData] NULL: {0} 0x{1:X8} decompression failed (flags=0x{2:X8}, dataSize={3})",
             record.RecordType, record.FormId, record.Flags, dataSize);
         return null;
+    }
+
+    /// <summary>
+    ///     A stored record's fields and their lengths, or null when they do not fill it exactly. No diagnostic is
+    ///     recorded: what is wrong with a copy that is not read says nothing about the record.
+    /// </summary>
+    private string? StoredFields(DetectedMainRecord record)
+    {
+        var start = record.Offset + record.HeaderSize;
+        if (record.DataSize == 0 || record.DataSize > FileSize - start || record.DataSize > int.MaxValue)
+        {
+            return null;
+        }
+
+        var stored = new byte[record.DataSize];
+        if (ReadRecordBytes(start, stored.Length, stored) < stored.Length)
+        {
+            return null;
+        }
+
+        var data = record.IsCompressed ? EsmParser.DecompressRecordData(stored, record.IsBigEndian) : stored;
+        return data is null || EsmSubrecordUtils.FindBoundsIssue(data, record.IsBigEndian) is not null
+            ? null
+            : string.Join(' ', EsmSubrecordUtils.IterateSubrecords(data, data.Length, record.IsBigEndian)
+                .Select(static field => $"{field.Signature}:{field.DataLength}"));
     }
 
     private void RecordReadFailure(DetectedMainRecord record, long? dataOffset, long available, string reason)

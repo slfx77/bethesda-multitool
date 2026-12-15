@@ -83,9 +83,9 @@ internal sealed class SchemaDrivenRecordParser(RecordParserContext context, IRea
         var buffer = ArrayPool<byte>.Shared.Rent(64 * 1024);
         try
         {
-            var total = _context.ScanResult.MainRecords.Count;
+            var total = _context.DistinctRecords.Count;
             var done = 0;
-            foreach (var record in _context.ScanResult.MainRecords)
+            foreach (var record in _context.DistinctRecords)
             {
                 if (!NonBrowsableChildTypes.Contains(record.RecordType))
                 {

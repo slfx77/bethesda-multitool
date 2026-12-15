@@ -130,7 +130,7 @@ public sealed class RecordParser
         var schemaPrimary = EsmSchemas.IsSchemaPrimary(_context.Game);
         var progressReporter = progress == null
             ? null
-            : new RecordParseProgressReporter(progress, _context.ScanResult.MainRecords, schemaPrimary);
+            : new RecordParseProgressReporter(progress, _context.DistinctRecords, schemaPrimary);
 
         // Games whose record layouts diverge from the hand-written FNV/FO3 handlers but that have a
         // validated generated record schema (Oblivion, Skyrim, FO4, FO76, and Starfield over its gated types) are
@@ -165,7 +165,7 @@ public sealed class RecordParser
         var parsedTypes = EsmParsedRecordTypes.CodesForGame(_context.Game);
 
         // Count all record types and compute unparsed counts
-        var allTypeCounts = _context.ScanResult.MainRecords
+        var allTypeCounts = _context.DistinctRecords
             .GroupBy(r => r.RecordType)
             .ToDictionary(g => g.Key, g => g.Count(), StringComparer.OrdinalIgnoreCase);
 
@@ -816,7 +816,7 @@ public sealed class RecordParser
                 ? new Dictionary<uint, RuntimeWorldspaceData>(_context.RuntimeWorldspaceCellMaps)
                 : [],
             RuntimeWeatherTransition = _context.RuntimeReader?.ReadWeatherTransitionSnapshot(),
-            TotalRecordsProcessed = _context.ScanResult.MainRecords.Count,
+            TotalRecordsProcessed = _context.DistinctRecords.Count,
             UnparsedTypeCounts = unparsedCounts
         };
 

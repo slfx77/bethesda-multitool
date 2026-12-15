@@ -77,8 +77,9 @@ internal sealed class CellRecordHandler(RecordParserContext context) : RecordHan
             // then held the same refs, and the best-cell dedup broke the tie by parse order —
             // reliably awarding the contested refs to the EARLIER cell, i.e. to the thief
             // (NewVegasMedicalClinicInterior rendered a Hidden Valley bunker's geometry while the
-            // bunker itself lost it).
-            cellOffsetIndex = cellRecords.Select(r => r.Offset).Order().ToArray();
+            // bunker itself lost it). Every copy of a cell's record ends a run, not only the copy that is read.
+            cellOffsetIndex = Context.ScanResult.MainRecords.Where(static r => r.RecordType == "CELL")
+                .Select(static r => r.Offset).Order().ToArray();
         }
 
         Logger.Instance.Debug($"  [Semantic] Cell parsing: {cellRecords.Count} cells, " +
@@ -313,6 +314,42 @@ internal sealed class CellRecordHandler(RecordParserContext context) : RecordHan
         }
     }
 
+    /// <summary>Adds the references that follow a cell's record in the file. Binary search: O(log N + K).</summary>
+    private static void AddReferencesBehind(long startOffset, uint cellFormId, long[] refrOffsetIndex,
+        ExtractedRefrRecord[] refrSortedByOffset, long[]? cellOffsetIndex, List<ExtractedRefrRecord> results)
+    {
+        var endOffset = startOffset + 500_000; // CELL GRUPs can span hundreds of KB
+
+        // The window additionally ENDS at the next CELL record: refs beyond it are that
+        // cell's serialization run, not this one's (see the index build for the theft this
+        // uncapped reach caused).
+        if (cellOffsetIndex != null)
+        {
+            var nextCellIdx = Array.BinarySearch(cellOffsetIndex, startOffset + 1);
+            if (nextCellIdx < 0) nextCellIdx = ~nextCellIdx;
+            if (nextCellIdx < cellOffsetIndex.Length)
+            {
+                endOffset = Math.Min(endOffset, cellOffsetIndex[nextCellIdx]);
+            }
+        }
+
+        var startIdx = Array.BinarySearch(refrOffsetIndex, startOffset);
+        if (startIdx < 0) startIdx = ~startIdx; // First element >= startOffset
+
+        var earlier = results.Select(static refr => refr.Header.FormId).ToHashSet();
+        for (var i = startIdx; i < refrSortedByOffset.Length; i++)
+        {
+            var refr = refrSortedByOffset[i];
+            if (refr.Header.Offset >= endOffset) break;
+            // A reference whose cell the game's memory names goes to that cell, however near it lies in the file.
+            if (refr.Header.Offset > startOffset && !earlier.Contains(refr.Header.FormId) &&
+                (refr.ParentCellFormId is not { } parentCell || parentCell == cellFormId))
+            {
+                results.Add(refr);
+            }
+        }
+    }
+
     /// <summary>
     ///     Resolve placed references for a cell using GRUP-based mapping (O(1)) with
     ///     proximity heuristic fallback for DMP mode (no GRUP hierarchy).
@@ -340,37 +377,13 @@ internal sealed class CellRecordHandler(RecordParserContext context) : RecordHan
 
         if (refrOffsetIndex != null && refrSortedByOffset != null)
         {
-            // DMP fallback with binary search: O(log N + K) instead of O(N)
-            var startOffset = record.Offset;
-            var endOffset = record.Offset + 500_000; // CELL GRUPs can span hundreds of KB
-
-            // The window additionally ENDS at the next CELL record: refs beyond it are that
-            // cell's serialization run, not this one's (see the index build for the theft this
-            // uncapped reach caused).
-            if (cellOffsetIndex != null)
-            {
-                var nextCellIdx = Array.BinarySearch(cellOffsetIndex, record.Offset + 1);
-                if (nextCellIdx < 0) nextCellIdx = ~nextCellIdx;
-                if (nextCellIdx < cellOffsetIndex.Length)
-                {
-                    endOffset = Math.Min(endOffset, cellOffsetIndex[nextCellIdx]);
-                }
-            }
-
-            var startIdx = Array.BinarySearch(refrOffsetIndex, startOffset);
-            if (startIdx < 0) startIdx = ~startIdx; // First element >= startOffset
-
+            // DMP fallback: the references that follow the cell's record, behind every copy of it the dump holds. A
+            // reference in both runs counts once.
             var results = new List<ExtractedRefrRecord>();
-            for (var i = startIdx; i < refrSortedByOffset.Length; i++)
+            foreach (var startOffset in Context.CopyOffsets(record))
             {
-                var refr = refrSortedByOffset[i];
-                if (refr.Header.Offset >= endOffset) break;
-                // A reference whose cell the game's memory names goes to that cell, however near it lies in the file.
-                if (refr.Header.Offset > startOffset &&
-                    (refr.ParentCellFormId is not { } parentCell || parentCell == record.FormId))
-                {
-                    results.Add(refr);
-                }
+                AddReferencesBehind(startOffset, record.FormId, refrOffsetIndex, refrSortedByOffset, cellOffsetIndex,
+                    results);
             }
 
             if (results.Count > 500)
