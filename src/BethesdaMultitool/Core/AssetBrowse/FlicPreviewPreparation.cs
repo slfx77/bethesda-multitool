@@ -218,8 +218,9 @@ internal sealed class FlicPreviewPreparation : IAsyncDisposable
         IDecodedMediaDecoder decoder;
         try
         {
-            decoder = ClassicDecodedMediaDecoders.Open(read.Data, Node.Name, identity, Playback, SmackerPlayback, _owner,
-                token);
+            var sound = BosMovieSoundSource.TryLoad(browseSession.FileSystem, Node.VirtualPath, token);
+            decoder = ClassicDecodedMediaDecoders.Open(read.Data, Node.Name, identity, Playback, SmackerPlayback, sound,
+                _owner, token);
         }
         catch (Exception decline) when (decline is InvalidDataException or NotSupportedException)
         {

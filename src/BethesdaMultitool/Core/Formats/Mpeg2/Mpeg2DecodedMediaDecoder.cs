@@ -1,11 +1,12 @@
 using BethesdaMultitool.Core.Media.Video;
 using Slfx77.Multitool.Core.Media;
+using Slfx77.Multitool.Media.Audio;
 
 namespace BethesdaMultitool.Core.Formats.Mpeg2;
 
 /// <summary>
 ///     Plays an MPEG-2 video elementary stream through <see cref="Mpeg2VideoDecoder" />: one video track at the
-///     header's exact rational rate and no sound, since the stream holds none.
+///     header's exact rational rate, and the sound the caller found for it, since the stream holds none.
 /// </summary>
 /// <remarks>
 ///     <para>
@@ -27,6 +28,9 @@ namespace BethesdaMultitool.Core.Formats.Mpeg2;
 /// </remarks>
 internal sealed class Mpeg2DecodedMediaDecoder : ClassicDecodedMediaDecoder
 {
+    /// <summary>The track's codec name: the caller decoded the sound, whatever the disc stores it as.</summary>
+    private const string SoundCodec = "Mpeg2Video.Companion";
+
     private readonly Mpeg2VideoDecoder _decoder;
 
     /// <summary>Validates and prepares a stream before taking ownership of the optional retained input.</summary>
@@ -34,6 +38,10 @@ internal sealed class Mpeg2DecodedMediaDecoder : ClassicDecodedMediaDecoder
     /// <param name="name">The source label used in diagnostics and the track label.</param>
     /// <param name="occurrenceId">The caller's stable identity of this movie occurrence.</param>
     /// <param name="limits">Admission limits, or the defaults.</param>
+    /// <param name="sound">
+    ///     The sound that plays with the movie, or null. One longer than the picture stops with it; one that cannot
+    ///     play is listed with its reason.
+    /// </param>
     /// <param name="retainedInput">A source lease transferred only when construction succeeds.</param>
     /// <param name="cancellationToken">Cancels preparation before ownership is transferred.</param>
     /// <exception cref="InvalidDataException">The bytes are not an MPEG-2 video stream.</exception>
@@ -41,10 +49,10 @@ internal sealed class Mpeg2DecodedMediaDecoder : ClassicDecodedMediaDecoder
     ///     The stream or a limit is outside the strict profile, or FFmpeg is not installed.
     /// </exception>
     internal Mpeg2DecodedMediaDecoder(byte[] encoded, string name, string occurrenceId,
-        ClassicVideoDecodeLimits? limits = null, IAsyncDisposable? retainedInput = null,
-        CancellationToken cancellationToken = default)
-        : this(Prepare(encoded, name, occurrenceId, limits ?? new ClassicVideoDecodeLimits(), cancellationToken),
-            retainedInput)
+        ClassicVideoDecodeLimits? limits = null, Mpeg2MovieSound? sound = null,
+        IAsyncDisposable? retainedInput = null, CancellationToken cancellationToken = default)
+        : this(Prepare(encoded, name, occurrenceId, limits ?? new ClassicVideoDecodeLimits(), sound,
+            cancellationToken), retainedInput)
     {
     }
 
@@ -89,9 +97,9 @@ internal sealed class Mpeg2DecodedMediaDecoder : ClassicDecodedMediaDecoder
     /// <inheritdoc />
     protected override void ReleaseDecoder() => _decoder.Dispose();
 
-    /// <summary>Applies the strict profile and builds the track and the timeline.</summary>
+    /// <summary>Applies the strict profile and builds the tracks and the timeline.</summary>
     private static Prepared Prepare(byte[] encoded, string name, string occurrenceId, ClassicVideoDecodeLimits limits,
-        CancellationToken cancellationToken)
+        Mpeg2MovieSound? sound, CancellationToken cancellationToken)
     {
         ArgumentNullException.ThrowIfNull(encoded);
         ArgumentException.ThrowIfNullOrWhiteSpace(name);
@@ -119,9 +127,39 @@ internal sealed class Mpeg2DecodedMediaDecoder : ClassicDecodedMediaDecoder
             "ISO.Mpeg2Video", true, NativeIndex: 0, Label: name,
             Video: new DecodedVideoFormat(file.Width, file.Height, displayWidth, displayHeight,
                 NominalFrameRate: timeline.NominalFrameRate));
+        var (audio, pcm) = PrepareSound(sound, file, occurrenceId, limits);
         cancellationToken.ThrowIfCancellationRequested();
-        return new Prepared(new ClassicVideoLayout(video, [], null, null, timeline, DecodedMediaSeekKind.Replay),
-            file);
+        return new Prepared(new ClassicVideoLayout(video, audio is null ? [] : [audio], pcm is null ? null : audio?.Id,
+            pcm, timeline, DecodedMediaSeekKind.Replay), file);
+    }
+
+    /// <summary>The sound's track, and its PCM up to the end of the picture when it can play.</summary>
+    private static (DecodedMediaTrack? Track, MaterializedPcmTrack? Pcm) PrepareSound(Mpeg2MovieSound? sound,
+        Mpeg2VideoFile file, string occurrenceId, ClassicVideoDecodeLimits limits)
+    {
+        if (sound is null)
+        {
+            return (null, null);
+        }
+
+        var id = ClassicVideoTrackIds.Audio(occurrenceId, 0);
+        var pcm = sound.UnavailableReason is null ? sound.PcmFor(file) : [];
+        var reason = sound.UnavailableReason ?? pcm.Length switch
+        {
+            0 => $"{sound.Name} ends before the movie's first picture.",
+            _ when pcm.Length > limits.MaximumAudioBytes => $"{sound.Name} exceeds the movie audio limit.",
+            _ => null
+        };
+        if (reason is not null)
+        {
+            return (new DecodedMediaTrack(id, DecodedMediaKind.Audio, SoundCodec, false, UnsupportedReason: reason,
+                NativeIndex: 0, Label: sound.Name), null);
+        }
+
+        var track = new MaterializedPcmTrack(pcm, sound.SampleRate, sound.Channels,
+            PcmSampleEncoding.Signed16LittleEndian);
+        return (new DecodedMediaTrack(id, DecodedMediaKind.Audio, SoundCodec, true, NativeIndex: 0, Label: sound.Name,
+            Revision: "pcm/16-bit", Audio: track.Format), track);
     }
 
     /// <summary>The prepared layout and the stream its decoder reads.</summary>

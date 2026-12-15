@@ -1,5 +1,6 @@
 using System.CommandLine;
 using System.Globalization;
+using BethesdaMultitool.Core.AssetBrowse;
 using BethesdaMultitool.Core.FileFormat;
 using BethesdaMultitool.Core.Formats.Audio;
 using BethesdaMultitool.Core.Formats.Bink;
@@ -13,6 +14,7 @@ using BethesdaMultitool.Core.Formats.Smacker;
 using BethesdaMultitool.Core.Formats.Xngine.Flic;
 using BethesdaMultitool.Core.Games;
 using BethesdaMultitool.Core.Imaging;
+using BethesdaMultitool.Core.Vfs;
 using Spectre.Console;
 
 namespace BethesdaMultitool.CLI.Commands.Video;
@@ -321,7 +323,7 @@ public static class VideoCommand
 
         if (Mpeg2VideoFile.IsMpeg2Video(bytes))
         {
-            ShowMpeg2(Mpeg2VideoFile.Parse(bytes, name));
+            ShowMpeg2(Mpeg2VideoFile.Parse(bytes, name), LoadMpeg2Sound(input, entryName));
             return;
         }
 
@@ -670,7 +672,29 @@ public static class VideoCommand
             wrote.Count > 0 ? $" [grey]+ {string.Join(", ", wrote)}[/]" : string.Empty);
     }
 
-    private static void ShowMpeg2(Mpeg2VideoFile movie)
+    /// <summary>The sound that plays with a movie the input names, read from beside it, or null.</summary>
+    private static Mpeg2MovieSound? LoadMpeg2Sound(string input, string? entryName)
+    {
+        var path = Path.GetFullPath(input);
+        using var files = entryName is null
+            ? new LooseFileSystem(Path.GetDirectoryName(path)!)
+            : GameFileSystem.OpenArchive(path);
+        return BosMovieSoundSource.TryLoad(files, entryName ?? Path.GetFileName(path), CancellationToken.None);
+    }
+
+    private static string DescribeMpeg2Sound(Mpeg2MovieSound? sound, Mpeg2VideoFile movie)
+    {
+        return sound switch
+        {
+            null => "none in this stream",
+            { UnavailableReason: { } reason } => $"none in this stream; {reason}",
+            _ => $"{sound.Name}, {(sound.Channels == 2 ? "stereo" : "mono")}, {sound.SampleRate} Hz, " +
+                 $"{(double)sound.PcmFor(movie).Length / (2 * sound.Channels * sound.SampleRate):F2} s of it from " +
+                 $"{sound.StartSeconds:F2} s on"
+        };
+    }
+
+    private static void ShowMpeg2(Mpeg2VideoFile movie, Mpeg2MovieSound? sound)
     {
         AnsiConsole.MarkupLine("[bold cyan]{0}[/]", Markup.Escape(movie.Name));
         var (displayWidth, displayHeight) = Mpeg2DecodedMediaDecoder.DisplaySize(movie);
@@ -685,14 +709,15 @@ public static class VideoCommand
         table.AddRow("Frame rate",
             $"{rate:F3} fps ({movie.FrameRateNumerator}/{movie.FrameRateDenominator})");
         table.AddRow("Duration", $"{movie.DurationSeconds:F2} s");
-        table.AddRow("Audio", "none in this stream");
+        table.AddRow("Audio", Markup.Escape(DescribeMpeg2Sound(sound, movie)));
         AnsiConsole.Write(table);
     }
 
     /// <summary>
-    ///     Writes the stored pictures, as every other format's export does; a 4:3 movie shows them wider or taller.
+    ///     Writes the stored pictures, as every other format's export does, and the movie's sound when it has one; a
+    ///     4:3 movie shows the pictures wider or taller.
     /// </summary>
-    private static void ExportMpeg2(Mpeg2VideoFile movie, ExportRange range)
+    private static void ExportMpeg2(Mpeg2VideoFile movie, Mpeg2MovieSound? sound, ExportRange range)
     {
         using var decoder = new Mpeg2VideoDecoder(movie);
         Directory.CreateDirectory(range.OutputDirectory);
@@ -707,11 +732,22 @@ public static class VideoCommand
             written++;
         }
 
+        var wrote = string.Empty;
+        if (sound is { UnavailableReason: null })
+        {
+            File.WriteAllBytes(Path.Combine(range.OutputDirectory, baseName + ".wav"), sound.ToWave(movie));
+            wrote = $" [grey]+ {Markup.Escape(baseName)}.wav, from {Markup.Escape(sound.Name)}[/]";
+        }
+        else if (sound is { UnavailableReason: { } reason })
+        {
+            wrote = $" [yellow]{Markup.Escape(reason)}[/]";
+        }
+
         var (displayWidth, displayHeight) = Mpeg2DecodedMediaDecoder.DisplaySize(movie);
         AnsiConsole.MarkupLine(
-            "[green]Wrote {0} of {1} frame(s)[/] to {2}  [grey]{3}x{4} stored, shown at {5}x{6}, {7:F2}s total[/]",
+            "[green]Wrote {0} of {1} frame(s)[/] to {2}  [grey]{3}x{4} stored, shown at {5}x{6}, {7:F2}s total[/]{8}",
             written, movie.FrameCount, Markup.Escape(range.OutputDirectory), movie.Width, movie.Height, displayWidth,
-            displayHeight, movie.DurationSeconds);
+            displayHeight, movie.DurationSeconds, wrote);
     }
 
     private static void ShowVid(DaggerfallVidFile vid)
@@ -812,7 +848,7 @@ public static class VideoCommand
 
         if (Mpeg2VideoFile.IsMpeg2Video(bytes))
         {
-            ExportMpeg2(Mpeg2VideoFile.Parse(bytes, name), range);
+            ExportMpeg2(Mpeg2VideoFile.Parse(bytes, name), LoadMpeg2Sound(input, entryName), range);
             return;
         }
 

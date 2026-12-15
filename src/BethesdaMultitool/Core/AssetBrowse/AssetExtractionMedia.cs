@@ -3,6 +3,7 @@ using System.Globalization;
 using System.Runtime.InteropServices;
 using BethesdaMultitool.Core.Formats.Audio;
 using BethesdaMultitool.Core.Formats.Esm.Analysis.Geometry;
+using BethesdaMultitool.Core.Formats.Mpeg2;
 using BethesdaMultitool.Core.Formats.Xma;
 using BethesdaMultitool.Core.Formats.Xngine.Flic;
 using BethesdaMultitool.Core.Media;
@@ -148,6 +149,15 @@ internal static class AssetExtractionMedia
                 await AssetSelectionExtraction.CopySelectedAsync(session.FileSystem, node, file, token);
             }
             input = "-i " + FfmpegRunner.Quote(physical);
+            if (BosMovieSoundSource.TryLoad(session.FileSystem, node.VirtualPath, token) is
+                { UnavailableReason: null } sound)
+            {
+                var movie = Mpeg2VideoFile.Parse(await File.ReadAllBytesAsync(physical, token), node.Name, token);
+                var wave = Path.Combine(temp, "movie-sound.wav");
+                await File.WriteAllBytesAsync(wave, sound.ToWave(movie), token);
+                input += " -i " + FfmpegRunner.Quote(wave);
+            }
+
             if (start > 0) input += " -ss " + Seconds(start);
             if (end is { } stop) input += " -t " + Seconds(stop - start);
         }

@@ -148,7 +148,29 @@ internal static class ClassicDecodedMediaDecoders
     /// <exception cref="NotSupportedException">The movie is outside the adapter's strict profile or not a movie name.</exception>
     internal static IClassicMovieDecoder Open(byte[] encoded, string name, string occurrenceId,
         FlicPlayback flicPlayback, SmackerPlayback smackerPlayback, IAsyncDisposable? retainedInput,
-        CancellationToken cancellationToken)
+        CancellationToken cancellationToken) =>
+        Open(encoded, name, occurrenceId, flicPlayback, smackerPlayback, null, retainedInput, cancellationToken);
+
+    /// <summary>Opens the strict adapter for a movie, transferring the retained input only on success.</summary>
+    /// <param name="encoded">The movie's whole file, read once by the caller.</param>
+    /// <param name="name">The leaf name, whose extension selects the candidate formats.</param>
+    /// <param name="occurrenceId">The caller's stable identity of this movie occurrence.</param>
+    /// <param name="flicPlayback">Whose drawing a FLIC's frames reproduce; every other format ignores it.</param>
+    /// <param name="smackerPlayback">Whose player shows a Smacker movie's rows; every other format ignores it.</param>
+    /// <param name="mpeg2Sound">
+    ///     The sound that plays with an MPEG-2 video stream, found by <see cref="BosMovieSoundSource" />, or null;
+    ///     every other format ignores it.
+    /// </param>
+    /// <param name="retainedInput">A source lease the adapter owns once it is constructed.</param>
+    /// <param name="cancellationToken">Cancels preparation before ownership is transferred.</param>
+    /// <returns>The adapter, aligned at its origin with nothing consumed.</returns>
+    /// <exception cref="InvalidDataException">The bytes are not the format the name and content select.</exception>
+    /// <exception cref="NotSupportedException">
+    ///     The movie is outside the adapter's strict profile or not a movie name.
+    /// </exception>
+    internal static IClassicMovieDecoder Open(byte[] encoded, string name, string occurrenceId,
+        FlicPlayback flicPlayback, SmackerPlayback smackerPlayback, Mpeg2MovieSound? mpeg2Sound,
+        IAsyncDisposable? retainedInput, CancellationToken cancellationToken)
     {
         ArgumentNullException.ThrowIfNull(encoded);
         ArgumentException.ThrowIfNullOrWhiteSpace(name);
@@ -183,8 +205,8 @@ internal static class ClassicDecodedMediaDecoders
 
         if (IsMpeg2Extension(extension) || IsNamelessMovie(name, encoded))
         {
-            return new Mpeg2DecodedMediaDecoder(encoded, name, occurrenceId, retainedInput: retainedInput,
-                cancellationToken: cancellationToken);
+            return new Mpeg2DecodedMediaDecoder(encoded, name, occurrenceId, sound: mpeg2Sound,
+                retainedInput: retainedInput, cancellationToken: cancellationToken);
         }
 
         throw new NotSupportedException($"'{name}' is not a movie this build plays.");

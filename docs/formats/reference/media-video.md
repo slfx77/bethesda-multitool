@@ -90,9 +90,17 @@ Measured 2026-12-15 over the 2003-10-1 disc's `DATA/MOVIES.CLP` (1,101,510,656 B
   picture; that is not applied.
 - 58 of the 59 have a name (`BosKnownAssetNames`, MOVIES.CLP's paragraph). Tag 4A0E867B has none: the Assets tree lists
   it as a movie because a clump's nameless sections are asked for their first bytes.
-- The sound is a separate `.va1` section, six in MOVIES.CLP and the rest in SFX.CLP: a stereo stream at 48,000 Hz that
-  plays on its own (`BosPs2Sound`; `brotherhood-of-steel.md`, Clump sounds), not yet with its movie. The program
-  pairs piece, movie, piece table and sound in a table at file offset 0xDED48 of `SLUS_205.39` (17 records of four
-  64-byte names). The `.bin` sections are the piece tables: 72-byte records of a 68-byte piece name and a size.
+- The sound is a separate `.va1` section, six in MOVIES.CLP and eight in SFX.CLP: a stereo stream at 48,000 Hz
+  (`BosPs2Sound`; `brotherhood-of-steel.md`, Clump sounds). The program pairs piece, movie, piece table and sound in a
+  table at file offset 0xDED48 of `SLUS_205.39` (17 records of four 64-byte names), and calls for the logo's sound
+  (`ip`, `iplogo.va1`) at 0x16D944; `BosMovieSound` holds those 16 pairs. The `.bin` sections are the piece tables:
+  72-byte records of a 68-byte piece name and a size.
+- ⚠ The sound starts with the PIECE: the program calls `startStream` for it, then `playMovie` for the piece (0x160248 to
+  0x1602A0). A `.smg` opened by itself therefore starts as far into the sound as its piece lasts (1.93 to 3.04 s), and
+  the sound stops with the picture (0x16043C). Unknown: how far the console parts the two, since both calls only queue
+  a disc read. Player, MP4 export, `video info` and `video export` take the sound from the movie's own source, then
+  from the SFX.CLP beside its clump; without it the movie plays silent and its track says which file is missing.
+- 32 of the 59 have a sound. The program does not mention `bostrailer.smg`, `intro.smg` or `mainmenu.smg`, and the menu
+  pieces have no `.smg`: these stay silent.
 - A `.clp` inside a disc image does not expand in the Assets tree; open the game folder or the `.clp`.
   `video info` and `video export` take `MOVIES.CLP -e <name>`.
