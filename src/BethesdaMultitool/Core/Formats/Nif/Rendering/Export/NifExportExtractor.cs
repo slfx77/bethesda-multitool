@@ -305,6 +305,7 @@ internal static class NifExportExtractor
             : null;
         var bodySkinSources = NifOblivionBodySkinSourceReader.Create(data, nif);
         var ordinarySources = NifOblivionOrdinarySourceReader.Create(data, nif);
+        var glowByMaterial = NifMaterialGlowCollector.Collect(data, nif);
         foreach (var (shapeIndex, dataIndex) in shapeDataMap)
         {
             var shapeBlock = nif.Blocks[shapeIndex];
@@ -377,6 +378,8 @@ internal static class NifExportExtractor
                 submesh.UvScrollVelocity = uvScroll;
             }
 
+            NifFalloutEmission.ApplyToModel(
+                data, nif, shapePropertyMap.GetValueOrDefault(shapeIndex), glowByMaterial, submesh);
             submesh.SourceBlockIndex = shapeIndex;
             submesh.AuthoredOblivionOrdinaryDiffusePath = ordinarySources?.ReadDiffusePath(shapeIndex);
             submesh.HasAuthoredOblivionOrdinaryInputs = submesh.AuthoredOblivionOrdinaryDiffusePath is not null;

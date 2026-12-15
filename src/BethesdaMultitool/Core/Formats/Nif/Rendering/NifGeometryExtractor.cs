@@ -1281,10 +1281,7 @@ internal static class NifGeometryExtractor
                 submesh.IsTreeAnimation = isTreeAnimationShape;
                 submesh.ClampTextureU = clampTextureU;
                 submesh.ClampTextureV = clampTextureV;
-                var isLighting30 = NifLighting30EmissionPolicy.IsStandardLighting30(nif, shaderMetadata);
-                submesh.IsLighting30 = isLighting30;
-                submesh.Lighting30GlowMapTexturePath =
-                    NifLighting30EmissionPolicy.ResolveGlowMapPath(nif, shaderMetadata);
+                var isLighting30 = NifFalloutEmission.MarkLighting30(nif, shaderMetadata, submesh);
                 if (propRefs is not null)
                 {
                     foreach (var propertyRef in propRefs)
@@ -1373,40 +1370,17 @@ internal static class NifGeometryExtractor
                 // back to the material RGB. Keep that lit route separate from the existing NoLighting/
                 // BSEffect approximation below, where resolved XEMI modulates the full-bright tint and
                 // an unresolved placement remains neutral.
-                var externalEmittance = shaderMetadata is
-                {
-                    PropertyType: "BSShaderPPLightingProperty" or "Lighting30ShaderProperty" or
-                    "BSShaderNoLightingProperty" or "BSEffectShaderProperty",
-                    ShaderFlags: { } eeFlags
-                } && (eeFlags & 0x20000000u) != 0;
+                var externalEmittance = NifFalloutEmission.UsesExternalColor(shaderMetadata);
                 submesh.UsesExternalEmittance = externalEmittance;
                 submesh.ExternalEmittanceInfluence = externalEmittance &&
                                                      shaderMetadata!.PropertyType == "BSEffectShaderProperty"
                     ? shaderMetadata.EffectLightingInfluence ?? 1f
                     : 1f;
 
-                var materialEmission = isLighting30 && propRefs is not null
-                    ? NifBlockParsers.ReadMaterialEmissionSource(data, nif, propRefs)
-                    : null;
                 if (isLighting30)
                 {
-                    var materialColor = materialEmission is { } materialSource
-                        ? new Vector3(materialSource.R, materialSource.G, materialSource.B)
-                        : (Vector3?)null;
-                    var selected = NifLighting30EmissionPolicy.SelectEmission(
-                        materialColor,
-                        materialEmission?.Mult ?? 1f,
-                        externalEmittance,
-                        externalEmittanceColor);
-                    if (selected.Color is { } selectedColor)
-                    {
-                        submesh.Lighting30EmissionColor =
-                            (selectedColor.X, selectedColor.Y, selectedColor.Z);
-                    }
-
-                    // HDR multiplies either selected RGB source by this authored value. SDR ignores
-                    // it in the pixel shader. A material-less external source uses the neutral 1.
-                    submesh.Lighting30EmissionMultiplier = selected.MaterialMultiplier;
+                    NifFalloutEmission.ApplyLighting30(
+                        data, nif, propRefs, externalEmittance, externalEmittanceColor, submesh);
                 }
 
                 if (!isLighting30 && externalEmittance && externalEmittanceColor is { } resolvedEmittance)
@@ -1439,20 +1413,7 @@ internal static class NifGeometryExtractor
                     submesh.EmissiveColor = NifBlockParsers.ReadMaterialEmissive(data, nif, propRefs);
                 }
 
-                // The same emission while it plays (signs, consoles, slot machine lights). A Lighting30 shape keeps its
-                // multiplier's curve under External_Emittance; a full-bright one takes the external color alone.
-                if (propRefs != null && glowByMaterial.Count > 0 &&
-                    (isLighting30 || (submesh.IsEmissive && !externalEmittance)))
-                {
-                    foreach (var propertyRef in propRefs)
-                    {
-                        if (glowByMaterial.TryGetValue(propertyRef, out var glow))
-                        {
-                            submesh.MaterialGlow = glow;
-                            break;
-                        }
-                    }
-                }
+                NifFalloutEmission.ApplyPlaying(propRefs, glowByMaterial, externalEmittance, submesh);
 
                 // Morrowind predates WaterShaderProperty. Its placed Vivec surface is an ordinary
                 // legacy textured shape, so recognize only the combined retail material + animation
