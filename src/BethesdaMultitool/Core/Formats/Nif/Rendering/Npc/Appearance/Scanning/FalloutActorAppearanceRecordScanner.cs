@@ -71,10 +71,10 @@ internal static class FalloutActorAppearanceRecordScanner
                 if (npc is not null)
                 {
                     index.Npcs[record.FormId] = npc;
-                    // FO4 has 13 independently selected TPTA groups, not Skyrim's one TPLT chain.
-                    if (npc.TemplateFlags != 0)
+                    // Fallout4TemplateSource follows Fallout 4's groups; Fallout 76's program is not read.
+                    if (npc.TemplateFlags != 0 && index.Game == BethesdaGame.Fallout76)
                     {
-                        issues.Add("Fallout 4 appearance template groups are not resolved for this preview.");
+                        issues.Add("Fallout 76 appearance template groups are not resolved for this preview.");
                     }
                 }
                 break;

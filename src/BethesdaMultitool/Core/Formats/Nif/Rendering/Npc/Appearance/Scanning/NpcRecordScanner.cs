@@ -57,6 +57,7 @@ internal static class NpcRecordScanner
         float[]? faceGenTexture = null;
         byte[]? specialStats = null;
         byte[]? skills = null;
+        uint[]? templateGroupFormIds = null;
         var headPartFormIds = new List<uint>();
         var inventoryItems = new List<InventoryItem>();
         var packageFormIds = new List<uint>();
@@ -180,6 +181,13 @@ internal static class NpcRecordScanner
                         0,
                         bigEndian);
                     break;
+                case "TPTA" when game == BethesdaGame.Fallout4 && subrecord.Data.Length % 4 == 0:
+                    templateGroupFormIds = new uint[subrecord.Data.Length / 4];
+                    for (var group = 0; group < templateGroupFormIds.Length; group++)
+                    {
+                        templateGroupFormIds[group] = BinaryUtils.ReadUInt32(subrecord.Data, group * 4, bigEndian);
+                    }
+                    break;
                 case "ZNAM" when subrecord.Data.Length == 4:
                     combatStyleFormId = BinaryUtils.ReadUInt32(
                         subrecord.Data,
@@ -252,6 +260,7 @@ internal static class NpcRecordScanner
             PackageFormIds = packageFormIds.Count > 0 ? packageFormIds : null,
             TemplateFormId = templateFormId,
             TemplateFlags = templateFlags,
+            TemplateGroupFormIds = templateGroupFormIds,
             CombatStyleFormId = combatStyleFormId
         };
     }

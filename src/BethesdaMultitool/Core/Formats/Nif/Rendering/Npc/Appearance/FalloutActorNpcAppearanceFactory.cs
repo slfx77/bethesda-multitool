@@ -7,7 +7,8 @@ namespace BethesdaMultitool.Core.Formats.Nif.Rendering.Npc.Appearance;
 
 /// <summary>
 /// Resolves an explicit Fallout 4 / Fallout 76 actor's authored base outfit, skin and baked FaceGen identity.
-/// It does not simulate leveled outfits, appearance-template groups or runtime object modifications.
+/// A Fallout 4 person takes the look and the outfit from its templates where the record says so; leveled choices and
+/// runtime object modifications are not simulated.
 /// </summary>
 internal static class FalloutActorNpcAppearanceFactory
 {
@@ -16,32 +17,37 @@ internal static class FalloutActorNpcAppearanceFactory
     {
         var issues = new List<string>();
         AddIssues(index, formId, issues);
-        var race = npc.RaceFormId is { } raceId ? index.Races.GetValueOrDefault(raceId) : null;
+        var (lookId, look) = (formId, npc);
+        var gear = npc;
+        if (index.Game == BethesdaGame.Fallout4)
+        {
+            (lookId, look) = Fallout4TemplateSource.Find(index, formId, npc, Fallout4TemplateSource.Traits, issues);
+            (var gearId, gear) = Fallout4TemplateSource.Find(index, formId, npc, Fallout4TemplateSource.Inventory, issues);
+            AddIssues(index, lookId, issues);
+            AddIssues(index, gearId, issues);
+        }
+        var race = look.RaceFormId is { } raceId ? index.Races.GetValueOrDefault(raceId) : null;
         if (race is null)
         {
             issues.Add("Fallout 4 NPC has no available explicit race.");
         }
         else
         {
-            AddIssues(index, npc.RaceFormId!.Value, issues);
+            AddIssues(index, look.RaceFormId!.Value, issues);
         }
-        var skeleton = MeshPath(npc.IsFemale ? race?.FemaleSkeletonModelPath : race?.MaleSkeletonModelPath);
+        var skeleton = MeshPath(look.IsFemale ? race?.FemaleSkeletonModelPath : race?.MaleSkeletonModelPath);
         if (skeleton is null)
         {
             issues.Add("Fallout 4 RACE has no authored skeleton for the selected sex.");
         }
-        if (npc.TemplateFlags != 0)
-        {
-            issues.Add("Fallout 4 template-derived appearance is not prepared.");
-        }
-        var headParts = new NpcHeadPartPathResolver(index.HeadParts).ResolveSources(npc.HeadPartFormIds,
+        var headParts = new NpcHeadPartPathResolver(index.HeadParts).ResolveSources(look.HeadPartFormIds,
             index, pluginName, issues);
         foreach (var headPart in headParts)
         {
             AddIssues(index, headPart.FormId, issues);
         }
         Fallout4HairColorSource? hairColor = null;
-        if (index.Fallout4NpcHairColorIds.TryGetValue(formId, out var hairColorId))
+        if (index.Fallout4NpcHairColorIds.TryGetValue(lookId, out var hairColorId))
         {
             AddIssues(index, hairColorId, issues);
             hairColor = index.Fallout4HairColors.GetValueOrDefault(hairColorId);
@@ -57,11 +63,11 @@ internal static class FalloutActorNpcAppearanceFactory
             issues.Add("Generated Fallout 4 inventory cannot be represented by the authored base-outfit preview.");
         }
 
-        var skinId = npc.SkinFormId is > 0 ? npc.SkinFormId : race?.SkinFormId;
+        var skinId = look.SkinFormId is > 0 ? look.SkinFormId : race?.SkinFormId;
         var skin = new List<EquippedItem>();
         if (skinId is > 0)
         {
-            ResolveArmor(index, npc, skinId.Value, skin, issues);
+            ResolveArmor(index, look, skinId.Value, skin, issues);
         }
         else
         {
@@ -69,42 +75,42 @@ internal static class FalloutActorNpcAppearanceFactory
         }
 
         var outfit = new List<EquippedItem>();
-        if (npc.DefaultOutfitFormId is > 0)
+        if (gear.DefaultOutfitFormId is > 0)
         {
-            AddIssues(index, npc.DefaultOutfitFormId.Value, issues);
-            if (index.Outfits.TryGetValue(npc.DefaultOutfitFormId.Value, out var armorIds))
+            AddIssues(index, gear.DefaultOutfitFormId.Value, issues);
+            if (index.Outfits.TryGetValue(gear.DefaultOutfitFormId.Value, out var armorIds))
             {
                 foreach (var armorId in armorIds.Distinct())
                 {
-                    ResolveArmor(index, npc, armorId, outfit, issues);
+                    ResolveArmor(index, look, armorId, outfit, issues);
                 }
             }
             else
             {
-                issues.Add($"Fallout 4 outfit {npc.DefaultOutfitFormId:X8} is unavailable.");
+                issues.Add($"Fallout 4 outfit {gear.DefaultOutfitFormId:X8} is unavailable.");
             }
         }
-        else if (npc.InventoryItems?.Any(item => item.Count > 0 && index.Armors.ContainsKey(item.ItemFormId)) == true)
+        else if (gear.InventoryItems?.Any(item => item.Count > 0 && index.Armors.ContainsKey(item.ItemFormId)) == true)
         {
             issues.Add("Fallout 4 inventory armor has no explicit default outfit; worn selection is unresolved.");
         }
 
-        var origin = index.Sources.GetValueOrDefault(formId);
+        var origin = index.Sources.GetValueOrDefault(lookId);
         var appearance = new NpcAppearance
         {
             Game = index.Game, NpcFormId = formId, EditorId = npc.EditorId, FullName = npc.FullName,
-            IsFemale = npc.IsFemale, SkeletonNifPath = skeleton, SkinFormId = skinId,
-            HeadParts = headParts, Fallout4HairColor = hairColor, Fallout4BodyTint = npc.Fallout4BodyTint,
+            IsFemale = look.IsFemale, SkeletonNifPath = skeleton, SkinFormId = skinId,
+            HeadParts = headParts, Fallout4HairColor = hairColor, Fallout4BodyTint = look.Fallout4BodyTint,
             Fallout4HeadSlots = race?.Fallout4HeadSlots,
-            DefaultOutfitFormId = npc.DefaultOutfitFormId, SkinParts = skin.AsReadOnly(), EquippedItems = outfit,
+            DefaultOutfitFormId = gear.DefaultOutfitFormId, SkinParts = skin.AsReadOnly(), EquippedItems = outfit,
             FaceGenNifPath = NpcAppearancePathDeriver.BuildFaceGenNifPath(origin?.Plugin ?? pluginName,
-                origin?.FileLocalFormId ?? formId, index.Game),
+                origin?.FileLocalFormId ?? lookId, index.Game),
             SourcePreparationIssues = issues.Select(issue => index.Game == BethesdaGame.Fallout76
                 ? issue.Replace("Fallout 4", "Fallout 76", StringComparison.Ordinal) : issue)
                 .Distinct(StringComparer.Ordinal).ToArray()
         };
-        appearance.AssetUses = NpcAssetUseFactory.Build(index, appearance, pluginName, npc.RaceFormId,
-            null, null, npc.HeadPartFormIds);
+        appearance.AssetUses = NpcAssetUseFactory.Build(index, appearance, pluginName, look.RaceFormId,
+            null, null, look.HeadPartFormIds, faceOwnerId: lookId);
         return appearance;
     }
 

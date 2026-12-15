@@ -8,7 +8,7 @@ namespace BethesdaMultitool.Core.Formats.Nif.Rendering.Npc.Appearance;
 internal static class NpcAssetUseFactory
 {
     internal static AssetUseGraph Build(NpcAppearanceIndex index, NpcAppearance npc, string plugin,
-        uint? raceId, uint? hairId, uint? eyesId, List<uint>? headParts, bool runtimeNpc = false)
+        uint? raceId, uint? hairId, uint? eyesId, List<uint>? headParts, bool runtimeNpc = false, uint? faceOwnerId = null)
     {
         var graph = new AssetUseGraphBuilder();
         AssetRecordOwner Owner(uint? id, string signature)
@@ -58,7 +58,8 @@ internal static class NpcAssetUseFactory
             }
         }
         Add(race, "head-texture", gender + "HeadTexturePath", npc.HeadDiffuseOverride, "record-field", raceLink);
-        Add(npcOwner, "facegen", "FormId/Plugin", npc.FaceGenNifPath, "facegen-path-convention");
+        Add(faceOwnerId is { } faceId && faceId != npc.NpcFormId ? Owner(faceId, "NPC_") : npcOwner, "facegen",
+            "FormId/Plugin", npc.FaceGenNifPath, "facegen-path-convention");
         Add(npcOwner, "facegen-map", "FormId/Plugin", npc.AuthoredFaceGenMap0Path, "facegen-path-convention");
         var hairLink = graph.Add(npcOwner, "hair", "HairFormId", null, "record-reference", [actor]);
         Add(Owner(hairId, "HAIR"), "hair-mesh", "ModelPath", npc.HairNifPath, "record-field", hairLink);

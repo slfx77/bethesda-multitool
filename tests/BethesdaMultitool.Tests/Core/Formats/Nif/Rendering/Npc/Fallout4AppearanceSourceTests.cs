@@ -28,7 +28,7 @@ public sealed class Fallout4AppearanceSourceTests
         Assert.Equal(2u, npc.RaceFormId);
         Assert.Equal(3u, npc.SkinFormId);
         Assert.Equal(4u, npc.DefaultOutfitFormId);
-        Assert.Contains(index.FalloutActorIssues[1], issue => issue.Contains("template", StringComparison.Ordinal));
+        Assert.Empty(index.FalloutActorIssues);
     }
 
     [Fact]
@@ -188,6 +188,81 @@ public sealed class Fallout4AppearanceSourceTests
         Assert.Equal(0x20u, appearance.SkinParts[0].FalloutArmature!.TextureSetFormId);
         Assert.Equal("skin.bgsm", appearance.SkinParts[0].FalloutArmature!.TextureSet!.MaterialPath);
         Assert.Null(appearance.BaseHeadTriPath);
+    }
+
+    /// <summary>Traits bring the face, sex and race of one person and the inventory group the outfit of another.</summary>
+    [Fact]
+    public void FaceAndOutfitComeFromTheirOwnTemplates()
+    {
+        var index = Actor();
+        Read(index, "OTFT", 9, ("INAM", U32(3)));
+        Read(index, "NPC_", 12, ("ACBS", Acbs(0)), ("RNAM", U32(99)), ("DOFT", U32(9)));
+        Read(index, "NPC_", 11, ("ACBS", Acbs(1)), ("RNAM", U32(99)), ("TPLT", U32(1)));
+        Read(index, "NPC_", 10, ("ACBS", Acbs(0x101)), ("RNAM", U32(98)), ("TPLT", U32(11)), ("TPTA", Groups((8, 12))));
+        var appearance = new NpcAppearanceFactory(index).Build(10, index.Npcs[10], "Fallout4.esm");
+        Assert.Empty(appearance.SourcePreparationIssues);
+        Assert.True(appearance.IsFemale);
+        Assert.Equal(@"meshes\actors\character\facegendata\facegeom\Fallout4.esm\00000001.nif", appearance.FaceGenNifPath);
+        Assert.Equal(@"meshes\female-skin.nif", Assert.Single(appearance.EquippedItems!).MeshPath);
+        Assert.Equal(9u, appearance.DefaultOutfitFormId);
+        Assert.Contains(appearance.AssetUses.Nodes, node => node.Component == "facegen" &&
+            node.Owner is { LoadOrderFormId: 1 });
+    }
+
+    [Fact]
+    public void GroupsWithoutALookLeaveThePersonAsItIs()
+    {
+        var index = Actor();
+        Read(index, "NPC_", 1, ("ACBS", Acbs(0x1E9A, 1)), ("RNAM", U32(2)), ("DOFT", U32(4)), ("TPLT", U32(77)));
+        var appearance = new NpcAppearanceFactory(index).Build(1, index.Npcs[1], "Fallout4.esm");
+        Assert.Empty(appearance.SourcePreparationIssues);
+        Assert.Equal(@"meshes\female-clothes.nif", Assert.Single(appearance.EquippedItems!).MeshPath);
+    }
+
+    [Theory]
+    [InlineData(0x20u, "at random")]
+    [InlineData(0x21u, "unavailable")]
+    [InlineData(10u, "no usable person")]
+    [InlineData(0u, "no usable person")]
+    public void ATemplateWithoutOnePersonStaysExplicit(uint template, string reason)
+    {
+        var index = Actor();
+        index.LeveledNpcs[0x20] = [1];
+        Read(index, "NPC_", 10, ("ACBS", Acbs(1)), ("RNAM", U32(2)), ("DOFT", U32(4)), ("TPLT", U32(template)));
+        var appearance = new NpcAppearanceFactory(index).Build(10, index.Npcs[10], "Fallout4.esm");
+        Assert.Contains(reason, Assert.Single(appearance.SourcePreparationIssues), StringComparison.Ordinal);
+    }
+
+    [Fact]
+    public void TemplatesKeepTheirPeopleThroughTheLoadOrder()
+    {
+        var source = Actor();
+        Read(source, "NPC_", 10, ("ACBS", Acbs(0x101)), ("TPTA", Groups((0, 1), (8, 1))));
+        var target = CreateIndex();
+        static uint Map(uint value) => value == 0 ? 0 : value | 0x03000000;
+        NpcAppearanceSelection.Append(target, source, Map);
+        var appearance = new NpcAppearanceFactory(target).Build(Map(10), target.Npcs[Map(10)], "Other.esp");
+        Assert.Empty(appearance.SourcePreparationIssues);
+        Assert.Equal(Map(4), appearance.DefaultOutfitFormId);
+        Assert.Equal(0u, target.Npcs[Map(10)].TemplateGroupFormIds![1]);
+    }
+
+    private static byte[] Acbs(ushort templateFlags, byte flags = 0)
+    {
+        var bytes = new byte[20];
+        bytes[0] = flags;
+        BinaryPrimitives.WriteUInt16LittleEndian(bytes.AsSpan(14), templateFlags);
+        return bytes;
+    }
+
+    private static byte[] Groups(params (int Group, uint FormId)[] templates)
+    {
+        var bytes = new byte[52];
+        foreach (var (group, formId) in templates)
+        {
+            BinaryPrimitives.WriteUInt32LittleEndian(bytes.AsSpan(group * 4), formId);
+        }
+        return bytes;
     }
 
     [Fact]

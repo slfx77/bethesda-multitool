@@ -40,5 +40,8 @@ internal sealed class NpcScanEntry
     public List<uint>? PackageFormIds { get; init; }
     public uint? TemplateFormId { get; init; }
     public ushort TemplateFlags { get; init; }
+
+    /// <summary>Fallout 4: the template of each flagged group (TPTA), 0 where <see cref="TemplateFormId" /> applies.</summary>
+    public IReadOnlyList<uint>? TemplateGroupFormIds { get; init; }
     public uint? CombatStyleFormId { get; init; }
 }
