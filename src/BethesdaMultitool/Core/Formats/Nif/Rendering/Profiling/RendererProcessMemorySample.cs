@@ -26,6 +26,10 @@ namespace BethesdaMultitool.Core.Formats.Nif.Rendering.Profiling;
 ///     <see cref="GC.GetTotalMemory(bool)" /> without a collection: the managed heap a frame aggregate also reports in
 ///     MiB as <c>managedHeapMb</c>.
 /// </param>
+/// <param name="ManagedCommittedBytes">
+///     What the collector held from the system after its last collection
+///     (<see cref="GCMemoryInfo.TotalCommittedBytes" />): the managed heap with the room it keeps free.
+/// </param>
 /// <param name="SampleMicroseconds">
 ///     Wall time the reading took, reported beside the values so a trace shows whether sampling touched the interval of
 ///     the frame that followed it.
@@ -43,6 +47,7 @@ internal readonly record struct RendererProcessMemorySample(
     long? PeakWorkingSetBytes,
     long? PeakPagefileBytes,
     long ManagedHeapBytes,
+    long ManagedCommittedBytes,
     double SampleMicroseconds,
     string? Source,
     string? Error)
@@ -62,6 +67,9 @@ internal readonly record struct RendererProcessMemorySample(
     /// <summary>Trace field for <see cref="ManagedHeapBytes" />.</summary>
     internal const string ManagedHeapBytesField = "managedHeapBytes";
 
+    /// <summary>Trace field for <see cref="ManagedCommittedBytes" />.</summary>
+    internal const string ManagedCommittedBytesField = "managedCommittedBytes";
+
     /// <summary>Trace field for <see cref="SampleMicroseconds" />.</summary>
     internal const string SampleMicrosecondsField = "processMemorySampleMicroseconds";
 
@@ -73,7 +81,7 @@ internal readonly record struct RendererProcessMemorySample(
 
     /// <summary>
     ///     Writes the sample into a trace event's fields: the four process counters (each possibly
-    ///     <see langword="null" />), the managed heap, the sample's cost and source, plus <see cref="ErrorField" /> when
+    ///     <see langword="null" />), the managed heap and its commit, the sample's cost and source, plus <see cref="ErrorField" /> when
     ///     the counters could not be read. A field already present under one of these names is replaced.
     /// </summary>
     /// <param name="fields">The event's field dictionary.</param>
@@ -85,6 +93,7 @@ internal readonly record struct RendererProcessMemorySample(
         fields[PeakWorkingSetBytesField] = PeakWorkingSetBytes;
         fields[PeakPagefileBytesField] = PeakPagefileBytes;
         fields[ManagedHeapBytesField] = ManagedHeapBytes;
+        fields[ManagedCommittedBytesField] = ManagedCommittedBytes;
         fields[SampleMicrosecondsField] = SampleMicroseconds;
         fields[SourceField] = Source;
         if (Error is not null)

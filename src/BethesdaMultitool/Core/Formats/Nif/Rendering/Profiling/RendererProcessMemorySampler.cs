@@ -60,12 +60,14 @@ internal static class RendererProcessMemorySampler
         }
 
         var managedHeapBytes = GC.GetTotalMemory(false);
+        var managedCommittedBytes = GC.GetGCMemoryInfo(GCKind.Any).TotalCommittedBytes;
         return new RendererProcessMemorySample(
             counters?.Private,
             counters?.WorkingSet,
             counters?.PeakWorkingSet,
             counters?.PeakPagefile,
             managedHeapBytes,
+            managedCommittedBytes,
             Stopwatch.GetElapsedTime(started).TotalMicroseconds,
             source,
             error);

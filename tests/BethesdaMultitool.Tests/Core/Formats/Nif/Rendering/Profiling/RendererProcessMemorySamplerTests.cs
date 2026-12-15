@@ -20,6 +20,7 @@ public sealed class RendererProcessMemorySamplerTests
             PeakWorkingSetBytes: 33L,
             PeakPagefileBytes: 44L,
             ManagedHeapBytes: 55L,
+            ManagedCommittedBytes: 77L,
             SampleMicroseconds: 66.5,
             Source: "GetProcessMemoryInfo",
             Error: null);
@@ -33,17 +34,18 @@ public sealed class RendererProcessMemorySamplerTests
         Assert.Equal(33L, fields["processPeakWorkingSetBytes"]);
         Assert.Equal(44L, fields["processPeakPagefileBytes"]);
         Assert.Equal(55L, fields["managedHeapBytes"]);
+        Assert.Equal(77L, fields["managedCommittedBytes"]);
         Assert.Equal(66.5, (double)fields["processMemorySampleMicroseconds"]!, 6);
         Assert.Equal("GetProcessMemoryInfo", fields["processMemorySource"]);
         Assert.False(fields.ContainsKey("processMemoryError"));
-        Assert.Equal(8, fields.Count);
+        Assert.Equal(9, fields.Count);
     }
 
     [Fact]
     public void AddTo_RefusedReading_WritesNullCountersAndTheError()
     {
         var sample = new RendererProcessMemorySample(
-            null, null, null, null, 55L, 3.25, null, "InvalidOperationException: process has exited");
+            null, null, null, null, 55L, 77L, 3.25, null, "InvalidOperationException: process has exited");
         var fields = new Dictionary<string, object?>(StringComparer.Ordinal);
 
         sample.AddTo(fields);

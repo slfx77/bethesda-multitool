@@ -51,6 +51,7 @@ namespace BethesdaMultitool.Core.Formats.Nif.Rendering.Profiling;
 ///         Process-memory fields (<see cref="RendererProcessMemorySample" />), sampled at the aggregate cadence and never
 ///         per frame: <c>processPrivateBytes</c>, <c>processWorkingSetBytes</c>, <c>processPeakWorkingSetBytes</c>,
 ///         <c>processPeakPagefileBytes</c> (the lifetime commit peak), <c>managedHeapBytes</c>,
+///         <c>managedCommittedBytes</c> (what the collector held after its last collection),
 ///         <c>processMemorySampleMicroseconds</c>, <c>processMemorySource</c>, and <c>processMemoryError</c> only when
 ///         the counters could not be read. Other events (resource, PSO, geometry-arena, fixture and capture diagnostics) are diagnostic and
 ///         outside this list. <c>tools/scripts/Compare-RendererProfiles.ps1</c> compares runs from these events.
