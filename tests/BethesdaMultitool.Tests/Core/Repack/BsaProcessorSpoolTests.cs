@@ -69,6 +69,12 @@ public sealed class BsaProcessorSpoolTests
         Assert.Equal(entries.Length, archive.TotalFiles);
         foreach (var (path, data) in entries)
             Assert.Equal(path == @"meshes\converted.nif" ? littleEndian : data, archive.ReadFile(path));
+        string[] unconverted =
+        [
+            @"synthetic.bsa\meshes\broken.kf", @"synthetic.bsa\meshes\broken.nif", @"synthetic.bsa\meshes\broken.psa",
+            @"synthetic.bsa\textures\broken.ddx"
+        ];
+        Assert.Equal(unconverted, reports.Items.SelectMany(static report => report.UnconvertedFiles).ToArray());
         Assert.True(Assert.Single(reports.Items, static report => report.IsComplete).Success);
         spools.AssertDisposed();
     }

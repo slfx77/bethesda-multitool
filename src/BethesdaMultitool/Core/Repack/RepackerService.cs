@@ -162,6 +162,7 @@ public static class RepackerService
             }
 
             cancellationToken.ThrowIfCancellationRequested();
+            result.UnconvertedFiles = observed.UnconvertedFiles;
             result.Success = observed.Failures.Count == 0;
             result.Error = observed.Failures.Count == 0 ? null : string.Join("; ", observed.Failures);
 
@@ -221,10 +222,14 @@ public static class RepackerService
         /// <summary>Gets one message per phase that completed unsuccessfully.</summary>
         public List<string> Failures { get; } = [];
 
+        /// <summary>Gets the files that stay in their Xbox 360 format, over all archives.</summary>
+        public List<string> UnconvertedFiles { get; } = [];
+
         /// <summary>Records a failed phase completion and forwards the report untouched.</summary>
         /// <param name="value">One progress report from a processor.</param>
         public void Report(RepackerProgress value)
         {
+            UnconvertedFiles.AddRange(value.UnconvertedFiles);
             if (value is { IsComplete: true, Success: false } && value.Phase != RepackPhase.Complete)
             {
                 var summary = value.Message ?? value.Error ?? (value.Phase + " failed");

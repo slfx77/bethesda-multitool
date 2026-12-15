@@ -14,6 +14,13 @@ public sealed record RepackResult
     public bool Canceled { get; set; }
 
     public string? Error { get; set; }
+
+    /// <summary>
+    ///     Files whose conversion failed, as archive name and path. They are in the output in their Xbox 360 format, which
+    ///     the PC game cannot use; <see cref="Success" /> stays true.
+    /// </summary>
+    public IReadOnlyList<string> UnconvertedFiles { get; set; } = [];
+
     public int VideoFilesProcessed { get; set; }
     public int MusicFilesProcessed { get; set; }
     public int BsaFilesProcessed { get; set; }

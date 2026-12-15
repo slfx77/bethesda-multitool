@@ -152,6 +152,8 @@ public sealed class BsaProcessor : IRepackProcessor
         var xmaFiles = new List<(int Index, PackedAsset Input)>();
         var ddxFiles = new List<(int Index, PackedAsset Input)>();
         var nifFiles = new List<(int Index, PackedAsset Input)>();
+        // Paths whose conversion failed; the archive keeps their original bytes.
+        var unconverted = new ConcurrentBag<string>();
 
         var extractIndex = 0;
         var totalFiles = archive.TotalFiles;
@@ -230,11 +232,10 @@ public sealed class BsaProcessor : IRepackProcessor
             });
 
             var convertedCount = 0;
-            var failedCount = 0;
             var convertedAudio = new ConcurrentDictionary<int, PackedAsset>();
             var looseSongs = new ConcurrentDictionary<int, PackedAsset>();
 
-            await ParallelWork.ForEachAsync("bsa-xma-convert", xmaFiles,
+            var failedAudio = await RetriedWork.ForEachAsync("bsa-xma-convert", xmaFiles,
                 ConcurrencyPolicy.Fixed(AudioEncodingThreads), async (xmaFile, workerToken) =>
                 {
                     workerToken.ThrowIfCancellationRequested();
@@ -286,18 +287,15 @@ public sealed class BsaProcessor : IRepackProcessor
                     }
 
                     workerToken.ThrowIfCancellationRequested();
-                    if (outputData is not null)
+                    if (outputData is null)
                     {
-                        var newPath = BuildConvertedAudioPath(relativePath, ExtensionFor(isVoice, isSong));
-                        var output = audio.Append(newPath, outputData, workerToken);
-                        if (isSong) looseSongs[index] = output;
-                        else convertedAudio[index] = output;
+                        return false;
                     }
-                    else
-                    {
-                        Interlocked.Increment(ref failedCount);
-                        convertedAudio[index] = input;
-                    }
+
+                    var newPath = BuildConvertedAudioPath(relativePath, ExtensionFor(isVoice, isSong));
+                    var output = audio.Append(newPath, outputData, workerToken);
+                    if (isSong) looseSongs[index] = output;
+                    else convertedAudio[index] = output;
 
                     var count = Interlocked.Increment(ref convertedCount);
                     if (count % 100 == 0 || count == xmaFiles.Count)
@@ -309,9 +307,17 @@ public sealed class BsaProcessor : IRepackProcessor
                             Message = $"{bsaName}: Audio {count}/{xmaFiles.Count}"
                         });
                     }
-                }, cancellationToken: cancellationToken);
+
+                    return true;
+                }, cancellationToken);
 
             audio.Seal();
+            foreach (var (index, input) in failedAudio)
+            {
+                convertedAudio[index] = input;
+                unconverted.Add(input.Path);
+            }
+
             foreach (var kvp in convertedAudio)
             {
                 allFiles[kvp.Key] = kvp.Value;
@@ -332,9 +338,9 @@ public sealed class BsaProcessor : IRepackProcessor
             progress.Report(new RepackerProgress
             {
                 Phase = RepackPhase.Bsa,
-                Message = $"{bsaName}: Audio {xmaFiles.Count - failedCount - looseSongs.Count} converted in archive, " +
+                Message = $"{bsaName}: Audio {xmaFiles.Count - failedAudio.Count - looseSongs.Count} converted in archive, " +
                           $"{looseSongs.Count} songs delivered loose (MP3)" +
-                          (failedCount > 0 ? $", {failedCount} failed (kept as .xma)" : "")
+                          (failedAudio.Count > 0 ? $", {failedAudio.Count} failed (kept as .xma)" : "")
             });
         }
 
@@ -415,6 +421,7 @@ public sealed class BsaProcessor : IRepackProcessor
                 }
 
                 cancellationToken.ThrowIfCancellationRequested();
+                if (ddsData is null) unconverted.Add(relativePath);
                 converted[index] = ddsData is null ? input
                     : textures.Append(Path.ChangeExtension(relativePath, ".dds"), ddsData, cancellationToken);
 
@@ -459,10 +466,12 @@ public sealed class BsaProcessor : IRepackProcessor
                     var fileName = Path.GetFileName(relativePath);
 
                     byte[]? outputData = null;
+                    var alreadyLittleEndian = false;
                     try
                     {
                         // Parse NIF to check if it's big-endian
                         var nifInfo = NifParser.Parse(nifData);
+                        alreadyLittleEndian = nifInfo is { IsBigEndian: false };
                         if (nifInfo != null && nifInfo.IsBigEndian)
                         {
                             // Convert big-endian NIF to little-endian
@@ -480,6 +489,7 @@ public sealed class BsaProcessor : IRepackProcessor
                     }
 
                     workerToken.ThrowIfCancellationRequested();
+                    if (outputData is null && !alreadyLittleEndian) unconverted.Add(relativePath);
                     convertedFiles[index] = outputData is null ? input
                         : meshes.Append(relativePath, outputData, workerToken);
 
@@ -544,7 +554,8 @@ public sealed class BsaProcessor : IRepackProcessor
         progress.Report(new RepackerProgress
         {
             Phase = RepackPhase.Bsa,
-            Message = $"{bsaName}: Done ({archiveFiles.Count} files in archive)"
+            Message = $"{bsaName}: Done ({archiveFiles.Count} files in archive)",
+            UnconvertedFiles = [.. unconverted.Order(StringComparer.OrdinalIgnoreCase).Select(path => $@"{bsaName}\{path}")]
         });
     }
 

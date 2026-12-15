@@ -244,6 +244,7 @@ public static class RepackCommand
                     AnsiConsole.MarkupLine("  [bold green]Total:                  {0}[/]", result.TotalFilesProcessed);
                     AnsiConsole.MarkupLine("");
                     AnsiConsole.MarkupLine("[green]Output folder:[/] {0}", Markup.Escape(output));
+                    ListUnconverted(result.UnconvertedFiles);
                 }
                 else if (result.Canceled)
                 {
@@ -262,5 +263,28 @@ public static class RepackCommand
 
                 return result.Success ? 0 : 1;
             });
+    }
+
+    /// <summary>Names the files that the PC game cannot use because their conversion failed.</summary>
+    private static void ListUnconverted(IReadOnlyList<string> files)
+    {
+        const int listed = 100;
+        if (files.Count == 0)
+        {
+            return;
+        }
+
+        AnsiConsole.MarkupLine("");
+        AnsiConsole.MarkupLine(
+            "[yellow]{0} files could not be converted. They are in the output in their Xbox 360 format:[/]", files.Count);
+        foreach (var file in files.Take(listed))
+        {
+            AnsiConsole.MarkupLine("  {0}", Markup.Escape(file));
+        }
+
+        if (files.Count > listed)
+        {
+            AnsiConsole.MarkupLine("  and {0} more", files.Count - listed);
+        }
     }
 }

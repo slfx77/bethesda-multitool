@@ -60,6 +60,13 @@ All 52,647 lines of the Xbox 360 Voices1.bsa pair by path with a PC line of the 
 24,000 Hz mono). A repacked line is encoded from the decoded Xbox 360 sound, so equal settings do not mean equal
 samples.
 
+Of those 52,647 lines, 717 end in an XMA packet without a frame (frame count 0, first frame 0x7FFF). FFmpeg 9.1's decoder
+moves its clock on for it, and the last Ogg page then states 4,672 samples more than the line has (0.19 seconds at 24,000
+Hz). `XmaOggConverter` takes the time from the sample count (`asetpts=N/SR/TB`): the stated length is then the XMA2
+header's and the PC line's, and the Vorbis packets are the same as without it. Two lines (`genericrobot_hit_00080dde_1`
+and `genericrobot_hit_00080ddf_1`) hold no sound at all; FFmpeg writes them without an end-of-stream page, the PC release
+with one.
+
 ## New Vegas PS3 voices and effects: IMA ADPCM
 
 Every sound in the Fallout: New Vegas PlayStation 3 archives is RIFF/WAVE in Microsoft IMA ADPCM, format tag `0x0011`

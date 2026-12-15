@@ -46,6 +46,12 @@ public sealed class RepackerProgress
     public bool Success { get; init; }
 
     /// <summary>
+    ///     Files of a finished archive whose conversion failed: they are in the output as they were, in their Xbox 360
+    ///     format, as archive name and path.
+    /// </summary>
+    public IReadOnlyList<string> UnconvertedFiles { get; init; } = [];
+
+    /// <summary>
     ///     Error message if failed.
     /// </summary>
     public string? Error { get; init; }

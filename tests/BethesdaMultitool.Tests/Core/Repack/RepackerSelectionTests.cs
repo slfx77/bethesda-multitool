@@ -103,6 +103,34 @@ public sealed class RepackerSelectionTests
         Assert.NotEqual("Operation canceled", result.Error);
     }
 
+    [Fact]
+    public async Task A_file_that_cannot_be_converted_is_named_in_a_successful_result()
+    {
+        using var files = new Fixture();
+        var token = TestContext.Current.CancellationToken;
+        await File.WriteAllBytesAsync(Path.Combine(files.Source, "default.xex"), "XEX2"u8.ToArray(), token);
+        await File.WriteAllBytesAsync(Path.Combine(files.Data, "FalloutNV.esm"), [], token);
+        files.AddArchive("Alpha.bsa");
+        files.AddArchive("Beta.bsa", @"textures\broken.ddx");
+        var options = new RepackerOptions
+        {
+            SourceFolder = files.Source,
+            OutputFolder = files.Output,
+            ProcessVideo = false,
+            ProcessMusic = false,
+            ProcessMenus = false,
+            ProcessEsm = false,
+            ProcessEsp = false,
+            ProcessIni = false
+        };
+
+        var result = await RepackerService.RepackAsync(options, new Reports(), token);
+
+        Assert.True(result.Success, result.Error);
+        Assert.Equal(2, result.BsaFilesProcessed);
+        Assert.Equal(@"Beta.bsa\textures\broken.ddx", Assert.Single(result.UnconvertedFiles));
+    }
+
     private sealed class Reports : IProgress<RepackerProgress>
     {
         internal ConcurrentQueue<RepackerProgress> Items { get; } = new();
@@ -121,9 +149,8 @@ public sealed class RepackerSelectionTests
         internal string Data => Path.Combine(Source, "Data");
         internal string Output => Path.Combine(_root.FullName, "output");
 
-        internal void AddArchive(string name)
+        internal void AddArchive(string name, string entry = @"menus\selection.xml")
         {
-            const string entry = @"menus\selection.xml";
             using var writer = BsaWriter.CreateWithAutoFlags([entry]);
             writer.AddFile(entry, "<menu>selection</menu>"u8.ToArray());
             writer.Write(Path.Combine(Data, name), TestContext.Current.CancellationToken);

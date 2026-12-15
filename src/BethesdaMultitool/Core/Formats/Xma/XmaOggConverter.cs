@@ -40,7 +40,9 @@ internal static class XmaOggConverter
         // Build FFmpeg arguments for piped I/O
         // pipe:0 = read from stdin, pipe:1 = write to stdout
         // -f ogg = explicit output format (required since no filename to infer from)
-        var audioArgs = "-c:a libvorbis";
+        // The decoder moves its clock on for an XMA packet without a frame, which ends 717 of the 52,647 New Vegas lines,
+        // and the Ogg file would then state a length 0.19 seconds too long. asetpts takes the time from the samples.
+        var audioArgs = "-af asetpts=N/SR/TB -c:a libvorbis";
 
         if (targetBitrate > 0)
         {
