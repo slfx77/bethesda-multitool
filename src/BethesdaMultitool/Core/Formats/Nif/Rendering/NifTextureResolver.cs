@@ -403,7 +403,9 @@ internal sealed class NifTextureResolver : IDisposable
 
     private BgsmMaterial? ResolveSelectedMaterial(string path, AssetSelectionSession selection)
     {
-        var identity = AssetCacheIdentity.Qualify(selection, path, path, freshness: AssetProbeFreshness.Current);
+        // Every shape of every decoded model asks for its material, so this lookup shares the revalidation epoch that
+        // the mesh keys use. What is stored below is still checked against the disk at that moment.
+        var identity = AssetCacheIdentity.Qualify(selection, path, path, freshness: AssetProbeFreshness.Recent);
         MaterialEntry? cached;
         lock (_selectedMaterialGate)
         {

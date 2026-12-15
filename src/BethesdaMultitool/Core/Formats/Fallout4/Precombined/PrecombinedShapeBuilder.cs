@@ -1,3 +1,4 @@
+using System.Buffers;
 using System.Buffers.Binary;
 using System.Globalization;
 using BethesdaMultitool.Core.Formats.Nif.Rendering.Geometry;
@@ -65,6 +66,12 @@ internal static class PrecombinedShapeBuilder
     /// <summary>The largest vertex count a shape may hold (u16 indices).</summary>
     public const int MaximumVertices = 65_535;
 
+    /// <summary>
+    ///     The most triangles a shape may declare: BMT's own bound, because the shape's arrays are sized before its
+    ///     records are read. It is far above what <see cref="MaximumVertices" /> vertices need.
+    /// </summary>
+    public const int MaximumTriangles = 4 * 1024 * 1024;
+
     /// <summary>nif.xml VertexAttribute Full_Precision, ignored when the shape and object attributes are compared.</summary>
     public const ulong FullPrecisionAttribute = 0x400;
 
@@ -104,7 +111,8 @@ internal static class PrecombinedShapeBuilder
         }
 
         var objects = extra.Objects;
-        var decoded = new DecodedRecord[objects.Count];
+        var shape = new ShapeAssembly(extra, shapeVertexDesc);
+        using var scratch = new RecordScratch(shapeVertexDesc);
         string? firstMissing = null;
         for (var o = 0; o < objects.Count; o++)
         {
@@ -117,14 +125,16 @@ internal static class PrecombinedShapeBuilder
                 continue;
             }
 
-            var (value, problem) = DecodeRecord(item, o, record);
-            if (problem is not null)
+            if (DecodeRecord(item, o, record, scratch) is { } problem)
             {
                 refusal = problem;
                 return null;
             }
 
-            decoded[o] = value!;
+            if (firstMissing is null)
+            {
+                shape.Place(item, scratch);
+            }
         }
 
         if (firstMissing is not null)
@@ -135,7 +145,7 @@ internal static class PrecombinedShapeBuilder
         }
 
         refusal = null;
-        return Assemble(extra, decoded, shapeVertexDesc);
+        return shape.Finish();
     }
 
     private static string? ValidateStoredSums(PackedCombinedGeometryExtra extra, ulong shapeVertexDesc,
@@ -188,6 +198,12 @@ internal static class PrecombinedShapeBuilder
                 $"the objects place {primitives} triangles, the extra declares {extra.TotalPrimitives}");
         }
 
+        if (primitives > MaximumTriangles)
+        {
+            return string.Create(CultureInfo.InvariantCulture,
+                $"the shape holds {primitives} triangles, above {MaximumTriangles}");
+        }
+
         if (storedLodSizes is { } stored && (stored.Lod0 != lod0 || stored.Lod1 != lod1 || stored.Lod2 != lod2))
         {
             return string.Create(CultureInfo.InvariantCulture,
@@ -197,26 +213,28 @@ internal static class PrecombinedShapeBuilder
         return null;
     }
 
-    private static (DecodedRecord? Value, string? Problem) DecodeRecord(PackedCombinedObject item, int objectIndex,
-        CombinedGeometryRecord record)
+    /// <summary>Checks one record against its object and decodes it into <paramref name="scratch" />.</summary>
+    /// <returns>Why the record is refused, or null.</returns>
+    private static string? DecodeRecord(PackedCombinedObject item, int objectIndex, CombinedGeometryRecord record,
+        RecordScratch scratch)
     {
         if (record.VertexDesc != item.VertexDesc)
         {
-            return (null, string.Create(CultureInfo.InvariantCulture,
-                $"object {objectIndex}: the record's vertex desc 0x{record.VertexDesc:X16} is not the object's 0x{item.VertexDesc:X16}"));
+            return string.Create(CultureInfo.InvariantCulture,
+                $"object {objectIndex}: the record's vertex desc 0x{record.VertexDesc:X16} is not the object's 0x{item.VertexDesc:X16}");
         }
 
         if (record.VertexCount != item.Vertices)
         {
-            return (null, string.Create(CultureInfo.InvariantCulture,
-                $"object {objectIndex}: the record holds {record.VertexCount} vertices, the object declares {item.Vertices}"));
+            return string.Create(CultureInfo.InvariantCulture,
+                $"object {objectIndex}: the record holds {record.VertexCount} vertices, the object declares {item.Vertices}");
         }
 
         var indexCount = 3L * item.TotalPrimitives;
         if (record.IndexCount != indexCount)
         {
-            return (null, string.Create(CultureInfo.InvariantCulture,
-                $"object {objectIndex}: the record holds {record.IndexCount} indices, the object's segments need {indexCount}"));
+            return string.Create(CultureInfo.InvariantCulture,
+                $"object {objectIndex}: the record holds {record.IndexCount} indices, the object's segments need {indexCount}");
         }
 
         for (var k = 0; k < 3; k++)
@@ -224,14 +242,14 @@ internal static class PrecombinedShapeBuilder
             var end = (long)item.IndexOffsets[k] + 3L * item.Primitives[k];
             if (end > record.IndexCount)
             {
-                return (null, string.Create(CultureInfo.InvariantCulture,
-                    $"object {objectIndex}: segment {k} ends at index {end}, past the record's {record.IndexCount}"));
+                return string.Create(CultureInfo.InvariantCulture,
+                    $"object {objectIndex}: segment {k} ends at index {end}, past the record's {record.IndexCount}");
             }
 
             if (item.Primitives[k] > 0 && item.IndexOffsets[k] % 3 != 0)
             {
-                return (null, string.Create(CultureInfo.InvariantCulture,
-                    $"object {objectIndex}: segment {k} starts at index {item.IndexOffsets[k]}, not on a triangle"));
+                return string.Create(CultureInfo.InvariantCulture,
+                    $"object {objectIndex}: segment {k} starts at index {item.IndexOffsets[k]}, not on a triangle");
             }
         }
 
@@ -242,33 +260,33 @@ internal static class PrecombinedShapeBuilder
         var available = bytes is null ? 0 : bytes.Length;
         if (bytes is null || stride == 0 || available < length)
         {
-            return (null, string.Create(CultureInfo.InvariantCulture,
-                $"object {objectIndex}: the record's {available} bytes do not hold {record.VertexCount} vertices of stride {stride} and {record.IndexCount} indices"));
+            return string.Create(CultureInfo.InvariantCulture,
+                $"object {objectIndex}: the record's {available} bytes do not hold {record.VertexCount} vertices of stride {stride} and {record.IndexCount} indices");
         }
 
         // Bound every enabled field to this vertex, not merely to the complete record. An unchecked offset
         // can otherwise consume the next vertex or the index bytes without throwing (BR-02).
         if (ValidateVertexLayout(record.VertexDesc, stride) is { } layoutProblem)
         {
-            return (null, string.Create(CultureInfo.InvariantCulture, $"object {objectIndex}: {layoutProblem}"));
+            return string.Create(CultureInfo.InvariantCulture, $"object {objectIndex}: {layoutProblem}");
         }
 
         // The record's OWN descriptor (PR-11): a .csg is a BS 130 stream, so only Full_Precision makes positions float.
-        var buffers = BsVertexDataDecoder.Decode(bytes, 0, record.VertexCount, record.VertexDesc, false, false);
-        var indices = new ushort[record.IndexCount];
-        for (var i = 0; i < indices.Length; i++)
+        scratch.Reserve(record.VertexCount, record.IndexCount);
+        BsVertexDataDecoder.DecodeInto(scratch.Buffers, bytes, 0, record.VertexCount, record.VertexDesc, false, false);
+        for (var i = 0; i < record.IndexCount; i++)
         {
             var index = BinaryPrimitives.ReadUInt16LittleEndian(bytes.AsSpan((int)vertexBytes + i * 2, 2));
             if (index >= record.VertexCount)
             {
-                return (null, string.Create(CultureInfo.InvariantCulture,
-                    $"object {objectIndex}: index {i} names vertex {index} of {record.VertexCount}"));
+                return string.Create(CultureInfo.InvariantCulture,
+                    $"object {objectIndex}: index {i} names vertex {index} of {record.VertexCount}");
             }
 
-            indices[i] = index;
+            scratch.Indices[i] = index;
         }
 
-        return (new DecodedRecord(buffers, indices), null);
+        return null;
     }
 
     /// <summary>Bounds the fields read by the BS 130 decoder to one descriptor-sized vertex.</summary>
@@ -301,93 +319,6 @@ internal static class PrecombinedShapeBuilder
             return offset + 4 <= stride ? null : string.Create(CultureInfo.InvariantCulture,
                 $"{name} offset {offset} plus 4 bytes exceeds vertex stride {stride}");
         }
-    }
-
-    private static PrecombinedShapeGeometry Assemble(PackedCombinedGeometryExtra extra, DecodedRecord[] decoded,
-        ulong shapeVertexDesc)
-    {
-        var objects = extra.Objects;
-        var vertexCount = 0;
-        for (var o = 0; o < objects.Count; o++)
-        {
-            vertexCount += objects[o].Vertices * objects[o].Instances.Length;
-        }
-
-        // Every object's attributes equal the shape's (Full_Precision aside), so the streams are uniform.
-        var attributes = Attributes(shapeVertexDesc);
-        var hasNormal = (attributes & 0x8) != 0;
-        var hasTangent = (attributes & 0x10) != 0;
-        var positions = new float[vertexCount * 3];
-        var normals = hasNormal ? new float[vertexCount * 3] : null;
-        var tangents = hasTangent ? new float[vertexCount * 3] : null;
-        var bitangents = hasTangent && hasNormal ? new float[vertexCount * 3] : null;
-        var uvs = (attributes & 0x2) != 0 ? new float[vertexCount * 2] : null;
-        var colors = (attributes & 0x20) != 0 ? new byte[vertexCount * 4] : null;
-
-        var bases = new int[objects.Count][];
-        var next = 0;
-        for (var o = 0; o < objects.Count; o++)
-        {
-            var item = objects[o];
-            var record = decoded[o];
-            bases[o] = new int[item.Instances.Length];
-            for (var j = 0; j < item.Instances.Length; j++)
-            {
-                bases[o][j] = next;
-                var transform = item.Instances[j].Transform;
-                for (var v = 0; v < item.Vertices; v++)
-                {
-                    var target = next + v;
-                    PlacePoint(transform, record.Buffers.Positions, v, positions, target);
-                    Rotate(transform, record.Buffers.Normals, v, normals, target);
-                    Rotate(transform, record.Buffers.Tangents, v, tangents, target);
-                    Rotate(transform, record.Buffers.Bitangents, v, bitangents, target);
-                    Copy(record.Buffers.Uvs, v * 2, uvs, target * 2, 2);
-                    Copy(record.Buffers.Colors, v * 4, colors, target * 4, 4);
-                }
-
-                next += item.Vertices;
-            }
-        }
-
-        // LOD-major (X5): segment k of every object in stored order, each instance in order. The counts equal the
-        // stored sizes, which ValidateStoredSums has already checked against the shape's.
-        var lodCounts = new int[3];
-        for (var k = 0; k < 3; k++)
-        {
-            for (var o = 0; o < objects.Count; o++)
-            {
-                lodCounts[k] += objects[o].Primitives[k] * objects[o].Instances.Length;
-            }
-        }
-
-        var triangles = new ushort[(lodCounts[0] + lodCounts[1] + lodCounts[2]) * 3];
-        var w = 0;
-        for (var k = 0; k < 3; k++)
-        {
-            for (var o = 0; o < objects.Count; o++)
-            {
-                var item = objects[o];
-                if (item.Primitives[k] == 0)
-                {
-                    continue;
-                }
-
-                var indices = decoded[o].Indices;
-                var first = item.IndexOffsets[k];
-                var count = 3 * item.Primitives[k];
-                foreach (var vertexBase in bases[o])
-                {
-                    for (var i = 0; i < count; i++)
-                    {
-                        triangles[w++] = (ushort)(vertexBase + indices[first + i]);
-                    }
-                }
-            }
-        }
-
-        return new PrecombinedShapeGeometry(positions, normals, tangents, bitangents, uvs, colors, triangles,
-            lodCounts);
     }
 
     /// <summary>
@@ -447,5 +378,146 @@ internal static class PrecombinedShapeBuilder
         return (vertexDesc >> 44) & 0xFFF;
     }
 
-    private sealed record DecodedRecord(BsVertexBuffers Buffers, ushort[] Indices);
+    /// <summary>The shape's own arrays, filled object by object in stored order.</summary>
+    private sealed class ShapeAssembly
+    {
+        private readonly BsVertexBuffers _vertices;
+        private readonly ushort[] _triangles;
+        private readonly int[] _lodCounts = new int[3];
+        private readonly int[] _cursors = new int[3];
+        private int _nextVertex;
+
+        internal ShapeAssembly(PackedCombinedGeometryExtra extra, ulong shapeVertexDesc)
+        {
+            var vertexCount = 0;
+            foreach (var item in extra.Objects)
+            {
+                vertexCount += item.Vertices * item.Instances.Length;
+                for (var k = 0; k < 3; k++)
+                {
+                    _lodCounts[k] += item.Primitives[k] * item.Instances.Length;
+                }
+            }
+
+            // Every object's attributes equal the shape's (Full_Precision aside), so the streams are uniform.
+            var attributes = Attributes(shapeVertexDesc);
+            var hasNormal = (attributes & 0x8) != 0;
+            var hasTangent = (attributes & 0x10) != 0;
+            _vertices = new BsVertexBuffers(
+                new float[vertexCount * 3],
+                hasNormal ? new float[vertexCount * 3] : null,
+                hasTangent ? new float[vertexCount * 3] : null,
+                hasTangent && hasNormal ? new float[vertexCount * 3] : null,
+                (attributes & 0x2) != 0 ? new float[vertexCount * 2] : null,
+                (attributes & 0x20) != 0 ? new byte[vertexCount * 4] : null);
+
+            // LOD-major (X5): segment k of every object in stored order, each instance in order. The counts equal the
+            // stored sizes, which ValidateStoredSums has already checked against the shape's.
+            _triangles = new ushort[(_lodCounts[0] + _lodCounts[1] + _lodCounts[2]) * 3];
+            _cursors[1] = _lodCounts[0] * 3;
+            _cursors[2] = (_lodCounts[0] + _lodCounts[1]) * 3;
+        }
+
+        /// <summary>Adds every instance of the next object, whose decoded record is in <paramref name="record" />.</summary>
+        internal void Place(PackedCombinedObject item, RecordScratch record)
+        {
+            var source = record.Buffers;
+            var firstVertex = _nextVertex;
+            foreach (var instance in item.Instances)
+            {
+                for (var v = 0; v < item.Vertices; v++)
+                {
+                    var target = _nextVertex + v;
+                    PlacePoint(instance.Transform, source.Positions, v, _vertices.Positions, target);
+                    Rotate(instance.Transform, source.Normals, v, _vertices.Normals, target);
+                    Rotate(instance.Transform, source.Tangents, v, _vertices.Tangents, target);
+                    Rotate(instance.Transform, source.Bitangents, v, _vertices.Bitangents, target);
+                    Copy(source.Uvs, v * 2, _vertices.Uvs, target * 2, 2);
+                    Copy(source.Colors, v * 4, _vertices.Colors, target * 4, 4);
+                }
+
+                _nextVertex += item.Vertices;
+            }
+
+            for (var k = 0; k < 3; k++)
+            {
+                var first = item.IndexOffsets[k];
+                var count = 3 * item.Primitives[k];
+                for (var j = 0; j < item.Instances.Length; j++)
+                {
+                    var vertexBase = firstVertex + (j * item.Vertices);
+                    for (var i = 0; i < count; i++)
+                    {
+                        _triangles[_cursors[k]++] = (ushort)(vertexBase + record.Indices[first + i]);
+                    }
+                }
+            }
+        }
+
+        internal PrecombinedShapeGeometry Finish() => new(_vertices.Positions, _vertices.Normals, _vertices.Tangents,
+            _vertices.Bitangents, _vertices.Uvs, _vertices.Colors, _triangles, _lodCounts);
+    }
+
+    /// <summary>One record's decoded vertices and indices, in pooled arrays that every record of the shape reuses.</summary>
+    private sealed class RecordScratch(ulong shapeVertexDesc) : IDisposable
+    {
+        private readonly ulong _attributes = Attributes(shapeVertexDesc);
+        private int _vertexCapacity;
+
+        /// <summary>Arrays for the shape's attributes, at least as long as the last record needs.</summary>
+        internal BsVertexBuffers Buffers { get; private set; } = new([], null, null, null, null, null);
+
+        internal ushort[] Indices { get; private set; } = [];
+
+        internal void Reserve(int vertexCount, int indexCount)
+        {
+            if (_vertexCapacity < vertexCount)
+            {
+                ReturnVertices();
+                var hasNormal = (_attributes & 0x8) != 0;
+                var hasTangent = (_attributes & 0x10) != 0;
+                Buffers = new BsVertexBuffers(
+                    ArrayPool<float>.Shared.Rent(vertexCount * 3),
+                    hasNormal ? ArrayPool<float>.Shared.Rent(vertexCount * 3) : null,
+                    hasTangent ? ArrayPool<float>.Shared.Rent(vertexCount * 3) : null,
+                    hasTangent && hasNormal ? ArrayPool<float>.Shared.Rent(vertexCount * 3) : null,
+                    (_attributes & 0x2) != 0 ? ArrayPool<float>.Shared.Rent(vertexCount * 2) : null,
+                    (_attributes & 0x20) != 0 ? ArrayPool<byte>.Shared.Rent(vertexCount * 4) : null);
+                _vertexCapacity = vertexCount;
+            }
+
+            if (Indices.Length < indexCount)
+            {
+                Return(Indices);
+                Indices = ArrayPool<ushort>.Shared.Rent(indexCount);
+            }
+        }
+
+        public void Dispose()
+        {
+            ReturnVertices();
+            Return(Indices);
+            Indices = [];
+        }
+
+        private void ReturnVertices()
+        {
+            Return(Buffers.Positions);
+            Return(Buffers.Normals);
+            Return(Buffers.Tangents);
+            Return(Buffers.Bitangents);
+            Return(Buffers.Uvs);
+            Return(Buffers.Colors);
+            Buffers = new BsVertexBuffers([], null, null, null, null, null);
+            _vertexCapacity = 0;
+        }
+
+        private static void Return<T>(T[]? array)
+        {
+            if (array is { Length: > 0 })
+            {
+                ArrayPool<T>.Shared.Return(array);
+            }
+        }
+    }
 }

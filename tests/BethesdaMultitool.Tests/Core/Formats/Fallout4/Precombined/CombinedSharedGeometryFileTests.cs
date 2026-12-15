@@ -172,6 +172,37 @@ public sealed class CombinedSharedGeometryFileTests
     }
 
     /// <summary>
+    ///     Pages live in pooled arrays, so a page that leaves the cache while another thread copies from it must keep its
+    ///     array until that copy ends. Eight readers walk 300 nearly full pages in different orders, which evicts all the
+    ///     time; every record must still hold its own bytes.
+    /// </summary>
+    [Fact]
+    public void Csg_ConcurrentReadsSurviveEviction()
+    {
+        const int Pages = 300;
+        const int Vertices = 3_276; // 65,520 of a page's 65,536 bytes
+        using var temp = new TempFolder();
+        var logical = Pattern(Pages * CombinedSharedGeometryFile.PageSize, 11);
+        var records = Enumerable.Range(0, Pages)
+            .Select(page => new CsgRecord((uint)(page * CombinedSharedGeometryFile.PageSize), DescStride20, Vertices, 0))
+            .ToArray();
+        using var file = CombinedSharedGeometryFile.Open(temp.Write("Busy - Geometry.csg",
+            BuildCsg(SplitPages(logical), records)));
+
+        Parallel.For(0, 8, new ParallelOptions { MaxDegreeOfParallelism = 8 }, reader =>
+        {
+            for (var i = 0; i < Pages; i++)
+            {
+                var record = records[((i * 7) + (reader * 37)) % Pages];
+                Assert.True(file.TryReadRecord(record.Offset, out var read));
+                Assert.True(read.Bytes.AsSpan().SequenceEqual(logical.AsSpan((int)record.Offset, Vertices * 20)));
+            }
+        });
+
+        Assert.Equal(256, file.ResidentPages);
+    }
+
+    /// <summary>
     ///     Test 5. R3: the set keys files by their stem hash, so an object naming the second file's hash reads from it
     ///     although the first file holds a record at the same offset (near miss: the first file's bytes). The same stem
     ///     in a later directory is shadowed: the first directory's record is returned and <c>ShadowedFiles</c> is 1

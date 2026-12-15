@@ -69,14 +69,37 @@ internal static class BsVertexDataDecoder
         ArgumentNullException.ThrowIfNull(data);
         ArgumentOutOfRangeException.ThrowIfNegative(vertexCount);
 
-        var vertexSize = (int)(vertexDesc & 0xF) * 4;
-
         // Vertex Attributes occupy the high 12 bits of the descriptor (see nif.xml BSVertexDesc).
         var attributes = BsVertexAttributes.Of(vertexDesc);
         var hasNormal = (attributes & BsVertexAttributes.Normals) != 0;
         var hasTangent = (attributes & BsVertexAttributes.Tangents) != 0;
         var hasUv = (attributes & BsVertexAttributes.Uvs) != 0;
         var hasColor = (attributes & BsVertexAttributes.VertexColors) != 0;
+
+        // The bitangent is stored split: X rides after the position (half/float), Y in the normal's
+        // 4th byte, Z in the tangent's 4th byte, so reconstructing it needs both attributes present.
+        var buffers = new BsVertexBuffers(
+            new float[vertexCount * 3],
+            hasNormal ? new float[vertexCount * 3] : null,
+            hasTangent ? new float[vertexCount * 3] : null,
+            hasTangent && hasNormal ? new float[vertexCount * 3] : null,
+            hasUv ? new float[vertexCount * 2] : null,
+            hasColor ? new byte[vertexCount * 4] : null);
+        DecodeInto(buffers, data, offset, vertexCount, vertexDesc, fullPrecisionByVersion, bigEndian,
+            hasStoredPositions);
+        return buffers;
+    }
+
+    /// <summary>
+    ///     The vertex loop of <see cref="Decode" />, writing into <paramref name="target" />: arrays at least as long as
+    ///     the run needs, present for exactly the attributes the descriptor names. Values past the run are left alone.
+    /// </summary>
+    internal static void DecodeInto(BsVertexBuffers target, byte[] data, int offset, int vertexCount, ulong vertexDesc,
+        bool fullPrecisionByVersion, bool bigEndian, bool hasStoredPositions = true)
+    {
+        var (positions, normals, tangents, bitangents, uvs, colors) = target;
+        var vertexSize = (int)(vertexDesc & 0xF) * 4;
+        var attributes = BsVertexAttributes.Of(vertexDesc);
 
         // Skyrim SE stores full-precision float3 positions; Fallout 4 uses half3 unless the
         // Full_Precision attribute (0x400) is set.
@@ -87,15 +110,6 @@ internal static class BsVertexDataDecoder
         var normalOffset = (int)((vertexDesc >> 16) & 0xF) * 4;
         var tangentOffset = (int)((vertexDesc >> 20) & 0xF) * 4;
         var colorOffset = (int)((vertexDesc >> 24) & 0xF) * 4;
-
-        var positions = new float[vertexCount * 3];
-        var normals = hasNormal ? new float[vertexCount * 3] : null;
-        // The bitangent is stored split: X rides after the position (half/float), Y in the normal's
-        // 4th byte, Z in the tangent's 4th byte, so reconstructing it needs both attributes present.
-        var tangents = hasTangent ? new float[vertexCount * 3] : null;
-        var bitangents = hasTangent && hasNormal ? new float[vertexCount * 3] : null;
-        var uvs = hasUv ? new float[vertexCount * 2] : null;
-        var colors = hasColor ? new byte[vertexCount * 4] : null;
 
         for (var v = 0; v < vertexCount; v++)
         {
@@ -162,7 +176,5 @@ internal static class BsVertexDataDecoder
                 colors[v * 4 + 3] = data[c + 3];
             }
         }
-
-        return new BsVertexBuffers(positions, normals, tangents, bitangents, uvs, colors);
     }
 }

@@ -239,6 +239,31 @@ public sealed class PrecombinedShapeBuilderTests
     }
 
     /// <summary>
+    ///     Every record of a shape is decoded into the same reused arrays. A 3-vertex record between two 100-vertex ones
+    ///     must place only its own vertices and indices. Near miss: reading the reused arrays at their full length.
+    /// </summary>
+    [Fact]
+    public void Builder_ReusedRecordArraysCarryNothingOver()
+    {
+        var many = Enumerable.Range(0, 100).Select(v => ((float)v, (float)(v + 1), (float)(v + 2))).ToArray();
+        var manyIndices = Enumerable.Range(0, 99).Select(i => (ushort)(99 - i)).ToArray();
+        var source = new MemorySource();
+        source.Add(0xA0000001, 0, PositionDesc, 100, Record(VertexBit, many), manyIndices);
+        source.Add(0xA0000001, 900, PositionDesc, 3,
+            Record(VertexBit, [(500f, 0f, 0f), (501f, 0f, 0f), (502f, 0f, 0f)]), [2, 1, 0]);
+        var large = Obj(0xA0000001, 0, 100, [33, 0, 0], [0, 99, 99], PositionDesc, T(Identity, 0f, 0f, 0f));
+        var small = Obj(0xA0000001, 900, 3, [1, 0, 0], [0, 3, 3], PositionDesc, T(Identity, 0f, 0f, 0f));
+
+        var geometry = Build(Extra(203, 67, large, small, large), null, source);
+
+        var one = many.SelectMany(static p => new[] { p.Item1, p.Item2, p.Item3 }).ToArray();
+        float[] positions = [.. one, 500f, 0f, 0f, 501f, 0f, 0f, 502f, 0f, 0f, .. one];
+        ushort[] triangles = [.. manyIndices, 102, 101, 100, .. manyIndices.Select(static i => (ushort)(i + 103))];
+        Assert.Equal(positions, geometry.Positions);
+        Assert.Equal(triangles, geometry.Triangles);
+    }
+
+    /// <summary>
     ///     Test 17 (FO4-PRECOMBINE2: R9b retired). A (4, 0, 0) at T1 and T2; B (0, 0, 6), a far-only object, at T1 and
     ///     T3; C (0, 2, 0) at T4. T1 is also a transform of the near object A, the case R9b left out. Every instance is
     ///     kept: (8, 2, 12), the stored sizes, and 15 vertices. Vertex bases: A 0 and 3, B 6 (T1) and 9 (T3), C 12. So

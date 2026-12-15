@@ -1,5 +1,6 @@
 #if WINDOWS_GUI
 using BethesdaMultitool.Core.Formats.Nif.Materials;
+using System.Buffers;
 using System.Diagnostics;
 using System.Numerics;
 using System.Threading;
@@ -2175,8 +2176,11 @@ internal sealed class ReferenceMeshCache12 : IDisposable, ISubmissionParticipant
             return MeshMaterializationResult.LiveMemoryHeld;
         }
 
-        var vertices = new GpuMeshUploader.GpuVertex[totalVertexCount];
-        var indices = new ushort[totalIndexCount];
+        // The combined copies are read only during this call, so their arrays are reused.
+        using var vertexOwner = MemoryPool<GpuMeshUploader.GpuVertex>.Shared.Rent(totalVertexCount);
+        using var indexOwner = MemoryPool<ushort>.Shared.Rent(totalIndexCount);
+        var vertices = vertexOwner.Memory[..totalVertexCount];
+        var indices = indexOwner.Memory[..totalIndexCount];
         var vertexStarts = new int[decoded.Submeshes.Count];
         var indexStarts = new int[decoded.Submeshes.Count];
 
@@ -2187,8 +2191,8 @@ internal sealed class ReferenceMeshCache12 : IDisposable, ISubmissionParticipant
             var sub = decoded.Submeshes[i];
             vertexStarts[i] = vertexCursor;
             indexStarts[i] = indexCursor;
-            sub.Vertices.AsSpan().CopyTo(vertices.AsSpan(vertexCursor));
-            sub.Indices.AsSpan().CopyTo(indices.AsSpan(indexCursor));
+            sub.Vertices.AsSpan().CopyTo(vertices.Span[vertexCursor..]);
+            sub.Indices.AsSpan().CopyTo(indices.Span[indexCursor..]);
             vertexCursor += sub.Vertices.Length;
             indexCursor += sub.Indices.Length;
         }
@@ -2203,8 +2207,8 @@ internal sealed class ReferenceMeshCache12 : IDisposable, ISubmissionParticipant
             geometry = resources.AcquireGeometry(retainAllocation =>
             {
                 var vertexBytes =
-                    System.Runtime.InteropServices.MemoryMarshal.AsBytes<GpuMeshUploader.GpuVertex>(vertices);
-                var indexBytes = System.Runtime.InteropServices.MemoryMarshal.AsBytes<ushort>(indices);
+                    System.Runtime.InteropServices.MemoryMarshal.AsBytes<GpuMeshUploader.GpuVertex>(vertices.Span);
+                var indexBytes = System.Runtime.InteropServices.MemoryMarshal.AsBytes<ushort>(indices.Span);
                 return geometryArena.BackingMode == GpuGeometryArenaBackingMode.UploadHeap
                     ? geometryArena.Upload(vertexBytes, indexBytes, debugTag: modelPath, retainAllocation: retainAllocation)
                     : geometryArena.Upload(
@@ -2239,7 +2243,7 @@ internal sealed class ReferenceMeshCache12 : IDisposable, ISubmissionParticipant
         var meshLocalRadiusSq = 0f;
         var aabbMin = new Vector3(float.PositiveInfinity);
         var aabbMax = new Vector3(float.NegativeInfinity);
-        foreach (var v in vertices)
+        foreach (ref readonly var v in vertices.Span)
         {
             var p = v.Position;
             var lenSq = p.LengthSquared();
@@ -2845,10 +2849,10 @@ internal sealed class ReferenceMeshCache12 : IDisposable, ISubmissionParticipant
                     var added = submeshes[^1];
                     added.DebugVertexHash = GeometryArenaDiagnostics.Fnv1a64(
                         System.Runtime.InteropServices.MemoryMarshal.AsBytes(
-                            vertices.AsSpan(vertexStarts[i], sub.Vertices.Length)));
+                            vertices.Span.Slice(vertexStarts[i], sub.Vertices.Length)));
                     added.DebugIndexHash = GeometryArenaDiagnostics.Fnv1a64(
                         System.Runtime.InteropServices.MemoryMarshal.AsBytes(
-                            indices.AsSpan(indexStarts[i], sub.Indices.Length)));
+                            indices.Span.Slice(indexStarts[i], sub.Indices.Length)));
                 }
             }
             catch (Exception ex)

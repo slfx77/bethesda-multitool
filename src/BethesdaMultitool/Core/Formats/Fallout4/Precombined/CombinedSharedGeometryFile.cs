@@ -1,3 +1,4 @@
+using System.Buffers;
 using System.Buffers.Binary;
 using System.Globalization;
 using System.IO.Compression;
@@ -27,7 +28,9 @@ internal readonly record struct CombinedGeometryRecord(ulong VertexDesc, int Ver
 ///     <para>
 ///         Reads are positional (<see cref="RandomAccess" /> on one handle), so concurrent decode tasks need no stream
 ///         lock. The page table and the index stay resident; inflated pages are kept in a bounded cache of
-///         <see cref="PageCacheCapacity" /> pages (16 MiB) under a lock, each an immutable array inflated outside it.
+///         <see cref="PageCacheCapacity" /> pages (16 MiB) under a lock, each inflated outside it. A page's array comes
+///         from the shared pool and returns there once the page has left the cache and no read copies from it: a Boston
+///         load inflates about 20,000 pages, which as fresh arrays was its largest source of garbage.
 ///     </para>
 ///     <para>
 ///         Checks BMT adds (the engine is not shown to make them): the page table tiles from the end of the index to the
@@ -64,7 +67,7 @@ internal sealed class CombinedSharedGeometryFile : IDisposable
     private readonly SafeFileHandle _handle;
     private readonly string _name;
     private readonly Lock _gate = new();
-    private readonly Dictionary<int, (byte[] Data, LinkedListNode<int> Node)> _pages = [];
+    private readonly Dictionary<int, Page> _pages = [];
     private readonly LinkedList<int> _recency = new();
     private long _pageInflations;
     private bool _disposed;
@@ -163,20 +166,26 @@ internal sealed class CombinedSharedGeometryFile : IDisposable
         var written = 0;
         while (written < length)
         {
-            var page = (int)(position / PageSize);
             var within = (int)(position % PageSize);
-            var data = GetPage(page);
-            var take = Math.Min(length - written, data.Length - within);
-            if (take <= 0)
+            var page = BorrowPage((int)(position / PageSize));
+            try
             {
-                throw Refusal(name: _name, field: string.Create(CultureInfo.InvariantCulture,
-                    $"record at logical offset {logicalOffset}"), offset: position,
-                    reason: "runs past the end of its page");
-            }
+                var take = Math.Min(length - written, page.Length - within);
+                if (take <= 0)
+                {
+                    throw Refusal(name: _name, field: string.Create(CultureInfo.InvariantCulture,
+                        $"record at logical offset {logicalOffset}"), offset: position,
+                        reason: "runs past the end of its page");
+                }
 
-            data.AsSpan(within, take).CopyTo(bytes.AsSpan(written));
-            written += take;
-            position += take;
+                page.Data.AsSpan(within, take).CopyTo(bytes.AsSpan(written));
+                written += take;
+                position += take;
+            }
+            finally
+            {
+                ReturnPage(page);
+            }
         }
 
         record = new CombinedGeometryRecord(vertexDesc, vertexCount, indexCount, bytes);
@@ -194,6 +203,11 @@ internal sealed class CombinedSharedGeometryFile : IDisposable
             }
 
             Volatile.Write(ref _disposed, true);
+            foreach (var page in _pages.Values)
+            {
+                Retire(page);
+            }
+
             _pages.Clear();
             _recency.Clear();
         }
@@ -339,81 +353,128 @@ internal sealed class CombinedSharedGeometryFile : IDisposable
 
         var file = new CombinedSharedGeometryFile(fullPath, handle, pageSizes, pageOffsets, offsets, descs, vertexCounts,
             indexCounts, logicalLength);
-        file.Admit(pages - 1, lastPage);
+        lock (file._gate)
+        {
+            file.Admit(pages - 1, lastPage);
+        }
+
         return file;
     }
 
     private static int RecordLength(ulong vertexDesc, int vertexCount, int indexCount) =>
         (vertexCount * (int)((vertexDesc & 0xF) * 4)) + (2 * indexCount);
 
-    private byte[] GetPage(int page)
+    /// <summary>The page's inflated bytes, held for one reader until <see cref="ReturnPage" />.</summary>
+    private Page BorrowPage(int index)
     {
         lock (_gate)
         {
             ObjectDisposedException.ThrowIf(_disposed, this);
-            if (_pages.TryGetValue(page, out var cached))
+            if (_pages.TryGetValue(index, out var cached))
             {
-                Touch(cached.Node);
-                return cached.Data;
+                return Borrow(cached);
             }
         }
 
-        var data = InflatePage(_handle, _name, page, _pageOffsets[page], _pageSizes[page],
-            isLast: page == _pageSizes.Length - 1);
+        var inflated = InflatePage(_handle, _name, index, _pageOffsets[index], _pageSizes[index],
+            isLast: index == _pageSizes.Length - 1);
         Interlocked.Increment(ref _pageInflations);
-        return Admit(page, data);
+        lock (_gate)
+        {
+            if (_pages.TryGetValue(index, out var existing))
+            {
+                Retire(inflated); // Another read inflated the same page first.
+                return Borrow(existing);
+            }
+
+            inflated.Readers = 1;
+            if (!_disposed)
+            {
+                Admit(index, inflated);
+            }
+
+            return inflated;
+        }
     }
 
-    private byte[] Admit(int page, byte[] data)
+    /// <summary>Ends one read of a page; the last one returns the array of a page that has left the cache.</summary>
+    private void ReturnPage(Page page)
     {
         lock (_gate)
         {
-            if (_pages.TryGetValue(page, out var existing))
+            page.Readers--;
+            if (page.Node is null)
             {
-                Touch(existing.Node);
-                return existing.Data;
+                Retire(page);
             }
-
-            if (_disposed)
-            {
-                return data;
-            }
-
-            var node = _recency.AddFirst(page);
-            _pages[page] = (data, node);
-            while (_pages.Count > PageCacheCapacity && _recency.Last is { } oldest)
-            {
-                _recency.RemoveLast();
-                _pages.Remove(oldest.Value);
-            }
-
-            return data;
         }
     }
 
-    private void Touch(LinkedListNode<int> node)
+    /// <summary>Keeps a page as the most recent one and drops the oldest beyond the capacity. Runs under the lock.</summary>
+    private void Admit(int index, Page page)
     {
-        if (!ReferenceEquals(_recency.First, node))
+        page.Node = _recency.AddFirst(index);
+        _pages[index] = page;
+        while (_pages.Count > PageCacheCapacity && _recency.Last is { } oldest)
+        {
+            _recency.RemoveLast();
+            if (_pages.Remove(oldest.Value, out var dropped))
+            {
+                Retire(dropped);
+            }
+        }
+    }
+
+    /// <summary>Marks a page as outside the cache and returns its array unless a read still copies from it.</summary>
+    private static void Retire(Page page)
+    {
+        page.Node = null;
+        if (page.Readers == 0)
+        {
+            ArrayPool<byte>.Shared.Return(page.Data);
+        }
+    }
+
+    private Page Borrow(Page page)
+    {
+        page.Readers++;
+        if (page.Node is { } node && !ReferenceEquals(_recency.First, node))
         {
             _recency.Remove(node);
             _recency.AddFirst(node);
         }
+
+        return page;
     }
 
-    private static byte[] InflatePage(SafeFileHandle handle, string name, int page, long fileOffset, uint compressedSize,
+    private static Page InflatePage(SafeFileHandle handle, string name, int page, long fileOffset, uint compressedSize,
+        bool isLast)
+    {
+        var packedLength = checked((int)compressedSize);
+        var compressed = ArrayPool<byte>.Shared.Rent(packedLength);
+        try
+        {
+            ReadAt(handle, name, fileOffset, compressed.AsSpan(0, packedLength));
+            return InflatePage(compressed, packedLength, name, page, fileOffset, isLast);
+        }
+        finally
+        {
+            ArrayPool<byte>.Shared.Return(compressed);
+        }
+    }
+
+    private static Page InflatePage(byte[] compressed, int packedLength, string name, int page, long fileOffset,
         bool isLast)
     {
         var field = string.Create(CultureInfo.InvariantCulture, $"page {page}");
-        var compressed = new byte[compressedSize];
-        ReadAt(handle, name, fileOffset, compressed);
-        var inflated = new byte[PageSize];
+        var inflated = ArrayPool<byte>.Shared.Rent(PageSize); // A refused page leaves its array to the collector.
         int read;
         bool overlong;
         try
         {
-            using var source = new MemoryStream(compressed, writable: false);
+            using var source = new MemoryStream(compressed, 0, packedLength, writable: false);
             using var zlib = new ZLibStream(source, CompressionMode.Decompress);
-            read = zlib.ReadAtLeast(inflated, PageSize, throwOnEndOfStream: false);
+            read = zlib.ReadAtLeast(inflated.AsSpan(0, PageSize), PageSize, throwOnEndOfStream: false);
             overlong = read == PageSize && zlib.ReadByte() != -1;
         }
         catch (InvalidDataException failure)
@@ -435,7 +496,7 @@ internal sealed class CombinedSharedGeometryFile : IDisposable
                 $"inflates to {read} bytes; {rule}"));
         }
 
-        var trailer = BinaryPrimitives.ReadUInt32BigEndian(compressed.AsSpan(compressed.Length - 4));
+        var trailer = BinaryPrimitives.ReadUInt32BigEndian(compressed.AsSpan(packedLength - 4, 4));
         var checksum = Adler32(inflated.AsSpan(0, read));
         if (trailer != checksum)
         {
@@ -443,12 +504,7 @@ internal sealed class CombinedSharedGeometryFile : IDisposable
                 $"the zlib stream does not end with the Adler-32 of its inflated bytes (trailer 0x{trailer:X8}, Adler-32 0x{checksum:X8})"));
         }
 
-        if (read != PageSize)
-        {
-            Array.Resize(ref inflated, read);
-        }
-
-        return inflated;
+        return new Page(inflated, read);
     }
 
     private static void ReadAt(SafeFileHandle handle, string name, long offset, Span<byte> destination)
@@ -494,4 +550,19 @@ internal sealed class CombinedSharedGeometryFile : IDisposable
     private static InvalidDataException Refusal(string name, string field, long offset, string reason) =>
         new(string.Create(CultureInfo.InvariantCulture,
             $"{name}: {field} at offset {offset}: {reason}."));
+
+    /// <summary>One inflated page in a pooled array; its members change only under the file's lock.</summary>
+    private sealed class Page(byte[] data, int length)
+    {
+        internal byte[] Data { get; } = data;
+
+        /// <summary>The inflated bytes; the array may be longer.</summary>
+        internal int Length { get; } = length;
+
+        /// <summary>Its place in the recency list, or null while it is not cached.</summary>
+        internal LinkedListNode<int>? Node { get; set; }
+
+        /// <summary>The reads copying from it now.</summary>
+        internal int Readers { get; set; }
+    }
 }
