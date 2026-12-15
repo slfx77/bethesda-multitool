@@ -109,6 +109,71 @@ public sealed class GpuTextureCacheLevelIntegrationTests
         Assert.Equal(0, fixture.Cache.PendingUploadCount);
     }
 
+    /// <summary>The level is known before the read starts, so the mips a distant texture does without are never read.</summary>
+    [Fact]
+    public void A_distant_texture_reads_only_the_mips_it_shows()
+    {
+        GpuTestGuard.SkipUnlessEnabled();
+        using var archive = new LevelTextureArchive(1024);
+        using var fixture = new Fixture(archive.Resolver());
+        fixture.Cache.ReadsWaitForLevels = true;
+        var entry = fixture.Cache.GetOrUpload(LevelTextureArchive.TexturePath);
+        Assert.Equal((0, 1), (fixture.Cache.FrameActiveResolves, fixture.Cache.PendingResolveCount));
+        fixture.Cache.StageLevel(entry, 2);
+        fixture.PumpUntil(() => entry.IsResident);
+        Assert.Equal((256UL, 9), Size(entry));
+        Assert.Equal(2, entry.Level);
+        Assert.Equal(0, fixture.Cache.PendingLevelChangeCount);
+        Assert.Equal([2], fixture.OmittedMipsOfReads());
+
+        // The file's own size was kept, so the texture can still return to it.
+        Assert.True(fixture.Cache.RequestLevel(entry, 0, allowUpgrade: true));
+        fixture.PumpUntil(() => fixture.Cache.PendingLevelChangeCount == 0);
+        Assert.Equal((1024UL, 11), Size(entry));
+        Assert.Equal([2, 0], fixture.OmittedMipsOfReads());
+    }
+
+    [Fact]
+    public void A_viewer_that_comes_closer_after_the_read_sees_it_first_and_then_the_rest()
+    {
+        GpuTestGuard.SkipUnlessEnabled();
+        using var archive = new LevelTextureArchive(1024);
+        using var fixture = new Fixture(archive.Resolver());
+        fixture.Cache.ReadsWaitForLevels = true;
+        var entry = fixture.Cache.GetOrUpload(LevelTextureArchive.TexturePath);
+        fixture.Cache.StageLevel(entry, 2);
+        fixture.Frame();
+        fixture.WaitForReads();
+        fixture.Cache.StageLevel(entry, 0);
+        fixture.PumpUntil(() => entry.IsResident);
+        Assert.Equal((256UL, 9), Size(entry));
+        Assert.Equal(1, fixture.Cache.PendingLevelChangeCount);
+        fixture.PumpUntil(() => fixture.Cache.PendingLevelChangeCount == 0);
+        Assert.Equal((1024UL, 11), Size(entry));
+        Assert.Equal(0, fixture.Cache.PendingUploadCount);
+    }
+
+    [Fact]
+    public void A_resident_texture_never_shows_less_than_is_wanted_by_then()
+    {
+        GpuTestGuard.SkipUnlessEnabled();
+        using var archive = new LevelTextureArchive(1024);
+        using var fixture = new Fixture(archive.Resolver());
+        var entry = fixture.Cache.GetOrUpload(LevelTextureArchive.TexturePath);
+        fixture.PumpUntil(() => entry.IsResident);
+        fixture.Cache.RequestLevel(entry, 2, allowUpgrade: true);
+        fixture.Frame();
+        fixture.WaitForReads();
+        fixture.Cache.RequestLevel(entry, 1, allowUpgrade: true);
+        fixture.PumpUntil(() =>
+        {
+            Assert.NotEqual(256UL, Size(entry).Width);
+            return fixture.Cache.PendingLevelChangeCount == 0;
+        });
+        Assert.Equal((512UL, 10), Size(entry));
+        Assert.Equal([0, 2, 1], fixture.OmittedMipsOfReads());
+    }
+
     private static (ulong Width, int Mips) Size(GpuTextureCache12.Entry entry) =>
         (entry.Texture.Description.Width, entry.Texture.Description.MipLevels);
 
@@ -122,13 +187,18 @@ public sealed class GpuTextureCacheLevelIntegrationTests
         private readonly NifGpuTextureResolver _resolver;
 
         internal Fixture(int side)
+            : this(new NifGpuTextureResolver(_ => Square(side)))
         {
+        }
+
+        internal Fixture(NifGpuTextureResolver resolver)
+        {
+            _resolver = resolver;
             _gpu = GpuDevice12.Create(adapterPolicy: GpuAdapterPolicy.WarpOnly)!;
             Assert.NotNull(_gpu);
             _heap = new GpuDescriptorHeapAllocator12(
                 _gpu, DescriptorHeapType.ConstantBufferViewShaderResourceViewUnorderedAccessView, 16, 2, 8);
             _recorder = new GpuCommandRecorder12(_gpu);
-            _resolver = new NifGpuTextureResolver(_ => Square(side));
             Cache = new GpuTextureCache12(_gpu, _recorder, _heap, _resolver, _queue);
         }
 
@@ -141,17 +211,7 @@ public sealed class GpuTextureCacheLevelIntegrationTests
             while (!complete())
             {
                 Assert.True(Stopwatch.GetElapsedTime(started) < TimeSpan.FromSeconds(10), "The texture work did not finish.");
-                _recorder.BeginFrame();
-                try
-                {
-                    Cache.ResetFrameStats();
-                    _recorder.EndFrame();
-                }
-                finally
-                {
-                    _recorder.AbortFrame();
-                }
-
+                Frame();
                 if (!complete())
                 {
                     cancellation.WaitHandle.WaitOne(5);
@@ -159,6 +219,29 @@ public sealed class GpuTextureCacheLevelIntegrationTests
                 }
             }
         }
+
+        internal void Frame()
+        {
+            _recorder.BeginFrame();
+            try
+            {
+                Cache.ResetFrameStats();
+                _recorder.EndFrame();
+            }
+            finally
+            {
+                _recorder.AbortFrame();
+            }
+        }
+
+        /// <summary>Lets the running reads finish without a frame that would take their results.</summary>
+        internal void WaitForReads() => Assert.True(
+            SpinWait.SpinUntil(() => Cache.FrameActiveResolves == 0, TimeSpan.FromSeconds(10)), "The read did not finish.");
+
+        /// <summary>For each read of the archive, in order, how many of the largest mips it left out.</summary>
+        internal int[] OmittedMipsOfReads() => _resolver.AssetSelection!.Receipts()
+            .Where(static receipt => receipt.PayloadSha256 is not null)
+            .Select(static receipt => receipt.OmittedMips).ToArray();
 
         /// <summary>Lets every submitted frame finish, then runs the deletions they held back.</summary>
         internal void Retire()

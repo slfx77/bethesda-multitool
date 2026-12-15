@@ -162,6 +162,18 @@ public sealed class ArchiveHandle : IDisposable
     }
 
     /// <summary>
+    ///     <see cref="ExtractBounded" /> for a reader that can do without a texture's largest mips. Only
+    ///     a BA2 texture entry is stored so that they can be left out; every other entry comes whole.
+    /// </summary>
+    internal TextureFileRead ExtractTextureBounded(ArchiveEntry entry, long maximumBytes, TextureMipOmission omission)
+    {
+        return AsBa2Extractor is { } ba2 && entry.Size <= maximumBytes &&
+               entry.Record is Ba2FileRecord { Kind: Ba2HeaderType.Texture } record
+            ? ba2.ExtractSmallerMips(record, omission)
+            : new TextureFileRead(ExtractBounded(entry, maximumBytes));
+    }
+
+    /// <summary>
     ///     Extracts an entry to <paramref name="outputDir" /> under its virtual path. Returns whether
     ///     the file was written (or already present when <paramref name="overwrite" /> is false).
     /// </summary>

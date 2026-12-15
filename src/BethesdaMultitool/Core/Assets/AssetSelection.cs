@@ -46,6 +46,11 @@ internal sealed record AssetSelectionReceipt(string Policy, string PlanIdentity,
 {
     public string SourceIdentityScope => "file-length-and-last-write-time";
     public string PayloadHashScope => "extracted-bytes-sha256";
+
+    /// <summary>How many of a texture's largest mips the read left out; the payload hash covers the bytes read.</summary>
+    [JsonIgnore(Condition = JsonIgnoreCondition.WhenWritingDefault)]
+    public int OmittedMips { get; init; }
+
     public bool EnginePriorityVerified => false;
 }
 

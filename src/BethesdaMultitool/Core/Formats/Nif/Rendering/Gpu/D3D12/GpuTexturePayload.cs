@@ -43,6 +43,12 @@ internal sealed record GpuTexturePayload(
     internal IReadOnlyList<BethesdaMultitool.Core.Assets.AssetSelectionReceipt> AssetReadReceipts { get; init; } = [];
     internal string? Derivation { get; init; }
 
+    /// <summary>How many of the file's largest mips this payload leaves out.</summary>
+    internal int OmittedMips { get; init; }
+
+    /// <summary>The size of the file's largest mip, when the payload leaves it out.</summary>
+    internal (int Width, int Height)? FileSize { get; init; }
+
     /// <summary>
     ///     Whether the source file stores its texels in an sRGB format (a DDS_HEADER_DXT10 dxgiFormat of 29, 72, 75,
     ///     78, 91, 93 or 99; <see cref="DdsStoredColorEncoding" />). Only a drawn Starfield layer stack reads it (B23):
@@ -73,7 +79,9 @@ internal sealed record GpuTexturePayload(
         {
             Width = MipLevels[count].Width,
             Height = MipLevels[count].Height,
-            MipLevels = MipLevels.Skip(count).ToArray()
+            MipLevels = MipLevels.Skip(count).ToArray(),
+            OmittedMips = OmittedMips + count,
+            FileSize = FileSize ?? (Width, Height)
         };
 
     /// <summary>

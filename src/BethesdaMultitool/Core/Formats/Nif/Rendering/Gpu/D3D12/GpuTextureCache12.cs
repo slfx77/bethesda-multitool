@@ -213,6 +213,12 @@ internal sealed unsafe class GpuTextureCache12 : ITrackableResource, IDisposable
 
     public int PendingResolveCount => _resolveQueue.QueuedCount;
 
+    /// <summary>
+    ///     Whether a new texture's read starts with the next frame instead of at once, so that the caller can first say
+    ///     with <see cref="StageLevel" /> how much of the file it needs.
+    /// </summary>
+    internal bool ReadsWaitForLevels { get; set; }
+
     /// <summary>Resident textures being replaced by the same texture with more or fewer mips.</summary>
     internal int PendingLevelChangeCount { get; private set; }
 
@@ -578,7 +584,11 @@ internal sealed unsafe class GpuTextureCache12 : ITrackableResource, IDisposable
             FrameQueuedResolves++;
         }
 
-        _resolveQueue.Pump();
+        if (!ReadsWaitForLevels)
+        {
+            _resolveQueue.Pump();
+        }
+
         return entry;
     }
 
@@ -881,7 +891,20 @@ internal sealed unsafe class GpuTextureCache12 : ITrackableResource, IDisposable
                 continue;
             }
 
-            payload = payload.WithoutLargestMips(level);
+            if (level < payload.OmittedMips)
+            {
+                // The viewer came closer after the file was read.
+                if (node.ChangingLevel)
+                {
+                    EndLevelChange(node, failed: false);
+                    StartLevelChange(node);
+                    continue;
+                }
+
+                level = payload.OmittedMips; // Nothing draws yet: show this, and read the rest once it is resident.
+            }
+
+            payload = payload.WithoutLargestMips(level - payload.OmittedMips);
             var byteSize = Math.Max(1L, payload.ByteSize);
             if (!budget.CanStart(byteSize))
             {
@@ -1200,7 +1223,8 @@ internal sealed unsafe class GpuTextureCache12 : ITrackableResource, IDisposable
         }
 
         var started = RendererProfilerTrace.IsEnabled ? Stopwatch.GetTimestamp() : 0;
-        var payload = _resolver.GetTexture(cacheKey);
+        // The render thread may change the level meanwhile; the dispatch compares what was read with what is then wanted.
+        var payload = _resolver.GetTextureLevel(cacheKey, node.Entry.DesiredLevel);
         node.ResolvedMissing = payload is null &&
             !_resolver.IsUnauthoredStarfieldNormalMap(BethesdaMultitool.Core.Assets.AssetCacheIdentity.PathOf(cacheKey));
 
@@ -1217,6 +1241,7 @@ internal sealed unsafe class GpuTextureCache12 : ITrackableResource, IDisposable
                 ["assetDerivation"] = payload?.Derivation,
                 ["assetReadReceipts"] = BethesdaMultitool.Core.Assets.AssetSelectionJson.Serialize(payload?.AssetReadReceipts ?? []),
                 ["bytes"] = payload?.ByteSize ?? 0,
+                ["omittedMips"] = payload?.OmittedMips ?? 0,
                 ["elapsedMs"] = Stopwatch.GetElapsedTime(started).TotalMilliseconds
             });
         }
@@ -1870,9 +1895,8 @@ internal sealed unsafe class GpuTextureCache12 : ITrackableResource, IDisposable
         /// <summary>Records the file's own size, which decides how many mips it can drop. Cube maps and arrays drop none.</summary>
         internal void SetSource(GpuTexturePayload payload)
         {
-            _sourceWidth = payload.Width;
-            _sourceHeight = payload.Height;
-            _sourceMips = payload.ArraySize > 1 ? 1 : payload.MipCount;
+            (_sourceWidth, _sourceHeight) = payload.FileSize ?? (payload.Width, payload.Height);
+            _sourceMips = payload.ArraySize > 1 ? 1 : payload.MipCount + payload.OmittedMips;
             _sourceCompressed = payload.IsCompressed;
         }
 

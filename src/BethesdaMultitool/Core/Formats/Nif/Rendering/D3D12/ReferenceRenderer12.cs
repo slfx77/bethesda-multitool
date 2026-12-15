@@ -1165,7 +1165,11 @@ internal sealed partial class ReferenceRenderer12 : Abstractions.IReferenceRende
 
         _pipelines = new ReferencePipelineFactory12(gpu, rootSignature, game);
         ShadowCasterReachRule = SunShadowCasterReachRule.For(game);
-        _textureLevels = game == BethesdaGame.Fallout4 ? new ReferenceTextureLevels12(meshCache.TextureCache) : null;
+        if (game == BethesdaGame.Fallout4)
+        {
+            _textureLevels = new ReferenceTextureLevels12(meshCache.TextureCache);
+            meshCache.TextureCache.ReadsWaitForLevels = true;
+        }
 
         var blendedIndirectRequested = BlendedIndirectSubmissionPolicy.IsEnabled(game, BlendedIndirectOverride);
         if (OpaqueIndirectRequested || StaticOpaquePacketRequested || blendedIndirectRequested)

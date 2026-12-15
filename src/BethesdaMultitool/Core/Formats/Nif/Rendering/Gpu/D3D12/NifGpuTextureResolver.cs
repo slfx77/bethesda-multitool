@@ -1,5 +1,6 @@
 using BethesdaMultitool.Core.Assets;
 using BethesdaMultitool.Core.Diagnostics;
+using BethesdaMultitool.Core.Formats.Bsa.Ba2;
 using BethesdaMultitool.Core.Formats.Dds;
 using BethesdaMultitool.Core.Formats.Ddx;
 using BethesdaMultitool.Core.Formats.Nif.Rendering.Textures;
@@ -107,13 +108,21 @@ internal sealed class NifGpuTextureResolver : IDisposable
     ///     Trailing leaf-mip and Starfield material-slot markers survive as part of the cache key but
     ///     are stripped for path normalization and source lookup.
     /// </summary>
-    public GpuTexturePayload? GetTexture(string texturePath)
+    public GpuTexturePayload? GetTexture(string texturePath) => GetTextureLevel(texturePath, level: 0);
+
+    /// <summary>
+    ///     <see cref="GetTexture" /> for a viewer far enough away to ask for a level of
+    ///     <see cref="Fallout4TextureDegradePolicy" />. The payload leaves out at most that level's mips: an archive gives
+    ///     up whole chunks only, and any other source gives the whole file. It belongs to the caller alone and is not
+    ///     cached here.
+    /// </summary>
+    internal GpuTexturePayload? GetTextureLevel(string texturePath, int level)
     {
         try
         {
             var key = texturePath != AssetCacheIdentity.PathOf(texturePath)
                 ? texturePath : GetCacheKey(texturePath);
-            var payload = _cache.GetOrCreate(key);
+            var payload = level > 0 && AssetSelection is not null ? LoadRecorded(key, level) : _cache.GetOrCreate(key);
             if (AssetSelection is not null &&
                 (payload is null || key != GetCacheKey(AssetCacheIdentity.PathOf(key)))) _cache.Evict(key);
             // A cached decode performs no read. Replay its original inputs into any enclosing tile capture.
@@ -260,20 +269,23 @@ internal sealed class NifGpuTextureResolver : IDisposable
         return new ConcurrentLazyCache<string, GpuTexturePayload>(
             nameof(NifGpuTextureResolver),
             ResourceCategory.CpuCache,
-            path =>
-            {
-                using var scope = AssetSelection?.CaptureReads();
-                var payload = LoadTexture(path);
-                if (scope is null) return payload;
-                var receipts = scope.Receipts;
-                _dependencies.Remember(AssetCacheIdentity.PathOf(path), receipts);
-                return payload is not null ? payload with { AssetReadReceipts = receipts } : null;
-            },
+            path => LoadRecorded(path, level: 0),
             static payload => payload.RetainedByteSize,
             StringComparer.OrdinalIgnoreCase);
     }
 
-    private GpuTexturePayload? LoadTexture(string path)
+    /// <summary>Loads a texture and attaches the receipts of every read it took.</summary>
+    private GpuTexturePayload? LoadRecorded(string path, int level)
+    {
+        using var scope = AssetSelection?.CaptureReads();
+        var payload = LoadTexture(path, level);
+        if (scope is null) return payload;
+        var receipts = scope.Receipts;
+        _dependencies.Remember(AssetCacheIdentity.PathOf(path), receipts);
+        return payload is not null ? payload with { AssetReadReceipts = receipts } : null;
+    }
+
+    private GpuTexturePayload? LoadTexture(string path, int level = 0)
     {
         path = AssetCacheIdentity.PathOf(path);
         if (string.Equals(path, OblivionEyeCubePayload.RequestPath, StringComparison.OrdinalIgnoreCase))
@@ -305,7 +317,8 @@ internal sealed class NifGpuTextureResolver : IDisposable
             sourcePath,
             variants.LeafAtlasMips,
             variants.StarfieldNormalMap,
-            variants.StarfieldOpacityMap);
+            variants.StarfieldOpacityMap,
+            variants.LeafAtlasMips ? 0 : level); // A leaf atlas builds its mips from the largest one.
     }
 
     /// <summary>
@@ -357,7 +370,8 @@ internal sealed class NifGpuTextureResolver : IDisposable
         string path,
         bool leafAtlasMips = false,
         bool starfieldNormalMap = false,
-        bool starfieldOpacityMap = false)
+        bool starfieldOpacityMap = false,
+        int level = 0)
     {
         // Fallout 4 / Fallout 76 shapes point at a .bgsm/.bgem material under materials\ instead of an
         // inline texture set; the material's diffuse path is the real texture. The CPU NifTextureResolver
@@ -366,7 +380,7 @@ internal sealed class NifGpuTextureResolver : IDisposable
         if (path.EndsWith(".bgsm", StringComparison.Ordinal) || path.EndsWith(".bgem", StringComparison.Ordinal))
         {
             var materialDiffuse = MaterialTexturePathResolver.ResolveDiffuseTexturePath(path, _sources);
-            return materialDiffuse is null ? null : TryLoadFromSources(materialDiffuse, leafAtlasMips);
+            return materialDiffuse is null ? null : TryLoadFromSources(materialDiffuse, leafAtlasMips, level: level);
         }
 
         // Starfield: the same indirection, but the material lives in the compiled database rather
@@ -426,7 +440,7 @@ internal sealed class NifGpuTextureResolver : IDisposable
             return TryLoadFromSources(path, leafAtlasMips, authoredImage: true);
         }
 
-        var texture = TryLoadFromSources(path, leafAtlasMips);
+        var texture = TryLoadFromSources(path, leafAtlasMips, level: level);
         if (texture != null)
         {
             return texture;
@@ -536,11 +550,25 @@ internal sealed class NifGpuTextureResolver : IDisposable
             : null;
     }
 
-    private GpuTexturePayload? TryLoadFromSources(string path, bool leafAtlasMips = false, bool authoredImage = false)
+    private GpuTexturePayload? TryLoadFromSources(string path, bool leafAtlasMips = false, bool authoredImage = false,
+        int level = 0)
     {
         if (AssetSelection is not null)
-            return AssetSelection.Read(path, bytes => DecodeRawTexture(bytes, path, leafAtlasMips, authoredImage))
-                .Value;
+        {
+            // Whether the stored format is block compressed is not known yet; the rule for one that is omits no more.
+            TextureMipOmission? omission = level <= 0
+                ? null
+                : (width, height, mipCount) => Fallout4TextureDegradePolicy.ApplicableLevel(
+                    level, width, height, mipCount, blockCompressed: true);
+            return AssetSelection.ReadTexture(path, omission, read =>
+            {
+                var payload = DecodeRawTexture(read.Bytes, path, leafAtlasMips, authoredImage);
+                return read.OmittedMips == 0 || payload is null
+                    ? payload
+                    : payload with { OmittedMips = read.OmittedMips, FileSize = (read.Width, read.Height) };
+            }).Value;
+        }
+
         foreach (var source in _sources)
         {
             var rawData = source.TryLoadRaw(path);

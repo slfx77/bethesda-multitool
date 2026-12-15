@@ -217,7 +217,21 @@ internal sealed class AssetSelectionSession : IDisposable
         CancellationToken cancellationToken = default) => Read(path, static bytes => bytes, maximumBytes, cancellationToken);
 
     internal SelectedAssetRead<T> Read<T>(string path, Func<byte[], T?> decode,
-        long maximumBytes = MaximumPayloadBytes, CancellationToken cancellationToken = default) where T : class
+        long maximumBytes = MaximumPayloadBytes, CancellationToken cancellationToken = default) where T : class =>
+        ReadTexture(path, omission: null, read => decode(read.Bytes), maximumBytes, cancellationToken);
+
+    /// <summary>
+    ///     Reads a texture for a caller that can do without its largest mips. Only an archive that stores them apart
+    ///     leaves any out; the receipt states how many, and its hash covers the bytes that were read.
+    /// </summary>
+    /// <param name="path">The texture's data-relative path.</param>
+    /// <param name="omission">Answers how many of the largest mips to leave out, or null to read whole files.</param>
+    /// <param name="decode">Decodes one candidate's bytes; null passes to the next candidate.</param>
+    /// <param name="maximumBytes">The most bytes a candidate may hold.</param>
+    /// <param name="cancellationToken">Cancels between candidates.</param>
+    internal SelectedAssetRead<T> ReadTexture<T>(string path, TextureMipOmission? omission,
+        Func<TextureFileRead, T?> decode, long maximumBytes = MaximumPayloadBytes,
+        CancellationToken cancellationToken = default) where T : class
     {
         _admission.EnterReadLock();
         try
@@ -237,14 +251,14 @@ internal sealed class AssetSelectionSession : IDisposable
             var candidate = group.First();
             try
             {
-                var bytes = _layers[group.Key].Read(candidate, maximumBytes, group.Key);
+                var read = _layers[group.Key].Read(candidate, maximumBytes, group.Key, omission);
                 cancellationToken.ThrowIfCancellationRequested();
-                var value = decode(bytes);
+                var value = decode(read);
                 cancellationToken.ThrowIfCancellationRequested();
                 if (value is null) { attempts.Add(new(candidate, group.Key, "decode-unavailable")); continue; }
                 attempts.Add(new(candidate, group.Key, "read"));
                 return Finish(normalized, AssetSelectionStatus.Selected, candidates, candidate, attempts,
-                    Convert.ToHexStringLower(SHA256.HashData(bytes)), value);
+                    Convert.ToHexStringLower(SHA256.HashData(read.Bytes)), value, read.OmittedMips);
             }
             catch (Exception ex) when (ex is IOException or UnauthorizedAccessException or InvalidDataException or
                 NotSupportedException or ArgumentException or OverflowException)
@@ -260,12 +274,12 @@ internal sealed class AssetSelectionSession : IDisposable
 
     private SelectedAssetRead<T> Finish<T>(string path, AssetSelectionStatus status,
         ImmutableArray<AssetCandidate> candidates, AssetCandidate? selected,
-        ImmutableArray<AssetReadAttempt>.Builder attempts, string? hash, T? value) where T : class
+        ImmutableArray<AssetReadAttempt>.Builder attempts, string? hash, T? value, int omittedMips = 0) where T : class
     {
         lock (_receiptGate)
         {
             var receipt = new AssetSelectionReceipt(Plan.Policy, Plan.Identity, path, status, candidates,
-                selected, attempts.ToImmutable(), hash, ++_sequence);
+                selected, attempts.ToImmutable(), hash, ++_sequence) { OmittedMips = omittedMips };
             if (_receipts.Count == MaximumReceipts)
             {
                 var old = _receipts.Dequeue();
@@ -674,7 +688,7 @@ internal sealed class AssetSelectionSession : IDisposable
             }
         }
 
-        internal byte[] Read(AssetCandidate candidate, long maximum, int index)
+        internal TextureFileRead Read(AssetCandidate candidate, long maximum, int index, TextureMipOmission? omission)
         {
             if (mount.Kind == AssetMountKind.MountedContainer)
             {
@@ -686,7 +700,7 @@ internal sealed class AssetSelectionSession : IDisposable
                 if (!string.Equals(read.Entry.Source, candidate.SourcePath, StringComparison.Ordinal))
                     throw new IOException("Asset source changed; create a new source plan.");
                 Check(index, null);
-                return read.Data;
+                return new TextureFileRead(read.Data);
             }
             if (mount.Kind == AssetMountKind.LooseDirectory)
             {
@@ -696,13 +710,15 @@ internal sealed class AssetSelectionSession : IDisposable
                 var bytes = new byte[checked((int)stream.Length)];
                 stream.ReadExactly(bytes);
                 Validate(candidate.SourcePath, candidate.SourceLength, candidate.SourceWriteTicks);
-                return bytes;
+                return new TextureFileRead(bytes);
             }
             // An archive candidate carries the plan's declared stat (Find), so checking the layer checks the candidate.
             var reader = Reader(index, null);
             var physical = reader.FindPhysicalEntries(candidate.VirtualPath)
                 .Single(entry => entry.Occurrence == candidate.Occurrence);
-            var data = reader.ExtractBounded(physical.Entry, maximum);
+            var data = omission is null
+                ? new TextureFileRead(reader.ExtractBounded(physical.Entry, maximum))
+                : reader.ExtractTextureBounded(physical.Entry, maximum, omission);
             Check(index, null);
             return data;
         }

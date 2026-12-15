@@ -100,11 +100,71 @@ public sealed class Ba2Extractor : IDisposable
         return Decompress(packed, (int)file.RealSize);
     }
 
-    private byte[] ExtractTexture(Ba2FileRecord file)
-    {
-        var tex = file.Texture
-                  ?? throw new InvalidDataException($"DX10 entry '{file.FullPath}' has no texture metadata.");
+    private byte[] ExtractTexture(Ba2FileRecord file) => ExtractTexture(TextureOf(file));
 
+    private static Ba2TextureInfo TextureOf(Ba2FileRecord file) => file.Texture
+        ?? throw new InvalidDataException($"DX10 entry '{file.FullPath}' has no texture metadata.");
+
+    /// <summary>
+    ///     Extracts a DX10 texture as the .dds of its smaller mips, reading none of the chunks that hold only larger
+    ///     ones. A chunk is read whole or not at all, so the result can start at a larger mip than asked for. Cube maps,
+    ///     and entries whose chunks do not cover the mips in order, come whole.
+    /// </summary>
+    /// <param name="file">The texture's entry.</param>
+    /// <param name="omission">Answers how many of the largest mips the caller does without.</param>
+    /// <returns>The .dds, how many mips it leaves out and the texture's own size.</returns>
+    internal TextureFileRead ExtractSmallerMips(Ba2FileRecord file, TextureMipOmission omission)
+    {
+        ObjectDisposedException.ThrowIf(_disposed, this);
+        var tex = TextureOf(file);
+        var first = FirstChunkToRead(tex, omission(tex.Width, tex.Height, tex.MipCount));
+        if (first == 0)
+        {
+            return new TextureFileRead(ExtractTexture(tex));
+        }
+
+        int omitted = tex.Chunks[first].StartMip;
+        var rest = tex with
+        {
+            Width = (ushort)Math.Max(1, tex.Width >> omitted),
+            Height = (ushort)Math.Max(1, tex.Height >> omitted),
+            MipCount = (byte)(tex.MipCount - omitted),
+            ChunkCount = (byte)(tex.Chunks.Count - first),
+            Chunks = tex.Chunks.GetRange(first, tex.Chunks.Count - first)
+        };
+        return new TextureFileRead(ExtractTexture(rest), omitted, tex.Width, tex.Height);
+    }
+
+    private static int FirstChunkToRead(Ba2TextureInfo tex, int mipsToOmit)
+    {
+        if (mipsToOmit <= 0 || tex.IsCubemap != 0)
+        {
+            return 0;
+        }
+
+        var first = 0;
+        var nextMip = 0;
+        for (var i = 0; i < tex.Chunks.Count; i++)
+        {
+            var chunk = tex.Chunks[i];
+            if (chunk.StartMip != nextMip || chunk.EndMip < chunk.StartMip)
+            {
+                return 0;
+            }
+
+            if (chunk.StartMip <= mipsToOmit)
+            {
+                first = i;
+            }
+
+            nextMip = chunk.EndMip + 1;
+        }
+
+        return nextMip == tex.MipCount ? first : 0;
+    }
+
+    private byte[] ExtractTexture(Ba2TextureInfo tex)
+    {
         var header = Ba2DdsHeaderWriter.BuildHeader(tex, _version);
         var surfaceBytes = tex.Chunks.Sum(c => c.FullSize);
 
