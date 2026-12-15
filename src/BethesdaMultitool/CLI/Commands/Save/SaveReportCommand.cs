@@ -5,6 +5,7 @@ using BethesdaMultitool.Core.Analysis;
 using BethesdaMultitool.Core.FileFormat;
 using BethesdaMultitool.Core.Formats.Esm.Analysis.Geometry;
 using BethesdaMultitool.Core.Formats.Esm.Export.Support;
+using BethesdaMultitool.Core.Formats.Esm.Models.Records.Character;
 using BethesdaMultitool.Core.Formats.SaveGame;
 using BethesdaMultitool.Core.Formats.SaveGame.Decoding;
 using BethesdaMultitool.Core.Formats.SaveGame.Export;
@@ -212,6 +213,7 @@ internal static class SaveReportCommand
 
             // Optional ESM/DMP enrichment for name resolution
             FormIdResolver? resolver = null;
+            NpcRecord? masterPlayer = null;
             if (!string.IsNullOrEmpty(esmPath))
             {
                 if (!File.Exists(esmPath))
@@ -220,14 +222,14 @@ internal static class SaveReportCommand
                 }
                 else
                 {
-                    resolver = LoadResolverFromFile(esmPath);
+                    (resolver, masterPlayer) = LoadMasterFile(esmPath);
                 }
             }
 
             // Generate reports
             AnsiConsole.MarkupLine("  Generating reports...");
             var reports = SaveReportGenerator.GenerateAllReports(save, decodedForms, resolver,
-                SaveKinds.FromFileName(path));
+                SaveKinds.FromFileName(path), masterPlayer);
 
             return WriteReports(reports, outputDir, path, save.Screenshot);
         }
@@ -291,7 +293,7 @@ internal static class SaveReportCommand
         return 0;
     }
 
-    private static FormIdResolver? LoadResolverFromFile(string path)
+    private static (FormIdResolver? Resolver, NpcRecord? Player) LoadMasterFile(string path)
     {
         try
         {
@@ -300,7 +302,7 @@ internal static class SaveReportCommand
             if (fileType != AnalysisFileType.EsmFile && fileType != AnalysisFileType.Minidump)
             {
                 AnsiConsole.MarkupLine("[yellow]  Not an ESM/DMP file, skipping enrichment.[/]");
-                return null;
+                return (null, null);
             }
 
             using var loaded = SemanticFileLoader.LoadAsync(
@@ -311,12 +313,13 @@ internal static class SaveReportCommand
 
             AnsiConsole.MarkupLine(
                 $"  [green]Loaded {loaded.Records.TotalRecordsParsed:N0} records for name resolution.[/]");
-            return loaded.Resolver;
+            return (loaded.Resolver,
+                loaded.Records.Npcs.Find(npc => npc.FormId == SavedCharacter.PlayerRecord));
         }
         catch (Exception ex)
         {
             AnsiConsole.MarkupLine($"[yellow]  ESM/DMP load failed: {Markup.Escape(ex.Message)}[/]");
-            return null;
+            return (null, null);
         }
     }
 

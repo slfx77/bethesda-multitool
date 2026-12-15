@@ -1,5 +1,6 @@
 using System.Text;
 using BethesdaMultitool.Core.Formats.Esm.Export.Support;
+using BethesdaMultitool.Core.Formats.Esm.Models.Records.Character;
 using BethesdaMultitool.Core.Formats.SaveGame.Decoding;
 using BethesdaMultitool.Core.Formats.SaveGame.Models;
 
@@ -18,16 +19,19 @@ public static class SaveReportGenerator
         SaveFile save,
         Dictionary<int, DecodedFormData>? decodedForms,
         FormIdResolver? resolver,
-        SaveKind kind = SaveKind.NotStated)
+        SaveKind kind = SaveKind.NotStated,
+        NpcRecord? masterPlayer = null)
     {
         var files = new Dictionary<string, string>();
-        WriteReports(save, decodedForms, resolver, _ => { }, (name, content) => files[name] = content, kind);
+        WriteReports(save, decodedForms, resolver, _ => { }, (name, content) => files[name] = content, kind,
+            masterPlayer);
         return files;
     }
 
     internal static void WriteReports(SaveFile save, Dictionary<int, DecodedFormData>? decodedForms,
         FormIdResolver? resolver, Action<string> starting, Action<string, string> store,
-        SaveKind kind = SaveKind.NotStated)
+        SaveKind kind = SaveKind.NotStated,
+        NpcRecord? masterPlayer = null)
     {
         var formIdArray = save.FormIdArray.ToArray();
 
@@ -36,6 +40,8 @@ public static class SaveReportGenerator
         Write("changed_fields.csv", () => SaveChangedFieldsReport.Generate(save, decodedForms, formIdArray, resolver));
         Write("decode_coverage.txt", () => GenerateDecodeCoverage(save, decodedForms));
         Write("player_data.txt", () => GeneratePlayerData(save, decodedForms, formIdArray, resolver));
+        Write("character.csv", () => SavedCharacterReport.Generate(
+            SavedCharacter.Read(save, decodedForms, formIdArray, masterPlayer), resolver));
         Write("gameplay_stats.csv", () => GenerateStatsCsv(save));
         Write("global_variables.csv", () => GenerateGlobalVariablesCsv(save, formIdArray, resolver));
         Write("visited_worldspaces.csv", () => GenerateVisitedWorldspacesCsv(save, resolver));
