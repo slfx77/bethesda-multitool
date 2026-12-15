@@ -4,18 +4,14 @@ using BethesdaMultitool.Core.Utils;
 namespace BethesdaMultitool.Core.Formats.Nif.Rendering.Animation;
 
 /// <summary>
-///     One manager-controlled <c>NiAlphaController</c> bound to an <c>NiMaterialProperty</c>.
-///     The two Gamebryo clocks are retained separately: the selected <c>NiControllerSequence</c>
-///     maps renderer time first, then the controller applies its own frequency/phase/window.
+///     The opacity an <c>NiAlphaController</c> plays on an <c>NiMaterialProperty</c>: dust sheets, casino windows, the
+///     arcs of Tesla armor.
 /// </summary>
 internal sealed record NifMaterialAlphaController(
     int MaterialPropertyRef,
     string TargetName,
-    NifKeyInterpolation Interpolation,
-    NifFloatKey[] Keys,
-    float? ConstantValue,
-    NifAlphaControllerClock SequenceClock,
-    NifAlphaControllerClock ControllerClock)
+    NifMorphScalarCurve Curve,
+    NifControllerClock Clock)
 {
     /// <summary>
     ///     Samples the authored target-property alpha value. Values are bounded to the legal material
@@ -24,12 +20,7 @@ internal sealed record NifMaterialAlphaController(
     internal float Sample(float rendererTimeSeconds)
     {
         var time = float.IsFinite(rendererTimeSeconds) ? rendererTimeSeconds : 0f;
-        time = SequenceClock.Map(time);
-        time = ControllerClock.Map(time);
-
-        var value = Keys.Length > 0
-            ? SampleKeys(time)
-            : ConstantValue.GetValueOrDefault(1f);
+        var value = NifGeometryMorphEvaluator.Sample(Curve, Clock.Map(time));
         return float.IsFinite(value) ? Math.Clamp(value, 0f, 1f) : 1f;
     }
 
@@ -46,320 +37,169 @@ internal sealed record NifMaterialAlphaController(
     {
         return Sample(animationsEnabled ? rendererTimeSeconds : 0f);
     }
-
-    private float SampleKeys(float time)
-    {
-        if (Keys.Length == 1 || time <= Keys[0].Time)
-        {
-            return Keys[0].Value;
-        }
-
-        for (var i = 1; i < Keys.Length; i++)
-        {
-            var next = Keys[i];
-            if (time >= next.Time)
-            {
-                continue;
-            }
-
-            var previous = Keys[i - 1];
-            if (Interpolation == NifKeyInterpolation.Constant)
-            {
-                return previous.Value;
-            }
-
-            // LINEAR is exact. QUADRATIC/TBC retain their authored basis in Interpolation but use
-            // the same explicitly-labelled linear stand-in as the existing NIF track sampler.
-            var span = next.Time - previous.Time;
-            var fraction = span <= 1e-6f
-                ? 1f
-                : Math.Clamp((time - previous.Time) / span, 0f, 1f);
-            return float.Lerp(previous.Value, next.Value, fraction);
-        }
-
-        return Keys[^1].Value;
-    }
-}
-
-/// <summary>A single NiTimeController-style clock and cycle window.</summary>
-internal readonly record struct NifAlphaControllerClock(
-    float Frequency,
-    float Phase,
-    float StartTime,
-    float StopTime,
-    NifCycleType Cycle)
-{
-    internal float Map(float timeSeconds)
-    {
-        var frequency = float.IsFinite(Frequency) ? Frequency : 1f;
-        var phase = float.IsFinite(Phase) ? Phase : 0f;
-        var localTime = timeSeconds * frequency + phase;
-        if (!float.IsFinite(StartTime) || !float.IsFinite(StopTime) || StopTime <= StartTime)
-        {
-            return float.IsFinite(localTime) ? localTime : 0f;
-        }
-
-        if (!float.IsFinite(localTime))
-        {
-            return localTime > 0f ? StopTime : StartTime;
-        }
-
-        var length = StopTime - StartTime;
-        return Cycle switch
-        {
-            NifCycleType.Loop => StartTime + PositiveModulo(localTime - StartTime, length),
-            NifCycleType.Reverse => MapReverse(localTime, length),
-            _ => Math.Clamp(localTime, StartTime, StopTime)
-        };
-    }
-
-    private float MapReverse(float localTime, float length)
-    {
-        var offset = PositiveModulo(localTime - StartTime, length * 2f);
-        return offset <= length
-            ? StartTime + offset
-            : StopTime - (offset - length);
-    }
-
-    private static float PositiveModulo(float value, float modulus)
-    {
-        var result = value % modulus;
-        return result < 0f ? result + modulus : result;
-    }
 }
 
 /// <summary>
-///     Collects the Bethesda 20.2.0.7 string-table form used by Fallout 3/New Vegas ambient effects.
-///     Only an Idle-named sequence auto-plays, and a present BSXFlags block must carry the Animated bit.
-///     This is deliberately table-driven; it never scans arbitrary aligned words for controller refs.
+///     Collects the fades a Fallout 3 / New Vegas model plays by itself, at most one per material:
+///     <list type="bullet">
+///         <item>
+///             Those of its Idle-named sequence, on the sequence's clock alone: a controller under a manager skips its
+///             own clock and active flag (see <see cref="NifMaterialGlowCollector" />).
+///         </item>
+///         <item>The active controllers outside a manager, on their own clock.</item>
+///     </list>
+///     A present BSXFlags block must carry the Animated bit. This is deliberately table-driven; it never scans
+///     arbitrary aligned words for controller refs.
 /// </summary>
 internal static class NifMaterialAlphaControllerCollector
 {
+    private const string ControllerType = "NiAlphaController";
+    private const int InterpolatorRefOffset = NifTimeControllerHeader.HeaderSize;
+    private const int SequenceHeaderSize = 12;
     private const int ControlledBlockStride = 29;
     private const int NodeNameFieldOffset = 9;
-    private const int PropertyTypeFieldOffset = 13;
-    private const int ControllerTypeFieldOffset = 17;
     private const int SequenceTailSize = 32;
     private const int MaxControlledBlocks = 512;
-    private const float SentinelMagnitude = 1e30f;
 
-    internal static IReadOnlyList<NifMaterialAlphaController> Collect(byte[] data, NifInfo nif)
+    internal static IReadOnlyDictionary<int, NifMaterialAlphaController> Collect(byte[] data, NifInfo nif)
     {
+        var fades = new Dictionary<int, NifMaterialAlphaController>();
         if (nif.BinaryVersion != NifVersions.Gamebryo202007 || nif.BsVersion == 0 ||
+            !nif.Blocks.Any(static block => block.TypeName == ControllerType) ||
             (ReadBsxFlags(data, nif) is { } bsxFlags && (bsxFlags & 0x1) == 0))
         {
-            return [];
+            return fades;
         }
 
-        var sequence = SelectIdleSequence(data, nif);
-        if (sequence is null || sequence.Size < 12)
+        if (SelectIdleSequence(data, nif) is { } sequence)
         {
-            return [];
+            CollectSequence(data, nif, sequence, fades);
         }
 
+        foreach (var block in nif.Blocks)
+        {
+            if (TryReadController(data, nif, block.Index, out var header) &&
+                header is { IsActive: true, IsManagerControlled: false } &&
+                block.Size >= InterpolatorRefOffset + 4)
+            {
+                Claim(data, nif, header.TargetRef,
+                    BinaryUtils.ReadInt32(data, block.DataOffset + InterpolatorRefOffset, nif.IsBigEndian),
+                    ReadString(data, nif, nif.Blocks[header.TargetRef].DataOffset),
+                    new NifControllerClock(
+                        header.Frequency, header.Phase, header.StartTime, header.StopTime, header.CycleType),
+                    fades);
+            }
+        }
+
+        return fades;
+    }
+
+    /// <summary>Gives a shape the fade of the first of its property blocks that has one.</summary>
+    internal static void Apply(
+        List<int>? propertyRefs,
+        IReadOnlyDictionary<int, NifMaterialAlphaController> fades,
+        RenderableSubmesh submesh)
+    {
+        if (propertyRefs is null || fades.Count == 0)
+        {
+            return;
+        }
+
+        foreach (var propertyRef in propertyRefs)
+        {
+            if (fades.TryGetValue(propertyRef, out var fade))
+            {
+                submesh.MaterialAlphaController = fade;
+                return;
+            }
+        }
+    }
+
+    private static void CollectSequence(
+        byte[] data, NifInfo nif, BlockInfo sequence, Dictionary<int, NifMaterialAlphaController> fades)
+    {
         var be = nif.IsBigEndian;
         var end = Math.Min(data.Length, sequence.DataOffset + sequence.Size);
-        var count = BinaryUtils.ReadUInt32(data, sequence.DataOffset + 4, be);
-        if (count == 0 || count > MaxControlledBlocks)
+        var first = sequence.DataOffset + SequenceHeaderSize;
+        if (first > end)
         {
-            return [];
+            return;
         }
 
-        var controlledStart = sequence.DataOffset + 12;
-        var tailLong = controlledStart + (long)count * ControlledBlockStride;
-        if (tailLong > int.MaxValue)
+        var count = BinaryUtils.ReadInt32(data, sequence.DataOffset + 4, be);
+        if (count is <= 0 or > MaxControlledBlocks ||
+            first + count * ControlledBlockStride + SequenceTailSize > end)
         {
-            return [];
+            return;
         }
 
-        var tail = (int)tailLong;
-        if (tail + SequenceTailSize > end)
-        {
-            return [];
-        }
-
-        var sequenceClock = new NifAlphaControllerClock(
+        var tail = first + count * ControlledBlockStride;
+        var clock = new NifControllerClock(
             BinaryUtils.ReadFloat(data, tail + 12, be),
             0f,
             BinaryUtils.ReadFloat(data, tail + 16, be),
             BinaryUtils.ReadFloat(data, tail + 20, be),
-            ReadCycle(BinaryUtils.ReadInt32(data, tail + 8, be)));
-
-        var result = new List<NifMaterialAlphaController>((int)count);
+            BinaryUtils.ReadInt32(data, tail + 8, be) switch
+            {
+                0 => NifCycleType.Loop,
+                1 => NifCycleType.Reverse,
+                _ => NifCycleType.Clamp
+            });
         for (var i = 0; i < count; i++)
         {
-            var controlled = controlledStart + i * ControlledBlockStride;
-            var interpolatorRef = BinaryUtils.ReadInt32(data, controlled, be);
-            var controllerRef = BinaryUtils.ReadInt32(data, controlled + 4, be);
-            if (!TryReadString(data, nif, controlled + NodeNameFieldOffset, out var targetName) ||
-                !TryReadString(data, nif, controlled + PropertyTypeFieldOffset, out var propertyType) ||
-                !TryReadString(data, nif, controlled + ControllerTypeFieldOffset, out var controllerType) ||
-                !string.Equals(propertyType, "NiMaterialProperty", StringComparison.Ordinal) ||
-                !string.Equals(controllerType, "NiAlphaController", StringComparison.Ordinal) ||
-                !TryReadController(data, nif, controllerRef, out var propertyRef, out var controllerClock) ||
-                !TryReadInterpolator(data, nif, interpolatorRef, out var interpolation, out var keys,
-                    out var constantValue))
+            var controlled = first + i * ControlledBlockStride;
+            if (TryReadController(data, nif, BinaryUtils.ReadInt32(data, controlled + 4, be), out var header))
             {
-                continue;
+                Claim(data, nif, header.TargetRef, BinaryUtils.ReadInt32(data, controlled, be),
+                    ReadString(data, nif, controlled + NodeNameFieldOffset), clock, fades);
             }
-
-            result.Add(new NifMaterialAlphaController(
-                propertyRef, targetName, interpolation, keys, constantValue,
-                sequenceClock, controllerClock));
         }
+    }
 
-        return result;
+    private static void Claim(
+        byte[] data,
+        NifInfo nif,
+        int materialRef,
+        int interpolatorRef,
+        string targetName,
+        NifControllerClock clock,
+        Dictionary<int, NifMaterialAlphaController> fades)
+    {
+        if (!fades.ContainsKey(materialRef) && (uint)interpolatorRef < (uint)nif.Blocks.Count &&
+            NifFloatCurveReader.Read(data, nif, nif.Blocks[interpolatorRef]) is { } curve)
+        {
+            fades.Add(materialRef, new NifMaterialAlphaController(materialRef, targetName, curve, clock));
+        }
     }
 
     private static bool TryReadController(
-        byte[] data,
-        NifInfo nif,
-        int controllerRef,
-        out int materialPropertyRef,
-        out NifAlphaControllerClock clock)
+        byte[] data, NifInfo nif, int controllerRef, out NifTimeControllerHeader header)
     {
-        materialPropertyRef = -1;
-        clock = default;
-        if (controllerRef < 0 || controllerRef >= nif.Blocks.Count ||
-            nif.Blocks[controllerRef].TypeName != "NiAlphaController" ||
-            !NifTimeControllerReader.TryRead(
-                data, nif.Blocks[controllerRef], nif.IsBigEndian, out var header) ||
-            !header.IsActive || header.TargetRef < 0 || header.TargetRef >= nif.Blocks.Count ||
-            nif.Blocks[header.TargetRef].TypeName != "NiMaterialProperty")
-        {
-            return false;
-        }
-
-        materialPropertyRef = header.TargetRef;
-        clock = new NifAlphaControllerClock(
-            header.Frequency, header.Phase, header.StartTime, header.StopTime, header.CycleType);
-        return true;
+        header = default;
+        return (uint)controllerRef < (uint)nif.Blocks.Count &&
+               nif.Blocks[controllerRef].TypeName == ControllerType &&
+               NifTimeControllerReader.TryRead(data, nif.Blocks[controllerRef], nif.IsBigEndian, out header) &&
+               (uint)header.TargetRef < (uint)nif.Blocks.Count &&
+               nif.Blocks[header.TargetRef].TypeName == "NiMaterialProperty";
     }
 
-    private static bool TryReadInterpolator(
-        byte[] data,
-        NifInfo nif,
-        int interpolatorRef,
-        out NifKeyInterpolation interpolation,
-        out NifFloatKey[] keys,
-        out float? constantValue)
-    {
-        interpolation = NifKeyInterpolation.Linear;
-        keys = [];
-        constantValue = null;
-        if (interpolatorRef < 0 || interpolatorRef >= nif.Blocks.Count)
-        {
-            return false;
-        }
-
-        var interpolator = nif.Blocks[interpolatorRef];
-        if (interpolator.TypeName != "NiFloatInterpolator" || interpolator.Size < 8)
-        {
-            return false;
-        }
-
-        var be = nif.IsBigEndian;
-        var poseValue = BinaryUtils.ReadFloat(data, interpolator.DataOffset, be);
-        var dataRef = BinaryUtils.ReadInt32(data, interpolator.DataOffset + 4, be);
-        if (dataRef >= 0 && dataRef < nif.Blocks.Count &&
-            nif.Blocks[dataRef].TypeName == "NiFloatData")
-        {
-            var floatData = nif.Blocks[dataRef];
-            var pos = floatData.DataOffset;
-            var end = Math.Min(data.Length, floatData.DataOffset + floatData.Size);
-            if (NifKeyGroupReader.TryReadFloatKeys(
-                    data, ref pos, end, be, out interpolation, out keys) &&
-                keys.Length > 0 && IsValidKeyGroup(interpolation, keys))
-            {
-                return true;
-            }
-        }
-
-        if (!float.IsFinite(poseValue) || MathF.Abs(poseValue) >= SentinelMagnitude)
-        {
-            return false;
-        }
-
-        constantValue = poseValue;
-        return true;
-    }
-
-    private static bool IsValidKeyGroup(NifKeyInterpolation interpolation, NifFloatKey[] keys)
-    {
-        if (interpolation is not (NifKeyInterpolation.Linear or NifKeyInterpolation.Quadratic
-            or NifKeyInterpolation.Tbc or NifKeyInterpolation.Constant))
-        {
-            return false;
-        }
-
-        var priorTime = float.NegativeInfinity;
-        foreach (var key in keys)
-        {
-            if (!float.IsFinite(key.Time) || !float.IsFinite(key.Value) || key.Time < priorTime)
-            {
-                return false;
-            }
-
-            priorTime = key.Time;
-        }
-
-        return true;
-    }
-
-    private static bool TryReadString(
-        byte[] data, NifInfo nif, int fieldOffset, out string value)
+    private static string ReadString(byte[] data, NifInfo nif, int fieldOffset)
     {
         var index = BinaryUtils.ReadInt32(data, fieldOffset, nif.IsBigEndian);
-        if (index >= 0 && index < nif.Strings.Count)
-        {
-            value = nif.Strings[index];
-            return true;
-        }
-
-        value = string.Empty;
-        return false;
+        return (uint)index < (uint)nif.Strings.Count ? nif.Strings[index] : string.Empty;
     }
 
     private static BlockInfo? SelectIdleSequence(byte[] data, NifInfo nif)
     {
-        foreach (var block in nif.Blocks)
-        {
-            if (block.TypeName != "NiControllerSequence" || block.Size < 4)
-            {
-                continue;
-            }
-
-            var nameIndex = BinaryUtils.ReadInt32(data, block.DataOffset, nif.IsBigEndian);
-            if (nameIndex >= 0 && nameIndex < nif.Strings.Count &&
-                nif.Strings[nameIndex].Contains("idle", StringComparison.OrdinalIgnoreCase))
-            {
-                return block;
-            }
-        }
-
-        return null;
+        return nif.Blocks.FirstOrDefault(block =>
+            block.TypeName == "NiControllerSequence" && block.Size >= SequenceHeaderSize &&
+            ReadString(data, nif, block.DataOffset).Contains("idle", StringComparison.OrdinalIgnoreCase));
     }
 
     private static uint? ReadBsxFlags(byte[] data, NifInfo nif)
     {
-        foreach (var block in nif.Blocks)
-        {
-            if (block.TypeName == "BSXFlags" && block.Size >= 8)
-            {
-                return BinaryUtils.ReadUInt32(data, block.DataOffset + 4, nif.IsBigEndian);
-            }
-        }
-
-        return null;
-    }
-
-    private static NifCycleType ReadCycle(int value)
-    {
-        return value switch
-        {
-            0 => NifCycleType.Loop,
-            1 => NifCycleType.Reverse,
-            _ => NifCycleType.Clamp
-        };
+        return nif.Blocks.FirstOrDefault(static block => block.TypeName == "BSXFlags" && block.Size >= 8) is { } block
+            ? BinaryUtils.ReadUInt32(data, block.DataOffset + 4, nif.IsBigEndian)
+            : null;
     }
 }

@@ -68,8 +68,7 @@ public sealed class NpcMeshHelpersCloneTests
     {
         var metadata = new NifShaderTextureMetadata { PropertyType = "BSShaderPPLightingProperty" };
         var alphaController = new NifMaterialAlphaController(
-            17, "alpha", NifKeyInterpolation.Linear,
-            [new NifFloatKey(0.25f, 0.75f)], null, default, default);
+            17, "alpha", new NifMorphScalarCurve(NifKeyInterpolation.Linear, 1f, [new NifMorphScalarKey(0.25f, 0.75f)]), default);
         var particles = new ParticleRuntimeDefinition(
             new ParticleSystemDefinition { BlockIndex = 19, Capacity = 8 }, Matrix4x4.Identity);
         var source = new NifRenderableModel();

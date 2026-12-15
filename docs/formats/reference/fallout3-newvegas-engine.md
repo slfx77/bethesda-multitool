@@ -198,3 +198,12 @@ another reference file (the table in CLAUDE.md lists them).
   Vegas models with a changing glow and up to 110 of 158 in Fallout 3; the rest wait for a script or a switch. BMT
   follows this since 2026-12-15 (`NifMaterialGlowCollector`). Not seen in the running game: signs that play once and
   hold a dark last key (`nv_acessign.nif`, `nv_tops_cashier_sign.nif`, `nv_tops_diner_sign.nif`).
+- **Which placed objects New Vegas animates, and on what time** (2026-12-15; read in the X360 MemDebug 2010-8-22, names
+  from its PDB): `TESObjectCELL::AttachReference3D` (0x823970C0) puts a placed object on the cell's animated list when
+  its model has a `BSXFlags` block with the Animated bit and `TESObjectREFR::HasTimeControllers` (0x823A1A50) finds a
+  controller on a node or a property. A model without `BSXFlags` is not on the list; in the retail archives those with
+  an active glow, fade or texture controller are worn gear and creatures, which the actor updates.
+  `TES::UpdateCellAnimations` (0x822A8EC0) adds each frame's time to one running total and gives that total to every
+  object. A controller with the APP_TIME type therefore does not start when the object appears: one that plays once is
+  already at its stop time. `NiAlphaController::Update` (0x82DCB390) writes the value over the material's opacity.
+  Not seen in the running game: the light stands of `nv_thetops-casino04.nif`, whose added glow ends at zero this way.

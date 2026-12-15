@@ -96,9 +96,7 @@ internal static class NativeModelCaptureCommand
             var velocity = submesh.UvScrollVelocity;
             if (!float.IsFinite(velocity.X * time) || !float.IsFinite(velocity.Y * time))
                 throw new ArgumentException(CliText.Get("Cli_ModelNative_MaterialTimeOverflow"), nameof(time));
-            if (submesh.MaterialAlphaController is { } alpha &&
-                (!TryMapFiniteAlphaClock(alpha.SequenceClock, time, out var sequenceTime) ||
-                 !TryMapFiniteAlphaClock(alpha.ControllerClock, sequenceTime, out _)))
+            if (submesh.MaterialAlphaController is { } alpha && !IsFiniteAlphaClock(alpha.Clock, time))
                 throw new ArgumentException(CliText.Get("Cli_ModelNative_MaterialTimeOverflow"), nameof(time));
             // The existing static poster does not sample a flipbook at zero; preserve that distinction.
             if (time > 0 && submesh.Flipbook?.Playback is { } flip)
@@ -111,15 +109,12 @@ internal static class NativeModelCaptureCommand
             }
         }
 
-        // <summary>Checks each effective alpha-clock affine operation before reusing its existing window mapping.</summary>
-        static bool TryMapFiniteAlphaClock(NifAlphaControllerClock clock, float input, out float mapped)
+        // <summary>Checks each alpha-clock affine operation before reusing its existing window mapping.</summary>
+        static bool IsFiniteAlphaClock(NifControllerClock clock, float input)
         {
-            var frequency = float.IsFinite(clock.Frequency) ? clock.Frequency : 1f;
-            var phase = float.IsFinite(clock.Phase) ? clock.Phase : 0f;
-            var weighted = input * frequency;
-            var scaled = weighted + phase;
-            mapped = clock.Map(input);
-            return float.IsFinite(weighted) && float.IsFinite(scaled) && float.IsFinite(mapped);
+            var weighted = input * clock.Frequency;
+            return float.IsFinite(weighted) && float.IsFinite(weighted + clock.Phase) &&
+                   float.IsFinite(clock.Map(input));
         }
     }
 

@@ -27,32 +27,26 @@ public class NifMaterialAlphaControllerTests
         var nif = NifParser.Parse(data);
         Assert.NotNull(nif);
 
-        var tracks = NifMaterialAlphaControllerCollector.Collect(data, nif);
+        var tracks = NifMaterialAlphaControllerCollector.Collect(data, nif).Values.ToArray();
 
-        Assert.Equal(3, tracks.Count);
+        Assert.Equal(3, tracks.Length);
         var storm03 = Assert.Single(tracks, track => track.TargetName == "sStorm03:0");
         var storm04 = Assert.Single(tracks, track => track.TargetName == "sStorm04:0");
         var particles = Assert.Single(tracks, track => track.TargetName == "PCloud01");
-        AssertCurve(storm03.Keys,
+        AssertCurve(storm03.Curve.Keys,
             [(0f, 0f), (2.3333f, 0.5f), (3f, 0.5f), (5.3333f, 0f), (45f, 0f)]);
-        AssertCurve(storm04.Keys,
+        AssertCurve(storm04.Curve.Keys,
             [(0f, 0f), (2.3333f, 0.25f), (3f, 0.35f), (5.3333f, 0f), (45f, 0f)]);
-        AssertCurve(particles.Keys,
+        AssertCurve(particles.Curve.Keys,
             [(0f, 0f), (0.6667f, 0.05f), (4f, 0.05f), (6.3333f, 0f), (45f, 0f)]);
 
-        // Exact retail target graph + clocks. The outer Idle sequence loops for 45 seconds;
-        // each alpha controller clamps at the end of its short visible pulse.
+        // Exact retail target graph. The Idle sequence loops for 45 seconds, and the fades run on that clock alone:
+        // the game ignores the windows their controllers store (5.3333 and 6.3333 seconds).
         Assert.Equal(51, storm03.MaterialPropertyRef);
         Assert.Equal(58, storm04.MaterialPropertyRef);
         Assert.Equal(69, particles.MaterialPropertyRef);
-        Assert.Equal(NifCycleType.Loop, storm03.SequenceClock.Cycle);
-        Assert.Equal(45f, storm03.SequenceClock.StopTime);
-        Assert.Equal(NifCycleType.Clamp, storm03.ControllerClock.Cycle);
-        Assert.Equal(5.3333f, storm03.ControllerClock.StopTime, 3);
-        Assert.Equal(NifCycleType.Clamp, storm04.ControllerClock.Cycle);
-        Assert.Equal(5.3333f, storm04.ControllerClock.StopTime, 3);
-        Assert.Equal(NifCycleType.Clamp, particles.ControllerClock.Cycle);
-        Assert.Equal(6.3333f, particles.ControllerClock.StopTime, 3);
+        Assert.All(tracks, static track =>
+            Assert.Equal(new NifControllerClock(1f, 0f, 0f, 45f, NifCycleType.Loop), track.Clock));
 
         // The property-ref binding reaches both ordinary storm sheets and the NiParticleSystem
         // cloud; parsing the curves without attaching them would leave the visible bug unchanged.
@@ -103,9 +97,9 @@ public class NifMaterialAlphaControllerTests
     {
         var fixture = BuildSandDust02Fixture();
 
-        var tracks = NifMaterialAlphaControllerCollector.Collect(fixture.Data, fixture.Nif);
+        var tracks = NifMaterialAlphaControllerCollector.Collect(fixture.Data, fixture.Nif).Values.ToArray();
 
-        Assert.Equal(3, tracks.Count);
+        Assert.Equal(3, tracks.Length);
         var storm03 = Assert.Single(tracks, track => track.TargetName == "sStorm03:0");
         var storm04 = Assert.Single(tracks, track => track.TargetName == "sStorm04:0");
         var particles = Assert.Single(tracks, track => track.TargetName == "PCloud01");
@@ -113,9 +107,9 @@ public class NifMaterialAlphaControllerTests
         Assert.Equal(fixture.MaterialRefs[0], storm03.MaterialPropertyRef);
         Assert.Equal(fixture.MaterialRefs[1], storm04.MaterialPropertyRef);
         Assert.Equal(fixture.MaterialRefs[2], particles.MaterialPropertyRef);
-        Assert.Equal(5, storm03.Keys.Length);
-        Assert.Equal(5, storm04.Keys.Length);
-        Assert.Equal(5, particles.Keys.Length);
+        Assert.Equal(5, storm03.Curve.Keys.Length);
+        Assert.Equal(5, storm04.Curve.Keys.Length);
+        Assert.Equal(5, particles.Curve.Keys.Length);
 
         // Exact maxima recovered from effects\NV\SandDust\SandDust02.NIF.
         Assert.Equal(0.5f, storm03.Sample(2.3333f), 3);
@@ -138,27 +132,63 @@ public class NifMaterialAlphaControllerTests
         var fixture = BuildSandDust02Fixture();
         WriteUInt32(fixture.Data, fixture.BsxFlagsOffset, 0u);
 
-        var tracks = NifMaterialAlphaControllerCollector.Collect(fixture.Data, fixture.Nif);
+        var tracks = NifMaterialAlphaControllerCollector.Collect(fixture.Data, fixture.Nif).Values.ToArray();
 
         Assert.Empty(tracks);
     }
 
     [Fact]
-    public void ConstantInterpolation_HoldsPriorKeyAndBoundsOpacity()
+    public void TheOpacityStaysBetweenZeroAndOne()
     {
-        var clock = new NifAlphaControllerClock(
-            1f, 0f, 0f, 10f, NifCycleType.Clamp);
         var track = new NifMaterialAlphaController(
             0,
             "Dust",
-            NifKeyInterpolation.Constant,
-            [new NifFloatKey(0f, -1f), new NifFloatKey(2f, 2f)],
-            null,
-            clock,
-            clock);
+            new NifMorphScalarCurve(
+                NifKeyInterpolation.Linear, 1f, [new NifMorphScalarKey(0f, -1f), new NifMorphScalarKey(2f, 2f)]),
+            new NifControllerClock(1f, 0f, 0f, 10f, NifCycleType.Clamp));
 
         Assert.Equal(0f, track.Sample(0.5f));
+        Assert.Equal(0.5f, track.Sample(1f));
         Assert.Equal(1f, track.Sample(2f));
+    }
+
+    [Theory]
+    [InlineData((ushort)0x0008, 3)] // active, outside a manager: plays on its own clock
+    [InlineData((ushort)0x0000, 0)] // inactive
+    [InlineData((ushort)0x0028, 0)] // waits for its manager, and no sequence drives it
+    public void AControllerOutsideASequencePlaysOnItsOwnClock(ushort flags, int expected)
+    {
+        var fixture = BuildSandDust02Fixture();
+        fixture.Nif.Strings[0] = "Forward";
+        foreach (var block in fixture.Nif.Blocks.Where(static block => block.TypeName == "NiAlphaController"))
+        {
+            WriteUInt16(fixture.Data, block.DataOffset + 4, flags);
+            WriteSingle(fixture.Data, block.DataOffset + 10, 1f); // phase
+        }
+
+        var fades = NifMaterialAlphaControllerCollector.Collect(fixture.Data, fixture.Nif);
+
+        Assert.Equal(expected, fades.Count);
+        if (expected > 0)
+        {
+            // One second of phase: the peak of the first sheet, 2.3333 seconds into its keys, comes a second earlier.
+            Assert.Equal(0.5f, fades[fixture.MaterialRefs[0]].ResolveTargetAlpha(1.3333f, true), 3);
+        }
+    }
+
+    [Fact]
+    public void ASequenceTakesTheMaterialFromItsControllersOwnClock()
+    {
+        var fixture = BuildSandDust02Fixture();
+        foreach (var block in fixture.Nif.Blocks.Where(static block => block.TypeName == "NiAlphaController"))
+        {
+            WriteSingle(fixture.Data, block.DataOffset + 18, 1f); // a window that ends before the first peak
+        }
+
+        var fades = NifMaterialAlphaControllerCollector.Collect(fixture.Data, fixture.Nif);
+
+        Assert.Equal(3, fades.Count);
+        Assert.Equal(0.5f, fades[fixture.MaterialRefs[0]].Sample(2.3333f), 3);
     }
 
     private static Fixture BuildSandDust02Fixture()
@@ -202,9 +232,9 @@ public class NifMaterialAlphaControllerTests
         };
         var controllerRefs = new[]
         {
-            AddBlock("NiAlphaController", NifTimeControllerHeader.HeaderSize),
-            AddBlock("NiAlphaController", NifTimeControllerHeader.HeaderSize),
-            AddBlock("NiAlphaController", NifTimeControllerHeader.HeaderSize)
+            AddBlock("NiAlphaController", NifTimeControllerHeader.HeaderSize + 4),
+            AddBlock("NiAlphaController", NifTimeControllerHeader.HeaderSize + 4),
+            AddBlock("NiAlphaController", NifTimeControllerHeader.HeaderSize + 4)
         };
         var interpolatorRefs = new[]
         {
@@ -235,6 +265,7 @@ public class NifMaterialAlphaControllerTests
             WriteSingle(data, offset + 14, 0f);
             WriteSingle(data, offset + 18, 45f);
             WriteInt32(data, offset + 22, materialRefs[i]);
+            WriteInt32(data, offset + 26, interpolatorRefs[i]);
 
             var interpolatorOffset = nif.Blocks[interpolatorRefs[i]].DataOffset;
             WriteSingle(data, interpolatorOffset, float.MaxValue);
@@ -331,7 +362,7 @@ public class NifMaterialAlphaControllerTests
         BinaryPrimitives.WriteSingleLittleEndian(data.AsSpan(offset, 4), value);
     }
 
-    private static void AssertCurve(NifFloatKey[] actual, (float Time, float Value)[] expected)
+    private static void AssertCurve(NifMorphScalarKey[] actual, (float Time, float Value)[] expected)
     {
         Assert.Equal(expected.Length, actual.Length);
         for (var i = 0; i < expected.Length; i++)

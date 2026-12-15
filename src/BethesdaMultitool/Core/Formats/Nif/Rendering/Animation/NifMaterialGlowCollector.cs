@@ -64,7 +64,7 @@ internal static class NifMaterialGlowCollector
             if (TryReadController(data, nif, block.Index, out var header) &&
                 header is { IsActive: true, IsManagerControlled: false })
             {
-                var clock = new NifGlowClock(
+                var clock = new NifControllerClock(
                     header.Frequency, header.Phase, header.StartTime, header.StopTime, header.CycleType);
                 var interpolatorRef = BinaryUtils.ReadInt32(
                     data, block.DataOffset + InterpolatorRefOffset, nif.IsBigEndian);
@@ -127,7 +127,7 @@ internal static class NifMaterialGlowCollector
                 return; // the engine logs "Idle animation must be looping" and does not start it
             }
 
-            var clock = new NifGlowClock(
+            var clock = new NifControllerClock(
                 BinaryUtils.ReadFloat(data, tail + 12, be),
                 0f,
                 BinaryUtils.ReadFloat(data, tail + 16, be),
@@ -154,7 +154,7 @@ internal static class NifMaterialGlowCollector
         BlockInfo controller,
         int materialRef,
         int interpolatorRef,
-        NifGlowClock clock,
+        NifControllerClock clock,
         Dictionary<int, NifGlowColorTrack> colors,
         Dictionary<int, NifGlowMultiplierTrack> multipliers)
     {
@@ -172,9 +172,9 @@ internal static class NifMaterialGlowCollector
             }
         }
         else if (!multipliers.ContainsKey(materialRef) &&
-                 ReadMultiplierTrack(data, nif, interpolator, clock) is { } multiplier)
+                 NifFloatCurveReader.Read(data, nif, interpolator) is { } curve)
         {
-            multipliers.Add(materialRef, multiplier);
+            multipliers.Add(materialRef, new NifGlowMultiplierTrack(curve, clock));
         }
     }
 
@@ -205,7 +205,7 @@ internal static class NifMaterialGlowCollector
     }
 
     private static NifGlowColorTrack? ReadColorTrack(
-        byte[] data, NifInfo nif, BlockInfo interpolator, NifGlowClock clock)
+        byte[] data, NifInfo nif, BlockInfo interpolator, NifControllerClock clock)
     {
         if (!NifPropertyInterpolatorReader.TryReadPoint3InterpolatorView(data, nif, interpolator, out var view))
         {
@@ -224,7 +224,8 @@ internal static class NifMaterialGlowCollector
 
             if (keys.Length > 0)
             {
-                return IsSampled(interpolation) && IsAscending(keys.Select(static key => key.Time)) &&
+                return NifFloatCurveReader.IsSampled(interpolation) &&
+                       NifFloatCurveReader.IsAscending(keys.Select(static key => key.Time)) &&
                        keys.All(static key => NifQuadraticVectorCurve.IsFiniteAuthored(key.Value))
                     ? new NifGlowColorTrack(interpolation, keys, default, clock)
                     : null;
@@ -238,77 +239,6 @@ internal static class NifMaterialGlowCollector
         return NifQuadraticVectorCurve.IsFiniteAuthored(constant)
             ? new NifGlowColorTrack(NifKeyInterpolation.Linear, [], constant, clock)
             : null;
-    }
-
-    private static NifGlowMultiplierTrack? ReadMultiplierTrack(
-        byte[] data, NifInfo nif, BlockInfo interpolator, NifGlowClock clock)
-    {
-        if (interpolator.TypeName != "NiFloatInterpolator" || !IsReadable(data, interpolator, 8))
-        {
-            return null;
-        }
-
-        var dataRef = BinaryUtils.ReadInt32(data, interpolator.DataOffset + 4, nif.IsBigEndian);
-        if ((uint)dataRef < (uint)nif.Blocks.Count && nif.Blocks[dataRef] is { TypeName: "NiFloatData" } block)
-        {
-            if (!NifKeyGroupReader.TryReadDataBlockView(data, nif, block, out var view))
-            {
-                return null;
-            }
-
-            if (view.Count > 0)
-            {
-                var interpolation = (NifKeyInterpolation)view.KeyType;
-                if (!IsSampled(interpolation))
-                {
-                    return null;
-                }
-
-                var quadratic = interpolation == NifKeyInterpolation.Quadratic;
-                var keys = new NifMorphScalarKey[view.Count];
-                for (var i = 0; i < keys.Length; i++)
-                {
-                    keys[i] = new NifMorphScalarKey(view.Time(i), view.Value(i, 0),
-                        quadratic ? view.Forward(i, 0) : 0f,
-                        quadratic ? view.Backward(i, 0) : 0f);
-                    if (!IsAuthored(keys[i].Value) || !IsAuthored(keys[i].InTangent) || !IsAuthored(keys[i].OutTangent))
-                    {
-                        return null;
-                    }
-                }
-
-                return IsAscending(keys.Select(static key => key.Time))
-                    ? new NifGlowMultiplierTrack(new NifMorphScalarCurve(interpolation, 1f, keys), clock)
-                    : null;
-            }
-        }
-
-        var constant = BinaryUtils.ReadFloat(data, interpolator.DataOffset, nif.IsBigEndian);
-        return IsAuthored(constant)
-            ? new NifGlowMultiplierTrack(new NifMorphScalarCurve(NifKeyInterpolation.Linear, constant, []), clock)
-            : null;
-    }
-
-    // The two key types these controllers use in the retail Fallout 3 and New Vegas mesh archives.
-    private static bool IsSampled(NifKeyInterpolation interpolation) =>
-        interpolation is NifKeyInterpolation.Linear or NifKeyInterpolation.Quadratic;
-
-    private static bool IsAuthored(float value) => float.IsFinite(value) && MathF.Abs(value) < 1e30f;
-
-    private static bool IsAscending(IEnumerable<float> times)
-    {
-        var prior = float.NegativeInfinity;
-        foreach (var time in times)
-        {
-            if (!float.IsFinite(time) || time < prior)
-            {
-                return false;
-            }
-
-            prior = time;
-        }
-
-        return true;
     }
 
     // BSXFlags without the Animated bit: the same veto the node, alpha and sequence collectors apply.

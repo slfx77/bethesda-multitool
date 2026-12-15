@@ -392,10 +392,7 @@ public sealed class RenderableSubmeshClonerTests
         var alphaController = new NifMaterialAlphaController(
             40,
             $"{tag}-alpha",
-            NifKeyInterpolation.Linear,
-            [new NifFloatKey(0.25f, 0.75f)],
-            null,
-            default,
+            new NifMorphScalarCurve(NifKeyInterpolation.Linear, 1f, [new NifMorphScalarKey(0.25f, 0.75f)]),
             default);
         var particleRuntime = new ParticleRuntimeDefinition(
             new ParticleSystemDefinition

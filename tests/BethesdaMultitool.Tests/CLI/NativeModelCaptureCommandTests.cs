@@ -45,18 +45,18 @@ public sealed class NativeModelCaptureCommandTests
         Assert.Throws<ArgumentException>(() => NativeModelCaptureCommand.ValidateMaterialClockForScene(scene, overflow));
     }
 
-    /// <summary>Both alpha-clock stages refuse overflow instead of silently accepting an endpoint fallback.</summary>
+    /// <summary>The fade's clock refuses a product or phase overflow instead of silently accepting an endpoint.</summary>
     [Fact]
-    public void MaterialClockRejectsSequenceAndControllerAlphaOverflow()
+    public void MaterialClockRejectsAlphaProductAndPhaseOverflow()
     {
         var scene = MaterialClockScene(out var submesh);
-        var identity = new NifAlphaControllerClock(1, 0, 0, 0, NifCycleType.Loop);
-        var doubled = identity with { Frequency = 2 };
-        var alpha = new NifMaterialAlphaController(0, "alpha", NifKeyInterpolation.Linear, [], 1, doubled, identity);
+        var doubled = new NifControllerClock(2, 0, 0, 0, NifCycleType.Loop);
+        var alpha = new NifMaterialAlphaController(
+            0, "alpha", new NifMorphScalarCurve(NifKeyInterpolation.Linear, 1, []), doubled);
         submesh.MaterialAlphaController = alpha;
         NativeModelCaptureCommand.ValidateMaterialClockForScene(scene, 0.25f);
         Assert.Throws<ArgumentException>(() => NativeModelCaptureCommand.ValidateMaterialClockForScene(scene, float.MaxValue));
-        submesh.MaterialAlphaController = alpha with { SequenceClock = identity, ControllerClock = doubled };
+        submesh.MaterialAlphaController = alpha with { Clock = doubled with { Frequency = 1, Phase = float.MaxValue } };
         NativeModelCaptureCommand.ValidateMaterialClockForScene(scene, 0.25f);
         Assert.Throws<ArgumentException>(() => NativeModelCaptureCommand.ValidateMaterialClockForScene(scene, float.MaxValue));
     }

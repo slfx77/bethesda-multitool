@@ -21,10 +21,7 @@ public sealed class ReferenceSubmeshDecoder12Tests
         var alphaController = new NifMaterialAlphaController(
             17,
             "Alpha",
-            NifKeyInterpolation.Linear,
-            [new NifFloatKey(0f, 0.75f)],
-            null,
-            default,
+            new NifMorphScalarCurve(NifKeyInterpolation.Linear, 1f, [new NifMorphScalarKey(0f, 0.75f)]),
             default);
         var particleRuntime = new ParticleRuntimeDefinition(
             new ParticleSystemDefinition { BlockIndex = 18, Capacity = 4 },

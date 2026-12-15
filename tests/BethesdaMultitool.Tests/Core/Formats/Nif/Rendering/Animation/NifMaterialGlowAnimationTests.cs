@@ -76,15 +76,15 @@ public sealed class NifMaterialGlowAnimationTests
     [InlineData(1f, 2f, 0f, 1f)]
     public void APlayOnceClockHoldsItsWindow(float start, float stop, float time, float expected)
     {
-        Assert.Equal(expected, new NifGlowClock(1f, 0f, start, stop, NifCycleType.Clamp).Map(time), 5);
+        Assert.Equal(expected, new NifControllerClock(1f, 0f, start, stop, NifCycleType.Clamp).Map(time), 5);
     }
 
     [Fact]
     public void LoopAndReverseClocksFoldIntoTheWindow()
     {
-        Assert.Equal(1.5f, new NifGlowClock(1f, 0f, 1f, 3f, NifCycleType.Loop).Map(3.5f), 5);
-        Assert.Equal(1f, new NifGlowClock(2f, 0f, 0f, 3f, NifCycleType.Loop).Map(2f), 5);
-        Assert.Equal(2f, new NifGlowClock(1f, 0f, 0f, 3f, NifCycleType.Reverse).Map(4f), 5);
+        Assert.Equal(1.5f, new NifControllerClock(1f, 0f, 1f, 3f, NifCycleType.Loop).Map(3.5f), 5);
+        Assert.Equal(1f, new NifControllerClock(2f, 0f, 0f, 3f, NifCycleType.Loop).Map(2f), 5);
+        Assert.Equal(2f, new NifControllerClock(1f, 0f, 0f, 3f, NifCycleType.Reverse).Map(4f), 5);
     }
 
     [Fact]
@@ -97,7 +97,7 @@ public sealed class NifMaterialGlowAnimationTests
                 new NifVec3Key(1f, Vector3.One, default, default, true)
             ],
             default,
-            new NifGlowClock(1f, 0f, 0f, 1f, NifCycleType.Clamp));
+            new NifControllerClock(1f, 0f, 0f, 1f, NifCycleType.Clamp));
         Assert.Equal(0.15625f, track.Sample(0.25f).X, 5); // flat tangents ease in: 3/16 - 2/64
         Assert.Equal(0.5f, track.Sample(0.5f).X, 5);
     }

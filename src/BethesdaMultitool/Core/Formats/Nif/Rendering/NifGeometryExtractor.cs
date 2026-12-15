@@ -420,9 +420,7 @@ internal static class NifGeometryExtractor
 
         // Extract geometry from each shape block
         var model = new NifRenderableModel();
-        var alphaControllersByProperty = NifMaterialAlphaControllerCollector.Collect(data, nif)
-            .GroupBy(static controller => controller.MaterialPropertyRef)
-            .ToDictionary(static group => group.Key, static group => group.First());
+        var fadeByMaterial = NifMaterialAlphaControllerCollector.Collect(data, nif);
         var glowByMaterial = NifMaterialGlowCollector.Collect(data, nif);
 
         // TES3/TES4-era scene-graph NiTextureEffect environment sphere maps (glass-armor chrome,
@@ -1282,17 +1280,7 @@ internal static class NifGeometryExtractor
                 submesh.ClampTextureU = clampTextureU;
                 submesh.ClampTextureV = clampTextureV;
                 var isLighting30 = NifFalloutEmission.MarkLighting30(nif, shaderMetadata, submesh);
-                if (propRefs is not null)
-                {
-                    foreach (var propertyRef in propRefs)
-                    {
-                        if (alphaControllersByProperty.TryGetValue(propertyRef, out var alphaController))
-                        {
-                            submesh.MaterialAlphaController = alphaController;
-                            break;
-                        }
-                    }
-                }
+                NifMaterialAlphaControllerCollector.Apply(propRefs, fadeByMaterial, submesh);
 
                 if (submesh.UVs is { } staticUvs &&
                     (staticUvOffset != Vector2.Zero || staticUvScale != Vector2.One))
@@ -1438,7 +1426,7 @@ internal static class NifGeometryExtractor
         {
             NifParticleSystemExtractor.Append(
                 data, nif, model, nodeTransforms, nodeChildren, treatRootsAsIdentity,
-                alphaControllersByProperty);
+                fadeByMaterial);
         }
 
         return model.HasGeometry || preserveEmptyModel ? model : null;

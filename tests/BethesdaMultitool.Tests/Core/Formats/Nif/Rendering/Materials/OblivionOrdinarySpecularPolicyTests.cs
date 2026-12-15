@@ -234,7 +234,8 @@ public sealed class OblivionOrdinarySpecularPolicyTests
             HasAlphaTest = variant == "cutout",
             MaterialAlpha = variant == "material-alpha" ? 0.5f : 1f,
             MaterialAlphaController = variant == "alpha-controller"
-                ? new NifMaterialAlphaController(1, "Alpha", NifKeyInterpolation.Linear, [], 1f, default, default)
+                ? new NifMaterialAlphaController(
+                    1, "Alpha", new NifMorphScalarCurve(NifKeyInterpolation.Linear, 1f, []), default)
                 : null,
             AnimatedEmissiveColor = variant == "animated-emission" ? (0.1f, 0.2f, 0.3f) : null,
             SpecularMapTexturePath = variant == "specular" ? "extra.dds" : null,
