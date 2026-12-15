@@ -40,7 +40,11 @@ internal static class NifAlphaClassifier
         var alphaTestThreshold = submesh.AlphaTestThreshold;
         var alphaTestFunction = submesh.AlphaTestFunction;
 
-        var isHair = IsHairLikeSubmesh(submesh);
+        // A Fallout 4 or 76 shape says itself how it blends and tests (stored heads) or its BGSM does. The name is no
+        // guide there: stubble is a thin blended layer with the texture hairshaved04 and a test at zero, and coverage
+        // turned it into a solid black beard.
+        var isHair = submesh.ShaderMetadata is not ({ Fallout4Lighting: not null } or { Fallout76InlineShader: not null }) &&
+                     IsHairLikeSubmesh(submesh);
 
         // Hair/brow/lash without an explicit NiAlphaProperty but with a see-through diffuse: the engine's
         // tinted-hair path renders these as an alpha-test cutout. Hair-only (gated by TintColor/hair name) —
