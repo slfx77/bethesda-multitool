@@ -20,12 +20,12 @@ namespace BethesdaMultitool.Tests.Core.EsmView;
 ///     the Body style's face on Windows 11, draws 0 and 2 to 9 1104 wide and 1 776 (at the text optical size 10.5; 1
 ///     is the narrow one at every size from 5 to 36), A 1321, B 1174, C 1268, D 1436, E 1036 and F 1000 (D the widest
 ///     up to size 33); Segoe UI, Windows 10's, draws all ten digits 1104 wide and A to F as Segoe UI Variable does at
-///     10.5. Since WEATHER-RGB-1 a color is written "RGB(r,g,b) #RRGGBB" (WeatherColorTextTests), so the widest text
-///     is "RGB(255,255,255) #DDDDDD": 255 for each decimal channel, D for each hex digit.
+///     10.5. Since WEATHER-RGB-1 a color is written "#RRGGBB RGB(r,g,b)" (WeatherColorTextTests), so the widest text
+///     is "#DDDDDD RGB(255,255,255)": D for each hex digit, 255 for each decimal channel.
 /// </summary>
 public sealed class WeatherSwatchAlignmentTests
 {
-    private const string WidestColor = "RGB(255,255,255) #DDDDDD";
+    private const string WidestColor = "#DDDDDD RGB(255,255,255)";
 
     // Advance widths of 0 to 9, then A to F.
     private static readonly int[] SegoeUiVariableAdvances =
@@ -44,7 +44,7 @@ public sealed class WeatherSwatchAlignmentTests
         new WeatherRgba(128, 103, 141, 0), new WeatherRgba(0, 0, 0, 0));
 
     /// <summary>
-    ///     Every line of a weather's Colors carries "RGB(255,255,255) #DDDDDD": its own text with every decimal number
+    ///     Every line of a weather's Colors carries "#DDDDDD RGB(255,255,255)": its own text with every decimal number
     ///     at 255 and every hex digit D, so the text the panel measures has the value's notation and separators. Near
     ///     miss, the swatch right after each value's own text (WEATHER-ALIGN-1's base): each value's own text in this
     ///     notation is seven different widths in Segoe UI Variable across the look's twelve lines.
@@ -95,14 +95,14 @@ public sealed class WeatherSwatchAlignmentTests
         Assert.NotNull(dataRow);
         var lightning = Assert.Single(dataRow.SubItems!, line => line.WidestValue is not null);
         Assert.Equal("Lightning Color", lightning.Name);
-        Assert.Equal("RGB(1,2,3) #010203", lightning.Value);
+        Assert.Equal("#010203 RGB(1,2,3)", lightning.Value);
         Assert.Equal(WidestColor, lightning.WidestValue);
         Assert.All(Assert.Single(rows, row => row.Name == "Directional Ambient").SubItems!,
             line => Assert.Null(line.WidestValue));
     }
 
     /// <summary>
-    ///     A color is written "RGB(r,g,b) #RRGGBB" whatever the panel's labels are: the labels name the rows, not the
+    ///     A color is written "#RRGGBB RGB(r,g,b)" whatever the panel's labels are: the labels name the rows, not the
     ///     channels. Near miss: the earlier "R 70, G 52, B 137, A 0", whose channel letters came from the labels and
     ///     became "Red 70, Green 52, ..." with longer ones.
     /// </summary>
@@ -116,11 +116,11 @@ public sealed class WeatherSwatchAlignmentTests
         var dataRow = WeatherStructRows.Row("Data", "General", data, LongLabel, null);
 
         Assert.NotNull(item);
-        Assert.Equal("RGB(70,52,137) #463489", item.SubItems![0].Value);
+        Assert.Equal("#463489 RGB(70,52,137)", item.SubItems![0].Value);
         Assert.All(item.SubItems!, line => Assert.Equal(WidestColor, line.WidestValue));
         Assert.NotNull(dataRow);
         var lightning = Assert.Single(dataRow.SubItems!, line => line.WidestValue is not null);
-        Assert.Equal("RGB(1,2,3) #010203", lightning.Value);
+        Assert.Equal("#010203 RGB(1,2,3)", lightning.Value);
         Assert.Equal(WidestColor, lightning.WidestValue);
     }
 
@@ -155,12 +155,12 @@ public sealed class WeatherSwatchAlignmentTests
 
         foreach (var advances in new[] { SegoeUiVariableAdvances, SegoeUiAdvances })
         {
-            Assert.True(NumberWidth("RGB(255,255,255) #FFFFFF", advances) < NumberWidth(WidestColor, advances));
-            Assert.True(NumberWidth("RGB(255,255,255) #AAAAAA", advances) < NumberWidth(WidestColor, advances));
+            Assert.True(NumberWidth("#FFFFFF RGB(255,255,255)", advances) < NumberWidth(WidestColor, advances));
+            Assert.True(NumberWidth("#AAAAAA RGB(255,255,255)", advances) < NumberWidth(WidestColor, advances));
         }
 
-        const string ones = "RGB(111,111,111) #DDDDDD";
-        const string twoHundreds = "RGB(200,200,200) #DDDDDD";
+        const string ones = "#DDDDDD RGB(111,111,111)";
+        const string twoHundreds = "#DDDDDD RGB(200,200,200)";
         Assert.True(NumberWidth(ones, SegoeUiVariableAdvances) < NumberWidth(twoHundreds, SegoeUiVariableAdvances));
         Assert.Equal(NumberWidth(ones, SegoeUiAdvances), NumberWidth(twoHundreds, SegoeUiAdvances));
         Assert.Equal(NumberWidth(WidestColor, SegoeUiVariableAdvances),
@@ -174,7 +174,7 @@ public sealed class WeatherSwatchAlignmentTests
         var source = new EsmPropertyEntry
         {
             Name = "Day",
-            Value = "RGB(1,2,3) #010203",
+            Value = "#010203 RGB(1,2,3)",
             Swatch = new RgbSwatch(1, 2, 3),
             WidestValue = WidestColor
         };
@@ -197,14 +197,14 @@ public sealed class WeatherSwatchAlignmentTests
         };
     }
 
-    // The color text at its widest: every run of decimal digits before the " #" written 255, every hex digit after it
-    // written D.
+    // The color text at its widest: every hex digit before the " RGB(" written D, every run of decimal digits after it
+    // written 255.
     private static string AtWidest(string text)
     {
-        var hash = text.IndexOf(" #", StringComparison.Ordinal);
-        Assert.True(hash > 0, text);
-        var result = new StringBuilder(text.Length);
-        for (var index = 0; index < hash; index++)
+        var decimals = text.IndexOf(" RGB(", StringComparison.Ordinal);
+        Assert.Equal(7, decimals);
+        var result = new StringBuilder(text.Length).Append('#').Append('D', decimals - 1);
+        for (var index = decimals; index < text.Length; index++)
         {
             if (!char.IsAsciiDigit(text[index]))
             {
@@ -216,18 +216,16 @@ public sealed class WeatherSwatchAlignmentTests
             }
         }
 
-        result.Append(" #");
-        result.Append('D', text.Length - hash - 2);
         return result.ToString();
     }
 
-    // The advance widths of the text's numbers in a face: the decimal digits before the " #" and the hex digits after
-    // it. Two texts of the same shape (the same characters between their numbers) differ in width only by these.
+    // The advance widths of the text's numbers in a face: the hex digits before the " RGB(" and the decimal digits
+    // after it. Two texts of the same shape (the same characters between their numbers) differ in width only by these.
     private static int NumberWidth(string text, int[] advances)
     {
-        var hash = text.IndexOf(" #", StringComparison.Ordinal);
-        var decimals = text[..hash].Where(char.IsAsciiDigit).Sum(digit => advances[digit - '0']);
-        var hex = text[(hash + 2)..].Sum(digit => advances[char.IsAsciiDigit(digit) ? digit - '0' : digit - 'A' + 10]);
+        var split = text.IndexOf(" RGB(", StringComparison.Ordinal);
+        var decimals = text[split..].Where(char.IsAsciiDigit).Sum(digit => advances[digit - '0']);
+        var hex = text[1..split].Sum(digit => advances[char.IsAsciiDigit(digit) ? digit - '0' : digit - 'A' + 10]);
         return decimals + hex;
     }
 }

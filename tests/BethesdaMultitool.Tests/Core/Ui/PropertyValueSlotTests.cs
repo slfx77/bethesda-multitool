@@ -8,7 +8,7 @@ namespace BethesdaMultitool.Tests.Core.Ui;
 ///     the measured width of the widest value of the row's kind. 165.55 epx stood for the earlier widest value,
 ///     "R 255, G 255, B 255, A 255", in the Body style at 100 % text size (161.55 epx of glyph advances in Segoe UI
 ///     Variable at 14 epx, read from the font file, plus the value's right padding of 4; kerning and layout rounding
-///     left out: the panel measures the real text, now "RGB(255,255,255) #DDDDDD" (WEATHER-RGB-1), and this rule only
+///     left out: the panel measures the real text, now "#DDDDDD RGB(255,255,255)" (WEATHER-RGB-1), and this rule only
 ///     bounds it, so any width serves). The text scale reaches this rule through that measurement, not as an argument.
 /// </summary>
 public sealed class PropertyValueSlotTests

@@ -16,25 +16,26 @@ namespace BethesdaMultitool.Tests.Core.EsmView;
 ///     dialog, ChooseColor, which takes decimal red, green and blue or hue, saturation and luminosity, and which that
 ///     button most likely opens); xEdit names the fourth byte Unused and writes "RGB(r, g, b)"; and the installed
 ///     masters store 0 there in every Oblivion, Fallout 3 and New Vegas color (WEATHER-RGB-1's
-///     survey_weather_alpha.py). A color is now written "RGB(r,g,b) #RRGGBB" (WeatherStructRows.ColorText): the three
-///     numbers to type into the editors' boxes, then the same bytes for a color picker's one # box. Near miss for
-///     every test: the base's "RGBA(r,g,b,a)", whose fourth number no editor takes and which CSS reads as an alpha, 0
+///     survey_weather_alpha.py). A color is now written "#RRGGBB RGB(r,g,b)" (WeatherStructRows.ColorText): the
+///     bytes for a color picker's one # box, then the three numbers to type into the editors' boxes. The decimal came
+///     first until the owner asked on December 14: "Can we put the hex first followed by the RGB?" Near miss for
+///     every test: that order, and the first notation's "RGBA(r,g,b,a)", whose fourth number no editor takes and which CSS reads as an alpha, 0
 ///     being fully transparent.
 /// </summary>
 public sealed class WeatherColorTextTests
 {
     private static readonly string[] SunGlareLines =
     [
-        "Sunrise|RGB(255,255,255) #FFFFFF", "Day|RGB(255,255,255) #FFFFFF", "Sunset|RGB(255,255,255) #FFFFFF",
-        "Night|RGB(255,255,255) #FFFFFF"
+        "Sunrise|#FFFFFF RGB(255,255,255)", "Day|#FFFFFF RGB(255,255,255)", "Sunset|#FFFFFF RGB(255,255,255)",
+        "Night|#FFFFFF RGB(255,255,255)"
     ];
 
     /// <summary>
-    ///     The text is the decimal red, green and blue, then the same three bytes as six uppercase hex digits, for
+    ///     The text is the red, green and blue as six uppercase hex digits, then the same three bytes in decimal, for
     ///     every value of every channel: each part pastes as the color the swatch shows.
     /// </summary>
     [Fact]
-    public void The_text_is_the_decimal_then_the_hex_of_the_same_three_bytes()
+    public void The_text_is_the_hex_then_the_decimal_of_the_same_three_bytes()
     {
         for (var value = 0; value <= byte.MaxValue; value++)
         {
@@ -48,7 +49,7 @@ public sealed class WeatherColorTextTests
             Assert.Equal(text, text.ToUpperInvariant());
         }
 
-        Assert.Equal("RGB(157,172,164) #9DACA4", WeatherStructRows.ColorText(new WeatherRgba(157, 172, 164, 0)));
+        Assert.Equal("#9DACA4 RGB(157,172,164)", WeatherStructRows.ColorText(new WeatherRgba(157, 172, 164, 0)));
     }
 
     /// <summary>
@@ -106,29 +107,28 @@ public sealed class WeatherColorTextTests
 
         Assert.Equal((byte)255, cube.Mean.A);
         var ambient = Assert.Single(rows, row => row.Name == "Directional Ambient");
-        Assert.All(ambient.SubItems!, line => Assert.Equal("RGB(35,36,37) #232425", line.Value));
+        Assert.All(ambient.SubItems!, line => Assert.Equal("#232425 RGB(35,36,37)", line.Value));
         var cubes = Assert.Single(rows, row => row.Name == "Directional Ambient Cubes");
         Assert.All(cubes.SubItems!, line => Assert.StartsWith(
-            "Positive X: RGB(10,11,12) #0A0B0C; Negative X: RGB(20,21,22) #141516; ", line.Value,
+            "Positive X: #0A0B0C RGB(10,11,12); Negative X: #141516 RGB(20,21,22); ", line.Value,
             StringComparison.Ordinal));
         Assert.All(cubes.SubItems!, line => Assert.EndsWith(
-            "; Specular: RGB(70,71,72) #464748; Fresnel Power: 1.50", line.Value, StringComparison.Ordinal));
+            "; Specular: #464748 RGB(70,71,72); Fresnel Power: 1.50", line.Value, StringComparison.Ordinal));
         Assert.All(rows.SelectMany(row => row.SubItems!), line =>
             Assert.DoesNotContain("127", line.Value, StringComparison.Ordinal));
     }
 
-    // The decimal channels and the hex bytes of a color's text, each checked for its form: "RGB(", three decimal
-    // numbers of one to three digits joined by commas, ") #", six uppercase hex digits.
+    // The decimal channels and the hex bytes of a color's text, each checked for its form: "#", six uppercase
+    // hex digits, " RGB(", three decimal numbers of one to three digits joined by commas, ")".
     private static ((byte, byte, byte) Decimals, (byte, byte, byte) Hex) Parse(string text)
     {
-        Assert.StartsWith("RGB(", text, StringComparison.Ordinal);
-        var close = text.IndexOf(") #", StringComparison.Ordinal);
-        Assert.True(close > 4, text);
-        var channels = text[4..close].Split(',');
+        Assert.StartsWith("#", text, StringComparison.Ordinal);
+        Assert.Equal(7, text.IndexOf(" RGB(", StringComparison.Ordinal));
+        Assert.EndsWith(")", text, StringComparison.Ordinal);
+        var channels = text[12..^1].Split(',');
         Assert.Equal(3, channels.Length);
         Assert.All(channels, channel => Assert.InRange(channel.Length, 1, 3));
-        var hex = text[(close + 3)..];
-        Assert.Equal(6, hex.Length);
+        var hex = text[1..7];
         Assert.All(hex, digit => Assert.True(char.IsAsciiHexDigitUpper(digit), text));
 
         static byte ParseDecimal(string number) =>

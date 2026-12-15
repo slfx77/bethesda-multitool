@@ -25,10 +25,11 @@ namespace BethesdaMultitool.Core.EsmView;
 ///     red, green and blue bytes as its <see cref="EsmPropertyEntry.Swatch" />, which the panel draws to the right of
 ///     the value, as stored: no gamma or color-space step (WEATHER-PRES-1).
 ///     Directional Ambient's bands are the model's mean of the DALC cube, not stored bytes, and take no swatch.
-///     Every color is written "RGB(r,g,b) #RRGGBB" (<see cref="ColorText" />, WEATHER-RGB-1): the red, green and blue
-///     the editors take (the weather pages of New Vegas's GECK and of the Skyrim and Fallout 4 Creation Kits have an
-///     R, a G and a B number box per color and a Select Color button, no alpha and no hex box) and xEdit shows
-///     ("RGB(r, g, b)"), then the same three bytes in hex for a color picker's one # box. The fourth stored byte is
+///     Every color is written "#RRGGBB RGB(r,g,b)" (<see cref="ColorText" />, WEATHER-RGB-1; the hex first by the
+///     owner's choice of December 14): the three bytes in hex for a color picker's one # box, then the red, green and
+///     blue the editors take (the weather pages of New Vegas's GECK and of the Skyrim and Fallout 4 Creation Kits have
+///     an R, a G and a B number box per color and a Select Color button, no alpha and no hex box) and xEdit shows
+///     ("RGB(r, g, b)"). The fourth stored byte is
 ///     not written: xEdit names it Unused, no editor has a box for it, and the installed masters store 0 there in
 ///     every Oblivion, Fallout 3 and New Vegas color (elsewhere 0xFF in a few Skyrim and Fallout 4 glare rows, 0x7F or
 ///     0xFF in the ambient cube of Fallout4.esm's IstWeather, 0x000016EC); the model keeps it.
@@ -46,9 +47,6 @@ internal static class WeatherStructRows
     // Sunrise, Day, Sunset, Night: the bands every WeatherTimeBands holds; the optional bands follow them.
     private const int BaseBandCount = 4;
 
-    // A color's text: its decimal channels, then its hex after HexPrefix ("RGB(157,172,164) #9DACA4").
-    private const string HexPrefix = " #";
-
     // The hex digit with the widest advance in the panel's faces: D, 1436 font units of 2048, against A's 1321 (the
     // next) and 1104 for every decimal digit but 1, in Segoe UI and in Segoe UI Variable at the Body style's optical
     // size 10.5. D stays the widest up to size 33, past the 23.6 that 225 % text scaling reaches (read from the fonts'
@@ -60,7 +58,7 @@ internal static class WeatherStructRows
     // and 1 a narrower one: Segoe UI Variable, WEATHER-ALIGN-1's PACKAGE.md; in Segoe UI all ten share one), and every
     // hex digit the widest one. It is no color's text: 255 in hex is FF, narrower than DD.
     private static readonly string WidestColorText =
-        DecimalText(byte.MaxValue, byte.MaxValue, byte.MaxValue) + HexPrefix + new string(WidestHexDigit, 6);
+        Notation(new string(WidestHexDigit, 6), byte.MaxValue, byte.MaxValue, byte.MaxValue);
 
     /// <summary>
     ///     The expandable row of a weather struct field: <paramref name="displayName" />, a sub-row per stored member.
@@ -355,22 +353,22 @@ internal static class WeatherStructRows
     }
 
     /// <summary>
-    ///     A color's text, "RGB(157,172,164) #9DACA4" (WEATHER-RGB-1): its red, green and blue in decimal, the three
-    ///     numbers the GECK's and the Creation Kits' R, G and B boxes take and xEdit's notation (CSS reads it too),
-    ///     then the same bytes as six uppercase hex digits, what a color picker's # box and CSS take. The fourth byte
+    ///     A color's text, "#9DACA4 RGB(157,172,164)" (WEATHER-RGB-1): its red, green and blue as six uppercase hex
+    ///     digits, what a color picker's # box and CSS take, then the same bytes in decimal, the three numbers the
+    ///     GECK's and the Creation Kits' R, G and B boxes take and xEdit's notation (CSS reads it too). The fourth byte
     ///     is left out: no editor has a box for it, xEdit names it Unused, and as an alpha 0 would read as fully
     ///     transparent in CSS. Replaces "RGBA(r,g,b,a)", the notation the owner asked for on card
     ///     look-nv-weather-alignment-20261125.
     /// </summary>
     internal static string ColorText(WeatherRgba color)
     {
-        return DecimalText(color.R, color.G, color.B) + HexPrefix +
-               string.Create(CultureInfo.InvariantCulture, $"{color.R:X2}{color.G:X2}{color.B:X2}");
+        var hex = string.Create(CultureInfo.InvariantCulture, $"{color.R:X2}{color.G:X2}{color.B:X2}");
+        return Notation(hex, color.R, color.G, color.B);
     }
 
-    private static string DecimalText(byte red, byte green, byte blue)
+    private static string Notation(string hex, byte red, byte green, byte blue)
     {
-        return string.Create(CultureInfo.InvariantCulture, $"RGB({red},{green},{blue})");
+        return string.Create(CultureInfo.InvariantCulture, $"#{hex} RGB({red},{green},{blue})");
     }
 
     private static string Line(List<EsmPropertyEntry> members)
