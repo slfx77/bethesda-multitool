@@ -171,6 +171,21 @@ internal sealed class BosXboxTexture
     /// </summary>
     public const uint SaturationSuppressedFlag = 0x08;
 
+    /// <summary>
+    ///     The flags bit of a texture a model is drawn with. ⚑ Measured over the 864 tags that are textures on both
+    ///     discs (BOS-CLUMP-ASSETS oracle/polarity.py, 2026-12-15): set on the PS2's TFX-3 (object) textures and clear
+    ///     on its TFX-0 (screen) ones, 613 + 9 against 240; the last 2 tags are true color on the PS2.
+    /// </summary>
+    public const uint ObjectTextureFlag = 0x10;
+
+    /// <summary>
+    ///     The flags bit of a palette that stores twice the PS2 alpha. Clear, it stores <c>(256 - 2a) &amp; 0xFF</c>. ⚑
+    ///     It is set on every TFX-0 texture and, among the object textures, on exactly the 9 of
+    ///     <see cref="BosObjectAlphaTable.AdditiveTextures" />; the stored alphas agree with it on 776 of the 778 tags
+    ///     whose palettes can be compared, and neither form fits the other 2.
+    /// </summary>
+    public const uint DoubledAlphaFlag = 0x40;
+
     /// <summary>The loader's saturation factor (<c>0x000E6850</c> = <c>1.3f</c>).</summary>
     public const float SaturationFactor = 1.3f;
 
@@ -239,6 +254,18 @@ internal sealed class BosXboxTexture
     public static bool IsTexture(ReadOnlySpan<byte> bytes)
     {
         return TryReadHeader(bytes, out _, out _, out _, out _);
+    }
+
+    /// <summary>
+    ///     <see cref="IsTexture" /> for a section whose first bytes alone are read: the same header and the same size
+    ///     arithmetic against the section's whole length. ⚑ It claims exactly the 3,686 textures among the Xbox disc's
+    ///     21,905 sections and none of the PS2 disc's 21,092 (BOS-CLUMP-ASSETS oracle/heads.py, 2026-12-15).
+    /// </summary>
+    /// <param name="head">The section's first bytes, at least <see cref="HeaderLength" /> of them.</param>
+    /// <param name="length">The section's length.</param>
+    public static bool IsTextureHead(ReadOnlySpan<byte> head, long length)
+    {
+        return TryReadHeader(head, length, out _, out _, out _, out _);
     }
 
     /// <summary>Parses and decodes, throwing <see cref="InvalidDataException" /> when it does not fit.</summary>
@@ -334,6 +361,33 @@ internal sealed class BosXboxTexture
     }
 
     /// <summary>
+    ///     The image to show for the texture ALONE, outside any model: the colors the console draws, and the alpha the
+    ///     PS2 twin's picture has. A screen texture keeps its stored alpha, 254 or 255 where it is opaque. An object
+    ///     texture's is read back to the PS2 alpha the port converted (<see cref="DoubledAlphaFlag" />) and lowered by
+    ///     the rule the PS2 texture follows (<see cref="BosObjectAlpha.StandaloneAlpha" />); shown as stored, its solid
+    ///     parts and its holes would be right and everything between them reversed.
+    /// </summary>
+    /// <param name="binding">How the meshes that bind the texture use its alpha
+    ///     (<see cref="BosObjectAlphaTable" />).</param>
+    /// <returns>The picture.</returns>
+    public DecodedTexture ToDecodedTexture(BosObjectTextureBinding binding)
+    {
+        var rgba = RgbaAsDrawn();
+        var doubled = (Flags & DoubledAlphaFlag) != 0;
+        if (doubled && (Flags & ObjectTextureFlag) == 0)
+        {
+            return DecodedTexture.FromBaseLevel(rgba, Width, Height, false);
+        }
+
+        for (var at = 3; at < rgba.Length; at += 4)
+        {
+            rgba[at] = BosObjectAlpha.StandaloneAlpha(binding, BosObjectAlpha.Ps2AlphaFromXbox(rgba[at], doubled));
+        }
+
+        return DecodedTexture.FromBaseLevel(rgba, Width, Height, false);
+    }
+
+    /// <summary>
     ///     The image the CONSOLE draws: <see cref="Rgba" /> with the loader's palette saturation
     ///     boost applied, when <see cref="IsSaturationBoosted" /> says the loader would apply it
     ///     (every shipped texture). Identical to <see cref="Rgba" /> otherwise.
@@ -421,11 +475,17 @@ internal sealed class BosXboxTexture
     private static bool TryReadHeader(
         ReadOnlySpan<byte> bytes, out int width, out int height, out uint flags, out int dataOffset)
     {
+        return TryReadHeader(bytes, bytes.Length, out width, out height, out flags, out dataOffset);
+    }
+
+    private static bool TryReadHeader(ReadOnlySpan<byte> bytes, long length, out int width, out int height,
+        out uint flags, out int dataOffset)
+    {
         width = 0;
         height = 0;
         flags = 0;
         dataOffset = 0;
-        if (bytes.Length <= StandardDataOffset + PaletteLength)
+        if (length <= StandardDataOffset + PaletteLength || bytes.Length < HeaderLength)
         {
             return false;
         }
@@ -439,12 +499,12 @@ internal sealed class BosXboxTexture
             return false;
         }
 
-        if (offset < HeaderLength || offset > (uint)bytes.Length)
+        if (offset < HeaderLength || offset > length)
         {
             return false;
         }
 
         dataOffset = (int)offset;
-        return dataOffset + PaletteLength + width * height == bytes.Length;
+        return (long)dataOffset + PaletteLength + width * height == length;
     }
 }

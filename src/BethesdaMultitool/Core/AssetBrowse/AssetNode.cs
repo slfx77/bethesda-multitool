@@ -80,6 +80,20 @@ public sealed class AssetNode : INotifyPropertyChanged
     /// </summary>
     internal bool IsClumpSound { get; init; }
 
+    /// <summary>
+    ///     A section of a Brotherhood of Steel clump whose opening is that of a texture, PS2 or Xbox
+    ///     (<see cref="AssetTreeBuilder.CreateLeaf" />). Only <see cref="AssetNodeKind.Texture" /> leaves carry it.
+    ///     Most have no extension, which everywhere else means a DDS: the flag keeps them on the sprite decode
+    ///     (<see cref="AssetImageDecoding.TakesTextureDecode" />).
+    /// </summary>
+    internal bool IsClumpTexture { get; init; }
+
+    /// <summary>
+    ///     A section of a Brotherhood of Steel clump whose opening is that of an object mesh, PS2 or Xbox. Only
+    ///     <see cref="AssetNodeKind.Model" /> leaves carry it; <see cref="BosClumpMeshPreview" /> draws them.
+    /// </summary>
+    internal bool IsClumpMesh { get; init; }
+
     /// <summary>Leaf size as reported by the VFS (see <see cref="Vfs.GameFileEntry.Size" />); 0 for folders.</summary>
     public long Size { get; }
 

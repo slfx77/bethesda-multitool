@@ -17,13 +17,15 @@ namespace BethesdaMultitool.Core.AssetBrowse;
 ///         points from the bounds' center toward the eye. "Upper" means z = +1 there.
 ///     </para>
 ///     <para>
-///         Front-facing follows the renderer's culling of a classic material: single-sided (no classic submesh sets
+///         Front-facing follows the renderer's culling of a classic material: single-sided (no XnGine submesh sets
 ///         <see cref="RenderableSubmesh.IsDoubleSided" />), counter-clockwise front (<c>ReferencePipelineRecipe12</c>:
 ///         <c>CullMode.Back</c>, <c>FrontCounterClockwise</c>) under a right-handed, unmirrored view. A triangle
 ///         <c>(a, b, c)</c> of <see cref="RenderableSubmesh.Triangles" />, taken in its node's world transform, faces an
 ///         eye <c>d</c> when <c>((b - a) x (c - a)) . d &gt; 0</c>; its front-facing projected area for that eye is that
 ///         product over <c>2 |d|</c>. There is no occlusion: the measure is the orthographic projection of every front
-///         face, not the visible area. A non-finite triangle adds nothing.
+///         face, not the visible area. A non-finite triangle adds nothing. A double-sided submesh (the object meshes of
+///         Brotherhood of Steel, the only classic ones) shows both faces of a triangle, so each counts for both winding
+///         orders and an eye and its opposite tie.
 ///     </para>
 ///     <para>
 ///         Why: classic materials are single-sided, and some meshes are authored upside down or inside out and stood up by
@@ -105,8 +107,14 @@ internal sealed class ClassicMeshThumbnailEye
                 continue;
             }
 
-            Add(Vector3.Transform(Position(positions, i0), world), Vector3.Transform(Position(positions, i1), world),
-                Vector3.Transform(Position(positions, i2), world));
+            var a = Vector3.Transform(Position(positions, i0), world);
+            var b = Vector3.Transform(Position(positions, i1), world);
+            var c = Vector3.Transform(Position(positions, i2), world);
+            Add(a, b, c);
+            if (submesh.IsDoubleSided)
+            {
+                Add(a, c, b);
+            }
         }
     }
 

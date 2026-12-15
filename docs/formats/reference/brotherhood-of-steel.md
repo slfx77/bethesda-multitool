@@ -18,7 +18,8 @@ another reference file (the table in CLAUDE.md lists them).
 ## Notes that followed `sprite info` in the command list
 
 ```text
-#   Brotherhood of Steel .CLP (PS2): `sprite render <FALLOUTBOS.iso> -e DATA/HUD.CLP -o <dir>`
+#   Brotherhood of Steel .CLP (PS2; the Xbox's 3,686 P8 sections too since BOS-CLUMP-ASSETS, below):
+#     `sprite render <FALLOUTBOS.iso> -e DATA/HUD.CLP -o <dir>`
 #     decodes every .tex section in a clump through the GS layout — CLUT 16x16 PSMCT32 CSM1,
 #     pixels PSMT8 stored as PSMCT32 — labelled by the asset name the executable hashes
 #     (bos_logo, 2202_desert_eagle) or tag_XXXXXXXX for the ~95% with no string name. HUD 130,
@@ -66,6 +67,29 @@ another reference file (the table in CLAUDE.md lists them).
 #   game's loader halves the rate and averages adjacent samples (BosXboxSound remarks; the loop itself is not
 #   traced), which keeps pitch and length and loses treble.
 ```
+
+## Clump textures and object meshes in Explore > Assets (`BosClumpMeshPreview`, `BosMeshTextureIndex`)
+
+Measured 2026-12-15 on both discs; scripts and outputs in `TestOutput/matrix-plan-20261116/BOS-CLUMP-ASSETS/oracle`.
+A clump opened by itself lists its textures as pictures and its object meshes as models; a clump inside a mounted disc
+image still does not expand.
+
+- No section states its type. The first 16,384 bytes and the section's length tell them: PS2 2,983 textures and 2,356
+  meshes, Xbox 3,686 and 2,358, the sets the whole-section readers take, and no section is claimed twice. 176 PS2 and
+  178 Xbox textures and two meshes a disc have a name; the rest list as `#XXXXXXXX`.
+- A mesh names no texture: a `.DDF` record does (spec 15.1). Read every `.DDF` beside the clump, then `ALL.DDF` in the
+  folders above; the texture is in the same clump, else in another clump of that folder. PS2: 2,041 in the same clump,
+  1 missing, 314 named by no record. Xbox: 1,897 in the same, 146 in a neighbor, 1 missing, 314 named by none.
+- ⚠ The level's class-3 rule (skip a record whose `+0xC0` is not 0) is for placed objects. Here every class-3 record
+  counts: the inventory items name the 92 meshes of ARMOR.CLP.
+- ⛔ The 314, mostly the loose pieces of class 12, "Debris set", are drawn white with a note that says so. Where the game
+  takes their texture from was searched for in the PS2 program and not found: do not guess one by name or neighbor.
+- ⚠ An Xbox texture's alpha depends on its flags. Bit 0x10 clear with 0x40 set (350, the PS2's TFX 0): screen art, alpha
+  as stored. Bit 0x40 clear: `(256 - 2a) & 0xFF`, the transparency stored inverted. Both bits (47 sections, exactly the 9
+  additive tags): `2a`. The rule gives the PS2 twin's stored alphas on 776 of the 778 tags that can be compared; neither
+  form fits the other two. Shown as stored, an object texture's half tones would be reversed.
+- AA8AD01D and 82CDCEB6 store an alpha of 0 everywhere and their PS2 twins 128, a hole everywhere: a blank picture is
+  right for them.
 
 ## Clump sounds with no RIFF header: the PS2 disc (`BosPs2Sound`)
 

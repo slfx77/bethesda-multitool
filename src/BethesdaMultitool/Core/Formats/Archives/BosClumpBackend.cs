@@ -52,6 +52,19 @@ internal sealed class BosClumpBackend : IPrefixArchiveBackend
     /// <summary>The folder a level's voice lines are listed in.</summary>
     public const string VoiceFolder = "voices";
 
+    /// <summary>The tag of every known entry name, for <see cref="TryReadTag" />.</summary>
+    private static readonly Lazy<Dictionary<string, uint>> TagByName = new(static () =>
+    {
+        var tags = new Dictionary<string, uint>(StringComparer.OrdinalIgnoreCase);
+        foreach (var name in BosKnownAssetNames.Names)
+        {
+            var tag = BosAssetHash.Compute(name);
+            tags.TryAdd(EntryName(tag), tag);
+        }
+
+        return tags;
+    });
+
     private readonly SafeFileHandle _handle;
     private readonly List<ArchiveEntry> _entries;
 
@@ -96,6 +109,33 @@ internal sealed class BosClumpBackend : IPrefixArchiveBackend
     public static string TagName(uint tag)
     {
         return TagPrefix + tag.ToString("X8", CultureInfo.InvariantCulture);
+    }
+
+    /// <summary>
+    ///     The tag of a section from the name it is listed under, the reverse of <see cref="EntryName" />: the tag in a
+    ///     <c>#XXXXXXXX</c> name, or the hash of a known asset name, in either case with or without the ordinal of a
+    ///     repeated one. False for a voice line and any other name.
+    /// </summary>
+    /// <param name="entryName">The entry's name, with either separator and in any case.</param>
+    /// <param name="tag">The section's tag.</param>
+    public static bool TryReadTag(string entryName, out uint tag)
+    {
+        ArgumentNullException.ThrowIfNull(entryName);
+        var name = entryName.Replace('\\', '/');
+        var ordinal = name.LastIndexOf(DuplicateSeparator);
+        if (ordinal > 0 && ordinal + 1 < name.Length && name.AsSpan(ordinal + 1).IndexOfAnyExceptInRange('0', '9') < 0)
+        {
+            name = name[..ordinal];
+        }
+
+        if (!name.StartsWith(TagPrefix, StringComparison.Ordinal))
+        {
+            return TagByName.Value.TryGetValue(name, out tag);
+        }
+
+        tag = 0;
+        return name.Length == TagPrefix.Length + 8 && uint.TryParse(name.AsSpan(TagPrefix.Length),
+            NumberStyles.AllowHexSpecifier, CultureInfo.InvariantCulture, out tag);
     }
 
     /// <summary>

@@ -1,10 +1,13 @@
 using System.Buffers.Binary;
+using BethesdaMultitool.Core.Formats.Archives;
 using BethesdaMultitool.Core.Formats.Audio;
 using BethesdaMultitool.Core.Formats.BrotherhoodOfSteel;
 using BethesdaMultitool.Core.Formats.Fallout;
 using BethesdaMultitool.Core.Formats.Mpeg2;
+using BethesdaMultitool.Core.Modeling.BrotherhoodOfSteel;
 using BethesdaMultitool.Core.Rendering.Level2D;
 using BethesdaMultitool.Core.Vfs;
+using Slfx77.Multitool.Core.Models.Sources;
 
 namespace BethesdaMultitool.Core.AssetBrowse;
 
@@ -131,6 +134,7 @@ public static class AssetTreeBuilder
         var kind = ClassifyExtension(name);
         var playableRiffWave = false;
         var clumpSound = false;
+        var sniffed = false;
         if (starfieldGeometry && StarfieldMeshPreviewSource.IsGeometryPath(path))
             kind = AssetNodeKind.Model;
         if (headReader is not null && AssetAudioSource.IsRws(name))
@@ -145,6 +149,7 @@ public static class AssetTreeBuilder
         {
             cancellationToken.ThrowIfCancellationRequested();
             (kind, playableRiffWave, clumpSound) = ClassifyContentNamed(headReader(entry).Span, entry);
+            sniffed = true;
         }
         else if (kind == AssetNodeKind.Raw && headReader is not null && Path.GetExtension(name).Length == 0)
         {
@@ -161,12 +166,14 @@ public static class AssetTreeBuilder
         {
             IsRecoveredRuntimeMesh = recoveredMesh,
             IsPlayableRiffWave = playableRiffWave,
-            IsClumpSound = clumpSound
+            IsClumpSound = clumpSound,
+            IsClumpTexture = sniffed && kind == AssetNodeKind.Texture,
+            IsClumpMesh = sniffed && kind == AssetNodeKind.Model
         };
     }
 
     /// <summary>
-    ///     Whether a leaf that its name leaves unclassified may be a sound only its first bytes can name, so the sniff
+    ///     Whether a leaf that its name leaves unclassified may be a file only its first bytes can name, so the sniff
     ///     reads its head (<see cref="ClassifyContentNamed" />). Two containers list sounds so: the Van Buren
     ///     <c>.grp</c>, whose backend names a member by its leading tag (Sounds.grp lists its 113 RIFF WAVEs as
     ///     <c>NNNNN.RIFF</c>, an extension no table knows), and the Brotherhood of Steel clump (<c>.clp</c>), whose
@@ -174,8 +181,8 @@ public static class AssetTreeBuilder
     ///     by their tag, with no extension, and 13 under a PS2 <c>.vag</c> name. Measured 2026-12-14
     ///     (CLASSIC-AUDIO-PLAY tools/measure_vanburen_grp.py, measure_bos_clumps.py). The sounds with no RIFF
     ///     header, 6,859 on the PS2 disc and 3,328 on the Xbox one, are listed the same two ways
-    ///     (<see cref="BosClumpSound" />). A clump is asked about every
-    ///     section, since no name there says which hold sound; nothing else is asked.
+    ///     (<see cref="BosClumpSound" />), and so are the textures and the object meshes of both. A clump is asked
+    ///     about every section, since no name there says what it holds; nothing else is asked.
     /// </summary>
     /// <param name="name">The leaf's name, or its path: only the extension is read.</param>
     /// <param name="source">The label of the layer that lists it: the archive's path for an archive entry.</param>
@@ -188,13 +195,18 @@ public static class AssetTreeBuilder
     /// <summary>
     ///     What a content-named leaf's head (<see cref="IsContentNamedRiff" />) says: a RIFF WAVE is audio, an MPEG-2
     ///     video stream in a clump is a movie (the PS2 disc's MOVIES.CLP holds one whose name nothing gives), a sound
-    ///     with no RIFF header in a clump is audio (<see cref="AssetNode.IsClumpSound" />), anything else stays Raw. A
-    ///     RIFF WAVE the player reads is marked playable (<see cref="AssetNode.IsPlayableRiffWave" />): in a clump, the
-    ///     canonical header the Xbox loader reads at fixed offsets (<see cref="BosXboxSound.IsCanonicalHead" />), so
-    ///     the three Pro Tools sections the game plays as silence are listed as audio and not offered, and 19 of the
-    ///     Xbox disc's voice lines, RIFF WAVE in Xbox ADPCM, go with the other lines as clump sounds; anywhere else, a
-    ///     first <c>fmt </c> chunk that declares PCM (<see cref="RiffWaveFile.IsPcm" />). A RIFF WAVE in another format
-    ///     is listed as audio and not offered either.
+    ///     with no RIFF header in a clump is audio (<see cref="AssetNode.IsClumpSound" />), a clump's texture a texture
+    ///     (<see cref="AssetNode.IsClumpTexture" />) and its object mesh a model
+    ///     (<see cref="AssetNode.IsClumpMesh" />), anything else stays Raw. ⚑ The texture and mesh tests claim, from
+    ///     <see cref="ClumpHeadBytes" /> bytes, exactly the sections the whole-section readers take and no section
+    ///     twice: 2,983 textures and 2,356 meshes on the PS2 disc, 3,686 and 2,358 on the Xbox one (BOS-CLUMP-ASSETS
+    ///     oracle/heads.py, 2026-12-15). A RIFF WAVE the player reads is marked playable
+    ///     (<see cref="AssetNode.IsPlayableRiffWave" />): in a clump, the canonical header the Xbox loader reads at
+    ///     fixed offsets (<see cref="BosXboxSound.IsCanonicalHead" />), so the three Pro Tools sections the game plays
+    ///     as silence are listed as audio and not offered, and 19 of the Xbox disc's voice lines, RIFF WAVE in Xbox
+    ///     ADPCM, go with the other lines as clump sounds; anywhere else, a first <c>fmt </c> chunk that declares PCM
+    ///     (<see cref="RiffWaveFile.IsPcm" />). A RIFF WAVE in another format is listed as audio and not offered
+    ///     either.
     /// </summary>
     private static (AssetNodeKind Kind, bool PlayableRiffWave, bool ClumpSound) ClassifyContentNamed(
         ReadOnlySpan<byte> head, GameFileEntry entry)
@@ -211,9 +223,38 @@ public static class AssetTreeBuilder
             return (AssetNodeKind.Video, false, false);
         }
 
-        return clump && BosClumpSound.IsHead(head, entry.Size, entry.Path)
+        if (!clump)
+        {
+            return (AssetNodeKind.Raw, false, false);
+        }
+
+        return BosClumpSound.IsHead(head, entry.Size, entry.Path)
             ? (AssetNodeKind.Audio, false, true)
-            : (AssetNodeKind.Raw, false, false);
+            : (ClassifyClumpArt(head, entry), false, false);
+    }
+
+    /// <summary>
+    ///     What a clump section that is no sound or movie holds: a texture, an object mesh, or Raw. A level's voice
+    ///     lines are listed beside the sections and are never art.
+    /// </summary>
+    private static AssetNodeKind ClassifyClumpArt(ReadOnlySpan<byte> head, GameFileEntry entry)
+    {
+        var path = entry.Path.Replace('\\', '/');
+        if (path.StartsWith(BosClumpBackend.VoiceFolder + "/", StringComparison.OrdinalIgnoreCase))
+        {
+            return AssetNodeKind.Raw;
+        }
+
+        if (BosTexture.IsTextureHead(head, entry.Size) || BosXboxTexture.IsTextureHead(head, entry.Size))
+        {
+            return AssetNodeKind.Texture;
+        }
+
+        var complete = head.Length >= entry.Size;
+        return BosMeshModelProbe.ProbePs2(head, entry.Size, complete).Kind == ModelProbeKind.Supported ||
+               BosMeshModelProbe.ProbeXbox(head, entry.Size, complete).Kind == ModelProbeKind.Supported
+            ? AssetNodeKind.Model
+            : AssetNodeKind.Raw;
     }
 
     /// <summary>

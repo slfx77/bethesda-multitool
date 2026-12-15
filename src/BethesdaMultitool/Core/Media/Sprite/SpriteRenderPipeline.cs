@@ -294,6 +294,11 @@ internal static class SpriteRenderPipeline
             return DecodeBosTexture(bytes, logicalName);
         }
 
+        if (BosXboxTexture.IsTexture(bytes))
+        {
+            return DecodeBosXboxTexture(bytes, logicalName);
+        }
+
         var decoded = DecodeFrames(bytes, logicalName, resolvedGame);
 
         Palette? palette = null;
@@ -1174,7 +1179,8 @@ internal static class SpriteRenderPipeline
     }
 
     /// <summary>
-    ///     Every <c>.tex</c> inside a Brotherhood of Steel clump, decoded through the GS layout and
+    ///     Every texture inside a Brotherhood of Steel clump, a PS2 <c>.tex</c> decoded through the GS layout or an
+    ///     Xbox P8 section (<see cref="BosXboxTexture" />, 3,686 across that disc), and
     ///     labelled by the asset name the executable hashes for it (<c>bos_logo</c>,
     ///     <c>2001_ironglove</c>) or, for the ~95% of tags no string names, by <c>tag_XXXXXXXX</c>.
     ///     ⚠ A streamed <c>&lt;level&gt;_T.CLP</c> holds texture PACKS, not single textures, and
@@ -1188,18 +1194,26 @@ internal static class SpriteRenderPipeline
     {
         var clump = BosClumpFile.Parse(bytes, logicalName);
         var frames = new List<DecodedFrame>();
-        foreach (var section in BosTexture.FindTextureSections(bytes, clump))
+        foreach (var section in clump.Sections)
         {
+            var data = BosClumpFile.Read(bytes, section);
             var label = BosKnownAssetNames.NameOrTag(section.Tag);
-            var texture = BosTexture.Parse(BosClumpFile.Read(bytes, section), $"{logicalName}:{label}",
-                BosObjectAlphaTable.Binding(section.Tag));
-            frames.Add(new DecodedFrame(label, texture.ToDecodedTexture(), 0, 0));
+            var name = $"{logicalName}:{label}";
+            var binding = BosObjectAlphaTable.Binding(section.Tag);
+            if (BosTexture.IsTexture(data))
+            {
+                frames.Add(new DecodedFrame(label, BosTexture.Parse(data, name, binding).ToDecodedTexture(), 0, 0));
+            }
+            else if (BosXboxTexture.IsTexture(data))
+            {
+                frames.Add(new DecodedFrame(label, BosXboxTexture.Parse(data, name).ToDecodedTexture(binding), 0, 0));
+            }
         }
 
         if (frames.Count == 0)
         {
             throw new NotSupportedException(
-                $"'{logicalName}' holds no .tex section among its {clump.Sections.Count} " +
+                $"'{logicalName}' holds no texture section among its {clump.Sections.Count} " +
                 (clump.IsStreamed ? "(streamed texture packs are not single textures)." : "sections."));
         }
 
@@ -1214,15 +1228,37 @@ internal static class SpriteRenderPipeline
     /// </summary>
     private static DecodedFrames DecodeBosTexture(byte[] bytes, string logicalName)
     {
-        var binding = TryReadBosTag(logicalName, out var tag)
-            ? BosObjectAlphaTable.Binding(tag)
-            : BosObjectTextureBinding.Transparency;
-        var texture = BosTexture.Parse(bytes, logicalName, binding);
+        var texture = BosTexture.Parse(bytes, logicalName, BosBinding(logicalName));
         return new DecodedFrames(
             [new DecodedFrame(string.Empty, texture.ToDecodedTexture(), 0, 0)],
             texture.IsTrueColour ? "none (true colour)" : "embedded (CLUT)",
             ClassicSpriteGame.BrotherhoodOfSteel,
             Path.GetFileNameWithoutExtension(logicalName));
+    }
+
+    /// <summary>
+    ///     One loose Xbox Brotherhood of Steel texture, its binding by name as <see cref="DecodeBosTexture" /> takes
+    ///     it.
+    /// </summary>
+    private static DecodedFrames DecodeBosXboxTexture(byte[] bytes, string logicalName)
+    {
+        var texture = BosXboxTexture.Parse(bytes, logicalName);
+        return new DecodedFrames(
+            [new DecodedFrame(string.Empty, texture.ToDecodedTexture(BosBinding(logicalName)), 0, 0)],
+            "embedded (P8 palette)",
+            ClassicSpriteGame.BrotherhoodOfSteel,
+            Path.GetFileNameWithoutExtension(logicalName));
+    }
+
+    /// <summary>
+    ///     The alpha binding of a texture by the tag its name carries. No asset name hashes to a tag the table lists,
+    ///     so a texture listed by a name has the default too.
+    /// </summary>
+    private static BosObjectTextureBinding BosBinding(string logicalName)
+    {
+        return TryReadBosTag(logicalName, out var tag)
+            ? BosObjectAlphaTable.Binding(tag)
+            : BosObjectTextureBinding.Transparency;
     }
 
     /// <summary>
@@ -1258,6 +1294,17 @@ internal static class SpriteRenderPipeline
 
         return uint.TryParse(file.AsSpan(start, digits), System.Globalization.NumberStyles.AllowHexSpecifier,
             System.Globalization.CultureInfo.InvariantCulture, out tag);
+    }
+
+    /// <summary>The index plane of a Brotherhood of Steel texture of either console, or null for other bytes.</summary>
+    private static IndexedBitmap? TryReadBosIndices(ReadOnlySpan<byte> bytes, string name)
+    {
+        if (BosTexture.IsTexture(bytes))
+        {
+            return BosTexture.Parse(bytes, name).ToIndexedBitmap();
+        }
+
+        return BosXboxTexture.IsTexture(bytes) ? BosXboxTexture.Parse(bytes, name).ToIndexedBitmap() : null;
     }
 
     private static Decoded DecodeFrames(byte[] bytes, string logicalName, ClassicSpriteGame game)
@@ -1308,21 +1355,23 @@ internal static class SpriteRenderPipeline
             var clump = BosClumpFile.Parse(bytes, logicalName);
             var images = new List<IndexedBitmap>();
             var labels = new List<string>();
-            foreach (var section in BosTexture.FindTextureSections(bytes, clump))
+            foreach (var section in clump.Sections)
             {
+                var data = BosClumpFile.Read(bytes, section);
                 var label = BosKnownAssetNames.NameOrTag(section.Tag);
-                images.Add(BosTexture.Parse(BosClumpFile.Read(bytes, section), $"{logicalName}:{label}")
-                    .ToIndexedBitmap());
-                labels.Add(label);
+                if (TryReadBosIndices(data, $"{logicalName}:{label}") is { } indices)
+                {
+                    images.Add(indices);
+                    labels.Add(label);
+                }
             }
 
             return new Decoded(images, labels, Palette.FromRgb8(new byte[Palette.RgbByteCount]), null, false);
         }
 
-        if (BosTexture.IsTexture(bytes))
+        if (TryReadBosIndices(bytes, logicalName) is { } bosIndices)
         {
-            return new Decoded([BosTexture.Parse(bytes, logicalName).ToIndexedBitmap()], null,
-                Palette.FromRgb8(new byte[Palette.RgbByteCount]), null, false);
+            return new Decoded([bosIndices], null, Palette.FromRgb8(new byte[Palette.RgbByteCount]), null, false);
         }
 
         // A .BSI is Battlespire's and nobody else's, and it carries its own palettes, so the

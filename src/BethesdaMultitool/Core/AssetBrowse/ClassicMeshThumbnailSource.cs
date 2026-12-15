@@ -13,9 +13,10 @@ using Slfx77.Multitool.Core.Documents;
 namespace BethesdaMultitool.Core.AssetBrowse;
 
 /// <summary>
-///     The gallery tile of a Daggerfall, Battlespire or Redguard mesh: which nodes ask for one (by name, never by
-///     reading), the preparation (one bounded read, then the preview's own <see cref="ClassicMeshPreviewSource" />
-///     scene), the persistent identity (the drawn scene, digested) and the reasons a tile is not drawn.
+///     The gallery tile of a Daggerfall, Battlespire, Redguard or Brotherhood of Steel mesh: which nodes ask for one
+///     (by name, never by reading), the preparation (one bounded read, then the preview's own
+///     <see cref="ClassicMeshPreviewSource" /> scene), the persistent identity (the drawn scene, digested) and the
+///     reasons a tile is not drawn.
 ///     <para>
 ///         The tile is lit by the neutral preview light the pane gives a classic mesh
 ///         (<see cref="BethesdaViewerPreviewLightPolicy" />): ours, not any game's.
@@ -30,7 +31,7 @@ namespace BethesdaMultitool.Core.AssetBrowse;
 internal static class ClassicMeshThumbnailSource
 {
     /// <summary>The versioned tile rule; bump it when the route, the eye rule or the capture profile changes.</summary>
-    internal const string Rule = "bmt-classic-mesh-tile/v3;ClassicMeshPreviewSource.LoadFromBytes;" +
+    internal const string Rule = "bmt-classic-mesh-tile/v4;ClassicMeshPreviewSource.LoadFromBytes;" +
                                  "CreateModelThumbnailFrame;ClassicMeshThumbnailEye.best-octant-2x;" +
                                  "straight-alpha-or-stated-backdrop-unstored;msaa4;hdr-gamma-aces;rgba8";
 
@@ -44,7 +45,10 @@ internal static class ClassicMeshThumbnailSource
     internal static BethesdaViewerPreviewLightRig PreviewLight =>
         BethesdaViewerPreviewLightPolicy.Resolve(BethesdaViewerScenePurpose.ClassicMesh, qualifiedActor: false);
 
-    /// <summary>A model named .3D or .3DC, or an ARCH3D record named by its object id (44005, 44005~1).</summary>
+    /// <summary>
+    ///     A model named .3D or .3DC, an ARCH3D record named by its object id (44005, 44005~1), or an object mesh of a
+    ///     Brotherhood of Steel clump (<see cref="AssetNode.IsClumpMesh" />).
+    /// </summary>
     /// <param name="node">The gallery node.</param>
     /// <returns>Whether the node asks for a classic mesh tile; nothing is read.</returns>
     internal static bool IsCandidate(AssetNode node)
@@ -53,6 +57,11 @@ internal static class ClassicMeshThumbnailSource
         if (node.Kind != AssetNodeKind.Model)
         {
             return false;
+        }
+
+        if (node.IsClumpMesh)
+        {
+            return true;
         }
 
         var extension = Path.GetExtension(node.Name);
@@ -107,7 +116,7 @@ internal static class ClassicMeshThumbnailSource
         }
 
         var bytes = read.Data;
-        if (!ClassicMeshPreviewSource.CanReadMesh(bytes, node.Name))
+        if (!ClassicMeshPreviewSource.CanReadMesh(node, bytes))
         {
             return new(ClassicMeshTileOutcome.NotAMesh, null, read, null, node.Size, budget);
         }
@@ -233,6 +242,13 @@ internal static class ClassicMeshThumbnailSource
             hash.AppendData(MemoryMarshal.AsBytes(submesh.Triangles.AsSpan()));
             AppendString(hash, submesh.DiffuseTexturePath ?? string.Empty);
             AppendInt(hash, submesh.IsEmissive ? 1 : 0);
+            AppendInt(hash, submesh.IsDoubleSided ? 1 : 0);
+            AppendInt(hash, submesh.HasAlphaTest
+                ? 1 | (submesh.AlphaTestFunction << 8) | (submesh.AlphaTestThreshold << 16)
+                : 0);
+            AppendInt(hash, submesh.HasAlphaBlend
+                ? 1 | (submesh.SrcBlendMode << 8) | (submesh.DstBlendMode << 16)
+                : 0);
         }
 
         var textures = scene.GeneratedTextures.OrderBy(static pair => pair.Key, StringComparer.Ordinal).ToArray();

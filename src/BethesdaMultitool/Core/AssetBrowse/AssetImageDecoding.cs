@@ -241,13 +241,14 @@ internal static class AssetImageDecoding
     /// <summary>
     ///     Whether a node takes the texture decode (<see cref="AssetTextureDecoding" />) and its persistent tile, decided
     ///     without reading a byte: a texture named <c>.dds</c> or <c>.ddx</c>, or a texture with no extension, which only
-    ///     the tree's content sniff produces, from a DDS head (<see cref="AssetTreeBuilder" />).
+    ///     the tree's content sniff produces, from a DDS head (<see cref="AssetTreeBuilder" />). A Brotherhood of Steel
+    ///     clump's texture (<see cref="AssetNode.IsClumpTexture" />) has no extension either and is no DDS.
     /// </summary>
     /// <param name="node">Any node.</param>
     internal static bool TakesTextureDecode(AssetNode node)
     {
         ArgumentNullException.ThrowIfNull(node);
-        return node.Kind == AssetNodeKind.Texture &&
+        return node is { Kind: AssetNodeKind.Texture, IsClumpTexture: false } &&
                (IsDdsName(node.Name) || Path.GetExtension(node.Name).Length == 0);
     }
 

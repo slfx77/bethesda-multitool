@@ -263,6 +263,19 @@ internal sealed class BosTexture
         return TryReadPayloadLength(bytes, out _);
     }
 
+    /// <summary>
+    ///     <see cref="IsTexture" /> for a section whose first bytes alone are read: the same header relations against
+    ///     the section's whole length, and the zero pad where the head reaches it. ⚑ With 16,384 bytes it claims
+    ///     exactly the 2,983 textures among the PS2 disc's 21,092 sections (no padded one is longer than 1,616 bytes)
+    ///     and none of the Xbox disc's 21,905 (BOS-CLUMP-ASSETS oracle/heads.py, 2026-12-15).
+    /// </summary>
+    /// <param name="head">The section's first bytes, at least the header.</param>
+    /// <param name="length">The section's length.</param>
+    public static bool IsTextureHead(ReadOnlySpan<byte> head, long length)
+    {
+        return TryReadPayloadLength(head, length, out _);
+    }
+
     /// <summary>Every section of <paramref name="clump" /> that passes <see cref="IsTexture" />, in file order.</summary>
     public static IEnumerable<BosClumpSection> FindTextureSections(ReadOnlyMemory<byte> bytes, BosClumpFile clump)
     {
@@ -676,8 +689,14 @@ internal sealed class BosTexture
     /// </summary>
     private static bool TryReadPayloadLength(ReadOnlySpan<byte> bytes, out int payloadLength)
     {
+        return TryReadPayloadLength(bytes, bytes.Length, out payloadLength);
+    }
+
+    /// <summary>The same test from a section's first bytes: the pad is checked as far as they reach.</summary>
+    private static bool TryReadPayloadLength(ReadOnlySpan<byte> bytes, long length, out int payloadLength)
+    {
         payloadLength = 0;
-        if (bytes.Length < HeaderLength + 16)
+        if (length < HeaderLength + 16 || bytes.Length < HeaderLength)
         {
             return false;
         }
@@ -695,9 +714,9 @@ internal sealed class BosTexture
         // ⚑ The declared payload must hold at least one qword, as the exact relation implied before a pad
         // was allowed: a header declaring none followed by a zero pad is not a texture.
         var declared = qwords * 16 + HeaderLength;
-        var pad = bytes.Length - declared;
+        var pad = length - declared;
         if (qwords == 0 || pad < 0 || pad > MaximumTrailingPadLength || pad % 16 != 0 ||
-            bytes[declared..].ContainsAnyExcept((byte)0))
+            (declared < bytes.Length && bytes[declared..].ContainsAnyExcept((byte)0)))
         {
             return false;
         }
