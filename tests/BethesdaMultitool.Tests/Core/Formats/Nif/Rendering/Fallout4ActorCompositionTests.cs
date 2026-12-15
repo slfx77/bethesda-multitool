@@ -1,7 +1,5 @@
 using System.Buffers.Binary;
 using System.Numerics;
-using BethesdaMultitool.Core.Formats.Esm.Models.Records.Misc;
-using BethesdaMultitool.Core.Formats.Nif.Materials;
 using BethesdaMultitool.Core.Formats.Nif.Parser;
 using BethesdaMultitool.Core.Formats.Nif.Rendering;
 using BethesdaMultitool.Core.Formats.Nif.Rendering.Export;
@@ -135,56 +133,6 @@ public sealed class Fallout4ActorCompositionTests
         Assert.Throws<OperationCanceledException>(() => Fallout4ActorSkin.ReadInfluences(
             Lanes(1, 0, 0, 0), Shape(), 1, false, cancellation.Token));
     }
-
-    [Fact]
-    public void ActualArmatureSlotsReplaceBodyAndHandsWithoutDroppingTheCap()
-    {
-        var body = Part("body", 0x00c00008);
-        var hands = Part("hands", 0x30);
-        var clothes = Part("clothes", 0x40000008);
-        var gloves = Part("gloves", 0x00200030);
-        var cap = Part("cap", 1);
-        var appearance = new NpcAppearance
-        {
-            SkinParts = [body, hands], EquippedItems = [clothes, gloves, cap]
-        };
-        Assert.Equal(new[] { clothes, gloves, cap }, FalloutActorParts.Select(appearance, true));
-        Assert.Equal(new[] { body, hands }, FalloutActorParts.Select(appearance, false));
-    }
-
-    [Fact]
-    public void CompetingOutfitArmaturesAreNotResolvedByEnumerationOrder()
-    {
-        var appearance = new NpcAppearance { EquippedItems = [Part("a", 8), Part("b", 8)] };
-        Assert.Throws<NotSupportedException>(() => FalloutActorParts.Select(appearance, true));
-    }
-
-    [Fact]
-    public void InlineSkinTextureSetRetainsMaterialLightingAndUsesFallout4Slots()
-    {
-        var mesh = Mesh();
-        mesh.Fallout4Material = Fallout4MaterialPrecedence.Resolve(new Fallout4LightingBlockFacts
-        {
-            Flags1 = Fallout4MaterialPrecedence.SpecularFlag1, Smoothness = .6f,
-            SpecularStrength = .7f, TextureSet = ["old-d", "old-n"]
-        }, null);
-        mesh = FalloutActorParts.ApplyInlineSkin(mesh, new TextureSetRecord
-        {
-            DiffuseTexture = "body_d.dds", NormalTexture = "body_n.dds", Texture07 = "body_s.dds"
-        });
-        Assert.Equal("body_d.dds", mesh.DiffuseTexturePath);
-        Assert.Equal("body_n.dds", mesh.NormalMapTexturePath);
-        Assert.Equal("body_s.dds", mesh.SpecularMapTexturePath);
-        var material = Assert.IsType<Fallout4ResolvedLightingMaterial>(mesh.Fallout4Material);
-        Assert.Equal(.6f, material.Smoothness);
-        Assert.Equal(.7f, material.SpecularScale);
-        Assert.Equal("body_s.dds", material.Slot(7));
-    }
-
-    private static EquippedItem Part(string path, uint slots) => new()
-    {
-        MeshPath = path, BipedFlags = slots, FalloutArmature = new FalloutActorArmature(1, 2, null, null)
-    };
 
     private static RenderableSubmesh Mesh() => new()
     {

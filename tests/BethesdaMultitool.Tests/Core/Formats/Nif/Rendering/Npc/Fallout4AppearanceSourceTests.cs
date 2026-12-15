@@ -266,14 +266,70 @@ public sealed class Fallout4AppearanceSourceTests
     }
 
     [Fact]
-    public void MissingFemaleModelDoesNotFallBackToMaleOrFirstPerson()
+    public void AWomanWearsTheMaleModelWhereAnArmatureHasNoFemaleOne()
+    {
+        var index = Actor();
+        Read(index, "MSWP", 0x50, ("BNAM", Text("a.bgsm")), ("SNAM", Text("b.bgsm")));
+        Read(index, "ARMA", 6, ("BOD2", U32(8)), ("RNAM", U32(2)), ("DNAM", new byte[12]),
+            ("MOD2", Text("male-only.nif")), ("MO2S", U32(0x50)), ("MOD5", Text("first-female.nif")), ("NAM0", U32(0x20)));
+        var appearance = new NpcAppearanceFactory(index).Build(1, index.Npcs[1], "Fallout4.esm");
+        Assert.Empty(appearance.SourcePreparationIssues);
+        var clothes = Assert.Single(appearance.EquippedItems!);
+        Assert.Equal(@"meshes\male-only.nif", clothes.MeshPath);
+        Assert.Equal(0x20u, clothes.FalloutArmature!.TextureSetFormId);
+        Assert.Equal(0x50u, clothes.FalloutArmature.MaterialSwapFormId);
+        Assert.Contains(appearance.AssetUses.Nodes, node => node.Component == "skin-texture-set" &&
+            node.Field == "NAM0" && node.Owner is { LoadOrderFormId: 6 });
+    }
+
+    [Fact]
+    public void APieceWithoutAnyThirdPersonModelStaysExplicit()
     {
         var index = Actor();
         Read(index, "ARMA", 6, ("BOD2", U32(8)), ("RNAM", U32(2)), ("DNAM", new byte[12]),
-            ("MOD2", Text("male-only.nif")), ("MOD5", Text("first-female.nif")));
+            ("MOD5", Text("first-female.nif")));
         var appearance = new NpcAppearanceFactory(index).Build(1, index.Npcs[1], "Fallout4.esm");
         Assert.Empty(appearance.EquippedItems!);
         Assert.Contains(appearance.SourcePreparationIssues, issue => issue.Contains("selected sex", StringComparison.Ordinal));
+    }
+
+    /// <summary>Ghouls wear human clothes: their race names the human one (RNAM).</summary>
+    [Fact]
+    public void ARaceWearsTheClothesOfItsArmorRace()
+    {
+        var index = Actor();
+        Read(index, "RACE", 0x30, ("RNAM", U32(2)), ("WNAM", U32(3)), ("FNAM", []), ("ANAM", Text("female-skeleton.nif")));
+        Read(index, "NPC_", 1, ("ACBS", Acbs(0, 1)), ("RNAM", U32(0x30)), ("DOFT", U32(4)));
+        var appearance = new NpcAppearanceFactory(index).Build(1, index.Npcs[1], "Fallout4.esm");
+        Assert.Empty(appearance.SourcePreparationIssues);
+        Assert.Equal(@"meshes\female-clothes.nif", Assert.Single(appearance.EquippedItems!).MeshPath);
+        Assert.Single(appearance.SkinParts);
+    }
+
+    [Fact]
+    public void APieceForAnotherRaceIsLeftOff()
+    {
+        var index = Actor();
+        Read(index, "ARMA", 6, ("BOD2", U32(8)), ("RNAM", U32(0x31)), ("DNAM", new byte[12]),
+            ("MOD2", Text("male-clothes.nif")), ("MOD3", Text("female-clothes.nif")));
+        var appearance = new NpcAppearanceFactory(index).Build(1, index.Npcs[1], "Fallout4.esm");
+        Assert.Empty(appearance.SourcePreparationIssues);
+        Assert.Empty(appearance.EquippedItems!);
+
+        Read(index, "ARMA", 5, ("BOD2", U32(8)), ("RNAM", U32(0x31)), ("DNAM", new byte[12]),
+            ("MOD2", Text("male-skin.nif")), ("MOD3", Text("female-skin.nif")));
+        var bodiless = new NpcAppearanceFactory(index).Build(1, index.Npcs[1], "Fallout4.esm");
+        Assert.Contains("no part", Assert.Single(bodiless.SourcePreparationIssues), StringComparison.Ordinal);
+    }
+
+    [Fact]
+    public void TheLaterRecordOfAnOutfitWins()
+    {
+        var index = Actor();
+        Read(index, "OTFT", 4, ("INAM", [.. U32(3), .. U32(7)]));
+        var appearance = new NpcAppearanceFactory(index).Build(1, index.Npcs[1], "Fallout4.esm");
+        Assert.Empty(appearance.SourcePreparationIssues);
+        Assert.Equal(@"meshes\female-clothes.nif", Assert.Single(appearance.EquippedItems!).MeshPath);
     }
 
     [Fact]

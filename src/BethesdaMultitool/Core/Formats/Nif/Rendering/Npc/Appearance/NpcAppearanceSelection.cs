@@ -246,6 +246,7 @@ internal static class NpcAppearanceSelection
         BehaviorProjectIssues = value.BehaviorProjectIssues,
         Fallout4HeadSlots = value.Fallout4HeadSlots,
         SkinFormId = MapOptional(value.SkinFormId, map),
+        ArmorRaceFormId = MapOptional(value.ArmorRaceFormId, map),
         OlderRaceFormId = MapOptional(value.OlderRaceFormId, map),
         MaleHeadParts = value.MaleHeadParts.Select(part => part with { FormId = map(part.FormId) }).ToArray(),
         FemaleHeadParts = value.FemaleHeadParts.Select(part => part with { FormId = map(part.FormId) }).ToArray(),

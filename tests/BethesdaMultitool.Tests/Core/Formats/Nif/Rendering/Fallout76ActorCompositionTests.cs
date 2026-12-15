@@ -29,7 +29,7 @@ public sealed class Fallout76ActorCompositionTests
         };
 
         var source = mesh;
-        mesh = FalloutActorParts.ApplyInlineSkin(source, texture, BethesdaGame.Fallout76);
+        mesh = Fallout76ActorMaterial.ApplyInlineSkin(source, texture);
         var originalMetadata = Assert.IsType<NifShaderTextureMetadata>(source.ShaderMetadata);
         var selectedMetadata = Assert.IsType<NifShaderTextureMetadata>(mesh.ShaderMetadata);
 

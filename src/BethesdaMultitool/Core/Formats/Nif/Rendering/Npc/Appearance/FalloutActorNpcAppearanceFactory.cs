@@ -67,7 +67,12 @@ internal static class FalloutActorNpcAppearanceFactory
         var skin = new List<EquippedItem>();
         if (skinId is > 0)
         {
+            var known = issues.Count;
             ResolveArmor(index, look, skinId.Value, skin, issues);
+            if (skin.Count == 0 && issues.Count == known)
+            {
+                issues.Add($"Fallout 4 skin {skinId:X8} has no part for this person's race.");
+            }
         }
         else
         {
@@ -80,7 +85,10 @@ internal static class FalloutActorNpcAppearanceFactory
             AddIssues(index, gear.DefaultOutfitFormId.Value, issues);
             if (index.Outfits.TryGetValue(gear.DefaultOutfitFormId.Value, out var armorIds))
             {
-                foreach (var armorId in armorIds.Distinct())
+                var worn = index.Game == BethesdaGame.Fallout4
+                    ? Fallout4BodySlots.StayOn(armorIds, armor => index.Armors.GetValueOrDefault(armor)?.BipedFlags ?? 0)
+                    : armorIds.Distinct();
+                foreach (var armorId in worn)
                 {
                     ResolveArmor(index, look, armorId, outfit, issues);
                 }
@@ -135,19 +143,26 @@ internal static class FalloutActorNpcAppearanceFactory
                 issues.Add($"Fallout 4 armature {addonId:X8} is unavailable.");
                 continue;
             }
-            if (npc.RaceFormId is not { } raceId || addon.RaceFormId != raceId &&
-                !addon.AdditionalRaceFormIds.Contains(raceId))
+            if (!Fits(index, addon, npc.RaceFormId))
             {
-                issues.Add($"Fallout 4 armature {addonId:X8} does not explicitly support this actor's race.");
+                // Fallout 4 leaves such a piece off (TESObjectARMO::AddToBiped).
+                if (index.Game != BethesdaGame.Fallout4)
+                {
+                    issues.Add($"Fallout 4 armature {addonId:X8} does not explicitly support this actor's race.");
+                }
                 continue;
             }
-            var model = MeshPath(npc.IsFemale ? addon.FemaleModelPath : addon.MaleModelPath);
+            // A woman wears the male model, with its texture set and material swap, where an armature has no female
+            // one (TESObjectARMA::AddToBiped).
+            var female = npc.IsFemale &&
+                         (index.Game != BethesdaGame.Fallout4 || MeshPath(addon.FemaleModelPath) is not null);
+            var model = MeshPath(female ? addon.FemaleModelPath : addon.MaleModelPath);
             if (model is null || addon.BipedFlags == 0)
             {
                 issues.Add($"Fallout 4 armature {addonId:X8} has no complete worn model for the selected sex.");
                 continue;
             }
-            var textureId = npc.IsFemale ? addon.FemaleTextureSetFormId : addon.MaleTextureSetFormId;
+            var textureId = female ? addon.FemaleTextureSetFormId : addon.MaleTextureSetFormId;
             var texture = textureId is > 0 ? index.TextureSets.GetValueOrDefault(textureId.Value) : null;
             if (textureId is > 0)
             {
@@ -157,7 +172,7 @@ internal static class FalloutActorNpcAppearanceFactory
                     issues.Add($"Fallout 4 armature {addonId:X8} references unavailable skin texture {textureId:X8}.");
                 }
             }
-            var swapId = npc.IsFemale ? addon.FemaleMaterialSwapFormId : addon.MaleMaterialSwapFormId;
+            var swapId = female ? addon.FemaleMaterialSwapFormId : addon.MaleMaterialSwapFormId;
             MaterialSwapTable? swap = null;
             if (swapId is > 0)
             {
@@ -172,16 +187,32 @@ internal static class FalloutActorNpcAppearanceFactory
                 MeshPath = model, BipedFlags = addon.BipedFlags,
                 FalloutArmature = new FalloutActorArmature(armorId, addonId, textureId, texture)
                 {
+                    IsFemaleModel = female,
                     Priority = npc.IsFemale ? addon.FemalePriority : addon.MalePriority,
                     ArmorBipedFlags = armor.BipedFlags,
                     MaterialSwapFormId = swapId,
                     MaterialSwap = swap,
-                    ColorRemappingIndex = npc.IsFemale ? addon.FemaleColorRemappingIndex : addon.MaleColorRemappingIndex
+                    ColorRemappingIndex = female ? addon.FemaleColorRemappingIndex : addon.MaleColorRemappingIndex
                 }
             };
-            item.AssetOwners.Add(new EquipmentAssetOwner(armorId, addonId, npc.IsFemale ? "MOD3" : "MOD2"));
+            item.AssetOwners.Add(new EquipmentAssetOwner(armorId, addonId, female ? "MOD3" : "MOD2"));
             parts.Add(item);
         }
+    }
+
+    /// <summary>Whether an armature names the race or, in Fallout 4, a race whose clothes that race wears.</summary>
+    private static bool Fits(NpcAppearanceIndex index, ArmaAddonScanEntry addon, uint? race)
+    {
+        var seen = new HashSet<uint>();
+        while (race is { } id && seen.Add(id))
+        {
+            if (addon.RaceFormId == id || addon.AdditionalRaceFormIds.Contains(id))
+            {
+                return true;
+            }
+            race = index.Game == BethesdaGame.Fallout4 ? index.Races.GetValueOrDefault(id)?.ArmorRaceFormId : null;
+        }
+        return false;
     }
 
     private static void AddIssues(NpcAppearanceIndex index, uint formId, List<string> issues)

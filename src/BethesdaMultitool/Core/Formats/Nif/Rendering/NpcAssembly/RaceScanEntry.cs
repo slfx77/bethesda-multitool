@@ -15,6 +15,9 @@ internal sealed class RaceScanEntry
     /// <summary>Malformed or ambiguous authored project fields; never geometry preparation failures.</summary>
     public IReadOnlyList<string> BehaviorProjectIssues { get; init; } = [];
     public uint? SkinFormId { get; init; }
+
+    /// <summary>Fallout 4: the race whose clothes this one wears where an armature does not name it (RNAM).</summary>
+    public uint? ArmorRaceFormId { get; init; }
     public IReadOnlyList<RaceHeadPartReference> MaleHeadParts { get; init; } = [];
     public IReadOnlyList<RaceHeadPartReference> FemaleHeadParts { get; init; } = [];
     public bool HasMalformedHeadPartReferences { get; init; }

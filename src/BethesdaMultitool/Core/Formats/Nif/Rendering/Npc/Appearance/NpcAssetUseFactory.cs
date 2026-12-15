@@ -202,7 +202,7 @@ internal static class NpcAssetUseFactory
                 continue;
             }
             var selection = graph.Add(Owner(armature.AddonFormId, "ARMA"), "skin-texture-set",
-                npc.IsFemale ? "NAM1" : "NAM0", null, "record-reference", [actor]);
+                armature.IsFemaleModel ? "NAM1" : "NAM0", null, "record-reference", [actor]);
             var textureOwner = Owner(armature.TextureSetFormId, "TXST");
             Add(textureOwner, "skin-material", "MNAM", textures.MaterialPath, "record-field", selection);
             foreach (var (field, path) in new (string, string?)[]
@@ -225,7 +225,7 @@ internal static class NpcAssetUseFactory
                 continue;
             }
             var selection = graph.Add(Owner(armature.AddonFormId, "ARMA"), "material-swap",
-                npc.IsFemale ? "MO3S" : "MO2S", null, "record-reference", [actor]);
+                armature.IsFemaleModel ? "MO3S" : "MO2S", null, "record-reference", [actor]);
             graph.Add(Owner(armature.MaterialSwapFormId, "MSWP"), "material-swap-pairs", "BNAM/SNAM/CNAM", null,
                 "record-data", [selection]);
         }

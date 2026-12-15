@@ -222,6 +222,7 @@ internal static class FalloutActorAppearanceRecordScanner
                 BinaryUtils.ReadInt32(slots, 48, bigEndian), BinaryUtils.ReadInt32(slots, 52, bigEndian),
                 BinaryUtils.ReadInt32(slots, 64, bigEndian)),
             EditorId = Text(fields, "EDID"), SkinFormId = Form(fields, "WNAM", bigEndian),
+            ArmorRaceFormId = Form(fields, "RNAM", bigEndian),
             MaleSkeletonModelPath = maleSkeleton, FemaleSkeletonModelPath = femaleSkeleton
         };
     }

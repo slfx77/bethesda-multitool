@@ -13,6 +13,9 @@ internal sealed record FalloutActorArmature(
     uint? TextureSetFormId,
     TextureSetRecord? TextureSet)
 {
+    /// <summary>Whether the female model, texture set and material swap are the ones worn.</summary>
+    internal bool IsFemaleModel { get; init; }
+
     /// <summary>The armature's priority for the selected physical sex.</summary>
     internal byte Priority { get; init; }
 

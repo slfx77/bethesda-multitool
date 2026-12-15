@@ -100,7 +100,10 @@ internal static class FalloutActorSceneBuilder
                 materialSwaps: source?.FalloutArmature?.MaterialSwap)
             ?? throw new InvalidDataException($"Fallout actor mesh has no renderable material geometry: {path}");
         var texture = source?.FalloutArmature?.TextureSet;
-        if (!string.IsNullOrWhiteSpace(texture?.MaterialPath))
+        var skinTextures = game == BethesdaGame.Fallout4 && texture is not null
+            ? Fallout4ActorSkinTexture.Read(texture, textures)
+            : null;
+        if (skinTextures is null && !string.IsNullOrWhiteSpace(texture?.MaterialPath))
         {
             // Reuse the normal material reader before it produces draw state; replacing texture
             // strings alone would retain the old material's alpha, culling and lighting settings.
@@ -156,9 +159,13 @@ internal static class FalloutActorSceneBuilder
         NifExportSceneBuilder.ApplyModernMaterialState(asset, materialModel);
         foreach (var part in asset.MeshParts)
         {
-            if (texture is not null && string.IsNullOrWhiteSpace(texture.MaterialPath))
+            if (skinTextures is not null)
             {
-                var selected = FalloutActorParts.ApplyInlineSkin(part.Submesh, texture, game);
+                Fallout4ActorSkinTexture.Apply(part.Submesh, skinTextures);
+            }
+            else if (texture is not null && string.IsNullOrWhiteSpace(texture.MaterialPath))
+            {
+                var selected = Fallout76ActorMaterial.ApplyInlineSkin(part.Submesh, texture);
                 scene.MeshParts.Add(new GlbMeshPart
                 {
                     Name = part.Name, NodeIndex = part.NodeIndex, Submesh = selected,

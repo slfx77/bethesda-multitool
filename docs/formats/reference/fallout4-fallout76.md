@@ -683,7 +683,7 @@ another reference file (the table in CLAUDE.md lists them).
   (BNAM equal to SNAM). Counted in Fallout 4's seven master files: 3,937 records, 9,065 pairs, 127 of them with a star
   in BNAM and 950 with a row; no star in any swap that clothes use. Five ARMA hold both a skin texture set (NAM0 / NAM1) and a
   swap for one sex (SynthGen2HandsDirty, SynthGen2BodyDirty, AAArmorBoSKnightUnderarmorOfficer, NakedTorsoDirty,
-  NakedHandsDirty): a preview applies the swap first, then the skin textures. A shape of either game (BS 130
+  NakedHandsDirty): the swap goes first, then the skin textures (next item). A shape of either game (BS 130
   to 155) whose original material is a .bgsm or .bgem and whose swapped material resolves to nothing (missing,
   unparseable or an ambiguous selected source) keeps its ORIGINAL material whole, as the game does: path, textures,
   alpha, two-sided, specular, emission and glow (NifGeometryExtractor; Fallout76MaterialSwapFallbackTests cover .bgsm
@@ -698,6 +698,24 @@ another reference file (the table in CLAUDE.md lists them).
   normal and specular DDS read from the original install, and no TEMP_GroundTexture01 read: BMT's selection, not the
   game's activation; not the game's look, not checked in the GUI or in exports. Skyrim and the
   earlier games have no MSWP.
+- **Fallout 4 clothes on people** (2026-12-15; Read in Fallout4.exe 1.10.155 with its PDB; every fixed person of
+  Fallout4.esm Counted against it; pictures of nineteen people looked at by the integrator). The body is dressed on 32
+  slots (BipedAnim::InitNaked, then each worn ARMO: TESObjectARMO::AddToBiped, TESObjectARMA::AddToBiped,
+  BipedAnim::SetBipedPart; BMT: Fallout4BodySlots). The outfit is put on in its order, and a piece takes off every
+  earlier one whose ARMO shares a slot with its own (Actor::AddWornItem), so the later one wins; the stored order of
+  an outfit is Inferred to be the order the game equips. An ARMA fits a race it names, or the race's armor race (RACE
+  RNAM, followed on: ghouls wear human clothes); one that does not fit is left off without a message
+  (TESObjectARMA::UseModel). A woman wears the male model, with the male texture set and swap, where MOD3 is empty. A
+  piece is drawn from the lowest slot that its ARMA and ARMO both have. Where two ARMAs share only a mesh slot, the
+  higher DNAM priority keeps it and an equal one leaves the earlier piece on. A slot keeps the last skin texture set it
+  was given (NAM0 / NAM1) when its piece is taken off (BipedAnim::RemovePart), so clothes without a set of their own
+  show the skin of their wearer: ghoul, child, old or dirty. After the swap the set replaces the textures of the
+  surfaces whose material has the skin tint bit, and nothing else of them (DoAdjustSkinComplexion); a set that names a
+  material file takes the first eight textures of that file only (BGSTextureSet::GetTexturesFromMaterial). ⚠ Not done:
+  armor with a base addon index other than 0 and outfits from leveled lists stay refused, and the game's one exception
+  to the equal-priority rule (the earlier ARMA has a skin swap list, NAM2 / NAM3) is left out: only three arms of the
+  synth armor have such a list. Fallout 76's program is not read; it keeps BMT's older rule (whole skin material,
+  overlapping clothes refused).
 - **Fallout 4 scenes as data** (2026-11-17, `74d14a717`; "rule n" is a checked Fallout 4 rule of
   DIALOGUE-SYSTEM-RE/L4-F4, scout-verify section 4, rules 1 to 18, and round2-verify section 6, rules 19 to 42; the
   layout is xEdit's wbDefinitionsFO4; counts measured on the installed Fallout4.esm, 330,776,576 bytes, SHA-256
