@@ -79,7 +79,8 @@ public static class AssetTreeBuilder
     ///     the payload implies), so the sniff reads none of them. A .RWS file also needs a header to distinguish
     ///     Oblivion PSP ATRAC3 music from a RenderWare resource. A Van Buren <c>.grp</c> member listed
     ///     <c>NNNNN.RIFF</c>, <c>NNNNN.BIN</c> or <c>NNNNN.BM…</c> and every Brotherhood of Steel clump section are
-    ///     files only their first bytes can name (<see cref="IsContentNamedRiff" />).
+    ///     files only their first bytes can name, and a <c>.wav</c> of such a <c>.grp</c> is asked for its format
+    ///     (<see cref="IsContentNamedRiff" />).
     /// </param>
     /// <param name="cancellationToken">Observed while enumerating, sorting, sniffing and before returning the tree.</param>
     /// <param name="starfieldGeometry">The opened source qualifies Starfield geometry entries for model browsing.</param>
@@ -157,6 +158,14 @@ public static class AssetTreeBuilder
             kind = ClassifyNameless(entry, headReader, cancellationToken);
         }
 
+        else if (kind == AssetNodeKind.Audio && headReader is not null && IsContentNamedRiff(name, entry.Source))
+        {
+            // A Van Buren sound under its authored name: the name says it is audio, the head whether the player
+            // reads it.
+            cancellationToken.ThrowIfCancellationRequested();
+            playableRiffWave = RiffWaveFile.IsPcm(headReader(entry).Span);
+        }
+
         // An Oblivion PSP pack member named NAME.txd (a loose RenderWare texture dictionary) is a texture by its name
         // and its layer, with no read; OblivionPspDictionaryImages decodes its rasters.
         if (kind == AssetNodeKind.Raw && OblivionPspDictionaryImages.IsPackDictionary(path, entry.Source))
@@ -184,8 +193,9 @@ public static class AssetTreeBuilder
     ///     header, 6,859 on the PS2 disc and 3,328 on the Xbox one, are listed the same two ways
     ///     (<see cref="BosClumpSound" />), and so are the textures and the object meshes of both. A clump is asked
     ///     about every section, since no name there says what it holds. A <c>.grp</c> lists its pictures the same way,
-    ///     as <c>NNNNN.BIN</c> and <c>NNNNN.BM…</c> (<see cref="VanBurenPicture.IsListedName" />); nothing else is
-    ///     asked.
+    ///     as <c>NNNNN.BIN</c> and <c>NNNNN.BM…</c> (<see cref="VanBurenPicture.IsListedName" />). Those are the
+    ///     names of a <c>.grp</c> with no <c>resource.rht</c> beside it: with one, every member has its authored name
+    ///     (<see cref="VanBurenResourceNames" />), and only its <c>.wav</c> is asked, for the format; nothing else is.
     /// </summary>
     /// <param name="name">The leaf's name, or its path: only its last part is read.</param>
     /// <param name="source">The label of the layer that lists it: the archive's path for an archive entry.</param>
@@ -194,7 +204,8 @@ public static class AssetTreeBuilder
     {
         return Path.GetExtension(name).Equals(".riff", StringComparison.OrdinalIgnoreCase) || IsClumpSource(source) ||
                (Path.GetExtension(source).Equals(".grp", StringComparison.OrdinalIgnoreCase) &&
-                VanBurenPicture.IsListedName(name));
+                (VanBurenPicture.IsListedName(name) ||
+                 Path.GetExtension(name).Equals(".wav", StringComparison.OrdinalIgnoreCase)));
     }
 
     /// <summary>
@@ -550,7 +561,7 @@ public static class AssetTreeBuilder
             return AssetNodeKind.Sprite;
         }
 
-        // Fallout 1/2 .MAP, Tactics .MIS, Van Buren .EMAP and the Arena, Oblivion mobile, Shadowkey and Daggerfall
+        // Fallout 1/2 and Van Buren .MAP, Tactics .MIS and the Arena, Oblivion mobile, Shadowkey and Daggerfall
         // world maps: whatever the 2D level view opens, by the list it asks (AssetLevel2DSource.CanOpen).
         if (Level2DViewPolicy.Supports(fileName))
         {

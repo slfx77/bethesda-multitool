@@ -65,8 +65,9 @@ public sealed class AssetNode : INotifyPropertyChanged
 
     /// <summary>
     ///     A sound no name announces, which the tree's content sniff found to be a RIFF WAVE the player reads
-    ///     (<see cref="AssetTreeBuilder.CreateLeaf" />): a member listed <c>NNNNN.RIFF</c> (the Van Buren <c>.grp</c>
-    ///     backend's name) whose first <c>fmt </c> chunk declares PCM, or a Brotherhood of Steel clump section with the
+    ///     (<see cref="AssetTreeBuilder.CreateLeaf" />): a <c>.wav</c> of a Van Buren <c>.grp</c>, or a member listed
+    ///     <c>NNNNN.RIFF</c> (that backend's name without <c>resource.rht</c>), whose first <c>fmt </c> chunk declares
+    ///     PCM, or a Brotherhood of Steel clump section with the
     ///     canonical header the Xbox loader reads. Only <see cref="AssetNodeKind.Audio" /> leaves carry it;
     ///     <see cref="AssetAudioSource.CanPlay" /> offers them, and no other entry of those containers.
     /// </summary>

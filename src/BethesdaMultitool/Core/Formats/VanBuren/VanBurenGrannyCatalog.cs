@@ -48,8 +48,8 @@ internal sealed class VanBurenGrannyCatalog
     public static VanBurenGrannyCatalog Open(string path)
     {
         ArgumentNullException.ThrowIfNull(path);
-        var bytes = File.ReadAllBytes(path);
-        return new VanBurenGrannyCatalog(bytes, VanBurenGrpArchive.Parse(bytes, Path.GetFileName(path)));
+        var archive = VanBurenGrpArchive.Open(path, out var bytes);
+        return new VanBurenGrannyCatalog(bytes, archive);
     }
 
     /// <summary>Decodes (and caches) the Granny payload at that archive entry index.</summary>
@@ -83,13 +83,18 @@ internal sealed class VanBurenGrannyCatalog
     }
 
     /// <summary>
-    ///     Resolves <c>-e</c>: an entry index (<c>00038</c>, <c>38</c>, or the listing's
-    ///     <c>00038.G</c>), else the first payload whose model, skeleton or animation name matches
-    ///     (case-insensitive), else null.
+    ///     Resolves <c>-e</c>: the listed name (<c>CR_Ant.skl</c>), an entry index (<c>00038</c>,
+    ///     <c>38</c>, or <c>00038.G</c>), else the first payload whose model, skeleton or animation
+    ///     name matches (case-insensitive), else null.
     /// </summary>
     public VanBurenGrannyEntry? Find(string selector)
     {
         ArgumentNullException.ThrowIfNull(selector);
+        foreach (var entry in _grannyEntries.Where(entry => Matches(entry.Name, selector)))
+        {
+            return Decode(entry.Index);
+        }
+
         var stem = selector;
         var dot = stem.IndexOf('.', StringComparison.Ordinal);
         if (dot > 0 && stem[..dot].All(char.IsAsciiDigit))

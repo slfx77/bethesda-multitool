@@ -123,7 +123,7 @@ public sealed class VanBurenRecordSourceTests : IDisposable
         Assert.Equal("Ammo9mm.AMO", ammo.Fields["Template"]);
         Assert.Equal("_AMO", ammo.Fields["Group"]);
         Assert.Equal(0, ammo.Fields["Entry"]);
-        Assert.Equal("00000.EEN2", ammo.Fields["EntryName"]);
+        Assert.Equal("Ammo9mm.amo", ammo.Fields["EntryName"]);
         Assert.Equal(3500u, ammo.Fields["ResourceType"]);
         Assert.Equal("EEOV GENT GIAM", ammo.Fields["Chunks"]);
         Assert.Equal("GD_Ammo_9mm", ammo.Fields["Model"]);

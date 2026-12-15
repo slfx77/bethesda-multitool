@@ -5,10 +5,11 @@ using BethesdaMultitool.Core.Imaging;
 namespace BethesdaMultitool.Core.Formats.VanBuren;
 
 /// <summary>
-///     The pictures of the Van Buren prototype's <c>.grp</c> archives: ordinary TGA and BMP files that the container
-///     lists by their position and their first letters (<c>00012.BIN</c>, <c>00031.BMF</c>), so neither name says what
-///     they are. This class answers by name and content together, under which name
-///     <see cref="StandardImageDecoder" /> reads one.
+///     The pictures of the Van Buren prototype's <c>.grp</c> archives: ordinary TGA and BMP files. Their authored
+///     names come from <c>resource.rht</c>, which says a member is a picture and not of which kind
+///     (<see cref="VanBurenResourceNames" /> asks here); an archive without that file lists them by their position and
+///     first letters (<c>00012.BIN</c>, <c>00031.BMF</c>), and this class then answers by name and content together
+///     under which name <see cref="StandardImageDecoder" /> reads one.
 ///     <para>
 ///         ⚑ The test takes exactly the 1,653 members that <c>resource.rht</c> types as textures (1,614 TGA, 85 of
 ///         them run-length coded, and 39 BMP) and none of the other 5,391 (December 15, 2026, by a reader outside the

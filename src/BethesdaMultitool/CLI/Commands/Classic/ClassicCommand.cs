@@ -1392,8 +1392,9 @@ public static class ClassicCommand
     }
 
     /// <summary>
-    ///     Finds one B3D payload by entry index (<c>7</c> or <c>00007</c>, optionally with the
-    ///     <c>.B3D</c> suffix a listing shows) or by its authored mesh name.
+    ///     Finds one B3D payload by entry index (<c>7</c> or <c>00007</c>, optionally with a
+    ///     <c>.B3D</c> suffix), by the name the archive lists it by (<c>CR_Ant.b3d</c>, with or without
+    ///     the extension), or by the mesh name inside it, which differs from that on 444 models of the build.
     /// </summary>
     private static (VanBurenGrpEntry Entry, VanBurenB3DFile File) FindVanBurenMesh(byte[] bytes,
         VanBurenGrpArchive archive, string entry)
@@ -1418,6 +1419,13 @@ public static class ClassicCommand
                 VanBurenB3DFile.Parse(payload, $"{archive.Name}/{archive.Entries[index].Name}"));
         }
 
+        foreach (var listed in archive.Entries.Where(candidate =>
+                     candidate.Name.Equals(stem + ".b3d", StringComparison.OrdinalIgnoreCase)))
+        {
+            return (listed, VanBurenB3DFile.Parse(VanBurenGrpArchive.Read(bytes, listed),
+                $"{archive.Name}/{listed.Name}"));
+        }
+
         foreach (var candidate in archive.Entries)
         {
             var payload = VanBurenGrpArchive.Read(bytes, candidate);
@@ -1438,8 +1446,7 @@ public static class ClassicCommand
 
     private static void RunVanBurenMeshInfo(string path, string? entry)
     {
-        var bytes = File.ReadAllBytes(path);
-        var archive = VanBurenGrpArchive.Parse(bytes, Path.GetFileName(path));
+        var archive = VanBurenGrpArchive.Open(path, out var bytes);
         if (entry is not null)
         {
             if (TryFindVanBurenGranny(path, entry, out var grannyCatalog, out var granny))
@@ -1564,8 +1571,7 @@ public static class ClassicCommand
             throw new InvalidOperationException($"{name} holds many meshes — pass --entry <index or mesh name>.");
         }
 
-        var bytes = File.ReadAllBytes(path);
-        var archive = VanBurenGrpArchive.Parse(bytes, name);
+        var archive = VanBurenGrpArchive.Open(path, out var bytes);
         if (TryFindVanBurenGranny(path, entry, out var catalog, out var granny))
         {
             RunVanBurenGrannyExport(catalog, granny, outputDir);

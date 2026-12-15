@@ -7,13 +7,14 @@ namespace BethesdaMultitool.Core.Formats.Archives;
 ///     group works on one. Immutable after open; the file is read once into memory because the
 ///     largest archive in the build is 232 MB and its entries are read in bulk rather than sampled.
 ///     <para>
-///         ⚠ Entries carry NO names in the container — only an offset and a size — so the names here
-///         are synthetic (<c>NNNNN.&lt;TAG&gt;</c>, from the payload's own leading tag). They are
-///         stable because entry ORDER is stable, which is the only identity the format offers.
+///         ⚠ Entries carry NO names in the container, only an offset and a size. Beside the build's
+///         <c>resource.rht</c> each is listed by its authored file name (<c>CR_Ant.skl</c>,
+///         <see cref="VanBurenResourceNames" />); elsewhere by a synthetic one (<c>NNNNN.&lt;TAG&gt;</c>, from the
+///         payload's own leading tag), stable because entry ORDER is stable.
 ///     </para>
 ///     <para>
 ///         A head is copied out of the held bytes alone (<see cref="ReadPrefix" />), so the asset tree's content sniff
-///         reads 80 bytes of a sound listed <c>NNNNN.RIFF</c> however large it is.
+///         reads 80 bytes of a sound however large it is.
 ///     </para>
 /// </summary>
 internal sealed class VanBurenGrpBackend : IPrefixArchiveBackend
@@ -24,8 +25,7 @@ internal sealed class VanBurenGrpBackend : IPrefixArchiveBackend
     public VanBurenGrpBackend(string path)
     {
         ArgumentNullException.ThrowIfNull(path);
-        _bytes = File.ReadAllBytes(path);
-        _archive = VanBurenGrpArchive.Parse(_bytes, Path.GetFileName(path));
+        _archive = VanBurenGrpArchive.Open(path, out _bytes);
     }
 
     public string FormatName => "GRP (Van Buren)";
@@ -43,7 +43,7 @@ internal sealed class VanBurenGrpBackend : IPrefixArchiveBackend
                 entry.Name,
                 string.Empty,
                 entry.Name,
-                "." + entry.FileExtension.ToLowerInvariant(),
+                Path.GetExtension(entry.Name).ToLowerInvariant(),
                 entry.Size,
                 entry.Offset,
                 false,

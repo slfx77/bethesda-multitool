@@ -14,12 +14,10 @@ internal sealed class VanBurenModelTextures
 {
     private readonly Dictionary<string, VanBurenResourceEntry> _byName = new(StringComparer.OrdinalIgnoreCase);
     private readonly string _folder;
-    private readonly VanBurenResourceIndex _index;
 
     private VanBurenModelTextures(string folder, VanBurenResourceIndex index)
     {
         _folder = folder;
-        _index = index;
         foreach (var entry in index.Entries.Where(static entry => entry.TypeId == VanBurenResourceIndex.TextureType))
         {
             _byName.TryAdd(entry.Name, entry);
@@ -36,15 +34,6 @@ internal sealed class VanBurenModelTextures
                VanBurenResourceIndex.TryLoadBeside(archivePath) is { } index
             ? new VanBurenModelTextures(folder, index)
             : null;
-    }
-
-    /// <summary>The name <c>resource.rht</c> gives a member, or null.</summary>
-    /// <param name="archivePath">The member's archive; its file name without the extension is the group.</param>
-    /// <param name="position">The member's position in it.</param>
-    /// <returns>The authored name, with no extension, or null.</returns>
-    public string? NameOf(string archivePath, int position)
-    {
-        return _index.Lookup(Path.GetFileNameWithoutExtension(archivePath), position)?.Name;
     }
 
     /// <summary>The picture a texture reference means, or null when the build holds none of that name.</summary>

@@ -350,8 +350,8 @@ public sealed class VanBurenRetailTests
         var entries = archive.ListFiles();
         Assert.NotEmpty(entries);
 
-        var riff = entries.Where(e => e.Name.EndsWith(".RIFF", StringComparison.OrdinalIgnoreCase)).ToList();
-        Assert.NotEmpty(riff);
+        var riff = entries.Where(e => e.Name.EndsWith(".wav", StringComparison.OrdinalIgnoreCase)).ToList();
+        Assert.Equal(113, riff.Count);
 
         var decoded = 0;
         foreach (var entry in riff)

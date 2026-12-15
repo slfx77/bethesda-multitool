@@ -13,11 +13,15 @@ namespace BethesdaMultitool.Core.Formats.VanBuren;
 /// <param name="Tag">The payload's own leading four bytes, printable ones as text.</param>
 internal readonly record struct VanBurenGrpEntry(int Index, long Offset, int Size, string Tag)
 {
+    /// <summary>The authored file name (<see cref="VanBurenResourceNames" />), or null.</summary>
+    public string? AuthoredName { get; init; }
+
     /// <summary>
-    ///     A synthetic name, since the container stores none: the index plus the payload's tag, so a
-    ///     listing is still readable and an extraction still lands in sensibly-named files.
+    ///     The name it is listed by: the authored one, else a synthetic one, since the container stores none: the
+    ///     index plus the payload's tag, so a listing is still readable and an extraction still lands in
+    ///     sensibly-named files.
     /// </summary>
-    public string Name => $"{Index:D5}.{FileExtension}";
+    public string Name => AuthoredName ?? $"{Index:D5}.{FileExtension}";
 
     /// <summary>The tag reduced to something usable as a file extension.</summary>
     public string FileExtension
@@ -48,7 +52,8 @@ internal readonly record struct VanBurenGrpEntry(int Index, long Offset, int Siz
 ///         entries, so parsing is the proof and a malformed file cannot pass.
 ///     </para>
 ///     <para>
-///         ⚠ <b>Entries carry NO names</b> — only an offset and a size. What identifies a payload is
+///         ⚠ <b>Entries carry NO names</b>, only an offset and a size: <see cref="Open" /> takes them from the
+///         build's <c>resource.rht</c>. What identifies a payload by itself is
 ///         its own leading 4-byte tag, the same self-describing habit Fallout Tactics has. Retail
 ///         census: <c>B3D </c> 3,915 (meshes), <c>EEN2</c> 285 (every one of the typed
 ///         <c>_AMO/_ARM/_CON/_CRT/_DOR/_ITM/_USE/_WEA</c> entity groups), <c>VEG </c> 119,
@@ -81,6 +86,29 @@ internal sealed class VanBurenGrpArchive
 
     /// <summary>The members, in directory order.</summary>
     public IReadOnlyList<VanBurenGrpEntry> Entries { get; }
+
+    /// <summary>
+    ///     Reads an archive of a build and names its members as <c>resource.rht</c> does, when that file lies beside
+    ///     it.
+    /// </summary>
+    /// <param name="path">The <c>.grp</c>.</param>
+    /// <param name="bytes">The whole file.</param>
+    /// <returns>The archive.</returns>
+    /// <exception cref="InvalidDataException">The file does not tile.</exception>
+    public static VanBurenGrpArchive Open(string path, out byte[] bytes)
+    {
+        ArgumentNullException.ThrowIfNull(path);
+        bytes = File.ReadAllBytes(path);
+        var archive = Parse(bytes, Path.GetFileName(path));
+        if (VanBurenResourceIndex.TryLoadBeside(path) is not { } index)
+        {
+            return archive;
+        }
+
+        var names = VanBurenResourceNames.Of(archive.Entries, bytes, Path.GetFileNameWithoutExtension(path), index);
+        return new VanBurenGrpArchive(archive.Name,
+            [.. archive.Entries.Select((entry, at) => entry with { AuthoredName = names[at] })]);
+    }
 
     /// <summary>
     ///     Content probe: the two constant dwords plus the full tiling walk. There is no magic

@@ -6,6 +6,7 @@ using BethesdaMultitool.Core.Formats.BrotherhoodOfSteel;
 using BethesdaMultitool.Core.Formats.VanBuren;
 using BethesdaMultitool.Core.Vfs;
 using BethesdaMultitool.Tests.Core.Formats.BrotherhoodOfSteel;
+using BethesdaMultitool.Tests.Core.Formats.VanBuren;
 using BethesdaMultitool.Tests.Helpers;
 using Xunit;
 
@@ -48,6 +49,7 @@ public sealed class ContentNamedRiffAudioTests : IDisposable
         var avi = Encoding.ASCII.GetBytes("RIFF\u0008\0\0\0AVI LIST");
         var adpcm = Riff(("fmt ", Fmt(0x11, 1, 22050, 4, 256)), ("data", new byte[256]));
         var path = WriteGrp("Sounds.grp", wave, avi, adpcm, "//  a comment, not a sound"u8.ToArray());
+        var authored = GrpSoundUnderItsName(wave);
 
         using var session = AssetBrowseSession.OpenArchive(path, sniffContent: true, cancellationToken: token);
         var sound = Leaf(session.Root, "00000.RIFF");
@@ -69,6 +71,12 @@ public sealed class ContentNamedRiffAudioTests : IDisposable
             playable.FrameCount));
         Assert.Equal(CanonicalWave(22050, 16, 1, Samples), playable.Riff);
         Assert.NotEqual(wave.Length, playable.Riff.Length);
+
+        // Under its authored name the sound is audio by its extension, and is still played from its data chunk.
+        using var build = AssetBrowseSession.OpenArchive(authored, sniffContent: true, cancellationToken: token);
+        var click = Leaf(build.Root, "btnclick01.wav");
+        Assert.Equal((AssetNodeKind.Audio, true), (click.Kind, click.IsPlayableRiffWave));
+        Assert.Equal(playable.Riff, Assert.NotNull(await AssetAudioSource.LoadAsync(build, click, token)).Riff);
     }
 
     /// <summary>
@@ -216,6 +224,15 @@ public sealed class ContentNamedRiffAudioTests : IDisposable
         }
 
         return Assert.Single(found);
+    }
+
+    /// <summary>Writes a build whose <c>resource.rht</c> names its one sound; returns the archive's path.</summary>
+    private string GrpSoundUnderItsName(byte[] wave)
+    {
+        Directory.CreateDirectory(Path.Combine(_folder, "build", "data"));
+        File.WriteAllBytes(Path.Combine(_folder, "build", VanBurenResourceIndex.FileName),
+            VanBurenSyntheticInstall.ResourceIndex([("Sounds", 0, 1100, "btnclick01")]));
+        return WriteGrp(Path.Combine("build", "data", "Sounds.grp"), wave);
     }
 
     /// <summary>Writes a Van Buren <c>.grp</c>: the 2 and 1 header dwords, the count, then offsets and sizes that tile.</summary>

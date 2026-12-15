@@ -26,13 +26,14 @@ public sealed class ContentNamedRiffAudioRetailTests
     private const string DaggerfallPrefix = @"Builds\The Elder Scrolls II - Daggerfall (";
 
     /// <summary>
-    ///     Sounds.grp lists 129 members; its 113 <c>NNNNN.RIFF</c> members are PCM RIFF WAVEs, every one of them offered
-    ///     and played, 42,910,266 whole frames in all; the other 16 (comment text: 00048.G, 00052.M and 14 .BIN) are not
-    ///     offered. Four sounds are larger than the sniff's 4 MiB ceiling and are named through the prefix read (00049,
-    ///     00050, 00051 and 00071; tools/measure_vanburen_large_members.py), the largest 00050.RIFF. The pins
-    ///     include a sound with <c>fact</c>, <c>DISP</c> and <c>LIST</c> chunks (00000: a 4,616-byte file, a 2,560-byte
-    ///     WAV) and two with an 18-byte fmt chunk (00127, 00128). Near misses: the extension table (all 113 Raw), a
-    ///     whole-member sniff (the four large ones Raw) and the pass-through route (the stored files, not these hashes).
+    ///     Sounds.grp lists 129 members; its 113 <c>.wav</c> members, as <c>resource.rht</c> names them, are PCM RIFF
+    ///     WAVEs, every one of them offered and played, 42,910,266 whole frames in all; the other 16 (text: F3.sco,
+    ///     MA1_PS2.pce and 14 others) are not offered. Four sounds are larger than the sniff's 4 MiB ceiling and are
+    ///     asked through the prefix read (members 49, 50, 51 and 71; tools/measure_vanburen_large_members.py), the
+    ///     largest MA1_A2.wav. The pins include a sound with <c>fact</c>, <c>DISP</c> and <c>LIST</c> chunks
+    ///     (btnclick01.wav, member 0: a 4,616-byte file, a 2,560-byte WAV) and two with an 18-byte fmt chunk (members
+    ///     127 and 128). Near misses: a whole-member sniff (the four large ones not asked) and the pass-through route
+    ///     (the stored files, not these hashes).
     /// </summary>
     [Fact]
     public void VanBurenSoundsGrp_PlaysEveryPcmMemberAsItsCanonicalWave()
@@ -46,22 +47,25 @@ public sealed class ContentNamedRiffAudioRetailTests
         var expected = new Dictionary<string, (int Rate, int Bits, int Channels, int Length, string Sha256)>(
             StringComparer.Ordinal)
         {
-            ["00000.RIFF"] = (22050, 16, 1, 2560, "ec9cc93e141e904685f12df9bcabec219bbdc7b19d9281d444b7be7d151de885"),
-            ["00050.RIFF"] = (44100, 16, 2, 60_977_708,
+            ["btnclick01.wav"] = (22050, 16, 1, 2560,
+                "ec9cc93e141e904685f12df9bcabec219bbdc7b19d9281d444b7be7d151de885"),
+            ["MA1_A2.wav"] = (44100, 16, 2, 60_977_708,
                 "0283cbcabd2a4b65bbb3b912b531e2ff0572e4f6399ef647a9cd5b041b177310"),
-            ["00127.RIFF"] = (22050, 16, 1, 77_856, "e6e3f0055107eb5147c355ba10986f1170d3d62812b31803336bc2ec6d978f6a"),
-            ["00128.RIFF"] = (22050, 16, 1, 68_846, "19062be8c79b9ba2bcce9417829500c6cde92a7b984fd631bce6fc27efed5a37")
+            ["MAFEYEBF.wav"] = (22050, 16, 1, 77_856,
+                "e6e3f0055107eb5147c355ba10986f1170d3d62812b31803336bc2ec6d978f6a"),
+            ["MAFEYEBL.wav"] = (22050, 16, 1, 68_846,
+                "19062be8c79b9ba2bcce9417829500c6cde92a7b984fd631bce6fc27efed5a37")
         };
 
         using var session = AssetBrowseSession.OpenArchive(path, sniffContent: true, cancellationToken: token);
         var leaves = Leaves(session.Root);
-        var sounds = leaves.Where(static node => node.Name.EndsWith(".RIFF", StringComparison.Ordinal)).ToList();
+        var sounds = leaves.Where(static node => node.Name.EndsWith(".wav", StringComparison.Ordinal)).ToList();
 
         Assert.Equal((129, 113), (leaves.Count, sounds.Count));
         Assert.All(sounds, static node => Assert.Equal((AssetNodeKind.Audio, true, true),
             (node.Kind, node.IsPlayableRiffWave, AssetAudioSource.CanPlay(node))));
         Assert.Equal(113, leaves.Count(AssetAudioSource.CanPlay));
-        Assert.Equal(["00049.RIFF", "00050.RIFF", "00051.RIFF", "00071.RIFF"], sounds
+        Assert.Equal(["AMB_WindBlowing.wav", "MA1_A1.wav", "MA1_A2.wav", "MA1_A3.wav"], sounds
             .Where(static node => node.Size > AssetTreeBuilder.MaximumSniffEntryBytes)
             .Select(static node => node.Name).Order(StringComparer.Ordinal));
 

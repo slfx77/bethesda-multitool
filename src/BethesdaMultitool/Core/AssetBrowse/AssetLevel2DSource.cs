@@ -1,4 +1,3 @@
-using System.Globalization;
 using BethesdaMultitool.Core.Diagnostics;
 using BethesdaMultitool.Core.Formats.Arena;
 using BethesdaMultitool.Core.Formats.Daggerfall;
@@ -130,6 +129,12 @@ internal static class AssetLevel2DSource
 
             if (extension.Equals(".map", StringComparison.OrdinalIgnoreCase))
             {
+                // Van Buren's levels carry the same extension, and open with their own tag.
+                if (VanBurenMapFile.IsMapFile(bytes))
+                {
+                    return OpenVanBurenMap(session, node, bytes);
+                }
+
                 return FalloutMapFile.IsMapFile(bytes) ? OpenFalloutMap(session, node, bytes) : null;
             }
 
@@ -326,37 +331,41 @@ internal static class AssetLevel2DSource
 
     /// <summary>
     ///     A Van Buren level: the <c>EMAP</c> plus the <c>8TRE</c> scene and walk grid its header
-    ///     names, both other entries of the same <c>.grp</c>. The archive's entries carry no names,
-    ///     so the pairing goes through <c>resource.rht</c> beside the build's <c>data/</c> when the
+    ///     names, both other entries of the same <c>.grp</c>. The pairing goes through
+    ///     <c>resource.rht</c> beside the build's <c>data/</c>, which also names the entries, when the
     ///     session was opened on a file there, and otherwise through the scene's own texture names.
     /// </summary>
     private static VanBurenMapLevel2DSource? OpenVanBurenMap(AssetBrowseSession session, AssetNode node, byte[] mapBytes)
     {
         var map = VanBurenMapFile.Parse(mapBytes, node.Name);
+        var index = File.Exists(session.SourcePath) ? VanBurenResourceIndex.TryLoadBeside(session.SourcePath) : null;
+        var group = Path.GetFileNameWithoutExtension(session.SourcePath);
         var candidates = new List<VanBurenMapCompanions.Candidate>();
         foreach (var entry in session.FileSystem.EnumerateFiles())
         {
+            // Without an index the GRP backend names entries NNNNN.<TAG>, the tag being the payload's own four
+            // bytes with unprintable ones as dots; that is enough to skip the tagged families. An authored name
+            // gives the position through the index, and its type says which family it is.
             var name = Path.GetFileName(entry.Path);
-            // The GRP backend names entries NNNNN.<TAG>, the tag being the payload's own four
-            // bytes with unprintable ones as dots; that is enough to skip the tagged families.
-            var stem = Path.GetFileNameWithoutExtension(name);
-            if (stem.Length != 5 || !int.TryParse(stem, NumberStyles.None, CultureInfo.InvariantCulture, out var index))
-            {
-                continue;
-            }
-
             var extension = Path.GetExtension(name).TrimStart('.');
-            candidates.Add(
-                new VanBurenMapCompanions.Candidate(index, entry.Path, extension == "BIN" ? "...." : extension));
+            if (index is not null && VanBurenResourceNames.Find(index, group, name) is { } named)
+            {
+                candidates.Add(new VanBurenMapCompanions.Candidate(named.Index, entry.Path, named.TypeId switch
+                {
+                    VanBurenResourceIndex.SceneType => VanBurenSceneFile.Tag,
+                    VanBurenResourceIndex.WalkGridType => "....",
+                    _ => extension
+                }));
+            }
+            else if (VanBurenPicture.TryPosition(name, out var position))
+            {
+                candidates.Add(
+                    new VanBurenMapCompanions.Candidate(position, entry.Path, extension == "BIN" ? "...." : extension));
+            }
         }
 
-        var index2 = File.Exists(session.SourcePath) ? VanBurenResourceIndex.TryLoadBeside(session.SourcePath) : null;
-        var level = VanBurenMapCompanions.Resolve(
-            map,
-            Path.GetFileNameWithoutExtension(session.SourcePath),
-            candidates,
-            path => session.FileSystem.TryReadAllBytes(path),
-            index2);
+        var level = VanBurenMapCompanions.Resolve(map, group, candidates,
+            path => session.FileSystem.TryReadAllBytes(path), index);
         return new VanBurenMapLevel2DSource(level);
     }
 

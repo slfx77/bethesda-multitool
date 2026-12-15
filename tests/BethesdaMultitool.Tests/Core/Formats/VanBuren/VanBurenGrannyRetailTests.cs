@@ -176,7 +176,7 @@ public sealed class VanBurenGrannyRetailTests
                 indexBits[mesh.SixteenBitIndices] = indexBits.GetValueOrDefault(mesh.SixteenBitIndices) + 1;
                 if (mesh.TopologyDefect is not null)
                 {
-                    unwritten.Add($"{entry.Name}:{mesh.Name}");
+                    unwritten.Add($"{entry.Index}:{mesh.Name}");
                     Assert.Empty(mesh.Indices);
                     Assert.Empty(mesh.Groups);
                     Assert.Equal(52, mesh.Positions.Length);
@@ -361,9 +361,9 @@ public sealed class VanBurenGrannyRetailTests
         // Their 52 vertices are real. All five 16-bit-index meshes are among them.
         Assert.Equal(
         [
-            "00254.G:DS_Vault_Elevator:ElDoorsBox", "00301.G:DS_City1_Doors:B1Doorbox",
-            "00302.G:DS_City1_Doors:B2Doorbox", "00303.G:DS_City1_Doors:B3Doorbox",
-            "00304.G:DS_City1_Doors:B4Doorbox", "00315.G:DS_Junktown1_Doors:Layer2"
+            "254:DS_Vault_Elevator:ElDoorsBox", "301:DS_City1_Doors:B1Doorbox",
+            "302:DS_City1_Doors:B2Doorbox", "303:DS_City1_Doors:B3Doorbox",
+            "304:DS_City1_Doors:B4Doorbox", "315:DS_Junktown1_Doors:Layer2"
         ], unwritten);
         Assert.Equal(5, indexBits.GetValueOrDefault(true));
         Assert.Equal(20, indexBits.GetValueOrDefault(false));

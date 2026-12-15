@@ -15,24 +15,40 @@ it (`VanBurenMapFile`).
 - ⚠ No `.grp` is mounted and none is a declared artifact: `data\_CRT.grp` is in `ClassicMarkerOnlyFiles` and the
   profile has no archive globs. A glob, or `_CRT.grp` as an ordinary marker, makes `FileTypeDetector` call a `.grp`
   classic data, and Explore then plans the install folder instead of the archive: `data\Maps.grp` loses the route to
-  its `.EMAP` Map Viewer card. A mount would also stack every archive's `NNNNN.TAG` names in one folder.
+  its levels' Map Viewer card.
 - What opens the install: the folder, F3.exe, English.stf, resource.rht (Explore plans a Folder rooted at the
   install; `stats`, `list`, `show` load it). What stays an archive: every `data\*.grp`.
 - The tree: `English.stf` 254,846 bytes, `resource.rht` 346,410, `data\` 24 `.grp` holding 7,044 entries (six are
   12-byte empty archives), plus a second `Sounds.grp` under `data\Demo\data\`.
 - Sounds in Explore > Assets (CLASSIC-AUDIO-PLAY, measured 2026-12-14 over all 24 `.grp`): RIFF lives only in
-  `data\Sounds.grp`, 113 `NNNNN.RIFF` members, every one RIFF WAVE PCM (104 `fmt `/`data`, 5 with `LIST`, 4 with
-  `fact`/`DISP`/`DISP`/`LIST`; 59 with an 18-byte fmt chunk; 54 with their data at 44). A `.riff`-named leaf is
-  sniffed from its first 80 bytes through the backend's prefix read, so the 4 members over 4 MiB are named too, and
-  plays as a canonical 44-byte-header WAV of its first data chunk's whole frames; a member that is not RIFF WAVE stays
-  Raw.
+  `data\Sounds.grp`, 113 `.wav` members, every one RIFF WAVE PCM (104 `fmt `/`data`, 5 with `LIST`, 4 with
+  `fact`/`DISP`/`DISP`/`LIST`; 59 with an 18-byte fmt chunk; 54 with their data at 44). Each is asked for its format
+  in its first 80 bytes through the backend's prefix read, so the 4 members over 4 MiB are asked too, and plays as a
+  canonical 44-byte-header WAV of its first data chunk's whole frames. Without `resource.rht` the same sounds list as
+  `NNNNN.RIFF` and are named by those bytes; a member that is not RIFF WAVE stays Raw.
 
 ## The .grp container
 
 Little-endian: 2, 1, the entry count, then `(offset, size)` pairs; payloads tile from `12 + 8 * count` to EOF, 24/24
 archives. No magic: the probe is the full tiling walk, run LAST of the real formats; its step in the probe chain and
 the wording a damaged one gets are in `archives-and-disc-images.md`. ⚠ Entries carry NO name: `resource.rht` names
-every one by `(group, index)`, 7,044 of 7,044; the listing name `NNNNN.<TAG>` is mechanical.
+every one by `(group, index)`, 7,044 of 7,044.
+
+### Authored names (VB-NAMES, 2026-12-15)
+
+Beside its `resource.rht` an archive lists every member by its authored file name, in directory order: `CR_Ant.b3d`,
+`CR_Ant.skl`, `zz_TestMapsMarkTest.map`, `btnclick01.wav`. The index gives the name and a type number; the extension is
+F3.exe's own (the function at 0x499f10 from file extension to type number, 44 extensions over 37 numbers;
+`VanBurenResourceNames`). The build's files agree: a map's header cites `MarkTest.8` and `MarkTest.rle`, the scripts
+load as `NAME.amx` and `NAME.dlg`, and the maps cite templates as `NAME.CRT` and the like.
+
+- Two numbers stand for several extensions, and the member's first bytes choose: 100 is `b3d`, or `g3d` (the text source
+  of a model; one member, `CR_Monsta`); 200 is any still image, of which the build holds 1,614 TGA and 39 BMP.
+- No two of the 7,044 names are equal ignoring case, across all 24 archives.
+- ⚠ The name is not the one inside a model: 444 of the 3,912 B3Ds that parse call their mesh something else, so
+  `classic mesh` looks for the listed name first, then for the mesh name, and takes an entry number too.
+- The mechanical name `NNNNN.<TAG>` (position, and the payload's first four bytes) remains where no index lies beside
+  the archive, for a member the index leaves out, and for a whole archive when the index names a position past its end.
 
 ## Models and pictures in Explore > Assets (VB-MODEL-PREVIEW)
 
@@ -40,10 +56,10 @@ Measured 2026-12-15 over all 7,044 entries with Python readers of our own; the d
 code. Opt-in pins: `VanBurenAssetsRetailTests`.
 
 - **Pictures** (resource.rht type 200, 1,653): 1,529 plain TGA (image type 2), 85 run-length coded TGA (type 10, all in
-  Interface.grp), 39 BMP. They list as `NNNNN.BIN` and `NNNNN.BM8`, `.BMF`, `.BMH`, `.BMV`, `.BMX`: the letters are the
-  header's own bytes. `VanBurenPicture` tells them by the header alone, and its test gives the index's own answer for
-  every entry: 1,653 yes, 5,391 no. ⚠ The BOTTOM row is stored first in 1,556 of the 1,614 TGAs; three carry an image ID
-  field before the pixels.
+  Interface.grp), 39 BMP. Without the index they list as `NNNNN.BIN` and `NNNNN.BM8`, `.BMF`, `.BMH`, `.BMV`, `.BMX`:
+  the letters are the header's own bytes. `VanBurenPicture` tells them by the header alone, and its test gives the
+  index's own answer for every entry: 1,653 yes, 5,391 no. ⚠ The BOTTOM row is stored first in 1,556 of the 1,614 TGAs;
+  three carry an image ID field before the pixels.
 - **A model's texture** is a name (`CR_Ghoul_LG.tga`). Without its extension and compared without case it is a
   resource.rht name, unique in the build, and the entry beside it says which archive and position
   (`VanBurenModelTextures`): 7,356 of 7,368 references, 37 of them in another archive than the model. ⚠ The other 12
@@ -140,8 +156,8 @@ verify/VERIFY.md, VERIFIED WITH CORRECTIONS); the oracle is F3.exe's own loader,
 - `Scripts.grp`'s type-1200 (83, entity and map scripts, loaded as `NAME.amx`) and type-300 (36, one conversation
   each, loaded as `NAME.dlg` by `DialogueManager::BeginDialogue` 0x55edb0) entries are compiled Small scripts, AMX
   file version 6, little-endian, debug opcodes kept. Entries 0 and 1 (`globals`, `locals`) are type-800 INI text.
-- ⚠ DETECT BY THE MAGIC `0xF1E0` at +4, never by the tag: the first dword is the image SIZE, so the listing's
-  `NNNNN.<TAG>` spells 28 tags over one format (`00003.U` is size 0x5580). `Maps.grp::00029.H` is a walk grid.
+- ⚠ DETECT BY THE MAGIC `0xF1E0` at +4, never by the tag: the first dword is the image SIZE, so the mechanical
+  `NNNNN.<TAG>` spells 28 tags over one format (`00003.U` is size 0x5580). `Maps.grp`'s `00029.H` is a walk grid.
 - Header (52 bytes): size (= the entry, 119/119), magic, file version (F3.exe loads up to 6), AMX version (at least 6),
   flags (2 on all: debug info; bit 0, 16-bit characters, is refused; bit 2, compact, is not expanded), record size 40
   (F3.exe refuses another), cod, dat, hea (= size), stp (hea + 16,384), cip (-1), then the publics, natives, libraries,

@@ -14,9 +14,9 @@ using Xunit;
 namespace BethesdaMultitool.Tests.Core.AssetBrowse;
 
 /// <summary>
-///     The Van Buren prototype's archives in the Assets pane: the pictures its <c>.grp</c> files list by position open,
-///     and a <c>B3D</c> model draws with the picture it names, found through <c>resource.rht</c>, by the rule of its
-///     shader name. The build is synthetic, written here.
+///     The Van Buren prototype's archives in the Assets pane: the pictures of its <c>.grp</c> files open, listed by
+///     name or by position, and a <c>B3D</c> model draws with the picture it names, found through
+///     <c>resource.rht</c>, by the rule of its shader name. The build is synthetic, written here.
 /// </summary>
 public sealed class VanBurenAssetsTests : IDisposable
 {
@@ -31,10 +31,14 @@ public sealed class VanBurenAssetsTests : IDisposable
     /// <summary>
     ///     Every stored shape opens top row first: a TGA whose bottom row is stored first (as 1,556 of the build's
     ///     1,614 are), one whose top row is, one with an image ID field, a run-length coded one and a BMP. Near misses
-    ///     stay Raw: a TGA header whose pixels do not fit the member, a BMP that states another length, and text.
+    ///     stay Raw: a TGA header whose pixels do not fit the member, a BMP that states another length, and text (a
+    ///     text file where it has its name). So under the names <c>resource.rht</c> gives, and by position without it.
     /// </summary>
-    [Fact]
-    public void Pictures_OpenTopRowFirst()
+    /// <param name="named">Whether the build has its <c>resource.rht</c>.</param>
+    [Theory]
+    [InlineData(true)]
+    [InlineData(false)]
+    public void Pictures_OpenTopRowFirst(bool named)
     {
         var token = TestContext.Current.CancellationToken;
         byte[] red = [0, 0, 250], green = [0, 250, 0], blue = [250, 0, 0], white = [250, 250, 250];
@@ -54,12 +58,20 @@ public sealed class VanBurenAssetsTests : IDisposable
             ("Interface", "text", 800, "//  a comment, not a picture"u8.ToArray())
         ], "Interface");
 
+        if (!named)
+        {
+            File.Delete(Path.Combine(_folder, "resource.rht"));
+        }
+
         using var session = AssetBrowseSession.OpenArchive(path, sniffContent: true, cancellationToken: token);
 
         byte[] expected = [250, 0, 0, 255, 0, 250, 0, 255, 0, 0, 250, 255, 250, 250, 250, 255];
-        foreach (var position in Enumerable.Range(0, 5))
+        string[] pictures = named
+            ? ["bottom.tga", "top.tga", "named.tga", "packed.tga", "bitmap.bmp"]
+            : ["00000.BIN", "00001.BIN", "00002.BIN", "00003.BIN", "00004.BMF"];
+        foreach (var name in pictures)
         {
-            var node = Leaf(session.Root, position);
+            var node = Leaf(session.Root, name);
             Assert.Equal((AssetNodeKind.Texture, false), (node.Kind, node.IsClumpTexture));
             var frame = Assert.Single(Assert.IsAssignableFrom<IReadOnlyList<AssetImageFrame>>(
                 AssetImageDecoding.TryDecodeFrames(session, node)));
@@ -67,9 +79,11 @@ public sealed class VanBurenAssetsTests : IDisposable
             Assert.Equal(expected, frame.Rgba);
         }
 
-        Assert.All(Enumerable.Range(5, 3),
-            position => Assert.Equal(AssetNodeKind.Raw, Leaf(session.Root, position).Kind));
-        Assert.Equal("embedded (TGA)", SpriteRenderPipeline.Decode(path, "00000.BIN").PaletteSource);
+        Assert.All((string[])["00005.BIN", "00006.BMG"],
+            name => Assert.Equal(AssetNodeKind.Raw, Leaf(session.Root, name).Kind));
+        Assert.Equal(named ? AssetNodeKind.Text : AssetNodeKind.Raw,
+            Leaf(session.Root, named ? "text.ini" : "00007.BIN").Kind);
+        Assert.Equal("embedded (TGA)", SpriteRenderPipeline.Decode(path, pictures[0]).PaletteSource);
 
         // The same bytes under the same name in no .grp are not read: nothing says they are the build's.
         using var loose = new MemoryGameFileSystem(@"C:\fixture\data", ("00000.BIN", Tga(2, 2, 2, 24, 0, upsideDown)));
@@ -96,13 +110,12 @@ public sealed class VanBurenAssetsTests : IDisposable
         ], "Critters");
 
         using var session = AssetBrowseSession.OpenArchive(path, sniffContent: true, cancellationToken: token);
-        var node = Leaf(session.Root, 0);
-        Assert.Equal(("00000.B3D", AssetNodeKind.Model), (node.Name, node.Kind));
+        var node = Leaf(session.Root, "CR_Test.b3d");
+        Assert.Equal(AssetNodeKind.Model, node.Kind);
         Assert.True(ClassicMeshPreviewSource.CanPreview(session, node));
         var scene = Assert.IsType<BethesdaViewerScene>(ClassicMeshPreviewSource.TryLoad(session, node, token));
 
-        Assert.Equal(["model CR_Test, as resource.rht names it", "texture CR_Test_LG, entry 00000 of Tiles.grp"],
-            scene.SourceNotes);
+        Assert.Equal(["texture CR_Test_LG.tga of Tiles.grp"], scene.SourceNotes);
         Assert.Equal(2, scene.MeshParts.Count);
         var dim = scene.MeshParts[0].Submesh;
         Assert.Equal([0f, 0f, 0f, 1f, 3f, 2f, 0f, 1f, 0f], dim.Positions);
@@ -176,7 +189,6 @@ public sealed class VanBurenAssetsTests : IDisposable
             new Group("B", "INVISIBLE", "OPAQUE", null, color),
             new Group("C", "NO_TEXTURE", "OPAQUE", null, color)));
         Assert.Equal([
-            "model M, as resource.rht names it",
             "untextured: the model names texture Gone, which this build does not hold",
             "1 of 3 parts not drawn: the game never shows them"
         ], lost.SourceNotes);
@@ -194,7 +206,7 @@ public sealed class VanBurenAssetsTests : IDisposable
             [Model(new Group("B", "INVISIBLE", "OPAQUE", null, color))]));
         using var session = AssetBrowseSession.OpenArchive(path, sniffContent: true,
             cancellationToken: TestContext.Current.CancellationToken);
-        var tile = ClassicMeshThumbnailSource.Prepare(session, Leaf(session.Root, 0),
+        var tile = ClassicMeshThumbnailSource.Prepare(session, Leaf(session.Root, "00000.B3D"),
             TestContext.Current.CancellationToken);
         Assert.Equal((ClassicMeshTileOutcome.Failed, "00000.B3D: the game draws none of this model's 1 parts."),
             (tile.Outcome, tile.Detail));
@@ -224,7 +236,7 @@ public sealed class VanBurenAssetsTests : IDisposable
         return Open(null, "Critters");
     }
 
-    /// <summary>The scene of an archive's first member; a model given is written as that archive first.</summary>
+    /// <summary>The scene of an archive's one model; a model given is written as that archive first.</summary>
     private BethesdaViewerScene Open(byte[]? model, string group)
     {
         var path = Path.Combine(_folder, "data", group + ".grp");
@@ -235,7 +247,8 @@ public sealed class VanBurenAssetsTests : IDisposable
 
         using var session = AssetBrowseSession.OpenArchive(path, sniffContent: true,
             cancellationToken: TestContext.Current.CancellationToken);
-        return Assert.IsType<BethesdaViewerScene>(ClassicMeshPreviewSource.TryLoad(session, Leaf(session.Root, 0),
+        return Assert.IsType<BethesdaViewerScene>(ClassicMeshPreviewSource.TryLoad(session,
+            Assert.Single(session.Root.Children, static node => node.Kind == AssetNodeKind.Model),
             TestContext.Current.CancellationToken));
     }
 
@@ -255,10 +268,9 @@ public sealed class VanBurenAssetsTests : IDisposable
         return Path.Combine(data, opened + ".grp");
     }
 
-    private static AssetNode Leaf(AssetNode root, int position)
+    private static AssetNode Leaf(AssetNode root, string name)
     {
-        return Assert.Single(root.Children,
-            node => VanBurenPicture.TryPosition(node.Name, out var at) && at == position);
+        return Assert.Single(root.Children, node => node.Name == name);
     }
 
     private static byte[] Pixels(BethesdaViewerScene scene, RenderableSubmesh part)

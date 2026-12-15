@@ -40,7 +40,8 @@ internal static class Level2DViewPolicy
             // A Shadowkey zone grid. The 2D view is the ONLY view for its layout that does not
             // depend on the unresolved tile-to-texture mapping, so it is worth offering by default.
             ".ZMP" => true,
-            // A Van Buren EMAP inside a .grp: its walk grid is an authored 0.5-unit cell grid and
+            // A Van Buren EMAP inside a .grp with no resource.rht beside it (with one it is listed under its
+            // authored .map name, below): its walk grid is an authored 0.5-unit cell grid and
             // its placements draw as a plan, so the 2D pane is its picture; the scene it names is
             // geometry the 3D pane does not read yet.
             ".EMAP" => true,
@@ -48,8 +49,8 @@ internal static class Level2DViewPolicy
             // isometric tile art (see TacticsMissionLevel2DSource).
             ".MIS" => true,
             // A Fallout 1/2 map: floor and roof tiles on the isometric lattice with every placed
-            // object drawn in the game's own art (FalloutMapLevel2DSource). ⚠ Extension only — the
-            // opener still checks the version word, so a stray .MAP from elsewhere gets no view.
+            // object drawn in the game's own art (FalloutMapLevel2DSource); or a Van Buren EMAP. ⚠ Extension
+            // only: the opener still checks the version word or the tag, so a stray .MAP from elsewhere gets no view.
             ".MAP" => true,
             _ => false
         };

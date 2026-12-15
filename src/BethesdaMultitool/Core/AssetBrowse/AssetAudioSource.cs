@@ -71,8 +71,9 @@ internal readonly record struct PlayableAudio(byte[] Riff, int SampleRate, int B
 ///     </para>
 ///     <para>
 ///         Two containers hold PCM RIFF WAVE sounds under names no extension table reads: the Van Buren prototype's
-///         Sounds.grp (113 members listed <c>NNNNN.RIFF</c>) and the Brotherhood of Steel Xbox clumps (3,521 sections
-///         listed by tag or by a PS2 <c>.vag</c> name). The tree's content sniff marks the ones the player reads
+///         Sounds.grp (113 members, listed <c>NNNNN.RIFF</c> where no <c>resource.rht</c> names them and as
+///         <c>.wav</c> where it does) and the Brotherhood of Steel Xbox clumps (3,521 sections listed by tag or by a
+///         PS2 <c>.vag</c> name). The tree's content sniff marks the ones the player reads
 ///         (<see cref="AssetNode.IsPlayableRiffWave" />), and each plays as the canonical WAV of its first data chunk's
 ///         whole frames at its fmt chunk's rate, depth and channels (<see cref="RiffWaveFile" />): Van Buren's carry
 ///         <c>fact</c>, <c>DISP</c> and <c>LIST</c> chunks and an 18-byte <c>fmt </c> on some, which the canonical

@@ -1,9 +1,13 @@
 using System.Buffers.Binary;
-using System.Globalization;
+using System.Runtime.CompilerServices;
 using System.Runtime.InteropServices;
 using System.Security.Cryptography;
+using System.Text;
 using BethesdaMultitool.Core.AssetBrowse;
+using BethesdaMultitool.Core.Formats.Archives;
 using BethesdaMultitool.Core.Formats.Nif.Rendering.Viewer;
+using BethesdaMultitool.Core.Formats.VanBuren;
+using BethesdaMultitool.Core.Rendering.Level2D;
 using BethesdaMultitool.Tests.Helpers;
 using Xunit;
 
@@ -20,6 +24,9 @@ namespace BethesdaMultitool.Tests.Core.AssetBrowse;
 [Trait("Category", TestCategories.BucketB)]
 public sealed class VanBurenAssetsRetailTests
 {
+    /// <summary>The directory position of each member by its listed name, one table a session.</summary>
+    private static readonly ConditionalWeakTable<AssetBrowseSession, Dictionary<string, int>> PositionsBySession = [];
+
     /// <summary>Every member <c>resource.rht</c> calls a texture opens, and no other is listed as one.</summary>
     /// <param name="group">The archive.</param>
     /// <param name="members">Its members.</param>
@@ -44,12 +51,63 @@ public sealed class VanBurenAssetsRetailTests
         foreach (var node in nodes.Where(static node => node.Kind == AssetNodeKind.Texture))
         {
             var frame = Assert.Single(AssetImageDecoding.TryDecodeFrames(session, node) ?? []);
-            Append(hash, Position(node), frame.Width, frame.Height);
+            Append(hash, Position(session, node), frame.Width, frame.Height);
             hash.AppendData(frame.Rgba);
             opened++;
         }
 
         Assert.Equal((members, pictures, digest), (nodes.Count, opened, Short(hash)));
+    }
+
+    /// <summary>
+    ///     Every member of the 24 archives has its authored name, in directory order: the count and digest of a Python
+    ///     reader that takes the names from <c>resource.rht</c> and the extensions from F3.exe's own table (VB-NAMES
+    ///     oracle/names.py, December 15, 2026). ⚑ The table's independent witness is the levels: the header of map
+    ///     <c>zz_TestMapsMarkTest.map</c> cites <c>MarkTest.8</c> and <c>MarkTest.rle</c>, the names these two get.
+    /// </summary>
+    [Fact]
+    public void EveryMemberHasItsAuthoredName()
+    {
+        var root = Root();
+        using var hash = IncrementalHash.CreateHash(HashAlgorithmName.SHA256);
+        var members = 0;
+        var examples = new List<string>();
+        foreach (var path in Directory.GetFiles(Path.Combine(root, "data"), "*.grp")
+                     .OrderBy(static path => Path.GetFileName(path), StringComparer.Ordinal))
+        {
+            using var backend = new VanBurenGrpBackend(path);
+            var names = backend.ListFiles().Select(static entry => entry.Name).ToList();
+            members += names.Count;
+            hash.AppendData(Encoding.Latin1.GetBytes(string.Concat(names.Select(name =>
+                Path.GetFileName(path) + "/" + name + "\n"))));
+            if (Path.GetFileName(path) == "Maps.grp")
+            {
+                examples.AddRange(names[1..4]);
+            }
+        }
+
+        Assert.Equal((7044, "7b10a65c12a26b67"), (members, Short(hash)));
+        Assert.Equal(["zz_TestMapsMarkTest.map", "MarkTest.8", "MarkTest.rle"], examples);
+    }
+
+    /// <summary>
+    ///     The 37 levels of Maps.grp open in the 2D pane under their authored names, 34 of them with the walk grid the
+    ///     index pairs (<c>VanBurenMapRetailTests</c> pins that pairing).
+    /// </summary>
+    [Fact]
+    public void EveryLevelOpens()
+    {
+        using var session = Open("Maps");
+        var levels = Members(session).Where(static node => node.Kind == AssetNodeKind.Map).ToList();
+        var sources = levels.Select(node => AssetLevel2DSource.TryOpen(session, node,
+            TestContext.Current.CancellationToken)).OfType<VanBurenMapLevel2DSource>().ToList();
+
+        Assert.All(levels, static node => Assert.EndsWith(".map", node.Name, StringComparison.Ordinal));
+        Assert.Equal((37, 37, 34),
+            (levels.Count, sources.Count, sources.Count(static source => source.Layers.Contains(Level2DLayer.Floor))));
+        var mark = Assert.Single(sources, static source => source.DisplayName == "MarkTest");
+        Assert.Equal((84 * mark.Scale, 84 * mark.Scale),
+            (mark.Render(Level2DLayer.Floor)!.Value.Width, mark.Render(Level2DLayer.Floor)!.Value.Height));
     }
 
     /// <summary>Every model draws what the game's rules say, but the three its own loader refuses too.</summary>
@@ -87,7 +145,7 @@ public sealed class VanBurenAssetsRetailTests
                 StringComparison.Ordinal))
                 ? 1
                 : 0;
-            Append(hash, Position(node), tile.Scene.MeshParts.Count);
+            Append(hash, Position(session, node), tile.Scene.MeshParts.Count);
             foreach (var part in tile.Scene.MeshParts)
             {
                 census.Parts++;
@@ -151,22 +209,36 @@ public sealed class VanBurenAssetsRetailTests
         return Convert.ToHexStringLower(hash.GetHashAndReset())[..16];
     }
 
-    private static int Position(AssetNode node)
+    private static int Position(AssetBrowseSession session, AssetNode node)
     {
-        return int.Parse(node.Name[..5], CultureInfo.InvariantCulture);
+        return Positions(session)[node.Name];
     }
 
+    /// <summary>The members in directory order.</summary>
     private static List<AssetNode> Members(AssetBrowseSession session)
     {
-        return [.. session.Root.Children.OrderBy(static node => node.Name, StringComparer.Ordinal)];
+        return [.. session.Root.Children.OrderBy(node => Position(session, node))];
+    }
+
+    private static Dictionary<string, int> Positions(AssetBrowseSession session)
+    {
+        return PositionsBySession.GetValue(session, static opened =>
+            VanBurenGrpArchive.Open(opened.SourcePath, out _).Entries
+                .ToDictionary(static entry => entry.Name, static entry => entry.Index, StringComparer.Ordinal));
+    }
+
+    private static string Root()
+    {
+        BucketBTestGuard.SkipUnlessEnabled();
+        var root = RealAssetPaths.Classics.VanBuren();
+        Assert.SkipWhen(root is null, RealAssetPaths.SkipMessage("Van Buren prototype data"));
+        return root;
     }
 
     private static AssetBrowseSession Open(string group)
     {
-        BucketBTestGuard.SkipUnlessEnabled();
-        var root = RealAssetPaths.Classics.VanBuren();
-        var path = root is null ? null : Path.Combine(root, "data", group + ".grp");
-        Assert.SkipWhen(path is null || !File.Exists(path), RealAssetPaths.SkipMessage("Van Buren prototype data"));
+        var path = Path.Combine(Root(), "data", group + ".grp");
+        Assert.SkipWhen(!File.Exists(path), RealAssetPaths.SkipMessage("Van Buren prototype data"));
         return AssetBrowseSession.OpenArchive(path, sniffContent: true,
             cancellationToken: TestContext.Current.CancellationToken);
     }

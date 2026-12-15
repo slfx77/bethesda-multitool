@@ -219,7 +219,7 @@ internal static class VanBurenMapCompanions
 
     /// <summary>One archive entry offered to the resolver: its position, tag and a reader.</summary>
     /// <param name="Index">Position in the archive directory.</param>
-    /// <param name="Name">The entry's name, e.g. <c>00002.8TRE</c>.</param>
-    /// <param name="Tag">The payload's leading four bytes as the archive lists them.</param>
+    /// <param name="Name">The entry's name, e.g. <c>MarkTest.8</c>, or <c>00002.8TRE</c> without an index.</param>
+    /// <param name="Tag">The payload's leading four bytes, unprintable ones as dots.</param>
     internal readonly record struct Candidate(int Index, string Name, string Tag);
 }

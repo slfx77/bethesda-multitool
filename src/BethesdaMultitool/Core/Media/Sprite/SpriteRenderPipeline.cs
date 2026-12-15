@@ -832,8 +832,9 @@ internal static class SpriteRenderPipeline
     }
 
     /// <summary>
-    ///     The name a still image is decoded by: the file's own, except for a picture of a Van Buren archive, which is
-    ///     listed by its position and first letters (<c>00012.BIN</c>; <see cref="VanBurenPicture" />).
+    ///     The name a still image is decoded by: the file's own, except for a picture of a Van Buren archive with no
+    ///     <c>resource.rht</c> beside it, which is listed by its position and first letters (<c>00012.BIN</c>;
+    ///     <see cref="VanBurenPicture" />).
     /// </summary>
     private static string StillImageName(byte[] bytes, string logicalName) =>
         VanBurenPicture.StandardName(bytes, bytes.Length, logicalName) ?? logicalName;

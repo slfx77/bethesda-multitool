@@ -14,8 +14,8 @@ namespace BethesdaMultitool.Core.AssetBrowse;
 /// <summary>
 ///     The preview scene of a <c>B3D</c> model of the Van Buren prototype: each triangle group as the rule of its
 ///     shader name draws it (<see cref="VanBurenShader" />), with the picture it names, found through
-///     <c>resource.rht</c> (<see cref="VanBurenModelTextures" />). The scene says what the model is called, which
-///     picture was used and where it lies, or why there is none.
+///     <c>resource.rht</c> (<see cref="VanBurenModelTextures" />). The scene says which picture was used and where it
+///     lies, or why there is none.
 /// </summary>
 /// <remarks>
 ///     <para>
@@ -77,12 +77,6 @@ internal static class VanBurenMeshPreview
         var file = VanBurenB3DFile.Parse(bytes, node.Name);
         var index = Index(session, node.Source);
         var notes = new List<string>();
-        if (VanBurenPicture.TryPosition(node.Name, out var position) &&
-            index?.NameOf(node.Source, position) is { } authored)
-        {
-            notes.Add($"model {authored}, as resource.rht names it");
-        }
-
         var groups = file.Meshes.SelectMany(static mesh => mesh.Groups, static (mesh, group) => (mesh, group))
             .Where(static pair => pair.group.Indices.Length > 0).ToList();
         var pictures = new Pictures(index, notes);
@@ -342,8 +336,7 @@ internal static class VanBurenMeshPreview
                 var extension = VanBurenPicture.ExtensionOf(bytes, bytes.Length)
                                 ?? throw new InvalidDataException("it is no TGA or BMP");
                 var texture = StandardImageDecoder.Decode(bytes, entry.Name + extension);
-                Note(string.Create(CultureInfo.InvariantCulture,
-                    $"texture {entry.Name}, entry {entry.Index:D5} of {entry.Group}.grp"));
+                Note($"texture {entry.Name}{extension} of {entry.Group}.grp");
                 return new Picture(entry.Name, texture);
             }
             catch (Exception failure) when (failure is IOException or InvalidDataException

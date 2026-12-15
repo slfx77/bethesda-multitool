@@ -687,9 +687,8 @@ public static class GameProfiles
                 // critter template group under data\. The program is not required, so a copy of the data without
                 // F3.exe is still the install.
                 InstallMarkers = ["resource.rht", "English.stf", @"data\_CRT.grp"],
-                // ⚠ No .grp is mounted and none is a declared artifact: a .grp entry carries no name (resource.rht
-                // names it), so a layered mount would stack every archive's positional 00000.TAG names in one folder,
-                // and Explore opens data\Maps.grp as the archive it is to reach its .EMAP levels. _CRT.grp only
+                // ⚠ No .grp is mounted and none is a declared artifact: Explore opens data\Maps.grp as the archive it
+                // is to reach its levels, and a declared one would plan the install folder in its place. _CRT.grp only
                 // identifies the install: opened by itself it keeps its archive route.
                 ClassicMarkerOnlyFiles = [@"data\_CRT.grp"],
                 ClassicLooseRoot = "",

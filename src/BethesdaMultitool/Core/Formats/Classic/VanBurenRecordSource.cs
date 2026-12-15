@@ -251,7 +251,7 @@ internal static class VanBurenRecordSource
 
         fields["Group"] = group.Stem;
         fields["Entry"] = entry.Index;
-        fields["EntryName"] = entry.Name;
+        fields["EntryName"] = ListedName(entry, resource);
         if (resource is { } indexed)
         {
             fields["ResourceType"] = indexed.TypeId;
@@ -276,6 +276,12 @@ internal static class VanBurenRecordSource
             FullName = string.IsNullOrEmpty(fullName) ? null : ClassicRecordNaming.Summarize(fullName),
             Fields = fields
         };
+    }
+
+    /// <summary>The name the archive lists a template or a script by; neither needs its bytes for it.</summary>
+    private static string ListedName(VanBurenGrpEntry entry, VanBurenResourceEntry? resource)
+    {
+        return (resource is { } named ? VanBurenResourceNames.NameOf(named, default) : null) ?? entry.Name;
     }
 
     /// <summary>
@@ -348,7 +354,7 @@ internal static class VanBurenRecordSource
 
         fields["Group"] = ScriptGroup;
         fields["Entry"] = entry.Index;
-        fields["EntryName"] = entry.Name;
+        fields["EntryName"] = ListedName(entry, resource);
         if (resource is { } indexed)
         {
             fields["ResourceType"] = indexed.TypeId;

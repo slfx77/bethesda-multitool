@@ -31,8 +31,7 @@ internal static class VanBurenMapCommandSupport
                 null);
         }
 
-        var archiveBytes = File.ReadAllBytes(archivePath);
-        var archive = VanBurenGrpArchive.Parse(archiveBytes, Path.GetFileName(archivePath));
+        var archive = VanBurenGrpArchive.Open(archivePath, out var archiveBytes);
         var candidates = archive.Entries
             .Select(e => new VanBurenMapCompanions.Candidate(e.Index, e.Name, e.Tag))
             .ToList();
