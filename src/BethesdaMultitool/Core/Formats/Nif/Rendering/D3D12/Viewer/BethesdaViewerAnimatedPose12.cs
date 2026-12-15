@@ -354,7 +354,7 @@ internal sealed class BethesdaViewerAnimatedPose12
     private sealed class PartScratch
     {
         private readonly int? _nodeIndex;
-        private readonly GpuMeshUploader.GpuVertex[] _sourceVertices;
+        private readonly DecodedVertices12 _sourceVertices;
         private readonly BethesdaViewerSkinPose12? _skin;
         private readonly NifGeometryMorphData? _morph;
         private readonly BethesdaViewerSpeechPartPose12? _speech;
@@ -367,7 +367,7 @@ internal sealed class BethesdaViewerAnimatedPose12
             int meshPartIndex,
             int? nodeIndex,
             CachedSubmesh12 cachedSubmesh,
-            GpuMeshUploader.GpuVertex[] sourceVertices,
+            DecodedVertices12 sourceVertices,
             DecodedBethesdaViewerSkinBinding12? skin,
             (float R, float G, float B)? tint,
             bool preserveRawVertexColor,

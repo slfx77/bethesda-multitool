@@ -65,7 +65,7 @@ public sealed class BethesdaViewerSpeechPose12Tests
         var source = decoded.MeshParts[0].Submesh;
         Assert.True(source.HasBump);
         Assert.NotEqual(Vector4.One, source.Vertices[0].VertexColor);
-        var local = (GpuMeshUploader.GpuVertex[])source.Vertices.Clone();
+        var local = source.Vertices.ToArray();
         var speech = new BethesdaViewerSpeechPartPose12(source.Vertices, source.Indices, fixture.Binding);
         var frame = fixture.Rig.EvaluateForSource(SpeechRigFixture.Sample(("Aah", 1)), 7,
             TestContext.Current.CancellationToken);
@@ -103,7 +103,7 @@ public sealed class BethesdaViewerSpeechPose12Tests
         var decoded = BethesdaViewerSceneDecoder12.Decode(fixture.Scene);
         var source = decoded.MeshParts[0].Submesh;
         var speech = new BethesdaViewerSpeechPartPose12(source.Vertices, source.Indices, fixture.Binding);
-        var vertices = (GpuMeshUploader.GpuVertex[])source.Vertices.Clone();
+        var vertices = source.Vertices.ToArray();
         speech.Apply(fixture.Rig.EvaluateForSource(SpeechRigFixture.Sample(("Aah", 1)), 7,
             TestContext.Current.CancellationToken), vertices);
         Assert.NotEqual(source.Vertices[0].Position, vertices[0].Position);
@@ -151,7 +151,7 @@ public sealed class BethesdaViewerSpeechPose12Tests
         var decoded = BethesdaViewerSceneDecoder12.Decode(fixture.Scene);
         var bindings = new Dictionary<int, ActorSpeechGeometryBinding> { [0] = fixture.Binding };
         var playback = Playback(fixture.Rig);
-        decoded.MeshParts[0].Submesh.Vertices[0].Position = new Vector3(99);
+        decoded.MeshParts[0].Submesh.Vertices.OwnArray[0].Position = new Vector3(99);
         Assert.Throws<InvalidDataException>(() => new BethesdaViewerSpeechPose12(fixture.Scene, decoded, playback, bindings,
             () => TimeSpan.Zero));
         var untouched = BethesdaViewerSceneDecoder12.Decode(fixture.Scene);
@@ -245,8 +245,8 @@ public sealed class BethesdaViewerSpeechPose12Tests
         });
         var decoded = BethesdaViewerSceneDecoder12.Decode(fixture.Scene);
         var head = decoded.MeshParts[0].Submesh;
-        var headVertices = (GpuMeshUploader.GpuVertex[])head.Vertices.Clone();
-        var bodyVertices = (GpuMeshUploader.GpuVertex[])decoded.MeshParts[1].Submesh.Vertices.Clone();
+        var headVertices = head.Vertices.ToArray();
+        var bodyVertices = decoded.MeshParts[1].Submesh.Vertices.ToArray();
         new BethesdaViewerSpeechPartPose12(head.Vertices, head.Indices, fixture.Binding).Apply(
             fixture.Rig.EvaluateForSource(SpeechRigFixture.Sample(("Aah", 1)), 7, TestContext.Current.CancellationToken),
             headVertices);
@@ -385,8 +385,8 @@ public sealed class BethesdaViewerSpeechPose12Tests
         BethesdaViewerSpeechPose12.PrepareNodeWorlds(input.Decoded, null, input.Speech, 0, worlds,
             new bool[worlds.Length], frame);
         var head = input.Decoded.MeshParts[0].Submesh;
-        var vertices = (GpuMeshUploader.GpuVertex[])head.Vertices.Clone();
-        var body = (GpuMeshUploader.GpuVertex[])input.Decoded.MeshParts[1].Submesh.Vertices.Clone();
+        var vertices = head.Vertices.ToArray();
+        var body = input.Decoded.MeshParts[1].Submesh.Vertices.ToArray();
         new BethesdaViewerSpeechPartPose12(head.Vertices, head.Indices, input.Binding).Apply(frame, vertices);
         new BethesdaViewerSkinPose12(input.Decoded.MeshParts[0].Skin!, head.Vertices, worlds.Length, input.Decoded.Game).Pose(worlds, vertices);
         // The +Y local facial corner becomes +X after P*S, scaled by 2, then translated.

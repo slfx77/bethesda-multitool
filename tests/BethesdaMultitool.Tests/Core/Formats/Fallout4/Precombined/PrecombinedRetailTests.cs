@@ -110,13 +110,14 @@ public sealed class PrecombinedRetailTests
         Assert.Equal((long)lastPage, file.LogicalLength - (long)CombinedSharedGeometryFile.PageSize * (pages - 1));
 
         var last = index.Entries[^1];
-        Assert.True(file.TryReadRecord(last.Offset, out var record));
+        using var buffer = new CombinedRecordBuffer();
+        Assert.True(file.TryReadRecord(last.Offset, buffer, out var record));
         Assert.Equal(last.VertexDesc, record.VertexDesc);
         Assert.Equal((int)last.VertexCount, record.VertexCount);
         Assert.Equal((int)last.IndexCount, record.IndexCount);
-        Assert.Equal(logicalBytes, last.Offset + (long)record.Bytes.Length);
+        Assert.Equal(logicalBytes, last.Offset + (long)record.Bytes.Count);
         // An offset one byte into the last record names no record (Demand's exact-offset search).
-        Assert.False(file.TryReadRecord(last.Offset + 1, out _));
+        Assert.False(file.TryReadRecord(last.Offset + 1, buffer, out _));
     }
 
     /// <summary>
@@ -394,7 +395,8 @@ public sealed class PrecombinedRetailTests
         // The record's index in Fallout4 - Geometry.csg, from the file's raw index (an exact-offset search).
         var recordIndex = Array.FindIndex(fallout4Index.Entries, entry => entry.Offset == item.Offset);
         Assert.Equal(pins.RecordIndex, recordIndex);
-        Assert.True(geometry.TryGetRecord(item.FileHash, item.Offset, out var record));
+        using var buffer = new CombinedRecordBuffer();
+        Assert.True(geometry.TryGetRecord(item.FileHash, item.Offset, buffer, out var record));
         Assert.Equal(pins.RecordSha256, Convert.ToHexStringLower(SHA256.HashData(record.Bytes)));
 
         // Vertex 0 of instance 0 of object 0 is the first vertex of the shape's submesh (origin zero, parents identity).

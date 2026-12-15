@@ -127,6 +127,9 @@ internal sealed class ReferenceMeshCache12 : IDisposable, ISubmissionParticipant
     // is serialized by _decodedCacheLock (decode pool threads store, render thread reads).
     // Eviction is a plain drop (no onEvicted) — decoded payloads are GC-reclaimed.
     private readonly LruCache<string, DecodedCacheValue> _decodedLru;
+    // The large vertex arrays of decoded models, reused once a model is on the GPU (ReleaseDecodedPayload).
+    private readonly DecodedVertexPool12 _decodedVertexPool = new();
+    private readonly ResourceRegistration _decodedVertexPoolRegistration;
     // Placed-reference collision geometry (positions + indices only), keyed by normalized model path.
     // Built inside UploadDecodedMesh and read by walk, selection, and overlay queries on the render
     // thread, so it shares the LruCache single-threaded contract with _meshLru. Positions-only is a
@@ -307,6 +310,7 @@ internal sealed class ReferenceMeshCache12 : IDisposable, ISubmissionParticipant
         _starfieldLayerDiagnosticsRegistration = ResourceRegistry.Instance.Register(
             _starfieldLayerDiagnostics,
             StarfieldLayerStackDiagnostics.WorldInstanceTag);
+        _decodedVertexPoolRegistration = ResourceRegistry.Instance.Register(_decodedVertexPool, "reference-decoded");
     }
 
     /// <summary>Retains an evicted mesh before clearing its node and invalidates every cached draw snapshot.</summary>
@@ -1322,6 +1326,7 @@ internal sealed class ReferenceMeshCache12 : IDisposable, ISubmissionParticipant
             shutdown.Add(DisposeDecodedLru, "decoded mesh LRU", 1);
             shutdown.Add(_collisionLru, "collision mesh LRU", 1);
             shutdown.Add(_starfieldLayerDiagnosticsRegistration, "Starfield layer-stack diagnostics row", 1);
+            shutdown.Add(_decodedVertexPoolRegistration, "decoded vertex pool diagnostics row", 1);
             // After the decode workers stop. Asked when the stage runs, so the geometry set is disposed when any
             // decode or bake created it and the mesh directories are never enumerated just to be shut down.
             shutdown.Add(DisposeCombinedGeometry, "precombined geometry files", 1);
@@ -1459,6 +1464,15 @@ internal sealed class ReferenceMeshCache12 : IDisposable, ISubmissionParticipant
             node.CollisionRecoveryRequested = false;
             StoreDecodedCache(cacheKey, null);
             MarkCollisionTerminalUnavailable(cacheKey, node);
+            return;
+        }
+
+        if (decoded.VertexLease is { IsReleased: true })
+        {
+            // The decode stores its result before its task ends, and an earlier frame already put that result on the
+            // GPU. Its upload stored the collision mesh too, so nothing is left to keep or to recover.
+            node.DecodedCacheAvailable = false;
+            node.CollisionRecoveryRequested = false;
             return;
         }
 
@@ -1658,7 +1672,7 @@ internal sealed class ReferenceMeshCache12 : IDisposable, ISubmissionParticipant
             // Shared's actual submission outcome decides publication; uncertainty never becomes resident.
             _meshLru.UpdateSize(modelPath, entry.AllocationBytes);
             ClearMaterializationRetry(node);
-            ReleaseDecodedPayload(modelPath, node);
+            ReleaseDecodedPayload(modelPath, node, decoded.Mesh);
             return true;
         }
         catch (Exception ex)
@@ -2050,13 +2064,14 @@ internal sealed class ReferenceMeshCache12 : IDisposable, ISubmissionParticipant
                 {
                     var combinedMesh = _decoder.DecodeMesh(
                         decodePath, overrides, materialSwaps, gradientMapVOverride, externalEmittanceColor, flameMode,
-                        combinedOrigin, _combinedGeometry.Value);
+                        combinedOrigin, _combinedGeometry.Value, _decodedVertexPool);
                     StoreDecodedCache(cacheKey, combinedMesh);
                     return combinedMesh;
                 }
 
                 var decoded = _decoder.DecodeMesh(
-                    decodePath, overrides, materialSwaps, gradientMapVOverride, externalEmittanceColor, flameMode);
+                    decodePath, overrides, materialSwaps, gradientMapVOverride, externalEmittanceColor, flameMode,
+                    vertexPool: _decodedVertexPool);
                 StoreDecodedCache(cacheKey, decoded);
                 return decoded;
             }
@@ -2091,14 +2106,17 @@ internal sealed class ReferenceMeshCache12 : IDisposable, ISubmissionParticipant
     ///     Drops a decoded payload once its mesh is on the GPU: drawing needs only the GPU copy and collision keeps
     ///     its own. If the GPU mesh is evicted or its submission abandoned, the missing payload sends the node
     ///     through the decode queue again. Failed and deferred uploads never reach this, so their retry keeps the payload.
+    ///     The vertex arrays the model had on loan go back for later decodes.
     /// </summary>
-    private void ReleaseDecodedPayload(string modelPath, Node node)
+    private void ReleaseDecodedPayload(string modelPath, Node node, DecodedNifMesh12 uploaded)
     {
         node.DecodedCacheAvailable = false;
         lock (_decodedCacheLock)
         {
             _decodedLru.Remove(modelPath);
         }
+
+        uploaded.VertexLease?.Release();
     }
 
     private void StoreDecodedCache(string modelPath, DecodedNifMesh12? decoded)
@@ -2816,7 +2834,7 @@ internal sealed class ReferenceMeshCache12 : IDisposable, ISubmissionParticipant
                     SoftParticle = softParticle,
                     UvScrollVelocity = sub.UvScrollVelocity,
                     Skin = sub.Skin,
-                    RestPoseVertices = sub.Skin is not null ? sub.Vertices : null
+                    RestPoseVertices = sub.Skin is not null ? sub.Vertices.OwnArray : null
                 });
                 // SF-LAYERS Part B: recorded once the submesh is built (N7 keeps only a path's first sighting).
                 // A drawn stack records its notes, a stack-only one with the no-color: note appended LAST in this
@@ -3065,7 +3083,7 @@ internal sealed class ReferenceMeshCache12 : IDisposable, ISubmissionParticipant
     // skipped as a unit rather than guessed at; the ordinary drawable path already validates the same
     // decoded arrays before they reach this point.
     private static void AppendWaterGeometry(
-        GpuMeshUploader.GpuVertex[] vertices,
+        ReadOnlySpan<GpuMeshUploader.GpuVertex> vertices,
         ushort[] indices,
         ref List<NifWaterGeometry>? geometries)
     {

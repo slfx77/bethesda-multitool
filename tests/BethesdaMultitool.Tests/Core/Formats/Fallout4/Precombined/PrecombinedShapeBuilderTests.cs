@@ -662,7 +662,8 @@ public sealed class PrecombinedShapeBuilderTests
     {
         private readonly Dictionary<(uint Hash, uint Offset), CombinedGeometryRecord> _records = new();
 
-        public bool TryGetRecord(uint fileHash, uint logicalOffset, out CombinedGeometryRecord record)
+        public bool TryGetRecord(uint fileHash, uint logicalOffset, CombinedRecordBuffer buffer,
+            out CombinedGeometryRecord record)
         {
             return _records.TryGetValue((fileHash, logicalOffset), out record);
         }

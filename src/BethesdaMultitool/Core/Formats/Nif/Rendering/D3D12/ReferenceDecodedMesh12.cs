@@ -27,10 +27,12 @@ internal sealed record DecodedNifMesh12(
     bool ContainsParticleSource = false,
     // Actor-generated pixels share this payload's byte-bounded lifetime; never cached as an archive NIF.
     IReadOnlyDictionary<string, DecodedTexture>? GeneratedTextures = null,
-    WorldActorMeshProvenance? ActorProvenance = null);
+    WorldActorMeshProvenance? ActorProvenance = null,
+    // The vertex arrays this model has on loan, given back when it is on the GPU; null when every array is its own.
+    DecodedVertexLease12? VertexLease = null);
 
 internal sealed record DecodedSubmesh12(
-    GpuMeshUploader.GpuVertex[] Vertices,
+    DecodedVertices12 Vertices,
     ushort[] Indices,
     string? DiffuseTexturePath,
     string? NormalMapTexturePath,

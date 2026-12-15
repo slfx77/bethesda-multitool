@@ -13,8 +13,9 @@ namespace BethesdaMultitool.Core.Formats.Fallout4.Precombined;
 /// <param name="VertexDesc">The record's own BSVertexDesc, as the index stores it.</param>
 /// <param name="VertexCount">The vertex count.</param>
 /// <param name="IndexCount">The index count, a multiple of 3.</param>
-/// <param name="Bytes">Vertices then indices; owned by the caller.</param>
-internal readonly record struct CombinedGeometryRecord(ulong VertexDesc, int VertexCount, int IndexCount, byte[] Bytes);
+/// <param name="Bytes">Vertices then indices, valid until the buffer they were read into is used again.</param>
+internal readonly record struct CombinedGeometryRecord(ulong VertexDesc, int VertexCount, int IndexCount,
+    ArraySegment<byte> Bytes);
 
 /// <summary>
 ///     A Fallout 4 combined shared geometry file, <c>&lt;name&gt; - Geometry.csg</c> (FO4-PRECOMBINE rule R2; F4, Read in
@@ -144,10 +145,11 @@ internal sealed class CombinedSharedGeometryFile : IDisposable
     ///     search, as Demand searches). The bytes are assembled from the pages the record spans.
     /// </summary>
     /// <param name="logicalOffset">The record's logical offset, as a packed object stores it.</param>
+    /// <param name="buffer">Takes the record's bytes.</param>
     /// <param name="record">The record, when one starts there.</param>
     /// <returns>False when no record starts at that offset.</returns>
     /// <exception cref="InvalidDataException">A page the record spans is refused.</exception>
-    internal bool TryReadRecord(uint logicalOffset, out CombinedGeometryRecord record)
+    internal bool TryReadRecord(uint logicalOffset, CombinedRecordBuffer buffer, out CombinedGeometryRecord record)
     {
         ObjectDisposedException.ThrowIf(Volatile.Read(ref _disposed), this);
         var index = Array.BinarySearch(_offsets, logicalOffset);
@@ -161,7 +163,7 @@ internal sealed class CombinedSharedGeometryFile : IDisposable
         var vertexCount = _vertexCounts[index];
         var indexCount = _indexCounts[index];
         var length = RecordLength(vertexDesc, vertexCount, indexCount);
-        var bytes = new byte[length];
+        var bytes = buffer.Reserve(length);
         long position = logicalOffset;
         var written = 0;
         while (written < length)

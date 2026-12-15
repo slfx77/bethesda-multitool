@@ -117,7 +117,7 @@ internal static class PrecombinedShapeBuilder
         for (var o = 0; o < objects.Count; o++)
         {
             var item = objects[o];
-            if (!source.TryGetRecord(item.FileHash, item.Offset, out var record))
+            if (!source.TryGetRecord(item.FileHash, item.Offset, scratch.Record, out var record))
             {
                 missingRecords++;
                 firstMissing ??= string.Create(CultureInfo.InvariantCulture,
@@ -257,8 +257,8 @@ internal static class PrecombinedShapeBuilder
         var vertexBytes = (long)record.VertexCount * stride;
         var length = vertexBytes + 2L * record.IndexCount;
         var bytes = record.Bytes;
-        var available = bytes is null ? 0 : bytes.Length;
-        if (bytes is null || stride == 0 || available < length)
+        var available = bytes.Count;
+        if (bytes.Array is null || stride == 0 || available < length)
         {
             return string.Create(CultureInfo.InvariantCulture,
                 $"object {objectIndex}: the record's {available} bytes do not hold {record.VertexCount} vertices of stride {stride} and {record.IndexCount} indices");
@@ -273,7 +273,8 @@ internal static class PrecombinedShapeBuilder
 
         // The record's OWN descriptor (PR-11): a .csg is a BS 130 stream, so only Full_Precision makes positions float.
         scratch.Reserve(record.VertexCount, record.IndexCount);
-        BsVertexDataDecoder.DecodeInto(scratch.Buffers, bytes, 0, record.VertexCount, record.VertexDesc, false, false);
+        BsVertexDataDecoder.DecodeInto(scratch.Buffers, bytes.Array, bytes.Offset, record.VertexCount, record.VertexDesc,
+            false, false);
         for (var i = 0; i < record.IndexCount; i++)
         {
             var index = BinaryPrimitives.ReadUInt16LittleEndian(bytes.AsSpan((int)vertexBytes + i * 2, 2));
@@ -469,6 +470,9 @@ internal static class PrecombinedShapeBuilder
 
         internal ushort[] Indices { get; private set; } = [];
 
+        /// <summary>The stored bytes of the record being decoded.</summary>
+        internal CombinedRecordBuffer Record { get; } = new();
+
         internal void Reserve(int vertexCount, int indexCount)
         {
             if (_vertexCapacity < vertexCount)
@@ -495,6 +499,7 @@ internal static class PrecombinedShapeBuilder
 
         public void Dispose()
         {
+            Record.Dispose();
             ReturnVertices();
             Return(Indices);
             Indices = [];

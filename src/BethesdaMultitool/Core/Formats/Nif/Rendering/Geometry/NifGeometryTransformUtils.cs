@@ -15,6 +15,19 @@ internal static class NifGeometryTransformUtils
         }
 
         var result = new float[positions.Length];
+        TransformPositions(positions, transform, result);
+        return result;
+    }
+
+    /// <summary>Transforms packed points into memory the caller provides, which can be the source itself.</summary>
+    internal static void TransformPositions(ReadOnlySpan<float> positions, Matrix4x4 transform, Span<float> result)
+    {
+        if (transform == Matrix4x4.Identity)
+        {
+            positions.CopyTo(result);
+            return;
+        }
+
         for (var i = 0; i < positions.Length; i += 3)
         {
             var v = Vector3.Transform(
@@ -24,8 +37,6 @@ internal static class NifGeometryTransformUtils
             result[i + 1] = v.Y;
             result[i + 2] = v.Z;
         }
-
-        return result;
     }
 
     internal static float[] TransformNormals(float[] normals, Matrix4x4 transform)
@@ -36,6 +47,19 @@ internal static class NifGeometryTransformUtils
         }
 
         var result = new float[normals.Length];
+        TransformNormals(normals, transform, result);
+        return result;
+    }
+
+    /// <summary>Transforms packed directions into memory the caller provides, which can be the source itself.</summary>
+    internal static void TransformNormals(ReadOnlySpan<float> normals, Matrix4x4 transform, Span<float> result)
+    {
+        if (transform == Matrix4x4.Identity)
+        {
+            normals.CopyTo(result);
+            return;
+        }
+
         for (var i = 0; i < normals.Length; i += 3)
         {
             var source = new Vector3(normals[i], normals[i + 1], normals[i + 2]);
@@ -57,8 +81,6 @@ internal static class NifGeometryTransformUtils
             result[i + 1] = normal.Y;
             result[i + 2] = normal.Z;
         }
-
-        return result;
     }
 
     internal static float[] RecomputeSmoothNormals(float[] positions, ushort[] triangles)

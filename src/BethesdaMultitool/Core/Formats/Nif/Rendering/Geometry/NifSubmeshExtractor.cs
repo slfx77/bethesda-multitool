@@ -1243,27 +1243,31 @@ internal static class NifSubmeshExtractor
             return null;
         }
 
-        var transformed = ApplySkinningOrTransform(precombined.Positions, precombined.Normals, precombined.Tangents,
-            precombined.Bitangents, parentsWorld, null, false, shapeName);
-
-        var positions = new float[transformed.Positions.Length];
+        // The builder made these arrays for this shape alone, so they are moved in place. One shape can hold 65,535
+        // vertices, and each copy of such an array goes on the large object heap.
+        var positions = precombined.Positions;
+        NifGeometryTransformUtils.TransformPositions(positions, parentsWorld, positions);
         for (var i = 0; i < positions.Length; i += 3)
         {
-            positions[i] = transformed.Positions[i] - origin.X;
-            positions[i + 1] = transformed.Positions[i + 1] - origin.Y;
-            positions[i + 2] = transformed.Positions[i + 2] - origin.Z;
+            positions[i] -= origin.X;
+            positions[i + 1] -= origin.Y;
+            positions[i + 2] -= origin.Z;
         }
+
+        NifGeometryTransformUtils.TransformNormals(precombined.Normals, parentsWorld, precombined.Normals);
+        NifGeometryTransformUtils.TransformNormals(precombined.Tangents, parentsWorld, precombined.Tangents);
+        NifGeometryTransformUtils.TransformNormals(precombined.Bitangents, parentsWorld, precombined.Bitangents);
 
         return new RenderableSubmesh
         {
             Positions = positions,
             Triangles = triangles,
-            Normals = transformed.Normals
+            Normals = precombined.Normals
                       ?? NifGeometryTransformUtils.RecomputeSmoothNormals(positions, triangles),
             UVs = precombined.Uvs,
             VertexColors = precombined.Colors,
-            Tangents = transformed.Tangents,
-            Bitangents = transformed.Bitangents,
+            Tangents = precombined.Tangents,
+            Bitangents = precombined.Bitangents,
             BindPosePositions = null
         };
     }

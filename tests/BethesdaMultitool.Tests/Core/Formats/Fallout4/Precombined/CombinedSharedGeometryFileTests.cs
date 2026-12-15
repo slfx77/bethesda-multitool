@@ -52,25 +52,29 @@ public sealed class CombinedSharedGeometryFileTests
         Assert.Equal(2, file.PageCount);
         Assert.Equal(3, file.RecordCount);
 
-        Assert.True(file.TryReadRecord(0, out var first));
+        // One buffer for all of them, as the shape builder reads: the longest record first, then shorter ones.
+        using var buffer = new CombinedRecordBuffer();
+        Assert.True(file.TryReadRecord(0, buffer, out var first));
         Assert.Equal(DescStride20, first.VertexDesc);
         Assert.Equal(10, first.VertexCount);
         Assert.Equal(6, first.IndexCount);
-        Assert.Equal(logical.AsSpan(0, 212).ToArray(), first.Bytes);
+        Assert.Equal(logical.AsSpan(0, 212).ToArray(), first.Bytes.ToArray());
 
-        Assert.True(file.TryReadRecord(65_500, out var spanning));
+        Assert.True(file.TryReadRecord(65_500, buffer, out var spanning));
         Assert.Equal(DescStride24, spanning.VertexDesc);
         Assert.Equal(3, spanning.VertexCount);
         Assert.Equal(3, spanning.IndexCount);
-        Assert.Equal(logical.AsSpan(65_500, 78).ToArray(), spanning.Bytes);
+        var spanningBytes = spanning.Bytes.ToArray();
+        Assert.Equal(logical.AsSpan(65_500, 78).ToArray(), spanningBytes);
 
-        Assert.True(file.TryReadRecord(65_600, out var last));
-        Assert.Equal(logical.AsSpan(65_600, 26).ToArray(), last.Bytes);
+        Assert.True(file.TryReadRecord(65_600, buffer, out var last));
+        Assert.Equal(logical.AsSpan(65_600, 26).ToArray(), last.Bytes.ToArray());
+        Assert.Same(first.Bytes.Array, last.Bytes.Array);
 
         var raw = File.ReadAllBytes(path);
-        Assert.NotEqual(raw.Skip(65_500).Take(78).ToArray(), spanning.Bytes);
-        Assert.False(file.TryReadRecord(65_501, out _));
-        Assert.False(file.TryReadRecord(65_636, out _));
+        Assert.NotEqual(raw.Skip(65_500).Take(78).ToArray(), spanningBytes);
+        Assert.False(file.TryReadRecord(65_501, buffer, out _));
+        Assert.False(file.TryReadRecord(65_636, buffer, out _));
     }
 
     /// <summary>
@@ -97,10 +101,11 @@ public sealed class CombinedSharedGeometryFileTests
 
         // The first page is inflated on first use, so a short page is refused by the read, not by Open.
         byte[][] shortPage = [logical[..65_535], logical[65_536..]];
+        using var buffer = new CombinedRecordBuffer();
         using (var shortFile = CombinedSharedGeometryFile.Open(temp.Write("short.csg",
                    BuildCsg(shortPage, [new CsgRecord(0, DescStride20, 10, 6)]))))
         {
-            var shortRead = Assert.Throws<InvalidDataException>(() => shortFile.TryReadRecord(0, out _));
+            var shortRead = Assert.Throws<InvalidDataException>(() => shortFile.TryReadRecord(0, buffer, out _));
             Assert.Contains("page 0", shortRead.Message, StringComparison.Ordinal);
             Assert.Contains("inflates to 65535 bytes", shortRead.Message, StringComparison.Ordinal);
         }
@@ -113,8 +118,8 @@ public sealed class CombinedSharedGeometryFileTests
         using (var exact = CombinedSharedGeometryFile.Open(temp.Write("exact.csg",
                    BuildCsg(pages, [new CsgRecord(65_610, DescStride20, 1, 3)]))))
         {
-            Assert.True(exact.TryReadRecord(65_610, out var atEnd));
-            Assert.Equal(logical.AsSpan(65_610, 26).ToArray(), atEnd.Bytes);
+            Assert.True(exact.TryReadRecord(65_610, buffer, out var atEnd));
+            Assert.Equal(logical.AsSpan(65_610, 26).ToArray(), atEnd.Bytes.ToArray());
         }
 
         var farPastEnd = Assert.Throws<InvalidDataException>(() => OpenAndDispose(temp.Write("far.csg",
@@ -133,7 +138,7 @@ public sealed class CombinedSharedGeometryFileTests
         using (var badAdler = CombinedSharedGeometryFile.Open(temp.Write("adler.csg",
                    BuildCsg(pages, ThreeRecords(), CsgFlaw.BadAdlerFirstPage))))
         {
-            var adlerRead = Assert.Throws<InvalidDataException>(() => badAdler.TryReadRecord(0, out _));
+            var adlerRead = Assert.Throws<InvalidDataException>(() => badAdler.TryReadRecord(0, buffer, out _));
             Assert.Contains("page 0", adlerRead.Message, StringComparison.Ordinal);
         }
 
@@ -158,12 +163,13 @@ public sealed class CombinedSharedGeometryFileTests
         using var file = CombinedSharedGeometryFile.Open(temp.Write("Many - Geometry.csg",
             BuildCsg(SplitPages(logical), records)));
 
+        using var buffer = new CombinedRecordBuffer();
         for (var pass = 0; pass < 2; pass++)
         {
             foreach (var record in records)
             {
-                Assert.True(file.TryReadRecord(record.Offset, out var read));
-                Assert.Equal(logical.AsSpan((int)record.Offset, 20).ToArray(), read.Bytes);
+                Assert.True(file.TryReadRecord(record.Offset, buffer, out var read));
+                Assert.Equal(logical.AsSpan((int)record.Offset, 20).ToArray(), read.Bytes.ToArray());
                 Assert.True(file.ResidentPages <= CombinedSharedGeometryFile.PageCacheCapacity);
             }
 
@@ -191,10 +197,11 @@ public sealed class CombinedSharedGeometryFileTests
 
         Parallel.For(0, 8, new ParallelOptions { MaxDegreeOfParallelism = 8 }, reader =>
         {
+            using var buffer = new CombinedRecordBuffer();
             for (var i = 0; i < Pages; i++)
             {
                 var record = records[((i * 7) + (reader * 37)) % Pages];
-                Assert.True(file.TryReadRecord(record.Offset, out var read));
+                Assert.True(file.TryReadRecord(record.Offset, buffer, out var read));
                 Assert.True(read.Bytes.AsSpan().SequenceEqual(logical.AsSpan((int)record.Offset, Vertices * 20)));
             }
         });
@@ -227,17 +234,18 @@ public sealed class CombinedSharedGeometryFileTests
 
         var alpha = CombinedSharedGeometrySet.StemHash("Alpha - Geometry.csg");
         var beta = CombinedSharedGeometrySet.StemHash("Beta - Geometry.csg");
-        Assert.True(set.TryGetRecord(beta, 0, out var fromBeta));
-        Assert.Equal(Pattern(26, 2_000), fromBeta.Bytes);
-        Assert.NotEqual(Pattern(26, 1_000), fromBeta.Bytes);
+        using var buffer = new CombinedRecordBuffer();
+        Assert.True(set.TryGetRecord(beta, 0, buffer, out var fromBeta));
+        Assert.Equal(Pattern(26, 2_000), fromBeta.Bytes.ToArray());
+        Assert.NotEqual(Pattern(26, 1_000), fromBeta.Bytes.ToArray());
 
-        Assert.True(set.TryGetRecord(alpha, 0, out var fromAlpha));
-        Assert.Equal(Pattern(26, 1_000), fromAlpha.Bytes);
-        Assert.NotEqual(Pattern(26, 3_000), fromAlpha.Bytes);
+        Assert.True(set.TryGetRecord(alpha, 0, buffer, out var fromAlpha));
+        Assert.Equal(Pattern(26, 1_000), fromAlpha.Bytes.ToArray());
+        Assert.NotEqual(Pattern(26, 3_000), fromAlpha.Bytes.ToArray());
 
-        Assert.False(set.TryGetRecord(CombinedSharedGeometrySet.StemHash("Gamma - Geometry.csg"), 0, out _));
+        Assert.False(set.TryGetRecord(CombinedSharedGeometrySet.StemHash("Gamma - Geometry.csg"), 0, buffer, out _));
         Assert.Equal(1, set.MissingFiles);
-        Assert.False(set.TryGetRecord(alpha, 1, out _));
+        Assert.False(set.TryGetRecord(alpha, 1, buffer, out _));
         Assert.Equal(1, set.MissingRecords);
         Assert.Equal(0, set.RefusedFiles);
 

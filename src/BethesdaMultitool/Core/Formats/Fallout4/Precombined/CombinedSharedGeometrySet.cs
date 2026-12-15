@@ -13,9 +13,10 @@ internal interface ICombinedGeometryRecordSource
     /// <summary>Resolves one object's record.</summary>
     /// <param name="fileHash">The object's file hash: the BSCRC32 of the lowercased <c>&lt;name&gt; - geometry</c>.</param>
     /// <param name="logicalOffset">The record's logical offset in that file's inflated stream.</param>
+    /// <param name="buffer">May take the record's bytes, which are then valid until its next use.</param>
     /// <param name="record">The record, when found.</param>
     /// <returns>False when no file has that hash or the file holds no record at that offset.</returns>
-    bool TryGetRecord(uint fileHash, uint logicalOffset, out CombinedGeometryRecord record);
+    bool TryGetRecord(uint fileHash, uint logicalOffset, CombinedRecordBuffer buffer, out CombinedGeometryRecord record);
 }
 
 /// <summary>
@@ -144,7 +145,8 @@ internal sealed class CombinedSharedGeometrySet : ICombinedGeometryRecordSource,
     }
 
     /// <inheritdoc />
-    public bool TryGetRecord(uint fileHash, uint logicalOffset, out CombinedGeometryRecord record)
+    public bool TryGetRecord(uint fileHash, uint logicalOffset, CombinedRecordBuffer buffer,
+        out CombinedGeometryRecord record)
     {
         record = default;
         if (!_byHash.TryGetValue(fileHash, out var entry) || GetFile(entry) is not { } file)
@@ -154,7 +156,7 @@ internal sealed class CombinedSharedGeometrySet : ICombinedGeometryRecordSource,
             return false;
         }
 
-        if (!file.TryReadRecord(logicalOffset, out record))
+        if (!file.TryReadRecord(logicalOffset, buffer, out record))
         {
             Interlocked.Increment(ref _missingRecords);
             return false;

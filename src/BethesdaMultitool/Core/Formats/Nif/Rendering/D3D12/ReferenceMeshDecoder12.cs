@@ -185,7 +185,8 @@ internal sealed class ReferenceMeshDecoder12
         Vector3? externalEmittanceColor = null,
         OblivionFlameMode flameMode = OblivionFlameMode.Attach,
         Vector3? combinedGeometryOrigin = null,
-        ICombinedGeometryRecordSource? combinedGeometry = null)
+        ICombinedGeometryRecordSource? combinedGeometry = null,
+        DecodedVertexPool12? vertexPool = null)
     {
         var started = RendererProfilerTrace.IsEnabled ? Stopwatch.GetTimestamp() : 0;
         var lookupPath = NormalizeModelPath(modelPath);
@@ -514,6 +515,7 @@ internal sealed class ReferenceMeshDecoder12
             {
                 Interlocked.Increment(ref _totalSkinnedModelPaths);
             }
+            var vertexLease = vertexPool is null ? null : new DecodedVertexLease12(vertexPool);
             var submeshes = new List<DecodedSubmesh12>(model.Submeshes.Count);
             foreach (var sub in model.Submeshes)
             {
@@ -562,7 +564,8 @@ internal sealed class ReferenceMeshDecoder12
                         sway,
                         rigidAnimation,
                         ParticleLiveSettings.Enabled,
-                        flipbook));
+                        flipbook,
+                        VertexLease: vertexLease));
 
                 if (DecodeDiagnosticsEnabled)
                 {
@@ -593,7 +596,8 @@ internal sealed class ReferenceMeshDecoder12
                             flameSubmesh.DiffuseTexturePath,
                             flameSubmesh.NormalMapTexturePath,
                             Flipbook: flame.Flipbook,
-                            FlameAttachmentOrdinal: flame.Ordinal)));
+                            FlameAttachmentOrdinal: flame.Ordinal,
+                            VertexLease: vertexLease)));
                 }
             }
 
@@ -618,7 +622,7 @@ internal sealed class ReferenceMeshDecoder12
             }
             return new DecodedNifMesh12(
                 submeshes, collisionPositions, collisionTriangles, collisionProvenance, animation,
-                model.ContainsParticleSource);
+                model.ContainsParticleSource, VertexLease: vertexLease);
         }
         finally
         {
@@ -642,7 +646,8 @@ internal sealed class ReferenceMeshDecoder12
     /// <param name="decoded">The decoded mesh whose retained geometry and playback data are counted.</param>
     /// <returns>A conservative charge for the accounted payloads, including flipbook path characters.</returns>
     /// <remarks>
-    ///     Flipbook strings are charged per occurrence even when a live snapshot shares them.
+    ///     Flipbook strings are charged per occurrence even when a live snapshot shares them. Vertices on loan are
+    ///     charged by their own count; the array behind them can be up to a quarter longer.
     /// </remarks>
     public static long EstimateDecodedMeshBytes(DecodedNifMesh12 decoded)
     {

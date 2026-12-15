@@ -24,7 +24,9 @@ internal readonly record struct ReferenceSubmeshDecodeOptions12(
     NifFlipbook? Flipbook = null,
     int FlameAttachmentOrdinal = -1,
     // Scene-only RBG model-normal route; ordinary/world decode retains its persistent payload contract.
-    bool UseModelSpaceNormals = false);
+    bool UseModelSpaceNormals = false,
+    // The world's loan of vertex arrays for this model; null gives every submesh an array of its own.
+    DecodedVertexLease12? VertexLease = null);
 
 /// <summary>
 ///     The single CPU mapping from Bethesda-native <see cref="RenderableSubmesh" /> semantics to
@@ -34,6 +36,24 @@ internal readonly record struct ReferenceSubmeshDecodeOptions12(
 /// </summary>
 internal static class ReferenceSubmeshDecoder12
 {
+    /// <summary>Packs the submesh's vertices into an array on loan when the caller lends them.</summary>
+    private static DecodedVertices12 BuildVertices(
+        RenderableSubmesh submesh,
+        in ReferenceSubmeshDecodeOptions12 options,
+        bool preserveAuthoredVertexAlpha = false,
+        byte[]? rawColorOverride = null)
+    {
+        // The skinner reads a skinned part's vertices for as long as the model is drawn, so they are never on loan.
+        if (options.Skin is not null || options.VertexLease is not { } lease)
+        {
+            return GpuMeshUploader.BuildVertices(submesh, preserveAuthoredVertexAlpha, rawColorOverride);
+        }
+
+        var vertices = lease.Rent(submesh.VertexCount, out var destination);
+        GpuMeshUploader.FillVertices(submesh, destination, preserveAuthoredVertexAlpha, rawColorOverride);
+        return vertices;
+    }
+
     internal static DecodedSubmesh12 Decode(
         RenderableSubmesh submesh,
         in ReferenceSubmeshDecodeOptions12 options)
@@ -114,9 +134,10 @@ internal static class ReferenceSubmeshDecoder12
             // never generic surface coverage. Their shader routes explicitly keep it out of the
             // pixel alpha test.
             drawnLayers is null
-                ? GpuMeshUploader.BuildVertices(submesh, isTallGrass || submesh.IsTreeAnimation)
-                : GpuMeshUploader.BuildVertices(
+                ? BuildVertices(submesh, options, isTallGrass || submesh.IsTreeAnimation)
+                : BuildVertices(
                     submesh,
+                    options,
                     rawColorOverride: drawnLayers.RawVertexColors ?? WhiteVertexColors(submesh.VertexCount)),
             submesh.Triangles,
             diffusePath,

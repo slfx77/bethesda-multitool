@@ -36,6 +36,26 @@ public sealed class NifGeometryTransformUtilsTests
         VectorAssert.Equal(Vector3.Zero, Read(transformed, 0), 1e-5f);
     }
 
+    [Theory]
+    [InlineData(false)]
+    [InlineData(true)]
+    public void TransformingInPlaceGivesTheSameValuesAsANewArray(bool identity)
+    {
+        var transform = identity
+            ? Matrix4x4.Identity
+            : Matrix4x4.CreateScale(1.37f) * Matrix4x4.CreateFromYawPitchRoll(0.3f, -1.1f, 2.2f) *
+              Matrix4x4.CreateTranslation(4096.5f, -12.25f, 903f);
+        float[] source = [0.25f, -0f, 7.5f, 0f, 0f, 0f, -113.125f, 0.0001f, 2048.75f];
+        var points = (float[])source.Clone();
+        var directions = (float[])source.Clone();
+
+        NifGeometryTransformUtils.TransformPositions(points, transform, points);
+        NifGeometryTransformUtils.TransformNormals(directions, transform, directions);
+
+        Assert.Equal(NifGeometryTransformUtils.TransformPositions(source, transform), points);
+        Assert.Equal(NifGeometryTransformUtils.TransformNormals(source, transform), directions);
+    }
+
     private static Vector3 Read(float[] values, int vertex)
     {
         return new Vector3(values[vertex * 3], values[vertex * 3 + 1], values[vertex * 3 + 2]);

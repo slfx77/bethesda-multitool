@@ -41,7 +41,7 @@ public sealed class BethesdaViewerFalloutSkinningTests
     {
         var decoded = CreateScene(game);
         var source = decoded.MeshParts[0].Submesh.Vertices;
-        var vertices = (GpuMeshUploader.GpuVertex[])source.Clone();
+        var vertices = source.ToArray();
         var skin = new BethesdaViewerSkinPose12(
             decoded.MeshParts[0].Skin!, source, decoded.Nodes.Count, decoded.Game);
         var worlds = decoded.Nodes.Select(node => node.WorldTransform).ToArray();
@@ -52,7 +52,7 @@ public sealed class BethesdaViewerFalloutSkinningTests
         // The next frame supplies fresh local geometry and a changed bone pose.
         // It must not reuse the old blended transform or mutate the source streams.
         worlds[2] = Matrix4x4.Identity;
-        vertices = (GpuMeshUploader.GpuVertex[])source.Clone();
+        vertices = source.ToArray();
         skin.Pose(worlds, vertices);
         AssertAuthoredPose(vertices[0]);
         AssertAuthoredPose(source[0]);
@@ -72,7 +72,7 @@ public sealed class BethesdaViewerFalloutSkinningTests
             warning.Contains("linear-skinning fallback", StringComparison.Ordinal));
 
         var source = decoded.MeshParts[0].Submesh.Vertices;
-        var vertices = (GpuMeshUploader.GpuVertex[])source.Clone();
+        var vertices = source.ToArray();
         var skin = new BethesdaViewerSkinPose12(
             decoded.MeshParts[0].Skin!, source, decoded.Nodes.Count, decoded.Game);
         skin.Pose(decoded.Nodes.Select(node => node.WorldTransform).ToArray(), vertices);
@@ -88,7 +88,7 @@ public sealed class BethesdaViewerFalloutSkinningTests
         AssertExistingDqsPose(Assert.Single(posed.Mesh.Submeshes).Vertices[0]);
 
         var source = decoded.MeshParts[0].Submesh.Vertices;
-        var vertices = (GpuMeshUploader.GpuVertex[])source.Clone();
+        var vertices = source.ToArray();
         var skin = new BethesdaViewerSkinPose12(
             decoded.MeshParts[0].Skin!, source, decoded.Nodes.Count, decoded.Game);
         skin.Pose(decoded.Nodes.Select(node => node.WorldTransform).ToArray(), vertices);
@@ -111,7 +111,7 @@ public sealed class BethesdaViewerFalloutSkinningTests
         AssertLinearPose(Assert.Single(posed.Mesh.Submeshes).Vertices[0]);
 
         var source = decoded.MeshParts[0].Submesh.Vertices;
-        var vertices = (GpuMeshUploader.GpuVertex[])source.Clone();
+        var vertices = source.ToArray();
         var skin = new BethesdaViewerSkinPose12(
             decoded.MeshParts[0].Skin!, source, decoded.Nodes.Count, decoded.Game);
         skin.Pose(decoded.Nodes.Select(node => node.WorldTransform).ToArray(), vertices);

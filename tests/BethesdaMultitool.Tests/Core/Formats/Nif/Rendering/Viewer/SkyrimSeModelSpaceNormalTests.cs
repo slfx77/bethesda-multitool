@@ -168,7 +168,7 @@ public sealed class SkyrimSeModelSpaceNormalTests
         Assert.Null(part.Submesh.OriginalSkyrimSkin);
         var posed = BethesdaViewerScenePoseMaterializer12.Materialize(decoded);
         Assert.Empty(posed.UnsupportedMeshParts);
-        var live = (GpuMeshUploader.GpuVertex[])part.Submesh.Vertices.Clone();
+        var live = part.Submesh.Vertices.ToArray();
         BethesdaViewerOriginalSkyrimSkin12.SetModelBasis(live);
         var scratch = new BethesdaViewerSkinPose12(part.Skin!, live, decoded.Nodes.Count, decoded.Game);
         var worlds = decoded.Nodes.Select(item => item.WorldTransform).ToArray();

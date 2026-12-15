@@ -35,8 +35,32 @@ internal static class GpuMeshUploader
         bool preserveAuthoredVertexAlpha = false,
         byte[]? rawColorOverride = null)
     {
+        var vertices = new GpuVertex[sub.VertexCount];
+        FillVertices(sub, vertices, preserveAuthoredVertexAlpha, rawColorOverride);
+        return vertices;
+    }
+
+    /// <summary>
+    ///     Does the work of <see cref="BuildVertices" /> in memory the caller provides. Every field of every vertex is
+    ///     written, zero where the submesh has no such stream, so the memory can hold another model's vertices before.
+    /// </summary>
+    /// <param name="sub">The submesh to convert.</param>
+    /// <param name="vertices">Exactly one vertex for each vertex of <paramref name="sub" />.</param>
+    /// <param name="preserveAuthoredVertexAlpha">As for <see cref="BuildVertices" />.</param>
+    /// <param name="rawColorOverride">As for <see cref="BuildVertices" />.</param>
+    /// <exception cref="ArgumentException"><paramref name="vertices" /> has another length than the submesh.</exception>
+    public static void FillVertices(
+        RenderableSubmesh sub,
+        Span<GpuVertex> vertices,
+        bool preserveAuthoredVertexAlpha = false,
+        byte[]? rawColorOverride = null)
+    {
         var vertexCount = sub.VertexCount;
-        var vertices = new GpuVertex[vertexCount];
+        if (vertices.Length != vertexCount)
+        {
+            throw new ArgumentException("The destination must hold exactly the submesh's vertices.", nameof(vertices));
+        }
+
         // These consumers treat alpha as shader data rather than coverage: classic TallGrass and
         // TREE_ANIM read it as wind weight, while CE2 vertex Lerp reads it as
         // mix(albedo, vertex.rgb, vertex.a). TREE_ANIM is supplied through the explicit argument
@@ -50,17 +74,18 @@ internal static class GpuMeshUploader
             var uvi = i * 2;
             var ci = i * 4;
 
-            vertices[i].Position = new Vector3(sub.Positions[pi], sub.Positions[pi + 1], sub.Positions[pi + 2]);
+            var vertex = new GpuVertex();
+            vertex.Position = new Vector3(sub.Positions[pi], sub.Positions[pi + 1], sub.Positions[pi + 2]);
 
             if (sub.Normals != null && pi + 2 < sub.Normals.Length)
-                vertices[i].Normal = new Vector3(sub.Normals[pi], sub.Normals[pi + 1], sub.Normals[pi + 2]);
+                vertex.Normal = new Vector3(sub.Normals[pi], sub.Normals[pi + 1], sub.Normals[pi + 2]);
 
             if (sub.UVs != null && uvi + 1 < sub.UVs.Length)
-                vertices[i].TexCoord = new Vector2(sub.UVs[uvi], sub.UVs[uvi + 1]);
+                vertex.TexCoord = new Vector2(sub.UVs[uvi], sub.UVs[uvi + 1]);
 
             if (rawColorOverride is not null)
             {
-                vertices[i].VertexColor = ci + 3 < rawColorOverride.Length
+                vertex.VertexColor = ci + 3 < rawColorOverride.Length
                     ? new Vector4(
                         rawColorOverride[ci] / 255f,
                         rawColorOverride[ci + 1] / 255f,
@@ -76,7 +101,7 @@ internal static class GpuMeshUploader
                     ? (R: sub.VertexColors[ci], G: sub.VertexColors[ci + 1],
                         B: sub.VertexColors[ci + 2], A: sub.VertexColors[ci + 3])
                     : NifVertexColorPolicy.Read(sub, i);
-                vertices[i].VertexColor = new Vector4(
+                vertex.VertexColor = new Vector4(
                     color.R / 255f,
                     color.G / 255f,
                     color.B / 255f,
@@ -87,17 +112,17 @@ internal static class GpuMeshUploader
             }
             else
             {
-                vertices[i].VertexColor = Vector4.One;
+                vertex.VertexColor = Vector4.One;
             }
 
             if (sub.Tangents != null && pi + 2 < sub.Tangents.Length)
-                vertices[i].Tangent = new Vector3(sub.Tangents[pi], sub.Tangents[pi + 1], sub.Tangents[pi + 2]);
+                vertex.Tangent = new Vector3(sub.Tangents[pi], sub.Tangents[pi + 1], sub.Tangents[pi + 2]);
 
             if (sub.Bitangents != null && pi + 2 < sub.Bitangents.Length)
-                vertices[i].Bitangent = new Vector3(sub.Bitangents[pi], sub.Bitangents[pi + 1], sub.Bitangents[pi + 2]);
-        }
+                vertex.Bitangent = new Vector3(sub.Bitangents[pi], sub.Bitangents[pi + 1], sub.Bitangents[pi + 2]);
 
-        return vertices;
+            vertices[i] = vertex;
+        }
     }
 
     /// <summary>

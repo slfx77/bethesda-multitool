@@ -262,11 +262,11 @@ internal sealed class BethesdaViewerSpeechPartPose12
     private readonly GpuMeshUploader.GpuVertex[] _cachedLocal;
     private ActorSpeechFrame? _lastFrame;
 
-    internal BethesdaViewerSpeechPartPose12(GpuMeshUploader.GpuVertex[] rest, ushort[] indices,
+    internal BethesdaViewerSpeechPartPose12(DecodedVertices12 rest, ushort[] indices,
         ActorSpeechGeometryBinding binding)
     {
         _binding = binding;
-        _rest = (GpuMeshUploader.GpuVertex[])rest.Clone();
+        _rest = rest.ToArray();
         _cachedLocal = new GpuMeshUploader.GpuVertex[rest.Length];
         var positions = new float[checked(rest.Length * 3)];
         var normals = new float[positions.Length];

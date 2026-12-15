@@ -101,7 +101,7 @@ public sealed class OriginalSkyrimHairTests
         Assert.Equal(vertexColorsEnabled ? 0x401100E7u : uint.MaxValue, material.Vertices[0].VertexColorRgba);
         Assert.Equal(vertexColorsEnabled ? 0xC0EE8003u : uint.MaxValue, material.Vertices[1].VertexColorRgba);
         Assert.Equal(vertexColorsEnabled ? 0xFF07FF51u : uint.MaxValue, material.Vertices[2].VertexColorRgba);
-        Assert.NotSame(decoded.MeshParts[0].Submesh.Vertices, material.Vertices);
+        Assert.NotSame(decoded.MeshParts[0].Submesh.Vertices.OwnArray, material.Vertices.OwnArray);
     }
 
     /// <summary>A stored type-6 tint is inert when the selected technique is ordinary or overrides Hair.</summary>

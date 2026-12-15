@@ -154,7 +154,7 @@ public sealed class Fo76TreeVertexAlphaTests
         var shadow = SourceContract.ReadShaderSource("shadow.frag.hlsl");
 
         SourceContract.AssertContainsIgnoringWhitespace(
-            "GpuMeshUploader.BuildVertices(submesh, isTallGrass || submesh.IsTreeAnimation)", decoder);
+            "BuildVertices(submesh, options, isTallGrass || submesh.IsTreeAnimation)", decoder);
         Assert.Contains("IsTreeAnimation: submesh.IsTreeAnimation", decoder, StringComparison.Ordinal);
         Assert.Contains("TreeAnimationTextureFlag = 1u << 17", cached, StringComparison.Ordinal);
         Assert.Contains(

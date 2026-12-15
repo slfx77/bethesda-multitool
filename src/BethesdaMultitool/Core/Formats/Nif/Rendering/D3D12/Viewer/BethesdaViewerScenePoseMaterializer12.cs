@@ -121,7 +121,7 @@ internal static class BethesdaViewerScenePoseMaterializer12
 
             try
             {
-                var vertices = (GpuMeshUploader.GpuVertex[])submesh.Vertices.Clone();
+                var vertices = submesh.Vertices.ToArray();
                 var modelBasis = submesh.UsesModelSpaceNormals || submesh.OriginalSkyrimSkin?.ModelSpaceNormals == true;
                 if (part.Skin is { } skin)
                 {
@@ -261,7 +261,7 @@ internal static class BethesdaViewerScenePoseMaterializer12
             {
                 posedSubmeshes[partIndex] = source with
                 {
-                    Vertices = [],
+                    Vertices = DecodedVertices12.Empty,
                     Indices = [],
                     LocalBoundsCenter = Vector3.Zero,
                     LocalBoundsRadius = 0f

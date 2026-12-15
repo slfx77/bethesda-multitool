@@ -387,7 +387,7 @@ public sealed class ReferenceSubmeshDecoder12Tests
 
         Assert.Equal("uv-second-set: test", decoded.StarfieldLayerRefusal);
         Assert.Null(decoded.StarfieldLayers);
-        Assert.Equal(today.Vertices, decoded.Vertices);
+        Assert.Equal(today.Vertices.ToArray(), decoded.Vertices.ToArray());
         Assert.Equal(0xFF85370Du, decoded.Vertices[0].VertexColorRgba);
         Assert.Equal(today with { Vertices = decoded.Vertices, StarfieldLayerRefusal = "uv-second-set: test" },
             decoded);
