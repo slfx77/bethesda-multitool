@@ -5,6 +5,7 @@ using BethesdaMultitool.Core.Formats.Esm.Parsing;
 using BethesdaMultitool.Core.Formats.Esm.Parsing.Handlers;
 using BethesdaMultitool.Core.Formats.Esm.Records;
 using BethesdaMultitool.Core.Formats.Esm.Subrecords;
+using BethesdaMultitool.Core.Games;
 using Xunit;
 
 namespace BethesdaMultitool.Tests.Core.Formats.Esm.Parsing;
@@ -199,6 +200,66 @@ public class CellLinkageWorldspaceInferenceTests
         var placed = Assert.Single(virtualCell.PlacedObjects);
         Assert.Equal(0x3000u, placed.FormId);
         Assert.Equal("OffsetCluster", placed.AssignmentSource);
+    }
+
+    /// <summary>
+    ///     A place within a unit of the origin is a place like any other in an interior the game itself names (New
+    ///     Vegas's 0x64C70 stands at 0.74, 0.37, 2.25 of IsolatedCamp04Interior); one never set is no place.
+    /// </summary>
+    [Theory]
+    [InlineData(0.7425f, 0.3659f, true, true)]
+    [InlineData(0.7425f, 0.3659f, false, false)]
+    [InlineData(0f, 0f, true, false)]
+    [InlineData(1.4E-45f, 6.7E-44f, true, false)]
+    public void CreateVirtualCells_KeepsAnInteriorsReferenceNearItsOrigin(float x, float y, bool interior, bool kept)
+    {
+        var cell = new CellRecord { FormId = 0x1000, Flags = interior ? 1u : 0u };
+        var refr = new ExtractedRefrRecord
+        {
+            Header = new DetectedMainRecord("REFR", 0, 0x409, 0x3000, 0x1F00, true),
+            BaseFormId = 0x4000,
+            Position = new PositionSubrecord(x, y, 2.25f, 0, 0, 0, 0x1F00, true),
+            ParentCellFormId = 0x1000,
+            ParentCellIsInterior = interior
+        };
+        var cells = new List<CellRecord> { cell };
+
+        var made = CellLinkageHandler.CreateVirtualCells(cells, [refr],
+            new RecordParserContext(new EsmRecordScanResult { RefrRecords = [refr] }));
+
+        uint[] expected = kept ? [0x3000] : [];
+        Assert.Equal(expected,
+            cells.Concat(made).SelectMany(c => c.PlacedObjects).Select(placed => placed.FormId));
+    }
+
+    [Theory]
+    [InlineData(null, 0x1000u)]
+    [InlineData(0x1000u, 0x1000u)]
+    [InlineData(0x2000u, 0x2000u)]
+    public void ParseAll_AReferenceAfterACapturedCell_GoesToTheCellItsMemoryNames(uint? named, uint expected)
+    {
+        // The CELL record at 0x100 is the nearest one before the reference in a dump without groups.
+        var scan = new EsmRecordScanResult
+        {
+            Game = BethesdaGame.FalloutNewVegas,
+            RefrRecords =
+            [
+                new ExtractedRefrRecord
+                {
+                    Header = new DetectedMainRecord("REFR", 0, 0x400, 0x3000, 0x200, true),
+                    BaseFormId = 0x4000,
+                    Position = new PositionSubrecord(8200f, 4097f, 30f, 0, 0, 0, 0x210, true),
+                    ParentCellFormId = named,
+                    ParentCellIsInterior = false
+                }
+            ]
+        };
+        scan.MainRecords.Add(new DetectedMainRecord("CELL", 0, 0, 0x1000, 0x100, true));
+        scan.MainRecords.Add(new DetectedMainRecord("CELL", 0, 0, 0x2000, 0x9000, true));
+
+        var cells = new RecordParser(scan).ParseAll(cancellationToken: TestContext.Current.CancellationToken).Cells;
+
+        Assert.Equal([expected], cells.Where(c => c.PlacedObjects.Count > 0).Select(c => c.FormId));
     }
 
     [Fact]

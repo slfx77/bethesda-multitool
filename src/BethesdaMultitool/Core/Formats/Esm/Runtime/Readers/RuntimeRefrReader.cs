@@ -37,9 +37,9 @@ internal sealed class RuntimeRefrReader(RuntimeMemoryContext context, bool usePr
             return null;
         }
 
-        // Validate FormType — must be REFR (0x3A), ACHR (0x3B), or ACRE (0x3C)
+        // Validate FormType: must be REFR (0x3A), ACHR (0x3B), ACRE (0x3C) or PGRE (0x3E, a placed mine)
         var formType = buffer[4];
-        if (formType < 0x3A || formType > 0x3C)
+        if (!IsPlacedFormType(formType))
         {
             return null;
         }
@@ -199,6 +199,11 @@ internal sealed class RuntimeRefrReader(RuntimeMemoryContext context, bool usePr
                 return new RuntimeLayoutProbeScore(reader.ReadRuntimeRefr(entry) != null ? 1 : 0, 1);
             },
             "REFR Probe");
+    }
+
+    private static bool IsPlacedFormType(byte formType)
+    {
+        return formType is >= 0x3A and <= 0x3C or 0x3E;
     }
 
     /// <summary>
@@ -395,7 +400,7 @@ internal sealed class RuntimeRefrReader(RuntimeMemoryContext context, bool usePr
         }
 
         var formType = buffer[4];
-        if (formType < 0x3A || formType > 0x3C)
+        if (!IsPlacedFormType(formType))
         {
             return null;
         }

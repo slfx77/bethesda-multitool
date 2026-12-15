@@ -294,9 +294,9 @@ internal static class EditorIdLookupTables
             }
             else if (landFormType == 0xFF
                      && !landTypesWithEditorIds.Contains(formType)
-                     && (formType < refrBaseFormType || formType > refrBaseFormType + 2))
+                     && !IsPlacedFormType(formType, refrBaseFormType))
             {
-                // The REFR/ACHR/ACRE range is excluded explicitly, not just via the editor-ID
+                // The REFR/ACHR/ACRE range (and PGRE) is excluded explicitly, not just via the editor-ID
                 // filter: refr detection (arm 3 below) is independent of LAND detection and already
                 // trusted. Without this, a low-confidence-LAND dump whose capture happens to hold
                 // zero NAMED refs of one placed type (small interior-only captures can plausibly
@@ -311,14 +311,15 @@ internal static class EditorIdLookupTables
                     TesFormPointer = va
                 });
             }
-            else if (formType >= refrBaseFormType && formType <= refrBaseFormType + 2)
+            else if (IsPlacedFormType(formType, refrBaseFormType))
             {
-                // REFR (base), ACHR (base+1), ACRE (base+2)
+                // REFR (base), ACHR (base+1), ACRE (base+2), PGRE (base+4)
                 var typeCode = (formType - refrBaseFormType) switch
                 {
                     0 => "REFR",
                     1 => "ACHR",
                     2 => "ACRE",
+                    4 => "PGRE",
                     _ => "REFR"
                 };
                 scanResult.RuntimeRefrFormEntries.Add(new RuntimeEditorIdEntry
@@ -334,9 +335,18 @@ internal static class EditorIdLookupTables
         }
 
         log.Debug(
-            "EditorIDs: pAllForms walk complete - {0:N0} LAND (0x{1:X2}), {2:N0} REFR/ACHR/ACRE (0x{3:X2}-0x{4:X2}), {5} chain errors, {6:N0} total forms",
-            landCount, landFormType, refrCount, refrBaseFormType, (byte)(refrBaseFormType + 2), chainErrors,
+            "EditorIDs: pAllForms walk complete - {0:N0} LAND (0x{1:X2}), {2:N0} REFR/ACHR/ACRE/PGRE (0x{3:X2}-0x{4:X2}), {5} chain errors, {6:N0} total forms",
+            landCount, landFormType, refrCount, refrBaseFormType, (byte)(refrBaseFormType + 4), chainErrors,
             allEntries.Count);
+    }
+
+    /// <summary>
+    ///     Whether a form type is one a plugin places in a cell: REFR, ACHR, ACRE, and, after the missile (which only
+    ///     a fired weapon makes), PGRE, the mines that lie in a cell.
+    /// </summary>
+    private static bool IsPlacedFormType(byte formType, byte refrBaseFormType)
+    {
+        return formType >= refrBaseFormType && (formType - refrBaseFormType) is <= 2 or 4;
     }
 
     /// <summary>

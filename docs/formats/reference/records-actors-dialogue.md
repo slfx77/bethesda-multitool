@@ -2497,3 +2497,31 @@ holds the app to it.
 - **Not listed by the app.** Every dump taken in play also holds 294 to 1,049 people without an editor id and with a
   form id of 0xFF......: the game made them from leveled lists while it ran.
 - Dumps taken before the game data was loaded (about 146 MB each) hold no people.
+
+## New Vegas cells and placed references in a memory dump
+
+Measured December 15, 2026 over the 32 dumps that hold cells, with a reader outside the app that uses no symbol file
+(`TestOutput/matrix-plan-20261116/DUMP-MAPS/oracle`: cells.py, cellfields.py, navcount.py). `DumpMapsRetailTests`
+(opt-in) holds the app to it: 10,040 named cells, 925 nav meshes and 321,896 placed references.
+
+- **Two layouts of TESObjectCELL.** Name (44), flags (52) and the extra data list (56) never move. From `pCellData` (PDB
+  offset 88) on every member lies 4 bytes EARLIER in 29 of the 32 dumps; only the last build's three
+  (`Fallout_Release_Beta.xex42` to `xex44`) match the symbol file. The tell is the water noise texture, a member OBJECT:
+  its first word is one class table's address in the game's module, the same in most cells (100 or 104). Scoring
+  plausible values chose 8 bytes in all 29 dumps and moved the flags as well: interiors read as exteriors.
+- **Stored flags and the game's own.** An exterior cell's has-water bit (0x02) in memory is the RESULT of the game's
+  land test, not the plugin's bit: with its LAND loaded (flag 0x10) it stays only where the land's minimum lies
+  strictly below the water. All 706 such readings agree with the 2022 master's LAND (698 dry, 8 wet), an independent
+  check of the rule in `terrain-and-water.md`. An interior keeps the plugin's bit and level.
+- **Interior water** (9,972 readings): 1,407 have the bit, 716 of them a level, up to 30,345. Compare with the master
+  nearest in DATE: 9,559 equal the July 2010 Xbox 360 prototype's bit and level and 235 are of cells it lacks (the 2022
+  Steam master: 8,465 and 1,307). The other 178, in 14 cells, hold one state through a run of builds: authored, changed
+  later. `bAutoWaterLoaded` is 0 in every one with a level: it says nothing about water.
+- **An exterior cell's own level** is as sound: only 0x000DAF09 and 0x000DAF0A have one (11,850, in 4 dumps), as in the
+  Xbox 360 masters of July and August 2010; the later releases store none there.
+- **Placed types.** Besides REFR, ACHR and ACRE a cell's list holds placed mines, PGRE (REFR's type byte + 4; 584). The
+  missile, beam and flame types between and after them are only made by a fired weapon.
+- **A place near the origin is a place.** Reference 0x00064C70 lies at (0.74, 0.37) in IsolatedCamp04Interior. Unset
+  places are zero or denormal. An actor's unset tilt is FLT_MAX.
+- **A reference's own cell pointer decides.** A captured REFR record can follow another cell's record in the file: 41
+  references stood in such a cell while the game's memory named theirs.

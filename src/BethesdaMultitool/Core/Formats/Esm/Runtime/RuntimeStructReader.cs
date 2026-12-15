@@ -175,7 +175,7 @@ public sealed class RuntimeStructReader
         _debris = new RuntimeDebrisReader(_context);
         _ingredients = new RuntimeIngredientReader(_context);
         _navMeshInfoMaps = new RuntimeNavMeshInfoMapReader(_context);
-        _navMeshDiscovery = new RuntimeNavMeshDiscovery(_context);
+        _navMeshDiscovery = new RuntimeNavMeshDiscovery(_context, _cells.CellShift);
         _caravanDecks = new RuntimeCaravanDeckReader(_context);
         _survivalStages = new RuntimeSurvivalStageReader(_context);
     }
@@ -1146,7 +1146,7 @@ public sealed class RuntimeStructReader
             return null;
         }
 
-        return new RuntimeCellEnumerator(_context, _context.MinidumpInfo, pAllFormsVa, driftRemap);
+        return new RuntimeCellEnumerator(_context, _context.MinidumpInfo, pAllFormsVa, driftRemap, _cells.CellShift);
     }
 
     /// <summary>

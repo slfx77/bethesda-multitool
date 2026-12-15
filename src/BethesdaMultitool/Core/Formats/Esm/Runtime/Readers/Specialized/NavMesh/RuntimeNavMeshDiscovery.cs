@@ -64,7 +64,9 @@ namespace BethesdaMultitool.Core.Formats.Esm.Runtime.Readers.Specialized.NavMesh
 ///         </item>
 ///     </list>
 /// </summary>
-internal sealed class RuntimeNavMeshDiscovery(RuntimeMemoryContext context)
+/// <param name="context">The dump's memory.</param>
+/// <param name="cellShift">How far the fields behind a cell's extra data list lie from where the PDB has them.</param>
+internal sealed class RuntimeNavMeshDiscovery(RuntimeMemoryContext context, int cellShift = 0)
 {
     private const byte NaviFormType = 0x38;
     private const byte CellFormType = 0x39;
@@ -106,8 +108,8 @@ internal sealed class RuntimeNavMeshDiscovery(RuntimeMemoryContext context)
     // TESObjectCELL.pNavMeshes is a 4-byte pointer at +0x74 to a separately allocated
     // NavMeshArray whose sole field is a 16-byte BSSimpleArray<NavMeshPtr, 1024>.
     // Hardcoded because the VA-based discovery path doesn't
-    // have access to a RuntimeEditorIdEntry to drive the PDB struct accessor; the offset has
-    // been stable across every targeted build (xex2/4/21/22/43/44).
+    // have access to a RuntimeEditorIdEntry to drive the PDB struct accessor. It lies behind the
+    // cell's extra data list, so the cell shift applies: +112 in 29 of the 32 dumps that hold cells.
     private const int CellNavMeshArrayOffset = 116;
 
     private const int NavmeshVertexSize = 12;
@@ -259,11 +261,11 @@ internal sealed class RuntimeNavMeshDiscovery(RuntimeMemoryContext context)
             return [];
         }
 
-        // Step 1: read the 4-byte pNavMeshes pointer at TESObjectCELL+116. A null pointer
+        // Step 1: read the 4-byte pNavMeshes pointer at TESObjectCELL+116 plus the cell shift. A null pointer
         // means "this cell has no NavMeshArray allocated" — common for cells outside the
         // active grid; not an error, just no navmeshes to surface.
         var pNavMeshesBytes = context.ReadBytesAtVa(
-            Xbox360MemoryUtils.VaToLong(cellVa) + CellNavMeshArrayOffset,
+            Xbox360MemoryUtils.VaToLong(cellVa) + CellNavMeshArrayOffset + cellShift,
             sizeof(uint));
         if (pNavMeshesBytes is null)
         {

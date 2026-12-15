@@ -93,12 +93,13 @@ internal sealed class RuntimeCellEnumerator
     // TESObjectCELL: pNavMeshes is a 4-byte NavMeshArray pointer (PDB UDT 0x0002C7DB) at
     // offset 116. NavMeshArray is a separate 16-byte allocation, NOT inline in TESObjectCELL.
     // See RuntimeNavMeshDiscovery.DiscoverForCellVa for the full dereference chain.
-    private const int CellNavMeshPointerOffset = 116;
-    private const int CellHeapScanReadWindow = CellNavMeshPointerOffset + 4;
+    // It lies behind the cell's extra data list, so the build's cell shift applies to it.
+    private const int PdbCellNavMeshPointerOffset = 116;
 
     // Bucket walk guard
     private const int MaxBucketsHardLimit = 262144;
     private const int MaxChainHops = 1000;
+    private readonly int _cellNavMeshPointerOffset;
     private readonly RuntimeMemoryContext _context;
 
     /// <summary>
@@ -127,14 +128,17 @@ internal sealed class RuntimeCellEnumerator
 
     /// <summary>
     ///     Creates the enumerator with an explicit FormType drift-remap table to canonicalize
-    ///     early-build form-type codes (e.g. the Nov 2009 +1 shift).
+    ///     early-build form-type codes (e.g. the Nov 2009 +1 shift), and with how far the fields behind a
+    ///     cell's extra data list lie from where the PDB has them.
     /// </summary>
     public RuntimeCellEnumerator(
         RuntimeMemoryContext context,
         MinidumpInfo minidumpInfo,
         uint pAllFormsVa,
-        IReadOnlyDictionary<byte, byte>? driftRemap)
+        IReadOnlyDictionary<byte, byte>? driftRemap,
+        int cellShift = 0)
     {
+        _cellNavMeshPointerOffset = PdbCellNavMeshPointerOffset + cellShift;
         _context = context;
         _minidumpInfo = minidumpInfo;
         _pAllFormsVa = pAllFormsVa;
@@ -550,7 +554,7 @@ internal sealed class RuntimeCellEnumerator
                 }
 
                 var validateBuffer = _context.ReadBytesAtVa(
-                    Xbox360MemoryUtils.VaToLong(cellVa), CellHeapScanReadWindow);
+                    Xbox360MemoryUtils.VaToLong(cellVa), _cellNavMeshPointerOffset + sizeof(uint));
                 if (validateBuffer is null)
                 {
                     continue;
@@ -602,14 +606,14 @@ internal sealed class RuntimeCellEnumerator
     }
 
     /// <summary>
-    ///     Heap-scan validator for the <c>pNavMeshes</c> pointer at <c>TESObjectCELL+0x74</c>:
+    ///     Heap-scan validator for the <c>pNavMeshes</c> pointer of a <c>TESObjectCELL</c>:
     ///     either zero (cell has no NavMeshArray allocated) or a valid runtime pointer to a
     ///     NavMeshArray. Anything else means we matched on an unrelated allocation that happens
     ///     to start with the cell vtable but isn't actually a TESObjectCELL.
     /// </summary>
     private bool LooksLikePlausibleNavMeshArrayPointer(byte[] buffer)
     {
-        var pNavMeshes = BinaryUtils.ReadUInt32BE(buffer, CellNavMeshPointerOffset);
+        var pNavMeshes = BinaryUtils.ReadUInt32BE(buffer, _cellNavMeshPointerOffset);
         return pNavMeshes == 0 || _context.IsValidPointer(pNavMeshes);
     }
 }

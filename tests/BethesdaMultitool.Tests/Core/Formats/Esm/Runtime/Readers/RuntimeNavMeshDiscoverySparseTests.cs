@@ -48,6 +48,18 @@ public sealed class RuntimeNavMeshDiscoverySparseTests
         AssertProjectedNavMesh(direct);
     }
 
+    /// <summary>A build whose fields behind the cell's extra data list lie four bytes earlier.</summary>
+    [Fact]
+    public void CellDiscovery_FollowsTheCellShiftOfTheBuild()
+    {
+        var fixture = new Fixture(cellShift: -4);
+
+        AssertProjectedNavMesh(Assert.Single(
+            fixture.Discovery.DiscoverForCellVa(Fixture.CellVa, Fixture.FallbackCellFormId)));
+        Assert.Empty(new RuntimeNavMeshDiscovery(fixture.Context)
+            .DiscoverForCellVa(Fixture.CellVa, Fixture.FallbackCellFormId));
+    }
+
     [Theory]
     [InlineData(GapTarget.CellPointer)]
     [InlineData(GapTarget.NavMeshArray)]
@@ -192,7 +204,7 @@ public sealed class RuntimeNavMeshDiscoverySparseTests
 
         private const uint ModuleVtable = 0x82010000;
 
-        public Fixture(GapTarget? gap = null, bool splitEveryObject = false)
+        public Fixture(GapTarget? gap = null, bool splitEveryObject = false, int cellShift = 0)
         {
             var image = new SparseImage();
 
@@ -200,7 +212,7 @@ public sealed class RuntimeNavMeshDiscoverySparseTests
             image.Map(BucketArrayVa, BuildBucketArray(), 2, ModeFor(GapTarget.BucketArray));
             image.Map(MapItemVa, BuildMapItem(), 6, ModeFor(GapTarget.MapItem));
             image.Map(NavMeshInfoVa, BuildNavMeshInfo(), 86, ModeFor(GapTarget.NavMeshInfo));
-            image.Map(CellVa, BuildCell(), 118, ModeFor(GapTarget.CellPointer));
+            image.Map(CellVa, BuildCell(cellShift), 118, ModeFor(GapTarget.CellPointer));
             image.Map(NavMeshArrayVa, BuildNavMeshArray(), 10, ModeFor(GapTarget.NavMeshArray));
             image.Map(NavMeshPointerArrayVa, BuildNavMeshPointerArray(), 2,
                 ModeFor(GapTarget.NavMeshPointerArray));
@@ -212,7 +224,7 @@ public sealed class RuntimeNavMeshDiscoverySparseTests
             image.Map(DoorFormVa, BuildTesForm(0x1C, DoorFormId), 14, ModeFor(GapTarget.DoorForm));
 
             Context = image.BuildContext();
-            Discovery = new RuntimeNavMeshDiscovery(Context);
+            Discovery = new RuntimeNavMeshDiscovery(Context, cellShift);
             NaviEntry = new RuntimeEditorIdEntry
             {
                 EditorId = "NavMeshInfoMap",
@@ -272,10 +284,10 @@ public sealed class RuntimeNavMeshDiscoverySparseTests
             return bytes;
         }
 
-        private static byte[] BuildCell()
+        private static byte[] BuildCell(int cellShift)
         {
             var bytes = BuildTesForm(0x39, ParentCellFormId, 192);
-            WriteUInt32BE(bytes, 116, NavMeshArrayVa);
+            WriteUInt32BE(bytes, 116 + cellShift, NavMeshArrayVa);
             return bytes;
         }
 

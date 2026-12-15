@@ -54,6 +54,58 @@ public sealed class RuntimeWorldCellAutoDetectTests : RuntimeStructReaderTestBas
         Assert.Equal(0x02u, cell.Flags);
     }
 
+    /// <summary>
+    ///     The word where the water noise texture's vtable lies settles the shift, also where the fields score as high
+    ///     under another one; it must be the same address inside the game's module in most cells.
+    /// </summary>
+    [Fact]
+    public void FindCellShift_TakesTheShiftThatPutsOneVtableInMostCells()
+    {
+        const int secondCell = 8192;
+        const uint textureVtable = 0x82015678;
+        const int textureOffset = 104 - 4;
+        var data = new byte[DataSize];
+        var (worldEntry, cellEntry) = WriteShiftedWorldAndCell(data, 0, -4);
+        WriteTesFormHeader(data, secondCell, 0x82010000, 0x39, 0x00007011);
+        WriteFloatBE(data, secondCell + 92, int.MinValue); // A cell without water: 0xCF000000, outside the module.
+        var entries = new[] { cellEntry, MakeEntry("SecondCell", 0x00007011, 0x39, secondCell) };
+        WriteUInt32BE(data, 1024 + textureOffset, textureVtable);
+        WriteUInt32BE(data, secondCell + textureOffset, textureVtable);
+
+        Assert.Equal(-4, Detect().Layout.CellShift);
+        Assert.Equal(0, Detect().Layout.WorldShift);
+
+        WriteUInt32BE(data, secondCell + textureOffset, textureVtable + 4);
+        Assert.Null(Find());
+
+        const int thirdCell = 12288;
+        WriteTesFormHeader(data, thirdCell, 0x82010000, 0x39, 0x00007012);
+        WriteUInt32BE(data, thirdCell + textureOffset, textureVtable);
+        entries = [.. entries, MakeEntry("ThirdCell", 0x00007012, 0x39, thirdCell)];
+        Assert.Equal(-4, Find()); // The second cell's memory holds something else by now.
+
+        foreach (var cell in (int[])[1024, secondCell, thirdCell])
+        {
+            WriteUInt32BE(data, cell + textureOffset, 0xCF000000);
+        }
+
+        Assert.Null(Find());
+
+        RuntimeWorldCellLayoutProbeResult Detect()
+        {
+            return Assert.IsType<RuntimeWorldCellLayoutProbeResult>(RuntimeStructReader.CreateWithAutoDetect(
+                new ByteArrayMemoryAccessor(data), data.Length, ModuleMinidumpInfo(data.Length), [], null, [worldEntry],
+                entries).WorldCellLayoutProbe);
+        }
+
+        int? Find()
+        {
+            return RuntimeWorldCellLayoutProbe.FindCellShift(
+                new RuntimeMemoryContext(new ByteArrayMemoryAccessor(data), data.Length,
+                    ModuleMinidumpInfo(data.Length)), entries);
+        }
+    }
+
     [Fact]
     public void LowConfidenceWorldCellProbe_DisablesStructuralReads()
     {
@@ -89,11 +141,18 @@ public sealed class RuntimeWorldCellAutoDetectTests : RuntimeStructReaderTestBas
         Assert.Equal("Fallback World", worldspace.FullName);
     }
 
-    private static MinidumpInfo SingleRegionMinidumpInfo(long size)
+    private static MinidumpInfo ModuleMinidumpInfo(long size)
+    {
+        return SingleRegionMinidumpInfo(size,
+            [new MinidumpModule { Name = "Fallout.exe", BaseAddress = 0x82000000, Size = 0x100000 }]);
+    }
+
+    private static MinidumpInfo SingleRegionMinidumpInfo(long size, List<MinidumpModule>? modules = null)
     {
         return new MinidumpInfo
         {
             IsValid = true,
+            Modules = modules ?? [],
             ProcessorArchitecture = 0x03,
             NumberOfStreams = 1,
             MemoryRegions =
@@ -151,7 +210,7 @@ public sealed class RuntimeWorldCellAutoDetectTests : RuntimeStructReaderTestBas
 
         WriteTesFormHeader(data, cellOffset, 0x82010000, 0x39, cellFormId);
         WriteBSStringT(data, cellOffset + 44, FileOffsetToVa(cellNameOffset), "Shifted Cell", cellNameOffset);
-        data[cellOffset + 52 + cellShift] = 0x02;
+        data[cellOffset + 52] = 0x02; // The flags lie before the extra data list, whose size makes the shift.
         WriteUInt32BE(data, cellOffset + 92 + cellShift, FileOffsetToVa(landOffset));
         WriteFloatBE(data, cellOffset + 96 + cellShift, 96f);
         WriteUInt32BE(data, cellOffset + 140 + cellShift, FileOffsetToVa(cellRefAOffset));

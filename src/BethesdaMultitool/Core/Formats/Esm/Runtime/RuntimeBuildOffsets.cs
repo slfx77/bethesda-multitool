@@ -73,8 +73,9 @@ internal static class RuntimeBuildOffsets
     ///     the smaller WorldSpace layout. RTTI of the Nov 2009 module binary shows
     ///     TESWorldSpace = 240 bytes vs 244 bytes in the MemDebug PDB (July 2010);
     ///     the 4-byte difference shifts post-base-class fields by -4 in that variant.
-    ///     TESObjectCELL (192 bytes) is the same size in every observed build; CELL
-    ///     field drift is handled separately by the layout probe.
+    ///     A TESObjectCELL's fields move on their own: from the light data on they lie 4 bytes
+    ///     earlier in every captured build but the last one (Fallout_Release_Beta 42 to 44), which
+    ///     the layout probe finds from the cells (RuntimeWorldCellLayoutProbe.FindCellShift).
     /// </summary>
     public static int GetWorldCellFieldShift(bool isEarlyBuild)
     {

@@ -1721,11 +1721,13 @@ internal static class CellLinkageHandler
             }
         }
 
-        // Find orphan refs (have a valid position but not in any cell)
+        // Find orphan refs (have a valid position but not in any cell). A place within a unit of the origin is taken
+        // for one never set, unless the game itself has the ref in an interior, where it is a place like any other.
         var orphans = allRefrs
-            .Where(r => !placedFormIds.Contains(r.Header.FormId) && r.Position != null
-                                                                 && (MathF.Abs(r.Position.X) > 1f ||
-                                                                     MathF.Abs(r.Position.Y) > 1f))
+            .Where(r => !placedFormIds.Contains(r.Header.FormId) && r.Position is { } position &&
+                        (MathF.Abs(position.X) > 1f || MathF.Abs(position.Y) > 1f ||
+                         (r.ParentCellIsInterior == true &&
+                          (float.IsNormal(position.X) || float.IsNormal(position.Y)))))
             .ToList();
 
         if (orphans.Count == 0)

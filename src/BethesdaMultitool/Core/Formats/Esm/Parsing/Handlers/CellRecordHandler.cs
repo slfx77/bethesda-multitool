@@ -365,7 +365,9 @@ internal sealed class CellRecordHandler(RecordParserContext context) : RecordHan
             {
                 var refr = refrSortedByOffset[i];
                 if (refr.Header.Offset >= endOffset) break;
-                if (refr.Header.Offset > startOffset)
+                // A reference whose cell the game's memory names goes to that cell, however near it lies in the file.
+                if (refr.Header.Offset > startOffset &&
+                    (refr.ParentCellFormId is not { } parentCell || parentCell == record.FormId))
                 {
                     results.Add(refr);
                 }

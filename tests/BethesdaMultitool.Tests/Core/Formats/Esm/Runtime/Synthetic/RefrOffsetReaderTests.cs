@@ -1,3 +1,4 @@
+using BethesdaMultitool.Core.Formats.Esm.Runtime;
 using BethesdaMultitool.Core.Formats.Esm.Runtime.Readers;
 using BethesdaMultitool.Tests.Helpers;
 using Xunit;
@@ -8,7 +9,7 @@ namespace BethesdaMultitool.Tests.Core.Formats.Esm.Runtime.Synthetic;
 
 /// <summary>
 ///     Synthetic offset reader tests for <see cref="RuntimeRefrReader" />
-///     (REFR/ACHR/ACRE — FormType 0x3A-0x3C). Covers both TESChildCell layout
+///     (REFR/ACHR/ACRE, FormType 0x3A-0x3C, and PGRE, 0x3E). Covers both TESChildCell layout
 ///     variants: 8-byte (vtable + data) and 4-byte (vtable only, all subsequent
 ///     fields shift -4).
 ///     <para>
@@ -45,6 +46,7 @@ public sealed class RefrOffsetReaderTests
     [InlineData((byte)0x3A)] // REFR
     [InlineData((byte)0x3B)] // ACHR
     [InlineData((byte)0x3C)] // ACRE
+    [InlineData((byte)0x3E)] // PGRE
     public void ReadRuntimeRefr_Final8ByteVariant_ResolvesAllFields(byte formType)
     {
         const uint refrFormId = 0x01000001;
@@ -55,6 +57,7 @@ public sealed class RefrOffsetReaderTests
             100.5f, 200.25f, -50.0f,
             0.5f, 1.0f, -0.25f,
             1.5f, 0);
+        buffer[4] = formType; // The reader takes the type from the object, not from the entry.
 
         var fixture = RuntimeReaderTestFixture.Default()
             .WithStruct(buffer, RefrVa)
@@ -65,6 +68,7 @@ public sealed class RefrOffsetReaderTests
         var refr = reader.ReadRuntimeRefr(RuntimeReaderTestFixture.MakeEntry(refrFormId, formType, RefrVa));
 
         Assert.NotNull(refr);
+        Assert.Equal(RuntimeBuildOffsets.GetRecordTypeCode(formType), refr.Header.RecordType);
         Assert.Equal(refrFormId, refr.Header.FormId);
         Assert.Equal(baseFormId, refr.BaseFormId);
         Assert.Equal(cellFormId, refr.ParentCellFormId);
@@ -176,17 +180,19 @@ public sealed class RefrOffsetReaderTests
         Assert.Equal(1.0f, refr.Scale);
     }
 
-    [Fact]
-    public void ReadRuntimeRefr_FormTypeOutsideRefrRange_ReturnsNull()
+    [Theory]
+    [InlineData((byte)0x28)] // WEAP
+    [InlineData((byte)0x3D)] // PMIS, which only a fired weapon makes
+    [InlineData((byte)0x3F)] // PBEA
+    public void ReadRuntimeRefr_FormTypeOutsideRefrRange_ReturnsNull(byte formType)
     {
-        // Reader's FormType guard: must be 0x3A-0x3C. The header validation reads
+        // Reader's FormType guard: must be 0x3A-0x3C or 0x3E. The header validation reads
         // formType from the buffer (not the entry), so a mismatched buffer bytes
         // produce null.
         const uint refrFormId = 0x01000007;
         var buffer = BuildRefrFinal(refrFormId, BaseObjVa, 0,
             0, 0, 0, 0, 0, 0, 1.0f, 0);
-        // Patch FormType to 0x28 (WEAP) in the header — readers expects 0x3A-0x3C.
-        buffer[4] = 0x28;
+        buffer[4] = formType;
 
         var fixture = RuntimeReaderTestFixture.Default()
             .WithStruct(buffer, RefrVa)

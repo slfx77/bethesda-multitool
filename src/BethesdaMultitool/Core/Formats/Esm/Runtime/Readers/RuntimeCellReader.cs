@@ -346,8 +346,11 @@ internal sealed class RuntimeCellReader
 
     #region TESObjectCELL Struct Layout
 
-    // CellShiftStartOffset (52) is now owned by RuntimeCellObjectEnumerator, where
+    // CellShiftStartOffset (88) is now owned by RuntimeCellObjectEnumerator, where
     // the WithShift band is registered via the cellShift constructor parameter.
+
+    /// <summary>How far the fields behind a cell's extra data list lie from where the PDB has them.</summary>
+    internal int CellShift => _layout.CellShift;
 
     #endregion
 

@@ -491,8 +491,8 @@ internal sealed class WorldRecordHandler(RecordParserContext context) : RecordHa
     #region Placed Grenades
 
     /// <summary>
-    ///     Parse all Placed Grenade (PGRE) records. ESM-side only — runtime grenades
-    ///     are transient projectiles not persisted in TESForm hash tables.
+    ///     Parse all Placed Grenade (PGRE) records. ESM-side only: the mines a dump's cells hold in memory are read
+    ///     with the other placed references (RuntimeRefrReader) and listed in their cells.
     /// </summary>
     internal List<PlacedGrenadeRecord> ParsePlacedGrenades()
     {

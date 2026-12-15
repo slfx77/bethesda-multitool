@@ -1,6 +1,7 @@
 using System.Text;
 using BethesdaMultitool.Core.Diagnostics;
 using BethesdaMultitool.Core.Formats.Esm.Models;
+using BethesdaMultitool.Core.Utils;
 
 namespace BethesdaMultitool.Core.Formats.Esm.Runtime.Readers.Probes;
 
@@ -13,6 +14,7 @@ internal static class RuntimeWorldCellLayoutProbe
     private const int MaxWorldSamples = 10;
     private const int MaxCellSamples = 10;
     private const int MinConfidenceMargin = 5;
+    private static readonly int[] Shifts = [-16, -12, -8, -4, 0, 4, 8, 12, 16];
 
     /// <summary>Auto-detects the runtime worldspace/cell struct layout from sampled world and cell entries.</summary>
     public static RuntimeWorldCellLayoutProbeResult Probe(
@@ -29,7 +31,7 @@ internal static class RuntimeWorldCellLayoutProbe
             return new RuntimeWorldCellLayoutProbeResult(defaultLayout, false, 0, 0, 0);
         }
 
-        var candidates = BuildCandidates();
+        var candidates = BuildCandidates(FindCellShift(context, cellEntries));
         var readers = candidates
             .Select(candidate => candidate.Layout)
             .Distinct()
@@ -63,6 +65,52 @@ internal static class RuntimeWorldCellLayoutProbe
             result.WinnerScore,
             result.RunnerUpScore,
             result.SampleCount);
+    }
+
+    /// <summary>
+    ///     How far the fields behind a cell's extra data list lie from where the PDB has them, told by the cells
+    ///     themselves: the water noise texture is a member object, so its first word is the vtable of TESTexture, an
+    ///     address inside the game's module and the same one in every cell the game still holds (a freed one's
+    ///     memory may hold anything, so most cells decide). No other word near it is. Scores cannot tell: a
+    ///     wrong shift reads bytes of other fields that look like values, and minus eight won in all 29 dumps
+    ///     whose shift is minus four.
+    /// </summary>
+    /// <returns>The shift, or null when not exactly one puts such a word there.</returns>
+    internal static int? FindCellShift(RuntimeMemoryContext context, IReadOnlyList<RuntimeEditorIdEntry>? cellEntries)
+    {
+        if (cellEntries is not { Count: > 0 } || PdbStructLayouts.Get(0x39) is not { } layout ||
+            RuntimePdbFieldAccessor.FindFieldOffset(layout, "WaterNoiseTexture", "TESObjectCELL") is not { } texture)
+        {
+            return null;
+        }
+
+        var found = Shifts.Where(shift => HoldsOneVtable(context, cellEntries, texture + shift)).ToList();
+        return found.Count == 1 ? found[0] : null;
+    }
+
+    private static bool HoldsOneVtable(RuntimeMemoryContext context, IReadOnlyList<RuntimeEditorIdEntry> cellEntries,
+        int offset)
+    {
+        var read = 0;
+        var words = new Dictionary<uint, int>();
+        foreach (var entry in cellEntries)
+        {
+            if (entry.FormType != 0x39 || entry.TesFormPointer is not { } cell ||
+                context.ReadBytesAtVa(cell + offset, sizeof(uint)) is not { } word)
+            {
+                continue;
+            }
+
+            read++;
+            var value = BinaryUtils.ReadUInt32BE(word);
+            if (context.MinidumpInfo.Modules.Any(module =>
+                    value >= module.BaseAddress32 && value - module.BaseAddress32 < (uint)module.Size))
+            {
+                words[value] = words.GetValueOrDefault(value) + 1;
+            }
+        }
+
+        return words.Values.Any(count => count * 2 > read);
     }
 
     private static RuntimeLayoutProbeScore ScoreSample(RuntimeWorldCellProbeSample sample, RuntimeCellReader reader)
@@ -204,12 +252,6 @@ internal static class RuntimeWorldCellLayoutProbe
                 score += 1;
                 details.Append("Water, ");
             }
-
-            if (cell.Flags != 0)
-            {
-                score += 1;
-                details.Append("Flags, ");
-            }
         }
 
         var probeData = reader.ReadRuntimeCellProbeSnapshot(entry);
@@ -235,17 +277,17 @@ internal static class RuntimeWorldCellLayoutProbe
             ? details.ToString(0, details.Length - 2)
             : "no signals";
 
-        return new RuntimeLayoutProbeScore(score, 10, detailText);
+        return new RuntimeLayoutProbeScore(score, 9, detailText);
     }
 
-    private static List<RuntimeLayoutProbeCandidate<RuntimeWorldCellLayout>> BuildCandidates()
+    private static List<RuntimeLayoutProbeCandidate<RuntimeWorldCellLayout>> BuildCandidates(int? knownCellShift)
     {
         var candidates = new List<RuntimeLayoutProbeCandidate<RuntimeWorldCellLayout>>();
-        int[] shifts = [-16, -12, -8, -4, 0, 4, 8, 12, 16];
+        int[] cellShifts = knownCellShift is { } known ? [known] : Shifts;
 
-        foreach (var worldShift in shifts)
+        foreach (var worldShift in Shifts)
         {
-            foreach (var cellShift in shifts)
+            foreach (var cellShift in cellShifts)
             {
                 var layout = new RuntimeWorldCellLayout(worldShift, cellShift);
                 candidates.Add(

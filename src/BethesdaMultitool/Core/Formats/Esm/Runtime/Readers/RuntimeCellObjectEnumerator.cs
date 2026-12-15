@@ -7,13 +7,15 @@ namespace BethesdaMultitool.Core.Formats.Esm.Runtime.Readers;
 /// <summary>
 ///     Reads TESObjectCELL runtime structs from Xbox 360 memory dumps.
 ///     Extracts cell probe snapshots (FormID, flags, water height, worldspace, land,
-///     references, lighting, extra data) from PDB-derived struct layouts. Per-build
-///     cell-field offset shifts are applied via <see cref="PdbStructView.WithShift(int,int,int)" />
-///     using the <c>cellShift</c> registered at construction time.
+///     references, lighting, extra data) from PDB-derived struct layouts. Most dumped builds have a
+///     BaseExtraList of 28 bytes where the PDB's has 32, so every field behind the cell's extra data list lies
+///     four bytes earlier: the <c>cellShift</c> registered at construction time, applied from
+///     <c>pCellData</c> on via <see cref="PdbStructView.WithShift(int,int,int)" />. The name, the flags
+///     and the list itself lie before it and never move.
 /// </summary>
 internal sealed class RuntimeCellObjectEnumerator
 {
-    private const int CellShiftStartOffset = 52;
+    private const int CellShiftStartOffset = 88; // pCellData, the first field behind the extra data list
 
     private readonly int _cellShift;
     private readonly RuntimeMemoryContext _context;
