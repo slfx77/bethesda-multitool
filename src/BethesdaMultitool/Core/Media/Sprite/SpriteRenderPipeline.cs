@@ -14,6 +14,7 @@ using BethesdaMultitool.Core.Formats.Travels.OblivionMobile;
 using BethesdaMultitool.Core.Formats.Travels.Shadowkey;
 using BethesdaMultitool.Core.Formats.Travels.Stormhold;
 using BethesdaMultitool.Core.Formats.Travels.View;
+using BethesdaMultitool.Core.Formats.VanBuren;
 using BethesdaMultitool.Core.Imaging;
 using BethesdaMultitool.Core.Worlds.Daggerfall;
 using Slfx77.Multitool.Core.Operations;
@@ -240,9 +241,10 @@ internal static class SpriteRenderPipeline
 
         // A published still image (TGA, BMP, TIFF, JPEG, GIF) decodes straight to RGBA like a PNG, when its name and
         // its content agree (StandardImageDecoder). A TGA reached Arena's codec, which refuses it, until 2026-10-21.
-        if (StandardImageDecoder.FormatName(bytes, logicalName) is { } standardFormat)
+        var imageName = StillImageName(bytes, logicalName);
+        if (StandardImageDecoder.FormatName(bytes, imageName) is { } standardFormat)
         {
-            return DecodeStandardImage(bytes, logicalName, standardFormat, resolvedGame);
+            return DecodeStandardImage(bytes, imageName, standardFormat, resolvedGame);
         }
 
         // An Oblivion mobile .cml is an atlas, not an image: its frames are cut from the PNG sheets it names, each through
@@ -830,6 +832,13 @@ internal static class SpriteRenderPipeline
     }
 
     /// <summary>
+    ///     The name a still image is decoded by: the file's own, except for a picture of a Van Buren archive, which is
+    ///     listed by its position and first letters (<c>00012.BIN</c>; <see cref="VanBurenPicture" />).
+    /// </summary>
+    private static string StillImageName(byte[] bytes, string logicalName) =>
+        VanBurenPicture.StandardName(bytes, bytes.Length, logicalName) ?? logicalName;
+
+    /// <summary>
     ///     Whether the source is an Oblivion mobile <c>.cml</c> atlas: decided by the extension, as the game's own files
     ///     are, except that a PNG under that name stays a PNG.
     /// </summary>
@@ -1318,7 +1327,7 @@ internal static class SpriteRenderPipeline
                 "indices to inspect. Use 'sprite render' to write it out.");
         }
 
-        if (StandardImageDecoder.FormatName(bytes, logicalName) is { } standardFormat)
+        if (StandardImageDecoder.FormatName(bytes, StillImageName(bytes, logicalName)) is { } standardFormat)
         {
             throw new NotSupportedException(
                 $"'{logicalName}' is a {standardFormat} image: it decodes straight to RGBA and has no palette " +

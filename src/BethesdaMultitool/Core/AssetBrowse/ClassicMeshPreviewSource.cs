@@ -7,6 +7,7 @@ using BethesdaMultitool.Core.Formats.Daggerfall;
 using BethesdaMultitool.Core.Formats.Dds;
 using BethesdaMultitool.Core.Formats.Nif.Rendering.Viewer;
 using BethesdaMultitool.Core.Formats.Redguard;
+using BethesdaMultitool.Core.Formats.VanBuren;
 using BethesdaMultitool.Core.Formats.Xngine.Bsa;
 using BethesdaMultitool.Core.Formats.Xngine.Mesh;
 using BethesdaMultitool.Core.Games;
@@ -36,7 +37,8 @@ namespace BethesdaMultitool.Core.AssetBrowse;
 ///         textured as a loose <c>.3D</c> is, through its UV words recovered from the stored gradients (RG-3DC). A
 ///         hardware mesh with a v4.0 or v5.0 tag instead uses its own frame table and named FXART TEXBSI
 ///         materials through <see cref="Redguard3dfxPreviewTextures" />. Brotherhood of Steel: an object mesh of a
-///         clump, drawn by <see cref="BosClumpMeshPreview" /> with the texture a game record names for it. Each
+///         clump, drawn by <see cref="BosClumpMeshPreview" /> with the texture a game record names for it. Van Buren:
+///         a <c>B3D</c> model, drawn by <see cref="VanBurenMeshPreview" /> with the picture it names. Each
 ///         approximation and missing companion is stated in the scene's <see cref="BethesdaViewerScene.SourceNotes" />,
 ///         never left to a bare mesh to imply.
 ///     </para>
@@ -125,7 +127,7 @@ internal static class ClassicMeshPreviewSource
     /// <summary>Admits hardware tags directly, and checks a software frame stack before the static mesh route.</summary>
     internal static bool CanReadMesh(byte[] bytes, string name)
     {
-        if (Redguard3dfxMeshReader.HasTag(bytes))
+        if (Redguard3dfxMeshReader.HasTag(bytes) || VanBurenB3DFile.IsB3d(bytes))
             return true;
         if (IsAnimatedMeshName(name))
             return RedguardMeshLibrary.TryParseLoose(bytes, name, out _, out _);
@@ -216,6 +218,11 @@ internal static class ClassicMeshPreviewSource
         if (node.IsClumpMesh)
         {
             return BosClumpMeshPreview.Load(session, node, bytes, cancellationToken);
+        }
+
+        if (VanBurenB3DFile.IsB3d(bytes))
+        {
+            return VanBurenMeshPreview.Load(session, node, bytes, cancellationToken);
         }
 
         if (Redguard3dfxMeshReader.HasTag(bytes))

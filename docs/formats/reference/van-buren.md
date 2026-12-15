@@ -34,6 +34,41 @@ archives. No magic: the probe is the full tiling walk, run LAST of the real form
 the wording a damaged one gets are in `archives-and-disc-images.md`. ⚠ Entries carry NO name: `resource.rht` names
 every one by `(group, index)`, 7,044 of 7,044; the listing name `NNNNN.<TAG>` is mechanical.
 
+## Models and pictures in Explore > Assets (VB-MODEL-PREVIEW)
+
+Measured 2026-12-15 over all 7,044 entries with Python readers of our own; the drawing rules are F3.exe's, read in its
+code. Opt-in pins: `VanBurenAssetsRetailTests`.
+
+- **Pictures** (resource.rht type 200, 1,653): 1,529 plain TGA (image type 2), 85 run-length coded TGA (type 10, all in
+  Interface.grp), 39 BMP. They list as `NNNNN.BIN` and `NNNNN.BM8`, `.BMF`, `.BMH`, `.BMV`, `.BMX`: the letters are the
+  header's own bytes. `VanBurenPicture` tells them by the header alone, and its test gives the index's own answer for
+  every entry: 1,653 yes, 5,391 no. ⚠ The BOTTOM row is stored first in 1,556 of the 1,614 TGAs; three carry an image ID
+  field before the pixels.
+- **A model's texture** is a name (`CR_Ghoul_LG.tga`). Without its extension and compared without case it is a
+  resource.rht name, unique in the build, and the entry beside it says which archive and position
+  (`VanBurenModelTextures`): 7,356 of 7,368 references, 37 of them in another archive than the model. ⚠ The other 12
+  name five files the build does not hold (MusMadMax_LG, MusMadMax, Items_drop, DS_Junktown1,
+  MES_Archenbridge_02Pavement); their 11 models draw untextured and say so.
+- **The shader name decides the surface** (33 names, `VanBurenShader`): `NO_TEXTURE...` draws the lit vertex color
+  alone, every other name texture x lit vertex color; `_2X` doubles the result; `IMAGE_VERTEX_ALPHA` reads texture x
+  vertex alpha, `IMAGE_ALPHA` the texture's, any other name the vertex's; `_ALPHA` turns the alpha test on (GREATER,
+  reference 127 in the opaque pass, 0 in the blended ones); `INVISIBLE` is never drawn (1 group, in Tiles.grp). `LM`
+  adds the LEVEL's lightmap, which no model holds: the scene says so.
+- **The blend** is the material's own word: `OPAQUE`, `ALPHABLEND` (source alpha, inverse source alpha) or `ADD` (source
+  alpha, one); no group of the build uses another.
+- **Two-sided**: a converted group's first render-state byte is its culling switch (1 culled, 0 two-sided; the next byte
+  says whether it casts a shadow); a source-form group takes bit 1 of its material's last dword.
+- **The doubling**: the viewer multiplies two 8-bit values and clamps no product, so the factor goes into the vertex
+  colors while they stay at or under half, and otherwise into the texture (by twice the group's brightest channel, with
+  the colors divided by it). Over the groups brighter than half the mean error is 0.008 of full range, against 0.178
+  when the doubled color is clamped alone.
+- **The frame** is left-handed with Y up: the viewer's is (x, z, y) with two corners of every triangle swapped, which
+  turns and never mirrors.
+- 3,912 of 3,915 `B3D` models draw (8,392 groups, 7,356 textured). The three others (Critters.grp 01322 CR_Badger, 01325
+  CR_Bear, 01327 CR_Sheep) come from another exporter version, which numbers its scene tokens higher (0x35 where the
+  others open with 0x1C). F3.exe refuses them as well: its token switch (0x4de784) ends at 0x1C and answers "invalid
+  token: ". The 547 Granny payloads stay raw; 25 of them hold a mesh.
+
 ## EEN2 entity templates (`VanBurenEntityTemplate`)
 
 - Layout: `EEN2`, u32 0, u32 = the offset of the `GENT` chunk, THREE u16-length ASCII strings, 5 bytes, then chunks
@@ -175,7 +210,8 @@ throws.
 
 The records list under "Other Records" (stats: "Other"), one group per signature; the Actors tab says the game has no
 actor table; the folder's Maps pane has no world adapter (Van Buren is the one classic profile without one: its
-levels open from `data\Maps.grp` as an archive). The Dialogue tab shows the 36 conversations (VB-SCRIPTS). Retail
+levels open from `data\Maps.grp` as an archive). The Dialogue tab shows the 36 conversations (VB-SCRIPTS).
+Assets lists a `.grp`'s pictures and models with tiles (above). Retail
 counts are pinned by `VanBurenRecordSourceRetailTests` and `VanBurenScriptsRetailTests` (opt-in), measured
 2026-11-29 and 2026-12-02 by read-only census scripts that share no code with BMT. The conversations are not yet looked
 at in the app.

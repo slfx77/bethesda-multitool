@@ -4,6 +4,7 @@ using BethesdaMultitool.Core.Formats.Audio;
 using BethesdaMultitool.Core.Formats.BrotherhoodOfSteel;
 using BethesdaMultitool.Core.Formats.Fallout;
 using BethesdaMultitool.Core.Formats.Mpeg2;
+using BethesdaMultitool.Core.Formats.VanBuren;
 using BethesdaMultitool.Core.Modeling.BrotherhoodOfSteel;
 using BethesdaMultitool.Core.Rendering.Level2D;
 using BethesdaMultitool.Core.Vfs;
@@ -76,9 +77,9 @@ public static class AssetTreeBuilder
     ///     their entries by number, so no name says what they hold. Morrowind's Xbox BSA, which stores only hashes,
     ///     lists its entries under names with an extension (derived from the build, else the hash and the extension
     ///     the payload implies), so the sniff reads none of them. A .RWS file also needs a header to distinguish
-    ///     Oblivion PSP ATRAC3 music from a RenderWare resource. A Van Buren <c>.grp</c> member listed <c>NNNNN.RIFF</c>
-    ///     and every Brotherhood of Steel clump section are sounds only their first bytes can name
-    ///     (<see cref="IsContentNamedRiff" />).
+    ///     Oblivion PSP ATRAC3 music from a RenderWare resource. A Van Buren <c>.grp</c> member listed
+    ///     <c>NNNNN.RIFF</c>, <c>NNNNN.BIN</c> or <c>NNNNN.BM…</c> and every Brotherhood of Steel clump section are
+    ///     files only their first bytes can name (<see cref="IsContentNamedRiff" />).
     /// </param>
     /// <param name="cancellationToken">Observed while enumerating, sorting, sniffing and before returning the tree.</param>
     /// <param name="starfieldGeometry">The opened source qualifies Starfield geometry entries for model browsing.</param>
@@ -167,8 +168,8 @@ public static class AssetTreeBuilder
             IsRecoveredRuntimeMesh = recoveredMesh,
             IsPlayableRiffWave = playableRiffWave,
             IsClumpSound = clumpSound,
-            IsClumpTexture = sniffed && kind == AssetNodeKind.Texture,
-            IsClumpMesh = sniffed && kind == AssetNodeKind.Model
+            IsClumpTexture = sniffed && IsClumpSource(entry.Source) && kind == AssetNodeKind.Texture,
+            IsClumpMesh = sniffed && IsClumpSource(entry.Source) && kind == AssetNodeKind.Model
         };
     }
 
@@ -182,14 +183,18 @@ public static class AssetTreeBuilder
     ///     (CLASSIC-AUDIO-PLAY tools/measure_vanburen_grp.py, measure_bos_clumps.py). The sounds with no RIFF
     ///     header, 6,859 on the PS2 disc and 3,328 on the Xbox one, are listed the same two ways
     ///     (<see cref="BosClumpSound" />), and so are the textures and the object meshes of both. A clump is asked
-    ///     about every section, since no name there says what it holds; nothing else is asked.
+    ///     about every section, since no name there says what it holds. A <c>.grp</c> lists its pictures the same way,
+    ///     as <c>NNNNN.BIN</c> and <c>NNNNN.BM…</c> (<see cref="VanBurenPicture.IsListedName" />); nothing else is
+    ///     asked.
     /// </summary>
-    /// <param name="name">The leaf's name, or its path: only the extension is read.</param>
+    /// <param name="name">The leaf's name, or its path: only its last part is read.</param>
     /// <param name="source">The label of the layer that lists it: the archive's path for an archive entry.</param>
     /// <returns>Whether the head is read.</returns>
     internal static bool IsContentNamedRiff(string name, string source)
     {
-        return Path.GetExtension(name).Equals(".riff", StringComparison.OrdinalIgnoreCase) || IsClumpSource(source);
+        return Path.GetExtension(name).Equals(".riff", StringComparison.OrdinalIgnoreCase) || IsClumpSource(source) ||
+               (Path.GetExtension(source).Equals(".grp", StringComparison.OrdinalIgnoreCase) &&
+                VanBurenPicture.IsListedName(name));
     }
 
     /// <summary>
@@ -197,7 +202,8 @@ public static class AssetTreeBuilder
     ///     video stream in a clump is a movie (the PS2 disc's MOVIES.CLP holds one whose name nothing gives), a sound
     ///     with no RIFF header in a clump is audio (<see cref="AssetNode.IsClumpSound" />), a clump's texture a texture
     ///     (<see cref="AssetNode.IsClumpTexture" />) and its object mesh a model
-    ///     (<see cref="AssetNode.IsClumpMesh" />), anything else stays Raw. ⚑ The texture and mesh tests claim, from
+    ///     (<see cref="AssetNode.IsClumpMesh" />), a Van Buren picture a texture (<see cref="VanBurenPicture" />),
+    ///     anything else stays Raw. ⚑ The texture and mesh tests claim, from
     ///     <see cref="ClumpHeadBytes" /> bytes, exactly the sections the whole-section readers take and no section
     ///     twice: 2,983 textures and 2,356 meshes on the PS2 disc, 3,686 and 2,358 on the Xbox one (BOS-CLUMP-ASSETS
     ///     oracle/heads.py, 2026-12-15). A RIFF WAVE the player reads is marked playable
@@ -225,7 +231,8 @@ public static class AssetTreeBuilder
 
         if (!clump)
         {
-            return (AssetNodeKind.Raw, false, false);
+            var picture = VanBurenPicture.StandardName(head, entry.Size, entry.Path) is not null;
+            return (picture ? AssetNodeKind.Texture : AssetNodeKind.Raw, false, false);
         }
 
         return BosClumpSound.IsHead(head, entry.Size, entry.Path)
@@ -566,7 +573,7 @@ public static class AssetTreeBuilder
             // .3D is the XnGine mesh shared by Daggerfall, Battlespire and Redguard; .3DC is
             // Redguard's variant.
             // HUGE is Shadowkey's models.huge.
-            "nif" or "glb" or "gltf" or "3d" or "3dc" or "huge" => AssetNodeKind.Model,
+            "nif" or "glb" or "gltf" or "3d" or "3dc" or "b3d" or "huge" => AssetNodeKind.Model,
             // .SND is a numbered XnGine BSA of samples (DAGGER.SND, SPIRE.SND); HMI/XMI/MID are
             // sequenced music; WMA is the Morrowind Xbox discs' music (ASF, which Media Foundation plays).
             // XWM is XWMA music and FUZ a voice line (lip data, then an XWMA stream): Skyrim on PC and Xbox 360,

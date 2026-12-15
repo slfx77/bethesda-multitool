@@ -13,7 +13,8 @@ using Slfx77.Multitool.Core.Documents;
 namespace BethesdaMultitool.Core.AssetBrowse;
 
 /// <summary>
-///     The gallery tile of a Daggerfall, Battlespire, Redguard or Brotherhood of Steel mesh: which nodes ask for one
+///     The gallery tile of a Daggerfall, Battlespire, Redguard, Brotherhood of Steel or Van Buren mesh: which nodes ask
+///     for one
 ///     (by name, never by reading), the preparation (one bounded read, then the preview's own
 ///     <see cref="ClassicMeshPreviewSource" /> scene), the persistent identity (the drawn scene, digested) and the
 ///     reasons a tile is not drawn.
@@ -31,7 +32,7 @@ namespace BethesdaMultitool.Core.AssetBrowse;
 internal static class ClassicMeshThumbnailSource
 {
     /// <summary>The versioned tile rule; bump it when the route, the eye rule or the capture profile changes.</summary>
-    internal const string Rule = "bmt-classic-mesh-tile/v4;ClassicMeshPreviewSource.LoadFromBytes;" +
+    internal const string Rule = "bmt-classic-mesh-tile/v5;ClassicMeshPreviewSource.LoadFromBytes;" +
                                  "CreateModelThumbnailFrame;ClassicMeshThumbnailEye.best-octant-2x;" +
                                  "straight-alpha-or-stated-backdrop-unstored;msaa4;hdr-gamma-aces;rgba8";
 
@@ -46,8 +47,8 @@ internal static class ClassicMeshThumbnailSource
         BethesdaViewerPreviewLightPolicy.Resolve(BethesdaViewerScenePurpose.ClassicMesh, qualifiedActor: false);
 
     /// <summary>
-    ///     A model named .3D or .3DC, an ARCH3D record named by its object id (44005, 44005~1), or an object mesh of a
-    ///     Brotherhood of Steel clump (<see cref="AssetNode.IsClumpMesh" />).
+    ///     A model named .3D, .3DC or .B3D, an ARCH3D record named by its object id (44005, 44005~1), or an object mesh
+    ///     of a Brotherhood of Steel clump (<see cref="AssetNode.IsClumpMesh" />).
     /// </summary>
     /// <param name="node">The gallery node.</param>
     /// <returns>Whether the node asks for a classic mesh tile; nothing is read.</returns>
@@ -67,6 +68,7 @@ internal static class ClassicMeshThumbnailSource
         var extension = Path.GetExtension(node.Name);
         return extension.Equals(".3d", StringComparison.OrdinalIgnoreCase) ||
                extension.Equals(".3dc", StringComparison.OrdinalIgnoreCase) ||
+               extension.Equals(".b3d", StringComparison.OrdinalIgnoreCase) ||
                (extension.Length == 0 && XnGineBsaBackend.TryParseNumberedName(node.Name, out _, out _));
     }
 
@@ -241,6 +243,12 @@ internal static class ClassicMeshThumbnailSource
             AppendInt(hash, submesh.Triangles.Length);
             hash.AppendData(MemoryMarshal.AsBytes(submesh.Triangles.AsSpan()));
             AppendString(hash, submesh.DiffuseTexturePath ?? string.Empty);
+            if (submesh is { UseVertexColors: true, VertexColors: { } colors })
+            {
+                AppendInt(hash, colors.Length);
+                hash.AppendData(colors);
+            }
+
             AppendInt(hash, submesh.IsEmissive ? 1 : 0);
             AppendInt(hash, submesh.IsDoubleSided ? 1 : 0);
             AppendInt(hash, submesh.HasAlphaTest

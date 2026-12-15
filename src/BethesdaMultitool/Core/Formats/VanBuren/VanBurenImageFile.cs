@@ -7,12 +7,11 @@ namespace BethesdaMultitool.Core.Formats.VanBuren;
 ///     <c>.grp</c> archives — the game's textures. Original RE 2026-09-06; <c>kran27/VanBurenTools</c>
 ///     is GPL and was not consulted for code.
 ///     <para>
-///         Little-endian and UNTAGGED — this is the largest of the archives' nameless payload
-///         families (1,526 of the 7,044 entries), which is why it went unidentified while the
-///         tagged families (<c>B3D</c>, <c>EEN2</c>, <c>RIFF</c>, <c>8TRE</c>) were read first.
-///         <c>+0</c> is a u32 format id <c>0x00020000</c>, <c>+4</c> and <c>+8</c> are zero,
-///         <c>+12</c> is a u16 WIDTH and <c>+14</c> a u16 HEIGHT, <c>+16</c> is BITS PER PIXEL,
-///         and the pixels begin at <c>+18</c>.
+///         ⚑ It is a TGA of image type 2, and the "format id" <c>0x00020000</c> is the first four bytes of a TGA
+///         header without an image ID field or a color map: <see cref="VanBurenPicture" /> tells every picture of the
+///         archives (1,653 of the 7,044 entries, of which this class admits 1,526), and
+///         <see cref="Imaging.StandardImageDecoder" /> decodes them for the app. <c>+12</c> is a u16 WIDTH and
+///         <c>+14</c> a u16 HEIGHT, <c>+16</c> is BITS PER PIXEL, and the pixels begin at <c>+18</c>.
 ///     </para>
 ///     <para>
 ///         ⚑ <b>The identification is arithmetic and then visual.</b> Bits per pixel is exactly 24
@@ -30,8 +29,7 @@ namespace BethesdaMultitool.Core.Formats.VanBuren;
 ///     </para>
 ///     <para>
 ///         ⚠ A sibling family with format id <c>0x000A0000</c> holds 85 payloads whose size does
-///         NOT satisfy the relation, so those are compressed — consistent with the <c>.rle</c>
-///         names the <c>EMAP</c> manifests carry beside their <c>.8</c> ones. Not decoded here.
+///         NOT satisfy the relation: run-length coded TGAs (image type 10). Not decoded here.
 ///     </para>
 /// </summary>
 internal sealed class VanBurenImageFile
@@ -135,7 +133,8 @@ internal sealed class VanBurenImageFile
     }
 
     /// <summary>
-    ///     Decodes to 24-bit RGB, top row first.
+    ///     Decodes to 24-bit RGB, in the stored row order: the BOTTOM row comes first unless bit 5 of the header's
+    ///     last byte is set (58 of the 1,529 uncompressed images).
     ///     <para>⚠ The stored channel order is BGR; this returns RGB.</para>
     /// </summary>
     public static byte[] DecodeRgb(ReadOnlySpan<byte> bytes, VanBurenImageFile image)

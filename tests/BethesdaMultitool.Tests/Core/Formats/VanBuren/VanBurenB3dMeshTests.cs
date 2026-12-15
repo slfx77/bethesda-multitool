@@ -25,7 +25,7 @@ public sealed class VanBurenB3dMeshTests
     ];
 
     /// <summary>Scene token 7: a material named <paramref name="name" />.</summary>
-    private static void Material(Stream s, string name, string blend)
+    private static void Material(Stream s, string name, string blend, uint surfaceBits = 0)
     {
         s.U8(0x07).Str("BASE_2X").Str(name);
         for (var i = 0; i < 16; i++)
@@ -33,7 +33,7 @@ public sealed class VanBurenB3dMeshTests
             s.F32(0.5f);
         }
 
-        s.F32(1f).F32(2f).Str(blend).Str("SILENT").U32(0).U32(0);
+        s.F32(1f).F32(2f).Str(blend).Str("SILENT").U32(0).U32(surfaceBits);
     }
 
     /// <summary>Scene token 0x0E: a bone with translation + rotation (flags 3).</summary>
@@ -42,7 +42,7 @@ public sealed class VanBurenB3dMeshTests
         s.U8(0x0E).Str(name).Str(string.Empty).U8(3).V3(tx, 0.17f, -0.008f).V3(1, 0, 0).F32(180f);
     }
 
-    private static byte[] ConvertedPayload(bool skinned)
+    private static byte[] ConvertedPayload(bool skinned, byte culled = 0)
     {
         var s = new Stream();
         s.U8(0x1C).U8(1); // the flag: meshes carry a version byte
@@ -95,7 +95,8 @@ public sealed class VanBurenB3dMeshTests
         }
 
         s.F32(8f).Str("OPAQUE").Str("SILENT");
-        for (var i = 0; i < 60; i++)
+        s.U8(culled);
+        for (var i = 1; i < 60; i++)
         {
             s.U8(0);
         } // render-state block
@@ -111,7 +112,7 @@ public sealed class VanBurenB3dMeshTests
         return s.Bytes();
     }
 
-    private static byte[] SourcePayload(bool flagged)
+    private static byte[] SourcePayload(bool flagged, uint surfaceBits = 0)
     {
         var s = new Stream();
         if (flagged)
@@ -120,7 +121,7 @@ public sealed class VanBurenB3dMeshTests
         }
 
         s.U8(0x03).F32(1f);
-        Material(s, "Blood", "ALPHABLEND");
+        Material(s, "Blood", "ALPHABLEND", surfaceBits);
         s.U8(0x0A).U8(0x0C).Str("Scene Root");
         s.U8(0x0A).U8(0x0C).Str("Cone_blood");
         s.U8(0x0F).Str(string.Empty);
@@ -216,6 +217,26 @@ public sealed class VanBurenB3dMeshTests
             Assert.Equal("ALPHABLEND", group.BlendState);
             Assert.Equal("BASE_2X", group.Shader);
         }
+    }
+
+    /// <summary>
+    ///     Both faces are drawn where the converted form's culling switch is off, and where the source form's material
+    ///     sets <c>TWO_SIDED</c>: its neighbors <c>FLAT</c> and <c>FLOOR</c> say nothing about it.
+    /// </summary>
+    [Fact]
+    public void Parse_ReadsWhetherAGroupIsTwoSidedInBothForms()
+    {
+        static bool TwoSided(byte[] payload)
+        {
+            return Assert.Single(Assert.Single(VanBurenB3DFile.Parse(payload, "synthetic").Meshes).Groups).TwoSided;
+        }
+
+        Assert.True(TwoSided(ConvertedPayload(false)));
+        Assert.False(TwoSided(ConvertedPayload(false, 1)));
+        Assert.True(TwoSided(SourcePayload(true, 2)));
+        Assert.False(TwoSided(SourcePayload(true, 5)));
+        Assert.Equal(5u,
+            Assert.Single(VanBurenB3DFile.Parse(SourcePayload(false, 5), "synthetic").Materials).SurfaceBits);
     }
 
     [Fact]

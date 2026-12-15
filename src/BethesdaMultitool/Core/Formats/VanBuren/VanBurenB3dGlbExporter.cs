@@ -38,15 +38,13 @@ namespace BethesdaMultitool.Core.Formats.VanBuren;
 ///         (x, y, −z), (nx, ny, −nz) and (a, c, b): the Z mirror is the axis the engine's own
 ///         handedness correction negates, and the index swap keeps the normals on the front side.
 ///         ⚠ Which of X and Z to mirror is a convention either way; Z follows the engine. ⚠ The
-///         material stays double-sided because the per-group cull mode lives in the 60-byte render
-///         state block the reader consumes by size only.
+///         material stays double-sided whatever the group states (<see cref="VanBurenB3DGroup.TwoSided" />).
 ///     </para>
 ///     <para>
 ///         ⚠ Node transforms never occur on retail meshes (0 of 3,912 carry a <c>0x0D</c> token), so
 ///         none is applied. ⚠ Skinning is exposed on the model but NOT written: the GLB is rigid, in
-///         bind pose. ⚠ No texture is attached: a group names its <c>.tga</c>, but the build's image
-///         payloads are nameless (see <see cref="VanBurenImageFile" />), so the name cannot be resolved.
-///         The material is named after the texture so a viewer at least shows which one is wanted.
+///         bind pose. ⚠ No texture is attached: the material is named after the <c>.tga</c> the group
+///         names, which <see cref="VanBurenModelTextures" /> finds for the Assets preview.
 ///     </para>
 /// </summary>
 internal static class VanBurenB3DGlbExporter

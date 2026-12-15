@@ -58,7 +58,8 @@ internal sealed record VanBurenB3DBone(
 ///     <c>BASE_2X</c>, the material name, four RGBA colours, two scalars, a blend state
 ///     (<c>OPAQUE</c>/<c>ALPHABLEND</c>/<c>ADD</c>) and a surface sound (<c>SILENT</c>/<c>SAND</c>…).
 ///     The trailing flag word gates six optional blocks that are consumed but whose meaning is not
-///     established.
+///     established. The blend state decides the blending, the shader name everything else of the surface
+///     (<see cref="VanBurenShader" />).
 /// </summary>
 internal sealed record VanBurenB3DMaterial(
     string Shader,
@@ -68,14 +69,21 @@ internal sealed record VanBurenB3DMaterial(
     float ScalarB,
     string BlendState,
     string SurfaceSound,
-    uint Flags);
+    uint Flags)
+{
+    /// <summary>
+    ///     The last dword: bit 0 <c>FLAT</c>, 1 <c>TWO_SIDED</c>, 2 <c>FLOOR</c>, 3 <c>NO_SHADOW</c>,
+    ///     4 <c>BTM_STORY</c>, 5 <c>TOP_STORY</c>.
+    /// </summary>
+    public uint SurfaceBits { get; init; }
+}
 
 /// <summary>
 ///     One triangle group of a mesh. <see cref="Indices" /> is a triangle LIST into the mesh's
 ///     vertices (every retail count is a multiple of 3: 6,944/6,944 source groups, and the
 ///     converted form stores <c>indexCount / 3</c> beside every one of its 1,449). <see cref="Textures" /> are
-///     the <c>.tga</c> names the group references — carried as authored; the build's image payloads
-///     are nameless, so nothing here resolves them.
+///     the <c>.tga</c> names the group references, carried as authored; <see cref="VanBurenModelTextures" />
+///     finds the pictures through <c>resource.rht</c>.
 /// </summary>
 internal sealed record VanBurenB3DGroup(
     string Name,
@@ -85,6 +93,12 @@ internal sealed record VanBurenB3DGroup(
     IReadOnlyList<string> Textures,
     int[] Indices)
 {
+    /// <summary>
+    ///     Whether both faces are drawn. The converted form states it as a culling switch, the first of its 60 bytes
+    ///     of render state; the source form as a bit of its material (<see cref="VanBurenB3DMaterial.SurfaceBits" />).
+    /// </summary>
+    public bool TwoSided { get; init; }
+
     /// <summary>Triangle count.</summary>
     public int TriangleCount => Indices.Length / 3;
 }
@@ -278,6 +292,9 @@ internal sealed class VanBurenB3DFile
     public const string Signature = "B3D 1.1 ";
 
     private const int MaxNodeDepth = 64;
+
+    /// <summary>The bit of <see cref="VanBurenB3DMaterial.SurfaceBits" /> that turns culling off.</summary>
+    private const uint TwoSidedBit = 2;
 
     private VanBurenB3DFile(
         string name,
@@ -541,8 +558,10 @@ internal sealed class VanBurenB3DFile
             cursor.Skip(20);
         }
 
-        cursor.U32(); // six render-state bits, unpacked to +0x90..+0x96
-        return new VanBurenB3DMaterial(shader, name, colours, scalarA, scalarB, blend, sound, flags);
+        return new VanBurenB3DMaterial(shader, name, colours, scalarA, scalarB, blend, sound, flags)
+        {
+            SurfaceBits = cursor.U32() // unpacked to +0x90..+0x96
+        };
     }
 
     /// <summary>
@@ -731,6 +750,7 @@ internal sealed class VanBurenB3DFile
         var blends = new string[groupCount];
         var sounds = new string[groupCount];
         var textures = new string[groupCount][];
+        var twoSided = new bool[groupCount];
         for (var g = 0; g < groupCount; g++)
         {
             names[g] = cursor.Str(); // group struct +0x00
@@ -739,7 +759,8 @@ internal sealed class VanBurenB3DFile
             cursor.F32(); // +0x78
             blends[g] = cursor.Str(); // +0x7C
             sounds[g] = cursor.Str(); // +0x98
-            cursor.Skip(60); // +0xB4..+0xFC: 8 bytes + 13 dwords of render state
+            twoSided[g] = cursor.U8() == 0; // +0xB4: culling on; the next byte says whether the group casts a shadow
+            cursor.Skip(59); // ..+0xFC: 7 bytes + 13 dwords of render state
             var textureCount = cursor.U32(); // +0x100
             var list = new List<string>(2);
             if (textureCount != 0)
@@ -793,7 +814,10 @@ internal sealed class VanBurenB3DFile
                 }
             }
 
-            groups[g] = new VanBurenB3DGroup(names[g], shaders[g], blends[g], sounds[g], textures[g], indices);
+            groups[g] = new VanBurenB3DGroup(names[g], shaders[g], blends[g], sounds[g], textures[g], indices)
+            {
+                TwoSided = twoSided[g]
+            };
         }
 
         return new VanBurenB3DMesh(nodeName, attributeName, VanBurenB3dMeshForm.Converted, vertices, groups, weights,
@@ -881,7 +905,10 @@ internal sealed class VanBurenB3DFile
                 material?.BlendState ?? string.Empty,
                 material?.SurfaceSound ?? string.Empty,
                 textures,
-                indices);
+                indices)
+            {
+                TwoSided = ((material?.SurfaceBits ?? 0) & TwoSidedBit) != 0
+            };
         }
 
         return new VanBurenB3DMesh(

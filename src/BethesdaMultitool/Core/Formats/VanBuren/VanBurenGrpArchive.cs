@@ -160,6 +160,45 @@ internal sealed class VanBurenGrpArchive
         }
     }
 
+    /// <summary>
+    ///     Reads one member of an archive on disk: the header, the member's directory record and the member, and
+    ///     nothing else.
+    /// </summary>
+    /// <param name="path">The archive.</param>
+    /// <param name="index">The member's position.</param>
+    /// <returns>The member's bytes.</returns>
+    /// <exception cref="InvalidDataException">The file is no <c>.grp</c>, or holds no such member.</exception>
+    /// <exception cref="IOException">The file is missing or cannot be read.</exception>
+    public static byte[] ReadMember(string path, int index)
+    {
+        ArgumentNullException.ThrowIfNull(path);
+        ArgumentOutOfRangeException.ThrowIfNegative(index);
+        using var stream = new FileStream(path, FileMode.Open, FileAccess.Read, FileShare.Read);
+        Span<byte> header = stackalloc byte[HeaderLength];
+        if (stream.ReadAtLeast(header, HeaderLength, false) < HeaderLength ||
+            BinaryPrimitives.ReadUInt32LittleEndian(header) != Magic ||
+            BinaryPrimitives.ReadUInt32LittleEndian(header[4..]) != Version ||
+            (uint)index >= BinaryPrimitives.ReadUInt32LittleEndian(header[8..]))
+        {
+            throw new InvalidDataException($"{Path.GetFileName(path)} is no .grp archive with an entry {index}.");
+        }
+
+        Span<byte> record = stackalloc byte[EntryLength];
+        stream.Position = HeaderLength + (long)index * EntryLength;
+        stream.ReadExactly(record);
+        var offset = BinaryPrimitives.ReadUInt32LittleEndian(record);
+        var size = BinaryPrimitives.ReadUInt32LittleEndian(record[4..]);
+        if (offset + (long)size > stream.Length || size > int.MaxValue)
+        {
+            throw new InvalidDataException($"{Path.GetFileName(path)}: entry {index} runs past the end of the file.");
+        }
+
+        var member = new byte[size];
+        stream.Position = offset;
+        stream.ReadExactly(member);
+        return member;
+    }
+
     /// <summary>Parses the directory, throwing <see cref="InvalidDataException" /> when it does not tile.</summary>
     public static VanBurenGrpArchive Parse(ReadOnlySpan<byte> bytes, string name)
     {
