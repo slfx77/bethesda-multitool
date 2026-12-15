@@ -114,7 +114,9 @@ internal static class NifExportSceneBuilder
     /// <summary>
     ///     Applies the modern renderer extractor's resolved material state to hierarchy/skin-preserving
     ///     mesh parts. Geometry and binding stay untouched; matching is anchored to the originating NIF
-    ///     shape block so duplicate shape names cannot cross-wire materials.
+    ///     shape block so duplicate shape names cannot cross-wire materials. The texture coordinates are the one
+    ///     exception: the material's scale and offset are already in the renderer extractor's coordinates, and a
+    ///     material file or swap can change them.
     /// </summary>
     internal static void ApplyModernMaterialState(GlbScene scene, NifRenderableModel modernModel)
     {
@@ -150,12 +152,18 @@ internal static class NifExportSceneBuilder
                 continue;
             }
 
+            var submesh = RenderableSubmeshCloner.CloneGeometryWithRenderState(geometry, materialSource);
+            if (submesh.UVs is { } uvs && materialSource.UVs is { } scaled && scaled.Length == uvs.Length)
+            {
+                scaled.CopyTo(uvs, 0);
+            }
+
             scene.MeshParts[index] = new GlbMeshPart
             {
                 Name = part.Name,
                 NodeIndex = part.NodeIndex,
                 Skin = part.Skin,
-                Submesh = RenderableSubmeshCloner.CloneGeometryWithRenderState(geometry, materialSource)
+                Submesh = submesh
             };
         }
     }

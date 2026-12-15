@@ -174,6 +174,52 @@ public sealed class Fallout76InlineMaterialTests
         Assert.Same(material.ShaderMetadata, part.Submesh.ShaderMetadata);
     }
 
+    [Fact]
+    public void MaterialTransferTakesTheTextureScaleAndOffset()
+    {
+        // A man's stubble repeats its texture three times; without the scale the dots are three times too large.
+        var bytes = NifK7Fallout76Fixtures.Scene(shader: new NifK7Lighting
+        {
+            Slots = [FaceDiffuse, FaceNormal, "", "", "", "", "", "", "", Reflectance, "", "", "", "", ""],
+            UvScale = (3f, 2f),
+            UvOffset = (0.25f, 0.5f)
+        });
+        var info = Assert.IsType<NifInfo>(NifParser.Parse(bytes));
+        var model = Assert.IsType<NifRenderableModel>(NifGeometryExtractor.Extract(bytes, info));
+        var material = Assert.Single(model.Submeshes);
+        var scaled = Assert.IsType<float[]>(material.UVs);
+        var stored = new float[scaled.Length];
+        for (var i = 0; i < stored.Length; i += 2)
+        {
+            stored[i] = (scaled[i] - 0.25f) / 3f;
+            stored[i + 1] = (scaled[i + 1] - 0.5f) / 2f;
+        }
+
+        var geometry = new RenderableSubmesh
+        {
+            ShapeName = material.ShapeName,
+            Positions = new float[material.Positions.Length],
+            Triangles = (ushort[])material.Triangles.Clone(),
+            UVs = stored,
+            SourceBlockIndex = material.SourceBlockIndex
+        };
+        var scene = new GlbScene();
+        scene.MeshParts.Add(new GlbMeshPart
+        {
+            Name = "Beard",
+            NodeIndex = 7,
+            Submesh = geometry
+        });
+
+        NifExportSceneBuilder.ApplyModernMaterialState(scene, model);
+
+        var result = Assert.Single(scene.MeshParts).Submesh;
+        Assert.Contains(scaled, static value => value != 0f);
+        Assert.Equal(scaled, result.UVs);
+        Assert.NotSame(material.UVs, result.UVs);
+        Assert.Equal(geometry.Positions, result.Positions);
+    }
+
     private static RenderableSubmesh Extract(byte[] bytes)
     {
         var info = Assert.IsType<NifInfo>(NifParser.Parse(bytes));
