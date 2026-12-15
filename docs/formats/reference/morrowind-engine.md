@@ -83,10 +83,18 @@ another reference file (the table in CLAUDE.md lists them).
   skeleton root as diag(W, W, H) (W the RADT weight, H the height of the actor's sex); skinned parts are skinned once
   from the scaled bones, rigid parts inherit it; creatures get none. Skinned vertices of Morrowind actor scenes blend
   linearly (BethesdaViewerSkinPose12.UsesLinearSkinning); raw-NIF previews of Morrowind files carry game Unknown and
-  keep their existing blend (a known gap). OPEN READ: a creature may load its x file (`X<stem>.NIF`) as an NPC does (one
-  reader: the CREA vtable's load and x-file entries 0x4f0400, 0x4f0790 are the NPC_ vtable's; 52 of 53 creature models
-  of Morrowind.bsa have both files, equal in shapes and names, node transforms not compared); BMT draws the plain file
-  until the read is repeated. Built and drawn in the Actors tab on the committed build's program (UI Automation look
+  keep their existing blend (a known gap). A creature loads its x file (`X<stem>.NIF`)
+  as an NPC does (read twice; BMT since MW-XBOX-ACTORS): both vtables hold the load 0x4f0400, which asks the x test
+  0x4f0790, and when it says yes loads `Meshes\X<stem>.NIF` with no way back to the plain file, else the plain file. The
+  test is 0x47d640: the plain NIF is there and `X<stem>.KF` is too; with Morrowind.ini [General] SkipKFExtraction set
+  (0x7c93cc, 0 by default) only the KF is asked, and without it a missing or old KF is extracted from the plain NIF
+  first (0x47d0c0). Measured (TestOutput/matrix-plan-20261116/MW-XBOX-ACTORS/oracle): of the Steam masters' 89 creature
+  models 87 have both files and draw the same shapes at the same stored pose (largest vertex distance 0), golden
+  saint.nif and liche.nif only the plain one; the Xbox archives hold only the x file (50 of 51 models in 2002, 83 of 86
+  on Game of the Year), so until then the app refused 257 of 260 and 387 of 396 creatures there. The Xbox models'
+  "Tri Shadow" shapes lost their names, so the name rule cannot find them, but all 249 nameless shapes of its 86 creature
+  models (Game of the Year) carry the hidden flag, which the reader honors: 80 of the 86 draw the PC model's list of
+  shapes, name for name, and the other six differ by the art (merged bear claws and wolf bodies). Built and drawn in the Actors tab on the committed build's program (UI Automation look
   TestOutput/evidence-20261116/looks/out/17-mw-actors-npc-v4; the same five on trial build 30t, -v1): braynas hlervu,
   farusea salas, lord cluttermonkey, ughash gro-batul and ordinator wander, each scene ready (26 to 51 parts). Seen by
   our scripted looks; whether each piece sits on its limb is not judged by them, and the owner has not looked.

@@ -9,7 +9,7 @@ namespace BethesdaMultitool.Core.Formats.Nif.Rendering.Npc.Morrowind;
 ///     the worn set by the auto-equip (<see cref="MorrowindAutoEquip" />), then the three layers per slot
 ///     (<see cref="MorrowindSlotLayers" />): the race skin, the head and hair, then the equipment with its covers,
 ///     pre-covers and the helmet's hair removal; per slot the highest layer holding a part is drawn. A missing part
-///     leaves a slot empty and never refuses. A creature is its one NIF. Morrowind never goes through a TES4-family
+///     leaves a slot empty and never refuses. A creature is its one model. Morrowind never goes through a TES4-family
 ///     planner, and no TES4 actor comes here.
 ///     <para>
 ///         Each rule names its source: a read of Morrowind.exe (claim ids "A R3.6", "B R7-3": the investigators'
@@ -139,8 +139,15 @@ internal static class MorrowindActorComposer
 
     /// <summary>
     ///     "meshes\" + the path with "x" inserted after its last backslash ("meshes\xbase_anim.nif",
-    ///     "meshes\r\xfoo.nif"): the x file the plan lists first (ours, B R7-8 partly, B rule 3). The program writes
-    ///     an upper-case X and cuts the extension (B R7-7); the archive lookup ignores case, so the plan writes "x".
+    ///     "meshes\r\xfoo.nif"): the x file the plan lists first. The program writes an upper-case X and cuts the
+    ///     extension (B R7-7); the archive lookup ignores case, so the plan writes "x".
+    ///     <para>
+    ///         Read in Morrowind.exe: an NPC and a creature load through the same function (0x4f0400). When
+    ///         <c>X&lt;stem&gt;.KF</c> is there (0x47d640; the plain NIF must be too, unless Morrowind.ini sets
+    ///         SkipKFExtraction) the model is <c>X&lt;stem&gt;.NIF</c>, else the plain file. Listing the x NIF first
+    ///         gives the same file in the archives of the Steam release and of both Xbox discs: no creature there has
+    ///         an x NIF without its KF. The Xbox discs hold only the x file of every animated creature.
+    ///     </para>
     /// </summary>
     internal static string XMeshPath(string storedModel)
     {
@@ -205,8 +212,8 @@ internal static class MorrowindActorComposer
     }
 
     /// <summary>
-    ///     A creature is its MODL (ours: creature skeleton files are not part of the reads; its equipment is a note,
-    ///     XSCL not applied); an empty MODL is refused (ours).
+    ///     A creature is its MODL, the x file first (<see cref="XMeshPath" />); its equipment is a note, XSCL not
+    ///     applied, and an empty MODL is refused (ours).
     /// </summary>
     private static MorrowindActorPlan ComposeCreature(MorrowindActorPlan plan, Tes3ActorData actor, Tes3IdIndex ids)
     {
@@ -238,7 +245,7 @@ internal static class MorrowindActorComposer
         }
 
         var model = MeshPath(actor.Model);
-        return plan with { SkeletonPath = model, SkeletonFiles = [model], Notes = notes };
+        return plan with { SkeletonPath = model, SkeletonFiles = [XMeshPath(actor.Model), model], Notes = notes };
     }
 
     private static MorrowindActorPlan ComposeNpc(MorrowindActorPlan plan, Tes3ActorData actor,

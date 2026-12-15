@@ -802,8 +802,8 @@ public sealed class MorrowindActorComposerTests
     }
 
     /// <summary>
-    ///     A creature is its MODL; its weapon is a note. Near miss: the creature sent through the race path (it has
-    ///     no RNAM: a RaceNotFound refusal).
+    ///     A creature is its MODL, the x file first; its weapon is a note. Near misses: the creature sent through the
+    ///     race path (it has no RNAM: a RaceNotFound refusal); the plain file alone, which the Xbox discs lack.
     /// </summary>
     [Fact]
     public void CreatureIsItsModel()
@@ -816,7 +816,7 @@ public sealed class MorrowindActorComposerTests
         Assert.Equal(MorrowindActorRefusal.None, plan.Refusal);
         Assert.True(plan.IsCreature);
         Assert.Equal(@"meshes\r\Mudcrab.NIF", plan.SkeletonPath);
-        Assert.Equal(@"meshes\r\Mudcrab.NIF", Assert.Single(plan.SkeletonFiles));
+        Assert.Equal([@"meshes\r\xMudcrab.NIF", @"meshes\r\Mudcrab.NIF"], plan.SkeletonFiles);
         Assert.Empty(plan.Parts);
         Assert.Empty(plan.Slots);
         Assert.Equal(new MorrowindActorNote(MorrowindActorNoteKind.CreatureEquipmentNotDrawn, "sword"),

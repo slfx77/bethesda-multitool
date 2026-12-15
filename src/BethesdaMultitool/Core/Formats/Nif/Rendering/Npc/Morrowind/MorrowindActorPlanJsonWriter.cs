@@ -38,7 +38,7 @@ internal static class MorrowindActorPlanJsonWriter
         ("headAndHair",
             "read: BNAM into slot 0, KNAM into slot 1 (A R3.6); a missing BODY leaves the slot empty: inferred"),
         ("skeleton", "read: stored names cleared, then beast, female, default (B R7-2, R7-3)"),
-        ("skeletonXFile", "ours: the x file first when present (B R7-8 partly)"),
+        ("skeletonXFile", "read: the x file, which the program loads when its X<stem>.KF is there"),
         ("weapons", "read: not drawn at rest (B R9-4, R9-6)"),
         ("lights",
             "inferred: the record walk equips no light (A rule 1); an equipped light: slot 10, layer 2 (B R9-8)"),

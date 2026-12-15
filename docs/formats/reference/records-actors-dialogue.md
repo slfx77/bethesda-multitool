@@ -2446,8 +2446,8 @@ OURS until a read settles it: the NPCO stored order as the walk order (A open 1)
 (iBaseArmorSkill for the three armor skills, Unarmored 0, so each armor type wears its highest AR: A open 2, an owner
 decision); leveled lists not rolled and not worn (the program rolls them first: A R3.15, an owner decision); the
 defaults of settings no plugin stores (fUnarmoredBase1 0.05 and fUnarmoredBase2 0.1 are the program's table, the others
-Morrowind.esm's); which of two skin candidates is the later (the highest FormID: A R5.6); the x skeleton file listed
-first (B R7-8 partly); a creature is its MODL alone. Since `ec56ade1d` Explore > Data > Actors on a
+Morrowind.esm's); which of two skin candidates is the later (the highest FormID: A R5.6); a creature is its
+MODL alone, its x file first as for an NPC (read: morrowind-engine.md). Since `ec56ade1d` Explore > Data > Actors on a
 Morrowind plugin lists its winning NPC_ and CREA definitions (2,675 and 260 on Morrowind.esm) and draws each from its
 plan (morrowind-engine.md, "Morrowind actors drawn from their body parts"): the service every game's Actors tab uses,
 built by NpcBrowserService.TryCreateMorrowind over the parsed TES3 records, never through the TES4-family appearance

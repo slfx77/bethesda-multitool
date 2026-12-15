@@ -132,7 +132,7 @@ internal enum MorrowindActorNoteKind
     /// </summary>
     GameSettingDefaulted,
 
-    /// <summary>A creature's weapon or armor: a creature is its one NIF (ours).</summary>
+    /// <summary>A creature's weapon or armor: a creature is its one model (ours).</summary>
     CreatureEquipmentNotDrawn
 }
 
@@ -270,7 +270,8 @@ internal sealed record MorrowindActorPlan
     public string? SkeletonPath { get; init; }
 
     /// <summary>
-    ///     The skeleton files to try in order: the x file first, then the plain one (ours, B R7-8 partly).
+    ///     The skeleton (or creature) files to try in order: the x file first, then the plain one
+    ///     (<see cref="MorrowindActorComposer.XMeshPath" />).
     /// </summary>
     public IReadOnlyList<string> SkeletonFiles { get; init; } = [];
 
