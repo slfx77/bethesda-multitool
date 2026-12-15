@@ -81,7 +81,7 @@ A standalone companion app for transcribing Fallout: New Vegas voice files using
 
 <!-- compat-matrix:begin (generated from the matrix data; edit the data and re-render, not this table) -->
 
-Verified as of 2026-12-14 (the main branch, including the original-release Skyrim actor, voice and Havok work and two Special Edition actor stills).
+Verified as of 2026-12-15 (the main branch, including the original-release Skyrim actor, voice and Havok work and two Special Edition actor stills).
 
 The releases below that are not marked Unsupported can be browsed in the app, but no build has every feature yet. Fallout: New Vegas on PC and Xbox 360 comes closest: it draws the full world with placed actors, plays model animations in Model Tools, assembles actors with FaceGen heads and worn gear, steps through dialogue with Back and Forward, with voice on PC (the Xbox 360 voices are XMA, which the Dialogue tab does not play), and shows curated record views with script source. Fallout 3 and Oblivion on PC follow, with the gaps listed under their tables. The classic games are strongest on maps: Arena, Battlespire, Redguard, every Oblivion PSP prototype and (2D by design) the Steam releases of Fallout, Fallout 2 and Fallout Tactics and the original Fallout and Fallout 2 CDs are Yes. The original Fallout Tactics CDs open in place through Disc 1. Records, Dialogue and the mission01 2D map are Partial.
 
@@ -147,7 +147,7 @@ Columns: **Records**: record views, formatting and scripts; **Dialogue**: conver
   - Mesh (✓): Textured mesh preview; thumbnails seen in app
   - World (◐): Towns, wilderness and dungeons with sky; textured 2D
   - NPC construction (◐): 42 creatures listed; all billboards draw (tests)
-  - Saves (◐): Saves open in Explore and the CLI: character, clock, quests
+  - Saves (◐): Saves show stats, spells, inventory, equipment (tests)
 - **PC (CD 1.0):** CD 1.0, 1996-9-6 (Build #165).
   - Records (◐): 29,230 records; quest page, labeled views; seen
   - Dialogue (◐): Quest pages with faces and sounds; faces not yet seen
@@ -552,14 +552,14 @@ Columns: **Records**: record views, formatting and scripts; **Dialogue**: conver
 
 | Platform | Records | Dialogue | Audio | Video | Mesh | World | NPC construction | Saves |
 | -------- | ------- | -------- | ----- | ----- | ---- | ----- | ---------------- | ----- |
-| PS2      | ◐       | ◐        | CLI   | ✗     | CLI  | ◐     | ◐                | ✗     |
+| PS2      | ◐       | ◐        | CLI   | ◐     | CLI  | ◐     | ◐                | ✗     |
 | Xbox     | ◐       | ◐        | ◐     | ◐     | CLI  | ◐     | ◐                | ✗     |
 
 - **PS2:** PS2 2003-10-1 (game folder or disc image).
   - Records (◐): Raw definition records; no scripts
   - Dialogue (◐): 3,933 strings; no speakers or flow
   - Audio (CLI): Effect banks decode via CLI; voices, music unread
-  - Video (✗): 59 MPEG-2 movies in MOVIES.CLP; no decoder
+  - Video (◐): 59 MPEG-2 movies play silent; tested
   - Mesh (CLI): Meshes and textures via CLI
   - World (◐): 52 of 54 in 3D; textured 2D layers
   - NPC construction (◐): Posed in levels; no list or thumbnails
@@ -671,7 +671,7 @@ Columns: **Records**: record views, formatting and scripts; **Dialogue**: conver
 - **Xbox 360 (memory dumps):** Xbox 360 memory dumps (not a game build).
   - Records (✓): Labeled records, links, rebuilt scripts; one dump seen
   - Dialogue (✓): Resident forms only; provenance view not yet seen
-  - Audio (◐): Carved XMA saved as XMA; nothing plays
+  - Audio (◐): Assets plays 1,844 of 3,437 XMA (tests)
   - Video (n/a): Memory images; movies stream, not resident
   - Mesh (◐): Explore previews carved NIFs and reconstructed runtime meshes. A NIF can use textures supplied by the Load Order. Runtime meshes without material paths display as geometry.
   - World (◐): Captured cells over master terrain; no actors
