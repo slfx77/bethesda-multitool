@@ -204,10 +204,14 @@ public sealed class PlacedReferenceExtrasTests
             BaseFormId = 0x5678,
             ModelPath = "meshes\\clutter\\rock01.nif",
             X = 1f, Y = 2f, Z = 3f,
-            Scale = 1f
+            Scale = 1f,
+            // Cell linkage tags every reference, so this tag must not be an extra: as one it gave
+            // all 1.79M references of Fallout4.esm a side object.
+            AssignmentSource = "CellGrup"
         };
 
         Assert.Null(plain.Extras);
+        Assert.Equal("CellGrup", plain.AssignmentSource);
     }
 
     [Fact]

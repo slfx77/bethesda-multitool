@@ -475,15 +475,13 @@ public record PlacedReference : IReflectedEsmModel
         }
     }
 
-    /// <summary>How this ref was assigned to its cell during DMP linkage (ParentCell, GridMap, or Virtual).</summary>
-    public string? AssignmentSource
-    {
-        get => _extras?.AssignmentSource;
-        init
-        {
-            if (value is not null || _extras is not null) _extras = Seed with { AssignmentSource = value };
-        }
-    }
+    /// <summary>
+    ///     How this ref was assigned to its cell (CellGrup, ParentCell, GridMap, Virtual and so on).
+    ///     Inline, not in <see cref="PlacedReferenceExtras" />: cell linkage sets it on every reference,
+    ///     so as an extra it gave all of them a 280-byte side object (1.79M, 478 MB, in Fallout4.esm).
+    ///     The values are shared string literals, so the field costs one pointer.
+    /// </summary>
+    public string? AssignmentSource { get; init; }
 
     /// <summary>
     ///     Record header flag 0x80 (bit 7), xEdit's REFR "Turn Off Fire". Its Oblivion meaning is Read in
