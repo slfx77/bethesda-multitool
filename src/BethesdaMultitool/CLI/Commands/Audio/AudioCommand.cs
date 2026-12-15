@@ -4,6 +4,7 @@ using System.Runtime.InteropServices;
 using BethesdaMultitool.CLI.Shared;
 using BethesdaMultitool.Core.AssetBrowse;
 using BethesdaMultitool.Core.Formats.Audio;
+using BethesdaMultitool.Core.Formats.Audio.Wwise;
 using BethesdaMultitool.Core.Formats.Bink;
 using BethesdaMultitool.Core.Formats.Travels.OblivionPsp;
 using BethesdaMultitool.Core.Formats.Xma;
@@ -27,7 +28,9 @@ namespace BethesdaMultitool.CLI.Commands.Audio;
 ///     Xbox IMA ADPCM (the Morrowind Xbox discs' effects and voices) decodes to 16-bit PCM through Shared's decoder
 ///     (<see cref="XboxAdpcmWave" />); Oblivion PSP ATRAC3, Shadowkey Ogg Vorbis music and the New Vegas PS3 sounds
 ///     (IMA ADPCM, <see cref="ImaAdpcmWave" />) decode to PCM WAV with FFmpeg. An AIFF sound
-///     (<see cref="AiffFile" />) converts to WAV. A Brotherhood of Steel clump sound with no RIFF header, a PS2
+///     (<see cref="AiffFile" />) converts to WAV. A Starfield Wwise sound (<see cref="WwiseAudio" />) decodes to PCM
+///     WAV, a Vorbis one with FFmpeg and the codebooks of the Starfield.exe found above the input. A Brotherhood of
+///     Steel clump sound with no RIFF header, a PS2
 ///     <c>VAGp</c> file or a headerless PS2 or Xbox stream (<see cref="BosClumpSound" />), decodes to 16-bit PCM. A
 ///     Windows Media Audio file (ASF, the Morrowind Xbox music) is reported by <c>info</c> and refused by
 ///     <c>decode</c>: the cross-platform CLI has no WMA decoder. <c>info</c> reports each format through the same
@@ -866,10 +869,11 @@ public static class AudioCommand
         var isBink = BinkFile.IsBink(bytes);
         var isXwma = XwmaFile.HasSignature(bytes);
         var isIma = RiffWaveFile.IsImaAdpcm(bytes);
-        if (isOgg || isBink || isXma || isXwma || isIma || Atrac3Wave.IsAtrac3(bytes))
+        var isWwise = WwiseSound.IsWwise(bytes);
+        if (isOgg || isBink || isXma || isXwma || isIma || isWwise || Atrac3Wave.IsAtrac3(bytes))
         {
             // Sound archives repeat basenames across speakers and effects. Preserve the member folders in batch exports.
-            var path = (isOgg || isBink || isXma || isXwma || isIma) && archiveMember is not null
+            var path = (isOgg || isBink || isXma || isXwma || isIma || isWwise) && archiveMember is not null
                 ? AssetExportService.ResolveDestination(Path.GetFullPath(outputDir),
                     Path.ChangeExtension(archiveMember.Replace('\\', '/'), ".wav"))
                 : Path.Combine(outputDir, AssetExportService.OutputStem(name) + ".wav");
@@ -881,6 +885,8 @@ public static class AudioCommand
                 (_, true) => (await XmaWavConverter.DecodePcmAsync(bytes, cancellationToken), "XMA"),
                 _ when isXwma => (await XwmaFile.DecodeAsync(bytes, cancellationToken), "XWMA"),
                 _ when isIma => (await ImaAdpcmWave.DecodeAsync(bytes, cancellationToken), "IMA ADPCM"),
+                _ when isWwise => (await WwiseAudio.DecodeAsync(bytes, name, [Path.GetFullPath(input)],
+                    cancellationToken), "Wwise"),
                 _ when isBink => (await BinkSoundtrack.DecodeAsync(bytes, name, cancellationToken), "Bink audio"),
                 _ => (await decodeAtrac3(bytes, cancellationToken), "ATRAC3")
             };
@@ -1096,6 +1102,28 @@ public static class AudioCommand
             table.AddRow("After the RIFF", string.Create(culture, $"{layout.TrailingBytes:N0} byte(s), not decoded"));
         }
 
+        AnsiConsole.Write(table);
+    }
+
+    /// <summary>
+    ///     Reports a Wwise sound through the reader <c>audio decode</c> decodes it with (<see cref="WwiseSound" />).
+    ///     The codebooks and FFmpeg a Vorbis one needs are not looked for here.
+    /// </summary>
+    private static void ShowWwise(WwiseSound sound)
+    {
+        var culture = CultureInfo.InvariantCulture;
+        AnsiConsole.MarkupLine("[bold cyan]{0}[/] [grey]RIFF/WAVE, Wwise (decode writes a 16-bit PCM .wav)[/]",
+            Markup.Escape(sound.Name));
+
+        var table = new Table { Border = TableBorder.Rounded };
+        table.AddColumn("Property");
+        table.AddColumn("Value");
+        table.AddRow("Format", sound.IsVorbis ? "Wwise Vorbis (0xFFFF)" : "Wwise PCM (0xFFFE), 16-bit");
+        table.AddRow("Sample rate", $"{sound.SampleRate.ToString(culture)} Hz");
+        table.AddRow("Channels", sound.Channels.ToString(culture));
+        table.AddRow("Data bytes", sound.Data.Length.ToString("N0", culture));
+        table.AddRow("Frames", sound.FrameCount.ToString("N0", culture));
+        table.AddRow("Duration", $"{sound.DurationSeconds.ToString("F3", culture)} s");
         AnsiConsole.Write(table);
     }
 
@@ -1942,6 +1970,12 @@ public static class AudioCommand
         if (RiffWaveFile.IsImaAdpcm(bytes))
         {
             ShowImaAdpcm(name, ImaAdpcmWave.Read(bytes, name));
+            return;
+        }
+
+        if (WwiseSound.IsWwise(bytes))
+        {
+            ShowWwise(WwiseSound.Read(bytes, name));
             return;
         }
 

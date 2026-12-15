@@ -215,3 +215,39 @@ Measured on the 1,457,098,709-byte `Starfield.esm` (SHA-256
 - The INFOs hold 43,292 conditions. ANAM names a specific NPC on 2,547 lines. Another 3,082 contain a required, positive subject GetIsID that identifies one NPC. An alternative, a faction, a voice type and a quest alias each carry different evidence from an individual speaker.
 - QUST uses 16-bit unsigned stage and objective indices. Its 202 dialogue conditions precede NEXT. The other 12,324 conditions belong to Story Manager, aliases, stage entries, objectives' targets or rewards. Quest names and objective text use STRINGS. Stage log text uses DLSTRINGS.
 - All 7,613 scenes refer to a quest. Their 32,879 phases contain authored start and completion conditions. The 36,290 actions include 5,379 player-dialogue actions with 20,797 ordered player/NPC topic pairs. These actions store up to 21 choices. Every one of the 31,602 nonnegative action actor IDs resolves to a named alias in the owning quest. A phase listing shows stored actions and alternatives. Runtime condition selection, alias filling and audio playback require separate evidence.
+
+## Starfield's sounds: Wwise `.wem` (2026-12-15, SF-WWISE-AUDIO)
+
+Measured December 15, 2026 on the Steam install (Starfield.exe 1.16.244.0) with Python and C readers written apart from
+the app; the code is `Core/Formats/Audio/Wwise/`. No Wwise tool, library or source was used: the layout comes from the
+files and the Vorbis I specification.
+
+- **The population.** The archives hold 382,013 `.wem` files (29 GB), stored unpacked in BA2 archives. Each is a RIFF
+  WAVE with an exact RIFF length, `data` as its last chunk, and one of two format chunks. Vorbis: tag 0xFFFF, 66 bytes,
+  362,085 files (349,118 mono, 12,967 stereo). 16-bit PCM: tag 0xFFFE, 24 bytes, 19,928 files (10,783 mono, 9,145
+  stereo). ⚠ Tag 0xFFFE is also the standard's extensible format, whose chunk has 40 bytes: the length tells them apart.
+- **The Vorbis format chunk**, little-endian, by its own offsets: 24 frames (u32); 28 and 32 the loop's byte offsets
+  (u32); 36 and 38 the frames to drop at the loop's ends (u16); 40 the seek table's length (u32); 44 the first audio
+  packet's offset (u32); 48 the largest packet's length (u16); 50 the frames to drop from the last packet (u16); 52 and
+  56 decoder memory sizes (u32); 60 a number for the setup header (u32); 64 and 65 the block sizes as powers of two
+  (u8; always 8 and 11).
+- **The data chunk** is the seek table, the setup packet, then the audio packets, each after its length (u16), to the
+  last byte. The packets' block sizes add up to the stated frames, less the frames to drop, on 362,085 of 362,085.
+- **What Wwise drops and the rebuild puts back.** In the setup header: the codebooks (a 10-bit number each instead), the
+  time domain transforms, the floor and mapping types, a mode's window and transform types, and the upper 14 bits of a
+  residue's type. In an audio packet: the type bit and, from a long block, the two bits for its neighbors' sizes. The
+  game uses 18 setup headers.
+- **The codebooks are in the game's program, not in the app.** Starfield.exe and its CreationKit.exe hold the same 598
+  in one run of 71,991 bytes (file offsets 62,014,176 and 147,634,704), found by the first book's eight bytes and taken
+  only when all 598 are complete prefix codes. ⚠ A packed book takes `bits / 8 + 1` bytes, one more than its bits need
+  when they end on a byte boundary. The app reads them at run time from the program nearest above the sound's archive or
+  file; without it a Vorbis sound does not play and the message names the file. PCM needs no program.
+- **Checks.** 324 sounds rebuilt in Python decode in FFmpeg without a message to exactly their frames. The Windows
+  speech recognizer, given the subtitles of 40 decoded English voice lines to choose from, named the right one for 20,
+  a wrong one for none, and gave no answer for 20. `StarfieldWwiseAudioRetailTests` pins two sounds per setup header to
+  the byte.
+- **Voice lines** are `sound/voice/<plugin>/<voice type>/<media ID as 8 hex digits>.wem`; the media ID is the one the
+  INFO's TRDA stores. The Dialogue tab does not play them yet.
+- **Not read:** the seek table, loops (a sound plays once), and the 38 sound banks (`.bnk`). One bank holds sounds:
+  2858723854, 97 in the Vorbis form above, none of them also loose; the patch archive repeats it with the same 97. Four
+  other bank files embed 178 entries that are effect data (not RIFF), and 32 embed nothing.

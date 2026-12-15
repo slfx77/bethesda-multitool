@@ -531,9 +531,9 @@ public static class AssetTreeBuilder
             // XWM is XWMA music and FUZ a voice line (lip data, then an XWMA stream): Skyrim on PC and Xbox 360,
             // measured; the later Creation Engine games use the same extensions (not measured). ADP is a New Vegas
             // PS3 voice line, RIFF WAVE in IMA ADPCM (ImaAdpcmWave); the format census of December 2, 2026 found the
-            // extension in no other build.
+            // extension in no other build. WEM is Wwise's: every sound and voice line of Starfield (WwiseSound).
             "wav" or "mp3" or "ogg" or "xma" or "voc" or "acm" or "snd" or "hmi" or "xmi" or "mid" or "wma"
-                or "xwm" or "fuz" or "adp" => AssetNodeKind.Audio,
+                or "xwm" or "fuz" or "adp" or "wem" => AssetNodeKind.Audio,
             // BK2 is Bink 2, which this build lists but cannot decode: its tile states so (AssetThumbnailSource).
             // M2V and SMG are MPEG-2 video streams: Brotherhood of Steel's PlayStation 2 movies.
             "bik" or "mve" or "flc" or "vid" or "smk" or "cel" or "bk2" or "m2v" or "smg" => AssetNodeKind.Video,

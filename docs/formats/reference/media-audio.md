@@ -106,3 +106,9 @@ while carving (XMA to WAV, DDX to DDS, a NIF's conversion) left its name reserva
 format's own folder (130 empty .xma in that carve); CarveWriter now deletes the reservation when it is still empty.
 Tests: DumpXmaAudioRetailTests (opt-in: every dump through Explore's route, the full analysis against the light one, a
 real carve) and CarveWriterReservationTests (default suite).
+
+## Starfield: Wwise `.wem`
+
+Every Starfield sound is a Wwise file: PCM, or Vorbis with its headers cut down. `audio info`, `audio decode` and the
+Assets pane read both; Vorbis needs FFmpeg and the Starfield.exe above the input, which holds the codebooks. The layout
+and the counts are in `starfield.md`, "Starfield's sounds".

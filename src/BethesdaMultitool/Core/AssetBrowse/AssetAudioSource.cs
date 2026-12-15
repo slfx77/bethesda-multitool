@@ -1,6 +1,7 @@
 using System.Buffers.Binary;
 using System.Runtime.InteropServices;
 using BethesdaMultitool.Core.Formats.Audio;
+using BethesdaMultitool.Core.Formats.Audio.Wwise;
 using BethesdaMultitool.Core.Formats.BrotherhoodOfSteel;
 using BethesdaMultitool.Core.Formats.Interplay;
 using BethesdaMultitool.Core.Formats.Xma;
@@ -85,6 +86,11 @@ internal readonly record struct PlayableAudio(byte[] Riff, int SampleRate, int B
 ///         (<see cref="AssetNode.IsClumpSound" />) and <see cref="BosClumpSound" /> decodes them, a stream at the rate
 ///         of the slot the game plays it in, a loop once.
 ///     </para>
+///     <para>
+///         Starfield stores every sound and voice line as a Wwise file (<c>.wem</c>). <see cref="LoadAsync" /> decodes
+///         them (<see cref="WwiseAudio" />): PCM as it is, Vorbis through FFmpeg with the codebooks of the
+///         Starfield.exe found above the source, and it says so when either is missing.
+///     </para>
 /// </summary>
 internal static class AssetAudioSource
 {
@@ -102,6 +108,9 @@ internal static class AssetAudioSource
     // The largest New Vegas PS3 sound is 1,770,668 bytes stored (about 7 MB decoded); the bound is the XMA preview's.
     private const int ImaAdpcmDecodedBudget = XmaDecodedBudget;
 
+    // Starfield's largest .wem is 57,960,064 bytes (PCM); the longest Vorbis one decodes to 62,798,400.
+    internal const int WwisePreviewBudget = 64 * 1024 * 1024;
+
     internal static bool IsXma(string path) =>
         Path.GetExtension(path).Equals(".xma", StringComparison.OrdinalIgnoreCase);
 
@@ -117,6 +126,10 @@ internal static class AssetAudioSource
 
     /// <summary>A New Vegas PlayStation 3 voice line: RIFF WAVE in Microsoft IMA ADPCM (<see cref="ImaAdpcmWave" />).</summary>
     internal static bool IsAdp(string path) => Path.GetExtension(path).Equals(".adp", StringComparison.OrdinalIgnoreCase);
+
+    /// <summary>A Wwise media file: every sound and voice line of Starfield (<see cref="WwiseAudio" />).</summary>
+    internal static bool IsWem(string path) =>
+        Path.GetExtension(path).Equals(".wem", StringComparison.OrdinalIgnoreCase);
 
     /// <summary>Containers the platform player opens directly, so no conversion is needed.</summary>
     private static readonly string[] PassThroughExtensions = [".wav", ".mp3", ".ogg", ".flac", ".m4a", ".wma"];
@@ -144,13 +157,14 @@ internal static class AssetAudioSource
         return extension.Equals(".voc", StringComparison.OrdinalIgnoreCase)
                || extension.Equals(".acm", StringComparison.OrdinalIgnoreCase)
                || IsRws(node.Name) || IsXma(node.Name) || IsXwma(node.Name) || IsFuz(node.Name) || IsAdp(node.Name)
+               || IsWem(node.Name)
                || PassThroughExtensions.Contains(extension, StringComparer.OrdinalIgnoreCase)
                || AssetMusicSource.IsSong(node);
     }
 
     /// <summary>
     ///     Prepares a native-playable sound off the UI thread, including Xbox 360 XMA, Skyrim's XWMA music and FUZ voice
-    ///     lines, PSP ATRAC3 and the New Vegas PlayStation 3 IMA ADPCM sounds via FFmpeg.
+    ///     lines, PSP ATRAC3, the New Vegas PlayStation 3 IMA ADPCM sounds and Starfield's Wwise Vorbis via FFmpeg.
     /// </summary>
     internal static async Task<PlayableAudio?> LoadAsync(AssetBrowseSession session, AssetNode node,
         CancellationToken cancellationToken)
@@ -160,7 +174,8 @@ internal static class AssetAudioSource
         cancellationToken.ThrowIfCancellationRequested();
         var xma = IsXma(node.Name);
         var xwma = IsXwma(node.Name) || IsFuz(node.Name);
-        if (!xma && !xwma && !IsRws(node.Name))
+        var wwise = IsWem(node.Name);
+        if (!xma && !xwma && !wwise && !IsRws(node.Name))
         {
             var loaded = await Task.Run(() => TryLoad(session, node, cancellationToken), cancellationToken)
                 .ConfigureAwait(false);
@@ -205,6 +220,16 @@ internal static class AssetAudioSource
             }
 
             wave = await XwmaFile.DecodeAsync(stream, cancellationToken, XmaDecodedBudget).ConfigureAwait(false);
+        }
+        else if (wwise)
+        {
+            if (!WwiseSound.IsWwise(read.Data))
+            {
+                return null;
+            }
+
+            wave = await WwiseAudio.DecodeAsync(read.Data, node.Name, [read.Entry.Source, session.SourcePath],
+                cancellationToken, XmaDecodedBudget).ConfigureAwait(false);
         }
         else if (xma)
         {
@@ -278,6 +303,11 @@ internal static class AssetAudioSource
             return FuzReader.MaximumEncodedBytes;
         }
 
+        if (IsWem(name))
+        {
+            return WwisePreviewBudget;
+        }
+
         return IsXwma(name) ? XwmaPreviewBudget : RwsPreviewBudget;
     }
 
@@ -292,7 +322,7 @@ internal static class AssetAudioSource
         ArgumentNullException.ThrowIfNull(node);
 
         if (!CanPlay(node) || IsRws(node.Name) || IsXma(node.Name) || IsXwma(node.Name) || IsFuz(node.Name) ||
-            AssetMusicSource.IsSong(node))
+            IsWem(node.Name) || AssetMusicSource.IsSong(node))
         {
             return null;
         }
