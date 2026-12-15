@@ -784,14 +784,12 @@ internal static class EsmWorldExtractor
         }
 
         var visualData = parsed.VisualData;
-        var textureLayers = visualData?.TextureLayers ?? [];
 
         return new ExtractedLandRecord
         {
             Header = header,
             Heightmap = parsed.Heightmap,
             ParsedHeightmap = parsed.Heightmap,
-            TextureLayers = textureLayers,
             VisualData = visualData is not null && (visualData.HasAny || visualData.UnattachedVtxtCount > 0)
                 ? visualData
                 : null,

@@ -32,8 +32,8 @@ public record ExtractedLandRecord : IReflectedEsmModel
     /// <summary>Parent worldspace FormID when known.</summary>
     public uint? WorldspaceFormId { get; init; }
 
-    /// <summary>Texture layers (ATXT/BTXT).</summary>
-    public List<LandTextureLayer> TextureLayers { get; init; } = [];
+    /// <summary>Texture layers (ATXT/BTXT) of <see cref="VisualData" />.</summary>
+    public List<LandTextureLayer> TextureLayers => VisualData?.TextureLayers ?? [];
 
     /// <summary>Structured visual LAND data (VCLR/VTEX/BTXT/ATXT/VTXT).</summary>
     public LandVisualData? VisualData { get; init; }

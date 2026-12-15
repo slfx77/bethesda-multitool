@@ -214,12 +214,9 @@ internal sealed class LandscapeTexturePalette : IMemoryPressureParticipant, IDis
             var visual = cell.LandVisualData;
             if (visual is null) continue;
 
-            if (visual.TextureLayers is { } layers)
+            foreach (var formId in visual.LayerTextureFormIds)
             {
-                foreach (var layer in layers)
-                {
-                    if (layer.TextureFormId != 0) unique.Add(layer.TextureFormId);
-                }
+                if (formId != 0) unique.Add(formId);
             }
 
             // VTEX-grid cells (Morrowind, and any FO76/Starfield cell whose BTD layer rebuild fell

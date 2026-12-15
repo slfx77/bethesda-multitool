@@ -9,6 +9,7 @@ using BethesdaMultitool.Core.Formats.Esm.Models.Records.AI;
 using BethesdaMultitool.Core.Formats.Esm.Models.Records.Misc;
 using BethesdaMultitool.Core.Formats.Esm.Models.Records.Quest;
 using BethesdaMultitool.Core.Formats.Esm.Models.Records.World;
+using BethesdaMultitool.Core.Formats.Esm.Models.World;
 using BethesdaMultitool.Core.Formats.Esm.Parsing;
 using BethesdaMultitool.Core.Formats.Esm.Plugin.Reference;
 using BethesdaMultitool.Core.Formats.Esm.Script.Conditions;
@@ -321,8 +322,16 @@ internal static class RecordCollectionFormIdRebaser
         object clone;
         try
         {
-            // Preserve the weather's internal, FormID-free loaded colour table when rebasing public references.
-            clone = model is WeatherRecord weather ? weather with { } : Activator.CreateInstance(modelType)!;
+            clone = model switch
+            {
+                // Preserve the weather's internal, FormID-free loaded colour table when rebasing public references.
+                WeatherRecord weather => weather with { },
+                // Preserve where the nav mesh bytes are read from. They keep the plugin's own FormIDs, read or held.
+                NavMeshRecord { RawSubrecordsSource: not null } navMesh => navMesh with { },
+                LandVisualData { IsReadOnDemand: true } land => land.WithMappedTextures(id => (uint)CloneValue(id,
+                    nameof(LandTextureLayer.TextureFormId), mapFormId, game, mapScriptReference)!),
+                _ => Activator.CreateInstance(modelType)!
+            };
         }
         catch (MissingMethodException)
         {
@@ -334,6 +343,11 @@ internal static class RecordCollectionFormIdRebaser
             if (modelType == typeof(RecordCollection) && property.Name == nameof(RecordCollection.DialogueTree))
             {
                 property.SetValue(clone, null);
+                continue;
+            }
+
+            if (IsReadOnDemand(model, property.Name))
+            {
                 continue;
             }
 
@@ -357,6 +371,14 @@ internal static class RecordCollectionFormIdRebaser
 
         return clone;
     }
+
+    /// <summary>Whether the plugin still holds a property's value, which the clone then reads for itself.</summary>
+    private static bool IsReadOnDemand(IReflectedEsmModel model, string property) => model switch
+    {
+        NavMeshRecord { RawSubrecordsSource: not null } => property == nameof(NavMeshRecord.RawSubrecords),
+        LandVisualData land => land.IsReadOnDemandPart(property),
+        _ => false
+    };
 
     private static uint[] RebaseUIntArray(uint[] source, Func<uint, uint> mapFormId)
     {

@@ -6,6 +6,8 @@ namespace BethesdaMultitool.Core.Formats.Esm.Models.Records.World;
 /// </summary>
 public record NavMeshRecord : IReflectedEsmModel
 {
+    private readonly List<NavMeshSubrecord> _rawSubrecords = [];
+
     /// <summary>FormID of the navigation mesh record.</summary>
     public uint FormId { get; init; }
 
@@ -44,7 +46,21 @@ public record NavMeshRecord : IReflectedEsmModel
     ///     has no NAVM (proto-only worldspaces, master-cell augmentation). Empty when
     ///     parsing failed or the record was a runtime-only stub.
     /// </summary>
-    public List<NavMeshSubrecord> RawSubrecords { get; init; } = [];
+    /// <remarks>
+    ///     A plugin's nav meshes are read from the file at every get (<see cref="RawSubrecordsSource" />), so take the
+    ///     list once. The counts beside it are known without it.
+    /// </remarks>
+    public List<NavMeshSubrecord> RawSubrecords
+    {
+        get => RawSubrecordsSource is { } source && _rawSubrecords.Count == 0 ? source() : _rawSubrecords;
+        init => _rawSubrecords = value;
+    }
+
+    /// <summary>
+    ///     Reads <see cref="RawSubrecords" /> from the plugin. All of Fallout 4's are 206 MB, and only the ones near the
+    ///     camera are ever drawn. Ignored when the list was set.
+    /// </summary>
+    internal Func<List<NavMeshSubrecord>>? RawSubrecordsSource { get; init; }
 
     /// <summary>Offset in the dump where this record was found.</summary>
     public long Offset { get; init; }

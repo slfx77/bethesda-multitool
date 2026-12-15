@@ -10,7 +10,24 @@ public record LandVisualData : IReflectedEsmModel
     // every initializer element into a throwaway list. An empty List is ~56 B, so keeping one per
     // instance costs ~2 MB across Appalachia's 40k cells against the 1,250 MB this file is here to
     // remove — not a trade worth being clever about.
-    private readonly List<LandTextureLayer> _textureLayers = [];
+    private List<LandTextureLayer> _textureLayers = [];
+
+    private byte[]? _vertexColors;
+    private byte[]? _vertexNormals;
+
+    // Set by ReadOnDemand: what the plugin still holds for this record, and how to read it.
+    private StoredParts _stored;
+    private Func<LandVisualData>? _readStored;
+    private uint[]? _layerTextureFormIds;
+
+    [Flags]
+    private enum StoredParts
+    {
+        None = 0,
+        Colors = 1,
+        Normals = 2,
+        Layers = 4
+    }
 
     /// <summary>
     ///     Parent CELL FormID from the recovered LAND hierarchy. Conversion planning uses this
@@ -19,7 +36,16 @@ public record LandVisualData : IReflectedEsmModel
     internal uint? SourceParentCellFormId { get; set; }
 
     /// <summary>VCLR payload, RGB triplets in LAND vertex order. Expected length is 3267 bytes.</summary>
-    public byte[]? VertexColors { get; init; }
+    /// <remarks>A get may read the plugin (<see cref="ReadOnDemand" />), so take the array once.</remarks>
+    public byte[]? VertexColors
+    {
+        get => Stored(StoredParts.Colors) is { } stored ? stored.VertexColors : _vertexColors;
+        init
+        {
+            _vertexColors = value;
+            _stored &= ~StoredParts.Colors;
+        }
+    }
 
     /// <summary>
     ///     VNML payload, signed-byte normal components (X, Y, Z) in LAND vertex order. Expected length
@@ -28,7 +54,16 @@ public record LandVisualData : IReflectedEsmModel
     ///     reconstructing them from the heightmap. <c>LandEncoder</c> prefers this field
     ///     over height-derived normals when present.
     /// </summary>
-    public byte[]? VertexNormals { get; init; }
+    /// <remarks>A get may read the plugin (<see cref="ReadOnDemand" />), so take the array once.</remarks>
+    public byte[]? VertexNormals
+    {
+        get => Stored(StoredParts.Normals) is { } stored ? stored.VertexNormals : _vertexNormals;
+        init
+        {
+            _vertexNormals = value;
+            _stored &= ~StoredParts.Normals;
+        }
+    }
 
     /// <summary>VTEX texture FormID/index values, decoded to host-endian integers.</summary>
     public uint[]? TextureIndices { get; init; }
@@ -51,11 +86,34 @@ public record LandVisualData : IReflectedEsmModel
     {
         // Explicitly-set layers always win, so an eagerly-built or merged instance behaves exactly as
         // it did before the lazy route existed.
-        get => TextureLayersProvider is { } provider && _textureLayers.Count == 0
-            ? provider()
-            : _textureLayers;
-        init => _textureLayers = value ?? [];
+        get => Stored(StoredParts.Layers) is { } stored
+            ? stored.TextureLayers
+            : TextureLayersProvider is { } provider && _textureLayers.Count == 0
+                ? provider()
+                : _textureLayers;
+        init
+        {
+            _textureLayers = value ?? [];
+            _stored &= ~StoredParts.Layers;
+        }
     }
+
+    /// <summary>The textures the layers name, each once. Known without reading the layers of an on-demand record.</summary>
+    internal IReadOnlyList<uint> LayerTextureFormIds => (_stored & StoredParts.Layers) != 0
+        ? _layerTextureFormIds!
+        : NamedTextures(TextureLayers);
+
+    /// <summary>Whether part of this record is read from the plugin when asked for.</summary>
+    internal bool IsReadOnDemand => _stored != StoredParts.None;
+
+    /// <summary>Whether the named property is one that is read from the plugin when asked for.</summary>
+    internal bool IsReadOnDemandPart(string property) => property switch
+    {
+        nameof(VertexColors) => (_stored & StoredParts.Colors) != 0,
+        nameof(VertexNormals) => (_stored & StoredParts.Normals) != 0,
+        nameof(TextureLayers) => (_stored & StoredParts.Layers) != 0,
+        _ => false
+    };
 
     /// <summary>
     ///     Lazy source for <see cref="TextureLayers" /> — FO76/Starfield BTD terrain attaches a
@@ -122,9 +180,10 @@ public record LandVisualData : IReflectedEsmModel
     private VisualDataSource EffectiveTextureLayersSource =>
         TextureLayersSource != VisualDataSource.None ? TextureLayersSource : Source;
 
-    public bool HasVertexColors => VertexColors is { Length: > 0 };
+    // Neither reads the plugin: these are asked for every cell of a worldspace.
+    public bool HasVertexColors => (_stored & StoredParts.Colors) != 0 || _vertexColors is { Length: > 0 };
 
-    public bool HasVertexNormals => VertexNormals is { Length: > 0 };
+    public bool HasVertexNormals => (_stored & StoredParts.Normals) != 0 || _vertexNormals is { Length: > 0 };
 
     public bool HasTextureIndices => TextureIndices is { Length: > 0 };
 
@@ -132,7 +191,8 @@ public record LandVisualData : IReflectedEsmModel
     ///     Whether this cell has any BTXT/ATXT layer. Deliberately does NOT read
     ///     <see cref="TextureLayers" />: see <see cref="HasLazyTextureLayers" /> for why.
     /// </summary>
-    public bool HasTextureLayers => _textureLayers.Count > 0 || HasLazyTextureLayers;
+    public bool HasTextureLayers =>
+        _textureLayers.Count > 0 || HasLazyTextureLayers || (_stored & StoredParts.Layers) != 0;
 
     public bool HasAny => HasVertexColors || HasVertexNormals || HasTextureIndices || HasTextureLayers;
 
@@ -143,6 +203,58 @@ public record LandVisualData : IReflectedEsmModel
     public int VtxtCount => TextureLayers.Sum(l => l.BlendEntries.Count > 0 ? 1 : 0) + UnattachedVtxtCount;
 
     public int VtxtByteCount => TextureLayers.Sum(l => l.BlendEntries.Count * 8) + UnattachedVtxtByteCount;
+
+    /// <summary>
+    ///     Drops the colors, normals and layers, which are then read from the plugin at every get. All of Fallout 4's are
+    ///     225 MB, and only the cells near the camera use theirs. Every holder of this instance is served alike.
+    /// </summary>
+    /// <param name="readStored">Parses this same record again, with nothing left out.</param>
+    internal void ReadOnDemand(Func<LandVisualData> readStored)
+    {
+        if (TextureLayersProvider is not null || IsReadOnDemand)
+        {
+            return;
+        }
+
+        _stored = (_vertexColors is { Length: > 0 } ? StoredParts.Colors : StoredParts.None) |
+                  (_vertexNormals is { Length: > 0 } ? StoredParts.Normals : StoredParts.None) |
+                  (_textureLayers.Count > 0 ? StoredParts.Layers : StoredParts.None);
+        if (_stored == StoredParts.None)
+        {
+            return;
+        }
+
+        _layerTextureFormIds = NamedTextures(_textureLayers);
+        _readStored = readStored;
+        _vertexColors = null;
+        _vertexNormals = null;
+        _textureLayers = [];
+    }
+
+    /// <summary>A copy of an on-demand record for another FormID space, still read on demand.</summary>
+    internal LandVisualData WithMappedTextures(Func<uint, uint> map)
+    {
+        var read = _readStored ?? throw new InvalidOperationException("The record is not read on demand.");
+        return this with
+        {
+            SourceParentCellFormId = null,
+            _layerTextureFormIds = _layerTextureFormIds?.Select(map).ToArray(),
+            _readStored = () =>
+            {
+                var stored = read();
+                return stored with
+                {
+                    TextureLayers = stored.TextureLayers
+                        .Select(layer => layer with { TextureFormId = map(layer.TextureFormId) }).ToList()
+                };
+            }
+        };
+    }
+
+    private static uint[] NamedTextures(List<LandTextureLayer> layers) =>
+        layers.Select(static layer => layer.TextureFormId).Distinct().ToArray();
+
+    private LandVisualData? Stored(StoredParts part) => (_stored & part) != 0 ? _readStored!() : null;
 
     /// <summary>Merges two visual-data sources field by field, preferring valid primary fields and falling back per field.</summary>
     public static LandVisualData? MergeCategories(

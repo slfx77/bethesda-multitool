@@ -197,6 +197,13 @@ public sealed class RecordParserContext
     internal BethesdaMultitool.Core.Formats.Esm.Script.ExternalScriptVariableResolver? ExternalScriptVariables { get; set; }
     public IMemoryAccessor? Accessor { get; }
     public long FileSize { get; }
+
+    /// <summary>
+    ///     Where a record's payload can be read again after the load. Null for a dump and for a plugin that is not a
+    ///     file on disk, whose handlers keep every payload they hand out.
+    /// </summary>
+    internal PluginRecordSource? PluginRecords { get; init; }
+
     public RuntimeStructReader? RuntimeReader { get; }
     public MinidumpInfo? MinidumpInfo { get; }
     public Dictionary<uint, DetectedMainRecord> RecordsByFormId { get; }

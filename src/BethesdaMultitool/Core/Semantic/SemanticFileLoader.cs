@@ -205,7 +205,12 @@ internal static class SemanticFileLoader
             accessor,
             fileSize,
             analysisResult.MinidumpInfo,
-            localizedStrings);
+            localizedStrings)
+        {
+            PluginRecords = fileType == AnalysisFileType.EsmFile && analysisResult.MountedPluginBytes is null
+                ? PluginRecordSource.TryOpen(filePath, fileSize)
+                : null
+        };
         var records = ParseRecords(context, options.ParseProgress, options.ResidentRecoveryMasterFormIds,
             cancellationToken, options.Tes3DefinitionTypes);
         ApplyCellWorldspaceAuthorityIfNeeded(records, analysisResult.EsmRecords, fileType, options);
@@ -220,6 +225,11 @@ internal static class SemanticFileLoader
         if (fileType == AnalysisFileType.EsmFile)
         {
             ReleaseEsmScanIntermediates(analysisResult.EsmRecords);
+            if (context.PluginRecords is { } plugin && !analysisResult.EsmRecords.IsTes3)
+            {
+                LandVisualReader.Release(analysisResult.EsmRecords.LandRecords, plugin);
+            }
+
             if (analysisResult.MountedPluginBytes is null)
             {
                 terrain = BtdTerrainInjector.Inject(records, filePath);

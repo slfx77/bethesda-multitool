@@ -409,7 +409,6 @@ internal sealed class NavMeshHandler(RecordParserContext context) : RecordHandle
         uint worldspaceFormId = 0;
         int? gridX = null, gridY = null;
         var doorPortalCount = 0;
-        var rawSubrecords = new List<NavMeshSubrecord>();
 
         foreach (var sub in EsmSubrecordUtils.IterateSubrecords(data, dataSize, record.IsBigEndian))
         {
@@ -462,10 +461,6 @@ internal sealed class NavMeshHandler(RecordParserContext context) : RecordHandle
                     break;
                 }
             }
-
-            // Capture subrecord bytes verbatim (or post-endian-conversion for Xbox 360 source)
-            // so the cell pipeline can re-emit DMP NAVMs in cells master doesn't cover.
-            CaptureNavmSubrecord(record, sub.Signature, subData, rawSubrecords);
         }
 
         return new NavMeshRecord
@@ -479,10 +474,33 @@ internal sealed class NavMeshHandler(RecordParserContext context) : RecordHandle
             VertexCount = vertexCount,
             TriangleCount = triangleCount,
             DoorPortalCount = doorPortalCount,
-            RawSubrecords = rawSubrecords,
+            RawSubrecords = Context.PluginRecords is null ? CaptureNavmSubrecords(record, data, dataSize) : [],
+            RawSubrecordsSource = Context.PluginRecords is { } plugin ? ReadNavmSubrecords(plugin, record) : null,
             Offset = record.Offset,
             IsBigEndian = record.IsBigEndian
         };
+    }
+
+    private static Func<List<NavMeshSubrecord>> ReadNavmSubrecords(PluginRecordSource plugin, DetectedMainRecord record) =>
+        () =>
+        {
+            var data = plugin.Read(record);
+            return CaptureNavmSubrecords(record, data, data.Length);
+        };
+
+    /// <summary>
+    ///     Captures a record's subrecords verbatim (or post-endian-conversion for an Xbox 360 source), so that the cell
+    ///     pipeline can re-emit DMP NAVMs in cells the master doesn't cover.
+    /// </summary>
+    private static List<NavMeshSubrecord> CaptureNavmSubrecords(DetectedMainRecord record, byte[] data, int dataSize)
+    {
+        var subrecords = new List<NavMeshSubrecord>();
+        foreach (var sub in EsmSubrecordUtils.IterateSubrecords(data, dataSize, record.IsBigEndian))
+        {
+            CaptureNavmSubrecord(record, sub.Signature, data.AsSpan(sub.DataOffset, sub.DataLength), subrecords);
+        }
+
+        return subrecords;
     }
 
     /// <summary>
