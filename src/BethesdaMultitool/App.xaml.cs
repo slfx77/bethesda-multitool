@@ -127,6 +127,12 @@ public sealed partial class FalloutApp : Application
         {
             Console.WriteLine("[BethesdaMultitool] Creating main window...");
             MainWindow = LaunchWindowFactory?.Invoke() ?? new MainWindow();
+            if (!XamlCollectionRequests.Install())
+            {
+                BethesdaMultitool.Core.Diagnostics.Logger.Instance.Warn(
+                    "WinUI's garbage collections still stop the window: .NET's host for it was not found.");
+            }
+
             Console.WriteLine("[BethesdaMultitool] Activating main window...");
             MainWindow.Activate();
             Console.WriteLine("[BethesdaMultitool] Main window activated");
