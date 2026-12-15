@@ -12,6 +12,21 @@ The disc's main InstallShield set holds the plugins and their companion BSAs. On
 
 In Explore, open the mounted disc folder, its data1.hdr, or a numbered data cabinet. An expansion with Tribunal.esm or Bloodmoon.esm leads with that plugin. Load Order lists the other plugins in the same set by name. On Oblivion GOTY, select Disc 1 or Disc 2 to choose the source of Oblivion.esm. Disc 2 also supplies Knights.esp and the 85-byte Shivering Isles marker. The standalone Knights of the Nine executables use another installer layout.
 
+## The order a Data folder's archives are searched in
+
+`GameFileSystem.OpenDataFolder` searches a folder's archives by file name and the first match answers, with two changes
+among one plugin's archives (`ArchiveNameOrder`, the part before ` - ` being the plugin):
+
+- An archive whose contents end in `Patch`, with or without a number, comes first. The games load it last, so it wins:
+  `Starfield.ini` lists each patch after the archives it patches, and Skyrim Special Edition's list ends in
+  `Skyrim - Patch.bsa`. ⚠ By name alone `Meshes01` comes before `MeshesPatch` and the replaced file is read, with no
+  error. Measured 2026-12-15 on the Steam Starfield: 391,913 files answer from another archive, 2,898 of them textures.
+- The English archive comes first of several languages' (`SFBGS003 - Voices_de.ba2`, `_en`, `_es`), which hold the same
+  paths.
+
+Two plugins' archives keep the name order between them, whatever the load order says. ⚠ The 3D viewer's own listings
+(`BsaDiscovery`, `DataFolderIndex`) still go by plain name.
+
 ## Notes that opened the group "Archive commands"
 
 ```text

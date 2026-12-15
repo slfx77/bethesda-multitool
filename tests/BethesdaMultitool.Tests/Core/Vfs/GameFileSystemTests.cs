@@ -252,14 +252,37 @@ public sealed class GameFileSystemTests : IDisposable
         using var subset = GameFileSystem.OpenArchiveSubset(
             _root, ["*Terrain*.bsa"], false);
 
-        // "Terrain01" sorts before "TerrainPatch" alphabetically, which would shadow the patch — the
-        // subset mount deliberately promotes *Patch* archives so the patched copy wins instead.
+        // "Terrain01" sorts before "TerrainPatch" alphabetically, which would shadow the patch: the mount
+        // searches a plugin's patch archives first (ArchiveNameOrder), so the patched copy wins instead.
         Assert.Equal(patchPayload, subset.TryReadAllBytes(sharedPath));
         Assert.EndsWith(
             "Game - TerrainPatch.bsa", subset.TryStat(sharedPath)!.Source, StringComparison.OrdinalIgnoreCase);
 
         // Non-matching archives are never mounted, so their contents stay invisible to this slice.
         Assert.Null(subset.TryReadAllBytes("meshes\\thing.nif"));
+    }
+
+    /// <summary>
+    ///     A whole Data folder serves a patch's copy too, and the English one of two languages. Near miss: another
+    ///     plugin's patch does not come before a plugin that sorts ahead of it.
+    /// </summary>
+    [Fact]
+    public void OpenDataFolder_LetsAPluginsPatchAndEnglishWin()
+    {
+        const string patched = "meshes\\shared.nif";
+        const string spoken = "sound\\line.wem";
+        const string both = "meshes\\both.nif";
+        WriteBsa("Game - Meshes01.bsa", [(patched, PayloadFor(1)), (both, PayloadFor(2))]);
+        WriteBsa("Game - MeshesPatch.bsa", [(patched, PayloadFor(3)), (both, PayloadFor(4))]);
+        WriteBsa("Game - Voices_de.bsa", [(spoken, PayloadFor(5))]);
+        WriteBsa("Game - Voices_en.bsa", [(spoken, PayloadFor(6))]);
+        WriteBsa("Creation - Main.bsa", [(both, PayloadFor(7))]);
+
+        using var files = GameFileSystem.OpenDataFolder(_root, includeLooseFiles: false);
+
+        Assert.Equal(PayloadFor(3), files.TryReadAllBytes(patched));
+        Assert.Equal(PayloadFor(6), files.TryReadAllBytes(spoken));
+        Assert.Equal(PayloadFor(7), files.TryReadAllBytes(both));
     }
 
     [Fact]

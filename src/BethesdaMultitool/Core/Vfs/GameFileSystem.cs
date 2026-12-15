@@ -97,10 +97,8 @@ public static class GameFileSystem
     ///     touches every layer — on Starfield that means indexing ~1.5 M entries across 89 archives to
     ///     find one file.
     ///     <para>
-    ///         Within the subset, <c>*Patch*</c> archives are mounted <b>before</b> their siblings, so a
-    ///         patch entry wins. <see cref="OpenDataFolder" />'s plain alphabetical order gets this
-    ///         backwards for Bethesda's "<c>Name - ThingPatch.ba2</c>" convention
-    ///         (<c>Terrain01</c> &lt; <c>TerrainPatch</c>), which would silently shadow every patched file.
+    ///         Within the subset the archives keep <see cref="OpenDataFolder" />'s order
+    ///         (<see cref="ArchiveNameOrder" />): a patch archive before the archives it patches.
     ///     </para>
     /// </summary>
     /// <param name="dataDirectory">The Data directory (loose root and archive location).</param>
@@ -120,7 +118,7 @@ public static class GameFileSystem
 
         foreach (var pattern in filenamePatterns)
         {
-            AddArchives(layers, dataDirectory, pattern, registry, true);
+            AddArchives(layers, dataDirectory, pattern, registry);
         }
 
         return new LayeredGameFileSystem(layers);
@@ -278,7 +276,7 @@ public static class GameFileSystem
 
     private static void AddArchives(
         List<IGameFileSystem> layers, string directory, string pattern, ArchiveHandleRegistry? registry,
-        bool patchesFirst = false, ArchiveHandleRegistry? ba2Registry = null)
+        ArchiveHandleRegistry? ba2Registry = null)
     {
         if (!Directory.Exists(directory))
         {
@@ -287,15 +285,8 @@ public static class GameFileSystem
 
         // Case-insensitive on every host: the plain overload ignores case only on Windows, so
         // *.BSA would miss arch3d.bsa on Linux; the semantics are otherwise the plain overload's.
-        var ordered = HostPath.EnumerateFiles(directory, pattern);
-        ordered = patchesFirst
-            ? ordered
-                .OrderByDescending(p => Path.GetFileNameWithoutExtension(p)
-                    .Contains("Patch", StringComparison.OrdinalIgnoreCase))
-                .ThenBy(p => Path.GetFileName(p), StringComparer.OrdinalIgnoreCase)
-            : ordered.OrderBy(p => Path.GetFileName(p), StringComparer.OrdinalIgnoreCase);
-
-        foreach (var path in ordered)
+        foreach (var path in HostPath.EnumerateFiles(directory, pattern)
+                     .OrderBy(static path => Path.GetFileName(path), ArchiveNameOrder.Instance))
         {
             var layerRegistry = ba2Registry is not null && Ba2Parser.IsBa2File(path) ? ba2Registry : registry;
             // Lazy: no parse until the layer is first touched. A corrupt/locked archive logs on
