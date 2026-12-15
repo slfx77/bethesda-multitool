@@ -30,7 +30,8 @@ namespace BethesdaMultitool.Core.Formats.Bsa.Naming;
 ///             Tier 2, rules over tier 1: for every tier-1 path that hits an entry, its <c>x</c>, <c>.kf</c> and
 ///             <c>.1st</c> twins (<c>&lt;dir&gt;\X&lt;name&gt;</c>: the X-model builder, Read in PC Morrowind.exe at
 ///             VA 0x47D870 and in the 2002 Morrowind.xbe at VA 0xD76E0) and an <c>icons\s\</c> icon's <c>b_</c> twin,
-///             repeated up to four rounds over what the last round hit; and names built from format strings and
+///             repeated up to four rounds over what the last round hit, the first round also over the X files of a
+///             model whose plain file is not stored (<see cref="XFiles" />); and names built from format strings and
 ///             constants of the 2002 Morrowind.xbe (Read; file offsets, then VAs, the <c>.rdata</c> VA being the file
 ///             offset plus 0x1600): <c>%s\magicitem\CAUST%02d.TGA</c> (0x34EABC, VA 0x3500BC) over 00 to 99; the
 ///             moon textures <c>Textures\tx_masser</c> (0x3511E4, VA 0x3527E4) and <c>Textures\tx_secunda</c>
@@ -53,10 +54,11 @@ namespace BethesdaMultitool.Core.Formats.Bsa.Naming;
 ///     a file name is never offered.
 ///     <para>
 ///         Measured (re-console-builds-20261022/morrowind-xbox, verified; reproduced by this package's mirror): tiers
-///         1 and 2 name 10,066 of the 2002 archive's 10,954 entries (9,847 + 219) and 12,376 of Game of the Year's
-///         13,553 (12,148 + 228), with no conflict and no name that disagrees with the PC archives' stored name for the
-///         same hash (10,049 and 12,357 agree; 17 and 19 have no PC name, mostly the Xbox's own controller-button and
-///         menu-pointer art). The PC names as tier 3 add 876 and 1,162 and leave 12 and 15 unnamed. The path filter
+///         1 and 2 name 10,256 of the 2002 archive's 10,954 entries (9,847 + 409) and 12,676 of Game of the Year's
+///         13,553 (12,148 + 528), with no conflict and no name that disagrees with the PC archives' stored name for the
+///         same hash (10,239 and 12,657 agree; 17 and 19 have no PC name, mostly the Xbox's own controller-button and
+///         menu-pointer art). Of these, the X files of models with no plain file are 190 and 300. The PC names as
+///         tier 3 add 686 and 862 and leave 12 and 15 unnamed. The path filter
 ///         changes no name (it drops 135 and 145 tier-1 strings that hit nothing). Near miss: taking every identifier
 ///         token in the executables as a candidate names 219 and 329 more but names Game of the Year's
 ///         <c>meshes\snow.nif</c> as <c>meshes\xvaw.nif</c>, which shares its hash.
@@ -73,6 +75,7 @@ internal static class Tes3ArchiveNamer
 {
     private const string StringRule = "string";
     private const string TwinRule = "twin";
+    private const string XFilesRule = "x files";
     private const string FormatRule = "format string";
     private const string ReferenceRule = "reference archive";
     private const int MaximumPrefix = 200;
@@ -81,7 +84,9 @@ internal static class Tes3ArchiveNamer
     private const int RecordHeaderLength = 16;
     private const int SubrecordHeaderLength = 8;
 
-    private static readonly string[] Roots = [string.Empty, @"meshes\", @"textures\", @"icons\", @"bookart\"];
+    private const string MeshesRoot = @"meshes\";
+
+    private static readonly string[] Roots = [string.Empty, MeshesRoot, @"textures\", @"icons\", @"bookart\"];
     private static readonly string[] PathExtensions = ["nif", "kf", "tga", "dds", "bmp"];
     private static readonly string[] TwinExtensions = [".nif", ".kf", ".1st.nif"];
 
@@ -468,8 +473,9 @@ internal static class Tes3ArchiveNamer
     }
 
     /// <summary>
-    ///     The twin rounds: the tier-1 paths that hit an entry, then up to <see cref="TwinRounds" /> rounds over the
-    ///     twins the previous round hit, each new twin kept once with the path it came from.
+    ///     The twin rounds: the tier-1 paths that hit an entry and the X files of the models that do not
+    ///     (<see cref="XFiles" />), then up to <see cref="TwinRounds" /> rounds over the twins the previous round hit,
+    ///     each new twin kept once with the path it came from.
     /// </summary>
     private static void AddTwins(
         OrderedDictionary<string, Tes3NameOrigin> first,
@@ -478,6 +484,18 @@ internal static class Tes3ArchiveNamer
     {
         var frontier = first.Keys.Where(path => targets.ContainsKey(Tes3BsaHash.Compute(path))).ToList();
         var seen = new HashSet<string>(frontier, StringComparer.Ordinal);
+        foreach (var model in first.Keys)
+        {
+            foreach (var file in XFiles(model, targets))
+            {
+                if (seen.Add(file))
+                {
+                    frontier.Add(file);
+                    second.TryAdd(file, new Tes3NameOrigin(2, XFilesRule, "of " + model));
+                }
+            }
+        }
+
         for (var round = 0; round < TwinRounds && frontier.Count > 0; round++)
         {
             var next = new List<string>();
@@ -495,6 +513,26 @@ internal static class Tes3ArchiveNamer
 
             frontier = next.Where(path => targets.ContainsKey(Tes3BsaHash.Compute(path))).ToList();
         }
+    }
+
+    /// <summary>
+    ///     The two files the game loads for a model whose plain file the archive does not hold:
+    ///     <c>X&lt;name&gt;.NIF</c>, which it takes only with <c>X&lt;name&gt;.KF</c> there (Read in PC Morrowind.exe
+    ///     at VA 0x4F0790 for actors). The Xbox archives store no plain file for most animated creatures. Both must be
+    ///     entries: one alone, whose hash another file's name may share, names nothing.
+    /// </summary>
+    private static string[] XFiles(string model, Dictionary<ulong, int> targets)
+    {
+        if (!model.StartsWith(MeshesRoot, StringComparison.Ordinal) || ExtensionOf(model) != ".nif" ||
+            targets.ContainsKey(Tes3BsaHash.Compute(model)))
+        {
+            return [];
+        }
+
+        var name = model.LastIndexOf('\\') + 1;
+        var stem = model[..name] + "x" + StemOf(model[name..]);
+        string[] files = [stem + ".nif", stem + ".kf"];
+        return Array.TrueForAll(files, file => targets.ContainsKey(Tes3BsaHash.Compute(file))) ? files : [];
     }
 
     private static IEnumerable<string> Twins(string path)

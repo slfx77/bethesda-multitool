@@ -120,14 +120,16 @@ public sealed class MorrowindXboxNamesRetailTests
     }
 
     /// <summary>
-    ///     The build names its archive: 10,066 of 10,954 (9,847 by its own strings, 219 by twin and format rules) and
-    ///     12,376 of 13,553 (12,148 and 228), no hash reached by two candidates, and not one name that disagrees with
-    ///     the PC archives' stored name for the same hash (10,049 and 12,357 agree; 17 and 19 have no PC name). Every
-    ///     name's extension is its payload's, and the listing carries exactly the names.
+    ///     The build names its archive: 10,256 of 10,954 (9,847 by its own strings, 409 by twin and format rules) and
+    ///     12,676 of 13,553 (12,148 and 528), no hash reached by two candidates, and not one name that disagrees with
+    ///     the PC archives' stored name for the same hash (10,239 and 12,657 agree; 17 and 19 have no PC name). Every
+    ///     name's extension is its payload's, and the listing carries exactly the names. Of the rule names, 190 and 300
+    ///     are the X files of models with no plain file, counted outside the app
+    ///     (TestOutput/matrix-plan-20261116/MW-XBOX-NAMES-X/oracle/xnames.py).
     /// </summary>
     [Theory]
-    [InlineData("2002", 10_954, 10_066, 9_847, 219, 10_049, 17)]
-    [InlineData("GOTY", 13_553, 12_376, 12_148, 228, 12_357, 19)]
+    [InlineData("2002", 10_954, 10_256, 9_847, 409, 10_239, 17)]
+    [InlineData("GOTY", 13_553, 12_676, 12_148, 528, 12_657, 19)]
     public void TheBuildNamesItsArchive(
         string build, int entries, int named, int ownStrings, int rules, int agree, int withoutPcName)
     {

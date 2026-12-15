@@ -309,6 +309,43 @@ public sealed class Tes3ArchiveNamerTests : IDisposable
     }
 
     /// <summary>
+    ///     A creature's model whose plain file the archive does not hold names its two X files, which the game loads in
+    ///     its place, and their first-person twin. Near misses: an X model without its .kf stays unnamed, as the game
+    ///     would not load it, and the X files of a stored model still come from the twin rule.
+    /// </summary>
+    [Fact]
+    public void AModelWithNoPlainFileNamesItsXFiles()
+    {
+        const string rat = @"meshes\r\xrat.nif";
+        const string ratKeyframes = @"meshes\r\xrat.kf";
+        const string ratFirstPerson = @"meshes\r\xrat.1st.nif";
+        const string crab = @"meshes\r\xcrab.nif";
+        WriteDisc(withBuild: true, null, Record("TES3", ("HEDR", "header")),
+            Record("CREA", ("NAME", "rat\0"), ("MODL", "r\\Rat.nif\0")),
+            Record("CREA", ("NAME", "crab\0"), ("MODL", "r\\Crab.nif\0")),
+            Record("STAT", ("NAME", "chair\0"), ("MODL", "a\\Chair.NIF\0")));
+        WriteArchive(ArchivePath,
+        [
+            .. Entries,
+            (rat, MorrowindBsaParserTests.NetImmerse("NiNode")),
+            (ratKeyframes, MorrowindBsaParserTests.NetImmerse("NiSequenceStreamHelper")),
+            (ratFirstPerson, MorrowindBsaParserTests.NetImmerse("NiNode")),
+            (crab, MorrowindBsaParserTests.NetImmerse("NiNode"))
+        ]);
+        using var reader = ArchiveReader.Open(ArchivePath);
+
+        var names = NamesOf(reader);
+
+        var byPath = names.Entries.OfType<Tes3EntryName>().ToDictionary(static name => name.Path);
+        Assert.Equal(new Tes3NameOrigin(2, "x files", @"of meshes\r\rat.nif"), byPath[rat].Origin);
+        Assert.Equal(new Tes3NameOrigin(2, "x files", @"of meshes\r\rat.nif"), byPath[ratKeyframes].Origin);
+        Assert.Equal(new Tes3NameOrigin(2, "twin", "of " + rat), byPath[ratFirstPerson].Origin);
+        Assert.Equal(new Tes3NameOrigin(2, "twin", "of " + Chair), byPath[XChair].Origin);
+        Assert.Equal($"unknown_{Tes3BsaHash.Compute(crab):X16}.nif", PathOf(reader, crab));
+        Assert.Empty(names.Conflicts);
+    }
+
+    /// <summary>
     ///     With no build beside the archive (no master, executable or ini), only what the archive and the constants
     ///     reach is named: the chair NIF's <c>Tx_Wood.tga</c> (tier 1, as <c>textures\tx_wood.dds</c>) and
     ///     <c>caust07.dds</c> from the CAUST constant of the 2002 executable (tier 2); the twins need a tier-1 hit and

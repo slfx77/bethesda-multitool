@@ -60,9 +60,12 @@ another reference file (the table in CLAUDE.md lists them).
 #     Tes3ArchiveNamer derives from the build around the archive (BsaBackend, on the first listing under its lazy lock,
 #     cached per archive; CPython mirror 3.9 / 4.9 s, the .NET time not measured): tier 1 = printable path strings in
 #     the master's subrecords, the archive's NIFs, the .xbe files and Morrowind.ini, under meshes\ textures\ icons\
-#     bookart\ and .tga/.bmp as .dds; tier 2 = x/.kf/.1st and icons\s\b_ twins plus the 2002 .xbe's constants
+#     bookart\ and .tga/.bmp as .dds; tier 2 = x/.kf/.1st and icons\s\b_ twins, the X<name>.nif and X<name>.kf of a
+#     model whose plain file is not stored (most animated creatures: 190 and 300 names, all as the PC archives store
+#     them; both files must be there, as the game asks: MW-XBOX-NAMES-X/oracle/xnames.py), plus the 2002 .xbe's
+#     constants
 #     (CAUST%02d, the moon phases; the circle phases beyond the full one Inferred) and levelup\<class>; optional tier 3
-#     (API only) = a PC archive's stored names. 2002 10,066/10,954 and GOTY 12,376/13,553 named (the package's Python
+#     (API only) = a PC archive's stored names. 2002 10,256/10,954 and GOTY 12,676/13,553 named (the package's Python
 #     mirror's counts, pinned by MorrowindXboxNamesRetailTests), 0 conflicts, 0 that disagree with the PC; a hash two
 #     candidates reach stays unnamed and is reported. Every name keeps its origin (file, record, subrecord, offset or
 #     rule). Unnamed entries list as unknown_<hash>.nif/.kf/.dds by payload magic (a NetImmerse file whose first block
@@ -74,6 +77,13 @@ another reference file (the table in CLAUDE.md lists them).
 #     namer catches lists by hash until the archive is reopened; an OutOfMemoryException is cached by the backend's lazy
 #     value and rethrown on every listing.
 #     ⛔ Near miss: every .xbe identifier token as a candidate names GOTY's snow entry "xvaw.nif".
+#     The X file rule, by record type (Read in PC Morrowind.exe 2026-12-15: the vtables whose load, slot +0x134, is
+#     0x4F0400 and whose test, slot +0x148, is 0x4F0790): ACTI, CONT, DOOR, LEVC, NPC_ and CREA; LIGH through its own
+#     load 0x4D2440, which calls 0x4F0400 when the record names a model. A static (load 0x4F1380) loads the plain file
+#     alone. ⚠ Known gap: the app's world view asks for a placed object's plain file only, so on the Xbox discs the
+#     objects that have none are not drawn: 159 activators on the 2002 disc; 201 activators, two doors and a light on
+#     GOTY (shop and tavern signs, banners, the nine silt striders, Sotha Sil's levers and doors). No placed static is
+#     among them. Steam has both files for each (MW-XBOX-NAMES-X/oracle/placed.py).
 ```
 
 ## Notes that followed `audio info` in the command list
