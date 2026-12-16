@@ -212,12 +212,15 @@ public sealed class OblivionPspWorldInstancesRetailTests
     ///     node of 2007-1-31 Rhalta_2 and Hub_3: world matrices, vertex streams and materials; 0 differences expected by
     ///     construction). Every actual scene instance must name the compared part at the same transform, and its content
     ///     provider must resolve that exact part; comparing the parts alone would miss a scene that omitted or misrouted one.
+    ///     The parts alone hold the MatFX second passes Maps plays: Rhalta_2 has one, its water drip, the one material the
+    ///     reader outside the C# code found in that zone (psp-rhalta-uv/original-dual-passes.json); Hub_3 has none.
     /// </summary>
     /// <param name="key">The zone's key.</param>
+    /// <param name="secondPass">The name of the zone's one second pass, or null for a zone without one.</param>
     [Theory]
-    [InlineData("rhalta_2")]
-    [InlineData("hub_3")]
-    public async Task Split_EqualsTheWholeDocument(string key)
+    [InlineData("rhalta_2", "FX_WaterDrip (MatFX second pass)")]
+    [InlineData("hub_3", null)]
+    public async Task Split_EqualsTheWholeDocument(string key, string? secondPass)
     {
         await using var source = OblivionPspWorldSource.Open(RetailRoot("2007-1-31"));
         var token = TestContext.Current.CancellationToken;
@@ -253,7 +256,9 @@ public sealed class OblivionPspWorldInstancesRetailTests
             Assert.Same(part, loaded);
         }
 
-        Assert.True(OblivionPspWorldInstancesTests.AssertSplitEqualsWhole(whole, parts) > 0);
+        var secondPasses = new List<string>();
+        Assert.True(OblivionPspWorldInstancesTests.AssertSplitEqualsWhole(whole, parts, secondPasses) > 0);
+        Assert.Equal(secondPass is null ? [] : [secondPass], secondPasses);
     }
 
     /// <summary>

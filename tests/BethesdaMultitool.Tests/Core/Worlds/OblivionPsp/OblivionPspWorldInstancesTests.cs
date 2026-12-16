@@ -171,9 +171,11 @@ public sealed class OblivionPspWorldInstancesTests
         Assert.NotNull(whole);
         Assert.NotNull(parts);
 
-        var compared = AssertSplitEqualsWhole(whole, parts);
+        var secondPasses = new List<string>();
+        var compared = AssertSplitEqualsWhole(whole, parts, secondPasses);
 
         Assert.Equal(6, compared);
+        Assert.Empty(secondPasses);
         var chest = parts.Instances[0];
         Assert.True(parts.TryGetModel(chest.ModelKey, out var part));
         var atomic = part.Nodes[part.Nodes[0].Children[0]];
@@ -429,12 +431,17 @@ public sealed class OblivionPspWorldInstancesTests
 
     /// <summary>
     ///     Compares every meshed node of a whole-zone document with its split counterpart (see
-    ///     <see cref="Props_SplitComposesToTheWholeDocument" />) and returns how many atomic nodes were compared.
+    ///     <see cref="Props_SplitComposesToTheWholeDocument" />) and returns how many atomic nodes were compared. The parts
+    ///     hold one thing the whole document leaves out by design: Maps plays the MatFX second pass of an effect 6 material,
+    ///     an additive primitive right after its primary one over the same triangles, while the whole-zone export keeps the
+    ///     primary alone. Every other difference fails.
     /// </summary>
     /// <param name="whole">The whole-zone document.</param>
     /// <param name="parts">The zone's parts.</param>
+    /// <param name="secondPasses">Filled with the name of every second pass the parts hold.</param>
     /// <returns>The meshed atomic nodes compared.</returns>
-    internal static int AssertSplitEqualsWhole(ModelDocument whole, OblivionPspZoneModelParts parts)
+    internal static int AssertSplitEqualsWhole(ModelDocument whole, OblivionPspZoneModelParts parts,
+        List<string> secondPasses)
     {
         var roots = whole.Scenes[whole.DefaultSceneIndex].RootNodeIndices;
         var compared = 0;
@@ -460,12 +467,27 @@ public sealed class OblivionPspWorldInstancesTests
 
                 var a = whole.Meshes[wholeMesh].Primitives;
                 var b = part.Meshes[partMesh].Primitives;
-                Assert.Equal(a.Count, b.Count);
+                Assert.DoesNotContain(a, IsSecondPass);
+                var primaries = new List<ScenePrimitive>();
+                foreach (var primitive in b)
+                {
+                    if (!IsSecondPass(primitive))
+                    {
+                        primaries.Add(primitive);
+                        continue;
+                    }
+
+                    Assert.NotEmpty(primaries);
+                    AssertSecondPassOf(primaries[^1], primitive, part);
+                    secondPasses.Add(primitive.Name);
+                }
+
+                Assert.Equal(a.Count, primaries.Count);
                 for (var primitive = 0; primitive < a.Count; primitive++)
                 {
-                    Assert.Equal(a[primitive].Vertices, b[primitive].Vertices);
-                    Assert.Equal(a[primitive].Indices, b[primitive].Indices);
-                    AssertSameMaterial(whole, a[primitive].MaterialIndex, part, b[primitive].MaterialIndex);
+                    Assert.Equal(a[primitive].Vertices, primaries[primitive].Vertices);
+                    Assert.Equal(a[primitive].Indices, primaries[primitive].Indices);
+                    AssertSameMaterial(whole, a[primitive].MaterialIndex, part, primaries[primitive].MaterialIndex);
                 }
 
                 compared++;
@@ -473,6 +495,20 @@ public sealed class OblivionPspWorldInstancesTests
         }
 
         return compared;
+    }
+
+    private static bool IsSecondPass(ScenePrimitive primitive)
+    {
+        return primitive.Name.EndsWith(" (MatFX second pass)", StringComparison.Ordinal);
+    }
+
+    /// <summary>A second pass draws its primary's triangles again, additively; its texture coordinates are its own.</summary>
+    private static void AssertSecondPassOf(ScenePrimitive primary, ScenePrimitive second, ModelDocument part)
+    {
+        Assert.Equal(primary.Indices, second.Indices);
+        Assert.Equal(primary.Vertices.Select(static vertex => (vertex.Position, vertex.Color)),
+            second.Vertices.Select(static vertex => (vertex.Position, vertex.Color)));
+        Assert.Equal(SceneAlphaMode.Additive, part.Materials[Assert.NotNull(second.MaterialIndex)].AlphaMode);
     }
 
     private static void AssertSameMaterial(ModelDocument whole, int? wholeIndex, ModelDocument part, int? partIndex)
