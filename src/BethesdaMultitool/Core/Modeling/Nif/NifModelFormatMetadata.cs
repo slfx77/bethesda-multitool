@@ -604,15 +604,15 @@ internal static class NifModelFormatMetadata
                     $"byte order (a little-endian file's in the measured X360 order, whatever --platform says), " +
                     $"triangles from the data block (static: packed vertex i is shape vertex i) or from the " +
                     $"NiSkinPartition offset per partition (skinned: the vertex domain is the concatenated vertex maps, " +
-                    $"stated by point indices, never welded). L6's color byte order is inferred from L1 and L4 (every " +
+                    $"stated by point indices, never welded; the Oblivion Xbox 360 final stores no maps, so there " +
+                    $"each packed vertex is its own point). L6's color byte order is inferred from L1 and L4 (every " +
                     $"retail L6 vertex is white), so its colors carry Assumed provenance and a " +
                     $"{NifPackedGeometryReader.ColorOrderInferredDiagnostic} diagnostic. Native only, with the " +
                     $"reason: an unknown stream table (\"{NifModelCoverage.PackedLayoutUnknownReason}\"; nothing is " +
                     $"guessed from a vector length), an empty, absent or count-inconsistent payload, or a shape " +
                     $"vertex repeated across partitions with differing positions " +
                     $"(\"{NifModelCoverage.PackedPayloadReason}\"), a skinned shape on a weightless layout " +
-                    $"(\"{NifModelCoverage.PackedSkinnedStaticLayoutReason}\"), a skinned layout of a little-endian " +
-                    $"file (\"{NifModelCoverage.PackedLittleEndianSkinnedReason}\"), or zero declared vertices " +
+                    $"(\"{NifModelCoverage.PackedSkinnedStaticLayoutReason}\"), or zero declared vertices " +
                     $"(\"{NifModelCoverage.EmptyGeometryReason}\", as inline). The layout id, stride, platform, " +
                     $"fourth-half census, sentinel and slot-3 counts and the color-order-sensitive vertex count are " +
                     $"native state.")),

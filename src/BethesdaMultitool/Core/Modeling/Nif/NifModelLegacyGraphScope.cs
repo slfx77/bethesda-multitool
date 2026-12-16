@@ -238,13 +238,10 @@ internal static class NifModelLegacyGraphScope
     ];
 
     /// <summary>
-    ///     The 99 types recorded for 20.0.0.5/uv11/bs11/LE (header census only), plus the two additional-geometry types
-    ///     of the Oblivion Xbox 360 final (OB-X360-PACKED-NIF, measured December 1, 2026 over its 8,025 20.0.0.5 NIFs,
-    ///     8,032 in all, each 20.0.0.5 one user 11, BS 11, little-endian): BSPackedAdditionalGeometryData (6,941 of
-    ///     the 7,294 static files) and NiAdditionalGeometryData (257). With both, 7,069 static files fall inside this
-    ///     bound and every one of them tiles exactly under nif.xml with the NiAGDDataBlock erratum (NifDecodeQuirks
-    ///     quirk 3); 225 stay outside (NiTriShapeDynamicData and NiTriStripsDynamicData, which nif.xml lacks, and 18
-    ///     types not yet admitted here).
+    ///     Every block type of the Oblivion Xbox 360 final's 8,025 models of 20.0.0.5 (user 11, BS 11, little-endian;
+    ///     seven more of its 8,032 have other versions) but NiTriShapeDynamicData and NiTriStripsDynamicData, which
+    ///     nif.xml lacks (89 files). The other 7,936 tile exactly under nif.xml with the NiAGDDataBlock erratum
+    ///     (NifDecodeQuirks quirk 3).
     /// </summary>
     public static IReadOnlyList<string> Types2005User11 { get; } =
     [
@@ -255,10 +252,12 @@ internal static class NifModelLegacyGraphScope
         "bhkCollisionObject",
         "bhkConvexTransformShape",
         "bhkConvexVerticesShape",
+        "bhkHingeConstraint",
         "bhkLimitedHingeConstraint",
         "bhkListShape",
         "bhkMalleableConstraint",
         "bhkMoppBvTreeShape",
+        "bhkMultiSphereShape",
         "bhkNiTriStripsShape",
         "bhkPackedNiTriStripsShape",
         "bhkPrismaticConstraint",
@@ -268,35 +267,47 @@ internal static class NifModelLegacyGraphScope
         "bhkSimpleShapePhantom",
         "bhkSPCollisionObject",
         "bhkSphereShape",
+        "bhkStiffSpringConstraint",
+        "bhkTransformShape",
         "BSBound",
         "BSFurnitureMarker",
         "BSPackedAdditionalGeometryData",
+        "BSParentVelocityModifier",
+        "BSPSysArrayEmitter",
         "BSWindModifier",
         "BSXFlags",
         "hkPackedNiTriStripsData",
         "NiAdditionalGeometryData",
         "NiAlphaController",
         "NiAlphaProperty",
+        "NiAmbientLight",
         "NiBillboardNode",
         "NiBinaryExtraData",
         "NiBlendBoolInterpolator",
         "NiBlendFloatInterpolator",
         "NiBlendPoint3Interpolator",
+        "NiBlendTransformInterpolator",
         "NiBoolData",
+        "NiBooleanExtraData",
         "NiBoolInterpolator",
         "NiBoolTimelineInterpolator",
         "NiBSBoneLODController",
+        "NiCamera",
         "NiColorData",
         "NiControllerManager",
         "NiControllerSequence",
         "NiDefaultAVObjectPalette",
+        "NiDirectionalLight",
         "NiDitherProperty",
         "NiFlipController",
         "NiFloatData",
         "NiFloatInterpolator",
         "NiGeomMorpherController",
+        "NiIntegerExtraData",
         "NiMaterialColorController",
         "NiMaterialProperty",
+        "NiMeshParticleSystem",
+        "NiMeshPSysData",
         "NiMorphData",
         "NiMultiTargetTransformController",
         "NiNode",
@@ -305,6 +316,7 @@ internal static class NifModelLegacyGraphScope
         "NiPoint3Interpolator",
         "NiPosData",
         "NiPSysAgeDeathModifier",
+        "NiPSysBombModifier",
         "NiPSysBoundUpdateModifier",
         "NiPSysBoxEmitter",
         "NiPSysColliderManager",
@@ -313,6 +325,7 @@ internal static class NifModelLegacyGraphScope
         "NiPSysData",
         "NiPSysDragModifier",
         "NiPSysEmitterCtlr",
+        "NiPSysEmitterDeclinationCtlr",
         "NiPSysEmitterDeclinationVarCtlr",
         "NiPSysEmitterInitialRadiusCtlr",
         "NiPSysEmitterLifeSpanCtlr",
@@ -321,9 +334,11 @@ internal static class NifModelLegacyGraphScope
         "NiPSysGravityStrengthCtlr",
         "NiPSysGrowFadeModifier",
         "NiPSysMeshEmitter",
+        "NiPSysMeshUpdateModifier",
         "NiPSysModifierActiveCtlr",
         "NiPSysPlanarCollider",
         "NiPSysPositionModifier",
+        "NiPSysResetOnLoopCtlr",
         "NiPSysRotationModifier",
         "NiPSysSpawnModifier",
         "NiPSysSphereEmitter",
@@ -348,6 +363,7 @@ internal static class NifModelLegacyGraphScope
         "NiTriStripsData",
         "NiVertexColorProperty",
         "NiVisController",
+        "NiWireframeProperty",
         "NiZBufferProperty",
     ];
 

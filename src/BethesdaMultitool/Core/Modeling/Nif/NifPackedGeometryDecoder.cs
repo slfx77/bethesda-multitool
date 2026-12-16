@@ -34,9 +34,9 @@ namespace BethesdaMultitool.Core.Modeling.Nif;
 ///         final's 20.0.0.5 files declare little-endian, and their static L1 and L2 blocks reproduce the Steam twins'
 ///         positions, normals and UVs read that way, the fourth half of every half4 channel reading 1.0 (0x3C00) on all
 ///         32,769 static blocks (OB-X360-MEASURE, OB-X360-PACKED-NIF). A color is four bytes in memory order,
-///         endian-free; the Oblivion Xbox 360 files store A, R, G, B, the X360 order of the big-endian files. The
-///         bone-index rule is the big-endian one; a little-endian file's skinned layouts are not decoded at all
-///         (<see cref="NifModelCoverage.PackedLittleEndianSkinnedReason" />, returned as soon as the layout matches).
+///         endian-free; the Oblivion Xbox 360 files store A, R, G, B, the X360 order of the big-endian files. Their
+///         bone indices are stored as the big-endian files store them too (measured December 16, 2026 against the
+///         Steam twins' partitions, <c>NifOblivionXboxSkinExpander</c>).
 ///     </para>
 /// </remarks>
 internal static class NifPackedGeometryDecoder
@@ -119,18 +119,6 @@ internal static class NifPackedGeometryDecoder
             detail = string.Create(CultureInfo.InvariantCulture,
                 $"its stream table {NifPackedGeometryLayout.KeyOf(table, declaredStride)} matches none of the six " +
                 $"measured layouts.");
-            return false;
-        }
-
-        if (layout.IsSkinned && !bigEndian)
-        {
-            // The Oblivion Xbox 360 final's skinned layouts: named before any channel is decoded, so a value that
-            // would not decode cannot hide the reason (OB-X360-PACKED-NIF measured the static layouts only).
-            reason = NifModelCoverage.PackedLittleEndianSkinnedReason;
-            detail = string.Create(CultureInfo.InvariantCulture,
-                $"layout {layout.Id} is skinned in a little-endian file; the partition vertex order and the bone " +
-                $"index and weight bytes of such a file were not measured (OB-X360-PACKED-NIF measured the static " +
-                $"layouts only).");
             return false;
         }
 
@@ -481,8 +469,8 @@ internal static class NifPackedGeometryDecoder
     }
 
     /// <summary>
-    ///     Slot k = byte [3 - k] of the big-endian uint32 (its low byte is slot 0). Measured on the big-endian files
-    ///     only; a little-endian file's skinned layouts never reach typed state.
+    ///     Slot k = byte [3 - k], in the big-endian files (a uint32 whose low byte is slot 0) and in the little-endian
+    ///     ones alike.
     /// </summary>
     private static void DecodeBoneIndices(NifPackedStream stream, ReadOnlySpan<byte> payload, int vertexCount,
         int stride, byte[] target)

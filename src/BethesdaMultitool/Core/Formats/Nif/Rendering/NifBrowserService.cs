@@ -11,13 +11,13 @@ using BethesdaMultitool.Core.Formats.Nif.GeometryAnalysis;
 using BethesdaMultitool.Core.Formats.Nif.Parser;
 using BethesdaMultitool.Core.Formats.Nif.Rendering.Animation;
 using BethesdaMultitool.Core.Formats.Nif.Rendering.Export;
-using BethesdaMultitool.Core.Formats.Nif.Rendering.Geometry;
 using BethesdaMultitool.Core.Formats.Nif.Rendering.Inspection;
 using BethesdaMultitool.Core.Formats.Nif.Rendering.Npc;
 using BethesdaMultitool.Core.Formats.Nif.Rendering.Rasterization;
 using BethesdaMultitool.Core.Formats.Nif.Rendering.Skinning;
 using BethesdaMultitool.Core.Formats.Nif.Rendering.Textures;
 using BethesdaMultitool.Core.Formats.Nif.Rendering.Viewer;
+using BethesdaMultitool.Core.Formats.Nif.Skinning;
 using BethesdaMultitool.Core.Games;
 using BethesdaMultitool.Core.Modeling.Nif;
 using BethesdaMultitool.Core.Vfs;
@@ -775,12 +775,6 @@ internal sealed class NifBrowserService : IDisposable
         {
             return Finish(null) with { ConversionWarning = null, Refusal = conversionWarning };
         }
-        if (NifLittleEndianPackedGeometry.SkinnedFileRefusal(nif) is { } skinnedRefusal)
-        {
-            // The Oblivion Xbox 360 final's skinned packed streams are not read (OB-X360-PACKED-NIF measured the static
-            // layouts only): the model is refused by name rather than drawn without its skinned parts.
-            return Finish(null) with { Refusal = skinnedRefusal };
-        }
 
         detectedGame = DetectViewerGame(nif);
 
@@ -1199,17 +1193,14 @@ internal sealed class NifBrowserService : IDisposable
     }
 
     /// <summary>
-    ///     Render NIF to PNG sprite bytes, or null for a file with nothing to draw or one refused by name (a skinned
-    ///     Oblivion Xbox 360 model, whose viewer load states the sentence).
+    ///     Render NIF to PNG sprite bytes, or null for a file with nothing to draw or one refused by name, whose viewer
+    ///     load states the sentence.
     /// </summary>
     internal byte[]? RenderPng(byte[] nifData, string sourceLabel, int spriteSize,
         float azimuth, float elevation)
     {
         var (data, nif) = ParseAndConvert(nifData, _packedPlatform);
         if (nif == null) return null;
-
-        // The skinned packed streams are not read (OB-X360-PACKED-NIF): no image rather than the static shapes alone.
-        if (NifLittleEndianPackedGeometry.SkinnedFileRefusal(nif) is not null) return null;
 
         return _textureResolver.Use(textureResolver =>
         {
@@ -1881,6 +1872,11 @@ internal sealed class NifBrowserService : IDisposable
             nifData = converted.OutputData;
             nif = NifParser.Parse(nifData);
         }
+        else if (!NifOblivionXboxSkinExpander.TryExpand(ref nifData, ref nif, out var refusal))
+        {
+            conversionWarning = refusal;
+            return (nifData, null);
+        }
 
         return (nifData, nif);
     }
@@ -2073,7 +2069,7 @@ internal sealed record NifBrowserViewerSceneBuildResult(
 
     /// <summary>
     ///     Why the model was refused before any geometry was read (a skinned Oblivion Xbox 360 model,
-    ///     <see cref="NifLittleEndianPackedGeometry.SkinnedFileRefusal" />), or null. <see cref="Scene" /> is then
+    ///     <see cref="NifOblivionXboxSkinExpander" />), or null. <see cref="Scene" /> is then
     ///     null; the Assets preview and tiles (and <c>render model</c> through them) and Model Tools show it.
     /// </summary>
     internal string? Refusal { get; init; }

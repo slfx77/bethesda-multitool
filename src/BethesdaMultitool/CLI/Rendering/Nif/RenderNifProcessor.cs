@@ -5,9 +5,9 @@ using BethesdaMultitool.Core.Formats.Esm.Analysis.Geometry;
 using BethesdaMultitool.Core.Formats.Nif.Conversion;
 using BethesdaMultitool.Core.Formats.Nif.Parser;
 using BethesdaMultitool.Core.Formats.Nif.Rendering;
-using BethesdaMultitool.Core.Formats.Nif.Rendering.Geometry;
 using BethesdaMultitool.Core.Formats.Nif.Rendering.Gpu.D3D12;
 using BethesdaMultitool.Core.Formats.Nif.Rendering.Rasterization;
+using BethesdaMultitool.Core.Formats.Nif.Skinning;
 using BethesdaMultitool.Core.Modeling.Nif;
 using BethesdaMultitool.Core.Orchestration;
 using Spectre.Console;
@@ -310,10 +310,9 @@ internal static class RenderNifProcessor
             }
         }
 
-        // A skinned Oblivion Xbox 360 model is refused by name (OB-X360-PACKED-NIF reads its static packed layouts
-        // only), never drawn without its skinned shapes.
-        refusal = NifLittleEndianPackedGeometry.SkinnedFileRefusal(nif);
-        if (refusal != null)
+        // A skinned Oblivion Xbox 360 model takes the PC form first; one that cannot is refused by name, never drawn
+        // without its skinned shapes.
+        if (!NifOblivionXboxSkinExpander.TryExpand(ref nifData, ref nif, out refusal))
         {
             return null;
         }

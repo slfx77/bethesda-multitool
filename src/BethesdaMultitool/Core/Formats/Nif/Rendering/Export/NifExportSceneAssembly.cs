@@ -1,9 +1,9 @@
 using System.Diagnostics.CodeAnalysis;
 using BethesdaMultitool.Core.Formats.Nif.Conversion;
 using BethesdaMultitool.Core.Formats.Nif.Parser;
-using BethesdaMultitool.Core.Formats.Nif.Rendering.Geometry;
 using BethesdaMultitool.Core.Formats.Nif.Rendering.Inspection;
 using BethesdaMultitool.Core.Formats.Nif.Rendering.Skinning;
+using BethesdaMultitool.Core.Formats.Nif.Skinning;
 
 namespace BethesdaMultitool.Core.Formats.Nif.Rendering.Export;
 
@@ -43,7 +43,7 @@ internal static class NifExportSceneAssembly
     /// </param>
     /// <param name="error">
     ///     The console message for the failed step when this returns false, or the refusal of a skinned Oblivion Xbox
-    ///     360 model (<see cref="NifLittleEndianPackedGeometry.SkinnedFileRefusal" />).
+    ///     360 model whose skin cannot be read (<see cref="NifOblivionXboxSkinExpander" />).
     /// </param>
     /// <returns>True when a parsed, little-endian NIF is available.</returns>
     internal static bool TryParseForExport(
@@ -66,15 +66,6 @@ internal static class NifExportSceneAssembly
             return false;
         }
 
-        // A skinned Oblivion Xbox 360 model: its packed skin streams are not read (OB-X360-PACKED-NIF measured the
-        // static layouts only), so it is refused by name rather than exported without its skinned parts.
-        if (NifLittleEndianPackedGeometry.SkinnedFileRefusal(nif) is { } skinnedRefusal)
-        {
-            nif = null;
-            error = skinnedRefusal;
-            return false;
-        }
-
         if (nif.IsBigEndian)
         {
             var converted = NifConverter.Convert(data);
@@ -93,6 +84,13 @@ internal static class NifExportSceneAssembly
                 error = "Failed to parse converted NIF file";
                 return false;
             }
+        }
+
+        // A skinned Oblivion Xbox 360 model takes the PC form first; one that cannot says why.
+        if (!NifOblivionXboxSkinExpander.TryExpand(ref data, ref nif, out error))
+        {
+            nif = null;
+            return false;
         }
 
         return true;

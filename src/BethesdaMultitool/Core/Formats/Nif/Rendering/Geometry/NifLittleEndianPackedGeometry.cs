@@ -1,5 +1,6 @@
 using System.Buffers.Binary;
 using BethesdaMultitool.Core.Formats.Nif.Parser;
+using BethesdaMultitool.Core.Formats.Nif.Skinning;
 using BethesdaMultitool.Core.Modeling.Nif;
 
 namespace BethesdaMultitool.Core.Formats.Nif.Rendering.Geometry;
@@ -38,26 +39,15 @@ namespace BethesdaMultitool.Core.Formats.Nif.Rendering.Geometry;
 ///         game draws is not known (its executable was not read).
 ///     </para>
 ///     <para>
-///         Skinned layouts are not read (their vertex order and bone bytes in a little-endian file were not measured):
-///         <see cref="SkinnedFileRefusal" /> names a file whose header lists NiSkinInstance beside the packed type,
-///         which the Assets preview and tiles (and <c>render model</c> through them), Model Tools (its viewer states
-///         it; its Render PNG draws nothing), <c>export nif</c> and <c>render</c> refuse with that sentence and the
-///         World viewer counts as a named result.
+///         A skinned shape's rows are read by <see cref="ReadSkinned" /> for
+///         <see cref="NifOblivionXboxSkinExpander" />, which gives the whole model the PC form before any of these
+///         routes reads it.
 ///     </para>
 /// </remarks>
 internal static class NifLittleEndianPackedGeometry
 {
     /// <summary>The packed block type.</summary>
     public const string PackedBlockType = "BSPackedAdditionalGeometryData";
-
-    /// <summary>
-    ///     The skin instance type whose presence beside <see cref="PackedBlockType" /> marks a skinned file.
-    /// </summary>
-    public const string SkinInstanceType = "NiSkinInstance";
-
-    /// <summary>The sentence a skinned Oblivion Xbox 360 model is refused with.</summary>
-    public const string SkinnedRefusal =
-        "This Oblivion Xbox 360 model is skinned; its packed skin streams are not read yet.";
 
     /// <summary>The binary version of the Oblivion Xbox 360 final's NIFs (20.0.0.5; 8,025 of the 8,032).</summary>
     public const uint OblivionXboxVersion = 0x14000005;
@@ -95,19 +85,6 @@ internal static class NifLittleEndianPackedGeometry
     }
 
     /// <summary>
-    ///     <see cref="SkinnedRefusal" /> for a file of the Oblivion Xbox 360 identity whose header lists both
-    ///     NiSkinInstance and BSPackedAdditionalGeometryData (730 of the final's 8,025 20.0.0.5 NIFs; the rule
-    ///     over-refuses at most the 3 skinned files whose skinned shapes are inline), else null.
-    /// </summary>
-    /// <param name="nif">The parsed header, or null.</param>
-    public static string? SkinnedFileRefusal(NifInfo? nif)
-    {
-        return nif is not null && HoldsPackedGeometry(nif) && nif.BlockTypeNames.Contains(SkinInstanceType)
-            ? SkinnedRefusal
-            : null;
-    }
-
-    /// <summary>
     ///     Reads the static packed channels a data block's Additional Data names, or null when the file, the link, the
     ///     layout, the data block or the vertex count is not the measured form (the caller then keeps its inline
     ///     reading).
@@ -128,20 +105,7 @@ internal static class NifLittleEndianPackedGeometry
             return null;
         }
 
-        var link = BinaryPrimitives.ReadInt32LittleEndian(data.AsSpan(linkOffset, 4));
-        if (link < 0 || link >= nif.Blocks.Count)
-        {
-            return null;
-        }
-
-        var block = nif.Blocks[link];
-        if (!string.Equals(block.TypeName, PackedBlockType, StringComparison.Ordinal) || block.DataOffset < 0 ||
-            block.Size < 0 || block.DataOffset > data.Length - block.Size)
-        {
-            return null;
-        }
-
-        var span = data.AsSpan(block.DataOffset, block.Size);
+        var span = PackedBlock(data, nif, BinaryPrimitives.ReadInt32LittleEndian(data.AsSpan(linkOffset, 4)));
         if (Layout(span) is not { Id: "L1" or "L2" } layout ||
             BinaryPrimitives.ReadUInt16LittleEndian(span) != vertexCount ||
             PayloadOffset(span, layout, vertexCount) is not { } payloadOffset)
@@ -149,7 +113,82 @@ internal static class NifLittleEndianPackedGeometry
             return null;
         }
 
-        var vertices = span.Slice(payloadOffset, vertexCount * layout.Stride);
+        return Channels(span.Slice(payloadOffset, vertexCount * layout.Stride), layout, vertexCount);
+    }
+
+    /// <summary>
+    ///     Reads the rows of a skinned shape's packed block (layout L3 or L4), in their stored order: the channels as
+    ///     <see cref="Read" /> reads a static shape's, the four weights and the four bones they belong to.
+    /// </summary>
+    /// <remarks>
+    ///     Measured on December 16, 2026 over the 1,230,528 rows of the disc's 1,583 skinned packed blocks (see
+    ///     <see cref="NifOblivionXboxSkinExpander" />): weight k belongs to the byte 3 - k of the bone indices, as in
+    ///     New Vegas's big-endian files; a fourth weight of exactly 1 beside three that already sum to 1 stands for
+    ///     none (10,968 rows); read so, every row's weights sum to 1 within 0.0004.
+    /// </remarks>
+    /// <param name="data">The file bytes.</param>
+    /// <param name="nif">The parsed file.</param>
+    /// <param name="link">The packed block.</param>
+    /// <returns>The rows, or null when the block is static or not the measured form.</returns>
+    public static NifLittleEndianPackedSkin? ReadSkinned(byte[] data, NifInfo nif, int link)
+    {
+        ArgumentNullException.ThrowIfNull(data);
+        ArgumentNullException.ThrowIfNull(nif);
+        var span = HoldsPackedGeometry(nif) ? PackedBlock(data, nif, link) : default;
+        if (Layout(span) is not { IsSkinned: true } layout)
+        {
+            return null;
+        }
+
+        var count = BinaryPrimitives.ReadUInt16LittleEndian(span);
+        if (PayloadOffset(span, layout, count) is not { } payloadOffset)
+        {
+            return null;
+        }
+
+        var vertices = span.Slice(payloadOffset, count * layout.Stride);
+        var weights = new float[count * 4];
+        var bones = new byte[count * 4];
+        var weightOffset = layout.Stream(NifPackedStreamKind.BoneWeights)!.Offset;
+        var boneOffset = layout.Stream(NifPackedStreamKind.BoneIndices)!.Offset;
+        for (var v = 0; v < count; v++)
+        {
+            var row = vertices.Slice(v * layout.Stride, layout.Stride);
+            for (var k = 0; k < 4; k++)
+            {
+                weights[v * 4 + k] = NifPackedHalf.ToSingle(
+                    BinaryPrimitives.ReadUInt16LittleEndian(row[(weightOffset + k * 2)..]));
+                bones[v * 4 + k] = row[boneOffset + 3 - k];
+            }
+
+            var others = (double)weights[v * 4] + weights[v * 4 + 1] + weights[v * 4 + 2];
+            if (weights[v * 4 + 3] == 1f && Math.Abs(others - 1) <= NifPackedGeometryDecoder.SentinelSiblingTolerance)
+            {
+                weights[v * 4 + 3] = 0f;
+            }
+        }
+
+        return new NifLittleEndianPackedSkin(count, Channels(vertices, layout, count), weights, bones);
+    }
+
+    /// <summary>The bytes of a packed block, or none when the block is another type or lies outside the file.</summary>
+    private static ReadOnlySpan<byte> PackedBlock(byte[] data, NifInfo nif, int link)
+    {
+        if (link < 0 || link >= nif.Blocks.Count)
+        {
+            return default;
+        }
+
+        var block = nif.Blocks[link];
+        return string.Equals(block.TypeName, PackedBlockType, StringComparison.Ordinal) && block.DataOffset >= 0 &&
+               block.Size >= 0 && block.DataOffset <= data.Length - block.Size
+            ? data.AsSpan(block.DataOffset, block.Size)
+            : default;
+    }
+
+    private static NifLittleEndianPackedChannels Channels(ReadOnlySpan<byte> vertices, NifPackedGeometryLayout layout,
+        int vertexCount)
+    {
         return new NifLittleEndianPackedChannels(
             HalfVector3(vertices, layout, NifPackedStreamKind.Position, vertexCount)!,
             HalfVector3(vertices, layout, NifPackedStreamKind.Normal, vertexCount),

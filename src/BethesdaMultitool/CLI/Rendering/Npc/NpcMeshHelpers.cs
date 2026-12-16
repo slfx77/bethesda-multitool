@@ -8,6 +8,7 @@ using BethesdaMultitool.Core.Formats.Nif.Parser;
 using BethesdaMultitool.Core.Formats.Nif.Rendering;
 using BethesdaMultitool.Core.Formats.Nif.Rendering.FaceGen;
 using BethesdaMultitool.Core.Formats.Nif.Rendering.Inspection;
+using BethesdaMultitool.Core.Formats.Nif.Skinning;
 using BethesdaMultitool.Core.Modeling.Nif;
 
 namespace BethesdaMultitool.CLI.Rendering.Npc;
@@ -89,6 +90,13 @@ internal static class NpcMeshHelpers
                 Log.Warn("NIF re-parse failed after BE->LE conversion: {0}", bsaPath);
                 return null;
             }
+        }
+
+        // Oblivion's Xbox 360 disc keeps its skinned models in a form of its own, little-endian like the PC's.
+        if (!NifOblivionXboxSkinExpander.TryExpand(ref nifData, ref nif, out var refusal))
+        {
+            Log.Warn("{0}: {1}", bsaPath, refusal);
+            return null;
         }
 
         return (nifData, nif);

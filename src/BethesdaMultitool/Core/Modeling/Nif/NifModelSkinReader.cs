@@ -1124,9 +1124,17 @@ internal sealed class NifModelSkinReader
         }
 
         facts["packedVertices"] = packedVertices;
-        facts["verticesMapped"] = mapped.Count(count => count > 0);
-        facts["verticesMappedMoreThanOnce"] = mapped.Count(count => count > 1);
-        facts["verticesUnmapped"] = mapped.Count(count => count == 0);
+        if (data.PointIndices is null)
+        {
+            facts["vertexMaps"] = "none stored; the packed vertices follow the partitions";
+        }
+        else
+        {
+            facts["verticesMapped"] = mapped.Count(count => count > 0);
+            facts["verticesMappedMoreThanOnce"] = mapped.Count(count => count > 1);
+            facts["verticesUnmapped"] = mapped.Count(count => count == 0);
+        }
+
         facts["triangles"] = new JsonObject
         {
             ["primitive"] = data.Triangulation!.Indices.Length / 3,

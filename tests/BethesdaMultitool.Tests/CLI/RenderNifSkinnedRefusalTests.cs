@@ -1,26 +1,27 @@
 using BethesdaMultitool.CLI.Rendering.Nif;
-using BethesdaMultitool.Core.Formats.Nif.Rendering.Geometry;
 using BethesdaMultitool.Tests.CLI.Commands.Esm;
 using Spectre.Console;
 using Xunit;
 using S = BethesdaMultitool.Tests.Helpers.SyntheticOblivionXboxPackedNif;
+using Skinned = BethesdaMultitool.Tests.Helpers.SyntheticOblivionXboxSkinnedNif;
 
 namespace BethesdaMultitool.Tests.CLI;
 
 /// <summary>
-///     <c>render &lt;path&gt;</c> on the Oblivion Xbox 360 final's form (OB-X360-PACKED-NIF): a file whose header lists
-///     NiSkinInstance beside the packed type is refused by name and writes no PNG, as the Assets route, Model Tools and
-///     <c>export nif</c> refuse it, rather than drawing its static shapes without the skinned ones. Both routes run on
-///     the CPU renderer (<c>--cpu</c>), so no device is created.
+///     <c>render &lt;path&gt;</c> on the skinned models of Oblivion's Xbox 360 disc: each is drawn, and one whose skin
+///     has a form the disc does not know is refused by name and writes no PNG, as the Assets route, Model Tools and
+///     <c>export nif</c> refuse it. Both routes run on the CPU renderer (<c>--cpu</c>), so no device is created.
 /// </summary>
 /// <remarks>
-///     Near miss for each: without the refusal the skinned file's L1 shape is drawn and skinned.png is written (any
-///     projection wider than 0.001 gives a sprite). Control: the same file without NiSkinInstance in its table writes
-///     plain.png. The console is recorded, so the class runs in the collection that owns the process-wide console.
+///     Control: the same skin in the disc's form writes drawn.png, as the static plain.nif writes plain.png. The
+///     console is recorded, so the class runs in the collection that owns the process-wide console.
 /// </remarks>
 [Collection(GlobalAnsiConsoleGroup.Name)]
 public sealed class RenderNifSkinnedRefusalTests : IDisposable
 {
+    private const string Refusal =
+        "The skin of this Oblivion Xbox 360 model cannot be read: a partition gives its vertices 3 weights, not four.";
+
     private readonly string _root = Directory.CreateTempSubdirectory("bmt-ob-x360-render-").FullName;
 
     public void Dispose() => Directory.Delete(_root, recursive: true);
@@ -29,35 +30,34 @@ public sealed class RenderNifSkinnedRefusalTests : IDisposable
     [Fact]
     public async Task OneFile_IsRefusedByName_AndWritesNoPng()
     {
-        var skinned = Write("one", "skinned.nif", S.Build(listSkinInstance: true));
-        var plain = Write("one", "plain.nif", S.Build());
+        var skinned = Write("one", "skinned.nif", Skinned.BuildDisc(weightsPerVertex: 3));
+        var plain = Write("one", "drawn.nif", Skinned.BuildDisc());
 
         var refused = await RecordedAsync(Settings(skinned, "one-skinned"),
             static (settings, token) => RenderNifProcessor.RunLocalFileAsync(settings, token));
         var drawn = await RecordedAsync(Settings(plain, "one-plain"),
             static (settings, token) => RenderNifProcessor.RunLocalFileAsync(settings, token));
 
-        Assert.Contains("Error: skinned.nif: " + NifLittleEndianPackedGeometry.SkinnedRefusal, refused.Output,
-            StringComparison.Ordinal);
+        Assert.Contains("Error: skinned.nif: " + Refusal, refused.Output, StringComparison.Ordinal);
         Assert.Empty(Directory.GetFiles(refused.OutputDir));
-        Assert.DoesNotContain(NifLittleEndianPackedGeometry.SkinnedRefusal, drawn.Output, StringComparison.Ordinal);
-        Assert.True(File.Exists(Path.Combine(drawn.OutputDir, "plain.png")));
+        Assert.DoesNotContain("cannot be read", drawn.Output, StringComparison.Ordinal);
+        Assert.True(File.Exists(Path.Combine(drawn.OutputDir, "drawn.png")));
     }
 
-    /// <summary>A folder: a <c>Skipped:</c> line naming the file and the sentence; only plain.png is written.</summary>
+    /// <summary>A folder: a <c>Skipped:</c> line naming the file and the sentence; the others are drawn.</summary>
     [Fact]
-    public async Task Folder_SkipsTheSkinnedFileByName()
+    public async Task Folder_SkipsTheUnreadableSkinByName()
     {
-        var skinned = Write("folder", "skinned.nif", S.Build(listSkinInstance: true));
+        var skinned = Write("folder", "skinned.nif", Skinned.BuildDisc(weightsPerVertex: 3));
+        _ = Write("folder", "drawn.nif", Skinned.BuildDisc());
         _ = Write("folder", "plain.nif", S.Build());
 
         var batch = await RecordedAsync(Settings(Path.GetDirectoryName(skinned)!, "folder-out"),
             static (settings, token) => RenderNifProcessor.RunLocalDirectoryAsync(settings, token));
 
-        Assert.Contains("Skipped: " + skinned + ": " + NifLittleEndianPackedGeometry.SkinnedRefusal, batch.Output,
-            StringComparison.Ordinal);
-        Assert.Equal(["plain.png"],
-            Directory.GetFiles(batch.OutputDir, "*.png").Select(static f => Path.GetFileName(f)));
+        Assert.Contains("Skipped: " + skinned + ": " + Refusal, batch.Output, StringComparison.Ordinal);
+        Assert.Equal(["drawn.png", "plain.png"], Directory.GetFiles(batch.OutputDir, "*.png")
+            .Select(static f => Path.GetFileName(f)).Order(StringComparer.Ordinal));
     }
 
     private string Write(string folder, string name, byte[] bytes)

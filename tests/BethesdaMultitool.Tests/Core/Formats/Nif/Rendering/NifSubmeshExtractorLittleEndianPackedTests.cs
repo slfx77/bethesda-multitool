@@ -7,6 +7,7 @@ using BethesdaMultitool.Core.Formats.Nif.Rendering.Geometry;
 using BethesdaMultitool.Core.Formats.Nif.Rendering.Viewer;
 using Xunit;
 using S = BethesdaMultitool.Tests.Helpers.SyntheticOblivionXboxPackedNif;
+using Skinned = BethesdaMultitool.Tests.Helpers.SyntheticOblivionXboxSkinnedNif;
 
 namespace BethesdaMultitool.Tests.Core.Formats.Nif.Rendering;
 
@@ -15,9 +16,9 @@ namespace BethesdaMultitool.Tests.Core.Formats.Nif.Rendering;
 ///     model</c>, <c>export nif</c>) on the Oblivion Xbox 360 final's form (OB-X360-PACKED-NIF): NifSubmeshExtractor
 ///     fills a little-endian 20.0.0.5 shape's streams from the L1 or L2 packed block its data names, each channel at
 ///     the layout's own offset, the frame pair under the names <see cref="NifOblivionTangentExtraReader" /> gives a PC
-///     file's (the lower stream, +U, is Tangents), the colors from the stored A, R, G, B; a skinned file is refused by
-///     name in the Assets route and by <c>export nif</c>, and Model Tools' Render PNG draws nothing for it (the CLI
-///     <c>render</c> route: <c>RenderNifSkinnedRefusalTests</c>).
+///     file's (the lower stream, +U, is Tangents), the colors from the stored A, R, G, B; a skinned file is drawn by
+///     the Assets route, <c>export nif</c> and Model Tools' Render PNG, and refused by name when its skin has another
+///     form (the CLI <c>render</c> route: <c>RenderNifSkinnedRefusalTests</c>).
 /// </summary>
 /// <remarks>
 ///     The files are hand-laid by <c>SyntheticOblivionXboxPackedNif</c>. Near misses: a big-endian reading of the same
@@ -25,10 +26,13 @@ namespace BethesdaMultitool.Tests.Core.Formats.Nif.Rendering;
 ///     color bytes taken as R, G, B, A differ from the expected colors on every vertex; a UV-set count from Data Flags
 ///     bit 0 alone reads the Additional Data ref 48 bytes early on a shape with two sets and draws nothing; a stream
 ///     naming by vector length drops a short frame pair and names a short normal's lower frame stream the normal; L3
-///     and L4 blocks draw nothing here; the same file without NiSkinInstance in its type table is not refused.
+///     and L4 blocks draw nothing here, before <c>NifOblivionXboxSkinExpander</c> gives their file the PC form.
 /// </remarks>
 public sealed class NifSubmeshExtractorLittleEndianPackedTests : IDisposable
 {
+    private const string SkinRefusal =
+        "The skin of this Oblivion Xbox 360 model cannot be read: a partition gives its vertices 3 weights, not four.";
+
     private static readonly ushort[] OneTriangle = [0, 1, 2];
     private static readonly float[] Normals = [0f, 0f, 1f, 0f, 0f, 1f, 0f, 0f, 1f];
     private static readonly float[] LowerStreams = [1f, 0f, 0f, 1f, 0f, 0f, 1f, 0f, 0f];
@@ -146,54 +150,48 @@ public sealed class NifSubmeshExtractorLittleEndianPackedTests : IDisposable
     }
 
     /// <summary>
-    ///     A file whose header lists NiSkinInstance beside the packed type is refused by name: the rule, the Assets
-    ///     route, whose tile and pane show the sentence, and <c>export nif</c>, which fails with it. Control: the same
-    ///     file without NiSkinInstance in its table is not refused, previews its static shape from the packed halves
-    ///     and parses for export.
+    ///     A skinned file previews its seven vertices in the Assets route and parses for export in the PC form. One
+    ///     whose skin has another form is refused by name: the tile and the pane show the sentence, and the export
+    ///     fails with it.
     /// </summary>
     [Fact]
-    public void SkinnedHeader_IsRefusedByName_InTheAssetsRoute()
+    public void SkinnedFile_IsShownAndExported_AndAnotherFormRefusedByName()
     {
-        var skinned = S.Build(listSkinInstance: true);
-        var plain = S.Build();
-        Assert.Equal(NifLittleEndianPackedGeometry.SkinnedRefusal,
-            NifLittleEndianPackedGeometry.SkinnedFileRefusal(NifParser.Parse(skinned)));
-        Assert.Null(NifLittleEndianPackedGeometry.SkinnedFileRefusal(NifParser.Parse(plain)));
-
-        File.WriteAllBytes(Path.Combine(_root, "skinned.nif"), skinned);
-        File.WriteAllBytes(Path.Combine(_root, "plain.nif"), plain);
+        var other = Skinned.BuildDisc(weightsPerVertex: 3);
+        File.WriteAllBytes(Path.Combine(_root, "other.nif"), other);
+        File.WriteAllBytes(Path.Combine(_root, "skinned.nif"), Skinned.BuildDisc());
         using var session = AssetBrowseSession.OpenFolder(_root);
-        var refused = Assert.Single(session.Root.Children, static node => node.Name == "skinned.nif");
+        var refused = Assert.Single(session.Root.Children, static node => node.Name == "other.nif");
         var failure = Assert.Throws<InvalidDataException>(() => AssetNifPreviewSource.Load(session, refused,
             TestContext.Current.CancellationToken));
-        Assert.Equal(NifLittleEndianPackedGeometry.SkinnedRefusal, failure.Message);
+        Assert.Equal(SkinRefusal, failure.Message);
 
-        var shown = Assert.Single(session.Root.Children, static node => node.Name == "plain.nif");
+        var shown = Assert.Single(session.Root.Children, static node => node.Name == "skinned.nif");
         var prepared = AssetNifPreviewSource.Load(session, shown, TestContext.Current.CancellationToken);
         Assert.Null(prepared.Refusal);
         var part = Assert.Single(Assert.IsType<BethesdaViewerScene>(prepared.Scene).MeshParts);
-        Assert.Equal(S.Positions, part.Submesh.Positions);
+        Assert.Equal(Skinned.Positions, part.Submesh.Positions);
 
-        Assert.False(NifExportSceneAssembly.TryParseForExport(skinned, out _, out _, out var exportError));
-        Assert.Equal(NifLittleEndianPackedGeometry.SkinnedRefusal, exportError);
-        Assert.True(NifExportSceneAssembly.TryParseForExport(plain, out _, out _, out _));
+        Assert.False(NifExportSceneAssembly.TryParseForExport(other, out _, out _, out var exportError));
+        Assert.Equal(SkinRefusal, exportError);
+        Assert.True(NifExportSceneAssembly.TryParseForExport(Skinned.BuildDisc(), out var exported, out _, out _));
+        Assert.Equal(Skinned.BuildPc(), exported);
     }
 
     /// <summary>
-    ///     Model Tools' Render PNG (<see cref="NifBrowserService" />.RenderPng) gives no image for a skinned file,
-    ///     whose viewer load states the sentence. Near miss: without the refusal the skinned file's L1 shape is drawn
-    ///     (any projection wider than 0.001 gives a sprite). Control: the same file without NiSkinInstance in its
-    ///     table renders.
+    ///     Model Tools' Render PNG (<see cref="NifBrowserService" />.RenderPng) draws a skinned file, and gives no
+    ///     image for one whose skin has another form, whose viewer load states the sentence.
     /// </summary>
     [Fact]
-    public void SkinnedHeader_RendersNoPng_InModelTools()
+    public void SkinnedFile_RendersInModelTools()
     {
         // The service discovers texture sources from the selected folder's parent: both belong to this fixture.
         var meshes = Directory.CreateDirectory(Path.Combine(_root, "meshes")).FullName;
         using var service = NifBrowserService.CreateFromDirectory(meshes, []);
 
-        Assert.Null(service.RenderPng(S.Build(listSkinInstance: true), "skinned.nif", 64, 90f, 30f));
-        Assert.NotNull(service.RenderPng(S.Build(), "plain.nif", 64, 90f, 30f));
+        // Colored: the picture leaves out a shape with neither a texture nor colors.
+        Assert.Null(service.RenderPng(Skinned.BuildDisc(colors: true, weightsPerVertex: 3), "other.nif", 64, 90f, 30f));
+        Assert.NotNull(service.RenderPng(Skinned.BuildDisc(colors: true), "skinned.nif", 64, 90f, 30f));
     }
 
     private static RenderableSubmesh? Extract(byte[] bytes)

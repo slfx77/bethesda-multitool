@@ -8,7 +8,7 @@ namespace BethesdaMultitool.Core.Modeling.Nif;
 /// <summary>
 ///     Builds the <see cref="NifModelGeometryData" /> of a data block whose streams live in a BSPackedAdditionalGeometryData
 ///     (plan section 3, "Packed-stream layout table" and "Skinned Xbox geometry"; section 6, slice 10), for the X360 and
-///     PS3 FNV files and the static models of the Oblivion Xbox 360 final (little-endian 20.0.0.5, OB-X360-PACKED-NIF).
+///     PS3 FNV files and the models of the Oblivion Xbox 360 final (little-endian 20.0.0.5, OB-X360-PACKED-NIF).
 ///     The packed block is decoded by <see cref="NifPackedGeometryDecoder" /> in the byte order the header declares;
 ///     this reader settles the vertex order and the triangles, which depend on whether the layout is skinned.
 /// </summary>
@@ -26,7 +26,10 @@ namespace BethesdaMultitool.Core.Modeling.Nif;
 ///         order, exactly and never welded: <see cref="ScenePointIndices" /> over Num Vertices names each vertex's shape
 ///         vertex, and the triangles are each partition's triangles or strips offset by the partition's first primitive
 ///         vertex. The partitions are read and checked once here and handed to the skin reader through
-///         <see cref="NifModelGeometryData.PackedPartitions" />.
+///         <see cref="NifModelGeometryData.PackedPartitions" />. The Oblivion Xbox 360 final's partitions store no
+///         vertex maps: its rows are one partition after another too (measured on its 1,583 skinned blocks: as many as
+///         the partitions' vertices, and their faces are the Steam twins' triangles), but nothing names the vertex a
+///         row repeats, so each row is a point of its own and no <see cref="ScenePointIndices" /> is given.
 ///     </para>
 ///     <para>
 ///         Not typed, with the reason on the geometry, its data and the packed block and a
@@ -223,9 +226,10 @@ internal static class NifPackedGeometryReader
         var partitions = NifSkinPartitionView.ReadAll(partitionBlock, instance.Bones.Count, vertexCount);
         cancellationToken.ThrowIfCancellationRequested();
         var mapped = 0;
+        var withoutMaps = !state.Info.IsBigEndian && partitions.All(static partition => partition.VertexMap is null);
         foreach (var partition in partitions)
         {
-            if (partition.VertexMap is null)
+            if (partition.VertexMap is null && !withoutMaps)
             {
                 return NotTyped(dataBlock, packedBlock, shape, NifModelCoverage.PackedPayloadReason,
                     string.Create(CultureInfo.InvariantCulture,
@@ -262,8 +266,8 @@ internal static class NifPackedGeometryReader
         {
             cancellationToken.ThrowIfCancellationRequested();
             starts[partition.Ordinal] = next;
-            var map = partition.VertexMap!;
-            for (var local = 0; local < partition.VertexCount; local++)
+            var map = partition.VertexMap;
+            for (var local = 0; map is not null && local < partition.VertexCount; local++)
             {
                 var s = map[local];
                 var p = next + local;
@@ -355,7 +359,7 @@ internal static class NifPackedGeometryReader
         };
         var order = Enumerable.Range(0, mapped).ToArray();
         return NifModelGeometryData.FromPacked(dataBlock, vertexCount, packed, order, triangulation,
-            new ScenePointIndices(vertexCount, points), partitions, starts, triangleFacts);
+            withoutMaps ? null : new ScenePointIndices(vertexCount, points), partitions, starts, triangleFacts);
     }
 
     /// <summary>The non-finite tangent-frame and texture-coordinate diagnostics of the inline rules, for packed channels.</summary>

@@ -6,6 +6,7 @@ using Slfx77.Multitool.Core.Models.Sources;
 using Xunit;
 using static BethesdaMultitool.Tests.Core.Modeling.Nif.NifModelTestSupport;
 using S = BethesdaMultitool.Tests.Helpers.SyntheticOblivionXboxPackedNif;
+using Skinned = BethesdaMultitool.Tests.Helpers.SyntheticOblivionXboxSkinnedNif;
 
 namespace BethesdaMultitool.Tests.Core.Modeling.Nif;
 
@@ -13,8 +14,8 @@ namespace BethesdaMultitool.Tests.Core.Modeling.Nif;
 ///     The model reader (<c>mesh info</c>, <c>mesh convert</c>, Model Tools' normalized export) on the Oblivion Xbox
 ///     360 final's form (OB-X360-PACKED-NIF): a little-endian 20.0.0.5 file whose static shape keeps its streams in a
 ///     BSPackedAdditionalGeometryData is admitted and typed, every half read in the byte order the header declares; a
-///     skinned layout is kept native with its own reason; an NiAdditionalGeometryData is admitted and kept native
-///     beside the inline streams it accompanies.
+///     skinned shape is typed in the order of its partitions, which store no vertex maps; an NiAdditionalGeometryData
+///     is admitted and kept native beside the inline streams it accompanies.
 /// </summary>
 /// <remarks>
 ///     The files are hand-laid by <c>SyntheticOblivionXboxPackedNif</c>, the expected values are its literals.
@@ -153,15 +154,13 @@ public sealed class NifModelLittleEndianPackedGeometryTests
     }
 
     /// <summary>
-    ///     A skinned layout (L3, L4) in a little-endian file is kept native with
-    ///     <see cref="NifModelCoverage.PackedLittleEndianSkinnedReason" />: its vertex order and bone bytes were not
-    ///     measured. Near miss: without that rule the same shape, which names no skin instance, would stay native with
-    ///     <see cref="NifModelCoverage.PackedPayloadReason" /> ("names no skin instance").
+    ///     A skinned layout (L3, L4) on a shape that names no skin instance is kept native with
+    ///     <see cref="NifModelCoverage.PackedPayloadReason" />: nothing gives its bones.
     /// </summary>
     [Theory]
     [InlineData("L3")]
     [InlineData("L4")]
-    public void SkinnedLayout_IsNativeOnly_WithTheLittleEndianReason(string layout)
+    public void SkinnedLayout_WithoutASkin_IsNativeOnly(string layout)
     {
         var result = Read(S.Build(layout));
 
@@ -170,7 +169,7 @@ public sealed class NifModelLittleEndianPackedGeometryTests
         {
             var row = result.Coverage.GetClassification($"block:{block}");
             Assert.Equal(ModelSourceCoverageKind.NativeOnly, row.Kind);
-            Assert.Equal(NifModelCoverage.PackedLittleEndianSkinnedReason, row.Reason);
+            Assert.Equal(NifModelCoverage.PackedPayloadReason, row.Reason);
         }
 
         var notTyped = result.Document.Diagnostics
@@ -181,23 +180,37 @@ public sealed class NifModelLittleEndianPackedGeometryTests
     }
 
     /// <summary>
-    ///     The skinned reason is named before any channel is decoded: an L3 block whose first position half is a NaN
-    ///     (stored 00 7E) still reads native with the little-endian reason. Near miss: a reader that decodes first
-    ///     throws <see cref="InvalidDataException" /> on the non-finite position.
+    ///     A skinned shape has its packed vertices one partition after another, each a point of its own, the
+    ///     partitions' triangles at their place among them, and the stored weights on the skin's bones: the first
+    ///     partition's bone 0 is the skin's bone 1. The PC form of the same model gives the same primitive.
     /// </summary>
-    [Fact]
-    public void SkinnedLayout_IsNamedBeforeItsChannelsAreDecoded()
+    [Theory]
+    [InlineData(false)]
+    [InlineData(true)]
+    public void SkinnedShape_IsTypedInPartitionOrder(bool colors)
     {
-        var bytes = S.Build("L3");
-        var payload = S.PayloadOffset(bytes, "L3");
-        Assert.Equal((byte)0x3E, bytes[payload + 1]); // Vertex 0's x is 1.5, stored 00 3E.
-        bytes[payload + 1] = 0x7E;
+        var result = Read(Skinned.BuildDisc(colors));
 
-        var result = Read(bytes);
+        var primitive = Assert.Single(Assert.Single(result.Document.Meshes).Primitives);
+        Assert.Equal(Skinned.Triangles.Select(static vertex => (int)vertex), primitive.Indices);
+        Assert.Null(primitive.PointIndices);
+        for (var i = 0; i < 7; i++)
+        {
+            Assert.Equal(new Vector3(Skinned.Positions[i * 3], Skinned.Positions[i * 3 + 1],
+                Skinned.Positions[i * 3 + 2]), primitive.Vertices[i].Position);
+        }
 
-        var row = result.Coverage.GetClassification($"block:{S.PackedBlock}");
-        Assert.Equal(ModelSourceCoverageKind.NativeOnly, row.Kind);
-        Assert.Equal(NifModelCoverage.PackedLittleEndianSkinnedReason, row.Reason);
+        var influences = Assert.IsType<SceneSkinInfluences>(primitive.SkinInfluences);
+        Assert.Equal(Skinned.Weights, influences.Weights);
+        Assert.Equal([1, 0, 0, 0, 1, 0, 0, 0, 1, 0, 0, 0, 1, 0, 0, 0, 1, 0, 0, 0, 1, 0, 0, 0, 1, 0, 0, 0],
+            influences.JointIndices);
+        Assert.Equal(NifModelSkinInfluences.OblivionXboxRule,
+            (string)PrimitivePayload(result.Document, 0)["skin"]!["influences"]!["rule"]!);
+        SceneValidation.ValidateStructure(result.Document);
+
+        var pc = Assert.Single(Assert.Single(Read(Skinned.BuildPc(colors)).Document.Meshes).Primitives);
+        Assert.Equal(pc.Indices, primitive.Indices);
+        Assert.Equal(pc.Vertices, primitive.Vertices);
     }
 
     /// <summary>

@@ -190,30 +190,6 @@ public sealed class OblivionXbox360PackedGeometryRetailTests
     }
 
     /// <summary>
-    ///     A skinned model (the hood of robelc01: one NiTriShape, an L3 packed block 6, its skin blocks) is refused by
-    ///     name on the render route and kept native with
-    ///     <see cref="NifModelCoverage.PackedLittleEndianSkinnedReason" /> by the model reader. Control: a static model
-    ///     of the same archive is not refused.
-    /// </summary>
-    [Fact]
-    public void SkinnedModel_IsRefusedByName()
-    {
-        using var files = OpenConsole();
-        const string hoodPath = "meshes/clothes/robelc01/hood.nif";
-        var hood = ReadConsole(files, hoodPath);
-        var sword = ReadConsole(files, "meshes/weapons/steel/longsword.nif");
-
-        Assert.Equal(NifLittleEndianPackedGeometry.SkinnedRefusal,
-            NifLittleEndianPackedGeometry.SkinnedFileRefusal(NifParser.Parse(hood)));
-        Assert.Null(NifLittleEndianPackedGeometry.SkinnedFileRefusal(NifParser.Parse(sword)));
-
-        var result = Read(hood, path: hoodPath);
-        var row = result.Coverage.GetClassification("block:6");
-        Assert.Equal(ModelSourceCoverageKind.NativeOnly, row.Kind);
-        Assert.Equal(NifModelCoverage.PackedLittleEndianSkinnedReason, row.Reason);
-    }
-
-    /// <summary>
     ///     Every NIF of the console's meshes archive: 8,032 entries, 8,025 of them 20.0.0.5 little-endian and the seven
     ///     others named with their header versions (<see cref="OtherVersionMeshes" />: two creature files and five
     ///     markers). Of the 8,025, 7,936 walk in NifParser to a block list that tiles the file exactly (its last block

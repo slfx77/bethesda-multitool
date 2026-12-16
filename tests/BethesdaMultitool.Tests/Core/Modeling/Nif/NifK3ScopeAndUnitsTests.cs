@@ -117,7 +117,7 @@ public sealed class NifK3ScopeAndUnitsTests
     [Theory]
     [InlineData(0x14000004u, 10u, "BSWindModifier")]
     [InlineData(0x14000004u, 11u, "bhkPackedNiTriStripsShape")]
-    [InlineData(0x14000005u, 11u, "NiCamera")]
+    [InlineData(0x14000005u, 11u, "NiFogProperty")]
     [InlineData(0x14000005u, 11u, "NiK3Unknown")]
     public void ScopeIsKeySpecific(uint version, uint user, string type)
     {

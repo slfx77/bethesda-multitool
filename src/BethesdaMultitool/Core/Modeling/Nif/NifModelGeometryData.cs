@@ -995,7 +995,10 @@ internal sealed class NifModelGeometryData
             {
                 ["form"] = "identity",
                 ["primitiveVertices"] = Vertices.Count,
-                ["rule"] = "packed vertex i is shape vertex i (the console index buffers equal the PC ones)"
+                ["rule"] = PackedPartitions is null
+                    ? "packed vertex i is shape vertex i (the console index buffers equal the PC ones)"
+                    : "packed vertex i is primitive vertex i, one NiSkinPartition after another; the partitions " +
+                      "store no vertex maps (Oblivion Xbox 360)"
             };
         facts["triangles"] = _packedTriangleFacts?.DeepClone() ?? TriangleFacts(_block.Root);
         facts["tangents"] = TangentFacts("the packed Bitangent channel, exactly widened", "Bitangent channel",

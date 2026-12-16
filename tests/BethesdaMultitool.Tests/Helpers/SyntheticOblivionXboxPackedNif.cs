@@ -120,18 +120,6 @@ internal static class SyntheticOblivionXboxPackedNif
         _ => throw new ArgumentOutOfRangeException(nameof(layout), layout, "not a laid-out layout")
     };
 
-    /// <summary>
-    ///     The file offset of a packed file's vertex payload: the packed block is the last block, and its data block
-    ///     ends with the payload, then Shader Index and Total Size.
-    /// </summary>
-    /// <param name="file">A file laid out by <see cref="Build" /> with a packed block.</param>
-    /// <param name="layout">Its layout.</param>
-    public static int PayloadOffset(byte[] file, string layout)
-    {
-        ArgumentNullException.ThrowIfNull(file);
-        return file.Length - FooterBytes - 8 - 3 * Stride(layout);
-    }
-
     /// <summary>Lays out one whole file.</summary>
     /// <param name="layout">L1, L2, L3 or L4 (ignored for an NiAdditionalGeometryData).</param>
     /// <param name="strips">NiTriStrips and NiTriStripsData instead of NiTriShape and NiTriShapeData.</param>

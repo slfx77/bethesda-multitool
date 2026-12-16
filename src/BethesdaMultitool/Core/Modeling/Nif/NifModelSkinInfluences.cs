@@ -39,8 +39,10 @@ namespace BethesdaMultitool.Core.Modeling.Nif;
 ///         four decoded weights are typed stored slot for slot (the slot-3 sentinel read as 0 by the decoder; a vertex
 ///         may use slot 3 with slots 1 and 2 empty); they are binary16, so they sum to one only within the half's
 ///         precision, and the facts record the largest deviation (<c>weightSumMaxDeviation</c>) with
-///         <see cref="PackedWeightSumNote" />. A decoded bone index at or beyond the partition's Num Bones is corrupt
-///         input, in every slot.
+///         <see cref="PackedWeightSumNote" />. The Oblivion Xbox 360 final's little-endian files take the stored
+///         weights too (<see cref="OblivionXboxRule" />): New Vegas's engine rule was not read in Oblivion's program,
+///         and the stored weights are the Steam twins'. A decoded bone index at or beyond the partition's Num Bones is
+///         corrupt input, in every slot.
 ///     </para>
 ///     <para>
 ///         From the Fallout 4 vertex lanes (cut-2 package K6, <see cref="FromVertexLanes" />): stride 4 in stored vertex
@@ -73,6 +75,14 @@ internal static class NifModelSkinInfluences
         "index there is padding the deformation never reads, and it differs between two partitions sharing a point, " +
         "so a welding consumer would refuse the pair; measured 2026-09-26: 92 of 563 welded corpus pairs differed " +
         "only there, 0 in a weighted slot); no sorting, pruning or normalization";
+
+    /// <summary>The rule recorded for influences built from the packed streams of Oblivion's Xbox 360 disc.</summary>
+    public const string OblivionXboxRule =
+        "stride 4 in packed (partition) order; stored lanes (Oblivion Xbox 360: they equal the Steam twins' " +
+        "partition weights within 0.00025 on 1,572 of 1,573 compared shapes, December 16, 2026; the game's own " +
+        "skinning was not read); slot k = (partition Bones[byte 3 - k of the bone indices], half k of the weight " +
+        "channel); a slot-3 weight of exactly 1.0 beside three weights summing to 1 within 2e-3 is a sentinel read " +
+        "as 0; a slot whose weight is 0 is padded with joint 0; no sorting, pruning or normalization";
 
     /// <summary>
     ///     The note recorded with a stored-lane (PS3) packed skin's weight sums: the weights are binary16, so a vertex's
@@ -298,11 +308,13 @@ internal static class NifModelSkinInfluences
         ArgumentNullException.ThrowIfNull(partitionStarts);
         // The X360 engine derives the fourth weight and never reads the stored one; the rule is data-driven by the read's
         // resolved packed platform, and PS3 keeps the stored lanes until its skinning shaders are examined.
-        var engine = packed.Platform.Platform == NifPackedPlatform.X360;
+        // That engine is New Vegas's, so Oblivion's little-endian files keep their stored lanes too.
+        var engine = packed.Platform.Platform == NifPackedPlatform.X360 && packed.IsBigEndian;
+        var storedRule = packed.IsBigEndian ? PackedRule : OblivionXboxRule;
         var facts = new JsonObject
         {
             ["source"] = "BSPackedAdditionalGeometryData",
-            ["rule"] = engine ? NifPackedEngineLanes.Rule : PackedRule,
+            ["rule"] = engine ? NifPackedEngineLanes.Rule : storedRule,
             ["lanes"] = engine ? "engine" : "stored",
             ["platform"] = packed.Platform.OptionValue,
             ["platformAssumed"] = packed.Platform.IsAssumed,
