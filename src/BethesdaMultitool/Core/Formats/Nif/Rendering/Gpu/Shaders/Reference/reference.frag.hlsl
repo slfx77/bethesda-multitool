@@ -459,6 +459,21 @@ bool HasClassicSphereMapEnvironment(float packedState)
     return (MaterialTextureFlags(packedState) & 16384u) != 0u;
 }
 
+// Skyrim (CachedSubmesh12.SkyrimLane): the two low bits of vEnvMap.z tell how the surface reflects, the rest is the slot
+// + 1 of its back light.
+uint SkyrimReflection(float lane)
+{
+    return (uint)max(lane, 0.0) & 3u;
+}
+
+// Skyrim's soft light: the positive difference of two smoothsteps, one of them reaching past the edge of the light.
+float SkyrimSoftLight(float facing, float rolloff)
+{
+    float a = saturate(facing);
+    float u = saturate((facing + rolloff) / (1.0 + rolloff));
+    return saturate(u * u * (3.0 - 2.0 * u) - a * a * (3.0 - 2.0 * a));
+}
+
 // bit 23 = Fallout 4 BSLightingShaderProperty surface (FO4-MATERIALS; fo4_lighting.hlsli).
 bool IsFallout4Lighting(float packedState)
 {
@@ -1331,15 +1346,37 @@ float4 main(PSInput input) : SV_Target
             }
             if (originalSkyrimSkin && input.vEffectFalloff.y > 0.5 && uSunColorLighting.w >= 0.5)
             {
-                // Original pa00c07 Sss: positive difference of two cubic smoothsteps, added
-                // to the ordinary directional Lambert term before diffuse/VC multiplication.
-                float d = dot(normal, uSunDirIntensity.xyz);
-                float a = saturate(d);
-                float u = saturate((d + input.vEffectFalloff.x) / (1.0 + input.vEffectFalloff.x));
-                float soft = saturate(u * u * (3.0 - 2.0 * u) - a * a * (3.0 - 2.0 * a));
+                // Original pa00c07 Sss, added to the ordinary directional Lambert term before diffuse/VC multiplication. The
+                // sun's shadow covers that term only (Special Edition's 0x4006401).
+                float soft = SkyrimSoftLight(dot(normal, uSunDirIntensity.xyz), input.vEffectFalloff.x);
                 float3 subsurface = SampleMaterialTexture(
                     input.vTexIndices.w, materialUv, input.vTextureState.z).rgb;
-                shade += uSunColorLighting.rgb * (soft * sunShadow) * subsurface;
+                shade += uSunColorLighting.rgb * soft * subsurface;
+            }
+            if (input.vTextureState.w <= -16.0 && uSunColorLighting.w >= 0.5)
+            {
+                // SkyrimSideLight: the sun where it does not face the surface, as Special Edition's lit programs with 0x400
+                // (soft), 0x800 (rim) and 0x1000 (back) in their id add it. The shadow covers none of it (0x6401, 0x6801, 0x7001).
+                uint sideCode = (uint)round(-16.0 - input.vTextureState.w);
+                uint backSlot = (uint)max(input.vEnvMap.z, 0.0) >> 2u;
+                float facing = dot(normal, uSunDirIntensity.xyz);
+                float3 side = 0.0;
+                if (sideCode > 0u)
+                {
+                    float amount = SkyrimSoftLight(facing, (sideCode & 4095u) * 0.01);
+                    if (sideCode > 4095u)
+                    {
+                        float3 toEye = normalize(uCameraPosFogPower.xyz - input.vWorldPos);
+                        float outline = max(1.0 - saturate(dot(normal, toEye)), 1e-4);
+                        amount += pow(outline, ((sideCode >> 12u) - 1u) * 0.01) * saturate(-dot(toEye, uSunDirIntensity.xyz));
+                    }
+                    side = amount * SampleMaterialTexture(input.vTexIndices.w, materialUv, input.vTextureState.z).rgb;
+                }
+                if (backSlot > 0u)
+                {
+                    side += saturate(-facing) * SampleMaterialTexture(backSlot - 1u, materialUv, input.vTextureState.z).rgb;
+                }
+                shade += uSunColorLighting.rgb * side;
             }
         }
         if (hasLighting30Glow)
@@ -1619,8 +1656,8 @@ float4 main(PSInput input) : SV_Target
             {
                 env = cubemaps[NonUniformResourceIndex(envSlot)].Sample(sPalette, reflectDir).rgb;
             }
-            // Skyrim's BSLightingShader type 1 (vEnvMap.z = 1) adds its reflection times the light that reaches the color.
-            float3 envLight = input.vEnvMap.z > 0.5 ? shade : vertexRgb * input.vAlphaState.z;
+            // Skyrim's BSLightingShader type 1 (SkyrimReflection 1) adds its reflection times the light that reaches the color.
+            float3 envLight = SkyrimReflection(input.vEnvMap.z) != 0u ? shade : vertexRgb * input.vAlphaState.z;
             lit += env * envLight * (classicEnvMask * input.vEnvMap.y);
         }
     }

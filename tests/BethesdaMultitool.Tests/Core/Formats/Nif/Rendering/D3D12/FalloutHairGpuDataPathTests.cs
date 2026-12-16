@@ -142,16 +142,15 @@ public sealed class FalloutHairGpuDataPathTests
     public void Draws_CarryTheAnisoMapInTexIndicesW()
     {
         var renderer = ReadRenderingSource("D3D12/ReferenceRenderer12.cs");
+        SourceContract.AssertContainsIgnoringWhitespace("sub.FourthTexture?.BindlessIndex ?? 0),", renderer);
         SourceContract.AssertContainsIgnoringWhitespace(
-            "sub.GradientMap?.BindlessIndex ?? sub.FalloutHairAniso?.BindlessIndex ?? " +
-            "sub.Lighting30GlowMap?.BindlessIndex ?? 0", renderer);
+            "GradientIndex = draw.Submesh.FourthTexture?.BindlessIndex ?? 0", renderer);
         SourceContract.AssertContainsIgnoringWhitespace(
-            "draw.Submesh.GradientMap?.BindlessIndex ?? draw.Submesh.FalloutHairAniso?.BindlessIndex ?? " +
-            "draw.Submesh.Lighting30GlowMap?.BindlessIndex ?? 0", renderer);
+            "FourthTexture => GradientMap ?? FalloutHairAniso ?? Lighting30GlowMap ?? SkyrimLightMask;",
+            ReadRenderingSource("D3D12/CachedSubmesh12.cs"));
         var viewer = ReadRenderingSource("D3D12/Viewer/BethesdaViewerStaticRenderer12.cs");
         SourceContract.AssertContainsIgnoringWhitespace(
-            "submesh.FalloutHairAniso?.BindlessIndex ?? submesh.Lighting30GlowMap?.BindlessIndex ?? _neutralTextureIndex",
-            viewer);
+            "submesh.FourthTexture?.BindlessIndex ?? _neutralTextureIndex", viewer);
 
         var owner = ReadRenderingSource("D3D12/ReferenceMeshCache12.cs");
         SourceContract.AssertOrder(owner,

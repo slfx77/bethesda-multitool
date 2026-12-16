@@ -2590,6 +2590,12 @@ internal sealed class ReferenceMeshCache12 : IDisposable, ISubmissionParticipant
                 var originalSkyrimSubsurface = sub.OriginalSkyrimSkin is { SubsurfaceTexturePath: { } subsurfacePath }
                     ? resources.AcquireTexture(() => ResolveTexture(subsurfacePath))
                     : null;
+                var skyrimLightMask = sub.SkyrimSideLight is { MaskTexturePath: { } lightMaskPath }
+                    ? resources.AcquireTexture(() => ResolveTexture(lightMaskPath))
+                    : null;
+                var skyrimBackLight = sub.SkyrimSideLight is { BackTexturePath: { } backLightPath }
+                    ? resources.AcquireTexture(() => ResolveTexture(backLightPath))
+                    : null;
                 var originalSkyrimSpecular = sub.OriginalSkyrimSkin is { SpecularTexturePath: { } originalSpecularPath }
                     ? resources.AcquireTexture(() => ResolveTexture(originalSpecularPath))
                     : null;
@@ -2738,6 +2744,9 @@ internal sealed class ReferenceMeshCache12 : IDisposable, ISubmissionParticipant
                     OriginalSkyrimSkin = sub.OriginalSkyrimSkin,
                     UsesModelSpaceNormals = sub.UsesModelSpaceNormals,
                     OriginalSkyrimHairTint = sub.OriginalSkyrimHairTint,
+                    SkyrimSideLight = sub.SkyrimSideLight,
+                    SkyrimLightMask = skyrimLightMask,
+                    SkyrimBackLight = skyrimBackLight,
                     OriginalSkyrimSubsurface = originalSkyrimSubsurface,
                     OriginalSkyrimSpecular = originalSkyrimSpecular,
                     OriginalSkyrimFacegenDetail = originalSkyrimFacegenDetail,

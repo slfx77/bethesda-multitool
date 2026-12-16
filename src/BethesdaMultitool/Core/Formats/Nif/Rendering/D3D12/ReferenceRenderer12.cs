@@ -6003,8 +6003,7 @@ internal sealed partial class ReferenceRenderer12 : Abstractions.IReferenceRende
             new TexIndexQuad(
                 sub.ResolveDiffuseIndex(_animationClockSeconds, AnimationsEnabled, 0u), sub.Normal.BindlessIndex,
                 sub.ResolveAuxiliaryTextureIndex(0),
-                sub.GradientMap?.BindlessIndex ?? sub.FalloutHairAniso?.BindlessIndex ??
-                sub.Lighting30GlowMap?.BindlessIndex ?? 0),
+                sub.FourthTexture?.BindlessIndex ?? 0),
             instanceBase,
             UvOffsetU: WrapUv(sub.UvScrollVelocity.X, UvScrollClock),
             UvOffsetV: WrapUv(sub.UvScrollVelocity.Y, UvScrollClock),
@@ -8371,8 +8370,7 @@ internal sealed partial class ReferenceRenderer12 : Abstractions.IReferenceRende
                 WrapUv(draw.Submesh.UvScrollVelocity.Y, UvScrollClock)),
             NormalIndex = draw.Submesh.Normal.BindlessIndex,
             AuxiliaryIndex = draw.Submesh.ResolveAuxiliaryTextureIndex(0),
-            GradientIndex = draw.Submesh.GradientMap?.BindlessIndex ?? draw.Submesh.FalloutHairAniso?.BindlessIndex ??
-                            draw.Submesh.Lighting30GlowMap?.BindlessIndex ?? 0,
+            GradientIndex = draw.Submesh.FourthTexture?.BindlessIndex ?? 0,
         };
     }
 

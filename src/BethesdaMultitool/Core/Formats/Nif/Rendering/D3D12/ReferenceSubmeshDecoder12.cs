@@ -239,6 +239,9 @@ internal static class ReferenceSubmeshDecoder12
             BgsmGlowMapTexturePath: submesh.BgsmGlowMapTexturePath,
             BgsmEmissionColor: submesh.BgsmEmissionColor,
             SkyrimHighlight: submesh.IsEmissive ? null : submesh.ShaderMetadata?.SkyrimHighlight,
+            SkyrimSideLight: submesh.IsEmissive || skinMaterial is not null || submesh.GradientMapTexturePath is not null
+                ? null
+                : submesh.ShaderMetadata?.SkyrimSideLight,
             EmissionTakesColor: submesh.EmissionTakesColor,
             UsesExternalEmittance: submesh.UsesExternalEmittance,
             ExternalEmittanceInfluence: submesh.ExternalEmittanceInfluence,

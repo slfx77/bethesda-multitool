@@ -68,6 +68,7 @@ internal static class NifShaderTexturePropertyReader
                     SkyrimEnvironmentMapScale = ReadSkyrimEnvironmentMapScale(data, nif, propBlock),
                     SkyrimGlow = ReadSkyrimGlow(data, nif, propBlock, slots),
                     SkyrimHighlight = ReadSkyrimHighlight(data, nif, propBlock),
+                    SkyrimSideLight = ReadSkyrimSideLight(data, nif, propBlock, slots),
                     OriginalSkyrimLighting = ReadOriginalSkyrimLighting(data, nif, propBlock),
                     OriginalSkyrimHairTint = ReadOriginalSkyrimHairTint(data, nif, propBlock),
                     Fallout4Lighting = fallout4Lighting,
@@ -684,6 +685,42 @@ internal static class NifShaderTexturePropertyReader
                color.X >= 0f && color.Y >= 0f && color.Z >= 0f && color != System.Numerics.Vector3.Zero
             ? new SkyrimSurfaceHighlight(color, power)
             : null;
+    }
+
+    /// <summary>
+    ///     Reads the light that Soft_Lighting, Rim_Lighting and Back_Lighting ask for in both Skyrim editions. A light whose
+    ///     texture has no name is left out, and with model-space normals slot 7 holds another texture.
+    /// </summary>
+    private static SkyrimSideLight? ReadSkyrimSideLight(byte[] data, NifInfo nif, BlockInfo propBlock, List<string?> slots)
+    {
+        const uint softLight = 1u << 25;
+        const uint rimLight = 1u << 26;
+        const uint backLight = 1u << 27;
+        const uint modelSpaceNormals = 1u << 12;
+        var pos = propBlock.DataOffset + 4;
+        var end = propBlock.DataOffset + propBlock.Size;
+        if (nif is not { UserVersion: 12, BsVersion: 83 or 100 } ||
+            !NifBinaryCursor.SkipNiObjectNET(data, ref pos, end, nif.IsBigEndian) || pos > end - 84)
+        {
+            return null;
+        }
+
+        var flags = BinaryUtils.ReadUInt32(data, pos + 4, nif.IsBigEndian);
+        var mask = Slot(2);
+        var rolloff = mask is not null && (flags & softLight) != 0 ? BinaryUtils.ReadFloat(data, pos + 76, nif.IsBigEndian) : 0f;
+        float? rimPower = mask is not null && (flags & rimLight) != 0
+            ? BinaryUtils.ReadFloat(data, pos + 80, nif.IsBigEndian)
+            : null;
+        rolloff = float.IsFinite(rolloff) && rolloff > 0f ? rolloff : 0f;
+        rimPower = rimPower is { } power && float.IsFinite(power) && power >= 0f ? power : null;
+        var back = (flags & backLight) != 0 &&
+                   (BinaryUtils.ReadUInt32(data, pos, nif.IsBigEndian) & modelSpaceNormals) == 0
+            ? Slot(7)
+            : null;
+        var isMasked = rolloff > 0f || rimPower is not null;
+        return isMasked || back is not null ? new SkyrimSideLight(rolloff, rimPower, isMasked ? mask : null, back) : null;
+
+        string? Slot(int index) => slots.Count > index && !string.IsNullOrWhiteSpace(slots[index]) ? slots[index] : null;
     }
 
     private static Materials.OriginalSkyrimLightingParameters? ReadOriginalSkyrimLighting(

@@ -177,6 +177,8 @@ internal sealed record DecodedSubmesh12(
     string? BgsmGlowMapTexturePath = null,
     Vector3 BgsmEmissionColor = default,
     SkyrimSurfaceHighlight? SkyrimHighlight = null,
+    // Skyrim's soft, rim and back light. Skin has the soft light of its own material and leaves this null.
+    SkyrimSideLight? SkyrimSideLight = null,
     // Skyrim: the emission is light under the surface's color (RenderableSubmesh.EmissionTakesColor).
     bool EmissionTakesColor = false,
     // Provenance for decoded/native-viewer payloads: default(Vector3) alone cannot tell "effect tint

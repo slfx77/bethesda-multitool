@@ -438,7 +438,9 @@ public sealed class BethesdaViewerRenderSession12SourceContractTests
             "ClassicEnvMask?.BindlessIndex ?? SpecularMap?.BindlessIndex ??",
             "HasResidentOblivionHairLayer ? OblivionHairLayer!.BindlessIndex : fallbackIndex");
         Assert.DoesNotContain("?? 0", auxiliaryIndex, StringComparison.Ordinal);
-        Assert.Contains("submesh.Lighting30GlowMap?.BindlessIndex ?? _neutralTextureIndex", textureIndices,
+        Assert.Contains("submesh.FourthTexture?.BindlessIndex ?? _neutralTextureIndex", textureIndices,
+            StringComparison.Ordinal);
+        Assert.Contains("FourthTexture => GradientMap ?? FalloutHairAniso ?? Lighting30GlowMap ?? SkyrimLightMask;", cached,
             StringComparison.Ordinal);
         Assert.DoesNotContain("?? 0", textureIndices, StringComparison.Ordinal);
     }

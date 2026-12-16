@@ -338,7 +338,7 @@ public sealed class RenderingShaderCompilationTests
             StringComparison.Ordinal);
         Assert.Contains(".Sample(sPalette, reflectDir).rgb", classic, StringComparison.Ordinal);
         Assert.Contains(
-            "float3 envLight = input.vEnvMap.z > 0.5 ? shade : vertexRgb * input.vAlphaState.z;",
+            "float3 envLight = SkyrimReflection(input.vEnvMap.z) != 0u ? shade : vertexRgb * input.vAlphaState.z;",
             classic,
             StringComparison.Ordinal);
         Assert.Contains("lit += env * envLight * (classicEnvMask * input.vEnvMap.y);", classic, StringComparison.Ordinal);

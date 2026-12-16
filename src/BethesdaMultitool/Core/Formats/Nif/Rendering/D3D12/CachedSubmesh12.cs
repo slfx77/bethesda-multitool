@@ -228,6 +228,18 @@ internal sealed class CachedSubmesh12
     /// </summary>
     public GpuTextureCache12.Entry? BgsmGlowMap { get; init; }
 
+    /// <summary>Skyrim's light on the sides that the sun does not face, which TextureState.w carries.</summary>
+    public SkyrimSideLight? SkyrimSideLight { get; init; }
+
+    /// <summary>The color of its soft and rim light. It shares TexIndices.w with the textures of other games' surfaces.</summary>
+    public GpuTextureCache12.Entry? SkyrimLightMask { get; init; }
+
+    /// <summary>The color of its back light, whose slot EnvMapState.z carries.</summary>
+    public GpuTextureCache12.Entry? SkyrimBackLight { get; init; }
+
+    /// <summary>The texture of TexIndices.w. A surface has one of these at most.</summary>
+    public GpuTextureCache12.Entry? FourthTexture => GradientMap ?? FalloutHairAniso ?? Lighting30GlowMap ?? SkyrimLightMask;
+
     /// <summary>
     ///     Effective regular-lighting BGSM emission factor (<c>emissiveColor.rgb × scale</c>).
     ///     This is an additive lit overlay, never the full-bright <see cref="IsEmissive" /> route.
@@ -352,7 +364,7 @@ internal sealed class CachedSubmesh12
             var smoothness = this switch
             {
                 { MorrowindSphereRotation: not null } => -1f,
-                { ClassicEnvMap: not null } => ClassicEnvMapTakesLight ? 1f : 0f,
+                { ClassicEnvMap: not null } => SkyrimLane,
                 _ => EnvMapSmoothness
             };
             // Sphere maps (TES3/TES4-era NiTextureEffect) are ordinary 2D SRVs sampled through
@@ -364,9 +376,16 @@ internal sealed class CachedSubmesh12
                 : env is { IsResident: true, IsCubemap: true };
             return eligible
                 ? new Vector4(env!.BindlessIndex, scale, smoothness, (float)BlendOperation)
-                : new Vector4(-1f, 0f, 0f, (float)BlendOperation);
+                : new Vector4(-1f, 0f, SkyrimLane, (float)BlendOperation);
         }
     }
+
+    /// <summary>
+    ///     What EnvMapState.z says about a Skyrim surface: 1 for a reflection that takes the surface's light, plus 4 times the
+    ///     slot + 1 of its back light. 0 for the surfaces of other games.
+    /// </summary>
+    private float SkyrimLane => (ClassicEnvMap is not null && ClassicEnvMapTakesLight ? 1f : 0f) +
+                                (SkyrimBackLight is { } back ? 4f * (back.BindlessIndex + 1f) : 0f);
 
     /// <summary>
     ///     Destination blend factor ONE (NIF blend byte 0; 10 = GL src-alpha-saturate approximates
@@ -522,6 +541,10 @@ internal sealed class CachedSubmesh12
             {
                 textureStateW = GradientMapV;
             }
+            else if (SkyrimSideLight is { } sideLight)
+            {
+                textureStateW = sideLight.Lane;
+            }
 
             var state = new Vector4(
                 (float)Normal.NormalDecodeMode,
@@ -599,6 +622,7 @@ internal sealed class CachedSubmesh12
             cache.IsLiveAdmissionHeld(OriginalSkyrimSpecular) || cache.IsLiveAdmissionHeld(OriginalSkyrimFacegenDetail) ||
             cache.IsLiveAdmissionHeld(OriginalSkyrimFacegenTint) || cache.IsLiveAdmissionHeld(Lighting30GlowMap) ||
             cache.IsLiveAdmissionHeld(BgsmGlowMap) || cache.IsLiveAdmissionHeld(HairStrand) ||
+            cache.IsLiveAdmissionHeld(SkyrimLightMask) || cache.IsLiveAdmissionHeld(SkyrimBackLight) ||
             cache.IsLiveAdmissionHeld(EnvMap) ||
             cache.IsLiveAdmissionHeld(ClassicEnvMap) || cache.IsLiveAdmissionHeld(ClassicEnvMask) ||
             cache.IsLiveAdmissionHeld(ClassicParallaxHeightMap) || cache.IsLiveAdmissionHeld(StarfieldOpacity) ||
@@ -650,6 +674,7 @@ internal sealed class CachedSubmesh12
         [
             Diffuse, Normal, SpecularMap, LightingMap, GradientMap, OblivionHairLayer, FalloutHairLayer, FalloutHairAniso,
             OriginalSkyrimSubsurface, OriginalSkyrimSpecular, OriginalSkyrimFacegenDetail, OriginalSkyrimFacegenTint,
+            SkyrimLightMask, SkyrimBackLight,
             Lighting30GlowMap, BgsmGlowMap, HairStrand, EnvMap, ClassicEnvMap, ClassicEnvMask, ClassicParallaxHeightMap,
             StarfieldOpacity, .. FlipFrames ?? []
         ];
@@ -669,6 +694,8 @@ internal sealed class CachedSubmesh12
                                   OriginalSkyrimFacegenTint is not { IsReady: false } &&
                                   Lighting30GlowMap is not { IsReady: false } &&
                                   BgsmGlowMap is not { IsReady: false } &&
+                                  SkyrimLightMask is not { IsReady: false } &&
+                                  SkyrimBackLight is not { IsReady: false } &&
                                   HairStrand is not { IsReady: false } &&
                                   EnvMap is not { IsReady: false } &&
                                   ClassicEnvMap is not { IsReady: false } &&
