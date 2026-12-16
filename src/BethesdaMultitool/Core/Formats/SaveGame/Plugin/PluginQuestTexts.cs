@@ -14,6 +14,12 @@ namespace BethesdaMultitool.Core.Formats.SaveGame.Plugin;
 internal sealed record PluginQuestTexts(IReadOnlyDictionary<(int Stage, int Entry), string> Journal,
     IReadOnlyDictionary<uint, string> Objectives, IReadOnlyDictionary<uint, string> Aliases)
 {
+    /// <summary>
+    ///     Every journal entry of the quest in stored order, those without a text too. Oblivion saves number the entries
+    ///     through the whole quest, later games within a stage.
+    /// </summary>
+    public IReadOnlyList<(int Stage, string? Text)> Entries { get; init; } = [];
+
     /// <summary>The texts of every quest of a loaded plugin. Read them while the plugin is open.</summary>
     public static Dictionary<uint, PluginQuestTexts> ReadAll(RecordCollection records)
     {
@@ -37,6 +43,7 @@ internal sealed record PluginQuestTexts(IReadOnlyDictionary<(int Stage, int Entr
     internal static PluginQuestTexts Read(IReadOnlyList<DecodedNode> tree, IReadOnlyList<RawSubrecord> stored)
     {
         var journal = new Dictionary<(int, int), string>();
+        var entries = new List<(int Stage, string? Text)>();
         var objectives = new Dictionary<uint, string>();
         int? stage = null;
         var entry = -1;
@@ -50,9 +57,15 @@ internal sealed record PluginQuestTexts(IReadOnlyDictionary<(int Stage, int Entr
                     break;
                 case "QSDT":
                     entry++;
+                    entries.Add((stage ?? -1, null));
                     break;
                 case "CNAM" when stage is { } index && Text(node) is { } text:
                     journal.TryAdd((index, Math.Max(entry, 0)), text);
+                    if (entry >= 0)
+                    {
+                        entries[^1] = (index, text);
+                    }
+
                     break;
                 case "QOBJ":
                     (stage, objective) = (null, (uint?)Number(node));
@@ -63,7 +76,7 @@ internal sealed record PluginQuestTexts(IReadOnlyDictionary<(int Stage, int Entr
             }
         }
 
-        return new PluginQuestTexts(journal, objectives, ReadAliases(stored));
+        return new PluginQuestTexts(journal, objectives, ReadAliases(stored)) { Entries = entries };
     }
 
     private static Dictionary<uint, string> ReadAliases(IReadOnlyList<RawSubrecord> stored)

@@ -5,8 +5,11 @@ using BethesdaMultitool.Core.Utils;
 
 namespace BethesdaMultitool.Core.Formats.SaveGame.Plugin;
 
-/// <summary>Reads the values of a Skyrim or Fallout 4 save in order. Little-endian, record IDs excepted.</summary>
-internal sealed class PluginSaveReader(byte[] bytes, int position, int end)
+/// <summary>
+///     Reads the values of a save in order: Skyrim, Fallout 4 and Oblivion. Little-endian, the record IDs of the first
+///     two excepted.
+/// </summary>
+internal class PluginSaveReader(byte[] bytes, int position, int end)
 {
     public PluginSaveReader(byte[] bytes, int position = 0) : this(bytes, position, bytes.Length)
     {
@@ -42,6 +45,8 @@ internal sealed class PluginSaveReader(byte[] bytes, int position, int end)
 
     public float Single() => BinaryPrimitives.ReadSingleLittleEndian(Take(4));
 
+    public double Double() => BinaryPrimitives.ReadDoubleLittleEndian(Take(8));
+
     public Vector3 Vector() => new(Single(), Single(), Single());
 
     /// <summary>A uint16 length and Windows-1252 bytes.</summary>
@@ -72,7 +77,7 @@ internal sealed class PluginSaveReader(byte[] bytes, int position, int end)
     public List<T> List<T>(long count, Func<PluginSaveReader, T> item)
     {
         // Every item takes at least one byte, so a larger count is a wrong one.
-        if (count > Left)
+        if (count < 0 || count > Left)
         {
             throw new InvalidDataException($"A list of {count} items at byte {Position} is longer than its record.");
         }

@@ -1,3 +1,4 @@
+using BethesdaMultitool.Core.Formats.SaveGame.Oblivion;
 using BethesdaMultitool.Core.Formats.SaveGame.Plugin;
 using BethesdaMultitool.Core.Games;
 
@@ -40,6 +41,11 @@ internal sealed record ClassicSaveDetails(BethesdaGame Game, string SourcePath, 
             if (PluginSaveFile.HasSignature(signature))
             {
                 return PluginSaveHeaderFields.TryRead(path);
+            }
+
+            if (OblivionSaveFile.HasSignature(signature))
+            {
+                return OblivionSaveFile.TryRead(path)?.Describe();
             }
 
             if (signature.StartsWith("TES3"u8))

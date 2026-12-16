@@ -76,6 +76,7 @@ public sealed class PluginSavedQuestTests
         Assert.Equal("Bring <Global=TestCount> to <Alias=Giver> in <alias=Town>. <Alias.Race=Giver>",
             texts.Journal[(20, 1)]);
         Assert.Equal(2, texts.Journal.Count);
+        Assert.Equal([(20, "First words."), (20, texts.Journal[(20, 1)]), (200, null)], texts.Entries);
         Assert.Equal("Talk to <Alias=Giver>", texts.Objectives[10]);
         Assert.Equal(2, texts.Objectives.Count);
         Assert.Equal(("Giver", "Town"), (texts.Aliases[4], texts.Aliases[7]));

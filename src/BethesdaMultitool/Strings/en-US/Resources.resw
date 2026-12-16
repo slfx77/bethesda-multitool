@@ -4907,7 +4907,7 @@ Creature type: {3}</value></data>
   <data name="ClassicSave_Field_Willpower" xml:space="preserve"><value>Willpower</value></data>
   <data name="ClassicSave_Field_World" xml:space="preserve"><value>World</value></data>
   <data name="ClassicSave_Field_Wounds" xml:space="preserve"><value>Wounds</value></data>
-  <data name="Cli_SaveCommand_Create_command_Help" xml:space="preserve"><value>Inspect classic game saves and Fallout 3, New Vegas, Skyrim and Fallout 4 saves</value></data>
+  <data name="Cli_SaveCommand_Create_command_Help" xml:space="preserve"><value>Inspect classic game saves and Oblivion, Fallout 3, New Vegas, Skyrim and Fallout 4 saves</value></data>
   <data name="Cli_SaveCommand_Create_infoCommand_Help" xml:space="preserve"><value>Show save file header, statistics, and metadata</value></data>
   <data name="Cli_SaveCommand_Create_Description_Help" xml:space="preserve"><value>Path to save file</value></data>
   <data name="Cli_SaveCommand_Create_changesCommand_Help" xml:space="preserve"><value>Show changed form summary</value></data>
@@ -4920,7 +4920,7 @@ Creature type: {3}</value></data>
   <data name="Cli_SaveCommand_Create_Description_Help_4" xml:space="preserve"><value>Path to directory of .fxs files</value></data>
   <data name="Cli_SaveCommand_Create_statsCommand_Help" xml:space="preserve"><value>Show gameplay statistics from Misc Stats (Global Data Type 0)</value></data>
   <data name="Cli_SaveCommand_Create_Description_Help_5" xml:space="preserve"><value>Path to save file</value></data>
-  <data name="Cli_SaveDecodeCommand_CreateDecodeCommand_decodeCommand_Help" xml:space="preserve"><value>Show the fields of classic, Skyrim and Fallout 4 saves, or report Fallout 3/New Vegas changed-form decode coverage</value></data>
+  <data name="Cli_SaveDecodeCommand_CreateDecodeCommand_decodeCommand_Help" xml:space="preserve"><value>Show the fields of classic, Oblivion, Skyrim and Fallout 4 saves, or report Fallout 3/New Vegas changed-form decode coverage</value></data>
   <data name="Cli_SaveDecodeCommand_CreateDecodeCommand_Description_Help" xml:space="preserve"><value>Path to a save file or a classic save slot</value></data>
   <data name="Cli_SaveDecodeCommand_CreateStfsInfoCommand_stfsInfoCommand_Help" xml:space="preserve"><value>Show STFS container structure and extraction diagnostics</value></data>
   <data name="Cli_SaveDecodeCommand_CreateStfsInfoCommand_Description_Help" xml:space="preserve"><value>Path to .fxs save file</value></data>

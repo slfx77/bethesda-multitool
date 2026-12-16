@@ -1,6 +1,7 @@
 using System.CommandLine;
 using BethesdaMultitool.Core.Formats.SaveGame.Decoding;
 using BethesdaMultitool.Core.Formats.SaveGame.Models;
+using BethesdaMultitool.Core.Formats.SaveGame.Oblivion;
 using BethesdaMultitool.Core.Formats.SaveGame.Plugin;
 using BethesdaMultitool.Core.Formats.SaveGame.Reading;
 using Spectre.Console;
@@ -34,16 +35,24 @@ public static class SaveCommand
     ///     The contents of a Skyrim or Fallout 4 save; null for another file. A save whose contents are damaged is
     ///     null too, with a warning: its header may still be whole.
     /// </summary>
-    internal static PluginSaveContents? TryReadPluginSave(string path)
+    internal static PluginSaveContents? TryReadPluginSave(string path) =>
+        TryReadContents(PluginSaveFile.TryRead(path), PluginSaveContents.Read);
+
+    /// <summary>The contents of an Oblivion or Oblivion Remastered save, on the same terms.</summary>
+    internal static OblivionSaveContents? TryReadOblivionSave(string path) =>
+        TryReadContents(OblivionSaveFile.TryRead(path), OblivionSaveContents.Read);
+
+    private static TContents? TryReadContents<TFile, TContents>(TFile? save, Func<TFile, TContents?> read)
+        where TFile : class where TContents : class
     {
-        if (PluginSaveFile.TryRead(path) is not { } save)
+        if (save is null)
         {
             return null;
         }
 
         try
         {
-            return PluginSaveContents.Read(save);
+            return read(save);
         }
         catch (InvalidDataException ex)
         {

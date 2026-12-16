@@ -12,6 +12,7 @@ using BethesdaMultitool.Core.Formats.SaveGame;
 using BethesdaMultitool.Core.Formats.SaveGame.Decoding;
 using BethesdaMultitool.Core.Formats.SaveGame.Export;
 using BethesdaMultitool.Core.Formats.SaveGame.Models;
+using BethesdaMultitool.Core.Formats.SaveGame.Oblivion;
 using BethesdaMultitool.Core.Formats.SaveGame.Plugin;
 using BethesdaMultitool.Core.Semantic;
 using Spectre.Console;
@@ -189,8 +190,18 @@ internal static class SaveReportCommand
             AnsiConsole.MarkupLine("[bold green]Generating save reports...[/]");
             if (SaveCommand.TryReadPluginSave(path) is { } contents)
             {
-                return WriteReports(PluginSaveReport.Generate(contents, LoadPluginNames(contents, esmPath)), outputDir,
-                    path, (ScreenshotName, contents.File.ReadScreenshot()));
+                var plugin = LoadPlugin(esmPath);
+                var names = new PluginSaveNames(contents, plugin.Resolver, plugin.Plugins, plugin.Quests);
+                return WriteReports(PluginSaveReport.Generate(contents, names), outputDir, path,
+                    (ScreenshotName, contents.File.ReadScreenshot()));
+            }
+
+            if (SaveCommand.TryReadOblivionSave(path) is { } oblivion)
+            {
+                var plugin = LoadPlugin(esmPath);
+                var names = new OblivionSaveNames(oblivion, plugin.Resolver, plugin.Plugins, plugin.Quests);
+                return WriteReports(OblivionSaveReport.Generate(oblivion, names), outputDir, path,
+                    (ScreenshotName, oblivion.File.ReadPicture()));
             }
 
             if (File.Exists(path) && MorrowindSave.TryRead(path) is { } morrowind)
@@ -316,23 +327,27 @@ internal static class SaveReportCommand
         return 0;
     }
 
-    /// <summary>Names from the plugin the user gave; a save's records of other plugins keep their IDs.</summary>
-    private static PluginSaveNames LoadPluginNames(PluginSaveContents contents, string? path)
+    /// <summary>
+    ///     Names from the plugin the user gave, its masters with itself last, and its quests' words; nothing without
+    ///     one. A save's records of other plugins keep their IDs.
+    /// </summary>
+    private static (FormIdResolver? Resolver, IReadOnlyList<string>? Plugins, Dictionary<uint, PluginQuestTexts>? Quests)
+        LoadPlugin(string? path)
     {
         if (string.IsNullOrEmpty(path))
         {
-            return new PluginSaveNames(contents);
+            return default;
         }
 
         if (!File.Exists(path))
         {
             AnsiConsole.MarkupLine($"[yellow]Warning:[/] ESM/DMP not found: {Markup.Escape(path)}");
-            return new PluginSaveNames(contents);
+            return default;
         }
 
         var quests = new Dictionary<uint, PluginQuestTexts>();
         var resolver = LoadMasterFile(path, records => quests = PluginQuestTexts.ReadAll(records)).Resolver;
-        return new PluginSaveNames(contents, resolver, DialoguePluginIdentity.ReadOwners(path), quests);
+        return (resolver, DialoguePluginIdentity.ReadOwners(path), quests);
     }
 
     /// <summary>Loads a plugin or dump: the names of its records and its player.</summary>

@@ -184,14 +184,14 @@ internal static class PluginSaveReport
     internal static string?[] Record(PluginSaveContents contents, PluginSaveNames names, uint formId) =>
         [Fmt.FId(formId), contents.Origin(formId)?.Plugin, names.Find(formId)];
 
-    private static string[] Place(Vector3? vector) => vector is { } set
+    internal static string[] Place(Vector3? vector) => vector is { } set
         ? [Text(set.X), Text(set.Y), Text(set.Z)]
         : ["", "", ""];
 
-    private static string Color(uint tint) =>
+    internal static string Color(uint tint) =>
         FormattableString.Invariant($"#{tint & 0xFF:X2}{(tint >> 8) & 0xFF:X2}{(tint >> 16) & 0xFF:X2}");
 
-    private static string Numbers(IEnumerable<float> numbers) => string.Join(' ', numbers.Select(number => Text(number)));
+    internal static string Numbers(IEnumerable<float> numbers) => string.Join(' ', numbers.Select(number => Text(number)));
 
     internal static string Text(IFormattable? value) => value?.ToString(null, CultureInfo.InvariantCulture) ?? "";
 

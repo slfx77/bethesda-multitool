@@ -402,10 +402,41 @@ plugin block ends at its declared size.
   also equals the clock time in the file name). It is shown as stored, labeled "UTC", not converted.
 - The Saves group lists the plugin game's saves only in Explore, from `My Games\<folder>\Saves`, the folder that the
   opened master's install names: SkyrimSE.exe "Skyrim Special Edition", TESV.exe "Skyrim", Fallout4.exe "Fallout4"
-  (Steam names; other stores' folders were not measured). Co-saves (.skse, .f4se) are not listed. Oblivion
-  (`TES4SAVEGAME`) has no reader: no Oblivion save is on this machine. Oblivion Remastered's 61 saves here are Unreal
-  GVAS files holding a compressed archive whose first block opens `8C 06` (an Oodle block header), beside an index
-  (`saves_meta.sav`) and a settings file; they are not read.
+  (Steam names; other stores' folders were not measured). Co-saves (.skse, .f4se) are not listed.
+  Oblivion's saves are read by the two commands (section "Oblivion and Oblivion Remastered saves"), not listed here.
+
+## Oblivion and Oblivion Remastered saves: `save decode` and `save report` (2026-12-16)
+
+`OblivionSaveFile` and `OblivionSaveContents` (Core/Formats/SaveGame/Oblivion) read the original game's `.ess` and the
+remaster's `.sav`. `save report` writes save_fields.csv, save_report.txt, character.csv (race, birthsign, class, hair,
+eyes, the 130 face coefficients), actor_values.csv, skills.csv, attribute_uses.csv, inventory.csv (one row a stack),
+active_effects.csv, quests.csv, quest_log.csv (each journal entry with its date), gameplay_stats.csv, made_items.csv,
+deaths.csv, global_variables.csv, changed_forms.csv and the picture; from the remaster also look.csv (face sliders by
+name, head parts, hair colors). `--esm <Oblivion.esm>` names the records and adds journal.txt.
+
+Measured on the 61 remaster saves of this machine: every player and picture is read whole. Of 5,455,202 changed
+records, all 127,987 quests, people and creatures and all but 822 of 4,770,715 placed references (REFR, ACHR, ACRE)
+end on their last byte. changed_forms.csv names the rest: projectiles in flight, other kinds of AI packages. The data
+of other record types (cells, topics, items) is not read, only listed with type and flags. NO SAVE OF THE ORIGINAL
+GAME was on hand: its picture and its older version follow the remaster's program and invented test saves.
+
+- The remaster's file is an Unreal GVAS file. Property `AltarSaveData` holds compressed chunks (tag 9E2A83C1, 131,072
+  bytes each, method 2) of Oodle Kraken, unpacked by `KrakenDecoder` (Core/Formats/Oodle), which was written from the
+  game's own program. Inside is a second GVAS file: `OblivionData` is the original format (version 0.127, no
+  picture), `SaveGameDetails` holds a JPEG picture, `SerializedAltarSaveDataArray` the remaster's own parts.
+- Words the player typed (the name, the class, names of potions) are keys in the remaster's records; part
+  `UserInputTextSaveData` has the words. Keys that begin with LOC_ belong to the game's own texts.
+- `TES4SAVEGAME`, version, header, plugin names, then the offset of the ID list at the end of the file. A record ID in
+  the save is a place in that list, or itself when it begins with FF (made in play). The place behind flag bit 23 is
+  the exception: with flag bit 11 set it is the record's ID. The same bit announces a physics block
+  that the game skips.
+- Nothing marks the fields of a record: one unknown kind of extra data or level of the AI process hides all behind it.
+- A creature's record names its rider only when its base record is a horse, which the save does not say: the reader
+  tries the second reading when the first does not end on the last byte.
+- The damage to health, magicka and fatigue stands behind the table of 72 values; the table's own three are unused.
+- Quest flag 1 is running, 2 completed. The number of a journal entry counts through the whole quest, not within its
+  stage as in Skyrim; its date is the day of the year (from 1) and the year.
+- Both clocks in the save are the PC's local time, unlike the UTC time of the later games.
 
 ## Skyrim and Fallout 4 save contents: `save decode` and `save report` (2026-12-15)
 

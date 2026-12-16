@@ -3,6 +3,7 @@ using System.Text;
 using BethesdaMultitool.Core.Formats.SaveGame;
 using BethesdaMultitool.Core.Formats.SaveGame.Decoding;
 using BethesdaMultitool.Core.Formats.SaveGame.Export;
+using BethesdaMultitool.Core.Formats.SaveGame.Oblivion;
 using BethesdaMultitool.Core.Formats.SaveGame.Plugin;
 using BethesdaMultitool.Core.Formats.SaveGame.Reading;
 using BethesdaMultitool.Core.Formats.SaveGame.Stfs;
@@ -52,6 +53,13 @@ internal static class SaveDecodeCommand
             if (SaveCommand.TryReadPluginSave(path) is { } contents)
             {
                 var details = PluginSaveReport.Describe(contents, new PluginSaveNames(contents));
+                AnsiConsole.Write(new Text(ClassicSaveReport.Summary(details, CliText.Get)));
+                return 0;
+            }
+
+            if (SaveCommand.TryReadOblivionSave(path) is { } oblivion)
+            {
+                var details = OblivionSaveReport.Describe(oblivion, new OblivionSaveNames(oblivion));
                 AnsiConsole.Write(new Text(ClassicSaveReport.Summary(details, CliText.Get)));
                 return 0;
             }
