@@ -2,6 +2,7 @@ using System.Numerics;
 using BethesdaMultitool.Core.Assets;
 using BethesdaMultitool.Core.Formats.Nif.Rendering.FaceGen;
 using BethesdaMultitool.Core.Formats.Nif.Rendering.Viewer;
+using BethesdaMultitool.Core.Formats.Papyrus;
 
 namespace BethesdaMultitool.Core.Formats.Nif.Rendering.Npc.Composition;
 
@@ -34,6 +35,9 @@ internal sealed class NpcCompositionCaches
     public Dictionary<string, EgtRenderSource> EgtFiles { get; }
 
     public Dictionary<string, CachedNpcSkeletonPlan?> SkeletonPlans { get; }
+
+    /// <summary>The compiled scripts of Skyrim's abilities by name; null for one that cannot be read.</summary>
+    internal Dictionary<string, PexFile?> Scripts { get; } = new(StringComparer.OrdinalIgnoreCase);
 
     /// <summary>
     ///     A cached resolved skeleton for an NPC: its skeleton NIF path, body skinning bones, pose deltas, and animation

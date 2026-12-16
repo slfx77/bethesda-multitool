@@ -54,6 +54,7 @@ internal sealed class BethesdaViewerStaticRenderer12
     private readonly int[] _transparentSortOrder;
     private readonly Func<int, bool>? _isPartVisible;
     private readonly Func<int, Vector3?>? _posedPartCenter;
+    private readonly Func<int, Vector3?>? _posedPartFront;
 
     internal BethesdaViewerStaticRenderer12(
         CachedNifMesh12 mesh,
@@ -68,7 +69,8 @@ internal sealed class BethesdaViewerStaticRenderer12
         bool oblivionEyesRequested = false,
         Func<OblivionEyeGpuBinding12>? acquireEyeCube = null,
         Func<int, bool>? isPartVisible = null,
-        Func<int, Vector3?>? posedPartCenter = null)
+        Func<int, Vector3?>? posedPartCenter = null,
+        Func<int, Vector3?>? posedPartFront = null)
     {
         ArgumentNullException.ThrowIfNull(mesh);
         ArgumentNullException.ThrowIfNull(posedScene);
@@ -78,6 +80,7 @@ internal sealed class BethesdaViewerStaticRenderer12
         _neutralTextureIndex = neutralTextureIndex;
         _isPartVisible = isPartVisible;
         _posedPartCenter = posedPartCenter;
+        _posedPartFront = posedPartFront;
 
         var draws = mesh.Submeshes
             .Where(static submesh => submesh.IndexCount > 0)
@@ -1109,7 +1112,7 @@ internal sealed class BethesdaViewerStaticRenderer12
         return true;
     }
 
-    private static Matrix4x4 ResolveWorld(
+    private Matrix4x4 ResolveWorld(
         CachedSubmesh12 submesh,
         Vector3 cameraPosition,
         Vector3 cameraForward)
@@ -1129,10 +1132,10 @@ internal sealed class BethesdaViewerStaticRenderer12
                 submesh.BillboardMode, nodeFrame, Matrix4x4.Identity, cameraPosition, Vector3.Zero);
         }
 
-        var center = submesh.LocalBoundsCenter;
+        var center = _posedPartCenter?.Invoke(submesh.MaterializationSourceIndex) ?? submesh.LocalBoundsCenter;
         var rotation = NifBillboardFacing.ResolveRotation(
             submesh.BillboardMode,
-            submesh.BillboardFrontNormal,
+            _posedPartFront?.Invoke(submesh.MaterializationSourceIndex) ?? submesh.BillboardFrontNormal,
             cameraPosition - center,
             cameraForward);
         rotation.Translation = center - Vector3.TransformNormal(center, rotation);

@@ -74,6 +74,9 @@ internal sealed record Havok2010Packfile(
     /// <summary>Authored references to other graph files; the reader performs no additional source reads.</summary>
     public ImmutableArray<Havok2010BehaviorReferenceGenerator> BehaviorReferences { get; init; } = [];
 
+    /// <summary>Generators that play a sequence of the model.</summary>
+    public ImmutableArray<Havok2010GamebryoSequenceGenerator> GamebryoSequences { get; init; } = [];
+
     /// <summary>Ordered raw bindings retaining variable indices and signed bit/type fields.</summary>
     public ImmutableArray<Havok2010VariableBindingSet> VariableBindingSets { get; init; } = [];
 

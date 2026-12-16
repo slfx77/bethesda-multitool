@@ -141,7 +141,7 @@ internal static class NpcExportPipeline
                         settings.OutputDir,
                         NpcExportFileNaming.BuildFileName(npc));
                     scene.AssetReadReceipts = meshReads.Receipts.Concat(textureReads.Receipts).Distinct().ToArray();
-                    GlbWriter.Write(scene, textureResolver, outputPath);
+                    GlbWriter.Write(scene.WithoutParticleClouds(), textureResolver, outputPath);
                     var validation = GltfExportValidation.Validate(validator, outputPath, CancellationToken.None);
                     if (validation.ExportFails)
                     {
@@ -224,7 +224,7 @@ internal static class NpcExportPipeline
                     var name = creature.EditorId ?? $"{formId:X8}";
                     var outputPath = Path.Combine(settings.OutputDir, $"{name}.glb");
                     scene.AssetReadReceipts = meshReads.Receipts.Concat(textureReads.Receipts).Distinct().ToArray();
-                    GlbWriter.Write(scene, textureResolver, outputPath);
+                    GlbWriter.Write(scene.WithoutParticleClouds(), textureResolver, outputPath);
                     var validation = GltfExportValidation.Validate(validator, outputPath, CancellationToken.None);
                     if (validation.ExportFails)
                     {

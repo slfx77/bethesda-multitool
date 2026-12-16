@@ -43,6 +43,7 @@ internal static class RaceRecordScanner
         string? femaleSkeleton = null;
         uint? skinFormId = null;
         uint? armorRaceFormId = null;
+        var abilityFormIds = new List<uint>();
         SkyrimHeadSlots? headSlots = null;
         bool? skeletonIsMale = null;
         var inSkeletonFields = true;
@@ -171,6 +172,9 @@ internal static class RaceRecordScanner
                     break;
                 case "RNAM" when game == BethesdaGame.Skyrim && subrecord.Data.Length == 4:
                     armorRaceFormId = BinaryUtils.ReadUInt32(subrecord.Data, 0, bigEndian);
+                    break;
+                case "SPLO" when game == BethesdaGame.Skyrim && subrecord.Data.Length == 4:
+                    abilityFormIds.Add(BinaryUtils.ReadUInt32(subrecord.Data, 0, bigEndian));
                     break;
                 case "WNAM" when game == BethesdaGame.Skyrim && subrecord.Data.Length == 4:
                     skinFormId = BinaryUtils.ReadUInt32(subrecord.Data, 0, bigEndian);
@@ -514,6 +518,7 @@ internal static class RaceRecordScanner
             BehaviorProjectIssues = behaviorProjects.Issues,
             SkinFormId = skinFormId,
             ArmorRaceFormId = armorRaceFormId,
+            AbilityFormIds = abilityFormIds,
             SkyrimHeadSlots = headSlots,
             MaleHeadParts = maleHeadParts.AsReadOnly(),
             FemaleHeadParts = femaleHeadParts.AsReadOnly(),

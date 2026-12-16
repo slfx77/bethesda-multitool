@@ -38,6 +38,10 @@ internal static class SkyrimPersonAssembler
             AddWeapon(context, plan, archives);
         }
         AddHead(context, plan, archives);
+        foreach (var effect in plan.WornEffects)
+        {
+            scene.TryAdd(effect, () => SkyrimWornEffect.Add(context, effect, archives));
+        }
     }
 
     private static void AddWeapon(NpcExportSceneBuilder.SkeletonContext context, NpcCompositionPlan plan, MeshArchiveSet archives)

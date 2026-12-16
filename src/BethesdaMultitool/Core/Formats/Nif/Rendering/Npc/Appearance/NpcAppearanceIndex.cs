@@ -83,6 +83,18 @@ internal sealed class NpcAppearanceIndex
     /// <summary>Authored quiver-limit settings and unreadable GMSTs that prevent assuming the original default.</summary>
     public Dictionary<uint, OriginalSkyrimQuiverSettingScanEntry> QuiverSettings { get; } = new();
 
+    /// <summary>Skyrim: the magic effects of each permanent ability.</summary>
+    internal Dictionary<uint, IReadOnlyList<uint>> Abilities { get; } = [];
+
+    /// <summary>Skyrim: the scripts of each magic effect that has one.</summary>
+    internal Dictionary<uint, IReadOnlyList<SkyrimEffectScript>> EffectScripts { get; } = [];
+
+    /// <summary>Skyrim: the art object of each visual effect.</summary>
+    internal Dictionary<uint, uint> VisualEffectArt { get; } = [];
+
+    /// <summary>Skyrim: the model of each art object.</summary>
+    internal Dictionary<uint, string> ArtModels { get; } = [];
+
     public Dictionary<uint, PackageScanEntry> Packages { get; } =
         new();
 

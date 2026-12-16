@@ -31,6 +31,9 @@ internal sealed class NpcCompositionPlan
 
     public IReadOnlyList<EquippedItem> BodyEquipment { get; init; } = [];
 
+    /// <summary>The effect models that a Skyrim person's abilities keep on it, such as smoke or flying leaves.</summary>
+    internal IReadOnlyList<string> WornEffects { get; init; } = [];
+
     public uint CoveredSlots { get; init; }
 
     public string? EffectiveBodyTexturePath { get; init; }

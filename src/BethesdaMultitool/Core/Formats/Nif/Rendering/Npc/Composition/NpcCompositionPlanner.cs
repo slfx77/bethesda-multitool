@@ -93,7 +93,15 @@ internal static class NpcCompositionPlanner
                 NpcRenderHelpers.BuildBonelessHeadAttachmentTransform(attachmentBoneTransforms, null);
         }
 
-        var bodyEquipment = ResolveBodyEquipment(npc, options);
+        IReadOnlyList<EquippedItem> bodyEquipment = ResolveBodyEquipment(npc, options);
+        IReadOnlyList<string> wornEffects = [];
+        if (!options.HeadOnly)
+        {
+            var (clothes, models) = SkyrimAbilityEffects.Start(npc, meshArchives, caches, bodyEquipment);
+            wornEffects = models;
+            bodyEquipment = options.IncludeEquipment ? clothes : bodyEquipment;
+        }
+
         var headPlan = BuildHeadPlan(
             npc,
             meshArchives,
@@ -114,6 +122,7 @@ internal static class NpcCompositionPlanner
             Head = headPlan,
             BodyParts = BuildBodyParts(npc, options, coveredSlots, bodyTextures),
             BodyEquipment = bodyEquipment,
+            WornEffects = wornEffects,
             CoveredSlots = coveredSlots,
             EffectiveBodyTexturePath = bodyTextures.UpperBody,
             EffectiveHandTexturePath = bodyTextures.Hands,

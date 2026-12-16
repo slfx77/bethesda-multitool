@@ -447,8 +447,10 @@ internal static class NifParticleSystemParser
         var be = nif.IsBigEndian;
         var end = sequence.DataOffset + sequence.Size;
         var nameIndex = BinaryUtils.ReadInt32(data, sequence.DataOffset, be);
-        isIdle = nameIndex >= 0 && nameIndex < nif.Strings.Count &&
-                 nif.Strings[nameIndex].Contains("idle", StringComparison.OrdinalIgnoreCase);
+        isIdle = nif.PlayedSequence is { } played
+            ? sequence.Index == played
+            : nameIndex >= 0 && nameIndex < nif.Strings.Count &&
+              nif.Strings[nameIndex].Contains("idle", StringComparison.OrdinalIgnoreCase);
 
         var count = BinaryUtils.ReadUInt32(data, sequence.DataOffset + 4, be);
         if (count == 0 || count > MaxControlledBlocks)
@@ -801,6 +803,9 @@ internal static class NifParticleSystemParser
         // first, then fall back to the texturing reader so the wisp/sprite isn't lost (→ white particles).
         var shaderMetadata = NifShaderTexturePropertyReader.ReadShaderMetadata(data, nif, propertyRefs);
         def.ShaderPropertyType = shaderMetadata?.PropertyType;
+        def.EffectLook = shaderMetadata is { PropertyType: "BSEffectShaderProperty" } effect && nif.BsVersion is > 34 and <= 100
+            ? SkyrimEffectLook.Of(effect)
+            : null;
         def.DiffuseTexturePath = shaderMetadata?.DiffusePath
                                  ?? NifTexturingPropertyReader.ResolveBaseTexturePath(data, nif, propertyRefs);
 

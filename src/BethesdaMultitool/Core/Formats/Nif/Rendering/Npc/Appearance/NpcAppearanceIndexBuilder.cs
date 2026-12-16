@@ -312,7 +312,7 @@ internal static class NpcAppearanceIndexBuilder
             "NPC_" or "CREA" or "RACE" or "HAIR" or "EYES" or "HDPT" or
             "ARMO" or "CLOT" or "ARMA" or "WEAP" or "PACK" or "IDLE" or
             "FLST" or "LVLI" or "LVLN" or "CSTY" or "OTFT" ||
-            (game == BethesdaGame.Skyrim && signature is "TXST" or "EQUP" or "DOBJ" or "AMMO" or "GMST") ||
+            (game == BethesdaGame.Skyrim && signature is "TXST" or "EQUP" or "DOBJ" or "AMMO" or "GMST" or "SPEL" or "MGEF" or "RFCT" or "ARTO") ||
             (game is BethesdaGame.Fallout3 or BethesdaGame.FalloutNewVegas or BethesdaGame.Fallout4 or BethesdaGame.Fallout76 && signature == "TXST") ||
             (game is BethesdaGame.Fallout4 or BethesdaGame.Fallout76 && signature == "MSWP") ||
             (game == BethesdaGame.Fallout4 && signature == "CLFM");
@@ -389,6 +389,9 @@ internal static class NpcAppearanceIndexBuilder
                 AddIfPresent(index.QuiverSettings, record.FormId,
                     OriginalSkyrimAmmoRecordScanner.ProcessQuiverSetting(esmData, bigEndian, record));
                 break;
+            case "SPEL" or "MGEF" or "RFCT" or "ARTO" when index.Game == BethesdaGame.Skyrim:
+                ProcessAbilityRecord(index, esmData, bigEndian, record);
+                break;
             case "PACK":
                 AddIfPresent(index.Packages, record.FormId, PackageRecordScanner.Process(esmData, bigEndian, record));
                 break;
@@ -430,6 +433,25 @@ internal static class NpcAppearanceIndexBuilder
             case "CSTY":
                 AddIfPresent(index.CombatStyles, record.FormId,
                     CombatStyleRecordScanner.Process(esmData, bigEndian, record));
+                break;
+        }
+    }
+
+    private static void ProcessAbilityRecord(NpcAppearanceIndex index, byte[] esmData, bool bigEndian, AnalyzerRecordInfo record)
+    {
+        switch (record.Signature)
+        {
+            case "SPEL":
+                AddIfPresent(index.Abilities, record.FormId, SkyrimAbilityRecordScanner.Spell(esmData, bigEndian, record));
+                break;
+            case "MGEF":
+                AddIfPresent(index.EffectScripts, record.FormId, SkyrimAbilityRecordScanner.MagicEffect(esmData, bigEndian, record));
+                break;
+            case "ARTO":
+                AddIfPresent(index.ArtModels, record.FormId, SkyrimAbilityRecordScanner.ArtObject(esmData, bigEndian, record));
+                break;
+            case "RFCT" when SkyrimAbilityRecordScanner.VisualEffect(esmData, bigEndian, record) is { } art:
+                index.VisualEffectArt[record.FormId] = art;
                 break;
         }
     }

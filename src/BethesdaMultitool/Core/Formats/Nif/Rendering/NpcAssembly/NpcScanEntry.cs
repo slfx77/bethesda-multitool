@@ -40,6 +40,10 @@ internal sealed class NpcScanEntry
     public byte[]? Skills { get; init; }
     public List<InventoryItem>? InventoryItems { get; init; }
     public List<uint>? PackageFormIds { get; init; }
+
+    /// <summary>Skyrim: the spells and abilities that the record gives (SPLO).</summary>
+    public IReadOnlyList<uint> AbilityFormIds { get; init; } = [];
+
     public uint? TemplateFormId { get; init; }
     public ushort TemplateFlags { get; init; }
 

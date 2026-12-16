@@ -51,9 +51,12 @@ internal sealed class BethesdaViewerAnimatedPose12
 
         var effectiveHavok = _evaluator?.HavokAnimation;
         var affectedNodes = BethesdaViewerAnimatedParts12.ResolveAffectedNodes(scene, clip, effectiveHavok);
+        // What hangs on the actor's root, such as the fire behind a flame atronach, is held still there by no bone at all.
+        var held = new bool[scene.MeshParts.Count];
         if (effectiveHavok is { } havok)
         {
             var posed = BethesdaViewerAnimatedParts12.ResolvePosedNodes(scene.Nodes, havok);
+            held = Array.ConvertAll(scene.MeshParts.ToArray(), part => part is { Skin: null, NodeIndex: { } node } && posed[node]);
             foreach (var part in scene.MeshParts)
             {
                 if (part.Skin is { } skin && skin.JointNodeIndices.Any(joint => !posed[joint]))
@@ -69,7 +72,7 @@ internal sealed class BethesdaViewerAnimatedPose12
             for (var partIndex = 0; partIndex < scene.MeshParts.Count; partIndex++)
             {
                 var part = scene.MeshParts[partIndex];
-                if (!affectedParts[partIndex] && part.Submesh.Vertices.Length != 0 && part.Submesh.Indices.Length != 0)
+                if (!affectedParts[partIndex] && !held[partIndex] && part.Submesh.Vertices.Length != 0 && part.Submesh.Indices.Length != 0)
                 {
                     throw new NotSupportedException($"Explicit HKX part {partIndex} has no bound skeleton or rigid attachment ancestry.");
                 }
@@ -128,12 +131,6 @@ internal sealed class BethesdaViewerAnimatedPose12
                 continue;
             }
 
-            if ((effectiveHavok is not null || speech?.AffectsHeadPart(source) == true) &&
-                (cached.IsBillboard || cached.IsLeafBillboard || cached.ParticleCenters is not null || cached.LiveParticles is not null))
-            {
-                throw new NotSupportedException($"Animated actor part {partIndex} requires an unsupported billboard or particle pose route.");
-            }
-
             var scratch = new PartScratch(
                 partIndex,
                 source.NodeIndex,
@@ -151,6 +148,7 @@ internal sealed class BethesdaViewerAnimatedPose12
                 speech?.Bindings.GetValueOrDefault(partIndex),
                 source.Submesh.UsesModelSpaceNormals ||
                 source.Submesh.OriginalSkyrimSkin?.ModelSpaceNormals == true,
+                source.Submesh.IsLeafBillboard,
                 scene.Game);
             parts.Add(scratch);
             _verticesByPart[partIndex] = scratch.WorkingVertices;
@@ -259,6 +257,12 @@ internal sealed class BethesdaViewerAnimatedPose12
         return minimum * 0.5f + maximum * 0.5f;
     }
 
+    /// <summary>The side of a sampled part that turns to the camera; null when the existing static side remains valid.</summary>
+    /// <param name="partIndex">Exact materialization source-part ordinal.</param>
+    internal Vector3? GetPreparedPartFront(int partIndex) => _posePrepared && _supportedParts[partIndex]
+        ? NifBillboardFacing.ResolveFrontNormal(_verticesByPart[partIndex], _scene.MeshParts[partIndex].Submesh.Indices)
+        : null;
+
     /// <summary>Enumerates visible posed source parts, retaining the materialized static vertices for unaffected parts.</summary>
     /// <param name="baseline">The exact materialized scene sharing source part ordinals.</param>
     /// <returns>Current scene-space vertices after skinning and stitching, with unchanged part identities.</returns>
@@ -268,7 +272,11 @@ internal sealed class BethesdaViewerAnimatedPose12
             throw new InvalidOperationException("Posed bounds require the exact sampled actor scene.");
         for (var part = 0; part < _scene.MeshParts.Count; part++)
         {
-            if (!IsPartVisible(part)) continue;
+            if (!IsPartVisible(part) || BethesdaViewerScenePoseMaterializer12.IsCloudOnActor(_scene, part))
+            {
+                continue;
+            }
+
             var vertices = _supportedParts[part] ? _verticesByPart[part] : baseline.Mesh.Submeshes[part].Vertices;
             // Bounds must describe submitted indexed geometry, not unused source-buffer capacity.
             foreach (var index in _scene.MeshParts[part].Submesh.Indices)
@@ -362,6 +370,7 @@ internal sealed class BethesdaViewerAnimatedPose12
         private readonly (float R, float G, float B)? _tint;
         private readonly bool _preserveRawVertexColor;
         private readonly bool _modelBasis;
+        private readonly bool _areCards;
 
         internal PartScratch(
             int meshPartIndex,
@@ -376,6 +385,7 @@ internal sealed class BethesdaViewerAnimatedPose12
             ushort[] indices,
             ActorSpeechGeometryBinding? speech,
             bool modelBasis,
+            bool areCards,
             BethesdaGame game)
         {
             MeshPartIndex = meshPartIndex;
@@ -385,6 +395,7 @@ internal sealed class BethesdaViewerAnimatedPose12
             _tint = tint;
             _preserveRawVertexColor = preserveRawVertexColor;
             _modelBasis = modelBasis;
+            _areCards = areCards;
             WorkingVertices = new GpuMeshUploader.GpuVertex[sourceVertices.Length];
             _skin = skin is null ? null : new BethesdaViewerSkinPose12(skin, sourceVertices, nodeCount, game);
             _morph = morph;
@@ -431,10 +442,17 @@ internal sealed class BethesdaViewerAnimatedPose12
                         $"Animated mesh part {MeshPartIndex} addresses invalid node {nodeIndex}.");
                 }
 
-                BethesdaViewerScenePoseMaterializer12.TransformRigid(
-                    WorkingVertices,
-                    nodeWorlds[nodeIndex],
-                    _modelBasis);
+                if (_areCards)
+                {
+                    BethesdaViewerScenePoseMaterializer12.TransformCards(WorkingVertices, nodeWorlds[nodeIndex]);
+                }
+                else
+                {
+                    BethesdaViewerScenePoseMaterializer12.TransformRigid(
+                        WorkingVertices,
+                        nodeWorlds[nodeIndex],
+                        _modelBasis);
+                }
             }
 
             BethesdaViewerScenePoseMaterializer12.ApplyNativeTint(

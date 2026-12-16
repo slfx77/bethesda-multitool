@@ -4,6 +4,7 @@ using BethesdaMultitool.Core.Formats.Esm.Parsing;
 using BethesdaMultitool.Core.Formats.Esm.Runtime;
 using BethesdaMultitool.Core.Formats.Nif.Rendering.Npc.Appearance.Scanning;
 using BethesdaMultitool.Core.Formats.Nif.Rendering.NpcAssembly;
+using BethesdaMultitool.Core.Formats.Papyrus;
 using BethesdaMultitool.Core.Games;
 using BethesdaMultitool.Core.Semantic.LoadOrder;
 using System.Collections.Immutable;
@@ -178,6 +179,26 @@ internal static class NpcAppearanceSelection
             };
         foreach (var (id, value) in source.QuiverSettings)
             target.QuiverSettings[map(id)] = value with { FormId = map(id) };
+        foreach (var (id, value) in source.Abilities)
+        {
+            target.Abilities[map(id)] = [.. value.Select(map)];
+        }
+
+        foreach (var (id, value) in source.EffectScripts)
+        {
+            target.EffectScripts[map(id)] = [.. value.Select(script => Rebase(script, map))];
+        }
+
+        foreach (var (id, value) in source.VisualEffectArt)
+        {
+            target.VisualEffectArt[map(id)] = map(value);
+        }
+
+        foreach (var (id, value) in source.ArtModels)
+        {
+            target.ArtModels[map(id)] = value;
+        }
+
         foreach (var (id, value) in source.Packages) target.Packages[map(id)] = Rebase(value, map);
         foreach (var (id, value) in source.Idles) target.Idles[map(id)] = Rebase(value, map);
         foreach (var (id, value) in source.LeveledItemRecords) target.LeveledItemRecords[map(id)] = Rebase(value, map);
@@ -203,6 +224,12 @@ internal static class NpcAppearanceSelection
     }
 
     private static uint? MapOptional(uint? id, Func<uint, uint> map) => id is null ? null : map(id.Value);
+
+    private static SkyrimEffectScript Rebase(SkyrimEffectScript value, Func<uint, uint> map) => value with
+    {
+        Properties = value.Properties.ToDictionary(static property => property.Key,
+            property => property.Value is ScriptForm form ? new ScriptForm(map(form.FormId)) : property.Value, StringComparer.OrdinalIgnoreCase)
+    };
 
     private static NpcScanEntry Rebase(NpcScanEntry value, Func<uint, uint> map) => new()
     {
@@ -231,6 +258,7 @@ internal static class NpcAppearanceSelection
         Skills = value.Skills,
         InventoryItems = value.InventoryItems?.Select(item => item with { ItemFormId = map(item.ItemFormId) }).ToList(),
         PackageFormIds = value.PackageFormIds?.Select(map).ToList(),
+        AbilityFormIds = [.. value.AbilityFormIds.Select(map)],
         TemplateFormId = MapOptional(value.TemplateFormId, map),
         TemplateFlags = value.TemplateFlags,
         Level = value.Level,
@@ -252,6 +280,7 @@ internal static class NpcAppearanceSelection
         SkyrimHeadSlots = value.SkyrimHeadSlots,
         SkinFormId = MapOptional(value.SkinFormId, map),
         ArmorRaceFormId = MapOptional(value.ArmorRaceFormId, map),
+        AbilityFormIds = [.. value.AbilityFormIds.Select(map)],
         MaleHairColorFormId = MapOptional(value.MaleHairColorFormId, map),
         FemaleHairColorFormId = MapOptional(value.FemaleHairColorFormId, map),
         OlderRaceFormId = MapOptional(value.OlderRaceFormId, map),

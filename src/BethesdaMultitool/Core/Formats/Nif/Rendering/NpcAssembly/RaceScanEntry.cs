@@ -18,6 +18,9 @@ internal sealed class RaceScanEntry
 
     /// <summary>Fallout 4 and Skyrim: the race whose clothes this one wears where an armature does not name it (RNAM).</summary>
     public uint? ArmorRaceFormId { get; init; }
+
+    /// <summary>Skyrim: the spells and abilities of everyone of the race (SPLO).</summary>
+    public IReadOnlyList<uint> AbilityFormIds { get; init; } = [];
     /// <summary>Fallout 4: the hair color of a person whose record names none, for men and women (HCLF).</summary>
     public uint? MaleHairColorFormId { get; init; }
     public uint? FemaleHairColorFormId { get; init; }

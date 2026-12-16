@@ -372,6 +372,8 @@ internal static class NifParticleSystemExtractor
         // Additive legacy particles without shader metadata remain full-bright as before.
         var isEmissive = def.UsesUnlitShader || def.DstBlendMode == 0;
 
+        // The cards always show their front, so the fading by the view angle has nothing to do here.
+        var look = def.EffectLook;
         return new RenderableSubmesh
         {
             ShapeName = "ParticleCloud",
@@ -391,7 +393,11 @@ internal static class NifParticleSystemExtractor
             HasAlphaBlend = true,
             SrcBlendMode = def.SrcBlendMode,
             DstBlendMode = def.DstBlendMode,
-            MaterialAlpha = 1f,
+            MaterialAlpha = look?.Opacity ?? 1f,
+            EffectTint = look?.Tint ?? (1f, 1f, 1f),
+            GradientMapTexturePath = look?.Strip?.Path,
+            GradientMapUse = look?.Strip?.Use ?? EffectPaletteUse.Color,
+            GradientMapV = look?.StripRow ?? 0f,
             MaterialAlphaController = def.MaterialAlphaController
         };
     }

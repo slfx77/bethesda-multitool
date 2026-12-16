@@ -67,6 +67,9 @@ internal sealed class ParticleSystemDefinition
     /// </summary>
     public string? ShaderPropertyType { get; set; }
 
+    /// <summary>The colors that the effect shader of a Skyrim system gives its cards; null for another game or shader.</summary>
+    public SkyrimEffectLook? EffectLook { get; set; }
+
     /// <summary>True only for shader families whose retail contract bypasses scene lighting.</summary>
     public bool UsesUnlitShader => ShaderPropertyType is
         "BSShaderNoLightingProperty" or "BSEffectShaderProperty";

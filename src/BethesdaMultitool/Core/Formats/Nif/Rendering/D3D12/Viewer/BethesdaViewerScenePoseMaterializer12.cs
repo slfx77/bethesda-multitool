@@ -160,7 +160,14 @@ internal static class BethesdaViewerScenePoseMaterializer12
                     {
                         BethesdaViewerOriginalSkyrimSkin12.SetModelBasis(vertices);
                     }
-                    TransformRigid(vertices, world, modelBasis);
+                    if (submesh.IsLeafBillboard)
+                    {
+                        TransformCards(vertices, world);
+                    }
+                    else
+                    {
+                        TransformRigid(vertices, world, modelBasis);
+                    }
                 }
 
                 ApplyNativeTint(
@@ -336,7 +343,7 @@ internal static class BethesdaViewerScenePoseMaterializer12
             if ((uint)owner >= (uint)scene.Nodes.Count ||
                 (part.Skin is { } skin
                     ? skin.JointNodeIndices.Length == 0 || skin.JointNodeIndices.Any(joint => !posed[joint])
-                    : !affected[owner]))
+                    : !affected[owner] && !posed[owner]))
                 throw new InvalidDataException($"Initial HKX actor part '{part.Name}' has no complete native skeleton binding.");
         }
     }
@@ -584,6 +591,34 @@ internal static class BethesdaViewerScenePoseMaterializer12
         }
     }
 
+    /// <summary>
+    ///     Moves cards that turn to the camera. The tangent of a corner is the middle of its card, and the bitangent is the
+    ///     corner's distance from it across the screen: the middle moves with the node, the distance only grows with it.
+    /// </summary>
+    internal static void TransformCards(Span<GpuMeshUploader.GpuVertex> vertices, Matrix4x4 world)
+    {
+        if (world == Matrix4x4.Identity)
+        {
+            return;
+        }
+
+        var scale = new Vector3(world.M11, world.M12, world.M13).Length();
+        for (var index = 0; index < vertices.Length; index++)
+        {
+            var vertex = vertices[index];
+            var middle = Vector3.Transform(vertex.Tangent, world);
+            vertex.Position = middle + (vertex.Position - vertex.Tangent) * scale;
+            vertex.Tangent = middle;
+            vertex.Bitangent = new Vector3(vertex.Bitangent.X * scale, vertex.Bitangent.Y * scale, vertex.Bitangent.Z);
+            if (!IsFinite(vertex.Position) || !IsFinite(vertex.Tangent) || !IsFinite(vertex.Bitangent))
+            {
+                throw new InvalidDataException("rigid node transform produced non-finite cards");
+            }
+
+            vertices[index] = vertex;
+        }
+    }
+
     private static Vector3 TransformDirectionPreservingMagnitude(
         Vector3 source,
         Matrix4x4 transform)
@@ -721,6 +756,17 @@ internal static class BethesdaViewerScenePoseMaterializer12
         radius = MathF.Sqrt(radiusSquared);
     }
 
+    /// <summary>
+    ///     Smoke, leaves and veils around an actor do not count for its size: the picture shows the actor. One that is made of
+    ///     nothing else is measured by them.
+    /// </summary>
+    internal static bool IsCloudOnActor(DecodedBethesdaViewerScene12 scene, int partIndex) =>
+        scene.Purpose is BethesdaViewerScenePurpose.NpcAppearance or BethesdaViewerScenePurpose.CreatureAppearance &&
+        IsCloud(scene.MeshParts[partIndex].Submesh) &&
+        scene.MeshParts.Any(static part => part.Submesh.Indices.Length > 0 && !IsCloud(part.Submesh));
+
+    private static bool IsCloud(DecodedSubmesh12 submesh) => submesh.IsBillboard || submesh.ParticleRuntime is not null;
+
     private static BethesdaViewerBounds? ResolveAggregateBounds(
         DecodedBethesdaViewerScene12 scene,
         GpuMeshUploader.GpuVertex[][] verticesByPart,
@@ -744,6 +790,11 @@ internal static class BethesdaViewerScenePoseMaterializer12
             if (BethesdaViewerNativeSkyPolicy.IsDedicatedRawNifLayer(
                     scene.Purpose,
                     scene.MeshParts[partIndex].NativeSemantics.SkyType))
+            {
+                continue;
+            }
+
+            if (IsCloudOnActor(scene, partIndex))
             {
                 continue;
             }

@@ -125,7 +125,8 @@ internal static class SkyrimNpcSourceResolver
         }
     }
 
-    private static List<EquippedItem> ResolveArmor(
+    /// <summary>Finds the armatures of one armor for the person's race and sex.</summary>
+    internal static List<EquippedItem> ResolveArmor(
         NpcAppearanceIndex index, NpcScanEntry npc, uint armorId, List<string> issues, bool skin = false)
     {
         var parts = new List<EquippedItem>();

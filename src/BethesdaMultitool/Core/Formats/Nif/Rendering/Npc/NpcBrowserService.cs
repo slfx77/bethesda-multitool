@@ -933,7 +933,7 @@ internal sealed partial class NpcBrowserService : IDisposable
                 _textureResolver.InjectTexture(texturePath, texture);
             }
 
-            var exportScene = BethesdaViewerSceneGlbAdapter.ToGlbScene(scene);
+            var exportScene = BethesdaViewerSceneGlbAdapter.ToGlbScene(scene).WithoutParticleClouds();
             return GlbWriter.WriteToBytes(exportScene, _textureResolver);
         }
         finally
@@ -1129,7 +1129,7 @@ internal sealed partial class NpcBrowserService : IDisposable
                         if (scene != null && scene.MeshParts.Count > 0)
                         {
                             var outputPath = Path.Combine(outputDir, NpcExportFileNaming.BuildFileName(npc));
-                            GlbWriter.Write(scene, _textureResolver, outputPath);
+                            GlbWriter.Write(scene.WithoutParticleClouds(), _textureResolver, outputPath);
                         }
                     }
                     catch

@@ -67,6 +67,17 @@ internal sealed class GlbScene
         return nodeIndex;
     }
 
+    /// <summary>
+    ///     Takes out the baked clouds of particles before the scene goes into a file: only a viewer can turn their cards to
+    ///     the eye, and in a file they would all lie flat.
+    /// </summary>
+    /// <returns>This scene.</returns>
+    internal GlbScene WithoutParticleClouds()
+    {
+        MeshParts.RemoveAll(static part => part.Submesh.IsParticleCloud);
+        return this;
+    }
+
     /// <summary>Adds one piece completely or not at all: a piece that cannot be prepared is left out with a note.</summary>
     /// <param name="piece">The piece, as the note names it.</param>
     /// <param name="add">Adds nodes and mesh parts to this scene.</param>

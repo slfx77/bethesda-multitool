@@ -16,6 +16,9 @@ internal static class SkyrimTemplateSource
     /// <summary>The level and the other numbers.</summary>
     internal const int Statistics = 1;
 
+    /// <summary>The spells and the abilities.</summary>
+    internal const int Spells = 3;
+
     /// <summary>The outfit and the carried items.</summary>
     internal const int Inventory = 8;
 
@@ -66,6 +69,7 @@ internal static class SkyrimTemplateSource
     {
         Traits => "face and body",
         Statistics => "level",
+        Spells => "abilities",
         _ => "clothes and items"
     };
 }

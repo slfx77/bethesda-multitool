@@ -1118,7 +1118,8 @@ internal sealed class BethesdaViewerRenderSession12 : IBethesdaSceneViewerRender
                     _oblivionEyesRequested,
                     AcquireEyeCube,
                     part => _animatedPose?.IsPartVisible(part) ?? posed.IsPartVisible(part, _visibleMeshFrame),
-                    part => _animatedPose?.GetPreparedPartCenter(part));
+                    part => _animatedPose?.GetPreparedPartCenter(part),
+                    part => _animatedPose?.GetPreparedPartFront(part));
                 staticRendererMilliseconds =
                     Stopwatch.GetElapsedTime(staticRendererStarted).TotalMilliseconds;
                 Log.Info(

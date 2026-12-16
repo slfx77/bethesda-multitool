@@ -30,6 +30,12 @@ public sealed class NifInfo
     public Dictionary<int, string> BlockNames { get; } = [];
 
     /// <summary>
+    ///     The NiControllerSequence that the model's behavior plays from the start, once a caller has found it. Without one
+    ///     the readers look for a sequence named like "Idle", as Fallout's models have it.
+    /// </summary>
+    public int? PlayedSequence { get; set; }
+
+    /// <summary>
     ///     Get the type name for a block by index.
     /// </summary>
     public string GetBlockTypeName(int blockIndex)

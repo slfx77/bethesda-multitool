@@ -148,6 +148,7 @@ internal static class Havok2010PackfileReader
             var expressionModifiers = ImmutableArray.CreateBuilder<Havok2010EvaluateExpressionModifier>();
             var expressionArrays = ImmutableArray.CreateBuilder<Havok2010ExpressionDataArray>();
             var behaviorReferences = ImmutableArray.CreateBuilder<Havok2010BehaviorReferenceGenerator>();
+            var gamebryoSequences = ImmutableArray.CreateBuilder<Havok2010GamebryoSequenceGenerator>();
             var variableBindingSets = ImmutableArray.CreateBuilder<Havok2010VariableBindingSet>();
             var graphs = ImmutableArray.CreateBuilder<Havok2010BehaviorGraph>();
             var graphData = ImmutableArray.CreateBuilder<Havok2010BehaviorGraphData>();
@@ -343,6 +344,12 @@ internal static class Havok2010PackfileReader
                         behaviorReferences.Add(new(item.Address, ObjectPointer(Add(item.Address, Layout(0x08, 0x10))),
                             StringPointer(Add(item.Address, Layout(0x20, 0x38))), StringPointer(Add(item.Address, Layout(0x28, 0x48)))));
                         break;
+                    // After the generator: sequence name, blend mode, share, events, time and two flags.
+                    case "BGSGamebryoSequenceGenerator":
+                        RequireClass(item, item.ClassName, 0xc8df2d77, Layout(0x48, 0x70));
+                        gamebryoSequences.Add(new(item.Address, StringPointer(Add(item.Address, Layout(0x20, 0x38))),
+                            StringPointer(Add(item.Address, Layout(0x28, 0x48)))));
+                        break;
                     case "hkbEvaluateExpressionModifier":
                         RequireClass(item, item.ClassName, 0xf900f6be, Layout(0x30, 0x70));
                         expressionModifiers.Add(new(item.Address, ObjectPointer(Add(item.Address, Layout(0x08, 0x10))),
@@ -394,6 +401,7 @@ internal static class Havok2010PackfileReader
                 BehaviorGraphStrings = graphStrings.ToImmutable(), ModifierGenerators = modifierGenerators.ToImmutable(),
                 ExpressionModifiers = expressionModifiers.ToImmutable(), ExpressionArrays = expressionArrays.ToImmutable(),
                 BehaviorReferences = behaviorReferences.ToImmutable(), VariableBindingSets = variableBindingSets.ToImmutable(),
+                GamebryoSequences = gamebryoSequences.ToImmutable(),
                 BehaviorGraphs = graphs.ToImmutable(), BehaviorGraphData = graphData.ToImmutable(),
                 VariableValueSets = valueSets.ToImmutable(), StateMachines = stateMachines.ToImmutable(),
                 StateMachineStates = states.ToImmutable(), ManualSelectors = selectors.ToImmutable(),

@@ -65,6 +65,7 @@ internal static class NpcRecordScanner
         var headPartFormIds = new List<uint>();
         var inventoryItems = new List<InventoryItem>();
         var packageFormIds = new List<uint>();
+        var abilityFormIds = new List<uint>();
 
         foreach (var subrecord in subrecords)
         {
@@ -192,6 +193,9 @@ internal static class NpcRecordScanner
                     packageFormIds.Add(
                         BinaryUtils.ReadUInt32(subrecord.Data, 0, bigEndian));
                     break;
+                case "SPLO" when game == BethesdaGame.Skyrim && subrecord.Data.Length == 4:
+                    abilityFormIds.Add(BinaryUtils.ReadUInt32(subrecord.Data, 0, bigEndian));
+                    break;
                 case "TPLT" when subrecord.Data.Length == 4:
                     templateFormId = BinaryUtils.ReadUInt32(
                         subrecord.Data,
@@ -276,6 +280,7 @@ internal static class NpcRecordScanner
             HairLength = hairLength,
             InventoryItems = inventoryItems.Count > 0 ? inventoryItems : null,
             PackageFormIds = packageFormIds.Count > 0 ? packageFormIds : null,
+            AbilityFormIds = abilityFormIds,
             TemplateFormId = templateFormId,
             TemplateFlags = templateFlags,
             Level = level,

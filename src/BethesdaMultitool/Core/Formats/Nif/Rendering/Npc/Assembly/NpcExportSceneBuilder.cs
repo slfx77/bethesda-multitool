@@ -163,6 +163,7 @@ internal static class NpcExportSceneBuilder
         var raw = NpcMeshHelpers.LoadNifRawFromBsa(nifPath, meshArchives)
             ?? throw new InvalidDataException($"Required Skyrim actor source is unavailable: {nifPath}");
         SkyrimActorSource.Require(raw.Info, nifPath, sourceProfile);
+        raw = SkyrimModelStart.Apply(nifPath, raw, meshArchives.Selection);
         var sse = sourceProfile == SkyrimActorSourceProfile.SkyrimSpecialEdition;
         var sseInterior = sse && source?.SkyrimArmature is { RequiredCompanionPath: not null, AuthoredWeight: > 0f and < 100f };
         if (sse && source?.SkyrimArmature is { NormalizedWeight: not null, AuthoredWeight: null })
