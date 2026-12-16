@@ -606,8 +606,9 @@ internal static class NifSceneGraphWalker
     /// <param name="billboardNodeFrames">
     ///     When non-null (with <paramref name="billboardShapes" />), each TES4 shape under a rotate-about-up
     ///     billboard (modes 1 and 5) maps to the nearest NiBillboardNode's model-space transform taken before the
-    ///     bake strips its rotation: the frame Oblivion.exe faces the node in (design FIRE-1 part C, D-5). The bake
-    ///     itself is unchanged.
+    ///     bake strips its rotation: the frame Oblivion.exe faces the node in (design FIRE-1 part C, D-5). A Skyrim
+    ///     shape under a rigid billboard (modes 2 and 4) maps to the stripped transform, which its vertices are baked
+    ///     in. The bake itself is unchanged.
     /// </param>
     internal static void ComputeWorldTransforms(byte[] data, NifInfo nif,
         Dictionary<int, List<int>> nodeChildren, Dictionary<int, Matrix4x4> worldTransforms,
@@ -822,10 +823,18 @@ internal static class NifSceneGraphWalker
                 if (activeBillboardMode is { } mode)
                 {
                     billboardShapes?[childIdx] = mode;
-                    if (activeBillboardFrame is { } frame && NifVersions.IsTes4Era(nif.BinaryVersion) &&
-                        NifBillboardFacing.UsesNodeFrame(mode))
+                    if (activeBillboardFrame is not { } frame)
+                    {
+                        continue;
+                    }
+
+                    if (NifVersions.IsTes4Era(nif.BinaryVersion) && NifBillboardFacing.UsesNodeFrame(mode))
                     {
                         billboardNodeFrames?[childIdx] = frame;
+                    }
+                    else if (nif.BsVersion is > 34 and <= 100 && NifBillboardFacing.TakesCameraAxes(mode))
+                    {
+                        billboardNodeFrames?[childIdx] = StripRotationPreserveUniformScale(frame);
                     }
                 }
             }

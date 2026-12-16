@@ -8635,6 +8635,7 @@ internal sealed partial class ReferenceRenderer12 : Abstractions.IReferenceRende
     ///         A TES4 rotate-about-up card with a <paramref name="nodeFrame" /> (modes 1 and 5) instead faces as
     ///         Oblivion.exe's NiBillboardNode::RotateToCamera does: in its node frame under the placement, turned
     ///         about the node origin, translation and scale untouched (design FIRE-1 part C, D-5 and D-6 verified).
+    ///         A rigid Skyrim card with one (modes 2 and 4) turns about the node origin too, with the camera's axes.
     ///     </para>
     /// </summary>
     private static Matrix4x4 BuildBillboardWorld(
@@ -8642,11 +8643,11 @@ internal sealed partial class ReferenceRenderer12 : Abstractions.IReferenceRende
         Matrix4x4 world, Vector3 worldCenter, Vector3 cameraPosition, Vector3 cameraForward,
         Vector3 renderOrigin)
     {
-        if (nodeFrame is { } frame && NifBillboardFacing.UsesNodeFrame(mode))
+        if (nodeFrame is { } frame && NifBillboardFacing.TurnsAboutNode(mode))
         {
             // A grass placement's per-instance record rides the w-lanes (GrassInstancePayload): keep it.
             return GrassInstancePayload.CarryFrom(
-                NifBillboardFacing.ResolveNodeFrameWorld(mode, frame, world, cameraPosition, renderOrigin), world);
+                NifBillboardFacing.ResolveNodeWorld(mode, frame, world, cameraPosition, cameraForward, renderOrigin), world);
         }
 
         var toCam = cameraPosition - worldCenter;
@@ -8661,11 +8662,11 @@ internal sealed partial class ReferenceRenderer12 : Abstractions.IReferenceRende
         return GrassInstancePayload.CarryFrom(rs, world);
     }
 
-    /// <summary>True when <see cref="BuildBillboardWorld" /> faces this submesh in its TES4 node frame.</summary>
+    /// <summary>True when <see cref="BuildBillboardWorld" /> turns this submesh about its node.</summary>
     private static bool UsesNodeFrameBillboard(CachedSubmesh12 submesh)
     {
         return submesh.IsBillboard && submesh.BillboardNodeFrame is not null &&
-               NifBillboardFacing.UsesNodeFrame(submesh.BillboardMode);
+               NifBillboardFacing.TurnsAboutNode(submesh.BillboardMode);
     }
 
     private static float ResolveWorldBoundsRadius(CachedSubmesh12 submesh, Matrix4x4 world)

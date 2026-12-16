@@ -1120,7 +1120,8 @@ internal sealed class BethesdaViewerRenderSession12 : IBethesdaSceneViewerRender
                     AcquireEyeCube,
                     part => _animatedPose?.IsPartVisible(part) ?? posed.IsPartVisible(part, _visibleMeshFrame),
                     part => _animatedPose?.GetPreparedPartCenter(part),
-                    part => _animatedPose?.GetPreparedPartFront(part));
+                    part => _animatedPose?.GetPreparedPartFront(part),
+                    part => _animatedPose?.GetPreparedPartMove(part));
                 staticRendererMilliseconds =
                     Stopwatch.GetElapsedTime(staticRendererStarted).TotalMilliseconds;
                 Log.Info(

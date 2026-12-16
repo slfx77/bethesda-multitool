@@ -256,8 +256,8 @@ internal static class ReferenceSubmeshDecoder12
             OriginalSkyrimSkin: skinMaterial,
             UsesModelSpaceNormals: options.UseModelSpaceNormals && hasBump,
             MaterialGlow: submesh.MaterialGlow,
-            // Only a billboard of a node-frame mode carries the frame.
-            BillboardNodeFrame: submesh.IsBillboard && NifBillboardFacing.UsesNodeFrame(submesh.BillboardMode)
+            // Only a billboard that turns about its node carries the frame.
+            BillboardNodeFrame: submesh.IsBillboard && NifBillboardFacing.TurnsAboutNode(submesh.BillboardMode)
                 ? submesh.BillboardNodeFrame
                 : null,
             // The property type, not the emissive route: an animated emissive controller and TES4 lighting mode 0

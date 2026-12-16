@@ -1223,9 +1223,9 @@ float4 main(PSInput input) : SV_Target
         sample.rgb *= LightToEncoded(1.0 - reflectance);
     }
 
-    // BGEM view-angle falloff (fo76utils getDiffuseColor_Effect): opacity ramps
-    // startOpacity→stopOpacity as |N·V| crosses startAngle→stopAngle (cosines; a negative span
-    // works through the same lerp-t formula). This is what fades an effect plane out at grazing
+    // View-angle falloff of the effect shader: opacity ramps startOpacity→stopOpacity as |N·V| crosses
+    // startAngle→stopAngle (cosines; a negative span works through the same formula), eased in and out as in the
+    // vertex shaders of Skyrim and Fallout 4. This is what fades an effect plane out at grazing
     // view angles — the term that keeps a crossed-plane mist blob's side planes invisible.
     float viewOpacity = 1.0;
     if (fmod(input.vEffectTint.w, 2.0) > 0.5)
@@ -1234,7 +1234,7 @@ float4 main(PSInput input) : SV_Target
         float nv = abs(dot(normal, viewDir));
         float span = input.vEffectFalloff.y - input.vEffectFalloff.x;
         float t = (span * span < 1e-8) ? 0.5 : saturate((nv - input.vEffectFalloff.x) / span);
-        viewOpacity = lerp(input.vEffectFalloff.z, input.vEffectFalloff.w, t);
+        viewOpacity = lerp(input.vEffectFalloff.z, input.vEffectFalloff.w, t * t * (3.0 - 2.0 * t));
         sampleAlpha = saturate(sampleAlpha * viewOpacity);
     }
 

@@ -133,6 +133,69 @@ internal static class NifBillboardFacing
     }
 
     /// <summary>
+    ///     True for the two modes in which the node takes the axes of the camera, whatever its own rotation is: rigid toward
+    ///     the camera's plane (2) and rigid toward the camera (4).
+    /// </summary>
+    internal static bool TakesCameraAxes(NifBillboardMode mode)
+    {
+        return mode is NifBillboardMode.RigidFaceCamera or NifBillboardMode.RigidFaceCenter;
+    }
+
+    /// <summary>True when a shape with a <c>BillboardNodeFrame</c> turns about its node and not about its own middle.</summary>
+    internal static bool TurnsAboutNode(NifBillboardMode mode)
+    {
+        return UsesNodeFrame(mode) || TakesCameraAxes(mode);
+    }
+
+    /// <summary>
+    ///     The camera-relative world matrix of a shape that turns about its node: <see cref="ResolveNodeFrameWorld" /> for
+    ///     the modes of TES4, and TESV.exe's <c>NiBillboardNode::RotateToCamera</c> (0x00C41840) for the two rigid modes.
+    ///     There local X is the camera's right, Y its up and Z the way to the camera, so a card that lies behind its node
+    ///     stays behind it from every side, and a trail whose bones hang under the node turns with the rest.
+    /// </summary>
+    /// <param name="mode">A mode of <see cref="TurnsAboutNode" />.</param>
+    /// <param name="nodeFrame">The node in the space of the vertices; for a rigid mode the frame that they were baked in.</param>
+    /// <param name="instanceWorld">The placement of the model.</param>
+    /// <param name="cameraPosition">The eye.</param>
+    /// <param name="cameraForward">The way the camera looks; it never rolls.</param>
+    /// <param name="renderOrigin">The origin of the camera-relative space.</param>
+    internal static Matrix4x4 ResolveNodeWorld(
+        NifBillboardMode mode,
+        Matrix4x4 nodeFrame,
+        Matrix4x4 instanceWorld,
+        Vector3 cameraPosition,
+        Vector3 cameraForward,
+        Vector3 renderOrigin)
+    {
+        if (!TakesCameraAxes(mode))
+        {
+            return ResolveNodeFrameWorld(mode, nodeFrame, instanceWorld, cameraPosition, renderOrigin);
+        }
+
+        var position = Vector3.Transform(nodeFrame.Translation, instanceWorld);
+        if (!Matrix4x4.Invert(nodeFrame, out var toNode))
+        {
+            toNode = Matrix4x4.CreateTranslation(-nodeFrame.Translation);
+        }
+
+        var back = NormalizeOr(-cameraForward, NormalizeOr(cameraPosition - position, Vector3.UnitY));
+        var right = NormalizeOr(Vector3.Cross(Vector3.UnitZ, back), Vector3.UnitX);
+        var up = Vector3.Cross(back, right);
+        var turned = new Matrix4x4(
+            right.X, right.Y, right.Z, 0f,
+            up.X, up.Y, up.Z, 0f,
+            back.X, back.Y, back.Z, 0f,
+            0f, 0f, 0f, 1f);
+        if (mode == NifBillboardMode.RigidFaceCenter)
+        {
+            turned *= ResolveMinimumArc(back, NormalizeOr(cameraPosition - position, back));
+        }
+
+        return toNode * Matrix4x4.CreateScale(UniformScaleOr1(nodeFrame) * UniformScaleOr1(instanceWorld)) * turned *
+               Matrix4x4.CreateTranslation(position - renderOrigin);
+    }
+
+    /// <summary>
     ///     Oblivion.exe's <c>NiBillboardNode::RotateToCamera</c> (0x00721B70; design FIRE-1 D-5 Read, D-6
     ///     Emulated, both verified) in System.Numerics row-vector form, where row i is the image of the node's
     ///     local axis i. <paramref name="nodeRotation" /> is W0, the node's world rotation (unit rows, no

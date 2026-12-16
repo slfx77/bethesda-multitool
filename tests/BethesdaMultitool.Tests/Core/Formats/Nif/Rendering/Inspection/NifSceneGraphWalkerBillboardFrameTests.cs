@@ -87,6 +87,31 @@ public sealed class NifSceneGraphWalkerBillboardFrameTests
         Assert.Empty(frames);
     }
 
+    /// <summary>The rigid modes of Skyrim take the camera's axes: the frame is the place that the vertices are baked in.</summary>
+    [Theory]
+    [InlineData(2, true)]
+    [InlineData(4, true)]
+    [InlineData(1, false)]
+    [InlineData(3, false)]
+    public void Skyrim_RigidModesRecordTheBakedFrame(ushort storedMode, bool recorded)
+    {
+        var (shapes, frames, world) = Walk(false, storedMode, false, 100);
+
+        Assert.Equal((NifBillboardMode)storedMode, shapes[2]);
+        Assert.Equal(recorded, frames.ContainsKey(2));
+        if (recorded)
+        {
+            MatrixAssert.Equal(Matrix4x4.CreateTranslation(5, 0, 2), frames[2], 1e-6f);
+            MatrixAssert.Equal(world[2], frames[2], 1e-6f);
+        }
+    }
+
+    [Fact]
+    public void Fallout3Era_StoredFour_RecordsNoFrame()
+    {
+        Assert.Empty(Walk(false, 4, false).Frames);
+    }
+
     [Fact]
     public void WithoutBillboardCollection_NoFrameIsRecorded()
     {
@@ -102,9 +127,9 @@ public sealed class NifSceneGraphWalkerBillboardFrameTests
     }
 
     private static (Dictionary<int, NifBillboardMode> Shapes, Dictionary<int, Matrix4x4> Frames,
-        Dictionary<int, Matrix4x4> World) Walk(bool tes4, ushort storedMode, bool billboardIsRoot)
+        Dictionary<int, Matrix4x4> World) Walk(bool tes4, ushort storedMode, bool billboardIsRoot, uint laterStream = 34)
     {
-        var (data, nif, children) = Build(tes4, storedMode, billboardIsRoot);
+        var (data, nif, children) = Build(tes4, storedMode, billboardIsRoot, laterStream);
         var world = new Dictionary<int, Matrix4x4>();
         var shapes = new Dictionary<int, NifBillboardMode>();
         var frames = new Dictionary<int, Matrix4x4>();
@@ -117,16 +142,16 @@ public sealed class NifSceneGraphWalkerBillboardFrameTests
     /// <summary>
     ///     Root NiNode (identity) -> NiBillboardNode (Rz(40), (5, 0, 2), stored mode) -> NiTriShape (identity), or a
     ///     root NiBillboardNode -> NiTriShape. TES4: 20.0.0.4 / BS 11, inline names, u16 flags; otherwise 20.2.0.7 /
-    ///     BS 34, string-table names, u32 flags (Tes4RootTransformTests' two layouts).
+    ///     BS 34 or another stream, string-table names, u32 flags (Tes4RootTransformTests' two layouts).
     /// </summary>
     private static (byte[] Data, NifInfo Nif, Dictionary<int, List<int>> Children) Build(
-        bool tes4, ushort storedMode, bool billboardIsRoot)
+        bool tes4, ushort storedMode, bool billboardIsRoot, uint laterStream = 34)
     {
         var nif = new NifInfo
         {
             IsBigEndian = false,
             BinaryVersion = tes4 ? 0x14000004u : 0x14020007u,
-            BsVersion = tes4 ? 11u : 34u,
+            BsVersion = tes4 ? 11u : laterStream,
             HasInlineStrings = tes4
         };
         using var stream = new MemoryStream();

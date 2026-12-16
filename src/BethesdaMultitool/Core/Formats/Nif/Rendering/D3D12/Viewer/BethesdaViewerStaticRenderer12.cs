@@ -56,6 +56,7 @@ internal sealed class BethesdaViewerStaticRenderer12
     private readonly Func<int, bool>? _isPartVisible;
     private readonly Func<int, Vector3?>? _posedPartCenter;
     private readonly Func<int, Vector3?>? _posedPartFront;
+    private readonly Func<int, Matrix4x4?>? _posedPartMove;
 
     internal BethesdaViewerStaticRenderer12(
         CachedNifMesh12 mesh,
@@ -71,7 +72,8 @@ internal sealed class BethesdaViewerStaticRenderer12
         Func<OblivionEyeGpuBinding12>? acquireEyeCube = null,
         Func<int, bool>? isPartVisible = null,
         Func<int, Vector3?>? posedPartCenter = null,
-        Func<int, Vector3?>? posedPartFront = null)
+        Func<int, Vector3?>? posedPartFront = null,
+        Func<int, Matrix4x4?>? posedPartMove = null)
     {
         ArgumentNullException.ThrowIfNull(mesh);
         ArgumentNullException.ThrowIfNull(posedScene);
@@ -82,6 +84,7 @@ internal sealed class BethesdaViewerStaticRenderer12
         _isPartVisible = isPartVisible;
         _posedPartCenter = posedPartCenter;
         _posedPartFront = posedPartFront;
+        _posedPartMove = posedPartMove;
 
         var draws = mesh.Submeshes
             .Where(static submesh => submesh.IndexCount > 0)
@@ -1138,10 +1141,17 @@ internal sealed class BethesdaViewerStaticRenderer12
         // faces them (FIRE-1 part C); the standalone viewer draws the model at its origin, so the placement is
         // identity. TES4 native previews retain this frame during their hierarchy-preserving extraction;
         // explicit GLB export keeps the authored transforms instead of opting into camera-facing geometry.
-        if (submesh.BillboardNodeFrame is { } nodeFrame && NifBillboardFacing.UsesNodeFrame(submesh.BillboardMode))
+        // Skyrim's rigid cards turn about their node too, and that node goes along with the bone it hangs on.
+        if (submesh.BillboardNodeFrame is { } nodeFrame && NifBillboardFacing.TurnsAboutNode(submesh.BillboardMode))
         {
-            return NifBillboardFacing.ResolveNodeFrameWorld(
-                submesh.BillboardMode, nodeFrame, Matrix4x4.Identity, cameraPosition, Vector3.Zero);
+            if (NifBillboardFacing.TakesCameraAxes(submesh.BillboardMode) &&
+                _posedPartMove?.Invoke(submesh.MaterializationSourceIndex) is { } move)
+            {
+                nodeFrame *= move;
+            }
+
+            return NifBillboardFacing.ResolveNodeWorld(
+                submesh.BillboardMode, nodeFrame, Matrix4x4.Identity, cameraPosition, cameraForward, Vector3.Zero);
         }
 
         var center = _posedPartCenter?.Invoke(submesh.MaterializationSourceIndex) ?? submesh.LocalBoundsCenter;

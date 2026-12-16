@@ -169,7 +169,7 @@ internal sealed class WorldReferenceNativeCapture12 : IDisposable
                 continue;
             }
             if (submesh.PhysicsLiteSway is not null || (submesh.IsBillboard && submesh.BillboardNodeFrame is not null &&
-                NifBillboardFacing.UsesNodeFrame(submesh.BillboardMode)))
+                NifBillboardFacing.TurnsAboutNode(submesh.BillboardMode)))
             {
                 // ReferenceMeshCache12 expands this origin-centered sphere for hinge and node-frame reach.
                 framing.IncludeSphere(Vector3.Zero, mesh.LocalBoundsRadius, placement.WorldMatrix, ref minimum, ref maximum);

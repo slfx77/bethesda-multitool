@@ -613,11 +613,12 @@ internal sealed class RenderableSubmesh
     public NifBillboardMode BillboardMode { get; set; } = NifBillboardMode.RotateAboutUp;
 
     /// <summary>
-    ///     TES4 only: the model-space transform of the nearest <c>NiBillboardNode</c>, its own local rotation
+    ///     TES4: the model-space transform of the nearest <c>NiBillboardNode</c>, its own local rotation
     ///     included, for modes 1 and 5, which Oblivion.exe faces in this frame (NiBillboardNode::RotateToCamera,
     ///     design FIRE-1 D-5). The bake still strips the node's rotation; the renderer turns the card about the
-    ///     node origin through <c>NifBillboardFacing.ResolveNodeFrameWorld</c>. Null keeps
-    ///     <c>NifBillboardFacing.ResolveRotation</c> (Fallout 3, New Vegas, Skyrim and every other TES4 mode).
+    ///     node origin through <c>NifBillboardFacing.ResolveNodeFrameWorld</c>. Skyrim: the same for the rigid modes 2
+    ///     and 4, which take the camera's axes, as the frame that the vertices were baked in, its rotation dropped. Null
+    ///     keeps <c>NifBillboardFacing.ResolveRotation</c> (Fallout 3, New Vegas and every other mode).
     /// </summary>
     public Matrix4x4? BillboardNodeFrame { get; set; }
 

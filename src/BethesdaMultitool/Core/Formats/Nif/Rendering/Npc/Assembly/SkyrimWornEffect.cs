@@ -44,6 +44,7 @@ internal static class SkyrimWornEffect
             }
 
             part.SourceNifPath ??= path;
+            part.BillboardNodeFrame *= scene.Nodes[node].WorldTransform;
             scene.MeshParts.Add(new GlbMeshPart
             {
                 Name = part.ShapeName ?? Path.GetFileNameWithoutExtension(path),

@@ -263,6 +263,16 @@ internal sealed class BethesdaViewerAnimatedPose12
         ? NifBillboardFacing.ResolveFrontNormal(_verticesByPart[partIndex], _scene.MeshParts[partIndex].Submesh.Indices)
         : null;
 
+    /// <summary>What the sampled pose does to the node of a part; null while the part stays where the scene has it.</summary>
+    /// <param name="partIndex">Exact materialization source-part ordinal.</param>
+    internal Matrix4x4? GetPreparedPartMove(int partIndex)
+    {
+        var node = _scene.MeshParts[partIndex].NodeIndex ?? BethesdaViewerScene.RootNodeIndex;
+        return _posePrepared && _supportedParts[partIndex] && Matrix4x4.Invert(_scene.Nodes[node].WorldTransform, out var rest)
+            ? rest * _nodeWorlds[node]
+            : null;
+    }
+
     /// <summary>Enumerates visible posed source parts, retaining the materialized static vertices for unaffected parts.</summary>
     /// <param name="baseline">The exact materialized scene sharing source part ordinals.</param>
     /// <returns>Current scene-space vertices after skinning and stitching, with unchanged part identities.</returns>

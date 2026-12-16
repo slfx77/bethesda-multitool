@@ -276,11 +276,13 @@ public sealed class ReferenceSubmeshDecoder12Tests
 
         var rotateAboutUp = Decode(BillboardSubmesh(true, NifBillboardMode.RotateAboutUp, frame));
         var bethesdaRotateAboutUp = Decode(BillboardSubmesh(true, NifBillboardMode.BsRotateAboutUp, frame));
+        var rigid = Decode(BillboardSubmesh(true, NifBillboardMode.RigidFaceCenter, frame));
         var faceCenter = Decode(BillboardSubmesh(true, NifBillboardMode.AlwaysFaceCenter, frame));
         var notBillboard = Decode(BillboardSubmesh(false, NifBillboardMode.RotateAboutUp, frame));
 
         Assert.Equal(frame, rotateAboutUp.BillboardNodeFrame);
         Assert.Equal(frame, bethesdaRotateAboutUp.BillboardNodeFrame);
+        Assert.Equal(frame, rigid.BillboardNodeFrame);
         Assert.Null(faceCenter.BillboardNodeFrame);
         Assert.Null(notBillboard.BillboardNodeFrame);
     }
