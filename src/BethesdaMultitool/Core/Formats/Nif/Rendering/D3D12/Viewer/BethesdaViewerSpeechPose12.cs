@@ -323,7 +323,7 @@ internal sealed class BethesdaViewerSpeechPartPose12
             vertices[vertex].Position = positions[vertex];
             vertices[vertex].Normal = normal;
             vertices[vertex].Tangent = tangent;
-            vertices[vertex].Bitangent = Vector3.Cross(normal, tangent) * value.W;
+            vertices[vertex].Bitangent = -Vector3.Cross(normal, tangent) * value.W; // along V, against glTF's axis
         }
         Cache(frame, vertices);
     }

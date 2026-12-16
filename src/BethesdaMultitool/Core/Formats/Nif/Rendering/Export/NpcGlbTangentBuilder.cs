@@ -3,6 +3,11 @@ using System.Numerics;
 namespace BethesdaMultitool.Core.Formats.Nif.Rendering.Export;
 
 /// <summary>Builds glTF-format per-vertex tangents (xyz + handedness w) for an exported submesh.</summary>
+/// <remarks>
+///     glTF's second axis is cross(normal, tangent) * w and points UP the picture, where its normal maps' green points
+///     (NpcGlbNormalMapPacker turns the games' green around for that). V grows DOWN the picture, so w is the sign that
+///     turns the cross product against V.
+/// </remarks>
 internal static class NpcGlbTangentBuilder
 {
     internal static Vector4[]? BuildTangents(RenderableSubmesh submesh)
@@ -74,7 +79,7 @@ internal static class NpcGlbTangentBuilder
             }
 
             tangent = Vector3.Normalize(tangent - normal * Vector3.Dot(normal, tangent));
-            var handedness = Vector3.Dot(Vector3.Cross(normal, tangent), tan2[vertexIndex]) < 0f
+            var handedness = Vector3.Dot(Vector3.Cross(normal, tangent), tan2[vertexIndex]) > 0f
                 ? -1f
                 : 1f;
             tangents[vertexIndex] = new Vector4(tangent, handedness);
@@ -110,7 +115,7 @@ internal static class NpcGlbTangentBuilder
                 if (bitangent.LengthSquared() > 0.000001f)
                 {
                     var normal = ReadNormal(submesh, vertexIndex);
-                    handedness = Vector3.Dot(Vector3.Cross(normal, tangent), Vector3.Normalize(bitangent)) < 0f
+                    handedness = Vector3.Dot(Vector3.Cross(normal, tangent), Vector3.Normalize(bitangent)) > 0f
                         ? -1f
                         : 1f;
                 }

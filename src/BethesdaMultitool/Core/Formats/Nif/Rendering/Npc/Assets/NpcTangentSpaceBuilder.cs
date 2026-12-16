@@ -59,7 +59,9 @@ internal static class NpcTangentSpaceBuilder
             }
 
             tangent = Vector3.Normalize(tangent);
-            var bitangent = Vector3.Cross(normal, tangent) * gltfTangent.W;
+
+            // glTF's second axis points up the picture, the games' along V, down it.
+            var bitangent = -Vector3.Cross(normal, tangent) * gltfTangent.W;
             if (!IsUsable(bitangent))
             {
                 Clear(submesh);

@@ -207,7 +207,8 @@ public sealed class NifNeutralSceneAdapterTests
         {
             var direction = new Vector3(tangent.X, tangent.Y, tangent.Z);
             Assert.Equal(1f, direction.Length(), 4);
-            Assert.True(tangent.W is 1f or -1f, "glTF handedness must be exactly +1 or -1, never 0.");
+            // V runs along the source's +Y here, which is cross(normal, tangent): glTF's axis is the opposite one.
+            Assert.Equal(-1f, tangent.W);
         }
     }
 

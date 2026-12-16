@@ -144,7 +144,10 @@ public sealed class NifMaterialPreparationTests
         }
     }
 
-    /// <summary>Swapped UV axes generate a source Y tangent with negative handedness, then rotate to negative glTF Z.</summary>
+    /// <summary>
+    ///     Swapped UV axes generate a source Y tangent, rotated to negative glTF Z. Its handedness is positive: the
+    ///     cross product of normal and tangent points against V, up the picture, as glTF's green does.
+    /// </summary>
     [Fact]
     public void GeneratedTangents_PreserveTheConvertedDirectionAndHandedness()
     {
@@ -807,7 +810,7 @@ public sealed class NifMaterialPreparationTests
         Assert.Equal(0f, tangent.X, 5);
         Assert.Equal(0f, tangent.Y, 5);
         Assert.Equal(-1f, tangent.Z, 5);
-        Assert.Equal(-1f, tangent.W);
+        Assert.Equal(1f, tangent.W);
     }
 
     /// <summary>Requires a named output channel to exist.</summary>
