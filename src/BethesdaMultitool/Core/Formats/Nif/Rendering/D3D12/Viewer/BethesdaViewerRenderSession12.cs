@@ -864,6 +864,7 @@ internal sealed class BethesdaViewerRenderSession12 : IBethesdaSceneViewerRender
             _elapsedSeconds,
             coverageCaptureTarget);
 
+        using var softEffects = BethesdaViewerSoftEffects12.Begin(frame, _staticRenderer);
         var partitionedAroundWater = false;
         if (_waterRenderer is not null && _mesh.WaterPlanesLocal.Count > 0)
         {

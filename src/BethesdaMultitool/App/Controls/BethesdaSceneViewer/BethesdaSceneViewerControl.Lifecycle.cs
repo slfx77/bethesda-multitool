@@ -394,7 +394,7 @@ public sealed partial class BethesdaSceneViewerControl
                 commandList,
                 camera,
                 graphics.Recorder.FrameIndex,
-                deltaSeconds, WireframeToggle.IsChecked == true);
+                deltaSeconds, WireframeToggle.IsChecked == true, surface);
             TraceCaptureFrame(capture, camera, scene, graphics.Recorder.FrameIndex, deltaSeconds, traceCameraBeforeFit);
             session.Render(frame);
             if (capture is not null) TraceCapturePhase(capture, "capture-render-return");

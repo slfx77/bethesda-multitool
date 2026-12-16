@@ -37,7 +37,7 @@ namespace BethesdaMultitool.Core.Formats.Nif.Rendering.Gpu.D3D12;
 ///         </item>
 ///     </list>
 /// </summary>
-internal sealed class GpuSwapChainSurface12 : IDisposable
+internal sealed class GpuSwapChainSurface12 : IDisposable, IReadableSceneDepth12
 {
     private const int BufferCount = 2;
     // HDR scene color the renderers draw into (shared with the offscreen target's PSOs). The swap
@@ -351,6 +351,12 @@ internal sealed class GpuSwapChainSurface12 : IDisposable
             IsMsaa ? ResourceStates.ResolveDest : ResourceStates.CopyDest);
         _opaqueDepthSnapshotPrepared = false;
     }
+
+    ID3D12Resource? IReadableSceneDepth12.TryCopySceneDepth(ID3D12GraphicsCommandList commandList) =>
+        TryEnsureOpaqueDepthSnapshotResource() && TryPrepareOpaqueDepthSnapshot(commandList) ? _opaqueDepthCopy : null;
+
+    void IReadableSceneDepth12.ReturnSceneDepth(ID3D12GraphicsCommandList commandList) =>
+        RestoreOpaqueDepthSnapshot(commandList);
 
     /// <summary>Clears preparation state for a command list discarded without submission (its
     /// barriers never executed, so the resource keeps its baseline state).</summary>

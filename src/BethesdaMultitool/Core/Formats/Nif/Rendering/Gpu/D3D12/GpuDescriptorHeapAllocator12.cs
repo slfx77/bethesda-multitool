@@ -309,6 +309,14 @@ internal sealed class GpuDescriptorHeapAllocator12 : ITrackableResource, IDispos
         return new DescriptorAllocation(cpu, gpu, _descriptorSize);
     }
 
+    /// <summary>Reserves one slot of the current frame, with the index by which shaders read it.</summary>
+    public PersistentAllocation AllocateForFrame()
+    {
+        VerifyReady();
+        var index = _bumpOffset;
+        return new PersistentAllocation(Allocate(1).Cpu, index);
+    }
+
     /// <summary>
     ///     Switches the bump pointer to the given frame slot's start. Call after
     ///     <see cref="GpuCommandRecorder12.BeginFrame" /> so descriptors written this frame

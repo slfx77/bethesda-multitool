@@ -27,7 +27,7 @@ namespace BethesdaMultitool.Core.Formats.Nif.Rendering.Gpu.D3D12;
 ///         state so a subsequent <see cref="Bind" /> is valid. <see cref="Dispose" /> on teardown.
 ///     </para>
 /// </summary>
-internal sealed unsafe class GpuOffscreenSceneTarget12 : IDisposable
+internal sealed unsafe class GpuOffscreenSceneTarget12 : IDisposable, IReadableSceneDepth12
 {
     internal const Format LdrFormat = GpuSceneFormats.LdrOutput;
     internal const Format DepthFormat = Format.D32_Float;
@@ -509,6 +509,12 @@ internal sealed unsafe class GpuOffscreenSceneTarget12 : IDisposable
             IsMsaa ? ResourceStates.ResolveDest : ResourceStates.CopyDest);
         _resolvedDepthPrepared = false;
     }
+
+    ID3D12Resource? IReadableSceneDepth12.TryCopySceneDepth(ID3D12GraphicsCommandList commandList) =>
+        TryEnsureResolvedDepthResource() && TryRecordDepthMaxResolve(commandList) ? _resolvedDepthTex : null;
+
+    void IReadableSceneDepth12.ReturnSceneDepth(ID3D12GraphicsCommandList commandList) =>
+        RestoreResolvedDepth(commandList);
 
     /// <summary>
     ///     Clears resolve preparation state for a command list discarded without submission

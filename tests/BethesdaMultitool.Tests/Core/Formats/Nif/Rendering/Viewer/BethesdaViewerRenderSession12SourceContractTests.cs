@@ -24,7 +24,7 @@ public sealed class BethesdaViewerRenderSession12SourceContractTests
         SourceContract.AssertOrder(setCaptureScene, "session.SetScene(scene);", "RequireReady(session);");
         var settleFrame = SourceContract.Extract(capture, "private SpriteResult CaptureSettledFrame(",
             "private void LogAnimationHistory(");
-        SourceContract.AssertOrder(settleFrame, "while (true)", "graphics.Recorder.FrameIndex, 0f)");
+        SourceContract.AssertOrder(settleFrame, "while (true)", "graphics.Recorder.FrameIndex, 0f, SceneDepth: target)");
         Assert.DoesNotContain("SetCaptureScene(", settleFrame, StringComparison.Ordinal);
         Assert.DoesNotContain("session.SetScene(", settleFrame, StringComparison.Ordinal);
         Assert.DoesNotContain("session.PrepareCaptureBounds(", settleFrame, StringComparison.Ordinal);

@@ -1,3 +1,4 @@
+using BethesdaMultitool.Core.Formats.Nif.Rendering.Gpu.D3D12;
 using BethesdaMultitool.Core.Formats.Nif.Rendering.Viewer;
 using BethesdaMultitool.Core.Actors.Dialogue;
 using Vortice.Direct3D12;
@@ -38,7 +39,8 @@ internal readonly record struct BethesdaSceneViewerFrame12(
     BethesdaSceneViewerCameraFrame Camera,
     int FrameIndex,
     float DeltaSeconds,
-    bool Wireframe = false);
+    bool Wireframe = false,
+    IReadableSceneDepth12? SceneDepth = null);
 
 /// <summary>
 ///     Mandatory bridge between the shared WinUI host and a direct Bethesda D3D12 renderer. The

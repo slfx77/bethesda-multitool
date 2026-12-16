@@ -735,7 +735,7 @@ internal sealed class NpcNativeCapture12 : IDisposable
                 target.Bind(commandList, _statedBackdropCapture ? StatedBackdropClear : null);
                 BethesdaViewerFrameConstants12.Bind(commandList, graphics.Recorder.FrameIndex, graphics.RingBuffer);
                 session.Render(new BethesdaSceneViewerFrame12(scene, graphics, commandList, cameraFrame,
-                    graphics.Recorder.FrameIndex, 0f), _straightAlphaCapture ? target : null);
+                    graphics.Recorder.FrameIndex, 0f, SceneDepth: target), _straightAlphaCapture ? target : null);
                 RequireReady(session);
                 if (speech is not null)
                 {

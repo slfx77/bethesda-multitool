@@ -209,9 +209,9 @@ public sealed class FalloutHairEngineBlendWarpTests
             "    float3 normal = normalize(input.vWorldNormal);");
         var outAlpha = SourceContract.Extract(source, "    float outAlpha = fnvActiveAdtBase",
             "    // The recovered ADT fog is one final RGB blend");
-        // Only a Skyrim effect takes its opacity from a strip, never hair or grass.
+        // Only a Skyrim effect fades out in front of a surface or takes its opacity from a strip, never hair or grass.
         outAlpha = outAlpha.Replace(
-            SourceContract.Extract(outAlpha, "    if (input.vEffectTint.w > 1.5", "#if ALPHA_TO_COVERAGE"), "",
+            SourceContract.Extract(outAlpha, "    float opacityFeather =", "#if ALPHA_TO_COVERAGE"), "",
             StringComparison.Ordinal);
         Assert.Equal(3, SourceContract.CountOccurrences(test, "discard;"));
         Assert.Equal(1, SourceContract.CountOccurrences(test, "fwidth(a2cAlpha)"));

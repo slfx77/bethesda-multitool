@@ -2,6 +2,7 @@
 using System.Numerics;
 using BethesdaMultitool.Core.Diagnostics;
 using BethesdaMultitool.Core.Formats.Nif.Rendering;
+using BethesdaMultitool.Core.Formats.Nif.Rendering.Effects;
 using BethesdaMultitool.Core.Formats.Nif.Rendering.Gpu.D3D12;
 using BethesdaMultitool.Core.Formats.Nif.Rendering.Lighting;
 using BethesdaMultitool.Core.Formats.Nif.Rendering.Materials;
@@ -247,6 +248,7 @@ internal sealed class BethesdaViewerStaticRenderer12
         _transparentRenderOrderRanges = renderOrderRanges.ToArray();
         _transparentSortKeys = new float[_transparent.Length];
         _transparentSortOrder = new int[_transparent.Length];
+        HasSoftEffects = _transparent.Any(static draw => IsSoft(draw.Submesh));
         _classicSkinSpecializationEligibleCount = classicSkinEligible;
         _classicSkinSpecializationUsedCount = classicSkinUsed;
         ClassicSkinFactorOneDrawCount = classicSkinFactorOneUsed;
@@ -261,6 +263,12 @@ internal sealed class BethesdaViewerStaticRenderer12
             draw.Submesh.MaterialGlow is not null ||
             draw.Submesh.Flipbook is not null);
     }
+
+    /// <summary>Whether some part fades out where it meets the solid ones, as its own material asks.</summary>
+    internal bool HasSoftEffects { get; }
+
+    /// <summary>The depth of the solid parts, set only while the see-through parts of one frame are drawn.</summary>
+    internal NifSceneDepthView? SceneDepth { get; set; }
 
     internal int DrawableCount =>
         _sky.Length + _depthOrdered.Length + _transparent.Length;
@@ -1071,10 +1079,11 @@ internal sealed class BethesdaViewerStaticRenderer12
                 WrapUv(submesh.UvScrollVelocity.Y, elapsedSeconds),
                 1f,
                 0f),
-            // The standalone host currently exposes hardware depth but not a sampled scene-depth
-            // alias. Keep soft-particle feathering disabled rather than binding an invalid SRV. SF-LAYERS Part B
-            // (item 19): y carries the Starfield layer-stack record index of a Starfield family draw (0 = none).
-            SoftParticle = new Vector4(0f, starfieldStackIndex, 0f, 0f),
+            // SF-LAYERS Part B (item 19): without a depth slot y carries the Starfield layer-stack record index of a
+            // Starfield family draw (0 = none).
+            SoftParticle = starfieldStackIndex == 0 && SceneDepth is { } sceneDepth && IsSoft(submesh)
+                ? sceneDepth.Lane(submesh.SoftParticle)
+                : new Vector4(0f, starfieldStackIndex, 0f, 0f),
         };
 
         if (submesh.OriginalSkyrimSkin is { } originalSkin)
@@ -1111,6 +1120,9 @@ internal sealed class BethesdaViewerStaticRenderer12
         commandList.DrawIndexedInstanced((uint)indexCount, 1, 0, 0, 0);
         return true;
     }
+
+    private static bool IsSoft(CachedSubmesh12 submesh) =>
+        submesh.SoftParticle is { Enabled: true, Source: NifSoftParticleSource.AuthoredSoftEffect };
 
     private Matrix4x4 ResolveWorld(
         CachedSubmesh12 submesh,

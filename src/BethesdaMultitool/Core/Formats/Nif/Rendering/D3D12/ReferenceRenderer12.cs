@@ -8613,21 +8613,10 @@ internal sealed partial class ReferenceRenderer12 : Abstractions.IReferenceRende
     /// </summary>
     private Vector4 BuildSoftParticleConstants(CachedSubmesh12 submesh, bool sceneDepthSampled)
     {
-        if (!sceneDepthSampled || _deferredSceneDepthIndex == NoSceneDepth ||
-            !submesh.SoftParticle.Enabled)
-        {
-            return Vector4.Zero;
-        }
-
-        var signedFalloff = submesh.SoftParticle.FadeTarget == NifSoftParticleFadeTarget.Alpha
-            ? submesh.SoftParticle.FalloffDepth
-            : -submesh.SoftParticle.FalloffDepth;
-        return new Vector4(
-            NifSoftParticleDepthBinding.Encode(
-                _deferredSceneDepthIndex, _deferredSceneDepthSampleCount),
-            _deferredSceneDepthNear,
-            _deferredSceneDepthFar,
-            signedFalloff);
+        return sceneDepthSampled && _deferredSceneDepthIndex != NoSceneDepth
+            ? new NifSceneDepthView(_deferredSceneDepthIndex, _deferredSceneDepthSampleCount,
+                _deferredSceneDepthNear, _deferredSceneDepthFar).Lane(submesh.SoftParticle)
+            : Vector4.Zero;
     }
 
     /// <summary>

@@ -276,6 +276,8 @@ struct StarfieldDiffuseLitPSInput
 // feather intersections; a read-only DSV remains bound so all ordinary blends keep hardware depth.
 float LinearizeSceneDepth(float ndcZ, float nearPlane, float farPlane)
 {
+    // A far plane below zero marks a parallel view, whose depth is linear already.
+    if (farPlane < 0.0) return lerp(-farPlane, nearPlane, ndcZ);
     return (nearPlane * farPlane) /
         max(nearPlane + ndcZ * (farPlane - nearPlane), 1e-4);
 }
@@ -1746,10 +1748,15 @@ float4 main(PSInput input) : SV_Target
         : input.vAlphaState.w > 0.5
             ? saturate(sampleAlpha * input.vAlphaState.z)
             : 1.0;
+    float opacityFeather = sceneDepthFeather;
     if (input.vEffectTint.w > 1.5 && input.vAlphaState.w > 0.5)
     {
-        // Skyrim SE's effect pixel shader 0x180043: opacity = strip(texture.a, every other opacity together).a.
-        float2 stripUv = float2(sample.a, vertexCoverageAlpha * viewOpacity * input.vAlphaState.z);
+        // Skyrim SE's effect pixel shaders 0x180043 and 0x140043: opacity = strip(texture.a, every other opacity
+        // together).a. The fade of a soft effect is one of them, and what it leaves below 0.003 is not drawn.
+        float fadedOpacity = vertexCoverageAlpha * viewOpacity * sceneDepthFeather;
+        if (input.vSoftParticle.w != 0.0) clip(fadedOpacity - 0.003);
+        opacityFeather = 1.0;
+        float2 stripUv = float2(sample.a, fadedOpacity * input.vAlphaState.z);
         outAlpha = textures[NonUniformResourceIndex(input.vTexIndices.w)].SampleLevel(sPalette, stripUv, 0).a;
     }
 #if ALPHA_TO_COVERAGE
@@ -1788,18 +1795,18 @@ float4 main(PSInput input) : SV_Target
         {
             // Multiplicative dst*src effects disappear toward WHITE, their blend-neutral source.
             outputRgb = lerp(1.0, outputRgb, sceneDepthFeather);
-            outAlpha *= sceneDepthFeather;
+            outAlpha *= opacityFeather;
         }
         else if (input.vSoftParticle.w > 0.0)
         {
             // SRC_ALPHA / SRC_ALPHA_SATURATE equations derive RGB contribution from output alpha.
-            outAlpha *= sceneDepthFeather;
+            outAlpha *= opacityFeather;
         }
         else
         {
             // ONE-source additive (and other color-factor) effects need RGB itself to approach zero.
             outputRgb *= sceneDepthFeather;
-            outAlpha *= sceneDepthFeather;
+            outAlpha *= opacityFeather;
         }
     }
     return float4(outputRgb, outAlpha);
