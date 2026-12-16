@@ -56,3 +56,9 @@ Ownership of RAD's Smacker decoder, Interplay's player or any game's code is not
 Not established: no reading that sets these readers beside the decompiler output is recorded; "clean room",
 "nothing is ported" and "nothing is transliterated" are the files' own statements. This notice adds no license
 term and changes none.
+
+Added after that scope: `Oodle/` (6 files, December 16, 2026) unpacks Oodle Kraken data. It was written from the
+team's own reading of `OblivionRemastered-Win64-Shipping.exe`: Ghidra decompilation of its `oo2` functions, found
+through the program's symbol file. No other decoder was opened. The streams in its tests were made by the team's own
+writer from invented text. The program, its symbols and the decompiler output are not distributed. Ownership of Oodle
+is not claimed.
