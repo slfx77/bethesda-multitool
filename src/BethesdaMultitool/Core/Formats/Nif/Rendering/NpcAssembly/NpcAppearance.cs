@@ -121,7 +121,10 @@ internal sealed class NpcAppearance
 
     public IReadOnlyList<EquippedItem> SkinParts { get; init; } = [];
 
-    /// <summary>The scripts that the permanent abilities of a Skyrim person start; empty for another game.</summary>
+    /// <summary>What the permanent abilities of a Skyrim person do; nothing for another game.</summary>
+    internal SkyrimAbility SkyrimAbilities { get; init; } = SkyrimAbility.None;
+
+    /// <summary>The Skyrim person's own scripts that can change how it looks; empty for another game.</summary>
     internal IReadOnlyList<SkyrimPersonScript> SkyrimScripts { get; init; } = [];
 
     // Hair color tint (packed 0x00BBGGRR from HCLR subrecord)
@@ -221,6 +224,7 @@ internal sealed class NpcAppearance
             Fallout4HeadSlots = Fallout4HeadSlots,
             SkyrimHeadSlots = SkyrimHeadSlots,
             SkinParts = SkinParts,
+            SkyrimAbilities = SkyrimAbilities,
             SkyrimScripts = SkyrimScripts,
             HairColor = HairColor,
             Fallout4HairColor = Fallout4HairColor,

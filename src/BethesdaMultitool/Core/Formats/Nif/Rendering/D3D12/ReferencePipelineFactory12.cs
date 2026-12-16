@@ -83,6 +83,7 @@ internal sealed class ReferencePipelineFactory12 : IDisposable
     private readonly ShaderPipelineCache<(bool DoubleSided, bool FactorOne)> _independentSkinPipelines;
     private readonly ShaderPipelineCache<(bool DoubleSided, bool Decal, bool DepthTestOff)> _captureCoveragePipelines;
     private readonly ShaderPipelineCache<(ReferenceBlendPipelineKey Blend, bool DepthWrite)> _captureBlendPipelines;
+    private readonly ShaderPipelineCache<(byte Source, byte Destination, bool Capture)> _bodyGlowPipelines;
     private ID3D12PipelineState? _oblivionEyePso;
 
     // Borrowed PSO fields may alias; only the retained Shared families own native handles.
@@ -132,6 +133,8 @@ internal sealed class ReferencePipelineFactory12 : IDisposable
             rootSignature.CreatePipelineCache<(bool DoubleSided, bool Decal, bool DepthTestOff)>());
         _captureBlendPipelines = TrackConstructionResource(
             rootSignature.CreatePipelineCache<(ReferenceBlendPipelineKey Blend, bool DepthWrite)>());
+        _bodyGlowPipelines = TrackConstructionResource(
+            rootSignature.CreatePipelineCache<(byte Source, byte Destination, bool Capture)>());
         var fixedPipelineResources = RetainPipelineFamily(27);
         var shaderOverride =
             EnvironmentVariables.Get(EnvironmentVariables.Viewer.ReferenceModernStandardShader);
@@ -519,6 +522,28 @@ internal sealed class ReferencePipelineFactory12 : IDisposable
                 new ReferencePipelineRenderState12(state.key.Blend.DoubleSided, state.attachment, state.key.DepthWrite,
                     Decal: state.key.Blend.Decal, DepthTestEnabled: !state.key.Blend.DepthTestOff));
         });
+    }
+
+    /// <summary>Returns the pipeline of a glow over a body: blended, tested but not written depth, in front by a hair.</summary>
+    /// <param name="sourceBlend">The factor of the glow, in the numbers of NiAlphaProperty.</param>
+    /// <param name="destinationBlend">The factor of what is below it.</param>
+    /// <param name="capture">Whether the target keeps the opacity for a picture.</param>
+    /// <returns>A borrowed cached pipeline.</returns>
+    internal ID3D12PipelineState GetBodyGlowPipeline(byte sourceBlend, byte destinationBlend, bool capture)
+    {
+        VerifyAccess();
+        ObjectDisposedException.ThrowIf(_disposed, this);
+        return _bodyGlowPipelines.GetOrCreate((sourceBlend, destinationBlend, capture),
+            (self: this, sourceBlend, destinationBlend, capture), static (state, family) =>
+            {
+                var vertexShader = CompileEmbeddedShader("reference_body_glow.vert.hlsl", "main", "vs_5_1");
+                var pixelShader = CompileEmbeddedShader("reference_body_glow.frag.hlsl", "main", "ps_5_1");
+                var attachment = state.capture
+                    ? ReferencePipelineRecipe12.CreateCaptureBlendAttachment(state.sourceBlend, state.destinationBlend)
+                    : ReferencePipelineRecipe12.CreateBlendAttachment(state.sourceBlend, state.destinationBlend);
+                return state.self.CreatePipelineState(family, 0, vertexShader, pixelShader,
+                    new ReferencePipelineRenderState12(DoubleSided: false, attachment, DepthWriteEnabled: false, Decal: true));
+            });
     }
 
     internal ID3D12PipelineState GetWireframePipeline()
@@ -1610,6 +1635,7 @@ internal sealed class ReferencePipelineFactory12 : IDisposable
         retired.Add(_wireframePipeline, "mesh wireframe pipeline");
         retired.Add(_captureCoveragePipelines, "capture coverage pipelines");
         retired.Add(_captureBlendPipelines, "capture normal-over pipelines");
+        retired.Add(_bodyGlowPipelines, "body glow pipelines");
         for (var index = _pipelineFamilies.Count - 1; index >= 0; index--)
         {
             retired.Add(_pipelineFamilies[index], "reference pipeline family");

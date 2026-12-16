@@ -44,6 +44,9 @@ internal sealed class NpcScanEntry
     /// <summary>Skyrim: the spells and abilities that the record gives (SPLO).</summary>
     public IReadOnlyList<uint> AbilityFormIds { get; init; } = [];
 
+    /// <summary>Skyrim: the scripts of the record (VMAD).</summary>
+    internal IReadOnlyList<SkyrimEffectScript> Scripts { get; init; } = [];
+
     public uint? TemplateFormId { get; init; }
     public ushort TemplateFlags { get; init; }
 

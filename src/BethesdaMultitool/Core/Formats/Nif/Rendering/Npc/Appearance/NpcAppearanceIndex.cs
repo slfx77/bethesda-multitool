@@ -1,6 +1,7 @@
 using BethesdaMultitool.Core.Formats.Esm.Models.Records.Misc;
 using BethesdaMultitool.Core.Formats.Nif.Rendering.Npc.Appearance.Scanning;
 using BethesdaMultitool.Core.Formats.Nif.Rendering.NpcAssembly;
+using BethesdaMultitool.Core.Formats.Nif.Rendering.Viewer;
 using BethesdaMultitool.Core.Games;
 using BethesdaMultitool.Core.Semantic.LoadOrder;
 
@@ -88,6 +89,12 @@ internal sealed class NpcAppearanceIndex
 
     /// <summary>Skyrim: the scripts of each magic effect that has one.</summary>
     internal Dictionary<uint, IReadOnlyList<SkyrimEffectScript>> EffectScripts { get; } = [];
+
+    /// <summary>Skyrim: the effect shader that each magic effect keeps on the person while it lasts.</summary>
+    internal Dictionary<uint, uint> EffectGlows { get; } = [];
+
+    /// <summary>Skyrim: the glow of each effect shader that has one.</summary>
+    internal Dictionary<uint, BethesdaBodyGlow> BodyGlows { get; } = [];
 
     /// <summary>Skyrim: the art object of each visual effect.</summary>
     internal Dictionary<uint, uint> VisualEffectArt { get; } = [];

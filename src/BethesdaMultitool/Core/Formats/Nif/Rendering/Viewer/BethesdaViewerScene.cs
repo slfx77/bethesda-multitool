@@ -220,6 +220,9 @@ internal sealed class BethesdaViewerScene
     /// </summary>
     internal BethesdaViewerBounds? ActorPortraitRegion { get; set; }
 
+    /// <summary>The glow over a ghost and the opacity of its body; null for everything else.</summary>
+    internal BethesdaGhostLook? GhostLook { get; set; }
+
     /// <summary>The still portrait's crown points towards -Y and its face towards +Z.</summary>
     internal bool SupinePortrait { get; set; }
 

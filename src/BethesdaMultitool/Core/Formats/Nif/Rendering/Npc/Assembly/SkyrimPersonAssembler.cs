@@ -38,6 +38,7 @@ internal static class SkyrimPersonAssembler
             AddWeapon(context, plan, archives);
         }
         AddHead(context, plan, archives);
+        scene.GhostLook = plan.GhostLook;
         foreach (var effect in plan.WornEffects)
         {
             scene.TryAdd(effect, () => SkyrimWornEffect.Add(context, effect, archives));

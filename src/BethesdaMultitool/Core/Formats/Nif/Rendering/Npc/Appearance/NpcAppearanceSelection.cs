@@ -189,6 +189,16 @@ internal static class NpcAppearanceSelection
             target.EffectScripts[map(id)] = [.. value.Select(script => Rebase(script, map))];
         }
 
+        foreach (var (id, value) in source.EffectGlows)
+        {
+            target.EffectGlows[map(id)] = map(value);
+        }
+
+        foreach (var (id, value) in source.BodyGlows)
+        {
+            target.BodyGlows[map(id)] = value;
+        }
+
         foreach (var (id, value) in source.VisualEffectArt)
         {
             target.VisualEffectArt[map(id)] = map(value);
@@ -259,6 +269,7 @@ internal static class NpcAppearanceSelection
         InventoryItems = value.InventoryItems?.Select(item => item with { ItemFormId = map(item.ItemFormId) }).ToList(),
         PackageFormIds = value.PackageFormIds?.Select(map).ToList(),
         AbilityFormIds = [.. value.AbilityFormIds.Select(map)],
+        Scripts = [.. value.Scripts.Select(script => Rebase(script, map))],
         TemplateFormId = MapOptional(value.TemplateFormId, map),
         TemplateFlags = value.TemplateFlags,
         Level = value.Level,

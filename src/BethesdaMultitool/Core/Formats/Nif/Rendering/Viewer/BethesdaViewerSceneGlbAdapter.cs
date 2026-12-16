@@ -36,6 +36,7 @@ internal static class BethesdaViewerSceneGlbAdapter
         target.AssetReadReceipts = source.AssetReadReceipts;
         target.AssetUses = source.AssetUses;
         target.SourceNotes.AddRange(source.SourceNotes);
+        target.GhostLook = source.GhostLook;
 
         foreach (var node in source.Nodes)
         {
@@ -93,7 +94,12 @@ internal static class BethesdaViewerSceneGlbAdapter
                 "the current pose and authored visibility will not be silently discarded.");
         }
 
-        var target = new GlbScene { AssetReadReceipts = source.AssetReadReceipts, AssetUses = source.AssetUses };
+        var target = new GlbScene
+        {
+            AssetReadReceipts = source.AssetReadReceipts,
+            AssetUses = source.AssetUses,
+            GhostLook = source.GhostLook
+        };
         target.Nodes.Clear();
 
         foreach (var node in source.Nodes)

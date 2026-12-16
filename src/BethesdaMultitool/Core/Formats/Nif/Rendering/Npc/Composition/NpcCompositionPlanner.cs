@@ -10,6 +10,7 @@ using BethesdaMultitool.Core.Formats.Nif.Rendering.Inspection;
 using BethesdaMultitool.Core.Formats.Nif.Rendering.Npc.Assets;
 using BethesdaMultitool.Core.Formats.Nif.Rendering.Npc.Assembly;
 using BethesdaMultitool.Core.Formats.Nif.Rendering.NpcAssembly;
+using BethesdaMultitool.Core.Formats.Nif.Rendering.Viewer;
 using BethesdaMultitool.Core.Games;
 
 namespace BethesdaMultitool.Core.Formats.Nif.Rendering.Npc.Composition;
@@ -95,10 +96,10 @@ internal static class NpcCompositionPlanner
 
         IReadOnlyList<EquippedItem> bodyEquipment = ResolveBodyEquipment(npc, options);
         IReadOnlyList<string> wornEffects = [];
+        BethesdaGhostLook? ghostLook = null;
         if (!options.HeadOnly)
         {
-            var (clothes, models) = SkyrimAbilityEffects.Start(npc, meshArchives, caches, bodyEquipment);
-            wornEffects = models;
+            (var clothes, wornEffects, ghostLook) = SkyrimAbilityEffects.Start(npc, meshArchives, caches, bodyEquipment);
             bodyEquipment = options.IncludeEquipment ? clothes : bodyEquipment;
         }
 
@@ -123,6 +124,7 @@ internal static class NpcCompositionPlanner
             BodyParts = BuildBodyParts(npc, options, coveredSlots, bodyTextures),
             BodyEquipment = bodyEquipment,
             WornEffects = wornEffects,
+            GhostLook = ghostLook,
             CoveredSlots = coveredSlots,
             EffectiveBodyTexturePath = bodyTextures.UpperBody,
             EffectiveHandTexturePath = bodyTextures.Hands,

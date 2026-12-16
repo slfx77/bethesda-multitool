@@ -130,11 +130,14 @@ internal static class ReferencePipelineRecipe12
 
     /// <summary>Preserves authored normal-over or added color while accumulating associated capture opacity.</summary>
     /// <param name="srcBlendMode">Authored source factor.</param>
-    /// <param name="dstBlendMode">Authored destination factor, INV_SRC_ALPHA (7) after SRC_ALPHA (6), or see <see cref="AddsLight" />.</param>
+    /// <param name="dstBlendMode">
+    ///     Authored destination factor, INV_SRC_ALPHA (7) after SRC_ALPHA (6), or see <see cref="AddsLight" />; ZERO (1) over
+    ///     ONE (0) writes nothing but depth.
+    /// </param>
     /// <returns>A capture-only ONE/INV_SRC_ALPHA alpha equation, or one that leaves the opacity alone; the live attachment remains unchanged.</returns>
     internal static D12.RenderTargetBlendDescription CreateCaptureBlendAttachment(byte srcBlendMode, byte dstBlendMode)
     {
-        if (AddsLight(srcBlendMode, dstBlendMode))
+        if (AddsLight(srcBlendMode, dstBlendMode) || (srcBlendMode == 1 && dstBlendMode == 0))
         {
             var added = CreateBlendAttachment(srcBlendMode, dstBlendMode);
             added.SourceBlendAlpha = D12.Blend.Zero;

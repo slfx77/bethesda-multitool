@@ -92,7 +92,8 @@ internal sealed record DecodedBethesdaViewerScene12(
     IReadOnlyList<DecodedBethesdaViewerBoundaryStitchGroup12> BoundaryStitchGroups,
     DecodedNifMesh12 Mesh, AssetSourcePlan? TexturePlan = null,
     BethesdaViewerHavokAnimation? InitialHavokPose = null,
-    int? RestMeshPartCount = null);
+    int? RestMeshPartCount = null,
+    BethesdaGhostLook? GhostLook = null);
 
 /// <summary>
 ///     Converts the renderer-neutral native scene into the established D3D12 CPU payload without
@@ -237,7 +238,7 @@ internal static class BethesdaViewerSceneDecoder12
             parts,
             animationClips,
             stitchGroups,
-            mesh, scene.TexturePlan, scene.InitialHavokPose, scene.RestMeshPartCount);
+            mesh, scene.TexturePlan, scene.InitialHavokPose, scene.RestMeshPartCount, scene.GhostLook);
     }
 
     /// <summary>Adds the glow of a Skyrim surface. Skin uses the same constants for its own numbers, so it keeps those.</summary>

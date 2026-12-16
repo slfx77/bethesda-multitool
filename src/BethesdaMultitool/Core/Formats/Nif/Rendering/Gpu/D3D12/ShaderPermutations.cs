@@ -219,6 +219,8 @@ internal static class ShaderPermutations
             "opt-in native TES4 stock eye: ordinary SLS2039 vertex pass"),
         new("reference_oblivion_eye.frag.hlsl", "main", "ps_5_1", None,
             "opt-in native TES4 stock eye: ordinary SLS2045 reflection pass"),
+        new("reference_body_glow.vert.hlsl", "main", "vs_5_1", None, "the glow over a Skyrim ghost"),
+        new("reference_body_glow.frag.hlsl", "main", "ps_5_1", None, "the glow over a Skyrim ghost"),
         // Not referenced by any renderer today. Kept compiling deliberately: they are the last
         // remaining pre-bindless terrain/dev shaders, and a permutation entry is the only thing that
         // stops them silently rotting into non-compiling source.

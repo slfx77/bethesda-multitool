@@ -111,6 +111,66 @@ public sealed class EffectScriptStartTests
         Assert.Empty(outcome.Equipped);
     }
 
+    [Fact]
+    public void A_glow_with_a_length_is_a_flash_and_does_not_stay()
+    {
+        var outcome = Follow(false,
+        [
+            Call("Play", "::ForMen_var", "::nothing", Id("akTarget"), new PexFloatValue(2f)),
+            Call("Play", "::ForWomen_var", "::nothing", Id("akTarget"), new PexFloatValue(-1f))
+        ]);
+
+        Assert.Equal([0x20u], outcome.Played);
+    }
+
+    [Fact]
+    public void A_script_can_make_the_body_see_through_and_teach_an_ability()
+    {
+        var outcome = Follow(false,
+        [
+            Call("SetAlpha", "akTarget", "::nothing", new PexFloatValue(0.25f), new PexBooleanValue(false)),
+            Call("AddSpell", "akTarget", "::nothing", Id("::ForMen_var"), new PexBooleanValue(false)),
+            Call("AddSpell", "akTarget", "::nothing", Id("::ForWomen_var"), new PexBooleanValue(false)),
+            Call("RemoveSpell", "akTarget", "::nothing", Id("::ForMen_var"))
+        ]);
+
+        Assert.Equal(0.25f, outcome.Opacity);
+        Assert.Equal([0x20u], outcome.Learned);
+    }
+
+    [Fact]
+    public void The_script_of_a_person_starts_when_the_model_is_there_and_means_the_person_by_self()
+    {
+        var load = Function("OnLoad", [],
+        [
+            Call("SetAlpha", "self", "::nothing", new PexFloatValue(0.5f)),
+            Call("Play", "::ForMen_var", "::nothing", Id("self"), new PexFloatValue(-1f))
+        ]);
+
+        var outcome = EffectScriptStart.FollowPerson(File(string.Empty, new PexState(Ref(string.Empty), [load])), Values, false);
+
+        Assert.Equal(0.5f, outcome.Opacity);
+        Assert.Equal([0x10u], outcome.Played);
+    }
+
+    [Fact]
+    public void A_ghost_that_lies_in_wait_looks_as_it_does_once_it_appears()
+    {
+        var load = Function("OnLoad", [], [Call("SetAlpha", "self", "::nothing", new PexFloatValue(0f))]);
+        var end = Function("OnEndState", [],
+        [
+            Call("SetAlpha", "self", "::nothing", new PexFloatValue(0.3f)),
+            // The property belongs to the script that this one extends.
+            Call("Play", "::OfTheParent_var", "::nothing", Id("self"), new PexFloatValue(-1f))
+        ]);
+        var values = new Dictionary<string, object?>(Values, StringComparer.OrdinalIgnoreCase) { ["OfTheParent"] = new ScriptForm(0x40) };
+
+        var outcome = EffectScriptStart.FollowPerson(File("waiting", new PexState(Ref("waiting"), [load, end])), values, false);
+
+        Assert.Equal(0.3f, outcome.Opacity);
+        Assert.Equal([0x40u], outcome.Played);
+    }
+
     private static readonly Dictionary<string, object?> Values = new(StringComparer.OrdinalIgnoreCase)
     {
         ["ForMen"] = new ScriptForm(0x10),

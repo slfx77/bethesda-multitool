@@ -22,6 +22,7 @@ internal static class SkyrimTemplateSource
     /// <summary>The outfit and the carried items.</summary>
     internal const int Inventory = 8;
 
+    private const int Scripts = 9;
     private const uint GrowsWithPlayer = 0x80;
     private const int LongestChain = 16;
 
@@ -52,6 +53,17 @@ internal static class SkyrimTemplateSource
         return (sourceId, source);
     }
 
+    /// <summary>
+    ///     The scripts of a person. Here a template replaces nothing: TESV.exe adds those of its scripts that the person does
+    ///     not have (ObjectBindPolicy::ResolveNPCTemplate).
+    /// </summary>
+    internal static IReadOnlyList<SkyrimEffectScript> ScriptsOf(NpcAppearanceIndex index, uint formId, NpcScanEntry npc,
+        SkyrimLeveledPicks picks, List<string> issues) =>
+    [
+        .. npc.Scripts.Concat(Find(index, formId, npc, Scripts, picks, issues)?.Npc.Scripts ?? [])
+            .DistinctBy(static script => script.Name, StringComparer.OrdinalIgnoreCase)
+    ];
+
     /// <summary>The person's level: the stored one, or the player's share within the stored limits.</summary>
     internal static ushort Level(NpcAppearanceIndex index, uint formId, NpcScanEntry npc, ushort playerLevel)
     {
@@ -70,6 +82,7 @@ internal static class SkyrimTemplateSource
         Traits => "face and body",
         Statistics => "level",
         Spells => "abilities",
+        Scripts => "scripts",
         _ => "clothes and items"
     };
 }

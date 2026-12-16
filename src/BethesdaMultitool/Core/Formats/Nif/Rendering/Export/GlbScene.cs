@@ -1,4 +1,5 @@
 using System.Numerics;
+using BethesdaMultitool.Core.Formats.Nif.Rendering.Viewer;
 
 namespace BethesdaMultitool.Core.Formats.Nif.Rendering.Export;
 
@@ -28,6 +29,9 @@ internal sealed class GlbScene
     public List<GlbMeshPart> MeshParts { get; } = [];
     internal IReadOnlyList<BethesdaMultitool.Core.Assets.AssetSelectionReceipt> AssetReadReceipts { get; set; } = [];
     internal BethesdaMultitool.Core.Assets.AssetUseGraph AssetUses { get; set; } = BethesdaMultitool.Core.Assets.AssetUseGraph.Empty;
+
+    /// <summary>The glow over a ghost and the opacity of its body, for a viewer; no file writer reads it.</summary>
+    internal BethesdaGhostLook? GhostLook { get; set; }
 
     /// <summary>What the scene lacks or replaces, in words for the viewer's source notes.</summary>
     internal List<string> SourceNotes { get; } = [];

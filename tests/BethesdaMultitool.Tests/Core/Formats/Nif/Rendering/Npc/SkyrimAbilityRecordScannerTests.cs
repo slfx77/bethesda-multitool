@@ -2,6 +2,7 @@ using System.Buffers.Binary;
 using BethesdaMultitool.Core.Formats.Nif.Rendering.Npc.Appearance;
 using BethesdaMultitool.Core.Formats.Nif.Rendering.Npc.Appearance.Scanning;
 using BethesdaMultitool.Core.Formats.Nif.Rendering.NpcAssembly;
+using BethesdaMultitool.Core.Formats.Nif.Rendering.Viewer;
 using BethesdaMultitool.Core.Formats.Papyrus;
 using BethesdaMultitool.Core.Games;
 using BethesdaMultitool.Tests.Helpers;
@@ -79,11 +80,71 @@ public sealed class SkyrimAbilityRecordScannerTests
         index.ArtModels.Add(30, @"Actors\Leaves.nif");
         index.ArtModels.Add(31, @"Actors\Smoke.nif");
 
-        var scripts = SkyrimAbilityResolver.Resolve(index, new NpcScanEntry(), new RaceScanEntry { AbilityFormIds = [1] }, [2, 1]);
+        var scripts = SkyrimAbilityResolver.Resolve(index, new NpcScanEntry(), new RaceScanEntry { AbilityFormIds = [1] }, [2, 1])
+            .Scripts;
 
         Assert.Equal(["OfTheRace", "OfThePerson"], scripts.Select(static script => script.Script.Name));
         Assert.Equal(@"meshes\Actors\Leaves.nif", scripts[0].Models[20]);
         Assert.Equal(@"meshes\Actors\Smoke.nif", scripts[1].Models[21]);
+    }
+
+    [Fact]
+    public void An_ability_gives_the_glow_of_its_effect_and_the_script_that_makes_the_body_see_through()
+    {
+        var glow = new BethesdaBodyGlow();
+        var index = new NpcAppearanceIndex { Game = BethesdaGame.Skyrim };
+        index.Abilities.Add(1, [10, 11]);
+        index.EffectGlows.Add(10, 40);
+        index.BodyGlows.Add(40, glow);
+        index.EffectScripts.Add(11, [new("Alpha", new Dictionary<string, object?> { ["AlphaValue"] = 0.25d })]);
+
+        var ability = SkyrimAbilityResolver.Resolve(index, new NpcScanEntry(), null, [1]);
+
+        Assert.Same(glow, Assert.Single(ability.Glows));
+        Assert.Equal("Alpha", Assert.Single(ability.Scripts).Script.Name);
+    }
+
+    [Fact]
+    public void The_own_script_of_a_person_counts_when_it_names_a_glow_or_an_ability()
+    {
+        var index = new NpcAppearanceIndex { Game = BethesdaGame.Skyrim };
+        index.Abilities.Add(1, [10]);
+        index.EffectGlows.Add(10, 40);
+        index.BodyGlows.Add(40, new BethesdaBodyGlow());
+
+        var scripts = SkyrimAbilityResolver.ResolveOwn(index, new NpcScanEntry(),
+            [Script("Teaches", 1), Script("Glows", 40), Script("Talks", 50)]);
+
+        Assert.Equal(["Teaches", "Glows"], scripts.Select(static script => script.Script.Name));
+        Assert.Single(scripts[0].Abilities[1].Glows);
+        Assert.Single(scripts[1].Glows);
+    }
+
+    [Fact]
+    public void A_template_adds_its_scripts_and_replaces_none()
+    {
+        var index = new NpcAppearanceIndex { Game = BethesdaGame.Skyrim };
+        index.Npcs.Add(2, new NpcScanEntry { Scripts = [Script("Ghost", 41), Script("Walks", 42)] });
+        var person = new NpcScanEntry { TemplateFormId = 2, TemplateFlags = 1 << 9, Scripts = [Script("ghost", 40)] };
+
+        var scripts = SkyrimTemplateSource.ScriptsOf(index, 1, person, new SkyrimLeveledPicks(index, 1, 1), []);
+
+        Assert.Equal(["ghost", "Walks"], scripts.Select(static script => script.Name));
+        Assert.Equal(new ScriptForm(40), scripts[0].Properties["Shown"]);
+    }
+
+    [Theory]
+    [InlineData(false)]
+    [InlineData(true)]
+    public void A_magic_effect_names_the_glow_it_keeps_on_the_person(bool bigEndian)
+    {
+        var data = new byte[152];
+        Word(0x55, bigEndian).CopyTo(data, 32);
+        var (bytes, record) = EsmTestRecordBuilder.BuildAnalyzerRecord(1, "MGEF", bigEndian, ("DATA", data));
+        var (none, noneRecord) = EsmTestRecordBuilder.BuildAnalyzerRecord(1, "MGEF", bigEndian, ("DATA", new byte[152]));
+
+        Assert.Equal(0x55u, SkyrimAbilityRecordScanner.MagicEffectGlow(bytes, bigEndian, record));
+        Assert.Null(SkyrimAbilityRecordScanner.MagicEffectGlow(none, bigEndian, noneRecord));
     }
 
     private static SkyrimEffectScript Script(string name, uint form) =>

@@ -66,6 +66,7 @@ internal static class NpcRecordScanner
         var inventoryItems = new List<InventoryItem>();
         var packageFormIds = new List<uint>();
         var abilityFormIds = new List<uint>();
+        IReadOnlyList<SkyrimEffectScript>? scripts = null;
 
         foreach (var subrecord in subrecords)
         {
@@ -193,6 +194,9 @@ internal static class NpcRecordScanner
                     packageFormIds.Add(
                         BinaryUtils.ReadUInt32(subrecord.Data, 0, bigEndian));
                     break;
+                case "VMAD" when game == BethesdaGame.Skyrim:
+                    scripts = SkyrimAbilityRecordScanner.Scripts(subrecord.Data, "NPC_", bigEndian);
+                    break;
                 case "SPLO" when game == BethesdaGame.Skyrim && subrecord.Data.Length == 4:
                     abilityFormIds.Add(BinaryUtils.ReadUInt32(subrecord.Data, 0, bigEndian));
                     break;
@@ -281,6 +285,7 @@ internal static class NpcRecordScanner
             InventoryItems = inventoryItems.Count > 0 ? inventoryItems : null,
             PackageFormIds = packageFormIds.Count > 0 ? packageFormIds : null,
             AbilityFormIds = abilityFormIds,
+            Scripts = scripts ?? [],
             TemplateFormId = templateFormId,
             TemplateFlags = templateFlags,
             Level = level,

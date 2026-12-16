@@ -1,5 +1,6 @@
 using BethesdaMultitool.Core.Formats.Nif.Rendering.NpcAssembly;
 using BethesdaMultitool.Core.Formats.Nif.Rendering.Npc.Assembly;
+using BethesdaMultitool.Core.Formats.Nif.Rendering.Viewer;
 using BethesdaMultitool.Core.Games;
 
 namespace BethesdaMultitool.Core.Formats.Nif.Rendering.Npc.Composition;
@@ -33,6 +34,9 @@ internal sealed class NpcCompositionPlan
 
     /// <summary>The effect models that a Skyrim person's abilities keep on it, such as smoke or flying leaves.</summary>
     internal IReadOnlyList<string> WornEffects { get; init; } = [];
+
+    /// <summary>The glow over a Skyrim ghost and the opacity of its body; null for everybody else.</summary>
+    internal BethesdaGhostLook? GhostLook { get; init; }
 
     public uint CoveredSlots { get; init; }
 

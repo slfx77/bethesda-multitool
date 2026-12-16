@@ -259,6 +259,7 @@ internal sealed class NpcAppearanceFactory
             : [];
         var abilities = picks is null ? null
             : SkyrimTemplateSource.Find(_index, formId, person, SkyrimTemplateSource.Spells, picks, sourceIssues)?.Npc.AbilityFormIds;
+        var scripts = picks is null ? null : SkyrimTemplateSource.ScriptsOf(_index, formId, person, picks, sourceIssues);
         var weaponVisual = _weaponResolver.Resolve(
             person,
             inventoryItems,
@@ -369,7 +370,8 @@ internal sealed class NpcAppearanceFactory
             Weight = npc.Weight,
             BodyTint = npc.BodyTint,
             SkinParts = skinParts,
-            SkyrimScripts = abilities is null ? [] : SkyrimAbilityResolver.Resolve(_index, npc, race, abilities),
+            SkyrimAbilities = abilities is null ? SkyrimAbility.None : SkyrimAbilityResolver.Resolve(_index, npc, race, abilities),
+            SkyrimScripts = scripts is null ? [] : SkyrimAbilityResolver.ResolveOwn(_index, npc, scripts),
             HairColor = npc.HairColor,
             HairLength = npc.HairLength,
             FaceGenSymmetricCoeffs = symmetricCoefficients,

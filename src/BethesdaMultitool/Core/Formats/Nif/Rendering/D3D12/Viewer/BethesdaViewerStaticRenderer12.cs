@@ -23,6 +23,7 @@ internal sealed class BethesdaViewerStaticRenderer12
 {
     private const uint PerFrameByteSize = 64 + 256;
     private const uint PerDrawByteSize = 256;
+    private const float GreaterAlphaTest = 4f;
 
     private readonly GpuDescriptorHeapAllocator12 _descriptorHeap;
     private readonly int _alphaToCoverageFallbackCount;
@@ -57,6 +58,7 @@ internal sealed class BethesdaViewerStaticRenderer12
     private readonly Func<int, Vector3?>? _posedPartCenter;
     private readonly Func<int, Vector3?>? _posedPartFront;
     private readonly Func<int, Matrix4x4?>? _posedPartMove;
+    private readonly BethesdaViewerGhostLayer12? _ghost;
 
     internal BethesdaViewerStaticRenderer12(
         CachedNifMesh12 mesh,
@@ -73,7 +75,8 @@ internal sealed class BethesdaViewerStaticRenderer12
         Func<int, bool>? isPartVisible = null,
         Func<int, Vector3?>? posedPartCenter = null,
         Func<int, Vector3?>? posedPartFront = null,
-        Func<int, Matrix4x4?>? posedPartMove = null)
+        Func<int, Matrix4x4?>? posedPartMove = null,
+        BethesdaViewerGhostLayer12? ghost = null)
     {
         ArgumentNullException.ThrowIfNull(mesh);
         ArgumentNullException.ThrowIfNull(posedScene);
@@ -85,6 +88,7 @@ internal sealed class BethesdaViewerStaticRenderer12
         _posedPartCenter = posedPartCenter;
         _posedPartFront = posedPartFront;
         _posedPartMove = posedPartMove;
+        _ghost = ghost;
 
         var draws = mesh.Submeshes
             .Where(static submesh => submesh.IndexCount > 0)
@@ -260,7 +264,8 @@ internal sealed class BethesdaViewerStaticRenderer12
         _falloutSpecializationUsedCount = falloutUsed;
         _starfieldSpecializationEligibleCount = starfieldEligible;
         _starfieldSpecializationUsedCount = starfieldUsed;
-        _requiresContinuousFrames = routedDraws.Any(static draw =>
+        ghost?.Measure(posedScene, routedDraws.Select(static draw => draw.Submesh));
+        _requiresContinuousFrames = ghost?.Moves == true || routedDraws.Any(static draw =>
             draw.Submesh.UvScrollVelocity != Vector2.Zero ||
             draw.Submesh.MaterialAlphaController is not null ||
             draw.Submesh.MaterialGlow is not null ||
@@ -321,6 +326,7 @@ internal sealed class BethesdaViewerStaticRenderer12
 
     /// <summary>Whether a surface adds light, so that a capture has to give it opacity where nothing is behind it.</summary>
     internal bool CaptureAddsLight =>
+        _ghost?.AddsLight == true ||
         _transparent.Any(static draw => AddsLight(draw.Submesh)) ||
         _depthOrdered.Any(static entry => entry.Kind == DepthDrawKind.DepthWritingBlend && AddsLight(entry.Draw.Submesh));
 
@@ -343,7 +349,9 @@ internal sealed class BethesdaViewerStaticRenderer12
                     return DescribeUnsupportedCaptureBlend(draw.Submesh);
                 }
             }
-            return null;
+            return _ghost?.UnsupportedInCapture is { } glow
+                ? $"The glow over the body uses unsupported capture blend factors {glow.SourceBlend}/{glow.DestinationBlend}."
+                : null;
         }
     }
 
@@ -478,14 +486,37 @@ internal sealed class BethesdaViewerStaticRenderer12
             }
         }
 
+        // A see-through body shows what is behind the person, not its own far side: its depth comes first, then its color.
+        foreach (var entry in _ghost is { IsSeeThrough: true } ? _depthOrdered : [])
+        {
+            var submesh = entry.Draw.Submesh;
+            if (IsSeeThrough(entry) && !submesh.IsDecal && Draw(commandList, frameIndex, submesh,
+                    coverageCaptureTarget is not null
+                        ? _pipelines.GetCaptureBlendPipeline(1, 0, submesh.DoubleSided, false, submesh.DepthTestOff, depthWrite: true)
+                        : _pipelines.GetBlendDepthWritePipeline(1, 0, submesh.DoubleSided, depthTestOff: submesh.DepthTestOff),
+                    cameraPosition, cameraForward, cameraRight, cameraUp, elapsedSeconds,
+                    entry.Draw.NativeSemantics.NativeAlphaRenderMode == NifAlphaRenderMode.AlphaToCoverage, ref currentPipeline,
+                    depthOnly: true))
+            {
+                draws++;
+            }
+        }
+
         foreach (var entry in _depthOrdered)
         {
             var draw = entry.Draw;
             var submesh = draw.Submesh;
+            var seeThrough = IsSeeThrough(entry);
             var nativeAlphaToCoverage =
                 draw.NativeSemantics.NativeAlphaRenderMode == NifAlphaRenderMode.AlphaToCoverage;
             ID3D12PipelineState pipeline;
-            if (entry.Kind == DepthDrawKind.DepthWritingBlend)
+            if (seeThrough)
+            {
+                pipeline = coverageCaptureTarget is not null
+                    ? _pipelines.GetCaptureBlendPipeline(6, 7, submesh.DoubleSided, submesh.IsDecal, submesh.DepthTestOff, depthWrite: false)
+                    : _pipelines.GetBlendPipeline(6, 7, submesh.DoubleSided, submesh.IsDecal, depthTestOff: submesh.DepthTestOff);
+            }
+            else if (entry.Kind == DepthDrawKind.DepthWritingBlend)
             {
                 pipeline = coverageCaptureTarget is not null
                     ? _pipelines.GetCaptureBlendPipeline(submesh.SrcBlendMode, submesh.DstBlendMode,
@@ -513,7 +544,7 @@ internal sealed class BethesdaViewerStaticRenderer12
                     submesh.DepthTestOff);
             }
 
-            var separateCoverage = coverageCaptureTarget is not null && nativeAlphaToCoverage &&
+            var separateCoverage = coverageCaptureTarget is not null && nativeAlphaToCoverage && !seeThrough &&
                 entry.Kind != DepthDrawKind.DepthWritingBlend;
             try
             {
@@ -560,8 +591,26 @@ internal sealed class BethesdaViewerStaticRenderer12
                     draws++;
             }
         }
+
+        foreach (var entry in _ghost is null ? [] : _depthOrdered)
+        {
+            draws += DrawGlow(commandList, frameIndex, entry.Draw.Submesh, elapsedSeconds, coverageCaptureTarget is not null,
+                ref currentPipeline);
+        }
+
         return draws;
     }
+
+    /// <summary>Whether an otherwise solid part lets the light through because it belongs to a ghost.</summary>
+    private bool IsSeeThrough(in DepthOrderedDraw entry) =>
+        _ghost is { IsSeeThrough: true } && entry.Kind == DepthDrawKind.Opaque &&
+        BethesdaViewerGhostLayer12.Covers(entry.Draw.Submesh);
+
+    private int DrawGlow(ID3D12GraphicsCommandList commandList, int frameIndex, CachedSubmesh12 submesh, float elapsedSeconds,
+        bool capture, ref ID3D12PipelineState? currentPipeline) =>
+        _ghost is null || _isPartVisible?.Invoke(submesh.MaterializationSourceIndex) == false
+            ? 0
+            : _ghost.Draw(commandList, frameIndex, _ringBuffer, _pipelines, submesh, elapsedSeconds, capture, ref currentPipeline);
 
     /// <summary>
     ///     SF-LAYERS Part B (N3, item 19): gives this frame's Starfield layer stacks their record indices, in draw
@@ -762,6 +811,7 @@ internal sealed class BethesdaViewerStaticRenderer12
                         ref currentPipeline))
                 {
                     draws++;
+                    draws += DrawGlow(commandList, frameIndex, submesh, elapsedSeconds, straightAlphaCapture, ref currentPipeline);
                 }
             }
         }
@@ -1014,7 +1064,7 @@ internal sealed class BethesdaViewerStaticRenderer12
         ClassicSkinIndependentGpuBinding12? independentAlbedo = null,
         OblivionEyeGpuBinding12? eyeBinding = null,
         NifLocalBounds? eyeBounds = null,
-        int starfieldStackIndex = 0, bool wireframe = false)
+        int starfieldStackIndex = 0, bool wireframe = false, bool depthOnly = false)
     {
         if (_isPartVisible?.Invoke(submesh.MaterializationSourceIndex) == false) return false;
         // SF-LAYERS Part B (B16, owner choice 7, provisional): a draw without a stack index draws B17's fallback;
@@ -1047,9 +1097,20 @@ internal sealed class BethesdaViewerStaticRenderer12
             alphaState.X = submesh.AlphaTestThreshold;
             alphaState.Y = submesh.AlphaTestFunction;
         }
+        if (depthOnly && nativeAlphaToCoverage)
+        {
+            // Brows and the thin ends of hair must not hide the face of a ghost: only what is mostly there has a depth.
+            alphaState.X = submesh.AlphaTest ? MathF.Max(submesh.AlphaTestThreshold, 0.5f) : 0.5f;
+            alphaState.Y = GreaterAlphaTest;
+        }
         if (submesh.MaterialAlphaController is { } alphaController)
         {
             alphaState.Z = alphaController.ResolveTargetAlpha(elapsedSeconds, animationsEnabled: true);
+        }
+        if (_ghost is { IsSeeThrough: true } ghost && BethesdaViewerGhostLayer12.Covers(submesh))
+        {
+            alphaState.Z *= ghost.BodyOpacity;
+            alphaState.W = 1f;
         }
 
         var world = ResolveWorld(submesh, cameraPosition, cameraForward);

@@ -50,6 +50,7 @@ internal sealed class BethesdaViewerRenderSession12 : IBethesdaSceneViewerRender
     private readonly bool _oblivionEyesRequested = BethesdaViewerOblivionEyePolicy.IsRequested(
         Environment.GetEnvironmentVariable(BethesdaViewerOblivionEyePolicy.EnvironmentVariable));
     private OblivionEyeGpuBinding12? _eyeBinding;
+    private BethesdaViewerGhostLayer12? _ghostLayer;
     private BethesdaViewerScene? _scene;
     private DecodedBethesdaViewerScene12? _decodedScene;
     private BethesdaViewerPosedScene12? _posedScene;
@@ -977,6 +978,7 @@ internal sealed class BethesdaViewerRenderSession12 : IBethesdaSceneViewerRender
         _waterTextureEntries.All(static entry => entry.IsReady) &&
         _independentSkinBindings.Values.All(static binding => binding.IsReady) &&
         (_eyeBinding?.IsReady ?? true) &&
+        (_ghostLayer?.IsReady ?? true) &&
         _textureCache is
         {
             PendingResolveCount: 0,
@@ -1106,6 +1108,11 @@ internal sealed class BethesdaViewerRenderSession12 : IBethesdaSceneViewerRender
                     posed.Source.Game,
                     referencePipelineMilliseconds);
                 var staticRendererStarted = Stopwatch.GetTimestamp();
+                if (posed.Source.GhostLook is { } ghostLook)
+                {
+                    _ghostLayer = new BethesdaViewerGhostLayer12(_textureCache, ghostLook);
+                }
+
                 _staticRenderer = new BethesdaViewerStaticRenderer12(
                     _mesh,
                     posed,
@@ -1121,7 +1128,8 @@ internal sealed class BethesdaViewerRenderSession12 : IBethesdaSceneViewerRender
                     part => _animatedPose?.IsPartVisible(part) ?? posed.IsPartVisible(part, _visibleMeshFrame),
                     part => _animatedPose?.GetPreparedPartCenter(part),
                     part => _animatedPose?.GetPreparedPartFront(part),
-                    part => _animatedPose?.GetPreparedPartMove(part));
+                    part => _animatedPose?.GetPreparedPartMove(part),
+                    _ghostLayer);
                 staticRendererMilliseconds =
                     Stopwatch.GetElapsedTime(staticRendererStarted).TotalMilliseconds;
                 Log.Info(
@@ -1707,6 +1715,8 @@ internal sealed class BethesdaViewerRenderSession12 : IBethesdaSceneViewerRender
         _independentSkinBindings.Clear();
         QueueRetiredSceneResource(_eyeBinding, "eye reflection cube");
         _eyeBinding = null;
+        QueueRetiredSceneResource(_ghostLayer, "glow over a ghost");
+        _ghostLayer = null;
 
         var waterRenderer = _waterRenderer;
         _waterRenderer = null;

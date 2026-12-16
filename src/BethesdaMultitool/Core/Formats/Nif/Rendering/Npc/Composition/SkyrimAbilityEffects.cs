@@ -1,15 +1,26 @@
 using BethesdaMultitool.Core.Diagnostics;
 using BethesdaMultitool.Core.Formats.Esm.Plugin.AssetPacking;
 using BethesdaMultitool.Core.Formats.Nif.Rendering.NpcAssembly;
+using BethesdaMultitool.Core.Formats.Nif.Rendering.Viewer;
 using BethesdaMultitool.Core.Formats.Papyrus;
 using BethesdaMultitool.Core.Games;
 using BethesdaMultitool.Core.Vfs;
 
 namespace BethesdaMultitool.Core.Formats.Nif.Rendering.Npc.Composition;
 
+/// <summary>What the abilities and scripts of a Skyrim person leave on it.</summary>
+/// <param name="Equipment">The clothes after the scripts have run.</param>
+/// <param name="Models">The effect models, such as the smoke around a shade.</param>
+/// <param name="Look">The glow over the body and its opacity; null for a person of flesh and blood.</param>
+internal sealed record SkyrimPersonEffects(
+    IReadOnlyList<EquippedItem> Equipment,
+    IReadOnlyList<string> Models,
+    BethesdaGhostLook? Look);
+
 /// <summary>
-///     Runs the start of the scripts of a Skyrim person's abilities and says what stays on the person: effect models, such
-///     as the smoke around a shade, and clothes, such as the cloud that a storm atronach wears.
+///     Runs the start of the scripts of a Skyrim person and of its abilities and says what stays on the person: effect
+///     models, such as the smoke around a shade, clothes, such as the cloud that a storm atronach wears, and the pale light
+///     over the see-through body of a ghost.
 /// </summary>
 internal static class SkyrimAbilityEffects
 {
@@ -18,47 +29,80 @@ internal static class SkyrimAbilityEffects
 
     private static readonly Logger Log = Logger.Instance;
 
-    /// <summary>Returns the clothes after the scripts have run, and the effect models.</summary>
-    /// <param name="person">The person with the scripts of its abilities.</param>
+    /// <summary>Returns the clothes, the effect models and the ghostly look after the scripts have run.</summary>
+    /// <param name="person">The person with its scripts and those of its abilities.</param>
     /// <param name="archives">The open model archives; they also name the game's folder.</param>
     /// <param name="caches">Keeps the scripts that have been read.</param>
     /// <param name="equipment">The clothes before the scripts.</param>
-    internal static (IReadOnlyList<EquippedItem> Equipment, IReadOnlyList<string> Models) Start(NpcAppearance person,
-        MeshArchiveSet archives, NpcCompositionCaches caches, IReadOnlyList<EquippedItem> equipment)
+    internal static SkyrimPersonEffects Start(NpcAppearance person, MeshArchiveSet archives, NpcCompositionCaches caches,
+        IReadOnlyList<EquippedItem> equipment)
     {
         ArgumentNullException.ThrowIfNull(person);
         ArgumentNullException.ThrowIfNull(archives);
         ArgumentNullException.ThrowIfNull(caches);
         ArgumentNullException.ThrowIfNull(equipment);
-        if (person.SkyrimScripts.Count == 0)
-        {
-            return (equipment, []);
-        }
-
         var worn = equipment.ToList();
         var models = new List<string>();
-        foreach (var ability in person.SkyrimScripts)
+        var glows = new List<BethesdaBodyGlow>();
+        var abilities = new List<SkyrimAbility> { person.SkyrimAbilities };
+        float? ownOpacity = null;
+        foreach (var script in person.SkyrimScripts)
         {
-            if (!caches.Scripts.TryGetValue(ability.Script.Name, out var script))
-            {
-                script = Read(ability.Script.Name, archives);
-                caches.Scripts.Add(ability.Script.Name, script);
-            }
-
-            if (script is null)
+            if (Find(script.Script.Name, archives, caches) is not { } file)
             {
                 continue;
             }
 
-            var outcome = EffectScriptStart.Follow(script, ability.Script.Properties, person.IsFemale);
-            models.AddRange(outcome.Played.Where(ability.Models.ContainsKey).Select(effect => ability.Models[effect]));
-            foreach (var armor in outcome.Equipped.Where(ability.Clothes.ContainsKey))
+            var outcome = EffectScriptStart.FollowPerson(file, script.Script.Properties, person.IsFemale);
+            models.AddRange(outcome.Played.Where(script.Models.ContainsKey).Select(effect => script.Models[effect]));
+            glows.AddRange(outcome.Played.Where(script.Glows.ContainsKey).Select(effect => script.Glows[effect]));
+            abilities.AddRange(outcome.Learned.Where(script.Abilities.ContainsKey).Select(spell => script.Abilities[spell]));
+            ownOpacity = outcome.Opacity ?? ownOpacity;
+        }
+
+        float? givenOpacity = null;
+        foreach (var ability in abilities)
+        {
+            glows.AddRange(ability.Glows);
+            foreach (var script in ability.Scripts)
             {
-                PutOn(worn, ability.Clothes[armor]);
+                if (Find(script.Script.Name, archives, caches) is not { } file)
+                {
+                    continue;
+                }
+
+                var outcome = EffectScriptStart.Follow(file, script.Script.Properties, person.IsFemale);
+                models.AddRange(outcome.Played.Where(script.Models.ContainsKey).Select(effect => script.Models[effect]));
+                glows.AddRange(outcome.Played.Where(script.Glows.ContainsKey).Select(effect => script.Glows[effect]));
+                foreach (var armor in outcome.Equipped.Where(script.Clothes.ContainsKey))
+                {
+                    PutOn(worn, script.Clothes[armor]);
+                }
+
+                givenOpacity = outcome.Opacity ?? givenOpacity;
             }
         }
 
-        return (worn, models.Distinct(StringComparer.OrdinalIgnoreCase).ToArray());
+        return new SkyrimPersonEffects(worn, models.Distinct(StringComparer.OrdinalIgnoreCase).ToArray(),
+            Look(ownOpacity ?? givenOpacity, glows));
+    }
+
+    /// <summary>A person who is wholly invisible at the start is shown with its body, as it looks once it appears.</summary>
+    private static BethesdaGhostLook? Look(float? opacity, List<BethesdaBodyGlow> glows)
+    {
+        var body = opacity is > 0f and var given ? given : 1f;
+        return glows.Count == 0 && body >= 1f ? null : new BethesdaGhostLook(body, glows.Distinct().ToArray());
+    }
+
+    private static PexFile? Find(string name, MeshArchiveSet archives, NpcCompositionCaches caches)
+    {
+        if (!caches.Scripts.TryGetValue(name, out var script))
+        {
+            script = Read(name, archives);
+            caches.Scripts.Add(name, script);
+        }
+
+        return script;
     }
 
     /// <summary>Putting an item on takes off every earlier one on the same body slots.</summary>
