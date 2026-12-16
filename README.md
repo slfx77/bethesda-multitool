@@ -50,7 +50,7 @@ Record browsing, the world map, and the 3D viewer are game-detected and work acr
 | `btd`                                         | Inspect and render Bethesda Terrain Data (`.btd`) heightmaps (Fallout 76 / Starfield)                                                       |
 | `dialogue`                                    | Browse and export NPC dialogue trees                                                                                                        |
 | `papyrus`                                     | Inspect, disassemble, decompile, and extract Papyrus (`.pex`) compiled scripts                                                              |
-| `save`                                        | Inspect Fallout 3/NV save games — header, changed forms, player state, stats, STFS containers                                               |
+| `save`                                        | Inspect save games (Morrowind, Skyrim, Fallout 3/NV/4): header, player, items, stats, changed forms, STFS                                   |
 | `rtti`                                        | Resolve C++ class names from vtable addresses via MSVC RTTI (also available as `dmp rtti`)                                                  |
 | `search` / `stats` / `list` / `show` / `diff` | Format-agnostic inspection of any ESM/ESP/DMP file                                                                                          |
 | `report`                                      | Validate generated report fields and cross-check report consistency across builds                                                           |
@@ -239,7 +239,7 @@ Columns: **Records**: record views, formatting and scripts; **Dialogue**: conver
   - Mesh (✓): Previews, thumbnails, built-in idles
   - World (◐): Terrain, objects, weather; creatures in 3D; no people drawn
   - NPC construction (◐): Built from body parts; seen, not yet accepted
-  - Saves (◐): Records listed as a plugin; no save view
+  - Saves (◐): CLI shows person, skills, items, place, picture and map; Explore lists the records
 - **PC (install CDs):** PC CDs 2002-4-26, 2003-9-10, 2004-8-11.
   - Records (◐): Disc master read in place; records seen
   - Dialogue (◐): Disc master read in place; dialogue seen
@@ -248,7 +248,7 @@ Columns: **Records**: record views, formatting and scripts; **Dialogue**: conver
   - Mesh (✓): Installer models previewed and tiled (seen)
   - World (◐): Disc read in place: land and preview (tests)
   - NPC construction (◐): Actors built from the disc in place (tests)
-  - Saves (◐): As Steam: records listed, no save view
+  - Saves (◐): As Steam: CLI save view; Explore lists the records
 - **PC (Tribunal and Bloodmoon CDs):** Tribunal CDs 2002-10-30, 2003-9-12; Bloodmoon CD 2003-5-1.
   - Records (◐): Expansion masters read in place (tests)
   - Dialogue (◐): Expansion topics and lines read in place (tests)
@@ -257,7 +257,7 @@ Columns: **Records**: record views, formatting and scripts; **Dialogue**: conver
   - Mesh (◐): Installer models textured (seen); idles faint
   - World (◐): Bloodmoon's Solstheim land read in place (tests)
   - NPC construction (◐): Built over the disc's Morrowind.esm (tests)
-  - Saves (◐): As Morrowind: records listed, no save view
+  - Saves (◐): As Morrowind: CLI save view; Explore lists the records
 - **Xbox:** Xbox 2002-5-18; Game of the Year Edition Xbox 2003-10-21 (open `Data Files`).
   - Records (✓): Labeled values, links, scripts as on Steam
   - Dialogue (✓): Topic tree, choices walked, voice lines load
@@ -399,7 +399,7 @@ Columns: **Records**: record views, formatting and scripts; **Dialogue**: conver
   - Mesh (◐): Models preview textured in Assets; seen, not yet accepted
   - World (◐): Full world; no NPCs drawn
   - NPC construction (◐): Actors posed and dressed; checked in the app
-  - Saves (◐): Saves open in Explore and the CLI: header, character, plugins
+  - Saves (◐): Explore and the CLI show header, character and plugins; the CLI also face, items and changed records
 - **Xbox 360:** Xbox 360 2011-9-27 (open the extracted `Data` folder).
   - Records (✓): Split INFO merged; Skyrim's views, log text seen
   - Dialogue (◐): Split responses merged (code); speaker lines not yet seen
@@ -433,7 +433,7 @@ Columns: **Records**: record views, formatting and scripts; **Dialogue**: conver
   - Mesh (◐): Model Tools; no hkx in Assets
   - World (◐): Tamriel seen in 2D and 3D after the armor model-path fix
   - NPC construction (◐): Two still portraits from the command line
-  - Saves (◐): Saves open in Explore and the CLI: header, character, plugins
+  - Saves (◐): Explore and the CLI show header, character and plugins; the CLI also face, items and changed records
 - **Xbox One:** Released 2016-10-28; Anniversary Edition 2021-11-11. Unsupported.
 - **PS4:** Released 2016-10-28; Skyrim VR (PS VR) 2017-11-17; Anniversary Edition 2021-11-11. Unsupported.
 - **Nintendo Switch:** Released 2017-11-17; Anniversary Edition 2022-9-29. Unsupported.
@@ -701,7 +701,7 @@ Columns: **Records**: record views, formatting and scripts; **Dialogue**: conver
   - Mesh (◐): Models preview textured in Assets (BA2); no Havok
   - World (◐): World draws; gaps in materials, collision, speed
   - NPC construction (◐): Original Piper placement and native bind pose. Candidate auto-discovers BA2s.
-  - Saves (◐): Saves open in Explore and the CLI: header, character, plugins
+  - Saves (◐): Explore and the CLI show header, character and plugins; the CLI also face, items and changed records
 - **Xbox One:** Released 2015-11-10; Anniversary Edition 2025-11-10. Unsupported.
 - **PS4:** Released 2015-11-10; Anniversary Edition 2025-11-10. Unsupported.
 - **Xbox Series X|S:** Next-generation update, released 2024-4-25; Anniversary Edition 2025-11-10. Unsupported.

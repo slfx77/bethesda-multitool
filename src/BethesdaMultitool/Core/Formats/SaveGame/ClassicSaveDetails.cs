@@ -1,3 +1,4 @@
+using BethesdaMultitool.Core.Formats.SaveGame.Plugin;
 using BethesdaMultitool.Core.Games;
 
 namespace BethesdaMultitool.Core.Formats.SaveGame;
@@ -33,12 +34,17 @@ internal sealed record ClassicSaveDetails(BethesdaGame Game, string SourcePath, 
         if (File.Exists(path))
         {
             using var input = File.OpenRead(path);
-            Span<byte> prefix = stackalloc byte[PluginSaveHeaderFields.SignatureLength];
+            Span<byte> prefix = stackalloc byte[PluginSaveFile.SignatureLength];
             var count = input.ReadAtLeast(prefix, prefix.Length, throwOnEndOfStream: false);
             var signature = prefix[..count];
-            if (PluginSaveHeaderFields.HasSignature(signature))
+            if (PluginSaveFile.HasSignature(signature))
             {
                 return PluginSaveHeaderFields.TryRead(path);
+            }
+
+            if (signature.StartsWith("TES3"u8))
+            {
+                return MorrowindSave.TryRead(path)?.Describe();
             }
 
             if (signature.StartsWith("FO3SAVEGAME"u8) || signature.StartsWith("CON "u8) ||

@@ -391,3 +391,61 @@ plugin block ends at its declared size.
   (`TES4SAVEGAME`) has no reader: no Oblivion save is on this machine. Oblivion Remastered's 61 saves here are Unreal
   GVAS files holding a compressed archive whose first block opens `8C 06` (an Oodle block header), beside an index
   (`saves_meta.sav`) and a settings file; they are not read.
+
+## Skyrim and Fallout 4 save contents: `save decode` and `save report` (2026-12-15)
+
+`PluginSaveContents` (Core/Formats/SaveGame/Plugin) reads what follows the plugin lists. `save report <file> -o
+<folder>` writes character.csv (name, race, skills, the whole face), inventory.csv (one row for each stack, with its
+given name, health, charge, enchantment, owner and mods), gameplay_stats.csv, global_variables.csv,
+visited_worldspaces.csv, changed_forms.csv and screenshot.png beside the two header files; `--esm <plugin>` names the
+records of that one plugin, the others keep their IDs. `save decode` adds the player's place and the number of changed
+records of each type. Explore shows the header fields only.
+
+The layouts come from the games' own writers (Skyrim's symbol build TESV.exe with TESV.map, Fallout 4's
+Fallout4Beta.exe with its .pdb) and were checked on saves.
+
+- Table after the plugin lists: 25 uint32. Offsets of the record ID array, of a closing table, of global blocks one
+  and two, of the changed records and of global blocks three; the counts of the three groups and of the changed
+  records; fifteen zeros. Offsets count from the start of the file; in a version 12 save they count as if the LZ4 body
+  stood there decompressed, without its two length words. Skyrim's third group holds one block more than its count.
+- Changed record: a 3-byte record ID (high byte first; the top two bits say array index, plugin 0 or created), uint32
+  flags, a type byte (low six bits the type of `cSaveGameFormTypes`, top two the size of the lengths: 1, 2 or 4
+  bytes), a version byte, the stored and the uncompressed length (0: stored plain, otherwise zlib).
+- Variable-size count: the low two bits of the first byte choose 1, 2 or 4 bytes; the value is the rest, shifted.
+- Global block 0 is the statistics, 1 the player's place, 3 the global variables.
+- The player is NPC_ 7 and the reference 14 (hex). Fallout 4 writes one version byte before the physics state and one
+  before the animation state, which Skyrim does not.
+- Skyrim's item count is a change against what the plugins give the owner, so it can be negative. Fallout 4 lists the
+  stacks themselves; an item is worn when its flags hold any of the low three bits.
+- Skyrim's saved skills are the starting values of the NPC_ record, not the levels reached in play: labeled "Base
+  skills".
+
+Measured on the 218 saves of this machine: the records, faces, items and picture sizes equal those of a separate
+Python reading in all of them; in one save the player's items are not reached. Not read: the actor state after the
+items (the levels reached, the current health), the quest and script data, and what follows an extra whose layout is
+unknown (Skyrim 1A, 6C, AE; Fallout 4 16, 1A, 6C, AE, BF): the reader stops there; `changed_forms.csv` names the extra
+in UnreadExtra, and `save_fields.csv` says when the player's items were not reached.
+
+## Morrowind saves: `save decode` and `save report` (2026-12-15)
+
+`MorrowindSave` reads a TES3 file whose HEDR type is 32. A plugin stays a plugin. `save decode` lists the person (name,
+race, sex, class, level, head and hair), health, fatigue, magicka, the attributes and the skills as "now / base", the
+place, the carried items (count, health, charge, worn or not), the global variables and the plugins; `save report` adds
+screenshot.png (128 by 128) and map.png, the world map as far as the player explored it (512 by 512). The records
+themselves still open with the plugin commands and in Explore.
+
+- TES3: GMDT six floats (health, its maximum, hour, day, month from 0, year), the cell in 64 bytes, the days passed, the
+  name in 32 bytes; SCRS the picture, blue, green, red, unused.
+- NPC_ `player` holds the look and the starting values. The reference `PlayerSaveGame` holds the place (DATA) and the
+  values in play: ACDT pairs of now and base from byte 40 (health, fatigue, magicka) and from byte 80 (the eight
+  attributes), CHRD the 27 skills.
+- NPCC `player...` holds the items: NPCO (count, ID), then XHLT and XCHG for it; each WIDX at the end gives the index of
+  a worn one. PCDT ENAM is the grid. GLOB FLTV is a float for every type; a whole-number global that no script has set
+  holds old memory there, as it does in the masters, and reads "not set" when no such number can be in it. FMAP is the map: MAPH its side, MAPD red, green, blue.
+
+- DIAL XIDX is the stage of a journal dialogue, 0 for a topic; the INFO records behind it are its entries met so far. QUES
+  lists all quest titles of the game; a started one names its journal entries in DATA, which ties it to its stage.
+- PCDT DNAM are the known topics, FNAM the factions: rank from 0, reputation, flags (2 is expelled, after OpenMW's importer,
+  not met here), ID. KLST: KNAM and CNAM, the kills by ID. JOUR: the journal, written by `save report` as journal.txt.
+
+Measured on the two saves of this machine.

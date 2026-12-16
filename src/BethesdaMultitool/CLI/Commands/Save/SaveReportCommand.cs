@@ -6,10 +6,12 @@ using BethesdaMultitool.Core.FileFormat;
 using BethesdaMultitool.Core.Formats.Esm.Analysis.Geometry;
 using BethesdaMultitool.Core.Formats.Esm.Export.Support;
 using BethesdaMultitool.Core.Formats.Esm.Models.Records.Character;
+using BethesdaMultitool.Core.Formats.Esm.Parsing;
 using BethesdaMultitool.Core.Formats.SaveGame;
 using BethesdaMultitool.Core.Formats.SaveGame.Decoding;
 using BethesdaMultitool.Core.Formats.SaveGame.Export;
 using BethesdaMultitool.Core.Formats.SaveGame.Models;
+using BethesdaMultitool.Core.Formats.SaveGame.Plugin;
 using BethesdaMultitool.Core.Semantic;
 using Spectre.Console;
 
@@ -22,6 +24,7 @@ internal static class SaveReportCommand
 {
     private const string InputArgName = "input";
     private const string ScreenshotName = "screenshot.png";
+    private const string MapName = "map.png";
 
     public static Command CreateHexdumpCommand()
     {
@@ -183,6 +186,24 @@ internal static class SaveReportCommand
         try
         {
             AnsiConsole.MarkupLine("[bold green]Generating save reports...[/]");
+            if (SaveCommand.TryReadPluginSave(path) is { } contents)
+            {
+                return WriteReports(PluginSaveReport.Generate(contents, LoadPluginNames(contents, esmPath)), outputDir,
+                    path, (ScreenshotName, contents.File.ReadScreenshot()));
+            }
+
+            if (File.Exists(path) && MorrowindSave.TryRead(path) is { } morrowind)
+            {
+                var morrowindReports = ClassicSaveReport.Generate(morrowind.Describe());
+                if (morrowind.ReadJournal() is { } journal)
+                {
+                    morrowindReports["journal.txt"] = journal;
+                }
+
+                return WriteReports(morrowindReports, outputDir, path,
+                    (ScreenshotName, morrowind.ReadScreenshot()), (MapName, morrowind.ReadMap()));
+            }
+
             if (ClassicSaveDetails.TryRead(path, gameRoot) is { } classic)
             {
                 return WriteReports(ClassicSaveReport.Generate(classic), outputDir, classic.SourcePath);
@@ -231,7 +252,7 @@ internal static class SaveReportCommand
             var reports = SaveReportGenerator.GenerateAllReports(save, decodedForms, resolver,
                 SaveKinds.FromFileName(path), masterPlayer);
 
-            return WriteReports(reports, outputDir, path, save.Screenshot);
+            return WriteReports(reports, outputDir, path, (ScreenshotName, save.Screenshot));
         }
         catch (Exception ex)
         {
@@ -242,13 +263,14 @@ internal static class SaveReportCommand
     }
 
     private static int WriteReports(IReadOnlyDictionary<string, string> reports, string outputDir, string sourcePath,
-        SaveScreenshot? screenshot = null)
+        params (string Name, SaveScreenshot? Picture)[] pictures)
     {
+        pictures = [.. pictures.Where(picture => picture.Picture is not null)];
         // A content-recognized input may itself be named save_fields.csv. Check every destination
         // before writing anything. Comparing equal-size files also covers symlinks and hard links.
         // A source that is a folder (a J2ME numbered record folder) cannot be overwritten by a report.
         var source = new FileInfo(sourcePath);
-        foreach (var name in screenshot == null ? reports.Keys : reports.Keys.Append(ScreenshotName))
+        foreach (var name in reports.Keys.Concat(pictures.Select(picture => picture.Name)))
         {
             var target = new FileInfo(Path.Combine(outputDir, name));
             if (!source.Exists || !target.Exists || target.Length != source.Length)
@@ -272,10 +294,9 @@ internal static class SaveReportCommand
             File.WriteAllText(filePath, content);
         }
 
-        if (screenshot != null)
+        foreach (var (name, picture) in pictures)
         {
-            PngWriter.SaveRgb(screenshot.Rgb, screenshot.Width, screenshot.Height,
-                Path.Combine(outputDir, ScreenshotName));
+            PngWriter.SaveRgb(picture!.Rgb, picture.Width, picture.Height, Path.Combine(outputDir, name));
         }
 
         AnsiConsole.MarkupLine(
@@ -285,13 +306,30 @@ internal static class SaveReportCommand
             AnsiConsole.MarkupLine($"  {filename} ({Encoding.UTF8.GetByteCount(content):N0} bytes)");
         }
 
-        if (screenshot != null)
+        foreach (var (name, picture) in pictures)
         {
-            var rows = screenshot.IntactRows == screenshot.Height ? "" : $", {screenshot.IntactRows} rows intact";
-            AnsiConsole.MarkupLine($"  {ScreenshotName} ({screenshot.Width} x {screenshot.Height}{rows})");
+            var rows = picture!.IntactRows == picture.Height ? "" : $", {picture.IntactRows} rows intact";
+            AnsiConsole.MarkupLine($"  {name} ({picture.Width} x {picture.Height}{rows})");
         }
 
         return 0;
+    }
+
+    /// <summary>Names from the plugin the user gave; a save's records of other plugins keep their IDs.</summary>
+    private static PluginSaveNames LoadPluginNames(PluginSaveContents contents, string? path)
+    {
+        if (string.IsNullOrEmpty(path))
+        {
+            return new PluginSaveNames(contents);
+        }
+
+        if (!File.Exists(path))
+        {
+            AnsiConsole.MarkupLine($"[yellow]Warning:[/] ESM/DMP not found: {Markup.Escape(path)}");
+            return new PluginSaveNames(contents);
+        }
+
+        return new PluginSaveNames(contents, LoadMasterFile(path).Resolver, DialoguePluginIdentity.ReadOwners(path));
     }
 
     private static (FormIdResolver? Resolver, NpcRecord? Player) LoadMasterFile(string path)

@@ -3,6 +3,7 @@ using System.Text;
 using BethesdaMultitool.Core.Formats.SaveGame;
 using BethesdaMultitool.Core.Formats.SaveGame.Decoding;
 using BethesdaMultitool.Core.Formats.SaveGame.Export;
+using BethesdaMultitool.Core.Formats.SaveGame.Plugin;
 using BethesdaMultitool.Core.Formats.SaveGame.Reading;
 using BethesdaMultitool.Core.Formats.SaveGame.Stfs;
 using Spectre.Console;
@@ -48,6 +49,13 @@ internal static class SaveDecodeCommand
 
         try
         {
+            if (SaveCommand.TryReadPluginSave(path) is { } contents)
+            {
+                var details = PluginSaveReport.Describe(contents, new PluginSaveNames(contents));
+                AnsiConsole.Write(new Text(ClassicSaveReport.Summary(details, CliText.Get)));
+                return 0;
+            }
+
             if (ClassicSaveDetails.TryRead(path, gameRoot) is { } classic)
             {
                 AnsiConsole.Write(new Text(ClassicSaveReport.Summary(classic, CliText.Get)));

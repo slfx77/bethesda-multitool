@@ -4639,18 +4639,23 @@ Creature type: {3}</value></data>
   <data name="Cli_RuntimeLiveCommand_AddTo_send_Help" xml:space="preserve"><value>Send JSON to a running live session</value></data>
   <data name="Cli_RuntimeLiveCommand_AddTo_request_Help" xml:space="preserve"><value>JSON request file; .gek file paths are relative to this file</value></data>
   <data name="Cli_RuntimeLiveCommand_AddTo_wait_Help" xml:space="preserve"><value>Print the initial result and wait for a long job's terminal result</value></data>
+  <data name="ClassicSave_Field_Acrobatics" xml:space="preserve"><value>Acrobatics</value></data>
   <data name="ClassicSave_Field_Age" xml:space="preserve"><value>Age</value></data>
   <data name="ClassicSave_Field_Agility" xml:space="preserve"><value>Agility</value></data>
   <data name="ClassicSave_Field_Ailments" xml:space="preserve"><value>Ailments</value></data>
+  <data name="ClassicSave_Field_Alchemy" xml:space="preserve"><value>Alchemy</value></data>
   <data name="ClassicSave_Field_Alteration" xml:space="preserve"><value>Alteration</value></data>
   <data name="ClassicSave_Field_Ambushesover" xml:space="preserve"><value>Ambushes over</value></data>
   <data name="ClassicSave_Field_Amulet1" xml:space="preserve"><value>Amulet 1</value></data>
   <data name="ClassicSave_Field_Amulet2" xml:space="preserve"><value>Amulet 2</value></data>
   <data name="ClassicSave_Field_Archery" xml:space="preserve"><value>Archery</value></data>
+  <data name="ClassicSave_Field_Armorer" xml:space="preserve"><value>Armorer</value></data>
+  <data name="ClassicSave_Field_Athletics" xml:space="preserve"><value>Athletics</value></data>
   <data name="ClassicSave_Field_Attributes" xml:space="preserve"><value>Attributes</value></data>
   <data name="ClassicSave_Field_Axe" xml:space="preserve"><value>Axe</value></data>
   <data name="ClassicSave_Field_Backstabbing" xml:space="preserve"><value>Backstabbing</value></data>
   <data name="ClassicSave_Field_BlizzardRune" xml:space="preserve"><value>Blizzard Rune</value></data>
+  <data name="ClassicSave_Field_Block" xml:space="preserve"><value>Block</value></data>
   <data name="ClassicSave_Field_BluntWeapon" xml:space="preserve"><value>Blunt Weapon</value></data>
   <data name="ClassicSave_Field_Bodyarmor" xml:space="preserve"><value>Body armor</value></data>
   <data name="ClassicSave_Field_Boots" xml:space="preserve"><value>Boots</value></data>
@@ -4666,6 +4671,7 @@ Creature type: {3}</value></data>
   <data name="ClassicSave_Field_Cell" xml:space="preserve"><value>Cell</value></data>
   <data name="ClassicSave_Field_Centaurian" xml:space="preserve"><value>Centaurian</value></data>
   <data name="ClassicSave_Field_Champions" xml:space="preserve"><value>Champions</value></data>
+  <data name="ClassicSave_Field_Changedrecords" xml:space="preserve"><value>Changed records</value></data>
   <data name="ClassicSave_Field_Character" xml:space="preserve"><value>Character</value></data>
   <data name="ClassicSave_Field_Charisma" xml:space="preserve"><value>Charisma</value></data>
   <data name="ClassicSave_Field_Chests" xml:space="preserve"><value>Chests</value></data>
@@ -4694,6 +4700,7 @@ Creature type: {3}</value></data>
   <data name="ClassicSave_Field_Droppeditems" xml:space="preserve"><value>Dropped items</value></data>
   <data name="ClassicSave_Field_Dungeonindex" xml:space="preserve"><value>Dungeon index</value></data>
   <data name="ClassicSave_Field_Eligibleattributes" xml:space="preserve"><value>Eligible attributes</value></data>
+  <data name="ClassicSave_Field_Enchant" xml:space="preserve"><value>Enchant</value></data>
   <data name="ClassicSave_Field_Endurance" xml:space="preserve"><value>Endurance</value></data>
   <data name="ClassicSave_Field_Engine" xml:space="preserve"><value>Engine</value></data>
   <data name="ClassicSave_Field_Environment" xml:space="preserve"><value>Environment</value></data>
@@ -4703,6 +4710,7 @@ Creature type: {3}</value></data>
   <data name="ClassicSave_Field_Eustaciasrumorstage" xml:space="preserve"><value>Eustacia's rumor stage</value></data>
   <data name="ClassicSave_Field_Experience" xml:space="preserve"><value>Experience</value></data>
   <data name="ClassicSave_Field_Facing" xml:space="preserve"><value>Facing</value></data>
+  <data name="ClassicSave_Field_Factions" xml:space="preserve"><value>Factions</value></data>
   <data name="ClassicSave_Field_Fatigue" xml:space="preserve"><value>Fatigue</value></data>
   <data name="ClassicSave_Field_Format" xml:space="preserve"><value>Format</value></data>
   <data name="ClassicSave_Field_Formversion" xml:space="preserve"><value>Form version</value></data>
@@ -4725,7 +4733,9 @@ Creature type: {3}</value></data>
   <data name="ClassicSave_Field_Gloves" xml:space="preserve"><value>Gloves</value></data>
   <data name="ClassicSave_Field_Gold" xml:space="preserve"><value>Gold</value></data>
   <data name="ClassicSave_Field_GuardianRune" xml:space="preserve"><value>Guardian Rune</value></data>
+  <data name="ClassicSave_Field_Grid" xml:space="preserve"><value>Grid</value></data>
   <data name="ClassicSave_Field_Guilds" xml:space="preserve"><value>Guilds</value></data>
+  <data name="ClassicSave_Field_Hair" xml:space="preserve"><value>Hair</value></data>
   <data name="ClassicSave_Field_HandtoHand" xml:space="preserve"><value>Hand-to-Hand</value></data>
   <data name="ClassicSave_Field_Harpy" xml:space="preserve"><value>Harpy</value></data>
   <data name="ClassicSave_Field_Head" xml:space="preserve"><value>Head</value></data>
@@ -4745,7 +4755,9 @@ Creature type: {3}</value></data>
   <data name="ClassicSave_Field_Itemserialcounter" xml:space="preserve"><value>Item serial counter</value></data>
   <data name="ClassicSave_Field_Itemsleftforrepair" xml:space="preserve"><value>Items left for repair</value></data>
   <data name="ClassicSave_Field_Jumping" xml:space="preserve"><value>Jumping</value></data>
+  <data name="ClassicSave_Field_Kills" xml:space="preserve"><value>Kills</value></data>
   <data name="ClassicSave_Field_Knownspells" xml:space="preserve"><value>Known spells</value></data>
+  <data name="ClassicSave_Field_Knowntopics" xml:space="preserve"><value>Known topics</value></data>
   <data name="ClassicSave_Field_Lastmodified" xml:space="preserve"><value>Last modified</value></data>
   <data name="ClassicSave_Field_Leftarm" xml:space="preserve"><value>Left arm</value></data>
   <data name="ClassicSave_Field_Lefthand" xml:space="preserve"><value>Left hand</value></data>
@@ -4773,9 +4785,11 @@ Creature type: {3}</value></data>
   <data name="ClassicSave_Field_Mapversion" xml:space="preserve"><value>Map version</value></data>
   <data name="ClassicSave_Field_Mark1" xml:space="preserve"><value>Mark 1</value></data>
   <data name="ClassicSave_Field_Mark2" xml:space="preserve"><value>Mark 2</value></data>
+  <data name="ClassicSave_Field_Marksman" xml:space="preserve"><value>Marksman</value></data>
   <data name="ClassicSave_Field_Maxactionpoints" xml:space="preserve"><value>Max action points</value></data>
   <data name="ClassicSave_Field_Maxhitpoints" xml:space="preserve"><value>Max hit points</value></data>
   <data name="ClassicSave_Field_Medical" xml:space="preserve"><value>Medical</value></data>
+  <data name="ClassicSave_Field_MediumArmor" xml:space="preserve"><value>Medium Armor</value></data>
   <data name="ClassicSave_Field_Mercantile" xml:space="preserve"><value>Mercantile</value></data>
   <data name="ClassicSave_Field_Merchants" xml:space="preserve"><value>Merchants</value></data>
   <data name="ClassicSave_Field_Minorskills" xml:space="preserve"><value>Minor skills</value></data>
@@ -4833,7 +4847,9 @@ Creature type: {3}</value></data>
   <data name="ClassicSave_Field_Size" xml:space="preserve"><value>Size</value></data>
   <data name="ClassicSave_Field_Skills" xml:space="preserve"><value>Skills</value></data>
   <data name="ClassicSave_Field_Slot" xml:space="preserve"><value>Slot</value></data>
+  <data name="ClassicSave_Field_Sneak" xml:space="preserve"><value>Sneak</value></data>
   <data name="ClassicSave_Field_Source" xml:space="preserve"><value>Source</value></data>
+  <data name="ClassicSave_Field_Spear" xml:space="preserve"><value>Spear</value></data>
   <data name="ClassicSave_Field_Speechcraft" xml:space="preserve"><value>Speechcraft</value></data>
   <data name="ClassicSave_Field_Speed" xml:space="preserve"><value>Speed</value></data>
   <data name="ClassicSave_Field_Spellpoints" xml:space="preserve"><value>Spell points</value></data>
@@ -4855,6 +4871,7 @@ Creature type: {3}</value></data>
   <data name="ClassicSave_Field_Traitor" xml:space="preserve"><value>Traitor</value></data>
   <data name="ClassicSave_Field_Traitoranswers" xml:space="preserve"><value>Traitor answers</value></data>
   <data name="ClassicSave_Field_Traitorstate" xml:space="preserve"><value>Traitor state</value></data>
+  <data name="ClassicSave_Field_Unarmored" xml:space="preserve"><value>Unarmored</value></data>
   <data name="ClassicSave_Field_Underworld" xml:space="preserve"><value>Underworld</value></data>
   <data name="ClassicSave_Field_Upperbodyclothing" xml:space="preserve"><value>Upper body clothing</value></data>
   <data name="ClassicSave_Field_Visitedmap" xml:space="preserve"><value>Visited map</value></data>
@@ -4866,7 +4883,7 @@ Creature type: {3}</value></data>
   <data name="ClassicSave_Field_Willpower" xml:space="preserve"><value>Willpower</value></data>
   <data name="ClassicSave_Field_World" xml:space="preserve"><value>World</value></data>
   <data name="ClassicSave_Field_Wounds" xml:space="preserve"><value>Wounds</value></data>
-  <data name="Cli_SaveCommand_Create_command_Help" xml:space="preserve"><value>Inspect classic game saves, Fallout 3/New Vegas saves and Skyrim and Fallout 4 save headers</value></data>
+  <data name="Cli_SaveCommand_Create_command_Help" xml:space="preserve"><value>Inspect classic game saves and Fallout 3, New Vegas, Skyrim and Fallout 4 saves</value></data>
   <data name="Cli_SaveCommand_Create_infoCommand_Help" xml:space="preserve"><value>Show save file header, statistics, and metadata</value></data>
   <data name="Cli_SaveCommand_Create_Description_Help" xml:space="preserve"><value>Path to save file</value></data>
   <data name="Cli_SaveCommand_Create_changesCommand_Help" xml:space="preserve"><value>Show changed form summary</value></data>
@@ -4879,7 +4896,7 @@ Creature type: {3}</value></data>
   <data name="Cli_SaveCommand_Create_Description_Help_4" xml:space="preserve"><value>Path to directory of .fxs files</value></data>
   <data name="Cli_SaveCommand_Create_statsCommand_Help" xml:space="preserve"><value>Show gameplay statistics from Misc Stats (Global Data Type 0)</value></data>
   <data name="Cli_SaveCommand_Create_Description_Help_5" xml:space="preserve"><value>Path to save file</value></data>
-  <data name="Cli_SaveDecodeCommand_CreateDecodeCommand_decodeCommand_Help" xml:space="preserve"><value>Show classic save fields and Skyrim and Fallout 4 save headers, or report Fallout 3/New Vegas changed-form decode coverage</value></data>
+  <data name="Cli_SaveDecodeCommand_CreateDecodeCommand_decodeCommand_Help" xml:space="preserve"><value>Show the fields of classic, Skyrim and Fallout 4 saves, or report Fallout 3/New Vegas changed-form decode coverage</value></data>
   <data name="Cli_SaveDecodeCommand_CreateDecodeCommand_Description_Help" xml:space="preserve"><value>Path to a save file or a classic save slot</value></data>
   <data name="Cli_SaveDecodeCommand_CreateStfsInfoCommand_stfsInfoCommand_Help" xml:space="preserve"><value>Show STFS container structure and extraction diagnostics</value></data>
   <data name="Cli_SaveDecodeCommand_CreateStfsInfoCommand_Description_Help" xml:space="preserve"><value>Path to .fxs save file</value></data>

@@ -1,0 +1,163 @@
+using System.Globalization;
+using System.Numerics;
+using System.Text;
+using BethesdaMultitool.Core.Formats.Esm.Export.Support;
+using BethesdaMultitool.Core.Formats.SaveGame.Export;
+using BethesdaMultitool.Core.Formats.SaveGame.Models;
+
+namespace BethesdaMultitool.Core.Formats.SaveGame.Plugin;
+
+/// <summary>Writes a Skyrim or Fallout 4 save as reports: file name to content.</summary>
+internal static class PluginSaveReport
+{
+    /// <summary>Skyrim's skills in the order of the NPC_ record's DNAM.</summary>
+    private static readonly string[] SkillNames =
+    [
+        "One-Handed", "Two-Handed", "Archery", "Block", "Smithing", "Heavy Armor", "Light Armor", "Pickpocket",
+        "Lockpicking", "Sneak", "Alchemy", "Speech", "Alteration", "Conjuration", "Destruction", "Illusion",
+        "Restoration", "Enchanting"
+    ];
+
+    public static Dictionary<string, string> Generate(PluginSaveContents contents, PluginSaveNames names)
+    {
+        var reports = ClassicSaveReport.Generate(Describe(contents, names));
+        reports["character.csv"] = Character(contents.ReadPlayer(), names);
+        reports["inventory.csv"] = Inventory(contents, names);
+        reports["gameplay_stats.csv"] = Table("Category,Stat,Value", contents.Statistics, stat =>
+            [Text(stat.Category), stat.Name, Text(stat.Value)]);
+        reports["global_variables.csv"] = Table("FormID,Plugin,Name,Value", contents.Variables, variable =>
+            [.. Record(contents, names, contents.Resolve(variable.RefId)), Text(variable.Value)]);
+        reports["visited_worldspaces.csv"] = Table("FormID,Plugin,Name", contents.VisitedWorldspaces, world =>
+            Record(contents, names, world));
+        reports["changed_forms.csv"] = ChangedForms(contents, names);
+        return reports;
+    }
+
+    /// <summary>The header's fields with what the contents add to them.</summary>
+    public static ClassicSaveDetails Describe(PluginSaveContents contents, PluginSaveNames names)
+    {
+        var details = PluginSaveHeaderFields.Describe(contents.File);
+        var fields = new List<ClassicSaveField>(details.Fields);
+        if (contents.PlayerPlace is { } place)
+        {
+            fields.Add(new("Location", "World", names.Describe(place.WorldspaceRefId)));
+            fields.Add(new("Location", "Cell", names.Describe(place.CellRefId)));
+            fields.Add(new("Location", "Grid", FormattableString.Invariant($"{place.CoordX}, {place.CoordY}")));
+            fields.Add(new("Location", "Position (X, Y, Z)",
+                FormattableString.Invariant($"{place.PosX:F2}, {place.PosY:F2}, {place.PosZ:F2}")));
+        }
+
+        if (contents.ReadPlayerReference() is { Items: null } player)
+        {
+            fields.Add(new("Character", "Inventory", player.UnreadExtra is { } extra ? $"(not read: extra {extra:X2})" : "(not saved)"));
+        }
+
+        fields.AddRange(contents.Forms.GroupBy(form => form.Type).OrderByDescending(type => type.Count())
+            .Select(type => new ClassicSaveField("Changed records",
+                PluginSaveForm.TypeName(contents.File.Game, type.Key), Text(type.Count()), IsSourceName: true)));
+        return details with { Fields = fields };
+    }
+
+    private static string Character(PluginSavedPerson? player, PluginSaveNames names)
+    {
+        var rows = new List<(string Part, string Value)>();
+        if (player is not null)
+        {
+            Add("Name", player.Name);
+            Add("Sex", player.IsFemale switch { null => null, true => "Female", false => "Male" });
+            Add("Race", names.Describe(player.Race));
+            Add("Original race", names.Describe(player.OriginalRace));
+            Add("Class", names.Describe(player.Class));
+            Add("Base skills", player.BaseSkills is { } skills
+                ? string.Join("; ", skills.Select((skill, index) => $"{SkillNames[index]} {skill}"))
+                : null);
+            Add("Hair color", names.Describe(player.HairColor));
+            Add("Facial hair color", names.Describe(player.FacialHairColor));
+            Add("Skin tint", player.SkinTint is { } tint ? Color(tint) : null);
+            Add("Face texture", names.Describe(player.FaceTexture));
+            Add("Head parts", names.Describe(player.HeadParts));
+            Add("Face sliders", Numbers(player.FaceSliders));
+            Add("Face presets", string.Join(' ', player.FacePresets.Select(preset => preset is { } set ? Text(set) : "-")));
+            Add("Face morphs", string.Join("; ", player.FaceMorphs.Select(morph =>
+                FormattableString.Invariant($"{morph.Key:X8} {morph.Value:R}"))));
+            Add("Face regions", string.Join("; ", player.FaceRegions.Select(region =>
+                FormattableString.Invariant($"{region.Id:X8} {Numbers(region.Values)}"))));
+            Add("Face tints", string.Join("; ", player.FaceTints.Select(layer =>
+                FormattableString.Invariant($"{layer.Id} color {layer.Color} strength {layer.Strength:R}"))));
+            Add("Body weight", player.BodyWeight is { } weight ? Numbers([weight.X, weight.Y, weight.Z]) : null);
+            Add("Body regions", Numbers(player.BodyRegions));
+            Add("Outfit", names.Describe(player.Outfit));
+            Add("Sleep outfit", names.Describe(player.SleepOutfit));
+        }
+
+        return Table("Part,Saved", rows, row => [row.Part, row.Value]);
+
+        void Add(string part, string? value)
+        {
+            if (!string.IsNullOrEmpty(value))
+            {
+                rows.Add((part, value));
+            }
+        }
+    }
+
+    /// <summary>One row for each stack; an entry without one has a row of its own.</summary>
+    private static string Inventory(PluginSaveContents contents, PluginSaveNames names)
+    {
+        var rows = (contents.ReadPlayerReference()?.Items ?? []).SelectMany(item => item.Stacks.Count == 0
+            ? [(Item: item, Stack: null)]
+            : item.Stacks.Select(stack => (Item: item, Stack: (PluginSavedStack?)stack)));
+        return Table("FormID,Plugin,Name,Count,StackCount,Equipped,GivenName,Health,Charge,Enchantment,Poison,Soul," +
+                     "FavoriteSlot,Owner,Mods", rows, row =>
+        [
+            .. Record(contents, names, contents.Resolve(row.Item.Record)), Text(row.Item.Count),
+            Text(row.Stack?.Count), row.Stack?.IsEquipped == true ? "yes" : "", row.Stack?.Name,
+            Text(row.Stack?.Health), Text(row.Stack?.Charge), names.Describe(row.Stack?.Enchantment),
+            names.Describe(row.Stack?.Poison), Text(row.Stack?.Soul), Text(row.Stack?.FavoriteSlot),
+            names.Describe(row.Stack?.Owner), names.Describe(row.Stack?.Mods ?? [])
+        ]);
+    }
+
+    private static string ChangedForms(PluginSaveContents contents, PluginSaveNames names) =>
+        Table("FormID,Plugin,Name,Type,Flags,DataSize,CellOrWorldspace,PosX,PosY,PosZ,RotX,RotY,RotZ,Base,Scale," +
+              "Extras,UnreadExtra,Items", contents.Forms, form =>
+        {
+            var reference = form.IsPlaced(contents.File.Game) ? contents.ReadReference(form) : null;
+            var place = reference?.Place;
+            return
+            [
+                .. Record(contents, names, contents.Resolve(form.Id)),
+                PluginSaveForm.TypeName(contents.File.Game, form.Type), $"0x{form.Flags:X8}",
+                Text(form.IsCompressed ? form.Length : form.StoredLength), names.Describe(place?.WorldOrCell),
+                .. Place(place?.Position), .. Place(place?.Rotation), names.Describe(reference?.Base),
+                Text(reference?.Scale), string.Join(' ', reference?.Extras.Select(extra => extra.Name) ?? []),
+                reference?.UnreadExtra?.ToString("X2", CultureInfo.InvariantCulture),
+                Text(reference?.Items?.Count)
+            ];
+        });
+
+    private static string?[] Record(PluginSaveContents contents, PluginSaveNames names, uint formId) =>
+        [Fmt.FId(formId), contents.Origin(formId)?.Plugin, names.Find(formId)];
+
+    private static string[] Place(Vector3? vector) => vector is { } set
+        ? [Text(set.X), Text(set.Y), Text(set.Z)]
+        : ["", "", ""];
+
+    private static string Color(uint tint) =>
+        FormattableString.Invariant($"#{tint & 0xFF:X2}{(tint >> 8) & 0xFF:X2}{(tint >> 16) & 0xFF:X2}");
+
+    private static string Numbers(IEnumerable<float> numbers) => string.Join(' ', numbers.Select(number => Text(number)));
+
+    private static string Text(IFormattable? value) => value?.ToString(null, CultureInfo.InvariantCulture) ?? "";
+
+    private static string Table<T>(string header, IEnumerable<T> rows, Func<T, IReadOnlyList<string?>> cells)
+    {
+        var table = new StringBuilder(header).AppendLine();
+        foreach (var row in rows)
+        {
+            table.AppendLine(string.Join(',', cells(row).Select(Fmt.CsvEscape)));
+        }
+
+        return table.ToString();
+    }
+}

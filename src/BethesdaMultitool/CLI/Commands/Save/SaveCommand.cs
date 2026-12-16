@@ -1,6 +1,7 @@
 using System.CommandLine;
 using BethesdaMultitool.Core.Formats.SaveGame.Decoding;
 using BethesdaMultitool.Core.Formats.SaveGame.Models;
+using BethesdaMultitool.Core.Formats.SaveGame.Plugin;
 using BethesdaMultitool.Core.Formats.SaveGame.Reading;
 using Spectre.Console;
 
@@ -27,6 +28,28 @@ public static class SaveCommand
     {
         var data = File.ReadAllBytes(path);
         return SaveFileParser.Parse(data);
+    }
+
+    /// <summary>
+    ///     The contents of a Skyrim or Fallout 4 save; null for another file. A save whose contents are damaged is
+    ///     null too, with a warning: its header may still be whole.
+    /// </summary>
+    internal static PluginSaveContents? TryReadPluginSave(string path)
+    {
+        if (PluginSaveFile.TryRead(path) is not { } save)
+        {
+            return null;
+        }
+
+        try
+        {
+            return PluginSaveContents.Read(save);
+        }
+        catch (InvalidDataException ex)
+        {
+            AnsiConsole.MarkupLine($"[yellow]Warning:[/] {Markup.Escape(ex.Message)}");
+            return null;
+        }
     }
 
     public static Command Create()
