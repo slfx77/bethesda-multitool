@@ -110,6 +110,71 @@ code. Opt-in pins: `VanBurenAssetsRetailTests`.
   others open with 0x1C). F3.exe refuses them as well: its token switch (0x4de784) ends at 0x1C and answers "invalid
   token: ". The 547 Granny payloads stay raw; 25 of them hold a mesh.
 
+## Levels: scenes, light and the walk grid (VB-LEVELS, 2026-12-15)
+
+Measured over the build's 39 scenes with a Python decoder of our own
+(`TestOutput/matrix-plan-20261116/VB-LEVELS/oracle`); the drawing rules are F3.exe's, read in its code. Opt-in pins:
+`VanBurenWorldRetailTests`.
+
+- **A level** is the members of one stem: map (resource.rht type 1300), scene (400), walk grid (1700) and the area map
+  `<stem>_AM` (200). 38 maps (`Default_StartMap` in Engine.grp, the rest in Maps.grp), 39 scenes, 42 levels in all:
+  Test_Building, Test_Junktown_fences_metas and Weapon_Ammo_Item_Test1 have no scene, and no map names the scenes
+  Test_Ext5x5, Test_City_Building05_b, 0501_Chiefs_Fallout_Shelter_Surface and 0301_Mining_Cave_2.
+- **The scene file**, little-endian: `8TRE`, the content length, then chunks of tag and length: `HEAD` (16 bytes, the
+  fourth dword counts nodes and leaves), optional `LGTD`, optional `LVLD`, `MATD`, `TXTD`, `VTXD`, `TREE`. Together
+  2,017,032 vertices, 1,937,077 triangles and 7,765 octree parts.
+- `VTXD`: a count, then per buffer `VTXB`, length, vertex count and the chunks `XYZ ` (3 floats), `NRML`, `DIFU` (B, G,
+  R, A bytes), `TXUV` and `LMUV` (2 floats each).
+- `MATD`: `INFO` (count), then `MATR` of 196 bytes: shader name at +4 (64 bytes), blend word at +0x58 (16), surface
+  sound at +0x68 (32), surface word at +0xC0.
+- `TXTD`: textures + 1, names + 1, then the names (`TXTR`): the textures first, then the light maps. Light map l is the
+  l-th name after the textures, in list order; its `.ctx` is stored in Maps.grp under the same stem as a picture. A
+  run's texture number indexes the WHOLE list (CanyonWater01 uses a light map as a texture). ⚠ Mainmenu lists `_1`
+  before `_0`; that list order counts there is assumed, not read.
+- `TREE`: nested `NODE` (64 bytes: box, two dwords, eight children) and `LEAF` (32 bytes: box, vertex buffer, flags),
+  each with an optional `IDXD` holding `IDXS` and `FLGS`. `IDXS` is u16 words: `0x8000 | material` and the length in
+  words of what follows, `0x4000 | light map` and its length, then per texture its number, an index count and the
+  indices, padded to an even number of words. `FLGS` is one surface word per triangle.
+- ⚠ `FLGS` is one byte wide in 22 files and four in 17, while every DECLARED length counts one byte a triangle: in the
+  wide files the end of `TREE` runs past the content length. Until this was read that end was taken for a trailer.
+- ⚠ **The surface word** is the triangle's, not its material's: they differ on 25,286 triangles. Bit 1 two-sided; 0x10 a
+  roof; 8 a wall that turns see-through with its roof; 4 a surface hidden at load that appears with the roof off; bits 5
+  to 8 the building. The game fades one building's roof to nothing and its walls to 40% (102 of 255) within 300 ms; the
+  app takes every building of a level together. Bit 0 is not read by the code we read.
+- **Light**: `SK_BASE_LM_2X` draws 2 x light map x texture. Its effect also adds the lit vertex color, but sets the
+  ambient light to 0, so only a light placed near the surface would add anything; the app draws no placed light.
+  `BASE_LM_2X` doubles in both stages: 4 x texture x vertex color x light map (2,977 triangles, all of vertex color
+  127). A name without `LM` draws texture x vertex color, twice that with `_2X`. 764 triangles have an `SK_` shader and
+  no light map page: the app gives them their vertex color; what the game draws there was not seen.
+- ⚠ **The map's color (EMAP header) does NOT darken the level itself**, only what stands in it. Each surface of a level
+  carries a light whose ambient color is white less the map's color (set at 0x4bfcc8, handed over at 0x5062d0), so the
+  two always add up to white. The app multiplied by the map's color until 2026-12-16 and drew sky, poles and wagons two
+  to five times too dark. Against the running game at 1600 x 1200, with its own cameras from sys.ini: the opaque
+  surfaces of the tutorial level agree within 8 of 255 on 91% to 97% of their pixels, and Mainmenu's misses are its
+  moving clouds and what stands in front. The game's own lighting switch (Ctrl+L) leaves a surface without a light map
+  as it is (median ratio 1.00), while the player turns two to three times brighter. 22 of the 34 maps of Maps.grp that
+  have a scene state black: the app then draws the placed objects under white.
+- **Cutouts, checked against the running game**: a bush (`BASE_IMAGE_ALPHA_2X`, `OPAQUE`) is cut hard where the
+  texture's alpha, filtered between its mip levels, passes 127 of 255. The mean difference over three bushes is 12.0 of
+  255 with that rule, 13.9 with 112 or 143, 18 to 19 with 96 or 160, and 22.6 when the card is blended instead. A
+  blended decal (`SK_BASE_LM_VERTEX_ALPHA_2X`) follows its vertex alpha. `NO_TEXTURE` and `INVISIBLE` (365 triangles) as
+  for models, above.
+- **How a light map is sampled**: filtered between texels, and it REPEATS at the page's edge. Start-up sets both filters
+  to linear on every stage (0x5bdb9a, 0x5bdba9); only the shadow pass (0x4b96e5) and the screen text (0x5bf16c) clamp a
+  stage, stage 0, and set it back to wrap (`lmedge.py`: 3,423 of 4,240,440 corners lie within half a texel of an
+  edge, where holding the edge is up to 89 of 255 off). The white flecks at the ends of the vault's wall segments are in
+  the light map itself: no corner of that level touches an edge.
+- ⚠ **Which way up**: Y is up and the frame left-handed, so a view from above has +X to the right and **+Z UP the
+  picture**, and the walk grid's first row is the bottom one. The developers' own `_AM` pictures are green where the
+  grid holds 47: with the rows turned they agree better on all 33 levels whose sizes match, cell for cell on 25. The
+  app's 2D plan of an archived map was upside down until 2026-12-15.
+- **The walk grid's frame**: cell (0, 0) lies at the low X, low Z corner of the octree's root box, 0.5 units a cell
+  (`LVLD`). `LVLD` also holds `LVL0`, which is not read.
+- Explore > Maps on the install lists the levels with five pictures (roofs off, roofs on, heights, the area map, the
+  walk grid) and the map's placements as markers; `classic map export` writes the pictures. All 3,864 triangles of the
+  test scene aarontemp2 carry flag 4, so its view with the roofs on is empty, as in the game. No 3D view yet, and no
+  placed model is drawn.
+
 ## EEN2 entity templates (`VanBurenEntityTemplate`)
 
 - Layout: `EEN2`, u32 0, u32 = the offset of the `GENT` chunk, THREE u16-length ASCII strings, 5 bytes, then chunks
@@ -250,8 +315,8 @@ throws.
 ## In the app
 
 The records list under "Other Records" (stats: "Other"), one group per signature; the Actors tab says the game has no
-actor table; the folder's Maps pane has no world adapter (Van Buren is the one classic profile without one: its
-levels open from `data\Maps.grp` as an archive). The Dialogue tab shows the 36 conversations (VB-SCRIPTS).
+actor table; the folder's Maps pane shows the levels (above), and `data\Maps.grp` opened by itself still opens each map
+in the classic 2D pane as its walk grid and placements. The Dialogue tab shows the 36 conversations (VB-SCRIPTS).
 Assets lists a `.grp`'s pictures and models with tiles (above). Retail
 counts are pinned by `VanBurenRecordSourceRetailTests` and `VanBurenScriptsRetailTests` (opt-in), measured
 2026-11-29 and 2026-12-02 by read-only census scripts that share no code with BMT. The conversations are not yet looked

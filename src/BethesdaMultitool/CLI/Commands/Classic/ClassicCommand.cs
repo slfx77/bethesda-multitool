@@ -30,6 +30,7 @@ using Spectre.Console;
 using BethesdaMultitool.Core.Utils;
 using BethesdaMultitool.Core.Vfs;
 using BethesdaMultitool.Core.Worlds.MapExport;
+using BethesdaMultitool.Core.Worlds.VanBuren;
 
 namespace BethesdaMultitool.CLI.Commands.Classic;
 
@@ -2551,6 +2552,14 @@ public static class ClassicCommand
                             cancellationToken);
                         PrintLayers(layers.Select(static layer => new ArenaMapRenderer.RenderedLayer(
                             layer.Path, layer.Layer, layer.Width, layer.Height, 0, layer.Report)).ToArray());
+                        return;
+                    }
+
+                    if (worldEntry.StartsWith(VanBurenWorldIds.LevelPrefix, StringComparison.Ordinal))
+                    {
+                        PrintLayers(VanBurenTopViewCommandSupport.Export(parseResult.GetValue(inputArg)!, worldEntry,
+                            storey, colors, parseResult.GetValue(scaleOption), parseResult.GetValue(outputOption)!,
+                            cancellationToken));
                         return;
                     }
 

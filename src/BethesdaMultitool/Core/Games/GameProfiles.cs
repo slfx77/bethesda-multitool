@@ -694,8 +694,8 @@ public static class GameProfiles
                 ClassicLooseRoot = "",
                 Units = ClassicViewerUnits(
                     "Native unit: not measured in meters; a walk grid cell is 0.5 native units square " +
-                    "(VanBurenWalkGrid, the paired 8TRE scene's LVLD INFO cell size), and no world view places the " +
-                    "scenes or meshes yet (no design section 4.1 row).")
+                    "(VanBurenWalkGrid, the paired 8TRE scene's LVLD INFO cell size). The scenes are drawn from " +
+                    "above only; no 3D view places them or the meshes yet (no design section 4.1 row).")
             }
         };
 

@@ -12,8 +12,9 @@ namespace BethesdaMultitool.Core.Rendering.Level2D;
 ///         What the other values mean (they fall in bands of eleven) is not established, so no
 ///         value is drawn as "sand" or "metal" — only as itself. The plan is drawn from the map's
 ///         own coordinates: entities, entry points, triggers, way-point paths, nav points, sounds
-///         and notes, each kind in its own colour. ⚠ The picture is a plan with +X to the right
-///         and +Z downward; whether that matches the game's camera is NOT established.
+///         and notes, each kind in its own colour. +X is to the right and +Z UP the picture, so the
+///         grid's first row is the bottom one: that is how the developers' own <c>_AM</c> area maps lie
+///         (VanBurenWorldFrame; until 2026-12-15 the plan was drawn upside down).
 ///     </para>
 ///     <para>
 ///         A map without a scene (four ship that way) has no world frame: the plan is then framed
@@ -79,7 +80,7 @@ internal sealed class VanBurenMapLevel2DSource : ILevel2DSource
     /// <summary>The world-space X of the raster's left edge.</summary>
     public float OriginX { get; }
 
-    /// <summary>The world-space Z of the raster's top edge.</summary>
+    /// <summary>The world-space Z of the raster's bottom edge.</summary>
     public float OriginZ { get; }
 
     /// <inheritdoc />
@@ -112,12 +113,13 @@ internal sealed class VanBurenMapLevel2DSource : ILevel2DSource
     {
         var (pixels, width, height) = VoxelLayerRasterizer.RasterizeColored(_cellsWide, _cellsHigh, Scale, (x, y) =>
         {
-            if (x >= grid.Width || y >= grid.Height)
+            var row = _cellsHigh - 1 - y;
+            if (x >= grid.Width || row >= grid.Height)
             {
                 return PlanBackground;
             }
 
-            var (r, g, b) = ColourFor(grid.At(x, y));
+            var (r, g, b) = ColourFor(grid.At(x, row));
             return dim ? ((byte)(r / 3), (byte)(g / 3), (byte)(b / 3)) : (r, g, b);
         });
         return new Level2DRender(width, height, pixels);
@@ -301,12 +303,12 @@ internal sealed class VanBurenMapLevel2DSource : ILevel2DSource
         }
     }
 
-    /// <summary>World X/Z to raster pixel: +X right, +Z down.</summary>
+    /// <summary>World X/Z to raster pixel: +X right, +Z up.</summary>
     private (int X, int Y) ToPixel(VanBurenVector3 world)
     {
         return (
             (int)MathF.Round((world.X - OriginX) / _cell * Scale),
-            (int)MathF.Round((world.Z - OriginZ) / _cell * Scale));
+            (int)MathF.Round((_cellsHigh - (world.Z - OriginZ) / _cell) * Scale));
     }
 
     private void DrawDot(Canvas canvas, VanBurenVector3 world, int radius, (byte R, byte G, byte B) colour)

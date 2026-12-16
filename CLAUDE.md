@@ -199,6 +199,7 @@ classic map export <file> -o <dir>  # Arena: textured top view PNG; other format
 classic map export <DF root> --world-entry <id> -o <dir>  # Daggerfall: an exterior's, wilderness's or dungeon's textured top view
 classic map export <PSP tree|ISO|CHD> --world-entry oblivion-psp/zone/<key> -o <dir>  # Oblivion PSP: a zone's top view (--colors stored: the stored-color picture)
 classic map export <BoS install|disc image|level .DDF/.CLP> [-e <level>] -o <dir>  # Brotherhood of Steel: a level's top view, lighting, height and automap PNGs
+classic map export <Van Buren install> --world-entry van-buren/level/<name> -o <dir>  # Van Buren: a level's lit top view with its roofs off and on, heights, area map and walk grid PNGs
 classic map export <J2ME JAR|its folder> --world-entry oblivion-mobile/level/<stem> [--colors annotated [--script NAME]] -o <dir>  # Oblivion mobile: floor, overlay, passability and composed PNGs, or the annotated map
 classic map export <Shadowkey application folder> --world-entry shadowkey/zone/<name> -o <dir>  # Shadowkey: a zone's lit floor plan (--colors diagnostic: three diagnostic PNGs)
 classic map export <Stormhold or Dawnstar JAR|its folder> --world-entry travels/dungeons -o <dir>  # Stormhold, Dawnstar: the area layout with generated floor plans (travels/dungeon/<n>: one area)

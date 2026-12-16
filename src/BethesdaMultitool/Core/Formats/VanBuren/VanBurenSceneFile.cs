@@ -16,9 +16,11 @@ internal readonly record struct VanBurenSceneChunk(string Tag, int Offset, int L
 ///     <para>
 ///         Little-endian. <c>+0</c> is the tag <c>8TRE</c>, <c>+4</c> a u32 CONTENT LENGTH, and the
 ///         content runs from <c>+8</c> for exactly that many bytes as a flat sequence of
-///         <c>tag[4] + u32 length + body</c> chunks. ⚠ The payload is LONGER than the content: a
-///         trailer of 8-1,132 bytes follows and is NOT part of the chunk stream. Walking to the end
-///         of the payload instead of to <c>8 + length</c> fails on 36 of the 39 shipped scenes.
+///         <c>tag[4] + u32 length + body</c> chunks. ⚠ The payload is LONGER than the content, by
+///         8-1,132 bytes: the end of <c>TREE</c>, whose stated length counts one byte of surface flags
+///         a triangle where most files store four (<see cref="VanBurenSceneGeometry" />, 2026-12-15).
+///         Walking to the end of the payload instead of to <c>8 + length</c> fails on 36 of the 39
+///         shipped scenes.
 ///     </para>
 ///     <para>
 ///         ⚑ <b>PARSING IS THE PROOF: the chunks tile <c>[8, 8+length)</c> exactly on 39/39.</b>
@@ -31,8 +33,8 @@ internal readonly record struct VanBurenSceneChunk(string Tag, int Offset, int L
 ///     <para>
 ///         ⚑ The names read as material, texture and vertex data plus a spatial <c>TREE</c> whose
 ///         body holds nested <c>LEAF</c>/<c>INFO</c> chunks, so this is the geometry the EMAP maps
-///         reference. ⚠ Only the CONTAINER is decoded; each chunk's interior is handed back as
-///         bytes rather than guessed at.
+///         reference. This type reads the CONTAINER and three of its chunks' headings;
+///         <see cref="VanBurenSceneGeometry" /> reads the triangles.
 ///     </para>
 /// </summary>
 internal sealed class VanBurenSceneFile
@@ -61,7 +63,9 @@ internal sealed class VanBurenSceneFile
     /// <summary>Bytes of chunk stream, as the header declares.</summary>
     public int ContentLength { get; }
 
-    /// <summary>Bytes after the chunk stream. ⚠ Never zero on the shipped corpus.</summary>
+    /// <summary>
+    ///     Bytes after the declared chunk stream: the rest of the octree. ⚠ Never zero on the shipped corpus.
+    /// </summary>
     public int TrailerLength { get; }
 
     /// <summary>The top-level chunks, in file order.</summary>

@@ -22,17 +22,16 @@ public sealed class ClassicWorldAdaptersTests
         BethesdaGame.Arena, BethesdaGame.Daggerfall, BethesdaGame.Battlespire, BethesdaGame.Redguard,
         BethesdaGame.Fallout1, BethesdaGame.Fallout2, BethesdaGame.FalloutTactics, BethesdaGame.Stormhold,
         BethesdaGame.Dawnstar, BethesdaGame.Shadowkey, BethesdaGame.OblivionMobile, BethesdaGame.OblivionPsp,
-        BethesdaGame.FalloutBrotherhoodOfSteel
+        BethesdaGame.FalloutBrotherhoodOfSteel, BethesdaGame.VanBuren
     ];
 
     /// <summary>
     ///     Arena, Daggerfall, Battlespire, Redguard, Fallout 1, Fallout 2, Fallout Tactics, Stormhold, Dawnstar, Shadowkey,
-    ///     Oblivion mobile, Oblivion PSP and Fallout: Brotherhood of Steel are the registered games (every classic game
-    ///     but Van Buren, whose levels open from data\Maps.grp as an archive), each finding its own adapter, and every
-    ///     registered game is a classic one (no plugin stream).
+    ///     Oblivion mobile, Oblivion PSP, Fallout: Brotherhood of Steel and Van Buren are the registered games (every
+    ///     classic game), each finding its own adapter, and every registered game is a classic one (no plugin stream).
     /// </summary>
     [Fact]
-    public void Registry_HoldsTheThirteenClassicWorldGames()
+    public void Registry_HoldsTheFourteenClassicWorldGames()
     {
         Assert.Equal(RegisteredGames, ClassicWorldAdapters.Games.Order());
         Assert.All(ClassicWorldAdapters.Games,
@@ -58,6 +57,7 @@ public sealed class ClassicWorldAdaptersTests
         Assert.Equal(BethesdaGame.Dawnstar, ClassicWorldAdapters.Find(GameProfiles.For(BethesdaGame.Dawnstar))?.Game);
         Assert.Equal(BethesdaGame.FalloutBrotherhoodOfSteel,
             ClassicWorldAdapters.Find(GameProfiles.For(BethesdaGame.FalloutBrotherhoodOfSteel))?.Game);
+        Assert.Equal(BethesdaGame.VanBuren, ClassicWorldAdapters.Find(GameProfiles.For(BethesdaGame.VanBuren))?.Game);
         Assert.Null(ClassicWorldAdapters.Find(null));
     }
 
@@ -114,12 +114,11 @@ public sealed class ClassicWorldAdaptersTests
 
     /// <summary>
     ///     A plugin-era game keeps the World tab and an unrecognized source the classic 2D map pane (every classic game
-    ///     but Van Buren has an adapter, and its install gets none): no adapter, no source, whatever the install root.
+    ///     has an adapter): no adapter, no source, whatever the install root.
     /// </summary>
     [Theory]
     [InlineData(BethesdaGame.FalloutNewVegas)]
     [InlineData(BethesdaGame.Unknown)]
-    [InlineData(BethesdaGame.VanBuren)]
     public void UnregisteredGames_GetNoWorldSource(BethesdaGame game)
     {
         var profile = GameProfiles.For(game);
@@ -311,8 +310,8 @@ public sealed class ClassicWorldAdaptersTests
 
     /// <summary>
     ///     Every adapter's asset mapping names only entries its catalog lists, except Oblivion PSP's, which names every pack
-    ///     member, zone or not. ⛔ Control: the twelve others are exact, and a layer source changes nothing for them but
-    ///     Daggerfall's region tables, which open their region only as MAPS.BSA entries (DF-MAPTABLE-LOOSE).
+    ///     member, zone or not. ⛔ Control: the thirteen others are exact, and a layer source changes nothing for them
+    ///     but Daggerfall's region tables, which open their region only as MAPS.BSA entries (DF-MAPTABLE-LOOSE).
     /// </summary>
     [Fact]
     public void AssetEntriesAreExact_ForEveryAdapterButOblivionPsp()

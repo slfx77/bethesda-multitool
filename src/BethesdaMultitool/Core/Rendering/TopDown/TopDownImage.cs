@@ -1,5 +1,6 @@
 using System.Buffers.Binary;
 using System.Globalization;
+using System.Numerics;
 using BethesdaMultitool.Core.Formats.Png;
 using Slfx77.Multitool.Core.Models;
 
@@ -87,6 +88,22 @@ internal sealed class TopDownImage
     public uint Texel(int x, int y)
     {
         return BinaryPrimitives.ReadUInt32LittleEndian(_rgba.AsSpan((y * Width + x) * 4, 4));
+    }
+
+    /// <summary>
+    ///     A light picture's color at a coordinate, filtered between the four nearest texels as a light map is. The
+    ///     picture repeats: past an edge the texels of the other side follow. Texel (i, j) lies at
+    ///     ((i + 0.5) / <see cref="Width" />, (j + 0.5) / <see cref="Height" />).
+    /// </summary>
+    /// <param name="corner">The coordinate in X and Y; W passes through.</param>
+    /// <returns>The stored color over 255 in X, Y and Z, and <paramref name="corner" />'s W.</returns>
+    public Vector4 Lit(Vector4 corner)
+    {
+        var (left, right, across) = Neighbors(corner.X, Width);
+        var (top, bottom, down) = Neighbors(corner.Y, Height);
+        var color = Vector3.Lerp(Vector3.Lerp(Rgb(left, top), Rgb(right, top), across),
+            Vector3.Lerp(Rgb(left, bottom), Rgb(right, bottom), across), down);
+        return new Vector4(color, corner.W);
     }
 
     /// <summary>
@@ -272,6 +289,21 @@ internal sealed class TopDownImage
         }
 
         return value >= 255 ? (byte)255 : (byte)Math.Floor(value + 0.5);
+    }
+
+    /// <summary>The texels before and after a coordinate, and the way from the one to the other.</summary>
+    private static (int Before, int After, float Way) Neighbors(float coordinate, int count)
+    {
+        var at = coordinate * count - 0.5f;
+        var floor = MathF.Floor(at);
+        var before = Wrap((int)floor, count, SceneTextureWrap.Repeat);
+        return (before, (before + 1) % count, at - floor);
+    }
+
+    private Vector3 Rgb(int x, int y)
+    {
+        var at = (y * Width + x) * 4;
+        return new Vector3(_rgba[at], _rgba[at + 1], _rgba[at + 2]) / 255f;
     }
 
     private static double[] BuildLinearTable()

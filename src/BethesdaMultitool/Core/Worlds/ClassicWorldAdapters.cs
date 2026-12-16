@@ -11,6 +11,7 @@ using BethesdaMultitool.Core.Worlds.Redguard;
 using BethesdaMultitool.Core.Worlds.Shadowkey;
 using BethesdaMultitool.Core.Worlds.Tactics;
 using BethesdaMultitool.Core.Worlds.Travels;
+using BethesdaMultitool.Core.Worlds.VanBuren;
 
 namespace BethesdaMultitool.Core.Worlds;
 
@@ -28,9 +29,11 @@ namespace BethesdaMultitool.Core.Worlds;
 ///         Oblivion PSP (<see cref="OblivionPspWorldDocumentSource" />, every prototype build's zones, with a 2D map each)
 ///         and Stormhold and Dawnstar (one adapter, <see cref="TravelsWorldDocumentSource" />: the layout of their 37 maps
 ///         in 2D, each map in 3D) in 3D; Fallout 1 and Fallout 2 (one adapter, <see cref="FalloutWorldDocumentSource" />),
-///         Fallout Tactics (<see cref="TacticsWorldDocumentSource" />) and Oblivion mobile
-///         (<see cref="OblivionMobileWorldDocumentSource" />) in 2D. Every classic game now has an adapter. The plugin-era
-///         games keep the World tab until slice S7.
+///         Fallout Tactics (<see cref="TacticsWorldDocumentSource" />), Oblivion mobile
+///         (<see cref="OblivionMobileWorldDocumentSource" />) and Van Buren
+///         (<see cref="VanBurenWorldDocumentSource" />, a 3D game whose levels are drawn from above until a 3D view of
+///         them exists) in 2D. Every classic game has an adapter. The plugin-era games keep the World tab until slice
+///         S7.
 ///     </para>
 ///     <para>
 ///         An adapter may name layer sets its scenes open with turned off (<see cref="ClassicWorldAdapter.HiddenLayerSets" />):
@@ -83,7 +86,8 @@ internal static class ClassicWorldAdapters
                 OblivionPspWorldDocumentSource.EntryForAsset, OblivionPspWorldDocumentSource.HiddenLayerSets,
                 entryForLayeredAsset: OblivionPspWorldDocumentSource.EntryForLayeredAsset, assetEntriesAreExact: false),
             new(BethesdaGame.FalloutBrotherhoodOfSteel, BosLevelWorldDocumentSource.Open,
-                BosLevelWorldDocumentSource.EntryForAsset, BosLevelWorldDocumentSource.HiddenLayerSets)
+                BosLevelWorldDocumentSource.EntryForAsset, BosLevelWorldDocumentSource.HiddenLayerSets),
+            new(BethesdaGame.VanBuren, VanBurenWorldDocumentSource.Open, VanBurenWorldDocumentSource.EntryForAsset)
         }.ToFrozenDictionary(static adapter => adapter.Game);
 
     /// <summary>The games with a registered adapter.</summary>

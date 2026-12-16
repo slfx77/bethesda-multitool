@@ -21,7 +21,10 @@ internal enum VanBurenAlphaSource
 ///     reads:
 ///     <list type="bullet">
 ///         <item><c>NO_TEXTURE…</c>: the lit vertex color alone; any other name: texture x lit vertex color.</item>
-///         <item><c>…_2X</c>: that product doubled (D3DTOP_MODULATE2X).</item>
+///         <item>
+///             <c>…_2X</c>: that product doubled (D3DTOP_MODULATE2X); a <c>BASE_LM…_2X</c> row doubles in both of
+///             its stages, texture x vertex color and then the light map.
+///         </item>
 ///         <item>
 ///             <c>…IMAGE_ALPHA…</c>: the texture's alpha; <c>…IMAGE_VERTEX_ALPHA…</c>: texture x vertex alpha; any
 ///             other name: the vertex alpha, with the texture's left out.
@@ -30,11 +33,14 @@ internal enum VanBurenAlphaSource
 ///         <item><c>INVISIBLE</c>: the group has no render script and is never drawn.</item>
 ///     </list>
 ///     The vertex color is the light's diffuse and ambient source (the material's COLOR1 setting), so it scales the
-///     light. <c>LM</c> adds a level's lightmap, which no model holds.
+///     light. <c>LM</c> multiplies by a level's light map, which no model holds (<see cref="LightMapped" />). Every
+///     surface of a level itself carries a light of its own whose ambient color is white less the map's (filled at
+///     <c>0x4bfcc8</c>, handed to Direct3D at <c>0x5062d0</c>): the two make white, so its vertex color counts in full,
+///     and only placed objects darken with the map's color. Measured in the running game on December 16, 2026.
 /// </summary>
 /// <param name="Drawn">Whether the game draws the group.</param>
 /// <param name="Textured">Whether the group's texture is sampled.</param>
-/// <param name="Scale">What the color product is multiplied by, 1 or 2.</param>
+/// <param name="Scale">What the color product is multiplied by: 1, 2 or 4.</param>
 /// <param name="Alpha">Where the alpha comes from.</param>
 /// <param name="AlphaTested">Whether the alpha test is on.</param>
 internal readonly record struct VanBurenShader(
@@ -49,6 +55,17 @@ internal readonly record struct VanBurenShader(
     ///     start-up (<c>0x5bdb09</c>), so an alpha of 127 or less is not drawn.
     /// </summary>
     public const byte OpaqueAlphaReference = 127;
+
+    /// <summary>
+    ///     Whether the row reads a level's light map (<c>BASE_LM</c>, <c>SK_BASE_LM</c>): texture x light map, doubled.
+    /// </summary>
+    public bool LightMapped { get; init; }
+
+    /// <summary>
+    ///     Whether a light-mapped row leaves the vertex color out (<c>SK_</c>): it sets the ambient light to zero and
+    ///     adds only the lights that reach the surface, where <c>BASE_LM</c> multiplies by the lit vertex color.
+    /// </summary>
+    public bool BakedAlone { get; init; }
 
     /// <summary>The reference in the later passes, which draw the blended groups: only alpha 0 is dropped.</summary>
     public const byte BlendedAlphaReference = 0;
@@ -66,9 +83,24 @@ internal readonly record struct VanBurenShader(
         return new VanBurenShader(
             !name.Equals("INVISIBLE", StringComparison.OrdinalIgnoreCase),
             !name.StartsWith("NO_TEXTURE", StringComparison.OrdinalIgnoreCase),
-            Has(name, "_2X") ? 2 : 1,
+            ScaleOf(name),
             alpha,
-            Has(name, "_ALPHA"));
+            Has(name, "_ALPHA"))
+        {
+            LightMapped = Has(name, "_LM"),
+            BakedAlone = IsBakedAlone(name)
+        };
+    }
+
+    private static int ScaleOf(string name)
+    {
+        if (!Has(name, "_2X")) return 1;
+        return Has(name, "_LM") && !IsBakedAlone(name) ? 4 : 2;
+    }
+
+    private static bool IsBakedAlone(string name)
+    {
+        return name.StartsWith("SK_", StringComparison.OrdinalIgnoreCase);
     }
 
     private static bool Has(string name, string part)

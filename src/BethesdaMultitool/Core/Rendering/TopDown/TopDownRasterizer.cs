@@ -30,6 +30,11 @@ namespace BethesdaMultitool.Core.Rendering.TopDown;
 ///         aligned 2 x 2 block must not be given slivers of its neighbors.
 ///     </para>
 ///     <para>
+///         <b>Light pictures.</b> A material with a <see cref="TopDownDisplayLight" /> picture takes the light under
+///         the pixel's center from it, filtered between texels; a light map is coarser than the textures it lights, so
+///         its footprint is not averaged.
+///     </para>
+///     <para>
 ///         <b>Coarser levels</b> are the 2 x 2 reductions of the finest level (<see cref="TopDownImage.Reduce" />),
     ///         rendered in bounded parallel chunks of whole coarse pixels. The direct path (<see cref="RenderDirect" />) renders the same
 ///         bytes from the per-cell table.
@@ -674,6 +679,7 @@ internal static class TopDownRasterizer
 
         var material = set.Materials[triangle.Material];
         var image = set.Image(material.Image);
+        var light = set.Image(material.Light?.Image ?? -1);
         var footprint = image is null ? default : Footprint.Of(triangle, image, frame.Density);
         var colors = set.Colors(triangle.Colors);
         var white = triangle.Colors < 0;
@@ -695,6 +701,7 @@ internal static class TopDownRasterizer
                 }
 
                 var color = white ? Vector4.One : Interpolate(colors, w0, w1, w2);
+                color = light?.Lit(color) ?? color;
                 var (r, g, b, alpha) = Sample(material, image, footprint, triangle, w0, w1, w2, color);
                 if (material.AlphaMode == SceneAlphaMode.Mask && alpha < material.AlphaCutoff)
                 {
@@ -721,6 +728,7 @@ internal static class TopDownRasterizer
 
             var material = set.Materials[triangle.Material];
             var image = set.Image(material.Image);
+            var light = set.Image(material.Light?.Image ?? -1);
             var footprint = image is null ? default : Footprint.Of(triangle, image, frame.Density);
             var colors = set.Colors(triangle.Colors);
             for (var j = scan.FirstRow; j <= scan.LastRow; j++)
@@ -739,8 +747,9 @@ internal static class TopDownRasterizer
                         continue;
                     }
 
+                    var color = Interpolate(colors, w0, w1, w2);
                     var (r, g, b, alpha) = Sample(material, image, footprint, triangle, w0, w1, w2,
-                        Interpolate(colors, w0, w1, w2));
+                        light?.Lit(color) ?? color);
                     fragments.Add(new Fragment(pixel, height, index, r * alpha / 255, g * alpha / 255,
                         b * alpha / 255, alpha, material.AlphaMode == SceneAlphaMode.Additive));
                 }

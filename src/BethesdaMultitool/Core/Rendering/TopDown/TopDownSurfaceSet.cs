@@ -665,7 +665,23 @@ internal readonly record struct TopDownVertexColors(bool Rgb, bool Alpha, Vector
     public static TopDownVertexColors Gltf => new(true, true, Vector4.One);
 }
 
-/// <summary>One material as a top view paints it: base color only, no lighting (design section 3.3).</summary>
+/// <summary>
+///     Light that a game multiplies into a surface's stored texel bytes, as fixed-function texture stages do: no sRGB
+///     decoding, and a product past white stays white. With it a triangle's corner colors are read another way.
+/// </summary>
+/// <param name="Image">
+///     The set image that holds the light, or -1. With one, a corner color's X and Y are a coordinate in it and the
+///     light at a pixel is the picture there (<see cref="TopDownImage.Lit" />); without one, X, Y and Z are the light
+///     itself. W is the vertex alpha either way.
+/// </param>
+/// <param name="Scale">What texel and light are multiplied by, per channel.</param>
+/// <param name="TextureAlpha">Whether the texel's alpha counts; without it a texel is opaque.</param>
+internal readonly record struct TopDownDisplayLight(int Image, Vector3 Scale, bool TextureAlpha);
+
+/// <summary>
+///     One material as a top view paints it: base color only, no lighting (design section 3.3), unless its game bakes
+///     light into pictures or corners (<see cref="Light" />).
+/// </summary>
 internal sealed class TopDownMaterial
 {
     private readonly bool _unitRgb;
@@ -727,13 +743,19 @@ internal sealed class TopDownMaterial
     public Matrix3x2? TextureTransform { get; init; }
 
     /// <summary>
+    ///     The baked light, or null for the glTF rule. With it the RGB of <see cref="BaseColor" /> and of
+    ///     <see cref="VertexColors" /> are not read; their alphas are.
+    /// </summary>
+    public TopDownDisplayLight? Light { get; init; }
+
+    /// <summary>
     ///     Shades one straight texel (packed R | G &lt;&lt; 8 | B &lt;&lt; 16 | A &lt;&lt; 24; white for a material
     ///     without a texture) as glTF defines base color: SrgbToLinear(texel) x factor x vertex color, re-encoded to sRGB;
     ///     the texel bytes pass through untouched when factor and vertex color are white. An OPAQUE material's alpha is 1
     ///     whatever the texel holds.
     /// </summary>
     /// <param name="texel">The texel.</param>
-    /// <param name="color">The interpolated vertex color, linear.</param>
+    /// <param name="color">The interpolated vertex color, linear; with <see cref="Light" />, the stored light.</param>
     /// <returns>The straight color bytes and the alpha, 0 to 1.</returns>
     public (byte R, byte G, byte B, double Alpha) Shade(uint texel, Vector4 color)
     {
@@ -746,7 +768,15 @@ internal sealed class TopDownMaterial
         if (AlphaMode != SceneAlphaMode.Opaque)
         {
             var vertexAlpha = VertexColors.Alpha ? (double)color.W * VertexColors.Scale.W : 1;
-            alpha = a / 255.0 * BaseColor.W * vertexAlpha;
+            var texelAlpha = Light is { TextureAlpha: false } ? 1 : a / 255.0;
+            alpha = texelAlpha * BaseColor.W * vertexAlpha;
+        }
+
+        if (Light is { } light)
+        {
+            return (TopDownImage.RoundToByte(r * (double)light.Scale.X * color.X),
+                TopDownImage.RoundToByte(g * (double)light.Scale.Y * color.Y),
+                TopDownImage.RoundToByte(b * (double)light.Scale.Z * color.Z), alpha);
         }
 
         if (_unitRgb && new Vector3(vertex.X, vertex.Y, vertex.Z).Equals(Vector3.One))
@@ -1060,6 +1090,11 @@ internal sealed class TopDownDirectPath
         if (material.AlphaMode != SceneAlphaMode.Opaque)
         {
             return "a surface is not OPAQUE (MASK or BLEND)";
+        }
+
+        if (material.Light is not null)
+        {
+            return "a surface is lit by a picture or by its corners";
         }
 
         if (!triangle.IsHorizontal)

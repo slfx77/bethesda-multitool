@@ -36,8 +36,8 @@ namespace BethesdaMultitool.Core.Worlds;
 ///         (<c>battlespire/level/STEM~K</c>: the tree shows one leaf per name, which opens the first), Fallout Tactics' shadowed
 ///         copies (<c>tactics/mission/PATH@LAYER</c>, hidden by the winning copy), Redguard's worlds
 ///         (<c>redguard/world/N</c>), the Travels dungeons (<c>travels/dungeon/ID</c>), Daggerfall's locations and any other
-///         nested entry. Every other top-level entry (a generated city, an archive that does not open) is no file's and is
-///         only counted.
+///         nested entry. Every other top-level entry (a generated city, an archive that does not open, a Van Buren
+///         level, which is several members of Maps.grp) is no file's and is only counted.
 ///     </para>
 ///     <para>
 ///         A top-level file-backed entry no leaf names fails, unless the caller expects it. On an image or JAR install whose

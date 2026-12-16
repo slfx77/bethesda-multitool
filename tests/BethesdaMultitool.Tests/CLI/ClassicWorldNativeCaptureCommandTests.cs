@@ -95,6 +95,7 @@ public sealed class ClassicWorldNativeCaptureCommandTests
     [InlineData("Stormhold", BethesdaGame.Stormhold)]
     [InlineData("oblivionpsp", BethesdaGame.OblivionPsp)]
     [InlineData("falloutbrotherhoodofsteel", BethesdaGame.FalloutBrotherhoodOfSteel)]
+    [InlineData("vanburen", BethesdaGame.VanBuren)]
     public void ProfileNamesRegisteredGamesCaseInsensitively(string name, BethesdaGame game)
     {
         Assert.Equal(game, Options(profile: name).Profile);

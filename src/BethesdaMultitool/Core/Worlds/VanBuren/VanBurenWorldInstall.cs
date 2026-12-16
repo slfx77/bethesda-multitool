@@ -1,0 +1,216 @@
+using BethesdaMultitool.Core.Formats.Classic;
+using BethesdaMultitool.Core.Formats.VanBuren;
+using BethesdaMultitool.Core.Imaging;
+using BethesdaMultitool.Core.Utils;
+using Slfx77.Multitool.Core.Media;
+
+namespace BethesdaMultitool.Core.Worlds.VanBuren;
+
+/// <summary>The members of one level, as <c>resource.rht</c> names them.</summary>
+/// <param name="Stem">The name they share.</param>
+/// <param name="MapName">The map's own name in the index, or null when no map names the scene.</param>
+/// <param name="Map">The <c>EMAP</c> file, or null for a scene alone.</param>
+/// <param name="Scene">The <c>8TRE</c> scene, or null when the build holds none.</param>
+/// <param name="WalkGrid">The walk grid, or null.</param>
+/// <param name="AreaMap">The area map picture, or null.</param>
+/// <param name="Placements">How many entities the map places.</param>
+/// <param name="Refusal">Why the map does not read, or null.</param>
+internal sealed record VanBurenWorldLevelFile(
+    string Stem,
+    string? MapName,
+    VanBurenResourceEntry? Map,
+    VanBurenResourceEntry? Scene,
+    VanBurenResourceEntry? WalkGrid,
+    VanBurenResourceEntry? AreaMap,
+    int Placements,
+    string? Refusal);
+
+/// <summary>
+///     The levels of a Van Buren install: which archive members make up each, and the reading of those members.
+/// </summary>
+/// <remarks>
+///     The maps (type 1300), scenes (400), walk grids (1700) and area map pictures (200) of the build carry one name,
+///     the stem a map's header states, and <c>resource.rht</c> gives each name its archive and position. The index
+///     names the map file itself differently (<c>00_03_Tutorial_Junktown</c>, <c>zz_TestMapsMarkTest</c>). Of the
+///     build's 38 maps 35 have a scene, and 4 of its 39 scenes belong to no map (measured December 15, 2026).
+/// </remarks>
+internal sealed class VanBurenWorldInstall
+{
+    /// <summary>What the index's name of a test level's map opens with.</summary>
+    public const string TestPrefix = "zz_TestMaps";
+
+    /// <summary>What an area map picture's name adds to its level's.</summary>
+    public const string AreaMapSuffix = "_AM";
+
+    private readonly Dictionary<(uint Type, string Name), VanBurenResourceEntry> _byName = [];
+    private readonly VanBurenResourceIndex _index;
+    private readonly Dictionary<string, string?> _objectNames = new(StringComparer.OrdinalIgnoreCase);
+    private readonly string _root;
+    private readonly Lazy<VanBurenStringTable?> _strings;
+
+    private VanBurenWorldInstall(string root, VanBurenResourceIndex index)
+    {
+        _root = root;
+        _index = index;
+        _strings = new Lazy<VanBurenStringTable?>(() => VanBurenRecordSource.ReadStringTable(root));
+        foreach (var entry in index.Entries)
+        {
+            _byName.TryAdd((entry.TypeId, entry.Name.ToUpperInvariant()), entry);
+        }
+    }
+
+    /// <summary>Opens an install: its resource index is read and nothing else.</summary>
+    /// <param name="root">The folder that holds <c>resource.rht</c> and <c>data</c>.</param>
+    /// <returns>The install.</returns>
+    /// <exception cref="InvalidDataException">The folder has no index that reads.</exception>
+    public static VanBurenWorldInstall Open(string root)
+    {
+        ArgumentException.ThrowIfNullOrWhiteSpace(root);
+        return VanBurenRecordSource.ReadResourceIndex(root) is { } index
+            ? new VanBurenWorldInstall(root, index)
+            : throw new InvalidDataException(root + " has no " + VanBurenResourceIndex.FileName +
+                                             " that reads, and only that file names the archives' members.");
+    }
+
+    /// <summary>Every level: the maps, then the scenes that no map names.</summary>
+    /// <param name="cancellationToken">Cancels the reading.</param>
+    /// <returns>The levels, in the index's order.</returns>
+    public IReadOnlyList<VanBurenWorldLevelFile> List(CancellationToken cancellationToken)
+    {
+        var levels = new List<VanBurenWorldLevelFile>();
+        var taken = new HashSet<string>(StringComparer.OrdinalIgnoreCase);
+        foreach (var entry in _index.Entries.Where(static entry => entry.TypeId == VanBurenResourceIndex.MapType))
+        {
+            cancellationToken.ThrowIfCancellationRequested();
+            var level = Read(entry);
+            if (!taken.Add(level.Stem))
+            {
+                level = level with { Stem = entry.Name };
+                taken.Add(entry.Name);
+            }
+
+            levels.Add(level);
+        }
+
+        foreach (var entry in _index.Entries.Where(entry =>
+                     entry.TypeId == VanBurenResourceIndex.SceneType && taken.Add(entry.Name)))
+        {
+            levels.Add(Companions(entry.Name, null, null, 0));
+        }
+
+        return levels;
+    }
+
+    /// <summary>Reads one member.</summary>
+    /// <param name="entry">The member.</param>
+    /// <returns>Its bytes.</returns>
+    /// <exception cref="IOException">The archive is missing or cannot be read.</exception>
+    /// <exception cref="InvalidDataException">The archive has no such member.</exception>
+    public byte[] ReadMember(VanBurenResourceEntry entry)
+    {
+        var path = HostPath.TryResolveExisting(_root, @"data\" + entry.Group + ".grp")
+                   ?? throw new FileNotFoundException("The install has no data\\" + entry.Group + ".grp.");
+        return VanBurenGrpArchive.ReadMember(path, entry.Index);
+    }
+
+    /// <summary>
+    ///     The English name of a placed object: its template's name string. Most templates carry none (178 of 285).
+    /// </summary>
+    /// <param name="template">The template as a map cites it, for example <c>CrittersCow.CRT</c>.</param>
+    /// <returns>The name, or null.</returns>
+    public string? ObjectName(string template)
+    {
+        ArgumentNullException.ThrowIfNull(template);
+        if (!_objectNames.TryGetValue(template, out var name))
+        {
+            name = ReadObjectName(template);
+            _objectNames.Add(template, name);
+        }
+
+        return name;
+    }
+
+    /// <summary>Decodes the picture a scene's texture name means.</summary>
+    /// <param name="reference">The name as the scene lists it; its extension is not read.</param>
+    /// <returns>The picture, or null when the build holds none of that name or it does not decode.</returns>
+    public DecodedImage? ReadPicture(string reference)
+    {
+        ArgumentNullException.ThrowIfNull(reference);
+        return Find(VanBurenResourceIndex.TextureType, Path.ChangeExtension(reference, null)) is { } entry
+            ? ReadPicture(entry)
+            : null;
+    }
+
+    /// <summary>Decodes a picture member.</summary>
+    /// <param name="entry">The member.</param>
+    /// <returns>The picture, or null when it does not decode.</returns>
+    public DecodedImage? ReadPicture(VanBurenResourceEntry entry)
+    {
+        try
+        {
+            var bytes = ReadMember(entry);
+            if (VanBurenPicture.ExtensionOf(bytes, bytes.Length) is not { } extension)
+            {
+                return null;
+            }
+
+            var picture = StandardImageDecoder.Decode(bytes, entry.Name + extension);
+            return new DecodedImage(picture.Width, picture.Height, picture.Pixels);
+        }
+        catch (Exception failure) when (failure is IOException or InvalidDataException or UnauthorizedAccessException)
+        {
+            return null;
+        }
+    }
+
+    private string? ReadObjectName(string template)
+    {
+        var name = Path.GetFileNameWithoutExtension(template);
+        var group = "_" + Path.GetExtension(template).TrimStart('.');
+        foreach (var entry in _index.Entries.Where(entry =>
+                     entry.Group.Equals(group, StringComparison.OrdinalIgnoreCase) &&
+                     entry.Name.Equals(name, StringComparison.OrdinalIgnoreCase)))
+        {
+            try
+            {
+                return VanBurenEntityTemplate.TryParse(ReadMember(entry), template, out var read, out _) &&
+                       VanBurenRecordSource.Resolve(_strings.Value, read.NameId) is { Length: > 0 } text
+                    ? text
+                    : null;
+            }
+            catch (Exception failure) when (failure is IOException or InvalidDataException
+                                                or UnauthorizedAccessException)
+            {
+                return null;
+            }
+        }
+
+        return null;
+    }
+
+    private VanBurenWorldLevelFile Read(VanBurenResourceEntry entry)
+    {
+        try
+        {
+            return VanBurenMapFile.TryParse(ReadMember(entry), entry.Name, out var map, out var error)
+                ? Companions(map.Header.Stem, entry, null, map.Entities.Count)
+                : Companions(entry.Name, entry, error, 0);
+        }
+        catch (Exception failure) when (failure is IOException or InvalidDataException or UnauthorizedAccessException)
+        {
+            return Companions(entry.Name, entry, failure.Message, 0);
+        }
+    }
+
+    private VanBurenWorldLevelFile Companions(string stem, VanBurenResourceEntry? map, string? refusal, int placements)
+    {
+        return new VanBurenWorldLevelFile(stem, map?.Name, map, Find(VanBurenResourceIndex.SceneType, stem),
+            Find(VanBurenResourceIndex.WalkGridType, stem),
+            Find(VanBurenResourceIndex.TextureType, stem + AreaMapSuffix), placements, refusal);
+    }
+
+    private VanBurenResourceEntry? Find(uint type, string name)
+    {
+        return _byName.TryGetValue((type, name.ToUpperInvariant()), out var entry) ? entry : null;
+    }
+}
