@@ -231,6 +231,47 @@ public sealed class BethesdaActorPortraitTests
         Assert.Equal(3, scene.MeshParts.Count);
     }
 
+    /// <summary>A Skyrim hat follows head and neck and belongs to the head; a hood lies on the shoulders too and counts above them.</summary>
+    /// <param name="bones">What the piece follows besides the head.</param>
+    /// <param name="faceHidden">Whether the piece stands in for the whole head, as an executioner's hood does.</param>
+    [Theory]
+    [InlineData("NPC Neck [Neck]", false)]
+    [InlineData("NPC Spine2 [Spn2]", false)]
+    [InlineData("NPC Spine2 [Spn2]", true)]
+    public void SkyrimHatsAndHoodsKeepThePortrait(string bones, bool faceHidden)
+    {
+        var (scene, appearance) = Fixture(BethesdaGame.Skyrim);
+        var head = scene.Nodes.FindIndex(node => node.LookupName == "NPC Head [Head]");
+        var other = scene.Nodes.FindIndex(node => node.LookupName == bones);
+        var part = Part("hat.nif", null, head);
+        scene.MeshParts.Add(new BethesdaViewerMeshPart
+        {
+            Name = part.Name,
+            Submesh = part.Submesh,
+            Skin = new BethesdaViewerSkinBinding
+            {
+                JointNodeIndices = [other, head],
+                InverseBindMatrices = [Matrix4x4.Identity, Matrix4x4.Identity],
+                PerVertexInfluences = [[(1, 1f)], [(1, 1f)], [(1, 1f)]]
+            }
+        });
+        appearance.EquippedItems!.Add(new EquippedItem { MeshPath = "hat.nif", BipedFlags = 2 });
+        if (faceHidden)
+        {
+            scene.MeshParts.RemoveAt(0);
+        }
+        var index = scene.MeshParts.Count - 1;
+        var hood = bones != "NPC Neck [Neck]";
+
+        var binding = Assert.IsType<BethesdaActorPortraitBinding>(BethesdaActorPortraitPolicy.Bind(scene, appearance));
+        Assert.Equal(!hood, binding.HeadParts.Contains(index));
+        Assert.Equal(hood, binding.SuitParts!.Contains(index));
+        Assert.Equal(faceHidden, binding.NeckNode is not null);
+
+        scene.MeshParts.RemoveAt(index);
+        Assert.Equal(faceHidden, BethesdaActorPortraitPolicy.Bind(scene, appearance) is null);
+    }
+
     /// <summary>An unsupported rigid equipment owner cannot be omitted from a guessed portrait.</summary>
     [Fact]
     public void UnclassifiedSkyrimRigidEquipmentRetainsFullFrame()

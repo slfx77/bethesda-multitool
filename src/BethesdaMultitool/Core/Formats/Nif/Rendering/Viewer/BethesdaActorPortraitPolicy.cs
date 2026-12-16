@@ -117,10 +117,12 @@ internal static class BethesdaActorPortraitPolicy
             }
         }
 
-        if (headParts.Count == 0)
+        // A mask in the head slot of a Skyrim person leaves no head; the mask is framed in its place.
+        if (headParts.Count == 0 && scene.Game != BethesdaGame.Skyrim)
         {
             return null;
         }
+        var hoods = new HashSet<int>();
         if (scene.Game is BethesdaGame.Oblivion or BethesdaGame.Fallout3 or BethesdaGame.FalloutNewVegas)
         {
             string?[] paths = [appearance.HairNifPath, appearance.LeftEyeNifPath, appearance.RightEyeNifPath,
@@ -155,14 +157,10 @@ internal static class BethesdaActorPortraitPolicy
                 var part = scene.MeshParts[index];
                 if (part.Skin is { JointNodeIndices.Length: > 0 } skin)
                 {
-                    if (skin.JointNodeIndices.All(joint => DescendsFrom(scene, joint, nodes[0])))
+                    if (skin.JointNodeIndices.Any(joint => DescendsFrom(scene, joint, nodes[0])))
                     {
-                        headParts.Add(index);
-                    }
-                    else if (!skin.JointNodeIndices.Contains(nodes[chest]) &&
-                             skin.JointNodeIndices.Any(joint => DescendsFrom(scene, joint, nodes[0])))
-                    {
-                        return null;
+                        // A hat follows head and neck. A hood lies on the shoulders as well and counts above the head joint.
+                        (skin.JointNodeIndices.Contains(nodes[chest]) ? hoods : headParts).Add(index);
                     }
                 }
                 else if (part.NodeIndex is { } node && DescendsFrom(scene, node, nodes[0]))
@@ -180,8 +178,11 @@ internal static class BethesdaActorPortraitPolicy
             .Where(pair => !headParts.Contains(pair.index) &&
                            pair.part.Skin?.JointNodeIndices.Contains(nodes[chest]) == true)
             .Select(pair => pair.index).ToHashSet();
-        return torsoParts.Count == 0 ? null : new BethesdaActorPortraitBinding(
-            nodes[0], nodes[chest], nodes[left], nodes[right], headParts, torsoParts);
+        return torsoParts.Count == 0 || headParts.Count + hoods.Count == 0 ? null : new BethesdaActorPortraitBinding(
+            nodes[0], nodes[chest], nodes[left], nodes[right], headParts, torsoParts, hoods)
+        {
+            NeckNode = headParts.Count == 0 ? nodes[1] : null
+        };
     }
 
     /// <summary>Resolves a Morrowind NPC, which has no TES4-family appearance, from its own composition.</summary>
