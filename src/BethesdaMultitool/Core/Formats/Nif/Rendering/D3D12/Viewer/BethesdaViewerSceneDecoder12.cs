@@ -182,6 +182,11 @@ internal static class BethesdaViewerSceneDecoder12
                 decoded = decoded with { OriginalSkyrimHairTint = sseHairTint };
             }
             decoded = WithClassicReflection(decoded, native.ShaderMetadata);
+            if (OnlyBendsThePicture(native))
+            {
+                decoded = decoded with { Indices = [] };
+            }
+
             decodedSubmeshes[index] = decoded;
             containsParticleSource |= native.ParticleRuntime is not null;
             parts[index] = new DecodedBethesdaViewerMeshPart12(
@@ -252,6 +257,17 @@ internal static class BethesdaViewerSceneDecoder12
                 ClassicEnvironmentMapTakesLight = reflection.TakesSurfaceLight
             }
             : decoded;
+    }
+
+    /// <summary>
+    ///     True for a shape that only bends the picture behind it, such as the hot air below a Mister Handy. The viewer
+    ///     has no pass for that, and the world view leaves these shapes out too. The part stays in the list without
+    ///     triangles, because animation tracks address parts by index.
+    /// </summary>
+    private static bool OnlyBendsThePicture(RenderableSubmesh native)
+    {
+        return NifRefractionShapePolicy.ShouldSkipUnsupportedDistortion(
+            NifRefractionShapePolicy.Fallout4BsVersion, native.ShaderMetadata, native.DiffuseTexturePath);
     }
 
     private static BethesdaViewerAnimationClip[] SnapshotValidAnimationClips(

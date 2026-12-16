@@ -422,6 +422,42 @@ public sealed class BethesdaViewerSceneDecoder12Tests
         Assert.Null(source.ClassicEnvironmentMapTexturePath);
     }
 
+    /// <summary>A shape that only bends the picture behind it keeps its place in the list and draws nothing.</summary>
+    [Theory]
+    [InlineData("BSShaderPPLightingProperty", 0x8000u, null, "textures/effects/fxwhite.dds", false)]
+    [InlineData("BSShaderPPLightingProperty", 0x10000u, null, "textures/effects/fxwhite.dds", false)]
+    [InlineData("BSLightingShaderProperty", 0x8000u, null, "textures/effects/haze.dds", false)]
+    [InlineData("BSShaderPPLightingProperty", 0x80u, null, "textures/effects/fxwhite.dds", true)]
+    [InlineData("BSLightingShaderProperty", 0x10000u, "materials/props/bottle.bgsm", "textures/props/bottle_d.dds", true)]
+    public void DecodeLeavesOutShapesThatOnlyBendThePicture(
+        string property, uint flags, string? material, string diffuse, bool draws)
+    {
+        var scene = new BethesdaViewerScene("haze", BethesdaViewerScenePurpose.RawNif);
+        foreach (var metadata in new NifShaderTextureMetadata?[]
+                 {
+                     new() { PropertyType = property, ShaderFlags = flags, MaterialPath = material },
+                     null
+                 })
+        {
+            scene.MeshParts.Add(new BethesdaViewerMeshPart
+            {
+                Name = "part",
+                NodeIndex = BethesdaViewerScene.RootNodeIndex,
+                Submesh = new RenderableSubmesh
+                {
+                    Positions = [0f, 0f, 0f, 1f, 0f, 0f, 0f, 1f, 0f],
+                    Triangles = [0, 1, 2],
+                    DiffuseTexturePath = diffuse,
+                    ShaderMetadata = metadata
+                }
+            });
+        }
+
+        var parts = BethesdaViewerSceneDecoder12.Decode(scene).MeshParts;
+
+        Assert.Equal([draws ? 3 : 0, 3], parts.Select(part => part.Submesh.Indices.Length));
+    }
+
     // vertexColors flows through the initializer because UseVertexColors / VertexColors are
     // init-only on RenderableSubmesh — a submesh's colour state is fixed at construction.
     private static RenderableSubmesh Triangle(

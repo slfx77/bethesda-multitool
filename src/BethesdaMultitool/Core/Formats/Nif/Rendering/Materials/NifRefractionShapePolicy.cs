@@ -9,7 +9,9 @@ namespace BethesdaMultitool.Core.Formats.Nif.Rendering.Materials;
 internal static class NifRefractionShapePolicy
 {
     private const uint RefractionFlags = (1u << 15) | (1u << 16);
-    private const uint Fallout4BsVersion = 130;
+
+    /// <summary>The stream version of Fallout 4, the only one whose flagged bottles are ordinary surfaces.</summary>
+    internal const uint Fallout4BsVersion = 130;
 
     internal static bool ShouldSkipUnsupportedDistortion(
         uint bsVersion,
