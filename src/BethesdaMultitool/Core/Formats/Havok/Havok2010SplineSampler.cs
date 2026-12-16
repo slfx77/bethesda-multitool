@@ -9,13 +9,21 @@ internal sealed class Havok2010SplineSampler
 {
     private readonly Havok2010SplineAnimation animation;
     private readonly ImmutableArray<Havok2010SplineBlock> blocks;
+    private readonly ImmutableArray<Havok2010SplineTransform> resting;
 
     /// <summary>Retains validated, immutable block data.</summary>
-    private Havok2010SplineSampler(Havok2010SplineAnimation animation, ImmutableArray<Havok2010SplineBlock> blocks)
+    private Havok2010SplineSampler(Havok2010SplineAnimation animation, ImmutableArray<Havok2010SplineBlock> blocks,
+        ImmutableArray<Havok2010SplineTransform> resting)
     {
         this.animation = animation;
         this.blocks = blocks;
+        this.resting = resting;
     }
+
+    /// <summary>The same clip with bones that it does not move: their transforms follow those of the stored tracks in every sample.</summary>
+    /// <param name="transforms">The resting transforms.</param>
+    internal Havok2010SplineSampler WithResting(ImmutableArray<Havok2010SplineTransform> transforms) =>
+        new(animation, blocks, transforms);
 
     /// <summary>Decodes supported storage once without sampling, normalizing or inferring binding semantics.</summary>
     /// <param name="animation">Exact stored animation returned by the packfile reader.</param>
@@ -26,7 +34,7 @@ internal sealed class Havok2010SplineSampler
     public static Havok2010SplineSampler Create(Havok2010SplineAnimation animation, CancellationToken cancellationToken = default)
     {
         ArgumentNullException.ThrowIfNull(animation);
-        return new Havok2010SplineSampler(animation, Havok2010SplineDecoder.Decode(animation, cancellationToken));
+        return new Havok2010SplineSampler(animation, Havok2010SplineDecoder.Decode(animation, cancellationToken), []);
     }
 
     /// <summary>Samples original track order. Finite nonnegative times beyond duration retain the final sample.</summary>
@@ -64,7 +72,7 @@ internal sealed class Havok2010SplineSampler
 
         var spanFrame = (int)spanPosition;
         var block = blocks[blockIndex];
-        var transforms = ImmutableArray.CreateBuilder<Havok2010SplineTransform>(block.Transforms.Length);
+        var transforms = ImmutableArray.CreateBuilder<Havok2010SplineTransform>(block.Transforms.Length + resting.Length);
         foreach (var track in block.Transforms)
         {
             cancellationToken.ThrowIfCancellationRequested();
@@ -74,6 +82,8 @@ internal sealed class Havok2010SplineSampler
                 new Quaternion(rotation.X, rotation.Y, rotation.Z, rotation.W),
                 Evaluate(track.Scale, blockTime, spanFrame, animation.FrameDuration)));
         }
+
+        transforms.AddRange(resting);
 
         var floats = ImmutableArray.CreateBuilder<float>(block.Floats.Length);
         foreach (var track in block.Floats)

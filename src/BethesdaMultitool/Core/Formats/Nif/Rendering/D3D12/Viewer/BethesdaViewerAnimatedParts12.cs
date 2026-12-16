@@ -44,8 +44,9 @@ internal static class BethesdaViewerAnimatedParts12
     }
 
     /// <summary>
-    ///     Tells which nodes a Havok pose moves: every node it writes, and every node below one. The tails of Skyrim's Argonians
-    ///     and Khajiit hang on bones that only the model's skeleton has; they keep their own place and follow the hips.
+    ///     Tells which nodes a Havok pose reaches: every node it writes, and every node below one. The tails of Skyrim's
+    ///     Argonians and Khajiit hang on bones that only the model's skeleton has; they keep their own place and follow the
+    ///     hips. A bone that a worn piece brought with it counts as reached, too: it holds still at the actor's root.
     /// </summary>
     /// <param name="nodes">The scene's nodes, parents first.</param>
     /// <param name="havok">The pose or clip bound to them.</param>
@@ -59,10 +60,8 @@ internal static class BethesdaViewerAnimatedParts12
         }
         for (var node = 0; node < posed.Length; node++)
         {
-            if (nodes[node].ParentIndex is { } parent && parent < node)
-            {
-                posed[node] |= posed[parent];
-            }
+            posed[node] |= nodes[node].Role == BethesdaViewerNodeRole.Attachment ||
+                           nodes[node].ParentIndex is { } parent && parent < node && posed[parent];
         }
         return posed;
     }

@@ -217,6 +217,7 @@ internal static class NpcExportSceneBuilder
                 source, nodeIndicesByBoneName);
             return;
         }
+        var joints = new Dictionary<string, int>(nodeIndicesByBoneName, nodeIndicesByBoneName.Comparer);
         var visible = new List<NifExportExtractor.ExtractedMeshPart>();
         var sseMaterial = sse ? new SkyrimSeActorMaterial(raw.Data, raw.Info) : null;
         foreach (var part in extracted.MeshParts)
@@ -225,13 +226,7 @@ internal static class NpcExportSceneBuilder
             {
                 throw new NotSupportedException($"Skyrim actor part has no explicit skin binding: {nifPath} / {part.Name}");
             }
-            foreach (var bone in part.Skin.BoneNames)
-            {
-                if (!nodeIndicesByBoneName.ContainsKey(bone))
-                {
-                    throw new NotSupportedException($"Skyrim actor part references missing skeleton joint '{bone}': {nifPath}");
-                }
-            }
+            AddOwnBones(scene, extracted, part.Skin, joints);
             IReadOnlyList<OriginalSkyrimBipedState.PartitionSelection> selections = source is not null && biped is not null
                 ? biped.SelectPartitions(raw.Data, raw.Info, part.Submesh, source, part.Skin)
                 : [new OriginalSkyrimBipedState.PartitionSelection(
@@ -256,7 +251,27 @@ internal static class NpcExportSceneBuilder
         }
         foreach (var part in visible)
         {
-            AddSkinnedPart(scene, part, nodeIndicesByBoneName, nifPath);
+            AddSkinnedPart(scene, part, joints, nifPath);
+        }
+    }
+
+    /// <summary>
+    ///     Hangs the bones that only the piece has, such as one of the horker's, on the root of the scene, each at the place it
+    ///     has in the piece (BipedAnim::AttachSkinnedObject attaches a bone that the skeleton does not have to the actor's root).
+    /// </summary>
+    private static void AddOwnBones(GlbScene scene, NifExportExtractor.ExtractedScene piece,
+        NifExportExtractor.ExtractedSkinBinding skin, Dictionary<string, int> joints)
+    {
+        for (var index = 0; index < skin.BoneNames.Length; index++)
+        {
+            var bone = skin.BoneNames[index];
+            if (joints.ContainsKey(bone))
+            {
+                continue;
+            }
+            var own = piece.Nodes.FirstOrDefault(node => node.BlockIndex == skin.BoneBlockIndices[index])
+                ?? throw new InvalidDataException($"Skyrim actor part references a bone without a place: '{bone}'.");
+            joints.Add(bone, scene.AddNode(bone, GlbScene.RootNodeIndex, own.LocalTransform, own.LocalTransform, GlbNodeKind.Attachment));
         }
     }
 

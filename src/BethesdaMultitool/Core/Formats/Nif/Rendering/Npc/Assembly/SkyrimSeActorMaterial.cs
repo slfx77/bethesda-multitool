@@ -26,7 +26,10 @@ internal sealed class SkyrimSeActorMaterial
         _decoder = new Lazy<NifBlockDecoder>(() => new NifBlockDecoder(NifSchema.LoadEmbedded(), info, data));
     }
 
-    /// <summary>Copies a selected shape with its strict typed BS100 lighting values.</summary>
+    /// <summary>
+    ///     Copies a selected shape with its strict typed BS100 lighting values. A glowing effect surface, such as a wisp's body or
+    ///     the fire of a flame atronach, has no lighting values and is given back as it is.
+    /// </summary>
     /// <param name="mesh">Borrowed extracted geometry and shader metadata.</param>
     /// <returns>An owned geometry/descriptor copy with explicit SSE values; original TESV metadata remains null.</returns>
     /// <exception cref="InvalidDataException">The source shape or material identity is malformed.</exception>
@@ -40,6 +43,11 @@ internal sealed class SkyrimSeActorMaterial
         }
         var header = NifSceneGraphBlockReader.ParseBsTriShapeHeader(_data, _info.Blocks[mesh.SourceBlockIndex],
             _info.BsVersion, _info.BinaryVersion, false);
+        if (header is { } effect && (uint)effect.ShaderRef < (uint)_info.Blocks.Count &&
+            _info.Blocks[effect.ShaderRef].TypeName == "BSEffectShaderProperty")
+        {
+            return mesh;
+        }
         if (header is null || (uint)header.Value.ShaderRef >= (uint)_info.Blocks.Count ||
             _info.Blocks[header.Value.ShaderRef].TypeName != NifSkyrimLightingShaderView.Type ||
             mesh.ShaderMetadata is not { PropertyType: NifSkyrimLightingShaderView.Type } shader)

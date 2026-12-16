@@ -141,7 +141,10 @@ internal sealed class OriginalSkyrimBipedState
         return result;
     }
 
-    /// <summary>Preserves source triangle order/winding and requires complete, exact partition coverage.</summary>
+    /// <summary>
+    ///     Preserves source triangle order/winding and requires complete, exact partition coverage. A triangle with two equal
+    ///     corners draws nothing and is left out: the dragons' body pieces store one, which only one of the two lists keeps.
+    /// </summary>
     internal static ushort[] SelectTriangles(ushort[] source, int vertexCount, IReadOnlyList<ushort[]> partitions,
         IReadOnlyList<bool> visible)
     {
@@ -159,6 +162,10 @@ internal sealed class OriginalSkyrimBipedState
             }
             for (var index = 0; index < faces.Length; index += 3)
             {
+                if (IsCollapsed(faces[index], faces[index + 1], faces[index + 2]))
+                {
+                    continue;
+                }
                 var key = Triangle(faces[index], faces[index + 1], faces[index + 2]);
                 if (!membership.TryGetValue(key, out var flags))
                 {
@@ -171,6 +178,10 @@ internal sealed class OriginalSkyrimBipedState
         for (var index = 0; index < source.Length; index += 3)
         {
             var a = source[index]; var b = source[index + 1]; var c = source[index + 2];
+            if (IsCollapsed(a, b, c))
+            {
+                continue;
+            }
             if ((uint)a >= vertexCount || (uint)b >= vertexCount || (uint)c >= vertexCount ||
                 !membership.TryGetValue(Triangle(a, b, c), out var flags) || flags.Count == 0)
             {
@@ -186,6 +197,8 @@ internal sealed class OriginalSkyrimBipedState
     }
 
     internal sealed record PartitionSelection(ushort[] Triangles, TextureSetRecord? TextureSet);
+
+    private static bool IsCollapsed(int a, int b, int c) => a == b || b == c || a == c;
 
     private static (int, int, int) Triangle(int a, int b, int c)
     {

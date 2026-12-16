@@ -172,9 +172,9 @@ internal sealed class BethesdaViewerHavokAnimation
         }
         var count = skeleton.Bones.Length;
         if (count == 0 || skeleton.ParentIndices.Length != count || skeleton.ReferencePose.Length != count ||
-            animation.TransformTrackCount != count)
+            animation.TransformTrackCount is 0 || animation.TransformTrackCount > count)
         {
-            throw new InvalidDataException("Explicit full-actor playback requires a complete transform track for every HKX bone.");
+            throw new InvalidDataException("Explicit full-actor playback requires transform tracks for the bones of the HKX skeleton.");
         }
         // Original BSFixedString hashes ASCII a-z as A-Z and compares intern entries with BSstricmp.
         // Refuse other alphabets instead of substituting .NET's wider Unicode folding rules.
@@ -196,6 +196,13 @@ internal sealed class BethesdaViewerHavokAnimation
             throw new InvalidDataException("The selected HKX skeleton root does not match its authored name.");
         }
         var tracks = ResolveMap(binding.TransformTrackToBoneIndices, animation.TransformTrackCount, count);
+        // Dragons and trolls leave a few bones out of their clips. Such a bone keeps the skeleton's reference pose
+        // (generateInternal 0xDC4F69 copies an absent bone's reference lanes unchanged).
+        var resting = Enumerable.Range(0, count).Except(tracks).ToImmutableArray();
+        tracks = tracks.AddRange(resting);
+        var restingPose = resting.Select(bone => skeleton.ReferencePose[bone]).Select(static pose =>
+            new Havok2010SplineTransform(new Vector4(pose.Translation, pose.TranslationW), pose.Rotation,
+                new Vector4(pose.Scale, pose.ScaleW))).ToImmutableArray();
         var nodesByName = new Dictionary<string, int>(StringComparer.OrdinalIgnoreCase);
         var nodeBones = Enumerable.Repeat(-1, sceneNodes.Count).ToArray();
         for (var node = 0; node < sceneNodes.Count; node++)
@@ -234,7 +241,7 @@ internal sealed class BethesdaViewerHavokAnimation
             ? ReadNativeUniformScale(node.LocalTransform) : 1f).ToImmutableArray();
         ValidateBoundWorlds(skeleton, sceneNodes, nodeBones, nodeScales);
         var floatSlots = ResolveMap(binding.FloatTrackToFloatSlotIndices,
-            animation.FloatTrackCount, skeleton.FloatSlots.Length, requireComplete: false);
+            animation.FloatTrackCount, skeleton.FloatSlots.Length);
         var floatNodes = ImmutableArray.CreateBuilder<int>(floatSlots.Length);
         var claimedFloatNodes = new HashSet<int>();
         foreach (var slot in floatSlots)
@@ -252,7 +259,7 @@ internal sealed class BethesdaViewerHavokAnimation
             floatNodes.Add(node);
         }
         return new BethesdaViewerHavokAnimation(skeleton,
-            Havok2010SplineSampler.Create(animation, cancellationToken), tracks, nodeBones.ToImmutableArray(),
+            Havok2010SplineSampler.Create(animation, cancellationToken).WithResting(restingPose), tracks, nodeBones.ToImmutableArray(),
             floatNodes.MoveToImmutable(), nodeScales, rootNode, anchorNode, animation.Duration,
             $"{Convert.ToHexStringLower(SHA256.HashData(animationFile.SourceBytes.AsSpan()))}:" +
             Convert.ToHexStringLower(SHA256.HashData(skeletonFile.SourceBytes.AsSpan())));
@@ -546,11 +553,9 @@ internal sealed class BethesdaViewerHavokAnimation
     }
 
     /// <summary>Expands only the witnessed empty-map identity convention and refuses conflicting explicit destinations.</summary>
-    private static ImmutableArray<int> ResolveMap(ImmutableArray<short> stored, int trackCount,
-        int destinationCount, bool requireComplete = true)
+    private static ImmutableArray<int> ResolveMap(ImmutableArray<short> stored, int trackCount, int destinationCount)
     {
-        if (trackCount < 0 || (!stored.IsEmpty && stored.Length != trackCount) ||
-            (requireComplete && trackCount != destinationCount))
+        if (trackCount < 0 || (!stored.IsEmpty && stored.Length != trackCount))
         {
             throw new InvalidDataException("HKX binding map extent does not match its source tracks.");
         }
@@ -569,7 +574,10 @@ internal sealed class BethesdaViewerHavokAnimation
         return result.MoveToImmutable();
     }
 
-    /// <summary>Allows omitted source carriers and auxiliary roots, requiring the same nearest mapped ancestry on both graphs.</summary>
+    /// <summary>
+    ///     Allows omitted source carriers and auxiliary roots, requiring the same nearest mapped ancestry on both graphs. A node
+    ///     with no mapped node below it may hang elsewhere, as the werewolf's magic node does: the game maps by name alone.
+    /// </summary>
     private static void ValidateNamedTopology(Havok2010Skeleton skeleton,
         IReadOnlyList<BethesdaViewerNode> nodes, int[] nodeBones, int rootNode)
     {
@@ -598,12 +606,28 @@ internal sealed class BethesdaViewerHavokAnimation
             {
                 parentBone = skeleton.ParentIndices[parentBone];
             }
-            if ((parentNode < 0) != (parentBone < 0) ||
-                (parentNode >= 0 && nodeBones[parentNode] != parentBone))
+            if (((parentNode < 0) != (parentBone < 0) ||
+                 parentNode >= 0 && nodeBones[parentNode] != parentBone) && HasMappedBelow(nodes, nodeBones, node))
             {
                 throw new InvalidDataException($"HKX/NIF named ancestry disagrees at '{nodes[node].LookupName}'.");
             }
         }
+    }
+
+    private static bool HasMappedBelow(IReadOnlyList<BethesdaViewerNode> nodes, int[] nodeBones, int ancestor)
+    {
+        for (var node = ancestor + 1; node < nodes.Count; node++)
+        {
+            for (var above = nodeBones[node] >= 0 ? nodes[node].ParentIndex ?? -1 : -1; above >= ancestor;
+                 above = nodes[above].ParentIndex ?? -1)
+            {
+                if (above == ancestor)
+                {
+                    return true;
+                }
+            }
+        }
+        return false;
     }
 
     /// <summary>Rejects nonfinite native or applied worlds without imposing equality between independently authored rest poses.</summary>

@@ -57,7 +57,7 @@ public sealed class SkyrimActorCompositionTests
     [Theory]
     [InlineData("missing", "baked.nif")]
     [InlineData("rigid", "skin")]
-    [InlineData("joint", "joint")]
+    [InlineData("all", "baked.nif")]
     [InlineData("profile", "profile")]
     public void AHeadThatFailsIsLeftOutWithANote(string scenario, string reason)
     {
@@ -70,8 +70,11 @@ public sealed class SkyrimActorCompositionTests
             case "rigid":
                 files.Write("baked.nif", NifK4SkyrimFixtures.Scene());
                 break;
-            case "joint":
-                files.Write("skeleton.nif", NifK4SkyrimFixtures.SceneAtUserVersion(12));
+            case "all":
+                foreach (var name in new[] { "body.nif", "clothing.nif", "baked.nif" })
+                {
+                    File.Delete(Path.Combine(files.Directory, "meshes", name));
+                }
                 break;
             case "profile":
                 files.Write("baked.nif", NifK4SkyrimFixtures.SceneAtUserVersion(11));
@@ -85,7 +88,7 @@ public sealed class SkyrimActorCompositionTests
         var caches = new NpcCompositionCaches();
         var plan = NpcCompositionPlanner.CreatePlan(Appearance(), meshes, textures, caches,
             new NpcCompositionOptions { IncludeWeapon = false });
-        if (scenario == "joint")
+        if (scenario == "all")
         {
             var error = Assert.Throws<NotSupportedException>(() =>
                 NpcCompositionExportAdapter.BuildNpc(plan, meshes, textures, caches));

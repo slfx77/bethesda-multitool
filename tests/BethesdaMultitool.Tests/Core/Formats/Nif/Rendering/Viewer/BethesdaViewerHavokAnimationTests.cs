@@ -151,12 +151,71 @@ public sealed class BethesdaViewerHavokAnimationTests
         Assert.Equal("hkFade:unused", binding.Skeleton.FloatSlots[0]);
     }
 
+    /// <summary>A node that nothing hangs on may have another parent in the model than in the animation skeleton; the game goes by its name.</summary>
+    [Fact]
+    public void ALoneNodeMayHangElsewhere()
+    {
+        var (file, skeleton, nodes) = Fixture();
+        nodes[2] = Node("child", 0, Matrix4x4.Identity);
+        var binding = BethesdaViewerHavokAnimation.Create(file, skeleton, nodes, TestContext.Current.CancellationToken);
+        var worlds = new Matrix4x4[nodes.Length];
+        Evaluator(binding, nodes).EvaluateNodeWorlds(0f, worlds);
+        Assert.Equal(nodes[0].LocalTransform.Translation.X + binding.SampleSource(0f).Transforms[2].Translation.X,
+            worlds[2].Translation.X);
+    }
+
+    /// <summary>A clip that leaves out bones, as the dragons' do, keeps those bones in the skeleton's reference pose.</summary>
+    /// <param name="stored">Whether the clip names its bones; without a list its tracks are the first bones in order.</param>
+    [Theory]
+    [InlineData(false)]
+    [InlineData(true)]
+    public void ABoneWithoutATrackKeepsTheReferencePose(bool stored)
+    {
+        var (file, skeleton, nodes) = Fixture();
+        var rig = skeleton.Skeletons[0];
+        // The rig gets one more bone than the clip has tracks, before the last one when the clip lists its bones.
+        var rest = new Havok2010ReferenceTransform(new Vector3(0, 7, 0), 0, Quaternion.Identity, Vector3.One, 0);
+        var at = stored ? 2 : 3;
+        skeleton = skeleton with
+        {
+            Skeletons =
+            [
+                rig with
+                {
+                    ParentIndices = rig.ParentIndices.Insert(at, 0),
+                    Bones = rig.Bones.Insert(at, new("rigid", false)),
+                    ReferencePose = rig.ReferencePose.Insert(at, rest)
+                }
+            ]
+        };
+        if (stored)
+        {
+            file = file with { AnimationBindings = [file.AnimationBindings[0] with { TransformTrackToBoneIndices = [0, 1, 3] }] };
+        }
+        nodes[3] = Node("rigid", 1, Matrix4x4.CreateTranslation(0, 0, 4));
+        var binding = BethesdaViewerHavokAnimation.Create(file, skeleton, nodes, TestContext.Current.CancellationToken);
+        var sample = binding.SampleSource(.5f);
+        Assert.Equal(4, sample.Transforms.Length);
+        Assert.Equal(new Vector4(0, 7, 0, 0), sample.Transforms[3].Translation);
+        var locals = nodes.Select(static node => node.LocalTransform).ToArray();
+        binding.Evaluate(.5f, locals, new bool[nodes.Length]);
+        Assert.Equal(new Vector3(0, 7, 0), locals[3].Translation);
+        Assert.Equal(sample.Transforms[2].Translation.X, locals[2].Translation.X);
+
+        // More tracks than bones stay refused.
+        var fewer = rig with
+        {
+            ParentIndices = rig.ParentIndices[..2], Bones = rig.Bones[..2], ReferencePose = rig.ReferencePose[..2]
+        };
+        Assert.Throws<InvalidDataException>(() => BethesdaViewerHavokAnimation.Create(file,
+            skeleton with { Skeletons = [fewer] }, nodes, TestContext.Current.CancellationToken));
+    }
+
     /// <summary>Malformed or unsupported bindings cannot become apparently valid static playback.</summary>
     [Theory]
     [InlineData("duplicate-map")]
     [InlineData("negative-map")]
     [InlineData("missing-bone")]
-    [InlineData("wrong-ancestry")]
     [InlineData("cross-tree-ancestry")]
     [InlineData("duplicate-name")]
     [InlineData("wrong-skeleton")]
@@ -179,9 +238,6 @@ public sealed class BethesdaViewerHavokAnimationTests
                 break;
             case "missing-bone":
                 nodes[2] = Node("different", 1, Matrix4x4.Identity);
-                break;
-            case "wrong-ancestry":
-                nodes[2] = Node("child", 0, Matrix4x4.Identity);
                 break;
             case "cross-tree-ancestry":
                 // The camera is a separate HKX root, not a child of the actor's named root.

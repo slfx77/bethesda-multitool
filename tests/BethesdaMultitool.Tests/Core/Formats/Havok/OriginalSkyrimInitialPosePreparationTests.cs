@@ -42,6 +42,26 @@ public sealed class OriginalSkyrimInitialPosePreparationTests
         Assert.Empty(result.ExcludedModifiers);
     }
 
+    /// <summary>A creature's graph without the people's inputs, such as the weapon in hand, starts from its own defaults.</summary>
+    [Fact]
+    public void AGraphWithoutThePeoplesInputsKeepsItsOwnStart()
+    {
+        var graph = Graph(100, Object(100, "hkbManualSelectorGenerator"), Object(300, "hkbClipGenerator")) with
+        {
+            ManualSelectors = [new(A(100), null, "creature", [A(300)], 0)],
+            ClipGenerators = [Clip(300)]
+        };
+        graph = graph with
+        {
+            BehaviorGraphData = [graph.BehaviorGraphData[0] with { VariableInfos = graph.BehaviorGraphData[0].VariableInfos[9..] }],
+            BehaviorGraphStrings = [graph.BehaviorGraphStrings[0] with { VariableNames = graph.BehaviorGraphStrings[0].VariableNames[9..] }],
+            VariableValueSets = [graph.VariableValueSets[0] with
+                { WordVariableValues = graph.VariableValueSets[0].WordVariableValues[9..] }]
+        };
+        var result = Prepare(Project(), Sources(graph), []);
+        Assert.Equal(42f, Assert.Single(result.Transforms).Translation.X);
+    }
+
     /// <summary>Actor input wins at the root and child graph defaults cannot reset linked root variables.</summary>
     /// <param name="rightHand">A qualified physical weapon type selecting its own authored child slot.</param>
     [Theory]
@@ -304,11 +324,48 @@ public sealed class OriginalSkyrimInitialPosePreparationTests
         Assert.Equal(new[] { RigPath, RootPath }, reads);
     }
 
-    /// <summary>Unsupported active nodes fail; an explicitly excluded world modifier is reported rather than silently qualified.</summary>
-    [Fact]
-    public void ReportsExcludedWorldModifierWithoutClaimingFinalEnginePose()
+    /// <summary>An expression that is not evaluated is named; a pose that depends on its variable is refused, whichever way the file names it.</summary>
+    /// <param name="expression">The authored expression.</param>
+    /// <param name="variable">Index of the assigned variable, -1 when only the text names it.</param>
+    /// <param name="refused">Whether the selector reads the variable that the expression writes.</param>
+    [Theory]
+    [InlineData("choice = iState * 2", -1, true)]
+    [InlineData("iState * 2", 9, true)]
+    [InlineData("weight = 0.5", -1, false)]
+    [InlineData("choice == 2", -1, false)]
+    public void AnotherExpressionIsLeftOutUnlessThePoseNeedsIt(string expression, int variable, bool refused)
     {
-        var root = Graph(100, Object(100, "hkbModifierGenerator"), Object(200, "BSLookAtModifier"),
+        var root = Graph(100, Object(100, "hkbModifierGenerator"), Object(200, "hkbEvaluateExpressionModifier"),
+            Object(250, "hkbManualSelectorGenerator"), Object(300, "hkbClipGenerator")) with
+        {
+            ModifierGenerators = [new(A(100), null, "creature", A(200), A(250))],
+            ExpressionModifiers = [new(A(200), null, "state", true, A(210))],
+            ExpressionArrays = [new(A(210), [new(expression, variable, -1, 0)])],
+            VariableBindingSets = [new(A(500), [new("selectedGeneratorIndex", 9, -1, 0)], -1)],
+            ManualSelectors = [new(A(250), A(500), "by state", [A(999), A(300)], 0)],
+            ClipGenerators = [Clip(300)]
+        };
+        if (refused)
+        {
+            Assert.Contains("excluded gameplay output choice",
+                Assert.Throws<NotSupportedException>(() => Prepare(Project(), Sources(root), [])).Message, StringComparison.Ordinal);
+            return;
+        }
+        var result = Prepare(Project(), Sources(root), []);
+        Assert.Equal(42f, Assert.Single(result.Transforms).Translation.X);
+        Assert.Equal(new[] { "hkbEvaluateExpressionModifier" }, result.ExcludedModifiers);
+    }
+
+    /// <summary>Unsupported active nodes fail; an explicitly excluded modifier is reported rather than silently qualified.</summary>
+    /// <param name="modifier">A modifier that needs the world, the time or an event.</param>
+    [Theory]
+    [InlineData("BSLookAtModifier")]
+    [InlineData("hkbEventDrivenModifier")]
+    [InlineData("BSGetTimeStepModifier")]
+    [InlineData("BSModifyOnceModifier")]
+    public void ReportsExcludedWorldModifierWithoutClaimingFinalEnginePose(string modifier)
+    {
+        var root = Graph(100, Object(100, "hkbModifierGenerator"), Object(200, modifier),
             Object(300, "hkbClipGenerator")) with
         {
             ModifierGenerators = [new(A(100), null, "world-dependent", A(200), A(300))],
@@ -316,7 +373,7 @@ public sealed class OriginalSkyrimInitialPosePreparationTests
         };
         var result = Prepare(Project(), Sources(root), []);
         Assert.Equal(42f, result.Transforms[0].Translation.X);
-        Assert.Equal(new[] { "BSLookAtModifier" }, result.ExcludedModifiers);
+        Assert.Equal(new[] { modifier }, result.ExcludedModifiers);
     }
 
     /// <summary>Both local object cycles and cross-file graph cycles fail without repeatedly reading source payloads.</summary>

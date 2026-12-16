@@ -272,10 +272,10 @@ internal sealed class OriginalSkyrimInitialPosePreparation
         }
         if (root && !_privateCharacter)
         {
-            SetInt("i1stPerson", 0); SetInt("currentDefaultState", 0); SetInt("iDrunkVariable", 0);
-            SetInt("iSyncIdleLocomotion", 0); SetInt("iIsInSneak", 0); SetInt("iSyncTurnState", 1);
-            SetInt("iRightHandType", _rightHand); SetInt("iLeftHandType", _leftHand);
-            SetReal("weapAdj", _adjustment);
+            ActorInput("i1stPerson", 0); ActorInput("currentDefaultState", 0); ActorInput("iDrunkVariable", 0);
+            ActorInput("iSyncIdleLocomotion", 0); ActorInput("iIsInSneak", 0); ActorInput("iSyncTurnState", 1);
+            ActorInput("iRightHandType", _rightHand); ActorInput("iLeftHandType", _leftHand);
+            if (_variables.ContainsKey("weapAdj")) { SetReal("weapAdj", _adjustment); }
             if (_rightHand == 8 && (!_variables.TryGetValue("IsCastingRight", out var casting) ||
                                     casting.Type != 0 || casting.Bits != 0))
                 throw new NotSupportedException("The original staff preview requires an authored noncasting startup context.");
@@ -702,7 +702,10 @@ internal sealed class OriginalSkyrimInitialPosePreparation
     /// <exception cref="InvalidDataException">Nesting, relationships, expression destinations or output variable types are invalid.</exception>
     /// <exception cref="NotSupportedException">An active modifier, expression or binding is outside the qualified startup profile.</exception>
     /// <exception cref="OperationCanceledException">The operation was canceled.</exception>
-    /// <remarks>Only the two witnessed body-weight expressions update pose inputs. Excluded activity outputs are tracked so later consumption fails.</remarks>
+    /// <remarks>
+    ///     Only the two witnessed body-weight expressions update pose inputs. The outputs of other expressions and of activity
+    ///     modifiers are tracked, so that a pose that depends on one is refused.
+    /// </remarks>
     private void Modifier(Havok2010Packfile file, Havok2010BehaviorGraphStringData names, Havok2010Address address, int depth = 0)
     {
         _token.ThrowIfCancellationRequested();
@@ -723,11 +726,15 @@ internal sealed class OriginalSkyrimInitialPosePreparation
             foreach (var expression in expressions.Expressions)
             {
                 var compact = string.Concat((expression.Expression ?? "").Where(character => !char.IsWhiteSpace(character)));
-                var (target, value) = compact switch
+                if (compact is not ("bodyMorphWeight=clamp((1-2*weapAdj),0,1)" or "bodyMorphMuscular=clamp((2*weapAdj),0,1)"))
                 {
-                    "bodyMorphWeight=clamp((1-2*weapAdj),0,1)" => ("bodyMorphWeight", Math.Clamp(1 - 2 * Real("weapAdj"), 0, 1)),
-                    "bodyMorphMuscular=clamp((2*weapAdj),0,1)" => ("bodyMorphMuscular", Math.Clamp(2 * Real("weapAdj"), 0, 1)),
-                    _ => throw new NotSupportedException("An active startup expression is outside the qualified body-weight expressions.")
+                    ExcludeExpression(names, compact, expression.AssignmentVariableIndex);
+                    continue;
+                }
+                var (target, value) = compact[..compact.IndexOf('=', StringComparison.Ordinal)] switch
+                {
+                    "bodyMorphWeight" => ("bodyMorphWeight", Math.Clamp(1 - 2 * Real("weapAdj"), 0, 1)),
+                    _ => ("bodyMorphMuscular", Math.Clamp(2 * Real("weapAdj"), 0, 1))
                 };
                 if ((expression.AssignmentVariableIndex != -1 && VariableName(names, expression.AssignmentVariableIndex) != target) ||
                     expression.AssignmentEventIndex != -1)
@@ -763,12 +770,32 @@ internal sealed class OriginalSkyrimInitialPosePreparation
         // These modifiers have external gameplay/world inputs. Retain the limitation explicitly; never claim
         // that they are no-ops or that this initial animation-generator pose equals a running actor's final pose.
         if (source.ClassName is "BSSpeedSamplerModifier" or "BSLookAtModifier" or "hkbKeyframeBonesModifier" or
-            "hkbRigidBodyRagdollControlsModifier" or "hkbFootIkControlsModifier" or "BSEventOnFalseToTrueModifier")
+            "hkbRigidBodyRagdollControlsModifier" or "hkbFootIkControlsModifier" or "BSEventOnFalseToTrueModifier" or
+            // They wait for an event, or count the time: nothing of either has happened when a creature starts.
+            "hkbEventDrivenModifier" or "BSGetTimeStepModifier" or "BSModifyOnceModifier")
         {
             _excluded.Add(source.ClassName);
             return;
         }
         throw new NotSupportedException($"Initial actor pose does not qualify modifier {source.ClassName}.");
+    }
+
+    /// <summary>Leaves out an expression that is not evaluated, and remembers the variable that it would have written.</summary>
+    /// <param name="names">Variable names of the containing graph.</param>
+    /// <param name="expression">The expression without its spaces.</param>
+    /// <param name="variable">Index of the assigned variable, or -1 when the file leaves it to the expression's own text.</param>
+    private void ExcludeExpression(Havok2010BehaviorGraphStringData names, string expression, int variable)
+    {
+        var equals = expression.IndexOf('=', StringComparison.Ordinal);
+        if (variable != -1)
+        {
+            _excludedOutputs.Add(VariableName(names, variable));
+        }
+        else if (equals > 0 && !expression.AsSpan(equals + 1).StartsWith("="))
+        {
+            _excludedOutputs.Add(expression[..equals]);
+        }
+        _excluded.Add("hkbEvaluateExpressionModifier");
     }
 
     /// <summary>Resolves a startup integer from a graph binding, a qualified Boolean enable property or its stored default.</summary>
@@ -899,13 +926,17 @@ internal sealed class OriginalSkyrimInitialPosePreparation
     }
 
     /// <summary>Replaces a validated linked integer input while retaining its authored integer type.</summary>
-    /// <param name="name">Exact existing linked variable name.</param>
+    /// <param name="name">
+    ///     Name of the input. The graphs of most creatures lack the people's inputs, such as the weapon in hand; the game's setter
+    ///     (BShkbAnimationGraph::SetVariableImpl 0xD43680) then changes nothing.
+    /// </param>
     /// <param name="value">Qualified actor value to store; Boolean inputs permit only zero or one.</param>
-    /// <exception cref="InvalidDataException">The input is absent or a Boolean override is invalid.</exception>
+    /// <exception cref="InvalidDataException">A Boolean override is invalid.</exception>
     /// <exception cref="NotSupportedException">The existing input type or excluded-output dependency is unsupported.</exception>
     /// <remarks>Narrow integer types retain their type and are decoded by the same casts when read; no extra range conversion is introduced.</remarks>
-    private void SetInt(string name, int value)
+    private void ActorInput(string name, int value)
     {
+        if (!_variables.ContainsKey(name)) { return; }
         _ = Integer(name);
         var prior = _variables[name];
         if (prior.Type == 0 && value is not (0 or 1)) { throw new InvalidDataException("A Boolean actor input is invalid."); }

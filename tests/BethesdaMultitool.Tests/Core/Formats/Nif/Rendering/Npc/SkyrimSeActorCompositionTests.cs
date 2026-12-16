@@ -80,7 +80,7 @@ public sealed class SkyrimSeActorCompositionTests
     [InlineData("companion", "body_1.nif", "clothing.nif baked.nif")]
     [InlineData("head", "baked.nif", "body_1.nif clothing.nif")]
     [InlineData("profile", "baked.nif", "body_1.nif clothing.nif")]
-    [InlineData("joint", "baked.nif", "")]
+    [InlineData("all", "baked.nif", "")]
     [InlineData("raw-weight", "body_1.nif", "clothing.nif baked.nif")]
     public void APieceThatFailsIsLeftOutWithANote(string failure, string named, string drawn)
     {
@@ -97,9 +97,12 @@ public sealed class SkyrimSeActorCompositionTests
         {
             files.Write("baked.nif", NifK4SkyrimFixtures.SkinnedScene());
         }
-        else if (failure == "joint")
+        else if (failure == "all")
         {
-            files.Write("skeleton.nif", NifK5SkyrimSeFixtures.Scene());
+            foreach (var name in new[] { "body_1.nif", "clothing.nif", "baked.nif" })
+            {
+                File.Delete(Path.Combine(files.Directory, "meshes", name));
+            }
         }
         using var meshes = MeshArchiveSet.Open(AssetSourcePlan.FromPaths([files.Directory]));
         using var textures = new NifTextureResolver();
@@ -116,6 +119,24 @@ public sealed class SkyrimSeActorCompositionTests
         var scene = Assert.IsType<GlbScene>(NpcCompositionExportAdapter.BuildNpc(plan, meshes, textures, caches));
         Assert.Equal(drawn.Split(' '), scene.MeshParts.Select(part => Path.GetFileName(part.Submesh.SourceNifPath)));
         Assert.Contains(scene.SourceNotes, note => note.Contains(named, StringComparison.Ordinal));
+    }
+
+    /// <summary>A bone that the skeleton does not have hangs on the root of the scene, where the piece has it, as a horker's does.</summary>
+    [Fact]
+    public void ABoneOnlyThePieceHasHangsOnTheRoot()
+    {
+        using var files = new ActorFiles();
+        files.Write("skeleton.nif", NifK5SkyrimSeFixtures.Scene());
+        using var meshes = MeshArchiveSet.Open(AssetSourcePlan.FromPaths([files.Directory]));
+        using var textures = new NifTextureResolver();
+        var caches = new NpcCompositionCaches();
+        var plan = NpcCompositionPlanner.CreatePlan(Appearance(), meshes, textures, caches, new NpcCompositionOptions { IncludeWeapon = false });
+        var scene = Assert.IsType<GlbScene>(NpcCompositionExportAdapter.BuildNpc(plan, meshes, textures, caches));
+        Assert.Equal(3, scene.MeshParts.Count);
+        var joint = scene.Nodes[Assert.Single(scene.MeshParts[0].Skin!.JointNodeIndices)];
+        Assert.Equal((GlbNodeKind.Attachment, (string?)null), (joint.Kind, joint.LookupName));
+        Assert.Equal(GlbScene.RootNodeIndex, joint.ParentIndex);
+        Assert.Equal(new Vector3(0, 0, 1), joint.LocalTransform.Translation);
     }
 
     /// <summary>A piece that breaks off halfway leaves no node, no name and no mesh part behind.</summary>
@@ -153,6 +174,29 @@ public sealed class SkyrimSeActorCompositionTests
         Assert.Same(skin, selected.TextureSet);
         Assert.Equal(AllTriangles, part.Submesh.Triangles);
         Assert.Throws<InvalidDataException>(() => state.SelectPartitions(bytes, info, part.Submesh, body));
+    }
+
+    /// <summary>A triangle with two equal corners draws nothing; it does not cost a dragon its body, whichever list keeps it.</summary>
+    [Fact]
+    public void ACollapsedTriangleIsLeftOut()
+    {
+        ushort[] withCollapsed = [0, 1, 2, 1, 1, 3, 1, 3, 2];
+        Assert.Equal(AllTriangles, OriginalSkyrimBipedState.SelectTriangles(withCollapsed, 4,
+            [FirstTriangle, SecondTriangle], [true, true]));
+        Assert.Equal(SecondTriangle, OriginalSkyrimBipedState.SelectTriangles(AllTriangles, 4,
+            [FirstTriangle, [3, 1, 3, 1, 3, 2]], [false, true]));
+        Assert.Throws<InvalidDataException>(() => OriginalSkyrimBipedState.SelectTriangles(withCollapsed, 4,
+            [FirstTriangle], [true]));
+    }
+
+    /// <summary>A body may be one glowing effect surface, as a wisp's is; it has no lighting values to prepare.</summary>
+    [Fact]
+    public void AnEffectSurfaceNeedsNoLightingValues()
+    {
+        var bytes = NifK5SkyrimSeFixtures.EffectScene();
+        var info = Assert.IsType<NifInfo>(NifParser.Parse(bytes));
+        var mesh = new RenderableSubmesh { Positions = [0, 0, 0, 1, 0, 0, 0, 1, 0], Triangles = FirstTriangle, SourceBlockIndex = 1 };
+        Assert.Same(mesh, new SkyrimSeActorMaterial(bytes, info).Prepare(mesh));
     }
 
     /// <summary>The typed partition snapshot owns maps, palettes, triangles and influence buffers.</summary>

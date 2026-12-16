@@ -13,6 +13,10 @@ public sealed class SkyrimActorPoseFallbackTests
     [InlineData("a/idleeat.hkx b/MT_Idle.hkx", "b/MT_Idle.hkx")]
     [InlineData("a/idleeat.hkx b/idle.hkx", "b/idle.hkx")]
     [InlineData("a/walk.hkx b/idle_stand.hkx c/idle_eat.hkx", "b/idle_stand.hkx")]
+    [InlineData("a/BleedOutIdle.hkx b/MTIdle_Crouched.hkx c/MTIdle_Standing.hkx", "c/MTIdle_Standing.hkx")]
+    [InlineData("a/Bleedout_Idle.hkx b/SpitIdle.hkx c/MainIdle.hkx", "c/MainIdle.hkx")]
+    [InlineData("a/BleedOutIdle.hkx b/SpitIdle.hkx", "b/SpitIdle.hkx")]
+    [InlineData("a/BleedOutIdle.hkx", null)]
     [InlineData("idles/walk.hkx", null)]
     public void PicksThePlainStandingClip(string paths, string? expected) =>
         Assert.Equal(expected, SkyrimActorPoseFallback.StandingClip(paths.Split(' ')));

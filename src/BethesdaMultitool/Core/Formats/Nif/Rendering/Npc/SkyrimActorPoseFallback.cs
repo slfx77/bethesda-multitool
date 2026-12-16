@@ -14,8 +14,14 @@ internal static class SkyrimActorPoseFallback
 {
     private const int MaximumFileBytes = 64 * 1024 * 1024;
 
-    /// <summary>The standing clips by preference; a name counts wherever the project keeps the file.</summary>
-    private static readonly string[] StandingClips = ["mt_idle.hkx", "idle.hkx"];
+    /// <summary>
+    ///     The standing clips by preference; a name counts wherever the project keeps the file. The last ones are the troll's,
+    ///     the werewolf's and the dragon's, which have none of the usual names.
+    /// </summary>
+    private static readonly string[] StandingClips =
+    [
+        "mt_idle.hkx", "mtidle.hkx", "idle.hkx", "mainidle.hkx", "mtidle_standing.hkx", "ww_idlebase.hkx", "ground_combatidle.hkx"
+    ];
 
     /// <summary>Runs one step of the preparation and turns its refusal into a note.</summary>
     /// <param name="scene">The scene that takes the note.</param>
@@ -67,7 +73,7 @@ internal static class SkyrimActorPoseFallback
 
     /// <summary>Picks the plain standing clip out of a project's clips.</summary>
     /// <param name="paths">The project's clip paths in their own order.</param>
-    /// <returns>A clip named like the game's standing one, else the first with "idle" in its name, else null.</returns>
+    /// <returns>A clip named like the game's standing ones, else the first other idle that is not of a wounded one, else null.</returns>
     internal static string? StandingClip(IReadOnlyList<string> paths)
     {
         foreach (var name in StandingClips)
@@ -78,6 +84,7 @@ internal static class SkyrimActorPoseFallback
                 return exact;
             }
         }
-        return paths.FirstOrDefault(static path => Path.GetFileName(path).Contains("idle", StringComparison.OrdinalIgnoreCase));
+        return paths.FirstOrDefault(static path => Path.GetFileName(path) is var file &&
+            file.Contains("idle", StringComparison.OrdinalIgnoreCase) && !file.Contains("bleedout", StringComparison.OrdinalIgnoreCase));
     }
 }
