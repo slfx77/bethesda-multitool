@@ -239,6 +239,21 @@ public sealed class SkyrimAppearanceSourceTests
         Assert.DoesNotContain(appearance.AssetUses.Nodes, node => node.Component == "behavior-project");
     }
 
+    /// <summary>The slots at which a race wears its head and hair reach the person, also through a chosen record set.</summary>
+    [Fact]
+    public void HeadSlotsOfTheRaceReachThePerson()
+    {
+        var data = new byte[128];
+        BinaryPrimitives.WriteInt32LittleEndian(data.AsSpan(72), 1);
+        var index = Scan(BethesdaGame.Skyrim, Npc(false), BehaviorRace(("DATA", data)));
+        Assert.Equal(new SkyrimHeadSlots(0, 1), index.Races[RaceId].SkyrimHeadSlots);
+        var selected = new NpcAppearanceIndex { Game = BethesdaGame.Skyrim };
+        NpcAppearanceSelection.Append(selected, index, id => id);
+        var person = new NpcAppearanceFactory(selected).Build(NpcId, selected.Npcs[NpcId], "Skyrim.esm");
+        Assert.Equal(new SkyrimHeadSlots(0, 1), person.SkyrimHeadSlots);
+        Assert.Null(Scan(BethesdaGame.Skyrim, Npc(false), BehaviorRace(("DATA", data[..72]))).Races[RaceId].SkyrimHeadSlots);
+    }
+
     /// <summary>A mesh prefix cannot turn an absolute or traversing RACE project into an admissible asset reference.</summary>
     /// <param name="project">The authored invalid project path, retained by the scanner for diagnosis.</param>
     [Theory]

@@ -116,6 +116,9 @@ internal sealed class NpcAppearance
     /// <summary>Where the race of a Fallout 4 or 76 actor wears headwear; null for another game.</summary>
     public Fallout4HeadSlots? Fallout4HeadSlots { get; init; }
 
+    /// <summary>Where the race of a Skyrim person wears headwear; null for another game.</summary>
+    public SkyrimHeadSlots? SkyrimHeadSlots { get; init; }
+
     public IReadOnlyList<EquippedItem> SkinParts { get; init; } = [];
 
     // Hair color tint (packed 0x00BBGGRR from HCLR subrecord)
@@ -213,6 +216,7 @@ internal sealed class NpcAppearance
             Fallout4Face = Fallout4Face,
             Fallout4FaceRangePath = Fallout4FaceRangePath,
             Fallout4HeadSlots = Fallout4HeadSlots,
+            SkyrimHeadSlots = SkyrimHeadSlots,
             SkinParts = SkinParts,
             HairColor = HairColor,
             Fallout4HairColor = Fallout4HairColor,

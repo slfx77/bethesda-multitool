@@ -2,8 +2,6 @@ using BethesdaMultitool.Core.Formats.Esm.Models.Records.Misc;
 using BethesdaMultitool.Core.Formats.Nif.Parser;
 using BethesdaMultitool.Core.Formats.Nif.Rendering.NpcAssembly;
 using BethesdaMultitool.Core.Formats.Nif.Rendering.Export;
-using BethesdaMultitool.Core.Formats.Nif.Rendering.Skinning;
-using BethesdaMultitool.Core.Formats.Nif.Skinning;
 
 namespace BethesdaMultitool.Core.Formats.Nif.Rendering.Npc.Assembly;
 
@@ -99,130 +97,42 @@ internal sealed class OriginalSkyrimBipedState
         return slot is >= 0 and < 32 ? _textures[slot] : null;
     }
 
+    /// <summary>The other slots, counted from 30, that the piece in a slot fills as well (BipedAnim::HideShowSkinParts).</summary>
+    internal IReadOnlyList<int> SlotsFilledWith(int slot) =>
+        slot is < 0 or >= 32 || _occupied[slot]?.SkyrimArmature is not { } piece
+            ? []
+            : [.. Enumerable.Range(0, 32).Where(other =>
+                other != slot && _occupied[other]?.SkyrimArmature?.AddonFormId == piece.AddonFormId)];
+
+    /// <summary>The visible triangles of a shape, one group for each of its materials.</summary>
+    /// <remarks>
+    ///     A selected model can carry different inherited skin materials in different occupied slots, so the exact groups are
+    ///     given rather than one texture picked by shape name or first slot. The occupied-slot rule is the original game's; the
+    ///     Special Edition is taken to keep it.
+    /// </remarks>
     internal IReadOnlyList<PartitionSelection> SelectPartitions(byte[] data, NifInfo nif, RenderableSubmesh mesh, EquippedItem source,
         NifExportExtractor.ExtractedSkinBinding? sourceSkin = null)
     {
-        var shape = mesh.SourceBlockIndex is { } index && index >= 0 && index < nif.Blocks.Count
-            ? nif.Blocks[index] : throw new InvalidDataException("Skyrim mesh has no original shape identity.");
-        if (!nif.IsBigEndian && nif.BinaryVersion == 0x14020007 && nif.UserVersion == 12 && nif.BsVersion == 100)
-        {
-            return SelectSkyrimSePartitions(mesh, source, sourceSkin);
-        }
-        var skinIndex = NifBlockParsers.ParseShapeSkinInstanceRef(data, shape, nif.BsVersion,
-            nif.BinaryVersion, nif.IsBigEndian, nif.HasInlineStrings);
-        if (skinIndex < 0 || skinIndex >= nif.Blocks.Count ||
-            nif.Blocks[skinIndex].TypeName != "BSDismemberSkinInstance")
+        if (SkyrimBodyPartitions.Read(data, nif, mesh, sourceSkin) is not { } parts)
         {
             var materials = Enumerable.Range(0, 32).Where(slot => _occupied[slot]?.SkyrimArmature is { } selected &&
                 source.SkyrimArmature is { } current && string.Equals(selected.AuthoredModelPath,
                     current.AuthoredModelPath, StringComparison.OrdinalIgnoreCase))
                 .Select(slot => _textures[slot]).DistinctBy(value => value?.FormId).ToArray();
-            if (materials.Length == 0)
+            return materials.Length switch
             {
-                return [];
-            }
-            if (materials.Length > 1)
-            {
-                throw new NotSupportedException("Original Skyrim material selection requires explicit dismember partition identities.");
-            }
-            return [new PartitionSelection(mesh.Triangles, materials[0])];
+                0 => [],
+                1 => [new PartitionSelection((ushort[])mesh.Triangles.Clone(), materials[0])],
+                _ => throw new NotSupportedException("Skyrim material selection requires explicit dismember partition identities.")
+            };
         }
-        var skinBlock = nif.Blocks[skinIndex];
-        var ids = NifBlockParsers.ParseDismemberPartitions(data, skinBlock, nif.IsBigEndian)
-            ?? throw new InvalidDataException("Invalid Skyrim dismember partition identities.");
-        var skin = NifSkinBlockParser.ParseNiSkinInstance(data, skinBlock, nif.IsBigEndian, nif.BinaryVersion)
-            ?? throw new InvalidDataException("Invalid Skyrim skin instance.");
-        if (skin.SkinPartitionRef < 0 || skin.SkinPartitionRef >= nif.Blocks.Count ||
-            nif.Blocks[skin.SkinPartitionRef].TypeName != "NiSkinPartition")
-        {
-            throw new InvalidDataException("Skyrim dismember source has no corresponding NiSkinPartition.");
-        }
-        var block = nif.Blocks[skin.SkinPartitionRef];
-        var partitions = NifSkinPartitionParser.ExtractTrianglePartitions(data, block.DataOffset,
-            block.Size, nif.IsBigEndian, nif.BsVersion);
-        if (partitions is null || partitions.Length != ids.Length)
-        {
-            throw new InvalidDataException("Skyrim body identities and triangle partitions do not correspond.");
-        }
-        // Prove the complete source topology before omitting any group. A selected model can
-        // carry different inherited skin materials in different occupied slots, so emit exact
-        // partition/material groups rather than picking one texture by shape name or first slot.
-        _ = SelectTriangles(mesh.Triangles, mesh.Positions.Length / 3, partitions, new bool[ids.Length]);
-        var selectedMaterials = ids.Where(id => IsVisible(source, id)).Select(MaterialAt)
+        var selectedMaterials = parts.Ids.Where(id => IsVisible(source, id)).Select(MaterialAt)
             .DistinctBy(value => value?.FormId).ToArray();
         var result = new List<PartitionSelection>(selectedMaterials.Length);
         foreach (var material in selectedMaterials)
         {
-            var visible = ids.Select(id => IsVisible(source, id) && MaterialAt(id)?.FormId == material?.FormId).ToArray();
-            var triangles = SelectTriangles(mesh.Triangles, mesh.Positions.Length / 3, partitions, visible);
-            if (triangles.Length != 0)
-            {
-                result.Add(new PartitionSelection(triangles, material));
-            }
-        }
-        return result;
-    }
-
-    /// <summary>Uses already-validated K5 source partition order and maps local indices back to shape indices once.</summary>
-    /// <param name="mesh">Borrowed extracted SSE shape.</param>
-    /// <param name="source">The actual selected armature and inherited texture owner.</param>
-    /// <param name="skin">Strict source skin/partition association retained by extraction.</param>
-    /// <returns>Owned visible triangle groups with their selected texture records.</returns>
-    /// <exception cref="InvalidDataException">Source partitions, identities or topology are incomplete.</exception>
-    /// <exception cref="NotSupportedException">A non-dismember source has conflicting selected materials.</exception>
-    /// <remarks>The occupied-slot policy remains an explicit TESV-derived SSE compatibility assumption.
-    /// Time and temporary storage are linear in source faces and partitions for each distinct material (at most 32).</remarks>
-    private List<PartitionSelection> SelectSkyrimSePartitions(RenderableSubmesh mesh, EquippedItem source,
-        NifExportExtractor.ExtractedSkinBinding? skin)
-    {
-        if (skin is not { SourcePartitionBlockIndex: >= 0, SourcePartitions: { } sourcePartitions })
-        {
-            throw new InvalidDataException("SSE actor mesh has no retained source partition association.");
-        }
-        var partitions = new ushort[sourcePartitions.Count][];
-        for (var ordinal = 0; ordinal < sourcePartitions.Count; ordinal++)
-        {
-            var partition = sourcePartitions[ordinal];
-            if (partition.Ordinal != ordinal || partition.VertexMap is not { } map || partition.Triangles is not { } faces)
-            {
-                throw new InvalidDataException("SSE actor partitions have incomplete ordered maps or faces.");
-            }
-            var mapped = new ushort[faces.Indices.Length];
-            for (var index = 0; index < mapped.Length; index++)
-            {
-                if ((uint)faces.Indices[index] >= (uint)map.Count)
-                {
-                    throw new InvalidDataException("SSE actor partition has an invalid local triangle index.");
-                }
-                mapped[index] = map[faces.Indices[index]];
-            }
-            partitions[ordinal] = mapped;
-        }
-        _ = SelectTriangles(mesh.Triangles, mesh.VertexCount, partitions, new bool[partitions.Length]);
-        if (skin.SourceBodyParts is not { } bodyParts)
-        {
-            var materials = Enumerable.Range(0, 32).Where(slot => _occupied[slot]?.SkyrimArmature is { } selected &&
-                source.SkyrimArmature is { } current && string.Equals(selected.AuthoredModelPath,
-                    current.AuthoredModelPath, StringComparison.OrdinalIgnoreCase))
-                .Select(slot => _textures[slot]).DistinctBy(value => value?.FormId).ToArray();
-            if (materials.Length > 1)
-            {
-                throw new NotSupportedException("SSE material selection requires explicit dismember partition identities.");
-            }
-            return materials.Length == 0 ? [] : [new PartitionSelection((ushort[])mesh.Triangles.Clone(), materials[0])];
-        }
-        if (bodyParts.Count != partitions.Length)
-        {
-            throw new InvalidDataException("SSE body identities and source partitions do not correspond.");
-        }
-        var ids = bodyParts.Select(part => (int)part.BodyPart).ToArray();
-        var selectedMaterials = ids.Where(id => IsVisible(source, id)).Select(MaterialAt)
-            .DistinctBy(value => value?.FormId).ToArray();
-        var result = new List<PartitionSelection>(selectedMaterials.Length);
-        foreach (var material in selectedMaterials)
-        {
-            var visible = ids.Select(id => IsVisible(source, id) && MaterialAt(id)?.FormId == material?.FormId).ToArray();
-            var triangles = SelectTriangles(mesh.Triangles, mesh.VertexCount, partitions, visible);
+            var visible = parts.Ids.Select(id => IsVisible(source, id) && MaterialAt(id)?.FormId == material?.FormId).ToArray();
+            var triangles = SelectTriangles(mesh.Triangles, mesh.Positions.Length / 3, parts.Triangles, visible);
             if (triangles.Length != 0)
             {
                 result.Add(new PartitionSelection(triangles, material));

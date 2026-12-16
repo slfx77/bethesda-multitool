@@ -57,23 +57,27 @@ internal static class SkyrimPersonAssembler
         }
     }
 
-    /// <summary>Adds the finished head of the person, or without one the plain models of the head parts.</summary>
+    /// <summary>
+    ///     Adds the finished head of the person, or without one the plain models of the head parts, less what the headwear covers.
+    /// </summary>
     private static void AddHead(NpcExportSceneBuilder.SkeletonContext context, NpcCompositionPlan plan, MeshArchiveSet archives)
     {
-        if (plan.Head.FaceGenNifPath is { } head && AddModel(context, plan, archives, head, null))
+        var headwear = SkyrimActorHeadwear.Create(plan);
+        if (headwear?.HidesHead == true ||
+            plan.Head.FaceGenNifPath is { } head && AddModel(context, plan, archives, head, null, headwear))
         {
             return;
         }
         var parts = (plan.Appearance.HeadPartNifPaths ?? []).Prepend(plan.Head.BaseHeadNifPath).OfType<string>();
         foreach (var part in parts.Distinct(StringComparer.OrdinalIgnoreCase))
         {
-            AddModel(context, plan, archives, part, null);
+            AddModel(context, plan, archives, part, null, headwear);
         }
     }
 
     private static bool AddModel(NpcExportSceneBuilder.SkeletonContext context, NpcCompositionPlan plan,
-        MeshArchiveSet archives, string path, EquippedItem? source) =>
+        MeshArchiveSet archives, string path, EquippedItem? source, SkyrimActorHeadwear? headwear = null) =>
         context.Scene.TryAdd(path, () => NpcExportSceneBuilder.AddOriginalSkyrimSkinnedNif(context.Scene, path, archives,
             context.NodeIndicesByBoneName, source, source is null ? null : plan.OriginalSkyrimBiped,
-            plan.Appearance.BodyTint, context.SourceProfile));
+            plan.Appearance.BodyTint, context.SourceProfile, headwear));
 }

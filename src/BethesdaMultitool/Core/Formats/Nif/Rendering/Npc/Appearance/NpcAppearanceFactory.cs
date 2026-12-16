@@ -359,6 +359,7 @@ internal sealed class NpcAppearanceFactory
                 : _headPartPathResolver.Resolve(npc.HeadPartFormIds),
             HeadParts = headParts,
             BaseHeadPartFormId = baseHeadPartFormId,
+            SkyrimHeadSlots = race?.SkyrimHeadSlots,
             DefaultHeadParts = defaultHeadParts,
             SourcePreparationIssues = sourceIssues.AsReadOnly(),
             SkinFormId = npc.SkinFormId is > 0 ? npc.SkinFormId : race?.SkinFormId,

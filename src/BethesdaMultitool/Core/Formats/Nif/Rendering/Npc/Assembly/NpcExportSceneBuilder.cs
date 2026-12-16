@@ -140,7 +140,8 @@ internal static class NpcExportSceneBuilder
     /// <summary>
     ///     Adds original Skyrim LE source geometry through the existing skin assembler. Every
     ///     joint must bind explicitly; absent skin/geometry never falls back to a guessed head
-    ///     attachment. The baked FaceGen rest and material streams are not regenerated.
+    ///     attachment. The baked FaceGen rest and material streams are not regenerated. Headwear takes away what it covers
+    ///     of a head.
     /// </summary>
     internal static void AddOriginalSkyrimSkinnedNif(
         GlbScene scene,
@@ -150,7 +151,8 @@ internal static class NpcExportSceneBuilder
         EquippedItem? source = null,
         OriginalSkyrimBipedState? biped = null,
         Vector3? bodyTint = null,
-        SkyrimActorSourceProfile sourceProfile = SkyrimActorSourceProfile.OriginalSkyrim)
+        SkyrimActorSourceProfile sourceProfile = SkyrimActorSourceProfile.OriginalSkyrim,
+        SkyrimActorHeadwear? headwear = null)
     {
         // LoadBipedParts loads occupied models only. At an admitted model's own slot,
         // HideShowSkinParts' own-slot shortcut already has the same model identity.
@@ -232,7 +234,8 @@ internal static class NpcExportSceneBuilder
             }
             IReadOnlyList<OriginalSkyrimBipedState.PartitionSelection> selections = source is not null && biped is not null
                 ? biped.SelectPartitions(raw.Data, raw.Info, part.Submesh, source, part.Skin)
-                : [new OriginalSkyrimBipedState.PartitionSelection(part.Submesh.Triangles, source?.SkyrimArmature?.TextureSet)];
+                : [new OriginalSkyrimBipedState.PartitionSelection(
+                    headwear?.Show(part, nifPath, raw.Data, raw.Info) ?? part.Submesh.Triangles, source?.SkyrimArmature?.TextureSet)];
             foreach (var selection in selections)
             {
                 if (selection.Triangles.Length == 0)

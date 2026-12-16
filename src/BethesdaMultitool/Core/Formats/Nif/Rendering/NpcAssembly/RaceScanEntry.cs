@@ -74,6 +74,9 @@ internal sealed class RaceScanEntry
     /// <summary>Fallout 4 and 76: the slots at which headwear hides the head, the hair and the beard (DATA).</summary>
     public Fallout4HeadSlots? Fallout4HeadSlots { get; init; }
 
+    /// <summary>Skyrim: the slots at which headwear hides the head and the hair (DATA).</summary>
+    public SkyrimHeadSlots? SkyrimHeadSlots { get; init; }
+
     public string? MaleEyeLeftModelPath { get; init; }
     public string? FemaleEyeLeftModelPath { get; init; }
     public string? MaleEyeRightModelPath { get; init; }
