@@ -89,7 +89,7 @@ The biggest gaps are ranked below the tables. In brief: Explore > Assets preview
 
 Most console releases of the plugin games that the app covers are only partly tested in the app: beside New Vegas on Xbox 360, Fallout 3 on Xbox 360 has its Records, Dialogue and Mesh cells accepted, New Vegas on PS3 its Records and Dialogue, the two Morrowind Xbox releases their Records and Dialogue, Skyrim on Xbox 360 its Records and Oblivion on Xbox 360 its World cell. Ten PC installer discs keep their data in installer cabinets; since November 16 the app reads the cabinets of nine of them (the Knights of the Nine disc's self-extracting installers are not read). Since December 3 the Morrowind CDs and the 2006 Oblivion DVD are also read in place as game sources: records and dialogue were seen in the app, and their maps and actors are tested (December 14) but not yet opened in the app.
 
-Of 352 cells over 44 rows: 54 Yes, 234 Partial, 1 CLI only, 24 No, 35 N/A, 4 Unknown. A further 23 releases are marked Unsupported. Where a cell's text in the list under its table starts with "Untested", it gives the expected result for a feature not yet tried on that build in the app, not a tested result; the cell's symbol is a rating when the build's data or a tested sibling release is enough evidence for one, and **?** (Unknown) otherwise.
+Of 352 cells over 44 rows: 54 Yes, 235 Partial, 1 CLI only, 23 No, 35 N/A, 4 Unknown. A further 23 releases are marked Unsupported. Where a cell's text in the list under its table starts with "Untested", it gives the expected result for a feature not yet tried on that build in the app, not a tested result; the cell's symbol is a rating when the build's data or a tested sibling release is enough evidence for one, and **?** (Unknown) otherwise.
 
 Each game or edition has a table with a row per platform. Symbols: **✓** (Yes) works in the app; **◐** (Partial) works, with the gaps listed under the table; **✗** (No) not available; **CLI** the command line has it and the GUI does not yet; **?** (Unknown) not enough evidence yet to rate it, usually because it has not been tried on that build; **n/a** (N/A) the build has no such content; **⊘** (Unsupported) a release that is out of scope: no support is planned.
 
@@ -432,7 +432,7 @@ Columns: **Records**: record views, formatting and scripts; **Dialogue**: conver
   - Video (◐): 1080p logo Bink decodes (tests); silent
   - Mesh (◐): Model Tools; no hkx in Assets
   - World (◐): Tamriel seen in 2D and 3D after the armor model-path fix
-  - NPC construction (◐): Two still portraits from the command line
+  - NPC construction (◐): People and creatures from their records; not yet seen in the app
   - Saves (◐): Explore and the CLI show header, character and plugins; the CLI also face, items and changed records
 - **Xbox One:** Released 2016-10-28; Anniversary Edition 2021-11-11. Unsupported.
 - **PS4:** Released 2016-10-28; Skyrim VR (PS VR) 2017-11-17; Anniversary Edition 2021-11-11. Unsupported.
@@ -579,17 +579,17 @@ Columns: **Records**: record views, formatting and scripts; **Dialogue**: conver
 
 | Platform       | Records | Dialogue | Audio | Video | Mesh | World | NPC construction | Saves |
 | -------------- | ------- | -------- | ----- | ----- | ---- | ----- | ---------------- | ----- |
-| PC (prototype) | ◐       | ◐        | ◐     | ◐     | ◐    | ◐     | ◐                | ✗     |
+| PC (prototype) | ◐       | ◐        | ◐     | ◐     | ◐    | ◐     | ◐                | ◐     |
 
 - **PC (prototype):** PC prototype 2003-12-9.
-  - Records (◐): 285 templates and 119 scripts; chunk fields raw
+  - Records (◐): 285 templates, 119 scripts; creatures' numbers shown
   - Dialogue (◐): 36 conversations stepped from their compiled scripts
   - Audio (◐): Sounds.grp's 113 sounds play in Assets (tests)
   - Video (◐): Two Bink logos play silent; tested
   - Mesh (◐): Textured B3D models in Assets; Granny to GLB only
   - World (◐): Levels in 2D and 3D with baked and placed lights, objects and dressed people; nothing moves
   - NPC construction (◐): Creature models in Assets at rest; dressed, armed and posed in the 3D levels; clips to GLB only
-  - Saves (✗): Demo keeps no saves; its character files unread
+  - Saves (◐): Demo keeps characters, not saves; they are read (tests)
 - Note: Models and creatures export from the command line (`classic mesh export <grp> -e <entry>`); the GUI lists .grp entries as raw files.
 
 ### Fallout 3
