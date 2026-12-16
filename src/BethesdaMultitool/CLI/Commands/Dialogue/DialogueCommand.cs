@@ -5,12 +5,14 @@
 using System.CommandLine;
 using System.Globalization;
 using System.Runtime.CompilerServices;
+using BethesdaMultitool.CLI.Show;
 using BethesdaMultitool.Core.EsmView.Dialogue;
 using BethesdaMultitool.Core.Formats.Esm.Models;
 using BethesdaMultitool.Core.Formats.Esm.Models.Dialogue;
 using BethesdaMultitool.Core.Formats.Esm.Models.Records.Quest;
 using BethesdaMultitool.Core.Formats.Esm.Parsing.Handlers;
 using BethesdaMultitool.Core.Formats.Esm.Presentation;
+using BethesdaMultitool.Core.Formats.Esm.Presentation.Profiles;
 using BethesdaMultitool.Core.Formats.Esm.Presentation.Tes3;
 using BethesdaMultitool.Core.Formats.Esm.Subrecords.Vmad;
 using BethesdaMultitool.Core.Formats.Tes3;
@@ -324,9 +326,11 @@ public static class DialogueCommand
         var fragmentRows = new Dictionary<uint, List<(string Label, string Value)>>();
         IStringCatalog whenStrings = ApplicationStrings.Create(CultureInfo.CurrentUICulture);
         var whenBox = new StrongBox<ResponseWhenContext?>();
+        var modelBox = new StrongBox<RecordDetailModel?>();
         var loaded = await LoadFileOrDataFilesAsync(input, cancellationToken,
             records =>
             {
+                modelBox.Value = BuildTopicModel(records, CliHelpers.ParseFormId(formIdStr) ?? 0);
                 AddTopicFragmentRows(records, formIdStr, fragmentRows);
                 whenBox.Value = DialogueResponseWhen.CreateContext(records, records.CreateResolver(), whenStrings);
             });
@@ -374,14 +378,23 @@ public static class DialogueCommand
 
         AnsiConsole.WriteLine();
         AnsiConsole.Write(new Rule($"[blue]Topic 0x{formId:X8}[/]").LeftJustified());
-        AnsiConsole.WriteLine();
 
         // Topic details
         if (result.Game == BethesdaGame.Starfield)
         {
             formIdMap = DialogueNames(result, formIdMap);
         }
-        AnsiConsole.Write(BuildTopicTable(topic, formIdMap));
+
+        if (modelBox.Value is { } topicModel)
+        {
+            SharedRecordDetailShowRenderer.Render(AnsiConsole.Console, topicModel);
+        }
+        else
+        {
+            AnsiConsole.WriteLine();
+            AnsiConsole.Write(BuildTopicTable(topic, formIdMap));
+        }
+
         AnsiConsole.WriteLine();
 
         // Child INFO records
@@ -506,6 +519,36 @@ public static class DialogueCommand
     }
 
     /// <summary>
+    ///     A topic of Oblivion, Skyrim, Fallout 4 or Fallout 76 with the fields its own game stores, as <c>show</c>
+    ///     prints it, without the list of INFO records that <c>dialogue topic</c> prints in full below it. Null for the
+    ///     games <see cref="BuildTopicTable" /> describes: Fallout 3 and New Vegas, whose fields the table holds, and
+    ///     Starfield, whose subtype it adds.
+    /// </summary>
+    /// <param name="records">The loaded records, their file still open: the topic is decoded here.</param>
+    /// <param name="topicFormId">The topic's FormID.</param>
+    internal static RecordDetailModel? BuildTopicModel(RecordCollection records, uint topicFormId)
+    {
+        if (records.Game == BethesdaGame.Starfield || RecordProfiles.Get("DIAL") is not { } profile)
+        {
+            return null;
+        }
+
+        var record = records.GenericRecords.FirstOrDefault(candidate =>
+            candidate.FormId == topicFormId && candidate.RecordType == "DIAL" && candidate.Tes3 is null);
+        if (record?.DecodedTree is not { Count: > 0 } tree)
+        {
+            return null;
+        }
+
+        var model = profile.Build(record.FormId, record.EditorId, record.FullName, tree, records.Game,
+            records.CreateResolver(), records);
+        return model with
+        {
+            Sections = [.. model.Sections.Where(section => section.Title != RecordDetailBuilders.TopicInfoSectionTitle)]
+        };
+    }
+
+    /// <summary>
     ///     The topic table of <c>dialogue topic</c>. Every stored text (EditorID, Display Name, the speaker and quest
     ///     names) and the Flags cell are literal (<see cref="DialogueCliMarkup" />): a stored "[" prints as itself
     ///     instead of ending the command. Bracket-free text prints as before.
@@ -606,7 +649,7 @@ public static class DialogueCommand
         foreach (var resp in info.Responses)
         {
             var emotionStr = resp.EmotionType != 0
-                ? $" [dim](Emotion: {resp.EmotionType}, Value: {resp.EmotionValue})[/]"
+                ? $" [dim](Emotion: {resp.EmotionName}, Value: {resp.EmotionValue})[/]"
                 : "";
             var soundStr = resp.SoundFormId is > 0
                 ? $" [dim](Sound: 0x{resp.SoundFormId.Value:X8} " +

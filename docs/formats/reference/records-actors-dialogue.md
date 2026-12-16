@@ -241,6 +241,18 @@ dialogue speak <lip> (--speech-delay S | --master P...) [--time T,...] [--interv
 #   gesture is not seen.
 ```
 
+## A topic's own fields, and emotion names
+
+- `dialogue topic` prints a topic of Oblivion, Skyrim, Fallout 4 and Fallout 76 as `show` does, from the game's own
+  record view, without that view's INFO list (the command prints the INFO records in full below it). Until
+  December 16, 2026 it printed New Vegas's rows for every game: an Oblivion topic got Flags, Speaker and Priority,
+  which its DIAL does not store, one quest of the many it belongs to (GREETING stores 294), and Response Count 0.
+  Fallout 3, New Vegas and Starfield keep the table.
+- A response's emotion 7 is Pained in Fallout 3 and New Vegas and Puzzled in Skyrim; 0 to 6 are the same words
+  (Neutral, Anger, Disgust, Fear, Sad, Happy, Surprise), and Oblivion has no 7. Read from the name tables of
+  Oblivion.exe, Fallout3.exe, FalloutNV.exe, Geck.exe and Skyrim's CreationKit.exe. DialogueResponse.EmotionGame picks
+  the words; before it 1,376 lines of Skyrim.esm read Pained in the Dialogue tab, the reports and the CSV.
+
 ## Bracketed text in the dialogue commands
 
 The dialogue commands print through Spectre.Console, which reads every table cell and every MarkupLine text as markup

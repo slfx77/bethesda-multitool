@@ -162,6 +162,7 @@ internal sealed class SkyrimDialogueExtractor : IDialogueExtractor
                         Text = context.ReadDialogueText(sub.Data),
                         EmotionType = haveTrdt ? emotionType : 0,
                         EmotionValue = haveTrdt ? emotionValue : 0,
+                        EmotionGame = BethesdaGame.Skyrim,
                         ResponseNumber = haveTrdt ? responseNumber : (byte)0,
                         SoundFormId = haveTrdt && soundFormId is > 0 ? soundFormId : null
                     });

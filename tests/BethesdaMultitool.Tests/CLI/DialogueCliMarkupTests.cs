@@ -193,7 +193,7 @@ public sealed class DialogueCliMarkupTests
         Assert.Contains("[Speech 30] You owe me.", printed, StringComparison.Ordinal);
         Assert.Contains("[SUCCEEDED] Fine, fine.", printed, StringComparison.Ordinal);
         // The code's own styling stays markup: the emotion and sound notes print without their [dim] tags.
-        Assert.Contains("Plain words. (Emotion: 1, Value: 50) (Sound: 0x00000010 [Snd])", printed,
+        Assert.Contains("Plain words. (Emotion: Anger, Value: 50) (Sound: 0x00000010 [Snd])", printed,
             StringComparison.Ordinal);
         Assert.DoesNotContain("[dim]", printed, StringComparison.Ordinal);
         // Near miss: HEAD's prompt cell, the text itself.

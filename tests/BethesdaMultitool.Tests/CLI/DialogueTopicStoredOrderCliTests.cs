@@ -30,6 +30,10 @@ public sealed class DialogueTopicStoredOrderCliTests
     private static readonly byte[] TopicData = [0];
     private static readonly byte[] InfoData = [0, 0, 0];
 
+    /// <summary>New Vegas's rows, and the model's INFO list, which an Oblivion topic does not print.</summary>
+    private static readonly string[] NewVegasRows =
+        ["Flags", "Speaker", "Priority", "Response Count", "Offset", "Endianness", "INFO Records"];
+
     /// <summary>
     ///     <c>dialogue topic</c> prints 0x00002E56, 0x00002E5A, 0x00002E91 in that order. Near miss: 0x00002E91 first
     ///     (the tab's story order).
@@ -57,6 +61,39 @@ public sealed class DialogueTopicStoredOrderCliTests
         finally
         {
             Directory.Delete(folder, true);
+        }
+    }
+
+    /// <summary>
+    ///     The topic prints what an Oblivion DIAL stores: its type and the quests it belongs to. Before, it printed New
+    ///     Vegas's rows, of which Oblivion stores no Flags, Speaker or Priority, and a Response Count of 0.
+    /// </summary>
+    [Fact]
+    public async Task An_Oblivion_topic_prints_the_fields_Oblivion_stores()
+    {
+        var path = Path.Combine(Path.GetTempPath(), $"bmt-topic-{Guid.NewGuid():N}.esm");
+        try
+        {
+            await File.WriteAllBytesAsync(path, Plugin(), TestContext.Current.CancellationToken);
+            var (exitCode, output) = await SemanticTes3CommandInvoker.InvokeAsync(DialogueCommand.Create(),
+                ["topic", path, "0x00035680"], TestContext.Current.CancellationToken);
+
+            Assert.Equal(0, exitCode);
+            var end = output.IndexOf("3 INFO record(s):", StringComparison.Ordinal);
+            Assert.True(end > 0, output);
+            var topic = output[..end];
+            Assert.Contains("Type: Topic", topic, StringComparison.Ordinal);
+            Assert.Contains("Responses: 3", topic, StringComparison.Ordinal);
+            Assert.Contains("Associated Quests:", topic, StringComparison.Ordinal);
+            Assert.Contains("FGC03Flagon: 0x00035681", topic, StringComparison.Ordinal);
+            foreach (var other in NewVegasRows)
+            {
+                Assert.DoesNotContain(other, topic, StringComparison.Ordinal);
+            }
+        }
+        finally
+        {
+            File.Delete(path);
         }
     }
 

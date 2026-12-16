@@ -519,6 +519,9 @@ internal static class RecordDetailBuilders
         return RecordDetailHelpers.Model("DIAL", topic.FormId, topic.EditorId, topic.FullName, sections);
     }
 
+    /// <summary>The title of the section <see cref="BuildTopicInfoSection" /> builds.</summary>
+    internal const string TopicInfoSectionTitle = "INFO Records";
+
     /// <summary>
     ///     The DIAL "INFO Records" section: every INFO whose topic is <paramref name="topicFormId" />, in
     ///     collection order, each valued with its first response text, else its prompt. The typed builder and
@@ -539,7 +542,7 @@ internal static class RecordDetailBuilders
                 LinkedFormId = dialogue.FormId
             })
             .ToList();
-        return RecordDetailHelpers.ListSection("INFO Records", infos);
+        return RecordDetailHelpers.ListSection(TopicInfoSectionTitle, infos);
     }
 
     internal static RecordDetailModel BuildCell(CellRecord cell, FormIdResolver resolver)
