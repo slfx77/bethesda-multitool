@@ -5,35 +5,11 @@ using BethesdaMultitool.Core.Formats.Nif.Rendering.NpcAssembly;
 namespace BethesdaMultitool.Core.Formats.Nif.Rendering.Npc.Appearance;
 
 /// <summary>
-///     Resolves only explicit Skyrim NPC/RACE skin and direct default-outfit references. It
-///     follows source-qualified armor templates but does not choose leveled outfits or compatible races.
+///     Finds the skin and the outfit of a Skyrim person: the armor records, their templates and the armatures for the
+///     person's race and sex.
 /// </summary>
 internal static class SkyrimNpcSourceResolver
 {
-    /// <summary>Resolves only the proved original-TESV inventory group; no leveled/default actor is chosen.</summary>
-    /// <param name="index">Appearance records from one retained source selection.</param>
-    /// <param name="actorId">The selected root's mapped identity.</param>
-    /// <param name="npc">The selected root; its traits remain the composition inputs.</param>
-    /// <param name="issues">Explicit tool limitations, without implying an engine refusal.</param>
-    /// <param name="sourceActor">The concrete inventory supplier when established, otherwise the unresolved identity.</param>
-    internal static NpcScanEntry? ResolveInventorySource(NpcAppearanceIndex index, uint actorId, NpcScanEntry npc,
-        List<string> issues, out uint sourceActor)
-    {
-        sourceActor = actorId;
-        var seen = new HashSet<uint>();
-        while (true)
-        {
-            if (!seen.Add(sourceActor) || seen.Count > 16)
-            { issues.Add("BMT cannot resolve this Skyrim inventory template cycle or depth."); return null; }
-            // A null template returns before group tests in TESNPC::CopyFromTemplateForm.
-            if (npc.TemplateFormId is not > 0 || (npc.TemplateFlags & 0x100) == 0) return npc;
-            sourceActor = npc.TemplateFormId.Value;
-            if (!index.Npcs.TryGetValue(sourceActor, out var parent))
-            { issues.Add("BMT supports only available direct NPC inventory templates; leveled/default dispatch remains unsupported."); return null; }
-            npc = parent;
-        }
-    }
-
     internal static IReadOnlyList<EquippedItem> ResolveSkin(
         NpcAppearanceIndex index, NpcScanEntry npc, RaceScanEntry? race, List<string> issues)
     {
@@ -54,9 +30,11 @@ internal static class SkyrimNpcSourceResolver
     /// <param name="defaultOutfit">The effective inventory group's DOFT, including an empty/null replacement.</param>
     /// <param name="useEffectiveOutfit">Whether the supplied group decision replaces the local DOFT.</param>
     /// <param name="effectiveInventory">The same group's container, used only to report unresolved worn inventory armor.</param>
+    /// <param name="picks">Chooses from the outfit's leveled lists; without it a list counts as an unavailable item.</param>
     internal static List<EquippedItem>? ResolveOutfit(
         NpcAppearanceIndex index, NpcScanEntry npc, List<string> issues, uint? defaultOutfit = null,
-        bool useEffectiveOutfit = false, IReadOnlyList<InventoryItem>? effectiveInventory = null)
+        bool useEffectiveOutfit = false, IReadOnlyList<InventoryItem>? effectiveInventory = null,
+        SkyrimLeveledPicks? picks = null)
     {
         var outfitId = useEffectiveOutfit ? defaultOutfit : npc.DefaultOutfitFormId;
         if (outfitId is not > 0)
@@ -76,7 +54,10 @@ internal static class SkyrimNpcSourceResolver
             return null;
         }
 
-        return ResolveOutfitArmor(index, npc, armorIds, issues);
+        var worn = picks is null ? armorIds
+            : picks.Items(armorIds.Select(static id => new InventoryItem(id, 1))).Select(static item => item.ItemFormId)
+                .Where(id => !index.Weapons.ContainsKey(id));
+        return ResolveOutfitArmor(index, npc, worn, issues);
     }
 
     /// <summary>Displays only the retained tool-preview outfit, one copy per positive-count concrete ARMO identity.</summary>
@@ -88,17 +69,12 @@ internal static class SkyrimNpcSourceResolver
         IEnumerable<uint> armorIds, List<string> issues)
     {
         var items = new List<EquippedItem>();
-        uint covered = 0;
         foreach (var armorId in armorIds)
         {
             var parts = ResolveArmor(index, npc, armorId, issues);
             var slots = parts.Aggregate(0u, static (mask, part) => mask | part.BipedFlags);
-            if ((covered & slots) != 0)
-            {
-                issues.Add($"Skyrim outfit has overlapping armor slots at {armorId:X8}; worn priority is unresolved.");
-            }
-
-            covered |= slots;
+            // Putting an item on takes off every earlier one on the same body slots (Fallout4BodySlots.StayOn).
+            items.RemoveAll(worn => (worn.BipedFlags & slots) != 0);
             items.AddRange(parts);
         }
 
@@ -164,6 +140,7 @@ internal static class SkyrimNpcSourceResolver
         }
 
         var equipmentSlot = skin ? null : OriginalSkyrimEquipmentSlotResolver.Resolve(index, sourceArmorId);
+        var clothesRaceId = skin || npc.RaceFormId is not { } ownRace ? null : index.Races.GetValueOrDefault(ownRace)?.ArmorRaceFormId;
 
         foreach (var addonId in armor.AddonFormIds)
         {
@@ -174,7 +151,7 @@ internal static class SkyrimNpcSourceResolver
             }
 
             if (npc.RaceFormId is not { } raceId ||
-                (addon.RaceFormId != raceId && !addon.AdditionalRaceFormIds.Contains(raceId)))
+                (!IsFor(addon, raceId) && !(clothesRaceId is > 0 and var other && IsFor(addon, other))))
             {
                 continue;
             }
@@ -271,4 +248,8 @@ internal static class SkyrimNpcSourceResolver
 
         return parts;
     }
+
+    /// <summary>Whether an armature is made for a race, by its own race or its list of further ones.</summary>
+    private static bool IsFor(ArmaAddonScanEntry addon, uint race) =>
+        addon.RaceFormId == race || addon.AdditionalRaceFormIds.Contains(race);
 }

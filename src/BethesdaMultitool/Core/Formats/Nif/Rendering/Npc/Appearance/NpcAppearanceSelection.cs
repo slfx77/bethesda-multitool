@@ -233,6 +233,9 @@ internal static class NpcAppearanceSelection
         PackageFormIds = value.PackageFormIds?.Select(map).ToList(),
         TemplateFormId = MapOptional(value.TemplateFormId, map),
         TemplateFlags = value.TemplateFlags,
+        Level = value.Level,
+        LowestLevel = value.LowestLevel,
+        HighestLevel = value.HighestLevel,
         TemplateGroupFormIds = value.TemplateGroupFormIds?.Select(id => id == 0 ? 0 : map(id)).ToArray(),
         CombatStyleFormId = MapOptional(value.CombatStyleFormId, map),
     };

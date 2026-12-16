@@ -50,21 +50,32 @@ internal sealed class NpcAppearanceFactory
     /// <summary>Assembles head/body appearance and selects equipment from the supplied concrete generation or legacy inventory.</summary>
     internal NpcAppearance Build(
         uint formId,
-        NpcScanEntry npc,
+        NpcScanEntry person,
         string pluginName,
         ushort? previewPlayerLevel = null,
         ActorInventoryGeneration? generation = null)
     {
         if (_index.Game is BethesdaGame.Fallout4 or BethesdaGame.Fallout76)
         {
-            return FalloutActorNpcAppearanceFactory.Build(_index, formId, npc, pluginName, generation);
+            return FalloutActorNpcAppearanceFactory.Build(_index, formId, person, pluginName, generation);
         }
 
-        var assetOrigin = _index.Sources.GetValueOrDefault(formId);
-        var assetPlugin = assetOrigin?.Plugin ?? pluginName;
-        var assetFormId = assetOrigin?.FileLocalFormId ?? formId;
-        var race = ResolveRace(npc.RaceFormId);
         var sourceIssues = new List<string>();
+        var npc = person;
+        var lookId = formId;
+        SkyrimLeveledPicks? picks = null;
+        if (_index.Game == BethesdaGame.Skyrim)
+        {
+            // Everything below that reads npc is the look, and a template may supply it. Name and items stay the person's.
+            picks = new SkyrimLeveledPicks(_index, formId,
+                SkyrimTemplateSource.Level(_index, formId, person, previewPlayerLevel ?? 1));
+            (lookId, npc) = SkyrimTemplateSource.Find(_index, formId, person, SkyrimTemplateSource.Traits, picks, sourceIssues)
+                ?? (formId, person);
+        }
+        var assetOrigin = _index.Sources.GetValueOrDefault(lookId);
+        var assetPlugin = assetOrigin?.Plugin ?? pluginName;
+        var assetFormId = assetOrigin?.FileLocalFormId ?? lookId;
+        var race = ResolveRace(npc.RaceFormId);
         var usesOppositeGenderAnimations = _index.Game == BethesdaGame.Skyrim && npc.UsesOppositeGenderAnimations;
         var behaviorProject = ResolveBehaviorProject(race, npc.IsFemale, usesOppositeGenderAnimations);
         IReadOnlyList<NpcHeadPartSource> headParts = [];
@@ -77,12 +88,6 @@ internal sealed class NpcAppearanceFactory
             if (race?.HasMalformedHeadPartReferences == true)
             {
                 sourceIssues.Add("Skyrim RACE has malformed indexed head-part references.");
-            }
-            if (npc.TemplateFormId is > 0 && (npc.TemplateFlags & ~0x0102) != 0)
-            {
-                sourceIssues.Add("Skyrim NPC appearance template inheritance is not prepared.");
-                behaviorProject = (null, [.. behaviorProject.Issues,
-                    "Skyrim NPC behavior-project template inheritance is not prepared."]);
             }
         }
 
@@ -227,33 +232,33 @@ internal sealed class NpcAppearanceFactory
         var hair = ResolveHair(npc.HairFormId);
         var eyeTexturePath = ResolveEyeTexture(
             ResolveEffectiveEyesFormId(npc.EyesFormId, race, headModelPath), race);
-        var inventorySourceActor = formId;
-        var skyrimInventorySource = _index.Game == BethesdaGame.Skyrim
-            ? SkyrimNpcSourceResolver.ResolveInventorySource(_index, formId, npc, sourceIssues, out inventorySourceActor) : null;
+        var skyrimInventory = picks is null ? null
+            : SkyrimTemplateSource.Find(_index, formId, person, SkyrimTemplateSource.Inventory, picks, sourceIssues);
+        var skyrimInventorySource = skyrimInventory?.Npc;
+        var inventorySourceActor = skyrimInventory?.FormId ?? formId;
         var invalidSkyrimPreview = _index.Game == BethesdaGame.Skyrim && generation is not null &&
             (generation.DefaultOutfitItems is null || generation.SourceActorFormId != formId || skyrimInventorySource is null ||
                 (generation.InventorySourceActorFormId ?? formId) != inventorySourceActor ||
                 generation.SourceActorVersion != _index.Sources.GetValueOrDefault(formId) ||
                 generation.InventorySourceVersion != _index.Sources.GetValueOrDefault(inventorySourceActor) ||
-                (generation.DefaultOutfitFormId ?? 0) != (skyrimInventorySource.DefaultOutfitFormId ?? 0) ||
-                npc.TemplateFormId is > 0 && (npc.TemplateFlags & ~0x0102) != 0);
+                (generation.DefaultOutfitFormId ?? 0) != (skyrimInventorySource.DefaultOutfitFormId ?? 0));
         if (invalidSkyrimPreview) sourceIssues.Add("The Skyrim tool preview does not match this actor and its resolved inventory/default-outfit source; generated equipment is withheld.");
         List<InventoryItem>? inventoryItems = invalidSkyrimPreview ? [] : generation is null
-            ? _index.Game == BethesdaGame.Skyrim ? skyrimInventorySource?.InventoryItems ?? [] : _inventoryResolver.ResolveInventoryItems(npc)
+            ? picks is not null ? picks.Items(skyrimInventorySource?.InventoryItems ?? []) : _inventoryResolver.ResolveInventoryItems(npc)
             : generation.Items.ToList();
         List<EquippedItem>? equippedItems = _index.Game == BethesdaGame.Skyrim
             ? invalidSkyrimPreview ? [] : generation?.DefaultOutfitItems is { } outfit
                 ? SkyrimNpcSourceResolver.ResolveGeneratedOutfit(_index, npc, outfit, sourceIssues)
                 : skyrimInventorySource is null ? [] : SkyrimNpcSourceResolver.ResolveOutfit(_index, npc, sourceIssues,
                     skyrimInventorySource.DefaultOutfitFormId, useEffectiveOutfit: true,
-                    effectiveInventory: skyrimInventorySource.InventoryItems)
+                    effectiveInventory: inventoryItems, picks: picks)
             : _equipmentResolver.Resolve(inventoryItems, npc.IsFemale,
                 concreteInventoryOnly: generation is not null);
         var skinParts = _index.Game == BethesdaGame.Skyrim
             ? SkyrimNpcSourceResolver.ResolveSkin(_index, npc, race, sourceIssues)
             : [];
         var weaponVisual = _weaponResolver.Resolve(
-            npc,
+            person,
             inventoryItems,
             previewPlayerLevel: generation?.Level ?? previewPlayerLevel,
             concreteInventoryOnly: generation is not null);
@@ -317,8 +322,8 @@ internal sealed class NpcAppearanceFactory
         {
             Game = _index.Game,
             NpcFormId = formId,
-            EditorId = npc.EditorId,
-            FullName = npc.FullName,
+            EditorId = person.EditorId,
+            FullName = person.FullName,
             IsFemale = npc.IsFemale,
             UsesOppositeGenderAnimations = usesOppositeGenderAnimations,
             BehaviorProjectPath = behaviorProject.Path,
@@ -391,7 +396,7 @@ internal sealed class NpcAppearanceFactory
         };
         var effectiveEyes = ResolveEffectiveEyesFormId(npc.EyesFormId, race, headModelPath) ?? race?.DefaultEyesFormId;
         appearance.AssetUses = NpcAssetUseFactory.Build(_index, appearance, pluginName, npc.RaceFormId,
-            npc.HairFormId, effectiveEyes, npc.HeadPartFormIds);
+            npc.HairFormId, effectiveEyes, npc.HeadPartFormIds, faceOwnerId: lookId);
         return appearance;
     }
 

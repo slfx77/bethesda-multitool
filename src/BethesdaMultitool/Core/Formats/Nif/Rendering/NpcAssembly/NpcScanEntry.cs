@@ -43,6 +43,15 @@ internal sealed class NpcScanEntry
     public uint? TemplateFormId { get; init; }
     public ushort TemplateFlags { get; init; }
 
+    /// <summary>Skyrim's stored level (ACBS offset 8): the level, or thousandths of the player's under ACBS flag 0x80.</summary>
+    public ushort Level { get; init; }
+
+    /// <summary>The lowest level of a Skyrim person that grows with the player (ACBS offset 10).</summary>
+    public ushort LowestLevel { get; init; }
+
+    /// <summary>The highest level of such a person, 0 for no limit (ACBS offset 12).</summary>
+    public ushort HighestLevel { get; init; }
+
     /// <summary>Fallout 4: the template of each flagged group (TPTA), 0 where <see cref="TemplateFormId" /> applies.</summary>
     public IReadOnlyList<uint>? TemplateGroupFormIds { get; init; }
     public uint? CombatStyleFormId { get; init; }

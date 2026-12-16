@@ -16,7 +16,7 @@ internal sealed class RaceScanEntry
     public IReadOnlyList<string> BehaviorProjectIssues { get; init; } = [];
     public uint? SkinFormId { get; init; }
 
-    /// <summary>Fallout 4: the race whose clothes this one wears where an armature does not name it (RNAM).</summary>
+    /// <summary>Fallout 4 and Skyrim: the race whose clothes this one wears where an armature does not name it (RNAM).</summary>
     public uint? ArmorRaceFormId { get; init; }
     /// <summary>Fallout 4: the hair color of a person whose record names none, for men and women (HCLF).</summary>
     public uint? MaleHairColorFormId { get; init; }

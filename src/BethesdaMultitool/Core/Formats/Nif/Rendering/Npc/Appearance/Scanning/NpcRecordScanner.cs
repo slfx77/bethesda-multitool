@@ -51,6 +51,9 @@ internal static class NpcRecordScanner
         uint acbsFlags = 0;
         var usesOppositeGenderAnimations = false;
         ushort templateFlags = 0;
+        ushort level = 0;
+        ushort lowestLevel = 0;
+        ushort highestLevel = 0;
         uint? templateFormId = null;
         uint? combatStyleFormId = null;
         float[]? faceGenSymmetric = null;
@@ -142,6 +145,17 @@ internal static class NpcRecordScanner
                     isFemale = (BinaryUtils.ReadUInt32(subrecord.Data, 0, bigEndian) & 1) != 0;
                     templateFlags = BinaryUtils.ReadUInt16(subrecord.Data, 14, bigEndian);
                     break;
+                case "ACBS" when game == BethesdaGame.Skyrim && subrecord.Data.Length >= 24:
+                    // Skyrim puts the template flags before the health offset and the bleedout value; offset 22,
+                    // where Fallout 3 keeps them, is the bleedout value here.
+                    acbsFlags = BinaryUtils.ReadUInt32(subrecord.Data, 0, bigEndian);
+                    isFemale = (acbsFlags & 1) != 0;
+                    usesOppositeGenderAnimations = (acbsFlags & 0x80000) != 0;
+                    level = BinaryUtils.ReadUInt16(subrecord.Data, 8, bigEndian);
+                    lowestLevel = BinaryUtils.ReadUInt16(subrecord.Data, 10, bigEndian);
+                    highestLevel = BinaryUtils.ReadUInt16(subrecord.Data, 12, bigEndian);
+                    templateFlags = BinaryUtils.ReadUInt16(subrecord.Data, 18, bigEndian);
+                    break;
                 case "ACBS" when subrecord.Data.Length >= 24:
                 {
                     var flags = BinaryUtils.ReadUInt32(
@@ -150,7 +164,6 @@ internal static class NpcRecordScanner
                         bigEndian);
                     acbsFlags = flags;
                     isFemale = (flags & 1) != 0;
-                    usesOppositeGenderAnimations = game == BethesdaGame.Skyrim && (flags & 0x80000) != 0;
                     templateFlags = BinaryUtils.ReadUInt16(
                         subrecord.Data,
                         22,
@@ -265,6 +278,9 @@ internal static class NpcRecordScanner
             PackageFormIds = packageFormIds.Count > 0 ? packageFormIds : null,
             TemplateFormId = templateFormId,
             TemplateFlags = templateFlags,
+            Level = level,
+            LowestLevel = lowestLevel,
+            HighestLevel = highestLevel,
             TemplateGroupFormIds = templateGroupFormIds,
             CombatStyleFormId = combatStyleFormId
         };

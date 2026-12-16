@@ -267,34 +267,121 @@ public sealed class SkyrimAppearanceSourceTests
         Assert.DoesNotContain(appearance.AssetUses.Nodes, node => node.Component == "behavior-project");
     }
 
-    /// <summary>Unprepared appearance inheritance cannot qualify a direct record's project as the effective actor selection.</summary>
-    /// <param name="templateFlags">The original ACBS template selection flags.</param>
-    /// <param name="mustRefuse">Whether existing appearance preparation leaves this inheritance unresolved.</param>
+    /// <summary>A template that is not there leaves the person's own race and reports the look only when the look was asked for.</summary>
+    /// <param name="templateFlags">The groups that the person takes from the template, at offset 18 of the configuration.</param>
+    /// <param name="reported">Whether the look is one of them.</param>
     [Theory]
     [InlineData(1, true)]
     [InlineData(2, false)]
     [InlineData(0x100, false)]
     [InlineData(0xFFFF, true)]
-    public void UnpreparedTemplateInheritanceRefusesBehaviorProject(ushort templateFlags, bool mustRefuse)
+    public void AMissingTemplateLeavesThePersonsOwnRace(ushort templateFlags, bool reported)
     {
-        var flags = new byte[24];
-        BinaryPrimitives.WriteUInt16LittleEndian(flags.AsSpan(22), templateFlags);
         var index = Scan(BethesdaGame.Skyrim,
-            Record("NPC_", NpcId, ("RNAM", UInt32(RaceId)), ("ACBS", flags), ("TPLT", UInt32(0x01000802))),
+            Record("NPC_", NpcId, ("RNAM", UInt32(RaceId)), ("ACBS", Configuration(templateFlags)), ("TPLT", UInt32(0x01000802))),
             BehaviorRace(("NAM3", []), ("MNAM", []), ("MODL", Text("male.hkx"))));
         var appearance = new NpcAppearanceFactory(index).Build(NpcId, index.Npcs[NpcId], "Skyrim.esm");
-        if (mustRefuse)
-        {
-            Assert.Null(appearance.BehaviorProjectPath);
-            Assert.Contains("template inheritance", Assert.Single(appearance.BehaviorProjectIssues));
-            Assert.Contains(appearance.SourcePreparationIssues, issue => issue.Contains("template inheritance", StringComparison.Ordinal));
-            Assert.DoesNotContain(appearance.AssetUses.Nodes, node => node.Component == "behavior-project");
-        }
-        else
-        {
-            Assert.Equal(@"meshes\male.hkx", appearance.BehaviorProjectPath);
-            Assert.Empty(appearance.BehaviorProjectIssues);
-        }
+        Assert.Equal(@"meshes\male.hkx", appearance.BehaviorProjectPath);
+        Assert.Empty(appearance.BehaviorProjectIssues);
+        Assert.Equal(reported, appearance.SourcePreparationIssues.Any(issue =>
+            issue.Contains("01000802", StringComparison.Ordinal) && issue.Contains("face and body", StringComparison.Ordinal)));
+    }
+
+    /// <summary>
+    ///     The look comes from the template, also from the template's own template, with the finished head of the person who
+    ///     owns the look. Name and clothes stay the person's, because their group is not taken over.
+    /// </summary>
+    /// <param name="takesLook">Whether the person's flags name the look.</param>
+    [Theory]
+    [InlineData(true)]
+    [InlineData(false)]
+    public void TheLookComesFromTheTemplateAndTheNameStays(bool takesLook)
+    {
+        const uint middle = 0x01000802, owner = 0x01000803, otherRace = 0x01000812;
+        var index = Scan(BethesdaGame.Skyrim,
+            Record("NPC_", NpcId, ("EDID", Text("Guard")), ("RNAM", UInt32(RaceId)),
+                ("ACBS", Configuration(takesLook ? (ushort)1 : (ushort)2)), ("TPLT", UInt32(middle)), ("NAM7", Float32(10f))),
+            Record("NPC_", middle, ("RNAM", UInt32(RaceId)), ("ACBS", Configuration(1)), ("TPLT", UInt32(owner))),
+            Record("NPC_", owner, ("EDID", Text("FaceOwner")), ("RNAM", UInt32(otherRace)), ("ACBS", Configuration(0, female: true)),
+                ("NAM7", Float32(80f))),
+            Race("male.nif", "female.nif"),
+            Record("RACE", otherRace, ("MNAM", []), ("ANAM", Text("other-male.nif")), ("FNAM", []), ("ANAM", Text("other-female.nif"))));
+        var appearance = new NpcAppearanceFactory(index).Build(NpcId, index.Npcs[NpcId], "Skyrim.esm");
+        Assert.Equal("Guard", appearance.EditorId);
+        Assert.Equal(NpcId, appearance.NpcFormId);
+        Assert.Equal(takesLook, appearance.IsFemale);
+        Assert.Equal(takesLook ? 80f : 10f, appearance.Weight);
+        Assert.Equal(takesLook ? @"meshes\other-female.nif" : @"meshes\male.nif", appearance.SkeletonNifPath);
+        Assert.Equal($@"meshes\actors\character\facegendata\facegeom\Skyrim.esm\{(takesLook ? owner : NpcId):X8}.nif",
+            appearance.FaceGenNifPath);
+    }
+
+    /// <summary>Two people who name each other end with a report, not with an endless search.</summary>
+    [Fact]
+    public void TemplatesThatNameEachOtherAreReported()
+    {
+        const uint other = 0x01000802;
+        var index = Scan(BethesdaGame.Skyrim,
+            Record("NPC_", NpcId, ("RNAM", UInt32(RaceId)), ("ACBS", Configuration(1)), ("TPLT", UInt32(other))),
+            Record("NPC_", other, ("RNAM", UInt32(RaceId)), ("ACBS", Configuration(1)), ("TPLT", UInt32(NpcId))),
+            Race("male.nif", null));
+        var appearance = new NpcAppearanceFactory(index).Build(NpcId, index.Npcs[NpcId], "Skyrim.esm");
+        Assert.Contains(appearance.SourcePreparationIssues, issue => issue.Contains("no usable person", StringComparison.Ordinal));
+        Assert.Equal(@"meshes\male.nif", appearance.SkeletonNifPath);
+    }
+
+    /// <summary>
+    ///     The clothes come from the template's outfit, its leveled list gives one item for the level, and a later item takes
+    ///     off an earlier one on the same body slot.
+    /// </summary>
+    [Fact]
+    public void ClothesComeFromTheTemplateThroughItsLeveledList()
+    {
+        const uint template = 0x01000802, outfit = 0x01000B00, list = 0x01000D00;
+        const uint low = 0x01000A01, high = 0x01000A02, replaced = 0x01000A03;
+        var index = Scan(BethesdaGame.Skyrim,
+            Record("NPC_", NpcId, ("RNAM", UInt32(RaceId)), ("ACBS", Configuration(0x100)), ("TPLT", UInt32(template))),
+            Record("NPC_", template, ("RNAM", UInt32(RaceId)), ("ACBS", Configuration(0)), ("DOFT", UInt32(outfit))),
+            Race("male.nif", null), Record("OTFT", outfit, ("INAM", Packed(replaced, list))),
+            Record("LVLI", list, ("LVLD", [0]), ("LVLF", [0]), ("LLCT", [2]),
+                ("LVLO", Packed(1, low, 1)), ("LVLO", Packed(30, high, 1))),
+            Armor(low, 4, "BODT", [low + 0x100]), Addon(low + 0x100, RaceId, 4, "low.nif", null),
+            Armor(high, 4, "BODT", [high + 0x100]), Addon(high + 0x100, RaceId, 4, "high.nif", null),
+            Armor(replaced, 4, "BODT", [replaced + 0x100]), Addon(replaced + 0x100, RaceId, 4, "replaced.nif", null));
+        var appearance = new NpcAppearanceFactory(index).Build(NpcId, index.Npcs[NpcId], "Skyrim.esm");
+        Assert.Equal(@"meshes\low.nif", Assert.Single(appearance.EquippedItems!).MeshPath);
+    }
+
+    /// <summary>A race without its own clothes wears those of the race that its record names; its skin must be its own.</summary>
+    [Fact]
+    public void ARaceWearsTheClothesOfItsArmorRace()
+    {
+        const uint clothesRace = 0x01000812, outfit = 0x01000B00, shirt = 0x01000A01;
+        var index = Scan(BethesdaGame.Skyrim, BodyNpc(false, null, outfit),
+            Record("RACE", RaceId, ("WNAM", UInt32(SkinId)), ("RNAM", UInt32(clothesRace)), ("MNAM", []), ("ANAM", Text("male.nif"))),
+            Record("OTFT", outfit, ("INAM", UInt32(shirt))),
+            Armor(shirt, 4, "BODT", [shirt + 0x100]), Addon(shirt + 0x100, clothesRace, 4, "shirt.nif", null),
+            Armor(SkinId, 4, "BODT", [SkinId + 0x100]), Addon(SkinId + 0x100, clothesRace, 4, "skin.nif", null));
+        var appearance = new NpcAppearanceFactory(index).Build(NpcId, index.Npcs[NpcId], "Skyrim.esm");
+        Assert.Equal(@"meshes\shirt.nif", Assert.Single(appearance.EquippedItems!).MeshPath);
+        Assert.Empty(appearance.SkinParts);
+    }
+
+    /// <summary>A person's level is the stored one, or a share of the player's within the stored limits.</summary>
+    [Theory]
+    [InlineData(0x00u, 12, 1, 12)]
+    [InlineData(0x80u, 1500, 20, 30)]
+    [InlineData(0x80u, 1000, 1, 10)]
+    [InlineData(0x80u, 1000, 90, 50)]
+    public void LevelFollowsThePlayerWithinItsLimits(uint flags, ushort stored, ushort player, ushort expected)
+    {
+        var configuration = new byte[24];
+        BinaryPrimitives.WriteUInt32LittleEndian(configuration, flags);
+        BinaryPrimitives.WriteUInt16LittleEndian(configuration.AsSpan(8), stored);
+        BinaryPrimitives.WriteUInt16LittleEndian(configuration.AsSpan(10), 10);
+        BinaryPrimitives.WriteUInt16LittleEndian(configuration.AsSpan(12), 50);
+        var index = Scan(BethesdaGame.Skyrim, Record("NPC_", NpcId, ("RNAM", UInt32(RaceId)), ("ACBS", configuration)));
+        Assert.Equal(expected, SkyrimTemplateSource.Level(index, NpcId, index.Npcs[NpcId], player));
     }
 
     /// <summary>Skyrim-only ACBS and NAM3 semantics do not reinterpret another game's authored data.</summary>
@@ -653,10 +740,8 @@ public sealed class SkyrimAppearanceSourceTests
         {
             dnam[female ? 3 : 2] = 2;
         }
-        var unsupportedTemplateConfiguration = new byte[24];
-        BinaryPrimitives.WriteUInt16LittleEndian(unsupportedTemplateConfiguration.AsSpan(22), 0x0001); // Traits, not the supported Stats/Inventory groups.
         var extraNpc = scenario == "template"
-            ? new[] { ("TPLT", UInt32(unknown)), ("ACBS", unsupportedTemplateConfiguration) }
+            ? new[] { ("TPLT", UInt32(unknown)), ("ACBS", Configuration(1)) }
             : Array.Empty<(string, byte[])>();
         var index = Scan(BethesdaGame.Skyrim,
             BodyNpc(female, null, outfitId, extraNpc), Race("male.nif", "female.nif"),
@@ -957,6 +1042,15 @@ public sealed class SkyrimAppearanceSourceTests
         };
         fields.AddRange(headParts.Select(id => ("PNAM", UInt32(id))));
         return Record("NPC_", NpcId, fields.ToArray());
+    }
+
+    /// <summary>An actor configuration (ACBS) with the template flags at offset 18.</summary>
+    private static byte[] Configuration(ushort templateFlags, bool female = false)
+    {
+        var bytes = new byte[24];
+        bytes[0] = female ? (byte)1 : (byte)0;
+        BinaryPrimitives.WriteUInt16LittleEndian(bytes.AsSpan(18), templateFlags);
+        return bytes;
     }
 
     private static byte[] BehaviorRace(params (string sig, byte[] data)[] projectFields) => Record("RACE", RaceId,
