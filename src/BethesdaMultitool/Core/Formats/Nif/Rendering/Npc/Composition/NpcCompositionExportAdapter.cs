@@ -71,6 +71,7 @@ internal static class NpcCompositionExportAdapter
             extractedSkeleton.Nodes,
             GlbNodeKind.Skeleton);
 
+        var attachments = new CreaturePieceAttachments(plan);
         foreach (var bodyPath in plan.BodyModelPaths)
         {
             var bodyRaw = NpcMeshHelpers.LoadNifRawFromBsa(bodyPath, meshArchives);
@@ -80,6 +81,14 @@ internal static class NpcCompositionExportAdapter
             }
 
             var bodyExtracted = NifExportExtractor.Extract(bodyRaw.Value.Data, bodyRaw.Value.Info);
+            var place = bodyExtracted.MeshParts.Any(static part => part.Skin != null)
+                ? null
+                : attachments.Find(bodyRaw.Value.Data, bodyRaw.Value.Info);
+            if (place is { Found: false })
+            {
+                continue;
+            }
+
             foreach (var part in bodyExtracted.MeshParts)
             {
                 if (part.Skin != null)
@@ -90,7 +99,12 @@ internal static class NpcCompositionExportAdapter
 
                 var rigidTransform = part.ShapeWorldTransform;
                 string? followBoneName = null;
-                if (rigidTransform.Translation.LengthSquared() < 0.01f &&
+                if (place is { } node)
+                {
+                    rigidTransform *= node.World;
+                    followBoneName = node.Bone;
+                }
+                else if (rigidTransform.Translation.LengthSquared() < 0.01f &&
                     plan.HeadAttachmentTransform.HasValue)
                 {
                     rigidTransform = plan.HeadAttachmentTransform.Value;

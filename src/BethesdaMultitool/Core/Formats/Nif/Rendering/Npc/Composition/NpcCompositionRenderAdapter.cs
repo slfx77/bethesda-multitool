@@ -40,6 +40,7 @@ internal static class NpcCompositionRenderAdapter
         ArgumentNullException.ThrowIfNull(textureResolver);
 
         var model = new NifRenderableModel();
+        var attachments = new CreaturePieceAttachments(plan);
         foreach (var bodyPath in plan.BodyModelPaths)
         {
             var raw = NpcMeshHelpers.LoadNifRawFromBsa(bodyPath, meshArchives);
@@ -59,12 +60,18 @@ internal static class NpcCompositionRenderAdapter
                 continue;
             }
 
-            var attachRigidToHead = !partModel.WasSkinned && plan.HeadAttachmentTransform.HasValue;
+            var place = partModel.WasSkinned ? null : attachments.Find(raw.Value.Data, raw.Value.Info);
+            if (place is { Found: false })
+            {
+                continue;
+            }
+
+            var attachment = partModel.WasSkinned ? null : place?.World ?? plan.HeadAttachmentTransform;
             foreach (var submesh in partModel.Submeshes)
             {
-                if (attachRigidToHead)
+                if (attachment is { } node)
                 {
-                    NpcRenderHelpers.TransformSubmesh(submesh, plan.HeadAttachmentTransform!.Value);
+                    NpcRenderHelpers.TransformSubmesh(submesh, node);
                 }
 
                 model.Submeshes.Add(submesh);
