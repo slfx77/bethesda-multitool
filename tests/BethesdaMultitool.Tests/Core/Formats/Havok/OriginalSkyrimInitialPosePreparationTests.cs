@@ -353,7 +353,7 @@ public sealed class OriginalSkyrimInitialPosePreparationTests
         }
         var result = Prepare(Project(), Sources(root), []);
         Assert.Equal(42f, Assert.Single(result.Transforms).Translation.X);
-        Assert.Equal(new[] { "hkbEvaluateExpressionModifier" }, result.ExcludedModifiers);
+        Assert.Equal("hkbEvaluateExpressionModifier", Assert.Single(result.ExcludedModifiers));
     }
 
     /// <summary>Unsupported active nodes fail; an explicitly excluded modifier is reported rather than silently qualified.</summary>

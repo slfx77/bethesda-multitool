@@ -205,7 +205,9 @@ public sealed class BethesdaViewerHavokAnimationTests
         // More tracks than bones stay refused.
         var fewer = rig with
         {
-            ParentIndices = rig.ParentIndices[..2], Bones = rig.Bones[..2], ReferencePose = rig.ReferencePose[..2]
+            ParentIndices = rig.ParentIndices[..2],
+            Bones = rig.Bones[..2],
+            ReferencePose = rig.ReferencePose[..2]
         };
         Assert.Throws<InvalidDataException>(() => BethesdaViewerHavokAnimation.Create(file,
             skeleton with { Skeletons = [fewer] }, nodes, TestContext.Current.CancellationToken));

@@ -936,9 +936,8 @@ internal sealed class OriginalSkyrimInitialPosePreparation
     /// <remarks>Narrow integer types retain their type and are decoded by the same casts when read; no extra range conversion is introduced.</remarks>
     private void ActorInput(string name, int value)
     {
-        if (!_variables.ContainsKey(name)) { return; }
+        if (!_variables.TryGetValue(name, out var prior)) { return; }
         _ = Integer(name);
-        var prior = _variables[name];
         if (prior.Type == 0 && value is not (0 or 1)) { throw new InvalidDataException("A Boolean actor input is invalid."); }
         _variables[name] = (prior.Type, unchecked((uint)value));
     }

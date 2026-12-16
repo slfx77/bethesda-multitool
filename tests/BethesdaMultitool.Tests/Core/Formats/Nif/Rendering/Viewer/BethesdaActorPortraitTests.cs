@@ -62,15 +62,22 @@ public sealed class BethesdaActorPortraitTests
         // The new bone takes the head's place in the list, as parents come before their children.
         scene.Nodes[headIndex] = new BethesdaViewerNode
         {
-            Name = "CME Neck [Neck]", LookupName = "CME Neck [Neck]", ParentIndex = head.ParentIndex,
-            LocalTransform = Matrix4x4.Identity, WorldTransform = head.WorldTransform, Role = head.Role
+            Name = "CME Neck [Neck]",
+            LookupName = "CME Neck [Neck]",
+            ParentIndex = head.ParentIndex,
+            LocalTransform = Matrix4x4.Identity,
+            WorldTransform = head.WorldTransform,
+            Role = head.Role
         };
         var moved = scene.AddNode(head.Name, headIndex, head.LocalTransform, head.WorldTransform, head.Role, head.LookupName);
         foreach (var part in scene.MeshParts.Where(part => part.Skin is not null))
         {
             for (var joint = 0; joint < part.Skin!.JointNodeIndices.Length; joint++)
             {
-                if (part.Skin.JointNodeIndices[joint] == headIndex) part.Skin.JointNodeIndices[joint] = moved;
+                if (part.Skin.JointNodeIndices[joint] == headIndex)
+                {
+                    part.Skin.JointNodeIndices[joint] = moved;
+                }
             }
         }
         Assert.Equal(moved, Assert.IsType<BethesdaActorPortraitBinding>(BethesdaActorPortraitPolicy.Bind(scene, appearance)).HeadNode);

@@ -84,6 +84,7 @@ public sealed class SkyrimSeActorCompositionTests
     [InlineData("raw-weight", "body_1.nif", "clothing.nif baked.nif")]
     public void APieceThatFailsIsLeftOutWithANote(string failure, string named, string drawn)
     {
+        ArgumentNullException.ThrowIfNull(drawn);
         using var files = new ActorFiles();
         if (failure == "companion")
         {

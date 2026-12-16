@@ -49,7 +49,10 @@ public sealed class SkyrimEffectPaletteTests
     {
         var effect = new NifK4Effect
         {
-            Flags1 = 7u << 4, GreyscaleTexture = Strip, UvOffset = (0.5f, 0f), UvScale = (2f, 1f)
+            Flags1 = 7u << 4,
+            GreyscaleTexture = Strip,
+            UvOffset = (0.5f, 0f),
+            UvScale = (2f, 1f)
         };
         var bytes = NifK5SkyrimSeFixtures.EffectScene(effect);
         var part = new RenderableSubmesh

@@ -18,8 +18,11 @@ public sealed class SkyrimActorPoseFallbackTests
     [InlineData("a/BleedOutIdle.hkx b/SpitIdle.hkx", "b/SpitIdle.hkx")]
     [InlineData("a/BleedOutIdle.hkx", null)]
     [InlineData("idles/walk.hkx", null)]
-    public void PicksThePlainStandingClip(string paths, string? expected) =>
+    public void PicksThePlainStandingClip(string paths, string? expected)
+    {
+        ArgumentNullException.ThrowIfNull(paths);
         Assert.Equal(expected, SkyrimActorPoseFallback.StandingClip(paths.Split(' ')));
+    }
 
     /// <summary>A refused step becomes a note; a mistake of ours stays an error.</summary>
     [Fact]
