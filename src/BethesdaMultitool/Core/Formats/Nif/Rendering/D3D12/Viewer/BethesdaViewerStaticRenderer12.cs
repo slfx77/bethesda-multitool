@@ -1158,9 +1158,7 @@ internal sealed class BethesdaViewerStaticRenderer12
 
         if (submesh.HasBgsmEmission)
         {
-            return new Vector4(
-                submesh.BgsmEmissionColor,
-                submesh.BgsmGlowMap is { } glowMap ? glowMap.BindlessIndex + 1f : 0f);
+            return submesh.EmissionParams;
         }
 
         if (submesh.Fallout4SkinTint is { } skinTint)

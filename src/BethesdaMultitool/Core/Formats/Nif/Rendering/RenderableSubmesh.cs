@@ -196,6 +196,12 @@ internal sealed class RenderableSubmesh
     public Vector3 BgsmEmissionColor { get; set; }
 
     /// <summary>
+    ///     True for Skyrim: <see cref="BgsmEmissionColor" /> is light that the surface's color takes
+    ///     (<see cref="SkyrimSurfaceGlow" />), where Fallout 4 and 76 add it to the finished color.
+    /// </summary>
+    public bool EmissionTakesColor { get; set; }
+
+    /// <summary>
     ///     The <c>_l.dds</c> texture of a Fallout 76 surface (red = smoothness, green = occlusion), or null. Set only
     ///     together with <see cref="SpecularMapTexturePath" />, which then holds the reflectance texture <c>_r.dds</c>.
     /// </summary>

@@ -65,6 +65,7 @@ internal static class NifShaderTexturePropertyReader
                         nif.UserVersion == 12 && nif.BsVersion == 100 &&
                         (lsFlags1.GetValueOrDefault() & (1u << 12)) != 0,
                     SkyrimEnvironmentMapScale = ReadSkyrimEnvironmentMapScale(data, nif, propBlock),
+                    SkyrimGlow = ReadSkyrimGlow(data, nif, propBlock, slots),
                     OriginalSkyrimLighting = ReadOriginalSkyrimLighting(data, nif, propBlock),
                     OriginalSkyrimHairTint = ReadOriginalSkyrimHairTint(data, nif, propBlock),
                     Fallout4Lighting = fallout4Lighting,
@@ -113,13 +114,6 @@ internal static class NifShaderTexturePropertyReader
                     UvScale = uvScale,
                     EffectBaseColor = inline?.BaseColor,
                     EffectBaseColorScale = inline?.BaseColorScale,
-                    // TESV SetupMaterial (0x00E697BD): an unpaletted effect multiplies RGB by its own
-                    // BaseColor and scale. Weapon_Blood has a separate equation (DetermineTechniqueID).
-                    HasOriginalSkyrimPlainEffectTint = !nif.IsBigEndian && nif.BinaryVersion == 0x14020007 &&
-                        nif.UserVersion == 12 && nif.BsVersion == 83 &&
-                        inline is { BaseColor: not null, BaseColorScale: not null } &&
-                        (inline.ShaderFlags1 & ((1u << 4) | (1u << 5))) == 0 &&
-                        (inline.ShaderFlags2 & (1u << 17)) == 0,
                     EffectLightingInfluence = inline?.LightingInfluence,
                     EffectPalette = inline?.Palette,
                     EffectFalloff = inline?.Falloff,
@@ -626,6 +620,40 @@ internal static class NifShaderTexturePropertyReader
                NifBinaryCursor.SkipNiObjectNET(data, ref pos, end, nif.IsBigEndian) && pos <= end - 88
             ? BinaryUtils.ReadFloat(data, pos + 84, nif.IsBigEndian)
             : null;
+    }
+
+    /// <summary>
+    ///     Reads the glow that both Skyrim editions store behind the texture set (color, then multiple). Own_Emit makes the
+    ///     game take them (BSLightingShaderProperty::LoadBinary; else the color comes from the place, and is black on an
+    ///     actor), and Glow_Map of shader type 2 adds the texture in slot 2.
+    /// </summary>
+    private static SkyrimSurfaceGlow? ReadSkyrimGlow(byte[] data, NifInfo nif, BlockInfo propBlock,
+        IReadOnlyList<string?> slots)
+    {
+        const uint ownGlow = 1u << 22;
+        const uint glowMap = 1u << 6;
+        var pos = propBlock.DataOffset + 4;
+        var end = propBlock.DataOffset + propBlock.Size;
+        if (nif is not { UserVersion: 12, BsVersion: 83 or 100 } ||
+            !NifBinaryCursor.SkipNiObjectNET(data, ref pos, end, nif.IsBigEndian) || pos > end - 44 ||
+            (BinaryUtils.ReadUInt32(data, pos, nif.IsBigEndian) & ownGlow) == 0)
+        {
+            return null;
+        }
+
+        var color = new System.Numerics.Vector3(
+            BinaryUtils.ReadFloat(data, pos + 28, nif.IsBigEndian),
+            BinaryUtils.ReadFloat(data, pos + 32, nif.IsBigEndian),
+            BinaryUtils.ReadFloat(data, pos + 36, nif.IsBigEndian)) * BinaryUtils.ReadFloat(data, pos + 40, nif.IsBigEndian);
+        if (!float.IsFinite(color.X + color.Y + color.Z) || color.X < 0f || color.Y < 0f || color.Z < 0f ||
+            color == System.Numerics.Vector3.Zero)
+        {
+            return null;
+        }
+
+        var isMapped = BinaryUtils.ReadUInt32(data, propBlock.DataOffset, nif.IsBigEndian) == 2 &&
+                       (BinaryUtils.ReadUInt32(data, pos + 4, nif.IsBigEndian) & glowMap) != 0;
+        return new SkyrimSurfaceGlow(color, isMapped && slots.Count > 2 && !string.IsNullOrWhiteSpace(slots[2]) ? slots[2] : null);
     }
 
     private static Materials.OriginalSkyrimLightingParameters? ReadOriginalSkyrimLighting(

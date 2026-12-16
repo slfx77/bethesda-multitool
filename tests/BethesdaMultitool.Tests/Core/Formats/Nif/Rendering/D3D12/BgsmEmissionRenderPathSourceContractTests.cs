@@ -57,15 +57,20 @@ public sealed class BgsmEmissionRenderPathSourceContractTests
         SourceContract.AssertOrder(
             renderer,
             "if (submesh.HasBgsmEmission)",
-            "submesh.BgsmEmissionColor",
-            "glowMap.BindlessIndex + 1f");
+            "return submesh.EmissionParams;");
+        SourceContract.AssertOrder(
+            D3D12Source("CachedSubmesh12.cs"),
+            "public Vector4 EmissionParams",
+            "glowMap.BindlessIndex + 1f",
+            "BgsmEmissionColor, EmissionTakesColor ? -1f - map : map");
 
         SourceContract.AssertOrder(
             shader,
             "bool HasBgsmEmission(float packedState)",
             "if (HasBgsmEmission(input.vTextureState.z))",
             "float3 bgsmEmission = input.vEffectFalloff.rgb;",
-            "bgsmGlowSlot = (uint)round(input.vEffectFalloff.w - 1.0);",
+            "float bgsmGlowMap = skyrimGlow ? -1.0 - input.vEffectFalloff.w : input.vEffectFalloff.w;",
+            "uint bgsmGlowSlot = (uint)round(bgsmGlowMap - 1.0);",
             "lit += bgsmEmission;",
             "authoredGlow = dot(bgsmEmission, 1.0) > 0.0;",
             "if (!fullBright && !authoredGlow)");

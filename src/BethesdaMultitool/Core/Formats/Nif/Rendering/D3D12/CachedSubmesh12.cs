@@ -256,6 +256,22 @@ internal sealed class CachedSubmesh12
     /// <summary>The EffectFalloff lane of a <see cref="HasHairLight" /> surface.</summary>
     public Vector4 HairLightParams => new(0f, 0f, 0f, HairStrand is { IsResident: true } ? HairStrand.BindlessIndex + 1f : 0f);
 
+    /// <summary>Skyrim: the emission is light that the surface's color takes.</summary>
+    public bool EmissionTakesColor { get; init; }
+
+    /// <summary>
+    ///     The EffectFalloff lane of a surface with emission: its color and where it is. w is 0 all over, the glow map's
+    ///     index + 1, or for <see cref="EmissionTakesColor" /> -1 all over and -(index + 2).
+    /// </summary>
+    public Vector4 EmissionParams
+    {
+        get
+        {
+            var map = BgsmGlowMap is { } glowMap ? glowMap.BindlessIndex + 1f : 0f;
+            return new Vector4(BgsmEmissionColor, EmissionTakesColor ? -1f - map : map);
+        }
+    }
+
     public bool HasBgsmEmission =>
         BgsmEmissionColor.X > 0f || BgsmEmissionColor.Y > 0f || BgsmEmissionColor.Z > 0f;
 

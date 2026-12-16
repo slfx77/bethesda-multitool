@@ -1282,6 +1282,12 @@ internal static class NifGeometryExtractor
                 submesh.HasSwapGradientMapV = swapGradientMapV is not null;
                 submesh.BgsmGlowMapTexturePath = bgsmGlowMapTexturePath;
                 submesh.BgsmEmissionColor = bgsmEmissionColor;
+                if (shaderMetadata?.SkyrimGlow is { } glow)
+                {
+                    (submesh.BgsmEmissionColor, submesh.BgsmGlowMapTexturePath, submesh.EmissionTakesColor) =
+                        (glow.Color, glow.TexturePath, true);
+                }
+
                 submesh.EnvironmentMapTexturePath = environmentMapPath;
                 submesh.EnvironmentMapScale = environmentMapScale;
                 submesh.EnvironmentMapSmoothness = environmentMapSmoothness;

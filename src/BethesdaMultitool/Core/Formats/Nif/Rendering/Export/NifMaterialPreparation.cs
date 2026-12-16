@@ -161,7 +161,7 @@ internal static class NifMaterialPreparation
         var bgsmEmissiveFactor = Vector3.One;
         var bgsmEmissiveStrength = 1f;
         var hasActiveBgsmEmission = !isStarfieldWater && TryEncodeGltfEmission(
-            submesh.BgsmEmissionColor,
+            submesh.EmissionTakesColor ? Vector3.Zero : submesh.BgsmEmissionColor,
             out bgsmEmissiveFactor,
             out bgsmEmissiveStrength);
         var bgsmGlowTexture = hasActiveBgsmEmission &&

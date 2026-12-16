@@ -162,6 +162,9 @@ public sealed class NifNeutralFidelityCensusTests
         [nameof(RenderableSubmesh.ClassicEnvironmentMapIsSphereMap)] = NifNeutralFidelity.NotReadByGlbWriter,
         // Skyrim's reflection follows the light and the eye, so an exported file cannot hold it.
         [nameof(RenderableSubmesh.ClassicEnvironmentMapTakesLight)] = NifNeutralFidelity.NotReadByGlbWriter,
+        // Skyrim's glow is light under the surface's color, which a file cannot hold. Both writers read that in
+        // NifMaterialPreparation and leave the color out; the glow map stays.
+        [nameof(RenderableSubmesh.EmissionTakesColor)] = NifNeutralFidelity.Carried,
         [nameof(RenderableSubmesh.MorrowindSphereRotation)] = NifNeutralFidelity.NotReadByGlbWriter,
         [nameof(RenderableSubmesh.ExternalEmittanceInfluence)] = NifNeutralFidelity.NotReadByGlbWriter,
         [nameof(RenderableSubmesh.SoftParticleFalloffDepth)] = NifNeutralFidelity.NotReadByGlbWriter,

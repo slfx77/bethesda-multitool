@@ -1,3 +1,4 @@
+using System.Numerics;
 using BethesdaMultitool.Core.Formats.Nif.Parser;
 using BethesdaMultitool.Core.Formats.Nif.Rendering;
 using BethesdaMultitool.Core.Formats.Nif.Rendering.Animation;
@@ -15,6 +16,7 @@ public sealed class SkyrimSequenceValuesTests
         var part = Draw("Rest", 0, out var applied, out _);
 
         Assert.True(applied);
+        Assert.Equal(new Vector3(2f, 4f, 8f), part.ShaderMetadata!.SkyrimGlow!.Value.Color);
         Assert.Equal(70, part.AlphaTestThreshold);
     }
 
@@ -23,6 +25,7 @@ public sealed class SkyrimSequenceValuesTests
     {
         var part = Draw("Rest", 2, out _, out _);
 
+        Assert.Equal(new Vector3(1.5f, 3f, 6f), part.ShaderMetadata!.SkyrimGlow!.Value.Color);
         Assert.Equal(90, part.AlphaTestThreshold);
     }
 
@@ -41,6 +44,7 @@ public sealed class SkyrimSequenceValuesTests
 
         Assert.False(applied);
         Assert.Null(nif.PlayedSequence);
+        Assert.Equal(new Vector3(3f), part.ShaderMetadata!.SkyrimGlow!.Value.Color);
         Assert.Equal(128, part.AlphaTestThreshold);
     }
 

@@ -1683,11 +1683,20 @@ float4 main(PSInput input) : SV_Target
     if (HasBgsmEmission(input.vTextureState.z))
     {
         float3 bgsmEmission = input.vEffectFalloff.rgb;
-        if (input.vEffectFalloff.w > 0.5)
+        // Skyrim's BSLightingShader adds its glow to the light, before the surface's color takes it. The lane's w is then
+        // negative: -1 without a glow map, else -(slot + 2).
+        bool skyrimGlow = input.vEffectFalloff.w < 0.0;
+        float bgsmGlowMap = skyrimGlow ? -1.0 - input.vEffectFalloff.w : input.vEffectFalloff.w;
+        if (bgsmGlowMap > 0.5)
         {
-            uint bgsmGlowSlot = (uint)round(input.vEffectFalloff.w - 1.0);
+            uint bgsmGlowSlot = (uint)round(bgsmGlowMap - 1.0);
             bgsmEmission *= SampleMaterialTexture(
                 bgsmGlowSlot, materialUv, input.vTextureState.z).rgb;
+        }
+
+        if (skyrimGlow)
+        {
+            bgsmEmission *= sample.rgb * vertexRgb;
         }
 
         lit += bgsmEmission;

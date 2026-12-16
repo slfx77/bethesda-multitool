@@ -31,7 +31,6 @@ public sealed class SkyrimEffectRetailTests
         ArgumentNullException.ThrowIfNull(relativePath);
         var part = Assert.Single(Extract(relativePath).Submeshes, sub => sub.SourceBlockIndex == 2);
         var metadata = Assert.IsType<NifShaderTextureMetadata>(part.ShaderMetadata);
-        Assert.True(metadata.HasOriginalSkyrimPlainEffectTint);
         Assert.Equal((0f, 0f, 0f, .85f), metadata.EffectBaseColor);
         var decoded = ReferenceSubmeshDecoder12.Decode(part, new(part.DiffuseTexturePath, part.NormalMapTexturePath));
         Assert.True(decoded.EffectTintSpecified);

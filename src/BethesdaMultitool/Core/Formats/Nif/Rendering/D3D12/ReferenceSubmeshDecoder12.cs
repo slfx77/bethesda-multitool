@@ -223,7 +223,9 @@ internal static class ReferenceSubmeshDecoder12
                     normalPath)
                 : FnvClassicBasicShaderMode.None,
             SourceBlockIndex: submesh.SourceBlockIndex,
-            EffectTintSpecified: submesh.ShaderMetadata?.HasOriginalSkyrimPlainEffectTint == true,
+            // A surface starts with a white tint, so a black one was read from it: TESV SetupMaterial (0x00E697BD)
+            // multiplies by the base color and its scale. Weapon_Blood has an equation of its own (DetermineTechniqueID).
+            EffectTintSpecified: ((submesh.ShaderMetadata?.ShaderFlags2 ?? 0u) & (1u << 17)) == 0,
             BillboardMode: submesh.BillboardMode,
             EngineZWriteOff: alphaState.EngineZWriteOff,
             DepthTestOff: alphaState.DepthTestOff,
@@ -236,6 +238,7 @@ internal static class ReferenceSubmeshDecoder12
             StarfieldMaterialAlpha: submesh.StarfieldMaterialAlpha,
             BgsmGlowMapTexturePath: submesh.BgsmGlowMapTexturePath,
             BgsmEmissionColor: submesh.BgsmEmissionColor,
+            EmissionTakesColor: submesh.EmissionTakesColor,
             UsesExternalEmittance: submesh.UsesExternalEmittance,
             ExternalEmittanceInfluence: submesh.ExternalEmittanceInfluence,
             IsTreeAnimation: submesh.IsTreeAnimation,

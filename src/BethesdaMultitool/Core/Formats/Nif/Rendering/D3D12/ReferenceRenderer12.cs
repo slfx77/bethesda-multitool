@@ -6092,9 +6092,7 @@ internal sealed partial class ReferenceRenderer12 : Abstractions.IReferenceRende
                 !submesh.HasEffectFalloff &&
                 !submesh.SoftParticle.Enabled,
                 "Regular BGSM emission must not alias another EffectFalloff union payload.");
-            return new Vector4(
-                submesh.BgsmEmissionColor,
-                submesh.BgsmGlowMap is { } glowMap ? glowMap.BindlessIndex + 1f : 0f);
+            return submesh.EmissionParams;
         }
 
         if (submesh.Fallout4SkinTint is { } skinTint)

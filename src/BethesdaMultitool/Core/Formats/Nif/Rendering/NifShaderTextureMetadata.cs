@@ -38,6 +38,9 @@ internal sealed class NifShaderTextureMetadata
     /// <summary>Environment Map Scale of a Skyrim (BS 83 and 100) block of shader type 1, or null.</summary>
     public float? SkyrimEnvironmentMapScale { get; init; }
 
+    /// <summary>The glow of a Skyrim (BS 83 and 100) surface, or null for one that gives off no light.</summary>
+    public SkyrimSurfaceGlow? SkyrimGlow { get; init; }
+
     /// <summary>Strict original-TESV (BS83) inline lighting, before any actor TXST override.</summary>
     public Materials.OriginalSkyrimLightingParameters? OriginalSkyrimLighting { get; init; }
 
@@ -80,9 +83,6 @@ internal sealed class NifShaderTextureMetadata
 
     /// <summary>The color strip of a Skyrim effect surface, or null when the surface does not use one.</summary>
     public EffectPalette? EffectPalette { get; init; }
-
-    /// <summary>An original Skyrim inline plain effect supplied its RGB multiplier, including an authored zero.</summary>
-    public bool HasOriginalSkyrimPlainEffectTint { get; init; }
 
     /// <summary>
     ///     Inline Skyrim effect lighting influence, normalized from the packed misc byte to 0..1.

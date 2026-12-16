@@ -845,6 +845,9 @@ internal static class NifNeutralSceneAdapter
     {
         if (submesh.UsesExternalEmittance)
             return "Emissive and external-emittance state retains the native material writer.";
+        // A file holds no glow that the color takes; both writers show the glow map alone, as they always have.
+        if (submesh.EmissionTakesColor)
+            return null;
         if (submesh.IsEmissive &&
             (submesh.BgsmGlowMapTexturePath is not null || submesh.BgsmEmissionColor != Vector3.Zero))
             return "BGSM emission on an unlit surface retains the native material writer.";

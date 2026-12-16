@@ -5,6 +5,7 @@ using BethesdaMultitool.CLI.Rendering.Nif;
 using BethesdaMultitool.Core.Formats.Dds;
 using BethesdaMultitool.Core.Formats.Nif.Parser;
 using BethesdaMultitool.Core.Formats.Nif.Rendering;
+using BethesdaMultitool.Core.Formats.Nif.Rendering.D3D12;
 using BethesdaMultitool.Core.Formats.Nif.Rendering.Gpu.D3D12;
 using BethesdaMultitool.Core.Formats.Nif.Rendering.Materials;
 using BethesdaMultitool.Core.Formats.Nif.Rendering.Textures;
@@ -515,13 +516,13 @@ public sealed class NifTextureResolverTests
         Assert.Equal(sourceTexture, NifTextureResolver.ResolveDiffusePath(data, nif, [0]));
     }
 
+    /// <summary>Smoke is black by its base color, in both editions and with a strip for its opacity; blood is another shader.</summary>
     [Theory]
     [InlineData(83u, 0u, 0u, true)]
-    [InlineData(83u, 0x10u, 0u, false)]
-    [InlineData(83u, 0x20u, 0u, false)]
+    [InlineData(83u, 0x20u, 0u, true)]
     [InlineData(83u, 0u, 0x20000u, false)]
-    [InlineData(100u, 0u, 0u, false)]
-    public void PlainOriginalSkyrimEffectRetainsAuthoredZeroTint(uint bsVersion, uint flags1, uint flags2, bool expected)
+    [InlineData(100u, 0u, 0u, true)]
+    public void A_skyrim_effect_keeps_a_black_base_color(uint bsVersion, uint flags1, uint flags2, bool expected)
     {
         var data = new byte[128];
         WriteNiObjectNetHeader(data, 0);
@@ -538,7 +539,16 @@ public sealed class NifTextureResolverTests
         var metadata = NifTextureResolver.ReadShaderMetadata(data, nif, [0]);
         Assert.NotNull(metadata);
         Assert.Equal((0f, 0f, 0f, 1f), metadata.EffectBaseColor);
-        Assert.Equal(expected, metadata.HasOriginalSkyrimPlainEffectTint);
+        var surface = new RenderableSubmesh
+        {
+            Positions = [0f, 0f, 0f, 1f, 0f, 0f, 0f, 1f, 0f],
+            Triangles = [0, 1, 2],
+            ShaderMetadata = metadata,
+            EffectTint = SkyrimEffectLook.Of(metadata).Tint
+        };
+        var decoded = ReferenceSubmeshDecoder12.Decode(surface, new(null, null));
+        Assert.Equal(Vector3.Zero, decoded.EffectTint);
+        Assert.Equal(expected, decoded.EffectTintSpecified);
     }
 
     [Fact]

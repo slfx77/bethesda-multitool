@@ -181,7 +181,7 @@ internal static class BethesdaViewerSceneDecoder12
                 // Explicit actor-only K5/TESV shader-math reuse; the source descriptor remains BS100.
                 decoded = decoded with { OriginalSkyrimHairTint = sseHairTint };
             }
-            decoded = WithClassicReflection(decoded, native.ShaderMetadata);
+            decoded = WithSkyrimGlow(WithClassicReflection(decoded, native.ShaderMetadata), native.ShaderMetadata);
             if (OnlyBendsThePicture(native))
             {
                 decoded = decoded with { Indices = [] };
@@ -238,6 +238,19 @@ internal static class BethesdaViewerSceneDecoder12
             animationClips,
             stitchGroups,
             mesh, scene.TexturePlan, scene.InitialHavokPose, scene.RestMeshPartCount);
+    }
+
+    /// <summary>Adds the glow of a Skyrim surface. Skin uses the same constants for its own numbers, so it keeps those.</summary>
+    private static DecodedSubmesh12 WithSkyrimGlow(DecodedSubmesh12 decoded, NifShaderTextureMetadata? metadata)
+    {
+        if (decoded.OriginalSkyrimSkin is not null)
+        {
+            return decoded with { BgsmEmissionColor = Vector3.Zero, BgsmGlowMapTexturePath = null, EmissionTakesColor = false };
+        }
+
+        return metadata?.SkyrimGlow is { } glow && !decoded.IsEmissive
+            ? decoded with { BgsmEmissionColor = glow.Color, BgsmGlowMapTexturePath = glow.TexturePath, EmissionTakesColor = true }
+            : decoded;
     }
 
     /// <summary>
