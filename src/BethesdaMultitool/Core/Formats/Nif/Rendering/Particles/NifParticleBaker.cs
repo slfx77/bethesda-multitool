@@ -559,7 +559,8 @@ internal static class NifParticleBaker
             _ => 1f // none
         };
 
-        var axis = b.BombAxis.LengthSquared() > 1e-6f ? Vector3.Normalize(b.BombAxis) : Vector3.UnitZ;
+        var stored = Vector3.TransformNormal(b.BombAxis, b.BombObjectTransform);
+        var axis = stored.LengthSquared() > 1e-6f ? Vector3.Normalize(stored) : Vector3.UnitZ;
         Vector3 dir;
         switch (b.SymmetryType)
         {

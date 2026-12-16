@@ -72,6 +72,7 @@ internal static class NifParticleSystemExtractor
             // whole effect renders away from its authored origin. Same fix-up mesh emitters already use:
             // express the emitter frame relative to the system (emitterWorld · systemWorld⁻¹).
             ResolveVolumeEmitterFrame(def, systemWorld, worldTransforms, i);
+            ResolveForceFrames(def, systemWorld, worldTransforms, i);
 
             if (OriginDiagnosticsEnabled)
             {
@@ -179,6 +180,55 @@ internal static class NifParticleSystemExtractor
             Matrix4x4.Invert(systemWorld, out var invSystemWorld))
         {
             emitter.EmitterObjectTransform = emitterWorld * invSystemWorld;
+        }
+    }
+
+    /// <summary>
+    ///     Puts the objects of attractors, gravity and drag into the system's own frame, where the particles live:
+    ///     object world · inverse(system world), as NiPSysBombModifier::Update composes it (TESV.exe EC3400). An object that
+    ///     the scene graph does not place keeps the transform it stores.
+    /// </summary>
+    /// <param name="def">The system whose forces are placed.</param>
+    /// <param name="systemWorld">The system's place in the model.</param>
+    /// <param name="worldTransforms">The places of the model's nodes.</param>
+    /// <param name="systemIndex">The block of the system.</param>
+    internal static void ResolveForceFrames(
+        ParticleSystemDefinition def, Matrix4x4 systemWorld,
+        IReadOnlyDictionary<int, Matrix4x4> worldTransforms, int systemIndex)
+    {
+        if (!Matrix4x4.Invert(systemWorld, out var toSystem))
+        {
+            return;
+        }
+
+        foreach (var modifier in def.Modifiers)
+        {
+            Matrix4x4 frame;
+            if (modifier.ForceObjectIndex == systemIndex)
+            {
+                frame = Matrix4x4.Identity;
+            }
+            else if (worldTransforms.TryGetValue(modifier.ForceObjectIndex, out var objectWorld))
+            {
+                frame = objectWorld * toSystem;
+            }
+            else
+            {
+                continue;
+            }
+
+            switch (modifier)
+            {
+                case BombModifierDefinition bomb:
+                    bomb.BombObjectTransform = frame;
+                    break;
+                case GravityModifierDefinition gravity:
+                    gravity.GravityObjectTransform = frame;
+                    break;
+                case DragModifierDefinition drag:
+                    drag.DragObjectTransform = frame;
+                    break;
+            }
         }
     }
 

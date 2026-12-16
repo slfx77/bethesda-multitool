@@ -998,6 +998,7 @@ internal static class NifParticleSystemParser
                 {
                     Kind = ParticleModifierKind.Bomb, Active = active, BlockIndex = modRef,
                     HasBombObject = bombObj >= 0,
+                    ForceObjectIndex = bombObj,
                     BombObjectTransform = ResolveObjectTransform(data, nif, bombObj),
                     BombAxis = ReadVector3(data, p + 4, be),
                     Range = BinaryUtils.ReadFloat(data, p + 16, be),
@@ -1017,6 +1018,7 @@ internal static class NifParticleSystemParser
                 {
                     Kind = ParticleModifierKind.Gravity, Active = active, BlockIndex = modRef,
                     HasGravityObject = gravObj >= 0,
+                    ForceObjectIndex = gravObj,
                     GravityObjectTransform = ResolveObjectTransform(data, nif, gravObj),
                     GravityAxis = ReadVector3(data, p + 4, be),
                     Decay = BinaryUtils.ReadFloat(data, p + 16, be),
@@ -1071,6 +1073,7 @@ internal static class NifParticleSystemParser
                 {
                     Kind = ParticleModifierKind.Drag, Active = active, BlockIndex = modRef,
                     HasDragObject = dragObj >= 0,
+                    ForceObjectIndex = dragObj,
                     DragObjectTransform = ResolveObjectTransform(data, nif, dragObj),
                     DragAxis = ReadVector3(data, p + 4, be),
                     Percentage = BinaryUtils.ReadFloat(data, p + 16, be),

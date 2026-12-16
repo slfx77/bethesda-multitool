@@ -230,6 +230,9 @@ internal class ParticleModifierDefinition
     public bool Active { get; init; } = true;
     public int BlockIndex { get; init; }
     public string SourceTypeName { get; set; } = "NiPSysModifier";
+
+    /// <summary>The block that an attractor, gravity or drag refers to; -1 for none.</summary>
+    public int ForceObjectIndex { get; init; } = -1;
 }
 
 /// <summary>NiPSysGrowFadeModifier: size ramps baseScale→1→baseScale over grow/fade times.</summary>
@@ -300,7 +303,10 @@ internal sealed class BombModifierDefinition : ParticleModifierDefinition
     public float DeltaV { get; init; } // velocity delta scale
     public int DecayType { get; init; } // 0 none, 1 linear, 2 exponential
     public int SymmetryType { get; init; } // 0 spherical, 1 cylindrical, 2 planar
-    public Matrix4x4 BombObjectTransform { get; init; } = Matrix4x4.Identity;
+
+    /// <summary>The bomb object in the system's own frame.</summary>
+    public Matrix4x4 BombObjectTransform { get; set; } = Matrix4x4.Identity;
+
     public bool HasBombObject { get; init; }
 }
 
@@ -314,7 +320,10 @@ internal sealed class GravityModifierDefinition : ParticleModifierDefinition
     public float Turbulence { get; init; }
     public float TurbulenceScale { get; init; } = 1f;
     public bool WorldAligned { get; init; }
-    public Matrix4x4 GravityObjectTransform { get; init; } = Matrix4x4.Identity;
+
+    /// <summary>The gravity object in the system's own frame.</summary>
+    public Matrix4x4 GravityObjectTransform { get; set; } = Matrix4x4.Identity;
+
     public bool HasGravityObject { get; init; }
 }
 
@@ -336,8 +345,8 @@ internal sealed class DragModifierDefinition : ParticleModifierDefinition
     /// <summary>The engine no-ops drag without a drag object (the reference frame for the axis + range).</summary>
     public bool HasDragObject { get; init; }
 
-    /// <summary>Drag object local transform (system-relative): orients the drag axis + locates the range origin.</summary>
-    public Matrix4x4 DragObjectTransform { get; init; } = Matrix4x4.Identity;
+    /// <summary>The drag object in the system's own frame: orients the drag axis and locates the range origin.</summary>
+    public Matrix4x4 DragObjectTransform { get; set; } = Matrix4x4.Identity;
 }
 
 /// <summary>
