@@ -169,8 +169,8 @@ internal sealed class VanBurenWorldSource : IWorldCatalogSource, IAsyncDisposabl
                 return VanBurenWorldSceneModel.Level(level, level.Pictures(Install, token), token);
             }
 
-            return Install.ReadModel(model) is { } mesh
-                ? VanBurenWorldSceneModel.Object(mesh, key, level.Ambient, Install.ReadTexture, token)
+            return Install.ReadPlaced(model) is { } placed
+                ? VanBurenWorldSceneModel.Object(placed, key, level.Ambient, Install.ReadTexture, token)
                 : null;
         }, cancellationToken).ConfigureAwait(false);
     }

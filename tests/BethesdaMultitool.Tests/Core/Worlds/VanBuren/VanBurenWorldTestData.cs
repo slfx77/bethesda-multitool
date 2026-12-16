@@ -55,7 +55,16 @@ internal sealed class VanBurenWorldTestData : IDisposable
     /// <param name="model">The model it names; no install holds the one it names by default.</param>
     public void AddTemplate(string group, string name, uint nameId, string model = "model.b3d")
     {
-        _templates.Add((group, name, VanBurenSyntheticInstall.Template(model, "", "", [nameId, 0, 0, 0, 0, 0])));
+        AddTemplate(group, name, VanBurenSyntheticInstall.Template(model, "", "", [nameId, 0, 0, 0, 0, 0]));
+    }
+
+    /// <summary>Adds a placed object's template.</summary>
+    /// <param name="group">Its group.</param>
+    /// <param name="name">Its name.</param>
+    /// <param name="bytes">Its bytes.</param>
+    public void AddTemplate(string group, string name, byte[] bytes)
+    {
+        _templates.Add((group, name, bytes));
     }
 
     /// <summary>Writes the install and opens its levels.</summary>

@@ -187,10 +187,10 @@ internal sealed class VanBurenWorldLevel
         for (var index = 0; index < (Map?.Entities.Count ?? 0); index++)
         {
             cancellationToken.ThrowIfCancellationRequested();
-            if (install.ObjectModel(Map!.Entities[index].Template) is { } model)
+            if (install.Placed(Map!.Entities[index].Template) is { } placed)
             {
-                objects.Add(new VanBurenWorldObject(index, model,
-                    VanBurenWorldSceneBuilder.Bounds(install.ReadModel(model)!)));
+                objects.Add(new VanBurenWorldObject(index, placed.Model, placed.Key,
+                    VanBurenWorldSceneBuilder.Bounds(placed.Meshes)));
             }
         }
 

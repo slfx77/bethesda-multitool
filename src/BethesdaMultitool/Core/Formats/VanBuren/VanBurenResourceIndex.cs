@@ -60,6 +60,12 @@ internal sealed class VanBurenResourceIndex
     /// <summary><c>8TRE</c> octree scenes.</summary>
     public const uint SceneType = 400;
 
+    /// <summary>Granny files with a skeleton, under the name of the model it belongs to.</summary>
+    public const uint SkeletonType = 600;
+
+    /// <summary>Granny files with an animation clip.</summary>
+    public const uint ClipType = 700;
+
     /// <summary><c>EMAP</c> maps.</summary>
     public const uint MapType = 1300;
 

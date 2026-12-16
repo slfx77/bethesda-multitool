@@ -8,8 +8,9 @@ namespace BethesdaMultitool.Core.Worlds.VanBuren;
 /// <summary>A placed object that the 3D view draws.</summary>
 /// <param name="Entity">Its place in the map's list of entities.</param>
 /// <param name="Model">Its template's model.</param>
-/// <param name="Bounds">The model's box, in the 3D view's axes.</param>
-internal readonly record struct VanBurenWorldObject(int Entity, string Model, Bounds3 Bounds);
+/// <param name="Key">What names it in the install (<see cref="VanBurenWorldPlacedModel.Key" />).</param>
+/// <param name="Bounds">Its box, in the 3D view's axes.</param>
+internal readonly record struct VanBurenWorldObject(int Entity, string Model, string Key, Bounds3 Bounds);
 
 /// <summary>A level's 3D scene.</summary>
 /// <param name="Document">The scene as the viewer takes it.</param>
@@ -26,7 +27,8 @@ internal sealed record VanBurenWorldSceneResult(
 ///         <b>Objects.</b> An entity's template names its model. Its stored rotation is yaw about Y, pitch about X and
 ///         roll about Z, in radians, as <c>F3.exe</c> builds it (<c>0x47272B</c>, the matrix of
 ///         <c>D3DXMatrixRotationYawPitchRoll</c>); the position follows and nothing is scaled. People and creatures
-///         stand in the pose their model is stored in, not in the one the game's idle animation gives them.
+///         are dressed and armed and stand as at the first frame of their idle animation
+///         (<see cref="VanBurenFigureBuilder" />); the view does not move them.
 ///     </para>
 ///     <para>
 ///         <b>Opening view.</b> The game's camera as a map resets it (<c>0x586830</c>): north up the screen, looking
@@ -83,7 +85,7 @@ internal static class VanBurenWorldSceneBuilder
             var entity = level.Map!.Entities[placed.Entity];
             instances.Add(new WorldSceneInstance(
                 VanBurenWorldLegend.Element(VanBurenWorldLegend.EntityFamily, placed.Entity),
-                VanBurenWorldIds.Object(level.File.Stem, placed.Model), Transform(entity.Position, entity.Rotation),
+                VanBurenWorldIds.Object(level.File.Stem, placed.Key), Transform(entity.Position, entity.Rotation),
                 placed.Bounds));
         }
 
@@ -116,14 +118,14 @@ internal static class VanBurenWorldSceneBuilder
     }
 
     /// <summary>The box of a model's triangles, in the 3D view's axes.</summary>
-    /// <param name="model">The model, which has triangles.</param>
+    /// <param name="meshes">Its meshes, which hold a triangle.</param>
     /// <returns>The box.</returns>
-    public static Bounds3 Bounds(VanBurenB3DFile model)
+    public static Bounds3 Bounds(IReadOnlyList<VanBurenB3DMesh> meshes)
     {
-        ArgumentNullException.ThrowIfNull(model);
+        ArgumentNullException.ThrowIfNull(meshes);
         var minimum = new Vector3(float.MaxValue);
         var maximum = new Vector3(float.MinValue);
-        foreach (var mesh in model.Meshes)
+        foreach (var mesh in meshes)
         {
             foreach (var index in mesh.Groups.SelectMany(static group => group.Indices))
             {

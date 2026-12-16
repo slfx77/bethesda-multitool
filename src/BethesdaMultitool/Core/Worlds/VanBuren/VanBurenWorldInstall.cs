@@ -1,4 +1,5 @@
 using BethesdaMultitool.Core.Formats.Classic;
+using BethesdaMultitool.Core.Formats.Granny;
 using BethesdaMultitool.Core.Formats.VanBuren;
 using BethesdaMultitool.Core.Imaging;
 using BethesdaMultitool.Core.Rendering.TopDown;
@@ -35,7 +36,7 @@ internal sealed record VanBurenWorldLevelFile(
 ///     names the map file itself differently (<c>00_03_Tutorial_Junktown</c>, <c>zz_TestMapsMarkTest</c>). Of the
 ///     build's 38 maps 35 have a scene, and 4 of its 39 scenes belong to no map (measured December 15, 2026).
 /// </remarks>
-internal sealed class VanBurenWorldInstall
+internal sealed class VanBurenWorldInstall : IVanBurenFigureSource
 {
     /// <summary>What the index's name of a test level's map opens with.</summary>
     public const string TestPrefix = "zz_TestMaps";
@@ -43,7 +44,11 @@ internal sealed class VanBurenWorldInstall
     /// <summary>What an area map picture's name adds to its level's.</summary>
     public const string AreaMapSuffix = "_AM";
 
+    /// <summary>What a creature's template ends with in a map's citation.</summary>
+    private const string CreatureKind = ".CRT";
+
     private readonly Dictionary<(uint Type, string Name), VanBurenResourceEntry> _byName = [];
+    private readonly Dictionary<string, VanBurenFigure?> _figures = new(StringComparer.OrdinalIgnoreCase);
     private readonly VanBurenResourceIndex _index;
     private readonly Dictionary<string, VanBurenB3DFile?> _models = new(StringComparer.OrdinalIgnoreCase);
     private readonly string _root;
@@ -128,14 +133,28 @@ internal sealed class VanBurenWorldInstall
             : null;
     }
 
-    /// <summary>The model of a placed object: the mesh its template names.</summary>
+    /// <summary>What a placement draws: a creature as it stands there, or the model of an object's template.</summary>
     /// <param name="template">The template as a map cites it.</param>
-    /// <returns>The model's name, or null when the build lacks the template, its mesh or a triangle in it.</returns>
-    public string? ObjectModel(string template)
+    /// <returns>It, or null when the build lacks the template, its mesh or a triangle in it.</returns>
+    public VanBurenWorldPlacedModel? Placed(string template)
     {
-        return Template(template) is { Model.Length: > 0 } read && ReadModel(read.Model) is { } model &&
-               model.Meshes.Any(static mesh => mesh.TriangleCount > 0)
-            ? read.Model
+        ArgumentNullException.ThrowIfNull(template);
+        return ReadPlaced(IsCreature(template) ? template : Template(template)?.Model ?? string.Empty);
+    }
+
+    /// <summary>Reads what a placement draws.</summary>
+    /// <param name="key">Its <see cref="VanBurenWorldPlacedModel.Key" />, in any case.</param>
+    /// <returns>It, or null for a key the install does not serve.</returns>
+    public VanBurenWorldPlacedModel? ReadPlaced(string key)
+    {
+        ArgumentNullException.ThrowIfNull(key);
+        if (IsCreature(key))
+        {
+            return Figure(key) is { } figure ? new VanBurenWorldPlacedModel(figure.Model, key, figure.Meshes) : null;
+        }
+
+        return ReadModel(key) is { } model && model.Meshes.Any(static mesh => mesh.TriangleCount > 0)
+            ? new VanBurenWorldPlacedModel(model.Name, key, VanBurenJoinedPicture.MeshesOf(model))
             : null;
     }
 
@@ -200,19 +219,71 @@ internal sealed class VanBurenWorldInstall
         }
     }
 
+    /// <inheritdoc />
+    byte[]? IVanBurenFigureSource.FigureTemplate(string name)
+    {
+        return FindTemplate(name) is { } entry ? TryRead(entry) : null;
+    }
+
+    /// <inheritdoc />
+    VanBurenB3DFile? IVanBurenFigureSource.FigureModel(string name)
+    {
+        return ReadModel(name);
+    }
+
+    /// <inheritdoc />
+    Gr2Skeleton? IVanBurenFigureSource.FigureSkeleton(string model)
+    {
+        return ReadGranny(VanBurenResourceIndex.SkeletonType, model)?.Skeletons is [var first, ..] ? first : null;
+    }
+
+    /// <inheritdoc />
+    Gr2AnimationClip? IVanBurenFigureSource.FigureClip(string name)
+    {
+        return ReadGranny(VanBurenResourceIndex.ClipType, name)?.Animations is [var first, ..] ? first : null;
+    }
+
+    private static bool IsCreature(string key)
+    {
+        return key.EndsWith(CreatureKind, StringComparison.OrdinalIgnoreCase);
+    }
+
+    /// <summary>A creature as a map places it, built once, or null without its template or its model.</summary>
+    private VanBurenFigure? Figure(string template)
+    {
+        if (!_figures.TryGetValue(template, out var figure))
+        {
+            figure = VanBurenFigureBuilder.Build(template, this);
+            _figures.Add(template, figure);
+        }
+
+        return figure;
+    }
+
+    private Gr2File? ReadGranny(uint type, string name)
+    {
+        if (Find(type, name) is not { } entry || TryRead(entry) is not { } bytes)
+        {
+            return null;
+        }
+
+        try
+        {
+            return VanBurenGrannyFile.Parse(bytes, entry.Name);
+        }
+        catch (InvalidDataException)
+        {
+            return null;
+        }
+    }
+
     /// <summary>The template a map cites, read once, or null when the build lacks it or it does not read.</summary>
     private VanBurenEntityTemplate? Template(string template)
     {
         ArgumentNullException.ThrowIfNull(template);
         if (!_templates.TryGetValue(template, out var read))
         {
-            var name = Path.GetFileNameWithoutExtension(template);
-            var group = "_" + Path.GetExtension(template).TrimStart('.');
-            var entry = _index.Entries.Where(entry =>
-                    entry.Group.Equals(group, StringComparison.OrdinalIgnoreCase) &&
-                    entry.Name.Equals(name, StringComparison.OrdinalIgnoreCase))
-                .Select(static entry => (VanBurenResourceEntry?)entry).FirstOrDefault();
-            read = entry is { } found && TryRead(found) is { } bytes &&
+            read = FindTemplate(template) is { } found && TryRead(found) is { } bytes &&
                    VanBurenEntityTemplate.TryParse(bytes, template, out var parsed, out _)
                 ? parsed
                 : null;
@@ -220,6 +291,16 @@ internal sealed class VanBurenWorldInstall
         }
 
         return read;
+    }
+
+    private VanBurenResourceEntry? FindTemplate(string template)
+    {
+        var name = Path.GetFileNameWithoutExtension(template);
+        var group = "_" + Path.GetExtension(template).TrimStart('.');
+        return _index.Entries.Where(entry =>
+                entry.Group.Equals(group, StringComparison.OrdinalIgnoreCase) &&
+                entry.Name.Equals(name, StringComparison.OrdinalIgnoreCase))
+            .Select(static entry => (VanBurenResourceEntry?)entry).FirstOrDefault();
     }
 
     /// <summary>A member's bytes, or null when they cannot be read.</summary>

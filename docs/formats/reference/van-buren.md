@@ -211,8 +211,41 @@ Opt-in pins: `VanBurenWorldSceneRetailTests`; the shaders' pixels: `VanBurenLeve
 - **Layers**: the roofs (98,597 triangles, shown) and the surfaces the game shows only when a roof is off (37,629,
   hidden as at load) switch for the whole level. ⚠ A cutaway that is also a roof never shows. The walls do not fade.
 - The largest level, 0202_Spelunking, is 295,250 triangles in 171 draws.
-- Open: a creature stands in its model's rest pose, not its idle animation; what `EEOV` overrides beyond the
-  conversation and the script; the 18 placements without a template; lights, effects and sounds are markers only.
+- Open: the 18 placements without a template; lights, effects and sounds are markers only; nothing moves.
+
+## People and creatures as a map places them (VB-PEOPLE, 2026-12-16)
+
+`VanBurenFigureBuilder` builds a creature from its template as `F3.exe` does when a map opens; the 3D levels draw it.
+Read in `F3.exe`; 106 of the 108 `_CRT` templates draw (two name no model) and agree with a reader of our own in Python
+in their triangles, pictures, weapon, clip and the middle of their surfaces (118,014 triangles).
+
+- **What it wears**: the template's own twelve pairs (part name, picture) go on first, then every item of its list in
+  order (0x40A430): an armor takes off the parts it flags and puts its own on. The pairs' order is head, hair, ponytail,
+  mustache, beard, eyes, body, hands, feet, back, shoulders, vanity, in `GCRE` (`VanBurenCreature`, version 4). ⚠ `GITM`
+  (`VanBurenItem`, version 1) stores them in another order, with a byte between some: head, five take-off flags, hair,
+  beard, mustache, eyes, ponytail, body, back, hands, a flag, feet, shoulders, vanity.
+- **A part's model** is the body model's name, an underscore and the part's name (`HumMNor_BodVaultSuit`), compared
+  without case. A name without a model is worn and not drawn.
+- **What clothes hide**: a part's model lists regions of the body (node token `1B`, which an earlier reading called
+  occlusion zones: `Chest`, `UpperArms`); the body's groups of those names are not drawn.
+- **Pictures**: the skin is the one the template's `EEOV` states, whatever the body (two women of the tutorial name a
+  man's), else the body's own; a part's is the one its pair states, else its model's own. They fill the cells of the
+  joined picture (above). Weapons keep their own.
+- **The weapon** (`GITM`'s held model, `WP_...`) hangs on the bone `R Handle_1` (0x469CF0). The first dword of `GIWP` is
+  its class, which chooses the hold (0x463B80): 1 and 6 `1H`, 2 and 3 `2HR`, 4 `2HH`, 5 `2HS`, 7 `2HO`, 8 `2HC`, any
+  other `Una`.
+- **The pose** is the first frame of the idle clip. Skeletons are resource.rht type 600 under the body model's name,
+  clips type 700: `HumM_Def_2HH_Idle_01` is model, posture, hold, motion, number. A creature spawns in `Def`; without a
+  clip the table at 0x6F3960 puts another motion in its place (`Def` to `Com`, `2HS` to `2HH`, two hands to one, one to
+  none). Each is asked for under the model's own name, then without its last three letters (the build: `Nor`, `Str`).
+  ⚠ A Granny unit is ten of a model's. ⚠ The bones in the `B3D` file only give the weights' names. ⚠ A track's curve
+  without knots is the identity, not the skeleton's value; a bone without a track keeps the skeleton's.
+- **A composed creature** (`GCRE`'s flag: the floating eyebot) holds groups that exclude each other, and shows the
+  body's regions and the groups its template names. The eyebot has no unarmed clip and keeps its stored pose.
+- `EEOV` (`VanBurenEntityOverride`, 0x552000; versions 0 to 2) opens each template and each placement: name, 3 bytes, 2
+  dwords, conversation, script, counted (text, dword) pairs, 5 bytes, skin, a byte count of texts, from version 1 two
+  bytes, from version 2 the belongings, which are carried and not worn. All 460 of the build read to the last byte.
+- ⚠ The prototype's radscorpions are people: their templates name the models `HumMNor` and `HumFWir`.
 
 ## EEN2 entity templates (`VanBurenEntityTemplate`)
 

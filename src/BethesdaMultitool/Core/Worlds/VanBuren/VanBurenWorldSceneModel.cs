@@ -112,19 +112,19 @@ internal static class VanBurenWorldSceneModel
         ], cancellationToken);
     }
 
-    /// <summary>Builds the document of a placed object, in the pose its model is stored in.</summary>
-    /// <param name="file">The model.</param>
+    /// <summary>Builds the document of a placed object.</summary>
+    /// <param name="placed">The object.</param>
     /// <param name="identity">The document's source identity.</param>
     /// <param name="ambient">The light of the level it stands in (<see cref="VanBurenWorldLevel.Ambient" />).</param>
     /// <param name="readPicture">Reads the picture a texture name means, or returns null.</param>
     /// <param name="cancellationToken">Cancels the build.</param>
     /// <returns>The document, or null when the game draws none of the model.</returns>
-    public static ModelDocument? Object(VanBurenB3DFile file, string identity, Vector3 ambient,
+    public static ModelDocument? Object(VanBurenWorldPlacedModel placed, string identity, Vector3 ambient,
         Func<string, TopDownImage?> readPicture, CancellationToken cancellationToken)
     {
-        ArgumentNullException.ThrowIfNull(file);
+        ArgumentNullException.ThrowIfNull(placed);
         ArgumentNullException.ThrowIfNull(readPicture);
-        var meshes = VanBurenJoinedPicture.MeshesOf(file);
+        var meshes = placed.Meshes;
         var names = meshes.SelectMany(static mesh => mesh.Groups)
             .SelectMany(static group => group.Textures.Take(1)).Distinct(StringComparer.OrdinalIgnoreCase).ToList();
         var pictures = names.ConvertAll(name => readPicture(name));
@@ -156,7 +156,9 @@ internal static class VanBurenWorldSceneModel
             }
         }
 
-        return gathered.Empty ? null : gathered.ToDocument(ObjectFormat, file.Name, identity, [], cancellationToken);
+        return gathered.Empty
+            ? null
+            : gathered.ToDocument(ObjectFormat, placed.Model, identity, [], cancellationToken);
     }
 
     /// <summary>

@@ -147,21 +147,23 @@ public sealed class VanBurenWorldSceneRetailTests
     }
 
     /// <summary>
-    ///     Every object whose template names a model that the build holds stands in the view: the number of them, the
-    ///     models' triangles and the sum of the places of the models' middles are the other reader's, so a turn the
-    ///     wrong way round or a mirrored place shows. ⚠ Near miss, checked: with every turn reversed the sums differ,
+    ///     Every object whose template names a model that the build holds stands in the view, people with what they
+    ///     wear and hold and as their idle clip begins: the number of them, the models' triangles and the sum of the
+    ///     places of the models' middles are the other reader's
+    ///     (<c>TestOutput/matrix-plan-20261116/VB-PEOPLE/oracle/objects_people.py</c>), so a turn the wrong way round
+    ///     or a mirrored place shows. ⚠ Near miss, checked: with every turn reversed the sums differ,
     ///     but on the levels where the other reader finds no difference either.
     /// </summary>
     [Theory]
-    [InlineData("03_Tutorial_Junktown", 35, 35, 15744, 3356.137, 6277.498, 135.930, true)]
-    [InlineData("04_Tutorial_Vault", 21, 21, 10732, 2656.214, 1620.095, 78.388, true)]
+    [InlineData("03_Tutorial_Junktown", 35, 35, 20622, 3355.636, 6279.308, 131.621, true)]
+    [InlineData("04_Tutorial_Vault", 21, 21, 10512, 2657.137, 1620.901, 77.916, true)]
     [InlineData("05_Chiefs_Fallout_Shelter", 10, 9, 2405, 1369.112, 1353.766, 24.749, true)]
-    [InlineData("0202_Spelunking", 37, 37, 41184, 5935.282, 6277.579, 103.335, true)]
+    [InlineData("0202_Spelunking", 37, 37, 41184, 5936.822, 6276.031, 92.500, true)]
     [InlineData("Canyon_Random_01", 2, 0, 0, 0.000, 0.000, 0.000, false)]
     [InlineData("Canyon_Random_02", 2, 0, 0, 0.000, 0.000, 0.000, false)]
-    [InlineData("Mainmenu", 3, 3, 5872, 6.579, 50.077, 16.162, true)]
-    [InlineData("MarkTest", 7, 2, 2814, 27.214, 41.803, 8.213, false)]
-    [InlineData("Test_Brian", 4, 3, 1591, 93.164, 77.373, 11.795, false)]
+    [InlineData("Mainmenu", 3, 3, 7840, 6.043, 49.867, 15.255, true)]
+    [InlineData("MarkTest", 7, 2, 1554, 27.210, 40.882, 8.782, false)]
+    [InlineData("Test_Brian", 4, 3, 961, 93.162, 76.913, 12.080, false)]
     [InlineData("Test_Mesa_Tiles", 1, 1, 1899, 181.114, 32.777, 4.821, false)]
     public async Task Objects_StandWhereTheMapPutsThem(string stem, int entities, int drawn, int triangles, double x,
         double y, double z, bool turnsShow)
@@ -223,7 +225,7 @@ public sealed class VanBurenWorldSceneRetailTests
 
     /// <summary>
     ///     All 39 scenes pass the composition that the 3D view makes of them. It draws Junktown's surfaces, roofs and
-    ///     objects (141,369, 13,699 and 15,744 triangles, as the other tests count them) without the cutaways.
+    ///     objects (141,369, 13,699 and 20,622 triangles, as the other tests count them) without the cutaways.
     /// </summary>
     [Fact]
     public async Task EveryScene_ComposesAsTheViewerDoes()
@@ -241,7 +243,7 @@ public sealed class VanBurenWorldSceneRetailTests
         }
 
         Assert.Equal(39, triangles.Count);
-        Assert.Equal(141369 + 13699 + 15744, triangles["van-buren/level/03_tutorial_junktown"]);
+        Assert.Equal(141369 + 13699 + 20622, triangles["van-buren/level/03_tutorial_junktown"]);
     }
 
     /// <summary>A primitive's area as seen from above: what looks up counts, what looks down takes away.</summary>

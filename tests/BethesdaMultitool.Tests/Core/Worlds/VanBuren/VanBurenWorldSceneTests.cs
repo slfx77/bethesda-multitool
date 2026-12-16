@@ -22,7 +22,7 @@ public sealed class VanBurenWorldSceneTests
 {
     private const string Level = "02_Yard";
     private const string LevelId = "van-buren/level/02_yard";
-    private const string CowKey = "van-buren/object/02_yard/cow_model";
+    private const string CowKey = "van-buren/object/02_yard/critterscow.crt";
 
     /// <summary>
     ///     The stored world is left-handed with Y up, the view right-handed with Z up: a stored (x, y, z) stands at
@@ -164,6 +164,50 @@ public sealed class VanBurenWorldSceneTests
     }
 
     /// <summary>
+    ///     People wear what their templates say: the first has hair and the other, of the same body, none, so each
+    ///     template has a model of its own, which its second copy on the map shares. An item is its model.
+    /// </summary>
+    [Fact]
+    public async Task People_WearWhatTheirTemplatesSay()
+    {
+        using var data = new VanBurenWorldTestData();
+        Vector2[] skin = [new(0, 0), new(0.5f, 0), new(0.5f, 0.5f)];
+        Vector2[] hair = [new(0.5f, 0.25f), new(0.625f, 0.25f), new(0.625f, 0.375f)];
+        data.AddTemplate("_CRT", "Bob", VanBurenTestFigures.Template("HumMTest", string.Empty,
+            VanBurenTestFigures.Creature([(VanBurenBodyPart.Hair, "HaiTest", "Red.tga")], [])));
+        data.AddTemplate("_CRT", "Ann", VanBurenTestFigures.Template("HumMTest", string.Empty,
+            VanBurenTestFigures.Creature([], [])));
+        data.AddTemplate("_ITM", "Wig", 0, "HumMTest_HaiTest");
+        var scene = new VanBurenTestScene { Box = (new Vector3(-1, 0, -2), new Vector3(3, 4, 2)) };
+        scene.AddFloor((-1, -2, 1, 0), 0.5f, (scene.AddMaterial("BASE_2X"), 0, 0), color: 0xFF80_8080);
+        data.Add(Types.Map, "00_Yard", Map(Level, (204, 204, 204), Entity("Bob.CRT", Vector3.Zero),
+                Entity("Ann.CRT", Vector3.UnitX), Entity("Bob.CRT", Vector3.UnitZ), Entity("Wig.ITM", Vector3.UnitY)))
+            .Add(Types.Scene, Level, scene.Build())
+            .Add(Types.Mesh, "HumMTest", VanBurenTestFigures.Model([], [], new VanBurenTestFigures.Group("Head",
+                "Skin.tga", [Vector3.Zero, Vector3.UnitX, Vector3.UnitY], skin)))
+            .Add(Types.Mesh, "HumMTest_HaiTest", VanBurenTestFigures.Model([], [],
+                new VanBurenTestFigures.Group("Hair", "Hair.tga",
+                    [new(0, 3, 0), new(1, 3, 0), new(0, 4, 0)], hair)))
+            .Add(Types.Texture, "Skin", Picture(0xFF64_32C8)).Add(Types.Texture, "Red", Picture(0xFFC8_3232))
+            .Add(Types.Texture, "Hair", Picture(0xFF10_1010));
+        await using var source = data.Open();
+
+        var placed = (await SceneAsync(source)).Document.Instances.Skip(1).ToArray();
+
+        Assert.Equal(["bob.crt", "ann.crt", "bob.crt", "hummtest_haitest"],
+            placed.Select(static instance => Path.GetFileName(instance.ModelKey)));
+        Assert.Equal([4f, 1f, 4f, 4f], placed.Select(static instance => instance.LocalBounds!.Maximum.Z));
+        var surfaces = new List<int>();
+        foreach (var instance in placed)
+        {
+            var model = await ModelAsync(source, instance.ModelKey);
+            surfaces.Add(model.Meshes.Sum(static mesh => mesh.Primitives.Count));
+        }
+
+        Assert.Equal([2, 1, 2, 1], surfaces);
+    }
+
+    /// <summary>
     ///     A content provider serves its own levels' keys and nothing else: an object of a level that the install does
     ///     not list, an object without a model and a key of another kind are null.
     /// </summary>
@@ -172,6 +216,7 @@ public sealed class VanBurenWorldSceneTests
     [InlineData("van-buren/level/test_room")]
     [InlineData("van-buren/object/nowhere/cow_model")]
     [InlineData("van-buren/object/02_yard/no_such_model")]
+    [InlineData("van-buren/object/02_yard/nobody.crt")]
     [InlineData("van-buren/object/02_yard")]
     [InlineData("van-buren/object/02_yard/")]
     [InlineData("arena/level/02_yard")]

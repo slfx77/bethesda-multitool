@@ -107,6 +107,21 @@ internal sealed class VanBurenEntityTemplate
     /// <summary>The chunk tags in order, space-separated, e.g. <c>EEOV GENT GITM GIWP</c>.</summary>
     public string ChunkSequence => string.Join(' ', Chunks.Select(static chunk => chunk.Tag));
 
+    /// <summary>The first chunk of a tag, or null.</summary>
+    /// <param name="tag">The tag.</param>
+    public VanBurenEntityChunk? Find(string tag)
+    {
+        foreach (var chunk in Chunks)
+        {
+            if (string.Equals(chunk.Tag, tag, StringComparison.Ordinal))
+            {
+                return chunk;
+            }
+        }
+
+        return null;
+    }
+
     /// <summary>Walks one record, throwing <see cref="InvalidDataException" /> when it does not tile.</summary>
     /// <param name="bytes">The record's payload.</param>
     /// <param name="name">The record's name, for messages.</param>

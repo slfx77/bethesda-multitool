@@ -172,6 +172,17 @@ internal sealed class VanBurenB3DMesh
                 nameof(vertices));
     }
 
+    /// <summary>A copy with the vertices where a pose puts them, which no longer follows any bone.</summary>
+    /// <param name="vertices">The vertices, one for each of this mesh's.</param>
+    public VanBurenB3DMesh WithoutSkin(IReadOnlyList<VanBurenB3DVertex> vertices)
+    {
+        ArgumentNullException.ThrowIfNull(vertices);
+        return vertices.Count == Vertices.Count
+            ? new VanBurenB3DMesh(NodeName, AttributeName, Form, vertices, Groups, null, null, null)
+            : throw new ArgumentException($"{vertices.Count} vertices for a mesh of {Vertices.Count}.",
+                nameof(vertices));
+    }
+
     /// <summary>Axis-aligned bounds computed from the vertices (zero when there are none).</summary>
     public (Vector3 Min, Vector3 Max) ComputeBounds()
     {
@@ -216,7 +227,8 @@ internal sealed class VanBurenB3DMesh
 ///         name · <c>0D</c> transform · <c>0F</c> MESH (<c>G3D_Mesh</c> vtable slot 3 =
 ///         <c>FUN_004dc330</c> = <c>ReadB3D</c>) · <c>10</c>–<c>14</c> lights/camera/emitter ·
 ///         <c>15</c> lightmap surface · <c>17</c> water · <c>18</c> line system · <c>1A</c> water tile ·
-///         <c>1B</c> occlusion zones — the classes were read off each constructor's RTTI. ⚠ The
+///         <c>1B</c> occlusion zones (the regions of a body that a piece of clothing hides,
+///         <see cref="CoveredRegions" />) — the classes were read off each constructor's RTTI. ⚠ The
 ///         readers for <c>11</c> (80 bytes after the name), <c>13</c> (12), <c>14</c> (one string),
 ///         <c>15</c> (two strings), <c>17</c> (two strings + 28 bytes) and <c>1A</c> (a mesh + 16 bytes)
 ///         are sized from the decompile alone — no retail payload carries any of them.
@@ -363,6 +375,12 @@ internal sealed class VanBurenB3DFile
 
     public IReadOnlyList<VanBurenB3DMesh> Meshes { get; }
 
+    /// <summary>
+    ///     The regions of a body that this piece of clothing covers (node token <c>1B</c>): the body's groups of these
+    ///     names, such as <c>Chest</c> and <c>UpperArms</c>, are not drawn under it. Empty on every other model.
+    /// </summary>
+    public IReadOnlyList<string> CoveredRegions { get; private init; } = [];
+
     /// <summary>Scene-level light headers (tokens 8/9), counted only.</summary>
     public int LightCount { get; }
 
@@ -450,7 +468,10 @@ internal sealed class VanBurenB3DFile
 
                     return new VanBurenB3DFile(
                         name, scene.Versioned, scene.NodeNames, scene.Materials, scene.Bones, scene.Meshes,
-                        scene.LightCount, scene.FloatA, scene.FloatB, scene.String, scene.Dword);
+                        scene.LightCount, scene.FloatA, scene.FloatB, scene.String, scene.Dword)
+                    {
+                        CoveredRegions = scene.CoveredRegions
+                    };
                 case 0x03:
                     scene.FloatA = cursor.F32();
                     break;
@@ -660,7 +681,7 @@ internal sealed class VanBurenB3DFile
                     var zones = cursor.Count(1, "occlusion zone"); // FUN_004d9830: count × string
                     for (var i = 0; i < zones; i++)
                     {
-                        cursor.Str();
+                        scene.CoveredRegions.Add(cursor.Str());
                     }
 
                     break;
@@ -971,6 +992,7 @@ internal sealed class VanBurenB3DFile
         public List<VanBurenB3DMaterial> Materials { get; } = [];
         public List<VanBurenB3DBone> Bones { get; } = [];
         public List<VanBurenB3DMesh> Meshes { get; } = [];
+        public List<string> CoveredRegions { get; } = [];
         public int LightCount { get; set; }
         public float FloatA { get; set; }
         public float FloatB { get; set; }
