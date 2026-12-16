@@ -468,10 +468,9 @@ public sealed class RecordParser
 
         // PGRE telemetry: captured mines are rare and virtual/unresolved cells die in the
         // planner, so record which cell each one parented to — a silent orphan here IS the loss.
-        // Sweep only when a PGRE can exist at all: on a PGRE-less master (Fallout 76's 5.1M placed
-        // refs) this was 5.1M string comparisons per load for guaranteed-zero output. DMPs always
-        // sweep — runtime-merged placements can carry PGREs that never hit the typed record scan.
-        if (_context.MinidumpInfo is not null || _context.GetRecordListByType("PGRE").Count > 0)
+        // Dumps alone: a plugin's mines are in their cells' PlacedHazards, read by their group, and
+        // over Fallout 76's 5.1M placed references the sweep would find nothing.
+        if (_context.MinidumpInfo is not null)
         {
             foreach (var cell in cells)
             {

@@ -1320,25 +1320,6 @@ public record RecordCollection : IReflectedEsmModel
     internal static CellRecord MergeCellPair(
         CellRecord baseCell, CellRecord overrideCell, bool carryBaseTerrain = true)
     {
-        List<PlacedReference> placed;
-        if (baseCell.PlacedObjects.Count == 0)
-        {
-            placed = overrideCell.PlacedObjects;
-        }
-        else if (overrideCell.PlacedObjects.Count == 0)
-        {
-            placed = baseCell.PlacedObjects;
-        }
-        else
-        {
-            var overriddenRefs = new HashSet<uint>(overrideCell.PlacedObjects
-                .Where(r => r.FormId != 0)
-                .Select(r => r.FormId));
-            placed = new List<PlacedReference>(baseCell.PlacedObjects.Count + overrideCell.PlacedObjects.Count);
-            placed.AddRange(baseCell.PlacedObjects.Where(r => r.FormId == 0 || !overriddenRefs.Contains(r.FormId)));
-            placed.AddRange(overrideCell.PlacedObjects);
-        }
-
         var linkedCells = overrideCell.LinkedCellFormIds;
         if (baseCell.LinkedCellFormIds.Count > 0)
         {
@@ -1378,7 +1359,8 @@ public record RecordCollection : IReflectedEsmModel
             RadiationRegionFormIds = overrideCell.RadiationRegionFormIds.Count > 0
                 ? overrideCell.RadiationRegionFormIds
                 : baseCell.RadiationRegionFormIds,
-            PlacedObjects = placed,
+            PlacedObjects = MergePlacements(baseCell.PlacedObjects, overrideCell.PlacedObjects),
+            PlacedHazards = MergePlacements(baseCell.PlacedHazards, overrideCell.PlacedHazards),
             LinkedCellFormIds = linkedCells,
             // carryBaseTerrain=false is the DMP viewer's "dump-preserved terrain only" mode: the
             // override (dump) cell keeps exactly its own terrain and never inherits the base
@@ -1392,6 +1374,27 @@ public record RecordCollection : IReflectedEsmModel
             overrideCell.RuntimeTerrainMesh ?? (carryBaseTerrain ? baseCell.RuntimeTerrainMesh : null),
             HasPersistentObjects = overrideCell.HasPersistentObjects || baseCell.HasPersistentObjects
         };
+    }
+
+    /// <summary>The base cell's placements but those the override ships again, then the override's own.</summary>
+    private static List<PlacedReference> MergePlacements(
+        List<PlacedReference> basePlaced, List<PlacedReference> overridePlaced)
+    {
+        if (basePlaced.Count == 0)
+        {
+            return overridePlaced;
+        }
+
+        if (overridePlaced.Count == 0)
+        {
+            return basePlaced;
+        }
+
+        var overridden = new HashSet<uint>(overridePlaced.Where(r => r.FormId != 0).Select(r => r.FormId));
+        var placed = new List<PlacedReference>(basePlaced.Count + overridePlaced.Count);
+        placed.AddRange(basePlaced.Where(r => r.FormId == 0 || !overridden.Contains(r.FormId)));
+        placed.AddRange(overridePlaced);
+        return placed;
     }
 
     private static List<T> MergeList<T>(List<T> baseList, List<T> overlay, Func<T, uint> formIdSelector)

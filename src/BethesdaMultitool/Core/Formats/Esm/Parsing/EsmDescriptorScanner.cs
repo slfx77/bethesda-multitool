@@ -1,6 +1,7 @@
 using System.Buffers.Binary;
 using System.Text;
 using BethesdaMultitool.Core.Formats.Esm.Analysis.Coverage;
+using BethesdaMultitool.Core.Formats.Esm.Enums;
 using BethesdaMultitool.Core.Formats.Esm.Models;
 using BethesdaMultitool.Core.Formats.Esm.Models.World;
 using BethesdaMultitool.Core.Formats.Esm.Records;
@@ -398,7 +399,7 @@ internal static class EsmDescriptorScanner
         DetectedMainRecord record,
         Dictionary<long, RefrState> refrStates)
     {
-        if (record.RecordType is not ("REFR" or "ACHR" or "ACRE" or "PGRE"))
+        if (!PlacedRecordTypes.IsPlaced(record.RecordType))
         {
             return;
         }

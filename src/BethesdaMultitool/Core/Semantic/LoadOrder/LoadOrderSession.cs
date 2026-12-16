@@ -45,7 +45,12 @@ internal sealed class LoadOrderSession
         {
             recordList.RemoveWhere(records, excluded.Contains);
         }
-        foreach (var cell in records.Cells) { cell.PlacedObjects.RemoveAll(r => excluded.Contains(r.FormId)); }
+        foreach (var cell in records.Cells)
+        {
+            cell.PlacedObjects.RemoveAll(r => excluded.Contains(r.FormId));
+            cell.PlacedHazards.RemoveAll(r => excluded.Contains(r.FormId));
+        }
+
         foreach (var id in excluded)
         {
             records.FormIdToEditorId.Remove(id);

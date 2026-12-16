@@ -1,4 +1,5 @@
 using BethesdaMultitool.Core.Analysis;
+using BethesdaMultitool.Core.Formats.Esm.Enums;
 using BethesdaMultitool.Core.Formats.Esm.Export.Support;
 using BethesdaMultitool.Core.Formats.Esm.Inspection;
 using BethesdaMultitool.Core.Formats.Esm.Models;
@@ -189,7 +190,8 @@ internal sealed class LoadOrderSelectionView
         // A CELL override does not override its independently identified child records. Collect
         // those before dropping the old CELL envelope; a moved/deleted REFR must not survive there.
         var placements = physicalPlacements == null
-            ? rebased.Cells.SelectMany(cell => cell.PlacedObjects.Select(reference => (cell.FormId, Reference: reference)))
+            ? rebased.Cells.SelectMany(cell =>
+                cell.AllPlacements().Select(reference => (cell.FormId, Reference: reference)))
             : physicalPlacements.Select(p => (Order.Map(entry.Path, p.ParentCellFormId).LoadOrderFormId,
                 Reference: RecordCollectionFormIdRebaser.RebaseModel(p.Reference, id => Order.Map(entry.Path, id).LoadOrderFormId, source.Game)));
         foreach (var (parentCellId, reference) in placements.Where(p => IsWinner(p.Reference.FormId, entry.Name)))
@@ -297,7 +299,8 @@ internal sealed class LoadOrderSelectionView
                 ? candidates[0] : null;
             Records.Cells[i] = cell with
             {
-                PlacedObjects = placed,
+                PlacedObjects = placed.FindAll(static p => !PlacedRecordTypes.IsHazard(p.RecordType)),
+                PlacedHazards = placed.FindAll(static p => PlacedRecordTypes.IsHazard(p.RecordType)),
                 HasPersistentObjects = placed.Any(reference => reference.IsPersistent),
                 // LAND has its own winner. Multiple surviving LAND identities in one cell remain
                 // ambiguous in component provenance; do not guess engine precedence between them.

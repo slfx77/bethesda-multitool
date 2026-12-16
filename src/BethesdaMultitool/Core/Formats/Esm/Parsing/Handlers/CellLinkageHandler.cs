@@ -1176,7 +1176,7 @@ internal static class CellLinkageHandler
     ///         A reference that BMT's persistent-reference redistribution moved names its container in
     ///         <c>OriginCellFormId</c>: one from the world's persistent cell is keyed by its own position, wherever
     ///         BMT placed it, and any other counts for the cell it was loaded under. A cell's PlacedObjects holds the
-    ///         four record types BMT parses (REFR, ACHR, ACRE, PGRE) and every one of them, deleted or not: Skyrim adds
+    ///         REFR, ACHR and ACRE records (a dump's PGRE too) and every one of them, deleted or not: Skyrim adds
     ///         a deleted temporary child that has a NAME, Fallout 3 and New Vegas add none (their REFR Load fails), and
     ///         Skyrim also skips a deleted or Full-LOD persistent reference. BMT drops neither (a stated
     ///         approximation; 0 deleted references and 0 cells changed by Full-LOD in the retail bit 0 children,
@@ -1186,10 +1186,10 @@ internal static class CellLinkageHandler
     ///         Three more stated approximations, none of which changes a retail cell (Measured over Skyrim.esm and
     ///         Fallout3.esm with their official DLCs, TestOutput/pnam-terrain-review-20261022/round4): the engine also
     ///         lists placed projectiles and hazards (New Vegas TESObjectCELL::LoadTempDataFromFile takes form types
-    ///         0x3A to 0x40, Skyrim's cell-child test 0x3F to 0x48), which BMT does not parse (167 PHZD in Skyrim's
-    ///         bit 0 children, none in Fallout 3's); BMT also maps a cell's type 10 child group, which
-    ///         LoadTempDataFromFile never reads (0 retail groups); and AddReference adds nothing for a NAME naming no
-    ///         loaded form, which BMT keeps (0 retail references).
+    ///         0x3A to 0x40, Skyrim's cell-child test 0x3F to 0x48), which BMT keeps in PlacedHazards and does not
+    ///         count here (167 PHZD in Skyrim's bit 0 children, none in Fallout 3's); BMT also maps a cell's type 10
+    ///         child group, which LoadTempDataFromFile never reads (0 retail groups); and AddReference adds nothing
+    ///         for a NAME naming no loaded form, which BMT keeps (0 retail references).
     ///     </para>
     ///     <para>
     ///         Oblivion 1.2.0416 (Read and Emulated; TestOutput/oblivion-remap-cull-20261026) holds the same two parts

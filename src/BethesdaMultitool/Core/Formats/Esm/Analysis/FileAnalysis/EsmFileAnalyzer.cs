@@ -3,6 +3,7 @@ using BethesdaMultitool.Core.Analysis;
 using BethesdaMultitool.Core.Diagnostics;
 using BethesdaMultitool.Core.FileFormat;
 using BethesdaMultitool.Core.Formats.Esm.Analysis.Coverage;
+using BethesdaMultitool.Core.Formats.Esm.Enums;
 using BethesdaMultitool.Core.Formats.Esm.Models;
 using BethesdaMultitool.Core.Formats.Esm.Parsing;
 using BethesdaMultitool.Core.Formats.Esm.Records;
@@ -450,9 +451,7 @@ public static class EsmFileAnalyzer
 
                     break;
                 }
-                case "REFR":
-                case "ACHR":
-                case "ACRE":
+                case { } type when PlacedRecordTypes.IsPlaced(type):
                 {
                     var idx = cellChildren.FindContainingInterval(record.Offset);
                     if (idx >= 0)
@@ -559,7 +558,7 @@ public static class EsmFileAnalyzer
                     break;
                 }
 
-                case "REFR" or "ACHR" or "ACRE":
+                case { } type when PlacedRecordTypes.IsPlaced(type):
                 {
                     var idx = cellChildren.FindContainingInterval(record.Offset);
                     if (idx >= 0)

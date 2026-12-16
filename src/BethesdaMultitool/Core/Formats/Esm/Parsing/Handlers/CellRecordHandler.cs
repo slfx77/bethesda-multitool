@@ -1,6 +1,7 @@
 using System.Buffers;
 using System.Buffers.Binary;
 using BethesdaMultitool.Core.Diagnostics;
+using BethesdaMultitool.Core.Formats.Esm.Enums;
 using BethesdaMultitool.Core.Formats.Esm.Models;
 using BethesdaMultitool.Core.Formats.Esm.Models.Records.World;
 using BethesdaMultitool.Core.Formats.Esm.Models.World;
@@ -398,6 +399,23 @@ internal sealed class CellRecordHandler(RecordParserContext context) : RecordHan
         return [];
     }
 
+    /// <summary>
+    ///     Moves a plugin cell's mines, projectiles and hazards out of its references into a list of their own. A dump
+    ///     has no groups: its mines stay where they are.
+    /// </summary>
+    private static List<PlacedReference> TakeHazards(
+        List<PlacedReference> references, Dictionary<uint, List<uint>>? cellToRefrMap)
+    {
+        if (cellToRefrMap is null || !references.Exists(static r => PlacedRecordTypes.IsHazard(r.RecordType)))
+        {
+            return [];
+        }
+
+        var hazards = references.FindAll(static r => PlacedRecordTypes.IsHazard(r.RecordType));
+        references.RemoveAll(static r => PlacedRecordTypes.IsHazard(r.RecordType));
+        return hazards;
+    }
+
     private CellRecord? ParseCellFromAccessor(DetectedMainRecord record,
         Dictionary<uint, ExtractedRefrRecord> refrByFormId,
         Dictionary<uint, List<uint>>? cellToRefrMap,
@@ -594,6 +612,7 @@ internal sealed class CellRecordHandler(RecordParserContext context) : RecordHan
 
         var cellRefs = ResolveCellRefs(record, refrByFormId, cellToRefrMap,
             refrOffsetIndex, refrSortedByOffset, cellOffsetIndex, runtimeCellMapEntry);
+        var hazards = TakeHazards(cellRefs, cellToRefrMap);
 
         // Find associated heightmap and terrain mesh via O(1) dictionary lookups.
         // Exact parent CELL FormID wins; grid lookups are only a fallback for runtime-only captures.
@@ -657,6 +676,7 @@ internal sealed class CellRecordHandler(RecordParserContext context) : RecordHan
             LightingData = lightingData,
             RadiationRegionFormIds = radiationRegionFormIds ?? (IReadOnlyList<uint>)[],
             PlacedObjects = cellRefs,
+            PlacedHazards = hazards,
             HasPersistentObjects = isPersistentCell || cellRefs.Exists(r => r.IsPersistent),
             IsPersistentCell = isPersistentCell,
             Heightmap = heightmap,
@@ -704,6 +724,7 @@ internal sealed class CellRecordHandler(RecordParserContext context) : RecordHan
 
         var cellRefs = ResolveCellRefs(record, refrByFormId, cellToRefrMap,
             refrOffsetIndex, refrSortedByOffset, cellOffsetIndex, runtimeCellMapEntry);
+        var hazards = TakeHazards(cellRefs, cellToRefrMap);
 
         var gridX = cellGrid?.GridX;
         var gridY = cellGrid?.GridY;
@@ -721,6 +742,7 @@ internal sealed class CellRecordHandler(RecordParserContext context) : RecordHan
             WorldspaceAssignmentSource = cellWorldspace > 0 ? "CellGrup" : null,
             DataFlagSemantics = CellFlagSemanticsForGame(Context.Game),
             PlacedObjects = cellRefs,
+            PlacedHazards = hazards,
             HasPersistentObjects = isPersistentCell || cellRefs.Exists(r => r.IsPersistent),
             IsPersistentCell = isPersistentCell,
             Offset = record.Offset,

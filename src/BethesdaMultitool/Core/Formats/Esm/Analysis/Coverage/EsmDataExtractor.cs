@@ -1,5 +1,6 @@
 using System.Buffers.Binary;
 using BethesdaMultitool.Core.Formats.Esm.Analysis.FileAnalysis;
+using BethesdaMultitool.Core.Formats.Esm.Enums;
 using BethesdaMultitool.Core.Formats.Esm.Models;
 using BethesdaMultitool.Core.Formats.Esm.Models.World;
 using BethesdaMultitool.Core.Formats.Esm.Parsing;
@@ -136,7 +137,7 @@ internal static class EsmDataExtractor
     }
 
     /// <summary>
-    ///     Build ExtractedRefrRecord entries from parsed REFR/ACHR/ACRE records.
+    ///     Build ExtractedRefrRecord entries from the parsed records that place something.
     ///     Mirrors the logic in EsmRecordFormat.ExtractRefrFromBuffer but reads from
     ///     already-parsed subrecords instead of raw byte buffers.
     /// </summary>
@@ -147,7 +148,7 @@ internal static class EsmDataExtractor
     {
         foreach (var record in records)
         {
-            if (record.Header.Signature is not ("REFR" or "ACHR" or "ACRE"))
+            if (!PlacedRecordTypes.IsPlaced(record.Header.Signature))
             {
                 continue;
             }
@@ -371,7 +372,7 @@ internal static class EsmDataExtractor
 
     internal static bool IsPositionRecord(string signature)
     {
-        return signature is "REFR" or "ACHR" or "ACRE" or "PGRE" or "PMIS";
+        return PlacedRecordTypes.IsPlaced(signature);
     }
 
     internal static PositionSubrecord ExtractPosition(byte[] data, long offset, bool bigEndian)

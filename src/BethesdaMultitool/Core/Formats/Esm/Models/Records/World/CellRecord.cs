@@ -1,3 +1,4 @@
+using BethesdaMultitool.Core.Formats.Esm.Enums;
 using BethesdaMultitool.Core.Formats.Esm.Models.World;
 
 namespace BethesdaMultitool.Core.Formats.Esm.Models.Records.World;
@@ -187,6 +188,20 @@ public record CellRecord : IReflectedEsmModel
 
     /// <summary>Placed objects in this cell (REFR, ACHR, ACRE records).</summary>
     public List<PlacedReference> PlacedObjects { get; init; } = [];
+
+    /// <summary>
+    ///     Mines, projectiles and hazards that a plugin places in this cell, each with its own record type
+    ///     (<see cref="PlacedRecordTypes.IsHazard" />), kept apart from the objects the maps draw. One that the
+    ///     world's persistent cell holds stays there. A memory dump's cells list their mines among
+    ///     <see cref="PlacedObjects" />.
+    /// </summary>
+    public List<PlacedReference> PlacedHazards { get; init; } = [];
+
+    /// <summary>The placed objects and then the mines, projectiles and hazards.</summary>
+    internal IEnumerable<PlacedReference> AllPlacements()
+    {
+        return PlacedHazards.Count == 0 ? PlacedObjects : PlacedObjects.Concat(PlacedHazards);
+    }
 
     /// <summary>FormIDs of cells reachable via doors in this cell.</summary>
     public List<uint> LinkedCellFormIds { get; init; } = [];

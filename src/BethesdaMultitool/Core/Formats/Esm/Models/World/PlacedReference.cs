@@ -46,7 +46,7 @@ public record PlacedReference : IReflectedEsmModel
     /// <summary>Editor ID of the placed reference itself (from EDID subrecord or ExtraEditorID at runtime).</summary>
     public string? EditorId { get; init; }
 
-    /// <summary>Record type (REFR, ACHR, or ACRE).</summary>
+    /// <summary>Record type: REFR, ACHR, ACRE, or a mine's, projectile's or hazard's (PGRE, PHZD and others).</summary>
     public string RecordType { get; init; } = "REFR";
 
     /// <summary>X position in world coordinates.</summary>

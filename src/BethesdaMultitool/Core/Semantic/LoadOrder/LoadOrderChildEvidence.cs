@@ -1,4 +1,5 @@
 using BethesdaMultitool.Core.Analysis;
+using BethesdaMultitool.Core.Formats.Esm.Enums;
 using BethesdaMultitool.Core.Formats.Esm.Inspection;
 using BethesdaMultitool.Core.Formats.Esm.Models;
 using BethesdaMultitool.Core.Formats.Esm.Models.World;
@@ -21,7 +22,7 @@ internal static class LoadOrderChildEvidence
     {
         if (scan == null) { yield break; }
         var groups = new SortedIntervalMap(scan.PlacementGroups.Where(g => g.GroupType is 8 or 9 or 10).ToList());
-        foreach (var reference in PlacementQuery.CollectCells(records).SelectMany(c => c.PlacedObjects)
+        foreach (var reference in PlacementQuery.CollectCells(records).SelectMany(c => c.AllPlacements())
                      .DistinctBy(p => (p.RecordType, p.FormId, p.Offset)))
         {
             var group = groups.FindContainingInterval(reference.Offset);
@@ -39,7 +40,7 @@ internal static class LoadOrderChildEvidence
         var cells = PlacementQuery.ReadCells(records, scan);
         var cellsById = cells.GroupBy(c => c.FormId).ToDictionary(g => g.Key, g => g.OrderBy(c => c.Offset).ToArray());
         var groups = new SortedIntervalMap(scan.PlacementGroups.Where(g => g.GroupType is 8 or 9 or 10).ToList());
-        var typed = PlacementQuery.CollectCells(records).SelectMany(c => c.PlacedObjects)
+        var typed = PlacementQuery.CollectCells(records).SelectMany(c => c.AllPlacements())
             .GroupBy(p => (p.RecordType, p.FormId, p.Offset)).ToDictionary(g => g.Key, g => g.First());
         var byParent = new Dictionary<(uint, long), List<PlacedReference>>();
         foreach (var reference in typed.Values)
@@ -58,6 +59,9 @@ internal static class LoadOrderChildEvidence
             Cells = cells.Select(cell => cell with
             {
                 PlacedObjects = byParent.GetValueOrDefault((cell.FormId, cell.Offset), [])
+                    .FindAll(static p => !PlacedRecordTypes.IsHazard(p.RecordType)),
+                PlacedHazards = byParent.GetValueOrDefault((cell.FormId, cell.Offset), [])
+                    .FindAll(static p => PlacedRecordTypes.IsHazard(p.RecordType))
             }).ToList(),
             Worldspaces = records.Worldspaces.Select(w => w with { Cells = [] }).ToList()
         };

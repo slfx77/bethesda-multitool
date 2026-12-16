@@ -4,6 +4,7 @@ using System.Diagnostics;
 using System.IO.Compression;
 using BethesdaMultitool.Core.Analysis;
 using BethesdaMultitool.Core.Formats.Esm.Analysis.FileAnalysis;
+using BethesdaMultitool.Core.Formats.Esm.Enums;
 using BethesdaMultitool.Core.Formats.Esm.Inspection;
 using BethesdaMultitool.Core.Formats.Esm.Models;
 using BethesdaMultitool.Core.Formats.Esm.Records;
@@ -242,7 +243,7 @@ internal static class EsmDefinitionScanner
         /// </summary>
         internal void Read(DetectedMainRecord record, ReadOnlySpan<byte> payload)
         {
-            var isPlacement = record.RecordType is "REFR" or "ACHR" or "ACRE" or "PGRE";
+            var isPlacement = PlacedRecordTypes.IsPlaced(record.RecordType);
             uint baseFormId = 0;
             uint? extendedLength = null;
             while (payload.Length >= EsmParser.SubrecordHeaderSize)

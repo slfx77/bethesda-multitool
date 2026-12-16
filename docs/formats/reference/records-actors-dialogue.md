@@ -2499,6 +2499,28 @@ holds the app to it.
   form id of 0xFF......: the game made them from leveled lists while it ran.
 - Dumps taken before the game data was loaded (about 146 MB each) hold no people.
 
+## Placed mines, projectiles and hazards (Fallout 3 to Starfield)
+
+Counted December 16, 2026 in the installed masters with a reader outside the app
+(`TestOutput/matrix-plan-20261116/PLACED-HAZARDS/oracle/hazards.py`). `PlacedHazardRetailTests` (opt-in) holds the app
+to it, cell by cell, with each one's base and its 24 stored bytes of place.
+
+| Master | Mines (PGRE) | Hazards (PHZD) | Missiles (PMIS) |
+| --- | --- | --- | --- |
+| Fallout3.esm | 350 | 0 | 0 |
+| FalloutNV.esm | 174 | 0 | 0 |
+| Skyrim.esm (both editions, the same records) | 42 | 335 | 0 |
+| Fallout4.esm | 395 | 981 | 1 |
+| SeventySix.esm | 118 | 1,769 | 1 |
+| Starfield.esm | 1,268 | 375 | 0 |
+
+- **Where they are.** They lie in a cell's child groups beside REFR and ACHR and have the same NAME (a PROJ or HAZD) and
+  DATA. Oblivion.esm has none. No installed master places a PARW, PBEA, PFLA, PCON, PBAR or PCBE.
+- **A list of their own.** `CellRecord.PlacedHazards` holds them, never `PlacedObjects`, which the maps draw and the
+  converter reads: neither shows a mine yet. `AllPlacements` gives both. A memory dump's cells have no groups and keep
+  their mines in `PlacedObjects`.
+- **The persistent cell keeps its own** (Fallout 76 59, Starfield 16): they are not moved to the cell they stand in.
+
 ## New Vegas cells and placed references in a memory dump
 
 Measured December 15, 2026 over the 32 dumps that hold cells, with a reader outside the app that uses no symbol file

@@ -1,6 +1,7 @@
 using System.CommandLine;
 using BethesdaMultitool.Core.Analysis;
 using BethesdaMultitool.Core.Formats.Esm.Analysis.Geometry;
+using BethesdaMultitool.Core.Formats.Esm.Enums;
 using BethesdaMultitool.Core.Formats.Esm.Export.Csv;
 using BethesdaMultitool.Core.Formats.Esm.Export.Map;
 using BethesdaMultitool.Core.Formats.Esm.Export.ModelExport;
@@ -21,6 +22,9 @@ namespace BethesdaMultitool.CLI.Commands.Analysis;
 /// </summary>
 public static class WorldCommand
 {
+    private const string MineCategory = "Mines and projectiles";
+    private const string HazardCategory = "Hazards";
+
     public static Command Create()
     {
         var command = new Command("world", CliText.Get("Cli_WorldCommand_Create_command_Help"));
@@ -419,6 +423,11 @@ public static class WorldCommand
         detailTable.AddRow("Runtime Terrain Mesh", FormatTerrainMeshStatus(cell.RuntimeTerrainMesh));
         detailTable.AddRow("Has Water", cell.HasWater ? "Yes" : "No");
         detailTable.AddRow("Objects", $"{cell.PlacedObjects.Count:N0}");
+        if (cell.PlacedHazards.Count > 0)
+        {
+            detailTable.AddRow("Mines and hazards", $"{cell.PlacedHazards.Count:N0}");
+        }
+
         detailTable.AddRow("Endianness", cell.IsBigEndian ? "Big-Endian (Xbox 360)" : "Little-Endian (PC)");
 
         AnsiConsole.Write(detailTable);
@@ -458,13 +467,13 @@ public static class WorldCommand
 
     private static void RenderPlacedObjects(CellRecord cell, FormIdResolver resolver)
     {
-        if (cell.PlacedObjects.Count == 0)
+        if (!cell.AllPlacements().Any())
         {
             AnsiConsole.MarkupLine("[dim]No placed objects in this cell.[/]");
             return;
         }
 
-        var grouped = cell.PlacedObjects
+        var grouped = cell.AllPlacements()
             .GroupBy(obj => GetCategoryName(obj))
             .OrderBy(g => GetCategorySortOrder(g.Key));
 
@@ -503,6 +512,8 @@ public static class WorldCommand
         {
             "ACHR" => "NPCs",
             "ACRE" => "Creatures",
+            "PHZD" => HazardCategory,
+            { } type when PlacedRecordTypes.IsHazard(type) => MineCategory,
             _ => "Objects (REFR)"
         };
     }
@@ -514,6 +525,8 @@ public static class WorldCommand
             "NPCs" => 0,
             "Creatures" => 1,
             "Map Markers" => 2,
+            MineCategory => 4,
+            HazardCategory => 5,
             _ => 3
         };
     }
