@@ -227,6 +227,7 @@ export nif <path> -o <dir>  # Export a NIF model to GLB
 export npc <meshes-bsa> --esm <e> -o <dir>  # Export NPC with FaceGen morphs + equipment
 export scripts <esm|dmp|Oblivion mobile JAR|its folder> -o <dir>  # One file per script: SCPT source verbatim (.gek for FO3/FNV, else .txt), else its decompiled reconstruction; Oblivion mobile: its listing
 export scripts <Fallout 1 or 2 install|its DATA folder> -o <dir>  # A listing per .INT, the install naming the game
+export scripts <Redguard install> -o <dir>  # A listing per object script, with the game's own names and spoken lines
 mesh info <model> | mesh convert <model> <out>  # The shared model workflow (ModelDocument -> GLB or Blender package)
 
 # DMP commands

@@ -28,6 +28,9 @@ internal static class RedguardMapRecordSource
     public const string MapRecordType = "RMAP";
     public const string ObjectRecordType = "ROBJ";
 
+    /// <summary>The <c>ROBJ</c> field of the object's script as text (<see cref="RedguardScriptListing" />).</summary>
+    public const string ScriptField = "Listing";
+
     private const int MapHashBits = 24;
     private const int ObjectMapHashBits = 15;
     private const int ObjectIndexBits = 9;
@@ -55,13 +58,14 @@ internal static class RedguardMapRecordSource
         var registry = File.Exists(Path.Combine(dataRoot, RedguardWorldIni.FileName))
             ? RedguardWorldIni.Load(dataRoot)
             : null;
+        var scriptNames = RedguardScriptNames.Load(dataRoot);
 
         var seen = new Dictionary<uint, string>();
         foreach (var (stem, map) in ReadMaps(dataRoot, cancellationToken))
         {
             var robSegments = LoadRobSegments(dataRoot, stem);
 
-            foreach (var record in Build(stem, map, registry, robSegments))
+            foreach (var record in Build(stem, map, registry, robSegments, scriptNames))
             {
                 if (!seen.TryAdd(record.FormId, record.EditorId ?? stem))
                 {
@@ -79,7 +83,7 @@ internal static class RedguardMapRecordSource
     {
         foreach (var (stem, map) in ReadMaps(dataRoot, token))
         {
-            foreach (var actor in BuildCore(stem, map, null, null, actorsOnly: true))
+            foreach (var actor in BuildCore(stem, map, null, null, null, actorsOnly: true))
             {
                 token.ThrowIfCancellationRequested();
                 yield return actor;
@@ -101,18 +105,22 @@ internal static class RedguardMapRecordSource
         }
     }
 
-    /// <summary>The records for one parsed map: its <c>RMAP</c> first, then an <c>ROBJ</c> per object.</summary>
+    /// <summary>
+    ///     The records for one parsed map: its <c>RMAP</c> first, then an <c>ROBJ</c> per object, with its script as
+    ///     text when <paramref name="scriptNames" /> says what the scripts' numbers stand for.
+    /// </summary>
     public static IEnumerable<GenericEsmRecord> Build(
-        string stem, RedguardRgmFile map, RedguardWorldIni? registry, IReadOnlySet<string>? robSegments)
+        string stem, RedguardRgmFile map, RedguardWorldIni? registry, IReadOnlySet<string>? robSegments,
+        RedguardScriptNames? scriptNames = null)
     {
         ArgumentNullException.ThrowIfNull(stem);
         ArgumentNullException.ThrowIfNull(map);
-        return BuildCore(stem, map, registry, robSegments);
+        return BuildCore(stem, map, registry, robSegments, scriptNames);
     }
 
     private static IEnumerable<GenericEsmRecord> BuildCore(
         string stem, RedguardRgmFile map, RedguardWorldIni? registry, IReadOnlySet<string>? robSegments,
-        bool actorsOnly = false)
+        RedguardScriptNames? scriptNames, bool actorsOnly = false)
     {
         var placementsByObject = map.Placements
             .GroupBy(p => p.ObjectName, StringComparer.OrdinalIgnoreCase)
@@ -127,7 +135,7 @@ internal static class RedguardMapRecordSource
                 ? placements.Select(map.Animations.ActorFor).FirstOrDefault(placed => placed?.Index == obj.Index)
                 : null;
             if (!actorsOnly || actor is not null)
-                yield return BuildObjectRecord(stem, map, obj, placements ?? [], robSegments, actor);
+                yield return BuildObjectRecord(stem, map, obj, placements ?? [], robSegments, actor, scriptNames);
         }
     }
 
@@ -204,7 +212,7 @@ internal static class RedguardMapRecordSource
 
     private static GenericEsmRecord BuildObjectRecord(
         string stem, RedguardRgmFile map, RedguardRgmObject obj, List<RedguardRgmPlacement> placements,
-        IReadOnlySet<string>? robSegments, RedguardRgmAnimatedObject? placedActor)
+        IReadOnlySet<string>? robSegments, RedguardRgmAnimatedObject? placedActor, RedguardScriptNames? scriptNames)
     {
         var fields = new Dictionary<string, object?>(StringComparer.Ordinal)
         {
@@ -288,6 +296,11 @@ internal static class RedguardMapRecordSource
             }
         }
 
+        if (scriptNames is not null && obj.ScriptLength != 0)
+        {
+            AddListing(fields, map, obj, scriptNames);
+        }
+
         return new GenericEsmRecord
         {
             FormId = ObjectFormId(stem, obj.Index),
@@ -296,6 +309,25 @@ internal static class RedguardMapRecordSource
             FullName = obj.ScriptName.Length > 0 ? obj.ScriptName : null,
             Fields = fields
         };
+    }
+
+    /// <summary>The object's script as text, nothing for one that does nothing, or why it does not read.</summary>
+    private static void AddListing(Dictionary<string, object?> fields, RedguardRgmFile map, RedguardRgmObject obj,
+        RedguardScriptNames names)
+    {
+        try
+        {
+            var listing = RedguardScriptListing.Format(map.ScriptOf(obj).Span, obj.ScriptStart, obj.StringReferences,
+                names);
+            if (listing != RedguardScriptListing.Idle)
+            {
+                fields[ScriptField] = listing;
+            }
+        }
+        catch (InvalidDataException error)
+        {
+            fields["ScriptProblem"] = error.Message;
+        }
     }
 
     private static void AddBounds(Dictionary<string, object?> fields, RedguardRgmFile map)

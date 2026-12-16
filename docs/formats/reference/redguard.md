@@ -180,6 +180,60 @@ another reference file (the table in CLAUDE.md lists them).
 #   Format spec: docs/research/redguard_rgm_format.md (every chunk tiles 27/27).
 ```
 
+## Scripts in RGM maps
+
+Read from RG.EXE (Steam; the interpreter's command switch at 0x3462A5, jump table 0x3464C2) and checked on every script
+of the shipped builds. `RedguardScriptReader` reads a script into instructions, `RedguardScriptListing` writes them as
+text, `RedguardScriptNames` names their numbers. The ROBJ record shows the listing, and `export scripts <install>`
+writes one `<map>_<object>.txt` each.
+
+**Where.** An object's RAHD record gives its script's length (+77) and its offset in RASC (+81), and at +85 the start of
+the main part. What lies before that start runs every frame, up to `endint`; the main part goes on each frame where its
+last `end` or waiting call left it. Jump targets count from the start of the object's own script.
+
+**Commands** (one byte, then the operands, unaligned and little-endian):
+
+| Byte | What it does | Operands |
+| --- | --- | --- |
+| 0, 2 | call a function; 0 waits until the task has ended | call |
+| 1 | start a task and go on (`@`) | call |
+| 3 | `if`: to the next instruction when true | condition, u32 target when false |
+| 4, 17, 18 | `goto`, `gosub`, `return` | u32 target (not for 18) |
+| 5 | `end`: stop for this frame, go on there in the next | u32 |
+| 6, 10, 20 | set a flag, a local variable, an object's value | u16, u8 or object and u16; expression |
+| 11 to 16 | `++` and `--` of a flag, a local, an object's value | u16, u8, or object and u16 |
+| 19 | `endint` | none |
+| 23 | keeps a byte; what reads it is not known | u8 (one script: SCB_ARML in DRINT) |
+| 25, 26 | a task (25) or a function (26) of another object | object, u8 (0 waits, 1 does not, 2 function), call |
+| 27, 28, 29 | stop, pause, resume the task at that place | u32 |
+| 30 | on that result of the last task | u8 result, u8 4 or 17, u32 target |
+
+No shipped script has another byte (RG.EXE's table goes on to 30), and the reader refuses one.
+
+- **Call:** u16 function number (from 1), u8 count, then five bytes an argument: a type and a value that may leave bytes
+  unused. Types: 6 flag, 7 number, 10 local, 20 object and value, 21 string, 22 a flag itself (`&`).
+- **Object:** a kind (0 itself, 1 the player, 2 the camera, 4 a name in the string list, 10 the object a local holds)
+  and an index.
+- **Expression:** operands joined by operators (1 to 9: `+ - * / << >> & | ^`) strictly from left to right, ended by 0.
+  Operand types: 2 call, 6, 7, 10, 20 as above, 26 a call on an object. **Condition:** operand, comparison (0 to 5:
+  `= <> < > <= >=`), operand, then 0 (end), 1 (`and`) or 2 (`or`).
+- ⚠ The byte for `++` (10) or `--` (11) after a variable is ALWAYS there in a condition (0 for neither) and only there
+  in an expression when it is one of the two. Reading it one way for both loses step without an error at that place.
+- **Names** come from SOUP386.DEF: functions by place from 1, flags and references by place from 0, attributes,
+  animation groups and results from the `auto` lists of `[equates]`. ⚠ In a list `name = other` repeats the earlier
+  number and takes none of its own: `attr_panic_group` stands 46th and is number 44.
+- A number whose four bytes are printable is a line of the text database; its text follows as a comment. Items are named
+  where the game looks the number up in its item list (HaveItem, AddItem, DropItem, SelectItem, HandItem, ItemUsed,
+  PopItem, DisplayHandItem, and a comparison with ActiveItem()).
+- **Blocks are ours:** an `if` is stored as one jump, so the listing closes it at its target; the `goto` that ends its
+  block and leads ahead within the block around it becomes the `else`, or `elseif` when that else holds one `if` and
+  nothing more. Every other jump keeps a label.
+
+**Counts.** Steam and Disc 1: 1,664 scripts in 27 maps, 58,933 instructions in 770,714 bytes with nothing left over, all
+18,634 targets on an instruction; 167 scripts do nothing (`start:`, `end start`) and have no listing. The demo: 268 and
+12. `RedguardScriptsRetailTests` (opt-in) compares every listing of the three builds with a second reader of ours in
+Python, written from RG.EXE without the app's code.
+
 ## Conversation menus in RGM scripts
 
 Redguard's scripts decide when Cyrus may talk, which topics the player can ask about, and who speaks. The reader takes object-relative bytecode from RAHD and RASC in each installed map registered by WORLD.INI. It checks the native-call slots against the install's SOUP386.DEF. For a recognized menu it follows the item captions, the selected answer value, the script branch and its literal RTX calls. Each caption and spoken line links to its existing RTXT record. A voiced line uses the audio from the installed RTX named by SYSTEM.INI. The speaker box can show the actor's rest portrait when the matching map and mesh are available.

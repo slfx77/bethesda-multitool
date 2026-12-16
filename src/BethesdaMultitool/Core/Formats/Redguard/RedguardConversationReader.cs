@@ -110,7 +110,8 @@ internal static class RedguardConversationReader
         return menus;
     }
 
-    private static Dictionary<int, string> ReadItemNames(string root, RedguardRtxFile database)
+    /// <summary>The display name of every item that has one, by the number in ITEM.INI that scripts use.</summary>
+    internal static Dictionary<int, string> ReadItemNames(string root, RedguardRtxFile database)
     {
         var names = new Dictionary<int, string>();
         if (HostPath.TryResolveExisting(root, "ITEM.INI") is not { } file)

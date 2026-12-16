@@ -9,6 +9,16 @@ internal static class ClassicRecordFieldLabels
 {
     internal static RecordDetailEntry? Describe(BethesdaGame game, string signature, string field, object? value)
     {
+        if (game == BethesdaGame.Redguard && field == RedguardMapRecordSource.ScriptField && value is string listing)
+        {
+            return new RecordDetailEntry
+            {
+                Kind = RecordDetailEntryKind.CodeBlock,
+                Label = ClassicRecordWords.Get(ClassicRecordWords.Listing),
+                Value = listing
+            };
+        }
+
         if (game == BethesdaGame.Redguard && signature == RedguardMapRecordSource.ObjectRecordType &&
             field == "PlacementType" && value is ushort placement)
         {

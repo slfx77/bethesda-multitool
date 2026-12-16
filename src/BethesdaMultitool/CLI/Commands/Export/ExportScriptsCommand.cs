@@ -50,6 +50,11 @@ namespace BethesdaMultitool.CLI.Commands.Export;
 ///         before the install is loaded; see <see cref="OblivionMobileScriptListingWriter" /> for the writer's refusals.
 ///     </para>
 ///     <para>
+///         A Redguard install is taken the same way: each object's script in a map (<c>ROBJ</c>) goes to
+///         <c>&lt;map&gt;_&lt;object&gt;.txt</c>, as the record's <c>Listing</c> field shows it. An object whose script
+///         does nothing has none.
+///     </para>
+///     <para>
 ///         A Shadowkey application directory, install marker or ZIP exports the original Simkin bytes in
 ///         install-relative paths. Use the SSIM record's FormID or EditorID to select an individual script.
 ///     </para>
@@ -78,6 +83,20 @@ internal static partial class ExportScriptsCommand
 {
     /// <summary>The <c>--decompiled</c> default.</summary>
     internal const string DefaultDecompiledPolicy = "missing";
+
+    private static readonly ListingRoute OblivionMobileRoute = new(
+        BethesdaGame.OblivionMobile,
+        OblivionMobileRecordSource.ScriptRecordType,
+        "an Oblivion mobile listing names its build in its header",
+        "an Oblivion mobile script is written as its listing",
+        "no manifest (each listing's header names its build and text tables)");
+
+    private static readonly ListingRoute RedguardRoute = new(
+        BethesdaGame.Redguard,
+        RedguardMapRecordSource.ObjectRecordType,
+        "a Redguard script is written as its listing",
+        "a Redguard script is written as its listing",
+        "no manifest");
 
     /// <summary>Creates the <c>scripts</c> subcommand of <c>export</c>.</summary>
     internal static Command Create()
@@ -197,7 +216,13 @@ internal static partial class ExportScriptsCommand
 
             if (classicGame == BethesdaGame.OblivionMobile)
             {
-                return await ExportOblivionMobileAsync(
+                return await ExportListingsAsync(OblivionMobileRoute,
+                    Path.GetFullPath(request.InputPath), request, validated, output, error, cancellationToken);
+            }
+
+            if (classicGame == BethesdaGame.Redguard)
+            {
+                return await ExportListingsAsync(RedguardRoute,
                     Path.GetFullPath(request.InputPath), request, validated, output, error, cancellationToken);
             }
 
@@ -250,7 +275,14 @@ internal static partial class ExportScriptsCommand
 
             if (game == BethesdaGame.OblivionMobile)
             {
-                return await ExportOblivionMobileAsync(inputPath, request, validated, output, error, cancellationToken);
+                return await ExportListingsAsync(
+                    OblivionMobileRoute, inputPath, request, validated, output, error, cancellationToken);
+            }
+
+            if (game == BethesdaGame.Redguard)
+            {
+                return await ExportListingsAsync(
+                    RedguardRoute, inputPath, request, validated, output, error, cancellationToken);
             }
         }
 
@@ -515,10 +547,13 @@ internal static partial class ExportScriptsCommand
     }
 
     /// <summary>
-    ///     The Oblivion mobile route: refuses the options that apply to plugins and dumps only, loads the install through
-    ///     <see cref="SemanticFileLoader" /> and writes each selected OMSC record's listing with
-    ///     <see cref="OblivionMobileScriptListingWriter" />. Selection and its errors are the plugin path's.
+    ///     The route of a game whose script records hold their listing (Oblivion mobile's OMSC, Redguard's ROBJ):
+    ///     refuses the options that apply to plugins and dumps only, loads the install through
+    ///     <see cref="SemanticFileLoader" /> and writes each selected record's listing with
+    ///     <see cref="OblivionMobileScriptListingWriter" />. A record without a listing is no script. Selection and its
+    ///     errors are the plugin path's.
     /// </summary>
+    /// <param name="route">The game, its script records and what is said about it.</param>
     /// <param name="inputPath">The full path of the JAR, the install folder or one of its marker files.</param>
     /// <param name="request">The command line.</param>
     /// <param name="validated">Its validated extension, policy and selectors.</param>
@@ -526,7 +561,8 @@ internal static partial class ExportScriptsCommand
     /// <param name="error">Where status and error lines go (stderr).</param>
     /// <param name="cancellationToken">Cancels the load.</param>
     /// <returns>The process exit code.</returns>
-    private static async Task<int> ExportOblivionMobileAsync(
+    private static async Task<int> ExportListingsAsync(
+        ListingRoute route,
         string inputPath,
         Request request,
         ValidatedRequest validated,
@@ -536,15 +572,14 @@ internal static partial class ExportScriptsCommand
     {
         if (request.BuildLabel is not null)
         {
-            WriteError(error, "--build-label applies to plugins and memory dumps only; an Oblivion mobile listing names " +
-                              "its build in its header.");
+            WriteError(error, $"--build-label applies to plugins and memory dumps only; {route.NoBuildLabel}.");
             return 1;
         }
 
         if (validated.Decompiled != ScriptDecompiledPolicy.Missing)
         {
             WriteError(error, $"--decompiled {ScriptExportOptions.FormatDecompiledPolicy(validated.Decompiled)} applies " +
-                              "to plugins and memory dumps only; an Oblivion mobile script is written as its listing.");
+                              $"to plugins and memory dumps only; {route.NoDecompiled}.");
             return 1;
         }
 
@@ -570,7 +605,7 @@ internal static partial class ExportScriptsCommand
 
         using (loaded)
         {
-            if (loaded.Records.Game != BethesdaGame.OblivionMobile)
+            if (loaded.Records.Game != route.Game)
             {
                 WriteError(error, $"{inputName} is not an ESM/ESP plugin or a DMP memory dump (detected {loaded.FileType}); " +
                                   "scripts can only be exported from those.");
@@ -578,7 +613,8 @@ internal static partial class ExportScriptsCommand
             }
 
             var scripts = loaded.Records.GenericRecords
-                .Where(static record => record.RecordType == OblivionMobileRecordSource.ScriptRecordType)
+                .Where(record => record.RecordType == route.RecordType &&
+                                 record.Fields.ContainsKey(OblivionMobileScriptListingWriter.ListingField))
                 .ToList();
             var (selected, unmatched) = SelectByIdAndFilter(
                 scripts, static record => record.FormId, static record => record.EditorId, validated.Selectors,
@@ -610,7 +646,7 @@ internal static partial class ExportScriptsCommand
                 return 1;
             }
 
-            WriteListingSummary(output, summary, inputName);
+            WriteListingSummary(output, summary, inputName, route.Manifest);
             return 0;
         }
     }
@@ -657,7 +693,7 @@ internal static partial class ExportScriptsCommand
     }
 
     private static void WriteListingSummary(
-        IAnsiConsole output, OblivionMobileListingExportSummary summary, string inputName)
+        IAnsiConsole output, OblivionMobileListingExportSummary summary, string inputName, string manifest)
     {
         output.MarkupLine(
             $"Exported [bold]{Count(summary.Files.Count)}[/] script listing(s) from {Markup.Escape(inputName)} " +
@@ -665,8 +701,17 @@ internal static partial class ExportScriptsCommand
         output.MarkupLine(
             "  Content: each script's listing, a disassembly in BethesdaMultitool notation (the game ships byte code only)");
         output.MarkupLine(
-            $"  Files written: {Count(summary.Files.Count)}; no manifest (each listing's header names its build and text tables)");
+            $"  Files written: {Count(summary.Files.Count)}; {manifest}");
     }
+
+    /// <summary>A game whose script records hold their listing.</summary>
+    /// <param name="Game">The game.</param>
+    /// <param name="RecordType">Its script records' type.</param>
+    /// <param name="NoBuildLabel">Why <c>--build-label</c> is refused.</param>
+    /// <param name="NoDecompiled">Why <c>--decompiled</c> is refused.</param>
+    /// <param name="Manifest">What the summary says about the manifest.</param>
+    private sealed record ListingRoute(
+        BethesdaGame Game, string RecordType, string NoBuildLabel, string NoDecompiled, string Manifest);
 
     private static bool IsSupportedInput(AnalysisFileType fileType)
     {

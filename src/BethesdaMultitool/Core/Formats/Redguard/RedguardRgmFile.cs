@@ -80,6 +80,9 @@ internal sealed class RedguardRgmFile
     /// <summary>The <c>RAHD</c> header's second dword — tracks the script compile (0x37801B on 26 retail files).</summary>
     public uint CompileWord { get; private set; }
 
+    /// <summary>The <c>RASC</c> chunk: every object's script, one after the other.</summary>
+    private ReadOnlyMemory<byte> Scripts { get; set; }
+
     /// <summary>The script objects, in <c>RAHD</c> order.</summary>
     public IReadOnlyList<RedguardRgmObject> Objects { get; private set; } = [];
 
@@ -123,6 +126,26 @@ internal sealed class RedguardRgmFile
     /// <summary><c>RAVC</c> vertex-anchored collision spheres; empty except in two retail files.</summary>
     public IReadOnlyList<RedguardRgmCollisionSphere> CollisionSpheres { get; private set; } = [];
 
+    /// <summary>An object's compiled script (<see cref="RedguardScriptReader" />); empty for one without.</summary>
+    /// <param name="owner">One of <see cref="Objects" />.</param>
+    /// <returns>The script's bytes.</returns>
+    /// <exception cref="InvalidDataException">The object's script lies outside the chunk.</exception>
+    public ReadOnlyMemory<byte> ScriptOf(RedguardRgmObject owner)
+    {
+        ArgumentNullException.ThrowIfNull(owner);
+        if (owner.ScriptLength == 0)
+        {
+            return default;
+        }
+
+        return owner.ScriptOffset >= 0 && owner.ScriptLength > 0 &&
+               owner.ScriptOffset <= Scripts.Length - owner.ScriptLength
+            ? Scripts.Slice(owner.ScriptOffset, owner.ScriptLength)
+            : throw new InvalidDataException(
+                $"{Name}: the script of {owner.Label} ({owner.ScriptLength} bytes at {owner.ScriptOffset}) " +
+                $"lies outside the {Scripts.Length}-byte chunk.");
+    }
+
     /// <summary>Length of a chunk by tag, or 0 when absent — for the script-side spans this reader does not interpret.</summary>
     public int ChunkLength(string tag)
     {
@@ -159,6 +182,9 @@ internal sealed class RedguardRgmFile
         }
 
         var objectTable = Require(byTag, "RAHD", name);
+        file.Scripts = byTag.TryGetValue("RASC", out var scripts)
+            ? bytes.Slice(scripts.Offset, scripts.Length)
+            : default;
         var strings = Payload(span, byTag, "RAST");
         file.Strings = SplitStrings(strings);
         file.CompileWord = BinaryPrimitives.ReadUInt32LittleEndian(span[(objectTable.Offset + 4)..]);
@@ -352,7 +378,8 @@ internal sealed class RedguardRgmFile
                 BinaryPrimitives.ReadUInt16LittleEndian(record[155..]),
                 BinaryPrimitives.ReadUInt16LittleEndian(record[149..]) == 1,
                 refs,
-                (int)BinaryPrimitives.ReadUInt32LittleEndian(record[161..])));
+                (int)BinaryPrimitives.ReadUInt32LittleEndian(record[161..]),
+                (int)BinaryPrimitives.ReadUInt32LittleEndian(record[85..])));
         }
 
         return objects;
@@ -641,7 +668,8 @@ internal readonly record struct RedguardRgmVector(int X, int Y, int Z)
 /// <summary>
 ///     One <c>RAHD</c> script object — the directory entry that partitions the script-side chunks.
 ///     <see cref="Label" /> is the 8-char engine name; <see cref="ScriptName" /> its lowercase
-///     script alias from <c>RANM</c> (empty when it has none).
+///     script alias from <c>RANM</c> (empty when it has none). The part of its script before <see cref="ScriptStart" />
+///     runs every frame, the main part from there on.
 /// </summary>
 internal sealed record RedguardRgmObject(
     int Index,
@@ -659,7 +687,8 @@ internal sealed record RedguardRgmObject(
     ushort CharacterId,
     bool IsActor,
     IReadOnlyList<string> StringReferences,
-    int CollisionSphereCount)
+    int CollisionSphereCount,
+    int ScriptStart)
 {
     /// <summary>True for the 24 engine objects that open every retail table.</summary>
     public bool IsFixed => Index < RedguardRgmFile.FixedObjectLabels.Count;
