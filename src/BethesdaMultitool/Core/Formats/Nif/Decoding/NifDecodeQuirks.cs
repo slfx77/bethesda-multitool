@@ -39,11 +39,12 @@ internal static class NifDecodeQuirks
     ///     <c>NifScalarConverter.BytePackedBitflagTypes</c> (Conversion/NifScalarConverter.cs:26-36, with the
     ///     explanation at :139-149); the retail fixture layout is reproduced by
     ///     <c>tests/.../Helpers/BigEndianNifBuilder.cs:36-40</c>. The sibling <c>Body Part</c> ushort stays big-endian.
+    ///     AspectFlags, of Skyrim's NiPSysData, likewise: all 1,173 of the Xbox 360 disc hold the PC disc's two bytes.
     /// </summary>
     /// <param name="enumTypeName">The enum, bitflags or bitfield type being read.</param>
     public static bool IsLittleEndianInBigEndianFiles(string enumTypeName)
     {
-        return string.Equals(enumTypeName, "BSPartFlag", StringComparison.Ordinal);
+        return enumTypeName is "BSPartFlag" or "AspectFlags";
     }
 
     /// <summary>

@@ -32,7 +32,8 @@ internal static class NifScalarConverter
     /// </summary>
     private static readonly HashSet<string> BytePackedBitflagTypes = new(StringComparer.Ordinal)
     {
-        "BSPartFlag"
+        "BSPartFlag",
+        "AspectFlags"
     };
 
     /// <summary>

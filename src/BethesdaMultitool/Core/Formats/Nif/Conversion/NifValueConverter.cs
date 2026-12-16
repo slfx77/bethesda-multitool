@@ -2,6 +2,7 @@ using System.Buffers.Binary;
 using System.Globalization;
 using BethesdaMultitool.Core.Diagnostics;
 using BethesdaMultitool.Core.Formats.Nif.Conditions;
+using BethesdaMultitool.Core.Formats.Nif.Decoding;
 using BethesdaMultitool.Core.Formats.Nif.Schema;
 
 namespace BethesdaMultitool.Core.Formats.Nif.Conversion;
@@ -283,12 +284,24 @@ internal sealed class NifValueConverter
             return;
         }
 
+        var container = ctx.StructStack.Count > 0 ? ctx.StructStack.Peek() : ctx.BlockType;
+        if (NifConsoleFieldLayout.IsStoredAsOnPc(container, field) && _schema.GetTypeSize(field.Type) is { } size)
+        {
+            ctx.Position += size;
+            return;
+        }
+
         // Single value
         ConvertSingleValue(ctx, field.Type, depth);
 
         if (!_measure && field.Type == SkyrimSecondShaderFlagsType)
         {
             NifEndianUtils.ConvertSkyrimShaderFlagsInPlace(ctx.Buffer, ctx.Position - 8);
+        }
+
+        if (!_measure && NifConsoleFieldLayout.EndsExchangedPair(container, field))
+        {
+            NifConsoleFieldLayout.ExchangePair(ctx.Buffer, ctx.Position);
         }
 
         StoreFieldValue(ctx, field);
@@ -517,6 +530,14 @@ internal sealed class NifValueConverter
         // Try to evaluate as an expression (e.g., "((Data Flags #BITAND# 63) #BITOR# (BS Data Flags #BITAND# 1))")
         try
         {
+            // The tolerant evaluator stops before a division: "Num Vertices #DIV# 3" of a collision chunk gave three
+            // times the vertices, and everything after them in the block was swapped as 16-bit numbers.
+            if (lengthExpr.Contains("#DIV#", StringComparison.Ordinal) &&
+                NifStrictExpressions.TryGetValue(lengthExpr, out var division, out _))
+            {
+                return (int)division.EvaluateValue(fieldValues);
+            }
+
             var result = NifConditionExpr.EvaluateValue(lengthExpr, fieldValues);
             return (int)result;
         }

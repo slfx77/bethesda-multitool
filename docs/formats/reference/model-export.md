@@ -177,6 +177,37 @@ A short run, a big-endian file or a layout that refuses decodes element by eleme
 keeps its own loop over the descriptor's offsets. `NifBsVertexDataBulkBenchmarkTests` (Benchmark, explicit) prints
 both paths' times on 100,000 synthetic Fallout 76 vertices.
 
+## Console models: the fields that are not big-endian
+
+Measured December 15, 2026 with a NIF walker of our own (`TestOutput/matrix-plan-20261116/SK-X360-COLLISION/oracle`)
+over every model of Skyrim (Xbox 360 disc against the PC disc), New Vegas (Xbox 360 and PlayStation 3) and Fallout 3
+(Xbox 360). The games wrote parts of their Havok structures as they lay in the builder's memory, so a "big-endian" file
+holds little-endian words. `NifConsoleFieldLayout` names them and `NifValueConverter` obeys it. Swapping one of them
+gives no error, only a wrong value.
+
+- **Raw, in the PC's byte order.** The Property of `bhkWorldObjectCInfo` (the three words at +16 of every body and
+  phantom: 0, 0, 0x80000000; 44,944 rigid bodies and 207 phantoms, none otherwise; ⚠ the same type in a SHAPE is
+  big-endian: the convex vertices and lists of Skyrim and New Vegas), `bhkSimpleShapePhantom.Transform` (207),
+  `bhkNiTriStripsShape.Grow By` (75), the first radius and scale of `bhkPackedNiTriStripsShape` (all 13,097 of New
+  Vegas and Fallout 3, the collision of most walls and floors), and of Skyrim's `bhkCompressedMeshShape` the user data,
+  the first radius, the unknown float and the first scale. ⚠ The Radius Copy and Scale Copy after them ARE
+  big-endian, and so is the Transform of `bhkTransformShape` and `bhkConvexTransformShape`.
+- **Two ushorts stored as one uint.** Skyrim's `FurniturePosition`: Entry Properties comes before Animation Type on the
+  console (raw `00 02 00 01`, on the PC `01 00 02 00`: animation type 1, entry points 2). Also Shader Flags 1 and 2, as
+  one 64-bit value (`skyrim-original.md`, "Skyrim on Xbox 360").
+- **Byte pairs kept.** `BSPartFlag` and, in Skyrim's NiPSysData, `AspectFlags`: both bytes as on the PC.
+- ⚠ **A division in a length.** `bhkCMSChunk.Vertices` is `Num Vertices #DIV# 3` long in nif.xml. The tolerant
+  evaluator stops before `#DIV#` and answers three times the count, with no error: 6,569 of Skyrim's 6,576 compressed
+  mesh data blocks were swapped as 16-bit numbers from the first chunk's vertices on. The converter compiles such a
+  length strictly. The evaluator itself is unchanged (its tests pin what it does).
+- **Differences that are no defects**: bytes nif.xml calls unused, the user data word, a chunk's welding values
+  (51,617 of 3,397,964 edges were computed apart), half-float rounding, and the order of NiDefaultAVObjectPalette's
+  objects.
+
+NifConsoleFieldLayoutTests lays each block out by hand for both platforms; the opt-in
+NifSkyrimXboxCollisionTwinRetailTests compares every such block of Skyrim's two discs, and
+NifNewVegasXboxCollisionTwinRetailTests the packed shapes of New Vegas's Xbox 360 and PC releases.
+
 ## Skyrim Xbox 360 packed meshes
 
 Model Tools converts the original Xbox 360 Skyrim mesh data to a little-endian NIF. Explore > Assets uses the same conversion to prepare the preview and the gallery tile. This route recognizes the big-endian 20.2.0.7 header with user version 12 and Bethesda version 83. It follows each shape’s geometry and skin references, then checks the complete packed channel declaration, the shader identifier and the vertex stride.
