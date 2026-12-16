@@ -410,13 +410,14 @@ plugin block ends at its declared size.
 ## Skyrim and Fallout 4 save contents: `save decode` and `save report` (2026-12-15)
 
 `PluginSaveContents` (Core/Formats/SaveGame/Plugin) reads what follows the plugin lists. `save report <file> -o
-<folder>` writes character.csv (name, race, skills, the whole face), inventory.csv (one row for each stack, with its
-given name, health, charge, enchantment, owner, mods and what a potion or enchantment made in play does),
-made_items.csv, favorites.csv, quests.csv, quest_aliases.csv, gameplay_stats.csv, global_variables.csv,
-visited_worldspaces.csv, changed_forms.csv and screenshot.png beside the two header files; `--esm <plugin>` names the
-records of that one plugin, the others keep their IDs, and adds journal.txt: that plugin's quests with their journal
-text and shown objectives, names and numbers filled in. `save decode` adds the player's place and the number of changed
-records of each type. Explore shows the header fields only.
+<folder>` writes character.csv (name, race, skills, the whole face), actor_values.csv (health, resistances and the
+others: base, permanent and temporary change, damage), skills.csv (level and experience; Skyrim only), perks.csv,
+inventory.csv (one row for each stack, with its given name, health, charge, enchantment, owner, mods and what a potion
+or enchantment made in play does), made_items.csv, favorites.csv, quests.csv, quest_aliases.csv, gameplay_stats.csv,
+global_variables.csv, visited_worldspaces.csv, changed_forms.csv and screenshot.png beside the two header files;
+`--esm <plugin>` names the records of that one plugin, the others keep their IDs, and adds journal.txt: that plugin's
+quests with their journal text and shown objectives, names and numbers filled in. `save decode` adds the player's place
+and the number of changed records of each type. Explore shows the header fields only.
 
 The layouts come from the games' own writers (Skyrim's symbol build TESV.exe with TESV.map, Fallout 4's
 Fallout4Beta.exe with its .pdb) and were checked on saves.
@@ -434,8 +435,15 @@ Fallout4Beta.exe with its .pdb) and were checked on saves.
   before the animation state, which Skyrim does not.
 - Skyrim's item count is a change against what the plugins give the owner, so it can be negative. Fallout 4 lists the
   stacks themselves; an item is worn when its flags hold any of the low three bits.
-- Skyrim's saved skills are the starting values of the NPC_ record, not the levels reached in play: labeled "Base
-  skills".
+- Skyrim's skills in the NPC_ record are the starting values, not the levels reached in play: labeled "Base skills".
+- The player's values stand in the reference 14 behind parts that are not read, each found by its own mark
+  (`PluginPlayerValues`). Actor values: four groups of a uint32 3 and three floats (the changes of the values 24, 25, 26
+  and 37: health, magicka or action points, stamina, voice points or rads; permanent, temporary, damage), then a list of
+  values with their bases and a list of values with their three changes. Skyrim names a value by a number (uint32,
+  above 127 stored negative), Fallout 4 by a record ID, which is 2BC plus the number for the game's own. Skyrim's
+  skills: the header's two experience numbers, a uint32 18, then for each skill the level its progress was last counted
+  at, the experience, what the next level takes, and how often it was made legendary; the level the game shows is the
+  actor value. Perks: a list of record IDs with a rank byte, directly followed by a list that repeats some of them.
 - Quest (type 8, the same in both games, from `TESQuest::SaveGame`), in this order: flag 1 the form's flags (6 bytes),
   2 the quest's flags (uint16), 4 the script delay (float), 80000000 the stages (uint16 index, done byte), 20000000 the
   objectives (uint32 index, uint32 state), 10000000 the aliases (a byte; uint32 count of references: ID, temporary
@@ -447,12 +455,12 @@ Fallout4Beta.exe with its .pdb) and were checked on saves.
   alias, `<Global=Name>` its value; tags with a part behind a dot follow other rules and are left as they stand.
 - Skyrim's global block 4 lists what was made in play: weapon enchantments, armor enchantments, potions, poisons, each
   a record ID, a uint32 use count and its effects (record ID, float magnitude, uint32 duration, uint32 area, float
-  cost). Block 109 is the favorite magic, then 37 slots, or none while no magic is a favorite. Fallout 4's block 4 holds four empty lists.
+  cost). Block 109 is the favorite magic, then 37 slots, or none while no magic is a favorite. Fallout 4's block 4 holds
+  four empty lists.
 
-Measured on the 218 saves of this machine: the records, faces, items, quests and picture sizes equal those of a separate
-Python reading in all of them; in one save the player's items are not reached. Not read: the actor state after the
-items (the levels reached, the current health), the script data, and what follows an extra whose layout is
-unknown (Skyrim 1A, 6C, AE; Fallout 4 16, 1A, 6C, AE, BF): the reader stops there; `changed_forms.csv` names the extra
+Measured on the 218 saves of this machine: the records, faces, items, values, skills, perks, quests and picture sizes
+equal those of a separate Python reading in all of them; in one save the player's items are not reached. Not read: the
+active effects and packages after the items, the script data, and what follows an extra whose layout is unknown (Skyrim 1A, 6C, AE; Fallout 4 16, 1A, 6C, AE, BF): the reader stops there; `changed_forms.csv` names the extra
 in UnreadExtra, and `save_fields.csv` says when the player's items were not reached.
 
 ## Morrowind saves: `save decode` and `save report` (2026-12-15)

@@ -174,6 +174,12 @@ internal sealed class PluginSaveContents
     public PluginSavedReference? ReadPlayerReference() =>
         Find(PluginSaveForm.Actor, PlayerReference) is { } form ? ReadReference(form) : null;
 
+    /// <summary>The player's actor values, skills and perks; null when the save does not change the reference.</summary>
+    public PluginPlayerValues? ReadPlayerValues() =>
+        Find(PluginSaveForm.Actor, PlayerReference) is { } form
+            ? PluginPlayerValues.Read(Data(form), IsSkyrim, File.Header.Experience, File.Header.NextLevelExperience)
+            : null;
+
     private PluginSaveReader At(uint offset)
     {
         var position = (long)offset - File.BodyShift;

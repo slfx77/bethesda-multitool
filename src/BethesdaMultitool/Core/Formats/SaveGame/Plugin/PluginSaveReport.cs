@@ -10,6 +10,9 @@ namespace BethesdaMultitool.Core.Formats.SaveGame.Plugin;
 /// <summary>Writes a Skyrim or Fallout 4 save as reports: file name to content.</summary>
 internal static class PluginSaveReport
 {
+    /// <summary>The number of the actor value One-Handed; the other skills follow it.</summary>
+    private const uint FirstSkill = 6;
+
     /// <summary>Skyrim's skills in the order of the NPC_ record's DNAM.</summary>
     private static readonly string[] SkillNames =
     [
@@ -22,6 +25,7 @@ internal static class PluginSaveReport
     {
         var reports = ClassicSaveReport.Generate(Describe(contents, names));
         reports["character.csv"] = Character(contents.ReadPlayer(), names);
+        AddValues(reports, contents, names);
         reports["inventory.csv"] = Inventory(contents, names);
         reports["made_items.csv"] = Table("FormID,Kind,Uses,Effects", contents.MadeItems, item =>
             [Fmt.FId(contents.Resolve(item.Record)), item.Kind, Text(item.Uses), Effects(item, names)]);
@@ -104,6 +108,32 @@ internal static class PluginSaveReport
                 rows.Add((part, value));
             }
         }
+    }
+
+    /// <summary>The player's values, skills and perks. A skill's level is the actor value of the same place.</summary>
+    private static void AddValues(Dictionary<string, string> reports, PluginSaveContents contents, PluginSaveNames names)
+    {
+        var player = contents.ReadPlayerValues();
+        var values = player?.ActorValues ?? [];
+        reports["actor_values.csv"] = Table("Name,FormID,Plugin,Base,Permanent,Temporary,Damage", values, value =>
+        {
+            string?[] record = value.Record is { } id ? Record(contents, names, contents.Resolve(id)) : ["", "", ""];
+            return [value.Name ?? record[2], record[0], record[1], Text(value.Base), .. Place(value.Changes)];
+        });
+        reports["skills.csv"] = Table(
+            "Skill,Level,ProgressLevel,Experience,NextLevelExperience,TimesLegendary",
+            (player?.Skills ?? []).Select((skill, index) => (Skill: skill, Index: index)), row =>
+            {
+                var name = PluginActorValueNames.Find(isSkyrim: true, FirstSkill + (uint)row.Index);
+                return
+                [
+                    SkillNames[row.Index], Text(values.FirstOrDefault(value => value.Name == name)?.Base),
+                    Text(row.Skill.Level), Text(row.Skill.Experience), Text(row.Skill.NextLevelExperience),
+                    Text(row.Skill.TimesLegendary)
+                ];
+            });
+        reports["perks.csv"] = Table("FormID,Plugin,Name,Rank", player?.Perks ?? [], perk =>
+            [.. Record(contents, names, contents.Resolve(perk.Record)), Text(perk.Rank)]);
     }
 
     /// <summary>One row for each stack; an entry without one has a row of its own.</summary>

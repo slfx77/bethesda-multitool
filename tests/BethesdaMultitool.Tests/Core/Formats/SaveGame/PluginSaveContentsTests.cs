@@ -416,7 +416,7 @@ public sealed class PluginSaveContentsTests
         return new SaveWriter().UInt32((uint)body.Length).UInt32((uint)block.Length).Bytes(block.ToArray()).ToArray();
     }
 
-    private sealed class TempFile : IDisposable
+    internal sealed class TempFile : IDisposable
     {
         public TempFile(byte[] bytes)
         {
