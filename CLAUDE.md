@@ -103,10 +103,10 @@ file before touching its subject, and do not re-derive what it records.
   from their Prn node (case-sensitive), never Fallout 3's left-wrist rule or the hand. CloudDome:0 is DNAM, not CNAM.
   HDR adaptation weights the HISTORY, the reverse of FO3/FNV. A GRAS of density 30 or less never grows.
 - `docs/formats/reference/skyrim-original.md`: Original Skyrim speech; Original Skyrim actors; Original Skyrim actor
-  pose. Do not get wrong: An actor has ONE NIF profile, its skeleton's (BS 83, or Special Edition's BS 100): a mixed
-  actor is refused. FULL is an lstring only under TES4 flag 0x80. HKX binds bones by name; never apply the HKX
-  scale. Never dedupe shared partition-map vertices: the original release blends them again, Special Edition keeps
-  the last pair's blend.
+  pose; Skyrim on Xbox 360: Havok files, shader flags and actors. Do not get wrong: An actor has ONE NIF profile, its
+  skeleton's (BS 83, or Special Edition's BS 100): a mixed actor is refused. HKX binds bones by name; never apply the
+  HKX scale. Never dedupe shared partition-map vertices: the original release blends them again, Special Edition keeps
+  the last pair's blend. An Xbox 360 model stores Shader Flags 2 before Shader Flags 1.
 - `docs/formats/reference/morrowind-engine.md`: Morrowind fixed-function rules; Morrowind actors drawn from their body
   parts; Morrowind text is Windows-1252; Morrowind cells merge by grid and name; Morrowind land texture blending;
   Morrowind exterior sea; Morrowind places on the 2D map. Do not get wrong: Specular is never on for a Morrowind NIF.
@@ -391,7 +391,7 @@ src/BethesdaMultitool/
 │   │   │   ├── Conversion/ # NIF endian conversion
 │   │   │   └── Schema/     # NIF format schema (nif.xml)
 │   │   ├── Fallout4/       # Fallout 4 precombined geometry readers (Precombined/)
-│   │   ├── Havok/          # HKX: Havok 2010.2 LE packfiles, 32-bit and 64-bit (poses: original Skyrim; 2 SE starts)
+│   │   ├── Havok/          # HKX: Havok 2010.2 packfiles, 32-bit (PC, X360), 64-bit (poses: old Skyrim; 2 SE starts)
 │   │   ├── SaveGame/       # Changed form decoder (ACHR, ACRE, REFR, QUEST, etc.)
 │   │   ├── Travels/        # TES Travels mobile: Stormhold/, Dawnstar/, OblivionMobile/,
 │   │   │                   #   Shadowkey/, OblivionPsp/, Generation/, View/ (J2ME is BIG-endian, Shadowkey LITTLE)

@@ -391,7 +391,8 @@ public sealed class NifSkyrimXboxGeometryProfilesTests
             {
                 w.U32(0);
                 NifTestBlockLayouts.ObjectNet(w, -1);
-                w.U32(0).U32(0x20).F32s(0, 0, 1, 1).Ref(-1);
+                // The Xbox 360 stores Shader Flags 2 (here Vertex_Colors) before Shader Flags 1.
+                w.U32(0x20).U32(0).F32s(0, 0, 1, 1).Ref(-1);
                 w.F32s(0, 0, 0, 1).U32(3).F32s(1, 0, 1);
                 w.F32s(1, 1, 1, 1).F32s(0, 0);
             });

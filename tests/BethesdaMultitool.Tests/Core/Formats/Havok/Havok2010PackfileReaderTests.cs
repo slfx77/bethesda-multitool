@@ -61,6 +61,21 @@ public sealed class Havok2010PackfileReaderTests
         Assert.Throws<NotSupportedException>(() => Havok2010PackfileReader.ReadAssetAnimation(fixture.Bytes, false, token));
     }
 
+    /// <summary>The byte order comes from the file's own header: the Xbox 360 file reads as the PC one.</summary>
+    [Fact]
+    public void ReadTakesTheByteOrderFromTheHeader()
+    {
+        var token = TestContext.Current.CancellationToken;
+        var pc = Havok2010PackfileReader.Read(Fixture.Create().Bytes, token);
+        var xbox = Havok2010PackfileReader.Read(Fixture.Create(bigEndian: true).Bytes, token);
+
+        Assert.Equal(pc.Objects.ToArray(), xbox.Objects.ToArray());
+        Assert.Equal(Assert.Single(pc.Skeletons).ReferencePose.ToArray(),
+            Assert.Single(xbox.Skeletons).ReferencePose.ToArray());
+        Assert.Equal(Assert.Single(pc.AnimationBindings).FloatTrackToFloatSlotIndices.ToArray(),
+            Assert.Single(xbox.AnimationBindings).FloatTrackToFloatSlotIndices.ToArray());
+    }
+
     /// <summary>Checks that rejects unsupported profile before object reads.</summary>
     [Theory]
     [InlineData(12, 9)]

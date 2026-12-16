@@ -73,7 +73,7 @@ public sealed class Havok2010BehaviorReaderTests
             TestContext.Current.CancellationToken));
     }
 
-    /// <summary>Adding original-PC graph classes does not admit a big-endian layout as little-endian data.</summary>
+    /// <summary>A header that claims the Xbox 360 byte order over little-endian data is refused.</summary>
     [Fact]
     public void RejectsBigEndianBoneSwitchProfile()
     {

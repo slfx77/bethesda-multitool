@@ -458,8 +458,18 @@ internal static class NifShaderTexturePropertyReader
             return;
         }
 
-        flags1 = BinaryUtils.ReadUInt32(data, pos, nif.IsBigEndian);
-        flags2 = BinaryUtils.ReadUInt32(data, pos + 4, nif.IsBigEndian);
+        (flags1, flags2) = ReadSkyrimShaderFlags(data, pos, nif.IsBigEndian);
+    }
+
+    /// <summary>
+    ///     Reads Skyrim's Shader Flags 1 and 2. The game stores the pair as one 64-bit value, so an Xbox 360 file that
+    ///     was not converted holds the second word first; the converter writes the PC order.
+    /// </summary>
+    private static (uint Flags1, uint Flags2) ReadSkyrimShaderFlags(byte[] data, int pos, bool bigEndian)
+    {
+        var first = BinaryUtils.ReadUInt32(data, pos, bigEndian);
+        var second = BinaryUtils.ReadUInt32(data, pos + 4, bigEndian);
+        return bigEndian ? (second, first) : (first, second);
     }
 
     /// <summary>
@@ -837,8 +847,7 @@ internal static class NifShaderTexturePropertyReader
             return null;
         }
 
-        var flags1 = BinaryUtils.ReadUInt32(data, pos, nif.IsBigEndian);
-        var flags2 = BinaryUtils.ReadUInt32(data, pos + 4, nif.IsBigEndian);
+        var (flags1, flags2) = ReadSkyrimShaderFlags(data, pos, nif.IsBigEndian);
         pos += 24; // flags1 + flags2 + UV offset + UV scale
         _ = NifBinaryCursor.ReadSizedString(data, ref pos, end, nif.IsBigEndian); // Source Texture
 

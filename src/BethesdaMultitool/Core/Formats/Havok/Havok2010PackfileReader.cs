@@ -9,7 +9,11 @@ using System.Text;
 
 namespace BethesdaMultitool.Core.Formats.Havok;
 
-/// <summary>Reads Havok 2010.2 v8 little-endian packfiles and the original Skyrim Xbox animation and skeleton layout.</summary>
+/// <summary>
+///     Reads Havok 2010.2 v8 packfiles: the little-endian 32-bit and 64-bit ones of Skyrim on the PC, and the original
+///     release's big-endian 32-bit ones on the Xbox 360. That disc's 6,145 files declare the same classes at the same
+///     offsets as the PC disc's; only the byte order of the fields differs, and the stored spline bytes are equal.
+/// </summary>
 internal static class Havok2010PackfileReader
 {
     /// <summary>Copies and structurally decodes the supported packfile without sampling or binding inference.</summary>
@@ -22,10 +26,12 @@ internal static class Havok2010PackfileReader
     public static Havok2010Packfile Read(ReadOnlySpan<byte> bytes, CancellationToken cancellationToken = default)
     {
         cancellationToken.ThrowIfCancellationRequested();
-        return new Reader(bytes.ToArray(), false, cancellationToken).Read();
+        // Byte 17 of the header is the packfile's own "little endian" flag.
+        var bigEndian = bytes.Length > 17 && bytes[17] == 0;
+        return new Reader(bytes.ToArray(), bigEndian, cancellationToken).Read();
     }
 
-    /// <summary>Explicit Assets playback only. The X360 envelope is big-endian while its stored spline bytes are unchanged.</summary>
+    /// <summary>Reads an Assets animation or skeleton; the file must be of the release the caller names.</summary>
     internal static Havok2010Packfile ReadAssetAnimation(ReadOnlySpan<byte> bytes, bool xbox, CancellationToken cancellationToken)
     {
         cancellationToken.ThrowIfCancellationRequested();
@@ -67,9 +73,8 @@ internal static class Havok2010PackfileReader
             if (U32(12) != 8 || !layoutMatches ||
                 ReadString(40, 56) != "hk_2010.2.0-r1")
             {
-                throw new NotSupportedException(bigEndian
-                    ? "Xbox 360 animation requires a Havok 2010.2 packfile v8 with the big-endian layout 04 00 00 01."
-                    : "Only Havok 2010.2 packfile v8, little-endian layouts 04 01 00 01 and 08 01 00 01 are supported.");
+                throw new NotSupportedException("Only Havok 2010.2 packfile v8 is supported, little-endian in the " +
+                    "layouts 04 01 00 01 and 08 01 00 01 or big-endian in the layout 04 00 00 01.");
             }
             pointerSize = bytes[16];
 
@@ -157,9 +162,6 @@ internal static class Havok2010PackfileReader
             foreach (var item in objects.Values)
             {
                 cancellationToken.ThrowIfCancellationRequested();
-                // Only the animation and rig structure is qualified for original Skyrim Xbox Assets.
-                if (bigEndian && item.ClassName.StartsWith("hkb", StringComparison.Ordinal))
-                    throw new NotSupportedException("Xbox behavior graphs require independent layout qualification.");
                 switch (item.ClassName)
                 {
                     // x64 offsets/extents: serde-hkx 3f53c0596dd916c964d7efe71fb514cc74430a51 generated declarations.

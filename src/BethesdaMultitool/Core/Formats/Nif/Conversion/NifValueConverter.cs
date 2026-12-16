@@ -17,6 +17,7 @@ internal sealed class NifValueConverter
     private const string ArgPlaceholder = "#ARG#";
     private const string StripsFieldName = "Strips";
     private const string TrianglesFieldName = "Triangles";
+    private const string SkyrimSecondShaderFlagsType = "SkyrimShaderPropertyFlags2";
 
     private static readonly Logger Log = Logger.Instance;
     private readonly bool _measure;
@@ -284,6 +285,12 @@ internal sealed class NifValueConverter
 
         // Single value
         ConvertSingleValue(ctx, field.Type, depth);
+
+        if (!_measure && field.Type == SkyrimSecondShaderFlagsType)
+        {
+            NifEndianUtils.ConvertSkyrimShaderFlagsInPlace(ctx.Buffer, ctx.Position - 8);
+        }
+
         StoreFieldValue(ctx, field);
     }
 

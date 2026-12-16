@@ -1,3 +1,5 @@
+using System.Buffers.Binary;
+
 namespace BethesdaMultitool.Core.Formats.Nif.Conversion;
 
 /// <summary>
@@ -31,6 +33,22 @@ internal static class NifEndianUtils
 
         (buf[pos], buf[pos + 1], buf[pos + 2], buf[pos + 3]) =
             (buf[pos + 3], buf[pos + 2], buf[pos + 1], buf[pos]);
+    }
+
+    /// <summary>
+    ///     Puts Skyrim's Shader Flags 1 and 2, each already little-endian, in the PC file's order. The game writes the
+    ///     pair as one 64-bit value, so an Xbox 360 file holds the second word first. Flags 2 also loses bit 8,
+    ///     which the Xbox 360 sets on models with packed tangents and no PC model has: the conversion unpacks them.
+    ///     After both steps the flags of all 66,282 shader properties that the two discs share are equal.
+    /// </summary>
+    public static void ConvertSkyrimShaderFlagsInPlace(byte[] buf, int pos)
+    {
+        const uint packedTangents = 1u << 8;
+        var pair = buf.AsSpan(pos, 8);
+        var second = BinaryPrimitives.ReadUInt32LittleEndian(pair);
+        var first = BinaryPrimitives.ReadUInt32LittleEndian(pair[4..]);
+        BinaryPrimitives.WriteUInt32LittleEndian(pair, first);
+        BinaryPrimitives.WriteUInt32LittleEndian(pair[4..], second & ~packedTangents);
     }
 
     /// <summary>

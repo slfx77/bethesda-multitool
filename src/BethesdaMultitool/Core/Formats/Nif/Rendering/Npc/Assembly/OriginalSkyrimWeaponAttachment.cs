@@ -71,7 +71,7 @@ internal static class OriginalSkyrimWeaponAttachment
         }
         var path = plan.WeaponVisual.MeshPath
             ?? throw new InvalidDataException("Original Skyrim weapon has no model path.");
-        var raw = NpcMeshHelpers.LoadNifRawFromBsa(path, archives, skipConversion: true)
+        var raw = NpcMeshHelpers.LoadNifRawFromBsa(path, archives)
             ?? throw new InvalidDataException($"Original Skyrim weapon model is unavailable: {path}");
         var info = raw.Info;
         SkyrimActorSource.Require(info, path, sourceProfile);
@@ -307,7 +307,7 @@ internal static class OriginalSkyrimWeaponAttachment
 
     /// <summary>Resolves the selected bow's own authored project through its root BGED metadata.</summary>
     /// <param name="plan">Borrowed equipment selection identifying the original bow model.</param>
-    /// <param name="archives">Borrowed source owner used to resolve the selected model without conversion.</param>
+    /// <param name="archives">Borrowed source owner used to resolve the selected model.</param>
     /// <returns>The normalized authored private-project path; no source lease is transferred.</returns>
     /// <exception cref="InvalidDataException">The model, unique source root or linked behavior metadata cannot be resolved.</exception>
     /// <exception cref="NotSupportedException">The weapon or source metadata is outside the qualified private-bow profile.</exception>
@@ -319,7 +319,7 @@ internal static class OriginalSkyrimWeaponAttachment
         if (plan.WeaponVisual.SkyrimWeaponType != OriginalSkyrimWeaponType.Bow)
             throw new NotSupportedException("Only the original sheathed bow has a qualified private character route.");
         var path = plan.WeaponVisual.MeshPath ?? throw new InvalidDataException("The bow has no source model.");
-        var raw = NpcMeshHelpers.LoadNifRawFromBsa(path, archives, skipConversion: true)
+        var raw = NpcMeshHelpers.LoadNifRawFromBsa(path, archives)
             ?? throw new InvalidDataException("The selected bow model is unavailable.");
         var roots = NifExportExtractor.Extract(raw.Data, raw.Info).Nodes.Where(node => node.ParentBlockIndex is null).ToArray();
         if (roots.Length != 1) throw new InvalidDataException("The bow has no unique source root.");

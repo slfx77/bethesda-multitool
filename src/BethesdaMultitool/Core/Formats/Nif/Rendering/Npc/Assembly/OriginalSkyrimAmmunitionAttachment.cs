@@ -30,7 +30,7 @@ internal static class OriginalSkyrimAmmunitionAttachment
         ArgumentNullException.ThrowIfNull(visual);
         ArgumentNullException.ThrowIfNull(archives);
         ArgumentNullException.ThrowIfNull(bones);
-        var raw = NpcMeshHelpers.LoadNifRawFromBsa(visual.MeshPath, archives, skipConversion: true)
+        var raw = NpcMeshHelpers.LoadNifRawFromBsa(visual.MeshPath, archives)
             ?? throw new InvalidDataException($"Original Skyrim ammunition model is unavailable: {visual.MeshPath}");
         Add(scene, visual, raw.Data, raw.Info, bones);
     }

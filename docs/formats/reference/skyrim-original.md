@@ -111,8 +111,9 @@ another reference file (the table in CLAUDE.md lists them).
   NifAlphaClassifier, `19fbf2cba`). BMT limits, reported as issues: leveled outfits and templates, overlapping outfit
   slots, other template flags (generated equipment withheld), LVLN templates; WEAP MODS swaps are not read.
 - **Original Skyrim actor pose** (2026-10-25/27; the same TESV.exe; docs/formats/nif-animation-engine-behavior-20260925.md
-  "Explicit original-Skyrim HKX clip binding"). Havok2010PackfileReader reads ONLY packfile v8 "hk_2010.2.0-r1", LE
-  layouts 04 01 00 01 (32-bit, the original release's) and 08 01 00 01 (64-bit, Special Edition's: the animation and
+  "Explicit original-Skyrim HKX clip binding"). Havok2010PackfileReader reads ONLY packfile v8 "hk_2010.2.0-r1", in
+  the little-endian layouts 04 01 00 01 (32-bit, the original release's on the PC; its big-endian twin 04 00 00 01 is
+  under "Skyrim on Xbox 360" below) and 08 01 00 01 (64-bit, Special Edition's: the animation and
   skeleton classes since `d21bbaf52`, the 25 behavior, project and character classes it knows since `300edcd5b`, each
   at its own 64-bit offsets; a class it does not know keeps only its identity). ⚠ Reading a 64-bit file's structure
   does not make it a pose source: OriginalSkyrimInitialPosePreparation REFUSES a 64-bit project, character file or
@@ -189,3 +190,18 @@ another reference file (the table in CLAUDE.md lists them).
   BethesdaViewerHavokAnimationRetailTests also need BMT_HAVOK2010_ORACLE_DIR (a folder holding
   meshes\actors\character\animations\female\mt_idle.hkx, meshes\actors\character\character assets
   female\skeleton_female.hkx and hkxcmd-raw-samples-r3.bin; unset = skipped).
+- **Skyrim on Xbox 360: Havok files, shader flags and actors** (2026-12-15; the disc of September 27, 2011 against the
+  PC disc of October 6, file by file, with readers written outside the app; no program was read). Both
+  `Skyrim - Animations.bsa` hold the same 6,145 .hkx names. The Xbox files are the PC's in the layout 04 00 00 01:
+  header byte 17 is 0 for big-endian, and 6,132 twins have the same size, sections and fixups, every class with the
+  same offsets. ⚠ The spline-compressed data is a byte stream with ONE byte order: all 4,969 spline animations with
+  equal headers store the same bytes on both discs, so it is never swapped. The other 13 files are paired kill moves
+  with other data. ⛔ A NIF's Shader Flags 1 and 2 are ONE 64-bit value on the Xbox, its high word first: all 66,282
+  properties that both discs hold (BSLightingShaderProperty 62,257, BSEffectShaderProperty 3,962,
+  BSSkyShaderProperty 35, BSWaterShaderProperty 28) have the two words exchanged. Read in stored order, every model
+  gets the other word's flags (Skinned for Double Sided, and so on). The only other difference is bit 8 of the second
+  word, which the Xbox sets on 51,838 properties and the PC on none of its own: the converter clears it. The effect
+  shader's packed byte word is a plain 32-bit number and needs nothing.
+  With both in place the Xbox disc's people are composed and posed by the PC's code and equal the PC disc's, part by
+  part: SkyrimXboxActorTwinRetailTests, Havok2010XboxTwinRetailTests (all 6,145 files) and NifSkyrimXboxShaderFlagTests.
+  What the PC build cannot draw, this one cannot either (creatures, beast races, children).
