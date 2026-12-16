@@ -18,9 +18,9 @@ namespace BethesdaMultitool.Tests.Core.Formats.Nif.Rendering.Viewer;
 public sealed class BethesdaViewerDisplayTransformGpuTests
 {
     /// <summary>
-    ///     One capture target reused for a Fallout 3, an Oblivion, a New Vegas and a Skyrim actor takes each scene's
-    ///     transform as NpcNativeCapture12.SetCaptureScene sets it. The Fallout 3 and New Vegas captures end with the
-    ///     plain clamp, the Oblivion and Skyrim captures with GammaAcesDefaults; the Oblivion capture after the
+    ///     One capture target reused for a Fallout 3, an Oblivion, a Skyrim and a Fallout 4 actor takes each scene's
+    ///     transform as NpcNativeCapture12.SetCaptureScene sets it. The Fallout 3 and Skyrim captures end with the
+    ///     plain clamp, the Oblivion and Fallout 4 captures with GammaAcesDefaults; the Oblivion capture after the
     ///     Fallout 3 one is GammaAces again (catches setting it once). The half-float scene target stores the clear 0.6
     ///     as 0.60010, which reads 153 under the clamp (153.02) and 180 under GammaAces (pow(ACES(0.6001^2.2), 1/2.2)
     ///     = 0.70765, 180.45, only 0.05 from the rounding boundary), so each color channel may differ by one unit, the
@@ -38,8 +38,8 @@ public sealed class BethesdaViewerDisplayTransformGpuTests
         [
             (BethesdaGame.Fallout3, clamp, 153),
             (BethesdaGame.Oblivion, GpuTonemapSettings.GammaAcesDefaults, 180),
-            (BethesdaGame.FalloutNewVegas, clamp, 153),
-            (BethesdaGame.Skyrim, GpuTonemapSettings.GammaAcesDefaults, 180)
+            (BethesdaGame.Skyrim, clamp, 153),
+            (BethesdaGame.Fallout4, GpuTonemapSettings.GammaAcesDefaults, 180)
         ];
         Assert.SkipWhen(
             captures.Any(capture => GpuTonemapSettings.ApplyOverrides(capture.Settings) != capture.Settings),

@@ -8,14 +8,15 @@ namespace BethesdaMultitool.Tests.Core.Formats.Nif.Rendering.Viewer;
 
 /// <summary>
 ///     NPC-FACE-2 test (a): the canonical display transform per game and purpose. Owner ruling of December 8, 2026:
-///     Fallout 3 and New Vegas actor previews and portraits end with a plain clamp; every other game keeps GammaAces.
+///     Fallout 3 and New Vegas actor previews and portraits end with a plain clamp, and so do Skyrim's since its tone step
+///     was read (December 16, 2026); every other game keeps GammaAces.
 ///     Canonical reads no environment variable, so these cases need no collection; the cases that set
 ///     FALLOUT_VIEWER_TONEMAP are BethesdaViewerDisplayTransformOverrideTests.
 /// </summary>
 public sealed class BethesdaViewerDisplayTransformPolicyTests
 {
     /// <summary>
-    ///     A Fallout 3 or New Vegas NPC or creature takes the plain clamp, with every other field the GammaAces
+    ///     A Fallout 3, New Vegas or Skyrim NPC or creature takes the plain clamp, with every other field the GammaAces
     ///     default's (the form of GpuTonemapSettings.ForGame's Morrowind arm). Near miss: a clamp built on another
     ///     preset (the FO3/NV engine exterior defaults with the clamp mode) changes exposure and grade fields.
     /// </summary>
@@ -26,7 +27,9 @@ public sealed class BethesdaViewerDisplayTransformPolicyTests
     [InlineData(BethesdaGame.FalloutNewVegas, (int)BethesdaViewerScenePurpose.NpcAppearance)]
     [InlineData(BethesdaGame.FalloutNewVegas, (int)BethesdaViewerScenePurpose.CreatureAppearance)]
     [InlineData(BethesdaGame.Fallout3, (int)BethesdaViewerScenePurpose.CreatureAppearance)]
-    public void FalloutActorsEndWithThePlainClamp(BethesdaGame game, int purposeValue)
+    [InlineData(BethesdaGame.Skyrim, (int)BethesdaViewerScenePurpose.NpcAppearance)]
+    [InlineData(BethesdaGame.Skyrim, (int)BethesdaViewerScenePurpose.CreatureAppearance)]
+    public void FalloutAndSkyrimActorsEndWithThePlainClamp(BethesdaGame game, int purposeValue)
     {
         var canonical = BethesdaViewerDisplayTransformPolicy.Canonical(game, (BethesdaViewerScenePurpose)purposeValue);
 
@@ -38,15 +41,15 @@ public sealed class BethesdaViewerDisplayTransformPolicyTests
     }
 
     /// <summary>
-    ///     Every other pair keeps exactly GammaAcesDefaults. The Oblivion, Skyrim, Morrowind and Fallout 4 actors catch
-    ///     a test of the purpose alone; a Fallout 3 raw NIF and a New Vegas classic mesh, world reference, standalone
+    ///     Every other pair keeps exactly GammaAcesDefaults. The Oblivion, Morrowind and Fallout 4 actors catch a
+    ///     test of the purpose alone; a Skyrim and a Fallout 3 raw NIF and a New Vegas classic mesh, world reference, standalone
     ///     geometry and unspecified scene catch a test of the game alone.
     /// </summary>
     /// <param name="game">The scene's game.</param>
     /// <param name="purposeValue">The scene's purpose, as its ordinal (the enum is internal).</param>
     [Theory]
     [InlineData(BethesdaGame.Oblivion, (int)BethesdaViewerScenePurpose.NpcAppearance)]
-    [InlineData(BethesdaGame.Skyrim, (int)BethesdaViewerScenePurpose.NpcAppearance)]
+    [InlineData(BethesdaGame.Skyrim, (int)BethesdaViewerScenePurpose.RawNif)]
     [InlineData(BethesdaGame.Oblivion, (int)BethesdaViewerScenePurpose.CreatureAppearance)]
     [InlineData(BethesdaGame.Morrowind, (int)BethesdaViewerScenePurpose.NpcAppearance)]
     [InlineData(BethesdaGame.Fallout4, (int)BethesdaViewerScenePurpose.NpcAppearance)]

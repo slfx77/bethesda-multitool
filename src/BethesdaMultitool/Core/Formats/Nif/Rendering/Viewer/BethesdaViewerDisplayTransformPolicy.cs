@@ -17,11 +17,18 @@ namespace BethesdaMultitool.Core.Formats.Nif.Rendering.Viewer;
 ///         to 39% and saturation from 0.09 to 0.13. Every other game keeps GammaAces until its original's tone step is
 ///         checked. No cell grade is added: a standalone actor has no cell.
 ///     </para>
+///     <para>
+///         Skyrim's was checked on December 16, 2026: its step multiplies a color by one factor taken from its
+///         luminance (imagespace002.fxp pair 13, ApplySkyrimTonemapBlendCinematic in tonemap.frag.hlsl), so it never
+///         shifts a color, while GammaAces bends red, green and blue each on its own and showed the brown skin of
+///         Adara (00013385) as orange: 160, 79, 54 instead of 133, 77, 60. Its people and creatures end with the clamp
+///         too. Its factor needs the adapted light of a scene, which a standalone actor does not have.
+///     </para>
 /// </summary>
 internal static class BethesdaViewerDisplayTransformPolicy
 {
     /// <summary>
-    ///     The scene's transform before the diagnostic overrides: the plain clamp for a Fallout 3 or New Vegas NPC or
+    ///     The scene's transform before the diagnostic overrides: the plain clamp for a Fallout 3, New Vegas or Skyrim NPC or
     ///     creature, GammaAces for every other pair (the transform every native actor target started with before the
     ///     ruling). The clamp is written as <see cref="GpuTonemapSettings.ForGame" /> writes Morrowind's
     ///     (GammaAcesDefaults with the LegacyClamp mode), so every field but the mode is the default's. Creatures count
@@ -31,7 +38,7 @@ internal static class BethesdaViewerDisplayTransformPolicy
     /// <param name="purpose">The scene's purpose.</param>
     /// <returns>The canonical settings; no environment variable is read.</returns>
     internal static GpuTonemapSettings Canonical(BethesdaGame game, BethesdaViewerScenePurpose purpose) =>
-        game is (BethesdaGame.Fallout3 or BethesdaGame.FalloutNewVegas) &&
+        game is (BethesdaGame.Fallout3 or BethesdaGame.FalloutNewVegas or BethesdaGame.Skyrim) &&
         purpose is (BethesdaViewerScenePurpose.NpcAppearance or BethesdaViewerScenePurpose.CreatureAppearance)
             ? GpuTonemapSettings.GammaAcesDefaults with { Mode = GpuTonemapMode.LegacyClamp }
             : GpuTonemapSettings.GammaAcesDefaults;
